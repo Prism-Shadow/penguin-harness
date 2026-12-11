@@ -19,7 +19,7 @@ import { toastStore } from "@prismshadow/penguin-ui";
 import { AgentSettingsPage } from "@prismshadow/penguin-library-agent/web/agents/agent-settings-page";
 import { en } from "../../src/lib/strings-en";
 import { AGENT_ID, PROJECT_ID, agentServer, mountAgentApp } from "./agent-app";
-import { waitFor } from "./dom";
+import { button, menuItem, run, waitFor } from "./dom";
 
 export const AGENT_PATH = `/api/projects/${PROJECT_ID}/agents/${AGENT_ID}`;
 
@@ -132,20 +132,25 @@ export async function openAgentPlugins({
   return { server, router };
 }
 
-/** One of the sub-page switch's buttons, by its label. */
-export function subPageButton(label: string): HTMLButtonElement {
-  const group = document.querySelector(`[role="group"][aria-label="${en.agentPlugins.subNav}"]`);
-  const found = [...(group?.querySelectorAll("button") ?? [])].find(
+/** One of the sub-page switch's options (a kit `Segmented`'s radios), by its label. */
+export function subPageButton(label: string): HTMLElement {
+  const group = document.querySelector(
+    `[role="radiogroup"][aria-label="${en.agentPlugins.subNav}"]`,
+  );
+  const found = [...(group?.querySelectorAll<HTMLElement>('[role="radio"]') ?? [])].find(
     (b) => b.textContent?.trim() === label,
   );
   if (found === undefined) throw new Error(`no sub-page named ${JSON.stringify(label)}`);
   return found;
 }
 
+/** The list rows on screen (kit `Item`s in an `ItemGroup`). */
+const listRows = (): HTMLElement[] => [...document.querySelectorAll<HTMLElement>('[role="listitem"]')];
+
 /** The list row whose title is `name`. */
-export function rowOf(name: string): HTMLLIElement {
-  const found = [...document.querySelectorAll("li")].find((li) =>
-    [...li.querySelectorAll("span")].some(
+export function rowOf(name: string): HTMLElement {
+  const found = listRows().find((row) =>
+    [...row.querySelectorAll("span")].some(
       (span) => span.children.length === 0 && span.textContent?.trim() === name,
     ),
   );
@@ -154,8 +159,8 @@ export function rowOf(name: string): HTMLLIElement {
 }
 
 /** The plugin rows on screen, every section's. */
-const pluginRows = (): HTMLLIElement[] => [
-  ...document.querySelectorAll<HTMLLIElement>("section ul[aria-label] > li"),
+const pluginRows = (): HTMLElement[] => [
+  ...document.querySelectorAll<HTMLElement>('section [role="list"][aria-label] > [role="listitem"]'),
 ];
 
 /** A plugin row's name: its button, which opens the detail. */
@@ -163,14 +168,14 @@ export const pluginRowButton = (title: string): HTMLButtonElement =>
   pluginRow(title).querySelector("button")!;
 
 /** The plugin row named `title` (the plugin's display name), or null when none is listed. */
-export function findPluginRow(title: string): HTMLLIElement | null {
+export function findPluginRow(title: string): HTMLElement | null {
   return (
-    pluginRows().find((li) => li.querySelector("button")?.textContent?.trim() === title) ?? null
+    pluginRows().find((row) => row.querySelector("button")?.textContent?.trim() === title) ?? null
   );
 }
 
 /** The plugin row named `title`. */
-export function pluginRow(title: string): HTMLLIElement {
+export function pluginRow(title: string): HTMLElement {
   const found = findPluginRow(title);
   if (found === null) throw new Error(`no plugin row named ${JSON.stringify(title)}`);
   return found;
@@ -178,18 +183,52 @@ export function pluginRow(title: string): HTMLLIElement {
 
 /** The names of the plugin rows on screen, top to bottom. */
 export const pluginRowTitles = (): string[] =>
-  pluginRows().map((li) => li.querySelector("button")?.textContent?.trim() ?? "");
+  pluginRows().map((row) => row.querySelector("button")?.textContent?.trim() ?? "");
 
-/** The titles of the sections of plugin rows on screen. */
+/** The titles of the sections of plugin rows on screen (each a kit `Fold`). */
 export const sectionTitles = (): string[] =>
-  [...document.querySelectorAll('section [data-slot="head"] button > span:first-child')].map(
+  [...document.querySelectorAll('section > [data-slot="fold-trigger"] > span:first-of-type')].map(
     (span) => span.textContent?.trim() ?? "",
   );
 
 /** The title of the section (Installed / Available) a plugin's row is listed in. */
 export function sectionOf(title: string): string | undefined {
-  return pluginRow(title).closest("ul")?.getAttribute("aria-label") ?? undefined;
+  return pluginRow(title).closest('[role="list"]')?.getAttribute("aria-label") ?? undefined;
 }
+
+/** The "More" menu button at the end of the row named `name`. */
+export const rowMenuButton = (name: string): HTMLButtonElement =>
+  button(`${en.workbenches.more} ${name}`);
+
+/** Opens the "More" menu of the row named `name` and presses its item `item`. */
+export async function pressRowMenu(name: string, item: string): Promise<void> {
+  await pressAll(rowMenuButton(name));
+  await pressAll(menuItem(item));
+}
+
+/** A press as the pointer delivers it, pointer events included (what the kit's menus listen to). */
+async function pressAll(element: Element): Promise<void> {
+  await run(() => {
+    for (const kind of ["pointerdown", "mousedown", "pointerup", "mouseup", "click"]) {
+      const Event =
+        kind.startsWith("pointer") && typeof PointerEvent === "function" ? PointerEvent : MouseEvent;
+      element.dispatchEvent(new Event(kind, { bubbles: true, cancelable: true, button: 0 }));
+    }
+  });
+}
+
+/** The kit switch (a `role="switch"` span) whose accessible name is `label`. */
+export function switchNamed(label: string): HTMLElement {
+  const found = [...document.querySelectorAll<HTMLElement>('[role="switch"]')].find(
+    (s) => s.getAttribute("aria-label") === label,
+  );
+  if (found === undefined) throw new Error(`no switch named ${JSON.stringify(label)}`);
+  return found;
+}
+
+/** Whether a kit switch is greyed. */
+export const switchOff = (control: HTMLElement): boolean =>
+  control.getAttribute("aria-disabled") === "true" || control.hasAttribute("data-disabled");
 
 /** Every DELETE the page sent, by path. */
 export const deletes = (server: ReturnType<typeof agentServer>) =>

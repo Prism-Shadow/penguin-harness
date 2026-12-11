@@ -9,128 +9,154 @@
  * per-name mark.
  *
  * `SkillIcon` is the bare mark (inline beside a name: the composer's chips and pick list);
- * `SkillTile` is the tinted square the rows and cards lead with. A DTO icon is an image the
- * server serves by URL, drawn by the UI package's `ImageIcon`: a monochrome SVG as a mask in the
+ * `SkillTile` is the muted square the rows and cards lead with. A DTO icon is an image the
+ * server serves by URL, drawn by `IconImage` below: a monochrome SVG as a mask in the
  * text colour (so line icons follow the ink, as they always have), anything else as itself.
  * Nothing of the icon ever enters the page as markup.
  */
-import { GlyphIcon, ImageIcon, type CoverHue } from "@prismshadow/penguin-ui";
+import { useState, type CSSProperties, type ReactNode } from "react";
+import { cn } from "@prismshadow/penguin-kit";
+import { BookOpenIcon, PuzzleIcon, type LucideIcon } from "lucide-react";
 import type { IconRef } from "@prismshadow/penguin-library-plugin/types";
-import { BOOK_ICON } from "@prismshadow/penguin-web/internal";
+
+/** A generated cover's hue (the plugin cover's palette), named as the cover names it. */
+export type { CoverHue } from "./skill-tile-colors";
+export { skillTileColor, skillTileHue } from "./skill-tile-colors";
 
 /**
- * Per-name tile colors (soft tinted tile + colored line-art stroke, light/dark pairs).
- * Icons are stroke=currentColor line art, so the text color paints them; a curated palette
- * replaces the old theme-accent tile, which rendered every skill in one monochrome block.
- * Deterministic: name-hash into the palette (user-created skills get a stable color too),
- * with a few semantic overrides for built-ins where a hue plainly fits.
+ * The kind's mark without an icon: a Lucide icon. A string is the UI package's path data a caller
+ * not yet on the kit still passes (only ever the puzzle piece), drawn as the puzzle piece.
  */
-const SKILL_TILE_COLORS = [
-  "bg-sky-50 text-sky-600 dark:bg-sky-950/60 dark:text-sky-400",
-  "bg-emerald-50 text-emerald-600 dark:bg-emerald-950/60 dark:text-emerald-400",
-  "bg-violet-50 text-violet-600 dark:bg-violet-950/60 dark:text-violet-400",
-  "bg-amber-50 text-amber-600 dark:bg-amber-950/60 dark:text-amber-400",
-  "bg-rose-50 text-rose-600 dark:bg-rose-950/60 dark:text-rose-400",
-  "bg-cyan-50 text-cyan-600 dark:bg-cyan-950/60 dark:text-cyan-400",
-  "bg-indigo-50 text-indigo-600 dark:bg-indigo-950/60 dark:text-indigo-400",
-  "bg-teal-50 text-teal-600 dark:bg-teal-950/60 dark:text-teal-400",
-] as const;
+export type SkillFallback = LucideIcon | string;
 
-/** Semantic hue overrides (palette indices) — e.g. the firecrawl flame is amber, not whatever the hash lands on. */
-const SKILL_COLOR_OVERRIDES: Record<string, number> = {
-  firecrawl: 3,
-  "use-firecrawl": 3,
-  "data-analysis": 1,
-  "web-design": 2,
-  "penguin-sdk": 0,
-};
+const fallbackIcon = (fallback: SkillFallback | undefined): LucideIcon =>
+  fallback === undefined ? BookOpenIcon : typeof fallback === "string" ? PuzzleIcon : fallback;
 
-/** The palette index a name's tile takes: its override, else its hash. */
-function skillTileIndex(name: string): number {
-  const override = SKILL_COLOR_OVERRIDES[name];
-  if (override !== undefined) return override;
-  let h = 0;
-  for (let i = 0; i < name.length; i++) h = (h * 31 + name.charCodeAt(i)) >>> 0;
-  return h % SKILL_TILE_COLORS.length;
-}
-
-export function skillTileColor(name: string): string {
-  return SKILL_TILE_COLORS[skillTileIndex(name)]!;
+/** A URL as a CSS `url()`: a quote, a backslash or a line break in it is escaped. */
+function cssUrl(url: string): string {
+  return `url("${url.replace(/["\\\n\r\f]/g, (c) => `\\${c.charCodeAt(0).toString(16)} `)}")`;
 }
 
 /**
- * The cover hue of each palette colour, in palette order: the nearest of the icon tints a
- * generated cover is drawn in, so a plugin's cover and its tile read as one colour.
+ * An icon the server serves by URL, at `size` px: a monochrome SVG (`tint`) as a mask in the text
+ * colour, anything else as itself; the kind's mark when there is none or its image fails to load.
+ * Nothing of the image ever enters the page as markup.
  */
-const SKILL_TILE_HUES: readonly CoverHue[] = [
-  "blue",
-  "green",
-  "violet",
-  "amber",
-  "pink",
-  "teal",
-  "blue",
-  "teal",
-];
-
-/** A name's generated-cover hue: the hue of the tile colour {@link skillTileColor} gives it. */
-export function skillTileHue(name: string): CoverHue {
-  return SKILL_TILE_HUES[skillTileIndex(name)]!;
+export function IconImage({
+  icon,
+  size,
+  fallback,
+  className,
+}: {
+  icon?: IconRef | null | undefined;
+  size: number;
+  fallback: ReactNode;
+  className?: string;
+}) {
+  // Keyed by URL: a new icon (a new revision) is tried afresh.
+  const [failed, setFailed] = useState<string | null>(null);
+  if (icon == null || failed === icon.url) return <>{fallback}</>;
+  const fail = () => setFailed(icon.url);
+  const box: CSSProperties = { width: size, height: size, display: "block", flexShrink: 0 };
+  if (!icon.tint) {
+    return (
+      <img
+        src={icon.url}
+        alt=""
+        aria-hidden
+        width={size}
+        height={size}
+        draggable={false}
+        decoding="async"
+        onError={fail}
+        style={{ ...box, objectFit: "contain" }}
+        className={className}
+      />
+    );
+  }
+  const mask = cssUrl(icon.url);
+  return (
+    <span
+      aria-hidden
+      className={className}
+      style={{
+        ...box,
+        backgroundColor: "currentColor",
+        maskImage: mask,
+        WebkitMaskImage: mask,
+        maskSize: "contain",
+        WebkitMaskSize: "contain",
+        maskRepeat: "no-repeat",
+        WebkitMaskRepeat: "no-repeat",
+        maskPosition: "center",
+        WebkitMaskPosition: "center",
+      }}
+    >
+      {/* A mask that fails to load says nothing; this request for the same image is what does. */}
+      <img src={icon.url} alt="" hidden onError={fail} />
+    </span>
+  );
 }
 
-/** The bare mark, inline: the icon's image at `size`, else the kind's glyph (`fallback`; the book unless the subject is not a skill). */
+/** The bare mark, inline: the icon's image at `size`, else the kind's mark (`fallback`; the book unless the subject is not a skill). */
 export function SkillIcon({
   icon,
-  fallback = BOOK_ICON,
+  fallback,
   size = 20,
   className = "",
 }: {
   icon?: IconRef;
-  /** 24×24 line path drawn when there is no icon, or its image does not load: the uniform mark of the subject's kind. */
-  fallback?: string;
+  /** Drawn when there is no icon, or its image does not load: the uniform mark of the subject's kind. */
+  fallback?: SkillFallback;
   size?: number;
   className?: string;
 }) {
+  const Fallback = fallbackIcon(fallback);
   return (
-    <ImageIcon
+    <IconImage
       icon={icon}
       size={size}
       className={className}
-      fallback={<GlyphIcon d={fallback} size={size} className={className} />}
+      fallback={
+        <Fallback
+          aria-hidden
+          strokeWidth={1.75}
+          style={{ width: size, height: size }}
+          className={cn("shrink-0", className)}
+        />
+      }
     />
   );
 }
 
 /**
- * The tinted square a row or card leads with: the icon at `glyph` px inside a `size` px box in
- * the name's palette color, or the kind's glyph (`fallback`) when there is none or it does not load.
- * Decorative — the name beside it is the carrier.
+ * The square a row or card leads with: the icon at `glyph` px inside a `size` px box on the muted
+ * tile, or the kind's mark (`fallback`) when there is none or it does not load. Decorative — the
+ * name beside it is the carrier. `name` is kept for callers; the tile no longer takes a colour per
+ * name, since colour is for status and the sidebar's destinations.
  */
 export function SkillTile({
   icon,
-  name,
-  fallback = BOOK_ICON,
+  name: _name,
+  fallback,
   size = 36,
   glyph = 20,
 }: {
   icon?: IconRef;
-  /** Names the tile's color. */
+  /** The subject's name (kept for callers). */
   name: string;
-  /** 24×24 line path drawn without an icon: the book for a skill, the hook for a hook package, the puzzle piece for a plugin. */
-  fallback?: string;
+  /** Drawn without an icon: the book for a skill, the hook for a hook package, the puzzle piece for a plugin. */
+  fallback?: SkillFallback;
   /** Box edge in px. */
   size?: number;
   /** Icon edge in px. */
   glyph?: number;
 }) {
   return (
-    // ui-glass with the tile anatomy: a theme may frost the square in its own hue (the palette
-    // colour's ink is the hue); without a recipe the tinted square stays as it is.
     <span
       aria-hidden
-      data-glass="tile"
       style={{ width: size, height: size }}
-      className={`ui-glass flex shrink-0 items-center justify-center rounded-lg ${skillTileColor(name)}`}
+      className="flex shrink-0 items-center justify-center rounded-lg bg-muted text-foreground"
     >
       <SkillIcon icon={icon} fallback={fallback} size={glyph} />
     </span>
