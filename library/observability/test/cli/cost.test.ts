@@ -1,7 +1,9 @@
 /**
  * penguin cost displays the usage response in two forms:
- * - In a summary, small charges retain significant digits and a partially priced total keeps its +.
- * - In a grouped table, tiny charges stay legible alongside zero, regular, and unpriced rows.
+ * - In a summary, a charge below a tenth of a cent reads <$0.001 and a partially priced total
+ *   keeps its +.
+ * - In a grouped table, tiny charges stay legible alongside zero, regular, and unpriced rows,
+ *   with at most three decimals.
  */
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { Command } from "commander";
@@ -127,24 +129,25 @@ async function runCost(args: string[]): Promise<{ stdout: string; stderr: string
 }
 
 describe("penguin cost formatting", () => {
-  it("formats sub-tenth-cent non-zero costs with four significant digits in the summary card", async () => {
+  it("shows a sub-tenth-cent non-zero cost as <$0.001 in the summary card, never as zero", async () => {
     const res = await runCost([]);
     expect(res.code).toBe(0);
     expect(res.stderr).toBe("");
-    expect(res.stdout).toMatch(/today\s+100\s+1\s+\$0\.0000123\b/);
-    expect(res.stdout).not.toMatch(/\$0\.0000\b/);
-    expect(res.stdout).toMatch(/last 7 days\s+100\s+1\s+\$0\.0004568\+/);
-    expect(res.stdout).toMatch(/total\s+100\s+1\s+\$0\.0010\b/);
+    expect(res.stdout).toMatch(/today\s+100\s+1\s+<\$0\.001\s/);
+    expect(res.stdout).not.toMatch(/\$0(?![.\d])/);
+    expect(res.stdout).toMatch(/last 7 days\s+100\s+1\s+<\$0\.001\+/);
+    expect(res.stdout).toMatch(/total\s+100\s+1\s+\$0\.001\s/);
   });
 
-  it("preserves sub-tenth-cent precision without scientific notation and keeps zero, regular, and unpriced rows", async () => {
+  it("keeps a tiny charge legible beside zero, regular, and unpriced rows, at most three decimals", async () => {
     const res = await runCost(["--by", "model"]);
     expect(res.code).toBe(0);
     expect(res.stderr).toBe("");
-    expect(res.stdout).toMatch(/m-tiny\s+10\s+1\s+\$0\.00000005\b/);
-    expect(res.stdout).toMatch(/m-zero\s+0\s+0\s+\$0\.0000\b/);
-    expect(res.stdout).toMatch(/m-zero-uncosted\s+50\s+1\s+\$0\.0000\+/);
-    expect(res.stdout).toMatch(/m-regular\s+2k\s+4\s+\$1\.2500/);
+    expect(res.stdout).toMatch(/m-tiny\s+10\s+1\s+<\$0\.001\s/);
+    expect(res.stdout).toMatch(/m-zero\s+0\s+0\s+\$0\s/);
+    expect(res.stdout).toMatch(/m-zero-uncosted\s+50\s+1\s+\$0\+/);
+    expect(res.stdout).toMatch(/m-regular\s+2k\s+4\s+\$1\.25\s/);
     expect(res.stdout).toMatch(/m-unpriced\s+500\s+2\s+-/);
+    expect(res.stdout).not.toMatch(/\$\d+\.\d{4}/);
   });
 });

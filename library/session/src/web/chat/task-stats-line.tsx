@@ -7,8 +7,9 @@
  * text, falling back to the stats themselves when there's no text), with the fork action to the
  * right of copy — forking asks for confirmation first (it duplicates the conversation into a new
  * Session up to this reply), while copy stays a plain immediate click. Below sm the row is slimmed
- * to fit the width: the TPS chip is dropped and cost/elapsed lose excess decimals (compact
- * formatter variants); desktop shows all five, formatted as always.
+ * to fit the width: the TPS chip is dropped and elapsed loses excess decimals (the compact
+ * duration variant; cost already carries at most three decimals at every width); desktop shows
+ * all five, formatted as always.
  * At ≥sm the whole line is invisible but takes up space by default, surfacing only on hovering
  * the reply or the line itself — matching the same convention, font size, and color as the user
  * message footer: the AI's footer sits bottom-left, the user's sits bottom-right, symmetric on
@@ -148,7 +149,6 @@ export function TaskStatsLine({
               <StatChip
                 glyph={STAT_ICONS.cost}
                 value={formatMoney(cost, currency)}
-                compactValue={formatMoney(cost, currency, { compact: true })}
                 label={`${S.common.cost}（${currency}）`}
               />
             )}
