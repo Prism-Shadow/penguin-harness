@@ -29,6 +29,13 @@ import { apiFetch } from "@prismshadow/penguin-web-plugin";
  */
 const builtinBrowserPath = (rest: string) => `/api/builtin-browser${rest}`;
 
+/**
+ * Where the start page loads a site's own icon from: this server, which reads it from the site and
+ * keeps it (server/site-icons.ts), so the page itself never asks the site. 404 when it has none.
+ */
+export const siteIconUrl = (site: string) =>
+  builtinBrowserPath(`/site-icons/${encodeURIComponent(site)}`);
+
 /** What the storage-clearing route takes (WebApp's own clear-data command). */
 export type BuiltinBrowserStorage = Extract<
   DesktopBrowserCommand,

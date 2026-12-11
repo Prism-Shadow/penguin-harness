@@ -3,12 +3,16 @@
  * the tab. The page under it stays `about:blank`; the panel draws this over the empty slot, the
  * same way it draws a crashed page's notice.
  *
- * Each site is a glyph tile rather than its favicon: nothing is fetched to draw the page, so it
- * looks the same offline and asks no site anything before the user picks it. The glyph says what
- * the site is for (browser-start-sites.ts), never a letter of its name; the name is under it and
- * the address in the tile's hint.
+ * Each tile is the site's own icon, which this server reads from the site and keeps
+ * (server/site-icons.ts): the page loads it from the app's own server, never from the site or a
+ * third party, and the server asks only the sites listed here. The icon sits on a white plate
+ * in every theme, as a browser's new-tab page draws favicons, so a dark mark (a code host's
+ * black logo) reads on a dark panel too. Where no icon can be had — the site cannot be reached,
+ * or answers no image — the tile is the glyph of what the site is for (browser-start-sites.ts),
+ * never a letter of its name; the name is under it and the address in the tile's hint.
  */
-import { GlyphIcon, ICON_SIZE } from "@prismshadow/penguin-ui";
+import { GlyphIcon, ICON_SIZE, ImageIcon } from "@prismshadow/penguin-ui";
+import { siteIconUrl } from "./api";
 import { S } from "./strings";
 
 export function NewTabPage({ onOpen }: { onOpen: (url: string) => void }) {
@@ -31,11 +35,20 @@ export function NewTabPage({ onOpen }: { onOpen: (url: string) => void }) {
                   onClick={() => onOpen(site.url)}
                   className="flex w-24 flex-col items-center gap-2 rounded-lg px-1.5 py-3 transition-colors duration-150 hover:bg-surface-muted"
                 >
-                  <span
-                    aria-hidden
-                    className="flex h-11 w-11 items-center justify-center rounded-lg bg-canvas text-fg-muted ring-1 ring-line-muted"
-                  >
-                    <GlyphIcon d={site.glyph} size={ICON_SIZE.sectionMark} />
+                  <span aria-hidden className="block h-11 w-11 shrink-0">
+                    <ImageIcon
+                      icon={{ url: siteIconUrl(site.id), tint: false }}
+                      size="fill"
+                      className="rounded-lg bg-white p-2.5 ring-1 ring-line-muted"
+                      fallback={
+                        <span
+                          data-site-glyph=""
+                          className="flex h-full w-full items-center justify-center rounded-lg bg-canvas text-fg-muted ring-1 ring-line-muted"
+                        >
+                          <GlyphIcon d={site.glyph} size={ICON_SIZE.sectionMark} />
+                        </span>
+                      }
+                    />
                   </span>
                   <span className="line-clamp-2 max-w-full text-center text-xs text-fg">
                     {name}
@@ -51,6 +64,6 @@ export function NewTabPage({ onOpen }: { onOpen: (url: string) => void }) {
 }
 
 export { START_PAGE_SITES } from "./browser-start-sites";
-import { START_PAGE_SITES, type StartPageSiteId } from "./browser-start-sites";
+import { START_PAGE_SITES } from "./browser-start-sites";
 
 export type { StartPageSiteId } from "./browser-start-sites";

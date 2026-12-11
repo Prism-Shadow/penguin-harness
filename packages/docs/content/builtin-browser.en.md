@@ -49,7 +49,7 @@ The panel follows the app's light or dark theme; the pages themselves keep their
 
 ## Set a homepage
 
-The homepage is the page every new tab opens: the one **+** opens, the one the panel opens when it has no tab, and a new tab an agent opens without an address. While it loads, the tab already shows the homepage's address. Without a homepage, a new tab shows a start page of common sites (Google, Bing, Baidu, GitHub, Stack Overflow and Wikipedia): select one to open it in that tab, or type into the address bar, which is ready for an address.
+The homepage is the page every new tab opens: the one **+** opens, the one the panel opens when it has no tab, and a new tab an agent opens without an address. While it loads, the tab already shows the homepage's address. Without a homepage, a new tab shows a start page of common sites (Google, Bing, Baidu, GitHub, Stack Overflow and Wikipedia): select one to open it in that tab, or type into the address bar, which is ready for an address. Each site shows its own icon. PenguinHarness reads the icon from that site and refreshes it once a week; it asks no other site and no icon service. A site it cannot reach shows a plain symbol instead.
 
 1. In the toolbar's menu, select **Set homepage…**.
 2. Enter an address. It is read as the address bar reads one: a bare domain such as `example.com` opens over `https://`, and the field shows the page it will open. To take the page on screen, select **Use current page**.
