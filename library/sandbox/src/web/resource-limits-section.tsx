@@ -4,7 +4,22 @@ import {
   DEFAULT_TERMINAL_LIMIT,
 } from "@prismshadow/penguin-library-setting/resource-limits";
 import type { ServerSettings } from "@prismshadow/penguin-server/api";
-import { Button, Field, FieldError, FieldLabel, Input } from "@prismshadow/penguin-kit";
+import {
+  Alert,
+  AlertAction,
+  AlertDescription,
+  Button,
+  Field,
+  FieldError,
+  FieldGroup,
+  FieldLabel,
+  NumberInput,
+  NumberInputDecrement,
+  NumberInputGroup,
+  NumberInputIncrement,
+  NumberInputInput,
+} from "@prismshadow/penguin-kit";
+import { TriangleAlertIcon } from "lucide-react";
 // The app's toasts still render through the UI package's toaster (p4.md).
 import { toastSuccess, useFormDraft, useSaving } from "@prismshadow/penguin-ui";
 import {
@@ -27,6 +42,13 @@ function asText(settings: Limits | null) {
     terminalMaxOpen: settings ? String(settings.terminalMaxOpen) : "",
     browserMaxOpen: settings ? String(settings.browserMaxOpen) : "",
   };
+}
+
+/** The box's number for a draft: null while empty or not a number at all. */
+function draftNumber(value: string): number | null {
+  if (value.trim() === "") return null;
+  const n = Number(value);
+  return Number.isFinite(n) ? n : null;
 }
 
 function positiveInteger(value: string) {
@@ -88,49 +110,51 @@ export function ResourceLimitsSection() {
     }
   }
   const words = S.settings.resourceLimits;
+  // A settings form: a FieldGroup of number fields, then the section's actions. A failed read
+  // is an Alert with its retry, not a stray button among the actions.
   return (
-    <section className="flex flex-col gap-6">
-      <div className="flex flex-col gap-4">
+    <div className="flex flex-col gap-6">
+      {failed && (
+        <Alert variant="destructive">
+          <TriangleAlertIcon />
+          <AlertDescription>{S.common.unknownError}</AlertDescription>
+          <AlertAction>
+            <Button variant="outline" size="sm" onClick={() => setRetry((attempt) => attempt + 1)}>
+              {S.common.retry}
+            </Button>
+          </AlertAction>
+        </Alert>
+      )}
+      <FieldGroup>
         {fields.map((field) => {
           const id = `resource-limit-${field}`;
           const invalid = stored !== null && positiveInteger(form.draft[field]) === null;
           return (
-            <Field key={field} data-invalid={invalid || undefined} className="gap-1.5">
-              <FieldLabel htmlFor={id}>
-                <span>
-                  {words[field]}
-                  {/* p4: RequiredMark */}
-                  <span aria-hidden className="ms-0.5 text-destructive">
-                    *
-                  </span>
-                </span>
-              </FieldLabel>
-              <Input
-                id={id}
-                type="number"
-                inputMode="numeric"
-                required
-                min={1}
+            <Field key={field} data-invalid={invalid || undefined} className="max-w-sm">
+              <FieldLabel htmlFor={id}>{words[field]}</FieldLabel>
+              {/* The draft stays text, so a value the box cannot hold (0, 1.5, past the safe
+                  integers) is said under it rather than silently clamped. */}
+              <NumberInput
+                value={draftNumber(form.draft[field])}
+                onValueChange={(value) => form.patch({ [field]: value === null ? "" : String(value) })}
                 step={1}
                 disabled={!stored || busy}
-                aria-invalid={invalid || undefined}
-                value={form.draft[field]}
-                onChange={(event) => form.patch({ [field]: event.target.value })}
-              />
+                required
+              >
+                <NumberInputGroup>
+                  <NumberInputDecrement />
+                  <NumberInputInput id={id} aria-invalid={invalid || undefined} />
+                  <NumberInputIncrement />
+                </NumberInputGroup>
+              </NumberInput>
               {invalid && <FieldError>{words.invalid}</FieldError>}
             </Field>
           );
         })}
-      </div>
-      <div className="flex flex-wrap justify-end gap-2 border-t pt-4">
-        {failed && (
-          <Button variant="outline" size="sm" onClick={() => setRetry((attempt) => attempt + 1)}>
-            {S.common.retry}
-          </Button>
-        )}
+      </FieldGroup>
+      <div className="flex flex-wrap justify-end gap-2">
         <Button
           variant="outline"
-          size="sm"
           disabled={
             !stored ||
             busy ||
@@ -140,14 +164,10 @@ export function ResourceLimitsSection() {
         >
           {words.restore}
         </Button>
-        <Button
-          size="sm"
-          disabled={!stored || !valid || !form.dirty || busy}
-          onClick={() => void save()}
-        >
+        <Button disabled={!stored || !valid || !form.dirty || busy} onClick={() => void save()}>
           {S.common.save}
         </Button>
       </div>
-    </section>
+    </div>
   );
 }

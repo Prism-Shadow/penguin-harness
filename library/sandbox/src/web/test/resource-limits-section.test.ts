@@ -13,6 +13,7 @@ import {
   click,
   field,
   mount,
+  run,
   type,
   unmountAll,
   waitFor,
@@ -30,7 +31,9 @@ it("preserves stored limits, rejects invalid values, and saves just the edited l
   await waitFor(() => terminal().value === "7");
   expect(browser().value).toBe("9");
   expect(button("Save").disabled).toBe(true);
-  for (const invalid of ["0", "", "-1", "1.5", "9007199254740992"]) {
+  // Past the safe integers is no longer typed and rejected: the kit's NumberInput holds the
+  // value at Number.MAX_SAFE_INTEGER, so it can never be sent.
+  for (const invalid of ["0", "", "-1", "1.5"]) {
     await type(terminal(), invalid);
     expect(button("Save").disabled).toBe(true);
     expect(terminal().getAttribute("aria-invalid")).toBe("true");
@@ -40,6 +43,12 @@ it("preserves stored limits, rejects invalid values, and saves just the edited l
   expect(server.puts()).toEqual([{ terminalMaxOpen: 8 }]);
   expect(browser().value).toBe("9");
   expect(hasUnsaved()).toBe(false);
+  // Typing ends when the box loses focus, as it does when Restore is pressed: the kit's
+  // NumberInput keeps the typed text until then.
+  await run(() => {
+    terminal().focus();
+    terminal().blur();
+  });
   await click(button("Restore defaults"));
   expect(terminal().value).toBe("12");
   expect(browser().value).toBe("20");
