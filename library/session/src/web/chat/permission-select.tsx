@@ -292,6 +292,8 @@ export function PermissionSelect({
                 render={
                   <PromptInputButton
                     aria-label={trigger}
+                    // What the level holds, for a screen reader without the hover tip.
+                    {...(summary !== null ? { "aria-description": summary } : {})}
                     aria-disabled={inert || undefined}
                     {...(level !== null ? { "data-level": level } : {})}
                   />
@@ -389,7 +391,7 @@ export function PermissionSelect({
                 }}
               >
                 <SettingsIcon className="text-muted-foreground" />
-                {P.more}
+                <span>{P.more}</span>
               </DropdownMenuItem>
             </>
           )}
