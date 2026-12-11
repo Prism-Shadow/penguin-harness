@@ -6596,7 +6596,7 @@ Example: Optimize the current app's interface so complete beginners with no tech
     },
     finance: {
       title: "Finance",
-      info: "Budgets are set per employee and count the employee plus every subordinate; a period is a calendar month in the organization's timezone. Reaching 80% warns, reaching 100% pauses that employee's automatic triggers.",
+      info: "Budgets are set per employee and count the employee plus every subordinate; a period is a calendar month in the organization's timezone. Reaching the organization's warning ratio (80% unless changed) warns, reaching its pause ratio (100% unless changed) pauses that employee's automatic triggers.",
       period: "Period",
       thisPeriod: "This period",
       prevPeriod: "Previous period",
@@ -6630,7 +6630,7 @@ Example: Optimize the current app's interface so complete beginners with no tech
       alerts: "Alerts and pauses",
       alertsEmpty: "No alerts this period",
       alertWarned: (name: string, at: string): string =>
-        `${name} reached 80% of its budget at ${at}`,
+        `${name} reached the warning ratio of its budget at ${at}`,
       alertPaused: (name: string, at: string): string =>
         `${name} reached its budget at ${at}; automatic triggers paused`,
       alertsHint:
@@ -6640,7 +6640,7 @@ Example: Optimize the current app's interface so complete beginners with no tech
       orgBudget: "Organization budget (CEO)",
       kpiEmployees: "Employees",
       budgetsSet: (n: number): string => `${n} with a budget`,
-      thresholds: "80% warns, 100% pauses",
+      thresholds: (warn: string, pause: string): string => `${warn} warns, ${pause} pauses`,
       kpiAlerts: "Alerts",
       alertsSummary: (warned: number, paused: number): string =>
         `${warned} warned · ${paused} paused`,
@@ -6660,11 +6660,11 @@ Example: Optimize the current app's interface so complete beginners with no tech
       trendEmpty: "No spend recorded this period yet",
       /** The alert list. */
       alertsInfo:
-        "Every check compares cumulative spend with the budget: reaching 80% records a warning, reaching 100% pauses the employee's and its subordinates' automatic triggers; lifting the pause resumes them.",
+        "Every check compares cumulative spend with the budget: reaching the organization's warning ratio records a warning, reaching its pause ratio pauses the employee's and its subordinates' automatic triggers; lifting the pause resumes them.",
       pausedGroup: "Automatic triggers paused",
       warnedGroup: "Warned",
-      warnedAt: (at: string): string => `reached 80% at ${at}`,
-      pausedAt: (at: string): string => `reached 100% at ${at}`,
+      warnedAt: (at: string): string => `reached the warning ratio at ${at}`,
+      pausedAt: (at: string): string => `reached the pause ratio at ${at}`,
       /** A refetch failed while the last good data is still on screen. */
       refreshFailed: "Refresh failed; showing the last loaded data",
     },
