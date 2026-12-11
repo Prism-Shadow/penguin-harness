@@ -10,7 +10,8 @@
  *   recorded rather than shown;
  * - the dock has no tab on screen and the conversation scope is the placeholder `~none`; a tone
  *   map names the tone (`tone-danger`), which is enough to tell tones apart;
- * - a date prints as the ISO text it was handed, and a byte count as its number of bytes.
+ * - a date prints as the ISO text it was handed, a byte count as its number of bytes, and a cost
+ *   as `$` and its number of dollars.
  *
  * Anything else a test needs differently it passes in `overrides`. Calling it again replaces the
  * previous stand-in.
@@ -114,6 +115,7 @@ export function provideTestHost(overrides: Partial<WebHost> = {}): TestHostRecor
     formatRelativeShort: (iso) => iso,
     formatRelativeLong: (iso) => iso,
     formatBytes: (bytes) => `${bytes}B`,
+    useFormatMoney: () => (usd) => `$${usd}`,
     subscribeUserEvents: () => () => undefined,
     toneInk: tones(),
     toneSurface: tones(),
