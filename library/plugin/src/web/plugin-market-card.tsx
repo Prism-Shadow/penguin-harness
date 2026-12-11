@@ -123,10 +123,10 @@ export function MarketPluginCard({
       <Item data-plugin={name} aria-label={title}>
         <ItemMedia>{icon}</ItemMedia>
         <ItemContent>
-          <ItemTitle>
+          <ItemTitle className="flex-wrap">
             <Button
               variant="link"
-              className="h-auto p-0 text-foreground"
+              className="h-auto min-w-0 shrink justify-start p-0 text-start whitespace-normal text-foreground"
               onClick={onOpen}
               {...titleHint}
             >
@@ -142,7 +142,8 @@ export function MarketPluginCard({
           <ItemDescription className="line-clamp-1">{description}</ItemDescription>
           {progress}
         </ItemContent>
-        <ItemActions>{actions}</ItemActions>
+        {/* On a phone the actions take their own line under the words. */}
+        <ItemActions className="max-sm:w-full max-sm:justify-end">{actions}</ItemActions>
       </Item>
     );
   }
