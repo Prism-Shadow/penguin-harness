@@ -378,7 +378,7 @@ PenguinHarness 升级可能往内置目录里增加预置模型。只要目录�
 
 - `max` 是最深的档位。各客户端会把它映射到供应商支持的最深推理档位，没有这个档位时静默回退，所以选它不会失败。在 Gemini 和 MiniMax M3 上，它的档位和 `xhigh` 相同。
 - 对 MiniMax M3，`none` 直接映射为 `reasoning.effort = "none"`。
-- GPT-6 Astra、GPT-6.1 Sol、GPT-6.2 Astra 与 GPT-6.2 Sol 不接受 `none` 档位：`none` 映射为 `low`，`low` 到 `max` 保持原值。
+- GPT-6 Astra、GPT-6.1 Sol、GPT-6.2 Astra、GPT-6.2 Sol 与 GPT-6.3 Astra 不接受 `none` 档位：`none` 映射为 `low`，`low` 到 `max` 保持原值。
 - MiniMax M3.1 Flash 和 M4 始终推理：`none` 映射为 `low`，`low` 到 `max` 保持原值。
 - GLM-5.3 和 GLM-5.4 始终推理，只接受 `low`、`high` 和 `max`：`none` 映射为 `low`，`medium` 映射为 `high`，`xhigh` 映射为 `max`。
 - 在 Google 官方客户端上，Gemini 4 Argon 的 `none` 映射为 `low`，`xhigh` 和 `max` 映射为 `high`。`low`、`medium` 和 `high` 保持原值；省略档位时保留 Google 默认的 `medium`。
@@ -575,7 +575,7 @@ MiniMax 的官方客户端读取 `MINIMAX_API_KEY`。内置的 MiniMax 预置模
 - `gemini-nano-banana-2.1` (Google, Penguin Go) / `google/gemini-nano-banana-2.1` (OpenRouter)
 - `claude-opus-5-5` / `claude-sonnet-5-5` / `claude-haiku-5-5` / `claude-fable-5-1`
 - `claude-opus-5` / `claude-opus-4-8` / `claude-sonnet-5`
-- `gpt-6.2-astra` / `gpt-6.2-sol` / `gpt-6.1-sol` / `gpt-6-astra` / `gpt-6-luna` / `gpt-5.6` / `gpt-5.5`
+- `gpt-6.3-astra` / `gpt-6.2-astra` / `gpt-6.2-sol` / `gpt-6.1-sol` / `gpt-6-astra` / `gpt-6-luna` / `gpt-5.6` / `gpt-5.5`
 - `glm-5.4` / `glm-5.3` / `glm-5.3-flash`
 - `kimi-k3.1-pro` / `kimi-k3.1-pro-highspeed` / `kimi-k3`（高速版仅 Moonshot 提供）
 - `qwen4-max` / `qwen3.8-max` / `qwen3.8-flash`，以及 OpenRouter 上的 `qwen/qwen4-35b-a3b`
@@ -590,6 +590,8 @@ MiniMax 的官方客户端读取 `MINIMAX_API_KEY`。内置的 MiniMax 预置模
 Google、Penguin Go 和 OpenRouter 分组均预置了 Gemini 4 Argon，支持图像输入，输入与输出共享 1,048,576 Token 的上下文窗口。Google 和 Penguin Go 使用 `gemini-4-argon`，OpenRouter 使用 `google/gemini-4-argon`。MMSP 的同步流最多支持 65,536 个输出 Token，包含思考；Google 的更长后台生成不在此接口范围内。
 
 Google 分组以 `gemini-4-neon`、OpenRouter 分组以 `google/gemini-4-neon` 预置了 Gemini 4 Neon，支持图像输入，上下文窗口为 1,048,576 Token。两者记录的牌价均为每百万 Token 输入 3 美元、输出 15 美元、缓存命中 0.15 美元，没有促销。
+
+OpenAI 分组以 `gpt-6.3-astra`、OpenRouter 分组以 `openai/gpt-6.3-astra` 预置了 GPT-6.3 Astra，支持图像输入，上下文窗口为 1,050,000 Token。两个分组都记录 OpenAI 的牌价，与 GPT-6.2 Astra 相同：每百万 Token 输入 8 美元、输出 40 美元、缓存命中 0.40 美元、缓存写入 10 美元。OpenAI 还接受该模型的音频输入，MMSP 目前不发送音频。
 
 OpenAI 分组以 `gpt-6.2-astra` 与 `gpt-6.2-sol`、OpenRouter 分组以 `openai/gpt-6.2-astra` 与 `openai/gpt-6.2-sol` 预置了 GPT-6.2 Astra 与 GPT-6.2 Sol，支持图像输入，上下文窗口为 1,050,000 Token。两个分组都记录 OpenAI 的牌价：Astra 每百万 Token 输入 8 美元、输出 40 美元、缓存命中 0.40 美元、缓存写入 10 美元；Sol 分别为 2、10、0.10 与 2.50 美元。输入超过 272K Token 时 OpenAI 按更高档位计费，目录不记录该档位。
 

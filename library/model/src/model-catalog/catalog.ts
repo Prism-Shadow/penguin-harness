@@ -39,7 +39,8 @@
  * 2026-11-02; Gemini 4 Neon (Google and OpenRouter), per MMSP 0.5.12's registry:
  * 2026-11-19; and MiniMax M4 (MiniMax, OpenRouter and TokenDance), GLM-5.4 (Z.AI and
  * OpenRouter), Qwen 4 35B A3B (OpenRouter) and Gemini Nano Banana 3 (Google and OpenRouter), per
- * the registry MMSP 0.5.13 is to ship: 2026-12-09).
+ * the registry MMSP 0.5.13 is to ship: 2026-12-09; and GPT-6.3 Astra (OpenAI and OpenRouter),
+ * per the registry MMSP 0.6.0 is to ship: 2026-12-11).
  * Docs: packages/docs/content/models.{zh,en}.md (site path /docs/models) documents the
  * provider groups and credential resolution described here.
  *
@@ -1414,6 +1415,22 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
   },
   // The openai/* rows below mirror the direct OpenAI group one-for-one. Their context
   // windows are OpenRouter's published 1,050,000 / 400,000, matching the direct rows.
+  {
+    // Read 2026-12-11 from openrouter.ai/api/v1/models/openai/gpt-6.3-astra/endpoints: the
+    // default endpoint is OpenAI's own at $8 input / $0.40 cached input / $10 cache write / $40
+    // output with `discount: 0`, OpenAI's list, over 1,050,000 tokens (922,000 input, 128,000
+    // output); its `openai/fast` endpoint is the priority tier at twice the rate. The `overrides`
+    // from 272,000 prompt tokens are the long-context tier, not recorded, as on the direct row.
+    // OpenRouter also lists audio input, which MMSP's Responses client does not send.
+    modelId: "openai/gpt-6.3-astra",
+    displayName: "GPT-6.3 Astra",
+    provider: "openrouter",
+    contextWindow: 1050000,
+    pricing: usd(0.4, 10, 40),
+    supportsVision: true,
+    clientType: "openai-responses",
+    baseUrl: OPENROUTER_BASE_URL,
+  },
   {
     // Read 2026-12-09 from openrouter.ai/api/v1/models/openai/gpt-6.2-astra/endpoints: OpenAI,
     // Azure, Google and Amazon Bedrock all list $8 input / $0.40 cached input / $10 cache write
@@ -3969,6 +3986,22 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     supportsVision: true,
   },
   // -- OpenAI (official USD pricing) --
+  {
+    // OpenAI's standard short-context list price (developers.openai.com/api/docs/models/
+    // gpt-6.3-astra and /api/docs/pricing, read 2026-12-11): $8 input / $0.40 cached input / $10
+    // cache write (30-minute retention; $20 for 12 hours) / $40 output, the GPT-6.2 Astra
+    // prices, over a 1,050,000-token window (922,000 input, 128,000 output). As on gpt-6.2-astra,
+    // cache_write carries the 30-minute cache-write price; above 272K input tokens input is $16,
+    // cached $0.80 and output $60, a tier this row does not record. Fast mode bills 2x; there is
+    // no Ultrafast or Pro mode. It takes the efforts `low` to `max` only, so MMSP sends `none` as
+    // `low`. The model also reads audio ($8 input, $0.40 cached), which MMSP does not send.
+    modelId: "gpt-6.3-astra",
+    displayName: "GPT-6.3 Astra",
+    provider: "openai",
+    contextWindow: 1050000,
+    pricing: usd(0.4, 10, 40),
+    supportsVision: true,
+  },
   {
     // OpenAI's list price (developers.openai.com/api/docs/models/gpt-6.2-astra, read
     // 2026-12-09): $8 input / $0.40 cached input / $10 cache write (30-minute retention; $20
