@@ -1715,7 +1715,32 @@ export function WorkspaceFinder({
             {formatDateTime(new Date(entry.mtime).toISOString())}
           </span>
         )}
-        {folder && <ChevronRightIcon className="text-muted-foreground" />}
+        {/* One click on the chevron enters the folder (the row itself selects it). Out of the
+            tab order: the list's keys already open the active row with Enter. */}
+        {folder && (
+          <Tooltip>
+            <TooltipTrigger
+              render={
+                <Button
+                  variant="ghost"
+                  size="icon-xs"
+                  tabIndex={-1}
+                  aria-label={f.openFolder(entry.name)}
+                  data-finder-open={entry.path}
+                  className="text-muted-foreground"
+                  onClick={(event) => {
+                    event.stopPropagation();
+                    openEntry(entry.path);
+                  }}
+                  onDoubleClick={(event) => event.stopPropagation()}
+                />
+              }
+            >
+              <ChevronRightIcon />
+            </TooltipTrigger>
+            <TooltipContent>{f.open}</TooltipContent>
+          </Tooltip>
+        )}
       </CommandItem>
     );
     // A file cannot be chosen, and its row says so on hover; a folder's name is all it shows.
