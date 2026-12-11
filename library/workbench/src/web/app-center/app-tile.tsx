@@ -210,20 +210,18 @@ export function AppTile({
         : null;
   // A system app is always ready, and the platform's rather than an Agent's: it says so instead.
   const system = shortcut.system !== undefined;
-  const tip = withNote(
-    system
-      ? running
-        ? S.appCenter.systemRunningTip(title)
-        : S.appCenter.systemTileName(title, null)
-      : running
-        ? S.appCenter.runningTip(title, owner)
-        : building
-          ? S.appCenter.buildingTip(title, owner)
-          : failed
-            ? S.appCenter.failedTip(title, owner)
-            : S.appCenter.tileTip(title, owner),
-    note,
-  );
+  // A hover hint says only what the tile does not show: why a building tile does not open, what
+  // a failed tile's mark means, and what waits on its page (the dot). The title is on the tile;
+  // its Agent and its state are in the accessible name, so a ready or running tile has no hint.
+  const stateTip =
+    system || running
+      ? null
+      : building
+        ? S.appCenter.buildingTip(title, owner)
+        : failed
+          ? S.appCenter.failedTip(title, owner)
+          : null;
+  const tip = stateTip === null ? note : withNote(stateTip, note);
   const name = withNote(
     system ? S.appCenter.systemTileName(title, state) : S.appCenter.tileName(title, owner, state),
     note,
@@ -246,8 +244,8 @@ export function AppTile({
             id={copy ? undefined : appTriggerId(app.id)}
             aria-label={name}
             aria-disabled={closed || undefined}
-            data-tooltip={tip}
-            data-tooltip-extra
+            data-tooltip={tip ?? undefined}
+            data-tooltip-extra={tip !== null || undefined}
             onClick={() => {
               // A press-and-hold that opened the menu must not also open the app.
               if (target.consumeLongPressClick()) return;
@@ -344,11 +342,10 @@ export function FolderTile({
               S.appCenter.folderName(folder.name, count, running),
               ...notes,
             ])}
-            data-tooltip={S.todo.joined([
-              S.appCenter.folderTip(folder.name, count, running),
-              ...notes,
-            ])}
-            data-tooltip-extra
+            // The name and the previews are on the tile, the count and what runs in the
+            // accessible name: the hint only says what waits inside (the dot), when something does.
+            data-tooltip={notes.length > 0 ? S.todo.joined(notes) : undefined}
+            data-tooltip-extra={notes.length > 0 || undefined}
             onClick={() => {
               if (target.consumeLongPressClick()) return;
               onOpen();

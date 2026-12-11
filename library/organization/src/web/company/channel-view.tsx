@@ -479,16 +479,12 @@ export function ChannelView() {
           <RefChip
             onClick={() => openTicket(ticket)}
             icon={NAV_ICONS.orgTickets}
-            title={S.company.channels.openTicketRef}
           >
             {S.company.channels.ticketRef(ticket)}
           </RefChip>
         )}
         {session !== undefined && (
-          <RefChip
-            onClick={() => navigate(`/chat/${session}`)}
-            title={S.company.channels.sessionRef}
-          >
+          <RefChip onClick={() => navigate(`/chat/${session}`)}>
             {S.company.channels.sessionRef}
           </RefChip>
         )}
@@ -789,8 +785,8 @@ export function ChannelView() {
 
 /**
  * A small bordered chip that opens what a message refers to. The message bubble itself is inert
- * — these chips are the only way out of it — so each says in its tooltip where it lands, which
- * the chip's own text alone ("工单 T-3", "回复") does not.
+ * — these chips are the only way out of it. A chip whose own text already names where it lands
+ * ("工单 T-3", "查看会话") has no hint; one whose text does not ("回复") says where in its tooltip.
  */
 function RefChip({
   onClick,
@@ -800,15 +796,15 @@ function RefChip({
 }: {
   onClick: () => void;
   icon?: string;
-  /** Where the chip goes, as its tooltip reads it. */
-  title: string;
+  /** Where the chip goes, as its tooltip reads it, when its text does not say so. */
+  title?: string;
   children: string;
 }) {
   return (
     <button
       type="button"
       data-tooltip={title}
-      data-tooltip-extra
+      data-tooltip-extra={title !== undefined || undefined}
       onClick={onClick}
       className={`inline-flex items-center ${ICON_GAP.tight} rounded-[var(--ui-radius-pill)] border border-gray-200 bg-white px-2 py-0.5 text-xs text-gray-600 transition-colors duration-150 hover:border-gray-300 hover:bg-gray-50 hover:text-gray-900 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-300 dark:hover:bg-gray-800 dark:hover:text-gray-100`}
     >

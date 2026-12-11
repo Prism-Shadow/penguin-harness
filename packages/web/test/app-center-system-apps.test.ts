@@ -6,7 +6,7 @@
  * - Given no arrangement of the viewer's, the system apps come first, in their order, then the
  *   workbenches; Machines is visible only to administrators.
  * - A system tile of the Web App's own opens its page at its own address, not a window, and its
- *   hint says it is a system app (a server module's iframe one opens in the window:
+ *   accessible name says it is a system app (a server module's iframe one opens in the window:
  *   app-center-frame-apps.test.ts).
  * - Its menu only opens and arranges it: no full screen, no Agent settings, no removal. "Move to…"
  *   puts it into a folder, and the stored arrangement names it `system_agent/<page key>`.
@@ -127,7 +127,7 @@ it("shows a member the system apps without Machines", async () => {
 
 it("opens a system app as its own page, and says it is a system app", async () => {
   const { router } = await open();
-  expect(tile(system("models")).dataset["tooltip"]).toBe(
+  expect(tile(system("models")).getAttribute("aria-label")).toBe(
     en.appCenter.systemTileName("Models", null),
   );
   await click(tile(system("models")));

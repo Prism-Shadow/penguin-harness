@@ -6,7 +6,8 @@
  * The fixture is a "Reports" page of a made-up module; nothing here is specific to any one app.
  *
  * - Its tile opens the window over the grid, not its page's address; Back to the grid keeps the
- *   same frame running, its tile says so, and a click brings that frame back.
+ *   same frame running, its tile's accessible name says so (with no hover hint repeating its
+ *   title), and a click brings that frame back.
  * - Its page's address, and every address under it, lead into the window with the rest of the
  *   path and the query as `at`, replacing the history entry; the frame starts there.
  * - The page's own moves (`penguin:location`) replace `at`; an `at` the address gains on its own
@@ -35,6 +36,7 @@ import { pageTableFor } from "../src/web-app/contributions";
 import { ShellRoutes } from "../src/web-app/router";
 import { PROJECT_ID, agentServer, buttonIn, mountAgentApp, whereIs } from "./helpers/agent-app";
 import { button, click, run, settle, unmountAll, waitFor } from "./helpers/dom";
+import { hoverHint } from "./helpers/hover-hint";
 import { SYSTEM_APP_PAGES } from "./helpers/system-app-pages";
 
 const KEY = "system_agent/reports";
@@ -175,7 +177,7 @@ it("opens the app's window from its tile, and leaving it keeps the same frame ru
   expect(tile()!.getAttribute("aria-label")).toBe(
     en.appCenter.systemTileName("Reports", en.appCenter.running),
   );
-  expect(tile()!.dataset["tooltip"]).toBe(en.appCenter.systemRunningTip("Reports"));
+  expect(await hoverHint(tile()!)).toBeNull();
 
   await click(tile()!);
   expect(frame()).toBe(app);

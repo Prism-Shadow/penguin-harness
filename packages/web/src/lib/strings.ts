@@ -1352,8 +1352,8 @@ export const zh = {
     fullScreen: "全屏",
     reload: "刷新",
     /**
-     * A row's accessible name, and its hint when that says more than the name: the title, the
-     * Agent of an app that is only listed because it runs, and the app's state.
+     * A row's accessible name: the title, the Agent of an app that is only listed because it
+     * runs, and the app's state. The row has no hover hint; its visible title is its name.
      */
     rowName: (title: string, agent: string | null, state: string | null) =>
       [title, agent === null ? null : `来自 ${agent}`, state].filter((s) => s !== null).join("，"),
@@ -1369,26 +1369,20 @@ export const zh = {
     building: "构建中",
     /** A tile whose app is running behind the grid, its window minimized. */
     running: "运行中",
-    /** A tile's hint: its whole title and the Agent that owns it. */
-    tileTip: (title: string, agent: string) => `${title}，来自 ${agent}`,
+    /** The hint of a building or failed tile: why it does not open, or where its error is. */
     buildingTip: (title: string, agent: string) =>
       `${title}，来自 ${agent}。构建中，完成后即可打开`,
     failedTip: (title: string, agent: string) =>
       `${title}，来自 ${agent}。加载失败，菜单中可查看错误`,
-    runningTip: (title: string, agent: string) => `${title}，来自 ${agent}。运行中，点击恢复窗口`,
     /** A tile's accessible name: the title it shows, then its Agent and, when it has one, its state. */
     tileName: (title: string, agent: string, state: string | null) =>
       state === null ? `${title}，${agent}` : `${title}，${agent}，${state}`,
-    /** A system app's tile (lib/system-apps.ts): its hint, and its accessible name with its state. */
+    /** A system app's tile (lib/system-apps.ts): its accessible name, with its state. */
     systemTileName: (title: string, state: string | null = null) =>
       state === null ? `${title}，系统应用` : `${title}，系统应用，${state}`,
-    /** A system app's hint while it runs behind the grid, its window minimized. */
-    systemRunningTip: (title: string) => `${title}，系统应用。运行中，点击恢复窗口`,
     /** Under the system apps' tiles while no Agent has an app here: what a workbench is. */
     workbenchesEmptyTitle: "还没有 Agent 的应用",
-    /** A folder's hint and accessible name: its apps, and how many of them are running. */
-    folderTip: (name: string, count: number, running: number) =>
-      `${name}，${count} 个应用${running > 0 ? `，${running} 个运行中` : ""}`,
+    /** A folder's accessible name: its apps, and how many of them are running. */
     folderName: (name: string, count: number, running: number) =>
       `${name}，分组，${count} 个应用${running > 0 ? `，${running} 个运行中` : ""}`,
     /** The name a new folder is given: two tiles dropped together, or the dialog's starting name. */
@@ -1440,7 +1434,8 @@ export const zh = {
     exitToWindow: "退出全页模式（回到应用窗口）",
     /** The "Remote machine apps" folder: the other machines' apps, read only once it is opened. */
     remoteFolder: "远程机器应用",
-    remoteFolderTip: (machines: number) => `远程机器应用，${machines} 台机器，打开后读取`,
+    /** Its tile's accessible name: how many machines it holds, and that it reads them when opened. */
+    remoteFolderName: (machines: number) => `远程机器应用，${machines} 台机器，打开后读取`,
     /** A machine's section in the remote folder when it shows no apps, and why. */
     remoteOffline: "未连接",
     remoteFailed: "读取失败",
@@ -7015,8 +7010,7 @@ export const zh = {
       ticketRef: (id: string): string => `工单 ${id}`,
       sessionRef: "查看会话",
       replyTo: "回复",
-      /** The ref chips' tooltips: what the chip's own text does not say — where it lands. */
-      openTicketRef: "查看工单",
+      /** The reply chip's tooltip: what the chip's own text does not say — where it lands. */
       replyToJump: "跳到被回复的消息",
       hop: (n: number): string => `自动接力 · 第 ${n} 跳`,
       /** The chip's tooltip, and the one line about hops the channel header's "?" carries. */

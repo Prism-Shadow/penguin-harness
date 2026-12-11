@@ -1,5 +1,11 @@
 /** @vitest-environment jsdom */
-/** The real window host and Apps group share one page workspace. */
+/**
+ * The real window host and Apps group share one page workspace.
+ *
+ * No hover hint repeats a title already on screen: an app's row, its App Center tile and the App
+ * Center's own nav row show none, while the row's close button and the group's icon-only
+ * controls keep the hint that names them.
+ */
 import { createElement as h, useEffect } from "react";
 import { afterEach, expect, it } from "vitest";
 import { DEFAULT_APP_ART, appArtLayers } from "@prismshadow/penguin-ui";
@@ -34,6 +40,7 @@ import {
   whereIs,
 } from "./helpers/agent-app";
 import { button, click, menuItem, pressEscape, run, unmountAll } from "./helpers/dom";
+import { hoverHint } from "./helpers/hover-hint";
 
 const page = (id: string, key: string, title: string) => ({
   id: `${id}.${key}`,
@@ -325,6 +332,32 @@ it("lights the App Center only while its grid shows, never beside the open app's
   await run(() => router.navigate("/apps"));
   expect(litNav()).toEqual([en.appCenter.title]);
   expect(rows()).toEqual([running("Board")]);
+});
+
+it("shows no hover hint over a title already on screen: an app's row, its tile, the App Center's row; icon-only controls keep theirs", async () => {
+  const { router } = await open([workbench("board")], { nav: true, at: "/apps" });
+  const tile = () => document.querySelector<HTMLElement>(`li[data-app="${key("board")}"] > button`);
+  const appCenterRow = () =>
+    document.querySelector<HTMLElement>('aside[aria-label="Nav"] a[href="/apps"]');
+  await until(() => tile() !== null && appCenterRow() !== null);
+  expect(await hoverHint(tile()!)).toBeNull();
+  expect(await hoverHint(appCenterRow()!)).toBeNull();
+
+  await launch(key("board"));
+  await until(() => row(key("board")) !== null);
+  expect(await hoverHint(row(key("board"))!)).toBeNull();
+  // The accessible name still says what the title leaves out.
+  expect(row(key("board"))!.getAttribute("aria-label")).toBe(running("Board"));
+  expect(await hoverHint(closeOf(key("board")))).toBe(en.common.close);
+  expect(
+    await hoverHint(document.querySelector(`button[aria-label="${en.sidebarApps.search}"]`)!),
+  ).toBe(en.sidebarApps.search);
+
+  // Back on the grid, the running app's tile has no hint either.
+  await back(router);
+  await run(() => router.navigate("/apps"));
+  await until(() => tile() !== null);
+  expect(await hoverHint(tile()!)).toBeNull();
 });
 
 it("leaving the window for the conversation keeps the app running, and its row brings back the same frame", async () => {

@@ -333,7 +333,7 @@ export function LayoutBoard() {
                       appKey={app.key}
                       icon={<AppFaviconIcon art={app.art} size={APP_ROW_ICON_PX} />}
                       name={name}
-                      {...(label !== undefined ? { label, hint: label } : {})}
+                      {...(label !== undefined ? { label } : {})}
                       active={frontApp === app.key}
                       running={app.running}
                       build={app.build}

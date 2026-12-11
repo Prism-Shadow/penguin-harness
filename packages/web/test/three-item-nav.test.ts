@@ -11,6 +11,8 @@
  *   above the mode's channel list, with nothing to star or fold; there is no fixed block.
  * - Given the favourites and fold choices an earlier build stored in this browser, the nav is the
  *   same three rows, and the stored choices are left where they are, unread.
+ * - A column row shows its name, so hovering it shows no hint; the rail draws icons only, so
+ *   hovering one of its entries names it.
  */
 import { createElement as h, type ComponentType } from "react";
 import { afterAll, afterEach, beforeAll, expect, it, vi } from "vitest";
@@ -26,6 +28,7 @@ import { CollapsedRail } from "../src/web-app/sidebar/rail";
 import { Sidebar } from "../src/web-app/sidebar/sidebar";
 import { agentServer, mountAgentApp } from "./helpers/agent-app";
 import { unmountAll } from "./helpers/dom";
+import { hoverHint } from "./helpers/hover-hint";
 import { SYSTEM_APP_PAGES } from "./helpers/system-app-pages";
 
 const drafts: ChatDrafts = {
@@ -135,6 +138,15 @@ it("shows New chat, Agents and the App Center, and on the rail the same after th
     en.nav.agents,
     en.appCenter.title,
   ]);
+});
+
+it("names an entry on hover only on the rail, where it is an icon: the column's rows show their names", async () => {
+  await open();
+  const entry = (where: "Sidebar" | "Rail") =>
+    document.querySelector<HTMLElement>(`aside[aria-label="${where}"] a[href="/apps"]`)!;
+  expect(entry("Sidebar").textContent?.trim()).toBe(en.appCenter.title);
+  expect(await hoverHint(entry("Sidebar"))).toBeNull();
+  expect(await hoverHint(entry("Rail"))).toBe(en.appCenter.title);
 });
 
 it("draws company mode's rows as plain links at the top of the scroll area, above its channels", async () => {
