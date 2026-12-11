@@ -21,6 +21,7 @@ import {
   ClipboardWriterProvider,
   CodeHighlighterProvider,
   CrashBoundary,
+  ProgressToasts,
   ReportHost,
   Toaster,
   TooltipLayer,
@@ -40,7 +41,6 @@ import { ReportEnvironmentSync } from "./lib/report-environment";
 import { guardWindowDragOver, guardWindowDrop } from "./lib/file-drop";
 import { highlightCode } from "./lib/highlight/code-highlight";
 import { WindowChrome } from "./web-app/window-chrome";
-import { CornerStack } from "./web-app/corner-stack";
 
 /**
  * `Root`: the shell's root component, which `bootWeb()` returns. `initialPath`: mount the app on
@@ -97,10 +97,8 @@ export function App({
                   <Toaster />
                   {/* The problem report opened from a toast, a notice or a crash: one dialog. */}
                   <ReportHost />
-                  {/* Long operations' progress cards, bottom right (an Agent's files being removed),
-                      with the download panel under them in the same column, kept off the
-                      composer (web-app/corner-stack.tsx). */}
-                  <CornerStack />
+                  {/* Long operations' progress cards, bottom right (an Agent's files being removed). */}
+                  <ProgressToasts />
                   {/* The one "discard unsaved changes?" prompt every leave asks through, and the
                     unload guard while a form is dirty. Inside LocaleScope, so it reads the
                     dictionary of the language on screen. */}

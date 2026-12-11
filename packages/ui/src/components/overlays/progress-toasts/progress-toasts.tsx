@@ -15,17 +15,12 @@
  * is indeterminate (a phase with no amount yet, such as counting).
  *
  * The stack sits at the bottom right — clear of the toasts at the top centre — across the width
- * at phone size, portaled above dialogs like the toasts. Another card that lives in that corner
- * (the download panel) is handed in as `after` and drawn under the operations, in the same
- * column, so the two never cover each other. A caller that keeps the corner off something (the
- * Web App keeps it off the chat composer) hands in `place`: the column then stands at that bottom
- * and takes at most that height, the download panel's list scrolling inside it. It lets the pointer through and only the
+ * at phone size, portaled above dialogs like the toasts. It lets the pointer through and only the
  * cards take it. A visually hidden polite live region reads each shown card's title, which the
  * caller changes on the transitions that matter (started, finished, failed); the figures update
  * too often to be read out and stay in the bar and the visible line.
  */
 import { useEffect, useRef } from "react";
-import type { ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { useStore } from "zustand/react";
 import { createStore } from "zustand/vanilla";
@@ -201,22 +196,13 @@ function ProgressCard({ item, onClose }: { item: ProgressItem; onClose: () => vo
 export function ProgressStack({
   items,
   onClose,
-  after = null,
-  place = null,
 }: {
   items: readonly ProgressItem[];
   onClose: (id: number) => void;
-  /** A card of the caller's drawn under the operations, in the same column. */
-  after?: ReactNode;
-  /** Where the column stands instead of the window's bottom right, in px; null for there. */
-  place?: { bottom: number; maxHeight: number } | null;
 }) {
   const shown = items.filter((i) => i.shown);
   return (
-    <div
-      className="pointer-events-none fixed inset-x-4 bottom-4 z-toast flex flex-col items-end gap-2 sm:left-auto"
-      style={place === null ? undefined : { bottom: place.bottom, maxHeight: place.maxHeight }}
-    >
+    <div className="pointer-events-none fixed inset-x-4 bottom-4 z-toast flex flex-col items-end gap-2 sm:left-auto">
       <p className="sr-only" aria-live="polite">
         {shown
           .filter((i) => !i.leaving)
@@ -226,24 +212,14 @@ export function ProgressStack({
       {shown.map((item) => (
         <ProgressCard key={item.id} item={item} onClose={() => onClose(item.id)} />
       ))}
-      {after}
     </div>
   );
 }
 
-/** The operations' stack: mount once at the app root, with the corner's other card as `after`. */
-export function ProgressToasts({
-  after = null,
-  place = null,
-}: {
-  after?: ReactNode;
-  place?: { bottom: number; maxHeight: number } | null;
-} = {}) {
+/** The operations' stack: mount once at the app root. */
+export function ProgressToasts() {
   const items = useStore(progressStore, (s) => s.items);
   // A static render has no document to portal into, and nothing to show there.
   if (typeof document === "undefined") return null;
-  return createPortal(
-    <ProgressStack items={items} onClose={closeProgress} after={after} place={place} />,
-    document.body,
-  );
+  return createPortal(<ProgressStack items={items} onClose={closeProgress} />, document.body);
 }

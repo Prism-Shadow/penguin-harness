@@ -1,11 +1,14 @@
 /**
- * The downloads, in the corner: one card listing every file being brought down, each with its own
- * progress, and the way back to it once it lands — the shape of a browser's download bubble, set
- * where the app's other long operations already report (progress-toasts.tsx), in the same card.
+ * The downloads, as a docked panel: one list of every file being brought down, each with its own
+ * progress, and the way back to it once it lands — the shape of a browser's download list, drawn
+ * to fill the box its caller docks it in. The Web App docks it in the app window's dock column on
+ * the right (`AppShell`'s `dock`), or, where a window is too narrow for a column, as a band across
+ * the bottom of the main column (`placement="bottom"`), at most 40% of the window tall.
  *
- * The header says what the card is and how many are under way, with three controls on its right:
- * a text press that clears the finished rows (only when there are any), a caret that folds the
- * list away to the header alone and back, and the close cross. Under it, one row per download:
+ * The header is the dock header's shape (dock-frame.tsx): what the panel is and how many are under
+ * way, wrapping rather than cutting the counts off, then a text press that clears the finished rows
+ * (only when there are any) and the close cross. Under it, one row per download, the list scrolling
+ * inside the panel while the header stays:
  *
  * - a leading mark whose tone says where the download stands (in flight, waiting, landed,
  *   failed, stopped) — the words beside it say it too, so the tone is never the only carrier;
@@ -18,27 +21,21 @@
  *   them, in the muted ink like the rest (the mark carries the alarm);
  * - its actions at the end, flat glyphs named by their tooltips (`GlyphAction`).
  *
- * The list shows at most three rows, fewer when the card's share of the window (40%) or the room
- * its caller leaves (`room`) holds fewer, and scrolls inside past them. Every row takes the tallest
- * row's height and the scroll snaps to row starts, so the list's bottom edge never cuts a row in
- * half (whole-rows.ts). The card is drawn in place
- * (`floating={false}`: in the progress cards' corner column, `ProgressToasts`' `after`, or on a
- * gallery board), or floating on its own at the bottom right above the page; either way it is a
- * fixed width, across the width at phone size, and only the card takes the pointer. In a column
- * capped in height the card gives way first: its header stays and its list scrolls in what is left.
+ * `revealId` names the row the caller wants seen (the download that just started): when it
+ * changes, the list scrolls that row into view. Only the list scrolls — never the page — and the
+ * keyboard focus stays where it was, so a download started while typing does not take the caret.
  *
  * Props only: every word is the caller's.
  */
-import { useRef } from "react";
+import { useLayoutEffect, useRef } from "react";
 import { ICON_GAP, ICON_SIZE } from "../../../icon-scale";
-import { CloseButton } from "../../actions/close-button/close-button";
 import { GlyphAction } from "../../actions/glyph-action/glyph-action";
 import { TextAction } from "../../actions/text-action/text-action";
 import { ProgressBar } from "../../feedback/progress-bar/progress-bar";
-import { ChevronFlip } from "../../icons/chevron/chevron";
 import { GlyphIcon } from "../../icons/glyph-icon/glyph-icon";
 import { ICONS } from "../../icons/icons";
-import { useWholeRows } from "./whole-rows";
+import { CloseIcon } from "../../icons/marks/marks";
+import { DockHeaderButton } from "../dock-frame/dock-frame";
 
 /** Where a download stands, as the row draws it. */
 export type DownloadPhase = "running" | "waiting" | "done" | "failed" | "stopped";
@@ -68,23 +65,19 @@ export interface DownloadRowView {
 }
 
 export interface DownloadPanelProps {
-  /** The header's words: what the card is, and how many are under way. */
+  /** The header's words: what the panel is, and how many are under way. */
   title: string;
   rows: readonly DownloadRowView[];
   /** The list's accessible name. */
   listLabel: string;
-  expanded: boolean;
-  onToggle: () => void;
-  /** The caret's name in each state: what pressing it does. */
-  toggleLabel: string;
   onClose: () => void;
   closeLabel: string;
   /** The press that clears finished rows; null or omitted when none is finished. */
   clear?: { label: string; onClick: () => void } | null;
-  /** Bottom right over the page (default), or in place. */
-  floating?: boolean;
-  /** The most height, in px, the caller leaves the card; null or omitted for no limit of its own. */
-  room?: number | null;
+  /** Filling a docked column (default), or a band across the bottom of the page, capped in height. */
+  placement?: "side" | "bottom";
+  /** The row to scroll into view whenever this changes (the newest download); null for none. */
+  revealId?: string | null;
 }
 
 /** Each phase's leading mark: its glyph and its ink. */
@@ -96,14 +89,10 @@ const MARK: Readonly<Record<DownloadPhase, { glyph: string; ink: string }>> = {
   stopped: { glyph: ICONS.file, ink: "text-fg-subtle" },
 };
 
-function DownloadRow({ row, height }: { row: DownloadRowView; height: number | null }) {
+function DownloadRow({ row }: { row: DownloadRowView }) {
   const mark = MARK[row.phase];
   return (
-    <li
-      data-download={row.phase}
-      className="flex snap-start items-center px-3 py-2"
-      style={height === null ? undefined : { minHeight: height }}
-    >
+    <li data-download={row.phase} data-download-id={row.id} className="flex items-center px-3 py-2">
       <div data-row-body="" className={`flex min-w-0 flex-1 items-start ${ICON_GAP.menu}`}>
         <span
           className={`flex h-[1lh] shrink-0 items-center text-sm ${mark.ink}`}
@@ -156,70 +145,64 @@ function DownloadRow({ row, height }: { row: DownloadRowView; height: number | n
   );
 }
 
+/** Scrolls `list` so the row with this id is whole in view, moving the list alone. */
+function revealRow(list: HTMLElement, id: string): void {
+  const row = Array.from(list.children).find(
+    (child): child is HTMLElement =>
+      child instanceof HTMLElement && child.dataset.downloadId === id,
+  );
+  if (row === undefined) return;
+  const top = row.offsetTop;
+  const bottom = top + row.offsetHeight;
+  if (top < list.scrollTop) list.scrollTop = top;
+  else if (bottom > list.scrollTop + list.clientHeight) list.scrollTop = bottom - list.clientHeight;
+}
+
 export function DownloadPanel({
   title,
   rows,
   listLabel,
-  expanded,
-  onToggle,
-  toggleLabel,
   onClose,
   closeLabel,
   clear = null,
-  floating = true,
-  room = null,
+  placement = "side",
+  revealId = null,
 }: DownloadPanelProps) {
-  const cardRef = useRef<HTMLElement>(null);
-  const listed = expanded && rows.length > 0;
-  const fit = useWholeRows(
-    cardRef,
-    listed ? rows.map((row) => `${row.id}:${row.phase}`).join() : "",
-    room,
-  );
-  const card = (
+  const listRef = useRef<HTMLUListElement>(null);
+  useLayoutEffect(() => {
+    if (revealId !== null && listRef.current !== null) revealRow(listRef.current, revealId);
+  }, [revealId]);
+  return (
     <section
-      ref={cardRef}
       aria-label={title}
       data-download-panel=""
-      className="pointer-events-auto flex min-h-0 w-full flex-col rounded-lg border border-line bg-overlay shadow-lg sm:w-96"
+      data-placement={placement}
+      className={`flex min-h-0 w-full flex-col ${
+        placement === "bottom" ? "max-h-[40dvh] shrink-0 border-t border-line" : "h-full"
+      }`}
     >
-      <header className="flex shrink-0 items-center gap-2 py-1.5 pl-3 pr-1.5">
-        <h2 className="min-w-0 flex-1 text-sm font-medium text-pretty text-fg">{title}</h2>
+      <header className="flex min-h-10 shrink-0 items-center gap-2 border-b border-line py-1.5 pl-3 pr-2.5">
+        <h2 className="min-w-0 flex-1 text-xs font-medium text-pretty text-fg">{title}</h2>
         {clear !== null && (
           <TextAction onClick={clear.onClick} className="px-1 text-xs text-fg-muted hover:text-fg">
             {clear.label}
           </TextAction>
         )}
-        <button
-          type="button"
-          onClick={onToggle}
-          aria-expanded={expanded}
-          aria-label={toggleLabel}
-          data-tooltip={toggleLabel}
-          className="flex size-7 shrink-0 items-center justify-center rounded-control text-fg-subtle transition-colors duration-150 hover:text-fg"
-        >
-          <ChevronFlip up={!expanded} />
-        </button>
-        <CloseButton onClose={onClose} label={closeLabel} className="shrink-0" />
+        <DockHeaderButton label={closeLabel} onClick={onClose}>
+          <CloseIcon size={12} />
+        </DockHeaderButton>
       </header>
-      {listed && (
+      {rows.length > 0 && (
         <ul
+          ref={listRef}
           aria-label={listLabel}
-          className="max-h-[40vh] min-h-0 snap-y snap-mandatory divide-y divide-line-muted overflow-y-auto border-t border-line-muted"
-          // Whole rows plus the list's own top rule.
-          style={fit === null ? undefined : { maxHeight: fit.shown * fit.row + 1 }}
+          className="relative min-h-0 flex-1 divide-y divide-line-muted overflow-y-auto"
         >
           {rows.map((row) => (
-            <DownloadRow key={row.id} row={row} height={fit?.row ?? null} />
+            <DownloadRow key={row.id} row={row} />
           ))}
         </ul>
       )}
     </section>
-  );
-  if (!floating) return card;
-  return (
-    <div className="pointer-events-none fixed inset-x-4 bottom-4 z-toast flex justify-end sm:left-auto">
-      {card}
-    </div>
   );
 }

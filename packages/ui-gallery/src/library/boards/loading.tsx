@@ -228,7 +228,7 @@ export function LoadingBoard({ part }: { part?: LibraryPart }) {
   );
 }
 
-/** The download panel as the Web App fills it: one row in each state, then folded. */
+/** The download panel as the Web App fills it: one row in each state, docked on the right and as a bottom band. */
 function DownloadSamples() {
   const { S } = useGallery();
   const t = S.library.loading;
@@ -270,15 +270,12 @@ function DownloadSamples() {
       ],
     },
   ];
-  const panel = (expanded: boolean) => (
+  const panel = (placement: "side" | "bottom") => (
     <DownloadPanel
-      floating={false}
+      placement={placement}
       title={t.downloadsTitle}
       rows={rows}
       listLabel={t.downloadsList}
-      expanded={expanded}
-      onToggle={noop}
-      toggleLabel={expanded ? t.downloadsFold : t.downloadsUnfold}
       onClose={noop}
       closeLabel={t.downloadsClose}
       clear={{ label: t.downloadsClear, onClick: noop }}
@@ -286,11 +283,15 @@ function DownloadSamples() {
   );
   return (
     <BoardGroup title={t.downloads} aside={t.downloadsHint}>
-      <div className="lib-stack" style={{ maxWidth: "26rem" }} data-sample="downloads">
-        {panel(true)}
+      <div className="lib-stack" data-sample="downloads">
         <div className="grid gap-1">
-          <span className="lib-caption">{t.downloadsFolded}</span>
-          {panel(false)}
+          <span className="lib-caption">{t.downloadsSide}</span>
+          {/* The dock column's own box: its theme width, a window's height, ruled off on its start. */}
+          <div className="flex h-96 w-72 flex-col border-l border-line">{panel("side")}</div>
+        </div>
+        <div className="grid gap-1" style={{ maxWidth: "26rem" }}>
+          <span className="lib-caption">{t.downloadsBottom}</span>
+          {panel("bottom")}
         </div>
       </div>
     </BoardGroup>

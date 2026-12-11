@@ -1612,9 +1612,8 @@ export const en: Strings = {
     titleCounts: (running: number, waiting: number): string =>
       `Downloads (${[running > 0 ? `${running} in progress` : "", waiting > 0 ? `${waiting} waiting` : ""].filter(Boolean).join(", ")})`,
     list: "Downloads",
-    expand: "Show downloads",
-    collapse: "Hide downloads",
-    close: "Close",
+    close: "Close downloads panel",
+    resize: "Resize downloads panel",
     clearFinished: "Clear finished",
     waiting: "Waiting",
     starting: "Starting…",

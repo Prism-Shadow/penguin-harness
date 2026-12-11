@@ -2,13 +2,17 @@
  * The download list: one store for the whole app, not any component's state, so navigating away,
  * switching Session or opening another panel never loses it. What it holds is what the panel
  * draws — each download's name, where it stands, how far it got and how fast — plus whether the
- * panel is up and unfolded. The transfer machinery (download-manager.ts) is the only writer.
+ * panel is open and which row it should bring into view. The transfer machinery
+ * (download-manager.ts) is the only writer.
  *
  * A browser's list survives a reload through localStorage: the rows come back as they were, except
  * that a row that was moving or waiting comes back `interrupted` with nothing received, since the
  * transfer and the bytes it held died with the page; Retry starts it over. Nothing that cannot be
  * stored (a file handle, the bytes) is written. The desktop shell keeps its own list in the main
  * process and is asked for it again instead (shell-bridge.ts).
+ *
+ * Whether the panel is open survives a reload too, in either: it stays open until the user closes
+ * it, and closed until the next download opens it again (PANEL_KEY).
  */
 import { createStore } from "zustand/vanilla";
 
@@ -48,11 +52,10 @@ export interface DownloadItem {
 
 export interface DownloadsState {
   items: DownloadItem[];
-  /** The panel is up (the close cross hides it; the next download brings it back). */
+  /** The panel is open (the close cross hides it; the next download opens it again). */
   visible: boolean;
-  expanded: boolean;
-  /** A download has started since the page loaded: the first one unfolds the panel. */
-  startedThisPage: boolean;
+  /** The newest download this page started: the row the panel brings into view. */
+  latest: string | null;
 }
 
 /** The states a row can be acted on as finished: cleared by "Clear finished", removable. */
@@ -64,6 +67,8 @@ export const FINISHED: ReadonlySet<DownloadState> = new Set([
 ]);
 
 export const STORAGE_KEY = "penguin.downloads";
+/** Whether the panel was open when the page last changed it: `open` or `closed`. */
+export const PANEL_KEY = "penguin.downloads.panel";
 
 /** What a stored row may hold: the fields the panel draws, none of the live machinery. */
 type StoredItem = Omit<DownloadItem, "speed" | "remaining" | "openable" | "revealable">;
@@ -127,14 +132,34 @@ export function storeDownloads(
   }
 }
 
-export function createDownloadsStore(initial: DownloadItem[] = []) {
+/** Whether the panel was left open; false when nothing usable is stored. */
+export function restorePanelOpen(storage: Pick<Storage, "getItem"> | null): boolean {
+  try {
+    return storage?.getItem(PANEL_KEY) === "open";
+  } catch {
+    return false;
+  }
+}
+
+/** Remembers whether the panel is open. */
+export function storePanelOpen(storage: Pick<Storage, "setItem"> | null, open: boolean): void {
+  try {
+    storage?.setItem(PANEL_KEY, open ? "open" : "closed");
+  } catch {
+    // A refused storage costs the panel's state across a reload, nothing else.
+  }
+}
+
+/**
+ * `panelOpen`: the panel was open when the last page left. A list comes back with the panel as
+ * it was, and open anyway when a download died with that page: its row asks for a retry.
+ */
+export function createDownloadsStore(initial: DownloadItem[] = [], panelOpen = false) {
   return createStore<DownloadsState>(() => ({
     items: initial,
-    // A list left from before comes back hidden, unless a download died with that page: its row
-    // asks for a retry, so the panel says so.
-    visible: initial.some((item) => item.state === "interrupted"),
-    expanded: false,
-    startedThisPage: false,
+    visible:
+      initial.length > 0 && (panelOpen || initial.some((item) => item.state === "interrupted")),
+    latest: null,
   }));
 }
 

@@ -19,8 +19,12 @@
  * - Given the desktop shell's window, a download is handed to the shell under its row's id as an
  *   absolute URL, the shell's reports drive the row, a landed file opens and shows through the
  *   shell, and a download the app did not start is listed when the shell reports it.
- * - The panel comes up with every new download; the page's first download unfolds it, later ones
- *   leave the fold as the user left it.
+ * - Given the panel closed, a new download opens it again and names itself the row to bring
+ *   into view; closing it keeps it closed while the downloads go on, until the next one.
+ * - Given a reload, the panel comes back as it was left — open, or closed until the next
+ *   download, which opens it on the new page too; in the desktop shell's window a panel left open
+ *   opens again once the shell's list arrives.
+ * - Given the last row removed, the panel closes with the list.
  * - Letting go of everything (sign-out) stops a moving download and throws its bytes away, empties
  *   the list and hides the panel; in the desktop shell's window each shell download is forgotten,
  *   and a late report about one adds no row.
@@ -30,15 +34,18 @@ import { createDownloadManager } from "../src/lib/downloads/download-manager";
 import type { DownloadManagerDeps } from "../src/lib/downloads/download-manager";
 import type { DownloadSink, SavePicker } from "../src/lib/downloads/download-sinks";
 import {
+  PANEL_KEY,
   STORAGE_KEY,
   createDownloadsStore,
   restoreDownloads,
+  restorePanelOpen,
 } from "../src/lib/downloads/download-store";
 import type { DownloadItem } from "../src/lib/downloads/download-store";
 import type { ShellDownload, ShellDownloads } from "../src/lib/downloads/shell-bridge";
 import { apiError, stubFetch } from "./helpers/fetch";
 import type { FetchRequest } from "./helpers/fetch";
 import { memoryStorage } from "./helpers/storage";
+import type { MemoryStorage } from "./helpers/storage";
 
 const bytes = (text: string) => new TextEncoder().encode(text);
 const text = (data: Uint8Array) => new TextDecoder().decode(data);
@@ -124,13 +131,17 @@ const rangeOf = (init: RequestInit | undefined): string | null =>
   (init?.headers as Record<string, string> | undefined)?.Range ?? null;
 
 /** A world: the store, the manager over fakes, its tick, and every sink it was handed. */
-function world(over: Partial<DownloadManagerDeps> = {}, initial: DownloadItem[] = []) {
-  const store = createDownloadsStore(initial);
+function world(
+  over: Partial<DownloadManagerDeps> & { storage?: MemoryStorage } = {},
+  initial: DownloadItem[] = [],
+  panelOpen = false,
+) {
+  const store = createDownloadsStore(initial, panelOpen);
   const sinks: RecordingSink[] = [];
   let tick: (() => void) | null = null;
   let clock = 0;
   let ids = 0;
-  const storage = memoryStorage();
+  const storage = over.storage ?? memoryStorage();
   const manager = createDownloadManager({
     store,
     storage,
@@ -320,16 +331,53 @@ describe("the downloader", () => {
     await vi.waitFor(() => expect(v.row("d1").state).toBe("done"));
     expect(v.sinks[0]!.saved).toEqual({ name: "ok.txt", data: "ok" });
   });
+});
 
-  it("brings the panel up with each new download, unfolding it for the page's first only", async () => {
+describe("the panel's open state", () => {
+  it("opens a closed panel with a new download, and keeps it closed until the next one", async () => {
     fetchWith(served("x"));
     const w = world();
     await w.manager.start({ url: "/api/files/a", name: "a" });
-    expect(w.store.getState()).toMatchObject({ visible: true, expanded: true });
+    expect(w.store.getState()).toMatchObject({ visible: true, latest: "d1" });
 
-    w.store.setState({ visible: false, expanded: false });
+    w.store.setState({ visible: false });
+    await vi.waitFor(() => expect(w.row("d1").state).toBe("done"));
+    expect(w.store.getState().visible).toBe(false);
+
     await w.manager.start({ url: "/api/files/b", name: "b" });
-    expect(w.store.getState()).toMatchObject({ visible: true, expanded: false });
+    expect(w.store.getState()).toMatchObject({ visible: true, latest: "d2" });
+  });
+
+  it("comes back across a reload as it was left, closed until the next download opens it", async () => {
+    fetchWith(served("x"));
+    const first = world();
+    await first.manager.start({ url: "/api/files/a", name: "a" });
+    await vi.waitFor(() => expect(first.row("d1").state).toBe("done"));
+    const reload = () =>
+      world(
+        { storage: first.storage, newId: () => "next" },
+        restoreDownloads(first.storage),
+        restorePanelOpen(first.storage),
+      );
+    expect(reload().store.getState().visible).toBe(true);
+
+    first.store.setState({ visible: false });
+    const second = reload();
+    expect(second.store.getState()).toMatchObject({ visible: false, latest: null });
+    expect(second.store.getState().items).toHaveLength(1);
+
+    await second.manager.start({ url: "/api/files/b", name: "b" });
+    expect(second.store.getState().visible).toBe(true);
+    expect(first.storage.getItem(PANEL_KEY)).toBe("open");
+  });
+
+  it("closes with the list once its last row is removed", async () => {
+    fetchWith(served("x"));
+    const w = world();
+    await w.manager.start({ url: "/api/files/a", name: "a" });
+    await vi.waitFor(() => expect(w.row("d1").state).toBe("done"));
+    w.manager.remove("d1");
+    expect(w.store.getState()).toMatchObject({ items: [], visible: false });
   });
 });
 
@@ -386,7 +434,8 @@ describe("the list across a reload", () => {
     ]);
     // The bytes that could open it stayed with the page that saved them.
     expect(restored[1]!.openable).toBe(false);
-    expect(createDownloadsStore(restored).getState().visible).toBe(true);
+    // A download died with that page: the panel opens to offer its retry, even left closed.
+    expect(createDownloadsStore(restored, false).getState().visible).toBe(true);
   });
 });
 
@@ -445,6 +494,27 @@ describe("in the desktop shell's window", () => {
     expect(s.acts).toEqual([["d1", "forget"]]);
     s.report({ ...base, state: "cancelled", received: 4 });
     expect(w.store.getState().items).toEqual([]);
+  });
+
+  it("opens a panel left open once the shell's list arrives, and leaves a closed one closed", async () => {
+    const landed: ShellDownload = {
+      id: "shell-1",
+      url: "http://localhost:7300/x.csv",
+      name: "x.csv",
+      state: "done",
+      received: 1,
+      total: 1,
+    };
+    const listing = (panelWasOpen: boolean) => {
+      const s = fakeShell();
+      return world({ shell: { ...s.shell, list: async () => [landed] }, panelWasOpen });
+    };
+    const open = listing(true);
+    await vi.waitFor(() => expect(open.store.getState().items).toHaveLength(1));
+    expect(open.store.getState().visible).toBe(true);
+    const closed = listing(false);
+    await vi.waitFor(() => expect(closed.store.getState().items).toHaveLength(1));
+    expect(closed.store.getState().visible).toBe(false);
   });
 
   it("lists a download the app did not start once the shell reports it", () => {

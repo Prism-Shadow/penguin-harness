@@ -24,7 +24,7 @@ import { ApiError } from "../../api/client";
 import { DownloadMeter } from "./download-meter";
 import { FileSink, openableType } from "./download-sinks";
 import type { DownloadSink, SavePicker } from "./download-sinks";
-import { FINISHED, storeDownloads } from "./download-store";
+import { FINISHED, storeDownloads, storePanelOpen } from "./download-store";
 import type { DownloadFailure, DownloadItem, DownloadsStore } from "./download-store";
 import type { ShellDownload, ShellDownloads } from "./shell-bridge";
 
@@ -57,6 +57,11 @@ export interface DownloadManagerDeps {
   every: (ms: number, tick: () => void) => () => void;
   /** Where relative URLs resolve (the shell needs absolute ones). */
   baseUrl: () => string;
+  /**
+   * The panel was open when the last page left. The browser's restored list already opened it
+   * (createDownloadsStore); the shell's list arrives later, and opens it then.
+   */
+  panelWasOpen?: boolean;
 }
 
 /** The live half of a browser download, which the store cannot hold. */
@@ -130,24 +135,20 @@ export function createDownloadManager(deps: DownloadManagerDeps) {
       items: s.items.map((entry) => (entry.id === id ? { ...entry, ...change } : entry)),
     }));
 
-  // The browser's rows outlive the page (download-store.ts); the shell keeps its own.
-  if (shell === null) {
-    let last = store.getState().items;
+  // The browser's rows outlive the page (download-store.ts); the shell keeps its own. Whether the
+  // panel is open outlives it in both.
+  {
+    let last = store.getState();
     store.subscribe((s) => {
-      if (s.items === last) return;
-      last = s.items;
-      storeDownloads(deps.storage, s.items);
+      if (shell === null && s.items !== last.items) storeDownloads(deps.storage, s.items);
+      if (s.visible !== last.visible) storePanelOpen(deps.storage, s.visible);
+      last = s;
     });
   }
 
-  /** A new row, newest first; the panel comes up, and the page's first download unfolds it. */
+  /** A new row, newest first; the panel opens (again, if it was closed) and brings it into view. */
   function announce(entry: DownloadItem): void {
-    store.setState((s) => ({
-      items: [entry, ...s.items],
-      visible: true,
-      expanded: s.startedThisPage ? s.expanded : true,
-      startedThisPage: true,
-    }));
+    store.setState((s) => ({ items: [entry, ...s.items], visible: true, latest: entry.id }));
   }
 
   function row(id: string, request: DownloadRequest, engine: DownloadItem["engine"]): DownloadItem {
@@ -391,6 +392,9 @@ export function createDownloadManager(deps: DownloadManagerDeps) {
       .list()
       .then((list) => {
         for (const download of list) adoptShell(download, false);
+        if (deps.panelWasOpen === true && store.getState().items.length > 0) {
+          store.setState({ visible: true });
+        }
       })
       .catch(() => undefined);
     shell.onUpdate((download) => {
@@ -531,7 +535,7 @@ export function createDownloadManager(deps: DownloadManagerDeps) {
       }
       transfers.clear();
       shellMeters.clear();
-      store.setState({ items: [], visible: false, expanded: false, startedThisPage: false });
+      store.setState({ items: [], visible: false, latest: null });
     },
   };
 }

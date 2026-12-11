@@ -1,19 +1,18 @@
 /**
- * The download panel (overlays/download-panel).
+ * The download panel (shell/download-panel).
  *
- * - Unfolded, it lists one row per download under the header: a running row draws its bar, its
- *   amount and its words (the bar with its value), every other row its words alone, and
- *   each row its actions as named buttons.
- * - Folded, only the header stays: no row is drawn, and the caret says it unfolds.
- * - The clear press is there only when the caller offers it.
+ * - It lists one row per download under the header: a running row draws its bar, its amount and
+ *   its words (the bar with its value), every other row its words alone, and each row its
+ *   actions as named buttons.
+ * - The clear press is there only when the caller offers it; the close cross always is.
  */
 import { createElement } from "react";
 import { describe, expect, it } from "vitest";
-import { DownloadPanel } from "../src/components/overlays/download-panel/download-panel";
+import { DownloadPanel } from "../src/components/shell/download-panel/download-panel";
 import type {
   DownloadPanelProps,
   DownloadRowView,
-} from "../src/components/overlays/download-panel/download-panel";
+} from "../src/components/shell/download-panel/download-panel";
 import { ICONS } from "../src/components/icons/icons";
 import { renderStatic } from "../src/testing";
 
@@ -48,12 +47,8 @@ const render = (over: Partial<DownloadPanelProps> = {}) =>
       title: "Downloads (1 in progress)",
       rows: ROWS,
       listLabel: "Downloads",
-      expanded: true,
-      onToggle: noop,
-      toggleLabel: "Hide downloads",
       onClose: noop,
-      closeLabel: "Close",
-      floating: false,
+      closeLabel: "Close downloads",
       ...over,
     }),
   );
@@ -62,7 +57,6 @@ describe("DownloadPanel", () => {
   it("lists each download with its transfer line or its words, and its actions as named buttons", () => {
     const html = render();
     expect(html).toContain("Downloads (1 in progress)");
-    expect(html).toContain('aria-expanded="true"');
     const running = html.slice(html.indexOf('data-download="running"'), html.indexOf("dump.sql"));
     expect(running).toContain("1.2MB/s, 8 s left");
     expect(running).toContain("3.2 / 9.6 MB");
@@ -76,15 +70,8 @@ describe("DownloadPanel", () => {
     );
   });
 
-  it("folds to the header alone, the caret saying it unfolds", () => {
-    const html = render({ expanded: false, toggleLabel: "Show downloads" });
-    expect(html).toContain('aria-expanded="false"');
-    expect(html).toContain('aria-label="Show downloads"');
-    expect(html).not.toContain("build.tar.gz");
-    expect(html).not.toContain("<li");
-  });
-
-  it("offers the clear press only when the caller does", () => {
+  it("offers the clear press only when the caller does, and the close cross always", () => {
+    expect(render()).toContain('aria-label="Close downloads"');
     expect(render()).not.toContain("Clear finished");
     expect(render({ clear: { label: "Clear finished", onClick: noop } })).toContain(
       ">Clear finished<",

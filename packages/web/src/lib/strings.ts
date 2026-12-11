@@ -1715,9 +1715,9 @@ export const zh = {
     titleCounts: (running: number, waiting: number): string =>
       `下载（${[running > 0 ? `${running} 项进行中` : "", waiting > 0 ? `${waiting} 项等待` : ""].filter(Boolean).join("，")}）`,
     list: "下载列表",
-    expand: "展开下载列表",
-    collapse: "收起下载列表",
-    close: "关闭",
+    close: "关闭下载面板",
+    /** The dock column's edge handle. */
+    resize: "调整下载面板宽度",
     clearFinished: "清除已完成",
     waiting: "等待中",
     starting: "正在开始…",

@@ -1,12 +1,13 @@
 /**
  * The download panel bound to the app's download list (lib/downloads/): the shared UI package's
- * card in the bottom-right corner, drawn under the long operations' progress cards in their
- * column (web-app/corner-stack.tsx hands it to `ProgressToasts` as `after`, which portals the
- * column above dialogs), there while someone is signed in, the list has rows and the user has
- * not closed it. Each row's actions follow where it stands — Cancel while it moves or waits;
- * Retry once it stopped short; Open (and, in the desktop shell, Show in folder) once it landed;
- * Remove once it is over. While the list has rows, the command palette offers to bring the panel
- * back after it was closed.
+ * docked panel, which the app layout (web-app/app-layout.tsx) docks on the window's right edge in
+ * the shell's dock column, or at the bottom of the main column in a window too narrow for one —
+ * outside every page either way, so navigating never takes it away. It is there while someone is
+ * signed in, the list has rows and the panel is open: it stays open until the user closes it, and
+ * the next download opens it again. Each row's actions follow where it stands — Cancel while it
+ * moves or waits; Retry once it stopped short; Open (and, in the desktop shell, Show in folder)
+ * once it landed; Remove once it is over. While the list has rows, the command palette offers to
+ * bring the panel back after it was closed.
  */
 import { useMemo } from "react";
 import { DownloadPanel, ICONS } from "@prismshadow/penguin-ui";
@@ -80,15 +81,20 @@ export function rowView(item: DownloadItem): DownloadRowView {
 
 const NO_ACTIONS: readonly PaletteAction[] = [];
 
-const show = () => downloadsStore.setState({ visible: true, expanded: true });
+const show = () => downloadsStore.setState({ visible: true });
 
-/** `room`: the most height the corner column leaves the panel while it stands above the composer. */
-export function DownloadsLayer({ room = null }: { room?: number | null } = {}) {
+/** Whether the panel is on screen: someone signed in, rows in the list, and the panel open. */
+export function useDownloadsPanelShown(): boolean {
   const { user } = useAuth();
-  const items = useDownloads((s) => s.items);
+  const listed = useDownloads((s) => s.items.length > 0);
   const visible = useDownloads((s) => s.visible);
-  const expanded = useDownloads((s) => s.expanded);
-  const listed = items.length > 0;
+  return user !== null && listed && visible;
+}
+
+/** The command palette's way back to a closed panel, offered while the list has rows. */
+export function useDownloadsPalette(): void {
+  const { user } = useAuth();
+  const listed = useDownloads((s) => s.items.length > 0);
   const palette = useMemo<readonly PaletteAction[]>(
     () =>
       listed
@@ -104,20 +110,25 @@ export function DownloadsLayer({ room = null }: { room?: number | null } = {}) {
     [listed],
   );
   usePaletteActions(user ? palette : NO_ACTIONS);
-  if (!user || !visible || items.length === 0) return null;
+}
+
+/**
+ * The panel itself, for the caller that decided it is shown (useDownloadsPanelShown): filling the
+ * dock column, or as a band across the bottom of the page.
+ */
+export function DownloadsPanel({ placement = "side" }: { placement?: "side" | "bottom" }) {
+  const items = useDownloads((s) => s.items);
+  const latest = useDownloads((s) => s.latest);
   const running = items.filter((item) => item.state === "running").length;
   const waiting = items.filter((item) => item.state === "waiting").length;
   const anyFinished = items.some((item) => FINISHED.has(item.state));
   return (
     <DownloadPanel
-      floating={false}
-      room={room}
+      placement={placement}
       title={running + waiting > 0 ? S.downloads.titleCounts(running, waiting) : S.downloads.title}
       rows={items.map(rowView)}
       listLabel={S.downloads.list}
-      expanded={expanded}
-      onToggle={() => downloadsStore.setState({ expanded: !expanded })}
-      toggleLabel={expanded ? S.downloads.collapse : S.downloads.expand}
+      revealId={latest}
       onClose={() => downloadsStore.setState({ visible: false })}
       closeLabel={S.downloads.close}
       clear={
