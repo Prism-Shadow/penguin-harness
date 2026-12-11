@@ -284,7 +284,7 @@ export function ChatMemoryView({
                           onClick={() =>
                             setMode({ kind: "detail", target: { ...target, file: file.path } })
                           }
-                          className="flex w-full items-center gap-3 rounded-md px-1.5 py-1.5 text-left transition-colors hover:bg-accent focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
+                          className="flex w-full items-center gap-3 rounded-md px-1.5 py-1.5 text-left transition-colors hover:bg-accent hover:text-accent-foreground focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
                         >
                           <Truncate position="middle" className="min-w-0 flex-1 font-mono text-xs">
                             {file.path}
@@ -312,7 +312,7 @@ export function ChatMemoryView({
       <button
         type="button"
         onClick={() => setMode({ kind: "detail", target: row.target })}
-        className={`flex w-full items-center gap-3 py-2 pr-3.5 text-left transition-colors hover:bg-accent focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring ${indent ? "pl-7" : "pl-3.5"}`}
+        className={`flex w-full items-center gap-3 py-2 pr-3.5 text-left transition-colors hover:bg-accent hover:text-accent-foreground focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring ${indent ? "pl-7" : "pl-3.5"}`}
       >
         <div className="min-w-0 flex-1">
           <p

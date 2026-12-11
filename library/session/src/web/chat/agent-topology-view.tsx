@@ -419,7 +419,7 @@ export function AgentTopologyView({
                         // Selected: the accent fill and an ink ring, never the brand colour.
                         className={cn(
                           "absolute flex flex-col justify-center gap-px rounded-md border bg-card px-2 text-left transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
-                          selected ? "border-foreground/40 bg-accent" : "hover:bg-accent",
+                          selected ? "border-foreground/40 bg-accent text-accent-foreground" : "hover:bg-accent hover:text-accent-foreground",
                         )}
                       />
                     }

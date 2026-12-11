@@ -1,7 +1,7 @@
 /**
  * The start page's prompt pills: the example tasks, the account's saved shortcuts and the button
  * that manages them, as one wrapping row under the composer. Each pill is a conversation chip
- * (the kit's suggestion look: a full-radius outline button, 14px/500, padded 0 12px); a pill
+ * (the kit's suggestion look: a full-radius outline button); a pill
  * whose prompt the composer holds is marked current (a check and the accent fill), and a pill
  * that opens a list of apps opens a popover whose content the caller supplies.
  */
@@ -72,8 +72,9 @@ export function PromptButton({ action }: { action: PromptAction }) {
       disabled={action.disabled === true}
       aria-label={action.label}
       onClick={action.menu ? undefined : action.run}
-      // The kit's suggestion pill (pk-suggestion), marked current with the accent fill.
-      className="pk-suggestion min-w-0 max-w-full aria-current:bg-accent aria-expanded:bg-accent"
+      // A suggestion pill, as the kit's own (a full-radius outline button); current and open
+      // read with the accent fill.
+      className="min-w-0 max-w-full rounded-full px-3 aria-current:bg-accent aria-current:text-accent-foreground aria-expanded:bg-accent aria-expanded:text-accent-foreground"
     >
       {action.glyph}
       <span className="min-w-0 truncate">{shown}</span>

@@ -454,7 +454,7 @@ export function OutlineMenuButton({
               data-outline-menu-entry={entry.anchorId}
               aria-current={active || undefined}
               onClick={() => jumpToAnchor(scrollRef.current, entry.anchorId)}
-              className={`block min-w-0 ${active ? "bg-accent" : ""}`}
+              className={`block min-w-0 ${active ? "bg-accent text-accent-foreground" : ""}`}
             >
               <span
                 className={`block truncate text-sm ${

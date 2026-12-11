@@ -520,7 +520,7 @@ function ContextPanel({
                   onClick={() => togglePinned(p.key)}
                   className={cn(
                     "flex w-full items-center gap-2 rounded-sm px-1.5 py-1 text-left transition-colors focus-visible:outline-2 focus-visible:outline-ring",
-                    lit === p.key && "bg-accent",
+                    lit === p.key && "bg-accent text-accent-foreground",
                     pinned === p.key && "ring-1 ring-border",
                   )}
                 >
@@ -595,7 +595,7 @@ function ContextPanel({
                         onMouseLeave={() => setHovered(null)}
                         className={cn(
                           "flex items-center gap-2 rounded-sm px-1.5 py-1 font-mono transition-colors",
-                          hovered === row.key && "bg-accent",
+                          hovered === row.key && "bg-accent text-accent-foreground",
                         )}
                       >
                         <span className="min-w-0 flex-1 truncate">{row.label}</span>
