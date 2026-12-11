@@ -3,6 +3,7 @@
 - **Date:** 2026-12-11
 - **Type:** fix
 - **Scope:** `task-manager`, `web`
+- **PR:** [#2174](https://github.com/Prism-Shadow/penguin-harness/pull/2174)
 
 [English](2026-12-11-task-manager-no-jump.md)
 
