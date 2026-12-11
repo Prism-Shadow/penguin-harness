@@ -3,7 +3,7 @@
 - **Date:** 2026-12-11
 - **Type:** feat
 - **Scope:** `ui`, `landing`, `docs`
-- **PR:** PRNUM
+- **PR:** [#2156](https://github.com/Prism-Shadow/penguin-harness/pull/2156)
 
 [中文版](2026-12-11-site-header-sora.zh.md)
 
