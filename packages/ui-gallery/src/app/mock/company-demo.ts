@@ -170,7 +170,7 @@ export function buildCompany(lang: Lang, now: number, userName: string): DemoCom
   });
   const allHands: OrgChannelMessage[] = [
     msg("m1", 300, "system", "", [], {
-      notice: { kind: "employee_joined", params: { agentId: QA, name: names[QA]! } },
+      notice: { kind: "employee_joined", params: { agent: `agent:${QA}`, title: L("质量审核", "QA reviewer"), reportsTo: `agent:${CEO}` } },
     }),
     msg("m2", 240, `agent:${CEO}`, L(
       "本周重点：**Hooks 指南**和失效链接。@release-notes 周五前把发布摘要发到这里。",
@@ -181,7 +181,7 @@ export function buildCompany(lang: Lang, now: number, userName: string): DemoCom
       "On it. The draft is in `release-notes/2026-w50.md` and covers 14 PRs.",
     ), [], { hop: 1, refs: { ticket: `${ym}03-weekly-digest` } }),
     msg("m4", 95, "system", "", [], {
-      notice: { kind: "budget_paused", params: { agentId: QA, name: names[QA]! } },
+      notice: { kind: "budget_paused", params: { agent: `agent:${QA}`, percent: "100", period: L("月度", "monthly"), cost: "2.00", budget: "2.00" } },
     }),
     msg("m5", 40, ME, L(
       "@docs-expert 质量审核的预算先加到 3 美元，链接修复不能等。",
@@ -266,7 +266,7 @@ export function buildCompany(lang: Lang, now: number, userName: string): DemoCom
       prompt,
       enabled: true,
       startAt: iso(start.getTime() - 14 * DAY),
-      period: "1w",
+      period: "7d",
       status: "active",
       nextFireAt: iso(start.getTime() + (start.getTime() < now ? 7 * DAY : 0)),
       paused: false,
