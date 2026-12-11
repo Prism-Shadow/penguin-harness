@@ -43,7 +43,7 @@ import { SemanticIdField } from "@prismshadow/penguin-web/features/semantic-id";
 
 import { channelIdProblem, type ChannelIdProblem } from "./channel-list";
 
-import { ErrorLine, InfoFieldLabel } from "./shared";
+import { ErrorLine } from "./shared";
 
 /**
  * One text field of a channel dialog: its label with the "?" that says what it means, and the
@@ -84,11 +84,9 @@ function TextField({
   } as const;
   return (
     <Field>
-      {info !== undefined ? (
-        <InfoFieldLabel label={label} info={info} required={required} htmlFor={id} />
-      ) : (
-        <FieldLabel htmlFor={id}>{label}</FieldLabel>
-      )}
+      <FieldLabel htmlFor={id} info={info}>
+        {label}
+      </FieldLabel>
       {multiline ? (
         <Textarea {...common} rows={rows} onChange={(e) => onChange(e.target.value)} />
       ) : (

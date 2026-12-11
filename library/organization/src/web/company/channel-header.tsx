@@ -3,8 +3,9 @@
  * channel, never its stored name) with the "?" that says what kind of channel this is and how
  * far an @-chain relays, the channel's own purpose beside it — nothing when the all-hands
  * channel has none, since what that channel is for is in the "?" — the members as a stack of
- * avatars opening a member popover — an employee row there opens its desk session — and the
- * actions: invite, leave, and the overflow menu with rename, purpose, archive and unarchive.
+ * avatars opening a member popover — an employee row there opens its desk session — invite,
+ * and one menu with the channel's actions: rename, purpose, leave, archive and unarchive. It is
+ * the kit's ChatHeader.
  *
  * Who may do what is the server's rule, not this file's: everything here is shown to a
  * person, who is a Project member and therefore may join, archive and unarchive — and may
@@ -31,6 +32,11 @@ import {
   Avatar,
   AvatarFallback,
   Button,
+  ChatHeader,
+  ChatHeaderActions,
+  ChatHeaderContent,
+  ChatHeaderDescription,
+  ChatHeaderTitle,
   Command,
   CommandEmpty,
   CommandInput,
@@ -38,7 +44,18 @@ import {
   CommandList,
   DropdownMenu,
   DropdownMenuContent,
+  DropdownMenuGroup,
   DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  InfoPopover,
+  Item,
+  ItemActions,
+  ItemContent,
+  ItemDescription,
+  ItemGroup,
+  ItemMedia,
+  ItemTitle,
   DropdownMenuTrigger,
   Popover,
   PopoverContent,
@@ -62,7 +79,7 @@ import { api, S, useProject, Truncated, toastApiError } from "@prismshadow/pengu
 
 import { EmployeeAvatar, FACE_PX } from "./employee-avatar";
 import { ChannelTextDialog } from "./channel-dialogs";
-import { channelIcon, Hint, InfoHint } from "./shared";
+import { channelIcon, Hint } from "./shared";
 import { channelLabel, inviteCandidates, isAllHands, type InviteCandidate } from "./channel-list";
 
 import { parsePrincipal } from "./principals";
@@ -147,31 +164,42 @@ function MemberPopover({
       <PopoverContent
         align="end"
         aria-label={S.company.channels.memberList}
-        className="max-h-[60vh] w-72 overflow-y-auto p-1"
+        className="max-h-[60vh] w-80 overflow-y-auto"
       >
         {members.length === 0 ? (
-          <p className="px-2 py-1.5 text-xs text-muted-foreground">
-            {S.company.channels.memberCount(0)}
-          </p>
+          <Item size="sm">
+            <ItemContent>
+              <ItemDescription>{S.company.channels.memberCount(0)}</ItemDescription>
+            </ItemContent>
+          </Item>
         ) : (
-          members.map((m) => (
-            <div key={m.principal} className="flex items-center gap-2 px-2 py-1 text-sm">
-              <MemberAvatar member={m} size={FACE_PX.row} />
-              <Truncated text={m.name} className="min-w-0 flex-1" />
-              {m.kind === "agent" && (
-                <Button
-                  variant="ghost"
-                  size="xs"
-                  className="shrink-0"
-                  disabled={openingDesk !== null}
-                  onClick={() => onOpenDesk(m.principal)}
-                >
-                  {openingDesk === m.principal ? <Spinner /> : <DoorOpenIcon />}
-                  {S.company.openDesk}
-                </Button>
-              )}
-            </div>
-          ))
+          <ItemGroup aria-label={S.company.channels.memberList}>
+            {members.map((m) => (
+              <Item key={m.principal} size="xs">
+                <ItemMedia>
+                  <MemberAvatar member={m} size={FACE_PX.row} />
+                </ItemMedia>
+                <ItemContent>
+                  <ItemTitle>
+                    <Truncated text={m.name} />
+                  </ItemTitle>
+                </ItemContent>
+                {m.kind === "agent" && (
+                  <ItemActions>
+                    <Button
+                      variant="ghost"
+                      size="xs"
+                      disabled={openingDesk !== null}
+                      onClick={() => onOpenDesk(m.principal)}
+                    >
+                      {openingDesk === m.principal ? <Spinner /> : <DoorOpenIcon />}
+                      {S.company.openDesk}
+                    </Button>
+                  </ItemActions>
+                )}
+              </Item>
+            ))}
+          </ItemGroup>
         )}
       </PopoverContent>
     </Popover>
@@ -293,9 +321,7 @@ export function ChannelHeader({
   }, [channelId]);
 
   if (detail === null) {
-    return (
-      <div className="flex h-12 shrink-0 items-center border-b border-border px-3 md:px-4" />
-    );
+    return <ChatHeader className="min-h-12 shrink-0 border-b border-border px-3 md:px-4" />;
   }
 
   const allHands = isAllHands(detail.channelId);
@@ -307,6 +333,7 @@ export function ChannelHeader({
   // a purpose says so instead, because writing one is a menu row away.
   const purpose =
     detail.purpose !== "" ? detail.purpose : allHands ? null : S.company.channels.purposeEmpty;
+  const canEditMembers = !allHands && detail.isMember && !detail.archived;
   const candidates = inviteCandidates(employees, projectMembers, detail.members, query);
 
   const openDesk = async (principal: string) => {
@@ -379,38 +406,26 @@ export function ChannelHeader({
   const Glyph = channelIcon(detail.channelId);
   return (
     <>
-      <div className="flex min-h-12 shrink-0 flex-wrap items-center gap-x-3 gap-y-1 border-b border-border px-3 py-1.5 md:px-4">
-        <div className="flex min-w-0 flex-1 items-center gap-x-3 gap-y-1">
-          {/* The name is a direct child of the heading, with the "?" right after it — the
-              anchoring every other title in the app uses (OrgPage's own header included). The
-              page's one h1, at a header row's size rather than a page's display title. The row
-              clips rather than wraps: the server caps a channel name at 100 characters and the
-              hint carries it whole. */}
-          <h1 className="flex min-w-0 items-center gap-1.5 text-base font-semibold whitespace-nowrap">
-            <Glyph aria-hidden className="size-4 shrink-0 text-muted-foreground" />
-            <Hint label={label}>
-              <span className="min-w-[3em] truncate">{label}</span>
-            </Hint>
+      <ChatHeader className="min-h-12 shrink-0 gap-3 border-b border-border px-3 py-1.5 md:px-4">
+        <Glyph aria-hidden className="size-4 shrink-0 text-muted-foreground" />
+        <ChatHeaderContent>
+          {/* The page's one heading, at a header row's size; the bar's title truncates and
+              carries the whole name in its tooltip (the server caps a name at 100 characters). */}
+          <div className="flex min-w-0 items-center gap-1.5">
+            <ChatHeaderTitle aria-level={1}>{label}</ChatHeaderTitle>
             {/* Two paragraphs, not one string per channel kind: what a hop is has to be
                 readable here as well as from a relay chip's hint, and only the first half
                 differs between the all-hands channel and an invited one. */}
-            <InfoHint label={label}>
+            <InfoPopover subject={label}>
               <span className="block">
                 {allHands ? S.company.channels.allHandsInfo : S.company.channels.channelInfo}
               </span>
               <span className="mt-1.5 block">{S.company.channels.hopSummary}</span>
-            </InfoHint>
-          </h1>
-          {/* The purpose reads as a subtitle on the same line, so the header stays one row. */}
-          {purpose !== null && (
-            <Hint label={purpose}>
-              <span className="hidden min-w-0 flex-1 truncate text-xs text-muted-foreground sm:block">
-                {purpose}
-              </span>
-            </Hint>
-          )}
-        </div>
-        <div className="flex shrink-0 flex-wrap items-center gap-1.5">
+            </InfoPopover>
+          </div>
+          {purpose !== null && <ChatHeaderDescription>{purpose}</ChatHeaderDescription>}
+        </ChatHeaderContent>
+        <ChatHeaderActions className="gap-1.5">
           <MemberPopover
             members={detail.members}
             onOpenDesk={(principal) => void openDesk(principal)}
@@ -420,7 +435,7 @@ export function ChannelHeader({
               already holds everyone, so its candidate list is empty by construction. Both
               refusals are the server's rule (`all_hands_immutable`, `not_a_member`); the
               button is absent rather than dead. */}
-          {!allHands && detail.isMember && !detail.archived && (
+          {canEditMembers && (
             <InvitePicker
               candidates={candidates}
               query={query}
@@ -428,12 +443,6 @@ export function ChannelHeader({
               onPick={(c) => void invite(c)}
               busy={busy}
             />
-          )}
-          {!allHands && detail.isMember && !detail.archived && (
-            <Button variant="outline" size="sm" disabled={busy} onClick={() => setLeaveOpen(true)}>
-              <LogOutIcon />
-              <span className="max-sm:sr-only">{S.company.channels.leave}</span>
-            </Button>
           )}
           <DropdownMenu open={menuOpen} onOpenChange={setMenuOpen}>
             <Hint label={S.company.channels.channelMenu}>
@@ -443,14 +452,13 @@ export function ChannelHeader({
                     variant="ghost"
                     size="icon-sm"
                     aria-label={`${S.company.channels.channelMenu}: ${label}`}
-                    className="text-muted-foreground"
                   />
                 }
               >
                 <EllipsisIcon />
               </DropdownMenuTrigger>
             </Hint>
-            <DropdownMenuContent align="end" className="w-48">
+            <DropdownMenuContent align="end" className="w-52">
               {!detail.archived && (
                 <>
                   <DropdownMenuItem onSelect={() => setRenameOpen(true)}>
@@ -463,31 +471,46 @@ export function ChannelHeader({
                   </DropdownMenuItem>
                 </>
               )}
+              {canEditMembers && (
+                <DropdownMenuItem disabled={busy} onSelect={() => setLeaveOpen(true)}>
+                  <LogOutIcon />
+                  {S.company.channels.leave}
+                </DropdownMenuItem>
+              )}
               {/* Archiving is a people-only action, and the Web App's caller is always a
                   person — an employee reaches channels through the CLI. */}
-              {!allHands &&
-                (detail.archived ? (
-                  <DropdownMenuItem onSelect={() => void setArchived(false)}>
-                    <ArchiveRestoreIcon />
-                    {S.company.channels.unarchive}
-                  </DropdownMenuItem>
-                ) : (
-                  <DropdownMenuItem onSelect={() => setArchiveOpen(true)}>
-                    <ArchiveIcon />
-                    {S.company.channels.archive}
-                  </DropdownMenuItem>
-                ))}
+              {!allHands && (
+                <>
+                  <DropdownMenuSeparator />
+                  {detail.archived ? (
+                    <DropdownMenuItem onSelect={() => void setArchived(false)}>
+                      <ArchiveRestoreIcon />
+                      {S.company.channels.unarchive}
+                    </DropdownMenuItem>
+                  ) : (
+                    <DropdownMenuItem variant="destructive" onSelect={() => setArchiveOpen(true)}>
+                      <ArchiveIcon />
+                      {S.company.channels.archive}
+                    </DropdownMenuItem>
+                  )}
+                </>
+              )}
               {/* The all-hands channel simply has no archive row; one short line says why it is
                   missing. What that channel IS belongs to the header's "?". */}
               {allHands && detail.archived === false && (
-                <p className="px-2 py-1.5 text-xs text-muted-foreground">
-                  {S.company.channels.allHandsNoArchive}
-                </p>
+                <>
+                  <DropdownMenuSeparator />
+                  <DropdownMenuGroup>
+                    <DropdownMenuLabel className="font-normal">
+                      {S.company.channels.allHandsNoArchive}
+                    </DropdownMenuLabel>
+                  </DropdownMenuGroup>
+                </>
               )}
             </DropdownMenuContent>
           </DropdownMenu>
-        </div>
-      </div>
+        </ChatHeaderActions>
+      </ChatHeader>
 
       <ChannelTextDialog
         open={renameOpen}

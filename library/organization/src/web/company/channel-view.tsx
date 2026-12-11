@@ -37,7 +37,6 @@
 import {
   useCallback,
   useEffect,
-  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -54,6 +53,17 @@ import {
   BubbleContent,
   Button,
   Empty,
+  Marker,
+  MarkerContent,
+  MarkerIcon,
+  MessageScroller,
+  MessageScrollerButton,
+  MessageScrollerContent,
+  MessageScrollerItem,
+  MessageScrollerProvider,
+  MessageScrollerViewport,
+  useMessageScroller,
+  useMessageScrollerScrollable,
   EmptyContent,
   EmptyDescription,
   EmptyHeader,
@@ -69,7 +79,9 @@ import {
 import {
   ArchiveIcon,
   ArrowDownIcon,
+  BellDotIcon,
   CircleAlertIcon,
+  InfoIcon,
   SquareKanbanIcon,
   UserPlusIcon,
   type LucideIcon,
@@ -87,7 +99,6 @@ import {
   failureNode,
 } from "@prismshadow/penguin-web/internal";
 
-import { createStreamFollow, stickToBottom } from "@prismshadow/penguin-library-session/web";
 
 import { useCompany, useCompanyEvents } from "./company-state";
 
@@ -159,15 +170,11 @@ export function ChannelView() {
   const [confirmJoin, setConfirmJoin] = useState(false);
   /** Messages that arrived while the view was scrolled up; shown on the pill. */
   const [pendingNew, setPendingNew] = useState(0);
-  const [showJump, setShowJump] = useState(false);
   const [atBottom, setAtBottom] = useState(true);
-  const listRef = useRef<HTMLDivElement>(null);
-  const follow = useMemo(createStreamFollow, []);
+  /** The scroller's commands, handed out by the bridge inside its provider. */
+  const scroller = useRef<ReturnType<typeof useMessageScroller> | null>(null);
   /** The newest id already posted as read: the cursor is written once per new tail, not per render. */
   const markedRef = useRef<string | null>(null);
-  /** Scroll anchoring across a prepend: the height before the earlier day landed, and which day was first. */
-  const heightRef = useRef(0);
-  const firstDayRef = useRef<string | null>(null);
   /**
    * Which opening load is still the current one. The walk back through earlier days is several
    * round trips long, and a channel switched during it would otherwise be overwritten by the
@@ -193,10 +200,8 @@ export function ChannelView() {
     setPendingNew(0);
     setConfirmJoin(false);
     markedRef.current = null;
-    firstDayRef.current = null;
     listedMemberRef.current = null;
-    follow.resume();
-  }, [projectId, orgId, channelId, follow]);
+  }, [projectId, orgId, channelId]);
 
   const loadDetail = useCallback(async () => {
     try {
@@ -302,6 +307,8 @@ export function ChannelView() {
   // two messages arriving before React re-renders both land instead of the second
   // overwriting the first.
   const latestDays = useRef(days);
+  const atBottomRef = useRef(atBottom);
+  atBottomRef.current = atBottom;
   latestDays.current = days;
   useCompanyEvents((ev) => {
     if (ev.type !== "org_channel" || orgKey(ev.projectId, ev.orgId) !== myKey) return;
@@ -313,56 +320,15 @@ export function ChannelView() {
     if (next === current) return;
     latestDays.current = next;
     setDays(next);
-    if (!follow.stick) setPendingNew((n) => n + 1);
+    if (!atBottomRef.current) setPendingNew((n) => n + 1);
   });
 
-  const syncScrollState = () => {
-    const el = listRef.current;
-    const stick = follow.stick;
-    setAtBottom(stick);
-    setShowJump(!stick && el !== null && el.scrollHeight - el.scrollTop - el.clientHeight > 1);
-    if (stick) setPendingNew(0);
-  };
-
-  const onScroll = () => {
-    const el = listRef.current;
-    if (!el) return;
-    follow.scrolled({
-      scrollTop: el.scrollTop,
-      scrollHeight: el.scrollHeight,
-      clientHeight: el.clientHeight,
-    });
-    syncScrollState();
-  };
-
-  // Before paint: keep the reader's place when an earlier day lands above the viewport, and
-  // otherwise stick to the bottom while following.
-  useLayoutEffect(() => {
-    const el = listRef.current;
-    if (!el || days === null) return;
-    const firstDay = days[0]?.date ?? null;
-    const prepended = firstDayRef.current !== null && firstDay !== firstDayRef.current;
-    if (prepended && !follow.stick) el.scrollTop += el.scrollHeight - heightRef.current;
-    firstDayRef.current = firstDay;
-    heightRef.current = el.scrollHeight;
-    if (follow.stick) stickToBottom(el, follow);
-    syncScrollState();
-    // syncScrollState is recreated per render; the effect keys on the stream's content only.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [days, follow]);
-
-  // The composer growing, or the window resizing, shrinks the stream: re-snap while following.
-  useEffect(() => {
-    const el = listRef.current;
-    if (!el || typeof ResizeObserver === "undefined") return;
-    const ro = new ResizeObserver(() => {
-      heightRef.current = el.scrollHeight;
-      if (follow.stick) stickToBottom(el, follow);
-    });
-    ro.observe(el);
-    if (el.firstElementChild) ro.observe(el.firstElementChild);
-    return () => ro.disconnect();
-  }, [follow, days === null]);
+  // The kit's scroller follows the stream while it is at the end, keeps the reader's place when
+  // an earlier day lands above, and says where it stands; reaching the end clears the pill.
+  const onAtEnd = useCallback((end: boolean) => {
+    setAtBottom(end);
+    if (end) setPendingNew(0);
+  }, []);
 
   // Sitting at the bottom of the newest day marks this channel's tail as read and clears its
   // badge; the store's copy is cleared first so the sidebar does not wait for the round trip.
@@ -378,14 +344,6 @@ export function ChannelView() {
       .catch(() => undefined);
   }, [atBottom, lastId, markChannelRead, projectId, orgId, channelId]);
 
-  const jumpToLatest = () => {
-    const el = listRef.current;
-    if (!el) return;
-    follow.resume();
-    stickToBottom(el, follow);
-    syncScrollState();
-  };
-
   // The unsent text outlives the view: leaving a channel (or reloading) must not lose it.
   const draft = useChannelDraft(projectId, orgId, channelId);
 
@@ -393,7 +351,8 @@ export function ChannelView() {
     try {
       const msg = await api.sendOrgChannelMessage(projectId, orgId, channelId, { text });
       draft.discard();
-      follow.resume();
+      // One's own message brings the stream back to the end, wherever it was read from.
+      requestAnimationFrame(() => scroller.current?.scrollToEnd());
       setDays((prev) =>
         prev === null ? prev : appendMessage(prev, meta?.today ?? msg.time.slice(0, 10), msg),
       );
@@ -453,7 +412,7 @@ export function ChannelView() {
   // the conversation they were reading. A session has no in-place form and still navigates.
   const openTicket = (ticketId: string) => company.openTicket(projectId, orgId, ticketId);
   const scrollToMessage = (id: string) =>
-    document.getElementById(id)?.scrollIntoView({ block: "center" });
+    scroller.current?.scrollToMessage(id, { align: "center" });
 
   const renderText = (m: OrgChannelMessage) =>
     mentionRuns(m.text, nameHandles).map((run, i) =>
@@ -512,30 +471,31 @@ export function ChannelView() {
             ? S.company.channels.yesterday
             : null;
       return (
-        <div key={`day-${item.date}`} className="flex items-center gap-2 py-3">
-          <span className="h-px flex-1 bg-border" />
-          <span className="text-xs font-medium text-muted-foreground">
-            {dayLabel !== null ? `${dayLabel} · ${item.date}` : item.date}
-          </span>
-          <span className="h-px flex-1 bg-border" />
-        </div>
+        <MessageScrollerItem key={`day-${item.date}`} className="py-3">
+          <Marker variant="separator" className="text-xs">
+            <MarkerContent>
+              {dayLabel !== null ? `${dayLabel} · ${item.date}` : item.date}
+            </MarkerContent>
+          </Marker>
+        </MessageScrollerItem>
       );
     }
     if (item.kind === "unread") {
       return (
-        <div
-          key={`unread-${i}`}
-          className="flex items-center gap-2 py-2"
-          role="separator"
-          aria-label={S.company.channels.unreadDivider}
-        >
-          {/* What waits on the reader: the warning hue on the words and the hairlines. */}
-          <span className="h-px flex-1 bg-warning/60" />
-          <span className="text-xs font-medium text-warning">
-            {S.company.channels.unreadDivider}
-          </span>
-          <span className="h-px flex-1 bg-warning/60" />
-        </div>
+        <MessageScrollerItem key={`unread-${i}`} className="py-2">
+          {/* What waits on the reader: the warning hue. */}
+          <Marker
+            variant="separator"
+            role="separator"
+            aria-label={S.company.channels.unreadDivider}
+            className="text-xs text-warning"
+          >
+            <MarkerIcon>
+              <BellDotIcon />
+            </MarkerIcon>
+            <MarkerContent>{S.company.channels.unreadDivider}</MarkerContent>
+          </Marker>
+        </MessageScrollerItem>
       );
     }
     if (item.kind === "system") {
@@ -545,29 +505,34 @@ export function ChannelView() {
       const notice =
         m.notice === undefined ? null : noticeText(m.notice, names, S.company.channels.notices);
       return (
-        <div key={m.id} id={m.id} className="my-2 flex justify-center">
-          <p className="max-w-[85%] rounded-lg bg-muted/60 px-3 py-1.5 text-center text-xs leading-relaxed text-muted-foreground">
-            <span className="sr-only">{S.company.channels.systemMessage} </span>
-            {notice === null ? renderText(m) : notice}
-            {/* A notice addressed to people keeps their chips: the sentence names the event,
-                the chips say who has to act on it. */}
-            {notice !== null &&
-              m.mentions.map((principal) => (
-                <span key={principal} className="ml-1">
-                  <MentionChip
-                    raw={`@${principal}`}
-                    label={mentionLabel(principal, names, S.company.principalAll)}
-                    note={mentionNote(principal, titles)}
-                    me={mentionIsMe(principal, me, employeeIds)}
-                  />
-                </span>
-              ))}
-            <Hint label={formatDateTime(m.time)}>
-              <span className="ml-2 tabular-nums">{clockTime(m.time)}</span>
-            </Hint>
-            {renderRefs(m)}
-          </p>
-        </div>
+        <MessageScrollerItem key={m.id} id={m.id} messageId={m.id} className="py-2">
+          <Marker className="justify-center text-xs">
+            <MarkerIcon>
+              <InfoIcon />
+            </MarkerIcon>
+            <MarkerContent>
+              <span className="sr-only">{S.company.channels.systemMessage} </span>
+              {notice === null ? renderText(m) : notice}
+              {/* A notice addressed to people keeps their chips: the sentence names the event,
+                  the chips say who has to act on it. */}
+              {notice !== null &&
+                m.mentions.map((principal) => (
+                  <span key={principal} className="ms-1">
+                    <MentionChip
+                      raw={`@${principal}`}
+                      label={mentionLabel(principal, names, S.company.principalAll)}
+                      note={mentionNote(principal, titles)}
+                      me={mentionIsMe(principal, me, employeeIds)}
+                    />
+                  </span>
+                ))}
+              <Hint label={formatDateTime(m.time)}>
+                <span className="ms-2 tabular-nums">{clockTime(m.time)}</span>
+              </Hint>
+              {renderRefs(m)}
+            </MarkerContent>
+          </Marker>
+        </MessageScrollerItem>
       );
     }
     const first = item.messages[0]!;
@@ -578,7 +543,8 @@ export function ChannelView() {
     // is drawn as a person's initial tile.
     const senderId = p.kind === "agent" || p.kind === "user" ? p.id : item.sender;
     return (
-      <Message key={first.id} align={own ? "end" : "start"} className="py-1.5">
+      <MessageScrollerItem key={first.id} messageId={first.id} className="py-1.5">
+      <Message align={own ? "end" : "start"}>
         {!own && (
           // Top-aligned beside the name: who is speaking is one mark, and an avatar tied to the
           // run's last bubble would drift a screenful below its own name.
@@ -625,6 +591,7 @@ export function ChannelView() {
           })}
         </MessageContent>
       </Message>
+      </MessageScrollerItem>
     );
   };
 
@@ -656,77 +623,74 @@ export function ChannelView() {
         )}
         <div className="flex min-h-0 flex-1 flex-col px-3 pb-3 md:px-4 md:pb-4">
           <div className="relative mx-auto flex min-h-0 w-full max-w-5xl flex-1 flex-col">
-            <div
-              ref={listRef}
-              role="log"
-              aria-label={S.company.channels.streamLabel(label)}
-              onScroll={onScroll}
-              onWheel={(e) => follow.wheel(e.deltaY)}
-              onTouchStart={(e) => follow.touchStart(e.touches[0]?.clientY ?? 0)}
-              onTouchMove={(e) => follow.touchMove(e.touches[0]?.clientY ?? 0)}
-              onTouchEnd={() => follow.touchEnd()}
-              className="min-h-0 flex-1 overflow-y-auto pr-1"
-            >
-              <div>
-                {days === null && error !== null ? (
-                  <Empty>
-                    <EmptyHeader>
-                      <EmptyTitle>{error}</EmptyTitle>
-                    </EmptyHeader>
-                    <EmptyContent>
-                      <Button variant="outline" onClick={() => void load()}>
-                        {S.common.retry}
-                      </Button>
-                    </EmptyContent>
-                  </Empty>
-                ) : days === null ? (
-                  <StreamSkeleton />
-                ) : (
-                  <>
-                    {earlier !== null ? (
-                      <div className="flex justify-center py-2">
-                        <Button
-                          size="sm"
-                          variant="outline"
-                          disabled={loadingEarlier}
-                          onClick={() => void loadEarlier()}
-                        >
-                          {loadingEarlier && <Spinner />}
-                          {loadingEarlier ? S.common.loading : S.company.channels.earlierDays}
-                        </Button>
-                      </div>
-                    ) : (
-                      messageCount(days) > 0 && (
-                        <p className="py-2 text-center text-xs text-muted-foreground">
-                          {S.company.channels.noEarlier}
-                        </p>
-                      )
-                    )}
-                    {messageCount(days) === 0 ? (
-                      <Empty>
-                        <EmptyHeader>
-                          <EmptyTitle>{S.company.channels.empty}</EmptyTitle>
-                          <EmptyDescription>{S.company.channels.emptyHint}</EmptyDescription>
-                        </EmptyHeader>
-                      </Empty>
-                    ) : (
-                      stream.map(renderItem)
-                    )}
-                  </>
-                )}
-              </div>
-            </div>
-            {showJump && (
-              <Button
-                variant="outline"
-                size="sm"
-                aria-label={S.chat.jumpToLatest}
-                onClick={jumpToLatest}
-                className="absolute bottom-3 left-1/2 z-10 -translate-x-1/2 rounded-full bg-background shadow-sm"
-              >
-                {pendingNew > 0 ? S.company.channels.newMessages(pendingNew) : S.chat.jumpToLatest}
-                <ArrowDownIcon />
-              </Button>
+            {days === null && error !== null ? (
+              <Empty>
+                <EmptyHeader>
+                  <EmptyTitle>{error}</EmptyTitle>
+                </EmptyHeader>
+                <EmptyContent>
+                  <Button variant="outline" onClick={() => void load()}>
+                    {S.common.retry}
+                  </Button>
+                </EmptyContent>
+              </Empty>
+            ) : days === null ? (
+              <StreamSkeleton />
+            ) : messageCount(days) === 0 && earlier === null ? (
+              <Empty>
+                <EmptyHeader>
+                  <EmptyTitle>{S.company.channels.empty}</EmptyTitle>
+                  <EmptyDescription>{S.company.channels.emptyHint}</EmptyDescription>
+                </EmptyHeader>
+              </Empty>
+            ) : (
+              // Remounted per channel: a new stream opens at its end.
+              <MessageScrollerProvider key={myKey + channelId} defaultScrollPosition="end">
+                <ScrollerBridge scroller={scroller} onAtEnd={onAtEnd} />
+                <MessageScroller>
+                  <MessageScrollerViewport
+                    preserveScrollOnPrepend
+                    aria-label={S.company.channels.streamLabel(label)}
+                  >
+                    <MessageScrollerContent>
+                      <MessageScrollerItem className="py-2">
+                        {earlier !== null ? (
+                          <div className="flex justify-center">
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              disabled={loadingEarlier}
+                              onClick={() => void loadEarlier()}
+                            >
+                              {loadingEarlier && <Spinner />}
+                              {loadingEarlier ? S.common.loading : S.company.channels.earlierDays}
+                            </Button>
+                          </div>
+                        ) : (
+                          <Marker className="justify-center text-xs">
+                            <MarkerContent>{S.company.channels.noEarlier}</MarkerContent>
+                          </Marker>
+                        )}
+                      </MessageScrollerItem>
+                      {stream.map(renderItem)}
+                    </MessageScrollerContent>
+                  </MessageScrollerViewport>
+                  <MessageScrollerButton
+                    variant="outline"
+                    size={pendingNew > 0 ? "sm" : "icon-sm"}
+                    aria-label={
+                      pendingNew > 0 ? S.company.channels.newMessages(pendingNew) : S.chat.jumpToLatest
+                    }
+                  >
+                    {pendingNew > 0 ? (
+                      <>
+                        {S.company.channels.newMessages(pendingNew)}
+                        <ArrowDownIcon />
+                      </>
+                    ) : undefined}
+                  </MessageScrollerButton>
+                </MessageScroller>
+              </MessageScrollerProvider>
             )}
           </div>
           <div className="mx-auto w-full max-w-5xl">
@@ -786,6 +750,25 @@ const BUBBLE_BODY =
  * stamped and a touch reader sees it too. The last bubble of a run squares the corner nearest the
  * run's tail.
  */
+/**
+ * Inside the scroller's provider: hands its commands to the view and reports whether the
+ * stream sits at its end (where reading marks the channel read and the pill clears).
+ */
+function ScrollerBridge({
+  scroller,
+  onAtEnd,
+}: {
+  scroller: { current: ReturnType<typeof useMessageScroller> | null };
+  onAtEnd: (end: boolean) => void;
+}) {
+  const commands = useMessageScroller();
+  const scrollable = useMessageScrollerScrollable();
+  scroller.current = commands;
+  const end = !scrollable.end;
+  useEffect(() => onAtEnd(end), [end, onAtEnd]);
+  return null;
+}
+
 function ChannelBubble({
   id,
   own,
