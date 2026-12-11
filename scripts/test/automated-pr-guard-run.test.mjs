@@ -3,7 +3,7 @@
  * event arrives:
  * - in a dry run, a flagged pull request (#2067's real data) gets the "AI generated" label —
  *   created when the repository lacks it — and nothing else: no comment, no close;
- * - outside a dry run, it gets the label, exactly the agreed comment, and is closed;
+ * - by default (no dry run), it gets the label, exactly the agreed comment, and is closed;
  * - a pull request whose author discussed the issue first is left untouched;
  * - a pull request a maintainer reopened after the guard closed it is left untouched;
  * - a pull request labelled human-verified is left untouched without any API call.
@@ -121,9 +121,9 @@ describe("automated-pr-guard workflow", () => {
     ]);
   });
 
-  it("outside a dry run, labels #2067, posts exactly the agreed comment and closes it", async () => {
+  it("by default, labels #2067, posts exactly the agreed comment and closes it", async () => {
     const github = realGitHub({ labelExists: true });
-    const result = await guard(github, real.pr, { DRY_RUN: "false" });
+    const result = await guard(github, real.pr, {});
     assert.equal(result.action, "close");
     assert.deepEqual(github.writes, [
       ["addLabels", 2067, ["AI generated"]],

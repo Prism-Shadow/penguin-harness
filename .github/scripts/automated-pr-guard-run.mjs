@@ -1,6 +1,6 @@
 /**
  * The automated-pr-guard workflow's I/O: gathers the facts classify() needs through the GitHub
- * API, then labels the pull request and, outside a dry run, comments and closes it. It never
+ * API, then labels the pull request, comments and closes it (a dry run only labels). It never
  * reads the pull request's code — only its metadata, its issues and the author's public activity.
  *
  * `github`, `context` and `core` are the objects actions/github-script provides.
@@ -108,14 +108,15 @@ async function ensureLabel(github, owner, repo) {
 }
 
 /**
- * @param env { DRY_RUN, FANOUT_MIN_PRS, FANOUT_MIN_REPOS, FANOUT_DAYS }
+ * @param env { DRY_RUN, FANOUT_MIN_PRS, FANOUT_MIN_REPOS, FANOUT_DAYS } — only DRY_RUN "true"
+ *   holds back the comment and the close.
  * @param allowlistText contents of .github/automated-pr-allowlist.txt
  * @returns { action: "skip" | "pass" | "label" | "close", reasons }
  */
 export async function run({ github, context, core, env = {}, allowlistText = "" }) {
   const { owner, repo } = context.repo;
   const pr = context.payload.pull_request;
-  const dryRun = String(env.DRY_RUN ?? "true").toLowerCase() !== "false";
+  const dryRun = String(env.DRY_RUN ?? "").toLowerCase() === "true";
   const days = Number(env.FANOUT_DAYS ?? 7);
   const options = {
     allowlist: parseAllowlist(allowlistText),

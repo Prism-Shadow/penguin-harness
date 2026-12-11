@@ -23,10 +23,9 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  # Label-only for the first week: flagged pull requests get the "AI generated" label and a job
-  # summary, with no comment and no close. Flip to "false" on 2026-12-17 once the labels have
-  # been reviewed for false positives.
-  DRY_RUN: "true"
+  # Auto-close is on: a flagged pull request gets the "AI generated" label, the comment and a
+  # close. Set "true" to test the rules label-only (label and job summary, no comment, no close).
+  DRY_RUN: "false"
   # Fan-out: the author opened at least FANOUT_MIN_PRS pull requests across at least
   # FANOUT_MIN_REPOS other repositories in the FANOUT_DAYS days before this one.
   FANOUT_MIN_PRS: "5"
