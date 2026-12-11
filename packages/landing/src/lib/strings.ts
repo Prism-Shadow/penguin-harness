@@ -776,7 +776,7 @@ penguin run --message "分析 data.csv，输出季度销售额"`,
     notes: [
       "**Pull Request**：每篇 RFC 后附承载它的 `request-for-comments` PR（图标对应 GitHub PR 的 `Merged`、`Open`、`Draft` 状态，后接 `#PR-number`）；已合入主仓 `rfcs/` 的文档点击标题进入站内正文。",
       "**唯一索引**：上方树图由 `rfcs/` 目录与 `request-for-comments` PR 状态在构建期自动生成。",
-      "**自动头部而非手写元数据**：RFC 页面列出所有修改该文档的 `request-for-comments` PR，更新时间取其中最近一次开启或合并的日期。",
+      "**页头**：RFC 页面列出所有修改该文档的 `request-for-comments` PR，更新时间取其中最近一次开启或合并的日期。",
     ],
     colFile: "文件",
     colContent: "内容",
@@ -881,7 +881,7 @@ penguin run --message "分析 data.csv，输出季度销售额"`,
     records: {
       title: "每种记录，逐个字段",
       subtitle:
-        "每条记录都是 Trace 里的一行，逐字节相同；只有 partial_* 片段只在实时流中出现。选一种记录，查看示例和它的全部字段。客户端忽略不认识的类型与字段。",
+        "每条记录都是 Trace 里的一行，逐字节相同；partial_* 片段例外，只在实时流中出现。选一种记录，查看示例和它的全部字段。客户端忽略不认识的类型与字段。",
       choose: "选择一种记录",
       families: {
         envelope: "外壳",

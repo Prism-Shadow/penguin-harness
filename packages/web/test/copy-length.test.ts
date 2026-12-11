@@ -23,17 +23,10 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import ts from "typescript";
 import { describe, expect, it } from "vitest";
+import { CAP, CJK_WEIGHT, textOf, weigh } from "./helpers/copy-weight";
 import { REPO_ROOT } from "./helpers/roots";
 
 const DICTIONARIES = ["packages/web/src/lib/strings.ts", "packages/web/src/lib/strings-en.ts"];
-
-/** The most an entry may weigh, in English characters. */
-const CAP = 300;
-
-/** What one CJK character (or full-width punctuation mark) weighs against an English one. */
-const CJK_WEIGHT = 2.5;
-
-const CJK = /[　-〿㐀-鿿豈-﫿＀-￯]/u;
 
 /** Keys whose text is a prompt sent to an agent, not copy a person reads on the page. */
 const AGENT_PROMPT = /^(prompt|promptFor|mission)$|Prompt$|PromptTail$|Tail$/;
@@ -77,28 +70,6 @@ interface Entry {
   file: string;
   line: number;
   weight: number;
-}
-
-/** The text of a string-valued expression, with each interpolation as "{x}". */
-function textOf(node: ts.Expression): string | undefined {
-  if (ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node)) return node.text;
-  if (ts.isTemplateExpression(node)) {
-    return node.templateSpans.reduce((s, span) => `${s}{x}${span.literal.text}`, node.head.text);
-  }
-  if (ts.isTaggedTemplateExpression(node)) return textOf(node.template);
-  if (ts.isParenthesizedExpression(node)) return textOf(node.expression);
-  if (ts.isBinaryExpression(node) && node.operatorToken.kind === ts.SyntaxKind.PlusToken) {
-    const left = textOf(node.left);
-    const right = textOf(node.right);
-    if (left !== undefined || right !== undefined) return `${left ?? "{x}"}${right ?? "{x}"}`;
-  }
-  return undefined;
-}
-
-function weigh(text: string): number {
-  let weight = 0;
-  for (const ch of text) weight += CJK.test(ch) ? CJK_WEIGHT : 1;
-  return weight;
 }
 
 function propertyName(name: ts.PropertyName): string {
