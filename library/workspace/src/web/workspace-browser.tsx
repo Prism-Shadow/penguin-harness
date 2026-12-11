@@ -2530,6 +2530,10 @@ export function WorkspaceBrowser({
       </>
     ) : (
       <>
+        {/* The Markdown reader's outline and find lead the group, and only a rendered Markdown
+            file has them: placed after it, they would shift the toggle, Edit and Download
+            sideways each time the view switched. */}
+        <ReaderTools reader={reader} />
         {richToggle}
         {canEdit && editButton}
         <Tooltip label={S.files.download} placement="bottom" className="shrink-0">
@@ -2554,9 +2558,6 @@ export function WorkspaceBrowser({
             </button>
           </Tooltip>
         )}
-        {/* The Markdown reader's outline and find, at the row's end; nothing while no Markdown
-            file is being read. */}
-        <ReaderTools reader={reader} />
       </>
     ));
 
