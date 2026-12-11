@@ -24,7 +24,7 @@ const node = (command: CliCommandProgram): Command => command as Command;
 
 import type { UsageResponse } from "../observability.js";
 import { humanizeTokens } from "./table.js";
-import { renderTable } from "@prismshadow/penguin-library-cli/table";
+import { formatUsd, renderTable } from "@prismshadow/penguin-library-cli/table";
 import { resolveProjectId, ServerClient } from "@prismshadow/penguin-library-cli/client";
 import { resolveConnection } from "@prismshadow/penguin-library-cli/connection";
 import type { ClientMessages } from "@prismshadow/penguin-library-cli/messages";
@@ -60,17 +60,7 @@ function localDate(d: Date): string {
 
 function formatCost(cost: number | null, hasUncosted: boolean, t: CostMessages): string {
   if (cost === null) return t.cost.noPricing();
-  // Match Web's formatMoney: below a tenth of a cent, four fixed decimals would round a real
-  // charge (a search, a short audio clip) to zero — use four significant digits instead.
-  const abs = Math.abs(cost);
-  const figure =
-    abs > 0 && abs < 0.001
-      ? Number(cost.toPrecision(4)).toLocaleString("en-US", {
-          maximumSignificantDigits: 4,
-          useGrouping: false,
-        })
-      : cost.toFixed(4);
-  const value = `$${figure}`;
+  const value = formatUsd(cost);
   return hasUncosted ? `${value}+` : value;
 }
 

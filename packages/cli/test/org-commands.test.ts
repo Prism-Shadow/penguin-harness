@@ -1402,6 +1402,48 @@ describe("penguin org finance", () => {
     expect(await cli(["org", "finance", "--period", "bogus"])).toBe(1);
     expect(err()).toContain("period must be yyyy-mm");
   });
+
+  it("prints a charge below a tenth of a cent with four significant digits, not as $0.0000", async () => {
+    org().employees[0]!.spend = { own: 0.0000123, cumulative: 0.00045678 };
+    server.addEmployee("acme", { agentId: "dev1", spend: { own: 0.0000071, cumulative: 0.0012 } });
+    server.addTicket("acme", {
+      ticketId: "2026-09-03-tiny",
+      title: "Tiny",
+      status: "done",
+      cost: 0.00000005,
+      rolledUpCost: 0.00000831,
+    });
+    expect(await cli(["org", "finance"])).toBe(0);
+    const finance = out();
+    for (const figure of ["$0.0000123", "$0.0004568", "$0.0000071", "$0.00000005", "$0.00000831"]) {
+      expect(finance).toContain(figure);
+    }
+    // From a tenth of a cent up, the four decimals stay.
+    expect(finance).toContain("$0.0012");
+    expect(finance).toContain(t.org.financeTotal("2026-09", "$0.0000194"));
+
+    stdout.length = 0;
+    expect(await cli(["org", "ticket", "show", "2026-09-03-tiny"])).toBe(0);
+    expect(out()).toContain(t.org.ticketFigures("$0.00000005", "$0.00000831", 0, 0));
+
+    stdout.length = 0;
+    expect(await cli(["org", "chart"])).toBe(0);
+    const chart = out();
+    for (const figure of ["$0.0000123", "$0.0004568", "$0.0000071"]) {
+      expect(chart).toContain(figure);
+    }
+
+    // The org-wide spend, without a budget and with one.
+    org().spend = { period: "2026-09", cost: 0.0000123 };
+    stdout.length = 0;
+    expect(await cli(["org", "show"])).toBe(0);
+    expect(out()).toContain("Spend (2026-09): $0.0000123");
+
+    org().spend = { period: "2026-09", cost: 0.0000456, budget: 50, ratio: 0 };
+    stdout.length = 0;
+    expect(await cli(["org", "ls"])).toBe(0);
+    expect(out()).toContain("$0.0000456 / $50.00");
+  });
 });
 
 describe("--org-id resolution", () => {
