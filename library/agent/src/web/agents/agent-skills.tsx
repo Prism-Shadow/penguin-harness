@@ -8,10 +8,10 @@
  * then the name — followed, for a Skill a plugin installed, by the puzzle mark that names the
  * plugin and points at its row on the Plugins sub-page — the localized short description and the
  * version. The name, and a click anywhere else on the row that is not one of its controls, opens
- * the Skill's own files read-only (part-files-dialog.tsx); its actions
- * export the installed directory as a zip (which round-trips through the import) and uninstall
- * it, which confirms first since it deletes the whole directory, local edits included, and says
- * which plugin installed it when one did. Both are member-level, matching the skills routes.
+ * the Skill's own files read-only (part-files-dialog.tsx); its "More" menu offers Export, the
+ * installed directory as a zip (which round-trips through the import), and Uninstall, which
+ * confirms first since it deletes the whole directory, local edits included, and says which plugin
+ * installed it when one did. Both are member-level, matching the skills routes.
  *
  * The "Import skill" dialog is the shared chat-or-zip import (chat-or-zip-import-dialog.tsx, the
  * hook and workbench imports' too) with two paths: the recommended chat install (a source field
@@ -23,17 +23,9 @@
 import { useState } from "react";
 import type { ReactNode } from "react";
 import type { SkillMetadataItem } from "@prismshadow/penguin-library-plugin/types";
-import {
-  ConfirmModal,
-  DownloadIcon,
-  GlyphAction,
-  GlyphIcon,
-  ICONS,
-  IconButton,
-  ListRow,
-  ICON_SIZE,
-  toastSuccess,
-} from "@prismshadow/penguin-ui";
+import { toastSuccess } from "@prismshadow/penguin-ui";
+import { DropdownMenuItem, DropdownMenuSeparator } from "@prismshadow/penguin-kit";
+import { DownloadIcon, Trash2Icon } from "lucide-react";
 import * as api from "@prismshadow/penguin-web/internal";
 import {
   S,
@@ -47,6 +39,8 @@ import {
 } from "@prismshadow/penguin-web/internal";
 import { SkillTile } from "@prismshadow/penguin-web/internal-hub";
 import { ChatOrZipImportDialog } from "./chat-or-zip-import-dialog";
+import { ConfirmDialog, Tip } from "./kit-parts";
+import { PartRow, RowMenu, SourceMark } from "./part-row";
 import { buildImportPrompt } from "./skill-import-source";
 import type { PartRef, PartSource } from "./plugins-subpages";
 
@@ -114,34 +108,22 @@ export function useSkillRows({
     const source = sourceOf(skill.name);
     const open = () => onOpenFiles({ kind: "skill", name: skill.name, title: skill.name });
     return (
-      <ListRow
+      <PartRow
         key={`skill:${skill.name}`}
-        as="li"
         leading={<SkillTile icon={skill.icon} name={skill.name} />}
-        title={
-          <span className="font-mono text-[length:var(--ui-text-code-size)] font-semibold">
-            {skill.name}
-          </span>
-        }
+        title={<span className="font-mono">{skill.name}</span>}
         onClick={open}
         onBodyClick={cardBodyClick(open)}
         titleTrail={
           source !== undefined && (
-            <GlyphAction
-              glyph={ICONS.puzzle}
-              label={S.agentPlugins.partSource(source.title)}
-              onClick={() => onShowPlugin(source.name)}
-            />
+            <SourceMark title={source.title} onShow={() => onShowPlugin(source.name)} />
           )
         }
         description={
-          <span
-            data-tooltip={skill.description}
-            data-tooltip-content="text"
-            data-tooltip-extra={skill.description !== localizedShortText(locale, skill)}
-          >
-            {localizedShortText(locale, skill)}
-          </span>
+          // The full description on hover, when the short line is not all of it.
+          <Tip label={skill.description !== localizedShortText(locale, skill) ? skill.description : null}>
+            <span>{localizedShortText(locale, skill)}</span>
+          </Tip>
         }
         // The installed copy's version (`YYYY.MM.DD.N`, or the legacy `YYYY-MM-DD.N` on a copy
         // installed before that spelling; empty when the frontmatter carries none), bare like the
@@ -149,25 +131,17 @@ export function useSkillRows({
         meta={skill.version || undefined}
         trailing={
           !readOnly && (
-            <>
-              <IconButton
-                label={`${S.skills.exportSkill} ${skill.name}`}
-                title={S.skills.exportSkill}
-                disabled={busy}
-                onClick={() => void exportSkill(skill.name)}
-              >
-                <DownloadIcon size={ICON_SIZE.iconButton} />
-              </IconButton>
-              <IconButton
-                variant="danger"
-                label={`${S.skills.uninstall} ${skill.name}`}
-                title={S.skills.uninstall}
-                disabled={busy}
-                onClick={() => setRemoving(skill.name)}
-              >
-                <GlyphIcon d={ICONS.trash} size={ICON_SIZE.iconButton} />
-              </IconButton>
-            </>
+            <RowMenu name={skill.name} disabled={busy}>
+              <DropdownMenuItem onClick={() => void exportSkill(skill.name)}>
+                <DownloadIcon aria-hidden />
+                <span>{S.skills.exportSkill}</span>
+              </DropdownMenuItem>
+              <DropdownMenuSeparator />
+              <DropdownMenuItem variant="destructive" onClick={() => setRemoving(skill.name)}>
+                <Trash2Icon aria-hidden />
+                <span>{S.skills.uninstall}</span>
+              </DropdownMenuItem>
+            </RowMenu>
           )
         }
       />
@@ -176,9 +150,9 @@ export function useSkillRows({
 
   /** The plugin the Skill being uninstalled came from: the confirmation says where to get it back. */
   const removingSource = removing !== null ? sourceOf(removing) : undefined;
-  // The uninstall confirmation (shared ConfirmModal, same copy as the skill library page).
+  // The uninstall confirmation (the shared confirm dialog, same copy as the skill library page).
   const modals = (
-    <ConfirmModal
+    <ConfirmDialog
       open={removing !== null}
       title={removing !== null ? S.skills.uninstallConfirmTitle(removing) : ""}
       busy={busy}
@@ -187,13 +161,13 @@ export function useSkillRows({
       confirmLabel={S.skills.uninstall}
       cancelLabel={S.common.cancel}
     >
-      <div className="space-y-2 text-sm text-fg-muted">
+      <div className="flex flex-col gap-2">
         <p>{removing !== null ? S.skills.uninstallConfirmBody(removing, agentName) : ""}</p>
         {removingSource !== undefined && (
           <p>{S.agentPlugins.partFromPluginNote(removingSource.title)}</p>
         )}
       </div>
-    </ConfirmModal>
+    </ConfirmDialog>
   );
 
   return { row, modals };
