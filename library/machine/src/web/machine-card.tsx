@@ -2,11 +2,11 @@
  * A machine's row on the Machines page: a kit `Item` in the page's `ItemGroup`, as the kit's
  * Section and Item pages list machines.
  *
- * - `ItemMedia`: the server icon. `ItemTitle`: the alias, this server's "local" tag, and the
- *   state as a kit `Status` (a dot and a word, the Status pattern's list form): running quiet,
- *   colour only where the machine needs someone.
+ * - `ItemMedia`: the server icon. `ItemTitle`: the alias, this server's "local" tag, the state as
+ *   a kit `Status` (a dot and a word, the Status pattern's list form): running quiet, colour only
+ *   where the machine needs someone; and an "Update needed" badge while it carries another build.
  * - `ItemDescription`: the facts on a kit `MetaLine` — how this server reaches the machine, the
- *   build it carries, the port its server answers on, when it was last checked.
+ *   build it carries, the port its server answers on, when it was last checked, its data directory.
  * - `ItemActions`: Use (start a conversation there), Settings (the Machine sheet), and a "More
  *   actions" menu with Sync config and Delete when the machine has them. This server's own row
  *   has no menu: it is never deleted, and syncs nothing to itself.
@@ -60,6 +60,7 @@ import {
   canSyncConfig,
   canUse,
   isPhase,
+  outOfDate,
   readMachine,
   readingTone,
   retryReading,
@@ -311,7 +312,10 @@ export interface MachineCardProps {
   onStopRetry: () => Promise<void>;
 }
 
-/** The row's facts: how the machine is reached, its build, its server's port, the last check. */
+/**
+ * The row's facts: how the machine is reached, its build, its server's port, the last check, and
+ * its data directory.
+ */
 function rowFacts(machine: MachineInfo, locale: "zh" | "en"): string[] {
   const card = S.machines.card;
   const status = machine.status;
@@ -320,6 +324,8 @@ function rowFacts(machine: MachineInfo, locale: "zh" | "en"): string[] {
   if (machine.installed !== null) facts.push(`v${machine.installed.version}`);
   if (port !== null) facts.push(S.machines.detail.fact.running(port));
   if (status !== null) facts.push(formatRelativeShort(status.checkedAt, locale));
+  // Last: the longest fact, cut to fit with the whole path on hover.
+  facts.push(machine.root);
   return facts;
 }
 
@@ -343,6 +349,8 @@ export function MachineCard({
   const waits = useWaitsBecause(machine, job, reading);
   const card = S.machines.card;
   const sync = canSyncConfig(machine, imageVersion);
+  const updateNeeded =
+    !moving && reading?.kind !== "behind" && outOfDate(machine, imageVersion);
   const footer: "progress" | "retry" | "notes" | null =
     moving && job !== null
       ? "progress"
@@ -361,10 +369,20 @@ export function MachineCard({
           <span className="break-all">{machine.alias}</span>
           {machine.local && <Badge variant="outline">{S.machines.localTitle}</Badge>}
           <MachineStatus state={mark.state} word={mark.word} />
+          {/* A connected machine on another build than this server's still reads as running; the
+              badge names that it is behind (a stopped one already says "Update available"). The
+              update itself is in the sheet, which a click on the row opens. */}
+          {updateNeeded && (
+            <Badge variant="outline" data-update-needed="">
+              {card.updateNeeded}
+            </Badge>
+          )}
         </ItemTitle>
         <MetaLine className="text-xs text-muted-foreground">
           {rowFacts(machine, locale).map((fact) => (
-            <MetaLineItem key={fact}>{fact}</MetaLineItem>
+            <MetaLineItem key={fact} className={fact === machine.root ? "font-mono" : undefined}>
+              {fact}
+            </MetaLineItem>
           ))}
         </MetaLine>
       </ItemContent>

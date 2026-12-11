@@ -1642,6 +1642,20 @@ export function buildFixtures(lang: Lang, now: number, embedded = false): DemoFi
           ],
         },
       },
+      // Connected and serving, but on the build before this server's: its row reads Running with
+      // an "Update needed" badge, and the page's notice names it.
+      {
+        id: "ssh:build-runner",
+        alias: "build-runner",
+        installed: { version: "0.2.12", at: iso(ago(12)) },
+        machineId: "build-runner-5d71e0",
+        local: false,
+        connection: { pid: 41_388 },
+        socket: null,
+        api: { answeredAt: iso(ago(0, 4)) },
+        status: { state: "running", checkedAt: iso(ago(0, 4)), port: 7364 },
+        root: "/srv/penguin/data",
+      },
       {
         id: "ssh:office-mac",
         alias: "office-mac",

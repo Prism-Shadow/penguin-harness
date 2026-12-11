@@ -425,6 +425,18 @@ function dialog(
 }
 
 describe("a machine's card", () => {
+  it("names a connected machine on another build with an Update needed badge, and only that one", () => {
+    expect(card(readyBehind).html).toContain(S.machines.card.updateNeeded);
+    expect(card(readyBehind).html).toContain(S.machines.state.ready);
+    // Not connected, its state already says "Update available"; in step, nothing to say.
+    expect(card(behind).html).not.toContain(S.machines.card.updateNeeded);
+    expect(card(ready).html).not.toContain(S.machines.card.updateNeeded);
+  });
+
+  it("shows its data directory among the row's facts", () => {
+    expect(card(ready).html).toContain(ready.root);
+  });
+
   it("a click anywhere on its body opens its sheet, and so does Settings", () => {
     const { element, props, main, buttons } = card(stopped);
     const { box, rootLine } = layout();
@@ -874,6 +886,11 @@ describe("the update notice", () => {
     imageVersion,
     job: null,
     jobs: [],
+  });
+
+  it("names the machines it counts", () => {
+    expect(S.machines.updateNotice(["build-box"])).toContain("build-box");
+    expect(S.machines.updateNotice(["build-box", "nas"])).toMatch(/build-box.*nas/);
   });
 
   it("counts the machines in use on another build, and is absent when none is", () => {
