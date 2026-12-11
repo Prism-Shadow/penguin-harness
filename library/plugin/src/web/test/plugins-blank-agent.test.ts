@@ -113,7 +113,10 @@ const UNDER = 2;
 
 /** Presses the list's first row: Create agent opens over it. */
 async function openBlank() {
-  await click(buttonIn(topDialog(), en.plugins.blankAgentCreate));
+  // A press focuses the row's button first, as a browser's does: the dialog hands focus back there.
+  const opener = buttonIn(topDialog(), en.plugins.blankAgentCreate);
+  opener.focus();
+  await click(opener);
   await waitFor(() => dialogs().length === UNDER + 1);
 }
 
