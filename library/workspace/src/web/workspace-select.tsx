@@ -6,27 +6,29 @@
  *
  * Three trigger shapes open the same Finder-style modal (workspace-finder.tsx):
  * - "pill" (default): the draft page's compact toolbar pill;
- * - "form": the shared form-control trigger (FormPickerTrigger), for dialogs — the finder is a
- *   Modal of its own and stacks above the host dialog;
+ * - "form": a full-width trigger with a select's look, for dialogs — the finder is a Dialog of
+ *   its own and stacks above the host dialog;
  * - `trigger`: a caller-rendered button (the sidebar's new-workspace header button).
  */
-import { useState, type ReactNode } from "react";
+import { useState, type ReactElement, type ReactNode } from "react";
 
-import { Chevron, FormPickerTrigger, GlyphIcon, ICONS, ICON_SIZE } from "@prismshadow/penguin-ui";
+import { ChevronDownIcon, FolderIcon } from "lucide-react";
+import { Button, Tooltip, TooltipContent, TooltipTrigger, cn } from "@prismshadow/penguin-kit";
 import { S } from "@prismshadow/penguin-web/internal";
 import { WorkspaceFinder } from "./workspace-finder";
 import { baseName } from "./workspace-finder-model";
 
 /**
- * Shared style for the draft page's pill triggers (a small capsule: icon, short name, collapse
- * arrow). The capsule is the theme's pill radius, so it is round where pills are and square
- * where they are not. Each trigger also carries the `ui-edge` hook, at its call site, so a theme
- * that draws the edge of what a person presses draws the capsule's too.
+ * The look of the draft page's pill triggers (a small capsule: icon, short name, collapse arrow),
+ * for a host that draws its own pill button beside this one (the Agent picker): the kit's outline
+ * button at its `xs` size, rounded as the composer toolbar's controls are.
  */
 export const pillClass =
-  "flex min-w-0 max-w-[min(16rem,100%)] items-center gap-1.5 rounded-[var(--ui-radius-pill)] border border-line-emphasis " +
-  "bg-control py-1 pl-1.5 pr-2 text-xs text-fg-muted transition-colors duration-150 " +
-  "hover:bg-control-hover hover:text-fg";
+  "inline-flex h-6 min-w-0 max-w-[min(16rem,100%)] shrink-0 items-center gap-1.5 rounded-full border " +
+  "border-input bg-background px-2 text-xs font-medium text-muted-foreground outline-none " +
+  "transition-colors hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring " +
+  "focus-visible:ring-offset-2 focus-visible:ring-offset-background disabled:pointer-events-none " +
+  "disabled:opacity-50 [&_svg]:size-3.5 [&_svg]:shrink-0";
 
 /**
  * Workspace selection: the trigger shows the selected directory's name (empty = a temporary
@@ -126,15 +128,6 @@ export function WorkspaceSelect({
     />
   );
 
-  /** Folder glyph shared by both built-in triggers. */
-  const folderIcon = (extraClass: string) => (
-    <GlyphIcon
-      d={ICONS.folder}
-      size={ICON_SIZE.rowLead}
-      className={`text-fg-subtle ${extraClass}`}
-    />
-  );
-
   if (trigger) {
     return (
       <>
@@ -144,23 +137,42 @@ export function WorkspaceSelect({
     );
   }
 
-  // Form: the shared full-width trigger (its label goes mono once a real path is set).
+  /**
+   * The trigger's tooltip, only while the label leaves out part of the path: the field and its
+   * whole value.
+   */
+  const withPath = (button: ReactElement) =>
+    pathHidden ? (
+      <Tooltip>
+        <TooltipTrigger render={button} />
+        <TooltipContent className="max-w-96 font-mono wrap-anywhere">{title}</TooltipContent>
+      </Tooltip>
+    ) : (
+      button
+    );
+
+  // Form: a full-width trigger with a select's look (its label goes mono once a real path is set).
   if (variant === "form") {
     return (
       <>
-        <FormPickerTrigger
-          size="sm"
-          disabled={disabled}
-          expanded={open}
-          onClick={() => setOpen(!open)}
-          leading={folderIcon("")}
-          label={label}
-          {...(trimmed ? { labelClassName: "font-mono" } : {})}
-          title={title}
-          titleExtra={pathHidden}
-          ariaLabel={fieldName}
-          ariaHaspopup="dialog"
-        />
+        {withPath(
+          <Button
+            variant="outline"
+            size="sm"
+            disabled={disabled}
+            aria-label={fieldName}
+            aria-haspopup="dialog"
+            aria-expanded={open}
+            onClick={() => setOpen(!open)}
+            className="w-full justify-start font-normal"
+          >
+            <FolderIcon className="text-muted-foreground" />
+            <span className={cn("min-w-0 flex-1 truncate text-start", trimmed && "font-mono")}>
+              {label}
+            </span>
+            <ChevronDownIcon className="text-muted-foreground" />
+          </Button>,
+        )}
         {finder}
       </>
     );
@@ -169,21 +181,21 @@ export function WorkspaceSelect({
   // Pill: the composer's compact toolbar trigger.
   return (
     <>
-      <button
-        type="button"
-        disabled={disabled}
-        data-tooltip={title}
-        data-tooltip-extra={pathHidden}
-        aria-label={fieldName}
-        aria-haspopup="dialog"
-        aria-expanded={open}
-        onClick={() => setOpen(!open)}
-        className={`ui-edge ${pillClass}`}
-      >
-        {folderIcon("ml-0.5")}
-        <span className={`min-w-0 truncate ${trimmed ? "font-mono" : ""}`}>{label}</span>
-        <Chevron open={open} size={ICON_SIZE.chevronDense} className="shrink-0 text-fg-subtle" />
-      </button>
+      {withPath(
+        <button
+          type="button"
+          disabled={disabled}
+          aria-label={fieldName}
+          aria-haspopup="dialog"
+          aria-expanded={open}
+          onClick={() => setOpen(!open)}
+          className={pillClass}
+        >
+          <FolderIcon />
+          <span className={cn("min-w-0 truncate", trimmed && "font-mono")}>{label}</span>
+          <ChevronDownIcon aria-hidden />
+        </button>,
+      )}
       {finder}
     </>
   );

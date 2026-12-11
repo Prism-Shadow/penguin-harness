@@ -1,5 +1,15 @@
 import { useEffect, useState, type ReactNode } from "react";
-import { EmptyState, MenuItem, Spinner } from "@prismshadow/penguin-ui";
+import {
+  Empty,
+  EmptyHeader,
+  EmptyTitle,
+  Item,
+  ItemContent,
+  ItemGroup,
+  ItemMedia,
+  ItemTitle,
+  Spinner,
+} from "@prismshadow/penguin-kit";
 import {
   pageSessionId,
   getWorkbenches,
@@ -67,40 +77,56 @@ export function WorkbenchDirectory({ path }: { path: string }) {
   return (
     <section
       aria-label={S.pageWorkspace.workbenches}
-      className="h-full overflow-auto bg-canvas p-4"
+      className="h-full overflow-auto bg-background p-4"
     >
       <h2 className="mb-3 text-sm font-semibold">{S.pageWorkspace.workbenches}</h2>
       {failure ??
         (safe || rows?.length === 0 ? (
-          <EmptyState title={S.pageWorkspace.empty} />
+          <Empty>
+            <EmptyHeader>
+              <EmptyTitle>{S.pageWorkspace.empty}</EmptyTitle>
+            </EmptyHeader>
+          </Empty>
         ) : rows === null ? (
-          <Spinner label={S.common.loading} />
+          <div className="flex justify-center py-6 text-muted-foreground">
+            <Spinner />
+          </div>
         ) : (
-          rows.map((shortcut) => {
-            const key = locatedAppKey(shortcut.agentId, shortcut.workbenchId, shortcut.machineId);
-            const title = localizedText(locale, shortcut.title, shortcut.titleZh);
-            return (
-              <MenuItem
-                key={key}
-                label={title}
-                glyph={<TileIcon shortcut={shortcut} title={title} size={20} />}
-                onSelect={() => {
-                  const pair = workspace && sessionAppPair(workspace.layout);
-                  if (!workspace || !pair || !projectId) {
-                    restore(key, shortcut);
-                    return;
-                  }
-                  launchApp({ key, projectId, shortcut });
-                  workspace.openBesideSession(pageSessionId(pair.session), {
-                    id: "app:" + key,
-                    kind: "window",
-                    title,
-                    path: appWindowPath(key),
-                  });
-                }}
-              />
-            );
-          })
+          <ItemGroup className="gap-1">
+            {rows.map((shortcut) => {
+              const key = locatedAppKey(shortcut.agentId, shortcut.workbenchId, shortcut.machineId);
+              const title = localizedText(locale, shortcut.title, shortcut.titleZh);
+              return (
+                <Item
+                  key={key}
+                  size="xs"
+                  render={<button type="button" />}
+                  className="w-full text-start hover:bg-accent"
+                  onClick={() => {
+                    const pair = workspace && sessionAppPair(workspace.layout);
+                    if (!workspace || !pair || !projectId) {
+                      restore(key, shortcut);
+                      return;
+                    }
+                    launchApp({ key, projectId, shortcut });
+                    workspace.openBesideSession(pageSessionId(pair.session), {
+                      id: "app:" + key,
+                      kind: "window",
+                      title,
+                      path: appWindowPath(key),
+                    });
+                  }}
+                >
+                  <ItemMedia>
+                    <TileIcon shortcut={shortcut} title={title} size={20} />
+                  </ItemMedia>
+                  <ItemContent>
+                    <ItemTitle>{title}</ItemTitle>
+                  </ItemContent>
+                </Item>
+              );
+            })}
+          </ItemGroup>
         ))}
     </section>
   );
