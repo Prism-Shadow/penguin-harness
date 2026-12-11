@@ -26,11 +26,18 @@ import { mount, run, unmountAll } from "@prismshadow/penguin-web/test-helpers/do
 
 const CARD = { width: 480, height: 240 };
 const LABEL = { width: 24, height: 12 };
+const LEGEND = { width: 480, height: 20 };
 
 beforeEach(() => {
   vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) {
-    // Recharts measures a tick label in a span; everything else is the card.
-    const { width, height } = this.tagName === "SPAN" ? LABEL : CARD;
+    // Recharts measures a tick label in a span and the legend under the plot; everything else
+    // is the card.
+    const { width, height } =
+      this.tagName === "SPAN"
+        ? LABEL
+        : this.closest(".recharts-legend-wrapper") !== null
+          ? LEGEND
+          : CARD;
     return { x: 0, y: 0, left: 0, top: 0, right: width, bottom: height, width, height } as DOMRect;
   });
   vi.stubGlobal(
@@ -162,16 +169,17 @@ describe("the cache hit-rate curve", () => {
 
     const press = (key: string) =>
       run(() => svg.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true })));
-    const bubble = () => chart.querySelector('[role="tooltip"]');
+    // The kit's tooltip content inside Recharts' tooltip box: empty while the bubble is shut.
+    const bubble = () => chart.querySelector(".recharts-tooltip-wrapper")?.textContent ?? "";
 
     // Focus opens the first bucket; the arrows walk from there.
     await run(() => svg.focus());
     await press("ArrowRight");
     await press("ArrowRight");
-    expect(bubble()?.textContent).toContain(series[2]!.bucket);
-    expect(bubble()?.textContent).toContain(`${S.usage.legendHitRate}—`);
+    expect(bubble()).toContain(series[2]!.bucket);
+    expect(bubble()).toContain(`${S.usage.legendHitRate}—`);
 
     await press("Escape");
-    expect(bubble()).toBeNull();
+    expect(bubble()).toBe("");
   });
 });

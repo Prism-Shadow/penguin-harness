@@ -9,8 +9,9 @@
  *   joins two runs. A run of one draws as its dot alone.
  * - An **axis break** (compactSeries dropped an empty interval there) is a dashed hairline at the
  *   end of the bucket before the gap.
- * - The **legend** is the kit's look of a chart legend with the usage charts' one interaction:
- *   hovering an item singles that series out (the rest fade).
+ * - The **tooltip** and **legend** are the kit's `ChartTooltipContent` and `ChartLegendContent`:
+ *   `TooltipItem` is the row a tooltip's `formatter` returns, and `dashIcon` the legend icon of a
+ *   rate line.
  */
 import type { KeyboardEvent, ReactNode } from "react";
 import { Line, ReferenceLine, YAxis } from "recharts";
@@ -117,6 +118,8 @@ export function rateLines({
         }
         activeDot={{ r: 3, fill: color, stroke: "var(--background)", strokeWidth: 1 }}
         legendType="none"
+        // The tooltip names the rate beside its series' own row; a run has no row of its own.
+        tooltipType="none"
       />
     );
   });
@@ -148,20 +151,9 @@ export function axisBreaks(buckets: readonly string[], breaks: readonly number[]
     ));
 }
 
-/** A legend item: what it names, how its mark looks, and whether hovering it singles it out. */
-export interface LegendEntry {
-  key: string;
-  label: string;
-  /** The series' colour: a CSS colour (a `var(--chart-n)`). */
-  color: string;
-  /** A square for bars, a dash for a line on the right-hand axis. */
-  shape?: "square" | "dash";
-  interactive?: boolean;
-}
-
-/** The swatch of a legend item or a tooltip row. */
-export function Swatch({ color, shape = "square" }: { color: string; shape?: "square" | "dash" }) {
-  return shape === "dash" ? (
+/** A tooltip or legend swatch: a square for bars and areas, a short dash for a rate line. */
+export function Swatch({ color, dash = false }: { color: string; dash?: boolean }) {
+  return dash ? (
     <span
       aria-hidden
       className="inline-block h-0 w-3 shrink-0 border-t-[1.5px] border-dashed"
@@ -176,96 +168,56 @@ export function Swatch({ color, shape = "square" }: { color: string; shape?: "sq
   );
 }
 
-/** A chart's legend: hovering an interactive item singles that series out. */
-export function ChartLegendRow({
-  items,
-  active,
-  onHover,
-  mono = false,
-  className,
-}: {
-  items: LegendEntry[];
-  active: string | null;
-  onHover?: (key: string | null) => void;
-  /** Labels are identifiers (Agent ids): set in the code face. */
-  mono?: boolean;
-  className?: string;
-}) {
-  return (
-    <ul
-      className={cn(
-        "flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground",
-        className,
-      )}
-      onMouseLeave={() => onHover?.(null)}
-    >
-      {items.map((item) => {
-        const interactive = item.interactive !== false && onHover !== undefined;
-        return (
-          <li
-            key={item.key}
-            className={cn(
-              "flex min-w-0 items-center gap-1.5 transition-opacity",
-              active !== null && interactive && active !== item.key && "opacity-40",
-            )}
-            onMouseEnter={interactive ? () => onHover(item.key) : undefined}
-          >
-            <Swatch color={item.color} shape={item.shape} />
-            <span className={cn("truncate", mono && interactive && "font-mono")}>{item.label}</span>
-          </li>
-        );
-      })}
-    </ul>
-  );
+/**
+ * The legend icon of a rate line, for a `ChartConfig` entry: `ChartLegendContent` draws a config
+ * entry's `icon` in place of its square, and a line on the right-hand axis reads as a dash.
+ */
+export function dashIcon(color: string) {
+  return function DashIcon() {
+    return <Swatch color={color} dash />;
+  };
 }
 
-/** The bubble a chart's tooltip shows: the bucket's full name over its rows. */
-export function TooltipBox({ title, children }: { title: string; children: ReactNode }) {
-  return (
-    <div
-      role="tooltip"
-      className="grid min-w-40 gap-1 rounded-lg bg-popover px-2.5 py-1.5 text-xs text-popover-foreground shadow-lg ring-1 ring-foreground/10"
-    >
-      <p className="font-medium">{title}</p>
-      {children}
-    </div>
-  );
-}
-
-/** One tooltip row: swatch, name, then one or two figures right-aligned. */
-export function TooltipRow({
+/**
+ * One row of a usage chart's tooltip, returned from `ChartTooltipContent`'s `formatter`: the
+ * swatch, the series' name, and its figures (requests and rate, or one amount) at the end.
+ */
+export function TooltipItem({
   color,
-  shape,
+  dash = false,
   label,
   values,
-  strong = false,
   mono = false,
+  strong = false,
 }: {
   color?: string;
-  shape?: "square" | "dash";
-  label: string;
+  dash?: boolean;
+  label: ReactNode;
   values: string[];
-  strong?: boolean;
   mono?: boolean;
+  strong?: boolean;
 }) {
   return (
-    <p className={cn("flex items-center gap-1.5", strong && "font-medium")}>
+    <div className="flex w-full items-center gap-2">
       {color !== undefined ? (
-        <Swatch color={color} shape={shape} />
+        <Swatch color={color} dash={dash} />
       ) : (
         <span aria-hidden className="inline-block size-2.5 shrink-0" />
       )}
-      <span className={cn("max-w-40 truncate text-muted-foreground", mono && "font-mono")}>
-        {label}
-      </span>
-      {values.map((v, i) => (
+      <div className="flex flex-1 items-center justify-between gap-4 leading-none">
         <span
-          key={i}
-          className={cn("min-w-8 text-end tabular-nums text-foreground", i === 0 && "ml-auto pl-2")}
+          className={cn(
+            "max-w-48 truncate",
+            strong ? "font-medium text-foreground" : "text-muted-foreground",
+            mono && "font-mono",
+          )}
         >
-          {v}
+          {label}
         </span>
-      ))}
-    </p>
+        <span className="font-mono font-medium text-foreground tabular-nums">
+          {values.join(" · ")}
+        </span>
+      </div>
+    </div>
   );
 }

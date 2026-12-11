@@ -11,7 +11,8 @@
  *
  * Status colour carries meaning only: an unexpected error (500s / runtime exceptions) is marked
  * destructive on its count and its badge; an expected one (HttpError, business 4xx) stays neutral.
- * The outer frame is provided by the caller's ChartCard (full width, below the four business charts).
+ * Composition: a kit Card (header with the Clear action), a StatGroup of four Stats, a Table, and
+ * the kit Pagination in the card's footer, with the clear confirmed in an AlertDialog.
  */
 import { useEffect, useState, type ReactNode } from "react";
 import type { UsageErrorItem, UsageErrors } from "@prismshadow/penguin-server/api";
@@ -25,7 +26,24 @@ import {
   AlertDialogTitle,
   Badge,
   Button,
+  Card,
+  CardAction,
+  CardContent,
+  CardDescription,
+  CardFooter,
+  CardHeader,
+  CardTitle,
+  Pagination,
+  PaginationContent,
+  PaginationItem,
+  PaginationNext,
+  PaginationPageField,
+  PaginationPrevious,
   Spinner,
+  Stat,
+  StatGroup,
+  StatLabel,
+  StatValue,
   Table,
   TableBody,
   TableCell,
@@ -39,7 +57,6 @@ import {
   cn,
   toast,
 } from "@prismshadow/penguin-kit";
-import { ChevronLeftIcon, ChevronRightIcon } from "lucide-react";
 import * as api from "@prismshadow/penguin-web/internal";
 import { S, formatDateTime, toastApiError, failureNode } from "@prismshadow/penguin-web/internal";
 import { Empty } from "./usage-charts";
@@ -117,78 +134,6 @@ const SOURCE_ABBREV: Readonly<Record<string, string>> = { environment: "env" };
 /** `[env] tool_failed:read_file` -- the bracketed source followed by the raw error code. */
 function sourceCode(source: string, code: string): string {
   return `[${SOURCE_ABBREV[source] ?? source}] ${code}`;
-}
-
-/** A single small stat: name + value, one row side by side (not turned into a chart). */
-function ErrorStat({
-  label,
-  value,
-  alert,
-  muted,
-}: {
-  label: string;
-  value: string;
-  /** The value needs the reader (unexpected errors): destructive. */
-  alert?: boolean;
-  muted?: boolean;
-}) {
-  return (
-    <div className="flex items-baseline gap-1.5">
-      <span className="text-xs text-muted-foreground">{label}</span>
-      <span
-        className={cn(
-          "text-sm font-medium tabular-nums",
-          alert ? "text-destructive" : muted ? "text-muted-foreground" : "text-foreground",
-        )}
-      >
-        {value}
-      </span>
-    </div>
-  );
-}
-
-/**
- * The table's pager: newer and older step through pages of the same filtered set, with the
- * readout between them (it counts rows, not records).
- */
-function ErrorsPager({
-  page,
-  pageCount,
-  readout,
-  disabled,
-  onChange,
-}: {
-  page: number;
-  pageCount: number;
-  readout: string;
-  disabled: boolean;
-  onChange: (page: number) => void;
-}) {
-  return (
-    <nav aria-label={S.usage.errors} className="ml-auto flex flex-wrap items-center gap-2">
-      <Button
-        variant="ghost"
-        size="sm"
-        disabled={disabled || page <= 0}
-        onClick={() => onChange(page - 1)}
-      >
-        <ChevronLeftIcon />
-        {S.usage.errorsNewer}
-      </Button>
-      <span className="text-xs tabular-nums text-muted-foreground" aria-live="polite">
-        {readout}
-      </span>
-      <Button
-        variant="ghost"
-        size="sm"
-        disabled={disabled || page >= pageCount - 1}
-        onClick={() => onChange(page + 1)}
-      >
-        {S.usage.errorsOlder}
-        <ChevronRightIcon />
-      </Button>
-    </nav>
-  );
 }
 
 /**
@@ -321,122 +266,31 @@ export function ErrorsPanel({
       return next;
     });
 
+  const stats: { label: string; value: string; tone?: "alert" | "muted" }[] = [
+    { label: S.usage.errorsTotal, value: String(total) },
+    {
+      label: S.usage.errorsUnexpected,
+      value: String(unexpected),
+      tone: unexpected > 0 ? "alert" : "muted",
+    },
+    { label: S.usage.errorsExpected, value: String(total - unexpected), tone: "muted" },
+  ];
+
   return (
-    <div>
-      {/* Stats: a row of small stats (unexpected is marked when there are any, expected recedes) */}
-      <div className="flex flex-wrap items-baseline gap-x-6 gap-y-1.5">
-        <ErrorStat label={S.usage.errorsTotal} value={String(total)} />
-        <ErrorStat
-          label={S.usage.errorsUnexpected}
-          value={String(unexpected)}
-          alert={unexpected > 0}
-          muted={unexpected === 0}
-        />
-        <ErrorStat label={S.usage.errorsExpected} value={String(total - unexpected)} muted />
+    <Card>
+      <CardHeader>
+        <CardTitle>{S.usage.errors}</CardTitle>
         {topCode && (
-          <ErrorStat
-            label={S.usage.errorsTopCode}
-            value={`${sourceCode(topCode.source, topCode.code)} ×${topCode.count}`}
-          />
+          <CardDescription>
+            {S.usage.errorsTopCode}{" "}
+            <span className="font-mono">{sourceCode(topCode.source, topCode.code)}</span> ×
+            {topCode.count}
+          </CardDescription>
         )}
-      </div>
-
-      {/* Recent-errors table */}
-      {items.length === 0 ? (
-        <Empty text={S.usage.errorsEmpty} />
-      ) : (
-        // The three leading columns are fixed-width and the message column takes the rest, so the
-        // table has a floor (`min-w`) below which it scrolls sideways inside its own box — the
-        // page itself must never scroll sideways.
-        <Table className="mt-2.5 min-w-[720px] table-fixed text-xs">
-          <TableHeader>
-            <TableRow>
-              <TableHead className="w-36">{S.common.time}</TableHead>
-              {/* Wide enough to fully fit the longest error code: a tool failure's code carries
-                  the tool name (e.g. [env] tool_failed:exec_command), and truncating it would
-                  hide which tool failed. */}
-              <TableHead className="w-72">{S.usage.errorsColCode}</TableHead>
-              <TableHead className="w-24">{S.usage.errorsColKind}</TableHead>
-              <TableHead>{S.usage.errorsColMessage}</TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {items.map((e, i) => {
-              const key = kindOf(e.kind);
-              const time = formatDateTime(e.ts);
-              return (
-                <TableRow key={`${e.ts}-${i}`} className="align-top">
-                  {/* The latest of the row's records; when it stands for several, the first one's
-                      time is a hover away (and read out after the time). */}
-                  <TableCell className="font-mono tabular-nums text-muted-foreground">
-                    {e.count > 1 ? (
-                      <Tooltip>
-                        <TooltipTrigger
-                          render={<span tabIndex={0} className="rounded-sm outline-none" />}
-                        >
-                          {time}
-                          <span className="sr-only">
-                            {` (${S.usage.errorsFirstAt(formatDateTime(e.firstTs))})`}
-                          </span>
-                        </TooltipTrigger>
-                        <TooltipContent>
-                          {S.usage.errorsFirstAt(formatDateTime(e.firstTs))}
-                        </TooltipContent>
-                      </Tooltip>
-                    ) : (
-                      time
-                    )}
-                  </TableCell>
-                  <TableCell className="whitespace-normal font-mono text-muted-foreground">
-                    <span className="block wrap-break-word">{sourceCode(e.source, e.code)}</span>
-                  </TableCell>
-                  <TableCell>
-                    <Badge variant={key === "unexpected" ? "destructive" : "secondary"}>
-                      {kindLabel(key)}
-                    </Badge>
-                  </TableCell>
-                  <TableCell className="whitespace-normal text-muted-foreground">
-                    {/* One line by default; click to expand to the full message (wrapping), click
-                        again to collapse. How many of the day's records the row stands for
-                        follows as a muted count, outside the cut text so a long message cannot
-                        push it out of sight. */}
-                    <button
-                      type="button"
-                      aria-expanded={expanded.has(i)}
-                      onClick={() => toggle(i)}
-                      className="flex w-full min-w-0 items-baseline gap-1.5 rounded-sm text-start transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                    >
-                      {expanded.has(i) ? (
-                        <span className="min-w-0 whitespace-pre-wrap wrap-break-word">
-                          {e.message}
-                        </span>
-                      ) : (
-                        <Truncate className="min-w-0">{e.message}</Truncate>
-                      )}
-                      {e.count > 1 && (
-                        <span className="shrink-0 tabular-nums text-muted-foreground">
-                          ×{e.count}
-                        </span>
-                      )}
-                    </button>
-                  </TableCell>
-                </TableRow>
-              );
-            })}
-          </TableBody>
-        </Table>
-      )}
-
-      {/* The table's own footer: the clear action on the left, the pager on the right. It is
-          rendered whenever there are rows to act on — and unconditionally while paged away
-          from the first page, so a later page that came back empty or shrank below the page
-          count still offers the way back instead of stranding the reader on a bare table.
-          The pager itself still appears only once there is more than one page. */}
-      {(items.length > 0 || page > 0) && (
-        <div className="mt-2 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-          {/* Offered while there is something to take: the clear reaches exactly the rows the
-              panel lists — for an admin, the unattributed rows an admin's read includes too. */}
-          {canClear && total > 0 && clearableFilter(filters) && (
+        {/* Offered while there is something to take: the clear reaches exactly the rows the
+            panel lists — for an admin, the unattributed rows an admin's read includes too. */}
+        {canClear && total > 0 && clearableFilter(filters) && (
+          <CardAction>
             <Button
               variant="outline"
               size="sm"
@@ -445,22 +299,149 @@ export function ErrorsPanel({
             >
               {S.usage.errorsClear}
             </Button>
-          )}
-          {pageError !== null && <span className="text-destructive">{pageError}</span>}
+          </CardAction>
+        )}
+      </CardHeader>
+      <CardContent className="flex flex-col gap-4">
+        <StatGroup className="gap-4 [--stat-min:8rem]">
+          {stats.map((stat) => (
+            <Stat key={stat.label}>
+              <StatLabel>{stat.label}</StatLabel>
+              <StatValue
+                className={cn(
+                  "tabular-nums",
+                  stat.tone === "alert" && "text-destructive",
+                  stat.tone === "muted" && "text-muted-foreground",
+                )}
+              >
+                {stat.value}
+              </StatValue>
+            </Stat>
+          ))}
+        </StatGroup>
+
+        {items.length === 0 ? (
+          <Empty text={S.usage.errorsEmpty} />
+        ) : (
+          // The three leading columns are fixed-width and the message column takes the rest; the
+          // table has a floor below which it scrolls sideways inside its own box.
+          <Table className="min-w-[720px] table-fixed">
+            <TableHeader>
+              <TableRow>
+                <TableHead className="w-40">{S.common.time}</TableHead>
+                {/* Wide enough for the longest code: a tool failure's code carries the tool's
+                    name ([env] tool_failed:exec_command), and cutting it hides which tool. */}
+                <TableHead className="w-72">{S.usage.errorsColCode}</TableHead>
+                <TableHead className="w-28">{S.usage.errorsColKind}</TableHead>
+                <TableHead>{S.usage.errorsColMessage}</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {items.map((e, i) => {
+                const key = kindOf(e.kind);
+                const time = formatDateTime(e.ts);
+                const open = expanded.has(i);
+                return (
+                  <TableRow key={`${e.ts}-${i}`} className="align-top">
+                    {/* The latest of the row's records; when it stands for several, the first
+                        one's time is a hover away (and read out after the time). */}
+                    <TableCell className="tabular-nums text-muted-foreground">
+                      {e.count > 1 ? (
+                        <Tooltip>
+                          <TooltipTrigger render={<span tabIndex={0} />}>
+                            {time}
+                            <span className="sr-only">
+                              {` (${S.usage.errorsFirstAt(formatDateTime(e.firstTs))})`}
+                            </span>
+                          </TooltipTrigger>
+                          <TooltipContent>
+                            {S.usage.errorsFirstAt(formatDateTime(e.firstTs))}
+                          </TooltipContent>
+                        </Tooltip>
+                      ) : (
+                        time
+                      )}
+                    </TableCell>
+                    <TableCell className="whitespace-normal font-mono text-muted-foreground">
+                      <span className="block wrap-break-word">{sourceCode(e.source, e.code)}</span>
+                    </TableCell>
+                    <TableCell>
+                      <Badge variant={key === "unexpected" ? "destructive" : "outline"}>
+                        {kindLabel(key)}
+                      </Badge>
+                    </TableCell>
+                    <TableCell className="whitespace-normal">
+                      {/* One line by default; pressing it shows the whole message, again hides
+                          it. How many records the row stands for follows the cut text. */}
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        aria-expanded={open}
+                        onClick={() => toggle(i)}
+                        className="-mx-2 h-auto w-[calc(100%+1rem)] justify-start gap-1.5 py-1 text-start font-normal whitespace-normal text-muted-foreground"
+                      >
+                        {open ? (
+                          <span className="min-w-0 whitespace-pre-wrap wrap-break-word">
+                            {e.message}
+                          </span>
+                        ) : (
+                          <Truncate className="min-w-0">{e.message}</Truncate>
+                        )}
+                        {e.count > 1 && <span className="shrink-0 tabular-nums">×{e.count}</span>}
+                      </Button>
+                    </TableCell>
+                  </TableRow>
+                );
+              })}
+            </TableBody>
+          </Table>
+        )}
+      </CardContent>
+
+      {/* The pager: shown once there is a second page, and whenever paged away from the first
+          (so a later page that came back short still offers the way back). */}
+      {(pageError !== null || pageCount > 1 || page > 0) && (
+        <CardFooter className="flex flex-wrap items-center justify-between gap-2">
+          <span className="text-sm text-muted-foreground tabular-nums" aria-live="polite">
+            {pageError ?? S.usage.errorsPageOf(page + 1, pageCount, pagedRows)}
+          </span>
           {(pageCount > 1 || page > 0) && (
-            <ErrorsPager
-              page={page}
-              pageCount={pageCount}
-              onChange={setPage}
-              readout={S.usage.errorsPageOf(page + 1, pageCount, pagedRows)}
-              disabled={loading}
-            />
+            <Pagination aria-label={S.usage.errors} className="mx-0 w-auto">
+              <PaginationContent>
+                <PaginationItem>
+                  <PaginationPrevious
+                    // kit-native: the kit's own pager demo renders a step that is not a link as a button
+                    render={<button type="button" />}
+                    text={S.usage.errorsNewer}
+                    disabled={loading || page <= 0}
+                    onClick={() => setPage(page - 1)}
+                  />
+                </PaginationItem>
+                <PaginationItem>
+                  <PaginationPageField
+                    page={page + 1}
+                    pageCount={pageCount}
+                    disabled={loading}
+                    onPageChange={(next) => setPage(next - 1)}
+                  />
+                </PaginationItem>
+                <PaginationItem>
+                  <PaginationNext
+                    // kit-native: the kit's own pager demo renders a step that is not a link as a button
+                    render={<button type="button" />}
+                    text={S.usage.errorsOlder}
+                    disabled={loading || page >= pageCount - 1}
+                    onClick={() => setPage(page + 1)}
+                  />
+                </PaginationItem>
+              </PaginationContent>
+            </Pagination>
           )}
-        </div>
+        </CardFooter>
       )}
 
       {/* The confirm names the filtered set the delete will actually take, and says plainly
-          that nothing brings it back — the rows are the only record these errors ever had. */}
+          that nothing brings it back: the rows are the only record these errors ever had. */}
       <AlertDialog
         open={confirmingClear}
         onOpenChange={(open) => {
@@ -483,6 +464,6 @@ export function ErrorsPanel({
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
-    </div>
+    </Card>
   );
 }

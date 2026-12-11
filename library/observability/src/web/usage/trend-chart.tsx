@@ -9,12 +9,18 @@
  * only the intervals that recorded something. A bucket that ran but has no priced model still
  * counts: it reads as a cost of 0, not a dash. `breaks` marks where the axis skipped an interval.
  */
+import { useId } from "react";
 import { Area, CartesianGrid, ComposedChart, YAxis } from "recharts";
 import type { UsageGranularity, UsageSeriesPoint } from "@prismshadow/penguin-server/api";
-import { ChartContainer, ChartTooltip, type ChartConfig } from "@prismshadow/penguin-kit";
+import {
+  ChartContainer,
+  ChartTooltip,
+  ChartTooltipContent,
+  type ChartConfig,
+} from "@prismshadow/penguin-kit";
 
 import { formatMoney, bucketFullLabel, type Currency } from "@prismshadow/penguin-web/internal";
-import { Empty, TooltipBox, TooltipRow, axisBreaks, closeOnEscape } from "./chart-parts";
+import { Empty, TooltipItem, axisBreaks, closeOnEscape } from "./chart-parts";
 import { CHART_CLASS, bucketAxis } from "./usage-charts";
 
 const COST_COLOR = "var(--chart-1)";
@@ -40,6 +46,8 @@ export function TrendChart({
   /** Indices after which the series skipped at least one empty bucket (see compactSeries). */
   breaks?: number[];
 }) {
+  // An id of the chart's own: two cost charts on one page must not share a gradient.
+  const fillId = `cost-fill${useId().replace(/[^\w-]/g, "")}`;
   // Nothing was recorded anywhere in the range: an empty grid would read as a flat zero cost,
   // so say there is nothing rather than draw nothing.
   if (series.length === 0) return <Empty />;
@@ -69,27 +77,33 @@ export function TrendChart({
         {axisBreaks(buckets, breaks)}
         <ChartTooltip
           cursor={{ stroke: "var(--border)" }}
-          content={({ active, label: bucket }) => {
-            const i = buckets.indexOf(String(bucket));
-            if (!active || i < 0) return null;
-            return (
-              <TooltipBox title={bucketFullLabel(granularity, buckets[i]!)}>
-                <TooltipRow
+          content={
+            <ChartTooltipContent
+              labelFormatter={(_, payload) =>
+                bucketFullLabel(granularity, String(payload[0]?.payload?.bucket ?? ""))
+              }
+              formatter={(value) => (
+                <TooltipItem
                   color={COST_COLOR}
                   label={label}
-                  values={[formatMoney(rows[i]!.cost, currency)]}
+                  values={[formatMoney(Number(value), currency)]}
                 />
-              </TooltipBox>
-            );
-          }}
+              )}
+            />
+          }
         />
+        <defs>
+          <linearGradient id={fillId} x1="0" y1="0" x2="0" y2="1">
+            <stop offset="5%" stopColor={COST_COLOR} stopOpacity={0.4} />
+            <stop offset="95%" stopColor={COST_COLOR} stopOpacity={0.05} />
+          </linearGradient>
+        </defs>
         <Area
           dataKey="cost"
           type="linear"
           stroke={COST_COLOR}
           strokeWidth={1.5}
-          fill={COST_COLOR}
-          fillOpacity={0.12}
+          fill={`url(#${fillId})`}
           isAnimationActive={false}
           dot={
             dotted
