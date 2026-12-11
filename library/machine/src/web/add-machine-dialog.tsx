@@ -22,11 +22,9 @@
  * typed in and the box are its draft (the search and the tab are not), so closing it with any of
  * them changed asks first, and nothing closes it while Add is in flight.
  *
- * How each part looks is the shared package's add-machine shell (`AddMachineShell`,
- * `MachineHostList`, `MachineHostRow`, `AddMachineFooter` in `@prismshadow/penguin-ui`);
- * `AddMachineBody` and `AddMachineFooter` here hand it this dialog's words and rows and are pure
- * functions of their props; the dialog around them holds the state, reads the hosts' lines once
- * when it opens, and makes the requests.
+ * The parts are kit compositions (`Tabs`, `SearchInput`, `Checkbox`, `Field`, `Alert`, `Dialog`);
+ * `AddMachineBody` and `AddMachineFooter` are pure functions of their props; the dialog around
+ * them holds the state, reads the hosts' lines once when it opens, and makes the requests.
  */
 import { useEffect, useState, type ReactNode } from "react";
 import type {
@@ -35,14 +33,32 @@ import type {
   SshHostSummary,
 } from "@prismshadow/penguin-library-machine/contract";
 import {
-  AddMachineFooter as AddMachineFooterView,
-  AddMachineShell,
-  MachineHostList,
-  MachineHostRow,
-  Modal,
-  useFormDraft,
-  useGuardedClose,
-} from "@prismshadow/penguin-ui";
+  Alert,
+  AlertDescription,
+  Badge,
+  Button,
+  Checkbox,
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+  Field,
+  FieldContent,
+  FieldDescription,
+  FieldGroup,
+  FieldLabel,
+  FieldTitle,
+  SearchInput,
+  Spinner,
+  Tabs,
+  TabsContent,
+  TabsList,
+  TabsTrigger,
+} from "@prismshadow/penguin-kit";
+import { CircleAlertIcon, InfoIcon, PenLineIcon, PlusIcon } from "lucide-react";
+import { useFormDraft, useGuardedClose } from "@prismshadow/penguin-ui";
 import { api, ApiError, S, failureNode } from "@prismshadow/penguin-web/internal";
 import { ADD_TABS, addPlan, hostRows, type AddTab, type HostRow } from "./add-machine-view";
 import { highlightSegments } from "./machines-match";
@@ -83,9 +99,10 @@ export interface AddMachineBodyProps {
 }
 
 /**
- * One host to tick: the shared row, with the search's matched characters picked out of its name,
- * how its block reaches it, and — when another Project already installed it — that it costs no
- * transfer.
+ * One host to tick: the whole row toggles. The server icon leads it, the name follows — the
+ * search's matched characters in the strong ink, the rest muted — with how its block reaches it
+ * muted beside it, and a badge at the end when another Project already installed it (no
+ * transfer then).
  */
 function HostRowItem({
   row,
@@ -97,23 +114,41 @@ function HostRowItem({
   onPick: (id: string) => void;
 }) {
   const { machine } = row;
+  const segments =
+    row.positions.length === 0 ? [] : highlightSegments(machine.alias, row.positions);
+  const id = `add-host-${machine.id}`;
   return (
-    <MachineHostRow
-      alias={machine.alias}
-      segments={row.positions.length === 0 ? [] : highlightSegments(machine.alias, row.positions)}
-      reach={row.reach}
-      note={
-        machine.elsewhere === undefined
-          ? null
-          : S.machines.addDialog.elsewhere(machine.elsewhere.version)
-      }
-      checked={on}
-      onToggle={() => onPick(machine.id)}
-    />
+    // A choice card (the kit Field page's choice card): the whole card is the box's label.
+    <FieldLabel htmlFor={id} data-host={machine.alias} data-picked={on ? "true" : "false"}>
+      <Field orientation="horizontal">
+        <Checkbox id={id} checked={on} onCheckedChange={() => onPick(machine.id)} />
+        <FieldContent>
+          <FieldTitle className="font-mono break-all">
+            {segments.length === 0
+              ? machine.alias
+              : segments.map((segment, i) => (
+                  <span key={i} className={segment.hit ? undefined : "text-muted-foreground"}>
+                    {segment.text}
+                  </span>
+                ))}
+          </FieldTitle>
+          {row.reach !== null && (
+            <FieldDescription className="font-mono break-all">{row.reach}</FieldDescription>
+          )}
+        </FieldContent>
+        {machine.elsewhere !== undefined && (
+          <Badge variant="outline">{S.machines.addDialog.elsewhere(machine.elsewhere.version)}</Badge>
+        )}
+      </Field>
+    </FieldLabel>
   );
 }
 
-/** The first tab: a search over the hosts not on the page yet, and a row to tick per host. */
+/**
+ * The first tab: a search over the hosts not on the page yet, and a row to tick per host. With
+ * nothing left in the config, one muted line and a button to the other tab; a search that matches
+ * nothing says so.
+ */
 function ConfigPanel({
   rows,
   offered,
@@ -127,48 +162,90 @@ function ConfigPanel({
   "rows" | "offered" | "query" | "onQuery" | "picked" | "onPick" | "onTab"
 >) {
   const a = S.machines.addDialog;
+  if (offered === 0) {
+    // Nothing left in the config: the other tab is how a machine gets here.
+    return (
+      <div data-empty="no-hosts" className="flex flex-col items-start gap-3 py-2">
+        <p className="flex items-start gap-2 text-sm text-muted-foreground">
+          <InfoIcon aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
+          {a.noHosts}
+        </p>
+        <Button
+          size="sm"
+          variant="outline"
+          data-action="to-manual"
+          onClick={() => onTab("manual")}
+        >
+          <PenLineIcon />
+          {a.tabs.manual}
+        </Button>
+      </div>
+    );
+  }
   return (
-    <MachineHostList
-      query={query}
-      onQuery={onQuery}
-      searchLabel={a.search}
-      // Nothing left in the config: the other tab is how a machine gets here.
-      exhausted={
-        offered === 0
-          ? { text: a.noHosts, actionLabel: a.tabs.manual, onAction: () => onTab("manual") }
-          : null
-      }
-      noMatch={rows.length === 0 ? a.noMatch(query.trim()) : null}
-    >
-      {rows.map((row) => (
-        <HostRowItem
-          key={row.machine.id}
-          row={row}
-          on={picked.has(row.machine.id)}
-          onPick={onPick}
-        />
-      ))}
-    </MachineHostList>
+    <div className="space-y-3">
+      <SearchInput
+        value={query}
+        onValueChange={onQuery}
+        placeholder={a.search}
+        aria-label={a.search}
+      />
+      {rows.length === 0 ? (
+        <p data-empty="no-match" className="py-2 text-sm text-muted-foreground">
+          {a.noMatch(query.trim())}
+        </p>
+      ) : (
+        <FieldGroup
+          role="group"
+          aria-label={a.tabs.config}
+          className="max-h-80 gap-2 overflow-y-auto"
+        >
+          {rows.map((row) => (
+            <HostRowItem
+              key={row.machine.id}
+              row={row}
+              on={picked.has(row.machine.id)}
+              onPick={onPick}
+            />
+          ))}
+        </FieldGroup>
+      )}
+    </div>
   );
 }
 
+/**
+ * The body: a tab per way in (kit `Tabs`, the line look), the active tab's panel, and — when the
+ * last Add did not go through — why, under it.
+ */
 export function AddMachineBody(props: AddMachineBodyProps) {
   const a = S.machines.addDialog;
   const { tab, onTab, form, errors, onField, onSignIn, error } = props;
   return (
-    <AddMachineShell
-      intro={a.intro}
-      tabs={ADD_TABS.map((key) => ({ key, label: a.tabs[key] }))}
-      tab={tab}
-      onTab={onTab}
-      error={error}
-    >
-      {tab === "config" ? (
-        <ConfigPanel {...props} />
-      ) : (
-        <HostFields form={form} errors={errors} onChange={onField} onSignIn={onSignIn} />
+    <div className="space-y-4">
+      <Tabs value={tab} onValueChange={(next) => onTab(next as AddTab)}>
+        <TabsList variant="line">
+          {ADD_TABS.map((key) => (
+            <TabsTrigger key={key} value={key}>
+              {a.tabs[key]}
+            </TabsTrigger>
+          ))}
+        </TabsList>
+        <TabsContent value={tab} data-tab={tab} className="pt-4">
+          {tab === "config" ? (
+            <ConfigPanel {...props} />
+          ) : (
+            <HostFields form={form} errors={errors} onChange={onField} onSignIn={onSignIn} />
+          )}
+        </TabsContent>
+      </Tabs>
+      {error !== null && (
+        <Alert variant="warning">
+          <CircleAlertIcon />
+          <AlertDescription>{error}</AlertDescription>
+        </Alert>
       )}
-    </AddMachineShell>
+    </div>
   );
 }
 
@@ -187,13 +264,36 @@ export interface AddMachineFooterProps {
  * The footer: the box at the start of the row, Cancel and Add at its end; on a phone the box takes
  * a line of its own above them.
  */
-export function AddMachineFooter(props: AddMachineFooterProps) {
+export function AddMachineFooter({
+  installNow,
+  onInstallNow,
+  submitLabel,
+  canSubmit,
+  busy,
+  onCancel,
+  onSubmit,
+}: AddMachineFooterProps) {
   return (
-    <AddMachineFooterView
-      {...props}
-      installNowLabel={S.machines.addDialog.installNow}
-      cancelLabel={S.common.cancel}
-    />
+    <DialogFooter className="sm:items-center">
+      <Field orientation="horizontal" className="w-auto sm:mr-auto">
+        <Checkbox
+          id="add-machine-install-now"
+          data-option="install-now"
+          checked={installNow}
+          onCheckedChange={(on) => onInstallNow(on)}
+        />
+        <FieldLabel htmlFor="add-machine-install-now" className="font-normal">
+          {S.machines.addDialog.installNow}
+        </FieldLabel>
+      </Field>
+      <Button variant="outline" disabled={busy} onClick={onCancel}>
+        {S.common.cancel}
+      </Button>
+      <Button disabled={!canSubmit || busy} aria-busy={busy} data-action="add" onClick={onSubmit}>
+        {busy ? <Spinner /> : <PlusIcon />}
+        {submitLabel}
+      </Button>
+    </DialogFooter>
   );
 }
 
@@ -334,12 +434,35 @@ export function AddMachineDialog({
 
   const count = tab === "config" ? picked.size : 1;
   return (
-    <Modal
+    <Dialog
       open
-      title={a.title}
-      onClose={requestClose}
-      widthClass="sm:max-w-lg"
-      footer={
+      onOpenChange={(open) => {
+        if (!open) requestClose();
+      }}
+    >
+      <DialogContent className="sm:max-w-lg">
+        <DialogHeader>
+          <DialogTitle>{a.title}</DialogTitle>
+          <DialogDescription>{a.intro}</DialogDescription>
+        </DialogHeader>
+        <AddMachineBody
+          tab={tab}
+          onTab={(next) => {
+            setTab(next);
+            setError(null);
+          }}
+          rows={rows}
+          offered={offered}
+          query={query}
+          onQuery={setQuery}
+          picked={picked}
+          onPick={pick}
+          form={form}
+          errors={errors}
+          onField={field}
+          onSignIn={signIn}
+          error={error}
+        />
         <AddMachineFooter
           installNow={installNow}
           onInstallNow={(on) => draft.patch({ installNow: on })}
@@ -349,26 +472,7 @@ export function AddMachineDialog({
           onCancel={requestClose}
           onSubmit={() => void submit()}
         />
-      }
-    >
-      <AddMachineBody
-        tab={tab}
-        onTab={(next) => {
-          setTab(next);
-          setError(null);
-        }}
-        rows={rows}
-        offered={offered}
-        query={query}
-        onQuery={setQuery}
-        picked={picked}
-        onPick={pick}
-        form={form}
-        errors={errors}
-        onField={field}
-        onSignIn={signIn}
-        error={error}
-      />
-    </Modal>
+      </DialogContent>
+    </Dialog>
   );
 }

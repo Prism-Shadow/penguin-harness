@@ -144,6 +144,7 @@ describe("a new conversation's approval mode", () => {
     await click(menuItem(S.chat.permission.more));
     // The page's machine switch names the machine whose settings it shows ("lab" is its alias).
     await waitFor(() => hasButton(S.settings.pluginConfigMachine));
-    expect(button(S.settings.pluginConfigMachine).textContent).toBe("lab");
+    const shown = button(S.settings.pluginConfigMachine).querySelector('[data-slot="select-value"]');
+    expect(shown?.textContent).toBe("lab");
   });
 });

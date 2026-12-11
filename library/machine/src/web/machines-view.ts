@@ -17,9 +17,11 @@ import type {
   MachineSocketFact,
   MachinesResponse,
 } from "@prismshadow/penguin-library-machine/contract";
-import type { RetryPhase } from "@prismshadow/penguin-ui";
 import { S } from "@prismshadow/penguin-web/internal";
 import type { Tone } from "@prismshadow/penguin-web/internal";
+
+/** Where a machine's retry row stands: one mark and one sentence each (retry-row.tsx). */
+export type RetryPhase = "trying" | "waiting" | "gaveUp" | "cancelled" | "blocked";
 
 export type MachineReading =
   /** Waiting its turn behind another machine's job. */
@@ -93,6 +95,9 @@ export type MachineReading =
   | { kind: "notInstalled" }
   /** Never probed. */
   | { kind: "unknown" };
+
+/** Every state a machine's badge can say: a reading's kind, or `serving` for this server's own entry. */
+export type MachineState = MachineReading["kind"] | "serving";
 
 /**
  * Every step a job may name. A job carries its own steps (`MachineJob.steps`); this is what a
@@ -404,7 +409,7 @@ export function useWaitsBecause(
 /**
  * The retry row a machine shows while the server brings it back, or after it stopped trying —
  * the card's middle, the dialog's Reconnecting section and a conversation on that machine, as the
- * shared `RetryStatus` draws it.
+ * retry row draws it (retry-row.tsx).
  */
 export interface RetryReading {
   phase: RetryPhase;

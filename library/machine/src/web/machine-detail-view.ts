@@ -1,7 +1,7 @@
 /**
  * What the Machine dialog says about one machine, derived without a DOM: the status chip under
  * its title, the toolbar's verbs and the one sentence on those that wait, the reconnecting
- * section, the job's steps, and the facts with their glyphs.
+ * section, the job's steps, and the facts with their icons.
  *
  * Every derivation reads the reading the card reads (`readMachine`), so the dialog and the card
  * never disagree about a machine's state: the dialog only says more of it.
@@ -13,8 +13,30 @@ import type {
   MachinePhase,
   SshHostResponse,
 } from "@prismshadow/penguin-library-machine/contract";
-import { ICONS } from "@prismshadow/penguin-ui";
-import type { MachineState } from "@prismshadow/penguin-ui";
+import {
+  ActivityIcon,
+  CalendarIcon,
+  CheckIcon,
+  CircleStopIcon,
+  CircleXIcon,
+  ClockIcon,
+  DownloadIcon,
+  FolderIcon,
+  GlobeIcon,
+  HardDriveIcon,
+  HashIcon,
+  HouseIcon,
+  PlayIcon,
+  PlugIcon,
+  RefreshCwIcon,
+  RotateCwIcon,
+  SlidersHorizontalIcon,
+  TerminalIcon,
+  Trash2Icon,
+  TriangleAlertIcon,
+  UploadIcon,
+  type LucideIcon,
+} from "lucide-react";
 import {
   formatBytes,
   formatDateTime,
@@ -37,12 +59,13 @@ import {
   sshWords,
   stepLabel,
   type MachineReading,
+  type MachineState,
   type RetryReading,
 } from "./machines-view";
 
 /** The machine's state as one pill: one plain word in the state's tone. */
 export interface MachineChip {
-  /** The state the shared status pill draws (`MachineStatusPill`). */
+  /** The state the badge draws (machine-card.tsx `MachineStateBadge`). */
   state: MachineState;
   /** The state's one word (`S.machines.state[kind]`; `serving` for this server's own entry). */
   word: string;
@@ -99,13 +122,13 @@ export type FactKey =
   | "machineId";
 
 /**
- * One fact of the Details section: its glyph and label, and its value in words — with whatever
+ * One fact of the Details section: its icon and label, and its value in words — with whatever
  * stands behind the value said beside it or under it, never on a hover the reader has to find.
  */
 export interface Fact {
   key: FactKey;
-  /** The label's glyph, from `ICONS`. */
-  icon: string;
+  /** The label's icon (Lucide). */
+  icon: LucideIcon;
   label: string;
   value: string;
   /** Said after the value in the muted ink: the time itself, beside how long ago it was. */
@@ -182,32 +205,32 @@ export function machineFacts(
   const local = machine.local;
   const left: Fact[] = [
     local
-      ? { key: "connection", icon: ICONS.house, label: f.connection, value: f.local }
+      ? { key: "connection", icon: HouseIcon, label: f.connection, value: f.local }
       : {
           key: "connection",
-          icon: ICONS.terminalPrompt,
+          icon: TerminalIcon,
           label: f.connection,
           value: f.viaSsh(machine.alias),
           mono: true,
         },
   ];
   if (!local && host !== null) {
-    left.push({ key: "host", icon: ICONS.globe, label: f.host, value: hostLine(host), mono: true });
+    left.push({ key: "host", icon: GlobeIcon, label: f.host, value: hostLine(host), mono: true });
   }
-  left.push({ key: "root", icon: ICONS.folder, label: f.root, value: machine.root, mono: true });
+  left.push({ key: "root", icon: FolderIcon, label: f.root, value: machine.root, mono: true });
 
   const right: Fact[] = [];
   const status = machine.status;
   if (status !== null) {
     right.push({
       key: "service",
-      icon: ICONS.pulse,
+      icon: ActivityIcon,
       label: local ? f.serviceLocal : f.service,
       ...serviceValue(status),
     });
     right.push({
       key: "checked",
-      icon: ICONS.clock,
+      icon: ClockIcon,
       label: f.checked,
       ...checkedValue(status.checkedAt, locale, now),
     });
@@ -217,7 +240,7 @@ export function machineFacts(
     const { version, note } = installedText(installed, imageVersion, local);
     right.push({
       key: "installed",
-      icon: ICONS.hardDrive,
+      icon: HardDriveIcon,
       label: local ? f.version : f.installed,
       value:
         note === "latest"
@@ -228,7 +251,7 @@ export function machineFacts(
     });
     right.push({
       key: "installedAt",
-      icon: ICONS.calendar,
+      icon: CalendarIcon,
       label: local ? f.started : f.installedAt,
       value: formatDateTime(installed.at),
     });
@@ -239,7 +262,7 @@ export function machineFacts(
       ? null
       : {
           key: "machineId",
-          icon: ICONS.hash,
+          icon: HashIcon,
           label: f.machineId,
           value: machine.machineId,
           mono: true,
@@ -349,27 +372,27 @@ export type ToolbarVerb =
 /** Why a toolbar verb waits: a job on its way, a machine out of reach, a stopped server, no build. */
 export type HoldReason = "moving" | "unreachable" | "stopped" | "noImage";
 
-/** One button of the toolbar: its verb, word and glyph, whether it is the primary, and why it waits. */
+/** One button of the toolbar: its verb, word and icon, whether it is the primary, and why it waits. */
 export interface ToolbarItem {
   verb: ToolbarVerb;
   label: string;
-  glyph: string;
+  icon: LucideIcon;
   primary: boolean;
   /** Why it cannot run now; null when it can. */
   held: HoldReason | null;
 }
 
-const GLYPH: Record<ToolbarVerb, string> = {
-  enable: ICONS.plug,
-  update: ICONS.refresh,
-  stop: ICONS.stopCircle,
-  start: ICONS.play,
-  restart: ICONS.rotateCw,
+const ICON: Record<ToolbarVerb, LucideIcon> = {
+  enable: PlugIcon,
+  update: RefreshCwIcon,
+  stop: CircleStopIcon,
+  start: PlayIcon,
+  restart: RotateCwIcon,
   // The config leaving this server for that machine.
-  syncConfig: ICONS.upload,
-  configure: ICONS.slidersHorizontal,
-  reinstall: ICONS.download,
-  uninstall: ICONS.trash,
+  syncConfig: UploadIcon,
+  configure: SlidersHorizontalIcon,
+  reinstall: DownloadIcon,
+  uninstall: Trash2Icon,
 };
 
 /** The order the one sentence tells the reasons in: the first that holds any verb is said. */
@@ -404,7 +427,7 @@ export function machineToolbar(
     label: string,
     held: HoldReason | null,
     primary = false,
-  ): ToolbarItem => ({ verb, label, glyph: GLYPH[verb], primary, held });
+  ): ToolbarItem => ({ verb, label, icon: ICON[verb], primary, held });
   const pipelineHeld: HoldReason | null = moving ? "moving" : noImage ? "noImage" : null;
   const items: ToolbarItem[] = [];
   if (machine.installed === null) {
@@ -559,17 +582,17 @@ export interface CheckLine {
   id: MachineCheck["id"];
   state: MachineCheck["state"];
   /** A check for pass, an alert for a caveat, a cross for a failure; null (a dot) when not asked. */
-  glyph: string | null;
+  glyph: LucideIcon | null;
   tone: Tone;
   text: string;
   /** ssh's own words under a sign-in that failed; null otherwise. */
   detail: string | null;
 }
 
-const CHECK_MARK: Record<MachineCheck["state"], { glyph: string | null; tone: Tone }> = {
-  pass: { glyph: ICONS.check, tone: "success" },
-  warn: { glyph: ICONS.triangleAlert, tone: "attention" },
-  fail: { glyph: ICONS.xCircle, tone: "danger" },
+const CHECK_MARK: Record<MachineCheck["state"], { glyph: LucideIcon | null; tone: Tone }> = {
+  pass: { glyph: CheckIcon, tone: "success" },
+  warn: { glyph: TriangleAlertIcon, tone: "attention" },
+  fail: { glyph: CircleXIcon, tone: "danger" },
   skip: { glyph: null, tone: "muted" },
 };
 
