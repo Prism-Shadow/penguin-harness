@@ -70,5 +70,5 @@
       "@prismshadow/penguin-library-session/contract": ["../../library/session/dist/contract.d.ts"]
     }
   },
-  "include": ["src", "test", "vite.config.ts", "vitest.config.ts"]
+  "include": ["src", "test", "vite.config.ts", "vite.app.ts", "vite.app.config.ts", "vitest.config.ts"]
 }
