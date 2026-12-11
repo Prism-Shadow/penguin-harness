@@ -140,6 +140,38 @@ export class TabPointers {
     );
   }
 
+  /**
+   * Mouse input the agent sent itself (`penguin browser cdp Input.dispatchMouseEvent`), told to
+   * the window like the pointer's own: the pointer is now at the event's point, and the cursor
+   * glides there along a hand's path at a hand's pace (shown only, the input is the agent's), then
+   * marks a press or a wheel there. A release, or an event with no point, only moves the pointer.
+   */
+  noteRaw(tabId: number, method: string, params: Record<string, unknown> | undefined): void {
+    if (method !== "Input.dispatchMouseEvent" || params === undefined) return;
+    const { type, x, y } = params;
+    if (typeof x !== "number" || typeof y !== "number") return;
+    const to = { x: Math.round(x), y: Math.round(y) };
+    const from = this.last.get(tabId) ?? to;
+    this.last.set(tabId, to);
+    const kind: BuiltinBrowserPointerKind | null =
+      type === "mouseMoved"
+        ? "move"
+        : type === "mousePressed"
+          ? "click"
+          : type === "mouseWheel"
+            ? "wheel"
+            : null;
+    if (kind === null) return;
+    const points: PointerGesture["points"] = [{ x: from.x, y: from.y, at: 0 }];
+    if (from.x !== to.x || from.y !== to.y) {
+      let at = 0;
+      for (const step of pointerPath(from, to, 40, this.deps.rng)) {
+        points.push({ x: Math.round(step.x), y: Math.round(step.y), at: (at += step.delayMs) });
+      }
+    }
+    this.tell(tabId, kind, points);
+  }
+
   private tell(tabId: number, kind: BuiltinBrowserPointerKind, points: PointerGesture["points"]) {
     try {
       this.deps.onGesture?.(tabId, {

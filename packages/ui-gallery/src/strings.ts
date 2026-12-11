@@ -630,6 +630,11 @@ export const zh = {
         description:
           "插件设置页的部件：版本元素的每种状态（已安装、准备中、安装失败、未安装、此机器不支持）、检查清单的四种状态及其行内操作与折叠详情，以及带汇总胶囊与主要操作的状态行。",
       },
+      driving: {
+        title: "Agent 操作",
+        description:
+          "Agent 操作一个不属于应用的页面时，应用在页面之上画的东西：Agent 光标及其标签与点击圈、挡住用户输入的遮罩，以及页面上方带「接管」与「交还给 Agent」的提示条。",
+      },
       retry: {
         title: "重试",
         description:
@@ -2314,6 +2319,30 @@ export const zh = {
         unknown: "状态未知",
       },
       checkState: { ok: "通过", action: "需要处理", unknown: "未知", na: "不适用" },
+    },
+    driving: {
+      cursor: "Agent 光标",
+      cursorHint:
+        "与系统指针同形的深色箭头，旁边的标签先写是谁、再写在做什么；颜色固定，放在任何网页上都看得清。点击时从箭头尖扩散一圈，靠右边缘时标签移到箭头左侧。",
+      resting: "刚开始，还没有动作",
+      acting: "正在做事",
+      pressed: "点击的一瞬",
+      flipped: "靠近右边缘",
+      shield: "Agent 操作期间",
+      shieldHint:
+        "页面上方的提示条始终显示：Agent 在做什么与「接管」，用户接管后换成「交还给 Agent」。其下的遮罩挡住页面上的点击、滚动与右键，指针显示为「禁止」；按下页面时提示条再弹出一次。",
+      watching: "Agent 正在操作",
+      userHolds: "用户已接管",
+      name: "Agent",
+      click: "点击页面",
+      type: "输入文字",
+      busy: "智能体正在使用浏览器：点击页面",
+      takeControl: "接管",
+      userHoldsText: "由你操作此标签页，Agent 正在等待。",
+      handBack: "交还给 Agent",
+      pageTitle: "订单结算",
+      pageLine: "商品 3 件，合计 ¥268.00",
+      pageAction: "提交订单",
     },
     machines: {
       pills: "状态胶囊",

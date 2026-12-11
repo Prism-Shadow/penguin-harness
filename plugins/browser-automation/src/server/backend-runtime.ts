@@ -274,7 +274,11 @@ export class BrowserBackendRuntime {
           log: (line) => deps.log(line),
           restoreMs: timing.inputRestoreMs,
         });
-    this.driverLink = this.gate === null ? this.link : gatedLink(this.link, this.gate);
+    // An action under way when the user takes control stops at its next input event.
+    this.driverLink =
+      this.gate === null
+        ? this.link
+        : gatedLink(this.link, this.gate, (tabId) => this.userHolds(tabId));
     this.leases = new TurnLeases({
       now,
       idleMs: timing.leaseIdleMs,

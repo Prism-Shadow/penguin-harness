@@ -613,6 +613,11 @@ export const en: GalleryStrings = {
         description:
           "A plugin settings page's parts: the version element in every state (installed, preparing, failed, not installed, not supported here), the checklist's four row states with a row's own action and folded details, and the status strip with its summary pill and primary action.",
       },
+      driving: {
+        title: "Agent driving",
+        description:
+          "What the app draws over a page it does not own while an agent operates it: the agent's cursor with its label and click ring, the shield that holds back the user's input, and the bar above the page with Take control and Hand back to Agent.",
+      },
       retry: {
         title: "Retry",
         description:
@@ -2372,6 +2377,30 @@ export const en: GalleryStrings = {
         unknown: "State unknown",
       },
       checkState: { ok: "OK", action: "Needs action", unknown: "Unknown", na: "Not applicable" },
+    },
+    driving: {
+      cursor: "Agent cursor",
+      cursorHint:
+        "A dark arrow shaped like the system pointer, with a label saying who, then what it is doing; fixed colours, so it reads on any web page. A click opens a ring from the tip; near the right edge the label moves to the arrow's left.",
+      resting: "Just started, no action yet",
+      acting: "At work",
+      pressed: "The moment of a click",
+      flipped: "Near the right edge",
+      shield: "While an agent drives",
+      shieldHint:
+        "A bar above the page the whole time: what the agent is doing with Take control, then Hand back to Agent once the user has control. The shield under it takes clicks, scrolling and the context menu off the page with a not-allowed pointer, and a press on the page brings the bar in again.",
+      watching: "The agent at work",
+      userHolds: "The user has control",
+      name: "Agent",
+      click: "clicking",
+      type: "typing",
+      busy: "An agent is using the browser: clicking",
+      takeControl: "Take control",
+      userHoldsText: "You have control of this tab; the agent is waiting.",
+      handBack: "Hand back to Agent",
+      pageTitle: "Checkout",
+      pageLine: "3 items, total $38.00",
+      pageAction: "Place order",
     },
     machines: {
       pills: "Status pills",

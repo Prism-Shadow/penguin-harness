@@ -37,7 +37,7 @@
  *
  * While an agent's turn holds the tab on screen, the agent overlay (agent-overlay.tsx) lies over
  * the page like the ring: the agent's cursor, and — while the user's input is blocked — the shield
- * that catches the user's pointer, with "Take control".
+ * that catches the user's pointer. "Take control" is on the panel's driving bar (driving-bar.tsx).
  *
  * And it says once when the browser gets too heavy: each load warning the server starts giving
  * raises one toast, wherever the user is in the app; the toolbar's mark carries it after that.
@@ -242,6 +242,8 @@ function placePages(
         left: placement.view.left,
         top: placement.view.top,
         scale: placement.scale,
+        width: placement.view.width,
+        height: placement.view.height,
       };
     }
     if (samePlacement(host.applied, placement)) continue;

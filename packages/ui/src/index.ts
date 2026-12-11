@@ -55,6 +55,8 @@ export * from "./components/feedback/waiting/waiting";
 export * from "./components/feedback/empty-state/empty-state";
 export * from "./components/feedback/load-failed/load-failed";
 export * from "./components/feedback/away-cover/away-cover";
+export * from "./components/feedback/agent-cursor/agent-cursor";
+export * from "./components/feedback/driving-shield/driving-shield";
 
 // W1 — actions.
 export * from "./components/actions/close-button/close-button";
