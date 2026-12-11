@@ -351,6 +351,12 @@ If any check fails, CI will report the error and suggest corrections.
 ## Pull requests
 
 - Branch from `main`; keep PRs focused on one topic.
+- New to the repository? Comment on the issue before you fix it: say that you are taking it
+  and how you plan to fix it. We do not accept automated pull requests without human
+  supervision. A workflow labels a pull request `AI generated` and closes it when an account
+  with no history here fixes an issue someone else opened, never commented on that issue, and
+  opened pull requests across many other repositories that week. If a person does stand
+  behind it, a maintainer can exempt it with the `human-verified` label.
 - Make sure CI is green (build, format, typecheck, tests) and describe user-visible
   changes in the PR body.
 - New user-facing behavior should come with tests, and with docs updates when it changes
