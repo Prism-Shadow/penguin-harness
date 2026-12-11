@@ -301,6 +301,30 @@ Popover
 
 **This differs from shadcn/ui.** A popover that holds a `Calendar` opens with focus on the selected day, or today, so the arrow keys work at once. Other popovers focus their first control. To focus something else, pass `initialFocus` a ref; pass `false` to keep focus on the trigger.
 
+## Info Popover
+
+A circled “?” after a title, a column header or a field label that explains it.
+
+- Exports: `InfoPopover`
+- Full page, every example's source inline: `/docs/components/info-popover.md` on the kit site
+
+### Usage
+
+```tsx
+import { InfoPopover } from "@prismshadow/penguin-kit"
+```
+
+```tsx
+<h3 className="flex items-center gap-1.5">
+  Monthly budget
+  <InfoPopover subject="Monthly budget">
+    Once it is spent, agents finish their current turn and start no new sessions.
+  </InfoPopover>
+</h3>
+```
+
+`subject` names the “?” after what it explains: “More info: Monthly budget”. Without it, a screen reader hears only “More info”.
+
 ## Hover Card
 
 Preview what a link points to when the pointer rests on it.

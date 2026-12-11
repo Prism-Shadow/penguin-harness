@@ -43,7 +43,7 @@ export const componentGroups: { id: string; title: { en: string; zh: string }; s
   {
     id: "overlays",
     title: { en: "Overlays", zh: "浮层" },
-    slugs: ["dialog", "alert-dialog", "sheet", "drawer", "popover", "hover-card", "tooltip", "dropdown-menu", "context-menu", "menubar", "command"],
+    slugs: ["dialog", "alert-dialog", "sheet", "drawer", "popover", "info-popover", "hover-card", "tooltip", "dropdown-menu", "context-menu", "menubar", "command"],
   },
   {
     id: "navigation",
@@ -52,6 +52,7 @@ export const componentGroups: { id: string; title: { en: string; zh: string }; s
       "tabs",
       "accordion",
       "collapsible",
+      "fold",
       "breadcrumb",
       "pagination",
       "navigation-menu",

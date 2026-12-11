@@ -296,13 +296,17 @@ Flex column that groups control and descriptions when the label sits beside the 
 
 Label styled for both direct inputs and nested `Field` children.
 
-| Prop        | Type     | Default |
-| ----------- | -------- | ------- |
-| `className` | `string` | -       |
+| Prop          | Type        | Default          |
+| ------------- | ----------- | ---------------- |
+| `className`   | `string`    | -                |
+| `info`        | `ReactNode` | -                |
+| `infoSubject` | `string`    | the label's text |
 
 ```tsx
 <FieldLabel htmlFor="email">Email</FieldLabel>
 ```
+
+`info` puts an [Info Popover](/docs/components/info-popover) "?" after the label, beside the `<label>` rather than inside it.
 
 ### FieldTitle
 

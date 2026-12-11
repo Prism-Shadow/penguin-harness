@@ -19,7 +19,7 @@
  *   question.
  */
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
-import { createElement as h, Fragment, type ReactElement } from "react";
+import { act, createElement as h, Fragment, type ReactElement } from "react";
 
 // The browser reaches the app's own helpers through the plugin face; this hands them over.
 import "../src/web-app/plugin-host";
@@ -51,6 +51,16 @@ import {
 } from "./helpers/dom";
 
 const promptOpen = () => hasButton(en.common.discard);
+/** Escape where a person presses it: on the focused field. The kit's dialogs (Base UI) hear it on
+    the document, not on the window `pressEscape` dispatches to. */
+async function pressEscapeInFocus(): Promise<void> {
+  await act(async () => {
+    (document.activeElement ?? document.body).dispatchEvent(
+      new KeyboardEvent("keydown", { key: "Escape", bubbles: true }),
+    );
+  });
+  await waitFor(() => true);
+}
 const withPrompt = (element: ReactElement) => h(Fragment, null, element, h(UnsavedPrompt));
 
 describe("record dialogs", () => {
@@ -278,13 +288,13 @@ describe("record dialogs", () => {
       await openShortcuts();
       await click(button(s.new));
       expect(button(en.common.save).disabled).toBe(false);
-      await pressEscape();
+      await pressEscapeInFocus();
       expect(promptOpen()).toBe(false);
       expect(dialogs()).toEqual([]);
 
       await click(button(s.new));
       await type(field(s.promptLabel), "Summarize the diff, briefly");
-      await pressEscape();
+      await pressEscapeInFocus();
       expect(promptOpen()).toBe(true);
     });
   });

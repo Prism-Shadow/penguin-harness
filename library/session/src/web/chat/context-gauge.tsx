@@ -60,24 +60,48 @@
  * Esc has to cancel the adjustment and then the dialog, and the dialog's overlay would
  * otherwise read as a click outside the panel.
  *
- * The panel is portaled to document.body and positioned against viewport coordinates by
- * usePortalPanel, so the composer's own overflow cannot clip it, and it closes on outside click /
- * Esc / a scroll that moves the ring itself / resize — the message list scrolling under a
- * streaming reply leaves it open. It opens upward on its own: the composer sits at the bottom of
- * the page, so there is never room below.
+ * The ring and the panel are the kit's Context: a Popover, portaled so the composer's own
+ * overflow cannot clip it, opening upward (the composer sits at the bottom of the page) and
+ * closing on outside click and Esc. It opens on click only — hovering the ring names its figures
+ * through the trigger's accessible name, and a panel that re-reads a Trace shard should not
+ * open on a passing pointer.
  */
-import { useEffect, useId, useRef, useState, type ReactNode, type RefObject } from "react";
+import {
+  useEffect,
+  useId,
+  useRef,
+  useState,
+  type KeyboardEvent as ReactKeyboardEvent,
+  type PointerEvent as ReactPointerEvent,
+  type ReactElement,
+  type ReactNode,
+  type RefObject,
+} from "react";
 
-import { createPortal } from "react-dom";
 import type { SessionContextResponse } from "@prismshadow/penguin-server/api";
 import {
-  ConfirmModal,
+  Button,
+  Context,
+  ContextContent,
   ContextRing,
+  ContextTrigger,
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+  Field,
+  FieldDescription,
+  FieldError,
+  FieldLabel,
   Input,
-  Legend,
-  usePointerDrag,
-  usePortalPanel,
-} from "@prismshadow/penguin-ui";
+  Spinner,
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+  cn,
+} from "@prismshadow/penguin-kit";
 import {
   MIN_COMPACTION_THRESHOLD,
   S,
@@ -96,23 +120,6 @@ import {
 
 import { contextComposition, type ContextPartKey } from "./context-parts";
 
-/**
- * Panel geometry. The width is applied inline rather than as a `w-*` class because the same
- * number has to reach usePortalPanel, which clamps the left edge with it — a rem-based class
- * would resolve against the app's root font size and drift from the pixel the clamp assumed,
- * letting the panel hang off the right edge on a narrow viewport. The max-width matches the
- * hook's own 16px viewport margin on both sides. The height only decides up or down.
- */
-const PANEL_WIDTH = 300;
-const PANEL_MAX_WIDTH = "calc(100vw - 32px)";
-const PANEL_HEIGHT = 370;
-/**
- * The cap usePortalPanel already assumes when it chooses a direction, made real: without it a
- * panel taller than the space it was flipped into is simply cut off by the viewport, and its
- * own scroll is exempt from the hook's close-on-scroll.
- */
-const PANEL_MAX_HEIGHT = "70vh";
-
 /** Smallest painted width (px) of the filled run, so a context with a few hundred tokens in it still shows a mark rather than nothing. */
 const MIN_FILL_PX = 2;
 
@@ -121,6 +128,9 @@ const MARK_OVERHANG_PX = 4;
 
 /** Width (px) of the cutter's pointer target, centred on its 1px line: a line is not something a pointer can be asked to hit. */
 const CUTTER_HIT_PX = 14;
+
+/** Pointer travel (px) before a press on the cutter counts as a drag. */
+const DRAG_SLOP_PX = 3;
 
 /** What Shift multiplies the arrow-key step by, so a 1M window is crossable without holding a key down. */
 const ARROW_MULTIPLIER = 10;
@@ -181,10 +191,9 @@ export function ContextGauge({
   const pct = unknown ? 0 : Math.min(1, now / basis);
   const [open, setOpen] = useState(false);
   // The threshold gesture, held here rather than inside the panel because the panel's own
-  // dismissal has to stand down while one is in flight: `usePortalPanel` takes Esc on the
-  // capture phase, so an Esc meant for the adjustment (or for the dialog above it) would
-  // otherwise close the panel first, and the dialog's overlay is an outside click as far as
-  // the panel is concerned.
+  // dismissal has to stand down while one is in flight: an Esc meant for the adjustment (or for
+  // the dialog above it) would otherwise close the panel too, and the dialog's overlay is an
+  // outside press as far as the panel is concerned.
   const [pendingThreshold, setPendingThreshold] = useState<number | null>(null);
   const [proposal, setProposal] = useState<number | null>(null);
   const [savingThreshold, setSavingThreshold] = useState(false);
@@ -193,20 +202,14 @@ export function ContextGauge({
   // refetch just produced.
   const [reloadTick, setReloadTick] = useState(0);
   const gesture = pendingThreshold !== null || proposal !== null;
-  const panelId = useId();
   // A gesture must not outlive the panel it was made in: an adjustment left pending would keep
   // the panel's own dismissal suspended for as long as this composer is mounted. The cutter's
   // blur cannot do this — closing the panel unmounts it rather than blurring it.
-  const closePanel = (): void => {
-    setOpen(false);
-    setPendingThreshold(null);
+  const onOpenChange = (next: boolean): void => {
+    if (!next && gesture) return;
+    setOpen(next);
+    if (!next) setPendingThreshold(null);
   };
-  const { triggerRef, panelRef, position } = usePortalPanel({
-    open: open && !gesture,
-    onClose: closePanel,
-    estimatedHeight: PANEL_HEIGHT,
-    panelWidth: PANEL_WIDTH,
-  });
   // What the cutter stands on: the effective threshold, and nothing at all when compaction is
   // off (no trigger point to draw) or no Agent config reached this composer. A threshold the
   // window cannot reach still draws — pinned to the right edge by `thresholdFraction` — because
@@ -231,56 +234,61 @@ export function ContextGauge({
   const usageText = unknown
     ? S.chat.contextUnknown
     : `${S.chat.contextUsage} ${Math.round(pct * 100)}% · ${humanizeTokens(now)}/${humanizeTokens(basis)}`;
+  const usedTokens = unknown ? undefined : now;
 
   if (sessionId === undefined) {
-    return <ContextRing ratio={pct} unknown={unknown} label={usageText} />;
+    return (
+      <Context usedTokens={usedTokens} maxTokens={basis}>
+        <Tooltip>
+          <TooltipTrigger
+            render={
+              <span
+                role="img"
+                aria-label={usageText}
+                className="flex size-7 items-center justify-center"
+              />
+            }
+          >
+            <ContextRing className="size-4" />
+          </TooltipTrigger>
+          <TooltipContent>{usageText}</TooltipContent>
+        </Tooltip>
+      </Context>
+    );
   }
   return (
     <>
-      <ContextRing
-        ref={triggerRef}
-        ratio={pct}
-        unknown={unknown}
-        label={usageText}
-        expanded={open}
-        controls={panelId}
-        onClick={() => (open ? closePanel() : setOpen(true))}
-      />
-      {open &&
-        position &&
-        createPortal(
-          <div
-            ref={panelRef}
-            id={panelId}
-            role="group"
-            aria-label={S.chat.contextComposition}
-            style={{
-              position: "fixed",
-              top: position.topPx,
-              bottom: position.bottomPx,
-              left: position.left,
-              width: PANEL_WIDTH,
-              maxWidth: PANEL_MAX_WIDTH,
-              maxHeight: PANEL_MAX_HEIGHT,
-            }}
-            className="anim-pop z-popover overflow-y-auto rounded-md border border-gray-200 bg-white p-3 text-xs shadow-lg dark:border-gray-700 dark:bg-gray-900"
+      <Context usedTokens={usedTokens} maxTokens={basis} open={open} onOpenChange={onOpenChange}>
+        <Tooltip>
+          <TooltipTrigger
+            render={
+              <ContextTrigger openOnHover={false} aria-label={usageText} className="size-7 p-0" />
+            }
           >
-            <ContextPanel
-              sessionId={sessionId}
-              now={now}
-              fallbackBasis={basis}
-              windowTokens={windowTokens}
-              unknown={unknown}
-              cutAt={cutAt}
-              reloadTick={reloadTick}
-              editable={onChangeCompactionLimit !== undefined}
-              pendingThreshold={pendingThreshold}
-              onPendingThreshold={setPendingThreshold}
-              onProposeThreshold={(tokens) => setProposal(tokens)}
-            />
-          </div>,
-          document.body,
-        )}
+            {null}
+          </TooltipTrigger>
+          <TooltipContent>{usageText}</TooltipContent>
+        </Tooltip>
+        <ContextContent
+          align="start"
+          aria-label={S.chat.contextComposition}
+          className="max-h-[70vh] w-[300px] max-w-[calc(100vw-2rem)] overflow-y-auto p-3 text-xs"
+        >
+          <ContextPanel
+            sessionId={sessionId}
+            now={now}
+            fallbackBasis={basis}
+            windowTokens={windowTokens}
+            unknown={unknown}
+            cutAt={cutAt}
+            reloadTick={reloadTick}
+            editable={onChangeCompactionLimit !== undefined}
+            pendingThreshold={pendingThreshold}
+            onPendingThreshold={setPendingThreshold}
+            onProposeThreshold={(tokens) => setProposal(tokens)}
+          />
+        </ContextContent>
+      </Context>
       {proposal !== null && (
         <ThresholdDialog
           agentName={agentName ?? ""}
@@ -295,7 +303,6 @@ export function ContextGauge({
     </>
   );
 }
-
 function ContextPanel({
   sessionId,
   now,
@@ -406,34 +413,29 @@ function ContextPanel({
     <>
       <div className="flex items-baseline justify-between gap-3">
         <span className="flex items-baseline gap-1.5">
-          <span className="text-gray-500 dark:text-gray-400">{S.chat.contextUsage}</span>
-          <span className="text-sm font-semibold text-gray-900 dark:text-gray-100">
-            {unmeasured ? "—" : formatPercent(pct)}
-          </span>
+          <span className="text-muted-foreground">{S.chat.contextUsage}</span>
+          <span className="text-sm font-semibold">{unmeasured ? "—" : formatPercent(pct)}</span>
         </span>
-        <span className="font-mono text-gray-500 dark:text-gray-400">
+        <span className="font-mono text-muted-foreground">
           {unmeasured ? "—" : humanizeTokens(now)} / {humanizeTokens(basis)}
         </span>
       </div>
 
       {unmeasured ? (
-        <p className="mt-2 leading-relaxed text-gray-400 dark:text-gray-500">
-          {S.chat.contextUnknownHint}
-        </p>
+        <p className="mt-2 leading-relaxed text-muted-foreground">{S.chat.contextUnknownHint}</p>
       ) : state.status === "loading" ? (
-        <p className="mt-2 text-gray-400 dark:text-gray-500">{S.common.loading}</p>
+        <p className="mt-2 text-muted-foreground">{S.common.loading}</p>
       ) : state.status === "failed" ? (
-        <p className="mt-2 text-gray-400 dark:text-gray-500">{state.failure}</p>
+        <p className="mt-2 text-muted-foreground">{state.failure}</p>
       ) : composition === null ? (
-        <p className="mt-2 text-gray-400 dark:text-gray-500">{S.chat.contextBreakdownEmpty}</p>
+        <p className="mt-2 text-muted-foreground">{S.chat.contextBreakdownEmpty}</p>
       ) : (
         <>
           {/* The bar's scale is the model window: the filled run is the occupancy, the rest is
               the room the model still has, and the dashed cutter is where compaction fires.
               Squared off, and with no gaps between the fills — the bar carries an absolute
               position scale, so a surface gap would push every fill after it off the coordinate
-              the cutter is drawn on. What keeps neighbouring hues apart is the palette's own
-              adjacent-pair separation. The track is decorative (the legend below carries every
+              the cutter is drawn on. The track is decorative (the legend below carries every
               figure, which is why it is hidden from assistive tech and offers hover rather than
               focus); the cutter beside it is not, and it is a focusable control, which is why
               `aria-hidden` sits on the track alone and never on the box that holds both. */}
@@ -442,13 +444,14 @@ function ContextPanel({
             className="relative mt-2 h-2"
             style={{ marginBottom: MARK_OVERHANG_PX }}
           >
-            <div aria-hidden className="absolute inset-0 bg-gray-200 dark:bg-gray-800">
+            <div aria-hidden className="absolute inset-0 bg-muted">
               {beyondFraction !== null && beyondFraction < 1 && (
-                <div
-                  data-tooltip={S.chat.contextBeyondThreshold}
-                  className="context-hatch absolute inset-y-0 right-0"
-                  style={{ left: `${beyondFraction * 100}%` }}
-                />
+                <Hint text={S.chat.contextBeyondThreshold}>
+                  <div
+                    className="context-hatch absolute inset-y-0 right-0"
+                    style={{ left: `${beyondFraction * 100}%` }}
+                  />
+                </Hint>
               )}
               <div
                 className="absolute inset-y-0 left-0 flex overflow-hidden"
@@ -456,17 +459,22 @@ function ContextPanel({
               >
                 {composition.parts.map((p) =>
                   p.tokens > 0 ? (
-                    <span
+                    <Hint
                       key={p.key}
-                      data-tooltip={`${PART_LABELS[p.key]()} ~${humanizeTokens(p.tokens)} · ${p.percent}%`}
-                      onMouseEnter={() => setHovered(p.key)}
-                      onMouseLeave={() => setHovered(null)}
-                      onClick={() => togglePinned(p.key)}
-                      style={{ flexGrow: p.tokens, flexBasis: 0 }}
-                      className={`h-full cursor-default transition-opacity duration-150 ${p.color} ${
-                        litPart !== null && litPart !== p.key ? "opacity-25" : ""
-                      }`}
-                    />
+                      text={`${PART_LABELS[p.key]()} ~${humanizeTokens(p.tokens)} · ${p.percent}%`}
+                    >
+                      <span
+                        onMouseEnter={() => setHovered(p.key)}
+                        onMouseLeave={() => setHovered(null)}
+                        onClick={() => togglePinned(p.key)}
+                        style={{ flexGrow: p.tokens, flexBasis: 0 }}
+                        className={cn(
+                          "h-full cursor-default transition-opacity",
+                          p.color,
+                          litPart !== null && litPart !== p.key && "opacity-25",
+                        )}
+                      />
+                    </Hint>
                   ) : null,
                 )}
               </div>
@@ -485,13 +493,13 @@ function ContextPanel({
           </div>
           {/* The bar's scale, spelled out: the header's ratio is measured against the compaction
               threshold, so without this the number the bar actually runs to appears nowhere. It
-              sits with the bar rather than with the legend below, and it goes invisible — not
-              away, so nothing shifts — while a threshold gesture is running, because the
-              cutter's pending value hangs into exactly this row. */}
+              goes invisible — not away, so nothing shifts — while a threshold gesture is running,
+              because the cutter's pending value hangs into exactly this row. */}
           <p
-            className={`mt-1 text-right font-mono text-gray-400 dark:text-gray-500 ${
-              pendingThreshold !== null ? "invisible" : ""
-            }`}
+            className={cn(
+              "mt-1 text-right font-mono text-muted-foreground",
+              pendingThreshold !== null && "invisible",
+            )}
           >
             {S.chat.contextWindowIs(humanizeTokens(windowTokens))}
           </p>
@@ -499,101 +507,126 @@ function ContextPanel({
           {/* The bar's segments sit inside its aria-hidden track and stay mouse-only, so this
               legend is the only surface pinning can be reached from at all: each row is a
               toggle button carrying the pin's state. */}
-          <Legend
-            layout="list"
-            className="mt-1.5"
-            items={composition.parts.map((p) => ({
-              key: p.key,
-              label: PART_LABELS[p.key](),
-              paint: { ink: "", swatch: p.color },
-              value: <ShareFigures tokens={p.tokens} percent={p.percent} />,
-            }))}
-            active={lit}
-            pinned={pinned}
-            onHover={setHovered}
-            onSelect={togglePinned}
-          />
+          <ul className="mt-1.5 flex flex-col">
+            {composition.parts.map((p) => (
+              <li key={p.key}>
+                <button
+                  type="button"
+                  aria-pressed={pinned === p.key}
+                  onMouseEnter={() => setHovered(p.key)}
+                  onMouseLeave={() => setHovered(null)}
+                  onFocus={() => setHovered(p.key)}
+                  onBlur={() => setHovered(null)}
+                  onClick={() => togglePinned(p.key)}
+                  className={cn(
+                    "flex w-full items-center gap-2 rounded-sm px-1.5 py-1 text-left transition-colors focus-visible:outline-2 focus-visible:outline-ring",
+                    lit === p.key && "bg-accent text-accent-foreground",
+                    pinned === p.key && "ring-1 ring-border",
+                  )}
+                >
+                  <span aria-hidden className={cn("size-2 shrink-0 rounded-xs", p.color)} />
+                  <span className="min-w-0 flex-1 truncate">{PART_LABELS[p.key]()}</span>
+                  <ShareFigures tokens={p.tokens} percent={p.percent} />
+                </button>
+              </li>
+            ))}
+          </ul>
 
           {composition.tools.length > 0 && (
             <>
               {/* The heading names the ranking on show and its tooltip says what it is ordered
-                  by; the two text buttons beside it swap both, sized to the heading's own line so
-                  the switch reads as part of it. A context with tool traffic but no file traffic
-                  keeps the switch, so the Files view can say so itself. */}
-              <div className="mt-2 flex items-center justify-between gap-2 border-t border-gray-100 pt-1.5 dark:border-gray-800">
-                <p
-                  data-tooltip={
+                  by; the two text buttons beside it swap both. A context with tool traffic but no
+                  file traffic keeps the switch, so the Files view can say so itself. */}
+              <div className="mt-2 flex items-center justify-between gap-2 border-t pt-1.5">
+                <Hint
+                  text={
                     ranking === "tools" ? S.chat.contextTopToolsHint : S.chat.contextTopFilesHint
                   }
-                  data-tooltip-content="text"
-                  data-tooltip-extra
-                  className="min-w-0 truncate text-gray-400 dark:text-gray-500"
                 >
-                  {ranking === "tools" ? S.chat.contextTopTools : S.chat.contextTopFiles}
-                </p>
+                  <p className="min-w-0 truncate text-muted-foreground">
+                    {ranking === "tools" ? S.chat.contextTopTools : S.chat.contextTopFiles}
+                  </p>
+                </Hint>
                 <div
                   role="group"
                   aria-label={S.chat.contextRankLabel}
                   className="flex shrink-0 items-center gap-1"
                 >
                   {RANKING_VIEWS.map(({ view, label }) => (
-                    <button
+                    <Button
                       key={view}
-                      type="button"
+                      variant="ghost"
+                      size="xs"
                       aria-pressed={ranking === view}
                       onClick={() => pickRanking(view)}
-                      className={`whitespace-nowrap rounded px-1 text-xs leading-4 transition-colors duration-150 outline-none focus-visible:ring-2 focus-visible:ring-gray-400/60 ${
-                        ranking === view
-                          ? "font-medium text-gray-700 dark:text-gray-200"
-                          : "text-gray-400 hover:text-gray-600 dark:text-gray-500 dark:hover:text-gray-300"
-                      }`}
+                      className="h-5 px-1 text-muted-foreground aria-pressed:font-medium aria-pressed:text-foreground"
                     >
                       {label()}
-                    </button>
+                    </Button>
                   ))}
                 </div>
               </div>
               {/* The rankings share the parts' rows, without a swatch (they have no segment)
                   and without a pin: hovering one only lights its own row. */}
-              {ranking === "tools" ? (
-                <Legend
-                  layout="list"
-                  mono
-                  className="mt-1"
-                  items={composition.tools.map((t) => ({
-                    key: `tool:${t.name}`,
-                    label: t.name,
-                    value: <ShareFigures tokens={t.tokens} percent={t.percent} />,
-                  }))}
-                  active={hovered}
-                  onHover={setHovered}
-                />
-              ) : composition.files.length === 0 ? (
-                <p className="mt-1 text-gray-400 dark:text-gray-500">
-                  {S.chat.contextNoFileTraffic}
-                </p>
+              {ranking === "files" && composition.files.length === 0 ? (
+                <p className="mt-1 text-muted-foreground">{S.chat.contextNoFileTraffic}</p>
               ) : (
-                <Legend
-                  layout="list"
-                  mono
-                  className="mt-1"
-                  items={composition.files.map((f) => ({
-                    key: `file:${f.path}`,
-                    label: f.name,
-                    // Two files can share a name; the path settles which is which on hover
-                    // rather than trailing after every row.
-                    title: f.path,
-                    value: <ShareFigures tokens={f.tokens} percent={f.percent} />,
-                  }))}
-                  active={hovered}
-                  onHover={setHovered}
-                />
+                <ul className="mt-1 flex flex-col">
+                  {(ranking === "tools"
+                    ? composition.tools.map((t) => ({
+                        key: `tool:${t.name}`,
+                        label: t.name,
+                        path: undefined,
+                        share: t,
+                      }))
+                    : composition.files.map((f) => ({
+                        key: `file:${f.path}`,
+                        label: f.name,
+                        // Two files can share a name; the path settles which is which on hover
+                        // rather than trailing after every row.
+                        path: f.path,
+                        share: f,
+                      }))
+                  ).map((row) => {
+                    const item = (
+                      <li
+                        key={row.key}
+                        onMouseEnter={() => setHovered(row.key)}
+                        onMouseLeave={() => setHovered(null)}
+                        className={cn(
+                          "flex items-center gap-2 rounded-sm px-1.5 py-1 font-mono transition-colors",
+                          hovered === row.key && "bg-accent text-accent-foreground",
+                        )}
+                      >
+                        <span className="min-w-0 flex-1 truncate">{row.label}</span>
+                        <ShareFigures tokens={row.share.tokens} percent={row.share.percent} />
+                      </li>
+                    );
+                    return row.path === undefined ? (
+                      item
+                    ) : (
+                      <Hint key={row.key} text={row.path}>
+                        {item}
+                      </Hint>
+                    );
+                  })}
+                </ul>
               )}
             </>
           )}
         </>
       )}
     </>
+  );
+}
+
+/** A hover hint on a non-interactive element: the element itself is the tooltip's trigger. */
+function Hint({ text, children }: { text: string; children: ReactElement }) {
+  return (
+    <Tooltip>
+      <TooltipTrigger render={children} />
+      <TooltipContent className="max-w-72">{text}</TooltipContent>
+    </Tooltip>
   );
 }
 
@@ -610,9 +643,9 @@ function ContextPanel({
  *
  * Keyboard reaches the same place: `role="slider"` with the arrow keys on the same lattice
  * (Shift takes ten steps), Enter for the release and Escape to abandon the adjustment. Escape
- * gets to stop here rather than closing the panel because the gauge suspends the panel's own
- * key handling while a proposal is pending. The pending value also lives up there, so the
- * suspension and the mark can never disagree about whether a gesture is running.
+ * gets to stop here rather than closing the panel because the gauge refuses the panel's close
+ * while a proposal is pending. The pending value also lives up there, so the refusal and the
+ * mark can never disagree about whether a gesture is running.
  */
 function ThresholdCutter({
   barRef,
@@ -633,33 +666,67 @@ function ThresholdCutter({
 }) {
   const [focused, setFocused] = useState(false);
   const shown = pending ?? threshold;
-  // `usePointerDrag`'s onEnd fires in the same tick as the last onMove, before React has
-  // re-rendered with the new pending value, so the release reads it from a ref rather than from
-  // a closure that is one value behind.
+  // The release can land in the same tick as the last move, before React has re-rendered with
+  // the new pending value, so it reads the value from a ref rather than from a closure that is
+  // one value behind.
   const pendingRef = useRef(pending);
   pendingRef.current = pending;
+  /** The press in flight: where it started, the bar it measures against, and whether it moved far enough to be a drag. */
+  const dragRef = useRef<{
+    id: number;
+    x: number;
+    y: number;
+    rect: DOMRect;
+    dragged: boolean;
+  } | null>(null);
 
-  const drag = usePointerDrag<DOMRect>({
-    threshold: 3,
-    begin: (event) => {
-      const rect = barRef.current?.getBoundingClientRect() ?? null;
-      // Take focus on the press, so the arrow keys continue where the pointer left off.
-      if (rect) event.currentTarget.focus();
-      return rect;
-    },
-    onMove: (event, rect) => {
-      onPending(thresholdFromPointer(event.clientX, rect.left, rect.width, windowTokens));
-    },
-    onEnd: (_rect, dragged) => {
-      const proposed = pendingRef.current;
-      if (!dragged || proposed === null) return;
-      onPending(null);
-      onPropose(proposed);
-    },
-    onCancel: () => onPending(null),
-  });
+  const onPointerDown = (event: ReactPointerEvent<HTMLDivElement>): void => {
+    if (event.button !== 0) return;
+    const rect = barRef.current?.getBoundingClientRect();
+    if (!rect) return;
+    // Take focus on the press, so the arrow keys continue where the pointer left off.
+    event.currentTarget.focus();
+    event.preventDefault();
+    try {
+      event.currentTarget.setPointerCapture(event.pointerId);
+    } catch {
+      // Capture is unavailable (jsdom, a released pointer): the moves still arrive while over the target.
+    }
+    dragRef.current = {
+      id: event.pointerId,
+      x: event.clientX,
+      y: event.clientY,
+      rect,
+      dragged: false,
+    };
+  };
+  const onPointerMove = (event: ReactPointerEvent<HTMLDivElement>): void => {
+    const drag = dragRef.current;
+    if (drag === null || drag.id !== event.pointerId) return;
+    if (!drag.dragged) {
+      if (Math.hypot(event.clientX - drag.x, event.clientY - drag.y) < DRAG_SLOP_PX) return;
+      drag.dragged = true;
+    }
+    const next = thresholdFromPointer(event.clientX, drag.rect.left, drag.rect.width, windowTokens);
+    pendingRef.current = next;
+    onPending(next);
+  };
+  const onPointerUp = (event: ReactPointerEvent<HTMLDivElement>): void => {
+    const drag = dragRef.current;
+    if (drag === null || drag.id !== event.pointerId) return;
+    dragRef.current = null;
+    const proposed = pendingRef.current;
+    if (!drag.dragged || proposed === null) return;
+    onPending(null);
+    onPropose(proposed);
+  };
+  const onPointerCancel = (event: ReactPointerEvent<HTMLDivElement>): void => {
+    if (dragRef.current?.id !== event.pointerId) return;
+    dragRef.current = null;
+    onPending(null);
+  };
 
-  const onKeyDown = (event: React.KeyboardEvent<HTMLDivElement>): void => {
+  const onKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>): void => {
     if (event.key === "ArrowLeft" || event.key === "ArrowRight") {
       event.preventDefault();
       const step = THRESHOLD_STEP * (event.shiftKey ? ARROW_MULTIPLIER : 1);
@@ -679,10 +746,6 @@ function ThresholdCutter({
 
   const fraction = thresholdFraction(shown, windowTokens);
   const active = pending !== null;
-  const lineColor =
-    active || focused
-      ? "border-gray-900 dark:border-gray-100"
-      : "border-gray-500 dark:border-gray-400";
   const box = {
     left: `${fraction * 100}%`,
     marginLeft: -CUTTER_HIT_PX / 2,
@@ -690,46 +753,61 @@ function ThresholdCutter({
     top: -MARK_OVERHANG_PX,
     bottom: -MARK_OVERHANG_PX,
   };
-  const line = <span aria-hidden className={`h-full border-l border-dashed ${lineColor}`} />;
+  const line = (
+    <span
+      aria-hidden
+      className={cn(
+        "h-full border-l border-dashed",
+        active || focused ? "border-foreground" : "border-muted-foreground",
+      )}
+    />
+  );
+  const hint = S.chat.contextThresholdHover(humanizeTokens(shown));
   return (
     <>
       {editable ? (
-        <div
-          role="slider"
-          tabIndex={0}
-          aria-label={S.chat.contextThresholdCutter}
-          aria-valuemin={MIN_COMPACTION_THRESHOLD}
-          // A bogus `context_window` — small enough that core reads it as unconfigured and
-          // derives the threshold from the assumed default instead — can leave the threshold
-          // above the bar's own scale. The mark pins to the right edge; the announced range has
-          // to hold the announced value all the same.
-          aria-valuemax={Math.max(windowTokens, shown)}
-          aria-valuenow={shown}
-          aria-valuetext={humanizeTokens(shown)}
-          data-tooltip={S.chat.contextThresholdHover(humanizeTokens(shown))}
-          onFocus={() => setFocused(true)}
-          onBlur={() => {
-            setFocused(false);
-            onPending(null);
-          }}
-          {...drag}
-          onKeyDown={onKeyDown}
-          style={box}
-          className="absolute flex cursor-ew-resize touch-none justify-center outline-none"
-        >
-          {line}
-        </div>
+        <Tooltip>
+          <TooltipTrigger
+            render={
+              <div
+                role="slider"
+                tabIndex={0}
+                aria-label={S.chat.contextThresholdCutter}
+                aria-valuemin={MIN_COMPACTION_THRESHOLD}
+                // A bogus `context_window` — small enough that core reads it as unconfigured and
+                // derives the threshold from the assumed default instead — can leave the
+                // threshold above the bar's own scale. The mark pins to the right edge; the
+                // announced range has to hold the announced value all the same.
+                aria-valuemax={Math.max(windowTokens, shown)}
+                aria-valuenow={shown}
+                aria-valuetext={humanizeTokens(shown)}
+                onFocus={() => setFocused(true)}
+                onBlur={() => {
+                  setFocused(false);
+                  onPending(null);
+                }}
+                onPointerDown={onPointerDown}
+                onPointerMove={onPointerMove}
+                onPointerUp={onPointerUp}
+                onPointerCancel={onPointerCancel}
+                onKeyDown={onKeyDown}
+                style={box}
+                className="absolute flex cursor-ew-resize touch-none justify-center outline-none"
+              />
+            }
+          >
+            {line}
+          </TooltipTrigger>
+          <TooltipContent>{hint}</TooltipContent>
+        </Tooltip>
       ) : (
         // No config to write back to (the subagent composer): the mark is what it always was —
         // decorative, naming the threshold on hover, and nothing to focus.
-        <div
-          aria-hidden
-          data-tooltip={S.chat.contextThresholdHover(humanizeTokens(shown))}
-          style={box}
-          className="absolute flex justify-center"
-        >
-          {line}
-        </div>
+        <Hint text={hint}>
+          <div aria-hidden style={box} className="absolute flex justify-center">
+            {line}
+          </div>
+        </Hint>
       )}
       {/* The proposed value, anchored to whichever side keeps it inside the bar's box: a chip
           centred on the cutter would hang past the panel's edge at either end, and the panel's
@@ -740,7 +818,7 @@ function ThresholdCutter({
           style={
             fraction > 0.5 ? { right: `${(1 - fraction) * 100}%` } : { left: `${fraction * 100}%` }
           }
-          className="absolute -bottom-6 rounded bg-gray-900 px-1.5 py-0.5 font-mono text-xs whitespace-nowrap text-white dark:bg-gray-100 dark:text-gray-900"
+          className="absolute -bottom-6 rounded-sm bg-foreground px-1.5 py-0.5 font-mono text-xs whitespace-nowrap text-background"
         >
           {humanizeTokens(shown)}
         </span>
@@ -782,40 +860,60 @@ function ThresholdDialog({
   const valid = /^\d+$/.test(trimmed) && Number(trimmed) > 0;
   const tokens = valid ? Number(trimmed) : 0;
   const capped = valid ? thresholdCappedByWindow(tokens, contextWindow) : null;
+  const fieldId = useId();
   return (
-    <ConfirmModal
+    <Dialog
       open
-      title={S.chat.contextThresholdTitle}
-      tone="primary"
-      confirmLabel={S.common.save}
-      cancelLabel={S.common.cancel}
-      confirmDisabled={!valid}
-      busy={busy}
-      onClose={onClose}
-      onConfirm={() => {
-        if (valid) onConfirm(tokens);
+      onOpenChange={(next) => {
+        // A write in flight finishes before the dialog can go: its result lands here.
+        if (!next && !busy) onClose();
       }}
     >
-      <p className="text-sm text-gray-600 dark:text-gray-300">
-        {S.chat.contextThresholdBody(agentName, humanizeTokens(current))}
-      </p>
-      <div className="mt-3">
-        <Input
-          size="sm"
-          label={S.chat.contextThresholdField}
-          type="text"
-          inputMode="numeric"
-          autoFocus
-          value={text}
-          onChange={(e) => setText(e.target.value)}
-          {...(valid
-            ? capped !== null
-              ? { hint: S.chat.contextThresholdCapped(humanizeTokens(capped)) }
-              : {}
-            : { error: S.chat.contextThresholdInvalid })}
-        />
-      </div>
-    </ConfirmModal>
+      <DialogContent className="sm:max-w-sm">
+        <form
+          className="contents"
+          onSubmit={(event) => {
+            event.preventDefault();
+            if (valid && !busy) onConfirm(tokens);
+          }}
+        >
+          <DialogHeader>
+            <DialogTitle>{S.chat.contextThresholdTitle}</DialogTitle>
+            <DialogDescription>
+              {S.chat.contextThresholdBody(agentName, humanizeTokens(current))}
+            </DialogDescription>
+          </DialogHeader>
+          <Field data-invalid={!valid || undefined}>
+            <FieldLabel htmlFor={fieldId}>{S.chat.contextThresholdField}</FieldLabel>
+            <Input
+              id={fieldId}
+              type="text"
+              inputMode="numeric"
+              autoFocus
+              aria-invalid={!valid || undefined}
+              value={text}
+              onChange={(e) => setText(e.target.value)}
+            />
+            {!valid ? (
+              <FieldError>{S.chat.contextThresholdInvalid}</FieldError>
+            ) : capped !== null ? (
+              <FieldDescription>
+                {S.chat.contextThresholdCapped(humanizeTokens(capped))}
+              </FieldDescription>
+            ) : null}
+          </Field>
+          <DialogFooter>
+            <Button type="button" variant="outline" disabled={busy} onClick={onClose}>
+              {S.common.cancel}
+            </Button>
+            <Button type="submit" disabled={!valid || busy}>
+              {busy && <Spinner />}
+              {S.common.save}
+            </Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
   );
 }
 
@@ -837,12 +935,8 @@ const PART_LABELS: Record<ContextPartKey, () => string> = {
 function ShareFigures({ tokens, percent }: { tokens: number; percent: number }) {
   return (
     <>
-      <span className="shrink-0 font-mono font-medium text-gray-900 dark:text-gray-100">
-        ~{humanizeTokens(tokens)}
-      </span>
-      <span className="w-8 shrink-0 text-right font-mono text-gray-400 dark:text-gray-500">
-        {percent}%
-      </span>
+      <span className="shrink-0 font-mono font-medium">~{humanizeTokens(tokens)}</span>
+      <span className="w-8 shrink-0 text-right font-mono text-muted-foreground">{percent}%</span>
     </>
   );
 }

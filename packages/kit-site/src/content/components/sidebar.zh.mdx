@@ -6,7 +6,7 @@ base: base
 component: true
 ---
 
-{/* en: sha256:b3bb36583149 */}
+{/* en: sha256:8241f5ab93b4 */}
 
 
 import { ExternalLinkIcon } from "lucide-react"
@@ -459,9 +459,11 @@ export function CustomTrigger() {
 
 ## SidebarResizeHandle
 
-`SidebarResizeHandle` 让人拖动边缘来调整展开的侧边栏宽度。用它代替 `SidebarRail`。获得焦点后，方向键移动边缘，Home 和 End 跳到 `min` 和 `max`，双击恢复为页面加载时的宽度。
+`SidebarResizeHandle` 让人拖动边缘来调整展开的侧边栏宽度。用它代替 `SidebarRail`。获得焦点后，方向键移动边缘，Home 和 End 跳到 `min` 和 `max`，双击恢复为 `defaultWidth`（没有传时，恢复为页面加载时的宽度）。
 
 每次拖动、按键或双击之后，`onValueCommitted` 报告新的宽度（px）。把它存下来，再通过 provider 的 `style` 传回去。侧边栏收起时和在手机上，手柄会隐藏。
+
+如果应用只在有人改过宽度后才记住它，就改传 `onReset`：双击时调用它，应用丢掉记住的宽度，回到默认宽度。
 
 <ComponentPreview name="sidebar-resize-handle" type="block" />
 
@@ -481,7 +483,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
     <SidebarProvider style={{ "--sidebar-width": `${width}px` } as React.CSSProperties}>
       <Sidebar>
         <SidebarContent />
-        <SidebarResizeHandle min={200} max={420} onValueCommitted={setWidth} />
+        <SidebarResizeHandle min={200} max={420} defaultWidth={256} onValueCommitted={setWidth} />
       </Sidebar>
       <SidebarInset>{children}</SidebarInset>
     </SidebarProvider>
@@ -494,6 +496,8 @@ export function Layout({ children }: { children: React.ReactNode }) {
 | `min`              | `number`                  | `200`   |
 | `max`              | `number`                  | `480`   |
 | `step`             | `number`                  | `16`    |
+| `defaultWidth`     | `number`                  |         |
+| `onReset`          | `() => void`              |         |
 | `onValueChange`    | `(width: number) => void` |         |
 | `onValueCommitted` | `(width: number) => void` |         |
 

@@ -68,15 +68,34 @@ Windows gets full-height caption buttons, Linux GNOME's round ones.
 
 <ComponentPreview name="title-bar-platforms" />
 
+### Controls outside the bar
+
+An app whose caption buttons must outlive every page pins `TitleBarControls` to the window's corner, outside the routes, and gives it `platform` itself. Each page's `TitleBar` then takes `reserveControls`, which keeps the end clear for them.
+
+<ComponentPreview name="title-bar-pinned-controls" />
+
+```tsx showLineNumbers
+<TitleBarControls platform="windows" className="fixed end-0 top-0 h-(--title-bar-height)">
+  <TitleBarControl action="minimize" />
+  <TitleBarControl action="maximize" />
+  <TitleBarControl action="close" />
+</TitleBarControls>
+
+<TitleBar platform="windows" reserveControls>
+  {/* the page's own buttons */}
+</TitleBar>
+```
+
 ## API Reference
 
 ### TitleBar
 
-| Prop       | Type                             | Default |
-| ---------- | -------------------------------- | ------- |
-| `platform` | `"mac" \| "windows" \| "linux"` |         |
+| Prop              | Type                             | Default |
+| ----------------- | -------------------------------- | ------- |
+| `platform`        | `"mac" \| "windows" \| "linux"` |         |
+| `reserveControls` | `boolean`                        | `false` |
 
-Leave `platform` out in a browser; the bar then reserves no space. Takes the props of a `div`.
+Leave `platform` out in a browser; the bar then reserves no space. `reserveControls` keeps the end as wide as `TitleBarControls` drawn outside the bar: 138px on Windows, 102px on Linux and macOS (`--title-bar-controls-width`). Takes the props of a `div`.
 
 ### TitleBarTitle
 
@@ -84,7 +103,11 @@ The window's or the page's name. Long names truncate.
 
 ### TitleBarControls
 
-The window controls at the end of the bar, styled for the `TitleBar`'s `platform` (Windows when it has none).
+| Prop       | Type                             | Default |
+| ---------- | -------------------------------- | ------- |
+| `platform` | `"mac" \| "windows" \| "linux"` |         |
+
+The window controls at the end of the bar, styled for `platform`, else the enclosing `TitleBar`'s, else Windows. Outside a `TitleBar`, pass `platform`. A part of your own inside the bar reads the bar's platform with `useTitleBarPlatform()`.
 
 ### TitleBarControl
 

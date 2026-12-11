@@ -1,0 +1,272 @@
+// @vitest-environment jsdom
+// P4 kit gaps: InfoPopover, FieldLabel `info`, TitleBar `reserveControls`, TitleBarControls
+// `platform`, SidebarResizeHandle reset, Fold.
+import * as React from "react"
+import { act } from "react"
+import { createRoot, type Root } from "react-dom/client"
+import { renderToStaticMarkup } from "react-dom/server"
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
+
+import { Field, FieldLabel } from "../src/components/field"
+import { Fold, FoldContent, FoldTrigger } from "../src/components/fold"
+import { InfoPopover } from "../src/components/info-popover"
+import { KitProvider } from "../src/components/kit-provider"
+import { Sidebar, SidebarProvider, SidebarResizeHandle } from "../src/components/sidebar"
+import { TitleBar, TitleBarControl, TitleBarControls } from "../src/components/title-bar"
+import {
+  INFO_POPOVER_CLOSED,
+  reduceInfoPopover,
+  type InfoPopoverEvent,
+  type InfoPopoverState,
+} from "../src/lib/info-popover-state"
+
+;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
+
+const run = (...events: InfoPopoverEvent[]): InfoPopoverState =>
+  events.reduce(reduceInfoPopover, INFO_POPOVER_CLOSED)
+const mouseIn = { kind: "enter", part: "trigger", pointerType: "mouse" } as const
+const mouseOut = { kind: "leave", pointerType: "mouse" } as const
+
+describe("reduceInfoPopover", () => {
+  it("opens a resting mouse only once the delay runs out", () => {
+    expect(run(mouseIn)).toEqual({ open: false, pinned: false, pending: "open" })
+    expect(run(mouseIn, { kind: "elapsed" })).toEqual({ open: true, pinned: false, pending: null })
+    expect(run(mouseIn, mouseOut)).toEqual(INFO_POPOVER_CLOSED)
+  })
+
+  it("keeps a hover-opened panel while the pointer crosses into it, and closes it after the grace", () => {
+    const open = run(mouseIn, { kind: "elapsed" }, mouseOut)
+    expect(open.pending).toBe("close")
+    const kept = reduceInfoPopover(open, { kind: "enter", part: "panel", pointerType: "mouse" })
+    expect(kept).toEqual({ open: true, pinned: false, pending: null })
+    expect(reduceInfoPopover(open, { kind: "elapsed" })).toEqual(INFO_POPOVER_CLOSED)
+  })
+
+  it("pins on a click, also over a hover-opened panel, and a second click closes", () => {
+    const hovered = run(mouseIn, { kind: "elapsed" })
+    const pinned = reduceInfoPopover(hovered, { kind: "toggle" })
+    expect(pinned).toEqual({ open: true, pinned: true, pending: null })
+    expect(reduceInfoPopover(pinned, mouseOut)).toBe(pinned)
+    expect(reduceInfoPopover(pinned, { kind: "toggle" })).toEqual(INFO_POPOVER_CLOSED)
+  })
+
+  it("ignores touch and pen for hover, so a tap is the click", () => {
+    expect(run({ kind: "enter", part: "trigger", pointerType: "touch" })).toEqual(INFO_POPOVER_CLOSED)
+    expect(run({ kind: "enter", part: "trigger", pointerType: "pen" })).toEqual(INFO_POPOVER_CLOSED)
+    expect(run({ kind: "toggle" }, { kind: "leave", pointerType: "touch" }).open).toBe(true)
+  })
+
+  it("pins on a press inside the panel, and a dismissal clears the pin", () => {
+    const pressed = run(mouseIn, { kind: "elapsed" }, { kind: "press" })
+    expect(pressed.pinned).toBe(true)
+    expect(reduceInfoPopover(pressed, { kind: "dismiss" })).toEqual(INFO_POPOVER_CLOSED)
+  })
+})
+
+describe("InfoPopover markup", () => {
+  it("folds the subject into its name, in either locale", () => {
+    expect(renderToStaticMarkup(<InfoPopover subject="Vault">Where secrets live.</InfoPopover>)).toContain(
+      'aria-label="More info: Vault"'
+    )
+    expect(renderToStaticMarkup(<InfoPopover>Text</InfoPopover>)).toContain('aria-label="More info"')
+    expect(
+      renderToStaticMarkup(
+        <KitProvider locale="zh">
+          <InfoPopover subject="密钥库">说明文字</InfoPopover>
+        </KitProvider>
+      )
+    ).toContain('aria-label="说明：密钥库"')
+  })
+
+  it("is a button with data-slot and no panel while closed", () => {
+    const html = renderToStaticMarkup(<InfoPopover subject="Cost">Hidden until asked.</InfoPopover>)
+    expect(html).toMatch(/<button[^>]*data-slot="info-popover-trigger"/)
+    expect(html).not.toContain("Hidden until asked.")
+  })
+})
+
+describe("FieldLabel info", () => {
+  it("puts the ? beside the <label>, never inside it, named after the label", () => {
+    const html = renderToStaticMarkup(
+      <Field>
+        <FieldLabel htmlFor="vault" info="Where secrets live.">
+          Vault
+        </FieldLabel>
+        <input id="vault" />
+      </Field>
+    )
+    expect(html).toContain('data-slot="field-label-row"')
+    const label = html.match(/<label[^>]*>.*?<\/label>/)?.[0] ?? ""
+    expect(label).toContain('for="vault"')
+    expect(label).not.toContain("<button")
+    expect(html).toContain('aria-label="More info: Vault"')
+  })
+
+  it("renders a plain label without info, and takes infoSubject for a non-text label", () => {
+    expect(renderToStaticMarkup(<FieldLabel>Name</FieldLabel>)).not.toContain("field-label-row")
+    expect(
+      renderToStaticMarkup(
+        <FieldLabel info="x" infoSubject="Budget">
+          <span>Budget</span>
+        </FieldLabel>
+      )
+    ).toContain('aria-label="More info: Budget"')
+  })
+})
+
+describe("TitleBar controls outside the bar", () => {
+  it("reserves the end for page-drawn controls, and the controls take a platform of their own", () => {
+    const bar = renderToStaticMarkup(<TitleBar platform="linux" reserveControls />)
+    expect(bar).toContain("data-reserve-controls")
+    expect(renderToStaticMarkup(<TitleBar platform="linux" />)).not.toContain("data-reserve-controls")
+    const controls = renderToStaticMarkup(
+      <TitleBarControls platform="linux">
+        <TitleBarControl action="close" />
+      </TitleBarControls>
+    )
+    expect(controls).toContain('data-platform="linux"')
+    // Inside a bar, the bar's platform still wins over the Windows default.
+    const inside = renderToStaticMarkup(
+      <TitleBar platform="mac">
+        <TitleBarControls />
+      </TitleBar>
+    )
+    expect(inside).toMatch(/data-slot="title-bar-controls" data-platform="mac"/)
+  })
+})
+
+describe("Fold", () => {
+  it("is a disclosure: a button with aria-expanded and a chevron, its content unmounted while folded", () => {
+    const html = renderToStaticMarkup(
+      <Fold>
+        <FoldTrigger>Licenses</FoldTrigger>
+        <FoldContent>MIT</FoldContent>
+      </Fold>
+    )
+    expect(html).toMatch(/<button[^>]*data-slot="fold-trigger"[^>]*aria-expanded="false"|<button[^>]*aria-expanded="false"[^>]*data-slot="fold-trigger"/)
+    expect(html).toContain("pk-fold-chevron")
+    expect(html).not.toContain("MIT")
+    expect(
+      renderToStaticMarkup(
+        <Fold defaultOpen>
+          <FoldTrigger>Licenses</FoldTrigger>
+          <FoldContent>MIT</FoldContent>
+        </Fold>
+      )
+    ).toContain("MIT")
+  })
+})
+
+describe("in the DOM", () => {
+  let host: HTMLDivElement
+  let root: Root
+  beforeEach(() => {
+    host = document.createElement("div")
+    document.body.append(host)
+    root = createRoot(host)
+    window.matchMedia ??= ((query: string) => ({
+      matches: false,
+      media: query,
+      addEventListener() {},
+      removeEventListener() {},
+    })) as unknown as typeof window.matchMedia
+  })
+  afterEach(() => {
+    act(() => root.unmount())
+    host.remove()
+    vi.useRealTimers()
+  })
+
+  const panel = () => document.querySelector('[data-slot="info-popover-content"]')
+  const trigger = () => document.querySelector<HTMLButtonElement>('[data-slot="info-popover-trigger"]')!
+  const pointer = (type: string, el: Element, pointerType = "mouse") => {
+    const event = new MouseEvent(type, { bubbles: type !== "pointerenter" && type !== "pointerleave" })
+    Object.defineProperty(event, "pointerType", { value: pointerType })
+    el.dispatchEvent(event)
+  }
+
+  it("opens on a resting mouse after the delay, not on focus, and a click pins it until Esc", async () => {
+    vi.useFakeTimers()
+    act(() => root.render(<InfoPopover subject="Vault">Where secrets live.</InfoPopover>))
+    act(() => trigger().focus())
+    expect(panel()).toBeNull()
+
+    act(() => pointer("pointerover", trigger()))
+    act(() => vi.advanceTimersByTime(499))
+    expect(panel()).toBeNull()
+    act(() => vi.advanceTimersByTime(1))
+    expect(panel()?.textContent).toBe("Where secrets live.")
+    expect(trigger().getAttribute("aria-describedby")).toBe(panel()?.id)
+
+    act(() => pointer("pointerout", trigger()))
+    act(() => vi.advanceTimersByTime(250))
+    expect(panel()).toBeNull()
+
+    act(() => trigger().click())
+    expect(panel()).not.toBeNull()
+    act(() => pointer("pointerout", trigger()))
+    act(() => vi.advanceTimersByTime(1000))
+    expect(panel()).not.toBeNull()
+    await act(async () => {
+      document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }))
+    })
+    act(() => vi.advanceTimersByTime(1000))
+    expect(panel()).toBeNull()
+  })
+
+  it("closes a pinned panel on a scroll outside it, and on a second click", () => {
+    act(() => root.render(<InfoPopover>Explained.</InfoPopover>))
+    act(() => trigger().click())
+    expect(panel()).not.toBeNull()
+    act(() => {
+      window.dispatchEvent(new Event("scroll"))
+    })
+    expect(trigger().getAttribute("aria-expanded")).toBe("false")
+    act(() => trigger().click())
+    expect(trigger().getAttribute("aria-expanded")).toBe("true")
+    act(() => trigger().click())
+    expect(trigger().getAttribute("aria-expanded")).toBe("false")
+  })
+
+  it("a touch does not hover it open", () => {
+    vi.useFakeTimers()
+    act(() => root.render(<InfoPopover>Explained.</InfoPopover>))
+    act(() => pointer("pointerover", trigger(), "touch"))
+    act(() => vi.advanceTimersByTime(1000))
+    expect(panel()).toBeNull()
+  })
+
+  function renderHandle(props: React.ComponentProps<typeof SidebarResizeHandle>) {
+    act(() =>
+      root.render(
+        <SidebarProvider>
+          <Sidebar collapsible="offcanvas">
+            <SidebarResizeHandle {...props} />
+          </Sidebar>
+        </SidebarProvider>
+      )
+    )
+    return document.querySelector<HTMLElement>('[data-slot="sidebar-resize-handle"]')!
+  }
+  const dblclick = (el: Element) => act(() => el.dispatchEvent(new MouseEvent("dblclick", { bubbles: true })))
+  const wrapperWidth = () =>
+    document.querySelector<HTMLElement>('[data-slot="sidebar-wrapper"]')!.style.getPropertyValue("--sidebar-width")
+
+  it("a double click on the resize handle returns to defaultWidth and commits it", () => {
+    const committed = vi.fn()
+    const handle = renderHandle({ defaultWidth: 256, onValueCommitted: committed })
+    dblclick(handle)
+    expect(committed).toHaveBeenCalledWith(256)
+    expect(wrapperWidth()).toBe("256px")
+    expect(handle.getAttribute("aria-valuenow")).toBe("256")
+  })
+
+  it("with onReset, a double click calls it instead of committing a width", () => {
+    const committed = vi.fn()
+    const reset = vi.fn()
+    const handle = renderHandle({ onReset: reset, onValueCommitted: committed })
+    dblclick(handle)
+    expect(reset).toHaveBeenCalledOnce()
+    expect(committed).not.toHaveBeenCalled()
+  })
+})
