@@ -1,34 +1,34 @@
 /**
- * The gear at the end of every group header, and the menu it opens:
+ * The gear at the end of every group header, and the menu it opens (a kit `DropdownMenu`):
  *
  * - **Sort**, three radio rows — price low to high (the default), price high to low, name — the
  *   current one checked (model-sort.ts orders the rows). A view preference that writes nothing
  *   to the Project, so it is there for members too, and a page busy writing never blocks it.
  * - a rule, then **Group settings…**, which opens the group settings dialog
- *   (provider-settings-dialog.tsx), as the gear itself did before it held a menu. Owner only, and
- *   it waits while the page is writing.
+ *   (provider-settings-dialog.tsx). Owner only, and it waits while the page is writing.
  *
- * The header shows no sort label: the checked row is the indication, and the gear's hover hint
- * names the current sort. The gear keeps its icon and its accessible name. Choosing a sort from
- * the keyboard hands focus back to the gear, as Escape does; Group settings… does so for every
- * pointer too, so the dialog returns focus to the gear when it closes.
+ * The header shows no sort label: the checked row is the indication, and the gear's tooltip
+ * names the current sort. The menu hands focus back to the gear when it closes, so the settings
+ * dialog returns focus there too.
  */
-import { useRef, useState } from "react";
+import { SettingsIcon } from "lucide-react";
 import type { ModelProviderInfo } from "../../model-catalog/index";
 import {
   Button,
-  Dropdown,
-  GlyphIcon,
-  ICONS,
-  ICON_SIZE,
-  Menu,
-  MenuItem,
-  MenuLabel,
-  MenuRadioItem,
-  MenuSeparator,
-} from "@prismshadow/penguin-ui";
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuGroup,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from "@prismshadow/penguin-kit";
 import { S } from "@prismshadow/penguin-web/internal";
-import { HEADER_SQUARE } from "./group-header";
 import { MODEL_GROUP_SORTS, type ModelGroupSort } from "./model-sort";
 
 /** What the gear's name is: the action and the group, the same words the gear always carried. */
@@ -37,12 +37,10 @@ const gearName = (provider: ModelProviderInfo): string =>
 
 /** The menu's rows: the sort section, then — when there is one — the settings entry. */
 export function GroupSettingsMenu({
-  provider,
   sort,
   onSort,
   settings,
 }: {
-  provider: ModelProviderInfo;
   /** The group's current sort: its row is the checked one. */
   sort: ModelGroupSort;
   onSort: (sort: ModelGroupSort) => void;
@@ -50,31 +48,35 @@ export function GroupSettingsMenu({
   settings?: { onOpen: () => void; disabled: boolean } | undefined;
 }) {
   return (
-    <Menu density="sm" label={gearName(provider)}>
-      <MenuLabel>{S.models.sortHeading}</MenuLabel>
-      {MODEL_GROUP_SORTS.map((mode) => (
-        <MenuRadioItem
-          key={mode}
-          label={S.models.sortModes[mode]}
-          checked={mode === sort}
-          onSelect={() => onSort(mode)}
-        />
-      ))}
+    <DropdownMenuContent align="end" className="w-48">
+      <DropdownMenuGroup>
+        <DropdownMenuLabel>{S.models.sortHeading}</DropdownMenuLabel>
+        <DropdownMenuRadioGroup
+          value={sort}
+          onValueChange={(next: ModelGroupSort) => {
+            if (next !== sort) onSort(next);
+          }}
+        >
+          {MODEL_GROUP_SORTS.map((mode) => (
+            <DropdownMenuRadioItem key={mode} value={mode} closeOnClick>
+              {S.models.sortModes[mode]}
+            </DropdownMenuRadioItem>
+          ))}
+        </DropdownMenuRadioGroup>
+      </DropdownMenuGroup>
       {settings !== undefined && (
         <>
-          <MenuSeparator />
-          <MenuItem
-            label={S.models.groupSettingsEntry}
-            disabled={settings.disabled}
-            onSelect={settings.onOpen}
-          />
+          <DropdownMenuSeparator />
+          <DropdownMenuItem disabled={settings.disabled} onClick={settings.onOpen}>
+            {S.models.groupSettingsEntry}
+          </DropdownMenuItem>
         </>
       )}
-    </Menu>
+    </DropdownMenuContent>
   );
 }
 
-/** The gear and its menu, in the header's one box (group-header.ts). */
+/** The gear and its menu. */
 export function GroupSettingsControl({
   provider,
   sort,
@@ -90,61 +92,25 @@ export function GroupSettingsControl({
   /** The page is writing: the settings entry waits, the sort does not. */
   busy: boolean;
 }) {
-  const [open, setOpen] = useState(false);
-  /** The gear, kept from its own click (a keyboard press clicks it too) to take focus back. */
-  const gear = useRef<HTMLButtonElement | null>(null);
-  const close = (refocus: boolean) => {
-    setOpen(false);
-    if (refocus) gear.current?.focus();
-  };
-  /** Whether the row being chosen was reached from the keyboard (its focus ring is showing). */
-  const fromKeyboard = () =>
-    document.activeElement instanceof HTMLElement &&
-    document.activeElement.matches(":focus-visible");
   return (
-    <Dropdown
-      open={open}
-      setOpen={setOpen}
-      className="flex shrink-0"
-      menuClass="w-48 max-w-[calc(100vw-2rem)] origin-top-right"
-      portal={{ direction: "down", align: "right" }}
-      button={
-        <Button
-          size="icon"
-          variant="ghost"
-          className={HEADER_SQUARE}
-          aria-haspopup="menu"
-          aria-expanded={open}
-          aria-label={gearName(provider)}
-          title={S.models.groupMenuTitle(S.models.sortModes[sort])}
-          onClick={(e) => {
-            gear.current = e.currentTarget;
-            setOpen(!open);
-          }}
+    <DropdownMenu>
+      <Tooltip>
+        <TooltipTrigger
+          render={
+            <DropdownMenuTrigger
+              render={<Button variant="ghost" size="icon-sm" aria-label={gearName(provider)} />}
+            />
+          }
         >
-          <GlyphIcon d={ICONS.gear} size={ICON_SIZE.groupHeaderAction} />
-        </Button>
-      }
-    >
+          <SettingsIcon />
+        </TooltipTrigger>
+        <TooltipContent>{S.models.groupMenuTitle(S.models.sortModes[sort])}</TooltipContent>
+      </Tooltip>
       <GroupSettingsMenu
-        provider={provider}
         sort={sort}
-        onSort={(next) => {
-          close(fromKeyboard());
-          onSort(next);
-        }}
-        settings={
-          onSettings === undefined
-            ? undefined
-            : {
-                disabled: busy,
-                onOpen: () => {
-                  close(true);
-                  onSettings();
-                },
-              }
-        }
+        onSort={onSort}
+        settings={onSettings === undefined ? undefined : { disabled: busy, onOpen: onSettings }}
       />
-    </Dropdown>
+    </DropdownMenu>
   );
 }
