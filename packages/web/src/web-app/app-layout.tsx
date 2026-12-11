@@ -233,7 +233,12 @@ function ShellLayout({ renderRoute }: LayoutProps) {
               )}
             </KitSidebar>
           )}
-          <SidebarInset render={<div />} className="min-h-0 overflow-hidden bg-background">
+          {/* Clear over a wallpaper, so the image shows behind the page (the UI package's
+              wallpaper rules, keyed on `.ui-shell[data-wallpaper]`, clear the surfaces inside). */}
+          <SidebarInset
+            render={<div />}
+            className={`min-h-0 overflow-hidden ${background.image === null ? "bg-background" : "bg-transparent"}`}
+          >
             {/* The outermost menu on a phone: it carries a dot for EITHER trail, so its wording
                 is the combined one — naming one of two updates would point at the wrong trail.
                 Both trails continue inside the sheet's sidebar (the Agents entry, the user row's
