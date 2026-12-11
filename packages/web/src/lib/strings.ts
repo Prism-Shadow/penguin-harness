@@ -6068,11 +6068,11 @@ export const zh = {
     /** Spoken by an open round's placeholder while its messages are being read. */
     roundLoading: "正在读取本轮消息",
     zoom: "缩放",
-    zoomReset: "双击复位缩放",
+    zoomReset: "显示整轮",
     zoomOut: "缩小",
     zoomIn: "放大",
     linkHint:
-      "鼠标移到时间线段或消息行即可联动高亮，点击时间线段跳转到对应消息；图例可高亮同类；拖动下方滑块平移/缩放",
+      "鼠标移到时间线段或消息行即可联动高亮，点击时间线段跳转到对应消息；图例可高亮同类。用下方按钮缩放，左右滚动平移。",
     /** The Trace file picker's panel: its title, and how many files it lists. */
     filesTitle: "Trace 文件",
     fileCount: (n: number) => `${n} 个文件`,
@@ -6094,7 +6094,9 @@ export const zh = {
     roundCount: (n: number) => `${n} 轮`,
     /** The navigator's number box: its accessible name and its placeholder. */
     jumpToRound: "跳转到轮次",
-    jumpToRoundPlaceholder: "轮次",
+    jumpToRoundPlaceholder: "轮次编号或提问",
+    /** The navigator's list when nothing answers its field. */
+    noRoundMatch: "没有匹配的轮次",
     /** The panel a round's ring opens, and the name of the button standing in for a ring on a round with no context snapshot. */
     roundReadings: "本轮读数",
   },

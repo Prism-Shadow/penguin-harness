@@ -1,14 +1,18 @@
-import { EmptyState } from "@prismshadow/penguin-ui";
+import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@prismshadow/penguin-kit";
 import { S, NAV_ICONS, useChatSession } from "@prismshadow/penguin-web/internal";
 import { panelLabel, DockPanelBodyProps, PanelId } from "@prismshadow/penguin-web/internal-hub";
 import { TracePanel } from "./trace-panel";
 function draftPlaceholder(id: PanelId) {
   return (
-    <EmptyState
-      title={panelLabel(id)}
-      // The schedules tab says what the first message unlocks; the other tabs share one line.
-      description={id === "schedules" ? S.schedule.panelDraftEmpty : S.dock.draftEmpty}
-    />
+    <Empty className="h-full">
+      <EmptyHeader>
+        <EmptyTitle>{panelLabel(id)}</EmptyTitle>
+        {/* The schedules tab says what the first message unlocks; the other tabs share one line. */}
+        <EmptyDescription>
+          {id === "schedules" ? S.schedule.panelDraftEmpty : S.dock.draftEmpty}
+        </EmptyDescription>
+      </EmptyHeader>
+    </Empty>
   );
 }
 function TracePanelBody({ active }: DockPanelBodyProps) {

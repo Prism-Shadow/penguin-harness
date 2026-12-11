@@ -5808,11 +5808,11 @@ Example: Optimize the current app's interface so complete beginners with no tech
     /** Spoken by an open round's placeholder while its messages are being read. */
     roundLoading: "Reading this turn's messages",
     zoom: "Zoom",
-    zoomReset: "Double-click to reset zoom",
+    zoomReset: "Fit the whole turn",
     zoomOut: "Zoom out",
     zoomIn: "Zoom in",
     linkHint:
-      "Hover a timeline segment or event row to cross-highlight, click a segment to jump to its message; legend highlights its kind; drag the bar below to pan/zoom",
+      "Hover a timeline segment or event row to cross-highlight, click a segment to jump to its message; the legend highlights its kind. Zoom with the buttons under it, and scroll sideways to pan.",
     /** The Trace file picker's panel: its title, and how many files it lists. */
     filesTitle: "Trace files",
     fileCount: (n: number) => (n === 1 ? "1 file" : `${n} files`),
@@ -5833,7 +5833,9 @@ Example: Optimize the current app's interface so complete beginners with no tech
     roundCount: (n: number) => (n === 1 ? "1 turn" : `${n} turns`),
     /** The navigator's number box: its accessible name and its placeholder. */
     jumpToRound: "Jump to turn",
-    jumpToRoundPlaceholder: "Turn",
+    jumpToRoundPlaceholder: "Turn number or prompt",
+    /** The navigator's list when nothing answers its field. */
+    noRoundMatch: "No turn matches",
     /** The panel a round's ring opens, and the name of the button standing in for a ring on a round with no context snapshot. */
     roundReadings: "Turn readings",
   },
