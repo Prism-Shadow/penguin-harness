@@ -1,7 +1,7 @@
 ---
 name: multimodal-tools
-description: "Search the web and read web pages with the Project's models: `penguin tools search '<query>' --json`, then `penguin tools fetch '<url>' --json` on the best results. Use it before answering from memory whenever the answer depends on the web: anything recent or past your training data (news, prices, release versions, docs, APIs), checking a fact, finding sources or comparing options, or reading a URL the user gave. Cite the sources it returns. The same `penguin tools` also writes text, reads an image, generates images, video and speech, and transcribes recordings. Reading the web needs no browser: browser-automation is for operating a site."
-version: 2026.11.28.1
+description: "Search the web and read web pages with the Project's models: `penguin tools search '<query>' --json`, then `penguin tools fetch '<url>' --json` on the best results. Use it before answering from memory whenever the answer depends on the web: anything recent or past your training data (news, prices, release versions, docs, APIs), checking a fact, finding sources or comparing options, or reading a URL the user gave. Cite the sources it returns. The same `penguin tools` also writes text, reads an image, generates images (also from reference images), video and speech, and transcribes recordings. Reading the web needs no browser: browser-automation is for operating a site."
+version: 2026.12.11.1
 ---
 
 # Project multimodal tools
@@ -23,11 +23,14 @@ Pass the person's text as data: one argument in your process API's argument list
 | Search the web | `penguin tools search 'research question' --count 5 --json` |
 | Fetch a page | `penguin tools fetch 'https://example.org/article' --json` |
 | Generate an image | `penguin tools t2i 'a penguin reading under a desk lamp' --aspect-ratio 1:1 --out ./images --json` |
+| Generate from reference images | `penguin tools t2i 'the same penguin, now on skis' --ref ./penguin.png --out ./images --json` |
 | Generate a video | `penguin tools t2v 'a kite lifting off a beach' --duration 6 --out ./video --json` |
 | Synthesize speech | `penguin tools t2s 'Welcome to the workshop.' --out ./audio --json` |
 | Transcribe a recording | `penguin tools s2t --audio ./interview.wav --json` |
 
-A local file goes in only through `--image` or `--audio`, and generated files come back into `--out` (the current directory when you leave it out); the command names each saved path on stderr and never overwrites a file. The run belongs to your Session, which the CLI reads from the environment.
+A local file goes in only through `--image`, `--audio` or `--ref`, and generated files come back into `--out` (the current directory when you leave it out); the command names each saved path on stderr and never overwrites a file. The run belongs to your Session, which the CLI reads from the environment.
+
+When the person wants an image based on others ("like this one", "keep this character", "change the background of this photo"), give each with `--ref <file>` or `--ref-url <https URL>`: up to 8, PNG, JPEG, GIF or WebP, files first, each in the order given. An image the person sent is named in their message by an `[attached image: <path>]` line: pass that path. If the command answers that the image model does not take reference images, tell the person what it said and offer to generate from the prompt alone; never drop the references without saying so.
 
 What a run generates is also kept with your Session: the Web App lists and downloads it from the Session's files. Image Studio starts a Session for each brief and shows the images that Session's runs generated, so when it asks for an image, run `penguin tools t2i '<brief>' --aspect-ratio <ratio> --out image-studio --json` in that Session.
 

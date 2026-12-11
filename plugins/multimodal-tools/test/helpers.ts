@@ -102,9 +102,9 @@ export function bindings(bound: Record<string, ModelRef>): ModelBindings {
   };
 }
 
-/** A Project's model table: its vision and default chat models and the rows' client types. */
+/** A Project's model table: its vision and default chat models, the rows' client types and image-input marks. */
 export function modelTable(
-  rows: { provider: string; modelId: string; clientType?: string }[],
+  rows: { provider: string; modelId: string; clientType?: string; vision?: boolean }[],
   visionModel?: ModelRef,
   defaultModel?: ModelRef,
 ): ProjectModels {
@@ -192,3 +192,5 @@ export const WAV = Buffer.from(
 
 /** The first bytes of a PNG file. */
 export const PNG = Buffer.from("89504e470d0a1a0a0000000d49484452", "hex");
+/** The first bytes of a JPEG file. */
+export const JPEG = Buffer.from("ffd8ffe000104a464946", "hex");

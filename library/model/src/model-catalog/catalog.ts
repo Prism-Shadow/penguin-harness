@@ -1219,27 +1219,28 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
   {
     // Read 2026-12-09 from the per-model endpoints API: $1.50 input / $30 image output on
     // /api/v1/images, Google AI Studio's list rate; thoughts are recorded at the $7.50 text rate
-    // Google publishes, as on 2.1. MMSP exposes the image endpoint as text-to-image, without a
-    // conversational context limit.
+    // Google publishes, as on 2.1. MMSP exposes the image endpoint without a conversational
+    // context limit; it takes reference images (`input_references`, MMSP 0.6.0), so it reads images.
     modelId: "google/gemini-nano-banana-3",
     displayName: "Gemini Nano Banana 3",
     pricing: usd(1.5, 1.5, 7.5, { image: { output: 30 } }),
     provider: "openrouter",
     capability: "image",
     tool: true,
-    supportsVision: false,
+    supportsVision: true,
     clientType: "openai-image",
     baseUrl: OPENROUTER_BASE_URL,
   },
   {
-    // MMSP exposes the image endpoint as text-to-image, without a conversational context limit.
+    // MMSP exposes the image endpoint without a conversational context limit; it takes reference
+    // images (`input_references`, MMSP 0.6.0), so it reads images.
     modelId: "google/gemini-nano-banana-2.1",
     displayName: "Gemini Nano Banana 2.1",
     pricing: usd(1.5, 1.5, 7.5, { image: { output: 30 } }),
     provider: "openrouter",
     capability: "image",
     tool: true,
-    supportsVision: false,
+    supportsVision: true,
     clientType: "openai-image",
     baseUrl: OPENROUTER_BASE_URL,
   },
@@ -4410,11 +4411,12 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
   },
   {
     // $5 text input, $1.25 cached; $8 image input, $2 cached; $30 per 1M image output tokens.
+    // Reference images go to /images/edits (MMSP 0.6.0), so it reads images.
     provider: "openai",
     modelId: "gpt-image-2.5-flare",
     displayName: "GPT Image 2.5 Flare",
     pricing: usd(1.25, 5, 0, { image: { cacheRead: 2, cacheWrite: 8, output: 30 } }),
-    supportsVision: false,
+    supportsVision: true,
     tool: true,
   },
   {
@@ -4486,12 +4488,13 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     baseUrl: "https://openrouter.ai/api/v1",
   },
   {
-    // $0.018 an image whatever its size, counted as 1,000 image output tokens.
+    // $0.018 an image whatever its size, counted as 1,000 image output tokens. It takes reference
+    // images (`input_references`, MMSP 0.6.0), which OpenRouter does not bill, so it reads images.
     provider: "openrouter",
     modelId: "bytedance-seed/seedream-5-0-flash",
     displayName: "Seedream 5.0 Flash",
     pricing: usd(0, 0, 0, { image: { output: 18 } }),
-    supportsVision: false,
+    supportsVision: true,
     tool: true,
     clientType: "openai-image",
     baseUrl: "https://openrouter.ai/api/v1",

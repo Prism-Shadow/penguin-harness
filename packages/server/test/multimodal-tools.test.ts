@@ -7,6 +7,8 @@
  * - A Session's Agent runs `penguin tools t2i` as a member command: the image comes back as a file
  *   for the terminal, the request is billed to the Session under the plugin's purpose, and the
  *   Web App downloads the same file from the Session's file list.
+ * - Given a reference image the terminal sent with `--ref`, the image request carries it after the
+ *   prompt, and the Tokens the provider counts for it are priced at the row's image input price.
  * - A tool nobody bound refuses without a request, and a member who is not the owner runs the
  *   commands too.
  * - Transcript editing runs on the Project's default chat model while nothing is bound to text
@@ -51,6 +53,15 @@ const USAGE = {
   thoughts_tokens: text(0),
   response_tokens: text(4096),
 };
+/** The image prompt Tokens the loopback provider counts per reference image. */
+const REFERENCE_TOKENS = 1000;
+/** The image row's prices per million Tokens: text, and image input apart. */
+const IMAGE_PRICING = {
+  cacheRead: 0,
+  cacheWrite: 5,
+  output: 30,
+  image: { cacheWrite: 8, output: 30 },
+};
 
 /** The plugin as the loader hands it to the host: its classes paired with their generated manifests. */
 async function shippedPlugin(): Promise<PluginHost> {
@@ -86,7 +97,12 @@ describe("the shipped multimodal tools plugin", () => {
         "SELECT session_id, purpose, cache_write, output FROM usage_records WHERE purpose IS NOT NULL ORDER BY id",
       )
       .all() as unknown as UsageRow[];
-  const run = async (client: ReturnType<typeof apiClient>, args: string[], session?: string) => {
+  const run = async (
+    client: ReturnType<typeof apiClient>,
+    args: string[],
+    session?: string,
+    files?: { value: string; name: string; data: string }[],
+  ) => {
     const res = await client.post("/api/cli/commands/run", {
       package: PACKAGE,
       prog: "penguin",
@@ -94,6 +110,7 @@ describe("the shipped multimodal tools plugin", () => {
       language: "en",
       projectId: PROJECT,
       ...(session !== undefined ? { sessionId: session } : {}),
+      ...(files !== undefined ? { files } : {}),
     });
     expect(res.status, await res.clone().text()).toBe(200);
     return (await res.json()) as PluginCliCommandRunResponse;
@@ -102,6 +119,10 @@ describe("the shipped multimodal tools plugin", () => {
   beforeAll(async () => {
     mmsp = await startMmspServer((request) => {
       if (request.model === IMAGE.modelId) {
+        // A provider counts each reference image it was sent as image prompt Tokens.
+        const references = request.messages[0]!.content_items.filter(
+          (item) => item.type === "inline_data.done" || item.type === "image_url.done",
+        ).length;
         return {
           events: [
             {
@@ -117,7 +138,10 @@ describe("the shipped multimodal tools plugin", () => {
               role: "assistant",
               event_type: "stop",
               content_items: [],
-              usage_metadata: USAGE,
+              usage_metadata: {
+                ...USAGE,
+                prompt_tokens: { ...text(12), image: REFERENCE_TOKENS * references },
+              },
               finish_reason: "stop",
             },
           ],
@@ -129,7 +153,7 @@ describe("the shipped multimodal tools plugin", () => {
     admin = apiClient(t.app, (await loginAdmin(t.app)).cookie);
     const configured = await admin.put(`${BASE}/models`, {
       providers: { custom: { clientType: "mmsp", baseUrl: mmsp.baseUrl, apiKey: "sk-test" } },
-      models: [IMAGE, CHAT],
+      models: [{ ...IMAGE, pricing: IMAGE_PRICING }, CHAT],
       defaultModel: CHAT,
     });
     expect(configured.status, await configured.clone().text()).toBe(200);
@@ -181,6 +205,34 @@ describe("the shipped multimodal tools plugin", () => {
     expect(download.status).toBe(200);
     expect(download.headers.get("content-type")).toBe("image/png");
     expect(Buffer.from(await download.arrayBuffer())).toEqual(PNG);
+  });
+
+  it("bases an image on a reference the terminal sent, pricing its Tokens at the image input price", async () => {
+    const toolCost = async () => {
+      const body = (await (await admin.get(`${BASE}/usage`)).json()) as {
+        tools: { purpose: string; cost: number | null }[];
+      };
+      return body.tools.find((r) => r.purpose === `${PACKAGE}:t2i`)?.cost ?? 0;
+    };
+    const before = await toolCost();
+    const result = await run(
+      admin,
+      ["tools", "t2i", "the same penguin, now on skis", "--ref", "./penguin.png", "--json"],
+      sessionId,
+      [{ value: "./penguin.png", name: "penguin.png", data: PNG.toString("base64") }],
+    );
+    expect(result.exitCode, result.stderr).toBe(0);
+    const sent = mmsp.requests.at(-1)!;
+    expect(sent.model).toBe(IMAGE.modelId);
+    expect(sent.messages[0]!.content_items).toEqual([
+      { type: "text.done", text: "the same penguin, now on skis" },
+      { type: "inline_data.done", mime_type: "image/png", data: PNG.toString("base64") },
+    ]);
+    // 12 text and 1,000 image prompt Tokens, 4,096 output Tokens, per million.
+    expect((await toolCost()) - before).toBeCloseTo(
+      (12 * 5 + REFERENCE_TOKENS * 8 + 4096 * 30) / 1e6,
+      9,
+    );
   });
 
   it("refuses a tool nobody bound without a request, and lets a member run the commands", async () => {

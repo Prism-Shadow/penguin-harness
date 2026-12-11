@@ -17,6 +17,7 @@ import {
   type OperationInput,
 } from "./operations.js";
 import { Polish } from "./polish.js";
+import { requireReferenceInput } from "./references.js";
 import { ReadAloud } from "./read-aloud.js";
 import { Runs, type Finished, type RunRecord } from "./runs.js";
 import { TEXT_BINDING, textModel } from "./text-model.js";
@@ -95,7 +96,10 @@ export class Tools {
     return model;
   }
 
-  /** Builds, checks and starts one run; a 400, 409 or 415 before anything is sent. */
+  /**
+   * Builds, checks and starts one run; a 400, 409 or 415 before anything is sent. Reference images
+   * are refused (409) when the model's row marks it without image input.
+   */
   async start(
     projectId: string,
     sessionId: string | undefined,
@@ -105,6 +109,9 @@ export class Tools {
     const model = await this.modelFor(projectId, op);
     const client = op === "s2t" ? await this.routedClient(projectId, model) : undefined;
     const { messages, config } = operationRequest(op, input, client);
+    if (input.references !== undefined && input.references.length > 0) {
+      requireReferenceInput(model, (await this.rowOf(projectId, model))?.vision);
+    }
     if (client === DEEPSEEK_TRANSCRIPTION_CLIENT && input.audio !== undefined) {
       requireDeepSeekAudio(input.audio);
     }
@@ -153,11 +160,16 @@ export class Tools {
     });
   }
 
-  /** The MMSP client a request to a configured model goes to. */
-  private async routedClient(projectId: string, model: ModelRef): Promise<string | null> {
-    const row = (await this.host.models.getModels(projectId)).models.find(
+  /** The Project's row of a configured model. */
+  private async rowOf(projectId: string, model: ModelRef) {
+    return (await this.host.models.getModels(projectId)).models.find(
       (m) => m.provider === model.provider && m.modelId === model.modelId,
     );
+  }
+
+  /** The MMSP client a request to a configured model goes to. */
+  private async routedClient(projectId: string, model: ModelRef): Promise<string | null> {
+    const row = await this.rowOf(projectId, model);
     return routedClientType(model.modelId, row?.effective.clientType ?? null);
   }
 }

@@ -8,6 +8,7 @@
  */
 import type { ContentItem, UniConfig, UniMessage } from "@prismshadow/mmsp";
 import { badInput } from "./errors.js";
+import { referenceItems, type Reference } from "./references.js";
 
 /** The package these operations belong to: the first half of every request's `purpose`. */
 export const PACKAGE = "@penguinharness/multimodal-tools";
@@ -62,6 +63,8 @@ export interface OperationInput {
   image?: Attachment;
   /** The recording to transcribe (s2t). */
   audio?: Attachment;
+  /** The images a generated image is based on (t2i), in order (references.ts). */
+  references?: Reference[];
   /** At most this many search results. */
   count?: number;
   /** The provider's voice name (t2s). */
@@ -179,6 +182,9 @@ export function operationRequest(
   client?: string | null,
 ): { messages: UniMessage[]; config: UniConfig } {
   const config: UniConfig = {};
+  if (op !== "t2i" && input.references !== undefined && input.references.length > 0) {
+    throw badInput("Reference images go with image generation (t2i) only.");
+  }
   let items: ContentItem[];
   switch (op) {
     case "i2t":
@@ -214,7 +220,10 @@ export function operationRequest(
       break;
     }
     case "t2i": {
-      items = [{ type: "text.done", text: text(input.text, "an image prompt") }];
+      items = [
+        { type: "text.done", text: text(input.text, "an image prompt") },
+        ...referenceItems(input.references),
+      ];
       const aspect_ratio = choice(input.aspectRatio, ASPECT_RATIOS, "aspect ratio");
       const resolution = choice(input.resolution, IMAGE_RESOLUTIONS, "image resolution");
       if (aspect_ratio !== undefined || resolution !== undefined) {

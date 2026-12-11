@@ -7,6 +7,10 @@
  * - A recording reaches the model only as the bytes the terminal sent; on DeepSeek's recognizer a
  *   container it refuses is turned away before anything is sent.
  * - Image understanding runs on the Project's vision model, with the question asked.
+ * - Given reference images, image generation sends each after the prompt, files first and typed
+ *   by their bytes, then addresses as they are; a model whose row is marked without image input
+ *   refuses them, and so does a file that is not a PNG, JPEG, GIF or WebP, a ninth image or an
+ *   address that is not http(s), each before anything is sent.
  * - A tool with no model, a bad option, or `--detach` outside a Session is refused, and nothing
  *   reaches the model.
  * - A run with no Session stores nothing.
@@ -23,6 +27,7 @@ import { Tools } from "../src/tools.js";
 import {
   answer,
   bindings,
+  JPEG,
   modelTable,
   PNG,
   runCli,
@@ -55,6 +60,7 @@ afterEach(async () => {
 async function setup(
   reply: Parameters<typeof scriptedModel>[0],
   bound: Record<string, typeof IMAGE> = {},
+  imageVision?: boolean,
 ) {
   const root = await tempRoot();
   roots.push(root);
@@ -62,7 +68,15 @@ async function setup(
   const tools = new Tools({
     requests: model,
     bindings: bindings(bound),
-    models: modelTable([{ ...IMAGE }, { ...SPEECH }, { ...ASR }, { ...VISION }], VISION),
+    models: modelTable(
+      [
+        { ...IMAGE, ...(imageVision !== undefined ? { vision: imageVision } : {}) },
+        { ...SPEECH },
+        { ...ASR },
+        { ...VISION },
+      ],
+      VISION,
+    ),
     root,
   });
   const sessionDir = path.join(root, PROJECT, ".multimodal-tools", "sessions", SESSION);
@@ -265,6 +279,87 @@ describe("penguin tools", () => {
       { type: "text.done", text: "What is it?" },
       { type: "inline_data.done", mime_type: "image/png", data: PNG },
     ]);
+  });
+
+  it("bases an image on reference images: files after the prompt, typed by their bytes, then addresses", async () => {
+    const { model, tools } = await setup(() => image, { t2i: IMAGE });
+    const run = await runCli(
+      tools,
+      [
+        "tools",
+        "t2i",
+        "the same penguin, now on skis",
+        "--ref-url",
+        "https://example.org/slope.webp",
+        "--ref",
+        "penguin.png",
+        "--ref",
+        "photo.png",
+      ],
+      agent,
+      {
+        "penguin.png": { name: "penguin.png", data: PNG },
+        // Named .png, but a JPEG by its bytes: it is sent as what it is.
+        "photo.png": { name: "photo.png", data: JPEG },
+      },
+    );
+    expect(run.exitCode, run.stderr).toBe(0);
+    expect(model.received[0]!.request.messages[0]!.content_items).toEqual([
+      { type: "text.done", text: "the same penguin, now on skis" },
+      { type: "inline_data.done", mime_type: "image/png", data: PNG },
+      { type: "inline_data.done", mime_type: "image/jpeg", data: JPEG },
+      { type: "image_url.done", image_url: "https://example.org/slope.webp" },
+    ]);
+  });
+
+  it("refuses reference images on a model marked without image input, saying what to do, sending nothing", async () => {
+    const { model, tools } = await setup(() => image, { t2i: IMAGE }, false);
+    const run = await runCli(
+      tools,
+      ["tools", "t2i", "the same penguin", "--ref", "penguin.png"],
+      agent,
+      { "penguin.png": { name: "penguin.png", data: PNG } },
+    );
+    expect(run.exitCode).toBe(1);
+    expect(run.stderr).toContain(
+      "The image model openai / gpt-image-2.5-flare does not take reference images",
+    );
+    expect(run.stderr).toContain("Generate without reference images");
+    // The same model still generates from a prompt alone.
+    const plain = await runCli(tools, ["tools", "t2i", "a penguin"], agent);
+    expect(plain.exitCode, plain.stderr).toBe(0);
+    expect(model.received).toHaveLength(1);
+  });
+
+  it("refuses a reference that is not an image, a ninth one and a non-http address, sending nothing", async () => {
+    const { model, tools } = await setup(() => image, { t2i: IMAGE });
+    const notImage = await runCli(
+      tools,
+      ["tools", "t2i", "a penguin", "--ref", "a.png", "--ref", "notes.png"],
+      agent,
+      {
+        "a.png": { name: "a.png", data: PNG },
+        "notes.png": { name: "notes.png", data: Buffer.from("just some text") },
+      },
+    );
+    expect(notImage.exitCode).toBe(2);
+    expect(notImage.stderr).toContain("Reference image 2 is not a PNG, JPEG, GIF or WebP image.");
+    const nine = Array.from({ length: 9 }, (_, i) => `https://example.org/${i}.png`);
+    const tooMany = await runCli(
+      tools,
+      ["tools", "t2i", "a penguin", ...nine.flatMap((url) => ["--ref-url", url])],
+      agent,
+    );
+    expect(tooMany.exitCode).toBe(2);
+    expect(tooMany.stderr).toContain("Send at most 8 reference images; 9 were given.");
+    const local = await runCli(
+      tools,
+      ["tools", "t2i", "a penguin", "--ref-url", "file:///etc/hosts"],
+      agent,
+    );
+    expect(local.exitCode).toBe(2);
+    expect(local.stderr).toContain("must be an http:// or https:// address without credentials");
+    expect(model.received).toEqual([]);
   });
 
   it("refuses a tool with no model, a bad option and --detach outside a Session, sending nothing", async () => {

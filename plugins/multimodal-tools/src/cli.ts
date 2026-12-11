@@ -3,9 +3,11 @@
  * Project and Session, which the run request names and the host checked (`ctx.caller`).
  *
  * Local files never reach the server as paths. A file an operation reads is an option the command
- * declares in `files.read` (`--image`, `--audio`): the terminal reads it and sends its bytes, and
- * the command takes them with `ctx.input`. What an operation generates goes back with `ctx.output`,
- * and the terminal saves it under `--out` (`files.write`), else in the current directory.
+ * declares in `files.read` (`--image`, `--audio`, `--ref`): the terminal reads it and sends its
+ * bytes, and the command takes them with `ctx.input`. A reference image may instead be an address
+ * (`--ref-url`), which is not a file and is sent as it is. What an operation generates goes back
+ * with `ctx.output`, and the terminal saves it under `--out` (`files.write`), else in the current
+ * directory.
  *
  * A run waits for its model (up to ATTACHED_WAIT_MS inside a Session, where a longer one goes on
  * and `penguin tools status <id>` finds it later); `--detach` returns its id at once, which only a
@@ -15,6 +17,7 @@ import type { CliCommandCode, CliCommandContext } from "@prismshadow/penguin-cor
 import { badInput, errorFields, ToolError } from "./errors.js";
 import { typeByName } from "./media.js";
 import type { Operation, OperationInput } from "./operations.js";
+import type { Reference } from "./references.js";
 import type { Finished, RunRecord } from "./runs.js";
 import { stringsFor, type Strings } from "./strings.js";
 import type { Tools } from "./tools.js";
@@ -25,13 +28,22 @@ export const ATTACHED_WAIT_MS = 240_000;
 /** The part of commander's Command a code half uses (the host's commander builds the node). */
 interface CommandNode {
   argument(name: string, description?: string): CommandNode;
-  option(flags: string, description?: string): CommandNode;
+  option(
+    flags: string,
+    description?: string,
+    parse?: (value: string, previous: string[]) => string[],
+    defaultValue?: string[],
+  ): CommandNode;
   requiredOption(flags: string, description?: string): CommandNode;
   action(fn: (...args: unknown[]) => void | Promise<void>): CommandNode;
 }
 
 type Ctx = CliCommandContext;
-type Options = Record<string, string | boolean | undefined>;
+type Options = Record<string, string | string[] | boolean | undefined>;
+type OptionValue = Options[string];
+
+/** Collects a repeatable option's values in the order given. */
+const collect = (value: string, previous: string[]) => [...previous, value];
 
 /** The caller's Project and Session: a member command always has the first. */
 function scope(ctx: Ctx): { projectId: string; sessionId?: string } {
@@ -56,26 +68,37 @@ async function guarded(ctx: Ctx, body: () => Promise<void>): Promise<void> {
 }
 
 /** A number option's value, or a 400. */
-function numberOption(value: string | boolean | undefined, flag: string): number | undefined {
-  if (value === undefined || typeof value === "boolean") return undefined;
+function numberOption(value: OptionValue, flag: string): number | undefined {
+  if (typeof value !== "string") return undefined;
   const n = Number(value);
   if (!Number.isFinite(n)) throw badInput(`${flag} takes a number.`);
   return n;
 }
 
 /** A file the terminal sent for an option, with its type: `--mime-type`, else its extension. */
-function sentFile(
-  ctx: Ctx,
-  flag: string,
-  value: string | boolean | undefined,
-  mimeType: string | boolean | undefined,
-) {
+function sentFile(ctx: Ctx, flag: string, value: OptionValue, mimeType: OptionValue) {
   if (typeof value !== "string") throw badInput(`${flag} names the local file to send.`);
   const file = ctx.input?.(value);
   if (file === undefined) throw badInput(`The terminal sent no file for ${flag} ${value}.`);
   const type = typeof mimeType === "string" ? mimeType : (file.mimeType ?? typeByName(file.name));
   if (type === undefined) throw badInput(`Name the type of ${file.name} with --mime-type.`);
   return { data: file.data, mimeType: type };
+}
+
+/**
+ * The reference images of `--ref` (files the terminal sent) and `--ref-url` (addresses), files
+ * first, each in the order given. A file's type is read from its bytes (references.ts).
+ */
+function referencesOf(ctx: Ctx, opts: Options): Reference[] {
+  const list = (v: OptionValue) => (Array.isArray(v) ? v : []);
+  return [
+    ...list(opts.ref).map((value): Reference => {
+      const file = ctx.input?.(value);
+      if (file === undefined) throw badInput(`The terminal sent no file for --ref ${value}.`);
+      return { data: file.data, mimeType: file.mimeType ?? typeByName(file.name) ?? "" };
+    }),
+    ...list(opts.refUrl).map((url): Reference => ({ url })),
+  ];
 }
 
 /** The run, printed: JSON, or the text, the sources or the generated files' names. */
@@ -115,7 +138,7 @@ function inputOf(
   opts: Options,
 ): OperationInput {
   const words = Array.isArray(operand) ? operand.join(" ") : operand;
-  const str = (v: string | boolean | undefined) => (typeof v === "string" ? v : undefined);
+  const str = (v: OptionValue) => (typeof v === "string" ? v : undefined);
   switch (op) {
     case "i2t":
       return {
@@ -129,7 +152,9 @@ function inputOf(
     default: {
       const count = numberOption(opts.count, "--count");
       const duration = numberOption(opts.duration, "--duration");
+      const references = op === "t2i" ? referencesOf(ctx, opts) : [];
       return {
+        ...(references.length > 0 ? { references } : {}),
         ...(words !== undefined ? { text: words } : {}),
         ...(count !== undefined ? { count } : {}),
         ...(duration !== undefined ? { duration } : {}),
@@ -209,6 +234,8 @@ function declareOperation(node: CommandNode, op: Operation, s: Strings): Command
         .argument("<prompt...>", s.prompt)
         .option("--aspect-ratio <ratio>", s.aspectRatio)
         .option("--resolution <size>", s.imageResolution)
+        .option("--ref <file>", s.ref, collect, [])
+        .option("--ref-url <url>", s.refUrl, collect, [])
         .option("--out <dir>", s.out);
       break;
     case "t2v":

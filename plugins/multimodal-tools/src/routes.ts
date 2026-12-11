@@ -18,7 +18,8 @@
  *   GET    /sessions/:sessionId/read-aloud/:name   that audio, streamed
  *
  * A body is JSON; a file in it is `{ data: <base64>, mimeType }`, counted against the host's body
- * cap. A refusal answers `{ error: { code, message } }`, as the host's own routes do.
+ * cap. Image generation's `references` lists its reference images, each such a file or `{ url }`.
+ * A refusal answers `{ error: { code, message } }`, as the host's own routes do.
  */
 import { Readable } from "node:stream";
 import { Hono, type Context } from "hono";
@@ -31,6 +32,7 @@ import {
   type Attachment,
   type OperationInput,
 } from "./operations.js";
+import type { Reference } from "./references.js";
 import { isFileName, isRunId, isSpeechName } from "./store.js";
 import type { Tools } from "./tools.js";
 
@@ -90,7 +92,11 @@ function optionalNumber(b: Record<string, unknown>, key: string): number | undef
 
 function file(b: Record<string, unknown>, key: "image" | "audio"): Attachment | undefined {
   const v = b[key];
-  if (v === undefined) return undefined;
+  return v === undefined ? undefined : fileValue(v, key);
+}
+
+/** A file given as `{ data: <base64>, mimeType }`, named `key` in a refusal. */
+function fileValue(v: unknown, key: string): Attachment {
   const f = v as { data?: unknown; mimeType?: unknown } | null;
   if (
     f === null ||
@@ -111,12 +117,27 @@ function file(b: Record<string, unknown>, key: "image" | "audio"): Attachment | 
   return { data: Buffer.from(f.data, "base64"), mimeType: f.mimeType };
 }
 
+/** The reference images (t2i): each `{ data: <base64>, mimeType }` or `{ url }`. */
+function references(b: Record<string, unknown>): Reference[] | undefined {
+  const v = b.references;
+  if (v === undefined || v === null) return undefined;
+  if (!Array.isArray(v)) throw badInput("references must be a list.");
+  return v.map((ref: unknown, index): Reference => {
+    const key = `references[${index}]`;
+    const url = (ref as { url?: unknown } | null)?.url;
+    if (url === undefined) return fileValue(ref, key);
+    if (typeof url !== "string") throw badInput(`${key}.url must be a string.`);
+    return { url };
+  });
+}
+
 function inputOf(b: Record<string, unknown>): OperationInput {
   const entries: [keyof OperationInput, unknown][] = [
     ["text", optionalString(b, "text")],
     ["url", optionalString(b, "url")],
     ["image", file(b, "image")],
     ["audio", file(b, "audio")],
+    ["references", references(b)],
     ["count", optionalNumber(b, "count")],
     ["voice", optionalString(b, "voice")],
     ["aspectRatio", optionalString(b, "aspectRatio")],

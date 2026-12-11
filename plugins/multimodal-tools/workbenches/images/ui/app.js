@@ -22,7 +22,8 @@ const SDK = "../sdk/workbench.js";
 const PLUGIN = "@penguinharness/multimodal-tools";
 let sdk = null,
   tools = "",
-  bindingsUrl = "";
+  bindingsUrl = "",
+  modelsUrl = "";
 /** Loads the page SDK and names this Project's routes under its API. */
 async function connect() {
   if (sdk) return;
@@ -34,8 +35,83 @@ async function connect() {
   const project = location.pathname.slice(prefix.length).split("/")[0];
   tools = prefix + project + "/multimodal-tools";
   bindingsUrl = prefix + project + "/models/tool-bindings";
+  modelsUrl = prefix + project + "/models";
   sdk = loaded;
 }
+// Reference images: what the brief's new image is based on. Each is a file the person added
+// ({ key, file, url }) or one a past brief stored ({ key, url, stored }), read again on submit.
+const REFERENCE_TYPES = ["image/png", "image/jpeg", "image/gif", "image/webp"];
+const MAX_REFERENCES = 8,
+  MAX_REFERENCE_BYTES = 20 * 1024 * 1024,
+  MAX_REFERENCES_BYTES = 36 * 1024 * 1024;
+let references = [],
+  referencesAllowed = true;
+$("add-reference").title = S.addReference;
+$("add-reference").setAttribute("aria-label", S.addReference);
+$("add-reference").onclick = () => $("reference-file").click();
+$("reference-file").onchange = () => {
+  const picked = [...$("reference-file").files];
+  $("reference-file").value = "";
+  problem("");
+  if (picked.some((f) => !REFERENCE_TYPES.includes(f.type))) return problem(S.referenceType);
+  if (references.length + picked.length > MAX_REFERENCES) return problem(S.referenceCount);
+  const total = [...references, ...picked.map((file) => ({ file }))].reduce(
+    (sum, r) => sum + (r.file?.size ?? 0),
+    0,
+  );
+  if (picked.some((f) => f.size > MAX_REFERENCE_BYTES) || total > MAX_REFERENCES_BYTES)
+    return problem(S.referenceSize);
+  for (const file of picked)
+    references.push({
+      key: [file.name, file.size, file.lastModified].join(":"),
+      file,
+      url: URL.createObjectURL(file),
+    });
+  showReferences();
+};
+function setReferences(next) {
+  for (const r of references) if (r.file) URL.revokeObjectURL(r.url);
+  references = next;
+  showReferences();
+}
+function showReferences() {
+  const tiles = references.map((ref, index) => {
+    const tile = document.createElement("div");
+    tile.className = "reference";
+    const img = new Image();
+    img.src = ref.url;
+    img.alt = "";
+    const remove = document.createElement("button");
+    remove.type = "button";
+    remove.textContent = "×";
+    remove.title = S.removeReference(index + 1);
+    remove.setAttribute("aria-label", S.removeReference(index + 1));
+    remove.onclick = () => setReferences(references.filter((r) => r !== ref));
+    tile.append(img, remove);
+    return tile;
+  });
+  $("reference-list").replaceChildren(...tiles, $("add-reference"));
+  $("add-reference").hidden = references.length >= MAX_REFERENCES;
+  $("add-reference").disabled = !referencesAllowed;
+  $("reference-hint").textContent = referencesAllowed ? S.referenceHint : S.referenceUnsupported;
+}
+/** A reference as the brief sends it: its bytes in base64. */
+async function encodeReference(ref) {
+  let blob = ref.file;
+  if (!blob) {
+    const res = await fetch(ref.url, { credentials: "same-origin" });
+    if (!res.ok) throw new Error(S.referenceMissing);
+    blob = await res.blob();
+  }
+  const dataUrl = await new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(reader.result);
+    reader.onerror = () => reject(new Error(S.referenceMissing));
+    reader.readAsDataURL(blob);
+  });
+  return { data: String(dataUrl).slice(String(dataUrl).indexOf(",") + 1) };
+}
+showReferences();
 const sessionPath = (sessionId) => tools + "/sessions/" + encodeURIComponent(sessionId);
 const placeholder = $("stage").firstElementChild;
 let jobs = [],
@@ -89,11 +165,18 @@ function choose(job) {
   if (!job) {
     $("prompt").value = "";
     $("ratio").value = "1:1";
+    setReferences([]);
     stage(S.idle);
     return;
   }
   $("prompt").value = job.prompt;
   $("ratio").value = job.ratio;
+  setReferences(
+    (job.references || []).map((r) => {
+      const url = "../api/jobs/" + job.id + "/references/" + encodeURIComponent(r.name);
+      return { key: url, url, stored: true };
+    }),
+  );
   stage(S.running);
   void refresh(job, serial);
 }
@@ -161,7 +244,8 @@ $("brief").onsubmit = async (event) => {
   const prompt = $("prompt").value.trim(),
     ratio = $("ratio").value;
   if (submitting || !binding || !prompt) return;
-  const signature = JSON.stringify([prompt, ratio]);
+  if (references.length > 0 && !referencesAllowed) return problem(S.referenceUnsupported);
+  const signature = JSON.stringify([prompt, ratio, references.map((r) => r.key)]);
   if (retry?.signature !== signature) retry = { signature, id: crypto.randomUUID() };
   submitting = true;
   $("generate").disabled = true;
@@ -169,7 +253,14 @@ $("brief").onsubmit = async (event) => {
   try {
     await refreshModel();
     if (!binding) return;
-    const { job } = await request("../api/jobs", "POST", { id: retry.id, prompt, ratio, lang });
+    const encoded = await Promise.all(references.map(encodeReference));
+    const { job } = await request("../api/jobs", "POST", {
+      id: retry.id,
+      prompt,
+      ratio,
+      lang,
+      ...(encoded.length ? { references: encoded } : {}),
+    });
     jobs = [job, ...jobs.filter((j) => j.id !== job.id)];
     retry = null;
     choose(job);
@@ -220,6 +311,13 @@ async function refreshModel() {
     const declared = bindings.find((b) => b.key === "t2i" && b.package === PLUGIN);
     const active = declared !== undefined;
     binding = declared?.model ?? null;
+    // Reference images need a model that takes images: a row marked without image input does not.
+    const { models } = binding ? await request(modelsUrl).catch(() => ({ models: [] })) : {};
+    const row = models?.find(
+      (m) => m.provider === binding.provider && m.modelId === binding.modelId,
+    );
+    referencesAllowed = row?.vision !== false;
+    showReferences();
     $("model").textContent = binding
       ? binding.provider + " / " + binding.modelId
       : active

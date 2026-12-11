@@ -212,11 +212,11 @@ async function sweepGone(root: string, sessions: SessionLookup): Promise<void> {
         id: "multimodal-tools.cli.t2i",
         key: "tools.t2i",
         summary: {
-          en: "Generate an image with the Project's image model",
-          zh: "用项目的图像模型生成图片",
+          en: "Generate an image with the Project's image model, optionally from reference images",
+          zh: "用项目的图像模型生成图片，可附参考图",
         },
         access: "member",
-        files: { write: "--out" },
+        files: { read: ["--ref"], write: "--out" },
       },
       {
         id: "multimodal-tools.cli.t2v",
