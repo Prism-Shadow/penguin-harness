@@ -3,6 +3,7 @@
 - **Date:** 2026-12-11
 - **Type:** fix
 - **Scope:** `cli`, `server`, `trace`
+- **PR:** [#2163](https://github.com/Prism-Shadow/penguin-harness/pull/2163)
 
 [中文版](2026-12-11-first-start-small-server.zh.md)
 
