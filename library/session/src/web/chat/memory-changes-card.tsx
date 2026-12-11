@@ -13,11 +13,33 @@
  * filtered out (deletedKeys) — the row disappears here just as it does from the panel's list;
  * the whole card hides when nothing survives.
  */
-import { ChangesCard, ICONS } from "@prismshadow/penguin-ui";
+import {
+  Button,
+  Changes,
+  ChangesAction,
+  ChangesHeader,
+  ChangesItem,
+  ChangesItemHint,
+  ChangesItemIcon,
+  ChangesList,
+  ChangesPath,
+  ChangesTitle,
+} from "@prismshadow/penguin-kit";
+import { BrainIcon, FilePlusIcon, FolderIcon, PenLineIcon, UserIcon } from "lucide-react";
 import { S, memoryRowKey, orderUnderTopics } from "@prismshadow/penguin-web/internal";
 import type { MemoryChangeRow } from "@prismshadow/penguin-web/internal";
 
 import { scopeGlyph } from "./memory-view";
+
+/** A memory's scope as its mark, named (the person's own, or a Workspace's). */
+function ScopeMark({ scope, scopeKey }: { scope: "user" | "workspace"; scopeKey?: string }) {
+  const { title } = scopeGlyph(scope, scopeKey);
+  return (
+    <ChangesItemIcon role="img" aria-label={title}>
+      {scope === "user" ? <UserIcon /> : <FolderIcon />}
+    </ChangesItemIcon>
+  );
+}
 
 export function MemoryChangesCard({
   rows,
@@ -39,27 +61,44 @@ export function MemoryChangesCard({
   if (alive.length === 0) return null;
 
   return (
-    <ChangesCard
-      glyph={ICONS.brain}
-      title={S.chat.memoryChangesTitle(alive.length)}
-      {...(onOpenPanel ? { action: { label: S.chat.memoryOpenList, onClick: onOpenPanel } } : {})}
-      rows={alive.map((row) => {
-        const scope = scopeGlyph(row.scope, row.scopeKey);
-        return {
-          id: memoryRowKey(row),
-          path: row.file,
-          glyph: scope.d,
-          glyphLabel: scope.title,
-          mark:
-            row.op === "write"
-              ? { glyph: ICONS.filePlus, label: S.chat.memoryOpWrite }
-              : { glyph: ICONS.penLine, label: S.chat.memoryOpEdit },
-          ...(onLocateChange ? { tooltip: row.file, onOpen: () => onLocateChange(row) } : {}),
-        };
-      })}
-      openHint={S.chat.memoryRowOpen}
-      showMore={S.chat.memoryShowMore}
-      showLess={S.chat.showLess}
-    />
+    <Changes className="my-3">
+      <ChangesHeader>
+        <BrainIcon />
+        <ChangesTitle>{S.chat.memoryChangesTitle(alive.length)}</ChangesTitle>
+        {onOpenPanel && (
+          <ChangesAction>
+            <Button type="button" variant="ghost" size="xs" onClick={onOpenPanel}>
+              {S.chat.memoryOpenList}
+            </Button>
+          </ChangesAction>
+        )}
+      </ChangesHeader>
+      <ChangesList foldAt={3}>
+        {alive.map((row) => {
+          const op = row.op === "write" ? S.chat.memoryOpWrite : S.chat.memoryOpEdit;
+          const parts = (
+            <>
+              <ScopeMark scope={row.scope} {...(row.scopeKey !== undefined ? { scopeKey: row.scopeKey } : {})} />
+              <ChangesPath path={row.file} />
+              <span role="img" aria-label={op} className="flex shrink-0 text-muted-foreground [&_svg]:size-3.5">
+                {row.op === "write" ? <FilePlusIcon /> : <PenLineIcon />}
+              </span>
+              {onLocateChange && <ChangesItemHint>{S.chat.memoryRowOpen}</ChangesItemHint>}
+            </>
+          );
+          if (!onLocateChange) return <ChangesItem key={memoryRowKey(row)}>{parts}</ChangesItem>;
+          // The path's own title gives its full text; the row opens it in the Memory panel.
+          return (
+            <ChangesItem
+              key={memoryRowKey(row)}
+              // kit-native: ChangesItem's documented render for a row that opens its file
+              render={<button type="button" onClick={() => onLocateChange(row)} />}
+            >
+              {parts}
+            </ChangesItem>
+          );
+        })}
+      </ChangesList>
+    </Changes>
   );
 }

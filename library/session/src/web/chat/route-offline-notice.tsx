@@ -9,8 +9,10 @@
  * are sorted, so the words change only when the set of silent machines, or which of them are
  * connected, does.
  */
-import { EmptyState } from "@prismshadow/penguin-ui";
+import { ServerOffIcon } from "lucide-react";
 import { S } from "@prismshadow/penguin-web/internal";
+
+import { PaneState } from "./body/transcript-parts";
 
 /** At most this many silent machines are named. */
 const NAMED = 3;
@@ -49,7 +51,8 @@ export function RouteOfflineNotice({
     title = S.chat.sessionMaybeOnMachines(aliases.slice(0, NAMED), aliases.length > NAMED, state);
   }
   return (
-    <EmptyState
+    <PaneState
+      icon={<ServerOffIcon />}
       title={title}
       description={quiet ? S.chat.sessionQuietHint : S.chat.sessionOfflineHint}
     />

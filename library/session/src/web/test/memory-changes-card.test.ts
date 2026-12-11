@@ -16,7 +16,6 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { ICONS } from "@prismshadow/penguin-ui";
 import { MemoryChangesCard } from "@prismshadow/penguin-library-session/web/chat/memory-changes-card";
 import {
   deletedChangeKeys,
@@ -45,7 +44,7 @@ const render = (onOpenPanel?: () => void) =>
   );
 
 /** How many times the brain mark is drawn in the markup. */
-const memoryMarks = (html: string) => html.split(`d="${ICONS.brain}"`).length - 1;
+const memoryMarks = (html: string) => html.split("lucide-brain").length - 1;
 
 afterEach(() => {
   setActiveStrings(zh);
@@ -117,9 +116,9 @@ describe("MemoryChangesCard rows", () => {
     const html = renderToStaticMarkup(
       createElement(MemoryChangesCard, { rows, deletedKeys, onLocateChange: () => {} }),
     );
-    // A row that opens carries its full path as its tooltip.
+    // A row that opens carries its full path as its title.
     const order = ["csv-tools.md", "csv-tools/dedupe.py", "prefs.md"].map((p) =>
-      html.indexOf(`data-tooltip="${p}"`),
+      html.indexOf(`title="${p}"`),
     );
     expect(order.every((i) => i >= 0)).toBe(true);
     expect(order).toEqual([...order].sort((a, b) => a - b));

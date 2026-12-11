@@ -4,7 +4,18 @@
  * never the text the message will carry. The composer draws one per staged reference, above its
  * text body.
  */
-import { Chip, GlyphIcon, ICONS } from "@prismshadow/penguin-ui";
+import type { ReactNode } from "react";
+import {
+  Attachment,
+  AttachmentAction,
+  AttachmentActions,
+  AttachmentMedia,
+  AttachmentTitle,
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from "@prismshadow/penguin-kit";
+import { FileIcon, FolderIcon, QuoteIcon, XIcon } from "lucide-react";
 import { S, excerptLabel, lineSuffix } from "@prismshadow/penguin-web/internal";
 import type { ComposerReference } from "@prismshadow/penguin-web/internal";
 
@@ -38,11 +49,11 @@ function referenceTitle(reference: ComposerReference): string {
  * of the conversation is a quotation too, only carried in from the conversation above rather
  * than from a file.
  */
-const REFERENCE_ICON: Record<ComposerReference["kind"], string> = {
-  dir: ICONS.folder,
-  file: ICONS.file,
-  quote: ICONS.quote,
-  excerpt: ICONS.quote,
+const REFERENCE_ICON: Record<ComposerReference["kind"], ReactNode> = {
+  dir: <FolderIcon />,
+  file: <FileIcon />,
+  quote: <QuoteIcon />,
+  excerpt: <QuoteIcon />,
 };
 
 export function ReferenceChip({
@@ -58,23 +69,28 @@ export function ReferenceChip({
   // The name gives way, the line numbers do not: they are four characters, and they are the half
   // the truncated name cannot tell you. The tooltip carries the whole path and the range together.
   return (
-    <Chip
-      label={name}
-      suffix={lines}
-      glyph={
-        <GlyphIcon
-          d={REFERENCE_ICON[reference.kind]}
-          size={13}
-          className="shrink-0 text-fg-muted"
-        />
-      }
-      tooltip={title}
-      tooltipExtra
-      mono
-      // An excerpt is named by its label here: its tooltip is the whole passage, which is far too
-      // long to announce as the name of a remove button.
-      removeLabel={`${S.files.removeReference} ${reference.kind === "excerpt" ? name : title}`}
-      onRemove={onRemove}
-    />
+    <Attachment size="xs" className="max-w-64">
+      <AttachmentMedia>{REFERENCE_ICON[reference.kind]}</AttachmentMedia>
+      <Tooltip>
+        <TooltipTrigger
+          render={<span className="flex min-w-0 flex-1 items-baseline font-mono text-xs" />}
+        >
+          <AttachmentTitle className="min-w-0">{name}</AttachmentTitle>
+          {lines !== "" && <span className="shrink-0 text-muted-foreground">{lines}</span>}
+        </TooltipTrigger>
+        <TooltipContent className="max-w-md font-mono wrap-anywhere">{title}</TooltipContent>
+      </Tooltip>
+      <AttachmentActions>
+        {/* An excerpt is named by its label here: its tooltip is the whole passage, which is far
+            too long to announce as the name of a remove button. */}
+        <AttachmentAction
+          type="button"
+          aria-label={`${S.files.removeReference} ${reference.kind === "excerpt" ? name : title}`}
+          onClick={onRemove}
+        >
+          <XIcon />
+        </AttachmentAction>
+      </AttachmentActions>
+    </Attachment>
   );
 }

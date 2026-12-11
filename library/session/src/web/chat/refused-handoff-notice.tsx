@@ -12,9 +12,10 @@
  * Line two is what was done, then the likely cause and the two numbers to correct.
  */
 import type { ReactElement } from "react";
-import { ClampedText, TextAction } from "@prismshadow/penguin-ui";
+import { ClampedText, ClampedTextContent, ClampedTextTrigger } from "@prismshadow/penguin-kit";
 import { S } from "@prismshadow/penguin-web/internal";
 import { providerWordsOf } from "./provider-error";
+import { LineAction } from "./body/transcript-parts";
 
 export function RefusedHandoffNotice({
   message,
@@ -32,16 +33,21 @@ export function RefusedHandoffNotice({
     message !== undefined && message.trim() !== "" ? providerWordsOf(message) : undefined;
   return (
     <>
-      <p className="flex flex-wrap items-baseline gap-x-2">
+      <div data-slot="refusal" className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
         <span>{t.reason(words !== undefined)}</span>
-        {words !== undefined && <ClampedText lines={2}>{words}</ClampedText>}
-        {onDetails !== undefined && (
-          <TextAction data-failure-details="" onClick={onDetails}>
-            {S.chat.failureReport.open}
-          </TextAction>
+        {words !== undefined && (
+          <ClampedText lines={2} className="min-w-0">
+            <ClampedTextContent>{words}</ClampedTextContent>
+            <ClampedTextTrigger />
+          </ClampedText>
         )}
-      </p>
-      <p>{t.advice}</p>
+        {onDetails !== undefined && (
+          <LineAction data-failure-details="" onClick={onDetails}>
+            {S.chat.failureReport.open}
+          </LineAction>
+        )}
+      </div>
+      <p data-slot="advice">{t.advice}</p>
     </>
   );
 }
