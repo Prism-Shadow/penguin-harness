@@ -37,6 +37,7 @@
         "../model/src/model-catalog/catalog.ts"
       ],
       "@prismshadow/penguin-library-observability": ["../observability/src/index.ts"],
+      "@prismshadow/penguin-library-organization": ["../organization/src/index.ts"],
       "@prismshadow/penguin-library-project": ["../project/src/index.ts"],
       "@prismshadow/penguin-library-session": ["../session/src/index.ts"],
       "@prismshadow/penguin-library-session/cli": ["../session/src/cli/index.ts"],
