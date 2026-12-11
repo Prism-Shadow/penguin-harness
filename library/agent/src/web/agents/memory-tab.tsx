@@ -1318,7 +1318,7 @@ function ImportMenuItem({ label }: { label: string }) {
 /** A group menu item's two lines: what it does, and under it what that means for the files. */
 function MenuItemText({ label, hint }: { label: string; hint: string }) {
   return (
-    <span className="flex max-w-64 min-w-0 flex-col gap-0.5">
+    <span className="flex max-w-64 min-w-0 flex-col gap-px">
       <span>{label}</span>
       <span className="text-xs text-muted-foreground">{hint}</span>
     </span>

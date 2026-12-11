@@ -58,7 +58,7 @@ function rowHint(agent: AgentSummary): ReactNode {
   const employments = agent.employments ?? [];
   if (!agent.description && employments.length === 0) return null;
   return (
-    <span className="flex max-w-80 flex-col gap-0.5">
+    <span className="flex max-w-80 flex-col gap-1">
       <span className="font-medium">{agentDisplayName(agent)}</span>
       {agent.description ? <span>{agent.description}</span> : null}
       {employments.map((job) => (

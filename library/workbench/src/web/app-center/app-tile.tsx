@@ -382,7 +382,7 @@ export function AppTile({
               {/* Building: a turning mark on the tile's corner, apart from the dimmed icon, as
                   the failed mark sits on the opposite one. */}
               {building && (
-                <span className="pointer-events-none absolute -right-1.5 -bottom-1.5 flex rounded-full bg-background p-0.5 shadow-sm">
+                <span className="pointer-events-none absolute -right-1.5 -bottom-1.5 flex rounded-full bg-background p-px shadow-sm">
                   <StatusIcon status="running" />
                 </span>
               )}

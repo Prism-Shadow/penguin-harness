@@ -385,7 +385,7 @@ function KeyRow({
         <ItemTitle>{record.name}</ItemTitle>
         {/* A MetaLine never wraps: each fact is its own line, side by side when there is room
             and stacked on a phone, so Created and Last used are never cut. */}
-        <div className="flex min-w-0 flex-wrap gap-x-3 gap-y-0.5">
+        <div className="flex min-w-0 flex-wrap gap-x-3 gap-y-1">
           <MetaLine>
             <MetaLineItem className="font-mono">{record.prefix}…</MetaLineItem>
           </MetaLine>

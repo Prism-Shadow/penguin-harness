@@ -264,7 +264,7 @@ export function SchedulesTab({
                               the next and the last fire. A MetaLine never wraps, so the facts are
                               three lines that sit side by side when there is room and stack on a
                               phone, and no time is ever cut. */}
-                          <div className="flex min-w-0 flex-wrap gap-x-3 gap-y-0.5">
+                          <div className="flex min-w-0 flex-wrap gap-x-3 gap-y-1">
                             <MetaLine>
                               <MetaLineItem>
                                 {item.period !== undefined
