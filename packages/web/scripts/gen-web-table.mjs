@@ -29,6 +29,15 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 
+// The kit's declarations first: every program below resolves `@prismshadow/penguin-kit` to them
+// (scripts/gen-kit-types.mjs says why).
+{
+  const kitTypes = spawnSync(process.execPath, [path.join(here, "gen-kit-types.mjs")], {
+    stdio: "inherit",
+  });
+  if (kitTypes.status !== 0) process.exit(kitTypes.status ?? 1);
+}
+
 /** Where a plugin's web half must live in its package. */
 const WEB_DIR = "./src/web/";
 

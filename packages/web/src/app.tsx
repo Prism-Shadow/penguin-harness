@@ -15,7 +15,9 @@
  * In the desktop shell's window the window's own buttons sit beside the router too
  * (`WindowChrome`), so every page has them and no crashed route can take them away.
  */
-import { useEffect, type ComponentType } from "react";
+import { useEffect, useLayoutEffect, type ComponentType } from "react";
+
+import { Toaster as KitToaster, TooltipProvider } from "@prismshadow/penguin-kit";
 
 import {
   ClipboardWriterProvider,
@@ -66,6 +68,11 @@ export function App({
       window.removeEventListener("drop", guardWindowDrop);
     };
   }, []);
+  // The component kit styles what sits under `.style-penguin`, its portaled layers included, so
+  // the class goes on <body>; before the first paint, so nothing ever shows unstyled.
+  useLayoutEffect(() => {
+    document.body.classList.add("style-penguin");
+  }, []);
   return (
     <ClipboardWriterProvider write={writeClipboard}>
       <CodeHighlighterProvider highlight={highlightCode}>
@@ -74,6 +81,8 @@ export function App({
             <BackgroundProvider>
               <AuthProvider>
                 <LocaleScope>
+                  {/* The kit's tooltips share one delay: the first waits, its neighbours open at once. */}
+                  <TooltipProvider>
                   {/* What every problem report knows of where it ran. */}
                   <ReportEnvironmentSync />
                   {/* The rescue boundary renders the rescue panel (safe mode, reload) first;
@@ -107,6 +116,10 @@ export function App({
                   <TooltipLayer />
                   {/* The desktop window's buttons and its band's height; nothing in a browser. */}
                   <WindowChrome />
+                  {/* What the kit's `toast()` adds; the UI package's toaster above still carries
+                      the app's own toasts (`toastApiError`, failure reports) until they move. */}
+                  <KitToaster />
+                  </TooltipProvider>
                 </LocaleScope>
               </AuthProvider>
             </BackgroundProvider>
