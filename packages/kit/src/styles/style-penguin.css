@@ -2590,8 +2590,10 @@
 
   /* On a narrow composer (a phone) the toolbar's selects and the context gauge show their icon
      alone, so the submit button never leaves the row. Each trigger keeps its accessible name; a
-     model pill with no logo (nothing chosen yet) keeps its words. */
-  .pk-prompt-input-footer :is([data-slot=prompt-input-select-value], .pk-context-trigger-percent),
+     select or model pill with no icon of its own (a bare value, nothing chosen yet) keeps its
+     words. */
+  .pk-prompt-input-footer .pk-context-trigger-percent,
+  .pk-prompt-input-footer .pk-prompt-input-select-trigger > svg ~ [data-slot=prompt-input-select-value],
   .pk-prompt-input-footer .pk-model-selector-trigger:has(.pk-model-selector-logo) .pk-model-selector-name {
     @apply @max-md/prompt-input:hidden;
   }
