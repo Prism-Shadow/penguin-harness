@@ -1718,8 +1718,18 @@ export function ModelsPage() {
               wraps rather than squeezing: when the name and the actions no longer fit on one
               line, the actions take a line of their own under it, so a name is never cut to
               make room for them. */}
+          {/* A pointer click on the header's own blank stretch (beside the name, not on a
+              control) folds the group too, so the whole bar is the target. The trigger stays the
+              control for the keyboard and screen readers. */}
           <SectionHeader
             {...drag.header}
+            onClick={(e) => {
+              const target = e.target as HTMLElement;
+              const blank =
+                target === e.currentTarget ||
+                (target.parentElement === e.currentTarget && target.tagName === "H2");
+              if (blank) toggleGroup(group.provider.id);
+            }}
             className={`flex flex-wrap items-center ${canDrag && !searching ? "cursor-grab" : ""}`}
           >
             <SectionTitle className="min-w-0 flex-auto flex-nowrap gap-1">

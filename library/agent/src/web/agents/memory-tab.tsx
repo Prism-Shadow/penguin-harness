@@ -845,10 +845,12 @@ export function MemoryTab({
             <RowMenu label={S.memory.rowActions(title)}>
               <DropdownMenuItem
                 aria-label={S.memory.exportScopeLabel(title)}
+                aria-description={S.memory.exportScopeHint}
+                className="items-start"
                 onClick={() => void exportScope(scope)}
               >
-                <DownloadIcon aria-hidden />
-                {S.memory.exportScope}
+                <DownloadIcon aria-hidden className="mt-0.5" />
+                <MenuItemText label={S.memory.exportScope} hint={S.memory.exportScopeHint} />
               </DropdownMenuItem>
               {isOwner && <ImportMenuItem label={S.memory.importScopeLabel(title)} />}
             </RowMenu>
@@ -1301,9 +1303,24 @@ export function MemoryTab({
 function ImportMenuItem({ label }: { label: string }) {
   const upload = useFileUpload();
   return (
-    <DropdownMenuItem aria-label={label} onClick={upload.open}>
-      <UploadIcon aria-hidden />
-      {S.memory.importScope}
+    <DropdownMenuItem
+      aria-label={label}
+      aria-description={S.memory.importScopeHint}
+      className="items-start"
+      onClick={upload.open}
+    >
+      <UploadIcon aria-hidden className="mt-0.5" />
+      <MenuItemText label={S.memory.importScope} hint={S.memory.importScopeHint} />
     </DropdownMenuItem>
+  );
+}
+
+/** A group menu item's two lines: what it does, and under it what that means for the files. */
+function MenuItemText({ label, hint }: { label: string; hint: string }) {
+  return (
+    <span className="flex max-w-64 min-w-0 flex-col gap-px">
+      <span>{label}</span>
+      <span className="text-xs text-muted-foreground">{hint}</span>
+    </span>
   );
 }

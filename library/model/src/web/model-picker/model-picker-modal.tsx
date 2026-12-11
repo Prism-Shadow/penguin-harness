@@ -412,6 +412,13 @@ function ModelRow({
       <span className="flex min-w-0 flex-1 items-center gap-1.5">
         <ModelSelectorName className={current ? "flex-initial font-medium" : "flex-initial"}>
           {modelLabel(model)}
+          {/* The upstream id, when the name is not it: the one place a picker shows it. It ends
+              the name, so the line is cut there first; the whole line is the hover title. */}
+          {modelLabel(model) !== model.modelId && (
+            <span className="ms-1.5 font-mono text-xs font-normal text-muted-foreground">
+              {model.modelId}
+            </span>
+          )}
         </ModelSelectorName>
         {tags.map((tag) =>
           tag.title !== undefined ? (

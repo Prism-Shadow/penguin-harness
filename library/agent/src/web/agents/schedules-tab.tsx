@@ -5,10 +5,10 @@
  * Project's default agent in a new conversation (AiCreateModal), "Set up manually" opens the
  * shared form (library/session/src/web/schedules/schedule-form-modal.tsx, also the panel's) —
  * and whose content is an ItemGroup of tasks: each Item its name with a status Badge (the
- * invalid reason as its tooltip) and a queued Badge, a MetaLine of period, target and next / last
- * fire times, and for the owner an on/off Switch and a row DropdownMenu (Edit, Delete). With no
- * task, an Empty and the everyday-schedule suggestions stand in its place; files that failed to
- * parse are a destructive Alert under the list; the prompt FieldSet closes the tab.
+ * invalid reason as its tooltip) and a queued Badge, labelled facts (period, target, next and last
+ * fire, wrapping rather than cut on a phone), and for the owner an on/off Switch and a row
+ * DropdownMenu (Edit, Delete). With no task, an Empty and the everyday-schedule suggestions
+ * stand in its place; files that failed to parse are a destructive Alert under the list; the prompt FieldSet closes the tab.
  * Readable by any member; toggle/edit/delete are owner-only — PUT has whole-file
  * replace semantics, so toggling also resends every field and only flips `enabled`.
  *
@@ -260,32 +260,38 @@ export function SchedulesTab({
                             </Tip>
                             {item.queued && <Badge variant="secondary">{S.schedule.queued}</Badge>}
                           </ItemTitle>
-                          <MetaLine className="text-xs text-muted-foreground">
-                            <MetaLineItem>
-                              {item.period !== undefined ? (
-                                <span className="font-mono">{item.period}</span>
-                              ) : (
-                                S.schedule.once
-                              )}
-                            </MetaLineItem>
-                            <MetaLineItem>
-                              {item.sessionId !== undefined ? (
-                                <span className="font-mono">{item.sessionId}</span>
-                              ) : (
-                                S.schedule.newSession
-                              )}
-                            </MetaLineItem>
-                            {item.nextFireAt && (
-                              <MetaLineItem className="tabular-nums">
-                                {S.schedule.human.next(formatDateTime(item.nextFireAt))}
+                          {/* Each fact says what it is: the period, the Session it posts into,
+                              the next and the last fire. A MetaLine never wraps, so the facts are
+                              three lines that sit side by side when there is room and stack on a
+                              phone, and no time is ever cut. */}
+                          <div className="flex min-w-0 flex-wrap gap-x-3 gap-y-1">
+                            <MetaLine>
+                              <MetaLineItem>
+                                {item.period !== undefined
+                                  ? S.schedule.periodFact(item.period)
+                                  : S.schedule.once}
                               </MetaLineItem>
+                              <MetaLineItem>
+                                {item.sessionId !== undefined
+                                  ? S.schedule.targetFact(item.sessionId)
+                                  : S.schedule.targetNew}
+                              </MetaLineItem>
+                            </MetaLine>
+                            {item.nextFireAt && (
+                              <MetaLine>
+                                <MetaLineItem className="tabular-nums">
+                                  {S.schedule.human.next(formatDateTime(item.nextFireAt))}
+                                </MetaLineItem>
+                              </MetaLine>
                             )}
                             {item.lastFiredAt && (
-                              <MetaLineItem className="tabular-nums">
-                                {S.agent.scheduleLastFired(formatDateTime(item.lastFiredAt))}
-                              </MetaLineItem>
+                              <MetaLine>
+                                <MetaLineItem className="tabular-nums">
+                                  {S.agent.scheduleLastFired(formatDateTime(item.lastFiredAt))}
+                                </MetaLineItem>
+                              </MetaLine>
                             )}
-                          </MetaLine>
+                          </div>
                         </ItemContent>
                         {isOwner && (
                           <ItemActions>

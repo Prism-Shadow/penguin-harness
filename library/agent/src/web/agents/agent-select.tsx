@@ -1,8 +1,9 @@
 /**
  * A searchable Agent chooser: a pill naming the chosen Agent, opening a command list of the
  * Agents — searched by name, id and description, an organization's employees grouped last —
- * where a click or Enter on a row commits the pick and closes it. Escape or a press outside
- * closes it without one.
+ * where a click or Enter on a row commits the pick and closes it. Escape clears the search first,
+ * then closes it without a pick, as a press outside does. Hovering a row's text shows its whole
+ * description and employment lines, which the row cuts to one line each.
  */
 import { useState, type ReactNode } from "react";
 import type { AgentSummary } from "@prismshadow/penguin-server/api";
@@ -49,6 +50,24 @@ function RowCount({
   );
 }
 
+/**
+ * A row's whole text for its hover hint — the name, the full description and every employment
+ * line — or null when the row has only its name, which the search box and the pill already say.
+ */
+function rowHint(agent: AgentSummary): ReactNode {
+  const employments = agent.employments ?? [];
+  if (!agent.description && employments.length === 0) return null;
+  return (
+    <span className="flex max-w-80 flex-col gap-1">
+      <span className="font-medium">{agentDisplayName(agent)}</span>
+      {agent.description ? <span>{agent.description}</span> : null}
+      {employments.map((job) => (
+        <span key={job.orgId}>{S.agent.employmentLine(job.orgName, job.title)}</span>
+      ))}
+    </span>
+  );
+}
+
 export function AgentSelect({
   agents,
   selected,
@@ -92,17 +111,22 @@ export function AgentSelect({
         src={avatarSrc(agent.agentId, machineId)}
         size="sm"
       />
-      <span className="min-w-0 flex-1">
-        <span className="block truncate">{agentDisplayName(agent)}</span>
-        {agent.description ? (
-          <span className="block truncate text-xs text-muted-foreground">{agent.description}</span>
-        ) : null}
-        {(agent.employments ?? []).map((job) => (
-          <span key={job.orgId} className="block truncate text-xs text-muted-foreground">
-            {S.agent.employmentLine(job.orgName, job.title)}
-          </span>
-        ))}
-      </span>
+      {/* Each line is cut to the row; hovering the text shows all of it. */}
+      <Tip label={rowHint(agent)}>
+        <span className="min-w-0 flex-1">
+          <span className="block truncate">{agentDisplayName(agent)}</span>
+          {agent.description ? (
+            <span className="block truncate text-xs text-muted-foreground">
+              {agent.description}
+            </span>
+          ) : null}
+          {(agent.employments ?? []).map((job) => (
+            <span key={job.orgId} className="block truncate text-xs text-muted-foreground">
+              {S.agent.employmentLine(job.orgName, job.title)}
+            </span>
+          ))}
+        </span>
+      </Tip>
       <RowCount
         icon={BookOpenIcon}
         count={agent.skillCount}
@@ -148,6 +172,14 @@ export function AgentSelect({
           <CommandInput
             value={query}
             onValueChange={setQuery}
+            onKeyDown={(event) => {
+              // The first Escape clears the search; the next one closes the picker.
+              if (event.key === "Escape" && query !== "") {
+                event.preventDefault();
+                event.stopPropagation();
+                setQuery("");
+              }
+            }}
             placeholder={S.workbenches.searchAgents}
             aria-label={S.workbenches.searchAgents}
           />

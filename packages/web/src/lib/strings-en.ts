@@ -263,8 +263,11 @@ export const en: Strings = {
       "This machine is on a different version, so its conversations won't update by themselves. Click Restart server; if that doesn't help, click Reinstall.",
     agentsUnreachable: "That machine is not connected — use it from the Machines page",
     adminOnly: "Only an admin can manage machines.",
-    updateNotice: (count: number) =>
-      count === 1 ? "1 machine to update" : `${count} machines to update`,
+    /** The page notice over the machines that carry another build, naming them. */
+    updateNotice: (aliases: readonly string[]) =>
+      aliases.length === 1
+        ? `${aliases[0]} needs an update`
+        : `${aliases.length} machines to update: ${aliases.join(", ")}`,
     card: {
       local: "local",
       ssh: "ssh",
@@ -273,6 +276,8 @@ export const en: Strings = {
       syncConfig: "Sync config",
       delete: "Delete",
       more: "More actions",
+      /** A connected machine on another build than this server's (the update is in its sheet). */
+      updateNeeded: "Update needed",
       why: {
         stopped: "Server stopped",
         notConnected: "Not connected",
@@ -3117,6 +3122,9 @@ export const en: Strings = {
     queued: "Queued",
     once: "One-off",
     newSession: "New session",
+    /** A task row's labelled facts on the Agent's Schedule tab: its repeat period and the Session it posts into. */
+    periodFact: (period: string): string => `Every ${period}`,
+    targetFact: (sessionId: string): string => `Into ${sessionId}`,
     invalidFiles: "Files that failed to parse (skipped by the scheduler)",
     empty: "No scheduled tasks yet",
     enable: "Enable",

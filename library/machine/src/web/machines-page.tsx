@@ -499,7 +499,11 @@ export function MachinesPage() {
               <RefreshCwIcon />
               {/* On the first row beside its buttons: the kit's description spans under them. */}
               <AlertDescription className="col-[2/3] row-start-1 self-center">
-                {S.machines.updateNotice(notice.ids.length)}
+                {S.machines.updateNotice(
+                  notice.ids.map(
+                    (id) => state?.machines.find((machine) => machine.id === id)?.alias ?? id,
+                  ),
+                )}
               </AlertDescription>
               <AlertAction className="flex items-center gap-1">
                 <Button

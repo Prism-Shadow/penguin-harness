@@ -313,7 +313,11 @@ export const zh = {
     agentsUnreachable: "那台机器尚未连接——请在「机器管理」页面使用它",
     adminOnly: "只有管理员可以管理机器。",
     /** The notice under the title while machines carry another build; its action updates them all. */
-    updateNotice: (count: number) => `${count} 台机器待更新`,
+    /** The page notice over the machines that carry another build, naming them. */
+    updateNotice: (aliases: readonly string[]) =>
+      aliases.length === 1
+        ? `${aliases[0]} 需要更新`
+        : `${aliases.length} 台机器待更新：${aliases.join("、")}`,
     /** A machine's card (machine-card.tsx): the stats line and the quick buttons beside it. */
     card: {
       /** How this server reaches the machine; the dialog says it in full. */
@@ -327,6 +331,8 @@ export const zh = {
       delete: "删除",
       /** Names the menu of a machine's rarer actions (its row's, and the Machine sheet's). */
       more: "更多操作",
+      /** A connected machine on another build than this server's (the update is in its sheet). */
+      updateNeeded: "需要更新",
       /** Why Use waits, in the card's middle while no job moves there. */
       why: {
         stopped: "服务已停止",
@@ -3328,6 +3334,9 @@ export const zh = {
     queued: "排队中",
     once: "一次性",
     newSession: "新建会话",
+    /** A task row's labelled facts on the Agent's Schedule tab: its repeat period and the Session it posts into. */
+    periodFact: (period: string): string => `每 ${period}`,
+    targetFact: (sessionId: string): string => `发往 ${sessionId}`,
     invalidFiles: "解析失败的文件（已跳过调度）",
     empty: "尚未配置定时任务",
     enable: "启用",
