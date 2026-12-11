@@ -439,8 +439,13 @@ export class AttachmentTray {
       });
     } catch (err) {
       if (!this.#find(id) || abort.signal.aborted) return;
-      if (err instanceof StageError && err.kind === "unsupported") {
-        // A server without staging: the bytes go inline with the message, as they always did.
+      if (
+        err instanceof StageError &&
+        (err.kind === "unsupported" || err.code === "too_many_uploads")
+      ) {
+        // A server without staging, or one already holding this user's whole allowance (drafts
+        // left in closed tabs wait out their day there): the bytes go inline with the message,
+        // as they always did — a normalized image is small enough for that.
         this.#patch(id, { state: "ready", progress: 1 });
         return;
       }

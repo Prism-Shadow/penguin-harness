@@ -13,7 +13,8 @@
  *   inline.
  * Given an upload the server refuses as too large, then the tile stops on that reason; given a
  *   lost connection, the tile stops on it and a retry uploads it again.
- * Given a server without staging (an older machine), then the image is ready and goes inline.
+ * Given a server without staging (an older machine), or one already holding the user's whole
+ *   staging allowance, then the image is ready and goes inline.
  * Given an image the browser cannot decode, then its tile says so and nothing is uploaded.
  * Given a tile removed after its upload, then its staged copy is dropped on the server.
  */
@@ -247,6 +248,24 @@ describe("attachment tray", () => {
 
     expect(tray.getSnapshot().images[0]!.state).toBe("ready");
     expect(await tray.imageParts("old-machine")).toEqual([
+      { imageUrl: "data:image/jpeg;base64,bm9ybWFsaXplZA==" },
+    ]);
+  });
+
+  it("sends inline when the server already holds the user's whole staging allowance", async () => {
+    const fake = fakePorts();
+    const tray = new AttachmentTray(fake.ports);
+    tray.addImages([photo("one-too-many.jpg")], context().ctx);
+    await decodeAll(fake);
+    await flush();
+    fake.stages[0]!.done.reject(
+      new StageError("refused", "At most 100 attachments can wait", "too_many_uploads"),
+    );
+    await flush();
+
+    expect(tray.getSnapshot().images[0]!.state).toBe("ready");
+    expect(tray.failed).toBe(0);
+    expect(await tray.imageParts(null)).toEqual([
       { imageUrl: "data:image/jpeg;base64,bm9ybWFsaXplZA==" },
     ]);
   });
