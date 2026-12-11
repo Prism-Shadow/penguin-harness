@@ -10,15 +10,21 @@
  * Clicking column headers (`Status`, `Tokens`, `CPU`, `Memory`) sorts sessions; clicking a session
  * row navigates to `/chat/<sessionId>`; right-clicking (or Shift+F10 / the ContextMenu key / a
  * long press) opens the session context menu; clicking the process toggle expands or folds its
- * active tool calls and background commands. Drawn with the kit (`@prismshadow/penguin-kit`).
+ * active tool calls and background commands.
+ *
+ * Composition (the kit's dashboard block): PageHeader with a Segmented view switch, a row of
+ * outline Stats for the machine, and a Card per table: a Table with sortable heads, Status in the
+ * status column, ContextMenus on the rows, and a CardFooter for more idle sessions.
  */
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import {
-  Badge,
   Button,
   Card,
-  Collapsible,
-  CollapsibleContent,
+  CardContent,
+  CardDescription,
+  CardFooter,
+  CardHeader,
+  CardTitle,
   ContextMenu,
   ContextMenuContent,
   ContextMenuItem,
@@ -39,10 +45,22 @@ import {
   Segmented,
   SegmentedItem,
   Skeleton,
-  StatusIcon,
+  Spinner,
+  Stat,
+  StatDescription,
+  StatLabel,
+  StatValue,
+  Status,
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
   Tooltip,
   TooltipContent,
   TooltipTrigger,
+  Truncate,
   cn,
   toast,
 } from "@prismshadow/penguin-kit";
@@ -59,7 +77,6 @@ import {
   HashIcon,
   MessagesSquareIcon,
   RefreshCwIcon,
-  ServerIcon,
   TerminalIcon,
   Trash2Icon,
   UserIcon,
@@ -97,24 +114,6 @@ export interface SortState {
   key: SortKey;
   dir: SortDir;
 }
-
-/**
- * Shared row flex layout for the monitor table:
- * left side holds the hierarchy node (`min-w-48 flex-1`), right side holds the four fixed-width
- * metric columns (`[status, token, cpu, memory]`, `ml-auto shrink-0`) so every row aligns
- * vertically on both desktop and mobile viewports.
- */
-const TREE_ROW_CLASS =
-  "flex flex-wrap items-center justify-between gap-x-3 gap-y-1 px-3 py-2 text-xs";
-
-/** A row that answers the pointer: the hover fill steps one, nothing moves. */
-const ROW_HOVER = "transition-colors hover:bg-muted/60";
-
-const METRIC_ROW_CLASS = "ml-auto flex shrink-0 items-center gap-1.5 tabular-nums sm:gap-2";
-const COL_STATUS = "w-16 sm:w-20";
-const COL_TOKENS = "w-14 sm:w-20";
-const COL_CPU = "w-11 sm:w-14";
-const COL_MEMORY = "w-14 sm:w-16";
 
 /** What the page holds while it reads, and what it shows when the first read fails. */
 interface Loaded {
@@ -335,16 +334,27 @@ function useLongPressGuard() {
   };
 }
 
-/** The page's scroller and its column. */
-function PageFrame({ children }: { children: ReactNode }) {
-  return (
-    <div className="h-full overflow-y-auto p-4 md:p-6">
-      <div className="mx-auto max-w-6xl space-y-4">{children}</div>
-    </div>
-  );
+/** A session's or process's state, as the kit's Status reads it. */
+function runStatus(
+  status: TaskSessionInfo["status"] | TaskProcessInfo["status"],
+): "running" | "pending" | "idle" | "stopped" {
+  if (status === "running" || status === "compacting") return "running";
+  if (status === "pending") return "pending";
+  if (status === "exited") return "stopped";
+  return "idle";
 }
 
-/** The title row: the page's name, the "?" that says what it lists, and the view switcher. */
+/** The word for a state, in the Task Manager's own copy. */
+function statusWord(status: TaskSessionInfo["status"] | TaskProcessInfo["status"]): string {
+  const words = S.tasks;
+  if (status === "running") return words.running;
+  if (status === "compacting") return words.compacting;
+  if (status === "pending") return words.pending;
+  if (status === "exited") return words.exited;
+  return words.idle;
+}
+
+/** The page's title row: the name, the "?" that says what it lists, and the view switch. */
 function TasksHeader({
   viewMode,
   onViewMode,
@@ -356,19 +366,19 @@ function TasksHeader({
   return (
     <PageHeader>
       <PageHeaderContent>
-        <PageHeaderTitle className="flex items-center gap-1.5">
+        <PageHeaderTitle className="flex items-center gap-1">
           {words.title}
           {/* p4: InfoPopover */}
           <Popover>
             <PopoverTrigger
               openOnHover
-              delay={150}
+              delay={500}
               render={
                 <Button
                   variant="ghost"
                   size="icon-xs"
                   aria-label={words.moreInfo}
-                  className="rounded-full text-muted-foreground hover:text-foreground"
+                  className="text-muted-foreground"
                 />
               }
             >
@@ -380,6 +390,7 @@ function TasksHeader({
       </PageHeaderContent>
       <PageHeaderActions>
         <Segmented
+          size="sm"
           value={viewMode}
           onValueChange={(v) => onViewMode(v as ViewMode)}
           aria-label={words.viewLabel}
@@ -389,17 +400,6 @@ function TasksHeader({
         </Segmented>
       </PageHeaderActions>
     </PageHeader>
-  );
-}
-
-/** One figure of the machine strip: its name, the value, and an aside in parentheses. */
-function MachineFigure({ label, value, aside }: { label: string; value: string; aside?: string }) {
-  return (
-    <div className="flex items-baseline gap-1">
-      <span className="text-muted-foreground">{label}</span>
-      <span className="text-sm font-medium tabular-nums text-foreground">{value}</span>
-      {aside !== undefined && <span className="text-muted-foreground">({aside})</span>}
-    </div>
   );
 }
 
@@ -416,10 +416,13 @@ export function TaskManagerPage() {
   }, []);
 
   const header = <TasksHeader viewMode={viewMode} onViewMode={setViewMode} />;
+  // The dashboard block's frame: the page scrolls, and its rows answer the width it is given.
+  const frame =
+    "@container/main flex h-full flex-col gap-4 overflow-y-auto p-4 *:shrink-0 md:gap-6 lg:p-6";
 
   if (tree === null) {
     return (
-      <PageFrame>
+      <div className={frame}>
         {header}
         {error !== null ? (
           <Empty>
@@ -427,19 +430,24 @@ export function TaskManagerPage() {
               <EmptyTitle>{words.loadFailed(error)}</EmptyTitle>
             </EmptyHeader>
             <EmptyContent>
-              <Button size="sm" onClick={retry}>
+              <Button variant="outline" size="sm" onClick={retry}>
                 {words.retry}
               </Button>
             </EmptyContent>
           </Empty>
         ) : (
-          <div className="space-y-2" aria-busy>
+          <div className="flex flex-col gap-4" aria-busy>
             <span className="sr-only">{words.loading}</span>
-            <Skeleton className="h-12 w-full" />
-            <Skeleton className="h-32 w-full" />
+            <div className="grid grid-cols-2 gap-4 @4xl/main:grid-cols-4">
+              <Skeleton className="h-24" />
+              <Skeleton className="h-24" />
+              <Skeleton className="h-24" />
+              <Skeleton className="h-24" />
+            </div>
+            <Skeleton className="h-64" />
           </div>
         )}
-      </PageFrame>
+      </div>
     );
   }
 
@@ -452,41 +460,50 @@ export function TaskManagerPage() {
   const totalSessionCount = runningCount + idleTotal;
   const remainingIdleCount = Math.max(0, idleTotal - shownIdleCount);
   const canCollapseIdle = idleLimit > DEFAULT_IDLE_LIMIT && shownIdleCount > DEFAULT_IDLE_LIMIT;
-
   const appCount = tree.users.reduce((n, u) => n + u.apps.length, 0);
   const processCount = allShownSessions.reduce((n, s) => n + s.processes.length, 0);
 
+  const idleMore = (
+    <IdleMore
+      remainingIdleCount={remainingIdleCount}
+      canCollapseIdle={canCollapseIdle}
+      loadingMore={loadingMore}
+      onExpandIdle={expandIdle}
+      onCollapseIdle={collapseIdle}
+    />
+  );
+
   return (
-    <PageFrame>
+    <div className={frame}>
       {header}
-      <Card size="sm" className="px-3 py-2.5">
-        <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2 text-xs">
-          <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-            <ServerIcon aria-hidden className="size-3.5 shrink-0 text-muted-foreground" />
-            <span className="text-muted-foreground">{words.machine}</span>
-            <span className="font-mono text-sm font-medium text-foreground">{tree.machine}</span>
-            <span className="text-muted-foreground">
-              {words.machineSummary(tree.users.length, appCount)}
-            </span>
-          </div>
-          <div className="flex flex-wrap items-center gap-x-6 gap-y-1">
-            <MachineFigure
-              label={words.totalTokens}
-              value={formatTokens(tree.tokens.total)}
-              aside={words.requestCount(tree.tokens.requests)}
-            />
-            <MachineFigure
-              label={words.totalCost}
-              value={formatCost(tree.tokens.cost, words.unmeasured)}
-            />
-            <MachineFigure
-              label={words.sessionCount}
-              value={String(totalSessionCount)}
-              aside={words.processCount(processCount)}
-            />
-          </div>
-        </div>
-      </Card>
+      {/* The machine's readings, as the dashboard block's row of stats. */}
+      <div className="grid grid-cols-2 gap-4 @4xl/main:grid-cols-4">
+        <Stat variant="outline">
+          <StatLabel>{words.machine}</StatLabel>
+          <StatValue className="font-mono">{tree.machine}</StatValue>
+          <StatDescription>{words.machineSummary(tree.users.length, appCount)}</StatDescription>
+        </Stat>
+        <Stat variant="outline">
+          <StatLabel>{words.totalTokens}</StatLabel>
+          <StatValue className="tabular-nums">{formatTokens(tree.tokens.total)}</StatValue>
+          <StatDescription>{words.requestCount(tree.tokens.requests)}</StatDescription>
+        </Stat>
+        <Stat variant="outline">
+          <StatLabel>{words.totalCost}</StatLabel>
+          <StatValue className="tabular-nums">
+            {formatCost(tree.tokens.cost, words.unmeasured)}
+          </StatValue>
+        </Stat>
+        <Stat variant="outline">
+          <StatLabel>{words.sessionCount}</StatLabel>
+          <StatValue className="tabular-nums">{totalSessionCount}</StatValue>
+          <StatDescription className="flex flex-col gap-1">
+            <span>{words.sessionBreakdown(runningCount, shownIdleCount, idleTotal)}</span>
+            <span>{words.processCount(processCount)}</span>
+          </StatDescription>
+        </Stat>
+      </div>
+
       {allShownSessions.length === 0 ? (
         <Empty>
           <EmptyHeader>
@@ -495,381 +512,199 @@ export function TaskManagerPage() {
           </EmptyHeader>
         </Empty>
       ) : viewMode === "flat" ? (
-        <FlatSessionTable
-          sessions={allShownSessions}
-          runningCount={runningCount}
-          shownIdleCount={shownIdleCount}
-          idleTotal={idleTotal}
-          sort={sort}
-          onSort={handleSort}
-          remainingIdleCount={remainingIdleCount}
-          canCollapseIdle={canCollapseIdle}
-          loadingMore={loadingMore}
-          onExpandIdle={expandIdle}
-          onCollapseIdle={collapseIdle}
-          onRefresh={retry}
-        />
+        // The Sessions stat above already counts them, so the table's card has no header.
+        <Card>
+          <CardContent>
+            <Table className="min-w-[640px]">
+              <SessionTableHeader sort={sort} onSort={handleSort} />
+              <TableBody>
+                {allShownSessions.map((session) => (
+                  <SessionRows key={session.sessionId} session={session} onRefresh={retry} />
+                ))}
+              </TableBody>
+            </Table>
+          </CardContent>
+          {idleMore}
+        </Card>
       ) : (
-        <div className="space-y-4">
-          {tree.users.map((user, index) => (
-            <UserSection
-              key={user.userId}
-              machine={tree.machine}
-              user={user}
-              sort={sort}
-              onSort={handleSort}
-              remainingIdleCount={index === tree.users.length - 1 ? remainingIdleCount : 0}
-              canCollapseIdle={index === tree.users.length - 1 ? canCollapseIdle : false}
-              loadingMore={loadingMore}
-              onExpandIdle={expandIdle}
-              onCollapseIdle={collapseIdle}
-              onRefresh={retry}
-            />
-          ))}
-        </div>
+        tree.users.map((user, index) => (
+          <UserCard
+            key={user.userId}
+            machine={tree.machine}
+            user={user}
+            sort={sort}
+            onSort={handleSort}
+            onRefresh={retry}
+            footer={index === tree.users.length - 1 ? idleMore : null}
+          />
+        ))
       )}
-    </PageFrame>
-  );
-}
-
-/**
- * Clickable metric column headers (`Status`, `Tokens`, `CPU`, `Memory`) shared by the flat and
- * tree tables. Each button keeps the exact column width class so header and body cells stay
- * right-aligned across desktop and mobile viewports.
- */
-function MetricSortHeaders({ sort, onSort }: { sort: SortState; onSort: (key: SortKey) => void }) {
-  const words = S.tasks;
-  const cols: readonly { key: SortKey; label: string; width: string }[] = [
-    { key: "status", label: words.colStatus, width: COL_STATUS },
-    { key: "tokens", label: words.colTokens, width: COL_TOKENS },
-    { key: "cpu", label: words.colCpu, width: COL_CPU },
-    { key: "memory", label: words.colMemory, width: COL_MEMORY },
-  ];
-  return (
-    <div className={METRIC_ROW_CLASS}>
-      {cols.map((col) => {
-        const active = sort.key === col.key;
-        const ariaSort = active ? (sort.dir === "desc" ? "descending" : "ascending") : "none";
-        const Arrow = sort.dir === "desc" ? ArrowDownIcon : ArrowUpIcon;
-        return (
-          <button
-            key={col.key}
-            type="button"
-            data-testid={`sort-${col.key}`}
-            aria-sort={ariaSort}
-            onClick={() => onSort(col.key)}
-            className={cn(
-              col.width,
-              "inline-flex select-none items-center justify-end gap-1 rounded-sm text-end transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-              active ? "font-medium text-foreground" : "text-muted-foreground",
-            )}
-          >
-            <span className="truncate">{col.label}</span>
-            {active && <Arrow aria-hidden className="size-3 shrink-0" />}
-          </button>
-        );
-      })}
     </div>
   );
 }
 
-/** The chevron of a fold: points right when shut, down when open. */
-function FoldChevron({ open, className }: { open: boolean; className?: string }) {
+/**
+ * The session table's head: the session column, then the four sortable figures. A sortable head
+ * is a ghost button inside the header cell, which carries `aria-sort`.
+ */
+function SessionTableHeader({ sort, onSort }: { sort: SortState; onSort: (key: SortKey) => void }) {
+  const words = S.tasks;
+  const cols: readonly { key: SortKey; label: string; className: string }[] = [
+    { key: "status", label: words.colStatus, className: "w-28" },
+    { key: "tokens", label: words.colTokens, className: "w-24 text-end" },
+    { key: "cpu", label: words.colCpu, className: "w-20 text-end" },
+    { key: "memory", label: words.colMemory, className: "w-24 text-end" },
+  ];
   return (
-    <ChevronRightIcon
-      aria-hidden
-      className={cn("size-3.5 shrink-0", open && "rotate-90", className)}
-    />
+    <TableHeader>
+      <TableRow>
+        <TableHead>{words.sessionCount}</TableHead>
+        {cols.map((col) => {
+          const active = sort.key === col.key;
+          const Arrow = sort.dir === "desc" ? ArrowDownIcon : ArrowUpIcon;
+          return (
+            <TableHead
+              key={col.key}
+              className={col.className}
+              aria-sort={active ? (sort.dir === "desc" ? "descending" : "ascending") : "none"}
+            >
+              <Button
+                variant="ghost"
+                size="xs"
+                data-testid={`sort-${col.key}`}
+                onClick={() => onSort(col.key)}
+                className={cn("-mx-2", active ? "text-foreground" : "text-muted-foreground")}
+              >
+                {col.label}
+                {active && <Arrow data-icon="inline-end" />}
+              </Button>
+            </TableHead>
+          );
+        })}
+      </TableRow>
+    </TableHeader>
   );
 }
 
-/**
- * Trailing clickable row inside the session list for expanding or collapsing additional idle
- * sessions.
- */
-function IdleMoreRow({
+/** The card footer that loads more idle sessions, or puts the extra ones away again. */
+function IdleMore({
   remainingIdleCount,
   canCollapseIdle,
   loadingMore,
   onExpandIdle,
   onCollapseIdle,
-  flat,
 }: {
   remainingIdleCount: number;
   canCollapseIdle: boolean;
   loadingMore: boolean;
   onExpandIdle: () => void;
   onCollapseIdle: () => void;
-  flat?: boolean;
 }) {
   const words = S.tasks;
   if (remainingIdleCount <= 0 && !canCollapseIdle) return null;
-  const indentClass = flat ? "pl-3" : "pl-6";
-
-  if (remainingIdleCount > 0) {
-    return (
-      <div className={cn("flex items-center justify-between", ROW_HOVER)}>
-        <button
-          type="button"
+  return (
+    <CardFooter className="flex flex-wrap gap-2">
+      {remainingIdleCount > 0 && (
+        <Button
+          variant="outline"
+          size="sm"
           data-testid="expand-idle-sessions"
           disabled={loadingMore}
           onClick={onExpandIdle}
-          className={cn(
-            "flex min-w-0 flex-1 items-center gap-2 py-2 pr-3 text-start text-xs font-medium text-muted-foreground transition-colors hover:text-foreground disabled:opacity-50",
-            indentClass,
-          )}
         >
-          <span aria-hidden className="flex size-6 shrink-0 items-center justify-center">
-            <FoldChevron open />
-          </span>
-          <span className="truncate">{words.showMoreIdle(remainingIdleCount)}</span>
-        </button>
-        {canCollapseIdle && (
-          <Button
-            variant="ghost"
-            size="xs"
-            data-testid="collapse-idle-sessions"
-            disabled={loadingMore}
-            onClick={onCollapseIdle}
-            className="mr-2 text-muted-foreground"
-          >
-            {words.showLessIdle}
-          </Button>
-        )}
-      </div>
-    );
-  }
-
-  return (
-    <button
-      type="button"
-      data-testid="collapse-idle-sessions"
-      disabled={loadingMore}
-      onClick={onCollapseIdle}
-      className={cn(
-        "flex w-full items-center gap-2 py-2 pr-3 text-start text-xs font-medium text-muted-foreground hover:text-foreground disabled:opacity-50",
-        ROW_HOVER,
-        indentClass,
+          {loadingMore && <Spinner />}
+          {words.showMoreIdle(remainingIdleCount)}
+        </Button>
       )}
-    >
-      <span aria-hidden className="flex size-6 shrink-0 items-center justify-center">
-        <FoldChevron open className="rotate-[270deg]" />
-      </span>
-      <span className="truncate">{words.showLessIdle}</span>
-    </button>
-  );
-}
-
-/** A table's head row: what it lists on the left, the sort headers on the right. */
-function TableHeadRow({
-  children,
-  sort,
-  onSort,
-}: {
-  children: ReactNode;
-  sort: SortState;
-  onSort: (key: SortKey) => void;
-}) {
-  return (
-    <div data-slot="head" className={cn(TREE_ROW_CLASS, "border-b bg-muted/50")}>
-      <div className="flex min-w-48 flex-1 flex-wrap items-center gap-2">{children}</div>
-      <MetricSortHeaders sort={sort} onSort={onSort} />
-    </div>
+      {canCollapseIdle && (
+        <Button
+          variant="ghost"
+          size="sm"
+          data-testid="collapse-idle-sessions"
+          disabled={loadingMore}
+          onClick={onCollapseIdle}
+        >
+          {words.showLessIdle}
+        </Button>
+      )}
+    </CardFooter>
   );
 }
 
 /**
- * Default flat view: one monitor table with running/compacting sessions at the top, followed by
- * the loaded slice of most recent idle sessions and an inline clickable trailing row for loading
- * more idle sessions.
+ * One `machine > user` card of the tree view: its apps and its direct sessions, each a group row
+ * that folds the sessions under it.
  */
-function FlatSessionTable({
-  sessions,
-  runningCount,
-  shownIdleCount,
-  idleTotal,
-  sort,
-  onSort,
-  remainingIdleCount,
-  canCollapseIdle,
-  loadingMore,
-  onExpandIdle,
-  onCollapseIdle,
-  onRefresh,
-}: {
-  sessions: readonly TaskSessionInfo[];
-  runningCount: number;
-  shownIdleCount: number;
-  idleTotal: number;
-  sort: SortState;
-  onSort: (key: SortKey) => void;
-  remainingIdleCount: number;
-  canCollapseIdle: boolean;
-  loadingMore: boolean;
-  onExpandIdle: () => void;
-  onCollapseIdle: () => void;
-  onRefresh: () => void;
-}) {
-  const words = S.tasks;
-  return (
-    <section>
-      <Card className="gap-0 overflow-hidden py-0">
-        <TableHeadRow sort={sort} onSort={onSort}>
-          <MessagesSquareIcon aria-hidden className="size-3.5 shrink-0 text-muted-foreground" />
-          <span className="font-medium text-foreground">{words.sessionCount}</span>
-          <span className="tabular-nums text-muted-foreground">
-            ({words.sessionBreakdown(runningCount, shownIdleCount, idleTotal)})
-          </span>
-        </TableHeadRow>
-        <div className="divide-y">
-          {sessions.map((session) => (
-            <SessionRow key={session.sessionId} session={session} flat onRefresh={onRefresh} />
-          ))}
-          <IdleMoreRow
-            remainingIdleCount={remainingIdleCount}
-            canCollapseIdle={canCollapseIdle}
-            loadingMore={loadingMore}
-            onExpandIdle={onExpandIdle}
-            onCollapseIdle={onCollapseIdle}
-            flat
-          />
-        </div>
-      </Card>
-    </section>
-  );
-}
-
-/**
- * One `machine > user` tree table: its header row aligns the four `[status, token, cpu, memory]`
- * columns above the user's apps and direct sessions.
- */
-function UserSection({
+function UserCard({
   machine,
   user,
   sort,
   onSort,
-  remainingIdleCount,
-  canCollapseIdle,
-  loadingMore,
-  onExpandIdle,
-  onCollapseIdle,
   onRefresh,
+  footer,
 }: {
   machine: string;
   user: TaskUserInfo;
   sort: SortState;
   onSort: (key: SortKey) => void;
-  remainingIdleCount: number;
-  canCollapseIdle: boolean;
-  loadingMore: boolean;
-  onExpandIdle: () => void;
-  onCollapseIdle: () => void;
   onRefresh: () => void;
+  footer: ReactNode;
 }) {
   const words = S.tasks;
   const sessionCount =
     user.apps.reduce((n, app) => n + app.sessions.length, 0) + user.sessions.length;
+  const sorted = (sessions: readonly TaskSessionInfo[]) =>
+    [...sessions].sort((a, b) => compareSessionsBySort(a, b, sort));
   return (
-    <section>
-      <Card className="gap-0 overflow-hidden py-0">
-        <TableHeadRow sort={sort} onSort={onSort}>
-          <UserIcon aria-hidden className="size-3.5 shrink-0 text-muted-foreground" />
-          <span className="font-mono text-muted-foreground">{machine}</span>
-          <span aria-hidden className="text-muted-foreground">
-            &gt;
-          </span>
-          <span className="font-mono font-medium text-foreground">{user.userId}</span>
-          <span className="tabular-nums text-muted-foreground">
-            ({words.userSessions(sessionCount)})
-          </span>
-        </TableHeadRow>
-        <div className="divide-y">
-          {user.apps.map((app) => (
-            <AppGroup
-              key={`${app.projectId}/${app.agentId}/${app.pageId}`}
-              app={app}
-              sort={sort}
-              onRefresh={onRefresh}
-            />
-          ))}
-          {user.sessions.length > 0 && (
-            <DirectSessionsGroup sessions={user.sessions} sort={sort} onRefresh={onRefresh} />
-          )}
-          <IdleMoreRow
-            remainingIdleCount={remainingIdleCount}
-            canCollapseIdle={canCollapseIdle}
-            loadingMore={loadingMore}
-            onExpandIdle={onExpandIdle}
-            onCollapseIdle={onCollapseIdle}
-          />
-        </div>
-      </Card>
-    </section>
+    <Card>
+      <CardHeader>
+        <CardTitle className="flex items-center gap-2">
+          <UserIcon className="size-4 text-muted-foreground" />
+          <span className="font-mono">{user.userId}</span>
+        </CardTitle>
+        <CardDescription className="flex flex-wrap gap-x-3">
+          <span className="font-mono">{machine}</span>
+          <span>{words.userSessions(sessionCount)}</span>
+        </CardDescription>
+      </CardHeader>
+      <CardContent>
+        <Table className="min-w-[640px]">
+          <SessionTableHeader sort={sort} onSort={onSort} />
+          <TableBody>
+            {user.apps.map((app) => (
+              <SessionGroup
+                key={`${app.projectId}/${app.agentId}/${app.pageId}`}
+                icon={AppWindowIcon}
+                title={app.workbenchName}
+                meta={words.appMeta(app.projectName ?? app.projectId, app.agentName)}
+                tokens={app.tokens}
+                sessions={sorted(app.sessions)}
+                onRefresh={onRefresh}
+              />
+            ))}
+            {user.sessions.length > 0 && (
+              <SessionGroup
+                icon={MessagesSquareIcon}
+                title={words.directSessions}
+                tokens={sumSessionTokens(user.sessions)}
+                sessions={sorted(user.sessions)}
+                onRefresh={onRefresh}
+              />
+            )}
+          </TableBody>
+        </Table>
+      </CardContent>
+      {footer}
+    </Card>
   );
 }
 
-/** Level 2 (`app`): one workbench page and the Sessions it opened. */
-function AppGroup({
-  app,
-  sort,
-  onRefresh,
-}: {
-  app: TaskAppInfo;
-  sort: SortState;
-  onRefresh: () => void;
-}) {
-  const words = S.tasks;
-  const resources = sumSessionResources(app.sessions);
-  const sortedSessions = [...app.sessions].sort((a, b) => compareSessionsBySort(a, b, sort));
-  return (
-    <SessionGroup
-      icon={AppWindowIcon}
-      title={app.workbenchName}
-      meta={words.appMeta(app.projectName ?? app.projectId, app.agentName)}
-      tokens={app.tokens}
-      cpu={resources.cpu}
-      memory={resources.memory}
-      sessions={sortedSessions}
-      onRefresh={onRefresh}
-    />
-  );
-}
-
-/** Level 2 (`app` sibling): Sessions under a user that no workbench page opened. */
-function DirectSessionsGroup({
-  sessions,
-  sort,
-  onRefresh,
-}: {
-  sessions: readonly TaskSessionInfo[];
-  sort: SortState;
-  onRefresh: () => void;
-}) {
-  const words = S.tasks;
-  const tokens = sumSessionTokens(sessions);
-  const resources = sumSessionResources(sessions);
-  const sortedSessions = [...sessions].sort((a, b) => compareSessionsBySort(a, b, sort));
-  return (
-    <SessionGroup
-      icon={MessagesSquareIcon}
-      title={words.directSessions}
-      tokens={tokens}
-      cpu={resources.cpu}
-      memory={resources.memory}
-      sessions={sortedSessions}
-      onRefresh={onRefresh}
-    />
-  );
-}
-
-/** Shared collapsible level-2 group row + folded session list. */
+/** A group row (an app, or the direct sessions) and, while open, the sessions under it. */
 function SessionGroup({
   icon: Icon,
   title,
   meta,
   tokens,
-  cpu,
-  memory,
   sessions,
   onRefresh,
 }: {
@@ -877,137 +712,66 @@ function SessionGroup({
   title: string;
   meta?: string;
   tokens: TaskTokens;
-  cpu: number | null;
-  memory: number | null;
   sessions: readonly TaskSessionInfo[];
   onRefresh: () => void;
 }) {
   const [open, setOpen] = useState(true);
   const words = S.tasks;
+  const resources = sumSessionResources(sessions);
   return (
-    <Collapsible open={open} onOpenChange={setOpen}>
-      <button
-        type="button"
-        aria-expanded={open}
-        onClick={() => setOpen((prev) => !prev)}
-        className={cn(TREE_ROW_CLASS, ROW_HOVER, "w-full text-start")}
-      >
-        <div className="flex min-w-48 flex-1 items-center gap-2 pl-3">
-          <FoldChevron open={open} className="text-muted-foreground" />
-          <Icon aria-hidden className="size-3.5 shrink-0 text-muted-foreground" />
-          <span className="truncate font-medium text-foreground">{title}</span>
-          {meta !== undefined && (
-            <span className="min-w-0 truncate text-muted-foreground">{meta}</span>
-          )}
-        </div>
-        <div className={METRIC_ROW_CLASS}>
-          <span className={cn(COL_STATUS, "text-end text-muted-foreground")}>
-            {words.userSessions(sessions.length)}
-          </span>
-          <span className={cn(COL_TOKENS, "text-end text-muted-foreground")}>
-            {formatTokens(tokens.total)}
-          </span>
-          <span className={cn(COL_CPU, "text-end text-muted-foreground")}>
-            {formatCpu(cpu, words.unmeasured)}
-          </span>
-          <span className={cn(COL_MEMORY, "text-end text-muted-foreground")}>
-            {formatMemory(memory, formatBytes, words.unmeasured)}
-          </span>
-        </div>
-      </button>
-      <CollapsibleContent className="divide-y border-t">
-        {sessions.map((session) => (
-          <SessionRow key={session.sessionId} session={session} onRefresh={onRefresh} />
+    <>
+      <TableRow className="bg-muted/50 hover:bg-muted/50">
+        <TableCell>
+          <Button
+            variant="ghost"
+            size="sm"
+            aria-expanded={open}
+            onClick={() => setOpen((prev) => !prev)}
+            className="-mx-2 max-w-full"
+          >
+            <ChevronRightIcon
+              data-icon="inline-start"
+              className={cn("text-muted-foreground", open && "rotate-90")}
+            />
+            <Icon className="text-muted-foreground" />
+            <span className="truncate font-medium">{title}</span>
+            {meta !== undefined && (
+              <span className="truncate font-normal text-muted-foreground">{meta}</span>
+            )}
+          </Button>
+        </TableCell>
+        <TableCell className="text-muted-foreground">
+          {words.userSessions(sessions.length)}
+        </TableCell>
+        <TableCell className="text-end tabular-nums">{formatTokens(tokens.total)}</TableCell>
+        <TableCell className="text-end tabular-nums text-muted-foreground">
+          {formatCpu(resources.cpu, words.unmeasured)}
+        </TableCell>
+        <TableCell className="text-end tabular-nums text-muted-foreground">
+          {formatMemory(resources.memory, formatBytes, words.unmeasured)}
+        </TableCell>
+      </TableRow>
+      {open &&
+        sessions.map((session) => (
+          <SessionRows key={session.sessionId} session={session} onRefresh={onRefresh} />
         ))}
-      </CollapsibleContent>
-    </Collapsible>
+    </>
   );
 }
 
 /**
- * A status as the row's mark and its word in the status column. Running is quiet (an outline
- * badge beside the spinner); what waits takes the warning tint; what is done or idle recedes.
+ * One session's row and, while unfolded, its processes' rows.
+ * - Clicking the row (or its title, from the keyboard) opens `/chat/<sessionId>`.
+ * - Right-click, Shift+F10, the ContextMenu key or a long press opens the session's menu.
+ * - A session with processes leads with a toggle that folds them in and out.
  */
-function statusOf(
-  status: TaskSessionInfo["status"] | TaskProcessInfo["status"],
-  words: typeof S.tasks,
-): {
-  text: string;
-  icon: "running" | "pending" | "idle";
-  badge: "outline" | "warning" | "ghost";
-} {
-  if (status === "running") return { text: words.running, icon: "running", badge: "outline" };
-  if (status === "compacting") return { text: words.compacting, icon: "pending", badge: "warning" };
-  if (status === "pending") return { text: words.pending, icon: "pending", badge: "warning" };
-  return {
-    text: status === "exited" ? words.exited : words.idle,
-    icon: "idle",
-    badge: "ghost",
-  };
-}
-
-/** The four metric cells of a row. */
-function MetricCells({
-  status,
-  tokens,
-  cpu,
-  memory,
-  strongTokens = false,
-}: {
-  status: ReturnType<typeof statusOf>;
-  tokens: string;
-  cpu: number | null;
-  memory: number | null;
-  strongTokens?: boolean;
-}) {
-  const words = S.tasks;
-  return (
-    <div className={METRIC_ROW_CLASS}>
-      <span className={cn("flex justify-end", COL_STATUS)}>
-        <Badge variant={status.badge}>{status.text}</Badge>
-      </span>
-      <span
-        className={cn(
-          COL_TOKENS,
-          "text-end",
-          strongTokens ? "font-medium text-foreground" : "text-muted-foreground",
-        )}
-      >
-        {tokens}
-      </span>
-      <span className={cn(COL_CPU, "text-end text-muted-foreground")}>
-        {formatCpu(cpu, words.unmeasured)}
-      </span>
-      <span className={cn(COL_MEMORY, "text-end text-muted-foreground")}>
-        {formatMemory(memory, formatBytes, words.unmeasured)}
-      </span>
-    </div>
-  );
-}
-
-/**
- * One session row (`hash title ... Agent (source ...)` on the left, `[status token cpu memory]` on
- * the right):
- * - Single-clicking the row navigates to `/chat/<sessionId>`.
- * - Right-clicking, Shift+F10, the ContextMenu key or a touch long press opens the session menu.
- * - When the session has active processes, the leading chevron button toggles the process fold.
- */
-function SessionRow({
-  session,
-  flat,
-  onRefresh,
-}: {
-  session: TaskSessionInfo;
-  flat?: boolean;
-  onRefresh: () => void;
-}) {
+function SessionRows({ session, onRefresh }: { session: TaskSessionInfo; onRefresh: () => void }) {
   const [open, setOpen] = useState(false);
   const longPress = useLongPressGuard();
   const words = S.tasks;
   const hasProcesses = session.processes.length > 0;
   const sessionTitle = session.title ?? words.untitledSession;
   const sessionPath = `/chat/${encodeURIComponent(session.sessionId)}`;
-  const status = statusOf(session.status, words);
 
   const toggleProcesses = () => {
     setOpen((prev) => {
@@ -1015,10 +779,6 @@ function SessionRow({
       if (next) onRefresh();
       return next;
     });
-  };
-
-  const openSession = () => {
-    navigate(sessionPath);
   };
 
   const handleKillSession = () => {
@@ -1033,70 +793,79 @@ function SessionRow({
   };
 
   return (
-    <div>
+    <>
       <ContextMenu onOpenChange={longPress.onOpenChange}>
         <ContextMenuTrigger
-          aria-label={sessionTitle}
-          className={cn("flex items-center text-xs", ROW_HOVER, flat ? "pl-3" : "pl-6")}
+          render={<TableRow />}
+          data-session-id={session.sessionId}
+          className="cursor-pointer"
+          onClick={() => {
+            if (longPress.consumed()) return;
+            navigate(sessionPath);
+          }}
         >
-          {hasProcesses ? (
-            <Tooltip>
-              <TooltipTrigger
-                render={
-                  <Button
-                    variant="ghost"
-                    size="icon-xs"
-                    data-testid="toggle-session-processes"
-                    aria-expanded={open}
-                    aria-label={words.toggleProcesses}
-                    onClick={toggleProcesses}
-                    className="mr-1 text-muted-foreground"
-                  />
-                }
-              >
-                <FoldChevron open={open} />
-              </TooltipTrigger>
-              <TooltipContent>{words.toggleProcesses}</TooltipContent>
-            </Tooltip>
-          ) : (
-            <span aria-hidden className="mr-1 size-6 shrink-0" />
-          )}
-          <button
-            type="button"
-            data-testid="task-session-row"
-            data-session-id={session.sessionId}
-            onClick={() => {
-              if (longPress.consumed()) return;
-              openSession();
-            }}
-            className="flex min-w-0 flex-1 flex-wrap items-center justify-between gap-x-3 gap-y-1 rounded-sm py-2 pr-3 text-start focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
-          >
-            <div className="flex min-w-48 flex-1 flex-wrap items-center gap-x-2 gap-y-1">
-              <StatusIcon status={status.icon} className="size-3.5 text-muted-foreground" />
-              <span className="shrink-0 font-mono text-muted-foreground">
-                {shortSessionId(session.sessionId)}
-              </span>
-              <span className="truncate text-sm font-medium text-foreground">{sessionTitle}</span>
-              <span className="truncate text-muted-foreground">
-                {`${session.agentName} (${words.sourceLabel(session.source)})`}
-              </span>
-              {hasProcesses && (
-                <span className="shrink-0 tabular-nums text-muted-foreground">
-                  [{words.processCount(session.processes.length)}]
-                </span>
+          <TableCell>
+            <div className="flex min-w-0 items-start gap-2">
+              {hasProcesses ? (
+                <Tooltip>
+                  <TooltipTrigger
+                    render={
+                      <Button
+                        variant="ghost"
+                        size="icon-xs"
+                        data-testid="toggle-session-processes"
+                        aria-expanded={open}
+                        aria-label={words.toggleProcesses}
+                        onClick={(event) => {
+                          event.stopPropagation();
+                          toggleProcesses();
+                        }}
+                        className="text-muted-foreground"
+                      />
+                    }
+                  >
+                    <ChevronRightIcon className={cn(open && "rotate-90")} />
+                  </TooltipTrigger>
+                  <TooltipContent>{words.toggleProcesses}</TooltipContent>
+                </Tooltip>
+              ) : (
+                <span aria-hidden className="size-6 shrink-0" />
               )}
+              <div className="flex min-w-0 flex-col gap-1">
+                {/* The row's keyboard handle: Enter opens the session (its click reaches the
+                    row), Shift+F10 opens the menu. */}
+                <Button
+                  variant="link"
+                  data-testid="task-session-row"
+                  className="h-auto justify-start p-0 font-medium text-foreground"
+                >
+                  <Truncate>{sessionTitle}</Truncate>
+                </Button>
+                <span className="flex min-w-0 flex-wrap gap-x-3 text-xs text-muted-foreground">
+                  <span className="font-mono">{shortSessionId(session.sessionId)}</span>
+                  <span className="truncate">
+                    {session.agentName} ({words.sourceLabel(session.source)})
+                  </span>
+                  {hasProcesses && <span>{words.processCount(session.processes.length)}</span>}
+                </span>
+              </div>
             </div>
-            <MetricCells
-              status={status}
-              tokens={formatTokens(session.tokens.total)}
-              cpu={session.cpu}
-              memory={session.memory}
-              strongTokens
-            />
-          </button>
+          </TableCell>
+          <TableCell>
+            <Status status={runStatus(session.status)}>{statusWord(session.status)}</Status>
+          </TableCell>
+          <TableCell className="text-end font-medium tabular-nums">
+            {formatTokens(session.tokens.total)}
+          </TableCell>
+          <TableCell className="text-end tabular-nums text-muted-foreground">
+            {formatCpu(session.cpu, words.unmeasured)}
+          </TableCell>
+          <TableCell className="text-end tabular-nums text-muted-foreground">
+            {formatMemory(session.memory, formatBytes, words.unmeasured)}
+          </TableCell>
         </ContextMenuTrigger>
         <ContextMenuContent>
-          <ContextMenuItem onClick={openSession}>
+          <ContextMenuItem onClick={() => navigate(sessionPath)}>
             <MessagesSquareIcon />
             {words.openSession}
           </ContextMenuItem>
@@ -1128,19 +897,16 @@ function SessionRow({
           </ContextMenuItem>
         </ContextMenuContent>
       </ContextMenu>
-      <Collapsible open={open && hasProcesses}>
-        <CollapsibleContent className="divide-y border-t bg-muted/40">
-          {session.processes.map((process) => (
-            <ProcessRow
-              key={process.id}
-              sessionId={session.sessionId}
-              process={process}
-              onRefresh={onRefresh}
-            />
-          ))}
-        </CollapsibleContent>
-      </Collapsible>
-    </div>
+      {open &&
+        session.processes.map((process) => (
+          <ProcessRow
+            key={process.id}
+            sessionId={session.sessionId}
+            process={process}
+            onRefresh={onRefresh}
+          />
+        ))}
+    </>
   );
 }
 
@@ -1179,7 +945,11 @@ function formatProcessDisplay(
   return { label, code: process.name };
 }
 
-/** Level 4 (`process [status token cpu memory]`), aligned to the same 4 metric columns. */
+/**
+ * One process under its session: what it is, its command (cut to one line, the whole of it a
+ * hover away), and its figures in the session table's columns. A sub-agent's process opens that
+ * sub-agent's session; every process has a menu of signals and copies.
+ */
 function ProcessRow({
   sessionId,
   process,
@@ -1191,7 +961,6 @@ function ProcessRow({
 }) {
   const words = S.tasks;
   const longPress = useLongPressGuard();
-  const status = statusOf(process.status, words);
   const display = formatProcessDisplay(process, words);
   const fullTitle =
     display.subtitle !== undefined ? `${display.code} — ${display.subtitle}` : display.code;
@@ -1203,12 +972,6 @@ function ProcessRow({
       : null;
   const subagentSessionPath =
     subagentSessionId !== null ? `/chat/${encodeURIComponent(subagentSessionId)}` : null;
-
-  const openSubagentSession = () => {
-    if (subagentSessionPath !== null) {
-      navigate(subagentSessionPath);
-    }
-  };
 
   const sendSignal = (signal: TaskProcessSignal, isRemoveExited = false) => {
     signalTaskProcess(sessionId, process.id, signal)
@@ -1226,89 +989,76 @@ function ProcessRow({
   return (
     <ContextMenu onOpenChange={longPress.onOpenChange}>
       <ContextMenuTrigger
+        render={<TableRow />}
+        // A process row is a stop of its own, so its menu opens from the keyboard (Shift+F10).
         tabIndex={0}
-        role={subagentSessionId !== null ? "button" : undefined}
         aria-label={fullTitle}
+        data-testid="task-process-row"
+        data-process-id={process.id}
+        data-subagent-session-id={subagentSessionId ?? undefined}
+        className={cn("bg-muted/30", subagentSessionPath !== null && "cursor-pointer")}
         onClick={
-          subagentSessionId !== null
+          subagentSessionPath !== null
             ? () => {
                 if (longPress.consumed()) return;
-                openSubagentSession();
+                navigate(subagentSessionPath);
               }
             : undefined
         }
         onKeyDown={
-          subagentSessionId !== null
+          subagentSessionPath !== null
             ? (e) => {
-                if (e.key === "Enter" || e.key === " ") {
+                if (e.target === e.currentTarget && (e.key === "Enter" || e.key === " ")) {
                   e.preventDefault();
-                  openSubagentSession();
+                  navigate(subagentSessionPath);
                 }
               }
             : undefined
         }
-        className={cn(
-          TREE_ROW_CLASS,
-          ROW_HOVER,
-          "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
-        )}
-        data-testid="task-process-row"
-        data-process-id={process.id}
-        data-subagent-session-id={subagentSessionId ?? undefined}
       >
-        <div className="flex min-w-48 flex-1 items-center gap-2 pl-6">
-          <StatusIcon status={status.icon} className="size-3 text-muted-foreground" />
-          <span className="shrink-0 font-medium text-muted-foreground">{display.label}</span>
-          {subagentSessionId !== null && (
-            <span className="shrink-0 font-mono text-muted-foreground">
-              {shortSessionId(subagentSessionId)}
-            </span>
-          )}
-          {/* The command and its description are cut to one line; the full text is a hover away. */}
-          <Tooltip>
-            <TooltipTrigger
-              render={
-                <span
-                  className={cn(
-                    "flex min-w-0 items-center gap-2",
-                    display.subtitle !== undefined ? "flex-1" : "flex-1",
-                  )}
-                />
-              }
-            >
-              <code
-                className={cn(
-                  "min-w-0 truncate font-mono text-foreground",
-                  display.subtitle !== undefined ? "max-w-48 sm:max-w-xs" : "flex-1",
+        <TableCell>
+          <div className="flex min-w-0 items-center gap-2 ps-8 text-xs">
+            <span className="shrink-0 font-medium text-muted-foreground">{display.label}</span>
+            {subagentSessionId !== null && (
+              <span className="shrink-0 font-mono text-muted-foreground">
+                {shortSessionId(subagentSessionId)}
+              </span>
+            )}
+            <Tooltip>
+              <TooltipTrigger render={<span className="flex min-w-0 flex-1 items-center gap-2" />}>
+                <code className="min-w-0 truncate font-mono text-foreground">{display.code}</code>
+                {display.subtitle !== undefined && (
+                  <span className="min-w-0 truncate text-muted-foreground">
+                    — {display.subtitle}
+                  </span>
                 )}
-              >
-                {display.code}
-              </code>
-              {display.subtitle !== undefined && (
-                <span className="min-w-0 flex-1 truncate text-muted-foreground">
-                  — {display.subtitle}
-                </span>
-              )}
-            </TooltipTrigger>
-            <TooltipContent className="max-w-md break-all">{fullTitle}</TooltipContent>
-          </Tooltip>
-          {process.pid !== null && (
-            <span className="shrink-0 font-mono text-muted-foreground">
-              {words.pid(process.pid)}
-            </span>
-          )}
-        </div>
-        <MetricCells
-          status={status}
-          tokens={words.unmeasured}
-          cpu={process.cpu}
-          memory={process.memory}
-        />
+              </TooltipTrigger>
+              <TooltipContent className="max-w-md break-all">{fullTitle}</TooltipContent>
+            </Tooltip>
+            {process.pid !== null && (
+              <span className="shrink-0 font-mono text-muted-foreground">
+                {words.pid(process.pid)}
+              </span>
+            )}
+          </div>
+        </TableCell>
+        <TableCell>
+          <Status status={runStatus(process.status)} className="text-xs">
+            {statusWord(process.status)}
+          </Status>
+        </TableCell>
+        <TableCell className="text-end text-muted-foreground">{words.unmeasured}</TableCell>
+        <TableCell className="text-end tabular-nums text-muted-foreground">
+          {formatCpu(process.cpu, words.unmeasured)}
+        </TableCell>
+        <TableCell className="text-end tabular-nums text-muted-foreground">
+          {formatMemory(process.memory, formatBytes, words.unmeasured)}
+        </TableCell>
       </ContextMenuTrigger>
       <ContextMenuContent>
         {subagentSessionPath !== null && (
           <>
-            <ContextMenuItem onClick={openSubagentSession}>
+            <ContextMenuItem onClick={() => navigate(subagentSessionPath)}>
               <MessagesSquareIcon />
               {words.openSession}
             </ContextMenuItem>
