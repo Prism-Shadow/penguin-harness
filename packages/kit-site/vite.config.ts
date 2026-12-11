@@ -13,7 +13,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { defineConfig, type Connect, type Plugin } from "vite";
+import { createServer, defineConfig, type Connect, type Plugin, type ViteDevServer } from "vite";
 
 import { agentFiles } from "./scripts/lib/agent-docs.mjs";
 import { hasCjk, smartQuotes, smartQuotesFrontmatter } from "./scripts/lib/smart-quotes.mjs";
@@ -325,6 +325,39 @@ function demoLocale(): Plugin {
   };
 }
 
+/**
+ * The Gallery's framed app in dev: the gallery's own document (packages/ui-gallery/app.html, the
+ * real Web App against the in-browser demo API) served at `<base>app/` by a second Vite server in
+ * middleware mode, built from the same config as the production copy (scripts/build-app.mjs).
+ * It starts on the first request, so the docs alone start as fast as before; it has no HMR (a
+ * change shows on reload). `<base>app/?…` is the document, as in the build, where it is index.html.
+ */
+function galleryApp(): Plugin {
+  const configFile = fileURLToPath(new URL("../ui-gallery/vite.app.config.ts", import.meta.url));
+  let app: Promise<ViteDevServer> | undefined;
+  return {
+    name: "kit-gallery-app",
+    apply: "serve",
+    configureServer(server) {
+      const prefix = `${server.config.base}app/`;
+      server.middlewares.use((req, res, next) => {
+        if (!req.url?.startsWith(prefix)) return next();
+        app ??= createServer({
+          configFile,
+          base: prefix,
+          appType: "mpa",
+          logLevel: "warn",
+          server: { middlewareMode: true, hmr: false },
+        });
+        const [pathname, query] = req.url.split("?");
+        if (pathname === prefix) req.url = `${prefix}app.html${query ? `?${query}` : ""}`;
+        app.then((dev) => dev.middlewares(req, res, next), next);
+      });
+      server.httpServer?.on("close", () => void app?.then((dev) => dev.close()));
+    },
+  };
+}
+
 export default defineConfig({
   base: process.env.BASE_PATH ?? "/",
   plugins: [
@@ -343,6 +376,7 @@ export default defineConfig({
     react({ include: /\.(mdx|tsx?)$/ }),
     tailwindcss(),
     agentDocs(),
+    galleryApp(),
   ],
   server: { port: 7390, strictPort: true },
   preview: { port: 7391, strictPort: true },

@@ -5,7 +5,8 @@
   "description": "The PenguinHarness kit site: docs, demos and the surface the review loop screenshots.",
   "scripts": {
     "dev": "vite",
-    "build": "vite build",
+    "build": "vite build && node scripts/build-app.mjs",
+    "capture:gallery": "node scripts/capture-gallery.mjs",
     "preview": "vite preview",
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "shots": "node scripts/shots.mjs",

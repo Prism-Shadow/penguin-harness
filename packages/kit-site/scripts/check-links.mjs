@@ -33,6 +33,7 @@ import { fileURLToPath } from "node:url";
 
 import { designPages } from "../src/site/design-pages.ts";
 import { createSlugger } from "../src/site/slug.ts";
+import { SURFACE_IDS } from "../../ui-gallery/src/app/surfaces.ts";
 import { agentFiles } from "./lib/agent-docs.mjs";
 
 const site = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -56,6 +57,8 @@ const collections = {
   "/view/blocks/:name": names(path.join(src, "blocks"), ".tsx"),
   "/charts/:type": [...new Set(names(path.join(src, "charts"), ".tsx").map((n) => n.split("-")[0]))],
   "/view/:name": names(path.join(src, "examples"), ".tsx"),
+  // The Gallery's surfaces (packages/ui-gallery/src/app/surfaces.ts).
+  "/gallery/:id": [...SURFACE_IDS],
 };
 
 const routes = new Set();

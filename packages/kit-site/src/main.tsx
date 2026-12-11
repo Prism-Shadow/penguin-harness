@@ -10,12 +10,14 @@ import { ChartsPage } from "./pages/charts"
 import { ComponentsIndex } from "./pages/components-index"
 import { DesignPage } from "./pages/design-page"
 import { DocsPage } from "./pages/docs-page"
+import { GalleryIndex, GallerySurface } from "./pages/gallery"
 import { HomePage } from "./pages/home"
 import { PatternsIndex } from "./pages/patterns-index"
 import { ExampleView, isBlockExample, SiteToaster } from "./site/component-preview"
 import { DesignSidebar } from "./site/design-sidebar"
 import { DocsSidebar } from "./site/docs-sidebar"
 import { DocumentTitle } from "./site/document-title"
+import { GalleryNav } from "./site/gallery-nav"
 import { NotFound } from "./site/not-found"
 import { PatternsNav } from "./site/patterns-nav"
 import { PrefsKitProvider, PrefsProvider } from "./site/prefs"
@@ -74,6 +76,20 @@ function PatternsLayout() {
   )
 }
 
+/** The Gallery's surface pages: the docs layout with every surface in the sidebar. */
+function GalleryLayout() {
+  return (
+    <div className="flex flex-1 flex-col px-2">
+      <div className="flex w-full flex-1 items-start lg:grid lg:grid-cols-[18rem_minmax(0,1fr)]">
+        <DocsSidebar>
+          <GalleryNav />
+        </DocsSidebar>
+        <Outlet />
+      </div>
+    </div>
+  )
+}
+
 /** An old top-level page that moved into Design: keeps the query (?mode, ?lang) and the #hash. */
 function Moved({ to }: { to: string }) {
   const { search, hash } = useLocation()
@@ -124,6 +140,10 @@ function App() {
               <Route path="/colors" element={<Moved to="/design/color#palette" />} />
               <Route path="/charts" element={<ChartsPage />} />
               <Route path="/charts/:type" element={<ChartsPage />} />
+              <Route path="/gallery" element={<GalleryIndex />} />
+              <Route element={<GalleryLayout />}>
+                <Route path="/gallery/:id" element={<GallerySurface />} />
+              </Route>
               <Route element={<DesignLayout />}>
                 <Route path="/design" element={<DesignPage />} />
                 <Route path="/design/:slug" element={<DesignPage />} />

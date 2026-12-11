@@ -30,6 +30,8 @@ import { componentZh } from "./component-zh"
 import { DocsNav } from "./docs-sidebar"
 import { designPages, designRoute } from "./design-pages"
 import { DesignNav } from "./design-sidebar"
+import { surfaceCopy, surfaceSequence } from "./gallery"
+import { GalleryNav } from "./gallery-nav"
 import { PatternsNav, patternTitle } from "./patterns-nav"
 import { usePrefs } from "./prefs"
 import { components, docs, patterns } from "./registry"
@@ -171,6 +173,18 @@ function SearchCommand() {
               </CommandItem>
             ))}
           </CommandGroup>
+          <CommandGroup heading={t.nav.gallery}>
+            {surfaceSequence.map((s) => (
+              <CommandItem
+                key={s.id}
+                value={`gallery:${s.id}`}
+                keywords={[s.id, surfaceCopy[s.id].title.en, surfaceCopy[s.id].title.zh]}
+                onSelect={() => go(`/gallery/${s.id}`)}
+              >
+                {surfaceCopy[s.id].title[lang]}
+              </CommandItem>
+            ))}
+          </CommandGroup>
           <CommandGroup heading={t.nav.charts}>
             {chartTypes.map((c) => (
               <CommandItem key={c.id} value={`chart:${c.id}`} keywords={[c.label.en, c.label.zh]} onSelect={() => go(`/charts/${c.id}`)}>
@@ -199,6 +213,7 @@ export function mainNav(lang: "en" | "zh"): { to: string; key: keyof (typeof str
     { to: "/patterns", key: "patterns", label: t.nav.patterns },
     { to: "/blocks", key: "blocks", label: t.nav.blocks },
     { to: "/charts", key: "charts", label: t.nav.charts },
+    { to: "/gallery", key: "gallery", label: t.nav.gallery },
     { to: "/design", key: "design", label: t.nav.design },
   ]
 }
@@ -248,7 +263,15 @@ export function SiteHeader() {
                 </Link>
               ))}
             </nav>
-            {pathname === "/design" || pathname.startsWith("/design/") ? <DesignNav /> : pathname.startsWith("/patterns") ? <PatternsNav /> : <DocsNav />}
+            {pathname === "/design" || pathname.startsWith("/design/") ? (
+              <DesignNav />
+            ) : pathname.startsWith("/patterns") ? (
+              <PatternsNav />
+            ) : pathname.startsWith("/gallery") ? (
+              <GalleryNav />
+            ) : (
+              <DocsNav />
+            )}
           </SheetContent>
         </Sheet>
         <Link to="/" className="mr-2 flex items-center gap-2">

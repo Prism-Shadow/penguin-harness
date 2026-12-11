@@ -19,6 +19,12 @@ on:
     paths:
       - "packages/kit/**"
       - "packages/kit-site/**"
+      # The Gallery frames the real Web App (packages/kit-site/scripts/build-app.mjs).
+      - "packages/web/**"
+      - "packages/ui/**"
+      - "packages/ui-gallery/**"
+      - "library/**"
+      - "plugins/**"
       - "pnpm-lock.yaml"
       - ".github/workflows/kit-site-preview.yml"
   workflow_dispatch:
@@ -51,8 +57,10 @@ jobs:
           node-version: 24
           cache: pnpm
 
-      - name: Install the site and its workspace dependencies
-        run: pnpm install --frozen-lockfile --filter "@prismshadow/penguin-kit-site..."
+      # The whole workspace: the Gallery's framed app compiles the Web App with the server's
+      # browser-safe exports and the plugins' web halves, which the build prepares first.
+      - name: Install the workspace
+        run: pnpm install --frozen-lockfile
 
       # SITE_URL makes the agent files' links absolute (llms.txt, every .md, the skill) and fills
       # {{origin}} in their prompts; without it an agent reads "Read /llms.txt" with no host. A
@@ -100,7 +108,7 @@ jobs:
             echo "| Latest (\`$GITHUB_REF_NAME\`) | $main |"
             echo "| This commit (\`$short\`) | $DEPLOY_URL |"
             echo ""
-            echo "Pages worth a look: [components]($main/docs/components) · [blocks]($main/blocks) · [charts]($main/charts) · [tokens]($main/tokens) · [llms.txt]($main/llms.txt). Add \`?lang=zh\` for Chinese and \`?mode=dark\` for dark mode."
+            echo "Pages worth a look: [components]($main/docs/components) · [blocks]($main/blocks) · [charts]($main/charts) · [gallery]($main/gallery) · [tokens]($main/tokens) · [llms.txt]($main/llms.txt). Add \`?lang=zh\` for Chinese and \`?mode=dark\` for dark mode."
             echo ""
             echo "<sub>Updated by the Kit Site Preview workflow on every push.</sub>"
           } > comment.md
