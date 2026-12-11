@@ -12,6 +12,7 @@ import type { PluginModules } from "@prismshadow/penguin-library-plugin/mechanis
 import type { AppSeeds } from "./app-seeds.js";
 import { recordMigrated } from "@prismshadow/penguin-library-workbench/rsi-workbench-migration";
 import { SEEDED_PRICES_MIGRATION } from "@prismshadow/penguin-library-project/seeded-price-migration";
+import { IMAGE_INPUT_MIGRATION } from "@prismshadow/penguin-library-project/image-input-migration";
 import type {
   Access,
   AgentIndex,
@@ -85,8 +86,10 @@ export class ProjectServiceProvider {
       dataMigrations: {
         recordMigrated: (projectId: string, at: string): void => {
           recordMigrated(this.dataMigrations, projectId, at);
-          // Its rows are seeded at the current prices: nothing for the seeded-price migration.
+          // Its rows are seeded at the current prices and image-input flags: nothing for the
+          // seeded-price or the image-input migration.
           this.dataMigrations.finish(SEEDED_PRICES_MIGRATION, projectId, at);
+          this.dataMigrations.finish(IMAGE_INPUT_MIGRATION, projectId, at);
         },
       },
       pluginModules: this.pluginModules,

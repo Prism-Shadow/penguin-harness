@@ -4,6 +4,8 @@
  * - A run in flight is listed running; once stopped, it is listed cancelled and has no file.
  * - A completed image run is listed with its file, which the Session's files list and serve.
  * - Another Session's runs are not listed.
+ * - A run's body names its reference images, a file's bytes or an address each, which reach the
+ *   model after the prompt; a malformed one is refused before anything is sent.
  */
 import fs from "node:fs/promises";
 import { Hono } from "hono";
@@ -75,7 +77,7 @@ async function setup() {
       headers: { "content-type": "application/json" },
       body: JSON.stringify(body),
     });
-  return { app, runs, post };
+  return { app, runs, post, model };
 }
 
 describe("a Session's runs", () => {
@@ -92,6 +94,33 @@ describe("a Session's runs", () => {
 
     expect((await app.request(`${BASE}/runs/${id}`, { method: "DELETE" })).status).toBe(200);
     expect(await runs("s-1")).toMatchObject([{ id, status: "cancelled", files: [] }]);
+  });
+
+  it("sends the reference images a run's body names after the prompt, and refuses a malformed one", async () => {
+    const { app, post, model } = await setup();
+    const bad = await post("/t2i/run", { text: "a lighthouse", references: [{ data: 5 }] });
+    expect(bad.status).toBe(400);
+    expect(await bad.json()).toMatchObject({
+      error: { message: "references[0] must be { data: <base64>, mimeType }." },
+    });
+    expect(model.received).toEqual([]);
+    const started = await post("/t2i/run", {
+      text: "the same lighthouse at night",
+      sessionId: "s-1",
+      detach: true,
+      references: [
+        { data: PNG.toString("base64"), mimeType: "image/png" },
+        { url: "https://example.org/lighthouse.webp" },
+      ],
+    });
+    expect(started.status).toBe(202);
+    expect(model.received[0]!.request.messages[0]!.content_items).toEqual([
+      { type: "text.done", text: "the same lighthouse at night" },
+      { type: "inline_data.done", mime_type: "image/png", data: PNG },
+      { type: "image_url.done", image_url: "https://example.org/lighthouse.webp" },
+    ]);
+    const { id } = (await started.json()) as { id: string };
+    await app.request(`${BASE}/runs/${id}`, { method: "DELETE" });
   });
 
   it("lists a completed image run with its file, which the Session's files serve", async () => {

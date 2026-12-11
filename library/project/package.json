@@ -102,6 +102,10 @@
       "types": "./dist/seeded-price-migration.d.ts",
       "import": "./dist/seeded-price-migration.js"
     },
+    "./image-input-migration": {
+      "types": "./dist/image-input-migration.d.ts",
+      "import": "./dist/image-input-migration.js"
+    },
     "./project-config-seed": {
       "types": "./dist/project-config-seed.d.ts",
       "import": "./dist/project-config-seed.js"

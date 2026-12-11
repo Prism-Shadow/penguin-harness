@@ -21,6 +21,7 @@ export default defineConfig({
     "src/project-config-service.ts",
     "src/project-config-migrations.ts",
     "src/seeded-price-migration.ts",
+    "src/image-input-migration.ts",
     "src/project-config-seed.ts",
     "src/connect-default-offer.ts",
     "src/protocol-detect.ts",
