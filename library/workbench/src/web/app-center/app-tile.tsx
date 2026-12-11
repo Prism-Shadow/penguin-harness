@@ -232,13 +232,19 @@ const TILE =
 
 /**
  * A long press that opened the menu must not also open the tile: a menu that opens while a
- * primary press is still down on the tile swallows the click that press ends in.
+ * primary press is still down on the tile swallows the click that press ends in. While the menu
+ * is open the tile's hint stays shut (`menuOpen` disables its Tooltip): it would sit beside the
+ * menu saying what the menu already says, and, focused on the tile, take the first Escape the
+ * menu is owed.
  */
 function useMenuGuard() {
   const pressing = useRef(false);
   const swallow = useRef(false);
+  const [menuOpen, setMenuOpen] = useState(false);
   return {
+    menuOpen,
     onOpenChange: (open: boolean) => {
+      setMenuOpen(open);
       if (open && pressing.current) swallow.current = true;
     },
     pressProps: {
@@ -341,7 +347,7 @@ export function AppTile({
         }
       >
         {(mark === "before" || mark === "after") && <DropLine side={mark} />}
-        <Tooltip>
+        <Tooltip disabled={guard.menuOpen}>
           <TooltipTrigger
             render={
               // kit-native: a launcher tile is a plain button, as the kit's dock-start-page block draws it
@@ -478,7 +484,7 @@ export function FolderTile({
             onExpandedChange(open);
           }}
         >
-          <Tooltip>
+          <Tooltip disabled={guard.menuOpen}>
             <TooltipTrigger
               render={
                 <PopoverTrigger
