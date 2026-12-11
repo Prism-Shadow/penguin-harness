@@ -27,11 +27,19 @@ import {
   click,
   dialogs,
   field,
-  switchNamed,
   type,
   unmountAll,
   waitFor,
 } from "@prismshadow/penguin-web/test-helpers/dom";
+
+/** The switch named `label`: the kit's switch, whatever element it is drawn on. */
+function switchNamed(label: string): HTMLElement {
+  const found = [...document.querySelectorAll<HTMLElement>('[role="switch"]')].find(
+    (s) => s.getAttribute("aria-label") === label,
+  );
+  if (found === undefined) throw new Error(`no switch named ${JSON.stringify(label)}`);
+  return found;
+}
 
 const STORED_PROMPT = "Vault keys: {{VAULT_KEYS}}";
 

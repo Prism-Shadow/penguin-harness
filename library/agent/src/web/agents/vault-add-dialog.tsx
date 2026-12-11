@@ -10,19 +10,26 @@
  * first; Cancel there returns to the form. A rejection from the server lands under the key, and
  * the dialog stays open with what was typed.
  */
-import { useState, type ReactNode } from "react";
+import { useId, useState, type ReactNode } from "react";
 import {
   Button,
-  ConfirmModal,
-  FailureText,
+  Dialog,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+  Field,
+  FieldDescription,
+  FieldError,
+  FieldGroup,
+  FieldLabel,
   Input,
-  Modal,
   PasswordInput,
-  useFormDraft,
-  useGuardedClose,
-  type Failure,
-} from "@prismshadow/penguin-ui";
+  Spinner,
+} from "@prismshadow/penguin-kit";
+import { FailureText, useFormDraft, useGuardedClose, type Failure } from "@prismshadow/penguin-ui";
 import { S } from "@prismshadow/penguin-web/internal";
+import { ConfirmDialog } from "./kit-parts";
 
 /** Vault key naming rule (consistent with core/server): shell environment variable name. */
 export const VAULT_KEY_PATTERN = /^[A-Za-z_][A-Za-z0-9_]*$/;
@@ -59,6 +66,8 @@ function VaultAddForm({ existingKeys, onAdd, onClose }: VaultAddDialogProps) {
   const [refused, setRefused] = useState<ReactNode>(null);
   const [busy, setBusy] = useState(false);
   const requestClose = useGuardedClose(onClose, form.scope, { locked: busy });
+  const keyId = useId();
+  const valueId = useId();
   /** The configured key the user is being asked to overwrite. */
   const [overwriting, setOverwriting] = useState<string | null>(null);
 
@@ -90,68 +99,77 @@ function VaultAddForm({ existingKeys, onAdd, onClose }: VaultAddDialogProps) {
     else void write();
   };
 
+  const keyError = refused ?? (keyBroken ? S.vault.keyInvalid : undefined);
+  const keyInvalid = keyError !== undefined && keyError !== null;
+
   return (
     <>
-      <Modal
+      <Dialog
         open
-        title={S.vault.addTitle}
-        onClose={requestClose}
-        footer={
-          <>
-            <Button size="sm" onClick={requestClose}>
+        onOpenChange={(open) => {
+          if (!open) requestClose();
+        }}
+      >
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>{S.vault.addTitle}</DialogTitle>
+          </DialogHeader>
+          <FieldGroup className="gap-4">
+            <Field data-invalid={keyInvalid || undefined}>
+              <FieldLabel htmlFor={keyId}>{S.vault.key}</FieldLabel>
+              <Input
+                id={keyId}
+                required
+                aria-invalid={keyInvalid || undefined}
+                aria-describedby={`${keyId}-under`}
+                value={form.draft.key}
+                onChange={(e) => edit({ key: e.target.value })}
+                className="font-mono"
+                placeholder="OPENAI_API_KEY"
+                autoComplete="off"
+              />
+              {keyInvalid ? (
+                <FieldError id={`${keyId}-under`}>{keyError}</FieldError>
+              ) : (
+                <FieldDescription id={`${keyId}-under`}>{S.vault.keyHint}</FieldDescription>
+              )}
+            </Field>
+            <Field>
+              <FieldLabel htmlFor={valueId}>{S.vault.value}</FieldLabel>
+              <PasswordInput
+                id={valueId}
+                required
+                value={form.draft.value}
+                onChange={(e) => edit({ value: e.target.value })}
+                className="font-mono"
+                autoComplete="off"
+              />
+            </Field>
+          </FieldGroup>
+          <DialogFooter>
+            <Button variant="outline" onClick={requestClose}>
               {S.common.cancel}
             </Button>
-            <Button
-              size="sm"
-              variant="primary"
-              disabled={!form.dirty || !valid || busy}
-              onClick={submit}
-            >
+            <Button disabled={!form.dirty || !valid || busy} onClick={submit}>
+              {busy && <Spinner />}
               {S.vault.add}
             </Button>
-          </>
-        }
-      >
-        <div className="space-y-3">
-          <Input
-            size="sm"
-            label={S.vault.key}
-            required
-            hint={S.vault.keyHint}
-            error={refused ?? (keyBroken ? S.vault.keyInvalid : undefined)}
-            value={form.draft.key}
-            onChange={(e) => edit({ key: e.target.value })}
-            className="font-mono"
-            placeholder="OPENAI_API_KEY"
-            autoComplete="off"
-          />
-          <PasswordInput
-            size="sm"
-            label={S.vault.value}
-            required
-            value={form.draft.value}
-            onChange={(e) => edit({ value: e.target.value })}
-            className="font-mono"
-            autoComplete="off"
-          />
-        </div>
-      </Modal>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       {/* Overwrite confirmation: the add dialog stays underneath, so Cancel returns to the form. */}
-      <ConfirmModal
+      <ConfirmDialog
         open={overwriting !== null}
         title={S.vault.overwriteTitle}
         tone="primary"
         confirmLabel={S.common.save}
-        cancelLabel={S.common.cancel}
         busy={busy}
         onClose={() => setOverwriting(null)}
         onConfirm={() => void write()}
       >
-        <p className="text-sm text-gray-600 dark:text-gray-300">
-          {overwriting !== null ? S.vault.overwriteConfirm(overwriting) : ""}
-        </p>
-      </ConfirmModal>
+        {overwriting !== null ? S.vault.overwriteConfirm(overwriting) : ""}
+      </ConfirmDialog>
     </>
   );
 }
