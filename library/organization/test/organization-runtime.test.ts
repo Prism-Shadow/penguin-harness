@@ -762,17 +762,14 @@ describe("organization runtime", () => {
       expect((await service.detail(P, ORG, "alice")).invalid).toBeUndefined();
     });
 
-    it("exposes configured budget thresholds in the org chart response", async () => {
+    it("exposes configured budget thresholds in the org chart and finance responses", async () => {
       await createOrg();
 
       await service.patch(P, ORG, { budgetWarnRatio: 0.4, budgetPauseRatio: 0.5 }, "alice");
 
-      const chart = await service.chart(P, ORG);
-
-      expect(chart).toMatchObject({
-        budgetWarnRatio: 0.4,
-        budgetPauseRatio: 0.5,
-      });
+      const ratios = { budgetWarnRatio: 0.4, budgetPauseRatio: 0.5 };
+      expect(await service.chart(P, ORG)).toMatchObject(ratios);
+      expect(await service.finance(P, ORG)).toMatchObject(ratios);
     });
 
     it("repairs a config that no longer parses, and leaves a readable one's creator alone", async () => {

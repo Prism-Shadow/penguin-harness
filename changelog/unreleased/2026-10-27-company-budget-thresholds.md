@@ -14,4 +14,4 @@ Company mode's budget meters follow the organization's `budget_warn_ratio` and `
 ## Details
 
 - **Overview and org chart.** The spend ring, the budget bar and each employee card turn attention at the warning ratio and danger at the pause ratio. `GET …/organizations/:orgId/chart` now returns `budgetWarnRatio` and `budgetPauseRatio` for the chart.
-- **Finance.** The KPI ring and each employee's meter take the employee's warned and paused marks for the period, the same marks the state column shows.
+- **Finance.** The KPI ring and each employee's meter take the employee's warned and paused marks for the period, the same marks the state column shows. The ratio tile states the organization's two ratios, and `GET …/organizations/:orgId/finance` returns them as `budgetWarnRatio` and `budgetPauseRatio`. The alert rows and the help text name the warning and pause ratios instead of 80% and 100%.

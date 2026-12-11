@@ -797,7 +797,7 @@ All paths below are under `/api/projects/:projectId/organizations`. While the se
 | DELETE | `/:orgId/channels/:channelId/members/:principal` | Removes a member |
 | GET / POST | `/:orgId/channels/:channelId/messages` | A day's messages with the caller's unread and mention counts / sends a message |
 | POST | `/:orgId/channels/:channelId/read` | `{upTo}`: the caller's read cursor in this channel |
-| GET | `/:orgId/finance` | Spend per employee (own and cumulative along the reporting line) and per ticket (rolled up along `Parent`), the daily trend and alerts; `?period=yyyy-mm` |
+| GET | `/:orgId/finance` | Spend per employee (own and cumulative along the reporting line) and per ticket (rolled up along `Parent`), the daily trend, alerts and the organization's budget warning and pause ratios; `?period=yyyy-mm` |
 | GET | `/:orgId/sessions` | The organization's desk sessions, and its ticket sessions grouped by ticket. A desk whose Session has an enabled messaging binding carries its `messagingChannel`, as the Session's own row does |
 
 ### Caller identity

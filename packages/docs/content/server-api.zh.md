@@ -797,7 +797,7 @@ Benchmark 接口属于[自进化工作台](/self-evolution-workbench)，由它�
 | DELETE | `/:orgId/channels/:channelId/members/:principal` | 移除成员 |
 | GET / POST | `/:orgId/channels/:channelId/messages` | 一天的消息，附调用者的未读数和提及数 / 发送消息 |
 | POST | `/:orgId/channels/:channelId/read` | `{upTo}`：调用者在此频道的已读游标 |
-| GET | `/:orgId/finance` | 每名员工的花费（自身及沿汇报线累计）和每个工单的花费（沿 `Parent` 逐级汇总）、每日趋势和告警；`?period=yyyy-mm` |
+| GET | `/:orgId/finance` | 每名员工的花费（自身及沿汇报线累计）和每个工单的花费（沿 `Parent` 逐级汇总）、每日趋势、告警，以及组织的预算预警与暂停比例；`?period=yyyy-mm` |
 | GET | `/:orgId/sessions` | 组织的工位会话，以及按工单分组的工单会话。工位会话启用了消息绑定时，这一行也带上它的 `messagingChannel`，与会话自己的行一致 |
 
 ### 调用者身份

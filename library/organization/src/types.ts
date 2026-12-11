@@ -412,6 +412,10 @@ export interface OrgFinanceResponse {
   total: number;
   /** Some usage ran on a model without pricing: tokens were counted, cost is a lower bound. */
   unpriced: boolean;
+  /** The organization's `budget_warn_ratio`, as the finance page states it. */
+  budgetWarnRatio: number;
+  /** The organization's `budget_pause_ratio`, as the finance page states it. */
+  budgetPauseRatio: number;
 }
 
 export interface OrgDeskItem {

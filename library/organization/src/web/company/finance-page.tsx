@@ -500,7 +500,10 @@ export function FinancePage() {
                 icon={ICONS.percent}
                 label={S.company.finance.ratio}
                 value={formatPercent(kpis.ratio)}
-                detail={S.company.finance.thresholds}
+                detail={S.company.finance.thresholds(
+                  formatPercent(data.budgetWarnRatio),
+                  formatPercent(data.budgetPauseRatio),
+                )}
                 {...(ratioTone === "muted" ? {} : { tone: ratioTone })}
               />
               <StatTile

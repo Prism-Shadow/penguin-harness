@@ -2620,6 +2620,8 @@ export class OrganizationService {
       alerts: this.alerts(org, spend.period),
       total: spend.cumulative.get(ceoAgentId(orgId)) ?? 0,
       unpriced: spend.unpriced,
+      budgetWarnRatio: org.config.budgetWarnRatio,
+      budgetPauseRatio: org.config.budgetPauseRatio,
     };
   }
 
