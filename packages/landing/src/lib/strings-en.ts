@@ -96,19 +96,6 @@ export const en: Strings = {
     linux: "Linux",
     macos: "macOS",
     windows: "Windows",
-    online: "Online install",
-    offline: "Offline package",
-    offlineNote:
-      "Every GitHub Release attaches one package per target (Linux / macOS in x64 and arm64, Windows in x64) and the same file serves online and offline installation. Each package seals the program payload, its SHA256 checksum and the installer: download that one file on a networked machine, copy it to the target, extract once and install with no network at all.",
-    offlineHints: {
-      linux: "On arm64 machines, use penguin-linux-arm64.tar.gz.",
-      macos: "Apple silicon uses the arm64 package; on Intel, use penguin-darwin-x64.tar.gz.",
-      windows: "After unzipping you can also just double-click install.cmd.",
-    },
-    offlineRelease: "Download offline packages from GitHub Releases",
-    desktopNote:
-      "Already on the desktop app? A CLI install shares the same local data with it, and the two can be used side by side.",
-    desktopPage: "Go to the desktop download page",
   },
 
   download: {
@@ -147,22 +134,6 @@ export const en: Strings = {
     altOss: "Use the OSS mirror instead",
     checksums: "Checksums (SHA256SUMS.desktop)",
     allReleases: "Open GitHub Releases",
-    /**
-     * First-launch FAQ. The macOS builds are Developer ID signed and notarized and the
-     * Windows installers are Authenticode signed, so those two platforms have nothing to
-     * unblock; the Linux AppImage's execute bit is the one item left, pre-expanded for a
-     * Linux visitor.
-     */
-    faq: {
-      title: "First-launch FAQ",
-      intro:
-        "The macOS builds are Developer ID signed and notarized, and the Windows installers are Authenticode signed, so neither platform needs a first-launch unblock. Linux is the one exception.",
-      linux: {
-        question: "Nothing happens when double-clicking the AppImage on Linux?",
-        answer:
-          "Browsers download AppImages without the execute permission. Grant it once and the app starts normally from then on (the deb package installs through the package manager and is not affected):",
-      },
-    },
     cliHint: "Just need the CLI, or the Web UI in a browser?",
     cliHintLink: "See the quick start",
   },

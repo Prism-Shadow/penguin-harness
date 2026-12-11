@@ -32,7 +32,8 @@
  * licence is transcribed into `LICENSES/misans.txt`; LXGW WenKai GB Screen's GB2312 slices are
  * copied from its pinned web release into the Doodle pack's `fonts/` by
  * `scripts/vendor-wenkai.mjs`, its licence transcribed into `LICENSES/lxgw-wenkai-gb-screen.txt`
- * (`vendored-fonts.json` lists both). The `penguinUi()` Vite plugin emits every text in
+ * (`vendored-fonts.json` lists both, and Sora, the public sites' brand face, which `site.css`
+ * declares and this sheet does not). The `penguinUi()` Vite plugin emits every text in
  * `LICENSES/` beside the build as `fonts-licenses/<name>.txt`. `README.md` has the families,
  * licences, sources and bytes.
  *

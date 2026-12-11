@@ -399,6 +399,20 @@ export interface HostCommandOffer {
   label: string;
   /** The same words in Chinese. A host with only one language sends it in both. */
   labelZh: string;
+  /**
+   * The host asks the page to suggest this command now — the desktop shell's `penguin`
+   * install when a launch found it needs administrator permission. The page shows the words
+   * as a dismissible banner whose button runs the command. Absent when there is nothing to
+   * suggest, and from a host older than the field.
+   */
+  notice?: HostCommandNotice;
+}
+
+/** The words of a host's suggestion, in both languages the App speaks (see {@link HostCommandOffer}). */
+export interface HostCommandNotice {
+  text: string;
+  /** The same words in Chinese. A host with only one language sends it in both. */
+  textZh: string;
 }
 
 /** Shell → server push over the desktop link, once per link: what this host offers. */

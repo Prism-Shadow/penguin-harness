@@ -631,6 +631,7 @@ export type {
   DesktopOpenPrivacySettingsMessage,
   DesktopOpenWindowMessage,
   HostCommand,
+  HostCommandNotice,
   HostCommandOffer,
   HostCommandsMessage,
   HostCommandsResponse,

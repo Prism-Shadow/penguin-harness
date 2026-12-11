@@ -9,7 +9,7 @@
  */
 const MACHINE = { x64: 62, arm64: 183 };
 
-export function elfObject({ machine = "x64", needs = {} } = {}) {
+export function elfObject({ machine = "x64", needs = {}, executable = false } = {}) {
   const strings = [0];
   const strOffset = new Map();
   const str = (s) => {
@@ -65,8 +65,11 @@ export function elfObject({ machine = "x64", needs = {} } = {}) {
   const shstrtab = Buffer.from("\0.dynstr\0.dynsym\0.gnu.version\0.gnu.version_r\0.shstrtab\0");
   const name = (s) => shstrtab.indexOf(`\0${s}\0`) + 1;
   const bodies = [dynstr, dynsym, versym, verneedBytes, shstrtab];
+  const phoff = executable ? 64 : 0;
+  const phentsize = 56;
+  const phnum = executable ? 1 : 0;
   const offsets = [];
-  let offset = 64;
+  let offset = 64 + phnum * phentsize;
   for (const body of bodies) {
     offsets.push(offset);
     offset += body.length;
@@ -83,9 +86,25 @@ export function elfObject({ machine = "x64", needs = {} } = {}) {
 
   const out = Buffer.alloc(shoff + 64 * headers.length);
   out.set([0x7f, 0x45, 0x4c, 0x46, 2, 1, 1], 0); // ELF, 64-bit, little-endian, version 1
-  out.writeUInt16LE(3, 16); // ET_DYN
+  out.writeUInt16LE(executable ? 2 : 3, 16); // ET_EXEC or ET_DYN
   out.writeUInt16LE(MACHINE[machine], 18);
   out.writeUInt32LE(1, 20);
+  if (executable) {
+    const entryVaddr = 0x401000n;
+    out.writeBigUInt64LE(entryVaddr, 0x18); // e_entry
+    out.writeBigUInt64LE(BigInt(phoff), 0x20); // e_phoff
+    out.writeUInt16LE(phentsize, 0x36); // e_phentsize
+    out.writeUInt16LE(phnum, 0x38); // e_phnum
+    // Program header 0: PT_LOAD (1), PF_R | PF_X (5), covering entryVaddr.
+    out.writeUInt32LE(1, phoff + 0); // p_type = PT_LOAD
+    out.writeUInt32LE(5, phoff + 4); // p_flags = PF_R | PF_X
+    out.writeBigUInt64LE(0n, phoff + 8); // p_offset
+    out.writeBigUInt64LE(0x400000n, phoff + 16); // p_vaddr
+    out.writeBigUInt64LE(0x400000n, phoff + 24); // p_paddr
+    out.writeBigUInt64LE(0x2000n, phoff + 32); // p_filesz
+    out.writeBigUInt64LE(0x2000n, phoff + 40); // p_memsz
+    out.writeBigUInt64LE(0x1000n, phoff + 48); // p_align
+  }
   out.writeBigUInt64LE(BigInt(shoff), 0x28);
   out.writeUInt16LE(64, 0x34);
   out.writeUInt16LE(64, 0x3a);

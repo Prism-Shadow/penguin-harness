@@ -17,6 +17,13 @@
  * a loopback target, only for a sign-in made to a loopback server, and only outside a Session
  * (PENGUIN_SESSION_ID unset): inside one the command is an Agent's, and the refusal is the
  * point. Every other request goes exactly as above.
+ *
+ * A server that is still starting answers every request with a 503 that says so (the server's
+ * hmr/starting.ts): it binds its port, and writes the lock a CLI finds it by, before it can
+ * answer. Each request waits that out — up to STARTING_WAIT_MS, saying once on stderr what it
+ * waits for — and is then sent as if the server had been up all along: nothing of it reached
+ * the server meanwhile. On a fresh install on a small machine the first start takes seconds;
+ * without the wait, the first thing the person saw was a bare "Server error 503".
  */
 import fs from "node:fs";
 import path from "node:path";
@@ -35,6 +42,25 @@ const SESSION_COOKIE = "penguin_session";
 
 /** The server's refusal of the local API token on a write only a person may make (requireHuman). */
 const HUMAN_REQUIRED = "human_required";
+
+/** The text of the 503 a server answers while it is still starting (the server's hmr/starting.ts). */
+const STARTING_TEXT = "penguin-server is starting";
+
+/** How long one request waits out a server that is still starting before it gives up with that 503. */
+export const STARTING_WAIT_MS = 120_000;
+
+/** How often a request waiting out a starting server asks again. */
+const STARTING_POLL_MS = 250;
+
+/** Whether `res` is a starting server's 503 (read from a clone: the caller keeps the body). */
+async function isStarting(res: Response): Promise<boolean> {
+  if (res.status !== 503) return false;
+  try {
+    return (await res.clone().text()).startsWith(STARTING_TEXT);
+  } catch {
+    return false;
+  }
+}
 
 /** The token file the server writes each boot (kept in sync with the server's auth/api-token.ts). */
 export function apiTokenPath(root: string): string {
@@ -109,6 +135,8 @@ export class ApiError extends Error {
 export class ServerClient {
   private token: string | null;
   private tokenSource: TokenSource;
+  /** Whether the wait for a starting server has been announced: once per client. */
+  private startingAnnounced = false;
 
   constructor(
     readonly conn: Connection,
@@ -177,7 +205,7 @@ export class ServerClient {
 
   /** The token's fetch, with the one-shot 401 file-token refresh. */
   private async fetchWithToken(apiPath: string, init: RequestInit): Promise<Response> {
-    const res = await fetch(`${this.conn.baseUrl}${apiPath}`, init);
+    const res = await this.fetchStarted(`${this.conn.baseUrl}${apiPath}`, init);
     if (res.status !== 401) return res;
     if (this.tokenSource === "env" || !this.conn.loopback) return res;
     const fresh = readTokenFile(this.conn.root);
@@ -187,6 +215,26 @@ export class ServerClient {
     this.tokenSource = "file";
     const headers = { ...(init.headers as Record<string, string>), ...this.headers() };
     return fetch(`${this.conn.baseUrl}${apiPath}`, { ...init, headers });
+  }
+
+  /**
+   * fetch, waiting out a server that is still starting (see the module doc): its 503 is asked
+   * again every STARTING_POLL_MS until another answer comes or STARTING_WAIT_MS has passed,
+   * when that 503 is the answer. The request bodies the client sends are strings and bytes, so
+   * sending one again is sending the same request.
+   */
+  private async fetchStarted(url: string, init: RequestInit): Promise<Response> {
+    const deadline = Date.now() + STARTING_WAIT_MS;
+    for (;;) {
+      const res = await fetch(url, init);
+      if (Date.now() >= deadline || !(await isStarting(res))) return res;
+      void res.body?.cancel();
+      if (!this.startingAnnounced) {
+        this.startingAnnounced = true;
+        process.stderr.write(`${this.t.client.serverStarting(this.conn.baseUrl)}\n`);
+      }
+      await new Promise((resolve) => setTimeout(resolve, STARTING_POLL_MS));
+    }
   }
 
   /**
@@ -354,9 +402,11 @@ export interface SessionRef {
 }
 
 /**
- * Resolves a session argument: a full session id is used as-is; anything else is a
- * fragment matched as a substring over the project's sessions (all agents). Exactly one
- * match resolves; zero or several are errors — the ambiguous error lists the candidates.
+ * Resolves a session argument: a full session id is used as-is, and so is any id one of the
+ * project's sessions (all agents) has exactly — an imported id need not look like a minted
+ * one. Anything else is a fragment matched as a substring over those sessions. Exactly one
+ * match resolves; zero or several are errors — the ambiguous error lists the candidates. A
+ * blank argument matches nothing.
  */
 export async function resolveSessionRef(
   client: ServerClient,
@@ -365,6 +415,7 @@ export async function resolveSessionRef(
   t: ClientMessages,
 ): Promise<string> {
   const trimmed = ref.trim();
+  if (trimmed === "") throw new Error(t.client.sessionNotFound(ref, projectId));
   if (SESSION_ID_RE.test(trimmed)) return trimmed;
   const { agents } = await client.request<{ agents: Array<{ agentId: string }> }>(
     "GET",
@@ -377,6 +428,8 @@ export async function resolveSessionRef(
       `/api/projects/${encodeURIComponent(projectId)}/agents/${encodeURIComponent(agent.agentId)}/sessions`,
     );
     for (const s of sessions) {
+      // An exact id wins over the fragments it is part of (an imported `task-1` beside `task-10`).
+      if (s.sessionId === trimmed) return trimmed;
       if (s.sessionId.includes(trimmed)) candidates.push(s.sessionId);
     }
   }

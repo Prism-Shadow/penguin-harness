@@ -13,6 +13,7 @@
  */
 import fs from "node:fs";
 import path from "node:path";
+import type { HostCommandNotice } from "@prismshadow/penguin-library-setting/types";
 import { LAUNCHER_MARKER } from "./launcher.js";
 
 /**
@@ -118,7 +119,7 @@ export function inspectWrapperTarget(target: string, desired: string): TargetSta
  * Node 24.0.0–24.13.0 (nodejs/node#61020: a dangling link survived and a link to a directory
  * threw ERR_FS_EISDIR). Anything else still goes through `rmSync`, which refuses a directory
  * with ERR_FS_EISDIR — on macOS `unlinkSync` would say EPERM, which the caller takes for a
- * permission problem and answers with an administrator prompt.
+ * permission problem (a launch records it as needing permission; the menu item prompts).
  */
 export function writeSymlink(target: string, desired: string): void {
   fs.mkdirSync(path.dirname(target), { recursive: true });
@@ -180,7 +181,7 @@ function sync(status: TargetStatus, force: boolean, write: () => void): SyncResu
   return { action: "installed", detail: status.detail };
 }
 
-/** macOS. Propagates whatever writeSymlink throws, so the caller can escalate on EACCES/EPERM. */
+/** macOS. Propagates whatever writeSymlink throws, so the caller can tell EACCES/EPERM apart. */
 export function syncSymlink(target: string, desired: string, force: boolean): SyncResult {
   return sync(inspectSymlinkTarget(target, desired), force, () => writeSymlink(target, desired));
 }
@@ -193,20 +194,36 @@ export function syncWrapper(target: string, script: string, force: boolean): Syn
 // --- recorded state ---------------------------------------------------------
 
 /**
- * What the last attempt did. Only `decision` changes behaviour; the rest is a record for
- * whoever has to explain why no `penguin` appeared.
+ * What the last attempt did. `decision` changes behaviour, and a `needs-permission` result
+ * offers the install banner ({@link cliCommandNoticeFor}); the rest is a record for whoever
+ * has to explain why no `penguin` appeared.
  */
 export interface CliCommandState {
   version: 1;
   /**
    * Set only by an explicit act of the user: declining the macOS administrator prompt. It
-   * stops the automatic attempt for good; the menu item clears it, which is the one way
-   * back. Absent means no decision has been made, which is not the same as a skip.
+   * stops the automatic attempt for good, and the banner with it; the menu item clears it,
+   * which is the one way back. Absent means no decision has been made, which is not the
+   * same as a skip. Since launches stopped prompting, only an install the person asked for
+   * can write it; one written by an older launch's prompt means the same.
    */
   decision?: "declined";
-  lastResult?: "installed" | "current" | "foreign" | "deferred" | "failed";
+  /**
+   * `needs-permission` — macOS: the launch's unprivileged write was refused and the launch
+   * does not elevate; the install waits for the person to ask for it.
+   */
+  lastResult?: "installed" | "current" | "foreign" | "deferred" | "failed" | "needs-permission";
   detail?: string;
   at?: string;
+}
+
+/** What one install attempt came to, before it is recorded. */
+export interface CliAttempt {
+  ok: boolean;
+  result: NonNullable<CliCommandState["lastResult"]>;
+  detail: string;
+  /** The user dismissed the administrator prompt: stop attempting automatically. */
+  declined?: boolean;
 }
 
 /** Where the state lives, next to the shell's other files under userData. */
@@ -238,6 +255,19 @@ export function readCliCommandState(userData: string): CliCommandState {
   } catch {
     return { version: 1 };
   }
+}
+
+/**
+ * The banner the page shows while the command waits for the person's permission: only after
+ * a launch recorded `needs-permission`, and never once they declined the prompt. The words are
+ * the shell's and travel with the offer, like its label (HostCommandOffer.notice).
+ */
+export function cliCommandNoticeFor(state: CliCommandState): HostCommandNotice | null {
+  if (state.decision === "declined" || state.lastResult !== "needs-permission") return null;
+  return {
+    text: "The 'penguin' command is not installed: adding it to /usr/local/bin needs administrator permission.",
+    textZh: "penguin 命令尚未安装：写入 /usr/local/bin 需要管理员权限。",
+  };
 }
 
 export function writeCliCommandState(userData: string, state: CliCommandState): void {

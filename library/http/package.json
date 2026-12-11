@@ -163,7 +163,7 @@
     "@prismshadow/penguin-hmr": "workspace:*",
     "@prismshadow/penguin-library-auth": "workspace:*",
     "@prismshadow/penguin-library-db": "workspace:*",
-    "hono": "4.13.13",
+    "hono": "4.13.24",
     "fflate": "^0.8.3"
   },
   "devDependencies": {
@@ -171,7 +171,7 @@
     "tsup": "^8.3.0",
     "typescript": "^5.9.3",
     "vitest": "^4.1.12",
-    "ws": "^8.18.3"
+    "ws": "^8.23.1"
   },
   "engines": {
     "node": ">=24"

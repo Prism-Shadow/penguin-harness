@@ -9,6 +9,7 @@
  * dock store — so a plugin's request goes through this app's transport, and a suite's socket
  * stand-in or the gallery's network swap catches it like any of the app's.
  */
+import { useCallback } from "react";
 import { webLocale } from "@prismshadow/penguin-web-plugin";
 import { provideWebHost } from "@prismshadow/penguin-web-plugin/host";
 import { ApiError, apiFetch } from "../api/client";
@@ -18,15 +19,23 @@ import { failureNode, failureOf } from "../lib/failure";
 import {
   formatBytes,
   formatDateTime,
+  formatMoney,
   formatRelativeLong,
   formatRelativeShort,
 } from "../lib/format";
+import { useTheme } from "../state/theme";
 import { requestSettingsPage } from "../lib/settings-request";
 import { toastApiError } from "../lib/toast-api-error";
 import { toneDot, toneInk, toneSurface } from "../lib/tone";
 import { currentDockScope, isTabShown, openPanel } from "@prismshadow/penguin-library-session/web";
 import { isOpenPageDrag } from "../lib/page-layout";
 import { navigateApp } from "./page-transitions";
+
+/** Money as the app shows it, in the currency the viewer chose: a change of currency re-renders the caller. */
+function useFormatMoney(): (usd: number) => string {
+  const { currency } = useTheme();
+  return useCallback((usd: number) => formatMoney(usd, currency), [currency]);
+}
 
 provideWebHost({
   ApiError,
@@ -46,6 +55,7 @@ provideWebHost({
   formatRelativeShort: (iso) => formatRelativeShort(iso, webLocale()),
   formatRelativeLong: (iso) => formatRelativeLong(iso, webLocale()),
   formatBytes,
+  useFormatMoney,
   subscribeUserEvents,
   toneInk,
   toneSurface,

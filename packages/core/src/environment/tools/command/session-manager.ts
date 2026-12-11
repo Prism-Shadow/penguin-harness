@@ -11,7 +11,8 @@
  */
 import { statSync } from "node:fs";
 import { ManagedSession } from "./session.js";
-import { prependPathEnv } from "./path-prepend.js";
+import { mergeEnvLayers, prependPathEnv } from "./path-prepend.js";
+import { bundledRipgrepDir } from "./ripgrep.js";
 import { BackgroundRegistry } from "../background/index.js";
 import type { ProxyEnvPolicy, SpawnConfiner } from "../../../interfaces/index.js";
 
@@ -214,6 +215,11 @@ export class CommandSessionManager {
    * `proxyEnv`, re-read at every spawn. Absent, or returning nothing = untouched PATH.
    */
   private readonly pathPrepend: (() => string[]) | undefined;
+  /**
+   * Fallback directories put at the END of every command's PATH (defaults to the bundled
+   * `rg` directory when present; injectable for unit tests).
+   */
+  private readonly pathAppend: () => string[];
   /** Single change listener (see onChange); null until the Environment subscribes. */
   private changeListener: (() => void) | null = null;
   /**
@@ -239,6 +245,7 @@ export class CommandSessionManager {
     proxyEnv?: () => ProxyEnvPolicy | null;
     controlEnv?: () => Record<string, string>;
     pathPrepend?: () => string[];
+    pathAppend?: () => string[];
     confineSpawn?: () => SpawnConfiner | null;
     workspaceDir?: string;
     scratchpadDir?: string;
@@ -247,6 +254,12 @@ export class CommandSessionManager {
     this.proxyEnv = opts?.proxyEnv;
     this.controlEnv = opts?.controlEnv;
     this.pathPrepend = opts?.pathPrepend;
+    this.pathAppend =
+      opts?.pathAppend ??
+      (() => {
+        const dir = bundledRipgrepDir();
+        return dir === null ? [] : [dir];
+      });
     this.confineSpawn = opts?.confineSpawn;
     this.workspaceDir = opts?.workspaceDir;
     this.scratchpadDir = opts?.scratchpadDir;
@@ -285,12 +298,14 @@ export class CommandSessionManager {
     // so the command string can re-assert it after the login profile has run — that is the
     // half that actually decides which `penguin` a command resolves (see ManagedSession).
     const prepend = this.pathPrepend?.() ?? [];
+    const append = this.pathAppend();
     const hostEnv = prependPathEnv(hostEnvForChild(this.proxyEnv?.() ?? null), prepend);
     const confiner = this.confineSpawn?.() ?? null;
     return new ManagedSession({
       cmd: opts.cmd,
       cwd: opts.cwd,
       ...(prepend.length > 0 ? { pathPrepend: prepend } : {}),
+      ...(append.length > 0 ? { pathAppend: append } : {}),
       ...(confiner !== null
         ? {
             confine: (argv: readonly string[], o: { cwd: string }) =>
@@ -318,12 +333,7 @@ export class CommandSessionManager {
       // inheritance, while the control variables the host does sanction arrive as injected
       // values rather than as surviving copies. Pinned by the "an explicit injection
       // layered after the strip wins" test.
-      env: {
-        ...hostEnv,
-        ...this.vault,
-        ...(this.controlEnv?.() ?? {}),
-        ...HARDENED_ENV,
-      },
+      env: mergeEnvLayers([hostEnv, this.vault, this.controlEnv?.() ?? {}, HARDENED_ENV]),
     });
   }
 

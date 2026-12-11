@@ -49,6 +49,19 @@ import type { Errors } from "@prismshadow/penguin-library-observability";
 import type { Auth } from "@prismshadow/penguin-library-auth";
 
 /**
+ * How long one request may take to arrive whole — headers and body — before Node answers it
+ * 408 and closes the connection. Node's default is five minutes, which a hot update cannot meet
+ * over a slow link: the hub that installed this machine POSTs its whole build (100 MB and more)
+ * to `/api/hmr/upgrade` through an ssh tunnel, and at a few hundred KB/s the body is still
+ * arriving when the five minutes are up. Node keeps one such deadline per server, not per
+ * route, so it is set for the server: two hours carries 200 MB over the 32 KB/s uplink the
+ * machine transfers are sized for (install-server.ts). The headers keep Node's own, much
+ * shorter deadline (`headersTimeout`), which is what turns away a client that never finishes
+ * its request line.
+ */
+const REQUEST_TIMEOUT_MS = 2 * 60 * 60_000;
+
+/**
  * The startup lifecycle: one line per step, in the order they have to happen.
  *
  * This is the file's table of contents — each call below is a PenguinServer method, and
@@ -407,6 +420,7 @@ class PenguinServer {
         fetch: (request: Request, env) => this.app?.fetch(request, env) ?? startingResponse(),
         hostname: this.config.host,
         port: this.config.port,
+        serverOptions: { requestTimeout: REQUEST_TIMEOUT_MS },
       },
       (info) => this.onListening(info.port),
     );
@@ -550,6 +564,7 @@ class PenguinServer {
       fetch: (request: Request, env) => this.app?.fetch(request, env) ?? startingResponse(),
       hostname: "::1",
       port,
+      serverOptions: { requestTimeout: REQUEST_TIMEOUT_MS },
     });
     this.ipv6Loopback = loopback;
     loopback.on("error", (err: NodeJS.ErrnoException) => {

@@ -531,8 +531,9 @@ describe("confineSpawn seam rewrites the exact argv a command spawns", () => {
     expect(res.output).toContain("CONFINED wrapped=");
     expect(res.output).not.toContain("original\n");
     expect(seen).not.toBeNull();
-    // The exact argv contract: last element is the command string, preceded by the shell.
-    expect(seen!.argv.at(-1)).toBe("echo original");
+    // The exact argv contract: last element ends with the command string (after any bundled
+    // PATH fallback statement), preceded by the shell.
+    expect(seen!.argv.at(-1)).toMatch(/(?:^|; )echo original$/);
     expect(seen!.argv.length).toBeGreaterThanOrEqual(2);
     expect(seen!.cwd).toBe(tmp);
     expect(seen!.workspaceDir).toBe(tmp);

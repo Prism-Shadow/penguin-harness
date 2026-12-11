@@ -17,11 +17,12 @@ packages:
 overrides:
   "@anthropic-ai/sdk": "^0.91.1"
   esbuild: "^0.28.1"
-  # GHSA-frvp-7c67-39w9: @hono/node-server < 2.0.5 path traversal (serve-static on
-  # Windows). Our direct dep is already ^2.0.5; this forces the transitive copy pulled
-  # by @modelcontextprotocol/node (which pins ^1.19.9, no fixed upstream release yet).
-  # Remove once @modelcontextprotocol/node depends on @hono/node-server >= 2.0.5.
-  "@hono/node-server": ">=2.0.5"
+  # GHSA-frvp-7c67-39w9 (< 2.0.5), GHSA-rmxm-3fg6-px4f (< 2.1.3), GHSA-jpvv-r467-5p4w and
+  # GHSA-qv5m-9pm6-hqp3 (< 2.1.6): @hono/node-server path handling and an ECONNRESET crash
+  # during a WebSocket upgrade. Our direct dep is ^2.1.11; this forces the transitive copy
+  # pulled by @modelcontextprotocol/node 2.1.1 (which pins ^1.19.9). Remove once no
+  # dependent's range admits a version below 2.1.6.
+  "@hono/node-server": ">=2.1.6"
   # nanoid < 3.3.17 high (custom generators can loop indefinitely on size 0); only
   # 3.x copies exist here (transitive). Remove once no dependent resolves < 3.3.17.
   nanoid: "^3.3.17"
@@ -40,6 +41,22 @@ overrides:
   "brace-expansion@1": "^1.1.21"
   "brace-expansion@2": "^2.1.7"
   "brace-expansion@5": "^5.0.12"
+  # GHSA-g3hv-75wg-m249 / GHSA-c859-jr93-m5j4: minimatch 7.x–11.0.7 (globparts DoS; escape()
+  # output that matches more or less than its input); no 9.x or 10.x release is fixed. Our own
+  # packages depend on ^11 directly. The 9.x copy comes from @electron/universal 2.0.3, which
+  # calls only `minimatch(path, pattern, { matchBase: true })`; the 10.x copy from
+  # app-builder-lib, whose file filter uses `new Minimatch(…)`, `.negate` and
+  # `.match(path, partial)`. Minimatch 11 keeps all three. Build-time only, over patterns from
+  # our own electron-builder.yml. Remove once app-builder-lib (and the @electron/universal it
+  # pins) depend on minimatch >= 11.0.8.
+  "minimatch@9": "^11.0.12"
+  "minimatch@10": "^11.0.12"
+  # GHSA-238p-pmpm-9mq7: katex < 0.18.2 (an existing prototype pollution can bypass `trust`).
+  # packages/ui depends on ^0.19.1 directly; rehype-katex 7 still asks for ^0.16, and without
+  # this line it would typeset with its own 0.16 copy while the page loads 0.19's stylesheet,
+  # whose class names differ (0.18 prefixed `.base`, `.hline`, … with `katex-`). Remove once
+  # rehype-katex depends on katex >= 0.18.2.
+  katex: "^0.19.1"
   # GHSA-5jgf-p345-68v8 / GHSA-fph4-wmhf-6fwf / GHSA-f65p-4m7j-42xc / GHSA-jqff-g426-hqxp /
   # GHSA-qw65-cvwx-89v3 / GHSA-hrr3-gc8f-f4qj: fast-uri < 3.1.8 (host confusion, SSRF and
   # authority injection in URI normalization). Only ajv 8 under app-builder-lib pulls it;
@@ -51,11 +68,17 @@ overrides:
   # injections, quadratic parsing). Only plist 3.1.0 under app-builder-lib pulls it;
   # build-time only. Remove once app-builder-lib's tree resolves >= 0.8.15 on a fresh install.
   "@xmldom/xmldom": "^0.8.15"
-  # GHSA-3wwx-pv8p-q78v / GHSA-rfgv-xxqx-mfg5 / GHSA-r53p-7pc4-xj5r: undici 6.x < 6.28.1
-  # (WebSocket DoS; response splitting via the retry interceptor). Only node-gyp 12 under
-  # @electron/rebuild pulls the 6.x line; build-time only. The 7.x copy is the server's own
-  # dependency and is fixed by its range. Remove once node-gyp there moves past undici 6.
-  "undici@6": "^6.28.1"
+  # The tar advisories fixed only in 8.x (GHSA-343g-5v7x-x325, GHSA-5qxq-cgm8-6j7r,
+  # GHSA-7c32-79xj-j3jp and the rest listed in tar's 8.0 changelog). Our own packages depend
+  # on ^8 directly; the 7.x copies are electron-builder's, build-time only. node-gyp 12 (under
+  # @electron/rebuild, which our packaging never runs: npmRebuild and nodeGypRebuild are off)
+  # pipes a stream into tar.extract(), which tar 8 dropped, so it moves to node-gyp 13, built
+  # for tar 8; that also retires its undici 6 copy and the override that patched it.
+  # app-builder-lib calls only tar.create({ file, cwd, portable, prefix }) and
+  # tar.extract({ file, cwd, strip }), which tar 8 keeps. Remove both once app-builder-lib
+  # depends on tar ^8 and @electron/rebuild on node-gyp >= 13.
+  "@electron/rebuild>node-gyp": "^13.2.0"
+  "tar@7": "^8.1.6"
   # GHSA-ch52-4w7c-c8xp: http-cache-semantics <= 4.2.0 (max-stale handling can disclose
   # another user's cached response). Only electron-builder's Electron downloader pulls it
   # (@electron/get 3 -> got 11 -> cacheable-request 7); nothing shipped loads it. 4.3.0 sits

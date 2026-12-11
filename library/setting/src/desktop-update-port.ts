@@ -30,6 +30,7 @@ import type {
   DesktopUpdaterCommandMessage,
   DesktopUpdaterStatusMessage,
   HostCommandMessage,
+  HostCommandNotice,
   HostCommandOffer,
   HostCommandsMessage,
 } from "./types.js";
@@ -83,10 +84,11 @@ export function parseUpdaterStatusMessage(data: unknown): DesktopUpdateStatus | 
   return status as DesktopUpdateStatus;
 }
 
-/** What a host may announce at once, and how long an id and a label may be. Bounds, not policy: the frame comes from the process that spawned this one. */
+/** What a host may announce at once, and how long an id, a label and a notice may be. Bounds, not policy: the frame comes from the process that spawned this one. */
 const MAX_OFFERS = 32;
 const MAX_ID = 64;
 const MAX_LABEL = 120;
+const MAX_NOTICE = 400;
 
 /**
  * Validates the shell's once-per-wiring push of what it offers.
@@ -100,6 +102,16 @@ const MAX_LABEL = 120;
  * `HostCommandOffer` sends, and the page has its own words for everything such a shell can
  * offer.
  */
+/** A suggestion's words, capped like a label's; null unless it carries text in at least one language. */
+function parseNotice(raw: unknown): HostCommandNotice | null {
+  if (typeof raw !== "object" || raw === null) return null;
+  const notice = raw as Partial<HostCommandNotice>;
+  const text = typeof notice.text === "string" ? notice.text.slice(0, MAX_NOTICE) : "";
+  const textZh = typeof notice.textZh === "string" ? notice.textZh.slice(0, MAX_NOTICE) : "";
+  if (text === "" && textZh === "") return null;
+  return { text: text || textZh, textZh: textZh || text };
+}
+
 export function parseHostCommandsMessage(data: unknown): HostCommandOffer[] | null {
   if (typeof data !== "object" || data === null) return null;
   const msg = data as Partial<HostCommandsMessage>;
@@ -118,7 +130,8 @@ export function parseHostCommandsMessage(data: unknown): HostCommandOffer[] | nu
     if (offer.command.length > MAX_ID) continue;
     const label = typeof offer.label === "string" ? offer.label.slice(0, MAX_LABEL) : "";
     const labelZh = typeof offer.labelZh === "string" ? offer.labelZh.slice(0, MAX_LABEL) : "";
-    offers.push({ command: offer.command, label, labelZh });
+    const notice = parseNotice(offer.notice);
+    offers.push({ command: offer.command, label, labelZh, ...(notice ? { notice } : {}) });
   }
   return offers;
 }

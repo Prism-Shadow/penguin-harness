@@ -149,6 +149,7 @@ function catalogModelEntry(
     provider: m.provider,
     model_id: m.modelId,
     ...(m.contextWindow !== undefined ? { context_window: m.contextWindow } : {}),
+    ...(m.maxOutputTokens !== undefined ? { max_output_tokens: m.maxOutputTokens } : {}),
     ...(ownClientType !== undefined ? { client_type: ownClientType } : {}),
     ...(m.pricing ? { pricing: { ...m.pricing } } : {}),
     // ModelEntry.vision defaults to supported: only models that don't support images

@@ -29,6 +29,7 @@ const en: CostMessages = {
     autoStartUnavailable: () => "auto-start unavailable",
     autoStartFailed: (logPath) => `auto-start failed, see ${logPath}`,
     autoStarted: (url, logPath) => `auto-started ${url}, log at ${logPath}`,
+    serverStarting: (url) => `waiting for ${url} to start`,
     noToken: (url, tokenPath) => `no token for ${url}, see ${tokenPath}`,
     authFailed: (url) => `authentication failed for ${url}`,
     httpError: (status, code, message) => `http error ${status} ${code} ${message}`,

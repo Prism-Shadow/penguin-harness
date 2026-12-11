@@ -33,6 +33,7 @@ import { useCompletionNotifications } from "../state/use-completion-notification
 import { useTrayLocale } from "../state/use-tray-locale";
 import { ChangePasswordDialog } from "../components/account/change-password-dialog";
 import { AppInfoDialog } from "../components/account/app-info-dialog";
+import { HostCommandNotice } from "./host-command-notice";
 
 import { FindBar } from "../components/find/find-bar";
 import { windowBridge } from "../lib/window-bridge";
@@ -239,6 +240,9 @@ function ShellLayout({ renderRoute }: LayoutProps) {
           {S.account.initialPasswordBanner}
         </Notice>
       )}
+
+      {/* The host's suggestion (the desktop shell's penguin install waiting for permission). */}
+      <HostCommandNotice />
 
       <PageArea
         renderRoute={renderRoute}

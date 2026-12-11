@@ -94,6 +94,7 @@ export type {
 export { HOST_COMMANDS, LEGACY_HOST_COMMANDS } from "./types.js";
 export type {
   HostCommand,
+  HostCommandNotice,
   HostCommandOffer,
   HostCommandsMessage,
   HostCommandMessage,

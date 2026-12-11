@@ -10,9 +10,14 @@
  * rather than reported as needing nothing.
  */
 
+const PT_LOAD = 1;
+const PT_INTERP = 3;
+const PF_X = 1;
+const SHT_DYNAMIC = 6;
 const SHT_DYNSYM = 11;
 const SHT_GNU_VERNEED = 0x6ffffffe;
 const SHT_GNU_VERSYM = 0x6fffffff;
+const DT_NEEDED = 1;
 
 /** The machines a release ships Linux bindings for, by e_machine, in node's `process.arch` names. */
 const MACHINES = new Map([
@@ -55,10 +60,31 @@ export function readElf(bytes) {
   const word = wide ? 8 : 4;
   const machineId = at(18, 2);
   const machine = MACHINES.get(machineId) ?? `e_machine ${machineId}`;
+  const entryPoint = at(0x18, word);
+  const phoff = at(wide ? 0x20 : 0x1c, word);
   const shoff = at(wide ? 0x28 : 0x20, word);
+  const phentsize = at(wide ? 0x36 : 0x2a, 2);
+  const phnum = at(wide ? 0x38 : 0x2c, 2);
   const shentsize = at(wide ? 0x3a : 0x2e, 2);
   const shnum = at(wide ? 0x3c : 0x30, 2);
   if (shoff === 0 || shnum === 0) throw new Error("the ELF object has no section headers");
+  let hasInterp = false;
+  let hasExecutableEntry = false;
+  if (phoff !== 0 && phnum !== 0) {
+    for (let i = 0; i < phnum; i++) {
+      const base = phoff + i * phentsize;
+      const pType = at(base, 4);
+      if (pType === PT_INTERP) hasInterp = true;
+      if (pType === PT_LOAD) {
+        const flags = wide ? at(base + 4, 4) : at(base + 24, 4);
+        const vaddr = at(base + (wide ? 16 : 8), word);
+        const memsz = at(base + (wide ? 40 : 20), word);
+        if ((flags & PF_X) !== 0 && entryPoint >= vaddr && entryPoint < vaddr + memsz) {
+          hasExecutableEntry = true;
+        }
+      }
+    }
+  }
   const sections = [];
   for (let i = 0; i < shnum; i++) {
     const base = shoff + i * shentsize;
@@ -114,7 +140,21 @@ export function readElf(bytes) {
       entry.symbols.push(string(strings, at(dynsym.offset + i * symSize, 4)));
     }
   }
-  return { machine, needs };
+  const needed = [];
+  const dynamic = sections.find((s) => s.type === SHT_DYNAMIC);
+  if (dynamic !== undefined) {
+    const strings = sections[dynamic.link];
+    const dynSize = dynamic.entsize || word * 2;
+    const count = Math.floor(dynamic.size / dynSize);
+    for (let i = 0; i < count; i++) {
+      const tag = at(dynamic.offset + i * dynSize, word);
+      if (tag === 0) break;
+      if (tag === DT_NEEDED && strings !== undefined) {
+        needed.push(string(strings, at(dynamic.offset + i * dynSize + word, word)));
+      }
+    }
+  }
+  return { machine, needs, hasInterp, needed, hasExecutableEntry };
 }
 
 /** The `x.y` of a `GLIBC_x.y` need; null for any other version name (GLIBCXX_…, CXXABI_…). */

@@ -26,6 +26,7 @@ import {
   presetEffects,
   presetPick,
   presetsOf,
+  readOnlyApprovalGuidance,
   type PermissionMenuRow,
 } from "@prismshadow/penguin-web/internal";
 
@@ -123,6 +124,107 @@ describe("permission level", () => {
     expect(permissionLevel("allow-all", { mode: "read-only", network: "open" })).toBe("read-only");
     expect(permissionLevel("deny-all", FULL)).toBe("off");
     expect(permissionLevel("deny-all", { mode: "read-only", network: "none" })).toBe("off");
+  });
+
+  it("explains read-only approval across all filesystem modes and recommends only reachable presets or admin actions", () => {
+    const adminOpts = { approvalModes: APPROVAL_MODES, isAdmin: true, current: null };
+    const memberOpts = { approvalModes: APPROVAL_MODES, isAdmin: false, current: null };
+
+    // Missing or false capability flags state the approval rule alone rather than guessing.
+    expect(readOnlyApprovalGuidance("read-only", FULL, adminOpts)).toEqual({
+      kind: "approval-only",
+    });
+    expect(
+      readOnlyApprovalGuidance(
+        "read-only",
+        { ...FULL, switchOn: true, confinementSupported: false },
+        adminOpts,
+      ),
+    ).toEqual({ kind: "approval-only" });
+
+    // Switch off: only an admin on a confinement-capable machine WITH an eligible read-only preset
+    // gets the enable-sandbox guidance (naming that preset and its network effect).
+    expect(
+      readOnlyApprovalGuidance(
+        "read-only",
+        { ...FULL, network: "none", switchOn: false, confinementSupported: true },
+        adminOpts,
+      ),
+    ).toMatchObject({
+      kind: "admin-enable-sandbox",
+      preset: { id: "read-only" },
+      reopensNetwork: true,
+    });
+    expect(
+      readOnlyApprovalGuidance(
+        "read-only",
+        { ...FULL, switchOn: false, confinementSupported: true },
+        memberOpts,
+      ),
+    ).toEqual({ kind: "approval-only" });
+
+    // Switch on: recommends the selectable read-only sandbox preset across all fs modes, flagging
+    // when picking an open-network preset widens a restricted Session network.
+    for (const mode of ["danger-full-access", "workspace-write", "read-only"] as const) {
+      expect(
+        readOnlyApprovalGuidance(
+          "read-only",
+          { mode, network: "open", switchOn: true, confinementSupported: true },
+          memberOpts,
+        ),
+      ).toMatchObject({
+        kind: "pick-preset",
+        preset: { id: "read-only" },
+        reopensNetwork: false,
+      });
+    }
+    expect(
+      readOnlyApprovalGuidance(
+        "read-only",
+        { mode: "danger-full-access", network: "none", switchOn: true, confinementSupported: true },
+        memberOpts,
+      ),
+    ).toMatchObject({
+      kind: "pick-preset",
+      preset: { id: "read-only" },
+      reopensNetwork: true,
+    });
+
+    // Disabled or ceiling-blocked presets are never recommended.
+    const disabledRo = BUILTIN_PRESETS.map((p) =>
+      p.id === "read-only" ? { ...p, enabled: false } : p,
+    );
+    expect(
+      readOnlyApprovalGuidance(
+        "read-only",
+        { ...FULL, switchOn: true, confinementSupported: true, presets: [...disabledRo] },
+        adminOpts,
+      ),
+    ).toEqual({ kind: "approval-only" });
+    expect(
+      readOnlyApprovalGuidance(
+        "read-only",
+        { ...FULL, switchOn: false, confinementSupported: true, presets: [...disabledRo] },
+        adminOpts,
+      ),
+    ).toEqual({ kind: "approval-only" });
+
+    const ceilingRo = BUILTIN_PRESETS.map((p) =>
+      p.id === "read-only" ? { ...p, aboveCeiling: true as const } : p,
+    );
+    expect(
+      readOnlyApprovalGuidance(
+        "read-only",
+        { ...FULL, switchOn: true, confinementSupported: true, presets: [...ceilingRo] },
+        memberOpts,
+      ),
+    ).toEqual({ kind: "approval-only" });
+
+    // Every non-read-only approval mode returns null.
+    expect(readOnlyApprovalGuidance("allow-all", FULL, adminOpts)).toBeNull();
+    expect(readOnlyApprovalGuidance("always-ask", FULL, adminOpts)).toBeNull();
+    expect(readOnlyApprovalGuidance("deny-all", FULL, adminOpts)).toBeNull();
+    expect(readOnlyApprovalGuidance(null, FULL, adminOpts)).toBeNull();
   });
 });
 

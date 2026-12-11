@@ -15,11 +15,17 @@
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
+  abortEvent,
   assistantText,
+  buildModelSwitchMessage,
   compactionBegin,
   compactionEnd,
   hookEvent,
   partialText,
+  requestBegin,
+  requestEnd,
+  taskBegin,
+  taskEnd,
   userText,
   type AmspRecord,
 } from "@prismshadow/penguin-core";
@@ -69,6 +75,7 @@ afterEach(() => {
 });
 
 const out = () => stdout.join("");
+const err = () => stderr.join("");
 
 describe("penguin run", () => {
   it("creates a Session (client:'cli'), posts the task, renders the reply, exits 0", async () => {
@@ -247,11 +254,129 @@ describe("penguin session ls", () => {
     expect(out()).toContain(`${"x".repeat(39)}  `);
   });
 
+  it("lines up the column after a title with an emoji, whatever the emoji is made of", async () => {
+    // Each emoji takes two terminal columns, but 2 (🚀), 3 (🛠️ with U+FE0F) or 5 (👨‍💻, a ZWJ
+    // sequence) UTF-16 units, so STATE starts that many units minus two to the right.
+    const titles = {
+      e3010005: "\u{1F680} ship",
+      e3010006: "\u{1F6E0}\uFE0F fix",
+      e3010007: "\u{1F468}\u200D\u{1F4BB} code",
+    };
+    for (const [id, title] of Object.entries(titles)) {
+      server.addSession({ sessionId: `session-2026-08-25-10-00-00-${id}`, title });
+    }
+    expect(await cli(["session", "ls"])).toBe(0);
+    const lines = out().split("\n");
+    const state = lines[0]!.indexOf("STATE");
+    const at = (id: string) => lines.find((l) => l.startsWith(id))!.indexOf("idle");
+    expect(at("e3010005")).toBe(state);
+    expect(at("e3010006")).toBe(state + 1);
+    expect(at("e3010007")).toBe(state + 3);
+  });
+
+  it("keeps or drops an emoji sequence at the 40th column whole", async () => {
+    // `🛠️` (2 columns) ends exactly at column 40 and stays with its U+FE0F; `👨‍💻` would end at 41
+    // and goes as a whole, leaving no half of the ZWJ sequence behind.
+    server.addSession({
+      sessionId: "session-2026-08-25-10-00-00-e3010008",
+      title: `${"x".repeat(38)}\u{1F6E0}\u{FE0F} tail`,
+    });
+    server.addSession({
+      sessionId: "session-2026-08-25-10-00-00-e3010009",
+      title: `${"z".repeat(39)}\u{1F468}\u{200D}\u{1F4BB} tail`,
+    });
+    expect(await cli(["session", "ls"])).toBe(0);
+    const text = out();
+    expect(text).toContain(`${"x".repeat(38)}\u{1F6E0}\u{FE0F}  `);
+    expect(text).toContain(`${"z".repeat(39)}   `);
+    expect(text).not.toContain("\u{1F468}");
+  });
+
+  it("cuts a zh title to the 40 columns an English one gets", async () => {
+    // A CJK character takes two terminal columns: 20 of them fill the title column.
+    server.addSession({
+      sessionId: "session-2026-08-25-10-00-00-e3010002",
+      title: "发布".repeat(15),
+    });
+    server.addSession({ sessionId: "session-2026-08-25-10-00-00-e3010003", title: "y".repeat(45) });
+    expect(await cli(["session", "ls"])).toBe(0);
+    expect(out()).toContain(`${"发布".repeat(10)}  `);
+    expect(out()).not.toContain(`${"发布".repeat(10)}发`);
+    expect(out()).toContain(`${"y".repeat(40)}  `);
+    expect(out()).not.toContain("y".repeat(41));
+  });
+
+  it("cuts a title before a CJK character that would end past the 40th column", async () => {
+    server.addSession({
+      sessionId: "session-2026-08-25-10-00-00-e3010004",
+      title: `${"x".repeat(39)}中文标题`,
+    });
+    expect(await cli(["session", "ls"])).toBe(0);
+    expect(out()).toContain(`${"x".repeat(39)}  `);
+    expect(out()).not.toContain("中");
+  });
+
   it("--json prints the raw rows", async () => {
     server.addSession({});
     await cli(["session", "ls", "--json"]);
     const rows = JSON.parse(out()) as Array<{ sessionId: string }>;
     expect(rows).toHaveLength(1);
+  });
+
+  it("prints the local date instead of 'now' when lastActiveAt is ahead of the clock", async () => {
+    server.addSession({
+      sessionId: "session-2099-06-15-12-00-00-f0000001",
+      title: "ClockSkew",
+      lastActiveAt: "2099-06-15T12:00:00.000Z",
+    });
+    expect(await cli(["session", "ls"])).toBe(0);
+    expect(out()).toContain("2099-06-15");
+    expect(out()).not.toMatch(/\bnow\b/);
+  });
+
+  it("lists the most recently active Session first, across agents, the higher id first on a tie", async () => {
+    server.agents.push({ ...server.agents[0]!, agentId: "helper", name: "Helper" });
+    const at = (hour: string) => `2026-08-25T${hour}:00:00.000Z`;
+    // Created first, active last: activity, not creation, puts it on top.
+    server.addSession({
+      sessionId: "session-2026-08-25-08-00-00-0a000001",
+      createdAt: at("08"),
+      lastActiveAt: at("12"),
+    });
+    server.addSession({
+      sessionId: "session-2026-08-25-09-00-00-0b000002",
+      createdAt: at("09"),
+      lastActiveAt: at("11"),
+    });
+    // Another agent's, listed after the first agent's rows, yet first on the tie by its id.
+    server.addSession({
+      sessionId: "session-2026-08-25-10-00-00-0c000003",
+      agentId: "helper",
+      createdAt: at("10"),
+      lastActiveAt: at("11"),
+    });
+
+    await cli(["session", "ls", "--json"]);
+
+    const rows = JSON.parse(out()) as Array<{ sessionId: string }>;
+    expect(rows.map((r) => r.sessionId.slice(-8))).toEqual(["0a000001", "0c000003", "0b000002"]);
+  });
+
+  it("leaves subagent and company Sessions out, with -a too", async () => {
+    server.addSession({ sessionId: "session-2026-08-25-10-00-00-5e550001", title: "Mine" });
+    server.addSession({ sessionId: "session-2026-08-25-10-00-00-5ab00002", source: "subagent" });
+    server.addSession({ sessionId: "session-2026-08-25-10-00-00-c0de0003", source: "company" });
+
+    for (const args of [
+      ["session", "ls"],
+      ["session", "ls", "-a"],
+    ]) {
+      stdout.length = 0;
+      await cli(args);
+      expect(out()).toContain("5e550001");
+      expect(out()).not.toContain("5ab00002");
+      expect(out()).not.toContain("c0de0003");
+    }
   });
 });
 
@@ -285,7 +410,7 @@ describe("penguin session input", () => {
     expect(JSON.parse(out())).toEqual({ sessionId: idle.sessionId, status: "running" });
   });
 
-  it("default waits and renders the turn; steer on an idle session falls back to a task", async () => {
+  it("default waits and renders the turn; an idle session gets a new task", async () => {
     server.onTask = () => streamedText("turn output");
     const idle = server.addSession({ sessionId: "session-2026-08-25-10-00-00-abcd0003" });
     const code = await cli(["session", "input", "abcd0003", "-m", "hello"]);
@@ -295,7 +420,248 @@ describe("penguin session input", () => {
   });
 });
 
+describe("penguin session input on a busy Session", () => {
+  const summarize = { mode: "summarize", reason: "manual" } as const;
+  /** The run ahead: a compaction whose summary text must not read as the message's reply. */
+  const compaction = [
+    compactionBegin({ ...summarize, context: 1000, turns: 1 }),
+    assistantText("the compaction's summary"),
+    compactionEnd({ ...summarize, status: "completed" }),
+  ];
+
+  it("sends one task request asking to steer if busy, never a separate /steer", async () => {
+    server.onTask = () => streamedText("done");
+    const idle = server.addSession({ sessionId: "session-2026-08-25-10-00-00-a70a0001" });
+
+    expect(await cli(["session", "input", "a70a0001", "-m", "go", "--json"])).toBe(0);
+
+    expect(server.requests.some((r) => r.path.endsWith("/steer"))).toBe(false);
+    expect(idle.tasks[0]).toMatchObject({ steerIfBusy: true });
+  });
+
+  it("queued behind a compaction, waits for the run the message starts and reports its reply", async () => {
+    server.onTask = () => [taskBegin(), ...streamedText("the reply"), taskEnd()];
+    const s = server.addSession({
+      sessionId: "session-2026-08-25-10-00-00-a70a0002",
+      status: "compacting",
+    });
+
+    const command = cli(["session", "input", "a70a0002", "-m", "next step", "--json"]);
+    await vi.waitFor(() => expect(s.followUps).toHaveLength(1));
+    server.finishRun(s.sessionId, compaction);
+
+    expect(await command).toBe(0);
+    expect(JSON.parse(out())).toEqual({
+      sessionId: s.sessionId,
+      status: "completed",
+      text: "the reply",
+    });
+    expect(s.tasks.map((b) => (b.input as Array<{ text: string }>)[0]!.text)).toEqual([
+      "next step",
+    ]);
+  });
+
+  it("Ctrl-C while the message is still queued withdraws it and leaves the run ahead alone", async () => {
+    const s = server.addSession({
+      sessionId: "session-2026-08-25-10-00-00-a70a0003",
+      status: "compacting",
+    });
+    const before = new Set(process.listeners("SIGINT"));
+
+    const command = cli(["session", "input", "a70a0003", "-m", "never mind", "--json"]);
+    await vi.waitFor(() => expect(s.followUps).toHaveLength(1));
+    const onSigint = process.listeners("SIGINT").find((l) => !before.has(l))!;
+    // The queued line has to reach the command before it knows which follow-up is its.
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    onSigint("SIGINT");
+
+    expect(await command).toBe(1);
+    expect(s.followUps).toHaveLength(0);
+    expect(s.aborts).toBe(0);
+    expect(server.requests.some((r) => r.method === "DELETE")).toBe(true);
+    expect(JSON.parse(out())).toEqual({ sessionId: s.sessionId, status: "aborted", text: "" });
+  });
+
+  it("a message withdrawn elsewhere while queued ends the wait as aborted, not as the run ahead", async () => {
+    const s = server.addSession({
+      sessionId: "session-2026-08-25-10-00-00-a70a0004",
+      status: "compacting",
+    });
+
+    const command = cli(["session", "input", "a70a0004", "-m", "scrap this", "--json"]);
+    await vi.waitFor(() => expect(s.followUps).toHaveLength(1));
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    // Another client withdraws it: the queue empties while the compaction goes on.
+    s.followUps.length = 0;
+    server.emitServerEvent(s.sessionId, { type: "task_state", state: "compacting" });
+
+    expect(await command).toBe(1);
+    expect(s.aborts).toBe(0);
+    expect(JSON.parse(out())).toEqual({ sessionId: s.sessionId, status: "aborted", text: "" });
+  });
+});
+
+describe("a watched run that ends in failure", () => {
+  const summarize = { mode: "summarize", reason: "context" } as const;
+
+  it("a fatal request fails the run: --json reports failed with its error, exit 1", async () => {
+    server.onTask = () => [
+      taskBegin(),
+      requestBegin(),
+      requestEnd("fatal", { errorCode: "auth", errorMessage: "401 bad key" }),
+      taskEnd(),
+    ];
+
+    expect(await cli(["run", "-m", "hello", "--json"])).toBe(1);
+
+    expect(JSON.parse(out())).toMatchObject({
+      status: "failed",
+      text: "",
+      error: { code: "auth", message: "401 bad key" },
+    });
+  });
+
+  it("a request whose retries ran out fails the run; one that plans a retry and then completes does not", async () => {
+    server.onTask = () => [
+      taskBegin(),
+      requestBegin(),
+      requestEnd("retryable", { errorCode: "network", errorMessage: "502", retryInMs: 1000 }),
+      requestBegin(),
+      requestEnd("retryable", { errorCode: "network", errorMessage: "502 again" }),
+      taskEnd(),
+    ];
+    expect(await cli(["run", "-m", "hello", "--json"])).toBe(1);
+    expect(JSON.parse(out())).toMatchObject({
+      status: "failed",
+      error: { code: "network", message: "502 again" },
+    });
+
+    stdout.length = 0;
+    server.onTask = () => [
+      taskBegin(),
+      requestBegin(),
+      requestEnd("retryable", { errorCode: "network", errorMessage: "502", retryInMs: 1000 }),
+      requestBegin(),
+      assistantText("made it"),
+      requestEnd("completed"),
+      taskEnd(),
+    ];
+    expect(await cli(["run", "-m", "hello", "--json"])).toBe(0);
+    expect(JSON.parse(out())).toEqual(expect.objectContaining({ status: "completed" }));
+  });
+
+  it("a summary request that fails inside a compaction that still completes is not the run's failure, nor its text the reply", async () => {
+    server.onTask = () => [
+      taskBegin(),
+      requestBegin(),
+      assistantText("the answer"),
+      requestEnd("completed"),
+      compactionBegin({ ...summarize, context: 9000, turns: 3 }),
+      requestBegin(),
+      assistantText("a half-written summary"),
+      requestEnd("fatal", { errorCode: "network", errorMessage: "dropped" }),
+      compactionEnd({ ...summarize, status: "completed", handoff: { text: "see the Trace" } }),
+      taskEnd(),
+    ];
+
+    expect(await cli(["run", "-m", "hello", "--json"])).toBe(0);
+
+    expect(JSON.parse(out())).toMatchObject({ status: "completed", text: "the answer" });
+  });
+
+  it("a failed compaction fails the run", async () => {
+    server.onTask = () => [
+      taskBegin(),
+      compactionBegin({ ...summarize, context: 9000, turns: 3 }),
+      compactionEnd({ ...summarize, status: "fatal", errorMessage: "no context could open" }),
+      taskEnd(),
+    ];
+
+    expect(await cli(["run", "-m", "hello", "--json"])).toBe(1);
+
+    expect(JSON.parse(out())).toMatchObject({
+      status: "failed",
+      error: { code: "compaction_failed", message: "no context could open" },
+    });
+  });
+
+  it("an interrupted run is aborted, not failed", async () => {
+    server.onTask = () => [taskBegin(), requestBegin(), abortEvent("user_abort"), taskEnd()];
+
+    expect(await cli(["run", "-m", "hello", "--json"])).toBe(1);
+
+    const parsed = JSON.parse(out()) as { status: string; error?: unknown };
+    expect(parsed.status).toBe("aborted");
+    expect(parsed.error).toBeUndefined();
+  });
+
+  it("session input -m reports a failed turn the same way", async () => {
+    server.onTask = () => [
+      taskBegin(),
+      requestBegin(),
+      requestEnd("fatal", { errorCode: "denied", errorMessage: "403 no access" }),
+      taskEnd(),
+    ];
+    server.addSession({ sessionId: "session-2026-08-25-10-00-00-fa110001" });
+
+    expect(await cli(["session", "input", "fa110001", "-m", "hello", "--json"])).toBe(1);
+
+    expect(JSON.parse(out())).toMatchObject({
+      status: "failed",
+      error: { code: "denied", message: "403 no access" },
+    });
+  });
+});
+
 describe("penguin session log", () => {
+  it("with no session id, takes the most recently active of the person's Sessions", async () => {
+    server.history = [assistantText("from the active one")];
+    const active = server.addSession({
+      sessionId: "session-2026-08-25-08-00-00-ac710001",
+      createdAt: "2026-08-25T08:00:00.000Z",
+      lastActiveAt: "2026-08-25T12:00:00.000Z",
+    });
+    // Created later and idle since; and a subagent run more recent than both.
+    server.addSession({
+      sessionId: "session-2026-08-25-10-00-00-1d1e0002",
+      createdAt: "2026-08-25T10:00:00.000Z",
+      lastActiveAt: "2026-08-25T10:00:00.000Z",
+    });
+    server.addSession({
+      sessionId: "session-2026-08-25-12-30-00-5ab00003",
+      source: "subagent",
+      createdAt: "2026-08-25T12:30:00.000Z",
+      lastActiveAt: "2026-08-25T12:30:00.000Z",
+    });
+
+    expect(await cli(["session", "log"])).toBe(0);
+
+    expect(err()).toContain(t.client.latestSession(active.sessionId));
+    expect(
+      server.requests.some((r) => r.path === `/api/sessions/${active.sessionId}/messages`),
+    ).toBe(true);
+  });
+
+  it("takes an id that matches a Session exactly, even when a longer id contains it", async () => {
+    server.history = [assistantText("task one")];
+    server.addSession({ sessionId: "task-1" });
+    server.addSession({ sessionId: "task-10" });
+
+    expect(await cli(["session", "log", "task-1"])).toBe(0);
+
+    expect(out()).toContain("task one");
+    expect(server.requests.some((r) => r.path === "/api/sessions/task-1/messages")).toBe(true);
+  });
+
+  it("refuses a blank session id rather than matching whatever Session there is", async () => {
+    server.addSession({});
+
+    expect(await cli(["session", "log", "  "])).toBe(1);
+
+    expect(err()).toContain(t.client.sessionNotFound("  ", "default_project"));
+    expect(server.requests.some((r) => r.path.endsWith("/messages"))).toBe(false);
+  });
+
   it("renders history through the history renderer; --tail keeps the last n entries", async () => {
     server.history = [assistantText("one"), assistantText("two"), assistantText("three")];
     const s = server.addSession({ sessionId: "session-2026-08-25-10-00-00-10990001" });
@@ -323,6 +689,32 @@ describe("penguin session log", () => {
     stdout.length = 0;
     await cli([...args, "--json"]);
     expect(JSON.parse(out())).toEqual(server.history.slice(-3));
+  });
+
+  it("renders in-place model switch handoffs in history without leading session_meta and while following live", async () => {
+    const sid = "session-2026-08-25-10-00-00-10990002";
+    const historyTrace = "/traces/10990002_001.jsonl";
+    const liveTrace = "/traces/10990002_002.jsonl";
+    server.addSession({ sessionId: sid });
+    server.history = [
+      userText("earlier prompt"),
+      userText(buildModelSwitchMessage({ sessionId: sid, tracePath: historyTrace })),
+    ];
+
+    expect(await cli(["session", "log", "10990002", "--tail", "1"])).toBe(0);
+    expect(out()).toContain(t.switchModelHandedOver(historyTrace));
+    expect(out()).not.toContain("> [model_switch_from]");
+
+    stdout.length = 0;
+    server.history = [];
+    const running = cli(["session", "log", "10990002", "-f", "--timeout", "1s"]);
+    await vi.waitFor(() => {
+      expect(server.requests.some((r) => r.path.endsWith(`/${sid}/stream`))).toBe(true);
+    });
+    server.emit(sid, userText(buildModelSwitchMessage({ sessionId: sid, tracePath: liveTrace })));
+    expect(await running).toBe(0);
+    expect(out()).toContain(t.switchModelHandedOver(liveTrace));
+    expect(out()).not.toContain("> [model_switch_from]");
   });
 });
 
@@ -352,6 +744,18 @@ describe("penguin agent / project", () => {
     expect(out()).toContain(t.agent.created("helper", "default_project"));
     // Outside a session the CLI names no author: the server records the person.
     expect(create?.body?.author).toBeUndefined();
+  });
+
+  it("agent ls cuts a zh description to the 60 columns an English one gets", async () => {
+    server.agents[0]!.description = "负责整理".repeat(10);
+    server.agents.push({
+      ...server.agents[0]!,
+      agentId: "english_agent",
+      description: "z".repeat(70),
+    });
+    expect(await cli(["agent", "ls"])).toBe(0);
+    expect(out()).toContain(`${"负责整理".repeat(7)}负责\n`);
+    expect(out()).toContain(`${"z".repeat(60)}\n`);
   });
 
   it("agent create inside a session names the agent as the author, unless --author says otherwise", async () => {
@@ -623,6 +1027,23 @@ describe("penguin session input (bare poll form)", () => {
     expect(out().trim()).toBe("final answer");
     expect(s.tasks).toHaveLength(0); // nothing queued
     expect(s.steers).toHaveLength(0); // nothing steered
+  });
+
+  it("skips a compaction's summary, finished or still being written", async () => {
+    const summarize = { mode: "summarize", reason: "context" } as const;
+    server.history = [
+      assistantText("the real answer"),
+      compactionBegin({ ...summarize, context: 9000, turns: 3 }),
+      assistantText("the summary"),
+      compactionEnd({ ...summarize, status: "completed" }),
+      compactionBegin({ ...summarize, context: 9000, turns: 4 }),
+      assistantText("a summary still being written"),
+    ];
+    server.addSession({ sessionId: "session-2026-08-25-10-00-00-b0110009" });
+
+    expect(await cli(["session", "input", "b0110009"])).toBe(0);
+
+    expect(out().trim()).toBe("the real answer");
   });
 
   it("running + --timeout: waits out the window, then prints the latest text plus the still-running note", async () => {

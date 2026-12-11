@@ -92,23 +92,11 @@ export const zh = {
     },
   },
 
-  /** Install-method switcher (quick start step 1): OS tabs, online/offline methods. */
+  /** The quick start's OS tabs. */
   install: {
     linux: "Linux",
     macos: "macOS",
     windows: "Windows",
-    online: "在线安装",
-    offline: "离线安装包",
-    offlineNote:
-      "每个 GitHub Release 每个目标只附带一个安装包（Linux / macOS 各 x64 与 arm64，Windows 为 x64），同一个文件同时服务在线与离线安装。包内封入程序负载、SHA256 校验文件与安装器：在有网机器下载这一个文件，拷贝到目标机器解压安装，全程无需联网。",
-    offlineHints: {
-      linux: "arm64 机器换用 penguin-linux-arm64.tar.gz。",
-      macos: "Apple 芯片用 arm64 包，Intel 芯片换用 penguin-darwin-x64.tar.gz。",
-      windows: "解压后也可直接双击 install.cmd 完成安装。",
-    },
-    offlineRelease: "前往 GitHub Releases 下载离线安装包",
-    desktopNote: "已经装了桌面版？CLI 安装与桌面版共用同一份本地数据，两者可以随时并用。",
-    desktopPage: "前往桌面端下载页",
   },
 
   download: {
@@ -142,22 +130,6 @@ export const zh = {
     altOss: "改用 OSS 镜像下载",
     checksums: "校验和（SHA256SUMS.desktop）",
     allReleases: "打开 GitHub 发布页",
-    /**
-     * First-launch FAQ. The macOS builds are Developer ID signed and notarized and the
-     * Windows installers are Authenticode signed, so those two platforms have nothing to
-     * unblock; the Linux AppImage's execute bit is the one item left, pre-expanded for a
-     * Linux visitor.
-     */
-    faq: {
-      title: "首次启动常见问题",
-      intro:
-        "macOS 安装包已由 Developer ID 签名并公证，Windows 安装程序已 Authenticode 签名，两个平台首次启动都无需额外放行；只有 Linux 是例外。",
-      linux: {
-        question: "Linux 双击 AppImage 没有反应？",
-        answer:
-          "浏览器下载的 AppImage 默认没有执行权限，赋权一次后即可正常启动（deb 包经包管理器安装，无此问题）：",
-      },
-    },
     cliHint: "只需要命令行或浏览器里的 Web 界面？",
     cliHintLink: "参见快速开始",
   },

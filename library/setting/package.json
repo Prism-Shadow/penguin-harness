@@ -215,7 +215,7 @@
     "@prismshadow/penguin-library-db": "workspace:*",
     "@prismshadow/penguin-library-http": "workspace:*",
     "@prismshadow/penguin-theme-pack": "workspace:*",
-    "hono": "4.13.13"
+    "hono": "4.13.24"
   },
   "devDependencies": {
     "@prismshadow/penguin-ui": "workspace:*",

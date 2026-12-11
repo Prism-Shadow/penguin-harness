@@ -258,6 +258,36 @@ describe("/api/command", () => {
     ]);
   });
 
+  it("carries a host's suggestion with its command, and drops one with no words", async () => {
+    const { admin, shellFrames } = mount();
+    const notice = { text: "Needs permission.", textZh: "需要授权。" };
+    shellFrames.hostCommands = {
+      type: "host-commands",
+      commands: [
+        { command: "install-cli", label: "Install it", labelZh: "装上它", notice },
+        { command: "check-updates", label: "Check", labelZh: "检查", notice: { text: 7 } },
+        {
+          command: "reveal-logs",
+          label: "Logs",
+          labelZh: "日志",
+          notice: { text: "Only English" },
+        },
+      ],
+    };
+    const listed = (await (await admin.request("/api/command")).json()) as HostCommandsResponse;
+    expect(listed.offers).toEqual([
+      { command: "install-cli", label: "Install it", labelZh: "装上它", notice },
+      { command: "check-updates", label: "Check", labelZh: "检查" },
+      // One language only: shown in it either way, as a label would be.
+      {
+        command: "reveal-logs",
+        label: "Logs",
+        labelZh: "日志",
+        notice: { text: "Only English", textZh: "Only English" },
+      },
+    ]);
+  });
+
   it("offers nothing while the host has sent no frame, and a non-admin is refused", async () => {
     const { admin, member, shellFrames } = mount();
     shellFrames.post = null;

@@ -22,6 +22,8 @@ export interface ClientText {
   autoStartFailed(logPath: string): string;
   /** Printed to stderr when a server was auto-started for this invocation. */
   autoStarted(url: string, logPath: string): string;
+  /** Printed to stderr, once, when a request finds the server still starting and waits for it. */
+  serverStarting(url: string): string;
   /** 401 with no token found anywhere (env or file). */
   noToken(url: string, tokenPath: string): string;
   /** 401 despite presenting a token. */

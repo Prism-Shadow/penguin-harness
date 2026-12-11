@@ -21,6 +21,7 @@
   "exports": {
     "./package.json": "./package.json",
     "./web": "./src/web/index.ts",
+    "./web/projects/project-create-layer": "./src/web/projects/project-create-layer.tsx",
     "./web/projects/project-dialogs/create-project-dialog": "./src/web/projects/project-dialogs/create-project-dialog.tsx",
     "./web/projects/project-dialogs/project-settings-dialog": "./src/web/projects/project-dialogs/project-settings-dialog.tsx",
     "./web/projects/project-dialogs/security-policy-section": "./src/web/projects/project-dialogs/security-policy-section.tsx",
@@ -98,6 +99,10 @@
       "types": "./dist/project-config-migrations.d.ts",
       "import": "./dist/project-config-migrations.js"
     },
+    "./max-output-tokens-migration": {
+      "types": "./dist/max-output-tokens-migration.d.ts",
+      "import": "./dist/max-output-tokens-migration.js"
+    },
     "./project-config-seed": {
       "types": "./dist/project-config-seed.d.ts",
       "import": "./dist/project-config-seed.js"
@@ -154,9 +159,9 @@
     "@prismshadow/penguin-library-workbench": "workspace:*",
     "@prismshadow/penguin-ui": "workspace:*",
     "commander": "^13.0.0",
-    "hono": "4.13.13",
+    "hono": "4.13.24",
     "react": "^19.1.0",
-    "react-router": "^8.3.0"
+    "react-router": "^8.5.3"
   },
   "devDependencies": {
     "@types/react": "^19.1.0",

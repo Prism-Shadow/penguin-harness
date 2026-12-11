@@ -264,6 +264,15 @@ export interface ModelCatalogEntry {
   /** Provider id (one of MODEL_PROVIDERS). */
   provider: string;
   contextWindow?: number;
+  /**
+   * The model's own output-token limit, as its provider publishes it. A new Project writes it
+   * onto the row as `max_output_tokens`, and every request's output cap is at most this, so a
+   * large per-Agent `max_tokens` is never sent to a model that would reject it. Set only where
+   * a source states the figure: an exact count where one is written, and a figure quoted in K
+   * taken in thousands ("64K" as 64000) — the lower reading, the safe direction for a ceiling.
+   * Absent = unknown, and the term takes no part.
+   */
+  maxOutputTokens?: number;
   pricing?: ModelPricing;
   imagePricing?: ImageToolPricing;
   /**
@@ -876,6 +885,7 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     displayName: "DeepSeek V4.1 Flash",
     provider: "deepseek",
     contextWindow: 1000000,
+    maxOutputTokens: 384000,
     pricing: cny(0.04, 2, 8),
     offPeakDiscount: DEEPSEEK_OFF_PEAK,
     supportsVision: true,
@@ -921,6 +931,7 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     displayName: "DeepSeek V4 Pro 0813",
     provider: "deepseek",
     contextWindow: 1000000,
+    maxOutputTokens: 384000,
     pricing: cny(0.3, 9, 27),
     offPeakDiscount: DEEPSEEK_OFF_PEAK,
     supportsVision: false,
@@ -1583,6 +1594,7 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     displayName: "Flint (free)",
     provider: "openrouter",
     contextWindow: 262144,
+    maxOutputTokens: 235929,
     pricing: usd(0, 0, 0),
     supportsVision: false,
     clientType: "openai-responses",
@@ -2118,6 +2130,7 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     displayName: "DeepSeek V4.1 Flash",
     provider: "atlascloud",
     contextWindow: 1048576,
+    maxOutputTokens: 393216,
     pricing: usd(0.03, 0.3, 1.2),
     supportsVision: true,
     clientType: "openai-chat",
@@ -2128,6 +2141,7 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     displayName: "DeepSeek V4 Pro 0813",
     provider: "atlascloud",
     contextWindow: 1048576,
+    maxOutputTokens: 393216,
     pricing: usd(0.132, 1.32, 3.96),
     supportsVision: false,
     clientType: "openai-chat",
@@ -2143,6 +2157,7 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     displayName: "Qwen 3.6 35B A3B",
     provider: "atlascloud",
     contextWindow: 262144,
+    maxOutputTokens: 65536,
     pricing: usd(0.248, 0.248, 1.485),
     discount: 0.25,
     supportsVision: true,
@@ -3526,6 +3541,7 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     displayName: "Qwen 3.8 Flash",
     provider: "qwen-pay-as-you-go",
     contextWindow: 1000000,
+    maxOutputTokens: 131000,
     pricing: cny(0.1, 0.8, 2.7),
     supportsVision: true,
     clientType: "openai-chat",
@@ -3559,6 +3575,7 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     displayName: "GLM-5.3 Flash",
     provider: "qwen-pay-as-you-go",
     contextWindow: 1000000,
+    maxOutputTokens: 131000,
     pricing: cny(0.23, 0.8, 2.8),
     supportsVision: true,
     clientType: "openai-chat",
@@ -3598,6 +3615,7 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     displayName: "Step 5",
     provider: "qwen-pay-as-you-go",
     contextWindow: 1000000,
+    maxOutputTokens: 64000,
     pricing: cny(0.7, 7, 20),
     supportsVision: true,
     clientType: "openai-chat",
@@ -3912,6 +3930,7 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     displayName: "GPT-6.2 Astra",
     provider: "openai",
     contextWindow: 1050000,
+    maxOutputTokens: 128000,
     pricing: usd(0.4, 10, 40),
     supportsVision: true,
   },

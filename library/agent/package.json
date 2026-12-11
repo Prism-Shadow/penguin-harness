@@ -200,10 +200,10 @@
     "@prismshadow/penguin-ui": "workspace:*",
     "commander": "^13.0.0",
     "fflate": "^0.8.3",
-    "hono": "^4.13.11",
+    "hono": "^4.13.24",
     "react": "^19.1.0",
-    "react-router": "^8.3.0",
-    "tar": "^7.5.21",
+    "react-router": "^8.5.3",
+    "tar": "^8.1.6",
     "yaml": "^2.5.0"
   },
   "devDependencies": {
