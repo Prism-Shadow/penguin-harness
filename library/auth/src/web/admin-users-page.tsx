@@ -10,18 +10,43 @@
  * the box as it is typed), and closing one with anything typed asks first. Each form is mounted
  * only while its dialog is open, so every opening starts empty.
  */
-import { useCallback, useEffect, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useId, useState, type ReactNode } from "react";
 import type { UserInfo } from "@prismshadow/penguin-server/api";
 import {
+  Alert,
+  AlertDescription,
+  AlertDialog,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
   Badge,
   Button,
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+  Field,
+  FieldDescription,
+  FieldError,
+  FieldGroup,
+  FieldLabel,
   Input,
-  Modal,
   PasswordInput,
-  Waiting,
-  useFormDraft,
-  useGuardedClose,
-} from "@prismshadow/penguin-ui";
+  Skeleton,
+  Spinner,
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@prismshadow/penguin-kit";
+import { useFormDraft, useGuardedClose } from "@prismshadow/penguin-ui";
 import * as api from "@prismshadow/penguin-web/internal";
 import {
   ApiError,
@@ -32,6 +57,15 @@ import {
   formatDateTime,
   useAuth,
 } from "@prismshadow/penguin-web/internal";
+
+/** A failure the page or the dialog could not get past, said where it happened. */
+function ErrorNote({ children }: { children: ReactNode }) {
+  return (
+    <Alert variant="destructive">
+      <AlertDescription>{children}</AlertDescription>
+    </Alert>
+  );
+}
 
 export function AdminUsersSection() {
   const { user, desktopMode } = useAuth();
@@ -60,54 +94,56 @@ export function AdminUsersSection() {
   if (user && (!user.isAdmin || desktopMode)) return null;
 
   return (
-    <div>
-      <div className="mb-4 flex justify-end">
-        <Button size="sm" variant="primary" onClick={() => setCreateOpen(true)}>
+    <div className="flex flex-col gap-4">
+      <div className="flex justify-end">
+        <Button size="sm" onClick={() => setCreateOpen(true)}>
           {S.admin.createUser}
         </Button>
       </div>
 
       {users === null ? (
-        <Waiting rows={3} />
+        <div aria-busy className="flex flex-col gap-2">
+          {[0, 1, 2].map((i) => (
+            <Skeleton key={i} className="h-9 w-full" />
+          ))}
+        </div>
       ) : (
-        <div className="overflow-x-auto rounded-lg border border-gray-200 dark:border-gray-800">
-          <table className="w-full text-sm">
-            <thead>
-              <tr className="border-b border-gray-100 bg-gray-50 text-left text-xs text-gray-500 dark:border-gray-800 dark:bg-gray-900/60 dark:text-gray-400">
-                <th className="whitespace-nowrap px-3 py-2 font-medium">{S.common.username}</th>
-                <th className="whitespace-nowrap px-3 py-2 font-medium">{S.common.role}</th>
-                <th className="whitespace-nowrap px-3 py-2 font-medium">{S.common.created}</th>
-                <th className="whitespace-nowrap px-3 py-2 text-right font-medium">
-                  {S.common.actions}
-                </th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-gray-100 dark:divide-gray-800/60">
-              {users.map((u) => (
-                <tr key={u.userId}>
-                  <td className="whitespace-nowrap px-3 py-2 font-medium">
+        <Table>
+          <TableHeader>
+            <TableRow>
+              <TableHead>{S.common.username}</TableHead>
+              <TableHead>{S.common.role}</TableHead>
+              <TableHead>{S.common.created}</TableHead>
+              <TableHead className="text-right">{S.common.actions}</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {users.map((u) => (
+              <TableRow key={u.userId}>
+                <TableCell className="font-medium">
+                  <span className="inline-flex items-center gap-2">
                     {u.userId}
                     {u.passwordIsInitial && (
-                      <span className="ml-2 align-middle">
-                        <Badge>{S.admin.initialPasswordFlag}</Badge>
-                      </span>
+                      <Badge variant="outline">{S.admin.initialPasswordFlag}</Badge>
                     )}
-                    {/* The nickname under the id, not instead of it: every other control on the
+                  </span>
+                  {/* The nickname under the id, not instead of it: every other control on the
                         row acts on the id, and a list that showed only the chosen name would
                         leave an admin guessing which account they are resetting. */}
-                    {u.displayName !== undefined && (
-                      <p className="text-xs font-normal text-gray-500 dark:text-gray-400">
-                        {u.displayName}
-                      </p>
-                    )}
-                  </td>
-                  <td className="whitespace-nowrap px-3 py-2">
-                    <Badge>{u.isAdmin ? S.admin.roleAdmin : S.admin.roleUser}</Badge>
-                  </td>
-                  <td className="whitespace-nowrap px-3 py-2 text-gray-500 dark:text-gray-400">
-                    {formatDateTime(u.createdAt)}
-                  </td>
-                  <td className="whitespace-nowrap px-3 py-1.5 text-right">
+                  {u.displayName !== undefined && (
+                    <p className="text-xs font-normal text-muted-foreground">{u.displayName}</p>
+                  )}
+                </TableCell>
+                <TableCell>
+                  <Badge variant="secondary">
+                    {u.isAdmin ? S.admin.roleAdmin : S.admin.roleUser}
+                  </Badge>
+                </TableCell>
+                <TableCell className="text-muted-foreground tabular-nums">
+                  {formatDateTime(u.createdAt)}
+                </TableCell>
+                <TableCell className="text-right">
+                  <div className="inline-flex gap-1">
                     <Button size="sm" variant="ghost" onClick={() => setResetting(u)}>
                       {S.admin.resetPassword}
                     </Button>
@@ -116,14 +152,14 @@ export function AdminUsersSection() {
                         {S.common.delete}
                       </Button>
                     )}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+                  </div>
+                </TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
       )}
-      {listError && <p className="mt-2 text-xs text-red-600 dark:text-red-400">{listError}</p>}
+      {listError && <ErrorNote>{listError}</ErrorNote>}
 
       <CreateUserDialog
         open={createOpen}
@@ -143,6 +179,45 @@ export function AdminUsersSection() {
         }}
       />
     </div>
+  );
+}
+
+/**
+ * One labelled box of these forms: the label, the box, and under it what is wrong with it in
+ * place of its standing hint. The box is described by whichever shows.
+ */
+function FormField({
+  label,
+  hint,
+  error,
+  children,
+}: {
+  label: string;
+  hint?: string;
+  error: ReactNode | undefined;
+  children: (props: {
+    id: string;
+    "aria-invalid": true | undefined;
+    "aria-describedby": string | undefined;
+  }) => ReactNode;
+}) {
+  const id = useId();
+  const under = `${id}-under`;
+  const invalid = error !== undefined && error !== null && error !== false;
+  return (
+    <Field data-invalid={invalid || undefined}>
+      <FieldLabel htmlFor={id}>{label}</FieldLabel>
+      {children({
+        id,
+        "aria-invalid": invalid || undefined,
+        "aria-describedby": invalid || hint !== undefined ? under : undefined,
+      })}
+      {invalid ? (
+        <FieldError id={under}>{error}</FieldError>
+      ) : (
+        hint !== undefined && <FieldDescription id={under}>{hint}</FieldDescription>
+      )}
+    </Field>
   );
 }
 
@@ -196,54 +271,80 @@ function CreateUserForm({ onClose, onDone }: { onClose: () => void; onDone: () =
   };
 
   return (
-    <Modal
+    <Dialog
       open
-      title={S.admin.createUser}
-      onClose={requestClose}
-      footer={
-        <>
-          <Button size="sm" onClick={requestClose} disabled={busy}>
-            {S.common.cancel}
-          </Button>
-          <Button
-            size="sm"
-            variant="primary"
-            disabled={!form.dirty || !valid || busy}
-            onClick={() => void submit()}
-          >
-            {S.common.create}
-          </Button>
-        </>
-      }
+      onOpenChange={(open) => {
+        if (!open) requestClose();
+      }}
     >
-      <div className="space-y-3">
-        <Input
-          label={S.common.username}
-          required
-          size="sm"
-          value={form.draft.userId}
-          onChange={(e) => edit({ userId: e.target.value })}
-          error={refused.userId ?? (idBroken ? S.auth.usernameHint : undefined)}
-          hint={S.auth.usernameHint}
-          autoFocus
-        />
-        <PasswordInput
-          label={S.admin.initialPassword}
-          required
-          size="sm"
-          value={password}
-          onChange={(e) => edit({ password: e.target.value })}
-          error={refused.password}
-          autoComplete="new-password"
-          hint={S.auth.passwordHint}
-        />
-        {USERNAME_PATTERN.test(id) && (
-          <p className="text-xs text-gray-400 dark:text-gray-500">
-            {S.admin.defaultProjectNote(`${id}-default_project`)}
-          </p>
-        )}
-      </div>
-    </Modal>
+      <DialogContent className="sm:max-w-md">
+        <DialogHeader>
+          <DialogTitle>{S.admin.createUser}</DialogTitle>
+        </DialogHeader>
+        <form
+          noValidate
+          onSubmit={(e) => {
+            e.preventDefault();
+            void submit();
+          }}
+        >
+          <FieldGroup className="gap-4">
+            <FormField
+              label={S.common.username}
+              hint={S.auth.usernameHint}
+              error={refused.userId ?? (idBroken ? S.auth.usernameHint : undefined)}
+            >
+              {(props) => (
+                <Input
+                  {...props}
+                  required
+                  value={form.draft.userId}
+                  onChange={(e) => edit({ userId: e.target.value })}
+                  autoComplete="off"
+                  autoFocus
+                />
+              )}
+            </FormField>
+            <FormField
+              label={S.admin.initialPassword}
+              hint={S.auth.passwordHint}
+              error={refused.password}
+            >
+              {(props) => (
+                <PasswordInput
+                  {...props}
+                  required
+                  value={password}
+                  onChange={(e) => edit({ password: e.target.value })}
+                  autoComplete="new-password"
+                />
+              )}
+            </FormField>
+            {USERNAME_PATTERN.test(id) && (
+              <p className="text-xs text-muted-foreground">
+                {S.admin.defaultProjectNote(`${id}-default_project`)}
+              </p>
+            )}
+          </FieldGroup>
+          {/* A submit button inside the form: Enter in a field creates, as Create does. */}
+          <DialogFooter className="mt-6">
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              onClick={requestClose}
+              disabled={busy}
+            >
+              {S.common.cancel}
+            </Button>
+            <Button type="submit" size="sm" disabled={!form.dirty || !valid || busy}>
+              {busy && <Spinner />}
+              {S.common.create}
+            </Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
   );
 }
 
@@ -275,47 +376,66 @@ function ResetPasswordForm({ user, onClose }: { user: UserInfo; onClose: () => v
   };
 
   return (
-    <Modal
+    <Dialog
       open
-      title={S.admin.resetPasswordTitle(user.userId)}
-      onClose={requestClose}
-      footer={
-        <>
-          <Button size="sm" onClick={requestClose} disabled={busy}>
-            {S.common.cancel}
-          </Button>
-          <Button
-            size="sm"
-            variant="primary"
-            disabled={password === "" || busy}
-            onClick={() => void submit()}
-          >
-            {S.common.save}
-          </Button>
-        </>
-      }
+      onOpenChange={(open) => {
+        if (!open) requestClose();
+      }}
     >
-      <div className="space-y-3">
-        <PasswordInput
-          label={S.admin.initialPassword}
-          required
-          size="sm"
-          value={password}
-          onChange={(e) => {
-            form.setDraft(e.target.value);
-            setRefused(undefined);
+      <DialogContent className="sm:max-w-md">
+        <DialogHeader>
+          <DialogTitle>{S.admin.resetPasswordTitle(user.userId)}</DialogTitle>
+          <DialogDescription>{S.admin.resetPasswordNote}</DialogDescription>
+        </DialogHeader>
+        <form
+          noValidate
+          onSubmit={(e) => {
+            e.preventDefault();
+            void submit();
           }}
-          error={refused}
-          autoComplete="new-password"
-          hint={S.auth.passwordHint}
-          autoFocus
-        />
-        <p className="text-xs text-gray-400 dark:text-gray-500">{S.admin.resetPasswordNote}</p>
-      </div>
-    </Modal>
+        >
+          <FieldGroup className="gap-4">
+            <FormField label={S.admin.initialPassword} hint={S.auth.passwordHint} error={refused}>
+              {(props) => (
+                <PasswordInput
+                  {...props}
+                  required
+                  value={password}
+                  onChange={(e) => {
+                    form.setDraft(e.target.value);
+                    setRefused(undefined);
+                  }}
+                  autoComplete="new-password"
+                  autoFocus
+                />
+              )}
+            </FormField>
+          </FieldGroup>
+          <DialogFooter className="mt-6">
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              onClick={requestClose}
+              disabled={busy}
+            >
+              {S.common.cancel}
+            </Button>
+            <Button type="submit" size="sm" disabled={password === "" || busy}>
+              {busy && <Spinner />}
+              {S.common.save}
+            </Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
   );
 }
 
+/**
+ * Deleting a user takes two presses inside the confirmation: Delete, then Confirm. It removes
+ * every Project the user owns with its data, which no other delete in the app reaches.
+ */
 function DeleteUserDialog({
   user,
   onClose,
@@ -350,33 +470,36 @@ function DeleteUserDialog({
   };
 
   return (
-    <Modal
+    <AlertDialog
       open={user !== null}
-      title={user ? S.admin.deleteUserTitle(user.userId) : ""}
-      onClose={onClose}
-      footer={
-        <>
-          <Button size="sm" onClick={onClose} disabled={busy}>
+      onOpenChange={(open) => {
+        if (!open && !busy) onClose();
+      }}
+    >
+      <AlertDialogContent>
+        <AlertDialogHeader>
+          <AlertDialogTitle>{user ? S.admin.deleteUserTitle(user.userId) : ""}</AlertDialogTitle>
+          <AlertDialogDescription>
+            {user ? S.admin.deleteUserConfirm(user.userId) : ""}
+          </AlertDialogDescription>
+        </AlertDialogHeader>
+        {error && <ErrorNote>{error}</ErrorNote>}
+        <AlertDialogFooter>
+          <AlertDialogCancel size="sm" disabled={busy}>
             {S.common.cancel}
-          </Button>
+          </AlertDialogCancel>
           {confirmed ? (
-            <Button size="sm" variant="danger" disabled={busy} onClick={() => void doDelete()}>
+            <Button size="sm" variant="destructive" disabled={busy} onClick={() => void doDelete()}>
+              {busy && <Spinner />}
               {S.common.confirm}
             </Button>
           ) : (
-            <Button size="sm" variant="danger" onClick={() => setConfirmed(true)}>
+            <Button size="sm" variant="destructive" onClick={() => setConfirmed(true)}>
               {S.common.delete}
             </Button>
           )}
-        </>
-      }
-    >
-      <div className="space-y-2">
-        <p className="text-sm text-red-600 dark:text-red-400">
-          {user ? S.admin.deleteUserConfirm(user.userId) : ""}
-        </p>
-        {error && <p className="text-xs text-red-600 dark:text-red-400">{error}</p>}
-      </div>
-    </Modal>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
   );
 }
