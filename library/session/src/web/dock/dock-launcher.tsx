@@ -22,8 +22,9 @@
  * (the dock row's, while the dock is hidden). The position is written to the node directly
  * — a transform driven by two spring drivers — rather than through React state, because a
  * drag moves it every frame. The decisions live in dock-launcher-state.ts; the ball and the
- * fan are drawn by the UI package (`LauncherBall`, `LauncherFan`), and this container holds
- * their motion, their gestures and what each entry opens.
+ * fan are drawn below on the kit's tokens (the kit's `FloatingBall` tucks to an edge and has no
+ * fan or caption: a P4 kit gap), and this container holds their motion, their gestures and what
+ * each entry opens.
  */
 import {
   useCallback,
@@ -32,17 +33,17 @@ import {
   useRef,
   useState,
   useSyncExternalStore,
+  type ButtonHTMLAttributes,
+  type CSSProperties,
   type FocusEvent as ReactFocusEvent,
   type KeyboardEvent as ReactKeyboardEvent,
   type ReactNode,
+  type Ref,
 } from "react";
+import { LayoutGridIcon, Maximize2Icon, Minimize2Icon } from "lucide-react";
+import { cn } from "@prismshadow/penguin-kit";
 
 import {
-  GlyphIcon,
-  ICONS,
-  ICON_SIZE,
-  LauncherBall,
-  LauncherFan,
   SPRING_DEFAULT,
   SPRING_MOMENTUM,
   createSpringDriver,
@@ -50,10 +51,9 @@ import {
   usePointerDrag,
   usePrefersReducedMotion,
   type SpringDriver,
-} from "@prismshadow/penguin-ui";
-
+} from "./gesture";
 import { useSessionPanelOpener } from "./session-panel-opener";
-import { S, toneInk } from "@prismshadow/penguin-web/internal";
+import { S } from "@prismshadow/penguin-web/internal";
 
 import { useSessionShortcuts } from "./session-shortcuts";
 import { useDockPanels } from "./panel-registry";
@@ -86,8 +86,12 @@ import {
 const EDGE_INSET = 32;
 /** Movement that turns a press into a drag (px); under it the press is a click. */
 const DRAG_THRESHOLD = 4;
-/** The fan's exit animation, after which its entries unmount (`.launcher-fan-out` in styles.css). */
-const FAN_EXIT_MS = 140;
+/** The fan's exit animation, after which its entries unmount (the entries' `animate-out`). */
+const FAN_EXIT_MS = 150;
+/** Each fan entry leaves the ball this much after the one before it. */
+const FAN_STAGGER_MS = 16;
+/** Room between the ball and the caption pill under it (px). */
+const CAPTION_GAP = 4;
 
 export interface DockLauncherProps {
   /** A pending approval inside a subagent: the amber dot rides the ball and the agents entry. */
@@ -125,8 +129,8 @@ interface FanState extends LauncherSpace {
 interface FanEntry {
   key: string;
   label: string;
-  /** Drawn twice at two sizes: ICON_SIZE.launcherEntry in the fan, ICON_SIZE.launcherBall in the ball while this entry is pointed at. */
-  glyphAt: (size: number) => ReactNode;
+  /** Drawn in the fan, and in the ball (one rung larger) while this entry is pointed at. */
+  icon: ReactNode;
   badge: boolean;
   testId: string;
   choose: () => void;
@@ -438,13 +442,12 @@ function FloatingLauncher({
   const entries: FanEntry[] = shortcuts.map((entry) => ({
     key: entry.key,
     label: entry.label,
-    glyphAt: (size) => (
-      <GlyphIcon
-        d={entry.glyph}
-        size={size}
-        className={entry.key === "hide" ? toneInk.muted : undefined}
-      />
-    ),
+    icon:
+      entry.key === "hide" ? (
+        <span className="flex text-muted-foreground">{entry.icon}</span>
+      ) : (
+        entry.icon
+      ),
     badge: entry.key === "agents" && agentsPending,
     testId: entry.key === "hide" ? "dock-launcher-hide" : `dock-launcher-open-${entry.key}`,
     choose: () => {
@@ -474,12 +477,15 @@ function FloatingLauncher({
   const ballAction = fanOpen ? S.dock.launcherClose : S.dock.launcherOpen;
   const captionText = hovered?.label ?? (ballActive ? ballAction : S.dock.launcherCaption);
   const ballGlyph = hovered ? (
-    hovered.glyphAt(ICON_SIZE.launcherBall)
+    hovered.icon
+  ) : ballActive ? (
+    fanOpen ? (
+      <Minimize2Icon aria-hidden />
+    ) : (
+      <Maximize2Icon aria-hidden />
+    )
   ) : (
-    <GlyphIcon
-      d={ballActive ? (fanOpen ? ICONS.cornersIn : ICONS.cornersOut) : ICONS.tiles}
-      size={ICON_SIZE.launcherBall}
-    />
+    <LayoutGridIcon aria-hidden />
   );
 
   const label = agentsPending ? `${S.dock.launcher} · ${S.dock.launcherPending}` : S.dock.launcher;
@@ -501,7 +507,7 @@ function FloatingLauncher({
       data-fan={fan?.phase ?? "closed"}
       onKeyDown={onRootKeyDown}
       onBlur={onRootBlur}
-      className="absolute top-0 z-window-overlay"
+      className="absolute top-0 z-30"
       style={{ right: EDGE_INSET, width: LAUNCHER_SIZE, height: LAUNCHER_SIZE }}
     >
       {fan !== null && (
@@ -530,7 +536,7 @@ function FloatingLauncher({
                     // The glyph carries no text, so the name lives in the accessible name and
                     // in the caption under the ball, which reads out whatever is pointed at.
                     label: entry.label,
-                    glyph: entry.glyphAt(ICON_SIZE.launcherEntry),
+                    glyph: entry.icon,
                     badge: entry.badge,
                     testId: entry.testId,
                     x: slot.x,
@@ -567,6 +573,185 @@ function FloatingLauncher({
         dragging={dragging}
         badge={agentsPending}
       />
+    </div>
+  );
+}
+
+// ----------------------------------------------------------------------------------- drawing
+
+/** The launcher's glass: the page's own fill, a little see-through, with the kit's border. */
+const GLASS = "border border-border/80 shadow-sm";
+const FOCUS_RING = "outline-none focus-visible:ring-2 focus-visible:ring-ring";
+
+/** The attention dot, cut out of what it sits on by a ring of the page's fill. */
+function AttentionDot({ className }: { className: string }) {
+  return (
+    <span
+      aria-hidden
+      className={cn("absolute flex rounded-full bg-warning ring-2 ring-background", className)}
+    />
+  );
+}
+
+/**
+ * The ball: a round glass button with its glyph, the caption pill hung under it (its height the
+ * caller's reserved room, so the two cannot drift apart), and the attention dot on its rim.
+ */
+function LauncherBall({
+  size,
+  captionHeight,
+  glyph,
+  caption,
+  label,
+  lit,
+  dragging,
+  badge,
+  buttonRef,
+  ...rest
+}: Omit<ButtonHTMLAttributes<HTMLButtonElement>, "children" | "aria-label"> & {
+  size: number;
+  captionHeight: number;
+  glyph: ReactNode;
+  caption: string;
+  label: string;
+  lit: boolean;
+  dragging: boolean;
+  badge: boolean;
+  buttonRef: Ref<HTMLButtonElement>;
+}) {
+  return (
+    <button
+      ref={buttonRef}
+      type="button"
+      {...rest}
+      aria-label={label}
+      data-testid="dock-launcher-ball"
+      style={{ width: size, height: size }}
+      // The glyph is swapped the moment the press focuses the ball; a press that landed on the
+      // old glyph's node would then lose its click, so the glyph takes no pointer.
+      className={cn(
+        GLASS,
+        FOCUS_RING,
+        "relative flex touch-none items-center justify-center rounded-full text-muted-foreground transition-[background-color,color,opacity,box-shadow] duration-150 select-none hover:bg-background/95 hover:text-foreground hover:opacity-100 hover:shadow-lg focus-visible:opacity-100 motion-safe:animate-in motion-safe:fade-in-0 motion-safe:zoom-in-95 [&_svg]:pointer-events-none [&_svg]:size-[22px]",
+        lit ? "bg-background/95 text-foreground opacity-100" : "bg-background/75 opacity-80",
+        dragging ? "cursor-grabbing" : "cursor-default",
+      )}
+    >
+      {glyph}
+      <span
+        aria-hidden
+        className={cn(
+          GLASS,
+          "pointer-events-none absolute left-1/2 -translate-x-1/2 rounded-md bg-background/85 px-2 py-0.5 text-xs leading-5 font-medium whitespace-nowrap transition-colors duration-150",
+        )}
+        style={{ top: size + CAPTION_GAP, height: captionHeight - CAPTION_GAP }}
+      >
+        {caption}
+      </span>
+      {badge && <AttentionDot className="top-0.5 right-0.5 size-2" />}
+    </button>
+  );
+}
+
+interface LauncherFanEntry {
+  key: string;
+  label: string;
+  glyph: ReactNode;
+  badge: boolean;
+  testId: string;
+  /** The entry's offset from the ball's centre on the arc (px). */
+  x: number;
+  y: number;
+  onChoose: () => void;
+}
+
+/**
+ * The fan: round glass buttons standing on the arc around the ball, each flying out of the ball's
+ * centre a little after the one before and folding back into it; or, where the arc does not fit
+ * (`listBounds`), the same entries as a menu's rows with their names beside the glyphs.
+ */
+function LauncherFan({
+  entries,
+  phase,
+  entrySize,
+  listBounds,
+  label,
+  onPoint,
+  onLeave,
+  fanRef,
+}: {
+  entries: readonly LauncherFanEntry[];
+  phase: "open" | "closing";
+  entrySize: number;
+  listBounds: { top: number; width: number; maxHeight: number } | undefined;
+  label: string;
+  onPoint: (key: string) => void;
+  onLeave: (key: string) => void;
+  fanRef: Ref<HTMLDivElement>;
+}) {
+  const list = listBounds !== undefined;
+  return (
+    <div
+      ref={fanRef}
+      role="group"
+      aria-label={label}
+      data-testid="dock-launcher-fan"
+      className={
+        list
+          ? "absolute right-full mr-2 overflow-y-auto overscroll-contain rounded-md border bg-popover p-1 text-popover-foreground shadow-lg"
+          : "absolute top-1/2 left-1/2 size-0"
+      }
+      style={listBounds}
+    >
+      {entries.map((entry, index) => (
+        <button
+          key={entry.key}
+          type="button"
+          data-testid={entry.testId}
+          aria-label={entry.label}
+          onClick={entry.onChoose}
+          onMouseEnter={() => onPoint(entry.key)}
+          onMouseLeave={() => onLeave(entry.key)}
+          onFocus={() => onPoint(entry.key)}
+          onBlur={() => onLeave(entry.key)}
+          className={
+            list
+              ? "flex w-full items-center gap-2 rounded-sm px-2 py-1.5 text-start text-sm outline-none hover:bg-accent hover:text-accent-foreground focus-visible:bg-accent focus-visible:text-accent-foreground [&_svg]:size-4"
+              : cn(
+                  GLASS,
+                  FOCUS_RING,
+                  "absolute flex items-center justify-center rounded-full bg-background/90 text-muted-foreground transition-colors duration-150 hover:bg-background hover:text-foreground motion-reduce:animate-none [&_svg]:size-[19px]",
+                  phase === "closing"
+                    ? "animate-out duration-150 ease-in fade-out-0 zoom-out-50"
+                    : "animate-in duration-200 ease-[cubic-bezier(0.34,1.56,0.64,1)] fade-in-0 zoom-in-50",
+                )
+          }
+          style={
+            list
+              ? undefined
+              : ({
+                  width: entrySize,
+                  height: entrySize,
+                  left: -entrySize / 2,
+                  top: -entrySize / 2,
+                  // The resting place on the arc; the entrance starts from the ball's centre.
+                  transform: `translate(${entry.x.toFixed(1)}px, ${entry.y.toFixed(1)}px)`,
+                  animationDelay: phase === "closing" ? "0ms" : `${index * FAN_STAGGER_MS}ms`,
+                  animationFillMode: "both",
+                } as CSSProperties)
+          }
+        >
+          {list ? (
+            <>
+              <span className="flex shrink-0 items-center">{entry.glyph}</span>
+              <span className="min-w-0 flex-1 truncate">{entry.label}</span>
+            </>
+          ) : (
+            entry.glyph
+          )}
+          {!list && entry.badge && <AttentionDot className="-top-0.5 -right-0.5 size-1.5" />}
+        </button>
+      ))}
     </div>
   );
 }

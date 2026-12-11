@@ -4,8 +4,9 @@
  * dock can open, as launch tiles. The chat page renders one per open dock — right and/or
  * bottom — or a single merged bottom surface below the desktop breakpoint.
  *
- * The drawing is the UI package's (`DockFrame`, `DockTabs`, `DockPicker`); this container
- * binds it to the dock store and the panel registry.
+ * The drawing is the kit's `Dock` parts (dock-frame.tsx adds the fullscreen lift and the
+ * controlled size the kit's dock lacks; dock-start-page.tsx draws the start page); this container
+ * binds them to the dock store and the panel registry.
  *
  * Panel tabs' bodies are the registry's (panel-registry.ts: the page registers one definition
  * per panel, body included, and this surface never names a panel itself), each wrapped in the
@@ -46,29 +47,36 @@ import {
   useSyncExternalStore,
 } from "react";
 import {
-  CloseIcon,
-  CoveredPane,
-  DockFrame,
-  DockHeaderButton,
-  DockPicker,
-  DockTabs,
-  Dropdown,
-  CrashBoundary,
-  EmptyState,
-  GlyphAppIcon,
-  GlyphIcon,
-  ICONS,
-  ICON_SIZE,
-  Menu,
-  MenuItem,
-  ResizeHandle,
-  usePointerDrag,
-  type DockPickerChoice,
-  type DockTabItem,
-} from "@prismshadow/penguin-ui";
+  Maximize2Icon,
+  Minimize2Icon,
+  PanelBottomIcon,
+  PanelRightIcon,
+  PlusIcon,
+  XIcon,
+} from "lucide-react";
+import {
+  DockActions,
+  DockContent,
+  DockHeader,
+  DockResizeHandle,
+  DockTab as KitDockTab,
+  DockTabList,
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+  Empty,
+  EmptyHeader,
+  EmptyTitle,
+  cn,
+} from "@prismshadow/penguin-kit";
+// The report kit's boundary (docs/ui-rewrite/p4.md: failures and reports stay until they move).
+import { CrashBoundary } from "@prismshadow/penguin-ui";
 
 import {
   DockPanelTitle,
+  GlyphPath,
+  ListIconButton,
   S,
   ScopedPanelSession,
   SessionAppDockBody,
@@ -85,7 +93,10 @@ import {
 import { announceDockLayout } from "./dock-listeners";
 import { DockDragOverlay, dockDropCandidate } from "./dock-drag";
 import { DockPanelProvider, type DockPanelHandle } from "./panel-context";
-import { useDockCover } from "./dock-cover";
+import { CoveredPane, useDockCover } from "./dock-cover";
+import { DockFrame } from "./dock-frame";
+import { DockStartPage, type DockStartChoice } from "./dock-start-page";
+import { usePointerDrag } from "./gesture";
 
 import {
   DockPanelArea,
@@ -96,6 +107,7 @@ import {
 } from "./dock-panel-bodies";
 import type { ComponentProps } from "react";
 import { panelGlyph, panelLabel } from "./panel-meta";
+import { DOCK_MIN_HEIGHT_PX } from "./bottom-dock-size";
 import { dockPanelDefinition, useDockPanels, type PanelId } from "./panel-registry";
 import { bottomDockHeight, bottomDockMaxHeight } from "./bottom-dock-size";
 import { composerHeight, useComposerHeight } from "./composer-height";
@@ -126,6 +138,7 @@ import {
 import { useSessionShortcuts, type SessionShortcut } from "./session-shortcuts";
 import {
   dockWidthFor,
+  maxWidthFor,
   persistPanelWidth,
   resetPanelWidth,
   setPanelWidth,
@@ -196,9 +209,11 @@ function PanelBody({ id, position, merged, active, fullscreen, loanKey }: PanelB
             </DockPanelTitle.Provider>
           </CrashBoundary>
         ) : (
-          <div className="flex h-full min-h-0 items-center justify-center overflow-y-auto p-4">
-            <EmptyState title={S.dock.panelUnavailable} />
-          </div>
+          <Empty className="h-full min-h-0 overflow-y-auto">
+            <EmptyHeader>
+              <EmptyTitle>{S.dock.panelUnavailable}</EmptyTitle>
+            </EmptyHeader>
+          </Empty>
         )}
       </ScopedPanelSession>
     </DockPanelProvider>
@@ -287,9 +302,11 @@ export function DockPanel({
     begin: (event) =>
       // The merged view spans both docks, so "move the dock" has no target of its own; a
       // fullscreen surface is not moved either — it has grown past its edge, and the move
-      // controls are put away with it.
+      // controls are put away with it. A press in the add menu reaches the header through
+      // React's tree, not the page's (the menu is portaled): it is the menu's, not a drag.
       merged ||
       fullscreen ||
+      !event.currentTarget.contains(event.target as Node) ||
       (event.target as HTMLElement).closest("button, [data-testid='dock-tab']")
         ? null
         : {},
@@ -320,7 +337,7 @@ export function DockPanel({
       // between docks, so the merged view keeps taps only (the buttons' own clicks).
       if (merged) return null;
       const target = event.target as HTMLElement;
-      if (target.closest("[data-testid='dock-tab-close']")) return null;
+      if (target.closest("[data-slot='dock-tab-close']")) return null;
       const id = target.closest<HTMLElement>("[data-tab-id]")?.dataset.tabId;
       return id ? { id } : null;
     },
@@ -401,22 +418,27 @@ export function DockPanel({
     return () => observer.disconnect();
   }, [horizontal]);
 
-  const resizeTo = (event: PointerEvent): void => {
-    const pane = rootRef.current?.getBoundingClientRect();
-    if (!pane || fullscreen) return;
+  // The kit's handle measures the size the pointer asks for (px from the dock's outer edge); the
+  // store keeps it — the bottom dock as its share of the column, the right one as the shared
+  // side-panel width — and the frame draws the store's size.
+  const resizeTo = (asked: number): void => {
+    if (fullscreen) return;
     setResizing(true);
     if (horizontal) {
       if (column.host === 0) return;
       const max = bottomDockMaxHeight({ ...column, composer: composerHeight() });
-      setBottomRatio(Math.min(pane.bottom - event.clientY, max) / column.host);
+      setBottomRatio(Math.min(asked, max) / column.host);
     } else {
-      const asked = pane.right - event.clientX;
       setPanelWidth(hostWidth === null ? asked : dockWidthFor(asked, hostWidth));
     }
   };
-  const resizeEnd = (committed: boolean): void => {
+  const resizeEnd = (): void => {
     setResizing(false);
-    if (committed && !horizontal) persistPanelWidth();
+    if (!horizontal) persistPanelWidth();
+  };
+  // A drag that ends where it began commits nothing, so the gesture's own release ends it.
+  const resizeStart = (): void => {
+    window.addEventListener("pointerup", () => setResizing(false), { once: true, capture: true });
   };
 
   const composer = useComposerHeight();
@@ -456,43 +478,34 @@ export function DockPanel({
           key: definition.id,
           label: definition.label(),
           name: definition.label(),
-          glyph: definition.glyph,
+          icon: <GlyphPath d={definition.glyph} />,
           ...(definition.shortcut !== undefined ? { shortcut: definition.shortcut } : {}),
           choose: () => openNativePanel(definition.id, position, definition.defaultPosition),
         }));
 
+  const headerButtonSize = coarsePointer ? "icon-sm" : "icon-xs";
   const addMenu = (
-    <Dropdown
-      open={addOpen}
-      setOpen={setAddOpen}
-      portal={{ direction: "down", align: "right" }}
-      menuClass="w-56"
-      button={
-        <DockHeaderButton
-          label={S.dock.addTab}
-          coarse={coarsePointer}
-          data-testid="dock-add"
-          onClick={() => setAddOpen(!addOpen)}
-        >
-          <GlyphIcon d={ICONS.plus} size={ICON_SIZE.iconButton} />
-        </DockHeaderButton>
-      }
-    >
-      <Menu>
+    <DropdownMenu>
+      <DropdownMenuTrigger
+        render={
+          <ListIconButton label={S.dock.addTab} size={headerButtonSize} data-testid="dock-add">
+            <PlusIcon />
+          </ListIconButton>
+        }
+      />
+      <DropdownMenuContent align="end" className="w-56">
         {actions.map((entry) => (
-          <MenuItem
+          <DropdownMenuItem
             key={entry.key}
             data-testid={`dock-add-${entry.key}`}
-            glyph={<GlyphIcon d={entry.glyph} size={ICON_SIZE.inlineGlyph} />}
-            label={entry.label}
-            onSelect={() => {
-              setAddOpen(false);
-              entry.choose();
-            }}
-          />
+            onClick={entry.choose}
+          >
+            {entry.icon}
+            {entry.label}
+          </DropdownMenuItem>
         ))}
-      </Menu>
-    </Dropdown>
+      </DropdownMenuContent>
+    </DropdownMenu>
   );
 
   // ------------------------------------------------------------------------------- render
@@ -550,15 +563,14 @@ export function DockPanel({
 
   // The strip's items: panel tabs by their panel's name and mark (the registry's, or the id and
   // the puzzle piece while no definition is registered).
-  const stripTabs: DockTabItem[] = tabs.map((tab) => {
+  const stripTabs = tabs.map((tab) => {
     const page = pageOf(tab.panel);
     const panel = (page && sessionWorkbenchKindAt(page.path)) ?? tab.panel;
     return {
       key: tabKey(tab),
       label: page?.title ?? panelLabel(tab.panel),
-      glyph: panelGlyph(panel, ICON_SIZE.inlineGlyph),
+      glyph: panelGlyph(panel),
       badge: panelBadges?.[tab.panel] === true,
-      closeLabel: S.dock.closeTab,
     };
   });
   const closeByKey = (key: string): void => {
@@ -572,10 +584,10 @@ export function DockPanel({
   // the neutral tile, Session tools included: the start page is the dock's own chrome, drawn in
   // one ink, while the App Center keeps each app's own mark. A tile whose panel names a command
   // says that command's keys in its hint.
-  const startChoices: DockPickerChoice[] = actions.map((action) => ({
+  const startChoices: DockStartChoice[] = actions.map((action) => ({
     key: action.key,
     name: action.name,
-    icon: (size) => <GlyphAppIcon d={action.glyph} size={size} />,
+    icon: action.icon,
     ...(action.shortcut !== undefined ? { hint: shortcutTitle(action.name, action.shortcut) } : {}),
     onLaunch: action.choose,
   }));
@@ -600,7 +612,7 @@ export function DockPanel({
 
   const bodies =
     tabs.length === 0 ? (
-      <DockPicker
+      <DockStartPage
         ref={startRef}
         choices={startChoices}
         horizontal={horizontal}
@@ -614,7 +626,11 @@ export function DockPanel({
           const native = borrowedDockPanel(key) ?? key;
           const active = key === activeKey;
           return (
-            <div key={key} className={active ? "flex h-full min-h-0 flex-col" : "hidden"}>
+            <DockContent
+              key={key}
+              value={key}
+              className={active ? "flex h-full min-h-0 flex-col overflow-hidden" : "hidden"}
+            >
               {/* A hidden dock's shown tab is no more on screen than a covered one: the
                   bodies gate their polling and their reload-on-return on this, and a
                   collapsed dock should cost nothing while it is away. */}
@@ -629,25 +645,60 @@ export function DockPanel({
                   fullscreen={fullscreen}
                 />
               )}
-            </div>
+            </DockContent>
           );
         })}
       </CoveredPane>
     );
 
   const handle = (
-    <ResizeHandle
+    <DockResizeHandle
       data-testid="dock-resizer"
-      axis={horizontal ? "y" : "x"}
-      edge={horizontal ? "start" : undefined}
-      label={S.dock.resize}
-      onResize={resizeTo}
-      onResizeEnd={resizeEnd}
-      onReset={onResizerDoubleClick}
+      aria-label={S.dock.resize}
+      min={horizontal ? DOCK_MIN_HEIGHT_PX : 320}
+      max={horizontal ? bottomMax : maxWidthFor(window.innerWidth)}
+      onPointerDown={resizeStart}
+      onValueChange={resizeTo}
+      onValueCommitted={resizeEnd}
+      onDoubleClick={onResizerDoubleClick}
     />
   );
 
   const settledSize = horizontal ? bottomHeight : sideWidth;
+
+  // While the strip is dragged it holds the pointer, so a tap on a tab lands as the drag's end
+  // (which selects it); the kit's own selection reports keyboard moves.
+  const strip = (
+    <DockTabList
+      ref={stripRef}
+      data-testid="dock-tab-strip"
+      onWheel={(event) => {
+        const el = event.currentTarget;
+        if (el.scrollWidth > el.clientWidth && event.deltaX === 0) el.scrollLeft += event.deltaY;
+      }}
+      {...stripDragProps}
+    >
+      {stripTabs.map((tab) => (
+        <KitDockTab
+          key={tab.key}
+          value={tab.key}
+          data-testid="dock-tab"
+          data-tab-id={tab.key}
+          onClose={() => closeByKey(tab.key)}
+          closeLabel={`${S.dock.closeTab}: ${tab.label}`}
+          className={cn(coarsePointer && "h-8")}
+        >
+          <span aria-hidden className="flex shrink-0 [&_svg]:size-3.5">
+            {tab.glyph}
+          </span>
+          <span className="min-w-0 truncate">{tab.label}</span>
+          {tab.badge && (
+            <span aria-hidden className="size-1.5 shrink-0 rounded-full bg-warning" />
+          )}
+        </KitDockTab>
+      ))}
+    </DockTabList>
+  );
 
   return (
     <DockFrame
@@ -657,65 +708,56 @@ export function DockPanel({
       size={open && entered ? settledSize : 0}
       contentSize={settledSize}
       animate={!resizing && !snap}
+      value={tabs.length > 0 ? activeKey : null}
+      onValueChange={(key) => {
+        if (key !== activeKey) selectTab(key);
+      }}
       rootRef={rootRef}
-      headerProps={headerDragProps}
-      movable={!merged && !fullscreen}
       fullscreen={fullscreen}
       fullscreenHost={coveredElement}
       onFullscreenPhase={onFullscreenPhase}
-      tabs={
-        // Drag sideways to reorder, drag out to move onto the other edge.
-        <DockTabs
-          tabs={stripTabs}
-          active={activeKey}
-          onSelect={selectTab}
-          onClose={closeByKey}
-          coarse={coarsePointer}
-          stripRef={stripRef}
-          {...stripDragProps}
-        />
-      }
-      actions={
-        <>
-          {addMenu}
-          {!merged && !fullscreen && tabs.length > 0 && (
-            <DockHeaderButton
-              label={position === "right" ? S.dock.moveToBottom : S.dock.moveToRight}
-              coarse={coarsePointer}
-              data-testid="dock-move"
-              onClick={() => moveDock(position, other)}
+      header={
+        <DockHeader
+          data-testid="dock-header"
+          {...headerDragProps}
+          className={cn(!merged && !fullscreen && "cursor-grab active:cursor-grabbing")}
+        >
+          {strip}
+          <DockActions>
+            {addMenu}
+            {!merged && !fullscreen && tabs.length > 0 && (
+              <ListIconButton
+                label={position === "right" ? S.dock.moveToBottom : S.dock.moveToRight}
+                size={headerButtonSize}
+                data-testid="dock-move"
+                onClick={() => moveDock(position, other)}
+              >
+                {position === "right" ? <PanelBottomIcon /> : <PanelRightIcon />}
+              </ListIconButton>
+            )}
+            {/* Not on an empty dock's start page: with no tab there is nothing to show full
+                screen. While fullscreen it stays where it was, as the one way back — on the start
+                page its last tab left too. */}
+            {(tabs.length > 0 || fullscreen) && (
+              <ListIconButton
+                label={fullscreen ? S.dock.exitFullscreen : S.dock.fullscreen}
+                size={headerButtonSize}
+                data-testid="dock-fullscreen"
+                onClick={toggleFullscreen}
+              >
+                {fullscreen ? <Minimize2Icon /> : <Maximize2Icon />}
+              </ListIconButton>
+            )}
+            <ListIconButton
+              label={S.dock.hideDock}
+              size={headerButtonSize}
+              data-testid="dock-close"
+              onClick={hide}
             >
-              <GlyphIcon
-                d={position === "right" ? ICONS.panelBottom : ICONS.panelRight}
-                size={ICON_SIZE.rowLead}
-              />
-            </DockHeaderButton>
-          )}
-          {/* Not on an empty dock's start page: with no tab there is nothing to show full screen.
-              While fullscreen it stays where it was, as the one way back — on the start page its
-              last tab left too. */}
-          {(tabs.length > 0 || fullscreen) && (
-            <DockHeaderButton
-              label={fullscreen ? S.dock.exitFullscreen : S.dock.fullscreen}
-              coarse={coarsePointer}
-              data-testid="dock-fullscreen"
-              onClick={toggleFullscreen}
-            >
-              <GlyphIcon
-                d={fullscreen ? ICONS.cornersIn : ICONS.cornersOut}
-                size={ICON_SIZE.rowLead}
-              />
-            </DockHeaderButton>
-          )}
-          <DockHeaderButton
-            label={S.dock.hideDock}
-            coarse={coarsePointer}
-            data-testid="dock-close"
-            onClick={hide}
-          >
-            <CloseIcon size={12} />
-          </DockHeaderButton>
-        </>
+              <XIcon />
+            </ListIconButton>
+          </DockActions>
+        </DockHeader>
       }
       handle={handle}
       overlays={
