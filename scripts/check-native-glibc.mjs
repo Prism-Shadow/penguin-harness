@@ -52,27 +52,15 @@ const readable = (name) =>
   isTar(name);
 
 /** The members of a tar archive (gzipped or not) worth reading here, with their bytes. */
-async function tarMembers(bytes) {
+function tarMembers(bytes) {
   const read = [];
-  await new Promise((resolve, reject) => {
-    const parser = new tar.Parser();
-    parser.on("entry", (entry) => {
-      const name = entry.path.replace(/^\.\//, "");
-      if (entry.type !== "File" || !readable(name)) {
-        entry.resume();
-        return;
-      }
-      const chunks = [];
-      entry.on("data", (chunk) => chunks.push(chunk));
-      read.push(
-        new Promise((done) => entry.on("end", () => done({ name, bytes: Buffer.concat(chunks) }))),
-      );
-    });
-    parser.on("end", resolve);
-    parser.on("error", reject);
-    parser.end(bytes);
-  });
-  return Promise.all(read);
+  for (const entry of tar.entriesSync(bytes)) {
+    const name = entry.path.replace(/^\.\//, "");
+    if (entry.type !== "File" || !readable(name)) continue;
+    // A body is a view into the input, which the next archive level reads in place: copy it.
+    read.push({ name, bytes: Buffer.from(entry.bytes()) });
+  }
+  return read;
 }
 
 /**
@@ -141,7 +129,7 @@ export async function checkNativeGlibc(paths, { floor = GLIBC_FLOOR, expect = []
     if (isTar(name)) {
       let members;
       try {
-        members = await tarMembers(bytes);
+        members = tarMembers(bytes);
       } catch (err) {
         problems.push(`${where}: cannot read this archive (${err.message}).`);
         return;
