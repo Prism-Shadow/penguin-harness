@@ -17,7 +17,9 @@
  */
 import { useId, useState } from "react";
 import { FONT_CREDITS, ICON_CREDITS } from "@prismshadow/penguin-ui/fonts-credits";
-import { type ThemeId, Chevron, ICON_GAP, Text } from "@prismshadow/penguin-ui";
+import type { ThemeId } from "@prismshadow/penguin-ui";
+import { Link } from "@prismshadow/penguin-kit";
+import { FoldToggle } from "./fold-toggle";
 
 import { S } from "../../lib/strings";
 
@@ -31,20 +33,13 @@ function LicenseText({ text }: { text: string }) {
   const panelId = useId();
   return (
     <div className="mt-2">
-      <button
-        type="button"
-        aria-expanded={open}
-        aria-controls={panelId}
-        onClick={() => setOpen((v) => !v)}
-        className={`flex items-center ${ICON_GAP.row} whitespace-nowrap text-xs text-gray-500 transition-colors duration-150 hover:text-gray-800 dark:text-gray-400 dark:hover:text-gray-200`}
-      >
-        <Chevron open={open} size={12} />
+      <FoldToggle expanded={open} onToggle={() => setOpen((v) => !v)} panelId={panelId} size="xs">
         {S.appInfo.creditsLicenseText}
-      </button>
+      </FoldToggle>
       <pre
         id={panelId}
         hidden={!open}
-        className="mt-2 max-h-64 overflow-auto whitespace-pre-wrap rounded-md bg-gray-50 px-3 py-2 font-mono text-xs leading-5 text-gray-600 dark:bg-gray-900 dark:text-gray-300"
+        className="mt-2 max-h-64 overflow-auto rounded-md bg-muted px-3 py-2 font-mono text-xs leading-5 whitespace-pre-wrap text-muted-foreground"
       >
         {text}
       </pre>
@@ -66,7 +61,7 @@ function CreditRow({ font }: { font: Credit }) {
     <li className="py-3.5 first:pt-0 last:pb-0">
       <p className="text-sm font-medium">{font.name}</p>
       <dl className="mt-1 grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1 text-xs">
-        <dt className="text-gray-500 dark:text-gray-400">{S.appInfo.creditsThemes}</dt>
+        <dt className="text-muted-foreground">{S.appInfo.creditsThemes}</dt>
         {/* A face no theme sets by default (IBM Plex Sans Condensed) still ships, so it is
             listed and licensed like the rest, and says so rather than leaving the line blank. */}
         <dd>
@@ -74,18 +69,13 @@ function CreditRow({ font }: { font: Credit }) {
             ? font.themes.map(themeName).join(" · ")
             : S.appInfo.creditsNoTheme}
         </dd>
-        <dt className="text-gray-500 dark:text-gray-400">{S.appInfo.creditsLicense}</dt>
+        <dt className="text-muted-foreground">{S.appInfo.creditsLicense}</dt>
         <dd>{font.licenseTitle}</dd>
-        <dt className="text-gray-500 dark:text-gray-400">{S.appInfo.creditsSource}</dt>
+        <dt className="text-muted-foreground">{S.appInfo.creditsSource}</dt>
         <dd className="min-w-0 break-all">
-          <a
-            href={font.source}
-            target="_blank"
-            rel="noreferrer"
-            className="text-link underline-offset-2 hover:underline"
-          >
+          <Link href={font.source} target="_blank" rel="noreferrer">
             {font.source}
-          </a>
+          </Link>
         </dd>
       </dl>
       <LicenseText text={font.licenseText} />
@@ -96,10 +86,8 @@ function CreditRow({ font }: { font: Credit }) {
 function CreditList({ label, credits }: { label: string; credits: readonly Credit[] }) {
   return (
     <section>
-      <Text variant="eyebrow" className="mb-2">
-        {label}
-      </Text>
-      <ul className="divide-y divide-line-muted">
+      <h4 className="mb-2 text-xs font-medium text-muted-foreground">{label}</h4>
+      <ul className="divide-y">
         {credits.map((credit) => (
           <CreditRow key={credit.name} font={credit} />
         ))}
