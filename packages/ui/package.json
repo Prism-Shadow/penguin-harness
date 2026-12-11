@@ -54,6 +54,7 @@
     "sync:font-licenses": "node scripts/sync-font-licenses.mjs",
     "fonts:misans": "uv run scripts/build-misans.py",
     "fonts:wenkai": "node scripts/vendor-wenkai.mjs",
+    "fonts:sora": "uv run scripts/build-sora-brand.py",
     "draw:doodle": "node scripts/draw-doodle-edges.mjs"
   },
   "peerDependencies": {
