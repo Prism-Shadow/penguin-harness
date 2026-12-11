@@ -113,7 +113,7 @@ export function AdminUsersSection() {
             <TableRow>
               <TableHead>{S.common.username}</TableHead>
               <TableHead>{S.common.role}</TableHead>
-              {/* At phone width the date gives way, so the row's actions stay on screen. */}
+              {/* At phone width the date gives way (to the username cell), so the row's actions stay on screen. */}
               <TableHead className="hidden sm:table-cell">{S.common.created}</TableHead>
               <TableHead className="text-right">{S.common.actions}</TableHead>
             </TableRow>
@@ -134,6 +134,10 @@ export function AdminUsersSection() {
                   {u.displayName !== undefined && (
                     <p className="text-xs font-normal text-muted-foreground">{u.displayName}</p>
                   )}
+                  {/* The Created column gives way at phone width; its date moves here. */}
+                  <p className="text-xs font-normal text-muted-foreground tabular-nums sm:hidden">
+                    {S.common.created} {formatDateTime(u.createdAt)}
+                  </p>
                 </TableCell>
                 <TableCell>
                   <Badge variant="secondary">
