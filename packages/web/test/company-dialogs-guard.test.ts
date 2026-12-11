@@ -348,7 +348,9 @@ describe("the calendar event dialog", () => {
     await type(field(en.company.calendar.prompt), "Sweep the inbox.");
     expect(button(en.common.create).disabled).toBe(false);
 
-    await pressEscape();
+    // The kit's dialog hears Esc where a key pressed inside it lands.
+    topDialog().dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    await waitFor(promptOpen);
     expect(promptOpen()).toBe(true);
     await click(button(en.common.keepEditing));
     await click(button(en.common.create));
