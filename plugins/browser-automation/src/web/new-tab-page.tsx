@@ -37,7 +37,7 @@ export function NewTabPage({ onOpen }: { onOpen: (url: string) => void }) {
                 >
                   <span
                     aria-hidden
-                    className="relative flex h-11 w-11 shrink-0 items-center justify-center rounded-lg bg-white ring-1 ring-line-muted"
+                    className="relative flex h-11 w-11 shrink-0 items-center justify-center rounded-lg bg-icon-plate ring-1 ring-line-muted"
                   >
                     <ImageIcon
                       icon={{ url: siteIconUrl(site.id), tint: false }}
