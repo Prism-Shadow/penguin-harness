@@ -23,7 +23,6 @@ import {
   CollapsibleTrigger,
   Dialog,
   DialogContent,
-  DialogTitle,
   Spinner,
 } from "@prismshadow/penguin-kit";
 import { ChevronRightIcon, CircleCheckIcon, TriangleAlertIcon } from "lucide-react";
@@ -176,8 +175,7 @@ export function InstallFlow(props: InstallFlowProps) {
         if (!open) props.onClose();
       }}
     >
-      <DialogContent className="sm:max-w-md">
-        <DialogTitle className="sr-only">{words.flowTitle(props.title)}</DialogTitle>
+      <DialogContent className="sm:max-w-md" aria-label={words.flowTitle(props.title)}>
         <div className="flex items-start gap-3 pe-8">
           <InstallIcon icon={props.icon} size={props.iconSize} mark={mark} />
           <div className="min-w-0 flex-1 self-center">
