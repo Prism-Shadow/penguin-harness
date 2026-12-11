@@ -1,25 +1,25 @@
 /**
- * Machines: the fleet as cards in the Agents list's shape, each one opening the Machine dialog.
+ * Machines: the fleet as a kit `ItemGroup` of machine rows (machine-card.tsx), as the kit's
+ * Section and Item pages list machines; a row opens the Machine sheet.
  *
- * A card's quick buttons are the Agents card's: Use starts a new conversation in the machine's
- * temporary workspace, Settings opens the Machine dialog, Delete takes the machine off this
- * Project — after a confirmation that says plainly what happens: the connection drops, and the
- * program and its data stay on the machine, its host in the ssh config. A connected machine on
- * this server's build also has Sync config, which hands it this Project's config now. The Machine
- * dialog holds every other verb in one toolbar (machine-detail-dialog.tsx): Enable or Update, Stop
- * or Start its server, Restart it, Sync config, Configure SSH, Reinstall, Uninstall. While the
- * server brings a machine back, or after it stopped trying, the card's middle and the dialog show
- * the shared retry status, with its Retry.
+ * A row's actions: Use starts a new conversation in the machine's temporary workspace, Settings
+ * opens the Machine sheet, and More actions holds Sync config (a connected machine on this
+ * server's build) and Delete, which takes the machine off this Project after a confirmation that
+ * says plainly what happens: the connection drops, and the program and its data stay on the
+ * machine, its host in the ssh config. The Machine sheet holds every other verb
+ * (machine-detail-dialog.tsx). While the server brings a machine back, or after it stopped trying,
+ * the row's footer and the sheet show the retry status, with its Retry.
  *
- * One card per machine, this server first, then the machines in use by name. A card says the
- * state once, as a badge beside the name with the reason on hover (machine-card.tsx). While machines
- * in use carry another build, the notice under the title counts them and updates them all at
- * once, after a confirmation.
+ * One row per machine, this server first, then the machines in use by name. A row says the state
+ * once, as a kit `Status` beside the name. While machines in use carry another build, an alert
+ * under the title counts them and updates them all at once, after a confirmation. What lasts until
+ * someone fixes this server — no build to push, a failed checkout build — is a warning banner
+ * across the top of the page.
  *
- * Add machine, at the end of the title row like the other pages' add and import buttons, opens
- * the add dialog (add-machine-dialog.tsx): a host from the ssh config, or a new one by hand. A
- * machine added there has a card at once — enabling, it shows its progress; added only, its
- * dialog offers Enable — and keeps it, a failed first install included, until it is deleted.
+ * Add machine, the page's one primary action at the end of the title row (and the empty list's
+ * action), opens the add dialog (add-machine-dialog.tsx): a host from the ssh config, or a new one
+ * by hand. A machine added there has a row at once — enabling, it shows its progress; added only,
+ * its sheet offers Enable — and keeps it, a failed first install included, until it is deleted.
  *
  * The list is the one live account of the machines (state/machines.tsx): the server says when
  * it changed and the page reads it again, so a job's steps advance as they happen. While a job is
@@ -38,6 +38,7 @@ import type {
 import {
   Alert,
   AlertAction,
+  AlertBanner,
   AlertDescription,
   AlertDialog,
   AlertDialogAction,
@@ -48,10 +49,9 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
   Button,
-  Card,
-  CardContent,
   Checkbox,
   Empty,
+  EmptyContent,
   EmptyDescription,
   EmptyHeader,
   EmptyMedia,
@@ -60,6 +60,11 @@ import {
   FieldContent,
   FieldDescription,
   FieldLabel,
+  Item,
+  ItemActions,
+  ItemContent,
+  ItemGroup,
+  ItemMedia,
   PageHeader,
   PageHeaderActions,
   PageHeaderContent,
@@ -433,8 +438,33 @@ export function MachinesPage() {
   );
 
   return (
-    <div className="h-full overflow-y-auto p-4 md:p-6">
-      <div className="mx-auto max-w-5xl">
+    <div className="h-full overflow-y-auto">
+      {/* What lasts until someone fixes this server — no build to push, or a checkout whose build
+          failed — is a banner across the page, without a close (Degraded service pattern, rule 2). */}
+      {noImage && shownError === null && (
+        <AlertBanner variant="warning" data-image-notice="noImage">
+          <TriangleAlertIcon />
+          <AlertDescription>{S.machines.noImage}</AlertDescription>
+        </AlertBanner>
+      )}
+      {image?.kind === "buildFailed" && shownError === null && (
+        <AlertBanner variant="warning" data-image-notice="buildFailed">
+          <TriangleAlertIcon />
+          <AlertDescription>
+            <p>
+              {toldNode(S.machines.checkoutImageFailed, {
+                what: "the image build for a checkout failed",
+                detail: image.detail,
+              })}
+            </p>
+            {/* The build's own last lines: where pnpm, vite or the packer said what went wrong. */}
+            <pre className={`mt-1 max-h-40 overflow-auto break-words whitespace-pre-wrap ${MONO}`}>
+              {image.detail}
+            </pre>
+          </AlertDescription>
+        </AlertBanner>
+      )}
+      <div className="mx-auto max-w-5xl p-4 md:p-6">
         {/* The notices belong to the header: they sit under the title, and the list keeps one gap
             below whichever block ends the header. */}
         <PageHeader>
@@ -459,27 +489,6 @@ export function MachinesPage() {
             <Alert variant="destructive">
               <CircleAlertIcon />
               <AlertDescription>{shownError}</AlertDescription>
-            </Alert>
-          )}
-          {noImage && shownError === null && (
-            <Alert variant="warning">
-              <TriangleAlertIcon />
-              <AlertDescription>{S.machines.noImage}</AlertDescription>
-            </Alert>
-          )}
-          {image?.kind === "buildFailed" && shownError === null && (
-            <Alert variant="warning">
-              <TriangleAlertIcon />
-              <AlertDescription>
-                <p>
-                  {toldNode(S.machines.checkoutImageFailed, {
-                    what: "the image build for a checkout failed",
-                    detail: image.detail,
-                  })}
-                </p>
-                {/* The build's own last lines: where pnpm, vite or the packer said what went wrong. */}
-                <pre className={`mt-1 break-words whitespace-pre-wrap ${MONO}`}>{image.detail}</pre>
-              </AlertDescription>
             </Alert>
           )}
           {/* Machines on another build than this server's, in the one notice shape every page's
@@ -542,7 +551,9 @@ export function MachinesPage() {
             }}
           />
         )}
-        {projectId !== null && openMachine !== null && (
+        {/* No modal over a modal: while the ssh host's form is open the sheet steps aside, and it
+            comes back when the form closes. */}
+        {projectId !== null && openMachine !== null && hostForm === null && (
           <MachineDetailDialog
             projectId={projectId}
             hostEpoch={hostEpoch}
@@ -598,11 +609,13 @@ export function MachinesPage() {
             // below pretending to load.
             error === null && <MachineListLoading />
           ) : (
-            <div className="space-y-3">
-              {local !== null && card(local)}
-              {inUse.map(card)}
+            <div className="flex flex-col gap-3">
+              <ItemGroup className="gap-3">
+                {local !== null && card(local)}
+                {inUse.map(card)}
+              </ItemGroup>
               {inUse.length === 0 && (
-                <Empty className="rounded-xl border border-dashed py-10">
+                <Empty className="border border-dashed">
                   <EmptyHeader>
                     <EmptyMedia variant="icon">
                       <ServerIcon />
@@ -610,6 +623,17 @@ export function MachinesPage() {
                     <EmptyTitle>{S.machines.noneInUse}</EmptyTitle>
                     <EmptyDescription>{S.machines.sshHint}</EmptyDescription>
                   </EmptyHeader>
+                  <EmptyContent>
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      disabled={noImage}
+                      onClick={() => setAdding(true)}
+                    >
+                      <PlusIcon />
+                      {S.machines.add}
+                    </Button>
+                  </EmptyContent>
                 </Empty>
               )}
             </div>
@@ -620,29 +644,31 @@ export function MachinesPage() {
   );
 }
 
-/** How many placeholder cards stand in while the list loads. */
+/** How many placeholder rows stand in while the list loads. */
 const PLACEHOLDERS = 3;
 
 /**
- * While the list has not been read: card-shaped placeholders in the card's own band (an info
- * column of three lines beside the buttons), so nothing moves when the cards arrive.
+ * While the list has not been read: rows of the machine row's own parts in `Skeleton`s — the
+ * icon, the title and facts, the actions — so nothing moves when the machines arrive.
  */
 function MachineListLoading() {
   return (
-    <div className="space-y-3" aria-busy="true">
+    <ItemGroup className="gap-3" aria-busy="true">
       {Array.from({ length: PLACEHOLDERS }, (_, i) => (
-        <Card key={i}>
-          <CardContent className="flex flex-wrap items-center gap-x-6 gap-y-2">
-            <div className="min-w-56 flex-1">
-              <Skeleton className="h-5 w-40" />
-              <Skeleton className="mt-1.5 h-4 w-2/3" />
-              <Skeleton className="mt-1.5 h-4 w-48" />
-            </div>
-            <Skeleton className="h-7 w-40" />
-          </CardContent>
-        </Card>
+        <Item key={i} variant="outline">
+          <ItemMedia variant="icon">
+            <Skeleton className="size-full" />
+          </ItemMedia>
+          <ItemContent>
+            <Skeleton className="h-4 w-40" />
+            <Skeleton className="h-3 w-56" />
+          </ItemContent>
+          <ItemActions>
+            <Skeleton className="h-7 w-36" />
+          </ItemActions>
+        </Item>
       ))}
-    </div>
+    </ItemGroup>
   );
 }
 

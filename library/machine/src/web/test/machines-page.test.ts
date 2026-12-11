@@ -309,12 +309,15 @@ interface VerbButton {
   press: () => void;
 }
 
-/** The verb buttons of a drawn tree, by `data-verb`. */
+/** A press: a button, or an item of a "More actions" menu. */
+const pressable = (el: AnyElement) => el.type === Button || el.type === kit.DropdownMenuItem;
+
+/** The verbs of a drawn tree — its buttons and its menu items — by `data-verb`. */
 function verbsOf(tree: AnyElement[]): Map<string, VerbButton> {
   const verbs = new Map<string, VerbButton>();
   for (const el of tree) {
     const verb = el.props["data-verb"];
-    if (el.type !== Button || typeof verb !== "string") continue;
+    if (!pressable(el) || typeof verb !== "string") continue;
     verbs.set(verb, {
       variant: el.props.variant,
       disabled: el.props.disabled === true,
@@ -366,13 +369,14 @@ function card(machine: MachineInfo, job: MachineJob | null = null, busy = false)
   // The card's own element is the kit card that takes a click anywhere on its body.
   const element = MachineCard(props) as AnyElement;
   const tree = drawn(element);
-  /** The card's buttons by their `data-action`. */
+  /** The row's presses — its buttons and its menu's items — by their `data-action`. */
   const buttons = new Map(
     tree
-      .filter((el) => el.type === Button && typeof el.props["data-action"] === "string")
+      .filter((el) => pressable(el) && typeof el.props["data-action"] === "string")
       .map((el) => [String(el.props["data-action"]), el]),
   );
-  const main = tree.find((el) => el.type === "button" && el.props["aria-haspopup"] === "dialog");
+  /** The press that opens the Machine sheet: Settings. */
+  const main = tree.find((el) => el.type === Button && el.props["aria-haspopup"] === "dialog");
   const html = renderToStaticMarkup(createElement(MachineCard, props));
   const waits = elementsOf(readMarkup(html)).find((el) => "data-use-waits" in el.attrs);
   return {
@@ -421,16 +425,15 @@ function dialog(
 }
 
 describe("a machine's card", () => {
-  it("a click anywhere on its body opens its dialog, and so do its title and Settings", () => {
+  it("a click anywhere on its body opens its sheet, and so does Settings", () => {
     const { element, props, main, buttons } = card(stopped);
     const { box, rootLine } = layout();
     const onClick = element.props.onClick as (event: never) => void;
     onClick(clickOn(rootLine, box));
     onClick(clickOn(box, box));
-    expect(main.props["aria-haspopup"]).toBe("dialog");
+    expect(main).toBe(buttons.get("settings"));
     (main.props.onClick as () => void)();
-    (buttons.get("settings")!.props.onClick as () => void)();
-    expect(props.onOpen).toHaveBeenCalledTimes(4);
+    expect(props.onOpen).toHaveBeenCalledTimes(3);
   });
 
   it("Use starts a conversation on a connected machine and opens nothing", () => {
@@ -663,7 +666,9 @@ describe("the Machine dialog", () => {
   it("explains a failure: the step, the far side's words, then Retry — and points at Reinstall only when it may mend it", () => {
     const { tree, html, verbs, onAct } = dialog(stopped, failedJob(stopped, true));
     expect(seenText(readMarkup(html))).toContain(NO_ANSWER);
-    const marked = tree.filter((el) => el.type === "li" && el.props["data-state"] === "failed");
+    const marked = tree.filter(
+      (el) => el.type === kit.StepperItem && el.props["data-state"] === "failed",
+    );
     expect(marked.map((el) => el.props["data-step"])).toEqual(["restart"]);
     verbs.get("retry")!.press();
     expect(onAct).toHaveBeenCalledWith("use");
@@ -849,12 +854,10 @@ describe("every state", () => {
       expect(html).toContain(machine.alias);
       const markup = readMarkup(html);
       expect(seenText(markup)).toContain(mark.word);
-      // The reason is the badge's hover, and is read out with the word.
-      if (mark.reason !== null) {
-        const tips = card(machine, job).tree.filter((el) => el.type === kit.TooltipContent);
-        expect(tips.some((el) => el.props.children === mark.reason)).toBe(true);
-        expect(html).toContain(` · ${mark.reason}`);
-      }
+      // The reason is said in words on the row, under the state: no hover holds it — unless the
+      // row's footer says where things stand instead (a job's progress, the retry status).
+      const footer = card(machine, job).tree.some((el) => el.type === JobBar || el.type === RetryRow);
+      if (mark.reason !== null && !footer) expect(seenText(markup), "reason").toContain(mark.reason);
       const body = renderToStaticMarkup(
         createElement(MachineDetailBody, dialog(machine, job).props),
       );

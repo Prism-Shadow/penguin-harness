@@ -1,38 +1,32 @@
 /**
- * The Machine dialog: everything about one machine that its card leaves out, and every verb it
- * takes, on the kit.
+ * The Machine sheet: everything about one machine that its row leaves out, and every verb it
+ * takes. Detail to inspect while the page stays in view, so a kit `Sheet` (Surfaces pattern,
+ * rule 5), its parts in `Section`s as the kit's Section page writes a page's parts.
  *
- * - The header: a tile, the state as one badge — one plain word, the reason behind it on the
- *   badge's hover — the installed version and this server's tag as badges too, and one line saying
- *   how this server reaches the machine.
- * - The toolbar, right under it: every verb in one row of buttons, as a file manager lays out its
- *   commands — Update while the machine carries another build (Enable when nothing is installed),
- *   Stop or Start its server, Restart it, Sync config while it is connected on this server's
- *   build, Configure SSH, Reinstall, Uninstall. A verb that cannot run now stays in place, greyed,
- *   and ONE muted sentence under the row says why.
- * - Under the toolbar, one quiet line on the last config sync — when, or why it failed — and
- *   warning alerts, each of which the person may close, saying what it could not carry: models
- *   keyed from this server's environment, and models the machine would not take.
- * - Reconnection, while the server brings a machine it keeps connected back or has stopped trying:
- *   the retry row (retry-row.tsx), for how long, the last failure in full — and what the
- *   connection check found, once the server ran it after failures in a row.
- * - Progress, while a job is queued or running and after one: its own steps one per line, each
- *   marked done, current, failed or still to come; a job that finished well is a single quiet
- *   line. The log is folded underneath, open while the job runs, with a copy button for the whole
- *   of it. A failed job says at which step and why, what the connection check the server ran
- *   afterwards found, and offers Retry — and, when installing again may mend it, points at the
- *   toolbar's Reinstall in one muted line: one way to reinstall, not a second button.
- * - Details: the facts, each label led by its icon — how the machine is reached, the address its
- *   ssh alias names, the data directory; the server over there (with ssh's own words under it
- *   when it is out of reach), the last check, the build it carries — and last, quiet, the
- *   machine's own id with a copy button.
+ * - `SheetHeader`: the alias as `SheetTitle`, how this server reaches the machine as
+ *   `SheetDescription`, the state as a kit `Status` with the reason under it, and the installed
+ *   version and this server's tag as outline `Badge`s.
+ * - The actions under it, one primary at most (Update, or Enable when nothing is installed) in the
+ *   default look, Start or Stop, Restart and Sync config in the outline look, and the rarer verbs —
+ *   Configure SSH, Reinstall, Uninstall — in a "More actions" `DropdownMenu`. A verb that cannot
+ *   run now stays in place, disabled, and one muted sentence under the row says why
+ *   (Disabled and read-only pattern, rule 2), tied to each by `aria-describedby`.
+ * - The last config sync as a `Status` line; what it could not carry as warning `Alert`s the
+ *   person may close.
+ * - Reconnection (`Section`), while the server brings a machine back or stopped trying: the retry
+ *   status (retry-row.tsx), for how long, the last failure in full, and what the connection check
+ *   found as an `ItemGroup` of checks, as the kit's System check block lists them.
+ * - Progress (`Section`), while a job is queued or running and after one: its steps on a vertical
+ *   `Stepper`; a job that finished well is one `Status` line; a failed job is a destructive `Alert`
+ *   with Retry as its action (Degraded service pattern, rule 4), and, when installing again may
+ *   mend it, a line pointing at Reinstall in More actions. The log folds under a `Collapsible`
+ *   ("Show the log"), open while the job runs, with a `CopyButton` for the whole of it.
+ * - Details (`Section`): the facts as a `DescriptionList`; the machine's own id with a
+ *   `CopyButton` beside it.
  *
  * This server's own entry has the header and Details alone: it runs no jobs and takes no verbs.
  *
- * No hint sits on words already on screen: the hints here sit on marks without words — the
- * badge's reason, the copy buttons, the socket line's exact time.
- *
- * `MachineDetailBody` is a pure function of its props. The dialog around it adds the one read the
+ * `MachineDetailBody` is a pure function of its props. The sheet around it adds the one read the
  * machines list does not carry: the host block (the list is the ssh config's aliases only).
  */
 import { useEffect, useState, type ReactNode } from "react";
@@ -58,32 +52,47 @@ import {
   DescriptionListDetails,
   DescriptionListItem,
   DescriptionListTerm,
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+  Item,
+  ItemContent,
+  ItemGroup,
+  ItemMedia,
+  ItemTitle,
   LogView,
   LogViewContent,
-  MetaLine,
-  MetaLineItem,
   Section,
   SectionContent,
   SectionHeader,
   SectionTitle,
+  Sheet,
+  SheetContent,
+  SheetDescription,
+  SheetHeader,
+  SheetTitle,
   Spinner,
+  Status,
+  StatusIcon,
+  Stepper,
+  StepperContent,
+  StepperIndicator,
+  StepperItem,
+  StepperTitle,
   Tooltip,
   TooltipContent,
   TooltipTrigger,
   cn,
+  type StepStatus,
 } from "@prismshadow/penguin-kit";
 import {
-  CheckIcon,
-  ChevronRightIcon,
+  ChevronDownIcon,
   CircleAlertIcon,
-  CircleXIcon,
-  HourglassIcon,
+  EllipsisIcon,
+  MinusIcon,
   RotateCcwIcon,
-  ServerIcon,
   TriangleAlertIcon,
   XIcon,
 } from "lucide-react";
@@ -123,11 +132,11 @@ import {
 } from "./machine-detail-view";
 
 import { outOfDate, readMachine, socketReading } from "./machines-view";
-import { MachineStateBadge, retryStatus } from "./machine-card";
+import { MachineStatus, retryStatus } from "./machine-card";
 import { RetryRow } from "./retry-row";
 
 /**
- * Everything the dialog can ask its page to do for the machine. `use` is the whole pipeline —
+ * Everything the sheet can ask its page to do for the machine. `use` is the whole pipeline —
  * what Enable, Update and a failed job's Retry each run; `reinstall` the same pipeline with the
  * program installed whatever version it carries; `reconnect` the Retry while the server brings
  * the machine back, and `stopReconnecting` its Stop retrying.
@@ -135,7 +144,7 @@ import { RetryRow } from "./retry-row";
 export type MachineVerb =
   Exclude<ToolbarVerb, "enable" | "update"> | "use" | "reconnect" | "stopReconnecting";
 
-/** The page verb a toolbar button asks for. */
+/** The page verb an action asks for. */
 const VERB_OF: Record<ToolbarVerb, MachineVerb> = {
   enable: "use",
   update: "use",
@@ -147,6 +156,13 @@ const VERB_OF: Record<ToolbarVerb, MachineVerb> = {
   reinstall: "reinstall",
   uninstall: "uninstall",
 };
+
+/** The verbs that live in "More actions": rarer, or the one that removes the program. */
+const MENU_VERBS: ReadonlySet<ToolbarVerb> = new Set<ToolbarVerb>([
+  "configure",
+  "reinstall",
+  "uninstall",
+]);
 
 /** A tone's ink on the kit's tokens, for a mark beside words that say the same. */
 export const TONE_INK: Record<Tone, string> = {
@@ -166,7 +182,7 @@ export interface MachineDetailBodyProps {
   locale: "zh" | "en";
   /** The host block the alias names; null until read, or when the config has none this app can read. */
   host: SshHostResponse | null;
-  /** The page's last error, repeated here because the dialog covers the notice that says it. */
+  /** The page's last error, repeated here because the sheet covers the notice that says it. */
   error: ReactNode;
   /** A request from this page is in flight: every verb waits for it. */
   busy: boolean;
@@ -193,42 +209,17 @@ export interface MachineDetailBodyProps {
   onAct: (verb: MachineVerb) => void | Promise<void>;
 }
 
-/** One of the dialog's titled parts: a kit `Section`, its title an `h3` inside the dialog. */
+/** One of the sheet's titled parts: a kit `Section`, its title an `h3` inside the sheet. */
 export function DetailSection({ title, children }: { title: string; children: ReactNode }) {
   return (
     <Section>
       <SectionHeader>
         <SectionTitle render={<h3 />}>{title}</SectionTitle>
       </SectionHeader>
-      <SectionContent>{children}</SectionContent>
+      <SectionContent className="flex flex-col gap-3">{children}</SectionContent>
     </Section>
   );
 }
-
-/** The header's tile: the server icon on a muted square. Decorative — the title names the machine. */
-function MachineTile() {
-  return (
-    <span
-      aria-hidden="true"
-      className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-muted text-muted-foreground"
-    >
-      <ServerIcon className="size-5" />
-    </span>
-  );
-}
-
-/**
- * The width every fact label takes, per language: the longest label there, with its icon. Each
- * list sizes its own label column, so a shared floor is what lines the lists up — the two columns
- * when a phone stacks them, and the id row under the first column.
- */
-const FACT_LABEL_WIDTH: Record<"zh" | "en", string> = {
-  zh: "min-w-[6em]",
-  en: "min-w-[8em]",
-};
-
-/** A list of facts: the label column a step closer to its values than the kit's default. */
-const FACT_LIST = "gap-x-4 gap-y-1.5 tabular-nums";
 
 /**
  * A path with a break opportunity after each separator, so one too long for its column wraps at a
@@ -247,135 +238,86 @@ function breakAtSeparators(path: string): ReactNode[] {
 }
 
 /**
- * One fact: the label muted with its icon, the value semibold — the part that is read — or muted
- * when quiet; `after` stands beside the value (the id's copy button). What stands behind the value
- * is said in the muted ink: the aside after it on a kit `MetaLine`, and the note on a line of its
- * own under it, its own line breaks kept.
+ * One fact as a `DescriptionListItem`: the value in the body ink — or muted when quiet — in the
+ * code face for an identifier; what stands behind it in the muted ink after it (`aside`) or on a
+ * line of its own under it (`note`); `after` beside it (the id's copy button).
  */
-function FactRow({
-  fact,
-  labelWidth,
-  after,
-}: {
-  fact: Fact;
-  labelWidth: string;
-  after?: ReactNode;
-}) {
-  const Icon = fact.icon;
-  const value = (
-    <span
-      className={cn(fact.quiet ? "text-muted-foreground" : "font-semibold", fact.mono && "font-mono")}
-    >
-      {fact.key === "root" ? breakAtSeparators(fact.value) : fact.value}
-    </span>
-  );
+function FactRow({ fact, after }: { fact: Fact; after?: ReactNode }) {
   return (
     <DescriptionListItem>
-      <DescriptionListTerm className={cn("inline-flex items-start gap-1.5", labelWidth)}>
-        <Icon aria-hidden="true" className="mt-0.5 size-3.5 shrink-0 text-muted-foreground/70" />
-        {fact.label}
-      </DescriptionListTerm>
+      <DescriptionListTerm>{fact.label}</DescriptionListTerm>
       <DescriptionListDetails>
-        {after !== undefined ? (
-          <span className="inline-flex items-center gap-1">
-            {value}
-            {after}
+        <span className="inline-flex max-w-full flex-wrap items-center gap-x-2">
+          <span className={cn(fact.quiet && "text-muted-foreground", fact.mono && "font-mono")}>
+            {fact.key === "root" ? breakAtSeparators(fact.value) : fact.value}
           </span>
-        ) : fact.aside !== undefined ? (
-          <MetaLine className="text-sm">
-            <MetaLineItem className="text-foreground">{value}</MetaLineItem>
-            <MetaLineItem>{fact.aside}</MetaLineItem>
-          </MetaLine>
-        ) : (
-          value
-        )}
+          {fact.aside !== undefined && <span className="text-muted-foreground">{fact.aside}</span>}
+          {after}
+        </span>
         {fact.note !== undefined && (
-          <span className="block text-xs whitespace-pre-line text-muted-foreground">
-            {fact.note}
-          </span>
+          <span className="block text-xs whitespace-pre-line text-muted-foreground">{fact.note}</span>
         )}
       </DescriptionListDetails>
     </DescriptionListItem>
   );
 }
 
-/** Each step's mark, drawn in a box of one size so the names line up whatever the mark. */
-function StepMark({ step }: { step: JobStep }) {
-  switch (step.state) {
-    case "done":
-      return <CheckIcon aria-hidden="true" className="size-4 text-muted-foreground" />;
-    case "current":
-      return <Spinner aria-label={step.name} className="size-4 text-muted-foreground" />;
-    case "failed":
-      return <CircleXIcon aria-hidden="true" className="size-4 text-destructive" />;
-    case "pending":
-      return <span aria-hidden="true" className="size-1.5 rounded-full bg-muted-foreground/40" />;
-  }
-}
-
-/** The step's name in its ink: a failed step's words stay in the body ink — only its mark is red. */
-const STEP_INK: Record<StepState, string> = {
-  done: "text-muted-foreground",
-  current: "text-foreground",
-  failed: "text-foreground",
-  pending: "text-muted-foreground/70",
+/** How the kit's stepper marks each step of the job. */
+const STEP_STATUS: Record<StepState, StepStatus> = {
+  done: "complete",
+  current: "current",
+  failed: "error",
+  pending: "upcoming",
 };
 
-/** The job's steps, one per line, each marked by where the job stands. */
+/**
+ * The job's steps on a vertical kit `Stepper`, each marked done, current (a spinner), failed or to
+ * come. `data-step` and `data-state` name each for whatever reads the markup.
+ */
 export function JobSteps({ steps }: { steps: readonly JobStep[] }) {
   return (
-    <ol className="space-y-1.5 text-sm">
+    <Stepper orientation="vertical">
       {steps.map((step) => (
-        <li
+        <StepperItem
           key={step.phase}
+          status={STEP_STATUS[step.state]}
           data-step={step.phase}
           data-state={step.state}
-          aria-current={step.state === "current" ? "step" : undefined}
-          className="flex items-center gap-2"
         >
-          <span className="inline-flex size-4 shrink-0 items-center justify-center">
-            <StepMark step={step} />
-          </span>
-          <span className={STEP_INK[step.state]}>{step.name}</span>
-        </li>
+          <StepperIndicator>{step.state === "current" ? <Spinner /> : undefined}</StepperIndicator>
+          <StepperContent>
+            <StepperTitle>{step.name}</StepperTitle>
+          </StepperContent>
+        </StepperItem>
       ))}
-    </ol>
+    </Stepper>
   );
 }
 
 /**
- * The job's log behind a fold (kit `Collapsible`): a row naming itself with a chevron, over the
- * kit's `LogView`. Open from the start while the job runs; closed or opened, it stays so while the
- * dialog is open. Open, the whole log copies from the button beside the row.
+ * The job's log behind a kit `Collapsible`, as the System check block folds its details: a ghost
+ * "Show the log" button with its chevron, the `CopyButton` beside it while open, then the kit's
+ * `LogView`. Open from the start while the job runs.
  */
 export function LogFold({ job }: { job: MachineJob }) {
   const [open, setOpen] = useState(() => job.running);
   return (
-    <Collapsible open={open} onOpenChange={setOpen} className="mt-3 border-t pt-2">
-      <div className="flex min-h-7 items-center justify-between gap-2">
-        {/* A quiet row, not a button's look: open, it keeps no pressed fill. */}
-        <CollapsibleTrigger className="inline-flex items-center gap-1 rounded-sm text-xs font-medium text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring [&_svg]:size-3.5">
-          <ChevronRightIcon
-            aria-hidden="true"
-            className={cn(open && "rotate-90")}
-          />
+    <Collapsible open={open} onOpenChange={setOpen} className="flex flex-col gap-2">
+      <div className="flex items-center justify-between gap-2">
+        <CollapsibleTrigger render={<Button variant="ghost" size="sm" className="group -ml-2" />}>
           {S.machines.detail.showLog}
+          <ChevronDownIcon className="motion-chevron group-data-[panel-open]:rotate-180" />
         </CollapsibleTrigger>
         {open && (
           <Tooltip>
             <TooltipTrigger
-              render={
-                <CopyButton
-                  value={job.log.join("\n")}
-                  aria-label={S.machines.detail.copyLog}
-                />
-              }
+              render={<CopyButton value={job.log.join("\n")} aria-label={S.machines.detail.copyLog} />}
             />
             <TooltipContent>{S.machines.detail.copyLog}</TooltipContent>
           </Tooltip>
         )}
       </div>
-      <CollapsibleContent className="pt-2">
+      <CollapsibleContent>
         <LogView>
           <LogViewContent
             lines={job.log}
@@ -389,98 +331,154 @@ export function LogFold({ job }: { job: MachineJob }) {
   );
 }
 
-/** A check line's mark: a check, a triangle, a cross, or a quiet dot for one not asked. */
-function CheckMark({ line }: { line: CheckLine }) {
-  if (line.glyph === null) {
-    return <span aria-hidden="true" className="size-1.5 rounded-full bg-muted-foreground/40" />;
-  }
-  const Icon = line.glyph;
-  return <Icon aria-hidden="true" className={cn("size-4", TONE_INK[line.tone])} />;
-}
-
 /**
- * One check's line: its mark in a box of one size — only the mark takes the hue — then its
- * sentence, and ssh's own words under it in the muted ink. `data-check` and `data-state` name it
- * for whatever reads the markup.
+ * What a connection check found, as the kit's System check block lists its checks: an `Item` per
+ * check, its mark in `ItemMedia`, its sentence the title and ssh's own words the description.
+ * `data-check` and `data-state` name each row for whatever reads the markup.
  */
-function CheckRow({ line }: { line: CheckLine }) {
-  return (
-    <li data-check={line.id} data-state={line.state} className="flex items-start gap-2">
-      <span className="mt-0.5 inline-flex size-4 shrink-0 items-center justify-center">
-        <CheckMark line={line} />
-      </span>
-      <span className="min-w-0">
-        <span className={line.state === "skip" ? "text-muted-foreground" : "text-foreground"}>
-          {line.text}
-        </span>
-        {line.detail !== null && (
-          <span className="mt-0.5 block text-xs break-words whitespace-pre-line text-muted-foreground">
-            {line.detail}
-          </span>
-        )}
-      </span>
-    </li>
-  );
-}
-
-/** The check lines as a list: each line's mark and sentence, ssh's own words under a sign-in that failed. */
 function CheckList({ lines, alias }: { lines: readonly CheckLine[]; alias: string }) {
   return (
-    <ul className="space-y-2 text-sm" data-diagnosis={alias}>
-      {lines.map((line) => (
-        <CheckRow key={line.id} line={line} />
-      ))}
-    </ul>
+    <ItemGroup data-diagnosis={alias}>
+      {lines.map((line) => {
+        const Icon = line.glyph ?? MinusIcon;
+        return (
+          <Item key={line.id} size="xs" className="px-0" data-check={line.id} data-state={line.state}>
+            <ItemMedia className={cn("[&_svg]:size-4", TONE_INK[line.tone])}>
+              <Icon aria-hidden="true" />
+            </ItemMedia>
+            <ItemContent>
+              <ItemTitle className={cn(line.state === "skip" && "text-muted-foreground")}>
+                {line.text}
+              </ItemTitle>
+              {/* Not ItemDescription: it puts its words on a native title, a second hint. */}
+              {line.detail !== null && (
+                <span className="text-xs whitespace-pre-line text-muted-foreground">{line.detail}</span>
+              )}
+            </ItemContent>
+          </Item>
+        );
+      })}
+    </ItemGroup>
   );
 }
 
+/** The id of the sentence that says why the disabled verbs wait, for their `aria-describedby`. */
+const heldId = (machine: MachineInfo) => `machine-held-${machine.id}`;
+
 /**
- * The toolbar: the verbs in one row of buttons — the primary one in the kit's default look, the
- * rest ghosts, a request in flight greying every one — each asking the page for its verb, and
- * `note`, the one sentence saying why the greyed verbs wait, under it.
+ * The verbs: the primary one in the default look, the frequent ones in the outline look, the rest
+ * in "More actions". A request in flight disables every one; `note` says once why the disabled
+ * ones wait. `data-verb` names each for whatever reads the markup.
  */
-export function MachineToolbar({
+export function MachineActions({
   items,
   busy,
   note = null,
+  describedBy,
+  promoted = null,
   onAct,
 }: {
   items: readonly ToolbarItem[];
   busy: boolean;
+  /** A menu verb that is the fix right now, shown as a button instead (Configure SSH when ssh refused the sign-in). */
+  promoted?: ToolbarVerb | null;
   note?: string | null;
+  /** The id `note` takes, which the disabled verbs point at. */
+  describedBy: string;
   onAct: (verb: MachineVerb) => void;
 }) {
+  const inMenu = (item: ToolbarItem) => MENU_VERBS.has(item.verb) && item.verb !== promoted;
+  const shown = items.filter((item) => !inMenu(item));
+  const menu = items.filter(inMenu);
+  const held = (item: ToolbarItem) => busy || item.held !== null;
+  const why = (item: ToolbarItem) => (item.held !== null && note !== null ? describedBy : undefined);
   return (
-    <>
+    <div className="flex flex-col gap-1.5">
       <div
         role="toolbar"
         aria-label={S.machines.detail.toolbar.label}
-        className="-mx-1 flex flex-wrap items-center gap-1"
+        className="flex flex-wrap items-center gap-2"
       >
-        {items.map((item) => (
+        {shown.map((item) => (
           <Button
             key={item.verb}
             size="sm"
-            variant={item.primary ? "default" : "ghost"}
+            variant={item.primary ? "default" : "outline"}
             data-verb={item.verb}
-            disabled={busy || item.held !== null}
+            disabled={held(item)}
+            aria-describedby={why(item)}
             onClick={() => onAct(VERB_OF[item.verb])}
           >
-            <item.icon aria-hidden="true" />
+            <item.icon />
             {item.label}
           </Button>
         ))}
+        {menu.length > 0 && (
+          <DropdownMenu>
+            <Tooltip>
+              <TooltipTrigger
+                render={
+                  <DropdownMenuTrigger
+                    render={
+                      <Button variant="ghost" size="icon-sm" aria-label={S.machines.card.more} />
+                    }
+                  />
+                }
+              >
+                <EllipsisIcon />
+              </TooltipTrigger>
+              <TooltipContent>{S.machines.card.more}</TooltipContent>
+            </Tooltip>
+            <DropdownMenuContent align="start">
+              {menu.map((item) => (
+                <MenuVerb
+                  key={item.verb}
+                  item={item}
+                  disabled={held(item)}
+                  onAct={onAct}
+                />
+              ))}
+            </DropdownMenuContent>
+          </DropdownMenu>
+        )}
       </div>
       {note !== null && (
-        <p data-held="" className="mt-1.5 text-xs text-muted-foreground">
+        <p id={describedBy} data-held="" className="text-xs text-muted-foreground">
           {note}
         </p>
       )}
+    </div>
+  );
+}
+
+/** One verb of "More actions"; Uninstall, which removes the program, after a rule and in red. */
+function MenuVerb({
+  item,
+  disabled,
+  onAct,
+}: {
+  item: ToolbarItem;
+  disabled: boolean;
+  onAct: (verb: MachineVerb) => void;
+}) {
+  const destructive = item.verb === "uninstall";
+  return (
+    <>
+      {destructive && <DropdownMenuSeparator />}
+      <DropdownMenuItem
+        data-verb={item.verb}
+        variant={destructive ? "destructive" : "default"}
+        disabled={disabled}
+        onClick={() => onAct(VERB_OF[item.verb])}
+      >
+        <item.icon />
+        {item.label}
+      </DropdownMenuItem>
     </>
   );
 }
 
-/** A failed job's line, with the report that names its step and ssh's reason, its words masked. */
+/** A failed job's words, with the report that names its step and ssh's reason, its words masked. */
 function JobFailure({
   job,
   host,
@@ -508,36 +506,26 @@ function ReconnectFailure({
   return told === null ? text : toldNode(text, told);
 }
 
-/** A warning alert the person may close: the cross in its action slot when `onDismiss` is given. */
+/** A warning alert the person may close: the close button as its `AlertAction`. */
 function DismissibleAlert({
   title,
   onDismiss,
   children,
+  ...marker
 }: {
-  title?: string;
+  title: string;
   onDismiss: (() => void) | undefined;
-  children: ReactNode;
+  children?: ReactNode;
+  /** A `data-*` hook naming the alert for whatever reads the markup. */
+  [hook: `data-${string}`]: string;
 }) {
   return (
-    <Alert variant="warning" className="mt-3">
+    <Alert variant="warning" {...marker}>
       <TriangleAlertIcon />
-      {/* The cross stays beside the first line at every width (the kit moves an action under a
-          narrow alert's words; a lone cross there reads as stray). */}
-      {title !== undefined && (
-        <AlertTitle className={cn(onDismiss !== undefined && "col-[2/3]")}>{title}</AlertTitle>
-      )}
-      {/* Without a title the words take the first row beside the cross (the kit's description
-          spans to the end, under the action); a list keeps its lines as long as they go. */}
-      <AlertDescription
-        className={cn(
-          "text-wrap",
-          title === undefined && onDismiss !== undefined && "col-[2/3] row-start-1",
-        )}
-      >
-        {children}
-      </AlertDescription>
+      <AlertTitle>{title}</AlertTitle>
+      {children !== undefined && <AlertDescription>{children}</AlertDescription>}
       {onDismiss !== undefined && (
-        <AlertAction className="col-[-2/-1] row-start-1 my-[-0.125rem] max-w-none justify-self-end">
+        <AlertAction>
           <Tooltip>
             <TooltipTrigger
               render={
@@ -560,11 +548,11 @@ function DismissibleAlert({
 }
 
 /**
- * The last config sync: one quiet line — a check, or the destructive cross on a failure, beside
- * the words — and, when the sync left anything behind, warning alerts saying what and why, each
- * of which the person may close: the model keys only this server's environment holds, back when
- * another such key appears, and the models the machine would not take, back when another model is
- * refused or one is refused for another reason.
+ * The last config sync: one `Status` line — when it went through, or why it failed — and, when
+ * it left anything behind, warning alerts saying what and why, each of which the person may
+ * close: the model keys only this server's environment holds, back when another such key
+ * appears, and the models the machine would not take, back when another model is refused or one
+ * is refused for another reason.
  */
 function ConfigSync({
   view,
@@ -585,27 +573,22 @@ function ConfigSync({
   const c = S.machines.detail.configSync;
   return (
     <>
-      <p
+      <Status
+        status={view.ok ? "success" : "error"}
         data-config-sync={view.ok ? "ok" : "failed"}
-        className="mt-1.5 flex items-start gap-1.5 text-xs text-muted-foreground"
+        className="items-start"
       >
-        {view.ok ? (
-          <CheckIcon aria-hidden="true" className="mt-0.5 size-3.5 shrink-0" />
-        ) : (
-          <CircleXIcon aria-hidden="true" className="mt-0.5 size-3.5 shrink-0 text-destructive" />
-        )}
+        <StatusIcon className="mt-0.5" />
         <span className="min-w-0 break-words whitespace-pre-line">
           {failure === null ? view.line : toldNode(view.line, failure)}
         </span>
-      </p>
+      </Status>
       {view.envOnly && envOnlyDismissed === false && (
-        <DismissibleAlert onDismiss={onDismissEnvOnly}>
-          <span data-env-only="">{c.envOnly}</span>
-        </DismissibleAlert>
+        <DismissibleAlert title={c.envOnly} onDismiss={onDismissEnvOnly} data-env-only="" />
       )}
       {view.skipped.length > 0 && skippedDismissed === false && (
         <DismissibleAlert title={c.skippedTitle} onDismiss={onDismissSkipped}>
-          <ul data-skipped="" className="mt-1 list-disc space-y-1 pl-5 break-words">
+          <ul data-skipped="" className="list-disc space-y-1 pl-5 text-wrap">
             {view.skipped.map((line) => (
               <li key={line}>{line}</li>
             ))}
@@ -642,9 +625,8 @@ export function MachineDetailBody({
   const toolbar = machineToolbar(machine, job, imageVersion, noImage);
   const reconnect = machine.local ? null : reconnectView(machine, locale, now);
   const configSync = machine.local ? null : configSyncView(machine, locale, now);
-  const labelWidth = FACT_LABEL_WIDTH[locale];
   return (
-    <div className="space-y-6">
+    <div className="flex flex-col gap-6 px-4 pb-6">
       {error !== null && (
         <Alert variant="destructive">
           <CircleAlertIcon />
@@ -652,50 +634,48 @@ export function MachineDetailBody({
         </Alert>
       )}
 
-      <div className="space-y-3">
-        <div className="flex items-start gap-3">
-          <MachineTile />
-          <div className="min-w-0 flex-1">
-            <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-              <MachineStateBadge state={chip.state} word={chip.word} reason={chip.reason} />
-              {/* The version on offer is Details' to say, beside the installed one. */}
-              {machine.installed !== null && (
-                <Badge variant={behind ? "warning" : "outline"}>v{machine.installed.version}</Badge>
-              )}
-              {machine.local && <Badge variant="outline">{m.localTitle}</Badge>}
-            </div>
-            <p className="mt-1 text-sm text-muted-foreground">
-              {machine.local ? d.describeLocal : d.describeRemote(machine.alias)}
-            </p>
+      <div className="flex flex-col gap-3">
+        <div className="flex flex-col gap-1">
+          <div className="flex flex-wrap items-center gap-2">
+            <MachineStatus state={chip.state} word={chip.word} variant="icon" className="text-sm" />
+            {/* The version on offer is Details' to say, beside the installed one. */}
+            {machine.installed !== null && (
+              <Badge variant="outline">
+                {behind && <TriangleAlertIcon className="text-warning" />}v{machine.installed.version}
+              </Badge>
+            )}
+            {machine.local && <Badge variant="outline">{m.localTitle}</Badge>}
           </div>
+          {chip.reason !== null && (
+            <p className="text-xs whitespace-pre-line text-muted-foreground">{chip.reason}</p>
+          )}
         </div>
         {toolbar.items.length > 0 && (
-          <div>
-            {/* Why the greyed verbs wait, once, in words — never on a hover the reader has to find. */}
-            <MachineToolbar
-              items={toolbar.items}
-              busy={busy}
-              note={toolbar.sentence}
-              onAct={onAct}
-            />
-            {configSync !== null && (
-              <ConfigSync
-                view={configSync}
-                failure={machineConfigSyncFailure(machine, host)}
-                envOnlyDismissed={envOnlyDismissed}
-                {...(onDismissEnvOnly !== undefined ? { onDismissEnvOnly } : {})}
-                skippedDismissed={skippedDismissed}
-                {...(onDismissSkipped !== undefined ? { onDismissSkipped } : {})}
-              />
-            )}
-          </div>
+          <MachineActions
+            items={toolbar.items}
+            busy={busy}
+            note={toolbar.sentence}
+            describedBy={heldId(machine)}
+            promoted={reading?.kind === "signInRefused" ? "configure" : null}
+            onAct={onAct}
+          />
+        )}
+        {configSync !== null && (
+          <ConfigSync
+            view={configSync}
+            failure={machineConfigSyncFailure(machine, host)}
+            envOnlyDismissed={envOnlyDismissed}
+            {...(onDismissEnvOnly !== undefined ? { onDismissEnvOnly } : {})}
+            skippedDismissed={skippedDismissed}
+            {...(onDismissSkipped !== undefined ? { onDismissSkipped } : {})}
+          />
         )}
       </div>
 
       {reconnect !== null && (
         <DetailSection title={d.reconnect.title}>
-          {/* The card's retry row, at the dialog's size, with no reason: the last failure is said in
-              full under it. A job moving on the machine decides first, so the presses wait for it. */}
+          {/* The row's retry status, at the sheet's size, with no reason: the last failure is said
+              in full under it. A job moving on the machine decides first, so the presses wait. */}
           <RetryRow
             {...retryStatus(reconnect.status, {
               onRetry: () => onAct("reconnect"),
@@ -705,25 +685,25 @@ export function MachineDetailBody({
               reason: null,
             })}
           />
-          <p className="mt-1 text-xs text-muted-foreground">{d.reconnect.lasting(reconnect.lasting)}</p>
-          {/* Its label on a line of its own: a failure that holds a colon of its own would read as
-              two labels in a row after "Last failure:". */}
-          {reconnect.lastError !== null && (
-            <div className="mt-2">
-              <p className="mb-1 text-xs text-muted-foreground">{d.reconnect.lastError}</p>
-              <p className="text-sm break-words whitespace-pre-line">
-                <ReconnectFailure machine={machine} host={host} text={reconnect.lastError} />
-              </p>
-            </div>
-          )}
-          {reconnect.detail !== null && (
-            <p data-said="ssh" className="mt-1 text-xs break-words text-muted-foreground">
-              {reconnect.detail}
-            </p>
-          )}
+          <p className="text-xs text-muted-foreground">{d.reconnect.lasting(reconnect.lasting)}</p>
+          <DescriptionList size="sm">
+            {reconnect.lastError !== null && (
+              <DescriptionListItem>
+                <DescriptionListTerm>{d.reconnect.lastError}</DescriptionListTerm>
+                <DescriptionListDetails className="whitespace-pre-line">
+                  <ReconnectFailure machine={machine} host={host} text={reconnect.lastError} />
+                  {reconnect.detail !== null && (
+                    <span data-said="ssh" className="block text-muted-foreground">
+                      {reconnect.detail}
+                    </span>
+                  )}
+                </DescriptionListDetails>
+              </DescriptionListItem>
+            )}
+          </DescriptionList>
           {reconnect.check !== null && (
-            <div className="mt-3">
-              <p className="mb-2 text-xs text-muted-foreground">{d.reconnect.checked}</p>
+            <div className="flex flex-col gap-1">
+              <p className="text-xs text-muted-foreground">{d.reconnect.checked}</p>
               <CheckList lines={reconnect.check} alias={machine.alias} />
             </div>
           )}
@@ -732,60 +712,44 @@ export function MachineDetailBody({
 
       {view !== null && job !== null && (
         <DetailSection title={d.progress}>
-          {view.kind === "queued" && (
-            <p className="mb-2 flex items-center gap-1.5 text-sm text-muted-foreground">
-              <HourglassIcon aria-hidden="true" className="size-3.5 text-warning" />
-              {m.queued}
-            </p>
-          )}
+          {view.kind === "queued" && <Status status="pending">{m.queued}</Status>}
+          {view.kind === "done" && <Status status="success">{d.lastJobDone}</Status>}
           {view.kind !== "done" && <JobSteps steps={view.steps} />}
-          {view.kind === "done" && (
-            <p className="flex items-center gap-1.5 text-sm text-muted-foreground">
-              <CheckIcon aria-hidden="true" className="size-3.5" />
-              {d.lastJobDone}
-            </p>
-          )}
-          {/* Line by line: an installer's refusal is the program's own error over its own line. */}
           {view.kind === "failed" && (
-            <p className="mt-3 text-sm break-words whitespace-pre-line">
-              <JobFailure
-                job={job}
-                host={host}
-                text={d.failedAtStep(view.stepName, view.message)}
-              />
-            </p>
-          )}
-          {view.kind === "failed" && view.detail !== null && (
-            <p data-said="ssh" className="mt-1 text-xs break-words text-muted-foreground">
-              {view.detail}
-            </p>
+            <Alert variant="destructive">
+              <CircleAlertIcon />
+              <AlertTitle>{m.failedAt(view.stepName)}</AlertTitle>
+              <AlertDescription className="text-wrap whitespace-pre-line">
+                <p>
+                  <JobFailure job={job} host={host} text={view.message} />
+                </p>
+                {view.detail !== null && <p data-said="ssh">{view.detail}</p>}
+                {/* Reinstall stays More actions' own: where installing again may mend it, one
+                    line points there. */}
+                {view.canReplaceProgram && <p data-reinstall-hint="">{d.reinstallHint}</p>}
+              </AlertDescription>
+              <AlertAction>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  data-verb="retry"
+                  disabled={busy}
+                  onClick={() => onAct("use")}
+                >
+                  <RotateCcwIcon />
+                  {d.retry}
+                </Button>
+              </AlertAction>
+            </Alert>
           )}
           {/* What the server's own connection check found after the failure: the explanation. */}
           {view.kind === "failed" && view.check !== null && (
-            <div className="mt-3">
-              <p className="mb-2 text-xs text-muted-foreground">{m.check.title}</p>
+            <div className="flex flex-col gap-1">
+              <p className="text-xs text-muted-foreground">{m.check.title}</p>
               {view.check.kind === "running" ? (
-                <p className="flex items-center gap-1.5 text-sm text-muted-foreground">
-                  <Spinner aria-hidden="true" role={undefined} className="size-3.5" />
-                  {d.checking}
-                </p>
+                <Status status="running">{d.checking}</Status>
               ) : (
                 <CheckList lines={view.check.lines} alias={machine.alias} />
-              )}
-            </div>
-          )}
-          {/* A failed job's way out sits under what went wrong, and only here. Reinstall stays
-              the toolbar's: where installing again may mend it, one line points there. */}
-          {view.kind === "failed" && (
-            <div className="mt-3">
-              <Button size="sm" data-verb="retry" disabled={busy} onClick={() => onAct("use")}>
-                <RotateCcwIcon aria-hidden="true" />
-                {d.retry}
-              </Button>
-              {view.canReplaceProgram && (
-                <p data-reinstall-hint="" className="mt-1.5 text-xs text-muted-foreground">
-                  {d.reinstallHint}
-                </p>
               )}
             </div>
           )}
@@ -794,55 +758,36 @@ export function MachineDetailBody({
       )}
 
       <DetailSection title={d.facts}>
-        {/* Two columns from sm up — where the machine is, and how it stands — the first wider,
-            since paths live there, the second wide enough that a port or a version note stays
-            on one line. One column on a phone. */}
-        <div className="grid items-start gap-x-6 gap-y-1.5 sm:grid-cols-[minmax(0,5fr)_minmax(0,4fr)]">
-          <DescriptionList className={FACT_LIST}>
-            {facts.left.map((fact) => (
-              <FactRow key={fact.key} fact={fact} labelWidth={labelWidth} />
-            ))}
-          </DescriptionList>
-          <DescriptionList className={FACT_LIST}>
-            {facts.right.map((fact) => (
-              <FactRow key={fact.key} fact={fact} labelWidth={labelWidth} />
-            ))}
-          </DescriptionList>
-        </div>
-        <MachineSocketDetails machine={machine} locale={locale} />
-
-        {/* The machine's own id is a detail you go looking for: it closes the section, quiet,
-            with its copy button. */}
-        {facts.id !== null && (
-          <DescriptionList className={cn(FACT_LIST, "mt-2")}>
+        <DescriptionList size="sm">
+          {[...facts.left, ...facts.right].map((fact) => (
+            <FactRow key={fact.key} fact={fact} />
+          ))}
+          <MachineSocketRow machine={machine} locale={locale} />
+          {/* The machine's own id is a detail you go looking for: it closes the list, with its copy
+              button (Disabled and read-only pattern, rule 5). */}
+          {facts.id !== null && (
             <FactRow
               fact={facts.id}
-              labelWidth={labelWidth}
               after={
                 <Tooltip>
                   <TooltipTrigger
                     render={
-                      <CopyButton
-                        size="icon-xs"
-                        value={facts.id.value}
-                        aria-label={d.copyMachineId}
-                      />
+                      <CopyButton size="icon-xs" value={facts.id.value} aria-label={d.copyMachineId} />
                     }
                   />
                   <TooltipContent>{d.copyMachineId}</TooltipContent>
                 </Tooltip>
               }
             />
-          </DescriptionList>
-        )}
+          )}
+        </DescriptionList>
       </DetailSection>
     </div>
   );
 }
 
 /**
- * The dialog itself: titled with the machine's alias, as wide as the model dialogs — Details
- * holds two columns of label and value side by side. `hostEpoch` moves when the page saves the
+ * The sheet itself, titled with the machine's alias. `hostEpoch` moves when the page saves the
  * ssh host's form, so Details reads the block again.
  */
 export function MachineDetailDialog({
@@ -882,24 +827,25 @@ export function MachineDetailDialog({
     };
   }, [projectId, alias, local, hostEpoch]);
   // The reconnecting streak and the last check are said against the clock, read as each render
-  // happens — a stamp the server wrote a moment after the dialog opened is not in the future —
-  // and the clock moving on its own redraws it now and then.
+  // happens, and the clock moving on its own redraws it now and then.
   const [, setTick] = useState(0);
   useEffect(() => {
     const timer = setInterval(() => setTick((tick) => tick + 1), 15_000);
     return () => clearInterval(timer);
   }, []);
+  const d = S.machines.detail;
   return (
-    <Dialog
+    <Sheet
       open
       onOpenChange={(open) => {
         if (!open) onClose();
       }}
     >
-      <DialogContent className="sm:max-w-3xl">
-        <DialogHeader>
-          <DialogTitle className="break-all">{alias}</DialogTitle>
-        </DialogHeader>
+      <SheetContent side="right" className="w-full sm:max-w-xl">
+        <SheetHeader>
+          <SheetTitle className="break-all">{alias}</SheetTitle>
+          <SheetDescription>{local ? d.describeLocal : d.describeRemote(alias)}</SheetDescription>
+        </SheetHeader>
         <MachineDetailBody
           {...body}
           host={host}
@@ -909,12 +855,35 @@ export function MachineDetailDialog({
           skippedDismissed={skippedDismissed}
           onDismissSkipped={() => dismissNotice(skippedId, skipped)}
         />
-      </DialogContent>
-    </Dialog>
+      </SheetContent>
+    </Sheet>
   );
 }
 
-/** The socket held to this machine, independent of its server/process status. */
+/** The socket this server holds to the machine, as a Details row; none when it reported none. */
+export function MachineSocketRow({ machine, locale }: { machine: MachineInfo; locale: "zh" | "en" }) {
+  const socket = socketReading(machine);
+  if (socket === null) return null;
+  const ink =
+    socket.tone === "attention" || socket.tone === "danger" ? TONE_INK[socket.tone] : undefined;
+  return (
+    <DescriptionListItem>
+      <DescriptionListTerm>{S.machines.detailSocket}</DescriptionListTerm>
+      <DescriptionListDetails>
+        {/* The exact instant is the line's hover, on a `time`. */}
+        <Tooltip>
+          <TooltipTrigger render={<time dateTime={socket.since} className={ink} />}>
+            {`${socket.label} · ${formatRelativeShort(socket.since, locale)}`}
+            {socket.detail === null ? null : ` · ${socket.detail}`}
+          </TooltipTrigger>
+          <TooltipContent>{formatDateTime(socket.since)}</TooltipContent>
+        </Tooltip>
+      </DescriptionListDetails>
+    </DescriptionListItem>
+  );
+}
+
+/** The socket row on its own list, as the page's tests and older callers read it. */
 export function MachineSocketDetails({
   machine,
   locale,
@@ -922,27 +891,10 @@ export function MachineSocketDetails({
   machine: MachineInfo;
   locale: "zh" | "en";
 }) {
-  const socket = socketReading(machine);
-  if (socket === null) return null;
-  const ink =
-    socket.tone === "attention" || socket.tone === "danger" ? TONE_INK[socket.tone] : undefined;
+  if (socketReading(machine) === null) return null;
   return (
-    <DescriptionList className={cn(FACT_LIST, "mt-2")}>
-      <DescriptionListItem>
-        <DescriptionListTerm>{S.machines.detailSocket}</DescriptionListTerm>
-        <DescriptionListDetails>
-          {/* The exact instant is not on screen: it is the line's hover, on a `time`. */}
-          <Tooltip>
-            <TooltipTrigger
-              render={<time dateTime={socket.since} className={cn("cursor-default", ink)} />}
-            >
-              {`${socket.label} · ${formatRelativeShort(socket.since, locale)}`}
-              {socket.detail === null ? null : ` · ${socket.detail}`}
-            </TooltipTrigger>
-            <TooltipContent>{formatDateTime(socket.since)}</TooltipContent>
-          </Tooltip>
-        </DescriptionListDetails>
-      </DescriptionListItem>
+    <DescriptionList size="sm">
+      <MachineSocketRow machine={machine} locale={locale} />
     </DescriptionList>
   );
 }

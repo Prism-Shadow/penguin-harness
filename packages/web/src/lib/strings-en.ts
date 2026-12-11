@@ -266,12 +266,11 @@ export const en: Strings = {
     card: {
       local: "local",
       ssh: "ssh",
-      updateNeeded: "Update needed",
       use: "Use",
       settings: "Settings",
       syncConfig: "Sync config",
       delete: "Delete",
-      localUndeletable: "This server cannot be deleted",
+      more: "More actions",
       why: {
         stopped: "Server stopped",
         notConnected: "Not connected",

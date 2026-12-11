@@ -317,16 +317,14 @@ export const zh = {
       /** How this server reaches the machine; the dialog says it in full. */
       local: "本机",
       ssh: "ssh",
-      /** The pill beside the version of a machine on another build. */
-      updateNeeded: "需要更新",
       /** A new conversation in this machine's temporary workspace. */
       use: "使用",
       settings: "设置",
-      /** Hands the machine this Project's config now; an icon button, named by its hint. */
+      /** Hands the machine this Project's config now, from the row's More actions. */
       syncConfig: "同步配置",
       delete: "删除",
-      /** This server's own card: a delete that cannot be, said on its placeholder. */
-      localUndeletable: "本服务端不能删除",
+      /** Names the menu of a machine's rarer actions (its row's, and the Machine sheet's). */
+      more: "更多操作",
       /** Why Use waits, in the card's middle while no job moves there. */
       why: {
         stopped: "服务已停止",
