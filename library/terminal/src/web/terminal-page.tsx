@@ -25,7 +25,8 @@
  * status dot, the "+") stay, each naming itself.
  */
 import { useCallback, useMemo, useState } from "react";
-import { ConfirmModal, GlyphIcon, ICONS, ICON_SIZE } from "@prismshadow/penguin-ui";
+import { PlusIcon } from "lucide-react";
+import { Button, Status, StatusIcon, Truncate, type RunStatus } from "@prismshadow/penguin-kit";
 import {
   S,
   useCoarsePointer,
@@ -33,6 +34,7 @@ import {
   rememberTerminalMachine,
 } from "@prismshadow/penguin-web/internal";
 import { useTerminalChrome } from "./terminal-appearance";
+import { KillShellDialog } from "./terminal-kill-dialog";
 import { killTerminal } from "./terminal-list";
 import {
   TerminalView,
@@ -43,6 +45,18 @@ import {
 } from "./terminal-view";
 
 const STORAGE_KEY = "penguin.terminal.page.id";
+
+/**
+ * The connection's state as the kit draws a state: a live shell is quiet (a check), a socket on
+ * its way is running, an exited shell has stopped, and a failure is an error.
+ */
+const STATUS_MARK: Record<TerminalStatus, RunStatus> = {
+  connecting: "running",
+  reconnecting: "running",
+  ready: "success",
+  exited: "stopped",
+  error: "error",
+};
 
 export interface TerminalPageParams {
   id: string | null;
@@ -196,49 +210,45 @@ export function TerminalPage() {
     <div
       // dvh for the browser's collapsing toolbars, an explicit pixel height (touch only)
       // for the soft keyboard — see useVisualViewportHeight.
-      style={viewportHeight !== null ? { height: viewportHeight } : undefined}
-      className={`flex h-[100dvh] w-full flex-col ${chrome.surface}`}
+      style={{
+        ...chrome.root.style,
+        ...(viewportHeight !== null ? { height: viewportHeight } : {}),
+      }}
+      className={`flex h-[100dvh] w-full flex-col bg-background text-foreground ${chrome.root.className}`}
     >
-      <header
-        className={`flex shrink-0 items-center gap-2 border-b px-3 py-2 text-xs sm:gap-3 sm:px-4 ${chrome.border}`}
-      >
+      <header className="flex shrink-0 items-center gap-2 border-b px-3 py-1.5 text-xs sm:gap-3 sm:px-4">
         <span className="hidden shrink-0 font-medium sm:inline">{S.terminal.title}</span>
-        <span className={`min-w-0 flex-1 truncate ${chrome.muted}`}>{info?.cwd ?? params.cwd}</span>
+        <span className="min-w-0 flex-1 font-mono text-muted-foreground">
+          <Truncate position="middle" tail="segment">
+            {info?.cwd ?? params.cwd}
+          </Truncate>
+        </span>
+        {/* A failure's sentence carries the server's whole error, so it truncates (the full text
+            on hover) rather than push the new-shell button out of the bar, and it is capped at
+            half the bar so the working directory beside it keeps the other half. On a phone the
+            mark is the whole status, and the sentence reaches a screen reader as sr-only text. */}
         <span
           data-testid="terminal-status"
           data-status={status}
-          // The dot is the whole mark on a phone, so the sentence it stands for has to
-          // reach a screen reader from somewhere: the sr-only copy carries it, and the
-          // tooltip shows it on hover either way.
-          data-tooltip={statusText}
-          // A failure's sentence carries the server's whole error, so it truncates rather
-          // than push the new-shell button out of the bar, and it is capped at half the bar so
-          // the working directory beside it keeps the other half.
-          className={`flex min-w-0 max-w-[50%] items-center gap-1 ${
-            status === "ready"
-              ? chrome.success
-              : status === "connecting" || status === "reconnecting"
-                ? chrome.attention
-                : chrome.danger
-          }`}
+          className="flex min-w-0 max-w-[50%] items-center"
         >
-          <span aria-hidden className="shrink-0">
-            ●
-          </span>
-          <span className="hidden min-w-0 truncate sm:block">{statusText}</span>
-          <span className="sr-only sm:hidden">{statusText}</span>
+          <Status status={STATUS_MARK[status]} className="min-w-0">
+            <StatusIcon />
+            <Truncate className="max-sm:hidden">{statusText}</Truncate>
+            <span className="sr-only sm:hidden">{statusText}</span>
+          </Status>
         </span>
-        <button
-          type="button"
+        <Button
+          variant="outline"
+          size="sm"
           data-testid="terminal-new-shell"
           onClick={restart}
           aria-label={S.terminal.newShell}
-          data-tooltip={S.terminal.newShell}
-          className={`flex shrink-0 items-center gap-1 whitespace-nowrap rounded border px-2 py-1 ${chrome.outlineButton}`}
+          className="shrink-0"
         >
-          <GlyphIcon d={ICONS.plus} size={ICON_SIZE.rowLead} />
-          <span className="hidden sm:inline">{S.terminal.newShell}</span>
-        </button>
+          <PlusIcon />
+          <span className="max-sm:hidden">{S.terminal.newShell}</span>
+        </Button>
       </header>
       <TerminalView
         key={generation}
@@ -248,20 +258,11 @@ export function TerminalPage() {
         onCloseRequest={info ? () => setConfirmKill(true) : undefined}
         className="min-h-0 flex-1 overflow-hidden px-2 py-1"
       />
-      <ConfirmModal
-        open={confirmKill}
-        title={S.dock.killConfirmTitle}
-        onClose={() => setConfirmKill(false)}
+      <KillShellDialog
+        shell={confirmKill && info ? info.name : null}
+        onCancel={() => setConfirmKill(false)}
         onConfirm={() => void killConfirmed()}
-        confirmLabel={S.terminal.killShell}
-        cancelLabel={S.common.cancel}
-      >
-        {info && (
-          <p className="break-words text-sm text-gray-600 dark:text-gray-300">
-            {S.dock.killConfirmBody(info.name)}
-          </p>
-        )}
-      </ConfirmModal>
+      />
     </div>
   );
 }

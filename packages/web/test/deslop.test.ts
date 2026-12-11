@@ -64,7 +64,6 @@ const POLICY: DeslopPolicy = {
  * it also takes rule 24's middle-dot separators, which were counted when the rule arrived.
  */
 const ALLOWLIST: DeslopAllowlist = {
-  "library/terminal/src/web/terminal-appearance.ts": { 9: [1, "W10"] },
   "components/account/app-info-dialog.tsx": { 24: [1, "W10"] },
   "library/agent/src/web/agents/agent-settings-page.tsx": { 24: [3, "W10"] },
   "plugins/browser-automation/src/web/strings.ts": { 24: [6, "W10"] },
@@ -122,6 +121,9 @@ const TOKENS_ONLY: readonly string[] = [
   "library/setting/src/web/shortcuts-section.tsx",
   "library/setting/src/web/trace-import-row.tsx",
   "library/terminal/src/web/terminal-keybar.tsx",
+  "library/terminal/src/web/terminal-kill-dialog.tsx",
+  "library/terminal/src/web/terminal-page.tsx",
+  "library/terminal/src/web/terminal-panel.tsx",
   "library/workspace/src/web/workspace-finder.tsx",
   "library/workspace/src/web/workspace-finder-model.ts",
   "library/workspace/src/web/workspace-select.tsx",

@@ -584,6 +584,8 @@ export const zh = {
     title: "终端",
     /** Starts another shell: the terminal panel's "+" and the standalone /terminal page's button. */
     newShell: "新建终端",
+    /** The terminal panel with no shell open yet, above its New terminal button. */
+    noShells: "还没有打开的终端",
     /** The terminal panel's name: its dock tab, its "+" menu row, picker row and launcher entry. */
     shellEntry: "命令行终端",
     /** The terminal panel's strip of shells, for assistive technology. */
@@ -4347,6 +4349,8 @@ export const zh = {
       filter: "筛选",
       showSidebar: "显示侧边栏",
       hideSidebar: "隐藏侧边栏",
+      /** The places sheet on a phone: its title. */
+      sidebar: "侧边栏",
       quickAccess: "常用",
       /** Windows only: the section listing the drives. */
       thisPc: "此电脑",
