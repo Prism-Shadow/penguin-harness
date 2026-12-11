@@ -139,6 +139,7 @@ export function createInputSubagentTool(
         );
         return { status: "fatal" };
       }
+      ctx.onSubagentSession?.(session.sessionId);
 
       if (signal?.aborted) return { status: "aborted" };
 

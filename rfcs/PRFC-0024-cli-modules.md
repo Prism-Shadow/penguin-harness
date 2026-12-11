@@ -4,8 +4,7 @@
 
 - Feature Name: `cli-modules`
 - Start Date: 2026-11-02
-- PRFC PR: none yet (native to this repository)
-- Implementation PR: — (the design travels with the proposal's implementation branch `feat/cli-command-contributions` until the RFC pull request opens)
+- Category: PRFC-0001
 
 ## Summary
 [summary]: #summary

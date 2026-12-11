@@ -15,7 +15,7 @@ import { Log } from "../hmr/capabilities.js";
 import { DataLayout } from "../mechanisms/data-layout.js";
 import type { DeletingFolders, DeletingPlace } from "../mechanisms/deleting-folders.js";
 import { DELETING_DIR } from "./agent-service.js";
-import { FsLimiter, purgeTree } from "./tree-purge.js";
+import { FsLimiter, purgeTree } from "@prismshadow/penguin-library-agent/tree-purge";
 
 /**
  * Filesystem calls the removals keep in flight together. libuv gives file I/O four threads by

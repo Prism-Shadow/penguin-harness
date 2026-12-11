@@ -1,8 +1,11 @@
 /**
  * Foundations › Icons: every icon of the shared registry (read from its source, see
  * lib/icon-registry.ts) drawn by the package's own renderer, `GlyphIcon`, grouped by the file that
- * declares it, after the size rungs of `ICON_SIZE`, and then the app icons (a system app's glyph
- * on the App Center's icon shape, at the sizes it is drawn at) and the marks drawn as components.
+ * declares it, after the size rungs of `ICON_SIZE`, and then the app icons (the App Center's
+ * tile, the sidebar's round mark and the bare glyph every other surface draws, each at the sizes
+ * it is drawn at; the App Center's home screen over the same apps' sidebar marks; the default app
+ * icon in each form; and the contact sheet of every artwork, app-icon-sheet.tsx) and the marks
+ * drawn as components.
  * Each registry glyph and each mark is drawn in every icon set and the theme shows its own, so
  * switching the theme switches the set: Primer's line drawings, Frost's line drawings with their
  * duotone bodies, Console's pixel drawings. A path declared under several names shows once,
@@ -10,20 +13,24 @@
  */
 import type { ReactElement } from "react";
 import {
+  APP_ART,
   APP_ICON_PX,
   CheckIcon,
   Chevron,
   ChevronDown,
   CloseIcon,
   DownloadIcon,
-  GlyphAppIcon,
+  AppFaviconIcon,
+  AppGlyphIcon,
+  AppTileIcon,
   GlyphIcon,
-  ICONS,
+  ICON_SIZE,
   PlusIcon,
   UploadIcon,
 } from "@prismshadow/penguin-ui";
 import { WEB_ICON_SIZES, WEB_ICONS } from "../sources";
 import { useGallery } from "../state";
+import { AppIconSheet } from "./app-icon-sheet";
 import { BoardGroup } from "./shared";
 
 /** The marks drawn as components, by the key the icon sets name them under. */
@@ -37,9 +44,41 @@ const MARKS: readonly { key: string; mark: ReactElement }[] = [
   { key: "chevron", mark: <Chevron open={false} size={16} /> },
 ];
 
-/** The system apps' glyphs, as the App Center draws them, and the sizes an app icon is drawn at. */
-const APP_GLYPHS = [ICONS.chip, ICONS.puzzle, ICONS.server, ICONS.barChart, ICONS.trophy];
-const APP_ICON_SIZES = [APP_ICON_PX, 36, 20, 16];
+/**
+ * The App Center's home screen as the registry draws it: the system apps, the browser and the
+ * terminal among them, and the workbenches our plugins ship — about half on a saturated tile with
+ * a white object, half on the white tile with a vivid one.
+ */
+const APP_GRID = [
+  "models",
+  "plugins",
+  "machines",
+  "usage",
+  "rsi-workbench/benchmark",
+  "tasks",
+  "terminal",
+  "builtin-browser",
+  "use-bento-slides/slides",
+  "multimodal-tools/images",
+  "penguin-support/support",
+  "memory",
+] as const;
+
+/** The artwork of a home screen's app. */
+const gridArt = (id: string) => APP_ART.get(id)!;
+
+/** The app every form row shows. */
+const FORM_APP = "rsi-workbench/benchmark";
+
+/** Each form of an app icon and the sizes it is drawn at. */
+const APP_ICON_FORMS = [
+  // The App Center: the grid, a settings row, the folder dialog's row.
+  { form: "tile", sizes: [APP_ICON_PX, 36, ICON_SIZE.navRow] },
+  // The sidebar's app rows: a favicon's circle on the row's text line.
+  { form: "favicon", sizes: [ICON_SIZE.navRow] },
+  // Everywhere else: the launcher's fan, a dock's tab and "+" row.
+  { form: "bare", sizes: [ICON_SIZE.launcherEntry, ICON_SIZE.inlineGlyph] },
+] as const;
 
 export function IconsBoard() {
   const { S } = useGallery();
@@ -97,18 +136,62 @@ export function IconsBoard() {
         );
       })}
       <BoardGroup title={S.foundations.appIcons} aside={S.foundations.appIconsAside}>
-        <div className="gf-icon-sizes">
-          {APP_GLYPHS.map((d) => (
-            <GlyphAppIcon key={d} d={d} />
+        <div className="gf-app-tiles">
+          {APP_ICON_FORMS.map(({ form, sizes }) => (
+            <div key={form} className="gf-icon-sizes">
+              <span className="gf-caption gf-app-tile-state">
+                {S.foundations.appIconForm[form]}
+              </span>
+              {sizes.map((px) => (
+                <span key={px} className="gf-icon-size">
+                  {form === "tile" ? (
+                    <AppTileIcon art={gridArt(FORM_APP)} size={px} />
+                  ) : form === "favicon" ? (
+                    <AppFaviconIcon art={gridArt(FORM_APP)} size={px} />
+                  ) : (
+                    <AppGlyphIcon glyph={gridArt(FORM_APP).glyph} size={px} />
+                  )}
+                  <span className="gf-caption gf-mono">{px}</span>
+                </span>
+              ))}
+            </div>
           ))}
-          {APP_ICON_SIZES.map((px) => (
-            <span key={px} className="gf-icon-size">
-              <GlyphAppIcon d={ICONS.chip} size={px} />
-              <span className="gf-caption gf-mono">{px}</span>
+          <div className="gf-app-grid">
+            {APP_GRID.map((id) => (
+              <span key={id} className="gf-icon-size">
+                <AppTileIcon art={gridArt(id)} />
+                <span className="gf-caption gf-mono gf-icon-name">{id}</span>
+              </span>
+            ))}
+          </div>
+          <div className="gf-icon-sizes">
+            {APP_GRID.map((id) => (
+              <AppFaviconIcon key={id} art={gridArt(id)} size={ICON_SIZE.navRow} />
+            ))}
+          </div>
+          {/* The default app icon, in each form: an app that brings no artwork of its own. */}
+          <div className="gf-icon-sizes" data-app-icon-board="default">
+            <span className="gf-caption gf-app-tile-state">{S.foundations.appIconDefault}</span>
+            <span className="gf-icon-size">
+              <AppTileIcon />
+              <span className="gf-caption">{S.foundations.appIconForm.tile}</span>
             </span>
-          ))}
+            <span className="gf-icon-size">
+              <AppTileIcon size={36} />
+              <span className="gf-caption gf-mono">36</span>
+            </span>
+            <span className="gf-icon-size">
+              <AppFaviconIcon size={ICON_SIZE.navRow} />
+              <span className="gf-caption">{S.foundations.appIconForm.favicon}</span>
+            </span>
+            <span className="gf-icon-size">
+              <AppGlyphIcon size={ICON_SIZE.launcherEntry} />
+              <span className="gf-caption">{S.foundations.appIconForm.bare}</span>
+            </span>
+          </div>
         </div>
       </BoardGroup>
+      <AppIconSheet />
       <BoardGroup title={S.foundations.iconMarks} aside={MARKS.length}>
         <div className="gf-icon-grid">
           {MARKS.map(({ key, mark }) => (

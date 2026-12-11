@@ -25,8 +25,6 @@
  *   sibling files, so they are copied in again here — the set scripts/far-side-scripts.mjs
  *   names, the one the server build and the hot push take too. Only the ~4 KB scripts
  *   travel: the far side downloads the release itself.
- * - `dist/market-covers/` — the built-in plugins' market covers, which the server also reads
- *   beside its own module (scripts/market-covers.mjs), copied in for the same reason.
  *
  * Run from anywhere (after tsup); all paths derive from this file's location.
  */
@@ -59,10 +57,6 @@ const builtPlugins = await buildBuiltinPlugins({ log: (m) => console.log(`[build
 await stagePrefix(builtPlugins, path.join(pkgDir, "plugins"));
 
 const repoRoot = path.resolve(pkgDir, "..", "..");
-const { stageBenchmarks } = await import(
-  pathToFileURL(path.join(repoRoot, "scripts/build-benchmarks.mjs")).href
-);
-await stageBenchmarks(path.join(distDir, "builtin-benchmarks"));
 const { FAR_SIDE_SCRIPTS } = await import(
   pathToFileURL(path.join(repoRoot, "scripts", "far-side-scripts.mjs")).href
 );
@@ -74,12 +68,10 @@ for (const { name, from } of FAR_SIDE_SCRIPTS) {
   }
   fs.copyFileSync(src, path.join(distDir, name));
 }
-// The built-in plugins' market covers, beside the one-file server bundle for the same reason
-// (scripts/market-covers.mjs): the server reads them next to its own module.
-const { copyMarketCovers } = await import(
-  pathToFileURL(path.join(repoRoot, "scripts", "market-covers.mjs")).href
+const { copyDocsBundle } = await import(
+  pathToFileURL(path.join(repoRoot, "scripts", "docs-bundle.mjs")).href
 );
-copyMarketCovers(repoRoot, distDir);
+copyDocsBundle(repoRoot, distDir);
 
 const iconSrc = path.join(pkgDir, "build", "icon.png");
 if (!fs.existsSync(iconSrc)) {
@@ -149,6 +141,19 @@ for (const { rel, abs } of nodeTypesPayload(path.resolve(pkgDir, "..", "server")
   const dest = path.join(pkgDir, "dist", "node_modules", rel);
   fs.mkdirSync(path.dirname(dest), { recursive: true });
   fs.copyFileSync(abs, dest);
+}
+
+// Bundled ripgrep (`rg`), resolved from `packages/core` and staged beside the server/CLI bundles
+// so `exec_command` finds its PATH fallback inside both a source desktop run and a packaged app.
+const { ripgrepPayload } = await import(
+  pathToFileURL(path.resolve(pkgDir, "..", "..", "scripts", "ripgrep-payload.mjs")).href
+);
+fs.rmSync(path.join(pkgDir, "dist", "node_modules", "@vscode"), { recursive: true, force: true });
+for (const { rel, abs, exec } of ripgrepPayload(path.resolve(pkgDir, "..", "core"))) {
+  const dest = path.join(pkgDir, "dist", "node_modules", ...rel.split("/"));
+  fs.mkdirSync(path.dirname(dest), { recursive: true });
+  fs.copyFileSync(abs, dest);
+  if (exec) fs.chmodSync(dest, 0o755);
 }
 
 const { posixLauncherScript, windowsLauncherScript } = await import(

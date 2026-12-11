@@ -43,7 +43,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { zipSync } from "fflate";
 import { readPackArchive, type ThemePackManifest } from "@prismshadow/penguin-theme-pack";
 import type { ServerEvent, ThemePackImportResponse, ThemePacksResponse } from "../src/api/types.js";
-import { userChannelKey } from "../src/http/routes/events.js";
+import { userChannelKey } from "@prismshadow/penguin-library-http/user-channel";
 import {
   apiClient,
   createDesktopApp,
@@ -338,6 +338,24 @@ describe("theme packs", () => {
     );
     expect((await admin.delete("/api/themes/nothing-here")).status).toBe(404);
     expect((await admin.get("/api/themes/nothing-here/export")).status).toBe(404);
+  });
+
+  it("answers 400 theme_invalid for non-zip, traversal, and invalid-id uploads", async () => {
+    const invalidId = packFiles("paper-invalid");
+    invalidId["pack.json"] = JSON.stringify({ ...PACK_MANIFEST, id: "../outside" });
+    const uploads = [
+      text("not a zip"),
+      zipOf({ ...packFiles("paper-traversal"), "../outside.txt": "x" }),
+      zipOf(invalidId),
+    ];
+
+    for (const upload of uploads) {
+      const res = await admin.upload("/api/themes", upload);
+      expect(res.status).toBe(400);
+      const { error } = (await res.json()) as { error: { code: string; message: string } };
+      expect(error.code).toBe("theme_invalid");
+      expect(error.message).toBeTruthy();
+    }
   });
 
   it("refuses a pack the validator refuses, naming where, and stores nothing", async () => {

@@ -92,7 +92,19 @@ env:
   MINGIT_TAG: v2.55.0.windows.3
 
 jobs:
+  # node-pty's Linux bindings, built in a manylinux_2_28 container (linux-pty.yml). Every OS
+  # packs them: the Linux app loads one itself, and each app's install image carries both to
+  # the Linux machines it installs — which a macOS or Windows runner cannot build for.
+  linux-pty:
+    uses: ./.github/workflows/linux-pty.yml
+    permissions:
+      contents: read
+    with:
+      ref: ${{ inputs.ref || '' }}
+      artifact: linux-pty-desktop
+
   build:
+    needs: linux-pty
     strategy:
       fail-fast: false
       matrix:
@@ -162,7 +174,32 @@ jobs:
 
       - run: pnpm install --frozen-lockfile
 
+      # Before the build: the desktop's staged node-pty (scripts/build-assets.mjs) and the
+      # install image are both copied out of the workspace's install, which on Linux holds a
+      # binding compiled against this runner's glibc and elsewhere none for Linux at all.
+      # A tag from before the portable bindings builds as it did.
+      - uses: actions/download-artifact@v4
+        with:
+          name: linux-pty-desktop
+          path: linux-pty
+      - name: Stage the portable Linux node-pty bindings
+        shell: bash
+        run: |
+          if [ ! -f scripts/stage-linux-pty.mjs ]; then echo "Legacy tag: node-pty ships as installed."; exit 0; fi
+          node scripts/stage-linux-pty.mjs linux-pty
+
       - run: pnpm -r build
+
+      # Stage the exact target architecture(s) electron-builder packs on this OS (`darwin-arm64`
+      # + `darwin-x64` on macOS, `linux-x64` on Linux, `win32-x64` on Windows) before preflight.
+      - name: Stage desktop ripgrep targets
+        shell: bash
+        run: |
+          if ! node -e 'process.exit(require("./packages/core/package.json").dependencies?.["@vscode/ripgrep"] ? 0 : 1)'; then
+            echo "Legacy tag: @vscode/ripgrep not declared."
+            exit 0
+          fi
+          node scripts/ripgrep-payload.mjs --stage-desktop-pack packages/desktop/dist/node_modules
 
       # Windows carries MinGit under resources/git so the packaged agent shell has the
       # same deterministic POSIX bash as the npm package (release.yml bundles the
@@ -301,7 +338,13 @@ jobs:
       # The same check the local pack scripts run: electron-builder skips an absent
       # `from:` source in silence, and a tree without the web build is a 404 app.
       - name: Preflight the packed tree's inputs
-        run: node packages/desktop/scripts/preflight.mjs
+        shell: bash
+        run: |
+          if node -e 'process.exit(require("./packages/core/package.json").dependencies?.["@vscode/ripgrep"] ? 0 : 1)'; then
+            node packages/desktop/scripts/preflight.mjs --desktop-pack
+          else
+            node packages/desktop/scripts/preflight.mjs
+          fi
 
       # The harness the Machines page installs on other machines, in the hot push's format
       # (dist/install-image.gz, which electron-builder packs with the rest of dist/): every
@@ -309,11 +352,45 @@ jobs:
       - name: Pack the install image
         run: pnpm --dir packages/desktop run image
 
+      # What the app packs — its own node-pty, the install image it pushes to Linux machines
+      # and the builtin plugins — loads on glibc 2.28, and both Linux bindings are in the first
+      # two (#1900: the 0.2.20 image carried none, the Linux app one that needed GLIBC_2.42).
+      - name: Linux native modules load on glibc 2.28
+        shell: bash
+        run: |
+          if [ ! -f scripts/check-native-glibc.mjs ]; then echo "Legacy tag: nothing to check with."; exit 0; fi
+          rg_args=()
+          if node -e 'process.exit(require("./packages/core/package.json").dependencies?.["@vscode/ripgrep"] ? 0 : 1)'; then
+            rg_args+=(
+              --expect 'install-image.gz!archives/ripgrep.tgz!node_modules/@vscode/ripgrep-linux-x64/bin/rg'
+              --expect 'install-image.gz!archives/ripgrep.tgz!node_modules/@vscode/ripgrep-linux-arm64/bin/rg'
+            )
+            if [ "${RUNNER_OS:-}" = "Linux" ]; then
+              rg_args+=(--expect dist/node_modules/@vscode/ripgrep-linux-x64/bin/rg)
+            fi
+          fi
+          node scripts/check-native-glibc.mjs \
+            --expect dist/node_modules/node-pty/prebuilds/linux-x64/pty.node \
+            --expect dist/node_modules/node-pty/prebuilds/linux-arm64/pty.node \
+            --expect 'install-image.gz!archives/node-pty.tgz!node_modules/node-pty/prebuilds/linux-x64/pty.node' \
+            --expect 'install-image.gz!archives/node-pty.tgz!node_modules/node-pty/prebuilds/linux-arm64/pty.node' \
+            "${rg_args[@]}" \
+            packages/desktop/dist packages/desktop/plugins
+
       - name: Build packages
         env:
           EVSIGN_REQUIRE: ${{ runner.os == 'Windows' && env.REQUIRE_WINDOWS_SIGNING == 'true' && 'true' || 'false' }}
           EVSIGN_KEY: ${{ runner.os == 'Windows' && env.REQUIRE_WINDOWS_SIGNING == 'true' && secrets.EVSIGN_KEY || '' }}
         run: pnpm --dir packages/desktop exec electron-builder ${{ matrix.args }} --publish never ${{ runner.os == 'macOS' && env.REQUIRE_MACOS_SIGNING == 'true' && '-c.mac.forceCodeSigning=true' || '' }}
+
+      - name: Verify packed CLI and target ripgrep payloads
+        shell: bash
+        run: |
+          if node -e 'process.exit(require("./packages/core/package.json").dependencies?.["@vscode/ripgrep"] ? 0 : 1)'; then
+            node packages/desktop/scripts/verify-packed-cli.mjs --desktop-pack
+          else
+            node packages/desktop/scripts/verify-packed-cli.mjs
+          fi
 
       # Runs on every Windows build. A dry run's artifacts are expected unsigned and pass as
       # such; their update metadata is still checked against the final installer bytes, and a

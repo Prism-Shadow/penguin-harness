@@ -1,25 +1,18 @@
 /**
  * 封面陈列: the plugin market's shared modules (`components/showcase/`) under the theme being
- * previewed. The generated cover in every hue with every motif, each with a shipped plugin's own
- * icon; the four motifs with the logo on the tile (a plugin without an icon); a cover's states —
- * a picture still on its way (the field in the picture's tone), one that loaded, one that failed
- * (the generated cover takes over); cover cards in their grid: short words, overlong words with
+ * previewed. The one cover every plugin wears, for a row of shipped plugins; the three kinds of
+ * icon on its tile (a line icon, a picture icon, none); cover cards in their grid: short words, overlong words with
  * the machine they came from, the full foot, a foot without controls, the Web App market's card
  * (its version chip and its bar of text actions), and the placeholder, then four market cards as
  * the Web App lays them out — all switched between cards and the list by the layout toggle (in
  * the list, a market card is one row, two abreast where two fit); the selected carousel with three
  * slides, with its thumbnail rail and with its controls alone; and a product page's parts. The
  * public sites' rendering of the same modules is the 公开站点 board's.
- *
- * The picture still on its way never finishes: it is a lazy image held out of layout
- * (library.css), so the browser never fetches it and the cover stays in its loading state.
  */
 import type { ReactNode } from "react";
 import {
   Badge,
   Button,
-  COVER_HUES,
-  COVER_MOTIFS,
   Cover,
   CoverCard,
   CoverCardSkeleton,
@@ -35,34 +28,37 @@ import {
   ProductParts,
   ProductPrompt,
   ProductSection,
+  pluginArtOf,
   useShowcaseLayout,
   ShowcaseCarousel,
   ShowcaseGrid,
   ShowcaseLayoutToggle,
   StatusMark,
+  StepTrail,
+  StoreList,
+  StoreRow,
+  StoreRowAction,
+  StoreRowState,
 } from "@prismshadow/penguin-ui";
 import { BoardGroup } from "../../foundations/shared";
 import { useGallery } from "../../state";
 import {
-  HUE_PLUGINS,
   ICONS_BY_PLUGIN,
-  LOGO,
   LeadTile,
+  PICTURE_ICON,
+  SAMPLE_PLUGINS,
   deckPicture,
   plugIcon,
   sampleShots,
   sampleSlides,
-  seedFor,
 } from "./showcase-samples";
 
-const BASE = import.meta.env.BASE_URL;
 const PACKAGE = "@penguinharness/penguin-support";
 
 /** The market specimen: two plugins not installed anywhere, two installed on some Agents. */
 const MARKET_CARDS = [
   {
     seed: "use-bento-slides",
-    hue: "orange",
     svg: ICONS_BY_PLUGIN.bento,
     title: "barTitle",
     description: "barDescription",
@@ -71,7 +67,6 @@ const MARKET_CARDS = [
   },
   {
     seed: "goal",
-    hue: "green",
     svg: ICONS_BY_PLUGIN.goal,
     title: "shortTitle",
     description: "shortDescription",
@@ -80,7 +75,6 @@ const MARKET_CARDS = [
   },
   {
     seed: "penguin-support",
-    hue: "teal",
     svg: ICONS_BY_PLUGIN.support,
     title: "fullTitle",
     description: "fullDescription",
@@ -89,8 +83,7 @@ const MARKET_CARDS = [
   },
   {
     seed: "data-analysis",
-    hue: "slate",
-    svg: HUE_PLUGINS.slate.svg,
+    svg: ICONS_BY_PLUGIN.data,
     title: "plainTitle",
     description: "plainDescription",
     version: "v0.2.18",
@@ -136,62 +129,37 @@ export function ShowcaseBoard() {
     <div className="gf-board">
       <BoardGroup title={t.generated} aside={t.generatedHint}>
         <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
-          {COVER_HUES.flatMap((hue) =>
-            COVER_MOTIFS.map((motif) => (
-              <Specimen key={`${hue}-${motif}`} caption={`${hue} · ${motif}`}>
-                <Cover
-                  seed={seedFor(motif)}
-                  hue={hue}
-                  icon={plugIcon(HUE_PLUGINS[hue].svg)}
-                  logo={LOGO}
-                />
-              </Specimen>
-            )),
-          )}
-        </div>
-      </BoardGroup>
-
-      <BoardGroup title={t.logoOnly} aside={t.logoOnlyHint}>
-        <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
-          {COVER_MOTIFS.map((motif) => (
-            <Specimen key={motif} caption={motif}>
-              <Cover seed={seedFor(motif)} logo={LOGO} />
+          {SAMPLE_PLUGINS.map((plugin) => (
+            <Specimen key={plugin.name} caption={plugin.name}>
+              <Cover art={pluginArtOf(plugin.name)} icon={plugIcon(plugin.svg)} />
             </Specimen>
           ))}
         </div>
       </BoardGroup>
 
-      <BoardGroup title={t.states} aside={t.statesHint}>
+      <BoardGroup title={t.logoOnly} aside={t.logoOnlyHint}>
         <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
-          <Specimen caption={t.loading}>
-            <div className="lib-cover-held">
-              <Cover
-                image={{ src: `${BASE}showcase-held/cover.webp`, tone: "#745fac" }}
-                seed="a2ui"
-                hue="violet"
-                icon={plugIcon(ICONS_BY_PLUGIN.a2ui)}
-                logo={LOGO}
-              />
-            </div>
+          <Specimen caption={t.lineIcon}>
+            <Cover icon={plugIcon(ICONS_BY_PLUGIN.goal)} />
           </Specimen>
-          <Specimen caption={t.loaded}>
+          <Specimen caption={t.pictureIcon}>
+            <Cover icon={PICTURE_ICON} />
+          </Specimen>
+          <Specimen caption={t.noIcon}>
+            <Cover />
+          </Specimen>
+        </div>
+      </BoardGroup>
+
+      <BoardGroup title={t.screenshotCover} aside={t.screenshotCoverHint}>
+        <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
+          <Specimen caption={t.screenshot}>
+            <Cover icon={plugIcon(ICONS_BY_PLUGIN.bento)} shot={{ src: deckPicture(state.lang) }} />
+          </Specimen>
+          <Specimen caption={t.screenshotBroken}>
             <Cover
-              image={{ src: deckPicture(state.lang), tone: "#eef1ee" }}
-              seed="use-bento-slides"
-              hue="orange"
               icon={plugIcon(ICONS_BY_PLUGIN.bento)}
-              logo={LOGO}
-              eager
-            />
-          </Specimen>
-          <Specimen caption={t.fallback}>
-            <Cover
-              image={{ src: `${BASE}showcase-missing/cover.webp`, tone: "#745fac" }}
-              seed="a2ui"
-              hue="violet"
-              icon={plugIcon(ICONS_BY_PLUGIN.a2ui)}
-              logo={LOGO}
-              eager
+              shot={{ src: `${import.meta.env.BASE_URL}missing-shot.webp` }}
             />
           </Specimen>
         </div>
@@ -207,14 +175,12 @@ export function ShowcaseBoard() {
         </div>
         <ShowcaseGrid layout={layout}>
           <CoverCard
-            cover={
-              <Cover seed="goal" hue="green" icon={plugIcon(ICONS_BY_PLUGIN.goal)} logo={LOGO} />
-            }
+            cover={<Cover art={pluginArtOf("goal")} icon={plugIcon(ICONS_BY_PLUGIN.goal)} />}
             title={t.shortTitle}
             description={t.shortDescription}
           />
           <CoverCard
-            cover={<Cover seed="agent-company" hue="amber" logo={LOGO} />}
+            cover={<Cover />}
             title={t.longTitle}
             titleHint="@penguinharness/agent-company"
             origin={t.origin}
@@ -226,10 +192,8 @@ export function ShowcaseBoard() {
             className="@container"
             cover={
               <Cover
-                seed="penguin-support"
-                hue="teal"
+                art={pluginArtOf("penguin-support")}
                 icon={plugIcon(ICONS_BY_PLUGIN.support)}
-                logo={LOGO}
               />
             }
             title={t.fullTitle}
@@ -253,7 +217,7 @@ export function ShowcaseBoard() {
             ]}
           />
           <CoverCard
-            cover={<Cover seed="data-analysis" hue="slate" logo={LOGO} />}
+            cover={<Cover />}
             title={t.plainTitle}
             description={t.plainDescription}
             tags={[tag(t.tagBuiltin)]}
@@ -264,14 +228,7 @@ export function ShowcaseBoard() {
             }
           />
           <CoverCard
-            cover={
-              <Cover
-                seed="use-bento-slides"
-                hue="orange"
-                icon={plugIcon(ICONS_BY_PLUGIN.bento)}
-                logo={LOGO}
-              />
-            }
+            cover={<Cover icon={plugIcon(ICONS_BY_PLUGIN.bento)} />}
             title={t.barTitle}
             description={t.barDescription}
             version="v0.3.1"
@@ -293,28 +250,13 @@ export function ShowcaseBoard() {
                     layout === "list" ? (
                       <LeadTile svg={card.svg} />
                     ) : (
-                      <Cover
-                        seed={card.seed}
-                        hue={card.hue}
-                        icon={plugIcon(card.svg)}
-                        logo={LOGO}
-                      />
+                      <Cover icon={plugIcon(card.svg)} />
                     )
                   }
                   title={t[card.title]}
                   description={t[card.description]}
                   version={card.version}
-                  bar={[
-                    {
-                      key: "install",
-                      label: card.agents > 0 ? t.barInstalledOn(card.agents) : t.barInstall,
-                    },
-                    {
-                      key: "quick",
-                      label: t.quickStart,
-                      ...(card.agents > 0 ? {} : { hint: t.barQuickHint, disabled: true }),
-                    },
-                  ]}
+                  bar={[{ key: "main", label: card.agents > 0 ? t.storeOpen : t.barInstall }]}
                 />
               ))}
             </ShowcaseGrid>
@@ -322,9 +264,41 @@ export function ShowcaseBoard() {
         </div>
       </BoardGroup>
 
+      <BoardGroup title={t.storeList} aside={t.storeListHint}>
+        <div className="grid gap-6">
+          <StoreList label={t.storeList} data-testid="store-list">
+            {MARKET_CARDS.map((card, i) => (
+              <StoreRow
+                key={card.seed}
+                data-plugin={card.seed}
+                icon={
+                  <span className="grid size-11 shrink-0 place-items-center rounded-[var(--ui-radius-md)] border border-line text-fg-muted">
+                    <GlyphIcon d={ICONS.puzzle} size={ICON_SIZE.rowLead} />
+                  </span>
+                }
+                title={t[card.title]}
+                description={t[card.description]}
+                {...(card.agents > 0 ? { meta: t.storeMeta(card.agents) } : {})}
+                action={
+                  i === 3 ? (
+                    <StoreRowState>{t.storeInstalled}</StoreRowState>
+                  ) : (
+                    <StoreRowAction>{card.agents > 0 ? t.storeOpen : t.barInstall}</StoreRowAction>
+                  )
+                }
+                onOpen={() => undefined}
+              />
+            ))}
+          </StoreList>
+          <Specimen caption={t.stepTrailCaption}>
+            <StepTrail steps={t.steps} current={1} label={t.stepTrailCaption} />
+          </Specimen>
+        </div>
+      </BoardGroup>
+
       <BoardGroup title={t.carousel} aside={t.carouselHint}>
         <ShowcaseCarousel
-          slides={sampleSlides(t, state.lang, () => (
+          slides={sampleSlides(t, () => (
             <>
               <Button variant="primary">{t.viewDetails}</Button>
               <Button variant="secondary">{t.quickStart}</Button>
@@ -338,7 +312,7 @@ export function ShowcaseBoard() {
           <Specimen caption={t.carouselControlsCaption}>
             <ShowcaseCarousel
               navigation="controls"
-              slides={sampleSlides(t, state.lang, () => (
+              slides={sampleSlides(t, () => (
                 <Button variant="primary">{t.viewDetails}</Button>
               ))}
               label={t.carouselLabel}
@@ -352,16 +326,7 @@ export function ShowcaseBoard() {
       <BoardGroup title={t.product} aside={t.productHint}>
         <ProductHero
           level={2}
-          cover={
-            <Cover
-              rendition="full"
-              seed="penguin-support"
-              hue="teal"
-              icon={plugIcon(ICONS_BY_PLUGIN.support)}
-              logo={LOGO}
-              eager
-            />
-          }
+          cover={<Cover icon={plugIcon(ICONS_BY_PLUGIN.support)} />}
           lead={<LeadTile svg={ICONS_BY_PLUGIN.support} />}
           eyebrow={t.eyebrow}
           title={t.fullTitle}

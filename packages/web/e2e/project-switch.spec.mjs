@@ -16,10 +16,6 @@
  *   (written while A's Agents were on screen) asks nothing about it either, and neither does the
  *   cost center opened on A's Agent (`/usage?agentId=`) once the user switches to B.
  *
- * - Given A's unsent draft and B's chosen model, creating a draft from B's standalone workbench
- *   opens B's composer in the shell. A's draft and Session survive, and its in-shell handoff
- *   continues to use A.
- *
  * A Project is created with a display name different from the username: a newly registered
  * user's initial Project is named after the user, and the account button at the sidebar's foot
  * shows the username too, so locating by name would match both.
@@ -282,25 +278,27 @@ test("clicking the current Project in the dropdown: Agent and Session lists must
   await page.getByRole("link", { name: "应用中心" }).click();
   await page.locator('li[data-app="system_agent/plugins"] > button').click();
   await expect(page).toHaveURL(/\/plugins$/);
-  // agent-optimization is the Default RSI Toolkit's only skill. The market card opens its
-  // detail, whose "Install on Agent" opens the install flow on its Agents' step (the server has
-  // it); Escape closes the flow, then the detail.
-  const manageInstalls = async () => {
-    await page.locator('[data-plugin="default-rsi-toolkit"] .showcase-card-open').click();
-    await page.getByRole("button", { name: "安装到 Agent default-rsi-toolkit" }).click();
-  };
-  await manageInstalls();
-  await expect(page.getByRole("button", { name: "卸载 default_agent" })).toBeVisible();
-  await page.keyboard.press("Escape");
+  // agent-optimization is the Default RSI Toolkit's only skill. The market row opens its detail,
+  // whose 「已安装到」 lists the Agents that carry it, each with Uninstall; Escape closes it.
+  const openDetail = () =>
+    page.locator('[data-plugin="default-rsi-toolkit"] [data-store-open]').click();
+  const installedOn = page.locator("[data-installed-on]");
+  await openDetail();
+  await expect(installedOn.getByRole("button", { name: /^卸载 / })).toHaveCount(1);
   await page.keyboard.press("Escape");
 
-  // Staying on the plugin library page while switching to target: the same-named default_agent's state must flip to "Install" (not installed).
+  // Staying on the plugin library page while switching to target: the same-named default_agent
+  // no longer carries it, so the row reads Install and the detail lists no Agent.
   await page.getByRole("button", { name: U }).first().click();
   await byName.first().click();
-  await manageInstalls();
-  const selected = page.getByRole("dialog", { name: /安装/ }).last();
-  await expect(selected.locator('input[value="default_agent"]')).toBeChecked();
-  await expect(selected.getByRole("button", { name: /^添加给 / })).toBeVisible();
+  await expect(
+    page.locator('[data-plugin="default-rsi-toolkit"] [data-market-action="install"]'),
+  ).toBeVisible();
+  await openDetail();
+  await expect(
+    page.getByRole("button", { name: "安装到 Agent default-rsi-toolkit" }),
+  ).toBeVisible();
+  await expect(installedOn).toHaveCount(0);
   await page.keyboard.press("Escape");
 });
 
@@ -429,60 +427,4 @@ test("on a slow machine, quick Project switches keep each Project's Agents and c
   await page.waitForTimeout(3_000);
 
   expect(bad).toEqual([]);
-});
-
-test("a standalone workbench opens its Project's draft while the shell keeps the other Project's work", async ({
-  page,
-}) => {
-  const user = userFor("workbenchhandoff");
-  const { a, b, sessions, agentsOf } = await twoProjects(page.request, user);
-  await configureModels(page.request, b, ["claude-4-8", "claude-4-8-mini"]);
-  await setAccountPrefs(page.request, { lang: "en", lastProjectId: a });
-  const saved = await page.request.patch("/api/me/drafts", {
-    data: {
-      drafts: {
-        [`chat:${a}`]: { agentId: "alpha_only", text: "Alpha unfinished draft" },
-        [`session:${sessions[a]}`]: { text: "Alpha unfinished reply" },
-        [`chat:${b}`]: { modelRef: { provider: "custom", modelId: "claude-4-8-mini" } },
-      },
-    },
-  });
-  expect(saved.status()).toBe(204);
-  const pairs = watchProjectAgentPairs(page, agentsOf, await watchSocket(page));
-  const composer = page.locator('[data-slot="composer"] textarea:visible');
-  const model = page.getByRole("button", { name: "Choose model" });
-  await page.goto("/chat/new");
-  await expect(page.getByRole("button", { name: "Alpha Project", exact: true })).toBeVisible();
-  const agent = page.getByRole("button", { name: "Choose agent" });
-  await expect(agent).toContainText("Alpha Agent");
-  await expect(composer).toHaveValue("Alpha unfinished draft");
-
-  const create = async (prompt) => {
-    await page.getByRole("button", { name: "Create with AI", exact: true }).click();
-    const dialog = page.getByRole("dialog");
-    await dialog.getByRole("textbox", { name: "Prompt" }).fill(prompt);
-    await dialog.getByRole("button", { name: "Edit in a new conversation" }).click();
-    await expect(page).toHaveURL(/\/chat\/new$/);
-  };
-
-  await page.goto(`/app/${b}/default_agent/benchmark`);
-  await create("Measure Beta repair time");
-  await expect(page.getByRole("button", { name: "Beta Project", exact: true })).toBeVisible();
-  await expect(composer).toHaveValue(/^Measure Beta repair time/);
-  await expect(model).toContainText("claude-4-8-mini");
-  await expect(agent).toContainText("General Agent");
-
-  await switchProject(page, "Beta Project", "Alpha Project");
-  await page.goto(`/chat/${sessions[a]}`);
-  await expect(composer).toHaveValue("Alpha unfinished reply");
-  await page.goto("/chat/new");
-  await expect(composer).toHaveValue("Alpha unfinished draft");
-
-  await page.goto("/benchmark");
-  await create("Measure Alpha completion time");
-  await expect(page.getByRole("button", { name: "Alpha Project", exact: true })).toBeVisible();
-  await expect(composer).toHaveValue(/^Measure Alpha completion time/);
-  await expect(model).toContainText("claude-4-8");
-  await expect(model).not.toContainText("mini");
-  expect(pairs).toEqual([]);
 });

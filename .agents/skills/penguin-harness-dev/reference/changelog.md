@@ -1,9 +1,10 @@
 # The changelog contract
 
-Loaded on demand from `SKILL.md`, which states the rule: every change ships a bilingual entry in
-`changelog/unreleased/`, inside the PR that makes the change. This file is the shape of that
-entry and the traps around it. `changelog/README.md` is the full spec — read it rather than
-pattern-matching a neighbouring entry.
+The core zero-conflict changelog rules live in the bundled **`artspec-changelog`** skill
+(`.agents/skills/artspec-changelog/SKILL.md`, configured by `artspec.config.json`). Load
+`artspec-changelog` first, then apply the PenguinHarness-specific rules and traps below;
+`changelog/README.md` is the full repo spec. Validate with
+`pnpm --filter @prismshadow/penguin-landing exec artspec check-changelog --base origin/main`.
 
 ## The pair
 
@@ -11,7 +12,8 @@ pattern-matching a neighbouring entry.
   without the other is unfinished.
 - H1, then the metadata block in fixed order — `Date` / `Type` / `Scope` / `PR` / `Issue` /
   `Breaking` — then the counterpart link, then a lead paragraph and bespoke sections. Field names
-  and values stay English in both files so one `grep` covers the tree.
+  and values stay English in both files so one `grep` covers the tree, except the `Breaking`
+  reason, which is prose and is translated with the rest of the entry.
 - Omit an inapplicable field entirely. Placeholders are what stop `grep -rl 'Breaking:'
   changelog/` from being an exact query.
 - `Breaking` present ⇒ a `## Compatibility` / `## 兼容性` section stating what breaks and the

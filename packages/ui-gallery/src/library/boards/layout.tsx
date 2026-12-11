@@ -3,12 +3,15 @@
  * back and the actions), the card padded and flush, the ruled section, the collapsible section
  * open and folded, the entity header, the navigation list at both densities, an app window's
  * title bar with all three controls, with close alone and with the app's pages to switch between,
- * and the sidebar's app list in each of its rows' states — all from the package.
+ * the sidebar's app list in each of its rows' states, and the dock's start page as tiles at a
+ * dock's width and as rows across a bottom band — all from the package.
  */
 import { useState } from "react";
 import {
   AgentAvatar,
   APP_ROW_ICON_PX,
+  AppFaviconIcon,
+  appArtOf,
   AppRow,
   AppShell,
   AppWindowBar,
@@ -19,19 +22,20 @@ import {
   CollapsibleSection,
   CopyButton,
   Count,
+  DockPicker,
   EntityHeader,
-  GlyphAppIcon,
   GlyphIcon,
   GroupHeader,
   ICONS,
   ICON_SIZE,
   IconButton,
-  Input,
+  LaunchGlyph,
   ListRow,
   NavList,
   NavRow,
   PageFrame,
   PageHeader,
+  PageSearch,
   ProviderLogo,
   Rail,
   RailItem,
@@ -45,6 +49,23 @@ import {
 } from "@prismshadow/penguin-ui";
 import { BoardGroup } from "../../foundations/shared";
 import { useGallery } from "../../state";
+
+/**
+ * The start page's choices, as a conversation's right dock offers them: the App Center, then the
+ * panels by their order. Each is its "+" row's glyph, bare, Session tools included: only the App
+ * Center draws an app on its tile.
+ */
+const LAUNCH = [
+  { key: "appCenter", glyph: ICONS.tiles },
+  { key: "agents", glyph: ICONS.robotPair },
+  { key: "terminal", glyph: ICONS.terminalWindow },
+  { key: "files", glyph: ICONS.folder },
+  { key: "memory", glyph: ICONS.brain },
+  { key: "trace", glyph: ICONS.eye },
+  { key: "remote", glyph: ICONS.paperPlane },
+  { key: "schedules", glyph: ICONS.alarmClock },
+  { key: "browser", glyph: ICONS.globe },
+] as const;
 
 /** Model ids are the same in both languages: they are data, not copy. */
 const MODELS = ["gpt-5.4", "gpt-5.4-mini", "o4-mini"];
@@ -83,15 +104,12 @@ export function LayoutBoard() {
               back={{ label: t.back, onClick: () => {} }}
               actions={
                 <>
-                  <div className="min-w-0 flex-1 sm:w-56 sm:flex-none">
-                    <Input
-                      size="sm"
-                      value={query}
-                      onChange={(e) => setQuery(e.target.value)}
-                      placeholder={t.search}
-                      aria-label={t.search}
-                    />
-                  </div>
+                  <PageSearch
+                    value={query}
+                    onChange={setQuery}
+                    placeholder={t.search}
+                    aria-label={t.search}
+                  />
                   <Button
                     size="sm"
                     variant="primary"
@@ -273,10 +291,31 @@ export function LayoutBoard() {
               <ul aria-label={t.appsGroup} className="space-y-px">
                 {(
                   [
-                    { key: "board", glyph: ICONS.tiles, build: "ready", running: false },
-                    { key: "notes", glyph: ICONS.penLine, build: "ready", running: true },
-                    { key: "build", glyph: ICONS.chip, build: "building", running: false },
-                    { key: "broken", glyph: ICONS.alarmClock, build: "failed", running: false },
+                    // A third party's app with no artwork of its own: the default app icon.
+                    {
+                      key: "board",
+                      art: undefined,
+                      build: "ready",
+                      running: false,
+                    },
+                    {
+                      key: "notes",
+                      art: appArtOf("use-bento-slides/slides"),
+                      build: "ready",
+                      running: true,
+                    },
+                    {
+                      key: "build",
+                      art: appArtOf("models"),
+                      build: "building",
+                      running: false,
+                    },
+                    {
+                      key: "broken",
+                      art: appArtOf("schedules"),
+                      build: "failed",
+                      running: false,
+                    },
                   ] as const
                 ).map((app) => {
                   const state = app.running
@@ -292,7 +331,7 @@ export function LayoutBoard() {
                     <AppRow
                       key={app.key}
                       appKey={app.key}
-                      icon={<GlyphAppIcon d={app.glyph} size={APP_ROW_ICON_PX} />}
+                      icon={<AppFaviconIcon art={app.art} size={APP_ROW_ICON_PX} />}
                       name={name}
                       {...(label !== undefined ? { label, hint: label } : {})}
                       active={frontApp === app.key}
@@ -300,26 +339,55 @@ export function LayoutBoard() {
                       build={app.build}
                       menuActions={[
                         {
-                          id: frontApp === app.key ? "minimize" : "restore",
-                          label: frontApp === app.key ? t.appsMinimize : t.appsRestore,
-                          glyph: frontApp === app.key ? ICONS.minus : ICONS.appWindow,
-                          onSelect: () => setFrontApp(frontApp === app.key ? null : app.key),
+                          id: "fullscreen",
+                          label: t.appsFullScreen,
+                          glyph: ICONS.cornersOut,
+                          onSelect: () => setFrontApp(app.key),
                         },
                         {
-                          id: "settings",
-                          label: t.appsSettings,
-                          glyph: ICONS.gear,
+                          id: "reload",
+                          label: t.appsReload,
+                          glyph: ICONS.refresh,
                           onSelect: () => {},
                         },
                       ]}
                       moreLabel={t.appsMore}
+                      closeLabel={t.appsClose}
                       onOpen={() => setFrontApp(app.key)}
+                      onClose={() => setFrontApp(frontApp === app.key ? null : frontApp)}
                     />
                   );
                 })}
               </ul>
             )}
           </div>
+        </div>
+      </BoardGroup>
+      <BoardGroup title={t.launch} aside={t.launchHint}>
+        <div className="lib-stack lib-stack-wide">
+          {([false, true] as const).map((band) => (
+            <div key={String(band)} className="lib-stack lib-stack-wide">
+              <span className="lib-caption">{band ? t.launchBand : t.launchDock}</span>
+              <div
+                className="lib-box flex"
+                style={band ? { height: "11rem" } : { width: "22rem", maxWidth: "100%" }}
+              >
+                <DockPicker
+                  horizontal={band}
+                  label={t.launchLabel}
+                  choices={LAUNCH.map((choice) => ({
+                    key: choice.key,
+                    name: t.launchNames[choice.key],
+                    icon: (size) => <LaunchGlyph d={choice.glyph} size={size} />,
+                    ...(choice.key === "terminal"
+                      ? { hint: `${t.launchNames.terminal} (${t.launchShortcut})` }
+                      : {}),
+                    onLaunch: () => {},
+                  }))}
+                />
+              </div>
+            </div>
+          ))}
         </div>
       </BoardGroup>
       <BoardGroup title={t.nav} aside={t.navHint}>

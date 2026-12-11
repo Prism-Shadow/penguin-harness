@@ -59,21 +59,27 @@ import type {
   RetryNowResponse,
   TaskCreateResponse,
 } from "../../api/types.js";
-import { compactionThresholdFor } from "../../services/context-breakdown.js";
-import { sessionMessages, sessionTraceImage } from "../../services/session-history.js";
-import { SESSION_ROUTES_BASE } from "../../services/trace-images.js";
-import { readableSession } from "../session-access.js";
+import { compactionThresholdFor } from "@prismshadow/penguin-library-trace/context-breakdown";
+import {
+  sessionMessages,
+  sessionTraceImage,
+} from "@prismshadow/penguin-library-trace/session-history";
+import { SESSION_ROUTES_BASE } from "@prismshadow/penguin-library-trace/trace-images";
+import { readableSession } from "@prismshadow/penguin-library-session/access";
 import { amspSessionStream } from "../../amsp/session-stream.js";
 import { pendingApprovals } from "../../amsp/approvals.js";
-import { PREVIEW_TOKEN_TTL_MS, resolvePreviewTarget } from "../../services/preview-token.js";
-import type { AppEnv } from "../../auth/middleware.js";
+import {
+  PREVIEW_TOKEN_TTL_MS,
+  resolvePreviewTarget,
+} from "@prismshadow/penguin-library-platform/preview-token";
+import type { AppEnv } from "@prismshadow/penguin-library-auth/middleware";
 import type { SessionRow } from "@prismshadow/penguin-library-session/repos/sessions";
-import { assertWorkspaceAllowed } from "../../services/workspace-guard.js";
-import { isGoalOutcome } from "../../runtime/goal-events.js";
-import { deleteSessionTree } from "../../services/session-deletion.js";
-import type { SessionDeletionDeps } from "../../services/session-deletion.js";
-import { archiveWorkspaceGroup } from "../../services/workspace-archive.js";
-import { HttpError } from "../errors.js";
+import { assertWorkspaceAllowed } from "@prismshadow/penguin-library-workspace/workspace-guard";
+import { isGoalOutcome } from "@prismshadow/penguin-library-session/runtime/goal-events";
+import { deleteSessionTree } from "@prismshadow/penguin-library-session/session-deletion";
+import type { SessionDeletionDeps } from "@prismshadow/penguin-library-session/session-deletion";
+import { archiveWorkspaceGroup } from "@prismshadow/penguin-library-workspace/workspace-archive";
+import { HttpError } from "@prismshadow/penguin-library-http/errors";
 import { sseEndpoint, streamRevocation } from "../sse.js";
 import {
   badRequest,
@@ -92,16 +98,19 @@ import {
 } from "../validate.js";
 import type { ServerConfig } from "../../config.js";
 import { normalizePenguinGoOrigin } from "../../config.js";
-import type { ChannelHub } from "../../runtime/channel.js";
+import type { ChannelHub } from "@prismshadow/penguin-library-session/runtime/channel";
 import type { MessagingBridge } from "@prismshadow/penguin-library-messaging/bridge";
-import type { SessionManager, RecallStore } from "../../runtime/session-manager.js";
-import type { PreviewTokenSigner } from "../../services/preview-token.js";
+import type {
+  SessionManager,
+  RecallStore,
+} from "@prismshadow/penguin-library-platform/session-manager";
+import type { PreviewTokenSigner } from "@prismshadow/penguin-library-platform/preview-token";
 import type {
   ActivityCursor,
   SessionListOrder,
   SessionListPaging,
   SessionService,
-} from "../../services/session-service.js";
+} from "@prismshadow/penguin-library-session/session-service";
 
 /** What this route group reaches — bound by its module (src/modules). */
 export interface SessionsRouteDeps {
@@ -151,22 +160,34 @@ import type { AttachmentLimits } from "@prismshadow/penguin-library-setting/atta
 import { Bind, Component, Use } from "@prismshadow/penguin-core/kernel";
 import type { ClassCtx } from "@prismshadow/penguin-core/kernel";
 import { Channels, Config, Desktop } from "../../hmr/capabilities.js";
-import { Sessions as ManagerIface, SessionServiceIface } from "../../runtime/session-manager.js";
+import {
+  Sessions as ManagerIface,
+  SessionServiceIface,
+} from "@prismshadow/penguin-library-platform/session-manager";
 import { Messaging } from "@prismshadow/penguin-library-messaging/bridge";
 
-import { agentDeletionsRoutes, agentsRoutes } from "./agents.js";
-import { agentConfigRoutes } from "./agent-config.js";
-import { vaultRoutes } from "./vault.js";
-import { modelsRoutes } from "./models.js";
-import { modelOAuthCallbackRoutes, modelOAuthRoutes } from "./model-oauth.js";
-import { platformAuthRoutes } from "./platform-auth.js";
-import { modelScopeAuthRoutes } from "./modelscope-auth.js";
+import {
+  agentDeletionsRoutes,
+  agentsRoutes,
+} from "@prismshadow/penguin-library-agent/routes/agents";
+import { agentConfigRoutes } from "@prismshadow/penguin-library-agent/routes/agent-config";
+import { vaultRoutes } from "@prismshadow/penguin-library-project/vault-routes";
+import { modelsRoutes } from "@prismshadow/penguin-library-model/models-routes";
+import {
+  modelOAuthCallbackRoutes,
+  modelOAuthRoutes,
+} from "@prismshadow/penguin-library-model/model-oauth-routes";
+import { platformAuthRoutes } from "@prismshadow/penguin-library-model/platform-auth-routes";
+import { modelScopeAuthRoutes } from "@prismshadow/penguin-library-model/modelscope-auth-routes";
 import { chatDefaultsRoutes } from "./chat-defaults.js";
-import { commandPolicyRoutes } from "./command-policy.js";
-import { usageRoutes } from "./usage.js";
-import { registerWorkspaceFileRoutes, workspaceFilesRoutes } from "./workspace-files.js";
+import { commandPolicyRoutes } from "@prismshadow/penguin-library-project/command-policy-routes";
+import { usageRoutes } from "@prismshadow/penguin-library-observability/usage-routes";
+import {
+  registerWorkspaceFileRoutes,
+  workspaceFilesRoutes,
+} from "@prismshadow/penguin-library-workspace/workspace-files-routes";
 import { archivedSessionsRoutes } from "./archived-sessions.js";
-import { ArchivedSessionsService } from "../../services/archived-sessions-service.js";
+import { ArchivedSessionsService } from "@prismshadow/penguin-library-session/archived-sessions-service";
 import { PreviewTokens } from "./preview.js";
 import type { ModelOAuth } from "@prismshadow/penguin-library-model";
 import type { PlatformAuth } from "../../services/platform-auth-service.js";
@@ -174,14 +195,14 @@ import type { ModelScopeAuth } from "../../services/modelscope-auth-service.js";
 import type { ErrorLog, UsageQueries } from "@prismshadow/penguin-library-observability";
 import type { FileReveal, WorkspaceFiles } from "../../mechanisms/workspace.js";
 import type { Machines } from "../../machines/service.js";
-import type { AgentConfig, AgentLifecycle } from "../../mechanisms/agents.js";
+import type { AgentConfig, AgentLifecycle } from "@prismshadow/penguin-library-agent/contract";
 import type { Settings } from "@prismshadow/penguin-library-setting";
-import type { LiveStreams } from "../../auth/live-streams.js";
+import type { LiveStreams } from "@prismshadow/penguin-library-auth/live-streams";
 import type { AgentApi } from "@prismshadow/penguin-library-agent-api";
-import type { Workbenches } from "../../mechanisms/workbenches.js";
-import type { OrgService } from "../../runtime/organization/service.js";
+import type { Workbenches } from "@prismshadow/penguin-library-workbench";
+import type { OrgService } from "@prismshadow/penguin-library-organization/runtime/service";
 import type { ToolModelBindings } from "../../services/tool-model-bindings.js";
-import { sessionTitle } from "../session-title.js";
+import { sessionTitle } from "@prismshadow/penguin-library-session/session-title";
 
 /** Max path count and per-path length for a single files/stat check (message file-card candidates never exceed this scale). */
 const STAT_MAX_PATHS = 100;
@@ -2066,7 +2087,7 @@ export class SessionApiRoutes {
       access,
       config: this.config,
     });
-    this.vaultRoutes = vaultRoutes({ agentConfigService, manager, access });
+    this.vaultRoutes = vaultRoutes({ agentConfigService, access });
     this.agentSessionsRoutes = agentSessionsRoutes(sessionsDeps);
     this.sessionsBatchRoutes = sessionsBatchRoutes(sessionsDeps);
     this.sessionsArchiveRoutes = sessionsArchiveRoutes(sessionsDeps);

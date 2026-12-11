@@ -8,7 +8,10 @@
  * - `BuiltinBrowserRoutes` builds the generation's BuiltinBrowser — the built-in browser over
  *   that port, and the users' own Chromes through the extension hub — mounts the routes, and
  *   contributes the extension's WebSocket endpoint (`HttpModule.upgrades`, extension-ws.ts),
- *   which the runtime hands the upgrade to. The browser (and with it the port listener and
+ *   which the runtime hands the upgrade to, and — for a machine — the endpoint of the channel the
+ *   server that added it opens (hub-ws.ts), over which the person's own browser is relayed. On
+ *   every other server it keeps those channels to its own machines (machine-relay.ts), through
+ *   the host's dial to them (`MachineDial`, `ProjectMachines`). The browser (and with it the port listener and
  *   every extension socket) is disposed with the App: a hot swap hands the port to the next
  *   generation's link, and the extensions reconnect to the next generation's hub (close 1012).
  * - It reaches the host only through the plugin face (`@prismshadow/penguin-server/plugin`), the
@@ -46,7 +49,9 @@ import type {
   Db,
   Desktop,
   Log,
+  MachineDial,
   Paths,
+  ProjectMachines,
   SessionDrivers,
   SessionIndex,
   Settings,
@@ -58,9 +63,15 @@ import type { BrowserExtensionAdmission } from "./extension-hub.js";
 import type { ExtensionSocket } from "./extension-link.js";
 import { ExtensionPairing } from "./extension-pairing.js";
 import { extensionUpgrade } from "./extension-ws.js";
+import { hubUpgrade } from "./hub-ws.js";
+import { MachineRelays } from "./machine-relay.js";
+import { machineHolding } from "./machine-sessions.js";
 import { builtinBrowserRoutes, extensionPairRoutes } from "./routes.js";
 import { BuiltinBrowser } from "./service.js";
 import type { BrowserShellPort } from "./shell-link.js";
+
+/** The built-in administrator: the desktop window's account, whom a machine's channel acts for. */
+const ADMIN_USER_ID = "admin";
 
 /**
  * The version a paired extension is told it paired with: this package's, which a release sets with
@@ -119,6 +130,7 @@ function backendPrefs(store: UiPrefsStore) {
   };
 }
 
+/** Built-in browser automation HTTP routes and WebSocket upgrades under `/api/builtin-browser`. */
 @Module({
   contributes: {
     "HttpModule.routes": [
@@ -147,6 +159,13 @@ function backendPrefs(store: UiPrefsStore) {
         id: "BuiltinBrowserRoutes.extensionSocket",
         prefix: "/api/builtin-browser/extension/ws",
         auth: "none",
+      },
+      {
+        // On a machine: the channel the server that added it opens through its ssh connection,
+        // signed in with the admin session it minted here (hub-ws.ts refuses any Origin).
+        id: "BuiltinBrowserRoutes.hubSocket",
+        prefix: "/api/builtin-browser/hub/ws",
+        auth: "user",
       },
     ],
     "MeRoutes.ownedPrefs": [
@@ -177,10 +196,13 @@ export class BuiltinBrowserRoutes {
   @Use() private readonly sessions!: SessionIndex;
   @Use() private readonly access!: Access;
   @Use() private readonly config!: Config;
+  @Use() private readonly machineDial!: MachineDial;
+  @Use() private readonly projectMachines!: ProjectMachines;
   @Provide() gate!: BrowserExtensionGate;
   @Bind("BuiltinBrowserRoutes.routes") routes!: Hono<AppEnv>;
   @Bind("BuiltinBrowserRoutes.pair") pairRoutes!: Hono<AppEnv>;
   @Bind("BuiltinBrowserRoutes.extensionSocket") extensionSocket!: WebSocketUpgrade;
+  @Bind("BuiltinBrowserRoutes.hubSocket") hubSocket!: WebSocketUpgrade;
 
   setup({ effect }: ClassCtx) {
     const users = this.users;
@@ -201,6 +223,10 @@ export class BuiltinBrowserRoutes {
     // Only a server the shell spawned hosts the built-in browser: a desktop window attached to a
     // separately running server has no port into that server.
     const port = this.desktop.current() !== null ? this.port.current() : null;
+    // A server another one started as its machine (the machines module's start command sets
+    // PENGUIN_MACHINE=1): a Session here uses the person's own browser on that server, and this
+    // one pairs no Chrome of its own (an extension cannot reach a server bound to its loopback).
+    const machine = port === null && process.env.PENGUIN_MACHINE === "1";
     const store = new BrowserExtensionsRepo(this.db as unknown as DatabaseSync);
     const browser = new BuiltinBrowser({
       port,
@@ -215,11 +241,15 @@ export class BuiltinBrowserRoutes {
         }
       },
       log: (line) => log.line(line),
-      chrome: {
-        store,
-        enabled: () => settings.getBrowserExtensionsEnabled(),
-        publishTo,
-      },
+      ...(machine
+        ? { machine: true }
+        : {
+            chrome: {
+              store,
+              enabled: () => settings.getBrowserExtensionsEnabled(),
+              publishTo,
+            },
+          }),
       prefs: backendPrefs(this.prefs),
     });
     const pairing = new ExtensionPairing({
@@ -232,8 +262,37 @@ export class BuiltinBrowserRoutes {
       serverVersion: SERVER_VERSION,
       now: () => clock.now().getTime(),
     });
+    const projectMachines = this.projectMachines;
+    const machineDial = this.machineDial;
+    const access = this.access;
+    // The person's browser for the Sessions on this server's machines: each machine the built-in
+    // admin's Projects use gets a channel while it is connected. A machine relays to none.
+    const admin = { userId: ADMIN_USER_ID, isAdmin: true };
+    const relays = machine
+      ? null
+      : new MachineRelays({
+          browser,
+          admin,
+          projectIds: () => access.accessibleProjectIds(admin.userId),
+          machines: async (projectId) =>
+            (await projectMachines.projectApis(projectId)).map(({ machineId, api }) => ({
+              machineId,
+              connected: api !== null,
+            })),
+          dial: async (machineId) => {
+            const target = await machineDial.proxyTarget(machineId);
+            return target === null
+              ? null
+              : { agent: target.agent, port: target.port, cookie: target.cookie };
+          },
+          log: (line) => log.line(line),
+        });
+    relays?.start();
     this.routes = builtinBrowserRoutes(browser, {
       resourceAccess: { access: this.access, sessions: this.sessions },
+      // A conversation on a machine is the machine's to vouch for (its panel opens pages here).
+      sessionMachine: (projectId, sessionId, named) =>
+        machineHolding((id) => projectMachines.projectApis(id), projectId, sessionId, named),
       // The human an agent's session acts for, as the browser knows people: by id and role.
       driverOf: (sessionId) => {
         const userId = drivers.driverOf(sessionId);
@@ -250,6 +309,7 @@ export class BuiltinBrowserRoutes {
     };
     const gate = this.gate;
     this.extensionSocket = extensionUpgrade({ gate: () => gate, log: (line) => log.line(line) });
+    this.hubSocket = hubUpgrade({ gate: () => browser, log: (line) => log.line(line) });
     // The admin's switch acts at once: off closes every connected Chrome (4009).
     const unwatch = settings.watch((key) => {
       if (key === BROWSER_EXTENSIONS_KEY && !settings.getBrowserExtensionsEnabled()) {
@@ -258,6 +318,7 @@ export class BuiltinBrowserRoutes {
     });
     effect(() => {
       unwatch();
+      relays?.dispose();
       browser.dispose();
     });
   }

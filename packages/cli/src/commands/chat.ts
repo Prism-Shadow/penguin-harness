@@ -199,7 +199,7 @@ export function registerChatCommand(chat: Command, t: Messages): void {
         if (typeof opts.resume === "string") {
           sessionId = await resolveSessionRef(client, projectId, opts.resume, t);
         } else {
-          // Most recent Session of the agent (the list is newest-first).
+          // The agent's most recently active Session (the list leads with it).
           sessionId = (await listAgentSessions(client, projectId, agentId))[0]?.sessionId;
         }
         if (!sessionId) {

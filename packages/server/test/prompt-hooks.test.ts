@@ -27,9 +27,12 @@ import type { ApproveFn, AmspRecord } from "@prismshadow/penguin-core";
 import { wire } from "@prismshadow/penguin-core/kernel";
 import { openDatabase } from "@prismshadow/penguin-library-db";
 import { SessionsRepo } from "@prismshadow/penguin-library-session/repos/sessions";
-import { ChannelHub } from "../src/runtime/channel.js";
-import { SessionManager, createCoreSessionLoader } from "../src/runtime/session-manager.js";
-import { SessionSources } from "../src/runtime/session-sources.js";
+import { ChannelHub } from "@prismshadow/penguin-library-session/runtime/channel";
+import {
+  SessionManager,
+  createCoreSessionLoader,
+} from "@prismshadow/penguin-library-platform/session-manager";
+import { SessionSources } from "@prismshadow/penguin-library-session/runtime/session-sources";
 import { adoptSession, fakeSession, uniqueSessionId } from "./fixtures/session.js";
 import { apiClient, createTestApp, makeTempRoot, provisionUser, waitFor } from "./helpers.js";
 import type { TestApp } from "./helpers.js";

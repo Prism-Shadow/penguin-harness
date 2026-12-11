@@ -1,6 +1,6 @@
 /** @vitest-environment jsdom */
 /**
- * The system apps in the App Center (lib/system-apps.ts, features/app-center/system-tiles.ts):
+ * The system apps in the App Center (lib/system-apps.ts, library/workbench/src/web/app-center/system-tiles.ts):
  * the pages the system Agent owns, read from the page table, as tiles beside the workbenches.
  *
  * - Given no arrangement of the viewer's, the system apps come first, in their order, then the
@@ -25,7 +25,7 @@ import type {
   ContributionsResponse,
   WorkbenchInfo,
 } from "@prismshadow/penguin-server/api";
-import { AppCenterPage } from "../src/features/app-center/app-center-page";
+import { AppCenterPage } from "@prismshadow/penguin-library-workbench/web/app-center/app-center-page";
 import { setActiveStrings, zh } from "../src/lib/strings";
 import { en } from "../src/lib/strings-en";
 import { ThemeProvider } from "../src/state/theme";
@@ -188,12 +188,11 @@ it("lists a server module's titled app page as a tile, and not one without a tit
   });
   const answer: ContributionsResponse = {
     pages: [page("backups", "Backups"), page("monitor")],
-    fileRenderers: [],
     pageRemovals: [],
     agentTabs: [],
     sessionTabs: [],
   };
-  const pages = pageTableFor(SYSTEM_APP_PAGES, answer, new Map());
+  const pages = pageTableFor(SYSTEM_APP_PAGES, answer);
   await open({ pages });
   expect(order()).toEqual([...ADMIN_SYSTEM, system("backups"), BOARD]);
   // The untitled page is still routed, only not an app.
@@ -203,8 +202,14 @@ it("lists a server module's titled app page as a tile, and not one without a tit
 
 it("never takes a system app from a machine's tiles", async () => {
   await open({ machines: [{ machineId: "gpu1", alias: "gpu-box", agents: [AGENT_ID] }] });
-  await waitFor(() => order().includes(`gpu1:${BOARD}`), 40);
-  expect(order()).toEqual([...ADMIN_SYSTEM, BOARD, `gpu1:${BOARD}`]);
+  // The machine's apps wait in the remote folder, the grid's last tile.
+  expect(order()).toEqual([...ADMIN_SYSTEM, BOARD, "folder"]);
+  await click(document.querySelector<HTMLButtonElement>('li[data-folder="~remote"] > button')!);
+  const machine = () => document.querySelector<HTMLElement>('section[data-machine="gpu1"]');
+  await waitFor(() => machine()?.dataset["state"] === "ready", 40);
+  expect(
+    [...machine()!.querySelectorAll<HTMLElement>("li[data-app]")].map((li) => li.dataset["app"]),
+  ).toEqual([`gpu1:${BOARD}`]);
 });
 
 it("explains workbenches under the system apps while no Agent has one here", async () => {

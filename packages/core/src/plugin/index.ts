@@ -13,8 +13,9 @@
  * unit the harness itself is built from — are written the same way: a `@Component` (or
  * `@Module`) class whose `@Use` / `@Provide` / `@Bind` fields are its requirements,
  * provisions and contribution code halves. Their manifests are GENERATED, not written:
- * the package's build runs `scripts/gen-ifaces.mjs` over its own tsconfig and ships the
- * resulting `ifaces.json` beside its `package.json` — the same table the harness
+ * the package's build runs `penguin-kit build` (`scripts/penguin-kit.mjs build` in this
+ * repository) over its own tsconfig and ships the resulting `ifaces.json` beside its
+ * `package.json` — the same table the harness
  * generates for itself, holding the manifest of every decorated class and the signature
  * of every interface they name. That table IS the module payload: the host reads it
  * without executing the package, and the package's default export names the classes to
@@ -27,7 +28,7 @@
  *
  *   // package.json
  *   "files": ["dist", "ifaces.json"],
- *   "scripts": { "build": "node ../../scripts/gen-ifaces.mjs --project tsconfig.json --out ifaces.json && tsup" }
+ *   "scripts": { "build": "node ../../scripts/penguin-kit.mjs build --project tsconfig.json --out ifaces.json && tsup" }
  *   // src/index.ts
  *   @Component({ contributes: { "SandboxModule.providers": [{ id: "sandbox-bwrap.provider", name: "penguin-bwrap", dimensions: ["fs-write", "network", "mask-paths"] }] } })
  *   export class SandboxBwrap {
@@ -64,8 +65,12 @@ export { sessionShell } from "../environment/tools/command/shell.js";
  * keeps state files of its own. A code plugin bundles what it imports from this subpath, and
  * this one reaches nothing beyond Node's fs, where the root entry would bring the whole SDK.
  */
-export { atomicWriteFile } from "../internal/atomic-write.js";
-export type { AtomicWriteOptions } from "../internal/atomic-write.js";
+export { atomicWriteFile, atomicWriteStream } from "../internal/atomic-write.js";
+export type {
+  AtomicStreamOptions,
+  AtomicStreamWriter,
+  AtomicWriteOptions,
+} from "../internal/atomic-write.js";
 /**
  * The id rule (letters, digits, `_` and `-`), for a plugin that checks an id it was handed before
  * it builds a path from it. Like the writer above it reaches nothing beyond its own file.

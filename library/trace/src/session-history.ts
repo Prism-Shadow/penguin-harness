@@ -16,7 +16,6 @@
  * carries the current run's records, and the read's records stop where that run starts
  * (`cutBeforeRun`).
  */
-import { createHash } from "node:crypto";
 import type { Context } from "hono";
 import type { AmspRecord } from "@prismshadow/penguin-core";
 import type { SessionStatus, LiveRun, RunStart } from "@prismshadow/penguin-library-session";
@@ -63,11 +62,12 @@ export interface SessionHistoryDeps {
 
 /**
  * The digest a record's envelope (its JSON) is compared by: a run's user inputs can carry
- * images of many megabytes, and a digest holds none of them for the run's length.
+ * images of many megabytes, and a digest holds none of them for the run's length. Moved to
+ * the session domain package (server-split PR-4, which moved the live tail that computes
+ * it); re-exported here so the server's existing importers keep their spelling.
  */
-export function envelopeDigest(envelope: string): string {
-  return createHash("sha256").update(envelope).digest("base64");
-}
+export { envelopeDigest } from "@prismshadow/penguin-library-session/runtime/live-tail";
+import { envelopeDigest } from "@prismshadow/penguin-library-session/runtime/live-tail";
 
 /** Unit-count bounds for windowed history reads (`tailLimit` / `limit`), and the `before` page's default. */
 export const MESSAGES_PAGE_LIMIT_MAX = 1000;
