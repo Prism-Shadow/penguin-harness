@@ -94,10 +94,6 @@ function CommandDialog({
   const t = useKitStrings()
   return (
     <Dialog {...props}>
-      <DialogHeader className="sr-only">
-        <DialogTitle>{title ?? t.commandPalette}</DialogTitle>
-        <DialogDescription>{description ?? t.commandPaletteDescription}</DialogDescription>
-      </DialogHeader>
       <DialogContent
         className={cn(
           "pk-command-dialog top-1/3 translate-y-0 overflow-hidden p-0",
@@ -105,6 +101,11 @@ function CommandDialog({
         )}
         showCloseButton={showCloseButton}
       >
+        {/* Inside the popup, so a closed palette puts no heading in the page. */}
+        <DialogHeader className="sr-only">
+          <DialogTitle>{title ?? t.commandPalette}</DialogTitle>
+          <DialogDescription>{description ?? t.commandPaletteDescription}</DialogDescription>
+        </DialogHeader>
         {hasCommandRoot(children) ? children : <Command>{children}</Command>}
       </DialogContent>
     </Dialog>
