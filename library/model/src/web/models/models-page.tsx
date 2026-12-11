@@ -84,49 +84,102 @@ import type {
 import {
   Pill,
   Button,
-  Card,
   Checkbox,
-  Chevron,
-  ChevronFlip,
   ConfirmModal,
-  EmptyState,
   FieldError,
   FieldLabel,
   GlyphIcon,
   ICONS,
-  ICON_GAP,
-  ICON_SIZE,
   Input,
   Link,
   Modal,
-  NAV_FILL,
   NoticeStrip,
-  PageFrame,
-  PageHeader,
   PasswordInput,
   ProviderLogo,
-  ROW_HOVER_BUTTON,
   Segmented,
   Select,
   Spinner,
   Switch,
-  TodoNotice,
-  Waiting,
-  WallpaperSurface,
   buttonClass,
-  setDragPreview,
   toastError,
   toastInfo,
   toastSuccess,
   useFormDraft,
   useGuardedClose,
 } from "@prismshadow/penguin-ui";
+import {
+  ChevronDownIcon,
+  ChevronRightIcon,
+  BoxesIcon,
+  CircleAlertIcon,
+  CircleHelpIcon,
+  CircleStopIcon,
+  ClockIcon,
+  EllipsisIcon,
+  GaugeIcon,
+  PlusIcon,
+  RefreshCwIcon,
+  RotateCcwIcon,
+  SearchIcon,
+  StarIcon,
+  Trash2Icon,
+  TriangleAlertIcon,
+  XIcon,
+  ZapIcon,
+} from "lucide-react";
+import {
+  Alert,
+  AlertAction,
+  AlertDescription,
+  Badge,
+  // p4: the dialogs below still draw the UI package's Button and Spinner; once they are on the
+  // kit, these two drop their aliases.
+  Button as KitButton,
+  Collapsible,
+  CollapsibleContent,
+  CollapsibleTrigger,
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+  Empty,
+  EmptyContent,
+  EmptyHeader,
+  EmptyMedia,
+  EmptyTitle,
+  EntityCard,
+  EntityCardActions,
+  EntityCardContent,
+  EntityCardFooter,
+  EntityCardTitle,
+  MetaLine,
+  MetaLineItem,
+  PageHeader,
+  PageHeaderActions,
+  PageHeaderContent,
+  PageHeaderTitle,
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+  SearchInput,
+  Section,
+  SectionAction,
+  SectionContent,
+  SectionHeader,
+  SectionTitle,
+  Skeleton,
+  Spinner as KitSpinner,
+  Toggle,
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+  Truncate,
+} from "@prismshadow/penguin-kit";
 import * as api from "@prismshadow/penguin-web/internal";
 import {
   ApiError,
   S,
   apiErrorText,
-  cardBodyClick,
   useDocumentTitle,
   useProject,
   useAuth,
@@ -248,9 +301,6 @@ import { formatLatency, tpsTone, ttftTone, type SpeedResult, type SpeedTone } fr
 import { KeyAuthDialog, type KeyAuthTexts } from "./key-auth-dialog";
 
 import {
-  HEADER_BUTTON,
-  HEADER_LABEL,
-  HEADER_SQUARE,
   groupHeaderActions,
   groupKeyFromEnv,
   groupKeyStored,
@@ -258,7 +308,8 @@ import {
 } from "./group-header";
 
 import { GroupBalance } from "./group-balance";
-import { DisconnectConfirm, GroupConnection } from "./group-connection";
+import { DisconnectConfirm, GroupConfirm, GroupConnection } from "./group-connection";
+import { ProviderMark } from "../brand-mark";
 import {
   DetailsFold,
   MODEL_DIALOG_SLOTS,
@@ -344,13 +395,6 @@ function inputToUsd(inputStr: string, currency: Currency): string {
   if (!Number.isFinite(n)) return t;
   return currency === "CNY" ? trimNum(n / USD_TO_CNY) : trimNum(n);
 }
-
-/** Metric tone -> text color classes for the card speed badges. */
-const TONE_CLASS: Record<SpeedTone, string> = {
-  green: toneInk.success,
-  yellow: toneInk.attention,
-  red: toneInk.danger,
-};
 
 /**
  * In-page Map key for a paired reference — the same NUL-separated shape the server uses, and
@@ -1456,9 +1500,6 @@ export function ModelsPage() {
           if (e.target !== e.currentTarget) return;
           e.dataTransfer.setData(MODEL_GROUP_DRAG_MIME, key);
           e.dataTransfer.effectAllowed = "move" as const;
-          // The browser would lift the header's own paint alone — no section edge, its dark
-          // fill let through — so the image is the header's opaque chip instead.
-          setDragPreview(e);
           setDragGroup(key);
         },
         onDragEnd: () => {
@@ -1535,8 +1576,7 @@ export function ModelsPage() {
 
   /**
    * One of a group header's actions (group-header.ts decides which, and in what order). Every
-   * button keeps an accessible name of "action group" and a title; on a narrow header the ones
-   * that carry words drop them and keep their icon.
+   * icon button carries an accessible name of "action group" and a tooltip with the action.
    */
   const renderGroupAction = (
     group: (typeof groups)[number],
@@ -1544,6 +1584,32 @@ export function ModelsPage() {
     keyStored: boolean,
   ): ReactNode => {
     const { provider } = group;
+    /** An icon button with its tooltip: the header's one shape for an action without words. */
+    const iconAction = (
+      verb: string,
+      icon: ReactNode,
+      onClick: () => void,
+      disabled: boolean,
+      slot: string,
+    ) => (
+      <Tooltip>
+        <TooltipTrigger
+          render={
+            <KitButton
+              variant="ghost"
+              size="icon-sm"
+              data-action={slot}
+              aria-label={`${verb} ${provider.label}`}
+              disabled={disabled}
+              onClick={onClick}
+            />
+          }
+        >
+          {icon}
+        </TooltipTrigger>
+        <TooltipContent>{verb}</TooltipContent>
+      </Tooltip>
+    );
     switch (action) {
       case "balance":
         return <GroupBalance projectId={projectId} provider={provider} />;
@@ -1567,68 +1633,42 @@ export function ModelsPage() {
           />
         );
       case "speedTest": {
-        // One icon for both directions: it starts a run (after the confirmation) and, while
-        // its own group's run is going, stops it — the gauge turns into the registry's square in
-        // a circle. Every other group's waits its turn.
+        // One button for both directions: it starts a run (after the confirmation) and, while
+        // its own group's run is going, stops it. Every other group's waits its turn.
         const running = speedRunning === group.provider.id;
-        const verb = running ? S.models.speedTestStop : S.models.speedTest;
-        return (
-          <Button
-            size="icon"
-            variant="ghost"
-            className={HEADER_SQUARE}
-            disabled={busy || (running ? speedStopping : speedRunning !== null)}
-            aria-label={`${verb} ${provider.label}`}
-            title={verb}
-            onClick={() => (running ? stopSpeedTest() : setSpeedFor(group.provider.id))}
-          >
-            <GlyphIcon
-              d={running ? ICONS.stopCircle : ICONS.gauge}
-              size={ICON_SIZE.groupHeaderAction}
-            />
-          </Button>
+        return iconAction(
+          running ? S.models.speedTestStop : S.models.speedTest,
+          running ? <CircleStopIcon /> : <GaugeIcon />,
+          () => (running ? stopSpeedTest() : setSpeedFor(group.provider.id)),
+          busy || (running ? speedStopping : speedRunning !== null),
+          "speed-test",
         );
       }
       case "addModel":
-        // Only the groups that take hand-added models: custom, vLLM, the four gateways that
-        // list a fraction of what they serve, and user-defined ones. The rest carry the catalog's
-        // presets, which the server enforces too (model_not_addable). An icon, like the speed
-        // test and the gear it stands beside.
-        return (
-          <Button
-            size="icon"
-            variant="ghost"
-            className={HEADER_SQUARE}
-            disabled={busy}
-            aria-label={`${S.models.addToGroup} ${provider.label}`}
-            title={S.models.addToGroup}
-            onClick={() => setAddingTo(group.provider.id)}
-          >
-            <GlyphIcon d={ICONS.plus} size={ICON_SIZE.groupHeaderAction} />
-          </Button>
+        // Only the groups that take hand-added models: custom, vLLM, the gateways that list a
+        // fraction of what they serve, and user-defined ones. The rest carry the catalog's
+        // presets, which the server enforces too (model_not_addable).
+        return iconAction(
+          S.models.addToGroup,
+          <PlusIcon />,
+          () => setAddingTo(group.provider.id),
+          busy,
+          "add-model",
         );
       case "deleteGroup":
         // Whole-group delete, user-defined groups only: a built-in group is catalog identity
         // (its rows delete one by one), a user-defined group exists solely through its rows.
-        return (
-          <Button
-            size="icon"
-            variant="ghost"
-            className={HEADER_BUTTON}
-            disabled={busy}
-            aria-label={`${S.models.deleteGroup} ${provider.label}`}
-            title={S.models.deleteGroup}
-            onClick={() => setDeleteGroupFor(group.provider.id)}
-          >
-            <GlyphIcon d={ICONS.trash} size={ICON_SIZE.groupHeaderAction} />
-            <span className={HEADER_LABEL}>{S.models.deleteGroup}</span>
-          </Button>
+        return iconAction(
+          S.models.deleteGroup,
+          <Trash2Icon />,
+          () => setDeleteGroupFor(group.provider.id),
+          busy,
+          "delete-group",
         );
       case "settings":
-        // The gear, icon only like the speed test it stands beside: the pair closes every header
-        // at the same right edge. Its menu holds the group's sort, which every member has and a
-        // busy page never blocks, and, for the owner, the group's connection settings in full
-        // (base URL, key, protocol).
+        // The gear, last on every header: its menu holds the group's sort, which every member
+        // has and a busy page never blocks, and, for the owner, the group's connection settings
+        // in full (base URL, key, protocol).
         return (
           <GroupSettingsControl
             provider={provider}
@@ -1642,9 +1682,9 @@ export function ModelsPage() {
   };
 
   /**
-   * One group: its header — the collapse button (logo, name, count, chevron, the recommended
-   * pill), the star that moves it between the favourites and the collapsible area, and its
-   * actions — and its cards.
+   * One group, a kit `Section` that folds (`Collapsible`): its header — the fold trigger (the
+   * group's mark, name, count and chevron), the recommended badge, the pin `Toggle` that moves it
+   * between the favourites and the folded area, and its actions — and its model cards.
    */
   const renderGroup = (group: (typeof groups)[number]) => {
     const open = isGroupExpanded(expanded, group.provider.id, searching);
@@ -1657,202 +1697,148 @@ export function ModelsPage() {
       keyFromEnv: groupKeyFromEnv(group.rows),
       balancePinned: isPinned(pinnedBalance, projectId, group.provider.id),
     });
+    const pinVerb = pinned ? S.models.unpinGroup : S.models.pinGroup;
     return (
-      // The drop indicator is drawn against the WHOLE group, so "below" reads as
-      // after this group and its model cards rather than between the header and
-      // its own first card. It needs this wrapper to live in: the section clips
-      // its header and cards to the provider's outline.
-      // Absolutely positioned, so it costs no layout width and cannot push the
-      // header's actions out of a narrow page.
-      <div key={group.provider.id} className="relative">
-        {drag.dropEdge !== null && (
-          <div
-            aria-hidden
-            className={`pointer-events-none absolute inset-x-0 z-raised h-0.5 rounded-full bg-accent ${
-              drag.dropEdge === "above" ? "-top-1.5" : "-bottom-1.5"
-            }`}
-          />
-        )}
-        <WallpaperSurface
-          data-slot="group"
-          data-pinned={pinned || undefined}
-          data-clip-surface
-          className="rounded-md border border-line bg-surface"
+      // The section is a size container: the header's words give way to its own width, which
+      // the sidebar narrows while the viewport stays wide.
+      <Section
+        key={group.provider.id}
+        data-group={group.provider.id}
+        data-pinned={pinned || undefined}
+        className="group/provider @container/provider relative"
+      >
+        <Collapsible
+          open={open}
+          onOpenChange={() => toggleGroup(group.provider.id)}
+          className="flex flex-col gap-3"
         >
-          {/* Group header: collapse button (logo + vendor name + count + chevron) +
-              the group's actions on the right, in group-header.ts's order. Actions are
-              separate elements because buttons can't nest. The row is a size
-              container: the sidebar can narrow it while the viewport remains
-              desktop-sized, so labels respond to this row's actual width rather than
-              viewport breakpoints. Narrow rows never hide an action — each one keeps
-              its icon (with aria-label + title) and only sheds its text. When even the
-              icons leave the name too little room to be read whole, the actions move to
-              a line of their own below it, as one block: the left cluster's flex
-              basis is its content, so a short name is never truncated to keep the
-              actions beside it. Only a name wider than the whole row truncates, down to
-              a floor, so it is never squeezed to nothing. The row is also the drag
-              handle for reordering the group (groupDragProps), and the `group` its star
-              shows on. */}
-          <div
+          {/* The header is also the drag handle that reorders the group (groupDragProps). It
+              wraps rather than squeezing: when the name and the actions no longer fit on one
+              line, the actions take a line of their own under it, so a name is never cut to
+              make room for them. */}
+          <SectionHeader
             {...drag.header}
-            data-slot="head"
-            className={`group @container flex flex-wrap items-center gap-x-2 bg-control-well pr-1.5 transition-colors duration-150 hover:bg-control-hover${canDrag && !searching ? " cursor-grab" : ""}`}
+            className={`flex flex-wrap items-center ${canDrag && !searching ? "cursor-grab" : ""}`}
           >
-            {/* The left cluster: the collapse button, sized to what it shows, the star right
-                  after it, and the rest of the cluster, which folds the group on a click as the
-                  button does (the button is the keyboard's way). */}
-            <div className="flex min-w-[10rem] flex-auto items-center">
-              <button
-                type="button"
-                aria-expanded={open}
-                onClick={() => toggleGroup(group.provider.id)}
-                className="flex min-w-0 items-center gap-2 py-2 pl-3 pr-2 text-left"
+            <SectionTitle className="min-w-0 flex-auto flex-nowrap gap-1">
+              <CollapsibleTrigger
+                render={<KitButton variant="ghost" size="sm" className="-ms-2 min-w-0 shrink" />}
               >
-                <ProviderLogo
-                  provider={group.provider.id}
-                  className="h-5 w-5 shrink-0 text-gray-700 dark:text-gray-300"
-                />
-                {/* The vendor name is the only thing in this button allowed to take
-                    the remaining space, and the only one that truncates. */}
-                <span data-slot="name" className="min-w-0 truncate text-sm font-semibold">
-                  {group.provider.label}
-                </span>
-                {/* The count as the model picker's rail writes it: a bare number, with
-                    the words kept for assistive tech. */}
-                <span
-                  aria-hidden
-                  data-slot="count"
-                  className="shrink-0 text-xs tabular-nums text-gray-400 dark:text-gray-500"
-                >
+                <ProviderMark id={group.provider.id} label={group.provider.label} />
+                <Truncate className="min-w-0">{group.provider.label}</Truncate>
+                {/* The count as the model picker writes it: a bare number, with the words kept
+                    for assistive technology. */}
+                <span aria-hidden className="text-muted-foreground font-normal tabular-nums">
                   {group.rows.length}
                 </span>
                 <span className="sr-only">{S.models.modelCount(group.rows.length)}</span>
-                {/* The chevron follows the name and its count rather than the row's far
-                    edge, so it reads as part of the group it folds. */}
-                <Chevron open={open} className="text-gray-400" />
-                {/* The recommendation rides the collapse bar itself, so it is read with
-                    the group's name rather than as a caption floating above the
-                    section. `shrink-0` keeps it whole: the vendor name beside it is
-                    the element allowed to truncate on a narrow page. */}
-                {group.provider.recommended && (
-                  // The theme's tag, outlined like the card marks below it: an outline is
-                  // enough to make it a tag, and a block of colour on the collapse bar
-                  // competes with the vendor name it is endorsing. `attention` asks the
-                  // reader to look here, and is the tone nearest the gold this mark has
-                  // always worn. It gives way on a narrow row before the name does.
-                  <span className="hidden shrink-0 @lg:inline-flex">
-                    <Pill tone="attention">{S.models.recommendedGroup}</Pill>
-                  </span>
-                )}
-              </button>
-              {/* The favourite star: solid while the group is a favourite (always shown), an
-                  outline while it is collapsible (under the fold bar). The sidebar nav's row
-                  toggle — flat, shown on the header's hover or its own focus, always where
-                  nothing hovers since it is then the only way to move a group — and it keeps
-                  its place at rest, so nothing shifts when it shows. A view preference, so
-                  members have it too. */}
-              <button
-                ref={(el) => {
-                  if (el === null || lockFocusRef.current !== group.provider.id) return;
-                  lockFocusRef.current = null;
-                  el.focus();
-                  // A group that lands in the folded (inert) area cannot take focus: the bar
-                  // that unfolds it is the nearest place to stand. Read once this commit is
-                  // done, since it may be mounting the bar together with the group.
-                  if (document.activeElement !== el) {
-                    queueMicrotask(() => foldBarRef.current?.focus());
+                <ChevronRightIcon
+                  data-icon="inline-end"
+                  className={`text-muted-foreground ${open ? "rotate-90" : ""}`}
+                />
+              </CollapsibleTrigger>
+              {group.provider.recommended && (
+                <Badge variant="outline" className="@max-lg/provider:hidden">
+                  {S.models.recommendedGroup}
+                </Badge>
+              )}
+              {/* The favourite star, pressed while the group is a favourite. Where the group stands
+                  already says which it is, so the star shows on the header's hover or its own
+                  focus — always where nothing hovers, since it is then the only way to move a
+                  group. A view preference, so members have it too. */}
+              <Tooltip>
+                <TooltipTrigger
+                  render={
+                    <Toggle
+                      ref={(el: HTMLButtonElement | null) => {
+                        if (el === null || lockFocusRef.current !== group.provider.id) return;
+                        lockFocusRef.current = null;
+                        el.focus();
+                        // A group that lands in the folded (hidden) area cannot take focus: the
+                        // bar that unfolds it is the nearest place to stand.
+                        if (document.activeElement !== el) {
+                          queueMicrotask(() => foldBarRef.current?.focus());
+                        }
+                      }}
+                      size="sm"
+                      pressed={pinned}
+                      aria-label={`${S.models.pinGroup} ${group.provider.label}`}
+                      onClick={(e) => {
+                        // A keyboard toggle follows its group into the other area (lockFocusRef).
+                        if (e.currentTarget.matches(":focus-visible")) {
+                          lockFocusRef.current = group.provider.id;
+                        }
+                        savePins(withModelGroupPinned(groupPins, group.provider.id, !pinned));
+                      }}
+                      className="opacity-0 group-hover/provider:opacity-100 focus-visible:opacity-100 [@media(hover:none)]:opacity-100"
+                    />
                   }
-                }}
-                type="button"
-                aria-label={`${S.models.pinGroup} ${group.provider.label}`}
-                aria-pressed={pinned}
-                data-tooltip={pinned ? S.models.unpinGroup : S.models.pinGroup}
-                onClick={(e) => {
-                  // A keyboard toggle follows its group into the other area (lockFocusRef).
-                  if (e.currentTarget.matches(":focus-visible")) {
-                    lockFocusRef.current = group.provider.id;
-                  }
-                  savePins(withModelGroupPinned(groupPins, group.provider.id, !pinned));
-                }}
-                className={`${ROW_HOVER_BUTTON} hover:text-fg [@media(hover:none)]:pointer-events-auto [@media(hover:none)]:opacity-100`}
-              >
-                <GlyphIcon d={ICONS.star} size={ICON_SIZE.iconButton} filled={pinned} />
-              </button>
-              <span
-                aria-hidden
-                className="min-w-0 flex-auto self-stretch"
-                onClick={() => toggleGroup(group.provider.id)}
-              />
-            </div>
+                >
+                  <StarIcon className={pinned ? "fill-current" : undefined} />
+                </TooltipTrigger>
+                <TooltipContent>{pinVerb}</TooltipContent>
+              </Tooltip>
+            </SectionTitle>
             {actions.length > 0 && (
-              <div className="ml-auto flex shrink-0 items-center gap-2 py-1">
+              <SectionAction className="ms-auto gap-1">
                 {actions.map((action) => (
                   <Fragment key={action}>{renderGroupAction(group, action, keyStored)}</Fragment>
                 ))}
-              </div>
+              </SectionAction>
             )}
-          </div>
-
-          {/* Expand/collapse: grid-template-rows goes between 0fr and 1fr — no need to
-              measure content height. The grid carries the theme's layout motion, which
-              decides how the fold moves (and stills it under reduced motion). The clip is on
-              the grid's own box, not on the row inside it: between 0fr and 1fr the box gets f
-              of the content's height but the row only f² of it, so a body clipped at the row
-              vanished ahead of the space it left, a blank band under it (CollapsibleSection
-              has the same fix). Content stays in the DOM while collapsed (height is 0), so
-              both directions animate. The section keeps its own head rather than being a
-              CollapsibleSection: the head is the group's drag handle and a size container,
-              and its chevron follows the group's name. */}
+          </SectionHeader>
+          <CollapsibleContent>
+            <SectionContent className="grid grid-cols-1 gap-3 p-1 sm:grid-cols-2 lg:grid-cols-3">
+              {group.rows.length === 0 ? (
+                // An empty group only ever occurs for custom (always shown when there's no search
+                // query, to host the add entry point).
+                <p className="text-muted-foreground col-span-full py-2 text-center text-sm">
+                  {S.models.groupEmptyHint}
+                </p>
+              ) : (
+                group.rows.map((row) => (
+                  <ModelCard
+                    key={`${row.provider}:${row.modelId}`}
+                    row={row}
+                    group={providers[row.provider]}
+                    currency={currency}
+                    isDefault={sameModelRef(rowRef(row), defaultModel)}
+                    isVisionModel={sameModelRef(rowRef(row), visionModel)}
+                    speed={speedResults.get(refMapKey(row.provider, row.modelId))}
+                    usedTokens={usedTokens.get(refMapKey(row.provider, row.modelId))}
+                    hourTick={hourTick}
+                    inUse={usageOf(row)
+                      .filter((target) => target.current)
+                      .map((target) => target.title)}
+                    onOpen={() => {
+                      setEditingMovedToCustom(false);
+                      setEditing(rowRef(row));
+                    }}
+                    onMoveToCustom={
+                      isOwner
+                        ? () => {
+                            setEditingMovedToCustom(true);
+                            setEditing(rowRef(row));
+                          }
+                        : undefined
+                    }
+                  />
+                ))
+              )}
+            </SectionContent>
+          </CollapsibleContent>
+        </Collapsible>
+        {/* The drop line, drawn against the whole group, so "below" reads as after this group
+            and its cards. Absolutely placed: it costs no layout and paints over what follows. */}
+        {drag.dropEdge !== null && (
           <div
-            data-layout-motion
-            className={`grid overflow-clip ${open ? "grid-rows-[1fr]" : "grid-rows-[0fr]"}`}
-          >
-            {/* inert while collapsed: a card with zero height shouldn't still be Tab-focusable or clickable. */}
-            <div className="min-h-0" inert={!open}>
-              <div
-                data-slot="cards"
-                className={`grid grid-cols-1 gap-2 border-t border-gray-200 p-3 transition-opacity duration-200 sm:grid-cols-2 lg:grid-cols-3 dark:border-gray-800 ${open ? "opacity-100" : "opacity-0"}`}
-              >
-                {group.rows.length === 0 ? (
-                  // An empty group only ever occurs for custom (always shown when there's no search query, to host the add entry point).
-                  <p className="col-span-full py-1 text-center text-xs text-gray-400 dark:text-gray-500">
-                    {S.models.groupEmptyHint}
-                  </p>
-                ) : (
-                  group.rows.map((row) => (
-                    <ModelCard
-                      key={`${row.provider}:${row.modelId}`}
-                      row={row}
-                      group={providers[row.provider]}
-                      currency={currency}
-                      isDefault={sameModelRef(rowRef(row), defaultModel)}
-                      isVisionModel={sameModelRef(rowRef(row), visionModel)}
-                      speed={speedResults.get(refMapKey(row.provider, row.modelId))}
-                      usedTokens={usedTokens.get(refMapKey(row.provider, row.modelId))}
-                      hourTick={hourTick}
-                      inUse={usageOf(row)
-                        .filter((target) => target.current)
-                        .map((target) => target.title)}
-                      onOpen={() => {
-                        setEditingMovedToCustom(false);
-                        setEditing(rowRef(row));
-                      }}
-                      onMoveToCustom={
-                        isOwner
-                          ? () => {
-                              setEditingMovedToCustom(true);
-                              setEditing(rowRef(row));
-                            }
-                          : undefined
-                      }
-                    />
-                  ))
-                )}
-              </div>
-            </div>
-          </div>
-        </WallpaperSurface>
-      </div>
+            aria-hidden
+            className={`bg-primary pointer-events-none absolute inset-x-0 h-0.5 rounded-full ${
+              drag.dropEdge === "above" ? "-top-2.5" : "-bottom-2.5"
+            }`}
+          />
+        )}
+      </Section>
     );
   };
 
@@ -1863,165 +1849,260 @@ export function ModelsPage() {
   });
 
   return (
-    <PageFrame>
-      {/* The header holds search, the owner-only catalog pair — "Add new models" and "Restore
-          defaults" — and the pair of create buttons: the AI path and the group form, offered side
-          by side (per-model entry points still live in each group header); on narrow screens the
-          search takes its own row and the actions wrap below it, with a fixed search width at >=sm.
-          A member reads why nothing here is editable behind the title's "?". */}
-      <PageHeader
-        title={S.models.title}
-        info={isOwner ? undefined : S.models.readOnlyHint}
-        actions={
-          <>
-            <div className="w-full shrink-0 sm:w-56">
-              <Input
-                size="sm"
+    <div className="h-full overflow-y-auto">
+      <div className="mx-auto flex max-w-6xl flex-col gap-6 p-4 md:p-6">
+        {/* The header holds search, Default model settings, "Add new models" while presets are
+            waiting, the create pair (the AI path and the group form) and, for the owner, a menu
+            with Restore defaults. A member reads why nothing here is editable behind the
+            title's "?". The notices belong to the header and sit under it. */}
+        <div className="flex flex-col gap-4">
+          <PageHeader>
+            <PageHeaderContent>
+              <PageHeaderTitle>
+                {S.models.title}
+                {!isOwner && (
+                  <>
+                    {/* p4: InfoPopover */}
+                    <Popover>
+                      <PopoverTrigger
+                        openOnHover
+                        delay={150}
+                        render={
+                          <KitButton
+                            variant="ghost"
+                            size="icon-xs"
+                            aria-label={S.common.moreInfoAbout(S.models.title)}
+                            className="text-muted-foreground"
+                          />
+                        }
+                      >
+                        <CircleHelpIcon />
+                      </PopoverTrigger>
+                      <PopoverContent className="w-auto max-w-80 text-sm">
+                        {S.models.readOnlyHint}
+                      </PopoverContent>
+                    </Popover>
+                  </>
+                )}
+              </PageHeaderTitle>
+            </PageHeaderContent>
+            <PageHeaderActions>
+              <SearchInput
+                className="w-64 max-sm:w-full"
                 value={query}
-                onChange={(e) => setQuery(e.target.value)}
+                onValueChange={setQuery}
                 placeholder={S.models.searchPlaceholder}
+                aria-label={S.models.searchPlaceholder}
               />
-            </div>
-            {/* Every default at once: chat, the multimodal operations and the tools. */}
-            <Button size="sm" onClick={requestDefaultModels}>
-              {S.defaultModels.title}
-            </Button>
-            {/* "Add new models" appears only while new presets are actually waiting, and the
-                accent says so — adding nothing is a no-op, and a permanent button spent the
-                header's width on one. That is also why the dot is gone: it marked this button as
-                the end of the models trail, and on a button that exists only when the trail does,
-                it would be lit every time it was seen. The sr-only sentence stays, folding what is
-                waiting into the accessible name in the wording the trail carried down.
-                Owner-only — the gate never raises this for a member. */}
-            {isOwner && todo && presetHost && (
-              <AddNewModelsButton
-                onOpen={() => setSyncConfirmOpen(true)}
-                disabled={busy || rows === null}
-                note={syncNote}
-              />
-            )}
-            {/* Always there for the owner, and quiet: it resets the whole model configuration
-                but the API keys, so it waits behind a danger confirmation that says so. */}
-            {isOwner && (
-              <Button
-                size="sm"
-                variant="ghost"
-                onClick={() => setRestoreOpen(true)}
-                disabled={busy || rows === null}
-              >
-                {S.models.restoreDefaults}
-              </Button>
-            )}
-            {isOwner && (
-              <AiCreateButtons
-                size="sm"
-                // Only the form needs the table: AddGroupDialog is mounted behind `rows`, so
-                // without it the manual button would be a dead click. The AI path is left live
-                // precisely because a failed load is one of the things it can repair.
-                manualDisabled={rows === null}
-                onAi={() => setAiAddOpen(true)}
-                onManual={() => setAddGroupOpen(true)}
-              />
-            )}
-          </>
-        }
-      >
-        {/* Last stop on the Models trail, in the one shape all four dismissible trails use:
-            directly under the title, naming what is waiting, carrying the add itself, and
-            carrying the way down for someone who has looked and decided to stay off the
-            catalog. Only new presets are counted (catalog-sync.ts): a stored model that differs
-            from the catalog may be the user's own edit, and nothing offers to put it back. The
-            toolbar's "Add new models" runs the same add directly. */}
-        {isOwner && todo && (
-          <TodoNotice
-            text={syncNote}
-            actionLabel={S.todo.updateNow}
-            busy={syncing}
-            onAction={() => setSyncConfirmOpen(true)}
-            dismissLabel={S.todo.dismiss}
-            onDismiss={() => dismissTodo(projectId, "models", todo.signature)}
-          />
-        )}
-      </PageHeader>
+              {/* Every default at once: chat, the multimodal operations and the tools. */}
+              <KitButton size="sm" variant="outline" onClick={requestDefaultModels}>
+                {S.defaultModels.title}
+              </KitButton>
+              {/* "Add new models" appears only while new presets are actually waiting; its
+                  accessible name carries what is waiting. Owner-only. */}
+              {isOwner && todo && presetHost && (
+                <AddNewModelsButton
+                  onOpen={() => setSyncConfirmOpen(true)}
+                  disabled={busy || rows === null}
+                  note={syncNote}
+                />
+              )}
+              {isOwner && (
+                <AiCreateButtons
+                  size="sm"
+                  // Only the form needs the table: AddGroupDialog is mounted behind `rows`, so
+                  // without it the manual button would be a dead click. The AI path is left live
+                  // precisely because a failed load is one of the things it can repair.
+                  manualDisabled={rows === null}
+                  onAi={() => setAiAddOpen(true)}
+                  onManual={() => setAddGroupOpen(true)}
+                />
+              )}
+              {/* Restore defaults resets the whole model configuration but the API keys: a rare
+                  action, so it waits in the overflow menu, and behind a confirmation that says
+                  what it resets. */}
+              {isOwner && (
+                <DropdownMenu>
+                  <Tooltip>
+                    <TooltipTrigger
+                      render={
+                        <DropdownMenuTrigger
+                          render={
+                            <KitButton
+                              variant="ghost"
+                              size="icon-sm"
+                              aria-label={S.models.moreActions}
+                            />
+                          }
+                        />
+                      }
+                    >
+                      <EllipsisIcon />
+                    </TooltipTrigger>
+                    <TooltipContent>{S.models.moreActions}</TooltipContent>
+                  </Tooltip>
+                  <DropdownMenuContent align="end">
+                    <DropdownMenuItem
+                      disabled={busy || rows === null}
+                      onClick={() => setRestoreOpen(true)}
+                    >
+                      <RotateCcwIcon />
+                      {S.models.restoreDefaults}
+                    </DropdownMenuItem>
+                  </DropdownMenuContent>
+                </DropdownMenu>
+              )}
+            </PageHeaderActions>
+          </PageHeader>
 
-      {/* Above every group, while the TokenDance group has models but no key: its own connect
-          flow, pitched as the way to skip setting keys by hand. */}
-      {isOwner && showTokenDanceBanner && (
-        <TokenDanceBanner
-          onConnect={() => {
-            keyLanded.current = false;
-            setOauthFor(TOKENDANCE_PROVIDER_ID);
-          }}
-        />
-      )}
-
-      {rows === null ? (
-        <Waiting rows={4} />
-      ) : rows.length === 0 ? (
-        <EmptyState
-          title={S.models.empty}
-          action={
-            isOwner && <Button onClick={() => setAddingTo("custom")}>{S.models.addCustom}</Button>
-          }
-        />
-      ) : groups.length === 0 ? (
-        <EmptyState title={S.models.noSearchResults} />
-      ) : (
-        // ui-library: the model library as a whole — its groups, their heads and their cards, the
-        // bar folding the rest of the groups away and Add group.
-        <div className="ui-library space-y-3">
-          {layout.shown.map(renderGroup)}
-          {layout.fold !== null && (
-            <>
-              {/* The bar that folds the collapsible groups away, the sidebar nav's toggle with
-                  the count of what it holds. It stands above them, so it stays put while they
-                  open and close. A search shows every match and no bar (modelGroupLayout). */}
-              <button
-                ref={foldBarRef}
-                type="button"
-                data-slot="fold"
-                aria-expanded={!layout.fold.folded}
-                aria-controls="models-collapsible-groups"
-                onClick={toggleGroupsFolded}
-                className={`flex h-6 w-full items-center justify-center ${ICON_GAP.tight} rounded-md ${NAV_FILL.selected} text-xs text-fg-subtle transition-colors duration-150 hover:bg-fg/10 hover:text-fg`}
-              >
-                {S.models.foldedGroups(layout.fold.groups.length)}
-                <ChevronFlip up={!layout.fold.folded} />
-              </button>
-              {/* The fold: the nav's height tween, groups kept mounted but inert while folded,
-                  clipped on the grid's box rather than its row (the blank-band fix above). Its
-                  own bottom padding, not the list's gap, spaces it from what follows, so a
-                  folded area adds no second gap under the bar. */}
-              <div
-                id="models-collapsible-groups"
-                data-layout-motion
-                className={`mb-0 grid overflow-clip ${layout.fold.folded ? "grid-rows-[0fr]" : "grid-rows-[1fr]"}`}
-              >
-                <div className="min-h-0" inert={layout.fold.folded}>
-                  <div
-                    className={`space-y-3 pb-3 transition-opacity duration-200 ${layout.fold.folded ? "opacity-0" : "opacity-100"}`}
-                  >
-                    {layout.fold.groups.map(renderGroup)}
-                  </div>
-                </div>
-              </div>
-            </>
+          {loadError && (
+            <Alert variant="destructive">
+              <CircleAlertIcon />
+              <AlertDescription>{loadError}</AlertDescription>
+            </Alert>
           )}
-          {isOwner && query.trim() === "" && (
-            // "Add group" (user-defined group): hidden while searching (the group list itself is being filtered).
-            <button
-              type="button"
-              data-slot="add"
-              onClick={() => setAddGroupOpen(true)}
-              className="w-full rounded-md border border-dashed border-gray-300 px-3 py-2.5 text-sm text-gray-500 transition-colors hover:border-gray-400 hover:text-gray-700 dark:border-gray-700 dark:text-gray-400 dark:hover:border-gray-600 dark:hover:text-gray-200"
-            >
-              ＋ {S.models.addGroup}
-            </button>
+
+          {/* Last stop on the Models trail, in the one notice shape every page's "update all"
+              takes: what is waiting, the add itself (confirm-first), and a way to put it down.
+              Only new presets are counted (catalog-sync.ts). */}
+          {isOwner && todo && (
+            <Alert data-todo-notice="">
+              <RefreshCwIcon />
+              <AlertDescription className="col-[2/3] row-start-1 self-center">
+                {syncNote}
+              </AlertDescription>
+              <AlertAction className="flex items-center gap-1">
+                <KitButton
+                  size="xs"
+                  variant="outline"
+                  disabled={syncing}
+                  onClick={() => setSyncConfirmOpen(true)}
+                >
+                  {syncing && <KitSpinner />}
+                  {S.todo.updateNow}
+                </KitButton>
+                <Tooltip>
+                  <TooltipTrigger
+                    render={
+                      <KitButton
+                        size="icon-xs"
+                        variant="ghost"
+                        aria-label={S.todo.dismiss}
+                        onClick={() => dismissTodo(projectId, "models", todo.signature)}
+                      />
+                    }
+                  >
+                    <XIcon />
+                  </TooltipTrigger>
+                  <TooltipContent>{S.todo.dismiss}</TooltipContent>
+                </Tooltip>
+              </AlertAction>
+            </Alert>
+          )}
+
+          {/* While the TokenDance group has models but no key: its own connect flow, pitched as
+              the way to skip setting keys by hand. */}
+          {isOwner && showTokenDanceBanner && (
+            <TokenDanceBanner
+              onConnect={() => {
+                keyLanded.current = false;
+                setOauthFor(TOKENDANCE_PROVIDER_ID);
+              }}
+            />
           )}
         </div>
-      )}
 
-      {loadError && <p className="mt-3 text-xs text-red-600 dark:text-red-400">{loadError}</p>}
+        {rows === null ? (
+          // A failed load says so above, with nothing below pretending to load.
+          loadError === null && (
+            <div className="flex flex-col gap-4" aria-busy="true">
+              {Array.from({ length: 5 }, (_, i) => (
+                <div key={i} className="flex items-center gap-2 border-b pb-2">
+                  <Skeleton className="size-5 rounded-md" />
+                  <Skeleton className="h-4 w-32" />
+                  <Skeleton className="ms-auto size-7 rounded-md" />
+                </div>
+              ))}
+            </div>
+          )
+        ) : rows.length === 0 ? (
+          <Empty className="border border-dashed">
+            <EmptyHeader>
+              <EmptyMedia variant="icon">
+                <BoxesIcon />
+              </EmptyMedia>
+              <EmptyTitle>{S.models.empty}</EmptyTitle>
+            </EmptyHeader>
+            {isOwner && (
+              <EmptyContent>
+                <KitButton size="sm" variant="outline" onClick={() => setAddingTo("custom")}>
+                  <PlusIcon />
+                  {S.models.addCustom}
+                </KitButton>
+              </EmptyContent>
+            )}
+          </Empty>
+        ) : groups.length === 0 ? (
+          <Empty className="border border-dashed">
+            <EmptyHeader>
+              <EmptyMedia variant="icon">
+                <SearchIcon />
+              </EmptyMedia>
+              <EmptyTitle>{S.models.noSearchResults}</EmptyTitle>
+            </EmptyHeader>
+            <EmptyContent>
+              <KitButton size="sm" variant="outline" onClick={() => setQuery("")}>
+                {S.models.clearSearch}
+              </KitButton>
+            </EmptyContent>
+          </Empty>
+        ) : (
+          // The model library: the favourite groups, the bar folding the rest away, Add group.
+          <div className="flex flex-col gap-3">
+            {layout.shown.map(renderGroup)}
+            {layout.fold !== null && (
+              // The fold stands above the groups it holds, so it stays put while they open and
+              // close. They stay mounted while folded (hidden), so a group a keyboard user just
+              // moved there can hand focus to the bar. A search shows every match and no bar.
+              <Collapsible
+                open={!layout.fold.folded}
+                onOpenChange={toggleGroupsFolded}
+                className="flex flex-col gap-3"
+              >
+                <CollapsibleTrigger
+                  ref={foldBarRef}
+                  data-slot="fold"
+                  render={
+                    <KitButton variant="ghost" size="sm" className="text-muted-foreground w-full" />
+                  }
+                >
+                  {S.models.foldedGroups(layout.fold.groups.length)}
+                  <ChevronDownIcon
+                    data-icon="inline-end"
+                    className={layout.fold.folded ? undefined : "rotate-180"}
+                  />
+                </CollapsibleTrigger>
+                <CollapsibleContent keepMounted>
+                  <div className="flex flex-col gap-3">{layout.fold.groups.map(renderGroup)}</div>
+                </CollapsibleContent>
+              </Collapsible>
+            )}
+            {isOwner && !searching && (
+              // "Add group" (user-defined group): hidden while searching (the group list itself
+              // is being filtered).
+              <KitButton
+                variant="outline"
+                data-slot="add"
+                className="w-full border-dashed"
+                onClick={() => setAddGroupOpen(true)}
+              >
+                <PlusIcon />
+                {S.models.addGroup}
+              </KitButton>
+            )}
+          </div>
+        )}
+      </div>
 
       {disconnectFor !== null && (
         <DisconnectConfirm
@@ -2119,10 +2200,10 @@ export function ModelsPage() {
       )}
 
       {rows && deleteGroupFor !== null && (
-        <ConfirmModal
-          open
+        <GroupConfirm
           title={S.models.deleteGroupTitle}
-          tone="danger"
+          confirmLabel={S.common.delete}
+          destructive
           onClose={() => setDeleteGroupFor(null)}
           onConfirm={() => {
             const target = deleteGroupFor;
@@ -2138,17 +2219,13 @@ export function ModelsPage() {
               S.models.groupDeleted(removed.length),
             );
           }}
-          confirmLabel={S.common.delete}
-          cancelLabel={S.common.cancel}
         >
-          <p className="text-sm text-gray-700 dark:text-gray-300">
-            {/* Offered on user-defined groups only, whose display info is always synthesized. */}
-            {S.models.deleteGroupConfirm(
-              userProviderInfo(deleteGroupFor).label,
-              rows.filter((r) => r.provider === deleteGroupFor).length,
-            )}
-          </p>
-        </ConfirmModal>
+          {/* Offered on user-defined groups only, whose display info is always synthesized. */}
+          {S.models.deleteGroupConfirm(
+            userProviderInfo(deleteGroupFor).label,
+            rows.filter((r) => r.provider === deleteGroupFor).length,
+          )}
+        </GroupConfirm>
       )}
 
       {/* The add, confirm-first from both entries — the header button and the notice: the
@@ -2176,29 +2253,18 @@ export function ModelsPage() {
       )}
 
       {speedFor !== null && (
-        <Modal open title={S.models.speedTestTitle} onClose={() => setSpeedFor(null)}>
-          <p className="text-sm text-gray-600 dark:text-gray-300">
-            {S.models.speedTestConfirm(rows?.filter((r) => r.provider === speedFor).length ?? 0)}
-          </p>
-          {/* This dialog builds its action row in the body rather than through Modal's
-              `footer`, so it carries the footer's sm rung itself. */}
-          <div className="mt-4 flex justify-end gap-2">
-            <Button size="sm" onClick={() => setSpeedFor(null)}>
-              {S.common.cancel}
-            </Button>
-            <Button
-              size="sm"
-              variant="primary"
-              onClick={() => {
-                const id = speedFor;
-                setSpeedFor(null);
-                if (id) void runSpeedTest(id);
-              }}
-            >
-              {S.models.speedTestStart}
-            </Button>
-          </div>
-        </Modal>
+        <GroupConfirm
+          title={S.models.speedTestTitle}
+          confirmLabel={S.models.speedTestStart}
+          onClose={() => setSpeedFor(null)}
+          onConfirm={() => {
+            const id = speedFor;
+            setSpeedFor(null);
+            void runSpeedTest(id);
+          }}
+        >
+          {S.models.speedTestConfirm(rows?.filter((r) => r.provider === speedFor).length ?? 0)}
+        </GroupConfirm>
       )}
       {/* The AI path for what the group import cannot read: a listing page that is not an
           OpenAI-compatible /models endpoint, or a service described in words. The table reloads
@@ -2283,7 +2349,7 @@ export function ModelsPage() {
           }}
         />
       )}
-    </PageFrame>
+    </div>
   );
 }
 
@@ -2706,12 +2772,12 @@ function AddGroupDialog({
 // ---------------------------------------------------------------------------
 
 /**
- * Card: display name + lifetime Token spend + status badges; context / pricing / key status folded
- * into one line of small text; group speed-test results (TTFT / TPS, tone-colored) ride the
- * title row's right edge. All three lines are one click target opening the config dialog (the
- * model homepage link lives in there); a row whose model id its group cannot route adds a
- * warning strip below them, which carries its own action and therefore its own click target. A
- * click anywhere else on the card opens the dialog as well.
+ * Card: a kit `EntityCard`. The title is the card's button — it stretches over the whole card
+ * and opens the config dialog (the model homepage link lives in there) — with the lifetime Token
+ * spend on its right; the standing marks as `Badge`s; context, pricing and key status on one
+ * `MetaLine`, the group speed-test readings (TTFT / TPS, tone-coloured) at its end. A row whose
+ * model id its group cannot route adds a warning with its own action, which sits above the
+ * stretched title so a press is its alone.
  */
 export function ModelCard({
   row,
@@ -2779,14 +2845,7 @@ export function ModelCard({
         output: String(discount.billed.output),
       }
     : { cacheRead: row.cacheRead, cacheWrite: row.cacheWrite, output: row.output };
-  /**
-   * Every standing mark this row carries (model-tags.ts, shared with the model picker's rows),
-   * in one horizontal row of its own.
-   *
-   * They had been sharing the title's line, where each was width the model's NAME had to give
-   * up — a long name truncated to make room for a mark that could have been read anywhere. A
-   * row of their own costs one line and gives the name the whole of the first.
-   */
+  /** Every standing mark this row carries (model-tags.ts, shared with the model picker's rows). */
   const tags = modelTags({
     isDefault,
     ...(inUse !== undefined ? { inUse } : {}),
@@ -2797,177 +2856,168 @@ export function ModelCard({
     free: isFreeModel(row),
     discount,
   });
+  /** A mark's tone as the kit's badge variant (the model picker's mapping). */
+  const tagVariant = (tone: (typeof tags)[number]["tone"]) =>
+    tone === "info"
+      ? "info"
+      : tone === "success"
+        ? "success"
+        : tone === "attention"
+          ? "warning"
+          : "secondary";
+  /** A speed reading's tone as the kit's status ink. */
+  const toneText: Record<SpeedTone, string> = {
+    green: "text-success",
+    yellow: "text-warning",
+    red: "text-destructive",
+  };
+  /** A reading with its hover note; the note is also spoken, after the reading. */
+  const reading = (note: string, body: ReactNode, className = "") => (
+    <Tooltip>
+      <TooltipTrigger
+        render={<span className={`flex shrink-0 items-center gap-1 text-xs ${className}`} />}
+      >
+        {body}
+        <span className="sr-only">, {note}</span>
+      </TooltipTrigger>
+      <TooltipContent>{note}</TooltipContent>
+    </Tooltip>
+  );
 
   const priceLine = (a: string, b: string, c: string): string =>
     `${displayPrice(a, currency)} / ${displayPrice(b, currency)} / ${displayPrice(c, currency)}`;
-  const meta: ReactNode[] = [
-    row.contextWindow ? humanizeTokens(Number(row.contextWindow)) : null,
-    // Three prices (cache read / cache write / output); units are explained in the config dialog, not repeated on the card.
-    // One price, the one being billed right now. What the row would cost without the promotion
-    // answers no question a reader of this list is asking, and spending the meta line's width
-    // on it pushes out the figures that do.
-    priced ? (
-      <span data-slot="price">
-        {priceLine(shownPrice.cacheRead, shownPrice.cacheWrite, shownPrice.output)}
-      </span>
-    ) : null,
-    // Key status (see keyStatusText): the mask of the key the model is used with — its own, its
-    // group's or a detected env fallback's — a plain "configured" for a key typed but not yet
-    // saved, or "not configured". An inherited key says where it comes from on hover only: the
-    // line reads the same whatever the source, and the source is a detail.
-    keyNote !== undefined ? (
-      <span data-slot="state" data-tooltip={keyNote}>
-        {keyStatusText(row, group)}
-      </span>
-    ) : (
-      <span data-slot="state">{keyStatusText(row, group)}</span>
-    ),
-  ].filter((v) => v !== null);
 
-  const speedBadges =
+  const speedReadings =
     speed === "pending" ? (
-      <span className="shrink-0 text-xs text-gray-400">{S.models.speedPending}</span>
-    ) : speed?.skipped !== undefined ? (
-      <span
-        className="shrink-0 text-xs text-fg-subtle"
-        data-tooltip={speed.skipped}
-        data-tooltip-extra
-      >
-        {S.models.speedSkipped}
+      <span className="text-muted-foreground flex shrink-0 items-center gap-1 text-xs">
+        <KitSpinner />
+        {S.models.speedPending}
       </span>
+    ) : speed?.skipped !== undefined ? (
+      reading(speed.skipped, S.models.speedSkipped, "text-muted-foreground")
     ) : speed?.ok && row.chatEligible === false && speed.latencyMs !== undefined ? (
       // A tool model is not chatted with: one reading, how long its request took, in the plain
       // ink (what is fast differs by job, so no colour grades it).
-      <span
-        className="flex shrink-0 items-center gap-1 text-xs font-medium text-fg-muted"
-        data-tooltip={S.models.latencyTitle}
-      >
-        <GlyphIcon d={ICONS.clock} size={11} />
-        {formatLatency(speed.latencyMs)}
-      </span>
+      reading(
+        S.models.latencyTitle,
+        <>
+          <ClockIcon className="size-3" />
+          {formatLatency(speed.latencyMs)}
+        </>,
+        "text-muted-foreground font-medium",
+      )
     ) : speed ? (
       speed.ok ? (
-        <span className="flex shrink-0 items-center gap-1.5 text-xs font-medium">
-          {speed.ttftMs !== undefined && (
-            <span
-              className={`flex items-center gap-1 ${TONE_CLASS[ttftTone(speed.ttftMs)]}`}
-              data-tooltip={S.models.ttftTitle}
-            >
-              <GlyphIcon d={ICONS.clock} size={11} />
-              {Math.round(speed.ttftMs)}ms
-            </span>
-          )}
-          {speed.tps !== undefined && (
-            <span
-              className={`flex items-center gap-1 ${TONE_CLASS[tpsTone(speed.tps)]}`}
-              data-tooltip={S.models.tpsTitle}
-            >
-              <GlyphIcon d={ICONS.zap} size={11} />
-              {speed.tps} tok/s
-            </span>
-          )}
+        <span className="flex shrink-0 items-center gap-2 font-medium">
+          {speed.ttftMs !== undefined &&
+            reading(
+              S.models.ttftTitle,
+              <>
+                <ClockIcon className="size-3" />
+                {Math.round(speed.ttftMs)}ms
+              </>,
+              toneText[ttftTone(speed.ttftMs)],
+            )}
+          {speed.tps !== undefined &&
+            reading(
+              S.models.tpsTitle,
+              <>
+                <ZapIcon className="size-3" />
+                {speed.tps} tok/s
+              </>,
+              toneText[tpsTone(speed.tps)],
+            )}
         </span>
       ) : (
-        <span
-          className="shrink-0 text-xs font-medium text-red-600 dark:text-red-400"
-          data-tooltip={speed.message}
-          data-tooltip-extra
-        >
-          {S.models.speedFailed}
-        </span>
+        reading(speed.message ?? S.models.speedFailed, S.models.speedFailed, "text-destructive font-medium")
       )
     ) : null;
+
   return (
-    // The card is a box holding the button rather than being one: the routing warning below
-    // carries an action of its own, and buttons cannot nest (the group header solves the same
-    // problem the same way). A click on the rest of the box opens the dialog too
-    // (lib/card-open.ts). The flush Card contains the warning strip inside its corners.
-    <Card
-      data-slot="card"
-      padding="none"
-      interactive
-      onClick={cardBodyClick(onOpen)}
-      className="flex w-full flex-col"
-    >
-      <button
-        type="button"
-        onClick={onOpen}
-        className="flex w-full flex-1 flex-col gap-1 px-3 py-2.5 text-left"
-      >
-        {/* 1. What the model is called — the name alone. The upstream id used to share this row,
-            but it is a detail you go looking for rather than one you scan by, and it is a click
-            away in the config dialog; the width it was taking now belongs to the name. */}
-        <span className="flex w-full min-w-0 items-baseline gap-2">
-          <span data-slot="name" className="min-w-0 flex-1 truncate text-sm font-medium">
-            {modelLabelOf(row.displayName, row.modelId)}
-          </span>
-          {/* What this model has spent over its whole life, on the row's right edge. Recessive by
-              design — grey, on the small rung below the name: it is context for a name you are
-              scanning past, not a figure the page is about. A model that has never run shows
-              nothing rather than a zero, which would read as a measurement instead of an
-              absence. */}
-          {usedTokens !== undefined && usedTokens > 0 && (
-            <span
-              className="shrink-0 text-xs tabular-nums text-gray-400 dark:text-gray-500"
-              data-slot="meta"
-              data-tooltip={S.models.usedTokensTitle}
-            >
-              {S.models.usedTokens(humanizeTokens(usedTokens))}
-            </span>
-          )}
-        </span>
-        {/* 2. Every standing mark, on one row of its own (see `tags`). The row is rendered even
-            when empty: most models carry no mark at all, and letting it collapse would leave the
-            grid ragged — cards in the same row of a two-column grid stretch to the tallest, so an
-            absent line shows up as uneven padding rather than as a shorter card. Its height is
-            the tags' own — an empty row holds one invisible tag, which is that height in every
-            theme — so a card with marks and a card without are exactly as tall. */}
-        <span data-slot="tags" className="flex w-full flex-wrap items-center gap-1">
-          {tags.map((tag) => (
-            <Pill key={tag.key} tone={tag.tone} tooltip={tag.title}>
-              {tag.label}
-            </Pill>
-          ))}
-          {tags.length === 0 && (
-            <span aria-hidden className="invisible flex">
-              <Pill>&nbsp;</Pill>
-            </span>
-          )}
-        </span>
-        {/* 3. Meta line: the truncating text takes the flexible space; speed badges keep their own
-            non-shrinking slot on the right so the numbers never wrap or get pushed out. */}
-        <span className="flex w-full items-center gap-1.5">
-          <span
-            data-slot="meta"
-            className="min-w-0 flex-1 truncate text-xs text-gray-400 dark:text-gray-500"
+    <EntityCard data-model={`${row.provider}/${row.modelId}`}>
+      <EntityCardContent className="gap-1">
+        <div className="flex min-w-0 items-baseline gap-2">
+          <EntityCardTitle
+            className="min-w-0 flex-1 text-left"
+            // kit-native: the kit renders a card's title as its own button (EntityCard docs)
+            render={<button type="button" onClick={onOpen} />}
           >
-            {meta.map((part, i) => (
-              <Fragment key={i}>
-                {i > 0 && " · "}
-                {part}
-              </Fragment>
-            ))}
-          </span>
-          {speedBadges}
-        </span>
-      </button>
-      {/* The routing warning and its way out (see unroutableFix): the move the config dialog's
-          own button performs, so the owner lands where the problem is fixed rather than on a
-          second explanation. */}
-      {fix !== null && (
-        <NoticeStrip
-          tone="attention"
-          className="flex items-center justify-between gap-2 border-t px-3 py-2 text-xs"
-        >
-          <span className="min-w-0">{S.models.vendorRowUnroutable}</span>
-          {onMoveToCustom && (
-            <Button size="sm" className="shrink-0" onClick={onMoveToCustom}>
-              {S.models.moveToCustomGroup}
-            </Button>
-          )}
-        </NoticeStrip>
-      )}
-    </Card>
+            {modelLabelOf(row.displayName, row.modelId)}
+          </EntityCardTitle>
+          {/* What this model has spent over its whole life: context for a name you are scanning
+              past, so it is muted. A model that has never run shows nothing rather than a zero,
+              which would read as a measurement instead of an absence. */}
+          {usedTokens !== undefined &&
+            usedTokens > 0 &&
+            reading(
+              S.models.usedTokensTitle,
+              S.models.usedTokens(humanizeTokens(usedTokens)),
+              "text-muted-foreground tabular-nums",
+            )}
+        </div>
+        {tags.length > 0 && (
+          <EntityCardFooter className="mt-0.5">
+            {tags.map((tag) =>
+              tag.title !== undefined ? (
+                <Tooltip key={tag.key}>
+                  <TooltipTrigger render={<Badge variant={tagVariant(tag.tone)} />}>
+                    {tag.label}
+                  </TooltipTrigger>
+                  <TooltipContent>{tag.title}</TooltipContent>
+                </Tooltip>
+              ) : (
+                <Badge key={tag.key} variant={tagVariant(tag.tone)}>
+                  {tag.label}
+                </Badge>
+              ),
+            )}
+          </EntityCardFooter>
+        )}
+        {/* The facts take the flexible space; the speed readings keep their own slot at the end
+            so the numbers never wrap or get pushed out. */}
+        <div className="mt-auto flex min-w-0 items-center gap-2 pt-1">
+          <MetaLine className="min-w-0 flex-1">
+            {row.contextWindow && (
+              <MetaLineItem>{humanizeTokens(Number(row.contextWindow))}</MetaLineItem>
+            )}
+            {/* One price, the one billed right now: cache read / cache write / output. The units
+                are explained in the config dialog, not repeated on the card. */}
+            {priced && (
+              <MetaLineItem data-fact="price">
+                {priceLine(shownPrice.cacheRead, shownPrice.cacheWrite, shownPrice.output)}
+              </MetaLineItem>
+            )}
+            {/* The mask of the key the model is used with — its own, its group's or a detected
+                env fallback's — or "not configured". Where an inherited key comes from is a
+                detail: it is the item's hover title. */}
+            <MetaLineItem data-fact="key">
+              {keyNote === undefined ? (
+                keyStatusText(row, group)
+              ) : (
+                <Tooltip>
+                  <TooltipTrigger render={<span />}>{keyStatusText(row, group)}</TooltipTrigger>
+                  <TooltipContent>{keyNote}</TooltipContent>
+                </Tooltip>
+              )}
+            </MetaLineItem>
+          </MetaLine>
+          {speedReadings}
+        </div>
+        {/* The routing warning and its way out (see unroutableFix): the move the config dialog's
+            own button performs, so the owner lands where the problem is fixed. */}
+        {fix !== null && (
+          <EntityCardActions className="mt-2 w-full flex-nowrap items-start gap-2 border-t pt-2 text-xs">
+            <TriangleAlertIcon className="text-warning mt-0.5 size-3.5 shrink-0" />
+            <span className="min-w-0 flex-1">{S.models.vendorRowUnroutable}</span>
+            {onMoveToCustom && (
+              <KitButton size="xs" variant="outline" onClick={onMoveToCustom}>
+                {S.models.moveToCustomGroup}
+              </KitButton>
+            )}
+          </EntityCardActions>
+        )}
+      </EntityCardContent>
+    </EntityCard>
   );
 }
 

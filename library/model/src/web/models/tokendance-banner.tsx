@@ -3,21 +3,29 @@
  * way to skip setting model keys by hand. The page shows it to the owner while the TokenDance
  * group has models and no stored key; once dismissed it stays hidden in this browser.
  *
- * Its slow highlight sweep is a deliberate emphasis on the sponsor's name, the one emphasis the
- * banner carries, and it crosses the brand name only; the rest of the banner stands still. It is
- * CSS only (`.banner-shimmer` in styles.css), and the word's resting state is plain ink, so the
- * global reduced-motion rule leaves it plain.
+ * It is a kit `Alert` (Notifications pattern: in the page, until what it offers is done or put
+ * down): a wallet icon, the sentence, and its actions — Connect and a dismiss. The sponsor's name
+ * is the one emphasis it carries, set in the sentence's medium weight; nothing about it moves.
  */
 import { useState } from "react";
+import { WalletIcon, XIcon } from "lucide-react";
 import { providerInfo } from "../../model-catalog/index";
-import { Button, CloseButton, ICON_GAP, ProviderLogo } from "@prismshadow/penguin-ui";
+import {
+  Alert,
+  AlertAction,
+  AlertDescription,
+  Button,
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from "@prismshadow/penguin-kit";
 import { S } from "@prismshadow/penguin-web/internal";
 
 /** The group the banner connects: it is TokenDance's by name, so it names the group too. */
 export const TOKENDANCE_PROVIDER_ID = "tokendance";
 
 /**
- * The banner's sentence split around the brand name, so the sweep can ride that word alone;
+ * The banner's sentence split around the brand name, so the name can carry its emphasis alone;
  * null when a wording does not carry the name, which then shows plain.
  */
 export function splitBrand(text: string, brand: string): [before: string, after: string] | null {
@@ -56,35 +64,42 @@ export function TokenDanceBanner({ onConnect }: { onConnect: () => void }) {
   if (dismissed) return null;
   const brand = providerInfo(TOKENDANCE_PROVIDER_ID)?.label ?? "TokenDance";
   const parts = splitBrand(S.models.tokenDanceBanner, brand);
+  const dismiss = () => {
+    rememberDismissal();
+    setDismissed(true);
+  };
   return (
-    <div
-      className={`mb-3 flex items-center ${ICON_GAP.card} rounded-md border border-gray-200 bg-gray-100 py-2.5 pl-3.5 pr-2 dark:border-gray-800 dark:bg-gray-900`}
-    >
-      <ProviderLogo
-        provider="tokendance"
-        className="h-6 w-6 shrink-0 text-gray-900 dark:text-gray-100"
-      />
-      <p className="min-w-0 flex-1 text-sm text-gray-700 dark:text-gray-300">
-        {parts === null ? (
-          S.models.tokenDanceBanner
-        ) : (
-          <>
-            {parts[0]}
-            <span className="banner-shimmer">{brand}</span>
-            {parts[1]}
-          </>
-        )}
-      </p>
-      <Button size="sm" variant="primary" className="shrink-0" onClick={onConnect}>
-        {S.models.oauthKey}
-      </Button>
-      <CloseButton
-        className="shrink-0"
-        onClose={() => {
-          rememberDismissal();
-          setDismissed(true);
-        }}
-      />
-    </div>
+    <Alert data-banner="tokendance">
+      <WalletIcon />
+      {/* On the first row beside its buttons, as the page's other notices sit. */}
+      <AlertDescription className="text-foreground col-[2/3] row-start-1 self-center">
+        <p>
+          {parts === null ? (
+            S.models.tokenDanceBanner
+          ) : (
+            <>
+              {parts[0]}
+              <span className="font-medium">{brand}</span>
+              {parts[1]}
+            </>
+          )}
+        </p>
+      </AlertDescription>
+      <AlertAction className="flex items-center gap-1">
+        <Button size="xs" onClick={onConnect}>
+          {S.models.oauthKey}
+        </Button>
+        <Tooltip>
+          <TooltipTrigger
+            render={
+              <Button size="icon-xs" variant="ghost" aria-label={S.common.close} onClick={dismiss} />
+            }
+          >
+            <XIcon />
+          </TooltipTrigger>
+          <TooltipContent>{S.common.close}</TooltipContent>
+        </Tooltip>
+      </AlertAction>
+    </Alert>
   );
 }

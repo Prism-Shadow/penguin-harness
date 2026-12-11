@@ -246,9 +246,9 @@ function modelsServer(
 
 /** The card whose name reads `name`, or undefined when the list shows none. */
 const card = (name: string) =>
-  [...document.querySelectorAll<HTMLElement>("button span.font-medium")]
-    .find((s) => s.textContent === name)
-    ?.closest("button") ?? undefined;
+  [...document.querySelectorAll<HTMLButtonElement>("[data-model] button")].find(
+    (b) => b.textContent === name,
+  );
 
 async function openModelsPage(models?: ModelInfo[], listing?: Listing, bindings?: ToolBinding[]) {
   const server = modelsServer(models, listing, bindings);
@@ -304,7 +304,7 @@ async function openImport(listing: Listing) {
   const server = await openModelsPage(undefined, listing);
   // The entry is hidden while searching: the list it would extend is being filtered.
   await type(searchBox(), "");
-  await click(button(`＋ ${en.models.addGroup}`));
+  await click(button(en.models.addGroup));
   await type(field(en.models.groupNameLabel), "acme");
   await click(button(en.models.groupModeImport));
   await type(field(en.models.apiKey), "sk-acme");
@@ -455,7 +455,7 @@ describe("the model config dialog", () => {
     await openModelsPage();
     // The entry is hidden while searching: the list it would extend is being filtered.
     await type(document.querySelector(`input[placeholder="${en.models.searchPlaceholder}"]`)!, "");
-    await click(button(`＋ ${en.models.addGroup}`));
+    await click(button(en.models.addGroup));
     expect(button(en.common.confirm).disabled).toBe(true);
     await type(field(en.models.groupNameLabel), "custom");
     expect(document.body.textContent).toContain(en.models.groupNameExists);
@@ -537,7 +537,7 @@ describe("the model config dialog", () => {
         .filter((words) =>
           [en.models.setDefault, en.models.useModel, en.models.stopUsing].includes(words),
         );
-    const tagsOf = (name: string) => card(name)!.closest('[data-slot="card"]')!.textContent ?? "";
+    const tagsOf = (name: string) => card(name)!.closest("[data-model]")!.textContent ?? "";
 
     // A tool model bound to web search wears In use, like any other binding.
     await waitFor(() => tagsOf("Seeker Search").includes(en.models.inUse));
@@ -598,7 +598,7 @@ describe("the model config dialog", () => {
       [],
       [binding("s2t", parakeet), binding("t2v", reel)],
     );
-    const tagsOf = (name: string) => card(name)!.closest('[data-slot="card"]')!.textContent ?? "";
+    const tagsOf = (name: string) => card(name)!.closest("[data-model]")!.textContent ?? "";
     await click(button(`${en.models.speedTest} ${providerInfo("custom")!.label}`));
     await click(button(en.models.speedTestStart));
     await waitFor(() => tagsOf("Parakeet").includes("820ms") && tagsOf("Atlas").includes("600ms"));
@@ -610,7 +610,7 @@ describe("the model config dialog", () => {
   it("holds an import while its base URL is blank, and says so under a field that asks for one", async () => {
     await openModelsPage();
     await type(searchBox(), "");
-    await click(button(`＋ ${en.models.addGroup}`));
+    await click(button(en.models.addGroup));
     await type(field(en.models.groupNameLabel), "acme");
     await click(button(en.models.groupModeImport));
     const url = field(en.models.baseUrl);
@@ -633,7 +633,7 @@ describe("the model config dialog", () => {
     const baseUrl = "https://acme.example/api/google";
     server.respondToDetection({ detected: "google-genai", baseUrl, probes: [] });
     await type(searchBox(), "");
-    await click(button(`＋ ${en.models.addGroup}`));
+    await click(button(en.models.addGroup));
     await type(field(en.models.groupNameLabel), "acme");
     await click(button(en.models.groupModeImport));
     await type(field(en.models.apiKey), "sk-acme");

@@ -2,33 +2,47 @@
  * A group's connection in its header (groups whose key comes from an authorization flow:
  * TokenDance, Penguin Go, ModelScope), as one control:
  *
- * - not connected, for the owner: one flat button — the muted dot and "Not connected" — that
- *   starts the group's connect flow, so the status is also the way to change it;
- * - connected, for the owner: one flat trigger — the success dot, "Connected" and a chevron —
- *   opening a menu with Sync models (Penguin Go only: it reads the platform's catalog with the
- *   group key), Reconnect (the group's flow again, for a fresh key or another account) and
- *   Disconnect, in the danger tone;
- * - for a member, either way: the status as plain text, with nothing to press.
+ * - not connected, for the owner: one ghost button — a dashed circle and "Not connected" — that
+ *   starts the group's connect flow, so the status is also the way to change it (its tooltip
+ *   says so);
+ * - connected, for the owner: one ghost menu trigger — a check in the success hue, "Connected"
+ *   and a chevron — opening a kit `DropdownMenu` with Sync models (Penguin Go only: it reads the
+ *   platform's catalog with the group key), Reconnect (the group's flow again, for a fresh key or
+ *   another account) and Disconnect, the destructive row;
+ * - for a member, either way: the status as an icon and a word, with nothing to press.
  *
  * "Connected" is the group holding a key of its own, however it got there (group-header.ts).
- * Disconnect clears that key (`PUT …/models/providers/:id { clearApiKey: true }`) behind a danger
- * confirmation, and the table the server answers with is adopted, so the status turns back to
+ * Disconnect clears that key (`PUT …/models/providers/:id { clearApiKey: true }`) behind a kit
+ * `AlertDialog`, and the table the server answers with is adopted, so the status turns back to
  * "Not connected" without a reload.
  */
-import { useState } from "react";
+import type * as React from "react";
+import { ChevronDownIcon, CircleCheckIcon, CircleDashedIcon } from "lucide-react";
 import type { ModelsResponse } from "@prismshadow/penguin-server/api";
 import type { ModelProviderInfo } from "../../model-catalog/index";
 import {
-  ChevronDown,
-  ConfirmModal,
-  Dropdown,
-  Menu,
-  MenuItem,
-  toastSuccess,
-} from "@prismshadow/penguin-ui";
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+  Button,
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+  Spinner,
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from "@prismshadow/penguin-kit";
+import { toastSuccess } from "@prismshadow/penguin-ui";
 import * as api from "@prismshadow/penguin-web/internal";
-import { S, toneDot, toastApiError } from "@prismshadow/penguin-web/internal";
-import { HEADER_TEXT, connectedMenuItems } from "./group-header";
+import { S, toastApiError } from "@prismshadow/penguin-web/internal";
+import { connectedMenuItems } from "./group-header";
 import type { ConnectedMenuItem } from "./group-header";
 /** What a menu row runs; the page supplies each. */
 export interface ConnectionActions {
@@ -41,26 +55,26 @@ export interface ConnectionActions {
 }
 
 /**
- * The status dot and words, shared by every state of the control. Where a chevron or plain text
- * carries the state, the words give way on a narrow header (they stay for assistive technology;
- * the dot and the tooltip on its container stay). The Not connected button keeps them at every
- * width (`keepWords`): a grey dot alone does not read as something to press.
+ * The status as an icon and a word. Where a chevron or plain text carries the state, the word
+ * gives way on a narrow group header (it stays for assistive technology); the Not connected
+ * button keeps it at every width (`keepWords`): an icon alone does not read as something to press.
  */
 function Status({ connected, keepWords = false }: { connected: boolean; keepWords?: boolean }) {
   return (
     <>
-      <span
-        aria-hidden
-        className={`h-1.5 w-1.5 shrink-0 rounded-full ${connected ? toneDot.success : toneDot.muted}`}
-      />
-      <span className={keepWords ? undefined : "sr-only @2xl:not-sr-only"}>
+      {connected ? (
+        <CircleCheckIcon aria-hidden className="text-success" />
+      ) : (
+        <CircleDashedIcon aria-hidden />
+      )}
+      <span className={keepWords ? undefined : "@max-xl/provider:sr-only"}>
         {connected ? S.models.connectedStatus : S.models.notConnectedStatus}
       </span>
     </>
   );
 }
 
-/** The Connected menu's rows, in connectedMenuItems' order; Disconnect in the danger tone. */
+/** The Connected menu's rows, in connectedMenuItems' order; Disconnect the destructive one. */
 export function ConnectionMenu({
   provider,
   onSelect,
@@ -74,49 +88,47 @@ export function ConnectionMenu({
     disconnect: S.models.disconnect,
   };
   return (
-    <Menu density="sm">
+    <DropdownMenuContent align="end" className="w-44">
       {connectedMenuItems(provider).map((item) => (
-        <MenuItem
+        <DropdownMenuItem
           key={item}
-          label={label[item]}
-          danger={item === "disconnect"}
-          onSelect={() => onSelect(item)}
-        />
+          variant={item === "disconnect" ? "destructive" : "default"}
+          onClick={() => onSelect(item)}
+        >
+          {label[item]}
+        </DropdownMenuItem>
       ))}
-    </Menu>
+    </DropdownMenuContent>
   );
 }
 
-const STATUS_CLASS = `${HEADER_TEXT} gap-1 whitespace-nowrap text-gray-500 dark:text-gray-400`;
-const PRESSABLE =
-  "rounded-control transition-colors duration-150 hover:text-gray-800 disabled:opacity-50 dark:hover:text-gray-200";
-
 /**
- * The owner's control while the group holds no key: the status itself, as a flat button that
+ * The owner's control while the group holds no key: the status itself, as a ghost button that
  * starts the group's connect flow. Its name starts with the words it shows, then says what
- * pressing does; the tooltip says the latter.
+ * pressing does; the tooltip GroupConnection puts on it says the latter.
  */
 export function NotConnectedButton({
   provider,
   busy,
   onConnect,
-}: {
+  ...props
+}: Omit<React.ComponentProps<typeof Button>, "onClick"> & {
   provider: ModelProviderInfo;
   busy: boolean;
   onConnect: () => void;
 }) {
-  const connect = `${S.models.oauthKey} ${provider.label}`;
   return (
-    <button
-      type="button"
-      aria-label={`${S.models.notConnectedStatus} · ${connect}`}
-      data-tooltip={connect}
+    <Button
+      {...props}
+      variant="ghost"
+      size="sm"
+      aria-label={`${S.models.notConnectedStatus} · ${S.models.oauthKey} ${provider.label}`}
       disabled={busy}
       onClick={onConnect}
-      className={`${STATUS_CLASS} ${PRESSABLE}`}
+      className="text-muted-foreground"
     >
       <Status connected={false} keepWords />
-    </button>
+    </Button>
   );
 }
 
@@ -135,20 +147,31 @@ export function GroupConnection({
   busy: boolean;
   actions: ConnectionActions;
 }) {
-  const [open, setOpen] = useState(false);
-
   // A member reads the state; only the owner can act on it.
   if (!isOwner) {
-    const status = connected ? S.models.connectedStatus : S.models.notConnectedStatus;
     return (
-      <span className={STATUS_CLASS} data-tooltip={status}>
-        <Status connected={connected} />
+      <span className="text-muted-foreground flex shrink-0 items-center gap-1.5 text-sm [&_svg]:size-4">
+        <Status connected={connected} keepWords />
       </span>
     );
   }
 
   if (!connected) {
-    return <NotConnectedButton provider={provider} busy={busy} onConnect={actions.onConnect} />;
+    return (
+      <Tooltip>
+        <TooltipTrigger
+          render={(props) => (
+            <NotConnectedButton
+              {...props}
+              provider={provider}
+              busy={busy}
+              onConnect={actions.onConnect}
+            />
+          )}
+        />
+        <TooltipContent>{`${S.models.oauthKey} ${provider.label}`}</TooltipContent>
+      </Tooltip>
+    );
   }
 
   const run: Record<ConnectedMenuItem, () => void> = {
@@ -157,36 +180,75 @@ export function GroupConnection({
     disconnect: actions.onDisconnect,
   };
   return (
-    <Dropdown
-      open={open}
-      setOpen={setOpen}
-      className="flex shrink-0"
-      menuClass="w-44 max-w-[calc(100vw-2rem)] origin-top-right"
-      portal={{ direction: "down", align: "right" }}
-      button={
-        <button
-          type="button"
-          aria-haspopup="menu"
-          aria-expanded={open}
-          aria-label={`${S.models.connectedStatus} ${provider.label}`}
-          data-tooltip={S.models.connectedStatus}
-          disabled={busy}
-          onClick={() => setOpen(!open)}
-          className={`${STATUS_CLASS} ${PRESSABLE}`}
-        >
-          <Status connected />
-          <ChevronDown size={10} />
-        </button>
-      }
+    <DropdownMenu>
+      <DropdownMenuTrigger
+        render={
+          <Button
+            variant="ghost"
+            size="sm"
+            aria-label={`${S.models.connectedStatus} ${provider.label}`}
+            disabled={busy}
+          />
+        }
+      >
+        <Status connected />
+        <ChevronDownIcon data-icon="inline-end" />
+      </DropdownMenuTrigger>
+      <ConnectionMenu provider={provider} onSelect={(item) => run[item]()} />
+    </DropdownMenu>
+  );
+}
+
+/**
+ * One question before a group-wide action, as a kit `AlertDialog`: the title, the body as its
+ * description, Cancel and the action (`destructive` for one that deletes). Open while mounted;
+ * Esc, Cancel and the backdrop close it unless the action is running (`busy`), which also spins
+ * the action. The models page asks its group questions through it too: the speed test and
+ * Delete group.
+ */
+export function GroupConfirm({
+  title,
+  confirmLabel,
+  destructive = false,
+  busy = false,
+  onClose,
+  onConfirm,
+  children,
+}: {
+  title: string;
+  confirmLabel: string;
+  destructive?: boolean;
+  busy?: boolean;
+  onClose: () => void;
+  onConfirm: () => void;
+  /** The body: what the action does, in a sentence. */
+  children: React.ReactNode;
+}) {
+  return (
+    <AlertDialog
+      open
+      onOpenChange={(next) => {
+        if (!next && !busy) onClose();
+      }}
     >
-      <ConnectionMenu
-        provider={provider}
-        onSelect={(item) => {
-          setOpen(false);
-          run[item]();
-        }}
-      />
-    </Dropdown>
+      <AlertDialogContent>
+        <AlertDialogHeader>
+          <AlertDialogTitle>{title}</AlertDialogTitle>
+          <AlertDialogDescription>{children}</AlertDialogDescription>
+        </AlertDialogHeader>
+        <AlertDialogFooter>
+          <AlertDialogCancel disabled={busy}>{S.common.cancel}</AlertDialogCancel>
+          <AlertDialogAction
+            variant={destructive ? "destructive" : "default"}
+            disabled={busy}
+            onClick={onConfirm}
+          >
+            {busy && <Spinner />}
+            {confirmLabel}
+          </AlertDialogAction>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
   );
 }
 
@@ -222,8 +284,8 @@ export async function disconnectGroup(
 }
 
 /**
- * The Disconnect confirmation, in the danger tone: it deletes the group key, which every model
- * without one of its own uses. Confirming runs the clear and closes once the request settles.
+ * The Disconnect confirmation, destructive: it deletes the group key, which every model without
+ * one of its own uses. Confirming runs the clear and closes once the request settles.
  */
 export function DisconnectConfirm({
   host,
@@ -237,21 +299,17 @@ export function DisconnectConfirm({
   onClose: () => void;
 }) {
   return (
-    <ConfirmModal
-      open
+    <GroupConfirm
       title={S.models.disconnect}
-      tone="danger"
       confirmLabel={S.models.disconnect}
-      cancelLabel={S.common.cancel}
+      destructive
       busy={busy}
       onClose={onClose}
       onConfirm={() => {
         void disconnectGroup(host, provider).finally(onClose);
       }}
     >
-      <p className="text-sm text-gray-700 dark:text-gray-300">
-        {S.models.disconnectConfirm(provider.label)}
-      </p>
-    </ConfirmModal>
+      {S.models.disconnectConfirm(provider.label)}
+    </GroupConfirm>
   );
 }

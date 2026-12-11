@@ -2507,6 +2507,10 @@ export const en: Strings = {
       n === 1 ? "Added 1 preset model" : `Added ${n} preset models`,
     presetsNone: "No new preset models",
     restoreDefaults: "Restore defaults",
+    /** The page header's overflow menu, which holds Restore defaults. */
+    moreActions: "More actions",
+    /** Empties the search box from the no-results state. */
+    clearSearch: "Clear search",
     restoreDefaultsTitle: "Restore default model settings",
     restoreDefaultsBody:
       "Only API keys are kept. Every other model setting returns to the built-in defaults, and the models and groups you added are deleted. This cannot be undone.",
