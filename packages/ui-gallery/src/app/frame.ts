@@ -127,6 +127,8 @@ export interface FrameTarget {
   window?: WindowPlatform;
   /** Seed a conversation on the connected machine, its link movable from the frame (mock/remote-machine.ts). */
   remote?: boolean;
+  /** Company mode on, in the company work mode, with the demo organization (mock/company-demo.ts). */
+  company?: boolean;
 }
 
 /** The frame's URL: the document, then the target and the preferences as query params. */
@@ -142,6 +144,7 @@ export function appFrameSrc(base: string, prefs: FramePrefs, target: FrameTarget
   if (target.member) params.set("as", "member");
   if (target.window) params.set("window", target.window);
   if (target.remote) params.set("remote", "1");
+  if (target.company) params.set("company", "1");
   return `${base}${APP_FRAME_PATH}?${params.toString()}`;
 }
 
@@ -199,6 +202,7 @@ export function parseFrameParams(search: string): FrameParams {
     ...(params.get("as") === "member" ? { member: true } : {}),
     ...(platform !== undefined ? { window: platform } : {}),
     ...(params.get("remote") === "1" ? { remote: true } : {}),
+    ...(params.get("company") === "1" ? { company: true } : {}),
   };
 }
 
@@ -223,6 +227,9 @@ export function storageSeedScript(): string {
     `var S=${JSON.stringify({ ...SEEDED_KEYS, ...BACKGROUND_SEEDED_KEYS })},` +
     "q=new URLSearchParams(location.search),seed={};" +
     "for(var p in S){var v=q.get(p);if(v)seed[S[p]]=v}" +
+    // A company frame opens inside the mode, as a returning user does: the once-per-browser
+    // beta toast (company-beta.tsx) has been shown before.
+    'if(q.get("company")==="1")seed["penguin.companyBetaNoticeShown"]="1";' +
     `var w=q.get("window");if(${JSON.stringify(WINDOW_PLATFORMS)}.indexOf(w)>=0)` +
     `window.penguinWindow={platform:w,bandHeight:${WINDOW_BAND_HEIGHT},` +
     "isMaximized:function(){return false},onMaximizedChange:function(){return function(){}}," +

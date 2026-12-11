@@ -132,7 +132,22 @@ import type {
   MessagingBindingsResponse,
 } from "@prismshadow/penguin-library-messaging/vocabulary";
 import type {
+  OrganizationDetail,
   OrganizationsResponse,
+  OrgCalendarResponse,
+  OrgChannelDetail,
+  OrgChannelMessage,
+  OrgChannelMessagesResponse,
+  OrgChannelsResponse,
+  OrgChartResponse,
+  OrgDeskResponse,
+  OrgFinanceResponse,
+  OrgHandbookFileResponse,
+  OrgHandbookFilesResponse,
+  OrgHandbookResponse,
+  OrgSessionsResponse,
+  OrgTicketDetail,
+  OrgTicketsResponse,
   SemanticIdSuggestResponse,
 } from "@prismshadow/penguin-library-organization/types";
 import type {
@@ -184,6 +199,14 @@ import { landInstall } from "./install-stream";
 import { empty, fail, json, raw, Router } from "./router";
 import type { RequestContext } from "./router";
 import type { DemoStore } from "./store";
+import {
+  channelDetail,
+  channelMessages,
+  DEMO_ORG,
+  ticketBoard,
+  ticketDetail,
+  type DemoCompany,
+} from "./company-demo";
 import { registerDemoTerminals } from "./terminal";
 import { workbenchVersions } from "./workbench-revisions";
 import {
@@ -3030,18 +3053,41 @@ router
   .post("/api/builtin-browser/clear-data", browserUnavailable);
 
 // ---------------------------------------------------------------------------------------------
-// Company mode: off in the demo, so every organization route answers as the server does then
+// Company mode: off in the demo unless the frame asks for it (`company=1`, company-demo.ts), so
+// every organization route answers as the server does then
 // ---------------------------------------------------------------------------------------------
 
 function companyOff(): never {
   return fail(404, "company_mode_off", "Company mode is off.");
 }
 
+/** The demo's organization when the route names it, else the answer a server without it gives. */
+function demoOrg({ store, params }: RequestContext): DemoCompany {
+  const company = store.company;
+  if (!company) companyOff();
+  if (params.orgId !== undefined && params.orgId !== DEMO_ORG) notFound("Organization");
+  return company;
+}
+
+/** A company read: the demo organization's, or company mode off. */
+const orgRead =
+  <T>(read: (company: DemoCompany, ctx: RequestContext) => T) =>
+  (ctx: RequestContext): T =>
+    read(demoOrg(ctx), ctx);
+
+/** A company write the demo cannot make. */
+const orgWrite = (what: string) => (ctx: RequestContext) => {
+  demoOrg(ctx);
+  return readOnly(what);
+};
+
 router
-  .get("/api/projects/:projectId/organizations", (): OrganizationsResponse => ({
-    organizations: [],
+  .get("/api/projects/:projectId/organizations", ({ store }): OrganizationsResponse => ({
+    organizations: store.company ? [store.company.summary] : [],
   }))
-  .post("/api/projects/:projectId/organizations", companyOff)
+  .post("/api/projects/:projectId/organizations", (ctx) =>
+    ctx.store.company ? readOnly("create an organization") : companyOff(),
+  )
   .post("/api/projects/:projectId/suggest-id", ({ body }): SemanticIdSuggestResponse => {
     const name = str(record(body).name, "untitled");
     const id = name
@@ -3052,46 +3098,164 @@ router
       ? { id: `untitled-${dayKey(Date.now())}`, source: "placeholder", reason: "no_ascii" }
       : { id, source: "fallback", reason: "no_default_model" };
   })
-  .get("/api/projects/:projectId/organizations/:orgId", companyOff)
-  .patch("/api/projects/:projectId/organizations/:orgId", companyOff)
-  .delete("/api/projects/:projectId/organizations/:orgId", companyOff)
-  .get("/api/projects/:projectId/organizations/:orgId/chart", companyOff)
-  .post("/api/projects/:projectId/organizations/:orgId/employees", companyOff)
-  .patch("/api/projects/:projectId/organizations/:orgId/employees/:agentId", companyOff)
-  .delete("/api/projects/:projectId/organizations/:orgId/employees/:agentId", companyOff)
-  .get("/api/projects/:projectId/organizations/:orgId/employees/:agentId/avatar", companyOff)
-  .put("/api/projects/:projectId/organizations/:orgId/employees/:agentId/avatar", companyOff)
-  .get("/api/projects/:projectId/organizations/:orgId/employees/:agentId/desk", companyOff)
-  .post("/api/projects/:projectId/organizations/:orgId/employees/:agentId/desk", companyOff)
-  .get("/api/projects/:projectId/organizations/:orgId/handbook", companyOff)
-  .put("/api/projects/:projectId/organizations/:orgId/handbook", companyOff)
-  .get("/api/projects/:projectId/organizations/:orgId/handbook/files", companyOff)
-  .get("/api/projects/:projectId/organizations/:orgId/handbook/files/*", companyOff)
-  .put("/api/projects/:projectId/organizations/:orgId/handbook/files/*", companyOff)
-  .delete("/api/projects/:projectId/organizations/:orgId/handbook/files/*", companyOff)
-  .get("/api/projects/:projectId/organizations/:orgId/calendar", companyOff)
-  .post("/api/projects/:projectId/organizations/:orgId/calendar", companyOff)
-  .put("/api/projects/:projectId/organizations/:orgId/calendar/:agentId/:name", companyOff)
-  .delete("/api/projects/:projectId/organizations/:orgId/calendar/:agentId/:name", companyOff)
-  .get("/api/projects/:projectId/organizations/:orgId/tickets", companyOff)
-  .get("/api/projects/:projectId/organizations/:orgId/tickets/:ticketId", companyOff)
-  .post("/api/projects/:projectId/organizations/:orgId/tickets", companyOff)
-  .put("/api/projects/:projectId/organizations/:orgId/tickets/:ticketId", companyOff)
-  .post("/api/projects/:projectId/organizations/:orgId/tickets/:ticketId/:action", companyOff)
-  .get("/api/projects/:projectId/organizations/:orgId/channels", companyOff)
-  .post("/api/projects/:projectId/organizations/:orgId/channels", companyOff)
-  .get("/api/projects/:projectId/organizations/:orgId/channels/:channelId", companyOff)
-  .patch("/api/projects/:projectId/organizations/:orgId/channels/:channelId", companyOff)
-  .post("/api/projects/:projectId/organizations/:orgId/channels/:channelId/members", companyOff)
+  .get(
+    "/api/projects/:projectId/organizations/:orgId",
+    orgRead((c): OrganizationDetail => c.detail),
+  )
+  .patch("/api/projects/:projectId/organizations/:orgId", orgWrite("change an organization"))
+  .delete("/api/projects/:projectId/organizations/:orgId", orgWrite("delete an organization"))
+  .get(
+    "/api/projects/:projectId/organizations/:orgId/chart",
+    orgRead((c): OrgChartResponse => c.chart),
+  )
+  .post("/api/projects/:projectId/organizations/:orgId/employees", orgWrite("hire an employee"))
+  .patch(
+    "/api/projects/:projectId/organizations/:orgId/employees/:agentId",
+    orgWrite("change an employee"),
+  )
+  .delete(
+    "/api/projects/:projectId/organizations/:orgId/employees/:agentId",
+    orgWrite("let an employee go"),
+  )
+  .get("/api/projects/:projectId/organizations/:orgId/employees/:agentId/avatar", (ctx) => {
+    demoOrg(ctx);
+    return notFound("Avatar");
+  })
+  .put(
+    "/api/projects/:projectId/organizations/:orgId/employees/:agentId/avatar",
+    orgWrite("change an avatar"),
+  )
+  .get(
+    "/api/projects/:projectId/organizations/:orgId/employees/:agentId/desk",
+    orgRead((c, { params }): OrgDeskResponse => {
+      const desk = c.chart.employees.find((e) => e.agentId === params.agentId)?.desk;
+      if (!desk) return readOnly("open a desk");
+      return { agentId: params.agentId!, ...desk, created: false };
+    }),
+  )
+  .post(
+    "/api/projects/:projectId/organizations/:orgId/employees/:agentId/desk",
+    orgWrite("open a new desk"),
+  )
+  .get(
+    "/api/projects/:projectId/organizations/:orgId/handbook",
+    orgRead((c): OrgHandbookResponse => ({
+      content: c.lang === "zh" ? "# 文档团队手册\n" : "# Docs team handbook\n",
+    })),
+  )
+  .put("/api/projects/:projectId/organizations/:orgId/handbook", orgWrite("edit the handbook"))
+  .get(
+    "/api/projects/:projectId/organizations/:orgId/handbook/files",
+    orgRead((c): OrgHandbookFilesResponse => c.handbook),
+  )
+  .get(
+    "/api/projects/:projectId/organizations/:orgId/handbook/files/*",
+    orgRead((): OrgHandbookFileResponse => ({ path: "README.md", content: "" })),
+  )
+  .put(
+    "/api/projects/:projectId/organizations/:orgId/handbook/files/*",
+    orgWrite("edit the handbook"),
+  )
+  .delete(
+    "/api/projects/:projectId/organizations/:orgId/handbook/files/*",
+    orgWrite("edit the handbook"),
+  )
+  .get(
+    "/api/projects/:projectId/organizations/:orgId/calendar",
+    orgRead((c): OrgCalendarResponse => c.calendar),
+  )
+  .post("/api/projects/:projectId/organizations/:orgId/calendar", orgWrite("add an event"))
+  .put(
+    "/api/projects/:projectId/organizations/:orgId/calendar/:agentId/:name",
+    orgWrite("change an event"),
+  )
+  .delete(
+    "/api/projects/:projectId/organizations/:orgId/calendar/:agentId/:name",
+    orgWrite("delete an event"),
+  )
+  .get(
+    "/api/projects/:projectId/organizations/:orgId/tickets",
+    orgRead((c): OrgTicketsResponse => ticketBoard(c)),
+  )
+  .get(
+    "/api/projects/:projectId/organizations/:orgId/tickets/:ticketId",
+    orgRead(
+      (c, { params }): OrgTicketDetail =>
+        ticketDetail(c, params.ticketId!) ?? notFound("Ticket"),
+    ),
+  )
+  .post("/api/projects/:projectId/organizations/:orgId/tickets", orgWrite("file a ticket"))
+  .put(
+    "/api/projects/:projectId/organizations/:orgId/tickets/:ticketId",
+    orgWrite("change a ticket"),
+  )
+  .post(
+    "/api/projects/:projectId/organizations/:orgId/tickets/:ticketId/:action",
+    orgWrite("move a ticket"),
+  )
+  .get(
+    "/api/projects/:projectId/organizations/:orgId/channels",
+    orgRead((c): OrgChannelsResponse => ({ channels: c.channels })),
+  )
+  .post("/api/projects/:projectId/organizations/:orgId/channels", orgWrite("create a channel"))
+  .get(
+    "/api/projects/:projectId/organizations/:orgId/channels/:channelId",
+    orgRead(
+      (c, { params }): OrgChannelDetail =>
+        channelDetail(c, params.channelId!) ?? notFound("Channel"),
+    ),
+  )
+  .patch(
+    "/api/projects/:projectId/organizations/:orgId/channels/:channelId",
+    orgWrite("change a channel"),
+  )
+  .post(
+    "/api/projects/:projectId/organizations/:orgId/channels/:channelId/members",
+    orgWrite("add a member"),
+  )
   .delete(
     "/api/projects/:projectId/organizations/:orgId/channels/:channelId/members/:principal",
-    companyOff,
+    orgWrite("remove a member"),
   )
-  .get("/api/projects/:projectId/organizations/:orgId/channels/:channelId/messages", companyOff)
-  .post("/api/projects/:projectId/organizations/:orgId/channels/:channelId/messages", companyOff)
-  .post("/api/projects/:projectId/organizations/:orgId/channels/:channelId/read", companyOff)
-  .get("/api/projects/:projectId/organizations/:orgId/finance", companyOff)
-  .get("/api/projects/:projectId/organizations/:orgId/sessions", companyOff);
+  .get(
+    "/api/projects/:projectId/organizations/:orgId/channels/:channelId/messages",
+    orgRead((c, { params }): OrgChannelMessagesResponse => channelMessages(c, params.channelId!)),
+  )
+  .post(
+    "/api/projects/:projectId/organizations/:orgId/channels/:channelId/messages",
+    orgRead((c, { params, body }): OrgChannelMessage => {
+      const list = (c.messages[params.channelId!] ??= []);
+      const message: OrgChannelMessage = {
+        id: `m-demo-${list.length + 1}`,
+        time: new Date().toISOString(),
+        sender: `user:${IDS.users.admin}`,
+        hop: 0,
+        text: str(record(body).text, ""),
+        mentions: [],
+      };
+      list.push(message);
+      return message;
+    }),
+  )
+  .post(
+    "/api/projects/:projectId/organizations/:orgId/channels/:channelId/read",
+    orgRead((c, { params }) => {
+      const channel = c.channels.find((ch) => ch.channelId === params.channelId);
+      if (channel) {
+        channel.unread = 0;
+        channel.mentionsMe = 0;
+      }
+      return empty();
+    }),
+  )
+  .get(
+    "/api/projects/:projectId/organizations/:orgId/finance",
+    orgRead((c): OrgFinanceResponse => c.finance),
+  )
+  .get(
+    "/api/projects/:projectId/organizations/:orgId/sessions",
+    orgRead((c): OrgSessionsResponse => c.sessions),
+  );
 
 // ---------------------------------------------------------------------------------------------
 // Workbenches and the Project's plugin list
