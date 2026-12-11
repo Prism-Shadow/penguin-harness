@@ -18,39 +18,46 @@
  */
 import { useEffect, useRef, type ReactNode } from "react";
 import type { SettingsSectionCode } from "@prismshadow/penguin-web-plugin";
-import { GlyphIcon, ICON_GAP, ICON_SIZE, ICONS, Pill, RuledSection } from "@prismshadow/penguin-ui";
-import { S, glyphOf, useSessionsIfAny } from "@prismshadow/penguin-web/internal";
-import { SkillIcon } from "@prismshadow/penguin-web/internal-hub";
+import { Badge } from "@prismshadow/penguin-kit";
+import { S, useSessionsIfAny } from "@prismshadow/penguin-web/internal";
 import type { PluginPage, PluginSectionRef } from "./lib/plugin-pages";
+import { PluginImage, PagePart } from "./plugin-config-parts";
 import { PluginsSection } from "./plugins-section";
+import { PageIconMark, pageIcon } from "./settings-kit";
 import { useSettingsNavigation } from "./settings-navigation";
 
 type Page = PluginPage<SettingsSectionCode>;
 
 /**
  * The page's mark: the library's icon, else the one its settings group carries (a plugin the
- * library does not list), else its first contributed page's glyph, else the puzzle.
+ * library does not list), else its first contributed page's drawing, else the puzzle — the
+ * drawings in the rail's colour style.
  */
 export function PluginPageIcon({ page, size }: { page: Page; size: number }) {
   const icon = page.library?.icon ?? page.icon;
-  const glyph = glyphOf(page.glyph);
-  if (icon === undefined && glyph !== "") return <GlyphIcon d={glyph} size={size} />;
-  return <SkillIcon icon={icon} fallback={ICONS.puzzle} size={size} />;
+  // A contributed page's registry name the rail has a drawing for; else the puzzle.
+  const drawn =
+    page.glyph !== undefined && pageIcon(page.glyph) !== pageIcon(undefined)
+      ? page.glyph
+      : "puzzle";
+  const mark = <PageIconMark name={drawn} box={size} />;
+  if (icon === undefined || icon === null) return mark;
+  return <PluginImage icon={icon} size={size} fallback={mark} />;
 }
 
 /** The pane heading: the icon before the name, the plugin's version after it. */
 export function PluginPageHeading({ page }: { page: Page }) {
   const version = page.library?.version ?? page.version;
   return (
-    <span className={`flex min-w-0 items-center ${ICON_GAP.menu}`}>
-      <span className="inline-flex shrink-0 text-fg-muted">
-        <PluginPageIcon page={page} size={ICON_SIZE.groupHeaderAvatar} />
+    <span className="flex min-w-0 items-center gap-2">
+      <span className="inline-flex shrink-0 text-muted-foreground">
+        <PluginPageIcon page={page} size={20} />
       </span>
       <span className="min-w-0 truncate">{page.title}</span>
       {version !== undefined && version !== "" && (
-        <span className="shrink-0 text-sm font-normal">
-          <Pill>{`v${version}`}</Pill>
-        </span>
+        <Badge variant="outline" className="shrink-0 font-mono font-normal tabular-nums">
+          {`v${version}`}
+        </Badge>
       )}
     </span>
   );
@@ -99,9 +106,9 @@ function ContributedPart({
   return (
     <div data-settings-anchor={section.data.key}>
       {titled ? (
-        <RuledSection title={section.code.label()} info={section.code.info?.()} level={3}>
+        <PagePart title={section.code.label()} info={section.code.info?.()}>
           <Body openPage={openPage} />
-        </RuledSection>
+        </PagePart>
       ) : (
         <Body openPage={openPage} />
       )}
@@ -121,11 +128,11 @@ function Part({
   headed: boolean;
   children: ReactNode;
 }) {
-  if (!headed) return <div className="space-y-6">{children}</div>;
+  if (!headed) return <div className="flex flex-col gap-6">{children}</div>;
   return (
-    <RuledSection title={title} info={info} level={3}>
-      <div className="space-y-6">{children}</div>
-    </RuledSection>
+    <PagePart title={title} info={info}>
+      <div className="flex flex-col gap-6">{children}</div>
+    </PagePart>
   );
 }
 
@@ -153,7 +160,7 @@ export function PluginPageBody({
     titled: boolean,
   ) => (!titled && sections.length === 1 ? sections[0]!.code.info?.() : undefined);
   return (
-    <div ref={root} className="space-y-6">
+    <div ref={root} className="flex flex-col gap-6">
       {hasPersonal && (
         <Part
           title={S.settings.groupPersonal}
