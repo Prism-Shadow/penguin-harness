@@ -1,4 +1,4 @@
-# 向后兼容：按模态细分之前记录的用量；只有三个标量的价格表；一次性迁移的预置价格
+# 向后兼容：按模态细分之前记录的用量；只有三个标量的价格表；一次性迁移的预置价格；Penguin Go 条目保留模态价格
 
 - **Date:** 2026-12-09
 - **Type:** process
@@ -7,7 +7,7 @@
 
 [English](2026-12-09-backward-compatibility.md)
 
-本批次兼容两种旧形态，来自[按模态统计用量与定价](2026-12-09-modality-usage.zh.md)，两者都按文本读取；另迁移一种：价格仍是上一版目录预置值的内置条目，一次性改写。
+本批次兼容两种旧形态，来自[按模态统计用量与定价](2026-12-09-modality-usage.zh.md)，两者都按文本读取；另迁移一种：价格仍是上一版目录预置值的内置条目，一次性改写；并临时保留一种：平台不下发模态价时，Penguin Go 条目自己的模态价格。
 
 ## 1. 按模态细分之前记录的用量
 
@@ -54,7 +54,7 @@ AMSP 记录的读取与 `addTokenCounts`，core 的 `usageToTokenCounts` 与 Pro
 - **按次计费的搜索与抓取条目**（DeepSeek 与 TokenDance 的 `deepseek-search` / `deepseek-fetch`，Penguin Go 的搜索与抓取）。旧的 Token 价格已不符合它们的计量方式（按次而非按 Token），而且没有按次价格，这些请求的费用会是 0。
 - **Seedream 条目。** 旧价格按每张图 4,096 个输出 Token 定价；现在一张图计为 1,000 个图像 Token，旧价格会少计约四倍。
 
-其余条目（Gemini Omni、Flash-Lite、3 Flash 与 TTS，GPT Image，转写条目）补上目录现在给出的模态价格。这些条目在应用启动时逐 Project 改为当前目录的价格（含子表），只做一次，条目的其他字段保持不变。用户改过的价格、上一版目录没有定价的条目和自定义条目都不动。运行记入 web.db 的 `project_data_migrations` 台账，名为 `2026-12-10-modality-prices`，不会重复运行，之后设置的价格会保留；本版本新建的 Project 在创建时即记为已迁移。无法解析的文件或写入失败的 Project 会在下次启动时重试。
+其余条目（Gemini Omni、Flash-Lite、3 Flash 与 TTS，GPT Image，转写条目）补上目录现在给出的模态价格。上一版目录没有定价、至今也没有价格的内置条目（Gemini 图像与 TTS 条目、Nano Banana）同样在列。这些条目在应用启动时逐 Project 改为当前目录的价格（含子表），只做一次，条目的其他字段保持不变。用户改过的价格和自定义条目都不动。运行记入 web.db 的 `project_data_migrations` 台账，名为 `2026-12-10-modality-prices`，不会重复运行，之后设置的价格会保留；本版本新建的 Project 在创建时即记为已迁移。无法解析的文件或写入失败的 Project 会在下次启动时重试。
 
 ### 生效范围
 
@@ -67,3 +67,21 @@ AMSP 记录的读取与 `addTokenCounts`，core 的 `usageToTokenCounts` 与 Pro
 ### 何时可以移除
 
 1.0 时由准备该版本的人移除：`library/project/src/seeded-price-migration.ts` 及其测试、它在 `ProjectConfigService` 中的调用与台账字段，以及服务端 `ProjectServiceProvider` 里记录它的那一行。
+
+## 4. 平台不下发模态价时的 Penguin Go 条目（临时）
+
+### 兼容什么旧形态
+
+模型价格只有三项文本价的 Penguin Go 平台目录，即平台目前下发的形态。对这样的模型，授权与同步只改写条目的文本价，保留条目自己的 `image` / `video` / `audio` / `tool` 子表（例如目录预置或第 3 节写入的按次价格），比较时也按保留后的表比较。平台为某个模型下发了任一模态价时，该模型按设计整张采用平台的价格表。
+
+### 生效范围
+
+Penguin Go 的授权与同步模型（`platform-price-guard.ts`，由 `ProjectConfigService` 的平台价格表使用）。
+
+### 用户需不需要动手
+
+不需要。
+
+### 何时可以移除
+
+Penguin Go 平台下发模态价之后，最迟 1.0：`library/project/src/platform-price-guard.ts`、它在 `ProjectConfigService` 中的使用，以及验证「只有文本价的平台模型保留条目模态子表」的 platform-auth 测试。

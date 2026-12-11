@@ -3,8 +3,9 @@
  * by modality (seeded-price-migration.ts):
  * - Given a Project whose DeepSeek search, Penguin Go search and Seedream rows still hold the
  *   previous catalog's price, when the App starts, then they get the current catalog's price,
- *   modality tables included, every other field of the row as it was; a row whose price the user
- *   changed, a row the previous catalog left unpriced and a custom row are left alone.
+ *   modality tables included, every other field of the row as it was; so does a built-in row the
+ *   previous catalog left unpriced and that still has no price. A row whose price the user changed
+ *   and a custom row are left alone.
  * - Given a Project the migration finished, when the user writes an old price back and the App
  *   starts again, then nothing is rewritten.
  * - Given a write that fails, then the Project is not finished, and the next start migrates it.
@@ -96,16 +97,18 @@ describe("the seeded-price migration", () => {
     return models.find((m) => m.provider === provider && m.model_id === modelId)?.pricing;
   };
 
-  it("gives rows still at their previous seed the current price and leaves every other row alone", async () => {
+  it("gives built-in rows still at their previous seed, priced or not, the current price and leaves every other row alone", async () => {
     await writeToml(
       [
         row("deepseek", "deepseek-search", DEEPSEEK_SEARCH_SEED, ['display_name = "Web search"']),
         row("penguin-go", "deepseek-search", [0, 714.285714, 0]),
         row("openrouter", "bytedance-seed/seedream-5-5", [0, 0, 4.790419]),
-        // The user's own price for a seeded row, a row seeded unpriced, and a custom row.
-        row("tokendance", "deepseek-search", [0.714286, 0.714286, 0.1]),
+        // A built-in row the previous catalog seeded unpriced.
         row("google", "gemini-3.8-flash-tts", null),
+        // The user's own price for a seeded row, and custom rows priced and unpriced.
+        row("tokendance", "deepseek-search", [0.714286, 0.714286, 0.1]),
         row("custom", "deepseek-search", DEEPSEEK_SEARCH_SEED),
+        row("custom", "gemini-3.8-flash-tts", null),
       ].join("\n"),
     );
     const ledger = memoryLedger();
@@ -137,7 +140,14 @@ describe("the seeded-price migration", () => {
       cache_write: 0.714286,
       output: 0.1,
     });
-    expect(await pricingOf(svc, "google", "gemini-3.8-flash-tts")).toBeUndefined();
+    expect(await pricingOf(svc, "google", "gemini-3.8-flash-tts")).toEqual({
+      unit: "usd_per_mtok",
+      cache_read: 1,
+      cache_write: 1,
+      output: 0,
+      audio: { output: 18 },
+    });
+    expect(await pricingOf(svc, "custom", "gemini-3.8-flash-tts")).toBeUndefined();
     expect(await pricingOf(svc, "custom", "deepseek-search")).toMatchObject({
       cache_read: 0.714286,
       output: 0,

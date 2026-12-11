@@ -152,6 +152,7 @@ import { detectModelProtocol } from "./protocol-detect.js";
 import { testToolModel } from "@prismshadow/penguin-library-model/tool-model-test";
 import { migratePenguinGoRoutes } from "./project-config-migrations.js";
 import { migrateSeededPricesOnce } from "./seeded-price-migration.js";
+import { platformStatesModalityPrices, withLocalModalityTables } from "./platform-price-guard.js";
 import type { ProjectDataMigrations } from "@prismshadow/penguin-library-setting";
 import { presetProjectConfig } from "./project-config-seed.js";
 import {
@@ -185,15 +186,18 @@ function optNum(v: unknown): number | undefined {
 /**
  * The platform's whole price table as a row stores it: the three text prices and every modality
  * table and per-call price it states. Penguin Go's prices are the platform's, so a table it lists
- * replaces the row's entirely — a modality table the platform does not state goes.
+ * replaces the row's entirely — a modality table the platform does not state goes. TEMPORARY
+ * (platform-price-guard.ts): while the platform states no modality price for the model at all,
+ * only the text prices are replaced and the row's own (`stored`) modality tables stay.
  */
-function platformPricingTable(pricing: PlatformCatalogPricing): RawTable {
-  return pricingTableOf(pricing);
+function platformPricingTable(pricing: PlatformCatalogPricing, stored?: unknown): RawTable {
+  const table = pricingTableOf(pricing);
+  return platformStatesModalityPrices(pricing) ? table : withLocalModalityTables(table, stored);
 }
 
-/** Whether a stored table is already exactly the one the platform's prices make, modality tables included. */
+/** Whether a stored table is already exactly the one the platform's prices make for it. */
 function platformPricingMatches(value: unknown, pricing: PlatformCatalogPricing): boolean {
-  return sameValue(value, platformPricingTable(pricing));
+  return sameValue(value, platformPricingTable(pricing, value));
 }
 
 /** A stored `pricing` table as prices (see pricing-table.ts), or undefined when it holds none. */
@@ -2400,7 +2404,7 @@ export class ProjectConfigService implements ProjectConfigStore {
       if (priceChanged || promotionChanged) changedIds.add(model.model_id);
       if (!priceChanged) return model;
       pricesChanged = true;
-      return { ...model, pricing: platformPricingTable(remote.pricing) };
+      return { ...model, pricing: platformPricingTable(remote.pricing, model.pricing) };
     });
     const known = new Set(
       current.flatMap((model) =>

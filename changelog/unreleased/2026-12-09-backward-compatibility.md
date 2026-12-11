@@ -1,4 +1,4 @@
-# Backward compatibility: usage recorded before the split by modality; price tables with only the three scalars; seeded prices migrated once
+# Backward compatibility: usage recorded before the split by modality; price tables with only the three scalars; seeded prices migrated once; Penguin Go rows keep their modality prices
 
 - **Date:** 2026-12-09
 - **Type:** process
@@ -7,7 +7,7 @@
 
 [中文版](2026-12-09-backward-compatibility.zh.md)
 
-This batch tolerates two old shapes, from [Usage and prices by modality](2026-12-09-modality-usage.md), both read as text, and migrates one: the built-in rows still priced at the previous catalog's seed are rewritten once.
+This batch tolerates two old shapes, from [Usage and prices by modality](2026-12-09-modality-usage.md), both read as text, migrates one: the built-in rows still priced at the previous catalog's seed are rewritten once, and keeps one temporarily: a Penguin Go row's own modality prices while the platform sends none.
 
 ## 1. Usage recorded before the split by modality
 
@@ -54,7 +54,7 @@ A built-in row whose `[models.pricing]` is exactly what the previous catalog see
 - **Per-request search and fetch rows** (DeepSeek and TokenDance `deepseek-search` / `deepseek-fetch`, Penguin Go's search and fetch). Their Token prices no longer match how they are counted (calls, not Tokens), and they hold no per-call price, so their requests would cost 0.
 - **Seedream rows.** They were priced at 4,096 output Tokens per image; an image is now 1,000 image Tokens, so the old price would underbill them by about four times.
 
-The others (the Gemini Omni, Flash-Lite, 3 Flash and TTS rows, GPT Image, the transcription rows) gain the modality prices the catalog now states. Each such row gets the current catalog's price, sub-tables included, once per Project as the App starts; every other field of the row is kept. A price the user changed in any way, a row the previous catalog left unpriced, and a custom row are not touched. The run is recorded in web.db's `project_data_migrations` ledger as `2026-12-10-modality-prices` and never repeats, so a price set afterwards stands; a Project created by this version is recorded at its creation. A file that does not parse, or a write that fails, is tried again at the next start.
+The others (the Gemini Omni, Flash-Lite, 3 Flash and TTS rows, GPT Image, the transcription rows) gain the modality prices the catalog now states. A built-in row the previous catalog seeded with no price (the Gemini image and TTS rows, Nano Banana) and that still has none is included too. Each such row gets the current catalog's price, sub-tables included, once per Project as the App starts; every other field of the row is kept. A price the user changed in any way and a custom row are not touched. The run is recorded in web.db's `project_data_migrations` ledger as `2026-12-10-modality-prices` and never repeats, so a price set afterwards stands; a Project created by this version is recorded at its creation. A file that does not parse, or a write that fails, is tried again at the next start.
 
 ### Scope
 
@@ -67,3 +67,21 @@ No. A user who wants an old price back sets it after the migration, and it stays
 ### When it can be removed
 
 At 1.0, by whoever prepares it: `library/project/src/seeded-price-migration.ts` and its test, its call and ledger field in `ProjectConfigService`, and the line recording it in the server's `ProjectServiceProvider`.
+
+## 4. Penguin Go rows while the platform sends no modality prices (temporary)
+
+### What old shape is tolerated
+
+A Penguin Go catalog whose model prices state only the three text prices, which is what the platform sends today. For such a model, authorization and sync replace only the row's text prices and keep its own `image` / `video` / `audio` / `tool` tables (a per-call price the catalog seeded or section 3 wrote, say), and compare with them kept. A model for which the platform states any modality price gets the platform's whole table, as designed.
+
+### Scope
+
+Penguin Go authorization and model sync (`platform-price-guard.ts`, used by `ProjectConfigService`'s platform price table).
+
+### Do users need to do anything
+
+No.
+
+### When it can be removed
+
+Once the Penguin Go platform sends modality prices, and by 1.0 at the latest: `library/project/src/platform-price-guard.ts`, its use in `ProjectConfigService`, and the platform-auth test that a text-only platform model keeps the row's modality tables.

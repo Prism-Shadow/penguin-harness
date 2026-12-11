@@ -10,8 +10,10 @@
  * is still exactly what the previous catalog seeded for it (the three text prices, no modality
  * table) gets the current catalog's price, modality tables included. Every row whose seeded
  * price changed with the split is listed, those two kinds and the rest alike (an audio or video
- * price stated apart, a text output price corrected). A price the user changed in any way is
- * left alone, and so is a row the previous catalog seeded without a price.
+ * price stated apart, a text output price corrected). A row the previous catalog seeded without
+ * a price (the Gemini image and TTS rows, Nano Banana) and that still has none gets the current
+ * catalog's price too (owner decision 2026-12-11). A price the user changed in any way is left
+ * alone, and so is a custom row.
  *
  * Once per Project, recorded in the server's `project_data_migrations` ledger under
  * {@link SEEDED_PRICES_MIGRATION}: begun before the file is written, finished after, and never
@@ -57,13 +59,13 @@ function cny(cacheRead: number, cacheWrite: number, output: number): PreviousSee
 
 /**
  * Every built-in row whose seeded price changed with the split by modality, and the price the
- * previous catalog seeded it with — the catalog's lines as they read before, verbatim. Rows the
- * previous catalog left unpriced are not here: they hold no seeded price to correct.
+ * previous catalog seeded it with — the catalog's lines as they read before, verbatim; `null`
+ * for a row it seeded with no price.
  */
 const PREVIOUS_SEEDS: readonly (readonly [
   provider: string,
   modelId: string,
-  seed: PreviousSeed,
+  seed: PreviousSeed | null,
 ])[] = [
   [PENGUIN_GO_PROVIDER_ID, "gemini-3.1-flash-lite", usd(0.025, 0.25, 1.5)],
   [PENGUIN_GO_PROVIDER_ID, "gemini-omni-1.2-flash", usd(1.5, 1.5, 12)],
@@ -85,14 +87,27 @@ const PREVIOUS_SEEDS: readonly (readonly [
   ["tokendance", "deepseek-fetch", cny(5, 5, 0)],
   ["tokendance", "deepseek-asr", cny(110, 110, 0)],
   ["tokendance", "seedream-5.0-lite", cny(0, 0, 13.427734)],
+  [PENGUIN_GO_PROVIDER_ID, "gemini-nano-banana-2.1", null],
+  ["google", "gemini-nano-banana-2.1", null],
+  ["google", "gemini-nano-banana-3", null],
+  ["google", "gemini-3.1-flash-lite-image", null],
+  ["google", "gemini-3.1-flash-image", null],
+  ["google", "gemini-3.8-flash-tts", null],
+  ["google", "gemini-3.8-flash-lite-tts", null],
+  ["openrouter", "google/gemini-nano-banana-2.1", null],
+  ["openrouter", "google/gemini-nano-banana-3", null],
 ];
 
 function isTable(value: unknown): value is RawTable {
   return value !== null && typeof value === "object" && !Array.isArray(value);
 }
 
-/** Whether a stored `pricing` is exactly the seed: its unit and three prices, and nothing else. */
-function isSeed(value: unknown, seed: PreviousSeed): boolean {
+/**
+ * Whether a stored `pricing` is exactly the seed: its unit and three prices, and nothing else; for
+ * a row seeded unpriced, no `pricing` at all.
+ */
+function isSeed(value: unknown, seed: PreviousSeed | null): boolean {
+  if (seed === null) return value === undefined;
   if (!isTable(value)) return false;
   const keys = Object.keys(value);
   return (

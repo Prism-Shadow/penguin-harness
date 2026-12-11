@@ -24,7 +24,8 @@
  * - The price a sync writes is the platform's whole table: modality tables and the per-call price
  *   beside the text prices, on a new row and on a listed one alike, replacing the row's table —
  *   a modality table the platform no longer states goes — and a promotion takes its fraction off
- *   every price.
+ *   every price. Until the platform ships modality prices (a temporary guard), a platform model
+ *   stating only text prices keeps the row's own modality tables and per-call price.
  * - An added model stores its protocol and endpoint per field against the group's table as
  *   the file holds it (never the catalog's): a field the table holds is followed — a group
  *   pointed at a proxy takes the new model along, with its key — and one the table lacks is
@@ -526,6 +527,30 @@ describe("Penguin Go key authorization routes", () => {
       tool: { output: 0.01 },
     });
     expect(row).not.toHaveProperty("discount");
+  });
+
+  it("keeps a row's own modality tables while the platform states only text prices for it", async () => {
+    expect((await authorize()).status).toBe("completed");
+    // The preset Penguin Go search row, priced per call by the catalog.
+    const preset = (await models()).models.find(
+      (m) => m.provider === "penguin-go" && m.modelId === "deepseek-search",
+    );
+    expect(preset?.pricing?.tool?.output).toBeGreaterThan(0);
+    currentCatalogModels = [
+      {
+        ...(deliveryBody.connection.models[1] as Record<string, unknown>),
+        modelId: "deepseek-search",
+        displayName: "DeepSeek Search",
+        pricing: { unit: "usd_per_mtok", cacheRead: 0, cacheWrite: 0.1, output: 0 },
+      },
+    ];
+    const synced = await sync();
+    expect(synced).toMatchObject({ added: 0, updated: 1 });
+    expect(
+      synced.models.find((m) => m.provider === "penguin-go" && m.modelId === "deepseek-search")
+        ?.pricing,
+    ).toEqual({ cacheRead: 0, cacheWrite: 0.1, output: 0, tool: preset!.pricing!.tool });
+    expect((await sync()).updated).toBe(0);
   });
 
   it("refreshes promotion-only changes and clears an ended promotion without rewriting list prices", async () => {
