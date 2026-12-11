@@ -1,55 +1,75 @@
 /**
- * A machine's card on the Machines page: the data wiring around the shared package's
- * `MachineCard` (`@prismshadow/penguin-ui`), which owns the band of "info | middle | quick
- * buttons" and how each part looks. This module decides what each part says from the server's
- * record and the machine's job:
+ * A machine's row on the Machines page: a kit `Item` in the page's `ItemGroup`, as the kit's
+ * Section and Item pages list machines.
  *
- * - the status pill: the reading's state (machines-view.ts `readMachine`), its word, and the
- *   reason behind it — a failure's own words, ssh's diagnostic, the line a job is on — on the
- *   pill's hover; this server's own entry is simply running;
- * - the stats: how this server reaches the machine, the build it carries, the port its server
- *   answers on, and when it was last checked;
- * - the middle: the job's stepper while a job for the machine is queued or running, else the retry
- *   row while the server brings the machine back or stopped trying (the attempt of how many and
- *   the countdown to it with Retry now and Stop retrying, or where it stopped with Retry; the last
- *   failure after its sentence), else why Use waits (a hint would never open on the button, which
- *   shows its word);
- * - the buttons: Use starts a new conversation in the machine's temporary workspace, Settings
- *   opens the Machine dialog, Delete takes the machine off this Project after a confirmation, and
- *   Sync config hands a connected machine on this server's build this Project's config now. A
- *   click anywhere else on the body opens the dialog too (lib/card-open.ts).
+ * - `ItemMedia`: the server icon. `ItemTitle`: the alias, this server's "local" tag, and the
+ *   state as a kit `Status` (a dot and a word, the Status pattern's list form): running quiet,
+ *   colour only where the machine needs someone.
+ * - `ItemDescription`: the facts on a kit `MetaLine` — how this server reaches the machine, the
+ *   build it carries, the port its server answers on, when it was last checked.
+ * - `ItemActions`: Use (start a conversation there), Settings (the Machine sheet), and a "More
+ *   actions" menu with Sync config and Delete when the machine has them. This server's own row
+ *   has no menu: it is never deleted, and syncs nothing to itself.
+ * - `ItemFooter`, when there is something to say: the job's `StagedProgress` while one is queued
+ *   or running; else the retry status while the server brings the machine back (retry-row.tsx);
+ *   else what stands behind the state, and why Use waits, as muted lines.
+ *
+ * A click on the row's body opens the Machine sheet too (lib/card-open.ts); the controls in it act
+ * on their own.
  */
 import type { MachineInfo, MachineJob } from "@prismshadow/penguin-library-machine/contract";
 import {
-  ICONS,
-  MachineCard as MachineCardView,
-  MachineStatusPill,
-  MachineStepper,
-} from "@prismshadow/penguin-ui";
-import type {
-  MachineCardFact,
-  MachineState,
-  MachineStatusPillProps,
-  MachineStepState,
-  MachineStepperProps,
-  RetryStatusProps,
-  ToneName,
-} from "@prismshadow/penguin-ui";
+  Badge,
+  Button,
+  ClampedText,
+  ClampedTextContent,
+  ClampedTextTrigger,
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+  Item,
+  ItemActions,
+  ItemContent,
+  ItemFooter,
+  ItemMedia,
+  ItemTitle,
+  MetaLine,
+  MetaLineItem,
+  StagedProgress,
+  StagedProgressStage,
+  Status,
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+  type RunStatus,
+} from "@prismshadow/penguin-kit";
+import {
+  EllipsisIcon,
+  InfoIcon,
+  MessageSquarePlusIcon,
+  ServerIcon,
+  SettingsIcon,
+  Trash2Icon,
+  UploadIcon,
+} from "lucide-react";
 import { S, cardBodyClick, formatRelativeShort } from "@prismshadow/penguin-web/internal";
 import type { Tone } from "@prismshadow/penguin-web/internal";
 import {
   canSyncConfig,
   canUse,
   isPhase,
-  outOfDate,
   readMachine,
   readingTone,
   retryReading,
   stepLabel,
   useWaitsBecause,
   type MachineReading,
+  type MachineState,
   type RetryReading,
 } from "./machines-view";
+import { RetryRow, type RetryRowProps } from "./retry-row";
 
 /**
  * The reason a machine's state gives beside its word, when it has one: the far side's own words,
@@ -77,27 +97,14 @@ export function reasonText(reading: MachineReading): string | null {
   }
 }
 
-/**
- * A machine's status pill as the card and the dialog show it: the state, its word, and the reason
- * behind it. `reading` is null for this server's own entry, which is simply running.
- */
-export function machineStatus(reading: MachineReading | null): MachineStatusPillProps {
-  if (reading === null) return { state: "serving", label: S.machines.state.serving };
-  return {
-    state: reading.kind,
-    label: S.machines.state[reading.kind],
-    reason: reasonText(reading),
-  };
-}
-
-/** What a machine's state mark shows: its pill, and its words and tone in one record. */
+/** What a machine's state mark shows: its word, the reason behind it, and its tone. */
 export interface MachineMark {
   state: MachineState;
-  /** The state's word alone, as the pill shows it. */
+  /** The state's word alone, as the badge shows it. */
   word: string;
   /** What stands behind the word; null when the word says it all. */
   reason: string | null;
-  /** The word with the reason beside it — the pill's whole accessible name. */
+  /** The word with the reason beside it — the badge's whole accessible name. */
   label: string;
   tone: Tone;
   /** A job is queued or running for it. */
@@ -106,51 +113,89 @@ export interface MachineMark {
 
 /** A machine's mark; `reading` is null for this server's own entry, which is simply serving. */
 export function machineMark(reading: MachineReading | null): MachineMark {
-  const status = machineStatus(reading);
-  const reason = status.reason ?? null;
+  const word = reading === null ? S.machines.state.serving : S.machines.state[reading.kind];
+  const reason = reading === null ? null : reasonText(reading);
   return {
-    state: status.state,
-    word: status.label,
+    state: reading === null ? "serving" : reading.kind,
+    word,
     reason,
     // A failure's reason already begins by saying it failed.
-    label:
-      reason === null
-        ? status.label
-        : reading?.kind === "failed"
-          ? reason
-          : `${status.label} · ${reason}`,
+    label: reason === null ? word : reading?.kind === "failed" ? reason : `${word} · ${reason}`,
     tone: reading === null ? "link" : readingTone(reading),
     moving: reading !== null && (reading.kind === "queued" || reading.kind === "working"),
   };
 }
 
 /**
- * The app's tones in the shared package's names, for its `Dot` and `Badge`: a busy mark takes the
- * success fill.
+ * The kit status each machine state shows, by the Status pattern: work that runs or comes back is
+ * `running` (its dot the only motion); a machine in contact is `success`; what waits on someone or
+ * something is `warning`; a failure is `error`; a server that is off, or a person's own stop, is
+ * `stopped`; what is merely not set up yet is `idle`. The word always says the state.
  */
-export const DOT_TONE: Record<Tone, ToneName> = {
-  busy: "success",
-  attention: "attention",
-  success: "success",
-  link: "info",
-  danger: "danger",
-  muted: "neutral",
+export const STATE_STATUS: Readonly<Record<MachineState, RunStatus>> = {
+  serving: "success",
+  ready: "success",
+  queued: "idle",
+  working: "running",
+  reconnecting: "running",
+  reconnectStopped: "stopped",
+  reconnectFailed: "error",
+  failed: "error",
+  signInRefused: "error",
+  installedOnly: "idle",
+  behind: "warning",
+  restartNeeded: "warning",
+  notConnected: "idle",
+  unreachable: "warning",
+  stopped: "stopped",
+  notInstalled: "idle",
+  unknown: "idle",
 };
 
-/** A machine's state as one labelled pill: its word on screen, the reason on hover. */
-export function MachineStateMark({ mark }: { mark: MachineMark }) {
-  return <MachineStatusPill state={mark.state} label={mark.word} reason={mark.reason} />;
+/**
+ * A machine's state as a kit `Status`: a dot in a list (`dot`), the icon on the Machine sheet.
+ * `data-machine-state` names the state for whatever reads the markup.
+ */
+export function MachineStatus({
+  state,
+  word,
+  variant = "dot",
+  className,
+}: {
+  state: MachineState;
+  word: string;
+  variant?: "dot" | "icon";
+  className?: string;
+}) {
+  return (
+    <Status
+      status={STATE_STATUS[state]}
+      variant={variant}
+      data-machine-state={state}
+      className={className}
+    >
+      {word}
+    </Status>
+  );
 }
 
 /** A job is still to come or under way. */
 export const jobMoving = (job: MachineJob | null): boolean =>
   job !== null && (job.queued || job.running);
 
-/**
- * The stepper for a job: its own steps as segments — done, under way, failed at, still to come —
- * and a caption saying what the job is doing, or where a finished one ended.
- */
-export function jobProgress(job: MachineJob): MachineStepperProps {
+/** A job's progress: where it stands among its own steps, and what it is doing in words. */
+export interface JobProgress {
+  /** The number of steps. */
+  steps: number;
+  /** The index of the step under way; `steps` once all are done. */
+  at: number;
+  status: "running" | "waiting" | "stopped";
+  /** What the job is doing ("Installing the program", "Queued"), or where a finished one ended. */
+  caption: string;
+  running: boolean;
+}
+
+export function jobProgress(job: MachineJob): JobProgress {
   const step = job.phase === null ? -1 : job.steps.indexOf(job.phase);
   const phase = step >= 0 ? job.steps[step] : undefined;
   const result = job.result;
@@ -164,20 +209,46 @@ export function jobProgress(job: MachineJob): MachineStepperProps {
       : result !== null && !result.ok
         ? S.machines.failedAt(stepLabel(result.step))
         : S.machines.detail.lastJobDone;
-  const stateOf = (index: number): MachineStepState => {
-    if (job.queued || index > step) return "pending";
-    if (index < step) return "done";
-    if (failed) return "failed";
-    return job.running ? "current" : "done";
+  const at = job.queued ? 0 : failed || job.running ? Math.max(step, 0) : job.steps.length;
+  return {
+    steps: job.steps.length,
+    at,
+    status: job.queued ? "waiting" : failed ? "stopped" : "running",
+    caption,
+    running: job.running,
   };
-  return { steps: job.steps.map((_, index) => stateOf(index)), caption, running: job.running };
 }
 
 /**
- * The shared retry row for a machine's retry reading: its sentence and countdown in the reader's
- * words, and the presses on offer — "Retry now" and "Stop retrying" while the streak runs, "Retry"
- * after it stopped. `reason` replaces the reading's own (the dialog says the last failure in full
- * under the row, so its row says none).
+ * The job's progress as the kit's Staged Progress page writes it: what it is doing in words over
+ * one bar, a segment per step.
+ */
+export function JobBar({ job, className }: { job: MachineJob; className?: string }) {
+  const progress = jobProgress(job);
+  return (
+    <div className={className}>
+      <div className="flex flex-col gap-2 text-sm">
+        {progress.caption}
+        <StagedProgress
+          value={progress.at}
+          status={progress.status}
+          aria-label={progress.caption}
+          aria-valuetext={progress.caption}
+        >
+          {job.steps.map((step) => (
+            <StagedProgressStage key={step} />
+          ))}
+        </StagedProgress>
+      </div>
+    </div>
+  );
+}
+
+/**
+ * The retry row for a machine's retry reading: its sentence and countdown in the reader's words,
+ * and the presses on offer — "Retry now" and "Stop retrying" while the streak runs, "Retry" after
+ * it stopped. `reason` replaces the reading's own (the dialog says the last failure in full under
+ * the row, so its row says none). A conversation on the machine draws the same row.
  */
 export function retryStatus(
   view: RetryReading,
@@ -197,7 +268,7 @@ export function retryStatus(
     size?: "xs" | "sm";
     reason?: string | null;
   },
-): RetryStatusProps {
+): RetryRowProps & { label: string; size: "xs" | "sm" } {
   const r = S.machines.retry;
   const { offers } = view;
   return {
@@ -213,11 +284,6 @@ export function retryStatus(
     secondary: offers.stop ? { label: r.stop, onClick: onStop, disabled: held } : null,
     size,
   };
-}
-
-/** The job's stepper. */
-export function Stepper({ job, className = "" }: { job: MachineJob; className?: string }) {
-  return <MachineStepper {...jobProgress(job)} className={className} />;
 }
 
 export interface MachineCardProps {
@@ -245,23 +311,15 @@ export interface MachineCardProps {
   onStopRetry: () => Promise<void>;
 }
 
-/** The card's stats: how the machine is reached, its build, its server's port, the last check. */
-function cardFacts(machine: MachineInfo, locale: "zh" | "en"): MachineCardFact[] {
+/** The row's facts: how the machine is reached, its build, its server's port, the last check. */
+function rowFacts(machine: MachineInfo, locale: "zh" | "en"): string[] {
   const card = S.machines.card;
   const status = machine.status;
   const port = status?.state === "running" ? (status.port ?? null) : null;
-  const facts: MachineCardFact[] = [
-    machine.local
-      ? { glyph: ICONS.house, value: card.local }
-      : { glyph: ICONS.terminalPrompt, value: card.ssh },
-  ];
-  if (machine.installed !== null) {
-    facts.push({ glyph: ICONS.hardDrive, value: `v${machine.installed.version}` });
-  }
-  if (port !== null) facts.push({ glyph: ICONS.network, value: String(port) });
-  if (status !== null) {
-    facts.push({ glyph: ICONS.clock, value: formatRelativeShort(status.checkedAt, locale) });
-  }
+  const facts = [machine.local ? card.local : card.ssh];
+  if (machine.installed !== null) facts.push(`v${machine.installed.version}`);
+  if (port !== null) facts.push(S.machines.detail.fact.running(port));
+  if (status !== null) facts.push(formatRelativeShort(status.checkedAt, locale));
   return facts;
 }
 
@@ -279,41 +337,123 @@ export function MachineCard({
   onStopRetry,
 }: MachineCardProps) {
   const reading = machine.local ? null : readMachine(machine, job, imageVersion);
+  const mark = machineMark(reading);
   const moving = !machine.local && jobMoving(job);
   const retry = reading === null || moving ? null : retryReading(reading, machine.alias);
+  const waits = useWaitsBecause(machine, job, reading);
   const card = S.machines.card;
+  const sync = canSyncConfig(machine, imageVersion);
+  const footer: "progress" | "retry" | "notes" | null =
+    moving && job !== null
+      ? "progress"
+      : retry !== null
+        ? "retry"
+        : mark.reason !== null || waits !== null
+          ? "notes"
+          : null;
   return (
-    <MachineCardView
-      id={machine.id}
-      alias={machine.alias}
-      status={machineStatus(reading)}
-      local={
-        machine.local ? { tag: S.machines.localTitle, undeletable: card.localUndeletable } : null
-      }
-      // Another build than this server's: the pill says so and opens the dialog, where the update
-      // is. Not while a job is already on its way.
-      update={
-        !moving && outOfDate(machine, imageVersion)
-          ? { label: card.updateNeeded, onClick: onOpen }
-          : null
-      }
-      root={machine.root}
-      facts={cardFacts(machine, locale)}
-      progress={moving && job !== null ? jobProgress(job) : null}
-      retry={
-        retry === null ? null : retryStatus(retry, { onRetry, onStop: onStopRetry, held: busy })
-      }
-      waits={useWaitsBecause(machine, job, reading)}
-      onOpen={onOpen}
-      onBodyClick={cardBodyClick(onOpen)}
-      use={{ label: card.use, disabled: busy || !canUse(machine, job), onClick: onUse }}
-      settingsLabel={card.settings}
-      remove={{ label: card.delete, disabled: busy || moving, onClick: onDelete }}
-      sync={
-        canSyncConfig(machine, imageVersion)
-          ? { label: card.syncConfig, disabled: busy || moving, onClick: onSyncConfig }
-          : null
-      }
-    />
+    <Item variant="outline" data-machine={machine.id} onClick={cardBodyClick(onOpen)}>
+      <ItemMedia variant="icon">
+        <ServerIcon />
+      </ItemMedia>
+      <ItemContent className="min-w-48">
+        <ItemTitle className="flex-wrap">
+          <span className="break-all">{machine.alias}</span>
+          {machine.local && <Badge variant="outline">{S.machines.localTitle}</Badge>}
+          <MachineStatus state={mark.state} word={mark.word} />
+        </ItemTitle>
+        <MetaLine className="text-xs text-muted-foreground">
+          {rowFacts(machine, locale).map((fact) => (
+            <MetaLineItem key={fact}>{fact}</MetaLineItem>
+          ))}
+        </MetaLine>
+      </ItemContent>
+      <ItemActions className="flex-wrap max-sm:w-full max-sm:pl-6">
+        <Button
+          variant="outline"
+          size="sm"
+          data-action="use"
+          disabled={busy || !canUse(machine, job)}
+          onClick={onUse}
+        >
+          <MessageSquarePlusIcon />
+          {card.use}
+        </Button>
+        <Button
+          variant="outline"
+          size="sm"
+          data-action="settings"
+          aria-haspopup="dialog"
+          onClick={onOpen}
+        >
+          <SettingsIcon />
+          {card.settings}
+        </Button>
+        {!machine.local && (
+          <DropdownMenu>
+            <Tooltip>
+              <TooltipTrigger
+                render={
+                  <DropdownMenuTrigger
+                    render={<Button variant="ghost" size="icon-sm" aria-label={card.more} />}
+                  />
+                }
+              >
+                <EllipsisIcon />
+              </TooltipTrigger>
+              <TooltipContent>{card.more}</TooltipContent>
+            </Tooltip>
+            <DropdownMenuContent align="end">
+              {sync && (
+                <>
+                  <DropdownMenuItem
+                    data-action="sync-config"
+                    disabled={busy || moving}
+                    onClick={onSyncConfig}
+                  >
+                    <UploadIcon />
+                    {card.syncConfig}
+                  </DropdownMenuItem>
+                  <DropdownMenuSeparator />
+                </>
+              )}
+              <DropdownMenuItem
+                variant="destructive"
+                data-action="delete"
+                disabled={busy || moving}
+                onClick={onDelete}
+              >
+                <Trash2Icon />
+                {card.delete}
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
+        )}
+      </ItemActions>
+      {footer !== null && (
+        <ItemFooter className="flex-col items-stretch pl-6">
+          {footer === "progress" && job !== null ? (
+            <JobBar job={job} className="max-w-md" />
+          ) : footer === "retry" && retry !== null ? (
+            <RetryRow {...retryStatus(retry, { onRetry, onStop: onStopRetry, held: busy })} />
+          ) : (
+            <>
+              {mark.reason !== null && (
+                <ClampedText lines={2} className="text-xs text-muted-foreground">
+                  <ClampedTextContent>{mark.reason}</ClampedTextContent>
+                  <ClampedTextTrigger />
+                </ClampedText>
+              )}
+              {waits !== null && (
+                <p data-use-waits="" className="flex items-center gap-1.5 text-xs text-muted-foreground">
+                  <InfoIcon aria-hidden="true" className="size-3.5 shrink-0" />
+                  {waits}
+                </p>
+              )}
+            </>
+          )}
+        </ItemFooter>
+      )}
+    </Item>
   );
 }

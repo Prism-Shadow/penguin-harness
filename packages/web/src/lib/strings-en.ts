@@ -268,12 +268,11 @@ export const en: Strings = {
     card: {
       local: "local",
       ssh: "ssh",
-      updateNeeded: "Update needed",
       use: "Use",
       settings: "Settings",
       syncConfig: "Sync config",
       delete: "Delete",
-      localUndeletable: "This server cannot be deleted",
+      more: "More actions",
       why: {
         stopped: "Server stopped",
         notConnected: "Not connected",
@@ -1102,12 +1101,10 @@ export const en: Strings = {
   },
   modelPicker: {
     clearAssignment: "Clear assignment",
-    groups: "Model groups",
     hideModelsWithoutKey: "Hide models without a key",
     noKeyTitle: "No model has an API key configured",
     noKeyHint: "Connect a model provider or configure an API key in Models",
     goToModels: "Go to Models",
-    hint: (mod: string): string => `←→ groups / models · ${mod}1–9 jump to a group`,
   },
   workbenches: {
     configureOnMachine: "Configure models on the machine running this workbench.",
@@ -2486,6 +2483,7 @@ export const en: Strings = {
       'User-defined groups share Custom semantics. "Import models" detects (or lets you pick) the endpoint\'s protocol, fetches the models it serves and imports the ones you tick — the base URL, API key and protocol you enter are saved once as the group\'s settings, and every imported model follows them; "Create only" adds models one by one after the group. Groups live on model entries — the group appears once its first model is saved.',
     groupModeCreate: "Create only",
     groupModeImport: "Import models",
+    groupModeLabel: "How to add models",
     groupImportFetch: "Fetch model list",
     groupImportPicked: (n: number): string => (n === 1 ? "Import 1 model" : `Import ${n} models`),
     groupImportPickTitle: "Models to import",
@@ -2527,6 +2525,10 @@ export const en: Strings = {
       n === 1 ? "Added 1 preset model" : `Added ${n} preset models`,
     presetsNone: "No new preset models",
     restoreDefaults: "Restore defaults",
+    /** The page header's overflow menu, which holds Restore defaults. */
+    moreActions: "More actions",
+    /** Empties the search box from the no-results state. */
+    clearSearch: "Clear search",
     restoreDefaultsTitle: "Restore default model settings",
     restoreDefaultsBody:
       "Only API keys are kept. Every other model setting returns to the built-in defaults, and the models and groups you added are deleted. This cannot be undone.",

@@ -1,6 +1,7 @@
 /**
- * The Project's Default model settings dialog, wired to the server: the UI package draws the dialog
- * (DefaultModelsDialog), this module fills its rows.
+ * The Project's Default model settings dialog, wired to the server: a kit Dialog whose body is the
+ * settings form's FieldSets, one per group, each default a responsive Field (its name and hint,
+ * then its picker).
  *
  * - **Chat**: the default chat model (`PUT /models/default`), a picker over the chat models.
  * - **Multimodal**: text generation, image generation, image understanding, video generation,
@@ -11,18 +12,42 @@
  *   and page reading, and any binding another plugin adds — so a new binding gets a row here
  *   unchanged.
  *
- * Each picker lists only the models that can serve its row, and commits its pick at once; a row
- * nothing can serve says so and points at the Models page, where a provider is connected. A
- * member sees the same rows, read-only.
+ * Each picker lists only the models that can serve its row, and commits its pick at once (so the
+ * foot holds one button, which closes the dialog); a row nothing can serve says so and points at
+ * the Models page, where a provider is connected. A member sees the same rows, read-only. What
+ * the defaults are is behind a "?" beside the title; a sentence under it says why the dialog
+ * opened on its own, when it did.
  *
- * The rows come from one builder, `useDefaultModelRows`: the dialog shows all three groups, and
- * Project settings › Multimodal models shows the multimodal and tool groups, so the two lists
- * cannot differ in order, names, candidates or empty states.
+ * The rows come from one builder, `useDefaultModelRows`, and are laid out by one component,
+ * `DefaultModelSections`: the dialog shows all three groups, and Project settings › Multimodal
+ * models shows the multimodal and tool groups, so the two lists cannot differ in order, names,
+ * candidates or empty states.
  */
-import { useCallback, useEffect, useState } from "react";
+import { Fragment, useCallback, useEffect, useState, type ReactNode } from "react";
+import { CircleHelpIcon } from "lucide-react";
 import type { ModelInfo, ModelRefDto, ModelsResponse } from "@prismshadow/penguin-server/api";
-import { DefaultModelsDialog, toastError } from "@prismshadow/penguin-ui";
-import type { DefaultModelRow, DefaultModelSection } from "@prismshadow/penguin-ui";
+import {
+  Button,
+  Dialog,
+  DialogClose,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+  Field,
+  FieldContent,
+  FieldDescription,
+  FieldGroup,
+  FieldLegend,
+  FieldSeparator,
+  FieldSet,
+  FieldTitle,
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+} from "@prismshadow/penguin-kit";
+import { toastError } from "@prismshadow/penguin-ui";
 import * as api from "@prismshadow/penguin-web/internal";
 import {
   MULTIMODAL_TOOLS_PACKAGE,
@@ -94,6 +119,85 @@ export function usageTargets(
   return ordered
     .filter((b) => b.candidates.some((c) => sameModelRef(c, model)))
     .map((b) => ({ key: b.key, title: b.title[locale], current: sameModelRef(b.model, model) }));
+}
+
+/** One default: its name and its picker, or the empty state when nothing can serve it. */
+export interface DefaultModelRow {
+  key: string;
+  title: string;
+  /** A line kept under the title: what this default is used for. */
+  hint?: string;
+  /** The picker. Absent: nothing can serve the row, and `empty` stands in its place. */
+  control?: ReactNode;
+  /** What stands in for the picker when nothing can serve the row. */
+  empty?: { text: string; action?: { label: string; onClick: () => void } };
+}
+
+/** A run of rows under one legend. */
+export interface DefaultModelSection {
+  key: string;
+  title?: string;
+  /** A secondary group: its legend and names read quieter. */
+  quiet?: boolean;
+  rows: readonly DefaultModelRow[];
+}
+
+/**
+ * Each section as a FieldSet under its legend, a separator between them; a section with no rows
+ * is left out. A row is a responsive Field: its name and hint, then its picker (or, when nothing
+ * can serve it, why, and the way to the Models page).
+ */
+export function DefaultModelSections({ sections }: { sections: readonly DefaultModelSection[] }) {
+  const shown = sections.filter((section) => section.rows.length > 0);
+  return (
+    <FieldGroup>
+      {shown.map((section, index) => (
+        <Fragment key={section.key}>
+          {index > 0 && <FieldSeparator />}
+          <FieldSet data-default-section={section.key}>
+            {section.title !== undefined && (
+              <FieldLegend variant={section.quiet === true ? "label" : "legend"}>
+                {section.title}
+              </FieldLegend>
+            )}
+            <FieldGroup>
+              {section.rows.map((row) => (
+                <Field key={row.key} orientation="responsive" data-default-row={row.key}>
+                  <FieldContent>
+                    <FieldTitle className={section.quiet === true ? "font-normal" : undefined}>
+                      {row.title}
+                    </FieldTitle>
+                    {row.hint !== undefined && <FieldDescription>{row.hint}</FieldDescription>}
+                  </FieldContent>
+                  <div className="min-w-0 @md/field-group:max-w-64 @md/field-group:min-w-64">
+                    {row.control ??
+                      (row.empty && (
+                        <FieldDescription>
+                          {row.empty.text}
+                          {row.empty.action && (
+                            <>
+                              {" "}
+                              <Button
+                                variant="link"
+                                size="xs"
+                                className="h-auto p-0"
+                                onClick={row.empty.action.onClick}
+                              >
+                                {row.empty.action.label}
+                              </Button>
+                            </>
+                          )}
+                        </FieldDescription>
+                      ))}
+                  </div>
+                </Field>
+              ))}
+            </FieldGroup>
+          </FieldSet>
+        </Fragment>
+      ))}
+    </FieldGroup>
+  );
 }
 
 const refKey = (model: ModelRefDto) => JSON.stringify([model.provider, model.modelId]);
@@ -335,16 +439,46 @@ export function ProjectDefaultModelsDialog({
   useEffect(() => {
     if (tableError) toastError(tableError);
   }, [tableError]);
+  const info = owner ? S.defaultModels.intro : S.defaultModels.introMember;
   return (
-    <DefaultModelsDialog
+    <Dialog
       open={open}
-      title={S.defaultModels.title}
-      info={owner ? S.defaultModels.intro : S.defaultModels.introMember}
-      {...(intro !== undefined ? { intro } : {})}
-      sections={sections ? [sections.chat, sections.multimodal, sections.tools] : []}
-      doneLabel={S.defaultModels.done}
-      onClose={onClose}
-      closeLabel={S.common.close}
-    />
+      onOpenChange={(next) => {
+        if (!next) onClose();
+      }}
+    >
+      <DialogContent className="sm:max-w-2xl">
+        <DialogHeader>
+          <div className="flex items-center gap-1">
+            <DialogTitle>{S.defaultModels.title}</DialogTitle>
+            {/* p4: InfoPopover */}
+            <Popover>
+              <PopoverTrigger
+                openOnHover
+                delay={150}
+                render={
+                  <Button
+                    variant="ghost"
+                    size="icon-xs"
+                    aria-label={S.common.moreInfoAbout(S.defaultModels.title)}
+                    className="text-muted-foreground"
+                  />
+                }
+              >
+                <CircleHelpIcon />
+              </PopoverTrigger>
+              <PopoverContent className="w-auto max-w-80">{info}</PopoverContent>
+            </Popover>
+          </div>
+          {intro !== undefined && <DialogDescription>{intro}</DialogDescription>}
+        </DialogHeader>
+        <DefaultModelSections
+          sections={sections ? [sections.chat, sections.multimodal, sections.tools] : []}
+        />
+        <DialogFooter>
+          <DialogClose render={<Button />}>{S.defaultModels.done}</DialogClose>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   );
 }

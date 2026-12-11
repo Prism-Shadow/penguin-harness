@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 /**
  * A provider group's header on the models page (group-header.ts, group-connection.tsx,
  * group-balance.tsx, group-settings-menu.tsx): which actions each kind of group offers, in the
@@ -26,7 +27,7 @@
  *   dialog. A member's menu holds the sort alone; a busy page holds Group settings… back but
  *   never the sort, nor the gear itself.
  */
-import { createElement, isValidElement, type ReactElement, type ReactNode } from "react";
+import { createElement, type ReactElement, type ReactNode } from "react";
 
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -64,8 +65,10 @@ import {
   GroupSettingsMenu,
 } from "@prismshadow/penguin-library-model/web/models/group-settings-menu";
 import type { ModelGroupSort } from "@prismshadow/penguin-library-model/web/models/model-sort";
+import { DropdownMenu } from "@prismshadow/penguin-kit";
 import { userProviderInfo, S } from "@prismshadow/penguin-web/internal";
 import { apiError, json, stubFetch } from "@prismshadow/penguin-web/test-helpers/fetch";
+import { button, click, mount, unmountAll } from "@prismshadow/penguin-web/test-helpers/dom";
 
 const group = (id: string): ModelProviderInfo => providerInfo(id) ?? userProviderInfo(id);
 
@@ -123,6 +126,13 @@ function renderedText(element: ReactElement): string {
 }
 
 const noActions = { onConnect: () => {}, onSyncModels: () => {}, onDisconnect: () => {} };
+
+/** A menu's body, mounted open in the kit's `DropdownMenu` as its trigger would open it. */
+const openMenu = (body: ReactNode) => mount(createElement(DropdownMenu, { open: true }, body));
+
+/** The rows of the open menu, in order. */
+const menuRows = () => [...document.querySelectorAll<HTMLElement>('[role="menu"] [role^="menuitem"]')];
+const rowText = (row: HTMLElement) => row.textContent?.trim() ?? "";
 
 describe("the group header's actions, in order, by group kind", () => {
   it("a group with a balance, a connect flow and hand-added models offers all three, the balance once a key is stored", () => {
@@ -256,6 +266,8 @@ describe("the connection status", () => {
   });
 });
 
+afterEach(() => unmountAll());
+
 describe("the connection control", () => {
   const render = (id: string, connected: boolean, isOwner: boolean) =>
     renderToStaticMarkup(
@@ -319,7 +331,7 @@ describe("the connection control", () => {
     }
   });
 
-  it("the Connected menu offers Sync models on Penguin Go only, then Reconnect and Disconnect", () => {
+  it("the Connected menu offers Sync models on Penguin Go only, then Reconnect and Disconnect", async () => {
     expect(connectedMenuItems(group("penguin-go"))).toEqual([
       "syncModels",
       "reconnect",
@@ -328,21 +340,45 @@ describe("the connection control", () => {
     for (const id of ["tokendance", "modelscope"]) {
       expect(connectedMenuItems(group(id)), id).toEqual(["reconnect", "disconnect"]);
     }
-    const menu = renderedText(
+    await openMenu(
       createElement(ConnectionMenu, { provider: group("penguin-go"), onSelect: () => {} }),
     );
-    expect(menu).toBe(`${S.models.syncModels} ${S.models.reconnect} ${S.models.disconnect}`);
+    expect(menuRows().map(rowText)).toEqual([
+      S.models.syncModels,
+      S.models.reconnect,
+      S.models.disconnect,
+    ]);
   });
 
-  it("Disconnect is the menu's one row in the danger tone", () => {
-    const html = renderToStaticMarkup(
-      createElement(ConnectionMenu, { provider: group("tokendance"), onSelect: () => {} }),
+  it("Disconnect is the menu's one destructive row, and a row runs its own item", async () => {
+    const chosen: string[] = [];
+    await openMenu(
+      createElement(ConnectionMenu, {
+        provider: group("tokendance"),
+        onSelect: (item) => chosen.push(item),
+      }),
     );
-    const rows = html.split("<button").slice(1);
+    const rows = menuRows();
     expect(rows).toHaveLength(2);
-    expect(rows[0]).not.toContain("tone-danger");
-    expect(rows[1]).toContain("tone-danger");
-    expect(rows[1]).toContain(S.models.disconnect);
+    expect(rows[0]!.getAttribute("data-variant")).not.toBe("destructive");
+    expect(rows[1]!.getAttribute("data-variant")).toBe("destructive");
+    expect(rowText(rows[1]!)).toBe(S.models.disconnect);
+    await click(rows[1]!);
+    expect(chosen).toEqual(["disconnect"]);
+  });
+
+  it("the owner's Connected trigger opens that menu", async () => {
+    await mount(
+      createElement(GroupConnection, {
+        provider: group("tokendance"),
+        connected: true,
+        isOwner: true,
+        busy: false,
+        actions: noActions,
+      }),
+    );
+    await click(button(`${S.models.connectedStatus} ${group("tokendance").label}`));
+    expect(menuRows().map(rowText)).toEqual([S.models.reconnect, S.models.disconnect]);
   });
 });
 
@@ -359,46 +395,34 @@ describe("the balance menu", () => {
     vi.unstubAllEnvs();
   });
 
-  /** The menu's elements that can be chosen, in order, as the menu holds them (not rendered). */
-  function rows(node: ReactNode): { label: string; onSelect: () => void }[] {
-    if (!isValidElement(node)) {
-      return Array.isArray(node) ? node.flatMap(rows) : [];
-    }
-    const props = node.props as { label?: string; onSelect?: () => void; children?: ReactNode };
-    if (typeof props.onSelect === "function" && typeof props.label === "string") {
-      return [{ label: props.label, onSelect: props.onSelect }];
-    }
-    return rows(props.children);
-  }
-
   const menu = (pinned: boolean, updated: string, onPin = () => {}, onRefresh = () => {}) =>
-    createElement(BalanceMenu, { pinned, updated, onPin, onRefresh });
+    openMenu(createElement(BalanceMenu, { pinned, updated, onPin, onRefresh }));
+  /** The menu's last line, which is no row. */
+  const lastLine = () => document.querySelector('[role="menu"] [data-slot="balance-updated"]');
 
-  it("holds exactly three lines: pin, refresh, and when it was read, which is not a row", () => {
+  it("holds exactly three lines: pin, refresh, and when it was read, which is not a row", async () => {
     const view = balanceView({ loading: false, answer: reading }, "DeepSeek", "CNY");
-    const html = renderToStaticMarkup(menu(false, view.updated));
-    expect(html.match(/role="menuitem"/g)).toHaveLength(2);
-    expect(renderedText(menu(false, view.updated))).toBe(
-      `${S.models.pinBalance} ${S.models.balanceRefresh} ${view.updated}`,
-    );
-    // The last line sits after the menu, outside its role.
-    const [, after] = html.split("</div>");
-    expect(after).toContain(view.updated);
+    await menu(false, view.updated);
+    expect(menuRows().map(rowText)).toEqual([S.models.pinBalance, S.models.balanceRefresh]);
+    expect(lastLine()?.textContent).toBe(view.updated);
+    expect(lastLine()?.closest('[role^="menuitem"]')).toBeNull();
     // The vendor's own figures are not repeated there.
     expect(view.updated).not.toContain("¥110.00");
   });
 
-  it("pins an unpinned balance, unpins a pinned one, and refreshes from the second row", () => {
+  it("pins an unpinned balance, unpins a pinned one, and refreshes from the second row", async () => {
     const onPin = vi.fn();
     const onRefresh = vi.fn();
-    const unpinned = rows(BalanceMenu({ pinned: false, updated: "", onPin, onRefresh }));
-    expect(unpinned.map((r) => r.label)).toEqual([S.models.pinBalance, S.models.balanceRefresh]);
-    unpinned[0]!.onSelect();
+    await menu(false, "", onPin, onRefresh);
+    await click(menuRows()[0]!);
     expect(onPin).toHaveBeenCalledTimes(1);
-    unpinned[1]!.onSelect();
+    await unmountAll();
+    await menu(false, "", onPin, onRefresh);
+    await click(menuRows()[1]!);
     expect(onRefresh).toHaveBeenCalledTimes(1);
-    const pinned = rows(BalanceMenu({ pinned: true, updated: "", onPin, onRefresh }));
-    expect(pinned.map((r) => r.label)).toEqual([S.models.unpinBalance, S.models.balanceRefresh]);
+    await unmountAll();
+    await menu(true, "", onPin, onRefresh);
+    expect(menuRows().map(rowText)).toEqual([S.models.unpinBalance, S.models.balanceRefresh]);
   });
 
   it("dates the reading in local time, to the minute", () => {
@@ -410,7 +434,7 @@ describe("the balance menu", () => {
     expect(pacific.updated).toContain("2026-09-29 23:05");
   });
 
-  it("a failed read reads as a dash, and its last line says the update failed and why", () => {
+  it("a failed read reads as a dash, and its last line says the update failed and why", async () => {
     const view = balanceView(
       {
         loading: false,
@@ -430,9 +454,9 @@ describe("the balance menu", () => {
     expect(view.updated.startsWith(S.models.balanceFailed(""))).toBe(true);
     expect(view.updated).toContain(S.models.balanceErrors.upstream_failed!);
     expect(view.updated).toContain("401");
-    expect(renderedText(menu(true, view.updated))).toBe(
-      `${S.models.unpinBalance} ${S.models.balanceRefresh} ${view.updated}`,
-    );
+    await menu(true, view.updated);
+    expect(menuRows().map(rowText)).toEqual([S.models.unpinBalance, S.models.balanceRefresh]);
+    expect(lastLine()?.textContent).toBe(view.updated);
     // A request that never reached the server fails the same way, with its own reason.
     const offline = balanceView(
       { loading: false, requestError: "Network error" },
@@ -522,22 +546,6 @@ describe("Disconnect", () => {
 });
 
 describe("the gear menu", () => {
-  /** A menu row as the menu holds it (not rendered): its words, state and what choosing it runs. */
-  interface Row {
-    label: string;
-    checked?: boolean;
-    disabled?: boolean;
-    onSelect: () => void;
-  }
-  function menuRows(node: ReactNode): Row[] {
-    if (!isValidElement(node)) return Array.isArray(node) ? node.flatMap(menuRows) : [];
-    const props = node.props as Partial<Row> & { children?: ReactNode };
-    if (typeof props.onSelect === "function" && typeof props.label === "string") {
-      return [props as Row];
-    }
-    return menuRows(props.children);
-  }
-
   const SORTS = [
     S.models.sortModes["price-asc"],
     S.models.sortModes["price-desc"],
@@ -547,52 +555,49 @@ describe("the gear menu", () => {
     sort: ModelGroupSort,
     settings?: { onOpen: () => void; disabled: boolean },
     onSort: (sort: ModelGroupSort) => void = () => {},
-  ) => GroupSettingsMenu({ provider: group("openrouter"), sort, onSort, settings });
+  ) => openMenu(createElement(GroupSettingsMenu, { sort, onSort, settings }));
+  const radios = () => [...document.querySelectorAll<HTMLElement>('[role="menuitemradio"]')];
+  const items = () => [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')];
 
-  it("offers the three sorts as radio rows, the group's current one checked, then Group settings…", () => {
-    const element = menu("price-desc", { onOpen: () => {}, disabled: false });
-    expect(menuRows(element).map((row) => [row.label, row.checked])).toEqual([
-      [SORTS[0], false],
-      [SORTS[1], true],
-      [SORTS[2], false],
-      [S.models.groupSettingsEntry, undefined],
+  it("offers the three sorts as radio rows, the group's current one checked, then Group settings…", async () => {
+    await menu("price-desc", { onOpen: () => {}, disabled: false });
+    expect(radios().map((row) => [rowText(row), row.getAttribute("aria-checked")])).toEqual([
+      [SORTS[0], "false"],
+      [SORTS[1], "true"],
+      [SORTS[2], "false"],
     ]);
-    const html = renderToStaticMarkup(element);
-    expect(html.match(/role="menuitemradio"/g)).toHaveLength(3);
-    expect(html.match(/aria-checked="true"/g)).toHaveLength(1);
-    expect(html.match(/role="menuitem"/g)).toHaveLength(1);
+    expect(items().map(rowText)).toEqual([S.models.groupSettingsEntry]);
     // The rule sits between the sort and the settings row.
-    expect(html.indexOf('role="separator"')).toBeGreaterThan(html.lastIndexOf("menuitemradio"));
-    expect(html.indexOf('role="separator"')).toBeLessThan(html.indexOf('role="menuitem"'));
+    const rule = document.querySelector('[role="menu"] [role="separator"]')!;
+    expect(radios().at(-1)!.compareDocumentPosition(rule)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    expect(rule.compareDocumentPosition(items()[0]!)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
   });
 
-  it("choosing a sort reports it, and Group settings… opens the dialog", () => {
+  it("choosing a sort reports it, and Group settings… opens the dialog", async () => {
     const onSort = vi.fn();
     const onOpen = vi.fn();
-    const rows = menuRows(menu("price-asc", { onOpen, disabled: false }, onSort));
-    rows[2]!.onSelect();
+    await menu("price-asc", { onOpen, disabled: false }, onSort);
+    await click(radios()[2]!);
     expect(onSort).toHaveBeenCalledWith("name");
-    rows[1]!.onSelect();
-    expect(onSort).toHaveBeenLastCalledWith("price-desc");
     expect(onOpen).not.toHaveBeenCalled();
-    rows[3]!.onSelect();
+    await unmountAll();
+    await menu("price-asc", { onOpen, disabled: false }, onSort);
+    await click(items()[0]!);
     expect(onOpen).toHaveBeenCalledTimes(1);
-    expect(onSort).toHaveBeenCalledTimes(2);
+    expect(onSort).toHaveBeenCalledTimes(1);
   });
 
-  it("a member's menu holds the sort alone", () => {
-    const element = menu("name");
-    expect(menuRows(element).map((row) => row.label)).toEqual(SORTS);
-    const html = renderToStaticMarkup(element);
-    expect(html).not.toContain('role="separator"');
-    expect(html).not.toContain('role="menuitem"');
+  it("a member's menu holds the sort alone", async () => {
+    await menu("name");
+    expect(radios().map(rowText)).toEqual(SORTS);
+    expect(items()).toEqual([]);
+    expect(document.querySelector('[role="menu"] [role="separator"]')).toBeNull();
   });
 
-  it("a busy page holds Group settings… back, but never the sort", () => {
-    const rows = menuRows(menu("price-asc", { onOpen: () => {}, disabled: true }));
-    expect(rows.map((row) => row.disabled === true)).toEqual([false, false, false, true]);
-    const html = renderToStaticMarkup(menu("price-asc", { onOpen: () => {}, disabled: true }));
-    expect(html.match(/disabled=""/g)).toHaveLength(1);
+  it("a busy page holds Group settings… back, but never the sort", async () => {
+    await menu("price-asc", { onOpen: () => {}, disabled: true });
+    expect(radios().map((row) => row.hasAttribute("data-disabled"))).toEqual([false, false, false]);
+    expect(items()[0]!.hasAttribute("data-disabled")).toBe(true);
   });
 
   it("the gear keeps its name, opens a menu, and stays pressable while the page is busy", () => {

@@ -52,6 +52,7 @@ import {
   click,
   dialogs,
   field,
+  run,
   type,
   unmountAll,
   waitFor,
@@ -146,6 +147,15 @@ const hasField = (label: string) => {
   }
 };
 const save = () => button(en.common.save);
+/** Picks a tier in the open thinking-level list (a kit Select): pressed as a mouse does. */
+async function pickTier(name: string) {
+  const tier = [...document.querySelectorAll<HTMLElement>('[role="option"]')].find(
+    (el) => el.textContent?.trim() === name,
+  )!;
+  await run(() => tier.dispatchEvent(new MouseEvent("pointerdown", { bubbles: true })));
+  tier.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, cancelable: true }));
+  await run(() => tier.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true })));
+}
 const reset = () => button(en.common.reset);
 
 describe("the Runtime tab", () => {
@@ -191,7 +201,7 @@ describe("the Runtime tab", () => {
     expect(save().disabled).toBe(true);
     expect(server.writes()).toEqual([]);
     await click(button(en.chat.thinkingLevel));
-    await click(button("high"));
+    await pickTier("high");
     expect(server.writes()).toEqual([]);
     await click(save());
     expect(server.writes("/config").at(-1)?.body).toEqual({
@@ -206,12 +216,12 @@ describe("the Runtime tab", () => {
     const { server } = await openRuntime(config, "high");
     expect(button(en.chat.thinkingLevel).textContent).toContain("none");
     await click(button(en.chat.thinkingLevel));
-    await click(button("low"));
+    await pickTier("low");
     await click(button(en.chat.thinkingLevel));
-    await click(button("none"));
+    await pickTier("none");
     expect(hasUnsaved()).toBe(false);
     await click(button(en.chat.thinkingLevel));
-    await click(button("medium"));
+    await pickTier("medium");
     await click(reset());
     expect(button(en.chat.thinkingLevel).textContent).toContain("none");
     expect(server.writes()).toEqual([]);

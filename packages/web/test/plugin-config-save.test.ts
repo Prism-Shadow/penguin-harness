@@ -102,6 +102,21 @@ function Page({ onSwitchedOn = () => {} }: { onSwitchedOn?: (e: PluginConfigEntr
 const TEMP = "Temporary directory writable";
 const checked = (name: string) => switchNamed(name).getAttribute("aria-checked");
 
+
+/**
+ * Picks an entry of the open machine picker (a kit `Select` option) by its words, as a mouse
+ * does: a press on it, then its click — the select takes a click only from a press that started
+ * on the entry.
+ */
+async function choose(name: string): Promise<void> {
+  const found = [...document.querySelectorAll<HTMLElement>('[role="option"]')].find(
+    (o) => o.textContent?.trim() === name,
+  );
+  if (found === undefined) throw new Error(`no option named ${JSON.stringify(name)}`);
+  await run(() => found.dispatchEvent(new Event("pointerdown", { bubbles: true })));
+  await click(found);
+}
+
 describe("a plugin settings card", () => {
   beforeAll(() => setActiveStrings(en));
   afterAll(() => setActiveStrings(zh));
@@ -325,7 +340,7 @@ describe("the Plugins page's machine switch", () => {
     await type(field("Note"), "typed");
     const pick = async () => {
       await click(button("Machine"));
-      await click(button("box-1"));
+      await choose("box-1");
     };
     await pick();
     await click(button("Keep editing"));

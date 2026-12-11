@@ -319,16 +319,14 @@ export const zh = {
       /** How this server reaches the machine; the dialog says it in full. */
       local: "本机",
       ssh: "ssh",
-      /** The pill beside the version of a machine on another build. */
-      updateNeeded: "需要更新",
       /** A new conversation in this machine's temporary workspace. */
       use: "使用",
       settings: "设置",
-      /** Hands the machine this Project's config now; an icon button, named by its hint. */
+      /** Hands the machine this Project's config now, from the row's More actions. */
       syncConfig: "同步配置",
       delete: "删除",
-      /** This server's own card: a delete that cannot be, said on its placeholder. */
-      localUndeletable: "本服务端不能删除",
+      /** Names the menu of a machine's rarer actions (its row's, and the Machine sheet's). */
+      more: "更多操作",
       /** Why Use waits, in the card's middle while no job moves there. */
       why: {
         stopped: "服务已停止",
@@ -1204,20 +1202,12 @@ export const zh = {
   },
   modelPicker: {
     clearAssignment: "取消指定",
-    /** Accessible name of the dialog's provider-group rail. */
-    groups: "模型分组",
-    /** Footer toggle while models without a key are listed: turns the listing back off. */
+    /** The item after the models while those without a key are listed: turns the listing back off. */
     hideModelsWithoutKey: "隐藏未配置 key 的模型",
-    /** Overlay shown over the model picker when no model in the list has an API key configured. */
+    /** The picker's empty state when no model in the list has an API key configured. */
     noKeyTitle: "尚未配置可用的模型",
     noKeyHint: "请前往模型库连接模型提供商或配置 API Key",
     goToModels: "前往模型库",
-    /**
-     * Footer keyboard legend; `mod` is "⌥" on macOS and "Alt+" elsewhere. Only the two moves a
-     * list does not suggest by itself — ↑↓, Enter and Esc go without saying, and the footer
-     * shares its line with the key-less toggle.
-     */
-    hint: (mod: string): string => `←→ 切换分组与列表 · ${mod}1–9 跳到分组`,
   },
   workbenches: {
     configureOnMachine: "请在运行这个工作台的机器上配置模型。",
@@ -2632,6 +2622,7 @@ export const zh = {
       "自建分组与 Custom 同语义。「导入模型」按端点检测或手选协议后获取其模型列表，只导入你勾选的模型，所填的 base URL、API key 与协议作为分组设置只写一次，导入的模型都跟随分组；「仅新增分组」建组后逐个添加。分组由模型条目承载，保存首个模型后即出现。",
     groupModeCreate: "仅新增分组",
     groupModeImport: "导入模型",
+    groupModeLabel: "添加方式",
     /** The import's first action: list the endpoint's models into the pick list. */
     groupImportFetch: "获取模型列表",
     /** The import's second action, once the list is on screen: import the ticked models. */
@@ -2675,6 +2666,10 @@ export const zh = {
     presetsNone: "没有新的预置模型",
     /** The header action that resets the model configuration to a new Project's, keeping only API keys, behind a danger confirmation. */
     restoreDefaults: "恢复默认",
+    /** The page header's overflow menu, which holds Restore defaults. */
+    moreActions: "更多操作",
+    /** Empties the search box from the no-results state. */
+    clearSearch: "清除搜索",
     restoreDefaultsTitle: "恢复默认模型设置",
     /** The confirmation's body: what is kept, what is reset and deleted, and that it is final. */
     restoreDefaultsBody:

@@ -485,6 +485,9 @@ importers:
       react-router:
         specifier: ^8.3.0
         version: 8.3.0(react-dom@19.2.7(react@19.2.7))(react@19.2.7)
+      simple-icons:
+        specifier: ^16.40.0
+        version: 16.40.0
       zustand:
         specifier: ^5.0.15
         version: 5.0.15(@types/react@19.2.17)(immer@11.2.14)(react@19.2.7)(use-sync-external-store@1.7.0(react@19.2.7))
@@ -11567,6 +11570,7 @@ snapshots:
       hono: 4.13.13
       react: 19.2.7
       react-router: 8.3.0(react-dom@19.2.7(react@19.2.7))(react@19.2.7)
+      simple-icons: 16.40.0
       zustand: 5.0.15(@types/react@19.2.17)(immer@11.2.14)(react@19.2.7)(use-sync-external-store@1.7.0(react@19.2.7))
     transitivePeerDependencies:
       - '@modelcontextprotocol/sdk'
@@ -11593,6 +11597,7 @@ snapshots:
       hono: 4.13.13
       react: 19.2.7
       react-router: 8.3.0(react-dom@19.2.7(react@19.2.7))(react@19.2.7)
+      simple-icons: 16.40.0
       zustand: 5.0.15(@types/react@19.2.17)(immer@11.2.14)(react@19.2.7)(use-sync-external-store@1.7.0(react@19.2.7))
     transitivePeerDependencies:
       - '@modelcontextprotocol/sdk'
@@ -11619,6 +11624,7 @@ snapshots:
       hono: 4.13.13
       react: 19.2.7
       react-router: 8.3.0(react-dom@19.2.7(react@19.2.7))(react@19.2.7)
+      simple-icons: 16.40.0
       zustand: 5.0.15(@types/react@19.2.17)(immer@11.2.14)(react@19.2.7)(use-sync-external-store@1.7.0(react@19.2.7))
     transitivePeerDependencies:
       - '@modelcontextprotocol/sdk'
@@ -11645,6 +11651,7 @@ snapshots:
       hono: 4.13.13
       react: 19.2.7
       react-router: 8.3.0(react-dom@19.2.7(react@19.2.7))(react@19.2.7)
+      simple-icons: 16.40.0
       zustand: 5.0.15(@types/react@19.2.17)(immer@11.2.14)(react@19.2.7)(use-sync-external-store@1.7.0(react@19.2.7))
     transitivePeerDependencies:
       - '@modelcontextprotocol/sdk'
@@ -11671,6 +11678,7 @@ snapshots:
       hono: 4.13.13
       react: 19.2.7
       react-router: 8.3.0(react-dom@19.2.7(react@19.2.7))(react@19.2.7)
+      simple-icons: 16.40.0
       zustand: 5.0.15(@types/react@19.2.17)(immer@11.2.14)(react@19.2.7)(use-sync-external-store@1.7.0(react@19.2.7))
     transitivePeerDependencies:
       - '@modelcontextprotocol/sdk'
@@ -11697,6 +11705,7 @@ snapshots:
       hono: 4.13.13
       react: 19.2.7
       react-router: 8.3.0(react-dom@19.2.7(react@19.2.7))(react@19.2.7)
+      simple-icons: 16.40.0
       zustand: 5.0.15(@types/react@19.2.17)(immer@11.2.14)(react@19.2.7)(use-sync-external-store@1.7.0(react@19.2.7))
     transitivePeerDependencies:
       - '@modelcontextprotocol/sdk'
@@ -11723,6 +11732,7 @@ snapshots:
       hono: 4.13.13
       react: 19.2.7
       react-router: 8.3.0(react-dom@19.2.7(react@19.2.7))(react@19.2.7)
+      simple-icons: 16.40.0
       zustand: 5.0.15(@types/react@19.2.17)(immer@11.2.14)(react@19.2.7)(use-sync-external-store@1.7.0(react@19.2.7))
     transitivePeerDependencies:
       - '@modelcontextprotocol/sdk'

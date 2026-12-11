@@ -45,21 +45,32 @@ import {
   hasButton,
   mount,
   pressEscape,
+  settle,
   type,
   unmountAll,
   waitFor,
 } from "./helpers/dom";
 
 const promptOpen = () => hasButton(en.common.discard);
-/** Escape where a person presses it: on the focused field. The kit's dialogs (Base UI) hear it on
-    the document, not on the window `pressEscape` dispatches to. */
-async function pressEscapeInFocus(): Promise<void> {
+/**
+ * An Escape press from where focus is: the kit's dialogs listen on the document, the shared
+ * package's on the window, and a press from the focused element reaches both.
+ */
+async function escapeFromFocus(): Promise<void> {
+  const from = document.activeElement ?? document.body;
   await act(async () => {
-    (document.activeElement ?? document.body).dispatchEvent(
-      new KeyboardEvent("keydown", { key: "Escape", bubbles: true }),
-    );
+    from.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
   });
-  await waitFor(() => true);
+  await settle();
+}
+
+/** A choice of a kit `Segmented` (a radio), by its words. */
+function choice(name: string): HTMLElement {
+  const found = [...document.querySelectorAll<HTMLElement>('[role="radio"]')].find(
+    (radio) => radio.textContent?.trim() === name,
+  );
+  if (found === undefined) throw new Error(`no choice named ${JSON.stringify(name)}`);
+  return found;
 }
 const withPrompt = (element: ReactElement) => h(Fragment, null, element, h(UnsavedPrompt));
 
@@ -130,11 +141,11 @@ describe("record dialogs", () => {
     it("asks before Esc drops a host half filled in, and closes an untouched one at once", async () => {
       const { onClose } = await openManual();
       await type(field(m.name), "build-box");
-      await pressEscape();
+      await escapeFromFocus();
       expect(promptOpen()).toBe(true);
       await click(button(en.common.keepEditing));
       await type(field(m.name), "");
-      await pressEscape();
+      await escapeFromFocus();
       expect(promptOpen()).toBe(false);
       expect(onClose).toHaveBeenCalledTimes(1);
     });
@@ -145,14 +156,14 @@ describe("record dialogs", () => {
       await mount(
         withPrompt(h(AddMachineDialog, { projectId: "p1", state, onClose, onAdded: () => {} })),
       );
-      const box = document.querySelector<HTMLInputElement>('input[aria-label="gpu-1"]')!;
+      const box = document.querySelector<HTMLElement>('[data-host="gpu-1"] [role="checkbox"]')!;
       await click(box);
       expect(button(a.submit).disabled).toBe(false);
-      await pressEscape();
+      await escapeFromFocus();
       expect(promptOpen()).toBe(true);
       await click(button(en.common.keepEditing));
       await click(box);
-      await pressEscape();
+      await escapeFromFocus();
       expect(promptOpen()).toBe(false);
       expect(onClose).toHaveBeenCalledTimes(1);
     });
@@ -173,7 +184,7 @@ describe("record dialogs", () => {
       expect(button(en.common.save).disabled).toBe(true);
       await type(field(m.hostName), "10.0.0.99");
       expect(button(en.common.save).disabled).toBe(false);
-      await pressEscape();
+      await escapeFromFocus();
       expect(promptOpen()).toBe(true);
       await click(button(en.common.discard));
       expect(onClose).toHaveBeenCalledTimes(1);
@@ -196,7 +207,7 @@ describe("record dialogs", () => {
       expect(field(m.password).value).toBe("");
       expect(field(m.password).placeholder).toBe(m.passwordSavedPlaceholder);
       expect(button(en.common.save).disabled).toBe(true);
-      await click(button(m.signInKey));
+      await click(choice(m.signInKey));
       expect(field(m.identityFile).disabled).toBe(true);
       expect(document.body.textContent).toContain(m.passwordDropped);
       await click(button(en.common.save));
@@ -288,13 +299,13 @@ describe("record dialogs", () => {
       await openShortcuts();
       await click(button(s.new));
       expect(button(en.common.save).disabled).toBe(false);
-      await pressEscapeInFocus();
+      await escapeFromFocus();
       expect(promptOpen()).toBe(false);
       expect(dialogs()).toEqual([]);
 
       await click(button(s.new));
       await type(field(s.promptLabel), "Summarize the diff, briefly");
-      await pressEscapeInFocus();
+      await escapeFromFocus();
       expect(promptOpen()).toBe(true);
     });
   });

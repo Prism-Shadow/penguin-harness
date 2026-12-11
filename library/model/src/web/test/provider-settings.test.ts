@@ -22,14 +22,9 @@
  *   is sent. Given a group with one model lacking its own protocol, the endpoint is probed and the
  *   protocol found is saved; given every model storing its own, only the changed fields go out.
  *   Given the dialog dismissed while the probe is in flight, nothing is written.
- * - Given a group whose file values differ from the catalog's, and models that carry values of
- *   their own, the dialog shows the file's values and says nothing else: no catalog value, no
- *   line under the fields, no count of the models' own values.
- * - Given a group whose catalog names a model list (OpenRouter, TokenDance), the dialog links
- *   to it in a new tab; custom and a user-defined group have none, and no link.
- * - A blank group base URL says it uses the default and names no endpoint. Where the group
- *   needs one, the field shows the base URL the group stores, asks for one while empty, and a
- *   blank one is refused (see "a blank group base URL").
+ * - What the dialog shows (the file's values only, the model list link, the base URL and key
+ *   placeholders, Penguin Go's fixed protocol) is in provider-settings-guard.test.ts, which
+ *   mounts it. A blank group base URL a group needs is refused (see "a blank group base URL").
  * - A blank group key promises an environment variable only for a group with no base URL — the
  *   vendor's own endpoint included — and only one the server proved is set. A stored key says it
  *   is kept. With neither, a group whose client calls its endpoint without a key (vLLM, an open
@@ -43,9 +38,7 @@
  *   that protocol, never "Not set". Either way saving untouched leaves it as it is, and picking
  *   Google GenAI or MMSP sends it.
  */
-import { createElement } from "react";
-import { renderToStaticMarkup } from "react-dom/server";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 import {
   catalogEntryFor,
   catalogGroupConnection,
@@ -60,7 +53,6 @@ import {
   rowKey,
 } from "@prismshadow/penguin-library-model/web/models/connection";
 import {
-  ProviderSettingsDialog,
   groupEnvKey,
   initialDraft,
   protocolChoice,
@@ -74,14 +66,6 @@ import {
 import { userProviderInfo, S } from "@prismshadow/penguin-web/internal";
 import { ProtocolSuffixMenu } from "@prismshadow/penguin-library-model/web/models/protocol-suffix";
 import { json, stubFetch } from "@prismshadow/penguin-web/test-helpers/fetch";
-
-// The dialog is a Modal, which portals to document.body; the server renderer has no portals, so
-// here a portal renders in place. Nothing else about react-dom changes. (The Modal also notes
-// where focus was when it opened; the describe below gives it a document with nothing focused.)
-vi.mock("react-dom", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("react-dom")>()),
-  createPortal: (children: unknown) => children,
-}));
 
 /** The table a new Project writes for a built-in group, as GET /models reports it. */
 function presetGroup(id: string): ProviderConnectionDto {
@@ -364,129 +348,6 @@ describe("a blank group base URL", () => {
   it("is never refused on a built-in group", () => {
     expect(providerBaseUrlMissing("vllm", [row()], { baseUrl: "" })).toBe(false);
     expect(providerBaseUrlMissing("openrouter", [row()], { baseUrl: "" })).toBe(false);
-  });
-});
-
-describe("what the group settings dialog shows", () => {
-  /** A page with nothing focused, which is all the Modal reads from the document while rendering. */
-  beforeEach(() => {
-    vi.stubGlobal("HTMLElement", class {});
-    vi.stubGlobal("document", { activeElement: null, body: null });
-  });
-
-  /** The dialog's markup, opened on a group as stored. */
-  const dialog = (
-    id: string,
-    group: ProviderConnectionDto | undefined,
-    rows: ReturnType<typeof row>[] = [],
-    detectedEnvKeys: ReadonlySet<string> = new Set<string>(),
-  ) =>
-    renderToStaticMarkup(
-      createElement(ProviderSettingsDialog, {
-        projectId: "p1",
-        provider: providerInfo(id) ?? userProviderInfo(id),
-        group,
-        rows,
-        detectedEnvKeys,
-        onClose: () => {},
-        onSaved: () => {},
-      }),
-    );
-
-  it("shows the file's values and nothing about the catalog or the models' own values", () => {
-    // The catalog gives OpenRouter its endpoint and Responses; the file holds a proxy on Chat
-    // Completions, or no table at all.
-    const catalog = catalogGroupConnection("openrouter")!;
-    const proxied = {
-      baseUrl: "https://proxy.example/or/v1",
-      clientType: "openai-chat",
-      apiKeyMasked: "sk-or…4444",
-    };
-    const ownValues = [row({ key: true }), row({ baseUrl: "http://a/v1" }), row()];
-    for (const group of [proxied, undefined]) {
-      const html = dialog("openrouter", group, ownValues);
-      expect(html).not.toContain(catalog.base_url!);
-      expect(html).not.toContain(S.models.protocolNames[catalog.client_type!]!);
-      // No explanatory line under the fields: no catalog value, no count of overrides.
-      expect(html).not.toMatch(/<p[\s>]/);
-    }
-    expect(dialog("openrouter", proxied, ownValues)).toContain(`value="${proxied.baseUrl}"`);
-  });
-
-  it("links the vendor's model list in a new tab where the catalog names one", () => {
-    for (const id of ["openrouter", "tokendance"]) {
-      const html = dialog(id, presetGroup(id));
-      const anchors = html.match(/<a [^>]*>.*?<\/a>/g) ?? [];
-      const list = anchors.find((a) => a.includes(S.models.modelList));
-      expect(list, id).toBeDefined();
-      expect(list, id).toContain(`href="${providerInfo(id)!.modelsUrl}"`);
-      expect(list, id).toContain('target="_blank"');
-    }
-  });
-
-  it("says a blank base URL uses the default without naming it, where the group may leave it blank", () => {
-    const deepseek = dialog("deepseek", undefined);
-    expect(deepseek).toContain(`placeholder="${S.models.baseUrlDefault}"`);
-    expect(deepseek).not.toContain("api.deepseek.com");
-  });
-
-  it("names a variable the server reports set, says a stored key is kept, and otherwise asks for a key", () => {
-    const keyPlaceholder = (html: string) =>
-      html.match(/<input[^>]*aria-label="API key"[^>]*>/)?.[0]?.match(/placeholder="([^"]*)"/)?.[1];
-    const set = new Set(["DEEPSEEK_API_KEY"]);
-    expect(keyPlaceholder(dialog("deepseek", undefined, [], set))).toBe(
-      S.models.apiKeyEnvHint("DEEPSEEK_API_KEY"),
-    );
-    expect(keyPlaceholder(dialog("deepseek", undefined))).toBe(S.models.apiKeyEnterHint);
-    expect(keyPlaceholder(dialog("deepseek", { apiKeyMasked: "sk-d…1111" }, [], set))).toBe(
-      S.models.apiKeyKeepHint,
-    );
-    // A user-defined group's client reads no variable of its own.
-    expect(keyPlaceholder(dialog("my-group", undefined))).toBe(S.models.apiKeyEnterHint);
-    // vLLM's client calls the base URL it is handed without a key. With none, it reads
-    // VLLM_API_KEY, and calls its default endpoint without one while that is unset.
-    expect(keyPlaceholder(dialog("vllm", presetGroup("vllm")))).toBe(S.models.apiKeyKeylessHint);
-    const noUrl = { clientType: "openai-chat-vllm-adapter" };
-    expect(keyPlaceholder(dialog("vllm", noUrl))).toBe(S.models.apiKeyKeylessHint);
-    expect(keyPlaceholder(dialog("vllm", noUrl, [], new Set(["VLLM_API_KEY"])))).toBe(
-      S.models.apiKeyEnvHint("VLLM_API_KEY"),
-    );
-    // Penguin Go speaks MMSP, but its relay needs the signed-in key.
-    expect(keyPlaceholder(dialog("penguin-go", presetGroup("penguin-go")))).toBe(
-      S.models.apiKeyEnterHint,
-    );
-  });
-
-  it("shows the stored base URL where the group needs one, and asks for one instead of offering to leave it blank", () => {
-    // A user-defined group with a model that stores no base URL of its own.
-    const stored = dialog("my-group", { baseUrl: "http://a.example/v1" }, [row()]);
-    expect(stored).toContain('value="http://a.example/v1"');
-    const unset = dialog("my-group", undefined, [row()]);
-    for (const html of [stored, unset]) {
-      const baseUrlInput = html.match(/<input[^>]*aria-label="[^"]*base URL"[^>]*>/)?.[0];
-      expect(baseUrlInput).toBeDefined();
-      expect(baseUrlInput).toContain("required");
-      expect(baseUrlInput).toContain(`placeholder="${S.models.baseUrlEnterHint}"`);
-    }
-  });
-
-  it("offers Penguin Go no protocol menu and no Detect, and names its fixed protocol", () => {
-    const go = dialog("penguin-go", presetGroup("penguin-go"));
-    expect(go).not.toContain('aria-haspopup="menu"');
-    expect(go).not.toContain(S.models.detectProtocol);
-    expect(go).toContain(S.models.protocolFixedHint("Penguin Go", "MMSP"));
-    expect(go).toContain("/stream");
-    // Another built-in group keeps both.
-    const other = dialog("opencode-go", presetGroup("opencode-go"));
-    expect(other).toContain('aria-haspopup="menu"');
-    expect(other).toContain(S.models.detectProtocol);
-  });
-
-  it("has no model-list link where the catalog names none", () => {
-    expect(dialog("custom", undefined)).not.toContain(S.models.modelList);
-    expect(dialog("my-ollama", { baseUrl: "http://127.0.0.1:11434/v1" })).not.toContain(
-      S.models.modelList,
-    );
   });
 });
 

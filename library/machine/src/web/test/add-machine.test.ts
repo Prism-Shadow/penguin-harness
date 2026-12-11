@@ -261,7 +261,9 @@ describe("Add", () => {
     expect("disabled" in footer({ canSubmit: false }).add.attrs).toBe(true);
     const ready = footer({});
     expect("disabled" in ready.add.attrs).toBe(false);
-    expect("checked" in ready.box.attrs).toBe(true);
+    // The kit's box says its state to assistive technology.
+    expect(ready.box.attrs["aria-checked"]).toBe("true");
+    expect(footer({ installNow: false }).box.attrs["aria-checked"]).toBe("false");
     expect(ready.text).toContain(S.machines.addDialog.installNow);
   });
 });
