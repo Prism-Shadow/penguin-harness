@@ -1,6 +1,6 @@
 /**
- * The ticket board: five columns in lifecycle order (shaping in ticket-board.ts), each with
- * its colour bar and count, a card per ticket — title, priority, due date (danger once
+ * The ticket board: five columns in lifecycle order (shaping in ticket-board.ts), each headed by
+ * its status badge and count, a card per ticket — title, priority, due date (danger once
  * passed), the blocked badge, a muted line naming its parent, and its owner — a search box
  * and a blocked-only switch, moving a card between columns by dragging it, which
  * confirms the move (a move into rejected asks for a one-line reason) before posting it, the
@@ -37,35 +37,33 @@ import type {
   OrgTicketsResponse,
 } from "@prismshadow/penguin-library-organization/types";
 import {
+  Alert,
+  AlertAction,
+  AlertDescription,
+  AlertTitle,
   Button,
-  Count,
-  DateField,
-  FieldLabel,
-  GlyphIcon,
-  ICONS,
-  ICON_SIZE,
-  Input,
-  Modal,
-  Notice,
+  Dialog,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+  FieldGroup,
+  Label,
   SearchInput,
-  Segmented,
-  Select,
   Skeleton,
+  Spinner,
   Switch,
-  Textarea,
-  discardUnsaved,
-  toastSuccess,
-  useFormDraft,
-  useGuardedClose,
-} from "@prismshadow/penguin-ui";
+  cn,
+  toast,
+} from "@prismshadow/penguin-kit";
+import { CircleAlertIcon, ClockIcon, InfoIcon, XIcon } from "lucide-react";
+import { discardUnsaved, useFormDraft, useGuardedClose } from "@prismshadow/penguin-ui";
 import {
   api,
   S,
   orgKey,
   apiErrorText,
   useDocumentTitle,
-  toneDot,
-  toneInk,
   useAuth,
   toastApiError,
   failureNode,
@@ -75,9 +73,12 @@ import { useCompany } from "./company-state";
 import { OrgPage, useOrg } from "./org-layout";
 import {
   BlockedBadge,
-  INVALID_ICON,
+  ErrorLine,
+  Hint,
+  InvalidIcon,
   PrincipalChip,
   PriorityBadge,
+  TicketStatusBadge,
   TitleButton,
   principalLabel,
   titledHint,
@@ -94,29 +95,25 @@ import {
   isTicketStatus,
   moveNeedsReason,
 } from "./ticket-board";
-import { MoveTicketConfirm } from "./ticket-dialog";
+import {
+  DueField,
+  MoveTicketConfirm,
+  PriorityField,
+  TicketSelectField,
+  TicketTextField,
+} from "./ticket-dialog";
 import { dismissHint, hintKey, isHintDismissed } from "./page-hints";
 import { agentPrincipal, splitPrincipalList } from "./principals";
 import { dayKey } from "./calendar-geom";
 import { TICKET_COLUMN_ATTR, useTicketBoardDrag } from "./ticket-drag";
 
-const PRIORITIES: readonly OrgTicketPriority[] = ["P0", "P1", "P2"];
-
 /**
- * The colour bar atop each column. Proposed is neutral, in-progress takes the accent (it is
- * the column being worked, not a judgement), review waits on a person (attention), done is
- * finished well (success), rejected is danger.
+ * A column: a quiet well holding its cards. Its status is said in its header (a word on a badge
+ * whose colour follows the status: review waits, done finishes, rejected fails), never as a
+ * coloured rule.
  */
-const COLUMN_BAR: Record<OrgTicketStatus, string> = {
-  proposed: "bg-gray-300 dark:bg-gray-600",
-  in_progress: "bg-accent",
-  review: toneDot.attention,
-  done: toneDot.success,
-  rejected: toneDot.danger,
-};
-
 const columnClass =
-  "flex min-h-[26rem] flex-col rounded-md border border-gray-200 bg-gray-50/60 transition-colors duration-150 dark:border-gray-800 dark:bg-gray-900/40";
+  "flex min-h-[26rem] flex-col rounded-xl bg-muted/40 ring-1 ring-foreground/10 transition-shadow duration-150";
 
 export function TicketsPage() {
   const { projectId, orgId, org } = useOrg();
@@ -252,7 +249,7 @@ export function TicketsPage() {
         status: move.to,
         ...(moveNeedsReason(move.to) ? { reason: reason.trim() } : {}),
       });
-      toastSuccess(S.company.tickets.moved);
+      toast.success(S.company.tickets.moved);
       setMove(null);
       // One signal for a ticket written here: this board, the open dialog and the
       // organization summaries all refetch off it.
@@ -270,7 +267,7 @@ export function TicketsPage() {
     return (
       <>
         <span className="flex items-start gap-1.5">
-          <span className="line-clamp-2 min-w-0 flex-1 text-sm font-medium leading-snug text-gray-900 dark:text-gray-100">
+          <span className="line-clamp-2 min-w-0 flex-1 text-sm leading-snug font-medium text-foreground">
             {t.title}
           </span>
           {/* The priority reads with the title and shares its line, a size under it; the line
@@ -279,31 +276,36 @@ export function TicketsPage() {
             <PriorityBadge priority={t.priority} />
           </span>
           {t.invalid !== undefined && (
-            <span className={`mt-0.5 shrink-0 ${toneInk.danger}`} data-tooltip={t.invalid}>
-              <GlyphIcon d={INVALID_ICON} size={ICON_SIZE.inlineGlyph} />
-              <span className="sr-only">{S.company.tickets.invalid}</span>
-            </span>
+            <Hint label={t.invalid}>
+              <span className="mt-0.5 shrink-0 text-destructive">
+                <InvalidIcon aria-hidden className="size-3.5" />
+                <span className="sr-only">{S.company.tickets.invalid}</span>
+              </span>
+            </Hint>
           )}
         </span>
         {/* The time-bound line, drawn only when there is something on it: the priority has
             moved up to the title and an empty row would leave a gap under it. */}
         {(t.due !== undefined || isBlocked(t)) && (
-          <span className="mt-2 flex flex-wrap items-center gap-1.5 text-xs text-gray-500 dark:text-gray-400">
+          <span className="mt-2 flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
             {t.due !== undefined && (
-              <span
-                className={`inline-flex items-center gap-1 font-mono tabular-nums ${overdue ? toneInk.danger : ""}`}
-                data-tooltip={
-                  overdue ? `${S.company.tickets.overdue} · ${t.due}` : S.company.tickets.due
-                }
-                data-tooltip-extra={overdue}
+              <Hint
+                label={overdue ? `${S.company.tickets.overdue} · ${t.due}` : S.company.tickets.due}
               >
-                <GlyphIcon d={ICONS.clockCompact} size={ICON_SIZE.inlineGlyph} />
-                {t.due}
-                {overdue && <span className="sr-only">{S.company.tickets.overdue}</span>}
-              </span>
+                <span
+                  className={cn(
+                    "inline-flex items-center gap-1 font-mono tabular-nums",
+                    overdue && "text-destructive",
+                  )}
+                >
+                  <ClockIcon aria-hidden className="size-3" />
+                  {t.due}
+                  {overdue && <span className="sr-only">{S.company.tickets.overdue}</span>}
+                </span>
+              </Hint>
             )}
             {isBlocked(t) && (
-              <span className="ml-auto">
+              <span className="ms-auto">
                 <BlockedBadge
                   reason={t.blocked ?? ""}
                   {...(t.blockedBy !== undefined ? { by: t.blockedBy } : {})}
@@ -313,33 +315,29 @@ export function TicketsPage() {
           </span>
         )}
         {t.parent !== undefined && (
-          <span
-            className="mt-2 block truncate text-xs text-gray-400 dark:text-gray-500"
-            data-tooltip={titledHint(titles.get(t.parent), t.parent)}
-            data-tooltip-content="text"
-          >
-            {S.company.tickets.parentLine(titles.get(t.parent) ?? t.parent)}
-          </span>
+          <Hint label={titledHint(titles.get(t.parent), t.parent)}>
+            <span className="mt-2 block truncate text-xs text-muted-foreground">
+              {S.company.tickets.parentLine(titles.get(t.parent) ?? t.parent)}
+            </span>
+          </Hint>
         )}
-        <span className="mt-2 flex items-center gap-2 text-xs text-gray-500 dark:text-gray-400">
-          <span
-            className="flex min-w-0 text-gray-700 dark:text-gray-200"
-            data-tooltip={`${S.company.tickets.owner} ${principalLabel(t.owner, names)}`}
-          >
-            <PrincipalChip principal={t.owner} names={names} size={ICON_SIZE.rowLead} />
-          </span>
+        <span className="mt-2 flex items-center gap-2 text-xs">
+          <Hint label={`${S.company.tickets.owner} ${principalLabel(t.owner, names)}`}>
+            <span className="flex min-w-0 text-foreground">
+              <PrincipalChip principal={t.owner} names={names} size={16} />
+            </span>
+          </Hint>
         </span>
       </>
     );
   };
 
-  /** The card's frame: a hairline box, danger-edged when the server flagged the ticket. */
+  /** The card's frame: a raised surface, ringed in the destructive hue when the server flagged the ticket. */
   const cardFrame = (t: OrgTicketItem) =>
-    `block w-full rounded-md border bg-white p-3 text-left text-xs dark:bg-gray-900 ${
-      t.invalid !== undefined
-        ? "border-red-300 dark:border-red-800"
-        : "border-gray-200 dark:border-gray-800"
-    }`;
+    cn(
+      "block w-full rounded-lg bg-card p-3 text-start text-xs text-card-foreground ring-1",
+      t.invalid !== undefined ? "ring-destructive/50" : "ring-foreground/10",
+    );
 
   /**
    * A card: one button over the whole face. Unselectable and without the platform's long-press
@@ -347,18 +345,20 @@ export function TicketsPage() {
    * a menu; dimmed in place while its ghost is being carried.
    */
   const card = (t: OrgTicketItem) => (
-    <button
-      key={t.ticketId}
-      type="button"
-      data-ticket-card={t.ticketId}
-      data-tooltip={`${t.title} · ${t.ticketId} · ${S.company.tickets.dragHint}`}
-      {...drag.cardProps(t)}
-      className={`${cardFrame(t)} select-none transition-[border-color,opacity] duration-150 [-webkit-touch-callout:none] hover:border-gray-300 dark:hover:border-gray-600 ${
-        lifted?.ticket.ticketId === t.ticketId ? "opacity-40" : ""
-      }`}
-    >
-      {cardBody(t)}
-    </button>
+    <Hint key={t.ticketId} label={`${t.title} · ${t.ticketId} · ${S.company.tickets.dragHint}`}>
+      <button
+        type="button"
+        data-ticket-card={t.ticketId}
+        {...drag.cardProps(t)}
+        className={cn(
+          cardFrame(t),
+          "select-none outline-none transition-[box-shadow,opacity] duration-150 [-webkit-touch-callout:none] hover:ring-foreground/25 focus-visible:ring-2 focus-visible:ring-ring",
+          lifted?.ticket.ticketId === t.ticketId && "opacity-40",
+        )}
+      >
+        {cardBody(t)}
+      </button>
+    </Hint>
   );
 
   const columns = board === null ? null : boardColumns(board, { blockedOnly, query, names });
@@ -373,60 +373,54 @@ export function TicketsPage() {
       actions={
         <>
           <SearchInput
-            size="sm"
             className="w-44"
             aria-label={S.company.tickets.searchPlaceholder}
             placeholder={S.company.tickets.searchPlaceholder}
             value={query}
-            onChange={setQuery}
+            onValueChange={setQuery}
           />
-          <label className="flex items-center gap-2 text-xs text-gray-600 dark:text-gray-300">
+          <Label className="gap-2 text-sm font-normal text-muted-foreground">
             {S.company.tickets.blockedOnly}
             <Switch
               checked={blockedOnly}
-              onChange={(v) => {
+              onCheckedChange={(v) => {
                 setBlockedOnly(v);
                 setQueryParams({ blocked: v ? "1" : null });
               }}
             />
-          </label>
-          <Button variant="primary" size="sm" onClick={() => setCreateOpen(true)}>
-            {S.company.tickets.create}
-          </Button>
+          </Label>
+          <Button onClick={() => setCreateOpen(true)}>{S.company.tickets.create}</Button>
         </>
       }
     >
       {error !== null && (
-        <Notice
-          tone="danger"
-          role="alert"
-          className="mb-3"
-          retry={{ label: S.common.retry, onClick: () => void load() }}
-        >
-          {error}
-        </Notice>
+        <ErrorLine className="mb-3" message={error} onRetry={() => void load()} />
       )}
 
       {board !== null &&
         allTickets(board).length === 0 &&
         board.invalidFiles.length === 0 &&
         !hintDismissed && (
-          <Notice
-            tone="neutral"
-            className="mb-3"
-            dismiss={{
-              ariaLabel: S.company.tickets.dismissHint,
-              onClick: () => {
-                dismissHint(emptyHintKey);
-                setHintDismissed(true);
-              },
-            }}
-          >
-            {S.company.tickets.emptyHint}
-          </Notice>
+          <Alert className="mb-3" role="status">
+            <InfoIcon />
+            <AlertDescription>{S.company.tickets.emptyHint}</AlertDescription>
+            <AlertAction>
+              <Button
+                variant="ghost"
+                size="icon-xs"
+                aria-label={S.company.tickets.dismissHint}
+                onClick={() => {
+                  dismissHint(emptyHintKey);
+                  setHintDismissed(true);
+                }}
+              >
+                <XIcon />
+              </Button>
+            </AlertAction>
+          </Alert>
         )}
 
-      <div ref={drag.boardRef} className="overflow-x-auto pb-2">
+      <div ref={drag.boardRef} className="overflow-x-auto p-px pb-2">
         <div className="grid min-w-[50rem] grid-cols-5 gap-3">
           {columns === null
             ? TICKET_COLUMNS.map((status) => <ColumnSkeleton key={status} status={status} />)
@@ -436,30 +430,26 @@ export function TicketsPage() {
                   role="group"
                   aria-label={`${S.company.tickets.columns[col.status] ?? col.status} · ${col.tickets.length}`}
                   {...{ [TICKET_COLUMN_ATTR]: col.status }}
-                  className={`${columnClass} ${
+                  className={cn(
+                    columnClass,
                     dropOver === col.status
-                      ? "border-accent ring-1 ring-accent"
-                      : highlightColumn === col.status && isTicketStatus(highlightColumn)
-                        ? "border-gray-400 dark:border-gray-600"
-                        : ""
-                  }`}
+                      ? "ring-2 ring-ring"
+                      : highlightColumn === col.status &&
+                          isTicketStatus(highlightColumn) &&
+                          "ring-foreground/30",
+                  )}
                 >
-                  <div className={`h-1 rounded-t-md ${COLUMN_BAR[col.status]}`} />
-                  <div className="flex items-center justify-between gap-2 px-2.5 py-2">
-                    <span className="text-xs font-semibold text-gray-700 dark:text-gray-200">
-                      {S.company.tickets.columns[col.status] ?? col.status}
-                    </span>
-                    <Count n={col.tickets.length} />
-                  </div>
+                  <ColumnHeader status={col.status} count={col.tickets.length} />
                   <div className="flex flex-1 flex-col gap-2 px-2 pb-2">
                     {col.tickets.map(card)}
                     {col.tickets.length === 0 && (
                       <div
-                        className={`flex min-h-20 flex-1 items-center justify-center rounded-md border border-dashed px-2 text-center text-xs ${
+                        className={cn(
+                          "flex min-h-20 flex-1 items-center justify-center rounded-lg border border-dashed px-2 text-center text-xs",
                           dropOver === col.status
-                            ? "border-accent text-gray-600 dark:text-gray-300"
-                            : "border-gray-300 text-gray-400 dark:border-gray-700 dark:text-gray-500"
-                        }`}
+                            ? "border-ring text-foreground"
+                            : "border-border text-muted-foreground",
+                        )}
                       >
                         {lifted !== null && canMove(lifted.ticket.status, col.status)
                           ? S.company.tickets.dropHere
@@ -475,15 +465,13 @@ export function TicketsPage() {
       </div>
 
       {(invalids.length > 0 || (board !== null && board.invalidFiles.length > 0)) && (
-        <Notice tone="danger" className="mt-2">
-          {invalids.length > 0 && (
-            <>
-              <p className="mb-1 flex items-center gap-1.5 font-medium">
-                <span data-slot="icon" className="shrink-0">
-                  <GlyphIcon d={INVALID_ICON} size={ICON_SIZE.inlineGlyph} />
-                </span>
-                {S.company.tickets.invalidTickets}
-              </p>
+        <Alert variant="destructive" className="mt-2">
+          <CircleAlertIcon />
+          <AlertTitle>
+            {invalids.length > 0 ? S.company.tickets.invalidTickets : S.company.tickets.invalidFiles}
+          </AlertTitle>
+          <AlertDescription className="text-foreground">
+            {invalids.length > 0 && (
               <ul className="mb-2 space-y-1">
                 {invalids.map((t) => (
                   <li key={t.ticketId} className="flex items-baseline">
@@ -497,26 +485,23 @@ export function TicketsPage() {
                   </li>
                 ))}
               </ul>
-            </>
-          )}
-          {board !== null && board.invalidFiles.length > 0 && (
-            <>
-              <p className="mb-1 flex items-center gap-1.5 font-medium">
-                <span data-slot="icon" className="shrink-0">
-                  <GlyphIcon d={INVALID_ICON} size={ICON_SIZE.inlineGlyph} />
-                </span>
-                {S.company.tickets.invalidFiles}
-              </p>
-              <ul className="space-y-1 font-mono">
-                {board.invalidFiles.map((f) => (
-                  <li key={f.path}>
-                    {f.path}: {f.error}
-                  </li>
-                ))}
-              </ul>
-            </>
-          )}
-        </Notice>
+            )}
+            {board !== null && board.invalidFiles.length > 0 && (
+              <>
+                {invalids.length > 0 && (
+                  <p className="mb-1 font-medium">{S.company.tickets.invalidFiles}</p>
+                )}
+                <ul className="space-y-1 font-mono">
+                  {board.invalidFiles.map((f) => (
+                    <li key={f.path}>
+                      {f.path}: {f.error}
+                    </li>
+                  ))}
+                </ul>
+              </>
+            )}
+          </AlertDescription>
+        </Alert>
       )}
 
       {/* The lifted card's ghost: the card's own face at its own width, following the
@@ -528,9 +513,9 @@ export function TicketsPage() {
             ref={drag.ghostRef}
             aria-hidden
             style={{ width: lifted.width, transform: drag.ghostTransform() }}
-            className="pointer-events-none fixed left-0 top-0 z-drag-preview"
+            className="pointer-events-none fixed top-0 left-0 z-drag-preview"
           >
-            <div className={`${cardFrame(lifted.ticket)} rotate-1 shadow-lg ring-1 ring-accent`}>
+            <div className={cn(cardFrame(lifted.ticket), "rotate-1 shadow-lg ring-ring")}>
               {cardBody(lifted.ticket)}
             </div>
           </div>,
@@ -563,25 +548,30 @@ export function TicketsPage() {
   );
 }
 
-/** A column while the first fetch is out: the bar and header in place, two card-shaped placeholders. */
+/** A column's head: its status as a badge in the status's colour, and how many cards it holds. */
+function ColumnHeader({ status, count }: { status: OrgTicketStatus; count: number | null }) {
+  return (
+    <div className="flex items-center justify-between gap-2 px-2.5 py-2">
+      <TicketStatusBadge status={status} />
+      {count === null ? (
+        <Skeleton className="h-4 w-6" />
+      ) : (
+        <span className="text-xs text-muted-foreground tabular-nums">{count}</span>
+      )}
+    </div>
+  );
+}
+
+/** A column while the first fetch is out: the header in place, card-shaped placeholders. */
 function ColumnSkeleton({ status }: { status: OrgTicketStatus }) {
   return (
-    <div className={columnClass}>
-      <div className={`h-1 rounded-t-md ${COLUMN_BAR[status]}`} />
-      <div className="flex items-center justify-between gap-2 px-2.5 py-2">
-        <span className="text-xs font-semibold text-gray-700 dark:text-gray-200">
-          {S.company.tickets.columns[status] ?? status}
-        </span>
-        <Skeleton className="h-4 w-6 rounded-full" />
-      </div>
+    <div className={columnClass} aria-busy="true">
+      <ColumnHeader status={status} count={null} />
       <div className="flex flex-col gap-2 px-2 pb-2">
         {Array.from(
           { length: status === "proposed" || status === "in_progress" ? 2 : 1 },
           (_, i) => (
-            <div
-              key={i}
-              className="space-y-2 rounded-md border border-gray-200 bg-white p-3 dark:border-gray-800 dark:bg-gray-900"
-            >
+            <div key={i} className="space-y-2 rounded-lg bg-card p-3 ring-1 ring-foreground/10">
               <Skeleton className="h-3.5 w-4/5" />
               <Skeleton className="h-3 w-2/5" />
               <Skeleton className="h-3 w-3/5" />
@@ -662,7 +652,7 @@ function CreateTicketForm({
         priority,
         ...(due ? { due } : {}),
       });
-      toastSuccess(S.company.tickets.created);
+      toast.success(S.company.tickets.created);
       // Saved: forget the form now, not at unmount. The board opens the new ticket next, and the
       // leave guard would hold that over a form with nothing left unsaved.
       discardUnsaved(form.scope);
@@ -675,114 +665,96 @@ function CreateTicketForm({
   };
 
   return (
-    <Modal
+    <Dialog
       open
-      title={S.company.tickets.createTitle}
-      onClose={requestClose}
-      widthClass="sm:max-w-lg"
-      footer={
-        <>
-          <Button size="sm" onClick={requestClose} disabled={busy}>
-            {S.common.cancel}
-          </Button>
-          <Button
-            size="sm"
-            variant="primary"
-            disabled={busy || !valid}
-            onClick={() => void submit()}
-          >
-            {S.common.create}
-          </Button>
-        </>
-      }
+      onOpenChange={(open) => {
+        if (!open) requestClose();
+      }}
     >
-      <div className="space-y-3">
-        <Input
-          size="sm"
-          label={S.company.tickets.ticketTitle}
-          required
-          value={title}
-          autoFocus
-          onChange={(e) => form.patch({ title: e.target.value })}
-        />
-        <Input
-          size="sm"
-          label={S.company.tickets.slug}
-          value={slug}
-          info={S.company.tickets.slugHint}
-          {...(slugBroken ? { error: S.company.tickets.slugInvalid } : {})}
-          className="font-mono"
-          onChange={(e) => form.patch({ slug: e.target.value })}
-        />
-        <Textarea
-          size="sm"
-          label={S.company.tickets.goal}
-          rows={3}
-          value={goal}
-          info={S.company.tickets.goalHint}
-          onChange={(e) => form.patch({ goal: e.target.value })}
-        />
-        <Textarea
-          size="sm"
-          label={S.company.tickets.acceptance}
-          rows={3}
-          value={acceptance}
-          info={S.company.tickets.acceptanceHint}
-          onChange={(e) => form.patch({ acceptance: e.target.value })}
-        />
-        <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
-          <Select
-            size="sm"
-            label={S.company.tickets.owner}
-            value={owner}
-            onChange={(e) => form.patch({ owner: e.target.value })}
-          >
-            <option value="">{S.company.tickets.ownerSelf}</option>
-            {employees.map((e) => (
-              <option key={e.agentId} value={agentPrincipal(e.agentId)}>
-                {e.name}
-              </option>
-            ))}
-          </Select>
-          <Select
-            size="sm"
-            label={S.company.tickets.parent}
-            value={parent}
-            onChange={(e) => form.patch({ parent: e.target.value })}
-          >
-            <option value="">{S.company.tickets.noParent}</option>
-            {tickets.map((t) => (
-              <option key={t.ticketId} value={t.ticketId}>
-                {t.title}
-              </option>
-            ))}
-          </Select>
-          <div>
-            <FieldLabel>{S.company.tickets.priority}</FieldLabel>
-            <Segmented
-              options={PRIORITIES.map((p) => ({ value: p, label: p }))}
-              value={priority}
-              onChange={(next) => form.patch({ priority: next })}
-              cols={3}
+      <DialogContent className="sm:max-w-lg">
+        <DialogHeader>
+          <DialogTitle>{S.company.tickets.createTitle}</DialogTitle>
+        </DialogHeader>
+        <form
+          noValidate
+          onSubmit={(e) => {
+            e.preventDefault();
+            void submit();
+          }}
+        >
+          <FieldGroup className="gap-4">
+            <TicketTextField
+              label={S.company.tickets.ticketTitle}
+              required
+              value={title}
+              autoFocus
+              onChange={(v) => form.patch({ title: v })}
             />
-          </div>
-          <DateField
-            size="sm"
-            label={S.company.tickets.due}
-            value={due}
-            onChange={(next) => form.patch({ due: next })}
-          />
-        </div>
-        <Input
-          size="sm"
-          label={S.company.tickets.notify}
-          value={notify}
-          hint={S.company.tickets.notifyHint}
-          info={S.company.tickets.notifyInfo}
-          className="font-mono"
-          onChange={(e) => form.patch({ notify: e.target.value })}
-        />
-      </div>
-    </Modal>
+            <TicketTextField
+              label={S.company.tickets.slug}
+              value={slug}
+              info={S.company.tickets.slugHint}
+              {...(slugBroken ? { error: S.company.tickets.slugInvalid } : {})}
+              mono
+              onChange={(v) => form.patch({ slug: v })}
+            />
+            <TicketTextField
+              label={S.company.tickets.goal}
+              rows={3}
+              value={goal}
+              info={S.company.tickets.goalHint}
+              onChange={(v) => form.patch({ goal: v })}
+            />
+            <TicketTextField
+              label={S.company.tickets.acceptance}
+              rows={3}
+              value={acceptance}
+              info={S.company.tickets.acceptanceHint}
+              onChange={(v) => form.patch({ acceptance: v })}
+            />
+            <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+              <TicketSelectField
+                label={S.company.tickets.owner}
+                value={owner}
+                items={[
+                  { value: "", label: S.company.tickets.ownerSelf },
+                  ...employees.map((e) => ({ value: agentPrincipal(e.agentId), label: e.name })),
+                ]}
+                onChange={(v) => form.patch({ owner: v })}
+              />
+              <TicketSelectField
+                label={S.company.tickets.parent}
+                value={parent}
+                items={[
+                  { value: "", label: S.company.tickets.noParent },
+                  ...tickets.map((t) => ({ value: t.ticketId, label: t.title })),
+                ]}
+                onChange={(v) => form.patch({ parent: v })}
+              />
+              <PriorityField value={priority} onChange={(next) => form.patch({ priority: next })} />
+              <DueField value={due} onChange={(next) => form.patch({ due: next })} />
+            </div>
+            <TicketTextField
+              label={S.company.tickets.notify}
+              value={notify}
+              description={S.company.tickets.notifyHint}
+              info={S.company.tickets.notifyInfo}
+              mono
+              onChange={(v) => form.patch({ notify: v })}
+            />
+          </FieldGroup>
+          {/* A submit button inside the form: Enter in a one-line field creates, as Create does. */}
+          <DialogFooter className="mt-6">
+            <Button type="button" variant="outline" onClick={requestClose} disabled={busy}>
+              {S.common.cancel}
+            </Button>
+            <Button type="submit" disabled={busy || !valid}>
+              {busy && <Spinner />}
+              {S.common.create}
+            </Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
   );
 }

@@ -73,7 +73,7 @@ const ALLOWLIST: DeslopAllowlist = {
   "library/organization/src/web/company/employee-dialogs.tsx": { 24: [1, "W10"] },
   "library/organization/src/web/company/finance-page.tsx": { 24: [1, "W10"] },
   "library/organization/src/web/company/overview-page.tsx": { 24: [1, "W10"] },
-  "library/organization/src/web/company/ticket-dialog.tsx": { 24: [3, "W10"] },
+  "library/organization/src/web/company/ticket-dialog.tsx": { 24: [2, "W10"] },
   "library/machine/src/web/machine-detail-dialog.tsx": { 24: [1, "W10"] },
   "library/model/src/web/models/group-balance.tsx": { 24: [2, "W10"] },
   "library/model/src/web/models/preset-sync.tsx": { 24: [1, "W10"] },

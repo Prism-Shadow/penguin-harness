@@ -24,6 +24,7 @@ import {
 import { ProjectProvider } from "../src/state/project";
 import { ThemeProvider } from "../src/state/theme";
 import { ADMIN_ME } from "./helpers/admin-settings";
+import { topDialog } from "./helpers/agent-app";
 import { PROJECT } from "./helpers/project-settings";
 import { apiError, json, stubFetch, type FakeFetch } from "./helpers/fetch";
 
@@ -34,7 +35,6 @@ import {
   field,
   hasButton,
   mount,
-  pressEscape,
   type,
   unmountAll,
   waitFor,
@@ -188,7 +188,9 @@ describe("a ticket's sections", () => {
     await click(button(en.common.keepEditing));
     expect(field(en.company.tickets.goal).value).toBe("Ship the guide and the FAQ");
 
-    await pressEscape();
+    // The kit's dialog hears Esc where a key pressed inside it lands.
+    topDialog().dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    await waitFor(promptOpen);
     expect(promptOpen()).toBe(true);
     await click(button(en.common.discard));
     expect(dialogs()).toEqual([]);

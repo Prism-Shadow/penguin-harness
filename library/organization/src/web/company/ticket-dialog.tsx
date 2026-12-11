@@ -40,28 +40,65 @@ import type {
 } from "@prismshadow/penguin-library-organization/types";
 
 import {
+  Alert,
+  AlertDescription,
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
   Button,
-  Chevron,
-  CloseButton,
-  ConfirmModal,
+  Collapsible,
+  CollapsibleContent,
+  CollapsibleTrigger,
   CopyButton,
-  DateField,
+  DatePicker,
+  DescriptionList,
+  DescriptionListDetails,
+  DescriptionListItem,
+  DescriptionListTerm,
+  Dialog,
+  DialogClose,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+  Field,
+  FieldDescription,
+  FieldError,
+  FieldGroup,
   FieldLabel,
-  ICON_GAP,
-  ICON_SIZE,
   Input,
-  KeyValue,
-  KeyValueRow,
-  Modal,
-  Notice,
-  RuledSection,
+  Section,
+  SectionAction,
+  SectionContent,
+  SectionHeader,
+  SectionTitle,
   Segmented,
+  SegmentedItem,
   Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
   Skeleton,
-  Text,
+  Spinner,
   Textarea,
+  cn,
+  toast,
+} from "@prismshadow/penguin-kit";
+import {
+  ArrowLeftIcon,
+  ChevronRightIcon,
+  CircleAlertIcon,
+  TriangleAlertIcon,
+  XIcon,
+} from "lucide-react";
+import {
   guardLeave,
-  toastSuccess,
   useFormDraft,
   useGuardedClose,
   useUnsavedChanges,
@@ -71,7 +108,6 @@ import {
   S,
   formatDateTime,
   formatMoney,
-  toneInk,
   useAuth,
   useProject,
   useTheme,
@@ -84,8 +120,12 @@ import { useCompany } from "./company-state";
 import { PathMarkdown, PathText } from "./path-capsule";
 import {
   BlockedBadge,
+  ErrorLine,
+  Hint,
+  InfoFieldLabel,
   PrincipalChip,
   PriorityBadge,
+  QuietLine,
   TicketStatusBadge,
   TitleButton,
   principalLabel,
@@ -315,7 +355,7 @@ function TicketDialog({
     setBusy(true);
     try {
       await work();
-      if (done !== undefined) toastSuccess(done);
+      if (done !== undefined) toast.success(done);
       await load();
       onChanged();
     } catch (e) {
@@ -390,6 +430,7 @@ function TicketDialog({
       : []),
   ];
 
+
   /** A section's trailing controls: an edit button at rest, cancel / save while it is open. */
   const sectionActions = (section: Section) =>
     editing === section ? (
@@ -402,12 +443,7 @@ function TicketDialog({
         >
           {S.common.cancel}
         </Button>
-        <Button
-          size="sm"
-          variant="primary"
-          disabled={busy || !sectionDirty || !sectionValid}
-          onClick={save}
-        >
+        <Button size="sm" disabled={busy || !sectionDirty || !sectionValid} onClick={save}>
           {S.common.save}
         </Button>
       </>
@@ -426,7 +462,6 @@ function TicketDialog({
   const textSection = (section: Exclude<Section, "summary">, text: string, empty: string) =>
     editing === section ? (
       <Textarea
-        size="sm"
         rows={6}
         aria-label={S.company.tickets[section]}
         value={textDraft}
@@ -434,9 +469,9 @@ function TicketDialog({
         onChange={(e) => setTextDraft(e.target.value)}
       />
     ) : text.trim() === "" ? (
-      <p className="text-xs text-gray-400 dark:text-gray-500">{empty}</p>
+      <QuietLine>{empty}</QuietLine>
     ) : (
-      <div className="md-body text-sm leading-relaxed text-gray-800 dark:text-gray-100">
+      <div className="md-body text-sm leading-relaxed text-foreground">
         <PathMarkdown text={text} scope={{ projectId }} />
       </div>
     );
@@ -457,53 +492,71 @@ function TicketDialog({
 
   /** One field of the summary list: every row is one line tall, so labels and values line up down the column. */
   const row = (label: string, value: ReactNode) => (
-    <KeyValueRow label={label}>
-      <span className="flex min-w-0 items-center gap-1.5">{value}</span>
-    </KeyValueRow>
+    <DescriptionListItem>
+      <DescriptionListTerm>{label}</DescriptionListTerm>
+      <DescriptionListDetails>
+        <span className="flex min-w-0 items-center gap-1.5">{value}</span>
+      </DescriptionListDetails>
+    </DescriptionListItem>
   );
 
+  /** A ruled section of the body: its title, its edit controls, what it holds. */
+  const section = (title: string, actions: ReactNode, body: ReactNode) => (
+    <Section>
+      <SectionHeader>
+        <SectionTitle render={<h3 />}>{title}</SectionTitle>
+        {actions !== null && <SectionAction>{actions}</SectionAction>}
+      </SectionHeader>
+      <SectionContent>{body}</SectionContent>
+    </Section>
+  );
+
+  const overdue =
+    detail?.due !== undefined &&
+    isOverdue(detail.due, todayKey) &&
+    detail.status !== "done" &&
+    detail.status !== "rejected";
+
   return (
-    // Headerless and bare: the header below carries the back control and the priority chip
-    // beside the title, and the body owns its own scroller so the footer stays on screen.
-    <Modal
+    // The header carries the back control and the priority chip beside the title, and the body
+    // owns its own scroller so the footer stays on screen.
+    <Dialog
       open
-      title={detail?.title ?? S.company.tickets.detail}
-      onClose={requestClose}
-      headerless
-      bare
-      widthClass="sm:max-w-3xl"
+      onOpenChange={(open) => {
+        if (!open) requestClose();
+      }}
     >
-      <div className="flex max-h-[85vh] flex-col">
-        <div className="flex shrink-0 items-center gap-2 border-b border-gray-200 px-4 py-3 dark:border-gray-800">
+      <DialogContent
+        showCloseButton={false}
+        // The body scrolls on its own, so the dialog's own scroll hint stands down.
+        className="gap-0 overflow-hidden p-0 after:hidden sm:max-w-3xl"
+        aria-describedby={undefined}
+      >
+        <div className="flex shrink-0 items-center gap-2 border-b px-4 py-3">
           {canGoBack && (
             <Button size="sm" variant="ghost" onClick={() => leaveSection(onBack)}>
+              <ArrowLeftIcon />
               {S.company.tickets.back}
             </Button>
           )}
           {/* The priority sits on the title's line, one size under it: it is read with the
               title, and a chip of its own line would push the ticket's first words down. */}
-          <h2 className="flex min-w-0 flex-1 items-center gap-2 text-base font-semibold">
+          <DialogTitle className="flex min-w-0 flex-1 items-center gap-2 text-base leading-snug font-semibold">
             <span className="min-w-0 truncate">{detail?.title ?? S.company.tickets.detail}</span>
-            {detail !== null && (
-              <span className="shrink-0">
-                <PriorityBadge priority={detail.priority} />
-              </span>
-            )}
-          </h2>
-          <CloseButton onClose={requestClose} />
+            {detail !== null && <PriorityBadge priority={detail.priority} />}
+          </DialogTitle>
+          <DialogClose
+            render={<Button variant="ghost" size="icon-sm" aria-label={S.common.close} />}
+          >
+            <XIcon />
+          </DialogClose>
         </div>
 
         <div className="min-h-0 flex-1 space-y-6 overflow-y-auto px-4 py-4 sm:px-6">
           {error !== null && detail === null ? (
-            <Notice
-              tone="danger"
-              role="alert"
-              retry={{ label: S.common.retry, onClick: () => void load() }}
-            >
-              {error}
-            </Notice>
+            <ErrorLine message={error} onRetry={() => void load()} />
           ) : detail === null || !contextReady ? (
-            <div className="space-y-6">
+            <div className="space-y-6" aria-busy="true">
               <div className="flex gap-2">
                 <Skeleton className="h-5 w-14 rounded-full" />
                 <Skeleton className="h-5 w-10 rounded-full" />
@@ -516,7 +569,7 @@ function TicketDialog({
           ) : (
             <>
               {/* Identity line: status, the blocked mark, the id with its copy, the cost. */}
-              <div className="flex flex-wrap items-center gap-2 text-xs text-gray-500 dark:text-gray-400">
+              <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
                 <TicketStatusBadge status={detail.status} />
                 {blocked && (
                   <BlockedBadge
@@ -527,28 +580,34 @@ function TicketDialog({
                 <span className="inline-flex items-center gap-1 font-mono">
                   {detail.ticketId}
                   <CopyButton
-                    text={detail.ticketId}
-                    label={S.company.tickets.copyId}
-                    size="sm"
+                    value={detail.ticketId}
+                    size="icon-xs"
+                    aria-label={S.company.tickets.copyId}
                     className="shrink-0"
                   />
                 </span>
-                <span className="ml-auto tabular-nums">
+                <span className="ms-auto tabular-nums">
                   {S.company.tickets.cost}{" "}
-                  <span className="font-medium text-gray-700 dark:text-gray-200">
+                  <span className="font-medium text-foreground">
                     {formatMoney(detail.cost, currency)}
                   </span>
                   {" · "}
                   {S.company.tickets.rolledUpCost}{" "}
-                  <span className="font-medium text-gray-700 dark:text-gray-200">
+                  <span className="font-medium text-foreground">
                     {formatMoney(detail.rolledUpCost, currency)}
                   </span>
                 </span>
               </div>
-              {detail.invalid !== undefined && <Notice tone="danger">{detail.invalid}</Notice>}
+              {detail.invalid !== undefined && (
+                <Alert variant="destructive">
+                  <CircleAlertIcon />
+                  <AlertDescription>{detail.invalid}</AlertDescription>
+                </Alert>
+              )}
               {blocked && (
-                <Notice tone="attention">
-                  <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                <Alert variant="warning">
+                  <TriangleAlertIcon />
+                  <AlertDescription className="flex flex-wrap items-center gap-x-3 gap-y-1 text-foreground">
                     <span>
                       <span className="font-medium">{S.company.tickets.blockedReason}:</span>{" "}
                       <PathText text={detail.blocked ?? ""} scope={{ projectId }} />
@@ -559,87 +618,62 @@ function TicketDialog({
                         <PrincipalChip principal={detail.blockedBy} names={names} />
                       </span>
                     )}
-                  </span>
-                </Notice>
+                  </AlertDescription>
+                </Alert>
               )}
 
               {/* Summary: the header fields as a definition list, a form while editing. */}
-              <RuledSection
-                level={3}
-                title={S.company.tickets.summary}
-                actions={sectionActions("summary")}
-              >
-                {editing === "summary" && summaryDraft !== null ? (
-                  <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+              {section(
+                S.company.tickets.summary,
+                sectionActions("summary"),
+                editing === "summary" && summaryDraft !== null ? (
+                  <FieldGroup className="grid grid-cols-1 gap-4 md:grid-cols-2">
                     <div className="md:col-span-2">
-                      <Input
-                        size="sm"
+                      <TicketTextField
                         label={S.company.tickets.ticketTitle}
                         required
                         value={summaryDraft.title}
-                        onChange={(e) =>
-                          setSummaryDraft({ ...summaryDraft, title: e.target.value })
-                        }
+                        onChange={(title) => setSummaryDraft({ ...summaryDraft, title })}
                       />
                     </div>
-                    <Select
-                      size="sm"
+                    <TicketSelectField
                       label={S.company.tickets.owner}
                       value={summaryDraft.owner}
-                      onChange={(e) => setSummaryDraft({ ...summaryDraft, owner: e.target.value })}
-                    >
-                      {ownerOptions.map((o) => (
-                        <option key={o.value} value={o.value}>
-                          {o.label}
-                        </option>
-                      ))}
-                    </Select>
-                    <Select
-                      size="sm"
+                      items={ownerOptions}
+                      onChange={(owner) => setSummaryDraft({ ...summaryDraft, owner })}
+                    />
+                    <TicketSelectField
                       label={S.company.tickets.parent}
                       value={summaryDraft.parent}
-                      onChange={(e) => setSummaryDraft({ ...summaryDraft, parent: e.target.value })}
-                    >
-                      <option value="">{S.company.tickets.noParent}</option>
-                      {tickets
-                        .filter((t) => t.ticketId !== detail.ticketId)
-                        .map((t) => (
-                          <option key={t.ticketId} value={t.ticketId}>
-                            {t.title}
-                          </option>
-                        ))}
-                    </Select>
-                    <div>
-                      <FieldLabel>{S.company.tickets.priority}</FieldLabel>
-                      <Segmented
-                        options={PRIORITIES.map((p) => ({ value: p, label: p }))}
-                        value={summaryDraft.priority}
-                        onChange={(priority) => setSummaryDraft({ ...summaryDraft, priority })}
-                        cols={3}
-                      />
-                    </div>
-                    <DateField
-                      size="sm"
-                      label={S.company.tickets.due}
+                      items={[
+                        { value: "", label: S.company.tickets.noParent },
+                        ...tickets
+                          .filter((t) => t.ticketId !== detail.ticketId)
+                          .map((t) => ({ value: t.ticketId, label: t.title })),
+                      ]}
+                      onChange={(parent) => setSummaryDraft({ ...summaryDraft, parent })}
+                    />
+                    <PriorityField
+                      value={summaryDraft.priority}
+                      onChange={(priority) => setSummaryDraft({ ...summaryDraft, priority })}
+                    />
+                    <DueField
                       value={summaryDraft.due}
                       onChange={(due) => setSummaryDraft({ ...summaryDraft, due })}
                     />
                     <div className="md:col-span-2">
-                      <Input
-                        size="sm"
+                      <TicketTextField
                         label={S.company.tickets.notify}
                         value={summaryDraft.notify}
-                        hint={S.company.tickets.notifyHint}
+                        description={S.company.tickets.notifyHint}
                         info={S.company.tickets.notifyInfo}
-                        className="font-mono"
-                        onChange={(e) =>
-                          setSummaryDraft({ ...summaryDraft, notify: e.target.value })
-                        }
+                        mono
+                        onChange={(notify) => setSummaryDraft({ ...summaryDraft, notify })}
                       />
                     </div>
-                  </div>
+                  </FieldGroup>
                 ) : (
-                  <KeyValue>
+                  <DescriptionList>
                     {row(
                       S.company.tickets.owner,
                       <PrincipalChip principal={detail.owner} names={names} />,
@@ -655,15 +689,13 @@ function TicketDialog({
                           {titles.get(detail.parent) ?? detail.parent}
                         </TitleButton>
                       ) : (
-                        <span className="text-gray-400 dark:text-gray-500">
-                          {S.company.tickets.noParent}
-                        </span>
+                        <span className="text-muted-foreground">{S.company.tickets.noParent}</span>
                       ),
                     )}
                     {row(
                       S.company.tickets.notify,
                       detail.notify.length === 0 ? (
-                        <span className="text-gray-400 dark:text-gray-500">{S.common.none}</span>
+                        <span className="text-muted-foreground">{S.common.none}</span>
                       ) : (
                         <span className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
                           {detail.notify.map((p) => (
@@ -676,24 +708,13 @@ function TicketDialog({
                       S.company.tickets.due,
                       detail.due !== undefined ? (
                         <span
-                          className={`font-mono tabular-nums ${
-                            isOverdue(detail.due, todayKey) &&
-                            detail.status !== "done" &&
-                            detail.status !== "rejected"
-                              ? toneInk.danger
-                              : ""
-                          }`}
+                          className={cn("font-mono tabular-nums", overdue && "text-destructive")}
                         >
                           {detail.due}
-                          {isOverdue(detail.due, todayKey) &&
-                            detail.status !== "done" &&
-                            detail.status !== "rejected" &&
-                            ` · ${S.company.tickets.overdue}`}
+                          {overdue && ` · ${S.company.tickets.overdue}`}
                         </span>
                       ) : (
-                        <span className="text-gray-400 dark:text-gray-500">
-                          {S.company.tickets.noDue}
-                        </span>
+                        <span className="text-muted-foreground">{S.company.tickets.noDue}</span>
                       ),
                     )}
                     {created !== null &&
@@ -701,51 +722,43 @@ function TicketDialog({
                         S.common.created,
                         <span className="font-mono tabular-nums">{created}</span>,
                       )}
-                  </KeyValue>
-                )}
-              </RuledSection>
+                  </DescriptionList>
+                ),
+              )}
 
-              <RuledSection
-                level={3}
-                title={S.company.tickets.goal}
-                actions={sectionActions("goal")}
-              >
-                {textSection("goal", detail.goal, S.company.tickets.noGoal)}
-              </RuledSection>
+              {section(
+                S.company.tickets.goal,
+                sectionActions("goal"),
+                textSection("goal", detail.goal, S.company.tickets.noGoal),
+              )}
 
-              <RuledSection
-                level={3}
-                title={S.company.tickets.acceptance}
-                actions={sectionActions("acceptance")}
-              >
-                {textSection(
-                  "acceptance",
-                  detail.acceptanceCriteria,
-                  S.company.tickets.noAcceptance,
-                )}
-              </RuledSection>
+              {section(
+                S.company.tickets.acceptance,
+                sectionActions("acceptance"),
+                textSection("acceptance", detail.acceptanceCriteria, S.company.tickets.noAcceptance),
+              )}
 
               {/* Progress: the sentences as written, oldest first, plus the one-line append.
                   Who wrote one and when is a history entry, not a chip on the sentence; the
                   bullets are md-compact so a one-line note reads as a line, not a paragraph. */}
-              <RuledSection level={3} title={S.company.tickets.progress}>
-                {detail.progress.length === 0 ? (
-                  <p className="text-xs text-gray-400 dark:text-gray-500">
-                    {S.company.tickets.progressEmpty}
-                  </p>
-                ) : (
-                  <ul className="md-body md-compact list-disc pl-5 text-sm text-gray-800 marker:text-gray-400 dark:text-gray-100 dark:marker:text-gray-500">
-                    {detail.progress.map((p, i) => (
-                      <li key={`${i}-${p}`}>
-                        <PathMarkdown text={p} scope={{ projectId }} />
-                      </li>
-                    ))}
-                  </ul>
-                )}
-                <div className="mt-3 flex items-center gap-2">
-                  <div className="min-w-0 flex-1">
+              {section(
+                S.company.tickets.progress,
+                null,
+                <>
+                  {detail.progress.length === 0 ? (
+                    <QuietLine>{S.company.tickets.progressEmpty}</QuietLine>
+                  ) : (
+                    <ul className="md-body md-compact list-disc ps-5 text-sm text-foreground marker:text-muted-foreground">
+                      {detail.progress.map((p, i) => (
+                        <li key={`${i}-${p}`}>
+                          <PathMarkdown text={p} scope={{ projectId }} />
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                  <div className="mt-3 flex items-center gap-2">
                     <Input
-                      size="sm"
+                      className="min-w-0 flex-1"
                       aria-label={S.company.tickets.addProgress}
                       placeholder={S.company.tickets.progressPlaceholder}
                       value={progressText}
@@ -754,20 +767,22 @@ function TicketDialog({
                         if (e.key === "Enter" && !e.nativeEvent.isComposing) addProgress();
                       }}
                     />
+                    <Button
+                      variant="outline"
+                      disabled={busy || !progressText.trim()}
+                      onClick={addProgress}
+                    >
+                      {S.company.tickets.addProgress}
+                    </Button>
                   </div>
-                  <Button size="sm" disabled={busy || !progressText.trim()} onClick={addProgress}>
-                    {S.company.tickets.addProgress}
-                  </Button>
-                </div>
-              </RuledSection>
+                </>,
+              )}
 
-              <RuledSection
-                level={3}
-                title={S.company.tickets.result}
-                actions={sectionActions("result")}
-              >
-                {textSection("result", detail.result, S.company.tickets.noResult)}
-              </RuledSection>
+              {section(
+                S.company.tickets.result,
+                sectionActions("result"),
+                textSection("result", detail.result, S.company.tickets.noResult),
+              )}
 
               {/* The child tickets, folded: a plain list, each opened by clicking its title. */}
               <Fold
@@ -779,9 +794,7 @@ function TicketDialog({
                 }
               >
                 {children.length === 0 ? (
-                  <p className="text-xs text-gray-400 dark:text-gray-500">
-                    {S.company.tickets.childrenEmpty}
-                  </p>
+                  <QuietLine>{S.company.tickets.childrenEmpty}</QuietLine>
                 ) : (
                   <ul className="space-y-1">
                     {children.map((c) => (
@@ -797,17 +810,16 @@ function TicketDialog({
                         </span>
                         {"status" in c && <TicketStatusBadge status={c.status} />}
                         {"owner" in c && (
-                          <span className="shrink-0 text-xs text-gray-600 dark:text-gray-300">
+                          <span className="shrink-0 text-xs text-muted-foreground">
                             <PrincipalChip principal={c.owner} names={names} />
                           </span>
                         )}
                         {"cost" in c && (
-                          <span
-                            className="shrink-0 font-mono text-xs tabular-nums text-gray-400 dark:text-gray-500"
-                            data-tooltip={S.company.tickets.cost}
-                          >
-                            {formatMoney(c.cost, currency)}
-                          </span>
+                          <Hint label={S.company.tickets.cost}>
+                            <span className="shrink-0 font-mono text-xs tabular-nums text-muted-foreground">
+                              {formatMoney(c.cost, currency)}
+                            </span>
+                          </Hint>
                         )}
                       </li>
                     ))}
@@ -827,7 +839,7 @@ function TicketDialog({
                 }
               >
                 {detail.sessionItems.length === 0 ? (
-                  <p className="text-xs text-gray-400 dark:text-gray-500">{S.common.none}</p>
+                  <QuietLine>{S.common.none}</QuietLine>
                 ) : (
                   <ul className="space-y-1">
                     {detail.sessionItems.map((s) => (
@@ -839,17 +851,15 @@ function TicketDialog({
                             // was deleted, say): the server answers it with no Agent, and
                             // there is nothing to open, so it is plain text and never
                             // becomes a Temporary entry.
-                            <span
-                              className="truncate text-gray-400 dark:text-gray-500"
-                              data-tooltip={titledHint(s.title, s.sessionId)}
-                              data-tooltip-content="text"
-                            >
-                              {s.title ?? s.sessionId}
-                            </span>
+                            <Hint label={titledHint(s.title, s.sessionId)}>
+                              <span className="truncate text-muted-foreground">
+                                {s.title ?? s.sessionId}
+                              </span>
+                            </Hint>
                           ) : (
                             <TitleButton
                               hint={titledHint(s.title, s.sessionId)}
-                              className="truncate text-gray-600 hover:text-gray-900 dark:text-gray-300 dark:hover:text-gray-100"
+                              className="truncate text-muted-foreground hover:text-foreground"
                               onClick={() => leaveSection(() => openSession(s))}
                             >
                               {s.title ?? s.sessionId}
@@ -857,7 +867,7 @@ function TicketDialog({
                           )}
                         </span>
                         {s.lastActiveAt !== undefined && (
-                          <span className="shrink-0 font-mono text-xs tabular-nums text-gray-400 dark:text-gray-500">
+                          <span className="shrink-0 font-mono text-xs tabular-nums text-muted-foreground">
                             {formatDateTime(s.lastActiveAt)}
                           </span>
                         )}
@@ -873,9 +883,7 @@ function TicketDialog({
                 summary={history.length === 0 ? S.common.none : `${history.length}`}
               >
                 {history.length === 0 ? (
-                  <p className="text-xs text-gray-400 dark:text-gray-500">
-                    {S.company.tickets.historyEmpty}
-                  </p>
+                  <QuietLine>{S.company.tickets.historyEmpty}</QuietLine>
                 ) : (
                   <ol className="space-y-1.5 text-xs">
                     {history.map((h) => {
@@ -885,30 +893,28 @@ function TicketDialog({
                         ...(h.at === ""
                           ? []
                           : [
-                              <span
-                                key="at"
-                                className="shrink-0 font-mono tabular-nums text-gray-400 dark:text-gray-500"
-                                data-tooltip={h.at}
-                              >
-                                {formatDateTime(h.at)}
-                              </span>,
+                              <Hint key="at" label={h.at}>
+                                <span className="shrink-0 font-mono tabular-nums text-muted-foreground">
+                                  {formatDateTime(h.at)}
+                                </span>
+                              </Hint>,
                             ]),
-                        <span key="by" className="text-gray-700 dark:text-gray-200">
+                        <span key="by" className="text-foreground">
                           {historyPrincipal(h.by)}
                         </span>,
-                        <span key="action" className="text-gray-500 dark:text-gray-400">
+                        <span key="action" className="text-muted-foreground">
                           {S.company.tickets.historyActions[h.action] ?? h.action}
                         </span>,
                       ];
                       return (
                         <li
                           key={h.key}
-                          className="flex flex-wrap items-baseline gap-x-1.5 gap-y-1 text-gray-600 dark:text-gray-300"
+                          className="flex flex-wrap items-baseline gap-x-1.5 gap-y-1 text-muted-foreground"
                         >
                           {parts.map((part, i) => (
                             <Fragment key={i}>
                               {i > 0 && (
-                                <span aria-hidden className="text-gray-300 dark:text-gray-600">
+                                <span aria-hidden className="text-muted-foreground/60">
                                   ·
                                 </span>
                               )}
@@ -927,35 +933,37 @@ function TicketDialog({
 
         {/* Footer: block / unblock on the left, the move on the right. */}
         {detail !== null && (
-          <div className="flex shrink-0 flex-wrap items-center gap-2 border-t border-gray-200 px-4 py-3 dark:border-gray-800">
+          <div className="flex shrink-0 flex-wrap items-center gap-2 border-t bg-muted/50 px-4 py-3">
             {blocked ? (
-              <Button size="sm" disabled={busy} onClick={() => setConfirmUnblock(true)}>
+              <Button variant="outline" disabled={busy} onClick={() => setConfirmUnblock(true)}>
                 {S.company.tickets.unblock}
               </Button>
             ) : (
-              <Button size="sm" disabled={busy} onClick={() => setBlockOpen(true)}>
+              <Button variant="outline" disabled={busy} onClick={() => setBlockOpen(true)}>
                 {S.company.tickets.block}
               </Button>
             )}
-            <div className="ml-auto flex items-center gap-2">
-              <div className="w-36">
-                <Select
-                  size="sm"
-                  aria-label={S.company.tickets.moveTitle}
-                  value={moveTarget}
-                  onChange={(e) => setMoveTarget(e.target.value)}
-                >
-                  <option value="">{S.company.tickets.moveTo}</option>
+            <div className="ms-auto flex items-center gap-2">
+              <Select
+                items={TICKET_COLUMNS.filter((s) => s !== detail.status).map((s) => ({
+                  value: s,
+                  label: S.company.tickets.columns[s] ?? s,
+                }))}
+                value={moveTarget === "" ? null : moveTarget}
+                onValueChange={(v) => setMoveTarget(typeof v === "string" ? v : "")}
+              >
+                <SelectTrigger className="w-36" aria-label={S.company.tickets.moveTitle}>
+                  <SelectValue placeholder={S.company.tickets.moveTo} />
+                </SelectTrigger>
+                <SelectContent>
                   {TICKET_COLUMNS.filter((s) => s !== detail.status).map((s) => (
-                    <option key={s} value={s}>
+                    <SelectItem key={s} value={s}>
                       {S.company.tickets.columns[s] ?? s}
-                    </option>
+                    </SelectItem>
                   ))}
-                </Select>
-              </div>
+                </SelectContent>
+              </Select>
               <Button
-                size="sm"
-                variant="primary"
                 disabled={busy || moveTarget === ""}
                 onClick={() => {
                   const to = TICKET_COLUMNS.find((s) => s === moveTarget);
@@ -967,49 +975,212 @@ function TicketDialog({
             </div>
           </div>
         )}
-      </div>
 
-      <MoveTicketConfirm
-        move={
-          detail === null || pendingMove === null ? null : { title: detail.title, to: pendingMove }
-        }
-        busy={busy}
-        onClose={() => (busy ? undefined : setPendingMove(null))}
-        onConfirm={commitMove}
-      />
-      <ConfirmModal
-        open={confirmUnblock}
-        title={S.company.tickets.unblock}
-        tone="primary"
-        confirmLabel={S.common.confirm}
-        cancelLabel={S.common.cancel}
-        busy={busy}
-        onClose={() => (busy ? undefined : setConfirmUnblock(false))}
-        onConfirm={() => {
-          if (detail === null) return;
-          setConfirmUnblock(false);
-          void run(async () => {
-            await api.unblockOrgTicket(projectId, orgId, detail.ticketId);
-          });
+        <MoveTicketConfirm
+          move={
+            detail === null || pendingMove === null ? null : { title: detail.title, to: pendingMove }
+          }
+          busy={busy}
+          onClose={() => (busy ? undefined : setPendingMove(null))}
+          onConfirm={commitMove}
+        />
+        <AlertDialog
+          open={confirmUnblock}
+          onOpenChange={(open) => {
+            if (!open && !busy) setConfirmUnblock(false);
+          }}
+        >
+          <AlertDialogContent>
+            <AlertDialogHeader>
+              <AlertDialogTitle>{S.company.tickets.unblock}</AlertDialogTitle>
+              <AlertDialogDescription>
+                {S.company.tickets.unblockConfirm(detail?.title ?? "")}
+              </AlertDialogDescription>
+            </AlertDialogHeader>
+            <AlertDialogFooter>
+              <AlertDialogCancel disabled={busy}>{S.common.cancel}</AlertDialogCancel>
+              <AlertDialogAction
+                disabled={busy}
+                onClick={() => {
+                  if (detail === null) return;
+                  setConfirmUnblock(false);
+                  void run(async () => {
+                    await api.unblockOrgTicket(projectId, orgId, detail.ticketId);
+                  });
+                }}
+              >
+                {S.common.confirm}
+              </AlertDialogAction>
+            </AlertDialogFooter>
+          </AlertDialogContent>
+        </AlertDialog>
+        {blockOpen && detail !== null && (
+          <BlockTicketDialog
+            busy={busy}
+            onClose={() => setBlockOpen(false)}
+            onBlock={(body) => {
+              setBlockOpen(false);
+              void run(async () => {
+                await api.blockOrgTicket(projectId, orgId, detail.ticketId, body);
+              });
+            }}
+          />
+        )}
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+/**
+ * A ticket form's text box: its label (with the "?" beside it when there is more to say), the
+ * box, the line under it, and the error that replaces that line as it is typed. Exported for the
+ * board's create form, which asks the same questions.
+ */
+export function TicketTextField({
+  label,
+  value,
+  onChange,
+  required = false,
+  info,
+  description,
+  error,
+  mono = false,
+  rows,
+  autoFocus = false,
+}: {
+  label: string;
+  value: string;
+  onChange: (value: string) => void;
+  required?: boolean;
+  info?: ReactNode;
+  description?: ReactNode;
+  error?: string;
+  mono?: boolean;
+  /** A multi-line box of this many rows. */
+  rows?: number;
+  autoFocus?: boolean;
+}) {
+  const id = useId();
+  const noteId = `${id}-note`;
+  const invalid = error !== undefined;
+  const control = {
+    id,
+    value,
+    autoFocus,
+    required,
+    "aria-invalid": invalid || undefined,
+    ...(invalid || description !== undefined ? { "aria-describedby": noteId } : {}),
+    className: cn(mono && "font-mono"),
+  };
+  return (
+    <Field data-invalid={invalid || undefined}>
+      {info !== undefined ? (
+        <InfoFieldLabel label={label} info={info} required={required} htmlFor={id} />
+      ) : (
+        <FieldLabel htmlFor={id}>
+          {label}
+          {required && (
+            <span aria-hidden className="text-destructive">
+              *
+            </span>
+          )}
+        </FieldLabel>
+      )}
+      {rows !== undefined ? (
+        <Textarea {...control} rows={rows} onChange={(e) => onChange(e.target.value)} />
+      ) : (
+        <Input {...control} autoComplete="off" onChange={(e) => onChange(e.target.value)} />
+      )}
+      {invalid ? (
+        <FieldError id={noteId}>{error}</FieldError>
+      ) : (
+        description !== undefined && (
+          <FieldDescription id={noteId}>{description}</FieldDescription>
+        )
+      )}
+    </Field>
+  );
+}
+
+/** A ticket form's pick-one list (owner, parent). "" is a real choice here: yourself, no parent. */
+export function TicketSelectField({
+  label,
+  value,
+  items,
+  onChange,
+}: {
+  label: string;
+  value: string;
+  items: ReadonlyArray<{ value: string; label: string }>;
+  onChange: (value: string) => void;
+}) {
+  const id = useId();
+  // The kit's Select holds null for "nothing chosen"; "" is mapped to it and back.
+  const options = items.map((i) => ({ value: i.value === "" ? null : i.value, label: i.label }));
+  return (
+    <Field>
+      <FieldLabel htmlFor={id}>{label}</FieldLabel>
+      <Select
+        items={options}
+        value={value === "" ? null : value}
+        onValueChange={(v) => onChange(typeof v === "string" ? v : "")}
+      >
+        <SelectTrigger id={id} className="w-full">
+          <SelectValue />
+        </SelectTrigger>
+        <SelectContent>
+          {options.map((o) => (
+            <SelectItem key={o.value ?? ""} value={o.value}>
+              {o.label}
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
+    </Field>
+  );
+}
+
+/** The priority, P0 to P2, as one three-way control. */
+export function PriorityField({
+  value,
+  onChange,
+}: {
+  value: OrgTicketPriority;
+  onChange: (value: OrgTicketPriority) => void;
+}) {
+  const id = useId();
+  return (
+    <Field>
+      <FieldLabel id={id}>
+        {S.company.tickets.priority}
+      </FieldLabel>
+      <Segmented
+        aria-labelledby={id}
+        className="w-full"
+        value={value}
+        onValueChange={(next) => {
+          const p = PRIORITIES.find((x) => x === next);
+          if (p !== undefined) onChange(p);
         }}
       >
-        <p className="text-sm text-gray-600 dark:text-gray-300">
-          {S.company.tickets.unblockConfirm(detail?.title ?? "")}
-        </p>
-      </ConfirmModal>
-      {blockOpen && detail !== null && (
-        <BlockTicketDialog
-          busy={busy}
-          onClose={() => setBlockOpen(false)}
-          onBlock={(body) => {
-            setBlockOpen(false);
-            void run(async () => {
-              await api.blockOrgTicket(projectId, orgId, detail.ticketId, body);
-            });
-          }}
-        />
-      )}
-    </Modal>
+        {PRIORITIES.map((p) => (
+          <SegmentedItem key={p} value={p}>
+            {p}
+          </SegmentedItem>
+        ))}
+      </Segmented>
+    </Field>
+  );
+}
+
+/** The due date, `YYYY-MM-DD` or "" for none, on the kit's date picker. */
+export function DueField({ value, onChange }: { value: string; onChange: (value: string) => void }) {
+  const id = useId();
+  return (
+    <Field>
+      <FieldLabel htmlFor={id}>{S.company.tickets.due}</FieldLabel>
+      <DatePicker id={id} className="w-full" value={value} onValueChange={onChange} />
+    </Field>
   );
 }
 
@@ -1029,49 +1200,58 @@ function BlockTicketDialog({
   const form = useFormDraft({ reason: "", by: "" });
   const { reason, by } = form.draft;
   const requestClose = useGuardedClose(onClose, form.scope, { locked: busy });
+  const valid = reason.trim() !== "";
+  const submit = () => {
+    if (busy || !valid) return;
+    onBlock({ reason: reason.trim(), ...(by.trim() ? { by: by.trim() } : {}) });
+  };
   return (
-    <Modal
+    <Dialog
       open
-      title={S.company.tickets.blockTitle}
-      onClose={requestClose}
-      footer={
-        <>
-          <Button size="sm" onClick={requestClose} disabled={busy}>
-            {S.common.cancel}
-          </Button>
-          <Button
-            size="sm"
-            variant="primary"
-            disabled={busy || !reason.trim()}
-            onClick={() =>
-              onBlock({ reason: reason.trim(), ...(by.trim() ? { by: by.trim() } : {}) })
-            }
-          >
-            {S.company.tickets.block}
-          </Button>
-        </>
-      }
+      onOpenChange={(open) => {
+        if (!open) requestClose();
+      }}
     >
-      <div className="space-y-3">
-        <Input
-          size="sm"
-          label={S.company.tickets.blockedReason}
-          required
-          value={reason}
-          info={S.company.tickets.blockReasonHint}
-          autoFocus
-          onChange={(e) => form.patch({ reason: e.target.value })}
-        />
-        <Input
-          size="sm"
-          label={S.company.tickets.blockedBy}
-          value={by}
-          info={S.company.tickets.blockByHint}
-          className="font-mono"
-          onChange={(e) => form.patch({ by: e.target.value })}
-        />
-      </div>
-    </Modal>
+      <DialogContent className="sm:max-w-md">
+        <DialogHeader>
+          <DialogTitle>{S.company.tickets.blockTitle}</DialogTitle>
+        </DialogHeader>
+        <form
+          noValidate
+          onSubmit={(e) => {
+            e.preventDefault();
+            submit();
+          }}
+        >
+          <FieldGroup className="gap-4">
+            <TicketTextField
+              label={S.company.tickets.blockedReason}
+              required
+              value={reason}
+              info={S.company.tickets.blockReasonHint}
+              autoFocus
+              onChange={(v) => form.patch({ reason: v })}
+            />
+            <TicketTextField
+              label={S.company.tickets.blockedBy}
+              value={by}
+              info={S.company.tickets.blockByHint}
+              mono
+              onChange={(v) => form.patch({ by: v })}
+            />
+          </FieldGroup>
+          <DialogFooter className="mt-6">
+            <Button type="button" variant="outline" onClick={requestClose} disabled={busy}>
+              {S.common.cancel}
+            </Button>
+            <Button type="submit" disabled={busy || !valid}>
+              {busy && <Spinner />}
+              {S.company.tickets.block}
+            </Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
   );
 }
 
@@ -1104,49 +1284,55 @@ export function MoveTicketConfirm({
   }, [movedTitle, movedTo]);
   const needsReason = move !== null && moveNeedsReason(move.to);
   return (
-    <ConfirmModal
+    <AlertDialog
       open={move !== null}
-      title={S.company.tickets.moveTitle}
-      tone={move?.to === "rejected" ? "danger" : "primary"}
-      confirmLabel={S.common.confirm}
-      cancelLabel={S.common.cancel}
-      confirmDisabled={needsReason && reason.trim() === ""}
-      busy={busy}
-      onClose={onClose}
-      onConfirm={() => onConfirm(reason)}
+      onOpenChange={(open) => {
+        if (!open) onClose();
+      }}
     >
-      <div className="space-y-2">
-        <p className="text-sm text-gray-600 dark:text-gray-300">
-          {move !== null
-            ? S.company.tickets.moveConfirm(
-                move.title,
-                S.company.tickets.columns[move.to] ?? move.to,
-              )
-            : ""}
-        </p>
+      <AlertDialogContent>
+        <AlertDialogHeader>
+          <AlertDialogTitle>{S.company.tickets.moveTitle}</AlertDialogTitle>
+          <AlertDialogDescription>
+            {move !== null
+              ? S.company.tickets.moveConfirm(
+                  move.title,
+                  S.company.tickets.columns[move.to] ?? move.to,
+                )
+              : ""}
+          </AlertDialogDescription>
+        </AlertDialogHeader>
         {needsReason && (
-          <Input
-            size="sm"
+          <TicketTextField
             label={S.company.tickets.rejectReason}
             required
             value={reason}
             info={S.company.tickets.rejectReasonHint}
             autoFocus
-            onChange={(e) => setReason(e.target.value)}
+            onChange={setReason}
           />
         )}
-      </div>
-    </ConfirmModal>
+        <AlertDialogFooter>
+          <AlertDialogCancel disabled={busy}>{S.common.cancel}</AlertDialogCancel>
+          <AlertDialogAction
+            variant={move?.to === "rejected" ? "destructive" : "default"}
+            disabled={busy || (needsReason && reason.trim() === "")}
+            onClick={() => onConfirm(reason)}
+          >
+            {busy && <Spinner />}
+            {S.common.confirm}
+          </AlertDialogAction>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
   );
 }
 
 /**
- * A section of the dialog that is folded on every visit: the ruled header of a `RuledSection`
- * with the app's one collapse chevron in front of it, and what it holds after it — a count,
- * a count and a cost — so a reader decides from the closed row whether to open it. The panel
- * stays in the DOM and is `hidden` while collapsed — the WAI-ARIA disclosure pattern, so
- * `aria-controls` always resolves — and nothing is persisted: what hangs off a ticket is
- * looked up, not tracked.
+ * A section of the dialog that is folded on every visit: a ruled header with the collapse
+ * chevron in front of it, and what it holds after it — a count, a count and a cost — so a
+ * reader decides from the closed row whether to open it. Nothing is persisted: what hangs off a
+ * ticket is looked up, not tracked.
  */
 function Fold({
   title,
@@ -1159,30 +1345,17 @@ function Fold({
   children: ReactNode;
 }) {
   const [open, setOpen] = useState(false);
-  const panelId = useId();
   return (
-    <section className="min-w-0">
-      <button
-        type="button"
-        aria-expanded={open}
-        aria-controls={panelId}
-        onClick={() => setOpen((v) => !v)}
-        className={`group/fold flex w-full items-center ${ICON_GAP.row} border-b border-gray-200 pb-2 text-left text-xs text-gray-500 transition-colors duration-150 hover:text-gray-800 dark:border-gray-800 dark:text-gray-400 dark:hover:text-gray-200`}
-      >
-        <Chevron open={open} size={ICON_SIZE.chevronDense} />
-        {/* The title is a group label, like the ruled sections' above it. */}
-        <Text
-          variant="eyebrow"
-          as="span"
-          className="min-w-0 truncate transition-colors duration-150 group-hover/fold:text-fg"
-        >
-          {title}
-        </Text>
-        <span className="min-w-0 truncate text-gray-400 dark:text-gray-500">· {summary}</span>
-      </button>
-      <div id={panelId} hidden={!open} className="mt-3 space-y-4">
-        {children}
-      </div>
-    </section>
+    <Collapsible open={open} onOpenChange={setOpen} render={<section className="min-w-0" />}>
+      <CollapsibleTrigger className="group/fold flex w-full items-center gap-1.5 border-b pb-2 text-start text-xs text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring">
+        <ChevronRightIcon
+          aria-hidden
+          className={cn("size-3.5 shrink-0 motion-chevron", open && "rotate-90")}
+        />
+        <span className="min-w-0 truncate text-sm font-semibold text-foreground">{title}</span>
+        <span className="min-w-0 truncate">{summary}</span>
+      </CollapsibleTrigger>
+      <CollapsibleContent className="mt-3 space-y-4">{children}</CollapsibleContent>
+    </Collapsible>
   );
 }
