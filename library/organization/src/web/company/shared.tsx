@@ -22,7 +22,6 @@ import {
   FieldError,
   FieldLabel,
   Input,
-  InfoPopover,
   StatusDot,
   Tooltip,
   TooltipContent,
@@ -63,7 +62,7 @@ export const channelIcon = (channelId: string): LucideIcon =>
   isAllHands(channelId) ? UsersIcon : HashIcon;
 
 /** A badge's look, by what the state means (the kit's Badge variants). */
-export type BadgeVariant = "secondary" | "outline" | "success" | "warning" | "destructive" | "info";
+type BadgeVariant = "secondary" | "outline" | "success" | "warning" | "destructive" | "info";
 
 /**
  * A hint on a control whose words are not on screen (an icon-only button, a mark, a cut line):
@@ -84,26 +83,6 @@ export function Hint({
       <TooltipTrigger render={children} />
       <TooltipContent {...(side !== undefined ? { side } : {})}>{label}</TooltipContent>
     </Tooltip>
-  );
-}
-
-/**
- * The circled "?" beside a title or a total: the kit's InfoPopover, named after what it is about
- * ("More info: <label>").
- */
-export function InfoHint({
-  label,
-  children,
-  className,
-}: {
-  label: string;
-  children: ReactNode;
-  className?: string;
-}) {
-  return (
-    <InfoPopover subject={label} {...(className !== undefined ? { className } : {})}>
-      {children}
-    </InfoPopover>
   );
 }
 
@@ -257,7 +236,7 @@ export function spendLabel(cost: number, currency: Currency, budget?: number, ra
 }
 
 /** The unit that follows a budget box: the currency the reader picked, and the period ("$ / month"). */
-export function MoneyPerMonthUnit({ currency }: { currency: Currency }) {
+function MoneyPerMonthUnit({ currency }: { currency: Currency }) {
   return (
     <span className="shrink-0 whitespace-nowrap text-xs text-muted-foreground">
       {unitLabel(currency, S)}
@@ -413,7 +392,7 @@ export function principalLabel(principal: string, names: ReadonlyMap<string, str
 }
 
 /** A person's initial disc, the size of an employee's tile beside it. */
-export function PersonInitial({
+function PersonInitial({
   name,
   size = 14,
   className,

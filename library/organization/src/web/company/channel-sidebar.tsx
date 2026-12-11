@@ -56,7 +56,7 @@ import { channelLabel, groupChannels, isAllHands } from "./channel-list";
 import { SidebarGlyph } from "./sidebar-glyph";
 
 /** A channel's mark in the sidebar: the hash, or two people for the all-hands channel. */
-export const sidebarChannelGlyph = (channelId: string): KubaiIconComponent =>
+const sidebarChannelGlyph = (channelId: string): KubaiIconComponent =>
   isAllHands(channelId) ? UsersIcon : HashIcon;
 
 /** What a row's badges add to its name for a reader who cannot see them. */
@@ -344,7 +344,7 @@ export function ChannelSidebar({
  * collapsed, and "something is waiting" without "how much" sends the reader back to expanding
  * it just to look. A mention takes the warning hue; the entry's name says it in words.
  */
-export function RailCount({ count, mention }: { count: number; mention: boolean }) {
+function RailCount({ count, mention }: { count: number; mention: boolean }) {
   return (
     <span
       aria-hidden

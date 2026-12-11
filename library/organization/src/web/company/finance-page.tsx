@@ -29,7 +29,6 @@ import {
   Badge,
   Button,
   Card,
-  CardAction,
   CardContent,
   CardDescription,
   CardHeader,
@@ -174,12 +173,10 @@ function FinanceCard({
   return (
     <Card className={className}>
       <CardHeader>
-        <CardTitle role="heading" aria-level={2}>{title}</CardTitle>
-        {info !== undefined && (
-          <CardAction>
-            <InfoPopover subject={title}>{info}</InfoPopover>
-          </CardAction>
-        )}
+        <CardTitle role="heading" aria-level={2} className="flex items-center gap-1.5">
+          {title}
+          {info !== undefined && <InfoPopover subject={title}>{info}</InfoPopover>}
+        </CardTitle>
       </CardHeader>
       <CardContent>{children}</CardContent>
     </Card>
@@ -576,10 +573,10 @@ export function FinancePage() {
 
         <Card>
           <CardHeader>
-            <CardTitle role="heading" aria-level={2}>{S.company.finance.trend}</CardTitle>
-            <CardAction>
+            <CardTitle role="heading" aria-level={2} className="flex items-center gap-1.5">
+              {S.company.finance.trend}
               <InfoPopover subject={S.company.finance.trend}>{S.company.finance.trendInfo}</InfoPopover>
-            </CardAction>
+            </CardTitle>
           </CardHeader>
           <CardContent>
             {series.length === 0 ? (

@@ -445,9 +445,9 @@ export function OverviewPage() {
       <PageHeader className="mb-6 gap-3">
         <PageHeaderContent>
           <PageHeaderTitle className="gap-2">
-            <span className="min-w-0 wrap-break-word">{detail.name}</span>
-            <OrgStatusPill org={detail} />
+            {detail.name}
             <InfoPopover subject={S.nav.org.overview}>{info}</InfoPopover>
+            <OrgStatusPill org={detail} />
           </PageHeaderTitle>
           <PageHeaderDescription>
             <MetaLine>
