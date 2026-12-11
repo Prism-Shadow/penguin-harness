@@ -998,7 +998,7 @@ function ReaderText({
         className,
       )}
     >
-      <Markdown>{text}</Markdown>
+      <Markdown size="sm">{text}</Markdown>
     </div>
   );
 }
@@ -1112,7 +1112,7 @@ export function PluginDetailModal({
       <DialogContent
         showCloseButton={false}
         initialFocus={closeRef}
-        className="h-dvh max-h-dvh max-w-none gap-0 overflow-hidden rounded-none p-0 sm:h-[min(54rem,calc(100dvh-4rem))] sm:max-w-5xl sm:rounded-xl"
+        className="h-dvh max-h-dvh max-w-none gap-0 overflow-hidden rounded-none p-0 after:hidden sm:h-[min(54rem,calc(100dvh-4rem))] sm:max-w-5xl sm:rounded-xl"
       >
         <DialogTitle className="sr-only">{rowTitle(row, locale)}</DialogTitle>
         {/* On a phone the cover leads, so the scroller starts below the cross. */}
