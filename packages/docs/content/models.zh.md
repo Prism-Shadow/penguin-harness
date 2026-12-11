@@ -591,7 +591,7 @@ Google、Penguin Go 和 OpenRouter 分组均预置了 Gemini 4 Argon，支持图
 
 Google 分组以 `gemini-4-neon`、OpenRouter 分组以 `google/gemini-4-neon` 预置了 Gemini 4 Neon，支持图像输入，上下文窗口为 1,048,576 Token。两者记录的牌价均为每百万 Token 输入 3 美元、输出 15 美元、缓存命中 0.15 美元，没有促销。
 
-OpenAI 分组以 `gpt-6.3-astra`、OpenRouter 分组以 `openai/gpt-6.3-astra` 预置了 GPT-6.3 Astra，支持图像输入，上下文窗口为 1,050,000 Token。两个分组都记录 OpenAI 的牌价，与 GPT-6.2 Astra 相同：每百万 Token 输入 8 美元、输出 40 美元、缓存命中 0.40 美元、缓存写入 10 美元。OpenAI 还接受该模型的音频输入，MMSP 目前不发送音频。
+OpenAI 分组以 `gpt-6.3-astra`、OpenRouter 分组以 `openai/gpt-6.3-astra` 预置了 GPT-6.3 Astra，支持图像输入，上下文窗口为 1,050,000 Token。两个分组都记录 OpenAI 的牌价，与 GPT-6.2 Astra 相同：每百万 Token 输入 8 美元、输出 40 美元、缓存命中 0.40 美元、缓存写入 10 美元。两个条目还为音频输入定价：每百万 Token 8 美元，缓存命中 0.40 美元。聊天输入框目前不会把音频发给模型：附加的音频与其他附件一样保存为文件，由 Agent 用工具打开。
 
 OpenAI 分组以 `gpt-6.2-astra` 与 `gpt-6.2-sol`、OpenRouter 分组以 `openai/gpt-6.2-astra` 与 `openai/gpt-6.2-sol` 预置了 GPT-6.2 Astra 与 GPT-6.2 Sol，支持图像输入，上下文窗口为 1,050,000 Token。两个分组都记录 OpenAI 的牌价：Astra 每百万 Token 输入 8 美元、输出 40 美元、缓存命中 0.40 美元、缓存写入 10 美元；Sol 分别为 2、10、0.10 与 2.50 美元。输入超过 272K Token 时 OpenAI 按更高档位计费，目录不记录该档位。
 

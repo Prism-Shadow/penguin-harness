@@ -1421,12 +1421,13 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     // output with `discount: 0`, OpenAI's list, over 1,050,000 tokens (922,000 input, 128,000
     // output); its `openai/fast` endpoint is the priority tier at twice the rate. The `overrides`
     // from 272,000 prompt tokens are the long-context tier, not recorded, as on the direct row.
-    // OpenRouter also lists audio input, which MMSP's Responses client does not send.
+    // OpenRouter also lists audio input, priced as OpenAI prices it ($8, $0.40 cached); MMSP
+    // sends it as OpenRouter's input_audio part, WAV or MP3.
     modelId: "openai/gpt-6.3-astra",
     displayName: "GPT-6.3 Astra",
     provider: "openrouter",
     contextWindow: 1050000,
-    pricing: usd(0.4, 10, 40),
+    pricing: usd(0.4, 10, 40, { audio: { cacheRead: 0.4, cacheWrite: 8 } }),
     supportsVision: true,
     clientType: "openai-responses",
     baseUrl: OPENROUTER_BASE_URL,
@@ -3994,12 +3995,14 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     // cache_write carries the 30-minute cache-write price; above 272K input tokens input is $16,
     // cached $0.80 and output $60, a tier this row does not record. Fast mode bills 2x; there is
     // no Ultrafast or Pro mode. It takes the efforts `low` to `max` only, so MMSP sends `none` as
-    // `low`. The model also reads audio ($8 input, $0.40 cached), which MMSP does not send.
+    // `low`. It is the only OpenAI model that reads audio in the Responses API: $8 input and
+    // $0.40 cached, 1,200 tokens a minute. OpenAI's usage reports no audio count, so audio is
+    // billed at the text rate unless a server splits it out.
     modelId: "gpt-6.3-astra",
     displayName: "GPT-6.3 Astra",
     provider: "openai",
     contextWindow: 1050000,
-    pricing: usd(0.4, 10, 40),
+    pricing: usd(0.4, 10, 40, { audio: { cacheRead: 0.4, cacheWrite: 8 } }),
     supportsVision: true,
   },
   {

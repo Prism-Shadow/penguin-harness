@@ -592,7 +592,7 @@ Gemini 4 Argon is preset in Google, Penguin Go and OpenRouter, with a shared inp
 
 Gemini 4 Neon is preset in Google as `gemini-4-neon` and in OpenRouter as `google/gemini-4-neon`, with a 1,048,576-token context window and image input. Both record list prices of $3 input, $15 output and $0.15 cached input per million tokens, with no promotion.
 
-GPT-6.3 Astra is preset in OpenAI as `gpt-6.3-astra` and in OpenRouter as `openai/gpt-6.3-astra`, with a 1,050,000-token context window and image input. Both groups record OpenAI's list prices, the same as GPT-6.2 Astra's: $8 input, $40 output, $0.40 cached input and $10 cache write per million tokens. OpenAI also accepts audio input for it, which MMSP does not send yet.
+GPT-6.3 Astra is preset in OpenAI as `gpt-6.3-astra` and in OpenRouter as `openai/gpt-6.3-astra`, with a 1,050,000-token context window and image input. Both groups record OpenAI's list prices, the same as GPT-6.2 Astra's: $8 input, $40 output, $0.40 cached input and $10 cache write per million tokens. Both rows also price audio input at $8, and $0.40 cached. The chat input does not send audio to a model yet: an attached audio file is saved as a file, like any other attachment, for the Agent to open with its tools.
 
 GPT-6.2 Astra and GPT-6.2 Sol are preset in OpenAI as `gpt-6.2-astra` and `gpt-6.2-sol`, and in OpenRouter as `openai/gpt-6.2-astra` and `openai/gpt-6.2-sol`, with a 1,050,000-token context window and image input. Both groups record OpenAI's list prices: Astra $8 input, $40 output, $0.40 cached input and $10 cache write per million tokens; Sol $2, $10, $0.10 and $2.50. Above 272K input tokens OpenAI bills a higher tier, which the catalog does not record.
 
