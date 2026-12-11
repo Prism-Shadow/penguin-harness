@@ -3,6 +3,7 @@
 - **Date:** 2026-12-11
 - **Type:** fix
 - **Scope:** `install.sh`, `install.ps1`, `library/machine`
+- **PR:** [#2162](https://github.com/Prism-Shadow/penguin-harness/pull/2162)
 
 [English](2026-12-11-installer-low-memory.md)
 
