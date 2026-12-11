@@ -32,11 +32,11 @@ import type { WorkspaceFiles } from "./contract.js";
 
 /**
  * Per-file cap on a whole read: a read puts the file in memory, which only an inline preview
- * needs (it renders into the page). A download streams from an open handle (`openRead`) and has
- * no cap.
+ * needs (it renders into the page). A download, and a video or audio file played inline
+ * (`streamsInline`), stream from an open handle (`openRead`) and have no cap.
  */
 const MAX_READ_BYTES = 50 * 1024 * 1024;
-/** How much a streamed download reads per pull. */
+/** How much a streamed answer reads per pull. */
 const STREAM_CHUNK_BYTES = 256 * 1024;
 /** Upload cap (stays within the 20MB request body limit even after base64 encoding). */
 export const MAX_UPLOAD_BYTES = 14 * 1024 * 1024;
@@ -74,12 +74,37 @@ const CONTENT_TYPES: Record<string, string> = {
   ".jpeg": "image/jpeg",
   ".gif": "image/gif",
   ".webp": "image/webp",
+  ".avif": "image/avif",
+  ".bmp": "image/bmp",
+  ".ico": "image/x-icon",
   ".pdf": "application/pdf",
+  // Media is inert — a player never runs script — and its real type is what lets every browser
+  // play it inline: under `nosniff`, a stricter player refuses `application/octet-stream`.
+  ".mp4": "video/mp4",
+  ".m4v": "video/mp4",
+  ".webm": "video/webm",
+  ".mov": "video/quicktime",
+  ".ogv": "video/ogg",
   ".mp3": "audio/mpeg",
   ".wav": "audio/wav",
   ".ogg": "audio/ogg",
+  ".oga": "audio/ogg",
+  ".opus": "audio/ogg",
   ".m4a": "audio/mp4",
+  ".aac": "audio/aac",
+  ".flac": "audio/flac",
 };
+
+/**
+ * Whether the inline answer for `rel` streams from an open handle, by byte range, rather than
+ * being read whole: a video or audio file, which a player reads a piece at a time — the start,
+ * then wherever a seek lands — and which is often far past the whole-read cap. Decided by the
+ * name, as the file's type is.
+ */
+export function streamsInline(rel: string): boolean {
+  const type = CONTENT_TYPES[path.extname(rel).toLowerCase()] ?? "";
+  return type.startsWith("video/") || type.startsWith("audio/");
+}
 
 /**
  * A file's version marker: the weak size+mtime validator the static asset route already
@@ -491,7 +516,7 @@ export class WorkspaceFilesService implements WorkspaceFiles {
   }
 
   /**
-   * Open a file for a streamed download: resolved and confined exactly as a read is, then opened
+   * Open a file for a streamed answer (a download, or inline media): resolved and confined exactly as a read is, then opened
    * once, and its size and version read off that handle (`fstat`), so neither can describe a
    * different file than the bytes `stream` sends — an Agent rewriting the path in between swaps
    * the directory entry, not the open file. Nothing is read until `stream` is called; a caller
