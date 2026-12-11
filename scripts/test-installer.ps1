@@ -251,6 +251,14 @@ try {
   Assert-True ($Version -eq "fixture-old") "second Windows installation did not produce a working command"
   Assert-True (($env:Path -split ";") -notcontains $SecondBin) "-NoModifyPath still put the second installation on the Path"
 
+  # --- Every slow step names itself before it starts: an upgrade reports extracting, installing
+  #     and removing the previous version, in that order. ---
+  $UpgradeOutput = & $Installer -InstallDir $SecondDir -ArchivePath $GoodArchive -NoModifyPath *>&1 |
+    Out-String -Width 4096
+  $Steps = @($UpgradeOutput -split "\r?\n" | Where-Object { $_ -match ' \.\.\.$' } | Select-Object -Skip 1)
+  Assert-True (($Steps -join "|") -eq "Extracting ...|Installing ...|Removing the previous version ...") `
+    "a Windows upgrade did not report its steps in order: $($Steps -join ' | ')"
+
   # --- Canonical bundle fixtures: flat outer layer sealing payload.zip + checksum + installers. ---
   $BundleDir = Join-Path $WorkDir "bundle"
   New-Item -ItemType Directory -Path $BundleDir | Out-Null

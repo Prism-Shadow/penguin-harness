@@ -258,10 +258,13 @@ export function installerFailure(output: string): string {
     return said === "" ? "the installer stopped without a message." : said;
   }
   const errors = lines.filter(isError);
-  // The installer's own "… checksum OK." lines come just before the program runs; a line
-  // that says something went well is not the error it points at.
+  // The installer's own "… checksum OK." and "Installing ..." lines come just before the
+  // program runs; a line that says something went well, or names the step it is starting, is
+  // not the error it points at.
   const above = errors.some((line) => /\bthe error above\b/i.test(line))
-    ? lines.slice(Math.max(0, first - ABOVE_LINES), first).filter((line) => !/\bOK\.?$/.test(line))
+    ? lines
+        .slice(Math.max(0, first - ABOVE_LINES), first)
+        .filter((line) => !/\bOK\.?$/.test(line) && !/ \.\.\.$/.test(line))
     : [];
   return [...above, ...errors].join("\n");
 }

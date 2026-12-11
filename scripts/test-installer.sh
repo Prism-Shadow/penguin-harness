@@ -353,6 +353,8 @@ HOME="$TEST_HOME" PENGUIN_INSTALL_DIR="$WORK_DIR/offline-corrupt-install" PATH="
 status=$?
 set -e
 [ "$status" -ne 0 ] || fail_test "corrupted offline payload was not rejected"
+[ ! -e "$WORK_DIR/offline-corrupt-install" ] \
+  || fail_test "a failed first install left its install directory behind"
 
 # --- Local archives: the canonical bundle and a bare payload both install; a failing upgrade
 #     rolls back to the previous installation. ---
@@ -379,6 +381,33 @@ set -e
 [ "$status" -ne 0 ] || fail_test "failing POSIX upgrade unexpectedly succeeded"
 [ "$("$LOCAL_INSTALL/bin/penguin" --version)" = "fixture-old" ] \
   || fail_test "previous POSIX installation was not restored"
+
+# --- Progress and footprint. Every slow step names itself before it starts, so the installer
+#     never sits silent after a checksum line; the working files live inside the install home
+#     (an unusable TMPDIR changes nothing: on a tmpfs /tmp they would be RAM); the user's local
+#     archive is left in place; and no working directory survives the run. ---
+PROGRESS_INSTALL="$WORK_DIR/progress-install"
+progress_lines() {
+  grep -E '(\.\.\.|checksum OK\.)$' "$1" | sed 1d
+}
+HOME="$TEST_HOME" PENGUIN_INSTALL_DIR="$PROGRESS_INSTALL" TMPDIR="$WORK_DIR/no-such-tmp" \
+  sh "$ROOT_DIR/install.sh" --archive "$ARTIFACT_DIR/$HOST_ASSET" --no-modify-path \
+  > "$WORK_DIR/progress-fresh.output" \
+  || fail_test "install with an unusable TMPDIR failed"
+expected="$(printf '%s\n' "Bundle checksum OK." "Opening installer bundle ..." "Payload checksum OK." \
+  "Extracting ..." "Installing ...")"
+[ "$(progress_lines "$WORK_DIR/progress-fresh.output")" = "$expected" ] \
+  || fail_test "a fresh install did not report its steps in order"
+HOME="$TEST_HOME" PENGUIN_INSTALL_DIR="$PROGRESS_INSTALL" TMPDIR="$WORK_DIR/no-such-tmp" \
+  sh "$ROOT_DIR/install.sh" --archive "$ARTIFACT_DIR/$HOST_ASSET" --no-modify-path \
+  > "$WORK_DIR/progress-upgrade.output" \
+  || fail_test "an upgrade with an unusable TMPDIR failed"
+expected="$(printf '%s\n' "$expected" "Removing the previous version ...")"
+[ "$(progress_lines "$WORK_DIR/progress-upgrade.output")" = "$expected" ] \
+  || fail_test "an upgrade did not report removing the previous version"
+[ -f "$ARTIFACT_DIR/$HOST_ASSET" ] || fail_test "the installer removed the user's local archive"
+[ -z "$(ls -A "$PROGRESS_INSTALL" | grep -E '^\.(install|old|staging)\.' || :)" ] \
+  || fail_test "the installer left working directories in the install home"
 
 # --- Pinned-directory upgrade: emulate a filesystem that refuses to rename in-use directories
 #     (overlayfs reports EBUSY when `penguin update` replaces the very lib/ its own process runs
