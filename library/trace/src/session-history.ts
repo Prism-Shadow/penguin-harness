@@ -31,7 +31,7 @@ import type {
   Traces,
 } from "./trace.js";
 import { decodeCursor } from "./message-window.js";
-import { withImagesByReference } from "./trace-images.js";
+import { withImagesByReference, withScratchpadImageUrls } from "./trace-images.js";
 
 /**
  * The session runtime's history surface: what a history read captures beside its records
@@ -55,7 +55,10 @@ export interface HistoryChannels {
 }
 
 export interface SessionHistoryDeps {
-  traceService: Pick<Traces, "readMessages" | "readMessagesPage" | "readTraceImage">;
+  traceService: Pick<
+    Traces,
+    "readMessages" | "readMessagesPage" | "readTraceImage" | "readScratchpadImage"
+  >;
   manager: HistorySessions;
   channels: HistoryChannels;
 }
@@ -333,35 +336,58 @@ export function messagesPageInfo(result: Omit<MessagesPageResult, "messages">): 
  * images by reference under `imageBase`. `/messages` answers it as it is; the `history` stream
  * sends the same records, elided. Records keep their order, so the first `messages.length` of
  * the answer are the read's own.
+ *
+ * `scratchpadUrls` is the Agent API's boundary: every user image still recorded as a
+ * `penguin-file:` reference — the whole of a full read, a held input, a live run's records —
+ * goes out as the `trace-image?name=` URL that serves it (trace-images.ts). The Web App's door
+ * leaves them as they are: it resolves them itself.
  */
 export function historyResponse(
   read: { messages: HistoryMessage[]; page?: MessagesPageInfo },
   envelope: Pick<HistoryEnvelope, "live" | "pendingInputs">,
   sessionId: string,
   imageBase: string,
+  scratchpadUrls = false,
 ): MessagesResponse {
-  const live = envelope.live !== undefined ? { live: envelope.live } : {};
   const merged = appendPendingInputs(read.messages, envelope.pendingInputs);
-  if (read.page === undefined) return { messages: merged, ...live };
   // Images by reference, after the held inputs were merged: the dedup compares raw
-  // envelopes, and a held input carries its image inline exactly as its Trace copy does.
-  return {
-    messages: merged.map((m) => withImagesByReference(sessionId, m, imageBase)),
-    ...live,
-    page: read.page,
-  };
+  // envelopes, and a held input carries its image exactly as its Trace copy does.
+  const paged =
+    read.page === undefined
+      ? merged
+      : merged.map((m) => withImagesByReference(sessionId, m, imageBase));
+  const exposed = <M extends AmspRecord>(record: M): M =>
+    scratchpadUrls ? withScratchpadImageUrls(sessionId, record, imageBase) : record;
+  const live =
+    envelope.live === undefined
+      ? {}
+      : !scratchpadUrls
+        ? { live: envelope.live }
+        : {
+            live: {
+              ...envelope.live,
+              fragments: envelope.live.fragments.map(exposed),
+              ...(envelope.live.records !== undefined
+                ? { records: envelope.live.records.map(exposed) }
+                : {}),
+            },
+          };
+  const messages = scratchpadUrls ? paged.map(exposed) : paged;
+  return read.page === undefined ? { messages, ...live } : { messages, ...live, page: read.page };
 }
 
 /**
  * `GET …/sessions/:id/messages` for a Session the door has resolved. `imageBase` is where the
  * door serves a Session's routes (`/api/sessions`, `/api/amsp/v1/sessions`): a windowed page's
- * image references point at that door's own `trace-image` route.
+ * image references point at that door's own `trace-image` route. `scratchpadUrls`: the door
+ * hands out no `penguin-file:` reference (the Agent API's, see historyResponse).
  */
 export async function sessionMessages(
   c: Context,
   deps: SessionHistoryDeps,
   row: SessionRow,
   imageBase: string,
+  scratchpadUrls = false,
 ): Promise<Response> {
   const page = messagesPageQuery((name) => c.req.query(name));
   const form: LiveTailForm = c.req.query("live") === "run" ? "run" : "fragments";
@@ -384,6 +410,7 @@ export async function sessionMessages(
         envelope,
         row.sessionId,
         imageBase,
+        scratchpadUrls,
       ) satisfies MessagesResponse,
     );
   }
@@ -394,6 +421,7 @@ export async function sessionMessages(
       envelope,
       row.sessionId,
       imageBase,
+      scratchpadUrls,
     ) satisfies MessagesResponse,
   );
 }
@@ -403,6 +431,11 @@ export async function sessionMessages(
  * page puts in place of an inline data URL (trace-images.ts). The record never changes,
  * so the answer is immutable; only inert raster types are ever served (the page references
  * nothing else).
+ *
+ * `?name=<file name>` instead names a user image the Session recorded by reference, by its
+ * scratchpad file: the URL the Agent API gives where a record has no Trace position. It is
+ * answered from that Session's scratchpad alone, as the positional form answers a reference; a
+ * file there can be rewritten, so that answer is revalidated rather than immutable.
  */
 export async function sessionTraceImage(
   c: Context,
@@ -418,6 +451,23 @@ export async function sessionTraceImage(
     }
     return v;
   };
+  const name = c.req.query("name");
+  if (name !== undefined) {
+    if (["file", "ordinal", "i"].some((key) => c.req.query(key) !== undefined)) {
+      throw badRequest("name names an image on its own: no file, ordinal or i with it.");
+    }
+    const image = await deps.traceService.readScratchpadImage(
+      row.projectId,
+      row.agentId,
+      row.sessionId,
+      name,
+    );
+    return c.body(new Uint8Array(image.bytes), 200, {
+      "content-type": image.mime,
+      "x-content-type-options": "nosniff",
+      "cache-control": "private, no-cache",
+    });
+  }
   const fileIndex = intQuery("file", 1);
   const ordinal = intQuery("ordinal", 0);
   if (fileIndex === undefined || ordinal === undefined) {

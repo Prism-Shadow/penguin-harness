@@ -1146,7 +1146,7 @@ export class Agent {
       // checkpoint after it asks the disk again.
       readCompaction: this.compactionReader(rt.contextWindow, scratchpad),
       compactionToolGate: compactionToolGate(scratchpad),
-      // Where an input image lands when it becomes a path line (see SessionConfig.imagesDir).
+      // Where every input image lands, named by a path line (see SessionConfig.imagesDir).
       imagesDir: scratchpad,
       modelHasVision: context.modelEntry.vision !== false,
       modelSwitch: rt.modelSwitch,
@@ -1539,11 +1539,19 @@ export class Agent {
     // its group's, else MMSP's routing by id; see credentialsFor);
     // session_meta, Trace, usage, pricing, and catalog matching all use the (provider,
     // model_id) pair as the primary key.
+    const scratchpad = sessionScratchpadDir(
+      this.state.root,
+      this.state.projectId,
+      this.state.agentId,
+      sessionId,
+    );
     const buildLLM = (context: AssembledContext, tools: ToolDefinition[]): GenerativeModel => {
       const entry = context.modelEntry;
       return new GenerativeModel({
         modelId: entry.model_id,
         toolCallIds,
+        // Where the input images this Session recorded by reference are read back from.
+        scratchpadDir: scratchpad,
         ...credentialsFor(entry),
         tools,
         systemPrompt: context.systemPrompt,

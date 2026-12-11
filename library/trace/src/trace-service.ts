@@ -50,6 +50,7 @@ import {
   attachedFileLine,
   attachedImageLine,
   formatTraceFileName,
+  imageFileReference,
   isSessionMeta,
   isSteeredBackgroundNotice,
   isTaskBegin,
@@ -61,6 +62,7 @@ import {
   parseInPlaceModelSwitch,
   parseTraceLines,
   parseUserSteeringText,
+  readImageReference,
   readTraceTolerant,
   resumeTrace,
   scratchpadDir,
@@ -1428,7 +1430,44 @@ export class TraceService implements Traces {
     const { events } = await this.lineIndex.readRange(file.path, ordinal, 1);
     const image = events[0] !== undefined ? traceRecordImage(events[0], slot) : null;
     if (image === null) throw notFound();
-    return image;
+    if (!("file" in image)) return image;
+    return this.readReference(projectId, agentId, sessionId, image.file, notFound);
+  }
+
+  async readScratchpadImage(
+    projectId: string,
+    agentId: string,
+    sessionId: string,
+    name: string,
+  ): Promise<{ mime: string; bytes: Buffer }> {
+    const notFound = () =>
+      new HttpError(404, "trace_image_not_found", "This Session holds no such image.");
+    // Only a bare file name names a scratchpad file; anything else names nothing.
+    let reference: string;
+    try {
+      reference = imageFileReference(name);
+    } catch {
+      throw notFound();
+    }
+    return this.readReference(projectId, agentId, sessionId, reference, notFound);
+  }
+
+  /**
+   * A `penguin-file:` reference read from this Session's own scratchpad, contained there (a
+   * reference that resolves anywhere else, a symlink out included, is the same 404), and only
+   * when its bytes are a raster image the route serves.
+   */
+  private async readReference(
+    projectId: string,
+    agentId: string,
+    sessionId: string,
+    reference: string,
+    notFound: () => HttpError,
+  ): Promise<{ mime: string; bytes: Buffer }> {
+    const scratchpad = path.join(scratchpadDir(this.root, projectId, agentId), sessionId);
+    const read = await readImageReference(scratchpad, reference);
+    if (read === null) throw notFound();
+    return read;
   }
 
   /**
