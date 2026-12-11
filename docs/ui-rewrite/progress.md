@@ -73,7 +73,9 @@ Changes on the kit side:
 
 Kept on purpose (argued on #1245): the shadcn/ui API, chat and app parts in the shared kit (under a subpath), utilities rather than per-plugin CSS Modules, no Stack/Inline components.
 
-## P4 Rewrite the PenguinHarness UI — not started
+## P4 Rewrite the PenguinHarness UI — in progress
+
+Plan, slices and rules: [p4.md](p4.md).
 
 ## P5 CI on the fork — started
 

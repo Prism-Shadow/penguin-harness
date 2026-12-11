@@ -9,6 +9,7 @@ Working notes for the full rewrite of the PenguinHarness UI on the `ui-rewrite` 
 | [site.md](site.md) | The component site: its structure copies ui.shadcn.com; its agent material copies ui.lobehub.com |
 | [review-loop.md](review-loop.md) | How a change is reviewed: real screenshots, the reviewer roles, the findings format and the stop rule |
 | [progress.md](progress.md) | Where the rewrite stands, phase by phase |
+| [p4.md](p4.md) | P4: rewriting the app on the kit, its slices, the parity pass and the gallery |
 
 The design language itself lives in [`packages/kit/DESIGN.md`](../../packages/kit/DESIGN.md) once Phase 1 lands.
 
