@@ -113,7 +113,7 @@ export const chatEn: ChatText = {
   chatThinkingConfigured: () => "agent default",
 
   chatHints: () =>
-    "Type a message to start a conversation; end a line with \\; typing while a task runs steers the agent; /goal runs a goal to completion; /compact to compact the context; /clear to start a fresh session; /thinking changes the thinking level; /switch-model <provider> <model_id> switches the model (compacting the context first); /verbose toggles full tool output; /exit to quit; and Ctrl-C interrupts the current conversation.",
+    "Type a message to start a conversation. End a line with \\ to continue it; type while a task runs to steer the agent; Ctrl-C interrupts.\nCommands: /goal (run to completion), /compact, /clear (new session), /thinking, /switch-model <provider> <model_id> (compacts first), /verbose (full tool output), /exit.",
 
   steerPrompt: () => "> Steer ",
   confirmExit: () => "Exit penguin? [y/N] ",
@@ -195,7 +195,7 @@ export const chatZh: ChatText = {
   chatThinkingConfigured: () => "Agent 配置值",
 
   chatHints: () =>
-    "输入消息发起对话；行尾 \\ 续行；运行中输入可插话引导；/goal 以目标模式运行至完成；/compact 压缩上下文；/clear 开启全新会话；/thinking 调整思考等级；/switch-model <provider> <model_id> 切换模型（先压缩上下文）；/verbose 切换完整工具输出；/exit 退出；Ctrl-C 中断对话。",
+    "输入消息发起对话。行尾 \\ 续行；运行中输入可插话引导；Ctrl-C 中断。\n命令：/goal（以目标模式运行至完成）、/compact、/clear（新会话）、/thinking、/switch-model <provider> <model_id>（先压缩上下文）、/verbose（完整工具输出）、/exit。",
 
   steerPrompt: () => "> 插话 ",
   confirmExit: () => "确认退出 penguin？[y/N] ",

@@ -1070,7 +1070,7 @@ export const en: Strings = {
   },
   rescue: {
     title: "Something broke the page",
-    desc: "A page threw an error while rendering, and the app cannot go on drawing it. Reload, or reload without what the server contributes (pages from plugins and the like); to roll the harness version back, open the harness history.",
+    desc: "A page failed while rendering. Reload, reload without server contributions such as plugin pages, or roll back in the harness history.",
     reload: "Reload",
     reloadSafe: "Reload without contributions",
     safeNote:
@@ -1172,7 +1172,7 @@ export const en: Strings = {
     importTitle: "Import workbench",
     importChatTitle: "Recommended: import it by chatting with the agent",
     importChatWhy:
-      "The agent reads the source in full, reviews its pages and server code, then installs the workbench on this agent and reloads it — more reliable than a bare upload.",
+      "The agent reads the source, reviews its pages and server code, then installs the workbench on this agent and reloads it.",
     importSourceLabel: "Workbench source",
     importSourceHint:
       "A web page / GitHub repo or directory / local path / an install command from another ecosystem / a description",
@@ -2542,7 +2542,7 @@ export const en: Strings = {
     restoredDefaults: "Model settings restored to defaults",
     aiAddTitle: "Add a model group with AI",
     aiAddIntro:
-      "Hand the agent a model listing page or a description of the service, and it adds the models as one group with penguin config commands. For an OpenAI-compatible endpoint that lists its own models, Add group → Import models is faster.",
+      "Give the agent a model listing page or a description of the service, and it adds the models as one group. For an OpenAI-compatible endpoint, Add group → Import models is faster.",
     aiAddPlaceholder:
       "Paste the URL of a model listing page, or describe the service to connect (gateway URL, authentication, model ids)…",
     aiAddExamples: [
@@ -3991,7 +3991,7 @@ export const en: Strings = {
       installed: "Every part of this plugin is here.",
       update: "The plugin library has a newer version. Select Update to get it.",
       ahead:
-        "This agent's copy is newer than the plugin library's: it was changed on this agent, or an older version went into the library after it was installed here. A library install never changes an agent's copy. Select Use library version to install the library's.",
+        "This agent's copy is newer than the plugin library's: it was changed here, or the library went back a version. Select Use library version to install the library's.",
       incomplete: "Some parts of this plugin are missing. Select Update to put them back.",
       "not-in-library":
         "An admin removed this plugin from the plugin library, so it cannot be updated.",
@@ -4002,11 +4002,11 @@ export const en: Strings = {
       update: (version: string) =>
         `The plugin library has a newer version (${version}). Select Update to get it.`,
       ahead: (version: string) =>
-        `Library has ${version}, and this agent's copy is newer: it was changed on this agent, or an older version went into the library after it was installed here. A library install never changes an agent's copy. Select Use library version to install ${version}.`,
+        `This agent's copy is newer than the plugin library's ${version}: it was changed here, or the library went back a version. Select Use library version to install ${version}.`,
     },
     /** A copy newer than the library's that recorded its own npm version: the move back, in plugin versions. */
     statusHintAheadOf: (installed: string, library: string) =>
-      `This agent's copy is ${installed}, newer than the plugin library's ${library}: an older version went into the library after it was installed here. A library install never changes an agent's copy. Select Use library version to go ${installed}\u00a0→\u00a0${library}.`,
+      `This agent's copy is ${installed}, newer than the plugin library's ${library}: the library went back a version. Select Use library version to go ${installed}\u00a0→\u00a0${library}.`,
     /** The action for a plugin whose copy is newer than the library's: reinstall the library's. */
     useLibraryVersion: "Use library version",
     useLibraryConfirmTitle: (plugin: string) => `Use the library's version of ${plugin}`,
@@ -5035,7 +5035,7 @@ Example: Optimize the current app's interface so complete beginners with no tech
     contextThresholdSaved: (n: string): string =>
       `Compaction threshold changed to ${n}; it applies immediately`,
     contextWindowUnderThreshold: (n: string, m: string): string =>
-      `This model's context window ${n} is smaller than this agent's compaction threshold ${m}, so compaction actually fires at the edge of the window. Drag the dashed mark in the context panel, or set the threshold below the window in the agent settings — it applies immediately.`,
+      `This model's context window (${n}) is smaller than the compaction threshold (${m}), so compaction fires at the window's edge. Drag the dashed mark in the context panel, or lower the threshold in the agent settings; it applies at once.`,
     contextWindowUnderThresholdAction: "Open agent settings",
     contextWindowUnderThresholdDismiss: "Dismiss",
     contextRefusedHandoff: {
@@ -5433,7 +5433,7 @@ Example: Optimize the current app's interface so complete beginners with no tech
      * left for the user to infer from a reply that never arrives.
      */
     repliesOnly:
-      "QQ only lets a bot reply to a message you just sent it — it cannot start one. So a turn you begin in the web app is not mirrored to QQ, and once a few minutes have passed since your last QQ message, replies can no longer be delivered either. Send the bot another message in QQ to continue.",
+      "QQ lets a bot reply only within a few minutes of your last QQ message, so a turn started here is not mirrored to QQ. Send the bot another message in QQ to continue.",
     /** The passive-reply budget, in the terms a user experiences it. */
     replyBudget:
       "One QQ message can receive at most 4 replies (5 in a group). When a run produces more than that, the last one carries the rest combined — nothing is lost, it just arrives as a single message.",
@@ -6494,7 +6494,7 @@ Example: Optimize the current app's interface so complete beginners with no tech
       createTitle: "New ticket",
       empty: "No tickets yet",
       emptyHint:
-        "A ticket is the organization's unit of work: use New ticket, top right, to create one and name an owner, and the owner's desk session starts a ticket session for it.",
+        "Use New ticket, top right, to create one and name an owner; the owner's desk session starts work on it.",
       /** The "×" that puts the empty-board note away for good (the same sentence stays in the page's "?"). */
       dismissHint: "Got it",
       columnEmpty: "Empty",

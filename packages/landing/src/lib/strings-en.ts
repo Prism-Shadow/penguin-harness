@@ -791,7 +791,7 @@ penguin run --message "Analyze data.csv and summarize quarterly sales"`,
     notes: [
       "**Pull Request**: Each entry shows the `request-for-comments` PR carrying it (`[icon] #PR-number` with GitHub's `Merged`, `Open`, or `Draft` status icon); merged RFCs in `rfcs/` link to their in-site page.",
       "**Single index**: The tree above is generated from `rfcs/` and `request-for-comments` PR statuses at build time.",
-      "**Computed header, not hand-kept bullets**: An RFC page lists the `request-for-comments` pull requests that edit the document, and its update date is the last day one of them was opened or merged.",
+      "**Header**: An RFC page lists the `request-for-comments` pull requests that edit it; its date is the last day one was opened or merged.",
     ],
     colFile: "File",
     colContent: "Holds",
@@ -881,7 +881,7 @@ penguin run --message "Analyze data.csv and summarize quarterly sales"`,
     records: {
       title: "Every record, field by field",
       subtitle:
-        "Each record is a line of the Trace, byte for byte; only the partial_* fragments are live only. Pick one to see an example and all of its fields. A client ignores a type or a field it does not know.",
+        "Each record is one line of the Trace, byte for byte, except the partial_* fragments, which only stream live. Pick one to see an example and its fields. A client ignores a type or field it does not know.",
       choose: "Choose a record",
       families: {
         envelope: "Envelope",

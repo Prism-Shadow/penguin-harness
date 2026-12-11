@@ -26,7 +26,7 @@ import { BuiltinBrowserModule } from "./server/module.js";
         title: "Browser Automation",
         titleZh: "浏览器自动化",
         descriptionZh:
-          "用 penguin browser 在 shell 中驱动 Agent 浏览器——桌面应用的内置浏览器或用户自己的 Chrome，由用户选择——以简化 HTML 或纯文本读取页面，用 JavaScript 以及可信的点击与输入操作页面，提取订单、搜索结果等结构化数据；登录用的是用户自己的账号。",
+          "用 penguin browser 在 shell 中驱动 Agent 浏览器（内置浏览器或你自己的 Chrome）：读取页面、点击与输入、提取订单或搜索结果等数据，登录用的是你自己的账号。",
         shortDescription:
           "Read pages, act and extract data in the built-in browser or your Chrome.",
         shortDescriptionZh: "在内置浏览器或你的 Chrome 中读取页面、执行操作、提取数据。",
