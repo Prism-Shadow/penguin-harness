@@ -3,9 +3,10 @@
  *
  * The service:
  * - Listings put directories first, sorted by name, and drill into subdirectories (a Workspace
- *   at the filesystem root included); reads carry content and type, an audio file's an audio
- *   type whatever the case of its extension; writes overwrite and create missing parents; `..`, absolute paths and symlink escapes are refused, as are files past the
- *   size limit.
+ *   at the filesystem root included); reads carry content and type — a video, audio or image
+ *   file the type its player needs, whatever the case of its extension; writes overwrite and
+ *   create missing parents; `..`, absolute paths and symlink escapes are refused, as are files
+ *   past the size limit.
  * - A write, move or delete holds to the version marker a read returned: a stale one changes
  *   nothing, no marker only creates a file that was never there, and a directory has none.
  * - A move renames, crosses directories and creates the destination parent, refusing an
@@ -99,12 +100,18 @@ describe("workspace-files-service", () => {
     await expect(svc.read(ws, "nope.txt")).rejects.toMatchObject({ status: 404 });
   });
 
-  it("file read: an audio file a reply links is read with its audio content type", async () => {
+  it("file read: a video, audio or image file is read with the type its player needs", async () => {
     const types: Record<string, string> = {
       "a.mp3": "audio/mpeg",
       "b.WAV": "audio/wav",
       "c.ogg": "audio/ogg",
       "d.m4a": "audio/mp4",
+      "e.flac": "audio/flac",
+      "f.aac": "audio/aac",
+      "teaser.mp4": "video/mp4",
+      "clip.webm": "video/webm",
+      "take.MOV": "video/quicktime",
+      "photo.avif": "image/avif",
     };
     for (const [file, type] of Object.entries(types)) {
       await fs.writeFile(path.join(ws, file), "RIFF");

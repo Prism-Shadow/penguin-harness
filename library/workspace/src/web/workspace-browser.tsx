@@ -2,8 +2,10 @@
  * Workspace file browser (the Files panel): a directory tree on the left, listing each
  * directory the first time it opens, and a preview of the selected file on the right —
  * Markdown / HTML rendered with a source toggle, text inline (highlighted), images inline
- * (click to zoom), PDF embedded, everything else offered as a download. Text files can be
- * edited in place: Edit swaps the preview for a plain textarea, Save writes the file back
+ * (click to zoom), PDF embedded, video and audio in the browser's own player (streamed from the
+ * content URL, never read into the page), everything else offered as a download. Text files can
+ * be edited in place: Edit — one button, in the path row, whichever view is on screen — swaps
+ * the preview for a plain textarea, Save writes the file back
  * through the content endpoint, and unsaved changes are guarded wherever they could be
  * lost. The editor keeps its place as a code editor does — it opens where the preview was
  * scrolled, a save leaves it open with caret and scroll untouched, and when a finished turn
@@ -227,7 +229,7 @@ function withStorageShim(html: string): string {
 interface Preview {
   path: string;
   name: string;
-  kind: "text" | "md" | "image" | "html" | "pdf" | "unsupported";
+  kind: "text" | "md" | "image" | "html" | "pdf" | "video" | "audio" | "unsupported";
   /** Content for kind=text/md/html (may be truncated). */
   content?: string;
   truncated?: boolean;
@@ -808,10 +810,16 @@ export function WorkspaceBrowser({
       // Served from the machine by URL, with nothing read here first: out of reach, there is
       // nothing to draw yet.
       const byUrl =
-        kind === "image" || kind === "pdf" || (kind === "html" && previewIsolatedRef.current);
+        kind === "image" ||
+        kind === "pdf" ||
+        kind === "video" ||
+        kind === "audio" ||
+        (kind === "html" && previewIsolatedRef.current);
       if (byUrl && reachRef.current.reading !== null) return;
-      if (kind === "image") {
-        present({ path: filePath, name, kind: "image", nonce });
+      // Video and audio stream into the browser's player from the content URL: nothing is read
+      // here, so a long recording is never pulled into the page to be looked at.
+      if (kind === "image" || kind === "video" || kind === "audio") {
+        present({ path: filePath, name, kind, nonce });
         return;
       }
       // PDF: the server returns it inline as application/pdf, embedded directly in an iframe and rendered by the browser.
@@ -1946,8 +1954,6 @@ export function WorkspaceBrowser({
   const showTree = narrow ? selectedPath === null : treeVisible;
   const treeAlone = narrow && showTree;
   const canEdit = preview !== null && editor === null && canEditPreview(preview);
-  /** A Markdown file in its rendered view: the reader, with nothing floating over it. */
-  const markdownRendered = preview !== null && preview.kind === "md" && richView === "rendered";
   /** The source view is on screen: a text file, or Markdown/HTML with the toggle on Source. */
   const sourceShown =
     preview !== null &&
@@ -2211,7 +2217,11 @@ export function WorkspaceBrowser({
     </div>
   );
 
-  /** Edit: floated over source text, in the header row over a rendered Markdown file. */
+  /**
+   * Edit: one button, in the path row beside the view toggle, in every view — rendered or source,
+   * Markdown, HTML or plain text. It always opens the source editor; the toggle only chooses how
+   * the file is read, and the editor hands back to whichever view it was opened from.
+   */
   const editButton = (
     <Tooltip label={S.common.edit} placement="bottom" className="shrink-0">
       <button
@@ -2226,16 +2236,17 @@ export function WorkspaceBrowser({
     </Tooltip>
   );
 
+  /** An HTML file, which also opens as a page of its own in a new tab. */
+  const htmlFile = preview !== null && /\.html?$/i.test(preview.name);
+
   /**
-   * Copy and Edit, floated over the top-right of the file rather than parked in the title row
-   * (PreviewPane draws the pill). Both act on the body underneath them — the text on screen —
-   * while the row above names the file and carries what leaves it: the view toggle, wrap, the
-   * external link and download.
+   * Wrap and Copy, floated over the top-right of the file rather than parked in the title row
+   * (PreviewPane draws the pill), with an HTML file's new-tab link after them. Wrap and Copy act
+   * on the body underneath — the text on screen — while the row above names the file and
+   * carries what acts on the file: the view toggle, Edit, download.
    */
   const previewFloatingActions = preview !== null &&
-    (wrapToggle !== false ||
-      (canEdit && !markdownRendered) ||
-      (sourceShown && preview.content !== undefined)) && (
+    (wrapToggle !== false || (sourceShown && preview.content !== undefined) || htmlFile) && (
       <>
         {/* Soft wrap is a property of the surface under the pill, and the editor lays its
             textarea over that same surface — so it rides here in both modes, which is also
@@ -2259,7 +2270,6 @@ export function WorkspaceBrowser({
             <CopiedStatus copied={copied} />
           </>
         )}
-        {canEdit && !markdownRendered && editButton}
         {/* rel="noopener noreferrer" is load-bearing, not boilerplate: the preview must not
             keep a handle back to this window, which is the whole point of serving it from a
             separate origin.
@@ -2268,7 +2278,7 @@ export function WorkspaceBrowser({
             the name rather than riding a ⚠ beside it: the name is all an icon-only control
             has, and the tooltip shows the same words so the two cannot disagree. The tint is
             a second carrier, never the only one. */}
-        {/\.html?$/i.test(preview.name) && (
+        {htmlFile && (
           <Tooltip label={openInNewTabLabel} placement="bottom" className="shrink-0">
             <a
               href={files.previewUrl(preview.path)}
@@ -2363,6 +2373,16 @@ export function WorkspaceBrowser({
         kind: "pdf",
         src: files.fileUrl(p.path),
         title: p.name,
+        reloadKey: p.nonce,
+      };
+    }
+    if (p.kind === "video" || p.kind === "audio") {
+      return {
+        kind: "media",
+        media: p.kind,
+        src: files.fileUrl(p.path),
+        title: p.name,
+        unplayable: S.files.previewUnplayable,
         reloadKey: p.nonce,
       };
     }
@@ -2511,7 +2531,7 @@ export function WorkspaceBrowser({
     ) : (
       <>
         {richToggle}
-        {canEdit && markdownRendered && editButton}
+        {canEdit && editButton}
         <Tooltip label={S.files.download} placement="bottom" className="shrink-0">
           <a
             href={files.fileUrl(preview.path, true)}

@@ -6084,6 +6084,8 @@ export const zh = {
     root: ".",
     empty: "空目录",
     previewUnsupported: "该类型不支持预览，请下载查看",
+    /** A video or audio file whose encoding the browser cannot decode. */
+    previewUnplayable: "浏览器无法播放该文件，请下载查看",
     uploadedCount: (n: number): string => `已上传 ${n} 个文件`,
     uploading: (done: number, total: number): string => `正在上传 ${done}/${total}…`,
     /** Oversize picks are named and skipped before anything is read. */

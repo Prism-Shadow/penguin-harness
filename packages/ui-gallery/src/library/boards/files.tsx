@@ -2,9 +2,9 @@
  * 文件: the file tree over a demo workspace, the read-only file browser previewing its README,
  * the Files panel's two panes with the draggable split between them, the tree pane in a column
  * too narrow for its search box, the path strip at a width that folds it, the file menu's rows for
- * a file and a folder, the in-place editor and the two shapes of drop feedback.
+ * a file and a folder, the in-place editor, the media player and the two shapes of drop feedback.
  */
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   Breadcrumbs,
   DropOverlay,
@@ -14,6 +14,7 @@ import {
   ICONS,
   ICON_SIZE,
   IconButton,
+  MediaPreview,
   PreviewPane,
   SplitPane,
   TreePane,
@@ -43,6 +44,52 @@ export function search(query: string, limit = 5) {
 /** The drop feedback's glyph, the paperclip the app passes (its attachment mark). */
 const PAPERCLIP_GLYPH =
   "M21.4 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.2-9.19a4 4 0 0 1 5.65 5.66l-9.19 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48";
+
+/**
+ * A one-second 440 Hz tone as a WAV file, made on the page: the board ships no media of its own
+ * and loads none from elsewhere.
+ */
+function toneWav(): Blob {
+  const rate = 8000;
+  const samples = rate;
+  const view = new DataView(new ArrayBuffer(44 + samples * 2));
+  const ascii = (at: number, text: string) => {
+    for (let i = 0; i < text.length; i += 1) view.setUint8(at + i, text.charCodeAt(i));
+  };
+  ascii(0, "RIFF");
+  view.setUint32(4, 36 + samples * 2, true);
+  ascii(8, "WAVEfmt ");
+  view.setUint32(16, 16, true);
+  view.setUint16(20, 1, true);
+  view.setUint16(22, 1, true);
+  view.setUint32(24, rate, true);
+  view.setUint32(28, rate * 2, true);
+  view.setUint16(32, 2, true);
+  view.setUint16(34, 16, true);
+  ascii(36, "data");
+  view.setUint32(40, samples * 2, true);
+  for (let i = 0; i < samples; i += 1) {
+    view.setInt16(44 + i * 2, Math.round(Math.sin((2 * Math.PI * 440 * i) / rate) * 8000), true);
+  }
+  return new Blob([view.buffer], { type: "audio/wav" });
+}
+
+/** Object URLs for the media demos — a playable tone, and bytes no player can decode — revoked on unmount. */
+function useDemoMedia(): { tone: string; broken: string } | null {
+  const [urls, setUrls] = useState<{ tone: string; broken: string } | null>(null);
+  useEffect(() => {
+    const next = {
+      tone: URL.createObjectURL(toneWav()),
+      broken: URL.createObjectURL(new Blob([new Uint8Array(64)], { type: "video/mp4" })),
+    };
+    setUrls(next);
+    return () => {
+      URL.revokeObjectURL(next.tone);
+      URL.revokeObjectURL(next.broken);
+    };
+  }, []);
+  return urls;
+}
 
 function formatSize(bytes: number): string {
   return bytes >= 1024 ? `${(bytes / 1024).toFixed(1)} KB` : `${bytes} B`;
@@ -124,6 +171,7 @@ export function FilesBoard() {
   const [treeWidth, setTreeWidth] = useState(200);
   const [wrap, setWrap] = useState(false);
   const [draft, setDraft] = useState(DEMO_SOURCE);
+  const media = useDemoMedia();
 
   const preview: FileBrowserPreview | null =
     browser.selected === null
@@ -316,6 +364,36 @@ export function FilesBoard() {
             onChange={setDraft}
             onSave={noop}
           />
+        </div>
+      </BoardGroup>
+      <BoardGroup title={t.media} aside={t.mediaHint}>
+        <div className="lib-row items-start">
+          <div className="lib-stack">
+            <span className="lib-caption">{t.mediaAudio}</span>
+            <div className="lib-box w-80 p-3">
+              {media !== null && (
+                <MediaPreview
+                  kind="audio"
+                  src={media.tone}
+                  title="tone.wav"
+                  unplayable={t.unplayable}
+                />
+              )}
+            </div>
+          </div>
+          <div className="lib-stack">
+            <span className="lib-caption">{t.mediaUnplayable}</span>
+            <div className="lib-box w-80 p-3">
+              {media !== null && (
+                <MediaPreview
+                  kind="video"
+                  src={media.broken}
+                  title="clip.mov"
+                  unplayable={t.unplayable}
+                />
+              )}
+            </div>
+          </div>
         </div>
       </BoardGroup>
       <BoardGroup title={t.drop}>

@@ -1,6 +1,7 @@
 /**
  * PreviewPane: the Files panel's right-hand column — what a chosen file looks like. An image
- * (click to zoom), a PDF in the browser's own viewer, Markdown in the Markdown reader (with its
+ * (click to zoom), a PDF in the browser's own viewer, a video or an audio file in the browser's
+ * own player (`MediaPreview`), Markdown in the Markdown reader (with its
  * outline and its find), source as the highlighted code surface, a note for a file it cannot
  * draw; an empty state while nothing is chosen, and a skeleton while the file is on its way.
  *
@@ -9,7 +10,7 @@
  * sandbox and the page's origin are the caller's security decision, not a drawing one.
  *
  * Two things float with the body. `actions` is a small pill pinned over its top-right corner —
- * the controls that act on the text underneath (wrap, copy, edit) rather than on the file —
+ * the controls that act on the text underneath (wrap, copy) rather than on the file —
  * always drawn, never hover-revealed, since a hover-only control is no control on a touch screen.
  * `editor` replaces the body while the file is being edited; the pill stays, because the editor
  * lays its text over the same surface and still wraps by the same toggle.
@@ -28,6 +29,8 @@ import { CodeSurface } from "../../content/code-block/code-block";
 import { MarkdownReader } from "../../content/markdown-reader/markdown-reader";
 import type { MarkdownReaderState } from "../../content/markdown-reader/markdown-reader";
 import { EmptyState } from "../../feedback/empty-state/empty-state";
+import { MediaPreview } from "../media-preview/media-preview";
+import type { MediaKind } from "../media-preview/media-preview";
 import { Waiting } from "../../feedback/waiting/waiting";
 import { ZoomableImage } from "../../overlays/lightbox/lightbox";
 
@@ -44,6 +47,18 @@ export type PreviewView =
   /** `reloadKey` remounts the image when the file is re-read under the same URL. */
   | { kind: "image"; src: string; alt: string; reloadKey?: Key }
   | { kind: "pdf"; src: string; title: string; reloadKey?: Key }
+  /**
+   * A video or an audio file in the browser's player, streamed from `src`; `unplayable` is said
+   * instead when the browser cannot decode it.
+   */
+  | {
+      kind: "media";
+      media: MediaKind;
+      src: string;
+      title: string;
+      unplayable: string;
+      reloadKey?: Key;
+    }
   /** An embedded page the caller frames itself, with its own sandbox. */
   | { kind: "embed"; node: ReactNode }
   /**
@@ -123,6 +138,16 @@ function viewBody(view: PreviewView): ReactNode {
           src={view.src}
           title={view.title}
           className="h-full min-h-[60vh] w-full rounded-md border border-line"
+        />
+      );
+    case "media":
+      return (
+        <MediaPreview
+          kind={view.media}
+          src={view.src}
+          title={view.title}
+          unplayable={view.unplayable}
+          reloadKey={view.reloadKey}
         />
       );
     case "embed":
