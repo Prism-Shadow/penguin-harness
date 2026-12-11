@@ -71,7 +71,6 @@ const ALLOWLIST: DeslopAllowlist = {
   "library/session/src/web/chat/archived-session-stub.tsx": { 24: [1, "W10"] },
   "library/organization/src/web/company/channel-view.tsx": { 24: [1, "W10"] },
   "library/organization/src/web/company/overview-page.tsx": { 24: [1, "W10"] },
-  "library/organization/src/web/company/ticket-dialog.tsx": { 24: [2, "W10"] },
   "library/machine/src/web/machine-detail-dialog.tsx": { 24: [1, "W10"] },
   "library/model/src/web/models/group-balance.tsx": { 24: [2, "W10"] },
   "library/model/src/web/models/preset-sync.tsx": { 24: [1, "W10"] },

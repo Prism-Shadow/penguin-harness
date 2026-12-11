@@ -1,29 +1,27 @@
 /**
  * The ticket board: five columns in lifecycle order (shaping in ticket-board.ts), each headed by
- * its status badge and count, a card per ticket — title, priority, due date (danger once
- * passed), the blocked badge, a muted line naming its parent, and its owner — a search box
- * and a blocked-only switch, moving a card between columns by dragging it, which
- * confirms the move (a move into rejected asks for a one-line reason) before posting it, the
- * create form, and the tickets and files the server could not accept.
- * The whole card is one button — the board's one exception to the company pages' rule against
- * whole-area click targets, and it holds no control of its own. A click anywhere on it (Enter
- * and Space too) opens the detail dialog in place (the shell's one host renders it, so the
- * board stays where it is). Dragging it moves it: a mouse or pen press that travels a few pixels
- * lifts the card, which follows the pointer and, released over another column, asks to move
- * there. A finger has to hold the card still for a moment before it lifts, so a finger that moves
- * scrolls the page as usual (ticket-press.ts, ticket-drag.ts). The dialog's move control is the
- * way to move a ticket without dragging. The create form's Create is live once a title is typed
- * and the slug, if any, keeps its rule; closing it with anything typed asks first.
- * The priority rides on the title's line, one size under it. What a card deliberately does
- * not carry is the session count, the cost and any live session status — those are the
- * dialog's, and a ticket is not the place to watch a session run.
+ * its status badge and count, an outlined item per ticket — its title, then its priority, due
+ * date (destructive once passed), the blocked and invalid marks, the parent it hangs from and
+ * its owner — a search box and a "Blocked only" toggle, moving a ticket between columns by
+ * dragging it, which confirms the move (a move into rejected asks for a one-line reason) before
+ * posting it, the create form, and the tickets and files the server could not accept.
+ * A ticket's item is one button, the board's one whole-area click target, holding no control
+ * of its own. A click anywhere on it (Enter and Space too) opens the detail sheet beside the
+ * board (the shell's one host renders it). Dragging it moves it: a mouse or pen press that
+ * travels a few pixels lifts it, the ghost follows the pointer and, released over another
+ * column, asks to move there. A finger has to hold still for a moment before it lifts, so a
+ * finger that moves scrolls the page as usual (ticket-press.ts, ticket-drag.ts). The sheet's
+ * move control is the way to move a ticket without dragging. The create form's Create is live
+ * once a title is typed and the slug, if any, keeps its rule; closing it with anything typed
+ * asks first. What an item deliberately does not carry is the session count, the cost and any
+ * live session status — those are the sheet's.
  * The board is always on screen: a skeleton of it until the first fetch, the empty columns
  * as drop zones — with a one-line note above them while the organization has no tickets at
- * all, dismissible and repeated in the page's "?" — the board plus an error strip when a
+ * all, dismissible and repeated in the page's "?" — the board plus an error callout when a
  * refetch fails.
  * `?column=` / `?blocked=1` deep links arrive from the overview, and `?ticket=` is this
- * page's own: it opens the dialog on arrival and follows it while it is open, so a ticket
- * being read can be linked to and survives a reload. No other page writes it — the dialog is
+ * page's own: it opens the sheet on arrival and follows it while it is open, so a ticket
+ * being read can be linked to and survives a reload. No other page writes it — the sheet is
  * shell state, not a route.
  */
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
@@ -41,22 +39,37 @@ import {
   AlertAction,
   AlertDescription,
   AlertTitle,
+  Badge,
   Button,
   Dialog,
   DialogContent,
   DialogFooter,
   DialogHeader,
   DialogTitle,
+  Empty,
+  EmptyDescription,
   FieldGroup,
-  Label,
+  Item,
+  ItemContent,
+  ItemDescription,
+  ItemFooter,
+  ItemGroup,
+  ItemTitle,
   SearchInput,
   Skeleton,
   Spinner,
-  Switch,
+  Toggle,
   cn,
   toast,
 } from "@prismshadow/penguin-kit";
-import { CircleAlertIcon, ClockIcon, InfoIcon, XIcon } from "lucide-react";
+import {
+  CircleAlertIcon,
+  ClockIcon,
+  InfoIcon,
+  OctagonPauseIcon,
+  PlusIcon,
+  XIcon,
+} from "lucide-react";
 import { discardUnsaved, useFormDraft, useGuardedClose } from "@prismshadow/penguin-ui";
 import {
   api,
@@ -80,8 +93,6 @@ import {
   PriorityBadge,
   TicketStatusBadge,
   TitleButton,
-  principalLabel,
-  titledHint,
 } from "./shared";
 import {
   TICKET_COLUMNS,
@@ -106,14 +117,6 @@ import { dismissHint, hintKey, isHintDismissed } from "./page-hints";
 import { agentPrincipal, splitPrincipalList } from "./principals";
 import { dayKey } from "./calendar-geom";
 import { TICKET_COLUMN_ATTR, useTicketBoardDrag } from "./ticket-drag";
-
-/**
- * A column: a quiet well holding its cards. Its status is said in its header (a word on a badge
- * whose colour follows the status: review waits, done finishes, rejected fails), never as a
- * coloured rule.
- */
-const columnClass =
-  "flex min-h-[26rem] flex-col rounded-xl bg-muted/40 ring-1 ring-foreground/10 transition-shadow duration-150";
 
 export function TicketsPage() {
   const { projectId, orgId, org } = useOrg();
@@ -261,103 +264,75 @@ export function TicketsPage() {
     }
   };
 
-  /** A card's face: the title with its priority first, then what decides its urgency, then where it hangs and who holds it. */
-  const cardBody = (t: OrgTicketItem) => {
+  /** A ticket's face: its title, where it hangs, then its marks and its owner. */
+  const ticketFace = (t: OrgTicketItem) => {
     const overdue = isOverdue(t.due, todayKey) && t.status !== "done" && t.status !== "rejected";
     return (
       <>
-        <span className="flex items-start gap-1.5">
-          <span className="line-clamp-2 min-w-0 flex-1 text-sm leading-snug font-medium text-foreground">
-            {t.title}
-          </span>
-          {/* The priority reads with the title and shares its line, a size under it; the line
-              below carries what is time-bound — the due date and the blocked mark. */}
-          <span className="mt-px shrink-0">
-            <PriorityBadge priority={t.priority} />
-          </span>
-          {t.invalid !== undefined && (
-            <Hint label={t.invalid}>
-              <span className="mt-0.5 shrink-0 text-destructive">
-                <InvalidIcon aria-hidden className="size-3.5" />
-                <span className="sr-only">{S.company.tickets.invalid}</span>
-              </span>
-            </Hint>
-          )}
-        </span>
-        {/* The time-bound line, drawn only when there is something on it: the priority has
-            moved up to the title and an empty row would leave a gap under it. */}
-        {(t.due !== undefined || isBlocked(t)) && (
-          <span className="mt-2 flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
-            {t.due !== undefined && (
-              <Hint
-                label={overdue ? `${S.company.tickets.overdue} · ${t.due}` : S.company.tickets.due}
-              >
-                <span
-                  className={cn(
-                    "inline-flex items-center gap-1 font-mono tabular-nums",
-                    overdue && "text-destructive",
-                  )}
-                >
-                  <ClockIcon aria-hidden className="size-3" />
-                  {t.due}
-                  {overdue && <span className="sr-only">{S.company.tickets.overdue}</span>}
-                </span>
-              </Hint>
-            )}
-            {isBlocked(t) && (
-              <span className="ms-auto">
-                <BlockedBadge
-                  reason={t.blocked ?? ""}
-                  {...(t.blockedBy !== undefined ? { by: t.blockedBy } : {})}
-                />
-              </span>
-            )}
-          </span>
-        )}
-        {t.parent !== undefined && (
-          <Hint label={titledHint(titles.get(t.parent), t.parent)}>
-            <span className="mt-2 block truncate text-xs text-muted-foreground">
+        <ItemContent>
+          {/* Two lines before it is cut: on a board of five narrow columns the title is what
+              tells tickets apart (the item's hint carries it whole). */}
+          <ItemTitle>
+            <span className="line-clamp-2">{t.title}</span>
+          </ItemTitle>
+          {t.parent !== undefined && (
+            <ItemDescription className="truncate">
               {S.company.tickets.parentLine(titles.get(t.parent) ?? t.parent)}
-            </span>
-          </Hint>
-        )}
-        <span className="mt-2 flex items-center gap-2 text-xs">
-          <Hint label={`${S.company.tickets.owner} ${principalLabel(t.owner, names)}`}>
-            <span className="flex min-w-0 text-foreground">
-              <PrincipalChip principal={t.owner} names={names} size={16} />
-            </span>
-          </Hint>
-        </span>
+            </ItemDescription>
+          )}
+        </ItemContent>
+        <ItemFooter className="flex-wrap justify-start gap-1.5">
+          <PriorityBadge priority={t.priority} />
+          {t.due !== undefined && (
+            <Badge variant={overdue ? "destructive" : "outline"} className="font-mono tabular-nums">
+              <ClockIcon aria-hidden />
+              {t.due}
+              {overdue && <span className="sr-only">{S.company.tickets.overdue}</span>}
+            </Badge>
+          )}
+          {isBlocked(t) && (
+            <BlockedBadge
+              reason={t.blocked ?? ""}
+              {...(t.blockedBy !== undefined ? { by: t.blockedBy } : {})}
+            />
+          )}
+          {t.invalid !== undefined && (
+            <Badge variant="destructive">
+              <InvalidIcon aria-hidden />
+              {S.company.tickets.invalid}
+            </Badge>
+          )}
+          <span className="ms-auto flex min-w-0 text-xs text-muted-foreground">
+            <PrincipalChip principal={t.owner} names={names} size={16} />
+          </span>
+        </ItemFooter>
       </>
     );
   };
 
-  /** The card's frame: a raised surface, ringed in the destructive hue when the server flagged the ticket. */
-  const cardFrame = (t: OrgTicketItem) =>
-    cn(
-      "block w-full rounded-lg bg-card p-3 text-start text-xs text-card-foreground ring-1",
-      t.invalid !== undefined ? "ring-destructive/50" : "ring-foreground/10",
-    );
-
   /**
-   * A card: one button over the whole face. Unselectable and without the platform's long-press
-   * callout, so dragging it never selects its words and holding it on a touch screen never raises
-   * a menu; dimmed in place while its ghost is being carried.
+   * A ticket: one outlined item, rendered as the button that opens it and that a drag lifts.
+   * Unselectable and without the platform's long-press callout, so dragging never selects its
+   * words and holding it on a touch screen never raises a menu; dimmed in place while its ghost
+   * is being carried.
    */
-  const card = (t: OrgTicketItem) => (
-    <Hint key={t.ticketId} label={`${t.title} · ${t.ticketId} · ${S.company.tickets.dragHint}`}>
-      <button
-        type="button"
+  const ticketItem = (t: OrgTicketItem) => (
+    <Hint key={t.ticketId} label={`${t.title} (${t.ticketId}). ${S.company.tickets.dragHint}`}>
+      <Item
+        variant="outline"
+        size="sm"
+        // kit-native: the whole item is the ticket's one button (open on click, lift on drag)
+        render={<button type="button" />}
         data-ticket-card={t.ticketId}
         {...drag.cardProps(t)}
         className={cn(
-          cardFrame(t),
-          "select-none outline-none transition-[box-shadow,opacity] duration-150 [-webkit-touch-callout:none] hover:ring-foreground/25 focus-visible:ring-2 focus-visible:ring-ring",
+          "bg-card text-start select-none [-webkit-touch-callout:none]",
+          t.invalid !== undefined && "border-destructive/50",
           lifted?.ticket.ticketId === t.ticketId && "opacity-40",
         )}
       >
-        {cardBody(t)}
-      </button>
+        {ticketFace(t)}
+      </Item>
     </Hint>
   );
 
@@ -373,140 +348,148 @@ export function TicketsPage() {
       actions={
         <>
           <SearchInput
-            className="w-44"
+            className="w-full sm:w-56"
             aria-label={S.company.tickets.searchPlaceholder}
             placeholder={S.company.tickets.searchPlaceholder}
             value={query}
             onValueChange={setQuery}
           />
-          <Label className="gap-2 text-sm font-normal text-muted-foreground">
+          <Toggle
+            variant="outline"
+            pressed={blockedOnly}
+            onPressedChange={(v) => {
+              setBlockedOnly(v);
+              setQueryParams({ blocked: v ? "1" : null });
+            }}
+          >
+            <OctagonPauseIcon />
             {S.company.tickets.blockedOnly}
-            <Switch
-              checked={blockedOnly}
-              onCheckedChange={(v) => {
-                setBlockedOnly(v);
-                setQueryParams({ blocked: v ? "1" : null });
-              }}
-            />
-          </Label>
-          <Button onClick={() => setCreateOpen(true)}>{S.company.tickets.create}</Button>
+          </Toggle>
+          <Button onClick={() => setCreateOpen(true)}>
+            <PlusIcon />
+            {S.company.tickets.create}
+          </Button>
         </>
       }
     >
-      {error !== null && (
-        <ErrorLine className="mb-3" message={error} onRetry={() => void load()} />
-      )}
+      <div className="flex flex-col gap-4">
+        {error !== null && <ErrorLine message={error} onRetry={() => void load()} />}
 
-      {board !== null &&
-        allTickets(board).length === 0 &&
-        board.invalidFiles.length === 0 &&
-        !hintDismissed && (
-          <Alert className="mb-3" role="status">
-            <InfoIcon />
-            <AlertDescription>{S.company.tickets.emptyHint}</AlertDescription>
-            <AlertAction>
-              <Button
-                variant="ghost"
-                size="icon-xs"
-                aria-label={S.company.tickets.dismissHint}
-                onClick={() => {
-                  dismissHint(emptyHintKey);
-                  setHintDismissed(true);
-                }}
-              >
-                <XIcon />
-              </Button>
-            </AlertAction>
-          </Alert>
-        )}
-
-      <div ref={drag.boardRef} className="overflow-x-auto p-px pb-2">
-        <div className="grid min-w-[50rem] grid-cols-5 gap-3">
-          {columns === null
-            ? TICKET_COLUMNS.map((status) => <ColumnSkeleton key={status} status={status} />)
-            : columns.map((col) => (
-                <div
-                  key={col.status}
-                  role="group"
-                  aria-label={`${S.company.tickets.columns[col.status] ?? col.status} · ${col.tickets.length}`}
-                  {...{ [TICKET_COLUMN_ATTR]: col.status }}
-                  className={cn(
-                    columnClass,
-                    dropOver === col.status
-                      ? "ring-2 ring-ring"
-                      : highlightColumn === col.status &&
-                          isTicketStatus(highlightColumn) &&
-                          "ring-foreground/30",
-                  )}
+        {board !== null &&
+          allTickets(board).length === 0 &&
+          board.invalidFiles.length === 0 &&
+          !hintDismissed && (
+            <Alert role="status">
+              <InfoIcon />
+              <AlertDescription>{S.company.tickets.emptyHint}</AlertDescription>
+              <AlertAction>
+                <Button
+                  variant="ghost"
+                  size="icon-xs"
+                  aria-label={S.company.tickets.dismissHint}
+                  onClick={() => {
+                    dismissHint(emptyHintKey);
+                    setHintDismissed(true);
+                  }}
                 >
-                  <ColumnHeader status={col.status} count={col.tickets.length} />
-                  <div className="flex flex-1 flex-col gap-2 px-2 pb-2">
-                    {col.tickets.map(card)}
-                    {col.tickets.length === 0 && (
-                      <div
-                        className={cn(
-                          "flex min-h-20 flex-1 items-center justify-center rounded-lg border border-dashed px-2 text-center text-xs",
-                          dropOver === col.status
-                            ? "border-ring text-foreground"
-                            : "border-border text-muted-foreground",
-                        )}
-                      >
-                        {lifted !== null && canMove(lifted.ticket.status, col.status)
-                          ? S.company.tickets.dropHere
-                          : narrowed
-                            ? S.company.tickets.searchNoMatch
-                            : S.company.tickets.columnEmpty}
-                      </div>
-                    )}
-                  </div>
-                </div>
-              ))}
-        </div>
-      </div>
+                  <XIcon />
+                </Button>
+              </AlertAction>
+            </Alert>
+          )}
 
-      {(invalids.length > 0 || (board !== null && board.invalidFiles.length > 0)) && (
-        <Alert variant="destructive" className="mt-2">
-          <CircleAlertIcon />
-          <AlertTitle>
-            {invalids.length > 0 ? S.company.tickets.invalidTickets : S.company.tickets.invalidFiles}
-          </AlertTitle>
-          <AlertDescription className="text-foreground">
-            {invalids.length > 0 && (
-              <ul className="mb-2 space-y-1">
-                {invalids.map((t) => (
-                  <li key={t.ticketId} className="flex items-baseline">
-                    <TitleButton
-                      className="shrink-0 font-mono"
-                      onClick={() => openTicket(t.ticketId)}
+        {/* The board is layout: five columns side by side, scrolled sideways on a phone. A
+            column is a quiet run of items under its badge; only a drag gives it a surface,
+            the one it can be dropped on. */}
+        <div ref={drag.boardRef} className="-mx-1 overflow-x-auto px-1 pb-2">
+          <div className="grid min-w-[60rem] grid-cols-5 gap-4">
+            {columns === null
+              ? TICKET_COLUMNS.map((status) => <ColumnSkeleton key={status} status={status} />)
+              : columns.map((col) => {
+                  const label = S.company.tickets.columns[col.status] ?? col.status;
+                  const target = lifted !== null && canMove(lifted.ticket.status, col.status);
+                  return (
+                    <section
+                      key={col.status}
+                      aria-label={`${label}, ${col.tickets.length}`}
+                      {...{ [TICKET_COLUMN_ATTR]: col.status }}
+                      className={cn(
+                        "flex min-h-96 flex-col gap-2 rounded-xl p-1 transition-colors",
+                        dropOver === col.status
+                          ? "bg-accent ring-2 ring-ring"
+                          : target
+                            ? "bg-muted/50"
+                            : highlightColumn === col.status &&
+                                isTicketStatus(highlightColumn) &&
+                                "bg-muted/50",
+                      )}
                     >
-                      {t.ticketId}
-                    </TitleButton>
-                    <span className="min-w-0">: {t.invalid}</span>
-                  </li>
-                ))}
-              </ul>
-            )}
-            {board !== null && board.invalidFiles.length > 0 && (
-              <>
-                {invalids.length > 0 && (
-                  <p className="mb-1 font-medium">{S.company.tickets.invalidFiles}</p>
-                )}
-                <ul className="space-y-1 font-mono">
-                  {board.invalidFiles.map((f) => (
-                    <li key={f.path}>
-                      {f.path}: {f.error}
+                      <ColumnHeader status={col.status} count={col.tickets.length} />
+                      {col.tickets.length === 0 ? (
+                        <Empty className="flex-1 border border-dashed p-4">
+                          <EmptyDescription>
+                            {target
+                              ? S.company.tickets.dropHere
+                              : narrowed
+                                ? S.company.tickets.searchNoMatch
+                                : S.company.tickets.columnEmpty}
+                          </EmptyDescription>
+                        </Empty>
+                      ) : (
+                        <ItemGroup className="gap-2">{col.tickets.map(ticketItem)}</ItemGroup>
+                      )}
+                    </section>
+                  );
+                })}
+          </div>
+        </div>
+
+        {(invalids.length > 0 || (board !== null && board.invalidFiles.length > 0)) && (
+          <Alert variant="destructive">
+            <CircleAlertIcon />
+            <AlertTitle>
+              {invalids.length > 0
+                ? S.company.tickets.invalidTickets
+                : S.company.tickets.invalidFiles}
+            </AlertTitle>
+            <AlertDescription>
+              {invalids.length > 0 && (
+                <ul className="flex flex-col gap-1">
+                  {invalids.map((t) => (
+                    <li key={t.ticketId} className="flex items-baseline">
+                      <TitleButton
+                        className="shrink-0 font-mono"
+                        onClick={() => openTicket(t.ticketId)}
+                      >
+                        {t.ticketId}
+                      </TitleButton>
+                      <span className="min-w-0">: {t.invalid}</span>
                     </li>
                   ))}
                 </ul>
-              </>
-            )}
-          </AlertDescription>
-        </Alert>
-      )}
+              )}
+              {board !== null && board.invalidFiles.length > 0 && (
+                <>
+                  {invalids.length > 0 && (
+                    <p className="mt-2 font-medium">{S.company.tickets.invalidFiles}</p>
+                  )}
+                  <ul className="flex flex-col gap-1 font-mono">
+                    {board.invalidFiles.map((f) => (
+                      <li key={f.path}>
+                        {f.path}: {f.error}
+                      </li>
+                    ))}
+                  </ul>
+                </>
+              )}
+            </AlertDescription>
+          </Alert>
+        )}
+      </div>
 
-      {/* The lifted card's ghost: the card's own face at its own width, following the
-          pointer above everything else and never under it — the column hit test reads through
-          it. The pointer's moves write its position straight to the element. */}
+      {/* The lifted ticket's ghost: its own face at its own width, following the pointer above
+          everything else and never under it — the column hit test reads through it. The
+          pointer's moves write its position straight to the element. */}
       {lifted !== null &&
         createPortal(
           <div
@@ -515,15 +498,15 @@ export function TicketsPage() {
             style={{ width: lifted.width, transform: drag.ghostTransform() }}
             className="pointer-events-none fixed top-0 left-0 z-drag-preview"
           >
-            <div className={cn(cardFrame(lifted.ticket), "rotate-1 shadow-lg ring-ring")}>
-              {cardBody(lifted.ticket)}
-            </div>
+            <Item variant="outline" size="sm" className="rotate-1 bg-card shadow-lg">
+              {ticketFace(lifted.ticket)}
+            </Item>
           </div>,
           document.body,
         )}
 
       {/* Move confirmation: the target column, and a reason when the target is rejected —
-          the same dialog the detail's own move goes through. */}
+          the same question the sheet's own move asks. */}
       <MoveTicketConfirm
         move={move === null ? null : { title: move.ticket.title, to: move.to }}
         busy={busy}
@@ -548,37 +531,28 @@ export function TicketsPage() {
   );
 }
 
-/** A column's head: its status as a badge in the status's colour, and how many cards it holds. */
+/** A column's head: its status as a badge in the status's colour, and how many it holds. */
 function ColumnHeader({ status, count }: { status: OrgTicketStatus; count: number | null }) {
   return (
-    <div className="flex items-center justify-between gap-2 px-2.5 py-2">
+    <header className="flex h-8 items-center justify-between gap-2 px-1">
       <TicketStatusBadge status={status} />
       {count === null ? (
         <Skeleton className="h-4 w-6" />
       ) : (
         <span className="text-xs text-muted-foreground tabular-nums">{count}</span>
       )}
-    </div>
+    </header>
   );
 }
 
-/** A column while the first fetch is out: the header in place, card-shaped placeholders. */
+/** A column while the first fetch is out: the header in place, item-shaped placeholders. */
 function ColumnSkeleton({ status }: { status: OrgTicketStatus }) {
   return (
-    <div className={columnClass} aria-busy="true">
+    <div className="flex min-h-96 flex-col gap-2 p-1" aria-busy="true">
       <ColumnHeader status={status} count={null} />
-      <div className="flex flex-col gap-2 px-2 pb-2">
-        {Array.from(
-          { length: status === "proposed" || status === "in_progress" ? 2 : 1 },
-          (_, i) => (
-            <div key={i} className="space-y-2 rounded-lg bg-card p-3 ring-1 ring-foreground/10">
-              <Skeleton className="h-3.5 w-4/5" />
-              <Skeleton className="h-3 w-2/5" />
-              <Skeleton className="h-3 w-3/5" />
-            </div>
-          ),
-        )}
-      </div>
+      {Array.from({ length: status === "proposed" || status === "in_progress" ? 2 : 1 }, (_, i) => (
+        <Skeleton key={i} className="h-24 rounded-lg" />
+      ))}
     </div>
   );
 }
@@ -685,7 +659,6 @@ function CreateTicketForm({
           <FieldGroup className="gap-4">
             <TicketTextField
               label={S.company.tickets.ticketTitle}
-              required
               value={title}
               autoFocus
               onChange={(v) => form.patch({ title: v })}
@@ -712,7 +685,7 @@ function CreateTicketForm({
               info={S.company.tickets.acceptanceHint}
               onChange={(v) => form.patch({ acceptance: v })}
             />
-            <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
               <TicketSelectField
                 label={S.company.tickets.owner}
                 value={owner}
