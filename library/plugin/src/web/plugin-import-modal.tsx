@@ -306,7 +306,9 @@ export function ImportPluginTabs({
         <Field data-invalid={error !== null || undefined}>
           <div className="flex items-center gap-1">
             <FieldLabel htmlFor={`${fieldId}-${from}`}>{label}</FieldLabel>
-            <InfoNote label={label}>{npm ? S.plugins.importNpmWhy : S.plugins.importLinkWhy}</InfoNote>
+            <InfoNote label={label}>
+              {npm ? S.plugins.importNpmWhy : S.plugins.importLinkWhy}
+            </InfoNote>
           </div>
           <div className="flex flex-wrap items-start gap-2">
             <div className="min-w-48 flex-1">
@@ -536,19 +538,19 @@ export function ImportPluginModal({
           <DialogTitle>{S.plugins.importPlugin}</DialogTitle>
         </DialogHeader>
         <ImportPluginTabs
-        projectId={projectId}
-        onOpenChat={
-          agentId === null
-            ? null
-            : (text) => {
-                // The source goes with the chat, so nothing typed is left to lose; forgotten
-                // first, or the leave guard would hold the move to the conversation.
-                discardUnsaved(PLUGIN_IMPORT_SCOPE);
-                openAiChat({ agentId, text });
-                onClose();
-              }
-        }
-        onLanded={landed}
+          projectId={projectId}
+          onOpenChat={
+            agentId === null
+              ? null
+              : (text) => {
+                  // The source goes with the chat, so nothing typed is left to lose; forgotten
+                  // first, or the leave guard would hold the move to the conversation.
+                  discardUnsaved(PLUGIN_IMPORT_SCOPE);
+                  openAiChat({ agentId, text });
+                  onClose();
+                }
+          }
+          onLanded={landed}
         />
       </DialogContent>
     </Dialog>

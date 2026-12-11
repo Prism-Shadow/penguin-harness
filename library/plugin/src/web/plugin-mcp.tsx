@@ -126,11 +126,7 @@ export function McpServerMarks({
       )}
       {signIn && <Mark icon={LogInIcon} tone="warning" sentence={S.plugins.mcpSignIn} />}
       {command !== undefined && (
-        <Mark
-          icon={TerminalIcon}
-          tone="muted"
-          sentence={S.plugins.mcpRunsCommand(command)}
-        />
+        <Mark icon={TerminalIcon} tone="muted" sentence={S.plugins.mcpRunsCommand(command)} />
       )}
     </span>
   );
