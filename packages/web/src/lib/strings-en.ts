@@ -1871,6 +1871,8 @@ export const en: Strings = {
     switcher: "Project",
     create: "New Project",
     createTitle: "New Project",
+    none: "No Project yet",
+    noneDesc: "Create a Project to start a conversation with an Agent.",
     id: "Project id",
     idHint:
       "2–64 chars: starts with a lowercase letter; lowercase letters, digits and underscores only; cannot be changed later",

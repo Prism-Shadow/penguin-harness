@@ -1985,6 +1985,9 @@ export const zh = {
     switcher: "Project",
     create: "新建 Project",
     createTitle: "新建 Project",
+    /** The user has no Project at all: the switcher's label and the empty state's title. */
+    none: "还没有 Project",
+    noneDesc: "新建一个 Project，即可开始与 Agent 对话。",
     id: "Project id",
     idHint: "2~64 位：小写字母开头，仅小写字母、数字与下划线；创建后不可修改",
     idPrefixHint: "id 固定以「用户名-」为前缀，后接小写字母、数字或下划线；创建后不可修改",
