@@ -1,7 +1,21 @@
-/** The composer and settings share the same thinking-level menu and localized tier names. */
-import { useState } from "react";
-import { FormPicker, ICONS, MenuSelect, MenuSelectBody } from "@prismshadow/penguin-ui";
-import type { MenuSelectOption } from "@prismshadow/penguin-ui";
+/**
+ * The thinking-level picker the composer and the settings share, with the localized tier names:
+ * the kit's Select, as the composer toolbar's select (PromptInputSelect, a quiet trigger with a
+ * brain) or as a form field.
+ */
+import { BrainIcon } from "lucide-react";
+import {
+  PromptInputSelect,
+  PromptInputSelectContent,
+  PromptInputSelectItem,
+  PromptInputSelectTrigger,
+  PromptInputSelectValue,
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@prismshadow/penguin-kit";
 import { S } from "@prismshadow/penguin-web/internal";
 import { SELECTABLE_THINKING_LEVELS, thinkingLevelLabel } from "./thinking-level";
 
@@ -22,53 +36,58 @@ export function ThinkingLevelSelect({
   /** A settings draft may return to its persisted legacy tier before saving. */
   storedLevel?: string;
 }) {
-  const [open, setOpen] = useState(false);
   const label =
     value === null ? "…" : (thinkingLevelLabel(S.chat.thinkingLevelNames, value) ?? "—");
   const levels: readonly string[] =
     storedLevel === "none" ? [...SELECTABLE_THINKING_LEVELS, "none"] : SELECTABLE_THINKING_LEVELS;
-  const options: MenuSelectOption<string>[] = levels.map((level) => ({
+  const items = levels.map((level) => ({
     value: level,
     label: S.chat.thinkingLevelMenuName(S.chat.thinkingLevelNames[level] ?? level, level),
   }));
+  const common = {
+    items,
+    value: value ?? null,
+    onValueChange: (level: string | null) => {
+      if (level !== null) onChange(level);
+    },
+    disabled: disabled || value === null,
+  };
+  // What the trigger reads: the tier's short name ("—" for a value no tier names, "…" while
+  // loading), never the menu's longer row.
+  const shown = () => label;
   if (variant === "form") {
     return (
-      <FormPicker
-        open={open}
-        setOpen={setOpen}
-        label={label}
-        ariaLabel={S.chat.thinkingLevel}
-        disabled={disabled || value === null}
-        menuClass="w-max min-w-36"
-      >
-        <MenuSelectBody
-          title={S.chat.thinkingLevel}
-          options={options}
-          value={value}
-          onPick={(level) => {
-            setOpen(false);
-            onChange(level);
-          }}
-        />
-      </FormPicker>
+      <Select {...common}>
+        <SelectTrigger aria-label={S.chat.thinkingLevel} className="w-full">
+          <SelectValue>{shown}</SelectValue>
+        </SelectTrigger>
+        <SelectContent>
+          {items.map((item) => (
+            <SelectItem key={item.value} value={item.value}>
+              {item.label}
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
     );
   }
   return (
-    <MenuSelect<string>
-      trigger={{
-        glyph: ICONS.sparkle,
-        label,
-        caret: true,
-        ariaLabel: S.chat.thinkingLevel,
-        tooltip: `${S.chat.thinkingLevel}：${label}`,
-        disabled: disabled || value === null,
-      }}
-      title={S.chat.thinkingLevel}
-      options={options}
-      value={value}
-      onChange={onChange}
-      direction={direction}
-      align="right"
-    />
+    <PromptInputSelect {...common}>
+      <PromptInputSelectTrigger aria-label={S.chat.thinkingLevel}>
+        <BrainIcon />
+        <PromptInputSelectValue>{shown}</PromptInputSelectValue>
+      </PromptInputSelectTrigger>
+      <PromptInputSelectContent
+        side={direction === "up" ? "top" : "bottom"}
+        align="end"
+        alignItemWithTrigger={false}
+      >
+        {items.map((item) => (
+          <PromptInputSelectItem key={item.value} value={item.value}>
+            {item.label}
+          </PromptInputSelectItem>
+        ))}
+      </PromptInputSelectContent>
+    </PromptInputSelect>
   );
 }

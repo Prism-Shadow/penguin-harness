@@ -10,8 +10,24 @@
  * danger one saying what it keeps and deletes. The controls hold no state of their own: the page
  * owns the busy flags and the table, and hands them in as a {@link PresetSyncHost}.
  */
+import type * as React from "react";
 import type { ModelsResponse, PresetSyncMode } from "@prismshadow/penguin-server/api";
-import { Button, ConfirmModal, toastInfo, toastSuccess } from "@prismshadow/penguin-ui";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+  Button,
+  Spinner,
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from "@prismshadow/penguin-kit";
+import { toastInfo, toastSuccess } from "@prismshadow/penguin-ui";
 import * as api from "@prismshadow/penguin-web/internal";
 import { S, toastApiError } from "@prismshadow/penguin-web/internal";
 /** What a catalog action needs from the page. */
@@ -54,7 +70,7 @@ export async function runPresetSync(host: PresetSyncHost, mode: PresetSyncMode):
  * "Add new models" in the page header. It appears only while new presets are actually waiting
  * (the caller's gate), and the accent says so. It opens the add confirmation (`onOpen`) rather
  * than writing: every sync entry confirms first. `note` is what the Models trail says is waiting;
- * it rides in the title and in an sr-only tail of the name.
+ * it rides in the tooltip and in an sr-only tail of the name.
  */
 export function AddNewModelsButton({
   onOpen,
@@ -66,16 +82,66 @@ export function AddNewModelsButton({
   note: string;
 }) {
   return (
-    <Button
-      size="sm"
-      variant="primary"
-      onClick={onOpen}
-      disabled={disabled}
-      title={`${S.models.syncNewPresetsHint} · ${note}`}
+    <Tooltip>
+      <TooltipTrigger render={<Button size="sm" onClick={onOpen} disabled={disabled} />}>
+        {S.models.syncNewPresets}
+        <span className="sr-only"> · {note}</span>
+      </TooltipTrigger>
+      <TooltipContent>{`${S.models.syncNewPresetsHint} · ${note}`}</TooltipContent>
+    </Tooltip>
+  );
+}
+
+/**
+ * One catalog action's confirmation, an AlertDialog: its title, what it does, and its two
+ * buttons. Confirming runs the action, which holds the dialog (a spinner on the action, no way
+ * out) until the request settles and then closes it.
+ */
+function PresetSyncConfirm({
+  title,
+  description,
+  confirmLabel,
+  destructive,
+  busy,
+  onClose,
+  onConfirm,
+  children,
+}: {
+  title: string;
+  description: string;
+  confirmLabel: string;
+  destructive: boolean;
+  busy: boolean;
+  onClose: () => void;
+  onConfirm: () => void;
+  children?: React.ReactNode;
+}) {
+  return (
+    <AlertDialog
+      open
+      onOpenChange={(next) => {
+        if (!next && !busy) onClose();
+      }}
     >
-      {S.models.syncNewPresets}
-      <span className="sr-only"> · {note}</span>
-    </Button>
+      <AlertDialogContent>
+        <AlertDialogHeader>
+          <AlertDialogTitle>{title}</AlertDialogTitle>
+          <AlertDialogDescription>{description}</AlertDialogDescription>
+        </AlertDialogHeader>
+        {children}
+        <AlertDialogFooter>
+          <AlertDialogCancel disabled={busy}>{S.common.cancel}</AlertDialogCancel>
+          <AlertDialogAction
+            variant={destructive ? "destructive" : "default"}
+            disabled={busy}
+            onClick={onConfirm}
+          >
+            {busy && <Spinner />}
+            {confirmLabel}
+          </AlertDialogAction>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
   );
 }
 
@@ -101,12 +167,11 @@ export function AddNewModelsConfirm({
   onClose: () => void;
 }) {
   return (
-    <ConfirmModal
-      open
+    <PresetSyncConfirm
       title={title}
-      tone="primary"
+      description={S.models.syncNewPresetsHint}
       confirmLabel={S.models.syncNewPresets}
-      cancelLabel={S.common.cancel}
+      destructive={false}
       busy={busy}
       onClose={onClose}
       onConfirm={() => {
@@ -117,25 +182,24 @@ export function AddNewModelsConfirm({
         });
       }}
     >
-      <div className="space-y-3">
-        <p className="text-sm text-gray-600 dark:text-gray-300">{S.models.syncNewPresetsHint}</p>
-        <p className="text-xs text-gray-500 dark:text-gray-400">{S.todo.willTouch}</p>
-        <ul className="max-h-60 divide-y divide-gray-100 overflow-y-auto rounded-md border border-gray-200 dark:divide-gray-800 dark:border-gray-800">
+      <div className="flex min-h-0 flex-col gap-2">
+        <p className="text-muted-foreground">{S.todo.willTouch}</p>
+        <ul className="max-h-60 overflow-y-auto rounded-md border font-mono text-xs">
           {items.map((ref) => (
-            <li key={ref} className="px-3 py-1.5 font-mono text-xs">
+            <li key={ref} className="border-b px-3 py-1.5 last:border-b-0">
               {ref}
             </li>
           ))}
         </ul>
       </div>
-    </ConfirmModal>
+    </PresetSyncConfirm>
   );
 }
 
 /**
  * The "Restore defaults" confirmation. It deletes whatever the built-in defaults do not have, so
- * the body says what is kept, what is deleted, and that it is final; confirming runs the restore
- * and closes once the request settles.
+ * the description says what is kept, what is deleted, and that it is final; confirming runs the
+ * restore and closes once the request settles.
  */
 export function RestoreDefaultsConfirm({
   host,
@@ -150,12 +214,11 @@ export function RestoreDefaultsConfirm({
   onClose: () => void;
 }) {
   return (
-    <ConfirmModal
-      open
+    <PresetSyncConfirm
       title={S.models.restoreDefaultsTitle}
-      tone="danger"
+      description={S.models.restoreDefaultsBody}
       confirmLabel={S.models.restoreDefaults}
-      cancelLabel={S.common.cancel}
+      destructive
       busy={busy}
       onClose={onClose}
       onConfirm={() => {
@@ -165,16 +228,6 @@ export function RestoreDefaultsConfirm({
           onClose();
         });
       }}
-    >
-      <RestoreDefaultsBody />
-    </ConfirmModal>
+    />
   );
-}
-
-/**
- * The body of the "Restore defaults" confirmation: API keys are kept, everything else goes back
- * to the built-in defaults, the user's own models and groups are deleted, and it is final.
- */
-export function RestoreDefaultsBody() {
-  return <p className="text-sm text-gray-700 dark:text-gray-300">{S.models.restoreDefaultsBody}</p>;
 }

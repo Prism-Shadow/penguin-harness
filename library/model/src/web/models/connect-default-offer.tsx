@@ -12,7 +12,18 @@
 import { useState } from "react";
 import type { DefaultModelOffer, ModelRefDto } from "@prismshadow/penguin-server/api";
 import { providerInfo } from "../../model-catalog/index";
-import { ConfirmModal, toastSuccess } from "@prismshadow/penguin-ui";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+  Spinner,
+} from "@prismshadow/penguin-kit";
+import { toastSuccess } from "@prismshadow/penguin-ui";
 import * as api from "@prismshadow/penguin-web/internal";
 import { S, toastApiError } from "@prismshadow/penguin-web/internal";
 import { setPinnedBalance } from "./balance";
@@ -64,31 +75,39 @@ export function ConnectDefaultOfferConfirm({
     }
   };
   return (
-    <ConfirmModal
+    <AlertDialog
       open
-      title={
-        current !== undefined ? S.models.connectDefaultSwitchTitle : S.models.confirmDefaultTitle
-      }
-      tone="primary"
-      confirmLabel={
-        current !== undefined ? S.models.connectDefaultSwitch : S.models.connectDefaultSet
-      }
-      cancelLabel={
-        current !== undefined ? S.models.connectDefaultKeep : S.models.connectDefaultNotNow
-      }
-      busy={busy}
-      onClose={onClose}
-      onConfirm={() => void accept()}
+      onOpenChange={(next) => {
+        if (!next && !busy) onClose();
+      }}
     >
-      <p className="text-sm text-gray-700 dark:text-gray-300">
-        {current !== undefined
-          ? S.models.connectDefaultOffer(
-              group,
-              S.models.modelInGroup(displayName(current, rows), groupLabel(current.provider)),
-              model,
-            )
-          : S.models.connectDefaultOfferUnset(group, model)}
-      </p>
-    </ConfirmModal>
+      <AlertDialogContent>
+        <AlertDialogHeader>
+          <AlertDialogTitle>
+            {current !== undefined
+              ? S.models.connectDefaultSwitchTitle
+              : S.models.confirmDefaultTitle}
+          </AlertDialogTitle>
+          <AlertDialogDescription>
+            {current !== undefined
+              ? S.models.connectDefaultOffer(
+                  group,
+                  S.models.modelInGroup(displayName(current, rows), groupLabel(current.provider)),
+                  model,
+                )
+              : S.models.connectDefaultOfferUnset(group, model)}
+          </AlertDialogDescription>
+        </AlertDialogHeader>
+        <AlertDialogFooter>
+          <AlertDialogCancel disabled={busy}>
+            {current !== undefined ? S.models.connectDefaultKeep : S.models.connectDefaultNotNow}
+          </AlertDialogCancel>
+          <AlertDialogAction disabled={busy} onClick={() => void accept()}>
+            {busy && <Spinner />}
+            {current !== undefined ? S.models.connectDefaultSwitch : S.models.connectDefaultSet}
+          </AlertDialogAction>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
   );
 }

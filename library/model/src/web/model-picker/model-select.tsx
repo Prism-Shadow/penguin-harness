@@ -1,17 +1,23 @@
 /**
- * The model picker bound to the Project's model catalog: the UI package's `ModelSelect` draws the
- * trigger (provider logo + name), as the composer's toolbar pill or a dialog's form field, and
- * either opens the model-picker dialog (model-picker-modal.tsx), which the in-session `/model`
- * switch opens too. The chat composer, the Project settings' new-chat defaults, the schedule
- * form and the organization dialogs all pick a model through it. The composer's other switch
- * picker, the `/agent` handoff, is the UI package's PickerList.
+ * The model picker bound to the Project's model catalog: the kit's ModelSelector, a trigger that
+ * shows the chosen model (its group's mark and its name) and a popover holding the picker's list
+ * (model-picker-modal.tsx, which the in-session `/model` switch opens as a dialog). The chat
+ * composer, the Project settings' new-chat defaults, the schedule form, the default-models
+ * dialog and the organization dialogs all pick a model through it.
  */
 import { useState } from "react";
 import type { ModelInfo, ModelRefDto } from "@prismshadow/penguin-server/api";
-import { ModelSelect } from "@prismshadow/penguin-ui";
+import {
+  ModelSelector,
+  ModelSelectorContent,
+  ModelSelectorName,
+  ModelSelectorTrigger,
+} from "@prismshadow/penguin-kit";
 import { S, sameModelRef, visibleChatModels } from "@prismshadow/penguin-web/internal";
+import { ProviderMark } from "../brand-mark";
+import { providerInfo } from "../../model-catalog/index";
 import { modelLabel } from "./model-picker-logic";
-import { ModelPickerModal } from "./model-picker-modal";
+import { ModelPickerBody, modelKey, useModelPicker } from "./model-picker-modal";
 
 // Re-exported for the pages that label models (the models page, the Project and company
 // dialogs); it lives beside the picker's pure logic so the dialog can share it without an
@@ -19,19 +25,18 @@ import { ModelPickerModal } from "./model-picker-modal";
 export { modelLabel };
 
 /**
- * Model selector: the trigger shows the provider logo + name and opens the model-picker dialog
- * (search, provider-group rail, key-configured-first listing, Free badge — documented there). A
- * pick closes the dialog and reports `{ provider, modelId }` through `onChange`.
+ * Model selector: the trigger names the chosen model and opens the picker (search, the provider
+ * groups, key-configured-first listing, the marks — documented in model-picker-modal.tsx). A
+ * pick closes it and reports `{ provider, modelId }` through `onChange`.
  *
- * Two trigger variants, one dialog:
- * - "pill" (default): the composer's compact toolbar button — collapses to the logo alone
- *   under the card's own `@container` query;
- * - "form": the shared form trigger (full-width, Input/Select-styled), used by every dialog
- *   host. The picker opened from inside a dialog stacks above it as a second Modal, and Escape
- *   closes only the picker.
+ * Two trigger variants, one list:
+ * - "pill" (default): the composer's toolbar trigger (the kit's ghost one), opening upward;
+ * - "form": a form field (the kit's outline trigger, full width), opening downward. Opened from
+ *   inside a dialog, Escape closes the list alone.
  *
- * An optional assignment shows its emptyLabel without a provider logo. A host can supply
- * onClear to let the user remove the assignment from the same picker.
+ * The trigger's name is what it shows, then `title` ("Choose model", a row's name), so a voice
+ * user can say the name they see. An optional assignment shows its emptyLabel without a mark. A
+ * host can supply onClear to let the user remove the assignment from the same list.
  */
 export function ModelCatalogSelect({
   models,
@@ -63,10 +68,17 @@ export function ModelCatalogSelect({
   onClear?: () => void;
   /** The clear action's words (the picker's own when absent). */
   clearLabel?: string;
-  /** Opens the Models page when the no-key overlay button is pressed. */
+  /** Opens the Models page from the no-key state. */
   onOpenModels?: () => void;
 }) {
   const [open, setOpen] = useState(false);
+  const picker = useModelPicker({
+    open,
+    models,
+    purpose,
+    value,
+    ...(defaultModel !== undefined ? { defaultModel } : {}),
+  });
   // Something to pick: the list the picker will show once every model is listed.
   const canOpen =
     Boolean(onClear) ||
@@ -79,44 +91,59 @@ export function ModelCatalogSelect({
   const current = models.find((m) => sameModelRef(m, value));
   const unset = value === null && emptyLabel !== undefined;
   // Display rule matches the model page's card: display name, or falls back to the upstream id
-  // (grouping is already conveyed by the provider logo).
+  // (grouping is already conveyed by the group's mark).
   const label = current ? modelLabel(current) : (value?.modelId ?? emptyLabel ?? "…");
+  const provider = current?.provider ?? value?.provider ?? "custom";
+  const form = variant === "form";
   return (
-    <>
-      <ModelSelect
-        label={label}
-        provider={unset ? null : (current?.provider ?? value?.provider ?? "custom")}
-        muted={unset}
-        ariaLabel={title}
-        tooltip={`${title} · ${label}`}
+    <ModelSelector
+      open={open}
+      onOpenChange={setOpen}
+      onOpenChangeComplete={(next) => {
+        if (!next) picker.reset();
+      }}
+      value={value ? modelKey(value) : ""}
+      onValueChange={(key) => {
+        const m = models.find((row) => modelKey(row) === key);
+        if (m) onChange({ provider: m.provider, modelId: m.modelId });
+      }}
+    >
+      <ModelSelectorTrigger
+        variant={form ? "outline" : "ghost"}
         disabled={disabled || !canOpen}
-        variant={variant}
-        expanded={open}
-        onClick={() => setOpen(true)}
-      />
-      <ModelPickerModal
-        open={open}
-        onClose={() => setOpen(false)}
+        aria-label={`${label}, ${title}`}
+        className={form ? "w-full max-w-none justify-start" : undefined}
+      >
+        {!unset && (
+          <ProviderMark id={provider} label={providerInfo(provider)?.label ?? provider} />
+        )}
+        <ModelSelectorName className={unset ? "text-muted-foreground" : undefined}>
+          {label}
+        </ModelSelectorName>
+      </ModelSelectorTrigger>
+      <ModelSelectorContent
         title={title}
-        purpose={purpose}
-        {...(onClear
-          ? {
-              onClear: () => {
-                onClear();
-                setOpen(false);
-              },
-              ...(clearLabel !== undefined ? { clearLabel } : {}),
-            }
-          : {})}
-        models={models}
-        value={value}
-        {...(defaultModel !== undefined ? { defaultModel } : {})}
-        {...(onOpenModels !== undefined ? { onOpenModels } : {})}
-        onPick={(m) => {
-          onChange({ provider: m.provider, modelId: m.modelId });
-          setOpen(false);
-        }}
-      />
-    </>
+        side={form ? "bottom" : "top"}
+        className="w-96"
+        commandProps={picker.commandProps}
+      >
+        <ModelPickerBody
+          picker={picker}
+          value={value}
+          {...(defaultModel !== undefined ? { defaultModel } : {})}
+          {...(onOpenModels !== undefined ? { onOpenModels } : {})}
+          {...(clearLabel !== undefined ? { clearLabel } : {})}
+          {...(onClear
+            ? {
+                onClear: () => {
+                  onClear();
+                  setOpen(false);
+                },
+              }
+            : {})}
+          onClose={() => setOpen(false)}
+        />
+      </ModelSelectorContent>
+    </ModelSelector>
   );
 }

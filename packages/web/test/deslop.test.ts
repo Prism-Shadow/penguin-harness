@@ -78,8 +78,8 @@ const ALLOWLIST: DeslopAllowlist = {
   "library/model/src/web/models/preset-sync.tsx": { 24: [1, "W10"] },
   "library/setting/src/web/proxy-section.tsx": { 24: [1, "W10"] },
   "library/trace/src/web/traces/trace-panel.tsx": { 24: [2, "W10"] },
-  "lib/strings-en.ts": { 24: [25, "W10"] },
-  "lib/strings.ts": { 24: [25, "W10"] },
+  "lib/strings-en.ts": { 24: [24, "W10"] },
+  "lib/strings.ts": { 24: [24, "W10"] },
 };
 
 /**

@@ -1,64 +1,64 @@
 /**
- * The model picker as a dialog: a search field on top, the provider groups down a rail on the
- * left and the active group's models on the right. Every model picker in the app opens it —
- * the composer's pill, the dialog forms' field (both in model-select.tsx) and the in-session
- * `/model` switch.
+ * The model picker: the kit's ModelSelector list (a Command) over the Project's model catalog.
+ * Two roots share one body: `ModelPickerModal` is the kit's ModelSelectorDialog, with no trigger
+ * (the in-session `/model` switch, a workbench asking for a model), and ModelCatalogSelect
+ * (model-select.tsx) is the kit's ModelSelector, a trigger and a popover (the composer's pill,
+ * the dialog forms' field).
  *
- * - **Rows** read as the provider's logo, the model's name and its marks (pickerRowTags: the
- *   models page's default / vision / fast / free / discount marks, drawn as badges), then the
- *   no-key glyph and Select's check. The upstream id is not printed; it is the row's tooltip,
- *   which also tells apart two groups' models of the same name. Rail entries and list rows are
- *   bands inset from the dialog's edges on the row radius, so a theme's rows look the same on
- *   both sides.
- * - **Opens on the current model**: its group is active and its row highlighted and scrolled
- *   into view. With nothing chosen, the first group with a configured key is active.
- * - **Search** replaces the right side with matches from every group, grouped by provider,
- *   best matches first (model-picker-logic.ts); clearing it returns to the group view. The
- *   rail stays, and picking a group from it leaves the search.
- * - **Models without a key** follow the rule the dropdown always had (visibleChatModels):
- *   hidden unless selected or the Project default, with a footer toggle that lists them —
- *   their groups join the rail, each row marked by the struck-through key. When nothing has a
- *   key, everything is listed and the toggle is not shown.
- * - **Keyboard**: the search field keeps focus the whole time and drives a highlight (the
- *   combobox pattern, via `aria-activedescendant`), so typing always lands in it. ↑/↓ walk the
- *   list or the rail, ←/→ or Tab switch between them, ⌥1–9 (Alt off macOS) jump to a group,
- *   Enter chooses, Escape empties a typed query first (the shared search box) and then closes
- *   (the Modal's esc layer, so a picker opened from a dialog closes alone). Rows and rail
- *   entries are not in the Tab order, and no click takes focus away from the search field.
- * - **Phone width**: the dialog fills the screen and the rail becomes a strip of group entries
- *   scrolling sideways above the list.
+ * - **Rows** are ModelSelectorItems under one ModelSelectorGroup per provider group, in the
+ *   models page's saved group order: the group's mark, the model's name, its marks
+ *   (pickerRowTags: default / vision / fast / free / discount, as Badges) and a key icon for a
+ *   model without a key. The chosen model carries the item's check.
+ * - **Opens on the current model**: it is the highlighted row, scrolled to the middle of the
+ *   list. With nothing chosen, the first row of the first group with a key.
+ * - **Search** replaces the groups with matches from every group, still grouped by provider,
+ *   best matches first (model-picker-logic.ts: the Command does not filter itself). Escape with
+ *   text in the box empties it; the next Escape closes.
+ * - **Models without a key** follow visibleChatModels: hidden unless selected or the Project
+ *   default, with an item at the end that lists them (and then hides them again). When no model
+ *   has a key the list gives way to an empty state that leads to the Models page.
+ * - **Keyboard**: the search box keeps focus and ↑/↓ walk the rows (the Command's own), Enter
+ *   chooses, ⌥1–9 (Alt off macOS) jump to a group, whose heading shows its digit.
  *
- * The state (query, toggle, highlight) lives in the body, which Modal mounts only while open,
- * so each opening starts fresh on the current model. The body is three bands — the search head,
- * the rail and list, the foot — laid straight into the dialog, so a theme's dialog recipe finds
- * its head and foot the way it finds Modal's own.
+ * What the body holds (the query, the toggle, the highlight) is reset once the popup has closed,
+ * so every opening starts on the current model.
  */
 import {
+  useCallback,
   useEffect,
-  useId,
   useMemo,
   useRef,
   useState,
   type KeyboardEvent as ReactKeyboardEvent,
-  type MouseEvent as ReactMouseEvent,
 } from "react";
 import { useNavigate } from "react-router";
+import { EyeIcon, EyeOffIcon, KeyRoundIcon, XIcon } from "lucide-react";
 
 import type { ModelInfo, ModelRefDto } from "@prismshadow/penguin-server/api";
 import {
+  Badge,
   Button,
-  Pill,
-  ChoiceCheck,
-  CloseButton,
-  GlyphIcon,
-  ICONS,
-  ICON_SIZE,
-  Modal,
-  NavList,
-  ProviderLogo,
-  SearchInput,
-  navRowClass,
-} from "@prismshadow/penguin-ui";
+  Command,
+  CommandItem,
+  Empty,
+  EmptyContent,
+  EmptyDescription,
+  EmptyHeader,
+  EmptyMedia,
+  EmptyTitle,
+  Kbd,
+  ModelSelectorDialog,
+  ModelSelectorEmpty,
+  ModelSelectorGroup,
+  ModelSelectorInput,
+  ModelSelectorItem,
+  ModelSelectorList,
+  ModelSelectorName,
+  ModelSelectorSeparator,
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from "@prismshadow/penguin-kit";
 import {
   S,
   hasConfiguredKey,
@@ -66,7 +66,9 @@ import {
   loadModelGroupOrder,
   rememberProject,
   useProjectIfAny,
+  type ModelTag,
 } from "@prismshadow/penguin-web/internal";
+import { ProviderMark } from "../brand-mark";
 import {
   entryRow,
   groupShortcutIndex,
@@ -74,91 +76,88 @@ import {
   hiddenModelCount,
   initialGroupId,
   modelLabel,
-  movePickerNav,
   pickerGroups,
   pickerRowTags,
   searchPickerGroups,
-  stepIndex,
   type PickerGroup,
-  type PickerNavKey,
-  type PickerRegion,
 } from "./model-picker-logic";
 
-const NAV_KEYS: Record<string, PickerNavKey> = {
-  ArrowUp: "up",
-  ArrowDown: "down",
-  ArrowLeft: "left",
-  ArrowRight: "right",
-  Tab: "tab",
-};
+/** A model's item value: its (provider, model id) pair, which names one row of the catalog. */
+export function modelKey(m: ModelRefDto): string {
+  return `${m.provider}:${m.modelId}`;
+}
+
+/** The two items after the models: they act, they choose no model. */
+const TOGGLE_ITEM = "\u0000toggle";
+const CLEAR_ITEM = "\u0000clear";
 
 function isMacPlatform(): boolean {
   return typeof navigator !== "undefined" && /Mac|iPhone|iPad|iPod/.test(navigator.userAgent);
 }
 
-export interface ModelPickerModalProps {
-  open: boolean;
+/** A mark's tone (model-tags.ts TAG_TONE) as the kit Badge's variant. */
+function tagVariant(tone: ModelTag["tone"]): "info" | "success" | "warning" | "secondary" {
+  if (tone === "info") return "info";
+  if (tone === "success") return "success";
+  if (tone === "attention") return "warning";
+  return "secondary";
+}
+
+/** What the picker's body takes from its host, whichever root draws it. */
+export interface ModelPickerOptions {
   /** Workbenches may open outside the main ProjectProvider. */
   projectId?: string;
-  onClose: () => void;
-  /** Names the dialog for assistive tech ("Choose model", "Switch model"). */
-  title: string;
   models: ModelInfo[];
   /** `tool`: a tool binding's candidates, whose tool models are listed; `chat` leaves them out. */
   purpose?: "chat" | "tool";
-  /** Offers a footer action that removes the assignment; absent where an empty value is no choice. */
+  /** Offers an item that removes the assignment; absent where an empty value is no choice. */
   onClear?: () => void;
-  /** That action's words, where removing the assignment means something more specific. */
+  /** That item's words, where removing the assignment means something more specific. */
   clearLabel?: string;
   /** Currently selected (provider, modelId) pair; null = not yet chosen. */
   value: ModelRefDto | null;
   defaultModel?: ModelRefDto;
-  /** A row was chosen. The host closes the dialog (it owns `open`). */
-  onPick: (m: ModelInfo) => void;
-  /** Opens the Models page when the no-key overlay button is pressed; defaults to navigating to `/models`. */
+  /** Opens the Models page from the no-key state; defaults to navigating to `/models`. */
   onOpenModels?: () => void;
 }
 
-export function ModelPickerModal({ open, onClose, title, ...body }: ModelPickerModalProps) {
-  return (
-    <Modal
-      open={open}
-      onClose={onClose}
-      title={title}
-      headerless
-      bare
-      // Sized to its rows — a logo, a name and a few marks on one line — so the list does not
-      // open an empty band between a name and its check. Full screen on a phone: the rail needs a
-      // strip of its own above the list, and a bottom sheet leaves too little height for both.
-      fullScreenOnPhone
-      widthClass="sm:h-[min(32rem,80vh)] sm:max-w-xl max-sm:border-0"
-    >
-      <ModelPickerBody {...body} onClose={onClose} />
-    </Modal>
-  );
-}
-
-function ModelPickerBody({
+/**
+ * The picker's state and its Command root's props: the query, the key-less toggle and the
+ * highlighted row. `reset` puts it back for the next opening (the roots call it once the popup
+ * has closed).
+ */
+export function useModelPicker({
+  open,
+  projectId: explicitProjectId,
   models,
   purpose = "chat",
-  onClear,
-  clearLabel,
   value,
   defaultModel,
-  projectId: explicitProjectId,
-  onPick,
-  onClose,
-  onOpenModels,
-}: Omit<ModelPickerModalProps, "open" | "title">) {
-  // The models page's dragged group order, read once per open (the body remounts on each), so
-  // an order changed there is picked up on the next open without a reload.
-  const navigate = useNavigate();
+}: Pick<ModelPickerOptions, "projectId" | "models" | "purpose" | "value" | "defaultModel"> & {
+  /** The popup is open. The list is worked out only while it is, or while it is still closing. */
+  open: boolean;
+}) {
+  // Shown from the opening until the closing has finished (reset), so the list does not empty
+  // while the popup fades out; a closed picker beside the composer costs nothing per keystroke.
+  const [shown, setShown] = useState(open);
+  if (open && !shown) setShown(true);
+  const live = open || shown;
   const project = useProjectIfAny();
   const projectId = explicitProjectId ?? project?.currentProject?.projectId ?? null;
-  const groupOrder = useMemo(() => loadModelGroupOrder(projectId), [projectId]);
-
   const [query, setQuery] = useState("");
   const [showAll, setShowAll] = useState(false);
+  /** The highlighted item; null until the keyboard or the pointer moves it (then: the opening rule). */
+  const [highlight, setHighlight] = useState<string | null>(null);
+  /** Bumped by every closing and by a group jump: the body scrolls the highlight into view on it. */
+  const [scrollTick, setScrollTick] = useState(0);
+  // The models page's dragged group order, read again after each closing, so an order changed
+  // there is picked up on the next open without a reload.
+  const [closings, setClosings] = useState(0);
+  const groupOrder = useMemo(
+    () => (closings >= 0 ? loadModelGroupOrder(projectId) : []),
+    [projectId, closings],
+  );
+
   const searching = query.trim() !== "";
   const visibility = {
     showAll,
@@ -168,354 +167,323 @@ function ModelPickerBody({
     // A tool binding's picker lists its tool models; chat's leaves them out (visibleChatModels).
     tools: purpose === "tool",
   };
-  const groups = pickerGroups(models, visibility);
-  const noKeyedModel = !hasKeyedPickerModel(groups);
-  const results = searching ? searchPickerGroups(models, { ...visibility, query }) : [];
-  const hidden = hiddenModelCount(models, { ...visibility, query });
+  const listed = live ? models : [];
+  const groups = pickerGroups(listed, visibility);
+  const results = searching ? searchPickerGroups(listed, { ...visibility, query }) : [];
+  const shownGroups: PickerGroup<ModelInfo>[] = searching ? results : groups;
+  const hidden = live ? hiddenModelCount(models, { ...visibility, query }) : 0;
 
-  // Group-view position, by group id so it survives the rail changing under it (the toggle
-  // adding or removing groups); a vanished group falls back to the opening rule.
-  const [groupId, setGroupId] = useState(() => initialGroupId(groups, value));
-  const [region, setRegion] = useState<PickerRegion>("list");
-  const [row, setRow] = useState(() =>
-    entryRow(groups.find((g) => g.id === groupId)?.rows ?? [], value),
-  );
-  // Search-view highlight over the flattened results; the top match until the arrows move it,
-  // so "type a few letters, press Enter" takes the best match.
-  const [searchRow, setSearchRow] = useState(0);
-
-  let groupIndex = groups.findIndex((g) => g.id === groupId);
-  if (groupIndex < 0) {
-    const fallback = initialGroupId(groups, value);
-    groupIndex = Math.max(
-      0,
-      groups.findIndex((g) => g.id === fallback),
-    );
-  }
-  const activeGroup: PickerGroup<ModelInfo> | undefined = groups[groupIndex];
-  const groupRows = activeGroup?.rows ?? [];
-  const rowIndex = Math.min(row, groupRows.length - 1);
-  const flatResults = results.flatMap((g) => g.rows);
-  const searchIndex = Math.min(searchRow, flatResults.length - 1);
-  const highlighted: ModelInfo | undefined = searching
-    ? flatResults[searchIndex]
-    : region === "list"
-      ? groupRows[rowIndex]
-      : undefined;
-
-  const idBase = useId();
-  const listId = `${idBase}-list`;
-  const optionId = (m: ModelInfo) =>
-    `${idBase}-opt-${encodeURIComponent(`${m.provider}:${m.modelId}`)}`;
-  const inputRef = useRef<HTMLInputElement>(null);
-
-  // The opening scroll centres the current model; keyboard moves after that only nudge.
-  const centeredRef = useRef(false);
-  const scrollHighlight = (el: HTMLElement | null) => {
-    if (!el) return;
-    el.scrollIntoView({ block: centeredRef.current ? "nearest" : "center" });
-    centeredRef.current = true;
+  /** The opening rule: the current model, else the first row of the first group with a key. */
+  const openingItem = (): string | undefined => {
+    if (searching) {
+      const top = results[0]?.rows[0];
+      return top ? modelKey(top) : undefined;
+    }
+    const id = initialGroupId(groups, value);
+    const group = groups.find((g) => g.id === id);
+    const row = group?.rows[entryRow(group.rows, value)];
+    return row ? modelKey(row) : undefined;
   };
-  // The active rail entry follows the keyboard too — sideways on the phone strip.
-  const activeRailRef = useRef<HTMLButtonElement>(null);
-  useEffect(() => {
-    activeRailRef.current?.scrollIntoView({ block: "nearest", inline: "nearest" });
-  }, [groupIndex]);
+  const visible = new Set(shownGroups.flatMap((g) => g.rows.map(modelKey)));
+  const active =
+    highlight !== null &&
+    (visible.has(highlight) || highlight === TOGGLE_ITEM || highlight === CLEAR_ITEM)
+      ? highlight
+      : (openingItem() ?? "");
 
-  const activateGroup = (index: number, nextRegion: PickerRegion) => {
-    const g = groups[index];
-    if (!g) return;
-    setGroupId(g.id);
-    setRow(entryRow(g.rows, value));
-    setRegion(nextRegion);
-    setQuery("");
-    setSearchRow(0);
+  const jumpToGroup = (index: number) => {
+    const group = shownGroups[index];
+    const row = group?.rows[entryRow(group.rows, value)];
+    if (!row) return;
+    setHighlight(modelKey(row));
+    setScrollTick((t) => t + 1);
   };
 
   const onKeyDown = (e: ReactKeyboardEvent<HTMLDivElement>) => {
     const jump = groupShortcutIndex(e);
-    if (jump !== null) {
-      // Claimed even past the last group, so Option+digit never types its symbol (¡, ™, …)
-      // into the search field while the picker is up.
-      e.preventDefault();
-      if (jump < groups.length) activateGroup(jump, "list");
-      return;
-    }
-    if (e.target !== inputRef.current) {
-      // Focus sits on the close button or the toggle (reached with Tab): typing goes to the
-      // search field anyway — a printable key moved there lands in it.
-      if (e.key.length === 1 && !e.metaKey && !e.ctrlKey && !e.altKey) inputRef.current?.focus();
-      return;
-    }
-    if (e.nativeEvent.isComposing) {
-      // Escape while an IME candidate list is up drops the candidates, not the dialog.
-      if (e.key === "Escape") e.stopPropagation();
-      return;
-    }
-    if (searching) {
-      if (e.key === "ArrowDown" || e.key === "ArrowUp") {
-        e.preventDefault();
-        setSearchRow(stepIndex(searchIndex, flatResults.length, e.key === "ArrowDown" ? 1 : -1));
-      } else if (e.key === "Enter") {
-        e.preventDefault();
-        if (highlighted) onPick(highlighted);
-      }
-      // ←/→ belong to the caret while there is text; Tab walks the dialog's controls.
-      return;
-    }
-    const key = NAV_KEYS[e.key];
-    if (key !== undefined) {
-      e.preventDefault();
-      const next = movePickerNav({ region, group: groupIndex, row: rowIndex }, key, {
-        groupCount: groups.length,
-        rowCount: (i) => groups[i]?.rows.length ?? 0,
-        entry: (i) => entryRow(groups[i]?.rows ?? [], value),
-      });
-      setRegion(next.region);
-      setRow(next.row);
-      if (next.group !== groupIndex) setGroupId(groups[next.group]?.id ?? null);
-      return;
-    }
-    if (e.key === "Enter") {
-      e.preventDefault();
-      if (region === "rail") setRegion("list");
-      else if (highlighted) onPick(highlighted);
-    }
+    if (jump === null) return;
+    // Claimed even past the last group, so Option+digit never types its symbol (¡, ™, …) into
+    // the search box while the picker is up.
+    e.preventDefault();
+    jumpToGroup(jump);
   };
 
-  // Discounts follow the clock (off-peak tiers); the body remounts per opening, so one reading
-  // per render is as fresh as the rows need.
-  const now = new Date();
-  const renderRow = (m: ModelInfo, isHighlighted: boolean, onHover: () => void) => {
-    const current = sameModelRef(m, value);
-    const label = modelLabel(m);
-    return (
-      <li
-        key={`${m.provider}:${m.modelId}`}
-        id={optionId(m)}
-        role="option"
-        aria-selected={isHighlighted}
-        ref={isHighlighted ? scrollHighlight : undefined}
-      >
-        <button
-          type="button"
-          tabIndex={-1}
-          data-tooltip={label === m.modelId ? label : `${label} · ${m.modelId}`}
-          data-tooltip-extra={label !== m.modelId}
-          // Mouse movement, not mouseenter: rows scrolling under a resting pointer while the
-          // keyboard drives the list must not steal the highlight.
-          onMouseMove={isHighlighted ? undefined : onHover}
-          onClick={() => onPick(m)}
-          // The highlight is the keyboard's and the pointer's at once, so it takes the fill a
-          // picker's highlighted row takes (PickerList); the current model is told by its weight
-          // and its check.
-          className={`flex w-full items-center gap-2 rounded-md px-2 py-2 text-left text-fg transition-colors duration-150${
-            isHighlighted ? " bg-line-muted" : ""
-          }`}
-        >
-          <ProviderLogo provider={m.provider} className="h-4 w-4 shrink-0" />
-          {/* The marks follow the name rather than the row's far edge, so each reads as part of
-              the model it describes; a long name truncates before they give way. */}
-          <span className="flex min-w-0 flex-1 items-center gap-1.5">
-            <span className={`min-w-0 truncate text-sm${current ? " font-medium" : ""}`}>
-              {label}
-            </span>
-            {pickerRowTags(m, defaultModel, now).map((tag) => (
-              <Pill key={tag.key} tone={tag.tone} tooltip={tag.title}>
-                {tag.label}
-              </Pill>
-            ))}
-          </span>
-          {!hasConfiguredKey(m) && (
-            <span
-              role="img"
-              data-tooltip={S.models.noKey}
-              aria-label={S.models.noKey}
-              className="shrink-0 text-fg-subtle"
-            >
-              <GlyphIcon d={ICONS.keyOff} size={ICON_SIZE.inlineGlyph} />
-            </span>
-          )}
-          <ChoiceCheck on={current} />
-        </button>
-      </li>
+  const reset = useCallback(() => {
+    setQuery("");
+    setShowAll(false);
+    setHighlight(null);
+    setShown(false);
+    setClosings((n) => n + 1);
+  }, []);
+
+  return {
+    projectId,
+    query,
+    setQuery: (next: string) => {
+      setQuery(next);
+      // A new query starts on its best match.
+      setHighlight(null);
+    },
+    showAll,
+    setShowAll,
+    searching,
+    shown: shownGroups,
+    hidden,
+    noKeyedModel: !hasKeyedPickerModel(groups),
+    scrollTick,
+    reset,
+    /** The Command root's props: no filtering of its own, the highlight held here, the ⌥ digits. */
+    commandProps: {
+      shouldFilter: false,
+      loop: true,
+      value: active,
+      onValueChange: (next: string) => setHighlight(next),
+      onKeyDown,
+    },
+  };
+}
+
+export type ModelPicker = ReturnType<typeof useModelPicker>;
+
+/**
+ * The picker's body inside its Command root: the search box, then the groups (or the matches)
+ * and the two actions, or the no-key state. `onClose` closes the popup without a pick.
+ */
+export function ModelPickerBody({
+  picker,
+  value,
+  defaultModel,
+  onClear,
+  clearLabel,
+  onOpenModels,
+  onClose,
+}: Omit<ModelPickerOptions, "projectId" | "purpose" | "models"> & {
+  picker: ModelPicker;
+  onClose: () => void;
+}) {
+  const navigate = useNavigate();
+  const listRef = useRef<HTMLDivElement>(null);
+  const { query, searching, shown, hidden, showAll, scrollTick } = picker;
+  const highlighted = picker.commandProps.value;
+
+  // The opening and a group jump bring the highlight into view: the opening centres it, a jump
+  // only nudges. Arrow keys scroll by the Command's own rule.
+  const centred = useRef(false);
+  const highlightedRef = useRef(highlighted);
+  highlightedRef.current = highlighted;
+  useEffect(() => {
+    const list = listRef.current;
+    if (!list || highlightedRef.current === "") return;
+    const item = [...list.querySelectorAll<HTMLElement>("[cmdk-item]")].find(
+      (el) => el.dataset.value === highlightedRef.current,
     );
-  };
+    if (!item) return;
+    // The kit's items scroll only while focus is inside them; the opening runs before it is.
+    Element.prototype.scrollIntoView.call(item, {
+      block: centred.current ? "nearest" : "center",
+    });
+    centred.current = true;
+  }, [scrollTick]);
 
-  const mod = isMacPlatform() ? "⌥" : "Alt+";
-  const showToggle = hidden > 0 || showAll;
   const openModels = () => {
     onClose();
     if (onOpenModels) {
       onOpenModels();
       return;
     }
-    if (projectId) rememberProject(projectId);
+    if (picker.projectId) rememberProject(picker.projectId);
     void navigate("/models");
   };
-  // Every band carries the same two handlers, which the body as a whole needs.
-  const band = {
-    onKeyDown,
-    // The search field keeps focus through every click inside the dialog — a row, a rail
-    // entry, the toggle, or the blank space around them, which would otherwise focus the
-    // panel itself and leave the next keystroke with nowhere to go. Clicks still fire.
-    onMouseDown: (e: ReactMouseEvent<HTMLDivElement>) => {
-      if (e.target !== inputRef.current) e.preventDefault();
-    },
-  };
+
+  if (picker.noKeyedModel) {
+    return (
+      <Empty data-testid="model-picker-no-key-overlay" className="border-0">
+        <EmptyHeader>
+          <EmptyMedia variant="icon">
+            <KeyRoundIcon />
+          </EmptyMedia>
+          <EmptyTitle>{S.modelPicker.noKeyTitle}</EmptyTitle>
+          <EmptyDescription>{S.modelPicker.noKeyHint}</EmptyDescription>
+        </EmptyHeader>
+        <EmptyContent>
+          <Button size="sm" onClick={openModels}>
+            {S.modelPicker.goToModels}
+          </Button>
+        </EmptyContent>
+      </Empty>
+    );
+  }
+
+  // Discounts follow the clock (off-peak tiers); one reading per render is as fresh as the rows
+  // need.
+  const now = new Date();
+  const mod = isMacPlatform() ? "⌥" : "Alt+";
+  const showToggle = hidden > 0 || showAll;
   return (
     <>
-      <div
-        data-slot="head"
-        {...band}
-        className="flex shrink-0 items-center gap-2 border-b border-line px-3 py-2.5"
-      >
-        <SearchInput
-          ref={inputRef}
-          variant="panel"
-          autoFocus
-          value={query}
-          onChange={(next) => {
-            setQuery(next);
-            setSearchRow(0);
-          }}
-          placeholder={S.models.searchPlaceholder}
-          aria-label={S.models.searchPlaceholder}
-          role="combobox"
-          aria-expanded="true"
-          aria-controls={listId}
-          aria-autocomplete="list"
-          {...(highlighted ? { "aria-activedescendant": optionId(highlighted) } : {})}
-          className="min-w-0 flex-1"
-        />
-        <CloseButton onClose={onClose} />
-      </div>
-
-      <div {...band} className="relative flex min-h-0 flex-1 flex-col sm:flex-row">
-        {/* Rail: a column beside the list, a sideways-scrolling strip on a phone. */}
-        <NavList
-          label={S.modelPicker.groups}
-          orientation="responsive"
-          className="shrink-0 border-b border-line-muted px-3 py-2 sm:w-52 sm:overflow-y-auto sm:border-b-0 sm:border-r sm:p-2"
-        >
-          {groups.map((g, i) => {
-            // No group is active in the results view: they span every group.
-            const active = !searching && i === groupIndex;
-            const keyboardHere = active && region === "rail";
-            return (
-              // A rail row's look on a button of its own: an entry is out of the Tab order (the
-              // search field drives the rail) and marks the group shown, not a page.
-              <button
-                key={g.id}
-                ref={active ? activeRailRef : undefined}
-                type="button"
-                tabIndex={-1}
-                aria-current={active ? "true" : undefined}
-                data-tooltip={i < 9 ? `${g.provider.label} · ${mod}${i + 1}` : g.provider.label}
-                data-tooltip-extra={i < 9}
-                onClick={() => activateGroup(i, "rail")}
-                className={`${navRowClass({ active, orientation: "responsive" })}${
-                  keyboardHere ? " ring-1 ring-inset ring-fg-subtle" : ""
-                }`}
-              >
-                <ProviderLogo provider={g.id} className="h-4 w-4 shrink-0" />
-                <span className="min-w-0 truncate sm:flex-1">{g.provider.label}</span>
-                <span className="shrink-0 text-xs tabular-nums text-fg-subtle">
-                  {g.rows.length}
-                </span>
-              </button>
-            );
-          })}
-        </NavList>
-
-        <div
-          id={listId}
-          role="listbox"
-          aria-label={
-            searching
-              ? S.models.searchPlaceholder
-              : (activeGroup?.provider.label ?? S.chat.chooseModel)
-          }
-          className="min-h-0 flex-1 overflow-y-auto px-2 py-1"
-        >
-          {searching ? (
-            flatResults.length === 0 ? (
-              <p className="px-2 py-3 text-sm text-fg-subtle">{S.models.noSearchResults}</p>
-            ) : (
-              results.map((g) => (
-                <ul key={g.id} role="group" aria-label={g.provider.label}>
-                  <li
-                    role="presentation"
-                    className="flex items-center gap-2 px-2 pb-1 pt-2.5 text-xs font-medium text-fg-muted"
-                  >
-                    <ProviderLogo provider={g.id} className="h-4 w-4 shrink-0" />
-                    <span className="min-w-0 truncate">{g.provider.label}</span>
-                    <span className="tabular-nums text-fg-subtle">{g.rows.length}</span>
-                  </li>
-                  {g.rows.map((m) => {
-                    const at = flatResults.indexOf(m);
-                    return renderRow(m, at === searchIndex, () => setSearchRow(at));
-                  })}
-                </ul>
-              ))
-            )
-          ) : groups.length === 0 ? (
-            <p className="px-2 py-3 text-sm text-fg-subtle">{S.models.empty}</p>
-          ) : (
-            <ul role="group" aria-label={activeGroup?.provider.label}>
-              {groupRows.map((m, i) =>
-                renderRow(m, region === "list" && i === rowIndex, () => {
-                  setRegion("list");
-                  setRow(i);
-                }),
+      <ModelSelectorInput
+        autoFocus
+        value={query}
+        onValueChange={picker.setQuery}
+        placeholder={S.models.searchPlaceholder}
+        aria-label={S.models.searchPlaceholder}
+        onKeyDown={(e) => {
+          // Escape with text in the box empties it, and stops there (the kit's SearchInput rule).
+          if (e.key !== "Escape" || e.nativeEvent.isComposing || query === "") return;
+          e.preventDefault();
+          e.stopPropagation();
+          picker.setQuery("");
+        }}
+      />
+      <ModelSelectorList ref={listRef}>
+        <ModelSelectorEmpty>{searching ? S.models.noSearchResults : S.models.empty}</ModelSelectorEmpty>
+        {shown.map((group, index) => (
+          <ModelSelectorGroup
+            key={group.id}
+            heading={
+              <span className="flex items-center gap-2">
+                <span className="min-w-0 flex-1 truncate">{group.provider.label}</span>
+                {/* The jump is a keyboard's: a phone has no ⌥. */}
+                {index < 9 && (
+                  <Kbd className="max-sm:hidden">
+                    {mod}
+                    {index + 1}
+                  </Kbd>
+                )}
+              </span>
+            }
+          >
+            {group.rows.map((m) => (
+              <ModelRow
+                key={modelKey(m)}
+                model={m}
+                group={group}
+                current={sameModelRef(m, value)}
+                tags={pickerRowTags(m, defaultModel, now)}
+              />
+            ))}
+          </ModelSelectorGroup>
+        ))}
+        {(showToggle || onClear) && (
+          <>
+            <ModelSelectorSeparator />
+            <ModelSelectorGroup>
+              {showToggle && (
+                // Models without a key: listed on request. It turns back off too, since the list
+                // grows by every key-less group while it is on.
+                <CommandItem value={TOGGLE_ITEM} onSelect={() => picker.setShowAll(!showAll)}>
+                  {showAll ? <EyeOffIcon /> : <EyeIcon />}
+                  {showAll
+                    ? S.modelPicker.hideModelsWithoutKey
+                    : S.models.showModelsWithoutKey(hidden)}
+                </CommandItem>
               )}
-            </ul>
-          )}
-        </div>
-
-        {noKeyedModel && (
-          <div
-            data-testid="model-picker-no-key-overlay"
-            className="absolute inset-0 z-raised flex flex-col items-center justify-center gap-3 bg-surface/90 p-6 text-center"
-          >
-            <span aria-hidden="true" className="text-fg-subtle">
-              <GlyphIcon d={ICONS.keyOff} size={ICON_SIZE.sectionMark} />
-            </span>
-            <div className="max-w-xs space-y-1">
-              <p className="text-sm font-medium text-fg">{S.modelPicker.noKeyTitle}</p>
-              <p className="text-xs text-fg-muted">{S.modelPicker.noKeyHint}</p>
-            </div>
-            <Button size="sm" variant="primary" onClick={openModels}>
-              {S.modelPicker.goToModels}
-            </Button>
-          </div>
+              {onClear && (
+                <CommandItem value={CLEAR_ITEM} onSelect={onClear}>
+                  <XIcon />
+                  {clearLabel ?? S.modelPicker.clearAssignment}
+                </CommandItem>
+              )}
+            </ModelSelectorGroup>
+          </>
         )}
-      </div>
-
-      {/* On a phone the bar appears only when it holds an action. */}
-      <div
-        data-slot="foot"
-        {...band}
-        className={`${showToggle || onClear ? "flex" : "hidden sm:flex"} shrink-0 items-center gap-3 border-t border-line px-4 py-2 text-xs text-fg-subtle`}
-      >
-        {/* Models without a key: listed on request, as the dropdown's bottom row did. It turns
-            back off too, since the rail grows by every key-less group while it is on. */}
-        {onClear && (
-          <Button size="xs" variant="ghost" onClick={onClear}>
-            {clearLabel ?? S.modelPicker.clearAssignment}
-          </Button>
-        )}
-        {showToggle && (
-          <button
-            type="button"
-            onClick={() => setShowAll(!showAll)}
-            className="shrink-0 rounded-sm transition-colors duration-150 hover:text-fg"
-          >
-            {showAll ? S.modelPicker.hideModelsWithoutKey : S.models.showModelsWithoutKey(hidden)}
-          </button>
-        )}
-        <span className="ml-auto hidden truncate sm:block">{S.modelPicker.hint(mod)}</span>
-      </div>
+      </ModelSelectorList>
     </>
+  );
+}
+
+/** One model: its group's mark, its name, its marks and, without a key, the key icon. */
+function ModelRow({
+  model,
+  group,
+  current,
+  tags,
+}: {
+  model: ModelInfo;
+  group: PickerGroup<ModelInfo>;
+  current: boolean;
+  tags: ModelTag[];
+}) {
+  return (
+    <ModelSelectorItem value={modelKey(model)} data-checked={current}>
+      <ProviderMark id={group.id} label={group.provider.label} />
+      {/* The marks follow the name rather than the row's far edge, so each reads as part of the
+          model it describes; a long name truncates before they give way. */}
+      <span className="flex min-w-0 flex-1 items-center gap-1.5">
+        <ModelSelectorName className={current ? "flex-initial font-medium" : "flex-initial"}>
+          {modelLabel(model)}
+        </ModelSelectorName>
+        {tags.map((tag) =>
+          tag.title !== undefined ? (
+            <Tooltip key={tag.key}>
+              <TooltipTrigger render={<Badge variant={tagVariant(tag.tone)} />}>
+                {tag.label}
+              </TooltipTrigger>
+              <TooltipContent>{tag.title}</TooltipContent>
+            </Tooltip>
+          ) : (
+            <Badge key={tag.key} variant={tagVariant(tag.tone)}>
+              {tag.label}
+            </Badge>
+          ),
+        )}
+      </span>
+      {!hasConfiguredKey(model) && (
+        <>
+          <KeyRoundIcon aria-hidden="true" className="text-muted-foreground" />
+          <span className="sr-only">{S.models.noKey}</span>
+        </>
+      )}
+    </ModelSelectorItem>
+  );
+}
+
+export interface ModelPickerModalProps extends ModelPickerOptions {
+  open: boolean;
+  onClose: () => void;
+  /** Names the dialog for assistive tech ("Choose model", "Switch model"). */
+  title: string;
+  /** A row was chosen. The host closes the dialog (it owns `open`). */
+  onPick: (m: ModelInfo) => void;
+}
+
+/** The picker with no trigger, as the kit's ModelSelectorDialog. */
+export function ModelPickerModal({
+  open,
+  onClose,
+  title,
+  onPick,
+  ...options
+}: ModelPickerModalProps) {
+  const picker = useModelPicker({ ...options, open });
+  // A pick closes the dialog through the host, which owns `open`; the kit's own close right
+  // after a pick is not a second, pick-less close.
+  const picked = useRef(false);
+  const byKey = new Map(options.models.map((m) => [modelKey(m), m]));
+  return (
+    <ModelSelectorDialog
+      open={open}
+      onOpenChange={(next) => {
+        if (next) return;
+        if (picked.current) picked.current = false;
+        else onClose();
+      }}
+      onOpenChangeComplete={(next) => {
+        if (!next) picker.reset();
+      }}
+      title={title}
+      value={options.value ? modelKey(options.value) : ""}
+      onValueChange={(key) => {
+        const m = byKey.get(key);
+        if (!m) return;
+        picked.current = true;
+        onPick(m);
+      }}
+      className="sm:max-w-xl"
+    >
+      <Command {...picker.commandProps}>
+        <ModelPickerBody picker={picker} {...options} onClose={onClose} />
+      </Command>
+    </ModelSelectorDialog>
   );
 }
