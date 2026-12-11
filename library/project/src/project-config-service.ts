@@ -158,6 +158,8 @@ import {
 } from "./vision-detect.js";
 import { Component, Use } from "@prismshadow/penguin-core/kernel";
 import type { ProjectPaths } from "./ports.js";
+import { migrateMaxOutputTokensOnce } from "./max-output-tokens-migration.js";
+import type { ProjectDataMigrations } from "@prismshadow/penguin-library-setting";
 
 // Re-exported from library-http so project-config callers keep their import path.
 import { maskApiKey } from "@prismshadow/penguin-library-http/mask";
@@ -841,6 +843,11 @@ export class ProjectConfigService implements ProjectConfigStore {
   @Use() private readonly promotions?: ModelPromotions;
   /** Optional for narrow service tests; OAuth refresh metadata lives in web.db, not TOML. */
   @Use() private readonly providerAuthTokens?: ModelProviderAuthTokens;
+  /**
+   * The one-time migrations ledger, for the output-limit migration migrateStoredConfigs runs
+   * (max-output-tokens-migration.ts). Optional for narrow service tests, which then run none.
+   */
+  @Use() private readonly dataMigrations?: ProjectDataMigrations;
   private get root(): string {
     return this.paths.root;
   }
@@ -916,13 +923,33 @@ export class ProjectConfigService implements ProjectConfigStore {
    * the next read that needs it to report. Exists for the one-time migrations alone, so it goes
    * with them at the 0.3.0 release preparation
    * (changelog/0.2.17/2026-10-15-backward-compatibility.md).
+   *
+   * Each file read is then given the output-limit migration, once per Project as the ledger
+   * records it (max-output-tokens-migration.ts; kept until 1.0): an unparseable file is not, and
+   * is tried again at the next start, as is one whose write fails.
    */
   async migrateStoredConfigs(): Promise<void> {
     for (const { id } of await listProjectDirs(this.root)) {
+      let table: RawTable | null;
       try {
-        await this.readTable(id);
+        table = await this.readTable(id);
       } catch {
         // An unparseable file: the read that needs it reports it, with its own context.
+        continue;
+      }
+      if (this.dataMigrations === undefined) continue;
+      try {
+        await migrateMaxOutputTokensOnce({
+          ledger: this.dataMigrations,
+          projectId: id,
+          table,
+          write: (next) => this.writeRaw(id, next),
+          now: () => new Date().toISOString(),
+        });
+      } catch (err) {
+        console.error(
+          `[max-output-tokens] ${id}: output limits not migrated yet, the next start tries again: ${err instanceof Error ? err.message : String(err)}`,
+        );
       }
     }
   }

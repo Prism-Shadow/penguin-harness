@@ -645,7 +645,7 @@ Gemini Nano Banana 3 是图像模型，Google 分组以 `gemini-nano-banana-3`�
 | `model_id` | 上游请求 id |
 | `context_window` | 上下文窗口（Token）。不只是展示，而是实际参与运算：每个请求的有效输出上限和压缩阈值都由它推导，因此请求要求的输出永远不会超过窗口的剩余空间。未设置（或数值小得不合理，低于 4096）时，输出限制和压缩都按假定的 128000 计算；窗口较小的模型请填写真实值。在 Web 弹窗中，模型不在模型目录里且这个字段留空时，会写入 1,000,000（手动添加的条目按已知模型处理，而不是当作窗口未知）；如果端点实际支持的窗口更小，就把它调小。`penguin config model add` 省略 `--context-window` 时不写任何默认值 |
 | `max_tokens` | 可选的单模型输出上限（每次请求最多输出的 Token 数）。设置后会覆盖 Agent 的 `model.max_tokens`；未设置就继承这个值。这个上限只是封顶值，不是实际发出的数值：每个请求实际发送 `min(max_tokens, max_output_tokens, context_window − estimated input − safety margin)`，所以小窗口模型不用手动调整也能正常工作。在 Web 端整表保存时省略这个字段会把它清空 |
-| `max_output_tokens` | 模型自身的输出上限（Token），即供应商公布的数值：和 `context_window` 一样是模型的事实，由内置模型目录（或 Penguin Go 的交付）写入新建 Project、**同步新增模型**与**恢复默认**存下的条目。任何请求都不会超过它。未设置表示未知，此时只由 `max_tokens` 和窗口限制请求 |
+| `max_output_tokens` | 模型自身的输出上限（Token），即供应商公布的数值：和 `context_window` 一样是模型的事实，由内置模型目录（或 Penguin Go 的交付）写入新建 Project、**同步新增模型**与**恢复默认**存下的条目；该字段出现之前创建的 Project，其内置条目会补写一次。任何请求都不会超过它。未设置表示未知，此时只由 `max_tokens` 和窗口限制请求 |
 | `client_type` | MMSP 客户端类型：通用协议客户端（`openai-chat` 对应 Chat Completions，`openai-responses` 对应 Responses API，`ant-messages` 对应 Anthropic Messages 等），或厂商的官方客户端（`deepseek-official`、`anthropic-official` 等）。省略时，模型跟随分组的协议；两者都没有时，MMSP 按模型 id 开头的厂商系列（`gpt-`、`claude-`、`gemini-`、`glm-`、`kimi-`、`deepseek-`、`minimax-`）路由。自定义端点使用 Web 弹窗提供的通用协议客户端之一：上述三种、`google-genai`（Google 的 generateContent）或 `mmsp`（MMSP 服务器）。弹窗可以检测两种 OpenAI 协议、Anthropic Messages 和 Google GenAI。`openai` 是 0.4.2 之前的旧写法，已弃用，读取配置时会归一化为 `openai-chat` |
 | `display_name` | 展示名称 |
 | `vision` | 是否支持图像输入，默认 true |
