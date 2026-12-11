@@ -775,7 +775,7 @@ export function PluginBatchInstallModal({
         data-testid="batch-plugin-install-modal"
         data-phase={phase}
         data-expanded={expanded ? "true" : "false"}
-        className={`pointer-events-auto overflow-hidden rounded-lg bg-popover text-popover-foreground shadow-md ring-1 ring-foreground/10 outline-none ${
+        className={`pointer-events-auto overflow-hidden rounded-lg bg-popover text-popover-foreground shadow-lg ring-1 ring-foreground/10 outline-none ${
           expanded ? "w-full sm:w-[360px]" : "w-full sm:w-[272px]"
         }`}
       >

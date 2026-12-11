@@ -441,7 +441,7 @@ export function PluginDetailSections({
   const tagline = rowShortDescription(row, locale);
   return (
     <>
-      <header className="grid gap-6 md:grid-cols-2 md:items-center md:gap-8">
+      <header className="grid gap-6 md:grid-cols-2 md:items-center md:gap-10">
         <div className="order-2 flex min-w-0 flex-col gap-3 md:order-1">
           {selected && (
             <p className="text-xs font-medium text-muted-foreground">{S.plugins.selected}</p>
@@ -493,7 +493,7 @@ export function PluginDetailSections({
         </DetailSection>
       )}
 
-      <div className="mt-8 grid gap-8 lg:grid-cols-[minmax(0,1fr)_16rem]">
+      <div className="mt-8 grid gap-10 lg:grid-cols-[minmax(0,1fr)_16rem]">
         <div className="min-w-0">
           <DetailSection
             title={S.plugins.detailDescription}

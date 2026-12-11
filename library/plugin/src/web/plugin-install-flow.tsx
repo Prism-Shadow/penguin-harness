@@ -66,7 +66,7 @@ export interface InstallFlowProps {
   /** The plugin's display name. */
   title: string;
   icon: ReactNode;
-  /** The icon's edge in px, for the ring it wears while the install runs. */
+  /** The icon's edge in px: the box its marks sit on. */
   iconSize: number;
   /** The plugin's one-line description, shown before the install starts. */
   description?: string | undefined;
@@ -327,7 +327,7 @@ export function InstallFlow(props: InstallFlowProps) {
               !failed && (
                 <Collapsible className="text-xs text-muted-foreground">
                   <CollapsibleTrigger className="group/details inline-flex items-center gap-1 rounded-sm outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring">
-                    <ChevronRightIcon className="size-3.5 transition-transform group-data-[panel-open]/details:rotate-90 motion-reduce:transition-none" />
+                    <ChevronRightIcon className="size-3.5 group-data-[panel-open]/details:rotate-90" />
                     {words.installDetails}
                   </CollapsibleTrigger>
                   <CollapsibleContent>
@@ -419,13 +419,9 @@ export function InstallFlow(props: InstallFlowProps) {
   );
 }
 
-/** The ring stands this far outside the icon, as the App Center's does around a tile. */
-const RING_GAP_PX = 6;
-
 /**
- * The plugin's icon as the App Center draws an app being installed: dimmed under a turning ring
- * while the install runs, the warning mark on its corner when it failed, a check when it is
- * ready. The marks overhang the icon, so the row's layout is the same in every state.
+ * The plugin's icon while it installs: dimmed, with the kit's spinner on its corner while the
+ * install runs, the warning mark there when it failed, a check when it is ready. The marks overhang the icon, so the row's layout is the same in every state.
  */
 function InstallIcon({
   icon,
@@ -440,17 +436,7 @@ function InstallIcon({
     <span className="relative flex shrink-0" style={{ width: size, height: size }}>
       <span className={`flex ${mark === "running" ? "opacity-50" : ""}`}>{icon}</span>
       {mark === "running" && (
-        <span
-          aria-hidden
-          data-install-ring
-          className="pointer-events-none absolute animate-spin rounded-full border-2 border-muted border-t-brand motion-reduce:animate-none"
-          style={{
-            width: size + 2 * RING_GAP_PX,
-            height: size + 2 * RING_GAP_PX,
-            left: -RING_GAP_PX,
-            top: -RING_GAP_PX,
-          }}
-        />
+        <Spinner className="absolute -start-1.5 -top-1.5 size-4 rounded-full bg-background text-foreground" />
       )}
       {(mark === "failed" || mark === "done") && (
         <span
