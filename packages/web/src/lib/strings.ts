@@ -6489,7 +6489,7 @@ export const zh = {
       createTitle: "新建日程",
       editTitle: (name: string): string => `编辑日程「${name}」`,
       employee: "员工",
-      name: "名称",
+      name: "文件名",
       nameHint: "即文件名（不含 .toml），创建后不可改",
       prompt: "提示词",
       enabled: "启用",

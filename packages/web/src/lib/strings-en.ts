@@ -6233,7 +6233,7 @@ Example: Optimize the current app's interface so complete beginners with no tech
       createTitle: "New calendar event",
       editTitle: (name: string): string => `Edit event "${name}"`,
       employee: "Employee",
-      name: "Name",
+      name: "File name",
       nameHint: "The file name (without .toml); fixed once created",
       prompt: "Prompt",
       enabled: "Enabled",
