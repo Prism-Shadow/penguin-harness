@@ -161,7 +161,11 @@ describe("the plugins page header", () => {
     const html = header(true);
     const search = html.indexOf(`aria-label="${en.plugins.searchPlaceholder}"`);
     expect(search).toBeGreaterThanOrEqual(0);
-    expect(buttonWords(html)).toEqual([en.plugins.importPlugin, en.plugins.openSettings]);
+    // The search box's clear control has no words of its own.
+    expect(buttonWords(html).filter(Boolean)).toEqual([
+      en.plugins.importPlugin,
+      en.plugins.openSettings,
+    ]);
   });
 });
 
@@ -282,8 +286,9 @@ describe("a server module's card", () => {
       new RegExp(`<button[^>]*aria-label="${words.installServer} sandbox-bwrap"[^>]*>`).exec(
         html,
       )?.[0] ?? "";
-    expect(tag).toContain('disabled=""');
-    expect(tag).toContain(`data-tooltip="${words.adminOnly}"`);
+    // Held, yet it keeps the pointer: the reason is its hover sentence and its description.
+    expect(tag).toContain('aria-disabled="true"');
+    expect(tag).toContain(`aria-description="${words.adminOnly}"`);
   });
 
   it("shows a member its status and no way to change a module the build ships", () => {
@@ -326,7 +331,7 @@ describe("the market’s versioned actions", () => {
     };
     const html = card(row, true, current);
     expect(buttonWords(html).slice(-2)).toEqual(["Update to v1.1.0", "Quick start"]);
-    expect(html).toContain('class="showcase-card-version">v1.0.0</span>');
+    expect(html).toMatch(/data-slot="market-card-version"[^>]*>v1\.0\.0<\/span>/);
     expect(html).toContain(en.plugins.quickStartAfterInstall);
   });
   it("offers to update a reachable Agent other than the current one", () => {
@@ -353,7 +358,7 @@ describe("the market’s versioned actions", () => {
     const ready = card(libraryRow, false, { ...current, installed, usage });
     expect(buttonWords(ready).slice(-2)).toEqual(["Installed on 1 Agent", "Quick start"]);
     expect(ready).toContain(en.plugins.quickStartHint);
-    expect(ready).toContain('class="showcase-card-version">v0.2.13</span>');
+    expect(ready).toMatch(/data-slot="market-card-version"[^>]*>v0\.2\.13<\/span>/);
     // Another Agent has it: the count alone, never Install beside it; the demo waits.
     const other = card(libraryRow, false, { ...current, installed, usage, currentAgentId: "bob" });
     expect(buttonWords(other).slice(-2)).toEqual(["Installed on 1 Agent", "Quick start"]);
@@ -450,14 +455,16 @@ describe("the grouping select", () => {
 
   /** Picks the option showing `words` in the select named `name`, as a reader choosing it would. */
   const choose = (tree: ReactNode, name: string, words: string) => {
-    const select = elements(tree).find((el) => el.props["aria-label"] === name);
-    const option = elements(select?.props.children as ReactNode).find(
-      (el) => el.type === "option" && el.props.children === words,
+    // The select whose trigger carries the name; its items pair each value with its words.
+    const select = elements(tree).find(
+      (el) =>
+        el.props.items !== undefined &&
+        elements(el.props.children as ReactNode).some((child) => child.props["aria-label"] === name),
     );
-    if (select === undefined || option === undefined) throw new Error(`no "${words}" in ${name}`);
-    (select.props.onChange as (e: { target: { value: unknown } }) => void)({
-      target: { value: option.props.value },
-    });
+    const items = (select?.props.items ?? []) as { value: string; label: string }[];
+    const item = items.find((i) => i.label === words);
+    if (select === undefined || item === undefined) throw new Error(`no "${words}" in ${name}`);
+    (select.props.onValueChange as (value: string) => void)(item.value);
   };
 
   const controls = (overrides: Partial<Parameters<typeof PluginsListControls>[0]> = {}) => ({
@@ -488,7 +495,10 @@ describe("the grouping select", () => {
 
   it("shows the chosen grouping as its own phrase, under a name that says what it groups", () => {
     const html = inLocale(PluginsListControls, controls({ groupBy: "status" }));
-    expect(buttonText(html, en.plugins.groupByLabel)).toBe(en.plugins.groupBy.status);
+    // The trigger's chevron carries Base UI's "▼" as its text, drawn inside the SVG and never shown.
+    expect(buttonText(html, en.plugins.groupByLabel)?.replace("▼", "")).toBe(
+      en.plugins.groupBy.status,
+    );
   });
 });
 
