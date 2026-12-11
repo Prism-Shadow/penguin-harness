@@ -2139,6 +2139,25 @@ export function buildFixtures(lang: Lang, now: number, embedded = false): DemoFi
         purpose: "@penguinharness/multimodal-tools:search",
       });
     }
+    // Dictation: a short clip transcribed every third day (MMSP counts 25 prompt tokens a
+    // second), each well under a tenth of a cent. Fixed figures: no draw from rnd, so the
+    // sequence every other fixture reads stays as it was.
+    if (day % 3 === 2) {
+      usage.push({
+        date,
+        agentId: IDS.agents.docs,
+        sessionId: IDS.sessions.older[day % 4]!,
+        provider: "deepseek",
+        modelId: "deepseek-transcription",
+        cacheRead: 0,
+        cacheWrite: 2 * 25 * 12,
+        output: 0,
+        requests: 2,
+        completed: 2,
+        aborted: 0,
+        purpose: "@penguinharness/multimodal-tools:s2t",
+      });
+    }
   }
   const usageErrors: UsageErrorItem[] = [
     {

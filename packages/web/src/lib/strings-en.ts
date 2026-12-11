@@ -5909,11 +5909,25 @@ Example: Optimize the current app's interface so complete beginners with no tech
     total: "Total",
     tokens: "Tokens",
     requests: "Requests",
-    /** The summary row of the requests a plugin made for its tools (counted in Requests and Cost, not in Tokens). */
-    toolRequestsIncluded: "Incl. tool requests",
-    /** The card listing tool requests by what they were for. */
+    /** The section of the requests a plugin made for its tools: their count and cost in all, then one row per purpose. */
     toolRequests: "Tool requests",
     toolColumn: "Tool",
+    /**
+     * A tool request's name by its purpose (`<package>:<operation>`), as the multimodal-tools
+     * plugin names its operations in Settings; a purpose not listed shows its operation id.
+     */
+    toolPurposes: {
+      "@penguinharness/multimodal-tools:t2t": "Text generation",
+      "@penguinharness/multimodal-tools:i2t": "Image understanding",
+      "@penguinharness/multimodal-tools:search": "Web search",
+      "@penguinharness/multimodal-tools:fetch": "Fetch a web page",
+      "@penguinharness/multimodal-tools:t2i": "Image generation",
+      "@penguinharness/multimodal-tools:t2v": "Video generation",
+      "@penguinharness/multimodal-tools:t2s": "Speech synthesis",
+      "@penguinharness/multimodal-tools:s2t": "Speech recognition",
+      "@penguinharness/multimodal-tools:polish": "Polish dictation",
+      "@penguinharness/multimodal-tools:read-aloud": "Read aloud",
+    } as Record<string, string | undefined>,
     rangeDates: "Start and end dates",
     colCacheRead: "cache_read",
     colCacheWrite: "cache_write",

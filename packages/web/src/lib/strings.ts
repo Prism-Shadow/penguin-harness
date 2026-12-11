@@ -6180,11 +6180,25 @@ export const zh = {
     total: "累计",
     tokens: "Token",
     requests: "请求数",
-    /** The summary row of the requests a plugin made for its tools (counted in the request count and the cost, not in Token). */
-    toolRequestsIncluded: "其中工具请求",
-    /** The card listing tool requests by what they were for. */
+    /** The section of the requests a plugin made for its tools: their count and cost in all, then one row per purpose. */
     toolRequests: "工具请求",
     toolColumn: "工具",
+    /**
+     * A tool request's name by its purpose (`<package>:<operation>`), as the multimodal-tools
+     * plugin names its operations in Settings; a purpose not listed shows its operation id.
+     */
+    toolPurposes: {
+      "@penguinharness/multimodal-tools:t2t": "文本生成",
+      "@penguinharness/multimodal-tools:i2t": "图片理解",
+      "@penguinharness/multimodal-tools:search": "网页搜索",
+      "@penguinharness/multimodal-tools:fetch": "读取网页",
+      "@penguinharness/multimodal-tools:t2i": "图像生成",
+      "@penguinharness/multimodal-tools:t2v": "视频生成",
+      "@penguinharness/multimodal-tools:t2s": "语音合成",
+      "@penguinharness/multimodal-tools:s2t": "语音识别",
+      "@penguinharness/multimodal-tools:polish": "润色语音输入",
+      "@penguinharness/multimodal-tools:read-aloud": "朗读回复",
+    } as Record<string, string | undefined>,
     /** The range picker's name: it has no visible title in the header's row of filters. */
     rangeDates: "起止日期",
     colCacheRead: "缓存命中",
