@@ -3,7 +3,7 @@
 - **Date:** 2026-12-11
 - **Type:** feature
 - **Scope:** `web`, `ui`, `server`
-- **PR:** PR_URL
+- **PR:** [#2166](https://github.com/Prism-Shadow/penguin-harness/pull/2166)
 
 [English](2026-12-11-browser-takeover-cursor.md)
 
