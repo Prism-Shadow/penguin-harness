@@ -30,7 +30,7 @@
  * not something the user typed, so closing it untouched asks nothing; Create still waits for an id
  * that keeps the naming rule.
  */
-import { useEffect, useId, useState, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 
 import type { AgentSummary } from "@prismshadow/penguin-server/api";
 import type {
@@ -186,6 +186,13 @@ function CreateAgentForm({
   onCreated,
 }: CreateAgentDialogProps) {
   const [defaults, setDefaults] = useState<string[]>(() => defaultPicks(libraryHere));
+  /**
+   * Where the dialog puts focus on opening, given to the kit's dialog rather than as `autoFocus`.
+   * `autoFocus` lands before the dialog notes where focus was, so it would note this field, and
+   * closing would hand focus to an older control (one under another dialog, even) instead of to
+   * the control that opened it.
+   */
+  const nameRef = useRef<HTMLInputElement>(null);
   const form = useFormDraft(initial === undefined ? EMPTY : { ...EMPTY, ...initial }, {
     normalize: normalizeCreate(defaults),
   });
@@ -358,7 +365,7 @@ function CreateAgentForm({
           if (!open) requestClose();
         }}
       >
-        <DialogContent className="sm:max-w-lg">
+        <DialogContent className="sm:max-w-lg" initialFocus={nameRef}>
           <DialogHeader>
             <DialogTitle>{S.agent.createTitle}</DialogTitle>
           </DialogHeader>
@@ -411,7 +418,7 @@ function CreateAgentForm({
                 value={name}
                 aria-describedby={`${fieldId}-name-hint`}
                 onChange={(e) => form.patch({ name: e.target.value })}
-                autoFocus
+                ref={nameRef}
               />
               <FieldDescription id={`${fieldId}-name-hint`}>{S.agent.nameHint}</FieldDescription>
             </Field>

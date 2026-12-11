@@ -111,6 +111,10 @@ async function pressEscapeOnFocus() {
 }
 const UNDER = 2;
 
+/** One animation frame: a kit dialog moves focus into itself on the frame after it opens. */
+const nextFrame = () =>
+  run(() => new Promise((done) => requestAnimationFrame(() => done(undefined))));
+
 /** Presses the list's first row: Create agent opens over it. */
 async function openBlank() {
   // A press focuses the row's button first, as a browser's does: the dialog hands focus back there.
@@ -118,6 +122,9 @@ async function openBlank() {
   opener.focus();
   await click(opener);
   await waitFor(() => dialogs().length === UNDER + 1);
+  // Create agent takes the focus, so the keys a reader presses next are its own.
+  await nextFrame();
+  expect(topDialog().contains(document.activeElement)).toBe(true);
 }
 
 const listTitle = (plugin: PluginItem) => en.plugins.installModel.flowTitle(plugin.title!);
@@ -196,6 +203,8 @@ describe("installing a plugin on a new blank Agent", () => {
     expect(hasButton(en.common.discard)).toBe(false);
     expect(dialogs()).toHaveLength(UNDER);
     expect(topDialog().getAttribute("aria-label")).toBe(listTitle(CHARTS));
+    // Focus is back on the row's button that opened the dialog.
+    expect(document.activeElement?.textContent).toBe(en.plugins.blankAgentCreate);
     // The list is the kit's Dialog, which hears Escape where focus is (the window's press is the
     // older dialogs' way).
     await pressEscapeOnFocus();
