@@ -1420,7 +1420,8 @@ describe("penguin org finance", () => {
     };
     expect(await cli(["org", "finance"])).toBe(0);
     const finance = out();
-    const row = (id: string) => finance.split("\n").find((l) => l.trimStart().startsWith(`${id} `))!;
+    const row = (id: string) =>
+      finance.split("\n").find((l) => l.trimStart().startsWith(`${id} `))!;
     expect(row("ceo").match(/<\$0\.001/g)).toHaveLength(2);
     // From a tenth of a cent up, three decimals.
     expect(row("dev1")).toContain("<$0.001");
