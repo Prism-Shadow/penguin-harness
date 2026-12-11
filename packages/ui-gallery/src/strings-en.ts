@@ -616,7 +616,7 @@ export const en: GalleryStrings = {
       driving: {
         title: "Agent driving",
         description:
-          "What the app draws over a page it does not own while an agent operates it: the agent's cursor with its label and click ring, and the shield that holds back the user's input with the Take control notice it shows on hover.",
+          "What the app draws over a page it does not own while an agent operates it: the agent's cursor with its label and click ring, the shield that holds back the user's input, and the bar above the page with Take control and Hand back to Agent.",
       },
       retry: {
         title: "Retry",
@@ -2386,17 +2386,18 @@ export const en: GalleryStrings = {
       acting: "At work",
       pressed: "The moment of a click",
       flipped: "Near the right edge",
-      shield: "Shield and Take control",
+      shield: "While an agent drives",
       shieldHint:
-        "The shield takes clicks, scrolling and the context menu off the page, with a not-allowed pointer; with the pointer over the page or focus inside, the notice and Take control come up at the top centre, and a press on the page brings the notice in again. Left: at rest; right: on hover.",
-      watching: "Just watching",
-      hovering: "Pointer over the page",
+        "A bar above the page the whole time: what the agent is doing with Take control, then Hand back to Agent once the user has control. The shield under it takes clicks, scrolling and the context menu off the page with a not-allowed pointer, and a press on the page brings the bar in again.",
+      watching: "The agent at work",
+      userHolds: "The user has control",
       name: "Agent",
       click: "clicking",
       type: "typing",
-      notice: "An agent is operating this page",
+      busy: "An agent is using the browser: clicking",
       takeControl: "Take control",
-      takeControlHint: "Pause the agent's browsing and use the page yourself",
+      userHoldsText: "You have control of this tab; the agent is waiting.",
+      handBack: "Hand back to Agent",
       pageTitle: "Checkout",
       pageLine: "3 items, total $38.00",
       pageAction: "Place order",

@@ -8,8 +8,9 @@
  *   labelled "Agent" with what the agent is doing.
  * - The shield (the UI package's `DrivingShield`), while the user's input is blocked (their "Let
  *   me use the browser while the Agent drives" is off and they have not taken control): it takes
- *   every click, scroll and drag before it reaches the page, and once the pointer is over the page
- *   it says the agent is operating it, with "Take control". The agent is not stopped by it — its
+ *   every click, scroll and drag before it reaches the page under a "not allowed" pointer, and
+ *   tells each press to the driving bar above the page (shield-presses.ts), which says what the
+ *   agent is doing and offers "Take control" the whole time. The agent is not stopped by it — its
  *   input is sent to the page directly, not through this window — and the page cannot see or
  *   remove it, since it is not in the page.
  *
@@ -21,7 +22,7 @@ import { useEffect, useRef, useSyncExternalStore, type Ref, type RefObject } fro
 
 import { AgentCursor, DrivingShield, placeAgentCursor } from "@prismshadow/penguin-ui";
 import { cursorAt, cursorLabel, cursorTrack, cursorVersion, subscribeCursor } from "./agent-cursor";
-import { switchTabControl } from "./browser-actions";
+import { noteShieldPress } from "./shield-presses";
 import { S } from "./strings";
 
 /**
@@ -55,7 +56,7 @@ export function AgentOverlay({
   /** The page's placement in that box, as of the last frame. */
   view: RefObject<OverlayView | null>;
   tabId: number;
-  /** The user's input is blocked: catch it, and offer "Take control". */
+  /** The user's input is blocked: catch it under a "not allowed" pointer. */
   shield: boolean;
 }) {
   useSyncExternalStore(subscribeCursor, cursorVersion, cursorVersion);
@@ -103,14 +104,7 @@ export function AgentOverlay({
       style={{ display: "none" }}
       className={`fixed overflow-hidden ${shield ? "pointer-events-auto" : "pointer-events-none"}`}
     >
-      {shield && (
-        <DrivingShield
-          notice={S.builtinBrowser.agentOperating}
-          actionLabel={S.builtinBrowser.takeControl}
-          actionHint={S.builtinBrowser.takeControlHint}
-          onAction={() => void switchTabControl(tabId, "user")}
-        />
-      )}
+      {shield && <DrivingShield onPress={() => noteShieldPress(tabId)} />}
       {/* Above the shield, and never in the pointer's way. */}
       <AgentCursor ref={cursorRef} name={S.builtinBrowser.cursorName} action={label} />
     </div>

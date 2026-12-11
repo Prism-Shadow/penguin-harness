@@ -523,8 +523,12 @@ export class BrowserActions {
     return { mime: "image/png", data: shot.data };
   }
 
-  /** Raw CDP, GenericAgent's bridge: trusted input, file inputs, cross-origin frames, … */
+  /**
+   * Raw CDP, GenericAgent's bridge: trusted input, file inputs, cross-origin frames, … Mouse input
+   * sent this way moves the agent's pointer too, and the window draws it (pointer.ts `noteRaw`).
+   */
   cdp(tabId: number, method: string, params?: Record<string, unknown>): Promise<unknown> {
+    this.pointers.noteRaw(tabId, method, params);
     return this.driver.cdp(tabId, method, params);
   }
 

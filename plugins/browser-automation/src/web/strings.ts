@@ -44,21 +44,19 @@ export const zh = {
     devTools: "开发者工具",
     /** The toolbar's button to the homepage, beside reload; shown only while one is set. */
     home: "主页",
-    /** The toolbar's mark while an agent drives the browser; `action` is one of `actions`. */
+    /** The driving bar (and the Chrome view's mark) while an agent's command runs; `action` is one of `actions`. */
     agentBusy: (action: string): string => `智能体正在使用浏览器：${action}`,
-    /** A busy tab's tooltip in the strip, after its title. */
+    /** The driving bar between the agent's commands, and a busy tab's tooltip in the strip after its title. */
     agentBusyTab: "智能体正在使用此标签页",
-    /** Taking the page from the agent while its turn blocks the user's input (the shield's button), and its tooltip. */
+    /** Taking the page from the agent while its turn blocks the user's input (the driving bar's and the Chrome card's button), and the card's tooltip. */
     takeControl: "接管",
     takeControlHint: "暂停 Agent 的浏览器操作，由你来操作页面",
-    /** The notice over the page while the user's input is blocked, shown when the pointer is over it. */
-    agentOperating: "Agent 正在操作此页面",
     /** Who the cursor drawn over the page belongs to, before what it is doing (`actions`). */
     cursorName: "Agent",
-    /** Handing the page back once the user holds it, and its tooltip. */
+    /** Handing the page back once the user holds it (the driving bar's and the Chrome card's button), and the card's tooltip. */
     handBack: "交还给 Agent",
     handBackHint: "让 Agent 继续操作浏览器",
-    /** The Chrome card's line while the user holds the tab. */
+    /** The driving bar's and the Chrome card's line while the user holds the tab. */
     userHoldsTab: "由你操作此标签页，Agent 正在等待。",
     controlFailed: (reason: string): string => `无法切换操作权：${reason}`,
     actions: {
@@ -420,7 +418,6 @@ export const en: BrowserStrings = {
     agentBusyTab: "An agent is using this tab",
     takeControl: "Take control",
     takeControlHint: "Pause the agent's browsing and use the page yourself",
-    agentOperating: "An agent is operating this page",
     cursorName: "Agent",
     handBack: "Hand back to Agent",
     handBackHint: "Let the agent carry on in the browser",

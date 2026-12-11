@@ -118,9 +118,6 @@ const HOSTS: Readonly<Record<(typeof HOOKS)[number], readonly string[]>> = {
     "LauncherEdgeHandle",
     // A plugin or skill tile (`data-glass="tile"`): the one glass that does not float.
     "SkillTile",
-    // The notice an agent-driven page shows under the pointer (2026-12-11): it floats over the
-    // web page with "Take control".
-    "DrivingShield",
   ],
   // `Text` carries it for its eyebrow role (W7), the one door a group label takes in new code —
   // the sidebar's list label among them (W7). The public sites' group labels (an article's

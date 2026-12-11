@@ -800,6 +800,107 @@ describe("agent actions", () => {
     ]);
   });
 
+  /** The pointer gestures the window heard, in order. */
+  const gestures = (h: ReturnType<typeof mount>) =>
+    h.events.flatMap((event) =>
+      event.type === "builtin_browser_activity" && event.pointer !== undefined
+        ? [event.pointer]
+        : [],
+    );
+  /** A gesture's points come in their order, each after the one before, ending at `end`. */
+  const glides = (
+    points: { x: number; y: number; at: number }[],
+    end: { x: number; y: number },
+  ) => {
+    expect(points.length).toBeGreaterThanOrEqual(8);
+    for (let i = 1; i < points.length; i++)
+      expect(points[i]!.at).toBeGreaterThan(points[i - 1]!.at);
+    expect(points.at(-1)).toMatchObject(end);
+  };
+
+  it("tells the window the whole path a click's pointer takes, not only where it lands", async () => {
+    const h = mount();
+    h.shell.show(tab(2));
+    h.shell.cdp = page((_t, method, params) =>
+      method === "Input.dispatchMouseEvent"
+        ? {}
+        : (clickable(params, { x: 420, y: 300, tag: "a", text: "Orders" }) ?? {}),
+    );
+    await json<BuiltinBrowserExecResult>(
+      await h.call("POST", "/tabs/2/click", { selector: "a", index: 0 }),
+    );
+    const [move] = gestures(h);
+    expect(move?.kind).toBe("move");
+    glides(move!.points, { x: 420, y: 300 });
+  });
+
+  it("moves the pointer onto a field before typing into it, and the window sees it glide there", async () => {
+    const h = mount();
+    h.shell.show(tab(2));
+    const order: string[] = [];
+    let last: { x: number; y: number } | undefined;
+    h.shell.cdp = page((_t, method, params) => {
+      const expression = expressionOf(params);
+      if (isFocus(expression)) return evaluated({ ok: true, before: "", secret: false });
+      if (isFieldRead(expression)) return evaluated({ value: "cable", secret: false });
+      if (method === "Input.dispatchMouseEvent") {
+        if (order.at(-1) !== "move") order.push("move");
+        last = { x: Number(params?.x), y: Number(params?.y) };
+        return {};
+      }
+      if (method === "Input.dispatchKeyEvent") {
+        if (order.at(-1) !== "keys") order.push("keys");
+        return {};
+      }
+      return clickable(params, { x: 200, y: 120, tag: "input", text: "" }) ?? evaluated(true);
+    });
+    const res = await h.call("POST", "/tabs/2/type", { text: "cable", selector: "#search" });
+    expect((await json<BuiltinBrowserExecResult>(res)).status).toBe("success");
+    expect(order).toEqual(["move", "keys"]);
+    expect(last).toEqual({ x: 200, y: 120 });
+    const [move] = gestures(h);
+    expect(move?.kind).toBe("move");
+    glides(move!.points, { x: 200, y: 120 });
+  });
+
+  it("types into a field the pointer cannot reach all the same, without moving it", async () => {
+    const h = mount();
+    h.shell.show(tab(2));
+    const mouse: unknown[] = [];
+    h.shell.cdp = page((_t, method, params) => {
+      const expression = expressionOf(params);
+      if (isFocus(expression)) return evaluated({ ok: true, before: "", secret: false });
+      if (isFieldRead(expression)) return evaluated({ value: "cable", secret: false });
+      if (isLocate(expression))
+        return evaluated({ error: "target_covered", element: "label.cover" });
+      if (method === "Input.dispatchMouseEvent") mouse.push(params);
+      return evaluated(true);
+    });
+    const res = await h.call("POST", "/tabs/2/type", { text: "cable", selector: "#search" });
+    expect((await json<BuiltinBrowserExecResult>(res)).status).toBe("success");
+    expect(mouse).toEqual([]);
+  });
+
+  it("draws mouse input the agent sends itself over raw CDP, gliding to each new point", async () => {
+    const h = mount();
+    h.shell.show(tab(2));
+    h.shell.cdp = page(() => ({}));
+    const mouse = (type: string, x: number, y: number) =>
+      h.call("POST", "/tabs/2/cdp", {
+        method: "Input.dispatchMouseEvent",
+        params: { type, x, y, button: type === "mouseMoved" ? "none" : "left" },
+      });
+    await mouse("mouseMoved", 100, 100);
+    await mouse("mouseMoved", 600, 380);
+    await mouse("mousePressed", 600, 380);
+    await mouse("mouseReleased", 600, 380);
+    const told = gestures(h);
+    expect(told.map((g) => g.kind)).toEqual(["move", "move", "click"]);
+    glides(told[1]!.points, { x: 600, y: 380 });
+    expect(told[1]!.points[0]).toMatchObject({ x: 100, y: 100, at: 0 });
+    expect(told[2]!.points).toEqual([{ x: 600, y: 380, at: 0 }]);
+  });
+
   it("presses nothing when something covers the element, and names what does", async () => {
     const h = mount();
     h.shell.show(tab(2));

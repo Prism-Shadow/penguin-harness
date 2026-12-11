@@ -76,7 +76,11 @@ export function cursorAt(
   if (point === null) {
     return { x: Math.round(page.width / 2), y: Math.round(page.height / 2), pressed: false };
   }
-  return { ...point, pressed: track.kind === "click" && elapsed < PRESS_MARK_MS };
+  // A click's mark shows once the cursor is there: at once for a press where the pointer already
+  // is, at the end of its glide for one that comes with a path (raw input, pointer.ts `noteRaw`).
+  const pressAt = reduced ? 0 : (track.points.at(-1)?.at ?? 0);
+  const pressed = track.kind === "click" && elapsed >= pressAt && elapsed < pressAt + PRESS_MARK_MS;
+  return { ...point, pressed };
 }
 
 const tracks = new Map<number, CursorTrack>();

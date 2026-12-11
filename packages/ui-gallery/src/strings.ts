@@ -633,7 +633,7 @@ export const zh = {
       driving: {
         title: "Agent 操作",
         description:
-          "Agent 操作一个不属于应用的页面时，应用在页面之上画的东西：Agent 光标及其标签与点击圈，以及挡住用户输入的遮罩和悬停时浮出的「接管」提示。",
+          "Agent 操作一个不属于应用的页面时，应用在页面之上画的东西：Agent 光标及其标签与点击圈、挡住用户输入的遮罩，以及页面上方带「接管」与「交还给 Agent」的提示条。",
       },
       retry: {
         title: "重试",
@@ -2328,17 +2328,18 @@ export const zh = {
       acting: "正在做事",
       pressed: "点击的一瞬",
       flipped: "靠近右边缘",
-      shield: "遮罩与接管提示",
+      shield: "Agent 操作期间",
       shieldHint:
-        "遮罩挡住页面上的点击、滚动与右键，指针显示为「禁止」；指针移到页面上或焦点进入时，顶部居中浮出提示与「接管」，按下页面时提示再弹出一次。左边是平时，右边是悬停时。",
-      watching: "只是看着",
-      hovering: "指针在页面上",
+        "页面上方的提示条始终显示：Agent 在做什么与「接管」，用户接管后换成「交还给 Agent」。其下的遮罩挡住页面上的点击、滚动与右键，指针显示为「禁止」；按下页面时提示条再弹出一次。",
+      watching: "Agent 正在操作",
+      userHolds: "用户已接管",
       name: "Agent",
       click: "点击页面",
       type: "输入文字",
-      notice: "Agent 正在操作此页面",
+      busy: "智能体正在使用浏览器：点击页面",
       takeControl: "接管",
-      takeControlHint: "暂停 Agent 的浏览器操作，由你来操作页面",
+      userHoldsText: "由你操作此标签页，Agent 正在等待。",
+      handBack: "交还给 Agent",
       pageTitle: "订单结算",
       pageLine: "商品 3 件，合计 ¥268.00",
       pageAction: "提交订单",

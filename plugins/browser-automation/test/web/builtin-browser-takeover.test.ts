@@ -7,14 +7,18 @@
  *   the agent's alone (the shield) unless the user's setting lets them act, and once the user takes
  *   control it is theirs ("Hand back to Agent"). A lease that ends, or is another backend's, does
  *   nothing; a status read replaces its backend's leases; lost events drop them all.
- * - The overlay always draws the agent's cursor, named "Agent" with what it is doing; it holds the
- *   "An agent is operating this page" notice with "Take control" only with the shield on; the
- *   hand-back button and the mark between commands say what they are.
+ * - The overlay always draws the agent's cursor, named "Agent" with what it is doing, and the
+ *   shield only while the user's input is blocked; it says nothing over the page itself.
+ * - The driving bar is there the whole time an agent's turn holds the tab: what the agent is
+ *   doing (or that it uses the tab, between commands) with "Take control" while input is blocked,
+ *   no button with the user's setting on, "Hand back to Agent" once the user holds the tab, and
+ *   nothing once the turn lets go.
  * - Taking control posts to the tab and applies the answer at once; a refusal says why and reads
  *   the status again.
- * - The cursor rests in the middle of the page before any gesture; it follows a gesture's points at
- *   their pace and rests on the last, or goes straight there under reduced motion; a click shows
- *   its press mark briefly; the label is the agent's latest action until the next one.
+ * - The cursor rests in the middle of the page before any gesture; given a gesture the server
+ *   told, it passes through the gesture's points in between at their pace, not only its end, and
+ *   rests on the last, or goes straight there under reduced motion; a click shows its press mark
+ *   briefly once the cursor is there; the label is the agent's latest action until the next one.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createElement } from "react";
@@ -39,7 +43,7 @@ import {
 import { browserState, dispatchBrowser } from "../../src/web/browser-store";
 import { switchTabControl } from "../../src/web/browser-actions";
 import { AgentOverlay } from "../../src/web/agent-overlay";
-import { AgentBusyMark, HandBackButton } from "../../src/web/browser-toolbar";
+import { DrivingBar, drivingBarText } from "../../src/web/driving-bar";
 import {
   PRESS_MARK_MS,
   cursorAt,
@@ -163,13 +167,12 @@ describe("the overlay and the buttons", () => {
       }),
     );
 
-  it("says the agent is operating the page, with Take control, only while the shield blocks the user's input", () => {
-    expect(overlay(true)).toContain(B.builtinBrowser.agentOperating);
-    expect(overlay(true)).toContain(B.builtinBrowser.takeControl);
+  it("lays the shield over the page only while the user's input is blocked, saying nothing itself", () => {
+    expect(overlay(true)).toContain('data-testid="driving-shield"');
     expect(overlay(true)).toContain('data-shield="on"');
-    expect(overlay(false)).not.toContain(B.builtinBrowser.agentOperating);
-    expect(overlay(false)).not.toContain(B.builtinBrowser.takeControl);
+    expect(overlay(false)).not.toContain('data-testid="driving-shield"');
     expect(overlay(false)).toContain('data-shield="off"');
+    expect(overlay(true)).not.toContain(B.builtinBrowser.takeControl);
   });
 
   it("draws the agent's cursor, named, whether or not the shield is on", () => {
@@ -178,16 +181,50 @@ describe("the overlay and the buttons", () => {
       expect(overlay(shield)).toContain(B.builtinBrowser.cursorName);
     }
   });
+});
 
-  it("names the hand-back button and the agent's mark between commands", () => {
-    // Its accessible name holds in a narrow toolbar too, where the label folds to the glyph.
-    expect(renderToStaticMarkup(createElement(HandBackButton, { onClick: () => {} }))).toContain(
-      `aria-label="${B.builtinBrowser.handBack}"`,
+describe("the driving bar above the page", () => {
+  const bar = (state: BrowserState) =>
+    renderToStaticMarkup(createElement(DrivingBar, { state, tabId: 3 }));
+  const held = run(READY, control(lease()));
+  const busy = run(
+    held,
+    event({ type: "builtin_browser_activity", tabId: 3, busy: true, action: "click" }),
+  );
+
+  it("says what the agent is doing, with Take control, while its turn blocks the user's input", () => {
+    const shown = bar(busy);
+    expect(shown).toContain(B.builtinBrowser.agentBusy(B.builtinBrowser.actions.click));
+    expect(shown).toContain(B.builtinBrowser.takeControl);
+    expect(shown).toContain('data-control="agent"');
+  });
+
+  it("stays between the agent's commands, saying the agent uses the tab", () => {
+    const idle = run(
+      busy,
+      event({ type: "builtin_browser_activity", tabId: 3, busy: false, action: "click" }),
     );
-    expect(
-      renderToStaticMarkup(createElement(AgentBusyMark, { activity: null, leased: true })),
-    ).toContain(`aria-label="${B.builtinBrowser.agentBusyTab}"`);
-    expect(renderToStaticMarkup(createElement(AgentBusyMark, { activity: null }))).toBe("");
+    expect(drivingBarText(idle, 3)).toBe(B.builtinBrowser.agentBusyTab);
+    expect(bar(idle)).toContain(B.builtinBrowser.takeControl);
+  });
+
+  it("offers no control to take when the user's setting lets them act alongside the agent", () => {
+    const shared = run(READY, control(lease({ allowWhileDriving: true })));
+    expect(bar(shared)).toContain(B.builtinBrowser.agentBusyTab);
+    expect(bar(shared)).not.toContain(B.builtinBrowser.takeControl);
+  });
+
+  it("turns to Hand back to Agent once the user holds the tab", () => {
+    const user = bar(run(READY, control(lease({ control: "user" }))));
+    expect(user).toContain(B.builtinBrowser.userHoldsTab);
+    expect(user).toContain(B.builtinBrowser.handBack);
+    expect(user).not.toContain(B.builtinBrowser.takeControl);
+    expect(user).toContain('data-control="user"');
+  });
+
+  it("is gone once the turn lets go, and on a tab no turn holds", () => {
+    expect(bar(run(held, control(null)))).toBe("");
+    expect(renderToStaticMarkup(createElement(DrivingBar, { state: held, tabId: 4 }))).toBe("");
   });
 });
 
@@ -270,6 +307,34 @@ describe("the agent's cursor", () => {
     const click = { kind: "click" as const, points: [{ x: 4, y: 4, at: 0 }], receivedAt: 1_000 };
     expect(cursorAt(click, 1_000, PAGE).pressed).toBe(true);
     expect(cursorAt(click, 1_000 + PRESS_MARK_MS, PAGE).pressed).toBe(false);
+  });
+
+  it("marks a press that comes with a path once the cursor has glided there", () => {
+    const click = { kind: "click" as const, points, receivedAt: 1_000 };
+    expect(cursorAt(click, 1_050, PAGE)).toMatchObject({ x: 50, y: 25, pressed: false });
+    expect(cursorAt(click, 1_300, PAGE)).toMatchObject({ x: 100, y: 150, pressed: true });
+    expect(cursorAt(click, 1_300 + PRESS_MARK_MS, PAGE).pressed).toBe(false);
+  });
+
+  it("passes through a told gesture's points in between, not only its end", () => {
+    noteCursorEvent(
+      {
+        type: "builtin_browser_activity",
+        tabId: 9,
+        busy: true,
+        action: "click",
+        pointer: { kind: "move", points },
+      },
+      2_000,
+    );
+    const seen = new Set<string>();
+    for (let t = 2_000; t <= 2_320; t += 16) {
+      const at = cursorAt(cursorTrack(9), t, PAGE);
+      seen.add(`${at.x},${at.y}`);
+    }
+    expect(seen.size).toBeGreaterThan(10);
+    expect(seen.has("100,150")).toBe(true);
+    expect(seen.has("0,0")).toBe(true);
   });
 
   it("labels the cursor with the agent's latest action until the next, and forgets a closed tab", () => {

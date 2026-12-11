@@ -1,15 +1,13 @@
 /**
  * The built-in browser's toolbar: back, forward, reload (stop while the page loads), Home
- * while a homepage is set, the address bar, the mark of an agent at work while one drives the
- * browser, the load warning while the server gives one, the page size control, and the overflow menu: import from a
- * system browser, clear browsing data, set the homepage, open the page in the system browser,
- * developer tools. Which browser the agents drive is chosen in Settings › Browser, not here.
+ * while a homepage is set, the address bar, the load warning while the server gives one, the page
+ * size control, and the overflow menu: import from a system browser, clear browsing data, set the
+ * homepage, open the page in the system browser, developer tools. Which browser the agents drive
+ * is chosen in Settings › Browser, not here. An agent at work, "Take control" and "Hand back to
+ * Agent" are on the driving bar under the toolbar (driving-bar.tsx), not on it.
  *
  * Icon buttons are flat: no fill at rest or on hover, the glyph darkens instead, and each is
- * named by a tooltip below it. The agent mark and the load warning are icons with their tooltip,
- * never a text badge. The agent mark stays for the agent's whole turn (its lease), not only while
- * a command runs; once the user takes control from the agent it gives its place to "Hand back to
- * Agent", the one worded button, since it is the step the agent is waiting for.
+ * named by a tooltip below it. The load warning is an icon with its tooltip, never a text badge.
  */
 import { useState, type ReactNode, type Ref } from "react";
 
@@ -74,12 +72,6 @@ export interface BrowserToolbarProps {
   tab: BuiltinBrowserTab | null;
   /** What the address bar shows for it: its page's address, or the one it is opening. */
   address: string;
-  /** An agent at work in the browser, if one is. */
-  activity: BrowserActivity | null;
-  /** An agent's turn holds the tab on screen, whether or not a command runs this moment. */
-  leased?: boolean;
-  /** The user took control of the tab on screen from the agent: offers handing it back. */
-  onHandBack?: (() => void) | null;
   /** The load warning, worded (load.ts), while the server gives one. */
   loadWarning: string | null;
   /** Whether this window hosts the tab's page (DevTools opens on the element). */
@@ -104,8 +96,9 @@ export interface BrowserToolbarProps {
 }
 
 /**
- * The mark of an agent at work in the browser: an icon in the busy tone, named by its tooltip.
- * Shown while a command runs, and between commands while the agent's turn holds the tab.
+ * The mark of an agent at work in the user's Chrome (chrome-surface.tsx): an icon in the busy
+ * tone, named by its tooltip. Shown while a command runs, and between commands while the agent's
+ * turn holds the tab. The built-in browser says the same on its driving bar (driving-bar.tsx).
  */
 export function AgentBusyMark({
   activity,
@@ -136,28 +129,8 @@ export function AgentBusyMark({
   );
 }
 
-/** "Hand back to Agent", while the user holds a tab an agent's turn is waiting on. */
-export function HandBackButton({ onClick }: { onClick: () => void }) {
-  // Named in a wide toolbar; a narrow one keeps the address readable and shows the glyph alone,
-  // named by its tooltip and accessible name.
-  return (
-    <Tooltip label={S.builtinBrowser.handBackHint} placement="bottom" className="shrink-0">
-      <Button
-        size="sm"
-        aria-label={S.builtinBrowser.handBack}
-        leading={<GlyphIcon d={ICONS.robot} size={ICON_SIZE.rowLead} className={toneInk.busy} />}
-        data-testid="builtin-browser-hand-back"
-        className="shrink-0 whitespace-nowrap"
-        onClick={onClick}
-      >
-        <span className="hidden @[26rem]:inline">{S.builtinBrowser.handBack}</span>
-      </Button>
-    </Tooltip>
-  );
-}
-
 export function BrowserToolbar(props: BrowserToolbarProps) {
-  const { tab, activity } = props;
+  const { tab } = props;
   const [menuOpen, setMenuOpen] = useState(false);
   const item = (run: () => void) => () => {
     setMenuOpen(false);
@@ -206,11 +179,6 @@ export function BrowserToolbar(props: BrowserToolbarProps) {
         inputRef={props.addressRef}
         disabled={props.addressPending ?? false}
       />
-      {props.onHandBack != null ? (
-        <HandBackButton onClick={props.onHandBack} />
-      ) : (
-        <AgentBusyMark activity={activity} leased={props.leased === true} />
-      )}
       {props.loadWarning !== null && (
         <Tooltip label={props.loadWarning} placement="bottom">
           <span
