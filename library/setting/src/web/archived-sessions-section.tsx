@@ -23,7 +23,7 @@
  * The page's state and every request live in archived-sessions-state.ts; this renders it, on the
  * kit's parts.
  */
-import { useEffect, useState } from "react";
+import { Fragment, useEffect, useState } from "react";
 import type { ArchivedSessionGroup, SessionInfo } from "@prismshadow/penguin-server/api";
 import {
   Alert,
@@ -41,6 +41,7 @@ import {
   ItemDescription,
   ItemGroup,
   ItemMedia,
+  ItemSeparator,
   ItemTitle,
   Pagination,
   PaginationContent,
@@ -184,7 +185,7 @@ export function ArchivedSessionsSection() {
             placeholder={S.archivedSessions.search}
             aria-label={S.archivedSessions.search}
             autoFocus={autoFocus}
-            className="h-8 min-w-0 basis-full sm:flex-1 sm:basis-auto"
+            className="h-8 min-w-0 basis-full sm:min-w-40 sm:flex-1 sm:basis-0"
           />
           {/* ALL stands for "every source" / "every Project" inside the pickers; the filters hold null. */}
           <ChoiceSelect<typeof ALL | Source>
@@ -410,19 +411,21 @@ function ArchiveGroup({
         <WaitingRows rows={Math.min(group.count, 3)} />
       ) : (
         <ItemGroup>
-          {shown.map((s) => (
-            <ArchiveRow
-              key={s.sessionId}
-              s={s}
-              selected={chosen(s.sessionId)}
-              choosing={choosing}
-              busy={busy}
-              onToggle={() => onToggle(s.sessionId)}
-              onUnarchive={() => onUnarchive(rowTarget(s.sessionId))}
-              onDelete={() =>
-                onDelete(rowTarget(s.sessionId), s.title ?? S.chat.defaultSessionTitle)
-              }
-            />
+          {shown.map((s, i) => (
+            <Fragment key={s.sessionId}>
+              {i > 0 && <ItemSeparator />}
+              <ArchiveRow
+                s={s}
+                selected={chosen(s.sessionId)}
+                choosing={choosing}
+                busy={busy}
+                onToggle={() => onToggle(s.sessionId)}
+                onUnarchive={() => onUnarchive(rowTarget(s.sessionId))}
+                onDelete={() =>
+                  onDelete(rowTarget(s.sessionId), s.title ?? S.chat.defaultSessionTitle)
+                }
+              />
+            </Fragment>
           ))}
         </ItemGroup>
       )}
@@ -498,7 +501,7 @@ function ArchiveRow({
   // Every row names where it came from: a program's source, or a person's conversation.
   const source = programSource(s) ?? "user";
   return (
-    <Item size="sm" className="group">
+    <Item size="xs" className="group">
       <ItemMedia>
         <Checkbox
           checked={selected}

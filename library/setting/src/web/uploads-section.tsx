@@ -77,7 +77,7 @@ function LimitField({
         required
         type="number"
         inputMode="numeric"
-        className="w-40"
+        className="max-w-40"
         min={min}
         max={max}
         value={value}

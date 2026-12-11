@@ -45,7 +45,7 @@ import type {
   ProxyProbeTargetDto,
   ServerSettings,
 } from "@prismshadow/penguin-server/api";
-import { useEffect, useId, useRef, useState } from "react";
+import { Fragment, useEffect, useId, useRef, useState } from "react";
 import {
   Button,
   Field,
@@ -61,6 +61,7 @@ import {
   ItemContent,
   ItemDescription,
   ItemGroup,
+  ItemSeparator,
   ItemTitle,
   Spinner,
 } from "@prismshadow/penguin-kit";
@@ -301,7 +302,7 @@ export function ProxySection() {
           </Button>
         </div>
         <ItemGroup>
-          {(targets ?? []).map((t) => {
+          {(targets ?? []).map((t, i) => {
             // This row's own answer, shown the moment it exists — the rows still waiting keep
             // saying so beside it. Checked on `probe.outcome` itself rather than through a
             // boolean, so the failure branch narrows to the kinds the dictionary has a word for.
@@ -316,33 +317,36 @@ export function ProxySection() {
                   : S.settings.proxyProbeIdle;
             const reachable = probe !== undefined && probe.outcome === "reachable";
             return (
-              <Item key={t.provider} size="sm" variant="outline">
-                <ItemContent className="min-w-0">
-                  <ItemTitle>{PROVIDER_LABEL[t.provider]}</ItemTitle>
-                  {/* The whole URL, wrapped where it must: it is what the probe requests. */}
-                  <ItemDescription className="font-mono break-all">{t.url}</ItemDescription>
-                </ItemContent>
-                <ItemActions>
-                  <span
-                    className={`text-sm tabular-nums ${
-                      probe === undefined
-                        ? // No verdict yet: secondary text, not a status tone — an absence
-                          // is not a judgement about the target.
-                          "text-muted-foreground"
-                        : reachable
-                          ? "text-success"
-                          : "text-destructive"
-                    }`}
-                  >
-                    {outcomeText}
-                    {/* A bare number does not say "reachable"; the word travels with it for
+              <Fragment key={t.provider}>
+                {i > 0 && <ItemSeparator />}
+                <Item size="xs">
+                  <ItemContent className="min-w-0">
+                    <ItemTitle>{PROVIDER_LABEL[t.provider]}</ItemTitle>
+                    {/* The whole URL, wrapped where it must: it is what the probe requests. */}
+                    <ItemDescription className="font-mono break-all">{t.url}</ItemDescription>
+                  </ItemContent>
+                  <ItemActions>
+                    <span
+                      className={`text-sm tabular-nums ${
+                        probe === undefined
+                          ? // No verdict yet: secondary text, not a status tone — an absence
+                            // is not a judgement about the target.
+                            "text-muted-foreground"
+                          : reachable
+                            ? "text-success"
+                            : "text-destructive"
+                      }`}
+                    >
+                      {outcomeText}
+                      {/* A bare number does not say "reachable"; the word travels with it for
                         anyone who cannot see the colour. */}
-                    {reachable && (
-                      <span className="sr-only"> · {S.settings.proxyProbeReachableState}</span>
-                    )}
-                  </span>
-                </ItemActions>
-              </Item>
+                      {reachable && (
+                        <span className="sr-only"> · {S.settings.proxyProbeReachableState}</span>
+                      )}
+                    </span>
+                  </ItemActions>
+                </Item>
+              </Fragment>
             );
           })}
         </ItemGroup>
