@@ -13,3 +13,5 @@ export { PathCapsulesProvider } from "./path-capsule";
 export { deskRows } from "./org-sessions";
 
 export { chatPath, openTempSession } from "./temp-session";
+
+export { ConversationCitedFiles } from "./cited-file-dock";
