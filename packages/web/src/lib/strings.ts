@@ -1072,7 +1072,7 @@ export const zh = {
     colorMode: "明暗",
     /** Appearance page: the headings its settings are grouped under. */
     appearanceGroups: {
-      look: "外观",
+      look: "主题与颜色",
       text: "文字",
       chat: "对话与终端",
     },

@@ -102,7 +102,7 @@ function ShortcutRow({
   const hint = rowHint(cmd, chord, conflicts);
   const overridden = isOverridden(cmd.id);
   return (
-    <Item size="sm" className="px-0">
+    <Item size="xs" className="px-0">
       <ItemContent>
         <ItemTitle className="font-normal">{S.shortcuts.commands[cmd.id]}</ItemTitle>
         {/* A conflict, or a chord the browser keeps, carries the warning mark. */}
