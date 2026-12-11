@@ -45,36 +45,46 @@ export function MessagingPanel({ sessionId, active }: { sessionId: string; activ
     return () => setCloseGuard(key, null);
   }, [dirty, scope]);
 
-  return (
-    <div className="h-full overflow-y-auto p-4">
-      {b.form === null ? (
-        b.access.reason !== null ? (
+  // The settings-dialog block's shape in a dock panel: the form scrolls, and Save sits in a
+  // fixed row under it, so it is in reach however far down the form has been read.
+  if (b.form === null) {
+    return (
+      <div className="h-full overflow-y-auto p-4">
+        {b.access.reason !== null ? (
           <MessagingBindingBody b={b} />
         ) : (
-          <div className="flex flex-col gap-3">
+          <div className="flex flex-col gap-4">
             <Skeleton className="h-8 w-full" />
-            <Skeleton className="h-5 w-40" />
-            <Skeleton className="h-24 w-full" />
+            <Skeleton className="h-10 w-full" />
+            <Skeleton className="h-4 w-40" />
+            <Skeleton className="h-9 w-full" />
+            <Skeleton className="h-9 w-full" />
           </div>
-        )
-      ) : (
-        <div className="flex flex-col gap-4">
-          <MessagingBindingBody b={b} />
-          {/* The dialog places Save in its footer; the panel keeps it under the form. */}
-          <div className="flex flex-wrap items-center justify-end gap-2">
-            <Button
-              id={b.saveButtonId}
-              size="sm"
-              disabled={b.busy || !b.dirty || !b.valid || !b.access.live}
-              onClick={() => void b.save()}
-            >
-              {b.busy ? S.common.saving : S.common.save}
-            </Button>
-          </div>
-          {/* Below the save area: the collapsed setup/what/troubleshooting folds. */}
-          <MessagingBindingHelp channel={b.form.channel} machineAlias={b.location?.alias ?? null} />
-        </div>
-      )}
+        )}
+      </div>
+    );
+  }
+  return (
+    <div className="flex h-full min-h-0 flex-col">
+      <div
+        role="region"
+        aria-label={S.messaging.dialogTitle}
+        tabIndex={0}
+        className="flex min-h-0 flex-1 flex-col gap-6 overflow-y-auto p-4 scroll-fade-y"
+      >
+        <MessagingBindingBody b={b} />
+        {/* Below the form: the collapsed setup/what/troubleshooting help. */}
+        <MessagingBindingHelp channel={b.form.channel} machineAlias={b.location?.alias ?? null} />
+      </div>
+      <div className="flex shrink-0 justify-end gap-2 border-t px-4 py-3">
+        <Button
+          id={b.saveButtonId}
+          disabled={b.busy || !b.dirty || !b.valid || !b.access.live}
+          onClick={() => void b.save()}
+        >
+          {b.busy ? S.common.saving : S.common.save}
+        </Button>
+      </div>
     </div>
   );
 }

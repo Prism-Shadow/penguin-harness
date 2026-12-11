@@ -5,8 +5,8 @@
  * - The form opens on its fields, the explanation living in the collapsed help below; each
  *   channel's credential-source link is labelled with what it opens.
  * - A stored secret is removed through the clear checkbox, gated on screen while the channel
- *   holds the connection; the connection switch carries the bind/unbind sentence as its
- *   tooltip, and its gating reason when another channel holds the connection.
+ *   holds the connection; the connection switch's description carries the bind/unbind
+ *   sentence, and its gating reason when another channel holds the connection.
  * - A gated switch stays clickable; the gate names, per channel, what is missing and where a
  *   click sends focus to supply it.
  * - A connection error gets its own line, whole, and stays on screen after the connection
@@ -32,6 +32,7 @@ import {
 } from "@prismshadow/penguin-library-messaging/web/messaging-binding-editor";
 import { emptyMessagingForm } from "@prismshadow/penguin-library-messaging/web/messaging-binding-form";
 import { telegramTestNotices } from "@prismshadow/penguin-library-messaging/web/channels/telegram/test-notices";
+import { KitProvider } from "@prismshadow/penguin-kit";
 import { UiStringsProvider } from "@prismshadow/penguin-ui";
 import { S, setActiveStrings, zh, en, formatDateTime } from "@prismshadow/penguin-web/internal";
 import { uiStringsOf } from "@prismshadow/penguin-web/test/ui-strings";
@@ -99,12 +100,19 @@ function stateOf(
 }
 
 // The "?" labels read the package's UiStrings, which the app provides from the active dictionary.
+/** The kit's own words follow the app's language, as the app's LocaleProvider hands them. */
+const kitLocale = () => (S === en ? "en" : "zh");
+
 const render = (state: MessagingBindingEditorState) =>
   renderToStaticMarkup(
     createElement(
-      UiStringsProvider,
-      { strings: uiStringsOf(S) },
-      createElement(MessagingBindingBody, { b: state }),
+      KitProvider,
+      { locale: kitLocale() },
+      createElement(
+        UiStringsProvider,
+        { strings: uiStringsOf(S) },
+        createElement(MessagingBindingBody, { b: state }),
+      ),
     ),
   );
 
@@ -164,22 +172,15 @@ describe("MessagingBindingBody", () => {
     expect(live).toContain(S.messaging.disableBeforeClearHint);
   });
 
-  it("carries the bind/unbind sentence on the switch itself, as a tooltip rather than a line", () => {
+  it("says what the bind switch does under its label, as the switch's description", () => {
     // Enabling the connection is what binds the bot to this conversation, which a label
-    // reading "enable connection" does not say. It is semantics, so it is disclosed: on the
-    // control, where nothing below has to move to make room for it. The switch is the
-    // tooltip's trigger, and screen readers hear the sentence as its description.
+    // reading "enable connection" does not say. The settings row says it under the label, and
+    // screen readers hear it as the switch's description.
     const html = render(stateOf("feishu"));
     const toggle = /<[a-z]+[^>]*role="switch"[^>]*>/.exec(html)?.[0] ?? "";
-    expect(toggle).toContain('data-slot="tooltip-trigger"');
     const described = /aria-describedby="([^"]+)"/.exec(toggle)?.[1] ?? "";
-    expect(html).toContain(`id="${described}" class="sr-only">${S.messaging.bindByEnableHint}<`);
-    // ...and nowhere as a line on screen.
-    const all = elementsOf(readMarkup(html));
-    const lines = all.filter(
-      (el) => seenText(el) === S.messaging.bindByEnableHint && el.attrs.class !== "sr-only",
-    );
-    expect(lines).toHaveLength(0);
+    expect(described).not.toBe("");
+    expect(html).toContain(`id="${described}">${S.messaging.bindByEnableHint}<`);
   });
 
   it("gives a connection error its own line, whole, instead of a share of the status row", () => {
@@ -198,9 +199,9 @@ describe("MessagingBindingBody", () => {
         },
       }),
     );
-    // A paragraph of its own, carrying the message whole.
+    // An alert of its own, carrying the message whole.
     const all = elementsOf(readMarkup(html));
-    const error = all.find((el) => el.tag === "p" && seenText(el) === lastError);
+    const error = all.find((el) => el.attrs["data-slot"] === "clamped-text-content" && seenText(el) === lastError);
     expect(error).toBeDefined();
     // Outside the toggle row: the row holding the switch does not hold the message.
     let row = all.find((el) => el.attrs.role === "switch")?.parent ?? null;
@@ -209,9 +210,11 @@ describe("MessagingBindingBody", () => {
     let inRow = false;
     for (let at = error!.parent; at !== null; at = at.parent) if (at === row) inRow = true;
     expect(inRow).toBe(false);
-    // The whole text is on hover too, however the line is bounded: the line is its tooltip's
-    // trigger.
-    expect(error!.attrs["data-slot"]).toBe("tooltip-trigger");
+    // However long, the whole text is a "Show more" away: the line is clamped text, inside
+    // the alert that names it a failure.
+    let alert = error!.parent;
+    while (alert !== null && alert.attrs.role !== "alert") alert = alert.parent;
+    expect(alert).not.toBeNull();
   });
 
   it('closes the form with the delivery options, each explanation behind its label\'s "?"', () => {
@@ -220,7 +223,7 @@ describe("MessagingBindingBody", () => {
       // Every channel carries both: they are delivery preferences, not credentials.
       expect(html).toContain(S.messaging.linePerMessage);
       expect(html).toContain(S.messaging.finalReplyOnly);
-      // Semantics disclose — each sentence is in a popover panel, which renders collapsed.
+      // Semantics disclose — each sentence is behind the label's "?", which renders closed.
       expect(html).toContain(S.common.moreInfoAbout(S.messaging.linePerMessage));
       expect(html).toContain(S.common.moreInfoAbout(S.messaging.finalReplyOnly));
       expect(html).not.toContain(S.messaging.linePerMessageHelp);
@@ -267,7 +270,7 @@ describe("MessagingBindingBody", () => {
     for (const channel of ["feishu", "telegram", "qq", "wechat"] as MessagingChannel[]) {
       const html = render(stateOf(channel));
       expect(html).toContain(S.messaging.renderMarkdown);
-      // Semantics disclose — the sentence is in the popover panel, which renders collapsed.
+      // Semantics disclose — the sentence is behind the label's "?", which renders closed.
       expect(html).toContain(S.common.moreInfoAbout(S.messaging.renderMarkdown));
       expect(html).not.toContain(help[channel]);
       // One sentence per channel: what a channel can show is the whole of what the reader
@@ -347,13 +350,13 @@ describe("MessagingBindingBody", () => {
     // record on a later success, so a rights problem fixed three days ago would otherwise
     // read as live — and a hover-only title is unreachable on a touch screen.
     expect(failed).toContain(`>${S.messaging.deliveryFailedSend(formatDateTime(at), detail)}</p>`);
-    // The detail alone is the hover text of that (clamped) line.
+    // A long one is clamped, with the rest a "Show more" away.
     const sendLine = elementsOf(readMarkup(failed)).find(
       (el) =>
         el.tag === "p" &&
         seenText(el) === S.messaging.deliveryFailedSend(formatDateTime(at), detail),
     );
-    expect(sendLine?.attrs["data-slot"]).toBe("tooltip-trigger");
+    expect(sendLine?.attrs["data-slot"]).toBe("clamped-text-content");
     // Arrival is still reported: a send failure is not a delivery failure.
     expect(failed).toContain(S.messaging.inboundLastAt(formatDateTime("2026-08-26T09:30:00.000Z")));
   });

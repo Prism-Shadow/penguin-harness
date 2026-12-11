@@ -71,17 +71,18 @@ export function MessagingBindingModal({
         if (!open) requestClose();
       }}
     >
-      <DialogContent className="max-h-[calc(100dvh-2rem)] sm:max-w-lg">
-        <DialogHeader>
+      {/* The settings-dialog block: a fixed header, the form scrolling under it, and a fixed
+          save row. */}
+      <DialogContent className="flex max-h-[calc(100dvh-2rem)] flex-col gap-0 overflow-hidden p-0 [--scroll-hint-gap:0px] [--scroll-hint-pad:0px] sm:max-w-xl">
+        <DialogHeader className="border-b px-6 py-4">
           <DialogTitle>{S.messaging.dialogTitle}</DialogTitle>
         </DialogHeader>
-        {/* The body scrolls between the fixed header and footer; a tab stop, so the keyboard
-            reaches what is below the fold. */}
+        {/* A tab stop, so the keyboard reaches what is below the fold. */}
         <div
           role="region"
           aria-label={S.messaging.dialogTitle}
           tabIndex={0}
-          className="-mx-4 flex min-h-0 flex-col gap-4 overflow-y-auto px-4 scroll-fade-y [--scroll-fade-size:--spacing(8)]"
+          className="flex min-h-0 flex-1 flex-col gap-6 overflow-y-auto px-6 py-6 scroll-fade-y [--scroll-fade-size:--spacing(8)]"
         >
           <MessagingBindingBody b={b} />
           {/* The Save action lives in the footer; the collapsed FAQ trails the body. */}
@@ -89,7 +90,7 @@ export function MessagingBindingModal({
             <MessagingBindingHelp channel={b.form.channel} machineAlias={b.location?.alias ?? null} />
           )}
         </div>
-        <DialogFooter>
+        <DialogFooter className="m-0 shrink-0 rounded-none border-t px-6 py-3">
           <Button variant="outline" disabled={b.busy} onClick={requestClose}>
             {S.common.close}
           </Button>

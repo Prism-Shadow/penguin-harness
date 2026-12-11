@@ -98,12 +98,12 @@ const holderChecks = (server: AgentServer) =>
 const switches = (server: AgentServer) =>
   server.fetch.requests.filter((r) => r.path.endsWith("/state") && r.method === "POST");
 
-/** The connection switch: the one the "Enable connection" label names, beside it. */
+/** The connection switch: the one in the "Enable connection" label's settings row. */
 function connectionSwitch(): HTMLElement {
   const label = [...document.querySelectorAll("label")].find((l) =>
     l.textContent?.includes(en.messaging.enabled),
   );
-  const control = label?.parentElement?.querySelector<HTMLElement>('[role="switch"]');
+  const control = label?.closest('[data-slot="field"]')?.querySelector<HTMLElement>('[role="switch"]');
   if (control == null) throw new Error("no connection switch on screen");
   return control;
 }
@@ -113,8 +113,9 @@ const switchDisabled = () => connectionSwitch().hasAttribute("data-disabled");
 
 const screenText = () => document.body.textContent ?? "";
 
-/** The row the connection switch sits on: the switch, then the connection state's label and word. */
-const statusRow = () => connectionSwitch().parentElement?.parentElement?.textContent ?? "";
+/** The connection's section: the switch row, then the connection state's label and word. */
+const statusRow = () =>
+  connectionSwitch().closest('[data-slot="field-group"]')?.textContent ?? "";
 
 /** The notice over the editor, read as a status by assistive technology. */
 const noticeText = () => document.querySelector('[role="status"]')?.textContent ?? "";
