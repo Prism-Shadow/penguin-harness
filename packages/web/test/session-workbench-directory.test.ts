@@ -105,16 +105,17 @@ it.each(["terminal", "builtin-browser"])("%s retries only the failed machine", a
     },
   );
   await directory(kind);
+  // The kit's Checkbox: a role="checkbox" control that carries the label and aria-checked.
   const checkbox = (host: string) =>
-    document.querySelector<HTMLInputElement>(
-      'input[aria-label="Select Session Notes (' + host + ')"]',
+    document.querySelector<HTMLElement>(
+      '[role="checkbox"][aria-label="Select Session Notes (' + host + ')"]',
     )!;
   await waitFor(() => checkbox("Studio") !== null);
   expect(checkbox("Workshop")).toBeNull();
   expect(fixture.list).not.toHaveBeenCalled();
   expect(document.body.textContent).toContain("Away (Unavailable)");
   expect(document.body.textContent).toContain("Workshop: Not permitted");
-  const activateRow = checkbox("Studio").closest("li")!.querySelector("button")!;
+  const activateRow = checkbox("Studio").closest("li")!.querySelector<HTMLElement>('[data-slot="item"]')!;
   await click(activateRow);
   expect(fixture.open).toHaveBeenCalledWith(
     "shared",
@@ -129,7 +130,7 @@ it.each(["terminal", "builtin-browser"])("%s retries only the failed machine", a
   await click(checkbox("This server"));
   await click(checkbox("Studio"));
   await click(button("Close selected resources (2)"));
-  const confirm = () => document.querySelector<HTMLElement>('[role="dialog"]')!;
+  const confirm = () => document.querySelector<HTMLElement>('[role="alertdialog"]')!;
   expect(confirm().textContent).toContain("Notes (This server) 1 open " + unit);
   expect(confirm().textContent).toContain("Notes (Studio) 2 open " + unit + "s");
   await click(button("Close"));
@@ -137,7 +138,7 @@ it.each(["terminal", "builtin-browser"])("%s retries only the failed machine", a
     () => document.body.textContent?.includes("Studio (shared): close_failed") === true,
   );
   await waitFor(() => checkbox("This server") === null);
-  expect(checkbox("Studio").checked).toBe(true);
+  expect(checkbox("Studio").getAttribute("aria-checked")).toBe("true");
   retry = true;
   await click(button("Close selected resources (1)"));
   await click(button("Close"));
@@ -153,7 +154,7 @@ it("lists archived workspaces by path without counting terminal or browser resou
   await directory("workspace");
   await waitFor(() => document.body.textContent?.includes("/notes") === true);
   expect(document.body.textContent).toContain("Archived");
-  expect(document.querySelectorAll('input[type="checkbox"]')).toHaveLength(0);
+  expect(document.querySelectorAll('[role="checkbox"]')).toHaveLength(0);
   expect(fixture.counts).not.toHaveBeenCalled();
 });
 

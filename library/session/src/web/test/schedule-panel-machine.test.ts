@@ -36,6 +36,22 @@ import {
 } from "@prismshadow/penguin-web/test-helpers/dom";
 
 const MACHINE = "QS7J4YVgSovi-Z2c";
+
+/** The switch named `label` (the kit's switch is a `role="switch"` element, not a `<button>`). */
+function switchOf(label: string): HTMLElement {
+  const found = document.querySelector<HTMLElement>(`[role="switch"][aria-label="${label}"]`);
+  if (found === null) throw new Error(`no switch named ${JSON.stringify(label)}`);
+  return found;
+}
+
+/** The row of the open menu whose text is `label` (the kit's menu rows hold their label as text). */
+function menuRow(label: string): HTMLElement {
+  const found = [...document.querySelectorAll<HTMLElement>('[role="menu"] [role^="menuitem"]')].find(
+    (row) => row.textContent?.trim() === label,
+  );
+  if (found === undefined) throw new Error(`no menu row ${JSON.stringify(label)}`);
+  return found;
+}
 const SESSION = "session-2026-10-15-21-07-10-1ecd53be";
 
 const task = (name: string, prompt: string): ScheduleItem => ({
@@ -105,7 +121,7 @@ describe("the scheduled-tasks panel of a conversation on a machine", () => {
 
   it("writes the switch on the machine, leaving this server's tasks as they were", async () => {
     const server = await openPanel();
-    await click(button(en.schedule.disable));
+    await click(switchOf(en.schedule.disable));
     await waitFor(() => toMachine("/schedules/standup", server).length === 1);
     expect(server.writes("/schedules/standup").every((r) => r.machine === MACHINE)).toBe(true);
     expect(server.machineSchedules(MACHINE).find((s) => s.name === "standup")?.enabled).toBe(false);
@@ -115,7 +131,7 @@ describe("the scheduled-tasks panel of a conversation on a machine", () => {
   it("saves an edit from the row menu on the machine", async () => {
     const server = await openPanel();
     await click(button(en.schedule.rowActions));
-    await click(button(en.common.edit));
+    await click(menuRow(en.common.edit));
     await waitFor(() => dialogs().length === 1);
     await type(fieldIn(topDialog(), en.schedule.prompt), "Summarise the week on the box.");
     await click(buttonIn(topDialog(), en.common.save));
@@ -129,7 +145,7 @@ describe("the scheduled-tasks panel of a conversation on a machine", () => {
   it("deletes a task from the row menu on the machine, once confirmed", async () => {
     const server = await openPanel();
     await click(button(en.schedule.rowActions));
-    await click(button(en.common.delete));
+    await click(menuRow(en.common.delete));
     await waitFor(() => dialogs().length === 1);
     await click(buttonIn(topDialog(), en.common.delete));
     await waitFor(() => server.machineSchedules(MACHINE).length === 0);

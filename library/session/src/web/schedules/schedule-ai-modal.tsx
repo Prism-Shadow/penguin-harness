@@ -9,7 +9,16 @@
  */
 import { useState } from "react";
 import type { AgentSummary } from "@prismshadow/penguin-server/api";
-import { Button, GlyphIcon, ICONS, Modal } from "@prismshadow/penguin-ui";
+import { WandSparklesIcon } from "lucide-react";
+import {
+  Button,
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@prismshadow/penguin-kit";
 import { S, agentDisplayName } from "@prismshadow/penguin-web/internal";
 import { AiCreatePanel, composeAiPrompt } from "@prismshadow/penguin-library-agent/web/ai-create";
 import { scheduleExamples } from "./schedule-suggestions";
@@ -50,40 +59,41 @@ function ScheduleAiDialog({
   };
 
   return (
-    <Modal
+    <Dialog
       open={open}
-      title={S.schedule.aiCreateTitle}
-      onClose={onClose}
-      widthClass="sm:max-w-xl"
-      footer={
-        <>
-          <Button size="sm" onClick={onClose}>
+      onOpenChange={(next) => {
+        if (!next) onClose();
+      }}
+    >
+      <DialogContent className="sm:max-w-xl">
+        <DialogHeader>
+          <DialogTitle>{S.schedule.aiCreateTitle}</DialogTitle>
+          <DialogDescription>{S.schedule.aiCreateInSessionDesc}</DialogDescription>
+        </DialogHeader>
+        <AiCreatePanel
+          value={value}
+          onChange={setValue}
+          examples={scheduleExamples("session")}
+          tail={tail}
+          agents={agents}
+          agentId={agentId}
+          byLine={agent !== null ? S.schedule.byAgentInSession(agentDisplayName(agent)) : null}
+        />
+        <DialogFooter>
+          <Button variant="outline" onClick={onClose}>
             {S.common.cancel}
           </Button>
           {/*
             One exit, and its label says where the prompt goes rather than what happens to it.
             Copying lives on the prompt fold's own CopyButton (AiCreatePanel), which flips its
-            glyph in place; a second copy control here would answer with a toast instead.
+            icon in place; a second copy control here would answer with a toast instead.
           */}
-          <Button size="sm" variant="primary" disabled={!filled} onClick={go}>
-            <GlyphIcon d={ICONS.wand} />
+          <Button disabled={!filled} onClick={go}>
+            <WandSparklesIcon data-icon="inline-start" />
             {S.schedule.editInSession}
           </Button>
-        </>
-      }
-    >
-      <p className="mb-3 text-sm text-gray-600 dark:text-gray-300">
-        {S.schedule.aiCreateInSessionDesc}
-      </p>
-      <AiCreatePanel
-        value={value}
-        onChange={setValue}
-        examples={scheduleExamples("session")}
-        tail={tail}
-        agents={agents}
-        agentId={agentId}
-        byLine={agent !== null ? S.schedule.byAgentInSession(agentDisplayName(agent)) : null}
-      />
-    </Modal>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   );
 }

@@ -1,5 +1,5 @@
 import type { SessionInfo } from "@prismshadow/penguin-server/api";
-import { MoreRow, Waiting } from "@prismshadow/penguin-ui";
+import { ListNote, ListWaiting } from "./list-parts";
 import {
   S,
   SIDEBAR_PAGE_SIZE,
@@ -100,11 +100,9 @@ export function useMainSidebarRenderGroupBody(scope: ReturnType<typeof useMainSi
             // The same window the chat pane's skeleton covers: the Agent groups render as
             // soon as the Agents arrive, but the session pages are still being fetched —
             // "no Sessions yet" is not the honest answer until they land.
-            <Waiting rows={2} />
+            <ListWaiting rows={2} />
           ) : awaitingRows ? null : (
-            <p className="px-2.5 py-1 text-xs text-gray-400 dark:text-gray-600">
-              {S.chat.noSessions}
-            </p>
+            <ListNote>{S.chat.noSessions}</ListNote>
           )
         ) : (
           // Drag-reorder is offered under manual sort, and never on a search-filtered view.

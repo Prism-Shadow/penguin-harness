@@ -86,7 +86,7 @@ it("closing the last tab leaves the dock open on its start page, which the dock'
   await mount(h(RightDock));
   expect(rightDockOpen()).toBe(true);
 
-  await click(document.querySelector('[data-testid="dock-tab-close"]')!);
+  await click(document.querySelector('[data-slot="dock-tab-close"]')!);
   await waitFor(() => document.querySelector('[data-testid="dock-picker"]') !== null);
   expect(rightDockOpen()).toBe(true);
   expect(document.activeElement).toBe(document.querySelector("[data-launch-key]"));
@@ -115,7 +115,7 @@ it("a Session tool's tile draws its menu glyph on the neutral tile, not its App 
   );
   dock.openPanel("test-notes", "right");
   await mount(h(RightDock));
-  await click(document.querySelector('[data-testid="dock-tab-close"]')!);
+  await click(document.querySelector('[data-slot="dock-tab-close"]')!);
   await waitFor(() => document.querySelector('[data-testid="dock-picker"]') !== null);
 
   const picker = document.querySelector('[data-testid="dock-picker"]')!;

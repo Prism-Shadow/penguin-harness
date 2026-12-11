@@ -26,7 +26,6 @@ import {
   type RefObject,
 } from "react";
 
-import { RESIZE_HANDLE_PX } from "@prismshadow/penguin-ui";
 import { useStore } from "zustand/react";
 import { createStore } from "zustand/vanilla";
 
@@ -38,6 +37,12 @@ const WIDTH_STORAGE_KEY = "penguin.panelWidth";
 export function maxWidthFor(windowWidth: number): number {
   return Math.max(MIN_WIDTH, Math.min(720, Math.round(windowWidth * 0.5)));
 }
+
+/**
+ * The room the right dock's resize handle takes from the conversation (px): kept as a margin in
+ * the width sums, so the conversation never measures right up to the handle's grab zone.
+ */
+export const RESIZE_HANDLE_PX = 6;
 
 /** Keep the conversation usable when the navigation column takes a larger share of the window. */
 export function dockWidthFor(preferred: number, hostWidth: number): number {
