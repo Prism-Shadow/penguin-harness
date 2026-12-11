@@ -3,6 +3,7 @@
 - **Date:** 2026-12-11
 - **Type:** feature
 - **Scope:** `core`, `server`, `web`, `amsp`, `model-catalog`
+- **PR:** [#2169](https://github.com/Prism-Shadow/penguin-harness/pull/2169)
 
 [中文版](2026-12-11-audio-input.zh.md)
 
