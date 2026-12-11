@@ -43,7 +43,18 @@ import {
   type RefObject,
 } from "react";
 
-import { Dot, Dropdown, GlyphIcon, ICONS } from "@prismshadow/penguin-ui";
+import { TableOfContentsIcon } from "lucide-react";
+import {
+  Button,
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+  StatusDot,
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from "@prismshadow/penguin-kit";
 import { S } from "@prismshadow/penguin-web/internal";
 import {
   type OutlineEntry,
@@ -186,7 +197,7 @@ function RailOverflowMark({ edge }: { edge: "above" | "below" }) {
       className={`flex w-10 flex-col items-start gap-1 pl-4 ${edge === "above" ? "pb-1.5" : "pt-1.5"}`}
     >
       {[0, 1, 2].map((i) => (
-        <span key={i} className="h-[2px] w-[2px] rounded-full bg-gray-300 dark:bg-gray-700" />
+        <span key={i} className="h-[2px] w-[2px] rounded-full bg-border" />
       ))}
     </div>
   );
@@ -338,8 +349,8 @@ export function ConversationOutline({
               <span
                 className={`h-[2px] rounded-full transition-colors duration-150 ${
                   active
-                    ? "w-5 bg-gray-800 dark:bg-gray-200"
-                    : "w-3.5 bg-gray-300 group-hover/tick:bg-gray-500 dark:bg-gray-700 dark:group-hover/tick:bg-gray-400"
+                    ? "w-5 bg-foreground"
+                    : "w-3.5 bg-border group-hover/tick:bg-muted-foreground"
                 }`}
               />
             </button>
@@ -354,23 +365,21 @@ export function ConversationOutline({
         <div
           data-outline-card
           aria-hidden
-          className="anim-pop pointer-events-none absolute left-10 w-80 -translate-y-1/2 rounded-xl border border-gray-200 bg-white px-4 py-3 shadow-lg dark:border-gray-700 dark:bg-gray-900"
+          className="pointer-events-none absolute left-10 w-80 -translate-y-1/2 rounded-lg bg-popover px-4 py-3 text-popover-foreground shadow-lg ring-1 ring-foreground/10"
           style={{ top: Math.min(Math.max(hover!.top, 56), Math.max(56, fit.height - 56)) }}
         >
           <p
             className={`truncate text-sm ${
-              hovered.question === ""
-                ? "italic text-gray-500 dark:text-gray-400"
-                : "font-semibold text-gray-900 dark:text-gray-100"
+              hovered.question === "" ? "italic text-muted-foreground" : "font-medium"
             }`}
           >
             {hovered.question || S.chat.outlineNoText}
           </p>
           {cardAnswer !== "" && (
-            <p className="mt-1 line-clamp-3 text-sm leading-snug text-gray-500 dark:text-gray-400">
+            <p className="mt-1 line-clamp-3 text-sm leading-snug text-muted-foreground">
               {/* An empty answer here is the reply still being written: the live dot says so. */}
               {hovered.answer === "" && (
-                <Dot tone="success" pulse className="mr-1.5 align-middle" />
+                <StatusDot status="running" className="mr-1.5 align-middle" />
               )}
               {cardAnswer}
             </p>
@@ -383,7 +392,7 @@ export function ConversationOutline({
 
 /**
  * Toolbar fallback (rendered by the page exactly when the rail cannot show): an icon
- * button opening a dropdown index of the exchanges — question bold, truncated reply
+ * button opening a kit DropdownMenu index of the exchanges — question bold, truncated reply
  * preview under it, the exchange at the reading position highlighted (computed once per
  * open; the list isn't live while a dropdown covers the stream) — tap to jump and close.
  */
@@ -414,66 +423,58 @@ export function OutlineMenuButton({
   };
 
   return (
-    <Dropdown
-      open={open}
-      setOpen={setOpenComputing}
-      // Portaled: it drops over the docks, and nothing in the Chat window or laid over it may
-      // cover it.
-      portal={{ direction: "down", align: "right" }}
-      menuClass="w-72 max-w-[calc(100vw-1.5rem)]"
-      button={
-        <button
-          type="button"
-          data-tooltip={S.chat.outlineTitle}
-          aria-label={S.chat.outlineTitle}
-          onClick={() => setOpenComputing(!open)}
-          className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-gray-500 transition-colors duration-150 hover:bg-gray-100 hover:text-gray-800 dark:text-gray-400 dark:hover:bg-gray-800 dark:hover:text-gray-200"
+    <DropdownMenu open={open} onOpenChange={setOpenComputing}>
+      <Tooltip>
+        <TooltipTrigger
+          render={
+            <DropdownMenuTrigger
+              render={
+                <Button
+                  variant="ghost"
+                  size="icon-sm"
+                  aria-label={S.chat.outlineTitle}
+                  className="shrink-0 text-muted-foreground"
+                />
+              }
+            />
+          }
         >
-          <GlyphIcon d={ICONS.panelLeftText} size={15} />
-        </button>
-      }
-    >
-      <div className="max-h-[60vh] overflow-y-auto py-1">
+          <TableOfContentsIcon aria-hidden />
+        </TooltipTrigger>
+        <TooltipContent hidden={open}>{S.chat.outlineTitle}</TooltipContent>
+      </Tooltip>
+      {/* Portaled: it drops over the docks, and nothing in the Chat window may cover it. */}
+      <DropdownMenuContent align="end" className="max-h-[60vh] w-72 max-w-[calc(100vw-1.5rem)]">
         {entries.map((entry) => {
           const answer = answerPreview(entry, entries, running, 80);
           const active = entry.anchorId === activeId;
           return (
-            <button
+            <DropdownMenuItem
               key={entry.anchorId}
-              type="button"
               data-outline-menu-entry={entry.anchorId}
               aria-current={active || undefined}
-              onClick={() => {
-                jumpToAnchor(scrollRef.current, entry.anchorId);
-                setOpen(false);
-              }}
-              className={`block w-full px-3 py-1.5 text-left transition-colors duration-150 ${
-                active
-                  ? "bg-gray-100 dark:bg-gray-800"
-                  : "hover:bg-gray-50 dark:hover:bg-gray-800/60"
-              }`}
+              onClick={() => jumpToAnchor(scrollRef.current, entry.anchorId)}
+              className={`block min-w-0 ${active ? "bg-accent text-accent-foreground" : ""}`}
             >
               <span
                 className={`block truncate text-sm ${
-                  entry.question === ""
-                    ? "italic text-gray-500 dark:text-gray-400"
-                    : "font-medium text-gray-800 dark:text-gray-200"
+                  entry.question === "" ? "italic text-muted-foreground" : "font-medium"
                 }`}
               >
                 {entry.question || S.chat.outlineNoText}
               </span>
               {answer !== "" && (
-                <span className="mt-0.5 block truncate text-xs text-gray-500 dark:text-gray-400">
+                <span className="mt-0.5 block truncate text-xs text-muted-foreground">
                   {entry.answer === "" && (
-                    <Dot tone="success" pulse className="mr-1.5 align-middle" />
+                    <StatusDot status="running" className="mr-1.5 align-middle" />
                   )}
                   {answer}
                 </span>
               )}
-            </button>
+            </DropdownMenuItem>
           );
         })}
-      </div>
-    </Dropdown>
+      </DropdownMenuContent>
+    </DropdownMenu>
   );
 }

@@ -39,7 +39,14 @@
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 
 import { createPortal } from "react-dom";
-import { DropOverlay, ICONS } from "@prismshadow/penguin-ui";
+import { PaperclipIcon } from "lucide-react";
+import {
+  Empty,
+  EmptyDescription,
+  EmptyHeader,
+  EmptyMedia,
+  EmptyTitle,
+} from "@prismshadow/penguin-kit";
 import { S, dropRegionAction, isFileDrag } from "@prismshadow/penguin-web/internal";
 import type { DragSignal, DropRegionAction } from "@prismshadow/penguin-web/internal";
 
@@ -134,12 +141,22 @@ export function FileDropZone({ onFiles }: { onFiles: (files: File[]) => void }) 
 
   if (!active || !region) return null;
   return createPortal(
-    <DropOverlay
-      variant="veil"
-      glyph={ICONS.paperclip}
-      title={S.chat.dropFilesTitle}
-      description={S.chat.dropFilesDesc}
-    />,
+    // The veil over the chat area while a file drag is over it: decorative (the drop itself is
+    // the action), so hidden from assistive tech; above the dock windows, below dialogs.
+    <div
+      aria-hidden
+      className="pointer-events-none absolute inset-0 z-window-overlay flex items-center justify-center rounded-[inherit] bg-background/80 p-6 animate-in fade-in duration-(--duration-enter)"
+    >
+      <Empty className="max-w-sm flex-none border border-dashed bg-card">
+        <EmptyHeader>
+          <EmptyMedia variant="icon">
+            <PaperclipIcon />
+          </EmptyMedia>
+          <EmptyTitle>{S.chat.dropFilesTitle}</EmptyTitle>
+          <EmptyDescription>{S.chat.dropFilesDesc}</EmptyDescription>
+        </EmptyHeader>
+      </Empty>
+    </div>,
     region,
   );
 }

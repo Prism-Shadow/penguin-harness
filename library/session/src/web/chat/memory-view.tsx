@@ -19,15 +19,27 @@ import { useEffect, useState, type ReactNode } from "react";
 import type { SessionInfo } from "@prismshadow/penguin-server/api";
 import type { MemoryFolderFile } from "@prismshadow/penguin-library-agent/types";
 import {
-  CodeSurface,
-  GlyphIcon,
-  ICONS,
-  ICON_SIZE,
-  Md,
-  Waiting,
-  bodyWithoutFrontmatter,
-  languageForFileName,
-} from "@prismshadow/penguin-ui";
+  ArrowLeftIcon,
+  FolderIcon,
+  PaperclipIcon,
+  SquareArrowOutUpRightIcon,
+  UserIcon,
+} from "lucide-react";
+import {
+  Button,
+  CodeBlock,
+  CodeBlockContent,
+  CodeBlockLine,
+  Markdown,
+  Skeleton,
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+  Truncate,
+  useHighlightedCode,
+} from "@prismshadow/penguin-kit";
+// The memory-changes card (slice 1) still draws the scope mark from a UI-package path.
+import { ICONS } from "@prismshadow/penguin-ui";
 import {
   S,
   api,
@@ -51,6 +63,7 @@ import {
 
 /** The scope marks: the folder for the Workspace scope, the person for the User scope. */
 const SCOPE_ICON = { user: ICONS.user, workspace: ICONS.folder } as const;
+const ScopeIcon = { user: UserIcon, workspace: FolderIcon } as const;
 
 /** The scope glyph + tooltip pair, shared with the memory-changes card's rows. */
 export function scopeGlyph(scope: "user" | "workspace", scopeKey?: string) {
@@ -58,6 +71,50 @@ export function scopeGlyph(scope: "user" | "workspace", scopeKey?: string) {
     d: SCOPE_ICON[scope],
     title: scope === "user" ? S.memory.userScope : S.chat.memoryScopeWorkspace(scopeKey ?? ""),
   };
+}
+
+/** A memory's text without its frontmatter: the header already shows those fields. */
+function bodyWithoutFrontmatter(content: string): string {
+  return content.replace(/^\uFEFF?---\r?\n[\s\S]*?\r?\n---\r?\n?/, "");
+}
+
+/** A kept file as read-only code: highlighted by its extension, numbered, wrapped. */
+function MemoryFileCode({ file, code }: { file: string; code: string }) {
+  const base = file.slice(file.lastIndexOf("/") + 1);
+  const dot = base.lastIndexOf(".");
+  const lines = useHighlightedCode(code, dot >= 0 ? base.slice(dot + 1) : base);
+  return (
+    <CodeBlock size="sm">
+      <CodeBlockContent wrap lineNumbers>
+        {lines.map((line, index) => (
+          <CodeBlockLine key={index}>{line}</CodeBlockLine>
+        ))}
+      </CodeBlockContent>
+    </CodeBlock>
+  );
+}
+
+/** The loading rows a list or a detail shows until its read lands. */
+function Waiting() {
+  return (
+    <div className="flex flex-col gap-2" role="status">
+      <Skeleton className="h-4 w-3/4" />
+      <Skeleton className="h-4 w-1/2" />
+      <Skeleton className="h-4 w-2/3" />
+    </div>
+  );
+}
+
+/** Text with a tooltip that says what it marks (an icon, a dot, a count). */
+function Hinted({ hint, children }: { hint: string; children: ReactNode }) {
+  return (
+    <Tooltip>
+      <TooltipTrigger render={<span className="flex shrink-0 items-center" />}>
+        {children}
+      </TooltipTrigger>
+      <TooltipContent>{hint}</TooltipContent>
+    </Tooltip>
+  );
 }
 
 /** List-group title: the User scope's fixed label, or the Workspace directory's basename. */
@@ -167,26 +224,32 @@ export function ChatMemoryView({
     const glyph = scopeGlyph(target.scope, target.scopeKey);
     return (
       <div className="flex h-full min-h-0 flex-col">
-        <div className="flex shrink-0 items-center gap-2 border-b border-gray-100 px-3 py-2 dark:border-gray-800/60">
-          <button
-            type="button"
-            onClick={() => setMode(memoryNavBack())}
-            data-tooltip={S.chat.memoryBack}
-            className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-gray-400 transition-colors duration-150 hover:bg-gray-100 hover:text-gray-700 dark:hover:bg-gray-800 dark:hover:text-gray-200"
-          >
-            <GlyphIcon d={ICONS.arrowLeftCentered} size={ICON_SIZE.iconButton} />
-            <span className="sr-only">{S.chat.memoryBack}</span>
-          </button>
-          <span data-tooltip={glyph.title} className="shrink-0 text-gray-400">
-            <GlyphIcon d={glyph.d} size={ICON_SIZE.rowLead} />
+        <div className="flex shrink-0 items-center gap-2 border-b px-3 py-2">
+          <Tooltip>
+            <TooltipTrigger
+              render={
+                <Button
+                  variant="ghost"
+                  size="icon-sm"
+                  aria-label={S.chat.memoryBack}
+                  onClick={() => setMode(memoryNavBack())}
+                />
+              }
+            >
+              <ArrowLeftIcon />
+            </TooltipTrigger>
+            <TooltipContent>{S.chat.memoryBack}</TooltipContent>
+          </Tooltip>
+          <Hinted hint={glyph.title}>
+            <ScopeGlyph scope={target.scope} />
             <span className="sr-only">{glyph.title}</span>
-          </span>
-          <p className="min-w-0 flex-1 truncate font-mono text-sm font-semibold">
+          </Hinted>
+          <Truncate className="min-w-0 flex-1 font-mono text-sm font-medium">
             {listedRow?.title ?? target.file}
-          </p>
+          </Truncate>
           {listedRow &&
             (listedRow.updatedAt !== undefined || listedRow.modifiedAt !== undefined) && (
-              <span className="shrink-0 text-xs tabular-nums text-gray-400 dark:text-gray-500">
+              <span className="shrink-0 text-xs text-muted-foreground">
                 {listedRow.updatedAt ??
                   (listedRow.modifiedAt !== undefined
                     ? formatRelativeDate(listedRow.modifiedAt, locale)
@@ -196,32 +259,23 @@ export function ChatMemoryView({
         </div>
         <div className="min-h-0 flex-1 space-y-3 overflow-y-auto px-3.5 py-3">
           {listedRow?.description !== undefined && (
-            <p className="text-xs text-gray-500 dark:text-gray-400">{listedRow.description}</p>
+            <p className="text-xs text-muted-foreground">{listedRow.description}</p>
           )}
           {!loaded || (!detail.failed && detail.content === null) ? (
-            <Waiting rows={3} />
+            <Waiting />
           ) : detail.failed ? (
-            <p className="text-xs text-gray-400 dark:text-gray-500">{detail.failure}</p>
+            <p className="text-xs text-muted-foreground">{detail.failure}</p>
           ) : isFile ? (
-            <CodeSurface
-              language={languageForFileName(target.file)}
-              code={detail.content ?? ""}
-              highlight
-              lineNumbers
-              wrap
-              className="text-xs leading-relaxed"
-            />
+            <MemoryFileCode file={target.file} code={detail.content ?? ""} />
           ) : (
             <>
-              <div className="md-body text-sm">
-                <Md text={bodyWithoutFrontmatter(detail.content ?? "")} />
-              </div>
+              <Markdown className="text-sm">
+                {bodyWithoutFrontmatter(detail.content ?? "")}
+              </Markdown>
               {detail.files.length > 0 && (
                 // The files the topic keeps, ruled off below its text: each opens as code.
-                <section className="border-t border-gray-100 pt-2 dark:border-gray-800/60">
-                  <p className="py-1 text-xs text-gray-500 dark:text-gray-400">
-                    {S.memory.keptFiles}
-                  </p>
+                <section className="border-t pt-2">
+                  <p className="py-1 text-xs text-muted-foreground">{S.memory.keptFiles}</p>
                   <ul>
                     {detail.files.map((file) => (
                       <li key={file.path}>
@@ -230,12 +284,12 @@ export function ChatMemoryView({
                           onClick={() =>
                             setMode({ kind: "detail", target: { ...target, file: file.path } })
                           }
-                          className="flex w-full items-center gap-3 rounded-md px-1.5 py-1.5 text-left transition-colors duration-150 hover:bg-gray-50 dark:hover:bg-gray-800/50"
+                          className="flex w-full items-center gap-3 rounded-md px-1.5 py-1.5 text-left transition-colors hover:bg-accent hover:text-accent-foreground focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
                         >
-                          <span className="min-w-0 flex-1 truncate font-mono text-xs text-gray-700 dark:text-gray-300">
+                          <Truncate position="middle" className="min-w-0 flex-1 font-mono text-xs">
                             {file.path}
-                          </span>
-                          <span className="flex shrink-0 gap-2 text-xs tabular-nums text-gray-400 dark:text-gray-500">
+                          </Truncate>
+                          <span className="flex shrink-0 gap-2 text-xs text-muted-foreground">
                             <span>{formatBytes(file.size)}</span>
                             <span>{formatRelativeDate(file.modifiedAt, locale)}</span>
                           </span>
@@ -258,38 +312,37 @@ export function ChatMemoryView({
       <button
         type="button"
         onClick={() => setMode({ kind: "detail", target: row.target })}
-        className={`flex w-full items-center gap-3 py-2 pr-3.5 text-left transition-colors duration-150 hover:bg-gray-50 dark:hover:bg-gray-800/50 ${indent ? "pl-7" : "pl-3.5"}`}
+        className={`flex w-full items-center gap-3 py-2 pr-3.5 text-left transition-colors hover:bg-accent hover:text-accent-foreground focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring ${indent ? "pl-7" : "pl-3.5"}`}
       >
         <div className="min-w-0 flex-1">
           <p
-            className={`flex items-center gap-1.5 truncate font-mono font-medium text-gray-800 dark:text-gray-200 ${row.kind === "file" ? "text-xs" : "text-sm"}`}
+            className={`flex items-center gap-1.5 font-mono font-medium ${row.kind === "file" ? "text-xs" : "text-sm"}`}
           >
             {row.changed !== undefined && (
-              <span
-                data-tooltip={S.chat.memoryChangedMark}
-                className="h-1.5 w-1.5 shrink-0 rounded-full bg-brand-500"
-              >
+              // What this conversation changed: a dot with its words for screen readers and
+              // on hover.
+              <Hinted hint={S.chat.memoryChangedMark}>
+                <span className="size-1.5 rounded-full bg-info" />
                 <span className="sr-only">{S.chat.memoryChangedMark}</span>
-              </span>
+              </Hinted>
             )}
-            <span className="min-w-0 truncate">{row.title}</span>
+            <Truncate className="min-w-0">{row.title}</Truncate>
             {row.fileCount !== undefined && row.fileCount > 0 && (
-              <span
-                data-tooltip={S.memory.fileCount(row.fileCount)}
-                className="flex shrink-0 items-center gap-1 font-sans text-xs font-normal tabular-nums text-gray-400 dark:text-gray-500"
-              >
-                <GlyphIcon d={ICONS.paperclip} size={ICON_SIZE.inlineGlyph} />
-                <span aria-hidden="true">{row.fileCount}</span>
-                <span className="sr-only">{S.memory.fileCount(row.fileCount)}</span>
-              </span>
+              <Hinted hint={S.memory.fileCount(row.fileCount)}>
+                <span className="flex items-center gap-1 font-sans text-xs font-normal text-muted-foreground">
+                  <PaperclipIcon className="size-3.5" />
+                  <span aria-hidden="true">{row.fileCount}</span>
+                  <span className="sr-only">{S.memory.fileCount(row.fileCount)}</span>
+                </span>
+              </Hinted>
             )}
           </p>
           {row.description !== undefined && (
-            <p className="truncate text-xs text-gray-500 dark:text-gray-400">{row.description}</p>
+            <Truncate className="block text-xs text-muted-foreground">{row.description}</Truncate>
           )}
         </div>
         {(row.updatedAt !== undefined || row.modifiedAt !== undefined) && (
-          <span className="shrink-0 text-xs tabular-nums text-gray-400 dark:text-gray-500">
+          <span className="shrink-0 text-xs text-muted-foreground">
             {row.updatedAt ??
               (row.modifiedAt !== undefined ? formatRelativeDate(row.modifiedAt, locale) : "")}
           </span>
@@ -309,51 +362,40 @@ export function ChatMemoryView({
           // label verbatim rather than expanding on it, so the accessible name matches the
           // visible one. The label fits the shared width's 320px minimum; past that (a larger
           // text size) it truncates instead of pushing the row wider.
-          <button
-            type="button"
+          <Button
+            variant="ghost"
+            size="xs"
             onClick={onOpenSettings}
-            data-tooltip={S.chat.openAgentMemory}
-            className="flex min-w-0 items-center gap-1 rounded-md px-1.5 py-1 text-xs text-gray-500 transition-colors duration-150 hover:bg-gray-100 hover:text-gray-800 dark:text-gray-400 dark:hover:bg-gray-800 dark:hover:text-gray-200"
+            className="min-w-0 text-muted-foreground"
           >
-            <GlyphIcon d={ICONS.boxArrowOut} size={ICON_SIZE.inlineGlyph} />
-            <span className="truncate">{S.chat.openAgentMemory}</span>
-          </button>
+            <SquareArrowOutUpRightIcon />
+            {S.chat.openAgentMemory}
+          </Button>
         )}
       </div>
       {listingError !== null && groups.length === 0 ? (
-        <p className="px-3.5 py-2 text-xs text-gray-500 dark:text-gray-400">{listingError}</p>
+        <p className="px-3.5 py-2 text-xs text-muted-foreground">{listingError}</p>
       ) : scopes === null && groups.length === 0 ? (
         <div className="px-3.5 py-2">
-          <Waiting rows={3} />
+          <Waiting />
         </div>
       ) : groups.every((g) => g.rows.length === 0 && g.orphanRows.length === 0) ? (
-        <p className="px-3.5 py-2 text-xs text-gray-400 dark:text-gray-500">
-          {S.chat.memoryEmptyAll}
-        </p>
+        <p className="px-3.5 py-2 text-xs text-muted-foreground">{S.chat.memoryEmptyAll}</p>
       ) : (
         groups.map((group) =>
           group.rows.length === 0 && group.orphanRows.length === 0 ? null : (
             <div key={`${group.scope} ${group.scopeKey}`} className="pb-2">
               <div className="flex items-center gap-2 px-3.5 py-1.5">
-                <span className="shrink-0 text-gray-400">
-                  <GlyphIcon d={SCOPE_ICON[group.scope]} size={ICON_SIZE.inlineGlyph} />
-                </span>
-                <p
-                  className="min-w-0 flex-1 truncate text-xs text-gray-500 dark:text-gray-400"
-                  data-tooltip={group.workspacePath}
-                  data-tooltip-content="text"
-                  data-tooltip-extra
-                >
-                  {groupTitle(group)}
-                </p>
-                <span className="shrink-0 text-xs tabular-nums text-gray-400 dark:text-gray-500">
+                <ScopeGlyph scope={group.scope} />
+                <GroupTitle title={groupTitle(group)} path={group.workspacePath} />
+                <span className="shrink-0 text-xs text-muted-foreground">
                   {S.memory.itemCount(group.rows.filter((r) => r.kind === "topic").length)}
                 </span>
               </div>
               <ul>{group.rows.map((row) => listRow(row, row.kind === "file"))}</ul>
               {group.orphanRows.length > 0 && (
                 <>
-                  <p className="px-3.5 pb-1 pt-2 text-xs text-gray-500 dark:text-gray-400">
+                  <p className="px-3.5 pb-1 pt-2 text-xs text-muted-foreground">
                     {S.memory.orphanFiles}
                   </p>
                   <ul>{group.orphanRows.map((row) => listRow(row, false))}</ul>
@@ -364,5 +406,23 @@ export function ChatMemoryView({
         )
       )}
     </div>
+  );
+}
+
+/** A scope's mark in the muted ink. */
+function ScopeGlyph({ scope }: { scope: "user" | "workspace" }) {
+  const Icon = ScopeIcon[scope];
+  return <Icon aria-hidden="true" className="size-3.5 shrink-0 text-muted-foreground" />;
+}
+
+/** A group's title; a Workspace group's full path is one hover away. */
+function GroupTitle({ title, path }: { title: string; path: string | undefined }) {
+  const text = <p className="min-w-0 flex-1 truncate text-xs text-muted-foreground">{title}</p>;
+  if (path === undefined) return text;
+  return (
+    <Tooltip>
+      <TooltipTrigger render={text} />
+      <TooltipContent>{path}</TooltipContent>
+    </Tooltip>
   );
 }

@@ -1,5 +1,5 @@
 import { useEffect } from "react";
-import { AppWindow, Skeleton, WallpaperSurface, WindowStack } from "@prismshadow/penguin-ui";
+import { Skeleton } from "@prismshadow/penguin-kit";
 import { publishPageAgent, usePaneFocus } from "@prismshadow/penguin-web/internal";
 
 import { useChatController } from "./session/use-chat-controller";
@@ -36,16 +36,16 @@ export function ChatPage() {
     pageAgentId,
   });
   return (
-    // bg-canvas: the chat column is the page, so it takes the theme's page colour — white and
-    // gray-950 in Primer, exactly what it painted before; paper in Console, the sheet in Frost —
-    // and the transcript's sticky rows, painted in the same token, sit on it without a seam.
-    <WallpaperSurface className="flex h-full flex-col bg-canvas">
-      <WindowStack>
+    // The chat column is the page: the kit's canvas (`bg-background`), so the transcript's
+    // sticky rows, painted in the same token, sit on it without a seam. Marked as the canvas
+    // surface, so the shell's wallpaper rules clear it and an image shows behind the page.
+    <div data-wallpaper-surface="canvas" className="flex h-full flex-col bg-background">
+      <div className="relative min-h-0 flex-1">
         {/* The Chat window, the page's only one: its own stacking context, so a dock lifted to
             fullscreen and its handles order among themselves. data-dock-host: the docks' edge
             bands, drop preview and the bottom dock's height ratio all measure it
             (dock-drag.tsx / dock-panel.tsx). */}
-        <AppWindow shown data-dock-host>
+        <div data-window="" data-dock-host className="absolute inset-0 isolate flex flex-col">
           <VoiceScope
             projectId={projectId}
             server={pageMachineId}
@@ -54,9 +54,9 @@ export function ChatPage() {
           >
             {renderMainChatBody(view, renderMainChatToolbar(view))}
           </VoiceScope>
-        </AppWindow>
-      </WindowStack>
+        </div>
+      </div>
       {renderMainChatDialogs(view)}
-    </WallpaperSurface>
+    </div>
   );
 }

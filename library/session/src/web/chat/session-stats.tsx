@@ -116,7 +116,7 @@ export function SessionStatsList({
     usage !== null && usage.cacheRead + usage.cacheWrite + usage.output > 0 ? usage : null;
   // Each bullet stays inline content (no flex), which is what keeps its marker.
   return (
-    <ul className="list-inside list-disc space-y-1 font-mono text-xs">
+    <ul className="list-inside list-disc space-y-1 text-xs">
       <li>
         {S.chat.statTotalTokens} {tokens}
         {hitRate !== null &&
