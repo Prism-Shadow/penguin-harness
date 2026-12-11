@@ -7,17 +7,33 @@
  *   default, loaded on demand from `/api/me/tasks?idleLimit=…`).
  * - `tree`: grouped as `machine > user` → `app / direct sessions` → `session` → `process`.
  *
- * Clicking column headers (`Status`, `Tokens`, `CPU`, `Memory`) sorts sessions; clicking a session
- * row navigates to `/chat/<sessionId>`; right-clicking (or Shift+F10 / long press) opens the
- * session context menu; clicking the process toggle expands or folds its active tool calls and
- * background commands.
+ * Clicking column headers (`Status`, `Tokens`, `CPU`, `Memory`) sorts sessions. A row is a line
+ * of a process list, not a link: clicking it (or focusing it) only selects it, and nothing on the
+ * page leaves for another page by itself. Opening a conversation is always an explicit action —
+ * the row's open button (shown on hover, focus and selection), Enter on the selected row, or
+ * 「打开会话」 in its context menu (right-click, Shift+F10 or a long press). The same holds
+ * for a subagent's process row and the subagent's conversation. Up and Down move the selection
+ * between rows; Right and Left, or the leading chevron, expand or fold a session's active tool
+ * calls and background commands. A status reads as plain text beside its icon, never as a pill.
+ *
+ * The tree is read again whenever the user event stream announces a change, every 2.5 s while a
+ * session runs, and on the header's refresh button; a refresh keeps the selection, the expanded
+ * rows and the scroll position, since it only replaces the data under the same rows.
  *
  * CPU and memory are sampled only while an administrator has turned collection on (the plugin's
  * setting, off by default; `systemUsage` in the answer). While it is off the two columns are not
  * drawn, and a notice under the summary offers an administrator to turn it on in place; a member
  * is told who can.
  */
-import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useRef,
+  useState,
+  type KeyboardEvent,
+} from "react";
 import {
   Button,
   Card,
@@ -25,17 +41,19 @@ import {
   ContextMenu,
   EmptyState,
   Fold,
+  GlyphAction,
   GlyphIcon,
   ICONS,
   ICON_SIZE,
+  IconButton,
   MenuItem,
   MenuSeparator,
   Notice,
   PageFrame,
   PageHeader,
-  Pill,
   Segmented,
   Skeleton,
+  Spinner,
   StatusIcon,
   toastSuccess,
 } from "@prismshadow/penguin-ui";
@@ -45,6 +63,7 @@ import {
   navigate,
   subscribeUserEvents,
   toastApiError,
+  toneInk,
   useFormatMoney,
 } from "@prismshadow/penguin-web-plugin";
 import type {
@@ -62,6 +81,11 @@ import { formatCost, formatCpu, formatMemory, formatTokens, touchesTaskTree } fr
 
 const DEFAULT_IDLE_LIMIT = 5;
 const IDLE_LIMIT_STEP = 10;
+/**
+ * The shortest time the refresh button shows that it is busy: a local read answers in a few
+ * milliseconds, and a spinner that flashes for one frame reads as a flicker, not as a refresh.
+ */
+const MIN_REFRESH_BUSY_MS = 400;
 
 type ViewMode = "flat" | "tree";
 export type SortKey = "status" | "tokens" | "cpu" | "memory";
@@ -92,6 +116,129 @@ const COL_MEMORY = "w-14 sm:w-16";
  * server older than the setting sends no `systemUsage` and sampled wherever it could.
  */
 const UsageShown = createContext(true);
+
+/**
+ * The selected row, one across the whole page (flat or tree): a session's key is
+ * `session:<sessionId>`, a process's `process:<sessionId>/<processId>`. Selecting never leaves the
+ * page; it only marks the row an Enter would open.
+ */
+interface RowSelection {
+  selected: string | null;
+  select: (key: string) => void;
+}
+const Selection = createContext<RowSelection>({ selected: null, select: () => undefined });
+
+/** The attribute every selectable row carries, which Up and Down walk in document order. */
+const ROW_ATTRIBUTE = "data-task-row";
+
+/** Moves focus, and with it the selection, to the visible row `step` away from `from`. */
+function stepRowFocus(from: HTMLElement, step: 1 | -1): void {
+  const list = from.closest("[data-task-rows]");
+  if (list === null) return;
+  const rows = Array.from(list.querySelectorAll<HTMLElement>(`[${ROW_ATTRIBUTE}]`));
+  rows[rows.indexOf(from) + step]?.focus();
+}
+
+/**
+ * A row's own keys, acting only when the row itself has focus (not a button inside it): Enter
+ * opens what the row opens, if anything; Up and Down step the selection; Right and Left expand
+ * and fold the row's details, if it has any.
+ */
+function handleRowKeys(
+  e: KeyboardEvent<HTMLElement>,
+  actions: { open?: () => void; expand?: (open: boolean) => void },
+): void {
+  if (e.target !== e.currentTarget || e.altKey || e.ctrlKey || e.metaKey) return;
+  if (e.key === "Enter" && actions.open !== undefined) {
+    e.preventDefault();
+    actions.open();
+  } else if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+    e.preventDefault();
+    stepRowFocus(e.currentTarget, e.key === "ArrowDown" ? 1 : -1);
+  } else if ((e.key === "ArrowRight" || e.key === "ArrowLeft") && actions.expand !== undefined) {
+    e.preventDefault();
+    actions.expand(e.key === "ArrowRight");
+  }
+}
+
+/**
+ * A row's open button: the only pointer way into the conversation. It keeps its place while
+ * hidden (opacity only), so the row never shifts as the pointer moves; it shows on hover, while
+ * focus is inside the row, on the selected row, and always on a screen without hover.
+ */
+function OpenRowAction({
+  label,
+  shown,
+  onOpen,
+}: {
+  label: string;
+  shown: boolean;
+  onOpen: () => void;
+}) {
+  return (
+    <span
+      data-testid="task-open-session"
+      className={`inline-flex shrink-0 transition-opacity duration-150 group-hover:opacity-100 group-focus-within:opacity-100 [@media(hover:none)]:opacity-100 ${
+        shown ? "opacity-100" : "opacity-0"
+      }`}
+    >
+      <GlyphAction glyph={ICONS.arrowRightCentered} label={label} onClick={onOpen} />
+    </span>
+  );
+}
+
+/** A status as words: body ink while it runs, attention ink while it waits on someone. */
+function StatusText({
+  text,
+  emphasis,
+}: {
+  text: string;
+  emphasis: "live" | "waiting" | "settled";
+}) {
+  const ink =
+    emphasis === "live"
+      ? "font-medium text-fg"
+      : emphasis === "waiting"
+        ? `font-medium ${toneInk.attention}`
+        : "text-fg-muted";
+  return (
+    <span data-testid="task-status" className={`${COL_STATUS} truncate text-right ${ink}`}>
+      {text}
+    </span>
+  );
+}
+
+/**
+ * The header's refresh: reads the tree at once. While the read runs the glyph turns into the
+ * spinner in a box of the glyph's own size, so nothing around it moves.
+ */
+function RefreshButton({ busy, onRefresh }: { busy: boolean; onRefresh: () => void }) {
+  const words = S.tasks;
+  const box = { width: ICON_SIZE.iconButton, height: ICON_SIZE.iconButton };
+  return (
+    <IconButton
+      variant="ghost"
+      label={words.refresh}
+      data-testid="task-refresh"
+      aria-busy={busy || undefined}
+      onClick={() => {
+        if (!busy) onRefresh();
+      }}
+    >
+      <span
+        aria-hidden={!busy || undefined}
+        className="flex items-center justify-center"
+        style={box}
+      >
+        {busy ? (
+          <Spinner size="md" label={words.refreshing} />
+        ) : (
+          <GlyphIcon d={ICONS.refresh} size={ICON_SIZE.iconButton} />
+        )}
+      </span>
+    </IconButton>
+  );
+}
 
 /** A row's CPU and memory cells, or nothing while collection is off. */
 function UsageCells({ cpu, memory }: { cpu: number | null; memory: number | null }) {
@@ -235,12 +382,15 @@ export function compareSessionsBySort(
 /**
  * The page's state: read on mount (with `idleLimit = 5` by default) and whenever the user event
  * stream announces a Session or Workbench change. Expanding idle sessions raises `idleLimit` and
- * fetches the next slice from the server on demand.
+ * fetches the next slice from the server on demand. `refresh` asks for a read now and settles once
+ * a read that started after the ask has finished (a read already in flight is followed by one
+ * more, as an event arriving mid-read is).
  */
 function useTaskTree(): Loaded & {
   idleLimit: number;
   loadingMore: boolean;
   retry: () => void;
+  refresh: () => Promise<void>;
   expandIdle: () => void;
   collapseIdle: () => void;
 } {
@@ -252,6 +402,8 @@ function useTaskTree(): Loaded & {
   const mounted = useRef(true);
   const inFlight = useRef(false);
   const dirty = useRef(false);
+  /** Callers of `refresh` waiting for the next read to start and finish. */
+  const waiting = useRef<Array<() => void>>([]);
 
   const read = useCallback(() => {
     if (!mounted.current) return;
@@ -260,6 +412,8 @@ function useTaskTree(): Loaded & {
       return;
     }
     inFlight.current = true;
+    const answered = waiting.current;
+    waiting.current = [];
     setState((prev) => (prev.error === null ? prev : { ...prev, error: null }));
     getTaskTree(idleLimitRef.current)
       .then((tree) => {
@@ -276,6 +430,7 @@ function useTaskTree(): Loaded & {
       })
       .finally(() => {
         inFlight.current = false;
+        for (const done of answered) done();
         if (mounted.current && dirty.current) {
           dirty.current = false;
           read();
@@ -284,6 +439,15 @@ function useTaskTree(): Loaded & {
         }
       });
   }, []);
+
+  const refresh = useCallback(
+    () =>
+      new Promise<void>((resolve) => {
+        waiting.current.push(resolve);
+        read();
+      }),
+    [read],
+  );
 
   const expandIdle = useCallback(() => {
     const next = idleLimitRef.current + IDLE_LIMIT_STEP;
@@ -317,6 +481,7 @@ function useTaskTree(): Loaded & {
     return () => {
       mounted.current = false;
       dirty.current = false;
+      for (const done of waiting.current.splice(0)) done();
       unsubscribe();
       if (typeof document !== "undefined") {
         document.removeEventListener("visibilitychange", onVisibilityChange);
@@ -341,15 +506,27 @@ function useTaskTree(): Loaded & {
     return () => clearInterval(timer);
   }, [hasActiveSession, read]);
 
-  return { ...state, idleLimit, loadingMore, retry: read, expandIdle, collapseIdle };
+  return { ...state, idleLimit, loadingMore, retry: read, refresh, expandIdle, collapseIdle };
 }
 
 export function TaskManagerPage() {
-  const { tree, error, idleLimit, loadingMore, retry, expandIdle, collapseIdle } = useTaskTree();
+  const { tree, error, idleLimit, loadingMore, retry, refresh, expandIdle, collapseIdle } =
+    useTaskTree();
   const [viewMode, setViewMode] = useState<ViewMode>("flat");
   const [sort, setSort] = useState<SortState>({ key: "status", dir: "desc" });
+  const [selected, setSelected] = useState<string | null>(null);
+  const [refreshing, setRefreshing] = useState(false);
   const formatMoney = useFormatMoney();
   const words = S.tasks;
+
+  const manualRefresh = useCallback(() => {
+    setRefreshing(true);
+    const started = Date.now();
+    void refresh().then(() => {
+      const rest = Math.max(0, MIN_REFRESH_BUSY_MS - (Date.now() - started));
+      setTimeout(() => setRefreshing(false), rest);
+    });
+  }, [refresh]);
 
   const handleSort = useCallback((key: SortKey) => {
     setSort((prev) =>
@@ -357,22 +534,25 @@ export function TaskManagerPage() {
     );
   }, []);
 
-  const viewSwitcher = (
-    <Segmented
-      cols={2}
-      value={viewMode}
-      onChange={setViewMode}
-      options={[
-        { value: "flat", label: words.viewFlat },
-        { value: "tree", label: words.viewTree },
-      ]}
-    />
+  const headerActions = (
+    <>
+      <Segmented
+        cols={2}
+        value={viewMode}
+        onChange={setViewMode}
+        options={[
+          { value: "flat", label: words.viewFlat },
+          { value: "tree", label: words.viewTree },
+        ]}
+      />
+      <RefreshButton busy={refreshing} onRefresh={manualRefresh} />
+    </>
   );
 
   if (tree === null) {
     return (
       <PageFrame width="xl">
-        <PageHeader title={words.title} info={words.info} actions={viewSwitcher} />
+        <PageHeader title={words.title} info={words.info} actions={headerActions} />
         {error !== null ? (
           <EmptyState
             title={words.loadFailed(error)}
@@ -408,86 +588,92 @@ export function TaskManagerPage() {
   const usageShown = tree.systemUsage?.collecting ?? true;
 
   return (
-    <UsageShown.Provider value={usageShown}>
-      <PageFrame width="xl">
-        <PageHeader title={words.title} info={words.info} actions={viewSwitcher} />
-        <Card padding="sm" className="mb-4">
-          <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2 text-xs">
-            <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-              <GlyphIcon
-                d={ICONS.server}
-                size={ICON_SIZE.inlineGlyph}
-                className="shrink-0 text-fg-muted"
-              />
-              <span className="font-medium text-fg-muted">{words.machine}</span>
-              <span className="font-mono text-sm font-semibold text-fg">{tree.machine}</span>
-              <span className="text-fg-subtle">
-                {words.machineSummary(tree.users.length, appCount)}
-              </span>
-            </div>
-            <div className="flex flex-wrap items-center gap-x-6 gap-y-1 tabular-nums">
-              <div className="flex items-baseline gap-1">
-                <span className="text-fg-muted">{words.totalTokens}</span>
-                <span className="font-mono text-sm font-semibold text-fg">
-                  {formatTokens(tree.tokens.total)}
-                </span>
-                <span className="text-fg-subtle">({words.requestCount(tree.tokens.requests)})</span>
-              </div>
-              <div className="flex items-baseline gap-1">
-                <span className="text-fg-muted">{words.totalCost}</span>
-                <span className="font-mono text-sm font-semibold text-fg">
-                  {formatCost(tree.tokens.cost, formatMoney, words.unmeasured)}
+    <Selection.Provider value={{ selected, select: setSelected }}>
+      <UsageShown.Provider value={usageShown}>
+        <PageFrame width="xl" data-task-rows="">
+          <PageHeader title={words.title} info={words.info} actions={headerActions} />
+          <Card padding="sm" className="mb-4">
+            <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2 text-xs">
+              <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                <GlyphIcon
+                  d={ICONS.server}
+                  size={ICON_SIZE.inlineGlyph}
+                  className="shrink-0 text-fg-muted"
+                />
+                <span className="font-medium text-fg-muted">{words.machine}</span>
+                <span className="font-mono text-sm font-semibold text-fg">{tree.machine}</span>
+                <span className="text-fg-subtle">
+                  {words.machineSummary(tree.users.length, appCount)}
                 </span>
               </div>
-              <div className="flex items-baseline gap-1">
-                <span className="text-fg-muted">{words.sessionCount}</span>
-                <span className="font-mono text-sm font-semibold text-fg">{totalSessionCount}</span>
-                <span className="text-fg-subtle">({words.processCount(processCount)})</span>
+              <div className="flex flex-wrap items-center gap-x-6 gap-y-1 tabular-nums">
+                <div className="flex items-baseline gap-1">
+                  <span className="text-fg-muted">{words.totalTokens}</span>
+                  <span className="font-mono text-sm font-semibold text-fg">
+                    {formatTokens(tree.tokens.total)}
+                  </span>
+                  <span className="text-fg-subtle">
+                    ({words.requestCount(tree.tokens.requests)})
+                  </span>
+                </div>
+                <div className="flex items-baseline gap-1">
+                  <span className="text-fg-muted">{words.totalCost}</span>
+                  <span className="font-mono text-sm font-semibold text-fg">
+                    {formatCost(tree.tokens.cost, formatMoney, words.unmeasured)}
+                  </span>
+                </div>
+                <div className="flex items-baseline gap-1">
+                  <span className="text-fg-muted">{words.sessionCount}</span>
+                  <span className="font-mono text-sm font-semibold text-fg">
+                    {totalSessionCount}
+                  </span>
+                  <span className="text-fg-subtle">({words.processCount(processCount)})</span>
+                </div>
               </div>
             </div>
-          </div>
-        </Card>
-        {!usageShown && (
-          <UsageOffNotice canChange={tree.systemUsage?.canChange === true} onChanged={retry} />
-        )}
-        {allShownSessions.length === 0 ? (
-          <EmptyState title={words.empty} description={words.emptyHint} />
-        ) : viewMode === "flat" ? (
-          <FlatSessionTable
-            sessions={allShownSessions}
-            runningCount={runningCount}
-            shownIdleCount={shownIdleCount}
-            idleTotal={idleTotal}
-            sort={sort}
-            onSort={handleSort}
-            remainingIdleCount={remainingIdleCount}
-            canCollapseIdle={canCollapseIdle}
-            loadingMore={loadingMore}
-            onExpandIdle={expandIdle}
-            onCollapseIdle={collapseIdle}
-            onRefresh={retry}
-          />
-        ) : (
-          <div className="space-y-4">
-            {tree.users.map((user, index) => (
-              <UserSection
-                key={user.userId}
-                machine={tree.machine}
-                user={user}
-                sort={sort}
-                onSort={handleSort}
-                remainingIdleCount={index === tree.users.length - 1 ? remainingIdleCount : 0}
-                canCollapseIdle={index === tree.users.length - 1 ? canCollapseIdle : false}
-                loadingMore={loadingMore}
-                onExpandIdle={expandIdle}
-                onCollapseIdle={collapseIdle}
-                onRefresh={retry}
-              />
-            ))}
-          </div>
-        )}
-      </PageFrame>
-    </UsageShown.Provider>
+          </Card>
+          {!usageShown && (
+            <UsageOffNotice canChange={tree.systemUsage?.canChange === true} onChanged={retry} />
+          )}
+          {allShownSessions.length === 0 ? (
+            <EmptyState title={words.empty} description={words.emptyHint} />
+          ) : viewMode === "flat" ? (
+            <FlatSessionTable
+              sessions={allShownSessions}
+              runningCount={runningCount}
+              shownIdleCount={shownIdleCount}
+              idleTotal={idleTotal}
+              sort={sort}
+              onSort={handleSort}
+              remainingIdleCount={remainingIdleCount}
+              canCollapseIdle={canCollapseIdle}
+              loadingMore={loadingMore}
+              onExpandIdle={expandIdle}
+              onCollapseIdle={collapseIdle}
+              onRefresh={retry}
+            />
+          ) : (
+            <div className="space-y-4">
+              {tree.users.map((user, index) => (
+                <UserSection
+                  key={user.userId}
+                  machine={tree.machine}
+                  user={user}
+                  sort={sort}
+                  onSort={handleSort}
+                  remainingIdleCount={index === tree.users.length - 1 ? remainingIdleCount : 0}
+                  canCollapseIdle={index === tree.users.length - 1 ? canCollapseIdle : false}
+                  loadingMore={loadingMore}
+                  onExpandIdle={expandIdle}
+                  onCollapseIdle={collapseIdle}
+                  onRefresh={retry}
+                />
+              ))}
+            </div>
+          )}
+        </PageFrame>
+      </UsageShown.Provider>
+    </Selection.Provider>
   );
 }
 
@@ -861,9 +1047,12 @@ function SessionGroup({
 /**
  * One session row (`hash title ... Agent (source ...)` on the left, `[status token cpu memory]` on
  * the right):
- * - Single-clicking the row navigates to `/chat/<sessionId>`.
+ * - Clicking or focusing the row selects it; it never navigates.
+ * - The open button before the metrics, Enter on the row, or 「打开会话」 in the context menu
+ *   opens `/chat/<sessionId>` in this window; the menu also opens it in a new tab.
  * - Right-clicking, Shift+F10 or touch long-press opens the session context menu.
- * - When the session has active processes, the leading chevron button toggles the process fold.
+ * - When the session has active processes, the leading chevron button (or Right / Left on the
+ *   row) toggles the process fold.
  */
 function SessionRow({
   session,
@@ -876,23 +1065,24 @@ function SessionRow({
 }) {
   const [open, setOpen] = useState(false);
   const words = S.tasks;
+  const { selected, select } = useContext(Selection);
+  const rowKey = `session:${session.sessionId}`;
+  const isSelected = selected === rowKey;
   const hasProcesses = session.processes.length > 0;
   const sessionTitle = session.title ?? words.untitledSession;
   const sessionPath = `/chat/${encodeURIComponent(session.sessionId)}`;
   const status =
     session.status === "running"
-      ? { text: words.running, tone: "success" as const, icon: "running" as const }
+      ? { text: words.running, emphasis: "live" as const, icon: "running" as const }
       : session.status === "compacting"
-        ? { text: words.compacting, tone: "attention" as const, icon: "waiting" as const }
-        : { text: words.idle, tone: "neutral" as const, icon: "done" as const };
+        ? { text: words.compacting, emphasis: "live" as const, icon: "waiting" as const }
+        : { text: words.idle, emphasis: "settled" as const, icon: "done" as const };
 
-  const toggleProcesses = () => {
-    setOpen((prev) => {
-      const next = !prev;
-      if (next) onRefresh();
-      return next;
-    });
+  const setProcessesOpen = (next: boolean) => {
+    if (next && !open) onRefresh();
+    setOpen(next);
   };
+  const toggleProcesses = () => setProcessesOpen(!open);
 
   const openSession = () => {
     navigate(sessionPath);
@@ -976,9 +1166,9 @@ function SessionRow({
           <div
             ref={target.ref}
             {...target.props}
-            className={`flex items-center text-xs transition-colors duration-150 hover:bg-surface-muted ${
-              flat ? "pl-3" : "pl-6"
-            }`}
+            className={`group flex items-center text-xs transition-colors duration-150 ${
+              isSelected ? "bg-control-selected" : "hover:bg-surface-muted"
+            } ${flat ? "pl-3" : "pl-6"}`}
           >
             {hasProcesses ? (
               <button
@@ -987,7 +1177,10 @@ function SessionRow({
                 aria-expanded={open}
                 aria-label={words.toggleProcesses}
                 data-tooltip={words.toggleProcesses}
-                onClick={toggleProcesses}
+                onClick={() => {
+                  select(rowKey);
+                  toggleProcesses();
+                }}
                 className="mr-1 flex h-6 w-6 shrink-0 items-center justify-center rounded-sm text-fg-muted hover:bg-control-hover hover:text-fg"
               >
                 <Chevron open={open} size={12} />
@@ -997,15 +1190,26 @@ function SessionRow({
                 <Chevron open={false} size={12} className="invisible" />
               </span>
             )}
-            <button
-              type="button"
+            <div
+              tabIndex={0}
+              data-task-row=""
               data-testid="task-session-row"
               data-session-id={session.sessionId}
+              aria-current={isSelected || undefined}
+              onFocus={(e) => {
+                if (e.target === e.currentTarget) select(rowKey);
+              }}
               onClick={() => {
                 if (target.consumeLongPressClick()) return;
-                openSession();
+                select(rowKey);
               }}
-              className="flex min-w-0 flex-1 flex-wrap items-center justify-between gap-x-3 gap-y-1 py-2 pr-3 text-left"
+              onKeyDown={(e) =>
+                handleRowKeys(e, {
+                  open: openSession,
+                  ...(hasProcesses ? { expand: setProcessesOpen } : {}),
+                })
+              }
+              className="flex min-w-0 flex-1 cursor-default flex-wrap items-center justify-between gap-x-3 gap-y-1 py-2 pr-3 text-left"
             >
               <div className="flex min-w-48 flex-1 flex-wrap items-center gap-x-2 gap-y-1">
                 <StatusIcon state={status.icon} size="sm" />
@@ -1022,16 +1226,15 @@ function SessionRow({
                   </span>
                 )}
               </div>
+              <OpenRowAction label={words.openSession} shown={isSelected} onOpen={openSession} />
               <div className={METRIC_ROW_CLASS}>
-                <span className={`flex ${COL_STATUS} justify-end`}>
-                  <Pill tone={status.tone}>{status.text}</Pill>
-                </span>
+                <StatusText text={status.text} emphasis={status.emphasis} />
                 <span className={`${COL_TOKENS} text-right font-mono font-medium text-fg`}>
                   {formatTokens(session.tokens.total)}
                 </span>
                 <UsageCells cpu={session.cpu} memory={session.memory} />
               </div>
-            </button>
+            </div>
           </div>
         )}
       </ContextMenu>
@@ -1098,12 +1301,15 @@ function ProcessRow({
   onRefresh: () => void;
 }) {
   const words = S.tasks;
+  const { selected, select } = useContext(Selection);
+  const rowKey = `process:${sessionId}/${process.id}`;
+  const isSelected = selected === rowKey;
   const status =
     process.status === "running"
-      ? { text: words.running, tone: "success" as const, icon: "running" as const }
+      ? { text: words.running, emphasis: "live" as const, icon: "running" as const }
       : process.status === "pending"
-        ? { text: words.pending, tone: "attention" as const, icon: "waiting" as const }
-        : { text: words.exited, tone: "neutral" as const, icon: "done" as const };
+        ? { text: words.pending, emphasis: "waiting" as const, icon: "waiting" as const }
+        : { text: words.exited, emphasis: "settled" as const, icon: "done" as const };
   const display = formatProcessDisplay(process, words);
   const fullTitle =
     display.subtitle !== undefined ? `${display.code} — ${display.subtitle}` : display.code;
@@ -1253,28 +1459,23 @@ function ProcessRow({
           ref={target.ref}
           {...target.props}
           tabIndex={0}
-          role={subagentSessionId !== null ? "button" : undefined}
-          onClick={
-            subagentSessionId !== null
-              ? () => {
-                  if (target.consumeLongPressClick()) return;
-                  openSubagentSession();
-                }
-              : undefined
-          }
-          onKeyDown={
-            subagentSessionId !== null
-              ? (e) => {
-                  if (e.key === "Enter" || e.key === " ") {
-                    e.preventDefault();
-                    openSubagentSession();
-                  }
-                }
-              : undefined
-          }
-          className={`${TREE_ROW_CLASS} ${
-            subagentSessionId !== null ? "cursor-pointer" : "cursor-context-menu"
-          } transition-colors duration-150 hover:bg-control-hover`}
+          data-task-row=""
+          aria-current={isSelected || undefined}
+          onFocus={(e) => {
+            if (e.target === e.currentTarget) select(rowKey);
+          }}
+          onClick={() => {
+            if (target.consumeLongPressClick()) return;
+            select(rowKey);
+          }}
+          onKeyDown={(e) => {
+            target.props.onKeyDown?.(e);
+            if (e.defaultPrevented) return;
+            handleRowKeys(e, subagentSessionId !== null ? { open: openSubagentSession } : {});
+          }}
+          className={`group ${TREE_ROW_CLASS} cursor-default transition-colors duration-150 ${
+            isSelected ? "bg-control-selected" : "hover:bg-control-hover"
+          }`}
           data-testid="task-process-row"
           data-process-id={process.id}
           data-subagent-session-id={subagentSessionId ?? undefined}
@@ -1302,10 +1503,15 @@ function ProcessRow({
               <span className="shrink-0 font-mono text-fg-subtle">{words.pid(process.pid)}</span>
             )}
           </div>
+          {subagentSessionId !== null && (
+            <OpenRowAction
+              label={words.openSession}
+              shown={isSelected}
+              onOpen={openSubagentSession}
+            />
+          )}
           <div className={METRIC_ROW_CLASS}>
-            <span className={`flex ${COL_STATUS} justify-end`}>
-              <Pill tone={status.tone}>{status.text}</Pill>
-            </span>
+            <StatusText text={status.text} emphasis={status.emphasis} />
             <span className={`${COL_TOKENS} text-right font-mono text-fg-subtle`}>
               {words.unmeasured}
             </span>

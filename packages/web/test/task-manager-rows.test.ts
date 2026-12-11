@@ -1,0 +1,189 @@
+// @vitest-environment jsdom
+/**
+ * The Task Manager page's rows (the task-manager plugin's web half) as a process list, not a
+ * list of links: nothing on the page leaves for a conversation unless the user asks for it.
+ *
+ * - A click on a session row selects it and the page stays where it is; a double click does not
+ *   open it either.
+ * - The row's open button opens the conversation, and so does Enter on the selected row.
+ * - A subagent's process row follows the same rule for the subagent's conversation.
+ * - The header's refresh reads the tree again at once, shows that it is busy while the read runs,
+ *   and keeps the selected row and the open process list.
+ */
+// The face's host first: the page reads the tree through the app's `apiFetch`.
+import "../src/web-app/plugin-host";
+import { act, createElement as h } from "react";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import type {
+  TaskProcessInfo,
+  TaskSessionInfo,
+  TaskTreeResponse,
+} from "../../../plugins/task-manager/src/types";
+import { TaskManagerPage } from "../../../plugins/task-manager/src/web/task-manager-page";
+import { LocaleProvider } from "../src/state/locale";
+import { click, mount, run, unmountAll, waitFor } from "./helpers/dom";
+import { apiError, json, stubFetch, type FakeFetch } from "./helpers/fetch";
+
+const NO_TOKENS = { cacheRead: 0, cacheWrite: 0, output: 0, total: 0, requests: 0, cost: null };
+
+function session(id: string, processes: TaskProcessInfo[] = []): TaskSessionInfo {
+  return {
+    sessionId: id,
+    agentId: "agent-1",
+    agentName: "Helper",
+    title: `Chat ${id}`,
+    status: "idle",
+    source: "user",
+    createdAt: "2026-12-11T08:00:00.000Z",
+    lastActiveAt: "2026-12-11T08:00:00.000Z",
+    tokens: NO_TOKENS,
+    cpu: null,
+    memory: null,
+    processes,
+  };
+}
+
+const subagentCall: TaskProcessInfo = {
+  kind: "tool",
+  id: "call-1",
+  name: "run_subagent",
+  description: "Review the diff",
+  status: "running",
+  startedAt: "2026-12-11T08:00:00.000Z",
+  pid: null,
+  cpu: null,
+  memory: null,
+  subagentSessionId: "session-child",
+};
+
+const tree: TaskTreeResponse = {
+  at: "2026-12-11T08:00:00.000Z",
+  machine: "box",
+  users: [
+    {
+      userId: "owner",
+      tokens: NO_TOKENS,
+      apps: [],
+      sessions: [session("session-a", [subagentCall]), session("session-b")],
+    },
+  ],
+  tokens: NO_TOKENS,
+  idleTotal: 2,
+};
+
+/** Set to hold the next tree answer until `release` is called. */
+let holdNext = false;
+let release: () => void = () => undefined;
+
+async function open(): Promise<{ page: HTMLElement; fetch: FakeFetch }> {
+  const fetch = stubFetch(async (request) => {
+    if (request.path !== "/api/me/tasks") return apiError(404, "not_found");
+    if (holdNext) {
+      holdNext = false;
+      await new Promise<void>((resolve) => (release = resolve));
+    }
+    return json(tree);
+  });
+  const { container } = await mount(h(LocaleProvider, null, h(TaskManagerPage)));
+  await waitFor(() => container.querySelector('[data-testid="task-session-row"]') !== null);
+  return { page: container, fetch };
+}
+
+function sessionRow(page: HTMLElement, id: string): HTMLElement {
+  const row = page.querySelector<HTMLElement>(
+    `[data-testid="task-session-row"][data-session-id="${id}"]`,
+  );
+  if (row === null) throw new Error(`no row for ${id}`);
+  return row;
+}
+
+function openButton(row: Element): HTMLButtonElement {
+  const button = row.querySelector<HTMLButtonElement>('[data-testid="task-open-session"] button');
+  if (button === null) throw new Error("the row has no open button");
+  return button;
+}
+
+async function press(element: Element, key: string): Promise<void> {
+  await act(async () => {
+    element.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }));
+  });
+}
+
+const treeReads = (fetch: FakeFetch) =>
+  fetch.requests.filter((r) => r.path === "/api/me/tasks").length;
+
+beforeEach(() => {
+  window.history.replaceState(null, "", "/tasks");
+  holdNext = false;
+});
+
+afterEach(async () => {
+  await unmountAll();
+});
+
+describe("the Task Manager's rows", () => {
+  it("selects a session row on click and stays on the page", async () => {
+    const { page } = await open();
+    const row = sessionRow(page, "session-b");
+    await click(row);
+    expect(window.location.pathname).toBe("/tasks");
+    expect(row.getAttribute("aria-current")).toBe("true");
+    expect(sessionRow(page, "session-a").hasAttribute("aria-current")).toBe(false);
+
+    await act(async () => {
+      row.dispatchEvent(new MouseEvent("dblclick", { bubbles: true, cancelable: true }));
+    });
+    expect(window.location.pathname).toBe("/tasks");
+  });
+
+  it("opens the conversation from the row's open button", async () => {
+    const { page } = await open();
+    await click(openButton(sessionRow(page, "session-b")));
+    expect(window.location.pathname).toBe("/chat/session-b");
+  });
+
+  it("opens the selected conversation on Enter", async () => {
+    const { page } = await open();
+    const row = sessionRow(page, "session-b");
+    await click(row);
+    await press(row, "Enter");
+    expect(window.location.pathname).toBe("/chat/session-b");
+  });
+
+  it("opens a subagent's conversation only through its process row's open button", async () => {
+    const { page } = await open();
+    await click(page.querySelector('[data-testid="toggle-session-processes"]')!);
+    await waitFor(() => page.querySelector('[data-testid="task-process-row"]') !== null);
+    const processRow = page.querySelector<HTMLElement>('[data-testid="task-process-row"]')!;
+
+    await click(processRow);
+    expect(window.location.pathname).toBe("/tasks");
+    expect(processRow.getAttribute("aria-current")).toBe("true");
+
+    await click(openButton(processRow));
+    expect(window.location.pathname).toBe("/chat/session-child");
+  });
+
+  it("refreshes at once and keeps the selection and the open process list", async () => {
+    const { page, fetch } = await open();
+    const toggle = page.querySelector<HTMLElement>('[data-testid="toggle-session-processes"]')!;
+    await click(toggle);
+    await click(sessionRow(page, "session-b"));
+    await waitFor(() => page.querySelector('[data-testid="task-process-row"]') !== null);
+    const before = treeReads(fetch);
+
+    holdNext = true;
+    const refresh = page.querySelector<HTMLElement>('[data-testid="task-refresh"]')!;
+    await click(refresh);
+    expect(treeReads(fetch)).toBe(before + 1);
+    expect(refresh.getAttribute("aria-busy")).toBe("true");
+
+    await run(() => release());
+    // The busy mark stays up for a short floor, so a fast answer does not flash it.
+    await run(() => new Promise((resolve) => setTimeout(resolve, 450)));
+    expect(refresh.hasAttribute("aria-busy")).toBe(false);
+    expect(sessionRow(page, "session-b").getAttribute("aria-current")).toBe("true");
+    expect(toggle.getAttribute("aria-expanded")).toBe("true");
+    expect(page.querySelector('[data-testid="task-process-row"]')).not.toBeNull();
+  });
+});
