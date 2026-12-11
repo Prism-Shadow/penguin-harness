@@ -12,7 +12,7 @@
  * the shared retry status, with its Retry.
  *
  * One card per machine, this server first, then the machines in use by name. A card says the
- * state once, as a labelled pill beside the name with the reason on hover (machine-card.tsx). While machines
+ * state once, as a badge beside the name with the reason on hover (machine-card.tsx). While machines
  * in use carry another build, the notice under the title counts them and updates them all at
  * once, after a confirmation.
  *
@@ -36,20 +36,48 @@ import type {
   SshHostResponse,
 } from "@prismshadow/penguin-library-machine/contract";
 import {
+  Alert,
+  AlertAction,
+  AlertDescription,
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
   Button,
+  Card,
+  CardContent,
   Checkbox,
-  ConfirmModal,
-  EmptyState,
-  GlyphIcon,
-  ICONS,
-  ICON_SIZE,
-  MachineList,
-  NoticeStrip,
-  PageFrame,
+  Empty,
+  EmptyDescription,
+  EmptyHeader,
+  EmptyMedia,
+  EmptyTitle,
+  Field,
+  FieldContent,
+  FieldDescription,
+  FieldLabel,
   PageHeader,
-  TodoNotice,
-  toastSuccess,
-} from "@prismshadow/penguin-ui";
+  PageHeaderActions,
+  PageHeaderContent,
+  PageHeaderTitle,
+  Skeleton,
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from "@prismshadow/penguin-kit";
+import {
+  CircleAlertIcon,
+  PlusIcon,
+  RefreshCwIcon,
+  ServerIcon,
+  TriangleAlertIcon,
+  XIcon,
+} from "lucide-react";
+import { toastSuccess } from "@prismshadow/penguin-ui";
 import {
   api,
   useProject,
@@ -405,149 +433,265 @@ export function MachinesPage() {
   );
 
   return (
-    <PageFrame>
-      {/* The notices belong to the header: they sit under the title, and the list keeps one gap
-          below whichever block ends the header. */}
-      <PageHeader
-        title={S.machines.pageTitle}
-        actions={
-          // At the end of the title row, as the Agents and Plugins pages put theirs: the form
-          // rung, the primary look, its glyph before its word.
-          <Button
-            size="sm"
-            variant="primary"
-            data-action="add-machine"
-            disabled={state === null || noImage}
-            onClick={() => setAdding(true)}
-          >
-            <GlyphIcon d={ICONS.plus} size={ICON_SIZE.inlineGlyph} />
-            {S.machines.add}
-          </Button>
-        }
-      >
-        {shownError !== null && (
-          <NoticeStrip tone="danger" className="mt-4 rounded-md border px-3 py-2 text-sm">
-            {shownError}
-          </NoticeStrip>
-        )}
-        {noImage && shownError === null && (
-          <NoticeStrip tone="attention" className="mt-4 rounded-md border px-3 py-2 text-sm">
-            {S.machines.noImage}
-          </NoticeStrip>
-        )}
-        {image?.kind === "buildFailed" && shownError === null && (
-          <NoticeStrip tone="attention" className="mt-4 rounded-md border px-3 py-2 text-sm">
-            <p>
-              {toldNode(S.machines.checkoutImageFailed, {
-                what: "the image build for a checkout failed",
-                detail: image.detail,
-              })}
-            </p>
-            {/* The build's own last lines: where pnpm, vite or the packer said what went wrong. */}
-            <pre className={`mt-1 break-words whitespace-pre-wrap ${MONO}`}>{image.detail}</pre>
-          </NoticeStrip>
-        )}
-        {/* Machines on another build than this server's, in the one notice shape every page's
-            "update all" takes: the count, the update behind a confirmation, and a way to put it
-            down while the same machines stay behind. */}
-        {notice !== null && (
-          <TodoNotice
-            text={S.machines.updateNotice(notice.ids.length)}
-            actionLabel={S.todo.updateNow}
-            busy={posting || pending}
-            onAction={() => setPendingVerb({ kind: "updateAll", ids: notice.ids })}
-            dismissLabel={S.todo.dismiss}
-            onDismiss={() => setDismissed((prev) => new Set([...prev, ...notice.keys]))}
+    <div className="h-full overflow-y-auto p-4 md:p-6">
+      <div className="mx-auto max-w-5xl">
+        {/* The notices belong to the header: they sit under the title, and the list keeps one gap
+            below whichever block ends the header. */}
+        <PageHeader>
+          <PageHeaderContent>
+            <PageHeaderTitle>{S.machines.pageTitle}</PageHeaderTitle>
+          </PageHeaderContent>
+          <PageHeaderActions>
+            {/* At the end of the title row, as the Agents and Plugins pages put theirs. */}
+            <Button
+              size="sm"
+              data-action="add-machine"
+              disabled={state === null || noImage}
+              onClick={() => setAdding(true)}
+            >
+              <PlusIcon />
+              {S.machines.add}
+            </Button>
+          </PageHeaderActions>
+        </PageHeader>
+        <div className="mt-4 space-y-3 empty:hidden">
+          {shownError !== null && (
+            <Alert variant="destructive">
+              <CircleAlertIcon />
+              <AlertDescription>{shownError}</AlertDescription>
+            </Alert>
+          )}
+          {noImage && shownError === null && (
+            <Alert variant="warning">
+              <TriangleAlertIcon />
+              <AlertDescription>{S.machines.noImage}</AlertDescription>
+            </Alert>
+          )}
+          {image?.kind === "buildFailed" && shownError === null && (
+            <Alert variant="warning">
+              <TriangleAlertIcon />
+              <AlertDescription>
+                <p>
+                  {toldNode(S.machines.checkoutImageFailed, {
+                    what: "the image build for a checkout failed",
+                    detail: image.detail,
+                  })}
+                </p>
+                {/* The build's own last lines: where pnpm, vite or the packer said what went wrong. */}
+                <pre className={`mt-1 break-words whitespace-pre-wrap ${MONO}`}>{image.detail}</pre>
+              </AlertDescription>
+            </Alert>
+          )}
+          {/* Machines on another build than this server's, in the one notice shape every page's
+              "update all" takes: the count, the update behind a confirmation, and a way to put it
+              down while the same machines stay behind. */}
+          {notice !== null && (
+            <Alert data-todo-notice="">
+              <RefreshCwIcon />
+              {/* On the first row beside its buttons: the kit's description spans under them. */}
+              <AlertDescription className="col-[2/3] row-start-1 self-center">
+                {S.machines.updateNotice(notice.ids.length)}
+              </AlertDescription>
+              <AlertAction className="flex items-center gap-1">
+                <Button
+                  size="xs"
+                  variant="outline"
+                  data-action="update-all"
+                  disabled={posting || pending}
+                  onClick={() => setPendingVerb({ kind: "updateAll", ids: notice.ids })}
+                >
+                  {S.todo.updateNow}
+                </Button>
+                <Tooltip>
+                  <TooltipTrigger
+                    render={
+                      <Button
+                        size="icon-xs"
+                        variant="ghost"
+                        aria-label={S.todo.dismiss}
+                        onClick={() => setDismissed((prev) => new Set([...prev, ...notice.keys]))}
+                      />
+                    }
+                  >
+                    <XIcon />
+                  </TooltipTrigger>
+                  <TooltipContent>{S.todo.dismiss}</TooltipContent>
+                </Tooltip>
+              </AlertAction>
+            </Alert>
+          )}
+        </div>
+        {projectId !== null && state !== null && adding && (
+          <AddMachineDialog
+            projectId={projectId}
+            state={state}
+            onClose={() => setAdding(false)}
+            onAdded={added}
           />
         )}
-      </PageHeader>
-      {projectId !== null && state !== null && adding && (
-        <AddMachineDialog
-          projectId={projectId}
-          state={state}
-          onClose={() => setAdding(false)}
-          onAdded={added}
-        />
-      )}
-      {projectId !== null && hostForm !== null && (
-        <SshHostDialog
-          key={hostForm.alias}
-          host={hostForm}
-          projectId={projectId}
-          onClose={() => setHostForm(null)}
-          onSaved={(next) => {
-            accept(next);
-            setError(null);
-            setHostEpoch((epoch) => epoch + 1);
-          }}
-        />
-      )}
-      {projectId !== null && openMachine !== null && (
-        <MachineDetailDialog
-          projectId={projectId}
-          hostEpoch={hostEpoch}
-          machine={openMachine}
-          job={jobFor(jobs, openMachine.id)}
-          imageVersion={imageVersion}
-          locale={locale}
-          error={shownError}
-          busy={posting}
-          noImage={noImage}
-          onAct={(verb) => act(openMachine, verb)}
-          onClose={() => setOpenId(null)}
-        />
-      )}
-      {/* Every verb that asks first — the notice's update of all of them included — opens this
-          one confirmation by setting `pendingVerb`, and only its confirm runs the verb. */}
-      {pendingVerb !== null && verbPrompt !== null && (
-        <ConfirmModal
-          open
-          title={verbPrompt.title}
-          tone={verbPrompt.tone}
-          onClose={() => setPendingVerb(null)}
-          onConfirm={runPendingVerb}
-          confirmLabel={verbPrompt.label}
-          cancelLabel={S.common.cancel}
-        >
-          <p className="text-sm font-medium">{verbPrompt.title}</p>
-          <p className="mt-1 text-sm text-fg-muted">{verbPrompt.body}</p>
-          {/* An uninstall keeps the machine's data unless asked: the box says where it lives. */}
-          {pendingVerb.kind === "uninstall" && (
-            <Checkbox
-              className="mt-3"
-              data-field="removeData"
-              checked={removeData}
-              onChange={setRemoveData}
-              label={S.machines.confirm.removeData}
-              hint={
-                <>
-                  <span className={`block break-all ${MONO}`}>
-                    {machineOf(pendingVerb.id)?.root ?? ""}
-                  </span>
-                  <span className="block">{S.machines.confirm.removeDataWarning}</span>
-                </>
-              }
-            />
-          )}
-        </ConfirmModal>
-      )}
+        {projectId !== null && hostForm !== null && (
+          <SshHostDialog
+            key={hostForm.alias}
+            host={hostForm}
+            projectId={projectId}
+            onClose={() => setHostForm(null)}
+            onSaved={(next) => {
+              accept(next);
+              setError(null);
+              setHostEpoch((epoch) => epoch + 1);
+            }}
+          />
+        )}
+        {projectId !== null && openMachine !== null && (
+          <MachineDetailDialog
+            projectId={projectId}
+            hostEpoch={hostEpoch}
+            machine={openMachine}
+            job={jobFor(jobs, openMachine.id)}
+            imageVersion={imageVersion}
+            locale={locale}
+            error={shownError}
+            busy={posting}
+            noImage={noImage}
+            onAct={(verb) => act(openMachine, verb)}
+            onClose={() => setOpenId(null)}
+          />
+        )}
+        {/* Every verb that asks first — the notice's update of all of them included — opens this
+            one confirmation by setting `pendingVerb`, and only its confirm runs the verb. */}
+        {pendingVerb !== null && verbPrompt !== null && (
+          <VerbConfirm
+            title={verbPrompt.title}
+            body={verbPrompt.body}
+            label={verbPrompt.label}
+            tone={verbPrompt.tone}
+            onClose={() => setPendingVerb(null)}
+            onConfirm={runPendingVerb}
+          >
+            {/* An uninstall keeps the machine's data unless asked: the box says where it lives. */}
+            {pendingVerb.kind === "uninstall" && (
+              <Field orientation="horizontal" data-field="removeData">
+                <Checkbox
+                  id="machine-remove-data"
+                  checked={removeData}
+                  onCheckedChange={(on) => setRemoveData(on)}
+                />
+                <FieldContent>
+                  <FieldLabel htmlFor="machine-remove-data">
+                    {S.machines.confirm.removeData}
+                  </FieldLabel>
+                  <FieldDescription>
+                    <span className={`block break-all ${MONO}`}>
+                      {machineOf(pendingVerb.id)?.root ?? ""}
+                    </span>
+                    <span className="block">{S.machines.confirm.removeDataWarning}</span>
+                  </FieldDescription>
+                </FieldContent>
+              </Field>
+            )}
+          </VerbConfirm>
+        )}
 
-      {state === null ? (
-        // A refusal (the page is an admin's) or a failed read says so above, with nothing below
-        // pretending to load.
-        error === null && <MachineList loading />
-      ) : (
-        <MachineList
-          empty={
-            inUse.length === 0 ? (
-              <EmptyState title={S.machines.noneInUse} description={S.machines.sshHint} />
-            ) : null
-          }
-        >
-          {local !== null && card(local)}
-          {inUse.map(card)}
-        </MachineList>
-      )}
-    </PageFrame>
+        <div className="mt-6">
+          {state === null ? (
+            // A refusal (the page is an admin's) or a failed read says so above, with nothing
+            // below pretending to load.
+            error === null && <MachineListLoading />
+          ) : (
+            <div className="space-y-3">
+              {local !== null && card(local)}
+              {inUse.map(card)}
+              {inUse.length === 0 && (
+                <Empty className="rounded-xl border border-dashed py-10">
+                  <EmptyHeader>
+                    <EmptyMedia variant="icon">
+                      <ServerIcon />
+                    </EmptyMedia>
+                    <EmptyTitle>{S.machines.noneInUse}</EmptyTitle>
+                    <EmptyDescription>{S.machines.sshHint}</EmptyDescription>
+                  </EmptyHeader>
+                </Empty>
+              )}
+            </div>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/** How many placeholder cards stand in while the list loads. */
+const PLACEHOLDERS = 3;
+
+/**
+ * While the list has not been read: card-shaped placeholders in the card's own band (an info
+ * column of three lines beside the buttons), so nothing moves when the cards arrive.
+ */
+function MachineListLoading() {
+  return (
+    <div className="space-y-3" aria-busy="true">
+      {Array.from({ length: PLACEHOLDERS }, (_, i) => (
+        <Card key={i}>
+          <CardContent className="flex flex-wrap items-center gap-x-6 gap-y-2">
+            <div className="min-w-56 flex-1">
+              <Skeleton className="h-5 w-40" />
+              <Skeleton className="mt-1.5 h-4 w-2/3" />
+              <Skeleton className="mt-1.5 h-4 w-48" />
+            </div>
+            <Skeleton className="h-7 w-40" />
+          </CardContent>
+        </Card>
+      ))}
+    </div>
+  );
+}
+
+/**
+ * The one confirmation every verb that stops, removes or replaces something asks through (kit
+ * `AlertDialog`): its title, what happens in words, and the verb in the destructive look — or the
+ * default look for an update. Only `onConfirm` runs the verb.
+ */
+function VerbConfirm({
+  title,
+  body,
+  label,
+  tone,
+  onClose,
+  onConfirm,
+  children,
+}: {
+  title: string;
+  body: string;
+  label: string;
+  tone: "danger" | "primary";
+  onClose: () => void;
+  onConfirm: () => void;
+  children?: ReactNode;
+}) {
+  return (
+    <AlertDialog
+      open
+      onOpenChange={(open) => {
+        if (!open) onClose();
+      }}
+    >
+      <AlertDialogContent>
+        <AlertDialogHeader>
+          <AlertDialogTitle>{title}</AlertDialogTitle>
+          <AlertDialogDescription>{body}</AlertDialogDescription>
+        </AlertDialogHeader>
+        {children}
+        <AlertDialogFooter>
+          <AlertDialogCancel>{S.common.cancel}</AlertDialogCancel>
+          <AlertDialogAction
+            variant={tone === "danger" ? "destructive" : "default"}
+            data-action="confirm"
+            onClick={onConfirm}
+          >
+            {label}
+          </AlertDialogAction>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
   );
 }

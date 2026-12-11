@@ -39,18 +39,18 @@
  * - repeats the page's last error, since it covers the notice that says it;
  * - is this server's record alone for its own entry: no verb, no steps.
  *
- * Every state renders a card and a dialog, the state said in words by the card's status pill — its
- * reason beside the word for a reader that cannot hover — and by the dialog's, and neither carries
- * a hint that cannot open: none but a marked one sits on words already on screen — what a card's
- * stat means, and the machine's id, are the dialog's to say.
+ * Every state renders a card and a dialog, the state said in words by the card's state badge — its
+ * reason on the badge's hover, and beside the word for a reader that cannot hover — and by the
+ * dialog's, and neither carries a hint that repeats words already on screen: a hint says what the
+ * screen does not — what a card's stat means, and the machine's id, are the dialog's to say.
  *
  * The update notice counts the machines in use on another build; waved away, it stays down while
  * the same machines are behind and comes back when another falls behind or the build moves.
  *
- * vitest runs node-only here, so components are called as functions — the shared package's
- * machine views (the card, the toolbar) drawn too, since they are this page's presentation — and
- * their handlers handed clicks as a browser delivers them (test/helpers/fake-dom.ts); a few are
- * rendered to static markup and read back as a tree (test/helpers/markup.ts). The dialog's verbs are found by their `data-verb`,
+ * vitest runs node-only here, so this package's components are called as functions — the kit's
+ * stay as they are, the elements they are handed to render followed — and their handlers handed
+ * clicks as a browser delivers them (test/helpers/fake-dom.ts); a few are rendered to static
+ * markup and read back as a tree (test/helpers/markup.ts). The dialog's verbs are found by their `data-verb`,
  * its steps by their `data-step`, the card's buttons by their `data-action`, never by their words.
  */
 import { createElement, isValidElement, type ReactElement, type ReactNode } from "react";
@@ -63,14 +63,18 @@ import type {
   MachinesResponse,
   SshHostResponse,
 } from "@prismshadow/penguin-library-machine/contract";
-import * as ui from "@prismshadow/penguin-ui";
-import { Button, RuledSection } from "@prismshadow/penguin-ui";
+import * as kit from "@prismshadow/penguin-kit";
+import { Button } from "@prismshadow/penguin-kit";
 import {
+  JobBar,
   MachineCard,
   machineMark,
+  retryStatus,
   type MachineCardProps,
 } from "@prismshadow/penguin-library-machine/web/machine-card";
+import { RetryRow } from "@prismshadow/penguin-library-machine/web/retry-row";
 import {
+  DetailSection,
   JobSteps,
   LogFold,
   MachineDetailBody,
@@ -243,52 +247,51 @@ const installedJob = (machine: MachineInfo): MachineJob =>
 
 type AnyElement = ReactElement<Record<string, unknown>>;
 
-/** Every element in a tree of plain elements, depth first, its children followed; nothing rendered. */
-function all(node: ReactNode): AnyElement[] {
-  return ([] as ReactNode[])
-    .concat(node)
-    .filter(isValidElement)
-    .flatMap((el) => {
-      const element = el as AnyElement;
-      return [element, ...all(element.props.children as ReactNode)];
-    });
-}
+/** The retry row as the card and the dialog hand it over. */
+type RetryProps = ReturnType<typeof retryStatus>;
 
-/** The shared package's components: the browser renders them; here they stay as they are. */
-const SHARED: ReadonlySet<unknown> = new Set(Object.values(ui));
+/** The kit's components: the browser renders them; here they stay as they are. */
+const KIT: ReadonlySet<unknown> = new Set(Object.values(kit));
+/** This package's components that hold state or time: read from static markup instead. */
+const STATEFUL: ReadonlySet<unknown> = new Set([LogFold, RetryRow]);
 /**
- * The shared views this page hands its data to — the machine views, and the words a failure is
- * said in — drawn, so what they draw is in the list.
+ * Whether a component reads context or holds state, so only a renderer can draw it: this
+ * package's stateful ones, and the words a failure is said in (the app's `FailureText`, behind
+ * `toldNode`), read from static markup too.
  */
-const MACHINE_VIEWS: ReadonlySet<unknown> = new Set([
-  ui.MachineCard,
-  ui.MachineToolbar,
-  ui.FailureText,
-]);
+const stateful = (type: unknown) =>
+  STATEFUL.has(type) || (typeof type === "function" && type.name === "FailureText");
 
 /** A node's children as one flat list: a component may hand on a list inside its own. */
 const nodes = (node: ReactNode): ReactNode[] =>
   Array.isArray(node) ? node.flatMap((child: ReactNode) => nodes(child)) : [node];
 
+/** Whether an element is copy for a reader that cannot see the screen. */
+const srOnly = (el: AnyElement) =>
+  typeof el.props.className === "string" && /(?:^|\s)sr-only(?:\s|$)/.test(el.props.className);
+
 /**
- * Every element of a tree, depth first, with the dialog's own components drawn — called as
- * functions, as React would call them — so what they draw is in the list. The shared package's
- * components keep their children only, and the log fold, which holds state, is read from static
- * markup instead (`fold`).
+ * Every element of a tree, depth first, with this package's components drawn — called as
+ * functions, as React would call them — so what they draw is in the list. The kit's components
+ * keep their children, and the element a trigger is handed to render (`render`) is followed too;
+ * the log fold and the retry row, which hold state, are read from static markup instead.
+ * `seen` leaves out screen-reader-only copy.
  */
-function drawn(node: ReactNode): AnyElement[] {
+function drawn(node: ReactNode, seen = false): AnyElement[] {
   return nodes(node)
     .filter(isValidElement)
     .flatMap((el) => {
       const element = el as AnyElement;
+      if (seen && srOnly(element)) return [];
       const own =
         typeof element.type === "function" &&
-        (!SHARED.has(element.type) || MACHINE_VIEWS.has(element.type)) &&
-        element.type !== LogFold;
+        !KIT.has(element.type) &&
+        !stateful(element.type);
       const inside = own
         ? (element.type as (props: unknown) => ReactNode)(element.props)
         : element.props.children;
-      return [element, ...drawn(inside as ReactNode)];
+      const rendered = isValidElement(element.props.render) ? drawn(element.props.render, seen) : [];
+      return [element, ...rendered, ...drawn(inside as ReactNode, seen)];
     });
 }
 
@@ -329,7 +332,7 @@ function heldSentence(html: string): string | null {
 
 /** What one of the dialog's ruled sections draws, found by its title; null when it is absent. */
 function section(tree: AnyElement[], title: string): AnyElement[] | null {
-  const found = tree.find((el) => el.type === RuledSection && el.props.title === title);
+  const found = tree.find((el) => el.type === DetailSection && el.props.title === title);
   return found === undefined ? null : drawn(found.props.children as ReactNode);
 }
 
@@ -360,10 +363,9 @@ function card(machine: MachineInfo, job: MachineJob | null = null, busy = false)
     onRetry: vi.fn(async () => {}),
     onStopRetry: vi.fn(async () => {}),
   };
-  // The card hands its data to the shared view; the view's own band is what a browser shows.
-  const view = MachineCard(props) as AnyElement;
-  const element = ui.MachineCard(view.props as unknown as ui.MachineCardProps) as AnyElement;
-  const tree = all(element);
+  // The card's own element is the kit card that takes a click anywhere on its body.
+  const element = MachineCard(props) as AnyElement;
+  const tree = drawn(element);
   /** The card's buttons by their `data-action`. */
   const buttons = new Map(
     tree
@@ -381,8 +383,8 @@ function card(machine: MachineInfo, job: MachineJob | null = null, busy = false)
     html,
     main: main!,
     waits: waits === undefined ? null : seenText(waits).trim(),
-    /** The retry status in the card's middle, as the card hands it to the shared view. */
-    retry: tree.find((el) => el.type === ui.RetryStatus)?.props as ui.RetryStatusProps | undefined,
+    /** The retry row in the card's middle, as the card hands it over. */
+    retry: tree.find((el) => el.type === RetryRow)?.props as RetryProps | undefined,
   };
 }
 
@@ -504,11 +506,11 @@ describe("a machine's card", () => {
 
   it("while a job moves there, shows its stepper in place of a reason, and holds Use and Delete", () => {
     const updating = card(behind, runningJob(behind));
-    expect(updating.tree.some((el) => el.type === ui.MachineStepper)).toBe(true);
+    expect(updating.tree.some((el) => el.type === JobBar)).toBe(true);
     expect(updating.waits).toBeNull();
     expect(updating.buttons.get("use")!.props.disabled).toBe(true);
     expect(updating.buttons.get("delete")!.props.disabled).toBe(true);
-    expect(card(behind).tree.some((el) => el.type === ui.MachineStepper)).toBe(false);
+    expect(card(behind).tree.some((el) => el.type === JobBar)).toBe(false);
   });
 
   it("asks to delete the machine with its trash button, and opens nothing", () => {
@@ -567,7 +569,7 @@ describe("the Machine dialog", () => {
       connected.verbs.get(verb)!.press();
       expect(connected.onAct, verb).toHaveBeenCalledWith(page);
     }
-    expect(connected.verbs.get("update")!.variant).toBe("primary");
+    expect(connected.verbs.get("update")!.variant).toBe("default");
     expect(connected.held).toBeNull();
     // A stopped machine is started; one with nothing installed is enabled.
     const start = dialog(stopped, null);
@@ -660,7 +662,7 @@ describe("the Machine dialog", () => {
 
   it("explains a failure: the step, the far side's words, then Retry — and points at Reinstall only when it may mend it", () => {
     const { tree, html, verbs, onAct } = dialog(stopped, failedJob(stopped, true));
-    expect(words(tree)).toContain(NO_ANSWER);
+    expect(seenText(readMarkup(html))).toContain(NO_ANSWER);
     const marked = tree.filter((el) => el.type === "li" && el.props["data-state"] === "failed");
     expect(marked.map((el) => el.props["data-step"])).toEqual(["restart"]);
     verbs.get("retry")!.press();
@@ -720,9 +722,9 @@ describe("the Machine dialog", () => {
     const retryIn = (machine: MachineInfo) => {
       const shown = dialog(machine, null);
       const found = section(shown.tree, S.machines.detail.reconnect.title)?.find(
-        (el) => el.type === ui.RetryStatus,
+        (el) => el.type === RetryRow,
       );
-      return { status: found?.props as ui.RetryStatusProps | undefined, onAct: shown.onAct };
+      return { status: found?.props as RetryProps | undefined, onAct: shown.onAct };
     };
     const back = retryIn(comingBack);
     expect(back.status?.size).toBe("sm");
@@ -800,23 +802,38 @@ describe("every state", () => {
     ["added, nothing installed", added, null],
   ];
 
+  /** The words a reader sees in a drawn tree, screen-reader-only copy left out. */
+  const seenWords = (node: ReactNode) => words(drawn(node, true)).replace(/\s+/g, " ").trim();
+
   /**
-   * The unmarked hints in a piece of markup, each with the words of its own a reader sees. A
-   * marked hint (`data-tooltip-extra`, the status pill's reason) says what the screen does not, and
-   * shows over the words it sits on.
+   * Every hint (kit `Tooltip`) in a drawn tree that repeats words already on screen: the words its
+   * trigger shows, and what its content says. A hint on a mark without words, or one that says
+   * what its words do not, is not one.
    */
-  const hintsIn = (html: string) =>
-    elementsOf(readMarkup(html))
-      .filter((el) => "data-tooltip" in el.attrs && !("data-tooltip-extra" in el.attrs))
-      .map((el) => ({ hint: el.attrs["data-tooltip"], words: seenText(el).trim() }));
+  const repeating = (tree: AnyElement[]) =>
+    tree
+      .filter((el) => el.type === kit.Tooltip)
+      .map((tip) => {
+        const parts = nodes(tip.props.children as ReactNode).filter(isValidElement) as AnyElement[];
+        const trigger = parts.find((el) => el.type === kit.TooltipTrigger);
+        const content = parts.find((el) => el.type === kit.TooltipContent);
+        const on = trigger === undefined ? "" : seenWords(trigger);
+        const says = content === undefined ? "" : seenWords(content.props.children as ReactNode);
+        return { on, says };
+      })
+      .filter(({ on, says }) => on !== "" && says !== "" && on.includes(says));
 
   it.each(cases)(
-    "%s: neither the card nor the dialog carries a hint that cannot open — none sits on words already on screen",
+    "%s: neither the card nor the dialog carries a hint that repeats words already on screen",
     (_, machine, job) => {
-      const cardHtml = renderToStaticMarkup(createElement(MachineCard, card(machine, job).props));
-      expect(cardHtml).toContain(machine.alias);
-      for (const html of [cardHtml, dialog(machine, job, { host: HOST, noImage: true }).html]) {
-        expect(hintsIn(html).filter((found) => found.words !== "")).toEqual([]);
+      const shown = card(machine, job);
+      expect(shown.html).toContain(machine.alias);
+      expect(repeating(shown.tree)).toEqual([]);
+      expect(repeating(dialog(machine, job, { host: HOST, noImage: true }).tree)).toEqual([]);
+      // No hint of the old kind, on an attribute a browser shows on its own.
+      for (const html of [shown.html, dialog(machine, job, { host: HOST, noImage: true }).html]) {
+        expect(html).not.toContain("data-tooltip");
+        expect(html).not.toMatch(/\stitle="/);
       }
     },
   );
@@ -832,10 +849,10 @@ describe("every state", () => {
       expect(html).toContain(machine.alias);
       const markup = readMarkup(html);
       expect(seenText(markup)).toContain(mark.word);
-      // The reason is the pill's hover, marked so it shows over the word, and is read out with it.
+      // The reason is the badge's hover, and is read out with the word.
       if (mark.reason !== null) {
-        const pill = elementsOf(markup).find((el) => el.attrs["data-tooltip"] === mark.reason);
-        expect(pill?.attrs["data-tooltip-extra"]).toBe("true");
+        const tips = card(machine, job).tree.filter((el) => el.type === kit.TooltipContent);
+        expect(tips.some((el) => el.props.children === mark.reason)).toBe(true);
         expect(html).toContain(` · ${mark.reason}`);
       }
       const body = renderToStaticMarkup(
