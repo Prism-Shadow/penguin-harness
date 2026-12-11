@@ -17,16 +17,19 @@
  * effect immediately — the attachment validators and the request body cap both read the setting
  * per request — so there is nothing to restart and nothing to warn about.
  */
-import { useEffect, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import type { ServerSettings } from "@prismshadow/penguin-server/api";
 import {
   Button,
+  Field,
+  FieldDescription,
+  FieldError,
+  FieldGroup,
+  FieldLabel,
   Input,
-  SettingsSection,
-  toastSuccess,
-  useFormDraft,
-  useSaving,
-} from "@prismshadow/penguin-ui";
+  Spinner,
+} from "@prismshadow/penguin-kit";
+import { toastSuccess, useFormDraft, useSaving } from "@prismshadow/penguin-ui";
 import * as api from "@prismshadow/penguin-web/internal";
 import {
   ApiError,
@@ -36,6 +39,61 @@ import {
   toastApiError,
 } from "@prismshadow/penguin-web/internal";
 import { SETTINGS_SCOPE } from "./lib/unsaved/scopes";
+import { SettingsSection } from "./settings-kit";
+
+/**
+ * One whole-MB box: its label, the box, and under it the error when it is at fault or else the
+ * range it takes. `invalid` marks the box without repeating an error another box already says.
+ */
+function LimitField({
+  label,
+  hint,
+  value,
+  min,
+  max,
+  disabled,
+  error,
+  invalid,
+  onChange,
+}: {
+  label: string;
+  hint: string;
+  value: string;
+  min: number;
+  max: number;
+  disabled: boolean;
+  error?: string | undefined;
+  invalid?: boolean;
+  onChange: (value: string) => void;
+}) {
+  const id = useId();
+  const under = `${id}-under`;
+  const bad = invalid === true || error !== undefined;
+  return (
+    <Field data-invalid={bad || undefined}>
+      <FieldLabel htmlFor={id}>{label}</FieldLabel>
+      <Input
+        id={id}
+        required
+        type="number"
+        inputMode="numeric"
+        className="w-40"
+        min={min}
+        max={max}
+        value={value}
+        disabled={disabled}
+        aria-invalid={bad || undefined}
+        aria-describedby={under}
+        onChange={(e) => onChange(e.target.value)}
+      />
+      {error !== undefined ? (
+        <FieldError id={under}>{error}</FieldError>
+      ) : (
+        <FieldDescription id={under}>{hint}</FieldDescription>
+      )}
+    </Field>
+  );
+}
 
 /** The two boxes as typed. Kept as strings: a number input that clears to NaN cannot be typed into. */
 interface LimitsDraft {
@@ -138,6 +196,7 @@ export function UploadsSection() {
         <>
           <Button
             size="sm"
+            variant="outline"
             disabled={!form.dirty || busy}
             onClick={() => {
               form.reset();
@@ -148,61 +207,55 @@ export function UploadsSection() {
           </Button>
           <Button
             size="sm"
-            variant="primary"
             disabled={!hydrated || !form.dirty || maxBad || totalBad || busy}
             onClick={() => void save()}
           >
+            {busy && <Spinner />}
             {S.common.save}
           </Button>
         </>
       }
     >
-      <Input
-        label={S.settings.attachmentMaxMb}
-        required
-        size="sm"
-        type="number"
-        inputMode="numeric"
-        min={uploadLimits.attachmentLimitMinMb}
-        max={uploadLimits.attachmentLimitMaxMb}
-        hint={S.settings.attachmentMaxMbHint(
-          uploadLimits.attachmentLimitMinMb,
-          uploadLimits.attachmentLimitMaxMb,
-        )}
-        value={form.draft.max}
-        disabled={!hydrated}
-        {...(limitError?.max === true ? { error: limitError.text } : {})}
-        onChange={(e) => {
-          form.patch({ max: e.target.value });
-          setRangeError(null);
-        }}
-      />
-      <Input
-        label={S.settings.attachmentTotalMb}
-        required
-        size="sm"
-        type="number"
-        inputMode="numeric"
-        min={uploadLimits.attachmentLimitMinMb}
-        max={uploadLimits.attachmentLimitMaxMb}
-        hint={S.settings.attachmentTotalMbHint(
-          uploadLimits.attachmentLimitMinMb,
-          uploadLimits.attachmentLimitMaxMb,
-        )}
-        value={form.draft.total}
-        disabled={!hydrated}
-        {...(limitError?.total === true
-          ? // The message renders once, on the first field at fault; a second faulty field is
-            // marked without repeating the sentence.
-            limitError.max
-            ? { invalid: true }
-            : { error: limitError.text }
-          : {})}
-        onChange={(e) => {
-          form.patch({ total: e.target.value });
-          setRangeError(null);
-        }}
-      />
+      <FieldGroup className="gap-4">
+        <LimitField
+          label={S.settings.attachmentMaxMb}
+          hint={S.settings.attachmentMaxMbHint(
+            uploadLimits.attachmentLimitMinMb,
+            uploadLimits.attachmentLimitMaxMb,
+          )}
+          min={uploadLimits.attachmentLimitMinMb}
+          max={uploadLimits.attachmentLimitMaxMb}
+          value={form.draft.max}
+          disabled={!hydrated}
+          error={limitError?.max === true ? limitError.text : undefined}
+          onChange={(value) => {
+            form.patch({ max: value });
+            setRangeError(null);
+          }}
+        />
+        <LimitField
+          label={S.settings.attachmentTotalMb}
+          hint={S.settings.attachmentTotalMbHint(
+            uploadLimits.attachmentLimitMinMb,
+            uploadLimits.attachmentLimitMaxMb,
+          )}
+          min={uploadLimits.attachmentLimitMinMb}
+          max={uploadLimits.attachmentLimitMaxMb}
+          value={form.draft.total}
+          disabled={!hydrated}
+          // The message renders once, on the first box at fault; a second faulty box is marked
+          // without repeating the sentence.
+          {...(limitError?.total === true
+            ? limitError.max
+              ? { invalid: true }
+              : { error: limitError.text }
+            : {})}
+          onChange={(value) => {
+            form.patch({ total: value });
+            setRangeError(null);
+          }}
+        />
+      </FieldGroup>
     </SettingsSection>
   );
 }
