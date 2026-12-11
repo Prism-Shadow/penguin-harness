@@ -87,7 +87,7 @@ const zh = {
     background: "后台命令",
     pending: "待审批",
     exited: "已退出",
-    /** A figure nobody could take (a pending call, a non-Linux host, an exited process). */
+    /** A figure nobody could take (a pending call, an exited process). */
     unmeasured: "—",
     /** A Session's, or a level's, Tokens as one line. */
     tokens: (total: string, requests: number): string => `${total} tokens，${requests} 次请求`,
@@ -96,6 +96,11 @@ const zh = {
     memoryUsage: (memory: string): string => `内存 ${memory}`,
     /** A pid's own line, when the process has one. */
     pid: (pid: number): string => `pid ${pid}`,
+    /** System-usage collection is off (the plugin setting): the admin's offer and the member's note. */
+    usageOffAdmin: "未采集 CPU 与内存。开启后每次打开本页读取一次，无需更高权限。",
+    usageOffMember: "未采集 CPU 与内存。管理员可在「设置 › 插件 › 任务管理器」中开启。",
+    turnOnUsage: "开启采集",
+    turnOnUsageFailed: (reason: string): string => `无法开启采集：${reason}`,
   },
 };
 
@@ -175,6 +180,12 @@ const en: typeof zh = {
     cpuUsage: (cpu: string): string => `CPU ${cpu}`,
     memoryUsage: (memory: string): string => `Mem ${memory}`,
     pid: (pid: number): string => `pid ${pid}`,
+    usageOffAdmin:
+      "CPU and memory are not collected. Turned on, they are read each time this page opens, with no extra permissions.",
+    usageOffMember:
+      "CPU and memory are not collected. An administrator can turn this on in Settings › Plugins › Task Manager.",
+    turnOnUsage: "Turn on",
+    turnOnUsageFailed: (reason: string): string => `Could not turn on collection: ${reason}`,
   },
 };
 
