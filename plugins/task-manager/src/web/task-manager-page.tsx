@@ -39,9 +39,7 @@ import {
   PageHeaderActions,
   PageHeaderContent,
   PageHeaderTitle,
-  Popover,
-  PopoverContent,
-  PopoverTrigger,
+  InfoPopover,
   Segmented,
   SegmentedItem,
   Skeleton,
@@ -70,7 +68,6 @@ import {
   ArrowDownIcon,
   ArrowUpIcon,
   ChevronRightIcon,
-  CircleHelpIcon,
   CircleStopIcon,
   CopyIcon,
   ExternalLinkIcon,
@@ -368,24 +365,9 @@ function TasksHeader({
       <PageHeaderContent>
         <PageHeaderTitle className="flex items-center gap-1">
           {words.title}
-          {/* p4: InfoPopover */}
-          <Popover>
-            <PopoverTrigger
-              openOnHover
-              delay={500}
-              render={
-                <Button
-                  variant="ghost"
-                  size="icon-xs"
-                  aria-label={words.moreInfo}
-                  className="text-muted-foreground"
-                />
-              }
-            >
-              <CircleHelpIcon />
-            </PopoverTrigger>
-            <PopoverContent className="max-w-80 text-sm">{words.info}</PopoverContent>
-          </Popover>
+          <InfoPopover subject={words.title} contentClassName="max-w-80">
+            {words.info}
+          </InfoPopover>
         </PageHeaderTitle>
       </PageHeaderContent>
       <PageHeaderActions>

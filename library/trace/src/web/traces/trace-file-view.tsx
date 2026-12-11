@@ -69,6 +69,7 @@ import {
   AlertDescription,
   Badge,
   Button,
+  InfoPopover,
   Section,
   SectionContent,
   SectionHeader,
@@ -925,7 +926,7 @@ function RoundRow({
             <div className="space-y-2">
               <p className="flex items-center gap-1.5 text-sm font-medium">
                 {S.traces.timeline}
-                <StatHint label={S.traces.timeline}>{S.traces.linkHint}</StatHint>
+                <InfoPopover subject={S.traces.timeline}>{S.traces.linkHint}</InfoPopover>
               </p>
               <TimelineChart
                 segments={timeline.segments}
