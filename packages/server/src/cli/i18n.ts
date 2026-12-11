@@ -245,6 +245,7 @@ const en: Messages = {
     autoStartFailed: (logPath) =>
       `The auto-started server did not come up. Its output is in ${logPath}.`,
     autoStarted: (url, logPath) => `Started a local server at ${url} (log: ${logPath}).`,
+    serverStarting: (url) => `Waiting for the server at ${url} to finish starting…`,
     noToken: (url, tokenPath) =>
       `${url} rejected the request (401) and no API token is available: set PENGUIN_API_TOKEN, or make sure the server's token file is readable at ${tokenPath}.`,
     authFailed: (url) =>
@@ -341,6 +342,7 @@ const zh: Messages = {
       "没有正在运行的服务器，且当前 CLI 入口无法自动拉起（开发态运行）。请自行执行 `penguin server`。",
     autoStartFailed: (logPath) => `自动启动的服务器未能就绪，输出见 ${logPath}。`,
     autoStarted: (url, logPath) => `已在本机启动服务器 ${url}（日志：${logPath}）。`,
+    serverStarting: (url) => `正在等待 ${url} 的服务器完成启动……`,
     noToken: (url, tokenPath) =>
       `${url} 拒绝了请求（401），且没有可用的 API token：请设置 PENGUIN_API_TOKEN，或确认服务器的 token 文件可读（${tokenPath}）。`,
     authFailed: (url) =>

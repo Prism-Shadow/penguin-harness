@@ -10,7 +10,7 @@ import { Module, Provide, Use } from "@prismshadow/penguin-core/kernel";
 import type { ClassCtx } from "@prismshadow/penguin-core/kernel";
 import type { Channels, Clock, HmrControl, Log, Paths } from "../hmr/capabilities.js";
 import { readHarnessInfo } from "../hmr/manifest.js";
-import { readPushedBuild } from "../hmr/pushed-build.js";
+import { writePushedBuildFile } from "../hmr/pushed-build.js";
 import { summarizeTable } from "@prismshadow/penguin-hmr";
 import table from "../ifaces.json" with { type: "json" };
 import {
@@ -57,7 +57,7 @@ export class HarnessHistoryServiceProvider {
       channels: this.channels,
       builds: {
         info: (root: string) => readHarnessInfo(root),
-        pushedBuild: (root: string) => readPushedBuild(root),
+        writePushedBuild: (root: string, file: string) => writePushedBuildFile(root, file),
       } satisfies HarnessHistoryBuilds,
       ownTable: {
         own: () => ({
