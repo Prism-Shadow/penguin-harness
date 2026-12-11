@@ -3,6 +3,7 @@
 - **Date:** 2026-12-11
 - **Type:** feature
 - **Scope:** `plugins/multimodal-tools`, `library/model`
+- **PR:** [#2161](https://github.com/Prism-Shadow/penguin-harness/pull/2161)
 
 [中文版](2026-12-11-image-generation-references.zh.md)
 
