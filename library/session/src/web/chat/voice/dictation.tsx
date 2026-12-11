@@ -17,16 +17,17 @@
  * runs on the Project's text-generation model.
  */
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { XIcon } from "lucide-react";
 import {
-  ICONS,
-  MicrophoneMeter,
-  RecordButton,
-  ToolbarTrigger,
-  toastError,
-  toastInfo,
-  useEscLayer,
-  useMicrophoneLevels,
-} from "@prismshadow/penguin-ui";
+  PromptInputButton,
+  PromptInputMicrophoneMeter,
+  PromptInputSpeechButton,
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from "@prismshadow/penguin-kit";
+// Non-visual helpers: the app's toasts, the shared Escape stack and the level sampler.
+import { toastError, toastInfo, useEscLayer, useMicrophoneLevels } from "@prismshadow/penguin-ui";
 import {
   S,
   apiErrorText,
@@ -41,18 +42,15 @@ import { useVoice } from "./voice-scope";
 
 type Phase = "idle" | "permission" | "recording" | "transcribing" | "polishing";
 
-/** The meter of one recording: the shared readout fed by this stream's levels. */
+/** The meter of one recording: the kit's readout fed by this stream's levels. */
 function DictationMeter({ stream, context }: { stream: MediaStream; context?: AudioContext }) {
-  const levels = useMicrophoneLevels(stream, context);
+  const { levels, seconds, available } = useMicrophoneLevels(stream, context);
   return (
-    <MicrophoneMeter
-      {...levels}
-      labels={{
-        level: S.voice.inputLevel,
-        quiet: S.voice.quiet,
-        sound: S.voice.soundDetected,
-        recording: S.voice.recording,
-      }}
+    <PromptInputMicrophoneMeter
+      levels={[...levels]}
+      seconds={seconds}
+      available={available}
+      className="min-w-0 px-1"
     />
   );
 }
@@ -202,17 +200,25 @@ export function useDictation({
   }
   if (!canDictate) return { trigger: null, strip: null, active: false };
   const recording = phase === "recording";
+  const label = phase === "idle" ? S.voice.record : recording ? S.voice.finish : S.voice[phase];
   const trigger = (
-    <RecordButton
-      ref={button}
-      state={phase === "idle" ? "idle" : recording ? "recording" : "waiting"}
-      label={phase === "idle" ? S.voice.record : recording ? S.voice.finish : S.voice[phase]}
-      disabled={disabled}
-      onClick={() => {
-        if (phase === "idle") void record();
-        else finish.current?.();
-      }}
-    />
+    <Tooltip>
+      <TooltipTrigger
+        render={
+          <PromptInputSpeechButton
+            ref={button}
+            status={phase === "idle" ? "idle" : recording ? "recording" : "waiting"}
+            aria-label={label}
+            disabled={disabled}
+            onClick={() => {
+              if (phase === "idle") void record();
+              else finish.current?.();
+            }}
+          />
+        }
+      />
+      <TooltipContent>{label}</TooltipContent>
+    </Tooltip>
   );
   if (phase === "idle") return { trigger, strip: null, active: false };
   return {
@@ -220,11 +226,18 @@ export function useDictation({
     active: true,
     strip: (
       <div role="group" aria-label={S.voice.record} className="flex min-w-0 items-center gap-1">
-        <ToolbarTrigger glyph={ICONS.cross} ariaLabel={S.voice.cancel} onClick={dismiss} />
+        <Tooltip>
+          <TooltipTrigger
+            render={<PromptInputButton aria-label={S.voice.cancel} onClick={dismiss} />}
+          >
+            <XIcon />
+          </TooltipTrigger>
+          <TooltipContent>{S.voice.cancel}</TooltipContent>
+        </Tooltip>
         {recording && microphone ? (
           <DictationMeter {...microphone} />
         ) : (
-          <span role="status" className="truncate whitespace-nowrap px-1 text-xs text-fg-muted">
+          <span role="status" className="truncate whitespace-nowrap px-1 text-xs text-muted-foreground">
             {S.voice[phase]}
           </span>
         )}
