@@ -13,10 +13,38 @@
  * the same id here is another Agent, and its memory is not this conversation's.
  */
 import { useEffect, useState, type ReactNode } from "react";
+import type { MemoryScopeInfo } from "@prismshadow/penguin-library-agent/types";
 import { api, failureNode, scopeKey } from "@prismshadow/penguin-web/internal";
 import type { MemoryChangeRow } from "@prismshadow/penguin-web/internal";
 
 import type { ScopeFiles } from "./memory-nav";
+
+export function filterSessionScopes(
+  scopes: readonly MemoryScopeInfo[],
+  workspace: string | null,
+  changes: readonly MemoryChangeRow[],
+): MemoryScopeInfo[] {
+  const norm = (p: string): string => {
+    const s = p.replace(/\\/g, "/").replace(/\/+$/, "");
+    return /^[A-Za-z]:/.test(s) || p.includes("\\") ? s.toLowerCase() : s;
+  };
+  const changedKeys = new Set(
+    changes.flatMap((c) =>
+      c.scope === "workspace" && c.scopeKey !== undefined ? [c.scopeKey] : [],
+    ),
+  );
+  const normWs = workspace ? norm(workspace) : null;
+  const matched = normWs
+    ? scopes.find(
+        (s) =>
+          s.kind === "workspace" && s.workspacePath !== undefined && norm(s.workspacePath) === normWs,
+      )
+    : undefined;
+  return scopes.filter((s) => {
+    if (s.kind === "user" || changedKeys.has(s.scopeKey)) return true;
+    return matched !== undefined ? s.scopeKey === matched.scopeKey : s.fileCount > 0;
+  });
+}
 
 export function useMemoryListing(
   projectId: string | null,
@@ -24,6 +52,7 @@ export function useMemoryListing(
   machineId: string | null,
   wanted: boolean,
   changes: readonly MemoryChangeRow[],
+  workspace: string | null = null,
 ): { scopes: ScopeFiles[] | null; error: ReactNode } {
   /**
    * The Agent a listing is about: its id in its Project, on the server that holds it. The
@@ -44,8 +73,9 @@ export function useMemoryListing(
     void (async () => {
       try {
         const overview = await api.getMemoryOverview(projectId, agentId, machineId);
+        const relevant = filterSessionScopes(overview.scopes, workspace, changes);
         const scopes = await Promise.all(
-          overview.scopes.map(async (info) => {
+          relevant.map(async (info) => {
             const listed = await api.getMemoryFiles(projectId, agentId, info.scopeKey, machineId);
             return { info, files: listed.files, orphanFiles: listed.orphanFiles };
           }),
@@ -64,7 +94,7 @@ export function useMemoryListing(
     return () => {
       cancelled = true;
     };
-  }, [wanted, projectId, agentId, machineId, agentKey, changes]);
+  }, [wanted, projectId, agentId, machineId, agentKey, changes, workspace]);
 
   // A listing loaded for another Agent — or for this id on another server — is not this
   // Agent's memory: report it as not loaded rather than briefly showing (and delete-marking

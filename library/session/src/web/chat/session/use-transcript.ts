@@ -102,6 +102,7 @@ export function useTranscript(
     selected === null ? null : machineForSession(selected.sessionId),
     panelDock("memory") !== null || sessionMemoryChanges.length > 0,
     sessionMemoryChanges,
+    selected?.workspace ?? null,
   );
   // Changed files the loaded listing no longer carries: the card drops those rows
   // (undefined while the listing hasn't loaded — "unknown" must not read as "deleted").

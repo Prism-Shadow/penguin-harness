@@ -85,13 +85,45 @@ describe("workspace key", () => {
 
   it("resolves symlinks, so two routes to one directory share a key", async () => {
     const link = path.join(root, "link-to-app");
-    await fs.symlink(workspace, link, "dir");
+    await fs.symlink(workspace, link, process.platform === "win32" ? "junction" : "dir");
     expect(await workspaceMemoryKey(link)).toBe(await workspaceMemoryKey(workspace));
   });
 
   it("keeps a stable key for a directory that no longer exists (realpath fails)", async () => {
     const gone = path.join(root, "deleted");
     expect(await workspaceMemoryKey(gone)).toBe(workspaceMemoryKeyForRealPath(path.resolve(gone)));
+  });
+
+  it("maps a Git linked worktree to the main repository's workspace key", async () => {
+    const mainRepo = path.join(root, "projects", "main-repo");
+    const worktreeDir = path.join(root, "worktrees", "feat-branch");
+    const wtGitDir = path.join(mainRepo, ".git", "worktrees", "feat-branch");
+    await fs.mkdir(wtGitDir, { recursive: true });
+    await fs.mkdir(worktreeDir, { recursive: true });
+    await fs.writeFile(path.join(wtGitDir, "commondir"), "../..\n", "utf8");
+    await fs.writeFile(path.join(worktreeDir, ".git"), `gitdir: ${wtGitDir}\n`, "utf8");
+
+    const mainKey = await workspaceMemoryKey(mainRepo);
+    const wtKey = await workspaceMemoryKey(worktreeDir);
+    expect(wtKey).toBe(mainKey);
+
+    await agentState();
+    const mainSessionMem = await resolveSessionMemory({
+      root,
+      projectId: DEFAULT_PROJECT_ID,
+      agentId: DEFAULT_AGENT_ID,
+      workspaceDir: mainRepo,
+      enabled: true,
+    });
+    const wtSessionMem = await resolveSessionMemory({
+      root,
+      projectId: DEFAULT_PROJECT_ID,
+      agentId: DEFAULT_AGENT_ID,
+      workspaceDir: worktreeDir,
+      enabled: true,
+    });
+    expect(wtSessionMem?.workspace?.key).toBe(mainSessionMem?.workspace?.key);
+    expect(wtSessionMem?.workspace?.dir).toBe(mainSessionMem?.workspace?.dir);
   });
 });
 
@@ -239,6 +271,18 @@ describe("frontmatter", () => {
 
   it("returns null when the file has no frontmatter", () => {
     expect(parseMemoryFrontmatter("just a note\n", "notes.md")).toBeNull();
+  });
+
+  it("strips matching quotes and tolerates leading blank lines or closing --- at EOF", () => {
+    const parsed = parseMemoryFrontmatter(
+      '\n\n---\nname: "quoted: name"\ndescription: \'fix: sandbox error\'\nupdated_at: "2026-09-01"\n---',
+      "fallback.md",
+    );
+    expect(parsed).toEqual({
+      name: "quoted: name",
+      description: "fix: sandbox error",
+      updatedAt: "2026-09-01",
+    });
   });
 });
 

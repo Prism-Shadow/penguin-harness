@@ -85,27 +85,34 @@ export function orderUnderTopics(rows: readonly MemoryChangeRow[]): MemoryChange
   return ordered;
 }
 
-/** Splits an absolute path into non-empty segments, tolerating either separator (server paths may be Windows-style). */
 function segments(p: string): string[] {
-  return p.split(/[\\/]/).filter((s) => s.length > 0);
+  const out: string[] = [];
+  for (const seg of p.split(/[\\/]/)) {
+    if (!seg || seg === ".") continue;
+    if (seg === "..") {
+      if (out.length > (out[0]?.endsWith(":") ? 1 : 0)) out.pop();
+      else out.push("..");
+    } else out.push(seg);
+  }
+  return out;
 }
 
-/**
- * Classifies one file-tool path against the Memory root. Returns null when the path is not a
- * display-worthy memory change: outside `<agent_state>/memory/`, the scope directory itself,
- * a scope's `MEMORY.md` index (rewritten alongside almost every topic change — listing it
- * would double every row), or the `.workspace` marker file.
- */
 export function classifyMemoryPath(filePath: string, agentState: string): MemoryPathClass | null {
   const root = [...segments(agentState), "memory"];
   const parts = segments(filePath);
-  if (parts.length <= root.length + 1) return null; // too short for <root>/memory/<scope>/<file>
+  if (parts.length <= root.length + 1) return null;
+  const win = /^[A-Za-z]:|\\/.test(agentState) || /^[A-Za-z]:|\\/.test(filePath);
   for (let i = 0; i < root.length; i++) {
-    if (parts[i] !== root[i]) return null;
+    const a = parts[i]!;
+    const b = root[i]!;
+    if (win ? a.toLowerCase() !== b.toLowerCase() : a !== b) return null;
   }
   const scopeSeg = parts[root.length]!;
-  const file = parts.slice(root.length + 1).join("/");
-  if (file === "MEMORY.md" || file === ".workspace") return null;
+  if (scopeSeg.startsWith(".")) return null;
+  const rel = parts.slice(root.length + 1);
+  if (rel.some((s) => s.startsWith("."))) return null;
+  if (rel.length === 1 && rel[0]!.toLowerCase() === "memory.md") return null;
+  const file = rel.join("/");
   return scopeSeg === "user"
     ? { scope: "user", file }
     : { scope: "workspace", scopeKey: scopeSeg, file };

@@ -620,7 +620,7 @@ export class MemoryService implements Memory {
     const written = writes.flatMap((p) => (p.memory.topic === null ? [] : [p.memory.topic.name]));
     let indexWritten = false;
     if (set.index !== null) {
-      if (replacesIndex || !(await this.hasIndexFile(dir))) {
+      if (replacesIndex || (skipped.length === 0 && !(await this.hasIndexFile(dir)))) {
         await this.writeScopeFile(path.join(dir, MEMORY_INDEX_FILENAME), set.index);
         indexWritten = true;
       } else {
@@ -641,8 +641,7 @@ export class MemoryService implements Memory {
    */
   private async extendIndex(dir: string, docIndex: string, written: string[]): Promise<boolean> {
     const indexPath = path.join(dir, MEMORY_INDEX_FILENAME);
-    const current = await this.readTextFile(indexPath);
-    if (current === null) return false;
+    const current = (await this.readTextFile(indexPath)) ?? "";
     const docLines = docIndex.split("\n");
     const additions: string[] = [];
     for (const name of written) {

@@ -24,6 +24,7 @@ import {
   memoryNavForRequest,
   type ScopeFiles,
 } from "@prismshadow/penguin-library-session/web/chat/memory-nav";
+import { filterSessionScopes } from "@prismshadow/penguin-library-session/web/chat/use-memory-listing";
 
 describe("memoryNavForRequest / memoryNavBack", () => {
   it("no request, and a request without a target (panel or card-header entry), land on the list", () => {
@@ -181,5 +182,34 @@ describe("deletedChangeKeys", () => {
       change("user", "csv-tools/gone.py", "write"),
     ]);
     expect([...keys!]).toEqual([memoryRowKey({ scope: "user", file: "csv-tools/gone.py" })]);
+  });
+});
+
+describe("filterSessionScopes", () => {
+  const scopes: MemoryScopeInfo[] = [
+    scopeInfo({ scopeKey: "user", kind: "user", fileCount: 2 }),
+    scopeInfo({ scopeKey: "ws-cur", kind: "workspace", workspacePath: "/w/cur", fileCount: 3 }),
+    scopeInfo({ scopeKey: "ws-other", kind: "workspace", workspacePath: "/w/other", fileCount: 5 }),
+    scopeInfo({ scopeKey: "ws-empty", kind: "workspace", workspacePath: "/w/empty", fileCount: 0 }),
+  ];
+
+  it("keeps only the User scope, the current Workspace scope, and any changed scope", () => {
+    expect(filterSessionScopes(scopes, "/w/cur", []).map((s) => s.scopeKey)).toEqual([
+      "user",
+      "ws-cur",
+    ]);
+    expect(
+      filterSessionScopes(scopes, "/w/cur", [change("workspace", "x.md", "write", "ws-other")]).map(
+        (s) => s.scopeKey,
+      ),
+    ).toEqual(["user", "ws-cur", "ws-other"]);
+  });
+
+  it("drops 0-file workspace scopes when no workspace path matches", () => {
+    expect(filterSessionScopes(scopes, "/w/unindexed-wt", []).map((s) => s.scopeKey)).toEqual([
+      "user",
+      "ws-cur",
+      "ws-other",
+    ]);
   });
 });

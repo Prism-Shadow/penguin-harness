@@ -61,7 +61,7 @@ describe("classifyMemoryPath", () => {
     expect(classifyMemoryPath(`${STATE}/memory/user`, STATE)).toBeNull();
   });
 
-  it("tolerates Windows separators on either side", () => {
+  it("tolerates Windows separators and drive/prefix case differences", () => {
     const winState = "C:\\penguin\\proj\\agents\\a1\\agent_state";
     expect(
       classifyMemoryPath(
@@ -72,10 +72,28 @@ describe("classifyMemoryPath", () => {
       scope: "user",
       file: "prefs.md",
     });
+    expect(
+      classifyMemoryPath("c:/Penguin/proj/agents/a1/agent_state/memory/user/prefs.md", winState),
+    ).toEqual({
+      scope: "user",
+      file: "prefs.md",
+    });
     expect(classifyMemoryPath(`${STATE}\\memory\\user\\prefs.md`, STATE)).toEqual({
       scope: "user",
       file: "prefs.md",
     });
+  });
+
+  it("filters case-variant memory.md indexes, dotfiles, and normalizes . and .. segments", () => {
+    expect(classifyMemoryPath(`${STATE}/memory/user/memory.md`, STATE)).toBeNull();
+    expect(classifyMemoryPath(`${STATE}/memory/user/Memory.Md`, STATE)).toBeNull();
+    expect(classifyMemoryPath(`${STATE}/memory/user/.prefs.md.tmp-1`, STATE)).toBeNull();
+    expect(classifyMemoryPath(`${STATE}/memory/user/csv-tools/.env`, STATE)).toBeNull();
+    expect(classifyMemoryPath(`${STATE}/memory/user/./sub/../prefs.md`, STATE)).toEqual({
+      scope: "user",
+      file: "prefs.md",
+    });
+    expect(classifyMemoryPath(`${STATE}/memory/user/../../AGENTS.md`, STATE)).toBeNull();
   });
 });
 

@@ -146,13 +146,14 @@ export function workspaceMemoryKeyForRealPath(realPath: string): string {
 }
 
 /**
- * The workspace key for a Workspace directory: resolves symlinks and `..` first so every
- * route to one directory produces one key. A path that cannot be canonicalized (already
- * deleted, or not readable) falls back to `path.resolve`, which still yields a stable key
- * rather than failing Session creation.
+ * The workspace key for a Workspace directory: resolves symlinks, `..`, and Git worktree
+ * pointers first so every route to one directory — or any linked worktree of the same Git
+ * repository — produces one key. A path that cannot be canonicalized (already deleted, or not
+ * readable) falls back to `path.resolve`, which still yields a stable key rather than failing
+ * Session creation.
  */
 export async function workspaceMemoryKey(workspaceDir: string): Promise<string> {
-  return workspaceMemoryKeyForRealPath(await realPathOrResolve(workspaceDir));
+  return workspaceMemoryKeyForRealPath(await canonicalWorkspacePath(workspaceDir));
 }
 
 async function realPathOrResolve(dir: string): Promise<string> {
@@ -160,6 +161,34 @@ async function realPathOrResolve(dir: string): Promise<string> {
     return await fs.realpath(dir);
   } catch {
     return path.resolve(dir);
+  }
+}
+
+async function canonicalWorkspacePath(workspaceDir: string): Promise<string> {
+  const realPath = await realPathOrResolve(workspaceDir);
+  for (let cur = realPath; ; ) {
+    const stat = await fs.lstat(path.join(cur, ".git")).catch(() => null);
+    if (stat?.isDirectory()) return realPath;
+    if (stat?.isFile()) {
+      const raw = await fs.readFile(path.join(cur, ".git"), "utf8").catch(() => "");
+      const match = /^gitdir:\s*(.+)$/m.exec(raw);
+      if (!match) return realPath;
+      const gitDir = path.resolve(cur, match[1]!.trim());
+      const commondir = (await fs.readFile(path.join(gitDir, "commondir"), "utf8").catch(() => ""))
+        .trim();
+      const commonGitDir = commondir
+        ? path.resolve(gitDir, commondir)
+        : path.basename(path.dirname(gitDir)) === "worktrees"
+          ? path.dirname(path.dirname(gitDir))
+          : "";
+      if (path.basename(commonGitDir) !== ".git") return realPath;
+      const mainRoot = await realPathOrResolve(path.dirname(commonGitDir));
+      const rel = path.relative(cur, realPath);
+      return rel === "" ? mainRoot : path.join(mainRoot, rel);
+    }
+    const parent = path.dirname(cur);
+    if (parent === cur) return realPath;
+    cur = parent;
   }
 }
 
@@ -305,7 +334,7 @@ export async function resolveSessionMemory(args: {
     if (await isTemporaryWorkspace(args.root, args.projectId, args.workspaceDir)) {
       return { userDir, userIndex };
     }
-    const workspacePath = await realPathOrResolve(args.workspaceDir);
+    const workspacePath = await canonicalWorkspacePath(args.workspaceDir);
     const key = workspaceMemoryKeyForRealPath(workspacePath);
     const dir = await ensureWorkspaceMemoryDir({
       root: args.root,
@@ -320,26 +349,26 @@ export async function resolveSessionMemory(args: {
   }
 }
 
-/**
- * Parses a Memory topic file's frontmatter, in the same line-oriented way as Skill
- * frontmatter (values are plain scalars, not full YAML). Returns `null` when the file has no
- * frontmatter block at all; individual missing fields are simply left out, and unknown fields
- * (including the retired `type:` earlier files may carry) are ignored, so a hand-edited file
- * never fails to list. `fallbackName` (normally the file name) stands in for a missing `name`.
- */
 export function parseMemoryFrontmatter(
   content: string,
   fallbackName: string,
 ): MemoryTopicMetadata | null {
-  // Strip a possible UTF-8 BOM (editors add one when a file is edited by hand); CRLF is handled by \r?\n.
-  const match = /^---\r?\n([\s\S]*?)\r?\n---/.exec(content.replace(/^﻿/, ""));
+  const match = /^(?:[ \t]*\r?\n)*---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/.exec(
+    content.replace(/^﻿/, ""),
+  );
   if (!match) return null;
   const fields: Record<string, string> = {};
   for (const line of match[1]!.split(/\r?\n/)) {
     const idx = line.indexOf(":");
     if (idx <= 0) continue;
     const key = line.slice(0, idx).trim();
-    if (key) fields[key] = line.slice(idx + 1).trim();
+    if (key) {
+      fields[key] = line
+        .slice(idx + 1)
+        .trim()
+        .replace(/^(['"])([\s\S]*)\1$/, "$2")
+        .trim();
+    }
   }
   const updatedAt = fields["updated_at"];
   return {
