@@ -57,7 +57,9 @@ import {
   AlertDialogFooter,
   AlertDialogHeader,
   AlertDialogTitle,
+  Badge,
   Button,
+  ButtonGroup,
   Empty,
   EmptyContent,
   EmptyHeader,
@@ -485,12 +487,13 @@ export function OrgChartPage() {
     return rows;
   };
 
+  // The zoom is one ButtonGroup: out, the percent (which goes back to the fit), in.
   const zoomControl = (
-    <div className="flex items-center" role="group" aria-label={S.company.chart.zoom}>
+    <ButtonGroup aria-label={S.company.chart.zoom}>
       <Hint label={S.company.chart.zoomOut}>
         <Button
           size="icon-sm"
-          variant="ghost"
+          variant="outline"
           aria-label={S.company.chart.zoomOut}
           disabled={current.scale <= ZOOM_MIN}
           onClick={() => zoomStep(-1)}
@@ -501,13 +504,13 @@ export function OrgChartPage() {
       <Hint label={S.company.chart.zoomFit}>
         <Button
           size="sm"
-          variant="ghost"
+          variant="outline"
           aria-label={`${S.company.chart.zoomFit} · ${percent}%`}
           onClick={() => {
             setViewEpoch((n) => n + 1);
             setView(null);
           }}
-          className="min-w-12 px-1 text-xs tabular-nums text-muted-foreground"
+          className="min-w-14 tabular-nums"
         >
           {percent}%
         </Button>
@@ -515,7 +518,7 @@ export function OrgChartPage() {
       <Hint label={S.company.chart.zoomIn}>
         <Button
           size="icon-sm"
-          variant="ghost"
+          variant="outline"
           aria-label={S.company.chart.zoomIn}
           disabled={current.scale >= ZOOM_MAX}
           onClick={() => zoomStep(1)}
@@ -523,7 +526,7 @@ export function OrgChartPage() {
           <PlusIcon />
         </Button>
       </Hint>
-    </div>
+    </ButtonGroup>
   );
 
   return (
@@ -554,7 +557,9 @@ export function OrgChartPage() {
       {layout.detached.length > 0 && (
         <Alert variant="warning" role="status" className="mb-3">
           <TriangleAlertIcon />
-          <AlertDescription>{S.company.chart.detachedNotice(layout.detached.length)}</AlertDescription>
+          <AlertDescription>
+            {S.company.chart.detachedNotice(layout.detached.length)}
+          </AlertDescription>
         </Alert>
       )}
       {layout.nodes.length === 0 ? (
@@ -567,9 +572,9 @@ export function OrgChartPage() {
         <>
           <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
             <ChartLegend />
-            <span className="text-xs text-muted-foreground">
+            <Badge variant="secondary">
               {S.company.chart.employeeCount(chart.employees.length)}
-            </span>
+            </Badge>
           </div>
           {/* The canvas: a clipping frame that fills the window, and one transformed layer
               inside it. `select-none` because a drag across the cards is a pan, not a

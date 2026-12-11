@@ -1,37 +1,23 @@
 /**
- * One employee card on the org chart, plus the state-dot legend shown beside the chart.
+ * One employee card on the org chart, plus the state legend shown beside the chart.
  *
- * The face carries no primary action: it is a plain card that reads, and the personnel menu —
- * opening the desk session and every personnel action — is the one thing it can do. A
- * whole-card link would promise one of those many actions and steal the click from the rest.
- * Three rows: avatar with the name and title; the live state dot and its label, the workspace
- * tail, this period's spend against the budget; a thin ratio bar. The CEO's card carries no mark of
- * its own: the CEO is the tree's root, and an organization is created with the CEO titled "CEO".
- * The state the dot draws is passed in rather than read off the employee: the chart is a
- * snapshot re-read on organization events, and no event says a run ended (org-sessions.ts,
+ * The card is the kit's EntityCard: the employee's avatar as its lead, the name and title, a
+ * MetaLine of facts — the live state (a kit Status dot), this period's spend against the budget
+ * (a warning mark from 80%, an error past it) and the workspace tail — and one kebab in
+ * EntityCardActions. The face carries no primary action: the personnel menu — opening the desk
+ * session and every personnel action — is the one thing it can do, so the title is no link. The
+ * state the dot draws is passed in rather than read off the employee: the chart is a snapshot
+ * re-read on organization events, and no event says a run ended (org-sessions.ts,
  * liveEmployeeStates).
- * Every status colour is a tone picked by meaning; running and on-desk share emerald and
- * are told apart by motion (the running dot pulses) and by their labels.
  *
- * An entry whose Agent was deleted says so where the workspace would be — 「Agent 已删除」
- * beside the invalid glyph, since the workspace means nothing without an Agent to work in it —
- * and its menu leaves out whatever needs the Agent (org-chart-page.tsx).
+ * An entry whose Agent was deleted says so where the workspace would be, and its menu leaves out
+ * whatever needs the Agent (org-chart-page.tsx). A flagged card (invalid, deleted Agent, or off
+ * the reporting line) wears a destructive ring.
  *
- * Two ways into that one menu, both the same rows: the kebab in the top-right corner (the only
- * focusable thing on the card, the pointer's discoverable route and the keyboard's — a kit
- * DropdownMenu), and a secondary click anywhere on the card (a kit ContextMenu, hung off the
- * pointer). The kit's menus bring the dismiss stack, focus handling and viewport clamping.
- *
- * The card sits on a pan/zoom canvas (org-chart-page.tsx), which is why the kebab names its
- * own cursor: the canvas wears `grab` over the whole surface, the card included — pressing
- * the inert face drags the canvas — and the one control on it has to say it is not that. A
- * secondary click never starts that pan: the canvas pans on the primary button only.
- *
- * Touch reaches the menu through the kebab, which is drawn on every card rather than revealed
- * on hover: the canvas takes pointer capture on press, so a press-and-hold on the face is a pan.
- *
- * A pan or a zoom moves the card out from under an open menu, so both menus close when
- * `viewEpoch` moves.
+ * Two ways into that one menu, both the same rows: the kebab (a kit DropdownMenu, the keyboard's
+ * and touch's route) and a secondary click anywhere on the card (a kit ContextMenu). The card
+ * sits on a pan/zoom canvas, so the kebab names its own cursor, and both menus close when
+ * `viewEpoch` moves (a pan or zoom carries the card out from under an open menu).
  */
 import { useEffect, useState } from "react";
 
@@ -51,7 +37,18 @@ import {
   DropdownMenuItem,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
-  StatusDot,
+  EntityCard,
+  EntityCardActions,
+  EntityCardContent,
+  EntityCardDescription,
+  EntityCardFooter,
+  EntityCardMedia,
+  EntityCardTitle,
+  MetaLine,
+  MetaLineItem,
+  Status,
+  StatusIcon,
+  cn,
 } from "@prismshadow/penguin-kit";
 import { FolderIcon, MoreHorizontalIcon, type LucideIcon } from "lucide-react";
 
@@ -59,7 +56,7 @@ import { S, formatMoney, formatPercent, type Currency } from "@prismshadow/pengu
 
 import { EmployeeAvatar } from "./employee-avatar";
 import { budgetTone } from "./finance-tree";
-import { BUDGET_FILL, BUDGET_INK, Hint, InvalidIcon } from "./shared";
+import { Hint, InvalidIcon } from "./shared";
 import { CHART_NODE_H, CHART_NODE_W, workspaceTail } from "./org-chart-tree";
 
 /** The legend's order: the states a reader is most likely to be looking for first. */
@@ -75,26 +72,21 @@ const DOT_STATUS = {
   paused: "warning",
 } as const satisfies Record<OrgEmployeeState, string>;
 
-/** A state dot with its label beside it. */
+/** A state dot with its label beside it: the kit's Status. */
 export function ChartStateDot({ state }: { state: OrgEmployeeState }) {
-  const label = S.company.employeeStates[state] ?? state;
   return (
-    <span className="inline-flex shrink-0 items-center gap-1.5">
-      <StatusDot aria-hidden status={DOT_STATUS[state]} />
-      <span>{label}</span>
-    </span>
+    <Status variant="dot" status={DOT_STATUS[state]}>
+      {S.company.employeeStates[state] ?? state}
+    </Status>
   );
 }
 
 /** What the dots mean, beside the chart: one dot and its word per state. */
 export function ChartLegend() {
   return (
-    <ul
-      aria-label={S.company.chart.legend}
-      className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground"
-    >
+    <ul aria-label={S.company.chart.legend} className="flex flex-wrap items-center gap-x-4 gap-y-1">
       {LEGEND_STATES.map((state) => (
-        <li key={state}>
+        <li key={state} className="flex">
           <ChartStateDot state={state} />
         </li>
       ))}
@@ -190,8 +182,6 @@ export function ChartCard({
   const spendTitle = `${S.company.chart.spend}: ${spend} · ${
     employee.spend.ratio === undefined ? S.company.noBudget : formatPercent(employee.spend.ratio)
   }`;
-  const fill =
-    employee.spend.ratio === undefined ? 0 : Math.min(100, Math.max(0, employee.spend.ratio * 100));
   const missing = employee.agentMissing === true;
   const flagged = employee.invalid !== undefined || detached;
   // The server's sentence is English and names the id; a deleted Agent is said in the reader's
@@ -199,78 +189,63 @@ export function ChartCard({
   const flag = missing
     ? S.company.chart.agentMissing
     : (employee.invalid ?? (detached ? S.company.chart.detached : undefined));
-  const hint =
-    flag !== undefined ? `${employee.name} · ${flag}` : `${employee.name} · ${employee.title}`;
   const menuLabel = `${employee.name} · ${S.company.chart.nodeMenu}`;
+  const warned = tone === "attention" || tone === "danger";
   return (
     <div
-      className="group absolute"
+      className="absolute"
       style={{ left: x, top: y, width: CHART_NODE_W, height: CHART_NODE_H }}
     >
       {/* Secondary click opens the card's menu at the pointer; the native menu is suppressed on
-          the card only, so the rest of the app keeps the browser's own. The hint carries what
-          the two truncating lines may have cut, and why a flagged card is flagged — nothing
-          else: the face has no click of its own, so it must not promise one either. */}
+          the card only, so the rest of the app keeps the browser's own. */}
       <ContextMenu open={contextOpen} onOpenChange={setContextOpen}>
-        <Hint label={hint}>
-          <ContextMenuTrigger
-            className={`absolute inset-0 flex flex-col rounded-xl bg-card px-3 py-2.5 text-card-foreground ring-1 ${
-              flagged ? "ring-destructive/50" : "ring-foreground/10"
-            }`}
-          >
-            <span className="flex items-center gap-2 pe-6">
-              <EmployeeAvatar id={employee.agentId} size={28} className="shrink-0 rounded-md" />
-              <span className="min-w-0 flex-1">
-                <span className="block truncate text-sm leading-4 font-semibold">
-                  {employee.name}
-                </span>
-                <span className="block truncate text-xs leading-4 text-muted-foreground">
-                  {employee.title}
-                </span>
-              </span>
-            </span>
-            <span className="mt-2 flex items-center gap-1.5 text-xs leading-4 text-muted-foreground">
+        <ContextMenuTrigger
+          render={
+            <EntityCard
+              aria-label={employee.name}
+              className={cn(
+                "absolute inset-0 gap-x-3 gap-y-2 p-3",
+                flagged && "ring-destructive/50",
+              )}
+            />
+          }
+        >
+          <EntityCardMedia className="size-8 bg-transparent">
+            <EmployeeAvatar id={employee.agentId} size={32} />
+          </EntityCardMedia>
+          <EntityCardContent className="pe-6">
+            <EntityCardTitle>{employee.name}</EntityCardTitle>
+            <EntityCardDescription className="line-clamp-1">{employee.title}</EntityCardDescription>
+          </EntityCardContent>
+          <EntityCardFooter className="mt-0 w-full">
+            <MetaLine className="w-full text-xs">
               {/* No Agent, no run state: a dot would claim one. */}
-              {!missing && <ChartStateDot state={state} />}
-              <Hint label={flag ?? employee.resolvedWorkspace ?? employee.workspace}>
-                <span className={`flex min-w-0 flex-1 items-center gap-1${missing ? "" : " font-mono"}`}>
-                  {flag !== undefined ? (
-                    <InvalidIcon aria-hidden className="size-3 shrink-0 text-destructive" />
-                  ) : (
-                    <FolderIcon aria-hidden className="size-3 shrink-0" />
-                  )}
-                  <span className="truncate">
-                    {missing ? S.company.chart.agentMissing : workspaceTail(employee.workspace)}
-                  </span>
-                </span>
-              </Hint>
+              {!missing && (
+                <MetaLineItem>
+                  <ChartStateDot state={state} />
+                </MetaLineItem>
+              )}
               <Hint label={spendTitle}>
-                <span
-                  className={`shrink-0 tabular-nums ${
-                    tone === "attention" || tone === "danger"
-                      ? `font-medium ${BUDGET_INK[tone]}`
-                      : "text-foreground"
-                  }`}
-                >
+                <MetaLineItem className={cn("tabular-nums", warned && "text-foreground")}>
+                  {warned && <StatusIcon status={tone === "danger" ? "error" : "warning"} />}
                   {spend}
-                </span>
+                </MetaLineItem>
               </Hint>
-            </span>
-            {/* The ratio bar in the budget's tone; an empty track without a budget. */}
-            <span className="mt-1.5 block h-[3px] w-full overflow-hidden rounded-full bg-muted" aria-hidden>
-              <span
-                className={`block h-full rounded-full ${BUDGET_FILL[tone]}`}
-                style={{ width: `${fill}%` }}
-              />
-            </span>
-          </ContextMenuTrigger>
-        </Hint>
+              <Hint label={flag ?? employee.resolvedWorkspace ?? employee.workspace}>
+                <MetaLineItem className={cn(flag !== undefined ? "text-destructive" : "font-mono")}>
+                  {flag !== undefined ? <InvalidIcon aria-hidden /> : <FolderIcon aria-hidden />}
+                  {flag ?? workspaceTail(employee.workspace)}
+                </MetaLineItem>
+              </Hint>
+            </MetaLine>
+          </EntityCardFooter>
+        </ContextMenuTrigger>
         <ContextMenuContent className="w-52">
           <MenuRows rows={menu} context />
         </ContextMenuContent>
       </ContextMenu>
       {/* The personnel menu's own trigger: the pointer's discoverable route and the keyboard's. */}
-      <div className="absolute end-1.5 top-1.5">
+      <EntityCardActions className="absolute end-2 top-2">
         <DropdownMenu open={menuOpen} onOpenChange={setMenuOpen}>
           <Hint label={S.company.chart.nodeMenu}>
             <DropdownMenuTrigger
@@ -279,9 +254,7 @@ export function ChartCard({
                   variant="ghost"
                   size="icon-xs"
                   aria-label={menuLabel}
-                  className={`cursor-pointer text-muted-foreground group-hover:opacity-100 focus-visible:opacity-100 ${
-                    menuOpen ? "opacity-100" : "opacity-70"
-                  }`}
+                  className="cursor-pointer text-muted-foreground"
                 />
               }
             >
@@ -292,7 +265,7 @@ export function ChartCard({
             <MenuRows rows={menu} context={false} />
           </DropdownMenuContent>
         </DropdownMenu>
-      </div>
+      </EntityCardActions>
     </div>
   );
 }

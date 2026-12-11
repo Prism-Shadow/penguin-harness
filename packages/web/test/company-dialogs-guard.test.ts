@@ -627,11 +627,11 @@ describe("hiring", () => {
       (r) => r.textContent?.trim() === en.company.chart.hireExisting,
     );
     await click(existing!);
-    // The Agent field's listbox, opened from its trigger (the kit Select's combobox, which
-    // shows the picked Agent) once the list has landed.
+    // The Agent field is the kit's Combobox: its input shows the picked Agent once the list
+    // has landed, and a click opens its listbox.
     const agentField = () =>
-      [...document.querySelectorAll('[role="combobox"]')].find((b) =>
-        b.textContent?.includes("Scout (scout)"),
+      [...document.querySelectorAll<HTMLInputElement>('input[role="combobox"]')].find(
+        (b) => b.value === "Scout (scout)",
       );
     await waitFor(() => agentField() !== undefined);
     await click(agentField()!);

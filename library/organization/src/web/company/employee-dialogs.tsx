@@ -37,8 +37,15 @@ import {
   AlertDialogMedia,
   AlertDialogTitle,
   Button,
+  Combobox,
+  ComboboxContent,
+  ComboboxEmpty,
+  ComboboxInput,
+  ComboboxItem,
+  ComboboxList,
   Dialog,
   DialogContent,
+  DialogDescription,
   DialogFooter,
   DialogHeader,
   DialogTitle,
@@ -47,14 +54,13 @@ import {
   FieldError,
   FieldGroup,
   FieldLabel,
+  FieldLegend,
+  FieldSeparator,
+  FieldSet,
   Input,
   Popover,
   PopoverContent,
   PopoverTrigger,
-  Section,
-  SectionContent,
-  SectionHeader,
-  SectionTitle,
   Segmented,
   SegmentedItem,
   Select,
@@ -105,7 +111,7 @@ import { StdioDisclosure, stdioServers } from "@prismshadow/penguin-library-plug
 
 import { useCompany } from "./company-state";
 
-import { InfoFieldLabel, MoneyPerMonthInput } from "./shared";
+import { MoneyPerMonthInput } from "./shared";
 import { fromStoredUsd, isBudgetText, toStoredUsd } from "./budget-input";
 import { deskRenewPlan } from "./desk-renew";
 import { EmployeeAvatar } from "./employee-avatar";
@@ -114,12 +120,7 @@ import { managerCandidates } from "./org-chart-tree";
 /** The plugins a new employee starts with: the organization procedures and the development skills. */
 const DEFAULT_EMPLOYEE_PLUGINS = ["agent-company", "agent-development"];
 
-/** The "what it is now" line at the top of an edit dialog. */
-function CurrentValue({ value }: { value: string }) {
-  return <p className="text-xs text-muted-foreground">{S.company.chart.currentValue(value)}</p>;
-}
-
-/** A field's title: its "?" beside it when it has one, the required mark after the text. */
+/** A field's title: the kit's FieldLabel, its "?" (`info`) beside it, the required mark after the text. */
 function TitleOf({
   label,
   info,
@@ -129,20 +130,13 @@ function TitleOf({
   label: string;
   info?: ReactNode;
   required?: boolean;
-  htmlFor: string;
+  htmlFor?: string;
 }) {
-  if (info !== undefined) {
-    return (
-      <InfoFieldLabel
-        label={label}
-        info={info}
-        htmlFor={htmlFor}
-        {...(required ? { required } : {})}
-      />
-    );
-  }
   return (
-    <FieldLabel htmlFor={htmlFor}>
+    <FieldLabel
+      {...(htmlFor !== undefined ? { htmlFor } : {})}
+      {...(info !== undefined ? { info, infoSubject: label } : {})}
+    >
       {label}
       {required && (
         <span aria-hidden className="text-destructive">
@@ -273,6 +267,60 @@ function SelectField({
   );
 }
 
+/** An Agent of the Project to hire as it is: the kit's Combobox, typed into to find one. */
+interface AgentChoice {
+  value: string;
+  label: string;
+}
+
+function AgentField({
+  choices,
+  value,
+  onChange,
+}: {
+  choices: readonly AgentChoice[];
+  value: string;
+  onChange: (agentId: string) => void;
+}) {
+  const id = useId();
+  const none = choices.length === 0;
+  return (
+    <Field>
+      <TitleOf
+        label={S.company.chart.agent}
+        info={S.company.chart.agentHint}
+        required
+        htmlFor={id}
+      />
+      <Combobox
+        items={choices}
+        value={choices.find((c) => c.value === value) ?? null}
+        onValueChange={(next: AgentChoice | null) => {
+          if (next !== null) onChange(next.value);
+        }}
+        disabled={none}
+      >
+        <ComboboxInput
+          id={id}
+          className="w-full"
+          disabled={none}
+          placeholder={none ? S.company.chart.noAgentsLeft : S.company.chart.agentSearch}
+        />
+        <ComboboxContent>
+          <ComboboxEmpty>{S.company.chart.agentNoMatch}</ComboboxEmpty>
+          <ComboboxList>
+            {(item: AgentChoice) => (
+              <ComboboxItem key={item.value} value={item}>
+                {item.label}
+              </ComboboxItem>
+            )}
+          </ComboboxList>
+        </ComboboxContent>
+      </Combobox>
+    </Field>
+  );
+}
+
 /**
  * The form dialog every personnel edit is: the kit's Dialog, whose Esc, scrim and corner close
  * all go through the guarded close (which asks first when something typed would be lost), with
@@ -281,6 +329,7 @@ function SelectField({
 function FormDialog({
   open = true,
   title,
+  description,
   onRequestClose,
   action,
   actionDisabled,
@@ -291,6 +340,8 @@ function FormDialog({
 }: {
   open?: boolean;
   title: string;
+  /** The line under the title: what the value is now, in an edit. */
+  description?: ReactNode;
   onRequestClose: () => void;
   action: string;
   actionDisabled: boolean;
@@ -309,6 +360,7 @@ function FormDialog({
       <DialogContent className={wide ? "sm:max-w-lg" : "sm:max-w-md"}>
         <DialogHeader>
           <DialogTitle>{title}</DialogTitle>
+          {description !== undefined && <DialogDescription>{description}</DialogDescription>}
         </DialogHeader>
         {children}
         <DialogFooter>
@@ -524,172 +576,157 @@ function HireForm({
         busy={busy}
         wide
       >
-        <div className="space-y-6">
-          <Section>
-            <SectionHeader>
-              <SectionTitle render={<h3 />}>{S.company.chart.hireAgentSection}</SectionTitle>
-            </SectionHeader>
-            <SectionContent>
-              <FieldGroup className="gap-4">
-                <Field>
-                  <FieldLabel>{S.company.chart.hireSource}</FieldLabel>
-                  <Segmented
-                    aria-label={S.company.chart.hireSource}
-                    value={source}
-                    onValueChange={(next) =>
-                      // Turning to an existing Agent picks the first one still free, so the
-                      // field never shows a choice the form does not hold.
-                      form.patch(
-                        next === "existing" && !candidates.some((a) => a.agentId === agentId)
-                          ? { source: "existing", agentId: candidates[0]?.agentId ?? "" }
-                          : { source: next as HireDraft["source"] },
-                      )
-                    }
-                    className="w-full"
-                  >
-                    <SegmentedItem value="existing">{S.company.chart.hireExisting}</SegmentedItem>
-                    <SegmentedItem value="new">{S.company.chart.hireNew}</SegmentedItem>
-                  </Segmented>
-                </Field>
-                {source === "existing" ? (
-                  <SelectField
-                    label={S.company.chart.agent}
-                    info={S.company.chart.agentHint}
+        <FieldGroup>
+          <FieldSet>
+            <FieldLegend>{S.company.chart.hireAgentSection}</FieldLegend>
+            <FieldGroup className="gap-4">
+              <Field>
+                <FieldLabel>{S.company.chart.hireSource}</FieldLabel>
+                <Segmented
+                  aria-label={S.company.chart.hireSource}
+                  value={source}
+                  onValueChange={(next) =>
+                    // Turning to an existing Agent picks the first one still free, so the
+                    // field never shows a choice the form does not hold.
+                    form.patch(
+                      next === "existing" && !candidates.some((a) => a.agentId === agentId)
+                        ? { source: "existing", agentId: candidates[0]?.agentId ?? "" }
+                        : { source: next as HireDraft["source"] },
+                    )
+                  }
+                  className="w-full"
+                >
+                  <SegmentedItem value="existing">{S.company.chart.hireExisting}</SegmentedItem>
+                  <SegmentedItem value="new">{S.company.chart.hireNew}</SegmentedItem>
+                </Segmented>
+              </Field>
+              {source === "existing" ? (
+                <AgentField
+                  choices={candidates.map((a) => ({
+                    value: a.agentId,
+                    label: `${agentDisplayName(a)} (${a.agentId})`,
+                  }))}
+                  value={agentId}
+                  onChange={(next) => form.patch({ agentId: next })}
+                />
+              ) : (
+                <>
+                  <TextField
+                    label={S.company.chart.agentId}
                     required
-                    value={agentId}
-                    disabled={candidates.length === 0}
-                    items={
-                      candidates.length === 0
-                        ? [{ value: "", label: S.company.chart.noAgentsLeft }]
-                        : candidates.map((a) => ({
-                            value: a.agentId,
-                            label: `${agentDisplayName(a)} (${a.agentId})`,
-                          }))
-                    }
-                    onChange={(next) => form.patch({ agentId: next })}
+                    mono
+                    value={newId}
+                    description={S.company.chart.agentIdHint}
+                    {...(idBroken ? { error: S.company.chart.agentIdHint } : {})}
+                    onChange={(next) => form.patch({ newId: next })}
                   />
-                ) : (
-                  <>
-                    <TextField
-                      label={S.company.chart.agentId}
-                      required
-                      mono
-                      value={newId}
-                      description={S.company.chart.agentIdHint}
-                      {...(idBroken ? { error: S.company.chart.agentIdHint } : {})}
-                      onChange={(next) => form.patch({ newId: next })}
-                    />
-                    <TextField
-                      label={S.company.chart.agentName}
-                      value={newName}
-                      info={S.company.chart.agentNameHint}
-                      onChange={(next) => form.patch({ newName: next })}
-                    />
-                    <TextField
-                      label={S.company.chart.agentDescription}
-                      rows={2}
-                      value={newDescription}
-                      onChange={(next) => form.patch({ newDescription: next })}
-                    />
-                    <Field>
-                      <InfoFieldLabel
-                        label={S.company.chart.plugins}
-                        info={S.company.chart.pluginsHint}
-                      />
-                      <Popover open={pluginsOpen} onOpenChange={setPluginsOpen}>
-                        <PopoverTrigger
-                          render={
-                            <Button
-                              variant="outline"
-                              aria-label={S.company.chart.plugins}
-                              disabled={busy}
-                              className="w-full justify-between font-normal"
-                            />
-                          }
-                        >
-                          <span
-                            className={`min-w-0 truncate ${plugins.length === 0 ? "text-muted-foreground" : ""}`}
-                          >
-                            {plugins.length === 0
-                              ? S.company.chart.pluginsPlaceholder
-                              : S.company.chart.pluginsPicked(plugins.length)}
-                          </span>
-                          <ChevronDownIcon className="text-muted-foreground" />
-                        </PopoverTrigger>
-                        <PopoverContent align="start" className="w-[26rem] max-w-(--available-width) p-1">
-                          <SkillPickList
-                            skills={library ?? []}
-                            selected={plugins}
-                            onToggle={(name) =>
-                              form.patch({ plugins: toggleSkillName(plugins, name) })
-                            }
-                            onSelectAll={(names) =>
-                              form.patch({ plugins: addSkillNames(plugins, names) })
-                            }
-                            onSelectNone={(names) =>
-                              form.patch({ plugins: removeSkillNames(plugins, names) })
-                            }
-                            emptyHint={
-                              library === null ? S.common.loading : S.company.chart.pluginsEmpty
-                            }
-                            searchPlaceholder={S.plugins.searchPlaceholder}
+                  <TextField
+                    label={S.company.chart.agentName}
+                    value={newName}
+                    info={S.company.chart.agentNameHint}
+                    onChange={(next) => form.patch({ newName: next })}
+                  />
+                  <TextField
+                    label={S.company.chart.agentDescription}
+                    rows={2}
+                    value={newDescription}
+                    onChange={(next) => form.patch({ newDescription: next })}
+                  />
+                  <Field>
+                    <TitleOf label={S.company.chart.plugins} info={S.company.chart.pluginsHint} />
+                    <Popover open={pluginsOpen} onOpenChange={setPluginsOpen}>
+                      <PopoverTrigger
+                        render={
+                          <Button
+                            variant="outline"
+                            aria-label={S.company.chart.plugins}
+                            disabled={busy}
+                            className="w-full justify-between font-normal"
                           />
-                        </PopoverContent>
-                      </Popover>
-                    </Field>
-                  </>
-                )}
-              </FieldGroup>
-            </SectionContent>
-          </Section>
-          <Section>
-            <SectionHeader>
-              <SectionTitle render={<h3 />}>{S.company.chart.hirePositionSection}</SectionTitle>
-            </SectionHeader>
-            <SectionContent>
-              <FieldGroup className="gap-4">
-                <TextField
-                  label={S.company.chart.employeeName}
-                  value={employeeName}
-                  maxLength={64}
-                  description={S.company.chart.employeeNameHireHint}
-                  onChange={(next) => form.patch({ employeeName: next })}
-                />
-                <TextField
-                  label={S.company.chart.employeeTitle}
-                  required
-                  value={title}
-                  placeholder={S.company.chart.employeeTitlePlaceholder}
-                  onChange={(next) => form.patch({ title: next })}
-                />
-                <TextField
-                  label={S.company.chart.duties}
-                  rows={2}
-                  value={duties}
-                  info={S.company.chart.dutiesHint}
-                  onChange={(next) => form.patch({ duties: next })}
-                />
-                <TextField
-                  label={S.company.chart.workspace}
-                  mono
-                  value={workspace}
-                  description={S.company.chart.workspaceHint}
-                  placeholder={hireAgentId}
-                  onChange={(next) => form.patch({ workspace: next })}
-                />
-                <MoneyPerMonthInput
-                  label={S.company.chart.budget}
-                  currency={currency}
-                  value={budget}
-                  placeholder={S.company.noBudget}
-                  info={S.company.chart.budgetHint}
-                  {...(budgetBroken ? { error: S.company.chart.budgetHint } : {})}
-                  onChange={(text) => form.patch({ budget: text })}
-                />
-              </FieldGroup>
-            </SectionContent>
-          </Section>
-        </div>
+                        }
+                      >
+                        <span
+                          className={`min-w-0 truncate ${plugins.length === 0 ? "text-muted-foreground" : ""}`}
+                        >
+                          {plugins.length === 0
+                            ? S.company.chart.pluginsPlaceholder
+                            : S.company.chart.pluginsPicked(plugins.length)}
+                        </span>
+                        <ChevronDownIcon className="text-muted-foreground" />
+                      </PopoverTrigger>
+                      <PopoverContent
+                        align="start"
+                        className="w-[26rem] max-w-(--available-width) p-1"
+                      >
+                        <SkillPickList
+                          skills={library ?? []}
+                          selected={plugins}
+                          onToggle={(name) =>
+                            form.patch({ plugins: toggleSkillName(plugins, name) })
+                          }
+                          onSelectAll={(names) =>
+                            form.patch({ plugins: addSkillNames(plugins, names) })
+                          }
+                          onSelectNone={(names) =>
+                            form.patch({ plugins: removeSkillNames(plugins, names) })
+                          }
+                          emptyHint={
+                            library === null ? S.common.loading : S.company.chart.pluginsEmpty
+                          }
+                          searchPlaceholder={S.plugins.searchPlaceholder}
+                        />
+                      </PopoverContent>
+                    </Popover>
+                  </Field>
+                </>
+              )}
+            </FieldGroup>
+          </FieldSet>
+          <FieldSeparator />
+          <FieldSet>
+            <FieldLegend>{S.company.chart.hirePositionSection}</FieldLegend>
+            <FieldGroup className="gap-4">
+              <TextField
+                label={S.company.chart.employeeName}
+                value={employeeName}
+                maxLength={64}
+                description={S.company.chart.employeeNameHireHint}
+                onChange={(next) => form.patch({ employeeName: next })}
+              />
+              <TextField
+                label={S.company.chart.employeeTitle}
+                required
+                value={title}
+                placeholder={S.company.chart.employeeTitlePlaceholder}
+                onChange={(next) => form.patch({ title: next })}
+              />
+              <TextField
+                label={S.company.chart.duties}
+                rows={2}
+                value={duties}
+                info={S.company.chart.dutiesHint}
+                onChange={(next) => form.patch({ duties: next })}
+              />
+              <TextField
+                label={S.company.chart.workspace}
+                mono
+                value={workspace}
+                description={S.company.chart.workspaceHint}
+                placeholder={hireAgentId}
+                onChange={(next) => form.patch({ workspace: next })}
+              />
+              <MoneyPerMonthInput
+                label={S.company.chart.budget}
+                currency={currency}
+                value={budget}
+                placeholder={S.company.noBudget}
+                info={S.company.chart.budgetHint}
+                {...(budgetBroken ? { error: S.company.chart.budgetHint } : {})}
+                onChange={(text) => form.patch({ budget: text })}
+              />
+            </FieldGroup>
+          </FieldSet>
+        </FieldGroup>
       </FormDialog>
       {/* Only a new Agent whose picked plugin brings a stdio MCP server asks before the hire: that
           server runs a command on this server whenever a session of the Agent starts, said here
@@ -880,6 +917,21 @@ export function EmployeeEditDialog({
     <FormDialog
       open={edit !== null}
       title={title}
+      description={S.company.chart.currentValue(
+        edit === "budget"
+          ? employee.budget === undefined
+            ? S.company.noBudget
+            : formatMoney(employee.budget, currency)
+          : edit === "reportsTo"
+            ? employee.reportsTo === null
+              ? "—"
+              : managerName(employee.reportsTo)
+            : levels === null
+              ? "…"
+              : levels.own === ""
+                ? S.company.chart.thinkingLevelDefault(levelName(levels.effective))
+                : levelName(levels.own),
+      )}
       onRequestClose={requestClose}
       action={S.common.save}
       actionDisabled={busy || reading || !dirty || problem !== undefined}
@@ -887,12 +939,7 @@ export function EmployeeEditDialog({
       busy={busy}
     >
       {edit === "budget" && (
-        <div className="space-y-3">
-          <CurrentValue
-            value={
-              employee.budget === undefined ? S.company.noBudget : formatMoney(employee.budget, currency)
-            }
-          />
+        <FieldGroup className="gap-3">
           <MoneyPerMonthInput
             label={S.company.chart.budget}
             currency={currency}
@@ -913,39 +960,25 @@ export function EmployeeEditDialog({
               {S.company.chart.clearBudget}
             </Button>
           </div>
-        </div>
+        </FieldGroup>
       )}
       {edit === "reportsTo" && (
-        <div className="space-y-3">
-          <CurrentValue
-            value={employee.reportsTo === null ? "—" : managerName(employee.reportsTo)}
-          />
-          <SelectField
-            label={S.company.chart.manager}
-            info={S.company.chart.reportsToHint}
-            required
-            value={value}
-            items={managers.map((m) => ({ value: m.agentId, label: `${m.name} · ${m.title}` }))}
-            {...(shownProblem !== undefined
-              ? { error: shownProblem }
-              : managers.length === 0
-                ? { error: S.company.chart.reportsToCycle }
-                : {})}
-            onChange={setValue}
-          />
-        </div>
+        <SelectField
+          label={S.company.chart.manager}
+          info={S.company.chart.reportsToHint}
+          required
+          value={value}
+          items={managers.map((m) => ({ value: m.agentId, label: `${m.name} · ${m.title}` }))}
+          {...(shownProblem !== undefined
+            ? { error: shownProblem }
+            : managers.length === 0
+              ? { error: S.company.chart.reportsToCycle }
+              : {})}
+          onChange={setValue}
+        />
       )}
       {edit === "thinkingLevel" && (
-        <div className="space-y-3">
-          <CurrentValue
-            value={
-              levels === null
-                ? "…"
-                : levels.own === ""
-                  ? S.company.chart.thinkingLevelDefault(levelName(levels.effective))
-                  : levelName(levels.own)
-            }
-          />
+        <FieldGroup className="gap-3">
           <SelectField
             label={S.chat.thinkingLevel}
             info={S.company.chart.thinkingLevelInfo}
@@ -958,11 +991,11 @@ export function EmployeeEditDialog({
             onChange={setValue}
           />
           {levels !== null && levels.pinned !== "" && (
-            <p className="text-xs text-muted-foreground">
+            <FieldDescription>
               {S.company.chart.thinkingLevelPinned(levelName(levels.pinned))}
-            </p>
+            </FieldDescription>
           )}
-        </div>
+        </FieldGroup>
       )}
     </FormDialog>
   );
@@ -1045,7 +1078,7 @@ function EmployeeProfileForm({
       onAction={save}
       busy={busy}
     >
-      <div className="space-y-4">
+      <FieldGroup className="gap-4">
         <div className="flex items-center gap-3">
           <EmployeeAvatar id={employee.agentId} size={48} className="rounded-lg" />
           <AvatarPicker
@@ -1071,7 +1104,7 @@ function EmployeeProfileForm({
             setError(undefined);
           }}
         />
-      </div>
+      </FieldGroup>
     </FormDialog>
   );
 }

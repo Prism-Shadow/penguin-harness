@@ -6424,6 +6424,8 @@ export const zh = {
       agent: "Agent",
       pickAgent: "选择 Agent…",
       noAgentsLeft: "本 Project 没有可招募的 Agent",
+      agentSearch: "搜索 Agent",
+      agentNoMatch: "没有匹配的 Agent",
       agentId: "Agent id",
       agentIdHint: "2~64 位：小写字母开头，仅小写字母、数字与下划线",
       agentName: "名称",
