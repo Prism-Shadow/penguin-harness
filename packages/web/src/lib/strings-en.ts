@@ -83,6 +83,8 @@ export const en: Strings = {
   },
 
   nav: {
+    /** What stands in place of a route that crashed outside its page's own boundary. */
+    routeCrashed: "This page could not be shown",
     chat: "Chat",
     newChat: "New chat",
     agents: "Agents",
@@ -969,6 +971,12 @@ export const en: Strings = {
       removed: (name: string) => `Removed ${name}.`,
     },
     colorMode: "Mode",
+    /** Appearance page: the headings its settings are grouped under. */
+    appearanceGroups: {
+      look: "Theme and color",
+      text: "Text",
+      chat: "Chat and terminal",
+    },
     colorModeInfo: "Light or dark look of the app.",
     themeLight: "Light",
     themeDark: "Dark",
@@ -2073,6 +2081,10 @@ export const en: Strings = {
     tabPlugins: "Plugins",
     tabVault: "Vault",
     tabSchedules: "Schedules",
+    /** The Schedules tab's list: a task's on/off switch and row menu, named with the task, and its last run. */
+    scheduleSwitch: (name: string): string => `Run ${name} on schedule`,
+    scheduleRowActions: (name: string): string => `More actions for ${name}`,
+    scheduleLastFired: (when: string): string => `Last fired ${when}`,
     tabApi: "API",
     stateDir: "State path",
     copyStateDir: "Copy State path",
@@ -2253,6 +2265,8 @@ export const en: Strings = {
     deleteConfirmOnMachine: (name: string, machine: string): string =>
       `Delete agent "${name}" on ${machine}? Its directory there (including all Traces) will be removed recursively and cannot be recovered.`,
     deleteAgent: "Delete agent",
+    /** A list row's menu of its other actions (settings, usage, export, delete). */
+    actionsFor: (name: string) => `More actions for ${name}`,
     builtinUndeletable: "Built-in agents cannot be deleted",
     systemName: "System",
     systemDescription: "Owns the Models, Plugins, Machines and Cost Center apps.",
@@ -2262,7 +2276,6 @@ export const en: Strings = {
     systemAppsDesc:
       "The system apps this agent owns. They come with the platform and open from the App Center.",
     systemAppsEmpty: "No system apps yet.",
-    systemAppTag: "System app",
     systemInventoryHint: "Installed components on the system Agent are read-only.",
     pluginCountUnknown: "Plugin count unavailable from this server",
     systemAppCount: (n: number) => `${n} ${n === 1 ? "system app" : "system apps"}`,
@@ -2442,6 +2455,8 @@ export const en: Strings = {
     apiTryElapsed: "Elapsed",
     apiTryStreamBroken: "The stream ended before data: [DONE].",
     apiTryUnfinished: "The run did not reach its end: its last task_begin was never closed.",
+    apiTryApproval: "Allow this tool call?",
+    apiTryOutput: "Output",
   },
 
   models: {
@@ -2935,6 +2950,8 @@ export const en: Strings = {
       workspace: "Please turn the following into memories in this workspace's memory:",
     },
     view: "View",
+    /** The menu of a memory or file row, or of a group's head, named with what it acts on. */
+    rowActions: (name: string): string => `More actions for ${name}`,
     edit: "Edit",
     editTitle: "Edit memory",
     editWhy:
@@ -3015,6 +3032,10 @@ export const en: Strings = {
     overwriteConfirm: (key: string): string =>
       `"${key}" already exists — saving will overwrite its value, which cannot be recovered.`,
     empty: "No variables configured yet",
+    /** The heading over the variable list. */
+    listTitle: "Variables",
+    /** A variable row's menu, named with its key. */
+    rowActions: (key: string): string => `More actions for ${key}`,
     readOnlyHint: "Members are read-only; only the owner can edit the vault",
     keyHint: "Letters, digits and underscores; must not start with a digit",
     keyInvalid: "Invalid name: only letters, digits and underscores, not starting with a digit",
@@ -3138,6 +3159,17 @@ export const en: Strings = {
     filterPaused: "Paused",
     panelEmpty: "No scheduled tasks in this conversation yet",
     panelNoMatch: "No matching scheduled tasks",
+    /** The panel's "n of total" line while a search or a filter narrows the list. */
+    panelMatchCount: (n: number, total: number): string => `${n} of ${total} scheduled tasks`,
+    /** The no-match line after a search, naming what was searched. */
+    panelNoMatchFor: (query: string): string => `No scheduled tasks match "${query}"`,
+    /** The no-match state's ways out: clear the search, or show every state again. */
+    clearSearch: "Clear search",
+    showAll: "Show all",
+    /** The delete confirmation's line on what is lost. */
+    deleteBody: "Its file is deleted and it won't fire again. This can't be undone.",
+    /** A suggestion row's button: opens the AI dialog with that suggestion's prompt. */
+    useSuggestion: "Use",
     /** The panel's body on the draft page, where no Session exists yet. */
     panelDraftEmpty: "Send the first message, then schedule tasks for this conversation",
     /** Accessible name of a row's overflow menu (edit / delete). */
@@ -3827,7 +3859,7 @@ export const en: Strings = {
       workbenches:
         'Every workbench on this agent. Open one, reload it, look through its versions, export or remove it, or turn it off and keep its data. "Show in the App Center" puts a workbench on the App Center page as an app.',
     },
-    /** The fold's second paragraph for a member: what only the owner can do on that sub-page. */
+    /** The notice a member reads above a sub-page: what only the owner can do there. */
     readOnly: {
       plugins: "Only the Project owner can uninstall a plugin.",
       skills: "Only the Project owner can change Enable skills and the skills prompt.",
@@ -3943,6 +3975,8 @@ export const en: Strings = {
     skillsEmpty: "No skills on this agent yet.",
     hooksEmpty: "No hook packages on this agent yet.",
     workbenchesEmpty: "No workbenches on this agent yet.",
+    /** An import's upload given a file that is not a zip. */
+    importNotZip: "Choose a .zip file.",
   },
 
   /** An agent's hook packages on its Plugins tab's Hooks sub-page (the agents feature's agent-hooks.tsx): the rows, the enable switch, the import modal (chat import / zip upload) and the export. The hook-point chips carry the bare point name (`stop`, `user_prompt`) and need no string. */
@@ -6003,6 +6037,22 @@ Example: Optimize the current app's interface so complete beginners with no tech
     deletedAnswerLost: (orgId: string) =>
       `Organization ${orgId} deleted, though its answer did not arrive; the lists were read again`,
     deleteOrgTypeId: (orgId: string) => `Type ${orgId} to confirm`,
+    /** The delete confirmation's title: a question that names the organization. */
+    deleteOrgTitle: (name: string) => `Delete “${name}”?`,
+    /** The confirmation's list of the Agents the deletion reaches, and what happens to each. */
+    deleteOrgImpact: "Agents this deletion reaches",
+    deleteOrgGone: "Deleted for good",
+    deleteOrgKeptReason: {
+      builtin: "Kept: built in",
+      elsewhere: (orgNames: string) => `Kept: also works for ${orgNames}`,
+      unknown: "Kept: employment unknown",
+    },
+    /** The settings dialog's groups. */
+    settingsSections: {
+      profile: "Organization",
+      runs: "How it runs",
+      lifecycle: "Pause or delete",
+    },
     deleted: (orgId: string) => `Organization ${orgId} deleted`,
     deletedWithAgents: (orgId: string, count: number) =>
       `Organization ${orgId} deleted, with ${count === 1 ? "1 agent" : `${count} agents`}`,
@@ -6158,6 +6208,8 @@ Example: Optimize the current app's interface so complete beginners with no tech
       agent: "Agent",
       pickAgent: "Pick an Agent…",
       noAgentsLeft: "No Agent in this Project is left to hire",
+      agentSearch: "Search Agents",
+      agentNoMatch: "No Agent matches",
       agentId: "Agent id",
       agentIdHint:
         "2–64 characters: a lowercase letter, then lowercase letters, digits or underscores",
@@ -6240,7 +6292,7 @@ Example: Optimize the current app's interface so complete beginners with no tech
       createTitle: "New calendar event",
       editTitle: (name: string): string => `Edit event "${name}"`,
       employee: "Employee",
-      name: "Name",
+      name: "File name",
       nameHint: "The file name (without .toml); fixed once created",
       prompt: "Prompt",
       enabled: "Enabled",

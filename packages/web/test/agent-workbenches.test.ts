@@ -20,7 +20,7 @@
  * - The More menu's sidebar row is checked by default; picking it writes the sidebar setting at
  *   once and nothing of the App Center's, and a refused write puts it back.
  */
-import { rowOf } from "./helpers/agent-plugins";
+import { rowOf, switchNamed } from "./helpers/agent-plugins";
 import { createElement as h } from "react";
 import { afterEach, expect, it } from "vitest";
 import type { WorkbenchInfo } from "@prismshadow/penguin-server/api";
@@ -47,7 +47,7 @@ import {
   hasButton,
   menuItem,
   pressScrim,
-  switchNamed,
+  run,
   unmountAll,
   waitFor,
 } from "./helpers/dom";
@@ -159,7 +159,8 @@ it("offers management, Enable and Open without making visibility changes for a h
     { enabled: true, appCenter: { show: false } },
   );
   const row = rowOf(title);
-  expect(row.querySelectorAll("button")).toHaveLength(4); // Name, Enable, Open, More.
+  // Name, Open, More; the Enable switch is the kit's (a span), checked below.
+  expect(row.querySelectorAll("button")).toHaveLength(3);
   expect(switchNamed(en.workbenches.enableOne(title))).toBeTruthy();
   expect(hasButton(`${en.workbenches.open} ${title}`)).toBe(true);
   expect(hasButton(`${en.workbenches.more} ${title}`)).toBe(true);
@@ -186,10 +187,24 @@ it("shows what the load of a workbench without a page noticed on its row", async
     "ui/old.html is not shown by any page: remove it",
   ];
   await open([], { hints });
-  const notice = [...document.querySelectorAll<HTMLElement>("[data-tooltip]")].find(
+  const notice = [...row().querySelectorAll<HTMLElement>('[data-slot="tooltip-trigger"]')].find(
     (el) => el.textContent === hints[0],
   );
-  expect(notice?.dataset["tooltip"]).toBe(hints.join("\n"));
+  expect(notice).toBeDefined();
+  // Its hint, on hover, holds every one of them.
+  await run(() => {
+    // What a pointer arriving sends: the enter events, then the over and move ones.
+    for (const kind of ["pointerenter", "mouseenter"]) notice!.dispatchEvent(new MouseEvent(kind));
+    for (const kind of ["pointerover", "mouseover", "pointermove", "mousemove"]) {
+      notice!.dispatchEvent(new MouseEvent(kind, { bubbles: true }));
+    }
+  });
+  // The tooltip waits its delay (half a second) before it shows.
+  await run(() => new Promise((resolve) => setTimeout(resolve, 700)));
+  await waitFor(() => document.querySelector('[data-slot="tooltip-content"]') !== null);
+  expect(document.querySelector('[data-slot="tooltip-content"]')?.textContent).toBe(
+    hints.join("\n"),
+  );
 });
 it("offers the error's report and Fix with AI in the More menu while the files do not load", async () => {
   const error = "index.ts(3,1): error TS2304: Cannot find name 'nope'.";

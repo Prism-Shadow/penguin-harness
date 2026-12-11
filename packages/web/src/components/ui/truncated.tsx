@@ -1,6 +1,6 @@
 /**
- * Single-line truncated text: attaches a tooltip (hover to see the full text, the shared
- * panel read from `data-tooltip`) **only when actually truncated**, and only where nothing
+ * Single-line truncated text: attaches a tooltip (the kit's `Tooltip`, hover or focus to see
+ * the full text) **only when actually truncated**, and only where nothing
  * else reveals the tail.
  *
  * The site-wide rule is "don't duplicate a tooltip when the element already shows
@@ -17,7 +17,7 @@
  * `title-scroll-reveal` keyframes) driven by the two custom properties set here:
  * this component only measures and publishes numbers. There are no timers, and
  * the reduced-motion query is one app-wide subscription shared by every row
- * (the UI package's usePrefersReducedMotion), not one per row.
+ * (`usePrefersReducedMotion` below), not one per row.
  *
  * Which of the two discloses the tail is `titleDisclosure` (title-reveal.ts), and
  * they are alternatives: the tooltip covers the text the scroll cannot reach —
@@ -32,10 +32,31 @@
  * command runs long, and reads whole only in monospace with its own line breaks. The same
  * rule decides whether the panel may open: it is held shut while the text fits.
  */
-import { useLayoutEffect, useRef, useState, type CSSProperties } from "react";
+import {
+  useLayoutEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type CSSProperties,
+} from "react";
 
-import { Tooltip, usePrefersReducedMotion } from "@prismshadow/penguin-ui";
+import { Tooltip, TooltipContent, TooltipTrigger, cn } from "@prismshadow/penguin-kit";
 import { revealDistancePx, revealDurationMs, titleDisclosure } from "../../lib/title-reveal";
+
+/** One app-wide subscription to the reduced-motion query, shared by every row. */
+const REDUCED_MOTION = "(prefers-reduced-motion: reduce)";
+function subscribeReducedMotion(onChange: () => void): () => void {
+  if (typeof window === "undefined" || !window.matchMedia) return () => undefined;
+  const query = window.matchMedia(REDUCED_MOTION);
+  query.addEventListener("change", onChange);
+  return () => query.removeEventListener("change", onChange);
+}
+function readReducedMotion(): boolean {
+  return typeof window !== "undefined" && !!window.matchMedia?.(REDUCED_MOTION).matches;
+}
+function usePrefersReducedMotion(): boolean {
+  return useSyncExternalStore(subscribeReducedMotion, readReducedMotion, () => false);
+}
 
 export function Truncated({
   text,
@@ -47,11 +68,11 @@ export function Truncated({
   className?: string;
   /** Scroll the clipped tail into view while a `data-title-reveal` ancestor is hovered / keyboard-focused (sidebar conversation rows). */
   scrollReveal?: boolean;
-  /** Disclose a clipped tail in the styled Tooltip below the text, set as code, instead of a native `title` (a background process's command). */
+  /** Set the tooltip that discloses a clipped tail as code (a background process's command). */
   codeTooltip?: boolean;
 }) {
   const ref = useRef<HTMLSpanElement>(null);
-  /** Measured overflow in px (0 = fits): > 0 drives both the `title` tooltip and the scroll distance. */
+  /** Measured overflow in px (0 = fits): > 0 drives both the tooltip and the scroll distance. */
   const [overflowPx, setOverflowPx] = useState(0);
   const reducedMotion = usePrefersReducedMotion();
 
@@ -59,15 +80,14 @@ export function Truncated({
   // selected state, the font weight changes and content width (scrollWidth) changes
   // with it, but this element is a flex child whose width is constrained by its
   // parent, so clientWidth doesn't move -> ResizeObserver won't fire. Without
-  // re-measuring, this would under-report (should have `title` but doesn't) or
-  // over-report (should remove `title` but keeps it).
+  // re-measuring, this would under-report or over-report the overflow.
   // Measuring while the reveal is mid-scroll is safe: the animation only transforms
   // the inner span, which leaves the outer span's scrollWidth at its layout value.
   useLayoutEffect(() => {
     const el = ref.current;
     if (!el) return;
     // The subpixel tolerance lives in revealDistancePx (title-reveal.ts) so a 1px
-    // rounding artifact produces neither a spurious title nor a 1px scroll.
+    // rounding artifact produces neither a spurious tooltip nor a 1px scroll.
     const measure = () => setOverflowPx(revealDistancePx(el.scrollWidth, el.clientWidth));
     measure();
     if (typeof ResizeObserver === "undefined") return;
@@ -76,10 +96,8 @@ export function Truncated({
     return () => ro.disconnect();
   }, [text, className]);
 
-  // One decision drives all three: the scroll class and its variables are attached
-  // only where the reveal will actually run, so anywhere else the styles.css rules
-  // match nothing and the row renders exactly as it did pre-#309 (native ellipsis
-  // plus the conditional title).
+  // One decision drives both: the scroll class and its variables are attached only where the
+  // reveal will actually run, and the tooltip only where it will not.
   const disclosure = titleDisclosure({
     overflowing: overflowPx > 0,
     scrollReveal,
@@ -88,7 +106,7 @@ export function Truncated({
   const line = (
     <span
       ref={ref}
-      className={`truncate ${className}${disclosure === "scroll" ? " title-scroll" : ""}`}
+      className={cn("truncate", className, disclosure === "scroll" && "title-scroll")}
       {...(disclosure === "scroll"
         ? {
             style: {
@@ -97,12 +115,6 @@ export function Truncated({
             } as CSSProperties,
           }
         : {})}
-      {...(disclosure === "tooltip" && !codeTooltip
-        ? { "data-tooltip": text, "data-tooltip-content": "text" }
-        : {})}
-      // While the tail scrolls into view, the scroll is the disclosure: the app-wide full-text
-      // hint for a cut-off line must not sit over the very text sliding past underneath it.
-      {...(disclosure === "scroll" ? { "data-tooltip-owned": "" } : {})}
     >
       {/* The scroll needs a child the keyframes can turn into an inline-block and
           transform; at rest it renders inline, i.e. exactly like the bare text node
@@ -110,18 +122,17 @@ export function Truncated({
       {scrollReveal ? <span className="title-scroll-text">{text}</span> : text}
     </span>
   );
-  if (!codeTooltip) return line;
-  // The wrapper is what the panel measures and hangs below. It is a flex box, so it needs
-  // min-w-0 to let the line inside shrink and truncate rather than widen its column.
+  if (disclosure !== "tooltip") return line;
+  // The line is cut and nothing else reveals its tail: the tooltip says it whole.
   return (
-    <Tooltip
-      label={text}
-      placement="bottom"
-      content="code"
-      suppressed={disclosure !== "tooltip"}
-      className="min-w-0"
-    >
-      {line}
+    <Tooltip>
+      <TooltipTrigger render={line} />
+      <TooltipContent
+        side="bottom"
+        className={cn("max-w-96 break-words", codeTooltip && "font-mono whitespace-pre-wrap")}
+      >
+        {text}
+      </TooltipContent>
     </Tooltip>
   );
 }

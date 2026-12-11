@@ -30,6 +30,7 @@ import { rememberMachineAgents } from "../src/lib/machine-cache";
 import { PROJECT_ID, agentServer, mountAgentApp, topDialog, whereIs } from "./helpers/agent-app";
 import type { FakeMachine } from "./helpers/agent-app";
 import { button, click, type, unmountAll, waitFor } from "./helpers/dom";
+import { cardMenuButton, pressCardMenu, pressDelete, reasonOf } from "./helpers/agent-card";
 
 const GPU: FakeMachine = {
   machineId: "gpu1",
@@ -43,11 +44,11 @@ const tagOf = (alias: string) => en.chat.machineTag(alias);
 /** The cards on the page, top to bottom. */
 const cards = () => [...document.querySelectorAll<HTMLElement>("[data-agent-card]")];
 
+
 /** What a card is: its name, and the machine tag after it when it has one. */
 function describeCard(card: HTMLElement): string {
-  const title = card.querySelector("div > div")!;
-  const name = title.querySelector("a, span.font-bold, span.text-base")?.textContent ?? "";
-  const tag = [...title.querySelectorAll("span")].find((s) => s.textContent?.startsWith("[SSH:"));
+  const name = card.querySelector("[data-agent-name]")?.textContent ?? "";
+  const tag = [...card.querySelectorAll("span")].find((s) => s.textContent?.startsWith("[SSH:"));
   return tag === undefined ? name : `${name} ${tag.textContent}`;
 }
 
@@ -93,9 +94,7 @@ describe("a machine's Agents on the Agents page", () => {
     await waitFor(() => cards().length === 3);
     const card = cardOf("helper", "gpu-box");
     expect(card.querySelector("a")!.getAttribute("href")).toBe("/agents/helper?machine=gpu1");
-    await click(
-      [...card.querySelectorAll("button")].find((b) => b.textContent === en.common.settings)!,
-    );
+    await pressCardMenu(card, en.common.settings);
     expect(whereIs(router)).toBe("/agents/helper?machine=gpu1");
   });
 
@@ -107,16 +106,14 @@ describe("a machine's Agents on the Agents page", () => {
     const { router } = await openPage([GPU]);
     await waitFor(() => cards().length === 3);
     const card = cardOf("helper", "gpu-box");
-    await click(card.querySelector<HTMLButtonElement>(`button[aria-label="${count}"]`)!);
+    await click(card.querySelector<HTMLElement>(`a[aria-label="${count}"]`)!);
     expect(whereIs(router)).toBe(`/agents/helper?machine=gpu1&tab=${tab}`);
   });
 
   it("deletes a machine's Agent through that machine, after naming it, and keeps this server's", async () => {
     const { server } = await openPage([GPU]);
     await waitFor(() => cards().length === 3);
-    await click(
-      cardOf("helper", "gpu-box").querySelector(`button[aria-label="${en.agent.deleteAgent}"]`)!,
-    );
+    await pressDelete(cardOf("helper", "gpu-box"));
     expect(topDialog().textContent).toContain(en.agent.deleteConfirmOnMachine("helper", "gpu-box"));
     await click(button(en.common.delete));
     await waitFor(() => cards().length === 2);
@@ -138,9 +135,7 @@ describe("a machine's Agents on the Agents page", () => {
           ?.body as SessionsBatchRequest | undefined
       )?.requests.map((r) => r.agentId) ?? [];
     await waitFor(() => lastBatchAsks().includes("trainer"));
-    await click(
-      cardOf("trainer", "gpu-box").querySelector(`button[aria-label="${en.agent.deleteAgent}"]`)!,
-    );
+    await pressDelete(cardOf("trainer", "gpu-box"));
     await click(button(en.common.delete));
     await waitFor(() => !lastBatchAsks().includes("trainer"));
     expect(lastBatchAsks()).toContain("default_agent");
@@ -164,15 +159,15 @@ describe("a machine's Agents on the Agents page", () => {
     // The reason sits beside the tag, named for assistive technology, and on every control.
     expect(card.querySelector(`[role="img"][aria-label="${reason}"]`)).not.toBeNull();
     expect(card.querySelector("a")).toBeNull();
-    for (const name of [en.chat.newSessionMenu, en.common.settings]) {
-      const control = [...card.querySelectorAll("button")].find((b) => b.textContent === name)!;
-      expect(control.disabled).toBe(true);
-      expect(control.getAttribute("data-tooltip") ?? control.getAttribute("title")).toBe(reason);
-    }
-    const remove = card.querySelector<HTMLButtonElement>(
-      `button[aria-label="${en.agent.deleteAgent}"]`,
+    const newChat = [...card.querySelectorAll("button")].find(
+      (b) => b.textContent === en.chat.newSessionMenu,
     )!;
-    expect(remove.disabled).toBe(true);
+    const menu = cardMenuButton(card);
+    // Settings, Export and Delete live in the menu, which is off with the same reason.
+    for (const control of [newChat, menu]) {
+      expect(control.disabled).toBe(true);
+      expect(reasonOf(control)).toBe(reason);
+    }
     expect(server.fetch.requests.filter((r) => r.machine === "lab1")).toEqual([]);
   });
 

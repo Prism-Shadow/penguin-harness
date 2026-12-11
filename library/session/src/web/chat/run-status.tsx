@@ -10,7 +10,7 @@
  * state apart its own way. The glyph keeps its own turning in every theme, and the label is the
  * glyph's own accessible name in words, so a theme never makes either the only carrier.
  */
-import { ActivityIcon } from "@prismshadow/penguin-ui";
+import { HourglassIcon } from "lucide-react";
 import { sessionActivityLabel } from "@prismshadow/penguin-web/internal";
 import type { SessionActivity } from "@prismshadow/penguin-web/internal";
 
@@ -20,10 +20,12 @@ export function RunStatus({ activity }: { activity: SessionActivity }) {
   return (
     <span
       data-state="running"
-      className="ui-run flex shrink-0 items-center gap-1.5 text-xs text-gray-500 dark:text-gray-400"
+      className="ui-run flex shrink-0 items-center gap-1.5 text-xs text-muted-foreground"
     >
       <span data-slot="mark" className="flex shrink-0">
-        <ActivityIcon activity={activity} label={label} />
+        <span role="status" aria-label={label} className="flex text-warning">
+          <HourglassIcon aria-hidden className="size-3.5" />
+        </span>
       </span>
       <span data-slot="label" className="hidden @xl/session-toolbar:inline">
         {label}

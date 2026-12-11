@@ -6,6 +6,7 @@
  * is lib/shortcuts/recorder.ts; this component only draws it and wires the DOM.
  */
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { Button, Tooltip, TooltipContent, TooltipTrigger, cn } from "@prismshadow/penguin-kit";
 
 import {
   S,
@@ -80,33 +81,37 @@ export function ShortcutRecorder({
   } else if (chord !== null) {
     content = <ChordKbd chord={chord} />;
   } else {
-    content = <span className="text-fg-subtle">{S.shortcuts.unbound}</span>;
+    content = <span className="text-muted-foreground">{S.shortcuts.unbound}</span>;
   }
 
   return (
     <div className="flex flex-col items-end gap-1">
-      <button
-        ref={buttonRef}
-        type="button"
-        data-tooltip={S.shortcuts.rebind}
-        aria-pressed={recording}
-        onClick={() => {
-          if (!recording) update(recorderStart());
-        }}
-        onBlur={() => update(RECORDER_IDLE)}
-        // A control that holds a value rather than one that acts, so it wears the text-control
-        // box (the theme's field radius and line) rather than a button's; recording, it takes
-        // the focused field's line and ring.
-        className={`min-w-28 rounded-md border px-2 py-1 text-xs transition-[color,background-color,border-color,box-shadow] duration-150 ${
-          recording
-            ? "border-fg-muted text-fg-muted [box-shadow:var(--ui-focus-ring-input)]"
-            : "border-line-emphasis text-fg hover:bg-surface-muted"
-        }`}
-      >
-        {content}
-      </button>
+      <Tooltip>
+        <TooltipTrigger
+          render={
+            <Button
+              ref={buttonRef}
+              size="sm"
+              variant="outline"
+              aria-pressed={recording}
+              onClick={() => {
+                if (!recording) update(recorderStart());
+              }}
+              onBlur={() => update(RECORDER_IDLE)}
+              // Recording, it wears the focused field's ring: the next keys pressed land here.
+              className={cn(
+                "min-w-28 font-normal",
+                recording && "border-ring text-muted-foreground ring-3 ring-ring/30",
+              )}
+            />
+          }
+        >
+          {content}
+        </TooltipTrigger>
+        <TooltipContent>{S.shortcuts.rebind}</TooltipContent>
+      </Tooltip>
       {state.phase === "recording" && (
-        <p className="text-xs text-fg-muted">
+        <p className="text-xs text-muted-foreground">
           {state.notice === "needsModifier" ? S.shortcuts.needsModifier : S.shortcuts.recordHint}
         </p>
       )}

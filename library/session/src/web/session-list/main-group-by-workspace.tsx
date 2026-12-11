@@ -1,9 +1,9 @@
-import { Fold, GroupHeader, ICONS, ICON_SIZE, Waiting } from "@prismshadow/penguin-ui";
-import { GROUP_ACTION_CLASS, Icon, S, nameOnMachine } from "@prismshadow/penguin-web/internal";
+import { FolderIcon, FolderOpenIcon, PlusIcon } from "kubai-icons-react/line";
+import { LineIcon, ListIconButton, S, nameOnMachine } from "@prismshadow/penguin-web/internal";
 
 import { GroupBlock } from "./main-group-block";
-import { GroupPinButton } from "./main-group-pin-button";
-import { GroupOverflowMenu } from "./main-group-overflow-menu";
+import { WorkspaceGroupMenu } from "./main-group-overflow-menu";
+import { ListNote, ListWaiting } from "./list-parts";
 import type { MainSidebarState } from "./main-sidebar-controller";
 
 export function renderMainGroupByWorkspace(scope: MainSidebarState) {
@@ -30,9 +30,9 @@ export function renderMainGroupByWorkspace(scope: MainSidebarState) {
     onNavigate,
   } = scope;
   return groupMode !== "workspace" ? null : loading && sessions.length === 0 ? (
-    <Waiting rows={5} />
+    <ListWaiting rows={5} />
   ) : orderedWorkspaceGroups.length === 0 && !searching ? (
-    <p className="px-2.5 pt-3 text-xs text-gray-400 dark:text-gray-600">{S.chat.noSessions}</p>
+    <ListNote>{S.chat.noSessions}</ListNote>
   ) : (
     // Same search treatment as agent mode: paging bypassed, zero-match groups hidden, the rest forced open.
     groupsOnPage(orderedWorkspaceGroups).map((group) => {
@@ -56,87 +56,64 @@ export function renderMainGroupByWorkspace(scope: MainSidebarState) {
         ...new Set([...(counts?.agents.active ?? []), ...group.sessions.map((s) => s.agentId)]),
       ];
       return (
-        <GroupBlock key={group.key} dropEdge={drag.dropEdge}>
-          {/* Group header: collapse toggle (folder icon + directory basename + count, full
-                  path in the tooltip; the count = the group's conversations, exact server share,
-                  loaded rows win a disagreement) + pin + new chat in this Workspace; also the
-                  group's drag handle. */}
-          <GroupHeader
-            {...drag.header}
-            open={!collapsed}
-            onToggle={() => toggleGroup(group.key)}
-            // The folder opens and closes with the group.
-            glyph={collapsed ? ICONS.folder : ICONS.folderOpen}
-            label={group.temp ? S.chat.tempWorkspaces : group.label}
-            // The machine stays readable however narrow the column: two machines'
-            // groups can share a name, and the machine is what tells them apart.
-            {...(machineName !== null ? { qualifier: S.chat.machineTag(machineName) } : {})}
-            count={
-              searching ? groupRows.length : Math.max(counts?.totals.active ?? 0, groupRows.length)
-            }
-            {...(qualifiedPath !== null ? { title: qualifiedPath } : {})}
-            actions={
-              <>
-                {pinned && <GroupPinButton pinned onToggle={() => togglePin(group.key)} />}
-                <div className="flex h-7 shrink-0 items-center">
-                  <div
-                    data-workspace-actions
-                    className="hidden items-center gap-1 group-hover/header:flex group-focus-within/header:flex has-[[aria-expanded=true]]:flex [@media(hover:none)]:flex"
-                  >
-                    {!pinned && (
-                      <GroupPinButton pinned={false} onToggle={() => togglePin(group.key)} />
-                    )}
-                    {/* New chat in this Workspace: pre-fills the group's path in the draft ("" = temporary workspace); the Agent is the Project's new-chat default, like any other new chat */}
-                    <button
-                      type="button"
-                      data-tooltip={S.chat.newSessionInWorkspace}
-                      aria-label={S.chat.newSessionInWorkspace}
-                      onClick={() =>
-                        newChat({
-                          workspace: fullPath ?? "",
-                          // The machine travels with the path: this group's rows live on it,
-                          // and the same path here is a different directory (or none).
-                          ...(group.machineId ? { machineId: group.machineId } : {}),
-                        })
-                      }
-                      className={GROUP_ACTION_CLASS}
-                    >
-                      <Icon d={ICONS.plus} size={ICON_SIZE.groupHeaderAction} />
-                    </button>
-                    {/* A group that is one directory (not the merged temporary group), whether
-                              it was added by hand or formed by its conversations, here or on a
-                              machine: the overflow right of the "+" — browse its files, rename it
-                              (naming an unregistered group registers it), and delete it, which
-                              archives its active conversations. The count the confirm names is
-                              the group's whole active share, never the search-filtered rows. */}
-                    {fullPath !== null && (
-                      <GroupOverflowMenu
-                        target={{ path: fullPath, machineId: group.machineId }}
-                        host={{ newChat, ...(onNavigate ? { onNavigate } : {}) }}
-                        onRename={() => openRenameWorkspace(fullPath, group.machineId)}
-                        onDelete={() =>
-                          setDeletingWorkspace({
-                            path: fullPath,
-                            machineId: group.machineId,
-                            label: group.label,
-                            key: group.key,
-                            count: Math.max(counts?.totals.active ?? 0, group.sessions.length),
-                          })
-                        }
-                      />
-                    )}
-                  </div>
-                </div>
-              </>
-            }
-          />
-
-          {/* A workspace group can span Agents: the group body fans "More" out to the
-                  Agents whose share of THIS group is non-zero (plus the Agents already
-                  contributing loaded rows). */}
-          <Fold open={!collapsed}>
-            {() => renderGroupBody(group.key, groupRows, true, counts?.totals.active, activeAgents)}
-          </Fold>
+        <GroupBlock
+          key={group.key}
+          open={!collapsed}
+          onToggle={() => toggleGroup(group.key)}
+          // The folder opens and closes with the group.
+          icon={<LineIcon icon={collapsed ? FolderIcon : FolderOpenIcon} />}
+          label={group.temp ? S.chat.tempWorkspaces : group.label}
+          // The machine stays readable however narrow the column: two machines' groups can
+          // share a name, and the machine is what tells them apart.
+          {...(machineName !== null ? { qualifier: S.chat.machineTag(machineName) } : {})}
+          // The group's conversations: the exact server share, loaded rows win a disagreement.
+          count={searching ? groupRows.length : Math.max(counts?.totals.active ?? 0, groupRows.length)}
+          {...(qualifiedPath !== null ? { title: qualifiedPath } : {})}
+          pinned={pinned}
+          header={drag.header}
+          dropEdge={drag.dropEdge}
+          actions={
+            <>
+              {/* New chat in this Workspace: pre-fills the group's path ("" = a temporary
+                  workspace); the Agent is the Project's new-chat default. */}
+              <ListIconButton
+                label={S.chat.newSessionInWorkspace}
+                onClick={() =>
+                  newChat({
+                    workspace: fullPath ?? "",
+                    // The machine travels with the path: this group's rows live on it, and
+                    // the same path here is a different directory (or none).
+                    ...(group.machineId ? { machineId: group.machineId } : {}),
+                  })
+                }
+              >
+                <LineIcon icon={PlusIcon} />
+              </ListIconButton>
+              {/* The count the delete confirmation names is the group's whole active share,
+                  never the search-filtered rows. */}
+              <WorkspaceGroupMenu
+                pinned={pinned}
+                onTogglePin={() => togglePin(group.key)}
+                target={fullPath !== null ? { path: fullPath, machineId: group.machineId } : null}
+                host={{ newChat, ...(onNavigate ? { onNavigate } : {}) }}
+                onRename={() => fullPath !== null && openRenameWorkspace(fullPath, group.machineId)}
+                onDelete={() =>
+                  fullPath !== null &&
+                  setDeletingWorkspace({
+                    path: fullPath,
+                    machineId: group.machineId,
+                    label: group.label,
+                    key: group.key,
+                    count: Math.max(counts?.totals.active ?? 0, group.sessions.length),
+                  })
+                }
+              />
+            </>
+          }
+        >
+          {/* A workspace group can span Agents: "More" fans out to the Agents whose share of
+              THIS group is non-zero (plus those already contributing loaded rows). */}
+          {() => renderGroupBody(group.key, groupRows, true, counts?.totals.active, activeAgents)}
         </GroupBlock>
       );
     })

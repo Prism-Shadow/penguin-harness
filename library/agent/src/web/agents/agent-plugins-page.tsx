@@ -1,11 +1,11 @@
 /**
- * The Agent settings Plugins tab's Plugins sub-page: the Agent's plugins as one column of compact
- * rows, the shape of the Hooks sub-page's list (agent-plugin-row.tsx), with the Plugins page's
+ * The Agent settings Plugins tab's Plugins sub-page: the Agent's plugins as `Item` rows, the
+ * kit's sub-page-bar block's list (agent-plugin-row.tsx), with the Plugins page's
  * detail dialog (agent-plugin-detail.tsx), status marks, tags (the category named as that page
  * names it, `pluginCategories`), one-line descriptions and search (`rowMatches`).
  *
- * Two sections, the Plugins page's group heads (a name and a count, folding, both open; both open
- * while the search box holds anything):
+ * Two sections, each a kit `Fold` headed by its name and a count over a bordered `ItemGroup` of
+ * rows (both open; both open while the search box holds anything):
  *
  * - **Installed**: every plugin the Agent carries a part of — whole, behind the library,
  *   missing a part, or gone from the library (features/plugins/agent-plugin-groups.ts).
@@ -37,7 +37,6 @@ import type {
   AgentPluginsInstallResponse,
   PluginGroupItem,
 } from "@prismshadow/penguin-library-plugin/types";
-import { CollapsibleSection, SettingsEmpty, Waiting } from "@prismshadow/penguin-ui";
 import { S } from "@prismshadow/penguin-web/internal";
 import {
   agentModuleMark,
@@ -56,6 +55,9 @@ import { agentPluginTitle, useAgentPluginActions } from "./agent-plugin-actions"
 import { AgentPluginRow, type AgentModule } from "./agent-plugin-row";
 import { AgentPluginDetail } from "./agent-plugin-detail";
 import type { PluginsSubPage } from "./plugins-subpages";
+import { Loading } from "./kit-parts";
+import { FoldSection, ListEmpty, PartGroup } from "./part-row";
+import { PuzzleIcon, SearchXIcon } from "lucide-react";
 
 /** The two sections a row can be in. */
 type Section = "installed" | "available";
@@ -129,7 +131,7 @@ export function AgentPluginsPage({
 
   if (library === null || catalog === null) {
     // The rows' placeholders, as the kind sub-pages' lists show them.
-    return <Waiting rows={4} />;
+    return <Loading rows={4} />;
   }
 
   const rows = new Map<string, PluginRow>(pluginRows(library, []).map((row) => [row.name, row]));
@@ -195,19 +197,19 @@ export function AgentPluginsPage({
 
   let body: ReactNode;
   if (readOnly && catalog.groups.length === 0) {
-    body = <SettingsEmpty>{S.agentPlugins.installedEmpty}</SettingsEmpty>;
+    body = <ListEmpty icon={PuzzleIcon}>{S.agentPlugins.installedEmpty}</ListEmpty>;
   } else if (catalog.groups.length === 0 && catalog.available.length === 0) {
-    body = <SettingsEmpty>{S.agentPlugins.libraryEmpty}</SettingsEmpty>;
+    body = <ListEmpty icon={PuzzleIcon}>{S.agentPlugins.libraryEmpty}</ListEmpty>;
   } else if (shown.length === 0) {
-    body = <p className="px-1 text-sm text-fg-subtle">{S.plugins.noMatch}</p>;
+    body = <ListEmpty icon={SearchXIcon}>{S.plugins.noMatch}</ListEmpty>;
   } else {
     body = (
-      <div className="space-y-3">
+      <div className="flex flex-col gap-4">
         {!searching && catalog.groups.length === 0 && (
-          <SettingsEmpty>{S.agentPlugins.installedEmpty}</SettingsEmpty>
+          <ListEmpty icon={PuzzleIcon}>{S.agentPlugins.installedEmpty}</ListEmpty>
         )}
         {shown.map((section) => (
-          <CollapsibleSection
+          <FoldSection
             key={section.id}
             title={section.title}
             meta={S.plugins.pluginCount(section.entries.length)}
@@ -221,8 +223,8 @@ export function AgentPluginsPage({
               })
             }
           >
-            <ul aria-label={section.title}>{section.entries.map(rowOf)}</ul>
-          </CollapsibleSection>
+            <PartGroup label={section.title}>{section.entries.map(rowOf)}</PartGroup>
+          </FoldSection>
         ))}
       </div>
     );

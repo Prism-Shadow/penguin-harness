@@ -10,7 +10,6 @@ import {
   type RefObject,
 } from "react";
 import { createPortal } from "react-dom";
-import { RESIZE_HANDLE_PX } from "@prismshadow/penguin-ui";
 import { PageIdentity } from "@prismshadow/penguin-web/internal";
 import {
   borrowedDockPanel,
@@ -19,7 +18,12 @@ import {
   fullscreenDock,
   type DockPosition,
 } from "./dock-state";
-import { dockWidthFor, MIN_CONVERSATION_WIDTH, usePanelWidthValue } from "./use-panel-width";
+import {
+  dockWidthFor,
+  MIN_CONVERSATION_WIDTH,
+  RESIZE_HANDLE_PX,
+  usePanelWidthValue,
+} from "./use-panel-width";
 import type { DockMount } from "./use-dock-mount";
 
 export interface PanelBodyProps {

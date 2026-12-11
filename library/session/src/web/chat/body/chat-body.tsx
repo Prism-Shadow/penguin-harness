@@ -5,12 +5,14 @@
  */
 import type { RefObject } from "react";
 import type { SessionInfo } from "@prismshadow/penguin-server/api";
-import { Button, EmptyState, Skeleton } from "@prismshadow/penguin-ui";
+import { Button, Skeleton } from "@prismshadow/penguin-kit";
+import { MessageSquareIcon, MessagesSquareIcon, SearchXIcon, ServerOffIcon } from "lucide-react";
 import { S } from "@prismshadow/penguin-web/internal";
 import type { ChatItem, ComposerReference } from "@prismshadow/penguin-web/internal";
 
 import { DockLauncher } from "../../dock";
 import { MessageStream, type StreamRenderContext } from "../message-stream";
+import { PaneState } from "./transcript-parts";
 
 import { ChatDropRegion } from "../drop-zone";
 import { ConversationOutline, type OutlineRailFit } from "../conversation-outline";
@@ -101,10 +103,12 @@ export function ChatBody({ session, projectId }: { session: ChatBodySession; pro
             stream.error ? (
               // History failed to load: show a clear error and a retry entry point, instead of staying on a misleading empty state.
               <div className="flex h-full flex-col items-center justify-center gap-3 p-6">
-                <p className="text-sm text-red-600 dark:text-red-400">
+                <p className="text-sm text-destructive">
                   {S.chat.historyLoadFailed}：{stream.error}
                 </p>
-                <Button onClick={stream.retry}>{S.common.retry}</Button>
+                <Button variant="outline" onClick={stream.retry}>
+                  {S.common.retry}
+                </Button>
               </div>
             ) : stream.loading ? (
               <div className="space-y-3 p-6">
@@ -123,11 +127,7 @@ export function ChatBody({ session, projectId }: { session: ChatBodySession; pro
                     it keeps the launcher off both. */}
                 <div className="relative min-h-0 flex-1">
                   {emptyChat ? (
-                    <div className="flex h-full items-center justify-center px-4">
-                      <p className="text-lg font-medium text-gray-400 dark:text-gray-500">
-                        {S.chat.emptyGreeting}
-                      </p>
-                    </div>
+                    <PaneState icon={<MessageSquareIcon />} title={S.chat.emptyGreeting} />
                   ) : (
                     <MessageStream
                       items={allItems}
@@ -167,7 +167,10 @@ export function ChatBody({ session, projectId }: { session: ChatBodySession; pro
                       while that dock is hidden, and opens its panels in one click. */}
                   <DockLauncher agentsPending={anySubagentPending} />
                 </div>
-                <div className="shrink-0 border-t border-gray-200 bg-canvas px-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] pt-3 md:pb-3 dark:border-gray-800">
+                <div
+                  data-wallpaper-surface="canvas"
+                  className="shrink-0 border-t bg-background px-3 pt-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] md:pb-3"
+                >
                   <div className="mx-auto max-w-3xl">
                     {/* Goal banner docked above the composer: an in-flight goal's progress
                         (restored on load while still active), or the terminal state reached
@@ -180,7 +183,8 @@ export function ChatBody({ session, projectId }: { session: ChatBodySession; pro
               </>
             )
           ) : routeSessionOffline ? (
-            <EmptyState
+            <PaneState
+              icon={<ServerOffIcon />}
               title={
                 routeSessionOwner === null
                   ? S.chat.sessionOnOfflineMachineUnknown
@@ -191,26 +195,25 @@ export function ChatBody({ session, projectId }: { session: ChatBodySession; pro
               description={S.chat.sessionOfflineHint}
             />
           ) : !sessionsLoading && routeNotFound ? (
-            <EmptyState
+            <PaneState
+              icon={<SearchXIcon />}
               title={S.chat.sessionNotFound}
               description={S.chat.sessionNotFoundHint}
-              action={
-                inCompany ? (
-                  <Button onClick={() => navigate("/org")}>{S.company.backToOverview}</Button>
-                ) : (
-                  <Button onClick={newChat}>{S.nav.newChat}</Button>
-                )
-              }
-            />
+            >
+              {inCompany ? (
+                <Button onClick={() => navigate("/org")}>{S.company.backToOverview}</Button>
+              ) : (
+                <Button onClick={newChat}>{S.nav.newChat}</Button>
+              )}
+            </PaneState>
           ) : sessionsLoading || routeSessionPending ? (
             <div className="space-y-3 p-6">
               <Skeleton className="h-5 w-1/2" />
             </div>
           ) : (
-            <EmptyState
-              title={S.chat.noSessions}
-              action={<Button onClick={newChat}>{S.nav.newChat}</Button>}
-            />
+            <PaneState icon={<MessagesSquareIcon />} title={S.chat.noSessions}>
+              <Button onClick={newChat}>{S.nav.newChat}</Button>
+            </PaneState>
           )}
         </div>
       )}

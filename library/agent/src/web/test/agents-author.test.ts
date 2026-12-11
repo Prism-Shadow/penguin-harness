@@ -33,6 +33,7 @@ import {
   unmountAll,
   waitFor,
 } from "@prismshadow/penguin-web/test-helpers/dom";
+import { pressOption } from "@prismshadow/penguin-web/test-helpers/agent-card";
 
 const ACME: Employment = { orgId: "acme", orgName: "Acme", title: "Writer", status: "active" };
 
@@ -48,11 +49,11 @@ function groups(): Array<{ title: string; open: boolean; cards: string[] }> {
   return [...document.querySelectorAll<HTMLElement>("section")]
     .map((section) => ({
       section,
-      head: section.querySelector(":scope > [data-slot=head] > button[aria-expanded]"),
+      head: section.querySelector(":scope > button[aria-expanded]"),
     }))
     .filter(({ head }) => head !== null)
     .map(({ section, head }) => ({
-      title: head!.querySelector(".font-semibold")?.textContent ?? "",
+      title: head!.querySelector("span")?.textContent ?? "",
       open: head!.getAttribute("aria-expanded") === "true",
       cards: cardNames(section),
     }));
@@ -60,7 +61,7 @@ function groups(): Array<{ title: string; open: boolean; cards: string[] }> {
 
 function cardNames(root: ParentNode = document): string[] {
   return [...root.querySelectorAll<HTMLElement>("[data-agent-card]")].map(
-    (card) => card.querySelector("a, span.font-bold")?.textContent ?? "",
+    (card) => card.querySelector("[data-agent-name]")?.textContent ?? "",
   );
 }
 
@@ -73,7 +74,7 @@ async function pickOption(trigger: HTMLElement, label: string): Promise<void> {
     (o) => o.textContent?.trim() === label,
   );
   if (option === undefined) throw new Error(`no option ${label}`);
-  await click(option);
+  await pressOption(option);
 }
 
 async function openList() {
@@ -109,7 +110,7 @@ describe("the Agents page's grouping by author", () => {
 
   it("keeps a folded group folded on the next visit, and opens it for a search", async () => {
     await openList();
-    await click(document.querySelector("section > [data-slot=head] > button[aria-expanded]")!);
+    await click(document.querySelector("section > button[aria-expanded]")!);
     expect(groups()[0]).toMatchObject({ title: en.agent.authorGroups.user, open: false });
     await unmountAll();
 
@@ -157,7 +158,9 @@ describe("the Overview tab's author", () => {
     await mountAgentApp(h(AgentSettingsPage), { at: `/agents/${AGENT_ID}?tab=overview` });
     await waitFor(() => document.querySelector("label") !== null);
     const configPath = `/api/projects/${PROJECT_ID}/agents/${AGENT_ID}/config`;
-    expect(authorSelect().textContent).toBe(en.agent.authors.user);
+    expect(authorSelect().querySelector('[data-slot="select-value"]')?.textContent).toBe(
+      en.agent.authors.user,
+    );
 
     await pickOption(authorSelect(), en.agent.authors.agent);
     expect(server.writes(configPath)).toEqual([]);
@@ -165,6 +168,8 @@ describe("the Overview tab's author", () => {
     await click(button(en.common.save));
     await waitFor(() => server.writes(configPath).length === 1);
     expect(server.writes(configPath)[0]!.body).toEqual({ config: { author: "agent" } });
-    expect(authorSelect().textContent).toBe(en.agent.authors.agent);
+    expect(authorSelect().querySelector('[data-slot="select-value"]')?.textContent).toBe(
+      en.agent.authors.agent,
+    );
   });
 });

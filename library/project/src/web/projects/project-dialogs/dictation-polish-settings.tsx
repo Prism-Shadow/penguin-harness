@@ -1,19 +1,19 @@
-import { useEffect, useId, useState } from "react";
+import { useEffect, useState } from "react";
 import type { ModelRefDto } from "@prismshadow/penguin-server/api";
 import {
   Button,
-  Chevron,
-  ICON_GAP,
-  ICON_SIZE,
-  SettingsGroup,
+  FieldGroup,
+  FieldLegend,
+  FieldSet,
+  Fold,
+  FoldContent,
+  FoldTrigger,
+  Skeleton,
   Spinner,
   Textarea,
-  ToggleRow,
-  toastError,
-  toastSuccess,
-  useFormDraft,
-  useSaving,
-} from "@prismshadow/penguin-ui";
+} from "@prismshadow/penguin-kit";
+import { toastError, toastSuccess, useFormDraft, useSaving } from "@prismshadow/penguin-ui";
+import { SwitchField } from "@prismshadow/penguin-library-setting/web/settings-kit";
 import {
   getVoicePolish,
   patchVoicePolish,
@@ -64,15 +64,15 @@ export function DictationPolishSettings({
       setBusy(false);
     }
   };
-  if (!settings) return <Spinner label={S.common.loading} />;
+  if (!settings) return <Skeleton className="h-12 w-full" aria-label={S.common.loading} />;
   return (
     <PolishForm settings={settings} owner={owner} busy={busy} labelOf={labelOf} onSave={save} />
   );
 }
 
 /**
- * The form over loaded settings. The fold follows the disclosure pattern: a real button with
- * `aria-expanded`, its panel kept in the DOM and `hidden` while closed.
+ * The form over loaded settings: the switch as a switch field, then the instructions in the kit's
+ * Fold (a real button with `aria-expanded`; its panel kept in the DOM, hidden, while folded).
  */
 function PolishForm({
   settings,
@@ -90,8 +90,6 @@ function PolishForm({
   const { enabled, prompt, defaultPrompt, model } = settings;
   const form = useFormDraft(prompt, { scope: PROJECT_SETTINGS_SCOPE });
   useSaving(busy, PROJECT_SETTINGS_SCOPE);
-  const [open, setOpen] = useState(false);
-  const panelId = useId();
   const restore = () => form.setDraft(defaultPrompt);
   const submit = async () => {
     const next = form.draft.trim();
@@ -101,61 +99,51 @@ function PolishForm({
     }
   };
   return (
-    <div className="space-y-3">
-      <SettingsGroup title={S.voice.dictation}>
-        <ToggleRow
+    <FieldSet>
+      <FieldLegend variant="label">{S.voice.dictation}</FieldLegend>
+      <FieldGroup>
+        <SwitchField
           label={S.voice.polish}
-          hint={
+          description={
             model ? S.voice.polishWith(labelOf(model), model.provider) : S.voice.polishNeedsText
           }
           checked={enabled}
           disabled={!owner || busy || (!model && !enabled)}
           onChange={(value) => void onSave({ enabled: value })}
         />
-      </SettingsGroup>
-      <div className="border-t border-line-muted pt-2">
-        <button
-          type="button"
-          aria-expanded={open}
-          aria-controls={panelId}
-          onClick={() => setOpen((v) => !v)}
-          className={`flex items-center rounded-md py-1 text-xs font-medium text-fg-muted transition-colors duration-150 hover:text-fg ${ICON_GAP.row}`}
-        >
-          <Chevron open={open} size={ICON_SIZE.chevronDense} />
-          {S.voice.prompt}
-        </button>
-        <div id={panelId} hidden={!open} className="space-y-3 pt-2">
-          <Textarea
-            aria-label={S.voice.prompt}
-            rows={8}
-            maxLength={8000}
-            value={form.draft}
-            readOnly={!owner}
-            disabled={busy}
-            onChange={(e) => form.setDraft(e.target.value)}
-          />
-          {owner && (
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <Button
-                size="sm"
-                variant="ghost"
-                disabled={busy || form.draft === defaultPrompt}
-                onClick={restore}
-              >
-                {S.voice.restorePrompt}
-              </Button>
-              <Button
-                size="sm"
-                variant="primary"
-                disabled={!form.dirty || busy}
-                onClick={() => void submit()}
-              >
-                {S.common.save}
-              </Button>
+        <Fold>
+          <FoldTrigger className="-ms-2 text-muted-foreground">{S.voice.prompt}</FoldTrigger>
+          <FoldContent keepMounted>
+            <div className="flex flex-col gap-3 pt-2">
+              <Textarea
+                aria-label={S.voice.prompt}
+                rows={8}
+                maxLength={8000}
+                value={form.draft}
+                readOnly={!owner}
+                disabled={busy}
+                onChange={(e) => form.setDraft(e.target.value)}
+              />
+              {owner && (
+                <div className="flex flex-wrap items-center justify-end gap-2">
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    disabled={busy || form.draft === defaultPrompt}
+                    onClick={restore}
+                  >
+                    {S.voice.restorePrompt}
+                  </Button>
+                  <Button size="sm" disabled={!form.dirty || busy} onClick={() => void submit()}>
+                    {busy && <Spinner />}
+                    {S.common.save}
+                  </Button>
+                </div>
+              )}
             </div>
-          )}
-        </div>
-      </div>
-    </div>
+          </FoldContent>
+        </Fold>
+      </FieldGroup>
+    </FieldSet>
   );
 }

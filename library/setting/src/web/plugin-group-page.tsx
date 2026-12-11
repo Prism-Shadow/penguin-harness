@@ -4,7 +4,7 @@
  *
  * 1. the status strip — the version element of the program the plugin runs beside itself, the
  *    summary pill, and the plugin's primary actions (every action the report does not place);
- * 2. the checks — every precondition in one ruled list, the one "check again" at its heading's
+ * 2. the checks — every precondition in one list of items, the one "check again" at its heading's
  *    other end (when the report has checks; otherwise it is one of the primary actions), a row's
  *    own action on its row and, where it names another page of the dialog (a sandbox backend's
  *    plugin page), a link to it, details folded under it;
@@ -28,36 +28,240 @@ import type {
   PluginStatusSummary,
 } from "@prismshadow/penguin-library-plugin/types";
 import {
+  Badge,
   Button,
-  Checklist,
-  ChecklistRow,
-  GlyphIcon,
-  ICON_GAP,
-  ICON_SIZE,
-  ICONS,
-  InstalledVersion,
-  Pill,
-  RuledSection,
-  StatusStrip,
-  type ToneName,
-} from "@prismshadow/penguin-ui";
+  Collapsible,
+  CollapsibleContent,
+  CollapsibleTrigger,
+  FieldGroup,
+  FieldLegend,
+  FieldSet,
+  Item,
+  ItemActions,
+  ItemContent,
+  ItemDescription,
+  ItemGroup,
+  ItemMedia,
+  ItemSeparator,
+  ItemTitle,
+  Progress,
+  StatusDot,
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+  InfoPopover,
+  cn,
+  type RunStatus,
+} from "@prismshadow/penguin-kit";
+import {
+  CheckIcon,
+  ChevronDownIcon,
+  CircleHelpIcon,
+  MinusIcon,
+  PackageIcon,
+  ShieldCheckIcon,
+  TriangleAlertIcon,
+} from "lucide-react";
 import { S, localizedText } from "@prismshadow/penguin-web/internal";
 import type { Locale } from "@prismshadow/penguin-web/internal";
 import { AdvancedFold } from "./advanced-fold";
 import { ConfigNotices } from "./plugin-config-heading";
+import { PagePart, StateMark } from "./plugin-config-parts";
 import { useSettingsNavigation } from "./settings-navigation";
 
-/**
- * The summary pill's tone: what the state means. Work under way is the app's busy tone (the
- * spinner's beside it), which resolves to the same ink as ready on purpose; the words part them.
- */
-const SUMMARY_TONE: Readonly<Record<PluginStatusSummary["state"], ToneName>> = {
+/** The summary's dot: what the state means; the words part ready from work under way. */
+const SUMMARY_DOT: Readonly<Record<PluginStatusSummary["state"], RunStatus>> = {
   ready: "success",
-  attention: "attention",
-  progress: "success",
-  off: "neutral",
-  unknown: "neutral",
+  attention: "warning",
+  progress: "running",
+  off: "idle",
+  unknown: "idle",
 };
+
+/** The installed program's state as the kit's status; anything else draws as not known. */
+const VERSION_STATUS: Readonly<Record<string, RunStatus>> = {
+  installed: "success",
+  preparing: "running",
+  failed: "warning",
+  missing: "idle",
+  unsupported: "stopped",
+};
+
+/**
+ * A check's mark by its state, each its own shape so the states part without colour (the kit's
+ * system-check block); anything else draws as unknown.
+ */
+const CHECK_MARK: Readonly<Record<string, { icon: typeof CheckIcon; className: string }>> = {
+  ok: { icon: CheckIcon, className: "text-success" },
+  action: { icon: TriangleAlertIcon, className: "text-warning" },
+  unknown: { icon: CircleHelpIcon, className: "text-muted-foreground" },
+  na: { icon: MinusIcon, className: "text-muted-foreground" },
+};
+
+/**
+ * The program the plugin runs beside itself, as an Item: its name with the version and build
+ * target, its state in words, the action the state offers; while preparing, how far it has got;
+ * one line of why, and a tool's own words folded.
+ */
+function InstalledVersion({
+  name,
+  version,
+  platform,
+  state,
+  stateLabel,
+  progress,
+  text,
+  details,
+  detailsLabel,
+  action,
+}: {
+  name: string;
+  version?: string;
+  platform?: string;
+  state: string;
+  stateLabel: string;
+  progress?: number;
+  text?: string;
+  details?: string;
+  detailsLabel: string;
+  action?: ReactNode;
+}) {
+  const hasDetails = details !== undefined && details !== "";
+  return (
+    <Collapsible>
+      <Item data-version-state={state} variant="outline" size="sm" className="flex-wrap">
+        <ItemMedia variant="icon">
+          <PackageIcon />
+        </ItemMedia>
+        <ItemContent className="min-w-0">
+          <ItemTitle className="flex-wrap">
+            {name}
+            {version !== undefined && (
+              <Badge variant="secondary" className="font-mono tabular-nums">
+                {version}
+              </Badge>
+            )}
+            {platform !== undefined && (
+              <Badge variant="outline" className="font-mono text-muted-foreground">
+                {platform}
+              </Badge>
+            )}
+          </ItemTitle>
+          <ItemDescription className="flex flex-col gap-1.5">
+            <StateMark status={VERSION_STATUS[state] ?? "idle"} label={stateLabel} />
+            {text !== undefined && text !== "" && <span className="break-words">{text}</span>}
+          </ItemDescription>
+          {state === "preparing" && (
+            <Progress
+              aria-label={text ?? stateLabel}
+              value={progress === undefined ? null : progress * 100}
+              className="mt-1 max-w-xs"
+            />
+          )}
+        </ItemContent>
+        {(hasDetails || action !== undefined) && (
+          <ItemActions>
+            {hasDetails && <DetailsTrigger label={detailsLabel} />}
+            {action}
+          </ItemActions>
+        )}
+      </Item>
+      {hasDetails && <DetailsPanel>{details}</DetailsPanel>}
+    </Collapsible>
+  );
+}
+
+/** The "Details" toggle of a collapsible row; its full name may say what it is about. */
+function DetailsTrigger({ label, name }: { label: string; name?: string }) {
+  return (
+    <CollapsibleTrigger
+      render={
+        <Button
+          variant="ghost"
+          size="sm"
+          className="group"
+          {...(name !== undefined ? { "aria-label": name } : {})}
+        />
+      }
+    >
+      {label}
+      <ChevronDownIcon className="motion-chevron group-data-[panel-open]:rotate-180" />
+    </CollapsibleTrigger>
+  );
+}
+
+/** A tool's own words under a row, kept in the DOM while folded. */
+function DetailsPanel({ children }: { children: ReactNode }) {
+  return (
+    <CollapsibleContent keepMounted>
+      <pre className="mt-2 mb-1 overflow-x-auto rounded-lg bg-muted p-3 font-mono text-xs leading-relaxed break-words whitespace-pre-wrap text-muted-foreground">
+        {children}
+      </pre>
+    </CollapsibleContent>
+  );
+}
+
+/**
+ * One check as an Item: its mark (the state's word is its name and its tooltip), what is checked,
+ * what was found; at its end the details toggle and the row's action; the details under it.
+ */
+function CheckRow({
+  id,
+  label,
+  state,
+  stateLabel,
+  text,
+  details,
+  detailsLabel,
+  detailsName,
+  action,
+}: {
+  id: string;
+  label: string;
+  state: string;
+  stateLabel: string;
+  text?: string;
+  details?: string;
+  detailsLabel: string;
+  detailsName: string;
+  action?: ReactNode;
+}) {
+  const mark = CHECK_MARK[state] ?? CHECK_MARK.unknown!;
+  const hasDetails = details !== undefined && details !== "";
+  return (
+    <Collapsible data-check={id} data-state={state}>
+      <Item size="sm" className="flex-wrap px-0 sm:flex-nowrap">
+        <ItemMedia>
+          <Tooltip>
+            <TooltipTrigger
+              render={
+                <span
+                  role="img"
+                  aria-label={stateLabel}
+                  className={cn("flex [&_svg]:size-4", mark.className)}
+                />
+              }
+            >
+              <mark.icon />
+            </TooltipTrigger>
+            <TooltipContent>{stateLabel}</TooltipContent>
+          </Tooltip>
+        </ItemMedia>
+        <ItemContent className="min-w-0">
+          <ItemTitle>{label}</ItemTitle>
+          {text !== undefined && text !== "" && <ItemDescription>{text}</ItemDescription>}
+        </ItemContent>
+        {(hasDetails || action !== undefined) && (
+          <ItemActions className="max-sm:basis-full max-sm:ps-7">
+            {hasDetails && <DetailsTrigger label={detailsLabel} name={detailsName} />}
+            {action}
+          </ItemActions>
+        )}
+      </Item>
+      {hasDetails && <DetailsPanel>{details}</DetailsPanel>}
+    </Collapsible>
+  );
+}
 
 /** A state's word from `words`, else the state as sent (a value this build has no word for). */
 const wordFor = (words: Readonly<Record<string, string>>, state: string): string =>
@@ -119,17 +323,24 @@ export function PluginGroupPage({
     const action = actions.find((a) => a.id === id);
     if (action === undefined) return undefined;
     const hint = localized(action.description, action.descriptionZh);
-    return (
+    const run = (
       <Button
         key={action.id}
         size="sm"
-        variant="secondary"
+        variant="outline"
         disabled={disabled}
         onClick={() => onAction(action.id)}
-        {...(hint !== undefined ? { "data-tooltip": hint, "data-tooltip-extra": true } : {})}
       >
         {say(action.title, action.titleZh)}
       </Button>
+    );
+    if (hint === undefined) return run;
+    // What the action does, which its title does not say, on hover.
+    return (
+      <Tooltip key={action.id}>
+        <TooltipTrigger render={run} />
+        <TooltipContent>{hint}</TooltipContent>
+      </Tooltip>
     );
   };
 
@@ -161,96 +372,126 @@ export function PluginGroupPage({
   const advanced = drawn.filter(([, f]) => f.advanced === true);
 
   return (
-    <div data-plugin-config={entry.name} className="space-y-6">
-      {titled && <p className="text-sm font-semibold">{title}</p>}
+    <div data-plugin-config={entry.name} className="flex flex-col gap-6">
+      {titled && <h3 className="text-sm font-medium">{title}</h3>}
       {(version !== undefined || summary !== undefined || primary.length > 0) && (
-        <StatusStrip
-          status={
-            version !== undefined ? (
-              <InstalledVersion
-                name={version.name}
-                state={version.state}
-                stateLabel={wordFor(words.versionState, version.state)}
-                {...(version.version !== undefined ? { version: version.version } : {})}
-                {...(version.platform !== undefined ? { platform: version.platform } : {})}
-                {...(version.progress !== undefined ? { progress: version.progress } : {})}
-                {...(version.text !== undefined ? { text: say(version.text, version.textZh) } : {})}
-                {...(version.details !== undefined
-                  ? {
-                      details: say(version.details, version.detailsZh),
-                      detailsLabel: words.details,
-                    }
-                  : {})}
-                action={button(version.action)}
-              />
-            ) : undefined
-          }
-          summary={
-            summary !== undefined ? (
-              <Pill
-                tone={SUMMARY_TONE[summary.state] ?? "neutral"}
-                {...(summary.hint !== undefined
-                  ? { tooltip: say(summary.hint, summary.hintZh) }
-                  : {})}
-              >
-                {say(summary.text, summary.textZh)}
-              </Pill>
-            ) : undefined
-          }
-          actions={primary.length > 0 ? primary.map((a) => button(a.id)) : undefined}
-        />
+        // The status strip (the kit's status-page block): the summary as a badge with its dot,
+        // the program the plugin runs, and the primary actions held to the top of the other end.
+        <div className="flex flex-wrap items-start justify-between gap-4">
+          {(summary !== undefined || version !== undefined) && (
+            <div className="flex min-w-0 flex-1 basis-72 flex-col gap-3">
+              {summary !== undefined && (
+                <SummaryBadge
+                  state={summary.state}
+                  text={say(summary.text, summary.textZh)}
+                  {...(summary.hint !== undefined
+                    ? { hint: say(summary.hint, summary.hintZh) }
+                    : {})}
+                />
+              )}
+              {version !== undefined && (
+                <InstalledVersion
+                  name={version.name}
+                  state={version.state}
+                  stateLabel={wordFor(words.versionState, version.state)}
+                  {...(version.version !== undefined ? { version: version.version } : {})}
+                  {...(version.platform !== undefined ? { platform: version.platform } : {})}
+                  {...(version.progress !== undefined ? { progress: version.progress } : {})}
+                  {...(version.text !== undefined
+                    ? { text: say(version.text, version.textZh) }
+                    : {})}
+                  {...(version.details !== undefined
+                    ? { details: say(version.details, version.detailsZh) }
+                    : {})}
+                  detailsLabel={words.details}
+                  action={button(version.action)}
+                />
+              )}
+            </div>
+          )}
+          {primary.length > 0 && (
+            <div className="flex flex-wrap gap-2">{primary.map((a) => button(a.id))}</div>
+          )}
+        </div>
       )}
       {checks.length > 0 && (
-        <RuledSection title={words.checks} level={3} actions={button(report?.recheck)}>
-          <Checklist label={words.checks}>
-            {checks.map((check) => (
-              <ChecklistRow
-                key={check.id}
-                id={check.id}
-                label={say(check.label, check.labelZh)}
-                state={check.state}
-                stateLabel={wordFor(words.checkState, check.state)}
-                {...(check.text !== undefined ? { text: say(check.text, check.textZh) } : {})}
-                {...(check.details !== undefined
-                  ? {
-                      details: say(check.details, check.detailsZh),
-                      detailsLabel: words.details,
-                      detailsName: words.detailsAbout(say(check.label, check.labelZh)),
-                    }
-                  : {})}
-                action={rowEnd(check.action, check.page)}
-              />
+        <PagePart title={words.checks} actions={button(report?.recheck)}>
+          <ItemGroup aria-label={words.checks}>
+            {checks.map((check, i) => (
+              <div key={check.id}>
+                {i > 0 && <ItemSeparator />}
+                <CheckRow
+                  id={check.id}
+                  label={say(check.label, check.labelZh)}
+                  state={check.state}
+                  stateLabel={wordFor(words.checkState, check.state)}
+                  {...(check.text !== undefined ? { text: say(check.text, check.textZh) } : {})}
+                  {...(check.details !== undefined
+                    ? { details: say(check.details, check.detailsZh) }
+                    : {})}
+                  detailsLabel={words.details}
+                  detailsName={words.detailsAbout(say(check.label, check.labelZh))}
+                  action={rowEnd(check.action, check.page)}
+                />
+              </div>
             ))}
-          </Checklist>
-        </RuledSection>
+          </ItemGroup>
+        </PagePart>
       )}
       {live && (entry.notices ?? []).length > 0 && (
-        <div className="space-y-1.5">
+        <div className="flex flex-col gap-2">
           <ConfigNotices entry={entry} title={title} locale={locale} />
         </div>
       )}
       {basic.length > 0 && (
-        <RuledSection title={words.options} info={description} level={3}>
-          <div className="space-y-3">{basic.map(([name, field]) => control(name, field))}</div>
-        </RuledSection>
+        <FieldSet>
+          <FieldLegend className="flex items-center gap-1">
+            {words.options}
+            {description !== undefined && (
+              <InfoPopover subject={words.options}>{description}</InfoPopover>
+            )}
+          </FieldLegend>
+          <FieldGroup>{basic.map(([name, field]) => control(name, field))}</FieldGroup>
+        </FieldSet>
       )}
       {security.length > 0 && (
-        <RuledSection
-          title={
-            <span className={`inline-flex items-center ${ICON_GAP.row}`}>
-              <GlyphIcon d={ICONS.shieldCheck} size={ICON_SIZE.inlineGlyph} />
-              {words.security}
-            </span>
-          }
-          level={3}
-        >
-          <div className="space-y-3">{security.map(([name, field]) => control(name, field))}</div>
-        </RuledSection>
+        <FieldSet>
+          <FieldLegend className="flex items-center gap-1.5">
+            <ShieldCheckIcon aria-hidden className="size-4" />
+            {words.security}
+          </FieldLegend>
+          <FieldGroup>{security.map(([name, field]) => control(name, field))}</FieldGroup>
+        </FieldSet>
       )}
       {advanced.length > 0 && (
         <AdvancedFold>{advanced.map(([name, field]) => control(name, field))}</AdvancedFold>
       )}
       {after}
     </div>
+  );
+}
+
+/** The summary in words, on an outline badge whose dot carries the colour; its hint on hover. */
+function SummaryBadge({
+  state,
+  text,
+  hint,
+}: {
+  state: PluginStatusSummary["state"];
+  text: string;
+  hint?: string;
+}) {
+  const badge = (
+    <Badge variant="outline" className="gap-1.5">
+      <StatusDot status={SUMMARY_DOT[state] ?? "idle"} />
+      {text}
+    </Badge>
+  );
+  if (hint === undefined) return badge;
+  return (
+    <Tooltip>
+      <TooltipTrigger render={<span className="inline-flex w-fit" />}>{badge}</TooltipTrigger>
+      <TooltipContent>{hint}</TooltipContent>
+    </Tooltip>
   );
 }

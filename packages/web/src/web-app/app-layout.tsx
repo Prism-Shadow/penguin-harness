@@ -1,13 +1,20 @@
 import { backgroundStyle, useBackground } from "../state/background";
 /**
- * The app's layout route: the component kit's `AppShell` bound to the app's state.
- * - >=md: the kit's `Sidebar` (collapsible to icons) holds the pinned sidebar (Project / new chat /
- *   nav / Session list / user config), or the rail while it is folded, beside the page;
- * - <md: the phone's top bar (the sidebar button + the product's name) above the page, and the
- *   sidebar in the kit's sheet.
- * In the desktop shell's window the page also draws the window's title band (window-chrome.tsx,
- * the kit's `TitleBar`): the sidebar toggle lives there, and the sidebar and the rail then carry
- * no fold button of their own.
+ * The app's layout route, the kit's app-shell block bound to the app's state:
+ *
+ *   SidebarProvider
+ *   └── AppShell
+ *       ├── TitleBar             (the desktop window only: window-chrome.tsx)
+ *       └── AppShellBody
+ *           ├── Sidebar collapsible="icon" + SidebarResizeHandle
+ *           │     the pinned column, or the rail while folded; on a phone, the kit's sheet
+ *           └── SidebarInset
+ *               ├── AppShellHeader md:hidden   (the phone's way to the sheet)
+ *               ├── AlertBanner                (the initial-password notice)
+ *               └── the page
+ *
+ * The sidebar's one fold control is the kit's `SidebarTrigger`: in the window's title band, else
+ * at the top of the column (and of the rail). The app's keymap owns its shortcut.
  */
 import { useEffect, useState } from "react";
 import type { Location } from "react-router";
@@ -29,6 +36,8 @@ import {
   SidebarInset,
   SidebarProvider,
   SidebarResizeHandle,
+  SidebarTrigger,
+  cn,
   useSidebar,
 } from "@prismshadow/penguin-kit";
 import { PanelLeftOpenIcon } from "kubai-icons-react/line";
@@ -206,9 +215,7 @@ function ShellLayout({ renderRoute }: LayoutProps) {
             style={backgroundStyle(background.image, background.settings)}
           />
         )}
-        {band && !fullScreen && (
-          <AppTitleBar sidebarCollapsed={collapsed} onToggleSidebar={foldSidebar} />
-        )}
+        {band && !fullScreen && <AppTitleBar />}
         <AppShellBody>
           {!fullScreen && (
             <KitSidebar collapsible="icon">
@@ -225,10 +232,7 @@ function ShellLayout({ renderRoute }: LayoutProps) {
                   min={200}
                   max={480}
                   onValueCommitted={sidebarWidth.onChange}
-                  onDoubleClick={(event) => {
-                    event.preventDefault();
-                    sidebarWidth.onChange(null);
-                  }}
+                  onReset={() => sidebarWidth.onChange(null)}
                 />
               )}
             </KitSidebar>
@@ -237,7 +241,10 @@ function ShellLayout({ renderRoute }: LayoutProps) {
               wallpaper rules, keyed on `.ui-shell[data-wallpaper]`, clear the surfaces inside). */}
           <SidebarInset
             render={<div />}
-            className={`min-h-0 overflow-hidden ${background.image === null ? "bg-background" : "bg-transparent"}`}
+            className={cn(
+              "min-h-0 overflow-hidden",
+              background.image === null ? "bg-background" : "bg-transparent",
+            )}
           >
             {/* The outermost menu on a phone: it carries a dot for EITHER trail, so its wording
                 is the combined one — naming one of two updates would point at the wrong trail.
@@ -337,22 +344,19 @@ function SidebarColumn({
   );
 }
 
-/** The phone's top bar: the button that opens the sidebar's sheet, and the product's name. */
+/**
+ * The phone's top bar, the app-shell block's `AppShellHeader md:hidden`: the trigger that opens
+ * the sidebar's sheet, and the product's name. The trigger is named after what the sidebar lists,
+ * and its dot says (in that name) that something inside waits.
+ */
 function PhoneTopBar({ label, dot }: { label: string; dot: boolean }) {
-  const { setOpenMobile } = useSidebar();
   return (
     <AppShellHeader className="h-12 gap-2 border-b bg-background px-2 md:hidden">
-      <Button
-        variant="ghost"
-        size="icon"
-        aria-label={label}
-        className="relative"
-        onClick={() => setOpenMobile(true)}
-      >
+      <SidebarTrigger aria-label={label} className="relative">
         <ControlIcon icon={PanelLeftOpenIcon} />
-        {dot && <UpdateDot className="absolute end-1.5 top-1.5" />}
-      </Button>
-      <span className="truncate text-sm font-semibold">{S.appName}</span>
+        {dot && <UpdateDot className="absolute end-1 top-1" />}
+      </SidebarTrigger>
+      <span className="min-w-0 flex-1 truncate text-sm font-medium">{S.appName}</span>
     </AppShellHeader>
   );
 }

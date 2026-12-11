@@ -191,6 +191,7 @@
     "./web/plugins-section": "./src/web/plugins-section.tsx",
     "./web/proxy-section": "./src/web/proxy-section.tsx",
     "./web/settings-dialog": "./src/web/settings-dialog.tsx",
+    "./web/settings-kit": "./src/web/settings-kit.tsx",
     "./web/settings-layer": "./src/web/settings-layer.tsx",
     "./web/shortcut-runtime": "./src/web/shortcut-runtime.tsx",
     "./web/shortcuts-section": "./src/web/shortcuts-section.tsx",

@@ -82,9 +82,18 @@ describe("command policy: what a new rule does on a hit", () => {
     await click(button(en.project.commandPolicyAddRule));
     await type(field(en.project.commandPolicyRuleName), name);
     await type(field(en.project.commandPolicyRulePattern), pattern);
-    if (deny) await click(button(en.project.commandPolicyActionDeny));
+    if (deny) await click(radio(en.project.commandPolicyActionDeny));
     await click(button(en.project.commandPolicyApplyRule));
   }
+
+  /** An option of the editor's action choice (a segmented control: one radio per option). */
+  const radio = (name: string) => {
+    const found = [...document.querySelectorAll('[role="radio"]')].find(
+      (r) => r.textContent?.trim() === name,
+    );
+    if (found === undefined) throw new Error(`no option named ${JSON.stringify(name)}`);
+    return found;
+  };
 
   const dialogText = () => document.querySelector('[role="dialog"]')!.textContent!;
 

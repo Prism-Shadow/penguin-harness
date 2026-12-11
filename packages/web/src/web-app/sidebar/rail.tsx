@@ -6,6 +6,7 @@ import { Link, useLocation, useMatch, useNavigate } from "react-router";
 import {
   SidebarContent,
   SidebarFooter,
+  SidebarGroup,
   SidebarHeader,
   SidebarMenu,
   SidebarMenuButton,
@@ -14,7 +15,7 @@ import {
 import { HistoryIcon, PanelLeftOpenIcon, SquarePenIcon } from "kubai-icons-react/line";
 
 import { S } from "../../lib/strings";
-import { useShortcutTitle } from "../../lib/shortcuts/use-keymap";
+import { CommandKbd } from "../../components/ui/chord-kbd";
 import { latestConversation, withoutOrgSessions } from "../../lib/session-grouping";
 import { APP_CENTER_PATH } from "../../lib/app-center-path";
 import { useOnSystemApp } from "../../lib/system-apps";
@@ -44,7 +45,9 @@ import { DRAFT_SESSION_ID, useNewChat } from "@prismshadow/penguin-library-sessi
  * switched from the pinned sidebar's Development | Company switch, so a folded sidebar keeps
  * only entries that lead somewhere.
  *
- * It is the kit's Sidebar collapsed to icons (`collapsible="icon"`), with the rail's own entries:
+ * It is the kit's Sidebar collapsed to icons (the sidebar block with `collapsible="icon"`:
+ * SidebarHeader > the trigger, SidebarGroup > SidebarMenu of SidebarMenuButtons with tooltips,
+ * SidebarFooter > NavUser's avatar), with the rail's own entries:
  * every entry is an icon with no visible label, so each carries a localized name and the same
  * words in the kit's tooltip (`SidebarMenuButton`'s `tooltip`, shown only while collapsed). The entries' names come from the same
  * strings as the pinned nav's, so the rail follows the UI language with it.
@@ -148,7 +151,6 @@ export function CollapsedRail({ onExpand }: { onExpand?: () => void }) {
     (notes.get("account") ?? null) !== null
       ? `${S.nav.userSettings} · ${notes.get("account") ?? null}`
       : S.nav.userSettings;
-  const expandTitle = useShortcutTitle(S.nav.expandSidebar, "sidebar.toggle");
 
   return (
     <>
@@ -158,7 +160,13 @@ export function CollapsedRail({ onExpand }: { onExpand?: () => void }) {
             <SidebarMenuItem>
               <SidebarMenuButton
                 aria-label={S.nav.expandSidebar}
-                tooltip={expandTitle}
+                tooltip={{
+                  children: (
+                    <>
+                      {S.nav.expandSidebar} <CommandKbd id="sidebar.toggle" />
+                    </>
+                  ),
+                }}
                 onClick={onExpand}
               >
                 <ControlIcon icon={PanelLeftOpenIcon} />
@@ -168,88 +176,98 @@ export function CollapsedRail({ onExpand }: { onExpand?: () => void }) {
         </SidebarHeader>
       )}
       <SidebarContent>
-        <nav aria-label={S.nav.mainNav} className="p-2">
-          <SidebarMenu>
-            {/* 1. Last conversation: a history mark (a clock read backwards) — the entry goes
+        <SidebarGroup>
+          <nav aria-label={S.nav.mainNav}>
+            <SidebarMenu>
+              {/* 1. Last conversation: a history mark (a clock read backwards) — the entry goes
                 BACK to where the user was. Lit on any non-draft conversation. Disabled (tooltip
                 kept) only once the list has settled with no non-archived Session — while it is
                 still loading the entry keeps its normal look (no flash) and a click is a graceful
                 no-op. Company mode gives the slot to the organization's all-hands channel
                 instead: an organization's conversations are its channels, and the one everyone
                 is in is where a person goes back to. */}
-            {inCompany ? (
-              ModeTop ? (
+              {inCompany ? (
+                ModeTop ? (
+                  <SidebarMenuItem>
+                    <ModeTop />
+                  </SidebarMenuItem>
+                ) : null
+              ) : (
                 <SidebarMenuItem>
-                  <ModeTop />
+                  <SidebarMenuButton
+                    aria-label={S.nav.lastConversation}
+                    tooltip={S.nav.lastConversation}
+                    isActive={onConversation}
+                    aria-disabled={!lastSession && !loading ? true : undefined}
+                    className="aria-disabled:opacity-50"
+                    onClick={() => {
+                      if (lastSession || loading) openLastSession();
+                    }}
+                  >
+                    <ControlIcon icon={HistoryIcon} />
+                  </SidebarMenuButton>
                 </SidebarMenuItem>
-              ) : null
-            ) : (
-              <SidebarMenuItem>
-                <SidebarMenuButton
-                  aria-label={S.nav.lastConversation}
-                  tooltip={S.nav.lastConversation}
-                  isActive={onConversation}
-                  aria-disabled={!lastSession && !loading ? true : undefined}
-                  className="aria-disabled:opacity-50"
-                  onClick={() => {
-                    if (lastSession || loading) openLastSession();
-                  }}
-                >
-                  <ControlIcon icon={HistoryIcon} />
-                </SidebarMenuButton>
-              </SidebarMenuItem>
-            )}
-            {/* 2. New chat: lit while on the draft page (pinned-sidebar convention). Company
+              )}
+              {/* 2. New chat: lit while on the draft page (pinned-sidebar convention). Company
                 mode leaves this slot empty — a channel is made rarely, from the channel list's
                 own header, and the rail carries no create control of its own. */}
-            {!inCompany && (
-              <SidebarMenuItem>
-                <SidebarMenuButton
-                  aria-label={S.chat.newSessionMenu}
-                  tooltip={S.chat.newSessionMenu}
-                  isActive={activeSessionId === DRAFT_SESSION_ID}
-                  onClick={newChat}
-                >
-                  <ControlIcon icon={SquarePenIcon} />
-                </SidebarMenuButton>
-              </SidebarMenuItem>
-            )}
-            {/* 3 onward. Page entries. Two sit on badge trails — Agents (an outdated kernel) and
+              {!inCompany && (
+                <SidebarMenuItem>
+                  <SidebarMenuButton
+                    aria-label={S.chat.newSessionMenu}
+                    tooltip={{
+                      children: (
+                        <>
+                          {S.chat.newSessionMenu} <CommandKbd id="chat.new" />
+                        </>
+                      ),
+                    }}
+                    isActive={activeSessionId === DRAFT_SESSION_ID}
+                    onClick={newChat}
+                  >
+                    <ControlIcon icon={SquarePenIcon} />
+                  </SidebarMenuButton>
+                </SidebarMenuItem>
+              )}
+              {/* 3 onward. Page entries. Two sit on badge trails — Agents (an outdated kernel) and
                 the App Center, whose one dot covers the system apps' trails (Plugins, Models and
                 the Cost Center) and whose name joins their sentences. The dot is decorative: this
                 rail's icons have no visible label, so the name and the hint carry both the entry
                 and what is waiting. An entry with nowhere to go keeps its place, muted, with
                 nothing to click or tab to. */}
-            {pages.map((item) => {
-              const label = item.note !== null ? `${item.label} · ${item.note}` : item.label;
-              const active =
-                item.to !== null &&
-                ([item.to, ...(item.childPaths ?? [])].some((to) =>
-                  isCurrentPath(to, location.pathname),
-                ) ||
-                  (item.to === APP_CENTER_PATH && onSystemApp));
-              return (
-                <SidebarMenuItem key={item.key}>
-                  <SidebarMenuButton
-                    aria-label={label}
-                    tooltip={label}
-                    isActive={active}
-                    disabled={item.to === null}
-                    {...(item.to !== null
-                      ? {
-                          render: <Link to={item.to} aria-current={active ? "page" : undefined} />,
-                        }
-                      : {})}
-                    className="relative"
-                  >
-                    <DestinationIcon name={item.icon} />
-                    {item.note !== null && <UpdateDot className="absolute end-1 top-1" />}
-                  </SidebarMenuButton>
-                </SidebarMenuItem>
-              );
-            })}
-          </SidebarMenu>
-        </nav>
+              {pages.map((item) => {
+                const label = item.note !== null ? `${item.label} · ${item.note}` : item.label;
+                const active =
+                  item.to !== null &&
+                  ([item.to, ...(item.childPaths ?? [])].some((to) =>
+                    isCurrentPath(to, location.pathname),
+                  ) ||
+                    (item.to === APP_CENTER_PATH && onSystemApp));
+                return (
+                  <SidebarMenuItem key={item.key}>
+                    <SidebarMenuButton
+                      aria-label={label}
+                      tooltip={label}
+                      isActive={active}
+                      disabled={item.to === null}
+                      {...(item.to !== null
+                        ? {
+                            render: (
+                              <Link to={item.to} aria-current={active ? "page" : undefined} />
+                            ),
+                          }
+                        : {})}
+                      className="relative"
+                    >
+                      <DestinationIcon name={item.icon} />
+                      {item.note !== null && <UpdateDot className="absolute end-1 top-1" />}
+                    </SidebarMenuButton>
+                  </SidebarMenuItem>
+                );
+              })}
+            </SidebarMenu>
+          </nav>
+        </SidebarGroup>
         {/* The organization's other channels, its desks and then its Temporary entries, under
             the pages the way they sit under the nav in the pinned sidebar; a channel row carries
             its own unread count and a desk or an entry its running dot, since a rail with no
@@ -267,8 +285,6 @@ export function CollapsedRail({ onExpand }: { onExpand?: () => void }) {
                 (user-menu.tsx). The hint names what the control does and stands down while the
                 menu is open. */}
             <UserMenu
-              side="right"
-              align="end"
               tooltip={avatarTooltip}
               trigger={({ open }) => (
                 <SidebarMenuButton size="lg" aria-label={avatarName} isActive={open} />

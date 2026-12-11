@@ -1,18 +1,23 @@
 /**
  * The sidebar's Project switcher: the current Project's name as the trigger, every Project the
- * user belongs to as a radio row, then "New Project" and (with a Project open) its settings. The
- * two dialogs those rows open are mounted beside the dropdown, never inside it.
+ * user belongs to as a radio row (with the user's role in it), then "New Project" and (with a
+ * Project open) its settings. The dialog "New Project" opens is mounted beside the menu, never
+ * inside it, so it outlives the menu that opened it.
  */
 import { useState } from "react";
 import {
   Badge,
-  Dropdown,
-  ICONS,
-  MenuItem,
-  MenuRadioItem,
-  MenuSeparator,
-  SidebarSwitcherButton,
-} from "@prismshadow/penguin-ui";
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuGroup,
+  DropdownMenuItem,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+  SidebarMenuButton,
+} from "@prismshadow/penguin-kit";
+import { ChevronsUpDownIcon, PlusIcon, SettingsIcon } from "lucide-react";
 import {
   S,
   projectDisplayName,
@@ -22,57 +27,46 @@ import {
 import { CreateProjectDialog } from "./project-dialogs/create-project-dialog";
 export function ProjectSwitcher() {
   const { projects, currentProject, setCurrentProjectId, reloadProjects } = useProject();
-  const [projectOpen, setProjectOpen] = useState(false);
   const [createProjectOpen, setCreateProjectOpen] = useState(false);
   const openSettings = useOpenProjectSettings();
   return (
     <>
-      <Dropdown
-        open={projectOpen}
-        setOpen={setProjectOpen}
-        className="min-w-0 flex-1"
-        menuClass="left-0 right-0 top-full mt-1 origin-top"
-        button={
-          <SidebarSwitcherButton
-            label={currentProject ? projectDisplayName(currentProject) : S.common.loading}
-            onClick={() => setProjectOpen(!projectOpen)}
-          />
-        }
-      >
-        {/* Plain rows rather than a role="menu": the switcher's Project rows are named
-            like its trigger, and both are reached as buttons. */}
-        {projects.map((p) => (
-          <MenuRadioItem
-            key={p.projectId}
-            label={<span className="font-sans">{projectDisplayName(p)}</span>}
-            trailing={<Badge>{p.role}</Badge>}
-            checked={p.projectId === currentProject?.projectId}
-            onSelect={() => {
-              setCurrentProjectId(p.projectId);
-              setProjectOpen(false);
-            }}
-          />
-        ))}
-        <MenuSeparator />
-        <MenuItem
-          glyph={ICONS.plus}
-          label={S.project.create}
-          onSelect={() => {
-            setProjectOpen(false);
-            setCreateProjectOpen(true);
-          }}
-        />
-        {currentProject && (
-          <MenuItem
-            glyph={ICONS.gear}
-            label={S.project.settings}
-            onSelect={() => {
-              setProjectOpen(false);
-              openSettings("general");
-            }}
-          />
-        )}
-      </Dropdown>
+      <DropdownMenu>
+        <DropdownMenuTrigger render={<SidebarMenuButton className="font-medium" />}>
+          <span className="min-w-0 flex-1 truncate">
+            {currentProject ? projectDisplayName(currentProject) : S.common.loading}
+          </span>
+          <ChevronsUpDownIcon aria-hidden className="ms-auto text-muted-foreground" />
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="start" className="w-(--anchor-width) min-w-56">
+          <DropdownMenuRadioGroup
+            value={currentProject?.projectId ?? ""}
+            onValueChange={(projectId: string) => setCurrentProjectId(projectId)}
+          >
+            {projects.map((p) => (
+              <DropdownMenuRadioItem key={p.projectId} value={p.projectId} closeOnClick>
+                <span className="min-w-0 flex-1 truncate">{projectDisplayName(p)}</span>
+                <Badge variant="secondary" className="ms-2">
+                  {p.role}
+                </Badge>
+              </DropdownMenuRadioItem>
+            ))}
+          </DropdownMenuRadioGroup>
+          <DropdownMenuSeparator />
+          <DropdownMenuGroup>
+            <DropdownMenuItem onClick={() => setCreateProjectOpen(true)}>
+              <PlusIcon />
+              {S.project.create}
+            </DropdownMenuItem>
+            {currentProject && (
+              <DropdownMenuItem onClick={() => openSettings("general")}>
+                <SettingsIcon />
+                {S.project.settings}
+              </DropdownMenuItem>
+            )}
+          </DropdownMenuGroup>
+        </DropdownMenuContent>
+      </DropdownMenu>
       <CreateProjectDialog
         open={createProjectOpen}
         onClose={() => setCreateProjectOpen(false)}

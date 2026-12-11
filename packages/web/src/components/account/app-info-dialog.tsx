@@ -4,8 +4,9 @@
  * row and the version line's badge; mounted once by the app layout so it outlives the menu and
  * the page the badge sits on.
  *
- * One column of ruled sections in the standard dialog body, which scrolls as a whole (and docks
- * as a bottom sheet on a phone), so no scroller sits inside another:
+ * Composition: `Dialog` > `DialogHeader` (the title) > an identity `Item` (the logo as its media,
+ * the name and the version) and a `DescriptionList` of the two addresses, then kit `Section`s, the
+ * body scrolling as a whole so no scroller sits inside another:
  *
  * - Identity: the logo, the product name, the running version with its build date, and the two
  *   ways out — the homepage and the GitHub repository, each shown as the address it opens.
@@ -20,6 +21,7 @@
  *   itself says why.
  * - What's new: the bundled release notes, newest first, the running version marked; only the
  *   newest shows, the earlier versions behind a fold that starts closed on every opening.
+ *   Where it stands is a kit `Status` (an icon and a word) and its one next step the row's action.
  * - Credits: the copyright line, then a fold holding the font and icon licences. The row that
  *   opens this dialog is in every session's menu, which is what keeps MiSans credited wherever
  *   the app runs.
@@ -30,24 +32,40 @@ import { useId, useState, type ReactNode } from "react";
 
 import {
   Button,
+  CodeBlock,
+  CodeBlockContent,
+  DescriptionList,
+  DescriptionListDetails,
+  DescriptionListItem,
+  DescriptionListTerm,
   Dialog,
   DialogContent,
   DialogHeader,
   DialogTitle,
+  Fold,
+  FoldContent,
+  FoldTrigger,
+  Item,
+  ItemActions,
+  ItemContent,
+  ItemDescription,
+  ItemMedia,
+  ItemTitle,
   Link,
   Progress,
   Section,
   SectionContent,
   SectionHeader,
   SectionTitle,
-  Spinner,
+  Status,
+  StatusIcon,
+  StatusLabel,
+  type RunStatus,
 } from "@prismshadow/penguin-kit";
 import { PenguinLogo } from "@prismshadow/penguin-ui";
-import { FoldToggle } from "./fold-toggle";
 import { PENGUIN_LOGO_URL } from "../../lib/brand-logo";
 import { S } from "../../lib/strings";
 import { stripAnsi } from "../../lib/strip-ansi";
-import { toneInk } from "../../lib/tone";
 import type { UpdateFlow, UpdateMode } from "../../lib/update-flow";
 import {
   checkForUpdates,
@@ -78,7 +96,7 @@ export function AppInfoDialog() {
         if (!open) closeAppInfo();
       }}
     >
-      <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-2xl">
+      <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-xl">
         <DialogHeader>
           <DialogTitle>{S.appInfo.title}</DialogTitle>
         </DialogHeader>
@@ -151,7 +169,7 @@ export interface AppInfoBodyProps {
 export function AppInfoBody(props: AppInfoBodyProps) {
   const { mode, flow, currentVersion } = props;
   return (
-    <div className="space-y-6">
+    <div className="flex flex-col gap-6">
       <Identity currentVersion={currentVersion} buildDate={props.buildDate} locale={props.locale} />
       {mode !== "none" && (
         <Section>
@@ -160,7 +178,7 @@ export function AppInfoBody(props: AppInfoBodyProps) {
           </SectionHeader>
           <SectionContent>
             <UpdateStatus mode={mode} flow={flow} />
-            <p className="mt-3 text-xs text-muted-foreground">{S.update.unresponsiveHint}</p>
+            <p className="mt-2 text-xs text-muted-foreground">{S.update.unresponsiveHint}</p>
           </SectionContent>
         </Section>
       )}
@@ -181,10 +199,10 @@ export function AppInfoBody(props: AppInfoBodyProps) {
 }
 
 /**
- * The logo, the name, the running version with its build date, and the two ways out: a muted
- * label, then the address it opens. Above the phone breakpoint the pairs sit beside the logo, in
- * two aligned columns. On a phone they move under it, across the full width, each label above its
- * address: the repository's address fits on that line whole, and beside its label it would break.
+ * Who the app is: an `Item` with the logo as its media, the name and the running version with its
+ * build date; under it a `DescriptionList` of the two ways out, the homepage and the repository,
+ * each shown as the address it opens (on a phone each label sits above its address, so the
+ * repository's address fits on its line whole).
  */
 function Identity({
   currentVersion,
@@ -196,34 +214,34 @@ function Identity({
   locale: "zh" | "en";
 }) {
   return (
-    <div className="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-4 gap-y-3">
-      <PenguinLogo
-        src={PENGUIN_LOGO_URL}
-        className="h-14 w-14 shrink-0 rounded-2xl sm:row-span-2"
-      />
-      <div className="min-w-0">
-        <p className="text-lg font-semibold">{S.appName}</p>
-        {currentVersion !== null && (
-          <p className="text-sm text-muted-foreground">
-            <VersionStamp version={currentVersion} buildDate={buildDate} locale={locale} />
-          </p>
-        )}
-      </div>
-      {/* Each pair's wrapper dissolves into the two-column grid above the phone breakpoint. */}
-      <dl className="col-span-2 space-y-2 text-sm sm:col-span-1 sm:col-start-2 sm:grid sm:grid-cols-[auto_minmax(0,1fr)] sm:gap-x-3 sm:gap-y-1 sm:space-y-0">
-        <div className="sm:contents">
-          <dt className="text-muted-foreground">{S.appInfo.homepage}</dt>
-          <dd className="min-w-0">
+    <div className="flex flex-col gap-3">
+      <Item className="p-0">
+        <ItemMedia>
+          <PenguinLogo src={PENGUIN_LOGO_URL} className="size-12 rounded-xl" />
+        </ItemMedia>
+        <ItemContent>
+          <ItemTitle className="text-base">{S.appName}</ItemTitle>
+          {currentVersion !== null && (
+            <ItemDescription>
+              <VersionStamp version={currentVersion} buildDate={buildDate} locale={locale} />
+            </ItemDescription>
+          )}
+        </ItemContent>
+      </Item>
+      <DescriptionList size="sm" className="max-sm:grid-cols-1">
+        <DescriptionListItem>
+          <DescriptionListTerm>{S.appInfo.homepage}</DescriptionListTerm>
+          <DescriptionListDetails>
             <AddressLink href={HOMEPAGE_URL} />
-          </dd>
-        </div>
-        <div className="sm:contents">
-          <dt className="text-muted-foreground">{S.appInfo.repository}</dt>
-          <dd className="min-w-0">
+          </DescriptionListDetails>
+        </DescriptionListItem>
+        <DescriptionListItem>
+          <DescriptionListTerm>{S.appInfo.repository}</DescriptionListTerm>
+          <DescriptionListDetails>
             <AddressLink href={REPOSITORY_URL} />
-          </dd>
-        </div>
-      </dl>
+          </DescriptionListDetails>
+        </DescriptionListItem>
+      </DescriptionList>
     </div>
   );
 }
@@ -247,7 +265,7 @@ function Body({ mode, flow }: { mode: UpdateMode; flow: UpdateFlow }): ReactNode
     case "unknown":
       return <p className="text-sm text-muted-foreground">{S.update.notChecked}</p>;
     case "checking":
-      return <Line spinner>{S.update.checkingBody}</Line>;
+      return <StatusLine status="running">{S.update.checkingBody}</StatusLine>;
     case "disabled":
       return (
         <>
@@ -256,7 +274,7 @@ function Body({ mode, flow }: { mode: UpdateMode; flow: UpdateFlow }): ReactNode
         </>
       );
     case "up-to-date":
-      return <p className={`text-sm font-medium ${toneInk.success}`}>{S.update.upToDate}</p>;
+      return <StatusLine status="success">{S.update.upToDate}</StatusLine>;
     case "available":
       return (
         <>
@@ -292,7 +310,7 @@ function Body({ mode, flow }: { mode: UpdateMode; flow: UpdateFlow }): ReactNode
     case "ready":
       return (
         <>
-          <p className={`text-sm font-medium ${toneInk.success}`}>{S.update.ready(flow.version)}</p>
+          <StatusLine status="success">{S.update.ready(flow.version)}</StatusLine>
           <p className="text-sm text-muted-foreground">
             {mode === "client"
               ? flow.restart === "manual"
@@ -306,17 +324,17 @@ function Body({ mode, flow }: { mode: UpdateMode; flow: UpdateFlow }): ReactNode
       );
     case "restarting":
       return (
-        <Line spinner>
-          {S.update.restarting}{" "}
-          <span className="text-muted-foreground">
+        <>
+          <StatusLine status="running">{S.update.restarting}</StatusLine>
+          <p className="text-sm text-muted-foreground">
             {mode === "client" ? S.update.restartingBodyClient : S.update.restartingBodyRelease}
-          </span>
-        </Line>
+          </p>
+        </>
       );
     case "error":
       return (
         <>
-          <p className={`text-sm font-medium ${toneInk.danger}`}>
+          <StatusLine status="error">
             {toldNode(flow.retry === "check" ? S.update.checkFailed : S.update.failed, {
               what: "an update failed",
               facts: [["Step", flow.retry === "check" ? "check" : "update"]],
@@ -324,7 +342,7 @@ function Body({ mode, flow }: { mode: UpdateMode; flow: UpdateFlow }): ReactNode
               detail:
                 [flow.message, flow.detail].filter((part) => part !== null).join("\n\n") || null,
             })}
-          </p>
+          </StatusLine>
           {flow.message !== null && <p className="text-sm">{flow.message}</p>}
           {flow.detail !== null && <OutputTail text={flow.detail} />}
         </>
@@ -332,7 +350,7 @@ function Body({ mode, flow }: { mode: UpdateMode; flow: UpdateFlow }): ReactNode
     case "unsupported":
       return (
         <>
-          <p className={`text-sm font-medium ${toneInk.attention}`}>
+          <StatusLine status="warning">
             {flow.reason.code === "dev"
               ? S.update.unsupportedDev
               : flow.reason.code === "linux-not-appimage"
@@ -340,7 +358,7 @@ function Body({ mode, flow }: { mode: UpdateMode; flow: UpdateFlow }): ReactNode
                 : flow.reason.code === "not_launched_via_cli"
                   ? S.update.unsupportedNotViaCli
                   : S.update.unsupportedCli}
-          </p>
+          </StatusLine>
           {flow.reason.code === "cli_refused" && flow.reason.detail !== "" && (
             <OutputTail text={flow.reason.detail} />
           )}
@@ -351,24 +369,24 @@ function Body({ mode, flow }: { mode: UpdateMode; flow: UpdateFlow }): ReactNode
 }
 
 /**
- * The section as one row: where the flow stands on the left, its one next step on the right —
- * check again, download, restart, or retry — or no button while something runs, the spinner or
- * progress bar saying what. A one-line state centres the button on its line; a taller one keeps
- * it beside the state's first line, so the rest of the body reads below. The button drops under
- * the text only when the row is too narrow to hold both. The dialog has no footer; closing is
- * its header's cross, which never cancels anything.
+ * The section as one `Item`: where the flow stands, its one next step as the item's action —
+ * check again, download, restart, or retry — or no button while something runs, the status or
+ * the progress bar saying what. The action drops under the text only when the row is too narrow
+ * to hold both. The dialog has no footer; closing is its header's cross, which never cancels
+ * anything.
  */
 function UpdateStatus({ mode, flow }: { mode: UpdateMode; flow: UpdateFlow }) {
   const step = nextStep(mode, flow);
   return (
-    <div
-      className={`flex flex-wrap justify-between gap-x-4 gap-y-3 ${isOneLine(flow) ? "items-center" : "items-baseline"}`}
+    <Item
+      variant="outline"
+      className={`flex-wrap ${isOneLine(flow) ? "items-center" : "items-start"}`}
     >
-      <div className="min-w-0 grow basis-64 space-y-3">
+      <ItemContent className="min-w-0 basis-64 gap-2">
         <Body mode={mode} flow={flow} />
-      </div>
-      {step !== null && <div className="ml-auto flex shrink-0">{step}</div>}
-    </div>
+      </ItemContent>
+      {step !== null && <ItemActions className="ms-auto">{step}</ItemActions>}
+    </Item>
   );
 }
 
@@ -439,10 +457,9 @@ function nextStep(mode: UpdateMode, flow: UpdateFlow): ReactNode {
 }
 
 /**
- * The copyright line, then the font and icon licences behind a fold, so the dialog stays short
- * until someone wants pages of licence text. The fold is the WAI-ARIA disclosure: a real button
- * with `aria-expanded` and `aria-controls`, and its panel stays mounted (and `hidden`) while
- * folded, so `aria-controls` always resolves. The lists inside it render only while it is open.
+ * The copyright line, then the font and icon licences behind the kit's `Fold`, so the dialog stays
+ * short until someone wants pages of licence text. Its panel stays mounted (`keepMounted`, hidden)
+ * while folded, so `aria-controls` always resolves. The lists inside it render only while it is open.
  * The dialog's focus trap takes in every focusable element in the panel, hidden or not, so a
  * link folded away would be a Tab stop that cannot take focus, and Tab would stall on it.
  */
@@ -462,23 +479,27 @@ function Credits({
       </SectionHeader>
       <SectionContent>
         <p className="text-sm text-muted-foreground">{S.appInfo.copyright}</p>
-        <FoldToggle expanded={expanded} onToggle={onToggle} panelId={panelId} className="mt-3">
-          {S.appInfo.licenses}
-        </FoldToggle>
-        <div id={panelId} hidden={!expanded} className="mt-4">
-          {expanded && <CreditsList />}
-        </div>
+        <Fold open={expanded} onOpenChange={() => onToggle()} className="mt-3">
+          <FoldTrigger>{S.appInfo.licenses}</FoldTrigger>
+          <FoldContent keepMounted id={panelId} className="mt-4">
+            {expanded && <CreditsList />}
+          </FoldContent>
+        </Fold>
       </SectionContent>
     </Section>
   );
 }
 
-function Line({ spinner, children }: { spinner?: boolean; children: ReactNode }) {
+/**
+ * Where the flow stands: the kit's `Status`, its icon carrying the colour and its words wrapping
+ * rather than cut, since a refusal can run to a sentence.
+ */
+function StatusLine({ status, children }: { status: RunStatus; children: ReactNode }) {
   return (
-    <p className="flex items-center gap-2 text-sm">
-      {spinner && <Spinner aria-label={S.common.loading} />}
-      <span>{children}</span>
-    </p>
+    <Status status={status} className="items-start gap-2 text-sm">
+      <StatusIcon className="mt-0.5" />
+      <StatusLabel className="font-medium whitespace-normal">{children}</StatusLabel>
+    </Status>
   );
 }
 
@@ -495,8 +516,10 @@ function ReleasesLink({ href, children }: { href: string; children: ReactNode })
 /** The update command's output tail (may carry ANSI colour when the server env forces it). */
 function OutputTail({ text }: { text: string }) {
   return (
-    <pre className="max-h-56 overflow-auto rounded-md bg-muted p-3 font-mono text-xs leading-relaxed whitespace-pre-wrap text-muted-foreground">
-      {stripAnsi(text)}
-    </pre>
+    <CodeBlock size="sm">
+      <CodeBlockContent wrap className="max-h-56">
+        {stripAnsi(text)}
+      </CodeBlockContent>
+    </CodeBlock>
   );
 }

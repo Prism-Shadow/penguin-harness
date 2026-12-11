@@ -1,46 +1,60 @@
 /**
  * The presets table's own cell controls: the pin toggle, the wrapping name box and the row's
- * drag handle.
+ * drag handle. Every icon control in a row is the same 28px box, so a row's icons line up.
  */
-import { useLayoutEffect, useRef } from "react";
-import { GlyphIcon, ICONS, ICON_SIZE, Textarea } from "@prismshadow/penguin-ui";
+import { useLayoutEffect, useRef, type ReactNode } from "react";
+import {
+  Button,
+  Textarea,
+  Toggle,
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+  cn,
+} from "@prismshadow/penguin-kit";
+import { GripVerticalIcon, PinIcon } from "lucide-react";
 import { S } from "@prismshadow/penguin-web/internal";
 
-/** The one box every icon control in a table row takes, so a row's icons line up. */
-export const ICON_BUTTON =
-  "inline-flex size-6 items-center justify-center rounded-md align-middle text-fg-subtle transition-colors duration-150 hover:bg-surface-muted hover:text-fg disabled:cursor-not-allowed disabled:opacity-60";
-
 /**
- * An icon toggle: the glyph, filled while pressed. A real button with `aria-pressed`; its
+ * An icon toggle: the icon, filled while pressed. A real button with `aria-pressed`; its
  * tooltip says the state in words.
  */
 export function IconToggle({
   label,
   pressed,
-  glyph,
+  icon,
   tooltip,
   disabled,
   onPress,
 }: {
   label: string;
   pressed: boolean;
-  glyph: string;
+  icon: ReactNode;
   tooltip: string;
   disabled: boolean;
   onPress: () => void;
 }) {
   return (
-    <button
-      type="button"
-      aria-label={label}
-      aria-pressed={pressed}
-      data-tooltip={tooltip}
-      disabled={disabled}
-      onClick={onPress}
-      className={`${ICON_BUTTON} ${pressed ? "!text-fg" : ""}`}
-    >
-      <GlyphIcon d={glyph} size={ICON_SIZE.iconButton} filled={pressed} />
-    </button>
+    <Tooltip>
+      <TooltipTrigger
+        render={
+          <Toggle
+            size="sm"
+            aria-label={label}
+            pressed={pressed}
+            disabled={disabled}
+            onPressedChange={() => onPress()}
+            className={cn(
+              "size-7 min-w-7 p-0 align-middle text-muted-foreground hover:text-foreground",
+              pressed && "text-foreground [&_svg]:fill-current",
+            )}
+          />
+        }
+      >
+        {icon}
+      </TooltipTrigger>
+      <TooltipContent>{tooltip}</TooltipContent>
+    </Tooltip>
   );
 }
 
@@ -62,7 +76,7 @@ export function PinToggle({
     <IconToggle
       label={label}
       pressed={pinned}
-      glyph={ICONS.pin}
+      icon={<PinIcon />}
       tooltip={tooltip}
       disabled={disabled}
       onPress={() => onChange(!pinned)}
@@ -113,7 +127,6 @@ export function WrappingNameBox({
   return (
     <Textarea
       ref={ref}
-      size="sm"
       rows={1}
       aria-label={label}
       value={value}
@@ -122,7 +135,7 @@ export function WrappingNameBox({
       spellCheck={false}
       // As wide as the name, so a mark after it (the default's) sits right beside it; never wider
       // than the cell, where it wraps. A browser without `field-sizing` gives it the whole cell.
-      className="!w-auto max-w-full min-w-8 resize-none overflow-hidden ![field-sizing:content] !px-1 !py-1 !leading-snug break-words whitespace-pre-wrap !border-transparent !bg-transparent hover:!border-line focus:!border-fg-muted supports-[not(field-sizing:content)]:!w-full"
+      className="min-h-0 w-auto max-w-full min-w-8 resize-none overflow-hidden border-transparent bg-transparent px-1 py-1 text-xs leading-snug break-words whitespace-pre-wrap shadow-none [field-sizing:content] hover:border-input focus-visible:border-ring supports-[not(field-sizing:content)]:w-full"
       onKeyDown={(e) => {
         if (e.key === "Enter") e.preventDefault();
       }}
@@ -164,34 +177,41 @@ export function RowGrip({
     onDragEnd(commit);
   };
   return (
-    <button
-      ref={gripRef}
-      type="button"
-      aria-label={S.settings.pluginTableMove(row)}
-      data-tooltip={S.settings.pluginTableMoveHint}
-      disabled={disabled}
-      onKeyDown={(e) => {
-        if (e.key === "ArrowUp" || e.key === "ArrowDown") {
-          e.preventDefault();
-          onStep(e.key === "ArrowUp" ? -1 : 1);
+    <Tooltip>
+      <TooltipTrigger
+        render={
+          <Button
+            ref={gripRef}
+            variant="ghost"
+            size="icon-sm"
+            aria-label={S.settings.pluginTableMove(row)}
+            disabled={disabled}
+            onKeyDown={(e) => {
+              if (e.key === "ArrowUp" || e.key === "ArrowDown") {
+                e.preventDefault();
+                onStep(e.key === "ArrowUp" ? -1 : 1);
+              }
+            }}
+            onPointerDown={(e) => {
+              if (disabled || e.button !== 0) return;
+              e.preventDefault();
+              e.currentTarget.setPointerCapture(e.pointerId);
+              dragging.current = true;
+              onDragStart(e.clientY);
+            }}
+            onPointerMove={(e) => {
+              if (dragging.current) onDragMove(e.clientY);
+            }}
+            onPointerUp={() => end(true)}
+            onPointerCancel={() => end(false)}
+            onLostPointerCapture={() => end(true)}
+            className="size-7 cursor-grab touch-none text-muted-foreground hover:text-foreground active:cursor-grabbing"
+          />
         }
-      }}
-      onPointerDown={(e) => {
-        if (disabled || e.button !== 0) return;
-        e.preventDefault();
-        e.currentTarget.setPointerCapture(e.pointerId);
-        dragging.current = true;
-        onDragStart(e.clientY);
-      }}
-      onPointerMove={(e) => {
-        if (dragging.current) onDragMove(e.clientY);
-      }}
-      onPointerUp={() => end(true)}
-      onPointerCancel={() => end(false)}
-      onLostPointerCapture={() => end(true)}
-      className={`${ICON_BUTTON} cursor-grab touch-none active:cursor-grabbing`}
-    >
-      <GlyphIcon d={ICONS.menu} size={ICON_SIZE.iconButton} />
-    </button>
+      >
+        <GripVerticalIcon />
+      </TooltipTrigger>
+      <TooltipContent>{S.settings.pluginTableMoveHint}</TooltipContent>
+    </Tooltip>
   );
 }

@@ -48,7 +48,11 @@ function storedPicture(settings?: string) {
 }
 async function select(label: string, value: string) {
   await click(button(label));
-  const option = [...document.querySelectorAll<HTMLElement>('[role="option"]')].find(
+  // A kit Select opened over a chosen value lines that value up under the pointer and ignores
+  // the press that opened it for a moment; a person's next press comes later than that.
+  await new Promise((resolve) => setTimeout(resolve, 450));
+  // The latest list: a kit Select's earlier list may still be closing in the DOM.
+  const option = [...document.querySelectorAll<HTMLElement>('[role="option"]')].findLast(
     (node) => node.textContent?.trim() === value,
   )!;
   await click(option);

@@ -29,7 +29,7 @@
  * the Overview tab's first field changes it (agent-avatar-field.tsx), saved on its own the moment
  * a crop is confirmed rather than with the tab's Save.
  */
-import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from "react";
 
 import { useNavigate, useParams, useSearchParams } from "react-router";
 import type {
@@ -41,35 +41,57 @@ import type {
 import type { AgentAuthor } from "@prismshadow/penguin-library-plugin/types";
 import type { ToolPermission } from "@prismshadow/penguin-core/interfaces";
 import {
-  AgentAvatar,
+  Badge,
   Button,
-  Card,
-  ConfirmModal,
-  GlyphIcon,
+  Field,
+  FieldDescription,
+  FieldError,
+  FieldGroup,
   FieldLabel,
-  ICON_SIZE,
-  ICONS,
-  InfoPopover,
   Input,
-  OptionMenu,
-  PageFrame,
   PageHeader,
+  PageHeaderContent,
+  PageHeaderDescription,
+  PageHeaderMedia,
+  PageHeaderTitle,
+  DescriptionList,
+  DescriptionListDetails,
+  DescriptionListItem,
+  DescriptionListTerm,
+  Card,
+  CardAction,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+  FieldLegend,
+  FieldSeparator,
+  FieldSet,
+  MetaLine,
+  MetaLineItem,
   Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+  Skeleton,
+  Spinner,
   Switch,
   Table,
   TableBody,
   TableCell,
   TableHead,
-  TableHeaderCell,
+  TableHeader,
   TableRow,
   Tabs,
+  TabsList,
+  TabsTrigger,
   Textarea,
-  UpdateDot,
-  Waiting,
-  toastSuccess,
-  useFormDraft,
-  type OptionMenuChoice,
-} from "@prismshadow/penguin-ui";
+  cn,
+  InfoPopover,
+} from "@prismshadow/penguin-kit";
+import { ArrowLeftIcon, Trash2Icon } from "lucide-react";
+import { toastSuccess, useFormDraft } from "@prismshadow/penguin-ui";
 
 import * as api from "@prismshadow/penguin-web/internal";
 import {
@@ -95,7 +117,8 @@ import {
   ThinkingLevelSelect,
   effectiveThinkingLevel,
 } from "@prismshadow/penguin-web/internal";
-import { AGENT_AVATAR_PREVIEW_PX, AgentAvatarField } from "./agent-avatar-field";
+import { AGENT_AVATAR_PREVIEW_SIZE, AgentAvatarField } from "./agent-avatar-field";
+import { AgentMark, ConfirmDialog, IconAction, Loading, PageColumn, Tip } from "./kit-parts";
 import { normalizeRuntime, runtimeDraftOf, runtimeErrors, runtimeUpdateOf } from "./runtime-form";
 import type { RuntimeDraft, RuntimeNumberField } from "./runtime-form";
 import {
@@ -350,119 +373,153 @@ export function AgentSettingsPage() {
   // Switched away: nothing of the Agent renders, so no tab asks the new Project about it while
   // the navigation above takes the page to the Agents list.
   if (!projectId || switchedAway) return null;
+  const back = (
+    <Button
+      variant="ghost"
+      size="sm"
+      className="-ms-2 self-start text-muted-foreground"
+      onClick={() => navigate("/agents")}
+    >
+      <ArrowLeftIcon aria-hidden />
+      {S.agent.backToList}
+    </Button>
+  );
+  /** The id under the title: data, in the code face. A machine's Agent names the machine after it. */
+  const idLine = (
+    <PageHeaderDescription className="font-mono text-xs">
+      {agentId}
+      {machineLabel !== null && ` ${S.chat.machineTag(machineLabel)}`}
+    </PageHeaderDescription>
+  );
   // A machine that cannot be asked: say why, under the page's own header, rather than show a
   // copy of the Agent that may no longer be what that machine holds.
   if (link !== null && link !== "connected" && link !== "unknown") {
     return (
-      <PageFrame width="sm">
-        <PageHeader
-          title={agentId}
-          back={{ label: S.agent.backToList, onClick: () => navigate("/agents") }}
-          description={
-            <span className="block font-mono text-xs text-gray-400">
-              {agentId} {S.chat.machineTag(machineLabel ?? "")}
-            </span>
-          }
-        />
-        <p className="py-4 text-sm text-gray-500 dark:text-gray-400">
-          {remoteAgentsEmpty(link, null)}
-        </p>
-      </PageFrame>
+      <PageColumn width="sm">
+        <div className="flex flex-col gap-2">
+          {back}
+          <PageHeader>
+            <PageHeaderContent>
+              <PageHeaderTitle>{agentId}</PageHeaderTitle>
+              {idLine}
+            </PageHeaderContent>
+          </PageHeader>
+        </div>
+        <p className="text-sm text-muted-foreground">{remoteAgentsEmpty(link, null)}</p>
+      </PageColumn>
     );
   }
   if (error && !data) {
-    return <p className="p-6 text-sm text-red-600 dark:text-red-400">{error}</p>;
+    return <p className="p-6 text-sm text-destructive">{error}</p>;
   }
   if (!data) {
     // The page's own frame around the wait, so the header and the tabs land where it stood.
     return (
-      <PageFrame width="sm">
-        <Waiting form="page" />
-      </PageFrame>
+      <PageColumn width="sm">
+        <Loading>
+          <Skeleton className="h-6 w-64 max-w-full" />
+          <Skeleton className="h-32 w-full" />
+        </Loading>
+      </PageColumn>
     );
   }
 
   return (
-    /* relative: a scroller is its own containing block (see the invariant in styles.css) —
-       this page's snapshot-import control used to grow the document from below the fold. */
-    <PageFrame width="sm" className="no-scrollbar relative">
-      <PageHeader
-        title={system ? S.agent.systemName : (data.config.name ?? agentId)}
-        media={<AgentAvatar id={agentId} size={AGENT_AVATAR_PREVIEW_PX} src={picture} />}
-        back={{ label: S.agent.backToList, onClick: () => navigate("/agents") }}
-        // The id is data: mono on the small rung. A block keeps its line box at its own
-        // 16px rather than the description line's body height. A machine's Agent names the
-        // machine after it, the way a machine's Workspace group does.
-        description={
-          <span className="block font-mono text-xs text-gray-400">
-            {agentId}
-            {machineLabel !== null && ` ${S.chat.machineTag(machineLabel)}`}
-          </span>
-        }
-      />
+    <PageColumn width="sm" className="no-scrollbar">
+      <div className="flex flex-col gap-2">
+        {back}
+        <PageHeader>
+          <PageHeaderMedia>
+            <AgentMark
+              id={agentId}
+              name={system ? S.agent.systemName : (data.config.name ?? agentId)}
+              size={AGENT_AVATAR_PREVIEW_SIZE}
+              src={picture}
+            />
+          </PageHeaderMedia>
+          <PageHeaderContent>
+            <PageHeaderTitle>
+              {system ? S.agent.systemName : (data.config.name ?? agentId)}
+            </PageHeaderTitle>
+            {idLine}
+          </PageHeaderContent>
+        </PageHeader>
+      </div>
       {/* The kernel update action lives in the Overview tab's Kernel section, so the trail
-          from the Agents list has to cross the tab strip to reach it. */}
-      <Tabs
-        items={tabs.map((t) =>
-          t.key === "overview" && data.config.kernelOutdated && !system
-            ? { ...t, badge: S.agent.kernelOutdatedHint }
-            : t,
-        )}
-        active={tab}
-        onChange={(next) => {
-          if (next !== tab) switchTab(next);
-        }}
-      />
-      <AgentLocationContext.Provider value={machineId}>
-        <div className="py-4">
-          {tab === "overview" && system && <SystemAgentOverview data={data} />}
-          {tab === "overview" && !system && (
-            <OverviewTab
-              data={data}
-              agentId={agentId}
-              picture={picture}
-              onAvatarChanged={avatarChanged}
-              onSave={save}
-              onImported={onImported}
-              onConfigReset={onConfigReset}
-              onKernelUpdated={onKernelUpdated}
-            />
-          )}
-          {tab === "prompt" && <PromptTab data={data} onSave={save} />}
-          {tab === "memory" && <MemoryTab agentId={agentId} onConfigChanged={refreshConfig} />}
-          {tab === "runtime" && <RuntimeTab data={data} onSave={save} projectId={projectId} />}
-          {tab === "tools" && (
-            <div className="space-y-6">
-              <ToolsTab data={data} onSave={save} />
-              {/* MCP Servers persist vault-style (immediately, own modals) — separate from the
-                builtin table's Save button, so it lives beside ToolsTab, not inside it. */}
-              <McpServersSection agentId={agentId} initial={data.config.mcpServers} />
-            </div>
-          )}
-          {tab === "plugins" && (
-            <PluginsTab
-              key={`${projectId}:${machineId ?? ""}:${agentId}`}
-              agentId={agentId}
-              system={system}
-              subPage={system && subPage === "hooks" ? "plugins" : subPage}
-              onSubPage={switchTab}
-              onConfigChanged={refreshConfig}
-            />
-          )}
-          {tab === "vault" && <VaultTab agentId={agentId} onConfigChanged={refreshConfig} />}
-          {tab === "schedules" && (
-            <SchedulesTab agentId={agentId} onConfigChanged={refreshConfig} />
-          )}
-          {tab === "api" && (
-            <ApiTab
-              projectId={projectId}
-              agentId={agentId}
-              isOwner={currentProject?.role === "owner"}
-            />
-          )}
-        </div>
-      </AgentLocationContext.Provider>
-    </PageFrame>
+          from the Agents list has to cross the tab strip to reach it: the Overview tab carries
+          the update dot, its meaning in the tab's name for screen readers. */}
+      <div className="flex flex-col gap-4">
+        <Tabs
+          value={tab}
+          onValueChange={(next) => {
+            if (next !== tab) switchTab(next as TabKey);
+          }}
+        >
+          <TabsList variant="line" className="w-full justify-start">
+            {tabs.map((t) => (
+              <TabsTrigger key={t.key} value={t.key} className="flex-none">
+                {t.label}
+                {t.key === "overview" && data.config.kernelOutdated && !system && (
+                  <>
+                    <span aria-hidden data-update-dot className="size-1.5 rounded-full bg-info" />
+                    <span className="sr-only">{S.agent.kernelOutdatedHint}</span>
+                  </>
+                )}
+              </TabsTrigger>
+            ))}
+          </TabsList>
+        </Tabs>
+        <AgentLocationContext.Provider value={machineId}>
+          <div>
+            {tab === "overview" && system && <SystemAgentOverview data={data} />}
+            {tab === "overview" && !system && (
+              <OverviewTab
+                data={data}
+                agentId={agentId}
+                picture={picture}
+                onAvatarChanged={avatarChanged}
+                onSave={save}
+                onImported={onImported}
+                onConfigReset={onConfigReset}
+                onKernelUpdated={onKernelUpdated}
+              />
+            )}
+            {tab === "prompt" && <PromptTab data={data} onSave={save} />}
+            {tab === "memory" && <MemoryTab agentId={agentId} onConfigChanged={refreshConfig} />}
+            {tab === "runtime" && <RuntimeTab data={data} onSave={save} projectId={projectId} />}
+            {tab === "tools" && (
+              <div className="flex flex-col gap-10">
+                <ToolsTab data={data} onSave={save} />
+                {/* MCP Servers persist vault-style (immediately, own dialogs) — separate from the
+                    builtin table's Save button, so it lives beside ToolsTab, not inside it. */}
+                <McpServersSection agentId={agentId} initial={data.config.mcpServers} />
+              </div>
+            )}
+            {tab === "plugins" && (
+              <PluginsTab
+                key={`${projectId}:${machineId ?? ""}:${agentId}`}
+                agentId={agentId}
+                system={system}
+                subPage={system && subPage === "hooks" ? "plugins" : subPage}
+                onSubPage={switchTab}
+                onConfigChanged={refreshConfig}
+              />
+            )}
+            {tab === "vault" && <VaultTab agentId={agentId} onConfigChanged={refreshConfig} />}
+            {tab === "schedules" && (
+              <SchedulesTab agentId={agentId} onConfigChanged={refreshConfig} />
+            )}
+            {tab === "api" && (
+              <ApiTab
+                projectId={projectId}
+                agentId={agentId}
+                isOwner={currentProject?.role === "owner"}
+              />
+            )}
+          </div>
+        </AgentLocationContext.Provider>
+      </div>
+    </PageColumn>
   );
 }
 
@@ -488,14 +545,122 @@ function SaveRow({
   onReset: () => void;
 }) {
   return (
-    <div className="flex items-center gap-2">
-      <Button size="sm" variant="primary" disabled={!dirty || !valid || busy} onClick={onSave}>
+    <div className="flex flex-wrap items-center gap-2">
+      <Button disabled={!dirty || !valid || busy} onClick={onSave}>
+        {busy && <Spinner />}
         {S.common.save}
       </Button>
-      <Button size="sm" disabled={!dirty || busy} onClick={onReset}>
+      <Button variant="outline" disabled={!dirty || busy} onClick={onReset}>
         {S.common.reset}
       </Button>
     </div>
+  );
+}
+
+/**
+ * A labelled text field of a form tab: the label (with its "?" when there is something to
+ * ask), the box, and under it the error once there is one, else the hint.
+ */
+function TextField({
+  label,
+  info,
+  hint,
+  error,
+  value,
+  onChange,
+  mono = false,
+  numeric = false,
+  disabled = false,
+}: {
+  label: string;
+  info?: string;
+  hint?: string;
+  error?: string | undefined;
+  value: string;
+  onChange: (value: string) => void;
+  mono?: boolean;
+  numeric?: boolean;
+  disabled?: boolean;
+}) {
+  const id = useId();
+  const under = `${id}-under`;
+  const invalid = error !== undefined;
+  return (
+    <Field data-invalid={invalid || undefined}>
+      <FieldLabel htmlFor={id} info={info}>
+        {label}
+      </FieldLabel>
+      <Input
+        id={id}
+        value={value}
+        disabled={disabled}
+        aria-invalid={invalid || undefined}
+        {...(invalid || hint !== undefined ? { "aria-describedby": under } : {})}
+        {...(numeric ? { inputMode: "numeric" as const } : {})}
+        className={cn(mono && "font-mono")}
+        onChange={(e) => onChange(e.target.value)}
+      />
+      {invalid ? (
+        <FieldError id={under}>{error}</FieldError>
+      ) : (
+        hint !== undefined && <FieldDescription id={under}>{hint}</FieldDescription>
+      )}
+    </Field>
+  );
+}
+
+/** One choice of a menu field: what the trigger shows, and the line under it in the list. */
+interface MenuChoice<T extends string> {
+  value: T;
+  label: string;
+  description?: string;
+}
+
+/** A select whose options each carry a line saying what they mean. */
+function MenuSelect<T extends string>({
+  id,
+  value,
+  options,
+  onChange,
+  disabled = false,
+  ariaLabel,
+  className,
+}: {
+  id?: string;
+  value: T;
+  options: ReadonlyArray<MenuChoice<T>>;
+  onChange: (value: T) => void;
+  disabled?: boolean;
+  ariaLabel?: string;
+  className?: string;
+}) {
+  return (
+    <Select
+      items={options.map((o) => ({ value: o.value, label: o.label }))}
+      value={value}
+      disabled={disabled}
+      onValueChange={(next) => {
+        if (next !== null) onChange(next as T);
+      }}
+    >
+      <SelectTrigger
+        id={id}
+        className={cn("w-full", className)}
+        {...(ariaLabel !== undefined ? { "aria-label": ariaLabel } : {})}
+      >
+        <SelectValue />
+      </SelectTrigger>
+      <SelectContent>
+        {options.map((o) => (
+          <SelectItem key={o.value} value={o.value}>
+            <span className="block">{o.label}</span>
+            {o.description !== undefined && (
+              <span className="block text-xs text-muted-foreground">{o.description}</span>
+            )}
+          </SelectItem>
+        ))}
+      </SelectContent>
+    </Select>
   );
 }
 
@@ -616,143 +781,129 @@ function OverviewTab({
   };
 
   return (
-    <div className="space-y-4">
-      {/* The avatar is outside the draft below: it saves on crop confirm, and the Save row
-          answers only for the name and the description. */}
-      {projectId && (
-        <AgentAvatarField
-          projectId={projectId}
-          agentId={agentId}
-          machineId={machineId}
-          picture={picture}
-          onChanged={onAvatarChanged}
-        />
-      )}
-      <Input
-        size="sm"
-        label={S.common.name}
-        value={form.draft.name}
-        onChange={(e) => form.patch({ name: e.target.value })}
-      />
-      <Textarea
-        label={S.agent.description}
-        size="sm"
-        rows={3}
-        value={form.draft.description}
-        onChange={(e) => form.patch({ description: e.target.value })}
-      />
-      {/* A field of the overview form like the two above: Save writes it, Reset puts it back. */}
-      <Select
-        size="sm"
-        label={S.agent.authorLabel}
-        info={S.agent.authorInfo}
-        value={form.draft.author}
-        onChange={(e) => form.patch({ author: e.target.value as AgentAuthor })}
-      >
-        {AGENT_AUTHORS.map((author) => (
-          <option key={author} value={author}>
-            {S.agent.authors[author]}
-          </option>
-        ))}
-      </Select>
-      <SaveRow dirty={form.dirty} valid busy={saving} onSave={submit} onReset={form.reset} />
+    <div className="flex flex-col gap-10">
+      <div className="flex flex-col gap-6">
+        {/* The avatar is outside the draft below: it saves on crop confirm, and the Save row
+            answers only for the name and the description. */}
+        {projectId && (
+          <AgentAvatarField
+            projectId={projectId}
+            agentId={agentId}
+            name={data.config.name || agentId}
+            machineId={machineId}
+            picture={picture}
+            onChanged={onAvatarChanged}
+          />
+        )}
+        <FieldGroup className="gap-4">
+          <TextField
+            label={S.common.name}
+            value={form.draft.name}
+            onChange={(name) => form.patch({ name })}
+          />
+          <Field>
+            <FieldLabel htmlFor={`${agentId}-description`}>{S.agent.description}</FieldLabel>
+            <Textarea
+              id={`${agentId}-description`}
+              rows={3}
+              value={form.draft.description}
+              onChange={(e) => form.patch({ description: e.target.value })}
+            />
+          </Field>
+          {/* A field of the overview form like the two above: Save writes it, Reset puts it back. */}
+          <Field>
+            <FieldLabel htmlFor={`${agentId}-author`} info={S.agent.authorInfo}>
+              {S.agent.authorLabel}
+            </FieldLabel>
+            <MenuSelect<AgentAuthor>
+              id={`${agentId}-author`}
+              value={form.draft.author}
+              options={AGENT_AUTHORS.map((author) => ({
+                value: author,
+                label: S.agent.authors[author],
+              }))}
+              onChange={(author) => form.patch({ author })}
+              className="sm:w-64"
+            />
+          </Field>
+        </FieldGroup>
+        <SaveRow dirty={form.dirty} valid busy={saving} onSave={submit} onReset={form.reset} />
+      </div>
 
       <AgentStateSection data={data}>
-        <div className="flex shrink-0 items-center gap-2">
-          <Button size="sm" onClick={() => setExportOpen(true)}>
+        <div className="flex flex-wrap items-center gap-2">
+          <Button variant="outline" size="sm" onClick={() => setExportOpen(true)}>
             {S.agent.exportOpen}
           </Button>
           {isOwner && (
-            <Button size="sm" onClick={() => setReplaceOpen(true)}>
+            <Button variant="outline" size="sm" onClick={() => setReplaceOpen(true)}>
               {S.agent.replaceOpen}
             </Button>
           )}
         </div>
       </AgentStateSection>
 
-      {/* Kernel section (same ruled family as Agent State — no lone card): the defaults
-          generation the config is based on, with its two maintenance actions in the title
-          row — update (smart merge, enabled only when outdated) and restore defaults
-          (destructive, danger tone). Both keep their confirm-first modals below. The value
-          line renders the generation dates dark and semibold with the connector words kept
-          light, mirroring the State rows' label/value contrast. */}
-      <section className="border-t border-gray-200 pt-4 dark:border-gray-800">
-        <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
-          {/* Last stop on the kernel trail: the dot sits on the update control itself, straddling
-              the top-right corner of the enabled button's border (the anchoring rule in
-              update-dot.tsx), not hung off the section title's text, whose flex item is only
-              as wide as its glyphs. The dot is decorative — the sr-only sentence folds what is
-              waiting into the button's accessible name, in the same wording the trail carried
-              all the way down. */}
-          <p className="text-sm font-medium">{S.agent.kernelTitle}</p>
-          <div className="flex shrink-0 items-center gap-2">
+      {/* The kernel: the defaults generation the config is based on, with its two maintenance
+          actions — update (a smart merge, live only when behind) and restore defaults
+          (destructive). Both confirm first, below. */}
+      <Card>
+        <CardHeader>
+          <CardTitle className="flex flex-wrap items-center gap-2">
+            {S.agent.kernelTitle}
+            {data.config.kernelOutdated && (
+              <Badge variant="info">{S.agent.kernelOutdatedHint}</Badge>
+            )}
+          </CardTitle>
+          <CardDescription>
+            <MetaLine className="font-mono">
+              {data.config.kernelOutdated ? (
+                <>
+                  <MetaLineItem>
+                    {S.agent.kernelCurrent} {data.config.kernelVersion ?? S.agent.kernelLegacy}
+                  </MetaLineItem>
+                  <MetaLineItem>
+                    {S.agent.kernelLatest} {data.config.kernelLatest}
+                  </MetaLineItem>
+                </>
+              ) : (
+                <>
+                  <MetaLineItem>{data.config.kernelVersion}</MetaLineItem>
+                  <MetaLineItem className="font-sans">{S.agent.kernelUpToDate}</MetaLineItem>
+                </>
+              )}
+            </MetaLine>
+          </CardDescription>
+          <CardAction className="flex flex-wrap justify-end gap-2">
             <Button
+              variant="outline"
               size="sm"
-              className="relative"
               disabled={kernelUpdating || !data.config.kernelOutdated}
               onClick={() => setKernelOpen(true)}
             >
               {S.agent.kernelUpdateAction}
               {data.config.kernelOutdated && (
-                <>
-                  <UpdateDot
-                    size="inline"
-                    position="right-0.5 top-0.5 -translate-y-1/2 translate-x-1/2"
-                  />
-                  <span className="sr-only"> · {S.agent.kernelOutdatedHint}</span>
-                </>
+                <span className="sr-only">, {S.agent.kernelOutdatedHint}</span>
               )}
             </Button>
             <Button
+              variant="outline"
               size="sm"
-              variant="danger"
+              className="text-destructive"
               disabled={resetting}
               onClick={() => setResetOpen(true)}
             >
               {S.agent.resetConfigAction}
             </Button>
-          </div>
-        </div>
-        <p className="mt-2.5 flex flex-wrap items-baseline gap-x-1.5 gap-y-1 text-sm">
-          {data.config.kernelOutdated ? (
-            <>
-              <span className="text-xs text-gray-500 dark:text-gray-400">
-                {S.agent.kernelCurrent}
-              </span>
-              <span className="font-mono font-semibold">
-                {data.config.kernelVersion ?? S.agent.kernelLegacy}
-              </span>
-              <span className="text-xs text-gray-500 dark:text-gray-400">
-                · {S.agent.kernelLatest}
-              </span>
-              <span className="font-mono font-semibold">{data.config.kernelLatest}</span>
-              {/* Minimal outdated hint: icon + tooltip only (no textual alarm). */}
-              <span
-                role="img"
-                data-tooltip={S.agent.kernelOutdatedHint}
-                aria-label={S.agent.kernelOutdatedHint}
-                className="self-center text-gray-500 dark:text-gray-400"
-              >
-                <GlyphIcon d={ICONS.rotateCw} size={12} />
-              </span>
-            </>
-          ) : (
-            <>
-              <span className="font-mono font-semibold">{data.config.kernelVersion}</span>
-              <span className="text-xs text-gray-500 dark:text-gray-400">
-                · {S.agent.kernelUpToDate}
-              </span>
-            </>
-          )}
-        </p>
-        {/* Merge report: which fields the last update kept because customized (lightweight inline note). */}
+          </CardAction>
+        </CardHeader>
+        {/* Merge report: which fields the last update kept because customized. */}
         {kernelResult !== null && kernelResult.kept.length > 0 && (
-          <p className="mt-2 text-xs text-gray-500 dark:text-gray-400">
+          <CardContent className="text-sm text-muted-foreground">
             {S.agent.kernelUpdateKeptIntro}
             {kernelResult.kept.map(kernelTabLabel).join(S.agent.kernelListSeparator)}
-          </p>
+          </CardContent>
         )}
-      </section>
+      </Card>
 
       {projectId && exportOpen && (
         <AgentExportDialog
@@ -774,9 +925,8 @@ function OverviewTab({
       )}
 
       {/* Kernel update confirmation: lossless by design, but it still rewrites config fields —
-          confirm-first like the sibling reset, with the primary (overwrite) tone rather than
-          the reset's danger tone. */}
-      <ConfirmModal
+          confirm-first like the sibling reset, with the primary (overwrite) tone. */}
+      <ConfirmDialog
         open={kernelOpen}
         title={S.agent.kernelUpdateTitle}
         busy={kernelUpdating}
@@ -784,25 +934,21 @@ function OverviewTab({
         onClose={() => setKernelOpen(false)}
         onConfirm={() => void runKernelUpdate()}
         confirmLabel={S.agent.kernelUpdateAction}
-        cancelLabel={S.common.cancel}
       >
-        <p className="text-sm text-gray-600 dark:text-gray-300">
-          {S.agent.kernelUpdateConfirmBody}
-        </p>
-      </ConfirmModal>
+        {S.agent.kernelUpdateConfirmBody}
+      </ConfirmDialog>
 
-      {/* Reset confirmation: overwriting customizations with the defaults is destructive, so it keeps the danger tone. */}
-      <ConfirmModal
+      {/* Reset confirmation: overwriting customizations with the defaults is destructive. */}
+      <ConfirmDialog
         open={resetOpen}
         title={S.agent.resetConfigTitle}
         busy={resetting}
         onClose={() => setResetOpen(false)}
         onConfirm={() => void runReset()}
         confirmLabel={S.agent.resetConfigAction}
-        cancelLabel={S.common.cancel}
       >
-        <p className="text-sm text-gray-600 dark:text-gray-300">{S.agent.resetConfigConfirmBody}</p>
-      </ConfirmModal>
+        {S.agent.resetConfigConfirmBody}
+      </ConfirmDialog>
     </div>
   );
 }
@@ -870,50 +1016,56 @@ function PromptTab({ data, onSave }: FormTabProps) {
   };
 
   return (
-    <div className="space-y-4">
-      <Textarea
-        label={S.agent.agentsMd}
-        mono
-        size="sm"
-        rows={14}
-        value={form.draft.agentsMd}
-        onChange={(e) => form.patch({ agentsMd: e.target.value })}
-      />
-      <Textarea
-        ref={promptRef}
-        label={S.agent.systemPrompt}
-        mono
-        size="sm"
-        rows={12}
-        value={form.draft.systemPrompt}
-        onChange={(e) => form.patch({ systemPrompt: e.target.value })}
-      />
-      <div className="rounded-md border border-gray-200 bg-gray-50 p-3 dark:border-gray-800 dark:bg-gray-900">
-        <p className="mb-2 text-xs font-semibold text-gray-500">{S.agent.placeholdersTitle}</p>
-        <ul className="space-y-1">
+    <div className="flex flex-col gap-6">
+      <FieldGroup className="gap-4">
+        <Field>
+          <FieldLabel htmlFor="agent-agents-md">{S.agent.agentsMd}</FieldLabel>
+          <Textarea
+            id="agent-agents-md"
+            rows={14}
+            className="font-mono text-xs"
+            value={form.draft.agentsMd}
+            onChange={(e) => form.patch({ agentsMd: e.target.value })}
+          />
+        </Field>
+        <Field>
+          <FieldLabel htmlFor="agent-system-prompt">{S.agent.systemPrompt}</FieldLabel>
+          <Textarea
+            ref={promptRef}
+            id="agent-system-prompt"
+            rows={12}
+            className="font-mono text-xs"
+            value={form.draft.systemPrompt}
+            onChange={(e) => form.patch({ systemPrompt: e.target.value })}
+          />
+        </Field>
+      </FieldGroup>
+      <FieldSet>
+        <FieldLegend variant="label">{S.agent.placeholdersTitle}</FieldLegend>
+        <DescriptionList size="sm">
           {S.agent.placeholders.map(([ph, desc]) => (
-            <li key={ph} className="flex items-center gap-3 text-xs">
-              <button
-                type="button"
-                onClick={() => insertPlaceholder(ph)}
-                data-tooltip={S.agent.insertPlaceholder}
-                className="shrink-0 rounded border border-gray-200 bg-white px-1.5 py-0.5 font-mono font-semibold text-gray-800 transition-colors duration-150 hover:border-gray-400 hover:bg-gray-100 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-200 dark:hover:border-gray-500 dark:hover:bg-gray-700"
-              >
-                {ph}
-              </button>
-              <span className="text-gray-500 dark:text-gray-400">{desc}</span>
-            </li>
+            <DescriptionListItem key={ph}>
+              <DescriptionListTerm>
+                <Tip label={S.agent.insertPlaceholder}>
+                  <Button
+                    variant="outline"
+                    size="xs"
+                    className="font-mono"
+                    onClick={() => insertPlaceholder(ph)}
+                  >
+                    {ph}
+                  </Button>
+                </Tip>
+              </DescriptionListTerm>
+              <DescriptionListDetails>{desc}</DescriptionListDetails>
+            </DescriptionListItem>
           ))}
-        </ul>
-      </div>
+        </DescriptionList>
+      </FieldSet>
       <SaveRow dirty={form.dirty} valid busy={saving} onSave={submit} onReset={form.reset} />
     </div>
   );
 }
-
-/** The bar that titles each section of the Runtime tab's card. */
-const runtimeSectionHeadClass =
-  "border-t border-b border-gray-200 bg-gray-50/80 px-3 py-2 text-xs font-semibold text-gray-500 dark:border-gray-800 dark:bg-gray-900";
 
 function RuntimeTab({ data, onSave, projectId }: FormTabProps & { projectId: string }) {
   const machineId = useAgentLocation();
@@ -971,170 +1123,132 @@ function RuntimeTab({ data, onSave, projectId }: FormTabProps & { projectId: str
   };
 
   const thinkingLevel = form.draft.thinkingLevel || projectThinking;
-  const compactionModeOptions = S.agent.compactionModeOptions.map(([value, description]) => ({
-    value,
-    triggerLabel: S.agent.compactionModeNames[value] ?? value,
-    label: S.agent.compactionModeNames[value] ?? value,
-    description,
-  }));
+  const compactionModeOptions: MenuChoice<string>[] = S.agent.compactionModeOptions.map(
+    ([value, description]) => ({
+      value,
+      label: S.agent.compactionModeNames[value] ?? value,
+      description,
+    }),
+  );
 
   return (
-    <div className="space-y-4">
-      <Card padding="none">
-        <div className="p-3">
-          <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
-            <Input
-              label={S.agent.maxTurns}
-              hint={S.agent.maxTurnsHint}
-              size="sm"
-              value={form.draft.maxTurns}
-              error={errorOf("maxTurns")}
-              onChange={(e) => setNumber("maxTurns", e.target.value)}
-              inputMode="numeric"
-              className="font-mono"
-            />
-            <Input
-              label={S.agent.maxTokens}
-              size="sm"
-              value={form.draft.maxTokens}
-              error={errorOf("maxTokens")}
-              onChange={(e) => setNumber("maxTokens", e.target.value)}
-              inputMode="numeric"
-              className="font-mono"
-            />
-            <div className="min-w-0">
-              <FieldLabel>{S.chat.thinkingLevel}</FieldLabel>
-              <ThinkingLevelSelect
-                variant="form"
-                value={thinkingLevel}
-                onChange={(thinkingLevel) => form.patch({ thinkingLevel })}
-                disabled={saving}
-                {...(cfg.model?.thinkingLevel !== undefined
-                  ? { storedLevel: cfg.model.thinkingLevel }
-                  : {})}
-              />
-            </div>
-            <Input
-              label={S.agent.timeoutMs}
-              info={S.agent.timeoutMsHint}
-              infoLabel={S.agent.timeoutMs}
-              size="sm"
-              value={form.draft.timeoutMs}
-              error={errorOf("timeoutMs")}
-              onChange={(e) => setNumber("timeoutMs", e.target.value)}
-              inputMode="numeric"
-              className="font-mono"
-            />
-          </div>
-        </div>
+    <div className="flex flex-col gap-10">
+      <FieldGroup className="grid grid-cols-1 gap-4 md:grid-cols-2">
+        <TextField
+          label={S.agent.maxTurns}
+          hint={S.agent.maxTurnsHint}
+          value={form.draft.maxTurns}
+          error={errorOf("maxTurns")}
+          onChange={(v) => setNumber("maxTurns", v)}
+          mono
+          numeric
+        />
+        <TextField
+          label={S.agent.maxTokens}
+          value={form.draft.maxTokens}
+          error={errorOf("maxTokens")}
+          onChange={(v) => setNumber("maxTokens", v)}
+          mono
+          numeric
+        />
+        <Field className="min-w-0">
+          <FieldLabel>{S.chat.thinkingLevel}</FieldLabel>
+          <ThinkingLevelSelect
+            variant="form"
+            value={thinkingLevel}
+            onChange={(thinkingLevel) => form.patch({ thinkingLevel })}
+            disabled={saving}
+            {...(cfg.model?.thinkingLevel !== undefined
+              ? { storedLevel: cfg.model.thinkingLevel }
+              : {})}
+          />
+        </Field>
+        <TextField
+          label={S.agent.timeoutMs}
+          info={S.agent.timeoutMsHint}
+          value={form.draft.timeoutMs}
+          error={errorOf("timeoutMs")}
+          onChange={(v) => setNumber("timeoutMs", v)}
+          mono
+          numeric
+        />
+      </FieldGroup>
 
-        <div className={runtimeSectionHeadClass}>{S.agent.compaction}</div>
-        <div className="p-3">
-          <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
-            <Input
+      <FieldSeparator />
+      <FieldSet>
+        <FieldLegend>{S.agent.compaction}</FieldLegend>
+        <div className="flex flex-col gap-4">
+          <FieldGroup className="grid grid-cols-1 gap-4 md:grid-cols-2">
+            <TextField
               label={S.agent.maxContextLength}
               info={S.agent.maxContextLengthHint}
-              infoLabel={S.agent.maxContextLength}
-              size="sm"
               value={form.draft.maxContextLength}
               error={errorOf("maxContextLength")}
-              onChange={(e) => setNumber("maxContextLength", e.target.value)}
-              inputMode="numeric"
-              className="font-mono"
+              onChange={(v) => setNumber("maxContextLength", v)}
+              mono
+              numeric
             />
-            <Input
+            <TextField
               label={S.agent.maxSessionTurns}
               info={S.agent.maxSessionTurnsHint}
-              infoLabel={S.agent.maxSessionTurns}
-              size="sm"
               value={form.draft.maxSessionTurns}
               error={errorOf("maxSessionTurns")}
-              onChange={(e) => setNumber("maxSessionTurns", e.target.value)}
-              inputMode="numeric"
-              className="font-mono"
+              onChange={(v) => setNumber("maxSessionTurns", v)}
+              mono
+              numeric
             />
-            <OptionMenu
-              label={S.agent.compactionMode}
-              fullWidth
-              size="sm"
-              placeholder={S.agent.defaultValue}
-              value={form.draft.mode || "summarize"}
-              onChange={(mode) => form.patch({ mode })}
-              options={compactionModeOptions}
-            />
+            <Field>
+              <FieldLabel htmlFor={`${projectId}-compaction-mode`}>
+                {S.agent.compactionMode}
+              </FieldLabel>
+              <MenuSelect<string>
+                id={`${projectId}-compaction-mode`}
+                value={form.draft.mode || "summarize"}
+                onChange={(mode) => form.patch({ mode })}
+                options={compactionModeOptions}
+              />
+            </Field>
             {reported.maxRounds && (
-              <Input
+              <TextField
                 label={S.agent.maxRounds}
                 info={S.agent.maxRoundsInfo}
-                infoLabel={S.agent.maxRounds}
                 hint={S.agent.maxRoundsHint}
-                size="sm"
                 value={form.draft.maxRounds}
                 error={errorOf("maxRounds")}
-                onChange={(e) => setNumber("maxRounds", e.target.value)}
-                inputMode="numeric"
-                className="font-mono"
+                onChange={(v) => setNumber("maxRounds", v)}
+                mono
+                numeric
               />
             )}
-          </div>
-        </div>
-
-        <div className={runtimeSectionHeadClass}>{S.agent.compactionPrompt}</div>
-        <div className="p-3">
-          <Textarea
-            aria-label={S.agent.compactionPrompt}
-            mono
-            size="sm"
+          </FieldGroup>
+          <PromptArea
+            label={S.agent.compactionPrompt}
             rows={4}
             value={form.draft.prompt}
-            onChange={(e) => form.patch({ prompt: e.target.value })}
+            onChange={(prompt) => form.patch({ prompt })}
           />
+          {reported.reminder && (
+            <PromptArea
+              label={S.agent.compactionReminder}
+              info={S.agent.compactionReminderInfo}
+              hint={S.agent.compactionReminderHint}
+              rows={2}
+              value={form.draft.reminder}
+              onChange={(reminder) => form.patch({ reminder })}
+            />
+          )}
+          {reported.handoffNote && (
+            <PromptArea
+              label={S.agent.compactionHandoffNote}
+              info={S.agent.compactionHandoffNoteInfo}
+              hint={S.agent.compactionHandoffNoteHint}
+              rows={4}
+              value={form.draft.handoffNote}
+              onChange={(handoffNote) => form.patch({ handoffNote })}
+            />
+          )}
         </div>
-
-        {reported.reminder && (
-          <>
-            <div className={`flex items-center gap-1.5 ${runtimeSectionHeadClass}`}>
-              {S.agent.compactionReminder}
-              <InfoPopover label={S.agent.compactionReminder}>
-                {S.agent.compactionReminderInfo}
-              </InfoPopover>
-            </div>
-            <div className="p-3">
-              <Textarea
-                aria-label={S.agent.compactionReminder}
-                hint={S.agent.compactionReminderHint}
-                mono
-                size="sm"
-                rows={2}
-                value={form.draft.reminder}
-                onChange={(e) => form.patch({ reminder: e.target.value })}
-              />
-            </div>
-          </>
-        )}
-
-        {reported.handoffNote && (
-          <>
-            <div className={`flex items-center gap-1.5 ${runtimeSectionHeadClass}`}>
-              {S.agent.compactionHandoffNote}
-              <InfoPopover label={S.agent.compactionHandoffNote}>
-                {S.agent.compactionHandoffNoteInfo}
-              </InfoPopover>
-            </div>
-            <div className="p-3">
-              <Textarea
-                aria-label={S.agent.compactionHandoffNote}
-                hint={S.agent.compactionHandoffNoteHint}
-                mono
-                size="sm"
-                rows={4}
-                value={form.draft.handoffNote}
-                onChange={(e) => form.patch({ handoffNote: e.target.value })}
-              />
-            </div>
-          </>
-        )}
-      </Card>
+      </FieldSet>
 
       <SaveRow
         dirty={form.dirty}
@@ -1147,18 +1261,51 @@ function RuntimeTab({ data, onSave, projectId }: FormTabProps & { projectId: str
   );
 }
 
+/** A prompt text of the Runtime tab: its label (and "?"), a mono box, and its hint under it. */
+function PromptArea({
+  label,
+  info,
+  hint,
+  rows,
+  value,
+  onChange,
+}: {
+  label: string;
+  info?: string;
+  hint?: string;
+  rows: number;
+  value: string;
+  onChange: (value: string) => void;
+}) {
+  const id = useId();
+  return (
+    <Field>
+      <FieldLabel htmlFor={id} info={info}>
+        {label}
+      </FieldLabel>
+      <Textarea
+        id={id}
+        rows={rows}
+        className="font-mono text-xs"
+        value={value}
+        {...(hint !== undefined ? { "aria-describedby": `${id}-hint` } : {})}
+        onChange={(e) => onChange(e.target.value)}
+      />
+      {hint !== undefined && <FieldDescription id={`${id}-hint`}>{hint}</FieldDescription>}
+    </Field>
+  );
+}
+
 function ToolsTab({ data, onSave }: FormTabProps) {
   // S is reassigned on language switch (live binding), so read it during render rather than hoisting to a module-level constant.
-  const permissionOptions: ReadonlyArray<OptionMenuChoice<ToolPermission>> = [
+  const permissionOptions: ReadonlyArray<MenuChoice<ToolPermission>> = [
     {
       value: "r",
-      triggerLabel: S.agent.permissionReadLabel,
       label: S.agent.permissionReadLabel,
       description: S.agent.permissionReadDescription,
     },
     {
       value: "rw",
-      triggerLabel: S.agent.permissionReadWriteLabel,
       label: S.agent.permissionReadWriteLabel,
       description: S.agent.permissionReadWriteDescription,
     },
@@ -1232,92 +1379,96 @@ function ToolsTab({ data, onSave }: FormTabProps) {
         )
       : undefined;
 
+  /** A number cell: the box, and under it what is wrong with it. */
+  const numberCell = (row: ToolRowDraft, field: ToolNumberField, label: string) => {
+    const error = cellError(row, field);
+    return (
+      <div className="flex min-w-28 flex-col gap-1">
+        <Input
+          disabled={writing}
+          aria-label={`${row.name} ${label}`}
+          aria-invalid={error !== undefined || undefined}
+          value={row[field]}
+          inputMode="numeric"
+          className="font-mono"
+          onChange={(e) => setRow(row.name, { [field]: e.target.value })}
+        />
+        {error !== undefined && (
+          <p role="alert" className="text-xs whitespace-normal text-destructive">
+            {error}
+          </p>
+        )}
+      </div>
+    );
+  };
+
   return (
-    <div className="space-y-4">
-      <Table tableClassName="min-w-[640px]">
-        <TableHead>
-          <TableHeaderCell>{S.common.name}</TableHeaderCell>
-          <TableHeaderCell>{S.agent.toolPermission}</TableHeaderCell>
-          <TableHeaderCell>{S.agent.toolTimeout}</TableHeaderCell>
-          <TableHeaderCell>{S.agent.toolMaxOutput}</TableHeaderCell>
-          <TableHeaderCell>
-            <span className="flex items-center gap-1.5">
-              {S.agent.toolCallDescription}
-              <InfoPopover label={S.agent.toolCallDescription}>
-                {S.agent.callDescriptionHint}
-              </InfoPopover>
-            </span>
-          </TableHeaderCell>
-          <TableHeaderCell>
-            <span className="sr-only">{S.common.actions}</span>
-          </TableHeaderCell>
-        </TableHead>
+    <div className="flex flex-col gap-4">
+      <Table className="min-w-[640px]">
+        <TableHeader>
+          <TableRow>
+            <TableHead>{S.common.name}</TableHead>
+            <TableHead>{S.agent.toolPermission}</TableHead>
+            <TableHead>{S.agent.toolTimeout}</TableHead>
+            <TableHead>{S.agent.toolMaxOutput}</TableHead>
+            <TableHead>
+              <span className="flex items-center gap-1">
+                {S.agent.toolCallDescription}
+                <InfoPopover subject={S.agent.toolCallDescription}>
+                  {S.agent.callDescriptionHint}
+                </InfoPopover>
+              </span>
+            </TableHead>
+            <TableHead>
+              <span className="sr-only">{S.common.actions}</span>
+            </TableHead>
+          </TableRow>
+        </TableHeader>
         <TableBody>
           {form.draft.map((row) => {
             const tool = stored.find((t) => t.name === row.name);
             return (
               <TableRow key={row.name}>
-                <TableCell className="align-top font-mono text-xs">{row.name}</TableCell>
+                <TableCell className="align-top font-mono text-xs leading-8">{row.name}</TableCell>
                 <TableCell className="align-top">
-                  <OptionMenu
-                    size="sm"
-                    aria-label={`${row.name} ${S.agent.toolPermission}`}
-                    placeholder={S.agent.defaultValue}
+                  <MenuSelect<ToolPermission>
+                    ariaLabel={`${row.name} ${S.agent.toolPermission}`}
                     options={permissionOptions}
                     disabled={writing}
                     value={row.permission ?? "rw"}
                     onChange={(permission) => setRow(row.name, { permission })}
+                    className="min-w-32"
                   />
                 </TableCell>
                 <TableCell className="align-top">
-                  <Input
-                    size="sm"
-                    disabled={writing}
-                    aria-label={`${row.name} ${S.agent.toolTimeout}`}
-                    value={row.timeoutMs}
-                    error={cellError(row, "timeoutMs")}
-                    inputMode="numeric"
-                    className="font-mono"
-                    onChange={(e) => setRow(row.name, { timeoutMs: e.target.value })}
-                  />
+                  {numberCell(row, "timeoutMs", S.agent.toolTimeout)}
                 </TableCell>
                 <TableCell className="align-top">
-                  <Input
-                    size="sm"
-                    disabled={writing}
-                    aria-label={`${row.name} ${S.agent.toolMaxOutput}`}
-                    value={row.maxOutputLength}
-                    error={cellError(row, "maxOutputLength")}
-                    inputMode="numeric"
-                    className="font-mono"
-                    onChange={(e) => setRow(row.name, { maxOutputLength: e.target.value })}
-                  />
+                  {numberCell(row, "maxOutputLength", S.agent.toolMaxOutput)}
                 </TableCell>
-                <TableCell className="align-top">
+                <TableCell className="align-top leading-8">
                   {/* Per-tool call_description switch (missing = on): shown only for tools whose
                       config schema actually declares the description argument. */}
                   {tool !== undefined && hasDescriptionProperty(tool) ? (
                     <Switch
                       checked={flip?.name === row.name ? flip.on : tool.call_description !== false}
                       disabled={writing}
-                      onChange={(on) => void flipCallDescription(row.name, on)}
+                      onCheckedChange={(on) => void flipCallDescription(row.name, on)}
                       aria-label={`${row.name} ${S.agent.toolCallDescription}`}
+                      className="align-middle"
                     />
                   ) : (
-                    <span className="text-xs text-gray-300 dark:text-gray-600">—</span>
+                    <span className="text-muted-foreground">—</span>
                   )}
                 </TableCell>
                 <TableCell className="align-top">
-                  <button
-                    type="button"
-                    aria-label={S.agent.deleteToolNamed(row.name)}
-                    data-tooltip={S.agent.deleteToolNamed(row.name)}
+                  <IconAction
+                    icon={Trash2Icon}
+                    label={S.agent.deleteToolNamed(row.name)}
                     disabled={writing}
+                    destructive
                     onClick={() => setDeleting(row.name)}
-                    className="inline-flex size-7 items-center justify-center text-fg-subtle hover:text-tone-danger-fg disabled:opacity-50"
-                  >
-                    <GlyphIcon d={ICONS.trash} size={ICON_SIZE.rowLead} />
-                  </button>
+                  />
                 </TableCell>
               </TableRow>
             );
@@ -1325,7 +1476,7 @@ function ToolsTab({ data, onSave }: FormTabProps) {
         </TableBody>
       </Table>
 
-      <ConfirmModal
+      <ConfirmDialog
         open={deleting !== null}
         title={S.agent.deleteTool}
         onClose={() => {
@@ -1333,13 +1484,10 @@ function ToolsTab({ data, onSave }: FormTabProps) {
         }}
         onConfirm={() => void removeTool()}
         confirmLabel={S.common.delete}
-        cancelLabel={S.common.cancel}
         busy={removing}
       >
-        <p className="text-sm text-fg-muted">
-          {deleting !== null ? S.agent.deleteToolBody(deleting) : ""}
-        </p>
-      </ConfirmModal>
+        {deleting !== null ? S.agent.deleteToolBody(deleting) : ""}
+      </ConfirmDialog>
       <SaveRow
         dirty={form.dirty}
         valid={errors === null}

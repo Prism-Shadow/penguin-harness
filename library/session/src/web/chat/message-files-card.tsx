@@ -12,7 +12,17 @@
  * currently openable.
  */
 import { useEffect, useMemo, useState } from "react";
-import { ChangesCard, ICONS } from "@prismshadow/penguin-ui";
+import {
+  Changes,
+  ChangesHeader,
+  ChangesItem,
+  ChangesItemHint,
+  ChangesItemIcon,
+  ChangesList,
+  ChangesPath,
+  ChangesTitle,
+} from "@prismshadow/penguin-kit";
+import { FileIcon, FilesIcon } from "lucide-react";
 import { S, isFilePathLike, toWorkspaceRelative } from "@prismshadow/penguin-web/internal";
 
 /** Extracts file paths from inline code in raw Markdown (deduplicated, preserving order of appearance). */
@@ -78,19 +88,26 @@ export function MessageFilesCard({
   // Each row shows its full path as its tooltip (the row itself may truncate it), and says in
   // words that a click previews it — no card-level action: every row already has its own.
   return (
-    <ChangesCard
-      glyph={ICONS.file}
-      title={S.chat.filesInMessage(paths.length)}
-      rows={paths.map((path) => ({
-        id: path,
-        path,
-        glyph: ICONS.file,
-        tooltip: path,
-        onOpen: () => onOpenFile(path),
-      }))}
-      openHint={S.chat.openPreview}
-      showMore={S.chat.showMoreFiles}
-      showLess={S.chat.showLess}
-    />
+    <Changes className="my-3">
+      <ChangesHeader>
+        <FilesIcon />
+        <ChangesTitle>{S.chat.filesInMessage(paths.length)}</ChangesTitle>
+      </ChangesHeader>
+      <ChangesList foldAt={3}>
+        {paths.map((path) => (
+          <ChangesItem
+            key={path}
+            // kit-native: ChangesItem's documented render for a row that opens its file
+            render={<button type="button" onClick={() => onOpenFile(path)} />}
+          >
+            <ChangesItemIcon>
+              <FileIcon />
+            </ChangesItemIcon>
+            <ChangesPath path={path} />
+            <ChangesItemHint>{S.chat.openPreview}</ChangesItemHint>
+          </ChangesItem>
+        ))}
+      </ChangesList>
+    </Changes>
   );
 }

@@ -15,7 +15,7 @@
  */
 import { act, createElement as h } from "react";
 import { afterEach, describe, expect, it } from "vitest";
-import { ICONS } from "@prismshadow/penguin-ui";
+import { PuzzleIcon } from "lucide-react";
 import type { IconRef } from "@prismshadow/penguin-server/api";
 import { SkillIcon, SkillTile } from "@prismshadow/penguin-library-agent/web/skills";
 import { mount, unmountAll } from "@prismshadow/penguin-web/test-helpers/dom";
@@ -34,7 +34,7 @@ function drawn(container: HTMLElement) {
   const masks = [...container.querySelectorAll<HTMLElement>("span")].filter((el) =>
     maskOf(el).includes("url("),
   );
-  const glyph = container.querySelector(`path[d="${ICONS.puzzle}"]`);
+  const glyph = container.querySelector("svg");
   return { images, masks, glyph };
 }
 
@@ -47,7 +47,7 @@ async function failToLoad(container: HTMLElement): Promise<void> {
 describe("an icon", () => {
   it("draws a PNG as an image at its URL, and no glyph", async () => {
     const { container } = await mount(
-      h(SkillTile, { icon: PNG, name: "photo", fallback: ICONS.puzzle }),
+      h(SkillTile, { icon: PNG, name: "photo", fallback: PuzzleIcon }),
     );
     const { images, masks, glyph } = drawn(container);
     expect(images.map((img) => img.getAttribute("src"))).toEqual([PNG.url]);
@@ -57,7 +57,7 @@ describe("an icon", () => {
 
   it("draws a monochrome SVG as a mask in the text colour, not as an image of its own", async () => {
     const { container } = await mount(
-      h(SkillTile, { icon: LINE, name: "goal", fallback: ICONS.puzzle }),
+      h(SkillTile, { icon: LINE, name: "goal", fallback: PuzzleIcon }),
     );
     const { images, masks, glyph } = drawn(container);
     expect(images).toEqual([]);
@@ -72,7 +72,7 @@ describe("an icon", () => {
     ["a monochrome SVG", LINE],
   ])("falls back to the kind's glyph when %s does not load", async (_label, icon) => {
     const { container } = await mount(
-      h(SkillTile, { icon, name: "broken", fallback: ICONS.puzzle }),
+      h(SkillTile, { icon, name: "broken", fallback: PuzzleIcon }),
     );
     await failToLoad(container);
     const { images, masks, glyph } = drawn(container);
@@ -82,7 +82,7 @@ describe("an icon", () => {
   });
 
   it("draws the kind's glyph when there is no icon", async () => {
-    const { container } = await mount(h(SkillIcon, { fallback: ICONS.puzzle }));
+    const { container } = await mount(h(SkillIcon, { fallback: PuzzleIcon }));
     expect(drawn(container).glyph).not.toBeNull();
     expect(container.querySelector("img")).toBeNull();
   });

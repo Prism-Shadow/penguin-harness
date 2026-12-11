@@ -1,4 +1,5 @@
 import { Link } from "react-router";
+import { ChevronsUpDownIcon } from "kubai-icons-react/line";
 import {
   SidebarMenuBadge,
   SidebarMenuButton,
@@ -19,7 +20,7 @@ import { pageTitle } from "../index";
 import { UserMenu } from "./user-menu";
 import { isCurrentPath } from "./router-link";
 import { AccountAvatar, UpdateDot } from "./account-avatar";
-import { DestinationIcon } from "./nav-icon";
+import { ControlIcon, DestinationIcon } from "./nav-icon";
 import type { MainSidebarState } from "@prismshadow/penguin-library-session/web";
 
 /** One page entry as the nav draws it, in either mode. */
@@ -197,12 +198,20 @@ export function createMainSidebarNavigation(
   };
 
   /**
-   * The account row at the column's foot: the trigger for the account menu both this sidebar and
-   * the collapsed rail open (user-menu.tsx). The dot alone is mysterious, so what waits behind it
-   * is named on the trigger (hint and accessible name), in the App info row's own wording.
+   * The account row at the column's foot, the sidebar block's NavUser: the avatar, the name and
+   * under it the id (once a nickname stands in for it) and the role, and the chevrons that say it
+   * opens a menu (user-menu.tsx, the one the collapsed rail opens too). The dot alone is
+   * mysterious, so what waits behind it is named on the trigger (hint and accessible name), in
+   * the App info row's own wording.
    */
   const accountNote = notes.get("account") ?? null;
   const accountName = user?.displayName ?? user?.userId ?? "";
+  const accountDetail = [
+    user?.displayName !== undefined ? user.userId : null,
+    user?.isAdmin ? S.auth.admin : null,
+  ]
+    .filter((part) => part !== null)
+    .join(" · ");
   const accountRow = (
     <UserMenu
       trigger={({ open }) => (
@@ -214,14 +223,19 @@ export function createMainSidebarNavigation(
       )}
       {...(accountNote !== null ? { tooltip: accountNote } : {})}
     >
-      <AccountAvatar user={user} dot={badges.software !== null} />
-      <span className="min-w-0 flex-1 truncate font-medium">{accountName}</span>
+      <AccountAvatar user={user} size="default" dot={badges.software !== null} />
+      <span className="grid min-w-0 flex-1 text-start leading-tight">
+        <span className="truncate font-medium">{accountName}</span>
+        {accountDetail !== "" && (
+          <span className="truncate text-xs text-muted-foreground">{accountDetail}</span>
+        )}
+      </span>
       {marksFor(slotBadges, "account").map(({ id, Mark }) => (
         <Mark key={id} />
       ))}
-      {user?.isAdmin && (
-        <span className="shrink-0 text-xs font-normal text-muted-foreground">{S.auth.admin}</span>
-      )}
+      <span className="ms-auto flex">
+        <ControlIcon icon={ChevronsUpDownIcon} />
+      </span>
     </UserMenu>
   );
   return {

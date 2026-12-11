@@ -1,6 +1,8 @@
 /**
- * A tool call of the session's stream, drawn by the shared UI package's `ToolCallCard`: this
- * binds the stream item, the pending-approval map and the session's callbacks to the card, and
+ * A tool call of the session's stream, as the kit's Tool (a Trace line: status mark, name, the
+ * call's description or path, its duration; opening to the arguments and the output) with the
+ * kit's Confirmation under it while the call waits on the reader: this binds the stream item,
+ * the pending-approval map and the session's callbacks to them, and
  * holds the tool-specific reading of the call's arguments (the previews below), which is the
  * app's knowledge of its tools, not the card's.
  *
@@ -17,10 +19,37 @@
  * then shows that instead. An approval never shows a folded value: its block reads the call the
  * pending approval carries, which the server always sends whole.
  */
-import { useMemo } from "react";
+import { useEffect, useMemo, useRef, type ReactElement } from "react";
 import { Link } from "react-router";
+import {
+  Button,
+  CodeBlock,
+  CodeBlockContent,
+  Confirmation,
+  ConfirmationAction,
+  ConfirmationActions,
+  ConfirmationDescription,
+  ConfirmationRequest,
+  ConfirmationTitle,
+  Image,
+  ImageLightbox,
+  ImageLightboxContent,
+  ImageLightboxTrigger,
+  Tool,
+  ToolAction,
+  ToolContent,
+  ToolDescription,
+  ToolHeader,
+  ToolInput,
+  ToolOutput,
+  ToolTitle,
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+  type ToolState,
+} from "@prismshadow/penguin-kit";
+import { ArrowUpRightIcon, ShieldAlertIcon } from "lucide-react";
 import { DETACHED_TOOL_NOTE_PREFIX } from "@prismshadow/penguin-core/interfaces";
-import { ToolCallCard, useElapsedPast } from "@prismshadow/penguin-ui";
 
 import {
   S,
@@ -38,6 +67,13 @@ import type { ToolCallItem } from "@prismshadow/penguin-web/internal";
 import { agentIdFromRunSubagentArgs } from "./agent-topology";
 import { ElidedBodyNote, hasElidedNote } from "./elided-body";
 import { toolActivity } from "./tool-activity";
+import {
+  DurationText,
+  RequestedScope,
+  useElapsedPast,
+  useRowOpen,
+  type RunState,
+} from "./body/transcript-parts";
 import { SessionSubagentChip } from "./subagent-chip";
 import type { StreamRenderContext } from "./message-stream";
 
@@ -318,6 +354,49 @@ export function sessionBadgeIds(item: ToolCallItem): string[] {
   return extractOutputSessionIds(stripAnsi(item.output));
 }
 
+/**
+ * The kit's state for a call: its arguments streaming or the call executing is running, a wait on
+ * the reader is the approval, a failure an error — save a denial (the person's or the command
+ * policy's, whose abort IS the decision) and a call cut short, which have their own marks.
+ */
+function toolState(item: ToolCallItem, state: RunState): ToolState {
+  if (state === "waiting") return "approval-requested";
+  if (state === "running") return item.callStreaming ? "input-streaming" : "input-available";
+  if (state === "failed") {
+    if ((item.decision === "deny" || item.decision === "forbidden") && item.outputStatus === "aborted")
+      return "output-denied";
+    if (item.outputStatus === "aborted") return "output-cancelled";
+    return "output-error";
+  }
+  return "output-available";
+}
+
+/** Text that may be cut, with its whole form one hover away when it differs. */
+function Hinted({ text, full, children }: { text: string; full?: string | null | undefined; children: ReactElement }) {
+  if (!full || full === text) return children;
+  return (
+    <Tooltip>
+      <TooltipTrigger render={children} />
+      <TooltipContent className="max-w-md font-mono wrap-anywhere">{full}</TooltipContent>
+    </Tooltip>
+  );
+}
+
+/** The output as it streams: kept scrolled to its end while it grows, left where the reader put it once settled. */
+function OutputBlock({ text, streaming }: { text: string; streaming: boolean }) {
+  const ref = useRef<HTMLPreElement>(null);
+  useEffect(() => {
+    if (streaming && ref.current) ref.current.scrollTop = ref.current.scrollHeight;
+  }, [text, streaming]);
+  return (
+    <CodeBlock size="sm">
+      <CodeBlockContent ref={ref} wrap className="max-h-72">
+        {text}
+      </CodeBlockContent>
+    </CodeBlock>
+  );
+}
+
 export function SessionToolCall({ item, ctx }: { item: ToolCallItem; ctx: StreamRenderContext }) {
   const { toolAliases } = useTheme();
   // Matched by the current origin chain + toolCallId: prevents parent/child session tool_call_id collisions from lighting each other up.
@@ -369,103 +448,195 @@ export function SessionToolCall({ item, ctx }: { item: ToolCallItem; ctx: Stream
   const { state, stateLabel, duration } = toolActivity(item, !!pending);
   const sendToBackground = ctx.onSendToBackground;
 
+  const row = useRowOpen(false);
+  const kitState = toolState(item, state);
+  const shownName = displayName || S.chat.unknownTool;
+  const background = isBackgroundCall(item.argumentsText) || isDetachedCall(item.output);
+  const action =
+    sendToBackground !== undefined &&
+    showsBackgroundAction(item.name, item.argumentsText, executing, ctx.origin, executedPastDelay);
+  const argumentsShown = elidedArgumentsPreview(item.argumentsText, item.elidedCall, "\n…\n");
+  const preview = pending ? previewArguments(item.name, approvalArguments) : "";
+  const payload = pending ? pendingFilePayload(item.name, approvalArguments) : null;
+
   return (
-    <ToolCallCard
-      state={state}
-      stateLabel={stateLabel}
-      name={displayName || S.chat.unknownTool}
-      // The tool's own name stays one hover away, for matching a Trace or writing a permission
-      // rule; when nothing was aliased the tooltip would only repeat the visible text.
-      nameTooltip={displayName === item.name ? undefined : item.name}
-      // Settled once argument streaming stopped (or the complete call arrived): the subtitle's
-      // completeness gate is lifted — whatever is there is final.
-      subtitle={subtitle}
-      // A file path the subtitle shortened keeps its whole form one hover away.
-      subtitleFull={subtitleFull}
-      duration={duration}
-      // A call made with run_in_background, or moved there: the row says where its work went.
-      marker={
-        isBackgroundCall(item.argumentsText) || isDetachedCall(item.output)
-          ? S.chat.backgroundCall
-          : undefined
-      }
-      // "Send to background" once the call has been executing for a while: the tool hands its
-      // work back as a background task and the turn carries on. No click guard: a second detach
-      // is a no-op on an already-fired controller, and once the call closes the action unmounts
-      // on its own — which is also the feedback.
-      action={
-        sendToBackground !== undefined &&
-        showsBackgroundAction(
-          item.name,
-          item.argumentsText,
-          executing,
-          ctx.origin,
-          executedPastDelay,
-        )
-          ? {
-              label: S.chat.sendToBackground,
-              hint: S.chat.sendToBackgroundHint,
-              onClick: () => void sendToBackground(item.toolCallId),
-            }
-          : undefined
-      }
-      pending={
-        pending
-          ? {
-              preview: previewArguments(item.name, approvalArguments),
-              payload: pendingFilePayload(item.name, approvalArguments),
-              // A command-policy rule asked, not the approval mode: the block says which one,
-              // or a person who allowed everything would not know why this call stopped.
-              ...(pending.reason?.kind === "policy"
-                ? {
-                    reason: {
-                      text: S.chat.approvalPolicyReason(pending.reason.rule),
-                      hint: S.chat.approvalPolicyReasonHint,
-                    },
-                  }
-                : {}),
-              onDecide: (decision) => ctx.onApprove(item.toolCallId, decision, ctx.origin),
-              labels: { allow: S.chat.approve, deny: S.chat.deny },
-            }
-          : undefined
-      }
-      argumentsText={elidedArgumentsPreview(item.argumentsText, item.elidedCall, "\n…\n")}
-      output={output}
-      outputStreaming={item.outputStreaming}
-      images={
-        // Inline bytes live, or a windowed history page's Trace references, which the browser
-        // must fetch from the machine the Session lives on.
-        images.length > 0 ? { srcs: images.map(routedUrl), alt: S.chat.toolImageAlt } : undefined
-      }
-      bodyNote={hasElidedNote(item) ? <ElidedBodyNote item={item} /> : undefined}
-      // A bound subagent: a shortcut row into the subagents panel, shown whatever the card's
-      // collapsed state (the nested conversation itself no longer renders inline).
-      footer={
-        item.subagent ? (
-          <SessionSubagentChip
-            sessionId={item.subagentSessionId ?? ""}
-            model={item.subagent}
-            running={!item.outputComplete}
-            agentId={agentIdFromRunSubagentArgs(item.argumentsText)}
-            ctx={ctx}
-          />
-        ) : outputSessionIds.length > 0 ? (
-          <div className="flex flex-wrap gap-1.5">
-            {outputSessionIds.map((sid) => (
-              // The Router's own link: an internal navigation with the history entry and the
-              // unsaved-form guard; a modified or middle click keeps the browser's default.
-              <Link
-                key={sid}
-                to={`/chat/${sid}`}
-                className="inline-flex items-center gap-1.5 rounded-md border border-line bg-surface-raised px-2.5 py-1 font-mono text-xs text-fg transition-colors hover:bg-surface-hover"
+    <div data-slot="tool-call" className="flex min-w-0 flex-col gap-2">
+      <Tool state={kitState} open={row.open} onOpenChange={(open) => row.setOpen(open)}>
+        <ToolHeader>
+          {/* The tool's own name stays one hover away when an alias shows (for matching a Trace
+              or writing a permission rule); the decision wording is the mark's, to a screen
+              reader. */}
+          <Hinted text={shownName} full={displayName === item.name ? undefined : item.name}>
+            <ToolTitle data-slot="label" className="shrink-0 font-mono text-xs font-semibold">
+              {shownName}
+            </ToolTitle>
+          </Hinted>
+          {stateLabel !== undefined && <span className="sr-only">{stateLabel}</span>}
+          {subtitle && (
+            <Hinted text={subtitle} full={subtitleFull}>
+              <ToolDescription data-slot="detail" className="min-w-0 truncate">
+                {subtitle}
+              </ToolDescription>
+            </Hinted>
+          )}
+          {duration !== undefined && (
+            <ToolDescription data-slot="detail" className="shrink-0">
+              <DurationText duration={duration} />
+            </ToolDescription>
+          )}
+          {(background || action) && (
+            <ToolAction>
+              {/* A call made with run_in_background, or moved there: the line says where its
+                  work went. */}
+              {background && (
+                <span className="shrink-0 text-xs text-muted-foreground">{S.chat.backgroundCall}</span>
+              )}
+              {/* "Send to background" once the call has executed for a while: the tool hands its
+                  work back as a background task and the turn carries on. No click guard: a second
+                  detach is a no-op, and once the call closes the action unmounts on its own. */}
+              {action && (
+                <Tooltip>
+                  <TooltipTrigger
+                    render={
+                      <Button
+                        type="button"
+                        size="xs"
+                        variant="ghost"
+                        onClick={() => void sendToBackground?.(item.toolCallId)}
+                      />
+                    }
+                  >
+                    {S.chat.sendToBackground}
+                  </TooltipTrigger>
+                  <TooltipContent className="max-w-xs">{S.chat.sendToBackgroundHint}</TooltipContent>
+                </Tooltip>
+              )}
+            </ToolAction>
+          )}
+        </ToolHeader>
+        <ToolContent>
+          <RequestedScope requested={row.requested}>
+            {argumentsShown && (
+              <ToolInput>
+                <CodeBlock size="sm">
+                  <CodeBlockContent wrap className="max-h-48">
+                    {argumentsShown}
+                  </CodeBlockContent>
+                </CodeBlock>
+              </ToolInput>
+            )}
+            {(output || item.outputStreaming) && (
+              <ToolOutput>
+                <OutputBlock text={output} streaming={item.outputStreaming} />
+              </ToolOutput>
+            )}
+            {images.length > 0 && (
+              <div className="flex flex-wrap gap-2">
+                {images.map(routedUrl).map((src, i) => (
+                  <ImageLightbox key={i}>
+                    <ImageLightboxTrigger
+                      // kit-native: ImageLightboxTrigger's documented render, a button around the thumbnail
+                      render={<button type="button" />}
+                    >
+                      <Image
+                        src={src}
+                        alt={S.chat.toolImageAlt}
+                        loading="lazy"
+                        variant="outline"
+                        className="h-40 w-auto max-w-full [&_img]:object-contain"
+                      />
+                    </ImageLightboxTrigger>
+                    <ImageLightboxContent src={src} alt={S.chat.toolImageAlt} />
+                  </ImageLightbox>
+                ))}
+              </div>
+            )}
+            {hasElidedNote(item) && <ElidedBodyNote item={item} />}
+          </RequestedScope>
+        </ToolContent>
+      </Tool>
+      {pending && (
+        // What is approved is what the approval itself carries: the whole call. Y and N answer
+        // it while the focus is in the block.
+        <Confirmation state="approval-requested" className="ms-6">
+          <ConfirmationTitle>
+            <span className="font-mono">{shownName}</span>
+          </ConfirmationTitle>
+          <ConfirmationRequest className="flex flex-col gap-2">
+            <CodeBlock size="sm">
+              <CodeBlockContent wrap className="max-h-24">
+                {preview}
+              </CodeBlockContent>
+            </CodeBlock>
+            {payload !== null && (
+              <CodeBlock size="sm">
+                <CodeBlockContent wrap className="max-h-72">
+                  {payload}
+                </CodeBlockContent>
+              </CodeBlock>
+            )}
+          </ConfirmationRequest>
+          {/* A command-policy rule asked, not the approval mode: the block says which one, or a
+              person who allowed everything would not know why this call stopped. */}
+          {pending.reason?.kind === "policy" && (
+            <Tooltip>
+              <TooltipTrigger
+                render={
+                  <ConfirmationDescription className="flex items-center gap-1.5 [&_svg]:size-3.5 [&_svg]:shrink-0" />
+                }
               >
-                <span>↗</span>
-                <span>{sid}</span>
-              </Link>
-            ))}
-          </div>
-        ) : undefined
-      }
-    />
+                <ShieldAlertIcon aria-hidden />
+                <span className="min-w-0">{S.chat.approvalPolicyReason(pending.reason.rule)}</span>
+              </TooltipTrigger>
+              <TooltipContent className="max-w-xs">{S.chat.approvalPolicyReasonHint}</TooltipContent>
+            </Tooltip>
+          )}
+          <ConfirmationActions>
+            <ConfirmationAction
+              decision="deny"
+              aria-label={S.chat.deny}
+              onClick={() => ctx.onApprove(item.toolCallId, "deny", ctx.origin)}
+            >
+              {S.chat.deny}
+            </ConfirmationAction>
+            <ConfirmationAction
+              decision="allow"
+              aria-label={S.chat.approve}
+              onClick={() => ctx.onApprove(item.toolCallId, "allow", ctx.origin)}
+            >
+              {S.chat.approve}
+            </ConfirmationAction>
+          </ConfirmationActions>
+        </Confirmation>
+      )}
+      {/* A bound subagent: a shortcut row into the subagents panel, whatever the row's state. */}
+      {item.subagent ? (
+        <SessionSubagentChip
+          sessionId={item.subagentSessionId ?? ""}
+          model={item.subagent}
+          running={!item.outputComplete}
+          agentId={agentIdFromRunSubagentArgs(item.argumentsText)}
+          ctx={ctx}
+        />
+      ) : outputSessionIds.length > 0 ? (
+        <div className="flex flex-wrap gap-1.5 ps-6">
+          {outputSessionIds.map((sid) => (
+            // The Router's own link: an internal navigation with the history entry and the
+            // unsaved-form guard; a modified or middle click keeps the browser's default.
+            <Button
+              key={sid}
+              size="xs"
+              variant="outline"
+              nativeButton={false}
+              className="font-mono"
+              render={<Link to={`/chat/${sid}`} />}
+            >
+              <ArrowUpRightIcon data-icon="inline-start" />
+              {sid}
+            </Button>
+          ))}
+        </div>
+      ) : null}
+    </div>
   );
 }

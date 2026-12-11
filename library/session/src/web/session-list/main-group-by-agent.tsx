@@ -1,9 +1,12 @@
-import { AgentAvatar, Fold, GroupHeader, ICONS, ICON_SIZE, Waiting } from "@prismshadow/penguin-ui";
-import { GROUP_ACTION_CLASS, Icon, S, agentDisplayName } from "@prismshadow/penguin-web/internal";
+import { PlusIcon, SettingsIcon } from "kubai-icons-react/line";
+import { Avatar, AvatarFallback, AvatarImage } from "@prismshadow/penguin-kit";
+import { avatarInitial } from "@prismshadow/penguin-ui";
+import { LineIcon, ListIconButton, S, agentDisplayName } from "@prismshadow/penguin-web/internal";
 import { employmentsOf } from "@prismshadow/penguin-web/internal-hub";
 
 import { GroupBlock } from "./main-group-block";
-import { GroupPinButton } from "./main-group-pin-button";
+import { GroupMenu, groupPinItem } from "./main-group-overflow-menu";
+import { ListWaiting } from "./list-parts";
 import type { MainSidebarState } from "./main-sidebar-controller";
 
 export function renderMainGroupByAgent(scope: MainSidebarState) {
@@ -30,7 +33,7 @@ export function renderMainGroupByAgent(scope: MainSidebarState) {
   } = scope;
   return groupMode === "agent" ? (
     loading && agents.length === 0 ? (
-      <Waiting rows={5} />
+      <ListWaiting rows={5} />
     ) : (
       // While searching: every group renders (paging bypassed), zero-match groups
       // hide, and the rest are forced open — a hit inside a collapsed group would
@@ -44,61 +47,56 @@ export function renderMainGroupByAgent(scope: MainSidebarState) {
         /** An organization's employee says so in its header's tooltip. */
         const employments = employmentsOf(agent);
         const employeeNote = employments.length === 0 ? null : S.agent.employeeMark(employments);
+        const name = agentDisplayName(agent);
         return (
-          <GroupBlock key={agent.agentId} dropEdge={drag.dropEdge}>
-            {/* Group header: collapse toggle (Agent name) + pin + new chat + Agent settings; also the group's drag handle. */}
-            <GroupHeader
-              {...drag.header}
-              open={!collapsed}
-              onToggle={() => toggleGroup(agent.agentId)}
-              icon={
-                <AgentAvatar
-                  id={agent.agentId}
-                  size={18}
-                  className="shrink-0 rounded"
-                  src={avatarSrc(agent.agentId)}
+          <GroupBlock
+            key={agent.agentId}
+            open={!collapsed}
+            onToggle={() => toggleGroup(agent.agentId)}
+            icon={
+              <Avatar className="size-4 rounded-sm">
+                <AvatarImage src={avatarSrc(agent.agentId)} alt="" />
+                <AvatarFallback className="rounded-sm text-xs">{avatarInitial(name)}</AvatarFallback>
+              </Avatar>
+            }
+            label={name}
+            pinned={pinned}
+            {...(employeeNote === null ? {} : { title: employeeNote })}
+            header={drag.header}
+            dropEdge={drag.dropEdge}
+            actions={
+              <>
+                {/* New chat: enters the draft with this group's Agent (every option lives on the draft card). */}
+                <ListIconButton
+                  label={S.chat.newSessionMenu}
+                  onClick={() => newChat({ agentId: agent.agentId })}
+                >
+                  <LineIcon icon={PlusIcon} />
+                </ListIconButton>
+                <GroupMenu
+                  label={S.chat.moreActions}
+                  items={[
+                    groupPinItem(pinned, () => togglePin(agent.agentId)),
+                    {
+                      id: "settings",
+                      label: S.agent.settings,
+                      icon: <LineIcon icon={SettingsIcon} />,
+                      onSelect: () => go(`/agents/${agent.agentId}`),
+                    },
+                  ]}
                 />
-              }
-              label={agentDisplayName(agent)}
-              uppercase
-              {...(employeeNote === null ? {} : { title: employeeNote })}
-              actions={
-                <>
-                  <GroupPinButton pinned={pinned} onToggle={() => togglePin(agent.agentId)} />
-                  {/* New chat: enters draft state directly with this group's Agent (all options live on the draft input card) */}
-                  <button
-                    type="button"
-                    data-tooltip={S.chat.newSessionMenu}
-                    aria-label={S.chat.newSessionMenu}
-                    onClick={() => newChat({ agentId: agent.agentId })}
-                    className={GROUP_ACTION_CLASS}
-                  >
-                    <Icon d={ICONS.plus} size={ICON_SIZE.groupHeaderAction} />
-                  </button>
-                  <button
-                    type="button"
-                    data-tooltip={S.agent.settings}
-                    aria-label={S.agent.settings}
-                    onClick={() => go(`/agents/${agent.agentId}`)}
-                    className={GROUP_ACTION_CLASS}
-                  >
-                    <Icon d={ICONS.gear} size={ICON_SIZE.groupHeaderAction} />
-                  </button>
-                </>
-              }
-            />
-
-            <Fold open={!collapsed}>
-              {() =>
-                renderGroupBody(
-                  agent.agentId,
-                  groupRows,
-                  false,
-                  countsByAgent.get(agent.agentId)?.active,
-                  [agent.agentId],
-                )
-              }
-            </Fold>
+              </>
+            }
+          >
+            {() =>
+              renderGroupBody(
+                agent.agentId,
+                groupRows,
+                false,
+                countsByAgent.get(agent.agentId)?.active,
+                [agent.agentId],
+              )
+            }
           </GroupBlock>
         );
       })

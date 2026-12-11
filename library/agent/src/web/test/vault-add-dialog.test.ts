@@ -32,8 +32,7 @@ import {
   click,
   dialogs,
   hasButton,
-  pressEscape,
-  pressScrim,
+  settle,
   type,
   unmountAll,
   waitFor,
@@ -45,6 +44,31 @@ async function openAdd() {
   await waitFor(() => hasButton(en.aiCreate.manual));
   await click(button(en.aiCreate.manual));
   return server;
+}
+
+/**
+ * Escape and a press outside, as the kit's dialog hears them: the key at the focused element (it
+ * listens on the document, not the window), the press on its backdrop.
+ */
+async function pressEscape() {
+  await act(async () => {
+    (document.activeElement ?? document.body).dispatchEvent(
+      new KeyboardEvent("keydown", { key: "Escape", bubbles: true }),
+    );
+  });
+  await settle();
+}
+
+async function pressScrim() {
+  const scrims = document.querySelectorAll('[data-slot="dialog-overlay"]');
+  const top = scrims[scrims.length - 1];
+  if (top === undefined) throw new Error("no dialog backdrop on screen");
+  await act(async () => {
+    for (const kind of ["pointerdown", "mousedown", "pointerup", "mouseup", "click"]) {
+      top.dispatchEvent(new MouseEvent(kind, { bubbles: true, cancelable: true, button: 0 }));
+    }
+  });
+  await settle();
 }
 
 const key = () => fieldIn(topDialog(), en.vault.key);

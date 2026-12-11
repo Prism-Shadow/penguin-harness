@@ -1,5 +1,6 @@
 /**
- * The two controls every avatar's settings have, in the order a person's profile row set them:
+ * The two controls every avatar's settings have (the kit's `FileUpload` trigger and a `Button`,
+ * with an `AlertDialog` before the reset), in the order a person's profile row set them:
  * Change avatar — a picked file is decoded, its square chosen in the crop dialog, and the crop
  * encoded and stored on confirm — then Restore default, which removes the picture once it is
  * confirmed: it deletes the uploaded picture, and only a fresh upload brings it back. One picker for
@@ -13,7 +14,7 @@
  * photograph is long enough to click twice through — and the crop dialog stays open, held still,
  * until the write answers. Nothing is applied optimistically: the preview shows what is stored.
  */
-import { useState, type ChangeEvent } from "react";
+import { useState } from "react";
 
 import {
   AlertDialog,
@@ -25,7 +26,8 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
   Button,
-  buttonVariants,
+  FileUpload,
+  FileUploadTrigger,
 } from "@prismshadow/penguin-kit";
 import {
   avatarDataUrlFromImage,
@@ -39,13 +41,8 @@ import { AvatarCropDialog } from "./avatar-crop-dialog";
 /** What the picker offers — the three formats the server stores, spelled the way `accept` wants. */
 const AVATAR_ACCEPT = "image/png,image/jpeg,image/webp";
 
-const CHANGE_CLASS = buttonVariants({ variant: "outline", size: "sm" });
-
-/**
- * A label has no disabled state: ignore pointer input while a write runs, including hover
- * styling. The input inside is disabled too, so Tab skips it.
- */
-const CHANGE_BUSY_CLASS = `${CHANGE_CLASS} pointer-events-none opacity-60`;
+/** The picker holds no files of its own: each pick goes straight to the crop dialog. */
+const NO_FILES: File[] = [];
 
 export interface AvatarPickerProps {
   /** A picture is stored: Restore default is live only then. */
@@ -73,10 +70,8 @@ export function AvatarPicker({ hasPicture, busy, run, save, onError }: AvatarPic
     setCropping(null);
   };
 
-  const onPickFile = (e: ChangeEvent<HTMLInputElement>): void => {
-    const file = e.target.files?.[0];
-    // Reset before reading so re-picking the same file fires change again.
-    e.target.value = "";
+  const onPickFile = (files: File[]): void => {
+    const file = files[0];
     if (file === undefined) return;
     onError(null);
     loadAvatarImage(file).then(setCropping, () => onError(S.profile.avatarUnreadable));
@@ -100,18 +95,20 @@ export function AvatarPicker({ hasPicture, busy, run, save, onError }: AvatarPic
 
   return (
     <>
-      {/* A label rather than a Button: the hidden file input has to be labelled for a click to
-          open the native picker. Drawn as the kit's outline Button, its neighbours' look. */}
-      <label className={`shrink-0 cursor-pointer ${busy ? CHANGE_BUSY_CLASS : CHANGE_CLASS}`}>
-        <input
-          type="file"
-          className="sr-only"
-          accept={AVATAR_ACCEPT}
-          disabled={busy}
-          onChange={onPickFile}
-        />
-        {S.profile.changeAvatar}
-      </label>
+      {/* The kit's FileUpload around its trigger: a click browses, and a picture dropped on the
+          button is taken the same way. A file of another type is said to be unreadable. */}
+      <FileUpload
+        className="contents"
+        accept={AVATAR_ACCEPT}
+        disabled={busy}
+        value={NO_FILES}
+        onValueChange={onPickFile}
+        onFileReject={() => onError(S.profile.avatarUnreadable)}
+      >
+        <FileUploadTrigger render={<Button size="sm" variant="outline" className="shrink-0" />}>
+          {S.profile.changeAvatar}
+        </FileUploadTrigger>
+      </FileUpload>
       <Button
         size="sm"
         variant="outline"

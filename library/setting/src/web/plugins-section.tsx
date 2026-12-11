@@ -60,13 +60,17 @@ import { cardsOn, type GroupPage } from "./plugin-config-groups";
 import { withLiveParts } from "./plugin-config-live";
 import { SandboxBackendPrompt } from "./sandbox-backend-prompt";
 import {
-  ConfirmModal,
-  NoticeStrip,
-  SettingsSection,
-  guardLeave,
-  toastSuccess,
-  toastError,
-} from "@prismshadow/penguin-ui";
+  Alert,
+  AlertDescription,
+  Empty,
+  EmptyDescription,
+  EmptyHeader,
+  Field,
+  FieldTitle,
+} from "@prismshadow/penguin-kit";
+import { TriangleAlertIcon } from "lucide-react";
+import { guardLeave, toastSuccess, toastError } from "@prismshadow/penguin-ui";
+import { ConfirmDialog, SettingsSection } from "./settings-kit";
 
 /**
  * Brings one card into view once the list has loaded — an opening that names a card (the
@@ -107,7 +111,9 @@ export function ConfigMachinePicker({
   onPick: (machine: string | null) => void;
 }) {
   return (
-    <div className="flex justify-end">
+    // The machine whose settings the page shows, as the page's first row.
+    <Field orientation="horizontal" className="items-center justify-between">
+      <FieldTitle>{S.settings.pluginConfigMachine}</FieldTitle>
       <MachinePicker
         aria-label={S.settings.pluginConfigMachine}
         choices={[
@@ -120,7 +126,7 @@ export function ConfigMachinePicker({
           void guardLeave(() => onPick(v === THIS_SERVER_KEY ? null : v), SETTINGS_SCOPE);
         }}
       />
-    </div>
+    </Field>
   );
 }
 
@@ -416,7 +422,7 @@ export function PluginsSection({
       />
     ) : null;
 
-  const partClass = "space-y-6";
+  const partClass = "flex flex-col gap-6";
 
   if (entries === null) {
     return (
@@ -434,24 +440,34 @@ export function PluginsSection({
         <div className={partClass}>
           {picker}
           {machine !== null && loadError !== null && (
-            <NoticeStrip tone="attention" as="p" className="rounded-md px-3 py-2 text-xs">
-              {S.plugins.machineUnreadable(nameOf(machine), loadError)}
-            </NoticeStrip>
+            <Alert variant="warning">
+              <TriangleAlertIcon />
+              <AlertDescription>
+                {S.plugins.machineUnreadable(nameOf(machine), loadError)}
+              </AlertDescription>
+            </Alert>
           )}
           <FocusCard focus={focus} ready={entries.length > 0} />
           {plugin !== undefined &&
             (machine !== null || initialMachine !== null) &&
             loadError === null &&
             cards.length === 0 && (
-              <p className="text-sm text-fg-muted">
-                {/* On this server, only a plugin a machine alone has shows nothing here; a machine
+              <Empty className="border">
+                <EmptyHeader>
+                  <EmptyDescription>
+                    {/* On this server, only a plugin a machine alone has shows nothing here; a machine
                     that names any group's plugin is new enough that this one has none there. */}
-                {machine === null
-                  ? S.settings.pluginPage.notOnThisServer
-                  : entries.some((e) => e.plugin !== undefined)
-                    ? S.settings.pluginPage.noneOnMachine(nameOf(machine))
-                    : S.settings.pluginPage.onAdminPage(nameOf(machine), S.settings.pluginsTitle)}
-              </p>
+                    {machine === null
+                      ? S.settings.pluginPage.notOnThisServer
+                      : entries.some((e) => e.plugin !== undefined)
+                        ? S.settings.pluginPage.noneOnMachine(nameOf(machine))
+                        : S.settings.pluginPage.onAdminPage(
+                            nameOf(machine),
+                            S.settings.pluginsTitle,
+                          )}
+                  </EmptyDescription>
+                </EmptyHeader>
+              </Empty>
             )}
           {cards.map((card) => (
             <PluginCard
@@ -471,10 +487,10 @@ export function PluginsSection({
           ))}
         </div>
       )}
-      <ConfirmModal
+      <ConfirmDialog
         open={pendingAction !== null}
         title={S.settings.pluginActionTitle}
-        tone="primary"
+        tone="default"
         onClose={() => setPendingAction(null)}
         onConfirm={() => {
           if (pendingAction !== null) void runAction(pendingAction.entry, pendingAction.id);
@@ -483,15 +499,13 @@ export function PluginsSection({
         confirmLabel={S.settings.pluginActionRun}
         cancelLabel={S.common.cancel}
       >
-        <p className="text-sm text-gray-600 dark:text-gray-300">
-          {pendingAction !== null
-            ? S.settings.pluginActionConfirm(
-                pendingAction.title,
-                machine === null ? null : nameOf(machine),
-              )
-            : ""}
-        </p>
-      </ConfirmModal>
+        {pendingAction !== null
+          ? S.settings.pluginActionConfirm(
+              pendingAction.title,
+              machine === null ? null : nameOf(machine),
+            )
+          : ""}
+      </ConfirmDialog>
       <SandboxBackendPrompt
         jobId={offered?.jobId}
         pkgs={offered?.pkgs ?? null}

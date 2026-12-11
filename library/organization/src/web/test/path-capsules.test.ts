@@ -22,7 +22,10 @@ import {
   splitPaths,
   type PathPiece,
 } from "@prismshadow/penguin-library-organization/web/company/path-capsules";
+// The chat still draws its replies with the UI package's Md; the provider reaches the kit's
+// Markdown as well, so both are checked.
 import { Md } from "@prismshadow/penguin-ui";
+import { Markdown } from "@prismshadow/penguin-kit";
 
 import {
   PathCapsulesProvider,
@@ -264,7 +267,10 @@ describe("ticket Markdown with capsules", () => {
     const html = render(`结果在 ${LAB}/workspace/experiments/dep-eval/。`);
     expect(capsuleCount(html)).toBe(1);
     expect(html).toContain(">dep-eval</span></button>");
-    expect(html).toContain(`data-tooltip="${LAB.replace(/</g, "&lt;").replace(/>/g, "&gt;")}`);
+    // The full path is the capsule's name (its hint says the same on hover).
+    expect(html).toContain(
+      `aria-label="${attr(S.company.pathCapsule.copy(`${LAB}/workspace/experiments/dep-eval/`))}"`,
+    );
     expect(html).toContain("。");
     expect(html).not.toContain(
       "organizations/co_research_paper_lab/workspace/experiments/dep-eval/。",
@@ -296,7 +302,7 @@ describe("ticket Markdown with capsules", () => {
     const html = render(`Details: [Weekly submissions](${path})`);
     expect(capsuleCount(html)).toBe(1);
     expect(html).toContain(">Weekly submissions</span></button>");
-    expect(html).toContain(`data-tooltip="${attr(S.company.pathCapsule.hint(path))}"`);
+    expect(html).toContain(`aria-label="${attr(S.company.pathCapsule.copy(path))}"`);
     expect(html).not.toContain("](");
   });
 
@@ -368,6 +374,17 @@ describe("an organization's conversation", () => {
     expect(capsuleCount(html)).toBe(2);
     expect(html).toContain(">Report</span></button>");
     expect(html).toContain(">data</span></button>");
+  });
+
+  it("draws them in the kit's Markdown too", () => {
+    const html = renderToStaticMarkup(
+      createElement(PathCapsulesProvider, {
+        projectId: "default_project",
+        children: createElement(Markdown, { children: reply }),
+      }),
+    );
+    expect(capsuleCount(html)).toBe(2);
+    expect(html).toContain(`href="${linked}"`);
   });
 
   it("keeps a Markdown link a link, so a link into the Workspace still opens in the Files panel", () => {

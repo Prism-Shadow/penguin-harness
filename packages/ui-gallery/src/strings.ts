@@ -103,6 +103,7 @@ export const zh = {
     resources: "资源",
     measure: "度量",
     system: "系统",
+    company: "公司",
   } satisfies Record<SurfaceGroupId, string>,
   surfaces: {
     chat: {
@@ -148,6 +149,41 @@ export const zh = {
       description:
         "通用智能体用默认 RSI 工具包优化文档专家：读取 Reference 分数和失分最多的用例的 Trace，给 Agent State 做快照后修改，由并行的评测子智能体逐题评测，新版本分数更高，于是保留。",
       how: "侧栏 › 通用智能体 › 「在文档问答 v1 上优化文档专家」。从应用中心 › 自进化工作台 › 某个 Benchmark › 使用 › 优化 › 开始 发起一轮。",
+    },
+    "company-overview": {
+      title: "公司 · 概览",
+      description: "组织的概览：今天的日程、待你处理的事、看板、预算和全员频道的最新消息。",
+      how: "公司模式 › 概览。",
+    },
+    "company-channel": {
+      title: "公司 · 频道",
+      description: "全员频道：员工和成员的消息、@ 提及、系统通知和输入框。",
+      how: "公司模式 › 侧栏 › 全员。",
+    },
+    "company-chart": {
+      title: "公司 · 组织架构",
+      description: "组织架构：CEO 和下属，各自的状态、职责和预算。",
+      how: "公司模式 › 组织架构。",
+    },
+    "company-calendar": {
+      title: "公司 · 日程",
+      description: "员工的定时事件：每周和每天的触发、上次结果和暂停的事件。",
+      how: "公司模式 › 日程。",
+    },
+    "company-tickets": {
+      title: "公司 · 工单",
+      description: "工单看板：五列，含运行中、受阻和待审核的工单。",
+      how: "公司模式 › 工单。",
+    },
+    "company-finance": {
+      title: "公司 · 财务",
+      description: "本月花费：每日曲线、按员工和工单的花费，以及暂停的预算。",
+      how: "公司模式 › 财务。",
+    },
+    "company-handbook": {
+      title: "公司 · 手册",
+      description: "组织手册：每次运行先读的文档。",
+      how: "公司模式 › 手册。",
     },
     "chat-new": {
       title: "新对话",

@@ -1,22 +1,24 @@
 /**
- * `GoalStatusBanner`: the live goal line above the composer, a harness note (TranscriptNote)
+ * `GoalStatusBanner`: the live goal line above the composer, a harness note (HarnessNote, on the kit's Marker)
  * across the column — objective excerpt, round count, token usage against the budget, and the
  * terminal state once the run ends. The stop control is the regular abort (one signal spans the
  * whole goal loop server-side). (Round inputs themselves render as regular user messages with a
  * harness-origin caption — see message-item.tsx; no goal-specific message rendering remains.)
  */
-import { Pill, TranscriptNote, type ToneName } from "@prismshadow/penguin-ui";
+import { Badge } from "@prismshadow/penguin-kit";
+import { GoalIcon } from "lucide-react";
 import { S, humanizeTokens } from "@prismshadow/penguin-web/internal";
 
-import { GOAL_ICON, UNLIMITED_BUDGET, type GoalBannerState } from "./goal-use";
+import { UNLIMITED_BUDGET, type GoalBannerState } from "./goal-use";
+import { HarnessNote } from "./body/transcript-parts";
 
 /** A run still going is neutral; one that ended reached its goal or stopped short of it. */
-const STATUS_TONE: Record<GoalBannerState["status"], ToneName> = {
-  active: "neutral",
+const STATUS_TONE: Record<GoalBannerState["status"], "secondary" | "success" | "warning"> = {
+  active: "secondary",
   complete: "success",
-  blocked: "attention",
-  budget_limited: "attention",
-  aborted: "attention",
+  blocked: "warning",
+  budget_limited: "warning",
+  aborted: "warning",
 };
 
 export function GoalStatusBanner({ goal }: { goal: GoalBannerState }) {
@@ -25,15 +27,14 @@ export function GoalStatusBanner({ goal }: { goal: GoalBannerState }) {
       ? `${humanizeTokens(goal.used)}/${humanizeTokens(goal.budget)}`
       : humanizeTokens(goal.used);
   return (
-    <TranscriptNote
-      className="anim-fade mb-2"
-      width="fill"
-      mark={GOAL_ICON}
+    <HarnessNote
+      className="mt-0 mb-2 w-full"
+      icon={<GoalIcon />}
       label={S.chat.goalLabel}
       subject={goal.objective}
       truncate
       meta={[S.chat.goalProgress(goal.rounds, tokens)]}
-      end={<Pill tone={STATUS_TONE[goal.status]}>{S.chat.goalStatus[goal.status]}</Pill>}
+      end={<Badge variant={STATUS_TONE[goal.status]}>{S.chat.goalStatus[goal.status]}</Badge>}
     />
   );
 }

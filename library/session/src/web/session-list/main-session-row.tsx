@@ -1,12 +1,55 @@
-import { useContext, useState, type DragEvent as ReactDragEvent } from "react";
+/**
+ * A conversation's row in the sidebar's list, as the kit's session-list block draws it: a
+ * `SidebarMenuItem` whose `SidebarMenuButton` carries the live state, the title, the marks and
+ * the last-activity time; the time gives way on hover or focus to the row's "more" menu
+ * (`SidebarMenuAction`). The same menu opens at the pointer on a right-click, from the keyboard
+ * with Shift+F10, and on touch with a long press (the kit's `ContextMenu`).
+ *
+ * Every mark after the title names itself, in a tooltip and in visually hidden text, so the
+ * standing ones stay quiet: the program that opened it, pinned, relayed to a messaging channel,
+ * scheduled to run on its own, and work still running in the background. The live state has one
+ * reserved box, kept empty when there is nothing to show, so the title never re-flows as a run
+ * starts, finishes and is read. Running is quiet (a spinner in the text ink); approvals waiting
+ * take the warning ink and their count; an unread reply is a dot.
+ */
+import { useContext, useState, type DragEvent as ReactDragEvent, type ReactNode } from "react";
+import {
+  ActivityIcon,
+  AlarmClockIcon,
+  ChevronsDownUpIcon,
+  ExternalLinkIcon,
+  HourglassIcon,
+  PinIcon,
+  SendIcon,
+} from "kubai-icons-react/line";
+import {
+  Avatar,
+  AvatarFallback,
+  AvatarImage,
+  ContextMenu,
+  ContextMenuContent,
+  ContextMenuTrigger,
+  SidebarMenuButton,
+  SidebarMenuItem,
+  Spinner,
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+  cn,
+  toast,
+} from "@prismshadow/penguin-kit";
+import { avatarInitial } from "@prismshadow/penguin-ui";
 import { withEntries, MainRowExtensions } from "./index";
 import {
   CONTEXT_MENU_ACTIONS,
-  HOVER_ROW_ACTIONS,
+  GlyphPath,
+  LineIcon,
+  RegistryIcon,
+  RowActionsMenu,
+  RowMenuItems,
   S,
   Truncated,
   backgroundSourceMark,
-  glyphOf,
   machineForSession,
   sessionActivityLabel,
   sessionRowActions,
@@ -16,13 +59,48 @@ import {
 } from "@prismshadow/penguin-web/internal";
 import type {
   OpenPage,
+  RowActionItem,
   SessionActivity,
   SessionRowAction,
 } from "@prismshadow/penguin-web/internal";
 
 import type { SessionInfo } from "@prismshadow/penguin-server/api";
 
-import { ICONS, SessionRow, toastSuccess } from "@prismshadow/penguin-ui";
+/** A mark after the title: its icon, its tooltip, and its words for a screen reader. */
+function RowMark({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <Tooltip>
+      <TooltipTrigger
+        render={<span className="flex shrink-0 items-center text-muted-foreground" />}
+      >
+        {children}
+        <span className="sr-only">{label}</span>
+      </TooltipTrigger>
+      <TooltipContent>{label}</TooltipContent>
+    </Tooltip>
+  );
+}
+
+/** The live state's box: always reserved, so the title does not move when a run starts or ends. */
+function LiveMark({ activity }: { activity: SessionActivity }) {
+  return (
+    <span className="flex size-4 shrink-0 items-center justify-center">
+      {activity === "running" ? (
+        <Spinner aria-label={sessionActivityLabel(activity)} className="size-3.5" />
+      ) : activity === "compacting" ? (
+        <>
+          <LineIcon icon={ChevronsDownUpIcon} box={14} className="text-muted-foreground" />
+          <span className="sr-only">{sessionActivityLabel(activity)}</span>
+        </>
+      ) : activity === "completedUnread" ? (
+        <>
+          <span aria-hidden className="size-2 rounded-full bg-info" />
+          <span className="sr-only">{sessionActivityLabel(activity)}</span>
+        </>
+      ) : null}
+    </span>
+  );
+}
 
 export function SidebarSessionRow({
   s,
@@ -53,15 +131,15 @@ export function SidebarSessionRow({
   activity: SessionActivity;
   /** Background tasks the Session still owns (sessionBackgroundTasks); 0 draws no mark. */
   background: number;
-  /** Row is pinned (bubbled to its group's top; small pin glyph on the title). */
+  /** Row is pinned (bubbled to its group's top; a pin mark after the title). */
   pinned: boolean;
   /** Compact last-active time in the interface language. */
   lastActive: string;
-  /** Agent display name; when set (workspace mode) a small avatar keeps the Agent context visible on the row. */
+  /** Agent display name; when set (workspace mode) a small avatar keeps the Agent visible on the row. */
   agentHint?: string;
   /** Manual sort: the row can be drag-reordered (the sidebar wires the handlers below). */
   draggable?: boolean;
-  /** Drop indicator edge while another row hovers over this one (a thin accent line above/below). */
+  /** Drop indicator edge while another row hovers over this one. */
   dropEdge?: "above" | "below" | null;
   onDragStart?: (e: ReactDragEvent) => void;
   onDragEnd?: () => void;
@@ -76,17 +154,15 @@ export function SidebarSessionRow({
   onDelete: (s: SessionInfo) => void;
   onArchive: (s: SessionInfo) => void;
 }) {
-  /** Run one action on this Session (the row has closed its menu first). */
+  /** Run one action on this Session (the menu has closed first). */
   const run = (action: SessionRowAction) => {
     const handler: Record<SessionRowAction, (x: SessionInfo) => void> = {
       pin: onTogglePin,
       rename: onRename,
-      // The copy affordance's feedback normally rides on the button itself (copy-button.tsx),
-      // which a menu row cannot do: the row acts and the panel closes under it. A toast is
-      // the confirmation that survives that, and it says the same word — once the write
-      // has landed.
+      // The menu closes under the reader, so a toast is the confirmation that survives it —
+      // once the write has landed.
       copy: (x) => {
-        void writeClipboard(x.sessionId).then((ok) => ok && toastSuccess(S.common.copied));
+        void writeClipboard(x.sessionId).then((ok) => ok && toast.success(S.common.copied));
       },
       messaging: onMessaging,
       archive: onArchive,
@@ -103,14 +179,14 @@ export function SidebarSessionRow({
   const [openEntry, setOpenEntry] = useState<string | null>(null);
   const selectedEntry = rows.sessionEntries.find((entry) => entry.id === openEntry);
   const EntryDialog = selectedEntry?.Dialog;
-  const menu = withEntries(
+  const menu: RowActionItem[] = withEntries(
     sessionRowActions(CONTEXT_MENU_ACTIONS, rowState, run).filter(
       (item) => !rows.sessionEntries.some((entry) => entry.id === item.id),
     ),
     rows.sessionEntries.map((entry) => ({
       id: entry.id,
       label: entry.label(),
-      glyph: glyphOf(entry.icon),
+      icon: <RegistryIcon name={entry.icon} />,
       onSelect: () => setOpenEntry(entry.id),
     })),
   );
@@ -126,69 +202,117 @@ export function SidebarSessionRow({
     menu.unshift({
       id: "separate",
       label: S.pageWorkspace.separate,
-      glyph: ICONS.externalLink,
+      icon: <LineIcon icon={ExternalLinkIcon} />,
       onSelect: () => {
         workspace.separate(page);
         onNavigate?.();
       },
     });
   }
+  const title = s.title ?? S.chat.defaultSessionTitle;
+  const source = backgroundSourceMark(s);
+  const approvals = s.pendingApprovalCount;
+  const live = <LiveMark activity={activity} />;
   return (
     <>
       {EntryDialog && <EntryDialog session={s} onClose={() => setOpenEntry(null)} />}
-      <SessionRow
-        sessionId={s.sessionId}
-        renderTitle={(className) => (
-          <Truncated
-            scrollReveal
-            text={s.title ?? S.chat.defaultSessionTitle}
-            className={className}
-          />
-        )}
-        active={active}
-        {...(agentHint !== undefined
-          ? {
-              agent: {
-                id: s.agentId,
-                name: agentHint,
-                // The Agent of the machine the Session lives on, where the same id is another Agent.
-                avatarSrc: avatarSrc(s.agentId, machineForSession(s.sessionId)),
-              },
+      <ContextMenu>
+        <SidebarMenuItem
+          {...(draggable
+            ? { draggable: true, onDragStart, onDragEnd, onDragOver, onDragLeave, onDrop }
+            : {})}
+          className={cn(draggable && "cursor-grab")}
+        >
+          {/* The drop line: the edge a dragged row would land on. */}
+          {dropEdge !== null && (
+            <span
+              aria-hidden
+              className={cn(
+                "pointer-events-none absolute inset-x-2 h-0.5 rounded-full bg-primary",
+                dropEdge === "above" ? "-top-px" : "-bottom-px",
+              )}
+            />
+          )}
+          <ContextMenuTrigger
+            render={
+              <SidebarMenuButton
+                isActive={active}
+                data-testid="session-row"
+                data-session-id={s.sessionId}
+                data-title-reveal
+                aria-current={active ? "page" : undefined}
+                onClick={() => onOpen(s)}
+                className="max-md:pe-8"
+              />
             }
-          : {})}
-        // The marks for the row's STANDING arrangements, all in one dim cluster: which program
-        // opened it (a Session the user kept after a program opened it), how the row is filed
-        // (pinned), where it can be reached from (the messaging relay, named by its channel),
-        // whether it runs on its own (a scheduled task still to fire; a paused or ended one draws
-        // nothing) and whether it owns work that outlives the turn (background tasks, live via
-        // session_background).
-        {...(backgroundSourceMark(s) ?? {})}
-        {...(pinned ? { pinnedLabel: S.chat.pinnedSession } : {})}
-        {...(contributedMarks.relay ? { relayLabel: contributedMarks.relay } : {})}
-        {...(contributedMarks.scheduled ? { scheduledLabel: contributedMarks.scheduled } : {})}
-        background={{ count: background, label: S.chat.backgroundTasks(background) }}
-        activity={
-          activity === null ? null : { state: activity, label: sessionActivityLabel(activity) }
-        }
-        approvals={{
-          count: s.pendingApprovalCount,
-          label: S.chat.pendingApprovals(s.pendingApprovalCount),
-        }}
-        time={lastActive}
-        // Sized for the widest compact time each language produces — 「12月31日」 and 「59 分钟前」 in
-        // zh, "Nov 30" in en.
-        hoverActions={sessionRowActions(HOVER_ROW_ACTIONS, rowState, run)}
-        menuActions={menu}
-        moreLabel={S.chat.moreActions}
-        onOpen={() => onOpen(s)}
-        draggable={draggable}
-        dropEdge={dropEdge}
-        {...(onDragStart ? { onDragStart } : {})}
-        {...(onDragEnd ? { onDragEnd } : {})}
-        {...(onDragOver ? { onDragOver } : {})}
-        {...(onDragLeave ? { onDragLeave } : {})}
-        {...(onDrop ? { onDrop } : {})}
-      />
+          >
+            {/* Workspace mode: the Agent's avatar leads, since the group no longer names it. */}
+            {agentHint !== undefined ? (
+              <Avatar className="size-4 rounded-sm">
+                <AvatarImage src={avatarSrc(s.agentId, machineForSession(s.sessionId))} alt="" />
+                <AvatarFallback className="rounded-sm text-xs">
+                  {avatarInitial(agentHint)}
+                </AvatarFallback>
+              </Avatar>
+            ) : (
+              live
+            )}
+            <Truncated scrollReveal text={title} className="min-w-0 flex-1" />
+            {agentHint !== undefined && live}
+            {source !== null && (
+              <RowMark label={source.sourceLabel}>
+                <GlyphPath d={source.sourceGlyph} size={14} />
+              </RowMark>
+            )}
+            {pinned && (
+              <RowMark label={S.chat.pinnedSession}>
+                <LineIcon icon={PinIcon} box={14} />
+              </RowMark>
+            )}
+            {contributedMarks.relay && (
+              <RowMark label={contributedMarks.relay}>
+                <LineIcon icon={SendIcon} box={14} />
+              </RowMark>
+            )}
+            {contributedMarks.scheduled && (
+              <RowMark label={contributedMarks.scheduled}>
+                <LineIcon icon={AlarmClockIcon} box={14} />
+              </RowMark>
+            )}
+            {background > 0 && (
+              <RowMark label={S.chat.backgroundTasks(background)}>
+                <LineIcon icon={ActivityIcon} box={14} />
+              </RowMark>
+            )}
+            {/* Approvals wait on the person: the one colour on the row, with its count. */}
+            {approvals > 0 && (
+              <Tooltip>
+                <TooltipTrigger
+                  render={
+                    <span className="flex shrink-0 items-center gap-1 text-xs font-medium text-warning tabular-nums" />
+                  }
+                >
+                  <LineIcon icon={HourglassIcon} box={14} />
+                  <span aria-hidden>{approvals}</span>
+                  <span className="sr-only">{S.chat.pendingApprovals(approvals)}</span>
+                </TooltipTrigger>
+                <TooltipContent>{S.chat.pendingApprovals(approvals)}</TooltipContent>
+              </Tooltip>
+            )}
+            {agentHint !== undefined && <span className="sr-only">{agentHint}</span>}
+            {/* The time stands at the row's end; on hover or focus the menu button takes its place. */}
+            {lastActive && (
+              <span className="shrink-0 text-xs text-muted-foreground tabular-nums transition-opacity md:group-focus-within/menu-item:opacity-0 md:group-hover/menu-item:opacity-0 md:group-has-aria-expanded/menu-item:opacity-0">
+                {lastActive}
+              </span>
+            )}
+          </ContextMenuTrigger>
+          <RowActionsMenu items={menu} />
+        </SidebarMenuItem>
+        <ContextMenuContent className="min-w-40">
+          <RowMenuItems items={menu} kind="context" />
+        </ContextMenuContent>
+      </ContextMenu>
     </>
   );
 }

@@ -1,13 +1,29 @@
-import { useState, type ReactNode } from "react";
+/**
+ * Project settings, General: the Project's name (typed, saved by the dialog's Save), its id, and
+ * the danger zone that deletes it. The page is the kit's settings page: a field group, then the
+ * danger-zone card; Save sits in the dialog's fixed action row.
+ */
+import { useId, useState, type ReactNode } from "react";
 import {
   Button,
-  ConfirmModal,
+  Card,
+  CardAction,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+  Field,
   FieldError,
+  FieldGroup,
+  FieldLabel,
+  FieldTitle,
   Input,
-  SettingRow,
-  useFormDraft,
-  useSaving,
-} from "@prismshadow/penguin-ui";
+  Spinner,
+} from "@prismshadow/penguin-kit";
+import { useFormDraft, useSaving } from "@prismshadow/penguin-ui";
+import {
+  ConfirmDialog,
+  SettingsSection,
+} from "@prismshadow/penguin-library-setting/web/settings-kit";
 import * as api from "@prismshadow/penguin-web/internal";
 import {
   S,
@@ -17,6 +33,7 @@ import {
   failureNode,
 } from "@prismshadow/penguin-web/internal";
 import { PROJECT_SETTINGS_SCOPE } from "./shared";
+
 export function GeneralSection({
   projectId,
   isOwner,
@@ -27,6 +44,7 @@ export function GeneralSection({
   onClose: () => void;
 }) {
   const { currentProject, setCurrentProjectId, projects, reloadProjects } = useProject();
+  const ids = useId();
   /** The saved display name, with the same id fallback the switcher shows. */
   const savedName = currentProject ? projectDisplayName(currentProject) : "";
   /** Display-name edit buffer (owner only); saving is explicit, so it stays dirty until Save. */
@@ -39,6 +57,8 @@ export function GeneralSection({
   useSaving(nameBusy, PROJECT_SETTINGS_SCOPE);
   const [nameError, setNameError] = useState<ReactNode>(undefined);
   const [confirmDelete, setConfirmDelete] = useState(false);
+  /** The delete is in flight: the confirmation waits on its button and nothing closes it. */
+  const [deleting, setDeleting] = useState(false);
 
   const saveName = async () => {
     const next = name.trim();
@@ -57,6 +77,7 @@ export function GeneralSection({
   };
 
   const doDelete = async () => {
+    setDeleting(true);
     try {
       await api.deleteProject(projectId);
       onClose();
@@ -65,81 +86,98 @@ export function GeneralSection({
       if (next) setCurrentProjectId(next.projectId);
     } catch (e) {
       toastApiError(e);
+    } finally {
+      setDeleting(false);
     }
   };
 
+  /**
+   * Why the Project cannot be deleted, when it cannot: the default Project, or the last one the
+   * account can reach (deleting it would leave no Project to select, and the server refuses it
+   * with a 409), so the danger zone says so instead of offering the button.
+   */
+  const deleteBlocked =
+    projectId === "default_project"
+      ? S.project.deleteDefaultForbidden
+      : projects.length <= 1
+        ? S.project.deleteLastForbidden
+        : null;
+
   return (
-    <div className="divide-y divide-gray-100 dark:divide-gray-800/60">
-      <SettingRow title={S.project.displayName}>
-        {isOwner ? (
-          <div className="flex flex-col items-end gap-1">
-            <div className="flex items-stretch gap-2">
-              {/* The width sits on a box around the field: the control's own `w-full` outranks
-                  a width passed to it, and a field as wide as the row leaves the button
-                  beside it no room. Narrower on a phone, where the row's title needs the room. */}
-              <div className="w-32 sm:w-44">
-                <Input
-                  size="sm"
-                  aria-label={S.project.displayName}
-                  value={name}
-                  invalid={Boolean(nameError)}
-                  maxLength={100}
-                  onChange={(e) => {
-                    form.setDraft(e.target.value);
-                    if (nameError) setNameError(undefined);
-                  }}
-                  onKeyDown={(e) => {
-                    if (e.key === "Enter") void saveName();
-                  }}
-                />
-              </div>
+    <SettingsSection
+      {...(isOwner
+        ? {
+            actions: (
               <Button
                 size="sm"
                 disabled={nameBusy || !name.trim() || !form.dirty}
                 onClick={() => void saveName()}
               >
+                {nameBusy && <Spinner />}
                 {S.common.save}
               </Button>
-            </div>
-            {nameError !== undefined && <FieldError>{nameError}</FieldError>}
-          </div>
-        ) : (
-          <span className="text-sm">{savedName}</span>
-        )}
-      </SettingRow>
-      <SettingRow title={S.project.projectIdLabel}>
-        <span className="font-mono text-xs text-gray-400">{projectId}</span>
-      </SettingRow>
-      {isOwner &&
-        (projectId === "default_project" ? (
-          <SettingRow
-            title={S.project.deleteProject}
-            description={S.project.deleteDefaultForbidden}
-          />
-        ) : projects.length <= 1 ? (
-          // Last accessible Project: deleting it would leave the account with no Project to
-          // select (the page would get stuck on the skeleton screen), so the entry point is
-          // hidden outright, matching the server's 409 rejection.
-          <SettingRow title={S.project.deleteProject} description={S.project.deleteLastForbidden} />
-        ) : (
-          <SettingRow title={S.project.deleteProject} description={S.project.deleteProjectDesc}>
-            <Button size="sm" variant="danger" onClick={() => setConfirmDelete(true)}>
-              {S.common.delete}
-            </Button>
-          </SettingRow>
-        ))}
+            ),
+          }
+        : {})}
+    >
+      <FieldGroup>
+        <Field data-invalid={nameError !== undefined || undefined}>
+          <FieldLabel htmlFor={`${ids}-name`}>{S.project.displayName}</FieldLabel>
+          {isOwner ? (
+            <Input
+              id={`${ids}-name`}
+              className="sm:max-w-sm"
+              value={name}
+              aria-invalid={nameError !== undefined || undefined}
+              maxLength={100}
+              onChange={(e) => {
+                form.setDraft(e.target.value);
+                if (nameError) setNameError(undefined);
+              }}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") void saveName();
+              }}
+            />
+          ) : (
+            <Input id={`${ids}-name`} className="sm:max-w-sm" value={savedName} readOnly />
+          )}
+          {nameError !== undefined && <FieldError>{nameError}</FieldError>}
+        </Field>
+        {/* The id is fixed once the Project exists: shown, not offered as a field. */}
+        <Field>
+          <FieldTitle>{S.project.projectIdLabel}</FieldTitle>
+          <code className="font-mono text-sm text-muted-foreground select-all">{projectId}</code>
+        </Field>
+      </FieldGroup>
 
-      {/* Delete confirmation (shared ConfirmModal, stacked above the settings dialog). */}
-      <ConfirmModal
+      {isOwner && (
+        <Card size="sm">
+          <CardHeader>
+            <CardTitle>{S.project.deleteProject}</CardTitle>
+            <CardDescription>{deleteBlocked ?? S.project.deleteProjectDesc}</CardDescription>
+            {deleteBlocked === null && (
+              <CardAction>
+                <Button size="sm" variant="destructive" onClick={() => setConfirmDelete(true)}>
+                  {S.common.delete}
+                </Button>
+              </CardAction>
+            )}
+          </CardHeader>
+        </Card>
+      )}
+
+      {/* Stacked above the settings dialog. */}
+      <ConfirmDialog
         open={confirmDelete}
         title={S.project.deleteProject}
         onClose={() => setConfirmDelete(false)}
         onConfirm={() => void doDelete()}
         confirmLabel={S.common.delete}
         cancelLabel={S.common.cancel}
+        busy={deleting}
       >
-        <p className="text-sm text-gray-600 dark:text-gray-300">{S.project.deleteConfirm}</p>
-      </ConfirmModal>
-    </div>
+        {S.project.deleteConfirm}
+      </ConfirmDialog>
+    </SettingsSection>
   );
 }

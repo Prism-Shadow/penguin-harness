@@ -2,13 +2,37 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useLocation, useParams } from "react-router";
 import type { SessionInfo } from "@prismshadow/penguin-server/api";
 import {
+  Alert,
+  AlertAction,
+  AlertDescription,
+  AlertTitle,
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
   Badge,
   Button,
   Checkbox,
-  ConfirmModal,
-  EmptyState,
+  Empty,
+  EmptyDescription,
+  EmptyHeader,
+  EmptyTitle,
+  Item,
+  ItemActions,
+  ItemContent,
+  ItemDescription,
+  ItemTitle,
+  PageHeader,
+  PageHeaderActions,
+  PageHeaderContent,
+  PageHeaderTitle,
   SearchInput,
-} from "@prismshadow/penguin-ui";
+  Spinner,
+} from "@prismshadow/penguin-kit";
 import {
   S,
   closeSessionResources,
@@ -430,15 +454,25 @@ function SessionPicker({
     <section
       ref={directory}
       aria-label={title}
-      className="@container mx-auto flex h-full w-full min-w-0 max-w-3xl flex-col gap-3 overflow-y-auto p-3 @sm:p-4"
+      className="mx-auto flex h-full w-full max-w-3xl min-w-0 flex-col gap-4 overflow-y-auto p-4 sm:p-6"
     >
-      <h1 className="text-lg font-semibold">{title}</h1>
+      <PageHeader>
+        <PageHeaderContent>
+          <PageHeaderTitle>{title}</PageHeaderTitle>
+        </PageHeaderContent>
+        {resource && chosen.length > 0 && (
+          <PageHeaderActions>
+            <Button variant="destructive" onClick={() => setConfirm(chosen)}>
+              {S.dock.closeSelected} ({chosen.length})
+            </Button>
+          </PageHeaderActions>
+        )}
+      </PageHeader>
       <SearchInput
-        icon
         value={query}
         placeholder={searchLabel}
         aria-label={searchLabel}
-        onChange={(value) => {
+        onValueChange={(value) => {
           setQuery(value);
           if (value.trim() === needle) return;
           setLoading(true);
@@ -449,39 +483,44 @@ function SessionPicker({
           setClosed(null);
         }}
       />
-      {resource && chosen.length > 0 && (
-        <Button variant="danger" onClick={() => setConfirm(chosen)}>
-          {S.dock.closeSelected} ({chosen.length})
-        </Button>
-      )}
       {lists
         .filter((l) => !l.live)
         .map((l) => (
-          <p key={l.machine.machineId} role="status">
-            {l.machine.label} ({S.dock.unavailableMachine})
-          </p>
+          <Alert key={l.machine.machineId} variant="warning" role="status">
+            <AlertTitle>
+              {l.machine.label} ({S.dock.unavailableMachine})
+            </AlertTitle>
+          </Alert>
         ))}
-      {closed !== null && <p role="status">{S.dock.closedResources(closed)}</p>}
-      {[...errors, ...result].map((msg, index) => (
-        <p role="alert" key={index}>
-          {msg}
-        </p>
-      ))}
-      {errors.length > 0 && (
-        <Button onClick={() => setRefresh((n) => n + 1)}>{S.common.retry}</Button>
+      {closed !== null && (
+        <Alert variant="success" role="status">
+          <AlertTitle>{S.dock.closedResources(closed)}</AlertTitle>
+        </Alert>
       )}
-      <ul className="divide-y divide-line">
+      {[...errors, ...result].map((msg, index) => (
+        <Alert variant="destructive" key={index}>
+          <AlertDescription>{msg}</AlertDescription>
+          {index === 0 && errors.length > 0 && (
+            <AlertAction>
+              <Button variant="outline" size="sm" onClick={() => setRefresh((n) => n + 1)}>
+                {S.common.retry}
+              </Button>
+            </AlertAction>
+          )}
+        </Alert>
+      ))}
+      <ul className="flex flex-col gap-1">
         {rows.map((row) => {
           const { session, count } = row;
           const name = session.title || session.sessionId;
           return (
-            <li key={idOf(row)} className="flex min-w-0 items-center gap-2">
+            <li key={idOf(row)} className="flex min-w-0 items-center gap-2 ps-2">
               {resource && (
                 <Checkbox
                   aria-label={S.dock.selectSession(name, row.host)}
                   disabled={!count || busy}
                   checked={selected.includes(idOf(row))}
-                  onChange={(checked) =>
+                  onCheckedChange={(checked) =>
                     setSelected((previous) =>
                       checked
                         ? [...previous, idOf(row)]
@@ -490,14 +529,15 @@ function SessionPicker({
                   }
                 />
               )}
-              <button
-                type="button"
-                className="flex min-h-12 min-w-0 flex-1 cursor-pointer flex-col items-start gap-1 rounded-md px-2 py-2 text-left hover:bg-hover focus-visible:outline-2 focus-visible:outline-focus @sm:flex-row @sm:items-center @sm:gap-4"
-                onClick={() => open(row)}
+              <Item
+                size="sm"
+                className="min-w-0 flex-1 cursor-pointer text-start hover:bg-accent"
+                // kit-native: the kit's Item as a button, the way the kit's own examples render one
+                render={<button type="button" onClick={() => open(row)} />}
               >
-                <span className="min-w-0 flex-1">
-                  <span className="block font-medium wrap-anywhere">{name}</span>
-                  <span className="flex flex-wrap gap-x-2 text-xs text-fg-muted wrap-anywhere">
+                <ItemContent className="min-w-0">
+                  <ItemTitle className="wrap-anywhere">{name}</ItemTitle>
+                  <ItemDescription className="flex flex-wrap gap-x-2 wrap-anywhere">
                     {[
                       row.host,
                       session.agentId,
@@ -509,60 +549,80 @@ function SessionPicker({
                       .map((label, index) => (
                         <span key={index}>{label}</span>
                       ))}
-                  </span>
+                  </ItemDescription>
                   {kind === "workspace" && session.workspace && (
-                    <span
-                      dir="auto"
-                      className="block font-mono text-xs text-fg-muted wrap-anywhere"
-                    >
+                    <ItemDescription dir="auto" className="font-mono wrap-anywhere">
                       {session.workspace}
-                    </span>
+                    </ItemDescription>
                   )}
-                </span>
+                </ItemContent>
                 {resource && (
-                  <Badge tone={count ? "info" : "neutral"} size="sm">
-                    {count === null ? S.dock.unavailableMachine : countLabel(count)}
-                  </Badge>
+                  <ItemActions>
+                    <Badge variant={count ? "info" : "secondary"}>
+                      {count === null ? S.dock.unavailableMachine : countLabel(count)}
+                    </Badge>
+                  </ItemActions>
                 )}
-              </button>
+              </Item>
             </li>
           );
         })}
       </ul>
-      {loading && <p role="status">{S.common.loading}</p>}
+      {loading && (
+        <p role="status" className="flex items-center gap-2 text-sm text-muted-foreground">
+          <Spinner aria-hidden />
+          {S.common.loading}
+        </p>
+      )}
       {!loading && !rows.length && !errors.length && (
-        <EmptyState
-          dashed
-          title={!needle && labels ? labels.empty : S.dock.emptySessions}
-          description={needle ? undefined : labels?.start}
-        />
+        <Empty className="border border-dashed">
+          <EmptyHeader>
+            <EmptyTitle>{!needle && labels ? labels.empty : S.dock.emptySessions}</EmptyTitle>
+            {!needle && labels?.start !== undefined && (
+              <EmptyDescription>{labels.start}</EmptyDescription>
+            )}
+          </EmptyHeader>
+        </Empty>
       )}
       {more && (
-        <Button disabled={loading} onClick={() => setPages((n) => n + 1)}>
+        <Button
+          variant="outline"
+          className="self-start"
+          disabled={loading}
+          onClick={() => setPages((n) => n + 1)}
+        >
           {S.dock.moreSessions}
         </Button>
       )}
-      <ConfirmModal
+      <AlertDialog
         open={confirm !== null}
-        title={S.dock.closeSelected}
-        confirmLabel={S.common.close}
-        cancelLabel={S.common.cancel}
-        tone="danger"
-        busy={busy}
-        onClose={() => {
-          if (!busy) setConfirm(null);
+        onOpenChange={(open) => {
+          if (!open && !busy) setConfirm(null);
         }}
-        onConfirm={() => void close()}
       >
-        <p>{kind === "terminal" ? S.dock.terminalImpact : S.dock.browserImpact}</p>
-        <ul>
-          {confirm?.map((r) => (
-            <li key={idOf(r)}>
-              {r.session.title || r.session.sessionId} ({r.host}) {countLabel(r.count ?? 0)}
-            </li>
-          ))}
-        </ul>
-      </ConfirmModal>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>{S.dock.closeSelected}</AlertDialogTitle>
+            <AlertDialogDescription>
+              {kind === "terminal" ? S.dock.terminalImpact : S.dock.browserImpact}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <ul className="text-sm">
+            {confirm?.map((r) => (
+              <li key={idOf(r)}>
+                {r.session.title || r.session.sessionId} ({r.host}) {countLabel(r.count ?? 0)}
+              </li>
+            ))}
+          </ul>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={busy}>{S.common.cancel}</AlertDialogCancel>
+            <AlertDialogAction variant="destructive" disabled={busy} onClick={() => void close()}>
+              {busy && <Spinner aria-hidden />}
+              {S.common.close}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </section>
   );
 }

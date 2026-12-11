@@ -34,6 +34,7 @@ import {
   dialogs,
   hasButton,
   pressEscape,
+  run,
   type,
   unmountAll,
   waitFor,
@@ -179,7 +180,12 @@ describe("installing a plugin on a new blank Agent", () => {
   it("closes the untouched dialog on one Escape without asking, and the list on the next", async () => {
     await openInstalls(CHARTS);
     await openBlank();
-    await pressEscape();
+    // The create dialog is the kit's: it hears Escape where the focus is, as a keyboard sends it.
+    await run(() => {
+      (document.activeElement ?? document.body).dispatchEvent(
+        new KeyboardEvent("keydown", { key: "Escape", bubbles: true }),
+      );
+    });
     expect(hasButton(en.common.discard)).toBe(false);
     expect(dialogs()).toHaveLength(UNDER);
     expect(topDialog().getAttribute("aria-label")).toBe(listTitle(CHARTS));

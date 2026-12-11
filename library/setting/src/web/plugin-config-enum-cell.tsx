@@ -1,13 +1,18 @@
 /**
  * A table's choice cell without select chrome: the current option's full title as plain text,
- * wrapping when long. Pressing it opens a small menu of the options — the UI package's portaled
- * `Dropdown` with the `Menu` family's rows, like every other menu in the app — so no scrolling
- * ancestor clips it; an option this machine cannot honour stays listed, greyed out, with the
- * reason. Keyboard (the Dropdown's): opening focuses the first row, the arrow keys move, Enter
- * picks, Esc closes this menu only, not an enclosing dialog.
+ * wrapping when long. Pressing it opens a small menu of the options — the kit's portaled
+ * `DropdownMenu` with radio rows, like every other menu in the app — so no scrolling ancestor
+ * clips it; an option this machine cannot honour stays listed, greyed out, with the reason.
+ * Keyboard (the menu's): opening focuses the checked row, the arrow keys move, Enter picks, Esc
+ * closes this menu only, not an enclosing dialog.
  */
-import { useState } from "react";
-import { Dropdown, Menu, MenuRadioItem } from "@prismshadow/penguin-ui";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
+  DropdownMenuTrigger,
+} from "@prismshadow/penguin-kit";
 
 export interface EnumCellOption {
   value: string;
@@ -29,45 +34,41 @@ export function EnumCell({
   disabled: boolean;
   onChange: (value: string) => void;
 }) {
-  const [open, setOpen] = useState(false);
   const current = options.find((o) => o.value === value);
-  const pick = (option: EnumCellOption) => {
-    setOpen(false);
-    if (option.value !== value) onChange(option.value);
-  };
   return (
-    <Dropdown
-      open={open}
-      setOpen={setOpen}
-      menuClass="w-56"
-      portal={{ direction: "down", align: "left" }}
-      button={
-        <button
-          type="button"
-          aria-label={`${label}: ${current?.title ?? value}`}
-          aria-haspopup="menu"
-          aria-expanded={open}
-          disabled={disabled}
-          onClick={() => setOpen(!open)}
-          // Plain text that wraps; the hover wash and the focus ring say it can be pressed.
-          className="w-full rounded-md px-1.5 py-1 text-left text-xs leading-snug break-words text-fg transition-colors duration-150 hover:bg-surface-muted focus-visible:ring-2 focus-visible:ring-accent/40 focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-60"
+    <DropdownMenu>
+      <DropdownMenuTrigger
+        aria-label={`${label}: ${current?.title ?? value}`}
+        disabled={disabled}
+        // Plain text that wraps; the hover wash and the focus ring say it can be pressed.
+        className="w-full rounded-md px-1.5 py-1 text-start text-xs leading-snug break-words transition-colors duration-150 outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-60 data-popup-open:bg-muted"
+      >
+        {current?.title ?? value}
+      </DropdownMenuTrigger>
+      <DropdownMenuContent aria-label={label} className="w-56">
+        <DropdownMenuRadioGroup
+          value={value}
+          onValueChange={(next: unknown) => {
+            if (typeof next === "string" && next !== value) onChange(next);
+          }}
         >
-          {current?.title ?? value}
-        </button>
-      }
-    >
-      <Menu label={label} density="sm" className="py-1">
-        {options.map((o) => (
-          <MenuRadioItem
-            key={o.value}
-            label={o.title}
-            checked={o.value === value}
-            disabled={o.unavailable !== undefined}
-            {...(o.unavailable !== undefined ? { description: o.unavailable } : {})}
-            onSelect={() => pick(o)}
-          />
-        ))}
-      </Menu>
-    </Dropdown>
+          {options.map((o) => (
+            <DropdownMenuRadioItem
+              key={o.value}
+              value={o.value}
+              disabled={o.unavailable !== undefined}
+              className="items-start"
+            >
+              <span className="flex min-w-0 flex-col">
+                <span>{o.title}</span>
+                {o.unavailable !== undefined && (
+                  <span className="text-xs text-muted-foreground">{o.unavailable}</span>
+                )}
+              </span>
+            </DropdownMenuRadioItem>
+          ))}
+        </DropdownMenuRadioGroup>
+      </DropdownMenuContent>
+    </DropdownMenu>
   );
 }

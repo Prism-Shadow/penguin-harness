@@ -18,46 +18,76 @@
  * A conversation on a machine runs that machine's Agent, and its tasks are files there: the list
  * is that machine's, and every switch, edit, delete and new task acts on the machine.
  */
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactElement } from "react";
+import {
+  AlarmClockIcon,
+  CircleAlertIcon,
+  EllipsisIcon,
+  PencilIcon,
+  SearchXIcon,
+  Trash2Icon,
+  WandSparklesIcon,
+} from "lucide-react";
 import type { SessionInfo } from "@prismshadow/penguin-server/api";
 import type {
   ProjectScheduleItem,
   ScheduleItem,
 } from "@prismshadow/penguin-library-session/schedules";
 import {
+  Alert,
+  AlertDescription,
+  AlertDialog,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
   Badge,
-  ConfirmModal,
-  Dropdown,
-  GlyphIcon,
-  ICONS,
-  ICON_SIZE,
-  Menu,
-  MenuItem,
+  Button,
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+  Empty,
+  EmptyContent,
+  EmptyHeader,
+  EmptyMedia,
+  EmptyTitle,
+  Item,
+  ItemActions,
+  ItemContent,
+  ItemDescription,
+  ItemGroup,
+  ItemTitle,
   SearchInput,
   Segmented,
-  SettingsEmpty,
-  Waiting,
+  SegmentedItem,
+  Skeleton,
+  Spinner,
+  Status,
   Switch,
-  toastSuccess,
-} from "@prismshadow/penguin-ui";
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+  toast,
+} from "@prismshadow/penguin-kit";
 import * as api from "@prismshadow/penguin-web/internal";
 import {
   AgentLocationContext,
   S,
   toastApiError,
-  toneInk,
   useAgentsOn,
   useLocale,
   useProject,
 } from "@prismshadow/penguin-web/internal";
-import { AiCreateButtons } from "@prismshadow/penguin-library-agent/web/ai-create";
 import { describeSchedule } from "./schedule-describe";
 import { ScheduleAiModal } from "./schedule-ai-modal";
 import { ScheduleFormModal } from "./schedule-form-modal";
 import {
   SCHEDULE_FILTERS,
   filterSchedules,
-  scheduleGlyph,
+  scheduleTone,
   sessionSchedules,
   type ScheduleFilter,
 } from "./schedule-panel-state";
@@ -69,62 +99,50 @@ import { toggleBody } from "./schedule-upsert";
 /** How often the list refetches while on screen — about the server's own re-read cadence for the schedule directory. */
 const REFRESH_MS = 30_000;
 
-/** The row's leading state glyph; an invalid file wears the info circle in the danger tone, its reason in the tooltip. */
-function StateGlyph({ item }: { item: ScheduleItem }) {
-  const glyph = scheduleGlyph(item.status);
-  const name = S.schedule.statusNames[item.status] ?? item.status;
-  const tone =
-    glyph === "play" ? toneInk.success : glyph === "alert" ? toneInk.danger : toneInk.muted;
-  // The state marks: a filled play for an armed task, pause bars, a check for the settled states.
-  const d =
-    glyph === "play"
-      ? ICONS.play
-      : glyph === "pause"
-        ? ICONS.pause
-        : glyph === "check"
-          ? ICONS.check
-          : ICONS.info;
+/** A name that may truncate, with the whole of it and the task's prompt (not on screen) in a tooltip. */
+function Tip({ text, children }: { text: string; children: ReactElement }) {
   return (
-    <span className={`shrink-0 ${tone}`} data-tooltip={item.invalidReason ?? name}>
-      <GlyphIcon d={d} size={ICON_SIZE.rowLead} filled={glyph === "play"} />
-      <span className="sr-only">{name}</span>
-    </span>
+    <Tooltip>
+      <TooltipTrigger render={children} />
+      <TooltipContent className="max-w-80 whitespace-pre-line">{text}</TooltipContent>
+    </Tooltip>
   );
 }
 
-/** A row's overflow menu: edit, and delete in the destructive treatment (small Menu rows). */
-function RowMenu({ onEdit, onDelete }: { onEdit: () => void; onDelete: () => void }) {
-  const [open, setOpen] = useState(false);
-  const item = (fn: () => void) => () => {
-    setOpen(false);
-    fn();
-  };
+/** A row's facts line: the status (mark and word), then the schedule — or an invalid file's reason. */
+function RowFacts({ item, line }: { item: ScheduleItem; line: string }) {
   return (
-    <Dropdown
-      open={open}
-      setOpen={setOpen}
-      portal={{ direction: "down", align: "right" }}
-      menuClass="w-32"
-      button={
-        <button
-          type="button"
-          data-tooltip={S.schedule.rowActions}
-          aria-label={S.schedule.rowActions}
-          aria-haspopup="menu"
-          aria-expanded={open}
-          onClick={() => setOpen(!open)}
-          className="flex h-6 w-6 shrink-0 items-center justify-center rounded text-gray-400 transition-colors duration-150 hover:text-gray-700 dark:text-gray-500 dark:hover:text-gray-200"
-        >
-          <GlyphIcon d={ICONS.ellipsis} size={ICON_SIZE.rowLead} filled />
-        </button>
-      }
-    >
-      <Menu density="sm">
-        <MenuItem glyph={ICONS.pencil} label={S.common.edit} onSelect={item(onEdit)} />
-        {/* The glyph inherits the row's red. */}
-        <MenuItem glyph={ICONS.trash} label={S.common.delete} danger onSelect={item(onDelete)} />
-      </Menu>
-    </Dropdown>
+    <ItemDescription className="flex min-w-0 items-center gap-2">
+      <Status variant="dot" status={scheduleTone(item.status)} className="shrink-0">
+        {S.schedule.statusNames[item.status] ?? item.status}
+      </Status>
+      <span className="min-w-0 truncate">{item.invalidReason ?? line}</span>
+    </ItemDescription>
+  );
+}
+
+/** A row's overflow menu: edit, and delete in the destructive treatment. */
+function RowMenu({ onEdit, onDelete }: { onEdit: () => void; onDelete: () => void }) {
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger
+        render={
+          <Button variant="ghost" size="icon-sm" aria-label={S.schedule.rowActions}>
+            <EllipsisIcon />
+          </Button>
+        }
+      />
+      <DropdownMenuContent align="end">
+        <DropdownMenuItem onClick={onEdit}>
+          <PencilIcon />
+          {S.common.edit}
+        </DropdownMenuItem>
+        <DropdownMenuItem variant="destructive" onClick={onDelete}>
+          <Trash2Icon />
+          {S.common.delete}
+        </DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
   );
 }
 
@@ -204,7 +222,7 @@ export function SchedulePanel({
         toggleBody(item, !item.enabled),
         machineId,
       );
-      toastSuccess(item.enabled ? S.schedule.toastDisabled : S.schedule.toastEnabled);
+      toast.success(item.enabled ? S.schedule.toastDisabled : S.schedule.toastEnabled);
       await refreshSchedules(projectId, machineId);
     } catch (e) {
       toastApiError(e);
@@ -239,113 +257,139 @@ export function SchedulePanel({
     paused: S.schedule.filterPaused,
   };
 
-  return (
-    <div className="h-full overflow-y-auto p-3">
-      <div className="space-y-3">
-        {/* The two create paths, on a row of their own under the title rather than beside it.
-            This panel lives in a dock whose width the user drags, and a title block that may
-            shrink to nothing (min-w-0, which the subtitle needs) can never push a neighbour on
-            to a second line — so a side-by-side header squeezes the buttons instead of wrapping
-            them, and at the right dock's usual width they clip. A row of their own costs one
-            line at every width and clips at none. */}
-        <div className="space-y-2">
-          <div className="min-w-0">
-            <h2 className="text-sm font-semibold text-gray-900 dark:text-gray-100">
-              {S.schedule.panelTitle}
-            </h2>
-            <p className="mt-0.5 text-xs text-gray-500 dark:text-gray-400">
-              {S.schedule.panelSubtitle}
-            </p>
-          </div>
-          {/* The AI half is open to every member — asking the agent for a task is a message,
-              not a write — while the form writes files and stays with the owner. */}
-          <AiCreateButtons
-            size="sm"
-            onAi={() => openAi("")}
-            {...(isOwner ? { onManual: () => setForm({ editing: null }) } : {})}
-          />
-        </div>
+  const narrowed = searching || filter !== "all";
 
+  return (
+    <div className="flex h-full flex-col gap-4 overflow-y-auto p-4">
+      {/* The dock tab already names the panel, so the header is what it is for and the two ways
+          to add a task. Asking the agent is a message, open to every member; the form writes
+          files and stays with the owner. */}
+      <header className="flex flex-col gap-3">
+        <p className="text-sm text-muted-foreground">{S.schedule.panelSubtitle}</p>
+        <div className="flex flex-wrap gap-2">
+          <Button size="sm" onClick={() => openAi("")}>
+            <WandSparklesIcon data-icon="inline-start" />
+            {S.aiCreate.withAi}
+          </Button>
+          {isOwner && (
+            <Button size="sm" variant="outline" onClick={() => setForm({ editing: null })}>
+              <PencilIcon data-icon="inline-start" />
+              {S.aiCreate.manual}
+            </Button>
+          )}
+        </div>
+      </header>
+
+      {/* Search and the state filter narrow the list in place; while they do, a line says how
+          many of the conversation's tasks are shown. */}
+      <div className="flex flex-col gap-2">
         <SearchInput
-          size="sm"
           value={query}
           placeholder={S.schedule.panelSearchPlaceholder}
           aria-label={S.schedule.panelSearchPlaceholder}
-          onChange={setQuery}
+          onValueChange={setQuery}
+          onClear={() => setQuery("")}
         />
         <Segmented
-          cols={3}
-          options={SCHEDULE_FILTERS.map((value) => ({ value, label: filterLabels[value] }))}
           value={filter}
-          onChange={setFilter}
-        />
-
-        {items === null ? (
-          error !== null ? (
-            <p className="text-xs text-red-600 dark:text-red-400">{error}</p>
-          ) : (
-            <Waiting rows={3} />
-          )
-        ) : items.length === 0 ? (
-          <SettingsEmpty>{S.schedule.panelEmpty}</SettingsEmpty>
-        ) : visible.length === 0 ? (
-          <SettingsEmpty>{S.schedule.panelNoMatch}</SettingsEmpty>
-        ) : (
-          <ul className="space-y-1">
-            {visible.map((item) => {
-              const line = describeSchedule(item, locale);
-              return (
-                <li
-                  key={item.name}
-                  className="flex items-center gap-2 rounded-md px-2 py-1.5 transition-colors duration-150 hover:bg-control-hover"
-                >
-                  <StateGlyph item={item} />
-                  <div className="min-w-0 flex-1">
-                    <div className="flex items-center gap-1.5">
-                      <span
-                        className="truncate text-sm text-gray-800 dark:text-gray-100"
-                        // The name leads the tooltip, not just the prompt: a task name is a
-                        // file name and truncates in a dock this narrow, and the panel would
-                        // otherwise be the one surface that cannot show it in full.
-                        data-tooltip={`${item.name}\n${item.prompt}`}
-                        data-tooltip-content="text"
-                        data-tooltip-extra
-                      >
-                        {item.name}
-                      </span>
-                      {item.queued && <Badge variant="solid">{S.schedule.queued}</Badge>}
-                    </div>
-                    <div
-                      className="truncate text-xs text-gray-500 dark:text-gray-400"
-                      data-tooltip={item.invalidReason ?? line}
-                      data-tooltip-content="text"
-                      data-tooltip-extra={item.invalidReason !== undefined}
-                    >
-                      {line}
-                    </div>
-                  </div>
-                  {isOwner && (
-                    <>
-                      <Switch
-                        checked={item.enabled}
-                        disabled={busy}
-                        aria-label={item.enabled ? S.schedule.disable : S.schedule.enable}
-                        onChange={() => void toggle(item)}
-                      />
-                      <RowMenu
-                        onEdit={() => setForm({ editing: item })}
-                        onDelete={() => setDeleting({ agentId: item.agentId, name: item.name })}
-                      />
-                    </>
-                  )}
-                </li>
-              );
-            })}
-          </ul>
-        )}
-
-        {!searching && <ScheduleSuggestions mode="session" onPick={openAi} />}
+          onValueChange={(v) => setFilter(v as ScheduleFilter)}
+          aria-label={S.schedule.panelTitle}
+          className="w-full"
+        >
+          {SCHEDULE_FILTERS.map((value) => (
+            <SegmentedItem key={value} value={value} className="flex-1">
+              {filterLabels[value]}
+            </SegmentedItem>
+          ))}
+        </Segmented>
+        <span role="status" className="text-xs text-muted-foreground empty:hidden">
+          {items !== null && items.length > 0 && narrowed
+            ? S.schedule.panelMatchCount(visible.length, items.length)
+            : ""}
+        </span>
       </div>
+
+      {items === null ? (
+        error !== null ? (
+          <Alert variant="destructive">
+            <CircleAlertIcon />
+            <AlertDescription>{error}</AlertDescription>
+          </Alert>
+        ) : (
+          // The shape of the rows that are coming.
+          <div className="flex flex-col gap-2" aria-busy>
+            {[0, 1, 2].map((i) => (
+              <Skeleton key={i} className="h-14 w-full rounded-lg" />
+            ))}
+          </div>
+        )
+      ) : items.length === 0 ? (
+        <Empty className="flex-none border">
+          <EmptyHeader>
+            <EmptyMedia variant="icon">
+              <AlarmClockIcon />
+            </EmptyMedia>
+            <EmptyTitle>{S.schedule.panelEmpty}</EmptyTitle>
+          </EmptyHeader>
+        </Empty>
+      ) : visible.length === 0 ? (
+        <Empty className="flex-none border">
+          <EmptyHeader>
+            <EmptyMedia variant="icon">
+              <SearchXIcon />
+            </EmptyMedia>
+            <EmptyTitle>
+              {searching ? S.schedule.panelNoMatchFor(query.trim()) : S.schedule.panelNoMatch}
+            </EmptyTitle>
+          </EmptyHeader>
+          <EmptyContent className="flex-row justify-center">
+            {searching && (
+              <Button variant="outline" size="sm" onClick={() => setQuery("")}>
+                {S.schedule.clearSearch}
+              </Button>
+            )}
+            {filter !== "all" && (
+              <Button variant="outline" size="sm" onClick={() => setFilter("all")}>
+                {S.schedule.showAll}
+              </Button>
+            )}
+          </EmptyContent>
+        </Empty>
+      ) : (
+        <ItemGroup className="gap-2">
+          {visible.map((item) => (
+            <Item key={item.name} variant="outline" size="sm">
+              <ItemContent className="min-w-0">
+                <ItemTitle className="w-full min-w-0">
+                  {/* The name leads the tooltip, then the prompt the row does not show: a task
+                      name is a file name and truncates in a dock this narrow. */}
+                  <Tip text={`${item.name}\n${item.prompt}`}>
+                    <span className="truncate">{item.name}</span>
+                  </Tip>
+                  {item.queued && <Badge variant="secondary">{S.schedule.queued}</Badge>}
+                </ItemTitle>
+                <RowFacts item={item} line={describeSchedule(item, locale)} />
+              </ItemContent>
+              {isOwner && (
+                <ItemActions>
+                  <Switch
+                    checked={item.enabled}
+                    disabled={busy}
+                    aria-label={item.enabled ? S.schedule.disable : S.schedule.enable}
+                    onCheckedChange={() => void toggle(item)}
+                  />
+                  <RowMenu
+                    onEdit={() => setForm({ editing: item })}
+                    onDelete={() => setDeleting({ agentId: item.agentId, name: item.name })}
+                  />
+                </ItemActions>
+              )}
+            </Item>
+          ))}
+        </ItemGroup>
+      )}
+
+      {!searching && <ScheduleSuggestions mode="session" onPick={openAi} />}
 
       {/* The form reads the Agent's location from context: a task of a conversation on a
           machine is written there, with that machine's models and Workspaces. */}
@@ -371,19 +415,29 @@ export function SchedulePanel({
         onClose={() => setAi(null)}
       />
 
-      <ConfirmModal
+      {/* Deleting a task cannot be undone, so it is confirmed, saying what goes. */}
+      <AlertDialog
         open={deleting !== null}
-        title={S.schedule.deleteTitle}
-        busy={busy}
-        onClose={() => setDeleting(null)}
-        onConfirm={() => void confirmRemove()}
-        confirmLabel={S.common.delete}
-        cancelLabel={S.common.cancel}
+        onOpenChange={(open) => {
+          if (!open && !busy) setDeleting(null);
+        }}
       >
-        <p className="text-sm text-gray-600 dark:text-gray-300">
-          {deleting !== null ? S.schedule.deleteConfirm(deleting.name) : ""}
-        </p>
-      </ConfirmModal>
+        <AlertDialogContent size="sm">
+          <AlertDialogHeader>
+            <AlertDialogTitle>
+              {deleting !== null ? S.schedule.deleteConfirm(deleting.name) : S.schedule.deleteTitle}
+            </AlertDialogTitle>
+            <AlertDialogDescription>{S.schedule.deleteBody}</AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={busy}>{S.common.cancel}</AlertDialogCancel>
+            <Button variant="destructive" disabled={busy} onClick={() => void confirmRemove()}>
+              {busy && <Spinner data-icon="inline-start" />}
+              {S.common.delete}
+            </Button>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 }

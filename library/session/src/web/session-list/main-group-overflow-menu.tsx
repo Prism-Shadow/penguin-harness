@@ -1,74 +1,113 @@
-import { S, glyphOf } from "@prismshadow/penguin-web/internal";
-import type { WorkspaceEntryHost, WorkspaceTarget } from "@prismshadow/penguin-web/internal";
-import { useContext, useState } from "react";
+/**
+ * A group's "more" menu on its header (the kit's `DropdownMenu` from a ghost icon button): pin
+ * or unpin the group first, then what the group's kind offers — an Agent's settings; a
+ * Workspace's contributed entries (browse its files), rename and delete. One menu instead of a
+ * row of buttons, so the header keeps its room for the name; a pinned group says so on its
+ * header with a mark.
+ */
+import { useContext } from "react";
+import {
+  MoreHorizontalIcon,
+  PencilIcon,
+  PinIcon,
+  PinOffIcon,
+  TrashIcon,
+} from "kubai-icons-react/line";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from "@prismshadow/penguin-kit";
+import {
+  LineIcon,
+  ListIconButton,
+  RegistryIcon,
+  RowMenuItems,
+  S,
+} from "@prismshadow/penguin-web/internal";
+import type {
+  RowActionItem,
+  WorkspaceEntryHost,
+  WorkspaceTarget,
+} from "@prismshadow/penguin-web/internal";
 
 import { MainRowExtensions } from "./index";
-import { Dropdown, GlyphIcon, ICONS, Menu, MenuItem } from "@prismshadow/penguin-ui";
 
-export function GroupOverflowMenu({
+/** The pin toggle every group's menu leads with. */
+export function groupPinItem(pinned: boolean, onToggle: () => void): RowActionItem {
+  return {
+    id: "pin",
+    label: pinned ? S.nav.unpinGroup : S.nav.pinGroup,
+    icon: <LineIcon icon={pinned ? PinOffIcon : PinIcon} />,
+    onSelect: onToggle,
+  };
+}
+
+export function GroupMenu({
+  items,
+  label = S.chat.workspaceMenu,
+}: {
+  items: readonly RowActionItem[];
+  /** The trigger's name and tooltip. */
+  label?: string;
+}) {
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger render={<ListIconButton label={label} />}>
+        <LineIcon icon={MoreHorizontalIcon} />
+      </DropdownMenuTrigger>
+      <DropdownMenuContent side="right" align="start" className="min-w-40">
+        <RowMenuItems items={items} kind="dropdown" />
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}
+
+/**
+ * A Workspace group's menu: pin, the contributed entries (browse its files), rename (naming an
+ * unregistered group registers it) and delete (which archives its active conversations), last
+ * and apart. The merged temporary group is no one directory, so it offers pin alone.
+ */
+export function WorkspaceGroupMenu({
+  pinned,
+  onTogglePin,
   target,
   host,
   onRename,
   onDelete,
 }: {
-  target: WorkspaceTarget;
+  pinned: boolean;
+  onTogglePin: () => void;
+  /** Null for the merged temporary group. */
+  target: WorkspaceTarget | null;
   host: WorkspaceEntryHost;
   onRename: () => void;
   onDelete: () => void;
 }) {
   const extensions = useContext(MainRowExtensions);
   if (extensions === null) throw new Error("Workspace menu mounted outside contributed list");
-  const [open, setOpen] = useState(false);
-  /** Close first, then act (the rename dialog or the delete confirmation opens on top). */
-  const item = (fn: () => void) => () => {
-    setOpen(false);
-    fn();
-  };
-  return (
-    <Dropdown
-      open={open}
-      setOpen={setOpen}
-      portal={{ direction: "down", align: "right" }}
-      menuClass="w-max min-w-32"
-      className="shrink-0"
-      button={
-        /* No hover pill on this trigger (user: color, not background, should carry the
-           hover hint) — feedback is the glyph deepening in light / brightening in dark,
-           the session-row ellipsis treatment. Geometry: the same h-7 w-7 square as the
-           sibling "+" and the LAST action in the header, flush at GroupHeader's px-1
-           inset — which equals the session rows' pr-1, so with the row trigger's 16px
-           glyph the dot columns line up with the rows' trailing slot below. */
-        <button
-          type="button"
-          data-tooltip={S.chat.workspaceMenu}
-          aria-label={S.chat.workspaceMenu}
-          aria-haspopup="menu"
-          aria-expanded={open}
-          onClick={() => setOpen(!open)}
-          className="flex h-7 w-7 shrink-0 items-center justify-center text-gray-500 transition-colors duration-150 hover:text-gray-800 dark:text-gray-400 dark:hover:text-gray-100"
-        >
-          {/* Filled: the stroked dots read too faint at this size. */}
-          <GlyphIcon d={ICONS.ellipsis} size={16} filled />
-        </button>
-      }
-    >
-      <Menu density="sm">
-        {extensions.rows.workspaceEntries.map((entry) => (
-          <MenuItem
-            key={entry.id}
-            glyph={glyphOf(entry.icon)}
-            label={entry.label()}
-            onSelect={item(() => entry.run(target, host))}
-          />
-        ))}
-        <MenuItem glyph={ICONS.pencil} label={S.chat.renameWorkspace} onSelect={item(onRename)} />
-        <MenuItem
-          glyph={ICONS.trash}
-          label={S.chat.deleteWorkspace}
-          danger
-          onSelect={item(onDelete)}
-        />
-      </Menu>
-    </Dropdown>
-  );
+  const items: RowActionItem[] = [groupPinItem(pinned, onTogglePin)];
+  if (target !== null) {
+    items.push(
+      ...extensions.rows.workspaceEntries.map((entry, i) => ({
+        id: entry.id,
+        label: entry.label(),
+        icon: <RegistryIcon name={entry.icon} />,
+        ...(i === 0 ? { separated: true } : {}),
+        onSelect: () => entry.run(target, host),
+      })),
+      {
+        id: "rename",
+        label: S.chat.renameWorkspace,
+        icon: <LineIcon icon={PencilIcon} />,
+        ...(extensions.rows.workspaceEntries.length === 0 ? { separated: true } : {}),
+        onSelect: onRename,
+      },
+      {
+        id: "delete",
+        label: S.chat.deleteWorkspace,
+        icon: <LineIcon icon={TrashIcon} />,
+        danger: true,
+        separated: true,
+        onSelect: onDelete,
+      },
+    );
+  }
+  return <GroupMenu items={items} />;
 }

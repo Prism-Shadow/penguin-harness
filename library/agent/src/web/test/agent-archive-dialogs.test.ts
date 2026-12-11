@@ -48,6 +48,7 @@ import {
   unmountAll,
   waitFor,
 } from "@prismshadow/penguin-web/test-helpers/dom";
+import { pressCardMenu } from "@prismshadow/penguin-web/test-helpers/agent-card";
 
 const IMPORT = `/api/projects/${PROJECT_ID}/agents/import`;
 const PLUGINS = `/api/projects/${PROJECT_ID}/agents/${AGENT_ID}/plugins`;
@@ -69,7 +70,7 @@ const PORTING = {
 async function openList(options: Parameters<typeof agentServer>[1] = {}) {
   const server = agentServer(undefined, options);
   const router = await mountAgentApp(h(AgentsPage), { route: "/list", at: "/list" });
-  await waitFor(() => hasButton(en.agent.exportAgent));
+  await waitFor(() => document.querySelector("[data-agent-card]") !== null);
   return { server, router };
 }
 
@@ -121,12 +122,18 @@ describe("the Agent export and import dialogs", () => {
     ) {
       saved.push(this.download);
     });
-    await click(button(en.agent.exportAgent));
+    const card = [...document.querySelectorAll<HTMLElement>("[data-agent-card]")].find(
+      (c) => c.querySelector("[data-agent-name]")?.textContent === "Helper",
+    )!;
+    await pressCardMenu(card, en.agent.exportAgent);
     const hooks = [...topDialog().querySelectorAll("label")].find(
       (label) => label.textContent?.trim() === en.agent.exportHooks,
     );
-    await click(hooks!.querySelector("input")!);
-    await click(buttonIn(topDialog(), en.agent.exportTracesLast));
+    await click(document.getElementById(hooks!.htmlFor)!);
+    const last = [...topDialog().querySelectorAll<HTMLElement>('[role="radio"]')].find(
+      (option) => option.textContent?.trim() === en.agent.exportTracesLast,
+    );
+    await click(last!);
     await type(fieldIn(topDialog(), en.agent.exportTracesCount), "5");
     await click(buttonIn(topDialog(), en.agent.exportAction));
     await waitFor(() => saved.length === 1);

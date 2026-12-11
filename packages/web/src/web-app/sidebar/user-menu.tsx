@@ -12,9 +12,11 @@
  * it: the dialog is the settings module's layer, mounted once beside every page, so it outlives
  * the menu that closes as it opens it, and the collapsed rail it may swap with.
  *
- * The panel heads itself with the account it belongs to — avatar, nickname, and the id under
- * it once a nickname stands in for it. Both anchors are avatars, and the rail's is nothing but
- * an avatar, so without the header the menu never says whose account its rows act on.
+ * The kit sidebar block's NavUser menu: a `DropdownMenuLabel` heading it with whose account it is
+ * (avatar, nickname, and the id under it once a nickname stands in for it; the rail's anchor is
+ * nothing but an avatar, so without it the menu never says whose rows these are), then Settings
+ * and App info, then Sign out. It opens off the sidebar's outer edge, aligned to the foot of its
+ * anchor, and below it on a phone, where the sidebar is a sheet.
  */
 import { useState, type ReactElement, type ReactNode } from "react";
 import { useNavigate } from "react-router";
@@ -31,11 +33,13 @@ import {
   DropdownMenuContent,
   DropdownMenuGroup,
   DropdownMenuItem,
+  DropdownMenuLabel,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
   Tooltip,
   TooltipContent,
   TooltipTrigger,
+  useSidebar,
 } from "@prismshadow/penguin-kit";
 import { LogOutIcon, SettingsIcon } from "lucide-react";
 
@@ -50,8 +54,6 @@ export function UserMenu({
   trigger,
   children,
   tooltip,
-  side = "top",
-  align = "start",
 }: {
   /**
    * The anchor's own element, which the menu's trigger renders as: the sidebar's full-width row,
@@ -62,10 +64,8 @@ export function UserMenu({
   children: ReactNode;
   /** The anchor's hint; it stands down while the menu is open, so it never covers the menu. */
   tooltip?: string;
-  /** Where the panel opens: above the sidebar's row, or off the rail's outer edge. */
-  side?: "top" | "right";
-  align?: "start" | "end";
 }) {
+  const { isMobile } = useSidebar();
   const navigate = useNavigate();
   const { user, logout, desktopMode } = useAuth();
   const [open, setOpen] = useState(false);
@@ -86,22 +86,29 @@ export function UserMenu({
             </TooltipContent>
           </Tooltip>
         )}
-        <DropdownMenuContent side={side} align={align} className="w-(--anchor-width) min-w-56">
-          {/* Whose account this is. Not a row: nothing here is actionable, and the avatar plus
-              the name is what makes the rows below unambiguous on the collapsed rail, where the
-              anchor carries no text at all. The id shows under the nickname only when one is
-              set — otherwise the two lines would repeat each other. */}
+        <DropdownMenuContent
+          side={isMobile ? "bottom" : "right"}
+          align="end"
+          sideOffset={4}
+          className="w-(--anchor-width) min-w-56"
+        >
+          {/* Whose account this is: a label, not a row, since nothing in it is actionable. The id
+              shows under the nickname only when one is set, or the two lines would repeat. */}
           {user && (
             <>
-              <div className="flex items-center gap-2 px-2 py-1.5">
-                <AccountAvatar user={user} size="default" />
-                <div className="min-w-0">
-                  <p className="truncate text-sm font-medium">{user.displayName ?? user.userId}</p>
-                  {user.displayName !== undefined && (
-                    <p className="truncate text-xs text-muted-foreground">{user.userId}</p>
-                  )}
-                </div>
-              </div>
+              <DropdownMenuGroup>
+                <DropdownMenuLabel className="flex items-center gap-2 font-normal text-foreground">
+                  <AccountAvatar user={user} size="default" />
+                  <span className="grid min-w-0 flex-1 leading-tight">
+                    <span className="truncate text-sm font-medium">
+                      {user.displayName ?? user.userId}
+                    </span>
+                    {user.displayName !== undefined && (
+                      <span className="truncate text-xs text-muted-foreground">{user.userId}</span>
+                    )}
+                  </span>
+                </DropdownMenuLabel>
+              </DropdownMenuGroup>
               <DropdownMenuSeparator />
             </>
           )}

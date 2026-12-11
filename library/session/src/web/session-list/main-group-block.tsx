@@ -1,24 +1,138 @@
-import type { ReactNode } from "react";
+/**
+ * One group of the sidebar's list (a Workspace, an Agent, a time bucket, the drafts), as the
+ * kit's collapsible sidebar group: a `Collapsible` around a `SidebarGroup` whose
+ * `SidebarGroupLabel` is the fold toggle (leading icon, name, the machine that tells two of the
+ * same name apart, the count, a pin mark while pinned, the chevron), the group's actions after
+ * it — shown on hover and focus, and always on a touch screen — and its rows in the
+ * `CollapsibleContent`, rendered only while open.
+ *
+ * The header doubles as the drag handle when the caller makes it draggable (a manual group
+ * order): the header itself, not an added grip, so the row costs no width.
+ */
+import type { DragEvent as ReactDragEvent, ReactNode } from "react";
+import { ChevronDownIcon, PinIcon } from "kubai-icons-react/line";
+import {
+  Collapsible,
+  CollapsibleContent,
+  CollapsibleTrigger,
+  SidebarGroup,
+  SidebarGroupContent,
+  SidebarGroupLabel,
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+  cn,
+} from "@prismshadow/penguin-kit";
+import { LineIcon, S } from "@prismshadow/penguin-web/internal";
+
+/** The drag wiring `groupDragProps` hands a group's header. */
+export interface GroupHeaderDrag {
+  draggable?: boolean;
+  onDragStart?: (e: ReactDragEvent) => void;
+  onDragEnd?: () => void;
+  onDragOver?: (e: ReactDragEvent) => void;
+  onDragLeave?: (e: ReactDragEvent) => void;
+  onDrop?: (e: ReactDragEvent) => void;
+}
 
 export function GroupBlock({
-  dropEdge,
+  open,
+  onToggle,
+  icon,
+  label,
+  qualifier,
+  count,
+  title,
+  pinned = false,
+  actions,
+  header,
+  dropEdge = null,
   children,
 }: {
+  open: boolean;
+  onToggle: () => void;
+  /** The leading visual: an avatar, or a line icon. */
+  icon?: ReactNode;
+  label: string;
+  /** What tells this group from another of the same name (`[SSH: alias]`), never cut off. */
+  qualifier?: string;
+  count?: number;
+  /** A tooltip that says what the label does not (a full path, an employee's organizations). */
+  title?: string;
+  /** Pinned groups sort first and say so on their header. */
+  pinned?: boolean;
+  /** The group's actions: icon buttons and its menu, after the label. */
+  actions?: ReactNode;
+  /** The header's drag wiring, under a manual group order. */
+  header?: GroupHeaderDrag;
   /** Which edge of this group a drop would land on while a group drag hovers it. */
-  dropEdge: "above" | "below" | null;
-  children: ReactNode;
+  dropEdge?: "above" | "below" | null;
+  /** The rows, rendered only while the group is open. */
+  children: () => ReactNode;
 }) {
-  return (
-    <div className="relative pt-1.5 first:pt-0.5">
-      {dropEdge !== null && (
-        <div
-          aria-hidden
-          className={`pointer-events-none absolute inset-x-1 z-raised h-0.5 rounded-full bg-accent ${
-            dropEdge === "above" ? "top-1" : "-bottom-1"
-          }`}
-        />
+  const labelPart = (
+    <SidebarGroupLabel
+      render={<CollapsibleTrigger />}
+      className="min-w-0 flex-1 gap-1.5 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground"
+    >
+      {icon !== undefined && (
+        <span aria-hidden className="flex shrink-0 items-center">
+          {icon}
+        </span>
       )}
-      {children}
-    </div>
+      <span className="min-w-0 truncate">{label}</span>
+      {qualifier !== undefined && <span className="shrink-0">{qualifier}</span>}
+      {count !== undefined && <span className="shrink-0 tabular-nums">{count}</span>}
+      {pinned && (
+        <>
+          <LineIcon icon={PinIcon} box={12} />
+          <span className="sr-only">{S.chat.pinnedSession}</span>
+        </>
+      )}
+      <LineIcon
+        icon={ChevronDownIcon}
+        box={14}
+        className={cn("motion-chevron ms-auto", !open && "-rotate-90")}
+      />
+    </SidebarGroupLabel>
+  );
+  const draggable = header?.draggable === true;
+  return (
+    <Collapsible open={open} onOpenChange={() => onToggle()}>
+      <SidebarGroup className="relative py-1">
+        {dropEdge !== null && (
+          <span
+            aria-hidden
+            className={cn(
+              "pointer-events-none absolute inset-x-2 h-0.5 rounded-full bg-primary",
+              dropEdge === "above" ? "top-0" : "bottom-0",
+            )}
+          />
+        )}
+        <div
+          className={cn("group/header flex min-w-0 items-center gap-1", draggable && "cursor-grab")}
+          {...(draggable ? header : {})}
+        >
+          {title !== undefined ? (
+            <Tooltip>
+              <TooltipTrigger render={labelPart} />
+              <TooltipContent side="right" className="max-w-80 break-all">
+                {title}
+              </TooltipContent>
+            </Tooltip>
+          ) : (
+            labelPart
+          )}
+          {actions !== undefined && (
+            <div className="flex shrink-0 items-center opacity-0 transition-opacity group-focus-within/header:opacity-100 group-hover/header:opacity-100 has-aria-expanded:opacity-100 [@media(hover:none)]:opacity-100">
+              {actions}
+            </div>
+          )}
+        </div>
+        <CollapsibleContent>
+          <SidebarGroupContent>{open && children()}</SidebarGroupContent>
+        </CollapsibleContent>
+      </SidebarGroup>
+    </Collapsible>
   );
 }

@@ -10,20 +10,25 @@
  *   close at the band's end (the kit's `TitleBarControls`, pinned to the window's corner). It sits
  *   outside every route so the sign-in page and a full-page Workbench have the buttons too, and a
  *   crashed page cannot take them away.
- * - `AppTitleBar` is the app window's band, the kit's `TitleBar`: the sidebar toggle (the same
- *   action as the sidebar's fold button, which the window then leaves out), and back and forward
- *   through the window's history, each available only when there is somewhere to go.
+ * - `AppTitleBar` is the app window's band, the kit's `TitleBar` as the kit's app-shell block draws
+ *   it: the `SidebarTrigger` (the sidebar then carries no fold button of its own), back and
+ *   forward through the window's history (each live only when there is somewhere to go), and the
+ *   window's title. On Windows and Linux the bar keeps its end clear for the buttons above
+ *   (`reserveControls`); macOS draws its own traffic lights at the start.
  */
 import { useLayoutEffect } from "react";
 import { useNavigate } from "react-router";
 import {
   Button,
+  SidebarTrigger,
   TitleBar,
   TitleBarControl,
   TitleBarControls,
+  TitleBarTitle,
   Tooltip,
   TooltipContent,
   TooltipTrigger,
+  useSidebar,
 } from "@prismshadow/penguin-kit";
 import type { KubaiIconComponent } from "kubai-icons-react";
 import {
@@ -33,24 +38,15 @@ import {
   PanelLeftOpenIcon,
 } from "kubai-icons-react/line";
 import { S } from "../lib/strings";
-import { useShortcutTitle } from "../lib/shortcuts/use-keymap";
 import { useHistoryReach, useWindowMaximized, windowBridge } from "../lib/window-bridge";
 import type { WindowBridge } from "../lib/window-bridge";
+import { CommandKbd } from "../components/ui/chord-kbd";
 import { ControlIcon } from "./sidebar/nav-icon";
 
 /** The kit's name for the platform the bridge reports. */
 function kitPlatform(platform: string): "mac" | "windows" | "linux" {
   return platform === "darwin" ? "mac" : platform === "win32" ? "windows" : "linux";
 }
-
-/**
- * How much of the band's end the window's own buttons take, which the app's band then keeps
- * clear: three 46px boxes on Windows, three round 24px buttons on Linux.
- */
-const CONTROLS_RESERVE: Readonly<Record<string, string>> = {
-  windows: "138px",
-  linux: "7rem",
-};
 
 export function WindowChrome() {
   const bridge = windowBridge();
@@ -71,13 +67,13 @@ export function WindowChrome() {
   return <WindowButtons bridge={bridge} />;
 }
 
+/** Minimize, maximize or restore, and close, pinned to the window's corner above every page. */
 function WindowButtons({ bridge }: { bridge: WindowBridge }) {
   const maximized = useWindowMaximized(bridge);
-  const platform = kitPlatform(bridge.platform);
   const middle = maximized ? "restore" : "maximize";
   return (
     <TitleBarControls
-      data-platform={platform}
+      platform={kitPlatform(bridge.platform)}
       className="fixed end-0 top-0 h-(--window-band-height)"
     >
       <TitleBarControl
@@ -102,87 +98,94 @@ function WindowButtons({ bridge }: { bridge: WindowBridge }) {
   );
 }
 
-/** One of the band's icon buttons: its name, and the hint (the name and any shortcut). */
-function BandButton({
+/** Back or forward: an icon button named by its tooltip. */
+function HistoryButton({
   label,
-  hint = label,
   icon,
   disabled,
   onClick,
-  className,
 }: {
   label: string;
-  hint?: string;
   icon: KubaiIconComponent;
-  disabled?: boolean;
+  disabled: boolean;
   onClick: () => void;
-  className?: string;
 }) {
-  const button = (
-    <Button
-      variant="ghost"
-      size="icon-sm"
-      aria-label={label}
-      disabled={disabled}
-      onClick={onClick}
-      className={className}
-    />
-  );
   return (
     <Tooltip>
-      <TooltipTrigger render={button}>
+      <TooltipTrigger
+        render={
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            aria-label={label}
+            disabled={disabled}
+            onClick={onClick}
+          />
+        }
+      >
         <ControlIcon icon={icon} />
       </TooltipTrigger>
-      <TooltipContent side="bottom">{hint}</TooltipContent>
+      <TooltipContent side="bottom">{label}</TooltipContent>
     </Tooltip>
   );
 }
 
-export function AppTitleBar({
-  sidebarCollapsed,
-  onToggleSidebar,
+/**
+ * The sidebar's one fold control: the kit's `SidebarTrigger`, named for what it will do, its
+ * shortcut beside the name in the tooltip. The band's, the browser sidebar's and the rail's are
+ * this same control.
+ */
+export function SidebarToggle({
+  className,
+  side = "bottom",
 }: {
-  sidebarCollapsed: boolean;
-  onToggleSidebar: () => void;
+  className?: string;
+  side?: "bottom" | "right";
 }) {
+  const { state } = useSidebar();
+  const collapsed = state === "collapsed";
+  const label = collapsed ? S.nav.expandSidebar : S.nav.collapseSidebar;
+  return (
+    <Tooltip>
+      <TooltipTrigger render={<SidebarTrigger aria-label={label} className={className} />}>
+        <ControlIcon icon={collapsed ? PanelLeftOpenIcon : PanelLeftCloseIcon} />
+      </TooltipTrigger>
+      <TooltipContent side={side}>
+        {label} <CommandKbd id="sidebar.toggle" />
+      </TooltipContent>
+    </Tooltip>
+  );
+}
+
+export function AppTitleBar() {
   const navigate = useNavigate();
   const reach = useHistoryReach();
-  const bridge = windowBridge();
-  const platform = kitPlatform(bridge?.platform ?? "darwin");
-  const toggleLabel = sidebarCollapsed ? S.nav.expandSidebar : S.nav.collapseSidebar;
-  const toggleTitle = useShortcutTitle(toggleLabel, "sidebar.toggle");
+  const platform = kitPlatform(windowBridge()?.platform ?? "darwin");
   return (
     <TitleBar
       platform={platform}
-      className="h-(--title-bar-height) shrink-0"
-      style={{
-        ["--title-bar-height" as string]: "var(--window-band-height, 2.5rem)",
-        ...(CONTROLS_RESERVE[platform] !== undefined
-          ? { paddingInlineEnd: CONTROLS_RESERVE[platform] }
-          : {}),
-      }}
+      reserveControls={platform !== "mac"}
+      className="gap-1"
+      // The band is as tall as the shell says (the bridge's height where the system has no
+      // Window Controls Overlay to measure).
+      style={{ ["--title-bar-height" as string]: "var(--window-band-height, 2.5rem)" }}
     >
-      {/* The sidebar is pinned only from `md` up; below it the phone bar's button opens the
-          sheet instead, so the toggle would have nothing to fold. */}
-      <BandButton
-        label={toggleLabel}
-        hint={toggleTitle}
-        icon={sidebarCollapsed ? PanelLeftOpenIcon : PanelLeftCloseIcon}
-        onClick={onToggleSidebar}
-        className="max-md:hidden"
-      />
-      <BandButton
+      {/* The sidebar is pinned only from `md` up; below it the phone bar's trigger opens the
+          sheet instead, so this one would have nothing to fold. */}
+      <SidebarToggle className="max-md:hidden" />
+      <HistoryButton
         label={S.nav.back}
         icon={ArrowLeftIcon}
         disabled={!reach.back}
         onClick={() => void navigate(-1)}
       />
-      <BandButton
+      <HistoryButton
         label={S.nav.forward}
         icon={ArrowRightIcon}
         disabled={!reach.forward}
         onClick={() => void navigate(1)}
       />
+      <TitleBarTitle className="text-center text-muted-foreground">{S.appName}</TitleBarTitle>
     </TitleBar>
   );
 }

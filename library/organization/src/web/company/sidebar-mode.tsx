@@ -24,7 +24,7 @@ import type {
  * entries.
  */
 import { useLocation, useMatch } from "react-router";
-import { RailDivider } from "@prismshadow/penguin-ui";
+import { SidebarSeparator } from "@prismshadow/penguin-kit";
 
 import { useCompany } from "./company-state";
 import { CompanyBetaBadge } from "./company-beta";
@@ -141,7 +141,7 @@ function DesksRail() {
   if (navOrg === null) return null;
   return (
     <>
-      <RailDivider />
+      <SidebarSeparator />
       <DeskRailRows projectId={navOrg.projectId} orgId={navOrg.orgId} />
       <TempSessionRailRows projectId={navOrg.projectId} orgId={navOrg.orgId} />
     </>

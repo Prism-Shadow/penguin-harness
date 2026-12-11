@@ -6,7 +6,16 @@
  * dialog starts from `initialValue` again.
  */
 import { useState } from "react";
-import { Button, GlyphIcon, ICONS, Modal } from "@prismshadow/penguin-ui";
+import {
+  Button,
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@prismshadow/penguin-kit";
+import { WandSparklesIcon } from "lucide-react";
 import { S, pickDefaultAgent } from "@prismshadow/penguin-web/internal";
 import { useAiBridge } from "./ai-bridge";
 import { AiCreatePanel, type AiCreatePanelProps } from "./ai-create-panel";
@@ -74,14 +83,28 @@ function AiCreateDialog({
   };
 
   return (
-    <Modal
+    <Dialog
       open={open}
-      title={title}
-      onClose={onClose}
-      widthClass="sm:max-w-xl"
-      footer={
-        <>
-          <Button size="sm" onClick={onClose}>
+      onOpenChange={(next) => {
+        if (!next) onClose();
+      }}
+    >
+      <DialogContent className="sm:max-w-xl">
+        <DialogHeader>
+          <DialogTitle>{title}</DialogTitle>
+          {description !== undefined && <DialogDescription>{description}</DialogDescription>}
+        </DialogHeader>
+        <AiCreatePanel
+          {...panel}
+          agents={agents}
+          value={value}
+          onChange={setValue}
+          agentId={agentId}
+          onAgentChange={setPicked}
+          {...(tail !== undefined ? { tail } : {})}
+        />
+        <DialogFooter>
+          <Button variant="outline" onClick={onClose}>
             {S.common.cancel}
           </Button>
           {/*
@@ -89,25 +112,12 @@ function AiCreateDialog({
             the wand marks it as the AI path, and pressing Send is still the user's own move on
             the next screen. Disabled until there is a prompt and an agent to take it.
           */}
-          <Button size="sm" variant="primary" disabled={!ready} onClick={go}>
-            <GlyphIcon d={ICONS.wand} />
+          <Button disabled={!ready} onClick={go}>
+            <WandSparklesIcon aria-hidden />
             {S.aiCreate.editInChat}
           </Button>
-        </>
-      }
-    >
-      {description !== undefined && (
-        <p className="mb-3 text-sm text-gray-600 dark:text-gray-300">{description}</p>
-      )}
-      <AiCreatePanel
-        {...panel}
-        agents={agents}
-        value={value}
-        onChange={setValue}
-        agentId={agentId}
-        onAgentChange={setPicked}
-        {...(tail !== undefined ? { tail } : {})}
-      />
-    </Modal>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   );
 }

@@ -30,7 +30,17 @@ import type {
   PluginConfigEntry,
   PluginConfigField,
 } from "@prismshadow/penguin-library-plugin/types";
-import { Button, toastSuccess, useFormDraft, useSaving } from "@prismshadow/penguin-ui";
+import {
+  Button,
+  Card,
+  CardContent,
+  CardFooter,
+  CardHeader,
+  FieldGroup,
+  FieldSeparator,
+  Spinner,
+} from "@prismshadow/penguin-kit";
+import { toastSuccess, useFormDraft, useSaving } from "@prismshadow/penguin-ui";
 import * as api from "@prismshadow/penguin-web/internal";
 import {
   ApiError,
@@ -55,6 +65,7 @@ import {
 import { ConfigField } from "./plugin-config-field";
 import { ConfigHeading } from "./plugin-config-heading";
 import { PluginGroupPage } from "./plugin-group-page";
+import { SettingsSection } from "./settings-kit";
 
 /** A card's draft: each member entry's typed fields, and the secrets the next Save clears. */
 export interface CardDraft {
@@ -356,10 +367,8 @@ export function PluginCard({
     child.configuration.title === undefined ? (
       <Fragment key={child.name}>{fields(child)}</Fragment>
     ) : (
-      <div
-        key={child.name}
-        className="space-y-3 border-t border-gray-100 pt-3 dark:border-gray-800/60"
-      >
+      <Fragment key={child.name}>
+        <FieldSeparator />
         <ConfigHeading
           entry={child}
           draft={viewOf(child)}
@@ -369,13 +378,14 @@ export function PluginCard({
           locale={locale}
         />
         {fields(child)}
-      </div>
+      </Fragment>
     ),
   );
-  const footer = (
-    <div className="flex flex-wrap justify-end gap-2">
+  const actions = (
+    <>
       <Button
         size="sm"
+        variant="outline"
         disabled={!form.dirty || busy !== null}
         onClick={() => {
           form.reset();
@@ -386,19 +396,19 @@ export function PluginCard({
       </Button>
       <Button
         size="sm"
-        variant="primary"
         disabled={!form.dirty || unparsed.length > 0 || busy !== null}
         onClick={() => void save()}
       >
+        {busy === card.name && <Spinner />}
         {busy === card.name ? S.common.saving : S.common.save}
       </Button>
-    </div>
+    </>
   );
 
   if (layout === "page") {
     // A group with nothing to type (switches only, or a status alone) has nothing to save.
     const typed = members.some((m) => typedFields(m).length > 0);
-    return (
+    const page = (
       <PluginGroupPage
         entry={card}
         live={!switchedOff(card, viewOf(card))}
@@ -410,30 +420,38 @@ export function PluginCard({
         locale={locale}
         after={
           <>
-            {nested}
-            {typed && footer}
+            {nested.length > 0 && <FieldGroup>{nested}</FieldGroup>}
+            {/* Among several groups each ends with its own Reset and Save. */}
+            {typed && titled && (
+              <div className="flex flex-wrap justify-end gap-2 border-t pt-4">{actions}</div>
+            )}
           </>
         }
       />
     );
+    // The page's one group saves from the dialog's fixed action row.
+    return typed && !titled ? <SettingsSection actions={actions}>{page}</SettingsSection> : page;
   }
 
   return (
-    <section
-      data-plugin-config={card.name}
-      className="space-y-3 rounded-md border border-gray-200 p-4 dark:border-gray-800"
-    >
-      <ConfigHeading
-        entry={card}
-        draft={viewOf(card)}
-        nested={false}
-        disabled={busy !== null}
-        onAction={(action) => onAction(card, action)}
-        locale={locale}
-      />
-      {fields(card)}
-      {nested}
-      {footer}
-    </section>
+    <Card data-plugin-config={card.name} size="sm">
+      <CardHeader>
+        <ConfigHeading
+          entry={card}
+          draft={viewOf(card)}
+          nested={false}
+          disabled={busy !== null}
+          onAction={(action) => onAction(card, action)}
+          locale={locale}
+        />
+      </CardHeader>
+      <CardContent>
+        <FieldGroup>
+          {fields(card)}
+          {nested}
+        </FieldGroup>
+      </CardContent>
+      <CardFooter className="justify-end gap-2">{actions}</CardFooter>
+    </Card>
   );
 }

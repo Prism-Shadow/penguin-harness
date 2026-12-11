@@ -7,9 +7,10 @@
  * exit detail, output tail) renders in the tool cards' output styling. The Trace page shows the
  * raw marker text as-is.
  */
-import { ActivityGroup, DISCLOSURE_OUTPUT_PRE_CLASS } from "@prismshadow/penguin-ui";
+import { CodeBlock, CodeBlockContent } from "@prismshadow/penguin-kit";
 import { S } from "@prismshadow/penguin-web/internal";
 import type { BackgroundTaskDone } from "./agent-handoff";
+import { ActivityGroup } from "./body/activity-card";
 
 export function BackgroundDoneBanner({ done, body }: { done: BackgroundTaskDone; body: string }) {
   const state =
@@ -21,7 +22,11 @@ export function BackgroundDoneBanner({ done, body }: { done: BackgroundTaskDone;
       stateLabel={done.status}
       title={S.chat.backgroundDone(done.kind, done.status)}
     >
-      <pre className={DISCLOSURE_OUTPUT_PRE_CLASS}>{body ? `${done.id}\n${body}` : done.id}</pre>
+      <CodeBlock size="sm">
+        <CodeBlockContent wrap className="max-h-72">
+          {body ? `${done.id}\n${body}` : done.id}
+        </CodeBlockContent>
+      </CodeBlock>
     </ActivityGroup>
   );
 }

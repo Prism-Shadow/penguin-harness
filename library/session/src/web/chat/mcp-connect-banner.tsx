@@ -15,8 +15,11 @@
  * stays settled rather than failed — an Agent with such a server shows the row at the start of
  * every conversation, and a red mark there would be an alarm about nothing that went wrong.
  */
-import { ActivityGroup, DisclosureRow, StatusIcon } from "@prismshadow/penguin-ui";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@prismshadow/penguin-kit";
 import { S, humanizeDuration, toldNode } from "@prismshadow/penguin-web/internal";
+
+import { ActivityGroup } from "./body/activity-card";
+import { ActivityRow, RunMark } from "./body/transcript-parts";
 import type {
   McpConnectItem,
   McpServerOutcome,
@@ -39,10 +42,7 @@ function serverOf(toolName: string, servers: string[]): string | null {
 /**
  * One server's row: a disclosure row of the connection event, whose body is its tool list or
  * its failure detail; a server with nothing to show is the same line, held still. The row has
- * no label: its name and its counts are details, set as written in every theme. Stacked
- * sticky, second level (the thinking/tool-row idiom): while its expanded body scrolls, the row
- * pins right below the banner's own sticky header, opaque so scrolling tool rows can't bleed
- * through.
+ * the server's name as its title and its counts after it.
  */
 function ServerGroup({ outcome, tools }: { outcome: McpServerOutcome; tools: McpToolSummary[] }) {
   const failed = outcome.status === "fatal" || (outcome.status as string) === "failed";
@@ -62,7 +62,7 @@ function ServerGroup({ outcome, tools }: { outcome: McpServerOutcome; tools: Mcp
   // server's words masked — a stdio child can print its command line, a URL or an environment
   // value. One waiting on a vault value or a sign-in is a state, not a failure.
   const body = !expandable ? undefined : failed ? (
-    <p className="anim-fade px-3 pt-0.5 pb-2 pl-8 font-mono text-xs break-all text-fg-muted">
+    <p className="font-mono text-xs break-all">
       {skipped || outcome.error === undefined
         ? outcome.error
         : toldNode(outcome.error, {
@@ -73,18 +73,19 @@ function ServerGroup({ outcome, tools }: { outcome: McpServerOutcome; tools: Mcp
           })}
     </p>
   ) : (
-    <ul className="anim-fade pb-1">
+    <ul className="flex flex-col gap-1">
       {tools.map((tool) => (
-        <li key={tool.name} className="flex items-baseline gap-2 py-1 pr-3 pl-8">
-          <code className="shrink-0 font-mono text-xs text-fg">{tool.name}</code>
+        <li key={tool.name} className="flex min-w-0 items-baseline gap-2">
+          <code className="shrink-0 font-mono text-xs text-foreground">{tool.name}</code>
           {tool.description !== undefined && (
-            <span
-              data-tooltip={tool.description}
-              data-tooltip-content="text"
-              className="min-w-0 truncate text-xs text-fg-subtle"
-            >
-              {tool.description}
-            </span>
+            <Tooltip>
+              <TooltipTrigger
+                render={<span className="min-w-0 truncate text-xs" />}
+              >
+                {tool.description}
+              </TooltipTrigger>
+              <TooltipContent className="max-w-md">{tool.description}</TooltipContent>
+            </Tooltip>
           )}
         </li>
       ))}
@@ -92,29 +93,20 @@ function ServerGroup({ outcome, tools }: { outcome: McpServerOutcome; tools: Mcp
   );
 
   return (
-    <DisclosureRow
-      sticky
-      activity={{ kind: "event", state: failed && !skipped ? "error" : "done" }}
-      icon={<StatusIcon state={skipped ? "waiting" : failed ? "failed" : "done"} size="sm" />}
-      // No label: the server's name is a detail, so no theme recases it.
-      trailing={
+    <ActivityRow
+      mark={<RunMark state={skipped ? "waiting" : failed ? "failed" : "done"} />}
+      title={outcome.server}
+      titleClassName="font-mono text-xs text-foreground"
+      {...(failed && !skipped ? { status: "error" as const } : {})}
+      description={
         <>
-          <code data-slot="detail" className="shrink-0 font-mono text-xs text-fg">
-            {outcome.server}
-          </code>
-          <span data-slot="detail" className="min-w-0 truncate font-mono text-xs text-fg-subtle">
-            {meta}
-          </span>
-          {outcome.durationMs > 0 && (
-            <span data-slot="detail" className="shrink-0 font-mono text-xs text-fg-subtle">
-              {humanizeDuration(outcome.durationMs)}
-            </span>
-          )}
+          {meta}
+          {outcome.durationMs > 0 && ` ${humanizeDuration(outcome.durationMs)}`}
         </>
       }
     >
       {body}
-    </DisclosureRow>
+    </ActivityRow>
   );
 }
 

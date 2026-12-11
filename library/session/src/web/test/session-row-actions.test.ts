@@ -8,7 +8,7 @@
  */
 import type { Contributed } from "@prismshadow/penguin-core/kernel";
 import type { SessionInfo } from "@prismshadow/penguin-server/api";
-import type { RowActionItem } from "@prismshadow/penguin-ui";
+import type { RowActionItem } from "@prismshadow/penguin-web/internal";
 import { describe, expect, it } from "vitest";
 import {
   composeMarks,
@@ -23,7 +23,7 @@ const contributed = (id: string, order: number, code: RowAction): Contributed =>
 const item = (id: string): RowActionItem => ({
   id,
   label: id,
-  glyph: "",
+  icon: null,
   danger: false,
   onSelect: () => undefined,
 });

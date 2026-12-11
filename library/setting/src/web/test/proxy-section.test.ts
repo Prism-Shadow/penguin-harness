@@ -33,6 +33,9 @@ const ADDRESS = "Proxy address";
 const FOR_APP = "Application uses the proxy";
 const FOR_AGENT = "Agent environment uses the proxy";
 
+/** Whether a switch is held: the kit's switch says so in `aria-disabled`, as it is no button. */
+const held = (label: string) => switchNamed(label).getAttribute("aria-disabled") === "true";
+
 async function openPage() {
   const server = adminSettingsServer();
   await mount(h(ProxySection));
@@ -70,11 +73,11 @@ describe("the Proxy options page", () => {
   it("holds both switches with a hint while the address has unsaved edits", async () => {
     await openPage();
     await type(field(ADDRESS), "http://other:3128");
-    expect(switchNamed(FOR_APP).disabled).toBe(true);
-    expect(switchNamed(FOR_AGENT).disabled).toBe(true);
+    expect(held(FOR_APP)).toBe(true);
+    expect(held(FOR_AGENT)).toBe(true);
     expect(document.body.textContent).toContain("Save the proxy address first");
     await type(field(ADDRESS), "http://proxy.local:8080");
-    expect(switchNamed(FOR_APP).disabled).toBe(false);
+    expect(held(FOR_APP)).toBe(false);
   });
 
   it("holds Save and Reset while clean, and Reset puts the stored address back", async () => {

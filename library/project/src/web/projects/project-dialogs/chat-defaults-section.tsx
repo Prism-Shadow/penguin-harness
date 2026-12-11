@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useId, useState, type ReactNode } from "react";
 import type {
   ApprovalMode,
   ChatDefaultsDto,
@@ -6,15 +6,28 @@ import type {
   ModelsResponse,
 } from "@prismshadow/penguin-server/api";
 import {
+  Alert,
+  AlertDescription,
   Button,
+  DescriptionList,
+  DescriptionListDetails,
+  DescriptionListItem,
+  DescriptionListTerm,
+  Field,
+  FieldDescription,
+  FieldGroup,
   FieldLabel,
+  FieldLegend,
+  FieldSet,
   InfoPopover,
-  Select,
-  toastSuccess,
-  useFormDraft,
-  useSaving,
-  Waiting,
-} from "@prismshadow/penguin-ui";
+  Skeleton,
+  Spinner,
+} from "@prismshadow/penguin-kit";
+import { toastSuccess, useFormDraft, useSaving } from "@prismshadow/penguin-ui";
+import {
+  ChoiceSelect,
+  SettingsSection,
+} from "@prismshadow/penguin-library-setting/web/settings-kit";
 import * as api from "@prismshadow/penguin-web/internal";
 import {
   S,
@@ -71,6 +84,7 @@ export function ChatDefaultsSection({
     }),
   });
   const { agentId, workspace, approval, thinking, modelRef } = form.draft;
+  const ids = useId();
 
   useEffect(() => {
     let cancelled = false;
@@ -183,115 +197,59 @@ export function ChatDefaultsSection({
     : S.project.chatDefaultsNotSet;
   const defaultModelInfo = models?.models.find((m) => sameModelRef(m, models.defaultModel));
 
-  return (
-    <div>
-      <p className="mb-2 flex items-center gap-1.5 text-xs font-medium text-gray-500">
-        {S.project.chatDefaultsTitle}
-        <InfoPopover label={S.project.chatDefaultsTitle}>{S.project.chatDefaultsHint}</InfoPopover>
-      </p>
-      {loadError ? (
-        <p className="text-xs text-red-600 dark:text-red-400">{loadError}</p>
-      ) : saved === null || models === null ? (
-        <Waiting rows={3} />
-      ) : isOwner ? (
-        <>
-          {/* Compact responsive grid: label + control stacked per cell, two columns from sm
-              up; the workspace picker spans the full row for path width. Workspace and model
-              are the chat draft's own pickers, not plain form controls. */}
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-            <Select
-              label={S.project.chatDefaultsAgent}
-              size="sm"
-              value={agentId}
-              onChange={(e) => form.patch({ agentId: e.target.value })}
-            >
-              <option value="">{S.project.chatDefaultsNotSet}</option>
-              {agents.filter(isConversationAgent).map((a) => (
-                <option key={a.agentId} value={a.agentId}>
-                  {agentDisplayName(a)}
-                </option>
-              ))}
-            </Select>
-            <Select
-              label={S.chat.approvalMode}
-              size="sm"
-              value={approval}
-              onChange={(e) => form.patch({ approval: e.target.value })}
-            >
-              <option value="">{S.project.chatDefaultsApprovalNotSet}</option>
-              {APPROVAL_MODES.map((m) => (
-                <option key={m} value={m}>
-                  {S.chat.approvalModeNames[m] ?? m}
-                </option>
-              ))}
-            </Select>
-            {/* Plain tier names, not the composer dropdown's annotated variant: a Select
-                shows the picked option's own text on its closed trigger, so
-                annotating the rows here would also put "(xhigh)" on what is, once closed,
-                a trigger. Matches the approval-mode select directly above, whose options
-                are plain localized names too. */}
-            <Select
-              label={S.chat.thinkingLevel}
-              size="sm"
-              value={thinking}
-              onChange={(e) => form.patch({ thinking: e.target.value })}
-            >
-              <option value="">{S.project.chatDefaultsThinkingNotSet}</option>
-              {SELECTABLE_THINKING_LEVELS.map((l) => (
-                <option key={l} value={l}>
-                  {S.chat.thinkingLevelNames[l] ?? l}
-                </option>
-              ))}
-            </Select>
-            <div>
-              <span className="mb-1 flex items-center gap-1">
-                <FieldLabel block={false}>{S.chat.model}</FieldLabel>
-                <InfoPopover label={S.chat.model}>{S.project.chatDefaultsModelHint}</InfoPopover>
-              </span>
-              {models.models.length > 0 ? (
-                <>
-                  {/* The composer's model picker (provider logo + name, opening the model-picker
-                      dialog); the default row carries the S.models.default marker. */}
-                  <ModelCatalogSelect
-                    models={models.models}
-                    value={modelRef}
-                    defaultModel={models.defaultModel}
-                    onChange={(next) => form.patch({ modelRef: next })}
-                    disabled={busy}
-                    variant="form"
-                  />
-                </>
-              ) : (
-                <p className="text-xs text-gray-400">{S.models.empty}</p>
-              )}
-            </div>
-            <div className="sm:col-span-2">
-              <FieldLabel>{S.chat.workspace}</FieldLabel>
-              {/* The draft page's folder finder: browse server directories, go to a typed
-                  path, or start in a temporary workspace. That one would belong to the
-                  default Agent when one is set, so the finder can show where. */}
-              <WorkspaceSelect
-                projectId={projectId}
-                workspace={workspace}
-                onChange={(next) => form.patch({ workspace: next })}
-                {...(agentId ? { agentId } : {})}
-                variant="form"
-              />
-            </div>
-          </div>
-          <div className="mt-3 flex justify-end">
-            <Button
-              size="sm"
-              disabled={busy || (!blockDirty && !modelDirty)}
-              onClick={() => void save()}
-            >
-              {S.common.save}
-            </Button>
-          </div>
-        </>
-      ) : (
-        // Member view: the effective defaults, read-only (same fields, plain text).
-        <div className="space-y-1 text-sm">
+  const agentOptions = [
+    { value: "", label: S.project.chatDefaultsNotSet },
+    ...agents
+      .filter(isConversationAgent)
+      .map((a) => ({ value: a.agentId, label: agentDisplayName(a) })),
+  ];
+  const approvalOptions = [
+    { value: "", label: S.project.chatDefaultsApprovalNotSet },
+    ...APPROVAL_MODES.map((m) => ({ value: m, label: S.chat.approvalModeNames[m] ?? m })),
+  ];
+  // Plain tier names, not the composer dropdown's annotated variant: a select shows the picked
+  // option's own text on its closed trigger, so annotating the rows here would also put
+  // "(xhigh)" on what is, once closed, a trigger.
+  const thinkingOptions = [
+    { value: "", label: S.project.chatDefaultsThinkingNotSet },
+    ...SELECTABLE_THINKING_LEVELS.map((l) => ({
+      value: l as string,
+      label: S.chat.thinkingLevelNames[l] ?? l,
+    })),
+  ];
+
+  /** The page's legend, with what the defaults are behind its "?". */
+  const legend = (
+    <FieldLegend className="flex items-center gap-1">
+      {S.project.chatDefaultsTitle}
+      <InfoPopover subject={S.project.chatDefaultsTitle}>{S.project.chatDefaultsHint}</InfoPopover>
+    </FieldLegend>
+  );
+
+  if (loadError) {
+    return (
+      <Alert variant="destructive">
+        <AlertDescription>{loadError}</AlertDescription>
+      </Alert>
+    );
+  }
+  if (saved === null || models === null) {
+    return (
+      <div className="flex flex-col gap-4" aria-busy="true" aria-label={S.common.loading}>
+        <Skeleton className="h-5 w-40" />
+        <Skeleton className="h-14 w-full" />
+        <Skeleton className="h-14 w-full" />
+        <Skeleton className="h-14 w-2/3" />
+      </div>
+    );
+  }
+
+  if (!isOwner) {
+    // Member view: the effective defaults, read-only.
+    return (
+      <FieldSet>
+        {legend}
+        <DescriptionList>
           {(
             [
               [S.project.chatDefaultsAgent, agentText],
@@ -314,14 +272,104 @@ export function ChatDefaultsSection({
               ],
             ] as const
           ).map(([label, value]) => (
-            <div key={label} className="flex items-baseline gap-2">
-              <span className="w-24 shrink-0 text-xs text-gray-500">{label}</span>
-              <span className="min-w-0 flex-1 break-all">{value}</span>
-            </div>
+            <DescriptionListItem key={label}>
+              <DescriptionListTerm>{label}</DescriptionListTerm>
+              <DescriptionListDetails>{value}</DescriptionListDetails>
+            </DescriptionListItem>
           ))}
-        </div>
-      )}
-    </div>
+        </DescriptionList>
+      </FieldSet>
+    );
+  }
+
+  return (
+    <SettingsSection
+      actions={
+        <Button
+          size="sm"
+          disabled={busy || (!blockDirty && !modelDirty)}
+          onClick={() => void save()}
+        >
+          {busy && <Spinner />}
+          {S.common.save}
+        </Button>
+      }
+    >
+      <FieldSet>
+        {legend}
+        <FieldGroup>
+          {/* Workspace and model are the chat draft's own pickers, so the defaults are set with
+              the very controls a new chat shows. */}
+          <Field>
+            <FieldLabel htmlFor={`${ids}-agent`}>{S.project.chatDefaultsAgent}</FieldLabel>
+            <ChoiceSelect
+              id={`${ids}-agent`}
+              aria-label={S.project.chatDefaultsAgent}
+              className="w-full sm:w-72"
+              value={agentId}
+              options={agentOptions}
+              onChange={(next) => form.patch({ agentId: next })}
+            />
+          </Field>
+          <Field>
+            <FieldLabel info={S.project.chatDefaultsModelHint}>{S.chat.model}</FieldLabel>
+            {models.models.length > 0 ? (
+              // The composer's model picker (provider logo + name, opening the model-picker
+              // dialog); the default row carries the S.models.default marker.
+              <div className="w-full sm:w-72">
+                <ModelCatalogSelect
+                  models={models.models}
+                  value={modelRef}
+                  defaultModel={models.defaultModel}
+                  onChange={(next) => form.patch({ modelRef: next })}
+                  disabled={busy}
+                  variant="form"
+                />
+              </div>
+            ) : (
+              <FieldDescription>{S.models.empty}</FieldDescription>
+            )}
+          </Field>
+          <Field>
+            <FieldLabel>{S.chat.workspace}</FieldLabel>
+            {/* The draft page's folder finder: browse server directories, go to a typed path, or
+                start in a temporary workspace. That one would belong to the default Agent when
+                one is set, so the finder can show where. */}
+            <WorkspaceSelect
+              projectId={projectId}
+              workspace={workspace}
+              onChange={(next) => form.patch({ workspace: next })}
+              {...(agentId ? { agentId } : {})}
+              variant="form"
+            />
+          </Field>
+          <div className="grid grid-cols-1 gap-x-4 gap-y-6 sm:grid-cols-2">
+            <Field>
+              <FieldLabel htmlFor={`${ids}-approval`}>{S.chat.approvalMode}</FieldLabel>
+              <ChoiceSelect
+                id={`${ids}-approval`}
+                aria-label={S.chat.approvalMode}
+                className="w-full"
+                value={approval}
+                options={approvalOptions}
+                onChange={(next) => form.patch({ approval: next })}
+              />
+            </Field>
+            <Field>
+              <FieldLabel htmlFor={`${ids}-thinking`}>{S.chat.thinkingLevel}</FieldLabel>
+              <ChoiceSelect
+                id={`${ids}-thinking`}
+                aria-label={S.chat.thinkingLevel}
+                className="w-full"
+                value={thinking}
+                options={thinkingOptions}
+                onChange={(next) => form.patch({ thinking: next })}
+              />
+            </Field>
+          </div>
+        </FieldGroup>
+      </FieldSet>
+    </SettingsSection>
   );
 }
 

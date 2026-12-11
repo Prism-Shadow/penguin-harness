@@ -98,6 +98,8 @@ export const zh = {
   },
 
   nav: {
+    /** What stands in place of a route that crashed outside its page's own boundary. */
+    routeCrashed: "这个页面没能显示",
     chat: "对话",
     newChat: "新建对话",
     agents: "Agent",
@@ -1072,6 +1074,12 @@ export const zh = {
       removed: (name: string) => `已移除「${name}」。`,
     },
     colorMode: "明暗",
+    /** Appearance page: the headings its settings are grouped under. */
+    appearanceGroups: {
+      look: "主题与颜色",
+      text: "文字",
+      chat: "对话与终端",
+    },
     colorModeInfo: "应用的明暗外观。",
     themeLight: "浅色",
     themeDark: "深色",
@@ -2205,6 +2213,10 @@ export const zh = {
     tabPlugins: "插件",
     tabVault: "密钥保险柜",
     tabSchedules: "定时任务",
+    /** The Schedules tab's list: a task's on/off switch and row menu, named with the task, and its last run. */
+    scheduleSwitch: (name: string): string => `按计划运行 ${name}`,
+    scheduleRowActions: (name: string): string => `${name} 的更多操作`,
+    scheduleLastFired: (when: string): string => `上次触发 ${when}`,
     tabApi: "API",
     stateDir: "State 路径",
     copyStateDir: "复制 State 路径",
@@ -2373,6 +2385,8 @@ export const zh = {
     deleteConfirmOnMachine: (name: string, machine: string): string =>
       `确认删除 ${machine} 上的 Agent「${name}」？它在那台机器上的目录（含全部 Trace）将被递归删除，不可恢复。`,
     deleteAgent: "删除 Agent",
+    /** A list row's menu of its other actions (settings, usage, export, delete). */
+    actionsFor: (name: string) => `「${name}」的更多操作`,
     builtinUndeletable: "内置 Agent 不可被删除",
     /** The system Agent (lib/builtin-agents.ts): its name and one line, never read from its file. */
     systemName: "系统",
@@ -2383,8 +2397,6 @@ export const zh = {
     /** Its settings page's Plugins tab: the system apps it owns, listed read-only. */
     systemAppsDesc: "系统 Agent 拥有的系统应用。它们随平台提供，从应用中心打开。",
     systemAppsEmpty: "还没有系统应用。",
-    /** A system app's row there: its tag, and the system Agent's card's count of them. */
-    systemAppTag: "系统应用",
     systemInventoryHint: "系统智能体的已装内容可供查看。",
     pluginCountUnknown: "该来源未提供插件数量",
     systemAppCount: (n: number) => `${n} 个系统应用`,
@@ -2587,6 +2599,8 @@ export const zh = {
     apiTryElapsed: "用时",
     apiTryStreamBroken: "事件流在 data: [DONE] 之前结束。",
     apiTryUnfinished: "运行没有走到终点：最后一个 task_begin 没有闭合。",
+    apiTryApproval: "允许这次工具调用吗？",
+    apiTryOutput: "输出",
   },
 
   models: {
@@ -3153,6 +3167,8 @@ export const zh = {
       workspace: "请把下面的内容整理成记忆，存入这个工作区的记忆：",
     },
     view: "查看",
+    /** The menu of a memory or file row, or of a group's head, named with what it acts on. */
+    rowActions: (name: string): string => `${name} 的更多操作`,
     edit: "编辑",
     editTitle: "编辑记忆",
     editWhy:
@@ -3230,6 +3246,10 @@ export const zh = {
     overwriteTitle: "覆盖已有环境变量",
     overwriteConfirm: (key: string): string => `「${key}」已存在，保存将覆盖原值且不可恢复。`,
     empty: "尚未配置任何环境变量",
+    /** The heading over the variable list. */
+    listTitle: "环境变量",
+    /** A variable row's menu, named with its key. */
+    rowActions: (key: string): string => `${key} 的更多操作`,
     readOnlyHint: "member 只读；Vault 修改仅 owner 可执行",
     keyHint: "字母、数字与下划线，不能以数字开头",
     keyInvalid: "键名不合法：仅字母、数字与下划线，且不能以数字开头",
@@ -3356,6 +3376,17 @@ export const zh = {
     filterPaused: "已暂停",
     panelEmpty: "这段对话还没有定时任务",
     panelNoMatch: "没有匹配的定时任务",
+    /** 筛选或搜索时的“n / 总数”行。 */
+    panelMatchCount: (n: number, total: number): string => `${total} 个定时任务中的 ${n} 个`,
+    /** 搜索无结果时，说出搜的是什么。 */
+    panelNoMatchFor: (query: string): string => `没有与「${query}」匹配的定时任务`,
+    /** 无结果时的出路：清除搜索，或回到全部。 */
+    clearSearch: "清除搜索",
+    showAll: "显示全部",
+    /** 删除确认里说明会失去什么。 */
+    deleteBody: "任务文件会被删除，之后不再触发。此操作无法撤销。",
+    /** 建议行的按钮：带着这条建议的提示词打开 AI 创建对话框。 */
+    useSuggestion: "使用",
     /** The panel's body on the draft page, where no Session exists yet. */
     panelDraftEmpty: "发送第一条消息后即可为这段对话安排定时任务",
     /** Accessible name of a row's overflow menu (edit / delete). */
@@ -4112,6 +4143,8 @@ export const zh = {
     skillsEmpty: "这个 Agent 还没有技能。",
     hooksEmpty: "这个 Agent 还没有钩子包。",
     workbenchesEmpty: "这个 Agent 还没有工作台。",
+    /** An import's upload given a file that is not a zip. */
+    importNotZip: "请选择 .zip 文件。",
   },
 
   /** An Agent's hook packages on its Plugins tab's Hooks sub-page (the agents feature's agent-hooks.tsx): the rows, the enable switch, the import modal (chat import / zip upload) and the export. The hook-point chips carry the bare point name (`stop`, `user_prompt`) and need no string. */
@@ -6258,6 +6291,19 @@ export const zh = {
     /** The delete's answer was lost, but the organization is gone: it was deleted. */
     deletedAnswerLost: (orgId: string) => `组织 ${orgId} 已删除，但没有收到应答；列表已重新读取`,
     deleteOrgTypeId: (orgId: string) => `输入 ${orgId} 以确认`,
+    deleteOrgTitle: (name: string) => `删除「${name}」？`,
+    deleteOrgImpact: "这次删除波及的 Agent",
+    deleteOrgGone: "永久删除",
+    deleteOrgKeptReason: {
+      builtin: "保留：内置",
+      elsewhere: (orgNames: string) => `保留：另受雇于 ${orgNames}`,
+      unknown: "保留：无法确认任职",
+    },
+    settingsSections: {
+      profile: "组织",
+      runs: "运行方式",
+      lifecycle: "暂停或删除",
+    },
     deleted: (orgId: string) => `组织 ${orgId} 已删除`,
     deletedWithAgents: (orgId: string, count: number) =>
       `组织 ${orgId} 已删除，连同 ${count} 个 Agent`,
@@ -6419,6 +6465,8 @@ export const zh = {
       agent: "Agent",
       pickAgent: "选择 Agent…",
       noAgentsLeft: "本 Project 没有可招募的 Agent",
+      agentSearch: "搜索 Agent",
+      agentNoMatch: "没有匹配的 Agent",
       agentId: "Agent id",
       agentIdHint: "2~64 位：小写字母开头，仅小写字母、数字与下划线",
       agentName: "名称",
@@ -6497,7 +6545,7 @@ export const zh = {
       createTitle: "新建日程",
       editTitle: (name: string): string => `编辑日程「${name}」`,
       employee: "员工",
-      name: "名称",
+      name: "文件名",
       nameHint: "即文件名（不含 .toml），创建后不可改",
       prompt: "提示词",
       enabled: "启用",

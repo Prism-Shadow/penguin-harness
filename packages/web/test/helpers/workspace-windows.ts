@@ -3,10 +3,18 @@ import * as dock from "@prismshadow/penguin-library-session/web/dock";
 import { PageWorkspace } from "../../src/lib/page-workspace";
 import { MainSidebarApps } from "@prismshadow/penguin-library-session/web/session-list/main-sidebar-apps";
 import { AppCenterWindows } from "@prismshadow/penguin-library-workbench/web/app-center/app-center-windows";
+import { SidebarProvider } from "@prismshadow/penguin-kit";
 import { click } from "./dom";
 
 export function WorkspaceWindows({ children }: { children?: ReactNode }): ReactNode {
-  return h(PageWorkspace, { dock }, h(MainSidebarApps), h(AppCenterWindows), children);
+  // The Apps group is built of the kit's Sidebar menu parts, which read the sidebar's context.
+  return h(
+    PageWorkspace,
+    { dock },
+    h(SidebarProvider, null, h(MainSidebarApps)),
+    h(AppCenterWindows),
+    children,
+  );
 }
 
 export async function pageAction(title: string, action: string) {

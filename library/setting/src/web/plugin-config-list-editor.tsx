@@ -9,19 +9,18 @@
 import type { PluginConfigField } from "@prismshadow/penguin-library-plugin/types";
 import {
   Button,
+  FieldDescription,
   FieldError,
-  FieldHint,
-  FieldLabel,
-  GlyphIcon,
-  ICONS,
-  ICON_SIZE,
+  FieldLegend,
+  FieldSet,
   InfoPopover,
   Input,
-  Select,
-} from "@prismshadow/penguin-ui";
+} from "@prismshadow/penguin-kit";
+import { ChevronDownIcon, ChevronUpIcon, PlusIcon, Trash2Icon } from "lucide-react";
 import { localizedText, S } from "@prismshadow/penguin-web/internal";
 import type { Locale } from "@prismshadow/penguin-web/internal";
-import { ICON_BUTTON } from "./plugin-config-table-cells";
+import { OptionSelect } from "./plugin-config-parts";
+import { IconAction } from "./settings-kit";
 
 /** Reads the draft as the list of lines on screen: a string array, or a newline-joined string. */
 export function listLinesOf(value: unknown): string[] {
@@ -71,25 +70,24 @@ export function ConfigListEditor({
   };
   const cap = field.maxItems ?? Infinity;
   return (
-    <div className="block">
-      <span className="mb-1 flex items-center gap-1">
-        {label !== "" && (
-          <FieldLabel
-            {...(field.required !== undefined ? { required: field.required } : {})}
-            block={false}
-          >
-            {label}
-          </FieldLabel>
-        )}
-        {info !== undefined && <InfoPopover label={label}>{info}</InfoPopover>}
-      </span>
-      <div className="space-y-2">
+    <FieldSet data-invalid={error !== undefined || undefined} className="gap-2">
+      {label !== "" && (
+        <FieldLegend variant="label" className="flex items-center gap-1">
+          {label}
+          {field.required === true && (
+            <span aria-hidden className="text-destructive">
+              *
+            </span>
+          )}
+          {info !== undefined && <InfoPopover subject={label}>{info}</InfoPopover>}
+        </FieldLegend>
+      )}
+      <div className="flex flex-col gap-2">
         {lines.map((line, index) => (
-          <div key={index} className="flex items-center gap-1.5">
+          <div key={index} className="flex items-center gap-1">
             <div className="min-w-0 flex-1">
               {options === undefined ? (
                 <Input
-                  size="sm"
                   value={line}
                   placeholder={field.placeholder ?? ""}
                   disabled={disabled}
@@ -101,82 +99,73 @@ export function ConfigListEditor({
                   }}
                 />
               ) : (
-                <Select
-                  size="sm"
+                <OptionSelect
                   value={line}
                   disabled={disabled}
                   aria-label={`${label} ${index + 1}`}
-                  onChange={(e) => {
+                  onChange={(value) => {
                     const next = [...lines];
-                    next[index] = e.target.value;
+                    next[index] = value;
                     set(next);
                   }}
-                >
-                  {options.map((option) => {
-                    const title = localized(option.title, option.titleZh);
-                    const taken = lines.some((l, i) => i !== index && l === option.value);
-                    return (
-                      <option key={option.value} value={option.value} disabled={taken}>
-                        {title ?? option.value}
-                      </option>
-                    );
-                  })}
-                </Select>
+                  options={options.map((option) => ({
+                    value: option.value,
+                    label: localized(option.title, option.titleZh) ?? option.value,
+                    // A choice another row already holds cannot be picked twice.
+                    ...(lines.some((l, i) => i !== index && l === option.value)
+                      ? { disabled: true }
+                      : {}),
+                  }))}
+                />
               )}
             </div>
             {lines.length > 1 && (
               <>
-                <button
-                  type="button"
+                <IconAction
+                  label={S.settings.pluginListMoveUp}
                   disabled={disabled || index === 0}
-                  aria-label={S.settings.pluginListMoveUp}
-                  data-tooltip={S.settings.pluginListMoveUp}
                   onClick={() => move(index, -1)}
-                  className={`${ICON_BUTTON} shrink-0`}
+                  className="shrink-0 text-muted-foreground"
                 >
-                  <GlyphIcon d={ICONS.chevronUp} size={ICON_SIZE.iconButton} />
-                </button>
-                <button
-                  type="button"
+                  <ChevronUpIcon />
+                </IconAction>
+                <IconAction
+                  label={S.settings.pluginListMoveDown}
                   disabled={disabled || index === lines.length - 1}
-                  aria-label={S.settings.pluginListMoveDown}
-                  data-tooltip={S.settings.pluginListMoveDown}
                   onClick={() => move(index, 1)}
-                  className={`${ICON_BUTTON} shrink-0`}
+                  className="shrink-0 text-muted-foreground"
                 >
-                  <GlyphIcon d={ICONS.chevronDown} size={ICON_SIZE.iconButton} />
-                </button>
+                  <ChevronDownIcon />
+                </IconAction>
               </>
             )}
-            <button
-              type="button"
+            <IconAction
+              label={S.settings.pluginListRemove}
               disabled={disabled}
-              aria-label={S.settings.pluginListRemove}
-              data-tooltip={S.settings.pluginListRemove}
               onClick={() => set(lines.filter((_, i) => i !== index))}
-              className={`${ICON_BUTTON} shrink-0`}
+              className="shrink-0 text-muted-foreground"
             >
-              <GlyphIcon d={ICONS.trash} size={ICON_SIZE.iconButton} />
-            </button>
+              <Trash2Icon />
+            </IconAction>
           </div>
         ))}
         <div>
           <Button
             size="sm"
-            variant="secondary"
+            variant="outline"
             disabled={disabled || lines.length >= cap}
             onClick={add}
           >
-            <GlyphIcon d={ICONS.plus} size={ICON_SIZE.inlineGlyph} />
+            <PlusIcon />
             {S.settings.pluginListAdd}
           </Button>
         </div>
       </div>
       {error !== undefined ? (
         <FieldError>{error}</FieldError>
-      ) : hint !== undefined ? (
-        <FieldHint>{hint}</FieldHint>
-      ) : null}
-    </div>
+      ) : (
+        hint !== undefined && <FieldDescription>{hint}</FieldDescription>
+      )}
+    </FieldSet>
   );
 }

@@ -7,7 +7,7 @@
  * (components/ui/session-row-menu.tsx gives the built-in order).
  */
 import type { SessionInfo } from "@prismshadow/penguin-server/api";
-import type { RowActionItem } from "@prismshadow/penguin-ui";
+import type { RowActionItem } from "@prismshadow/penguin-web/internal";
 import type { Contributed } from "@prismshadow/penguin-core/kernel";
 import { contributionShown, useContributionShown } from "@prismshadow/penguin-web/internal";
 import type {

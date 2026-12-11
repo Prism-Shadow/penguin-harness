@@ -33,11 +33,19 @@ import {
   click,
   field,
   hasButton,
-  switchNamed,
   type,
   unmountAll,
   waitFor,
 } from "@prismshadow/penguin-web/test-helpers/dom";
+
+/** The switch named `label`: the kit's switch, whatever element it is drawn on. */
+function switchNamed(label: string): HTMLElement {
+  const found = [...document.querySelectorAll<HTMLElement>('[role="switch"]')].find(
+    (s) => s.getAttribute("aria-label") === label,
+  );
+  if (found === undefined) throw new Error(`no switch named ${JSON.stringify(label)}`);
+  return found;
+}
 
 const STORED_TOOLS = agentConfig().config.toolsBuiltin;
 
@@ -46,7 +54,7 @@ async function openTools() {
   const router = await mountAgentApp(h(AgentSettingsPage), {
     at: `/agents/${AGENT_ID}?tab=tools`,
   });
-  await waitFor(() => document.querySelector('button[role="switch"]') !== null);
+  await waitFor(() => document.querySelector('[role="switch"]') !== null);
   return { server, router };
 }
 
@@ -82,7 +90,7 @@ describe("the built-in tools table", () => {
     const { server } = await openTools();
     await type(timeout(), "90000");
     await click(button(en.agent.deleteToolNamed("read_file")));
-    expect(document.querySelector('[role="dialog"]')?.textContent).toContain("can no longer use");
+    expect(document.querySelector('[role="alertdialog"]')?.textContent).toContain("can no longer use");
     await click(button(en.common.cancel));
     expect(server.writes()).toEqual([]);
     await click(button(en.agent.deleteToolNamed("read_file")));

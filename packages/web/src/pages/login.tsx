@@ -1,9 +1,11 @@
 /**
- * Login page: brand penguin logo above the form + centered large
- * title + full-width primary button. Background is only the circuit-trace animation (the logo belongs to
- * the form area, not the background graphics); top-right corner has language and theme settings (reuses
- * global preferences, defaults to following the device). No open registration: accounts are created by
- * admins in the user backend; first use logs in with the built-in admin account (hinted in the footer).
+ * Login page, the kit's login block: on the muted page, the product's mark and name, then one
+ * `Card` (`CardHeader` > the "Sign in" title; `CardContent` > a `FieldGroup` of the username and
+ * `PasswordInput` fields, the refusal as an `Alert`, the submit `Button`), then the first-run and
+ * forgotten-password notes as `FieldDescription`s, and the page's language and colour mode as two
+ * small `Select`s (the global preferences, following the device by default). No open
+ * registration: accounts are created by admins in the user backend; first use claims the built-in
+ * admin account through the link the server prints (the first note says so).
  *
  * It is also where a rejected sign-in link lands: the server redirects a spent or invalid claim here
  * with `?claimFailed=`, and the page raises a dialog over the form saying how to get a working link.
@@ -16,6 +18,8 @@ import {
   Button,
   Card,
   CardContent,
+  CardHeader,
+  CardTitle,
   Dialog,
   DialogContent,
   DialogDescription,
@@ -23,16 +27,20 @@ import {
   DialogHeader,
   DialogTitle,
   Field,
+  FieldDescription,
   FieldError,
   FieldGroup,
   FieldLabel,
   Input,
   PasswordInput,
-  Segmented,
-  SegmentedItem,
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
   Spinner,
 } from "@prismshadow/penguin-kit";
-import { CircleAlertIcon } from "lucide-react";
+import { CircleAlertIcon, LanguagesIcon, SunMoonIcon } from "lucide-react";
 import { PenguinLogo } from "@prismshadow/penguin-ui";
 import { PENGUIN_LOGO_URL } from "../lib/brand-logo";
 import { S } from "../lib/strings";
@@ -42,7 +50,6 @@ import { useLocale, type LangPref } from "../state/locale";
 
 import { useTheme, type ThemeMode } from "../state/theme";
 
-import { LoginCircuit } from "./login-circuit";
 import { failureNode } from "../lib/failure";
 
 /** Which advice a failed claim asks for; the server decides it from the deployment, not from the token. */
@@ -114,45 +121,18 @@ export function LoginPage() {
   ];
 
   return (
-    // relative + overflow-hidden: the circuit-trace background fills this page and clips lines that go out
-    // of bounds; the form area uses relative positioning to sit above the background (otherwise the
-    // absolutely positioned SVG would render in front of the static content).
-    <div className="relative flex min-h-full items-center justify-center overflow-hidden bg-background p-4 pt-[calc(var(--window-band-height,0px)+1rem)]">
-      <LoginCircuit />
-      {/* Language / theme settings: compact segmented controls in the top-right corner (stacked on
-          narrow screens so they do not compete with the form for width). */}
-      <div className="absolute end-4 top-[calc(var(--window-band-height,0px)+1rem)] flex flex-col items-end gap-1.5 sm:flex-row sm:items-center sm:gap-2">
-        <Segmented
-          size="sm"
-          aria-label={S.settings.language}
-          value={lang}
-          onValueChange={(value) => setLang(value as LangPref)}
-        >
-          {langOptions.map((option) => (
-            <SegmentedItem key={option.value} value={option.value}>
-              {option.label}
-            </SegmentedItem>
-          ))}
-        </Segmented>
-        <Segmented
-          size="sm"
-          aria-label={S.settings.colorMode}
-          value={mode}
-          onValueChange={(value) => setMode(value as ThemeMode)}
-        >
-          {themeOptions.map((option) => (
-            <SegmentedItem key={option.value} value={option.value}>
-              {option.label}
-            </SegmentedItem>
-          ))}
-        </Segmented>
-      </div>
-      <div className="anim-rise relative w-full max-w-sm">
-        {/* Brand penguin logo (part of the form area, not background graphics, so it doesn't clash with the trace animation) */}
-        <PenguinLogo src={PENGUIN_LOGO_URL} className="mx-auto mb-3 h-16 w-16 rounded-2xl" />
-        <h1 className="mb-6 text-center text-2xl font-semibold tracking-tight">{S.appName}</h1>
-
+    <main className="flex min-h-full flex-col items-center justify-center gap-6 bg-muted p-6 pt-[calc(var(--window-band-height,0px)+1.5rem)] md:p-10">
+      <div className="flex w-full max-w-sm flex-col gap-6">
+        <div className="flex items-center gap-2 self-center font-medium">
+          <PenguinLogo src={PENGUIN_LOGO_URL} className="size-6 rounded-md" />
+          {S.appName}
+        </div>
         <Card>
+          <CardHeader className="text-center">
+            <CardTitle className="text-xl font-semibold">
+              <h1>{S.auth.login}</h1>
+            </CardTitle>
+          </CardHeader>
           <CardContent>
             <form
               noValidate
@@ -199,21 +179,61 @@ export function LoginPage() {
                     <AlertDescription>{errors.form}</AlertDescription>
                   </Alert>
                 )}
-                <Button type="submit" size="lg" className="w-full" disabled={busy}>
-                  {busy && <Spinner />}
-                  {S.auth.login}
-                </Button>
+                <Field>
+                  <Button type="submit" disabled={busy}>
+                    {busy && <Spinner />}
+                    {S.auth.login}
+                  </Button>
+                </Field>
               </FieldGroup>
             </form>
-
-            <p className="mt-4 text-center text-xs text-muted-foreground">
-              {S.auth.defaultAdminNote}
-            </p>
-            <p className="mt-1.5 text-center text-xs text-muted-foreground">
-              {S.auth.forgotAdminNote}
-            </p>
           </CardContent>
         </Card>
+        <div className="flex flex-col gap-2 px-6">
+          <FieldDescription className="text-center">{S.auth.defaultAdminNote}</FieldDescription>
+          <FieldDescription className="text-center">{S.auth.forgotAdminNote}</FieldDescription>
+        </div>
+        {/* The page's own preferences: the same ones Settings changes once signed in. */}
+        <div className="flex flex-wrap justify-center gap-2">
+          <Select
+            items={langOptions}
+            value={lang}
+            onValueChange={(value) => {
+              if (value !== null) setLang(value as LangPref);
+            }}
+          >
+            <SelectTrigger size="sm" aria-label={S.settings.language}>
+              <LanguagesIcon />
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {langOptions.map((option) => (
+                <SelectItem key={option.value} value={option.value}>
+                  {option.label}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+          <Select
+            items={themeOptions}
+            value={mode}
+            onValueChange={(value) => {
+              if (value !== null) setMode(value as ThemeMode);
+            }}
+          >
+            <SelectTrigger size="sm" aria-label={S.settings.colorMode}>
+              <SunMoonIcon />
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {themeOptions.map((option) => (
+                <SelectItem key={option.value} value={option.value}>
+                  {option.label}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
       </div>
       {/* Over the form, never instead of it: the link is one way in and the password form is the
           other, so the dialog explains and steps aside. */}
@@ -230,6 +250,6 @@ export function LoginPage() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
-    </div>
+    </main>
   );
 }
