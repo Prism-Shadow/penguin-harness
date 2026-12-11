@@ -1,26 +1,26 @@
 /**
  * The organization calendar: month / week / day views over every employee's events
- * (geometry in calendar-geom.ts), events coloured per employee from the categorical
- * palette, a legend that names each employee's cadence and doubles as the employee filter,
- * and one dialog for creating and editing an event — the scheduled-task dialog minus its
- * target fields, with the employee as a select. The grid is always on screen: a skeleton of
- * it while the first fetch is out, the empty grid with a one-line hint when the organization
- * has no events yet — dismissible, and repeated in the page's "?" so it stays reachable —
- * the grid plus an error strip when a refetch fails. A month cell shows a few chips and folds
- * the rest into a button that opens the whole day in a popover rather than the create dialog.
- * Past instances carry the outcome the scheduler recorded. The event dialog's Save (Create)
- * writes at once — it is live once a field changed and every required one is filled — and
- * reports back whatever the server has to say about the rota; deleting confirms first, and
- * closing the dialog with unsaved edits asks first.
+ * (geometry in calendar-geom.ts), each employee marked by one of the kit's chart hues, a
+ * legend of toggles that names each employee's cadence and doubles as the employee filter, and
+ * one editor for creating and editing an event — the scheduled-task form minus its target
+ * fields, with the employee as a select — in a Sheet, so the calendar stays in view beside it.
  *
- * An empty slot — a month cell, an hour row — is itself the control that creates there, and it
- * says so: a real button (CREATE_SLOT_CLASS) that takes the hover wash and spells out
- * 「新建日程」 while it is hovered or focused. The button is laid under the chips so an event
- * still opens its own event; its 「新建日程」 hint is lifted back above them, on a line of the
- * cell reserved for it, so a day that already has events still says what its empty space does.
+ * The page is the kit's PageHeader (the view Segmented and the one primary action), then a
+ * toolbar (a ButtonGroup of previous / today / next, the period, the employee Select), the
+ * legend, and the grid. The grid itself is layout on a Card; an event is a small secondary
+ * Button, a day's overflow a Popover holding an ItemGroup. The grid is always on screen: a
+ * skeleton of it while the first fetch is out, the empty grid with a one-line note when the
+ * organization has no events yet — dismissible, and repeated in the page's "?" so it stays
+ * reachable — the grid plus an error Alert when a refetch fails. Past instances carry the
+ * outcome the scheduler recorded. The editor's Save (Create) writes at once — it is live once
+ * a field changed and every required one is filled — and reports back whatever the server has
+ * to say about the rota; deleting confirms first in an AlertDialog, and closing the editor with
+ * unsaved edits asks first.
  *
- * Built on the kit: Segmented for the view, Select for the filter, Dialog and AlertDialog for the
- * event and its deletion, Popover for a day's overflow, Alert for the notes, DatePicker for times.
+ * An empty slot — a month cell, an hour row — is itself the control that creates there: a ghost
+ * Button laid under the event buttons, which names the time it would create at and spells out
+ * 「新建日程」 while it is hovered or focused. A month cell keeps its last line free for that
+ * hint, so a day that already has events still says what its empty space does.
  */
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 
@@ -43,20 +43,31 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
   AlertTitle,
+  Badge,
   Button,
+  ButtonGroup,
+  Card,
   DatePicker,
-  Dialog,
-  DialogContent,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
+  DescriptionList,
+  DescriptionListDetails,
+  DescriptionListItem,
+  DescriptionListTerm,
   Field,
   FieldDescription,
   FieldGroup,
   FieldLabel,
   Input,
+  Item,
+  ItemActions,
+  ItemContent,
+  ItemDescription,
+  ItemGroup,
+  ItemMedia,
+  ItemTitle,
   Popover,
   PopoverContent,
+  PopoverHeader,
+  PopoverTitle,
   PopoverTrigger,
   Segmented,
   SegmentedItem,
@@ -65,9 +76,16 @@ import {
   SelectItem,
   SelectTrigger,
   SelectValue,
+  Sheet,
+  SheetContent,
+  SheetDescription,
+  SheetFooter,
+  SheetHeader,
+  SheetTitle,
   Skeleton,
   Switch,
   Textarea,
+  Toggle,
   toast,
 } from "@prismshadow/penguin-kit";
 import {
@@ -89,7 +107,6 @@ import {
   apiErrorText,
   formatDateTime,
   useDocumentTitle,
-  employeeColor,
   useAuth,
   toastApiError,
   failureNode,
@@ -97,7 +114,7 @@ import {
 
 import { useCompany } from "./company-state";
 import { OrgPage, useOrg } from "./org-layout";
-import { ErrorLine, Hint, InfoFieldLabel } from "./shared";
+import { ErrorLine, Hint } from "./shared";
 import {
   cadenceOf,
   chipLanes,
@@ -138,62 +155,56 @@ const OUTCOME_ICON: Record<OrgCalendarOutcome, LucideIcon> = {
   error: CircleAlertIcon,
 };
 
+/**
+ * Each employee's mark, by chart order: the kit's five categorical chart hues, cycling past the
+ * fifth. The mark is a dot — on the event, in the legend, in a day's list — never a fill, and the
+ * employee's name is always beside it or in the event's hint, so identity never rests on hue alone.
+ */
+const EMPLOYEE_DOT = [
+  "bg-chart-1",
+  "bg-chart-2",
+  "bg-chart-3",
+  "bg-chart-4",
+  "bg-chart-5",
+] as const;
+
 /** The filter's value for "every employee" (a Select item needs a non-empty value). */
 const ALL = "*";
 
-/** The one-pixel grid lines of the month and time grids. */
+/** The one-pixel lines of the month and time grids. */
 const RULE = "border-border/60";
-/** The frame the month and time grids sit in: the kit's card surface, edge to edge inside. */
-const GRID_SURFACE =
-  "overflow-hidden rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10";
 
 /** Hour rows of the day and week columns (px per hour): a day is 24 × this tall. */
 const HOUR_PX = 44;
-/** The footprint of a chip in those columns: half an hour, the smallest slot a line of text fits at this row height. */
+/** The footprint of an event in those columns: half an hour, the smallest slot a line of text fits at this row height. */
 const CHIP_SLOT_MS = 30 * 60_000;
 /** The columns open scrolled to 06:00 and show sixteen hours; the night is reached by scrolling. */
 const VISIBLE_FROM_HOUR = 6;
 const VISIBLE_HOURS = 16;
-/** Chips shown per month cell before the rest fold into a count. */
+/** Events shown per month cell before the rest fold into a count. */
 const MONTH_CELL_CHIPS = 3;
 
 /**
  * The create control that fills an empty calendar slot — a month cell, an hour row of the week
- * and day columns. It is a real button, so it takes focus and the keyboard, and it lies *under*
- * the chips drawn in the same cell: a chip is a button too, and interactive content may not nest
- * inside a button.
- *
- * Resting it is invisible. Hovered or focused it wears the kit's hover wash with a hairline inset
- * ring, so the bare slot reads as a control on either theme. With nobody hired there is no event
- * to create, so the slot
- * is disabled and drops out of the pointer's way entirely — no tint, no tooltip, nothing to say.
- * Positioning is the call site's (`inset-0` for a month cell, `inset-x-0` plus a top/height for an
- * hour row), and so is where the hint sits inside it.
+ * and day columns: a ghost Button, so it takes focus, the keyboard and the kit's hover wash. It
+ * lies *under* the events drawn in the same cell (later in the DOM, so they paint above it
+ * without a layer of their own): an event is a button too, and a button may not nest inside a
+ * button. With nobody hired there is no event to create, so the slot is disabled.
+ * Positioning is the call site's.
  */
-const CREATE_SLOT_CLASS =
-  "group/slot absolute rounded-sm transition-colors duration-150 hover:bg-accent/70 hover:ring-1 hover:ring-inset hover:ring-border focus-visible:bg-accent/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring disabled:pointer-events-none";
+const CREATE_SLOT_CLASS = "group/slot absolute h-auto rounded-sm p-0";
 
 /**
- * What the slot under the pointer would do, spelled out inside it: a plus and 「新建日程」. It is
- * hidden until its own slot is hovered or focused — a chip covering part of the slot takes the
- * pointer itself, so the hint only ever answers for the bare part of a slot.
- *
- * It draws on a raised layer (z-10), above the chips its own slot lies under, because a slot
- * with events in it is exactly where the hint was needed and exactly where it used to be
- * covered. That it never intercepts a click is `pointer-events-none`, not the stacking order:
- * a click anywhere over the hint still reaches whatever is under it.
- *
- * The call site positions it — and so has to position it, since a layer only applies to a
- * positioned element — and says how it stays readable over what it now covers: a month cell
- * reserves its last line for it, an hour row centres it over the chips on a translucent
- * backdrop.
+ * What the slot under the pointer would do, spelled out inside it: a plus and 「新建日程」,
+ * shown while its own slot is hovered or focused. A month cell keeps its last line for it, below
+ * the events, so it is never covered there.
  */
 function CreateSlotHint({ className = "" }: { className?: string }) {
   return (
     <span
-      className={`pointer-events-none z-10 inline-flex items-center gap-1 text-xs leading-4 text-muted-foreground opacity-0 transition-opacity duration-150 group-hover/slot:opacity-100 group-focus-visible/slot:opacity-100 ${className}`}
+      className={`pointer-events-none inline-flex items-center gap-1 text-xs text-muted-foreground opacity-0 transition-opacity group-hover/slot:opacity-100 group-focus-visible/slot:opacity-100 ${className}`}
     >
-      <PlusIcon className="size-3" />
+      <PlusIcon />
       {S.company.calendar.create}
     </span>
   );
@@ -303,10 +314,11 @@ export function CalendarPage() {
 
   const employees = chart?.employees ?? [];
   const names = new Map(employees.map((e) => [e.agentId, e.name]));
-  /** Colour index by chart order, so an employee keeps its hue across days and views. */
+  /** An employee's dot, by chart order, so it keeps its hue across days and views. */
   const colorOf = (agentId: string) => {
     const i = employees.findIndex((e) => e.agentId === agentId);
-    return employeeColor(i === -1 ? employees.length : i);
+    const n = i === -1 ? employees.length : i;
+    return EMPLOYEE_DOT[n % EMPLOYEE_DOT.length]!;
   };
 
   const range = viewRange(anchor, view);
@@ -415,22 +427,11 @@ export function CalendarPage() {
 
   const todayKey = dayKey(now);
 
-  /**
-   * One event instance as a chip. Employee colour carries identity; the recorded outcome (on
-   * the one instance it belongs to) rides at the end as a toned glyph; a past instance fades,
-   * and a disabled or paused event is struck through so the chip says it will not fire.
-   *
-   * It opens its event and nothing else: wherever a chip is drawn, the cell's create button is
-   * a *sibling* laid under it rather than an ancestor, so the click never reaches the create
-   * form and no handler here has to stop it.
-   */
-  const chip = (i: EventInstance, opts: { block?: boolean; onOpen?: () => void } = {}) => {
-    const color = colorOf(i.event.agentId);
+  /** The words an event's hint and accessible name carry: time, title, employee, outcome, state. */
+  const eventSummary = (i: EventInstance) => {
     const outcome = i.outcome;
-    const label = i.event.title ?? i.event.name;
-    const inert = !i.event.enabled || i.event.paused;
-    const title = [
-      `${timeLabel(i.atMs)} · ${label}`,
+    return [
+      `${timeLabel(i.atMs)} · ${i.event.title ?? i.event.name}`,
       names.get(i.event.agentId) ?? i.event.agentId,
       outcome !== null
         ? (S.company.calendarOutcomes[outcome] ?? outcome)
@@ -442,30 +443,49 @@ export function CalendarPage() {
     ]
       .filter((p) => p !== null)
       .join(" · ");
-    const OutcomeIcon = outcome !== null ? OUTCOME_ICON[outcome] : null;
+  };
+
+  /** The recorded outcome as its mark, in its ink; nothing before an instance has one. */
+  const outcomeMark = (i: EventInstance) => {
+    if (i.outcome === null) return null;
+    const Mark = OUTCOME_ICON[i.outcome];
+    return <Mark aria-hidden className={`shrink-0 ${OUTCOME_INK[i.outcome]}`} />;
+  };
+
+  /**
+   * One event instance: a small secondary Button with the employee's dot, the time and the
+   * title, and the recorded outcome's mark at its end. A past instance without an outcome fades,
+   * and a disabled or paused event is struck through, so it says it will not fire. Its hint (and
+   * accessible name) says all of that in words.
+   *
+   * It opens its event and nothing else: wherever an event is drawn, the cell's create button is
+   * a *sibling* laid under it rather than an ancestor, so the click never reaches the create form.
+   */
+  const chip = (i: EventInstance, opts: { block?: boolean } = {}) => {
+    const label = i.event.title ?? i.event.name;
+    const inert = !i.event.enabled || i.event.paused;
+    const summary = eventSummary(i);
     return (
-      <Hint key={i.key} label={title}>
-        <button
-          type="button"
-          aria-label={title}
-          onClick={() => {
-            opts.onOpen?.();
-            openEdit(i.event);
-          }}
-          className={`flex min-w-0 items-center gap-1 rounded px-1 text-left text-xs leading-5 transition-opacity outline-none focus-visible:ring-2 focus-visible:ring-ring ${color.chip} ${
-            opts.block ? "h-full w-full" : "w-full"
-          } ${i.past && outcome === null ? "opacity-60" : ""} ${
-            inert ? "line-through decoration-1 opacity-60" : ""
+      <Hint key={i.key} label={summary}>
+        <Button
+          variant="secondary"
+          size="xs"
+          aria-label={summary}
+          onClick={() => openEdit(i.event)}
+          className={`w-full min-w-0 justify-start gap-1 px-1.5 font-normal ${
+            opts.block ? "h-full items-start py-0.5" : ""
+          } ${(i.past && i.outcome === null) || inert ? "opacity-60" : ""} ${
+            inert ? "line-through" : ""
           }`}
         >
-          <span className="shrink-0 font-mono tabular-nums">{timeLabel(i.atMs)}</span>
-          <span className="min-w-0 flex-1 truncate">{label}</span>
-          {outcome !== null && OutcomeIcon !== null && (
-            <span className={`inline-flex shrink-0 items-center ${OUTCOME_INK[outcome]}`}>
-              <OutcomeIcon aria-hidden className="size-3" />
-            </span>
-          )}
-        </button>
+          <span
+            aria-hidden
+            className={`size-1.5 shrink-0 rounded-full ${colorOf(i.event.agentId)}`}
+          />
+          <span className="shrink-0 tabular-nums">{timeLabel(i.atMs)}</span>
+          <span className="min-w-0 flex-1 truncate text-left">{label}</span>
+          {outcomeMark(i)}
+        </Button>
       </Hint>
     );
   };
@@ -480,7 +500,7 @@ export function CalendarPage() {
         ? `${dayKey(range.startMs)} – ${dayKey(range.endMs - 1)}`
         : `${dayKey(anchor)} ${S.company.calendar.weekdays[(new Date(anchor).getDay() + 6) % 7] ?? ""}`;
 
-  const toolbar = (
+  const actions = (
     <>
       <Segmented
         value={view}
@@ -492,19 +512,18 @@ export function CalendarPage() {
         <SegmentedItem value="day">{S.company.calendar.day}</SegmentedItem>
       </Segmented>
       <Button disabled={employees.length === 0} onClick={() => openCreate()}>
+        <PlusIcon />
         {S.company.calendar.create}
       </Button>
     </>
   );
 
   /**
-   * A month cell: the day number, up to three chips, the rest folded into a button that opens
-   * the whole day. Creating at 09:00 is the cell's own full-bleed button, laid under that
-   * content (CREATE_SLOT_CLASS) — the cell IS the control, but it cannot *contain* the chips,
-   * which are buttons themselves. The content above it is inert to the pointer so the create
-   * button keeps the whole cell, and each chip takes its pointer events back: a click on an
-   * event opens that event, and only the bare cell creates. The chips stop one line short of
-   * the bottom, which is the line the hint draws on, above them.
+   * A month cell: the day number, up to three events, the rest folded into a Popover that lists
+   * the whole day. Creating at 09:00 is the cell's own full-bleed ghost Button, laid under that
+   * content; the content above it lets the pointer through to it, and each event takes its
+   * pointer back, so only the bare cell creates. The events stop one line short of the bottom,
+   * which is the line the create hint draws on.
    */
   const monthCell = (day: GridDay) => {
     const list = byDay.get(day.key) ?? [];
@@ -521,40 +540,39 @@ export function CalendarPage() {
         }`}
       >
         <Hint label={createLabel}>
-          <button
-            type="button"
+          <Button
+            variant="ghost"
             aria-label={createLabel}
             disabled={employees.length === 0}
             onClick={() => openCreate(createMs)}
             className={`${CREATE_SLOT_CLASS} inset-0`}
           >
             <CreateSlotHint className="absolute inset-x-0 bottom-1 justify-center" />
-          </button>
+          </Button>
         </Hint>
-        {/* The last line of the cell belongs to the hint: the chips stop above it (pb-5), so
-            the hint has a line of its own to draw on however full the day is. */}
         <div className="pointer-events-none relative pb-5">
           <p className="mb-1 flex h-5 items-center">
             <span
+              aria-current={isToday ? "date" : undefined}
               className={`inline-flex h-5 min-w-5 items-center justify-center rounded-full px-1 text-xs tabular-nums ${
                 isToday
-                  ? "bg-primary font-semibold text-primary-foreground"
+                  ? "bg-primary font-medium text-primary-foreground"
                   : day.inMonth
-                    ? "text-foreground/80"
+                    ? "text-foreground"
                     : "text-muted-foreground"
               }`}
             >
               {new Date(day.dayStartMs).getDate()}
             </span>
           </p>
-          <div className="space-y-1">
+          <div className="flex flex-col gap-1">
             {shown.map((i) => (
-              <span key={i.key} className="pointer-events-auto block">
+              <div key={i.key} className="pointer-events-auto">
                 {chip(i)}
-              </span>
+              </div>
             ))}
             {list.length > shown.length && (
-              <span className="pointer-events-auto block">
+              <div className="pointer-events-auto">
                 <DayOverflow
                   hidden={list.length - shown.length}
                   dateLabel={`${day.key} ${weekday}`}
@@ -563,9 +581,48 @@ export function CalendarPage() {
                     setView("day");
                   }}
                 >
-                  {(close) => list.map((i) => chip(i, { onOpen: close }))}
+                  {(close) =>
+                    list.map((i) => {
+                      const Mark = i.outcome !== null ? OUTCOME_ICON[i.outcome] : null;
+                      const inert = !i.event.enabled || i.event.paused;
+                      return (
+                        <Item
+                          key={i.key}
+                          size="sm"
+                          // kit-native: an Item is the row; as a button it opens the event.
+                          render={<button type="button" />}
+                          aria-label={eventSummary(i)}
+                          onClick={() => {
+                            close();
+                            openEdit(i.event);
+                          }}
+                          className={inert || (i.past && i.outcome === null) ? "opacity-60" : ""}
+                        >
+                          <ItemMedia>
+                            <span
+                              aria-hidden
+                              className={`size-2 rounded-full ${colorOf(i.event.agentId)}`}
+                            />
+                          </ItemMedia>
+                          <ItemContent>
+                            <ItemTitle className={inert ? "line-through" : ""}>
+                              {i.event.title ?? i.event.name}
+                            </ItemTitle>
+                            <ItemDescription className="tabular-nums">
+                              {`${timeLabel(i.atMs)} · ${names.get(i.event.agentId) ?? i.event.agentId}`}
+                            </ItemDescription>
+                          </ItemContent>
+                          {Mark !== null && i.outcome !== null && (
+                            <ItemActions>
+                              <Mark aria-hidden className={OUTCOME_INK[i.outcome]} />
+                            </ItemActions>
+                          )}
+                        </Item>
+                      );
+                    })
+                  }
                 </DayOverflow>
-              </span>
+              </div>
             )}
           </div>
         </div>
@@ -574,11 +631,9 @@ export function CalendarPage() {
   };
 
   /**
-   * A day column of the week and day views: hour rows that create on click — each a real button
-   * that names the hour it would create at and spells out 「新建日程」 while it is under the
-   * pointer — and chips placed by time and packed into lanes. The chips are siblings drawn after
-   * the rows, so they take their own clicks; the hint rises back over them on its own layer,
-   * reading off a translucent backdrop rather than off a chip.
+   * A day column of the week and day views: hour rows that create on click — each a ghost
+   * Button naming the hour it would create at — then the events placed by time and packed into
+   * lanes, then today's now-line. Later in the DOM paints above, so neither needs a layer.
    */
   const timeColumn = (day: GridDay) => {
     const slots = chipLanes(byDay.get(day.key) ?? [], CHIP_SLOT_MS);
@@ -594,31 +649,19 @@ export function CalendarPage() {
           const createLabel = S.company.calendar.createAt(`${day.key} ${hourLabel(h)}`);
           return (
             <Hint key={h} label={createLabel}>
-              <button
-                type="button"
+              <Button
+                variant="ghost"
                 aria-label={createLabel}
                 disabled={employees.length === 0}
-                className={`${CREATE_SLOT_CLASS} inset-x-0 flex items-center justify-center border-t ${RULE}`}
+                className={`${CREATE_SLOT_CLASS} inset-x-0 border-t ${RULE}`}
                 style={{ top: h * HOUR_PX, height: HOUR_PX }}
                 onClick={() => openCreate(day.dayStartMs + h * 3_600_000)}
               >
-                {/* An hour row has no spare line to reserve, so the hint reads over the chips on
-                    a wash of the page behind it. */}
-                <CreateSlotHint className="relative rounded bg-background/85 px-1" />
-              </button>
+                <CreateSlotHint />
+              </Button>
             </Hint>
           );
         })}
-        {isToday && (
-          <div
-            aria-hidden
-            className="pointer-events-none absolute inset-x-0 z-10 flex items-center"
-            style={{ top: dayFraction(now) * HOUR_PX * 24 - 1 }}
-          >
-            <span className="-ml-1 size-2 rounded-full bg-primary" />
-            <span className="h-0.5 flex-1 bg-primary" />
-          </div>
-        )}
         {slots.map(({ item, lane, lanes }) => (
           <div
             key={item.key}
@@ -633,6 +676,16 @@ export function CalendarPage() {
             {chip(item, { block: true })}
           </div>
         ))}
+        {isToday && (
+          <div
+            aria-hidden
+            className="pointer-events-none absolute inset-x-0 flex items-center"
+            style={{ top: dayFraction(now) * HOUR_PX * 24 - 1 }}
+          >
+            <span className="-ml-1 size-2 rounded-full bg-primary" />
+            <span className="h-0.5 flex-1 bg-primary" />
+          </div>
+        )}
       </div>
     );
   };
@@ -642,9 +695,8 @@ export function CalendarPage() {
     const cols = days.length === 1 ? "grid-cols-[3rem_1fr]" : "grid-cols-[3rem_repeat(7,1fr)]";
     return (
       <div className="overflow-x-auto">
-        {/* The width floor sits on a wrapper: the card keeps its own `min-w-0`. */}
         <div className={days.length === 1 ? "" : "min-w-[52rem]"}>
-          <div className={GRID_SURFACE}>
+          <Card className="gap-0 py-0">
             <div
               className={`grid ${cols} border-b border-border text-xs font-medium text-muted-foreground`}
             >
@@ -655,8 +707,9 @@ export function CalendarPage() {
                 return (
                   <div
                     key={day.key}
+                    aria-current={isToday ? "date" : undefined}
                     className={`flex items-center gap-1.5 border-l ${RULE} px-2 py-1.5 ${
-                      isToday ? "font-semibold text-foreground" : ""
+                      isToday ? "text-foreground" : ""
                     }`}
                   >
                     {S.company.calendar.weekdays[(d.getDay() + 6) % 7]}
@@ -682,7 +735,7 @@ export function CalendarPage() {
                     // Centred on its hour line: half the label's 16px line box above it.
                     <span
                       key={h}
-                      className="absolute right-2 font-mono text-xs tabular-nums text-muted-foreground"
+                      className="absolute right-2 text-xs tabular-nums text-muted-foreground"
                       style={{ top: h * HOUR_PX - 8 }}
                     >
                       {h === 0 ? "" : hourLabel(h)}
@@ -692,7 +745,7 @@ export function CalendarPage() {
                 {days.map(timeColumn)}
               </div>
             </div>
-          </div>
+          </Card>
         </div>
       </div>
     );
@@ -702,7 +755,7 @@ export function CalendarPage() {
     view === "month" ? (
       <div className="overflow-x-auto">
         <div className="min-w-[44rem]">
-          <div className={GRID_SURFACE}>
+          <Card className="gap-0 py-0">
             <div className="grid grid-cols-7 border-b border-border text-xs font-medium text-muted-foreground">
               {S.company.calendar.weekdays.map((w) => (
                 <div key={w} className="px-2 py-1.5">
@@ -715,7 +768,7 @@ export function CalendarPage() {
                 {row.map(monthCell)}
               </div>
             ))}
-          </div>
+          </Card>
         </div>
       </div>
     ) : view === "week" ? (
@@ -737,62 +790,61 @@ export function CalendarPage() {
   ];
 
   return (
-    <OrgPage title={S.nav.org.calendar} info={S.company.calendar.info} actions={toolbar} wide>
-      {/* Navigation row: previous / today / next, the heading, and the employee filter. */}
-      <div className="mb-3 flex flex-wrap items-center gap-2">
-        <Hint label={S.company.calendar.prev}>
-          <Button
-            size="icon-sm"
-            variant="ghost"
-            aria-label={S.company.calendar.prev}
-            onClick={() => setAnchor((a) => shiftAnchor(a, view, -1))}
-          >
-            <ChevronLeftIcon />
-          </Button>
-        </Hint>
-        <Button size="sm" variant="outline" onClick={() => setAnchor(Date.now())}>
-          {S.company.calendar.today}
-        </Button>
-        <Hint label={S.company.calendar.next}>
-          <Button
-            size="icon-sm"
-            variant="ghost"
-            aria-label={S.company.calendar.next}
-            onClick={() => setAnchor((a) => shiftAnchor(a, view, 1))}
-          >
-            <ChevronRightIcon />
-          </Button>
-        </Hint>
-        <span className="text-sm font-semibold tabular-nums">{heading}</span>
-        <div className="ml-auto w-48 max-w-full">
-          <Select
-            items={filterItems}
-            value={employeeFilter === "" ? ALL : employeeFilter}
-            onValueChange={(v) => setEmployeeFilter(v === null || v === ALL ? "" : String(v))}
-          >
-            <SelectTrigger
-              size="sm"
-              className="w-full"
-              aria-label={S.company.calendar.filterEmployee}
+    <OrgPage title={S.nav.org.calendar} info={S.company.calendar.info} actions={actions} wide>
+      {/* The period's toolbar: previous / today / next as one control, the period, the filter. */}
+      <div className="mb-4 flex flex-wrap items-center gap-3">
+        <ButtonGroup>
+          <Hint label={S.company.calendar.prev}>
+            <Button
+              size="icon"
+              variant="outline"
+              aria-label={S.company.calendar.prev}
+              onClick={() => setAnchor((a) => shiftAnchor(a, view, -1))}
             >
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {filterItems.map((item) => (
-                <SelectItem key={item.value} value={item.value}>
-                  {item.label}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </div>
+              <ChevronLeftIcon />
+            </Button>
+          </Hint>
+          <Button variant="outline" onClick={() => setAnchor(Date.now())}>
+            {S.company.calendar.today}
+          </Button>
+          <Hint label={S.company.calendar.next}>
+            <Button
+              size="icon"
+              variant="outline"
+              aria-label={S.company.calendar.next}
+              onClick={() => setAnchor((a) => shiftAnchor(a, view, 1))}
+            >
+              <ChevronRightIcon />
+            </Button>
+          </Hint>
+        </ButtonGroup>
+        <h2 className="text-sm font-medium tabular-nums">{heading}</h2>
+        <Select
+          items={filterItems}
+          value={employeeFilter === "" ? ALL : employeeFilter}
+          onValueChange={(v) => setEmployeeFilter(v === null || v === ALL ? "" : String(v))}
+        >
+          <SelectTrigger
+            className="ml-auto w-48 max-w-full"
+            aria-label={S.company.calendar.filterEmployee}
+          >
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            {filterItems.map((item) => (
+              <SelectItem key={item.value} value={item.value}>
+                {item.label}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
       </div>
 
-      {/* Legend: one entry per employee in the chart's colour order, naming its cadence; a click
-          filters to it, and strikes through everyone it just switched off. The hint says what
-          the click does and lists every cadence, which the entry itself may cut. */}
+      {/* Legend: one Toggle per employee in the chart's order, naming its cadences; pressing one
+          filters to it (the others read struck through), pressing it again shows everyone. The
+          hint says what the press does and lists every cadence, which the entry may cut. */}
       {employees.length > 0 && (
-        <div className="mb-3 flex flex-wrap gap-1 text-xs">
+        <div className="mb-4 flex flex-wrap gap-1">
           {employees.map((e) => {
             const own = (events ?? []).filter((ev) => ev.agentId === e.agentId);
             const cadences = own.map(
@@ -810,46 +862,39 @@ export function CalendarPage() {
               <Hint
                 key={e.agentId}
                 label={
-                  <span className="block max-w-72">
-                    <span className="block">{action}</span>
-                    {cadences.length > 0 && (
-                      <span className="block opacity-80">{cadences.join(" · ")}</span>
-                    )}
+                  <span className="flex max-w-72 flex-col">
+                    <span>{action}</span>
+                    {cadences.length > 0 && <span>{cadences.join(" · ")}</span>}
                   </span>
                 }
               >
-                <button
-                  type="button"
-                  aria-pressed={active}
-                  onClick={() => setEmployeeFilter(active ? "" : e.agentId)}
-                  className={`inline-flex max-w-full items-center gap-1.5 rounded-md px-1.5 py-0.5 text-left outline-none transition-colors duration-150 hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring ${
-                    active ? "bg-accent" : struck ? "line-through" : ""
-                  }`}
+                <Toggle
+                  size="sm"
+                  pressed={active}
+                  onPressedChange={(on) => setEmployeeFilter(on ? e.agentId : "")}
+                  className={`max-w-full min-w-0 font-normal ${struck ? "text-muted-foreground line-through" : ""}`}
                 >
                   <span
-                    className={`size-2 shrink-0 rounded-full ${colorOf(e.agentId).dot} ${struck ? "opacity-40" : ""}`}
+                    aria-hidden
+                    className={`size-2 shrink-0 rounded-full ${colorOf(e.agentId)} ${struck ? "opacity-40" : ""}`}
                   />
-                  <span
-                    className={struck ? "text-muted-foreground" : "font-medium text-foreground"}
-                  >
-                    {e.name}
-                  </span>
-                  <span className="truncate text-muted-foreground">
+                  <span className={struck ? "" : "font-medium"}>{e.name}</span>
+                  <span className="min-w-0 truncate text-muted-foreground">
                     {cadences.length === 0
                       ? S.company.calendar.legendEmpty
                       : `${shown.join(" · ")}${rest > 0 ? ` +${rest}` : ""}`}
                   </span>
-                </button>
+                </Toggle>
               </Hint>
             );
           })}
         </div>
       )}
 
-      {error !== null && <ErrorLine className="mb-3" message={error} onRetry={() => void load()} />}
+      {error !== null && <ErrorLine className="mb-4" message={error} onRetry={() => void load()} />}
 
       {events !== null && events.length === 0 && invalidFiles.length === 0 && !hintDismissed && (
-        <Alert className="mb-3">
+        <Alert className="mb-4">
           <InfoIcon />
           <AlertDescription>{S.company.calendar.emptyHint}</AlertDescription>
           <AlertAction>
@@ -877,10 +922,13 @@ export function CalendarPage() {
           <CircleAlertIcon />
           <AlertTitle>{S.company.calendar.invalidFiles}</AlertTitle>
           <AlertDescription>
-            <ul className="mt-1 space-y-1 font-mono">
+            <ul className="flex flex-col gap-1">
               {invalidFiles.map((f) => (
                 <li key={`${f.agentId}/${f.name}`}>
-                  {f.agentId}/{f.name}: {f.error}
+                  <code>
+                    {f.agentId}/{f.name}
+                  </code>
+                  {`: ${f.error}`}
                 </li>
               ))}
             </ul>
@@ -888,7 +936,7 @@ export function CalendarPage() {
         </Alert>
       )}
 
-      {/* Create / edit dialog: the scheduled-task form minus its target, the employee as a select. */}
+      {/* The event editor: the scheduled-task form minus its target, beside the calendar. */}
       {opened !== null && (
         <CalendarEventDialog
           opening={opened}
@@ -927,11 +975,12 @@ export function CalendarPage() {
 }
 
 /**
- * The event dialog, mounted once per opening: its fields are a draft of the event it opened on
- * (a blank one at the clicked time, or the stored event). Save — Create for a new event — is
- * live once a field changed and every required one is filled, and writes at once; closing with
- * unsaved edits asks first, and nothing closes it while a write is in flight. Delete hands the
- * event to the page's own confirmation. Exported for test/company-dialogs-guard.test.ts.
+ * The event editor, in a Sheet beside the calendar, mounted once per opening: its fields are a
+ * draft of the event it opened on (a blank one at the clicked time, or the stored event). Save —
+ * Create for a new event — is live once a field changed and every required one is filled, and
+ * writes at once; closing with unsaved edits asks first, and nothing closes it while a write is
+ * in flight. Delete hands the event to the page's own AlertDialog (the one modal a sheet may
+ * open). Exported for test/company-dialogs-guard.test.ts.
  */
 export function CalendarEventDialog({
   opening,
@@ -967,75 +1016,87 @@ export function CalendarEventDialog({
   const requestClose = useGuardedClose(onClose, form.scope, { locked: busy });
   const ids = useId();
   const id = (part: string) => `${ids}-${part}`;
-  // Each required field is marked by its asterisk; Save waits until all are filled.
+  // Each required field is marked; Save waits until all are filled.
   const valid =
     draft.agentId !== "" &&
     draft.name.trim() !== "" &&
     draft.prompt.trim() !== "" &&
     draft.startAt !== "";
   const employeeItems = employees.map((e) => ({ value: e.agentId, label: e.name }));
-  const requiredMark = (
+  const required = (
     <span aria-hidden className="text-destructive">
       *
     </span>
   );
 
   return (
-    <Dialog
+    <Sheet
       open
       onOpenChange={(open) => {
         if (!open) requestClose();
       }}
     >
-      <DialogContent className="sm:max-w-lg">
-        <DialogHeader>
-          <DialogTitle>
+      <SheetContent className="sm:max-w-md">
+        <SheetHeader>
+          <SheetTitle>
             {draft.editing !== null
               ? S.company.calendar.editTitle(draft.name)
               : S.company.calendar.createTitle}
-          </DialogTitle>
-        </DialogHeader>
-        {event !== undefined && (
-          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
-            {event.nextFireAt !== undefined && (
-              <span>
-                {S.company.calendar.nextFire}{" "}
-                <span className="font-mono tabular-nums">{formatDateTime(event.nextFireAt)}</span>
-              </span>
-            )}
-            {event.lastFiredAt !== undefined && (
-              <span className="inline-flex flex-wrap items-center gap-1">
-                {S.company.calendar.lastFired}{" "}
-                <span className="font-mono tabular-nums">{formatDateTime(event.lastFiredAt)}</span>
-                {event.lastOutcome !== undefined && (
-                  <span className={OUTCOME_INK[event.lastOutcome]}>
-                    {S.company.calendarOutcomes[event.lastOutcome] ?? event.lastOutcome}
-                  </span>
+          </SheetTitle>
+          {event?.paused === true && (
+            <SheetDescription>
+              <Badge variant="warning">{S.company.calendar.pausedNote}</Badge>
+            </SheetDescription>
+          )}
+        </SheetHeader>
+        <div className="flex flex-col gap-6 overflow-y-auto px-4">
+          {event !== undefined && event.invalidReason !== undefined && (
+            <Alert variant="destructive">
+              <CircleAlertIcon />
+              <AlertDescription>{event.invalidReason}</AlertDescription>
+            </Alert>
+          )}
+          {event !== undefined &&
+            (event.nextFireAt !== undefined || event.lastFiredAt !== undefined) && (
+              <DescriptionList size="sm">
+                {event.nextFireAt !== undefined && (
+                  <DescriptionListItem>
+                    <DescriptionListTerm>{S.company.calendar.nextFire}</DescriptionListTerm>
+                    <DescriptionListDetails className="tabular-nums">
+                      {formatDateTime(event.nextFireAt)}
+                    </DescriptionListDetails>
+                  </DescriptionListItem>
                 )}
-                {event.lastOutcome === "fired" && (
-                  <Button
-                    variant="link"
-                    size="xs"
-                    className="h-auto px-0 text-xs"
-                    onClick={() => onOpenDesk(event.agentId)}
-                  >
-                    {S.company.openDesk}
-                  </Button>
+                {event.lastFiredAt !== undefined && (
+                  <DescriptionListItem>
+                    <DescriptionListTerm>{S.company.calendar.lastFired}</DescriptionListTerm>
+                    <DescriptionListDetails className="flex flex-wrap items-center gap-2 tabular-nums">
+                      {formatDateTime(event.lastFiredAt)}
+                      {event.lastOutcome !== undefined && (
+                        <span className={OUTCOME_INK[event.lastOutcome]}>
+                          {S.company.calendarOutcomes[event.lastOutcome] ?? event.lastOutcome}
+                        </span>
+                      )}
+                      {event.lastOutcome === "fired" && (
+                        <Button
+                          variant="link"
+                          size="xs"
+                          className="px-0"
+                          onClick={() => onOpenDesk(event.agentId)}
+                        >
+                          {S.company.openDesk}
+                        </Button>
+                      )}
+                    </DescriptionListDetails>
+                  </DescriptionListItem>
                 )}
-              </span>
+              </DescriptionList>
             )}
-            {event.paused && <span className="text-warning">{S.company.calendar.pausedNote}</span>}
-            {event.invalidReason !== undefined && (
-              <span className="text-destructive">{event.invalidReason}</span>
-            )}
-          </div>
-        )}
-        <FieldGroup className="gap-4">
-          <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+          <FieldGroup>
             <Field>
               <FieldLabel htmlFor={id("employee")}>
                 {S.company.calendar.employee}
-                {requiredMark}
+                {required}
               </FieldLabel>
               <Select
                 items={employeeItems}
@@ -1056,12 +1117,14 @@ export function CalendarEventDialog({
               </Select>
             </Field>
             <Field>
-              <InfoFieldLabel
-                label={S.company.calendar.name}
-                info={S.company.calendar.nameHint}
-                required
+              <FieldLabel
                 htmlFor={id("name")}
-              />
+                info={S.company.calendar.nameHint}
+                infoSubject={S.company.calendar.name}
+              >
+                {S.company.calendar.name}
+                {required}
+              </FieldLabel>
               <Input
                 id={id("name")}
                 required
@@ -1073,38 +1136,40 @@ export function CalendarEventDialog({
                 autoComplete="off"
               />
             </Field>
-          </div>
-          <Field>
-            <FieldLabel htmlFor={id("title")}>{S.common.name}</FieldLabel>
-            <Input
-              id={id("title")}
-              value={draft.title}
-              onChange={(e) => set({ title: e.target.value })}
-              autoComplete="off"
-            />
-          </Field>
-          <Field>
-            <InfoFieldLabel
-              label={S.company.calendar.prompt}
-              info={S.company.calendar.promptHint}
-              required
-              htmlFor={id("prompt")}
-            />
-            <Textarea
-              id={id("prompt")}
-              required
-              rows={4}
-              value={draft.prompt}
-              onChange={(e) => set({ prompt: e.target.value })}
-            />
-          </Field>
-          <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
             <Field>
-              <InfoFieldLabel
-                label={S.company.calendar.startAt}
-                info={S.company.calendar.staggerHint}
-                required
+              <FieldLabel htmlFor={id("title")}>{S.common.name}</FieldLabel>
+              <Input
+                id={id("title")}
+                value={draft.title}
+                onChange={(e) => set({ title: e.target.value })}
+                autoComplete="off"
               />
+            </Field>
+            <Field>
+              <FieldLabel
+                htmlFor={id("prompt")}
+                info={S.company.calendar.promptHint}
+                infoSubject={S.company.calendar.prompt}
+              >
+                {S.company.calendar.prompt}
+                {required}
+              </FieldLabel>
+              <Textarea
+                id={id("prompt")}
+                required
+                rows={4}
+                value={draft.prompt}
+                onChange={(e) => set({ prompt: e.target.value })}
+              />
+            </Field>
+            <Field>
+              <FieldLabel
+                info={S.company.calendar.staggerHint}
+                infoSubject={S.company.calendar.startAt}
+              >
+                {S.company.calendar.startAt}
+                {required}
+              </FieldLabel>
               <DatePicker
                 mode="datetime"
                 required
@@ -1139,7 +1204,7 @@ export function CalendarEventDialog({
                 className="w-full"
               />
             </Field>
-            <Field orientation="horizontal" className="self-end pb-1.5">
+            <Field orientation="horizontal">
               <Switch
                 id={id("enabled")}
                 checked={draft.enabled}
@@ -1149,13 +1214,13 @@ export function CalendarEventDialog({
                 {S.company.calendar.enabled}
               </FieldLabel>
             </Field>
-          </div>
-        </FieldGroup>
-        <DialogFooter className="flex-wrap">
+          </FieldGroup>
+        </div>
+        <SheetFooter className="flex-row flex-wrap justify-end">
           {draft.editing !== null && (
             <Button
               variant="destructive"
-              className="sm:mr-auto"
+              className="mr-auto"
               disabled={busy}
               onClick={() => {
                 if (draft.editing !== null) onDelete(draft.editing);
@@ -1170,18 +1235,17 @@ export function CalendarEventDialog({
           <Button disabled={busy || !form.dirty || !valid} onClick={() => void onSave(draft)}>
             {draft.editing !== null ? S.common.save : S.common.create}
           </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+        </SheetFooter>
+      </SheetContent>
+    </Sheet>
   );
 }
 
 /**
- * The chips a month cell could not fit, behind the count that stands for them: a button that
- * opens the day — every chip of it in time order, plus a link into the day view — in a kit
- * Popover (placement, outside click and Esc are its own). It sits over the cell's create button
- * rather than inside it, so reading "3 more" never opens the create dialog. A chip inside it
- * closes the panel before opening its event.
+ * The events a month cell could not fit, behind the count that stands for them: a ghost Button
+ * that opens the day in a Popover — every event of it in time order as an ItemGroup, and a link
+ * into the day view. It sits over the cell's create button rather than inside it, so reading
+ * "3 more" never opens the create form. An event in it closes the popover before opening.
  */
 function DayOverflow({
   hidden,
@@ -1189,12 +1253,12 @@ function DayOverflow({
   onOpenDay,
   children,
 }: {
-  /** How many chips the cell could not show — what the trigger counts. */
+  /** How many events the cell could not show — what the trigger counts. */
   hidden: number;
-  /** The day the panel heads with, as the day view names it ("2026-09-08 Tue"). */
+  /** The day the popover heads with, as the day view names it ("2026-09-08 Tue"). */
   dateLabel: string;
   onOpenDay: () => void;
-  /** The day's chips; `close` puts the panel away as one of them opens its event. */
+  /** The day's rows; `close` puts the popover away as one of them opens its event. */
   children: (close: () => void) => ReactNode;
 }) {
   const [open, setOpen] = useState(false);
@@ -1202,27 +1266,24 @@ function DayOverflow({
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger
-        aria-label={S.company.calendar.moreEventsExpand(hidden)}
         render={
-          <button
-            type="button"
-            className="block w-full rounded px-1 text-left text-xs text-muted-foreground outline-none transition-colors duration-150 hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+          <Button
+            variant="ghost"
+            size="xs"
+            aria-label={S.company.calendar.moreEventsExpand(hidden)}
+            className="w-full justify-start px-1.5 font-normal text-muted-foreground"
           />
         }
       >
         {S.company.calendar.moreEvents(hidden)}
       </PopoverTrigger>
-      <PopoverContent
-        align="start"
-        aria-label={dateLabel}
-        className="flex max-h-[70vh] w-60 flex-col gap-0 p-0"
-      >
-        <div className="flex items-center justify-between gap-2 border-b border-border px-2 py-1.5">
-          <span className="truncate text-xs font-medium tabular-nums">{dateLabel}</span>
+      <PopoverContent align="start" className="w-64">
+        <PopoverHeader className="flex-row items-center justify-between gap-2">
+          <PopoverTitle className="truncate tabular-nums">{dateLabel}</PopoverTitle>
           <Button
             variant="link"
             size="xs"
-            className="h-auto shrink-0 px-0 text-xs"
+            className="shrink-0 px-0"
             onClick={() => {
               close();
               onOpenDay();
@@ -1230,8 +1291,8 @@ function DayOverflow({
           >
             {S.company.calendar.openDay}
           </Button>
-        </div>
-        <div className="space-y-1 overflow-y-auto p-1">{children(close)}</div>
+        </PopoverHeader>
+        <ItemGroup className="max-h-[60vh] overflow-y-auto">{children(close)}</ItemGroup>
       </PopoverContent>
     </Popover>
   );
@@ -1243,7 +1304,7 @@ function CalendarSkeleton({ view }: { view: CalendarView }) {
     return (
       <div className="overflow-x-auto" aria-busy="true">
         <div className="min-w-[44rem]">
-          <div className={GRID_SURFACE}>
+          <Card className="gap-0 py-0">
             <div className="grid grid-cols-7 border-b border-border">
               {Array.from({ length: 7 }, (_, i) => (
                 <div key={i} className="px-2 py-2">
@@ -1256,27 +1317,27 @@ function CalendarSkeleton({ view }: { view: CalendarView }) {
                 {Array.from({ length: 7 }, (_, c) => (
                   <div
                     key={c}
-                    className={`min-h-24 space-y-1 border-r ${RULE} p-1.5 last:border-r-0`}
+                    className={`flex min-h-24 flex-col gap-1 border-r ${RULE} p-1.5 last:border-r-0`}
                   >
                     <Skeleton className="h-3 w-4" />
-                    {(r + c) % 3 === 0 && <Skeleton className="h-4 w-full" />}
+                    {(r + c) % 3 === 0 && <Skeleton className="h-5 w-full" />}
                   </div>
                 ))}
               </div>
             ))}
-          </div>
+          </Card>
         </div>
       </div>
     );
   }
   return (
-    <div className={GRID_SURFACE} aria-busy="true">
+    <Card className="gap-0 py-0" aria-busy="true">
       <div className="flex gap-4 border-b border-border px-14 py-2">
         {Array.from({ length: view === "week" ? 7 : 1 }, (_, i) => (
           <Skeleton key={i} className="h-3 w-12" />
         ))}
       </div>
-      <div className="space-y-px p-2" style={{ height: VISIBLE_HOURS * HOUR_PX }}>
+      <div className="flex flex-col p-2" style={{ height: VISIBLE_HOURS * HOUR_PX }}>
         {Array.from({ length: VISIBLE_HOURS }, (_, i) => (
           <div key={i} className="flex items-start gap-3" style={{ height: HOUR_PX }}>
             <Skeleton className="h-2.5 w-8" />
@@ -1284,6 +1345,6 @@ function CalendarSkeleton({ view }: { view: CalendarView }) {
           </div>
         ))}
       </div>
-    </div>
+    </Card>
   );
 }
