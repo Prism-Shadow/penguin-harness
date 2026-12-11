@@ -15,8 +15,10 @@
  * - Given a published market document naming bundled plugins and a package nothing lists, when a
  *   build fetches it and reads the hub, then the index names the selected plugins and the
  *   carousel's leads by id in the document's order without the unknown package, a selected
- *   plugin's summary carries its cover and the mark, and its screenshots reach its detail but not
- *   the list; a plugin it does not name carries none of them.
+ *   plugin's summary carries the mark and its opt-in screenshot cover but never the document's
+ *   legacy cover, and its screenshots reach its detail but not the list; a plugin it does not
+ *   name carries none of them. A screenshot cover that names none of the entry's screenshots
+ *   fails the build.
  * - Given a market document with a popularity block, when the hub is read, then each plugin it
  *   counts carries its install and weekly counts and the rest carry none, and the market says
  *   whether the counts are placeholders or live; given a block that does not read (a count that
@@ -33,7 +35,7 @@
  *   repository does not bundle, when the hub is read, then each of the latter lists once at its
  *   newest version, not bundled, with its row's words (its description standing in for a missing
  *   one-liner), category, contents, author and update day
- *   and the market document's cover, icon and screenshots, its repository as its source (a link
+ *   and the market document's icon and screenshots, its repository as its source (a link
  *   that is not a web link dropped), and the bundled one is not listed twice; given an index that
  *   cannot be read, then the bundled plugins list alone and the build log says so.
  * - Given a plugin whose Skill, hook package and Workbench carry dated versions, when the hub is
@@ -51,6 +53,8 @@
  *   then its score is the mean of their summaries, its std the sample std of the per-attempt
  *   composites, and its cost, time and tokens the sums of one run; when the attempts do not line
  *   up, the std is composed from each experiment's score_std instead.
+ * - When two boards name the same experiment and phase, each reads its own folder. A missing
+ *   experiment still fails the build when a preceding board holds one with that id.
  * - Given a value mixing two algorithms, when it is read, then the build fails.
  * - Given a waffle, when it is read, then tasks come in benchmark and task order with each
  *   entry's attempts per task, and a task an entry never ran is empty.
@@ -62,6 +66,9 @@
  *   value would show; a facet every item shares is not offered.
  * - Given a run's time or token count that rounds up to the next unit, when it is shown, then it
  *   is shown in that unit (1.0 h, not 60 min; 1.0M, not 1000K).
+ * - Given the Release-pinned library packages, when the hub reads them, then each links to its
+ *   source at the Release's tag: a toolkit to its folder in the repository, the Self-Evolution
+ *   Workbench, which is its repository's root, to the repository itself.
  */
 import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -69,7 +76,7 @@ import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { loadHub } from "../scripts/hub/hub.mjs";
+import { loadHub, publishedLibraryPackages } from "../scripts/hub/hub.mjs";
 import {
   fetchPublished,
   MARKET_DOCUMENT_URL,
@@ -294,8 +301,10 @@ const doc = (selected: string[], plugins: object = {}) => ({
 const MARKET = {
   ...doc(["@penguinharness/plain", "@penguinharness/ghost", "@penguinharness/toolkit"], {
     "@penguinharness/plain": {
+      // A cover the document still carries is ignored (backward compatibility).
       cover: { src: "plain/cover.webp", thumb: "plain/cover-640.webp", tone: "#112233" },
       screenshots: [{ src: "plain/shot-1.png", caption: "One", captionZh: "一" }],
+      coverShot: "plain/shot-1.png",
     },
     "@penguinharness/ghost": { cover: { src: "ghost/cover.webp" } },
   }),
@@ -404,10 +413,8 @@ describe("the hub readers", () => {
     const hub = load({ repo: repo(), pluginsDir: plugins(), published });
     expect(hub.index.market).toEqual({ hero: ["plain"], selected: ["plain", "toolkit"] });
     const plain = hub.index.plugins.find((p) => p.id === "plain")!;
-    expect(plain).toMatchObject({
-      selected: true,
-      cover: { src: "plain/cover.webp", thumb: "plain/cover-640.webp", tone: "#112233" },
-    });
+    expect(plain).toMatchObject({ selected: true, coverShot: { src: "plain/shot-1.png" } });
+    expect(plain).not.toHaveProperty("cover");
     expect(plain).not.toHaveProperty("screenshots");
     expect(hub.details.plugin["plain"]!.screenshots).toEqual([
       { src: "plain/shot-1.png", caption: "One", captionZh: "一" },
@@ -415,6 +422,7 @@ describe("the hub readers", () => {
     const photo = hub.details.plugin["photo"]!;
     expect(photo).not.toHaveProperty("selected");
     expect(photo).not.toHaveProperty("cover");
+    expect(photo).not.toHaveProperty("coverShot");
     expect(photo).not.toHaveProperty("screenshots");
   });
 
@@ -488,10 +496,18 @@ describe("the hub readers", () => {
 
     const escaping = market({
       ...MARKET,
-      plugins: { "@penguinharness/plain": { cover: { src: "../escape.webp" } } },
+      plugins: { "@penguinharness/plain": { icon: "../escape.png" } },
     });
     expect(() => readPublished({ env: { PENGUIN_MARKET_DOC: escaping }, cacheDir })).toThrow(
-      /market\.json has plugins\["@penguinharness\/plain"\]\.cover\.src that is not a picture path/,
+      /market\.json has plugins\["@penguinharness\/plain"\]\.icon that is not a picture path/,
+    );
+
+    const strayCover = market({
+      ...MARKET,
+      plugins: { "@penguinharness/plain": { coverShot: "plain/elsewhere.png" } },
+    });
+    expect(() => readPublished({ env: { PENGUIN_MARKET_DOC: strayCover }, cacheDir })).toThrow(
+      /market\.json has plugins\["@penguinharness\/plain"\]\.coverShot that names none of its screenshots/,
     );
   });
 
@@ -544,7 +560,6 @@ describe("the hub readers", () => {
       contents: ["workbenches"],
       updated: "2025-11-17",
       selected: true,
-      cover: { src: "acme__slides/cover.webp" },
       marketIcon: "acme__slides/icon.png",
       skillCount: 0,
     });
@@ -752,6 +767,36 @@ describe("the hub readers", () => {
     ]);
   });
 
+  it("reads a shared experiment id from each leaderboard's own folder", () => {
+    const values = "  - { experiment_id: exp-1, phase: test }\n";
+    const source = repo({
+      ...board(values),
+      ...board(values, "board-b"),
+      ...experiment(
+        "experiments/board-b",
+        "exp-1",
+        "toolkit",
+        [{ t1: 10 }, { t1: 20 }, { t1: 30 }],
+        20,
+        1,
+      ),
+    });
+    const boards = load({ repo: source, pluginsDir: tree({}) }).details.leaderboard;
+    expect(boards["board-a"]!.entries[0]!.value).toBe(80);
+    const second = boards["board-b"]!;
+    expect(second.entries[0]!.value).toBe(20);
+    expect(second.entries[0]!.parts[0]!.url).toMatch(/\/experiments\/board-b\/exp-1$/);
+    expect(second.waffle.rows[0]!.scores).toEqual([[10, 20, 30]]);
+  });
+
+  it("rejects an experiment reference that exists only on another leaderboard", () => {
+    const values = "  - { experiment_id: exp-1, phase: test }\n";
+    const source = repo({ ...board(values), ...board(values, "board-b") });
+    expect(() => load({ repo: source, pluginsDir: tree({}) })).toThrow(
+      /board-b.*experiment "exp-1" not found/,
+    );
+  });
+
   it("composes the std from each experiment's score_std when the attempts do not line up", () => {
     const uneven = repo({
       ...experiment("experiments/board-a", "exp-4", "toolkit", [{ t1: 10 }, { t1: 30 }], 20, 1, 6),
@@ -878,4 +923,16 @@ it("publishes the same evaluation reference for ACE, APE, AWM and OPRO", () => {
   });
   expect(references[0]).toBeTruthy();
   expect(new Set(references).size).toBe(1);
+});
+
+it("links each Release-pinned plugin to its source at the Release's tag", () => {
+  const catalog = createRequire(import.meta.url);
+  const sourceOf = (name: string) => {
+    const dir = dirname(catalog.resolve(`@penguinharness/${name}/package.json`));
+    return publishedLibraryPackages().find((pkg) => pkg.dir === dir)?.sourceUrl;
+  };
+  const tagged = /^https:\/\/github\.com\/[^/]+\/[^/]+\/tree\/[^/]+(\/[^/]+)*$/;
+  for (const { sourceUrl } of publishedLibraryPackages()) expect(sourceUrl).toMatch(tagged);
+  expect(sourceOf("ace-rsi-toolkit")).toMatch(/\/tree\/[^/]+\/plugins\/ace-rsi-toolkit$/);
+  expect(sourceOf("rsi-workbench")).toMatch(/\/penguin-harness-rsi-platform\/tree\/[^/]+$/);
 });

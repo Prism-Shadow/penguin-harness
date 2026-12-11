@@ -22,12 +22,15 @@ export {
   formatRelativeShort,
   isOpenPageDrag,
   isTabShown,
+  navigate,
   openPanel,
   requestSettings,
+  subscribeUserEvents,
   toastApiError,
   toneDot,
   toneInk,
   toneSurface,
+  useFormatMoney,
 } from "./bridge";
 export type {
   ApiErrorClass,
@@ -36,6 +39,7 @@ export type {
   DockPosition,
   FailureContext,
   Tone,
+  UserChannelEvent,
 } from "./bridge";
 export { defineStrings, webLocale } from "./strings";
 export type { WebLocale } from "./strings";

@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, it, expect, vi } from "vitest";
 import type { CliCommandCode, CliCommandProgram } from "@prismshadow/penguin-core/cli";
 import { parseManifest } from "@prismshadow/penguin-core/kernel";
 import type { ModuleDef } from "@prismshadow/penguin-core/kernel";
-import { PluginHost } from "../src/plugin/host.js";
+import { PluginHost } from "@prismshadow/penguin-library-plugin/host";
 import {
   apiClient,
   createTestApp,

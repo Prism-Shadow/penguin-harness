@@ -23,6 +23,11 @@
  * and runs its CLI, and only an install on a machine fails. So is the main window's preload, a
  * bundle nothing imports either: an app without it starts, and its Windows and Linux windows
  * have no button to minimize, maximize or close them.
+ *
+ * And every built-in plugin's workbench folders arrive whole: electron-builder's own exclusions
+ * (every `*.d.ts` among them) apply to the plugin prefix it packs, and a workbench missing a file
+ * it reads at run time — a data archive, a bundled library, a declaration it compiles against —
+ * fails to load or loads without it, with nothing in the build failing.
  */
 import fs from "node:fs";
 import path from "node:path";
@@ -33,14 +38,6 @@ import { libraryParts } from "@prismshadow/penguin-core";
 const pkgDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const { FAR_SIDE_SCRIPTS } = await import(
   pathToFileURL(path.resolve(pkgDir, "..", "..", "scripts", "far-side-scripts.mjs")).href
-);
-// The market covers ride beside the server bundle too, and nothing imports them either: an app
-// without them starts, and its plugin market draws generated covers until a fetch succeeds.
-const { MARKET_COVERS_NAME, marketCoverFiles } = await import(
-  pathToFileURL(path.resolve(pkgDir, "..", "..", "scripts", "market-covers.mjs")).href
-);
-const coverFiles = marketCoverFiles(path.resolve(pkgDir, "..", "..")).map(
-  (rel) => `dist/${MARKET_COVERS_NAME}/${rel}`,
 );
 const outDir = path.join(pkgDir, "out");
 const ownPkg = JSON.parse(fs.readFileSync(path.join(pkgDir, "package.json"), "utf8"));
@@ -102,7 +99,53 @@ if (compilerFiles.length === 0) {
   process.exit(1);
 }
 
+/** Every file under each staged built-in plugin's `workbenches/`, by its path below the prefix. */
+function workbenchFiles(prefix) {
+  const modules = path.join(prefix, "node_modules");
+  const packages = [];
+  for (const entry of fs.existsSync(modules) ? fs.readdirSync(modules) : []) {
+    if (!entry.startsWith("@")) {
+      packages.push(entry);
+      continue;
+    }
+    for (const name of fs.readdirSync(path.join(modules, entry))) packages.push(`${entry}/${name}`);
+  }
+  const files = [];
+  for (const name of packages) {
+    const root = path.join(modules, name, "workbenches");
+    if (!fs.existsSync(root)) continue;
+    for (const entry of fs.readdirSync(root, { recursive: true, withFileTypes: true })) {
+      if (!entry.isFile()) continue;
+      const abs = path.join(entry.parentPath, entry.name);
+      files.push(
+        `node_modules/${name}/${path.relative(path.join(modules, name), abs).split(path.sep).join("/")}`,
+      );
+    }
+  }
+  return files.sort();
+}
+const stagedWorkbenchFiles = workbenchFiles(path.join(pkgDir, "plugins"));
+const { desktopPackTargets } = await import(
+  pathToFileURL(path.resolve(pkgDir, "..", "..", "scripts", "ripgrep-payload.mjs")).href
+);
+const verifyArgv = process.argv.slice(2);
+const reqTargetsIdx = verifyArgv.indexOf("--require-targets");
+const requiredTargets =
+  reqTargetsIdx !== -1
+    ? (verifyArgv[reqTargetsIdx + 1] ?? "")
+        .split(",")
+        .map((s) => s.trim())
+        .filter(Boolean)
+    : verifyArgv.includes("--desktop-pack")
+      ? desktopPackTargets(process.platform)
+      : verifyArgv.includes("--host-pack")
+        ? // `electron-builder --dir` without an arch flag (CI's runtime job) packs this host's
+          // architecture only, even on macOS where a release packs both.
+          [`${process.platform}-${process.arch}`]
+        : [];
+
 const problems = [];
+const verifiedTargets = new Set();
 let ran = 0;
 
 const dirs = appDirs();
@@ -139,16 +182,28 @@ for (const app of dirs) {
     "bin/penguin",
     "bin/penguin.cmd",
     "dist/penguin.js",
+    // `penguin plugin build`'s generator, beside the CLI that runs it (tsup.config.ts): without
+    // it the app builds no plugin package, and nothing else fails.
+    "dist/penguin-kit.js",
     "dist/server.js",
     // The main window's preload, a bundle of its own (tsup.config.ts): without it Windows and
     // Linux windows have no minimize, maximize or close button at all.
     "dist/preload.cjs",
     ...FAR_SIDE_SCRIPTS.map(({ name }) => `dist/${name}`),
-    ...coverFiles,
     "dist/install-image.gz",
     "web-dist/index.html",
     ...pluginFiles,
     ...compilerFiles,
+    // The Node declarations workbench code is checked with: `*.d.ts` that travel as extra
+    // resources like the compiler's libraries. Without them the manifest alone is left and
+    // every workbench fails to load with TS2688.
+    "dist/node_modules/@types/node/package.json",
+    "dist/node_modules/@types/node/index.d.ts",
+    "dist/node_modules/undici-types/package.json",
+    "dist/node_modules/undici-types/index.d.ts",
+    "dist/node_modules/@vscode/ripgrep/package.json",
+    "dist/node_modules/@vscode/ripgrep/LICENSE",
+    "dist/node_modules/@vscode/ripgrep/LICENSE-RIPGREP-MIT",
   ]) {
     const file = path.join(app, ...rel.split("/"));
     if (!fs.existsSync(file)) {
@@ -162,6 +217,96 @@ for (const app of dirs) {
       if ((fs.statSync(file).mode & 0o111) === 0)
         problems.push(`${app}: ${rel} is not executable.`);
     }
+  }
+
+  // Verify the packed app's target-specific ripgrep binary, execute bit, CPU architecture, and
+  // both licenses (electron-builder names macOS out/mac for x64 and out/mac-arm64 for arm64).
+  {
+    const relFromOut = path.relative(outDir, app).split(path.sep)[0] ?? "";
+    let targetPlatform = process.platform;
+    let targetArch = process.arch;
+    if (relFromOut === "mac") {
+      targetPlatform = "darwin";
+      targetArch = "x64";
+    } else if (relFromOut === "mac-arm64") {
+      targetPlatform = "darwin";
+      targetArch = "arm64";
+    } else if (relFromOut.startsWith("linux-")) {
+      targetPlatform = "linux";
+      targetArch = relFromOut.includes("arm64") ? "arm64" : "x64";
+    } else if (relFromOut.startsWith("win-")) {
+      targetPlatform = "win32";
+      targetArch = relFromOut.includes("arm64") ? "arm64" : "x64";
+    }
+    const targetName = `${targetPlatform}-${targetArch}`;
+    const rgBinName = targetPlatform === "win32" ? "rg.exe" : "rg";
+    const rgPkgRel = `dist/node_modules/@vscode/ripgrep-${targetName}`;
+    for (const sub of ["package.json", "LICENSE", "LICENSE-RIPGREP-MIT", `bin/${rgBinName}`]) {
+      const f = path.join(app, ...rgPkgRel.split("/"), ...sub.split("/"));
+      if (!fs.existsSync(f)) {
+        problems.push(`${app}: ${rgPkgRel}/${sub} is missing from the packed app.`);
+      }
+    }
+    const rgBin = path.join(app, ...rgPkgRel.split("/"), "bin", rgBinName);
+    if (fs.existsSync(rgBin)) {
+      if (targetPlatform !== "win32" && (fs.statSync(rgBin).mode & 0o111) === 0) {
+        problems.push(`${app}: ${rgPkgRel}/bin/${rgBinName} is not executable.`);
+      }
+      const bytes = fs.readFileSync(rgBin);
+      const head = bytes.subarray(0, 64);
+      if (targetPlatform === "darwin") {
+        const magic = head.length >= 4 ? head.readUInt32LE(0) : 0;
+        const cpuType = head.length >= 8 ? head.readUInt32LE(4) : 0;
+        const wantCpu = targetArch === "arm64" ? 0x0100000c : 0x01000007;
+        if (magic !== 0xfeedfacf || cpuType !== wantCpu) {
+          problems.push(
+            `${app}: ${rgPkgRel}/bin/rg is not a 64-bit Mach-O for ${targetArch} (magic=0x${magic.toString(16)}, cpu=0x${cpuType.toString(16)}).`,
+          );
+        }
+      } else if (targetPlatform === "linux") {
+        const isElf =
+          head.length >= 20 &&
+          head[0] === 0x7f &&
+          head[1] === 0x45 &&
+          head[2] === 0x4c &&
+          head[3] === 0x46;
+        const eMachine = isElf ? head.readUInt16LE(18) : 0;
+        const wantMachine = targetArch === "arm64" ? 183 : 62;
+        if (!isElf || eMachine !== wantMachine) {
+          problems.push(
+            `${app}: ${rgPkgRel}/bin/rg is not a Linux ELF for ${targetArch} (e_machine=${eMachine}).`,
+          );
+        }
+      } else if (targetPlatform === "win32") {
+        const isMz = bytes.length >= 0x40 && bytes[0] === 0x4d && bytes[1] === 0x5a;
+        const peOffset = isMz ? bytes.readUInt32LE(0x3c) : 0;
+        const hasPeSig =
+          isMz &&
+          peOffset > 0 &&
+          peOffset + 6 <= bytes.length &&
+          bytes[peOffset] === 0x50 &&
+          bytes[peOffset + 1] === 0x45 &&
+          bytes[peOffset + 2] === 0 &&
+          bytes[peOffset + 3] === 0;
+        const coffMachine = hasPeSig ? bytes.readUInt16LE(peOffset + 4) : 0;
+        const wantMachine = targetArch === "arm64" ? 0xaa64 : 0x8664;
+        if (!hasPeSig || coffMachine !== wantMachine) {
+          problems.push(
+            `${app}: ${rgPkgRel}/bin/rg.exe is not a Windows PE executable for ${targetArch} (machine=0x${coffMachine.toString(16)}).`,
+          );
+        }
+      }
+    }
+    verifiedTargets.add(targetName);
+  }
+
+  const missingWorkbenchFiles = stagedWorkbenchFiles.filter(
+    (rel) => !fs.existsSync(path.join(app, "plugins", ...rel.split("/"))),
+  );
+  if (missingWorkbenchFiles.length > 0) {
+    problems.push(
+      `${app}: ${missingWorkbenchFiles.length} built-in workbench file(s) are missing from the packed app, e.g. plugins/${missingWorkbenchFiles.slice(0, 3).join(", plugins/")}.`,
+    );
   }
 
   let packedVersion = null;
@@ -221,6 +366,14 @@ for (const app of dirs) {
     { stdio: "inherit" },
   );
   if (gitSmoke.status !== 0) problems.push(`${app}: native Git failed to save and read a version.`);
+}
+
+for (const reqTarget of requiredTargets) {
+  if (!verifiedTargets.has(reqTarget)) {
+    problems.push(
+      `expected a packed app tree for ${reqTarget}, found [${[...verifiedTargets].join(", ")}].`,
+    );
+  }
 }
 
 if (ran === 0 && problems.length === 0) {

@@ -11,7 +11,7 @@
  * `checking`, which would drop the download context and every later progress tick with it.
  */
 import { describe, expect, it } from "vitest";
-import type { DesktopUpdateStatus } from "@prismshadow/penguin-server/api";
+import type { DesktopUpdateStatus } from "@prismshadow/penguin-library-setting/types";
 import {
   initialUpdateStatus,
   nextUpdateStatus,

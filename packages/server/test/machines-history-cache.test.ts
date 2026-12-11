@@ -65,16 +65,19 @@ import type {
   HistoryRecords,
   MessagesResponse,
 } from "../src/api/types.js";
-import { committedWindow } from "../src/machines/offline-history.js";
-import { serializeWindow } from "../src/services/history-stream.js";
-import { machineHistory } from "../src/machines/history-routes.js";
-import type { HistoryCaller, MachineHistory } from "../src/machines/history-routes.js";
-import type { HistorySync } from "../src/machines/history-sync.js";
-import { MachineSockets } from "../src/machines/machine-sockets.js";
-import { machinesProxy } from "../src/machines/proxy.js";
-import { TraceCache, dirNameOf } from "../src/machines/trace-cache.js";
-import { FRAME_TEXT_BUDGET } from "../src/socket/line-frames.js";
-import { attachTerminalWebSocket } from "../src/terminal/ws.js";
+import { committedWindow } from "@prismshadow/penguin-library-machine/offline-history";
+import { serializeWindow } from "@prismshadow/penguin-library-trace/history-stream";
+import { machineHistory } from "@prismshadow/penguin-library-machine/history-routes";
+import type {
+  HistoryCaller,
+  MachineHistory,
+} from "@prismshadow/penguin-library-machine/history-routes";
+import type { HistorySync } from "@prismshadow/penguin-library-machine/history-sync";
+import { MachineSockets } from "@prismshadow/penguin-library-machine/machine-sockets";
+import { machinesProxy } from "@prismshadow/penguin-library-machine/proxy";
+import { TraceCache, dirNameOf } from "@prismshadow/penguin-library-machine/trace-cache";
+import { FRAME_TEXT_BUDGET } from "@prismshadow/penguin-library-http/socket-line-frames";
+import { attachTerminalWebSocket } from "@prismshadow/penguin-library-terminal/ws";
 import { eventReader, windowRecords } from "./fixtures/history-stream.js";
 import { appApi, fakeMachinesNode } from "./fixtures/machines.js";
 import type { StreamEvent } from "./fixtures/history-stream.js";

@@ -14,6 +14,9 @@
  *   POST   /tabs/:tab/activate         focus a tab (the user) or switch to it (the agent)
  *   DELETE /tabs/:tab                  close a tab
  *   POST   /tabs/:tab/navigate|scan|exec|click|type|screenshot|cdp   the agent's actions
+ *   POST   /tabs/:tab/viewport         the page size: {width, height, scale?} fixes it, {fit: true}
+ *                                      fits the panel again, {} reads it (viewport.ts); the
+ *                                      user's from the panel, or an agent's
  *   GET    /import/sources             system browser profiles that can be imported, and the
  *                                      caller's connected Chrome extension (built-in)
  *   POST   /import                     import cookies and / or history from one (built-in); through
@@ -54,6 +57,7 @@ import type {
   BuiltinBrowserSettings,
   BuiltinBrowserStatus,
   BuiltinBrowserTab,
+  BuiltinBrowserViewportResult,
 } from "@prismshadow/penguin-server/api";
 import {
   HttpError,
@@ -70,6 +74,8 @@ import { isPenguinExtensionOrigin } from "./extension-origin.js";
 import type { ExtensionPairing } from "./extension-pairing.js";
 import { BrowserUnavailableError } from "./service.js";
 import type { Actor, BuiltinBrowser } from "./service.js";
+import { SCALE_MAX, SCALE_MIN, VIEWPORT_MAX, VIEWPORT_MIN } from "./viewport.js";
+import type { ViewportRequest } from "./viewport.js";
 
 type Body = Record<string, unknown>;
 
@@ -128,6 +134,34 @@ function optNumber(body: Body, key: string): number | undefined {
   return value;
 }
 
+/**
+ * A resize's body: `{width, height, scale?}` fixes the page size, `{fit: true}` fits the panel
+ * again, and neither only reads what the page reports.
+ */
+function viewportRequest(body: Body): ViewportRequest {
+  const width = optInt(body, "width", VIEWPORT_MIN, VIEWPORT_MAX);
+  const height = optInt(body, "height", VIEWPORT_MIN, VIEWPORT_MAX);
+  const scale = optNumber(body, "scale");
+  const fit = optBool(body, "fit") === true;
+  if (scale !== undefined && (scale < SCALE_MIN || scale > SCALE_MAX)) {
+    throw badRequest(`scale must be a device pixel ratio from ${SCALE_MIN} to ${SCALE_MAX}.`);
+  }
+  if (fit) {
+    if (width !== undefined || height !== undefined || scale !== undefined) {
+      throw badRequest("fit takes no width, height or scale.");
+    }
+    return { kind: "fit" };
+  }
+  if (width === undefined && height === undefined) {
+    if (scale !== undefined) throw badRequest("scale goes with a width and a height.");
+    return { kind: "read" };
+  }
+  if (width === undefined || height === undefined) {
+    throw badRequest("A page size takes both width and height.");
+  }
+  return { kind: "fixed", width, height, ...(scale !== undefined ? { scale } : {}) };
+}
+
 /** The session an Agent's CLI names (PENGUIN_SESSION_ID), so the window can follow its work. */
 function sessionIdOf(body: Body): string | undefined {
   const id = optString(body, "sessionId");
@@ -159,6 +193,12 @@ export interface BrowserRouteDeps {
   pairing?: ExtensionPairing;
   /** Whether the forwarded headers name the public origin (config.trustProxy). */
   trustProxy?: boolean;
+  /**
+   * The machine of the Project that holds `sessionId` — only `machineId` asked when it is given —
+   * or null when none does: a conversation on a machine, whose pages this server holds (the
+   * machine relay), is the machine's to vouch for.
+   */
+  sessionMachine?(projectId: string, sessionId: string, machineId?: string): Promise<string | null>;
 }
 
 const adminRequired = () =>
@@ -196,6 +236,39 @@ export function builtinBrowserRoutes(
     }
     return actor;
   };
+  /**
+   * A person's call about a conversation on a machine: the machine, when the call names one or
+   * names a Session this server does not hold; null when no machine of the Project holds it;
+   * undefined for any other call (this server's own Sessions, drafts, the agents' token).
+   */
+  const machineOfCall = async (
+    c: Context<AppEnv>,
+    sessionId: string | undefined,
+    projectId: string | undefined,
+    named: string | undefined,
+  ): Promise<string | null | undefined> => {
+    if (c.var.sessionVia === "token" || sessionId === undefined) return undefined;
+    const lookup = deps.sessionMachine;
+    if (named === undefined) {
+      const resources = deps.resourceAccess;
+      if (resources === undefined || lookup === undefined || projectId === undefined) {
+        return undefined;
+      }
+      if (resources.sessions.findById(sessionId) !== null) return undefined;
+      if (draftProject(sessionId) !== undefined) return undefined;
+    }
+    // Machines are for this server's admins: a member's unknown Session stays this server's 404.
+    if (!c.var.user.isAdmin) {
+      if (named === undefined) return undefined;
+      throw adminRequired();
+    }
+    if (lookup === undefined || projectId === undefined) return null;
+    // Being an admin is not access to every Project: the Project must be the caller's, owned or
+    // granted, as for this server's own Sessions — before any machine is asked about it.
+    deps.resourceAccess?.access.requireProjectAccess(c.var.user.userId, projectId);
+    return lookup(projectId, sessionId, named);
+  };
+  const sessionNotFound = () => new HttpError(404, "session_not_found", "Session is unavailable.");
   const queryActor = (c: Context<AppEnv>) => actorOf(c, sessionIdQuery(c));
   const bodyActor = (c: Context<AppEnv>, body: Body) =>
     actorOf(c, sessionIdOf(body) ?? sessionIdQuery(c));
@@ -326,6 +399,26 @@ export function builtinBrowserRoutes(
     const activate = optBool(body, "activate");
     const sessionId = sessionIdOf(body);
     const projectId = c.var.sessionVia === "token" ? undefined : optString(body, "projectId");
+    const machineId = await machineOfCall(
+      c,
+      sessionId,
+      projectId,
+      c.var.sessionVia === "token" ? undefined : optString(body, "machineId"),
+    );
+    if (machineId === null) throw sessionNotFound();
+    if (machineId !== undefined) {
+      // A conversation on a machine (its panel, a link in it): the page is held here for that
+      // machine's Session, which the machine vouched for rather than this server's index.
+      const actor = { userId: c.var.user.userId, isAdmin: c.var.user.isAdmin };
+      const tab = await browser.openTab(actor, {
+        ...(url !== undefined ? { url } : {}),
+        ...(activate !== undefined ? { activate } : {}),
+        sessionId,
+        projectId,
+        machineId,
+      });
+      return c.json({ tab } satisfies { tab: BuiltinBrowserTab });
+    }
     const actor = bodyActor(c, body);
     if (projectId !== undefined && management) {
       management.access.requireProjectAccess(actor.userId, projectId);
@@ -351,15 +444,22 @@ export function builtinBrowserRoutes(
     const body = await jsonBody(c);
     const fromSessionId = requiredString(body, "fromSessionId").slice(0, 200);
     const sessionId = requiredString(body, "sessionId").slice(0, 200);
-    const actor = actorOf(c, sessionId);
     if (management) {
       const target = management.sessions.findById(sessionId);
       const sourceProject =
         management.sessions.findById(fromSessionId)?.projectId ?? draftProject(fromSessionId);
-      if (!target || target.projectId !== sourceProject)
-        throw new HttpError(404, "session_not_found", "Session is unavailable.");
+      if (target === null && sourceProject !== undefined) {
+        // A draft whose first send created its Session on a machine: the pages stay here, held
+        // for that machine's Session once a machine of the draft's Project vouches for it.
+        const machineId = await machineOfCall(c, sessionId, sourceProject, undefined);
+        if (machineId === null || machineId === undefined) throw sessionNotFound();
+        const own = { userId: c.var.user.userId, isAdmin: c.var.user.isAdmin };
+        browser.adoptSession(own, fromSessionId, sessionId, machineId);
+        return c.body(null, 204);
+      }
+      if (!target || target.projectId !== sourceProject) throw sessionNotFound();
     }
-    browser.adoptSession(actor, fromSessionId, sessionId);
+    browser.adoptSession(actorOf(c, sessionId), fromSessionId, sessionId);
     return c.body(null, 204);
   });
 
@@ -533,6 +633,17 @@ export function builtinBrowserRoutes(
     return c.json({ result });
   });
 
+  app.post("/tabs/:tab/viewport", async (c) => {
+    const body = await jsonBody(c);
+    const result = await browser.resize(
+      bodyActor(c, body),
+      c.req.param("tab"),
+      viewportRequest(body),
+      sessionIdOf(body) ?? sessionIdQuery(c),
+    );
+    return c.json(result satisfies BuiltinBrowserViewportResult);
+  });
+
   app.get("/import/sources", async (c) =>
     c.json(
       (await browser.listImportSources(
@@ -608,11 +719,17 @@ export function builtinBrowserRoutes(
     ) {
       throw badRequest('storages is a non-empty list of "cookies", "cache" and "storage".');
     }
+    const projectId = c.var.sessionVia === "token" ? undefined : optString(body, "projectId");
+    // A conversation on a machine clears its Project's partition here, as one on this server does.
+    const machineId = await machineOfCall(c, sessionIdOf(body), projectId, undefined);
+    if (machineId === null) throw sessionNotFound();
     await browser.clearData(
-      bodyActor(c, body),
+      machineId === undefined
+        ? bodyActor(c, body)
+        : { userId: c.var.user.userId, isAdmin: c.var.user.isAdmin },
       storages as ("cookies" | "cache" | "storage")[],
       sessionIdOf(body),
-      c.var.sessionVia === "token" ? undefined : optString(body, "projectId"),
+      projectId,
     );
     return c.body(null, 204);
   });

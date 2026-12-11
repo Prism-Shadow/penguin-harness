@@ -11,7 +11,7 @@ import path from "node:path";
 import { readPluginTable } from "@prismshadow/penguin-core";
 import { moduleDefOf } from "@prismshadow/penguin-core/kernel";
 import type { ModuleClass } from "@prismshadow/penguin-core/kernel";
-import { PluginHost } from "../../src/plugin/host.js";
+import { PluginHost } from "@prismshadow/penguin-library-plugin/host";
 import {
   BuiltinBrowserModule,
   ProcessShellPort,

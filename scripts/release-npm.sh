@@ -70,7 +70,7 @@ case "$cmd" in
     # that repository released, and a plugin that carries its own version keeps the one its
     # package.json says (checked here, so the two cannot drift): only the plugins/* packages
     # stamped above take the tag's version.
-    INDEX=packages/server/src/plugin/builtin-index.json
+    INDEX=library/plugin/src/builtin-index.json
     node -e '
       const fs = require("fs");
       const [v, file, ownList] = process.argv.slice(1);

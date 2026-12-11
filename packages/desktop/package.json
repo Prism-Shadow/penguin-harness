@@ -1,6 +1,6 @@
 {
   "name": "@prismshadow/penguin-desktop",
-  "version": "0.2.19",
+  "version": "0.2.22",
   "private": true,
   "type": "module",
   "description": "PenguinHarness desktop app: Electron shell running @prismshadow/penguin-server as a utilityProcess, window on http://localhost (same-origin HTTP/SSE; the only IPC is the window-controls bridge).",
@@ -11,15 +11,14 @@
     "test": "vitest run --passWithNoTests",
     "start": "node scripts/preflight.mjs && electron .",
     "image": "node ../../scripts/deploy.mjs --out dist/install-image.gz --skip-web-build",
-    "pack": "node scripts/preflight.mjs && pnpm run image && electron-builder",
-    "pack:linux": "node scripts/preflight.mjs && pnpm run image && electron-builder --linux",
-    "pack:mac": "node scripts/preflight.mjs && pnpm run image && electron-builder --mac",
-    "pack:win": "node scripts/preflight.mjs && pnpm run image && electron-builder --win"
+    "pack": "node ../../scripts/ripgrep-payload.mjs --stage-desktop-pack dist/node_modules && node scripts/preflight.mjs --desktop-pack && pnpm run image && electron-builder",
+    "pack:linux": "node ../../scripts/ripgrep-payload.mjs --stage-desktop-pack dist/node_modules --platform linux && node scripts/preflight.mjs --targets linux-x64 && pnpm run image && electron-builder --linux",
+    "pack:mac": "node ../../scripts/ripgrep-payload.mjs --stage-desktop-pack dist/node_modules --platform mac && node scripts/preflight.mjs --targets darwin-arm64,darwin-x64 && pnpm run image && electron-builder --mac",
+    "pack:win": "node ../../scripts/ripgrep-payload.mjs --stage-desktop-pack dist/node_modules --platform win && node scripts/preflight.mjs --targets win32-x64 && pnpm run image && electron-builder --win"
   },
   "dependencies": {
     "@penguinharness/agent-company": "workspace:*",
     "@penguinharness/agent-development": "workspace:*",
-    "@penguinharness/agent-evaluation": "workspace:*",
     "@penguinharness/agent-state-git": "workspace:*",
     "@penguinharness/browser-automation": "workspace:*",
     "@penguinharness/computer-use": "workspace:*",
@@ -31,15 +30,18 @@
     "@penguinharness/penguin-support": "workspace:*",
     "@penguinharness/software-development": "workspace:*",
     "@penguinharness/storage": "workspace:*",
+    "@penguinharness/task-manager": "workspace:*",
     "@penguinharness/trace-lookup": "workspace:*",
-    "@penguinharness/use-bento-slides": "workspace:*"
+    "@penguinharness/use-bento-slides": "workspace:*",
+    "@penguinharness/use-keenable": "workspace:*"
   },
   "devDependencies": {
     "@penguinharness/a2ui": "https://github.com/Prism-Shadow/penguin-harness-apps/releases/download/v2026.11.25/a2ui-0.2.19.tgz",
     "@penguinharness/continual-learning": "https://github.com/Prism-Shadow/penguin-harness-apps/releases/download/v2026.11.26/continual-learning-0.2.20.tgz",
-    "@penguinharness/default-rsi-toolkit": "https://github.com/Prism-Shadow/penguin-harness-rsi-platform/releases/download/v0.1.0/penguinharness-default-rsi-toolkit-0.2.19.tgz",
+    "@penguinharness/default-rsi-toolkit": "https://github.com/Prism-Shadow/penguin-harness-rsi-platform/releases/download/v0.2.0/penguinharness-default-rsi-toolkit-0.2.20.tgz",
+    "@penguinharness/rsi-workbench": "https://github.com/Prism-Shadow/penguin-harness-rsi-platform/releases/download/v0.2.1/penguinharness-rsi-workbench-0.2.1.tgz",
     "@penguinharness/skill-porting": "https://github.com/Prism-Shadow/penguin-harness-apps/releases/download/v2026.11.25/skill-porting-0.2.19.tgz",
-    "@penguinharness/use-firecrawl": "https://github.com/Prism-Shadow/penguin-harness-apps/releases/download/v2026.11.25/use-firecrawl-0.2.19.tgz",
+    "@penguinharness/use-firecrawl": "https://github.com/Prism-Shadow/penguin-harness-apps/releases/download/v2026.11.28/use-firecrawl-0.2.20.tgz",
     "@prismshadow/penguin-cli": "workspace:*",
     "@prismshadow/penguin-core": "workspace:*",
     "@prismshadow/penguin-server": "workspace:*",

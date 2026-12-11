@@ -15,7 +15,10 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { approvalDecision, assistantText, toolCall, userText } from "@prismshadow/penguin-core";
 import type { ApproveFn, AmspRecord } from "@prismshadow/penguin-core";
 import type { SessionRow } from "@prismshadow/penguin-library-session/repos/sessions";
-import type { RunOpts, RuntimeSession } from "../src/runtime/session-manager.js";
+import type {
+  RunOpts,
+  RuntimeSession,
+} from "@prismshadow/penguin-library-platform/session-manager";
 import { fakeSession, sessionRow, uniqueSessionId } from "./fixtures/session.js";
 import { apiClient, createTestApp, loginAdmin, provisionUser, waitFor } from "./helpers.js";
 import type { TestApp } from "./helpers.js";

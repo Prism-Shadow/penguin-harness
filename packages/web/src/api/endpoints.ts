@@ -37,13 +37,6 @@ import type {
   ApprovalDecisionRequest,
   AuthLoginRequest,
   AuthResponse,
-  BenchmarkArchiveImportRequest,
-  BenchmarkArchiveImportResponse,
-  BenchmarkCasesResponse,
-  BenchmarkCreateRequest,
-  BenchmarkCreateResponse,
-  BenchmarksResponse,
-  CaseMaterial,
   ChatDefaultsDto,
   CommandPolicyDto,
   CommandPolicyRuleDto,
@@ -158,6 +151,7 @@ import type {
   PluginModuleRequestsResponse,
   PluginLibraryResponse,
   PluginUninstallResponse,
+  PluginDataResponse,
   PrefsResponse,
   ProjectCreateRequest,
   ProjectCreateResponse,
@@ -1747,6 +1741,11 @@ export const clearUsageErrors = (
 export const getUsageModelTotals = (projectId: string) =>
   apiFetch<UsageModelTotals>(`/api/projects/${encodeURIComponent(projectId)}/usage/model-totals`);
 
+/**
+ * Usage rows of the Project, priced by the server per tier. `server` is the server whose records
+ * to read: omitted or null for this one, a machine's id for that machine's — a Session on a
+ * machine records its usage there, so its row is the machine's to answer.
+ */
 export const getUsage = (
   projectId: string,
   params: {
@@ -1763,8 +1762,10 @@ export const getUsage = (
     provider?: string;
     modelId?: string;
   },
+  server: string | null = null,
 ) =>
   apiFetch<UsageResponse>(`/api/projects/${encodeURIComponent(projectId)}/usage`, {
+    server,
     query: {
       from: params.from,
       to: params.to,
@@ -2204,21 +2205,39 @@ export const askPluginPackage = (projectId: string, pkg: string, agentId: string
 
 /**
  * Uninstalls a whole plugin from the Agent on its server, in one request (Project owner): its
- * workbenches, its MCP server entries, its hook package and its Skills. The answer lists what was
- * removed, and `failed` what could not be (the rest is removed regardless). 404
- * `plugin_not_installed` when the Agent carries nothing of it; any other 404 is a server older
- * than the route.
+ * workbenches, its MCP server entries, its hook package and its Skills. The workbenches' data
+ * folders stay (`keptData`) unless `deleteData`. The answer lists what was removed, and `failed`
+ * what could not be (the rest is removed regardless). 404 `plugin_not_installed` when the Agent
+ * carries nothing of it; any other 404 is a server older than the route.
  */
 export const uninstallAgentPlugin = (
   projectId: string,
   agentId: string,
   name: string,
   machineId: string | null,
+  deleteData = false,
 ) =>
   apiFetch<PluginUninstallResponse>(
     `/api/projects/${encodeURIComponent(projectId)}/agents/${encodeURIComponent(agentId)}` +
       `/plugins/${encodeURIComponent(name)}`,
-    { method: "DELETE", server: machineId },
+    { method: "DELETE", server: machineId, query: { deleteData: deleteData ? "1" : undefined } },
+  );
+
+/**
+ * The data folders the plugin's workbenches keep on the Agent, measured, for the uninstall
+ * confirm (Project members). A 404 `not_found` is a server older than the rule that an uninstall
+ * keeps them: its uninstall deletes them.
+ */
+export const getAgentPluginData = (
+  projectId: string,
+  agentId: string,
+  name: string,
+  machineId: string | null,
+) =>
+  apiFetch<PluginDataResponse>(
+    `/api/projects/${encodeURIComponent(projectId)}/agents/${encodeURIComponent(agentId)}` +
+      `/plugins/${encodeURIComponent(name)}/data`,
+    { server: machineId },
   );
 
 /**
@@ -2385,114 +2404,6 @@ export const removeAgentSkill = (
       `/skills/${encodeURIComponent(name)}`,
     { method: "DELETE", server: machineId },
   );
-
-// Benchmarks (scores, manual creation and deletion) -------------------------------------------
-// Benchmarks sit at the Project level, beside agents rather than under one: a Benchmark can
-// evaluate many agents, so no agent id travels in these paths.
-
-/**
- * A Project's Benchmarks as ONE server holds them. A `benchmarks/` directory is written on
- * whichever machine created or evaluated the Benchmark, so the Evaluation Center asks this
- * server and each machine it holds, then merges the answers (lib/benchmark-merge.ts). The path
- * is not Session-scoped, so nothing about it can be routed from an id — the machine is passed.
- */
-export const listBenchmarks = (projectId: string, machineId: string | null) =>
-  apiFetch<BenchmarksResponse>(`/api/projects/${encodeURIComponent(projectId)}/benchmarks`, {
-    server: machineId,
-  });
-
-export const listBenchmarkCases = (
-  projectId: string,
-  benchmarkId: string,
-  machineId: string | null,
-) =>
-  apiFetch<BenchmarkCasesResponse>(
-    `/api/projects/${encodeURIComponent(projectId)}/benchmarks/${encodeURIComponent(benchmarkId)}` +
-      `/cases`,
-    { server: machineId },
-  );
-
-/** Creates a Benchmark by hand (owner only); the server writes the on-disk layout. 409 `benchmark_exists` on a taken id. */
-export const createBenchmark = (projectId: string, body: BenchmarkCreateRequest) =>
-  apiFetch<BenchmarkCreateResponse>(`/api/projects/${encodeURIComponent(projectId)}/benchmarks`, {
-    method: "POST",
-    body,
-  });
-
-/** Removes a Benchmark directory whole — cases, config and scoreboard (owner only; 204). */
-export const deleteBenchmark = (projectId: string, benchmarkId: string) =>
-  apiFetch<void>(
-    `/api/projects/${encodeURIComponent(projectId)}/benchmarks/${encodeURIComponent(benchmarkId)}`,
-    { method: "DELETE" },
-  );
-
-/** Imports a Benchmark package from a zip (base64; any member); 409 `benchmark_exists` on a taken id unless overwrite; 201 returns the Benchmark as listed. */
-export const importBenchmarkArchive = (projectId: string, body: BenchmarkArchiveImportRequest) =>
-  apiFetch<BenchmarkArchiveImportResponse>(
-    `/api/projects/${encodeURIComponent(projectId)}/benchmarks/archive`,
-    { method: "POST", body },
-  );
-
-/**
- * Download URL of a published Benchmark's package (a zip; the server names it `<id>-v<version>.zip`
- * in Content-Disposition), from the machine holding the copy — null for this server. The export
- * round-trips through importBenchmarkArchive.
- */
-export const benchmarkArchiveUrl = (
-  projectId: string,
-  benchmarkId: string,
-  machineId: string | null,
-): string =>
-  apiUrl(
-    `/api/projects/${encodeURIComponent(projectId)}/benchmarks/${encodeURIComponent(benchmarkId)}/archive`,
-    machineId,
-  );
-
-const benchmarkCaseFilesPath = (
-  projectId: string,
-  benchmarkId: string,
-  caseId: string,
-  material: CaseMaterial,
-) =>
-  `/api/projects/${encodeURIComponent(projectId)}/benchmarks/${encodeURIComponent(benchmarkId)}` +
-  `/cases/${encodeURIComponent(caseId)}` +
-  `${material === "rubric" ? "/rubric" : ""}/files`;
-
-export const listBenchmarkCaseFiles = (
-  projectId: string,
-  benchmarkId: string,
-  caseId: string,
-  path: string,
-  material: CaseMaterial,
-  machineId: string | null,
-) =>
-  apiFetch<WorkspaceFilesResponse>(
-    benchmarkCaseFilesPath(projectId, benchmarkId, caseId, material),
-    { query: { path }, server: machineId },
-  );
-
-export const benchmarkCaseFileUrl = (
-  projectId: string,
-  benchmarkId: string,
-  caseId: string,
-  path: string,
-  material: CaseMaterial,
-  options: { download?: boolean; preview?: boolean; machineId: string | null },
-): string => {
-  const base = `${benchmarkCaseFilesPath(
-    projectId,
-    benchmarkId,
-    caseId,
-    material,
-  )}/content?path=${encodeURIComponent(path)}`;
-  return (
-    // A browser-followed URL (an <img> src, a download link), so the proxy prefix has to be
-    // IN it — there is no request here for a routing rule to act on.
-    apiUrl(base, options.machineId) +
-    (options.download ? "&download=1" : "") +
-    (options.preview && !options.download ? "&preview=1" : "")
-  );
-};
 
 // An Agent's own avatar (agent_state/avatar.<ext>) ---------------------------------------------
 
@@ -2789,9 +2700,9 @@ export const createOrganization = (projectId: string, body: OrganizationCreateRe
   apiFetch<OrganizationDetail>(orgBase(projectId), { method: "POST", body });
 
 /**
- * A semantic id for a display name — a Project's, an Agent's, a Benchmark's, an organization's or
- * a channel's, by `kind` — from the default model of the Project in the path, with an ASCII
- * fallback and a dated placeholder behind it.
+ * A semantic id for a display name — a Project's, an Agent's, an organization's or a channel's,
+ * by `kind` — from the default model of the Project in the path, with an ASCII fallback and a
+ * dated placeholder behind it.
  */
 export const suggestSemanticId = (projectId: string, body: SemanticIdSuggestRequest) =>
   apiFetch<SemanticIdSuggestResponse>(`/api/projects/${encodeURIComponent(projectId)}/suggest-id`, {
@@ -3340,15 +3251,22 @@ export const putInstalledPlugins = (projectId: string, plugins: readonly string[
  * own table. The machines that will run it install it — this server npm-installs it into its
  * data root unless the build ships it, and only when it runs it itself — then the App is
  * re-assembled. Slow for a cold registry fetch.
+ *
+ * `server` is the server that installs: null for this one, or a machine's id to send the request
+ * through that machine's tunnel, so the package lands in that machine's own library. A link is
+ * installed only by the server it is sent to, which is why the import dialog sends it there
+ * rather than naming the machine in `machineId`.
  */
 export const installPlugin = (
   projectId: string,
   specifier: string,
   machineId: string | null = null,
+  server: string | null = null,
 ) =>
   apiFetch<InstalledPluginsResponse>(pluginsPath(projectId), {
     method: "POST",
     body: machineId === null ? { specifier } : { specifier, machineId },
+    ...(server !== null ? { server } : {}),
   });
 
 /** How a channel install reports its download as it arrives: bytes so far, the total when known. */
@@ -3366,7 +3284,8 @@ export type InstallStage =
 /**
  * The same install as {@link installPlugin}, read as it arrives: the server answers a
  * `text/event-stream` that opens with `npm`, says the registry check, each source it tries and the
- * App's re-assembly as `stage` events, carries a channel's bytes on their way in as `download` events, and ends with
+ * App's re-assembly as `stage` events, carries a channel's bytes on their way in as `download` events, says
+ * what it does in the server's own words as `log` events (one `{ line }` each), and ends with
  * `result`, the finished list (a `ping` keeps a long install's stream alive). An `error` event
  * carries the status the JSON answer would have had, and is raised as an {@link ApiError} — a
  * stream that ends with no `result` is a lost connection.
@@ -3377,6 +3296,7 @@ export const installPluginStream = async (
   machineId: string | null,
   onProgress: InstallProgressListener,
   onStage?: (stage: InstallStage) => void,
+  onLog?: (line: string) => void,
 ): Promise<InstalledPluginsResponse> => {
   const response = await apiFetchStream(pluginsPath(projectId), {
     method: "POST",
@@ -3390,6 +3310,9 @@ export const installPluginStream = async (
       onProgress(progress.received, progress.total);
     } else if (event === "stage") {
       onStage?.(JSON.parse(data) as InstallStage);
+    } else if (event === "log") {
+      const said = JSON.parse(data) as { line?: unknown };
+      if (typeof said.line === "string") onLog?.(said.line);
     } else if (event === "error") {
       const failure = JSON.parse(data) as { status: number; code: string; message: string };
       throw new ApiError(failure.status, failure.code, failure.message);
@@ -3453,13 +3376,14 @@ export const getPluginHolders = (pkg: string, server: string | null) =>
 
 /**
  * Uninstalls a plugin from the server (admin): from every Agent there first — their copies, local
- * edits and workbench data included — then from the server itself. 409 `plugin_shipped`,
- * `plugin_shared` or `module_failed`, 404 `plugin_not_installed`.
+ * edits included; the workbenches' data stays unless `deleteData` — then from the server itself.
+ * 409 `plugin_shipped`, `plugin_shared` or `module_failed`, 404 `plugin_not_installed`.
  */
-export const uninstallPluginFromServer = (pkg: string, server: string | null) =>
-  apiFetch<PluginServerUninstallResponse>(`/api/admin/plugins?package=${encodeURIComponent(pkg)}`, {
+export const uninstallPluginFromServer = (pkg: string, server: string | null, deleteData = false) =>
+  apiFetch<PluginServerUninstallResponse>("/api/admin/plugins", {
     method: "DELETE",
     server,
+    query: { package: pkg, deleteData: deleteData ? "1" : undefined },
   });
 
 /**
@@ -3479,15 +3403,21 @@ export const uninstallPlugin = (
   );
 
 /**
- * Admin only: installs a plugin package from an uploaded zip on this server — 409
+ * Admin only: installs a plugin package from an uploaded zip, or a `.tgz` as npm packs it — 409
  * plugin_exists while another version is installed, unless `overwrite`. A package of server
- * modules is listed for this machine and applied; a package of Skills or hooks joins the
- * library. `installed` says which.
+ * modules is listed for the installing machine and applied; a package of Skills or hooks joins
+ * the library. `installed` says which. `server` is the server that installs it: null for this
+ * one, or a machine's id to upload through that machine's tunnel into its own library.
  */
-export const importPluginArchive = (projectId: string, body: PluginArchiveImportRequest) =>
+export const importPluginArchive = (
+  projectId: string,
+  body: PluginArchiveImportRequest,
+  server: string | null = null,
+) =>
   apiFetch<InstalledPluginsResponse>(`${pluginsPath(projectId)}/archive`, {
     method: "POST",
     body,
+    ...(server !== null ? { server } : {}),
   });
 
 /** Zip download URL of a library plugin's package (any member; the server names the file, `<name>-v<version>.zip`). */

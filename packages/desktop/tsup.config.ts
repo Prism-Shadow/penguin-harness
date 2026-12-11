@@ -7,15 +7,16 @@ import { buildGitDefine } from "../../scripts/build-git-stamp.mjs";
 import { ESM_CJS_BANNER } from "../../scripts/esm-cjs-banner.mjs";
 
 /**
- * Five self-contained bundles, no shared chunks: the shell itself, the server it forks as a
- * utilityProcess, the CLI its bin/ launchers start on the app's Electron runtime, and the two
- * modules scripts/build-assets.mjs imports (plain node, no Electron) to produce the rest of
- * the build — launcher.ts writes the launcher scripts, pty-payload.ts stages node-pty.
+ * Six self-contained bundles, no shared chunks: the shell itself, the server it forks as a
+ * utilityProcess, the CLI its bin/ launchers start on the app's Electron runtime, core's
+ * penguin-kit that the CLI's `plugin build` runs, and the two modules scripts/build-assets.mjs
+ * imports (plain node, no Electron) to produce the rest of the build — launcher.ts writes the
+ * launcher scripts, pty-payload.ts stages node-pty.
  *
  * The server and the CLI are bundled from their own packages' build output, so the app runs
  * exactly what an `npm install` of those packages would, linked into one file each.
  *
- * A sixth, the main window's preload (src/preload.ts), is built by a config of its own: a
+ * A seventh, the main window's preload (src/preload.ts), is built by a config of its own: a
  * sandboxed preload cannot load an ES module, so it is CommonJS, and it may require nothing but
  * Electron's renderer modules, so it carries no banner. The shell's config cleans dist/ around it
  * rather than racing it — tsup runs the two at once.
@@ -36,6 +37,11 @@ export default defineConfig([
       "pty-payload": "src/pty-payload.ts",
       server: "../server/dist/index.js",
       penguin: "../cli/dist/penguin.js",
+      // `penguin plugin build` runs core's penguin-kit as a script of its own, found beside the CLI
+      // bundle; it resolves the compiler beside itself, from the typescript staged in dist/.
+      // Bundled from core's source, not its dist: core's own penguin-kit bundle already carries the
+      // CJS banner, and this config's second copy would be a duplicate declaration.
+      "penguin-kit": "../core/src/penguin-kit/cli.ts",
     },
     format: ["esm"],
     target: "node24",

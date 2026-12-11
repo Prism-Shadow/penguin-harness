@@ -1,86 +1,116 @@
 // @vitest-environment jsdom
 /**
- * A cover on a live page (src/components/showcase/cover.tsx): which picture a subject wears, and
- * what the box shows while an authored one is on its way. jsdom fetches no image, so the suite
- * plays the browser's `load` and `error` events on the picture itself.
+ * A cover on a live page (src/components/showcase/cover.tsx): a subject's screenshot when it opts
+ * into one, else its app icon large in the middle of a field tinted with the icon's own hue.
+ * jsdom loads no image, so the suite plays the browser's `error` event itself.
  *
- * - Without an authored image, the generated cover is drawn: the subject's icon on the tile and
- *   the product's logo in the corner.
- * - Without an icon either, the logo takes the tile, and no corner mark repeats it.
- * - An authored image that fails to load gives way to the generated cover.
- * - While an authored image is on its way, the box holds the picture's tone and no generated
- *   drawing; once it loads, the picture shows.
- * - A card's cover asks for the thumbnail and a hero's for the full picture.
+ * - A plugin we draw wears its full-colour icon on its own tile, the field tinted with its hue,
+ *   whatever image it brings.
+ * - A subject's own picture icon fills the tile, on the untinted field.
+ * - A subject's own monochrome SVG is its mark in white on the saturated tile its address picks,
+ *   the field tinted with that tile's hue.
+ * - Without an icon, or once a picture icon fails to load, the default app icon stands.
+ * - Two plugins we draw differ in their icons and their tints, nothing else.
+ * - A subject that opts into a screenshot cover wears the screenshot filling the frame, in place
+ *   of the icon; once it fails to load, the icon stands instead.
  */
 import { createElement } from "react";
 import { afterEach, describe, expect, it } from "vitest";
 import { Cover } from "../src/components/showcase/cover";
 import type { CoverProps } from "../src/components/showcase/cover";
+import { pluginArtOf } from "../src/components/icons/app-tile-icon/app-art-registry";
+import { markTileHue, markTileOf } from "../src/components/icons/app-tile-icon/mark-tile";
+import { appArtHue } from "../src/components/icons/app-tile-icon/app-art";
+import { DEFAULT_APP_ART } from "../src/components/icons/app-tile-icon/default-app-icon";
 import { fire, mount, unmountAll } from "./helpers/dom";
 
-const ICON = { url: "https://example.test/plugins/goal/icon.png", tint: false };
-const LOGO = "https://example.test/logo.svg";
-const PICTURE = {
-  src: "https://example.test/market/goal/cover.webp",
-  thumb: "https://example.test/market/goal/cover-640.webp",
-  tone: "#3d7a55",
-};
+const LINE_ICON = { url: "https://example.test/plugins/goal/icon.svg", tint: true };
+const PICTURE_ICON = { url: "https://example.test/plugins/slides/icon.png", tint: false };
+const SHOT = "https://example.test/plugins/slides/shot-1-640.webp";
 
 afterEach(unmountAll);
 
-async function cover(props: Omit<CoverProps, "seed">) {
-  const { container } = await mount(createElement(Cover, { seed: "goal", ...props }));
+async function cover(props: CoverProps = {}) {
+  const { container } = await mount(createElement(Cover, props));
   return container.querySelector<HTMLElement>('[data-part="cover"]')!;
 }
 
-const images = (root: Element) => [...root.querySelectorAll("img")].map((img) => img.src);
-const tile = (root: Element) => root.querySelector('[data-part="tile"]');
-const drawing = (root: Element) => root.querySelector('[data-part="art"]');
-/** The authored picture: the cover's own image, never one inside the generated drawing. */
-const picture = (root: Element) => root.querySelector<HTMLImageElement>(":scope > img");
+const tile = (root: Element) => root.querySelector<HTMLElement>('[data-part="tile"]')!;
+const images = (root: Element) =>
+  [...root.querySelectorAll("img")].filter((img) => !img.hidden).map((img) => img.src);
+/** The paths of the artwork the tile draws. */
+const drawn = (root: Element) =>
+  [...tile(root).querySelectorAll("[data-app-art] path")].map((p) => p.getAttribute("d"));
+const hueOf = (root: HTMLElement) => root.style.getPropertyValue("--showcase-cover-hue");
 
-describe("a cover without an authored image", () => {
-  it("is the generated cover: the subject's icon on the tile, the product's logo in the corner", async () => {
-    const root = await cover({ icon: ICON, logo: LOGO });
-    expect(drawing(root)).not.toBeNull();
-    expect(images(tile(root)!)).toEqual([ICON.url]);
-    expect(images(root)).toEqual([ICON.url, LOGO]);
+describe("a cover", () => {
+  it("wears a plugin's full-colour icon on its own tile, the field tinted with its hue", async () => {
+    const goal = pluginArtOf("goal")!;
+    const root = await cover({ art: goal, icon: LINE_ICON });
+    expect(root.dataset.kind).toBe("icon");
+    expect(tile(root).dataset.kind).toBe("app");
+    expect(tile(root).dataset.appHue).toBe(goal.tile);
+    expect(drawn(root)).toEqual(goal.layers.map((layer) => layer.d));
+    expect(hueOf(root)).toBe(appArtHue(goal));
+    // Its own line icon is not drawn: the artwork is the plugin's icon.
+    expect(images(root)).toEqual([]);
+    // The field holds the tile and nothing else.
+    expect(root.querySelectorAll('[data-part="art"] > *')).toHaveLength(1);
   });
 
-  it("puts the product's logo on the tile when the subject has no icon, and nowhere else", async () => {
-    const root = await cover({ logo: LOGO });
-    expect(images(tile(root)!)).toEqual([LOGO]);
-    expect(images(root)).toEqual([LOGO]);
-  });
-});
-
-describe("a cover with an authored image", () => {
-  it("shows the picture's tone and no generated drawing while the picture is on its way", async () => {
-    const root = await cover({ image: PICTURE, icon: ICON, logo: LOGO });
-    expect(drawing(root)).toBeNull();
-    expect(images(root)).toEqual([PICTURE.thumb]);
-    expect(root.style.getPropertyValue("--showcase-cover-tone")).toBe(PICTURE.tone);
-    expect(root.dataset.state).toBe("loading");
-
-    await fire(picture(root)!, new Event("load"));
-    expect(root.dataset.state).toBe("loaded");
-    expect(drawing(root)).toBeNull();
+  it("fills the tile with a subject's own picture icon, on the untinted field", async () => {
+    const root = await cover({ icon: PICTURE_ICON });
+    expect(root.dataset.kind).toBe("picture");
+    expect(images(tile(root))).toEqual([PICTURE_ICON.url]);
+    expect(hueOf(root)).toBe("");
   });
 
-  it("gives way to the generated cover when the picture does not load", async () => {
-    const root = await cover({ image: PICTURE, icon: ICON, logo: LOGO });
-    await fire(picture(root)!, new Event("error"));
-    expect(picture(root)).toBeNull();
-    expect(drawing(root)).not.toBeNull();
-    expect(images(tile(root)!)).toEqual([ICON.url]);
-    // The field is the hue's again, not the tone of a picture that never came.
-    expect(root.style.getPropertyValue("--showcase-cover-tone")).toBe("");
+  it("masks a subject's own monochrome icon in white on the tile its address picks", async () => {
+    const root = await cover({ icon: LINE_ICON });
+    expect(tile(root).dataset.kind).toBe("app");
+    expect(tile(root).dataset.appHue).toBe(markTileOf(LINE_ICON.url));
+    expect(hueOf(root)).toBe(markTileHue(markTileOf(LINE_ICON.url)));
+    const mask = tile(root).querySelector<HTMLElement>("img[hidden]")!.parentElement!;
+    expect(mask.style.maskImage || mask.getAttribute("style")).toContain(LINE_ICON.url);
   });
 
-  it("asks for the thumbnail on a card and the full picture on a hero", async () => {
-    expect(images(await cover({ image: PICTURE }))).toEqual([PICTURE.thumb]);
-    expect(images(await cover({ image: PICTURE, rendition: "full" }))).toEqual([PICTURE.src]);
-    // Without a thumbnail, a card draws the full picture.
-    expect(images(await cover({ image: { src: PICTURE.src } }))).toEqual([PICTURE.src]);
+  it("wears the default app icon without an icon, or once a picture icon fails to load", async () => {
+    expect(drawn(await cover())).toEqual(DEFAULT_APP_ART.layers.map((layer) => layer.d));
+    const { container } = await mount(createElement(Cover, { icon: PICTURE_ICON }));
+    await fire(container.querySelector("img")!, new Event("error"));
+    const now = container.querySelector<HTMLElement>('[data-part="cover"]')!;
+    expect(now.dataset.kind).toBe("icon");
+    expect(images(now)).toEqual([]);
+    expect(drawn(now)).toEqual(DEFAULT_APP_ART.layers.map((layer) => layer.d));
+  });
+
+  it("differs between two plugins only in their icons and their tints", async () => {
+    const a = await cover({ art: pluginArtOf("goal")! });
+    const b = await cover({ art: pluginArtOf("plan")! });
+    expect(hueOf(a)).not.toBe(hueOf(b));
+    const frame = (el: HTMLElement) => [el.className, el.dataset.kind, el.children.length];
+    expect(frame(a)).toEqual(frame(b));
+  });
+
+  it("wears a screenshot it opts into in place of the icon", async () => {
+    const root = await cover({ art: pluginArtOf("goal")!, shot: { src: SHOT } });
+    expect(root.dataset.kind).toBe("shot");
+    expect(images(root)).toEqual([SHOT]);
+    expect(root.querySelector('[data-part="shot"]')!.getAttribute("loading")).toBe("lazy");
+    expect(root.querySelector('[data-part="tile"]')).toBeNull();
+  });
+
+  it("loads a page hero's screenshot at once", async () => {
+    const root = await cover({ shot: { src: SHOT, eager: true } });
+    expect(root.querySelector('[data-part="shot"]')!.getAttribute("loading")).toBe("eager");
+  });
+
+  it("falls back to the icon once the screenshot fails to load", async () => {
+    const goal = pluginArtOf("goal")!;
+    const { container } = await mount(createElement(Cover, { art: goal, shot: { src: SHOT } }));
+    await fire(container.querySelector('[data-part="shot"]')!, new Event("error"));
+    const now = container.querySelector<HTMLElement>('[data-part="cover"]')!;
+    expect(now.dataset.kind).toBe("icon");
+    expect(drawn(now)).toEqual(goal.layers.map((layer) => layer.d));
   });
 });

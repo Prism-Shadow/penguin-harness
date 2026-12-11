@@ -41,22 +41,24 @@ import { Tools } from "./tools.js";
 const SWEEP_EVERY_MS = 24 * 60 * 60 * 1000;
 
 /**
- * The card, the Skill, the bindings, and the sweep of the folders whose Session is gone (at boot
+ * The card, the Skills, the bindings, and the sweep of the folders whose Session is gone (at boot
  * and once a day).
  */
 @Component({
   contributes: {
+    "PluginLibraryModule.docs": [{ id: "multimodal-tools.docs", path: "docs" }],
+    "DocsModule.entries": [{ id: "multimodal-tools.server.docs", path: "docs" }],
     "PluginLibraryModule.cards": [
       {
         id: "multimodal-tools.card",
         title: "Multimodal tools",
         titleZh: "多模态工具",
         descriptionZh:
-          "用项目绑定的模型生成文字、理解图片、搜索与读取网页、生成图像、视频和语音，以及转写录音；Agent 经 penguin tools 使用，生成的文件随会话保存。",
+          "用项目绑定的模型生成文字、理解图片、搜索与读取网页、生成图像、视频和语音，以及转写录音；Agent 经 penguin tools 使用，生成的文件随会话保存。deep-research 技能在搜索与读取之上深入调研一个问题，写出附来源的报告。",
         shortDescription:
-          "Generate text, read images, search and read the web, create images, video and speech, or transcribe recordings with the Project's models.",
+          "Generate text, read images, search and read the web, research a question in depth with cited sources, create images, video and speech, or transcribe recordings with the Project's models.",
         shortDescriptionZh:
-          "用项目的模型生成文字、理解图片、搜索和读取网页、生成图像视频和语音或转写录音。",
+          "用项目的模型生成文字、理解图片、搜索和读取网页、深入调研并附来源、生成图像视频和语音或转写录音。",
         category: "office-productivity",
         icon: "icon.svg",
         preinstall: true,
@@ -72,6 +74,11 @@ const SWEEP_EVERY_MS = 24 * 60 * 60 * 1000;
         id: "multimodal-tools.skill.main",
         name: "multimodal-tools",
         path: "skills/multimodal-tools",
+      },
+      {
+        id: "multimodal-tools.skill.deep-research",
+        name: "deep-research",
+        path: "skills/deep-research",
       },
     ],
     "PluginLibraryModule.workbenches": [
