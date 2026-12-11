@@ -3,6 +3,7 @@
 - **Date:** 2026-12-11
 - **Type:** fix
 - **Scope:** `web`, `ui`, `workbench`, `organization`
+- **PR:** [#2172](https://github.com/Prism-Shadow/penguin-harness/pull/2172)
 
 [English](2026-12-11-tooltip-trim.md)
 
