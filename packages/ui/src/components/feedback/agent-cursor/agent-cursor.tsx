@@ -41,18 +41,18 @@ export function AgentCursor({ ref, name, action }: AgentCursorProps) {
       data-testid="agent-cursor"
       data-pressed="false"
       data-flip="false"
-      className="ui-agent-cursor"
+      className="agent-cursor"
     >
-      <span className="ui-agent-cursor-press" />
+      <span className="agent-cursor-press" />
       <svg
-        className="ui-agent-cursor-arrow"
+        className="agent-cursor-arrow"
         width={AGENT_CURSOR_SIZE}
         height={AGENT_CURSOR_SIZE}
         viewBox="0 0 24 24"
       >
         <path d={ARROW} />
       </svg>
-      <span className="ui-agent-cursor-label">
+      <span className="agent-cursor-label">
         <span className="font-semibold">{name}</span>
         {action !== undefined && action !== null && action !== "" && <span>{action}</span>}
       </span>
@@ -73,7 +73,7 @@ export function placeAgentCursor(
   const left = at.x - AGENT_CURSOR_TIP.x;
   const top = at.y - AGENT_CURSOR_TIP.y;
   el.style.transform = `translate(${Math.round(left)}px, ${Math.round(top)}px)`;
-  const label = el.querySelector<HTMLElement>(".ui-agent-cursor-label");
+  const label = el.querySelector<HTMLElement>(".agent-cursor-label");
   const room = width - left - AGENT_CURSOR_SIZE;
   el.dataset.flip = label !== null && label.offsetWidth > room ? "true" : "false";
   el.dataset.pressed = at.pressed ? "true" : "false";

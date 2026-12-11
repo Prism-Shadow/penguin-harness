@@ -29,5 +29,8 @@ the pointer over the page and a notice says the agent is operating it, with Take
   commands. A release still goes through, so no button or key is left held down.
 - **Shared UI.** The cursor (`AgentCursor`, `placeAgentCursor`) and the shield (`DrivingShield`)
   are modules of the UI package. The component library has a new **Agent driving** board.
+  The cursor's colours are a new `agent-cursor` token group (`--ui-agent-cursor-ink`, `-edge`,
+  `-shadow`, `-drop`), the same in every built-in theme and mode. A theme pack that does not
+  declare them gets Frost's.
 - **The user's own Chrome** keeps its card and extension popup controls. Its pages are in Chrome,
   where the app draws nothing. The in-flight stop applies there too.

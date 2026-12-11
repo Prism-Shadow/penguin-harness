@@ -425,6 +425,14 @@
   --ui-app-ink-red: #d93226;
   --ui-app-ink-graphite: #4a4f56;
 
+  /* The Agent's cursor over a web page: fixed in every mode, since the page under it is the
+     site's, not the theme's. A near-black arrow with a white edge reads on a white page and on
+     a black one; its label is the same ink with white text. */
+  --ui-agent-cursor-ink: #1c1b1a;
+  --ui-agent-cursor-edge: #ffffff;
+  --ui-agent-cursor-shadow: 0 2px 6px rgb(0 0 0 / 0.28);
+  --ui-agent-cursor-drop: 0 1.5px 3px rgb(0 0 0 / 0.36);
+
   /* Focus, selection and scrollbar: a 1px accent outline off the edge; always-visible square
      thumbs on a tinted track. */
   --ui-focus-ring: 1px solid var(--ui-accent);

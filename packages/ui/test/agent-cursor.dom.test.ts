@@ -25,7 +25,7 @@ const cursor = () => document.querySelector<HTMLElement>('[data-testid="agent-cu
 
 /** jsdom lays nothing out: the label is given the width a browser would measure. */
 function labelWidth(px: number): void {
-  const label = cursor().querySelector<HTMLElement>(".ui-agent-cursor-label")!;
+  const label = cursor().querySelector<HTMLElement>(".agent-cursor-label")!;
   Object.defineProperty(label, "offsetWidth", { configurable: true, value: px });
 }
 

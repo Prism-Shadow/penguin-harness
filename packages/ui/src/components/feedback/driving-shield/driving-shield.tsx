@@ -47,7 +47,7 @@ export function DrivingShield({
     <div
       data-testid="driving-shield"
       {...(showNotice ? { "data-notice": "shown" } : {})}
-      className="ui-driving-shield absolute inset-0"
+      className="driving-shield absolute inset-0"
       onPointerDown={pressed}
       onContextMenu={(event) => event.preventDefault()}
     >
@@ -57,7 +57,7 @@ export function DrivingShield({
           data-testid="driving-shield-notice"
           data-presses={presses}
           {...(presses > 0 ? { "data-presence": "enter", "data-side": "top" } : {})}
-          className="ui-driving-notice ui-glass pointer-events-auto flex max-w-full items-center gap-2 rounded-md border border-line bg-overlay py-1 pl-3 pr-1 text-sm text-fg shadow-lg"
+          className="driving-notice ui-glass pointer-events-auto flex max-w-full items-center gap-2 rounded-md border border-line bg-overlay py-1 pl-3 pr-1 text-sm text-fg shadow-lg"
         >
           <GlyphIcon
             d={ICONS.robot}

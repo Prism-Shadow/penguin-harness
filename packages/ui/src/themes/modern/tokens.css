@@ -404,6 +404,14 @@
   --ui-app-ink-red: #d93226;
   --ui-app-ink-graphite: #4a4f56;
 
+  /* The Agent's cursor over a web page: fixed in every mode, since the page under it is the
+     site's, not the theme's. A near-black arrow with a white edge reads on a white page and on
+     a black one; its label is the same ink with white text. */
+  --ui-agent-cursor-ink: #1c1b1a;
+  --ui-agent-cursor-edge: #ffffff;
+  --ui-agent-cursor-shadow: 0 2px 6px rgb(0 0 0 / 0.28);
+  --ui-agent-cursor-drop: 0 1.5px 3px rgb(0 0 0 / 0.36);
+
   /* Focus, selection and scrollbar. The outline follows the element's radius, so pills get a
      round halo; inputs draw theirs as a box-shadow. */
   --ui-focus-ring: 3px solid color-mix(in srgb, var(--ui-accent) 32%, transparent);

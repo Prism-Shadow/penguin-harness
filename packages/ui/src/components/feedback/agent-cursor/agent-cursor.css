@@ -1,7 +1,8 @@
 /* The Agent's pointer over a page the app does not own (agent-cursor.tsx). The page's colours are
-   the site's, whatever the app's theme and mode, so the arrow and its label are fixed: a dark arrow
-   with a light edge and a dark label with light text read on a white page and on a black one. */
-.ui-agent-cursor {
+   the site's, whatever the app's theme and mode, so the arrow and its label take the agent-cursor
+   tokens, fixed in every mode: a dark arrow with a light edge and a dark label with light text
+   read on a white page and on a black one. */
+.agent-cursor {
   position: absolute;
   left: 0;
   top: 0;
@@ -9,19 +10,19 @@
   will-change: transform;
 }
 
-.ui-agent-cursor-arrow {
+.agent-cursor-arrow {
   display: block;
-  filter: drop-shadow(0 1.5px 3px rgb(0 0 0 / 0.36));
+  filter: drop-shadow(var(--ui-agent-cursor-drop));
 }
-.ui-agent-cursor-arrow path {
-  fill: rgb(28 27 26);
-  stroke: rgb(255 255 255);
+.agent-cursor-arrow path {
+  fill: var(--ui-agent-cursor-ink);
+  stroke: var(--ui-agent-cursor-edge);
   stroke-width: 1.5px;
   stroke-linejoin: round;
 }
 
 /* The label below-right of the tip, or below-left of it near the box's right edge. */
-.ui-agent-cursor-label {
+.agent-cursor-label {
   position: absolute;
   left: 18px;
   top: 17px;
@@ -29,36 +30,36 @@
   gap: 0.375rem;
   padding: 0.125rem 0.5rem;
   border-radius: 999px;
-  border: 1px solid rgb(255 255 255 / 0.16);
-  background: rgb(28 27 26 / 0.9);
-  color: rgb(252 251 249);
+  border: 1px solid color-mix(in srgb, var(--ui-agent-cursor-edge) 16%, transparent);
+  background: color-mix(in srgb, var(--ui-agent-cursor-ink) 90%, transparent);
+  color: var(--ui-agent-cursor-edge);
   font-size: 0.75rem;
   line-height: 1.25rem;
   white-space: nowrap;
-  box-shadow: 0 2px 6px rgb(0 0 0 / 0.28);
+  box-shadow: var(--ui-agent-cursor-shadow);
 }
-.ui-agent-cursor[data-flip="true"] .ui-agent-cursor-label {
+.agent-cursor[data-flip="true"] .agent-cursor-label {
   left: auto;
   right: 14px;
 }
 
 /* A click: a ring opens out from the tip and fades. Under reduced motion it shows still, for the
    same short time, and goes. */
-.ui-agent-cursor-press {
+.agent-cursor-press {
   position: absolute;
   left: -7px;
   top: -9px;
   width: 24px;
   height: 24px;
   border-radius: 999px;
-  border: 2px solid rgb(28 27 26);
-  box-shadow: 0 0 0 1.5px rgb(255 255 255 / 0.9);
+  border: 2px solid var(--ui-agent-cursor-ink);
+  box-shadow: 0 0 0 1.5px var(--ui-agent-cursor-edge);
   opacity: 0;
 }
-.ui-agent-cursor[data-pressed="true"] .ui-agent-cursor-press {
-  animation: ui-agent-cursor-press 560ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+.agent-cursor[data-pressed="true"] .agent-cursor-press {
+  animation: agent-cursor-press 560ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
 }
-@keyframes ui-agent-cursor-press {
+@keyframes agent-cursor-press {
   from {
     opacity: 0.92;
     transform: scale(0.35);
@@ -69,12 +70,12 @@
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .ui-agent-cursor[data-pressed="true"] .ui-agent-cursor-press {
+  .agent-cursor[data-pressed="true"] .agent-cursor-press {
     animation: none;
     opacity: 1;
   }
 }
-:root[data-motion="reduced"] .ui-agent-cursor[data-pressed="true"] .ui-agent-cursor-press {
+:root[data-motion="reduced"] .agent-cursor[data-pressed="true"] .agent-cursor-press {
   animation: none;
   opacity: 1;
 }

@@ -1,23 +1,23 @@
 /* The shield over a page an agent drives (driving-shield.tsx): a "not allowed" pointer over the
    page, and its notice shown only while the pointer is over the page or focus is inside. */
-.ui-driving-shield {
+.driving-shield {
   cursor: not-allowed;
 }
-.ui-driving-notice {
+.driving-notice {
   cursor: default;
   opacity: 0;
   transition: opacity 160ms ease-out;
 }
-.ui-driving-shield:hover .ui-driving-notice,
-.ui-driving-shield:focus-within .ui-driving-notice,
-.ui-driving-shield[data-notice="shown"] .ui-driving-notice {
+.driving-shield:hover .driving-notice,
+.driving-shield:focus-within .driving-notice,
+.driving-shield[data-notice="shown"] .driving-notice {
   opacity: 1;
 }
 @media (prefers-reduced-motion: reduce) {
-  .ui-driving-notice {
+  .driving-notice {
     transition: none;
   }
 }
-:root[data-motion="reduced"] .ui-driving-notice {
+:root[data-motion="reduced"] .driving-notice {
   transition: none;
 }
