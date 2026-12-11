@@ -42,6 +42,11 @@ import {
   InfoPopover,
   Segmented,
   SegmentedItem,
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
   Skeleton,
   Spinner,
   Stat,
@@ -355,11 +360,23 @@ function statusWord(status: TaskSessionInfo["status"] | TaskProcessInfo["status"
 function TasksHeader({
   viewMode,
   onViewMode,
+  sort,
+  onSort,
 }: {
   viewMode: ViewMode;
   onViewMode: (mode: ViewMode) => void;
+  sort: SortState;
+  onSort: (next: SortState) => void;
 }) {
   const words = S.tasks;
+  const sortKeys: readonly { value: SortKey; label: string }[] = [
+    { value: "status", label: words.colStatus },
+    { value: "tokens", label: words.colTokens },
+    { value: "cpu", label: words.colCpu },
+    { value: "memory", label: words.colMemory },
+  ];
+  const desc = sort.dir === "desc";
+  const Arrow = desc ? ArrowDownIcon : ArrowUpIcon;
   return (
     <PageHeader>
       <PageHeaderContent>
@@ -371,6 +388,49 @@ function TasksHeader({
         </PageHeaderTitle>
       </PageHeaderContent>
       <PageHeaderActions>
+        {/* At phone width the figure columns fold into each row, and their sortable heads with
+            them: the sort is chosen here instead. */}
+        <div className="flex min-w-0 flex-1 items-center gap-1 sm:hidden">
+          <Select
+            items={sortKeys}
+            value={sort.key}
+            onValueChange={(key) => {
+              if (key !== null) onSort({ key: key as SortKey, dir: "desc" });
+            }}
+          >
+            <SelectTrigger
+              size="sm"
+              aria-label={words.sortBy}
+              data-testid="sort-select"
+              className="min-w-0 flex-1"
+            >
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {sortKeys.map((k) => (
+                <SelectItem key={k.value} value={k.value}>
+                  {k.label}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+          <Tooltip>
+            <TooltipTrigger
+              render={
+                <Button
+                  variant="outline"
+                  size="icon-sm"
+                  data-testid="sort-direction"
+                  aria-label={words.sortDirection(desc)}
+                  onClick={() => onSort({ key: sort.key, dir: desc ? "asc" : "desc" })}
+                />
+              }
+            >
+              <Arrow />
+            </TooltipTrigger>
+            <TooltipContent>{words.sortDirection(desc)}</TooltipContent>
+          </Tooltip>
+        </div>
         <Segmented
           size="sm"
           value={viewMode}
@@ -397,7 +457,9 @@ export function TaskManagerPage() {
     );
   }, []);
 
-  const header = <TasksHeader viewMode={viewMode} onViewMode={setViewMode} />;
+  const header = (
+    <TasksHeader viewMode={viewMode} onViewMode={setViewMode} sort={sort} onSort={setSort} />
+  );
   // The dashboard block's frame: the page scrolls, and its rows answer the width it is given.
   const frame =
     "@container/main flex h-full flex-col gap-4 overflow-y-auto p-4 *:shrink-0 md:gap-6 lg:p-6";
@@ -497,7 +559,7 @@ export function TaskManagerPage() {
         // The Sessions stat above already counts them, so the table's card has no header.
         <Card>
           <CardContent>
-            <Table className="min-w-[640px]">
+            <Table className="max-sm:table-fixed sm:min-w-[640px]">
               <SessionTableHeader sort={sort} onSort={handleSort} />
               <TableBody>
                 {allShownSessions.map((session) => (
@@ -533,9 +595,10 @@ function SessionTableHeader({ sort, onSort }: { sort: SortState; onSort: (key: S
   const words = S.tasks;
   const cols: readonly { key: SortKey; label: string; className: string }[] = [
     { key: "status", label: words.colStatus, className: "w-28" },
-    { key: "tokens", label: words.colTokens, className: "w-24 text-end" },
-    { key: "cpu", label: words.colCpu, className: "w-20 text-end" },
-    { key: "memory", label: words.colMemory, className: "w-24 text-end" },
+    // Below sm the three figures fold into each row's second line (see RowFigures).
+    { key: "tokens", label: words.colTokens, className: "w-24 text-end max-sm:hidden" },
+    { key: "cpu", label: words.colCpu, className: "w-20 text-end max-sm:hidden" },
+    { key: "memory", label: words.colMemory, className: "w-24 text-end max-sm:hidden" },
   ];
   return (
     <TableHeader>
@@ -565,6 +628,45 @@ function SessionTableHeader({ sort, onSort }: { sort: SortState; onSort: (key: S
         })}
       </TableRow>
     </TableHeader>
+  );
+}
+
+/**
+ * A row's figures as one labelled line, shown only below sm, where the Tokens, CPU and Memory
+ * columns give way so the table fits a phone without sideways scrolling.
+ */
+function RowFigures({
+  tokens,
+  cpu,
+  memory,
+  className,
+}: {
+  tokens?: string;
+  cpu: string;
+  memory: string;
+  className?: string;
+}) {
+  const words = S.tasks;
+  return (
+    <span
+      data-testid="row-figures"
+      className={cn(
+        "flex flex-wrap gap-x-3 text-xs text-muted-foreground tabular-nums sm:hidden",
+        className,
+      )}
+    >
+      {tokens !== undefined && (
+        <span>
+          {words.colTokens} <span className="font-medium text-foreground">{tokens}</span>
+        </span>
+      )}
+      <span>
+        {words.colCpu} {cpu}
+      </span>
+      <span>
+        {words.colMemory} {memory}
+      </span>
+    </span>
   );
 }
 
@@ -650,7 +752,7 @@ function UserCard({
         </CardDescription>
       </CardHeader>
       <CardContent>
-        <Table className="min-w-[640px]">
+        <Table className="max-sm:table-fixed sm:min-w-[640px]">
           <SessionTableHeader sort={sort} onSort={onSort} />
           <TableBody>
             {user.apps.map((app) => (
@@ -703,7 +805,7 @@ function SessionGroup({
   return (
     <>
       <TableRow className="bg-muted/50 hover:bg-muted/50">
-        <TableCell>
+        <TableCell className="max-sm:whitespace-normal">
           <Button
             variant="ghost"
             size="sm"
@@ -721,15 +823,23 @@ function SessionGroup({
               <span className="truncate font-normal text-muted-foreground">{meta}</span>
             )}
           </Button>
+          <RowFigures
+            className="ps-6"
+            tokens={formatTokens(tokens.total)}
+            cpu={formatCpu(resources.cpu, words.unmeasured)}
+            memory={formatMemory(resources.memory, formatBytes, words.unmeasured)}
+          />
         </TableCell>
         <TableCell className="text-muted-foreground">
           {words.userSessions(sessions.length)}
         </TableCell>
-        <TableCell className="text-end tabular-nums">{formatTokens(tokens.total)}</TableCell>
-        <TableCell className="text-end tabular-nums text-muted-foreground">
+        <TableCell className="text-end tabular-nums max-sm:hidden">
+          {formatTokens(tokens.total)}
+        </TableCell>
+        <TableCell className="text-end tabular-nums text-muted-foreground max-sm:hidden">
           {formatCpu(resources.cpu, words.unmeasured)}
         </TableCell>
-        <TableCell className="text-end tabular-nums text-muted-foreground">
+        <TableCell className="text-end tabular-nums text-muted-foreground max-sm:hidden">
           {formatMemory(resources.memory, formatBytes, words.unmeasured)}
         </TableCell>
       </TableRow>
@@ -786,7 +896,7 @@ function SessionRows({ session, onRefresh }: { session: TaskSessionInfo; onRefre
             navigate(sessionPath);
           }}
         >
-          <TableCell>
+          <TableCell className="max-sm:whitespace-normal">
             <div className="flex min-w-0 items-start gap-2">
               {hasProcesses ? (
                 <Tooltip>
@@ -830,19 +940,24 @@ function SessionRows({ session, onRefresh }: { session: TaskSessionInfo; onRefre
                   </span>
                   {hasProcesses && <span>{words.processCount(session.processes.length)}</span>}
                 </span>
+                <RowFigures
+                  tokens={formatTokens(session.tokens.total)}
+                  cpu={formatCpu(session.cpu, words.unmeasured)}
+                  memory={formatMemory(session.memory, formatBytes, words.unmeasured)}
+                />
               </div>
             </div>
           </TableCell>
           <TableCell>
             <Status status={runStatus(session.status)}>{statusWord(session.status)}</Status>
           </TableCell>
-          <TableCell className="text-end font-medium tabular-nums">
+          <TableCell className="text-end font-medium tabular-nums max-sm:hidden">
             {formatTokens(session.tokens.total)}
           </TableCell>
-          <TableCell className="text-end tabular-nums text-muted-foreground">
+          <TableCell className="text-end tabular-nums text-muted-foreground max-sm:hidden">
             {formatCpu(session.cpu, words.unmeasured)}
           </TableCell>
-          <TableCell className="text-end tabular-nums text-muted-foreground">
+          <TableCell className="text-end tabular-nums text-muted-foreground max-sm:hidden">
             {formatMemory(session.memory, formatBytes, words.unmeasured)}
           </TableCell>
         </ContextMenuTrigger>
@@ -998,7 +1113,7 @@ function ProcessRow({
             : undefined
         }
       >
-        <TableCell>
+        <TableCell className="max-sm:whitespace-normal">
           <div className="flex min-w-0 items-center gap-2 ps-8 text-xs">
             <span className="shrink-0 font-medium text-muted-foreground">{display.label}</span>
             {subagentSessionId !== null && (
@@ -1023,17 +1138,24 @@ function ProcessRow({
               </span>
             )}
           </div>
+          <RowFigures
+            className="ps-8"
+            cpu={formatCpu(process.cpu, words.unmeasured)}
+            memory={formatMemory(process.memory, formatBytes, words.unmeasured)}
+          />
         </TableCell>
         <TableCell>
           <Status status={runStatus(process.status)} className="text-xs">
             {statusWord(process.status)}
           </Status>
         </TableCell>
-        <TableCell className="text-end text-muted-foreground">{words.unmeasured}</TableCell>
-        <TableCell className="text-end tabular-nums text-muted-foreground">
+        <TableCell className="text-end text-muted-foreground max-sm:hidden">
+          {words.unmeasured}
+        </TableCell>
+        <TableCell className="text-end tabular-nums text-muted-foreground max-sm:hidden">
           {formatCpu(process.cpu, words.unmeasured)}
         </TableCell>
-        <TableCell className="text-end tabular-nums text-muted-foreground">
+        <TableCell className="text-end tabular-nums text-muted-foreground max-sm:hidden">
           {formatMemory(process.memory, formatBytes, words.unmeasured)}
         </TableCell>
       </ContextMenuTrigger>
