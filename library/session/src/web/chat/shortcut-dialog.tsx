@@ -1,12 +1,24 @@
-import { useState } from "react";
+import { useId, useState } from "react";
+import { CircleHelpIcon } from "lucide-react";
 import {
   Button,
+  Dialog,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+  Field,
+  FieldDescription,
+  FieldError,
+  FieldGroup,
+  FieldLabel,
   Input,
-  Modal,
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
   Textarea,
-  useFormDraft,
-  useGuardedClose,
-} from "@prismshadow/penguin-ui";
+} from "@prismshadow/penguin-kit";
+import { useFormDraft, useGuardedClose } from "@prismshadow/penguin-ui";
 import { S } from "@prismshadow/penguin-web/internal";
 import {
   SHORTCUT_PROMPT_MAX,
@@ -48,55 +60,94 @@ export function ShortcutDialog({
     if (!(await onSave(draft))) setBusy(false);
   };
 
+  const titleId = useId();
+  const promptId = useId();
+  const titleError =
+    draftError === "titleTooLong" ? S.chat.shortcuts.titleTooLong(SHORTCUT_TITLE_MAX) : null;
+  const promptError =
+    draftError === "promptTooLong" ? S.chat.shortcuts.promptTooLong(SHORTCUT_PROMPT_MAX) : null;
+
   return (
-    <Modal
+    <Dialog
       open
-      title={editing ? S.chat.shortcuts.editTitle : S.chat.shortcuts.createTitle}
-      onClose={requestClose}
-      widthClass="sm:max-w-lg"
-      footer={
-        <>
-          <Button size="sm" disabled={busy} onClick={requestClose}>
+      onOpenChange={(open) => {
+        if (!open) requestClose();
+      }}
+    >
+      <DialogContent className="sm:max-w-lg">
+        <DialogHeader>
+          <DialogTitle>
+            {editing ? S.chat.shortcuts.editTitle : S.chat.shortcuts.createTitle}
+          </DialogTitle>
+        </DialogHeader>
+        <FieldGroup>
+          <Field data-invalid={titleError !== null || undefined}>
+            <FieldLabel htmlFor={titleId}>{S.chat.shortcuts.titleLabel}</FieldLabel>
+            <Input
+              id={titleId}
+              value={draft.title}
+              autoFocus
+              maxLength={SHORTCUT_TITLE_MAX}
+              aria-invalid={titleError !== null || undefined}
+              onChange={(e) => form.patch({ title: e.target.value })}
+            />
+            {titleError !== null ? (
+              <FieldError>{titleError}</FieldError>
+            ) : (
+              <FieldDescription>{S.chat.shortcuts.titleHint(SHORTCUT_TITLE_MAX)}</FieldDescription>
+            )}
+          </Field>
+          <Field data-invalid={promptError !== null || undefined}>
+            <div className="flex items-center gap-1">
+              <FieldLabel htmlFor={promptId}>{S.chat.shortcuts.promptLabel}</FieldLabel>
+              {/* p4: InfoPopover */}
+              <Popover>
+                <PopoverTrigger
+                  openOnHover
+                  delay={150}
+                  render={
+                    <Button
+                      variant="ghost"
+                      size="icon-xs"
+                      aria-label={S.common.moreInfoAbout(S.chat.shortcuts.promptLabel)}
+                      className="size-4 rounded-full text-muted-foreground hover:text-foreground"
+                    />
+                  }
+                >
+                  <CircleHelpIcon className="size-3.5" />
+                </PopoverTrigger>
+                <PopoverContent className="w-auto max-w-80 text-xs">
+                  {S.chat.shortcuts.promptInfo}
+                </PopoverContent>
+              </Popover>
+            </div>
+            <Textarea
+              id={promptId}
+              value={draft.prompt}
+              rows={8}
+              maxLength={SHORTCUT_PROMPT_MAX}
+              aria-invalid={promptError !== null || undefined}
+              onChange={(e) => form.patch({ prompt: e.target.value })}
+              className="max-h-[50vh]"
+            />
+            {promptError !== null ? (
+              <FieldError>{promptError}</FieldError>
+            ) : (
+              <FieldDescription>
+                {S.chat.shortcuts.promptHint(SHORTCUT_PROMPT_MAX)}
+              </FieldDescription>
+            )}
+          </Field>
+        </FieldGroup>
+        <DialogFooter>
+          <Button variant="outline" disabled={busy} onClick={requestClose}>
             {S.common.cancel}
           </Button>
-          <Button size="sm" variant="primary" disabled={!canSave} onClick={() => void save()}>
+          <Button disabled={!canSave} onClick={() => void save()}>
             {S.common.save}
           </Button>
-        </>
-      }
-    >
-      <div className="space-y-3">
-        <Input
-          size="sm"
-          label={S.chat.shortcuts.titleLabel}
-          hint={S.chat.shortcuts.titleHint(SHORTCUT_TITLE_MAX)}
-          error={
-            draftError === "titleTooLong"
-              ? S.chat.shortcuts.titleTooLong(SHORTCUT_TITLE_MAX)
-              : undefined
-          }
-          value={draft.title}
-          autoFocus
-          maxLength={SHORTCUT_TITLE_MAX}
-          onChange={(e) => form.patch({ title: e.target.value })}
-        />
-        <Textarea
-          label={S.chat.shortcuts.promptLabel}
-          info={S.chat.shortcuts.promptInfo}
-          infoLabel={S.common.moreInfoAbout(S.chat.shortcuts.promptLabel)}
-          hint={S.chat.shortcuts.promptHint(SHORTCUT_PROMPT_MAX)}
-          error={
-            draftError === "promptTooLong"
-              ? S.chat.shortcuts.promptTooLong(SHORTCUT_PROMPT_MAX)
-              : undefined
-          }
-          value={draft.prompt}
-          rows={8}
-          size="sm"
-          maxLength={SHORTCUT_PROMPT_MAX}
-          onChange={(e) => form.patch({ prompt: e.target.value })}
-        />
-      </div>
-    </Modal>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   );
 }

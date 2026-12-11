@@ -1,8 +1,8 @@
 /** Telegram's credential section: the Bot Token, with @BotFather at its corner. */
-import { PasswordInput } from "@prismshadow/penguin-ui";
+import { PasswordInput } from "@prismshadow/penguin-kit";
 import { S } from "@prismshadow/penguin-web/internal";
 import type { ChannelFieldsProps } from "../channel-form";
-import { CornerLinkedField, ExternalLink, StoredSecretRow, errorText } from "../fields-kit";
+import { CredentialField, ExternalLink, StoredSecretRow, errorText } from "../fields-kit";
 import type { TelegramFormFields } from "./form";
 
 /**
@@ -19,32 +19,34 @@ export function TelegramFields({
   readOnly,
   fieldId,
 }: ChannelFieldsProps<TelegramFormFields>) {
+  const error = errorText(errors.botToken);
   return (
     <>
-      <CornerLinkedField
+      <CredentialField
         label={S.telegram.botToken}
-        required={!facts.secretConfigured}
+        hint={facts.secretConfigured ? S.telegram.botTokenKeepHint : undefined}
+        htmlFor={fieldId("bot-token")}
+        error={error}
         // Not the shared "developer console" label: this one opens @BotFather in the
-        // Telegram app, and a corner link promising a console that does not exist sends
+        // Telegram app, and a link promising a console that does not exist sends
         // the reader looking for a web page Telegram has never had. The label names the
         // thing the click actually reaches — Telegram's own page for it is titled
         // "Launch @BotFather".
         link={<ExternalLink href={CREDENTIAL_SOURCE} label={S.telegram.openBotFather} />}
       >
         <PasswordInput
-          size="sm"
           id={fieldId("bot-token")}
           disabled={readOnly}
-          aria-label={S.telegram.botToken}
-          {...(facts.secretConfigured ? { placeholder: S.telegram.botTokenKeepHint } : {})}
-          error={errorText(errors.botToken)}
+          required={!facts.secretConfigured}
+          aria-invalid={error !== undefined || undefined}
           value={fields.botToken}
           onChange={(e) => patch({ botToken: e.target.value, clearToken: false })}
           autoComplete="off"
         />
-      </CornerLinkedField>
+      </CredentialField>
       {facts.secretMasked !== null && fields.botToken === "" && (
         <StoredSecretRow
+          id={fieldId("clear-token")}
           masked={facts.secretMasked}
           clearLabel={S.telegram.clearToken}
           checked={fields.clearToken}

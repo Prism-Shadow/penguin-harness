@@ -169,6 +169,7 @@ The full design language is [references/design.md](references/design.md). The ru
 - **Text**: sentence case, no all-caps labels, no tracked-out eyebrows, no monospace except code, paths and IDs. `tabular-nums` only where digits line up down a column.
 - **Long and Chinese content holds**: never truncate silently (a cut label gets a `title`); let rows of buttons `flex-wrap`; size a button with `size`, not `h-*`. Chinese text is never letter-spaced or uppercased.
 - **Every icon-only control** has an accessible name (`aria-label`) and a tooltip.
+- **A "?" only beside a title or a total** (`InfoPopover`, `FieldLabel info`), never alone on its own line; where there's no title, use a `Fold`. Its panel answers a question in at most two sentences, with a link for more.
 - **Density**: controls are 32px by default (`sm` 28, `lg` 36), list rows 32–40px, card padding 16px. Whitespace groups; it never fills.
 
 ## Common mistakes
@@ -285,6 +286,7 @@ Reference: [references/overlays.md](references/overlays.md)
 - **Sheet** ([sheet](references/overlays.md#sheet)): A panel that slides in from an edge, for detail or settings beside the page.
 - **Drawer** ([drawer](references/overlays.md#drawer)): A panel that slides in from an edge of the screen and swipes away.
 - **Popover** ([popover](references/overlays.md#popover)): A panel that opens from a button, for a short note or a few settings beside it.
+- **Info Popover** ([info-popover](references/overlays.md#info-popover)): A circled “?” after a title, a column header or a field label that explains it.
 - **Hover Card** ([hover-card](references/overlays.md#hover-card)): Preview what a link points to when the pointer rests on it.
 - **Tooltip** ([tooltip](references/overlays.md#tooltip)): A short label for a control, shown on hover or keyboard focus.
 - **Dropdown Menu** ([dropdown-menu](references/overlays.md#dropdown-menu)): A list of actions or options that opens from a button.
@@ -299,6 +301,7 @@ Reference: [references/navigation.md](references/navigation.md)
 - **Tabs** ([tabs](references/navigation.md#tabs)): Switch between views of the same thing, one panel at a time.
 - **Accordion** ([accordion](references/navigation.md#accordion)): Headings that each open a section below them, for FAQs and settings that most people skip.
 - **Collapsible** ([collapsible](references/navigation.md#collapsible)): Shows and hides one panel under its trigger.
+- **Fold** ([fold](references/navigation.md#fold)): A quiet toggle that shows or hides secondary content under a chevron.
 - **Breadcrumb** ([breadcrumb](references/navigation.md#breadcrumb)): The path to the current page, each step a link back up.
 - **Pagination** ([pagination](references/navigation.md#pagination)): Page links with previous and next, for a list too long for one screen.
 - **Navigation Menu** ([navigation-menu](references/navigation.md#navigation-menu)): Top-level links that open panels of destinations, for an app or site header.

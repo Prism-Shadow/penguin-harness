@@ -21,6 +21,8 @@ import { useKitStrings } from "./kit-provider"
  * - `windows` and `linux` keep the end clear for the caption buttons when the system draws them
  *   (Window Controls Overlay); with a frameless window, put `TitleBarControls` at the end instead.
  * - Omitted, the bar reserves nothing (a browser).
+ *
+ * `reserveControls` keeps the end clear for caption buttons the page draws outside the bar.
  */
 type TitleBarPlatform = "mac" | "windows" | "linux"
 
@@ -29,10 +31,16 @@ const TitleBarContext = React.createContext<TitleBarPlatform | undefined>(undefi
 function TitleBar({
   className,
   platform,
+  reserveControls = false,
   ...props
 }: React.ComponentProps<"div"> & {
   /** Whose window it is: decides which end the system's own controls take. */
   platform?: TitleBarPlatform
+  /**
+   * Keep the end clear for `TitleBarControls` drawn outside the bar (pinned to the window's corner
+   * so every page has them): as wide as the platform's three buttons, `--title-bar-controls-width`.
+   */
+  reserveControls?: boolean
 }) {
   return (
     <TitleBarContext.Provider value={platform}>
@@ -41,6 +49,7 @@ function TitleBar({
       <div
         data-slot="title-bar"
         data-platform={platform}
+        data-reserve-controls={reserveControls ? "" : undefined}
         className={cn(
           "pk-title-bar relative flex h-(--title-bar-height) shrink-0 items-center select-none",
           className
@@ -70,9 +79,20 @@ function TitleBarTitle({ className, ref, ...props }: React.ComponentProps<"div">
  * Minimize, maximize (or restore) and close, at the bar's end, for a window whose system draws
  * none. The group sits above dialogs' scrims, as the system's own buttons would, so a window with
  * a dialog open can still be minimized or closed.
+ *
+ * Inside a `TitleBar` it takes the bar's `platform`. Outside one (pinned to the window's corner,
+ * beside a `TitleBar` with `reserveControls`), pass `platform` itself.
  */
-function TitleBarControls({ className, ...props }: React.ComponentProps<"div">) {
-  const platform = React.useContext(TitleBarContext)
+function TitleBarControls({
+  className,
+  platform: platformProp,
+  ...props
+}: React.ComponentProps<"div"> & {
+  /** Whose buttons to draw; defaults to the enclosing `TitleBar`'s platform, else Windows. */
+  platform?: TitleBarPlatform
+}) {
+  const inherited = React.useContext(TitleBarContext)
+  const platform = platformProp ?? inherited
   return (
     <div
       role="group"
@@ -161,12 +181,18 @@ function TitleBarControl({
   )
 }
 
+/** The platform of the enclosing `TitleBar`, for a part drawn inside one. */
+function useTitleBarPlatform(): TitleBarPlatform | undefined {
+  return React.useContext(TitleBarContext)
+}
+
 export {
   TitleBar,
   TitleBarTitle,
   TitleBarControls,
   TitleBarControl,
   titleBarControlVariants,
+  useTitleBarPlatform,
   type TitleBarPlatform,
   type TitleBarAction,
 }

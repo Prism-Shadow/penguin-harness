@@ -1,7 +1,7 @@
 import { SessionElapsed, sessionElapsedSplit } from "../session-stats";
 import { useEffect, useState, type ReactNode } from "react";
 
-import { CopyButton } from "@prismshadow/penguin-ui";
+import { CopyButton, Tooltip, TooltipContent, TooltipTrigger } from "@prismshadow/penguin-kit";
 import {
   S,
   humanizeDuration,
@@ -19,12 +19,22 @@ export const PROCESS_POLL_MS = 15_000;
 export function SessionIdRow({ sessionId }: { sessionId: string }) {
   return (
     <div>
-      <p className="text-xs font-medium text-gray-500 dark:text-gray-400">
-        {S.chat.sessionIdLabel}
-      </p>
+      <p className="text-xs font-medium text-muted-foreground">{S.chat.sessionIdLabel}</p>
       <div className="flex items-start gap-1.5">
         <span className="min-w-0 flex-1 break-all font-mono text-xs leading-5">{sessionId}</span>
-        <CopyButton text={sessionId} label={S.chat.copySessionId} size="sm" className="shrink-0" />
+        <Tooltip>
+          <TooltipTrigger
+            render={
+              <CopyButton
+                value={sessionId}
+                aria-label={S.chat.copySessionId}
+                size="icon-xs"
+                className="shrink-0"
+              />
+            }
+          />
+          <TooltipContent>{S.chat.copySessionId}</TooltipContent>
+        </Tooltip>
       </div>
     </div>
   );

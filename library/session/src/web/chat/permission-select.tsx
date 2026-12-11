@@ -1,5 +1,5 @@
 /**
- * The composer's permission button: an icon-only square like the + button, wearing lucide's
+ * The composer's permission button: an icon-only kit button like the + button, wearing Lucide's
  * shield icon for the level (see lib/permission-level.ts) — a different icon per level, coloured
  * by it, so the level never depends on colour alone. The menu lists the server's sandbox presets
  * that are in the menu — each a named mode, network level and approval mode, its name led by the
@@ -27,25 +27,29 @@
  * Popup direction depends on context: the draft card has room below and opens downward; the
  * chat input docked at the bottom of the screen opens upward.
  */
-import { useState } from "react";
+import { useState, type ComponentType } from "react";
+import { EllipsisIcon, SettingsIcon, ShieldAlertIcon, ShieldCheckIcon, ShieldHalfIcon, ShieldOffIcon } from "lucide-react";
 import type {
   ApprovalMode,
   SessionSandbox,
   SessionSandboxPreset,
 } from "@prismshadow/penguin-server/api";
 import {
-  Dropdown,
-  GlyphIcon,
-  ICONS,
-  ICON_SIZE,
-  Menu,
-  MenuItem,
-  MenuRadioItem,
-  MenuSeparator,
-} from "@prismshadow/penguin-ui";
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+  PromptInputButton,
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+  cn,
+} from "@prismshadow/penguin-kit";
 import {
-  PERMISSION_LEVEL_GLYPH,
-  PERMISSION_LEVEL_TONE,
   S,
   approvalModePick,
   firstUnavailableBackend,
@@ -59,7 +63,6 @@ import {
   presetPick,
   presetsOf,
   sandboxSwitchOff,
-  toneInk,
   useAuth,
   useLocale,
 } from "@prismshadow/penguin-web/internal";
@@ -71,17 +74,30 @@ import type {
 } from "@prismshadow/penguin-web/internal";
 
 /**
+ * One shield per level, so the level reads without colour: the exclamation (all), the half
+ * (partial), the check (read-only) and the struck-through shield (off). Anything that may write
+ * unasked is the warning hue, read-only the success hue, off recedes (lib/permission-level.ts).
+ */
+const LEVEL_ICON: Record<PermissionLevel, ComponentType<{ className?: string }>> = {
+  all: ShieldAlertIcon,
+  partial: ShieldHalfIcon,
+  "read-only": ShieldCheckIcon,
+  off: ShieldOffIcon,
+};
+const LEVEL_INK: Record<PermissionLevel, string> = {
+  all: "text-warning",
+  partial: "text-warning",
+  "read-only": "text-success",
+  off: "text-muted-foreground",
+};
+
+/**
  * A level's shield in the level's tone: the button's mark, and the mark ahead of each row's name.
  * Not decorative — the shape and the tone are the level, which the row's name does not say.
  */
-function LevelGlyph({ level, size }: { level: PermissionLevel; size: number }) {
-  return (
-    <GlyphIcon
-      d={PERMISSION_LEVEL_GLYPH[level]}
-      size={size}
-      className={toneInk[PERMISSION_LEVEL_TONE[level]]}
-    />
-  );
+function LevelIcon({ level, className }: { level: PermissionLevel; className?: string }) {
+  const Icon = LEVEL_ICON[level];
+  return <Icon className={cn(LEVEL_INK[level], className)} />;
 }
 
 /**
@@ -90,33 +106,44 @@ function LevelGlyph({ level, size }: { level: PermissionLevel; size: number }) {
  * enforce it; an unenforceable one stays listed, greyed out, with a short note.
  */
 function Choice({
+  value,
   label,
   level,
-  selected,
   onPick,
   hint,
   unavailable,
   note,
 }: {
+  value: string;
   label: string;
   level: PermissionLevel;
-  selected: boolean;
   onPick: () => void;
   hint: string;
   unavailable: boolean;
   note?: string;
 }) {
+  // As the kit's permission-modes pattern: each mode says what it still asks about, in the row.
   return (
-    <MenuRadioItem
-      glyph={<LevelGlyph level={level} size={ICON_SIZE.inlineGlyph} />}
-      label={label}
-      checked={selected}
+    <DropdownMenuRadioItem
+      value={value}
       disabled={unavailable}
-      data-tooltip={hint}
-      data-tooltip-extra
-      trailing={unavailable ? (note ?? S.chat.permission.unsupported) : undefined}
-      onSelect={onPick}
-    />
+      closeOnClick={false}
+      onClick={onPick}
+      className="items-start"
+    >
+      <LevelIcon level={level} />
+      <span className="flex min-w-0 flex-1 flex-col">
+        <span className="font-medium">
+          {label}
+          {unavailable && (
+            <span className="ml-2 text-xs font-normal text-muted-foreground">
+              {note ?? S.chat.permission.unsupported}
+            </span>
+          )}
+        </span>
+        <span className="text-xs whitespace-pre-line text-muted-foreground">{hint}</span>
+      </span>
+    </DropdownMenuRadioItem>
   );
 }
 
@@ -149,6 +176,7 @@ export function PermissionSelect({
   machineId: string | null;
 }) {
   const [open, setOpen] = useState(false);
+  const [tipOpen, setTipOpen] = useState(false);
   // The pick shows the moment it is made: waiting for the server's row would draw the old
   // level, then the new one — the flicker. When the save settles the saved values take over
   // (on a refusal those are the old ones, and the toast says why).
@@ -244,114 +272,131 @@ export function PermissionSelect({
     if (saved instanceof Promise) void saved.finally(() => setPending(null));
     else setPending(null);
   };
+  const inert = disabled || level === null;
+  const trigger = `${P.label}: ${levelName}`;
   return (
     <>
-      <Dropdown
+      <DropdownMenu
         open={open}
-        setOpen={setOpen}
-        // A row's name does not widen a `w-max` panel (it sits in a `flex-1` column), so the
-        // floor is what keeps the longest built-in row whole in Chinese: its shield, the
-        // Workspace Write name, an "Admin only" note and the check.
-        menuClass="w-max min-w-50"
-        portal={{ direction, align: "left" }}
-        button={
-          <button
-            type="button"
-            aria-label={`${P.label}: ${levelName}`}
-            data-tooltip={`${P.label}：${levelName}${summary === null ? "" : `\n${summary}`}`}
-            {...(level !== null ? { "data-level": level } : {})}
-            disabled={disabled || level === null}
-            onClick={() => setOpen((v) => !v)}
-            // Icon only, the + button's square and its look (the package's ToolbarTrigger, which
-            // this cannot be: that one dims while disabled): the level is in the icon's shape and
-            // colour, and spelled out in the accessible name and the title.
-            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-fg-muted transition-colors duration-150 hover:bg-surface-muted hover:text-fg"
-          >
-            {/* Keyed by level: a new level mounts a new icon, which swaps in. Unknown, the
-              button holds the thinking picker's "…", in no level's tone. */}
-            {level === null ? (
-              <GlyphIcon
-                d={ICONS.ellipsis}
-                size={ICON_SIZE.iconButton}
-                className="text-fg-subtle"
-              />
-            ) : (
-              <span key={level} className={animate ? "anim-icon-swap" : undefined}>
-                <LevelGlyph level={level} size={ICON_SIZE.iconButton} />
-              </span>
-            )}
-          </button>
-        }
+        onOpenChange={(next) => {
+          // Blocks a second pick while one saves, and stays shut while the level is unknown —
+          // without dimming the button, which read as a flicker.
+          if (next && inert) return;
+          setOpen(next);
+        }}
       >
-        <Menu label={P.label} density="sm" className="py-1">
-          {/* The two views say the same policy: what the presets cannot show is flagged here. */}
-          {sandbox.advanced === true && !switchOff && (
-            <div
-              role="presentation"
-              data-tooltip={P.advancedHint}
-              data-tooltip-extra
-              className="px-3 pt-1 pb-1.5 text-xs font-medium text-fg-subtle"
-            >
-              {P.advancedActive}
-            </div>
-          )}
-          {permissionMenu(sandbox, approvalModes, current).map((row) => {
-            if (row.kind === "approval") {
-              return (
-                <MenuRadioItem
-                  key={row.mode}
-                  glyph={
-                    <LevelGlyph level={menuRowLevel(row, sandbox)} size={ICON_SIZE.inlineGlyph} />
-                  }
-                  label={S.chat.approvalModeNames[row.mode] ?? row.mode}
-                  checked={row.mode === approvalMode}
-                  onSelect={() => pickMode(row.mode)}
-                />
-              );
-            }
-            const p = row.preset;
-            const block = presetBlock(sandbox, p, { isAdmin, current });
-            return (
-              <Choice
-                key={p.id}
-                label={nameOf(p)}
-                level={menuRowLevel(row, sandbox)}
-                selected={current?.id === p.id}
-                hint={hintOf(p, block)}
-                unavailable={block !== null}
-                {...(block !== null && blockText(block).note !== undefined
-                  ? { note: blockText(block).note }
-                  : {})}
-                onPick={() => pick(p)}
-              />
-            );
-          })}
-          {isAdmin && (
-            <>
-              <MenuSeparator />
-              {/* More…: the presets table and the full settings (masked paths, the temp
-                directory, the backends) are on Settings' Agent sandbox page. Its gear keeps
-                its name in the column the level rows' names start in — so it is a node, not a
-                registry path: a path is drawn as a decorative mark, which a theme may drop
-                (Console does), and the name would then step out of line. */}
-              <MenuItem
-                glyph={
-                  <GlyphIcon
-                    d={ICONS.gear}
-                    size={ICON_SIZE.inlineGlyph}
-                    className="text-fg-subtle"
+        <Tooltip open={tipOpen && !open} onOpenChange={setTipOpen}>
+          <TooltipTrigger
+            render={
+              <DropdownMenuTrigger
+                render={
+                  <PromptInputButton
+                    aria-label={trigger}
+                    // What the level holds, for a screen reader without the hover tip.
+                    {...(summary !== null ? { "aria-description": summary } : {})}
+                    aria-disabled={inert || undefined}
+                    {...(level !== null ? { "data-level": level } : {})}
                   />
                 }
-                label={P.more}
-                onSelect={() => {
+              />
+            }
+          >
+            {/* Keyed by level: a new level mounts a new icon, which swaps in. Unknown, the
+                button holds the thinking picker's "…", in no level's tone. */}
+            {level === null ? (
+              <EllipsisIcon className="text-muted-foreground" />
+            ) : (
+              <span
+                key={level}
+                className={cn("flex", animate && "animate-in fade-in zoom-in-75 duration-(--duration-enter)")}
+              >
+                <LevelIcon level={level} />
+              </span>
+            )}
+            {/* The mode by name where the composer has room, as the pattern's trigger. */}
+            {level !== null && (
+              <span className="hidden @2xl:inline" aria-hidden>
+                {levelName}
+              </span>
+            )}
+          </TooltipTrigger>
+          <TooltipContent className="whitespace-pre-line">
+            {`${P.label}：${levelName}${summary === null ? "" : `\n${summary}`}`}
+          </TooltipContent>
+        </Tooltip>
+        {/* A row's name does not widen the panel past its widest row; the floor keeps the
+            longest built-in row whole in Chinese: its shield, the Workspace Write name, an
+            "Admin only" note and the check. */}
+        <DropdownMenuContent
+          side={direction === "up" ? "top" : "bottom"}
+          align="start"
+          aria-label={P.label}
+          className="w-80"
+        >
+          {/* The two views say the same policy: what the presets cannot show is flagged here. */}
+          {sandbox.advanced === true && !switchOff && (
+            <Tooltip>
+              <TooltipTrigger render={<DropdownMenuLabel />}>{P.advancedActive}</TooltipTrigger>
+              <TooltipContent side="right" className="max-w-72">
+                {P.advancedHint}
+              </TooltipContent>
+            </Tooltip>
+          )}
+          <DropdownMenuRadioGroup
+            value={
+              switchOff ? (approvalMode ?? "") : current !== null ? `preset:${current.id}` : ""
+            }
+          >
+            {permissionMenu(sandbox, approvalModes, current).map((row) => {
+              if (row.kind === "approval") {
+                return (
+                  <DropdownMenuRadioItem
+                    key={row.mode}
+                    value={row.mode}
+                    closeOnClick={false}
+                    onClick={() => pickMode(row.mode)}
+                  >
+                    <LevelIcon level={menuRowLevel(row, sandbox)} />
+                    {S.chat.approvalModeNames[row.mode] ?? row.mode}
+                  </DropdownMenuRadioItem>
+                );
+              }
+              const p = row.preset;
+              const block = presetBlock(sandbox, p, { isAdmin, current });
+              return (
+                <Choice
+                  key={p.id}
+                  value={`preset:${p.id}`}
+                  label={nameOf(p)}
+                  level={menuRowLevel(row, sandbox)}
+                  hint={hintOf(p, block)}
+                  unavailable={block !== null}
+                  {...(block !== null && blockText(block).note !== undefined
+                    ? { note: blockText(block).note }
+                    : {})}
+                  onPick={() => pick(p)}
+                />
+              );
+            })}
+          </DropdownMenuRadioGroup>
+          {isAdmin && (
+            <>
+              <DropdownMenuSeparator />
+              {/* More…: the presets table and the full settings (masked paths, the temp
+                directory, the backends) are on Settings' Agent sandbox page. */}
+              <DropdownMenuItem
+                onClick={() => {
                   setOpen(false);
                   setSettingsOpen(true);
                 }}
-              />
+              >
+                <SettingsIcon className="text-muted-foreground" />
+                <span>{P.more}</span>
+              </DropdownMenuItem>
             </>
           )}
-        </Menu>
-      </Dropdown>
+        </DropdownMenuContent>
+      </DropdownMenu>
       {isAdmin && (
         <SettingsDialog
           open={settingsOpen}

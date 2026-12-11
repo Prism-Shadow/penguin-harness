@@ -76,6 +76,22 @@ async function askToCloseTab() {
   return answer;
 }
 
+/** Whether a field with that label (its `<label>` or `aria-label`) is on screen yet. */
+const hasField = (label: string): boolean => {
+  try {
+    field(label);
+    return true;
+  } catch {
+    return false;
+  }
+};
+
+/** Every App ID box on screen, by the label each one's `<label for>` carries. */
+const appIdBoxes = (): HTMLInputElement[] =>
+  [...document.querySelectorAll("label")]
+    .filter((l) => l.textContent?.replace("*", "").trim() === en.feishu.appId && l.htmlFor)
+    .map((l) => document.getElementById(l.htmlFor) as HTMLInputElement);
+
 describe("the messaging dock panel", () => {
   beforeAll(() => setActiveStrings(en));
   afterAll(() => setActiveStrings(zh));
@@ -86,7 +102,7 @@ describe("the messaging dock panel", () => {
   async function openPanel() {
     noBindings();
     await mount(inProject(h(MessagingPanel, { sessionId: "s1", active: false }), h(UnsavedPrompt)));
-    await waitFor(() => document.querySelector(`input[aria-label="${en.feishu.appId}"]`) !== null);
+    await waitFor(() => hasField(en.feishu.appId));
   }
 
   it("asks before the tab's × drops typed credentials, and closes on discard", async () => {
@@ -133,7 +149,7 @@ describe("the messaging binding dialog", () => {
     await mount(
       inProject(h(MessagingBindingModal, { sessionId: "s1", onClose }), h(UnsavedPrompt)),
     );
-    await waitFor(() => document.querySelector(`input[aria-label="${en.feishu.appId}"]`) !== null);
+    await waitFor(() => hasField(en.feishu.appId));
     await type(field(en.feishu.appId), "cli_a1b2");
     await click(button(en.common.close));
     expect(promptOpen()).toBe(true);
@@ -156,12 +172,10 @@ describe("the messaging binding dialog", () => {
         h(UnsavedPrompt),
       ),
     );
-    await waitFor(
-      () => document.querySelectorAll(`input[aria-label="${en.feishu.appId}"]`).length === 2,
-    );
+    await waitFor(() => appIdBoxes().length === 2);
     // The panel renders first: its App ID box comes first in the document.
     await type(
-      document.querySelectorAll<HTMLInputElement>(`input[aria-label="${en.feishu.appId}"]`)[0]!,
+      appIdBoxes()[0]!,
       "cli_panel",
     );
     await click(button(en.common.close));

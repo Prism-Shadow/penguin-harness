@@ -6,7 +6,7 @@ base: base
 component: true
 ---
 
-{/* en: sha256:0dcbf61751b6 */}
+{/* en: sha256:21af7e7b9170 */}
 
 
 <ComponentPreview name="title-bar-demo" />
@@ -71,15 +71,34 @@ Windows 上是占满高度的标题栏按钮，Linux 上是 GNOME 的圆形按�
 
 <ComponentPreview name="title-bar-platforms" />
 
+### 标题栏外的窗口按钮 \{#controls-outside-the-bar\}
+
+如果窗口按钮要在每个页面都在，就把 `TitleBarControls` 固定在窗口角上，放在所有路由之外，并直接给它传 `platform`。各页面的 `TitleBar` 再传 `reserveControls`，为这些按钮留出末尾的空位。
+
+<ComponentPreview name="title-bar-pinned-controls" />
+
+```tsx showLineNumbers
+<TitleBarControls platform="windows" className="fixed end-0 top-0 h-(--title-bar-height)">
+  <TitleBarControl action="minimize" />
+  <TitleBarControl action="maximize" />
+  <TitleBarControl action="close" />
+</TitleBarControls>
+
+<TitleBar platform="windows" reserveControls>
+  {/* the page's own buttons */}
+</TitleBar>
+```
+
 ## API 参考 \{#api-reference\}
 
 ### TitleBar
 
-| 属性       | 类型                             | 默认值 |
-| ---------- | -------------------------------- | ------- |
-| `platform` | `"mac" \| "windows" \| "linux"` |         |
+| 属性              | 类型                             | 默认值 |
+| ----------------- | -------------------------------- | ------- |
+| `platform`        | `"mac" \| "windows" \| "linux"` |         |
+| `reserveControls` | `boolean`                        | `false` |
 
-在浏览器里不要传 `platform`，这时标题栏不留空位。接受 `div` 的 props。
+在浏览器里不要传 `platform`，这时标题栏不留空位。`reserveControls` 在末尾留出标题栏外 `TitleBarControls` 的宽度：Windows 上 138px，Linux 和 macOS 上 102px（`--title-bar-controls-width`）。接受 `div` 的 props。
 
 ### TitleBarTitle
 
@@ -87,7 +106,11 @@ Windows 上是占满高度的标题栏按钮，Linux 上是 GNOME 的圆形按�
 
 ### TitleBarControls
 
-标题栏末尾的窗口控件，样式跟随 `TitleBar` 的 `platform`（没有时按 Windows）。
+| 属性       | 类型                             | 默认值 |
+| ---------- | -------------------------------- | ------- |
+| `platform` | `"mac" \| "windows" \| "linux"` |         |
+
+标题栏末尾的窗口控件，样式按 `platform`，没有时跟随外层 `TitleBar` 的，再没有就按 Windows。在 `TitleBar` 之外使用时要传 `platform`。在标题栏里自己写的部件可以用 `useTitleBarPlatform()` 读到标题栏的平台。
 
 ### TitleBarControl
 

@@ -457,9 +457,11 @@ A thin edge strip that toggles the sidebar.
 
 ## SidebarResizeHandle
 
-`SidebarResizeHandle` lets people resize the open sidebar by dragging its edge. Use it instead of `SidebarRail`. With focus, the arrow keys move the edge, Home and End jump to `min` and `max`, and a double click returns it to its width when the page loaded.
+`SidebarResizeHandle` lets people resize the open sidebar by dragging its edge. Use it instead of `SidebarRail`. With focus, the arrow keys move the edge, Home and End jump to `min` and `max`, and a double click returns it to `defaultWidth` (without one, to its width when the page loaded).
 
 `onValueCommitted` reports the new width in px after each drag, key press or double click. Store it and pass it back through the provider's `style`. The handle hides while the sidebar is collapsed, and on phones.
+
+An app that keeps the width only once someone changes it passes `onReset` instead: a double click calls it, and the app forgets the width and renders its default.
 
 <ComponentPreview name="sidebar-resize-handle" type="block" />
 
@@ -479,7 +481,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
     <SidebarProvider style={{ "--sidebar-width": `${width}px` } as React.CSSProperties}>
       <Sidebar>
         <SidebarContent />
-        <SidebarResizeHandle min={200} max={420} onValueCommitted={setWidth} />
+        <SidebarResizeHandle min={200} max={420} defaultWidth={256} onValueCommitted={setWidth} />
       </Sidebar>
       <SidebarInset>{children}</SidebarInset>
     </SidebarProvider>
@@ -492,6 +494,8 @@ export function Layout({ children }: { children: React.ReactNode }) {
 | `min`              | `number`                  | `200`   |
 | `max`              | `number`                  | `480`   |
 | `step`             | `number`                  | `16`    |
+| `defaultWidth`     | `number`                  |         |
+| `onReset`          | `() => void`              |         |
 | `onValueChange`    | `(width: number) => void` |         |
 | `onValueCommitted` | `(width: number) => void` |         |
 
