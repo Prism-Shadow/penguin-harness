@@ -1,3 +1,4 @@
+import { SidebarMenu } from "@prismshadow/penguin-kit";
 import type { DragEvent as ReactDragEvent } from "react";
 import type { SessionInfo } from "@prismshadow/penguin-server/api";
 import {
@@ -40,7 +41,7 @@ export function useMainSidebarRenderRows(scope: ReturnType<typeof useMainSidebar
     /** Manual sort only: the drag scope (group key) plus the group's FULL ordered list — the drop must commit every loaded row of the partition, not the display-capped slice the user happens to see. */
     dragCtx?: { scope: string; fullRows: SessionInfo[] },
   ) => (
-    <ul className="space-y-px">
+    <SidebarMenu>
       {rows.map((s) => {
         // Manual-sort drag wiring (never while searching — a filtered view is not the real
         // order). A drop stays within its own scope AND its own pin partition: dragging can
@@ -137,7 +138,7 @@ export function useMainSidebarRenderRows(scope: ReturnType<typeof useMainSidebar
           />
         );
       })}
-    </ul>
+    </SidebarMenu>
   );
   return { ...scope, renderRows };
 }

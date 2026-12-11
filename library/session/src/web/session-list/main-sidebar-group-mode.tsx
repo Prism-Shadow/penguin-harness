@@ -1,5 +1,4 @@
 import { useState } from "react";
-import { useArrived } from "@prismshadow/penguin-ui";
 import { loadPinnedSessions } from "./pinned-sessions";
 import { loadWorkspaceRegistry, type WorkspaceEntry } from "./workspace-registry";
 
@@ -21,8 +20,6 @@ export function useMainSidebarGroupMode(scope: ReturnType<typeof useMainSidebarS
 
   /** Grouping mode of the Session list (Workspace by default; the choice persists across sessions). */
   const [groupMode, setGroupModeState] = useState<GroupMode>(initialGroupMode);
-  /** The reader has switched the grouping here: the regrouped list surfaces under the theme's reveal (never on load). */
-  const regrouped = useArrived(groupMode);
   /** Collapsed groups (expanded by default), keyed by Agent id or Workspace group key depending on the mode; persisted per Project. */
   const [collapsedGroups, setCollapsedGroups] = useState<ReadonlySet<string>>(() =>
     loadGroupSet(collapseStoreKey),
@@ -79,7 +76,6 @@ export function useMainSidebarGroupMode(scope: ReturnType<typeof useMainSidebarS
     ...scope,
     groupMode,
     setGroupModeState,
-    regrouped,
     collapsedGroups,
     setCollapsedGroups,
     pinnedGroups,

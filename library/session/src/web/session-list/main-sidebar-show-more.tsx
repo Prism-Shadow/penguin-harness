@@ -1,5 +1,6 @@
 import { S, SIDEBAR_PAGE_SIZE, revealStep } from "@prismshadow/penguin-web/internal";
-import { MoreRow } from "@prismshadow/penguin-ui";
+import { SidebarMenu } from "@prismshadow/penguin-kit";
+import { ListMoreRow } from "./list-parts";
 
 import type { useMainSidebarRenderRows } from "./main-sidebar-render-rows";
 export function useMainSidebarShowMore(scope: ReturnType<typeof useMainSidebarRenderRows>) {
@@ -26,26 +27,20 @@ export function useMainSidebarShowMore(scope: ReturnType<typeof useMainSidebarRe
     listKey: string,
     plan: { hidden: number; canCollapse: boolean },
     onMore: () => void,
-  ) => (
-    <>
-      {plan.hidden > 0 && (
-        <MoreRow
-          label={S.chat.expandRestSessions(plan.hidden)}
-          ariaLabel={S.chat.expandRestSessions(plan.hidden)}
-          pending={pendingLoads.has(listKey)}
-          onClick={onMore}
-          className="mt-0.5"
-        />
-      )}
-      {plan.canCollapse && (
-        <MoreRow
-          label={S.chat.showLess}
-          ariaLabel={S.chat.showLess}
-          onClick={() => collapseRows(listKey)}
-          {...(plan.hidden > 0 ? {} : { className: "mt-0.5" })}
-        />
-      )}
-    </>
-  );
+  ) =>
+    plan.hidden > 0 || plan.canCollapse ? (
+      <SidebarMenu>
+        {plan.hidden > 0 && (
+          <ListMoreRow
+            label={S.chat.expandRestSessions(plan.hidden)}
+            pending={pendingLoads.has(listKey)}
+            onClick={onMore}
+          />
+        )}
+        {plan.canCollapse && (
+          <ListMoreRow label={S.chat.showLess} onClick={() => collapseRows(listKey)} />
+        )}
+      </SidebarMenu>
+    ) : null;
   return { ...scope, showMore, collapseRows, renderRevealRows };
 }

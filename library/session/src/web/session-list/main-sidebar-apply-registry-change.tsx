@@ -1,4 +1,4 @@
-import { toastError, toastSuccess } from "@prismshadow/penguin-ui";
+import { toast } from "@prismshadow/penguin-kit";
 import {
   S,
   api,
@@ -131,9 +131,9 @@ export function useMainSidebarApplyRegistryChange(
       });
       if (outcome.ok) {
         setDeletingWorkspace(null);
-        if (outcome.archived > 0) toastSuccess(S.chat.deleteWorkspaceArchived(outcome.archived));
+        if (outcome.archived > 0) toast.success(S.chat.deleteWorkspaceArchived(outcome.archived));
       } else if (isOutdatedMachine(outcome.error, target.machineId)) {
-        toastError(S.chat.deleteWorkspaceMachineOutdated(machineNameOf(target.machineId) ?? ""));
+        toast.error(S.chat.deleteWorkspaceMachineOutdated(machineNameOf(target.machineId) ?? ""));
       } else {
         toastApiError(outcome.error);
       }

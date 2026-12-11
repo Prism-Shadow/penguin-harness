@@ -1,12 +1,32 @@
+/**
+ * The list's dialogs, on the kit: renaming a conversation or a Workspace is a `Dialog` with one
+ * `Field` whose draft is the dialog's own (closing with typed text runs the unsaved-changes
+ * guard); deleting a conversation, a Workspace or a parked draft is an `AlertDialog` that names
+ * what goes and stays open, locked, while the request is out.
+ */
+import { useRef, type ReactNode } from "react";
 import {
+  AlertDialog,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
   Button,
-  ConfirmModal,
+  Dialog,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+  Field,
+  FieldDescription,
+  FieldError,
+  FieldLabel,
   Input,
-  Modal,
-  useFormDraft,
-  useGuardedClose,
-} from "@prismshadow/penguin-ui";
-import type { ReactNode } from "react";
+  Spinner,
+} from "@prismshadow/penguin-kit";
+import { useFormDraft, useGuardedClose } from "@prismshadow/penguin-ui";
 import type { SessionInfo } from "@prismshadow/penguin-server/api";
 import { S, workspaceLabel } from "@prismshadow/penguin-web/internal";
 import { MessagingBindingModal } from "@prismshadow/penguin-web/internal-hub";
@@ -29,52 +49,58 @@ function RenameSessionDialog(props: {
   const { session, busy, error, onRename, onEdit, onClose } = props;
   const form = useFormDraft(session.title ?? "");
   const requestClose = useGuardedClose(onClose, form.scope, { locked: busy });
-  const submit = () => {
-    if (busy || !form.draft.trim()) return;
-    onRename(form.draft);
-  };
+  const blank = !form.draft.trim();
   return (
-    <Modal
+    <Dialog
       open
-      title={S.chat.renameSession}
-      onClose={requestClose}
-      footer={
-        <>
-          <Button size="sm" onClick={requestClose} disabled={busy}>
-            {S.common.cancel}
-          </Button>
-          <Button
-            size="sm"
-            variant="primary"
-            disabled={busy || !form.draft.trim()}
-            onClick={submit}
-          >
-            {S.common.save}
-          </Button>
-        </>
-      }
+      onOpenChange={(open) => {
+        if (!open) requestClose();
+      }}
     >
-      <Input
-        size="sm"
-        label={S.chat.renameSessionLabel}
-        value={form.draft}
-        error={error ?? undefined}
-        autoFocus
-        maxLength={120}
-        onChange={(e) => {
-          form.setDraft(e.target.value);
-          if (error) onEdit();
-        }}
-        onKeyDown={(e) => {
-          if (e.key === "Enter" && form.draft.trim() && !busy) submit();
-        }}
-      />
-    </Modal>
+      <DialogContent className="sm:max-w-md">
+        <DialogHeader>
+          <DialogTitle>{S.chat.renameSession}</DialogTitle>
+        </DialogHeader>
+        <form
+          noValidate
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (!busy && !blank) onRename(form.draft);
+          }}
+        >
+          <Field data-invalid={error ? true : undefined}>
+            <FieldLabel htmlFor="rename-session">{S.chat.renameSessionLabel}</FieldLabel>
+            <Input
+              id="rename-session"
+              value={form.draft}
+              autoFocus
+              maxLength={120}
+              aria-invalid={error ? true : undefined}
+              onChange={(e) => {
+                form.setDraft(e.target.value);
+                if (error) onEdit();
+              }}
+            />
+            {error ? <FieldError>{error}</FieldError> : null}
+          </Field>
+          {/* A submit button inside the form: Enter in the field saves, as Save does. */}
+          <DialogFooter className="mt-6">
+            <Button type="button" variant="outline" onClick={requestClose} disabled={busy}>
+              {S.common.cancel}
+            </Button>
+            <Button type="submit" disabled={busy || blank}>
+              {busy && <Spinner />}
+              {S.common.save}
+            </Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
   );
 }
 
 /** The workspace alias editor: same dialog-owned draft; a blank save is valid
-    (the alias reverts to the directory basename), like the controller's original. */
+    (the alias reverts to the directory basename). */
 function RenameWorkspaceDialog(props: {
   path: string;
   initialAlias: string;
@@ -84,39 +110,92 @@ function RenameWorkspaceDialog(props: {
   const { path, initialAlias, onRename, onClose } = props;
   const form = useFormDraft(initialAlias);
   const requestClose = useGuardedClose(onClose, form.scope);
-  const submit = () => onRename(form.draft);
   return (
-    <Modal
+    <Dialog
       open
-      title={S.chat.renameWorkspace}
-      onClose={requestClose}
-      footer={
-        <>
-          <Button size="sm" onClick={requestClose}>
-            {S.common.cancel}
-          </Button>
-          <Button size="sm" variant="primary" onClick={submit}>
-            {S.common.save}
-          </Button>
-        </>
-      }
+      onOpenChange={(open) => {
+        if (!open) requestClose();
+      }}
     >
-      <Input
-        size="sm"
-        label={S.chat.renameWorkspaceLabel}
-        hint={S.chat.renameWorkspaceHint}
-        value={form.draft}
-        placeholder={workspaceLabel(path)}
-        autoFocus
-        maxLength={80}
-        onChange={(e) => form.setDraft(e.target.value)}
-        onKeyDown={(e) => {
-          // isComposing guard (the repo's IME convention, cf. workspace-select.tsx):
-          // accepting a Chinese candidate fires Enter, which would save the raw pinyin.
-          if (e.key === "Enter" && !e.nativeEvent.isComposing) submit();
-        }}
-      />
-    </Modal>
+      <DialogContent className="sm:max-w-md">
+        <DialogHeader>
+          <DialogTitle>{S.chat.renameWorkspace}</DialogTitle>
+        </DialogHeader>
+        {/* A form's submit: the browser does not submit mid-composition, so accepting an IME
+            candidate with Enter does not save the raw pinyin. */}
+        <form
+          noValidate
+          onSubmit={(e) => {
+            e.preventDefault();
+            onRename(form.draft);
+          }}
+        >
+          <Field>
+            <FieldLabel htmlFor="rename-workspace">{S.chat.renameWorkspaceLabel}</FieldLabel>
+            <Input
+              id="rename-workspace"
+              value={form.draft}
+              placeholder={workspaceLabel(path)}
+              autoFocus
+              maxLength={80}
+              onChange={(e) => form.setDraft(e.target.value)}
+            />
+            <FieldDescription>{S.chat.renameWorkspaceHint}</FieldDescription>
+          </Field>
+          <DialogFooter className="mt-6">
+            <Button type="button" variant="outline" onClick={requestClose}>
+              {S.common.cancel}
+            </Button>
+            <Button type="submit">{S.common.save}</Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+/**
+ * A delete confirmation: names what goes, and while the request is out it stays open with
+ * both buttons locked. It keeps its last words through its closing motion.
+ */
+function ConfirmDelete({
+  open,
+  title,
+  body,
+  busy = false,
+  onClose,
+  onConfirm,
+}: {
+  open: boolean;
+  title: string;
+  body: string | null;
+  busy?: boolean;
+  onClose: () => void;
+  onConfirm: () => void;
+}) {
+  const shown = useRef("");
+  if (body !== null) shown.current = body;
+  return (
+    <AlertDialog
+      open={open}
+      onOpenChange={(next) => {
+        if (!next && !busy) onClose();
+      }}
+    >
+      <AlertDialogContent>
+        <AlertDialogHeader>
+          <AlertDialogTitle>{title}</AlertDialogTitle>
+          <AlertDialogDescription>{shown.current}</AlertDialogDescription>
+        </AlertDialogHeader>
+        <AlertDialogFooter>
+          <AlertDialogCancel disabled={busy}>{S.common.cancel}</AlertDialogCancel>
+          <Button variant="destructive" disabled={busy} onClick={onConfirm}>
+            {busy && <Spinner />}
+            {S.common.delete}
+          </Button>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
   );
 }
 
@@ -179,7 +258,7 @@ export function renderMainSessionDialogs(scope: MainSidebarState) {
         />
       )}
 
-      {/* Rename workspace (alias edit, same Modal + Input idiom as rename chat): the alias
+      {/* Rename workspace (alias edit, the same dialog as rename chat): the alias
           replaces the directory basename as the group label; leaving it blank reverts to
           the basename — so an empty save is valid here, unlike the chat rename. */}
       {renamingWorkspace !== null && (
@@ -191,59 +270,48 @@ export function renderMainSessionDialogs(scope: MainSidebarState) {
         />
       )}
 
-      {/* Delete chat confirmation (shared ConfirmModal) */}
-      <ConfirmModal
+      {/* Delete chat */}
+      <ConfirmDelete
         open={deletingSession !== null}
         title={S.chat.deleteSession}
-        confirmLabel={S.common.delete}
-        cancelLabel={S.common.cancel}
-        busy={deletingBusy}
-        onClose={() => (deletingBusy ? undefined : setDeletingSession(null))}
-        onConfirm={() => void confirmDeleteSession()}
-      >
-        <p className="text-sm text-gray-600 dark:text-gray-300">
-          {deletingSession
+        body={
+          deletingSession
             ? S.chat.deleteSessionConfirm(deletingSession.title ?? S.chat.defaultSessionTitle)
-            : ""}
-        </p>
-      </ConfirmModal>
+            : null
+        }
+        busy={deletingBusy}
+        onClose={() => setDeletingSession(null)}
+        onConfirm={() => void confirmDeleteSession()}
+      />
 
-      {/* Delete-workspace confirmation (shared ConfirmModal): the copy names how many active
-          conversations will be archived, that the files on disk are untouched, and that
-          unarchiving any of them brings the Workspace back. Busy while the archive request is
-          out; a failure keeps it open. */}
-      <ConfirmModal
+      {/* Delete workspace: the copy names how many active conversations will be archived, that
+          the files on disk are untouched, and that unarchiving any of them brings the
+          Workspace back. A failure keeps it open. */}
+      <ConfirmDelete
         open={deletingWorkspace !== null}
         title={S.chat.deleteWorkspace}
-        confirmLabel={S.common.delete}
-        cancelLabel={S.common.cancel}
-        busy={deletingWorkspaceBusy}
-        onClose={() => (deletingWorkspaceBusy ? undefined : setDeletingWorkspace(null))}
-        onConfirm={() => void confirmDeleteWorkspace()}
-      >
-        <p className="text-sm text-gray-600 dark:text-gray-300">
-          {deletingWorkspace
+        body={
+          deletingWorkspace
             ? S.chat.deleteWorkspaceConfirm(deletingWorkspace.label, deletingWorkspace.count)
-            : ""}
-        </p>
-      </ConfirmModal>
+            : null
+        }
+        busy={deletingWorkspaceBusy}
+        onClose={() => setDeletingWorkspace(null)}
+        onConfirm={() => void confirmDeleteWorkspace()}
+      />
 
-      {/* Delete parked-draft confirmation: purely local (localStorage entry), but the typed
-          content is gone for good, which deserves the same explicit stop as a session. */}
-      <ConfirmModal
+      {/* Delete parked draft: purely local, but the typed content is gone for good. */}
+      <ConfirmDelete
         open={deletingDraft !== null}
         title={S.chat.deleteDraft}
-        confirmLabel={S.common.delete}
-        cancelLabel={S.common.cancel}
+        body={
+          deletingDraft
+            ? S.chat.deleteDraftConfirm(draftSessionTitle(deletingDraft) || S.chat.draftUntitled)
+            : null
+        }
         onClose={() => setDeletingDraft(null)}
         onConfirm={confirmDeleteDraft}
-      >
-        <p className="text-sm text-gray-600 dark:text-gray-300">
-          {deletingDraft
-            ? S.chat.deleteDraftConfirm(draftSessionTitle(deletingDraft) || S.chat.draftUntitled)
-            : ""}
-        </p>
-      </ConfirmModal>
+      />
     </>
   );
 }

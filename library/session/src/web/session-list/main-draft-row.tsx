@@ -1,5 +1,10 @@
-import { ICONS, NAV_FILL } from "@prismshadow/penguin-ui";
-import { Icon, S, Truncated } from "@prismshadow/penguin-web/internal";
+/**
+ * A parked draft in the sidebar: a conversation's row (the kit's `SidebarMenuButton`) with its
+ * one action, discard, as the row's `SidebarMenuAction` on hover and focus.
+ */
+import { TrashIcon } from "kubai-icons-react/line";
+import { SidebarMenuAction, SidebarMenuButton, SidebarMenuItem } from "@prismshadow/penguin-kit";
+import { LineIcon, S, Truncated } from "@prismshadow/penguin-web/internal";
 
 import { draftSessionTitle, type DraftSessionEntry } from "../chat";
 
@@ -16,40 +21,19 @@ export function DraftRow({
 }) {
   const title = draftSessionTitle(entry) || S.chat.draftUntitled;
   return (
-    <li>
-      <div
+    <SidebarMenuItem>
+      <SidebarMenuButton
+        isActive={active}
         // Same truncated-title scroll reveal as the session rows (#309).
         data-title-reveal
-        className={`group flex h-8 items-center rounded-md pr-1 transition-colors duration-150 ${
-          active ? NAV_FILL.selected : NAV_FILL.hover
-        }`}
+        aria-current={active ? "page" : undefined}
+        onClick={onOpen}
       >
-        <button
-          type="button"
-          onClick={onOpen}
-          className="flex h-full min-w-0 flex-1 items-center gap-1.5 px-2.5 text-left"
-        >
-          <Truncated
-            scrollReveal
-            text={title}
-            // The conversation rows' inks (SessionRow), so a parked draft reads as one of them.
-            className={`min-w-0 flex-1 font-sans text-sm ${
-              active ? "font-medium text-fg" : "text-fg/80"
-            }`}
-          />
-        </button>
-        <div className="flex shrink-0 items-center">
-          <button
-            type="button"
-            data-tooltip={S.chat.deleteDraft}
-            aria-label={S.chat.deleteDraft}
-            onClick={onDelete}
-            className="flex h-6 w-6 shrink-0 items-center justify-center rounded text-gray-400 opacity-0 transition-[opacity,background-color,color] duration-150 hover:bg-gray-300/60 hover:text-red-600 focus-visible:opacity-100 group-hover:opacity-100 dark:hover:bg-gray-700 dark:hover:text-red-400"
-          >
-            <Icon d={ICONS.trash} size={14} />
-          </button>
-        </div>
-      </div>
-    </li>
+        <Truncated scrollReveal text={title} className="min-w-0 flex-1" />
+      </SidebarMenuButton>
+      <SidebarMenuAction showOnHover aria-label={S.chat.deleteDraft} onClick={onDelete}>
+        <LineIcon icon={TrashIcon} />
+      </SidebarMenuAction>
+    </SidebarMenuItem>
   );
 }
