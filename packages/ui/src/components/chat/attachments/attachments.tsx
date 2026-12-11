@@ -10,7 +10,9 @@
  *   or for an image smaller than the tile, the picture is fitted inside the tile on a neutral
  *   fill: shown whole at its own ratio, never stretched, never cropped, never enlarged past its
  *   pixels. A click opens it large. An image that fails to load keeps a square tile with the
- *   image glyph, the reason in its hint.
+ *   image glyph, the reason in its hint. The composer's staged strip asks for `fit="box"`
+ *   instead: every tile the same 4:3 box, the picture covering it (cropped), whole in the
+ *   lightbox — a strip of mixed photos and screenshots then reads as one even grid.
  * - `AttachmentFile` is a file tile at the small image height: the glyph of the file's kind, its
  *   name — one line that gives way first, whole on hover — and under it the extension and, when
  *   the caller knows it, the size.
@@ -26,7 +28,7 @@
  * colour, which keeps it visible on any picture.
  *
  * A staged tile can also carry its `status` while the composer still works on it: `processing`
- * (the spinner over the picture, or over a square neutral tile until there is a picture),
+ * (the spinner over the picture, or over a neutral tile until there is a picture),
  * `uploading` (a ring filled to the share already sent) or `error` (an alert mark; the tile's
  * click retries when the caller offers `onRetry`). The words are the status `label`, as the
  * tile's hint and accessible name — the mark alone carries the state on screen. The tile's root
@@ -138,6 +140,16 @@ const IMAGE_MAX_WIDTH: Record<AttachmentImageSize, string> = {
 };
 const IMAGE_MIN_WIDTH: Record<AttachmentImageSize, string> = { sm: "min-w-10", md: "min-w-14" };
 
+/**
+ * One box for every tile of a `fit="box"` row (the composer's staged strip): the height of a
+ * ratio tile and a 4:3 width, the picture covering it, so a row of photos, screenshots and
+ * panoramas lines up as a grid of equal tiles and a tile never changes size as its state changes.
+ */
+const FIXED_BOX: Record<AttachmentImageSize, string> = {
+  sm: "h-14 w-[4.6875rem]",
+  md: "h-36 w-48",
+};
+
 /** The tile that stands in for an image that did not load: a square of the image's height. */
 const UNAVAILABLE_BOX: Record<AttachmentImageSize, string> = {
   sm: "size-14",
@@ -158,6 +170,12 @@ export interface AttachmentImageProps {
   /** What the image is, for a screen reader and for the lightbox. */
   alt: string;
   size?: AttachmentImageSize;
+  /**
+   * `ratio` (default): the tile takes the picture's own ratio at a fixed height, whole, never
+   * cropped. `box`: every tile is the same box and the picture covers it (cropped to fit); the
+   * whole picture is in the lightbox.
+   */
+  fit?: "ratio" | "box";
   /** Fetch only as it nears the viewport: a transcript's images arrive by reference, one request each. */
   lazy?: boolean;
   /** The hint and the name of the tile that stands in for an image that did not load; `alt` when absent. */
@@ -175,6 +193,7 @@ export function AttachmentImage({
   status,
   alt,
   size = "sm",
+  fit = "ratio",
   lazy = false,
   unavailableLabel,
   removeLabel,
@@ -187,6 +206,8 @@ export function AttachmentImage({
   const [failedSrc, setFailedSrc] = useState<string | null>(null);
   const failed = src !== null && failedSrc === src;
   const retry = status?.state === "error" ? status.onRetry : undefined;
+  const boxed = fit === "box";
+  const standIn = boxed ? FIXED_BOX[size] : UNAVAILABLE_BOX[size];
   const overlay = status !== undefined && (
     <span
       className={`pointer-events-none absolute inset-0 flex items-center justify-center rounded-md ${
@@ -200,12 +221,13 @@ export function AttachmentImage({
     <div
       data-slot="attachment"
       data-state={status?.state ?? "ready"}
-      className={`anim-pop relative shrink-0 ${IMAGE_MAX_WIDTH[size]}`}
+      data-fit={fit}
+      className={`anim-pop relative shrink-0 ${boxed ? "" : IMAGE_MAX_WIDTH[size]}`}
     >
       {src === null ? (
         <span
           {...(status ? { "data-tooltip": status.label } : {})}
-          className={`relative flex ${UNAVAILABLE_BOX[size]} items-center justify-center rounded-md border border-line bg-surface-muted text-fg-subtle`}
+          className={`relative flex ${standIn} items-center justify-center rounded-md border border-line bg-surface-muted text-fg-subtle`}
         >
           {retry ? (
             <button
@@ -222,7 +244,7 @@ export function AttachmentImage({
           role="img"
           aria-label={unavailableLabel ?? alt}
           {...(unavailableLabel !== undefined ? { "data-tooltip": unavailableLabel } : {})}
-          className={`flex ${UNAVAILABLE_BOX[size]} items-center justify-center rounded-md border border-line bg-surface-muted text-fg-subtle`}
+          className={`flex ${standIn} items-center justify-center rounded-md border border-line bg-surface-muted text-fg-subtle`}
         >
           <GlyphIcon d={ICONS.image} size={ICON_SIZE.sectionMark} />
         </span>
@@ -232,7 +254,7 @@ export function AttachmentImage({
           onClick={retry ?? (() => setOpen(true))}
           aria-label={status?.label}
           {...(status ? { "data-tooltip": status.label } : {})}
-          className={`relative block ${IMAGE_HEIGHT[size]} max-w-full ${retry ? "cursor-pointer" : "cursor-zoom-in"} overflow-hidden rounded-md border border-line bg-surface-muted`}
+          className={`relative block ${boxed ? FIXED_BOX[size] : `${IMAGE_HEIGHT[size]} max-w-full`} ${retry ? "cursor-pointer" : "cursor-zoom-in"} overflow-hidden rounded-md border border-line bg-surface-muted`}
         >
           <img
             src={src}
@@ -240,7 +262,11 @@ export function AttachmentImage({
             loading={lazy ? "lazy" : undefined}
             decoding="async"
             onError={() => setFailedSrc(src)}
-            className={`block h-full w-auto max-w-full object-scale-down ${IMAGE_MIN_WIDTH[size]}`}
+            className={
+              boxed
+                ? "block size-full object-cover"
+                : `block h-full w-auto max-w-full object-scale-down ${IMAGE_MIN_WIDTH[size]}`
+            }
           />
           {overlay}
         </button>

@@ -2575,6 +2575,7 @@ export function ChatInput({
                     key={image.id}
                     src={image.thumbUrl}
                     fullSrc={image.fullUrl}
+                    fit="box"
                     {...(status ? { status } : {})}
                     alt={S.chat.imageAlt}
                     removeLabel={S.chat.removeImage}

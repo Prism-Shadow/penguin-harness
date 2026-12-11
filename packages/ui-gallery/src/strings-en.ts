@@ -2596,7 +2596,7 @@ export const en: GalleryStrings = {
     attachments: {
       composer: "Composer",
       composerHint:
-        "Staged images and files share one row at the top of the composer: images at one height and their own ratio, files with their kind's glyph, name and size; the remove button always shows.",
+        "Staged images and files share one row at the top of the composer: images in one tile size, cropped to fill it (opened whole), files with their kind's glyph, name and size; the remove button always shows.",
       sent: "Sent message",
       sentHint:
         "The same tiles as the composer, above the text bubble: a row of images, a row of files, one time footer.",

@@ -84,6 +84,7 @@ export function AttachmentsBoard() {
         <AttachmentImage
           key={`image-${i}`}
           src={src}
+          fit="box"
           alt={t.imageAlt}
           removeLabel={t.removeImage}
           onRemove={() => setImages((was) => was.filter((_, j) => j !== i))}
@@ -210,30 +211,35 @@ export function AttachmentsBoard() {
         <div className="lib-stack lib-stack-wide" style={{ maxWidth: "46rem" }} data-board="states">
           <AttachmentList>
             <AttachmentImage
+              fit="box"
               src={null}
               alt={t.imageAlt}
               status={{ state: "processing", label: t.processing }}
               removeLabel={t.removeImage}
             />
             <AttachmentImage
+              fit="box"
               src={IMAGES.landscape}
               alt={t.imageAlt}
               status={{ state: "processing", label: t.processing }}
               removeLabel={t.removeImage}
             />
             <AttachmentImage
+              fit="box"
               src={IMAGES.portrait}
               alt={t.imageAlt}
               status={{ state: "uploading", progress: 0.4, label: t.uploading }}
               removeLabel={t.removeImage}
             />
             <AttachmentImage
+              fit="box"
               src={IMAGES.square}
               alt={t.imageAlt}
               status={{ state: "error", label: t.uploadFailed, onRetry: () => undefined }}
               removeLabel={t.removeImage}
             />
             <AttachmentImage
+              fit="box"
               src={null}
               alt={t.imageAlt}
               status={{ state: "error", label: t.unreadable }}
