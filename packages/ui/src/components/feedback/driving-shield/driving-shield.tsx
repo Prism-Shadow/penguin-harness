@@ -64,7 +64,7 @@ export function DrivingShield({
             size={ICON_SIZE.rowLead}
             className="shrink-0 text-tone-success-fg"
           />
-          <span className="min-w-0 truncate">{notice}</span>
+          <span className="min-w-0 leading-snug">{notice}</span>
           <Button
             size="sm"
             variant="primary"
