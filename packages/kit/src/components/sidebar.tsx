@@ -808,6 +808,8 @@ function SidebarResizeHandle({
   min = 200,
   max = 480,
   step = 16,
+  defaultWidth,
+  onReset,
   onValueChange,
   onValueCommitted,
   onPointerDown,
@@ -821,6 +823,16 @@ function SidebarResizeHandle({
   max?: number
   /** How far one arrow key moves it, in px. */
   step?: number
+  /**
+   * The width a double click returns to, in px, committed through `onValueCommitted`. Without it
+   * (and without `onReset`) a double click returns to the width the sidebar started at.
+   */
+  defaultWidth?: number
+  /**
+   * Called on a double click instead of committing a width: the app drops the width it kept and
+   * renders its default. With `defaultWidth` the sidebar also takes that width at once.
+   */
+  onReset?: () => void
   onValueChange?: (width: number) => void
   onValueCommitted?: (width: number) => void
 }) {
@@ -924,7 +936,23 @@ function SidebarResizeHandle({
       }}
       onDoubleClick={(event) => {
         onDoubleClick?.(event)
-        if (event.defaultPrevented || initial.current === null) return
+        if (event.defaultPrevented) return
+        if (defaultWidth !== undefined) {
+          const reset = apply(bound(defaultWidth))
+          if (onReset) onReset()
+          else onValueCommitted?.(reset)
+          return
+        }
+        if (onReset) {
+          onReset()
+          // The app renders its default width; read it back once it has.
+          requestAnimationFrame(() => {
+            const measured = parts().container?.getBoundingClientRect().width
+            if (measured) setWidth(Math.round(measured))
+          })
+          return
+        }
+        if (initial.current === null) return
         const committed = apply(initial.current)
         onValueCommitted?.(committed)
       }}
