@@ -4170,6 +4170,7 @@ export const en: Strings = {
       filter: "Filter",
       showSidebar: "Show sidebar",
       hideSidebar: "Hide sidebar",
+      sidebar: "Sidebar",
       quickAccess: "Quick access",
       thisPc: "This PC",
       locations: "Locations",

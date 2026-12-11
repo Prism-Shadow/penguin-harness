@@ -439,6 +439,12 @@ describe("the Workspace picker while ssh cannot reach the machine", () => {
   }
 
   const openFinder = (workspace: string) => {
+    // jsdom has no `matchMedia`; the kit asks it whether the window is a phone's.
+    vi.stubGlobal("matchMedia", () => ({
+      matches: false,
+      addEventListener() {},
+      removeEventListener() {},
+    }));
     vi.stubGlobal("EventSource", SilentEventSource);
     return mount(
       frame(

@@ -37,21 +37,22 @@
  * cover (`MachineCover`, the words a remote conversation uses) stands over the list, and the
  * folder is listed again once ssh reaches the machine.
  *
- * Its look is the kit's: the places are navigation rows on the muted surface (the selected one
- * on the accent fill, in medium weight), the list's rows are bands inset from the pane's edges,
- * the address bar and the filter wear the input look, and the toolbar is the dialog's head.
+ * It is written in kit parts, as the kit's settings dialog lays a nav column beside its page: a
+ * `Dialog` with the places as ghost `Button`s on the sidebar surface (a `Sheet` on a phone), a
+ * toolbar of icon buttons around an `InputGroup` address bar (`BreadcrumbTrail`, a
+ * `DropdownMenu` of locations, an `InputGroupInput` while a path is typed), the folder as a
+ * `Command` (`CommandInput` filters, `CommandItem` rows), `ContextMenu`s on both panes, `Alert` for
+ * a folder that cannot be read and `DialogFooter` for the choice.
  */
 import {
   useEffect,
   useId,
-  useLayoutEffect,
   useMemo,
   useRef,
   useState,
   type KeyboardEvent as ReactKeyboardEvent,
   type MouseEvent as ReactMouseEvent,
   type ReactNode,
-  type RefObject,
 } from "react";
 
 import type { DirListResponse } from "@prismshadow/penguin-library-machine/contract";
@@ -89,10 +90,16 @@ import {
 } from "lucide-react";
 import {
   Alert,
-  AlertAction,
   AlertDescription,
   AlertTitle,
+  BreadcrumbTrail,
   Button,
+  Command,
+  CommandEmpty,
+  CommandGroup,
+  CommandInput,
+  CommandItem,
+  CommandList,
   ContextMenu,
   ContextMenuContent,
   ContextMenuItem,
@@ -106,16 +113,27 @@ import {
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuTrigger,
+  Empty,
+  EmptyDescription,
+  EmptyHeader,
+  EmptyMedia,
   FileIcon,
   Input,
   InputGroup,
-  SearchInput,
+  InputGroupAddon,
+  InputGroupButton,
+  InputGroupInput,
+  Sheet,
+  SheetContent,
+  SheetHeader,
+  SheetTitle,
   Spinner,
   Tooltip,
   TooltipContent,
   TooltipTrigger,
   cn,
   toast,
+  useIsMobile,
 } from "@prismshadow/penguin-kit";
 import {
   api,
@@ -233,6 +251,11 @@ function isMacPlatform(): boolean {
 }
 
 /** A touch screen has no double-click to open with, so a tap opens a folder there. */
+/** A folder's row in the list, by its path. */
+function rowOf(list: HTMLElement | null, path: string): HTMLElement | null {
+  return list?.querySelector<HTMLElement>(`[data-finder-path="${CSS.escape(path)}"]`) ?? null;
+}
+
 function isCoarsePointer(): boolean {
   return typeof window !== "undefined" && window.matchMedia?.("(pointer: coarse)").matches === true;
 }
@@ -281,11 +304,9 @@ export function WorkspaceFinder({
 }) {
   const f = S.chat.finder;
   const isMac = useMemo(isMacPlatform, []);
-  const listId = useId();
   const listRef = useRef<HTMLDivElement>(null);
   const filterRef = useRef<HTMLInputElement>(null);
   const addressRef = useRef<HTMLInputElement>(null);
-  const crumbsRef = useRef<HTMLElement>(null);
 
   /**
    * The machine being browsed. Its own state rather than the prop: choosing a machine re-roots
@@ -322,6 +343,9 @@ export function WorkspaceFinder({
   /** The address bar's root menu: the machine's locations, from the caret before the path. */
   const [rootMenuOpen, setRootMenuOpen] = useState(false);
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  /** Bumped to undo a selection the command made on its own (see the list's `value`). */
+  const [commandResync, setCommandResync] = useState(0);
+  const isMobile = useIsMobile();
   const typed = useRef({ text: "", at: 0 });
   /** Bumped by every Quick access edit, so the stored edits are read again. */
   const [quickAccessVersion, setQuickAccessVersion] = useState(0);
@@ -542,15 +566,9 @@ export function WorkspaceFinder({
 
   // Keep the selected row in sight as the keyboard moves it.
   useEffect(() => {
-    if (selIndex === -1) return;
-    document.getElementById(`${listId}-${selIndex}`)?.scrollIntoView({ block: "nearest" });
-  }, [selIndex, listId, open]);
-
-  // A long path scrolls its breadcrumbs to the end, where the current folder is.
-  useLayoutEffect(() => {
-    const el = crumbsRef.current;
-    if (el) el.scrollLeft = el.scrollWidth;
-  }, [view.path, open]);
+    if (selected === null) return;
+    rowOf(listRef.current, selected)?.scrollIntoView({ block: "nearest" });
+  }, [selected, open]);
 
   // A folder ssh could not list while ssh cannot reach the machine: the machine's state, said by
   // its cover; once ssh reaches it again the folder is listed again. A folder that still cannot
@@ -646,7 +664,7 @@ export function WorkspaceFinder({
   const cancelNewFolder = () => {
     if (newFolder?.busy === true) return;
     setNewFolder(null);
-    listRef.current?.focus();
+    filterRef.current?.focus();
   };
 
   const newFolderName = newFolder === null ? "" : newEntryName(newFolder.name);
@@ -694,7 +712,7 @@ export function WorkspaceFinder({
               return;
             }
             setNewFolder(null);
-            listRef.current?.focus();
+            filterRef.current?.focus();
           },
         });
       })
@@ -770,7 +788,7 @@ export function WorkspaceFinder({
     setSidebarOpen(false);
     load(path);
     // The panel is gone and took focus with it; the list is where the keyboard picks up.
-    listRef.current?.focus();
+    filterRef.current?.focus();
   };
 
   /** Leaves the field as it was: Escape, or focus moving elsewhere, as in Explorer. */
@@ -781,7 +799,7 @@ export function WorkspaceFinder({
   const commitAddress = () => {
     const target = resolveGoTo(addressDraft, homeListing?.path ?? null);
     setAddressEditing(false);
-    listRef.current?.focus();
+    filterRef.current?.focus();
     if (target === "" || target === view.listing?.path) return;
     load(target, {
       // A path that is not there (or not a path) keeps the finder where it was; a folder that
@@ -847,7 +865,7 @@ export function WorkspaceFinder({
         break;
     }
     // The panel is gone and took focus with it; the list is where the keyboard picks up.
-    listRef.current?.focus();
+    filterRef.current?.focus();
   };
 
   const menuLabel = (item: FinderMenuItem, target: FinderMenuTarget): string => {
@@ -949,7 +967,7 @@ export function WorkspaceFinder({
    */
   const openMenuFromList = () => {
     menuFromKeys.current = true;
-    const row = selIndex === -1 ? null : document.getElementById(`${listId}-${selIndex}`);
+    const row = selected === null ? null : rowOf(listRef.current, selected);
     const el = row ?? listRef.current;
     if (el === null) return;
     const r = el.getBoundingClientRect();
@@ -993,7 +1011,7 @@ export function WorkspaceFinder({
       case "goto":
         if (addressEditing) {
           cancelAddress();
-          listRef.current?.focus();
+          filterRef.current?.focus();
         } else editAddress();
         return;
       case "choose":
@@ -1026,6 +1044,7 @@ export function WorkspaceFinder({
     if (e.defaultPrevented || e.nativeEvent.isComposing) return;
     const target = e.target as HTMLElement;
     const inList = target === listRef.current;
+    const inFilter = target === filterRef.current;
     const action = finderKeyAction(e, isMac, inList);
     // F5 is the finder's wherever focus is in it — a typed path and a menu portaled out of it
     // included: let through, it reloads the whole app and the dialog with it.
@@ -1042,8 +1061,7 @@ export function WorkspaceFinder({
     // The new-folder field is a name being typed: its keys are its own (Enter and Escape it
     // handles itself), so no chord moves the finder out from under it.
     if (target === newFolderRef.current) return;
-    const inFilter = target === filterRef.current;
-    if (inList && isContextMenuKey(e)) {
+    if ((inList || inFilter) && isContextMenuKey(e)) {
       e.preventDefault();
       openMenuFromList();
       return;
@@ -1068,7 +1086,6 @@ export function WorkspaceFinder({
 
   const permissionDenied =
     view.error instanceof ApiError && view.error.code === "dir_permission_denied";
-  const hasRows = view.error === null && entries.length > 0;
   const machineCover = listingAway && machine !== null && (
     <MachineCover
       projectId={projectId}
@@ -1085,7 +1102,29 @@ export function WorkspaceFinder({
     />
   );
 
-  const sideRow = ({
+  const placeLabel = (place: Place): string => {
+    switch (place.key) {
+      case "home":
+      case "folder":
+        return place.label;
+      case "desktop":
+      case "documents":
+      case "downloads":
+      case "pictures":
+        // Finder's Chinese word for Documents is not Explorer's or Files': each machine's own.
+        return place.key === "documents" && platform === "darwin"
+          ? f.documentsMac
+          : f.places[place.key];
+      default:
+        return locationName(place, f);
+    }
+  };
+
+  const currentFolder = view.listing?.path ?? null;
+  const canAddCurrent = currentFolder !== null && !inQuickAccess(currentFolder, machine);
+
+  /** A place in the column: a ghost button, on the accent fill while its folder is on screen. */
+  const place = ({
     key,
     icon: Icon,
     label,
@@ -1112,8 +1151,9 @@ export function WorkspaceFinder({
     onRemove?: () => void;
   }) => {
     const button = (
-      <button
-        type="button"
+      <Button
+        variant="ghost"
+        size="sm"
         disabled={disabled}
         aria-current={active ? "true" : undefined}
         onClick={() => {
@@ -1121,17 +1161,15 @@ export function WorkspaceFinder({
           onClick();
         }}
         className={cn(
-          "flex h-8 w-full min-w-0 items-center gap-2 rounded-md px-2 text-start text-sm outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset disabled:opacity-50",
-          active
-            ? "bg-accent font-medium text-accent-foreground"
-            : "text-foreground hover:bg-accent hover:text-accent-foreground",
-          onRemove !== undefined && "pr-8",
+          "w-full justify-start font-normal",
+          active && "bg-accent font-medium",
+          onRemove !== undefined && "pe-8",
         )}
       >
-        <Icon aria-hidden className="size-4 shrink-0 text-muted-foreground" />
-        <span className="min-w-0 flex-1 truncate">{label}</span>
+        <Icon className="text-muted-foreground" />
+        <span className="min-w-0 flex-1 truncate text-start">{label}</span>
         {extra}
-      </button>
+      </Button>
     );
     return (
       <li
@@ -1168,7 +1206,7 @@ export function WorkspaceFinder({
                   size="icon-xs"
                   aria-label={f.removeNamed(label)}
                   onClick={onRemove}
-                  className="absolute top-1/2 right-1 -translate-y-1/2 text-muted-foreground opacity-0 transition-opacity group-hover/place:opacity-100 focus-visible:opacity-100"
+                  className="absolute top-1/2 end-1 -translate-y-1/2 opacity-0 group-hover/place:opacity-100 focus-visible:opacity-100"
                 />
               }
             >
@@ -1181,33 +1219,129 @@ export function WorkspaceFinder({
     );
   };
 
-  const sideHeading = (text: string, action?: ReactNode) => (
-    <div className="flex h-7 items-center justify-between px-2 pt-3 first:pt-0">
-      <span className="text-xs font-medium text-muted-foreground">{text}</span>
-      {action}
+  const placeGroup = (heading: string, rows: ReactNode, action?: ReactNode) => (
+    <div className="flex flex-col gap-1">
+      <div className="flex h-6 items-center justify-between ps-2">
+        <p className="text-xs font-medium text-muted-foreground">{heading}</p>
+        {action}
+      </div>
+      <ul className="flex flex-col gap-px">{rows}</ul>
     </div>
   );
 
-  const placeLabel = (place: Place): string => {
-    switch (place.key) {
-      case "home":
-      case "folder":
-        return place.label;
-      case "desktop":
-      case "documents":
-      case "downloads":
-      case "pictures":
-        // Finder's Chinese word for Documents is not Explorer's or Files': each machine's own.
-        return place.key === "documents" && platform === "darwin"
-          ? f.documentsMac
-          : f.places[place.key];
-      default:
-        return locationName(place, f);
-    }
-  };
+  const places = (
+    <div className="flex flex-col gap-4">
+      {/* Quick access stays up, even emptied, while there is a folder on screen to add back. */}
+      {(quickAccess.length > 0 || currentFolder !== null) &&
+        placeGroup(
+          f.quickAccess,
+          quickAccess.map((p) =>
+            place({
+              key: `quick:${p.path}`,
+              icon: PLACE_ICON[p.key],
+              label: placeLabel(p),
+              title: p.path,
+              active: view.path === p.path,
+              onClick: () => load(p.path),
+              folder: { path: p.path, machine },
+              onRemove: () => editQuickAccess(p.path, machine, false),
+            }),
+          ),
+          currentFolder !== null && canAddCurrent && (
+            <Tooltip>
+              <TooltipTrigger
+                render={
+                  <Button
+                    variant="ghost"
+                    size="icon-xs"
+                    aria-label={f.addCurrentToQuickAccess}
+                    onClick={() => editQuickAccess(currentFolder, machine, true)}
+                  />
+                }
+              >
+                <PlusIcon />
+              </TooltipTrigger>
+              <TooltipContent>{f.addCurrentToQuickAccess}</TooltipContent>
+            </Tooltip>
+          ),
+        )}
+      {/* The machine's locations, apart from Quick access as every file manager keeps them:
+          Windows' drives under This PC, a Mac's volumes or a Linux root and its mounts under
+          Locations. */}
+      {locations.length > 0 &&
+        placeGroup(
+          homeListing?.platform === "win32" ? f.thisPc : f.locations,
+          locations.map((p) =>
+            place({
+              key: `location:${p.path}`,
+              icon: PLACE_ICON[p.key],
+              label: placeLabel(p),
+              title: p.path,
+              active: view.path === p.path,
+              onClick: () => load(p.path),
+              folder: { path: p.path, machine },
+            }),
+          ),
+        )}
+      {recents.length > 0 &&
+        placeGroup(
+          f.recent,
+          recents.map((r) =>
+            place({
+              key: `recent:${r.machineId ?? ""}:${r.path}`,
+              icon: ClockIcon,
+              label: nameOnMachine(
+                baseName(r.path),
+                r.machineId === null ? null : machineLabel(machines, r.machineId),
+              ),
+              title: r.path,
+              active: r.machineId === machine && view.path === r.path,
+              onClick: () =>
+                r.machineId === machine ? load(r.path) : switchMachine(r.machineId, r.path),
+              folder: { path: r.path, machine: r.machineId },
+            }),
+          ),
+        )}
+      {/* Choosing a machine re-roots the finder at that machine's home: a path is only
+          meaningful on the machine it is on, so carrying the current one across would be a
+          path that likely does not exist there. */}
+      {machineSection &&
+        placeGroup(
+          f.machines,
+          machines.map((entry, index) =>
+            place({
+              key: entry.selectable
+                ? `machine:${entry.id ?? "local"}`
+                : `machine-unusable:${index}`,
+              icon: ServerIcon,
+              label: entry.label,
+              active: entry.selectable && entry.id === machine,
+              onClick: () => {
+                if (entry.id !== machine) switchMachine(entry.id);
+              },
+              extra: entry.local ? (
+                <span className="shrink-0 text-xs text-muted-foreground">
+                  {S.chat.workspaceHere}
+                </span>
+              ) : entry.reason !== undefined ? (
+                // A machine that cannot be browsed says why on its own row, where the question
+                // is asked.
+                <span className="shrink-0 text-xs text-muted-foreground">
+                  {S.chat.workspaceMachineWhy[entry.reason]}
+                </span>
+              ) : undefined,
+              disabled: !entry.selectable,
+            }),
+          ),
+        )}
+    </div>
+  );
 
-  const currentFolder = view.listing?.path ?? null;
-  const canAddCurrent = currentFolder !== null && !inQuickAccess(currentFolder, machine);
+  const shortcut = (mac: string, other: string) => (isMac ? mac : other);
+  const editChord = shortcut("⌘⇧G", "Ctrl+Shift+G");
+  /** The hint beside the menu's New folder: only where the chord reaches the page (see the header). */
+  const newFolderChord = inShell ? shortcut("⇧⌘N", "Ctrl+Shift+N") : undefined;
+  const parentPath = view.listing?.parent ?? parentOf(view.path);
 
   /** An icon-only toolbar button: its name is its tooltip, with the chord that does the same. */
   const toolButton = ({
@@ -1217,7 +1351,6 @@ export function WorkspaceFinder({
     disabled = false,
     onClick,
     className,
-    pressed,
   }: {
     label: string;
     hint?: string;
@@ -1225,7 +1358,6 @@ export function WorkspaceFinder({
     disabled?: boolean;
     onClick: () => void;
     className?: string;
-    pressed?: boolean;
   }) => (
     <Tooltip>
       <TooltipTrigger
@@ -1234,10 +1366,9 @@ export function WorkspaceFinder({
             variant="ghost"
             size="icon-sm"
             aria-label={label}
-            {...(pressed !== undefined ? { "aria-expanded": pressed } : {})}
             disabled={disabled}
             onClick={onClick}
-            className={cn("text-muted-foreground hover:text-foreground", className)}
+            className={className}
           />
         }
       >
@@ -1247,353 +1378,158 @@ export function WorkspaceFinder({
     </Tooltip>
   );
 
-  // The places column sits on the muted surface, as the app's own navigation column does.
-  const sidebar = (
-    <aside
-      className={cn(
-        sidebarOpen ? "absolute inset-y-0 left-0 z-10 flex w-64 shadow-lg" : "hidden",
-        "shrink-0 flex-col overflow-y-auto border-r bg-sidebar px-2 py-3 sm:static sm:flex sm:w-48 sm:shadow-none",
-      )}
-    >
-      {/* Quick access stays up, even emptied, while there is a folder on screen to add back. */}
-      {(quickAccess.length > 0 || currentFolder !== null) && (
-        <>
-          {sideHeading(
-            f.quickAccess,
-            currentFolder !== null && canAddCurrent && (
-              <Tooltip>
-                <TooltipTrigger
-                  render={
-                    <Button
-                      variant="ghost"
-                      size="icon-xs"
-                      aria-label={f.addCurrentToQuickAccess}
-                      onClick={() => editQuickAccess(currentFolder, machine, true)}
-                      className="text-muted-foreground"
-                    />
-                  }
-                >
-                  <PlusIcon />
-                </TooltipTrigger>
-                <TooltipContent>{f.addCurrentToQuickAccess}</TooltipContent>
-              </Tooltip>
-            ),
-          )}
-          <ul className="flex flex-col gap-1">
-            {quickAccess.map((place) =>
-              sideRow({
-                key: `quick:${place.path}`,
-                icon: PLACE_ICON[place.key],
-                label: placeLabel(place),
-                title: place.path,
-                active: view.path === place.path,
-                onClick: () => load(place.path),
-                folder: { path: place.path, machine },
-                onRemove: () => editQuickAccess(place.path, machine, false),
-              }),
-            )}
-          </ul>
-        </>
-      )}
-      {/* The machine's locations, apart from Quick access as every file manager keeps them:
-          Windows' drives under This PC, a Mac's volumes or a Linux root and its mounts under
-          Locations. */}
-      {locations.length > 0 && (
-        <>
-          {sideHeading(homeListing?.platform === "win32" ? f.thisPc : f.locations)}
-          <ul className="flex flex-col gap-1">
-            {locations.map((place) =>
-              sideRow({
-                key: `location:${place.path}`,
-                icon: PLACE_ICON[place.key],
-                label: placeLabel(place),
-                title: place.path,
-                active: view.path === place.path,
-                onClick: () => load(place.path),
-                folder: { path: place.path, machine },
-              }),
-            )}
-          </ul>
-        </>
-      )}
-      {recents.length > 0 && (
-        <>
-          {sideHeading(f.recent)}
-          <ul className="flex flex-col gap-1">
-            {recents.map((r) =>
-              sideRow({
-                key: `recent:${r.machineId ?? ""}:${r.path}`,
-                icon: ClockIcon,
-                label: nameOnMachine(
-                  baseName(r.path),
-                  r.machineId === null ? null : machineLabel(machines, r.machineId),
-                ),
-                title: r.path,
-                active: r.machineId === machine && view.path === r.path,
-                onClick: () =>
-                  r.machineId === machine ? load(r.path) : switchMachine(r.machineId, r.path),
-                folder: { path: r.path, machine: r.machineId },
-              }),
-            )}
-          </ul>
-        </>
-      )}
-      {/* Choosing a machine re-roots the finder at that machine's home: a path is only
-          meaningful on the machine it is on, so carrying the current one across would be a
-          path that likely does not exist there. */}
-      {machineSection && (
-        <>
-          {sideHeading(f.machines)}
-          <ul className="flex flex-col gap-1">
-            {machines.map((entry, index) =>
-              sideRow({
-                key: entry.selectable
-                  ? `machine:${entry.id ?? "local"}`
-                  : `machine-unusable:${index}`,
-                icon: ServerIcon,
-                label: entry.label,
-                active: entry.selectable && entry.id === machine,
-                onClick: () => {
-                  if (entry.id !== machine) switchMachine(entry.id);
-                },
-                extra: entry.local ? (
-                  <span className="shrink-0 text-xs text-muted-foreground">
-                    {S.chat.workspaceHere}
-                  </span>
-                ) : entry.reason !== undefined ? (
-                  // A machine that cannot be browsed says why on its own row, where the
-                  // question is asked.
-                  <span className="shrink-0 text-xs text-muted-foreground">
-                    {S.chat.workspaceMachineWhy[entry.reason]}
-                  </span>
-                ) : undefined,
-                disabled: !entry.selectable,
-              }),
-            )}
-          </ul>
-        </>
-      )}
-    </aside>
-  );
-
-  const shortcut = (mac: string, other: string) => (isMac ? mac : other);
-  const editChord = shortcut("⌘⇧G", "Ctrl+Shift+G");
-  /** The hint beside the menu's New folder: only where the chord reaches the page (see the header). */
-  const newFolderChord = inShell ? shortcut("⇧⌘N", "Ctrl+Shift+N") : undefined;
-  const parentPath = view.listing?.parent ?? parentOf(view.path);
-
   /**
-   * The address bar: one boxed, input-like control, so it reads as the path and not as more
-   * toolbar. At rest it holds the path as segments — a segment opens that folder — and a click
-   * anywhere else in it (the folder mark, the current folder, the empty stretch after it) turns
-   * it into a text field holding the whole path, as Explorer's does. Enter goes there, Escape or
-   * leaving the field puts the segments back. Where the machine reported its locations, a caret
-   * between the folder mark and the path opens them as a menu; the field replaces it along with
-   * the segments.
+   * The address bar: an input group holding the path as a breadcrumb trail (a crumb opens that
+   * folder; a long path folds its middle into "…"), the machine's locations behind a caret, and
+   * the folder mark that turns the bar into a text field holding the whole path, as Explorer's
+   * does. Enter goes there; Escape or leaving the field puts the crumbs back.
    */
-  const addressBar = addressEditing ? (
-    // Leaving the field puts the segments back: a cancel, never a commit (Enter is the commit).
-    <div onBlur={cancelAddress} className="flex min-w-0 flex-1">
-      <Input
-        ref={addressRef}
-        autoFocus
-        value={addressDraft}
-        aria-label={f.address}
-        placeholder={f.addressPlaceholder}
-        {...NO_AUTOFILL}
-        onFocus={(e) => e.target.select()}
-        onChange={(e) => setAddressDraft(e.target.value)}
-        onKeyDown={(e) => {
-          if (e.nativeEvent.isComposing) return;
-          if (e.key === "Enter") {
-            e.preventDefault();
-            commitAddress();
-          } else if (e.key === "Escape") {
-            // Puts the segments back; it does not close the finder.
-            e.preventDefault();
-            e.stopPropagation();
-            cancelAddress();
-            listRef.current?.focus();
-          }
-        }}
-        className="min-w-0 flex-1"
-      />
-    </div>
-  ) : (
-    <InputGroup aria-label={f.address} className="flex-1">
-      <Tooltip>
-        <TooltipTrigger
-          render={
-            <button
-              type="button"
-              aria-label={f.editPath}
-              onClick={editAddress}
-              className="flex h-full shrink-0 items-center rounded-s-lg ps-2 pe-0.5 text-muted-foreground sm:ps-2.5 sm:pe-1 outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
-            />
-          }
-        >
-          <FolderIcon className="size-4" />
-        </TooltipTrigger>
-        <TooltipContent>{`${f.editPath} (${editChord})`}</TooltipContent>
-      </Tooltip>
-      {/* The machine's locations, one click from any folder, the way Explorer's address bar
-          drops its root list from the arrow at its head. It sits before the path rather than in
-          it: the path scrolls to its end, so a root segment can be out of sight — on a phone
-          above all, where the sidebar that also lists them is a drawer. */}
-      {locations.length > 0 && (
-        <DropdownMenu open={rootMenuOpen} onOpenChange={setRootMenuOpen}>
-          <Tooltip>
-            <TooltipTrigger
-              render={
-                <DropdownMenuTrigger
-                  render={
-                    <button
-                      type="button"
-                      aria-label={f.switchLocation}
-                      className="flex h-full shrink-0 items-center px-0.5 text-muted-foreground sm:px-1 outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
-                    />
-                  }
-                />
-              }
-            >
-              <ChevronDownIcon className="size-3.5" />
-            </TooltipTrigger>
-            <TooltipContent>{f.switchLocation}</TooltipContent>
-          </Tooltip>
-          <DropdownMenuContent
-            aria-label={f.switchLocation}
-            className="max-w-[calc(100vw-2rem)] min-w-40"
+  const addressBar = (
+    <InputGroup className="min-w-0 flex-1">
+      <InputGroupAddon>
+        <Tooltip>
+          <TooltipTrigger
+            render={
+              <InputGroupButton
+                size="icon-xs"
+                aria-label={f.editPath}
+                aria-pressed={addressEditing}
+                onClick={addressEditing ? undefined : editAddress}
+              />
+            }
           >
-            {locations.map((place) => {
-              const PlaceIcon = PLACE_ICON[place.key];
-              return (
-                <DropdownMenuItem key={place.path} onClick={() => openLocation(place.path)}>
-                  <PlaceIcon />
-                  {placeLabel(place)}
-                </DropdownMenuItem>
-              );
-            })}
-          </DropdownMenuContent>
-        </DropdownMenu>
-      )}
-      <nav ref={crumbsRef} aria-label={f.path} className="no-scrollbar min-w-0 overflow-x-auto">
-        <ol className="flex items-center text-sm whitespace-nowrap">
-          {crumbs.map((crumb, i) => {
-            const last = i === crumbs.length - 1;
-            const segment = (
-              <button
-                type="button"
-                // The folder already on screen has nowhere to go: clicking it edits the path
-                // instead, like the rest of the bar.
-                onClick={last ? editAddress : () => load(crumb.path)}
-                {...(last ? { "aria-current": "page" as const } : {})}
-                className={cn(
-                  "rounded-sm px-1 py-0.5 outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring",
-                  last
-                    ? "font-medium text-foreground"
-                    : "text-muted-foreground hover:bg-accent hover:text-foreground",
-                )}
+            <FolderIcon />
+          </TooltipTrigger>
+          <TooltipContent>{`${f.editPath} (${editChord})`}</TooltipContent>
+        </Tooltip>
+        {/* The machine's locations, one click from any folder, the way Explorer's address bar
+            drops its root list from the arrow at its head. */}
+        {!addressEditing && locations.length > 0 && (
+          <DropdownMenu open={rootMenuOpen} onOpenChange={setRootMenuOpen}>
+            <Tooltip>
+              <TooltipTrigger
+                render={
+                  <DropdownMenuTrigger
+                    render={<InputGroupButton size="icon-xs" aria-label={f.switchLocation} />}
+                  />
+                }
               >
-                {crumb.label}
-              </button>
-            );
-            return (
-              <li key={crumb.path} className="flex items-center">
-                {i > 0 && crumb.label !== "" && (
-                  <ChevronRightIcon aria-hidden className="size-3 text-muted-foreground/60" />
-                )}
-                {last ? (
-                  <Tooltip>
-                    <TooltipTrigger render={segment} />
-                    <TooltipContent>{`${f.editPath} (${editChord})`}</TooltipContent>
-                  </Tooltip>
-                ) : (
-                  segment
-                )}
-              </li>
-            );
-          })}
-        </ol>
-      </nav>
-      {/* The empty stretch after the path: the widest click target for typing one. A pointer
-          affordance only — the folder mark above is the same action for the keyboard, and
-          ⌘⇧G / Ctrl+Shift+G reaches it from anywhere. */}
-      <div
-        aria-hidden
-        onClick={editAddress}
-        className="h-full min-w-2 flex-1 cursor-text sm:min-w-6"
-      />
+                <ChevronDownIcon />
+              </TooltipTrigger>
+              <TooltipContent>{f.switchLocation}</TooltipContent>
+            </Tooltip>
+            <DropdownMenuContent align="start" aria-label={f.switchLocation}>
+              {locations.map((p) => {
+                const PlaceIcon = PLACE_ICON[p.key];
+                return (
+                  <DropdownMenuItem key={p.path} onClick={() => openLocation(p.path)}>
+                    <PlaceIcon />
+                    {placeLabel(p)}
+                  </DropdownMenuItem>
+                );
+              })}
+            </DropdownMenuContent>
+          </DropdownMenu>
+        )}
+      </InputGroupAddon>
+      {addressEditing ? (
+        <InputGroupInput
+          ref={addressRef}
+          autoFocus
+          value={addressDraft}
+          aria-label={f.address}
+          placeholder={f.addressPlaceholder}
+          {...NO_AUTOFILL}
+          onFocus={(e) => e.target.select()}
+          onChange={(e) => setAddressDraft(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.nativeEvent.isComposing) return;
+            if (e.key === "Enter") {
+              e.preventDefault();
+              commitAddress();
+            } else if (e.key === "Escape") {
+              // Puts the crumbs back; it does not close the finder.
+              e.preventDefault();
+              e.stopPropagation();
+              cancelAddress();
+              filterRef.current?.focus();
+            }
+          }}
+          className="font-mono"
+        />
+      ) : (
+        <>
+          <BreadcrumbTrail
+            aria-label={f.path}
+            className="min-w-0 shrink px-1"
+            items={crumbs.map((crumb) => ({
+              label: crumb.label === "" ? "/" : crumb.label,
+              // kit-native: a crumb is the kit's BreadcrumbLink rendered as a button: it opens a folder in the dialog, not a URL.
+              render: <button type="button" onClick={() => load(crumb.path)} />,
+            }))}
+          />
+          {/* The empty stretch after the path: the widest click target for typing one. A pointer
+              affordance only — the folder mark is the same action for the keyboard, and
+              ⌘⇧G / Ctrl+Shift+G reaches it from anywhere. */}
+          <div aria-hidden onClick={editAddress} className="h-full min-w-4 flex-1 cursor-text" />
+        </>
+      )}
     </InputGroup>
   );
 
+  // Leaving the path field puts the crumbs back: a cancel, never a commit (Enter is the commit).
   const toolbar = (
-    <div className="flex shrink-0 items-center gap-1 border-b px-1 py-2 sm:gap-2 sm:px-2">
-      <div className="flex shrink-0 items-center">
-        {toolButton({
-          label: sidebarOpen ? f.hideSidebar : f.showSidebar,
-          icon: <PanelLeftIcon />,
-          pressed: sidebarOpen,
-          onClick: () => setSidebarOpen((v) => !v),
-          className: "sm:hidden",
-        })}
-        {toolButton({
-          label: f.back,
-          hint: shortcut("⌘[", "Ctrl+["),
-          icon: <ArrowLeftIcon />,
-          disabled: !canGoBack(history),
-          onClick: () => step(-1),
-        })}
-        {toolButton({
-          label: f.forward,
-          hint: shortcut("⌘]", "Ctrl+]"),
-          icon: <ArrowRightIcon />,
-          disabled: !canGoForward(history),
-          onClick: () => step(1),
-        })}
-        {toolButton({
-          label: f.up,
-          hint: shortcut("⌘↑", "Alt+↑"),
-          icon: <ArrowUpIcon />,
-          disabled: parentPath === null,
-          onClick: goParent,
-        })}
-        {/* Refresh is also on the list's context menu, which is where a phone reaches it. */}
-        {toolButton({
-          label: f.refresh,
-          hint: "F5",
-          icon: <RefreshCwIcon />,
-          disabled: currentFolder === null && view.error === null,
-          onClick: refresh,
-          className: "max-sm:hidden",
-        })}
-      </div>
+    <div
+      className="flex shrink-0 items-center gap-1 border-b p-2"
+      onBlur={(e) => {
+        if (addressEditing && e.target === addressRef.current) cancelAddress();
+      }}
+    >
+      {toolButton({
+        label: sidebarOpen ? f.hideSidebar : f.showSidebar,
+        icon: <PanelLeftIcon />,
+        onClick: () => setSidebarOpen((v) => !v),
+        className: "md:hidden",
+      })}
+      {toolButton({
+        label: f.back,
+        hint: shortcut("⌘[", "Ctrl+["),
+        icon: <ArrowLeftIcon />,
+        disabled: !canGoBack(history),
+        onClick: () => step(-1),
+      })}
+      {toolButton({
+        label: f.forward,
+        hint: shortcut("⌘]", "Ctrl+]"),
+        icon: <ArrowRightIcon />,
+        disabled: !canGoForward(history),
+        onClick: () => step(1),
+        className: "max-sm:hidden",
+      })}
+      {toolButton({
+        label: f.up,
+        hint: shortcut("⌘↑", "Alt+↑"),
+        icon: <ArrowUpIcon />,
+        disabled: parentPath === null,
+        onClick: goParent,
+      })}
       {addressBar}
-      <SearchInput
-        ref={filterRef}
-        value={filter}
-        onValueChange={setFilter}
-        placeholder={f.filter}
-        aria-label={f.filter}
-        aria-controls={listId}
-        {...NO_AUTOFILL}
-        onKeyDown={(e) => {
-          if (e.key === "Enter" && !e.nativeEvent.isComposing) {
-            e.preventDefault();
-            run("open");
-          }
-          // Escape clears a filter first (the search box's own rule); only an empty filter lets
-          // it through to close the finder.
-        }}
-        className="w-26 shrink-0 sm:w-40"
-      />
+      {/* Refresh is also on the list's context menu, which is where a phone reaches it. */}
+      {toolButton({
+        label: f.refresh,
+        hint: "F5",
+        icon: <RefreshCwIcon />,
+        disabled: currentFolder === null && view.error === null,
+        onClick: refresh,
+        className: "max-sm:hidden",
+      })}
     </div>
   );
 
   /**
    * The new-folder row, standing where the list's first row does: the folder mark, the name
    * field and the × that closes it. Enter makes the folder and Escape closes the row (the finder
-   * stays open). The reason a name cannot be used reads under the field in the secondary ink, as
-   * the row's own words rather than an alarm.
+   * stays open). The reason a name cannot be used reads under the field as a field description.
    */
   const newFolderNote =
     newFolder === null
@@ -1610,67 +1546,61 @@ export function WorkspaceFinder({
                 ? f.newFolderExists(newFolderIssue.name)
                 : newFolder.refusal;
   const newFolderRow = newFolder !== null && newFolder.dir === currentFolder && (
-    <div className="px-2 pt-1">
-      <div className="flex items-start gap-2 px-2 py-1">
-        <FileIcon type="folder" className="mt-2 text-muted-foreground" />
-        <div className="min-w-0 flex-1">
-          <Input
-            ref={newFolderRef}
-            autoFocus
-            value={newFolder.name}
-            readOnly={newFolder.busy}
-            aria-label={S.files.newFolderName}
-            aria-invalid={newFolderNote !== null ? true : undefined}
-            aria-describedby={newFolderNote !== null ? newFolderNoteId : undefined}
-            aria-busy={newFolder.busy}
-            placeholder={f.newFolderPlaceholder}
-            {...NO_AUTOFILL}
-            onChange={(e) => {
-              const name = e.target.value;
-              setNewFolder((cur) => (cur === null ? cur : { ...cur, name, refusal: null }));
-            }}
-            onKeyDown={(e) => {
-              if (e.nativeEvent.isComposing) return;
-              if (e.key === "Enter") {
-                e.preventDefault();
-                createFolder();
-              } else if (e.key === "Escape") {
-                // Closes the row (unless its create is on its way); never the finder.
-                e.preventDefault();
-                e.stopPropagation();
-                cancelNewFolder();
-              }
-            }}
-            className="h-7"
-          />
-          {/* A polite live region, there before it has anything to say: a note that comes and
-              goes as the name is typed is read out when the typing pauses, not over it. */}
-          <p
-            id={newFolderNoteId}
-            aria-live="polite"
-            className={cn(
-              "text-xs break-keep wrap-break-word text-muted-foreground",
-              newFolderNote !== null && "mt-1",
-            )}
-          >
-            {newFolderNote}
-          </p>
-        </div>
-        <Button
-          variant="ghost"
-          size="icon-xs"
-          aria-label={f.newFolderCancel}
-          disabled={newFolder.busy}
-          onClick={cancelNewFolder}
-          className="mt-0.5 text-muted-foreground"
+    <div className="flex items-start gap-2 border-b px-3 py-2">
+      <FileIcon type="folder" className="mt-2" />
+      <div className="flex min-w-0 flex-1 flex-col gap-1">
+        <Input
+          ref={newFolderRef}
+          autoFocus
+          value={newFolder.name}
+          readOnly={newFolder.busy}
+          aria-label={S.files.newFolderName}
+          aria-invalid={newFolderNote !== null ? true : undefined}
+          aria-describedby={newFolderNote !== null ? newFolderNoteId : undefined}
+          aria-busy={newFolder.busy}
+          placeholder={f.newFolderPlaceholder}
+          {...NO_AUTOFILL}
+          onChange={(e) => {
+            const name = e.target.value;
+            setNewFolder((cur) => (cur === null ? cur : { ...cur, name, refusal: null }));
+          }}
+          onKeyDown={(e) => {
+            if (e.nativeEvent.isComposing) return;
+            if (e.key === "Enter") {
+              e.preventDefault();
+              createFolder();
+            } else if (e.key === "Escape") {
+              // Closes the row (unless its create is on its way); never the finder.
+              e.preventDefault();
+              e.stopPropagation();
+              cancelNewFolder();
+            }
+          }}
+        />
+        {/* A polite live region, there before it has anything to say: a note that comes and
+            goes as the name is typed is read out when the typing pauses, not over it. */}
+        <p
+          id={newFolderNoteId}
+          aria-live="polite"
+          className="text-xs break-keep wrap-break-word text-muted-foreground empty:hidden"
         >
-          {newFolder.busy ? <Spinner /> : <XIcon />}
-        </Button>
+          {newFolderNote}
+        </p>
       </div>
+      <Button
+        variant="ghost"
+        size="icon-sm"
+        aria-label={f.newFolderCancel}
+        disabled={newFolder.busy}
+        onClick={cancelNewFolder}
+      >
+        {newFolder.busy ? <Spinner /> : <XIcon />}
+      </Button>
     </div>
   );
 
-  let body: ReactNode;
+  /** What stands in the list's place while there is no listing to show. */
+  let notice: ReactNode = null;
   if (view.error !== null) {
     // A refused folder says whose permission is missing and offers what can get it (see
     // deniedBox); any other failure names itself and offers Retry.
@@ -1683,8 +1613,8 @@ export function WorkspaceFinder({
         })
       : null;
     const settingsPane = denied?.settings ?? null;
-    body = (
-      <div className="px-2 py-3">
+    notice = (
+      <div className="p-3">
         <Alert variant={denied !== null ? "warning" : "destructive"}>
           <TriangleAlertIcon />
           <AlertTitle>{denied !== null ? f.deniedTitle : f.loadFailed}</AlertTitle>
@@ -1698,135 +1628,92 @@ export function WorkspaceFinder({
                   })}
             </p>
             <p className="font-mono text-xs break-all">{view.path}</p>
+            <div className="mt-2 flex flex-wrap gap-2">
+              {denied !== null && denied.allow !== "none" && (
+                <Button
+                  size="sm"
+                  disabled={denied.allow === "waiting" || loading}
+                  onClick={askAccess}
+                >
+                  {denied.allow === "waiting" ? f.allowAccessWaiting : f.allowAccess}
+                </Button>
+              )}
+              {settingsPane !== null && (
+                <Button
+                  size="sm"
+                  variant={denied?.allow === "none" ? "default" : "outline"}
+                  onClick={() => openSystemSettings(settingsPane)}
+                >
+                  {f.openSystemSettings}
+                </Button>
+              )}
+              {(denied === null || denied.retry) && (
+                <Button
+                  size="sm"
+                  variant="outline"
+                  disabled={loading}
+                  onClick={() => load(view.path, { record: false })}
+                >
+                  {S.common.retry}
+                </Button>
+              )}
+            </div>
           </AlertDescription>
-          <AlertAction className="flex flex-wrap gap-2">
-            {denied !== null && denied.allow !== "none" && (
-              <Button
-                size="sm"
-                disabled={denied.allow === "waiting" || loading}
-                onClick={askAccess}
-              >
-                {denied.allow === "waiting" ? f.allowAccessWaiting : f.allowAccess}
-              </Button>
-            )}
-            {settingsPane !== null && (
-              <Button
-                size="sm"
-                variant={denied?.allow === "none" ? "default" : "outline"}
-                onClick={() => openSystemSettings(settingsPane)}
-              >
-                {f.openSystemSettings}
-              </Button>
-            )}
-            {(denied === null || denied.retry) && (
-              <Button
-                size="sm"
-                variant="outline"
-                disabled={loading}
-                onClick={() => load(view.path, { record: false })}
-              >
-                {S.common.retry}
-              </Button>
-            )}
-          </AlertAction>
         </Alert>
       </div>
     );
   } else if (view.listing === null) {
-    body = (
-      <p className="flex items-center gap-2 px-2 py-3 text-xs text-muted-foreground">
-        <Spinner className="size-3.5" />
-        {S.common.loading}
-      </p>
+    notice = (
+      <Empty className="h-full">
+        <EmptyHeader>
+          <EmptyMedia>
+            <Spinner />
+          </EmptyMedia>
+          <EmptyDescription>{S.common.loading}</EmptyDescription>
+        </EmptyHeader>
+      </Empty>
     );
-  } else if (entries.length === 0) {
-    body = (
-      <p className="px-2 py-3 text-xs text-muted-foreground">
-        {filter.trim() !== "" ? f.noMatch(filter.trim()) : f.empty}
-      </p>
-    );
-  } else {
-    body = entries.map((entry, i) => {
-      const folder = isFolder(entry);
-      const isSel = i === selIndex;
-      const row = (
-        <div
-          key={entry.path}
-          id={`${listId}-${i}`}
-          role="option"
-          // Named by the folder alone: the date and the enter button are the row's furniture.
-          aria-label={entry.name}
-          aria-selected={isSel}
-          aria-disabled={folder ? undefined : true}
-          data-finder-path={entry.path}
-          data-finder-kind={folder ? "folder" : "file"}
-          onClick={() => {
-            if (!folder) return;
-            if (isCoarsePointer()) openEntry(entry.path);
-            else setSelected(entry.path);
-          }}
-          onDoubleClick={() => folder && openEntry(entry.path)}
-          // A band inset from the pane's edges: the selection takes the accent fill, and a ring
-          // of the focus colour inside it while the list has focus.
-          className={cn(
-            "flex h-8 items-center gap-2 rounded-md px-2 text-sm select-none",
-            !folder
-              ? "text-muted-foreground"
-              : isSel
-                ? "bg-accent font-medium text-accent-foreground group-focus-visible/list:ring-2 group-focus-visible/list:ring-ring group-focus-visible/list:ring-inset"
-                : "text-foreground hover:bg-accent/60",
-          )}
-        >
-          <FileIcon
-            type={folder ? "folder" : "file"}
-            name={entry.name}
-            className="text-muted-foreground"
-          />
-          <span className="min-w-0 flex-1 truncate">{entry.name}</span>
-          <span className="w-36 shrink-0 text-xs text-muted-foreground tabular-nums max-sm:hidden">
-            {entry.mtime !== undefined ? formatDateTime(new Date(entry.mtime).toISOString()) : "—"}
-          </span>
-          {/* A second way into a folder beside the double click — one a touch screen, a trackpad
-              and a first-time user all find. Out of the tab order: the list's own Enter is the
-              keyboard's way in. A file keeps the slot empty so dates line up. */}
-          {folder ? (
-            <Tooltip>
-              <TooltipTrigger
-                render={
-                  <Button
-                    variant="ghost"
-                    size="icon-xs"
-                    tabIndex={-1}
-                    aria-label={f.openFolder(entry.name)}
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      openEntry(entry.path);
-                    }}
-                    onDoubleClick={(e) => e.stopPropagation()}
-                    className="text-muted-foreground hover:text-foreground"
-                  />
-                }
-              >
-                <ChevronRightIcon />
-              </TooltipTrigger>
-              <TooltipContent>{f.open}</TooltipContent>
-            </Tooltip>
-          ) : (
-            <span className="w-6 shrink-0" aria-hidden />
-          )}
-        </div>
-      );
-      // A file cannot be chosen, and its row says so on hover; a folder's name is all it shows.
-      return folder ? (
-        row
-      ) : (
-        <Tooltip key={entry.path}>
-          <TooltipTrigger render={row} />
-          <TooltipContent>{f.fileNotSelectable}</TooltipContent>
-        </Tooltip>
-      );
-    });
   }
+
+  const rows = entries.map((entry) => {
+    const folder = isFolder(entry);
+    const item = (
+      <CommandItem
+        key={entry.path}
+        value={entry.path}
+        // Named by the folder alone: the date is the row's furniture.
+        aria-label={entry.name}
+        aria-disabled={folder ? undefined : true}
+        data-finder-path={entry.path}
+        data-finder-kind={folder ? "folder" : "file"}
+        onSelect={() => {
+          if (!folder) return;
+          if (isCoarsePointer()) openEntry(entry.path);
+          else setSelected(entry.path);
+        }}
+        onDoubleClick={() => folder && openEntry(entry.path)}
+        className={cn(!folder && "text-muted-foreground")}
+      >
+        <FileIcon type={folder ? "folder" : "file"} name={entry.name} />
+        <span className="min-w-0 flex-1 truncate">{entry.name}</span>
+        {entry.mtime !== undefined && (
+          <span className="shrink-0 text-xs text-muted-foreground tabular-nums max-sm:hidden">
+            {formatDateTime(new Date(entry.mtime).toISOString())}
+          </span>
+        )}
+        {folder && <ChevronRightIcon className="text-muted-foreground" />}
+      </CommandItem>
+    );
+    // A file cannot be chosen, and its row says so on hover; a folder's name is all it shows.
+    return folder ? (
+      item
+    ) : (
+      <Tooltip key={entry.path}>
+        <TooltipTrigger render={item} />
+        <TooltipContent>{f.fileNotSelectable}</TooltipContent>
+      </Tooltip>
+    );
+  });
 
   const clear = clearButton({
     offered: onClear !== undefined,
@@ -1834,6 +1721,16 @@ export function WorkspaceFinder({
     machine,
   });
   const clearHint = clear?.fullPath ?? clearTitle;
+  const clearAction = (
+    <Button
+      variant="ghost"
+      size="sm"
+      className="min-w-0 sm:me-auto"
+      onClick={() => onClear?.(machine)}
+    >
+      <span className="min-w-0 truncate">{clearLabel}</span>
+    </Button>
+  );
 
   /** The menu's rows for the target a gesture resolved to. */
   const menuRows =
@@ -1863,200 +1760,207 @@ export function WorkspaceFinder({
       );
     });
 
-  /** A context-menu area: the places column, or the list. One target and one open state for both. */
-  const contextArea = (area: "places" | "list", children: ReactNode, className: string) => (
+  /** A context-menu area: the places column, or the list. One target, one open menu. */
+  const contextArea = (area: "places" | "list", children: ReactNode, className?: string) => (
     <ContextMenu
       open={menuArea === area}
       onOpenChange={(next) => {
         setMenuArea((cur) => (next ? area : cur === area ? null : cur));
-        // A place's menu hands focus back to that place; the list's, to the list.
+        // A place's menu hands focus back to that place; the list's, to the filter.
         if (!next) {
-          const place = area === "places" ? menuPlace.current?.querySelector("button") : null;
-          (place ?? listRef.current)?.focus({ preventScroll: true });
+          const at = area === "places" ? menuPlace.current?.querySelector("button") : null;
+          (at ?? filterRef.current)?.focus({ preventScroll: true });
         }
       }}
     >
       <ContextMenuTrigger
         render={<div />}
         onContextMenu={onAreaContextMenu}
+        // From the list, the menu key opens the selected row's menu (the kit's own path would
+        // open it at whatever has focus) and starts on its first item.
+        onKeyDown={
+          area === "list"
+            ? (e) => {
+                if (!isContextMenuKey(e)) return;
+                e.preventDefault();
+                e.stopPropagation();
+                openMenuFromList();
+              }
+            : undefined
+        }
         onClickCapture={swallowWhileMenu}
         className={cn("select-auto", className)}
       >
         {children}
       </ContextMenuTrigger>
-      <ContextMenuContent ref={menuPopupRef} className="max-w-[calc(100vw-2rem)] min-w-48">
+      <ContextMenuContent ref={menuPopupRef} className="min-w-48">
         {menuRows}
       </ContextMenuContent>
     </ContextMenu>
+  );
+
+  /**
+   * The list's keys come to the command root first (it acts on its own after them): Enter opens
+   * the selected folder, Escape clears a filter before it closes the finder, and the rest is the
+   * finder's key map.
+   */
+  const onListKeyDown = (e: ReactKeyboardEvent<HTMLDivElement>) => {
+    if (e.nativeEvent.isComposing) return;
+    const target = e.target as HTMLElement;
+    const inFilter = target === filterRef.current;
+    if (e.key === "Enter" && (inFilter || target === listRef.current)) {
+      e.preventDefault();
+      e.stopPropagation();
+      run("open");
+      return;
+    }
+    if (e.key === "Escape" && inFilter && filter !== "") {
+      e.preventDefault();
+      e.stopPropagation();
+      setFilter("");
+      return;
+    }
+    onKeyDown(e);
+    // Nothing else is the command's own: its arrows, Home/End and Ctrl+N/P are the map's above.
+    if (!e.defaultPrevented && /^(Arrow|Home|End|Page)/.test(e.key)) e.preventDefault();
+  };
+
+  const coverSlot = (
+    // The slots and data-covered are the cover's contract with the tests and the files panel's
+    // own cover: the same names, so one query finds either.
+    <div data-slot="covered-pane" data-covered="" className="min-h-0 flex-1 overflow-y-auto">
+      <div data-slot="cover" role="status" className="mx-auto w-full max-w-xl p-6">
+        {machineCover}
+      </div>
+    </div>
+  );
+
+  const commandValue =
+    selected !== null && selIndex !== -1 ? selected : commandResync % 2 ? "\u0000" : "\u0000\u0000";
+
+  const listPane = (
+    <Command
+      shouldFilter={false}
+      vimBindings={false}
+      disablePointerSelection
+      loop={false}
+      // The selection is the finder's. The command picks its first row on its own whenever it
+      // holds none; nothing chosen means the folder on screen here, so "none" is a value no row
+      // has, and a pick of the command's own is undone by handing it the other such value.
+      value={commandValue}
+      onValueChange={(v) => {
+        if (v !== commandValue) setCommandResync((n) => n + 1);
+      }}
+      label={title}
+      onKeyDown={onListKeyDown}
+      className="min-h-0 min-w-0 flex-1 rounded-none bg-transparent"
+    >
+      <CommandInput
+        ref={filterRef}
+        value={filter}
+        onValueChange={setFilter}
+        placeholder={f.filter}
+        aria-label={f.filter}
+        {...NO_AUTOFILL}
+      />
+      {newFolderRow}
+      {machineCover !== false && machineCover !== null
+        ? coverSlot
+        : contextArea(
+            "list",
+            notice !== null ? (
+              // The message stands where the rows would, and its space is still the folder on
+              // screen for the context menu (New folder there says why it cannot be made).
+              <div
+                ref={listRef}
+                data-finder-here=""
+                tabIndex={-1}
+                aria-busy={loading}
+                className="h-full overflow-y-auto outline-none"
+              >
+                {notice}
+              </div>
+            ) : (
+              <CommandList
+                ref={listRef}
+                // Its empty space is the folder on screen, for the context menu.
+                data-finder-here=""
+                aria-label={crumbs[crumbs.length - 1]?.label || title}
+                aria-busy={loading}
+                className={cn("h-full max-h-none", loading && "opacity-60")}
+              >
+                <CommandEmpty>
+                  {filter.trim() !== "" ? f.noMatch(filter.trim()) : f.empty}
+                </CommandEmpty>
+                {rows.length > 0 && <CommandGroup>{rows}</CommandGroup>}
+              </CommandList>
+            ),
+            "min-h-0 flex-1",
+          )}
+    </Command>
   );
 
   return (
     <Dialog open={open} onOpenChange={(next) => !next && onClose()}>
       <DialogContent
         showCloseButton={false}
-        initialFocus={listRef}
+        initialFocus={filterRef}
         // Full screen on a phone; a fixed-height window from sm up, so a long folder scrolls
         // inside the list instead of growing the dialog.
-        className="h-dvh max-h-dvh max-w-full gap-0 overflow-hidden rounded-none p-0 after:hidden sm:h-[min(36rem,85vh)] sm:max-w-3xl sm:rounded-xl"
+        className="flex h-dvh max-h-dvh max-w-full flex-col gap-0 overflow-hidden rounded-none p-0 after:hidden sm:h-[min(40rem,calc(100dvh-2rem))] sm:max-w-4xl sm:rounded-xl"
       >
-        {/* No title bar: Cancel in the footer (and Escape, and the backdrop) is the way out,
-            and the title still names the dialog for assistive tech. */}
         <DialogTitle className="sr-only">{title}</DialogTitle>
         <div onKeyDown={onKeyDown} className="flex min-h-0 flex-1 flex-col">
           {toolbar}
-          <div className="relative flex min-h-0 flex-1">
-            {contextArea("places", sidebar, "contents")}
-            <div className="flex min-w-0 flex-1 flex-col">
-              {/* Lined up with the rows below: the list's inset plus a row's own padding. */}
-              <div className="flex items-center gap-2 border-b px-4 py-1 text-xs text-muted-foreground">
-                <span className="min-w-0 flex-1 ps-6">{f.columnName}</span>
-                <span className="w-36 shrink-0 max-sm:hidden">{f.columnModified}</span>
-                <span className="w-6 shrink-0" aria-hidden />
-              </div>
-              {newFolderRow}
-              <CoveredList cover={machineCover} listRef={listRef}>
-                {contextArea(
-                  "list",
-                  <div
-                    ref={listRef}
-                    id={listId}
-                    // Its empty space is the folder on screen, for the context menu.
-                    data-finder-here=""
-                    // A listbox only while it holds rows: a message (empty, loading, an error
-                    // with its Retry) is not an option, and the pane stays focusable either way
-                    // so the keyboard chords keep working from it.
-                    role={hasRows ? "listbox" : "region"}
-                    tabIndex={0}
-                    aria-label={crumbs[crumbs.length - 1]?.label ?? title}
-                    aria-busy={loading}
-                    {...(selIndex !== -1
-                      ? { "aria-activedescendant": `${listId}-${selIndex}` }
-                      : {})}
-                    onKeyDown={(e) => {
-                      // The selected row's menu (the kit's own path would open the list's).
-                      if (!isContextMenuKey(e)) return;
-                      e.preventDefault();
-                      openMenuFromList();
-                    }}
-                    className={cn(
-                      "group/list flex h-full flex-col gap-px overflow-y-auto px-2 py-1 outline-none",
-                      // The selected row carries the focus ring; with none, the list does.
-                      selIndex === -1 &&
-                        "focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset",
-                      loading && view.listing !== null && "opacity-60",
-                    )}
-                  >
-                    {body}
-                  </div>,
-                  "h-full",
-                )}
-              </CoveredList>
-            </div>
+          <div className="flex min-h-0 flex-1">
+            {!isMobile &&
+              contextArea(
+                "places",
+                <nav aria-label={title} className="h-full overflow-y-auto p-2">
+                  {places}
+                </nav>,
+                "w-56 shrink-0 border-e bg-sidebar",
+              )}
+            {listPane}
           </div>
         </div>
+        {/* On a phone the places are a sheet from the start edge, opened from the toolbar. */}
+        <Sheet open={isMobile && sidebarOpen} onOpenChange={setSidebarOpen}>
+          <SheetContent side="left" className="w-72 p-0">
+            <SheetHeader>
+              <SheetTitle>{f.sidebar}</SheetTitle>
+            </SheetHeader>
+            {contextArea(
+              "places",
+              <nav aria-label={title} className="p-2">
+                {places}
+              </nav>,
+              "min-h-0 flex-1 overflow-y-auto",
+            )}
+          </SheetContent>
+        </Sheet>
         {/* The key map reaches the footer's buttons too, so F5 from Choose refreshes rather
             than reloading the app. */}
-        <DialogFooter
-          onKeyDown={onKeyDown}
-          className="m-0 flex-row flex-nowrap items-center gap-2 rounded-none px-3 py-3 sm:rounded-b-xl"
-        >
-          {/* The host's "no folder" choice: a plain text button whatever is chosen now; the
-              folder a temporary Workspace would get is its tooltip. */}
+        <DialogFooter onKeyDown={onKeyDown} className="m-0 rounded-none sm:rounded-b-xl">
+          {/* The host's "no folder" choice; the folder a temporary Workspace would get is its
+              tooltip. */}
           {clear !== null &&
             (clearHint !== undefined ? (
               <Tooltip>
-                <TooltipTrigger
-                  render={
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      className="me-auto min-w-0 shrink"
-                      onClick={() => onClear?.(machine)}
-                    />
-                  }
-                >
-                  {clearLabel}
-                </TooltipTrigger>
+                <TooltipTrigger render={clearAction} />
                 <TooltipContent className="max-w-96 wrap-anywhere">{clearHint}</TooltipContent>
               </Tooltip>
             ) : (
-              <Button
-                variant="outline"
-                size="sm"
-                className="me-auto min-w-0 shrink"
-                onClick={() => onClear?.(machine)}
-              >
-                {clearLabel}
-              </Button>
+              clearAction
             ))}
-          {/* The buttons keep their width; on a phone the button beside them truncates instead. */}
-          <Button variant="outline" size="sm" className="ms-auto shrink-0" onClick={onClose}>
+          <Button variant="outline" onClick={onClose}>
             {S.common.cancel}
           </Button>
-          <Button
-            size="sm"
-            className="shrink-0"
-            disabled={chooseTarget === null || loading}
-            onClick={choose}
-          >
+          <Button disabled={chooseTarget === null || loading} onClick={choose}>
             {f.choose}
           </Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>
-  );
-}
-
-/**
- * The list with the machine's cover laid over it while the machine is out of reach: the list
- * stays mounted and keeps its size, out of the Tab order, the accessibility tree and the
- * pointer's reach, so nothing behind the cover flashes through. Focus in the list when the cover
- * comes moves to the cover, and back to the list when it goes.
- */
-function CoveredList({
-  cover,
-  listRef,
-  children,
-}: {
-  cover: ReactNode;
-  listRef: RefObject<HTMLDivElement | null>;
-  children: ReactNode;
-}) {
-  const covered = cover !== false && cover !== null && cover !== undefined;
-  const coverRef = useRef<HTMLDivElement>(null);
-  const was = useRef(covered);
-  useLayoutEffect(() => {
-    const active = document.activeElement;
-    if (covered && !was.current && listRef.current?.contains(active) === true) {
-      coverRef.current?.focus();
-    } else if (!covered && was.current && coverRef.current?.contains(active) === true) {
-      listRef.current?.focus();
-    }
-    was.current = covered;
-  });
-  return (
-    // The slots and data-covered are the cover's contract with the tests and the files panel's
-    // own cover: the same names, so one query finds either.
-    <div
-      data-slot="covered-pane"
-      {...(covered ? { "data-covered": "" } : {})}
-      className="relative min-h-0 flex-1"
-    >
-      <div inert={covered} className={cn("h-full", covered && "invisible")}>
-        {children}
-      </div>
-      <div
-        ref={coverRef}
-        data-slot="cover"
-        role="status"
-        tabIndex={covered ? -1 : undefined}
-        className={cn(
-          "absolute inset-0 flex items-center justify-center outline-none",
-          covered ? "overflow-y-auto bg-background px-4 py-6" : "pointer-events-none",
-        )}
-      >
-        {covered && <div className="m-auto w-full max-w-xl">{cover}</div>}
-      </div>
-    </div>
   );
 }

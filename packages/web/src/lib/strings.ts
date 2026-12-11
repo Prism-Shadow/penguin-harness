@@ -4349,6 +4349,8 @@ export const zh = {
       filter: "筛选",
       showSidebar: "显示侧边栏",
       hideSidebar: "隐藏侧边栏",
+      /** The places sheet on a phone: its title. */
+      sidebar: "侧边栏",
       quickAccess: "常用",
       /** Windows only: the section listing the drives. */
       thisPc: "此电脑",
