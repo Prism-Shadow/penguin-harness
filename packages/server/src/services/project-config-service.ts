@@ -9,6 +9,7 @@ import { Module, Provide, Use } from "@prismshadow/penguin-core/kernel";
 import type { Paths } from "../hmr/capabilities.js";
 import type { ModelPromotions, ModelProviderAuthTokens } from "@prismshadow/penguin-library-model";
 import type { ProjectConfigStore } from "@prismshadow/penguin-library-project";
+import type { ProjectDataMigrations } from "@prismshadow/penguin-library-setting";
 import { ProjectConfigService } from "@prismshadow/penguin-library-project/project-config-service";
 
 export * from "@prismshadow/penguin-library-project/project-config-service";
@@ -19,6 +20,7 @@ export class ProjectConfigServiceProvider {
   @Use() private readonly paths!: Paths;
   @Use() private readonly promotions?: ModelPromotions;
   @Use() private readonly providerAuthTokens?: ModelProviderAuthTokens;
+  @Use() private readonly dataMigrations?: ProjectDataMigrations;
   @Provide() ProjectConfigStore!: ProjectConfigStore;
   @Provide() ProjectConfigService!: ProjectConfigService;
 
@@ -27,6 +29,7 @@ export class ProjectConfigServiceProvider {
       paths: this.paths,
       promotions: this.promotions,
       providerAuthTokens: this.providerAuthTokens,
+      dataMigrations: this.dataMigrations,
     });
     this.ProjectConfigStore = this.ProjectConfigService;
   }

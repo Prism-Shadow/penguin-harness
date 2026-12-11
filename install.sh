@@ -195,7 +195,16 @@ if [ "$UNIVERSAL" -eq 1 ]; then
   fi
 fi
 
-TMP="$(mktemp -d)"
+# The working directory lives inside the install home, not in /tmp: the bundle, the payload
+# and the unpacked program tree add up to well over a gigabyte, and on many small Linux servers
+# /tmp is a tmpfs, where every byte written is RAM that cannot be reclaimed (a 2 GB machine
+# without swap thrashes until it stops responding). Beside the install it is also on the same
+# filesystem as the final directories, so staging and the swap are renames rather than copies.
+CREATED_INSTALL_DIR=0
+[ -d "$INSTALL_DIR" ] || CREATED_INSTALL_DIR=1
+mkdir -p "$INSTALL_DIR" || fail "cannot create the install directory $INSTALL_DIR"
+TMP="$(mktemp -d "$INSTALL_DIR/.install.XXXXXX")" \
+  || fail "cannot create a working directory in $INSTALL_DIR"
 STAGING=""
 OLD_DIR=""
 SWAP_ACTIVE=0
@@ -262,6 +271,8 @@ cleanup() {
   rm -rf "$TMP"
   [ -z "$STAGING" ] || rm -rf "$STAGING"
   [ -z "$OLD_DIR" ] || rm -rf "$OLD_DIR"
+  # A failed first install leaves no empty install home behind (rmdir only removes an empty one).
+  [ "$CREATED_INSTALL_DIR" -eq 0 ] || rmdir "$INSTALL_DIR" 2>/dev/null
   exit "$status"
 }
 
@@ -569,6 +580,7 @@ ARCHIVE_SHAPE=""
 ARCHIVE_PATH=""
 ARCHIVE_NAME=""
 PAYLOAD_PATH=""
+BUNDLE_DIR=""
 
 # Sibling pickup engages only for a real file actually named install.sh — the name it carries
 # inside a bundle. A forwarder or `curl | sh` run never satisfies that (no file, or a random
@@ -655,7 +667,12 @@ else
 fi
 
 if [ -z "$PAYLOAD_PATH" ]; then
-  if tar -tzf "$ARCHIVE_PATH" 2>/dev/null | head -50 | grep -qE "^(\./)?$PAYLOAD_NAME\$"; then
+  # The shape is read from the archive's first MiB only. A bundle's entries are three files and
+  # the payload's header follows at most the installer script, so it always falls inside that
+  # window; listing the whole archive instead would decompress all of it once more before the
+  # real extraction (`head` never fills on four entries, so it cannot cut the listing short).
+  if gzip -dc "$ARCHIVE_PATH" 2>/dev/null | head -c 1048576 | tar -tf - 2>/dev/null \
+    | grep -qE "^(\./)?$PAYLOAD_NAME\$"; then
     ARCHIVE_SHAPE="bundle"
   else
     ARCHIVE_SHAPE="program"
@@ -668,7 +685,11 @@ if [ -z "$PAYLOAD_PATH" ]; then
     fi
     BUNDLE_DIR="$TMP/bundle"
     mkdir -p "$BUNDLE_DIR"
+    echo "Opening installer bundle ..."
     tar -xzf "$ARCHIVE_PATH" -C "$BUNDLE_DIR"
+    # A downloaded bundle is ours and fully unpacked; drop it now so the payload and the program
+    # tree do not have to fit beside it. A local archive belongs to the user and is never touched.
+    [ "$LOCAL_ARCHIVE" -eq 1 ] || rm -f "$ARCHIVE_PATH"
     PAYLOAD_PATH="$BUNDLE_DIR/$PAYLOAD_NAME"
     [ -f "$PAYLOAD_PATH" ] || fail "unexpected bundle layout: $PAYLOAD_NAME missing."
     [ -f "$PAYLOAD_PATH.sha256" ] || fail "unexpected bundle layout: $PAYLOAD_NAME.sha256 missing."
@@ -692,7 +713,11 @@ fi
 # --- Extract and validate in staging before touching the current install. The final same-filesystem
 #    swap keeps the previous dirs in .old.$$ until the installed command runs successfully; any
 #    move or launch failure restores them automatically. The data dir is never part of the swap. ---
+echo "Extracting ..."
 tar -xzf "$PAYLOAD_PATH" -C "$TMP"
+# Likewise the payload, once unpacked, when it is the copy taken out of the bundle (a sibling
+# payload or a local program archive is the user's file).
+[ -z "$BUNDLE_DIR" ] || rm -f "$PAYLOAD_PATH"
 [ -d "$TMP/penguin" ] || fail "unexpected archive layout: top-level penguin/ missing."
 MANIFEST_PATH="$TMP/penguin/package-manifest.json"
 if [ -f "$MANIFEST_PATH" ]; then
@@ -703,7 +728,6 @@ if [ -f "$MANIFEST_PATH" ]; then
 elif [ "$LOCAL_ARCHIVE" -eq 1 ] && [ "$ARCHIVE_SHAPE" = "program" ] && [ "$ARCHIVE_NAME" != "$ASSET" ]; then
   fail "a renamed local archive must contain package-manifest.json; use the original filename for legacy packages."
 fi
-mkdir -p "$INSTALL_DIR"
 STAGING="$INSTALL_DIR/.staging.$$"
 OLD_DIR="$INSTALL_DIR/.old.$$"
 rm -rf "$STAGING"
@@ -718,6 +742,7 @@ done
 
 # The launcher resolves lib/, web/ and node/ relative to itself, so staging is a faithful
 # preflight that catches macOS execution policy and runtime/package failures before replacement.
+echo "Installing ..."
 if candidate_version="$("$STAGING/bin/penguin" --version)"; then
   [ -n "$candidate_version" ] || fail "candidate PenguinHarness returned an empty version."
 else
@@ -757,6 +782,7 @@ else
 fi
 
 SWAP_ACTIVE=0
+[ -z "$MOVED_OLD" ] || echo "Removing the previous version ..."
 if ! rm -rf "$OLD_DIR"; then
   echo "warning: could not remove the previous installation backup at $OLD_DIR" >&2
 fi

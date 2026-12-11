@@ -9,6 +9,9 @@
  * - A shell's × asks for confirmation. The last shell leaving keeps the empty group open.
  * - Viewing an empty group performs no write; only an explicit new-shell action creates one.
  * - A failed start is retryable in the same group.
+ * - Opened for a Session from its tool entry (a scoped panel), the panel with no shell left shows
+ *   the same centred New terminal button, with no empty strip above it, and the button starts a
+ *   shell for that Session.
  */
 import { createElement as h } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -16,6 +19,7 @@ import * as dock from "@prismshadow/penguin-library-session/web/dock/dock-state"
 import * as terminal from "@prismshadow/penguin-library-session/web/dock/dock-terminal";
 import { DockPanelProvider } from "@prismshadow/penguin-library-session/web/dock/panel-context";
 import type { DockPanelHandle } from "@prismshadow/penguin-library-session/web/dock/panel-context";
+import type { SessionWorkbenchScope } from "@prismshadow/penguin-web-plugin";
 import { TerminalPanel } from "@prismshadow/penguin-library-terminal/web";
 import * as list from "@prismshadow/penguin-library-terminal/web";
 import * as machines from "../src/lib/terminal-machines";
@@ -96,7 +100,7 @@ async function conversationWith(
 }
 
 /** Renders the body in a dock tab's provider; `show` re-renders it on or off screen. */
-async function renderPanel() {
+async function renderPanel(scope?: SessionWorkbenchScope) {
   // jsdom has no `matchMedia`; the theme asks it for the system's light or dark.
   vi.stubGlobal("matchMedia", () => ({
     matches: false,
@@ -118,7 +122,10 @@ async function renderPanel() {
     return h(
       ThemeProvider,
       null,
-      h(DockPanelProvider, { handle, children: h(TerminalPanel, { active }) }),
+      h(DockPanelProvider, {
+        handle,
+        children: h(TerminalPanel, { active, ...(scope ? { scope } : {}) }),
+      }),
     );
   };
   const mounted = await mount(tree(true));
@@ -249,5 +256,52 @@ describe("the terminal panel", () => {
     await waitFor(() => screenId() === "created-1");
     expect(writes(fake)).toEqual(["POST", "POST"]);
     expect(close).not.toHaveBeenCalled();
+  });
+});
+
+describe("the terminal panel opened for a Session from its tool entry", () => {
+  const scopeOf = (sessionId: string): SessionWorkbenchScope => ({
+    projectId: "project-panel",
+    machineId: null,
+    agentId: "agent-panel",
+    sessionId,
+    workspace: "/work",
+  });
+  const strip = () => document.querySelector('[role="tablist"]');
+  // The centred button says its name; the strip's "+" only carries it as an accessible name.
+  const newTerminal = () =>
+    [...document.querySelectorAll<HTMLButtonElement>("button")].find(
+      (candidate) => candidate.textContent?.trim() === S.terminal.newShell,
+    ) ?? null;
+
+  it("shows the centred New terminal button, and no empty strip, once its last shell is closed", async () => {
+    const fake = stubFetch(answer);
+    const sessionId = await conversationWith([{ id: "a", seq: 1 }]);
+    await renderPanel(scopeOf(sessionId));
+    await waitFor(() => screenId() === "a");
+
+    await click(button(`${S.terminal.killShell}: 1: sh-a`));
+    await click(button(S.terminal.killShell));
+    await waitFor(() => tabs().length === 0);
+
+    expect(strip()).toBeNull();
+    expect(newTerminal()).not.toBeNull();
+    expect(writes(fake)).toEqual(["DELETE"]);
+  });
+
+  it("starts a shell for its Session from that button", async () => {
+    const fake = stubFetch(answer);
+    const sessionId = await conversationWith([{ id: "a", seq: 1 }]);
+    await renderPanel(scopeOf(sessionId));
+    await waitFor(() => screenId() === "a");
+    await click(button(`${S.terminal.killShell}: 1: sh-a`));
+    await click(button(S.terminal.killShell));
+    await waitFor(() => newTerminal() !== null);
+
+    await click(newTerminal()!);
+    await waitFor(() => screenId() === "created-1");
+
+    expect(fake.requests.find((r) => r.method === "POST")?.body).toMatchObject({ sessionId });
+    expect(tabs().map((tab) => tab.getAttribute("data-tab-id"))).toEqual(["created-1"]);
   });
 });

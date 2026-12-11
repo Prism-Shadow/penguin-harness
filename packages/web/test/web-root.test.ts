@@ -101,6 +101,7 @@ import { SettingsLayer } from "@prismshadow/penguin-library-setting/web/settings
 import { DockScope } from "@prismshadow/penguin-library-session/web/dock/dock-scope";
 import { AppCenterWindows } from "@prismshadow/penguin-library-workbench/web/app-center/app-center-windows";
 import { PinnedBalanceBadge } from "@prismshadow/penguin-library-model/web/models/group-balance";
+import { ProjectCreateLayer } from "@prismshadow/penguin-library-project/web/projects/project-create-layer";
 import { ProjectSettingsLayer } from "@prismshadow/penguin-library-project/web/projects/project-settings-layer";
 import { DefaultModelsLayer } from "@prismshadow/penguin-library-model/web/models/default-models-layer";
 import { ProjectSwitcher } from "@prismshadow/penguin-library-project/web/projects/project-switcher";
@@ -328,6 +329,7 @@ describe("the booted shell slots", () => {
       SettingsLayer,
       ProjectSettingsLayer,
       DefaultModelsLayer,
+      ProjectCreateLayer,
       BuiltinBrowserLayer,
       DockScope,
     ]);
