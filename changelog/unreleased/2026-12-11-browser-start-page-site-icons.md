@@ -3,7 +3,7 @@
 - **Date:** 2026-12-11
 - **Type:** feat
 - **Scope:** `browser`, `web`, `docs`
-- **PR:** [#PRNUM](https://github.com/Prism-Shadow/penguin-harness/pull/PRNUM)
+- **PR:** [#2159](https://github.com/Prism-Shadow/penguin-harness/pull/2159)
 
 [中文版](2026-12-11-browser-start-page-site-icons.zh.md)
 
