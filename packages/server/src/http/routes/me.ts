@@ -8,13 +8,13 @@
  * validators and bounds, the setting domain's keybinding validator and attachment caps, and
  * the server's preview-target resolver) arrive injected on `MeRouteDeps`. This file keeps
  * the @Component that binds the group into the platform tree (it reaches the HMR layer's
- * `Config` and `Desktop` capability handles, which a library cannot name) and does that
+ * `Config` capability handle, which a library cannot name) and does that
  * wiring, then re-exports the moved shapes for the server's own import paths.
  */
 import { Hono } from "hono";
 import { Bind, Component, Use } from "@prismshadow/penguin-core/kernel";
 import type { ClassCtx } from "@prismshadow/penguin-core/kernel";
-import { Config, Desktop } from "../../hmr/capabilities.js";
+import { Config } from "../../hmr/capabilities.js";
 import {
   INLINE_IMAGE_MAX_MB,
   MAX_ATTACHMENT_COUNT,
@@ -35,7 +35,7 @@ import type {
   BackgroundImageStore,
   UserDraftsStore,
 } from "@prismshadow/penguin-library-auth";
-import type { DesktopService, Settings, UiPrefsStore } from "@prismshadow/penguin-library-setting";
+import type { Settings, UiPrefsStore } from "@prismshadow/penguin-library-setting";
 import { meRoutes } from "@prismshadow/penguin-library-auth/me-routes";
 import type { OwnedPref } from "@prismshadow/penguin-library-auth/me-routes";
 import type { AppEnv } from "@prismshadow/penguin-library-auth/middleware";
@@ -76,7 +76,6 @@ export interface MeRoutesSlots {
 })
 export class MeRoutes {
   @Use() private readonly config!: Config;
-  @Use() private readonly desktop!: Desktop;
   @Use() private readonly auth!: Auth;
   @Use() private readonly prefs!: UiPrefsStore;
   @Use() private readonly drafts!: UserDraftsStore;
@@ -92,7 +91,6 @@ export class MeRoutes {
     this.routes = meRoutes({
       authService: this.auth,
       config: this.config,
-      desktop: this.desktop.current() as DesktopService | null,
       prefsRepo: this.prefs,
       draftsRepo: this.drafts,
       backgroundImages: this.backgroundImages,

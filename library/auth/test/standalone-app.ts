@@ -41,11 +41,9 @@ import { AuthSessionsRepo } from "../src/repos/auth-sessions.js";
 import { UserDraftsRepo } from "../src/repos/user-drafts.js";
 import { BackgroundImagesRepo } from "../src/repos/background-images.js";
 import { hashPassword } from "../src/password.js";
-import type { DesktopLoginRedeemer } from "../src/ports.js";
-import { makeTempRoot, removeTempRoot, TEST_DESKTOP_TOKEN } from "./helpers.js";
+import { makeTempRoot, removeTempRoot } from "./helpers.js";
 import { UiPrefsRepo } from "@prismshadow/penguin-library-setting/repos/ui-prefs";
 import { ServerSettingsRepo } from "@prismshadow/penguin-library-setting/repos/server-settings";
-import { rejectInDesktopMode } from "@prismshadow/penguin-library-setting/desktop-routes";
 import { validateKeybindings } from "@prismshadow/penguin-library-setting/keybindings";
 import {
   INLINE_IMAGE_MAX_MB,
@@ -53,7 +51,6 @@ import {
   MAX_ATTACHMENT_MB,
   MIN_ATTACHMENT_MB,
 } from "@prismshadow/penguin-library-setting/attachment-limits";
-import type { DesktopService } from "@prismshadow/penguin-library-setting/desktop-service";
 import type { ProjectLifecycle } from "@prismshadow/penguin-library-project";
 import { ProjectsRepo } from "@prismshadow/penguin-library-project/repos/projects";
 import {
@@ -82,8 +79,8 @@ export interface AuthTestConfig {
   port: number;
   previewOrigin: string | null;
   trustProxy: boolean;
-  /** The desktop shell's fixture token; null outside desktop mode (originRule reads it). */
-  desktopToken: string | null;
+  /** Always null, as the server's config has it (originRule still reads it on older layers). */
+  desktopToken: null;
   seedAdminPassword: string | null;
   authSessionTtlMs: number;
   authSessionRenewMs: number;
@@ -98,11 +95,6 @@ export interface AuthTestAppOptions {
   now?: () => Date;
   /** Config overrides merged onto the defaults (e.g. `seedAdminPassword: null`, session TTLs). */
   config?: Partial<AuthTestConfig>;
-  /**
-   * Non-null runs the app in desktop mode: the claim route redeems this one-shot token
-   * through a DesktopLoginRedeemer stub, and the server-side Desktop handle is present.
-   */
-  desktopToken?: string | null;
   /**
    * Keep the database in a file under the data root (`<root>/web.db`) instead of in
    * memory, so a later app can boot on the same database as the next process would.
@@ -144,7 +136,7 @@ export async function createAuthTestApp(options: AuthTestAppOptions = {}): Promi
     port: 7364,
     previewOrigin: null,
     trustProxy: false,
-    desktopToken: options.desktopToken ?? null,
+    desktopToken: null,
     seedAdminPassword: TEST_ADMIN_PASSWORD,
     authSessionTtlMs: 30 * DAY_MS,
     authSessionRenewMs: 29 * DAY_MS,
@@ -206,19 +198,13 @@ export async function createAuthTestApp(options: AuthTestAppOptions = {}): Promi
     hasher: { hash: (password: string) => hashPassword(password, TEST_PASSWORD_HASH_COST) },
   });
 
-  const desktopToken = options.desktopToken ?? null;
-  const desktopRedeemer: DesktopLoginRedeemer | null =
-    desktopToken === null ? null : { redeemLoginToken: (candidate) => candidate === desktopToken };
-  const desktopService: DesktopService | null =
-    desktopToken === null ? null : ({} as DesktopService);
-
   const app = new Hono<AppEnv>();
   app.onError(handleError);
   const origins = originRule(config);
   app.use("/api/*", sameOriginWrites(origins));
   app.use("/api/*", jsonOnlyWrites(origins));
 
-  app.route("/api/auth", authRoutes({ authService, config, desktop: desktopRedeemer }));
+  app.route("/api/auth", authRoutes({ authService, config }));
 
   const meGated = new Hono<AppEnv>();
   meGated.use("*", authMiddleware(authService, config.trustProxy));
@@ -227,7 +213,6 @@ export async function createAuthTestApp(options: AuthTestAppOptions = {}): Promi
     meRoutes({
       authService,
       config,
-      desktop: desktopService,
       prefsRepo,
       draftsRepo,
       backgroundImages,
@@ -254,10 +239,7 @@ export async function createAuthTestApp(options: AuthTestAppOptions = {}): Promi
   // groups, all behind one cookie gate — this mount keeps the gate and the prefix.
   const adminGated = new Hono<AppEnv>();
   adminGated.use("*", authMiddleware(authService, config.trustProxy));
-  adminGated.route(
-    "/users",
-    adminUsersRoutes({ desktop: desktopService, adminService, rejectInDesktopMode }),
-  );
+  adminGated.route("/users", adminUsersRoutes({ adminService }));
   app.route("/api/admin", adminGated);
 
   // The seed hashes and discards; tests know the password only because the config injects it.

@@ -79,8 +79,8 @@ export interface StorageUsage {
   /** An admin's alone. */
   server?: StorageServerUsage;
   /**
-   * Whether this caller may show a folder in the machine's file manager (`POST /reveal`): a
-   * server in desktop mode, asked from the desktop shell's own window.
+   * Whether this caller may show a folder in the machine's file manager (`POST /reveal`): asked
+   * from the desktop app's own window, whoever started the server.
    */
   reveal: boolean;
 }

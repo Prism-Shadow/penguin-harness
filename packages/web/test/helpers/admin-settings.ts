@@ -16,7 +16,6 @@ export const ADMIN_ME: MeResponse = {
     createdAt: "2026-01-01T00:00:00Z",
   },
   previewIsolated: true,
-  desktopMode: false,
   sessionVia: "password",
   uploadLimits: {
     attachmentMaxMb: 100,

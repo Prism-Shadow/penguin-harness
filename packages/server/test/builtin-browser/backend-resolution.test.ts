@@ -33,7 +33,6 @@ import type { Users } from "@prismshadow/penguin-library-auth";
 import { adoptSession, fakeSession, uniqueSessionId } from "../fixtures/session.js";
 import {
   apiClient,
-  createDesktopApp,
   createTestApp,
   desktopLoginCookie,
   loginAdmin,
@@ -128,12 +127,12 @@ describe("a server without the desktop shell", () => {
 describe("the desktop", () => {
   it("starts an admin on the built-in browser, switches them to Chrome, and tells their windows", async () => {
     const shell = new FakeShell();
-    t = await createDesktopApp({ plugins: browserPlugin(shell.port) });
+    t = await createTestApp({ plugins: browserPlugin(shell.port) });
     const events: BuiltinBrowserServerEvent[] = [];
     t.deps.channels
       .get(userChannelKey("admin"))
       .subscribe((evt) => events.push(JSON.parse(evt.data) as BuiltinBrowserServerEvent));
-    const admin = apiClient(t.app, await desktopLoginCookie(t.app));
+    const admin = apiClient(t.app, desktopLoginCookie(t));
 
     expect(
       await json<BrowserBackendResponse>(await admin.get("/api/builtin-browser/backend")),
@@ -161,7 +160,7 @@ describe("the desktop", () => {
 
   it("never lets a member drive the built-in browser", async () => {
     const shell = new FakeShell();
-    t = await createDesktopApp({ plugins: browserPlugin(shell.port) });
+    t = await createTestApp({ plugins: browserPlugin(shell.port) });
     // The desktop manages no accounts, but its data root may hold one `penguin web` created.
     t.deps.tree.api<Users>("IdentityModule", "Users").insert({
       userId: "bob",
@@ -199,8 +198,8 @@ describe("the desktop", () => {
       if (method === "Page.getLayoutMetrics") await gate;
       return {};
     };
-    t = await createDesktopApp({ plugins: browserPlugin(shell.port) });
-    const admin = apiClient(t.app, await desktopLoginCookie(t.app));
+    t = await createTestApp({ plugins: browserPlugin(shell.port) });
+    const admin = apiClient(t.app, desktopLoginCookie(t));
     await admin.get("/api/builtin-browser/status");
 
     const acting = admin.post("/api/builtin-browser/tabs/3/cdp", {

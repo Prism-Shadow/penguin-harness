@@ -11,38 +11,44 @@
  * relay every other shell action uses (`open-devtools`), which needs no
  * bridge and no capability in the renderer.
  *
- * One window over the embedded server: fork penguin-server as a utilityProcess on the
- * shared data root (PENGUIN_HOME or ~/.penguin/data), learn its port (last launch's when
- * still free, so origin-scoped localStorage preferences survive restarts), and load
- * `http://localhost:<port>/api/auth/claim?token=…` — the one-shot token lands
- * the window signed in as admin. The window is a plain browser environment (no node
- * integration); every capability flows through the server's HTTP API. Its one preload is the
- * window-controls bridge (preload.ts), which carries minimize, maximize and close for the title
- * band the page draws (title-bar.ts), and nothing else.
+ * An ordinary client of the server on its data root (PENGUIN_HOME or ~/.penguin/data), plus a
+ * special credential. On launch it connects to the server holding the root when there is one —
+ * started by an earlier run of the app, by `penguin server|web`, by launchd or cron — and starts
+ * one otherwise (server-choice.ts; a server it starts is forked as a utilityProcess, on last
+ * launch's port when still free, so origin-scoped localStorage preferences survive restarts).
+ * Either way the window is signed in with a session the shell mints straight into the data root
+ * (desktop-session.ts), and the shell opens the desktop link to the server (server-link.ts), over
+ * which it pushes its state and receives what the page asks of it. Nothing on the server or the
+ * page behaves differently because of who started the server; the same mint answers any later
+ * arrival at the sign-in page, which has no password anyone could type. Signing out is the
+ * exception: it is a decision rather than a failure, so it is left to stand until the next
+ * sign-in or the next launch.
  *
- * Attach mode: when a live server (e.g. `penguin web`) already owns the data root, the
- * window loads that instance instead. The one-shot token buys nothing there, so the shell
- * signs the window in the other way it is entitled to — a session minted straight into the
- * data root it owns (see attach-session.ts) — and the same move answers any later arrival at
- * the sign-in page, which has no password anyone could type. Signing out is the exception:
- * it is a decision rather than a failure, so it is left to stand until the next sign-in or
- * the next launch.
+ * The window is a plain browser environment (no node integration); every capability flows
+ * through the server's HTTP API. Its one preload is the window-controls bridge (preload.ts),
+ * which carries minimize, maximize and close for the title band the page draws (title-bar.ts),
+ * and nothing else.
+ *
+ * Updating replaces the app's files, which no process of this installation may hold: before
+ * the updater takes over, the shell closes its windows and stops every process running from the
+ * installation — its own server, and any `penguin server|web` of this installation started
+ * outside it (install-gate.ts, update-drain.ts; #2126).
  *
  * Tray: a system-tray icon is shown for as long as the app runs, and by default closing the
  * window only hides it, so the server and its background tasks keep running (see tray.ts;
  * both preferences live in userData/tray.json and Quit still goes through the graceful
- * stop). Settings › Appearance turns the icon off and on, reaching the shell over the same
- * utilityProcess relay the client updater uses.
+ * stop). Settings › Appearance turns the icon off and on, reaching the shell over the desktop
+ * link the client updater uses.
  *
  * Built-in browser: the main window (and no other) may host <webview> guests in the
  * `persist:penguin-browser` partition, and builtin-browser.ts relays raw CDP and cookie writes
- * for them over that same port. That relay is the only part of the browser the shell carries,
+ * for them over that same link. That relay is the only part of the browser the shell carries,
  * and it lives here because it has to: a guest's `webContents.debugger` and the partition's
  * session are main-process APIs that neither the page nor the server process can reach. The
  * tab registry, the page scripts, scan / exec / click, import and history are the server
  * platform's, delivered by push like any other product behavior.
  *
- * Folder access (macOS): on the Workspace picker's request, relayed over the same port, the
+ * Folder access (macOS): on the Workspace picker's request, relayed over the same link, the
  * main process reads a protected folder once and opens System Settings at a privacy pane (see
  * folder-access.ts). It lives here because it has to: macOS asks about Desktop, Documents and
  * Downloads only on behalf of the app it holds responsible, and the app is this process. What
@@ -76,15 +82,23 @@ import type { WindowOpenHandlerResponse } from "electron";
 import { installedWindowsDataLocation, resolveRoot } from "@prismshadow/penguin-core";
 import { mintApiToken } from "@prismshadow/penguin-server/auth-token";
 import { liveServerLock } from "@prismshadow/penguin-server/lock";
-import type { ServerLock } from "@prismshadow/penguin-server/lock";
 import { appIdentity, desktopDataRoot, resolveProfile } from "./app-identity.js";
 import {
   createSignInGuard,
   isLoginPageUrl,
+  mintShellCredential,
   planSignIn,
   signInFailureDialog,
-} from "./attach-session.js";
-import type { SignInFailure } from "./attach-session.js";
+} from "./desktop-session.js";
+import type { OtherServer, SignInFailure } from "./desktop-session.js";
+import { prepareInstall } from "./install-gate.js";
+import { installScopeOf, listProcesses } from "./process-table.js";
+import { processAlive, signalProcess, taskkill } from "./process-signals.js";
+import { chooseServer, stopLockHolder, waitForServerLock } from "./server-choice.js";
+import type { LockHolder } from "./server-choice.js";
+import { openServerLink } from "./server-link.js";
+import type { LinkWebSocket, ServerLink } from "./server-link.js";
+import { drainFailureText, drainInstall } from "./update-drain.js";
 import { embeddedCliEntry } from "./launcher.js";
 import { webDistEntry, webDistFor } from "./web-dist.js";
 import { resolveTrayIcon, resolveWindowIcon } from "./app-icon.js";
@@ -104,7 +118,11 @@ import type { FolderAccessFrameDeps } from "./folder-access.js";
 import { applyLoginShellEnv } from "./login-shell-env.js";
 import { installAppMenu } from "./menu.js";
 import { isDevToolsKey, isMenuBarKey } from "./shortcuts.js";
-import { startEmbeddedServer, stopEmbeddedServer } from "./server-process.js";
+import {
+  requestServerShutdown,
+  startEmbeddedServer,
+  stopEmbeddedServer,
+} from "./server-process.js";
 import type { EmbeddedServer } from "./server-process.js";
 import { titleBarWindowOptions } from "./title-bar.js";
 import { resolveTrayLocale } from "./tray-menu.js";
@@ -126,6 +144,7 @@ import {
   initUpdater,
   noteMainWindowShown,
   onUpdaterStatus,
+  setInstallGate,
   updatesAvailableInThisForm,
 } from "./updater.js";
 import {
@@ -136,9 +155,9 @@ import {
 } from "./updater-status.js";
 import {
   APP_WINDOW_OPTIONS,
+  appOriginFor,
   childGoneLine,
   classifyWindowOpen,
-  desktopLoginUrl,
   hidesOnClose,
   isAppUrl,
   isExternalScheme,
@@ -177,30 +196,33 @@ let showTrayIcon = true;
  * own report arrives only once a window has loaded far enough to send it.
  */
 let trayLocale: TrayLocale = "en";
+/** The server this shell started, while it runs; null when the server is someone else's (or none). */
 let server: EmbeddedServer | null = null;
-/** The live server child, for pushes that are not answers to one of its messages. */
-let relayChild: EmbeddedServer["child"] | null = null;
+/** The desktop link to the server the window points at; null while there is none. */
+let link: ServerLink | null = null;
 /**
- * The built-in browser's guests and their relay (see the header). Frames for the server go to
- * whichever child is live; with none, a push is dropped and the next server asks for the tabs.
+ * The built-in browser's guests and their relay (see the header). Frames for the server go over
+ * the link; with none, a push is dropped and the server asks for the tabs once a link is up.
  */
 const builtinBrowser = createBuiltinBrowserShell({
-  post: (message) => relayChild?.postMessage(message),
+  post: (message) => link?.send(message),
   locale: () => trayLocale,
   log: (line) => logLine(`[shell] ${line}`),
 });
-/** The Workspace picker's macOS folder access (see the header); replies go to whichever child is live. */
+/** The Workspace picker's macOS folder access (see the header); replies go over the link. */
 const folderAccess: FolderAccessFrameDeps = {
   platform: process.platform,
   isPackaged: app.isPackaged,
   readdir: (dir) => fs.promises.readdir(dir),
   openExternal: (url) => shell.openExternal(url),
-  post: (reply) => relayChild?.postMessage(reply),
+  post: (reply) => link?.send(reply),
   log: (line) => logLine(`[shell] ${line}`),
 };
-/** App origin (embedded or attached); null until boot resolves. */
+/** The origin of the server the window points at; null until boot resolves. */
 let appOrigin: string | null = null;
 let quitting = false;
+/** An update is stopping everything before the swap (install-gate.ts); the windows close for it. */
+let draining = false;
 let stopPromise: Promise<void> | null = null;
 let restartAttempts = 0;
 /** The main window's page died this many times in a row; a page that stays up resets it. */
@@ -359,10 +381,9 @@ function createWindow(url: string): void {
       openInSystem(target);
     }
   });
-  // The catch-all for every route to the sign-in page — an attached instance that never saw
-  // this shell's token, a session that lapsed, a claim that failed. The page asks for a
-  // password this installation does not have, so the shell answers it the way it answers
-  // attach mode (see signInFromDataRoot). Both events are needed: the App routes to the
+  // The catch-all for every route to the sign-in page — a session that lapsed, a server that
+  // came back on another data root. The page asks for a password this installation does not
+  // have, so the shell answers it the way it signs every window in (see signInFromDataRoot). Both events are needed: the App routes to the
   // sign-in page within the loaded page, and the server redirects to it across a load.
   win.webContents.on("did-navigate", (_event, url) => onMainWindowNavigated(url));
   win.webContents.on("did-navigate-in-page", (_event, url, isMainFrame) => {
@@ -548,15 +569,12 @@ function navigateMainWindow(target: string): void {
 
 /** The data root this shell owns; null until boot resolves it. */
 let shellDataRoot: string | null = null;
-/**
- * The lock of the server this shell attached to instead of starting its own, so a failure
- * can name the process holding the data root; null while the server is this shell's.
- */
-let attachedServer: ServerLock | null = null;
+/** The server the window points at, as its lock records it, so a failure can name the process. */
+let currentServer: OtherServer | null = null;
 /**
  * Which arrivals at the sign-in page the shell answers with a session — one attempt per
  * stay, and none at all after a sign-out. It starts fresh with the process, which is what
- * makes a launch the way back in after signing out (see attach-session.ts).
+ * makes a launch the way back in after signing out (see desktop-session.ts).
  */
 const signInGuard = createSignInGuard();
 
@@ -591,7 +609,7 @@ function showSignInFailure(dataRoot: string, failure: SignInFailure): void {
   const opts = {
     type: "warning" as const,
     title: app.name,
-    ...signInFailureDialog({ dataRoot, other: attachedServer, failure }),
+    ...signInFailureDialog({ dataRoot, server: currentServer, failure }),
   };
   void (win !== null ? dialog.showMessageBox(win, opts) : dialog.showMessageBox(opts));
 }
@@ -674,7 +692,7 @@ function setShowTrayIcon(next: boolean): void {
 
 /** Tells the page what the tray is actually doing, which is what its switch renders. */
 function pushTrayStatus(): void {
-  relayChild?.postMessage(trayStatusMessage(showTrayIcon, trayLocale));
+  link?.send(trayStatusMessage(showTrayIcon, trayLocale));
 }
 
 /**
@@ -695,9 +713,9 @@ function setTrayLocale(next: TrayLocale): void {
 }
 
 /**
- * What this shell offers the page's command palette, announced once per wiring and again
- * after every recorded `penguin` install attempt — the install's banner follows that record
- * (cli-install.ts cliCommandNotice).
+ * What this shell offers the page's command palette, announced whenever a link comes up and
+ * again after every recorded `penguin` install attempt — the install's banner follows that
+ * record (cli-install.ts cliCommandNotice).
  */
 function hostCommandsFrame(): ReturnType<typeof hostCommandsMessage> {
   return hostCommandsMessage(
@@ -712,72 +730,268 @@ function hostCommandsFrame(): ReturnType<typeof hostCommandsMessage> {
 }
 
 /**
- * Shell relay over the utilityProcess port: forward the account-menu row's check/install
- * frames to the updater, the Appearance switch's frames to the tray, the built-in browser's
- * commands to its guests and the Workspace picker's folder-access requests to folder-access.ts,
- * push every updater status fold back, and push both current states now — the fresh child,
- * restarts included, must not start blind. The subscription dies with the child; the next
- * start wires the next one.
+ * One frame from the server, relayed from the page: the account-menu row's check/install frames
+ * go to the updater, the Appearance switch's to the tray, the built-in browser's commands to its
+ * guests and the Workspace picker's folder-access requests to folder-access.ts.
  */
-function wireShellRelay(child: EmbeddedServer["child"]): void {
-  relayChild = child;
-  child.on("message", (message: unknown) => {
-    if (builtinBrowser.handle(message)) return;
-    if (handleFolderAccessFrame(message, folderAccess)) return;
-    if (parseOpenWindowRequest(message)) {
-      const iconPath = resolveWindowIcon(app.getAppPath(), process.platform);
-      openAppWindow({
-        origin: appOrigin,
-        iconPath,
-        create: (options) => new BrowserWindow(options),
-        guard: (child) => {
-          guardOpenedWindow(child, iconPath);
-          // A window of the full App can hold unsaved edits like the main one can: answer the
-          // page's refusal the same way instead of letting Electron cancel the close silently.
-          armUnloadPrompt(child);
-        },
-        load: (child, url) => child.loadURL(url),
-        log: logLine,
-      });
-      return;
-    }
-    const action = parseUpdaterCommand(message);
-    if (action !== null) {
-      handleUpdaterCommand(action);
-      return;
-    }
-    // The page's command palette asking for a host command — what the menu items ran.
-    const host = parseHostCommand(message);
-    if (host === "install-cli") {
-      void installCliCommand(win);
-      return;
-    }
-    if (host === "check-updates") {
-      void checkForUpdatesManually();
-      return;
-    }
-    if (host === "open-devtools") {
-      openDevTools();
-      return;
-    }
-    const command = parseTrayCommand(message);
-    if (command !== null) {
-      if (command.locale !== undefined) setTrayLocale(command.locale);
-      if (command.showTrayIcon !== undefined) setShowTrayIcon(command.showTrayIcon);
-    }
-  });
-  const unsubscribe = onUpdaterStatus((status) => child.postMessage(updaterStatusMessage(status)));
-  child.on("exit", () => {
-    unsubscribe();
-    if (relayChild === child) relayChild = null;
-  });
-  child.postMessage(updaterStatusMessage(getUpdaterStatus()));
-  pushTrayStatus();
-  child.postMessage(hostCommandsFrame());
+function handleShellFrame(message: unknown): void {
+  if (builtinBrowser.handle(message)) return;
+  if (handleFolderAccessFrame(message, folderAccess)) return;
+  if (parseOpenWindowRequest(message)) {
+    const iconPath = resolveWindowIcon(app.getAppPath(), process.platform);
+    openAppWindow({
+      origin: appOrigin,
+      iconPath,
+      create: (options) => new BrowserWindow(options),
+      guard: (child) => {
+        guardOpenedWindow(child, iconPath);
+        // A window of the full App can hold unsaved edits like the main one can: answer the
+        // page's refusal the same way instead of letting Electron cancel the close silently.
+        armUnloadPrompt(child);
+      },
+      load: (child, url) => child.loadURL(url),
+      log: logLine,
+    });
+    return;
+  }
+  const action = parseUpdaterCommand(message);
+  if (action !== null) {
+    handleUpdaterCommand(action);
+    return;
+  }
+  // The page's command palette asking for a host command — what the menu items ran.
+  const host = parseHostCommand(message);
+  if (host === "install-cli") {
+    void installCliCommand(win);
+    return;
+  }
+  if (host === "check-updates") {
+    void checkForUpdatesManually();
+    return;
+  }
+  if (host === "open-devtools") {
+    openDevTools();
+    return;
+  }
+  const command = parseTrayCommand(message);
+  if (command !== null) {
+    if (command.locale !== undefined) setTrayLocale(command.locale);
+    if (command.showTrayIcon !== undefined) setShowTrayIcon(command.showTrayIcon);
+  }
 }
 
-/** Starts (or restarts) the embedded server and points the window at the claim link. */
-async function startServerAndWindow(dataRoot: string): Promise<void> {
+/**
+ * Everything the server should know about this shell, pushed whenever a link comes up: a
+ * server that just started, restarted, or was started by someone else must not start blind.
+ */
+function pushShellState(): void {
+  link?.send(updaterStatusMessage(getUpdaterStatus()));
+  pushTrayStatus();
+  link?.send(hostCommandsFrame());
+}
+
+// --- the server ------------------------------------------------------------
+
+/**
+ * The shell's own credential for the link's handshake and the shutdown endpoint: a fresh,
+ * short-lived `desktop` session minted into the data root each time (desktop-session.ts).
+ */
+function shellCredential(): string | null {
+  const root = shellDataRoot;
+  if (root === null) return null;
+  const minted = mintShellCredential({ root, mint: mintApiToken });
+  if (minted.outcome === "minted") return minted.cookie;
+  logLine(`[shell] could not mint the shell's credential: ${minted.failure.detail}`);
+  return null;
+}
+
+/** Consecutive failed links to the same server; an open link resets it. */
+let linkFailures = 0;
+const LINK_RETRY_MAX_MS = 30_000;
+
+/** Opens the desktop link to `origin`, replacing any link the shell holds. */
+function linkTo(origin: string): void {
+  link?.close();
+  link = openServerLink({
+    origin,
+    credential: shellCredential,
+    // Node's WebSocket (the main process') takes the handshake's headers in its second argument.
+    createSocket: (url, init) =>
+      new WebSocket(url, init as unknown as string[]) as unknown as LinkWebSocket,
+    onOpen: () => {
+      linkFailures = 0;
+      pushShellState();
+    },
+    onFrame: handleShellFrame,
+    onClose: ({ replaced }) => void onLinkClosed(origin, replaced),
+    log: logLine,
+  });
+}
+
+/** A re-resolution in progress, so a burst of link closes and exits runs it once. */
+let resolving: Promise<void> | null = null;
+
+/**
+ * The link went down without the shell closing it. Another shell taking it is final. Otherwise
+ * the server may still be there (a blip, a refused handshake) — relink after a growing pause —
+ * or gone, in which case the shell chooses a server again, giving one it did not start the
+ * grace period to come back first (server-choice.ts). The server the shell started is the exit
+ * handler's (handleServerExit): it restarts that one.
+ */
+async function onLinkClosed(origin: string, replaced: boolean): Promise<void> {
+  if (link?.origin === origin) link = null;
+  if (quitting || draining) return;
+  if (replaced) {
+    logLine("[shell] another desktop app linked to this server; not relinking");
+    return;
+  }
+  if (server !== null) {
+    if (server.origin === origin) await relinkLater(origin);
+    return;
+  }
+  const root = shellDataRoot;
+  if (root === null) return;
+  const lock = await liveServerLock(root);
+  if (lock !== null && appOriginFor(lock.port) === origin) {
+    await relinkLater(origin);
+    return;
+  }
+  await reResolve(root, { graceForReturn: true });
+}
+
+async function relinkLater(origin: string): Promise<void> {
+  const wait = Math.min(LINK_RETRY_MAX_MS, restartDelayMs(linkFailures));
+  linkFailures += 1;
+  await new Promise((resolve) => setTimeout(resolve, wait));
+  if (quitting || draining || link !== null || appOrigin !== origin) return;
+  linkTo(origin);
+}
+
+/** Chooses a server again (once at a time) and points the window at it. */
+function reResolve(root: string, opts: { graceForReturn: boolean }): Promise<void> {
+  resolving ??= (async () => {
+    try {
+      if (opts.graceForReturn) {
+        logLine("[shell] the server went away; waiting for it to come back");
+        const back = await waitForServerLock({
+          lock: () => liveServerLock(root),
+          now: Date.now,
+          sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
+        });
+        if (quitting || draining) return;
+        if (back !== null) {
+          useServer({ pid: back.pid, port: back.port }, appOriginFor(back.port));
+          return;
+        }
+      }
+      await ensureServer(root);
+    } catch (err) {
+      fatal("The server could not be reached or started.", err);
+    } finally {
+      resolving = null;
+    }
+  })();
+  return resolving;
+}
+
+/**
+ * Points the window at a server, whoever started it: the same sign-in and the same link either
+ * way. A window already on that origin keeps its page.
+ */
+function useServer(holder: OtherServer, origin: string): void {
+  const moved = appOrigin !== origin;
+  appOrigin = origin;
+  currentServer = holder;
+  linkTo(origin);
+  void signInFromDataRoot().then(() => {
+    // Either way the window opens on the app root: signed in it goes straight into the App, and
+    // otherwise the App sends it to the sign-in page the dialog has just explained. The attempt
+    // is recorded with that URL, so arriving there does not buy a second one.
+    const landing = `${origin}/`;
+    signInGuard.tried(landing);
+    if (win === null) {
+      if (!quitting && !draining) createWindow(landing);
+    } else if (moved) {
+      void win.loadURL(landing);
+    }
+  });
+}
+
+/** This installation, when the app is packaged; an unpackaged run has none to compare. */
+function installScope() {
+  return app.isPackaged
+    ? installScopeOf({ platform: process.platform, execPath: process.execPath, env: process.env })
+    : null;
+}
+
+/** What the server at `lock` reports as its version, asked with the shell's credential. */
+async function serverVersion(lock: LockHolder): Promise<string | null> {
+  const credential = shellCredential();
+  if (credential === null) return null;
+  try {
+    const res = await fetch(`${appOriginFor(lock.port)}/api/version`, {
+      headers: { cookie: credential },
+      signal: AbortSignal.timeout(3000),
+    });
+    if (!res.ok) return null;
+    const body = (await res.json()) as { version?: unknown };
+    return typeof body.version === "string" ? body.version : null;
+  } catch {
+    return null;
+  }
+}
+
+const realSleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
+
+/**
+ * 「有就连、没有才起」: connect to the server holding the data root, or start one. A stale
+ * process of this installation (running code an update has since replaced) is stopped first.
+ */
+async function ensureServer(dataRoot: string): Promise<void> {
+  const choice = await chooseServer({
+    lock: () => liveServerLock(dataRoot),
+    scope: installScope(),
+    processOf: async (pid) =>
+      (await listProcesses({ platform: process.platform })).find((p) => p.pid === pid) ?? null,
+    serverVersion,
+    appVersion: app.getVersion(),
+  });
+  if (choice.kind === "connect") {
+    logLine(
+      `[shell] connecting to the server at ${appOriginFor(choice.lock.port)} (pid ${choice.lock.pid})`,
+    );
+    useServer(choice.lock, appOriginFor(choice.lock.port));
+    return;
+  }
+  if (choice.kind === "replace") {
+    logLine(
+      `[shell] the server pid ${choice.lock.pid} runs version ${choice.version} of this ` +
+        `installation (the app is ${app.getVersion()}); stopping it: ${choice.command}`,
+    );
+    const stopped = await stopLockHolder(
+      {
+        platform: process.platform,
+        shutdownServer: (lock) => requestServerShutdown(appOriginFor(lock.port), shellCredential()),
+        signal: signalProcess,
+        forceKill: taskkill,
+        alive: processAlive,
+        now: Date.now,
+        sleep: realSleep,
+        log: logLine,
+      },
+      choice.lock,
+    );
+    if (!stopped) {
+      logLine(`[shell] pid ${choice.lock.pid} would not stop; connecting to it instead`);
+      useServer(choice.lock, appOriginFor(choice.lock.port));
+      return;
+    }
+  }
+  await startOwnServer(dataRoot);
+}
+
+/** Starts (or restarts) the server this shell owns, and points the window at it. */
+async function startOwnServer(dataRoot: string): Promise<void> {
   const webDist = webDistFor({
     isPackaged: app.isPackaged,
     appPath: app.getAppPath(),
@@ -805,8 +1019,6 @@ async function startServerAndWindow(dataRoot: string): Promise<void> {
     log: (chunk, stream) => logServerOutput(stream, chunk),
   });
   server = started;
-  appOrigin = started.origin;
-  wireShellRelay(started.child);
   // A run that stays up for a minute is healthy: reset the restart budget so a crash
   // days later starts a fresh 1s/2s/4s ladder instead of hitting the cap immediately.
   const healthyTimer = setTimeout(() => {
@@ -814,20 +1026,23 @@ async function startServerAndWindow(dataRoot: string): Promise<void> {
   }, 60_000);
   started.child.on("exit", (code) => {
     clearTimeout(healthyTimer);
-    void handleServerExit(dataRoot, code);
+    void handleServerExit(dataRoot, started, code);
   });
-  const url = desktopLoginUrl(started.origin, started.token);
-  if (win === null) createWindow(url);
-  else void win.loadURL(url);
+  const port = Number(new URL(started.origin).port);
+  useServer({ pid: started.child.pid ?? 0, port }, started.origin);
 }
 
-/** Unexpected server death: restart with backoff; give up with an error dialog at the cap. */
-async function handleServerExit(dataRoot: string, code: number): Promise<void> {
-  if (quitting) {
+/** Unexpected death of the shell's own server: restart with backoff; give up with an error dialog at the cap. */
+async function handleServerExit(
+  dataRoot: string,
+  exited: EmbeddedServer,
+  code: number,
+): Promise<void> {
+  if (server === exited) server = null;
+  if (quitting || draining) {
     logLine(`[shell] server exited (code ${code})`);
     return;
   }
-  server = null;
   if (restartAttempts >= MAX_SERVER_RESTARTS) {
     fatal(`The embedded server keeps exiting (last exit code ${code}).`, "Giving up.");
     return;
@@ -836,12 +1051,9 @@ async function handleServerExit(dataRoot: string, code: number): Promise<void> {
   restartAttempts += 1;
   logLine(`[shell] server exited (code ${code}); restarting in ${wait}ms`);
   await new Promise((resolve) => setTimeout(resolve, wait));
-  if (quitting) return;
-  try {
-    await startServerAndWindow(dataRoot);
-  } catch (err) {
-    fatal("The embedded server could not be restarted.", err);
-  }
+  if (quitting || draining) return;
+  // Chosen again rather than restarted outright: something else may hold the root by now.
+  await reResolve(dataRoot, { graceForReturn: false });
 }
 
 async function boot(): Promise<void> {
@@ -857,25 +1069,81 @@ async function boot(): Promise<void> {
   if (profile === "dev") {
     logLine(`[shell] dev instance '${app.name}' on data root ${dataRoot}`);
   }
-  const existing = await liveServerLock(dataRoot);
-  if (existing !== null) {
-    // Attach mode: another server — a `penguin web` run, an older app still up — holds this
-    // data root, and the one-shot token only works against a server this shell spawned. The
-    // window is signed in the other way the product recognizes instead: a session minted
-    // straight into the root this shell owns, which is the same authority the CLI mints on.
-    attachedServer = existing;
-    appOrigin = `http://localhost:${existing.port}`;
-    logLine(`[shell] attaching to the running server at ${appOrigin} (pid ${existing.pid})`);
-    await signInFromDataRoot();
-    // Either way the window opens on the app root: signed in it goes straight into the App,
-    // and otherwise the App sends it to the sign-in page the dialog has just explained. The
-    // attempt is recorded with that URL, so arriving there does not buy a second one.
-    const landing = `${appOrigin}/`;
-    signInGuard.tried(landing);
-    createWindow(landing);
-    return;
-  }
-  await startServerAndWindow(dataRoot);
+  await ensureServer(dataRoot);
+}
+
+// --- updating ----------------------------------------------------------------
+
+/**
+ * The install gate (updater.ts): before the files are replaced, close the windows and stop every
+ * process of this installation (install-gate.ts). When the update does not go ahead — the user
+ * kept unsaved edits, a process would not stop, the swap itself failed — the app comes back:
+ * the window reopens and the shell chooses a server again.
+ */
+function wireInstallGate(): void {
+  const comeBack = (): void => {
+    draining = false;
+    quitting = false;
+    const root = shellDataRoot;
+    if (root === null) return;
+    if (link === null && server === null) void reResolve(root, { graceForReturn: false });
+    else showMainWindow();
+  };
+  setInstallGate({
+    prepare: async () => {
+      if (draining) return false;
+      draining = true;
+      // The windows close for real rather than into the tray (hidesOnClose).
+      quitting = true;
+      const root = shellDataRoot;
+      const outcome = await prepareInstall({
+        closeWindows: () => {
+          for (const w of BrowserWindow.getAllWindows()) w.close();
+        },
+        openWindows: () => BrowserWindow.getAllWindows().length,
+        // "Keep editing" at a window's prompt calls the quit off (afterUnloadAnswer).
+        keptEditing: () => !quitting,
+        stopOwnServer: async () => {
+          link?.close();
+          link = null;
+          const running = server;
+          server = null;
+          if (running !== null) await stopEmbeddedServer(running, shellCredential);
+        },
+        drain: () =>
+          drainInstall({
+            platform: process.platform,
+            scope: installScopeOf({
+              platform: process.platform,
+              execPath: process.execPath,
+              env: process.env,
+            }),
+            list: () => listProcesses({ platform: process.platform }),
+            ownPids: () => new Set([process.pid, ...app.getAppMetrics().map((m) => m.pid)]),
+            serverLock: () => (root === null ? Promise.resolve(null) : liveServerLock(root)),
+            shutdownServer: (lock) =>
+              requestServerShutdown(appOriginFor(lock.port), shellCredential()),
+            signal: signalProcess,
+            forceKill: taskkill,
+            alive: processAlive,
+            now: Date.now,
+            sleep: realSleep,
+            log: logLine,
+          }),
+        showBlocked: (blockers) => {
+          const text = drainFailureText(blockers);
+          dialog.showErrorBox(app.name, `${text.message}\n\n${text.detail}`);
+        },
+        now: Date.now,
+        sleep: realSleep,
+        log: logLine,
+      });
+      if (outcome === "ready") return true;
+      comeBack();
+      return false;
+    },
+    restore: comeBack,
+  });
 }
 
 // --- app lifecycle ---------------------------------------------------------
@@ -933,6 +1201,9 @@ if (!useInstalledProfile() || !app.requestSingleInstanceLock()) {
     );
   });
   app.on("window-all-closed", () => {
+    // An update closes every window on purpose and quits only once everything of the
+    // installation is stopped (wireInstallGate) — or comes back if it is not.
+    if (draining) return;
     // macOS keeps the app alive in the Dock; elsewhere closing the window quits.
     if (process.platform !== "darwin") app.quit();
   });
@@ -945,8 +1216,9 @@ if (!useInstalledProfile() || !app.requestSingleInstanceLock()) {
   // the app as leaving, so the window's close is a real close rather than a hide into the tray;
   // the window may still refuse (a page with unsaved edits asks first, and "keep editing" calls
   // the quit off). will-quit comes only once every window has closed: the tray goes, the
-  // embedded server is stopped gracefully (shutdown endpoint → kill), and the quit is asked for
-  // again, which then passes through with nothing left to stop. Attach mode has no child to stop.
+  // link closes, the server this shell started is stopped gracefully (shutdown endpoint → kill),
+  // and the quit is asked for again, which then passes through with nothing left to stop. A
+  // server someone else started keeps running: the app is only one of its clients.
   onLeaving(app, electronUpdater, () => {
     quitting = true;
   });
@@ -954,11 +1226,13 @@ if (!useInstalledProfile() || !app.requestSingleInstanceLock()) {
     // Nulling the tray keeps the second pass (after the stop) from destroying it twice.
     tray?.dispose();
     tray = null;
+    link?.close();
+    link = null;
     if (server !== null && stopPromise === null) {
       event.preventDefault();
       const running = server;
       server = null;
-      stopPromise = stopEmbeddedServer(running).finally(() => app.quit());
+      stopPromise = stopEmbeddedServer(running, shellCredential).finally(() => app.quit());
       return;
     }
     stopDesktopLog();
@@ -1008,6 +1282,10 @@ if (!useInstalledProfile() || !app.requestSingleInstanceLock()) {
       trayLocale = trayPrefs.locale ?? resolveTrayLocale(app.getLocale());
       openTray();
       initUpdater(() => win);
+      wireInstallGate();
+      // Every updater fold goes to whichever server is linked; a link that comes up later gets
+      // the current status pushed with the rest of the shell's state (pushShellState).
+      onUpdaterStatus((status) => link?.send(updaterStatusMessage(status)));
       await boot();
       // Install or repair the bundled 'penguin' command. Runs every launch: that is what
       // carries it across an update and repairs a link a moved app left dangling. Only the
@@ -1016,7 +1294,7 @@ if (!useInstalledProfile() || !app.requestSingleInstanceLock()) {
       // elevates (an install that needs root waits for the person: the menu item or the
       // page's banner), and every recorded outcome re-announces the offers so the banner
       // follows it. Skipped in smoke mode: an automated run leaves the machine's PATH alone.
-      onCliCommandRecorded(() => relayChild?.postMessage(hostCommandsFrame()));
+      onCliCommandRecorded(() => link?.send(hostCommandsFrame()));
       if (profile === "release" && process.env.PENGUIN_DESKTOP_SMOKE !== "1") {
         await ensureCliCommand();
       }

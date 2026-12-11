@@ -1488,6 +1488,8 @@ export const en: Strings = {
     checkingBody: "Checking for updates…",
     /** Nothing is known yet: no check has answered since the page loaded. */
     notChecked: "Not checked yet",
+    /** The desktop window, while the desktop app is not linked to the server it shows (it links within moments of opening). */
+    unlinked: "The desktop app is not connected to the server yet",
     upToDate: "You're on the latest version",
     checkFailed: "Update check failed — try again later",
     checkDisabled: "Update checks are disabled (PENGUIN_UPDATE_CHECK=off)",
@@ -1790,10 +1792,7 @@ export const en: Strings = {
     copyCommand: "Copy command",
     /** Dialog raised over the login form when the server refused a sign-in link (spent, expired, or never valid). */
     claimFailedTitle: "Sign-in link no longer works",
-    /** Desktop deployment: the shell mints a fresh link every time it starts, so restarting it is the way back in. */
-    claimFailedDesktop:
-      "This one-time sign-in link has already been used or has expired. Restart the PenguinHarness desktop app to get a fresh link and be signed in automatically, or sign in with your username and password below.",
-    /** Everywhere else: nobody at this browser can mint a link, so the way in is the form below or whoever runs the server. */
+    /** Nobody at this browser can mint a link, so the way in is the form below or whoever runs the server. */
     claimFailedServer:
       "The first-login link stops working once the server has a password, and a restart replaces it with a new one. Sign in with your username and password below, or ask your administrator for a new sign-in link.",
   },
@@ -6866,7 +6865,6 @@ Example: Optimize the current app's interface so complete beginners with no tech
       theme_not_found: "That theme pack no longer exists.",
       themes_unavailable:
         "This server's build carries no built-in theme pack sources, so theme packs cannot be imported or exported for now.",
-      desktop_single_user: "The desktop app is single-user; user management is unavailable.",
       not_found: "This resource does not exist, or you do not have access.",
       trace_body_not_found: "This part is no longer in the conversation's Trace.",
       machine_refused: "The machine refused this read.",

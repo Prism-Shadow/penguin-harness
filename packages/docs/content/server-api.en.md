@@ -120,7 +120,7 @@ Sign-in, sign-out, account claiming, and the current user's password, profile, p
 | GET | `/api/me/storage/sessions` | Sessions by size and age: `?projectId=&agentId=&listing=&olderThanDays=&sort=` → `{sessions, total, totalBytes, truncated}` |
 | POST | `/api/me/storage/reveal` | Shows a Project's folder, or the data root, in the file manager: `{projectId?}`; answers `204` |
 
-- `GET /api/auth/claim` redeems a first-login link or the desktop shell's one-shot token. An invalid or already-used link redirects to `/login?claimFailed=…` instead, where the Web App explains how to get a working one.
+- `GET /api/auth/claim` redeems a first-login link. An invalid or already-used link redirects to `/login?claimFailed=…` instead, where the Web App explains how to get a working one.
 - `GET /api/install` needs no authentication. `installId` is an opaque id stored in `<root>/install-id`, minted the first time the root is used. The Web App compares it with the id it stored and, when they differ, clears the browser-side UI state that refers to server entities, so replacing the data root no longer leaves the old Workspace, drafts and pins behind. `null` means the server could not establish an id, and clients must then change nothing.
 - `PUT /api/me/password`: a desktop or first-login session may omit `oldPassword`, because its current password is random and was never shown.
 - `PUT /api/me/profile` is a patch. An absent field keeps its stored value, `null` clears it, and a body that names neither field is a `400`.
@@ -150,8 +150,6 @@ Sign-in, sign-out, account claiming, and the current user's password, profile, p
 | DELETE | `/api/admin/users/:userId` | Deletes a user |
 
 Each row of the user list carries the account's nickname when it has one. Avatars are deliberately left out: the list is not paged, and one data URL per account would dwarf the rest of the response.
-
-In desktop mode (a server spawned by the desktop app), every route in this group answers `403` with code `desktop_single_user`. The desktop app is single-user, so user management is disabled; users already in the data root are untouched.
 
 ## Server Settings (admin only)
 
@@ -444,7 +442,7 @@ Projects, their members, and the Project-wide settings stored in `.project_confi
 
 - `PATCH /api/projects/:projectId` is owner only and changes only the display name (1–100 characters). The Project id names its directory and never changes.
 - `DELETE /api/projects/:projectId` is owner only. `default_project` is shared with the CLI and cannot be deleted: `409` `cannot_delete_default_project`.
-- Member writes are owner only. In desktop mode the member routes also answer `403 desktop_single_user`; see [User Administration (admin only)](#user-administration-admin-only).
+- Member writes are owner only.
 - `chat-defaults` is the `[default_chat]` block: `{agentId?, workspace?, approvalMode?, thinkingLevel?}`. Any member can read it, and only the owner can replace it. A PUT replaces the whole block: an omitted key clears that default, and an empty body removes the block. `agentId` must name an existing agent of the Project (otherwise `400` `unknown_agent`). `workspace` is a prefill and is not checked until a Session is created; an empty value means a temporary Workspace. `thinkingLevel` is the fallback for agents whose config sets none, and `none` is not accepted. The default model is not part of this block; it stays with the model routes.
 - `command-policy` is the `[command_policy]` block: `{enabled?, rules: [{name, pattern, description?, enabled?, action?}]}`, where `action` is `"deny"` (the default) or `"ask"`. The policy is on only when the file stores `enabled = true`; a PUT that omits `enabled` stores it switched off. Any member can read it, and only the owner can replace it. A PUT always carries the full rule list (an empty array means no rules), with at most 64 rules. Each rule needs a name of up to 64 characters and a pattern of up to 512 characters that compiles as a regular expression, and a description may have up to 300 characters. A pattern that does not compile on the server's engine returns `400` `invalid_rule_pattern`, whose `details` carry the rule's name (`rule`), its 0-based place in the list (`index`) and the engine's `reason`; any other malformed rule returns `400` `invalid_rules`, and a non-boolean `enabled` returns `400` `invalid_enabled`. See [Command policy](/configuration#command-policy).
 
@@ -1134,7 +1132,7 @@ There are two ways to change model. The in-session switch is `POST /switch-model
 - `POST /files/create` creates one empty text file or one folder, making missing parent directories as a write does. Anything already at `path`, a link included (it is not followed), returns 409 `target_exists` with nothing written. A folder the account running the server may not write in, or a read-only volume, returns 403 `dir_write_denied`, also with nothing written.
 - `POST /files/move` moves a file or a folder. Missing parent directories of `to` are created. It returns 404 `path_not_found` when `from` is gone, and for a file, 409 `file_changed` when `ifVersion` no longer matches (a source that disappeared while a marker was given counts as changed). A folder has no single version marker, so it moves whole without one: a folder sent with `ifVersion` returns 400, and so does a folder moved into itself. It returns 409 `target_exists` when something is already at `to`, because the destination was never read and so is refused rather than overwritten, and 400 for a move onto the entry's own path.
 - `DELETE /files/content` also works on files only (400 for a directory). It returns 404 `path_not_found` when the file is gone, and 409 `file_changed` when `ifVersion` no longer matches. The marker is optional, and without it the delete is unconditional, but the **Files** panel always sends the marker its read returned.
-- `POST /files/reveal` selects the file on macOS and Windows, and opens its directory on a Linux desktop. Only the desktop shell's own window may call it. It returns 404 `not_found` when the server was not started by a desktop shell, and 403 `desktop_shell_only` for a browser session against a desktop-mode server: such a session cannot be told apart from a remote one, and a folder opening on the server's machine helps nobody there. The path is confined the same way as for a read (400 out of bounds, 404 `path_not_found`), and 502 `reveal_failed` means the file manager would not start.
+- `POST /files/reveal` selects the file on macOS and Windows, and opens its directory on a Linux desktop. Only the desktop app's own window may call it, whoever started the server. Any other session gets 403 `desktop_shell_only`: a browser session cannot be told apart from a remote one, and a folder opening on the server's machine helps nobody there. The path is confined the same way as for a read (400 out of bounds, 404 `path_not_found`), and 502 `reveal_failed` means the file manager would not start.
 - `GET /files/search` matches entry names only (a case-insensitive substring; the path is not matched) and answers `{hits: [{path, kind, sizeBytes, mtime}], truncated}`, each hit carrying what a directory listing entry carries. The search walks breadth-first from the root, so hits come shallowest first, and a capped result keeps the most relevant hits rather than whatever the first directory held. `truncated` means a cap stopped the walk: 200 hits, or 20000 directory entries visited. An empty `q`, or one longer than 100 characters, returns 400.
 
 ### Workspace file responses
@@ -1429,7 +1427,8 @@ Routes that serve the desktop shell, hot updates and the Web App's own module sy
 
 | Method | Path | Description |
 | --- | --- | --- |
-| POST | `/api/desktop/shutdown` | Shuts the server down gracefully, at the desktop shell's request; 202 |
+| GET | `/api/desktop/link` | The desktop link: the WebSocket the desktop app opens to the server on its data root |
+| POST | `/api/desktop/shutdown` | Shuts the server down gracefully, at the desktop app's request; 202 |
 | GET | `/api/desktop/update` | The desktop app updater's status: `{status}` |
 | POST | `/api/desktop/update/check`, `/api/desktop/update/download`, `/api/desktop/update/install` | Relays the command to the desktop shell; 202 |
 | GET / PUT | `/api/desktop/tray` | Reads the tray-icon preference: `{status}` / relays a change: `{showTrayIcon?, locale?}` → 202 |
@@ -1440,9 +1439,10 @@ Routes that serve the desktop shell, hot updates and the Web App's own module sy
 | POST | `/api/hmr/upgrade` | Hot update: moves the platform, CLI and web bundles to a new version together. A build that cannot fully run every installed plugin is refused with `409` `plugins_unsatisfied`, and `error.plugins` lists each as `{specifier, disabled, reason}`; sent again with the header `x-penguin-unsatisfied-plugins: leave-out`, the push goes through and its outcome carries the same list as `unsatisfiedPlugins` |
 | GET | `/api/contributions` | The pages and tabs that server modules and plugins contribute to the Web App, as data, and the start page's contributed counts (`startMetrics`) |
 
-- Outside desktop mode, the desktop routes return `404` `not_found`.
-- `POST /api/desktop/shutdown` does not use the cookie session. It authenticates with the desktop shell's own Bearer token (`401` `unauthorized` otherwise), answers first, and starts the graceful shutdown right after.
-- The update, tray, privacy-settings and window routes answer only the desktop shell's own window: any other session gets `403` `desktop_shell_only`. When the shell is not listening, they return `503` `shell_unreachable`. `PUT /api/desktop/tray` returns `400` `invalid_show_tray_icon` for a non-boolean `showTrayIcon`, `400` `invalid_locale` for a `locale` other than `zh` or `en`, and `400` `empty_tray_patch` when neither field is given. The PUT only acknowledges the change; read the result back with GET.
+- Every server serves these routes, whoever started it. What they check is the caller: a session the desktop app minted into the data root (`sessionVia: "desktop"`), which no sign-in form issues.
+- `GET /api/desktop/link` is a WebSocket upgrade for that session only (`401` without a session, `403` for any other). The app pushes its updater and tray state over it and receives the commands the routes below relay, one JSON message per frame. One app is linked at a time: a new link replaces the previous one, which is closed with code `4001`.
+- `POST /api/desktop/shutdown` needs an admin `desktop` session (`403` `desktop_shell_only` otherwise). It answers first and starts the graceful shutdown right after. The app uses it to stop the server it started when it quits, and to stop a server of its own installation before an update.
+- The update, tray, privacy-settings and window routes answer only the desktop app's own window: any other session gets `403` `desktop_shell_only`. While no app is linked, they return `503` `shell_unreachable`. `PUT /api/desktop/tray` returns `400` `invalid_show_tray_icon` for a non-boolean `showTrayIcon`, `400` `invalid_locale` for a `locale` other than `zh` or `en`, and `400` `empty_tray_patch` when neither field is given. The PUT only acknowledges the change; read the result back with GET.
 - `POST /api/desktop/privacy-settings` returns `400` `invalid_privacy_pane` for a `pane` other than `files` (Files and Folders) or `fullDisk` (Full Disk Access). The shell opens the pane on macOS only.
 - The `/api/hmr` routes are admin only (`403` `forbidden`). On a non-loopback bind they also require HTTPS and otherwise return `403` `hmr_disabled`. `X-Forwarded-Proto` counts only when `PENGUIN_TRUST_PROXY=1`, and only as the single value `https`. A completed upgrade sends `web_updated` to every connected client, so they reload.
 

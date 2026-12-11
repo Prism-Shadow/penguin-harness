@@ -39,7 +39,7 @@ The CLI and the Web App talk to the Server over HTTP and SSE. Among the shipped 
 | `packages/amsp` | The protocol package: the [AMSP records](/amsp-records) with their builders and markers (core re-exports them), the [AMSP](/amsp) wire types of the [Agent API](/agent-api), and a zero-dependency client for Node and browsers |
 | `packages/cli` | Terminal client of the Server: REPL and one-shot runs over HTTP and SSE. It starts a local Server when none is running. Only `penguin config` reads and writes configuration files directly through the SDK |
 | `packages/web` | Rendering SPA: renders the stream of AMSP records and contains no engine logic |
-| `packages/desktop` | Desktop app: an Electron shell that runs the Server as a `utilityProcess` and opens its window on the local HTTP address |
+| `packages/desktop` | Desktop app: an Electron shell, a client of the Server on its data root; it runs one as a `utilityProcess` when none is running, and opens its window on the local HTTP address |
 | `packages/hmr` | The hot-update mechanism: the version store, the atomic commit, the resource registry, and park → boot → swap |
 | `plugins/*` | The built-in plugin library, one package per plugin: Skills (`SKILL.md` directories) and Session hooks (script packages), loaded by core |
 

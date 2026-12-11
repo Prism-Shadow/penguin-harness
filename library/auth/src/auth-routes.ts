@@ -19,7 +19,6 @@ import { readJson, requireString } from "@prismshadow/penguin-library-http/valid
 import { HttpError } from "@prismshadow/penguin-library-http/errors";
 import type { Config } from "@prismshadow/penguin-library-http/host-ports";
 import type { Auth, UserInfo } from "./auth.js";
-import type { DesktopLoginRedeemer } from "./ports.js";
 
 /** POST /api/auth/login's body. */
 export interface AuthLoginRequest {
@@ -32,11 +31,10 @@ export interface AuthResponse {
   user: UserInfo;
 }
 
-/** What the group reaches: the service, the cookie settings, and the desktop shell when there is one. */
+/** What the group reaches: the service and the cookie settings. */
 export interface AuthRouteDeps {
   authService: Auth;
   config: Pick<Config, "trustProxy">;
-  desktop: DesktopLoginRedeemer | null;
 }
 
 export function authRoutes(deps: AuthRouteDeps): Hono<AppEnv> {
@@ -69,30 +67,19 @@ export function authRoutes(deps: AuthRouteDeps): Hono<AppEnv> {
   });
 
   /**
-   * Two proofs, expiring differently: the desktop shell's token is spent on first use, while
-   * the first-login link keeps working until a password exists — a link a mail client may
-   * prefetch cannot afford to be one-shot, and until then the account protects nothing.
-   * Both fail with the same redirect, so a caller learns nothing about which it got wrong.
+   * The first-login link: it keeps working until a password exists — a link a mail client may
+   * prefetch cannot afford to be one-shot, and until then the account protects nothing. (The
+   * desktop app no longer claims anything here: it signs its window in with a session it mints
+   * into the data root, whoever started the server.)
    */
   app.get("/claim", (c) => {
     const token = c.req.query("token") ?? "";
-    // Desktop first, and only it consumes on success: a first-login value handed to the
-    // shell's redeemer is simply not its token, so nothing is spent looking.
-    const session =
-      token !== "" && deps.desktop?.redeemLoginToken(token) === true
-        ? deps.authService.loginDesktop().token
-        : deps.authService.redeemFirstLogin(token);
+    const session = deps.authService.redeemFirstLogin(token);
     // A browser is at the other end of this navigation, so the refusal answers a browser
     // too: an error body would leave the visitor staring at raw JSON with nothing to act
-    // on. The login page takes it from here, form included. The advice it reads out of
-    // `claimFailed` describes the DEPLOYMENT, never the token: a desktop shell mints a fresh
-    // link on every start, so restarting the app is the way back in, while anywhere else the
-    // link has to come from whoever runs the server and restarting helps nobody. Every token
-    // a given server rejects yields the same value, so the refusal still says nothing about
-    // which kind was presented — only that a shell is attached, which is a property of how
-    // the server was started rather than of the credential.
-    if (session === null)
-      return c.redirect(`/login?claimFailed=${deps.desktop !== null ? "desktop" : "server"}`, 302);
+    // on. The login page takes it from here, form included, with the advice for a link that
+    // has to come from whoever runs the server.
+    if (session === null) return c.redirect("/login?claimFailed=server", 302);
     setCookie(
       c,
       // A link, so a browser followed it: a navigation carries no Origin to tell by.

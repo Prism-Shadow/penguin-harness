@@ -6,10 +6,13 @@
  * GitHub lookup (`use-version-info.ts`), the download is the admin self-update job
  * (`penguin update` in the background, `GET/POST /api/version/update`) and the restart is
  * `POST /api/version/restart`, honored when `penguin server|web` supervises the process.
- * `client` mode is the desktop shell's own window: the shell's updater snapshot
- * (`use-desktop-update.ts`) carries every step, and the page only relays check / download
- * / install. `none` is a browser signed into a desktop-mode server, which can act on
- * neither: its App info dialog has no update section and its row announces nothing.
+ * `client` mode is the desktop shell's own window, whatever started the server it talks to:
+ * the shell's updater snapshot (`use-desktop-update.ts`) carries every step, and the page only
+ * relays check / download / install. While the shell is not linked the snapshot is null
+ * (unknown) and the relays fail with the server's `shell_unreachable` message — the window
+ * never falls back to `penguin update`. Every other session gets `release` mode, a browser on
+ * a server that runs the app-bundled CLI included: `penguin update` refuses there with its own
+ * text, which the flow shows as unsupported.
  *
  * The flow itself is what both surfaces agree on: nothing is fetched until the user
  * confirms, a running download keeps going when the dialog closes and keeps reporting through
@@ -28,12 +31,11 @@ import type { AccountMenuSession } from "./account-menu";
 import { offersClientUpdate } from "./desktop-update";
 import { updateCheckOutcome } from "./use-version-info";
 
-export type UpdateMode = "release" | "client" | "none";
+export type UpdateMode = "release" | "client";
 
 /** Which backend this session updates through (see the module comment). */
 export function updateModeFor(session: AccountMenuSession): UpdateMode {
-  if (offersClientUpdate(session)) return "client";
-  return session.desktopMode ? "none" : "release";
+  return offersClientUpdate(session) ? "client" : "release";
 }
 
 /** Why this install cannot update itself, as the backend reported it. */
@@ -47,6 +49,8 @@ export type UpdateUnsupported =
 export type UpdateFlow =
   /** No check has answered yet. */
   | { kind: "unknown" }
+  /** The desktop window, while no desktop app is linked to the server: nothing can be checked or run. */
+  | { kind: "unlinked" }
   | { kind: "checking" }
   /** Checks are turned off (PENGUIN_UPDATE_CHECK=off); the Releases page is the only way to look. */
   | { kind: "disabled" }
@@ -162,9 +166,15 @@ export function releaseFlow(i: ReleaseInputs, local: FlowLocal): UpdateFlow {
 }
 
 /** The flow of the desktop shell's own window: the shell's snapshot is the whole story, plus what the page has on the wire. */
-export function clientFlow(status: DesktopUpdateStatus | null, local: FlowLocal): UpdateFlow {
+export function clientFlow(
+  status: DesktopUpdateStatus | null,
+  local: FlowLocal,
+  linked = true,
+): UpdateFlow {
   if (local.restart === "requested")
     return { kind: "restarting", version: status?.version ?? null };
+  // The app unlinks as it quits to restart, so a requested restart reads on as restarting above.
+  if (!linked) return { kind: "unlinked" };
   if (status === null) return local.checking ? { kind: "checking" } : { kind: "unknown" };
   switch (status.state) {
     case "unsupported":

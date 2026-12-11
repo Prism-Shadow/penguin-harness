@@ -97,7 +97,7 @@ export interface OriginRule {
   trustProxy: boolean;
   /**
    * Also accept the request's own origin, the connection's scheme with its `Host`, whatever the
-   * forwarded headers say. A transition, for the desktop alone: a desktop server from before
+   * forwarded headers say. A transition, for the desktop app's servers alone (PENGUIN_ACCEPT_OWN_ORIGIN): a desktop server from before
    * the public origin trusts no proxy and compares `Origin` with the request's own origin, so a
    * hop of the Penguin Remote relay (today its client, on the user's machine) rewrites the
    * browser's `https://` Origin to `http://` when it names the tunnel's own host, and this keeps
@@ -112,14 +112,20 @@ export interface OriginRule {
 }
 
 /**
- * The rule a server's config sets: only desktop mode (a desktop token) takes the transition. A
- * config that names no token at all is no desktop either.
+ * The rule a server's config sets. The transition is taken by a server started with
+ * PENGUIN_ACCEPT_OWN_ORIGIN=1 — what the desktop app sets when it starts one — and, on a layer
+ * that predates that variable, by one started with a desktop token, which is how the same
+ * server said so before.
  */
 export function originRule(config: {
   trustProxy: boolean;
+  acceptOwnOrigin?: boolean;
   desktopToken: string | null;
 }): OriginRule {
-  return { trustProxy: config.trustProxy, acceptOwnOrigin: Boolean(config.desktopToken) };
+  return {
+    trustProxy: config.trustProxy,
+    acceptOwnOrigin: config.acceptOwnOrigin ?? Boolean(config.desktopToken),
+  };
 }
 
 /** Neither a trusted proxy nor the desktop: `Origin` must be the request's own. */
@@ -131,7 +137,7 @@ export const NO_PROXY_RULE: OriginRule = { trustProxy: false, acceptOwnOrigin: f
  * request's own `Host`. `X-Forwarded-Host` has no say here: a proxy that keeps `Host` may pass a
  * client's `X-Forwarded-Host` through unchanged, which would let the client pick the origin it
  * is compared with. A trusted forwarded header that is not one value fails the check outright.
- * Desktop mode also takes the request's own origin (OriginRule.acceptOwnOrigin).
+ * A server started for the transition also takes the request's own origin (OriginRule.acceptOwnOrigin).
  */
 export function acceptsOrigin(
   origin: string | undefined,

@@ -6,10 +6,13 @@
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
+import type { DatabaseSync } from "node:sqlite";
 import type { Hono } from "hono";
+import { wire } from "@prismshadow/penguin-core/kernel";
 import type { AppEnv } from "@prismshadow/penguin-library-auth/middleware";
 import type { UserInfo } from "../src/auth.js";
 import { ADMIN_USER_ID } from "../src/service.js";
+import { AuthSessionsRepo } from "../src/repos/auth-sessions.js";
 
 export async function makeTempRoot(): Promise<string> {
   return fs.mkdtemp(path.join(os.tmpdir(), "penguin-auth-test-"));
@@ -20,18 +23,18 @@ export async function removeTempRoot(root: string): Promise<void> {
   await fs.rm(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
 }
 
-/** The desktop-mode fixture token (standalone-app's desktop mode redeems it on /api/auth/claim). */
-export const TEST_DESKTOP_TOKEN = "test-desktop-token";
-
-/** Redeems the shell's one-shot token for a `sessionVia: "desktop"` cookie. */
-export async function desktopLoginCookie(app: Hono<AppEnv>): Promise<string> {
-  const res = await app.request(`/api/auth/claim?token=${TEST_DESKTOP_TOKEN}`);
-  if (res.status !== 302) {
-    throw new Error(`Desktop login failed: ${res.status} ${await res.text()}`);
-  }
-  const setCookie = res.headers.get("set-cookie");
-  if (!setCookie) throw new Error("Desktop login response is missing set-cookie");
-  return setCookie.split(";")[0]!;
+/**
+ * A `sessionVia: "desktop"` cookie: a session minted straight into the database, the way the
+ * desktop shell mints one into the data root (any server accepts it; there is no desktop mode).
+ */
+export function desktopLoginCookie(db: DatabaseSync, now: Date = new Date()): string {
+  const { token } = wire(AuthSessionsRepo, { db }).issue({
+    userId: ADMIN_USER_ID,
+    via: "desktop",
+    now,
+    ttlMs: 30 * 24 * 60 * 60 * 1000,
+  });
+  return `penguin_session=${token}`;
 }
 
 /** Logs in and returns the session cookie (`penguin_session=...`). */

@@ -81,13 +81,13 @@ const ADMIN_USER_ID = "admin";
  */
 const SERVER_VERSION = pkg.version;
 
-/** The desktop shell's message port as the built-in browser reaches it; null outside the shell. */
+/** The desktop link as the built-in browser reaches it: present on every server, connected while a desktop app is linked. */
 @Interface()
 export abstract class BuiltinBrowserPort {
   abstract current(): Opaque<"BrowserShellPort", BrowserShellPort> | null;
 }
 
-/** The real port: the one Electron gives a utilityProcess. */
+/** The real port: the desktop link, or Electron's parentPort on a layer that predates it. */
 @Component()
 export class ProcessShellPort implements BuiltinBrowserPort {
   current(): Opaque<"BrowserShellPort", BrowserShellPort> | null {

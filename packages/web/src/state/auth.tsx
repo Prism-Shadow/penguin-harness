@@ -63,15 +63,11 @@ interface AuthContextValue {
    */
   previewIsolated: boolean;
   /**
-   * Whether the server runs in desktop mode (spawned by the desktop shell). The UI then
-   * hides the logout entry, the initial-password banner and the self-update entry — the
-   * desktop app manages sign-in and updates itself.
-   */
-  desktopMode: boolean;
-  /**
-   * How THIS session was established — a browser signed into a desktop-mode server holds a
-   * "password" session. "desktop" and "setup" may change the password without the old one
-   * (see omitsOldPassword in lib/account-menu). "remote" is a page reached through Penguin
+   * How THIS session was established — the one fact that tells the desktop app's own window
+   * ("desktop", a session the shell minted for itself, whoever started the server) from every
+   * other page (see isDesktopShellWindow in lib/account-menu). The UI then hides the logout
+   * entry and the initial-password banner and updates through the shell. "desktop" and
+   * "setup" may change the password without the old one (see omitsOldPassword). "remote" is a page reached through Penguin
    * Remote and is treated like "password" everywhere. ("token" marks Bearer-authenticated API
    * callers and never occurs in a browser session; it is carried for type parity with the
    * server.)
@@ -109,7 +105,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   // Assume isolated until told otherwise: the warning is the exceptional state, and
   // flashing it during initialization would be noise.
   const [previewIsolated, setPreviewIsolated] = useState(true);
-  const [desktopMode, setDesktopMode] = useState(false);
   const [sessionVia, setSessionVia] = useState<MeResponse["sessionVia"]>("password");
   const [uploadLimits, setUploadLimits] = useState<UploadLimits>(DEFAULT_UPLOAD_LIMITS);
   // Off until /api/me says otherwise, as it is on a server nobody has turned it on: the mode
@@ -142,7 +137,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         if (!(await startAccountSync(res.user.userId)) || cancelled) return;
         setUser(res.user);
         setPreviewIsolated(res.previewIsolated);
-        setDesktopMode(res.desktopMode);
         setSessionVia(res.sessionVia);
         setUploadLimits(res.uploadLimits);
         setCompanyMode(res.companyMode);
@@ -196,7 +190,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       if (!(await startAccountSync(me.user.userId))) return;
       setUser(me.user);
       setPreviewIsolated(me.previewIsolated);
-      setDesktopMode(me.desktopMode);
       setSessionVia(me.sessionVia);
       setUploadLimits(me.uploadLimits);
       setCompanyMode(me.companyMode);
@@ -233,7 +226,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const res = await api.getMe();
     setUser(res.user);
     setPreviewIsolated(res.previewIsolated);
-    setDesktopMode(res.desktopMode);
     setSessionVia(res.sessionVia);
     setUploadLimits(res.uploadLimits);
     setCompanyMode(res.companyMode);
@@ -244,7 +236,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       value={{
         user,
         previewIsolated,
-        desktopMode,
         sessionVia,
         uploadLimits,
         companyMode,

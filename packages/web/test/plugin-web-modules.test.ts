@@ -221,7 +221,7 @@ function fixtureLayer(): string {
 /** The rail a signed-in non-admin gets, with the contributed pages drawn now. */
 function railKeys(): string[] {
   return visibleSettingsSections(
-    { isAdmin: false, desktopMode: false, sessionVia: "password" },
+    { isAdmin: false, sessionVia: "password" },
     shownSections().map((c) => c.data),
   ).map((section) => section.key);
 }

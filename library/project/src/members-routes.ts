@@ -2,12 +2,10 @@
  * Member authorization routes:
  * GET|POST /api/projects/:p/members, DELETE /api/projects/:p/members/:userId.
  * Reading requires access; adding/removing is owner-only (validated inside the service).
- * Desktop mode rejects the whole surface (single-user; 403 `desktop_single_user`).
+ * Served on every server, the desktop app's included: there is no single-user mode.
  */
 import { Hono } from "hono";
 import type { AppEnv } from "@prismshadow/penguin-library-http/app-env";
-import type { MiddlewareHandler } from "hono";
-import { HttpError } from "@prismshadow/penguin-library-http/errors";
 import {
   pathParam,
   readJson,
@@ -20,28 +18,7 @@ import type { MemberInfo, ProjectLifecycle } from "./project.js";
  * What this route group reaches — bound by the project-admin component (projects-routes.ts).
  */
 export interface MembersRouteDeps {
-  desktopMode: boolean;
   projectService: Pick<ProjectLifecycle, "listMembers" | "addMember" | "removeMember">;
-}
-
-/**
- * Guard for user-management surfaces, as the member routes use it: the desktop app is
- * single-user, so the whole surface answers 403 with a dedicated code rather than being
- * unmounted — a stray client gets a clear, localizable error instead of a 404. The server's
- * own desktop routes carry the same guard for the admin user surface (their copy in the
- * server's routes/desktop.ts; the shapes are the same).
- */
-function rejectInDesktopMode(deps: MembersRouteDeps): MiddlewareHandler {
-  return async (_c, next) => {
-    if (deps.desktopMode) {
-      throw new HttpError(
-        403,
-        "desktop_single_user",
-        "User management is disabled in the desktop app (single-user mode).",
-      );
-    }
-    await next();
-  };
 }
 
 /** The members answer the member list and the add response carry (see the server's api/types.ts). */
@@ -60,8 +37,6 @@ export interface MemberAddResponse {
 
 export function membersRoutes(deps: MembersRouteDeps): Hono<AppEnv> {
   const app = new Hono<AppEnv>();
-
-  app.use("*", rejectInDesktopMode(deps));
 
   app.get("/", (c) => {
     // Defensive id validation.

@@ -67,8 +67,20 @@ The app checks for releases on its own schedule but never downloads on its own. 
 
 The app's native **Check for Updates…** menu item offers the same download-then-restart steps in native dialogs.
 
+This works the same whoever started the server the app is connected to: the app itself, `penguin server` or `penguin web`, or a launchd or cron job.
+
+Before the new build is installed, the app closes its windows and stops every process of its own installation, so that nothing holds the files being replaced:
+
+- the server the app started;
+- a `penguin server` or `penguin web` running from the app's bundled `penguin`, whoever started it;
+- any other process running from the app's files.
+
+The app asks a server to shut down first and ends the rest; `desktop.log` lists each process it stopped and how. Processes of another installation, such as a CLI install of `penguin` or a source checkout, are never touched. If a window has unsaved edits, the app asks first, and **Keep editing** cancels the update with nothing stopped.
+
+If a process does not exit, or exits and is started again — typically by a launchd job, a cron entry or a service — the update stops and a dialog names the process, its pid and its parent. Stop or unload that job, then click **Restart and update** again.
+
 > [!NOTE]
-> A browser signed in with a password to the same desktop-mode server gets no **Software Update** section in its About dialog. It can neither read that machine's updater state nor restart the app's window, and it cannot run the CLI self-update on that server either.
+> A browser signed in to a server that runs the app's bundled `penguin` shows the server update in its About dialog, and the server answers that its `penguin` is updated with the desktop app. Only the app's own window updates the app.
 
 Two forms of the app cannot replace themselves, and the dialog says so: a Linux install owned by the system package manager (`.deb`), which you update through the package manager, and a development run. The [Desktop app](/quickstart-desktop) page covers the installers.
 

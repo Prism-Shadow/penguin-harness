@@ -51,7 +51,7 @@ import { discoverLocalPlaces, windowsHiddenNames } from "./dir-places.js";
 /** What this route group reaches — bound by the server's platform module. */
 export interface DirsRouteDeps {
   access: DirsAccess;
-  /** The desktop shell's service; null when this server was not started by the desktop shell. */
+  /** The desktop service; null only on a layer older than the desktop link outside its desktop mode. */
   desktop: DirsDesktopApi | null;
 }
 

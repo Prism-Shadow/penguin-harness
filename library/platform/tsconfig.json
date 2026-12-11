@@ -558,6 +558,7 @@
         "../setting/src/attachment-limits.ts"
       ],
       "@prismshadow/penguin-library-setting/cli/lang-config": ["../setting/src/cli/lang-config.ts"],
+      "@prismshadow/penguin-library-setting/desktop-link": ["../setting/src/desktop-link.ts"],
       "@prismshadow/penguin-library-setting/desktop-service": ["../setting/src/desktop-service.ts"],
       "@prismshadow/penguin-library-setting/desktop-update-port": [
         "../setting/src/desktop-update-port.ts"

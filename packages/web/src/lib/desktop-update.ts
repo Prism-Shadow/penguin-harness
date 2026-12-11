@@ -9,8 +9,8 @@ import { isDesktopShellWindow, type AccountMenuSession } from "./account-menu";
 
 /**
  * Whether to offer the client-update row at all: only the shell's own window, because
- * only there is there an updater to drive — see isDesktopShellWindow for why both halves
- * of that are required. The server enforces the same pair on the routes.
+ * only there is there an updater to drive — see isDesktopShellWindow. The server gates the
+ * routes on the same session.
  */
 export function offersClientUpdate(session: AccountMenuSession): boolean {
   return isDesktopShellWindow(session);
