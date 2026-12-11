@@ -3290,9 +3290,11 @@ const sidebarApps = (ctx: Ctx): AppCenterShortcut[] => {
   });
 };
 
-const appCenterListing = ({ store }: Ctx, hidden: boolean): AppCenterResponse => ({
+/** The App Center listing; build-runner, on the Machines page for its older build, lists no apps. */
+const appCenterListing = ({ store, machineId }: Ctx, hidden: boolean): AppCenterResponse => ({
   layout: store.f.appCenter.layout,
   shortcuts: store.f.appCenter.shortcuts.filter((app) => {
+    if (machineId === IDS.behind.machineId) return false;
     const source = store.f.installed[app.agentId]?.workbenches?.find(
       (w) => w.id === app.workbenchId,
     );
