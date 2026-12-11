@@ -292,6 +292,9 @@ export function PermissionSelect({
                 render={
                   <PromptInputButton
                     aria-label={trigger}
+                    // Where the name is hidden, the button is a square, as the icon buttons
+                    // beside it.
+                    className="@max-2xl:w-8 @max-2xl:justify-center @max-2xl:px-0"
                     // What the level holds, for a screen reader without the hover tip.
                     {...(summary !== null ? { "aria-description": summary } : {})}
                     aria-disabled={inert || undefined}
