@@ -1,7 +1,7 @@
 /**
  * Global styles: single-file Tailwind CSS 4 entry point.
- * Shared themes define the visual tone and optional shell wallpaper. The login page has its own
- * circuit-trace animation (.login-trace, see login-circuit.tsx). Dark mode uses the html.dark class.
+ * Shared themes define the visual tone and optional shell wallpaper. Dark mode uses the html.dark
+ * class.
  *
  * The component kit (packages/kit, P4) is the app's design language: its tokens, its base rules
  * and its component styles, imported after the UI package's so its values win (see "Kit and UI
@@ -166,22 +166,6 @@
    toast, drawer and launcher-fan classes) live in the UI package beside its other motion rules:
    packages/ui/src/animations.css, imported by theme.css. These are the app's own. */
 
-@keyframes rise-in {
-  from {
-    opacity: 0;
-    transform: translateY(10px) scale(0.99);
-  }
-  to {
-    opacity: 1;
-    transform: none;
-  }
-}
-
-/* Login card entrance (used only on the login page; in-app pages skip entrance animations to avoid a
-   transform ancestor hijacking fixed-positioned overlays). */
-.anim-rise {
-  animation: rise-in 280ms cubic-bezier(0.2, 0.7, 0.3, 1) both;
-}
 /* A status icon replaced by the next one (the composer's permission level): the new icon turns
    and grows in from small, so the change is seen rather than blinked. */
 @keyframes icon-swap {
@@ -309,56 +293,6 @@
   --banner-glow: var(--color-white);
 }
 
-/* Login page circuit traces (login-circuit.tsx): pathLength=1 normalization, draw-in -> hold -> fade-out
-   loop. Base state is fully hidden: the positive animation-delay wait keeps the first paint blank, and
-   lines only start growing after load; once reduced-motion globally disables animation, the override below
-   restores fully static lines. */
-@keyframes login-trace-draw {
-  0% {
-    stroke-dashoffset: 1;
-    opacity: 0;
-  }
-  6% {
-    opacity: 1;
-  }
-  45% {
-    stroke-dashoffset: 0;
-  }
-  78% {
-    stroke-dashoffset: 0;
-    opacity: 1;
-  }
-  92%,
-  100% {
-    stroke-dashoffset: 0;
-    opacity: 0;
-  }
-}
-@keyframes login-via-blink {
-  0%,
-  40% {
-    opacity: 0;
-  }
-  50%,
-  78% {
-    opacity: 1;
-  }
-  92%,
-  100% {
-    opacity: 0;
-  }
-}
-.login-trace {
-  stroke-dasharray: 1;
-  stroke-dashoffset: 1;
-  opacity: 0;
-  animation: login-trace-draw var(--trace-dur, 14s) linear infinite;
-}
-.login-via {
-  opacity: 0;
-  animation: login-via-blink var(--trace-dur, 14s) linear infinite;
-}
-
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
@@ -366,14 +300,6 @@
     animation: none !important;
     transition: none !important;
     scroll-behavior: auto !important;
-  }
-  /* With the trace animation disabled, the base state is fully hidden; this overrides it back to static full lines. */
-  .login-trace {
-    stroke-dashoffset: 0;
-    opacity: 1;
-  }
-  .login-via {
-    opacity: 1;
   }
   /* The truncated-title scroll reveal (#309) needs no override here: it is delivered
      entirely by the `title-scroll-reveal` keyframes above — including the inline-block
