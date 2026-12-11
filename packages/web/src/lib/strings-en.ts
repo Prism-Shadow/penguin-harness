@@ -3117,6 +3117,9 @@ export const en: Strings = {
     queued: "Queued",
     once: "One-off",
     newSession: "New session",
+    /** A task row's labelled facts on the Agent's Schedule tab: its repeat period and the Session it posts into. */
+    periodFact: (period: string): string => `Every ${period}`,
+    targetFact: (sessionId: string): string => `Into ${sessionId}`,
     invalidFiles: "Files that failed to parse (skipped by the scheduler)",
     empty: "No scheduled tasks yet",
     enable: "Enable",

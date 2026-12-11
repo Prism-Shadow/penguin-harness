@@ -3328,6 +3328,9 @@ export const zh = {
     queued: "排队中",
     once: "一次性",
     newSession: "新建会话",
+    /** A task row's labelled facts on the Agent's Schedule tab: its repeat period and the Session it posts into. */
+    periodFact: (period: string): string => `每 ${period}`,
+    targetFact: (sessionId: string): string => `发往 ${sessionId}`,
     invalidFiles: "解析失败的文件（已跳过调度）",
     empty: "尚未配置定时任务",
     enable: "启用",
