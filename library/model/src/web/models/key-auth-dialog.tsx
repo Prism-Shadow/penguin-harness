@@ -13,7 +13,19 @@ import {
   failureNode,
   toldNode,
 } from "@prismshadow/penguin-web/internal";
-import { Button, Modal, Spinner } from "@prismshadow/penguin-ui";
+import {
+  Alert,
+  AlertDescription,
+  Button,
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+  Spinner,
+} from "@prismshadow/penguin-kit";
+import { CircleAlertIcon } from "lucide-react";
 const POLL_MS = 3_000;
 
 type Phase = "starting" | "ready" | "waiting" | "applying" | "failed" | "done";
@@ -253,13 +265,11 @@ export function KeyAuthDialog({
 
   const primary =
     phase === "failed" && retryableApply ? (
-      <Button size="sm" variant="primary" onClick={() => void retryApply()}>
+      <Button onClick={() => void retryApply()}>
         {S.models.oauthRetry}
       </Button>
     ) : (
       <Button
-        size="sm"
-        variant="primary"
         disabled={
           phase === "starting" || phase === "waiting" || phase === "applying" || retrySeconds > 0
         }
@@ -280,33 +290,24 @@ export function KeyAuthDialog({
       </Button>
     );
 
+  const working = phase === "starting" || phase === "waiting" || phase === "applying";
   return (
-    <Modal
+    <Dialog
       open
-      title={S.models.oauthTitle(providerLabel)}
-      onClose={close}
-      footer={
-        phase === "done" ? (
-          <Button size="sm" onClick={close}>
-            {S.common.close}
-          </Button>
-        ) : (
-          <>
-            <Button size="sm" onClick={close}>
-              {S.common.cancel}
-            </Button>
-            {primary}
-          </>
-        )
-      }
+      onOpenChange={(next) => {
+        if (!next) close();
+      }}
     >
-      <div className="space-y-3">
-        <p className="text-sm text-gray-700 dark:text-gray-300">
-          {phase === "done" ? texts.appliedBody(applied) : texts.intro(count)}
-        </p>
-        {(phase === "starting" || phase === "waiting" || phase === "applying") && (
-          <p className="flex items-center gap-1.5 text-xs text-gray-500 dark:text-gray-400">
-            <Spinner size="xs" label={S.common.loading} />
+      <DialogContent className="sm:max-w-md">
+        <DialogHeader>
+          <DialogTitle>{S.models.oauthTitle(providerLabel)}</DialogTitle>
+          <DialogDescription>
+            {phase === "done" ? texts.appliedBody(applied) : texts.intro(count)}
+          </DialogDescription>
+        </DialogHeader>
+        {working && (
+          <p className="flex items-center gap-2 text-muted-foreground">
+            <Spinner />
             {phase === "starting"
               ? S.models.platformKeyStarting
               : phase === "applying"
@@ -314,8 +315,27 @@ export function KeyAuthDialog({
                 : S.models.oauthWaiting}
           </p>
         )}
-        {error !== null && <p className="text-xs text-red-600 dark:text-red-400">{error}</p>}
-      </div>
-    </Modal>
+        {error !== null && (
+          <Alert variant="destructive">
+            <CircleAlertIcon />
+            <AlertDescription>{error}</AlertDescription>
+          </Alert>
+        )}
+        <DialogFooter>
+          {phase === "done" ? (
+            <Button variant="outline" onClick={close}>
+              {S.common.close}
+            </Button>
+          ) : (
+            <>
+              <Button variant="outline" onClick={close}>
+                {S.common.cancel}
+              </Button>
+              {primary}
+            </>
+          )}
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   );
 }
