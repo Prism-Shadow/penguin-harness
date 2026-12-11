@@ -211,10 +211,11 @@ async function open(section?: string, pluginFocus?: string) {
 
 /** The rail: each group's heading, then its rows, top to bottom. */
 const rail = () =>
-  [...document.querySelectorAll("nav p.ui-eyebrow, nav button")].map((e) =>
-    e.tagName === "P" ? `# ${e.textContent}` : (e.textContent ?? ""),
+  [...document.querySelectorAll('nav [data-slot="paged-dialog-group-label"], nav button')].map(
+    (e) => (e.tagName === "P" ? `# ${e.textContent}` : (e.textContent ?? "")),
   );
-const heading = () => document.querySelector("h2")?.textContent ?? "";
+const heading = () =>
+  document.querySelector(`[data-slot="paged-dialog"] header h2`)?.textContent ?? "";
 const partHeadings = () =>
   [...document.querySelectorAll("h3")].map((e) => e.textContent?.trim() ?? "");
 

@@ -16,17 +16,19 @@
  * list holds. Export is deliberately not here: a Trace is downloaded from the conversation
  * it belongs to, in the chat's Trace panel.
  */
-import { useEffect, useState, type ChangeEvent } from "react";
+import { useEffect, useId, useState } from "react";
 
 import type { AgentSummary, ProjectSummary } from "@prismshadow/penguin-server/api";
 import {
-  HiddenFileInput,
-  PrefRow,
-  Select,
-  UploadIcon,
-  toastError,
-  toastSuccess,
-} from "@prismshadow/penguin-ui";
+  Button,
+  Field,
+  FieldLabel,
+  FileUpload,
+  FileUploadTrigger,
+  Spinner,
+} from "@prismshadow/penguin-kit";
+import { UploadIcon } from "lucide-react";
+import { toastError, toastSuccess } from "@prismshadow/penguin-ui";
 import * as api from "@prismshadow/penguin-web/internal";
 import {
   S,
@@ -37,9 +39,12 @@ import {
   useSessions,
   toastApiError,
 } from "@prismshadow/penguin-web/internal";
+import { ChoiceSelect } from "./settings-kit";
 
 /** Client-side pre-check before reading the picked file (the same cap as the server's import route). */
 const MAX_TRACE_BYTES = 14 * 1024 * 1024;
+/** The picker's held files: always none, so the next pick (the same file included) reads again. */
+const NO_FILES: File[] = [];
 
 /**
  * The Projects the row offers, and the one it is on. The import route answers anyone but the
@@ -72,6 +77,7 @@ export function TraceImportRow() {
   const [pickedAgent, setPickedAgent] = useState("");
   const [agents, setAgents] = useState<readonly AgentSummary[]>([]);
   const [importing, setImporting] = useState(false);
+  const labelId = useId();
 
   /** Destination Project, derived like the Agent below: only owned Projects are offered at all. */
   const { projects: ownedProjects, projectId } = traceImportTargets(
@@ -130,15 +136,9 @@ export function TraceImportRow() {
     }
   };
 
-  const onPickFile = (e: ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    // Reset before reading so re-picking the same file fires change again.
-    e.target.value = "";
+  /** The picked file, read and sent. The picker has already refused one over the size cap. */
+  const readPicked = (file: File | undefined) => {
     if (!file || agentId === "") return;
-    if (file.size > MAX_TRACE_BYTES) {
-      toastError(S.settings.importTraceTooLarge);
-      return;
-    }
     const reader = new FileReader();
     reader.onload = () => {
       const url = reader.result as string;
@@ -153,59 +153,50 @@ export function TraceImportRow() {
   if (ownedProjects.length === 0) return null;
 
   return (
-    <PrefRow label={S.settings.importTrace} info={S.settings.importTraceInfo}>
-      {/* Each picker is boxed to a fixed width — a Select fills its container, and three
-          full-width controls would stack one per line. Long names truncate in the trigger.
-          From sm up the three stay on one line (the pickers give way first, down to their minimum),
-          so the row keeps the settings rows' height; at phone width it wraps. */}
-      <div className="flex flex-wrap items-center justify-end gap-2 sm:flex-nowrap">
-        <div className="w-32 min-w-24 sm:shrink">
-          <Select
-            size="sm"
-            value={projectId}
-            disabled={importing}
-            onChange={(e) => {
-              setPickedProject(e.target.value);
-              // The new Project decides the Agent; `agentId` falls back until a pick lands in it.
-              setPickedAgent("");
-            }}
-            aria-label={S.settings.importTraceProject}
-          >
-            {ownedProjects.map((p) => (
-              <option key={p.projectId} value={p.projectId}>
-                {projectDisplayName(p)}
-              </option>
-            ))}
-          </Select>
-        </div>
-        <div className="w-32 min-w-24 sm:shrink">
-          <Select
-            size="sm"
-            value={agentId}
-            disabled={busy}
-            onChange={(e) => setPickedAgent(e.target.value)}
-            aria-label={S.settings.importTraceAgent}
-          >
-            {agents.map((a) => (
-              <option key={a.agentId} value={a.agentId}>
-                {agentDisplayName(a)}
-              </option>
-            ))}
-          </Select>
-        </div>
-        {/* The file pick doubles as the confirm action (button styling on a label, so the
-            native picker opens without a detour). It sits in a row with the two Selects above,
-            so it carries their sm metrics rather than Button's md ones. */}
-        <label
-          className={`inline-flex shrink-0 items-center justify-center gap-1 whitespace-nowrap rounded-[var(--ui-radius-control)] border border-line px-2.5 py-1 text-xs font-medium transition-colors duration-150 ${
-            busy ? "pointer-events-none opacity-60" : "hover:bg-surface-muted"
-          }`}
+    // A field of the General page: the destination's two halves, then the file pick that runs it.
+    <Field>
+      <FieldLabel id={labelId} info={S.settings.importTraceInfo}>
+        {S.settings.importTrace}
+      </FieldLabel>
+      <div role="group" aria-labelledby={labelId} className="flex flex-wrap items-center gap-2">
+        <ChoiceSelect
+          aria-label={S.settings.importTraceProject}
+          className="w-full sm:w-44"
+          value={projectId}
+          disabled={importing}
+          options={ownedProjects.map((p) => ({ value: p.projectId, label: projectDisplayName(p) }))}
+          onChange={(next) => {
+            setPickedProject(next);
+            // The new Project decides the Agent; `agentId` falls back until a pick lands in it.
+            setPickedAgent("");
+          }}
+        />
+        <ChoiceSelect
+          aria-label={S.settings.importTraceAgent}
+          className="w-full sm:w-44"
+          value={agentId}
+          disabled={busy}
+          options={agents.map((a) => ({ value: a.agentId, label: agentDisplayName(a) }))}
+          onChange={setPickedAgent}
+        />
+        {/* The file pick doubles as the confirm action: the button opens the native picker, and
+            the picker holds nothing — each pick is imported at once. */}
+        <FileUpload
+          accept=".jsonl"
+          maxSize={MAX_TRACE_BYTES}
+          disabled={busy}
+          value={NO_FILES}
+          onValueChange={(files) => readPicked(files[0])}
+          onFileReject={(_file, reason) =>
+            toastError(reason === "size" ? S.settings.importTraceTooLarge : S.common.unknownError)
+          }
         >
-          <HiddenFileInput accept=".jsonl" disabled={busy} onChange={onPickFile} />
-          <UploadIcon size={14} />
-          {importing ? S.settings.importTraceRunning : S.settings.importTracePick}
-        </label>
+          <FileUploadTrigger render={<Button size="sm" variant="outline" />}>
+            {importing ? <Spinner /> : <UploadIcon />}
+            {importing ? S.settings.importTraceRunning : S.settings.importTracePick}
+          </FileUploadTrigger>
+        </FileUpload>
       </div>
-    </PrefRow>
+    </Field>
   );
 }

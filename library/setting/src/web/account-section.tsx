@@ -3,26 +3,41 @@
  * mounted where a password exists to change — the desktop shell's own window signs in
  * through a one-shot token and is filtered out by the section registry (see
  * offersChangePassword for the full rule).
+ *
+ * One kit Item: what the action changes on the start side, the button that opens the
+ * change-password dialog on the end side.
  */
 import { useState } from "react";
-import { Button, PrefRow, SettingsGroup } from "@prismshadow/penguin-ui";
+import {
+  Button,
+  Item,
+  ItemActions,
+  ItemContent,
+  ItemDescription,
+  ItemTitle,
+} from "@prismshadow/penguin-kit";
 import { S, ChangePasswordDialog } from "@prismshadow/penguin-web/internal";
+import { SettingsSection } from "./settings-kit";
 
 export function AccountSection() {
   const [changePasswordOpen, setChangePasswordOpen] = useState(false);
   return (
-    <>
-      <SettingsGroup>
-        <PrefRow label={S.account.changePassword} info={S.settings.changePasswordInfo}>
-          <Button size="sm" variant="secondary" onClick={() => setChangePasswordOpen(true)}>
+    <SettingsSection>
+      <Item variant="outline">
+        <ItemContent>
+          <ItemTitle>{S.account.changePassword}</ItemTitle>
+          <ItemDescription>{S.settings.changePasswordInfo}</ItemDescription>
+        </ItemContent>
+        <ItemActions>
+          <Button size="sm" variant="outline" onClick={() => setChangePasswordOpen(true)}>
             {S.account.changePassword}
           </Button>
-        </PrefRow>
-      </SettingsGroup>
+        </ItemActions>
+      </Item>
       <ChangePasswordDialog
         open={changePasswordOpen}
         onClose={() => setChangePasswordOpen(false)}
       />
-    </>
+    </SettingsSection>
   );
 }

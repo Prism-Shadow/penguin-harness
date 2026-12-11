@@ -32,7 +32,7 @@ import {
   dialogs,
   hasButton,
   mount,
-  pressScrim,
+  pressEscape,
   unmountAll,
   waitFor,
 } from "@prismshadow/penguin-web/test-helpers/dom";
@@ -104,7 +104,7 @@ function server(initial: PluginModuleRequest[], stillListed?: string[]): FakeFet
 const decisions = (fake: FakeFetch) =>
   fake.requests.filter((r) => r.path === "/api/admin/plugin-modules/decide").map((r) => r.body);
 
-const rowText = () => document.querySelector(`ul[aria-label="${words.title}"]`)?.textContent ?? "";
+const rowText = () => document.querySelector(`[role="list"][aria-label="${words.title}"]`)?.textContent ?? "";
 const toasts = () => toastStore.getState().items.map((t) => t.text);
 
 const open = () => mount(h(LocaleProvider, null, h(PluginModuleRequests, { machine: null })));
@@ -154,7 +154,8 @@ describe("the administrator's server module requests", () => {
 
     await click(button(`${words.stop} Charts`));
     expect(dialogs().at(-1)?.textContent).toContain(words.stopBody("Charts"));
-    await pressScrim();
+    // The kit's confirmation is an alert dialog: a press outside leaves it, Esc cancels it.
+    await pressEscape();
     await waitFor(() => dialogs().length === 0);
     expect(decisions(fake)).toEqual([]);
 

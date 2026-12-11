@@ -1072,6 +1072,12 @@ export const zh = {
       removed: (name: string) => `已移除「${name}」。`,
     },
     colorMode: "明暗",
+    /** Appearance page: the headings its settings are grouped under. */
+    appearanceGroups: {
+      look: "主题与颜色",
+      text: "文字",
+      chat: "对话与终端",
+    },
     colorModeInfo: "应用的明暗外观。",
     themeLight: "浅色",
     themeDark: "深色",

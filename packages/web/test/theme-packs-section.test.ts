@@ -172,7 +172,7 @@ async function openPage(
 
 /** The pack rows' names, in order: the text the row's name line shows. */
 const rowNames = () =>
-  [...document.querySelectorAll<HTMLElement>("[data-tooltip^='id: ']")].map((el) => el.textContent);
+  [...document.querySelectorAll<HTMLElement>("[data-pack-id]")].map((el) => el.textContent);
 const toasts = () => toastStore.getState().items.map((t) => [t.kind, t.text]);
 const zip = (bytes = 4) =>
   new File([new Uint8Array(bytes)], "ink.zip", { type: "application/zip" });

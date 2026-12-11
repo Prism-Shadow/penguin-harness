@@ -969,6 +969,12 @@ export const en: Strings = {
       removed: (name: string) => `Removed ${name}.`,
     },
     colorMode: "Mode",
+    /** Appearance page: the headings its settings are grouped under. */
+    appearanceGroups: {
+      look: "Theme and color",
+      text: "Text",
+      chat: "Chat and terminal",
+    },
     colorModeInfo: "Light or dark look of the app.",
     themeLight: "Light",
     themeDark: "Dark",

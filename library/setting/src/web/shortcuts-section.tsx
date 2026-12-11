@@ -3,24 +3,24 @@
  * recorder showing the current chord. Everything applies on the spot — the store writes the
  * browser mirror and the account's prefs — so there is no Save button; the trailing action row
  * only holds "Reset all", which asks first however many shortcuts it would put back: what it
- * undoes is the user's own setup, and nothing brings it back. Each group is a titled run of the
- * settings rows every other page uses (`SettingsGroup`, `PrefRow`), so the page keeps their
- * pitch. A row's hint is a fact about its current state, kept on screen: a conflict with another
+ * undoes is the user's own setup, and nothing brings it back. Each group is a FieldSet whose
+ * commands are kit Items: the command and its hint, then its reset and its recorder. A row's hint is a fact about its current state, kept on screen: a conflict with another
  * command first, then a claim on the chord from outside the page (a browser tab never receives
  * ⌘W; ⌘P takes over the browser's Print; the desktop menu also carries ⌘R).
  */
 import { useState } from "react";
 import {
   Button,
-  ConfirmModal,
-  GlyphIcon,
-  ICONS,
-  ICON_SIZE,
-  IconButton,
-  PrefRow,
-  SettingsGroup,
-  SettingsSection,
-} from "@prismshadow/penguin-ui";
+  FieldLegend,
+  FieldSet,
+  Item,
+  ItemActions,
+  ItemContent,
+  ItemDescription,
+  ItemGroup,
+  ItemTitle,
+} from "@prismshadow/penguin-kit";
+import { RotateCcwIcon, TriangleAlertIcon } from "lucide-react";
 import {
   S,
   currentHost,
@@ -42,6 +42,7 @@ import {
 } from "@prismshadow/penguin-web/internal";
 import { conflictsOf, findConflicts, type Conflict } from "./lib/shortcuts/conflicts";
 import { ShortcutRecorder } from "./shortcut-recorder";
+import { ConfirmDialog, IconAction, SettingsSection } from "./settings-kit";
 
 interface RowHint {
   text: string;
@@ -100,31 +101,32 @@ function ShortcutRow({
 }) {
   const hint = rowHint(cmd, chord, conflicts);
   const overridden = isOverridden(cmd.id);
-  // The row draws a hint in the muted ink; a conflict or a chord the browser keeps says so in
-  // the attention tone instead.
-  const hintNode =
-    hint === null ? undefined : hint.tone === "attention" ? (
-      <span className="text-tone-attention-fg">{hint.text}</span>
-    ) : (
-      hint.text
-    );
   return (
-    <PrefRow label={S.shortcuts.commands[cmd.id]} hint={hintNode}>
-      <div className="flex items-center gap-1.5">
+    <Item size="xs" className="px-0">
+      <ItemContent>
+        <ItemTitle className="font-normal">{S.shortcuts.commands[cmd.id]}</ItemTitle>
+        {/* A conflict, or a chord the browser keeps, carries the warning mark. */}
+        {hint !== null && (
+          <ItemDescription className="flex items-start gap-1.5">
+            {hint.tone === "attention" && (
+              <TriangleAlertIcon aria-hidden className="mt-0.5 size-3.5 shrink-0 text-warning" />
+            )}
+            <span>{hint.text}</span>
+          </ItemDescription>
+        )}
+      </ItemContent>
+      <ItemActions>
         {overridden && (
-          <IconButton
-            variant="ghost"
-            size="sm"
+          <IconAction
             label={`${S.shortcuts.resetRow}: ${S.shortcuts.commands[cmd.id]}`}
-            title={S.shortcuts.resetRow}
             onClick={() => resetBinding(cmd.id)}
           >
-            <GlyphIcon d={ICONS.rotateCcw} size={ICON_SIZE.iconButton} />
-          </IconButton>
+            <RotateCcwIcon />
+          </IconAction>
         )}
         <ShortcutRecorder chord={chord} onCommit={(next) => setBinding(cmd.id, next)} />
-      </div>
-    </PrefRow>
+      </ItemActions>
+    </Item>
   );
 }
 
@@ -141,14 +143,20 @@ export function ShortcutsSection() {
   return (
     <SettingsSection
       actions={
-        <Button size="sm" disabled={overriddenCount === 0} onClick={() => setConfirmReset(true)}>
+        <Button
+          size="sm"
+          variant="outline"
+          disabled={overriddenCount === 0}
+          onClick={() => setConfirmReset(true)}
+        >
           {S.shortcuts.resetAll}
         </Button>
       }
     >
-      <div className="space-y-6">
-        {groups.map(({ group, commands }) => (
-          <SettingsGroup key={group} title={S.shortcuts.groups[group]}>
+      {groups.map(({ group, commands }) => (
+        <FieldSet key={group}>
+          <FieldLegend variant="label">{S.shortcuts.groups[group]}</FieldLegend>
+          <ItemGroup>
             {commands.map((cmd) => (
               <ShortcutRow
                 key={cmd.id}
@@ -157,11 +165,11 @@ export function ShortcutsSection() {
                 conflicts={conflicts}
               />
             ))}
-          </SettingsGroup>
-        ))}
-      </div>
+          </ItemGroup>
+        </FieldSet>
+      ))}
       {confirmReset && (
-        <ConfirmModal
+        <ConfirmDialog
           open
           title={S.shortcuts.resetAll}
           onClose={() => setConfirmReset(false)}
@@ -173,7 +181,7 @@ export function ShortcutsSection() {
           cancelLabel={S.common.cancel}
         >
           {S.shortcuts.resetAllBody(overriddenCount)}
-        </ConfirmModal>
+        </ConfirmDialog>
       )}
     </SettingsSection>
   );

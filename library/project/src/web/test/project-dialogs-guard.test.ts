@@ -57,9 +57,13 @@ async function openSettings() {
       h(ProjectProvider, null, h(ProjectSettingsDialog, { open: true, onClose }), h(UnsavedPrompt)),
     ),
   );
-  await waitFor(
-    () => document.querySelector(`input[aria-label="${en.project.displayName}"]`) !== null,
-  );
+  await waitFor(() => {
+    try {
+      return nameField() !== undefined;
+    } catch {
+      return false;
+    }
+  });
   return { server, onClose };
 }
 
@@ -71,7 +75,9 @@ const idField = () => {
   );
   return document.getElementById(label!.htmlFor) as HTMLInputElement;
 };
-const heading = () => document.querySelector('[role="dialog"] h2')?.textContent ?? "";
+/** The pane's heading: the dialog's own title is a hidden h2 ahead of it. */
+const heading = () =>
+  document.querySelector('[data-slot="paged-dialog"] header h2')?.textContent ?? "";
 const nameField = () => field(en.project.displayName);
 /** The security page's delete button for the one stored rule. */
 const deleteRule = en.project.commandPolicyDeleteRuleNamed(FACTORY_RULE.name);

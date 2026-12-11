@@ -70,7 +70,8 @@ async function openProxyPage() {
 }
 
 const promptOpen = () => hasButton("Discard changes");
-const heading = () => document.querySelector("h2")?.textContent ?? "";
+const heading = () =>
+  document.querySelector(`[data-slot="paged-dialog"] header h2`)?.textContent ?? "";
 
 describe("leaving a Settings page with unsaved edits", () => {
   beforeAll(() => setActiveStrings(en));

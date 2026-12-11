@@ -1,0 +1,621 @@
+/**
+ * The settings pages' shared pieces, in the kit's own parts (the kit site's "Settings dialog with a
+ * fixed save row" block and its Forms pattern):
+ *
+ * - `PagedDialog`: a Dialog whose nav rail switches pages; the page heading (with its "?") stays
+ *   put, the page scrolls in its own region, and a page with a typed form puts Reset and Save in
+ *   the fixed row under it (`SettingsSection`'s `actions`).
+ * - `SwitchField`: an on/off setting, a horizontal Field with the Switch at the end.
+ * - `ConfirmDialog`: the kit AlertDialog every consequential action goes through; the action runs
+ *   only from its `onConfirm`.
+ * - `ChoiceSelect`, `IconAction`: a kit Select over labelled choices, an icon Button with its name
+ *   as its tooltip.
+ *
+ * Everything else a page needs it composes from the kit directly: FieldSet / FieldLegend for a
+ * titled group, Field / FieldLabel (with `info` for the "?") / FieldDescription / FieldError for a
+ * row, FieldSeparator between groups. An instant control commits on the spot and draws no Save; a
+ * typed form saves explicitly. Buttons on these pages are the kit's small size.
+ */
+import {
+  createContext,
+  useContext,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type CSSProperties,
+  type ReactNode,
+} from "react";
+import { createPortal } from "react-dom";
+import { hasEscLayers } from "@prismshadow/penguin-ui";
+import {
+  AlertDialog,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+  Button,
+  Dialog,
+  DialogContent,
+  DialogTitle,
+  Field,
+  FieldContent,
+  FieldDescription,
+  FieldLabel,
+  InfoPopover,
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+  Spinner,
+  Switch,
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+  cn,
+} from "@prismshadow/penguin-kit";
+import type { KubaiIconComponent } from "kubai-icons-react";
+import {
+  AppWindowIcon,
+  ArchiveIcon,
+  BuildingIcon,
+  CloudUploadIcon,
+  CodeIcon,
+  CpuIcon,
+  GlobeIcon,
+  HandIcon,
+  HardDriveIcon,
+  KeyboardIcon,
+  PaletteIcon,
+  PlugIcon,
+  PuzzleIcon,
+  SettingsIcon,
+  ShieldCheckIcon,
+  ShieldIcon,
+  SlidersIcon,
+  TerminalIcon,
+  UserIcon,
+  UserRoundIcon,
+  UsersIcon,
+} from "kubai-icons-react";
+
+// ---------------------------------------------------------------------------------------------
+// Page icons
+
+/** A page's drawing on the rail and its accent: Kubai's colour style, as the app's sidebar draws its destinations. */
+export interface PageIcon {
+  icon: KubaiIconComponent;
+  color: string;
+}
+
+/**
+ * The rail's drawings, by the names pages give them: the host's own pages by their key, a
+ * contributed page by the registry name its data carries (`hardDrive`, `globe`…), and the Project
+ * settings tabs by theirs. A name this map lacks gets the plain app window.
+ */
+const PAGE_ICONS: Readonly<Record<string, PageIcon>> = {
+  // Settings: personal
+  profile: { icon: UserRoundIcon, color: "#3B82F6" },
+  general: { icon: SettingsIcon, color: "#64748B" },
+  appearance: { icon: PaletteIcon, color: "#EC4899" },
+  shortcuts: { icon: KeyboardIcon, color: "#6366F1" },
+  archived: { icon: ArchiveIcon, color: "#F59E0B" },
+  account: { icon: UserIcon, color: "#0EA5E9" },
+  // Settings: server
+  proxy: { icon: GlobeIcon, color: "#14B8A6" },
+  uploads: { icon: CloudUploadIcon, color: "#3B82F6" },
+  resourceLimits: { icon: TerminalIcon, color: "#64748B" },
+  company: { icon: BuildingIcon, color: "#0EA5E9" },
+  agentApi: { icon: CodeIcon, color: "#8B5CF6" },
+  plugins: { icon: PuzzleIcon, color: "#F59E0B" },
+  moduleRequests: { icon: HandIcon, color: "#F97316" },
+  sandbox: { icon: ShieldIcon, color: "#22C55E" },
+  users: { icon: UsersIcon, color: "#8B5CF6" },
+  // Registry names a contributed page may carry
+  hardDrive: { icon: HardDriveIcon, color: "#64748B" },
+  globe: { icon: GlobeIcon, color: "#14B8A6" },
+  appWindow: { icon: AppWindowIcon, color: "#6366F1" },
+  plug: { icon: PlugIcon, color: "#22C55E" },
+  gear: { icon: SettingsIcon, color: "#64748B" },
+  puzzle: { icon: PuzzleIcon, color: "#F59E0B" },
+  // Project settings
+  members: { icon: UsersIcon, color: "#8B5CF6" },
+  defaults: { icon: SlidersIcon, color: "#6366F1" },
+  security: { icon: ShieldCheckIcon, color: "#22C55E" },
+  multimodal: { icon: CpuIcon, color: "#22C55E" },
+};
+
+const FALLBACK_ICON: PageIcon = { icon: AppWindowIcon, color: "#64748B" };
+
+/** The rail drawing a page key or a registry name stands for. */
+export function pageIcon(name: string | undefined): PageIcon {
+  return (
+    (name !== undefined && Object.hasOwn(PAGE_ICONS, name) && PAGE_ICONS[name]) || FALLBACK_ICON
+  );
+}
+
+/** A rail icon: the page's drawing in its accent, at the nav row's 16px. */
+export function PageIconMark({ name, box = 16 }: { name: string | undefined; box?: number }) {
+  const { icon: Icon, color } = pageIcon(name);
+  const style: CSSProperties = { width: box, height: box, flexShrink: 0 };
+  return <Icon aria-hidden size={box} color={color} style={style} />;
+}
+
+// ---------------------------------------------------------------------------------------------
+// Rows
+
+/**
+ * An on/off setting: its label (with the "?" when `info` is given) and the line under it on the
+ * start side, the Switch on the end side. The switch commits when flipped.
+ */
+export function SwitchField({
+  id,
+  label,
+  description,
+  info,
+  checked,
+  onChange,
+  disabled,
+}: {
+  /** The switch's id, which the label points at; generated when omitted. */
+  id?: string;
+  label: string;
+  /** A line that stays on screen: a consequence or a state (R10), never what the switch shows. */
+  description?: ReactNode;
+  /** What the setting means, behind a "?" after the label. */
+  info?: ReactNode;
+  checked: boolean;
+  onChange: (checked: boolean) => void;
+  disabled?: boolean;
+}) {
+  const fallbackId = useId();
+  const switchId = id ?? fallbackId;
+  return (
+    <Field orientation="horizontal" data-disabled={disabled || undefined}>
+      <FieldContent>
+        <FieldLabel htmlFor={switchId} info={info}>
+          {label}
+        </FieldLabel>
+        {description !== undefined && description !== null && description !== false && (
+          <FieldDescription>{description}</FieldDescription>
+        )}
+      </FieldContent>
+      <Switch
+        id={switchId}
+        checked={checked}
+        onCheckedChange={(next) => onChange(next)}
+        disabled={disabled}
+        aria-label={label}
+      />
+    </Field>
+  );
+}
+
+// ---------------------------------------------------------------------------------------------
+// The page frame and the dialog's fixed action row
+
+/** Where a page's actions go: the paged dialog's fixed row, while one is mounted. */
+const ActionsSlot = createContext<HTMLElement | null>(null);
+
+/**
+ * A settings page's body and, for a page that saves explicitly, its actions (Reset, Save…).
+ * Inside a PagedDialog the actions sit in the fixed row under the page, so Save stays in reach
+ * however long the page; elsewhere they end the page. A page that applies on the spot passes
+ * none, and no row is drawn.
+ */
+export function SettingsSection({
+  actions,
+  children,
+  className,
+}: {
+  actions?: ReactNode;
+  children: ReactNode;
+  className?: string;
+}) {
+  const slot = useContext(ActionsSlot);
+  const row =
+    actions === undefined ? null : (
+      <div data-slot="settings-actions" className="flex flex-wrap items-center justify-end gap-2">
+        {actions}
+      </div>
+    );
+  return (
+    <section className={cn("flex flex-col gap-6", className)}>
+      {children}
+      {row !== null &&
+        (slot !== null ? createPortal(row, slot) : <div className="border-t pt-4">{row}</div>)}
+    </section>
+  );
+}
+
+// ---------------------------------------------------------------------------------------------
+// Confirmation
+
+/**
+ * Asks before a consequential action, and runs it only from its confirm button (`onConfirm`).
+ * Cancel, Esc and a press outside all go to `onClose`; while `busy`, the confirm waits with a
+ * spinner and nothing closes the dialog.
+ */
+export function ConfirmDialog({
+  open,
+  title,
+  onClose,
+  onConfirm,
+  confirmLabel,
+  cancelLabel,
+  confirmDisabled = false,
+  tone = "danger",
+  busy = false,
+  className,
+  children,
+}: {
+  open: boolean;
+  title: ReactNode;
+  onClose: () => void;
+  onConfirm: () => void;
+  confirmLabel: string;
+  cancelLabel: string;
+  confirmDisabled?: boolean;
+  /** `danger` for what cannot be undone, `default` for a consequential but reversible step. */
+  tone?: "danger" | "default";
+  busy?: boolean;
+  className?: string;
+  /** The body: a sentence (the description), or the lines and controls the answer depends on. */
+  children?: ReactNode;
+}) {
+  const sentence = typeof children === "string";
+  return (
+    <AlertDialog
+      open={open}
+      onOpenChange={(next) => {
+        if (!next && !busy) onClose();
+      }}
+    >
+      <AlertDialogContent className={className}>
+        <AlertDialogHeader>
+          <AlertDialogTitle>{title}</AlertDialogTitle>
+          {sentence && children !== "" && (
+            <AlertDialogDescription>{children}</AlertDialogDescription>
+          )}
+        </AlertDialogHeader>
+        {!sentence && children !== undefined && children !== null && (
+          <div className="flex flex-col gap-3 text-sm text-pretty text-muted-foreground">
+            {children}
+          </div>
+        )}
+        <AlertDialogFooter>
+          <AlertDialogCancel size="sm" disabled={busy}>
+            {cancelLabel}
+          </AlertDialogCancel>
+          <Button
+            size="sm"
+            variant={tone === "danger" ? "destructive" : "default"}
+            disabled={confirmDisabled || busy}
+            onClick={onConfirm}
+          >
+            {busy && <Spinner />}
+            {confirmLabel}
+          </Button>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
+  );
+}
+
+// ---------------------------------------------------------------------------------------------
+// The paged dialog
+
+export interface PagedDialogItem<K extends string> {
+  key: K;
+  label: string;
+  /** The rail's drawing: a page key or registry name for {@link PageIconMark}, or a node of the caller's. */
+  icon?: string | ReactNode;
+  /** What the page is, behind the "?" beside the page heading. */
+  info?: ReactNode;
+  /** The heading's content when it says more than the label (a plugin page's icon and version). */
+  heading?: ReactNode;
+  /** The row's trailing count of what waits on the page. */
+  badge?: ReactNode;
+  /** The row's accessible name when the badge adds to the label. */
+  ariaLabel?: string;
+}
+
+export interface PagedDialogGroup<K extends string> {
+  key: string;
+  /** Rail heading; drawn only when the dialog has more than one group. */
+  label?: string;
+  items: ReadonlyArray<PagedDialogItem<K>>;
+}
+
+/**
+ * The settings dialog (the kit's Settings dialog block): the nav rail of pages, the page heading,
+ * the page in its own scrolling region, and the fixed action row a typed form fills. At phone
+ * width the rail is a scrolling strip above the page and its group headings drop. The caller owns
+ * which pages exist and which is active; `onClose` is every way out (Esc, the ×, a press outside),
+ * so a caller with forms passes its guarded close.
+ */
+export function PagedDialog<K extends string>({
+  open,
+  onClose,
+  title,
+  groups,
+  active,
+  onSelect,
+  children,
+}: {
+  open: boolean;
+  onClose: () => void;
+  /** The dialog's name; the visible heading is the active page's. */
+  title: string;
+  groups: ReadonlyArray<PagedDialogGroup<K>>;
+  active: K;
+  onSelect: (key: K) => void;
+  children: ReactNode;
+}) {
+  const showGroupHeadings = groups.length > 1;
+  const activeItem = groups.flatMap((g) => g.items).find((item) => item.key === active);
+  const activeLabel = activeItem?.label ?? title;
+  const railRef = useRef<HTMLElement>(null);
+  const contentRef = useRef<HTMLDivElement>(null);
+  const [actionsRow, setActionsRow] = useState<HTMLElement | null>(null);
+
+  // At phone width the rail is a strip: keep the active page's entry in view.
+  useLayoutEffect(() => {
+    if (!open) return;
+    const rail = railRef.current;
+    const selected = rail?.querySelector<HTMLElement>('[aria-current="page"]');
+    if (!rail || !selected) return;
+    const reveal = () => {
+      if (rail.scrollWidth <= rail.clientWidth) return;
+      const strip = rail.getBoundingClientRect();
+      const tab = selected.getBoundingClientRect();
+      if (tab.left < strip.left || tab.right > strip.right) {
+        rail.scrollLeft += (tab.left + tab.right - strip.left - strip.right) / 2;
+      }
+    };
+    reveal();
+    if (typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(reveal);
+    observer.observe(rail);
+    observer.observe(selected);
+    return () => observer.disconnect();
+  }, [open, active]);
+
+  return (
+    <Dialog
+      open={open}
+      onOpenChange={(next, details) => {
+        if (next) return;
+        // An Escape pressed in a layer above this dialog (the leave prompt, drawn by the shared
+        // UI package outside this dialog) was that layer's to answer; it still bubbles to the
+        // document, where this dialog would read it as its own.
+        if (details.reason === "escape-key") {
+          const target = details.event.target;
+          const inside = target instanceof Node && contentRef.current?.contains(target) === true;
+          if (!inside && (hasEscLayers() || target !== document.body)) {
+            // Left for that layer: the dialog stays, and the key goes on to the window.
+            details.allowPropagation();
+            return;
+          }
+        }
+        onClose();
+      }}
+    >
+      <DialogContent
+        ref={contentRef}
+        data-slot="paged-dialog"
+        className="flex h-[calc(100svh-2rem)] flex-col gap-0 overflow-hidden p-0 [--scroll-hint-gap:0px] [--scroll-hint-pad:0px] sm:h-[min(40rem,calc(100svh-2rem))] sm:max-w-4xl md:flex-row"
+      >
+        <DialogTitle className="sr-only">{title}</DialogTitle>
+        <nav
+          ref={railRef}
+          aria-label={title}
+          className="flex shrink-0 gap-1 overflow-x-auto border-b bg-sidebar p-2 max-md:pe-12 max-md:[mask-image:linear-gradient(to_left,transparent_2.75rem,black_4.5rem)] md:w-56 md:flex-col md:gap-4 md:overflow-y-auto md:border-e md:border-b-0 md:p-3"
+        >
+          {groups.map((group) => (
+            <div key={group.key} className="flex shrink-0 gap-1 md:flex-col md:gap-px">
+              {showGroupHeadings && group.label !== undefined && (
+                <p
+                  data-slot="paged-dialog-group-label"
+                  className="px-2 pb-1 text-xs font-medium text-muted-foreground max-md:hidden"
+                >
+                  {group.label}
+                </p>
+              )}
+              {group.items.map((item) => (
+                <RailEntry
+                  key={item.key}
+                  item={item}
+                  active={item.key === active}
+                  onSelect={() => onSelect(item.key)}
+                />
+              ))}
+            </div>
+          ))}
+        </nav>
+        <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+          <header className="flex min-h-14 shrink-0 items-center border-b px-4 py-2 pe-14 sm:px-6 sm:pe-14">
+            <h2 className="flex min-w-0 items-center gap-2 font-heading text-base font-medium">
+              {activeItem?.heading ?? activeLabel}
+              {activeItem?.info !== undefined && (
+                <InfoPopover subject={activeLabel}>{activeItem.info}</InfoPopover>
+              )}
+            </h2>
+          </header>
+          <div
+            tabIndex={0}
+            role="region"
+            aria-label={activeLabel}
+            data-slot="paged-dialog-pane"
+            className="scroll-fade-y min-h-0 flex-1 overflow-y-auto px-4 py-5 [--scroll-fade-size:--spacing(8)] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring focus-visible:outline-solid sm:px-6 sm:py-6"
+          >
+            <ActionsSlot.Provider value={actionsRow}>{children}</ActionsSlot.Provider>
+          </div>
+          {/* The fixed action row: drawn as nothing unless the page fills it. */}
+          <div
+            ref={setActionsRow}
+            data-slot="paged-dialog-actions"
+            className="shrink-0 border-t px-4 py-3 empty:hidden sm:px-6"
+          />
+        </div>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+/** One page on the rail: its drawing, its name and its count; the active page takes the accent fill. */
+function RailEntry<K extends string>({
+  item,
+  active,
+  onSelect,
+}: {
+  item: PagedDialogItem<K>;
+  active: boolean;
+  onSelect: () => void;
+}) {
+  const icon =
+    item.icon === undefined ? null : typeof item.icon === "string" ? (
+      <PageIconMark name={item.icon} />
+    ) : (
+      item.icon
+    );
+  return (
+    <Button
+      variant="ghost"
+      size="sm"
+      aria-current={active ? "page" : undefined}
+      {...(item.ariaLabel !== undefined ? { "aria-label": item.ariaLabel } : {})}
+      onClick={onSelect}
+      className={cn(
+        "shrink-0 justify-start gap-2 px-2 font-normal",
+        active
+          ? "bg-sidebar-accent font-medium text-foreground hover:bg-sidebar-accent"
+          : "text-muted-foreground hover:bg-sidebar-accent/60 hover:text-foreground",
+      )}
+    >
+      {icon}
+      <span className="min-w-0 flex-1 text-start whitespace-nowrap md:truncate">{item.label}</span>
+      {item.badge}
+    </Button>
+  );
+}
+
+/**
+ * A row held to the bottom edge of a PagedDialog's page while it scrolls under it (a table's
+ * pager), resting at the end of the page once scrolled there.
+ */
+export function PagedDialogFoot({
+  children,
+  className,
+}: {
+  children: ReactNode;
+  className?: string;
+}) {
+  return (
+    <div
+      className={cn(
+        "sticky -bottom-5 -mb-5 border-t bg-popover pt-2 pb-5 sm:-bottom-6 sm:-mb-6 sm:pb-6",
+        className,
+      )}
+    >
+      {children}
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------------------------------------
+// Small helpers
+
+/**
+ * A select over a short list of labelled choices: the kit's Select with its items, so the trigger
+ * shows the label rather than the value. `onChange` gets only values the list holds.
+ */
+export function ChoiceSelect<T extends string>({
+  value,
+  options,
+  onChange,
+  "aria-label": ariaLabel,
+  size = "sm",
+  disabled,
+  className,
+  id,
+}: {
+  value: T;
+  options: ReadonlyArray<{ value: T; label: string }>;
+  onChange: (next: T) => void;
+  "aria-label": string;
+  size?: "sm" | "default";
+  disabled?: boolean;
+  className?: string;
+  id?: string;
+}) {
+  return (
+    <Select
+      items={options}
+      value={value}
+      disabled={disabled}
+      onValueChange={(next) => {
+        const hit = options.find((option) => option.value === next);
+        if (hit !== undefined) onChange(hit.value);
+      }}
+    >
+      <SelectTrigger
+        size={size}
+        aria-label={ariaLabel}
+        className={cn("min-w-0", className)}
+        {...(id !== undefined ? { id } : {})}
+      >
+        <SelectValue />
+      </SelectTrigger>
+      <SelectContent>
+        {options.map((option) => (
+          <SelectItem key={option.value} value={option.value}>
+            {option.label}
+          </SelectItem>
+        ))}
+      </SelectContent>
+    </Select>
+  );
+}
+
+/** An icon-only button with its name as its tooltip (R5): the name and the tooltip are one string. */
+export function IconAction({
+  label,
+  onClick,
+  disabled,
+  children,
+  variant = "ghost",
+  size = "icon-sm",
+  className,
+}: {
+  label: string;
+  onClick?: () => void;
+  disabled?: boolean;
+  children: ReactNode;
+  variant?: "ghost" | "outline";
+  size?: "icon-xs" | "icon-sm";
+  className?: string;
+}) {
+  return (
+    <Tooltip>
+      <TooltipTrigger
+        render={
+          <Button
+            variant={variant}
+            size={size}
+            aria-label={label}
+            disabled={disabled}
+            onClick={onClick}
+            className={className}
+          />
+        }
+      >
+        {children}
+      </TooltipTrigger>
+      <TooltipContent>{label}</TooltipContent>
+    </Tooltip>
+  );
+}

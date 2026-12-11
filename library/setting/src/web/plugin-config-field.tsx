@@ -10,11 +10,22 @@ import type {
   PluginConfigEntry,
   PluginConfigField,
 } from "@prismshadow/penguin-library-plugin/types";
-import { Checkbox, Input, PasswordInput, Select, ToggleRow } from "@prismshadow/penguin-ui";
+import { useId, type ReactNode } from "react";
+import {
+  Checkbox,
+  Field,
+  FieldDescription,
+  FieldError,
+  FieldLabel,
+  Input,
+  PasswordInput,
+} from "@prismshadow/penguin-kit";
 import { S, localizedText, type Locale } from "@prismshadow/penguin-web/internal";
 import { ConfigTable } from "./plugin-config-table";
 import { ConfigListEditor } from "./plugin-config-list-editor";
+import { OptionSelect } from "./plugin-config-parts";
 import type { TableDraft } from "./plugin-config-draft";
+import { SwitchField } from "./settings-kit";
 
 export function ConfigField({
   entry,
@@ -56,10 +67,30 @@ export function ConfigField({
   // hint) stays on screen, since it is read while typing.
   const info = localized(field.description, field.descriptionZh);
   const hint = localized(field.hint, field.hintZh);
-  const disclosed = info !== undefined ? { info, infoLabel: label } : {};
+  const id = useId();
+  const clearId = useId();
+  const invalid = error !== undefined;
+  /** A typed field: its label with the "?", the control, and under it the error, else the hint. */
+  const framed = (control: ReactNode) => (
+    <Field key={name} data-invalid={invalid || undefined}>
+      <FieldLabel htmlFor={id} info={info}>
+        {label}
+      </FieldLabel>
+      {control}
+      {invalid ? (
+        <FieldError>{error}</FieldError>
+      ) : (
+        hint !== undefined && <FieldDescription>{hint}</FieldDescription>
+      )}
+    </Field>
+  );
   switch (field.type) {
     case "table": {
-      const table = (value as TableDraft | undefined) ?? { rows: {}, added: {}, order: [] };
+      const table = (value as TableDraft | undefined) ?? {
+        rows: {},
+        added: {},
+        order: [],
+      };
       return (
         <ConfigTable
           key={name}
@@ -77,36 +108,32 @@ export function ConfigField({
       );
     }
     case "enum":
-      return (
-        <Select
-          key={name}
-          size="sm"
-          label={label}
-          {...(hint !== undefined ? { hint } : {})}
-          {...disclosed}
-          {...(error !== undefined ? { error } : {})}
+      return framed(
+        <OptionSelect
+          id={id}
+          aria-invalid={invalid}
           value={typeof value === "string" ? (value as string) : ""}
           disabled={disabled}
-          onChange={(e) => onChange(e.target.value)}
-        >
-          {(field.options ?? []).map((option) => {
+          onChange={(next) => onChange(next)}
+          options={(field.options ?? []).map((option) => {
             // An option this machine cannot honour stays listed, greyed out, with the reason.
             const off = entry.unavailable?.find(
               (u) => u.field === name && u.value === option.value,
             );
             const title = localized(option.title, option.titleZh);
-            return (
-              <option key={option.value} value={option.value} disabled={off !== undefined}>
-                {off === undefined
-                  ? title
+            return {
+              value: option.value,
+              label:
+                off === undefined
+                  ? (title ?? option.value)
                   : S.settings.pluginOptionUnavailable(
                       title ?? option.value,
                       localized(off.reason, off.reasonZh) ?? off.reason,
-                    )}
-              </option>
-            );
+                    ),
+              ...(off !== undefined ? { disabled: true } : {}),
+            };
           })}
-        </Select>
+        />,
       );
     case "list":
       return (
@@ -137,11 +164,10 @@ export function ConfigField({
             );
       const shownHint = [hint, locked].filter((h) => h !== undefined).join(" ");
       return (
-        <ToggleRow
+        <SwitchField
           key={name}
-          variant="plain"
           label={label}
-          {...(shownHint !== "" ? { hint: shownHint } : {})}
+          {...(shownHint !== "" ? { description: shownHint } : {})}
           {...(info !== undefined ? { info } : {})}
           checked={value === true}
           onChange={onChange}
@@ -153,14 +179,13 @@ export function ConfigField({
       const masked = typeof entry.values[name] === "string" ? (entry.values[name] as string) : "";
       const typed = typeof value === "string" ? (value as string) : "";
       return (
-        <div key={name} className="space-y-1">
+        <Field key={name} data-invalid={invalid || undefined}>
+          <FieldLabel htmlFor={id} info={info}>
+            {label}
+          </FieldLabel>
           <PasswordInput
-            size="sm"
-            label={label}
-            {...(hint !== undefined ? { hint } : {})}
-            {...disclosed}
-            {...disclosed}
-            {...(error !== undefined ? { error } : {})}
+            id={id}
+            aria-invalid={invalid}
             value={typed}
             placeholder={
               masked !== "" ? S.settings.pluginSecretKeepHint : (field.placeholder ?? "")
@@ -169,51 +194,52 @@ export function ConfigField({
             autoComplete="off"
             onChange={(e) => onChange(e.target.value)}
           />
+          {invalid ? (
+            <FieldError>{error}</FieldError>
+          ) : (
+            hint !== undefined && <FieldDescription>{hint}</FieldDescription>
+          )}
           {masked !== "" && typed === "" && (
-            <div className="flex items-center gap-x-3 text-xs text-fg-muted">
-              <span className="font-mono">{masked}</span>
+            // What is stored, as its mask, and the instruction to drop it on the next Save.
+            <Field orientation="horizontal" className="flex-wrap gap-x-3 gap-y-1">
+              <FieldDescription className="font-mono">{masked}</FieldDescription>
               <Checkbox
+                id={clearId}
                 checked={clearing}
                 disabled={disabled}
-                label={S.settings.pluginSecretClear}
-                onChange={onClearingChange}
+                onCheckedChange={(on) => onClearingChange(on)}
               />
-            </div>
+              <FieldLabel htmlFor={clearId} className="font-normal">
+                {S.settings.pluginSecretClear}
+              </FieldLabel>
+            </Field>
           )}
-        </div>
+        </Field>
       );
     }
     case "number":
-      return (
+      return framed(
         <Input
-          key={name}
-          size="sm"
+          id={id}
+          aria-invalid={invalid}
           type="number"
-          label={label}
-          {...(hint !== undefined ? { hint } : {})}
-          {...disclosed}
-          {...(error !== undefined ? { error } : {})}
           value={typeof value === "string" ? (value as string) : ""}
           placeholder={field.placeholder ?? ""}
           disabled={disabled}
           onChange={(e) => onChange(e.target.value)}
-        />
+        />,
       );
     default:
-      return (
+      return framed(
         <Input
-          key={name}
-          size="sm"
-          label={label}
-          {...(hint !== undefined ? { hint } : {})}
-          {...disclosed}
-          {...(error !== undefined ? { error } : {})}
+          id={id}
+          aria-invalid={invalid}
           value={typeof value === "string" ? (value as string) : ""}
           placeholder={field.placeholder ?? ""}
           disabled={disabled}
           autoComplete="off"
           onChange={(e) => onChange(e.target.value)}
-        />
+        />,
       );
   }
 }

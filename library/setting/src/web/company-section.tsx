@@ -14,10 +14,11 @@
  * server at once — and the knob stays on until the answer is yes; turning it on does not ask.
  */
 import { useEffect, useState, type ReactNode } from "react";
-import { ConfirmModal, SettingsGroup, SettingsSection, ToggleRow } from "@prismshadow/penguin-ui";
+import { Alert, AlertDescription, FieldGroup } from "@prismshadow/penguin-kit";
 import * as api from "@prismshadow/penguin-web/internal";
-import { S, toneInk, useAuth, toastApiError, failureNode } from "@prismshadow/penguin-web/internal";
+import { S, useAuth, toastApiError, failureNode } from "@prismshadow/penguin-web/internal";
 import { writeCompanyMode } from "./company-mode-write";
+import { ConfirmDialog, SettingsSection, SwitchField } from "./settings-kit";
 
 export function CompanySection() {
   const { refresh } = useAuth();
@@ -75,26 +76,28 @@ export function CompanySection() {
   const hydrated = stored !== null;
   return (
     <SettingsSection>
-      <div>
-        <SettingsGroup>
-          {/* The mode is a beta, and this switch signs a whole server up for it: the warning
-              stands under it unconditionally, as the row's hint, rather than behind the page's
-              "?", which is a click away and is read once. */}
-          <ToggleRow
-            label={S.settings.companyModeServer}
-            hint={S.company.betaNotice}
-            checked={companyMode}
-            onChange={(next) => {
-              if (next) switchOnCompanyMode();
-              else setConfirmOff(true);
-            }}
-            disabled={!hydrated || busy}
-          />
-        </SettingsGroup>
-        {/* The reason the switch went back, under the row it went back on. */}
-        {error !== undefined && <p className={`mt-2 text-xs ${toneInk.danger}`}>{error}</p>}
-      </div>
-      <ConfirmModal
+      <FieldGroup>
+        {/* The mode is a beta, and this switch signs a whole server up for it: the warning
+            stands under it unconditionally, as the field's description, rather than behind the
+            page's "?", which is a click away and is read once. */}
+        <SwitchField
+          label={S.settings.companyModeServer}
+          description={S.company.betaNotice}
+          checked={companyMode}
+          onChange={(next) => {
+            if (next) switchOnCompanyMode();
+            else setConfirmOff(true);
+          }}
+          disabled={!hydrated || busy}
+        />
+        {/* The reason the switch went back, under the switch it went back on. */}
+        {error !== undefined && (
+          <Alert variant="destructive">
+            <AlertDescription>{error}</AlertDescription>
+          </Alert>
+        )}
+      </FieldGroup>
+      <ConfirmDialog
         open={confirmOff}
         title={S.settings.companyModeOffTitle}
         onClose={() => setConfirmOff(false)}
@@ -105,8 +108,8 @@ export function CompanySection() {
         confirmLabel={S.settings.companyModeOff}
         cancelLabel={S.common.cancel}
       >
-        <p className="text-sm text-gray-600 dark:text-gray-300">{S.settings.companyModeOffBody}</p>
-      </ConfirmModal>
+        {S.settings.companyModeOffBody}
+      </ConfirmDialog>
     </SettingsSection>
   );
 }

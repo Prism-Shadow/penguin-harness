@@ -183,9 +183,9 @@ async function open(stub: () => unknown = serve) {
   return mounted.container;
 }
 
-/** Each listed row: its title and the source its pill names. */
+/** Each listed row (a kit Item in its group's list): its title and the source its badge names. */
 const listed = (container: HTMLElement) =>
-  [...container.querySelectorAll("li")].map((li) => li.textContent ?? "");
+  [...container.querySelectorAll('[role="listitem"]')].map((row) => row.textContent ?? "");
 
 describe("the archive page's rows", () => {
   it("names every row's source in a pill, a person's conversation included", async () => {
@@ -229,7 +229,7 @@ describe("the archive page's pages", () => {
     const back = button(S.common.previousPage);
     expect(back.disabled).toBe(true);
 
-    const list = watchText("ul");
+    const list = watchText('[data-slot="item-group"]');
     await click(next);
     // The second page is on its way: the first stays, and neither step can be pressed.
     expect(titles()).toEqual(local.slice(0, 10).map((s) => s.title));

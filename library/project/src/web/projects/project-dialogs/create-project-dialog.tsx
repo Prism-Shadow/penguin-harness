@@ -1,12 +1,19 @@
-import { useState, type ReactNode } from "react";
+import { useId, useState, type ReactNode } from "react";
 import {
   Button,
+  Dialog,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+  Field,
+  FieldDescription,
+  FieldGroup,
+  FieldLabel,
   Input,
-  Modal,
-  discardUnsaved,
-  useFormDraft,
-  useGuardedClose,
-} from "@prismshadow/penguin-ui";
+  Spinner,
+} from "@prismshadow/penguin-kit";
+import { discardUnsaved, useFormDraft, useGuardedClose } from "@prismshadow/penguin-ui";
 import * as api from "@prismshadow/penguin-web/internal";
 import {
   S,
@@ -48,6 +55,7 @@ export function CreateProjectForm({
   const [refused, setRefused] = useState<ReactNode>(undefined);
   const [busy, setBusy] = useState(false);
   const requestClose = useGuardedClose(onClose, form.scope, { locked: busy });
+  const nameId = useId();
 
   const suffix = idInput.trim();
   const id = prefix + suffix;
@@ -82,58 +90,76 @@ export function CreateProjectForm({
   };
 
   return (
-    <Modal
+    <Dialog
       open
-      title={S.project.createTitle}
-      onClose={requestClose}
-      footer={
-        <>
-          <Button size="sm" disabled={busy} onClick={requestClose}>
-            {S.common.cancel}
-          </Button>
-          <Button
-            size="sm"
-            variant="primary"
-            disabled={!form.dirty || !valid || busy}
-            onClick={() => void submit()}
-          >
-            {S.common.create}
-          </Button>
-        </>
-      }
+      onOpenChange={(next) => {
+        if (!next) requestClose();
+      }}
     >
-      <div className="space-y-3">
-        {/* The name comes first and the id is derived from it: an id is the harder half to
-            invent, and naming the thing is where anyone starts anyway. */}
-        <Input
-          label={S.project.displayName}
-          hint={S.project.displayNameHint}
-          size="sm"
-          value={name}
-          autoFocus
-          disabled={busy}
-          onChange={(e) => form.patch({ name: e.target.value })}
-        />
-        {/* A Project is not inside a Project: the one this dialog was opened from lends its
-            default model to the proposal. A non-admin types only what follows "<username>-". */}
-        <SemanticIdField
-          projectId={currentProject?.projectId ?? null}
-          kind="project"
-          label={S.project.id}
-          hint={prefix ? S.project.idPrefixHint : S.project.idHint}
-          value={idInput}
-          source={name}
-          error={
-            refused ?? (idBroken ? (prefix ? S.project.idPrefixHint : S.project.idHint) : undefined)
-          }
-          disabled={busy}
-          {...(prefix ? { lockedPrefix: prefix } : {})}
-          onChange={(next) => {
-            form.patch({ idInput: next });
-            setRefused(undefined);
+      <DialogContent className="sm:max-w-md">
+        <DialogHeader>
+          <DialogTitle>{S.project.createTitle}</DialogTitle>
+        </DialogHeader>
+        <form
+          noValidate
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (form.dirty) void submit();
           }}
-        />
-      </div>
-    </Modal>
+        >
+          <FieldGroup className="gap-4">
+            {/* The name comes first and the id is derived from it: an id is the harder half to
+                invent, and naming the thing is where anyone starts anyway. */}
+            <Field>
+              <FieldLabel htmlFor={nameId}>{S.project.displayName}</FieldLabel>
+              <Input
+                id={nameId}
+                aria-describedby={`${nameId}-hint`}
+                value={name}
+                autoFocus
+                disabled={busy}
+                onChange={(e) => form.patch({ name: e.target.value })}
+              />
+              <FieldDescription id={`${nameId}-hint`}>{S.project.displayNameHint}</FieldDescription>
+            </Field>
+            {/* A Project is not inside a Project: the one this dialog was opened from lends its
+                default model to the proposal. A non-admin types only what follows "<username>-". */}
+            <SemanticIdField
+              projectId={currentProject?.projectId ?? null}
+              kind="project"
+              label={S.project.id}
+              hint={prefix ? S.project.idPrefixHint : S.project.idHint}
+              value={idInput}
+              source={name}
+              error={
+                refused ??
+                (idBroken ? (prefix ? S.project.idPrefixHint : S.project.idHint) : undefined)
+              }
+              disabled={busy}
+              {...(prefix ? { lockedPrefix: prefix } : {})}
+              onChange={(next) => {
+                form.patch({ idInput: next });
+                setRefused(undefined);
+              }}
+            />
+          </FieldGroup>
+          <DialogFooter className="mt-6">
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              disabled={busy}
+              onClick={requestClose}
+            >
+              {S.common.cancel}
+            </Button>
+            <Button type="submit" size="sm" disabled={!form.dirty || !valid || busy}>
+              {busy && <Spinner />}
+              {S.common.create}
+            </Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
   );
 }
