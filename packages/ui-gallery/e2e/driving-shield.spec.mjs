@@ -16,6 +16,12 @@ const atRest = (page) => page.locator('[data-testid="driving-shield"]:not([data-
 const noticeOf = (shield) => shield.locator('[data-testid="driving-shield-notice"]');
 const opacity = (locator) => locator.evaluate((el) => Number(getComputedStyle(el).opacity));
 
+/** The shield's box once it is on screen: the mouse moves by viewport coordinates. */
+async function boxOf(shield) {
+  await shield.scrollIntoViewIfNeeded();
+  return shield.boundingBox();
+}
+
 test.beforeEach(async ({ page }) => {
   await page.goto("/lib.html?topic=driving&theme=github&mode=light&lang=en");
   await expect(atRest(page)).toBeAttached();
@@ -27,7 +33,7 @@ test("shows the notice while the pointer is over the page, and not otherwise", a
   await page.mouse.move(0, 0);
   await expect.poll(() => opacity(notice)).toBe(0);
 
-  const box = await shield.boundingBox();
+  const box = await boxOf(shield);
   await page.mouse.move(box.x + box.width / 2, box.y + box.height - 20);
   await expect.poll(() => opacity(notice)).toBe(1);
   await expect(notice.getByRole("button", { name: "Take control" })).toBeVisible();
@@ -39,7 +45,7 @@ test("shows the notice while the pointer is over the page, and not otherwise", a
 
 test("brings the notice in again on a press on the page", async ({ page }) => {
   const shield = atRest(page);
-  const box = await shield.boundingBox();
+  const box = await boxOf(shield);
   await page.mouse.click(box.x + box.width / 2, box.y + box.height - 20);
   await expect(noticeOf(shield)).toHaveAttribute("data-presses", "1");
 });

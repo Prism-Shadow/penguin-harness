@@ -80,7 +80,7 @@ export function DrivingBoard() {
     />
   );
   return (
-    <>
+    <div className="gf-board">
       <BoardGroup title={t.cursor} aside={t.cursorHint}>
         <div className="grid gap-4 sm:grid-cols-2">
           <SamplePage caption={t.resting}>
@@ -109,6 +109,6 @@ export function DrivingBoard() {
           </SamplePage>
         </div>
       </BoardGroup>
-    </>
+    </div>
   );
 }
