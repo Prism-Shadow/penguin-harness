@@ -2,7 +2,7 @@
 /**
  * Builds assets/logo/ from the product icon and the site header's lockup.
  *
- *   node assets/scripts/build.mjs --font <path to Inter-SemiBold.ttf>
+ *   node assets/scripts/build.mjs --font <path to Sora-SemiBold.ttf>
  *
  * The icon is packages/landing/public/penguin-logo.svg, copied byte for byte, and every lockup
  * embeds it with its colours unchanged. On light backgrounds the icon's white tile (#fefefe) is
@@ -10,12 +10,14 @@
  * penguin's dark body needs it. Only the name's ink differs per background. The
  * lockup is laid out the way the public site's header lays out its brand link (see
  * packages/ui/src/components/site/site-header.tsx and .site-ui-brand in packages/ui/src/site.css):
- * a 28 px icon, an 8 px gap, then the name at 15 px, weight 600, letter-spacing -0.025em. Headless
- * Chromium sets the name in the given font so the glyph positions (advances, kerning, tracking) and
- * the baseline are the browser's own; the glyph outlines are then read from the font file and
- * written as one <path>, so no SVG depends on a font. Every SVG is rasterised to transparent PNGs
- * at a few sizes by the same Chromium, with the edge colour bled under their transparent pixels
- * (png-alpha-bleed.mjs), plus the README's preview images in assets/previews/.
+ * a 28 px icon, an 8 px gap, then the name at 15 px, weight 600, letter-spacing -0.02em. The name
+ * is set in Sora SemiBold, a static weight-600 instance of Sora's variable font (assets/README.md
+ * says where it comes from and how to make it). Headless Chromium sets the name in that font so
+ * the glyph positions (advances, kerning, tracking) and the baseline are the browser's own; the
+ * glyph outlines are then read from the font file and written as one <path>, so no SVG depends on
+ * a font. Every SVG is rasterised to transparent PNGs at a few sizes by the same Chromium, with the
+ * edge colour bled under their transparent pixels (png-alpha-bleed.mjs), plus the README's preview
+ * images in assets/previews/.
  *
  * Playwright comes from packages/web's devDependencies; run `pnpm install` first.
  */
@@ -31,7 +33,7 @@ const out = join(kit, "logo");
 const ICON_SOURCE = join(repo, "packages/landing/public/penguin-logo.svg");
 
 // The site header's brand link, in CSS pixels, drawn here at SCALE times that size.
-const HEADER = { icon: 28, gap: 8, fontSize: 15, weight: 600, tracking: -0.025, lineHeight: 1.5 };
+const HEADER = { icon: 28, gap: 8, fontSize: 15, weight: 600, tracking: -0.02, lineHeight: 1.5 };
 const SCALE = 10;
 
 const INK = {
@@ -57,7 +59,7 @@ const PREVIEWS = [
 function parseArgs(argv) {
   const at = argv.indexOf("--font");
   if (at < 0 || !argv[at + 1]) {
-    console.error("usage: node assets/scripts/build.mjs --font <Inter-SemiBold.ttf>");
+    console.error("usage: node assets/scripts/build.mjs --font <Sora-SemiBold.ttf>");
     process.exit(2);
   }
   return { font: resolve(argv[at + 1]) };

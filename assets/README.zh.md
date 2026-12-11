@@ -30,12 +30,13 @@ PenguinHarness 官方标志文件。组合标志与 [penguin.ooo](https://pengui
 - **图标颜色永远不变。** 所有文件中企鹅与弧线都保持原有颜色；唯一的差别是白色底板（浅色背景版不带）和名称颜色（浅色背景用海军蓝，深色背景用近白色）。
 - 介质支持时一律用 **SVG**，否则用 PNG。SVG 中没有文字、不依赖字体：名称已转为轮廓路径。
 - **留白：** 组合标志或图标四周至少留出图标高度的四分之一。
-- **最小尺寸：** 组合标志在屏幕上不低于 20 px 高（约 107 px 宽），印刷不低于 5 mm 高；图标不低于 16 px。
+- **最小尺寸：** 组合标志在屏幕上不低于 20 px 高（约 112 px 宽），印刷不低于 5 mm 高；图标不低于 16 px。
 
 ## 颜色
 
 | 颜色 | 色值 | 位置 |
 | --- | --- | --- |
+| 企鹅海军蓝 | `#0b2963` | `logo-on-light` 中的名称；弧线渐变的深色端 |
 | 企鹅蓝 | `#015dfc` | 弧线，及其渐变的终点色 |
 | 企鹅墨 | `#111b2a` → `#091423` | 企鹅身体（渐变） |
 | 底板 | `#fefefe` | 图标的圆角底板，用于深色背景版与应用图标 |
@@ -49,14 +50,23 @@ PenguinHarness 官方标志文件。组合标志与 [penguin.ooo](https://pengui
 
 ## 字体
 
-名称使用 **Inter SemiBold**（字重 600，版本 4.001），作者 Rasmus Andersson，以 [SIL Open Font License 1.1](https://github.com/rsms/inter/blob/master/LICENSE.txt) 授权，该许可允许在标志等作品中把字形转为轮廓。字距为 −0.025 em；名称字号为图标高度的 15/28，两者间距为 8/28，即网站页头的比例（图标 28 px、间距 8 px、名称 15 px）。网站本身用读者系统的界面字体显示名称；Inter 是本素材包为其固定下来的开源字体。
+名称使用 **Sora SemiBold**（字重 600，版本 2.000），作者 Sora Project Authors，以 [SIL Open Font License 1.1](https://github.com/google/fonts/blob/a926665019d3f7f25c8b1212cecbfa871e70de82/ofl/sora/OFL.txt) 授权，该许可允许在标志等作品中把字形转为轮廓。字距为 −0.02 em；名称字号为图标高度的 15/28，两者间距为 8/28，即网站页头的比例（图标 28 px、间距 8 px、名称 15 px）。
+
+Sora 以可变字体发布；本素材包使用其字重 600 的静态实例：
+
+- **来源：** google/fonts 仓库提交 `a926665019d3f7f25c8b1212cecbfa871e70de82` 中的 [`ofl/sora/Sora[wght].ttf`](https://github.com/google/fonts/blob/a926665019d3f7f25c8b1212cecbfa871e70de82/ofl/sora/Sora%5Bwght%5D.ttf)，sha256 为 `84ff7096ae3ec6c8be47d906d1a0ba4de7f2ce78c615275c77301964a316e16c`。
+- **实例化：** 用 fontTools 4.69.1 执行 `SOURCE_DATE_EPOCH=1777024232 fonttools varLib.instancer "Sora[wght].ttf" wght=600 --update-name-table -o Sora-SemiBold.ttf`。该时间戳取自上述提交的日期，因此文件的时间戳乃至每个字节都可复现。
+- **结果：** `Sora-SemiBold.ttf`，sha256 为 `6db0c33e51bf3d1e8281fcf44bdff3d449aa36e1047cdf8fdc1e66d07ac04462`。
 
 ## 重新生成
 
-[`scripts/build.mjs`](scripts/build.mjs) 以产品图标（`packages/landing/public/penguin-logo.svg`）和一个 Inter SemiBold TrueType 文件为输入，用仓库开发依赖中已有的 Playwright Chromium 重新生成 `logo/` 与 `previews/` 下的全部文件：
+[`scripts/build.mjs`](scripts/build.mjs) 以产品图标（`packages/landing/public/penguin-logo.svg`）和上述 Sora SemiBold 实例为输入，用仓库开发依赖中已有的 Playwright Chromium 重新生成 `logo/` 与 `previews/` 下的全部文件：
 
 ```sh
+python3 -m venv /tmp/sora && /tmp/sora/bin/pip install fonttools==4.69.1
+curl -fL -o "/tmp/sora/Sora[wght].ttf" "https://raw.githubusercontent.com/google/fonts/a926665019d3f7f25c8b1212cecbfa871e70de82/ofl/sora/Sora%5Bwght%5D.ttf"
+SOURCE_DATE_EPOCH=1777024232 /tmp/sora/bin/fonttools varLib.instancer "/tmp/sora/Sora[wght].ttf" wght=600 --update-name-table -o /tmp/sora/Sora-SemiBold.ttf
 pnpm install
 pnpm --filter @prismshadow/penguin-web exec playwright install chromium
-node assets/scripts/build.mjs --font path/to/Inter-SemiBold.ttf
+node assets/scripts/build.mjs --font /tmp/sora/Sora-SemiBold.ttf
 ```
