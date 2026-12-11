@@ -113,15 +113,16 @@ export function AdminUsersSection() {
             <TableRow>
               <TableHead>{S.common.username}</TableHead>
               <TableHead>{S.common.role}</TableHead>
-              <TableHead>{S.common.created}</TableHead>
+              {/* At phone width the date gives way, so the row's actions stay on screen. */}
+              <TableHead className="hidden sm:table-cell">{S.common.created}</TableHead>
               <TableHead className="text-right">{S.common.actions}</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
             {users.map((u) => (
               <TableRow key={u.userId}>
-                <TableCell className="font-medium">
-                  <span className="inline-flex items-center gap-2">
+                <TableCell className="font-medium whitespace-normal">
+                  <span className="inline-flex flex-wrap items-center gap-x-2 gap-y-1">
                     {u.userId}
                     {u.passwordIsInitial && (
                       <Badge variant="outline">{S.admin.initialPasswordFlag}</Badge>
@@ -139,11 +140,11 @@ export function AdminUsersSection() {
                     {u.isAdmin ? S.admin.roleAdmin : S.admin.roleUser}
                   </Badge>
                 </TableCell>
-                <TableCell className="text-muted-foreground tabular-nums">
+                <TableCell className="hidden text-muted-foreground tabular-nums sm:table-cell">
                   {formatDateTime(u.createdAt)}
                 </TableCell>
-                <TableCell className="text-right">
-                  <div className="inline-flex gap-1">
+                <TableCell className="text-right whitespace-normal">
+                  <div className="flex flex-wrap justify-end gap-1">
                     <Button size="sm" variant="ghost" onClick={() => setResetting(u)}>
                       {S.admin.resetPassword}
                     </Button>
