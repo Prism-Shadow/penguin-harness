@@ -1,6 +1,5 @@
 /**
- * A directory read in the shared read-only file browser (the UI package's `FileBrowser`, the one
- * the plugin detail draws): listed one level at a time through the Files panel's routes as its
+ * A directory read in the read-only file browser (files/file-browser.tsx, on the kit): listed one level at a time through the Files panel's routes as its
  * folders are opened, a file previewed on the right with a Download link. Nothing here writes.
  *
  * - On arrival the root is listed, and the first of the caller's `lead` names found there opens
@@ -21,12 +20,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { ReactElement, ReactNode } from "react";
 import type { WorkspaceFileEntry } from "@prismshadow/penguin-library-workspace/types";
-import {
-  CoveredPane,
-  FileBrowser,
-  type FileBrowserPreview,
-  type TreeToggle,
-} from "@prismshadow/penguin-ui";
 import { MachineCover, useMachineReach } from "@prismshadow/penguin-library-session/web";
 import {
   filesApi,
@@ -48,6 +41,9 @@ import {
 } from "@prismshadow/penguin-web/internal";
 import type { FilesScope, Listings, TreeRow } from "@prismshadow/penguin-web/internal";
 
+import { CoveredPane } from "./files/covers";
+import { FileBrowser, type FileBrowserPreview } from "./files/file-browser";
+
 export interface DirBrowserProps {
   /** The directory, as the Files panel addresses one. */
   scope: FilesScope;
@@ -61,7 +57,6 @@ export interface DirBrowserProps {
   stripFrontmatter?: boolean;
 }
 
-/** A directory read in the shared read-only FileBrowser: listed one level at a time through the Files panel's routes, a file previewed on the right. Nothing here writes. */
 /** The directory on screen, kept out of every report the browser offers (`<workspace>`). */
 function privacyOf(scope: FilesScope): { privatePaths: readonly string[] } {
   return { privatePaths: scope.kind === "workspace" ? [scope.workspace] : [] };
@@ -101,8 +96,6 @@ function DirBrowserBody({
   const [expanded, setExpanded] = useState<ReadonlySet<string>>(() => new Set());
   const [loadingDirs, setLoadingDirs] = useState<ReadonlySet<string>>(() => new Set());
   const [listError, setListError] = useState<ReactNode>(null);
-  /** The directory whose subtree the tree should animate — the one just clicked. */
-  const [toggled, setToggled] = useState<TreeToggle | null>(null);
   const [preview, setPreview] = useState<FileBrowserPreview | null>(null);
   /** Answers to superseded preview requests are dropped rather than painted over the new one. */
   const previewRequest = useRef(0);
@@ -221,8 +214,6 @@ function DirBrowserBody({
   const toggleDir = (dir: string): void => {
     const open = !expanded.has(dir);
     setExpanded((s) => withExpanded(s, dir, open));
-    // The serial makes toggling the same directory again a new event for the tree to animate.
-    setToggled((last) => ({ dir, open, serial: (last?.serial ?? 0) + 1 }));
     if (open && !listings.has(dir)) void loadDir(dir);
   };
 
@@ -252,7 +243,7 @@ function DirBrowserBody({
 
   const rowTrailing = (row: TreeRow): ReactNode =>
     row.kind !== "file" ? null : (
-      <span className="shrink-0 font-mono text-xs text-fg-subtle">
+      <span className="shrink-0 font-mono text-xs text-muted-foreground">
         {formatBytes(row.sizeBytes)}
       </span>
     );
@@ -270,7 +261,6 @@ function DirBrowserBody({
         treeLabel={S.files.treeLabel}
         selectedPath={preview?.path ?? null}
         loadingDirs={loadingDirs}
-        toggled={toggled}
         rowTrailing={rowTrailing}
         treeLoading={listings.size === 0 && listError === null}
         treeError={listError}
