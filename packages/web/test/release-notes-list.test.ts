@@ -13,7 +13,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createElement, isValidElement, type ReactElement, type ReactNode } from "react";
 
 import { renderToStaticMarkup } from "react-dom/server";
-import { FoldToggle } from "../src/components/account/fold-toggle";
+import { Fold, FoldContent } from "@prismshadow/penguin-kit";
 import { ReleaseNotesList } from "../src/components/account/release-notes-list";
 import type { ReleaseNote } from "../src/lib/release-notes";
 import { S, setActiveStrings, zh } from "../src/lib/strings";
@@ -78,15 +78,20 @@ describe("release notes in the App info dialog", () => {
 
   it("activating the fold opens it, and the open list shows the earlier versions", () => {
     const onToggle = vi.fn();
-    // The fold is the dialog's disclosure toggle (fold-toggle.tsx: aria-expanded, aria-controls).
-    const fold = elements(ReleaseNotesList(props({ onToggle }))).find(
-      (el) => el.type === FoldToggle,
-    ) as ReactElement<{ onToggle: () => void; expanded: boolean; panelId: string }>;
+    // The fold is the kit's Fold (aria-expanded, aria-controls on its trigger), its panel the
+    // list that carries the id.
+    const tree = elements(ReleaseNotesList(props({ onToggle })));
+    const fold = tree.find((el) => el.type === Fold) as ReactElement<{
+      open: boolean;
+      onOpenChange: (open: boolean) => void;
+    }>;
+    const content = tree.find((el) => el.type === FoldContent) as ReactElement<{ id: string }>;
 
-    expect(fold.props.expanded).toBe(false);
-    expect(fold.props.panelId).toBe("earlier-versions");
-    fold.props.onToggle();
+    expect(fold.props.open).toBe(false);
+    expect(content.props.id).toBe("earlier-versions");
+    fold.props.onOpenChange(true);
     expect(onToggle).toHaveBeenCalledTimes(1);
+    expect(render()).toContain('data-slot="fold-trigger"');
 
     const open = panel(render({ expanded: true }));
     expect(open).toContain("en line of 0.2.11");
