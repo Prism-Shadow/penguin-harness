@@ -35,6 +35,11 @@ import {
   EmptyHeader,
   EmptyMedia,
   EmptyTitle,
+  EntityCard,
+  EntityCardContent,
+  EntityCardDescription,
+  EntityCardTitle,
+  InfoPopover,
   PageHeader,
   PageHeaderActions,
   PageHeaderContent,
@@ -55,7 +60,6 @@ import { useCompany } from "./company-state";
 import { CreateOrganizationDialog, useOrganizationCreated } from "./org-dialogs";
 import { ORG_EXAMPLES } from "./org-examples";
 import { TicketDialogHost } from "./ticket-dialog";
-import { InfoHint } from "./shared";
 
 /** How wide a page's column grows: a dashboard column, or the whole width for a board. */
 type PageWidth = "xl" | "full";
@@ -173,39 +177,43 @@ function OrgEmptyLanding() {
   }, [available, setWorkMode]);
   return (
     <OrgCenteredFrame>
-      <div className="mx-auto max-w-2xl py-8 text-center md:py-14">
-        <span className="mx-auto flex size-12 items-center justify-center rounded-full bg-muted text-muted-foreground">
-          <Building2Icon className="size-6" aria-hidden />
-        </span>
-        <h1 className="mt-4 text-3xl font-semibold tracking-tight break-keep wrap-break-word">
-          {S.company.landingTitle}
-        </h1>
-        <p className="mx-auto mt-2 max-w-xl text-sm text-pretty text-muted-foreground">
-          {S.company.landingBody}
-        </p>
-        <div className="mt-6">
+      <Empty className="mx-auto max-w-2xl">
+        <EmptyHeader>
+          <EmptyMedia variant="icon">
+            <Building2Icon />
+          </EmptyMedia>
+          <EmptyTitle role="heading" aria-level={1}>{S.company.landingTitle}</EmptyTitle>
+          <EmptyDescription>{S.company.landingBody}</EmptyDescription>
+        </EmptyHeader>
+        <EmptyContent className="max-w-2xl">
           <Button onClick={() => openCreate(null)}>{S.company.createOrg}</Button>
-        </div>
-        <ul className="mx-auto mt-10 grid max-w-2xl grid-cols-1 gap-3 text-start sm:grid-cols-2">
-          {ORG_EXAMPLES.map((example) => {
-            const copy = S.company.missionExamples[example.id];
-            return (
-              <li key={example.id} className="min-w-0">
-                <button
-                  type="button"
-                  onClick={() => openCreate({ name: copy.name, mission: copy.mission })}
-                  className="flex h-full w-full flex-col rounded-xl p-4 text-start ring-1 ring-foreground/10 transition-colors outline-none hover:bg-muted/50 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
-                >
-                  <span className="block text-sm font-medium">{copy.name}</span>
-                  <span className="mt-1 block text-xs leading-relaxed text-pretty text-muted-foreground">
-                    {copy.summary}
-                  </span>
-                </button>
-              </li>
-            );
-          })}
-        </ul>
-      </div>
+          <ul className="mt-6 grid w-full grid-cols-1 gap-3 text-start sm:grid-cols-2">
+            {ORG_EXAMPLES.map((example) => {
+              const copy = S.company.missionExamples[example.id];
+              return (
+                <li key={example.id} className="flex min-w-0">
+                  <EntityCard className="w-full">
+                    <EntityCardContent>
+                      <EntityCardTitle
+                        render={
+                          // kit-native: EntityCardTitle renders as the card's own button, the kit's documented composition
+                          <button
+                            type="button"
+                            onClick={() => openCreate({ name: copy.name, mission: copy.mission })}
+                          />
+                        }
+                      >
+                        {copy.name}
+                      </EntityCardTitle>
+                      <EntityCardDescription>{copy.summary}</EntityCardDescription>
+                    </EntityCardContent>
+                  </EntityCard>
+                </li>
+              );
+            })}
+          </ul>
+        </EmptyContent>
+      </Empty>
       <CreateOrganizationDialog
         open={createOpen}
         {...(picked !== null ? { initial: picked } : {})}
@@ -333,7 +341,7 @@ export function OrgPage({
         <PageHeaderContent>
           <PageHeaderTitle className="gap-1.5 text-xl">
             {title}
-            {info !== undefined && <InfoHint label={title}>{info}</InfoHint>}
+            {info !== undefined && <InfoPopover subject={title}>{info}</InfoPopover>}
           </PageHeaderTitle>
         </PageHeaderContent>
         {actions !== undefined && <PageHeaderActions className="gap-2">{actions}</PageHeaderActions>}

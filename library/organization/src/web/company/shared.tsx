@@ -22,10 +22,9 @@ import {
   FieldError,
   FieldLabel,
   Input,
-  Popover,
-  PopoverContent,
-  PopoverTrigger,
+  InfoPopover,
   Progress,
+  StatusDot,
   Tooltip,
   TooltipContent,
   TooltipTrigger,
@@ -34,7 +33,6 @@ import {
 import {
   ArrowUpRightIcon,
   CircleAlertIcon,
-  CircleHelpIcon,
   HashIcon,
   UsersIcon,
   type LucideIcon,
@@ -113,8 +111,8 @@ export function Hint({
 }
 
 /**
- * The circled "?" beside a title or a total: hovering opens what it discloses, a click pins it.
- * `label` names what it is about ("More info: <label>").
+ * The circled "?" beside a title or a total: the kit's InfoPopover, named after what it is about
+ * ("More info: <label>").
  */
 export function InfoHint({
   label,
@@ -126,27 +124,9 @@ export function InfoHint({
   className?: string;
 }) {
   return (
-    // p4: InfoPopover
-    <Popover>
-      <PopoverTrigger
-        openOnHover
-        delay={150}
-        render={
-          <Button
-            variant="ghost"
-            size="icon-xs"
-            aria-label={S.common.moreInfoAbout(label)}
-            className={cn(
-              "size-4 shrink-0 rounded-full text-muted-foreground hover:text-foreground",
-              className,
-            )}
-          />
-        }
-      >
-        <CircleHelpIcon className="size-3.5" />
-      </PopoverTrigger>
-      <PopoverContent className="w-auto max-w-80 text-xs leading-relaxed">{children}</PopoverContent>
-    </Popover>
+    <InfoPopover subject={label} {...(className !== undefined ? { className } : {})}>
+      {children}
+    </InfoPopover>
   );
 }
 
@@ -237,10 +217,10 @@ const ORG_STATUS_BADGE: Record<OrgStatusKind, BadgeVariant> = {
   paused: "warning",
   active: "secondary",
 };
-const ORG_STATUS_DOT: Record<OrgStatusKind, string> = {
-  invalid: "bg-destructive",
-  paused: "bg-warning",
-  active: "bg-muted-foreground/50",
+const ORG_STATUS_DOT: Record<OrgStatusKind, "error" | "warning" | "idle"> = {
+  invalid: "error",
+  paused: "warning",
+  active: "idle",
 };
 
 /** An organization's headline state as a badge: invalid outranks paused, paused outranks active. The reason rides in the tooltip when the configuration is invalid. */
@@ -256,10 +236,7 @@ export function OrgStatusDot({ org }: { org: { status: OrgStatus; invalid?: stri
   const label = orgStatusLabel(kind);
   return (
     <Hint label={label}>
-      <span className="inline-flex shrink-0 items-center">
-        <span className={cn("block size-1.5 rounded-full", ORG_STATUS_DOT[kind])} />
-        <span className="sr-only">{label}</span>
-      </span>
+      <StatusDot status={ORG_STATUS_DOT[kind]} aria-label={label} />
     </Hint>
   );
 }
@@ -447,9 +424,8 @@ export function StoredUsdNote({ usd, currency }: { usd: number | null; currency:
 }
 
 /**
- * A field's title with its "?" beside it, for a control that has no info slot of its own (a
- * Select, a picker, the budget box). The "?" is a button, so it sits beside the label rather
- * than inside it. Pass `htmlFor` when the control has an id. `required` draws the mark only.
+ * A field's title with its "?" after it: the kit's FieldLabel `info`, which keeps the "?" outside
+ * the `<label>`. `required` draws the mark only.
  */
 export function InfoFieldLabel({
   label,
@@ -463,17 +439,14 @@ export function InfoFieldLabel({
   htmlFor?: string;
 }) {
   return (
-    <span className="flex items-center gap-1">
-      <FieldLabel {...(htmlFor !== undefined ? { htmlFor } : {})}>
-        {label}
-        {required && (
-          <span aria-hidden className="text-destructive">
-            *
-          </span>
-        )}
-      </FieldLabel>
-      <InfoHint label={label}>{info}</InfoHint>
-    </span>
+    <FieldLabel {...(htmlFor !== undefined ? { htmlFor } : {})} info={info} infoSubject={label}>
+      {label}
+      {required && (
+        <span aria-hidden className="text-destructive">
+          *
+        </span>
+      )}
+    </FieldLabel>
   );
 }
 

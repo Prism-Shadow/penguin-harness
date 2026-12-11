@@ -37,6 +37,9 @@
 import { useState, type ReactNode } from "react";
 import { useNavigate } from "react-router";
 import {
+  Alert,
+  AlertAction,
+  AlertDescription,
   Button,
   Collapsible,
   CollapsibleContent,
@@ -50,7 +53,9 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
   SidebarGroup,
+  SidebarGroupAction,
   SidebarGroupContent,
+  SidebarGroupLabel,
   SidebarMenu,
   SidebarMenuAction,
   SidebarMenuButton,
@@ -64,7 +69,7 @@ import {
   toast,
 } from "@prismshadow/penguin-kit";
 import {
-  ChevronRightIcon,
+  ChevronDownIcon,
   CircleAlertIcon,
   CopyIcon,
   MoreHorizontalIcon,
@@ -399,7 +404,10 @@ function TempRow({
   );
 }
 
-/** A folding group of the company sidebar: its label with its count, the fold, and an optional action at its end. */
+/**
+ * A folding group of the company sidebar: the kit's collapsible SidebarGroup, its label the
+ * trigger, with an optional group action beside it.
+ */
 function FoldGroup({
   label,
   open,
@@ -414,26 +422,20 @@ function FoldGroup({
   children: ReactNode;
 }) {
   return (
-    <Collapsible open={open} onOpenChange={onOpenChange}>
-      <div className="mt-1.5 flex h-7 items-center gap-1">
-        <CollapsibleTrigger
-          render={
-            <button
-              type="button"
-              className="flex h-7 min-w-0 flex-1 items-center gap-1 rounded-md px-2 text-xs font-medium text-muted-foreground outline-none hover:bg-sidebar-accent hover:text-sidebar-accent-foreground focus-visible:ring-2 focus-visible:ring-ring"
-            />
-          }
-        >
+    <Collapsible open={open} onOpenChange={onOpenChange} className="group/collapsible">
+      <SidebarGroup>
+        <SidebarGroupLabel render={<CollapsibleTrigger />}>
+          {label}
           <SidebarGlyph
-            icon={ChevronRightIcon}
-            box={14}
-            className={`motion-chevron ${open ? "rotate-90" : ""}`}
+            icon={ChevronDownIcon}
+            className="ml-auto motion-chevron group-data-open/collapsible:rotate-180"
           />
-          <span className="min-w-0 truncate">{label}</span>
-        </CollapsibleTrigger>
+        </SidebarGroupLabel>
         {action}
-      </div>
-      <CollapsibleContent>{children}</CollapsibleContent>
+        <CollapsibleContent>
+          <SidebarGroupContent>{children}</SidebarGroupContent>
+        </CollapsibleContent>
+      </SidebarGroup>
     </Collapsible>
   );
 }
@@ -516,8 +518,7 @@ export function OrgSessionGroups({
   const loading = company.orgChart === null && orgSessions === undefined && !chartFailed;
 
   return (
-    <SidebarGroup className="px-0 pt-0">
-      <SidebarGroupContent>
+    <>
         <FoldGroup
           label={S.company.sessionList.desks(desks.length)}
           open={desksOpen}
@@ -533,12 +534,15 @@ export function OrgSessionGroups({
               </SidebarMenuItem>
             </SidebarMenu>
           ) : chartFailed && desks.length === 0 ? (
-            <div role="alert" className="flex items-center justify-between gap-2 px-2 py-1">
-              <span className="min-w-0 text-xs text-destructive">{company.orgChartError}</span>
-              <Button size="xs" variant="outline" onClick={() => void company.reloadOrgChart()}>
-                {S.common.retry}
-              </Button>
-            </div>
+            <Alert variant="destructive">
+              <CircleAlertIcon />
+              <AlertDescription>{company.orgChartError}</AlertDescription>
+              <AlertAction>
+                <Button size="xs" variant="outline" onClick={() => void company.reloadOrgChart()}>
+                  {S.common.retry}
+                </Button>
+              </AlertAction>
+            </Alert>
           ) : desks.length === 0 ? (
             <p className="px-2 py-1 text-xs text-muted-foreground">
               {S.company.sessionList.noEmployees}
@@ -566,14 +570,19 @@ export function OrgSessionGroups({
             // One click, no confirmation: nothing is lost, each session stays one click away in
             // its ticket. Nothing navigates, even when the session on screen was listed.
             action={
-              <Button
-                size="xs"
-                variant="ghost"
-                className="shrink-0 text-muted-foreground"
-                onClick={() => dismissAllTempSessions(user?.userId ?? null, projectId, orgId)}
-              >
-                {S.company.sessionList.closeAllTemporary}
-              </Button>
+              <Tooltip>
+                <TooltipTrigger
+                  render={
+                    <SidebarGroupAction
+                      aria-label={S.company.sessionList.closeAllTemporary}
+                      onClick={() => dismissAllTempSessions(user?.userId ?? null, projectId, orgId)}
+                    />
+                  }
+                >
+                  <SidebarGlyph icon={XIcon} />
+                </TooltipTrigger>
+                <TooltipContent side="right">{S.company.sessionList.closeAllTemporary}</TooltipContent>
+              </Tooltip>
             }
           >
             <SidebarMenu>
@@ -590,7 +599,6 @@ export function OrgSessionGroups({
             </SidebarMenu>
           </FoldGroup>
         )}
-      </SidebarGroupContent>
       {/* Messaging binding dialog (the row menu's "Messaging binding…"): the row's indicator
           follows the dialog's own enable/disable outcome, written into the company store's
           copy of the sessions route. */}
@@ -605,7 +613,7 @@ export function OrgSessionGroups({
           onChanged={company.setDeskMessagingChannel}
         />
       )}
-    </SidebarGroup>
+    </>
   );
 }
 

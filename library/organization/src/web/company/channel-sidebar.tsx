@@ -20,6 +20,9 @@ import { useState } from "react";
 import { NavLink, useMatch, useNavigate } from "react-router";
 import type { OrgChannelItem } from "@prismshadow/penguin-library-organization/types";
 import {
+  Alert,
+  AlertAction,
+  AlertDescription,
   Badge,
   Button,
   Collapsible,
@@ -31,6 +34,7 @@ import {
   SidebarGroupLabel,
   SidebarMenu,
   SidebarMenuAction,
+  SidebarMenuBadge,
   SidebarMenuButton,
   SidebarMenuItem,
   SidebarMenuSkeleton,
@@ -40,7 +44,8 @@ import {
   TooltipTrigger,
   toast,
 } from "@prismshadow/penguin-kit";
-import { ChevronRightIcon, HashIcon, PlusIcon, UsersIcon } from "kubai-icons-react/line";
+import { ChevronDownIcon, HashIcon, LogInIcon, PlusIcon, UsersIcon } from "kubai-icons-react/line";
+import { CircleAlertIcon } from "lucide-react";
 import type { KubaiIconComponent } from "kubai-icons-react";
 import { api, S, useAuth, orgChannelPath, toastApiError } from "@prismshadow/penguin-web/internal";
 
@@ -157,11 +162,6 @@ function ChannelRow({
           {S.company.channels.mentionChip}
         </Badge>
       )}
-      {unread && (
-        <span className="shrink-0 text-xs font-normal tabular-nums text-muted-foreground">
-          {channel.unread > 99 ? "99+" : channel.unread}
-        </span>
-      )}
     </>
   );
   return (
@@ -183,28 +183,28 @@ function ChannelRow({
           {content}
         </SidebarMenuButton>
       )}
+      {unread && join === undefined && (
+        <SidebarMenuBadge aria-hidden>{channel.unread > 99 ? "99+" : channel.unread}</SidebarMenuBadge>
+      )}
       {join !== undefined && (
         /* Shown on hover and on focus, so a keyboard reaches it; the row's label keeps its
            width at rest. */
-        <SidebarMenuAction
-          showOnHover
-          onClick={join}
-          className="w-auto rounded-md bg-sidebar-accent px-1.5 text-xs font-medium"
-        >
-          {S.company.channels.join}
-        </SidebarMenuAction>
+        <Tooltip>
+          <TooltipTrigger
+            render={
+              <SidebarMenuAction
+                showOnHover
+                onClick={join}
+                aria-label={`${S.company.channels.join} · ${label}`}
+              />
+            }
+          >
+            <SidebarGlyph icon={LogInIcon} />
+          </TooltipTrigger>
+          <TooltipContent side="right">{S.company.channels.join}</TooltipContent>
+        </Tooltip>
       )}
     </SidebarMenuItem>
-  );
-}
-
-/** A run's title inside the list (My channels / Other channels), with how many it holds. */
-function GroupTitle({ label, count }: { label: string; count: number }) {
-  return (
-    <li className="mt-1.5 flex h-7 items-center gap-1.5 px-2 text-xs font-medium text-muted-foreground first:mt-0.5">
-      <span className="min-w-0 truncate">{label}</span>
-      <span className="tabular-nums">{count}</span>
-    </li>
   );
 }
 
@@ -256,76 +256,77 @@ export function ChannelSidebar({
     />
   );
 
+  const loaded = channels !== null;
+  const nothing =
+    loaded &&
+    groups.allHands === null &&
+    groups.mine.length === 0 &&
+    groups.others.length === 0 &&
+    groups.archived.length === 0;
+
   return (
-    <SidebarGroup className="px-0">
-      <SidebarGroupLabel>{S.company.channels.listTitle}</SidebarGroupLabel>
-      <NewChannelButton projectId={projectId} orgId={orgId} {...(onNavigate ? { onNavigate } : {})} />
-      <SidebarGroupContent>
-        {channels === null ? (
-          company.channelsError !== null ? (
-            <div role="alert" className="flex items-center justify-between gap-2 px-2 py-1">
-              <span className="min-w-0 text-xs text-destructive">{company.channelsError}</span>
-              <Button size="xs" variant="outline" onClick={() => void company.reloadChannels()}>
-                {S.common.retry}
-              </Button>
-            </div>
+    <>
+      <SidebarGroup>
+        <SidebarGroupLabel>{S.company.channels.listTitle}</SidebarGroupLabel>
+        <NewChannelButton
+          projectId={projectId}
+          orgId={orgId}
+          {...(onNavigate ? { onNavigate } : {})}
+        />
+        <SidebarGroupContent>
+          {!loaded ? (
+            company.channelsError !== null ? (
+              <Alert variant="destructive">
+                <CircleAlertIcon />
+                <AlertDescription>{company.channelsError}</AlertDescription>
+                <AlertAction>
+                  <Button size="xs" variant="outline" onClick={() => void company.reloadChannels()}>
+                    {S.common.retry}
+                  </Button>
+                </AlertAction>
+              </Alert>
+            ) : (
+              <SidebarMenu aria-busy="true">
+                {[0, 1, 2].map((i) => (
+                  <SidebarMenuItem key={i}>
+                    <SidebarMenuSkeleton showIcon />
+                  </SidebarMenuItem>
+                ))}
+              </SidebarMenu>
+            )
+          ) : nothing ? (
+            <p className="px-2 text-xs text-muted-foreground">{S.company.channels.noChannels}</p>
           ) : (
-            <SidebarMenu aria-busy="true">
-              {[0, 1, 2].map((i) => (
-                <SidebarMenuItem key={i}>
-                  <SidebarMenuSkeleton showIcon />
-                </SidebarMenuItem>
-              ))}
-            </SidebarMenu>
-          )
-        ) : (
-          <>
             <SidebarMenu>
               {groups.allHands !== null && row(groups.allHands)}
-              {groups.mine.length > 0 && (
-                <GroupTitle label={S.company.channels.mine} count={groups.mine.length} />
-              )}
               {groups.mine.map((c) => row(c))}
-              {groups.others.length > 0 && (
-                <GroupTitle label={S.company.channels.others} count={groups.others.length} />
-              )}
-              {groups.others.map((c) => row(c, true))}
             </SidebarMenu>
-            {groups.archived.length > 0 && (
-              <Collapsible open={archivedOpen} onOpenChange={setArchivedOpen}>
-                <CollapsibleTrigger
-                  render={
-                    <button
-                      type="button"
-                      className="mt-1.5 flex h-7 w-full items-center gap-1 rounded-md px-2 text-xs font-medium text-muted-foreground outline-none hover:bg-sidebar-accent hover:text-sidebar-accent-foreground focus-visible:ring-2 focus-visible:ring-ring"
-                    />
-                  }
-                >
-                  <SidebarGlyph
-                    icon={ChevronRightIcon}
-                    box={14}
-                    className={`motion-chevron ${archivedOpen ? "rotate-90" : ""}`}
-                  />
-                  <span className="min-w-0 truncate">
-                    {`${S.company.channels.archivedGroup} (${groups.archived.length})`}
-                  </span>
-                </CollapsibleTrigger>
-                <CollapsibleContent>
-                  <SidebarMenu>{groups.archived.map((c) => row(c))}</SidebarMenu>
-                </CollapsibleContent>
-              </Collapsible>
-            )}
-            {groups.allHands === null &&
-              groups.mine.length === 0 &&
-              groups.others.length === 0 &&
-              groups.archived.length === 0 && (
-                <p className="px-2 pt-2 text-xs text-muted-foreground">
-                  {S.company.channels.noChannels}
-                </p>
-              )}
-          </>
-        )}
-      </SidebarGroupContent>
+          )}
+        </SidebarGroupContent>
+      </SidebarGroup>
+      {groups.others.length > 0 && (
+        <SidebarGroup>
+          <SidebarGroupLabel>{`${S.company.channels.others} (${groups.others.length})`}</SidebarGroupLabel>
+          <SidebarGroupContent>
+            <SidebarMenu>{groups.others.map((c) => row(c, true))}</SidebarMenu>
+          </SidebarGroupContent>
+        </SidebarGroup>
+      )}
+      {groups.archived.length > 0 && (
+        <Collapsible open={archivedOpen} onOpenChange={setArchivedOpen} className="group/collapsible">
+          <SidebarGroup>
+            <SidebarGroupLabel render={<CollapsibleTrigger />}>
+              {`${S.company.channels.archivedGroup} (${groups.archived.length})`}
+              <SidebarGlyph icon={ChevronDownIcon} className="ml-auto motion-chevron group-data-open/collapsible:rotate-180" />
+            </SidebarGroupLabel>
+            <CollapsibleContent>
+              <SidebarGroupContent>
+                <SidebarMenu>{groups.archived.map((c) => row(c))}</SidebarMenu>
+              </SidebarGroupContent>
+            </CollapsibleContent>
+          </SidebarGroup>
+        </Collapsible>
+      )}
       <JoinChannelConfirm
         open={pendingJoin !== null}
         busy={joining !== null}
@@ -334,7 +335,7 @@ export function ChannelSidebar({
           if (pendingJoin !== null) void join(pendingJoin);
         }}
       />
-    </SidebarGroup>
+    </>
   );
 }
 
