@@ -166,7 +166,7 @@ async function realPathOrResolve(dir: string): Promise<string> {
 
 async function canonicalWorkspacePath(workspaceDir: string): Promise<string> {
   const realPath = await realPathOrResolve(workspaceDir);
-  for (let cur = realPath; ; ) {
+  for (let cur = realPath; ;) {
     const stat = await fs.lstat(path.join(cur, ".git")).catch(() => null);
     if (stat?.isDirectory()) return realPath;
     if (stat?.isFile()) {
@@ -174,8 +174,9 @@ async function canonicalWorkspacePath(workspaceDir: string): Promise<string> {
       const match = /^gitdir:\s*(.+)$/m.exec(raw);
       if (!match) return realPath;
       const gitDir = path.resolve(cur, match[1]!.trim());
-      const commondir = (await fs.readFile(path.join(gitDir, "commondir"), "utf8").catch(() => ""))
-        .trim();
+      const commondir = (
+        await fs.readFile(path.join(gitDir, "commondir"), "utf8").catch(() => "")
+      ).trim();
       const commonGitDir = commondir
         ? path.resolve(gitDir, commondir)
         : path.basename(path.dirname(gitDir)) === "worktrees"

@@ -37,7 +37,9 @@ export function filterSessionScopes(
   const matched = normWs
     ? scopes.find(
         (s) =>
-          s.kind === "workspace" && s.workspacePath !== undefined && norm(s.workspacePath) === normWs,
+          s.kind === "workspace" &&
+          s.workspacePath !== undefined &&
+          norm(s.workspacePath) === normWs,
       )
     : undefined;
   return scopes.filter((s) => {
