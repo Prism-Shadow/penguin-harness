@@ -37,6 +37,7 @@ export type {
   ProjectModelRequest,
   ProjectModelRequestEnd,
   ProjectModelRequestOptions,
+  ProjectModelUsage,
 } from "./project-model-request.js";
 export type { ListEndpointModelsOptions } from "./list-models.js";
 export { ToolCallIdAllocator, stripToolCallIdSuffix } from "./tool-call-ids.js";

@@ -5,16 +5,17 @@
  * ProjectConfigStore and model services implement the reads and writes these name.
  */
 import type { ModelRefDto } from "@prismshadow/penguin-library-agent-api";
+import type { UsageRates } from "@prismshadow/penguin-core/usage-cost";
 
 // ---------------------------------------------------------------------------
 // Pricing (per-model list price and its promotion fractions)
 // ---------------------------------------------------------------------------
 
-export interface PricingRates {
-  cacheRead: number;
-  cacheWrite: number;
-  output: number;
-}
+/**
+ * A row's prices as the cost formula reads them: text prices in USD per million Tokens, the
+ * optional per-modality overrides and the per-call tool price (core's `UsageRates`).
+ */
+export type PricingRates = UsageRates;
 
 /** Peak/off-peak pricing. */
 export interface TieredRates {
@@ -22,20 +23,21 @@ export interface TieredRates {
   offPeak: PricingRates;
 }
 
-/** From packages/server (services/platform-auth-types.ts): the pricing unit row. */
-export interface PlatformCatalogPricing {
+/**
+ * From packages/server (services/platform-auth-types.ts): a platform model's whole price table —
+ * the three text prices and, where the platform states them, its `image` / `video` / `audio`
+ * prices and the per-call `tool` price, the same shape as a row's ModelPricingDto. A Project
+ * stores it as it comes (pricingTableOf).
+ */
+export interface PlatformCatalogPricing extends UsageRates {
   unit: "usd_per_mtok";
-  cacheRead: number;
-  cacheWrite: number;
-  output: number;
 }
 
-/** One model's stored price (from .project_config.toml's `[models.<id>]`). */
-export interface ModelPricingDto {
-  cacheRead: number;
-  cacheWrite: number;
-  output: number;
-}
+/**
+ * One model's stored price (from .project_config.toml's `[models.pricing]`): the three text
+ * prices, and its `image` / `video` / `audio` / `tool` tables where the row has them.
+ */
+export type ModelPricingDto = UsageRates;
 
 // ---------------------------------------------------------------------------
 // The platform catalog (platform-auth-types.ts's normalized shapes)

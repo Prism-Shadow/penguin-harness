@@ -400,7 +400,7 @@ function Outcome({ state }: { state: ReplayState }) {
 }
 
 /** The input-side counts in gray, the output in the one accent, each scaled to the largest. */
-const BARS: { field: keyof Omit<TokenCounts, "total">; tone: string }[] = [
+const BARS: { field: "cache_read" | "cache_write" | "output"; tone: string }[] = [
   { field: "cache_read", tone: "bg-gray-400 dark:bg-gray-500" },
   { field: "cache_write", tone: "bg-gray-400 dark:bg-gray-500" },
   { field: "output", tone: "bg-brand-500" },

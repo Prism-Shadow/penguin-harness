@@ -16,6 +16,7 @@ import {
   ThinkingLevel,
   ToolCallArgumentParseError,
   UnsupportedParameterError,
+  textCounts,
 } from "@prismshadow/mmsp";
 import type {
   AutoLLMClient,
@@ -73,10 +74,10 @@ import type {
 // `stop` event. An item streams as its fragments followed by its done item.
 
 const NO_USAGE: UsageMetadata = {
-  cached_tokens: 0,
-  prompt_tokens: 0,
-  thoughts_tokens: 0,
-  response_tokens: 0,
+  cached_tokens: textCounts(0),
+  prompt_tokens: textCounts(0),
+  thoughts_tokens: textCounts(0),
+  response_tokens: textCounts(0),
 };
 
 /** One `delta` event carrying one item — the only shape a delta event has. */
@@ -142,7 +143,13 @@ function call(name: string, id: string, fragments: string[], fidelity?: Fidelity
 }
 
 /** The stream every seam fake answers with: one word of text, then the stop event. */
-function okStream(usage: UsageMetadata = { ...NO_USAGE, prompt_tokens: 1, response_tokens: 1 }) {
+function okStream(
+  usage: UsageMetadata = {
+    ...NO_USAGE,
+    prompt_tokens: textCounts(1),
+    response_tokens: textCounts(1),
+  },
+) {
   return (async function* (): AsyncGenerator<UniEvent> {
     yield* text(["ok"]);
     yield stop("stop", usage);
@@ -289,10 +296,10 @@ describe("mergeRecordsToUniMessage", () => {
 describe("usageToTokenCounts", () => {
   it("maps cached→cache_read, prompt→cache_write, thoughts+response→output", () => {
     const usage: UsageMetadata = {
-      cached_tokens: 5,
-      prompt_tokens: 10,
-      thoughts_tokens: 3,
-      response_tokens: 7,
+      cached_tokens: textCounts(5),
+      prompt_tokens: textCounts(10),
+      thoughts_tokens: textCounts(3),
+      response_tokens: textCounts(7),
     };
     // cache_read = 5; cache_write = 10 (non-cached input); output = 3 + 7 = 10; total = 25.
     expect(usageToTokenCounts(usage)).toEqual({
@@ -300,6 +307,36 @@ describe("usageToTokenCounts", () => {
       cache_write: 10,
       output: 10,
       total: 25,
+    });
+  });
+
+  it("splits each bucket by modality and counts billed tool calls apart from Tokens", () => {
+    const counts = usageToTokenCounts({
+      cached_tokens: textCounts(100),
+      prompt_tokens: { text: 40, image: 1000, video: 0, audio: 0, tool: 0 },
+      thoughts_tokens: textCounts(30),
+      response_tokens: { text: 20, image: 1120, video: 0, audio: 0, tool: 2 },
+    });
+    expect(counts).toEqual({
+      cache_read: 100,
+      cache_write: 1040,
+      output: 1170,
+      total: 2310,
+      modalities: {
+        cache_read: { text: 100, image: 0, video: 0, audio: 0, tool: 0 },
+        cache_write: { text: 40, image: 1000, video: 0, audio: 0, tool: 0 },
+        output: { text: 50, image: 1120, video: 0, audio: 0, tool: 2 },
+      },
+    });
+  });
+
+  it("reads a bare count from an MMSP server older than 0.6.0 as text", () => {
+    const old = { cached_tokens: 5, prompt_tokens: 10, thoughts_tokens: null, response_tokens: 7 };
+    expect(usageToTokenCounts(old as unknown as UsageMetadata)).toEqual({
+      cache_read: 5,
+      cache_write: 10,
+      output: 7,
+      total: 22,
     });
   });
 
@@ -323,7 +360,12 @@ describe("translateEvents", () => {
   it("emits text partials (start/delta/stop), a complete text, and token_usage", () => {
     const { messages, requestTokens, sessionTokens } = translateEvents([
       ...text(["Hel", "lo"]),
-      stop("stop", { cached_tokens: 0, prompt_tokens: 12, thoughts_tokens: 0, response_tokens: 4 }),
+      stop("stop", {
+        cached_tokens: textCounts(0),
+        prompt_tokens: textCounts(12),
+        thoughts_tokens: textCounts(0),
+        response_tokens: textCounts(4),
+      }),
     ]);
 
     // partial start, two deltas, partial stop, complete text, token_usage.
@@ -692,10 +734,10 @@ describe("translateEvents", () => {
 
   it("accumulates session tokens across two requests", () => {
     const mkUsage = (p: number, r: number): UsageMetadata => ({
-      cached_tokens: 0,
-      prompt_tokens: p,
-      thoughts_tokens: 0,
-      response_tokens: r,
+      cached_tokens: textCounts(0),
+      prompt_tokens: textCounts(p),
+      thoughts_tokens: textCounts(0),
+      response_tokens: textCounts(r),
     });
     const first = translateEvents([...text(["a"]), stop("stop", mkUsage(10, 5))]);
     expect(first.sessionTokens.total).toBe(15);
@@ -1228,7 +1270,11 @@ describe("GenerativeModel per-request output cap (window clamp, issue #218)", ()
         config?: UniConfig,
       ): AsyncIterable<UniEvent> {
         configs.push(config);
-        return okStream({ ...NO_USAGE, prompt_tokens: opts.promptTokens ?? 1, response_tokens: 1 });
+        return okStream({
+          ...NO_USAGE,
+          prompt_tokens: textCounts(opts.promptTokens ?? 1),
+          response_tokens: textCounts(1),
+        });
       }
     }
     const model = new WindowModel({
@@ -1451,7 +1497,7 @@ describe("GenerativeModel.streamGenerate outcome classification (PRN-013)", () =
       upstreamSignal = signal;
       try {
         yield* text(["done"]);
-        yield stop("stop", { ...NO_USAGE, response_tokens: 7 });
+        yield stop("stop", { ...NO_USAGE, response_tokens: textCounts(7) });
       } finally {
         released = true;
       }
@@ -1773,7 +1819,10 @@ describe("GenerativeModel.streamGenerate outcome classification (PRN-013)", () =
     // aborted would have the engine flatten a committed tool_use turn, and every later
     // request would be rejected as an unanswered tool_use.
     const controller = new AbortController();
-    const events = [...text(["done"]), stop("stop", { ...NO_USAGE, response_tokens: 1 })];
+    const events = [
+      ...text(["done"]),
+      stop("stop", { ...NO_USAGE, response_tokens: textCounts(1) }),
+    ];
     const source: AsyncIterable<UniEvent> = {
       [Symbol.asyncIterator]() {
         return {

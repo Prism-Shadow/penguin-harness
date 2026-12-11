@@ -52,6 +52,7 @@ import type {
   ToolDefinition,
   ThinkingLevelName,
 } from "./types.js";
+import { addModalityCounts, tokenCountsOf, tokenModalitiesOf } from "./token-modalities.js";
 
 /** The current moment's ISO 8601 UTC timestamp. */
 function nowIso(): string {
@@ -391,14 +392,27 @@ export function mcpConnectEnd(args: {
   });
 }
 
-/** Adds two sets of Token counts together, used to maintain cumulative Session usage. */
+/**
+ * Adds two sets of Token counts together, used to maintain cumulative Session usage. The
+ * breakdown adds modality by modality, a side without one counting as text; the sum carries a
+ * breakdown only when either side did.
+ */
 export function addTokenCounts(a: TokenCounts, b: TokenCounts): TokenCounts {
-  return {
-    cache_read: a.cache_read + b.cache_read,
-    cache_write: a.cache_write + b.cache_write,
-    output: a.output + b.output,
-    total: a.total + b.total,
-  };
+  if (a.modalities === undefined && b.modalities === undefined) {
+    return {
+      cache_read: a.cache_read + b.cache_read,
+      cache_write: a.cache_write + b.cache_write,
+      output: a.output + b.output,
+      total: a.total + b.total,
+    };
+  }
+  const ma = tokenModalitiesOf(a);
+  const mb = tokenModalitiesOf(b);
+  return tokenCountsOf({
+    cache_read: addModalityCounts(ma.cache_read, mb.cache_read),
+    cache_write: addModalityCounts(ma.cache_write, mb.cache_write),
+    output: addModalityCounts(ma.output, mb.output),
+  });
 }
 
 /**

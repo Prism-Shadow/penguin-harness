@@ -19,6 +19,7 @@
  * text nor a Request of the run's: its `compaction_end` speaks for it, and only its usage counts.
  */
 import { AmspStreamError } from "./errors.js";
+import { addTokenCounts } from "./records/builders.js";
 import type {
   AbortPayload,
   AmspError,
@@ -104,13 +105,7 @@ export class RunCollector {
     if (type === "token_usage") {
       const p = rec.payload as TokenUsagePayload;
       if (p.request) {
-        const u = this.#usage;
-        this.#usage = {
-          cache_read: u.cache_read + p.request.cache_read,
-          cache_write: u.cache_write + p.request.cache_write,
-          output: u.output + p.request.output,
-          total: u.total + p.request.total,
-        };
+        this.#usage = addTokenCounts(this.#usage, p.request);
       }
       if (isMain(rec) && p.session) this.#sessionUsage = { ...p.session };
       return;

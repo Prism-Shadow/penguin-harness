@@ -67,7 +67,12 @@ import {
   tracesDir,
   updatedModel,
 } from "@prismshadow/penguin-core";
-import type { AmspRecord, CompactionEndPayload, CompactionMode } from "@prismshadow/penguin-core";
+import type {
+  AmspRecord,
+  CompactionEndPayload,
+  CompactionMode,
+  TokenModalities,
+} from "@prismshadow/penguin-core";
 import { promptLabel } from "./trace-prompt-label.js";
 import type { SessionRow } from "@prismshadow/penguin-library-session/repos/sessions";
 import type { TraceFileRow, TraceSessionRow } from "./repos/trace-index.js";
@@ -1841,7 +1846,13 @@ export class TraceService implements Traces {
           }
         } else if (p.type === "token_usage") {
           const request = p.request as
-            | { total?: number; cache_read?: number; cache_write?: number; output?: number }
+            | {
+                total?: number;
+                cache_read?: number;
+                cache_write?: number;
+                output?: number;
+                modalities?: TokenModalities;
+              }
             | undefined;
           const session = p.session as { total?: number } | undefined;
           usageTrend.push({
@@ -1869,6 +1880,7 @@ export class TraceService implements Traces {
                 cacheRead: request?.cache_read ?? 0,
                 cacheWrite: request?.cache_write ?? 0,
                 output: request?.output ?? 0,
+                ...(request?.modalities !== undefined ? { modalities: request.modalities } : {}),
               };
               const rates = ratesAt(
                 pricing.rates,

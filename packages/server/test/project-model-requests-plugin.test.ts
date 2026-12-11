@@ -18,7 +18,14 @@ import { startMmspServer, textReply } from "./fixtures/mmsp-server.js";
 
 const PROJECT = "default_project";
 const MODEL = { provider: "custom", modelId: "tool-model" };
-const USAGE = { cached_tokens: 10, prompt_tokens: 200, thoughts_tokens: 30, response_tokens: 40 };
+/** One MMSP usage bucket of `n` text Tokens (MMSP 0.6.0 splits every bucket by modality). */
+const text = (n: number) => ({ text: n, image: 0, video: 0, audio: 0, tool: 0 });
+const USAGE = {
+  cached_tokens: text(10),
+  prompt_tokens: text(200),
+  thoughts_tokens: text(30),
+  response_tokens: text(40),
+};
 
 function toolsPlugin(): ModuleDef {
   return {

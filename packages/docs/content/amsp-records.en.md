@@ -362,6 +362,19 @@ interface TokenCounts {
   cache_write: number;
   output: number;
   total: number;
+  modalities?: {             // the three buckets split by modality — written only when something is not text;
+    cache_read: ModalityCounts;  // absent = every Token text, no tool call (every record before it)
+    cache_write: ModalityCounts;
+    output: ModalityCounts;    // thinking + response
+  };
+}
+
+interface ModalityCounts {
+  text: number;               // text / image / video / audio are Tokens; each bucket above is their sum
+  image: number;
+  video: number;
+  audio: number;
+  tool: number;               // tool calls billed per call — only in output, in no sum
 }
 
 type CompactionReason = "context" | "turns" | "manual";

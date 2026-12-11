@@ -21,6 +21,7 @@ import {
   providerInfo,
 } from "@prismshadow/penguin-server/model-catalog";
 import {
+  cardPriceSlot,
   discountedPrice,
   groupModelRows,
   hasConfiguredKey,
@@ -356,6 +357,38 @@ describe("isFreeModel", () => {
     // Partially filled pricing never counts as free.
     expect(isFreeModel({ cacheRead: "0", cacheWrite: "", output: "0" })).toBe(false);
     expect(isFreeModel({ cacheRead: "0", cacheWrite: "0", output: "3" })).toBe(false);
+  });
+
+  it("a row priced only by modality or per call is not free", () => {
+    expect(isFreeModel({ cacheRead: 0, cacheWrite: 0, output: 0, image: { output: 20 } })).toBe(
+      false,
+    );
+    expect(isFreeModel({ cacheRead: 0, cacheWrite: 0, output: 0, tool: { output: 0.005 } })).toBe(
+      false,
+    );
+    expect(
+      isFreeModel({
+        cacheRead: "0",
+        cacheWrite: "0",
+        output: "0",
+        modalityPrices: { audio: { output: 9 } },
+      }),
+    ).toBe(false);
+    expect(isFreeModel({ cacheRead: 0, cacheWrite: 0, output: 0, image: { output: 0 } })).toBe(
+      true,
+    );
+  });
+});
+
+describe("cardPriceSlot", () => {
+  it("shows the text price, or a modality's where the text price is 0, so a priced row never reads as free", () => {
+    const seedream = { cacheRead: 0, cacheWrite: 0, output: 0, image: { output: 20 } };
+    expect(cardPriceSlot(seedream, "output")).toEqual({ usd: 20, tag: "image" });
+    expect(cardPriceSlot(seedream, "cacheWrite")).toEqual({ usd: 0 });
+    const banana = { cacheRead: 1.5, cacheWrite: 1.5, output: 7.5, image: { output: 30 } };
+    expect(cardPriceSlot(banana, "output")).toEqual({ usd: 7.5 });
+    const search = { cacheRead: 0, cacheWrite: 0, output: 0, tool: { output: 0.005 } };
+    expect(cardPriceSlot(search, "output")).toEqual({ usd: 0.005, tag: "tool" });
   });
 });
 describe("discountedPrice", () => {

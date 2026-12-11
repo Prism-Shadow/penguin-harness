@@ -369,12 +369,14 @@ export const RECORD_DOCS: { [Id in DocId]: RecordDoc<Id> } = {
         type: "number",
         required: true,
       })),
+      { path: "session.modalities", type: "TokenModalities", required: false },
       { path: "request", type: "TokenCounts", required: true },
       ...COUNTS.map((field) => ({
         path: `request.${field}` as const,
         type: "number",
         required: true,
       })),
+      { path: "request.modalities", type: "TokenModalities", required: false },
     ],
   ),
 

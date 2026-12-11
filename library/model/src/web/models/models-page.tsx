@@ -140,7 +140,9 @@ import {
   discountedPrice,
   fractionOff,
   groupModelRows,
+  cardPriceSlot,
   isFreeModel,
+  pickModalityPrices,
   sameModelRef,
   userProviderInfo,
   commitModelGroupOrder,
@@ -232,6 +234,17 @@ import {
 } from "./connection";
 
 import { usageTargets, type UsageTarget } from "./default-models";
+import {
+  hasModalityInput,
+  modalityInputErrors,
+  modalityInputsOf,
+  modalityPricesOf,
+  ModalityPricesEditor,
+  cardPriceText,
+  modalityPricesNote,
+  type ModalityPriceInputs,
+  type ModalityPrices,
+} from "./model-modality-prices";
 import { CONNECT_PARAM } from "./connect-link";
 import { ProviderSettingsDialog } from "./provider-settings-dialog";
 import { GroupSettingsControl } from "./group-settings-menu";
@@ -471,6 +484,13 @@ export interface RowState {
   cacheRead: string;
   cacheWrite: string;
   output: string;
+  /**
+   * The row's per-modality and per-call prices beside the three text prices above (USD), carried
+   * through every save so a whole-table write never drops them. Absent: text prices throughout.
+   */
+  modalityPrices?: ModalityPrices;
+  /** The dialog's fields for them, in the display currency (set only while the dialog edits a row). */
+  modalityInputs?: ModalityPriceInputs;
   /**
    * The running promotion the server reports for this row: a fraction off the list price above
    * (0.5 = half price), stored outside the config file and applied when usage is priced. Absent
@@ -712,6 +732,10 @@ export function toRow(m: ModelsResponse["models"][number]): RowState {
   if (m.envKeyMasked !== undefined) row.envKeyMasked = m.envKeyMasked;
   if (m.credential) row.credential = m.credential;
   if (m.discount !== undefined) row.discount = m.discount;
+  if (m.pricing !== undefined) {
+    const modalityPrices = pickModalityPrices(m.pricing);
+    if (Object.keys(modalityPrices).length > 0) row.modalityPrices = modalityPrices;
+  }
   return row;
 }
 
@@ -886,7 +910,7 @@ export function rowToEntry(row: RowState, group?: ProviderConnectionDto): ModelU
     Number.isFinite(cwr) &&
     Number.isFinite(out)
   ) {
-    entry.pricing = { cacheRead: cr, cacheWrite: cwr, output: out };
+    entry.pricing = { cacheRead: cr, cacheWrite: cwr, output: out, ...row.modalityPrices };
   }
   // The promotion is never sent: the server keeps the stored one unless this entry renames
   // the row or changes its price.
@@ -2760,12 +2784,13 @@ export function ModelCard({
   // The buckets to print: what the seller bills right now. The stored numbers are the list
   // price, so they differ whenever a discount applies.
   const shownPrice = discount
-    ? {
-        cacheRead: String(discount.billed.cacheRead),
-        cacheWrite: String(discount.billed.cacheWrite),
-        output: String(discount.billed.output),
-      }
-    : { cacheRead: row.cacheRead, cacheWrite: row.cacheWrite, output: row.output };
+    ? discount.billed
+    : {
+        cacheRead: Number(row.cacheRead || "0"),
+        cacheWrite: Number(row.cacheWrite || "0"),
+        output: Number(row.output || "0"),
+        ...row.modalityPrices,
+      };
   /**
    * Every standing mark this row carries (model-tags.ts, shared with the model picker's rows),
    * in one horizontal row of its own.
@@ -2785,8 +2810,15 @@ export function ModelCard({
     discount,
   });
 
-  const priceLine = (a: string, b: string, c: string): string =>
-    `${displayPrice(a, currency)} / ${displayPrice(b, currency)} / ${displayPrice(c, currency)}`;
+  // Text prices, a slot showing a modality's price where its text price is 0 (cardPriceSlot).
+  const show = (usd: string): string => displayPrice(usd, currency);
+  const priceLine = (["cacheRead", "cacheWrite", "output"] as const)
+    .map((b) => cardPriceText(cardPriceSlot(shownPrice, b), show))
+    .join(" / ");
+  const modalityNote =
+    row.modalityPrices !== undefined
+      ? modalityPricesNote(pickModalityPrices(shownPrice), show)
+      : undefined;
   const meta: ReactNode[] = [
     row.contextWindow ? humanizeTokens(Number(row.contextWindow)) : null,
     // Three prices (cache read / cache write / output); units are explained in the config dialog, not repeated on the card.
@@ -2794,8 +2826,14 @@ export function ModelCard({
     // answers no question a reader of this list is asking, and spending the meta line's width
     // on it pushes out the figures that do.
     priced ? (
-      <span data-slot="price">
-        {priceLine(shownPrice.cacheRead, shownPrice.cacheWrite, shownPrice.output)}
+      <span
+        data-slot="price"
+        // The note adds to what the line shows (the modality prices), so it opens on full text.
+        {...(modalityNote !== undefined
+          ? { "data-tooltip": modalityNote, "data-tooltip-extra": "" }
+          : {})}
+      >
+        {priceLine}
       </span>
     ) : null,
     // Key status (see keyStatusText): the mask of the key the model is used with — its own, its
@@ -3051,6 +3089,7 @@ function ModelDialog({
         cacheRead: usdToInput(row.cacheRead, currency),
         cacheWrite: usdToInput(row.cacheWrite, currency),
         output: usdToInput(row.output, currency),
+        modalityInputs: modalityInputsOf(row.modalityPrices, (usd) => usdToInput(usd, currency)),
         // Opened from a card's "move to custom group": the same edit the dialog's own button
         // makes, applied before the form is first painted so the user arrives at the protocol
         // control instead of having to find the move again in here.
@@ -3092,6 +3131,7 @@ function ModelDialog({
       cacheRead: "",
       cacheWrite: "",
       output: "",
+      modalityInputs: modalityInputsOf(undefined, (usd) => usdToInput(usd, currency)),
       baseUrl: "",
       originalBaseUrl: "",
       apiKeyInput: "",
@@ -3105,6 +3145,8 @@ function ModelDialog({
    * remembered. A wrong field inside it opens it.
    */
   const [detailsOpen, setDetailsOpen] = useState(false);
+  /** The "Price by modality" fold: open from the start when the row has such prices, so none is hidden. */
+  const [modalityOpen, setModalityOpen] = useState(() => hasModalityInput(opening.modalityInputs));
   /** Connectivity test in progress. */
   const [testing, setTesting] = useState(false);
   /** The write is in flight (its protocol probe included): the dialog waits for its answer. */
@@ -3500,9 +3542,12 @@ function ModelDialog({
       ["output", form.output.trim()],
     ] as const;
     const filled = priceFields.filter(([, v]) => v !== "").length;
+    // A modality price prices nothing without the text prices it sits beside: they are the row's
+    // pricing, and a row saved without them saves no pricing at all.
+    const needsText = filled > 0 || hasModalityInput(form.modalityInputs);
     for (const [key, v] of priceFields) {
       // Partial fill: highlight the missing fields red (the filled-in ones are fine).
-      if (v === "" && filled > 0) errs[key] = S.models.pricingAllOrNone;
+      if (v === "" && needsText) errs[key] = S.models.pricingAllOrNone;
       else if (v !== "" && !Number.isFinite(Number(v))) errs[key] = S.models.pricingInvalid;
     }
     const contextWindow = form.contextWindow.trim();
@@ -3519,7 +3564,8 @@ function ModelDialog({
     }
     return errs;
   })();
-  const valid = Object.keys(fieldErrors).length === 0;
+  const modalityErrors = modalityInputErrors(form.modalityInputs);
+  const valid = Object.keys(fieldErrors).length === 0 && Object.keys(modalityErrors).length === 0;
   /**
    * Whether the dialog holds a change to save: an edit, or the move to the custom group it was
    * opened to make (that move is where it opened, so closing asks nothing about it).
@@ -3552,6 +3598,14 @@ function ModelDialog({
     const cacheRead = priceToSubmit(form.cacheRead, row?.cacheRead, currency);
     const cacheWrite = priceToSubmit(form.cacheWrite, row?.cacheWrite, currency);
     const output = priceToSubmit(form.output, row?.output, currency);
+    const modalityPrices =
+      form.modalityInputs === undefined
+        ? row?.modalityPrices
+        : modalityPricesOf(
+            form.modalityInputs,
+            (input, stored) => priceToSubmit(input, stored, currency),
+            row?.modalityPrices,
+          );
     // The server cancels the promotion of a row saved with a new price or identity, so the row
     // drops it too: the card would otherwise keep showing it until the save lands.
     const cancelsPromotion =
@@ -3559,6 +3613,7 @@ function ModelDialog({
       (cacheRead !== row.cacheRead ||
         cacheWrite !== row.cacheWrite ||
         output !== row.output ||
+        JSON.stringify(modalityPrices ?? {}) !== JSON.stringify(row.modalityPrices ?? {}) ||
         form.provider !== row.provider ||
         modelId !== row.modelId);
     return {
@@ -3571,6 +3626,8 @@ function ModelDialog({
         cacheRead,
         cacheWrite,
         output,
+        modalityPrices,
+        modalityInputs: undefined,
         ...(cancelsPromotion ? { discount: undefined } : {}),
       },
       cancelsPromotion,
@@ -4136,6 +4193,20 @@ function ModelDialog({
           <p className="text-xs text-gray-500 dark:text-gray-400">
             {S.models.promotionPriceHint(Math.round(promotion * 100))}
           </p>
+        )}
+        {form.modalityInputs !== undefined && (
+          <ModalityPricesEditor
+            // A wrong field keeps the table open: Save never waits on something out of view.
+            open={modalityOpen || (changed && Object.keys(modalityErrors).length > 0)}
+            onToggle={() => setModalityOpen((v) => !v)}
+            inputs={form.modalityInputs}
+            errors={changed ? modalityErrors : {}}
+            canEdit={canEdit}
+            currencySymbol={CURRENCY_SYMBOL[currency]}
+            onChange={(key, value) =>
+              set({ modalityInputs: { ...form.modalityInputs!, [key]: decimalOnly(value) } })
+            }
+          />
         )}
       </div>
     ),

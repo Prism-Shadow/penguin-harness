@@ -1,0 +1,202 @@
+/**
+ * The one-time migration of the prices built-in rows still hold from the catalog before the split
+ * by modality (seeded-price-migration.ts):
+ * - Given a Project whose DeepSeek search, Penguin Go search and Seedream rows still hold the
+ *   previous catalog's price, when the App starts, then they get the current catalog's price,
+ *   modality tables included, every other field of the row as it was; so does a built-in row the
+ *   previous catalog left unpriced and that still has no price. A row whose price the user changed
+ *   and a custom row are left alone.
+ * - Given a Project the migration finished, when the user writes an old price back and the App
+ *   starts again, then nothing is rewritten.
+ * - Given a write that fails, then the Project is not finished, and the next start migrates it.
+ * - Given no ledger (a narrow service), the App start migrates nothing.
+ */
+import fs from "node:fs/promises";
+import path from "node:path";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { projectConfigPath } from "@prismshadow/penguin-core";
+import { wire } from "@prismshadow/penguin-core/kernel";
+import type {
+  ProjectDataMigrationRow,
+  ProjectDataMigrations,
+} from "@prismshadow/penguin-library-setting";
+import { ProjectConfigService } from "../src/project-config-service.js";
+import { SEEDED_PRICES_MIGRATION, migrateSeededPricesOnce } from "../src/seeded-price-migration.js";
+import { makeTempRoot } from "./helpers.js";
+
+const P = "seeded_prices";
+
+/** The ledger as the server keeps it (project_data_migrations), in memory. */
+function memoryLedger(): ProjectDataMigrations & { rows: Map<string, ProjectDataMigrationRow> } {
+  const rows = new Map<string, ProjectDataMigrationRow>();
+  const key = (name: string, projectId: string) => `${name}\u0000${projectId}`;
+  return {
+    rows,
+    get: (name, projectId) => rows.get(key(name, projectId)) ?? null,
+    begin: (name, projectId, at) => {
+      if (!rows.has(key(name, projectId)))
+        rows.set(key(name, projectId), { begunAt: at, finishedAt: null });
+    },
+    finish: (name, projectId, at) => {
+      const row = rows.get(key(name, projectId)) ?? { begunAt: at, finishedAt: null };
+      rows.set(key(name, projectId), { ...row, finishedAt: row.finishedAt ?? at });
+    },
+  };
+}
+
+/** A `[[models]]` row in TOML: its keys, then its `[models.pricing]` (unit and three prices). */
+function row(
+  provider: string,
+  modelId: string,
+  prices: [number, number, number] | null,
+  extra: string[] = [],
+): string {
+  return [
+    "[[models]]",
+    `provider = "${provider}"`,
+    `model_id = "${modelId}"`,
+    ...extra,
+    ...(prices === null
+      ? []
+      : [
+          "",
+          "[models.pricing]",
+          'unit = "usd_per_mtok"',
+          `cache_read = ${prices[0]}`,
+          `cache_write = ${prices[1]}`,
+          `output = ${prices[2]}`,
+        ]),
+    "",
+  ].join("\n");
+}
+
+/** What the previous catalog seeded: DeepSeek's search at ¥5 per million prompt Tokens, stored in USD. */
+const DEEPSEEK_SEARCH_SEED: [number, number, number] = [0.714286, 0.714286, 0];
+
+describe("the seeded-price migration", () => {
+  let root: string;
+
+  beforeEach(async () => {
+    root = await makeTempRoot();
+  });
+  afterEach(async () => {
+    await fs.rm(root, { recursive: true, force: true });
+  });
+
+  async function writeToml(body: string): Promise<void> {
+    const file = projectConfigPath(root, P);
+    await fs.mkdir(path.dirname(file), { recursive: true });
+    await fs.writeFile(file, `name = "prices"\n\n${body}`, "utf8");
+  }
+
+  const service = (ledger?: ProjectDataMigrations) =>
+    wire(ProjectConfigService, { paths: { root }, ...(ledger ? { dataMigrations: ledger } : {}) });
+
+  const pricingOf = async (svc: ProjectConfigService, provider: string, modelId: string) => {
+    const models = (await svc.readRaw(P)).models as Record<string, unknown>[];
+    return models.find((m) => m.provider === provider && m.model_id === modelId)?.pricing;
+  };
+
+  it("gives built-in rows still at their previous seed, priced or not, the current price and leaves every other row alone", async () => {
+    await writeToml(
+      [
+        row("deepseek", "deepseek-search", DEEPSEEK_SEARCH_SEED, ['display_name = "Web search"']),
+        row("penguin-go", "deepseek-search", [0, 714.285714, 0]),
+        row("openrouter", "bytedance-seed/seedream-5-5", [0, 0, 4.790419]),
+        // A built-in row the previous catalog seeded unpriced.
+        row("google", "gemini-3.8-flash-tts", null),
+        // The user's own price for a seeded row, and custom rows priced and unpriced.
+        row("tokendance", "deepseek-search", [0.714286, 0.714286, 0.1]),
+        row("custom", "deepseek-search", DEEPSEEK_SEARCH_SEED),
+        row("custom", "gemini-3.8-flash-tts", null),
+      ].join("\n"),
+    );
+    const ledger = memoryLedger();
+    const svc = service(ledger);
+
+    await svc.migrateStoredConfigs();
+
+    const perCall = { unit: "usd_per_mtok", cache_read: 0, cache_write: 0, output: 0 };
+    expect(await pricingOf(svc, "deepseek", "deepseek-search")).toEqual({
+      ...perCall,
+      tool: { output: 0.000714286 },
+    });
+    expect(await pricingOf(svc, "penguin-go", "deepseek-search")).toEqual({
+      ...perCall,
+      tool: { output: 0.000714286 },
+    });
+    expect(await pricingOf(svc, "openrouter", "bytedance-seed/seedream-5-5")).toEqual({
+      ...perCall,
+      // The reference images it is sent, priced per image, and the images it makes.
+      image: { cache_write: 8, output: 20 },
+    });
+    const models = (await svc.readRaw(P)).models as Record<string, unknown>[];
+    expect(models.find((m) => m.provider === "deepseek")).toMatchObject({
+      display_name: "Web search",
+    });
+    expect(await pricingOf(svc, "tokendance", "deepseek-search")).toEqual({
+      unit: "usd_per_mtok",
+      cache_read: 0.714286,
+      cache_write: 0.714286,
+      output: 0.1,
+    });
+    expect(await pricingOf(svc, "google", "gemini-3.8-flash-tts")).toEqual({
+      unit: "usd_per_mtok",
+      cache_read: 1,
+      cache_write: 1,
+      output: 0,
+      audio: { output: 18 },
+    });
+    expect(await pricingOf(svc, "custom", "gemini-3.8-flash-tts")).toBeUndefined();
+    expect(await pricingOf(svc, "custom", "deepseek-search")).toMatchObject({
+      cache_read: 0.714286,
+      output: 0,
+    });
+    expect(ledger.get(SEEDED_PRICES_MIGRATION, P)?.finishedAt).not.toBeNull();
+  });
+
+  it("runs once: an old price written back after the migration stands", async () => {
+    await writeToml(row("deepseek", "deepseek-search", DEEPSEEK_SEARCH_SEED));
+    const ledger = memoryLedger();
+    const svc = service(ledger);
+    await svc.migrateStoredConfigs();
+    expect(await pricingOf(svc, "deepseek", "deepseek-search")).toHaveProperty("tool");
+
+    await writeToml(row("deepseek", "deepseek-search", DEEPSEEK_SEARCH_SEED));
+    await svc.migrateStoredConfigs();
+
+    expect(await pricingOf(svc, "deepseek", "deepseek-search")).not.toHaveProperty("tool");
+  });
+
+  it("leaves a Project whose write failed unfinished, for the next start to migrate", async () => {
+    await writeToml(row("deepseek", "deepseek-search", DEEPSEEK_SEARCH_SEED));
+    const ledger = memoryLedger();
+    const svc = service(ledger);
+    const table = await svc.readRaw(P);
+
+    await expect(
+      migrateSeededPricesOnce({
+        ledger,
+        projectId: P,
+        table,
+        write: () => Promise.reject(new Error("disk full")),
+        now: () => "2026-12-10T00:00:00.000Z",
+      }),
+    ).rejects.toThrow("disk full");
+    expect(ledger.get(SEEDED_PRICES_MIGRATION, P)).toEqual({
+      begunAt: "2026-12-10T00:00:00.000Z",
+      finishedAt: null,
+    });
+
+    await svc.migrateStoredConfigs();
+    expect(await pricingOf(svc, "deepseek", "deepseek-search")).toHaveProperty("tool");
+    expect(ledger.get(SEEDED_PRICES_MIGRATION, P)?.finishedAt).not.toBeNull();
+  });
+
+  it("migrates nothing without a ledger", async () => {
+    await writeToml(row("deepseek", "deepseek-search", DEEPSEEK_SEARCH_SEED));
+    const svc = service();
+    await svc.migrateStoredConfigs();
+    expect(await pricingOf(svc, "deepseek", "deepseek-search")).not.toHaveProperty("tool");
+  });
+});

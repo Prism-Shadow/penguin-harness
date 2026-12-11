@@ -11,6 +11,7 @@ import type { Paths } from "../hmr/capabilities.js";
 import type { PluginModules } from "@prismshadow/penguin-library-plugin/mechanisms";
 import type { AppSeeds } from "./app-seeds.js";
 import { recordMigrated } from "@prismshadow/penguin-library-workbench/rsi-workbench-migration";
+import { SEEDED_PRICES_MIGRATION } from "@prismshadow/penguin-library-project/seeded-price-migration";
 import type {
   Access,
   AgentIndex,
@@ -82,8 +83,11 @@ export class ProjectServiceProvider {
       agentApi: this.agentApi,
       drafts: this.drafts,
       dataMigrations: {
-        recordMigrated: (projectId: string, at: string): void =>
-          recordMigrated(this.dataMigrations, projectId, at),
+        recordMigrated: (projectId: string, at: string): void => {
+          recordMigrated(this.dataMigrations, projectId, at);
+          // Its rows are seeded at the current prices: nothing for the seeded-price migration.
+          this.dataMigrations.finish(SEEDED_PRICES_MIGRATION, projectId, at);
+        },
       },
       pluginModules: this.pluginModules,
       appSeeds: this.appSeeds,

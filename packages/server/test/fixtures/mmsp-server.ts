@@ -37,7 +37,7 @@ export interface MmspServer {
 }
 
 /** A text answer as MMSP streams it: one done item, then the stop event with this usage. */
-export function textReply(text: string, usage: Record<string, number | null> | null): MmspReply {
+export function textReply(text: string, usage: Record<string, unknown> | null): MmspReply {
   return {
     events: [
       {
