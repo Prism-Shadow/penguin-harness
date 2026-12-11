@@ -70,7 +70,7 @@ export function ToolRequests({
   const totals = toolTotals(tools);
   return (
     <div className="space-y-3">
-      <div className="flex flex-wrap gap-x-8 gap-y-2">
+      <div className="flex flex-wrap gap-x-6 gap-y-2">
         <OverviewFigure label={S.usage.requests} value={String(totals.requests)} />
         <OverviewFigure
           label={S.common.cost}

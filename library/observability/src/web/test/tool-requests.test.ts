@@ -48,7 +48,7 @@ describe("the tool requests overview", () => {
 
     // The overview's two figures come before the table's header row.
     const shown = text(render(tools));
-    const overview = shown.slice(0, shown.indexOf(zh.usage.toolColumn));
+    const overview = shown.slice(0, shown.indexOf(zh.usage.toolColumn)).trim();
     expect(overview).toBe(`${zh.usage.requests} 5 ${zh.common.cost} $0.120`);
   });
 
