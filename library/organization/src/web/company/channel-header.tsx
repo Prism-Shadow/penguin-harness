@@ -205,7 +205,8 @@ function InvitePicker({
         render={<Button variant="outline" size="sm" className="shrink-0" disabled={busy} />}
       >
         <UserPlusIcon />
-        {S.company.channels.invite}
+        {/* Icon-only on a phone, so the channel's name keeps the row. */}
+        <span className="max-sm:sr-only">{S.company.channels.invite}</span>
       </PopoverTrigger>
       <PopoverContent align="end" aria-label={S.company.channels.inviteTitle} className="w-72 p-0">
         {/* The candidates are filtered by inviteCandidates (names and ids, any script), so the
@@ -388,7 +389,7 @@ export function ChannelHeader({
           <h1 className="flex min-w-0 items-center gap-1.5 text-base font-semibold whitespace-nowrap">
             <Glyph aria-hidden className="size-4 shrink-0 text-muted-foreground" />
             <Hint label={label}>
-              <span className="min-w-0 truncate">{label}</span>
+              <span className="min-w-[3em] truncate">{label}</span>
             </Hint>
             {/* Two paragraphs, not one string per channel kind: what a hop is has to be
                 readable here as well as from a relay chip's hint, and only the first half
@@ -431,7 +432,7 @@ export function ChannelHeader({
           {!allHands && detail.isMember && !detail.archived && (
             <Button variant="outline" size="sm" disabled={busy} onClick={() => setLeaveOpen(true)}>
               <LogOutIcon />
-              {S.company.channels.leave}
+              <span className="max-sm:sr-only">{S.company.channels.leave}</span>
             </Button>
           )}
           <DropdownMenu open={menuOpen} onOpenChange={setMenuOpen}>

@@ -771,6 +771,15 @@ export function ChannelView() {
 }
 
 /**
+ * What the body inside a bubble adds to the kit's Markdown: a spacer after the last block's last
+ * line, so the time in the bubble's corner lands beside the words or under them and never over
+ * them, and the inline-code chip one step deeper than the bubble's own fill (the Markdown prints
+ * it in the same muted tint the bubble is drawn in).
+ */
+const BUBBLE_BODY =
+  "[&_[data-slot=markdown]>:last-child]:after:inline-block [&_[data-slot=markdown]>:last-child]:after:w-12 [&_[data-slot=markdown]>:last-child]:after:content-[''] [&_:not(pre)>code]:bg-foreground/10";
+
+/**
  * One message of a run: the kit's Bubble — the muted fill for somebody else's, the accent's tint
  * for the reader's own (which side wrote it is an identity, not a judgement) — with the body, the
  * chips for what it refers to, and its own time at the end, so every message in a long run is
@@ -802,17 +811,20 @@ function ChannelBubble({
       align={own ? "end" : "start"}
       className="max-w-[88%] sm:max-w-[75%]"
     >
-      <BubbleContent className={`rounded-2xl px-3 py-1.5 ${tail}`}>
+      <BubbleContent className={`relative rounded-2xl px-3 py-1.5 ${tail} ${BUBBLE_BODY}`}>
         <div className="min-w-0">{children}</div>
-        <div className="flex flex-wrap items-end justify-between gap-x-3">
-          <div className="min-w-0">{footer}</div>
-          <Hint label={at}>
-            <span className="ms-auto shrink-0 text-xs text-muted-foreground tabular-nums">
-              <span className="sr-only">{S.company.channels.sentAt(at)}</span>
-              <span aria-hidden>{clockTime(time)}</span>
-            </span>
-          </Hint>
-        </div>
+        {footer !== null && (
+          <div className="flex flex-wrap items-center gap-x-1.5">
+            {footer}
+            <span aria-hidden className="inline-block w-12" />
+          </div>
+        )}
+        <Hint label={at}>
+          <span className="absolute end-3 bottom-1.5 text-xs text-muted-foreground tabular-nums">
+            <span className="sr-only">{S.company.channels.sentAt(at)}</span>
+            <span aria-hidden>{clockTime(time)}</span>
+          </span>
+        </Hint>
       </BubbleContent>
     </Bubble>
   );
