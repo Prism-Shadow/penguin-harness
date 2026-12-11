@@ -35,6 +35,13 @@ const words = en.plugins.installModel;
 beforeEach(() => {
   localStorage.setItem("penguin.lang", "en");
   setActiveStrings(en);
+  // jsdom has no matchMedia, which the detail's layout reads: every query answers "no match".
+  vi.stubGlobal("matchMedia", (query: string) => ({
+    matches: false,
+    media: query,
+    addEventListener: () => undefined,
+    removeEventListener: () => undefined,
+  }));
 });
 afterEach(unmountAll);
 
@@ -108,6 +115,8 @@ const buttonWithText = (text: string, scope: ParentNode = document) =>
 /** The market card's install control: its words, then the card's title. */
 const installControl = (label: string) => buttonNamed(`${label} · computer-use`);
 const dialog = () => document.querySelector('[role="dialog"]');
+/** The card's title, the button that opens its detail. */
+const opener = () => buttonWithText("computer-use")!;
 /** The staged bar's segments under `scope`, each as `stage:state`. */
 const stagesOf = (scope: ParentNode) =>
   [...scope.querySelectorAll("[data-stage]")].map(
@@ -125,8 +134,9 @@ describe("the install control under way", () => {
     for (const [step, label] of steps) {
       const page = await show(props({ busy: true, ...step }));
       expect(installControl(label), label).toBeDefined();
-      // The same staged bar the flow draws, at the control's size.
-      expect(installControl(label)!.querySelector('[role="progressbar"]'), label).not.toBeNull();
+      // The same staged bar the flow draws, under the card's words.
+      const card = installControl(label)!.closest("[data-plugin]")!;
+      expect(card.querySelector('[role="progressbar"]'), label).not.toBeNull();
       await page.unmount();
     }
   });
@@ -222,7 +232,7 @@ describe("the flow of a plugin not on the server", () => {
           : { ...marketRow, module: { ...marketRow.module!, entry: published } };
       await show(props({ row, isAdmin: false, onAskAdmin, onInstallServer }));
       if (entryPoint === "published detail") {
-        await click(document.querySelector<HTMLElement>(".showcase-card-open")!);
+        await click(opener());
         await click(buttonNamed(`${words.askAdmin} computer-use`)!);
       } else {
         await click(installControl(en.skills.install)!);
@@ -277,7 +287,7 @@ describe("a plugin on the server", () => {
     await click(installControl(en.skills.install)!);
     expect(dialog()!.textContent).toContain(words.chooseAgentHelp);
     expect(dialog()!.querySelector('[role="progressbar"]')).toBeNull();
-    expect(dialog()!.querySelector('input[value="helper"]:checked')).not.toBeNull();
+    expect(dialog()!.querySelector('[data-target="helper"]')).not.toBeNull();
     await click(buttonNamed(words.addToAgent("helper"))!);
     expect(p.onToggleInstall).toHaveBeenCalledWith("helper", LIBRARY, true);
   });
@@ -289,7 +299,7 @@ describe("a plugin on the server", () => {
       const p = props({ row: installedRow, status: "installed", onServerUninstall });
       await show(p);
       if (entry === "detail") {
-        await click(document.querySelector<HTMLElement>(".showcase-card-open")!);
+        await click(opener());
         await click(buttonNamed(`${words.installAgent} computer-use`)!);
       } else {
         await click(installControl(en.skills.install)!);

@@ -65,6 +65,7 @@ import {
   field,
   hasButton,
   pressScrim,
+  run,
   type,
   unmountAll,
   waitFor,
@@ -291,7 +292,12 @@ describe("the Plugins sub-page of an Agent's settings", () => {
     });
     await click(pluginRowButton("Charts"));
     await waitFor(() => server.requests().some((r) => r.path === "/api/plugins/charts/files"));
-    await pressScrim();
+    // The detail is the kit's Dialog, which hears Escape where focus is.
+    const at = document.activeElement ?? document.body;
+    await run(() =>
+      at.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })),
+    );
+    await waitFor(() => dialogs().length === 0);
     await click(button(`${en.skills.install} Notes kit`));
     await waitFor(() => server.writes().length === 1);
     const asked = (path: string) =>
@@ -363,7 +369,8 @@ describe("the Plugins sub-page of an Agent's settings", () => {
     const before = asked();
     await click(button(en.agentPlugins.openMarket));
     await waitFor(() => whereIs(router) === "/plugins");
-    const count = '[data-plugin="notes-kit"] .showcase-card-bar button:first-child';
+    const count =
+      '[data-plugin="notes-kit"] :is([data-slot="entity-card-actions"], [data-slot="item-actions"]) > button:first-child';
     await waitFor(
       () =>
         document.querySelector(count)?.textContent?.trim() === en.plugins.marketAgentInstalls(1),

@@ -1,7 +1,7 @@
 /**
  * A server install's staged bar, at whichever size its surface has room for: the install sheet
  * draws it full width under the plugin's name, the market card draws the same bar under its
- * install action's words, and a package update draws it in its confirmation. One plan and one
+ * words, and a package update draws it in its confirmation. One plan and one
  * reading of the server's reports feed all three (install-progress.ts), so they never disagree.
  */
 import { useRef } from "react";
@@ -57,6 +57,7 @@ export function InstallProgress({
       {planStages(plan).map((stage) => (
         <StagedProgressStage
           key={stage.key}
+          data-stage={stage.key}
           weight={stage.weight ?? 1}
           className={size === "xs" ? "h-0.5" : undefined}
         />

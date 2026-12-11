@@ -159,7 +159,9 @@ export function PackageUpdateDialog({
           </div>
         )}
         <AlertDialogFooter>
-          <AlertDialogCancel disabled={busy}>{S.common.cancel}</AlertDialogCancel>
+          <AlertDialogCancel variant="outline" disabled={busy}>
+            {S.common.cancel}
+          </AlertDialogCancel>
           <AlertDialogAction disabled={busy} onClick={() => void update()}>
             {busy && <Spinner />}
             {S.skills.updateAction}

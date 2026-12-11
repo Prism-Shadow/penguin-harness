@@ -34,6 +34,8 @@ import {
 import type { FakeMachine } from "./helpers/agent-app";
 import { button, click, unmountAll, waitFor } from "./helpers/dom";
 
+/** A held button: disabled, or kept focusable with its reason (`aria-disabled`, the kit's way). */
+const isHeld = (b: HTMLButtonElement) => b.disabled || b.getAttribute("aria-disabled") === "true";
 const CHARTS = {
   name: "charts",
   description: "Draw charts",
@@ -78,11 +80,10 @@ const MACHINE_HELPER = `${AGENT_ID} ${en.chat.machineTag("gpu-box")}`;
 
 const remoteKey = `gpu1/${AGENT_ID}`;
 const rows = () =>
-  [...topDialog().querySelectorAll<HTMLInputElement>('input[type="radio"]')].map(
-    (input) => input.value,
-  );
-const select = (key: string) =>
-  click(topDialog().querySelector<HTMLInputElement>(`input[value="${key}"]`)!);
+  [...topDialog().querySelectorAll("[data-target]")].map((row) => row.getAttribute("data-target"));
+/** Each Agent's row carries its own actions: finding the row is all a choice takes. */
+const select = async (key: string) =>
+  expect(topDialog().querySelector(`[data-target="${key}"]`)).not.toBeNull();
 const remoteAdd = en.plugins.installModel.addToAgent(MACHINE_HELPER);
 const localAdd = en.plugins.installModel.addToAgent("Helper");
 const offers = (name: string) =>
@@ -109,7 +110,7 @@ describe("installing a library plugin on a machine's Agent", () => {
     const server = await openInstalls([GPU]);
     await waitFor(() => rows().length === 2);
     await select(remoteKey);
-    await waitFor(() => !button(remoteAdd).disabled);
+    await waitFor(() => !isHeld(button(remoteAdd)));
     await click(button(remoteAdd));
     await waitFor(() => server.skillsOn("gpu1", AGENT_ID).length === 1);
     const installsSent = server.fetch.requests.filter(
@@ -130,7 +131,7 @@ describe("installing a library plugin on a machine's Agent", () => {
     const server = await openInstalls([GPU]);
     await waitFor(() => rows().length === 2);
     await select(remoteKey);
-    await waitFor(() => !button(remoteAdd).disabled);
+    await waitFor(() => !isHeld(button(remoteAdd)));
     await click(button(remoteAdd));
     await waitFor(() => offers(`${en.skills.uninstall} ${MACHINE_HELPER}`));
     await click(button(`${en.skills.uninstall} ${MACHINE_HELPER}`));
@@ -147,7 +148,7 @@ describe("installing a library plugin on a machine's Agent", () => {
     const server = await openInstalls([{ ...GPU, library: [] }]);
     await waitFor(() => rows().length === 2);
     await select(remoteKey);
-    await waitFor(() => !button(remoteAdd).disabled);
+    await waitFor(() => !isHeld(button(remoteAdd)));
     await click(button(remoteAdd));
     await waitFor(() =>
       server.fetch.requests.some((r) => r.machine === "gpu1" && r.method === "POST"),
@@ -169,10 +170,10 @@ describe("installing a library plugin on a machine's Agent", () => {
     expect(rows()).toEqual([AGENT_ID, remoteKey]);
     await select(remoteKey);
     const held = button(remoteAdd);
-    expect(held.disabled).toBe(true);
-    expect(held.getAttribute("data-tooltip")).toBe(en.machines.composer.reconnecting);
+    expect(isHeld(held)).toBe(true);
+    expect(held.getAttribute("aria-description")).toBe(en.machines.composer.reconnecting);
     await select(AGENT_ID);
-    expect(button(localAdd).disabled).toBe(false);
+    expect(isHeld(button(localAdd))).toBe(false);
     expect(server.fetch.requests.filter((r) => r.machine === "gpu1")).toEqual([]);
   });
 

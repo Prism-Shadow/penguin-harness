@@ -297,8 +297,8 @@ describe("the plugin market's manage-installs list", () => {
     await waitFor(() => hasButton(`${en.plugins.installModel.installAgent} charts`));
     await click(button(`${en.plugins.installModel.installAgent} charts`));
     const rows = () =>
-      [...topDialog().querySelectorAll<HTMLInputElement>('input[type="radio"]')].map(
-        (input) => input.value,
+      [...topDialog().querySelectorAll("[data-target]")].map((row) =>
+        row.getAttribute("data-target"),
       );
     const machineDefault = "gpu1/default_agent";
     await waitFor(() => rows().includes(machineDefault));

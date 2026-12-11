@@ -34,6 +34,7 @@ import {
   dialogs,
   hasButton,
   pressEscape,
+  run,
   type,
   unmountAll,
   waitFor,
@@ -103,6 +104,11 @@ async function openInstalls(plugin: PluginItem, others: PluginItem[] = []) {
 const detailPath = (plugin: PluginItem) => `/plugins?plugin=${plugin.name}`;
 
 /** The detail, then the list over it: the dialogs open before Create agent. */
+/** An Escape press where focus is, bubbling to the document. */
+async function pressEscapeOnFocus() {
+  const at = document.activeElement ?? document.body;
+  await run(() => at.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })));
+}
 const UNDER = 2;
 
 /** Presses the list's first row: Create agent opens over it. */
@@ -168,9 +174,8 @@ describe("installing a plugin on a new blank Agent", () => {
     await waitFor(() => dialogs().length === UNDER);
     expect(topDialog().getAttribute("aria-label")).toBe(listTitle(CHARTS));
     // Already Installed when the list shows again: the row never passes through Install.
-    const target = topDialog().querySelector<HTMLInputElement>('input[value="chart_maker"]')!;
-    expect(target.closest("label")?.textContent).toContain(en.plugins.installModel.addedToAgent);
-    await click(target);
+    const target = topDialog().querySelector('[data-target="chart_maker"]')!;
+    expect(target.textContent).toContain(en.plugins.installModel.addedToAgent);
     expect(hasButton(`${en.skills.uninstall} chart_maker`)).toBe(true);
     expect(hasButton(en.plugins.installModel.addToAgent("Charts"))).toBe(false);
     expect(whereIs(router)).toBe(detailPath(CHARTS));
@@ -183,7 +188,9 @@ describe("installing a plugin on a new blank Agent", () => {
     expect(hasButton(en.common.discard)).toBe(false);
     expect(dialogs()).toHaveLength(UNDER);
     expect(topDialog().getAttribute("aria-label")).toBe(listTitle(CHARTS));
-    await pressEscape();
+    // The list is the kit's Dialog, which hears Escape where focus is (the window's press is the
+    // older dialogs' way).
+    await pressEscapeOnFocus();
     // The list is closed; the detail it was opened from stays.
     expect(dialogs()).toHaveLength(UNDER - 1);
     expect(topDialog().getAttribute("aria-label")).not.toBe(listTitle(CHARTS));

@@ -14,7 +14,15 @@
  */
 import type { AgentSummary } from "@prismshadow/penguin-server/api";
 import type { PluginItem } from "@prismshadow/penguin-library-plugin/types";
-import { Button, Tooltip, TooltipContent, TooltipTrigger } from "@prismshadow/penguin-kit";
+import {
+  Button,
+  Item,
+  ItemActions,
+  ItemContent,
+  ItemDescription,
+  ItemMedia,
+  ItemTitle,
+} from "@prismshadow/penguin-kit";
 import { toastSuccess } from "@prismshadow/penguin-ui";
 import { BotIcon } from "lucide-react";
 import { S, agentDisplayName } from "@prismshadow/penguin-web/internal";
@@ -43,36 +51,23 @@ export function blankAgentDraft(
   return { name: title, plugins: [...new Set([...defaultPicks(library), plugin.name])] };
 }
 
-/** The first row of the install flow's Agent list, laid out as the Agent rows under it are. */
+/** The first row of the install flow's Agent list, an `Item` as the Agent rows under it are. */
 export function BlankAgentRow({ disabled, onOpen }: { disabled: boolean; onOpen: () => void }) {
   return (
-    <div className="border-b border-border pb-1">
-      <div className="flex items-center gap-2 rounded-md px-1.5 py-1.5 transition-colors duration-150 hover:bg-muted">
-        <span
-          aria-hidden
-          className="flex size-[22px] shrink-0 items-center justify-center text-muted-foreground [&_svg]:size-4"
-        >
-          <BotIcon />
-        </span>
-        <span className="min-w-0 flex-1 break-words text-sm">{S.plugins.blankAgent}</span>
-        <Tooltip>
-          <TooltipTrigger
-            render={
-              <Button
-                size="sm"
-                variant="outline"
-                className="shrink-0"
-                disabled={disabled}
-                onClick={onOpen}
-              />
-            }
-          >
-            {S.plugins.blankAgentCreate}
-          </TooltipTrigger>
-          <TooltipContent>{S.plugins.blankAgentHint}</TooltipContent>
-        </Tooltip>
-      </div>
-    </div>
+    <Item size="sm">
+      <ItemMedia variant="icon">
+        <BotIcon />
+      </ItemMedia>
+      <ItemContent>
+        <ItemTitle>{S.plugins.blankAgent}</ItemTitle>
+        <ItemDescription>{S.plugins.blankAgentHint}</ItemDescription>
+      </ItemContent>
+      <ItemActions>
+        <Button size="sm" variant="outline" disabled={disabled} onClick={onOpen}>
+          {S.plugins.blankAgentCreate}
+        </Button>
+      </ItemActions>
+    </Item>
   );
 }
 

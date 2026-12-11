@@ -84,10 +84,12 @@ export function usePluginRepair(agents: readonly AgentSummary[]): {
               <WandSparklesIcon />
             </AlertDialogMedia>
             <AlertDialogTitle>{S.plugins.repairTitle(pending.specifier)}</AlertDialogTitle>
-            <AlertDialogDescription>{S.plugins.repairBody(pending.specifier)}</AlertDialogDescription>
+            <AlertDialogDescription>
+              {S.plugins.repairBody(pending.specifier)}
+            </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
-            <AlertDialogCancel>{S.common.cancel}</AlertDialogCancel>
+            <AlertDialogCancel variant="outline">{S.common.cancel}</AlertDialogCancel>
             <AlertDialogAction onClick={confirm}>{S.plugins.repairOpen}</AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>

@@ -1,26 +1,39 @@
 /**
- * The plugin market's card, on the kit's `EntityCard`: the cover over the title and a two-line
- * description, the version in a chip at the cover's top end, and a bar of two one-line text
- * actions across the card's foot, install and quick start. The title is the card's opener and
- * stretches over it; the bar's actions sit above that, each named `<label> · <title>` so several
- * cards' "Install" are told apart.
+ * The plugin market's card, in the kit's parts.
  *
- * The card reads its grid (plugins-page.tsx `MarketGrid`, the `market` container): in a narrow
- * grid it lays the cover beside the words, so a list of thirty is a few screens long rather than
- * thirty covers tall; in the list layout it is one compact row, led by the plugin's icon, the two
- * actions at the row's end and no version chip.
+ * - `cover`: an upright `EntityCard` — the cover as its image media, the title (the card's
+ *   opener, stretched over it), a two-line description, the version (and the machine it came
+ *   from) on a `MetaLine`, and the two actions, install and quick start, as the card's actions.
+ * - `row`: an `Item` for the market's list (an `ItemGroup`, plugins-page.tsx `MarketResults`):
+ *   the plugin's tile, its title and one line of description, the version as a `Badge`, the two
+ *   actions at the row's end.
+ *
+ * Each action is named `<label> · <title>` so several cards' "Install" are told apart; a hint
+ * says on hover (and as the button's description) what the word does not. While the server
+ * install the action started runs, its staged bar sits under the card's words.
  */
 import type { ReactNode } from "react";
 import {
+  Badge,
   Button,
   EntityCard,
+  EntityCardActions,
   EntityCardContent,
   EntityCardDescription,
+  EntityCardFooter,
+  EntityCardMedia,
   EntityCardTitle,
+  Item,
+  ItemActions,
+  ItemContent,
+  ItemDescription,
+  ItemMedia,
+  ItemTitle,
+  MetaLine,
+  MetaLineItem,
   Tooltip,
   TooltipContent,
   TooltipTrigger,
-  cn,
 } from "@prismshadow/penguin-kit";
 
 interface MarketAction {
@@ -49,41 +62,35 @@ interface MarketPluginCardProps {
   origin?: string | undefined;
 }
 
-/** One of the bar's actions: a line of words, its bar under them while its job runs. */
-function BarAction({ action, title }: { action: MarketAction; title: string }) {
-  const hinted = action.hint !== undefined;
+/** One of the card's two actions: install is the outlined one, quick start the quiet one. */
+function MarketActionButton({
+  action,
+  title,
+  variant,
+}: {
+  action: MarketAction;
+  title: string;
+  variant: "outline" | "ghost";
+}) {
+  const hint = action.hint;
   const button = (
     <Button
-      variant="ghost"
-      // A disabled action with a hint keeps the pointer, so its reason shows on hover.
-      {...(hinted ? { focusableWhenDisabled: true, "aria-description": action.hint } : {})}
+      size="sm"
+      variant={variant}
+      // A held action with a hint keeps the pointer, so its reason still shows on hover.
+      {...(hint !== undefined ? { focusableWhenDisabled: true, "aria-description": hint } : {})}
       disabled={action.disabled}
       aria-label={`${action.label} · ${title}`}
       onClick={action.onClick}
-      className={cn(
-        "h-auto min-h-10 min-w-0 rounded-none px-1.5 py-2 text-sm font-medium",
-        "border-0 not-first:border-s not-first:border-border",
-        // The words alone are one line, cut with an ellipsis rather than wrapped.
-        action.progress != null
-          ? "grid content-center justify-items-center gap-1"
-          : "block truncate",
-      )}
     >
-      {action.progress != null ? (
-        <>
-          <span className="max-w-full truncate">{action.label}</span>
-          <span className="block w-full max-w-32">{action.progress}</span>
-        </>
-      ) : (
-        action.label
-      )}
+      {action.label}
     </Button>
   );
-  if (!hinted) return button;
+  if (hint === undefined) return button;
   return (
     <Tooltip>
       <TooltipTrigger render={button} />
-      <TooltipContent>{action.hint}</TooltipContent>
+      <TooltipContent>{hint}</TooltipContent>
     </Tooltip>
   );
 }
@@ -102,93 +109,69 @@ export function MarketPluginCard({
   version,
   origin,
 }: MarketPluginCardProps) {
-  const row = layout === "row";
-  const bar = (
-    <div
-      data-slot="market-card-bar"
-      className={cn(
-        "relative z-10 grid auto-cols-[minmax(0,auto)] grid-flow-col",
-        // In a row the bar takes what the words leave; wrapped under them, the whole width.
-        row ? "min-w-[12rem] grow auto-cols-fr" : "mt-auto border-t border-border",
-      )}
-    >
-      <BarAction action={install} title={title} />
-      <BarAction action={quick} title={title} />
-    </div>
+  const progress = install.progress ?? quick.progress ?? null;
+  const actions = (
+    <>
+      <MarketActionButton action={install} title={title} variant="outline" />
+      <MarketActionButton action={quick} title={title} variant="ghost" />
+    </>
   );
-  const words = (
-    <EntityCardContent
-      className={cn(row ? "gap-1" : "gap-1 px-4 pt-3.5 pb-4 @max-[29rem]/market:p-0")}
-    >
-      <EntityCardTitle
-        render={<button type="button" onClick={onOpen} />}
-        {...(detailsLabel !== title ? { title: detailsLabel } : {})}
-        className={cn("text-start", row ? "text-sm" : "text-base")}
-      >
-        {title}
-      </EntityCardTitle>
-      {origin !== undefined && (
-        <span className="truncate text-xs text-muted-foreground">{origin}</span>
-      )}
-      <EntityCardDescription
-        className={cn(
-          row
-            ? "line-clamp-1 leading-[1.45]"
-            : "min-h-[2.9em] leading-[1.45] @max-[29rem]/market:min-h-0",
-        )}
-      >
-        {description}
-      </EntityCardDescription>
-    </EntityCardContent>
-  );
-  if (row) {
+  const titleHint = detailsLabel !== title ? { title: detailsLabel } : {};
+
+  if (layout === "row") {
     return (
-      <EntityCard
-        orientation="horizontal"
-        data-plugin={name}
-        aria-label={title}
-        className="flex-wrap items-center gap-x-3 gap-y-0 rounded-none bg-transparent p-0 py-2 ring-0 border-b border-border"
-      >
-        <div className="flex min-w-0 flex-[999_1_12rem] items-center gap-3">
-          <span className="shrink-0">{icon}</span>
-          {words}
-        </div>
-        {bar}
-        {/* A row has no room for the chip; it stays the card's own fact of which version it is. */}
-        {version ? (
-          <span data-slot="market-card-version" hidden>
-            {`v${version}`}
-          </span>
-        ) : null}
-      </EntityCard>
+      <Item data-plugin={name} aria-label={title}>
+        <ItemMedia>{icon}</ItemMedia>
+        <ItemContent>
+          <ItemTitle>
+            <Button
+              variant="link"
+              className="h-auto p-0 text-foreground"
+              onClick={onOpen}
+              {...titleHint}
+            >
+              {title}
+            </Button>
+            {version ? (
+              <Badge variant="outline" data-testid="plugin-version" className="font-mono">
+                {`v${version}`}
+              </Badge>
+            ) : null}
+            {origin !== undefined && <Badge variant="secondary">{origin}</Badge>}
+          </ItemTitle>
+          <ItemDescription className="line-clamp-1">{description}</ItemDescription>
+          {progress}
+        </ItemContent>
+        <ItemActions>{actions}</ItemActions>
+      </Item>
     );
   }
   return (
-    <EntityCard
-      orientation="vertical"
-      data-plugin={name}
-      aria-label={title}
-      className="gap-0 overflow-hidden p-0 hover:ring-foreground/20"
-    >
-      <div
-        className={`flex flex-1 flex-col @max-[29rem]/market:flex-row @max-[29rem]/market:items-start @max-[29rem]/market:gap-3 @max-[29rem]/market:p-3 @max-[29rem]/market:pt-3 @max-[29rem]/market:pb-1 @max-[29rem]/market:[&>*:last-child]:pt-4`}
-      >
-        <div
-          className={`shrink-0 overflow-hidden @max-[29rem]/market:w-30 @max-[29rem]/market:rounded-lg`}
-        >
-          {cover}
-        </div>
-        {words}
-      </div>
-      {bar}
-      {version ? (
-        <span
-          data-slot="market-card-version"
-          className="pointer-events-none absolute end-2 top-1.5 z-10 max-w-[calc(100%-1rem)] truncate rounded-md border border-border bg-card px-1.5 py-px font-mono text-xs"
-        >
-          {`v${version}`}
-        </span>
-      ) : null}
+    <EntityCard orientation="vertical" data-plugin={name} aria-label={title}>
+      <EntityCardMedia variant="image" className="aspect-video">
+        {cover}
+      </EntityCardMedia>
+      <EntityCardContent>
+        {/* kit-native: the card's opener, as the kit's EntityCard grid renders its title */}
+        <EntityCardTitle render={<button type="button" onClick={onOpen} />} {...titleHint}>
+          {title}
+        </EntityCardTitle>
+        <EntityCardDescription className="min-h-10">{description}</EntityCardDescription>
+        {(version || origin !== undefined) && (
+          <EntityCardFooter>
+            <MetaLine className="text-xs text-muted-foreground">
+              {version ? (
+                <MetaLineItem data-testid="plugin-version" className="font-mono">
+                  {`v${version}`}
+                </MetaLineItem>
+              ) : null}
+              {origin !== undefined && <MetaLineItem>{origin}</MetaLineItem>}
+            </MetaLine>
+          </EntityCardFooter>
+        )}
+        {progress}
+      </EntityCardContent>
+      <EntityCardActions>{actions}</EntityCardActions>
     </EntityCard>
   );
 }

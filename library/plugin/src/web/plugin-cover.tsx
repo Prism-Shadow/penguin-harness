@@ -18,7 +18,7 @@
  */
 import { useState, type CSSProperties, type ReactNode } from "react";
 import { PuzzleIcon } from "lucide-react";
-import { cn } from "@prismshadow/penguin-kit";
+import { cn, useColorMode } from "@prismshadow/penguin-kit";
 import type { IconRef, PluginArt } from "@prismshadow/penguin-library-plugin/types";
 import { PENGUIN_LOGO_URL } from "@prismshadow/penguin-web/internal";
 import { SkillTile, skillTileHue } from "@prismshadow/penguin-web/internal-hub";
@@ -71,8 +71,8 @@ export function coverSource(art: PluginArt | null | undefined): CoverSource | nu
   };
 }
 
-/** Each hue in light and in dark: the icon tints the generated covers have always used. */
-const HUES: Readonly<Record<string, readonly [light: string, dark: string]>> = {
+/** Each hue in the light theme and in the dark one: the icon tints the generated covers use. */
+const HUES: Readonly<Record<string, readonly [onLight: string, onDark: string]>> = {
   blue: ["oklch(58.5% 0.115 255)", "oklch(72% 0.095 255)"],
   violet: ["oklch(59.5% 0.12 295)", "oklch(72% 0.1 295)"],
   pink: ["oklch(60% 0.12 350)", "oklch(72% 0.1 350)"],
@@ -259,11 +259,17 @@ export function PluginCover({
   const [failed, setFailed] = useState<string | null>(null);
   const pending = url !== null && failed !== url;
   const hue = row.library === undefined ? "slate" : skillTileHue(row.name);
-  const [light, dark] = HUES[hue] ?? HUES.slate!;
+  // The theme picks the hue's step and how much of it tints the field: a dark card needs more.
+  const dark = useColorMode() === "dark";
+  const [onLight, onDark] = HUES[hue] ?? HUES.slate!;
+  const ink = dark ? onDark : onLight;
   const style = {
-    "--cover-hue-light": light,
-    "--cover-hue-dark": dark,
-    ...(pending && image?.tone !== undefined ? { background: image.tone } : {}),
+    "--cover-hue": ink,
+    color: ink,
+    background:
+      pending && image?.tone !== undefined
+        ? image.tone
+        : `color-mix(in oklab, ${ink} ${dark ? 22 : 14}%, var(--card))`,
   } as CSSProperties;
   return (
     <div
@@ -271,12 +277,7 @@ export function PluginCover({
       data-hue={hue}
       data-state={!pending ? "generated" : loaded === url ? "loaded" : "loading"}
       style={style}
-      className={cn(
-        "@container relative block aspect-video w-full overflow-hidden",
-        "[--cover-hue:var(--cover-hue-light)] dark:[--cover-hue:var(--cover-hue-dark)]",
-        "bg-[color-mix(in_oklab,var(--cover-hue)_14%,var(--card))] text-[var(--cover-hue)] dark:bg-[color-mix(in_oklab,var(--cover-hue)_22%,var(--card))]",
-        className,
-      )}
+      className={cn("@container relative block aspect-video w-full overflow-hidden", className)}
     >
       {!pending && <GeneratedArt seed={row.name} icon={marketIcon(row, art) ?? null} />}
       {pending && (

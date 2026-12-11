@@ -54,7 +54,9 @@ const GPU: FakeMachine = {
   library: [CHARTS],
 };
 
-const ACTION = '[data-plugin="charts"] [data-slot="market-card-bar"] button:first-child';
+/** The card's first action, install (or the count of Agents that have it): cards and rows alike. */
+const ACTION =
+  '[data-plugin="charts"] :is([data-slot="entity-card-actions"], [data-slot="item-actions"]) > button:first-child';
 const INSTALL = en.skills.install;
 const ON_ONE = en.plugins.marketAgentInstalls(1);
 const action = () => document.querySelector<HTMLButtonElement>(ACTION);
@@ -95,9 +97,8 @@ describe("the market card's install action", () => {
         en.plugins.installModel.flowTitle("Charts"),
       );
       expect(button(en.plugins.installModel.addToAgent("Helper")).disabled).toBe(false);
-      await click(
-        topDialog().querySelector<HTMLInputElement>('input[value="gpu1/' + AGENT_ID + '"]')!,
-      );
+      // Each Agent's row carries its own actions: the machine's copy is removed from its row.
+      expect(topDialog().querySelector(`[data-target="gpu1/${AGENT_ID}"]`)).not.toBeNull();
       expect(
         button(`${en.skills.uninstall} ${AGENT_ID} ${en.chat.machineTag("gpu-box")}`),
       ).toBeDefined();
