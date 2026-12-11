@@ -3820,6 +3820,10 @@ export const zh = {
     /** Sections of the plugin detail dialog: the description (and the package's README), then the files it installs. */
     detailDescription: "说明",
     detailFiles: "文件",
+    /** The detail's first tab, beside Files. */
+    detailOverview: "概览",
+    /** The detail's section of the package's own facts. */
+    detailDetails: "基本信息",
     detailSkills: "技能",
     uninstallWorkbenchRecords: "其工作台及保存的记录也会被删除。",
     detailHooks: "钩子",

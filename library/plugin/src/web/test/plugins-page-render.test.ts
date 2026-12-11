@@ -542,13 +542,17 @@ describe("the detail dialog", () => {
     expect(html).toContain(en.plugins.readmeAfterInstall);
   });
 
-  it("shows a plugin that is both its About section, then its files", () => {
+  it("shows a plugin that is both its Overview, with About and the README, then its files", () => {
     const both: PluginRow = { ...libraryRow, module: moduleRow("active").module };
     const html = sections(both, { kind: "text", text: "# Usage" });
+    // The tabs, Overview first; then the overview's About and its README; then the files.
+    const overview = html.indexOf(en.plugins.detailOverview);
+    expect(overview).toBeGreaterThanOrEqual(0);
+    expect(html.indexOf(en.plugins.detailFiles)).toBeGreaterThan(overview);
     const about = html.indexOf(en.plugins.detailDescription);
-    expect(about).toBeGreaterThanOrEqual(0);
+    expect(about).toBeGreaterThan(html.indexOf(en.plugins.detailFiles));
     expect(html.indexOf("Usage")).toBeGreaterThan(about);
-    expect(html.indexOf(en.plugins.detailFiles)).toBeGreaterThan(html.indexOf("Usage"));
+    expect(html.indexOf("FILE-BROWSER")).toBeGreaterThan(html.indexOf("Usage"));
   });
 });
 

@@ -3648,6 +3648,10 @@ export const en: Strings = {
     /** Sections of the plugin detail dialog: the description (and the package's README), then the files it installs. */
     detailDescription: "About",
     detailFiles: "Files",
+    /** The detail's first tab, beside Files. */
+    detailOverview: "Overview",
+    /** The detail's section of the package's own facts. */
+    detailDetails: "Details",
     detailSkills: "Skills",
     uninstallWorkbenchRecords: "Its workbenches and saved records will also be deleted.",
     detailHooks: "Hooks",
