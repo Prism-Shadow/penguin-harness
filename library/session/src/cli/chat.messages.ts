@@ -51,6 +51,18 @@ export interface ChatText {
   /** The banner's model when the chat names none and the Project has no default model. */
   chatNoDefaultModel(): string;
 
+  /** The line under the banner when the Project has no default model: the commands that list the models and set one. */
+  chatNoticeNoDefaultModel(listCommand: string, defaultCommand: string): string;
+
+  /** The line under the banner when the chat's model is not one of the Project's: the command that adds it. */
+  chatNoticeModelNotConfigured(model: string, listCommand: string, addCommand: string): string;
+
+  /** The line under the banner when no API key reaches the chat's model: the command that sets one, and the variable the server would read it from, if any. */
+  chatNoticeNoKey(model: string, keyCommand: string, envKey: string | undefined): string;
+
+  /** Appended to a notice when the chat talks to another machine's server: `penguin config` edits the machine it runs on. */
+  chatNoticeRemote(server: string): string;
+
   /** `/goal` usage error (missing objective / malformed command). */
   goalUsage(): string;
 
@@ -136,8 +148,18 @@ export const chatEn: ChatText = {
 
   chatProjectDefaultModel: () => "the Project's default model",
 
-  chatNoDefaultModel: () =>
-    "none — the Project has no default model; pick one with /switch-model <provider> <model_id>",
+  chatNoDefaultModel: () => "none (the Project has no default model)",
+
+  chatNoticeNoDefaultModel: (listCommand, defaultCommand) =>
+    `No default model yet. List the models with \`${listCommand}\` and set one with \`${defaultCommand}\`, or pick one for this chat with /switch-model <provider> <model_id>.`,
+
+  chatNoticeModelNotConfigured: (model, listCommand, addCommand) =>
+    `${model} is not one of this Project's models. Add it with \`${addCommand}\` (\`${listCommand}\` lists them).`,
+
+  chatNoticeNoKey: (model, keyCommand, envKey) =>
+    `${model} has no API key yet. Set one with \`${keyCommand}\`${envKey ? `, or set ${envKey} in the server's environment` : ""}.`,
+
+  chatNoticeRemote: (server) => `Run it on the machine that runs ${server}.`,
 
   goalUsage: () => "Usage: /goal[:<budget>] <objective>  (e.g. /goal:500k fix all failing tests)",
 
@@ -216,8 +238,18 @@ export const chatZh: ChatText = {
 
   chatProjectDefaultModel: () => "Project 的默认模型",
 
-  chatNoDefaultModel: () =>
-    "未设置——Project 没有默认模型，请用 /switch-model <分组> <模型 id> 选一个",
+  chatNoDefaultModel: () => "未设置（Project 没有默认模型）",
+
+  chatNoticeNoDefaultModel: (listCommand, defaultCommand) =>
+    `还没有默认模型。用 \`${listCommand}\` 查看模型，再用 \`${defaultCommand}\` 设置默认模型；也可以用 /switch-model <分组> <模型 id> 为这次对话选一个。`,
+
+  chatNoticeModelNotConfigured: (model, listCommand, addCommand) =>
+    `${model} 不在这个 Project 的模型里。用 \`${addCommand}\` 添加（\`${listCommand}\` 可查看已有模型）。`,
+
+  chatNoticeNoKey: (model, keyCommand, envKey) =>
+    `${model} 还没有 API Key。用 \`${keyCommand}\` 设置${envKey ? `，或在服务器的环境变量里设置 ${envKey}` : ""}。`,
+
+  chatNoticeRemote: (server) => `请在运行 ${server} 的那台机器上执行。`,
 
   goalUsage: () => "用法：/goal[:<预算>] <目标>（例如 /goal:500k 修复所有失败的测试）",
 

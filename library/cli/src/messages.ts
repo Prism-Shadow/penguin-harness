@@ -29,6 +29,8 @@ export interface ClientText {
   httpError(status: number, code: string, message: string): string;
   /** 400 `no_default_model`: a Session created with no model, in a Project that has no default. */
   noDefaultModel(): string;
+  /** 400 `model_credential_missing`: a Session created on a model no API key reaches. */
+  modelCredentialMissing(): string;
   sessionNotFound(ref: string, projectId: string): string;
   sessionAmbiguous(ref: string, candidates: string[]): string;
   /** The SSE stream dropped and reconnecting gave up. */

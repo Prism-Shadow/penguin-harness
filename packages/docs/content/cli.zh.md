@@ -83,6 +83,8 @@ penguin chat [options]
 
 新的对话在你发出第一条消息时才创建 Session，而不是在启动时。在此之前，开场横幅显示这个 Session 将使用的 Agent、Workspace 和模型；这时离开对话（`/exit`、Ctrl-C、输入结束）不会在服务器上留下任何东西：没有 Session，没有 Trace，侧栏里也没有条目。第一条消息之前输入的 `/thinking` 与 `/switch-model` 决定 Session 创建时的设置，`/compact` 与 `/clear` 会说明还没有对话。如果创建 Session 失败，例如服务器没有运行或登录已失效，消息不会丢失：错误照常显示，消息回到输入行（从管道输入时，空行即重新发送），按回车即可再次发送。
 
+新对话打开时会读取 Project 的模型表，检查 Session 将使用的模型。Project 没有默认模型、模型不在 Project 的模型里，或者没有任何 API key 能用于这个模型时，横幅下会有一行说明，并给出修复它的 `penguin config model` 命令，例如分组没有 key 时的 `penguin config model add --provider deepseek --api-key <key>`，以及服务器可以从中读取 key 的环境变量。第一条消息之前用 `/switch-model` 选的模型也会同样检查。第一条消息照常发出，服务器拒绝时 CLI 给出同样的命令。`penguin config` 修改的是它所在机器上的 Project，所以连接远端 `--server` 时，这行说明会提示到那台机器上执行。
+
 | 选项 | 说明 | 默认值 |
 | --- | --- | --- |
 | `--project-id <id>` / `--agent-id <id>` | 要使用的 Project 和 Agent，同 `run`。 | 见[全局约定](#全局约定) |

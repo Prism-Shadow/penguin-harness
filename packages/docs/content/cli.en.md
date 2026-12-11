@@ -83,6 +83,8 @@ penguin chat [options]
 
 A new chat creates its Session when you send the first message, not when it starts. Until then the banner shows the agent, Workspace and model the Session will have, and leaving the chat (`/exit`, Ctrl-C, the end of the input) leaves nothing on the server: no Session, no Trace, no entry in the sidebar. `/thinking` and `/switch-model` typed before the first message set what the Session is created with, and `/compact` and `/clear` say there is no conversation yet. If creating the Session fails, for example because the server is down or a sign-in has lapsed, the message is not lost: the error is shown, the message goes back into the input line (from a pipe, an empty line sends it), and Enter sends it again.
 
+When a new chat opens, it reads the Project's models and checks the model the Session will run on. If the Project has no default model, the model is not one of the Project's, or no API key reaches it, a line under the banner says so and names the `penguin config model` command that fixes it, such as `penguin config model add --provider deepseek --api-key <key>` for a group with no key, together with the environment variable the server would read the key from. A model picked with `/switch-model` before the first message is checked the same way. The first message is still sent, and the server refuses it with the same advice in the CLI's words. `penguin config` edits the Project on the machine it runs on, so for a remote `--server` the line says to run the command there.
+
 | Option | Description | Default |
 | --- | --- | --- |
 | `--project-id <id>` / `--agent-id <id>` | Project and agent to use, as on `run`. | See [Global conventions](#global-conventions) |

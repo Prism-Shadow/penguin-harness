@@ -283,6 +283,13 @@ export class FakeServer {
     provider: "prov-default",
     modelId: "model-default",
   };
+  /**
+   * The model rows GET models lists, as the server reports them (provider, modelId, the key that
+   * reaches each in `effective`); null lists the default model alone, with its group's key.
+   */
+  projectModels: Json[] | null = null;
+  /** The groups' stored connections GET models reports (`providers`). */
+  projectProviders: Record<string, Json> = {};
   /** When true, a task POST emits `running` + the script's messages but never `idle` — the turn hangs (soft-yield timeout tests). */
   hangTasks = false;
   /** Runs when an approval decision is POSTed, after it is recorded: a test ends a hung turn here. */
@@ -2092,12 +2099,18 @@ export class FakeServer {
       return this.json(view());
     }
 
-    // The Project's model config: only the default the CLI reads.
+    // The Project's model config: the default and the rows, with the key that reaches each.
     let m = /^\/api\/projects\/([^/]+)\/models$/.exec(apiPath);
     if (m && method === "GET") {
+      const keyed = { apiKeySource: "provider", baseUrlSource: "none", clientTypeSource: "none" };
       return this.json({
         ...(this.defaultModel !== null ? { defaultModel: this.defaultModel } : {}),
-        models: [],
+        providers: this.projectProviders,
+        models:
+          this.projectModels ??
+          (this.defaultModel !== null
+            ? [{ ...this.defaultModel, effective: keyed, isDefault: true }]
+            : []),
       });
     }
 
@@ -2156,6 +2169,22 @@ export class FakeServer {
         // The server's rule: a Session that names no model runs on the Project's default.
         if (typeof body?.modelId !== "string" && this.defaultModel === null) {
           return this.error(400, "no_default_model", "This Project has no default model.");
+        }
+        // The server's rule: a model no key reaches is refused at creation, in its words for the
+        // Web App (a listed row whose `effective.apiKeySource` is `none`).
+        const modelId =
+          typeof body?.modelId === "string" ? body.modelId : this.defaultModel?.modelId;
+        const provider =
+          typeof body?.provider === "string" ? body.provider : this.defaultModel?.provider;
+        const row = this.projectModels?.find(
+          (r) => r.provider === provider && r.modelId === modelId,
+        );
+        if ((row?.effective as Json | undefined)?.apiKeySource === "none") {
+          return this.error(
+            400,
+            "model_credential_missing",
+            `Model ${modelId} has no API key yet. Configure it on the Models page first.`,
+          );
         }
         const s = this.addSession({
           projectId: decodeURIComponent(m[1]!),

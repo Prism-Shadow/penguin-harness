@@ -244,6 +244,10 @@ export class ServerClient {
     if (code === "no_default_model") {
       return new ApiError(res.status, code, this.t.client.noDefaultModel(), payload);
     }
+    // A model no API key reaches: the CLI's command that sets one, not the Web App's Models page.
+    if (code === "model_credential_missing") {
+      return new ApiError(res.status, code, this.t.client.modelCredentialMissing(), payload);
+    }
     return new ApiError(
       res.status,
       code,
