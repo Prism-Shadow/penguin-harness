@@ -19,8 +19,8 @@
  *    that takes part in the model (those two, or `useGuardedClose` for a dialog shell whose
  *    pages hold the forms), found by the scan — every
  *    `<Modal>` and `<PagedDialog>` gets an `onClose` declared from `useGuardedClose(` — Esc, the
- *    ×, the scrim and Cancel all arrive there — unless `EXCUSED_DIALOGS` names its component with
- *    a reason.
+ *    ×, the scrim and Cancel all arrive there — and every kit `<Dialog>` an `onOpenChange` that
+ *    is, or calls, such a close, unless `EXCUSED_DIALOGS` names its component with a reason.
  * 4. **A page's save holds the dialog it sits in.** The Settings and Project settings dialogs
  *    cannot see their pages' saves, so a component that registers a form under one of their
  *    scopes (`SHELL_SCOPES`, named in its `useFormDraft` / `useUnsavedChanges` options) and offers
@@ -255,14 +255,31 @@ function unguardedDialogs(file: SourceFile): string[] {
     }
     return "(module)";
   };
+  /** Whether a kit dialog's `onOpenChange` reaches a guarded close: named, or called in its body. */
+  const closesGuarded = (expr: ts.Expression | undefined): boolean => {
+    if (expr === undefined) return false;
+    if (ts.isIdentifier(expr)) return guarded.has(expr.text);
+    const body = handlerBody(sf, expr);
+    if (body === undefined) return false;
+    let hit = false;
+    visit(body, (inner) => {
+      if (ts.isIdentifier(inner) && guarded.has(inner.text)) hit = true;
+    });
+    return hit;
+  };
   const found: string[] = [];
   visit(sf, (node) => {
     const tag = jsxTag(node);
-    if (tag !== "Modal" && tag !== "PagedDialog") return;
+    if (tag !== "Modal" && tag !== "PagedDialog" && tag !== "Dialog") return;
     const component = componentOf(node);
     if (EXCUSED_DIALOGS.some(([f, c]) => f === appKey(file) && c === component)) return;
-    const onClose = attributeValue(attribute(node, "onClose"));
-    if (onClose !== undefined && ts.isIdentifier(onClose) && guarded.has(onClose.text)) return;
+    if (tag === "Dialog") {
+      // The kit's dialog (Base UI) reports every way of leaving through `onOpenChange`.
+      if (closesGuarded(attributeValue(attribute(node, "onOpenChange")))) return;
+    } else {
+      const onClose = attributeValue(attribute(node, "onClose"));
+      if (onClose !== undefined && ts.isIdentifier(onClose) && guarded.has(onClose.text)) return;
+    }
     found.push(`${appKey(file)}:${lineOf(sf, node)} <${tag}> in ${component}`);
   });
   return found;
