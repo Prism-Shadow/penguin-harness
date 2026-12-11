@@ -544,6 +544,8 @@ function SkillSelect({
                 <PromptInputButton
                   aria-label={S.chat.skillsSelect}
                   disabled={disabled}
+                  // An icon button: the count is a badge on its corner, not a second label.
+                  size="icon-sm"
                   className="relative"
                 />
               }
@@ -2987,11 +2989,13 @@ export function ChatInput({
                 onPaste={onPaste}
               />
             </PromptInputBody>
-            <PromptInputFooter>
+            {/* Every control is drawn whole: the tools never scroll or clip, the model pill
+                truncates first, and a composer too narrow for both groups puts the right group
+                on a second line. */}
+            <PromptInputFooter className="flex-wrap">
               {/* While a dictation runs, its strip (cancel, time, level) stands in for the tools
                   and the hint; the right group keeps every control, so Send stays where it was. */}
-              {/* The tools keep room for "+" and the permission button; the rest of them scroll. */}
-              <PromptInputTools className="min-w-18">
+              <PromptInputTools className="flex-none overflow-x-visible">
                 {dictation.strip ?? (
                   <>
                     {/* "+" extension menu, leading the row: input add-ons (image upload, file
@@ -3095,9 +3099,9 @@ export function ChatInput({
                 )}
               </PromptInputTools>
               {/* Never wider than the row: on a narrow composer the kit shows the selects and the
-                  gauge as icons, and the model pill truncates before the tools are crushed, so
-                  Send/Stop always stays on screen. */}
-              <div className="flex min-w-0 items-center gap-1.5">
+                  gauge as icons, and the model pill truncates, so Send/Stop always stays on
+                  screen, at the row's end. */}
+              <div className="ms-auto flex min-w-0 items-center gap-1.5">
                 {/* Draft state (model still changeable = no session created yet) has no context
                     usage to speak of: the ring shows once the session exists. */}
                 {!onChangeModel && (

@@ -2588,18 +2588,26 @@
     @apply h-8 min-h-8 rounded-full px-2.5 text-sm;
   }
 
-  /* On a narrow composer (a phone) the toolbar's selects and the context gauge show their icon
-     alone, so the submit button never leaves the row. Each trigger keeps its accessible name; a
-     select or model pill with no icon of its own (a bare value, nothing chosen yet) keeps its
-     words. */
+  /* On a narrow composer (below 45rem: a phone, a tablet, a narrow window) the toolbar's selects
+     and the context gauge show their icon alone (no value, no caret), so the whole row fits and
+     the submit button never leaves it. Each trigger keeps its accessible name; a select or model
+     pill with no icon of its own (a bare value, nothing chosen yet) keeps its words. */
   .pk-prompt-input-footer .pk-context-trigger-percent,
   .pk-prompt-input-footer .pk-prompt-input-select-trigger > svg ~ [data-slot=prompt-input-select-value],
-  .pk-prompt-input-footer .pk-model-selector-trigger:has(.pk-model-selector-logo) .pk-model-selector-name {
-    @apply @max-md/prompt-input:hidden;
+  .pk-prompt-input-footer .pk-prompt-input-select-trigger:has(> svg + [data-slot=prompt-input-select-value]) > .pk-select-trigger-icon,
+  .pk-prompt-input-footer .pk-model-selector-trigger:has(.pk-model-selector-logo) :is(.pk-model-selector-name, .pk-model-selector-caret) {
+    @apply @max-[45rem]/prompt-input:hidden;
   }
 
-  .pk-prompt-input-footer :is(.pk-prompt-input-select-trigger, .pk-model-selector-trigger) {
-    @apply @max-md/prompt-input:px-2.5;
+  /* Shown as an icon alone, a select or model pill is a square, as an icon button beside it. The
+     select is sized by its padding, less its 1px edge (its own `w-fit` and `justify-between` are
+     utilities, which a width here could not beat). */
+  .pk-prompt-input-footer .pk-prompt-input-select-trigger:has(> svg + [data-slot=prompt-input-select-value]) {
+    @apply @max-[45rem]/prompt-input:px-1.75;
+  }
+
+  .pk-prompt-input-footer .pk-model-selector-trigger:has(.pk-model-selector-logo) {
+    @apply @max-[45rem]/prompt-input:w-8 @max-[45rem]/prompt-input:px-0;
   }
 
   .pk-prompt-input-submit {

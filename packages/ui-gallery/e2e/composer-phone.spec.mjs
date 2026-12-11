@@ -1,8 +1,9 @@
 /**
- * On a phone (390px) the composer's whole toolbar stays in the row: Send (or Stop, while a task
- * runs) and the "+" menu are inside the viewport and are what a tap at their centre reaches. The
- * right group used to be wider than the card, which drew Send/Stop past the screen's edge and
- * crushed "+" to 2px (p4-parity-a-001).
+ * On a phone the composer's toolbar is drawn whole: Send (or Stop, while a task runs) and the "+"
+ * menu are inside the viewport and are what a tap at their centre reaches, and no control in the
+ * footer is cut by the edge of the row or of a scrolling group. The right group used to be wider
+ * than the card, which drew Send/Stop past the screen's edge and crushed "+" to 2px; then the
+ * tools row clipped Skills to a sliver (p4-parity-a-001).
  */
 import { expect, test } from "@playwright/test";
 
@@ -29,4 +30,31 @@ for (const [route, action, mode] of [
       expect(reached, `${name} is on screen and takes the tap`).toBe(true);
     }
   });
+}
+
+for (const width of [320, 360, 390, 600]) {
+  for (const route of ["/chat/s-hooks-index", "/chat/s-link-check", "/chat/new"]) {
+    test(`no composer control is half-drawn at ${width}px: ${route}`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 844 });
+      await page.goto(`/app.html?route=${encodeURIComponent(route)}&mode=light&lang=en`);
+      await page.locator("html[data-gallery-ready]").waitFor();
+      const cut = await page.locator('[data-slot="prompt-input-footer"]').evaluate((footer) => {
+        const edge = footer.getBoundingClientRect();
+        const bad = [];
+        for (const button of footer.querySelectorAll("button")) {
+          const box = button.getBoundingClientRect();
+          if (box.width === 0) continue;
+          let clipped = box.left < edge.left - 0.5 || box.right > edge.right + 0.5;
+          for (let el = button.parentElement; el && el !== footer.parentElement; el = el.parentElement) {
+            if (getComputedStyle(el).overflowX === "visible") continue;
+            const room = el.getBoundingClientRect();
+            if (box.left < room.left - 0.5 || box.right > room.right + 0.5) clipped = true;
+          }
+          if (clipped) bad.push(button.getAttribute("aria-label"));
+        }
+        return bad;
+      });
+      expect(cut, "footer controls cut by an edge").toEqual([]);
+    });
+  }
 }
