@@ -6022,6 +6022,22 @@ Example: Optimize the current app's interface so complete beginners with no tech
     deletedAnswerLost: (orgId: string) =>
       `Organization ${orgId} deleted, though its answer did not arrive; the lists were read again`,
     deleteOrgTypeId: (orgId: string) => `Type ${orgId} to confirm`,
+    /** The delete confirmation's title: a question that names the organization. */
+    deleteOrgTitle: (name: string) => `Delete “${name}”?`,
+    /** The confirmation's list of the Agents the deletion reaches, and what happens to each. */
+    deleteOrgImpact: "Agents this deletion reaches",
+    deleteOrgGone: "Deleted for good",
+    deleteOrgKeptReason: {
+      builtin: "Kept: built in",
+      elsewhere: (orgNames: string) => `Kept: also works for ${orgNames}`,
+      unknown: "Kept: employment unknown",
+    },
+    /** The settings dialog's groups. */
+    settingsSections: {
+      profile: "Organization",
+      runs: "How it runs",
+      lifecycle: "Pause or delete",
+    },
     deleted: (orgId: string) => `Organization ${orgId} deleted`,
     deletedWithAgents: (orgId: string, count: number) =>
       `Organization ${orgId} deleted, with ${count === 1 ? "1 agent" : `${count} agents`}`,
@@ -6177,6 +6193,8 @@ Example: Optimize the current app's interface so complete beginners with no tech
       agent: "Agent",
       pickAgent: "Pick an Agent…",
       noAgentsLeft: "No Agent in this Project is left to hire",
+      agentSearch: "Search Agents",
+      agentNoMatch: "No Agent matches",
       agentId: "Agent id",
       agentIdHint:
         "2–64 characters: a lowercase letter, then lowercase letters, digits or underscores",
@@ -6259,7 +6277,7 @@ Example: Optimize the current app's interface so complete beginners with no tech
       createTitle: "New calendar event",
       editTitle: (name: string): string => `Edit event "${name}"`,
       employee: "Employee",
-      name: "Name",
+      name: "File name",
       nameHint: "The file name (without .toml); fixed once created",
       prompt: "Prompt",
       enabled: "Enabled",

@@ -12,18 +12,31 @@
  * "you are not a member" notice and the sidebar row's own Join — so the two cannot ask
  * different questions.
  */
-import { useState, type ReactNode } from "react";
+import { useId, useState, type ReactNode } from "react";
 import type { OrgChannelItem } from "@prismshadow/penguin-library-organization/types";
 import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
   Button,
-  ConfirmModal,
+  Dialog,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+  Field,
+  FieldGroup,
+  FieldLabel,
   Input,
-  Modal,
+  Spinner,
   Textarea,
-  discardUnsaved,
-  useFormDraft,
-  useGuardedClose,
-} from "@prismshadow/penguin-ui";
+} from "@prismshadow/penguin-kit";
+import { discardUnsaved, useFormDraft, useGuardedClose } from "@prismshadow/penguin-ui";
 import { api, ApiError, S, apiErrorText, failureNode } from "@prismshadow/penguin-web/internal";
 
 import { SemanticIdField } from "@prismshadow/penguin-web/features/semantic-id";
@@ -31,6 +44,96 @@ import { SemanticIdField } from "@prismshadow/penguin-web/features/semantic-id";
 import { channelIdProblem, type ChannelIdProblem } from "./channel-list";
 
 import { ErrorLine } from "./shared";
+
+/**
+ * One text field of a channel dialog: its label with the "?" that says what it means, and the
+ * box beneath — one line, or a short paragraph.
+ */
+function TextField({
+  label,
+  info,
+  value,
+  onChange,
+  multiline = false,
+  rows = 2,
+  required = false,
+  autoFocus = false,
+  disabled = false,
+  onEnter,
+}: {
+  label: string;
+  info?: string;
+  value: string;
+  onChange: (value: string) => void;
+  multiline?: boolean;
+  rows?: number;
+  required?: boolean;
+  autoFocus?: boolean;
+  disabled?: boolean;
+  onEnter?: () => void;
+}) {
+  const id = useId();
+  const common = {
+    id,
+    value,
+    autoFocus,
+    disabled,
+    required,
+    autoComplete: "off",
+    "data-1p-ignore": true,
+  } as const;
+  return (
+    <Field>
+      <FieldLabel htmlFor={id} info={info}>
+        {label}
+      </FieldLabel>
+      {multiline ? (
+        <Textarea {...common} rows={rows} onChange={(e) => onChange(e.target.value)} />
+      ) : (
+        <Input
+          {...common}
+          onChange={(e) => onChange(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === "Enter" && onEnter !== undefined) {
+              e.preventDefault();
+              onEnter();
+            }
+          }}
+        />
+      )}
+    </Field>
+  );
+}
+
+/** A form dialog's frame: the kit Dialog, closed only through the guarded close. */
+function FormDialog({
+  title,
+  requestClose,
+  footer,
+  children,
+}: {
+  title: string;
+  requestClose: () => void;
+  footer: ReactNode;
+  children: ReactNode;
+}) {
+  return (
+    <Dialog
+      open
+      onOpenChange={(open) => {
+        if (!open) requestClose();
+      }}
+    >
+      <DialogContent className="sm:max-w-md">
+        <DialogHeader>
+          <DialogTitle>{title}</DialogTitle>
+        </DialogHeader>
+        {children}
+        <DialogFooter>{footer}</DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
 
 /** The error codes that are about the id the user typed; every other failure is the form's. */
 const ID_ERROR_CODES = new Set(["channel_exists", "bad_request"]);
@@ -101,37 +204,31 @@ function NewChannelForm({
   };
 
   return (
-    <Modal
-      open
+    <FormDialog
       title={S.company.channels.createTitle}
-      onClose={requestClose}
+      requestClose={requestClose}
       footer={
         <>
-          <Button size="sm" onClick={requestClose} disabled={busy}>
+          <Button variant="outline" onClick={requestClose} disabled={busy}>
             {S.common.cancel}
           </Button>
-          <Button
-            size="sm"
-            variant="primary"
-            disabled={busy || problem !== null}
-            onClick={() => void submit()}
-          >
+          <Button disabled={busy || problem !== null} onClick={() => void submit()}>
+            {busy && <Spinner />}
             {busy ? S.company.channels.creating : S.common.create}
           </Button>
         </>
       }
     >
-      <div className="space-y-3">
+      <FieldGroup className="gap-4">
         {/* The name comes first and the id is derived from it: an id is the harder half to
             invent, and naming the channel is where anyone starts anyway. */}
-        <Input
+        <TextField
           label={S.company.channels.nameField}
-          size="sm"
           value={name}
           info={S.company.channels.nameHint}
           autoFocus
           disabled={busy}
-          onChange={(e) => form.patch({ name: e.target.value })}
+          onChange={(next) => form.patch({ name: next })}
         />
         <SemanticIdField
           projectId={projectId}
@@ -148,18 +245,17 @@ function NewChannelForm({
             setRefusedId(undefined);
           }}
         />
-        <Textarea
+        <TextField
           label={S.company.channels.purpose}
-          size="sm"
-          rows={2}
+          multiline
           value={purpose}
           info={S.company.channels.purposeHint}
           disabled={busy}
-          onChange={(e) => form.patch({ purpose: e.target.value })}
+          onChange={(next) => form.patch({ purpose: next })}
         />
         {formError !== null && <ErrorLine message={formError} onRetry={() => void submit()} />}
-      </div>
-    </Modal>
+      </FieldGroup>
+    </FormDialog>
   );
 }
 
@@ -218,59 +314,37 @@ function ChannelTextForm({
   };
 
   return (
-    <Modal
-      open
+    <FormDialog
       title={title}
-      onClose={requestClose}
+      requestClose={requestClose}
       footer={
         <>
-          <Button size="sm" onClick={requestClose} disabled={busy}>
+          <Button variant="outline" onClick={requestClose} disabled={busy}>
             {S.common.cancel}
           </Button>
-          <Button
-            size="sm"
-            variant="primary"
-            disabled={busy || !form.dirty || !valid}
-            onClick={() => void submit()}
-          >
+          <Button disabled={busy || !form.dirty || !valid} onClick={() => void submit()}>
+            {busy && <Spinner />}
             {busy ? S.common.saving : S.common.save}
           </Button>
         </>
       }
     >
-      <div className="space-y-3">
-        {multiline ? (
-          <Textarea
-            label={label}
-            size="sm"
-            rows={3}
-            value={value}
-            {...(info !== undefined ? { info } : {})}
-            autoFocus
-            disabled={busy}
-            onChange={(e) => form.setDraft(e.target.value)}
-          />
-        ) : (
-          <Input
-            label={label}
-            size="sm"
-            required={required}
-            value={value}
-            {...(info !== undefined ? { info } : {})}
-            autoFocus
-            disabled={busy}
-            onChange={(e) => form.setDraft(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === "Enter") {
-                e.preventDefault();
-                void submit();
-              }
-            }}
-          />
-        )}
+      <FieldGroup className="gap-4">
+        <TextField
+          label={label}
+          {...(info !== undefined ? { info } : {})}
+          multiline={multiline}
+          rows={3}
+          required={required}
+          value={value}
+          autoFocus
+          disabled={busy}
+          onChange={(next) => form.setDraft(next)}
+          onEnter={() => void submit()}
+        />
         {formError !== null && <ErrorLine message={formError} onRetry={() => void submit()} />}
-      </div>
-    </Modal>
+      </FieldGroup>
+    </FormDialog>
   );
 }
 
@@ -291,17 +365,25 @@ export function JoinChannelConfirm({
   onConfirm: () => void;
 }) {
   return (
-    <ConfirmModal
+    <AlertDialog
       open={open}
-      title={S.company.channels.joinTitle}
-      tone="primary"
-      confirmLabel={S.company.channels.join}
-      cancelLabel={S.common.cancel}
-      busy={busy}
-      onClose={onClose}
-      onConfirm={onConfirm}
+      onOpenChange={(next) => {
+        if (!next && !busy) onClose();
+      }}
     >
-      <p className="text-sm text-gray-600 dark:text-gray-300">{S.company.channels.joinConfirm}</p>
-    </ConfirmModal>
+      <AlertDialogContent>
+        <AlertDialogHeader>
+          <AlertDialogTitle>{S.company.channels.joinTitle}</AlertDialogTitle>
+          <AlertDialogDescription>{S.company.channels.joinConfirm}</AlertDialogDescription>
+        </AlertDialogHeader>
+        <AlertDialogFooter>
+          <AlertDialogCancel disabled={busy}>{S.common.cancel}</AlertDialogCancel>
+          <AlertDialogAction disabled={busy} onClick={onConfirm}>
+            {busy && <Spinner />}
+            {S.company.channels.join}
+          </AlertDialogAction>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
   );
 }

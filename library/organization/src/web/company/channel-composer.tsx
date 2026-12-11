@@ -1,16 +1,16 @@
 /**
- * A channel's composer: a growing textarea (Enter sends, Shift+Enter breaks the line, an
- * IME's accepting Enter never sends), the send button, and the `@` autocomplete — a portaled
- * panel above the box (through Dropdown's portal, so no ancestor's overflow clips it) listing
- * the channel's own members — employees with their titles, then people, then everyone —
- * ranked against what was typed (by id or by name), walked with the arrow keys and picked with
- * Enter or Tab. Escape dismisses the panel for that token until it changes.
+ * A channel's composer: the kit's PromptInput (Enter sends, Shift+Enter breaks the line, an
+ * IME's accepting Enter never sends; the box grows with the draft, then scrolls) and the `@`
+ * autocomplete — the kit's Combobox list, anchored to the composer, listing the channel's own
+ * members (employees with their titles, then people, then everyone) ranked against what was
+ * typed, by id or by name. The arrow keys walk it from the box, Enter or Tab picks, Escape or a
+ * click elsewhere dismisses it for that token until it changes.
  *
  * A pick writes the name the message will render (`@Ada Lovelace`), not the id the server
  * resolves: the draft tracks each picked mention as a range and the send converts it back
  * (mention-draft.ts has the rules). A mention is one block — an edit that reaches into it
  * takes all of it, and the caret steps over it — tinted the way a sent chip is by a layer
- * drawn behind the transparent textarea: the same box, font and wrapping, with the text itself
+ * drawn behind the transparent textarea with the textarea's own metrics and the text itself
  * invisible, so only the tint shows through and the textarea keeps native caret, selection,
  * IME and undo.
  *
@@ -36,10 +36,6 @@
  * The unsent text is the caller's to keep (channel-draft.ts): the box starts from
  * `initialText` and reports every edit, so leaving the channel does not lose what was typed.
  * The caller remounts the composer per channel, which is what makes `initialText` apply.
- *
- * The keys are named in the placeholder and nothing is rendered under the box, the way
- * development mode's chat input reads: a line of hint below the composer is read once and
- * then costs a row of the stream on every later visit.
  */
 import {
   useEffect,
@@ -54,14 +50,20 @@ import {
 } from "react";
 
 import {
-  Button,
-  Dropdown,
-  ICON_GAP,
-  MenuLabel,
-  noAutofill,
-  WallpaperSurface,
-} from "@prismshadow/penguin-ui";
-import { S, fitTextarea } from "@prismshadow/penguin-web/internal";
+  Combobox,
+  ComboboxContent,
+  ComboboxGroup,
+  ComboboxItem,
+  ComboboxLabel,
+  ComboboxList,
+  PromptInput,
+  PromptInputBody,
+  PromptInputFooter,
+  PromptInputSubmit,
+  PromptInputTextarea,
+  PromptInputTools,
+} from "@prismshadow/penguin-kit";
+import { S } from "@prismshadow/penguin-web/internal";
 
 import { PrincipalChip } from "./shared";
 import {
@@ -94,22 +96,6 @@ import {
   type DraftHistory,
   type MentionDraft,
 } from "./mention-draft";
-
-/**
- * The box grows with the draft up to this many pixels, then scrolls inside — the same cap the
- * development-mode composer sets in chat-input.tsx, and deliberately a pixel count rather than
- * `max-h-40`: the root font is the reader's own (14 to 20px, `TEXT_SIZE_PX` in
- * @prismshadow/penguin-ui/boot), so a rem cap would let the box eat a different share of the
- * stream at each scale. `max-h-40` is only the outer guard; this is the one that binds.
- */
-const MAX_BOX_PX = 160;
-
-/**
- * The box's text metrics, shared by the textarea and the highlight layer behind it: any
- * difference in padding, border, font or line height would wrap the two differently and slide
- * the tint off its name.
- */
-const BOX_METRICS = "rounded-md border px-3 py-[9px] text-sm leading-5";
 
 /**
  * The native events React's onSelect reports for a selection a pointer made: it holds the event
@@ -156,6 +142,8 @@ export function ChannelComposer({
   const [sending, setSending] = useState(false);
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const layerRef = useRef<HTMLDivElement>(null);
+  /** The composer's text frame: what the mention list is anchored to. */
+  const anchorRef = useRef<HTMLDivElement>(null);
   const listId = useId();
   const segments = useMemo(() => draftSegments(draft), [draft]);
   /** The rendered draft, for the native beforeinput listener. */
@@ -180,38 +168,44 @@ export function ChannelComposer({
   const active = suggestions[Math.min(highlight, Math.max(0, suggestions.length - 1))];
 
   /**
-   * Keeps the highlight layer on the textarea's lines: its scroll offset, and the width a
-   * vertical scrollbar takes once the draft outgrows the cap — the layer has none of its own,
-   * so without the extra padding it would wrap a few characters later than the box.
+   * Keeps the highlight layer on the textarea's lines: the textarea's own box metrics (the kit
+   * sets them), its scroll offset, and the width a vertical scrollbar takes once the draft
+   * outgrows the cap — the layer has none of its own, so without the extra padding it would
+   * wrap a few characters later than the box.
    */
   const syncLayer = () => {
     const el = inputRef.current;
     const layer = layerRef.current;
     if (!el || !layer) return;
+    const cs = getComputedStyle(el);
     const scrollbar = el.offsetWidth - el.clientWidth - 2 * el.clientLeft;
-    layer.style.paddingRight = scrollbar > 0 ? `calc(0.75rem + ${scrollbar}px)` : "";
+    Object.assign(layer.style, {
+      top: `${el.offsetTop}px`,
+      left: `${el.offsetLeft}px`,
+      width: `${el.offsetWidth}px`,
+      height: `${el.offsetHeight}px`,
+      padding: cs.padding,
+      paddingRight: scrollbar > 0 ? `calc(${cs.paddingRight} + ${scrollbar}px)` : cs.paddingRight,
+      borderWidth: cs.borderWidth,
+      font: cs.font,
+      letterSpacing: cs.letterSpacing,
+      lineHeight: cs.lineHeight,
+      tabSize: cs.tabSize,
+    });
     layer.scrollTop = el.scrollTop;
   };
 
-  // The box follows its content up to the cap, so a long draft stays in view without a
-  // scrollbar appearing at the second line. `scrollHeight` is content + padding and the box
-  // is border-box, so the border has to be added back — without it every line would be set
-  // 2px short and the box would scroll against itself from the very first one.
-  //
-  // The resting height is not set here: `min-h-10` on the box and `h-10` on the button are the
-  // same 2.5rem, so an empty or single-line draft sits exactly as tall as the Send button at
-  // every font scale, and `min-height` outranks the height written below. The row is
-  // `items-end`, so the button stays welded to the box's bottom edge as the box grows. The
-  // measurement holds the box's wrapper at its height (see textarea-fit.ts), so the channel's
-  // message list above is never resized by the collapse and keeps its place on every keystroke.
+  // The kit's textarea grows with its content; the layer follows every size it takes.
   useLayoutEffect(() => {
-    const el = inputRef.current;
-    if (!el) return;
-    fitTextarea(el, (box) =>
-      Math.min(box.scrollHeight + box.offsetHeight - box.clientHeight, MAX_BOX_PX),
-    );
     syncLayer();
   }, [text]);
+  useEffect(() => {
+    const el = inputRef.current;
+    if (!el || typeof ResizeObserver === "undefined") return;
+    const ro = new ResizeObserver(() => syncLayer());
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
 
   useLayoutEffect(() => {
     draftRef.current = draft;
@@ -299,6 +293,13 @@ export function ChannelComposer({
 
   const onKeyDown = (e: ReactKeyboardEvent<HTMLTextAreaElement>) => {
     if (panelOpen) {
+      // The panel's own Esc layer: it closes the panel and nothing behind it.
+      if (e.key === "Escape") {
+        e.preventDefault();
+        e.stopPropagation();
+        setDismissed(tokenKey);
+        return;
+      }
       if (e.key === "ArrowDown") {
         e.preventDefault();
         setHighlight((h) => (h + 1) % suggestions.length);
@@ -316,12 +317,8 @@ export function ChannelComposer({
         return;
       }
     }
-    // Enter sends; Shift+Enter breaks the line. The isComposing guard keeps an IME's
-    // candidate-accepting Enter from sending the raw pinyin.
-    if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
-      e.preventDefault();
-      void send();
-    }
+    // Enter otherwise sends through the PromptInput's own submit (Shift+Enter breaks the
+    // line, an IME's accepting Enter does neither).
   };
 
   // A copy or a cut of text that holds mentions writes the clipboard itself: the browser keeps
@@ -353,172 +350,179 @@ export function ChannelComposer({
     if (clip.mentions.length > 0) e.dataTransfer.setData(MENTION_CLIP_TYPE, serializeClip(clip));
   };
 
-  const rows: Array<{ c: MentionCandidate; i: number; head: boolean }> = suggestions.map(
-    (c, i) => ({ c, i, head: i === 0 || suggestions[i - 1]!.kind !== c.kind }),
-  );
+  // The suggestions by kind, each run under its kind's label.
+  const groups: Array<{ kind: MentionKind; items: Array<{ c: MentionCandidate; i: number }> }> = [];
+  suggestions.forEach((c, i) => {
+    const last = groups[groups.length - 1];
+    if (last !== undefined && last.kind === c.kind) last.items.push({ c, i });
+    else groups.push({ kind: c.kind, items: [{ c, i }] });
+  });
+  const optionId = (c: MentionCandidate) => `${listId}-${c.principal}`;
 
   return (
-    <div className="shrink-0 border-t border-gray-200 pt-3 dark:border-gray-800">
-      <div className={`flex items-end ${ICON_GAP.menu}`}>
-        <Dropdown
-          className="min-w-0 flex-1"
-          open={panelOpen}
-          setOpen={(v) => {
-            if (!v) setDismissed(tokenKey);
-          }}
-          portal={{ direction: "up", align: "left" }}
-          menuClass="w-80"
-          focusOnOpen={false}
-          button={
-            <WallpaperSurface
-              variant="panel"
-              className="relative rounded-md bg-white dark:bg-gray-900"
-            >
-              <div
-                ref={layerRef}
-                aria-hidden
-                className={`pointer-events-none absolute inset-0 overflow-hidden whitespace-pre-wrap break-words border-transparent text-transparent ${BOX_METRICS}`}
-              >
-                {segments.map((seg, i) =>
-                  seg.mention ? (
-                    <span
-                      key={i}
-                      data-mention=""
-                      className="rounded-sm bg-gray-200 ring-2 ring-gray-200 dark:bg-gray-700 dark:ring-gray-700"
-                    >
-                      {seg.text}
-                    </span>
-                  ) : (
-                    <span key={i}>{seg.text}</span>
-                  ),
-                )}
-                {/* A trailing newline only takes a line in the layer when something follows it. */}
-                {"\u200b"}
-              </div>
-              <textarea
-                ref={inputRef}
-                rows={1}
-                value={text}
-                placeholder={S.company.channels.placeholder}
-                aria-label={S.company.channels.placeholder}
-                aria-autocomplete="list"
-                aria-expanded={panelOpen}
-                aria-controls={panelOpen ? listId : undefined}
-                aria-activedescendant={
-                  panelOpen && active ? `${listId}-${active.principal}` : undefined
-                }
-                disabled={sending}
-                {...noAutofill}
-                onChange={(e) => {
-                  const value = e.target.value;
-                  // The end of the selection: an undo, a redo or a drop leaves what it inserted
-                  // selected, and the insertion ends there.
-                  const at = e.target.selectionEnd;
-                  const { inputType } = e.nativeEvent as InputEvent;
-                  setHighlight(0);
-                  // A drag within the box deletes (deleteByDrag) before it inserts, so a clip
-                  // waits for the insertion its paste or drop announced.
-                  const pending = incoming.current;
-                  const clip =
-                    pending !== null && pending.inputType === inputType ? pending.clip : null;
-                  if (clip !== null) incoming.current = null;
-                  const base = composingFrom.current;
-                  if (base === null && inputType !== "historyUndo" && inputType !== "historyRedo") {
-                    const pasted = clip === null ? null : draftApplyClip(draft, value, at, clip);
-                    takeEdit(pasted ?? draftApplyEdit(draft, value, at), value);
-                    return;
-                  }
-                  setDraft(
-                    base !== null
-                      ? draftFollowEdit(base, value, at)
-                      : (draftRecall(draftHistory.current, value) ??
-                          draftFollowEdit(draft, value, at)),
-                  );
-                  setCaret(at);
-                  focusAt.current = at;
-                }}
-                onCompositionStart={() => {
-                  composingFrom.current = draft;
-                }}
-                onCompositionEnd={(e) => {
-                  const base = composingFrom.current;
-                  composingFrom.current = null;
-                  if (base === null) return;
-                  const el = e.currentTarget;
-                  takeEdit(draftApplyEdit(base, el.value, el.selectionEnd), el.value);
-                }}
-                onSelect={(e) => {
-                  if (composingFrom.current !== null) return;
-                  const el = e.currentTarget;
-                  const backward = el.selectionDirection === "backward";
-                  const snapped = draftSnapSelection(
-                    draft,
-                    { start: el.selectionStart, end: el.selectionEnd, backward },
-                    POINTER_SELECT.has(e.nativeEvent.type) ? null : focusAt.current,
-                  );
-                  if (snapped.start !== el.selectionStart || snapped.end !== el.selectionEnd) {
-                    el.setSelectionRange(snapped.start, snapped.end, el.selectionDirection);
-                  }
-                  focusAt.current = backward ? snapped.start : snapped.end;
-                  setCaret(snapped.end);
-                }}
-                onCopy={onCopyOrCut}
-                onCut={onCopyOrCut}
-                onPaste={(e) => expectClip("insertFromPaste", e.clipboardData)}
-                onDragStart={onDragStart}
-                onDrop={(e) => expectClip("insertFromDrop", e.dataTransfer)}
-                onScroll={syncLayer}
-                onKeyDown={onKeyDown}
-                className={`relative block max-h-40 min-h-10 w-full resize-none border-gray-300 bg-transparent placeholder:text-gray-400 focus:border-gray-500 focus:outline-none focus:ring-2 focus:ring-gray-400/30 disabled:opacity-60 dark:border-gray-700 dark:placeholder:text-gray-500 ${BOX_METRICS}`}
-              />
-            </WallpaperSurface>
-          }
-        >
-          <div id={listId} role="listbox" aria-label={S.company.channels.mentionPanel}>
-            {rows.map(({ c, i, head }) => (
-              <div key={c.principal}>
-                {head && <MenuLabel>{kindTitle(c.kind)}</MenuLabel>}
-                {/* An option rather than a MenuItem: the row must not take focus from the box
-                    (mouse-down is swallowed) and the walk is the box's own. Its inset is the menu
-                    rows', so it lines up under the group's label. */}
-                <button
-                  type="button"
-                  role="option"
-                  id={`${listId}-${c.principal}`}
-                  aria-selected={i === highlight}
-                  onMouseDown={(e) => e.preventDefault()}
-                  onMouseEnter={() => setHighlight(i)}
-                  onClick={() => pick(c)}
-                  className={`flex w-full items-center justify-between gap-3 px-3 py-1.5 text-left text-xs transition-colors duration-150 ${
-                    i === highlight ? "bg-line-muted" : ""
-                  }`}
-                >
-                  <span className="min-w-0 truncate">
-                    <PrincipalChip principal={c.principal} names={names} />
-                  </span>
-                  <span className="shrink-0 text-xs text-fg-subtle">
-                    {c.kind === "all"
-                      ? S.company.channels.mentionAllDesc
-                      : c.kind === "employee"
-                        ? (c.detail ?? "")
-                        : ""}
-                  </span>
-                </button>
-              </div>
-            ))}
+    <PromptInput
+      className="shrink-0"
+      onSubmit={() => send()}
+    >
+      <PromptInputBody>
+        {/* The layer and the box share this frame; the list hangs off it. */}
+        <div ref={anchorRef} className="relative flex w-full">
+          <div
+            ref={layerRef}
+            aria-hidden
+            className="pointer-events-none absolute overflow-hidden border-transparent whitespace-pre-wrap break-words text-transparent"
+          >
+            {segments.map((seg, i) =>
+              seg.mention ? (
+                <span key={i} data-mention="" className="rounded-sm bg-foreground/10 ring-2 ring-foreground/10">
+                  {seg.text}
+                </span>
+              ) : (
+                <span key={i}>{seg.text}</span>
+              ),
+            )}
+            {/* A trailing newline only takes a line in the layer when something follows it. */}
+            {"\u200b"}
           </div>
-        </Dropdown>
-        {/* `items-end` on the row plus a fixed height here: the button stays welded to the
-            box's bottom edge as the box grows for a multi-line draft. */}
-        <Button
-          variant="primary"
-          className="h-10 shrink-0"
-          disabled={sending || text.trim() === ""}
-          onClick={() => void send()}
+          <PromptInputTextarea
+            ref={inputRef}
+            value={text}
+            placeholder={S.company.channels.placeholder}
+            aria-label={S.company.channels.placeholder}
+            // kit-native: the kit has no mention autocomplete for PromptInput; the box is the combobox the list below answers to (APG)
+            role="combobox"
+            aria-autocomplete="list"
+            aria-expanded={panelOpen}
+            aria-controls={panelOpen ? listId : undefined}
+            aria-activedescendant={panelOpen && active ? optionId(active) : undefined}
+            disabled={sending}
+            autoComplete="off"
+            data-1p-ignore
+            onChange={(e) => {
+              const value = e.target.value;
+              // The end of the selection: an undo, a redo or a drop leaves what it inserted
+              // selected, and the insertion ends there.
+              const at = e.target.selectionEnd;
+              const { inputType } = e.nativeEvent as InputEvent;
+              setHighlight(0);
+              // A drag within the box deletes (deleteByDrag) before it inserts, so a clip
+              // waits for the insertion its paste or drop announced.
+              const pending = incoming.current;
+              const clip =
+                pending !== null && pending.inputType === inputType ? pending.clip : null;
+              if (clip !== null) incoming.current = null;
+              const base = composingFrom.current;
+              if (base === null && inputType !== "historyUndo" && inputType !== "historyRedo") {
+                const pasted = clip === null ? null : draftApplyClip(draft, value, at, clip);
+                takeEdit(pasted ?? draftApplyEdit(draft, value, at), value);
+                return;
+              }
+              setDraft(
+                base !== null
+                  ? draftFollowEdit(base, value, at)
+                  : (draftRecall(draftHistory.current, value) ??
+                      draftFollowEdit(draft, value, at)),
+              );
+              setCaret(at);
+              focusAt.current = at;
+            }}
+            onCompositionStart={() => {
+              composingFrom.current = draft;
+            }}
+            onCompositionEnd={(e) => {
+              const base = composingFrom.current;
+              composingFrom.current = null;
+              if (base === null) return;
+              const el = e.currentTarget;
+              takeEdit(draftApplyEdit(base, el.value, el.selectionEnd), el.value);
+            }}
+            onSelect={(e) => {
+              if (composingFrom.current !== null) return;
+              const el = e.currentTarget;
+              const backward = el.selectionDirection === "backward";
+              const snapped = draftSnapSelection(
+                draft,
+                { start: el.selectionStart, end: el.selectionEnd, backward },
+                POINTER_SELECT.has(e.nativeEvent.type) ? null : focusAt.current,
+              );
+              if (snapped.start !== el.selectionStart || snapped.end !== el.selectionEnd) {
+                el.setSelectionRange(snapped.start, snapped.end, el.selectionDirection);
+              }
+              focusAt.current = backward ? snapped.start : snapped.end;
+              setCaret(snapped.end);
+            }}
+            onCopy={onCopyOrCut}
+            onCut={onCopyOrCut}
+            onPaste={(e) => expectClip("insertFromPaste", e.clipboardData)}
+            onDragStart={onDragStart}
+            onDrop={(e) => expectClip("insertFromDrop", e.dataTransfer)}
+            onScroll={syncLayer}
+            onKeyDown={onKeyDown}
+            onBlur={() => {
+              if (panelOpen) setDismissed(tokenKey);
+            }}
+            className="relative"
+          />
+        </div>
+      </PromptInputBody>
+      <PromptInputFooter>
+        <PromptInputTools />
+        <PromptInputSubmit status={sending ? "submitted" : "ready"} />
+      </PromptInputFooter>
+      {/* The kit's Combobox list, opened and walked from the box: the box keeps the focus, its
+          arrow keys move the highlight, and the list is anchored to the composer. */}
+      <Combobox
+        open={panelOpen}
+        onOpenChange={(open) => {
+          if (!open) setDismissed(tokenKey);
+        }}
+        items={suggestions}
+        filter={null}
+        value={null}
+        onValueChange={(c: MentionCandidate | null) => {
+          if (c !== null) pick(c);
+        }}
+        itemToStringLabel={(c: MentionCandidate) => c.principal}
+      >
+        <ComboboxContent
+          anchor={anchorRef}
+          side="top"
+          align="start"
+          initialFocus={false}
+          finalFocus={false}
+          className="w-80 min-w-0"
         >
-          {S.company.channels.send}
-        </Button>
-      </div>
-    </div>
+          <ComboboxList id={listId} aria-label={S.company.channels.mentionPanel}>
+            {groups.map((g) => (
+              <ComboboxGroup key={g.kind}>
+                <ComboboxLabel>{kindTitle(g.kind)}</ComboboxLabel>
+                {g.items.map(({ c, i }) => (
+                  <ComboboxItem
+                    key={c.principal}
+                    value={c}
+                    // The walk is the box's own (the focus stays in it), so the option's id, which
+                    // the box's aria-activedescendant names, and the highlight are set from here.
+                    {...{ id: optionId(c), "data-highlighted": i === highlight ? "" : undefined }}
+                    // The box keeps the focus: a pointer pick must not take it.
+                    onMouseDown={(e) => e.preventDefault()}
+                    onMouseEnter={() => setHighlight(i)}
+                    className="gap-3"
+                  >
+                    <PrincipalChip principal={c.principal} names={names} />
+                    <span className="ms-auto shrink-0 text-xs text-muted-foreground">
+                      {c.kind === "all"
+                        ? S.company.channels.mentionAllDesc
+                        : c.kind === "employee"
+                          ? (c.detail ?? "")
+                          : ""}
+                    </span>
+                  </ComboboxItem>
+                ))}
+              </ComboboxGroup>
+            ))}
+          </ComboboxList>
+        </ComboboxContent>
+      </Combobox>
+    </PromptInput>
   );
 }

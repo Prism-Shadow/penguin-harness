@@ -14,7 +14,15 @@
  * linked document in place, as it does for any Workspace file.
  */
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
-import { Button, EmptyState, Waiting } from "@prismshadow/penguin-ui";
+import {
+  Button,
+  Empty,
+  EmptyContent,
+  EmptyDescription,
+  EmptyHeader,
+  EmptyTitle,
+  Skeleton,
+} from "@prismshadow/penguin-kit";
 import { api, S, useDocumentTitle, failureNode } from "@prismshadow/penguin-web/internal";
 
 import { WorkspaceBrowser } from "@prismshadow/penguin-library-workspace/web";
@@ -54,17 +62,23 @@ export function HandbookPage() {
 
   if (dir === null) {
     return error !== null ? (
-      <EmptyState
-        title={S.company.handbook.loadFailed}
-        description={error}
-        action={
-          <Button size="sm" onClick={() => void load()}>
+      <Empty>
+        <EmptyHeader>
+          <EmptyTitle>{S.company.handbook.loadFailed}</EmptyTitle>
+          <EmptyDescription>{error}</EmptyDescription>
+        </EmptyHeader>
+        <EmptyContent>
+          <Button size="sm" variant="outline" onClick={() => void load()}>
             {S.common.retry}
           </Button>
-        }
-      />
+        </EmptyContent>
+      </Empty>
     ) : (
-      <Waiting rows={8} />
+      <div className="space-y-2 p-4" aria-busy="true">
+        {Array.from({ length: 8 }, (_, i) => (
+          <Skeleton key={i} className="h-5" />
+        ))}
+      </div>
     );
   }
 

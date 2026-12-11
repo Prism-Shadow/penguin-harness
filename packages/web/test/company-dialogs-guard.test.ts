@@ -26,7 +26,7 @@
  *   nothing is written and the dialog stays; confirmed, the picture is removed.
  */
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { createElement as h, Fragment, type ReactElement } from "react";
+import { act, createElement as h, Fragment, type ReactElement } from "react";
 
 import { MemoryRouter } from "react-router";
 import { hasUnsaved } from "@prismshadow/penguin-ui";
@@ -157,16 +157,24 @@ describe("the organization settings dialog", () => {
     expect(button(en.common.save).disabled).toBe(true);
   });
 
+  /** Esc as a keyboard sends it: from the focused field, which is where the kit dialog hears it. */
+  async function escapeFrom(target: Element) {
+    await act(async () => {
+      target.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    });
+    await waitFor(() => true);
+  }
+
   it("asks before Esc drops the typing, and closes an untouched dialog at once", async () => {
     const { onClose } = await openSettings();
     await type(field(en.company.mission), "Ship the docs and the site");
-    await pressEscape();
+    await escapeFrom(field(en.company.mission));
     expect(promptOpen()).toBe(true);
     await click(button(en.common.keepEditing));
     expect(field(en.company.mission).value).toBe("Ship the docs and the site");
 
     await type(field(en.company.mission), "Ship the docs");
-    await pressEscape();
+    await escapeFrom(field(en.company.mission));
     expect(promptOpen()).toBe(false);
     expect(onClose).toHaveBeenCalledTimes(1);
   });
@@ -286,7 +294,9 @@ describe("a channel's rename", () => {
     expect(button(en.common.save).disabled).toBe(true);
     await type(field(en.company.channels.nameField), "announcements");
     expect(button(en.common.save).disabled).toBe(false);
-    await pressEscape();
+    // The kit's dialog hears Esc where a key pressed inside it lands.
+    topDialog().dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    await waitFor(promptOpen);
     expect(promptOpen()).toBe(true);
     await click(button(en.common.keepEditing));
     await click(button(en.common.save));
@@ -338,7 +348,9 @@ describe("the calendar event dialog", () => {
     await type(field(en.company.calendar.prompt), "Sweep the inbox.");
     expect(button(en.common.create).disabled).toBe(false);
 
-    await pressEscape();
+    // The kit's dialog hears Esc where a key pressed inside it lands.
+    topDialog().dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    await waitFor(promptOpen);
     expect(promptOpen()).toBe(true);
     await click(button(en.common.keepEditing));
     await click(button(en.common.create));
@@ -442,7 +454,11 @@ describe("a desk renewal", () => {
   it("asks before Esc drops a changed workspace", async () => {
     const { onClose } = await openRenewal();
     await type(field(en.company.chart.workspace), "docs-v2");
-    await pressEscape();
+    // The kit's dialog hears Esc where a key pressed inside it lands.
+    await act(async () => {
+      topDialog().dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    });
+    await waitFor(promptOpen);
     expect(promptOpen()).toBe(true);
     await click(button(en.common.discard));
     expect(onClose).toHaveBeenCalledTimes(1);
@@ -606,10 +622,19 @@ describe("hiring", () => {
       }),
     );
     await waitFor(() => network.requests.some((r) => r.path === "/api/projects/p1/agents"));
-    await click(button(en.company.chart.hireExisting));
-    // The Agent field's listbox, opened from its trigger once the list has landed.
-    await waitFor(() => hasButton("Scout (scout)"));
-    await click(button("Scout (scout)"));
+    // The source is the kit's Segmented: each option a radio.
+    const existing = [...document.querySelectorAll('[role="radio"]')].find(
+      (r) => r.textContent?.trim() === en.company.chart.hireExisting,
+    );
+    await click(existing!);
+    // The Agent field is the kit's Combobox: its input shows the picked Agent once the list
+    // has landed, and a click opens its listbox.
+    const agentField = () =>
+      [...document.querySelectorAll<HTMLInputElement>('input[role="combobox"]')].find(
+        (b) => b.value === "Scout (scout)",
+      );
+    await waitFor(() => agentField() !== undefined);
+    await click(agentField()!);
     const options = () =>
       [...document.querySelectorAll('[role="listbox"] [role="option"]')].map((o) =>
         o.textContent?.trim(),
@@ -695,7 +720,11 @@ describe("an employee's name and picture", () => {
     expect(button(en.common.save).disabled).toBe(true);
     await type(field(en.company.chart.employeeName), "Wren");
     expect(button(en.common.save).disabled).toBe(false);
-    await pressEscape();
+    // The kit's dialog hears Esc where a key pressed inside it lands.
+    await act(async () => {
+      topDialog().dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    });
+    await waitFor(promptOpen);
     expect(promptOpen()).toBe(true);
     await click(button(en.common.keepEditing));
     expect(field(en.company.chart.employeeName).value).toBe("Wren");

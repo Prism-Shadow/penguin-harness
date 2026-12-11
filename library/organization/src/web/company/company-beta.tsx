@@ -1,10 +1,10 @@
 /**
  * Company mode says it is a beta, in the two shapes that fact takes in the shell.
  *
- * The tag — the package's `BetaBadge` in this app's words, a mini "Beta" mark riding at the
- * top-right of "Company" in the Development | Company work-mode switch, which is the one control
- * that names the mode itself and is in view on every page of both modes. The switch
- * (`Segmented`) pins it out of flow and folds its text into the option's accessible name.
+ * The tag — a small outline Badge reading "Beta" beside "Company" in the Development | Company
+ * work-mode switch, which is the one control that names the mode itself and is in view on every
+ * page of both modes. The switch folds its text into the option's accessible name, so the tag is
+ * hidden from assistive technology; its hint says what the beta means.
  *
  * The notice — the sentence a person gets the first time they switch this browser into the
  * mode (company-state.tsx's `setWorkMode`), and the once-only decision behind it. The flag
@@ -12,7 +12,7 @@
  * browser having shown a toast, not about the user: a second browser is a second first time,
  * and a preferences round trip would decide it too late to toast on the click that caused it.
  */
-import { BetaBadge } from "@prismshadow/penguin-ui";
+import { Badge, Tooltip, TooltipContent, TooltipTrigger } from "@prismshadow/penguin-kit";
 import { S } from "@prismshadow/penguin-web/internal";
 
 /** The localStorage key remembering that this browser has shown the beta notice. */
@@ -51,5 +51,20 @@ export function markBetaNoticeShown(storage?: BetaNoticeStorage): void {
 
 /** The beta tag on the "Company" option, its tooltip saying what the beta means. */
 export function CompanyBetaBadge() {
-  return <BetaBadge label={S.company.beta} title={S.company.betaTitle} />;
+  return (
+    <Tooltip>
+      <TooltipTrigger
+        render={
+          <Badge
+            aria-hidden
+            variant="outline"
+            className="h-4 px-1.5 text-xs font-medium text-muted-foreground"
+          />
+        }
+      >
+        {S.company.beta}
+      </TooltipTrigger>
+      <TooltipContent>{S.company.betaTitle}</TooltipContent>
+    </Tooltip>
+  );
 }

@@ -6275,6 +6275,19 @@ export const zh = {
     /** The delete's answer was lost, but the organization is gone: it was deleted. */
     deletedAnswerLost: (orgId: string) => `组织 ${orgId} 已删除，但没有收到应答；列表已重新读取`,
     deleteOrgTypeId: (orgId: string) => `输入 ${orgId} 以确认`,
+    deleteOrgTitle: (name: string) => `删除「${name}」？`,
+    deleteOrgImpact: "这次删除波及的 Agent",
+    deleteOrgGone: "永久删除",
+    deleteOrgKeptReason: {
+      builtin: "保留：内置",
+      elsewhere: (orgNames: string) => `保留：另受雇于 ${orgNames}`,
+      unknown: "保留：无法确认任职",
+    },
+    settingsSections: {
+      profile: "组织",
+      runs: "运行方式",
+      lifecycle: "暂停或删除",
+    },
     deleted: (orgId: string) => `组织 ${orgId} 已删除`,
     deletedWithAgents: (orgId: string, count: number) =>
       `组织 ${orgId} 已删除，连同 ${count} 个 Agent`,
@@ -6436,6 +6449,8 @@ export const zh = {
       agent: "Agent",
       pickAgent: "选择 Agent…",
       noAgentsLeft: "本 Project 没有可招募的 Agent",
+      agentSearch: "搜索 Agent",
+      agentNoMatch: "没有匹配的 Agent",
       agentId: "Agent id",
       agentIdHint: "2~64 位：小写字母开头，仅小写字母、数字与下划线",
       agentName: "名称",
@@ -6514,7 +6529,7 @@ export const zh = {
       createTitle: "新建日程",
       editTitle: (name: string): string => `编辑日程「${name}」`,
       employee: "员工",
-      name: "名称",
+      name: "文件名",
       nameHint: "即文件名（不含 .toml），创建后不可改",
       prompt: "提示词",
       enabled: "启用",

@@ -57,7 +57,7 @@ import type {
 } from "@prismshadow/penguin-library-organization/types";
 import { useStore } from "zustand/react";
 import { createStore } from "zustand/vanilla";
-import { toastAttention } from "@prismshadow/penguin-ui";
+import { toast } from "@prismshadow/penguin-kit";
 import {
   api,
   isCurrentProject,
@@ -321,7 +321,7 @@ export function createCompanyStore(options: { serverEnabled?: boolean } = {}) {
       // reload. Once per browser — the flag is the only state it keeps.
       if (mode === "company" && shouldShowBetaNotice()) {
         markBetaNoticeShown();
-        toastAttention(S.company.betaNotice);
+        toast.warning(S.company.betaNotice);
       }
       // Leaving company mode is what drops the open organization — not leaving its routes.
       // A desk or ticket conversation renders at `/chat/:sessionId` with the company sidebar

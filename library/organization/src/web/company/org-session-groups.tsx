@@ -13,59 +13,77 @@
  * desks, newest first, until the reader removes one with its ✕ or all of them with the header's
  * "Close all"; the group shows only while it lists something (temp-session.ts).
  *
- * An employee whose Agent was deleted keeps its row, dimmed and inert, its tooltip saying why:
+ * An employee whose Agent was deleted keeps its row, dimmed and inert, its hint saying why:
  * the employee is still in the chart until a person makes it leave, and there is no desk to
  * open — a click must never land in somebody else's conversation instead.
  *
- * A row that names a desk session carries the development list's row menu (right-click, and
- * the hover ellipsis), pared down to the two actions an organization leaves to the reader:
- * copy the Session id, and bind the desk to a messaging bot. A desk's title and its lifecycle are
- * the organization's — the employee names it, hiring and firing open and close it — so
- * rename, archive, delete and pin are not offered here. The binding's own indicator is read
- * from the organization's sessions route, which marks a desk the way the Session's own row is
- * marked; the session list store never holds a desk, so it cannot say.
+ * A row that names a desk session carries a row menu (right-click or press-and-hold, and the
+ * hover ellipsis), pared down to the two actions an organization leaves to the reader: copy the
+ * Session id, and bind the desk to a messaging bot. A desk's title and its lifecycle are the
+ * organization's — the employee names it, hiring and firing open and close it — so rename,
+ * archive, delete and pin are not offered here. The binding's own indicator is read from the
+ * organization's sessions route, which marks a desk the way the Session's own row is marked;
+ * the session list store never holds a desk, so it cannot say.
  *
  * The group reads the company store's caches (the organization's chart and its sessions
  * route), so opening it costs no request; the session the shell is on is marked in place. The
  * run marks come from the session list's live statuses wherever it holds the row — those
  * caches are only re-read on an organization event, and a run ending publishes none
  * (org-sessions.ts).
+ *
+ * Built from the kit's Sidebar parts with Kubai line marks (sidebar-glyph.tsx); the row menus are
+ * the kit's ContextMenu and DropdownMenu.
  */
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { useNavigate } from "react-router";
 import {
-  ActivityIcon,
+  Alert,
+  AlertAction,
+  AlertDescription,
   Button,
-  CloseIcon,
-  Dropdown,
-  FolderSection,
-  ICONS,
-  ICON_GAP,
-  ICON_SIZE,
-  NAV_FILL,
-  RailDivider,
-  Waiting,
-  railItemClass,
-  toastSuccess,
-  useRowContextMenu,
-} from "@prismshadow/penguin-ui";
+  Collapsible,
+  CollapsibleContent,
+  CollapsibleTrigger,
+  ContextMenu,
+  ContextMenuContent,
+  ContextMenuItem,
+  ContextMenuTrigger,
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+  SidebarGroup,
+  SidebarGroupAction,
+  SidebarGroupContent,
+  SidebarGroupLabel,
+  SidebarMenu,
+  SidebarMenuAction,
+  SidebarMenuButton,
+  SidebarMenuItem,
+  SidebarMenuSkeleton,
+  SidebarSeparator,
+  Spinner,
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+  toast,
+} from "@prismshadow/penguin-kit";
+import {
+  ChevronDownIcon,
+  CircleAlertIcon,
+  CopyIcon,
+  MoreHorizontalIcon,
+  SendIcon,
+  XIcon,
+} from "kubai-icons-react/line";
 import {
   api,
   S,
   sessionActivityLabel,
-  toneDot,
-  toneInk,
   useAuth,
   useProject,
   useLiveSessionStatuses,
   writeClipboard,
-  Icon,
-  DESK_ROW_ACTIONS,
-  SessionRowHoverActions,
-  SessionRowMenuRows,
-  type SessionRowAction,
-  type SessionRowState,
-  Truncated,
   orgKey,
   toastApiError,
 } from "@prismshadow/penguin-web/internal";
@@ -75,8 +93,7 @@ import { MessagingBindingModal } from "@prismshadow/penguin-library-messaging/we
 import { useCompany } from "./company-state";
 
 import { EmployeeAvatar, FACE_PX } from "./employee-avatar";
-
-import { INVALID_ICON } from "./shared";
+import { SidebarGlyph } from "./sidebar-glyph";
 import {
   deskRowLabel,
   deskRows,
@@ -93,27 +110,8 @@ import {
   type TempSessionRow,
 } from "./temp-session";
 
-/**
- * The row's surface — the hover and active fill — on the wrapper rather than on the button,
- * so the row's menu affordances sit inside the same lit box the reader is pointing at, and
- * `group` reaches them.
- */
-const rowSurface = (active: boolean, inert = false) =>
-  `group flex h-8 select-none items-center rounded-md pr-1 transition-colors duration-150 ${
-    active ? NAV_FILL.selected : inert ? "" : NAV_FILL.hover
-  }`;
-
-/** The row's own button, at the channel rows' density so the whole sidebar reads as one list. */
-const rowButton = (active: boolean) =>
-  `flex h-full min-w-0 flex-1 items-center ${ICON_GAP.row} px-2.5 text-left text-sm transition-colors duration-150 disabled:opacity-60 ${
-    active ? "font-medium text-gray-900 dark:text-gray-100" : "text-gray-600 dark:text-gray-400"
-  }`;
-
-/**
- * A desk is neither archivable nor pinnable, so the two toggles the shared menu labels read
- * are constant here — it offers neither action (DESK_ROW_ACTIONS).
- */
-const DESK_ROW_STATE: SessionRowState = { pinned: false };
+/** The two things a reader may do to a desk's Session. */
+type DeskAction = "copy" | "messaging";
 
 /**
  * Opening a desk: the store's row when one exists, and otherwise the desk endpoint, which
@@ -156,6 +154,29 @@ function useOpenDesk(projectId: string, orgId: string, onNavigate?: () => void) 
   return { openDesk, openSession, opening };
 }
 
+/** A run in progress: the kit's spinner in the muted text colour (running is quiet), its state in words. */
+function RunMark({ label }: { label: string }) {
+  return (
+    <Spinner aria-label={label} className="ms-auto size-3.5 shrink-0 text-muted-foreground" />
+  );
+}
+
+/** The menu rows of a desk, as either menu draws them. */
+function deskMenuRows(run: (action: DeskAction) => void, Item: typeof ContextMenuItem | typeof DropdownMenuItem) {
+  return (
+    <>
+      <Item onClick={() => run("copy")}>
+        <SidebarGlyph icon={CopyIcon} />
+        {S.chat.copySessionId}
+      </Item>
+      <Item onClick={() => run("messaging")}>
+        <SidebarGlyph icon={SendIcon} />
+        {S.messaging.bindAction}
+      </Item>
+    </>
+  );
+}
+
 /**
  * One desk row. The menu hangs off a desk this list knows the id of; while it does not (the
  * caches have not caught up with a hire, or the desk has yet to be provisioned) there is no
@@ -175,7 +196,6 @@ function DeskRow({
   onOpen: () => void;
   onMessaging: (sessionId: string) => void;
 }) {
-  const ctx = useRowContextMenu();
   const sessionId = row.sessionId;
   /** The enabled messaging binding of this desk's Session, as the organization's sessions route marks it. */
   const messagingChannel = row.messagingChannel;
@@ -188,134 +208,112 @@ function DeskRow({
       ? `${deskName} · ${S.company.sessionList.running}`
       : deskName;
 
-  /** Run one action on this desk's Session, closing the menu first if it was open. */
-  const run = (action: SessionRowAction) => {
-    ctx.close();
+  const run = (action: DeskAction) => {
     if (sessionId === null) return;
     if (action === "messaging") {
       onMessaging(sessionId);
       return;
     }
-    if (action === "copy") {
-      // The panel closes under the click, so the confirmation is a toast rather than
-      // feedback on the row that ran it — the development list's rule for the same action —
-      // and it appears only once the write has landed.
-      void writeClipboard(sessionId).then((ok) => ok && toastSuccess(S.common.copied));
-    }
-  };
-  /**
-   * Menu items hand focus back to the row before acting: the panel unmounts under the user,
-   * and the menu is the only keyboard route to these actions.
-   */
-  const runFromMenu = (action: SessionRowAction) => {
-    ctx.returnFocus()?.focus();
-    run(action);
+    // The menu closes under the click, so the confirmation is a toast, shown once the write
+    // has landed.
+    void writeClipboard(sessionId).then((ok) => ok && toast.success(S.common.copied));
   };
 
   const shown = deskRowLabel(row);
-  return (
-    <li>
-      <div
-        ref={sessionId === null ? undefined : ctx.rowRef}
-        // Right-click / Shift+F10 / press-and-hold open the row's menu; the native menu is
-        // suppressed inside that handler only, so the rest of the app keeps the browser's own.
-        {...(sessionId === null ? {} : ctx.rowProps)}
-        className={rowSurface(active, missing)}
-      >
-        <button
-          type="button"
-          aria-current={active ? "true" : undefined}
-          disabled={opening}
-          // Inert rather than disabled: the row stays in the tab order, and its name says why.
-          {...(missing ? { "aria-disabled": true } : {})}
-          data-tooltip={row.jobTitle !== "" ? `${row.name} · ${row.jobTitle}` : row.name}
-          aria-label={label}
-          // A press-and-hold that opened the menu must not also open the desk: touch screens
-          // replay the held press as a click once the finger lifts.
-          onClick={() => {
-            if (ctx.consumeLongPressClick()) return;
-            if (missing) return;
-            onOpen();
-          }}
-          className={`${rowButton(active)}${missing ? " cursor-default opacity-60" : ""}`}
-        >
-          <EmployeeAvatar id={row.agentId} size={FACE_PX.row} className="shrink-0 rounded-md" />
-          {/* Who, then the note that tells them apart (deskRowLabel); the note yields first
-              when the row runs out of room. */}
-          <span className="flex min-w-0 flex-1 items-baseline gap-1">
-            <Truncated text={shown.primary} className="min-w-0" />
-            {shown.note !== "" && (
-              <span className="max-w-[45%] shrink-[9999] truncate text-xs font-normal text-gray-400 dark:text-gray-500">
-                ({shown.note})
-              </span>
-            )}
+  const hint = row.jobTitle !== "" ? `${row.name} · ${row.jobTitle}` : row.name;
+  const button = (
+    <SidebarMenuButton
+      isActive={active}
+      aria-current={active ? "true" : undefined}
+      disabled={opening}
+      // Inert rather than disabled: the row stays in the tab order, and its name says why.
+      {...(missing ? { "aria-disabled": true } : {})}
+      aria-label={label}
+      onClick={() => {
+        if (!missing) onOpen();
+      }}
+      className={`h-8 pe-8 ${active ? "" : "text-muted-foreground"} ${missing ? "pointer-events-auto cursor-default opacity-60" : ""}`}
+    />
+  );
+  const content = (
+    <>
+      <EmployeeAvatar id={row.agentId} size={FACE_PX.row} className="shrink-0 rounded-md" />
+      {/* Who, then the note that tells them apart (deskRowLabel); the note yields first when
+          the row runs out of room. */}
+      <span className="flex min-w-0 flex-1 items-baseline gap-1">
+        <span className="min-w-0 truncate">{shown.primary}</span>
+        {shown.note !== "" && (
+          <span className="max-w-[45%] shrink-[9999] truncate text-xs text-muted-foreground">
+            ({shown.note})
           </span>
-          {/* Enabled-messaging indicator, the development row's own mark: one glyph for every
-              channel, the channel named in the tooltip and the screen-reader text. */}
-          {messagingChannel !== undefined && (
-            <span
-              data-tooltip={S.messaging.enabledIndicator[messagingChannel]}
-              className="shrink-0 text-gray-400 dark:text-gray-500"
-            >
-              <Icon d={ICONS.paperPlane} size={ICON_SIZE.rowMark} />
-              <span className="sr-only">{S.messaging.enabledIndicator[messagingChannel]}</span>
-            </span>
-          )}
-          {activity !== null && (
-            <ActivityIcon activity={activity} label={sessionActivityLabel(activity)} />
-          )}
-        </button>
-        {/* The menu affordance's slot, laid out rather than overlaid and reserved on every row
-            — including a desk that does not exist yet — so the names line up down the group
-            and nothing floats over the run mark. No direct hover action goes in it: a desk has
-            none that is both safe and one click, so it holds the ellipsis alone, which is also
-            the pointer's way into a menu right-click leaves undiscoverable. */}
-        <span className="flex h-6 w-6 shrink-0 items-center justify-center">
-          {/* A deleted Agent's row has no menu: the slot carries the mark saying why it does
-              not open — a wordless glyph, so its tooltip shows wherever the name fits. */}
-          {missing && (
-            <span
-              data-tooltip={S.company.sessionList.agentMissing}
-              className={`shrink-0 ${toneInk.danger}`}
-            >
-              <Icon d={INVALID_ICON} size={ICON_SIZE.rowMark} />
-              <span className="sr-only">{S.company.sessionList.agentMissing}</span>
-            </span>
-          )}
-          {sessionId !== null && (
-            <SessionRowHoverActions
-              actions={[]}
-              state={DESK_ROW_STATE}
-              onRun={run}
-              onMore={ctx.openAt}
-            />
-          )}
-        </span>
-        {sessionId !== null && (
-          <>
-            {/* `contents` keeps this wrapper out of the row's flex layout: it draws no box of
-                its own and the panel is portaled against the point the gesture landed on. */}
-            <Dropdown
-              open={ctx.open}
-              setOpen={ctx.setOpen}
-              portal={{ direction: "down", align: "left" }}
-              anchorRect={ctx.anchor}
-              anchorOwner={ctx.anchorOwner}
-              returnFocus={ctx.returnFocus}
-              className="contents"
-              menuClass="w-36"
-              button={null}
-            >
-              <SessionRowMenuRows
-                actions={DESK_ROW_ACTIONS}
-                state={DESK_ROW_STATE}
-                onRun={runFromMenu}
-              />
-            </Dropdown>
-          </>
         )}
-      </div>
-    </li>
+      </span>
+      {/* Enabled-messaging indicator, the development row's own mark: one glyph for every
+          channel, the channel named in the screen-reader text (and the row's hint). */}
+      {messagingChannel !== undefined && (
+        <span className="shrink-0 text-muted-foreground">
+          <SidebarGlyph icon={SendIcon} box={14} />
+          <span className="sr-only">{S.messaging.enabledIndicator[messagingChannel]}</span>
+        </span>
+      )}
+      {activity !== null && <RunMark label={sessionActivityLabel(activity)} />}
+    </>
+  );
+  // The name and title are cut in a narrow column; a messaging binding is a mark only.
+  const tip =
+    messagingChannel !== undefined
+      ? `${hint} · ${S.messaging.enabledIndicator[messagingChannel]}`
+      : hint;
+  const withHint = (trigger: React.ReactElement) => (
+    <Tooltip>
+      <TooltipTrigger render={trigger}>{content}</TooltipTrigger>
+      <TooltipContent side="right">{tip}</TooltipContent>
+    </Tooltip>
+  );
+
+  return (
+    <SidebarMenuItem>
+      {sessionId === null ? (
+        withHint(button)
+      ) : (
+        // Right-click / press-and-hold open the row's menu.
+        <ContextMenu>
+          <ContextMenuTrigger render={withHint(button)} />
+          <ContextMenuContent className="w-44">{deskMenuRows(run, ContextMenuItem)}</ContextMenuContent>
+        </ContextMenu>
+      )}
+      {/* A deleted Agent's row has no menu: the trailing slot carries the mark saying why it
+          does not open. */}
+      {missing && (
+        <Tooltip>
+          <TooltipTrigger
+            render={
+              <span className="absolute end-1.5 top-1/2 flex -translate-y-1/2 text-destructive" />
+            }
+          >
+            <SidebarGlyph icon={CircleAlertIcon} box={14} />
+            <span className="sr-only">{S.company.sessionList.agentMissing}</span>
+          </TooltipTrigger>
+          <TooltipContent side="right">{S.company.sessionList.agentMissing}</TooltipContent>
+        </Tooltip>
+      )}
+      {sessionId !== null && (
+        /* The pointer's and the keyboard's way into the same menu: right-click alone leaves it
+           undiscoverable. */
+        <DropdownMenu>
+          <DropdownMenuTrigger
+            render={
+              <SidebarMenuAction showOnHover aria-label={S.chat.moreActions} className="text-muted-foreground" />
+            }
+          >
+            <SidebarGlyph icon={MoreHorizontalIcon} />
+          </DropdownMenuTrigger>
+          <DropdownMenuContent side="right" align="start" className="w-44">
+            {deskMenuRows(run, DropdownMenuItem)}
+          </DropdownMenuContent>
+        </DropdownMenu>
+      )}
+    </SidebarMenuItem>
   );
 }
 
@@ -373,35 +371,72 @@ function TempRow({
     row.activity === "running" ? `${row.title} · ${S.company.sessionList.running}` : row.title;
   const remove = S.company.sessionList.closeTemporary;
   return (
-    <li>
-      <div className={rowSurface(row.active)}>
-        <button
-          type="button"
-          aria-current={row.active ? "true" : undefined}
-          data-tooltip={`${row.name} · ${row.title}`}
-          aria-label={label}
-          onClick={onOpen}
-          className={rowButton(row.active)}
+    <SidebarMenuItem>
+      <Tooltip>
+        <TooltipTrigger
+          render={
+            <SidebarMenuButton
+              isActive={row.active}
+              aria-current={row.active ? "true" : undefined}
+              aria-label={label}
+              onClick={onOpen}
+              className={`pe-8 ${row.active ? "" : "text-muted-foreground"}`}
+            />
+          }
         >
-          <EmployeeAvatar id={row.agentId} size={ICON_SIZE.rowLead} className="shrink-0 rounded" />
-          <Truncated text={row.title} className="min-w-0 flex-1" />
-          {row.activity !== null && (
-            <ActivityIcon activity={row.activity} label={sessionActivityLabel(row.activity)} />
-          )}
-        </button>
-        {/* The same trailing slot a desk row keeps for its menu, so the run marks line up
-            across the two groups. */}
-        <button
-          type="button"
-          data-tooltip={remove}
-          aria-label={remove}
-          onClick={onDismiss}
-          className="flex h-6 w-6 shrink-0 items-center justify-center rounded text-gray-400 transition-colors duration-150 hover:text-gray-700 dark:text-gray-500 dark:hover:text-gray-200"
+          <EmployeeAvatar id={row.agentId} size={16} className="shrink-0 rounded" />
+          <span className="min-w-0 flex-1 truncate">{row.title}</span>
+          {row.activity !== null && <RunMark label={sessionActivityLabel(row.activity)} />}
+        </TooltipTrigger>
+        <TooltipContent side="right">{`${row.name} · ${row.title}`}</TooltipContent>
+      </Tooltip>
+      <Tooltip>
+        <TooltipTrigger
+          render={
+            <SidebarMenuAction aria-label={remove} onClick={onDismiss} className="text-muted-foreground" />
+          }
         >
-          <CloseIcon />
-        </button>
-      </div>
-    </li>
+          <SidebarGlyph icon={XIcon} />
+        </TooltipTrigger>
+        <TooltipContent side="right">{remove}</TooltipContent>
+      </Tooltip>
+    </SidebarMenuItem>
+  );
+}
+
+/**
+ * A folding group of the company sidebar: the kit's collapsible SidebarGroup, its label the
+ * trigger, with an optional group action beside it.
+ */
+function FoldGroup({
+  label,
+  open,
+  onOpenChange,
+  action,
+  children,
+}: {
+  label: string;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  action?: ReactNode;
+  children: ReactNode;
+}) {
+  return (
+    <Collapsible open={open} onOpenChange={onOpenChange} className="group/collapsible">
+      <SidebarGroup>
+        <SidebarGroupLabel render={<CollapsibleTrigger />}>
+          {label}
+          <SidebarGlyph
+            icon={ChevronDownIcon}
+            className="ml-auto motion-chevron group-data-open/collapsible:rotate-180"
+          />
+        </SidebarGroupLabel>
+        {action}
+        <CollapsibleContent>
+          <SidebarGroupContent>{children}</SidebarGroupContent>
+        </CollapsibleContent>
+      </SidebarGroup>
+    </Collapsible>
   );
 }
 
@@ -418,30 +453,40 @@ export function TempSessionRailRows({ projectId, orgId }: { projectId: string; o
   if (rows.length === 0) return null;
   return (
     <>
-      <RailDivider />
-      {rows.map((row) => {
-        const entry = S.company.sessionList.temporaryEntry(row.title);
-        const name = row.activity !== null ? `${entry} · ${S.company.sessionList.running}` : entry;
-        return (
-          <button
-            key={row.sessionId}
-            type="button"
-            data-tooltip={name}
-            aria-label={name}
-            onClick={() => openSession(row.sessionId, row.agentId)}
-            className={railItemClass()}
-          >
-            <EmployeeAvatar id={row.agentId} size={18} className="rounded" />
-            {row.activity !== null && (
-              <span
-                aria-hidden
-                className={`absolute -right-0.5 -top-0.5 h-1.5 w-1.5 rounded-full ${toneDot.busy}`}
-              />
-            )}
-          </button>
-        );
-      })}
+      <SidebarSeparator />
+      <SidebarMenu className="p-2">
+        {rows.map((row) => {
+          const entry = S.company.sessionList.temporaryEntry(row.title);
+          const name = row.activity !== null ? `${entry} · ${S.company.sessionList.running}` : entry;
+          return (
+            <SidebarMenuItem key={row.sessionId}>
+              <SidebarMenuButton
+                aria-label={name}
+                tooltip={name}
+                onClick={() => openSession(row.sessionId, row.agentId)}
+                className="relative overflow-visible"
+              >
+                <EmployeeAvatar id={row.agentId} size={18} className="rounded" />
+                {row.activity !== null && <RailRunDot />}
+              </SidebarMenuButton>
+            </SidebarMenuItem>
+          );
+        })}
+      </SidebarMenu>
     </>
+  );
+}
+
+/**
+ * The running mark on a rail entry's corner, still (running is quiet); the entry's name says it
+ * in words.
+ */
+function RailRunDot() {
+  return (
+    <span
+      aria-hidden
+      className="pointer-events-none absolute -end-0.5 -top-0.5 size-1.5 rounded-full bg-muted-foreground"
+    />
   );
 }
 
@@ -473,71 +518,87 @@ export function OrgSessionGroups({
   const loading = company.orgChart === null && orgSessions === undefined && !chartFailed;
 
   return (
-    <div className="mt-1">
-      <FolderSection
-        label={S.company.sessionList.desks(desks.length)}
-        open={desksOpen}
-        onToggle={() => setDesksOpen((v) => !v)}
-      >
-        {loading ? (
-          <Waiting rows={2} />
-        ) : chartFailed && desks.length === 0 ? (
-          <div className="flex items-center justify-between gap-2 px-2.5 py-1">
-            <span className={`text-xs ${toneInk.danger}`}>{company.orgChartError}</span>
-            <Button size="sm" onClick={() => void company.reloadOrgChart()}>
-              {S.common.retry}
-            </Button>
-          </div>
-        ) : desks.length === 0 ? (
-          <p className="px-2.5 py-1 text-xs text-gray-400 dark:text-gray-600">
-            {S.company.sessionList.noEmployees}
-          </p>
-        ) : (
-          <ul className="space-y-px">
-            {desks.map((d) => (
-              <DeskRow
-                key={d.agentId}
-                row={d}
-                active={d.sessionId !== null && d.sessionId === activeSessionId}
-                opening={opening === d.agentId}
-                onOpen={() => void openDesk(d.agentId, d.sessionId)}
-                onMessaging={setMessagingSessionId}
-              />
-            ))}
-          </ul>
-        )}
-      </FolderSection>
-      {tempRows.length > 0 && (
-        <FolderSection
-          label={S.company.sessionList.temporary(tempRows.length)}
-          open={tempOpen}
-          onToggle={() => setTempOpen((v) => !v)}
-          // One click, no confirmation: nothing is lost, each session stays one click away in
-          // its ticket. Nothing navigates, even when the session on screen was listed.
-          action={
-            <button
-              type="button"
-              onClick={() => dismissAllTempSessions(user?.userId ?? null, projectId, orgId)}
-              className="shrink-0 whitespace-nowrap rounded px-1.5 py-1 text-xs font-medium text-gray-400 transition-colors duration-150 hover:text-gray-700 dark:text-gray-500 dark:hover:text-gray-200"
-            >
-              {S.company.sessionList.closeAllTemporary}
-            </button>
-          }
+    <>
+        <FoldGroup
+          label={S.company.sessionList.desks(desks.length)}
+          open={desksOpen}
+          onOpenChange={setDesksOpen}
         >
-          <ul className="space-y-px">
-            {tempRows.map((row) => (
-              <TempRow
-                key={row.sessionId}
-                row={row}
-                onOpen={() => openSession(row.sessionId, row.agentId)}
-                onDismiss={() =>
-                  dismissTempSession(user?.userId ?? null, projectId, orgId, row.sessionId)
-                }
-              />
-            ))}
-          </ul>
-        </FolderSection>
-      )}
+          {loading ? (
+            <SidebarMenu aria-busy="true">
+              <SidebarMenuItem>
+                <SidebarMenuSkeleton showIcon />
+              </SidebarMenuItem>
+              <SidebarMenuItem>
+                <SidebarMenuSkeleton showIcon />
+              </SidebarMenuItem>
+            </SidebarMenu>
+          ) : chartFailed && desks.length === 0 ? (
+            <Alert variant="destructive">
+              <CircleAlertIcon />
+              <AlertDescription>{company.orgChartError}</AlertDescription>
+              <AlertAction>
+                <Button size="xs" variant="outline" onClick={() => void company.reloadOrgChart()}>
+                  {S.common.retry}
+                </Button>
+              </AlertAction>
+            </Alert>
+          ) : desks.length === 0 ? (
+            <p className="px-2 py-1 text-xs text-muted-foreground">
+              {S.company.sessionList.noEmployees}
+            </p>
+          ) : (
+            <SidebarMenu>
+              {desks.map((d) => (
+                <DeskRow
+                  key={d.agentId}
+                  row={d}
+                  active={d.sessionId !== null && d.sessionId === activeSessionId}
+                  opening={opening === d.agentId}
+                  onOpen={() => void openDesk(d.agentId, d.sessionId)}
+                  onMessaging={setMessagingSessionId}
+                />
+              ))}
+            </SidebarMenu>
+          )}
+        </FoldGroup>
+        {tempRows.length > 0 && (
+          <FoldGroup
+            label={S.company.sessionList.temporary(tempRows.length)}
+            open={tempOpen}
+            onOpenChange={setTempOpen}
+            // One click, no confirmation: nothing is lost, each session stays one click away in
+            // its ticket. Nothing navigates, even when the session on screen was listed.
+            action={
+              <Tooltip>
+                <TooltipTrigger
+                  render={
+                    <SidebarGroupAction
+                      aria-label={S.company.sessionList.closeAllTemporary}
+                      onClick={() => dismissAllTempSessions(user?.userId ?? null, projectId, orgId)}
+                    />
+                  }
+                >
+                  <SidebarGlyph icon={XIcon} />
+                </TooltipTrigger>
+                <TooltipContent side="right">{S.company.sessionList.closeAllTemporary}</TooltipContent>
+              </Tooltip>
+            }
+          >
+            <SidebarMenu>
+              {tempRows.map((row) => (
+                <TempRow
+                  key={row.sessionId}
+                  row={row}
+                  onOpen={() => openSession(row.sessionId, row.agentId)}
+                  onDismiss={() =>
+                    dismissTempSession(user?.userId ?? null, projectId, orgId, row.sessionId)
+                  }
+                />
+              ))}
+            </SidebarMenu>
+          </FoldGroup>
+        )}
       {/* Messaging binding dialog (the row menu's "Messaging binding…"): the row's indicator
           follows the dialog's own enable/disable outcome, written into the company store's
           copy of the sessions route. */}
@@ -546,15 +607,13 @@ export function OrgSessionGroups({
           sessionId={messagingSessionId}
           onClose={() => setMessagingSessionId(null)}
           // The row's Session id comes from the company store's cache of the organization's
-          // sessions route. A desk exists from the hire and the reconcile pass re-opens one
-          // whose session went missing, so a row naming an id the server cannot find should
-          // not happen — but when it does, the cache is what is stale: re-read it, and the
-          // editor's own toast has already said why the dialog closed.
+          // sessions route. A row naming an id the server cannot find means the cache is
+          // stale: re-read it, and the editor's own toast has already said why it closed.
           onLoadFailed={() => void company.reloadOrgSessions()}
           onChanged={company.setDeskMessagingChannel}
         />
       )}
-    </div>
+    </>
   );
 }
 
@@ -566,7 +625,7 @@ export function DeskRailRows({ projectId, orgId }: { projectId: string; orgId: s
   const { openDesk, opening } = useOpenDesk(projectId, orgId);
   if (desks.length === 0) return null;
   return (
-    <>
+    <SidebarMenu className="p-2">
       {desks.map((d) => {
         const missing = d.agentMissing === true;
         const running = orgRowActivity(d.status) !== null;
@@ -576,28 +635,23 @@ export function DeskRailRows({ projectId, orgId }: { projectId: string; orgId: s
             ? `${S.company.sessionList.deskOf(d.name)} · ${S.company.sessionList.running}`
             : S.company.sessionList.deskOf(d.name);
         return (
-          <button
-            key={d.agentId}
-            type="button"
-            data-tooltip={name}
-            aria-label={name}
-            disabled={opening === d.agentId}
-            {...(missing ? { "aria-disabled": true } : {})}
-            onClick={() => {
-              if (!missing) void openDesk(d.agentId, d.sessionId);
-            }}
-            className={`${railItemClass()} disabled:opacity-60${missing ? " opacity-60" : ""}`}
-          >
-            <EmployeeAvatar id={d.agentId} size={FACE_PX.rail} className="rounded-md" />
-            {running && (
-              <span
-                aria-hidden
-                className={`absolute -right-0.5 -top-0.5 h-1.5 w-1.5 rounded-full ${toneDot.busy}`}
-              />
-            )}
-          </button>
+          <SidebarMenuItem key={d.agentId}>
+            <SidebarMenuButton
+              aria-label={name}
+              tooltip={name}
+              disabled={opening === d.agentId}
+              {...(missing ? { "aria-disabled": true } : {})}
+              onClick={() => {
+                if (!missing) void openDesk(d.agentId, d.sessionId);
+              }}
+              className={`relative overflow-visible ${missing ? "pointer-events-auto opacity-60" : ""}`}
+            >
+              <EmployeeAvatar id={d.agentId} size={FACE_PX.row} className="rounded-md" />
+              {running && <RailRunDot />}
+            </SidebarMenuButton>
+          </SidebarMenuItem>
         );
       })}
-    </>
+    </SidebarMenu>
   );
 }

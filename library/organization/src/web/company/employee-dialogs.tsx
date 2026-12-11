@@ -19,7 +19,7 @@
  * session pins only that session, which then no longer follows the config; the dialog says so
  * when the current desk is pinned.
  */
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useId, useState, type ReactNode } from "react";
 
 import type { AgentModelConfigDto } from "@prismshadow/penguin-library-agent/types";
 import type {
@@ -28,20 +28,56 @@ import type {
 } from "@prismshadow/penguin-library-organization/types";
 import type { PluginItem } from "@prismshadow/penguin-library-plugin/types";
 import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogMedia,
+  AlertDialogTitle,
   Button,
-  ConfirmModal,
+  Combobox,
+  ComboboxContent,
+  ComboboxEmpty,
+  ComboboxInput,
+  ComboboxItem,
+  ComboboxList,
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+  Field,
+  FieldDescription,
   FieldError,
+  FieldGroup,
   FieldLabel,
-  FormPicker,
-  ICONS,
+  FieldLegend,
+  FieldSeparator,
+  FieldSet,
   Input,
-  Modal,
-  RuledSection,
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
   Segmented,
+  SegmentedItem,
   Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+  Spinner,
   Textarea,
+  toast,
+} from "@prismshadow/penguin-kit";
+import { ChevronDownIcon, TerminalIcon } from "lucide-react";
+// p4: ICONS stays for the puzzle path SkillPickList (library/agent, slice 5) takes as a row's
+// fallback glyph: its API is a path string until that list moves to the kit.
+import {
+  ICONS,
   discardUnsaved,
-  toastSuccess,
   useFormDraft,
   useGuardedClose,
   useUnsavedChanges,
@@ -75,7 +111,7 @@ import { StdioDisclosure, stdioServers } from "@prismshadow/penguin-library-plug
 
 import { useCompany } from "./company-state";
 
-import { InfoFieldLabel, MoneyPerMonthInput } from "./shared";
+import { MoneyPerMonthInput } from "./shared";
 import { fromStoredUsd, isBudgetText, toStoredUsd } from "./budget-input";
 import { deskRenewPlan } from "./desk-renew";
 import { EmployeeAvatar } from "./employee-avatar";
@@ -84,12 +120,260 @@ import { managerCandidates } from "./org-chart-tree";
 /** The plugins a new employee starts with: the organization procedures and the development skills. */
 const DEFAULT_EMPLOYEE_PLUGINS = ["agent-company", "agent-development"];
 
-/** The "what it is now" line at the top of an edit dialog. */
-function CurrentValue({ value }: { value: string }) {
+/** A field's title: the kit's FieldLabel, its "?" (`info`) beside it, the required mark after the text. */
+function TitleOf({
+  label,
+  info,
+  required,
+  htmlFor,
+}: {
+  label: string;
+  info?: ReactNode;
+  required?: boolean;
+  htmlFor?: string;
+}) {
   return (
-    <p className="text-xs text-gray-500 dark:text-gray-400">
-      {S.company.chart.currentValue(value)}
-    </p>
+    <FieldLabel
+      {...(htmlFor !== undefined ? { htmlFor } : {})}
+      {...(info !== undefined ? { info, infoSubject: label } : {})}
+    >
+      {label}
+      {required && (
+        <span aria-hidden className="text-destructive">
+          *
+        </span>
+      )}
+    </FieldLabel>
+  );
+}
+
+/**
+ * A text box with its title, the line under it (what to type; the error takes its place once
+ * something typed is wrong), and the "?" when there is more to say.
+ */
+function TextField({
+  label,
+  value,
+  onChange,
+  required = false,
+  description,
+  info,
+  error,
+  placeholder,
+  maxLength,
+  disabled = false,
+  autoFocus = false,
+  mono = false,
+  rows,
+}: {
+  label: string;
+  value: string;
+  onChange: (value: string) => void;
+  required?: boolean;
+  description?: string;
+  info?: ReactNode;
+  error?: ReactNode;
+  placeholder?: string;
+  maxLength?: number;
+  disabled?: boolean;
+  autoFocus?: boolean;
+  mono?: boolean;
+  /** A textarea of this many rows instead of a one-line box. */
+  rows?: number;
+}) {
+  const id = useId();
+  const under = `${id}-under`;
+  const invalid = error !== undefined && error !== null && error !== false;
+  const common = {
+    id,
+    value,
+    required,
+    disabled,
+    autoFocus,
+    autoComplete: "off",
+    "aria-invalid": invalid || undefined,
+    ...(invalid || description !== undefined ? { "aria-describedby": under } : {}),
+    ...(placeholder !== undefined ? { placeholder } : {}),
+    ...(maxLength !== undefined ? { maxLength } : {}),
+    className: mono ? "font-mono" : undefined,
+  };
+  return (
+    <Field data-invalid={invalid || undefined}>
+      <TitleOf label={label} info={info} required={required} htmlFor={id} />
+      {rows !== undefined ? (
+        <Textarea {...common} rows={rows} onChange={(e) => onChange(e.target.value)} />
+      ) : (
+        <Input {...common} onChange={(e) => onChange(e.target.value)} />
+      )}
+      {invalid ? (
+        <FieldError id={under}>{error}</FieldError>
+      ) : (
+        description !== undefined && <FieldDescription id={under}>{description}</FieldDescription>
+      )}
+    </Field>
+  );
+}
+
+/** A pick-one list with its title: the kit's Select, as wide as the form. */
+function SelectField({
+  label,
+  info,
+  required = false,
+  value,
+  items,
+  onChange,
+  disabled = false,
+  error,
+}: {
+  label: string;
+  info?: ReactNode;
+  required?: boolean;
+  value: string;
+  items: readonly { value: string; label: string }[];
+  onChange: (value: string) => void;
+  disabled?: boolean;
+  error?: string;
+}) {
+  const id = useId();
+  const under = `${id}-under`;
+  const invalid = error !== undefined;
+  return (
+    <Field data-invalid={invalid || undefined}>
+      <TitleOf label={label} info={info} required={required} htmlFor={id} />
+      <Select
+        items={items}
+        value={value}
+        disabled={disabled}
+        onValueChange={(next) => onChange(String(next ?? ""))}
+      >
+        <SelectTrigger
+          id={id}
+          aria-invalid={invalid || undefined}
+          {...(invalid ? { "aria-describedby": under } : {})}
+          className="w-full"
+        >
+          <SelectValue />
+        </SelectTrigger>
+        <SelectContent>
+          {items.map((item) => (
+            <SelectItem key={item.value} value={item.value}>
+              {item.label}
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
+      {invalid && <FieldError id={under}>{error}</FieldError>}
+    </Field>
+  );
+}
+
+/** An Agent of the Project to hire as it is: the kit's Combobox, typed into to find one. */
+interface AgentChoice {
+  value: string;
+  label: string;
+}
+
+function AgentField({
+  choices,
+  value,
+  onChange,
+}: {
+  choices: readonly AgentChoice[];
+  value: string;
+  onChange: (agentId: string) => void;
+}) {
+  const id = useId();
+  const none = choices.length === 0;
+  return (
+    <Field>
+      <TitleOf
+        label={S.company.chart.agent}
+        info={S.company.chart.agentHint}
+        required
+        htmlFor={id}
+      />
+      <Combobox
+        items={choices}
+        value={choices.find((c) => c.value === value) ?? null}
+        onValueChange={(next: AgentChoice | null) => {
+          if (next !== null) onChange(next.value);
+        }}
+        disabled={none}
+      >
+        <ComboboxInput
+          id={id}
+          className="w-full"
+          disabled={none}
+          placeholder={none ? S.company.chart.noAgentsLeft : S.company.chart.agentSearch}
+        />
+        <ComboboxContent>
+          <ComboboxEmpty>{S.company.chart.agentNoMatch}</ComboboxEmpty>
+          <ComboboxList>
+            {(item: AgentChoice) => (
+              <ComboboxItem key={item.value} value={item}>
+                {item.label}
+              </ComboboxItem>
+            )}
+          </ComboboxList>
+        </ComboboxContent>
+      </Combobox>
+    </Field>
+  );
+}
+
+/**
+ * The form dialog every personnel edit is: the kit's Dialog, whose Esc, scrim and corner close
+ * all go through the guarded close (which asks first when something typed would be lost), with
+ * Cancel and the one action in its footer.
+ */
+function FormDialog({
+  open = true,
+  title,
+  description,
+  onRequestClose,
+  action,
+  actionDisabled,
+  onAction,
+  busy,
+  wide = false,
+  children,
+}: {
+  open?: boolean;
+  title: string;
+  /** The line under the title: what the value is now, in an edit. */
+  description?: ReactNode;
+  onRequestClose: () => void;
+  action: string;
+  actionDisabled: boolean;
+  onAction: () => void;
+  busy: boolean;
+  wide?: boolean;
+  children: ReactNode;
+}) {
+  return (
+    <Dialog
+      open={open}
+      onOpenChange={(next) => {
+        if (!next) onRequestClose();
+      }}
+    >
+      <DialogContent className={wide ? "sm:max-w-lg" : "sm:max-w-md"}>
+        <DialogHeader>
+          <DialogTitle>{title}</DialogTitle>
+          {description !== undefined && <DialogDescription>{description}</DialogDescription>}
+        </DialogHeader>
+        {children}
+        <DialogFooter>
+          <Button variant="outline" onClick={onRequestClose} disabled={busy}>
+            {S.common.cancel}
+          </Button>
+          <Button disabled={actionDisabled} onClick={onAction}>
+            {busy && <Spinner />}
+            {action}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   );
 }
 
@@ -270,7 +554,7 @@ function HireForm({
       // The Agent is an employee now (and may be a new one): the Agent list carries every
       // employment mark the shell shows — the Agents page's delete button among them.
       void reloadAgents().catch(() => undefined);
-      toastSuccess(S.company.chart.hired(hireName));
+      toast.success(S.company.chart.hired(hireName));
       setStdioConfirmOpen(false);
       onHired();
     } catch (e) {
@@ -283,166 +567,153 @@ function HireForm({
 
   return (
     <>
-      <Modal
-        open
+      <FormDialog
         title={S.company.chart.hireTitle(manager.name)}
-        onClose={requestClose}
-        widthClass="sm:max-w-lg"
-        footer={
-          <>
-            <Button size="sm" onClick={requestClose} disabled={busy}>
-              {S.common.cancel}
-            </Button>
-            <Button
-              size="sm"
-              variant="primary"
-              disabled={!valid || busy}
-              onClick={() => void hire()}
-            >
-              {S.company.chart.hire}
-            </Button>
-          </>
-        }
+        onRequestClose={requestClose}
+        action={S.company.chart.hire}
+        actionDisabled={!valid || busy}
+        onAction={() => void hire()}
+        busy={busy}
+        wide
       >
-        <div className="space-y-6">
-          <RuledSection level={3} title={S.company.chart.hireAgentSection}>
-            <div className="space-y-3">
-              <div>
+        <FieldGroup>
+          <FieldSet>
+            <FieldLegend>{S.company.chart.hireAgentSection}</FieldLegend>
+            <FieldGroup className="gap-4">
+              <Field>
                 <FieldLabel>{S.company.chart.hireSource}</FieldLabel>
                 <Segmented
-                  options={[
-                    { value: "existing" as const, label: S.company.chart.hireExisting },
-                    { value: "new" as const, label: S.company.chart.hireNew },
-                  ]}
+                  aria-label={S.company.chart.hireSource}
                   value={source}
-                  onChange={(next) => form.patch({ source: next })}
-                  cols={2}
-                />
-              </div>
+                  onValueChange={(next) =>
+                    // Turning to an existing Agent picks the first one still free, so the
+                    // field never shows a choice the form does not hold.
+                    form.patch(
+                      next === "existing" && !candidates.some((a) => a.agentId === agentId)
+                        ? { source: "existing", agentId: candidates[0]?.agentId ?? "" }
+                        : { source: next as HireDraft["source"] },
+                    )
+                  }
+                  className="w-full"
+                >
+                  <SegmentedItem value="existing">{S.company.chart.hireExisting}</SegmentedItem>
+                  <SegmentedItem value="new">{S.company.chart.hireNew}</SegmentedItem>
+                </Segmented>
+              </Field>
               {source === "existing" ? (
-                <div>
-                  <InfoFieldLabel
-                    label={S.company.chart.agent}
-                    info={S.company.chart.agentHint}
-                    required
-                  />
-                  <Select
-                    size="sm"
-                    aria-label={S.company.chart.agent}
-                    required
-                    value={agentId}
-                    onChange={(e) => form.patch({ agentId: e.target.value })}
-                  >
-                    {candidates.length === 0 ? (
-                      <option value="">{S.company.chart.noAgentsLeft}</option>
-                    ) : (
-                      candidates.map((a) => (
-                        <option key={a.agentId} value={a.agentId}>
-                          {agentDisplayName(a)} ({a.agentId})
-                        </option>
-                      ))
-                    )}
-                  </Select>
-                </div>
+                <AgentField
+                  choices={candidates.map((a) => ({
+                    value: a.agentId,
+                    label: `${agentDisplayName(a)} (${a.agentId})`,
+                  }))}
+                  value={agentId}
+                  onChange={(next) => form.patch({ agentId: next })}
+                />
               ) : (
                 <>
-                  <Input
+                  <TextField
                     label={S.company.chart.agentId}
                     required
-                    size="sm"
+                    mono
                     value={newId}
-                    className="font-mono"
-                    hint={S.company.chart.agentIdHint}
+                    description={S.company.chart.agentIdHint}
                     {...(idBroken ? { error: S.company.chart.agentIdHint } : {})}
-                    onChange={(e) => form.patch({ newId: e.target.value })}
+                    onChange={(next) => form.patch({ newId: next })}
                   />
-                  <Input
+                  <TextField
                     label={S.company.chart.agentName}
-                    size="sm"
                     value={newName}
                     info={S.company.chart.agentNameHint}
-                    onChange={(e) => form.patch({ newName: e.target.value })}
+                    onChange={(next) => form.patch({ newName: next })}
                   />
-                  <Textarea
+                  <TextField
                     label={S.company.chart.agentDescription}
-                    size="sm"
                     rows={2}
                     value={newDescription}
-                    onChange={(e) => form.patch({ newDescription: e.target.value })}
+                    onChange={(next) => form.patch({ newDescription: next })}
                   />
-                  <div>
-                    <InfoFieldLabel
-                      label={S.company.chart.plugins}
-                      info={S.company.chart.pluginsHint}
-                    />
-                    <FormPicker
-                      open={pluginsOpen}
-                      setOpen={setPluginsOpen}
-                      label={
-                        plugins.length === 0
-                          ? S.company.chart.pluginsPlaceholder
-                          : S.company.chart.pluginsPicked(plugins.length)
-                      }
-                      muted={plugins.length === 0}
-                      ariaLabel={S.company.chart.plugins}
-                      disabled={busy}
-                      menuClass="w-[26rem]"
-                    >
-                      <SkillPickList
-                        skills={library ?? []}
-                        selected={plugins}
-                        onToggle={(name) => form.patch({ plugins: toggleSkillName(plugins, name) })}
-                        onSelectAll={(names) =>
-                          form.patch({ plugins: addSkillNames(plugins, names) })
+                  <Field>
+                    <TitleOf label={S.company.chart.plugins} info={S.company.chart.pluginsHint} />
+                    <Popover open={pluginsOpen} onOpenChange={setPluginsOpen}>
+                      <PopoverTrigger
+                        render={
+                          <Button
+                            variant="outline"
+                            aria-label={S.company.chart.plugins}
+                            disabled={busy}
+                            className="w-full justify-between font-normal"
+                          />
                         }
-                        onSelectNone={(names) =>
-                          form.patch({ plugins: removeSkillNames(plugins, names) })
-                        }
-                        emptyHint={
-                          library === null ? S.common.loading : S.company.chart.pluginsEmpty
-                        }
-                        searchPlaceholder={S.plugins.searchPlaceholder}
-                      />
-                    </FormPicker>
-                  </div>
+                      >
+                        <span
+                          className={`min-w-0 truncate ${plugins.length === 0 ? "text-muted-foreground" : ""}`}
+                        >
+                          {plugins.length === 0
+                            ? S.company.chart.pluginsPlaceholder
+                            : S.company.chart.pluginsPicked(plugins.length)}
+                        </span>
+                        <ChevronDownIcon className="text-muted-foreground" />
+                      </PopoverTrigger>
+                      <PopoverContent
+                        align="start"
+                        className="w-[26rem] max-w-(--available-width) p-1"
+                      >
+                        <SkillPickList
+                          skills={library ?? []}
+                          selected={plugins}
+                          onToggle={(name) =>
+                            form.patch({ plugins: toggleSkillName(plugins, name) })
+                          }
+                          onSelectAll={(names) =>
+                            form.patch({ plugins: addSkillNames(plugins, names) })
+                          }
+                          onSelectNone={(names) =>
+                            form.patch({ plugins: removeSkillNames(plugins, names) })
+                          }
+                          emptyHint={
+                            library === null ? S.common.loading : S.company.chart.pluginsEmpty
+                          }
+                          searchPlaceholder={S.plugins.searchPlaceholder}
+                        />
+                      </PopoverContent>
+                    </Popover>
+                  </Field>
                 </>
               )}
-            </div>
-          </RuledSection>
-          <RuledSection level={3} title={S.company.chart.hirePositionSection}>
-            <div className="space-y-3">
-              <Input
+            </FieldGroup>
+          </FieldSet>
+          <FieldSeparator />
+          <FieldSet>
+            <FieldLegend>{S.company.chart.hirePositionSection}</FieldLegend>
+            <FieldGroup className="gap-4">
+              <TextField
                 label={S.company.chart.employeeName}
-                size="sm"
                 value={employeeName}
                 maxLength={64}
-                hint={S.company.chart.employeeNameHireHint}
-                onChange={(e) => form.patch({ employeeName: e.target.value })}
+                description={S.company.chart.employeeNameHireHint}
+                onChange={(next) => form.patch({ employeeName: next })}
               />
-              <Input
+              <TextField
                 label={S.company.chart.employeeTitle}
                 required
-                size="sm"
                 value={title}
                 placeholder={S.company.chart.employeeTitlePlaceholder}
-                onChange={(e) => form.patch({ title: e.target.value })}
+                onChange={(next) => form.patch({ title: next })}
               />
-              <Textarea
+              <TextField
                 label={S.company.chart.duties}
-                size="sm"
                 rows={2}
                 value={duties}
                 info={S.company.chart.dutiesHint}
-                onChange={(e) => form.patch({ duties: e.target.value })}
+                onChange={(next) => form.patch({ duties: next })}
               />
-              <Input
+              <TextField
                 label={S.company.chart.workspace}
-                size="sm"
+                mono
                 value={workspace}
-                className="font-mono"
-                hint={S.company.chart.workspaceHint}
+                description={S.company.chart.workspaceHint}
                 placeholder={hireAgentId}
-                onChange={(e) => form.patch({ workspace: e.target.value })}
+                onChange={(next) => form.patch({ workspace: next })}
               />
               <MoneyPerMonthInput
                 label={S.company.chart.budget}
@@ -453,30 +724,36 @@ function HireForm({
                 {...(budgetBroken ? { error: S.company.chart.budgetHint } : {})}
                 onChange={(text) => form.patch({ budget: text })}
               />
-            </div>
-          </RuledSection>
-        </div>
-      </Modal>
+            </FieldGroup>
+          </FieldSet>
+        </FieldGroup>
+      </FormDialog>
       {/* Only a new Agent whose picked plugin brings a stdio MCP server asks before the hire: that
           server runs a command on this server whenever a session of the Agent starts, said here
-          before the Agent is created, as Create Agent asks. Any other hire writes at once. The
-          compact card has no title bar, so the body asks. */}
-      <ConfirmModal
+          before the Agent is created, as Create Agent asks. Any other hire writes at once. */}
+      <AlertDialog
         open={stdioConfirmOpen}
-        title={S.company.chart.hireStdioQuestion(hireName)}
-        tone="primary"
-        glyph={ICONS.terminalPrompt}
-        confirmLabel={S.company.chart.hire}
-        cancelLabel={S.common.cancel}
-        busy={busy}
-        onClose={() => (busy ? undefined : setStdioConfirmOpen(false))}
-        onConfirm={() => void hire(true)}
+        onOpenChange={(next) => {
+          if (!next && !busy) setStdioConfirmOpen(false);
+        }}
       >
-        <div className="space-y-3">
-          <p className="text-sm font-medium">{S.company.chart.hireStdioQuestion(hireName)}</p>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogMedia>
+              <TerminalIcon />
+            </AlertDialogMedia>
+            <AlertDialogTitle>{S.company.chart.hireStdioQuestion(hireName)}</AlertDialogTitle>
+          </AlertDialogHeader>
           <StdioDisclosure plugins={stdioSeeds} />
-        </div>
-      </ConfirmModal>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={busy}>{S.common.cancel}</AlertDialogCancel>
+            <AlertDialogAction disabled={busy} onClick={() => void hire(true)}>
+              {busy && <Spinner />}
+              {S.company.chart.hire}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </>
   );
 }
@@ -618,7 +895,7 @@ export function EmployeeEditDialog({
           { config: { model: { thinkingLevel: value as AgentModelConfigDto["thinkingLevel"] } } },
           null,
         );
-        toastSuccess(S.common.saved);
+        toast.success(S.common.saved);
       } else {
         await api.patchOrgEmployee(
           projectId,
@@ -626,7 +903,7 @@ export function EmployeeEditDialog({
           employee.agentId,
           edit === "budget" ? { budget: toStoredUsd(value, currency) } : { reportsTo: value },
         );
-        toastSuccess(S.company.chart.saved);
+        toast.success(S.company.chart.saved);
       }
       onSaved();
     } catch (e) {
@@ -637,126 +914,90 @@ export function EmployeeEditDialog({
   };
 
   return (
-    <>
-      <Modal
-        open={edit !== null}
-        title={title}
-        onClose={requestClose}
-        footer={
-          <>
-            <Button size="sm" onClick={requestClose} disabled={busy}>
-              {S.common.cancel}
-            </Button>
+    <FormDialog
+      open={edit !== null}
+      title={title}
+      description={S.company.chart.currentValue(
+        edit === "budget"
+          ? employee.budget === undefined
+            ? S.company.noBudget
+            : formatMoney(employee.budget, currency)
+          : edit === "reportsTo"
+            ? employee.reportsTo === null
+              ? "—"
+              : managerName(employee.reportsTo)
+            : levels === null
+              ? "…"
+              : levels.own === ""
+                ? S.company.chart.thinkingLevelDefault(levelName(levels.effective))
+                : levelName(levels.own),
+      )}
+      onRequestClose={requestClose}
+      action={S.common.save}
+      actionDisabled={busy || reading || !dirty || problem !== undefined}
+      onAction={() => void save()}
+      busy={busy}
+    >
+      {edit === "budget" && (
+        <FieldGroup className="gap-3">
+          <MoneyPerMonthInput
+            label={S.company.chart.budget}
+            currency={currency}
+            value={value}
+            placeholder={S.company.noBudget}
+            info={S.company.chart.budgetHint}
+            {...(shownProblem !== undefined ? { error: shownProblem } : {})}
+            autoFocus
+            onChange={setValue}
+          />
+          <div className="flex justify-end">
             <Button
               size="sm"
-              variant="primary"
-              disabled={busy || reading || !dirty || problem !== undefined}
-              onClick={() => void save()}
+              variant="ghost"
+              disabled={busy || value.trim() === ""}
+              onClick={() => setValue("")}
             >
-              {S.common.save}
+              {S.company.chart.clearBudget}
             </Button>
-          </>
-        }
-      >
-        {edit === "budget" && (
-          <div className="space-y-3">
-            <CurrentValue
-              value={
-                employee.budget === undefined
-                  ? S.company.noBudget
-                  : formatMoney(employee.budget, currency)
-              }
-            />
-            <MoneyPerMonthInput
-              label={S.company.chart.budget}
-              currency={currency}
-              value={value}
-              placeholder={S.company.noBudget}
-              info={S.company.chart.budgetHint}
-              {...(shownProblem !== undefined ? { error: shownProblem } : {})}
-              autoFocus
-              onChange={setValue}
-            />
-            <div className="flex justify-end">
-              <Button
-                size="sm"
-                variant="ghost"
-                disabled={busy || value.trim() === ""}
-                onClick={() => setValue("")}
-              >
-                {S.company.chart.clearBudget}
-              </Button>
-            </div>
           </div>
-        )}
-        {edit === "reportsTo" && (
-          <div className="space-y-3">
-            <CurrentValue
-              value={employee.reportsTo === null ? "—" : managerName(employee.reportsTo)}
-            />
-            <div>
-              <InfoFieldLabel
-                label={S.company.chart.manager}
-                info={S.company.chart.reportsToHint}
-                required
-              />
-              <Select
-                size="sm"
-                aria-label={S.company.chart.manager}
-                required
-                value={value}
-                {...(shownProblem !== undefined ? { error: shownProblem } : {})}
-                onChange={(e) => setValue(e.target.value)}
-              >
-                {managers.map((m) => (
-                  <option key={m.agentId} value={m.agentId}>
-                    {m.name} · {m.title}
-                  </option>
-                ))}
-              </Select>
-              {managers.length === 0 && <FieldError>{S.company.chart.reportsToCycle}</FieldError>}
-            </div>
-          </div>
-        )}
-        {edit === "thinkingLevel" && (
-          <div className="space-y-3">
-            <CurrentValue
-              value={
-                levels === null
-                  ? "…"
-                  : levels.own === ""
-                    ? S.company.chart.thinkingLevelDefault(levelName(levels.effective))
-                    : levelName(levels.own)
-              }
-            />
-            <div>
-              <InfoFieldLabel
-                label={S.chat.thinkingLevel}
-                info={S.company.chart.thinkingLevelInfo}
-              />
-              <Select
-                size="sm"
-                aria-label={S.chat.thinkingLevel}
-                value={value}
-                disabled={levels === null}
-                onChange={(e) => setValue(e.target.value)}
-              >
-                {SELECTABLE_THINKING_LEVELS.map((level) => (
-                  <option key={level} value={level}>
-                    {levelName(level)}
-                  </option>
-                ))}
-              </Select>
-            </div>
-            {levels !== null && levels.pinned !== "" && (
-              <p className="text-xs text-gray-500 dark:text-gray-400">
-                {S.company.chart.thinkingLevelPinned(levelName(levels.pinned))}
-              </p>
-            )}
-          </div>
-        )}
-      </Modal>
-    </>
+        </FieldGroup>
+      )}
+      {edit === "reportsTo" && (
+        <SelectField
+          label={S.company.chart.manager}
+          info={S.company.chart.reportsToHint}
+          required
+          value={value}
+          items={managers.map((m) => ({ value: m.agentId, label: `${m.name} · ${m.title}` }))}
+          {...(shownProblem !== undefined
+            ? { error: shownProblem }
+            : managers.length === 0
+              ? { error: S.company.chart.reportsToCycle }
+              : {})}
+          onChange={setValue}
+        />
+      )}
+      {edit === "thinkingLevel" && (
+        <FieldGroup className="gap-3">
+          <SelectField
+            label={S.chat.thinkingLevel}
+            info={S.company.chart.thinkingLevelInfo}
+            value={value}
+            disabled={levels === null}
+            items={SELECTABLE_THINKING_LEVELS.map((level) => ({
+              value: level,
+              label: levelName(level),
+            }))}
+            onChange={setValue}
+          />
+          {levels !== null && levels.pinned !== "" && (
+            <FieldDescription>
+              {S.company.chart.thinkingLevelPinned(levelName(levels.pinned))}
+            </FieldDescription>
+          )}
+        </FieldGroup>
+      )}
+    </FormDialog>
   );
 }
 
@@ -822,29 +1063,22 @@ function EmployeeProfileForm({
           name: name.trim() === "" ? null : name.trim(),
         }),
       () => {
-        toastSuccess(S.company.chart.saved);
+        toast.success(S.company.chart.saved);
         onClose();
       },
     );
   };
 
   return (
-    <Modal
-      open
+    <FormDialog
       title={S.company.chart.profileTitle(employee.name)}
-      onClose={requestClose}
-      footer={
-        <>
-          <Button size="sm" onClick={requestClose} disabled={busy}>
-            {S.common.cancel}
-          </Button>
-          <Button size="sm" variant="primary" disabled={busy || !form.dirty} onClick={save}>
-            {S.common.save}
-          </Button>
-        </>
-      }
+      onRequestClose={requestClose}
+      action={S.common.save}
+      actionDisabled={busy || !form.dirty}
+      onAction={save}
+      busy={busy}
     >
-      <div className="space-y-3">
+      <FieldGroup className="gap-4">
         <div className="flex items-center gap-3">
           <EmployeeAvatar id={employee.agentId} size={48} className="rounded-lg" />
           <AvatarPicker
@@ -857,22 +1091,21 @@ function EmployeeProfileForm({
             onError={(message) => setError(message ?? undefined)}
           />
         </div>
-        <Input
+        <TextField
           label={S.company.chart.employeeName}
-          size="sm"
           value={name}
           maxLength={64}
           disabled={busy}
           placeholder={employee.agentId}
-          hint={S.company.chart.employeeNameHint(employee.agentId)}
+          description={S.company.chart.employeeNameHint(employee.agentId)}
           {...(error !== undefined ? { error } : {})}
-          onChange={(e) => {
-            form.setDraft(e.target.value);
+          onChange={(next) => {
+            form.setDraft(next);
             setError(undefined);
           }}
         />
-      </div>
-    </Modal>
+      </FieldGroup>
+    </FormDialog>
   );
 }
 
@@ -949,7 +1182,7 @@ function DeskRenewForm({
     }
     try {
       const desk = await api.renewOrgDesk(projectId, orgId, employee.agentId);
-      toastSuccess(S.company.chart.renewed);
+      toast.success(S.company.chart.renewed);
       // Saved: forget the form now, not at unmount. The page opens the new desk session next, and
       // the leave guard would hold that over a form with nothing left unsaved.
       discardUnsaved(form.scope);
@@ -963,46 +1196,31 @@ function DeskRenewForm({
   };
 
   return (
-    <Modal
-      open
+    <FormDialog
       title={S.company.chart.renewDeskTitle(employee.name)}
-      onClose={requestClose}
-      footer={
-        <>
-          <Button size="sm" onClick={requestClose} disabled={busy}>
-            {S.common.cancel}
-          </Button>
-          <Button
-            size="sm"
-            variant="primary"
-            disabled={busy || !plan.valid}
-            onClick={() => void confirm()}
-          >
-            {S.company.chart.renewDesk}
-          </Button>
-        </>
-      }
+      onRequestClose={requestClose}
+      action={S.company.chart.renewDesk}
+      actionDisabled={busy || !plan.valid}
+      onAction={() => void confirm()}
+      busy={busy}
     >
-      <div className="space-y-3">
-        {/* What confirming does sits behind the field's "?": the title and the button already
-            say a new desk session opens, and the only field is the workspace it writes. */}
-        <Input
-          label={S.company.chart.workspace}
-          required
-          size="sm"
-          value={workspace}
-          className="font-mono"
-          placeholder="."
-          hint={S.company.chart.workspaceHint}
-          info={S.company.chart.renewDeskExplain}
-          {...(error !== undefined ? { error } : {})}
-          autoFocus
-          onChange={(e) => {
-            form.setDraft(e.target.value);
-            setError(undefined);
-          }}
-        />
-      </div>
-    </Modal>
+      {/* What confirming does sits behind the field's "?": the title and the button already
+          say a new desk session opens, and the only field is the workspace it writes. */}
+      <TextField
+        label={S.company.chart.workspace}
+        required
+        mono
+        value={workspace}
+        placeholder="."
+        description={S.company.chart.workspaceHint}
+        info={S.company.chart.renewDeskExplain}
+        {...(error !== undefined ? { error } : {})}
+        autoFocus
+        onChange={(next) => {
+          form.setDraft(next);
+          setError(undefined);
+        }}
+      />
+    </FormDialog>
   );
 }

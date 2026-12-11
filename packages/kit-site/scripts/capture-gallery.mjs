@@ -155,6 +155,7 @@ function frameUrl(base, surface, mode, lang) {
   if (surface.signedOut) url.searchParams.set("auth", "out");
   if (surface.open) url.searchParams.set("open", surface.open);
   if (surface.window) url.searchParams.set("window", surface.window);
+  if (surface.company) url.searchParams.set("company", "1");
   return url.href;
 }
 

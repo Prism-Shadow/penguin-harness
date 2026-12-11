@@ -9,6 +9,8 @@
  * Agent list, through the one lookup every surface uses (lib/agent-avatar.ts).
  */
 import { api, useAgentAvatarSrc } from "@prismshadow/penguin-web/internal";
+// p4: kit gap — the kit's Avatar has no default Agent face (the mascot drawn in the Agent's
+// colour), so the employee's face stays on the UI package's AgentAvatar until the kit has one.
 import { AgentAvatar, CHANNEL_RUN_AVATAR_PX } from "@prismshadow/penguin-ui";
 
 import { useCompany } from "./company-state";

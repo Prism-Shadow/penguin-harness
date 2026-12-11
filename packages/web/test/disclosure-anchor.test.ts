@@ -22,8 +22,16 @@ import type { SourceFile } from "./helpers/roots";
 /** Web and the shared UI package: the rule follows InfoPopover's call sites wherever they live. */
 const SCAN = scanSources();
 
-/** Components whose whole job is to render a field's or a section's title. */
-const TITLE_ELEMENTS = new Set(["FieldLabel"]);
+/** Components whose whole job is to render a field's or a section's title (the kit's title parts too). */
+const TITLE_ELEMENTS = new Set([
+  "FieldLabel",
+  "CardTitle",
+  "ChatHeaderTitle",
+  "DialogTitle",
+  "PageHeaderTitle",
+  "SectionTitle",
+  "SheetTitle",
+]);
 
 /**
  * The "?" right of a statistic's total. Its anchor is a reading — a value in an element of its

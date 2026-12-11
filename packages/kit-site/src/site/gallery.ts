@@ -28,6 +28,7 @@ export const groupTitles: Record<SurfaceGroupId, L> = {
   resources: { en: "Resources", zh: "资源" },
   measure: { en: "Measure", zh: "度量" },
   system: { en: "System", zh: "系统" },
+  company: { en: "Company", zh: "公司" },
 }
 
 export const surfaceCopy: Record<SurfaceId, { title: L; description: L }> = {
@@ -85,6 +86,55 @@ export const surfaceCopy: Record<SurfaceId, { title: L; description: L }> = {
     description: {
       en: "One Agent improves another against a benchmark and keeps the higher-scoring version.",
       zh: "一个 Agent 按 Benchmark 优化另一个 Agent，保留分数更高的版本。",
+    },
+  },
+  "company-overview": {
+    title: { en: "Company · overview", zh: "公司 · 概览" },
+    description: {
+      en: "The organization at a glance: today’s events, what waits on you, the board, the budget and the latest all-hands messages.",
+      zh: "组织的概览：今天的日程、待你处理的事、看板、预算和全员频道的最新消息。",
+    },
+  },
+  "company-channel": {
+    title: { en: "Company · channel", zh: "公司 · 频道" },
+    description: {
+      en: "The all-hands channel: messages from employees and members, @mentions, system notices and the composer.",
+      zh: "全员频道：员工和成员的消息、@ 提及、系统通知和输入框。",
+    },
+  },
+  "company-chart": {
+    title: { en: "Company · org chart", zh: "公司 · 组织架构" },
+    description: {
+      en: "The org chart: the CEO and the employees under it, with each one’s state, duties and budget.",
+      zh: "组织架构：CEO 和下属，各自的状态、职责和预算。",
+    },
+  },
+  "company-calendar": {
+    title: { en: "Company · calendar", zh: "公司 · 日程" },
+    description: {
+      en: "The employees’ timed events: weekly and daily triggers, their last outcome and a paused one.",
+      zh: "员工的定时事件：每周和每天的触发、上次结果和暂停的事件。",
+    },
+  },
+  "company-tickets": {
+    title: { en: "Company · tickets", zh: "公司 · 工单" },
+    description: {
+      en: "The ticket board: five columns, with a running, a blocked and a review ticket.",
+      zh: "工单看板：五列，含运行中、受阻和待审核的工单。",
+    },
+  },
+  "company-finance": {
+    title: { en: "Company · finance", zh: "公司 · 财务" },
+    description: {
+      en: "This month’s spend: the daily curve, the spend by employee and by ticket, and a paused budget.",
+      zh: "本月花费：每日曲线、按员工和工单的花费，以及暂停的预算。",
+    },
+  },
+  "company-handbook": {
+    title: { en: "Company · handbook", zh: "公司 · 手册" },
+    description: {
+      en: "The organization’s handbook: the documents every run reads first.",
+      zh: "组织手册：每次运行先读的文档。",
     },
   },
   "chat-new": {
@@ -228,6 +278,7 @@ export function appSrc(surface: Surface, mode: "light" | "dark", lang: "en" | "z
   if (surface.signedOut) q.set("auth", "out")
   if (surface.open) q.set("open", surface.open)
   if (surface.window) q.set("window", surface.window)
+  if (surface.company) q.set("company", "1")
   return `${base}/app/?${q}`
 }
 
