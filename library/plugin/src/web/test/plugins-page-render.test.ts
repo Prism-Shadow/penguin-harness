@@ -2,8 +2,8 @@
  * The Plugins page's pieces, rendered: the header actions with the grouping select, a card's
  * actions by kind and role, a server module's confirm, and the detail dialog's sections by kind.
  *
- * - A member sees the search box, and neither Import plugin nor
- *   Settings; an admin sees, after it, Import plugin and then Settings, with their words.
+ * - A member's header holds no action; an admin's holds Import plugin and then a More menu (the
+ *   search box is the toolbar's, under the header).
  * - Choosing a grouping in the header regroups the cards that way.
  * - The grouping select shows the chosen grouping as its own phrase, and keeps an accessible name
  *   for what it groups.
@@ -138,10 +138,9 @@ const elements = (node: ReactNode): ReactElement<Record<string, unknown>>[] => {
 
 type HeaderProps = Parameters<typeof PluginsHeaderActions>[0];
 const headerProps = (overrides: Partial<HeaderProps> = {}): HeaderProps => ({
-  query: "",
-  onQuery: () => undefined,
   isAdmin: false,
   machinePicker: null,
+  batch: null,
   onOpenSettings: () => undefined,
   onImport: () => undefined,
   ...overrides,
@@ -149,23 +148,19 @@ const headerProps = (overrides: Partial<HeaderProps> = {}): HeaderProps => ({
 const header = (isAdmin: boolean) => inLocale(PluginsHeaderActions, headerProps({ isAdmin }));
 
 describe("the plugins page header", () => {
-  it("offers a member the search box, and neither Import plugin nor Settings", () => {
+  it("offers a member neither Import plugin nor the More menu", () => {
     const html = header(false);
-    expect(html).toContain(`aria-label="${en.plugins.searchPlaceholder}"`);
     expect(html).not.toContain(`aria-label="${en.plugins.groupByLabel}"`);
     expect(buttonWords(html)).not.toContain(en.plugins.importPlugin);
-    expect(buttonWords(html)).not.toContain(en.plugins.openSettings);
+    expect(html).not.toContain(`aria-label="${en.plugins.moreActions}"`);
   });
 
-  it("offers an admin, after the search box, Import plugin and then Settings", () => {
+  it("offers an admin Import plugin, then the More menu (Settings is in it: plugins-page-tabs)", () => {
     const html = header(true);
-    const search = html.indexOf(`aria-label="${en.plugins.searchPlaceholder}"`);
-    expect(search).toBeGreaterThanOrEqual(0);
-    // The search box's clear control has no words of its own.
-    expect(buttonWords(html).filter(Boolean)).toEqual([
-      en.plugins.importPlugin,
-      en.plugins.openSettings,
-    ]);
+    expect(buttonWords(html).filter(Boolean)).toEqual([en.plugins.importPlugin]);
+    expect(html.indexOf(`aria-label="${en.plugins.moreActions}"`)).toBeGreaterThan(
+      html.indexOf(en.plugins.importPlugin),
+    );
   });
 });
 
@@ -331,7 +326,7 @@ describe("the market’s versioned actions", () => {
     };
     const html = card(row, true, current);
     expect(buttonWords(html).slice(-2)).toEqual(["Update to v1.1.0", "Quick start"]);
-    expect(html).toMatch(/data-slot="market-card-version"[^>]*>v1\.0\.0<\/span>/);
+    expect(html).toMatch(/data-testid="plugin-version"[^>]*>(<span[^>]*>)?v1\.0\.0<\/span>/);
     expect(html).toContain(en.plugins.quickStartAfterInstall);
   });
   it("offers to update a reachable Agent other than the current one", () => {
@@ -358,7 +353,7 @@ describe("the market’s versioned actions", () => {
     const ready = card(libraryRow, false, { ...current, installed, usage });
     expect(buttonWords(ready).slice(-2)).toEqual(["Installed on 1 Agent", "Quick start"]);
     expect(ready).toContain(en.plugins.quickStartHint);
-    expect(ready).toMatch(/data-slot="market-card-version"[^>]*>v0\.2\.13<\/span>/);
+    expect(ready).toMatch(/data-testid="plugin-version"[^>]*>(<span[^>]*>)?v0\.2\.13<\/span>/);
     // Another Agent has it: the count alone, never Install beside it; the demo waits.
     const other = card(libraryRow, false, { ...current, installed, usage, currentAgentId: "bob" });
     expect(buttonWords(other).slice(-2)).toEqual(["Installed on 1 Agent", "Quick start"]);
@@ -459,7 +454,9 @@ describe("the grouping select", () => {
     const select = elements(tree).find(
       (el) =>
         el.props.items !== undefined &&
-        elements(el.props.children as ReactNode).some((child) => child.props["aria-label"] === name),
+        elements(el.props.children as ReactNode).some(
+          (child) => child.props["aria-label"] === name,
+        ),
     );
     const items = (select?.props.items ?? []) as { value: string; label: string }[];
     const item = items.find((i) => i.label === words);
@@ -561,8 +558,11 @@ describe("a plugin with no description", () => {
 
   it("shows the placeholder on its card, which still opens its dialog, and in the dialog", () => {
     const html = card(bare, false);
-    // The placeholder sits in the card's body, the button that opens the dialog.
-    expect(buttonWords(html).some((w) => w.includes(en.plugins.noDescription))).toBe(true);
+    // The placeholder sits in the card's body; the title is the button that opens the dialog.
+    expect(text(html)).toContain(en.plugins.noDescription);
+    expect(html).toMatch(
+      /<button[^>]*data-slot="entity-card-title"|<button[^>]*pk-entity-card-link/,
+    );
     const dialog = sections(bare, { kind: "none" });
     expect(dialog).toContain(en.plugins.noDescription);
     expect(dialog).toContain("FILE-BROWSER");

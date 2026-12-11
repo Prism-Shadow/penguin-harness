@@ -3524,6 +3524,8 @@ export const en: Strings = {
     waitingFor: (machine: string) => `Waiting for ${machine} to answer`,
     /** The header button (admin only) that opens the Settings dialog on its Plugins page. */
     openSettings: "Settings",
+    /** The header's "⋯" menu: plugin settings and batch download. */
+    moreActions: "More",
     pageDesc:
       "Every plugin, by category. Plugins of skills and/or a hook package ship with this build and are installed on agents; server-module plugins, such as the Agent Sandbox backends, are installed on the whole server by an admin.",
     /** The grouping select: its accessible name, and its options, each a phrase that says what it does. */

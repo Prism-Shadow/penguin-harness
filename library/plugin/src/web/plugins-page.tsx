@@ -60,12 +60,15 @@ import type {
   QuickStartItem,
 } from "@prismshadow/penguin-library-plugin/types";
 import {
-  CircleHelpIcon,
-  CircleIcon,
+  ArrowUpCircleIcon,
+  BotIcon,
+  CircleAlertIcon,
   DownloadIcon,
+  EllipsisIcon,
   PenLineIcon,
   LayoutGridIcon,
   ListIcon,
+  SearchXIcon,
   ServerIcon,
   SettingsIcon,
   TriangleAlertIcon,
@@ -86,13 +89,30 @@ import {
   Spinner,
   Badge,
   Button,
+  DropdownMenu,
+  DropdownMenuCheckboxItem,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+  Empty,
+  EmptyContent,
+  EmptyDescription,
+  EmptyHeader,
+  EmptyMedia,
+  EntityCard,
+  EntityCardContent,
+  EntityCardMedia,
+  InfoPopover,
+  Item,
+  ItemActions,
+  ItemContent,
+  ItemGroup,
+  ItemMedia,
+  ItemTitle,
   PageHeader,
   PageHeaderActions,
   PageHeaderContent,
   PageHeaderTitle,
-  Popover,
-  PopoverContent,
-  PopoverTrigger,
   SearchInput,
   Select,
   SelectContent,
@@ -103,6 +123,7 @@ import {
   Tabs,
   TabsList,
   TabsTrigger,
+  Toggle,
   ToggleGroup,
   ToggleGroupItem,
   cn,
@@ -1410,6 +1431,13 @@ export function PluginsPage() {
   // Keyed by the package, not the row: a market row becomes a library row once the server has it,
   // and the card (with its open install flow) must stay mounted through that. A machine's card
   // keeps its machine in the key, beside this server's card of the same package.
+  /** A server module not here yet that an admin can download with others in one batch. */
+  const isBatchEligible = (r: PluginRow) =>
+    r.module !== undefined &&
+    !r.module.shipped &&
+    r.module.state === "none" &&
+    r.library === undefined &&
+    moduleTarget(r, viewMachine) !== undefined;
   const card = (row: PluginRow) => (
     <PluginCard
       key={`${row.origin === undefined ? "" : `${row.origin.machineId}/`}${
@@ -1426,61 +1454,55 @@ export function PluginsPage() {
   // The scrollbar gutter stays reserved: a search that shortens the page below the viewport
   // would otherwise take the scrollbar with it and shift everything sideways as it is typed.
   return (
-    <div className="h-full overflow-y-auto p-4 [scrollbar-gutter:stable] md:p-6">
-      <div className="mx-auto max-w-5xl">
+    <div className="h-full overflow-y-auto [scrollbar-gutter:stable]">
+      <main className="mx-auto flex w-full max-w-5xl flex-col gap-6 p-4 sm:p-8">
         {/* The options loaded plugins declare live on the Settings dialog's Plugins page, an
           admin's page; the header's Settings button opens the dialog there rather than sending
           anyone through the user menu to find it. */}
-        <div className="mb-4 min-w-0">
-          <PageHeader className="gap-y-2">
-            <PageHeaderContent>
-              <PageHeaderTitle className="flex items-center">
-                {S.plugins.pageTitle}
-                {/* p4: InfoPopover */}
-                <Popover>
-                  <PopoverTrigger
-                    openOnHover
-                    delay={150}
-                    render={
-                      <Button
-                        variant="ghost"
-                        size="icon-xs"
-                        aria-label={S.plugins.pageTitle}
-                        className="size-4 rounded-full text-muted-foreground"
-                      />
+        <PageHeader>
+          <PageHeaderContent>
+            <PageHeaderTitle>
+              {S.plugins.pageTitle}
+              <InfoPopover subject={S.plugins.pageTitle}>{S.plugins.pageDesc}</InfoPopover>
+            </PageHeaderTitle>
+          </PageHeaderContent>
+          <PageHeaderActions>
+            <PluginsHeaderActions
+              isAdmin={isAdmin}
+              batch={
+                isAdmin && projectId !== null && (batchMode || rows.some(isBatchEligible))
+                  ? {
+                      on: batchMode,
+                      onToggle: () =>
+                        setBatchMode((was) => {
+                          if (was) setBatchSelected([]);
+                          return !was;
+                        }),
                     }
-                  >
-                    <CircleHelpIcon className="size-3.5" />
-                  </PopoverTrigger>
-                  <PopoverContent className="text-sm">{S.plugins.pageDesc}</PopoverContent>
-                </Popover>
-              </PageHeaderTitle>
-            </PageHeaderContent>
-            <PageHeaderActions>
-              <PluginsHeaderActions
-                query={query}
-                onQuery={setQuery}
-                isAdmin={isAdmin}
-                machinePicker={
-                  otherMachines.length > 0 ? (
-                    <MachinePicker
-                      aria-label={S.plugins.viewMachine}
-                      choices={machineChoices}
-                      value={allMachines ? ALL_MACHINES : (viewMachine ?? SELF_PENDING)}
-                      onChange={(id) => {
-                        if (id !== SELF_PENDING) setPickedMachine(id === ALL_MACHINES ? null : id);
-                      }}
-                    />
-                  ) : null
-                }
-                onOpenSettings={() => {
-                  setSettingsSection("plugins");
-                  setSettingsOpen(true);
-                }}
-                onImport={() => setImportOpen(true)}
-              />
-            </PageHeaderActions>
-          </PageHeader>
+                  : null
+              }
+              machinePicker={
+                otherMachines.length > 0 ? (
+                  <MachinePicker
+                    aria-label={S.plugins.viewMachine}
+                    choices={machineChoices}
+                    value={allMachines ? ALL_MACHINES : (viewMachine ?? SELF_PENDING)}
+                    onChange={(id) => {
+                      if (id !== SELF_PENDING) setPickedMachine(id === ALL_MACHINES ? null : id);
+                    }}
+                  />
+                ) : null
+              }
+              onOpenSettings={() => {
+                setSettingsSection("plugins");
+                setSettingsOpen(true);
+              }}
+              onImport={() => setImportOpen(true)}
+            />
+          </PageHeaderActions>
+        </PageHeader>
+        {/* The page's notices, one stack: what waits, what is degraded, what cannot run. */}
+        <div className="flex flex-col gap-3 empty:hidden">
           {/* Last stop on the plugins trail: what the sidebar's dot was pointing at, the control
           that takes all of it in one press, and the way to clear it for someone who has looked
           and decided to stay on the installed copies. A plugin is never NEW here — one nobody
@@ -1495,9 +1517,7 @@ export function PluginsPage() {
               onDismiss={() => dismissTodo(projectId, "plugins", todo.signature)}
             />
           )}
-          {indexFailures.length > 0 && (
-            <SourceFailuresNotice failures={indexFailures} className="mt-4" />
-          )}
+          {indexFailures.length > 0 && <SourceFailuresNotice failures={indexFailures} />}
           {indexPending > 0 && (
             <PageNotice>{S.pluginRegistry.sourcePending(indexPending)}</PageNotice>
           )}
@@ -1562,9 +1582,18 @@ export function PluginsPage() {
           />
         )}
 
-        <div className="mb-4 space-y-3">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex min-w-0 flex-1 items-center gap-2">
+        <div className="flex flex-col gap-3">
+          {/* The bar: search first, then how the results are grouped, sorted and laid out; on a
+              phone the search takes its own line and the controls wrap under it. */}
+          <div className="flex flex-wrap items-center gap-2">
+            <SearchInput
+              className="min-w-0 flex-1 basis-full sm:basis-56"
+              value={query}
+              placeholder={S.plugins.searchPlaceholder}
+              aria-label={S.plugins.searchPlaceholder}
+              onValueChange={setQuery}
+            />
+            <div className="flex min-w-0 flex-wrap items-center gap-2 max-sm:w-full">
               <PluginsListControls
                 groupBy={groupBy}
                 onGroupBy={(by) => {
@@ -1580,67 +1609,29 @@ export function PluginsPage() {
                 onToggleCompatibleOnly={() => setCompatibleOnly((prev) => !prev)}
                 locale={locale}
               />
+              <ToggleGroup
+                aria-label={S.plugins.layoutLabel}
+                size="sm"
+                spacing={0}
+                value={[layout]}
+                onValueChange={(next: string[]) => {
+                  const [picked] = next;
+                  if (picked === "cards" || picked === "list") chooseLayout(picked);
+                }}
+              >
+                <ToggleGroupItem value="cards" aria-label={S.plugins.cardsLayout}>
+                  <LayoutGridIcon />
+                </ToggleGroupItem>
+                <ToggleGroupItem value="list" aria-label={S.plugins.listLayout}>
+                  <ListIcon />
+                </ToggleGroupItem>
+              </ToggleGroup>
             </div>
-            {isAdmin &&
-              projectId !== null &&
-              (batchMode ||
-                rows.some(
-                  (r) =>
-                    r.module !== undefined &&
-                    !r.module.shipped &&
-                    r.module.state === "none" &&
-                    r.library === undefined &&
-                    moduleTarget(r, viewMachine) !== undefined,
-                )) && (
-                <Button
-                  size="sm"
-                  variant={batchMode ? "default" : "outline"}
-                  data-testid="batch-download-toggle"
-                  onClick={() => {
-                    setBatchMode((was) => {
-                      if (was) setBatchSelected([]);
-                      return !was;
-                    });
-                  }}
-                >
-                  <DownloadIcon />
-                  {batchMode
-                    ? S.plugins.installModel.batch.exitSelectMode
-                    : S.plugins.installModel.batch.selectMode}
-                </Button>
-              )}
-            <ToggleGroup
-              aria-label={S.plugins.layoutLabel}
-              size="sm"
-              spacing={0}
-              value={[layout]}
-              onValueChange={(next: string[]) => {
-                const [picked] = next;
-                if (picked === "cards" || picked === "list") chooseLayout(picked);
-              }}
-            >
-              <ToggleGroupItem value="cards" aria-label={S.plugins.cardsLayout}>
-                <LayoutGridIcon />
-              </ToggleGroupItem>
-              <ToggleGroupItem value="list" aria-label={S.plugins.listLayout}>
-                <ListIcon />
-              </ToggleGroupItem>
-            </ToggleGroup>
           </div>
           {batchMode &&
             isAdmin &&
             projectId !== null &&
             (() => {
-              const isBatchEligible = (r: PluginRow) => {
-                const target = moduleTarget(r, viewMachine);
-                return (
-                  r.module !== undefined &&
-                  !r.module.shipped &&
-                  r.module.state === "none" &&
-                  r.library === undefined &&
-                  target !== undefined
-                );
-              };
               const downloadable = visible.filter(isBatchEligible);
               const pickedRows = rows.filter((r) => {
                 if (!isBatchEligible(r)) return false;
@@ -1648,14 +1639,16 @@ export function PluginsPage() {
                 return batchSelected.includes(batchSelectKey(target, r.module!.specifier));
               });
               return (
-                <div
-                  className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-muted/70 px-3 py-2 text-xs"
-                  data-testid="batch-download-bar"
-                >
-                  <span className="font-medium">
-                    {S.plugins.installModel.batch.selectedCount(pickedRows.length)}
-                  </span>
-                  <div className="flex flex-wrap items-center gap-2">
+                <Item variant="muted" data-testid="batch-download-bar">
+                  <ItemMedia variant="icon">
+                    <DownloadIcon />
+                  </ItemMedia>
+                  <ItemContent>
+                    <ItemTitle>
+                      {S.plugins.installModel.batch.selectedCount(pickedRows.length)}
+                    </ItemTitle>
+                  </ItemContent>
+                  <ItemActions className="flex-wrap">
                     {downloadable.length > 0 && (
                       <Button
                         size="sm"
@@ -1740,8 +1733,18 @@ export function PluginsPage() {
                     >
                       {S.plugins.installModel.batch.downloadSelected(pickedRows.length)}
                     </Button>
-                  </div>
-                </div>
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      onClick={() => {
+                        setBatchMode(false);
+                        setBatchSelected([]);
+                      }}
+                    >
+                      {S.plugins.installModel.batch.exitSelectMode}
+                    </Button>
+                  </ItemActions>
+                </Item>
               );
             })()}
           {groupBy !== "none" && (
@@ -1758,12 +1761,15 @@ export function PluginsPage() {
         </div>
 
         {error && rows.length === 0 ? (
-          <div className="mt-2 flex items-center gap-3">
-            <p className="text-sm text-destructive">{error}</p>
-            <Button size="sm" onClick={() => window.location.reload()}>
-              {S.common.retry}
-            </Button>
-          </div>
+          <Alert variant="destructive">
+            <CircleAlertIcon />
+            <AlertTitle className="font-normal">{error}</AlertTitle>
+            <AlertAction>
+              <Button size="sm" variant="outline" onClick={() => window.location.reload()}>
+                {S.common.retry}
+              </Button>
+            </AlertAction>
+          </Alert>
         ) : groups === null && rows.length === 0 ? (
           // The cards' own grid, so the placeholders stand in the columns the cards will take.
           <div role="status" aria-busy="true">
@@ -1777,25 +1783,23 @@ export function PluginsPage() {
         ) : visible.length > 0 ? (
           <MarketGrid layout={layout}>{visible.map(card)}</MarketGrid>
         ) : tab.elsewhere > 0 ? (
-          <p className="flex flex-wrap items-center gap-x-2 px-1 text-sm text-muted-foreground">
-            <span>{S.plugins.noMatchHere(tab.elsewhere)}</span>
-            <Button size="sm" variant="link" onClick={() => selectTab(ALL_TAB)}>
-              {S.plugins.showAllResults}
-            </Button>
-          </p>
+          <NoResults
+            text={S.plugins.noMatchHere(tab.elsewhere)}
+            action={{ label: S.plugins.showAllResults, onClick: () => selectTab(ALL_TAB) }}
+          />
         ) : compatibleOnly && hiddenMatchingHere > 0 ? (
-          <p className="flex flex-wrap items-center gap-x-2 px-1 text-sm text-muted-foreground">
-            <span>{S.plugins.hiddenByCompatibility(hiddenMatchingHere)}</span>
-            <Button size="sm" variant="link" onClick={() => setCompatibleOnly(false)}>
-              {S.plugins.showIncompatible}
-            </Button>
-          </p>
+          <NoResults
+            text={S.plugins.hiddenByCompatibility(hiddenMatchingHere)}
+            action={{ label: S.plugins.showIncompatible, onClick: () => setCompatibleOnly(false) }}
+          />
         ) : (
-          <p className="px-1 text-sm text-muted-foreground">
-            {searching && (indexPending > 0 || (registry.reading && index === null))
-              ? S.pluginRegistry.searchWhileDownloading
-              : S.plugins.noMatch}
-          </p>
+          <NoResults
+            text={
+              searching && (indexPending > 0 || (registry.reading && index === null))
+                ? S.pluginRegistry.searchWhileDownloading
+                : S.plugins.noMatch
+            }
+          />
         )}
         {/* The plugin a link names, when its card is not in the grid: its dialogs alone. */}
         {openRow !== undefined && !visible.includes(openRow) && (
@@ -2024,7 +2028,7 @@ export function PluginsPage() {
             </div>
           </ConfirmDialog>
         )}
-      </div>
+      </main>
     </div>
   );
 }
@@ -2122,26 +2126,20 @@ export function PluginsListControls({
         </Select>
       </div>
       {onToggleCompatibleOnly !== undefined && (hidden > 0 || !active) && (
-        <Button
+        <Toggle
           size="sm"
-          variant={active ? "outline" : "ghost"}
-          aria-pressed={active}
+          variant="outline"
+          pressed={active}
           data-testid="compatibility-filter-toggle"
-          onClick={onToggleCompatibleOnly}
+          onPressedChange={onToggleCompatibleOnly}
         >
-          {active ? (
-            <span className="inline-flex items-center gap-1.5">
-              <span>{S.plugins.compatibleOnly}</span>
-              {hidden > 0 && (
-                <Badge variant="secondary" className="tabular-nums">
-                  {hidden}
-                </Badge>
-              )}
-            </span>
-          ) : (
-            S.plugins.allVersions
+          {active ? S.plugins.compatibleOnly : S.plugins.allVersions}
+          {active && hidden > 0 && (
+            <Badge variant="secondary" className="tabular-nums">
+              {hidden}
+            </Badge>
           )}
-        </Button>
+        </Toggle>
       )}
     </>
   );
@@ -2168,49 +2166,60 @@ export function ModuleRequestsNotice({
   );
 }
 
-/** Search the catalog. Administrators may also choose a machine, import a plugin or open Settings. */
+/**
+ * The page header's actions, an administrator's: the machine whose catalog is on show, Import, and
+ * a More menu with the plugin settings and, when there is something to download, batch download.
+ * A member sees none: installing on the server is an administrator's.
+ */
 export function PluginsHeaderActions({
-  query,
-  onQuery,
   isAdmin,
   machinePicker,
+  batch,
   onOpenSettings,
   onImport,
 }: {
-  query: string;
-  onQuery: (query: string) => void;
   isAdmin: boolean;
   /** The machine picker, when there is another machine to pick; null otherwise. */
   machinePicker: React.ReactNode;
+  /** Batch download's switch, when a module could be downloaded; null otherwise. */
+  batch: { on: boolean; onToggle: () => void } | null;
   onOpenSettings: () => void;
   /** Opens the import dialog (shown to an admin only: installing is the server's). */
   onImport: () => void;
 }) {
+  if (!isAdmin) return null;
   return (
     <>
-      <div className="min-w-0 basis-full sm:w-56 sm:basis-auto">
-        <SearchInput
-          value={query}
-          placeholder={S.plugins.searchPlaceholder}
-          aria-label={S.plugins.searchPlaceholder}
-          onValueChange={onQuery}
-        />
-      </div>
-      {isAdmin && (
-        <>
-          {machinePicker}
-          <div className="flex flex-wrap items-center gap-2">
-            <Button size="sm" onClick={onImport}>
-              <UploadIcon />
-              {S.plugins.importPlugin}
-            </Button>
-            <Button size="sm" variant="outline" onClick={onOpenSettings}>
-              <SettingsIcon />
-              {S.plugins.openSettings}
-            </Button>
-          </div>
-        </>
-      )}
+      {machinePicker}
+      <Button size="sm" variant="outline" onClick={onImport}>
+        <UploadIcon />
+        {S.plugins.importPlugin}
+      </Button>
+      <DropdownMenu>
+        <DropdownMenuTrigger
+          render={<Button size="icon-sm" variant="ghost" aria-label={S.plugins.moreActions} />}
+        >
+          <EllipsisIcon />
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end">
+          <DropdownMenuItem onClick={onOpenSettings}>
+            <SettingsIcon />
+            {S.plugins.openSettings}
+          </DropdownMenuItem>
+          {batch !== null && (
+            <DropdownMenuCheckboxItem
+              data-testid="batch-download-toggle"
+              // The switch's effect is on the page under the menu: the menu gets out of its way.
+              closeOnClick
+              checked={batch.on}
+              onCheckedChange={batch.onToggle}
+            >
+              <DownloadIcon />
+              {S.plugins.installModel.batch.selectMode}
+            </DropdownMenuCheckboxItem>
+          )}
+        </DropdownMenuContent>
+      </DropdownMenu>
     </>
   );
 }
@@ -2235,27 +2244,36 @@ function ServerUninstallBody({
   const holders = target.holders;
   if (target.error !== null) {
     return (
-      <div className="space-y-2">
-        <p role="alert" className="text-sm">
+      <Alert variant="destructive">
+        <CircleAlertIcon />
+        <AlertTitle className="font-normal" role="alert">
           {target.error}
-        </p>
-        <Button size="sm" onClick={retry}>
-          {S.common.retry}
-        </Button>
-      </div>
+        </AlertTitle>
+        <AlertAction>
+          <Button size="sm" variant="outline" onClick={retry}>
+            {S.common.retry}
+          </Button>
+        </AlertAction>
+      </Alert>
     );
   }
-  if (holders?.shipped) return <p className="text-sm">{S.plugins.libraryBuiltinHint}</p>;
+  if (holders?.shipped) {
+    return <p className="text-sm text-muted-foreground">{S.plugins.libraryBuiltinHint}</p>;
+  }
   if (holders !== null && holders.shared.length > 0) {
     return (
-      <p className="text-sm">
+      <p className="text-sm text-muted-foreground">
         {words.sharedRefused(holders.shared.map((p) => p.projectName).join(S.todo.listSeparator))}
       </p>
     );
   }
   return (
-    <div className="space-y-2 text-sm">
-      {holders !== null && <p>{words.uninstallBody(target.name, holders.agents.length)}</p>}
+    <div className="flex flex-col gap-3 text-sm">
+      {holders !== null && (
+        <p className="text-muted-foreground">
+          {words.uninstallBody(target.name, holders.agents.length)}
+        </p>
+      )}
       <ImpactList
         items={
           holders === null
@@ -2285,7 +2303,7 @@ function PageNotice({
   action?: { label: string; onClick: () => void };
 }) {
   return (
-    <Alert variant="warning" className="mt-4">
+    <Alert variant="warning">
       <TriangleAlertIcon />
       {/* The title's slot: a sentence on the glyph's row, beside the action when there is one. */}
       <AlertTitle className="font-normal">{children}</AlertTitle>
@@ -2301,8 +2319,8 @@ function PageNotice({
 }
 
 /**
- * The last stop on the plugins trail: what is waiting, in the trail's own sentence beside the
- * update dot, the batch that takes it all, and the way to clear it. Each control's name ends in
+ * The last stop on the plugins trail, an info `Alert`: what is waiting, in the trail's own
+ * sentence, the batch that takes it all, and the way to clear it. Each control's name ends in
  * the sentence, so the two read apart from any other notice's.
  */
 function TodoNotice({
@@ -2318,14 +2336,13 @@ function TodoNotice({
   onDismiss: () => void;
 }) {
   return (
-    <Alert className="mt-3">
-      {/* The update dot, as the Alert's glyph: the sidebar's dot this notice answers. */}
-      <CircleIcon data-update-dot className="mx-1 mt-1 size-2 fill-current text-info" />
+    <Alert variant="info">
+      <ArrowUpCircleIcon data-update-dot />
       <AlertTitle className="font-normal">{text}</AlertTitle>
       <AlertAction className="flex gap-2">
         <Button
           size="sm"
-          variant="outline"
+          variant="ghost"
           disabled={busy}
           aria-label={`${S.todo.dismiss} · ${text}`}
           onClick={onDismiss}
@@ -2347,14 +2364,13 @@ function TodoNotice({
 }
 
 /**
- * A confirmation, headerless as every confirm on this page: the glyph of its tone (danger for a
- * removal, primary for an install or an overwrite) and the body that says it; the title names the
- * dialog for assistive technology. While `busy` both buttons hold and the dialog stays.
+ * A confirmation, as the kit's delete-impact block writes one: the question as the title, the
+ * body under it (what it does, and whom it reaches), and the action in the tone of what it does —
+ * destructive for a removal. While `busy` both buttons hold and the dialog stays.
  */
 function ConfirmDialog({
   title,
   tone,
-  glyph,
   confirmLabel,
   busy = false,
   confirmDisabled = false,
@@ -2365,7 +2381,6 @@ function ConfirmDialog({
 }: {
   title: string;
   tone: "primary" | "danger";
-  glyph?: ReactNode;
   confirmLabel: string;
   busy?: boolean;
   confirmDisabled?: boolean;
@@ -2383,14 +2398,13 @@ function ConfirmDialog({
     >
       <AlertDialogContent className={wide ? "sm:max-w-lg" : undefined}>
         <AlertDialogHeader>
-          <AlertDialogMedia className={tone === "danger" ? "text-destructive" : undefined}>
-            {glyph ?? (tone === "danger" ? <TriangleAlertIcon /> : <PenLineIcon />)}
-          </AlertDialogMedia>
-          <AlertDialogTitle className="sr-only">{title}</AlertDialogTitle>
+          <AlertDialogTitle>{title}</AlertDialogTitle>
         </AlertDialogHeader>
         <div className="min-w-0">{children}</div>
         <AlertDialogFooter>
-          <AlertDialogCancel disabled={busy}>{S.common.cancel}</AlertDialogCancel>
+          <AlertDialogCancel variant="outline" disabled={busy}>
+            {S.common.cancel}
+          </AlertDialogCancel>
           <AlertDialogAction
             variant={tone === "danger" ? "destructive" : "default"}
             disabled={busy || confirmDisabled}
@@ -2406,8 +2420,8 @@ function ConfirmDialog({
 }
 
 /**
- * Who a change reaches: up to `limit` named, each with where it is, the rest counted; while the
- * list is being asked for, the `pending` line in its place.
+ * Who a change reaches, as the delete-impact block lists it: up to `limit` named, each with where
+ * it is, the rest counted; while the list is being asked for, the `pending` line in its place.
  */
 function ImpactList({
   items,
@@ -2422,7 +2436,8 @@ function ImpactList({
 }) {
   if (items === null) {
     return (
-      <p className="text-xs text-muted-foreground" aria-busy="true">
+      <p className="flex items-center gap-2 text-muted-foreground" aria-busy="true">
+        <Spinner />
         {pending}
       </p>
     );
@@ -2431,19 +2446,51 @@ function ImpactList({
   const named = items.slice(0, limit);
   const rest = items.length - named.length;
   return (
-    <ul className="space-y-1 text-sm" data-testid="impact-list">
+    <ItemGroup data-testid="impact-list" className="rounded-lg border bg-muted/50 p-1">
       {named.map((item) => (
-        <li key={item.key} className="flex min-w-0 items-baseline gap-1.5">
-          <span className="min-w-0 truncate">{item.name}</span>
-          {item.where !== undefined && (
-            <span className="min-w-0 shrink truncate text-xs text-muted-foreground">
-              {item.where}
-            </span>
-          )}
-        </li>
+        <Item key={item.key} size="xs" className="px-2">
+          <ItemMedia variant="icon">
+            <BotIcon />
+          </ItemMedia>
+          <ItemContent className="min-w-0 flex-row items-baseline gap-2">
+            <ItemTitle>{item.name}</ItemTitle>
+            {item.where !== undefined && (
+              <span className="truncate text-sm text-muted-foreground" title={item.where}>
+                {item.where}
+              </span>
+            )}
+          </ItemContent>
+        </Item>
       ))}
-      {rest > 0 && <li className="text-xs text-muted-foreground">{more(rest)}</li>}
-    </ul>
+      {rest > 0 && <p className="px-2 py-1.5 text-sm text-muted-foreground">{more(rest)}</p>}
+    </ItemGroup>
+  );
+}
+
+/** A result set that came back empty: why, and the way to widen it when there is one. */
+function NoResults({
+  text,
+  action,
+}: {
+  text: string;
+  action?: { label: string; onClick: () => void };
+}) {
+  return (
+    <Empty className="border">
+      <EmptyHeader>
+        <EmptyMedia variant="icon">
+          <SearchXIcon />
+        </EmptyMedia>
+        <EmptyDescription>{text}</EmptyDescription>
+      </EmptyHeader>
+      {action !== undefined && (
+        <EmptyContent>
+          <Button size="sm" variant="outline" onClick={action.onClick}>
+            {action.label}
+          </Button>
+        </EmptyContent>
+      )}
+    </Empty>
   );
 }
 
@@ -2471,36 +2518,32 @@ function useMarketLayout(storageKey: string) {
 }
 
 /**
- * The market's grid, the `market` container its cards read (plugin-market-card.tsx). Cards: as
- * many columns of at least 14 rem as fit (12 rem on a large screen, where the sidebar takes its
- * share). List: rows of at least 22 rem, two columns at most, the rows ruled apart.
+ * The market's results. Cards: a grid of `EntityCard`s, as many columns of at least 15 rem as
+ * fit. List: one bordered `ItemGroup` of rows, as the kit's sub-page-bar block lists plugins.
  */
 function MarketGrid({ layout, children }: { layout: MarketLayout; children: ReactNode }) {
+  if (layout === "list") {
+    return <ItemGroup className="divide-y rounded-xl border">{children}</ItemGroup>;
+  }
   return (
-    <div
-      data-layout={layout}
-      className={cn(
-        "@container/market grid",
-        layout === "cards"
-          ? "grid-cols-[repeat(auto-fill,minmax(min(100%,14rem),1fr))] gap-4 lg:grid-cols-[repeat(auto-fill,minmax(min(100%,12rem),1fr))] xl:grid-cols-[repeat(auto-fill,minmax(min(100%,14rem),1fr))]"
-          : "grid-cols-[repeat(auto-fill,minmax(min(100%,max(22rem,calc(50%-0.75rem-1px))),1fr))] gap-x-6",
-      )}
-    >
+    <div className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,15rem),1fr))] gap-4">
       {children}
     </div>
   );
 }
 
-/** A card's placeholder while the market is first read: the cover, a title and two lines. */
+/** A card's placeholder while the market is first read, in the card's own shape. */
 function MarketCardSkeleton() {
   return (
-    <div aria-hidden className="overflow-hidden rounded-xl ring-1 ring-foreground/10">
-      <Skeleton className="aspect-video w-full rounded-none" />
-      <div className="space-y-2 px-4 pt-3.5 pb-4">
-        <Skeleton className="h-3 w-[45%]" />
-        <Skeleton className="h-3 w-[85%]" />
-        <Skeleton className="h-3 w-[60%]" />
-      </div>
-    </div>
+    <EntityCard orientation="vertical" aria-hidden>
+      <EntityCardMedia variant="image" className="aspect-video">
+        <Skeleton className="size-full" />
+      </EntityCardMedia>
+      <EntityCardContent className="gap-2">
+        <Skeleton className="h-4 w-1/2" />
+        <Skeleton className="h-3 w-5/6" />
+        <Skeleton className="h-3 w-2/3" />
+      </EntityCardContent>
+    </EntityCard>
   );
 }

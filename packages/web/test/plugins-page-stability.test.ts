@@ -50,6 +50,8 @@ import {
 } from "./helpers/dom";
 import { json } from "./helpers/fetch";
 
+/** A held button: disabled, or kept focusable with its reason (`aria-disabled`, the kit's way). */
+const isHeld = (b: HTMLButtonElement) => b.disabled || b.getAttribute("aria-disabled") === "true";
 const CHARTS = {
   name: "charts",
   description: "Draw charts",
@@ -93,7 +95,9 @@ const GPU_HELPER = {
 const MACHINE_HELPER = `${AGENT_ID} ${en.chat.machineTag("gpu-box")}`;
 
 // Installed counts now appear on the first text action. Detailed status is in the plugin details.
-const COUNT = '[data-plugin="charts"] .showcase-card-bar button:first-child';
+/** The card's first action, install (or the count of Agents that have it): cards and rows alike. */
+const COUNT =
+  '[data-plugin="charts"] :is([data-slot="entity-card-actions"], [data-slot="item-actions"]) > button:first-child';
 const textOf = (selector: string) => document.querySelector(selector)?.textContent?.trim() ?? null;
 const counts = () => watchText(COUNT, (node) => node.textContent?.trim() ?? "");
 const offlineNotice = () =>
@@ -104,7 +108,7 @@ const headerControls = () =>
   [...document.querySelectorAll("button")]
     .map((b) => b.getAttribute("aria-label") ?? b.textContent?.trim() ?? "")
     .filter((name) =>
-      [en.plugins.viewMachine, en.plugins.importPlugin, en.plugins.openSettings].includes(name),
+      [en.plugins.viewMachine, en.plugins.importPlugin, en.plugins.moreActions].includes(name),
     );
 /** The entries of the open machine picker. */
 const pickerEntries = () =>
@@ -196,16 +200,17 @@ describe("the plugin market while a machine connects, fails or blinks", () => {
     expect(usedBy.texts().filter((value) => value.startsWith("Installed on"))).toEqual([USED_BY_2]);
 
     await click(document.querySelector(COUNT)!);
-    const selectAgent = (key: string) =>
-      click(topDialog().querySelector<HTMLInputElement>(`input[value="${key}"]`)!);
+    // Each Agent's row carries its own actions: finding the row is all a choice takes.
+    const selectAgent = async (key: string) =>
+      expect(topDialog().querySelector(`[data-target="${key}"]`)).not.toBeNull();
     await selectAgent(`gpu1/${AGENT_ID}`);
     const machineRow = () => button(`${en.skills.uninstall} ${MACHINE_HELPER}`);
-    expect(machineRow().disabled).toBe(true);
-    expect(machineRow().getAttribute("data-tooltip")).toContain(
+    expect(isHeld(machineRow())).toBe(true);
+    expect(machineRow().getAttribute("aria-description")).toContain(
       en.machines.composer.failed("").trim(),
     );
     await selectAgent(AGENT_ID);
-    expect(button(`${en.skills.uninstall} ${AGENT_ID}`).disabled).toBe(false);
+    expect(isHeld(button(`${en.skills.uninstall} ${AGENT_ID}`))).toBe(false);
     await selectAgent(`gpu1/${AGENT_ID}`);
     expect(topDialog().textContent).not.toContain(en.common.loading);
 
@@ -213,7 +218,7 @@ describe("the plugin market while a machine connects, fails or blinks", () => {
     const machineReads = listReads(server, "gpu1");
     await setReachable(server, false);
     await setReachable(server, true);
-    await waitFor(() => listReads(server, "gpu1") > machineReads && !machineRow().disabled, 40);
+    await waitFor(() => listReads(server, "gpu1") > machineReads && !isHeld(machineRow()), 40);
     expect(installsReads(server, null)).toBe(localReads);
     expect(usedBy.texts().filter((value) => value.startsWith("Installed on"))).toEqual([USED_BY_2]);
   });
@@ -282,7 +287,7 @@ describe("the plugin market while a machine connects, fails or blinks", () => {
     expect(controls).toEqual([
       en.plugins.viewMachine,
       en.plugins.importPlugin,
-      en.plugins.openSettings,
+      en.plugins.moreActions,
     ]);
 
     await setReachable(server, false);
