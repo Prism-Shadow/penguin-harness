@@ -2826,6 +2826,12 @@ export const zh = {
     detectVisionNo: "该模型不接受图片输入，视觉保持关闭",
     /** Shown only while the vision switch is OFF: images are then read via the configured vision proxy model (read_file hands them to it). */
     visionOffProxyHint: "使用视觉代理模型读图",
+    /** Switch label for the per-model audio input (PRFC-0041): whether the chat input sends WAV / MP3 to the model as audio. */
+    audioInput: "音频输入",
+    /** The audio switch's hover title: what turning it on does. */
+    audioInputHint: "开启后，输入框附加或录制的 WAV / MP3 音频直接发给该模型",
+    /** Shown only while the audio switch is OFF: where audio goes instead. */
+    audioOffHint: "音频作为文件交给 Agent",
     /** Switch label for the per-model fast mode (the provider's premium faster serving tier); the switch is only rendered for models whose MMSP client can carry the parameter. */
     fastMode: "快速模式",
     /** Shown while the fast-mode switch is ON (and as the label's hover title): what it buys, and that the recorded prices do not follow the premium rate. */
@@ -2843,6 +2849,8 @@ export const zh = {
     /** Badge on a model row whose fast mode is on: a standing premium-billing choice should be visible without opening the dialog. */
     fastModeBadge: "快速",
     visionBadge: "视觉",
+    /** Badge on a model row whose audio input is on (PRFC-0041). */
+    audioBadge: "音频",
     /** Light-yellow badge on zero-cost models (all three price buckets 0, e.g. the :free variants and openrouter/free). */
     freeBadge: "免费",
     /**
@@ -5022,6 +5030,20 @@ export const zh = {
     toolImageAlt: "工具输出的图片",
     imagesAsPathHint:
       "当前模型不支持直接查看图片：发送时图片将保存到会话临时目录，以文件路径转交（模型经 read_file 查看）",
+    /** Shown while an audio file is attached on a model whose audio input is off (PRFC-0041). */
+    audioAsFileHint:
+      "当前模型不接受音频输入：音频将作为文件保存到会话临时目录，由 Agent 按路径打开",
+    /** The "+" menu's record entry (PRFC-0041): its label, its description, and the description that replaces it (entry disabled) when the model takes no audio. */
+    recordAudio: "录音",
+    recordAudioDesc: "录一段音频，作为音频直接发给模型",
+    recordAudioUnsupported: "当前模型不接受音频输入，无法录音",
+    /** The cancel control of a running clip recording. */
+    cancelRecording: "取消录音",
+    /** Toast when the browser refuses the microphone for a clip recording. */
+    recordDenied: "请在浏览器或系统设置中允许使用麦克风，才能录音。",
+    /** Play / pause on an audio tile. */
+    playAudio: "播放",
+    pauseAudio: "暂停",
     infoPanel: "Session 信息",
     sessionStats: "统计",
     /** Info-dropdown Session id row: the id itself is a click-to-copy button. */

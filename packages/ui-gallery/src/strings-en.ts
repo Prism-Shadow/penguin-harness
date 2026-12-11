@@ -2615,6 +2615,8 @@ export const en: GalleryStrings = {
       imageAlt: "Image uploaded by user",
       removeImage: "Remove image",
       removeFile: "Remove file",
+      play: "Play",
+      pause: "Pause",
       unavailable: "This image could not be loaded",
       prompt: "Here are the screenshots and the logs from yesterday's build. Why did it fail?",
       steerText: "Also look at these two",

@@ -135,7 +135,7 @@ curl -N http://localhost:7364/api/amsp/v1/agents/demo/coder/runs \
 | GET | `/sessions/:sessionId` | `{session: {id, agent, status, provider, model_id, created_at, last_active_at}}`，`status` 为 `idle`、`running` 或 `compacting` |
 | GET | `/sessions/:sessionId/stream` | 会话的记录，在写入时跨运行推送，见 [Session 流](/amsp#session-流) |
 | GET | `/sessions/:sessionId/messages` | 历史，全量或按 Task 分窗，见[历史](/amsp#历史) |
-| GET | `/sessions/:sessionId/trace-image` | 历史页引用的一张图片 |
+| GET | `/sessions/:sessionId/trace-image` | 历史读取或流上的帧引用的一张图片 |
 | GET | `/sessions/:sessionId/approvals` | `{approvals: [{tool_call, origin?}]}`，即等待回答的调用；带 `?wait=<1–60>` 时挂起，直到有调用进入等待。见[审批](/amsp#审批) |
 | POST | `/sessions/:sessionId/tasks` | `{input}` → `202` `{session_id}`：不占用连接的一次运行 |
 | POST | `/sessions/:sessionId/abort` | 中断了运行时返回 `202`，没有运行时返回 `204` |
@@ -154,11 +154,14 @@ interface RunRequest {
 }
 type InputItem =
   | { type: "text"; text: string }
-  | { type: "image_url"; image_url: string }; // a data: URL, or an http(s) URL
+  | { type: "image_url"; image_url: string } // a data: URL, or an http(s) URL
+  | { type: "inline_data"; data: string; mime_type: "audio/wav" | "audio/mpeg" }; // base64 audio
 ```
 
-- `input` 至少要有一段非空文本或一张图片。
-- 图片可以是图片类型的 `data:` URL，大小不超过 20 MB 的内联图片上限和服务器的附件总量上限；也可以是 `http(s)` URL，原样交给模型。不接受文件。
+- `input` 至少要有一段非空文本、一张图片或一段音频。
+- 图片可以是图片类型的 `data:` URL，大小不超过 20 MB 的单张图片上限和服务器的附件总量上限；也可以是 `http(s)` URL，原样交给模型。不接受文件。
+- 音频为 base64 编码的 WAV 或 MP3（`audio/x-wav`、`audio/wave`、`audio/vnd.wave` 与 `audio/mp3` 作为别名接受），不超过 20 MB，同样计入附件总量上限。音频存入对话的 scratchpad，并在消息文本中注明；模型的音频输入关闭时同样接受，音频只作为文件交给模型。`penguin-file:` 形式的值返回 `400`。
+- 运行的输入按文本、图片、音频的顺序记录。
 - 不带 `session_id` 时，运行开启一个新会话，由流的第一条记录 `session_meta` 给出其 id。带上它，运行就延续那个会话；它必须是同一个 Agent 的 API 会话，其他 id 一律返回 `404` `session_not_found`。
 
 ### 不占用连接的运行

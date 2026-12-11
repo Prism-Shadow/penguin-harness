@@ -10,6 +10,7 @@
  */
 import { useState } from "react";
 import {
+  AttachmentAudio,
   AttachmentFile,
   AttachmentImage,
   AttachmentList,
@@ -65,6 +66,32 @@ const FILES = [
 const STAGED_IMAGES = [IMAGES.landscape, IMAGES.portrait, IMAGES.square, IMAGES.tiny];
 const STAGED_FILES = FILES.slice(0, 3);
 
+/** Two seconds of 8 kHz silence as a WAV data URL: an audio clip with a real length to read. */
+function silence(seconds: number): string {
+  const samples = 8000 * seconds;
+  const view = new DataView(new ArrayBuffer(44 + samples * 2));
+  const ascii = (at: number, s: string) =>
+    [...s].forEach((c, i) => view.setUint8(at + i, c.charCodeAt(0)));
+  ascii(0, "RIFF");
+  view.setUint32(4, 36 + samples * 2, true);
+  ascii(8, "WAVEfmt ");
+  view.setUint32(16, 16, true);
+  view.setUint16(20, 1, true);
+  view.setUint16(22, 1, true);
+  view.setUint32(24, 8000, true);
+  view.setUint32(28, 16000, true);
+  view.setUint16(32, 2, true);
+  view.setUint16(34, 16, true);
+  ascii(36, "data");
+  view.setUint32(40, samples * 2, true);
+  let binary = "";
+  new Uint8Array(view.buffer).forEach((b) => (binary += String.fromCharCode(b)));
+  return `data:audio/wav;base64,${btoa(binary)}`;
+}
+
+/** An audio clip staged for a model that hears audio, and the same clip sent. */
+const CLIP = { name: "recording-093012.wav", size: "31 KB", src: silence(2) };
+
 /** Bytes that are not an image: the tile that stands in for an image that did not load. */
 const MISSING = `data:image/png;base64,${btoa("not an image")}`;
 
@@ -73,9 +100,11 @@ export function AttachmentsBoard() {
   const t = S.library.attachments;
   const [images, setImages] = useState<readonly string[]>(STAGED_IMAGES);
   const [files, setFiles] = useState<readonly (typeof FILES)[number][]>(STAGED_FILES);
+  const [clip, setClip] = useState(true);
   const reset = () => {
     setImages(STAGED_IMAGES);
     setFiles(STAGED_FILES);
+    setClip(true);
   };
 
   const staged = (
@@ -89,6 +118,17 @@ export function AttachmentsBoard() {
           onRemove={() => setImages((was) => was.filter((_, j) => j !== i))}
         />
       ))}
+      {clip && (
+        <AttachmentAudio
+          name={CLIP.name}
+          size={CLIP.size}
+          src={CLIP.src}
+          playLabel={t.play}
+          pauseLabel={t.pause}
+          removeLabel={`${t.removeFile} ${CLIP.name}`}
+          onRemove={() => setClip(false)}
+        />
+      )}
       {files.map((file, i) => (
         <AttachmentFile
           key={`file-${i}`}
@@ -102,7 +142,7 @@ export function AttachmentsBoard() {
   );
   const composer = (
     <ComposerCard
-      attachments={images.length > 0 || files.length > 0 ? staged : undefined}
+      attachments={images.length > 0 || clip || files.length > 0 ? staged : undefined}
       textarea={{ value: "", placeholder: t.placeholder, readOnly: true }}
     />
   );
@@ -170,6 +210,12 @@ export function AttachmentsBoard() {
                 <AttachmentList>
                   <AttachmentImage src={IMAGES.square} alt={t.imageAlt} />
                   <AttachmentImage src={IMAGES.portrait} alt={t.imageAlt} />
+                  <AttachmentAudio
+                    name={CLIP.name}
+                    src={CLIP.src}
+                    playLabel={t.play}
+                    pauseLabel={t.pause}
+                  />
                   <AttachmentFile name={FILES[0]!.name} />
                   <AttachmentFile name={FILES[1]!.name} />
                 </AttachmentList>

@@ -29,6 +29,7 @@ description: 为 Project 添加模型，设置 API key 和默认模型，选择�
 | --- | --- |
 | **默认** | Project 的默认模型 |
 | **视觉** | 模型可以接收图片 |
+| **音频** | 已开启音频输入：模型直接听取输入框附加的音频。模型选择器中也会显示 |
 | **视觉代理** | 模型代替不支持视觉的模型读取图片 |
 | **快速** | 已开启快速模式 |
 | **免费** | 三项价格都是 0 |
@@ -114,6 +115,7 @@ TokenDance 分组还没有 key 时，所有分组上方会有一条横幅，推�
    - **最大输出长度**：每次请求最多输出的 Token 数。留空则使用 Agent 的设置；上下文较小的模型建议调低这个值。
    - **缓存命中价格**、**缓存未命中价格**和**输出价格**：按每百万 Token 填写，用页面上显示的币种；存储时统一换算成美元。三项要么全填，要么全不填；全不填时，该模型的用量不计算费用。
    - **支持视觉**：模型能接收图片时打开，或者点击**检测**，见[检测视觉支持](#检测视觉支持)。在 **Custom** 分组和你创建的分组里，新添加的模型默认关闭视觉；加到 **vLLM** 分组的模型默认开启视觉。
+   - **音频输入**：模型能接收音频时打开，输入框附加的 WAV 和 MP3 音频随即发给它。每个模型（包括预置模型）都有这个开关，默认关闭；只有新建 Project 中能接收音频的预置模型（GPT-6.3 Astra，以及 Google 与 OpenCode Go 分组的 Gemini 对话模型）默认开启。关闭时弹窗提示「音频作为文件交给 Agent」。
    - **快速模式**，见[快速模式](#快速模式)。
    - **测试连通性**，见[测试连通性](#测试连通性)。
 6. 点击**确认**。**详细配置**里有必填项缺失或无效时（例如 **Custom** 模型既没有自己的、也没有分组的 base URL），**确认**会展开**详细配置**并定位到该字段。
@@ -137,7 +139,7 @@ TokenDance 分组还没有 key 时，所有分组上方会有一条横幅，推�
 
 点击模型卡片，打开**模型配置**。修改字段，点击**确认**，再确认保存。在同一个弹窗里，你还可以**测试连通性**、**设为默认模型**（对话模型）或**使用模型**（其他模型），以及**删除模型**。
 
-API key、base URL 与协议始终可见；上下文窗口、**最大输出长度**、价格、**支持视觉**和**快速模式**收在**详细配置**里，每次打开弹窗都默认折叠。模型交给分组的 API key 或 base URL，占位文字为「留空继承分组设置」，不附带分组的具体值。API key 无从兜底时，即模型自己没有 key、分组密钥借不到、服务端也没有设置对应的环境变量，占位文字为「请填写 API key」；客户端不带 key 也能调用的模型（vLLM、自建的 MMSP 服务器）则为「留空则不使用 API key」。
+API key、base URL 与协议始终可见；上下文窗口、**最大输出长度**、价格、**支持视觉**、**音频输入**和**快速模式**收在**详细配置**里，每次打开弹窗都默认折叠。模型交给分组的 API key 或 base URL，占位文字为「留空继承分组设置」，不附带分组的具体值。API key 无从兜底时，即模型自己没有 key、分组密钥借不到、服务端也没有设置对应的环境变量，占位文字为「请填写 API key」；客户端不带 key 也能调用的模型（vLLM、自建的 MMSP 服务器）则为「留空则不使用 API key」。
 
 修改**模型 ID** 或**分组**会重命名这条记录；凭证以及默认模型、视觉代理的角色都会跟着迁移。**删除模型**会删除模型的配置和 API key。
 
@@ -591,7 +593,7 @@ Google、Penguin Go 和 OpenRouter 分组均预置了 Gemini 4 Argon，支持图
 
 Google 分组以 `gemini-4-neon`、OpenRouter 分组以 `google/gemini-4-neon` 预置了 Gemini 4 Neon，支持图像输入，上下文窗口为 1,048,576 Token。两者记录的牌价均为每百万 Token 输入 3 美元、输出 15 美元、缓存命中 0.15 美元，没有促销。
 
-OpenAI 分组以 `gpt-6.3-astra`、OpenRouter 分组以 `openai/gpt-6.3-astra` 预置了 GPT-6.3 Astra，支持图像输入，上下文窗口为 1,050,000 Token。两个分组都记录 OpenAI 的牌价，与 GPT-6.2 Astra 相同：每百万 Token 输入 8 美元、输出 40 美元、缓存命中 0.40 美元、缓存写入 10 美元。两个条目还为音频输入定价：每百万 Token 8 美元，缓存命中 0.40 美元。聊天输入框目前不会把音频发给模型：附加的音频与其他附件一样保存为文件，由 Agent 用工具打开。
+OpenAI 分组以 `gpt-6.3-astra`、OpenRouter 分组以 `openai/gpt-6.3-astra` 预置了 GPT-6.3 Astra，支持图像输入，上下文窗口为 1,050,000 Token。两个分组都记录 OpenAI 的牌价，与 GPT-6.2 Astra 相同：每百万 Token 输入 8 美元、输出 40 美元、缓存命中 0.40 美元、缓存写入 10 美元。两个条目还为音频输入定价：每百万 Token 8 美元，缓存命中 0.40 美元。新建 Project 中两个条目都开启了**音频输入**，聊天输入框会把 WAV 和 MP3 音频直接发给它们；已有 Project 需在模型弹窗中打开这个开关。
 
 OpenAI 分组以 `gpt-6.2-astra` 与 `gpt-6.2-sol`、OpenRouter 分组以 `openai/gpt-6.2-astra` 与 `openai/gpt-6.2-sol` 预置了 GPT-6.2 Astra 与 GPT-6.2 Sol，支持图像输入，上下文窗口为 1,050,000 Token。两个分组都记录 OpenAI 的牌价：Astra 每百万 Token 输入 8 美元、输出 40 美元、缓存命中 0.40 美元、缓存写入 10 美元；Sol 分别为 2、10、0.10 与 2.50 美元。输入超过 272K Token 时 OpenAI 按更高档位计费，目录不记录该档位。
 
@@ -651,6 +653,7 @@ Gemini Nano Banana 3 是图像模型，Google 分组以 `gemini-nano-banana-3`�
 | `client_type` | MMSP 客户端类型：通用协议客户端（`openai-chat` 对应 Chat Completions，`openai-responses` 对应 Responses API，`ant-messages` 对应 Anthropic Messages 等），或厂商的官方客户端（`deepseek-official`、`anthropic-official` 等）。省略时，模型跟随分组的协议；两者都没有时，MMSP 按模型 id 开头的厂商系列（`gpt-`、`claude-`、`gemini-`、`glm-`、`kimi-`、`deepseek-`、`minimax-`）路由。自定义端点使用 Web 弹窗提供的通用协议客户端之一：上述三种、`google-genai`（Google 的 generateContent）或 `mmsp`（MMSP 服务器）。弹窗可以检测两种 OpenAI 协议、Anthropic Messages 和 Google GenAI。`openai` 是 0.4.2 之前的旧写法，已弃用，读取配置时会归一化为 `openai-chat` |
 | `display_name` | 展示名称 |
 | `vision` | 是否支持图像输入，默认 true |
+| `audio` | 是否支持音频输入，默认 false。持久化保存的值只有 `true` |
 | `fast_mode` | 可选的快速模式（默认关闭）：开启后，这个模型的 Session 请求会改走供应商更快的服务层级，价格更高。持久化保存的值只有 `true`；在 Web 端整表保存时省略这个字段会把它清空。没有快速层级的模型会拒绝携带这个设置的请求（参见[快速模式](#快速模式)） |
 | `pricing` | 三档价格（单位 `usd_per_mtok`，即每百万 Token 的美元价格）：`cache_read` / `cache_write` / `output` |
 | `api_key` / `base_url` | 该模型自己的 key 与端点，两项都可选；留空时使用分组的值（key 仅在能借给该模型的端点时），再回退到客户端的环境变量：key 限于不带 base URL 或为客户端缺省端点，base URL 限于任何一层都不带时（见[设置 API key](#设置-api-key)） |

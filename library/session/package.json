@@ -187,6 +187,7 @@
     "./web/chat/agent-handoff": "./src/web/chat/agent-handoff.ts",
     "./web/chat/agent-topology": "./src/web/chat/agent-topology.ts",
     "./web/chat/approval-mode": "./src/web/chat/approval-mode.ts",
+    "./web/chat/audio-clips": "./src/web/chat/audio-clips.ts",
     "./web/chat/body/draft-view": "./src/web/chat/body/draft-view.tsx",
     "./web/chat/chat-defaults-event": "./src/web/chat/chat-defaults-event.ts",
     "./web/chat/chat-input": "./src/web/chat/chat-input.tsx",

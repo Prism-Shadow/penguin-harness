@@ -60,6 +60,7 @@ function importedRow(provider: string, modelId: string): RowState {
     // added to a user-defined group by hand gets, and the safe one: a text-only model
     // marked vision-capable is handed images directly instead of through the vision proxy.
     vision: false,
+    audioInput: false,
     contextWindow: "",
     maxTokens: "",
     fastMode: false,

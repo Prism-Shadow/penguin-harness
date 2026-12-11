@@ -2,6 +2,8 @@
 export interface DraftUploads {
   images: string[];
   files: { name: string; size: number; dataUrl: string }[];
+  /** Audio clips staged for a model that hears audio (PRFC-0041). */
+  audio?: { name: string; size: number; dataUrl: string }[];
 }
 
 const uploads = new Map<string, DraftUploads>();
@@ -20,7 +22,9 @@ export function draftUploads(user: string, project: string, id?: string): DraftU
 
 export function hasDraftUploads(user: string, project: string): boolean {
   const value = uploads.get(uploadKey(user, project));
-  return !!value && (value.files.length > 0 || value.images.length > 0);
+  return (
+    !!value && (value.files.length > 0 || value.images.length > 0 || (value.audio?.length ?? 0) > 0)
+  );
 }
 
 export function forgetDraftUploads(user: string, project: string, id?: string): void {

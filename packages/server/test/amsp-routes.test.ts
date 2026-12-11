@@ -607,6 +607,35 @@ describe("Agent API: runs", () => {
     expect(received).toEqual([["first"], ["second", image]]);
   });
 
+  it("an audio inline_data item reaches the runtime behind the texts and images", async () => {
+    const sessionId = uniqueSessionId();
+    const { session: runtime, runs, release } = blocking(sessionId);
+    adoptSession(t.deps, runtime, { projectId: P, agentId: A, client: "api" });
+    const clip = Buffer.from("RIFF-WAVE").toString("base64");
+    const events = stream(
+      await amsp(t, `/agents/${P}/${A}/runs`, {
+        key,
+        body: {
+          session_id: sessionId,
+          input: [
+            { type: "inline_data", data: clip, mime_type: "audio/x-wav" },
+            { type: "image_url", image_url: "https://img.test/cat.png" },
+            { type: "text", text: "what is said?" },
+          ],
+        },
+      }),
+    );
+    expect(await events.next()).toEqual(PING);
+    await events.until("partial_text");
+    release();
+    await events.rest();
+    const received = runs[0]!.input.map((m) => {
+      const p = m.payload as { type: string; mime_type?: string; data?: string };
+      return p.type === "inline_data" ? `${p.mime_type} ${p.data}` : p.type;
+    });
+    expect(received).toEqual(["text", "image_url", `audio/wav ${clip}`]);
+  });
+
   it("a web-created Session, or another Agent's API Session, is 404 session_not_found", async () => {
     const web = uniqueSessionId();
     adoptSession(t.deps, fakeSession(web), { projectId: P, agentId: A, client: "web" });
@@ -883,6 +912,33 @@ describe("Agent API: runs", () => {
       "input[0].image_url",
     ],
     ["an unknown item type", { input: [{ type: "audio" }] }, "input[0].type"],
+    [
+      "an inline_data item that is not WAV or MP3",
+      { input: [{ type: "inline_data", data: "aGk=", mime_type: "audio/ogg" }] },
+      "input[0].mime_type",
+    ],
+    [
+      "an inline_data item carrying a scratchpad reference",
+      {
+        input: [
+          { type: "inline_data", data: "penguin-file:upload-00000001.wav", mime_type: "audio/wav" },
+        ],
+      },
+      "input[0].data",
+    ],
+    [
+      "an audio clip over its cap",
+      {
+        input: [
+          {
+            type: "inline_data",
+            data: Buffer.alloc(21 * 1024 * 1024).toString("base64"),
+            mime_type: "audio/wav",
+          },
+        ],
+      },
+      "input[0].data",
+    ],
   ])("%s is 400 bad_request naming the field, and creates nothing", async (_case, body, field) => {
     const before = t.deps.sessionsRepo.listByAgent(P, A).length;
     const res = await amsp(t, `/agents/${P}/${A}/runs`, {

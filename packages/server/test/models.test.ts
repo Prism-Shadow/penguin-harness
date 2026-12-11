@@ -2481,6 +2481,8 @@ describe("preset sync: add new models / restore defaults", () => {
       ...(m.contextWindow !== undefined ? { contextWindow: m.contextWindow } : {}),
       ...(m.clientType !== undefined ? { clientType: m.clientType } : {}),
       ...(m.vision === false ? { vision: false } : {}),
+      // The models dialog sends audio input only when it is on (rowToEntry).
+      ...(m.audio === true ? { audio: true } : {}),
       ...(m.pricing !== undefined ? { pricing: m.pricing } : {}),
     }));
   const isPair =

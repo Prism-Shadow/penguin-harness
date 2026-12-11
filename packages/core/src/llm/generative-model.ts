@@ -53,6 +53,8 @@ import {
   addTokenCounts,
   assistantText,
   emptyModalityCounts,
+  isAudioFileReference,
+  isImageFileReference,
   emptyTokenCounts,
   partialText,
   partialThinking,
@@ -86,6 +88,12 @@ import { attributionHeaders } from "./app-attribution.js";
 import { newAutoLLMClient } from "./model-client.js";
 import type { AutoLLMClientOptions } from "./model-client.js";
 import { ToolCallIdAllocator, stripToolCallIdSuffix } from "./tool-call-ids.js";
+import { imageReferenceDataUrl, unavailableImageNote } from "./image-references.js";
+import {
+  AUDIO_NOT_SENT_NOTE,
+  audioReferenceBytes,
+  unavailableAudioNote,
+} from "./audio-references.js";
 import {
   approximateMessagesTokens,
   approximateTokens,
@@ -107,7 +115,11 @@ function fidelityProp(fidelity?: Fidelity): { fidelity?: Fidelity } {
  * items only, typed with the `.done` suffix. Only complete model_msg payloads are supported;
  * `partial_*` is an output-only protocol.
  */
-function payloadToContentItem(payload: CompleteModelPayload): ContentItem {
+function payloadToContentItem(
+  payload: CompleteModelPayload,
+  scratchpadDir?: string,
+  audioInput = true,
+): ContentItem {
   // The provider-fidelity payload is opaque and restored verbatim — some models require it
   // when history is replayed back (e.g. Claude thinking signatures, GPT-5 encrypted reasoning
   // and phase segmentation, the OpenAI-compatible reasoning field name); losing it would break
@@ -116,8 +128,16 @@ function payloadToContentItem(payload: CompleteModelPayload): ContentItem {
     case "text":
       return { type: "text.done", text: payload.text, ...fidelityProp(payload.fidelity) };
     case "image_url":
-      return { type: "image_url.done", image_url: payload.image_url };
+      return imageContentItem(payload.image_url, scratchpadDir);
     case "inline_data":
+      if (isAudioFileReference(payload.data)) {
+        return audioReferenceContentItem(
+          payload.data,
+          payload.mime_type,
+          scratchpadDir,
+          audioInput,
+        );
+      }
       return {
         type: "inline_data.done",
         data: Buffer.from(payload.data, "base64"),
@@ -168,12 +188,49 @@ function payloadToContentItem(payload: CompleteModelPayload): ContentItem {
 }
 
 /**
+ * A user image as MMSP takes it. A `penguin-file:` reference is encoded here, at request
+ * assembly, from the file it names in the Session scratchpad (memoized per file, so the same
+ * image is the same bytes on every request — see image-references.ts); a file that is gone
+ * becomes one line saying so, and the request goes out without it. Any other URL — http(s),
+ * or an old Trace's inline data URL — goes as it is.
+ */
+function imageContentItem(url: string, scratchpadDir: string | undefined): ContentItem {
+  if (!isImageFileReference(url)) return { type: "image_url.done", image_url: url };
+  const dataUrl = scratchpadDir !== undefined ? imageReferenceDataUrl(scratchpadDir, url) : null;
+  return dataUrl !== null
+    ? { type: "image_url.done", image_url: dataUrl }
+    : { type: "text.done", text: unavailableImageNote(url) };
+}
+
+/**
+ * A user audio clip the Session recorded by reference (PRFC-0041), as MMSP takes it: the file's
+ * bytes, read at request assembly and memoized per file (audio-references.ts). A file that is
+ * gone, or a context whose model takes no audio, becomes one line saying so.
+ */
+function audioReferenceContentItem(
+  data: string,
+  mimeType: string,
+  scratchpadDir: string | undefined,
+  audioInput: boolean,
+): ContentItem {
+  if (!audioInput) return { type: "text.done", text: AUDIO_NOT_SENT_NOTE };
+  const bytes = scratchpadDir !== undefined ? audioReferenceBytes(scratchpadDir, data) : null;
+  return bytes !== null
+    ? { type: "inline_data.done", data: bytes, mime_type: mimeType }
+    : { type: "text.done", text: unavailableAudioNote(data) };
+}
+
+/**
  * Groups a replayed, complete AmspRecord history into a sequence of UniMessages by
  * **adjacent same-role** runs (used for the setHistory injection during Session recovery).
  * One committed turn = a group of user-side input + a group of
  * assistant output, matching exactly the adjacent user / assistant UniMessages in MMSP history.
  */
-export function groupHistoryToUniMessages(history: AmspRecord[]): UniMessage[] {
+export function groupHistoryToUniMessages(
+  history: AmspRecord[],
+  scratchpadDir?: string,
+  audioInput = true,
+): UniMessage[] {
   const groups: AmspRecord[][] = [];
   let currentRole: string | null = null;
   for (const msg of history) {
@@ -187,7 +244,7 @@ export function groupHistoryToUniMessages(history: AmspRecord[]): UniMessage[] {
     }
     groups[groups.length - 1]!.push(msg);
   }
-  return groups.map(mergeRecordsToUniMessage);
+  return groups.map((group) => mergeRecordsToUniMessage(group, scratchpadDir, audioInput));
 }
 
 /**
@@ -197,7 +254,11 @@ export function groupHistoryToUniMessages(history: AmspRecord[]): UniMessage[] {
  * role; the role of the first payload is used as the UniMessage's role (a tool_call_output
  * group has role "user"). Throws if roles are mixed.
  */
-export function mergeRecordsToUniMessage(messages: AmspRecord[]): UniMessage {
+export function mergeRecordsToUniMessage(
+  messages: AmspRecord[],
+  scratchpadDir?: string,
+  audioInput = true,
+): UniMessage {
   if (messages.length === 0) {
     throw new Error("streamGenerate requires at least one input message");
   }
@@ -213,7 +274,7 @@ export function mergeRecordsToUniMessage(messages: AmspRecord[]): UniMessage {
         "streamGenerate does not accept mixed roles: all messages merged into one UniMessage must share the same role",
       );
     }
-    contentItems.push(payloadToContentItem(payload));
+    contentItems.push(payloadToContentItem(payload, scratchpadDir, audioInput));
   }
 
   return { role, content_items: contentItems };
@@ -747,6 +808,10 @@ export class GenerativeModel implements LLMInterface {
   private lastRequestTotal: number;
   /** Last hard-clamped cap already warned about on stderr (dedupe: retries reuse the same estimate and would repeat the identical line). */
   private lastWarnedCap: number | undefined;
+  /** The Session scratchpad a `penguin-file:` image reference is resolved in (`GenerativeModelConfig.scratchpadDir`). */
+  private readonly scratchpadDir: string | undefined;
+  /** Whether this model takes audio input (`GenerativeModelConfig.audioInput`). */
+  private readonly audioInput: boolean;
 
   constructor(config: GenerativeModelConfig) {
     // Omit apiKey / baseUrl when undefined, letting MMSP read them from environment
@@ -789,6 +854,8 @@ export class GenerativeModel implements LLMInterface {
     this.defaultThinkingLevel = config.thinkingLevel;
     this.requestTimeoutMs = config.requestTimeoutMs ?? 600000;
     this.toolCallIds = config.toolCallIds ?? new ToolCallIdAllocator();
+    this.scratchpadDir = config.scratchpadDir;
+    this.audioInput = config.audioInput ?? true;
     this.configuredMaxTokens = config.maxTokens;
     this.contextWindow = resolveContextWindow(config.contextWindow);
     this.baseInputTokens =
@@ -929,7 +996,11 @@ export class GenerativeModel implements LLMInterface {
     // and never throw to context_engine.
     let uniMessage: UniMessage;
     try {
-      uniMessage = mergeRecordsToUniMessage(params.newMessages);
+      uniMessage = mergeRecordsToUniMessage(
+        params.newMessages,
+        this.scratchpadDir,
+        this.audioInput,
+      );
     } catch (err) {
       return { status: "fatal", errorCode: "invalid_input", errorMessage: describeError(err) };
     }
@@ -1205,7 +1276,7 @@ export class GenerativeModel implements LLMInterface {
     // context on a resumed session. The first completed request replaces this with the
     // real total.
     this.lastRequestTotal = this.baseInputTokens + approximateMessagesTokens(history);
-    this.client.setHistory(groupHistoryToUniMessages(history));
+    this.client.setHistory(groupHistoryToUniMessages(history, this.scratchpadDir, this.audioInput));
   }
 
   /**

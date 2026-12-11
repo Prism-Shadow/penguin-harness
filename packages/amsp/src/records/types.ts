@@ -274,14 +274,20 @@ export interface TextPayload {
 export interface ImageUrlPayload {
   type: "image_url";
   role: "user";
-  /** A web URL or a base64 data URL. */
+  /**
+   * A web URL, a base64 data URL, or `penguin-file:<file name>` — a file in the Session's own
+   * scratchpad, which is what core records for an input image (see image-reference.ts).
+   */
   image_url: string;
 }
 
 export interface InlineDataPayload {
   type: "inline_data";
   role: Role;
-  /** Base64-encoded bytes. */
+  /**
+   * Base64-encoded bytes — or, for a user audio clip core's Session has written to the
+   * scratchpad, a `penguin-file:<name>` reference to that file (audio-input.ts, PRFC-0041).
+   */
   data: string;
   mime_type: string;
   /** Provider-fidelity payload, kept as-is and restored verbatim. */

@@ -287,6 +287,7 @@ export function useMainChatSends(scope: ReturnType<typeof useMainChatLifecycle>)
       text: string,
       images: string[] = [],
       files: { fileName: string; dataUrl: string }[] = [],
+      audio: string[] = [],
     ): Promise<"queued" | "not_running" | "failed"> => {
       if (!selected) return "failed";
       try {
@@ -294,6 +295,7 @@ export function useMainChatSends(scope: ReturnType<typeof useMainChatLifecycle>)
           text,
           ...(images.length > 0 ? { images } : {}),
           ...(files.length > 0 ? { files } : {}),
+          ...(audio.length > 0 ? { audio } : {}),
         });
         discardSessionDraft();
         return "queued";

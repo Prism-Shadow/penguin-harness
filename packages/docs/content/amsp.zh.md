@@ -71,7 +71,7 @@ Web App 的服务器事件（运行状态、审批请求、标题、goal 进度�
 
 1. `ping`；
 2. 新 Session 的第一条消息上，该 Session 的 `session_meta`；
-3. `task_begin`，然后是 Session 所记录的本次输入：每个文本项一条用户 `text`，其后每张图片一条 `image_url`；
+3. `task_begin`，然后是 Session 所记录的本次输入：每个文本项一条用户 `text`，其后每张图片一条 `image_url`，模型开启音频输入时再接每段音频一条 `inline_data`（每段音频也在文本中以一行 `[attached file: …]` 注明）；
 4. 本次运行的记录；
 5. `task_end`，在最后一个 Task 的 stop 钩子记录之后；
 6. `data: [DONE]`。
@@ -170,6 +170,8 @@ interface MessagesResponse {
 ```
 
 - 分窗读取带 `page`，其中的图片按引用下发：主 Session 记录里 PNG、JPEG、GIF 或 WebP 的 `data:` URL 会被替换为所在入口的 `…/sessions/:sessionId/trace-image?file=&ordinal=[&i=]`，由它返回图片。
+- Session 存入其 scratchpad 的用户图片记为 `penguin-file:<文件名>`，客户端无法解析这种形式，API 的任何应答与帧都不会携带它：全量读取、`live` 以及流上的每一帧都以所在入口的 `…/sessions/:sessionId/trace-image?name=<文件名>` 代替，分窗读取则给出上面的按位置地址。两种地址都返回该图片，请把它们当作不透明地址使用。`name` 形式的应答带 `Cache-Control: private, no-cache`。
+- Session 存下的用户音频记为 `data` 为 `penguin-file:<文件名>` 的 `inline_data`。全量读取、`live`、分窗读取的页以及流上的每一帧都以 `data: ""` 携带它，`mime_type` 不变；文件由消息文本中的 `[attached file: …]` 行指明。
 - Session 运行期间带 `live`，`before` 页除外。`cursor` 是读取历史时流的最后一个 id，`fragments` 把每条仍在流式产出的消息表示为一条 `partial_*` `start`，携带到此为止流出的全部内容。丢弃暂存的、id 不晚于 cursor（同一 epoch）的 `partial_*` 记录，以 `fragments` 代替，再交付其余记录。cursor 从不丢弃完整记录，完整记录与历史去重即可。cursor 的 epoch 与流不同时，跳过 `live`，交给 `resync_required` 之后的从头开始处理。
 
 ## 审批

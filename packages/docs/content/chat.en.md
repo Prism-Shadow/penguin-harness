@@ -55,31 +55,34 @@ A shortcut is a name (at most 40 characters) and a prompt (at most 4000 characte
 
 Press Enter to send, and Shift+Enter for a new line. In an empty composer, the up and down arrows recall the messages you typed earlier in this Session.
 
-### Attach images and files
+### Attach images, audio and files
 
-- Paste an image into the composer. Pasting accepts images only.
+- Paste an image into the composer, or a WAV or MP3 clip on a model with audio input. Pasting accepts nothing else.
 - Paste a very long text (more than 20,000 characters or 400 lines, such as a whole log) and it is attached as a text file named `pasted-<date>-<time>.txt` instead of filling the text box, so typing stays responsive; the model still reads all of it. In goal mode, which takes no file attachments, it is pasted as text.
 - In the + menu (**More input options**), select **Upload image** or **Upload file**.
+- In the + menu, select **Record audio** to record a clip. While recording, the toolbar shows a cancel control, the elapsed time and a level meter, and a square before Send finishes it; Esc cancels. The clip is a 16 kHz mono WAV named `recording-<hhmmss>.wav`, and recording stops by itself after 10 minutes. On a model whose audio input is off the entry is disabled and says so.
 
-An attachment can be any type. Selected images and files show as removable tiles at the top of the composer, in the order you picked them: the images first, each at its own shape, then the files with their name, type and size. A message with attachments and no text can be sent.
+An attachment can be any type. Selected images and files show as removable tiles at the top of the composer, in the order you picked them: the images first, each at its own shape, then audio clips with a play button, name, format, size and length, then the files with their name, type and size. A message with attachments and no text can be sent.
+
+A WAV or MP3 file up to 20MB becomes an audio clip only on a model whose [audio input](/models) is on; the model then hears it. Otherwise an audio file is an ordinary file attachment, and a line above the tiles says so.
 
 Limits apply at two moments:
 
 - When you pick or drop a file: a file over the per-file size (100MB by default) or an image over 20MB is refused before anything is read, and the message names the limit in force.
 - When you send: a message carries at most 20 files and 120MB in total by default. Over that, the send fails with "Too many files attached to one message." or "The request is too large."
 
-An admin can change both sizes under [Settings › Upload limits](/settings#upload-limits). The 20MB cap for images placed inline does not follow them: an inline image enters the conversation and the Trace, where its size is paid again on every Session resume.
+An admin can change both sizes under [Settings › Upload limits](/settings#upload-limits). The 20MB cap per image or audio clip does not follow them: the model is sent the picture or sound itself, and providers refuse media far smaller than a file attachment may be. Images and audio clips do count toward the per-message total.
 
-On send, attached files are written into the Session's scratchpad, which is deleted with the Session. The sent message shows the same tiles above its text, and clicking an image opens it large; the file contents never enter the conversation, and the model opens each file by path with its file tools. On a model without image input, images are saved to the scratchpad the same way and passed as file paths, and a hint above the composer says so.
+On send, attached files are written into the Session's scratchpad, which is deleted with the Session. The sent message shows the same tiles above its text, and clicking an image opens it large; the file contents never enter the conversation, and the model opens each file by path with its file tools. Images are saved to the scratchpad the same way and named by path in the message, so the Agent can open one again later; a model with image input also sees the picture, and a model without it reads the file by path, with a hint above the composer saying so. Audio clips are saved and named by path the same way. In the sent message, a file tile for an audio file (wav, mp3, m4a, aac, ogg, oga, flac or webm) has a play button.
 
 ### Drag files onto the chat
 
 Drag files onto the conversation or the composer, on the chat page or the draft page.
 
 - While the drag is over that area, a "Drop files to attach" overlay covers it. Dragging text, or anything that is not a file, is ignored.
-- Release to attach the whole batch. Images go the same way as pasted images and everything else becomes an attachment, with the same checks and messages as the + menu.
+- Release to attach the whole batch. Images go the same way as pasted images, WAV and MP3 files become audio clips on a model with audio input, and everything else becomes an attachment, with the same checks and messages as the + menu.
 - Dropping works while a Task runs; the attachments then follow the [mid-run send mode](#steer-queue-or-interrupt).
-- In goal mode, dropped images are attached and files are refused with a notice.
+- In goal mode, dropped images and audio clips are attached and files are refused with a notice.
 
 Only the chat area attaches. Dropping a file on the sidebar, the top bar, another panel or a page without a composer does nothing, and the browser does not navigate away to the file. The Files panel is the other drop target, and it uploads into the Workspace instead; see [Files panel](/files). The Files panel can also add a file, a directory or a selected passage to your message as a chip.
 
@@ -102,7 +105,7 @@ Type `/` to open the slash menu. Press Enter or Tab to run the highlighted entry
 **Goal mode**, in the + menu or through `/goal`, turns your message into an objective. The harness then keeps running Tasks until the goal is complete, blocked or out of its **Token budget**, which you can set on the goal chip.
 
 - The agent needs the `goal` plugin.
-- The objective must be text. Images can come along, and file attachments are refused.
+- The objective must be text. Images and audio clips can come along, and file attachments are refused.
 - Goal mode cannot be turned on while a Task runs.
 
 See [Goal mode](/goal-mode).
@@ -435,7 +438,8 @@ On a Mac, ⌘ takes the place of Ctrl in Ctrl+S, Ctrl+F, Ctrl+Shift+F and in the
 
 | Item | Limit |
 | --- | --- |
-| Inline image | 20MB, separate from the attachment limits |
+| Image | 20MB each, counted toward the per-message total |
+| Audio clip | WAV or MP3, 20MB each, counted toward the per-message total; a recording stops at 10 minutes |
 | Attachments per message | 20 files |
 | Attachment size | 100MB per file and 120MB per message by default; set by an admin under [Upload limits](/settings#upload-limits) |
 | Shortcuts | 3 per user; name up to 40 characters, prompt up to 4000 |

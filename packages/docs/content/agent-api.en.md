@@ -135,7 +135,7 @@ All paths are relative to the Base URL. A path under it that matches no route is
 | GET | `/sessions/:sessionId` | `{session: {id, agent, status, provider, model_id, created_at, last_active_at}}`, `status` being `idle`, `running` or `compacting` |
 | GET | `/sessions/:sessionId/stream` | The conversation's records as they are written, across runs; see [The Session stream](/amsp#the-session-stream) |
 | GET | `/sessions/:sessionId/messages` | The history, whole or a window of Tasks; see [History](/amsp#history) |
-| GET | `/sessions/:sessionId/trace-image` | An image a history page references |
+| GET | `/sessions/:sessionId/trace-image` | An image a history read or a stream frame references |
 | GET | `/sessions/:sessionId/approvals` | `{approvals: [{tool_call, origin?}]}`, the calls waiting for an answer; `?wait=<1–60>` holds the answer until one waits. See [Approvals](/amsp#approvals) |
 | POST | `/sessions/:sessionId/tasks` | `{input}` → `202` `{session_id}`: a run that does not hold the connection |
 | POST | `/sessions/:sessionId/abort` | `202` when a run was interrupted, `204` when none was running |
@@ -154,11 +154,14 @@ interface RunRequest {
 }
 type InputItem =
   | { type: "text"; text: string }
-  | { type: "image_url"; image_url: string }; // a data: URL, or an http(s) URL
+  | { type: "image_url"; image_url: string } // a data: URL, or an http(s) URL
+  | { type: "inline_data"; data: string; mime_type: "audio/wav" | "audio/mpeg" }; // base64 audio
 ```
 
-- `input` must carry a non-empty text or an image.
-- An image is a `data:` URL of an image type, within the 20 MB inline-image cap and the server's attachment total, or an `http(s)` URL, which goes to the model as it is. Files are not accepted.
+- `input` must carry a non-empty text, an image or an audio clip.
+- An image is a `data:` URL of an image type, within the 20 MB per-image cap and the server's attachment total, or an `http(s)` URL, which goes to the model as it is. Files are not accepted.
+- An audio clip is WAV or MP3 in base64 (`audio/x-wav`, `audio/wave`, `audio/vnd.wave` and `audio/mp3` are accepted as aliases), within 20 MB and the same attachment total. It is saved to the conversation's scratchpad and named in the message text; a model whose audio input is off is still sent the input, with the clip as a file only. A `penguin-file:` value is refused with `400`.
+- The run's input is recorded as its texts, then its images, then its audio clips.
 - Without `session_id`, the run starts a new conversation, and its `session_meta`, the stream's first record, names it. With it, the run continues that conversation, which must be an API conversation of the same agent; any other id is `404` `session_not_found`.
 
 ### Run without holding the connection

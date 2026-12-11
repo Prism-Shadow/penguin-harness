@@ -14,6 +14,9 @@
  * - `AttachmentFile` is a file tile at the small image height: the glyph of the file's kind, its
  *   name — one line that gives way first, whole on hover — and under it the extension and, when
  *   the caller knows it, the size.
+ * - `AttachmentAudio` is a file tile that plays: the same box, a play / pause button where the
+ *   glyph sits, and the clip's length after the extension and size once the browser has read it.
+ *   One clip plays at a time on the page.
  *
  * Both tiles take the box radius, `rounded-md` like the composer's chips, and their border sits
  * on the box that clips. Never the control radius (`rounded-control`): a theme may draw controls
@@ -25,7 +28,7 @@
  * name truncates before it is pushed out. On an image it sits in the corner on a disc of the ink
  * colour, which keeps it visible on any picture.
  */
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { ICON_SIZE } from "../../../icon-scale";
 import { GlyphIcon } from "../../icons/glyph-icon/glyph-icon";
@@ -158,14 +161,27 @@ export function AttachmentImage({
   );
 }
 
+/** The extensions a browser plays in an `<audio>` element: the ones `AttachmentAudio` is for. */
+export const AUDIO_EXTENSIONS: readonly string[] = [
+  "wav",
+  "mp3",
+  "m4a",
+  "ogg",
+  "oga",
+  "webm",
+  "flac",
+  "aac",
+];
+
 /** What a file is, by its extension, as far as its glyph says. */
-type FileKind = "text" | "code" | "archive" | "image" | "other";
+type FileKind = "text" | "code" | "archive" | "image" | "audio" | "other";
 
 const KIND_GLYPH: Record<FileKind, string> = {
   text: ICONS.textLines,
   code: ICONS.angleBrackets,
   archive: ICONS.archive,
   image: ICONS.image,
+  audio: ICONS.speaker,
   other: ICONS.file,
 };
 
@@ -212,6 +228,7 @@ const KIND_OF_EXTENSION: Readonly<Record<string, FileKind>> = Object.fromEntries
   ...["png", "jpg", "jpeg", "gif", "webp", "svg", "bmp", "ico", "heic", "avif", "tif", "tiff"].map(
     (e) => [e, "image"],
   ),
+  ...AUDIO_EXTENSIONS.map((e) => [e, "audio"]),
 ]);
 
 /** A name's extension, lower-cased, or "" when it has none worth naming (`Makefile`, `.env`). */
@@ -245,6 +262,104 @@ export function AttachmentFile({ name, size, removeLabel, onRemove }: Attachment
         size={ICON_SIZE.sectionMark}
         className="shrink-0 text-fg-muted"
       />
+      <span className="flex min-w-0 flex-1 flex-col">
+        <span className="truncate text-xs font-medium text-fg">{name}</span>
+        {facts !== "" && <span className="truncate text-xs text-fg-subtle">{facts}</span>}
+      </span>
+      {removeLabel !== undefined && (
+        <button
+          type="button"
+          aria-label={removeLabel}
+          onClick={onRemove}
+          className="flex size-7 shrink-0 items-center justify-center rounded-md text-fg-subtle transition-colors duration-150 hover:text-fg"
+        >
+          <CloseIcon />
+        </button>
+      )}
+    </div>
+  );
+}
+
+/** The clip playing on this page, paused when another one starts. */
+let playingClip: HTMLAudioElement | null = null;
+
+/** `m:ss` of a duration in seconds. */
+function clipLength(seconds: number): string {
+  const whole = Math.max(0, Math.round(seconds));
+  return `${Math.floor(whole / 60)}:${String(whole % 60).padStart(2, "0")}`;
+}
+
+export interface AttachmentAudioProps extends AttachmentFileProps {
+  /** What the clip plays from: a data URL while staged, the scratchpad URL once sent. */
+  src: string;
+  /** The play and pause buttons' accessible names. */
+  playLabel: string;
+  pauseLabel: string;
+}
+
+export function AttachmentAudio({
+  name,
+  size,
+  src,
+  playLabel,
+  pauseLabel,
+  removeLabel,
+  onRemove,
+}: AttachmentAudioProps) {
+  const ref = useRef<HTMLAudioElement>(null);
+  const [playing, setPlaying] = useState(false);
+  const [length, setLength] = useState<string | null>(null);
+  useEffect(() => {
+    const audio = ref.current;
+    return () => {
+      if (playingClip === audio) playingClip = null;
+    };
+  }, []);
+  const ext = extensionOf(name);
+  const facts = [ext.toUpperCase(), size ?? "", length ?? ""]
+    .filter((part) => part !== "")
+    .join(" · ");
+  const toggle = () => {
+    const audio = ref.current;
+    if (!audio) return;
+    if (!audio.paused) {
+      audio.pause();
+      return;
+    }
+    if (playingClip && playingClip !== audio) playingClip.pause();
+    playingClip = audio;
+    void audio.play().catch(() => setPlaying(false));
+  };
+  return (
+    <div
+      data-slot="attachment"
+      className={`anim-pop flex h-14 w-56 max-w-full shrink-0 items-center gap-2 rounded-md border border-line bg-surface pl-2 ${removeLabel !== undefined ? "pr-1" : "pr-3"}`}
+    >
+      <audio
+        ref={ref}
+        src={src}
+        preload="metadata"
+        onLoadedMetadata={(e) => {
+          const d = e.currentTarget.duration;
+          if (Number.isFinite(d)) setLength(clipLength(d));
+        }}
+        onPlay={() => setPlaying(true)}
+        onPause={() => setPlaying(false)}
+        onEnded={() => setPlaying(false)}
+      />
+      <button
+        type="button"
+        aria-label={playing ? pauseLabel : playLabel}
+        data-tooltip={playing ? pauseLabel : playLabel}
+        onClick={toggle}
+        className="flex size-8 shrink-0 items-center justify-center rounded-md text-fg-muted transition-colors duration-150 hover:text-fg"
+      >
+        <GlyphIcon
+          d={playing ? ICONS.pause : ICONS.play}
+          size={ICON_SIZE.sectionMark}
+          {...(playing ? {} : { filled: true })}
+        />
+      </button>
       <span className="flex min-w-0 flex-1 flex-col">
         <span className="truncate text-xs font-medium text-fg">{name}</span>
         {facts !== "" && <span className="truncate text-xs text-fg-subtle">{facts}</span>}

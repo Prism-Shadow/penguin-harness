@@ -15,11 +15,11 @@
  * tools — the bytes never enter the conversation (see task-attachments.ts). Nothing downstream
  * therefore scales with the file's size, which is what makes a 100MB ceiling reasonable at all.
  *
- * An **inline image** is the opposite: it rides the conversation as a data URL, is written
- * verbatim into the Trace JSONL, and that file is read back whole — into a single JS string — on
- * every history page and every Session resume. A large inline image is not a slow request, it is
- * a Session that never recovers. So images keep their own much smaller ceiling
- * (INLINE_IMAGE_MAX_MB) and deliberately do NOT follow the attachment limit up.
+ * An **image** lands in the same scratchpad (core writes it there and the Trace records only a
+ * reference to the file), so its bytes spend the same per-message total as the files'. What it
+ * does not share is the per-file ceiling: a model is sent the picture itself, and providers
+ * refuse images far smaller than an attachment may be. So each image keeps its own much smaller
+ * ceiling (INLINE_IMAGE_MAX_MB) and deliberately does NOT follow the attachment limit up.
  *
  * ## The transport tax
  *
@@ -73,12 +73,12 @@ export const MAX_ATTACHMENT_MB = 200;
 export const MAX_ATTACHMENT_COUNT = 20;
 
 /**
- * Per-image ceiling for images that ride the conversation inline.
+ * Per-image ceiling for images sent with a message.
  *
  * Before this existed, images were bounded by nothing but the global body cap — the only reason a
  * 50MB paste failed was that the body cap happened to be 20MB. Raising that cap for attachments
- * would have silently handed images the new ceiling too, letting one paste write a 100MB+ record
- * into the Trace. 20MB is above what the old body cap effectively allowed (~15MB decoded), so no
+ * would have silently handed images the new ceiling too (back then an image was written into the
+ * Trace whole). 20MB is above what the old body cap effectively allowed (~15MB decoded), so no
  * paste that works today stops working; it is a bound where there was none, not a new restriction.
  *
  * Note this is the *transport* ceiling, not a promise the model will accept the image: providers
@@ -94,8 +94,8 @@ export function base64Length(bytes: number): number {
 
 /**
  * Slack added on top of the base64'd attachment budget when deriving the body cap: one full-size
- * inline image (images are capped individually but not in aggregate, so the body cap is what
- * bounds a request carrying several), plus 4MB for the message text and the JSON framing around
+ * image (images count toward the attachment total, but an http(s) image or a request's framing
+ * around them is not counted there), plus 4MB for the message text and the JSON framing around
  * all of it. Derived rather than hardcoded so that changing the image ceiling cannot leave the
  * body cap too small to carry one.
  *

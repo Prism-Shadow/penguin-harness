@@ -1146,9 +1146,10 @@ export class Agent {
       // checkpoint after it asks the disk again.
       readCompaction: this.compactionReader(rt.contextWindow, scratchpad),
       compactionToolGate: compactionToolGate(scratchpad),
-      // Where an input image lands when it becomes a path line (see SessionConfig.imagesDir).
+      // Where every input image lands, named by a path line (see SessionConfig.imagesDir).
       imagesDir: scratchpad,
       modelHasVision: context.modelEntry.vision !== false,
+      modelHasAudio: context.modelEntry.audio === true,
       modelSwitch: rt.modelSwitch,
       ...(context.maxTurns !== undefined ? { maxTurns: context.maxTurns } : {}),
       // Sandbox command policy, strict-tier like the rest of the context (though
@@ -1539,11 +1540,20 @@ export class Agent {
     // its group's, else MMSP's routing by id; see credentialsFor);
     // session_meta, Trace, usage, pricing, and catalog matching all use the (provider,
     // model_id) pair as the primary key.
+    const scratchpad = sessionScratchpadDir(
+      this.state.root,
+      this.state.projectId,
+      this.state.agentId,
+      sessionId,
+    );
     const buildLLM = (context: AssembledContext, tools: ToolDefinition[]): GenerativeModel => {
       const entry = context.modelEntry;
       return new GenerativeModel({
         modelId: entry.model_id,
         toolCallIds,
+        // Where the input images and audio this Session recorded by reference are read back from.
+        scratchpadDir: scratchpad,
+        audioInput: entry.audio === true,
         ...credentialsFor(entry),
         tools,
         systemPrompt: context.systemPrompt,
@@ -1605,6 +1615,7 @@ export class Agent {
       maxTurns: context.maxTurns ?? -1,
       compaction: context.compaction,
       modelHasVision: context.modelEntry.vision !== false,
+      modelHasAudio: context.modelEntry.audio === true,
       hooks: this.sessionHooks(subagentRunner, context.hookPackages, spec),
     });
     // A switch target's entry once the switch is under way (the opener, or the never-run

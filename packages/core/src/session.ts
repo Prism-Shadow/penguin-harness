@@ -40,6 +40,7 @@ import type {
 import type { ModelRef } from "./state/project-config.js";
 import { sameModelRef } from "./state/project-config.js";
 import { imagesToScratchpadPaths } from "./internal/session-support.js";
+import { audioToScratchpadPaths } from "./internal/audio-input.js";
 import { runStopHooks } from "./hooks/stop-hook.js";
 import type { HookSubagentSpawner, SessionHooks, StopHook } from "./hooks/stop-hook.js";
 import { runPreToolUseHooks } from "./hooks/tool-hook.js";
@@ -92,6 +93,8 @@ export interface SessionOpenedContext extends OpenedContext {
   hooks?: SessionHooks;
   /** Whether the opened context's model accepts image input (see SessionConfig.modelHasVision). Absent = as before. */
   modelHasVision?: boolean;
+  /** Whether the opened context's model accepts audio input (see SessionConfig.modelHasAudio). Absent = as before. */
+  modelHasAudio?: boolean;
 }
 
 /**
@@ -161,18 +164,26 @@ export interface SessionConfig {
   /** Session resume: the full historical messages of the current context (for rendering, including interrupted turns and their markers), for frontend display. */
   resumedHistory?: AmspRecord[];
   /**
-   * This Session's scratchpad directory: where an input image is saved when it becomes an
-   * `[attached image: <path>]` line instead of riding the request as an image. The model
-   * reads it back with read_file, and the Web turns the path into a
-   * thumbnail again. Always set — each input path decides on its own whether to use it.
+   * This Session's scratchpad directory: where every input image is saved, named in the user
+   * text by an `[attached image: <path>]` line. The model reads it back with read_file, a
+   * vision model's kept image record names it as `penguin-file:<name>`, and the Web turns the
+   * path into a thumbnail again.
    */
   imagesDir: string;
   /**
    * Whether the first context's model accepts image input (from ModelEntry.vision). Prompts and
-   * steering messages fold their images only while the running context's model has none — a
-   * context `openNextContext` opens brings its own answer (SessionOpenedContext.modelHasVision).
+   * steering messages always fold their images into the scratchpad; while the running context's
+   * model takes images the image records stay too, as references — a context `openNextContext`
+   * opens brings its own answer (SessionOpenedContext.modelHasVision).
    */
   modelHasVision: boolean;
+  /**
+   * Whether the first context's model accepts audio input (from ModelEntry.audio). Prompts and
+   * steering messages always fold their audio clips into the scratchpad; while the running
+   * context's model takes audio the audio records stay too, as references (PRFC-0041). Absent =
+   * no audio input.
+   */
+  modelHasAudio?: boolean;
   /**
    * The composition layer's half of an in-session model switch (see {@link Session.switchModel});
    * absent = the Session's model cannot be switched.
@@ -399,6 +410,8 @@ export class Session {
   private readonly imagesDir: string;
   /** Whether the running context's model views images itself (see SessionConfig.modelHasVision); follows each context `openNextContext` opens. */
   private modelHasVision: boolean;
+  /** Whether the running context's model hears audio itself (see SessionConfig.modelHasAudio); follows each context `openNextContext` opens. */
+  private modelHasAudio: boolean;
   private readonly modelSwitch: ModelSwitchSupport | undefined;
   /** The model a switch in flight opens the next context on: what the opener is told (see `switchModel`). */
   private switchTarget: ModelRef | undefined;
@@ -417,12 +430,18 @@ export class Session {
   private metaWritten = false;
   /**
    * The image fold, bound to this Session's scratchpad — Session is the layer that knows both
-   * the directory and the model's capability, so it binds the conversion once and each input
-   * path calls it under its own rule (see `modelHasVision`). The body reads `imagesDir` at call
-   * time, so field ordering in the constructor doesn't matter.
+   * the directory and the model's capability. Every input path runs it whatever the model: the
+   * picture always lands in the scratchpad with an `[attached image: …]` line, and a model that
+   * views images (`modelHasVision`, read at call time — it follows each context) keeps the image
+   * record too, as a `penguin-file:` reference rather than the bytes. The body reads its fields
+   * at call time, so field ordering in the constructor doesn't matter.
    */
-  private readonly foldImages = (messages: AmspRecord[]): Promise<AmspRecord[]> =>
-    imagesToScratchpadPaths(messages, this.imagesDir);
+  private readonly foldImages = async (messages: AmspRecord[]): Promise<AmspRecord[]> =>
+    audioToScratchpadPaths(
+      await imagesToScratchpadPaths(messages, this.imagesDir, this.modelHasVision),
+      this.imagesDir,
+      this.modelHasAudio,
+    );
   /** Title material (used by `generateTitle` as the default): the user input and model body text of the first Task that contains user text. */
   private titleUserText = "";
   private titleAssistantText = "";
@@ -456,6 +475,7 @@ export class Session {
 
     this.imagesDir = config.imagesDir;
     this.modelHasVision = config.modelHasVision;
+    this.modelHasAudio = config.modelHasAudio ?? false;
     this.modelSwitch = config.modelSwitch;
     if (config.hooks) this.adoptHooks(config.hooks);
     if (config.commandPolicy) this.commandPolicy = config.commandPolicy;
@@ -474,11 +494,12 @@ export class Session {
       ...(config.openNextContext
         ? {
             openNextContext: async (opts: OpenContextOptions): Promise<OpenedContext> => {
-              const { hooks, modelHasVision, ...opened } = await config.openNextContext!({
-                ...opts,
-                ...(this.switchTarget ? { modelRef: this.switchTarget } : {}),
-              });
-              this.adoptContext(opened.sessionMeta, modelHasVision, hooks);
+              const { hooks, modelHasVision, modelHasAudio, ...opened } =
+                await config.openNextContext!({
+                  ...opts,
+                  ...(this.switchTarget ? { modelRef: this.switchTarget } : {}),
+                });
+              this.adoptContext(opened.sessionMeta, { modelHasVision, modelHasAudio }, hooks);
               return opened;
             },
           }
@@ -492,10 +513,9 @@ export class Session {
       // it through the same converter `runTask` uses, failures included: a scratchpad that
       // can't be written to ends the run rather than dropping the attachment and carrying on.
       // The picture usually arrives BECAUSE the run is going the wrong way, so continuing
-      // without it spends the rest of the Task heading further that way. A model that takes
-      // images is answered `null` — the model can change with the context, so the question is
-      // asked each time.
-      foldInputImages: async (messages) => (this.modelHasVision ? null : this.foldImages(messages)),
+      // without it spends the rest of the Task heading further that way. Whether the images
+      // stay as references is read when the fold runs — the model can change with the context.
+      foldInputImages: (messages) => this.foldImages(messages),
       // Background completion notices: the engine pulls from the Session's queue at every
       // input-assembly boundary (see pendingNotices for the exactly-once contract). This is
       // the steering delivery path — the notice joins a Task that already exists — so the
@@ -767,8 +787,9 @@ export class Session {
     newMessages: AmspRecord[],
     opts?: RunOptions,
   ): AsyncGenerator<AmspRecord, RunCutoff | null> {
-    // Folded before Trace and title material, so the path lines are what gets recorded.
-    if (!this.modelHasVision) newMessages = await this.foldImages(newMessages);
+    // Folded before Trace and title material, so the path lines and the references are what
+    // gets recorded — never the bytes.
+    newMessages = await this.foldImages(newMessages);
     // A previously aborted bootstrap dropped these before the engine existed: they lead
     // this run's input (already folded by their own run), so the model finally sees them
     // and the engine's run-start write persists them.
@@ -1001,11 +1022,12 @@ export class Session {
    */
   private adoptContext(
     meta: AmspRecord | undefined,
-    modelHasVision: boolean | undefined,
+    inputs: { modelHasVision?: boolean | undefined; modelHasAudio?: boolean | undefined },
     hooks: SessionHooks | undefined,
   ): void {
     if (meta) this.meta = meta as SessionMetaMessage;
-    if (modelHasVision !== undefined) this.modelHasVision = modelHasVision;
+    if (inputs.modelHasVision !== undefined) this.modelHasVision = inputs.modelHasVision;
+    if (inputs.modelHasAudio !== undefined) this.modelHasAudio = inputs.modelHasAudio;
     if (hooks) this.adoptHooks(hooks);
   }
 
@@ -1069,9 +1091,9 @@ export class Session {
     if (!this.engine && !this.metaWritten) {
       // Never ran: no context to close and nothing recorded — the first context is simply
       // assembled again, on the target, and the first run writes that context's meta.
-      const { hooks, modelHasVision, ...first } =
+      const { hooks, modelHasVision, modelHasAudio, ...first } =
         await this.modelSwitch.reassembleInitialContext(target);
-      this.adoptContext(first.sessionMeta, modelHasVision, hooks);
+      this.adoptContext(first.sessionMeta, { modelHasVision, modelHasAudio }, hooks);
       if (first.compaction) this.engineDeps.compaction = first.compaction;
       if (first.maxTurns !== undefined) this.engineDeps.maxTurns = first.maxTurns;
       return "completed";

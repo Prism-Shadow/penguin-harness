@@ -1,9 +1,16 @@
 /**
  * The input of an Agent API run, as `POST …/runs` and `POST …/sessions/:id/tasks` take it:
- * `input` is a string, or text and `image_url` items, and becomes the run's user messages — texts
- * first, then images, as the composer submits them.
+ * `input` is a string, or text, `image_url` and audio `inline_data` items, and becomes the run's
+ * user messages — texts first, then images, then audio, as the composer submits them.
  */
-import { imageUrlMessage, userText } from "@prismshadow/penguin-core";
+import {
+  imageUrlMessage,
+  inlineData,
+  inputAudioMime,
+  INPUT_AUDIO_MAX_BYTES,
+  INPUT_AUDIO_MAX_MB,
+  userText,
+} from "@prismshadow/penguin-core";
 import type { AmspRecord } from "@prismshadow/penguin-core";
 import { badRequest } from "../http/validate.js";
 import {
@@ -31,7 +38,9 @@ function dataUrlBytes(url: string): number {
  */
 export function parseRunInput(input: unknown, totalImageBytes: number): AmspRecord[] {
   const empty = () =>
-    badRequest("input must be a non-empty string, or an array of text and image_url items.");
+    badRequest(
+      "input must be a non-empty string, or an array of text, image_url and audio inline_data items.",
+    );
   if (typeof input === "string") {
     if (input.trim() === "") throw empty();
     return [userText(input)];
@@ -39,6 +48,7 @@ export function parseRunInput(input: unknown, totalImageBytes: number): AmspReco
   if (!Array.isArray(input) || input.length === 0) throw empty();
   const texts: AmspRecord[] = [];
   const images: AmspRecord[] = [];
+  const audio: AmspRecord[] = [];
   let imageBytes = 0;
   input.forEach((item: unknown, i) => {
     if (item === null || typeof item !== "object" || Array.isArray(item)) {
@@ -79,15 +89,41 @@ export function parseRunInput(input: unknown, totalImageBytes: number): AmspReco
       images.push(imageUrlMessage(url));
       return;
     }
-    if (part.type === "file") {
-      throw badRequest(`input[${i}]: the Agent API takes no files; send text and image_url items.`);
+    if (part.type === "inline_data") {
+      // An audio clip (PRFC-0041): WAV or MP3, base64, within the per-clip ceiling. A model that
+      // hears no audio still gets it, as a file named on the text — the way an image reaches a
+      // model without vision.
+      const mime = typeof part.mime_type === "string" ? inputAudioMime(part.mime_type) : null;
+      if (mime === null) {
+        throw badRequest(`input[${i}].mime_type must be audio/wav or audio/mpeg.`);
+      }
+      const data = part.data;
+      if (typeof data !== "string" || data === "") {
+        throw badRequest(`input[${i}].data must be the clip's bytes in base64.`);
+      }
+      const bytes = dataUrlBytes(`,${data}`);
+      if (bytes > INPUT_AUDIO_MAX_BYTES) {
+        throw badRequest(`input[${i}].data exceeds the ${INPUT_AUDIO_MAX_MB}MB audio limit.`);
+      }
+      // A `penguin-file:` reference fails here too: only core's Session writes one.
+      if (!/^[A-Za-z0-9+/=\s]+$/.test(data)) {
+        throw badRequest(`input[${i}].data must be the clip's bytes in base64.`);
+      }
+      imageBytes += bytes;
+      audio.push(inlineData("user", data.replace(/\s+/g, ""), mime));
+      return;
     }
-    throw badRequest(`input[${i}].type must be text or image_url.`);
+    if (part.type === "file") {
+      throw badRequest(
+        `input[${i}]: the Agent API takes no files; send text, image_url and audio inline_data items.`,
+      );
+    }
+    throw badRequest(`input[${i}].type must be text, image_url or inline_data.`);
   });
   if (imageBytes > totalImageBytes) {
     throw badRequest(
-      `input's images exceed the ${Math.floor(totalImageBytes / (1024 * 1024))}MB per-message limit.`,
+      `input's images and audio exceed the ${Math.floor(totalImageBytes / (1024 * 1024))}MB per-message limit.`,
     );
   }
-  return [...texts, ...images];
+  return [...texts, ...images, ...audio];
 }

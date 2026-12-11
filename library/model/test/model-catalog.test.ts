@@ -717,6 +717,8 @@ describe("model-catalog", () => {
       // live, or which hour it was, when the Project was created or re-synced.
       expect(entry.pricing, entry.model_id).toEqual(cat.pricing);
       expect(entry.vision).toBe(cat.supportsVision ? undefined : false);
+      // Audio input is the other way round: absent = none, so only a row that hears it says so.
+      expect(entry.audio, entry.model_id).toBe(cat.supportsAudio ? true : undefined);
       // A value the group's table already carries is not repeated on the row: the row follows
       // the table, and a value stored on it is one the row really differs by.
       const group = table[entry.provider];

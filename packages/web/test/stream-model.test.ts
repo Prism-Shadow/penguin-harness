@@ -3607,6 +3607,12 @@ describe("overlap dedup (contract §7.2)", () => {
     const page = buildDedupIndex([pageImage, pageShot]);
     expect(isDuplicate(page, userImage)).toBe(true);
     expect(isDuplicate(page, shot)).toBe(true);
+    // A user image the Session recorded as a scratchpad reference is the same record too.
+    const recorded = at(
+      imageUrlMessage("penguin-file:upload-0a1b2c3d.png"),
+      "2026-07-05T00:00:00.000Z",
+    );
+    expect(isDuplicate(page, recorded)).toBe(true);
   });
 
   it("an image the history does not hold is never taken for one it does", () => {

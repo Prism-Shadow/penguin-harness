@@ -26,7 +26,7 @@ export const TAG_TONE = {
 } as const satisfies Record<string, ToneName>;
 
 export interface ModelTag {
-  key: "default" | "inUse" | "vision" | "visionModel" | "fastMode" | "free" | "discount";
+  key: "default" | "inUse" | "vision" | "audio" | "visionModel" | "fastMode" | "free" | "discount";
   label: string;
   /** Hover text, for a mark whose word needs a sentence behind it (a discount's terms). */
   title?: string;
@@ -45,6 +45,8 @@ export interface ModelTagFacts {
   isDefault: boolean;
   /** Accepts image input (the effective annotation: unset counts as supported). */
   vision: boolean;
+  /** Hears audio input (the `audio` annotation: unset counts as not supported, PRFC-0041). */
+  audio?: boolean;
   /**
    * The bindings this model is chosen for (text generation, speech recognition, web search …),
    * by name; absent or empty when none. Only the models page knows them: its In use mark names
@@ -83,6 +85,7 @@ export function modelTags(facts: ModelTagFacts): ModelTag[] {
     facts.isDefault && { key: "default", label: S.models.default, ...toneOf("status") },
     inUseTag(facts.inUse),
     facts.vision && { key: "vision", label: S.models.visionBadge, ...toneOf("capability") },
+    facts.audio && { key: "audio", label: S.models.audioBadge, ...toneOf("capability") },
     facts.isVisionModel && {
       key: "visionModel",
       label: S.models.visionModelBadge,

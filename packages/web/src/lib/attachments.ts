@@ -4,8 +4,9 @@
  * Two producers append these lines to a user message, both because the bytes cannot
  * travel in the conversation itself (see core's markers/attachment-lines.ts, which owns
  * the line format both sides share):
- *   - "[attached image: <path|URL>]" — core, when the session's model doesn't support
- *     images: the input images are written to the session scratchpad and read by path;
+ *   - "[attached image: <path|URL>]" — core, for every input image: it is written to the
+ *     session scratchpad and named by path (a model that views images also gets the image
+ *     record, as a `penguin-file:` reference to the same file);
  *   - "[attached file: <path>]" — the server, for the composer's file attachments, which
  *     land in the same scratchpad directory.
  *
@@ -26,6 +27,7 @@ import {
   matchAttachedFileLine,
   matchAttachedImageLine,
 } from "@prismshadow/amsp/markers";
+import { parseImageFileReference } from "@prismshadow/amsp/records";
 
 /**
  * The paperclip: the mark of an attached file wherever one is shown or added — the message
@@ -70,6 +72,21 @@ function resolveAttachment(value: string): string | null {
 }
 
 /**
+ * An image record's address as an `<img>` takes it: a scratchpad reference
+ * (`penguin-file:<name>`, what a Session records for an input image) becomes that Session's
+ * scratchpad endpoint, fetched from the machine the Session lives on; any other value is
+ * returned as it is.
+ */
+export function imageRecordSrc(sessionId: string, url: string): string {
+  const name = parseImageFileReference(url);
+  if (name === null) return url;
+  return apiUrl(
+    `/api/sessions/${encodeURIComponent(sessionId)}/scratchpad/${encodeURIComponent(name)}`,
+    machineForSession(sessionId),
+  );
+}
+
+/**
  * Splits attachment lines out of user text into "body text + image addresses + file paths";
  * returns the input unchanged if there are no attachment lines at all (the trailing-blank-line
  * cleanup below must not touch an ordinary message).
@@ -103,6 +120,15 @@ export function splitAttachments(text: string): ParsedAttachments {
   }
   // Attachment lines are appended as a block at the end; clean up extra trailing blank lines after removal.
   return { text: kept.join("\n").replace(/\n+$/, ""), images, files };
+}
+
+/**
+ * Where an attached file's bytes are served (its Session's scratchpad endpoint, on the machine
+ * the Session lives on), or null for a path outside a Session scratchpad. The transcript's
+ * audio tiles play from it (PRFC-0041).
+ */
+export function attachmentFileUrl(filePath: string): string | null {
+  return SCRATCHPAD_PATH.test(filePath) ? resolveAttachment(filePath) : null;
 }
 
 /** Display name of an attached file: the last path segment (both separators, since the path comes from the server's filesystem). */

@@ -281,6 +281,8 @@ export interface RecallableFile {
 export interface RecallStore {
   text: string;
   images: string[];
+  /** The audio clips as submitted (WAV / MP3 data URLs, PRFC-0041); absent = none. */
+  audio?: string[];
   files: RecallableFile[];
 }
 

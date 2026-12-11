@@ -471,6 +471,13 @@ export interface RowState {
    * custom models are editable here.
    */
   vision: boolean;
+  /**
+   * Whether the model takes audio input (PRFC-0041): the row's `audio` annotation, absent meaning
+   * not supported (a new Project writes `true` where the catalog says a preset hears audio);
+   * editable on every model, preset ones included. Not `audio`: that name is the audio price set
+   * a row's modality prices carry.
+   */
+  audioInput: boolean;
   /** Environment variable name used as fallback when api_key is empty (given by the server based on catalog/protocol). */
   envKey?: string;
   /** Masked preview of the env-fallback value (only for a keyless row with no base URL anywhere; the plaintext never leaves the server). */
@@ -728,6 +735,7 @@ export function toRow(m: ModelsResponse["models"][number]): RowState {
     original: { provider: m.provider, modelId: m.modelId },
     ...(m.chatEligible === false ? { chatEligible: false } : {}),
     vision: m.vision !== false,
+    audioInput: m.audio === true,
     contextWindow: m.contextWindow !== undefined ? String(m.contextWindow) : "",
     maxTokens: m.maxTokens !== undefined ? String(m.maxTokens) : "",
     fastMode: m.fastMode === true,
@@ -812,22 +820,21 @@ export function fastModeState(
 }
 
 /**
- * Layout of the dialog's capability row, which carries the vision-support and fast-mode
- * switches side by side in the two-up grid.
+ * Layout of the dialog's capability row, which carries the vision-support, audio-input and
+ * fast-mode switches in the two-up grid.
  *
- * Neither switch is guaranteed to be there: vision is read-only catalog metadata on preset
- * models (no switch at all), and fast mode is withheld wherever the routed client rejects the
- * parameter (see fastModeState). So the pair is a coincidence, not an invariant, and the row
- * degrades in both directions — with neither switch it must not be rendered at all (an empty
- * grid still draws the parent's `space-y` gap), and with exactly one the lone switch spans
- * both columns rather than sitting in a half-width cell next to dead space.
+ * Not every switch is there: vision is read-only catalog metadata on preset models (no switch
+ * at all), and fast mode is withheld wherever the routed client rejects the parameter (see
+ * fastModeState). So the row degrades — with no switch it must not be rendered at all (an empty
+ * grid still draws the parent's `space-y` gap), and with an odd count the last switch (`wide`)
+ * spans both columns rather than sitting in a half-width cell next to dead space.
  */
-export function capabilityRow(present: { vision: boolean; fastMode: boolean }): {
+export function capabilityRow(present: { vision: boolean; audio: boolean; fastMode: boolean }): {
   show: boolean;
-  cellClass: string | undefined;
+  wide: "vision" | "audio" | "fastMode" | null;
 } {
-  const both = present.vision && present.fastMode;
-  return { show: present.vision || present.fastMode, cellClass: both ? undefined : "col-span-2" };
+  const shown = (["vision", "audio", "fastMode"] as const).filter((name) => present[name]);
+  return { show: shown.length > 0, wide: shown.length % 2 === 1 ? shown.at(-1)! : null };
 }
 
 /**
@@ -907,6 +914,8 @@ export function rowToEntry(row: RowState, group?: ProviderConnectionDto): ModelU
   if (clientType) entry.clientType = clientType;
   // Supported by default: submit false only when explicitly marked "unsupported" (preset vision models and checked custom models aren't persisted).
   if (!row.vision) entry.vision = false;
+  // Not supported by default: submitted only when switched on (the server never persists false).
+  if (row.audioInput) entry.audio = true;
   // Output cap ("" = inherit the Agent setting): submitted only when filled; omitting clears the stored annotation.
   const mt = Number(row.maxTokens.trim());
   if (row.maxTokens.trim() && Number.isFinite(mt) && mt > 0) entry.maxTokens = mt;
@@ -2817,6 +2826,7 @@ export function ModelCard({
     ...(inUse !== undefined ? { inUse } : {}),
     // A tool model's image input is no chat capability: no "vision" tag on it.
     vision: row.vision && row.chatEligible !== false,
+    audio: row.audioInput && row.chatEligible !== false,
     isVisionModel,
     fastMode: row.fastMode,
     free: isFreeModel(row),
@@ -3137,6 +3147,7 @@ function ModelDialog({
       // A new custom model claims no vision support until it is detected or switched on by
       // hand (per maintainer). A model added to a gateway or vLLM keeps the optimistic default.
       vision: !isCustomLikeGroup(addProvider),
+      audioInput: false,
       contextWindow: "",
       maxTokens: "",
       fastMode: false,
@@ -3216,10 +3227,13 @@ function ModelDialog({
   // Vision support and fast mode share one row; either can be missing, so the row's own
   // presence and the cell width follow from which switches are actually there (capabilityRow).
   const showVision = !preset;
-  const { show: showCapabilityRow, cellClass: toggleCellClass } = capabilityRow({
+  const { show: showCapabilityRow, wide: wideSwitch } = capabilityRow({
     vision: showVision,
+    audio: true,
     fastMode: showFastMode,
   });
+  const cellClass = (name: "vision" | "audio" | "fastMode") =>
+    wideSwitch === name ? "col-span-2" : undefined;
 
   const set = (patch: Partial<RowState>) => draft.patch(patch);
 
@@ -4223,10 +4237,10 @@ function ModelDialog({
         )}
       </div>
     ),
-    // Capability switches — vision support and fast mode side by side on one row, reusing the
-    // dialog's two-up grid. `items-start` keeps both cells top-aligned when only one of them
-    // grows a muted hint line. Each switch is optional, so the row itself is conditional and a
-    // lone switch takes the whole width (toggleCellClass).
+    // Capability switches — vision support, audio input and fast mode in the dialog's two-up
+    // grid. `items-start` keeps the cells top-aligned when only one of them grows a muted hint
+    // line. Vision and fast mode are optional, so an odd last switch takes the whole width
+    // (capabilityRow's `wide`).
     capabilities: showCapabilityRow && (
       <div className="grid grid-cols-2 items-start gap-2">
         {/* Vision capability: for preset models it's flagged by the built-in catalog
@@ -4234,7 +4248,7 @@ function ModelDialog({
             switch sitting inline right next to the label. Only the OFF state shows one small
             muted line: images are then read via the configured vision proxy model. */}
         {showVision && (
-          <div className={toggleCellClass}>
+          <div className={cellClass("vision")}>
             {/* Detect sits inline after the switch, next to the setting it fills in. Always
                 clickable, single-flight, toast-only, like protocol detection; it just costs a
                 real (tiny) completion, so it never runs on its own. `flex-wrap` lets the
@@ -4275,13 +4289,38 @@ function ModelDialog({
           </div>
         )}
 
+        {/* Audio input (PRFC-0041): whether the composer sends WAV / MP3 to this model as audio
+            it hears. Off by default; a preset that hears audio starts on (the catalog seeds it),
+            and every row can switch it, since an older Project never had it seeded. The OFF
+            state's one muted line says where audio goes instead. */}
+        <div className={cellClass("audio")}>
+          <label
+            className={`inline-flex items-center gap-2 ${canEdit ? "" : "cursor-not-allowed"}`}
+            data-tooltip={S.models.audioInputHint}
+            data-tooltip-extra
+          >
+            <span className="text-xs font-semibold text-gray-600 dark:text-gray-400">
+              {S.models.audioInput}
+            </span>
+            <Switch
+              checked={form.audioInput}
+              disabled={!canEdit}
+              onChange={(audioInput) => set({ audioInput })}
+              aria-label={S.models.audioInput}
+            />
+          </label>
+          {!form.audioInput && (
+            <p className="mt-1 text-xs text-gray-400 dark:text-gray-500">{S.models.audioOffHint}</p>
+          )}
+        </div>
+
         {/* Fast mode: per-model opt-in to the provider's faster serving tier (premium
             pricing). Offered only where MMSP's routed client actually puts the parameter on
             the wire (fastModeProtocol). The one small muted line appears in the non-default
             (ON) state, and the label's hover title reveals it before toggling. Enabling is
             confirmed (premium billing), disabling is immediate. */}
         {showFastMode && (
-          <div className={toggleCellClass}>
+          <div className={cellClass("fastMode")}>
             <label
               className={`inline-flex items-center gap-2 ${canEdit ? "" : "cursor-not-allowed"}`}
               data-tooltip={S.models.fastModeHint}
