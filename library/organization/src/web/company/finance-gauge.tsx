@@ -1,27 +1,18 @@
 /**
- * The finance page's two spend-against-budget pictures. Both ink themselves in the budget tone
- * — success below 80%, attention from 80%, danger from 100% — and both leave the amounts to
- * the text beside them, carrying the full statement in the accessible name and the tooltip.
+ * The finance page's two spend-against-budget pictures. Both take the budget's tone — quiet below
+ * 80%, warning from 80%, destructive from 100% — and both leave the amounts to the text beside
+ * them, carrying the full statement in the accessible name and the tooltip.
  *
- * `FinanceGauge` is the KPI row's ring (the package's `Ring`): one arc from 12 o'clock, filled to
- * the ratio and capped at a full circle when spend is over the budget; without a budget the track
- * stands alone. `SpendMeter` is the spend tree's bar, which carries its own percent.
+ * `FinanceGauge` is the KPI row's ring (shared.tsx's RingMeter: the kit has no radial meter): one
+ * arc from 12 o'clock, filled to the ratio and capped at a full circle when spend is over the
+ * budget; without a budget the track stands alone. `SpendMeter` is the spend tree's bar, which
+ * carries its own percent.
  */
-import { Ring, type ToneName } from "@prismshadow/penguin-ui";
+import { cn } from "@prismshadow/penguin-kit";
+import { formatPercent } from "@prismshadow/penguin-web/internal";
 
-import { formatPercent, toneDot, toneInk, type Tone } from "@prismshadow/penguin-web/internal";
-
-import { budgetTone } from "./finance-tree";
-
-/** The budget tones in the ring's words (a gauge without a budget draws no arc to ink). */
-const RING_TONE: Record<Tone, ToneName> = {
-  busy: "success",
-  success: "success",
-  attention: "attention",
-  danger: "danger",
-  link: "info",
-  muted: "neutral",
-};
+import { budgetTone, type BudgetTone } from "./finance-tree";
+import { BUDGET_FILL, BUDGET_INK, Hint, RingMeter } from "./shared";
 
 export function FinanceGauge({
   ratio,
@@ -34,17 +25,7 @@ export function FinanceGauge({
   label: string;
   size?: number;
 }) {
-  const fraction = ratio === undefined ? 0 : Math.min(1, Math.max(0, ratio));
-  return (
-    <Ring
-      segments={fraction > 0 ? [{ value: fraction }] : []}
-      max={1}
-      size={size}
-      width={Math.max(3, Math.round(size * 0.11))}
-      tone={RING_TONE[budgetTone(ratio)]}
-      label={label}
-    />
-  );
+  return <RingMeter ratio={ratio} tone={budgetTone(ratio)} size={size} label={label} />;
 }
 
 /**
@@ -55,15 +36,19 @@ export function FinanceGauge({
  */
 const PERCENT_INSIDE_MIN = 50;
 
+/** The percent's ink while it sits on a fill: each fill's own foreground token. */
+const ON_FILL: Record<BudgetTone, string> = {
+  muted: "text-foreground",
+  success: "text-primary-foreground",
+  attention: "text-warning-foreground",
+  danger: "text-destructive-foreground",
+};
+
 /**
  * Spend against a budget as a bar with its percent drawn on it: the percent rides inside the
- * fill once the fill is wide enough to hold it, and just past the fill's end on the track when
- * it is not, so the number is never printed on a colour it cannot be read against. Inside, the
- * ink is a fixed near-black rather than white: the fills are one value across both themes
- * (lib/tone.ts explains why the dots are), and white on amber-500 measures 2.1 : 1, while
- * gray-900 on emerald-500, amber-500 and red-500 measures 6.7, 8.1 and 4.6 : 1 in light and
- * higher in dark, where gray-900 is darker still. Without a budget there is no percent to draw
- * and the track stands empty.
+ * fill once the fill is wide enough to hold it, in the fill's own foreground, and just past the
+ * fill's end on the track when it is not, so the number is never printed on a colour it cannot
+ * be read against. Without a budget there is no percent to draw and the track stands empty.
  */
 export function SpendMeter({
   ratio,
@@ -78,31 +63,33 @@ export function SpendMeter({
   const width = ratio === undefined ? 0 : Math.min(100, Math.max(0, ratio * 100));
   const inside = width >= PERCENT_INSIDE_MIN;
   return (
-    <span
-      role="progressbar"
-      aria-label={label}
-      aria-valuemin={0}
-      aria-valuemax={100}
-      aria-valuenow={Math.round(width)}
-      data-tooltip={label}
-      className="relative block h-4 w-full overflow-hidden rounded-full bg-gray-100 dark:bg-gray-800"
-    >
+    <Hint label={label}>
       <span
-        aria-hidden
-        className={`absolute inset-y-0 left-0 rounded-full ${toneDot[tone]}`}
-        style={{ width: `${width}%` }}
-      />
-      {ratio !== undefined && (
+        role="progressbar"
+        aria-label={label}
+        aria-valuemin={0}
+        aria-valuemax={100}
+        aria-valuenow={Math.round(width)}
+        className="relative block h-4 w-full overflow-hidden rounded-full bg-muted"
+      >
         <span
           aria-hidden
-          className={`absolute inset-y-0 flex items-center text-xs font-medium tabular-nums ${
-            inside ? "pr-1.5 text-gray-900" : `pl-1.5 ${toneInk[tone]}`
-          }`}
-          style={inside ? { right: `${100 - width}%` } : { left: `${width}%` }}
-        >
-          {formatPercent(ratio)}
-        </span>
-      )}
-    </span>
+          className={cn("absolute inset-y-0 left-0 rounded-full", BUDGET_FILL[tone])}
+          style={{ width: `${width}%` }}
+        />
+        {ratio !== undefined && (
+          <span
+            aria-hidden
+            className={cn(
+              "absolute inset-y-0 flex items-center text-xs font-medium tabular-nums",
+              inside ? cn("pr-1.5", ON_FILL[tone]) : cn("pl-1.5", BUDGET_INK[tone]),
+            )}
+            style={inside ? { right: `${100 - width}%` } : { left: `${width}%` }}
+          >
+            {formatPercent(ratio)}
+          </span>
+        )}
+      </span>
+    </Hint>
   );
 }

@@ -26,7 +26,7 @@
  *   nothing is written and the dialog stays; confirmed, the picture is removed.
  */
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { createElement as h, Fragment, type ReactElement } from "react";
+import { act, createElement as h, Fragment, type ReactElement } from "react";
 
 import { MemoryRouter } from "react-router";
 import { hasUnsaved } from "@prismshadow/penguin-ui";
@@ -157,16 +157,24 @@ describe("the organization settings dialog", () => {
     expect(button(en.common.save).disabled).toBe(true);
   });
 
+  /** Esc as a keyboard sends it: from the focused field, which is where the kit dialog hears it. */
+  async function escapeFrom(target: Element) {
+    await act(async () => {
+      target.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    });
+    await waitFor(() => true);
+  }
+
   it("asks before Esc drops the typing, and closes an untouched dialog at once", async () => {
     const { onClose } = await openSettings();
     await type(field(en.company.mission), "Ship the docs and the site");
-    await pressEscape();
+    await escapeFrom(field(en.company.mission));
     expect(promptOpen()).toBe(true);
     await click(button(en.common.keepEditing));
     expect(field(en.company.mission).value).toBe("Ship the docs and the site");
 
     await type(field(en.company.mission), "Ship the docs");
-    await pressEscape();
+    await escapeFrom(field(en.company.mission));
     expect(promptOpen()).toBe(false);
     expect(onClose).toHaveBeenCalledTimes(1);
   });
