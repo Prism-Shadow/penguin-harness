@@ -194,6 +194,8 @@ pnpm dev                     # 服务端 + Web 一起启动
 
 [Apache-2.0](LICENSE) © 2026 Prism Shadow
 
+标志文件与使用规范见[品牌素材](media-kit/README.zh.md)。
+
 ## 维护团队
 
 **组织**：PrismShadow AI、清和乐章
