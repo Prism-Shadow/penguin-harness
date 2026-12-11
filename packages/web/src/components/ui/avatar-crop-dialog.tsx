@@ -6,6 +6,9 @@
  * exactly what is stored (lib/avatar-image.ts draws that same rectangle), so there is no
  * preview beside it to disagree with.
  *
+ * Composition: `Dialog` > `DialogHeader` (the title, and how to crop as its description) > the
+ * frame (a drag-and-wheel surface the kit has no part for) and the zoom `Slider` > `DialogFooter`.
+ *
  * One dialog for every avatar the product has — a person's own, an employee's and an Agent's
  * own — since all are stored by the same rule. It owns nothing but the choice: the picker
  * (avatar-picker.tsx) decodes the file, and gets the crop back to encode and send.
@@ -22,6 +25,7 @@ import {
   Button,
   Dialog,
   DialogContent,
+  DialogDescription,
   DialogFooter,
   DialogHeader,
   DialogTitle,
@@ -92,6 +96,7 @@ export function AvatarCropDialog({
       <DialogContent className="sm:max-w-sm">
         <DialogHeader>
           <DialogTitle>{S.profile.cropAvatar}</DialogTitle>
+          <DialogDescription>{S.profile.cropAvatarHint}</DialogDescription>
         </DialogHeader>
         <div className="flex flex-col items-center gap-3">
           <div
@@ -132,7 +137,6 @@ export function AvatarCropDialog({
               move({ ...crop, zoom: Array.isArray(value) ? (value[0] ?? crop.zoom) : value })
             }
           />
-          <p className="text-xs text-muted-foreground">{S.profile.cropAvatarHint}</p>
         </div>
         <DialogFooter>
           <Button variant="outline" onClick={onCancel} disabled={busy}>
