@@ -179,7 +179,12 @@ describe("the terminal panel", () => {
     const fake = stubFetch(answer);
     await conversationWith([{ id: "a", seq: 1 }]);
     const { close } = await renderPanel();
-    await click(button(`${S.terminal.killShell}: 1: sh-a`));
+    // The kit DockTab's × (pointer-only; the keyboard's Delete takes the same path).
+    await click(
+      document.querySelector<HTMLButtonElement>(
+        '[data-slot="dock-tab"]:has([data-tab-id="a"]) [data-slot="dock-tab-close"]',
+      )!,
+    );
     expect(writes(fake)).toEqual([]);
     await click(button(S.terminal.killShell));
     await waitFor(() => tabs().length === 0);

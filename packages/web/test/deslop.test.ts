@@ -124,7 +124,6 @@ const TOKENS_ONLY: readonly string[] = [
   "library/terminal/src/web/terminal-kill-dialog.tsx",
   "library/terminal/src/web/terminal-page.tsx",
   "library/terminal/src/web/terminal-panel.tsx",
-  "library/terminal/src/web/terminal-tabs.tsx",
   "library/workspace/src/web/workspace-finder.tsx",
   "library/workspace/src/web/workspace-finder-model.ts",
   "library/workspace/src/web/workspace-select.tsx",
