@@ -407,6 +407,11 @@ export function PagedDialog<K extends string>({
       <DialogContent
         ref={contentRef}
         data-slot="paged-dialog"
+        // Opening on a page starts the keyboard on that page's rail entry, not on the first
+        // control inside the page.
+        initialFocus={() =>
+          railRef.current?.querySelector<HTMLElement>('[aria-current="page"]') ?? true
+        }
         className="flex h-[calc(100svh-2rem)] flex-col gap-0 overflow-hidden p-0 [--scroll-hint-gap:0px] [--scroll-hint-pad:0px] sm:h-[min(40rem,calc(100svh-2rem))] sm:max-w-4xl md:flex-row"
       >
         <DialogTitle className="sr-only">{title}</DialogTitle>
