@@ -4,7 +4,7 @@
  * typed input, and an install in flight holds the dialog open. Examples only fill the source;
  * the folded prompt becomes a new chat draft when requested.
  */
-import { useId, useState, type ChangeEvent, type ReactNode } from "react";
+import { useId, useState, type ReactNode } from "react";
 
 import type { PluginInstallOutcome } from "@prismshadow/penguin-library-machine/contract";
 import {
@@ -25,19 +25,17 @@ import {
   FieldDescription,
   FieldError,
   FieldLabel,
+  FileUpload,
+  FileUploadDropzone,
+  InfoPopover,
   Input,
-  Popover,
-  PopoverContent,
-  PopoverTrigger,
   Spinner,
   Tabs,
   TabsContent,
   TabsList,
   TabsTrigger,
-  buttonVariants,
-  cn,
 } from "@prismshadow/penguin-kit";
-import { CircleHelpIcon, UploadIcon } from "lucide-react";
+import { UploadIcon } from "lucide-react";
 import {
   FailureText,
   discardUnsaved,
@@ -58,33 +56,6 @@ import {
   readReplaceQuestion,
   type ReplaceQuestion,
 } from "./plugin-import-prompt";
-
-/**
- * The circled "?" beside a title: hovering opens the note, a click pins it. `label` names what it
- * explains ("More info: <label>").
- */
-function InfoNote({ label, children }: { label: string; children: ReactNode }) {
-  return (
-    // p4: InfoPopover
-    <Popover>
-      <PopoverTrigger
-        openOnHover
-        delay={150}
-        render={
-          <Button
-            variant="ghost"
-            size="icon-xs"
-            aria-label={S.common.moreInfoAbout(label)}
-            className="size-4 shrink-0 rounded-full text-muted-foreground hover:text-foreground"
-          />
-        }
-      >
-        <CircleHelpIcon className="size-3.5" />
-      </PopoverTrigger>
-      <PopoverContent className="w-auto max-w-80 text-xs">{children}</PopoverContent>
-    </Popover>
-  );
-}
 
 /** The import dialog's typed fields: what its close asks about, and what an install in flight holds. */
 const PLUGIN_IMPORT_SCOPE = "plugin-import";
@@ -264,9 +235,7 @@ export function ImportPluginTabs({
     }
   };
 
-  const onPickFile = (e: ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    e.target.value = "";
+  const onPickFile = (file: File | undefined) => {
     if (!file) return;
     setUploadError(null);
     const fallbackName = file.name.replace(/\.zip$/i, "");
@@ -306,9 +275,9 @@ export function ImportPluginTabs({
         <Field data-invalid={error !== null || undefined}>
           <div className="flex items-center gap-1">
             <FieldLabel htmlFor={`${fieldId}-${from}`}>{label}</FieldLabel>
-            <InfoNote label={label}>
+            <InfoPopover subject={label}>
               {npm ? S.plugins.importNpmWhy : S.plugins.importLinkWhy}
-            </InfoNote>
+            </InfoPopover>
           </div>
           <div className="flex flex-wrap items-start gap-2">
             <div className="min-w-48 flex-1">
@@ -355,34 +324,32 @@ export function ImportPluginTabs({
           <FieldDescription>{S.plugins.importCost}</FieldDescription>
           <FieldDescription>{S.plugins.importScriptsRun}</FieldDescription>
         </Field>
-        {directError !== null && <p className="mt-2 text-xs text-destructive">{directError}</p>}
+        {directError !== null && <FieldError className="mt-2">{directError}</FieldError>}
       </>
     );
   };
 
   const zipPanel = (
-    <>
-      <p className="text-xs text-muted-foreground">{S.plugins.importUploadDesc}</p>
-      <label
-        className={cn(
-          buttonVariants({ variant: "outline" }),
-          "mt-2.5 cursor-pointer focus-within:ring-2 focus-within:ring-ring",
-          uploading && "pointer-events-none opacity-60",
-        )}
+    <Field data-invalid={uploadError !== null || undefined}>
+      <FileUpload
+        accept=".zip"
+        value={[]}
+        disabled={uploading}
+        onValueChange={(files) => onPickFile(files[0])}
+        onFileReject={() => setUploadError(S.plugins.importZipOnly)}
       >
-        <input
-          type="file"
-          accept=".zip"
-          className="sr-only"
-          disabled={uploading}
-          onChange={onPickFile}
-        />
-        {uploading ? <Spinner /> : <UploadIcon />}
-        {uploading ? S.plugins.installing : S.plugins.importUploadAction}
-      </label>
-      <p className="mt-1.5 text-xs text-muted-foreground">{S.plugins.importScriptsRun}</p>
-      {uploadError !== null && <p className="mt-1.5 text-xs text-destructive">{uploadError}</p>}
-    </>
+        <FileUploadDropzone aria-label={S.plugins.importUploadAction} className="gap-2 py-8">
+          {uploading ? <Spinner className="size-5" /> : <UploadIcon className="size-5" />}
+          <span className="text-sm font-medium">
+            {uploading ? S.plugins.installing : S.plugins.importUploadAction}
+          </span>
+          <span className="text-xs text-muted-foreground">{S.plugins.importUploadDrop}</span>
+        </FileUploadDropzone>
+      </FileUpload>
+      <FieldDescription>{S.plugins.importUploadDesc}</FieldDescription>
+      <FieldDescription>{S.plugins.importScriptsRun}</FieldDescription>
+      {uploadError !== null && <FieldError>{uploadError}</FieldError>}
+    </Field>
   );
 
   const agentPanel = (
@@ -391,7 +358,9 @@ export function ImportPluginTabs({
         <Field>
           <div className="flex items-center gap-1">
             <FieldLabel htmlFor={`${fieldId}-source`}>{S.plugins.importSourceLabel}</FieldLabel>
-            <InfoNote label={S.plugins.importSourceLabel}>{S.plugins.importAgentWhy}</InfoNote>
+            <InfoPopover subject={S.plugins.importSourceLabel}>
+              {S.plugins.importAgentWhy}
+            </InfoPopover>
           </div>
           <Input
             id={`${fieldId}-source`}
@@ -426,10 +395,10 @@ export function ImportPluginTabs({
     <div className="space-y-4">
       <h3 className="flex items-center gap-1 text-sm font-medium">
         {S.plugins.importDestination}
-        <InfoNote label={S.plugins.importDestination}>
+        <InfoPopover subject={S.plugins.importDestination}>
           <p>{S.plugins.importServerWide}</p>
           <p className="mt-2">{S.plugins.importMcpNote}</p>
-        </InfoNote>
+        </InfoPopover>
       </h3>
       <Tabs
         value={tab}

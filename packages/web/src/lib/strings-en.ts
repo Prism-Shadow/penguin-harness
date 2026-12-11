@@ -3723,6 +3723,10 @@ export const en: Strings = {
     importUploadDesc:
       "package.json at the zip root or in one top-level folder; exclude node_modules.",
     importUploadAction: "Choose a zip file",
+    /** A dropped file that is not a zip. */
+    importZipOnly: "Only a .zip file can be imported.",
+    /** The drop target's line under its action. */
+    importUploadDrop: "or drop it here",
     importExamples: [
       {
         key: "browser-automation",
