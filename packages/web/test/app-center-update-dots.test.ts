@@ -10,7 +10,8 @@
  * dismissed, and a folder holding the Plugins tile:
  * - the App Center's entry, in the column and on the rail, wears one dot whose hint names both
  *   trails; the Cost Center tile and the folder each carry their own trail's sentence and dot, the
- *   Plugins tile inside the folder its own, and the Models tile, with nothing waiting, neither;
+ *   Plugins tile inside the folder its own, and the Models tile, with nothing waiting, neither —
+ *   a tile's hint is that sentence alone, never its title again;
  * - when the errors are marked read on the Cost Center, the entry names only the plugin's trail,
  *   and back in the App Center the Cost Center tile has no dot while the folder keeps its own.
  */
@@ -148,19 +149,15 @@ it("carries the system apps' trails on the App Center's entry and their tiles, a
   // Each tile its own trail; the folder the trails of the apps inside it.
   await waitFor(() => tile(USAGE) !== null && folder() !== null, 40);
   const costCenter = en.appCenter.systemTileName("Cost Center");
-  expect(tile(USAGE).dataset["tooltip"]).toBe(en.todo.joined([costCenter, error]));
+  expect(tile(USAGE).dataset["tooltip"]).toBe(error);
   expect(tile(USAGE).getAttribute("aria-label")).toBe(en.todo.joined([costCenter, error]));
   expect(dotted(tile(USAGE))).toBe(true);
-  expect(folder().dataset["tooltip"]).toBe(
-    en.todo.joined([en.appCenter.folderTip("Tools", 2, 0), plugin]),
-  );
+  expect(folder().dataset["tooltip"]).toBe(plugin);
   expect(dotted(folder())).toBe(true);
-  expect(tile(MODELS).dataset["tooltip"]).toBe(en.appCenter.systemTileName("Models"));
+  expect(tile(MODELS).hasAttribute("data-tooltip")).toBe(false);
   expect(dotted(tile(MODELS))).toBe(false);
   await click(folder());
-  expect(tile(PLUGINS).dataset["tooltip"]).toBe(
-    en.todo.joined([en.appCenter.systemTileName("Plugins"), plugin]),
-  );
+  expect(tile(PLUGINS).dataset["tooltip"]).toBe(plugin);
   expect(dotted(tile(PLUGINS))).toBe(true);
   await pressEscape();
 
@@ -175,7 +172,8 @@ it("carries the system apps' trails on the App Center's entry and their tiles, a
   );
   await click(appCenterEntry("Sidebar"));
   await waitFor(() => tile(USAGE) !== null, 40);
-  expect(tile(USAGE).dataset["tooltip"]).toBe(costCenter);
+  expect(tile(USAGE).hasAttribute("data-tooltip")).toBe(false);
+  expect(tile(USAGE).getAttribute("aria-label")).toBe(costCenter);
   expect(dotted(tile(USAGE))).toBe(false);
   expect(dotted(folder())).toBe(true);
 });

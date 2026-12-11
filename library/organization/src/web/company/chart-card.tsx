@@ -191,7 +191,8 @@ export function ChartCard({
         data-tooltip={
           flag !== undefined ? `${employee.name} · ${flag}` : `${employee.name} · ${employee.title}`
         }
-        data-tooltip-extra={flag !== undefined}
+        // A deleted Agent's flag is already written on the card's third line: not marked then.
+        data-tooltip-extra={flag !== undefined && !missing}
         className={`absolute inset-0 flex flex-col rounded-lg border bg-white px-3 py-2.5 shadow-sm dark:bg-gray-900 ${
           flagged ? "border-red-300 dark:border-red-800" : "border-gray-200 dark:border-gray-700"
         }`}
@@ -211,7 +212,8 @@ export function ChartCard({
           <span
             className={`flex min-w-0 flex-1 items-center gap-1 text-fg-subtle${missing ? "" : " font-mono"}`}
             data-tooltip={flag ?? employee.resolvedWorkspace ?? employee.workspace}
-            data-tooltip-extra
+            // "Agent deleted" is the line's own text when the Agent is missing: no hint repeats it.
+            data-tooltip-extra={!missing || undefined}
           >
             {flag !== undefined ? (
               <span className={toneInk.danger}>

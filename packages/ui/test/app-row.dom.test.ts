@@ -3,8 +3,8 @@
  * AppRow (src/components/shell/app-row/app-row.tsx) on a real page (test/helpers/dom.ts): an
  * app's row in the sidebar's app list.
  *
- * - Given a ready app, a click on the row opens it; the row carries the caller's name and hint,
- *   and is the current one while its window is on screen.
+ * - Given a ready app, a click on the row opens it; the row carries the caller's accessible name
+ *   and no hover hint of its own, and is the current one while its window is on screen.
  * - Given an app that is building, the row opens nothing, unless the app already runs and has a
  *   window to bring back; a failed app still opens.
  * - Given a row, its close button is always shown and closes the app without opening or dragging
@@ -61,13 +61,12 @@ describe("AppRow", () => {
   it("opens the app, names it as the caller says, and is current while its window is shown", async () => {
     const { row, onOpen } = await appRow({
       label: "Board, Running",
-      hint: "Board, Running",
       running: true,
       active: true,
     });
     expect(row.textContent).toContain("Board");
     expect(row.getAttribute("aria-label")).toBe("Board, Running");
-    expect(row.getAttribute("data-tooltip")).toBe("Board, Running");
+    expect(row.hasAttribute("data-tooltip")).toBe(false);
     expect(row.getAttribute("aria-current")).toBe("page");
     await press(row);
     expect(onOpen).toHaveBeenCalledTimes(1);

@@ -2,8 +2,9 @@
 /**
  * The App Center page (/apps): the Project's home screen of workbench shortcuts.
  *
- * - A tile is the app's icon and name only; its hint names the whole title and the Agent. The
- *   tiles keep the server's order until the viewer arranges them.
+ * - A tile is the app's icon and name only, with no hover hint repeating its title; its
+ *   accessible name adds the Agent. The tiles keep the server's order until the viewer arranges
+ *   them.
  * - A workbench we ship wears its own artwork on the app tile, keyed by the plugin that installed
  *   it; any other app without a monochrome icon wears the default app icon on the default tile.
  * - A click opens the app windowed over the grid (`?app=`), whose close returns to the grid;
@@ -66,6 +67,7 @@ import {
   whereIs,
 } from "./helpers/agent-app";
 import { button, click, pressEscape, run, settle, type, unmountAll } from "./helpers/dom";
+import { hoverHint } from "./helpers/hover-hint";
 
 const workbench = (id: string, over: Partial<WorkbenchInfo> = {}): WorkbenchInfo => ({
   id,
@@ -296,7 +298,7 @@ afterEach(async () => {
   setActiveStrings(zh);
 });
 
-it("shows each tile as its icon and name, in the server's order, with the Agent in its hint", async () => {
+it("shows each tile as its icon and name, in the server's order, with the Agent in its accessible name", async () => {
   await open([
     workbench("board"),
     workbench("notes"),
@@ -305,9 +307,8 @@ it("shows each tile as its icon and name, in the server's order, with the Agent 
   expect(order()).toEqual([key("board"), key("notes")]);
   // The ids are the address, never the text; the Agent is not written on the tile.
   expect(spoken(tileButton(key("board")))).toBe("Board");
-  expect(tileButton(key("board")).getAttribute("data-tooltip")).toBe(
-    en.appCenter.tileTip("Board", "Helper"),
-  );
+  expect(tileNamed("board")).toBe(en.appCenter.tileName("Board", "Helper", null));
+  expect(await hoverHint(tileButton(key("board")))).toBeNull();
 });
 
 it("opens an app windowed over the grid, and its close returns to the grid", async () => {
@@ -337,9 +338,7 @@ it("leaves an app for its tile with Back, still running, and its tile brings bac
   expect(frame.isConnected).toBe(true);
   expect(reachable(frame)).toBe(false);
   expect(tileNamed("board")).toBe(en.appCenter.tileName("Board", "Helper", en.appCenter.running));
-  expect(tileButton(key("board")).getAttribute("data-tooltip")).toBe(
-    en.appCenter.runningTip("Board", "Helper"),
-  );
+  expect(await hoverHint(tileButton(key("board")))).toBeNull();
   expect(tileNamed("notes")).toBe(en.appCenter.tileName("Notes", "Helper", null));
 
   await click(tileButton(key("board")));

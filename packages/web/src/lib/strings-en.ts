@@ -1260,25 +1260,18 @@ export const en: Strings = {
     building: "Building",
     /** A tile whose app is running behind the grid, its window minimized. */
     running: "Running",
-    /** A tile's hint: its whole title and the Agent that owns it. */
-    tileTip: (title: string, agent: string) => `${title}, from ${agent}`,
+    /** The hint of a building or failed tile: why it does not open, or where its error is. */
     buildingTip: (title: string, agent: string) =>
       `${title}, from ${agent}. Building; it opens once the build is done`,
     failedTip: (title: string, agent: string) =>
       `${title}, from ${agent}. Failed to load; its menu shows the error`,
-    runningTip: (title: string, agent: string) =>
-      `${title}, from ${agent}. Running; a click brings its window back`,
     /** A tile's accessible name: the title it shows, then its Agent and, when it has one, its state. */
     tileName: (title: string, agent: string, state: string | null) =>
       state === null ? `${title}, ${agent}` : `${title}, ${agent}, ${state}`,
     systemTileName: (title: string, state: string | null = null) =>
       state === null ? `${title}, system app` : `${title}, system app, ${state}`,
-    systemRunningTip: (title: string) =>
-      `${title}, system app. Running; a click brings its window back`,
     workbenchesEmptyTitle: "No apps from agents yet",
-    /** A folder's hint and accessible name: its apps, and how many of them are running. */
-    folderTip: (name: string, count: number, running: number) =>
-      `${name}, ${count} ${count === 1 ? "app" : "apps"}${running > 0 ? `, ${running} running` : ""}`,
+    /** A folder's accessible name: its apps, and how many of them are running. */
     folderName: (name: string, count: number, running: number) =>
       `${name}, folder, ${count} ${count === 1 ? "app" : "apps"}${running > 0 ? `, ${running} running` : ""}`,
     /** The name a new folder is given: two tiles dropped together, or the dialog's starting name. */
@@ -1330,7 +1323,7 @@ export const en: Strings = {
     exitToWindow: "Exit full page (back to the app window)",
     /** The "Remote machine apps" folder: the other machines' apps, read only once it is opened. */
     remoteFolder: "Remote machine apps",
-    remoteFolderTip: (machines: number) =>
+    remoteFolderName: (machines: number) =>
       `Remote machine apps, ${machines} ${machines === 1 ? "machine" : "machines"}, read when opened`,
     /** A machine's section in the remote folder when it shows no apps, and why. */
     remoteOffline: "Not connected",
@@ -6776,8 +6769,7 @@ Example: Optimize the current app's interface so complete beginners with no tech
       ticketRef: (id: string): string => `Ticket ${id}`,
       sessionRef: "View session",
       replyTo: "Reply to",
-      /** The ref chips' tooltips: what the chip's own text does not say — where it lands. */
-      openTicketRef: "Open the ticket",
+      /** The reply chip's tooltip: what the chip's own text does not say — where it lands. */
       replyToJump: "Jump to the message this replies to",
       hop: (n: number): string => `Relay · hop ${n}`,
       hopInfo:

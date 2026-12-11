@@ -7,9 +7,10 @@
  *   the tile does not, unless the app is already running and has a window to bring back.
  * - Failed: the icon dims and a warning mark sits on its corner; the row still opens.
  *
- * Every mark is drawn for the eye only. What it means is in the row's name and its hint, which
- * the caller words (`label`, `hint`): the hint is marked as saying what the screen does not, so
- * it shows over the visible name.
+ * Every mark is drawn for the eye only. What it means is in the row's accessible name, which the
+ * caller words (`label`). The row carries no hover hint: its visible name is its title, and a
+ * hint repeating it is noise. A name cut off by the column shows whole on hover through the
+ * tooltip layer's truncation rule, with nothing written here.
  *
  * It behaves like a browser tab: the close button is always there, at the row's end, and the
  * "more" button before it shows only while the row is hovered or holds the focus, or while its
@@ -52,8 +53,6 @@ export interface AppRowProps {
   suffix?: ReactNode;
   /** The row's accessible name, when it says more than the name (its state, its Agent). */
   label?: string;
-  /** What the hint says beyond the visible name; none when it would only repeat it. */
-  hint?: string;
   /** Its window is the one on screen: the selected fill and `aria-current`. */
   active?: boolean;
   /** Its window is open, shown or minimized. */
@@ -78,7 +77,6 @@ export function AppRow({
   name,
   suffix,
   label,
-  hint,
   active = false,
   running = false,
   build = "ready",
@@ -116,7 +114,6 @@ export function AppRow({
           aria-current={active ? "page" : undefined}
           aria-disabled={closed || undefined}
           {...(label !== undefined ? { "aria-label": label } : {})}
-          {...(hint !== undefined ? { "data-tooltip": hint, "data-tooltip-extra": true } : {})}
           onClick={() => {
             if (ctx.consumeLongPressClick()) return;
             if (!closed) onOpen();
