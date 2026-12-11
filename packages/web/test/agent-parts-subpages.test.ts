@@ -38,8 +38,11 @@ import {
   openAgentPlugins,
   pluginRow,
   pluginRowButton,
+  pressRowMenu,
   rowOf,
   subPageButton,
+  switchNamed,
+  switchOff,
 } from "./helpers/agent-plugins";
 import {
   button,
@@ -48,8 +51,6 @@ import {
   field,
   hasButton,
   menuItem,
-  pressScrim,
-  switchNamed,
   type,
   unmountAll,
   waitFor,
@@ -57,6 +58,8 @@ import {
 
 const PAGE = `/agents/${AGENT_ID}`;
 const MARK = en.agentPlugins.partSource("Charts");
+/** A row's "More" menu button, by the row's name. */
+const MORE = (name: string) => `${en.workbenches.more} ${name}`;
 const GPU: FakeMachine = {
   machineId: "gpu1",
   alias: "gpu-box",
@@ -84,22 +87,22 @@ describe("the kind sub-pages of the Plugins tab", () => {
   it("opens an old ?tab=hooks address on the Hooks sub-page, its package marked with its plugin", async () => {
     await openAgentPlugins({
       at: `${PAGE}?tab=hooks`,
-      ready: () => hasButton(`${en.hooks.exportHook} charts`),
+      ready: () => hasButton(MORE("charts")),
     });
     const selected = document.querySelector('[role="tab"][aria-selected="true"]');
     expect(selected?.textContent).toBe(en.agent.tabPlugins);
-    expect(subPageButton(en.agentPlugins.subPages.hooks).getAttribute("aria-pressed")).toBe("true");
+    expect(subPageButton(en.agentPlugins.subPages.hooks).getAttribute("aria-checked")).toBe("true");
     expect(markOf(rowOf("charts"))).not.toBeNull();
     expect(switchNamed(en.hooks.injection.enable)).toBeDefined();
     expect(() => switchNamed(en.skills.injection.enable)).toThrow();
-    expect(hasButton(`${en.skills.uninstall} chart`)).toBe(false);
-    expect(hasButton(`${en.skills.uninstall} notes`)).toBe(false);
+    expect(hasButton(MORE("chart"))).toBe(false);
+    expect(hasButton(MORE("notes"))).toBe(false);
   });
 
   it("marks the Skill a plugin installed and not the user's own, and the mark points at the plugin's row", async () => {
     const { router } = await openAgentPlugins({
       at: `${PAGE}?tab=skills`,
-      ready: () => hasButton(`${en.skills.uninstall} notes`),
+      ready: () => hasButton(MORE("notes")),
     });
     expect(markOf(rowOf("chart"))).not.toBeNull();
     expect(markOf(rowOf("notes"))).toBeNull();
@@ -108,7 +111,7 @@ describe("the kind sub-pages of the Plugins tab", () => {
     await waitFor(() => findPluginRow("Charts") !== null);
     expect(whereIs(router)).toBe(`${PAGE}?tab=plugins`);
     expect(dialogs()).toEqual([]);
-    expect(subPageButton(en.agentPlugins.subPages.plugins).getAttribute("aria-pressed")).toBe(
+    expect(subPageButton(en.agentPlugins.subPages.plugins).getAttribute("aria-checked")).toBe(
       "true",
     );
     expect(document.activeElement).toBe(pluginRowButton("Charts"));
@@ -132,7 +135,7 @@ describe("the kind sub-pages of the Plugins tab", () => {
     {
       kind: "Skill",
       tab: "skills",
-      ready: `${en.skills.uninstall} notes`,
+      ready: MORE("notes"),
       row: "chart",
       body: "Draw a chart",
       folder: "skills/chart",
@@ -143,7 +146,7 @@ describe("the kind sub-pages of the Plugins tab", () => {
     {
       kind: "hook package",
       tab: "hooks",
-      ready: `${en.hooks.exportHook} charts`,
+      ready: MORE("charts"),
       row: "charts",
       body: "Checks charts",
       folder: "hooks/charts",
@@ -193,17 +196,17 @@ describe("the kind sub-pages of the Plugins tab", () => {
   it("says which plugin installed a Skill before uninstalling it, and nothing of the kind for the user's own", async () => {
     const { server } = await openAgentPlugins({
       at: `${PAGE}?tab=skills`,
-      ready: () => hasButton(`${en.skills.uninstall} notes`),
+      ready: () => hasButton(MORE("notes")),
     });
-    await click(button(`${en.skills.uninstall} chart`));
+    await pressRowMenu("chart", en.skills.uninstall);
     expect(topDialog().textContent).toContain(en.agentPlugins.partFromPluginNote("Charts"));
-    await pressScrim();
+    await click(buttonIn(topDialog(), en.common.cancel));
     await waitFor(() => dialogs().length === 0);
 
-    await click(button(`${en.skills.uninstall} notes`));
+    await pressRowMenu("notes", en.skills.uninstall);
     expect(topDialog().textContent).not.toContain(en.agentPlugins.partFromPluginNote("Charts"));
     await click(buttonIn(topDialog(), en.skills.uninstall));
-    await waitFor(() => !hasButton(`${en.skills.uninstall} notes`));
+    await waitFor(() => !hasButton(MORE("notes")));
     expect(server.writes().map((r) => [r.method, r.path])).toEqual([
       ["DELETE", `${AGENT_PATH}/skills/notes`],
     ]);
@@ -213,16 +216,16 @@ describe("the kind sub-pages of the Plugins tab", () => {
     const { server } = await openAgentPlugins({
       role: "member",
       at: `${PAGE}?tab=skills`,
-      ready: () => hasButton(`${en.skills.uninstall} notes`),
+      ready: () => hasButton(MORE("notes")),
     });
     const greyed = async (name: string) => {
       const control = switchNamed(name);
-      expect([control.disabled, control.getAttribute("aria-checked")]).toEqual([true, "true"]);
+      expect([switchOff(control), control.getAttribute("aria-checked")]).toEqual([true, "true"]);
       await click(control);
     };
     await greyed(en.skills.injection.enable);
     await click(subPageButton(en.agentPlugins.subPages.hooks));
-    await waitFor(() => hasButton(`${en.hooks.exportHook} charts`));
+    await waitFor(() => hasButton(MORE("charts")));
     await greyed(en.hooks.injection.enable);
     await click(subPageButton(en.agentPlugins.subPages.workbenches));
     await waitFor(() => hasButton(`${en.workbenches.open} Board`));
@@ -235,7 +238,7 @@ describe("the kind sub-pages of the Plugins tab", () => {
     const { router, server } = await openAgentPlugins({
       machines: [GPU],
       at: `${PAGE}?machine=gpu1&tab=skills`,
-      ready: () => hasButton(`${en.skills.uninstall} notes`),
+      ready: () => hasButton(MORE("notes")),
     });
     await click(subPageButton(en.agentPlugins.subPages.workbenches));
     expect(whereIs(router)).toBe(`${PAGE}?machine=gpu1&tab=workbenches`);
@@ -277,7 +280,7 @@ describe("the kind sub-pages of the Plugins tab", () => {
     ]);
 
     await click(switchNamed(en.workbenches.enableAll));
-    await waitFor(() => switchNamed(en.workbenches.enableOne("Todo")).disabled);
+    await waitFor(() => switchOff(switchNamed(en.workbenches.enableOne("Todo"))));
     expect(server.writes().at(-1)).toMatchObject({
       method: "PUT",
       path: `${AGENT_PATH}/workbenches/enabled`,
@@ -285,8 +288,8 @@ describe("the kind sub-pages of the Plugins tab", () => {
     });
     const board = switchNamed(en.workbenches.enableOne("Board"));
     const todo = switchNamed(en.workbenches.enableOne("Todo"));
-    expect([board.disabled, board.getAttribute("aria-checked")]).toEqual([true, "false"]);
-    expect([todo.disabled, todo.getAttribute("aria-checked")]).toEqual([true, "true"]);
+    expect([switchOff(board), board.getAttribute("aria-checked")]).toEqual([true, "false"]);
+    expect([switchOff(todo), todo.getAttribute("aria-checked")]).toEqual([true, "true"]);
   });
 
   it("shows a machine older than the workbench switches no switch at all", async () => {

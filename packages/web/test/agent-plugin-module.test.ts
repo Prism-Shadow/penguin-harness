@@ -96,7 +96,7 @@ describe("an Agent plugin's server module", () => {
 
     await click(pluginRowButton("Charts"));
     await waitFor(() => dialogs().length === 1);
-    const line = [...dialogs()[0]!.querySelectorAll("li")].find((li) =>
+    const line = [...dialogs()[0]!.querySelectorAll('[role="listitem"]')].find((li) =>
       li.textContent?.startsWith(words.title),
     );
     expect(line?.textContent).toContain(words.state.running);

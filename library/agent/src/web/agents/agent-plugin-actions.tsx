@@ -23,7 +23,16 @@
 import { useState } from "react";
 import type { ReactNode } from "react";
 import type { PluginModuleStatus } from "@prismshadow/penguin-library-plugin/types";
-import { ConfirmModal, ICONS, toastSuccess } from "@prismshadow/penguin-ui";
+import { toastSuccess } from "@prismshadow/penguin-ui";
+import {
+  AnvilIcon,
+  BookOpenIcon,
+  FishingHookIcon,
+  PlugIcon,
+  SquareTerminalIcon,
+} from "lucide-react";
+import { Item, ItemContent, ItemGroup, ItemMedia, ItemTitle } from "@prismshadow/penguin-kit";
+import { ConfirmDialog, type IconComponent } from "./kit-parts";
 import {
   toastInstall,
   S,
@@ -54,12 +63,15 @@ export function agentPluginTitle(entry: AgentPluginGroup, locale: "zh" | "en"): 
     : localizedText(locale, entry.plugin.title || entry.name, entry.plugin.titleZh);
 }
 
-/** The parts an uninstall removes, as its confirmation lists them. */
-const partLines = (entry: AgentPluginGroup) => [
-  ...entry.parts.skills.map((s) => S.agentPlugins.partSkill(s.name)),
-  ...entry.parts.hooks.map((h) => S.agentPlugins.partHook(h.name)),
-  ...entry.parts.mcpServers.map((m) => S.agentPlugins.partMcp(m.name)),
-  ...entry.parts.workbenches.map((w) => S.agentPlugins.partWorkbench(w.id)),
+/** The parts an uninstall removes, as its confirmation lists them: each kind's icon and line. */
+const partLines = (entry: AgentPluginGroup): Array<{ icon: IconComponent; line: string }> => [
+  ...entry.parts.skills.map((s) => ({ icon: BookOpenIcon, line: S.agentPlugins.partSkill(s.name) })),
+  ...entry.parts.hooks.map((h) => ({ icon: FishingHookIcon, line: S.agentPlugins.partHook(h.name) })),
+  ...entry.parts.mcpServers.map((m) => ({ icon: PlugIcon, line: S.agentPlugins.partMcp(m.name) })),
+  ...entry.parts.workbenches.map((w) => ({
+    icon: AnvilIcon,
+    line: S.agentPlugins.partWorkbench(w.id),
+  })),
 ];
 
 export interface AgentPluginActions {
@@ -203,11 +215,11 @@ export function useAgentPluginActions({
         />
       )}
       {pending?.verb === "install" && plugin !== null && (
-        <ConfirmModal
+        <ConfirmDialog
           open
           title={S.plugins.installStdioTitle(title, agentName)}
           tone="primary"
-          glyph={ICONS.terminalPrompt}
+          icon={SquareTerminalIcon}
           confirmLabel={S.skills.install}
           cancelLabel={S.common.cancel}
           busy={busy}
@@ -219,24 +231,24 @@ export function useAgentPluginActions({
             lead={S.plugins.installStdioTitle(title, agentName)}
             machine={machineLabel}
           />
-        </ConfirmModal>
+        </ConfirmDialog>
       )}
 
       {pending?.verb === "update" && plugin !== null && (
-        <ConfirmModal
+        <ConfirmDialog
           open
           title={S.plugins.updateConfirmTitle(title)}
           tone="primary"
           // Wide enough for a Skill's name beside its `old → new` versions, read whole.
-          widthClass="sm:max-w-lg"
+          className="sm:max-w-lg"
           confirmLabel={S.skills.updateAction}
           cancelLabel={S.common.cancel}
           busy={busy}
           onClose={close}
           onConfirm={() => void runInstall(pending.entry, "update")}
         >
-          <div className="space-y-3">
-            <p className="text-sm text-fg-muted">{S.plugins.updateConfirmWarning(title)}</p>
+          <div className="flex flex-col gap-3">
+            <p>{S.plugins.updateConfirmWarning(title)}</p>
             <PluginUpdateParts
               plugin={plugin}
               agents={[{ key: target.agentId, name: agentName, installs }]}
@@ -246,11 +258,11 @@ export function useAgentPluginActions({
               <StdioInstallBody plugin={plugin} machine={machineLabel} />
             )}
           </div>
-        </ConfirmModal>
+        </ConfirmDialog>
       )}
 
       {pending?.verb === "uninstall" && entry !== undefined && (
-        <ConfirmModal
+        <ConfirmDialog
           open
           title={S.plugins.uninstallConfirmTitle(title)}
           confirmLabel={S.skills.uninstall}
@@ -259,16 +271,24 @@ export function useAgentPluginActions({
           onClose={close}
           onConfirm={() => void runUninstall(pending.entry)}
         >
-          <div className="space-y-2 text-sm text-fg-muted">
+          <div className="flex flex-col gap-3">
             <p>{S.agentPlugins.uninstallBody(title, agentName)}</p>
-            <ul className="space-y-1 text-xs">
-              {partLines(entry).map((line) => (
-                <li key={line}>{line}</li>
+            {/* What goes, as the kit's delete-impact block lists it. */}
+            <ItemGroup aria-label={title} className="rounded-lg border bg-muted/50 p-1">
+              {partLines(entry).map(({ icon: Icon, line }) => (
+                <Item key={line} size="xs" className="px-2">
+                  <ItemMedia variant="icon">
+                    <Icon aria-hidden />
+                  </ItemMedia>
+                  <ItemContent>
+                    <ItemTitle className="font-normal">{line}</ItemTitle>
+                  </ItemContent>
+                </Item>
               ))}
-            </ul>
+            </ItemGroup>
             {entry.parts.workbenches.length > 0 && <p>{S.agentPlugins.uninstallWorkbenchData}</p>}
           </div>
-        </ConfirmModal>
+        </ConfirmDialog>
       )}
     </>
   );

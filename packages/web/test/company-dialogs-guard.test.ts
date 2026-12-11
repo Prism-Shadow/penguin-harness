@@ -639,8 +639,8 @@ describe("hiring", () => {
     await type(field(en.company.chart.agentId), "writer");
     await type(field(en.company.chart.employeeTitle), "Docs engineer");
     await click(button(en.company.chart.plugins));
-    const row = [...document.querySelectorAll("[aria-pressed]")].find((b) =>
-      b.textContent?.includes("mail"),
+    const row = [...document.querySelectorAll('[role="checkbox"]')].find((b) =>
+      b.closest('[role="listitem"]')?.textContent?.includes("mail"),
     );
     await click(row!);
     await click(button(en.company.chart.hire));

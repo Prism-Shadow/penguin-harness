@@ -66,7 +66,6 @@ const POLICY: DeslopPolicy = {
 const ALLOWLIST: DeslopAllowlist = {
   "library/terminal/src/web/terminal-appearance.ts": { 9: [1, "W10"] },
   "components/account/app-info-dialog.tsx": { 24: [1, "W10"] },
-  "library/agent/src/web/agents/agent-settings-page.tsx": { 24: [3, "W10"] },
   "plugins/browser-automation/src/web/strings.ts": { 24: [6, "W10"] },
   "library/organization/src/web/company/channel-view.tsx": { 24: [1, "W10"] },
   "library/organization/src/web/company/employee-dialogs.tsx": { 24: [1, "W10"] },

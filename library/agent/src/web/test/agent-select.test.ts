@@ -14,11 +14,25 @@ import {
   click,
   field,
   mount,
-  pressScrim,
+  settle,
   type,
   unmountAll,
   run,
 } from "@prismshadow/penguin-web/test-helpers/dom";
+import { act } from "react";
+
+/** A press on the kit dialog's backdrop: the way out that commits nothing. */
+async function pressScrim() {
+  const scrims = document.querySelectorAll('[data-slot="dialog-overlay"]');
+  const top = scrims[scrims.length - 1];
+  if (top === undefined) throw new Error("no dialog backdrop on screen");
+  await act(async () => {
+    for (const kind of ["pointerdown", "mousedown", "pointerup", "mouseup", "click"]) {
+      top.dispatchEvent(new MouseEvent(kind, { bubbles: true, cancelable: true, button: 0 }));
+    }
+  });
+  await settle();
+}
 const general: AgentSummary = {
   agentId: "general",
   name: "General",
@@ -59,7 +73,7 @@ it("finds an Agent by description, shows its workbenches and commits only on sel
   await pressScrim();
   expect(onSelect).not.toHaveBeenCalled();
   await click(button(S.chat.chooseAgent));
-  const row = [...document.querySelectorAll<HTMLButtonElement>('[role="dialog"] button')].find(
+  const row = [...document.querySelectorAll<HTMLElement>('[role="dialog"] [role="option"]')].find(
     (b) => b.textContent?.includes("Support"),
   )!;
   await click(row);

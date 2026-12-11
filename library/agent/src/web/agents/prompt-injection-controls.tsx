@@ -1,11 +1,11 @@
 /**
  * Shared enable-switch (and, where the feature has one, prompt) controls for the skills and
- * hooks switches of the Plugins tab's Skills and Hooks sub-pages and for the Vault / Schedules tabs, mirroring the Memory tab's layout: an enable-switch card
- * (label + switch, the memory tab's exact card shape) that writes immediately (so toggling
- * never drags an unfinished prompt edit along), an amber alert when the template lacks the
- * feature's section placeholder — with one-click insert, or one-click migration when the
- * template still carries the legacy hardcoded section — and an editable prompt section (mono
- * textarea + placeholder-chip reference + Save and Reset). On the three prompt features
+ * hooks switches of the Plugins tab's Skills and Hooks sub-pages and for the Vault / Schedules tabs, mirroring the Memory tab's layout: an enable switch as a
+ * settings row (the kit's horizontal Field) that writes immediately (so toggling never drags an
+ * unfinished prompt edit along), an Alert when the template lacks the feature's section
+ * placeholder — with one-click insert, or one-click migration when the template still carries
+ * the legacy hardcoded section — and the prompt as a settings FieldSet (legend with its "?", a
+ * mono textarea, the placeholder reference as a DescriptionList, Reset and Save at the foot). On the three prompt features
  * the toggle and prompt govern prompt injection only — the feature itself keeps working with
  * the switch off (vault values still reach subprocesses, tasks still fire, skills stay
  * invocable). Hooks is the one switch-only feature: its packages are scripts run at the loop's
@@ -25,7 +25,7 @@
  * the config at once and move the stored prompt the draft is compared with; what is being typed
  * stays as typed.
  */
-import { useCallback, useRef, useState, type ReactNode, type RefObject } from "react";
+import { useCallback, useId, useRef, useState, type ReactNode, type RefObject } from "react";
 
 import type {
   AgentConfigDto,
@@ -35,18 +35,217 @@ import type {
   AgentVaultConfigDto,
 } from "@prismshadow/penguin-library-agent/types";
 import {
+  Alert,
+  AlertAction,
+  AlertDescription,
   Button,
-  Card,
+  DescriptionList,
+  DescriptionListDetails,
+  DescriptionListItem,
+  DescriptionListTerm,
+  Field,
+  FieldContent,
+  FieldGroup,
+  FieldLabel,
+  FieldLegend,
+  FieldSet,
   InfoPopover,
-  Notice,
+  Spinner,
+  Switch,
   Textarea,
-  ToggleRow,
-  toastSuccess,
-  useFormDraft,
-} from "@prismshadow/penguin-ui";
-import type { ToggleRowVariant } from "@prismshadow/penguin-ui";
+} from "@prismshadow/penguin-kit";
+import { TriangleAlertIcon } from "lucide-react";
+import { toastSuccess, useFormDraft } from "@prismshadow/penguin-ui";
 import * as api from "@prismshadow/penguin-web/internal";
 import { S, useProject, useAgentLocation, toastApiError } from "@prismshadow/penguin-web/internal";
+import { Tip } from "./kit-parts";
+
+/**
+ * Where the switch sits. Every variant draws the same settings row (the kit's horizontal Field:
+ * the label, its "?" and the switch); the host decides what surrounds it. Kept as a prop so a host
+ * can say which it means without the row changing under it.
+ */
+export type ToggleRowVariant = "row" | "plain" | "card";
+
+/**
+ * A feature's on/off switch as a settings row: the label (and, where the label raises a question,
+ * a "?" beside it), then the switch at the row's end. The switch is named by the label, so it
+ * reads the same to a screen reader as on screen.
+ */
+export function FeatureSwitch({
+  label,
+  info,
+  checked,
+  onCheckedChange,
+  disabled,
+}: {
+  label: string;
+  info?: string | undefined;
+  checked: boolean;
+  onCheckedChange: (checked: boolean) => void;
+  disabled: boolean;
+  variant?: ToggleRowVariant;
+}) {
+  const id = useId();
+  return (
+    <Field orientation="horizontal">
+      <FieldContent>
+        <FieldLabel htmlFor={id} info={info} infoSubject={label}>
+          {label}
+        </FieldLabel>
+      </FieldContent>
+      <Switch
+        id={id}
+        aria-label={label}
+        checked={checked}
+        disabled={disabled}
+        onCheckedChange={(next) => onCheckedChange(next)}
+      />
+    </Field>
+  );
+}
+
+/**
+ * The amber notice a template without the feature's placeholder carries: what is missing, and
+ * (for whoever may write the config) the one-click fix.
+ */
+export function TemplateNotice({
+  children,
+  action,
+}: {
+  children: ReactNode;
+  action?: { label: string; onClick: () => void } | undefined;
+}) {
+  return (
+    <Alert variant="warning">
+      <TriangleAlertIcon aria-hidden />
+      <AlertDescription className="text-foreground">{children}</AlertDescription>
+      {action !== undefined && (
+        <AlertAction>
+          <Button size="sm" variant="outline" onClick={action.onClick}>
+            {action.label}
+          </Button>
+        </AlertAction>
+      )}
+    </Alert>
+  );
+}
+
+/**
+ * The placeholder reference under a prompt editor: each token a chip that inserts it at the
+ * cursor, with what it expands to beside it.
+ */
+export function PlaceholderList({
+  placeholders,
+  onInsert,
+  disabled = false,
+}: {
+  placeholders: ReadonlyArray<readonly string[]>;
+  onInsert: (token: string) => void;
+  disabled?: boolean;
+}) {
+  return (
+    <FieldSet>
+      <FieldLegend variant="label">{S.agent.placeholdersTitle}</FieldLegend>
+      <DescriptionList size="sm">
+        {placeholders.map(([token = "", desc]) => (
+          <DescriptionListItem key={token}>
+            <DescriptionListTerm>
+              <Tip label={S.memory.insertToken}>
+                <Button
+                  variant="outline"
+                  size="xs"
+                  disabled={disabled}
+                  onClick={() => onInsert(token)}
+                  className="font-mono"
+                >
+                  {token}
+                </Button>
+              </Tip>
+            </DescriptionListTerm>
+            <DescriptionListDetails>{desc}</DescriptionListDetails>
+          </DescriptionListItem>
+        ))}
+      </DescriptionList>
+    </FieldSet>
+  );
+}
+
+/** A prompt editor's label, for a Textarea that is a Field of its own. */
+export function PromptField({
+  label,
+  children,
+  id,
+}: {
+  label: string;
+  id: string;
+  children: ReactNode;
+}) {
+  return (
+    <Field>
+      <FieldContent>
+        <FieldLabel htmlFor={id}>{label}</FieldLabel>
+      </FieldContent>
+      {children}
+    </Field>
+  );
+}
+
+/**
+ * A tab's injected prompt as a settings fieldset: the legend names the section and its "?" says
+ * what the placeholder expands to; the fields follow, then Reset and Save at the foot.
+ */
+export function PromptFieldSet({
+  legend,
+  info,
+  actions,
+  children,
+}: {
+  legend: string;
+  info: ReactNode;
+  /** Reset and Save, for whoever may write the prompt; absent for a read-only viewer. */
+  actions?: ReactNode;
+  children: ReactNode;
+}) {
+  return (
+    <FieldSet>
+      <FieldLegend className="flex items-center gap-1.5">
+        {legend}
+        <InfoPopover subject={legend}>{info}</InfoPopover>
+      </FieldLegend>
+      <FieldGroup>{children}</FieldGroup>
+      {actions}
+    </FieldSet>
+  );
+}
+
+/** A prompt form's foot: Reset puts the stored text back, Save writes it; both wait for an edit. */
+export function PromptActions({
+  dirty,
+  saving,
+  onReset,
+  onSave,
+  saveDisabled = false,
+}: {
+  dirty: boolean;
+  saving: boolean;
+  onReset: () => void;
+  onSave: () => void;
+  saveDisabled?: boolean;
+}) {
+  return (
+    <div className="flex flex-wrap justify-end gap-2">
+      <Button variant="outline" disabled={!dirty || saving} onClick={onReset}>
+        {S.common.reset}
+      </Button>
+      <Button disabled={saveDisabled || !dirty || saving} onClick={onSave}>
+        {saving && <Spinner />}
+        {S.common.save}
+      </Button>
+    </div>
+  );
+}
+
 export type PromptInjectionFeature = "skills" | "vault" | "schedules" | "hooks";
 
 /** What every feature supplies: the switch card's label, plus the two strings a switch-only feature needs in place of the prompt section's own wording. */
@@ -139,6 +338,7 @@ export function usePromptInjection({
   const [switchBusy, setSwitchBusy] = useState(false);
   const [saving, setSaving] = useState(false);
   const promptRef = useRef<HTMLTextAreaElement>(null);
+  const promptId = useId();
 
   // A switch-only feature supplies no prompt strings: it renders neither the template alert
   // nor the prompt editor, and there is nothing for the placeholder endpoints to insert.
@@ -233,12 +433,12 @@ export function usePromptInjection({
   };
 
   const toggleCard = state !== null && (
-    <ToggleRow
+    <FeatureSwitch
       variant={toggleVariant}
       label={strings.enable}
       info={strings.enableHint}
       checked={state.enabled}
-      onChange={(v) => void toggleEnabled(v)}
+      onCheckedChange={(v) => void toggleEnabled(v)}
       disabled={switchBusy || !canEdit}
     />
   );
@@ -247,9 +447,7 @@ export function usePromptInjection({
   // features that can report legacySectionPresent); everything else gets the plain insert.
   const legacy = state?.legacySectionPresent === true;
   const alertStrip = promptStrings !== null && state !== null && !state.templateHasPlaceholder && (
-    <Notice
-      tone="attention"
-      variant="callout"
+    <TemplateNotice
       action={
         canEdit
           ? {
@@ -264,64 +462,42 @@ export function usePromptInjection({
       {legacy
         ? (promptStrings.legacyTemplate ?? promptStrings.templateMissing)
         : promptStrings.templateMissing}
-    </Notice>
+    </TemplateNotice>
   );
 
   const promptSection = promptStrings !== null && state !== null && (
-    <Card as="section" padding="md" className="space-y-3">
-      <h3 className="flex items-center gap-1.5 text-sm font-semibold text-gray-800 dark:text-gray-200">
-        {promptStrings.promptSection}
-        <InfoPopover label={promptStrings.promptSection}>
-          {promptStrings.promptSectionHint}
-        </InfoPopover>
-      </h3>
-      <Textarea
-        ref={promptRef}
-        label={promptStrings.promptLabel}
-        mono
-        size="sm"
-        rows={12}
-        readOnly={!canEdit}
-        value={prompt.draft}
-        onChange={(e) => prompt.setDraft(e.target.value)}
+    <PromptFieldSet
+      legend={promptStrings.promptSection}
+      info={promptStrings.promptSectionHint}
+      actions={
+        canEdit && (
+          <PromptActions
+            dirty={prompt.dirty}
+            saving={saving}
+            onReset={prompt.reset}
+            onSave={() => void savePrompt()}
+          />
+        )
+      }
+    >
+      <PromptField label={promptStrings.promptLabel} id={promptId}>
+        <Textarea
+          id={promptId}
+          ref={promptRef}
+          rows={12}
+          readOnly={!canEdit}
+          value={prompt.draft}
+          onChange={(e) => prompt.setDraft(e.target.value)}
+          className="font-mono text-xs"
+        />
+      </PromptField>
+      {/* Placeholder reference, the Prompt/Memory tab convention: a token inserts at the cursor. */}
+      <PlaceholderList
+        placeholders={promptStrings.promptPlaceholders}
+        disabled={!canEdit}
+        onInsert={(token) => insertPromptToken(promptRef, prompt.draft, prompt.setDraft, token)}
       />
-      {/* Placeholder reference, the Prompt/Memory tab convention — a chip inserts at the cursor.
-          Inside the card it takes the step below the card's radius. */}
-      <div className="rounded-sm border border-gray-200 bg-gray-50 p-3 dark:border-gray-800 dark:bg-gray-900">
-        <p className="mb-2 text-xs font-semibold text-gray-500">{S.agent.placeholdersTitle}</p>
-        <ul className="space-y-1">
-          {promptStrings.promptPlaceholders.map(([token, desc]) => (
-            <li key={token} className="flex items-center gap-3 text-xs">
-              <button
-                type="button"
-                disabled={!canEdit}
-                onClick={() => insertPromptToken(promptRef, prompt.draft, prompt.setDraft, token!)}
-                data-tooltip={S.memory.insertToken}
-                className="shrink-0 rounded border border-gray-200 bg-white px-1.5 py-0.5 font-mono font-semibold text-gray-800 transition-colors duration-150 hover:border-gray-400 hover:bg-gray-100 disabled:pointer-events-none dark:border-gray-700 dark:bg-gray-800 dark:text-gray-200 dark:hover:border-gray-500 dark:hover:bg-gray-700"
-              >
-                {token}
-              </button>
-              <span className="text-gray-500 dark:text-gray-400">{desc}</span>
-            </li>
-          ))}
-        </ul>
-      </div>
-      {canEdit && (
-        <div className="flex justify-end gap-2">
-          <Button size="sm" disabled={!prompt.dirty || saving} onClick={prompt.reset}>
-            {S.common.reset}
-          </Button>
-          <Button
-            size="sm"
-            variant="primary"
-            disabled={!prompt.dirty || saving}
-            onClick={() => void savePrompt()}
-          >
-            {S.common.save}
-          </Button>
-        </div>
-      )}
-    </Card>
+    </PromptFieldSet>
   );
 
   return { applyConfig, toggleCard, alertStrip, promptSection };

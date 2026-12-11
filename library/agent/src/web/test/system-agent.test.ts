@@ -45,6 +45,11 @@ import {
   unmountAll,
   waitFor,
 } from "@prismshadow/penguin-web/test-helpers/dom";
+import {
+  cardMenu,
+  menuItemOff,
+  openMenuItem,
+} from "@prismshadow/penguin-web/test-helpers/agent-card";
 import { SYSTEM_APP_PAGES } from "@prismshadow/penguin-web/test-helpers/system-app-pages";
 
 /** This server's system Agent, its file naming it otherwise than the dictionary does. */
@@ -95,22 +100,23 @@ describe("the system Agent on the Agents page", () => {
     expect(card.textContent).not.toContain(SYSTEM.name);
     expect(card.textContent).toContain(en.agent.systemTag);
     expect(card.textContent).toContain(en.agent.systemDescription);
-    expect(cardHas(card, en.common.settings)).toBe(true);
-    for (const gone of [
-      en.chat.newSessionMenu,
-      en.nav.usage,
-      en.agent.exportAgent,
-      en.agent.deleteAgent,
-    ]) {
-      expect(cardHas(card, gone)).toBe(false);
+    expect(cardHas(card, en.chat.newSessionMenu)).toBe(false);
+    const items = await cardMenu(card);
+    expect(items[0]).toBe(en.common.settings);
+    for (const gone of [en.nav.usage, en.agent.exportAgent]) {
+      expect(items.some((item) => item.startsWith(gone))).toBe(false);
     }
-    expect(card.querySelector(`[aria-label="${en.agent.builtinUndeletable}"]`)).not.toBeNull();
-    const plugins = card.querySelector(`button[aria-label="${en.plugins.pluginCount(0)}"]`);
-    const skills = card.querySelector(`button[aria-label="${en.skills.skillCount(0)}"]`);
+    // Delete is there, off, saying why.
+    expect(menuItemOff(en.agent.deleteAgent)).toBe(true);
+    expect(openMenuItem(en.agent.deleteAgent)!.textContent).toContain(en.agent.builtinUndeletable);
+    const plugins = card.querySelector(`[aria-label="${en.plugins.pluginCount(0)}"]`);
+    const skills = card.querySelector(`[aria-label="${en.skills.skillCount(0)}"]`);
     expect(plugins).not.toBeNull();
-    expect(plugins?.nextElementSibling).toBe(skills);
     expect(skills).not.toBeNull();
-    expect(card.querySelector(`[data-tooltip="${en.agent.sessionCount(0)}"]`)).toBeNull();
+    expect(
+      plugins!.compareDocumentPosition(skills!) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    expect(card.textContent).not.toContain(en.agent.sessionCount(0));
   });
 
   it("counts the system apps the viewer sees, and the count opens their list", async () => {
@@ -121,7 +127,7 @@ describe("the system Agent on the Agents page", () => {
       pages: SYSTEM_APP_PAGES,
     });
     await waitFor(() => cards().length === 2);
-    await click(button(en.agent.systemAppCount(3)));
+    await click(document.querySelector<HTMLElement>(`[aria-label="${en.agent.systemAppCount(3)}"]`)!);
     expect(router.state.location.pathname).toBe("/agents/system_agent");
     expect(router.state.location.search).toBe("?tab=workbenches");
   });
@@ -162,7 +168,8 @@ describe("the system Agent on the Agents page", () => {
     await mountAgentApp(h(AgentsPage), { route: "/list", at: "/list" });
     await waitFor(() => cards().length === 2);
     expect(document.body.textContent).toContain(en.agent.systemIdHeld("Old helper"));
-    expect(cardHas(cardNamed("Old helper"), en.agent.deleteAgent)).toBe(true);
+    await cardMenu(cardNamed("Old helper"));
+    expect(menuItemOff(en.agent.deleteAgent)).toBe(false);
   });
 
   it("asks a member nothing about it", async () => {
@@ -211,9 +218,11 @@ describe("the system Agent's settings page", () => {
 
   /** The system apps' rows on the Plugins tab, by the name each shows. */
   const appRows = () =>
-    [...document.querySelectorAll<HTMLElement>("li")]
-      .filter((row) => row.textContent?.includes(en.agent.systemAppTag))
-      .map((row) => row.textContent!.replace(en.agent.systemAppTag, "").replace(/Open$/, ""));
+    [
+      ...document.querySelectorAll<HTMLElement>(
+        `[role="list"][aria-label="${en.agentPlugins.subPages.workbenches}"] [role="listitem"]`,
+      ),
+    ].map((row) => row.textContent!.replace(/Open$/, ""));
 
   it("has only the Overview and Plugins tabs, and a deep link to another lands on the overview", async () => {
     await openSystemPage("tools");

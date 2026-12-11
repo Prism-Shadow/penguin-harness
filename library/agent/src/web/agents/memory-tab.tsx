@@ -1,7 +1,12 @@
 /**
- * Agent settings page "Memory" tab: the switch, then every memory the Agent keeps, grouped by
- * scope — user memory first (read by every Session), then one group per Workspace (labeled by
- * its `.workspace` path, newest activity first).
+ * Agent settings page "Memory" tab, composed as a settings page: the switch as a settings row
+ * (FeatureSwitch) and the template Alert; then one Section per scope — user memory first (read
+ * by every Session), then one per Workspace (its `.workspace` path as the description, newest
+ * activity first) — whose title folds it (Collapsible), whose header action is Add with a menu
+ * of Export and Import, and whose content is an ItemGroup of memories: each Item its title,
+ * description and a MetaLine of facts, with View beside a row DropdownMenu (Edit, Delete). The
+ * prompts close the tab as a FieldSet. A memory or a kept file opens in a Sheet (a bottom Drawer
+ * on a phone): its facts as a MetaLine, the Markdown or the CodeBlock, and the files it keeps.
  *
  * A memory's content is the model's document, so per-file editing stays out of the tab: both
  * "edit" and each scope header's "add" open a bridge modal first — a text field and a live
@@ -17,7 +22,8 @@
  * code, so it has no edit bridge: the Agent changes it in a chat like any other file. Files in a
  * folder no memory keeps are listed apart, under a note, so nothing on disk is hidden.
  *
- * A whole group moves in one piece, though: each header carries export and import, following
+ * A whole group moves in one piece, though: each header's menu carries export and import (and
+ * the owner may drop an exported zip on the group, through the kit's FileUpload), following
  * the Agent State snapshot's split — any member may download a group, only the owner may write
  * one back. Import defaults to the mode that loses nothing, and the two that do not are held
  * behind a confirmation naming the memories at stake.
@@ -33,11 +39,12 @@
  * and keeps what is being typed.
  */
 import {
+  Fragment,
   useCallback,
   useEffect,
+  useId,
   useRef,
   useState,
-  type ChangeEvent,
   type RefObject,
   type ReactNode,
 } from "react";
@@ -49,41 +56,85 @@ import type {
   MemoryScopeInfo,
 } from "@prismshadow/penguin-library-agent/types";
 import {
+  Alert,
+  AlertDescription,
+  Badge,
   Button,
-  Card,
-  CodeSurface,
-  CollapsibleSection,
-  ConfirmModal,
-  CopiedStatus,
-  CopyCheckGlyph,
-  DownloadIcon,
+  CodeBlock,
+  CodeBlockContent,
+  CodeBlockLine,
+  Collapsible,
+  CollapsibleContent,
+  CollapsibleTrigger,
+  CopyButton,
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
   Drawer,
-  GlyphIcon,
-  HelpFold,
-  HiddenFileInput,
-  ICONS,
-  ICON_SIZE,
-  IconButton,
+  DrawerContent,
+  DrawerFooter,
+  DrawerHeader,
+  DrawerTitle,
+  DropdownMenuItem,
+  Empty,
+  EmptyDescription,
+  EmptyHeader,
+  Field,
+  FieldContent,
+  FieldDescription,
+  FieldLabel,
+  FieldLegend,
+  FieldSet,
+  FileUpload,
+  FileUploadOverlay,
   InfoPopover,
-  ListRow,
-  Md,
-  Modal,
-  Notice,
+  Item,
+  ItemActions,
+  ItemContent,
+  ItemDescription,
+  ItemGroup,
+  ItemMedia,
+  ItemSeparator,
+  ItemTitle,
+  Markdown,
+  MetaLine,
+  MetaLineItem,
   RadioGroup,
+  RadioGroupItem,
+  Section,
+  SectionAction,
+  SectionContent,
+  SectionDescription,
+  SectionHeader,
+  SectionTitle,
+  Separator,
   Sheet,
+  SheetContent,
+  SheetFooter,
+  SheetHeader,
+  SheetTitle,
   Textarea,
-  ToggleRow,
+  cn,
+  useFileUpload,
+  useHighlightedCode,
+} from "@prismshadow/penguin-kit";
+import {
+  ArrowLeftIcon,
+  ChevronRightIcon,
+  DownloadIcon,
+  EyeIcon,
+  FileCodeIcon,
+  PaperclipIcon,
+  PenLineIcon,
+  PlusIcon,
+  Trash2Icon,
+  TriangleAlertIcon,
   UploadIcon,
-  Waiting,
-  bodyWithoutFrontmatter,
-  buttonClass,
-  languageForFileName,
-  toastError,
-  toastSuccess,
-  useCopied,
-  useFormDraft,
-  type SheetSnap,
-} from "@prismshadow/penguin-ui";
+} from "lucide-react";
+import { toastError, toastSuccess, useFormDraft } from "@prismshadow/penguin-ui";
 
 import * as api from "@prismshadow/penguin-web/internal";
 import {
@@ -100,6 +151,16 @@ import {
   failureNode,
 } from "@prismshadow/penguin-web/internal";
 import { useAiBridge } from "@prismshadow/penguin-web/internal-hub";
+import { ConfirmDialog, HelpFold, IconAction, Loading } from "./kit-parts";
+import {
+  FeatureSwitch,
+  PlaceholderList,
+  PromptActions,
+  PromptField,
+  PromptFieldSet,
+  TemplateNotice,
+} from "./prompt-injection-controls";
+import { RowMenu } from "./row-menu";
 import { buildMemoryAddPrompt, buildMemoryEditPrompt } from "./memory-chat-prompts";
 import {
   MemoryDocumentError,
@@ -108,15 +169,43 @@ import {
   type MemoryImportPlan,
   type MemoryUpload,
 } from "./memory-transfer";
-/** Same breakpoint as the chat page's panels: \u22651024px the view opens as a side Drawer, below it as a bottom Sheet. */
-const DESKTOP_QUERY = "(min-width: 1024px)";
+
+/** A Markdown file's body without its YAML frontmatter, which the row already says. */
+function bodyWithoutFrontmatter(text: string): string {
+  const match = /^---\r?\n[\s\S]*?\r?\n---[ \t]*(?:\r?\n|$)/.exec(text);
+  return match === null ? text : text.slice(match[0].length);
+}
 
 /**
- * The small ghost button's look on a `<label>`: the Button component only renders a `<button>`,
- * and the import control has to wrap a file input (the Agent State section's transfer label does
- * the same for its own size). Mirrors Button's `ghost` variant at `sm`, icon + text.
+ * A file name's extension, which the kit's highlighter takes as a language (`ts`, `md`, `py`,
+ * `json`…); one it does not know renders as plain text.
  */
-const GHOST_LABEL_CLASS = buttonClass("ghost", "sm");
+function extensionOf(path: string): string {
+  const base = path.slice(path.lastIndexOf("/") + 1);
+  const dot = base.lastIndexOf(".");
+  return dot > 0 ? base.slice(dot + 1) : "text";
+}
+
+/** One kept file as code, highlighted by its extension's language, with line numbers, wrapped. */
+function KeptFileCode({ path, code }: { path: string; code: string }) {
+  const lines = useHighlightedCode(code, extensionOf(path));
+  return (
+    <CodeBlock>
+      <CodeBlockContent wrap lineNumbers className="text-xs">
+        {lines.map((line, index) => (
+          <CodeBlockLine key={index}>{line}</CodeBlockLine>
+        ))}
+      </CodeBlockContent>
+    </CodeBlock>
+  );
+}
+
+/** The bottom sheet's two heights on a phone: browsing (half), reading (full). */
+const SNAP_POINTS = [0.5, 1] as const;
+type SheetSnap = (typeof SNAP_POINTS)[number];
+
+/** Same breakpoint as the chat page's panels: \u22651024px the view opens as a side Drawer, below it as a bottom Sheet. */
+const DESKTOP_QUERY = "(min-width: 1024px)";
 
 /**
  * Collapsed scope keys, persisted per user \u00d7 Project \u00d7 Agent (localStorage, same conventions as
@@ -215,6 +304,7 @@ export function MemoryTab({
   // Compared exactly: whitespace is part of a prompt.
   const prompts = useFormDraft(storedPrompts ?? NO_PROMPTS);
   const [savingPrompts, setSavingPrompts] = useState(false);
+  const formId = useId();
   const mainPromptRef = useRef<HTMLTextAreaElement>(null);
   const workspacePromptRef = useRef<HTMLTextAreaElement>(null);
   // Chip clicks steal focus, so track the last-focused prompt field instead of the current one.
@@ -240,7 +330,7 @@ export function MemoryTab({
   // ≥1024px the view opens as a right Drawer, below as a bottom Sheet — same live-updating
   // breakpoint as the chat page's panels; the two are mounted mutually exclusively.
   const [isDesktop, setIsDesktop] = useState(() => window.matchMedia(DESKTOP_QUERY).matches);
-  const [sheetSnap, setSheetSnap] = useState<SheetSnap>("half");
+  const [sheetSnap, setSheetSnap] = useState<SheetSnap>(0.5);
 
   useEffect(() => {
     const mq = window.matchMedia(DESKTOP_QUERY);
@@ -408,7 +498,7 @@ export function MemoryTab({
     if (!projectId) return;
     try {
       const res = await api.getMemoryFile(projectId, agentId, scope.scopeKey, file.name, machineId);
-      setSheetSnap("half"); // Every mobile open starts at the browsing height, like the chat panels.
+      setSheetSnap(0.5); // Every mobile open starts at the browsing height, like the chat panels.
       setViewing({ kind: "topic", scope, file: res.file, content: res.content });
       setViewOpen(true);
     } catch (e) {
@@ -426,7 +516,7 @@ export function MemoryTab({
     try {
       // The one file route answers a kept file's path as well as a topic's name.
       const res = await api.getMemoryFile(projectId, agentId, scope.scopeKey, file.path, machineId);
-      if (!viewOpen) setSheetSnap("half");
+      if (!viewOpen) setSheetSnap(0.5);
       const read = { path: file.path, size: res.file.size, modifiedAt: res.file.modifiedAt };
       setViewing({ kind: "file", scope, file: read, topic, content: res.content });
       setViewOpen(true);
@@ -447,9 +537,6 @@ export function MemoryTab({
   };
 
   const editPrompt = editing ? buildMemoryEditPrompt(editing.file.title, editRequirement) : "";
-  // Copy feedback lives at the button (the shared copy convention): its glyph flips to
-  // the check while copied — no toast, and the button label never changes.
-  const editCopy = useCopied();
 
   /**
    * The bridge-to-chat jump shared by edit and add: the AI bridge prefills the draft with the
@@ -476,7 +563,6 @@ export function MemoryTab({
   };
 
   const addPrompt = adding ? buildMemoryAddPrompt(adding.kind, addContent) : "";
-  const addCopy = useCopied();
 
   const openAddChat = () => {
     if (adding) openChatWithDraft(addPrompt, adding.workspacePath);
@@ -496,11 +582,7 @@ export function MemoryTab({
   };
 
   /** Reads the picked file and opens the import modal; a file that is neither a zip nor a document never gets that far. */
-  const pickImport = async (scope: MemoryScopeInfo, event: ChangeEvent<HTMLInputElement>) => {
-    const file = event.target.files?.[0];
-    // Cleared so picking the same file again still fires a change event.
-    event.target.value = "";
-    if (!file) return;
+  const pickImport = async (scope: MemoryScopeInfo, file: File) => {
     try {
       const upload = memoryUploadOf(new Uint8Array(await file.arrayBuffer()));
       setImportMode("skip");
@@ -589,194 +671,304 @@ export function MemoryTab({
     }
   };
 
-  if (error) return <p className="text-sm text-red-600 dark:text-red-400">{error}</p>;
+  if (error)
+    return (
+      <Alert variant="destructive">
+        <TriangleAlertIcon aria-hidden />
+        <AlertDescription>{error}</AlertDescription>
+      </Alert>
+    );
 
   const scopeTitle = (scope: MemoryScopeInfo): string =>
     scope.kind === "user"
       ? S.memory.userScope
       : (scope.workspacePath?.split(/[\\/]/).filter(Boolean).at(-1) ?? scope.scopeKey);
 
-  // Icon-only row actions (the skills tab's affordance: neutral bordered icons, danger
-  // variant with red text/hover for delete); the tooltip + aria-label carry the wording.
-  const rowActions = (scope: MemoryScopeInfo, file: MemoryFileInfo) => (
-    <div className="flex shrink-0 items-center gap-1.5">
-      <IconButton
-        label={`${S.memory.view} ${file.title}`}
-        title={S.memory.view}
-        onClick={() => void openView(scope, file)}
-      >
-        <GlyphIcon d={ICONS.eye} size={14} className="text-gray-600 dark:text-gray-300" />
-      </IconButton>
-      <IconButton
-        label={`${S.memory.edit} ${file.title}`}
-        title={S.memory.edit}
-        onClick={() => openEditor(scope, file)}
-      >
-        <GlyphIcon d={ICONS.penLine} size={14} className="text-gray-600 dark:text-gray-300" />
-      </IconButton>
-      <IconButton
-        variant="danger"
-        label={`${S.memory.delete} ${file.title}`}
-        title={S.memory.delete}
-        onClick={() => setRemoving({ kind: "topic", scope, file })}
-      >
-        <GlyphIcon d={ICONS.trash} size={14} />
-      </IconButton>
-    </div>
+  /** Rows of a list, ruled between them, in the kit's bordered list frame. */
+  const ruled = (rows: ReactNode[], label: string) => (
+    <ItemGroup className="rounded-xl border" aria-label={label}>
+      {rows.map((row, i) => (
+        <Fragment key={i}>
+          {i > 0 && <ItemSeparator />}
+          {row}
+        </Fragment>
+      ))}
+    </ItemGroup>
   );
 
-  // A memory's title is its file's identifier, so it keeps the data face on the code rung. A
-  // memory that keeps files says how many beside its date — the glyph and the number, the
-  // wording in the tooltip and the accessible name.
+  // A memory's title is its file's identifier, so it keeps the code face. Its facts — when it
+  // changed, and how many files it keeps — are one MetaLine under the description. View is the
+  // row's own action; Edit and Delete wait in its menu.
   const fileRow = (scope: MemoryScopeInfo, file: MemoryFileInfo) => (
-    <ListRow
-      key={file.name}
-      as="li"
-      title={<span className="font-mono text-[length:var(--ui-text-code-size)]">{file.title}</span>}
-      description={file.description ? file.description : undefined}
-      meta={
-        <span className="flex items-center gap-2 tabular-nums">
+    <Item key={file.name} size="sm">
+      <ItemContent className="min-w-0">
+        <ItemTitle className="font-mono text-xs break-all">{file.title}</ItemTitle>
+        {file.description ? <ItemDescription>{file.description}</ItemDescription> : null}
+        <MetaLine className="text-xs text-muted-foreground">
+          <MetaLineItem className="tabular-nums">
+            {file.updatedAt ?? formatRelativeDate(file.modifiedAt, locale)}
+          </MetaLineItem>
           {file.files.length > 0 && (
-            <span
-              data-tooltip={S.memory.fileCount(file.files.length)}
-              className="flex items-center gap-1"
-            >
-              <GlyphIcon d={ICONS.paperclip} size={ICON_SIZE.inlineGlyph} />
-              <span aria-hidden="true">{file.files.length}</span>
-              <span className="sr-only">{S.memory.fileCount(file.files.length)}</span>
-            </span>
+            <MetaLineItem className="gap-1 tabular-nums">
+              <PaperclipIcon aria-hidden className="size-3.5" />
+              {S.memory.fileCount(file.files.length)}
+            </MetaLineItem>
           )}
-          {file.updatedAt ?? formatRelativeDate(file.modifiedAt, locale)}
-        </span>
-      }
-      trailing={rowActions(scope, file)}
-    />
+        </MetaLine>
+      </ItemContent>
+      <ItemActions className="gap-1">
+        <IconAction
+          icon={EyeIcon}
+          label={`${S.memory.view} ${file.title}`}
+          onClick={() => void openView(scope, file)}
+        />
+        <RowMenu label={S.memory.rowActions(file.title)}>
+          <DropdownMenuItem onClick={() => openEditor(scope, file)}>
+            <PenLineIcon aria-hidden />
+            {S.memory.edit}
+          </DropdownMenuItem>
+          <DropdownMenuItem
+            variant="destructive"
+            onClick={() => setRemoving({ kind: "topic", scope, file })}
+          >
+            <Trash2Icon aria-hidden />
+            {S.memory.delete}
+          </DropdownMenuItem>
+        </RowMenu>
+      </ItemActions>
+    </Item>
   );
 
-  /** One kept file's row: its path, size and date, then View and Delete — no Edit, it is the Agent's code. */
+  /** One kept file's row: its path, size and date, then View, and Delete in the menu — no Edit, it is the Agent's code. */
   const keptRow = (
     scope: MemoryScopeInfo,
     file: MemoryFolderFile,
     topic: MemoryFileInfo | null,
   ) => (
-    <ListRow
-      key={file.path}
-      as="li"
-      title={<span className="font-mono text-[length:var(--ui-text-code-size)]">{file.path}</span>}
-      meta={
-        <span className="flex items-center gap-2 tabular-nums">
-          <span>{formatBytes(file.size)}</span>
-          <span>{formatRelativeDate(file.modifiedAt, locale)}</span>
-        </span>
-      }
-      trailing={
-        <div className="flex shrink-0 items-center gap-1.5">
-          <IconButton
-            label={`${S.memory.view} ${file.path}`}
-            title={S.memory.view}
-            onClick={() => void openFileView(scope, file, topic)}
-          >
-            <GlyphIcon d={ICONS.eye} size={14} className="text-gray-600 dark:text-gray-300" />
-          </IconButton>
-          <IconButton
-            variant="danger"
-            label={`${S.memory.delete} ${file.path}`}
-            title={S.memory.delete}
+    <Item key={file.path} size="sm">
+      <ItemMedia variant="icon" className="text-muted-foreground">
+        <FileCodeIcon aria-hidden />
+      </ItemMedia>
+      <ItemContent className="min-w-0">
+        <ItemTitle className="font-mono text-xs break-all">{file.path}</ItemTitle>
+        <MetaLine className="text-xs text-muted-foreground tabular-nums">
+          <MetaLineItem>{formatBytes(file.size)}</MetaLineItem>
+          <MetaLineItem>{formatRelativeDate(file.modifiedAt, locale)}</MetaLineItem>
+        </MetaLine>
+      </ItemContent>
+      <ItemActions className="gap-1">
+        <IconAction
+          icon={EyeIcon}
+          label={`${S.memory.view} ${file.path}`}
+          onClick={() => void openFileView(scope, file, topic)}
+        />
+        <RowMenu label={S.memory.rowActions(file.path)}>
+          <DropdownMenuItem
+            variant="destructive"
             onClick={() => setRemoving({ kind: "file", scope, file, topic })}
           >
-            <GlyphIcon d={ICONS.trash} size={14} />
-          </IconButton>
-        </div>
-      }
-    />
+            <Trash2Icon aria-hidden />
+            {S.memory.delete}
+          </DropdownMenuItem>
+        </RowMenu>
+      </ItemActions>
+    </Item>
   );
 
-  /** A group's files that no memory keeps, ruled off under a note that says where they come from. */
-  const orphanSection = (scope: MemoryScopeInfo, files: MemoryFolderFile[], ruled: boolean) =>
-    files.length === 0 ? null : (
-      <section className={ruled ? "border-t border-line-muted" : ""}>
-        <h4 className="flex items-center gap-1.5 px-3 pb-1 pt-3 text-xs font-medium text-fg-muted">
-          {S.memory.orphanFiles}
-          <InfoPopover label={S.memory.orphanFiles}>{S.memory.orphanFilesHint}</InfoPopover>
-        </h4>
-        <ul>{files.map((file) => keptRow(scope, file, null))}</ul>
-      </section>
+  /** A titled run of kept files: the title with its "?" (and a count), then the files' list. */
+  const fileSection = (
+    title: string,
+    hint: string,
+    rows: ReactNode[],
+    count?: number,
+  ) => (
+    <Section>
+      <SectionHeader>
+        <SectionTitle render={<h4 />} className="gap-1.5 text-sm">
+          {title}
+          <InfoPopover subject={title}>{hint}</InfoPopover>
+          {count !== undefined && (
+            <Badge variant="secondary" className="tabular-nums">
+              {count}
+            </Badge>
+          )}
+        </SectionTitle>
+      </SectionHeader>
+      <SectionContent>{ruled(rows, title)}</SectionContent>
+    </Section>
+  );
+
+  /** One scope as a section: a folding title with the count, the group's actions, then its memories. */
+  const scopeSection = ({ scope, files, orphanFiles }: ScopeGroup) => {
+    const open = !collapsed.has(scope.scopeKey);
+    const title = scopeTitle(scope);
+    const section = (
+      <Collapsible
+        open={open}
+        onOpenChange={() => toggleCollapsed(scope.scopeKey)}
+        render={<Section />}
+      >
+        <SectionHeader>
+          <SectionTitle render={<h3 />} className="min-w-0">
+            {/* The title folds the group; the group's own actions sit beside it, outside the
+                toggle, since a button cannot hold another. */}
+            <CollapsibleTrigger
+              render={<Button variant="ghost" size="sm" className="-ms-2 min-w-0 max-w-full" />}
+            >
+              <ChevronRightIcon
+                aria-hidden
+                className={cn("motion-chevron text-muted-foreground", open && "rotate-90")}
+              />
+              <span className="min-w-0 truncate">{title}</span>
+              <Badge variant="secondary" className="tabular-nums">
+                <span aria-hidden>{files.length}</span>
+                <span className="sr-only">{S.memory.itemCount(files.length)}</span>
+              </Badge>
+            </CollapsibleTrigger>
+          </SectionTitle>
+          {scope.kind === "workspace" && scope.workspacePath !== undefined && (
+            <SectionDescription className="font-mono text-xs break-all">
+              {scope.workspacePath}
+            </SectionDescription>
+          )}
+          <SectionAction className="gap-1">
+            <Button
+              size="sm"
+              variant="outline"
+              aria-label={S.memory.addScopeLabel(title)}
+              onClick={() => openAdd(scope)}
+            >
+              <PlusIcon aria-hidden />
+              {S.memory.add}
+            </Button>
+            {/* Whole-group transfer: export for any member, import for the owner. */}
+            <RowMenu label={S.memory.rowActions(title)}>
+              <DropdownMenuItem
+                aria-label={S.memory.exportScopeLabel(title)}
+                onClick={() => void exportScope(scope)}
+              >
+                <DownloadIcon aria-hidden />
+                {S.memory.exportScope}
+              </DropdownMenuItem>
+              {isOwner && <ImportMenuItem label={S.memory.importScopeLabel(title)} />}
+            </RowMenu>
+          </SectionAction>
+        </SectionHeader>
+        <CollapsibleContent render={<SectionContent />} className="flex flex-col gap-4">
+          {files.length === 0 && orphanFiles.length === 0 ? (
+            <Empty className="rounded-xl border p-6">
+              <EmptyHeader>
+                <EmptyDescription>
+                  {scope.kind === "user" ? S.memory.emptyUserScope : S.memory.emptyScope}
+                </EmptyDescription>
+              </EmptyHeader>
+            </Empty>
+          ) : (
+            <>
+              {files.length > 0 &&
+                ruled(
+                  files.map((file) => fileRow(scope, file)),
+                  title,
+                )}
+              {orphanFiles.length > 0 &&
+                fileSection(
+                  S.memory.orphanFiles,
+                  S.memory.orphanFilesHint,
+                  orphanFiles.map((file) => keptRow(scope, file, null)),
+                )}
+            </>
+          )}
+        </CollapsibleContent>
+      </Collapsible>
     );
+    // The owner may drop an exported zip on the group to import it; the menu's Import browses
+    // for one. Either way the import dialog asks what to do with names the group already has.
+    return isOwner ? (
+      <FileUpload
+        key={scope.scopeKey}
+        accept=".zip,application/zip,.json,application/json"
+        value={[]}
+        onValueChange={(picked) => {
+          const file = picked[0];
+          if (file !== undefined) void pickImport(scope, file);
+        }}
+        onFileReject={() => toastError(S.memory.importInvalidFile)}
+      >
+        {section}
+        <FileUploadOverlay variant="frame" title={S.memory.importScopeLabel(title)} />
+      </FileUpload>
+    ) : (
+      <Fragment key={scope.scopeKey}>{section}</Fragment>
+    );
+  };
 
   /**
-   * Metadata + body of what is in view, shared by the Drawer and the Sheet: a memory's Markdown
-   * with its frontmatter stripped, then the files it keeps; or one kept file's code with line
-   * numbers under its absolute path.
+   * Metadata + body of what is in view, shared by the side sheet and the bottom drawer: a
+   * memory's facts and Markdown with its frontmatter stripped, then the files it keeps; or one
+   * kept file's facts, its absolute path, and its code with line numbers.
    */
   const viewMeta =
     viewing &&
     (viewing.kind === "topic" ? (
       <>
-        <span className="text-xs text-gray-400 dark:text-gray-500">
-          {viewing.file.updatedAt ?? formatRelativeDate(viewing.file.modifiedAt, locale)}
-        </span>
+        <MetaLine className="text-xs text-muted-foreground tabular-nums">
+          <MetaLineItem>
+            {viewing.file.updatedAt ?? formatRelativeDate(viewing.file.modifiedAt, locale)}
+          </MetaLineItem>
+          {viewing.file.files.length > 0 && (
+            <MetaLineItem>{S.memory.fileCount(viewing.file.files.length)}</MetaLineItem>
+          )}
+        </MetaLine>
         {viewing.file.description && (
-          <p className="text-xs text-gray-500 dark:text-gray-400">{viewing.file.description}</p>
+          <p className="text-sm text-muted-foreground">{viewing.file.description}</p>
         )}
-        <div className="md-body border-t border-gray-100 pt-3 text-sm dark:border-gray-800">
-          <Md text={bodyWithoutFrontmatter(viewing.content)} />
-        </div>
-        {viewing.file.files.length > 0 && (
-          <section className="-mx-3 border-t border-line-muted">
-            <h4 className="flex items-center gap-1.5 px-3 pb-1 pt-3 text-xs font-medium text-fg-muted">
-              {S.memory.keptFiles}
-              <InfoPopover label={S.memory.keptFiles}>{S.memory.keptFilesHint}</InfoPopover>
-              <span className="ml-auto tabular-nums text-fg-subtle">
-                {S.memory.fileCount(viewing.file.files.length)}
-              </span>
-            </h4>
-            <ul>{viewing.file.files.map((file) => keptRow(viewing.scope, file, viewing.file))}</ul>
-          </section>
-        )}
+        <Separator />
+        <Markdown className="text-sm">{bodyWithoutFrontmatter(viewing.content)}</Markdown>
+        {viewing.file.files.length > 0 &&
+          fileSection(
+            S.memory.keptFiles,
+            S.memory.keptFilesHint,
+            viewing.file.files.map((file) => keptRow(viewing.scope, file, viewing.file)),
+            viewing.file.files.length,
+          )}
       </>
     ) : (
       <>
-        <span className="flex gap-2 text-xs tabular-nums text-gray-400 dark:text-gray-500">
-          <span>{formatBytes(viewing.file.size)}</span>
-          <span>{formatRelativeDate(viewing.file.modifiedAt, locale)}</span>
-        </span>
-        <p className="break-all font-mono text-xs text-gray-400 dark:text-gray-500">
+        <MetaLine className="text-xs text-muted-foreground tabular-nums">
+          <MetaLineItem>{formatBytes(viewing.file.size)}</MetaLineItem>
+          <MetaLineItem>{formatRelativeDate(viewing.file.modifiedAt, locale)}</MetaLineItem>
+        </MetaLine>
+        <p className="font-mono text-xs break-all text-muted-foreground">
           {memoryFilePath(viewing.scope, viewing.file.path)}
         </p>
-        <div className="border-t border-gray-100 pt-3 dark:border-gray-800">
-          <CodeSurface
-            language={languageForFileName(viewing.file.path)}
-            code={viewing.content}
-            highlight
-            lineNumbers
-            wrap
-            className="text-xs leading-relaxed"
-          />
-        </div>
+        <KeptFileCode path={viewing.file.path} code={viewing.content} />
       </>
     ));
 
   const viewActions = viewing && (
-    <div className="flex shrink-0 justify-end gap-2 border-t border-gray-200 px-4 py-3 dark:border-gray-800">
+    <>
       {viewing.kind === "topic" ? (
-        <Button size="sm" onClick={() => openEditor(viewing.scope, viewing.file)}>
+        <Button variant="outline" onClick={() => openEditor(viewing.scope, viewing.file)}>
+          <PenLineIcon aria-hidden />
           {S.memory.edit}
         </Button>
       ) : (
         viewing.topic && (
           <Button
-            size="sm"
-            className="mr-auto"
+            variant="outline"
+            className="sm:mr-auto"
             onClick={() => viewing.topic && void openView(viewing.scope, viewing.topic)}
           >
+            <ArrowLeftIcon aria-hidden />
             {S.memory.backToMemory(viewing.topic.title)}
           </Button>
         )
       )}
-      <Button size="sm" variant="danger" onClick={() => setRemoving(viewing)}>
+      <Button variant="destructive" onClick={() => setRemoving(viewing)}>
+        <Trash2Icon aria-hidden />
         {S.memory.delete}
       </Button>
-    </div>
+    </>
   );
 
   /** The view panel's title: a memory's frontmatter name, or a kept file's path. */
@@ -784,437 +976,334 @@ export function MemoryTab({
     viewing === null ? "" : viewing.kind === "topic" ? viewing.file.title : viewing.file.path;
 
   return (
-    <div className="space-y-4">
-      {/* Tab-level description: no title in the panel to anchor a "?" to (see help-fold.tsx). */}
+    <div className="flex flex-col gap-6">
+      {/* Tab-level description: the tab bar carries the title, so there is none to anchor a "?" to. */}
       <HelpFold label={S.agent.tabMemory}>{S.memory.desc}</HelpFold>
 
       {/* The switch, the notice, the groups and the prompts come from one read and arrive
           together; until then the tab's one wait stands under the description, so no switch
           flips and no prompt fills in after it is drawn. */}
       {groups === null ? (
-        <Waiting rows={4} />
+        <Loading rows={4} />
       ) : (
         <>
-          <ToggleRow
-            variant="card"
+          <FeatureSwitch
             label={S.memory.enable}
             checked={enabled}
-            onChange={(v) => void toggleEnabled(v)}
+            onCheckedChange={(v) => void toggleEnabled(v)}
             disabled={switchBusy}
           />
 
           {!templateHasMemory && (
-            <Notice
-              tone="attention"
-              variant="callout"
+            <TemplateNotice
               action={{
                 label: S.memory.insertPlaceholder,
                 onClick: () => void insertPlaceholder(),
               }}
             >
               {S.memory.templateMissing}
-            </Notice>
+            </TemplateNotice>
           )}
 
-          <div className={enabled ? "space-y-4" : "space-y-4 opacity-60"}>
-            {groups.map(({ scope, files, orphanFiles }) => {
-              const open = !collapsed.has(scope.scopeKey);
-              return (
-                /* One collapsible section per scope: the head strip folds the group; the group's
-                 own actions sit after the toggle, outside it, since a button cannot hold
-                 another. The section is a size container, not a viewport breakpoint: the
-                 settings panel narrows independently of the window. Below @md the three action
-                 labels drop and only their icons remain — 28rem is where the English labels
-                 plus the count stop fitting beside the title, and rem tracks the user's font
-                 tier (state/theme.tsx), so the threshold scales with the labels it measures. No
-                 action is hidden at any width; each keeps its icon, an aria-label and a
-                 tooltip. */
-                <CollapsibleSection
-                  key={scope.scopeKey}
-                  className="@container"
-                  title={
-                    scope.kind === "workspace" && scope.workspacePath !== undefined ? (
-                      <>
-                        {scopeTitle(scope)}
-                        <span className="ml-2 font-mono text-xs font-normal text-gray-400 dark:text-gray-500">
-                          {scope.workspacePath}
-                        </span>
-                      </>
-                    ) : (
-                      scopeTitle(scope)
+          {/* One section per scope: user memory first, then each Workspace. */}
+          {groups.map(scopeSection)}
+
+          <PromptFieldSet
+            legend={S.memory.promptSection}
+            info={S.memory.promptSectionHint}
+            actions={
+              <PromptActions
+                dirty={prompts.dirty}
+                saving={savingPrompts}
+                saveDisabled={storedPrompts === null}
+                onReset={prompts.reset}
+                onSave={() => void savePrompts()}
+              />
+            }
+          >
+            <PromptField label={S.memory.promptLabel} id={`${formId}-main`}>
+              <Textarea
+                id={`${formId}-main`}
+                ref={mainPromptRef}
+                rows={12}
+                value={prompts.draft.prompt}
+                onFocus={() => setLastPromptField("main")}
+                onChange={(e) => prompts.patch({ prompt: e.target.value })}
+                className="font-mono text-xs"
+              />
+            </PromptField>
+            <PromptField label={S.memory.workspacePromptLabel} id={`${formId}-workspace`}>
+              <Textarea
+                id={`${formId}-workspace`}
+                ref={workspacePromptRef}
+                rows={6}
+                value={prompts.draft.workspace}
+                onFocus={() => setLastPromptField("workspace")}
+                onChange={(e) => prompts.patch({ workspace: e.target.value })}
+                className="font-mono text-xs"
+              />
+            </PromptField>
+            {/* Placeholder reference, the Prompt tab's convention — a token inserts into whichever
+                field was focused last. */}
+            <PlaceholderList
+              placeholders={S.memory.promptPlaceholders}
+              onInsert={(token) =>
+                lastPromptField === "main"
+                  ? insertPromptToken(
+                      mainPromptRef,
+                      prompts.draft.prompt,
+                      (prompt) => prompts.patch({ prompt }),
+                      token,
                     )
-                  }
-                  meta={S.memory.itemCount(files.length)}
-                  open={open}
-                  onOpenChange={() => toggleCollapsed(scope.scopeKey)}
-                  actions={
-                    /* Whole-group transfer, icon + label (the labels are what say which way a
-                     transfer goes, wherever the row is wide enough to keep them): export for any
-                     member, import for the owner. The tooltip carries what the label cannot —
-                     that the whole group travels — and on a narrow row, where the label is gone,
-                     it carries the direction too, alongside the aria-label. */
-                    <>
-                      <Button
-                        size="sm"
-                        variant="ghost"
-                        title={S.memory.exportScopeHint}
-                        data-tooltip-extra
-                        aria-label={S.memory.exportScopeLabel(scopeTitle(scope))}
-                        onClick={() => void exportScope(scope)}
-                      >
-                        <DownloadIcon size={13} />
-                        <span className="hidden @md:inline">{S.memory.exportScope}</span>
-                      </Button>
-                      {isOwner && (
-                        <label
-                          className={`${GHOST_LABEL_CLASS} shrink-0`}
-                          data-tooltip={S.memory.importScopeHint}
-                          data-tooltip-extra
-                          aria-label={S.memory.importScopeLabel(scopeTitle(scope))}
-                        >
-                          <HiddenFileInput
-                            accept=".zip,application/zip,.json,application/json"
-                            onChange={(e) => void pickImport(scope, e)}
-                          />
-                          <UploadIcon size={13} />
-                          <span className="hidden @md:inline">{S.memory.importScope}</span>
-                        </label>
-                      )}
-                      <Button
-                        size="sm"
-                        variant="ghost"
-                        title={S.memory.add}
-                        aria-label={S.memory.addScopeLabel(scopeTitle(scope))}
-                        onClick={() => openAdd(scope)}
-                      >
-                        <GlyphIcon d={ICONS.plus} size={13} />
-                        <span className="hidden @md:inline">{S.memory.add}</span>
-                      </Button>
-                    </>
-                  }
-                >
-                  {files.length === 0 && orphanFiles.length === 0 ? (
-                    <p className="px-4 py-4 text-center text-xs text-gray-400 dark:text-gray-500">
-                      {scope.kind === "user" ? S.memory.emptyUserScope : S.memory.emptyScope}
-                    </p>
-                  ) : (
-                    <>
-                      {files.length > 0 && <ul>{files.map((file) => fileRow(scope, file))}</ul>}
-                      {orphanSection(scope, orphanFiles, files.length > 0)}
-                    </>
-                  )}
-                </CollapsibleSection>
-              );
-            })}
-          </div>
+                  : insertPromptToken(
+                      workspacePromptRef,
+                      prompts.draft.workspace,
+                      (workspace) => prompts.patch({ workspace }),
+                      token,
+                    )
+              }
+            />
+          </PromptFieldSet>
         </>
       )}
 
-      {groups !== null && (
-        <Card as="section" padding="md" className="space-y-3">
-          <h3 className="flex items-center gap-1.5 text-sm font-semibold text-gray-800 dark:text-gray-200">
-            {S.memory.promptSection}
-            <InfoPopover label={S.memory.promptSection}>{S.memory.promptSectionHint}</InfoPopover>
-          </h3>
-          <Textarea
-            ref={mainPromptRef}
-            label={S.memory.promptLabel}
-            mono
-            size="sm"
-            rows={12}
-            value={prompts.draft.prompt}
-            onFocus={() => setLastPromptField("main")}
-            onChange={(e) => prompts.patch({ prompt: e.target.value })}
-          />
-          <Textarea
-            ref={workspacePromptRef}
-            label={S.memory.workspacePromptLabel}
-            mono
-            size="sm"
-            rows={6}
-            value={prompts.draft.workspace}
-            onFocus={() => setLastPromptField("workspace")}
-            onChange={(e) => prompts.patch({ workspace: e.target.value })}
-          />
-          {/* Placeholder reference, the Prompt tab's convention — a chip inserts into whichever field was focused last.
-            Inside the card it takes the step below the card's radius. */}
-          <div className="rounded-sm border border-gray-200 bg-gray-50 p-3 dark:border-gray-800 dark:bg-gray-900">
-            <p className="mb-2 text-xs font-semibold text-gray-500">{S.agent.placeholdersTitle}</p>
-            <ul className="space-y-1">
-              {S.memory.promptPlaceholders.map(([token, desc]) => (
-                <li key={token} className="flex items-center gap-3 text-xs">
-                  <button
-                    type="button"
-                    onClick={() =>
-                      lastPromptField === "main"
-                        ? insertPromptToken(
-                            mainPromptRef,
-                            prompts.draft.prompt,
-                            (prompt) => prompts.patch({ prompt }),
-                            token!,
-                          )
-                        : insertPromptToken(
-                            workspacePromptRef,
-                            prompts.draft.workspace,
-                            (workspace) => prompts.patch({ workspace }),
-                            token!,
-                          )
-                    }
-                    data-tooltip={S.memory.insertToken}
-                    data-tooltip-extra
-                    className="shrink-0 rounded border border-gray-200 bg-white px-1.5 py-0.5 font-mono font-semibold text-gray-800 transition-colors duration-150 hover:border-gray-400 hover:bg-gray-100 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-200 dark:hover:border-gray-500 dark:hover:bg-gray-700"
-                  >
-                    {token}
-                  </button>
-                  <span className="text-gray-500 dark:text-gray-400">{desc}</span>
-                </li>
-              ))}
-            </ul>
-          </div>
-          <div className="flex justify-end gap-2">
-            <Button size="sm" disabled={!prompts.dirty || savingPrompts} onClick={prompts.reset}>
-              {S.common.reset}
-            </Button>
-            <Button
-              size="sm"
-              variant="primary"
-              disabled={storedPrompts === null || !prompts.dirty || savingPrompts}
-              onClick={() => void savePrompts()}
-            >
-              {S.common.save}
-            </Button>
-          </div>
-        </Card>
-      )}
-
-      {/* The view: a right Drawer on desktop, a bottom Sheet below the breakpoint (the same split
-          as the chat page's panels — Sheet brings the grab handle, snap points and swipe-down).
-          Mounted mutually exclusively; the metadata + body block is shared, only the action row's
-          placement differs (pinned footer vs. flowing after the content the Sheet scrolls). */}
+      {/* The view: a right sheet on desktop, a bottom drawer below the breakpoint (the same split
+          as the chat page's panels — the drawer brings the swipe handle, two snap heights and
+          swipe-down). Mounted mutually exclusively; the metadata and body are shared. */}
       {isDesktop ? (
+        <Sheet open={viewOpen} onOpenChange={(open) => !open && setViewOpen(false)}>
+          <SheetContent side="right" className="w-full sm:max-w-lg">
+            <SheetHeader>
+              <SheetTitle className="font-mono text-sm break-all">{viewTitle}</SheetTitle>
+            </SheetHeader>
+            {viewing && (
+              <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-4 py-1">
+                {viewMeta}
+              </div>
+            )}
+            {viewing && <SheetFooter className="sm:flex-row sm:justify-end">{viewActions}</SheetFooter>}
+          </SheetContent>
+        </Sheet>
+      ) : (
         <Drawer
           open={viewOpen}
-          side="right"
-          title={viewTitle}
-          onClose={() => setViewOpen(false)}
-          widthClass="max-w-lg"
+          onOpenChange={(open) => !open && setViewOpen(false)}
+          snapPoints={[...SNAP_POINTS]}
+          snapPoint={sheetSnap}
+          onSnapPointChange={(snap) => {
+            if (snap === 0.5 || snap === 1) setSheetSnap(snap);
+          }}
+          showSwipeHandle
         >
-          {viewing && (
-            <div className="flex h-full flex-col">
-              <div className="flex-1 space-y-3 overflow-y-auto px-4 py-3">{viewMeta}</div>
-              {viewActions}
-            </div>
-          )}
+          <DrawerContent>
+            <DrawerHeader>
+              <DrawerTitle className="font-mono text-sm break-all">{viewTitle}</DrawerTitle>
+            </DrawerHeader>
+            {viewing && (
+              <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-4 py-1">
+                {viewMeta}
+              </div>
+            )}
+            {viewing && <DrawerFooter>{viewActions}</DrawerFooter>}
+          </DrawerContent>
         </Drawer>
-      ) : (
-        <Sheet
-          open={viewOpen}
-          snap={sheetSnap}
-          onSnapChange={setSheetSnap}
-          title={viewTitle}
-          onClose={() => setViewOpen(false)}
-        >
-          {viewing && (
-            <>
-              <div className="space-y-3 px-4 py-3">{viewMeta}</div>
-              {viewActions}
-            </>
-          )}
-        </Sheet>
       )}
 
-      <Modal
-        open={editing !== null}
-        title={S.memory.editTitle}
-        onClose={() => setEditing(null)}
-        widthClass="sm:max-w-lg"
-      >
-        {editing && (
-          <div className="space-y-3">
-            <p className="text-xs text-gray-500 dark:text-gray-400">{S.memory.editWhy}</p>
-            <p className="break-all font-mono text-xs text-gray-400 dark:text-gray-500">
-              {memoryFilePath(editing.scope, editing.file.name)}
-            </p>
-            <Textarea
-              label={S.memory.editRequirementLabel}
-              size="sm"
-              rows={2}
-              value={editRequirement}
-              onChange={(e) => setEditRequirement(e.target.value)}
-              placeholder={S.memory.editRequirementPlaceholder}
-            />
-            <Textarea
-              label={S.memory.editPromptLabel}
-              size="sm"
-              rows={6}
-              readOnly
-              value={editPrompt}
-              className="text-gray-600 dark:text-gray-300"
-            />
-            <div className="flex gap-2">
-              <Button size="sm" onClick={() => editCopy.flash(editPrompt)}>
-                <CopyCheckGlyph copied={editCopy.copied} size={12} />
-                {S.memory.editCopyPrompt}
-              </Button>
-              <CopiedStatus copied={editCopy.copied} />
-              <Button size="sm" variant="primary" onClick={openEditChat}>
-                {S.memory.editOpenChat}
-              </Button>
+      <Dialog open={editing !== null} onOpenChange={(open) => !open && setEditing(null)}>
+        <DialogContent className="sm:max-w-lg">
+          <DialogHeader>
+            <DialogTitle>{S.memory.editTitle}</DialogTitle>
+            <DialogDescription>{S.memory.editWhy}</DialogDescription>
+          </DialogHeader>
+          {editing && (
+            <div className="flex flex-col gap-3">
+              <p className="font-mono text-xs break-all text-muted-foreground">
+                {memoryFilePath(editing.scope, editing.file.name)}
+              </p>
+              <Field>
+                <FieldLabel htmlFor={`${formId}-edit`}>{S.memory.editRequirementLabel}</FieldLabel>
+                <Textarea
+                  id={`${formId}-edit`}
+                  rows={2}
+                  value={editRequirement}
+                  onChange={(e) => setEditRequirement(e.target.value)}
+                  placeholder={S.memory.editRequirementPlaceholder}
+                />
+              </Field>
+              <Field>
+                <FieldLabel htmlFor={`${formId}-edit-prompt`}>{S.memory.editPromptLabel}</FieldLabel>
+                <Textarea
+                  id={`${formId}-edit-prompt`}
+                  rows={6}
+                  readOnly
+                  value={editPrompt}
+                  className="text-muted-foreground"
+                />
+              </Field>
             </div>
-          </div>
-        )}
-      </Modal>
+          )}
+          <DialogFooter>
+            <CopyButton variant="outline" size="default" value={editPrompt}>
+              {S.memory.editCopyPrompt}
+            </CopyButton>
+            <Button onClick={openEditChat}>{S.memory.editOpenChat}</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
-      {/* Add bridge modal: the edit modal's shape, but the content field is required — the
-          prompt is meaningless without it, so both actions stay disabled until it is filled. */}
-      <Modal
-        open={adding !== null}
-        title={S.memory.addTitle}
-        onClose={() => setAdding(null)}
-        widthClass="sm:max-w-lg"
-      >
-        {adding && (
-          <div className="space-y-3">
-            <p className="text-xs text-gray-500 dark:text-gray-400">{S.memory.addWhy}</p>
-            <p className="break-all font-mono text-xs text-gray-400 dark:text-gray-500">
-              {`${memoryDir}/${adding.scopeKey}`}
-            </p>
-            <Textarea
-              label={S.memory.addContentLabel}
-              required
-              size="sm"
-              rows={4}
-              value={addContent}
-              onChange={(e) => setAddContent(e.target.value)}
-              placeholder={S.memory.addContentPlaceholder}
-            />
-            <Textarea
-              label={S.memory.editPromptLabel}
-              size="sm"
-              rows={6}
-              readOnly
+      {/* Add bridge dialog: the edit dialog's shape, but the content field is required — the
+          prompt is meaningless without it, so both actions stay off until it is filled. */}
+      <Dialog open={adding !== null} onOpenChange={(open) => !open && setAdding(null)}>
+        <DialogContent className="sm:max-w-lg">
+          <DialogHeader>
+            <DialogTitle>{S.memory.addTitle}</DialogTitle>
+            <DialogDescription>{S.memory.addWhy}</DialogDescription>
+          </DialogHeader>
+          {adding && (
+            <div className="flex flex-col gap-3">
+              <p className="font-mono text-xs break-all text-muted-foreground">
+                {`${memoryDir}/${adding.scopeKey}`}
+              </p>
+              <Field>
+                <FieldLabel htmlFor={`${formId}-add`}>{S.memory.addContentLabel}</FieldLabel>
+                <Textarea
+                  id={`${formId}-add`}
+                  required
+                  rows={4}
+                  value={addContent}
+                  onChange={(e) => setAddContent(e.target.value)}
+                  placeholder={S.memory.addContentPlaceholder}
+                />
+              </Field>
+              <Field>
+                <FieldLabel htmlFor={`${formId}-add-prompt`}>{S.memory.editPromptLabel}</FieldLabel>
+                <Textarea
+                  id={`${formId}-add-prompt`}
+                  rows={6}
+                  readOnly
+                  value={addPrompt}
+                  className="text-muted-foreground"
+                />
+              </Field>
+            </div>
+          )}
+          <DialogFooter>
+            <CopyButton
+              variant="outline"
+              size="default"
               value={addPrompt}
-              className="text-gray-600 dark:text-gray-300"
-            />
-            <div className="flex gap-2">
-              <Button
-                size="sm"
-                disabled={addContent.trim() === ""}
-                onClick={() => addCopy.flash(addPrompt)}
-              >
-                <CopyCheckGlyph copied={addCopy.copied} size={12} />
-                {S.memory.editCopyPrompt}
-              </Button>
-              <CopiedStatus copied={addCopy.copied} />
-              <Button
-                size="sm"
-                variant="primary"
-                disabled={addContent.trim() === ""}
-                onClick={openAddChat}
-              >
-                {S.memory.editOpenChat}
-              </Button>
-            </div>
-          </div>
-        )}
-      </Modal>
+              disabled={addContent.trim() === ""}
+            >
+              {S.memory.editCopyPrompt}
+            </CopyButton>
+            <Button disabled={addContent.trim() === ""} onClick={openAddChat}>
+              {S.memory.editOpenChat}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
-      {/* Import modal: the file that was picked, then the one consequential choice — what to do
+      {/* Import dialog: the file that was picked, then the one consequential choice — what to do
           with a name this group already has. The default loses nothing; the other two are held
           behind the confirmation below. */}
-      <Modal
-        open={importing !== null}
-        title={S.memory.importTitle}
-        onClose={() => setImporting(null)}
-        widthClass="sm:max-w-lg"
-      >
-        {importing && (
-          <div className="space-y-3">
-            <p className="text-xs text-gray-500 dark:text-gray-400">{S.memory.importWhy}</p>
-            <p className="break-all font-mono text-xs text-gray-500 dark:text-gray-400">
-              {importing.fileName}
-            </p>
-            <RadioGroup
-              label={S.memory.importModeLabel}
-              name="memory-import-mode"
-              value={importMode}
-              onChange={setImportMode}
-              options={[
-                {
-                  value: "skip",
-                  label: S.memory.importModeSkip,
-                  hint: S.memory.importModeSkipHint,
-                },
-                {
-                  value: "overwrite",
-                  label: S.memory.importModeOverwrite,
-                  hint: S.memory.importModeOverwriteHint,
-                },
-                {
-                  value: "replace",
-                  label: S.memory.importModeReplace,
-                  hint: S.memory.importModeReplaceHint,
-                },
-              ]}
-            />
-            <div className="flex justify-end">
-              <Button
-                size="sm"
-                variant="primary"
-                disabled={importBusy}
-                onClick={() => void runImport(false)}
-              >
-                {S.memory.importAction}
-              </Button>
+      <Dialog open={importing !== null} onOpenChange={(open) => !open && setImporting(null)}>
+        <DialogContent className="sm:max-w-lg">
+          <DialogHeader>
+            <DialogTitle>{S.memory.importTitle}</DialogTitle>
+            <DialogDescription>{S.memory.importWhy}</DialogDescription>
+          </DialogHeader>
+          {importing && (
+            <div className="flex flex-col gap-4">
+              <p className="font-mono text-xs break-all text-muted-foreground">
+                {importing.fileName}
+              </p>
+              <FieldSet>
+                <FieldLegend variant="label">{S.memory.importModeLabel}</FieldLegend>
+                <RadioGroup
+                  name="memory-import-mode"
+                  value={importMode}
+                  onValueChange={(value) => setImportMode(value as MemoryImportMode)}
+                >
+                  {(
+                    [
+                      ["skip", S.memory.importModeSkip, S.memory.importModeSkipHint],
+                      ["overwrite", S.memory.importModeOverwrite, S.memory.importModeOverwriteHint],
+                      ["replace", S.memory.importModeReplace, S.memory.importModeReplaceHint],
+                    ] as const
+                  ).map(([value, label, hint]) => (
+                    <Field key={value} orientation="horizontal">
+                      <RadioGroupItem value={value} id={`${formId}-mode-${value}`} />
+                      <FieldContent>
+                        <FieldLabel htmlFor={`${formId}-mode-${value}`}>{label}</FieldLabel>
+                        <FieldDescription>{hint}</FieldDescription>
+                      </FieldContent>
+                    </Field>
+                  ))}
+                </RadioGroup>
+              </FieldSet>
             </div>
-          </div>
-        )}
-      </Modal>
+          )}
+          <DialogFooter>
+            <Button disabled={importBusy} onClick={() => void runImport(false)}>
+              {S.memory.importAction}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
-      {/* What the chosen mode costs, memory by memory, before it runs. The import modal stays
-          underneath (the skills tab's overwrite confirmation does the same), so cancelling comes
-          back to the mode choice rather than to an empty tab. */}
-      <ConfirmModal
+      {/* What the chosen mode costs, memory by memory, before it runs. The import dialog stays
+          underneath, so cancelling comes back to the mode choice rather than to an empty tab. */}
+      <ConfirmDialog
         open={importPlan !== null}
         tone="danger"
         title={S.memory.importConfirmTitle}
         confirmLabel={S.memory.importAction}
-        cancelLabel={S.common.cancel}
         busy={importBusy}
         onClose={() => setImportPlan(null)}
         onConfirm={() => void runImport(true)}
       >
-        <div className="space-y-1.5 text-sm text-gray-700 dark:text-gray-300">
+        <div className="flex flex-col gap-1.5">
           {importPlan && importPlan.overwritten.length > 0 && (
-            <p className="break-words">{S.memory.importWillOverwrite(importPlan.overwritten)}</p>
+            <p className="wrap-break-word">{S.memory.importWillOverwrite(importPlan.overwritten)}</p>
           )}
           {importPlan && importPlan.removed.length > 0 && (
-            <p className="break-words">{S.memory.importWillRemove(importPlan.removed)}</p>
+            <p className="wrap-break-word">{S.memory.importWillRemove(importPlan.removed)}</p>
           )}
           {importPlan?.replacesIndex && <p>{S.memory.importWillReplaceIndex}</p>}
-          <p className="text-xs text-gray-500 dark:text-gray-400">{S.memory.importIrreversible}</p>
+          <p>{S.memory.importIrreversible}</p>
         </div>
-      </ConfirmModal>
+      </ConfirmDialog>
 
-      <ConfirmModal
+      <ConfirmDialog
         open={removing !== null}
         tone="danger"
         title={removing?.kind === "file" ? S.memory.deleteFileTitle : S.memory.deleteTitle}
         confirmLabel={S.memory.delete}
-        cancelLabel={S.common.cancel}
         onClose={() => setRemoving(null)}
         onConfirm={() => void confirmRemove()}
       >
-        <p className="text-sm text-gray-700 dark:text-gray-300">
-          {removing === null
-            ? ""
-            : removing.kind === "file"
-              ? S.memory.deleteFileConfirm(removing.file.path)
-              : removing.file.files.length > 0
-                ? S.memory.deleteWithFilesConfirm(removing.file.title, removing.file.files.length)
-                : S.memory.deleteConfirm(removing.file.title)}
-        </p>
-      </ConfirmModal>
+        {removing === null
+          ? ""
+          : removing.kind === "file"
+            ? S.memory.deleteFileConfirm(removing.file.path)
+            : removing.file.files.length > 0
+              ? S.memory.deleteWithFilesConfirm(removing.file.title, removing.file.files.length)
+              : S.memory.deleteConfirm(removing.file.title)}
+      </ConfirmDialog>
     </div>
+  );
+}
+
+/**
+ * A group's Import, in its menu: browses for an exported file through the FileUpload around the
+ * group, which also takes one dropped on it. Only the owner gets the FileUpload and this item.
+ */
+function ImportMenuItem({ label }: { label: string }) {
+  const upload = useFileUpload();
+  return (
+    <DropdownMenuItem aria-label={label} onClick={upload.open}>
+      <UploadIcon aria-hidden />
+      {S.memory.importScope}
+    </DropdownMenuItem>
   );
 }

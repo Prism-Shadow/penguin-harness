@@ -2203,6 +2203,10 @@ export const zh = {
     tabPlugins: "插件",
     tabVault: "密钥保险柜",
     tabSchedules: "定时任务",
+    /** The Schedules tab's list: a task's on/off switch and row menu, named with the task, and its last run. */
+    scheduleSwitch: (name: string): string => `按计划运行 ${name}`,
+    scheduleRowActions: (name: string): string => `${name} 的更多操作`,
+    scheduleLastFired: (when: string): string => `上次触发 ${when}`,
     tabApi: "API",
     stateDir: "State 路径",
     copyStateDir: "复制 State 路径",
@@ -2371,6 +2375,8 @@ export const zh = {
     deleteConfirmOnMachine: (name: string, machine: string): string =>
       `确认删除 ${machine} 上的 Agent「${name}」？它在那台机器上的目录（含全部 Trace）将被递归删除，不可恢复。`,
     deleteAgent: "删除 Agent",
+    /** A list row's menu of its other actions (settings, usage, export, delete). */
+    actionsFor: (name: string) => `「${name}」的更多操作`,
     builtinUndeletable: "内置 Agent 不可被删除",
     /** The system Agent (lib/builtin-agents.ts): its name and one line, never read from its file. */
     systemName: "系统",
@@ -2381,8 +2387,6 @@ export const zh = {
     /** Its settings page's Plugins tab: the system apps it owns, listed read-only. */
     systemAppsDesc: "系统 Agent 拥有的系统应用。它们随平台提供，从应用中心打开。",
     systemAppsEmpty: "还没有系统应用。",
-    /** A system app's row there: its tag, and the system Agent's card's count of them. */
-    systemAppTag: "系统应用",
     systemInventoryHint: "系统智能体的已装内容可供查看。",
     pluginCountUnknown: "该来源未提供插件数量",
     systemAppCount: (n: number) => `${n} 个系统应用`,
@@ -2585,6 +2589,8 @@ export const zh = {
     apiTryElapsed: "用时",
     apiTryStreamBroken: "事件流在 data: [DONE] 之前结束。",
     apiTryUnfinished: "运行没有走到终点：最后一个 task_begin 没有闭合。",
+    apiTryApproval: "允许这次工具调用吗？",
+    apiTryOutput: "输出",
   },
 
   models: {
@@ -3151,6 +3157,8 @@ export const zh = {
       workspace: "请把下面的内容整理成记忆，存入这个工作区的记忆：",
     },
     view: "查看",
+    /** The menu of a memory or file row, or of a group's head, named with what it acts on. */
+    rowActions: (name: string): string => `${name} 的更多操作`,
     edit: "编辑",
     editTitle: "编辑记忆",
     editWhy:
@@ -3228,6 +3236,10 @@ export const zh = {
     overwriteTitle: "覆盖已有环境变量",
     overwriteConfirm: (key: string): string => `「${key}」已存在，保存将覆盖原值且不可恢复。`,
     empty: "尚未配置任何环境变量",
+    /** The heading over the variable list. */
+    listTitle: "环境变量",
+    /** A variable row's menu, named with its key. */
+    rowActions: (key: string): string => `${key} 的更多操作`,
     readOnlyHint: "member 只读；Vault 修改仅 owner 可执行",
     keyHint: "字母、数字与下划线，不能以数字开头",
     keyInvalid: "键名不合法：仅字母、数字与下划线，且不能以数字开头",
@@ -4121,6 +4133,8 @@ export const zh = {
     skillsEmpty: "这个 Agent 还没有技能。",
     hooksEmpty: "这个 Agent 还没有钩子包。",
     workbenchesEmpty: "这个 Agent 还没有工作台。",
+    /** An import's upload given a file that is not a zip. */
+    importNotZip: "请选择 .zip 文件。",
   },
 
   /** An Agent's hook packages on its Plugins tab's Hooks sub-page (the agents feature's agent-hooks.tsx): the rows, the enable switch, the import modal (chat import / zip upload) and the export. The hook-point chips carry the bare point name (`stop`, `user_prompt`) and need no string. */

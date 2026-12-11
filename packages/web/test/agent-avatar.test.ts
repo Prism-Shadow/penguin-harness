@@ -67,8 +67,9 @@ const toasts = () => toastStore.getState().items.map((t) => t.text);
 /** What an avatar element draws: its picture's path and query, or "default". */
 const drawnBy = (el: Element | null): string => {
   if (el === null) return "none";
-  if (el.tagName !== "IMG") return "default";
-  const url = new URL((el as HTMLImageElement).src);
+  const img = el.tagName === "IMG" ? el : el.querySelector("img");
+  if (img === null) return "default";
+  const url = new URL((img as HTMLImageElement).src);
   return url.pathname + url.search;
 };
 
@@ -79,12 +80,12 @@ const avatarField = (): HTMLFieldSetElement | null =>
   ) ?? null;
 
 /** What the field's preview draws. */
-const fieldAvatar = () => drawnBy(avatarField()?.querySelector(".ui-avatar") ?? null);
+const fieldAvatar = () => drawnBy(avatarField()?.querySelector("[data-agent-avatar]") ?? null);
 
 /** What the page's header draws: the one avatar outside the field, at the head of the page. */
 const headerAvatar = () =>
   drawnBy(
-    [...document.querySelectorAll(".ui-avatar")].find((el) => !el.closest("fieldset")) ?? null,
+    [...document.querySelectorAll("[data-agent-avatar]")].find((el) => !el.closest("fieldset")) ?? null,
   );
 
 const fileInput = () => avatarField()!.querySelector<HTMLInputElement>('input[type="file"]')!;
@@ -305,7 +306,8 @@ describe("which picture an Agent is drawn with", () => {
   }
 
   /** What each avatar in `root` draws, in order. */
-  const drawn = (root: Element) => [...root.querySelectorAll(".ui-avatar")].map(drawnBy);
+  const drawn = (root: Element) =>
+    [...root.querySelectorAll(".ui-avatar, [data-agent-avatar]")].map(drawnBy);
 
   it("is the Agent's own picture outside an organization, else its default", async () => {
     await inProject(
@@ -317,7 +319,7 @@ describe("which picture an Agent is drawn with", () => {
       }),
     );
     const pill = () => button(en.chat.chooseAgent);
-    await waitFor(() => pill().querySelector("img.ui-avatar") !== null);
+    await waitFor(() => pill().querySelector("[data-agent-avatar] img") !== null);
     expect(drawn(pill())).toEqual(["/api/projects/p1/agents/writer/avatar?rev=w1"]);
     await click(pill());
     const rows = dialogs()[0]!;

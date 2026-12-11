@@ -24,7 +24,7 @@
  *   out and ticking it back is clean again.
  */
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
-import { createElement as h, useState } from "react";
+import { act, createElement as h, useState } from "react";
 import { useNavigate } from "react-router";
 import { hasUnsaved } from "@prismshadow/penguin-ui";
 import { setActiveStrings, zh, en } from "@prismshadow/penguin-web/internal";
@@ -51,12 +51,35 @@ import {
   click,
   dialogs,
   hasButton,
-  pressEscape,
-  pressScrim,
+  settle,
   type,
   unmountAll,
   waitFor,
 } from "@prismshadow/penguin-web/test-helpers/dom";
+import { pressOption } from "@prismshadow/penguin-web/test-helpers/agent-card";
+
+/** Escape from where the focus is: the kit dialog listens on the document. */
+async function pressEscape() {
+  await act(async () => {
+    (document.activeElement ?? document.body).dispatchEvent(
+      new KeyboardEvent("keydown", { key: "Escape", bubbles: true }),
+    );
+  });
+  await settle();
+}
+
+/** A press on the kit dialog's backdrop. */
+async function pressScrim() {
+  const scrims = document.querySelectorAll('[data-slot="dialog-overlay"]');
+  const top = scrims[scrims.length - 1];
+  if (top === undefined) throw new Error("no dialog backdrop on screen");
+  await act(async () => {
+    for (const kind of ["pointerdown", "mousedown", "pointerup", "mouseup", "click"]) {
+      top.dispatchEvent(new MouseEvent(kind, { bubbles: true, cancelable: true, button: 0 }));
+    }
+  });
+  await settle();
+}
 
 /** A library plugin whose MCP server is a command this server runs. */
 const MAIL = {
@@ -150,23 +173,27 @@ const WITH_DEFAULTS = [MODE("goal", "Goal Mode"), MODE("plan", "Plan mode"), MAI
 /** Picks `label` in the dialog's Location dropdown. */
 async function pickLocation(label: string) {
   await click(buttonIn(topDialog(), en.agent.createLocation));
-  // The menu is portaled out of the dialog; its rows are the dropdown's options.
-  const option = [...document.querySelectorAll("button")].find(
-    (b) => !topDialog().contains(b) && b.textContent?.trim() === label,
+  // The list is portaled out of the dialog; its rows are the select's options.
+  const option = [...document.querySelectorAll<HTMLElement>('[role="option"]')].find(
+    (b) => b.textContent?.trim() === label,
   );
   if (option === undefined) throw new Error(`no location ${label}`);
-  await click(option);
+  await pressOption(option);
 }
 
 /** Opens the plugins picker and toggles the row of `plugin`. */
 async function pickPlugin(plugin: string) {
   await click(buttonIn(topDialog(), en.agent.createPlugins));
-  const row = [...document.querySelectorAll("[aria-pressed]")].find((b) =>
-    b.textContent?.includes(plugin),
+  const row = [...document.querySelectorAll('[role="checkbox"]')].find((b) =>
+    b.closest('[role="listitem"]')?.textContent?.includes(plugin),
   );
   if (row === undefined) throw new Error(`no plugin ${plugin} on offer`);
   await click(row);
+  await closePicker();
 }
+
+/** Closes the open plugins picker (a popover over the dialog) from its trigger. */
+const closePicker = () => click(button(en.agent.createPlugins));
 
 const name = () => fieldIn(topDialog(), en.common.name);
 const id = () => fieldIn(topDialog(), en.agent.id);
@@ -237,10 +264,11 @@ describe("creating an Agent", () => {
     const { server, router } = await openCreate([MAIL]);
     await type(id(), "writer");
     await click(buttonIn(topDialog(), en.agent.createPlugins));
-    const row = [...document.querySelectorAll("[aria-pressed]")].find((b) =>
-      b.textContent?.includes("mail"),
+    const row = [...document.querySelectorAll('[role="checkbox"]')].find((b) =>
+      b.closest('[role="listitem"]')?.textContent?.includes("mail"),
     );
     await click(row!);
+    await closePicker();
     await click(create());
     expect(dialogs()).toHaveLength(2);
     expect(topDialog().textContent).toContain("node mail-server.js");
@@ -329,16 +357,17 @@ describe("creating an Agent", () => {
     await click(buttonIn(topDialog(), en.agent.createPlugins));
     // The picker stays open while rows are toggled, as a checklist being filled in.
     const planRow = () =>
-      [...document.querySelectorAll("[aria-pressed]")].find((b) =>
-        b.textContent?.includes("Plan mode"),
+      [...document.querySelectorAll('[role="checkbox"]')].find((b) =>
+        b.closest('[role="listitem"]')?.textContent?.includes("Plan mode"),
       )!;
-    expect(planRow().getAttribute("aria-pressed")).toBe("true");
+    expect(planRow().getAttribute("aria-checked")).toBe("true");
     await click(planRow());
-    expect(topDialog().textContent).toContain(en.agent.createPluginsPicked(1));
+    expect(dialogs()[0]!.textContent).toContain(en.agent.createPluginsPicked(1));
     expect(hasUnsaved()).toBe(true);
     await click(planRow());
     expect(hasUnsaved()).toBe(false);
     await click(planRow());
+    await closePicker();
     await type(id(), "writer");
     await click(create());
     await waitFor(() => server.writes(`/api/projects/${PROJECT_ID}/agents`).length === 1);

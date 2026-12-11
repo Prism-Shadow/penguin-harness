@@ -40,17 +40,24 @@ import type {
   PluginGroupItem,
 } from "@prismshadow/penguin-library-plugin/types";
 import type { WorkbenchInfo } from "@prismshadow/penguin-library-workbench";
+import { toastSuccess } from "@prismshadow/penguin-ui";
 import {
+  Alert,
+  AlertAction,
+  AlertDescription,
   Button,
-  HelpFold,
-  NoticeStrip,
   SearchInput,
-  SettingsList,
-  SubPageBar,
-  ToggleRow,
-  toastSuccess,
-  useMarkedRow,
-} from "@prismshadow/penguin-ui";
+  Segmented,
+  SegmentedItem,
+} from "@prismshadow/penguin-kit";
+import {
+  AnvilIcon,
+  BookOpenIcon,
+  ExternalLinkIcon,
+  FishingHookIcon,
+  LockIcon,
+  UploadIcon,
+} from "lucide-react";
 import * as api from "@prismshadow/penguin-web/internal";
 import {
   useAgentLocation,
@@ -93,7 +100,9 @@ import {
   type PartSource,
   type PluginsSubPage,
 } from "./plugins-subpages";
-import { usePromptInjection } from "./prompt-injection-controls";
+import { FeatureSwitch, usePromptInjection } from "./prompt-injection-controls";
+import { HelpFold } from "./kit-parts";
+import { ListEmpty, PartList, useMarkedRow } from "./part-row";
 
 /** Everything the sub-pages list, as the Agent's server last answered. */
 interface Lists {
@@ -379,35 +388,30 @@ export function PluginsTab({
   const loading = lists === null && error === null;
   /** A sub-page's Import: the dialog of its kind, once the lists are in. */
   const importButton = (kind: ImportKind, label: string) => (
-    <Button
-      size="sm"
-      variant="primary"
-      disabled={lists === null}
-      onClick={() => setImporting(kind)}
-    >
+    <Button variant="outline" disabled={lists === null} onClick={() => setImporting(kind)}>
+      <UploadIcon aria-hidden />
       {label}
     </Button>
   );
   const barActions: Record<PluginsSubPage, ReactNode> = {
     plugins: (
       <>
-        <div className="w-full sm:w-48">
-          <SearchInput
-            size="sm"
-            value={query}
-            placeholder={S.plugins.searchPlaceholder}
-            aria-label={S.plugins.searchPlaceholder}
-            onChange={setQuery}
-          />
-        </div>
+        <SearchInput
+          className="min-w-0 flex-1 sm:w-56 sm:flex-none"
+          value={query}
+          placeholder={S.plugins.searchPlaceholder}
+          aria-label={S.plugins.searchPlaceholder}
+          onValueChange={setQuery}
+        />
         <Button
-          size="sm"
+          variant="outline"
           onClick={() => {
             // The Plugins page's current Agent is one of this server's; a machine's never is.
             if (machineId === null && !system) setCurrentAgentId(agentId);
             void navigate("/plugins");
           }}
         >
+          <ExternalLinkIcon aria-hidden />
           {S.agentPlugins.openMarket}
         </Button>
       </>
@@ -446,26 +450,26 @@ export function PluginsTab({
       <>
         {!system && skillsSwitch.toggleCard}
         {!system && skillsSwitch.alertStrip}
-        <SettingsList
+        <PartList
           label={S.agentPlugins.subPages.skills}
           loading={loading}
-          empty={S.agentPlugins.skillsEmpty}
+          empty={<ListEmpty icon={BookOpenIcon}>{S.agentPlugins.skillsEmpty}</ListEmpty>}
         >
           {lists?.installed.skills.map(skillRows.row)}
-        </SettingsList>
+        </PartList>
         {!system && skillsSwitch.promptSection}
       </>
     ),
     hooks: () => (
       <>
         {hooksSwitch.toggleCard}
-        <SettingsList
+        <PartList
           label={S.agentPlugins.subPages.hooks}
           loading={loading}
-          empty={S.agentPlugins.hooksEmpty}
+          empty={<ListEmpty icon={FishingHookIcon}>{S.agentPlugins.hooksEmpty}</ListEmpty>}
         >
           {lists?.installed.hooks.map(hookRows.row)}
-        </SettingsList>
+        </PartList>
       </>
     ),
     workbenches: () =>
@@ -475,22 +479,23 @@ export function PluginsTab({
         <>
           {/* A server older than the switches says nothing about them, and gets none. */}
           {allEnabled !== undefined && (
-            <ToggleRow
-              variant="card"
+            <FeatureSwitch
               label={S.workbenches.enableAll}
               info={S.workbenches.enableAllHint}
               checked={workbenchesSwitch.value}
               disabled={workbenchesSwitch.busy || !isOwner}
-              onChange={(next) => void workbenchesSwitch.set(next)}
+              onCheckedChange={(next) => void workbenchesSwitch.set(next)}
             />
           )}
-          <SettingsList
+          <PartList
             label={S.agentPlugins.subPages.workbenches}
             loading={loading}
-            empty={S.agentPlugins.workbenchesEmpty}
+            empty={
+              <ListEmpty icon={AnvilIcon}>{S.agentPlugins.workbenchesEmpty}</ListEmpty>
+            }
           >
             {lists?.workbenches.workbenches.map(workbenchRows.row)}
-          </SettingsList>
+          </PartList>
         </>
       ),
   };
@@ -500,38 +505,56 @@ export function PluginsTab({
       ? lists?.workbenches.workbenches.find((workbench) => workbench.id === openPart.name)
       : undefined;
   return (
-    <div className="space-y-4">
-      <SubPageBar
-        label={S.agentPlugins.subNav}
-        items={PLUGINS_SUBPAGES.filter((key) => !system || key !== "hooks").map((key) => ({
-          key,
-          label: S.agentPlugins.subPages[key],
-        }))}
-        active={subPage}
-        onChange={(next) => {
-          if (next !== subPage) onSubPage(next);
-        }}
-        actions={!system || subPage === "plugins" ? barActions[subPage] : undefined}
-      />
-      {/* The sub-page's description: no title in the panel to anchor a "?" to (see help-fold.tsx). */}
+    <div className="flex flex-col gap-4">
+      {/* The bar (the kit's sub-page-bar block): the switch spans the row on a phone and holds a
+          fixed width from sm up, so its labels never move; the sub-page's own controls wrap under
+          it on a narrow screen. */}
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <Segmented
+          aria-label={S.agentPlugins.subNav}
+          value={subPage}
+          onValueChange={(next) => {
+            if (next !== subPage) onSubPage(next as PluginsSubPage);
+          }}
+          className={system ? "w-full sm:w-72" : "w-full sm:w-96"}
+        >
+          {PLUGINS_SUBPAGES.filter((key) => !system || key !== "hooks").map((key) => (
+            <SegmentedItem key={key} value={key}>
+              {S.agentPlugins.subPages[key]}
+            </SegmentedItem>
+          ))}
+        </Segmented>
+        {(!system || subPage === "plugins") && (
+          <div className="flex min-w-0 flex-wrap items-center gap-2 max-sm:w-full">
+            {barActions[subPage]}
+          </div>
+        )}
+      </div>
+      {/* What the sub-page holds: no title in the panel to anchor a "?" to, so a fold. */}
       <HelpFold label={S.agentPlugins.subPages[subPage]}>
         {system
           ? subPage === "workbenches"
             ? S.agent.systemAppsDesc
             : S.agent.systemInventoryHint
           : S.agentPlugins.desc[subPage]}
-        {!isOwner && !system && (
-          <span className="mt-1.5 block">{S.agentPlugins.readOnly[subPage]}</span>
-        )}
       </HelpFold>
+      {/* A member sees the owner's switches greyed: why, once, above them. */}
+      {!isOwner && !system && (
+        <Alert>
+          <LockIcon aria-hidden />
+          <AlertDescription>{S.agentPlugins.readOnly[subPage]}</AlertDescription>
+        </Alert>
+      )}
 
       {lists === null && error !== null && (
-        <NoticeStrip tone="danger">
-          {error}
-          <Button variant="secondary" size="sm" onClick={() => void load()}>
-            {S.common.retry}
-          </Button>
-        </NoticeStrip>
+        <Alert variant="destructive">
+          <AlertDescription>{error}</AlertDescription>
+          <AlertAction>
+            <Button variant="outline" size="sm" onClick={() => void load()}>
+              {S.common.retry}
+            </Button>
+          </AlertAction>
+        </Alert>
       )}
 
       {!(lists === null && error !== null) && body[subPage]()}

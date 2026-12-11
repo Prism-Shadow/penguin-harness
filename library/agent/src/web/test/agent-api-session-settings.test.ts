@@ -15,7 +15,7 @@
  */
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { createElement as h } from "react";
-import { Toaster, hasUnsaved, ClipboardWriterProvider } from "@prismshadow/penguin-ui";
+import { Toaster, hasUnsaved } from "@prismshadow/penguin-ui";
 import type {
   ModelInfo,
   AgentConfigResponse,
@@ -59,18 +59,18 @@ async function open(
     models: { models: [model], providers: {} },
     directory: { path: "/work", parent: "/", entries: [] },
   });
+  // The kit's copy button writes through the browser's clipboard.
   const copied: string[] = [];
-  const router = await mountAgentApp(
-    h(
-      ClipboardWriterProvider,
-      {
-        write: async (text: string) => {
-          copied.push(text);
-          return true;
-        },
+  Object.defineProperty(navigator, "clipboard", {
+    configurable: true,
+    value: {
+      writeText: async (text: string) => {
+        copied.push(text);
       },
-      h("div", null, h(ApiTab, { projectId: PROJECT_ID, agentId: AGENT_ID, isOwner }), h(Toaster)),
-    ),
+    },
+  });
+  const router = await mountAgentApp(
+    h("div", null, h(ApiTab, { projectId: PROJECT_ID, agentId: AGENT_ID, isOwner }), h(Toaster)),
     { at: `/agents/${AGENT_ID}?tab=api` },
   );
   await waitFor(
@@ -197,8 +197,16 @@ describe("API Session settings", () => {
   it("keeps an unsaved concurrency edit when the adjacent approval mode changes", async () => {
     const { server } = await open();
     await type(field(en.agent.apiConcurrency), "7");
-    await click(button(en.chat.approvalModeNames["read-only"]!));
-    await click(option(en.chat.approvalModeNames["always-ask"]!));
+    // The kit's Select trigger: its value, then the chevron (whose markup carries a "▼").
+    await click(
+      [...document.querySelectorAll<HTMLButtonElement>('button[data-slot="select-trigger"]')].find(
+        (el) => el.textContent?.startsWith(en.chat.approvalModeNames["read-only"]!),
+      )!,
+    );
+    // A mouse press, down then click: the kit's option takes a bare click only once highlighted.
+    const always = option(en.chat.approvalModeNames["always-ask"]!);
+    await run(() => always.dispatchEvent(new MouseEvent("pointerdown", { bubbles: true })));
+    await click(always);
     expect(server.writes("/api").map((r) => r.body)).toEqual([{ approvalMode: "always-ask" }]);
     expect(field(en.agent.apiConcurrency).value).toBe("7");
     expect(hasUnsaved()).toBe(true);
