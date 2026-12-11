@@ -6,7 +6,9 @@
  * agent as a whole (the settings tab opens a new Session). Picking one opens the AI creation
  * dialog with that prompt filled in, and the same rows are the dialog's clickable examples.
  */
-import { GlyphIcon, ICONS, ICON_GAP, ICON_SIZE } from "@prismshadow/penguin-ui";
+import type { ComponentType, SVGProps } from "react";
+import { ActivityIcon, BellIcon, CalendarIcon, SunriseIcon } from "lucide-react";
+import { Item, ItemContent, ItemDescription, ItemGroup, ItemMedia, ItemTitle } from "@prismshadow/penguin-kit";
 import { S } from "@prismshadow/penguin-web/internal";
 import type { AiExample } from "@prismshadow/penguin-library-agent/web/ai-create";
 
@@ -17,7 +19,7 @@ export type SuggestionMode = "session" | "agent";
 
 export interface ScheduleSuggestion {
   key: ScheduleSuggestionKey;
-  icon: string;
+  icon: ComponentType<SVGProps<SVGSVGElement>>;
   name: string;
   hint: string;
   description: string;
@@ -25,11 +27,11 @@ export interface ScheduleSuggestion {
 }
 
 /** The rising sun is the daily brief, the bell a follow-up reminder, the pulse an update monitor. */
-const SUGGESTION_ICONS: Record<ScheduleSuggestionKey, string> = {
-  dailyBrief: ICONS.sunrise,
-  weeklyReview: ICONS.calendar,
-  followUp: ICONS.bell,
-  monitor: ICONS.pulse,
+const SUGGESTION_ICONS: Record<ScheduleSuggestionKey, ComponentType<SVGProps<SVGSVGElement>>> = {
+  dailyBrief: SunriseIcon,
+  weeklyReview: CalendarIcon,
+  followUp: BellIcon,
+  monitor: ActivityIcon,
 };
 
 const ORDER: readonly ScheduleSuggestionKey[] = [
@@ -64,7 +66,7 @@ export function scheduleExamples(mode: SuggestionMode): AiExample[] {
   }));
 }
 
-/** The suggestions list: glyph, name with the schedule hint beside it, the description under. */
+/** The suggestions list: icon, name with the schedule hint beside it, the description under. */
 export function ScheduleSuggestions({
   mode,
   onPick,
@@ -73,38 +75,36 @@ export function ScheduleSuggestions({
   onPick: (prompt: string) => void;
 }) {
   return (
-    <div>
-      <div className="mb-1 text-xs font-medium text-gray-500 dark:text-gray-400">
+    <section aria-label={S.schedule.suggestionsTitle}>
+      <h3 className="mb-1 text-xs font-medium text-muted-foreground">
         {S.schedule.suggestionsTitle}
-      </div>
-      <ul className="space-y-1">
-        {scheduleSuggestions(mode).map((s) => (
-          <li key={s.key}>
-            <button
-              type="button"
-              onClick={() => onPick(s.prompt)}
-              className={`flex w-full items-start ${ICON_GAP.menu} rounded-md px-2 py-1.5 text-left transition-colors duration-150 hover:bg-control-hover`}
+      </h3>
+      <ItemGroup className="gap-1">
+        {scheduleSuggestions(mode).map((s) => {
+          const Icon = s.icon;
+          return (
+            <Item
+              key={s.key}
+              size="xs"
+              render={<button type="button" onClick={() => onPick(s.prompt)} />}
+              className="w-full text-start hover:bg-accent"
             >
-              <span className="mt-0.5 shrink-0 text-gray-400 dark:text-gray-500">
-                <GlyphIcon d={s.icon} size={ICON_SIZE.rowLead} />
-              </span>
-              <span className="min-w-0 flex-1">
-                <span className="flex items-baseline gap-1.5">
-                  <span className="truncate text-sm text-gray-800 dark:text-gray-100">
-                    {s.name}
-                  </span>
-                  <span className="shrink-0 text-xs text-gray-400 dark:text-gray-500">
+              <ItemMedia variant="icon" className="text-muted-foreground">
+                <Icon />
+              </ItemMedia>
+              <ItemContent className="min-w-0">
+                <ItemTitle className="w-full min-w-0 items-baseline gap-1.5 font-normal">
+                  <span className="truncate">{s.name}</span>
+                  <span className="shrink-0 text-xs font-normal text-muted-foreground">
                     {s.hint}
                   </span>
-                </span>
-                <span className="block truncate text-xs text-gray-500 dark:text-gray-400">
-                  {s.description}
-                </span>
-              </span>
-            </button>
-          </li>
-        ))}
-      </ul>
-    </div>
+                </ItemTitle>
+                <ItemDescription className="truncate text-xs">{s.description}</ItemDescription>
+              </ItemContent>
+            </Item>
+          );
+        })}
+      </ItemGroup>
+    </section>
   );
 }
