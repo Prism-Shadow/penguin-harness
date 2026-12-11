@@ -58,7 +58,7 @@ export default function SidebarResizeHandleDemo() {
             </SidebarMenu>
           </SidebarGroup>
         </SidebarContent>
-        <SidebarResizeHandle min={200} max={420} onValueCommitted={setWidth} />
+        <SidebarResizeHandle min={200} max={420} onValueCommitted={setWidth} onReset={() => setWidth(null)} />
       </Sidebar>
       <SidebarInset>
         <header className="flex h-12 items-center gap-2 border-b px-3">

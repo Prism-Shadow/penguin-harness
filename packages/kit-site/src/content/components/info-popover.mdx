@@ -1,0 +1,79 @@
+---
+title: Info Popover
+description: A circled "?" after a title, a column header or a field label that explains it.
+descriptionZh: "标题、表头或字段标签后的带圈「?」，点开是对它的说明。"
+base: base
+component: true
+---
+
+<ComponentPreview name="info-popover-demo" previewClassName="h-64" />
+
+- A "?" goes right after a title, a column header, a field label or a total. Never on a line of its own: where there is no title, use a [Fold](/docs/components/fold).
+- It answers a question the title raises, in at most two sentences. More belongs in the docs, behind a link in the panel.
+- A mouse resting on it opens the panel after the tooltip delay; the panel stays while the pointer is in it, so its text can be selected and its link clicked.
+- A click or Enter pins it open. A second click, a click outside, Esc or a scroll closes it. Focus alone opens nothing.
+
+## Installation
+
+`@prismshadow/penguin-kit` includes it. See [Installation](/docs/installation) to set up the kit.
+
+## Usage
+
+```tsx showLineNumbers
+import { InfoPopover } from "@prismshadow/penguin-kit"
+```
+
+```tsx showLineNumbers
+<h3 className="flex items-center gap-1.5">
+  Monthly budget
+  <InfoPopover subject="Monthly budget">
+    Once it is spent, agents finish their current turn and start no new sessions.
+  </InfoPopover>
+</h3>
+```
+
+`subject` names the "?" after what it explains: "More info: Monthly budget". Without it, a screen reader hears only "More info".
+
+## Field label
+
+Give `FieldLabel` an `info` and the "?" follows the label. It sits beside the `<label>`, not inside it, so a click on the label still focuses the field: associate them with `htmlFor`.
+
+<ComponentPreview name="info-popover-field" previewClassName="h-56" />
+
+```tsx showLineNumbers
+import { Field, FieldLabel, Input } from "@prismshadow/penguin-kit"
+
+<Field>
+  <FieldLabel htmlFor="vault-path" info="Where agents read secrets from. Changing it moves no secrets.">
+    Vault
+  </FieldLabel>
+  <Input id="vault-path" />
+</Field>
+```
+
+## Column header
+
+<ComponentPreview name="info-popover-table" previewClassName="h-64" />
+
+## API Reference
+
+### InfoPopover
+
+| Prop | Type | Default | Description |
+| --- | --- | --- | --- |
+| `subject` | `string` | - | What it explains, folded into the accessible name: "More info: Vault". |
+| `children` | `ReactNode` | - | The explanation. |
+| `side` | `"top" \| "bottom" \| "left" \| "right"` | `"bottom"` | Which side of the "?" the panel opens on. |
+| `align` | `"start" \| "center" \| "end"` | `"center"` | `"end"` for a "?" near the right edge, as in a numeric column. |
+| `delay` | `number` | `500` | How long a resting mouse waits before the panel opens, in ms. |
+| `closeDelay` | `number` | `200` | How long the panel stays after the pointer leaves it, in ms. |
+| `contentClassName` | `string` | - | Classes for the panel. `className` goes on the "?". |
+
+Takes the props of a `button` for the "?". The panel is as wide as its text, up to 18rem.
+
+### FieldLabel
+
+| Prop | Type | Default | Description |
+| --- | --- | --- | --- |
+| `info` | `ReactNode` | - | An explanation behind a "?" after the label. |
+| `infoSubject` | `string` | the label's text | What the "?" is named after, when the label is not plain text. |

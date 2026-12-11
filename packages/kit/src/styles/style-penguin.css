@@ -408,6 +408,16 @@
     @apply h-(--collapsible-panel-height) overflow-clip [overflow-clip-margin:4px] motion-panel;
   }
 
+  /* MARK: Fold */
+  /* A ghost button lined up with the text above it; quiet until hovered or open. */
+  .pk-fold-trigger {
+    @apply -ms-2 text-muted-foreground hover:text-foreground data-panel-open:text-foreground;
+  }
+
+  .pk-fold-chevron {
+    @apply motion-chevron group-data-panel-open/fold-trigger:rotate-90 rtl:-scale-x-100;
+  }
+
   /* MARK: Combobox */
   .pk-combobox-content {
     @apply ring-1 ring-foreground/10 shadow-md bg-popover text-popover-foreground *:data-[slot=input-group]:bg-input-fill/30 *:data-[slot=input-group]:border-input/30 max-h-72 min-w-36 overflow-hidden rounded-lg *:data-[slot=input-group]:m-1 *:data-[slot=input-group]:mb-0 *:data-[slot=input-group]:h-8 *:data-[slot=input-group]:shadow-none motion-popup;
@@ -1158,6 +1168,22 @@
 
   .pk-popover-description {
     @apply text-muted-foreground;
+  }
+
+  /* MARK: InfoPopover */
+  /* A circled "?" in the line of the title it explains: quiet until hovered or open. */
+  .pk-info-popover-trigger {
+    @apply size-4 rounded-full align-middle text-muted-foreground transition-colors hover:text-foreground data-popup-open:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background [&_svg]:size-3.5 [&_svg]:pointer-events-none;
+  }
+
+  /* As wide as its text up to 18rem; a short breakdown stays narrow. */
+  .pk-info-popover-content {
+    @apply ring-1 ring-foreground/10 bg-popover text-popover-foreground w-max max-w-[min(18rem,calc(100vw-2rem))] max-h-[70vh] overflow-y-auto rounded-lg px-3 py-2 text-sm leading-relaxed text-pretty wrap-break-word shadow-md motion-popup [&_a]:underline [&_a]:underline-offset-4 [&_a:hover]:text-primary [&_p+p]:mt-2;
+  }
+
+  /* A FieldLabel with `info`: the label and its "?" side by side, the "?" outside the <label>. */
+  .pk-field-label-row {
+    @apply flex w-fit items-center gap-1.5 group-data-[disabled=true]/field:opacity-50;
   }
 
   /* MARK: Progress */
@@ -3035,6 +3061,21 @@
      Without the overlay both env() fall back and the reserve is zero. */
   .pk-title-bar:is([data-platform="windows"], [data-platform="linux"]) {
     padding-inline-end: calc(100vw - env(titlebar-area-x, 0px) - env(titlebar-area-width, 100vw) + --spacing(2));
+  }
+
+  /* Caption buttons the page draws outside the bar: three 46px boxes on Windows, three round 24px
+     buttons 10px apart with a 10px end on Linux and a frameless macOS window. */
+  .pk-title-bar {
+    --title-bar-controls-width: 102px;
+  }
+
+  .pk-title-bar[data-platform="windows"],
+  .pk-title-bar:not([data-platform]) {
+    --title-bar-controls-width: 138px;
+  }
+
+  .pk-title-bar[data-reserve-controls] {
+    padding-inline-end: calc(var(--title-bar-controls-width) + --spacing(2));
   }
 
   .pk-title-bar:has(> [data-slot="title-bar-controls"]) {

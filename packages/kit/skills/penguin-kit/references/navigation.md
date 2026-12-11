@@ -141,6 +141,36 @@ Collapsible
 └── CollapsibleContent
 ```
 
+## Fold
+
+A quiet toggle that shows or hides secondary content under a chevron.
+
+- Exports: `Fold`, `FoldTrigger`, `FoldContent`
+- Full page, every example's source inline: `/docs/components/fold.md` on the kit site
+
+### Usage
+
+```tsx
+import { Fold, FoldContent, FoldTrigger } from "@prismshadow/penguin-kit"
+```
+
+```tsx
+<Fold>
+  <FoldTrigger>Licenses</FoldTrigger>
+  <FoldContent>…</FoldContent>
+</Fold>
+```
+
+### Composition
+
+```text
+Fold
+├── FoldTrigger
+└── FoldContent
+```
+
+It is a [Collapsible](navigation.md#collapsible) whose trigger is a ghost button with a turning chevron, lined up with the text above it.
+
 ## Breadcrumb
 
 The path to the current page, each step a link back up.

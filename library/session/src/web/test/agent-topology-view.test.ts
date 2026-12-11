@@ -197,7 +197,7 @@ describe("AgentTopologyView canvas", () => {
 
     // Clicking the percent readout returns to the fitted view.
     const fitBtn = document.querySelector<HTMLButtonElement>(
-      `button[data-tooltip="${en.subagentPanel.zoomFit}"]`,
+      `button[aria-label^="${en.subagentPanel.zoomFit} · "]`,
     )!;
     await click(fitBtn);
     expect(drawingLayer().style.transform).toBe(viewTransform(fit));

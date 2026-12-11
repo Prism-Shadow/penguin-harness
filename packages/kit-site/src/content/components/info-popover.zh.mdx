@@ -1,0 +1,81 @@
+---
+title: Info Popover
+description: A circled "?" after a title, a column header or a field label that explains it.
+descriptionZh: "标题、表头或字段标签后的带圈「?」，点开是对它的说明。"
+base: base
+component: true
+---
+
+{/* en: sha256:26295c365c35 */}
+
+<ComponentPreview name="info-popover-demo" previewClassName="h-64" />
+
+- 「?」紧跟在标题、表头、字段标签或合计之后，不单独占一行：没有标题的地方，用 [Fold](/docs/components/fold)。
+- 它回答标题引出的问题，最多两句。更多内容放到文档里，在面板中放一个链接。
+- 鼠标停在上面，过了提示的延迟后打开面板；指针在面板里时它一直开着，可以选中文字、点链接。
+- 点击或按 Enter 把它固定打开。再点一次、点外面、按 Esc 或滚动时关闭。只是获得焦点不会打开。
+
+## 安装 \{#installation\}
+
+`@prismshadow/penguin-kit` 已包含它。安装组件库见[安装](/docs/installation)。
+
+## 用法 \{#usage\}
+
+```tsx showLineNumbers
+import { InfoPopover } from "@prismshadow/penguin-kit"
+```
+
+```tsx showLineNumbers
+<h3 className="flex items-center gap-1.5">
+  Monthly budget
+  <InfoPopover subject="Monthly budget">
+    Once it is spent, agents finish their current turn and start no new sessions.
+  </InfoPopover>
+</h3>
+```
+
+`subject` 用它说明的对象给「?」命名：「说明：每月预算」。不传时，屏幕阅读器只读出「说明」。
+
+## 字段标签 \{#field-label\}
+
+给 `FieldLabel` 传 `info`，「?」就跟在标签后面。它在 `<label>` 旁边而不是里面，所以点标签仍会聚焦到字段：用 `htmlFor` 把两者关联起来。
+
+<ComponentPreview name="info-popover-field" previewClassName="h-56" />
+
+```tsx showLineNumbers
+import { Field, FieldLabel, Input } from "@prismshadow/penguin-kit"
+
+<Field>
+  <FieldLabel htmlFor="vault-path" info="Where agents read secrets from. Changing it moves no secrets.">
+    Vault
+  </FieldLabel>
+  <Input id="vault-path" />
+</Field>
+```
+
+## 表头 \{#column-header\}
+
+<ComponentPreview name="info-popover-table" previewClassName="h-64" />
+
+## API 参考 \{#api-reference\}
+
+### InfoPopover
+
+| 属性 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| `subject` | `string` | - | 它说明的对象，并入无障碍名称：「说明：密钥库」。 |
+| `children` | `ReactNode` | - | 说明文字。 |
+| `side` | `"top" \| "bottom" \| "left" \| "right"` | `"bottom"` | 面板在「?」的哪一侧打开。 |
+| `align` | `"start" \| "center" \| "end"` | `"center"` | 「?」靠近右边缘时（比如数字列）用 `"end"`。 |
+| `delay` | `number` | `500` | 鼠标停留多久后打开面板，单位 ms。 |
+| `closeDelay` | `number` | `200` | 指针离开后面板还停留多久，单位 ms。 |
+| `contentClassName` | `string` | - | 面板的类名。`className` 作用在「?」上。 |
+
+「?」接受 `button` 的 props。面板宽度随文字，最宽 18rem。
+
+### FieldLabel
+
+| 属性 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| `info` | `ReactNode` | - | 标签后「?」里的说明。 |
+| `infoSubject` | `string` | 标签文字 | 标签不是纯文字时，「?」用什么命名。 |
