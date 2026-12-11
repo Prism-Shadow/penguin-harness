@@ -1,8 +1,18 @@
 /**
- * imagesToScratchpadPaths unit tests: input conversion when the session model does not support
- * images -- data URL images are written to the session scratchpad and their paths appended to the
- * user text; http(s) URLs are referenced as-is; image messages are removed from the input;
- * image-free input is returned unchanged; images that fail to parse are replaced with an explanatory line.
+ * imagesToScratchpadPaths unit tests: the input fold every model gets -- data URL images are
+ * written to the session scratchpad and their paths appended to the user text; http(s) URLs are
+ * referenced as-is; image-free input is returned unchanged; images that fail to parse are
+ * replaced with an explanatory line. Without vision the image messages are removed; with it
+ * they stay, right behind the text, as `penguin-file:` references instead of the bytes.
+ *
+ * Scenarios (Session level):
+ *   - Given a vision model and a ~1 MB pasted image, when the Prompt runs, then the image is
+ *     saved as `upload-<8hex>.png`, the user text ends with its `[attached image: …]` line, the
+ *     model is handed a reference, and the Trace holds no image bytes (its records stay KB-sized).
+ *   - Given a vision model, when a steering image is delivered, then its line sits inside the
+ *     steering block and the reference follows it.
+ *   - Given an unwritable scratchpad, when a steering image arrives, then the run ends — on a
+ *     model with vision or without — rather than dropping the picture.
  *
  * Plus appendAttachmentLines, the placement rule both attachment-line producers share (the
  * images above and the server's `[attached file: …]` uploads).
@@ -14,6 +24,7 @@ import path from "node:path";
 import { modelVisiblePath } from "../src/internal/model-visible-path.js";
 import { appendAttachmentLines, imagesToScratchpadPaths } from "../src/internal/session-support.js";
 import { Session } from "../src/index.js";
+import { Writer } from "../src/trace/index.js";
 import type {
   EnvironmentInterface,
   LLMInterface,
@@ -89,6 +100,42 @@ describe("imagesToScratchpadPaths", () => {
     const input = [userText("plain text")];
     const out = await imagesToScratchpadPaths(input, path.join(tmp, "untouched"));
     expect(out).toBe(input);
+  });
+
+  it("for a vision model each image stays, as a reference to its saved file, right behind the text that names it", async () => {
+    const dir = path.join(tmp, "scratch", "session-1");
+    const out = await imagesToScratchpadPaths(
+      [
+        imageUrlMessage(DATA_URL),
+        userText("what is this?"),
+        imageUrlMessage("https://example.com/a.png"),
+      ],
+      dir,
+      true,
+    );
+
+    expect(out.map((m) => (m.payload as { type: string }).type)).toEqual([
+      "text",
+      "image_url",
+      "image_url",
+    ]);
+    const text = (out[0]!.payload as TextPayload).text;
+    const [saved] = await readdir(dir);
+    expect(saved).toMatch(/^upload-[0-9a-f]{8}\.png$/);
+    expect(text).toBe(
+      `what is this?\n\n[attached image: ${modelVisiblePath(path.join(dir, saved!))}]\n` +
+        "[attached image: https://example.com/a.png]",
+    );
+    expect((out[1]!.payload as { image_url: string }).image_url).toBe(`penguin-file:${saved}`);
+    expect((out[2]!.payload as { image_url: string }).image_url).toBe("https://example.com/a.png");
+  });
+
+  it("for a vision model an image-only send gets a line-only text first, the references behind it", async () => {
+    const out = await imagesToScratchpadPaths([imageUrlMessage(DATA_URL)], tmp, true);
+    expect(out.map((m) => (m.payload as { type: string }).type)).toEqual(["text", "image_url"]);
+    expect((out[0]!.payload as TextPayload).text).toMatch(
+      /^\[attached image: .+upload-[0-9a-f]{8}\.png\]$/,
+    );
   });
 
   it("an unparsable image is replaced with an explanatory line, never silently dropped", async () => {
@@ -171,7 +218,7 @@ describe("appendAttachmentLines placement", () => {
 
 /**
  * Session's own wiring of the fold, which is where the per-input rules live: a Prompt and a
- * steering message fold only without vision, and BOTH keep the throwing conversion. Steering
+ * steering message fold whatever the model, and BOTH keep the throwing conversion. Steering
  * used to get a copy that swallowed a disk failure and delivered the text with the images
  * replaced by a note; it does not any more, because a picture sent mid-run usually arrives
  * *because* the run is going the wrong way — carrying on without it spends the rest of the
@@ -239,9 +286,28 @@ describe("Session input-image wiring", () => {
     await expect(drain()).rejects.toThrow(/ENOTDIR|ENOENT|EEXIST|not a directory/i);
   });
 
-  it("a vision model gets no fold at all, so an unwritable scratchpad never comes up", async () => {
-    // The engine is handed no converter when the model takes images: the steering images ride
-    // as messages and nothing touches the directory, broken or not.
+  it("a vision model's steering image cannot be saved either: the run ends", async () => {
+    let session!: Session;
+    const llm = steeringLLM(() => {
+      expect(session.steer([userText("look at this"), imageUrlMessage(DATA_URL)])).toBe(true);
+    });
+    session = new Session({
+      meta: meta(),
+      bootstrap: async () => ({ llm }),
+      environment: fakeEnvironment,
+      imagesDir: await unwritableDir(),
+      modelHasVision: true,
+    });
+
+    const drain = async () => {
+      for await (const _ of session.run([userText("go")])) {
+        // consume
+      }
+    };
+    await expect(drain()).rejects.toThrow(/ENOTDIR|ENOENT|EEXIST|not a directory/i);
+  });
+
+  it("a vision model's steering image is named inside the steering block and follows it as a reference", async () => {
     const inputs: AmspRecord[][] = [];
     let session!: Session;
     const llm: LLMInterface = {
@@ -254,11 +320,12 @@ describe("Session input-image wiring", () => {
         return { status: "completed" };
       },
     };
+    const dir = path.join(tmp, "scratchpad", "session-1");
     session = new Session({
       meta: meta(),
       bootstrap: async () => ({ llm }),
       environment: fakeEnvironment,
-      imagesDir: await unwritableDir(),
+      imagesDir: dir,
       modelHasVision: true,
     });
 
@@ -266,9 +333,56 @@ describe("Session input-image wiring", () => {
       // consume
     }
     expect(inputs).toHaveLength(2);
-    expect(inputs[1]!.map((m) => (m.payload as { type: string }).type)).toEqual([
-      "text",
-      "image_url",
-    ]);
+    const [steering, image] = inputs[1]!;
+    const [saved] = await readdir(dir);
+    const text = (steering!.payload as TextPayload).text;
+    expect(text.endsWith("[/user_steering]")).toBe(true);
+    expect(text).toContain(`[attached image: ${modelVisiblePath(path.join(dir, saved!))}]`);
+    expect((image!.payload as { image_url: string }).image_url).toBe(`penguin-file:${saved}`);
+  });
+
+  it("a vision model's Prompt image lands in the scratchpad and the Trace records only its reference", async () => {
+    // ~1 MB of image: a PNG header (what the bytes would be sniffed as) padded out.
+    const big = Buffer.concat([PNG_1X1, Buffer.alloc(1024 * 1024, 7)]);
+    const inputs: AmspRecord[][] = [];
+    const llm: LLMInterface = {
+      async *streamGenerate(params): AsyncGenerator<AmspRecord, LLMOutcome> {
+        inputs.push(params.newMessages);
+        yield assistantText("a picture");
+        return { status: "completed" };
+      },
+    };
+    const dir = path.join(tmp, "scratchpad", "session-1");
+    const trace = new Writer({ tracesDir: path.join(tmp, "traces"), sessionId: "session-1" });
+    const session = new Session({
+      meta: meta(),
+      bootstrap: async () => ({ llm }),
+      environment: fakeEnvironment,
+      trace,
+      imagesDir: dir,
+      modelHasVision: true,
+    });
+
+    for await (const _ of session.run([
+      userText("what is this?"),
+      imageUrlMessage(`data:image/png;base64,${big.toString("base64")}`),
+    ])) {
+      // consume
+    }
+
+    const [saved] = await readdir(dir);
+    expect(saved).toMatch(/^upload-[0-9a-f]{8}\.png$/);
+    expect(await readFile(path.join(dir, saved!))).toEqual(big);
+    const [text, image] = inputs[0]!;
+    expect((text!.payload as TextPayload).text).toBe(
+      `what is this?\n\n[attached image: ${modelVisiblePath(path.join(dir, saved!))}]`,
+    );
+    expect((image!.payload as { image_url: string }).image_url).toBe(`penguin-file:${saved}`);
+
+    const lines = (await readFile(trace.currentPath(), "utf8")).split("\n").filter(Boolean);
+    expect(lines.filter((line) => line.includes("data:image/"))).toEqual([]);
+    const recorded = lines.find((line) => line.includes('"image_url"'));
+    expect(recorded).toContain(`penguin-file:${saved}`);
+    expect(Buffer.byteLength(recorded!)).toBeLessThan(10 * 1024);
   });
 });

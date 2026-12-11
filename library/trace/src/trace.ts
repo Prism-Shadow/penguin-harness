@@ -437,11 +437,12 @@ export interface MessagesResponse {
   /**
    * On windowed requests, images are served by reference: in every record that carries a
    * `tracePosition`, an inline PNG / JPEG / GIF / WebP `data:` URL — a user `image_url`, or
-   * an entry of a tool output's `images` — is replaced by
+   * an entry of a tool output's `images` — and a user `image_url`'s scratchpad reference
+   * (`penguin-file:<name>`) are replaced by
    * `/api/sessions/<sessionId>/trace-image?file=<fileIndex>&ordinal=<ordinal>[&i=<k>]`
    * (`i` = the index into `images`), an immutable, access-checked image response. Expanded
    * subagent messages, held inputs not yet in the Trace, other image types and the
-   * parameterless full read keep their data URLs.
+   * parameterless full read keep their values as recorded.
    */
   messages: HistoryMessage[];
   /**

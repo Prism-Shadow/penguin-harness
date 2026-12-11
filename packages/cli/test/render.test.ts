@@ -2,6 +2,9 @@
  * Compaction replay spans belong to their originating Session. Only the generated
  * opening of a rotated context disappears. User-quoted markers remain visible in
  * history and on another surface's live stream.
+ *
+ * A user image its text names by an `[attached image: …]` line is shown by that line alone,
+ * in history and on the live echo; an image no line names (an older Trace's) prints `[image]`.
  */
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { Writable } from "node:stream";
@@ -23,6 +26,7 @@ import {
   taskBegin,
   taskEnd,
   userText,
+  imageUrlMessage,
   partialText,
   partialThinking,
   partialToolCall,
@@ -1783,5 +1787,36 @@ describe("a2ui blocks (the Web App's components, printed as their text fallback)
   it("a block shown inside another fence is an example, printed as written", () => {
     const reply = '````markdown\n```a2ui\n{"type":"callout","tone":"tip","text":"Hi."}\n```\n````';
     expect(streamReply(reply)).toBe(`${reply}\n`);
+  });
+});
+
+describe("user images: shown by their path line, the placeholder only for an image no line names", () => {
+  const line = "[attached image: /data/scratchpad/s1/upload-0a1b2c3d.png]";
+  const prompt = `what is this?\n\n${line}`;
+
+  it("renderHistory: an image named by its line prints once, as that line; an older Trace's image keeps [image]", () => {
+    const { stream, text } = collector();
+    renderHistory(
+      [
+        userText(prompt),
+        imageUrlMessage("penguin-file:upload-0a1b2c3d.png"),
+        assistantText("A pixel."),
+        userText("and this one?"),
+        imageUrlMessage("data:image/png;base64,iVBORw0KGgo="),
+      ],
+      stream,
+      t,
+    );
+    expect(stripAnsi(text())).toBe(`\n> ${prompt}\nA pixel.\n\n> and this one?\n\n> [image]\n`);
+  });
+
+  it("the live stream echoes another surface's message the same way", () => {
+    const { stream, text } = collector();
+    const renderer = new StreamRenderer(stream, t, { echoInput: true });
+    renderer.handle(userText(prompt));
+    renderer.handle(imageUrlMessage("penguin-file:upload-0a1b2c3d.png"));
+    renderer.handle(userText("and this one?"));
+    renderer.handle(imageUrlMessage("data:image/png;base64,iVBORw0KGgo="));
+    expect(stripAnsi(text())).toBe(`\n> ${prompt}\n\n> and this one?\n\n> [image]\n`);
   });
 });

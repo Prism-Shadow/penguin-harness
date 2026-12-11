@@ -127,7 +127,7 @@ interface ToolCallOutputPayload {
 interface ImageUrlPayload {
   type: "image_url";
   role: "user";
-  image_url: string;          // web URL or base64 data URL
+  image_url: string;          // web URL, base64 data URL, or penguin-file:<name> (a file in the Session scratchpad)
 }
 
 interface InlineDataPayload {

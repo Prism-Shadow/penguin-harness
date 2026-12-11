@@ -340,15 +340,17 @@ export function MessageItem({
       const afterScheduled = scheduled ? scheduled.rest : afterOrgTrigger;
       const skills = parseSkillsMessage(afterScheduled);
       // Attachment row restoration (last in the chain — these lines trail the body rather than
-      // prefixing it): for models that don't support images, input images are written to disk
-      // as a path row; this pulls that out at render time and shows the actual image. The
-      // vision-model path delivers them as image items behind the text instead (`images`); both
-      // draw the same row of tiles above the text, and uploaded files, which come out of the
-      // same pass, the row of file tiles under it — the pieces the composer showed. The files'
-      // bytes live in the session scratchpad, where the model opens them by path (goal mode
-      // never gets here: it takes text and images only).
+      // prefixing it): every input image is written to the session scratchpad and named by a
+      // path row; this pulls that out at render time and shows the actual image. A Trace written
+      // before that, on a vision model, delivered them only as image items behind the text
+      // (`images`). A message that has path rows has its image items too (a vision model's
+      // references to the same files), so the rows alone are drawn — once. Either way they make
+      // the same row of tiles above the text, and uploaded files, which come out of the same
+      // pass, the row of file tiles under it — the pieces the composer showed. The files' bytes
+      // live in the session scratchpad, where the model opens them by path (goal mode never
+      // gets here: it takes text and images only).
       const { text, images, files } = splitAttachments(skills ? skills.rest : afterScheduled);
-      const shown = [...images, ...followingImages.map(routedUrl)];
+      const shown = images.length > 0 ? images : followingImages.map(routedUrl);
       const carried = shown.length > 0 || files.length > 0;
       return (
         <>
@@ -379,10 +381,11 @@ export function MessageItem({
       // compact right-aligned user-styled chip inside the running Task's flow — visually
       // lighter than a full prompt bubble, since it doesn't start a new Task (the Trace page
       // still shows the raw marker text as-is).
-      // Images sent with the message live inside the same chip: `item.images` on a vision
-      // model (delivered as image messages right behind the text), or restored from the
-      // [attached image: …] path lines without one — the same two shapes a user_text bubble
-      // handles, so both render identically here. Files ride steering only as
+      // Images sent with the message live inside the same chip: restored from the
+      // [attached image: …] path lines, or — in a Trace written before every image got one, on
+      // a vision model — `item.images` (image messages right behind the text). When the lines
+      // are there the image messages name the same files, so only the lines are drawn: the
+      // same rule a user_text bubble follows. Files ride steering only as
       // [attached file: …] rows (there is no item.files channel) and become the same file tiles
       // a full prompt shows, in the chip's one row after the images — a files-only steering
       // would otherwise render as an empty chip with the filenames lost.
@@ -393,7 +396,7 @@ export function MessageItem({
       } = splitAttachments(item.text);
       // A steer's own images can be a history page's Trace references: routed to the
       // Session's machine like the user_image below.
-      const shown = [...steerImages, ...(item.images ?? []).map(routedUrl)];
+      const shown = steerImages.length > 0 ? steerImages : (item.images ?? []).map(routedUrl);
       return (
         <MessageRow spacing="steer">
           <MessageBubble

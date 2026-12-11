@@ -4,8 +4,9 @@
  * Two producers append these lines to a user message, both because the bytes cannot
  * travel in the conversation itself (see core's markers/attachment-lines.ts, which owns
  * the line format both sides share):
- *   - "[attached image: <path|URL>]" — core, when the session's model doesn't support
- *     images: the input images are written to the session scratchpad and read by path;
+ *   - "[attached image: <path|URL>]" — core, for every input image: it is written to the
+ *     session scratchpad and named by path (a model that views images also gets the image
+ *     record, as a `penguin-file:` reference to the same file);
  *   - "[attached file: <path>]" — the server, for the composer's file attachments, which
  *     land in the same scratchpad directory.
  *
@@ -26,6 +27,7 @@ import {
   matchAttachedFileLine,
   matchAttachedImageLine,
 } from "@prismshadow/amsp/markers";
+import { parseImageFileReference } from "@prismshadow/amsp/records";
 
 /**
  * The paperclip: the mark of an attached file wherever one is shown or added — the message
@@ -67,6 +69,21 @@ function resolveAttachment(value: string): string | null {
     );
   }
   return null;
+}
+
+/**
+ * An image record's address as an `<img>` takes it: a scratchpad reference
+ * (`penguin-file:<name>`, what a Session records for an input image) becomes that Session's
+ * scratchpad endpoint, fetched from the machine the Session lives on; any other value is
+ * returned as it is.
+ */
+export function imageRecordSrc(sessionId: string, url: string): string {
+  const name = parseImageFileReference(url);
+  if (name === null) return url;
+  return apiUrl(
+    `/api/sessions/${encodeURIComponent(sessionId)}/scratchpad/${encodeURIComponent(name)}`,
+    machineForSession(sessionId),
+  );
 }
 
 /**

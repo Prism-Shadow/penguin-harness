@@ -11,13 +11,21 @@
  *   401; neither gets the bytes.
  * - A record without an image, a slot past the end, an ordinal past the end and an unknown
  *   file answer 404 trace_image_not_found; missing or malformed parameters answer 400.
+ * - Given a Trace whose user images are recorded as scratchpad references (`penguin-file:`),
+ *   a windowed page carries route URLs for them and each answers the file's bytes, read from
+ *   that Session's own scratchpad; the full read keeps the references as recorded.
+ * - A reference that resolves outside the Session's scratchpad (a symlink out, a relative
+ *   path), a file that is gone, and bytes that are no raster image answer 404 — never bytes.
  */
+import { mkdir, symlink, writeFile } from "node:fs/promises";
+import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
   assistantText,
   imageUrlMessage,
   requestBegin,
   requestEnd,
+  scratchpadDir,
   sessionMeta,
   toolCall,
   toolCallOutput,
@@ -184,5 +192,86 @@ describe("images by reference", () => {
       headers: { [USER_HEADER]: "imager" },
     });
     expect(res.status).toBe(400);
+  });
+});
+
+describe("images recorded by scratchpad reference", () => {
+  let t: TraceApp;
+  let SID: string;
+
+  beforeAll(async () => {
+    t = await makeTraceApp({
+      users: [uniqueUser("imager")],
+      access: new StubAccess([{ userId: "imager", projectId: PROJECT }]),
+    });
+    SID = uniqueSessionId();
+    t.sessions.insert(sessionRow(SID, { projectId: PROJECT }));
+    const scratchpad = path.join(scratchpadDir(t.root, PROJECT, "default_agent"), SID);
+    await mkdir(scratchpad, { recursive: true });
+    await writeFile(path.join(scratchpad, "upload-0000aaaa.png"), PNG);
+    await writeFile(path.join(scratchpad, "upload-0000bbbb.png"), SVG);
+    await writeFile(path.join(t.root, "outside.png"), PNG);
+    await symlink(path.join(t.root, "outside.png"), path.join(scratchpad, "upload-0000cccc.png"));
+    await writeTraceFile(t.root, PROJECT, "default_agent", "2026-09-01", SID, 1, [
+      sessionMeta({
+        session_id: SID,
+        provider: "custom",
+        model_id: "m1",
+        model_context_window: 10_000,
+        system_prompt: "sp",
+        agent_state: "/tmp/a",
+        workspace: "/tmp/w",
+        source: "user",
+      }),
+      userText("look at these"), // 1
+      imageUrlMessage("penguin-file:upload-0000aaaa.png"), // 2: a saved upload
+      imageUrlMessage("penguin-file:upload-0000bbbb.png"), // 3: bytes that are no raster image
+      imageUrlMessage("penguin-file:upload-0000cccc.png"), // 4: a symlink out of the scratchpad
+      imageUrlMessage("penguin-file:upload-0000dddd.png"), // 5: deleted
+      imageUrlMessage("penguin-file:../outside.png"), // 6: not a bare file name
+      assistantText("done"), // 7
+    ]);
+  });
+  afterAll(async () => {
+    await t.removeRoot();
+  });
+
+  const get = (url: string) => t.app.request(url, { headers: { [USER_HEADER]: "imager" } });
+
+  it("a windowed page references each one and the route answers the file's bytes", async () => {
+    const res = await get(`/api/sessions/${SID}/messages?tailLimit=20`);
+    const { messages } = (await res.json()) as { messages: HistoryMessage[] };
+    expect(messages.slice(2, 7).map((m) => payloadOf(m).image_url)).toEqual([
+      `/api/sessions/${SID}/trace-image?file=1&ordinal=2`,
+      `/api/sessions/${SID}/trace-image?file=1&ordinal=3`,
+      `/api/sessions/${SID}/trace-image?file=1&ordinal=4`,
+      `/api/sessions/${SID}/trace-image?file=1&ordinal=5`,
+      "penguin-file:../outside.png",
+    ]);
+
+    const image = await get(`/api/sessions/${SID}/trace-image?file=1&ordinal=2`);
+    expect(image.status).toBe(200);
+    expect(image.headers.get("content-type")).toBe("image/png");
+    expect(image.headers.get("x-content-type-options")).toBe("nosniff");
+    expect(Buffer.from(await image.arrayBuffer()).equals(PNG)).toBe(true);
+  });
+
+  it("the full read keeps the references as recorded", async () => {
+    const res = await get(`/api/sessions/${SID}/messages`);
+    const { messages } = (await res.json()) as { messages: HistoryMessage[] };
+    expect(payloadOf(messages[2]!).image_url).toBe("penguin-file:upload-0000aaaa.png");
+  });
+
+  it.each([
+    ["bytes that are no raster image", 3],
+    ["a symlink out of the scratchpad", 4],
+    ["a file that is gone", 5],
+    ["a reference that is not a bare file name", 6],
+  ])("%s answers 404 trace_image_not_found", async (_case, ordinal) => {
+    const res = await get(`/api/sessions/${SID}/trace-image?file=1&ordinal=${ordinal}`);
+    expect(res.status).toBe(404);
+    expect(((await res.json()) as { error: { code: string } }).error.code).toBe(
+      "trace_image_not_found",
+    );
   });
 });

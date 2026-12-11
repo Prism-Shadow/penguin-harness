@@ -290,7 +290,7 @@ const IMAGE_DATA_URL = /^data:[^;,]+;base64,[A-Za-z0-9+/=\s]+$/;
 
 /**
  * The image-URL rule every image-carrying request field obeys: a `data:` URL the session
- * keeps (inline, or written to the scratchpad without vision) or an http(s) URL it references.
+ * writes to its scratchpad (and records by reference), or an http(s) URL it references.
  * `field` names the offending value in the error, so each caller reads as if it validated
  * inline.
  */
@@ -298,11 +298,12 @@ function requireImageUrl(url: unknown, field: string): string {
   if (typeof url === "string") {
     if (url.startsWith("http://") || url.startsWith("https://")) return url;
     if (IMAGE_DATA_URL.test(url)) {
-      // An inline image is not an attachment: it enters the conversation and is written verbatim
-      // into the Trace, which is read back whole — into one JS string — on every history page and
-      // every resume. So it gets its own fixed ceiling instead of following the (much larger,
-      // admin-settable) attachment cap up. Measured on the decoded length rather than the data
-      // URL's, so the number in the error is the number a person sees in a file manager.
+      // Each image keeps its own fixed ceiling rather than following the (much larger,
+      // admin-settable) per-file attachment cap up: a model is sent the picture itself, and
+      // providers refuse images far smaller than an attachment may be. Its bytes also count
+      // toward the per-message attachment total (parseTaskInput, the steer route). Measured on
+      // the decoded length rather than the data URL's, so the number in the error is the
+      // number a person sees in a file manager.
       const bytes = dataUrlByteLength(url);
       if (bytes > INLINE_IMAGE_MAX_BYTES) {
         throw new HttpError(
@@ -378,6 +379,7 @@ function parseTaskInput(body: Record<string, unknown>, limits: AttachmentLimits)
   const attachments: TaskAttachment[] = [];
   const texts: string[] = [];
   const images: string[] = [];
+  let imageBytes = 0;
   input.forEach((item, i) => {
     if (item === null || typeof item !== "object" || Array.isArray(item)) {
       throw badRequest(`input[${i}] must be an object.`);
@@ -395,6 +397,11 @@ function parseTaskInput(body: Record<string, unknown>, limits: AttachmentLimits)
       const url = requireImageUrl(part.imageUrl, `input[${i}].imageUrl`);
       messages.push(imageUrlMessage(url));
       images.push(url);
+      // An image lands in the scratchpad beside the files: it spends the same total.
+      if (url.startsWith("data:")) {
+        imageBytes += dataUrlByteLength(url);
+        assertAttachmentBudget(attachments, limits, imageBytes);
+      }
       return;
     }
     if (part.type === "file") {
@@ -403,7 +410,7 @@ function parseTaskInput(body: Record<string, unknown>, limits: AttachmentLimits)
       attachments.push(parseAttachmentPart(part, i, limits));
       // Per-request count / total-bytes caps, re-checked on every part so a hostile `input`
       // is cut off at the item that crosses the line (see assertAttachmentBudget).
-      assertAttachmentBudget(attachments, limits);
+      assertAttachmentBudget(attachments, limits, imageBytes);
       return;
     }
     throw badRequest(`input[${i}].type must be one of text / image_url / file.`);
@@ -463,6 +470,7 @@ function parseSteerImages(body: Record<string, unknown>): string[] {
 function parseSteerFiles(
   body: Record<string, unknown>,
   limits: AttachmentLimits,
+  imageBytes: number,
 ): TaskAttachment[] {
   const files = body.files;
   if (files === undefined) return [];
@@ -473,7 +481,7 @@ function parseSteerFiles(
       throw badRequest(`files[${i}] must be an object.`);
     }
     attachments.push(parseAttachmentPart(item as Record<string, unknown>, i, limits, "files"));
-    assertAttachmentBudget(attachments, limits);
+    assertAttachmentBudget(attachments, limits, imageBytes);
   });
   return attachments;
 }
@@ -1309,10 +1317,12 @@ export function sessionsRoutes(deps: SessionsRouteDeps): Hono<AppEnv> {
     const body = await readJson(c);
     const text = typeof body.text === "string" ? body.text.trim() : "";
     const images = parseSteerImages(body);
-    const files = parseSteerFiles(
-      body,
-      toAttachmentLimits(deps.serverSettingsRepo.getAttachmentLimitsMb()),
-    );
+    const limits = toAttachmentLimits(deps.serverSettingsRepo.getAttachmentLimitsMb());
+    // The images spend the per-message total the files do (they land in the same scratchpad).
+    let imageBytes = 0;
+    for (const url of images) if (url.startsWith("data:")) imageBytes += dataUrlByteLength(url);
+    assertAttachmentBudget([], limits, imageBytes);
+    const files = parseSteerFiles(body, limits, imageBytes);
     // Any part can carry the message on its own: an image or a file with no caption is a
     // complete steering message, and so is plain text.
     if (!text && images.length === 0 && files.length === 0) {

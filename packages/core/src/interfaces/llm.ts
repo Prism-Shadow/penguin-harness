@@ -90,6 +90,14 @@ export interface GenerativeModelConfig {
    * one. See llm/tool-call-ids.ts.
    */
   toolCallIds?: ToolCallIdAllocator;
+  /**
+   * The Session's scratchpad directory: where a `penguin-file:<name>` image reference — what a
+   * Session records for an input image — names its file. Such an image is read and encoded
+   * when the request is assembled, the same bytes for the same file every time; a file that is
+   * gone is sent as one line saying so. Unset (a request outside any Session): every such
+   * reference reads as gone.
+   */
+  scratchpadDir?: string;
 }
 
 export interface GenerativeModelParameters {

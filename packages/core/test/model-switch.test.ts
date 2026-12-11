@@ -966,8 +966,9 @@ describe("in-session model switch", () => {
     expect(h.session.modelId).toBe(MODEL_B.model_id);
 
     await collect(h.session.run([userText("task two")], { approve: allowAll }));
+    // The image's path line rode in the text (every image is named there); the image did not.
     expect(llmB.calls[0]!.map((m) => [payloadTypeList([m])[0], textOf(m)])).toEqual([
-      ["text", "look"],
+      ["text", "look\n\n[attached image: https://images.invalid/pic.png]"],
       ["text", "task two"],
     ]);
   });
@@ -1005,7 +1006,7 @@ describe("in-session model switch", () => {
     expect(new Set(payloadTypeList(first))).toEqual(new Set(["text"]));
     const texts = first.map(textOf);
     expect(texts.some((t) => t.includes("task one"))).toBe(true);
-    expect(texts).toContain("look");
+    expect(texts).toContain("look\n\n[attached image: https://images.invalid/pic.png]");
     expect(texts.at(-1)).toBe("task two");
   });
 

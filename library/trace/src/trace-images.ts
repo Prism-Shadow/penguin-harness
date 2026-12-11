@@ -1,11 +1,13 @@
 /**
  * Images by reference on windowed history pages.
  *
- * A Trace stores images inline, as base64 `data:` URLs: the user's `image_url` records and
- * the `images` of a tool output (a screenshot is ~1.5 MB of text). A windowed
- * `GET /messages` page replaces each of them with the URL of the route that serves that
- * one image from the Trace record, so a page costs its text and the browser fetches each
- * picture as it draws it. The parameterless full read is left alone.
+ * A Trace holds images in two shapes. The `images` of a tool output (a screenshot is ~1.5 MB
+ * of text), and the user's `image_url` records of a Trace written before PRFC-0040, are base64
+ * `data:` URLs inline. A user image recorded since is `penguin-file:<name>`, a file in the
+ * Session scratchpad. A windowed `GET /messages` page replaces either with the URL of the route
+ * that serves that one image — decoded from the record, or read from the scratchpad file the
+ * record names — so a page costs its text and the browser fetches each picture as it draws it.
+ * The parameterless full read is left alone.
  *
  * URL: `/api/sessions/<sessionId>/trace-image?file=<fileIndex>&ordinal=<ordinal>[&i=<k>]`
  * (under `/api/amsp/v1/sessions` on the Agent API's own pages: each door references its own
@@ -18,6 +20,7 @@
  * `text/html` data URL served there would be a document, not a picture. Any other data URL
  * stays inline, where it is as harmless as it always was.
  */
+import { isImageFileReference, parseImageFileReference } from "@prismshadow/amsp/records";
 import type { ImageUrlPayload, AmspRecord, ToolCallOutputPayload } from "@prismshadow/penguin-core";
 import type { HistoryMessage, TracePosition } from "./trace.js";
 
@@ -70,9 +73,9 @@ export function withImagesByReference(
   const kind = (msg.payload as { type?: string }).type;
   if (kind === "image_url") {
     const payload = msg.payload as ImageUrlPayload;
-    if (typeof payload.image_url !== "string" || referableImage(payload.image_url) === null) {
-      return msg;
-    }
+    const url = payload.image_url;
+    if (typeof url !== "string") return msg;
+    if (referableImage(url) === null && parseImageFileReference(url) === null) return msg;
     return {
       ...msg,
       payload: { ...payload, image_url: traceImageUrl(sessionId, at, undefined, base) },
@@ -93,14 +96,16 @@ export function withImagesByReference(
 }
 
 /**
- * The decoded image in one slot of a Trace record: the user image of an `image_url` record
- * (`slot` undefined) or a tool output's `images[slot]`. Null when that slot holds no image
- * the route serves — the same test the page applied before it handed out the URL.
+ * What one slot of a Trace record holds for the route: the user image of an `image_url` record
+ * (`slot` undefined) or a tool output's `images[slot]` — decoded when it is inline, or the
+ * scratchpad reference (`file`, the `penguin-file:` URL) a reader holding the Session's
+ * scratchpad resolves (core `readImageReference`). Null when that slot holds no image the route
+ * serves — the same test the page applied before it handed out the URL.
  */
 export function traceRecordImage(
   record: AmspRecord,
   slot: number | undefined,
-): { mime: string; bytes: Buffer } | null {
+): { mime: string; bytes: Buffer } | { file: string } | null {
   if (record.type !== "model_msg") return null;
   const p = record.payload as { type?: string; image_url?: unknown; images?: unknown };
   let url: unknown;
@@ -110,6 +115,9 @@ export function traceRecordImage(
     url = (p.images as unknown[])[slot];
   }
   if (typeof url !== "string") return null;
+  if (slot === undefined && isImageFileReference(url)) {
+    return parseImageFileReference(url) !== null ? { file: url } : null;
+  }
   const image = referableImage(url);
   if (image === null) return null;
   return { mime: image.mime, bytes: Buffer.from(url.slice(image.dataStart), "base64") };
