@@ -2,7 +2,7 @@ import type { Lang } from "./prefs"
 
 const en = {
   siteName: "Penguin Kit",
-  nav: { home: "Home", docs: "Docs", components: "Components", patterns: "Patterns", blocks: "Blocks", charts: "Charts", design: "Design" },
+  nav: { home: "Home", docs: "Docs", components: "Components", patterns: "Patterns", blocks: "Blocks", charts: "Charts", gallery: "Gallery", design: "Design" },
   footer: (github: string): readonly [string, string, string] => ["Built with Penguin Kit by the PenguinHarness team. The source code is available on ", github, "."],
   search: "Search docs…",
   searchEmpty: "No results.",
@@ -57,7 +57,7 @@ export type Strings = typeof en
 
 const zh: Strings = {
   siteName: "Penguin Kit",
-  nav: { home: "首页", docs: "文档", components: "组件", patterns: "模式", blocks: "区块", charts: "图表", design: "设计" },
+  nav: { home: "首页", docs: "文档", components: "组件", patterns: "模式", blocks: "区块", charts: "图表", gallery: "画廊", design: "设计" },
   footer: (github: string): readonly [string, string, string] => ["由 PenguinHarness 团队用 Penguin Kit 构建。源代码在 ", github, " 上。"],
   search: "搜索文档…",
   searchEmpty: "没有结果。",
