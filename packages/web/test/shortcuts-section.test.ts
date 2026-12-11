@@ -77,7 +77,7 @@ describe("ShortcutsSection", () => {
 
   it("offers the per-row reset only on an overridden row, and Reset all only when something is", () => {
     const clean = render();
-    expect(count(clean, `data-tooltip="${S.shortcuts.resetRow}"`)).toBe(0);
+    expect(count(clean, `aria-label="${S.shortcuts.resetRow}: `)).toBe(0);
     const resetAll = new RegExp(`<button[^>]* disabled=""[^>]*>[^<]*${S.shortcuts.resetAll}`);
     expect(clean).toMatch(resetAll);
 
@@ -85,7 +85,7 @@ describe("ShortcutsSection", () => {
       storage: keybindings({ v: 1, linux: { "editor.save": null } }),
     });
     const one = render();
-    expect(count(one, `data-tooltip="${S.shortcuts.resetRow}"`)).toBe(1);
+    expect(count(one, `aria-label="${S.shortcuts.resetRow}: `)).toBe(1);
     expect(one).toContain(S.shortcuts.unbound);
     expect(one).not.toMatch(resetAll);
   });
