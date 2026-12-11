@@ -51,6 +51,10 @@ export const zh = {
     /** Taking the page from the agent while its turn blocks the user's input (the shield's button), and its tooltip. */
     takeControl: "接管",
     takeControlHint: "暂停 Agent 的浏览器操作，由你来操作页面",
+    /** The notice over the page while the user's input is blocked, shown when the pointer is over it. */
+    agentOperating: "Agent 正在操作此页面",
+    /** Who the cursor drawn over the page belongs to, before what it is doing (`actions`). */
+    cursorName: "Agent",
     /** Handing the page back once the user holds it, and its tooltip. */
     handBack: "交还给 Agent",
     handBackHint: "让 Agent 继续操作浏览器",
@@ -416,6 +420,8 @@ export const en: BrowserStrings = {
     agentBusyTab: "An agent is using this tab",
     takeControl: "Take control",
     takeControlHint: "Pause the agent's browsing and use the page yourself",
+    agentOperating: "An agent is operating this page",
+    cursorName: "Agent",
     handBack: "Hand back to Agent",
     handBackHint: "Let the agent carry on in the browser",
     userHoldsTab: "You have control of this tab; the agent is waiting.",

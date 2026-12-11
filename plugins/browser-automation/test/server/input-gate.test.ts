@@ -1,7 +1,8 @@
 /**
  * The input gate on its own (input-gate.ts) over a recording link: the user's input is blocked
  * with the ignore switch, and every agent input event to a blocked page reaches it with the switch
- * off — lifted before the event goes, back on once the burst is over or the action settles.
+ * off — lifted before the event goes, back on once the burst is over or the action settles. Once
+ * the user holds a tab, the agent's next input event to it is refused (a release excepted).
  */
 import { afterEach, describe, expect, it } from "vitest";
 import type { DesktopBrowserCommand } from "@prismshadow/penguin-server/api";
@@ -14,7 +15,7 @@ afterEach(() => {
 });
 
 /** What reached the page, in order: the switch as `ignore:on`/`ignore:off`, input by its type. */
-function rig(restoreMs = 20) {
+function rig(restoreMs = 20, userHolds?: (tabId: number) => boolean) {
   const seen: string[] = [];
   const record = (command: DesktopBrowserCommand) => {
     if (command.op !== "cdp") return;
@@ -43,7 +44,7 @@ function rig(restoreMs = 20) {
     restoreMs,
   });
   gates.push(gate);
-  const driver = gatedLink(link, gate);
+  const driver = gatedLink(link, gate, userHolds);
   const input = (tabId: number, type: string) =>
     driver.request({ op: "cdp", tabId, method: "Input.dispatchMouseEvent", params: { type } });
   return { seen, gate, driver, input };
@@ -102,6 +103,28 @@ describe("the input gate", () => {
     await gate.reassert(3);
     await gate.reassert(4);
     expect(seen).toEqual(["ignore:on", "ignore:on"]);
+  });
+
+  it("stops an agent burst under way at its next event once the user holds the tab, but lets a release finish a press", async () => {
+    const held = new Set<number>();
+    const { seen, gate, input } = rig(20, (tabId) => held.has(tabId));
+    gate.block(3);
+    await input(3, "mouseMoved");
+    await input(3, "mousePressed");
+    // The user takes control in the middle of the click.
+    held.add(3);
+    gate.unblock(3);
+    await expect(input(3, "mouseMoved")).rejects.toThrow("user_in_control");
+    await input(3, "mouseReleased");
+    await expect(input(3, "mousePressed")).rejects.toThrow("user_in_control");
+    // Another tab the agent still drives is untouched.
+    await input(4, "mousePressed");
+    expect(seen.filter((s) => s.startsWith("Input."))).toEqual([
+      "Input.dispatchMouseEvent:mouseMoved",
+      "Input.dispatchMouseEvent:mousePressed",
+      "Input.dispatchMouseEvent:mouseReleased",
+      "Input.dispatchMouseEvent:mousePressed",
+    ]);
   });
 
   it("lets the user's input through on unblock, and forgets a gone tab", async () => {

@@ -7,12 +7,14 @@
  *   the agent's alone (the shield) unless the user's setting lets them act, and once the user takes
  *   control it is theirs ("Hand back to Agent"). A lease that ends, or is another backend's, does
  *   nothing; a status read replaces its backend's leases; lost events drop them all.
- * - The overlay holds "Take control" only with the shield on; the hand-back button and the mark
- *   between commands say what they are.
+ * - The overlay always draws the agent's cursor, named "Agent" with what it is doing; it holds the
+ *   "An agent is operating this page" notice with "Take control" only with the shield on; the
+ *   hand-back button and the mark between commands say what they are.
  * - Taking control posts to the tab and applies the answer at once; a refusal says why and reads
  *   the status again.
- * - The cursor follows a gesture's points at their pace and rests on the last; a click shows its
- *   press mark briefly; the label is the agent's latest action until the next one.
+ * - The cursor rests in the middle of the page before any gesture; it follows a gesture's points at
+ *   their pace and rests on the last, or goes straight there under reduced motion; a click shows
+ *   its press mark briefly; the label is the agent's latest action until the next one.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createElement } from "react";
@@ -161,11 +163,20 @@ describe("the overlay and the buttons", () => {
       }),
     );
 
-  it("offers Take control only while the shield blocks the user's input", () => {
+  it("says the agent is operating the page, with Take control, only while the shield blocks the user's input", () => {
+    expect(overlay(true)).toContain(B.builtinBrowser.agentOperating);
     expect(overlay(true)).toContain(B.builtinBrowser.takeControl);
     expect(overlay(true)).toContain('data-shield="on"');
+    expect(overlay(false)).not.toContain(B.builtinBrowser.agentOperating);
     expect(overlay(false)).not.toContain(B.builtinBrowser.takeControl);
     expect(overlay(false)).toContain('data-shield="off"');
+  });
+
+  it("draws the agent's cursor, named, whether or not the shield is on", () => {
+    for (const shield of [true, false]) {
+      expect(overlay(shield)).toContain('data-testid="agent-cursor"');
+      expect(overlay(shield)).toContain(B.builtinBrowser.cursorName);
+    }
   });
 
   it("names the hand-back button and the agent's mark between commands", () => {
@@ -243,10 +254,22 @@ describe("the agent's cursor", () => {
     expect(pointAlong([], 10)).toBeNull();
   });
 
+  const PAGE = { width: 1280, height: 800 };
+
+  it("rests in the middle of the page before the agent's first gesture", () => {
+    expect(cursorAt(undefined, 0, PAGE)).toEqual({ x: 640, y: 400, pressed: false });
+  });
+
+  it("goes straight to a gesture's last point under reduced motion", () => {
+    const move = { kind: "move" as const, points, receivedAt: 1_000 };
+    expect(cursorAt(move, 1_050, PAGE)).toMatchObject({ x: 50, y: 25 });
+    expect(cursorAt(move, 1_050, PAGE, true)).toMatchObject({ x: 100, y: 150 });
+  });
+
   it("shows a click's press mark briefly", () => {
     const click = { kind: "click" as const, points: [{ x: 4, y: 4, at: 0 }], receivedAt: 1_000 };
-    expect(cursorAt(click, 1_000)?.pressed).toBe(true);
-    expect(cursorAt(click, 1_000 + PRESS_MARK_MS)?.pressed).toBe(false);
+    expect(cursorAt(click, 1_000, PAGE).pressed).toBe(true);
+    expect(cursorAt(click, 1_000 + PRESS_MARK_MS, PAGE).pressed).toBe(false);
   });
 
   it("labels the cursor with the agent's latest action until the next, and forgets a closed tab", () => {

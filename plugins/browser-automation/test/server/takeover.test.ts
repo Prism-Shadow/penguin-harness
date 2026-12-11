@@ -2,8 +2,9 @@
  * Take control, over /api/builtin-browser and a fake shell: an agent's turn lease (started by its
  * first browser command, renewed by each, ended by the turn, the idle time or the tab), the user's
  * input blocked on the page meanwhile with the agent's own input let through around each burst,
- * the pinned tab, taking control (the agent's commands answer `user_in_control`) and handing it
- * back, the person's own setting, and what the agent's token may not do.
+ * the pinned tab, taking control (the agent's commands answer `user_in_control`, and an action
+ * under way stops at its next input event) and handing it back, the person's own setting, and what
+ * the agent's token may not do.
  *
  * Each request is the agent's (the local API token, naming its Session) unless it says `human`.
  */
@@ -23,7 +24,7 @@ import type { UserRow } from "@prismshadow/penguin-library-auth/repos/users";
 import { handleError } from "./host.js";
 import { builtinBrowserRoutes } from "../../src/server/routes.js";
 import { BuiltinBrowser } from "../../src/server/service.js";
-import { FakeShell, tab } from "./fake-shell.js";
+import { FakeShell, clickable, page, tab } from "./fake-shell.js";
 
 const FAST = {
   helloTimeoutMs: 50,
@@ -256,6 +257,33 @@ describe("taking control", () => {
     expect((await h.call("POST", "/tabs/4/control", { to: "agent" }, true)).status).toBe(200);
     expect(inputTrail(h.shell.commands, 4).at(-1)).toBe("ignore:on");
     expect((await press(h, 4, "s1")).status).toBe(200);
+  });
+
+  it("stops a click under way: the pointer never presses under the user's hand", async () => {
+    const h = mount();
+    await openOwned(h, 4, "s1");
+    const mouse: string[] = [];
+    let taken: Promise<Response> | null = null;
+    h.shell.cdp = page((_t, method, params) => {
+      if (method === "Input.dispatchMouseEvent") {
+        const type = String(params?.type);
+        mouse.push(type);
+        // The user takes control while the agent's pointer is on its way to the button.
+        if (type === "mouseMoved" && taken === null) {
+          taken = h.call("POST", "/tabs/4/control", { to: "user" }, true);
+          return taken.then(() => ({}));
+        }
+        return {};
+      }
+      return clickable(params, { x: 120, y: 48, tag: "button", text: "Pay" }) ?? {};
+    });
+
+    const res = await h.call("POST", "/tabs/4/click", { selector: "button.pay", sessionId: "s1" });
+    expect(res.status).toBe(409);
+    expect(await errorOf(res)).toBe("user_in_control");
+    expect(mouse).not.toContain("mousePressed");
+    expect(((await taken!) as Response).status).toBe(200);
+    expect((await statusOf(h, "s1")).leases?.[0]?.control).toBe("user");
   });
 
   it("is refused on a tab no agent holds", async () => {

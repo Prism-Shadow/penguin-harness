@@ -133,6 +133,14 @@ function tabGone(err: unknown): boolean {
   return err instanceof HttpError && (err.code === "no_such_tab" || err.code === "tab_crashed");
 }
 
+/**
+ * The user took control of the tab while the action was under way: its next input event was
+ * refused (input-gate.ts), and the call fails with `user_in_control` like any later command.
+ */
+function userTookControl(err: unknown): boolean {
+  return err instanceof HttpError && err.code === "user_in_control";
+}
+
 /** A target that cannot be acted on (target.ts): the call fails with it, before or instead of input. */
 function targetFailure(err: unknown): boolean {
   return err instanceof HttpError && err.status === 422;
@@ -374,7 +382,7 @@ export class BrowserActions {
         const clicked = await act();
         return { ok: true, ...(clicked !== undefined ? { report: { clicked } } : {}) };
       } catch (err) {
-        if (tabGone(err) || targetFailure(err)) throw err;
+        if (tabGone(err) || targetFailure(err) || userTookControl(err)) throw err;
         return { ok: false, error: messageOf(err) };
       }
     });
@@ -451,7 +459,7 @@ export class BrowserActions {
             .catch(() => undefined);
         }
       } catch (err) {
-        if (tabGone(err)) throw err;
+        if (tabGone(err) || userTookControl(err)) throw err;
         return { ok: false, error: messageOf(err), ...(report !== undefined ? { report } : {}) };
       }
       return { ok: true, ...(report !== undefined ? { report } : {}) };

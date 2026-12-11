@@ -242,6 +242,8 @@ function placePages(
         left: placement.view.left,
         top: placement.view.top,
         scale: placement.scale,
+        width: placement.view.width,
+        height: placement.view.height,
       };
     }
     if (samePlacement(host.applied, placement)) continue;

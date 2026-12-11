@@ -4,10 +4,13 @@
  * last started doing there (`builtin_browser_activity`), for the short label beside the cursor.
  *
  * A gesture is replayed in this window from the moment it arrived: the cursor follows its points
- * at their own pace, and rests on the last one until the next gesture. The label is the latest
- * action and stays until the next one starts, so it does not blink off between two commands.
- * Both are this window's display only; nothing here is sent anywhere.
+ * at their own pace, and rests on the last one until the next gesture. Under reduced motion it
+ * goes straight to the gesture's last point. Before any gesture it rests in the middle of the
+ * page, where the server's pointer starts (server/pointer.ts). The label is the latest action and
+ * stays until the next one starts, so it does not blink off between two commands. Both are this
+ * window's display only; nothing here is sent anywhere.
  */
+import { AGENT_CURSOR_PRESS_MS } from "@prismshadow/penguin-ui";
 import type {
   BuiltinBrowserAction,
   BuiltinBrowserPointerKind,
@@ -29,7 +32,7 @@ export interface CursorTrack {
 }
 
 /** How long a click's press mark shows after the click arrives. */
-export const PRESS_MARK_MS = 320;
+export const PRESS_MARK_MS = AGENT_CURSOR_PRESS_MS;
 
 /**
  * Where the cursor is `elapsed` ms into a gesture: between the two points around that time,
@@ -54,21 +57,26 @@ export function pointAlong(
   return { x: last.x, y: last.y };
 }
 
-/** The cursor of a track at `now`: where it is, and whether a click's press mark shows. */
+/**
+ * The cursor at `now`: where it is, and whether a click's press mark shows. With no gesture yet,
+ * it rests in the middle of the page (`page`, CSS px); with `reduced` motion a gesture is not
+ * replayed, the cursor is at its last point at once.
+ */
 export function cursorAt(
-  track: CursorTrack,
+  track: CursorTrack | undefined,
   now: number,
-): { x: number; y: number; pressed: boolean } | null {
+  page: { width: number; height: number },
+  reduced = false,
+): { x: number; y: number; pressed: boolean } {
+  if (track === undefined) {
+    return { x: Math.round(page.width / 2), y: Math.round(page.height / 2), pressed: false };
+  }
   const elapsed = Math.max(0, now - track.receivedAt);
-  const point = pointAlong(track.points, elapsed);
-  if (point === null) return null;
+  const point = pointAlong(track.points, reduced ? Infinity : elapsed);
+  if (point === null) {
+    return { x: Math.round(page.width / 2), y: Math.round(page.height / 2), pressed: false };
+  }
   return { ...point, pressed: track.kind === "click" && elapsed < PRESS_MARK_MS };
-}
-
-/** Whether a track is still moving (or its press mark showing) at `now`. */
-export function trackLive(track: CursorTrack, now: number): boolean {
-  const end = track.points[track.points.length - 1]?.at ?? 0;
-  return now - track.receivedAt <= Math.max(end, track.kind === "click" ? PRESS_MARK_MS : 0);
 }
 
 const tracks = new Map<number, CursorTrack>();

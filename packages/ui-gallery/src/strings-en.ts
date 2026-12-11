@@ -613,6 +613,11 @@ export const en: GalleryStrings = {
         description:
           "A plugin settings page's parts: the version element in every state (installed, preparing, failed, not installed, not supported here), the checklist's four row states with a row's own action and folded details, and the status strip with its summary pill and primary action.",
       },
+      driving: {
+        title: "Agent driving",
+        description:
+          "What the app draws over a page it does not own while an agent operates it: the agent's cursor with its label and click ring, and the shield that holds back the user's input with the Take control notice it shows on hover.",
+      },
       retry: {
         title: "Retry",
         description:
@@ -2372,6 +2377,29 @@ export const en: GalleryStrings = {
         unknown: "State unknown",
       },
       checkState: { ok: "OK", action: "Needs action", unknown: "Unknown", na: "Not applicable" },
+    },
+    driving: {
+      cursor: "Agent cursor",
+      cursorHint:
+        "A dark arrow shaped like the system pointer, with a label saying who, then what it is doing; fixed colours, so it reads on any web page. A click opens a ring from the tip; near the right edge the label moves to the arrow's left.",
+      resting: "Just started, no action yet",
+      acting: "At work",
+      pressed: "The moment of a click",
+      flipped: "Near the right edge",
+      shield: "Shield and Take control",
+      shieldHint:
+        "The shield takes clicks, scrolling and the context menu off the page, with a not-allowed pointer; with the pointer over the page or focus inside, the notice and Take control come up at the top centre, and a press on the page brings the notice in again. Left: at rest; right: on hover.",
+      watching: "Just watching",
+      hovering: "Pointer over the page",
+      name: "Agent",
+      click: "clicking",
+      type: "typing",
+      notice: "An agent is operating this page",
+      takeControl: "Take control",
+      takeControlHint: "Pause the agent's browsing and use the page yourself",
+      pageTitle: "Checkout",
+      pageLine: "3 items, total $38.00",
+      pageAction: "Place order",
     },
     machines: {
       pills: "Status pills",
