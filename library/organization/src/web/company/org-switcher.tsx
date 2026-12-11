@@ -6,7 +6,8 @@
  * Project with a check mark on the open one (picking one opens its overview), then the two
  * entries that make and shape one — "New organization" (success makes the new organization
  * the shell's current one and lands in its CEO's desk session) and "Organization settings".
- * Same Dropdown, same Menu rows as the Project switcher, so the two modes read as one shell.
+ * A kit DropdownMenu whose trigger is a large sidebar row, as the Project switcher's is, so the
+ * two modes read as one shell.
  *
  * Beside it lives what the sidebar shows in place of a channel list while the user has no
  * organization at all — the same create dialog, reached from the slot where the list would be.
@@ -16,17 +17,23 @@ import { useNavigate } from "react-router";
 import {
   Badge,
   Button,
-  ChevronDown,
-  Count,
-  Dropdown,
-  ICONS,
-  ICON_GAP,
-  MenuItem,
-  MenuLabel,
-  MenuRadioItem,
-  MenuSeparator,
-  Waiting,
-} from "@prismshadow/penguin-ui";
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuGroup,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+  SidebarMenuButton,
+  SidebarMenuSkeleton,
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from "@prismshadow/penguin-kit";
+import { PlusIcon, SettingsIcon } from "lucide-react";
+import { ChevronsUpDownIcon } from "kubai-icons-react/line";
 import {
   S,
   projectDisplayName,
@@ -44,6 +51,7 @@ import {
   useOrganizationCreated,
 } from "./org-dialogs";
 import { OrgStatusDot, OrgStatusPill, orgStatusText } from "./shared";
+import { SidebarGlyph } from "./sidebar-glyph";
 
 export function OrgSwitcher({ onNavigate }: { onNavigate?: () => void }) {
   const navigate = useNavigate();
@@ -89,28 +97,24 @@ export function OrgSwitcher({ onNavigate }: { onNavigate?: () => void }) {
         : null;
   const triggerLabel = channelNote !== null ? `${triggerTitle} · ${channelNote}` : triggerTitle;
 
+  const trigger = (
+    <SidebarMenuButton
+      size="lg"
+      isActive={open}
+      // The count beside the name is aria-hidden — it is a bare `@3` — so the accessible name
+      // carries the same fact in words.
+      aria-label={triggerLabel}
+      className="h-auto min-h-12 gap-2 py-1.5"
+    />
+  );
   return (
     <>
-      <Dropdown
-        open={open}
-        setOpen={setOpen}
-        className="min-w-0 flex-1"
-        menuClass="left-0 right-0 top-full mt-1 origin-top"
-        button={
-          <button
-            type="button"
-            onClick={() => setOpen(!open)}
-            data-tooltip={triggerLabel}
-            // The count beside the name renders aria-hidden — it is a bare `@3` — so the
-            // accessible name has to carry the same fact in words.
-            aria-label={triggerLabel}
-            aria-haspopup="menu"
-            aria-expanded={open}
-            className="flex w-full items-center gap-1.5 rounded-md px-2 py-1 text-left transition-colors duration-150 hover:bg-gray-200/70 dark:hover:bg-gray-800"
-          >
+      <DropdownMenu open={open} onOpenChange={setOpen}>
+        <Tooltip>
+          <TooltipTrigger render={<DropdownMenuTrigger render={trigger} />}>
             <span className="min-w-0 flex-1">
-              <span className={`flex items-center ${ICON_GAP.row}`}>
-                <span className="min-w-0 truncate text-base font-semibold leading-tight">
+              <span className="flex min-w-0 items-center gap-2">
+                <span className="min-w-0 truncate text-base leading-tight font-semibold">
                   {current !== null
                     ? current.name
                     : company.orgsLoaded
@@ -119,15 +123,11 @@ export function OrgSwitcher({ onNavigate }: { onNavigate?: () => void }) {
                 </span>
                 {/* Never shrinks and never wraps: a CJK label would otherwise break per
                     character before the name gave up a single letter. */}
-                {current !== null && (
-                  <span className="shrink-0 whitespace-nowrap">
-                    <OrgStatusPill org={current} />
-                  </span>
-                )}
+                {current !== null && <OrgStatusPill org={current} />}
               </span>
               {/* The Project the organization belongs to: the second line, so the name stays the headline. */}
               {current !== null && (
-                <span className="block truncate text-xs leading-tight text-gray-500 dark:text-gray-400">
+                <span className="block truncate text-xs leading-tight text-muted-foreground">
                   {projectName(current.projectId)}
                 </span>
               )}
@@ -135,78 +135,82 @@ export function OrgSwitcher({ onNavigate }: { onNavigate?: () => void }) {
             {channelNote !== null && (
               <span aria-hidden className="flex shrink-0">
                 {company.channelMentions > 0 ? (
-                  <Badge tone="attention" size="sm">{`@${company.channelMentions}`}</Badge>
+                  <Badge variant="warning">{`@${company.channelMentions}`}</Badge>
                 ) : (
-                  <Count n={company.channelUnread} />
+                  <Badge variant="secondary" className="tabular-nums">
+                    {company.channelUnread > 99 ? "99+" : company.channelUnread}
+                  </Badge>
                 )}
               </span>
             )}
-            <span className="text-gray-400">
-              <ChevronDown />
-            </span>
-          </button>
-        }
-      >
-        {groups.map((group) => (
-          <div key={group.projectId} role="group" aria-label={projectName(group.projectId)}>
-            <MenuLabel>{projectName(group.projectId)}</MenuLabel>
-            {group.organizations.map((o) => {
-              const key = orgKey(o.projectId, o.orgId);
-              const active = key === currentKey;
-              return (
-                <MenuRadioItem
-                  key={key}
-                  data-tooltip={S.company.inProject(projectName(o.projectId), o.name)}
-                  aria-current={active ? "true" : undefined}
-                  onSelect={() => {
-                    setOpen(false);
-                    go(orgPagePath(o.projectId, o.orgId, "overview"));
-                  }}
-                  glyph={<OrgStatusDot org={o} />}
-                  label={
-                    <>
-                      {o.name}
-                      {active && <span className="sr-only">{S.company.switcherCurrent}</span>}
-                    </>
-                  }
-                  trailing={
-                    o.invalid !== undefined ? (
-                      <Badge tone="danger">{S.company.orgInvalid}</Badge>
-                    ) : o.status === "paused" ? (
-                      <Badge tone="attention">{S.company.orgPaused}</Badge>
-                    ) : undefined
-                  }
-                  checked={active}
-                />
-              );
-            })}
-          </div>
-        ))}
-        {groups.length === 0 && (
-          <p className="px-3.5 py-2 text-sm text-gray-400 dark:text-gray-500">
-            {company.orgsLoaded ? S.company.noOrganizations : S.common.loading}
-          </p>
-        )}
-        <MenuSeparator />
-        <MenuItem
-          glyph={ICONS.plus}
-          label={S.company.createOrg}
-          onSelect={() => {
-            setOpen(false);
-            setCreateOpen(true);
-          }}
-        />
-        {settingsTarget !== null && (
-          <MenuItem
-            glyph={ICONS.gear}
-            label={S.company.orgSettings}
+            <SidebarGlyph icon={ChevronsUpDownIcon} className="text-muted-foreground" />
+          </TooltipTrigger>
+          {/* The name may be cut, and the Project and the counts are words only here. */}
+          {!open && <TooltipContent side="right">{triggerLabel}</TooltipContent>}
+        </Tooltip>
+        <DropdownMenuContent className="w-(--anchor-width) min-w-56">
+          <DropdownMenuRadioGroup value={currentKey ?? ""}>
+            {groups.map((group) => (
+              <DropdownMenuGroup key={group.projectId}>
+                <DropdownMenuLabel>{projectName(group.projectId)}</DropdownMenuLabel>
+                {group.organizations.map((o) => {
+                  const key = orgKey(o.projectId, o.orgId);
+                  const active = key === currentKey;
+                  return (
+                    <DropdownMenuRadioItem
+                      key={key}
+                      value={key}
+                      aria-current={active ? "true" : undefined}
+                      onSelect={() => {
+                        setOpen(false);
+                        go(orgPagePath(o.projectId, o.orgId, "overview"));
+                      }}
+                      className="gap-2"
+                    >
+                      <OrgStatusDot org={o} />
+                      <span className="min-w-0 flex-1">
+                        {o.name}
+                        {active && <span className="sr-only">{S.company.switcherCurrent}</span>}
+                      </span>
+                      {o.invalid !== undefined ? (
+                        <Badge variant="destructive">{S.company.orgInvalid}</Badge>
+                      ) : o.status === "paused" ? (
+                        <Badge variant="warning">{S.company.orgPaused}</Badge>
+                      ) : null}
+                    </DropdownMenuRadioItem>
+                  );
+                })}
+              </DropdownMenuGroup>
+            ))}
+          </DropdownMenuRadioGroup>
+          {groups.length === 0 && (
+            <p className="px-2 py-1.5 text-sm text-muted-foreground">
+              {company.orgsLoaded ? S.company.noOrganizations : S.common.loading}
+            </p>
+          )}
+          <DropdownMenuSeparator />
+          <DropdownMenuItem
             onSelect={() => {
               setOpen(false);
-              setSettingsOpen(true);
+              setCreateOpen(true);
             }}
-          />
-        )}
-      </Dropdown>
+          >
+            <PlusIcon />
+            {S.company.createOrg}
+          </DropdownMenuItem>
+          {settingsTarget !== null && (
+            <DropdownMenuItem
+              onSelect={() => {
+                setOpen(false);
+                setSettingsOpen(true);
+              }}
+            >
+              <SettingsIcon />
+              {S.company.orgSettings}
+            </DropdownMenuItem>
+          )}
+        </DropdownMenuContent>
+      </DropdownMenu>
 
       <CreateOrganizationDialog
         open={createOpen}
@@ -247,14 +251,22 @@ export function NoOrganizationsSidebar({ onNavigate }: { onNavigate?: () => void
   const [createOpen, setCreateOpen] = useState(false);
   // "No organization" is only true once the list has settled; before that it is a guess, and
   // a guess that flashes a call to action is worse than a placeholder.
-  if (!company.orgsLoaded) return <Waiting rows={3} />;
+  if (!company.orgsLoaded) {
+    return (
+      <div className="space-y-1 pt-2" aria-busy="true">
+        <SidebarMenuSkeleton />
+        <SidebarMenuSkeleton />
+        <SidebarMenuSkeleton />
+      </div>
+    );
+  }
   return (
-    <div className="mt-3 space-y-2 px-2.5 pt-2">
-      <p className="text-xs text-gray-400 dark:text-gray-500">{S.company.noOrganizations}</p>
+    <div className="mt-3 space-y-2 px-2 pt-2">
+      <p className="text-xs text-muted-foreground">{S.company.noOrganizations}</p>
       {/* A quiet secondary button: every empty page beside this list (the landing, the
           organization-gone page) carries the primary "New organization" itself, so this one
           only covers the pages that do not. */}
-      <Button size="sm" onClick={() => setCreateOpen(true)}>
+      <Button size="sm" variant="outline" onClick={() => setCreateOpen(true)}>
         {S.company.createOrg}
       </Button>
       <CreateOrganizationDialog
