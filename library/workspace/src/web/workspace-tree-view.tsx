@@ -1,14 +1,14 @@
 /**
- * The Files panel's directory tree: the UI package's `FileTree` over the rows
+ * The Files panel's directory tree: the kit-drawn `FileTree` (files/file-tree.tsx) over the rows
  * lib/workspace-tree.ts flattens out of the lazily fetched listings. What this file adds is what
  * only the Workspace has — the size and modified time in a row's tooltip and after its name, the
  * directory uploads land in standing in for a selection while no file is open, and the three
  * things an empty row list can mean.
  */
-import { FileTree, type TreeToggle } from "@prismshadow/penguin-ui";
-
 import { S, formatBytes, formatDateTime } from "@prismshadow/penguin-web/internal";
 import type { TreeRow } from "@prismshadow/penguin-web/internal";
+
+import { FileTree } from "./files/file-tree";
 
 export function WorkspaceTreeView({
   rows,
@@ -17,9 +17,9 @@ export function WorkspaceTreeView({
   loadingDirs,
   dropTargetDir,
   scrollTo,
+  markedPath = null,
   rootEmpty,
   filtering,
-  toggled,
   onToggleDir,
   onOpenFile,
 }: {
@@ -33,12 +33,12 @@ export function WorkspaceTreeView({
   dropTargetDir: string | null;
   /** A row to bring into view; a new object scrolls again even for the same path. */
   scrollTo: { path: string } | null;
+  /** The row a context menu is open on. */
+  markedPath?: string | null;
   /** The root listing arrived and holds nothing. */
   rootEmpty: boolean;
   /** The search box holds a query, so no rows means "nothing loaded matches" rather than "empty". */
   filtering: boolean;
-  /** The directory last opened or closed, whose subtree animates. Null: nothing to animate. */
-  toggled: TreeToggle | null;
   onToggleDir: (dir: string) => void;
   onOpenFile: (path: string) => void;
 }) {
@@ -52,7 +52,7 @@ export function WorkspaceTreeView({
       loadingDirs={loadingDirs}
       dropTargetDir={dropTargetDir}
       scrollTo={scrollTo}
-      toggled={toggled}
+      markedPath={markedPath}
       rowTitle={(row) =>
         row.kind === "file"
           ? `${row.path} · ${formatBytes(row.sizeBytes)} · ${formatDateTime(row.mtime)}`
@@ -60,13 +60,12 @@ export function WorkspaceTreeView({
       }
       rowTrailing={(row) =>
         row.kind === "file" && (
-          <span className="shrink-0 font-mono text-xs text-fg-subtle">
+          <span className="shrink-0 font-mono text-xs text-muted-foreground">
             {formatBytes(row.sizeBytes)}
           </span>
         )
       }
       emptyLabel={S.files.empty}
-      className="min-h-0 flex-1 overflow-auto"
       // Find-in-page region (components/find/find-bar.tsx): the Workspace tree is searchable by
       // file name. The lib/workspace search box on this same panel matches *contents* server
       // side and is a different thing — this one is look-at-what-is-on-screen.
@@ -75,9 +74,9 @@ export function WorkspaceTreeView({
       onOpenFile={onOpenFile}
     >
       {filtering ? (
-        <p className="px-3 py-2 text-sm text-fg-subtle">{S.files.searchNoMatch}</p>
+        <p className="px-3 py-2 text-sm text-muted-foreground">{S.files.searchNoMatch}</p>
       ) : rootEmpty ? (
-        <p className="px-3 py-2 text-sm text-fg-subtle">{S.files.empty}</p>
+        <p className="px-3 py-2 text-sm text-muted-foreground">{S.files.empty}</p>
       ) : null}
     </FileTree>
   );

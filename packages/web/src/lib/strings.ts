@@ -5897,6 +5897,8 @@ export const zh = {
     previewTruncated: "内容过大，预览已截断，请下载查看完整文件",
     htmlRendered: "预览",
     htmlSource: "源码",
+    /** The rendered / source switch's accessible name. */
+    viewLabel: "显示方式",
     backToList: "返回列表",
     /** The tree pane: its accessible name and the toolbar toggle's two states. */
     treeLabel: "文件树",
