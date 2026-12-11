@@ -1,6 +1,6 @@
 {
   "name": "@prismshadow/penguin-library-messaging",
-  "version": "0.2.21",
+  "version": "0.2.22",
   "description": "The messaging domain: the MessagingBindings and MessagingConversations mechanisms and their repos, the chat-channel bridge and the channel connectors (feishu, telegram, qq, wechat), and the messaging HTTP surface. A library package - the server imports it; nothing here imports the server.",
   "license": "Apache-2.0",
   "author": {
@@ -210,6 +210,7 @@
   "devDependencies": {
     "@types/mdast": "^4.0.4",
     "@types/react": "^19.1.0",
+    "@types/react-dom": "^19.1.0",
     "react": "^19.1.0",
     "react-dom": "^19.1.0",
     "react-router": "^8.3.0",

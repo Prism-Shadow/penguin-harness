@@ -6,6 +6,10 @@ import { configDefaults, defineConfig } from "vitest/config";
 export default defineConfig({
   test: {
     environment: "node",
+    setupFiles: ["./test/setup/library-host.ts"],
+    testTimeout: process.platform === "win32" ? 60_000 : 5_000,
+    retry: process.platform === "win32" ? 1 : 0,
+    hookTimeout: process.platform === "win32" ? 30_000 : 10_000,
     exclude: [...configDefaults.exclude, "src/web/**"],
   },
 });

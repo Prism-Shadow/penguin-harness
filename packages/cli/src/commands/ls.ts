@@ -21,6 +21,7 @@ import {
   resolveProjectId,
   ServerClient,
   shortSessionId,
+  compareSessionActivity,
   cutToWidth,
   listAgents,
   listAgentSessions,
@@ -67,7 +68,7 @@ export function registerLsCommand(session: Command, t: Messages): void {
       const rows = all
         .filter((s) => opts.all === true || !s.archived)
         .filter((s) => sinceMs === undefined || Date.parse(s.lastActiveAt) >= sinceMs)
-        .sort((a, b) => b.lastActiveAt.localeCompare(a.lastActiveAt));
+        .sort(compareSessionActivity);
 
       if (opts.json === true) {
         process.stdout.write(`${JSON.stringify(rows)}\n`);

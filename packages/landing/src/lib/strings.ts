@@ -14,8 +14,7 @@ export const zh = {
     label: "公告",
     prev: "上一条公告",
     next: "下一条公告",
-    release0221:
-      "PenguinHarness 0.2.21 已发布：远程机器用上你自己的浏览器、自进化工作台改为插件，查看更新日志",
+    release0222: "PenguinHarness 0.2.22 已发布：插件一次装好、全彩应用图标，查看更新日志",
     penguinGo: "Penguin Go 官方 Token 包上线，Gemini 全系列模型 5 折",
   },
 
@@ -59,7 +58,8 @@ export const zh = {
       reachLead: "到 ",
       reach: "许愿式调优",
     },
-    subtitle: "千万个 AI 应用的统一自进化底座",
+    /** One short line under the positioning, in plain text. */
+    tagline: "Agent 应用的统一自进化底座，成本降低几十倍",
     downloadCta: "下载桌面版",
     productHuntBadge: "PenguinHarness Product Hunt 徽章",
     watcha: "观猹",
@@ -195,8 +195,9 @@ export const zh = {
       "RSI 工具包改的是 Agent 的 Harness，也就是它的提示词和 Skill，模型保持不动，每一处改动都在 Benchmark 上度量效果。",
     evaluate: "评估",
     optimize: "优化",
-    title: "任意 Agent 的自进化",
-    subtitle: "一句话启动循环，Teacher Agent 自动评估并调优其他 Agent 的提示词与 Skill。",
+    title: "内置多 Agent 自进化工作台",
+    subtitle:
+      "Optimizer 并行派发多个 Evaluator 逐题打分，再改写被测 Agent 的提示词与 Skill，分数更高才保留。",
     nodeOptimizer: "Optimizer",
     nodeEvaluator: "Evaluator × N",
     nodeTarget: "被测 Agent",
@@ -217,9 +218,26 @@ export const zh = {
       "一轮自进化：Optimizer 运行 agent-optimization，并派发运行 agent-evaluation 的 Evaluator 子 Agent。它们在每个 Benchmark 题目上运行被测 Agent 并打分。Optimizer 根据分数和 Trace 把版本 N 修改为版本 N+1。只有分数更高，版本 N+1 才会保留。版本 N 在修改前会先保存为快照。",
   },
 
+  /**
+   * The home page's second question, tuning an Agent (sections/rsi-interface.tsx): the apps on
+   * one side, the toolkits on the other, PenguinHarness the hub both connect to.
+   */
+  rsi: {
+    eyebrow: "Agent 效果不够好？",
+    title: "让 Agent 自我进化，越用越好",
+    subtitle: [
+      "内置数十种开箱即用的 RSI 算法，一句话启动，不到 2 美元。",
+      "延续 LlamaFactory 的思路，所有应用接入同一个底座，一起进化。",
+    ],
+    iface: "统一 RSI 接口",
+    pairs: "N 个应用 × N 种算法",
+    toolkit: "RSI 工具包",
+  },
+
   quickstart: {
-    title: "安装 PenguinHarness",
-    subtitle: "桌面版装好即用；命令行版装好后打开 Web 界面或在终端使用。",
+    title: "一键安装桌面版客户端",
+    subtitle:
+      "桌面版内置本地服务与完整界面，装好即用；服务器上也可以一行命令安装，再用 Web 界面或终端。",
     stepOne: "第一步",
     chooseInstall: "选择安装方式",
     stepTwo: "第二步",
@@ -266,9 +284,14 @@ penguin run --message "分析 data.csv，输出季度销售额"`,
     localNote: "桌面端、Web UI 与 CLI 共用 ~/.penguin/data；切换入口不会迁移或复制数据。",
   },
 
+  /** The home page's third question, an Agent app of your own (sections/cases.tsx). */
   cases: {
-    os: "搭建自进化的 Harness OS",
-    subtitle: "一句话把想法变成持续迭代的应用，还能通过应用市场分享。",
+    eyebrow: "想要一个自己的 Agent 应用？",
+    os: "一句话生成 Agent 应用，支持热更新",
+    subtitle: [
+      "描述需求，应用直接装进应用中心；想改哪里接着说，热更新无需重启。",
+      "做好的应用还能分享到应用市场。",
+    ],
     workspace: {
       title: "应用中心",
       project: "Harness OS",
@@ -325,13 +348,49 @@ penguin run --message "分析 data.csv，输出季度销售额"`,
   },
 
   /**
+   * The home page's first question, managing many Agent apps (sections/harness-os.tsx):
+   * standalone Harnesses failing on their own, against the scheduler that runs coding and
+   * operations agents in one framework. `kinds` names each queued app's kind.
+   */
+  harnessOs: {
+    eyebrow: "Agent 应用越装越多，管不过来？",
+    title: "一个 Harness OS，共享 Token 与记忆",
+    subtitle: [
+      "传统 OS 调度 CPU 和内存，Harness OS 调度模型 Token 和 Agent Memory。",
+      "编码 Agent 和运营 Agent 跑在同一套框架里，共享上下文，复用彼此的经验。",
+    ],
+    before: "散装 Harness",
+    beforeNote: "各自为战，互相抢占算力，还白白浪费 Token",
+    rateDetail: "请稍后重试",
+    quota: "Token 额度已耗尽",
+    quotaDetail: "本月模型 Token 余额 0",
+    env: "环境冲突",
+    envDetail: "端口 3000 已被占用，依赖版本不一致",
+    card: "Harness OS 调度器",
+    cardNote: "统一调度模型 Token 与 Agent Memory",
+    classic: "传统 OS 调度",
+    harness: "Harness OS 调度",
+    memory: "内存",
+    tokens: "模型 Token",
+    queue: "任务队列，按优先级",
+    kinds: { coding: "编码 Agent", operations: "运营 Agent" },
+    queued: "排队中",
+    running: "运行中",
+    done: "已完成",
+    dailyCap: "每日限额",
+    shared: "所有应用共享上下文，复用彼此的经验",
+    noFights: "不抢资源",
+    withinBudget: "不爆额度",
+  },
+
+  /**
    * The radiating diagram and its cards (sections/pillars.tsx): each item's `concept` labels one
    * branch of the diagram and the card under it. Concept names are product names, the same in
    * both languages.
    */
   pillars: {
-    title: "精简 Agent 架构",
-    subtitle: "Agent 的进步靠改文件，模型不变。",
+    title: "极其轻量的 Agent 架构设计",
+    subtitle: "一个 Agent 就是一组文件，自进化只改文件，不动模型。",
     root: "PenguinHarness",
     diagramLabel: "PenguinHarness 分出 AMSP、Penguin SDK 和 Agent State 三支，各指向下方一张卡片",
     items: [
@@ -358,8 +417,8 @@ penguin run --message "分析 data.csv，输出季度销售额"`,
 
   /** Building on an agent library against PenguinHarness (sections/compare.tsx). */
   compare: {
-    title: "组件一应俱全",
-    subtitle: "Agent 开发库只负责运行调用模型和工具的循环。",
+    title: "Agent 各个组件快速集成",
+    subtitle: "Agent 开发库只提供调用模型和工具的循环，其余组件 PenguinHarness 已经集成好。",
     library: {
       name: "Agent 开发库",
       mode: "每一块都自己搭",
@@ -373,8 +432,8 @@ penguin run --message "分析 data.csv，输出季度销售额"`,
   },
 
   scenarios: {
-    title: "两个已上线的 Agent",
-    subtitle: "两家企业用 PenguinHarness 构建 Agent，已在生产中运行。",
+    title: "在真实企业场景已经落地",
+    subtitle: "两家企业用 PenguinHarness 构建的 Agent 已在生产环境中运行。",
     items: [
       {
         title: "体检报告质控",
@@ -390,8 +449,9 @@ penguin run --message "分析 data.csv，输出季度销售额"`,
   },
 
   benchmark: {
-    title: "准确率比肩 Claude Code 与 OpenAI Codex，成本只要零头",
-    subtitle: "每个产品都跑在自己常用的模型上，我们对比准确率、Token 用量和成本。",
+    title: "成本只要几十分之一",
+    subtitle:
+      "准确率比肩 Claude Code 与 OpenAI Codex。每个产品都跑在自己常用的模型上，我们对比准确率、Token 用量和成本。",
     higherBetter: "越高越好",
     lowerBetter: "越低越好",
     dimScore: "准确率",
@@ -420,7 +480,7 @@ penguin run --message "分析 data.csv，输出季度销售额"`,
   },
 
   community: {
-    title: "加入社区",
+    title: "加入社区，一起探索自进化的未来",
     subtitle: "有问题欢迎提问，或提交 Issue 与 PR。",
     items: {
       discord: { name: "Discord", desc: "和团队及其他开发者交流。" },
@@ -491,9 +551,9 @@ penguin run --message "分析 data.csv，输出季度销售额"`,
       description: "PenguinHarness 的插件库：自进化工具包、Skills、Hooks 与工作台。",
       directoryUnavailable: "插件目录未能载入。",
       retryDirectory: "重试",
+      /** The directory's first category tab. */
+      allCategories: "全部",
       facetCategory: "分类",
-      facetContents: "内容",
-      facetAuthor: "作者",
       categories: {
         rsi: "Agent 自进化",
         "office-productivity": "办公效率",
@@ -505,7 +565,6 @@ penguin run --message "分析 data.csv，输出季度销售额"`,
         sandbox: "Agent 运行沙箱",
         other: "其他",
       } as Record<string, string>,
-      contents: { skills: "Skills", hooks: "Hooks", workbenches: "工作台" },
       about: "简介",
       quickStart: "快速开始",
       quickStartSkills: "选用的 Skills",
@@ -520,9 +579,6 @@ penguin run --message "分析 data.csv，输出季度销售额"`,
       /** The selected carousel's accessible name. */
       selectedPlugins: "精选插件",
       viewDetails: "查看详情",
-      layoutLabel: "插件布局",
-      cardsLayout: "卡片视图",
-      listLayout: "列表视图",
       sortSelected: "精选优先",
       screenshots: "截图",
       whatItInstalls: "包含内容",
@@ -735,6 +791,11 @@ penguin run --message "分析 data.csv，输出季度销售额"`,
     collapseAll: "全部折叠",
     expandNode: (name: string) => `展开 ${name}`,
     collapseNode: (name: string) => `折叠 ${name}`,
+    filterMerged: "已合并",
+    filterOpen: "进行中 / 草稿",
+    filterAll: "全部",
+    openRevisions: (count: number) => `${count} 个修订 PR`,
+    draftBadge: "草稿",
     /** An RFC page's computed header (RfcDocMeta). */
     metaVersion: "当前版本",
     metaUpdated: "更新时间",

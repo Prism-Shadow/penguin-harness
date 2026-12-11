@@ -1,6 +1,6 @@
 {
   "name": "@prismshadow/penguin-library-cli",
-  "version": "0.2.21",
+  "version": "0.2.22",
   "description": "The CLI host's face for command code: the server connection, the API client and its error, terminal input, the text helpers and the host message groups their words come from. A library package - the server and a shipped plugin's CLI module import it; nothing here imports the server, the CLI or a plugin.",
   "license": "Apache-2.0",
   "author": {
@@ -40,9 +40,17 @@
       "types": "./dist/cut-text.d.ts",
       "import": "./dist/cut-text.js"
     },
+    "./i18n": {
+      "types": "./dist/i18n.d.ts",
+      "import": "./dist/i18n.js"
+    },
     "./messages": {
       "types": "./dist/messages.d.ts",
       "import": "./dist/messages.js"
+    },
+    "./root-option": {
+      "types": "./dist/root-option.d.ts",
+      "import": "./dist/root-option.js"
     },
     "./server-lock": {
       "types": "./dist/server-lock.d.ts",
@@ -55,6 +63,10 @@
     "./table": {
       "types": "./dist/table.d.ts",
       "import": "./dist/table.js"
+    },
+    "./zip-folder": {
+      "types": "./dist/zip-folder.d.ts",
+      "import": "./dist/zip-folder.js"
     }
   },
   "scripts": {
@@ -63,7 +75,8 @@
     "build": "tsup"
   },
   "dependencies": {
-    "@prismshadow/penguin-core": "workspace:*"
+    "@prismshadow/penguin-core": "workspace:*",
+    "fflate": "^0.8.3"
   },
   "devDependencies": {
     "tsup": "^8.3.0",

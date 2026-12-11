@@ -12,10 +12,53 @@
  * manifest) and imports the shared code back through this subpath; type-only DTO shapes the
  * CLI commands mention re-export here as well, so the CLI names only this subpath.
  */
+import type { IfaceTable, ManifestTable } from "@prismshadow/penguin-core/kernel";
+import serverIfaces from "../ifaces.json" with { type: "json" };
+import {
+  bootCompanyCommands as bootCompanyCommandsWithTable,
+  type CompanyCommand,
+} from "@prismshadow/penguin-library-organization/cli";
+
 export * from "./i18n.js";
-export * from "./approval.js";
-export * from "./agents.js";
-export * from "./auth-session.js";
+export * from "@prismshadow/penguin-library-session/cli";
+export {
+  CompanyCommands,
+  CompanyCommandsModule,
+  OrgCommand,
+  registerOrgCommand,
+  type CompanyCommand,
+  type CompanyCommandsSlots,
+} from "@prismshadow/penguin-library-organization/cli";
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function isCompanyIfacesTable(value: unknown): value is IfaceTable & { modules: ManifestTable } {
+  return (
+    isRecord(value) &&
+    isRecord(value.ifaces) &&
+    isRecord(value.types) &&
+    isRecord(value.modules) &&
+    Object.values(value.modules).every((entry) => isRecord(entry))
+  );
+}
+
+/** Boots `CompanyCommandsModule` against this package's generated interface table. */
+export function bootCompanyCommands(): Promise<readonly CompanyCommand[]> {
+  const table: {
+    readonly ifaces: typeof serverIfaces.ifaces;
+    readonly types: typeof serverIfaces.types;
+    readonly modules: typeof serverIfaces.modules;
+  } = serverIfaces;
+  if (!isCompanyIfacesTable(table)) {
+    throw new Error("Server ifaces.json is missing required ifaces, types, or modules tables");
+  }
+  return bootCompanyCommandsWithTable(table);
+}
+
+export * from "@prismshadow/penguin-library-agent/cli";
+export * from "@prismshadow/penguin-library-auth/cli";
 export * from "@prismshadow/penguin-library-cli/console-input";
 export {
   type Connection,
@@ -27,20 +70,25 @@ export {
   resolveConnection,
 } from "@prismshadow/penguin-library-cli/connection";
 export * from "@prismshadow/penguin-library-cli/client";
-export * from "./table.js";
+export * from "@prismshadow/penguin-library-cli/table";
 export * from "@prismshadow/penguin-library-cli/cut-text";
-export * from "./zip-folder.js";
-export { resolveRootOption } from "./root-option.js";
-export * from "./lang-config.js";
-export * from "./render.js";
-export * from "./server-session.js";
-export * from "./company.js";
-export * from "./commands/agent.js";
-export * from "./commands/cost.js";
-export * from "./commands/project.js";
-export * from "./commands/schedule.js";
-export * from "./commands/config.js";
-export * from "./commands/org.js";
+export * from "@prismshadow/penguin-library-cli/zip-folder";
+// `penguin plugin install <file.tgz>` unpacks a package tarball with the installer's own reader.
+export {
+  extractTarballToDirectory,
+  TarballError,
+} from "@prismshadow/penguin-library-plugin/tarball";
+export { resolveRootOption } from "@prismshadow/penguin-library-cli/root-option";
+export {
+  applyLanguageToRc,
+  restartShell,
+  resolveShellRc,
+  upsertBlock,
+} from "@prismshadow/penguin-library-setting/cli/lang-config";
+export type { ShellKind, ShellRc } from "@prismshadow/penguin-library-setting/cli/lang-config";
+export * from "@prismshadow/penguin-library-observability/cli/cost";
+export * from "@prismshadow/penguin-library-observability/cli/cost.messages";
+export * from "@prismshadow/penguin-library-project/cli";
 export type {
   ClientMessages,
   ClientText,

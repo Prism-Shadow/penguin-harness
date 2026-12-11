@@ -83,7 +83,6 @@ import {
 import { useLocation, useNavigate } from "react-router";
 import { ComposerBanner, Notice } from "@prismshadow/penguin-ui";
 import type {
-  AgentModelConfigDto,
   AgentSummary,
   ApprovalMode,
   ChatDefaultsDto,
@@ -91,8 +90,9 @@ import type {
   ModelsResponse,
   SessionCreateRequest,
   SessionSandbox,
-  TaskInputPart,
 } from "@prismshadow/penguin-server/api";
+import type { AgentModelConfigDto } from "@prismshadow/penguin-library-agent/types";
+import type { TaskInputPart } from "@prismshadow/penguin-library-plugin/types";
 
 import { ChatInput } from "../chat-input";
 import type { ComposerControl } from "../chat-input";

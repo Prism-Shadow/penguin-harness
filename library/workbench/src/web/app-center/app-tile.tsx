@@ -28,28 +28,27 @@
  * (`AppIconShape`), whose corner scales with the icon, so a folder's previews are the outline of
  * the icons they grow into when it opens.
  *
- * Icons are images (`ImageIcon`) from the URL the server serves them at under a sandboxing
- * policy, never markup put into the page. An icon that fails to load falls back to the letter
- * tile.
+ * Every icon is the one app tile (`AppTileIcon`, the app's artwork on its tile of the calm
+ * palette), so the grid reads as one set. An app the registry does not draw may bring its own
+ * icon, an image from the URL the server serves it at under a sandboxing policy, never markup put
+ * into the page, which is its mark only when it is a monochrome SVG; otherwise, or when it fails
+ * to load, the default app icon is.
  */
 import type { DragEvent as ReactDragEvent, ReactNode } from "react";
-import type { AppCenterShortcut } from "@prismshadow/penguin-server/api";
 import {
   APP_ICON_PX,
   AgentAvatar,
   AppIconShape,
+  AppTileIcon,
   ContextMenu,
-  GlyphAppIcon,
   GlyphIcon,
   ICONS,
   ICON_SIZE,
-  ImageIcon,
   InstallRing,
   LaunchTile,
   UpdateDot,
 } from "@prismshadow/penguin-ui";
-import { S, toneInk } from "@prismshadow/penguin-web/internal";
-import { skillTileColor } from "@prismshadow/penguin-library-agent/web/skills";
+import { S, appArtOfEntry, appIdOf, toneInk } from "@prismshadow/penguin-web/internal";
 
 import type { GridApp, GridFolder, LocatedShortcut, Side } from "./arrangement";
 
@@ -80,11 +79,12 @@ export interface TileDragProps {
 }
 
 /**
- * The app's own icon — an image from the URL the server serves it at (`ImageIcon`: an `<img>`, or
- * a mask in the text colour for a monochrome SVG) — else, and whenever that image fails to load,
- * a square in the id's colour with the title's first letter. Either is cut to the app icon shape
- * at its size, so a small icon is the same outline as a full one. A system app wears its page's
- * glyph on the same shape (the UI package's `GlyphAppIcon`).
+ * The app's icon, on the one app tile every app shares in the App Center (the UI package's
+ * `AppTileIcon`): the app's artwork from the shared registry (lib/app-marks.ts), the same drawing
+ * the sidebar shows in its disc; for an app the registry does not draw, its own image when that is
+ * a monochrome SVG, in white on a saturated tile its id picks, else — a coloured or raster image, none, or
+ * one that fails to load — the default app icon. The tile is cut to the app icon shape at its
+ * size, so a small icon is the same outline as a full one.
  */
 interface TileOwner {
   id: string;
@@ -94,31 +94,20 @@ interface TileOwner {
 export function TileIcon({
   shortcut,
   owner,
-  title,
   size = ICON_PX,
 }: {
-  /** What draws it: the app's icon, else its letter tile in its id's colour, or a system glyph. */
-  shortcut: Pick<LocatedShortcut, "workbenchId" | "icon" | "system">;
-  title: string;
+  /** What draws it: the app's artwork, else its own monochrome icon, else the default. */
+  shortcut: Pick<LocatedShortcut, "workbenchId" | "icon" | "system" | "plugin">;
   size?: number;
   owner?: TileOwner | undefined;
 }) {
-  if (shortcut.system !== undefined)
-    return <GlyphAppIcon appKey={shortcut.workbenchId} d={shortcut.system.glyph} size={size} />;
-  const letter = (
-    <span
-      aria-hidden
-      className={`flex size-full items-center justify-center font-semibold ${
-        size >= ICON_PX ? "text-2xl" : "text-xs"
-      } ${skillTileColor(shortcut.workbenchId)}`}
-    >
-      {[...title][0]?.toUpperCase() ?? "?"}
-    </span>
-  );
   const icon = (
-    <AppIconShape aria-hidden size={size}>
-      <ImageIcon icon={shortcut.icon ?? null} size={size} fallback={letter} />
-    </AppIconShape>
+    <AppTileIcon
+      appId={appIdOf(shortcut)}
+      size={size}
+      art={appArtOfEntry(shortcut)}
+      image={shortcut.icon ?? null}
+    />
   );
   if (!owner) return icon;
   const badgeSize = size === ICON_PX ? 19 : 9;
@@ -178,8 +167,14 @@ export function AppTile({
   menuItems,
   onOpen,
   note = null,
+  copy = false,
 }: {
   app: GridApp;
+  /**
+   * A second tile of an app the grid also shows (the recently used row): it carries no trigger id
+   * and names its app in `data-app-copy`, so focus and lookups by the app's key find the grid's.
+   */
+  copy?: boolean;
   owner?: TileOwner | undefined;
   /** In an open folder, where its icon travels from the folder's preview of it. */
   inFolder: boolean;
@@ -187,7 +182,8 @@ export function AppTile({
   title: string;
   /** What is waiting on the app's page (a system app's trail), for its dot; null for none. */
   note?: string | null;
-  drag: TileDragProps;
+  /** How it drags; none for a tile outside the arrangement (a machine's, a search result). */
+  drag?: TileDragProps | undefined;
   mark: TileMark;
   /** This tile is the one being dragged. */
   lifted: boolean;
@@ -235,7 +231,8 @@ export function AppTile({
   return (
     <li
       className="relative"
-      data-app={app.id}
+      data-app={copy ? undefined : app.id}
+      data-app-copy={copy ? app.id : undefined}
       data-build={shortcut.build}
       data-drop={mark ?? undefined}
       {...drag}
@@ -246,7 +243,7 @@ export function AppTile({
           <LaunchTile
             ref={target.ref}
             {...target.props}
-            id={appTriggerId(app.id)}
+            id={copy ? undefined : appTriggerId(app.id)}
             aria-label={name}
             aria-disabled={closed || undefined}
             data-tooltip={tip}
@@ -266,7 +263,7 @@ export function AppTile({
                 className={`relative ${mark === "into" ? DROP_OUTLINE : ""}`}
               >
                 <span className={`block ${building ? "opacity-50" : ""}`}>
-                  <TileIcon shortcut={shortcut} title={title} owner={tileOwner} />
+                  <TileIcon shortcut={shortcut} owner={tileOwner} />
                 </span>
                 {building && (
                   <InstallRing
@@ -309,7 +306,6 @@ export const folderPanelId = (id: string) => `app-center-folder-${id}`;
 export function FolderTile({
   folder,
   expanded,
-  titleOf,
   ownerOf,
   drag,
   mark,
@@ -322,8 +318,6 @@ export function FolderTile({
   folder: GridFolder;
   ownerOf?: (app: GridApp) => TileOwner | undefined;
   expanded: boolean;
-  /** An app's title in the reader's language. */
-  titleOf: (shortcut: AppCenterShortcut) => string;
   /** What is waiting on the pages of the apps inside, in their order, for the folder's dot. */
   notes?: readonly string[];
   drag: TileDragProps;
@@ -371,12 +365,7 @@ export function FolderTile({
                 >
                   {folder.apps.slice(0, 4).map((app) => (
                     <span key={app.id} data-unfold-source={app.id} className="flex">
-                      <TileIcon
-                        shortcut={app.shortcut}
-                        title={titleOf(app.shortcut)}
-                        size={MINI_PX}
-                        owner={ownerOf?.(app)}
-                      />
+                      <TileIcon shortcut={app.shortcut} size={MINI_PX} owner={ownerOf?.(app)} />
                     </span>
                   ))}
                 </AppIconShape>

@@ -94,22 +94,25 @@ import type { AppEnv } from "@prismshadow/penguin-library-auth/middleware";
 import { AuthService } from "./auth/service.js";
 import { newAuthRuntimeState } from "@prismshadow/penguin-library-auth/runtime-state";
 import { AuthSessionsRepo } from "@prismshadow/penguin-library-auth/repos/auth-sessions";
-import { ensureInstallId } from "./install-id.js";
+import { ensureInstallId } from "@prismshadow/penguin-library-setting/install-id";
 import { handleError, HttpError, errorBody } from "@prismshadow/penguin-library-http/errors";
 import { attributedProjectId } from "@prismshadow/penguin-library-http/attribution";
 import { STREAM_IDLE_MS } from "./http/sse.js";
-import { installRoutes } from "./http/routes/install.js";
-import { ChannelHub } from "./runtime/channel.js";
-import { ErrorRecorder } from "./runtime/error-recorder.js";
+import { installRoutes } from "@prismshadow/penguin-library-setting/install-routes";
+import { ChannelHub } from "@prismshadow/penguin-library-session/runtime/channel";
+import { ErrorRecorder } from "@prismshadow/penguin-library-observability/error-recorder";
 import {
   createCoreSessionLoader,
   SessionLoader,
   SessionManager,
-} from "./runtime/session-manager.js";
-import { SessionSources } from "./runtime/session-sources.js";
-import { Scheduler } from "./runtime/scheduler.js";
-import { TitleGenerator, TitleNotifier } from "./runtime/title-generator.js";
-import { AdminService } from "./services/admin-service.js";
+} from "@prismshadow/penguin-library-platform/session-manager";
+import { SessionSources } from "@prismshadow/penguin-library-session/runtime/session-sources";
+import { Scheduler } from "@prismshadow/penguin-library-platform/scheduler";
+import {
+  TitleGenerator,
+  TitleNotifier,
+} from "@prismshadow/penguin-library-session/runtime/title-generator";
+import { AdminService } from "@prismshadow/penguin-library-auth/admin-service";
 import { DesktopService } from "@prismshadow/penguin-library-setting/desktop-service";
 import { AgentService } from "./services/agent-service.js";
 import { SnapshotService } from "./services/snapshot-service.js";
@@ -128,8 +131,8 @@ import {
   hostOnly,
   loopbackHostRoles,
   requestAuthority,
-} from "./services/preview-token.js";
-import type { PreviewTokenSigner } from "./services/preview-token.js";
+} from "@prismshadow/penguin-library-platform/preview-token";
+import type { PreviewTokenSigner } from "@prismshadow/penguin-library-platform/preview-token";
 
 import type { ControlEnvContext, ProxyEnvPolicy, SpawnConfiner } from "@prismshadow/penguin-core";
 import { declined } from "./hmr/hono-seam.js";
@@ -139,31 +142,34 @@ import { ProjectsRepo } from "@prismshadow/penguin-library-project/repos/project
 import { TraceIndexRepo } from "@prismshadow/penguin-library-trace/repos/trace-index";
 import { UsageRepo } from "@prismshadow/penguin-library-observability/repos/usage";
 import { adminUsersRoutes } from "./http/routes/admin.js";
-import { adminSettingsRoutes } from "./http/routes/admin-settings.js";
+import { adminSettingsRoutes } from "@prismshadow/penguin-library-setting/admin-settings-routes";
 import { meRoutes } from "./http/routes/me.js";
 import { eventsRoutes, userChannelKey } from "./http/routes/events.js";
-import { projectsRoutes } from "./http/routes/projects.js";
-import { membersRoutes } from "./http/routes/members.js";
-import { modelsRoutes } from "./http/routes/models.js";
-import { modelOAuthCallbackRoutes, modelOAuthRoutes } from "./http/routes/model-oauth.js";
+import { projectsRoutes } from "@prismshadow/penguin-library-project/projects-routes";
+import { membersRoutes } from "@prismshadow/penguin-library-project/members-routes";
+import { modelsRoutes } from "@prismshadow/penguin-library-model/models-routes";
+import {
+  modelOAuthCallbackRoutes,
+  modelOAuthRoutes,
+} from "@prismshadow/penguin-library-model/model-oauth-routes";
 import { chatDefaultsRoutes } from "./http/routes/chat-defaults.js";
-import { commandPolicyRoutes } from "./http/routes/command-policy.js";
-import { vaultRoutes } from "./http/routes/vault.js";
-import { memoryRoutes } from "./http/routes/memory.js";
+import { commandPolicyRoutes } from "@prismshadow/penguin-library-project/command-policy-routes";
+import { vaultRoutes } from "@prismshadow/penguin-library-project/vault-routes";
+import { memoryRoutes } from "@prismshadow/penguin-library-agent/routes/memory";
 import { scheduleRoutes } from "@prismshadow/penguin-library-session/schedules";
-import { agentSkillsRoutes } from "./http/routes/skills.js";
-import { agentHooksRoutes } from "./http/routes/hooks.js";
+import { agentSkillsRoutes } from "@prismshadow/penguin-library-plugin/routes/skills";
+import { agentHooksRoutes } from "@prismshadow/penguin-library-plugin/routes/hooks";
 import { agentPluginsRoutes, pluginLibraryRoutes } from "./http/routes/plugins.js";
-import { agentsRoutes } from "./http/routes/agents.js";
-import { dirsRoutes } from "./http/routes/dirs.js";
-import { directorySkillsRoutes } from "./http/routes/directory-skills.js";
-import { agentConfigRoutes } from "./http/routes/agent-config.js";
+import { agentsRoutes } from "@prismshadow/penguin-library-agent/routes/agents";
+import { dirsRoutes } from "@prismshadow/penguin-library-workspace/dirs-routes";
+import { directorySkillsRoutes } from "@prismshadow/penguin-library-workspace/directory-skills-routes";
+import { agentConfigRoutes } from "@prismshadow/penguin-library-agent/routes/agent-config";
 import { agentTracesRoutes } from "@prismshadow/penguin-library-trace/routes";
-import { usageRoutes } from "./http/routes/usage.js";
+import { usageRoutes } from "@prismshadow/penguin-library-observability/usage-routes";
 import { agentSessionsRoutes, sessionsRoutes } from "./http/routes/sessions.js";
-import { versionRoutes } from "./http/routes/version.js";
+import { versionRoutes } from "@prismshadow/penguin-library-setting/version-routes";
 import { machinesRoutes } from "@prismshadow/penguin-library-machine/routes";
-import { UsageRecorder } from "./runtime/usage-recorder.js";
+import { UsageRecorder } from "@prismshadow/penguin-library-observability/usage-recorder";
 import { previewRoutes } from "./http/routes/preview.js";
 import { MachinesService } from "./machines/service.js";
 import { wire } from "@prismshadow/penguin-core/kernel";

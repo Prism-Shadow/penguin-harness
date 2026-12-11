@@ -1,18 +1,17 @@
 /**
- * The plugin market: every plugin as one cover card (plugin-card.tsx) — the library's plugins
- * (Skills and/or a hook package, loaded by core from the @penguinharness/* packages and
- * installed on Agents) and the server modules a Project can ask for (the Agent Sandbox backends
- * and whatever the registry lists, installed on the server by an admin). The catalogue opens
- * directly on the search, filters and results. Cards and compact rows share their actions.
- * - **The tabs**: "All", then one tab per section of the grouping (category unless the reader
- *   picks status or contents; no grouping, no tabs). The tab is in the URL (`?tab=<section>`),
- *   so a tab can be linked; one the grouping does not have reads as All. The grouping select and
- *   the sort select stand at the tab row's end; both are remembered per browser
- *   (plugin-groups.ts, plugin-market.ts), the search is not.
- * - **The grid** is the tab's rows, narrowed by the search, in the chosen sort — the curation's
- *   order, recency, use in this Project, the name, or installs while the curation carries
- *   live popularity figures. A search that finds nothing here but something in another tab says so
- *   and offers the "All" tab.
+ * The plugin market (06 「插件库页」, 2026-12-08): an app store's list — every plugin one row
+ * (plugin-card.tsx: its icon, name, one line, a quiet meta line and exactly one action, Install or
+ * Open) — over the library's plugins (Skills and/or a hook package, loaded by core from the
+ * @penguinharness/* packages and installed on Agents) and the server modules a Project can ask for
+ * (the Agent Sandbox backends and whatever the registry lists, installed on the server by an
+ * admin). The header holds the search box, a list / cards switch, an admin's 「导入插件」 button
+ * and one overflow menu (market-overflow-menu.tsx: the machines, incompatible plugins, an admin's
+ * batch download and sources).
+ * - **The tabs**: "All", then one tab per category — the one control over what shows. The tab is
+ *   in the URL (`?tab=<category>`), so a tab can be linked; one that does not exist reads as All.
+ * - **The list** is the tab's rows, narrowed by the search, in the curation's order (the selected
+ *   plugins first, the rest by name); the cover cards, the switch's other view, show the same rows.
+ *   A search that finds nothing here but something in another tab says so and offers "All".
  * - **The detail** is in the URL too (`?plugin=<name>`): opening one pushes a history entry, so
  *   Back closes it; closing one a link opened replaces the entry. The plugin a link names shows
  *   its detail even while the tab or the search hides its card.
@@ -53,44 +52,43 @@
  */
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useLocation, useNavigate, useSearchParams } from "react-router";
+import type { AgentSummary } from "@prismshadow/penguin-server/api";
 import type {
-  AgentSummary,
   PluginHoldersResponse,
   PluginItem,
   QuickStartItem,
-} from "@prismshadow/penguin-server/api";
+} from "@prismshadow/penguin-library-plugin/types";
 import {
   Button,
   ConfirmModal,
   CoverCardSkeleton,
-  ImpactList,
   GlyphIcon,
+  ImpactList,
   ICONS,
   Notice,
   PageFrame,
   PageHeader,
   SearchInput,
-  Select,
   ShowcaseGrid,
   ShowcaseLayoutToggle,
-  useShowcaseLayout,
+  StoreList,
+  StoreRowSkeleton,
   Tabs,
   Waiting,
-  TodoNotice,
-  toastError,
   toastSuccess,
 } from "@prismshadow/penguin-ui";
 import * as api from "@prismshadow/penguin-web/internal";
 import {
-  MachinePicker,
   DRAFT_SESSION_ID,
   draftKey,
   loadDraft,
   saveDraft,
   prepareNewChatDraft,
   pluginPickItems,
+  SkillTile,
 } from "@prismshadow/penguin-web/internal-hub";
-import type { MachineChoice } from "@prismshadow/penguin-web/internal-hub";
+import { MarketOverflowMenu, type MarketMachineChoice } from "./market-overflow-menu";
+import { useMarketLayout } from "./market-layout";
 import {
   S,
   isConversationAgent,
@@ -140,21 +138,14 @@ import {
 import { viewedMachine } from "./viewed-machine";
 import { SettingsDialog } from "@prismshadow/penguin-library-setting/web";
 import { ModuleApplyBody, PluginCard, libraryQuickStart } from "./plugin-card";
-import type { InstallTarget, PluginCardProps } from "./plugin-card";
+import type { InstallTarget, PluginCardProps, QuietWrite } from "./plugin-card";
 import type { InstallFailure } from "./plugin-install-flow";
-import { rowTitle } from "./plugin-marks";
-import {
-  ALL_TAB,
-  artOf,
-  availableSorts,
-  initialPluginsSort,
-  isSelected,
-  popularityOf,
-  sortRows,
-  storePluginsSort,
-  tabRows,
-  type PluginSort,
-} from "./plugin-market";
+import type { RunLogLine } from "./install-run";
+import type { ServerOutcome } from "./use-install-run";
+import { useStableOrder } from "./stable-order";
+import { rowBuiltin, rowIcon, rowLinked, rowTitle } from "./plugin-marks";
+import { UninstallRunDialog, type UninstallStep } from "./uninstall-run";
+import { ALL_TAB, artOf, isSelected, sortRows, tabRows } from "./plugin-market";
 import {
   INDEX_KEY,
   LIBRARY_KEY,
@@ -173,21 +164,20 @@ import {
   useAgentInstalls,
   type InstallsTarget,
 } from "./agent-installs";
-import { installOnAgent, toastWriteError, uninstallFromAgent } from "./agent-plugin-writes";
+import {
+  installOnAgent,
+  toastWriteError,
+  uninstallFromAgent,
+  writeErrorText,
+} from "./agent-plugin-writes";
 import { StdioDisclosure, StdioInstallBody } from "./plugin-mcp";
+import { MarketNotice } from "./market-notice";
+import { ServerKeptPluginData } from "./plugin-kept-data";
 import { SourceFailuresNotice } from "./source-failures-notice";
 import { ImportPluginModal } from "./plugin-import-modal";
 import { PluginBatchInstallModal, type BatchPluginItem } from "./plugin-batch-install";
 import { usePluginSourceAssist } from "./plugin-source-assist";
-import {
-  PLUGIN_GROUP_BYS,
-  groupRows,
-  initialPluginsGroupBy,
-  pluginCategories,
-  storePluginsGroupBy,
-  type PluginGroupBy,
-  type PluginRow,
-} from "./plugin-groups";
+import { groupRows, pluginCategories, rowMatches, type PluginRow } from "./plugin-groups";
 import {
   installNeedsConfirm,
   libraryUsage,
@@ -250,6 +240,10 @@ export function pluginUpdatePlan(
   return { perAgent, plugins: [...plugins].sort() };
 }
 
+/** A row's plugin, the same across its market and library forms: its name, and its machine's. */
+const rowIdentity = (row: PluginRow) =>
+  row.origin === undefined ? row.name : `${row.origin.machineId}/${row.name}`;
+
 export function PluginsPage() {
   useDocumentTitle(S.nav.plugins);
   const navigate = useNavigate();
@@ -258,7 +252,6 @@ export function PluginsPage() {
   const userId = user?.userId ?? null;
   const { currentProject, agents, agentsLoading, currentAgent, setCurrentAgentId, reloadAgents } =
     useProject();
-  const { repair, modal: repairModal } = usePluginRepair(agents);
   const configureSourcesWithAi = usePluginSourceAssist(agents);
   const projectId = currentProject?.projectId ?? null;
   /** Batch multi-plugin download selection mode (keyed by `machineId::specifier`) and active modal job. */
@@ -344,6 +337,11 @@ export function PluginsPage() {
     specifier: string;
     stage: api.InstallStage;
   } | null>(null);
+  /** What the server install under way has said in its own words (its stream's `log` lines). */
+  const [installLog, setInstallLog] = useState<{
+    specifier: string;
+    lines: readonly RunLogLine[];
+  } | null>(null);
   /** The last server install that failed, per specifier: said under its card with the next steps. */
   const [installFailures, setInstallFailures] = useState<ReadonlyMap<string, InstallFailure>>(
     new Map(),
@@ -357,16 +355,22 @@ export function PluginsPage() {
     });
   /**
    * A server uninstall waiting for its confirmation (05 「插件库」 「安装模型」): the package, its
-   * name, the machine in view, and who would lose it — null until the server has said.
+   * name, the machine in view, and who would lose it — null until the server has said — and the
+   * confirm's unticked box that deletes the workbenches' data too.
    */
   const [pendingServerUninstall, setPendingServerUninstall] = useState<{
     specifier: string;
     name: string;
     machineId: string;
+    /** The row it was asked from, for the dialog's icon. */
+    row: PluginRow | null;
     holders: PluginHoldersResponse | null;
     error: string | null;
+    deleteData: boolean;
   } | null>(null);
   const [serverUninstalling, setServerUninstalling] = useState(false);
+  /** The re-reads a server uninstall's run holds until its dialog closes. */
+  const serverUninstallReload = useRef<(() => void) | null>(null);
   const isAdmin = user?.isAdmin === true;
   const isOwner = currentProject?.role === "owner";
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -379,18 +383,11 @@ export function PluginsPage() {
   const [importOpen, setImportOpen] = useState(false);
   /** Free text over names, descriptions and keywords. */
   const [query, setQuery] = useState("");
-  const [groupBy, setGroupBy] = useState<PluginGroupBy>(() => initialPluginsGroupBy());
-  const [layout, chooseLayout] = useShowcaseLayout("penguin.pluginsLayout");
-  const [sort, setSort] = useState<PluginSort>(() => initialPluginsSort());
-
-  const chooseGroupBy = (by: PluginGroupBy) => {
-    setGroupBy(by);
-    storePluginsGroupBy(by);
-  };
-  const chooseSort = (next: PluginSort) => {
-    setSort(next);
-    storePluginsSort(next);
-  };
+  // The list is the default view (06 「插件库页」, 2026-12-08); the switch beside the search box
+  // turns on the cards, and the choice follows the account (market-layout.ts).
+  const [layout, chooseLayout] = useMarketLayout();
+  /** Display-only compatibility filter (`package.json#penguin.compatible.penguin`); turning it off allows force-installing incompatible plugins. */
+  const [compatibleOnly, setCompatibleOnly] = useState(true);
 
   /**
    * The curation: what is selected, what may lead, and the art; null until it answers, and for
@@ -491,7 +488,7 @@ export function PluginsPage() {
    * says so in its entry; the one in view keeps its plain name, so the picker's own text and
    * width never move with a machine's link.
    */
-  const machineChoices: MachineChoice[] = [
+  const machineChoices: MarketMachineChoice[] = [
     { value: ALL_MACHINES, label: S.plugins.allMachines },
     { value: selfId ?? SELF_PENDING, label: S.plugins.thisServer },
     ...otherMachines.map((id) => ({
@@ -524,6 +521,9 @@ export function PluginsPage() {
   });
   /** Whether the machine in view is this server itself. */
   const viewingHere = viewMachine === selfId;
+  /** The machine an import installs into: the one picked in the header, null for this server. */
+  const importMachine =
+    !allMachines && viewMachine !== undefined && !viewingHere ? viewMachine : null;
   /** This server's tables have not answered yet: every module row's status is a placeholder. */
   const tablesPending = deployment === null && deploymentRead.error === null;
   /**
@@ -569,16 +569,30 @@ export function PluginsPage() {
    */
   const canApply = (target: { projectId: string; machineId: string }) =>
     target.projectId === projectId && (allMachines || target.machineId === viewMachine);
-  const runDeploymentInstall = async (target: NonNullable<typeof pendingApply>) => {
+  /**
+   * `quiet` is the install guide's: its run says the outcome in its step line, so no toast says
+   * it again. The outcome is answered either way, for the run to go on or stop.
+   */
+  const runDeploymentInstall = async (
+    target: NonNullable<typeof pendingApply>,
+    { quiet = false }: { quiet?: boolean } = {},
+  ): Promise<ServerOutcome> => {
+    const refused = (text: string): ServerOutcome => ({
+      ok: false,
+      failure: { failure: { text, report: null }, stage: null, progress: null },
+    });
     // A confirmation names the target that opened it, never a later picker or Project.
-    if (pendingSpecifier !== null) return;
+    if (pendingSpecifier !== null) return refused(S.plugins.run.blocked);
     if (!canApply(target)) {
       setPendingApply(null);
-      return;
+      return refused(S.plugins.run.blocked);
     }
     const { specifier, install } = target;
     setPendingSpecifier(specifier);
-    if (install) failInstall(specifier, null);
+    if (install) {
+      failInstall(specifier, null);
+      setInstallLog({ specifier, lines: [] });
+    }
     // The server's last report, kept for a failure to say where the install stopped.
     let lastStage: api.InstallStage | null = null;
     let lastProgress: { received: number; total: number | null } | null = null;
@@ -602,26 +616,36 @@ export function PluginsPage() {
               // A download belongs to one source: the next step's words replace its percent.
               setInstallProgress(null);
             },
+            (line) => {
+              if (!isCurrentVisit()) return;
+              const said = { at: Date.now(), text: line };
+              setInstallLog((l) =>
+                l?.specifier === specifier ? { specifier, lines: [...l.lines, said] } : l,
+              );
+            },
           )
         : await api.uninstallPlugin(target.projectId, specifier, target.machineId);
       notifyPluginsChanged(target.projectId);
       // A write that answers in a later visit is not taken: that visit read the list itself.
-      if (!isCurrentVisit()) return;
+      if (!isCurrentVisit()) return { ok: true, response: next };
       if (target.machineId !== selfId) {
         // The machine is handed its part in the background: its row keeps the state it has until
         // the machine is asked again, then shows what the machine reports — the tables' new
         // answer is taken together with the machine's, never ahead of it. A machine that cannot
         // answer keeps its last answer; the tables' answer is taken anyway.
         const market = machineMarkets.find((m) => m.machineId === target.machineId);
-        if (market !== undefined) await market.rereadRunning();
-        else {
+        if (market !== undefined) {
+          await market.rereadRunning();
+          // The machine downloads it when the list arrives: its library is read again too.
+          if (install) market.refresh();
+        } else {
           const machineKey = installedPluginsKey(target.projectId, target.machineId);
           installedPlugins.invalidate(machineKey);
           await installedPlugins
             .read(machineKey, () => api.getInstalledPlugins(target.projectId, target.machineId))
             .catch(() => undefined);
         }
-        if (!isCurrentVisit()) return;
+        if (!isCurrentVisit()) return { ok: true, response: next };
       }
       installedPlugins.accept(installedPluginsKey(target.projectId, null), next);
       // What landed may carry Agent content: the library (and the registry's rows) are read
@@ -632,7 +656,9 @@ export function PluginsPage() {
         void reloadAgents().catch(() => undefined);
       }
       const row = next.plugins.find((p) => p.specifier === specifier);
-      if (install && next.loading === true) {
+      if (quiet) {
+        // The guide's run says how it went.
+      } else if (install && next.loading === true) {
         toastSuccess(S.plugins.installModel.loadingToast(specifier));
       } else if (install && next.installed?.from === "offline") {
         toastSuccess(S.plugins.installModel.offlineToast(specifier));
@@ -647,17 +673,19 @@ export function PluginsPage() {
       } else {
         toastSuccess(install ? S.plugins.deploymentInstalledToast(specifier) : S.common.saved);
       }
+      return { ok: true, response: next };
     } catch (e) {
       // A failed install is said under its card, with the next steps; a failed removal toasts.
+      const failed: InstallFailure = {
+        failure: failureOf(e, { what: "a plugin could not be installed on the server" }),
+        stage: lastStage,
+        progress: lastProgress,
+      };
       if (isCurrentVisit()) {
-        if (install) {
-          failInstall(specifier, {
-            failure: failureOf(e, { what: "a plugin could not be installed on the server" }),
-            stage: lastStage,
-            progress: lastProgress,
-          });
-        } else toastApiError(e);
+        if (install) failInstall(specifier, failed);
+        else toastApiError(e);
       }
+      return { ok: false, failure: failed };
     } finally {
       if (isCurrentVisit()) {
         setPendingSpecifier(null);
@@ -675,10 +703,23 @@ export function PluginsPage() {
    * tunnel, and its listing in this Project's table for that machine goes too, so the fleet sync
    * does not put it back.
    */
-  const askServerUninstall = (specifier: string, name: string, machineId: string | undefined) => {
+  const askServerUninstall = (
+    specifier: string,
+    name: string,
+    machineId: string | undefined,
+    row: PluginRow | null = null,
+  ) => {
     if (projectId === null || machineId === undefined) return;
     const server = machineId === selfId ? null : machineId;
-    setPendingServerUninstall({ specifier, name, machineId, holders: null, error: null });
+    setPendingServerUninstall({
+      specifier,
+      name,
+      machineId,
+      row,
+      holders: null,
+      error: null,
+      deleteData: false,
+    });
     api.getPluginHolders(specifier, server).then(
       (holders) =>
         setPendingServerUninstall((p) =>
@@ -692,43 +733,103 @@ export function PluginsPage() {
         ),
     );
   };
-  const runServerUninstall = async () => {
-    const target = pendingServerUninstall;
-    if (target === null || projectId === null) return;
+  /** What a server uninstall moved: the server, its library and every Agent's installs. */
+  const afterServerUninstall = (server: string | null) => {
+    reloadServerPlugins();
+    if (projectId === null) return;
+    if (server !== null) {
+      installedPlugins.invalidate(installedPluginsKey(projectId, server));
+      // The machine's own library and running modules, which its cards show, moved too.
+      machineMarkets.find((m) => m.machineId === server)?.refresh();
+      reloadMachineAgents(server);
+    } else void reloadAgents();
+    for (const t of installsTargets) rereadInstalls(projectId, t.machineId, t.agentId);
+  };
+  /**
+   * The steps of an uninstall from a server (05 「插件库」 「安装模型」): off a machine's list
+   * first when it is a machine's, then one request that takes it off every Agent there and out of
+   * the library. Each Agent it left, and the data each kept, is a line of the run's log. The
+   * per-Agent uninstall dialog ends with the same request when its reader asks for it.
+   */
+  const serverUninstallSteps = (target: {
+    specifier: string;
+    name: string;
+    machineId: string;
+    deleteData: boolean;
+    /** The run's last step, named as the dialog it is part of names it. */
+    stepName?: string;
+    /**
+     * Holds the re-reads the run's writes call for until its dialog closes: reading the lists
+     * again moves the row, which would mount the plugin's detail again over the dialog (or, for a
+     * card's dialog, take the card and its dialog away) before the run has said how it went.
+     */
+    reloadLater?: (reload: () => void) => void;
+  }): UninstallStep[] => {
     const server = target.machineId === selfId ? null : target.machineId;
-    setServerUninstalling(true);
-    setPendingSpecifier(target.specifier);
-    try {
-      if (server !== null) await api.uninstallPlugin(projectId, target.specifier, server);
-      const done = await api.uninstallPluginFromServer(target.specifier, server);
-      const failed = done.agents.flatMap((a) =>
-        (a.failed ?? []).map((f) =>
-          S.agentPlugins.failedPart(`${a.agentName} · ${f.name}`, f.error),
-        ),
-      );
-      if (failed.length > 0) {
-        toastError(
-          S.plugins.installModel.uninstalledPartly(target.name, failed.join(S.todo.listSeparator)),
-        );
-      } else {
-        toastSuccess(S.plugins.installModel.uninstalledToast(target.name, done.agents.length));
+    const words = S.plugins.uninstallRun;
+    const machineLabel = server === null ? null : nameOf(server);
+    /** One write at a time on the page: the row shows it running, the other rows hold. */
+    const holding = async (work: () => Promise<string | null>) => {
+      if (projectId === null) return S.plugins.run.blocked;
+      setServerUninstalling(true);
+      setPendingSpecifier(target.specifier);
+      try {
+        return await work();
+      } catch (e) {
+        return apiErrorText(e);
+      } finally {
+        setServerUninstalling(false);
+        setPendingSpecifier(null);
+        const reload = () => afterServerUninstall(server);
+        if (target.reloadLater !== undefined) target.reloadLater(reload);
+        else reload();
       }
-      setPendingServerUninstall(null);
-    } catch (e) {
-      toastApiError(e);
-    } finally {
-      setServerUninstalling(false);
-      setPendingSpecifier(null);
-      // The server, its library and every Agent's installs moved.
-      reloadServerPlugins();
-      if (server !== null) {
-        installedPlugins.invalidate(installedPluginsKey(projectId, server));
-        // The machine's own library and running modules, which its cards show, moved too.
-        machineMarkets.find((m) => m.machineId === server)?.refresh();
-        reloadMachineAgents(server);
-      } else void reloadAgents();
-      for (const t of installsTargets) rereadInstalls(projectId, t.machineId, t.agentId);
-    }
+    };
+    return [
+      ...(server !== null && machineLabel !== null && projectId !== null
+        ? [
+            {
+              key: "list",
+              name: words.machineList(machineLabel),
+              run: (log: (line: string) => void) =>
+                holding(async () => {
+                  await api.uninstallPlugin(projectId, target.specifier, server);
+                  log(words.log.listRemoved(machineLabel));
+                  return null;
+                }),
+            },
+          ]
+        : []),
+      {
+        key: "server",
+        name: target.stepName ?? words.server,
+        run: (log: (line: string) => void) =>
+          holding(async () => {
+            const done = await api.uninstallPluginFromServer(
+              target.specifier,
+              server,
+              target.deleteData,
+            );
+            const failed: string[] = [];
+            for (const a of done.agents) {
+              log(words.log.serverAgent(a.agentName, a.projectName));
+              for (const f of a.failed ?? []) {
+                log(words.log.partFailed(f.name, f.error));
+                failed.push(S.agentPlugins.failedPart(`${a.agentName} · ${f.name}`, f.error));
+              }
+              for (const k of a.keptData ?? []) log(words.log.keptData(k.path));
+            }
+            if (target.deleteData) log(words.log.deletedData);
+            log(words.log.libraryRemoved(target.name));
+            return failed.length > 0
+              ? S.plugins.installModel.uninstalledPartly(
+                  target.name,
+                  failed.join(S.todo.listSeparator),
+                )
+              : null;
+          }),
+      },
+    ];
   };
 
   /**
@@ -738,19 +839,22 @@ export function PluginsPage() {
    * list edit, not a download). A machine's card lists it for that machine in this server's
    * tables (market-rows.ts `moduleTarget`), and the machine downloads it when the list arrives.
    */
-  const installServer = (row: PluginRow) => {
+  const installServer = (row: PluginRow): Promise<ServerOutcome> | void => {
     const machineId = moduleTarget(row, viewMachine);
     if (row.module === undefined || projectId === null || machineId === undefined) return;
     const release = row.module.shipped ? undefined : row.module.entry?.version;
-    void runDeploymentInstall({
-      specifier: row.module.specifier,
-      name: row.name,
-      install: true,
-      shipped: row.module.shipped,
-      ...(release !== undefined ? { version: release } : {}),
-      projectId,
-      machineId,
-    });
+    return runDeploymentInstall(
+      {
+        specifier: row.module.specifier,
+        name: row.name,
+        install: true,
+        shipped: row.module.shipped,
+        ...(release !== undefined ? { version: release } : {}),
+        projectId,
+        machineId,
+      },
+      { quiet: true },
+    );
   };
 
   /**
@@ -800,6 +904,10 @@ export function PluginsPage() {
             reason: on.reason,
           },
         },
+  );
+  // A machine's plugin is repaired there, by one of its Agents.
+  const { repair, modal: repairModal } = usePluginRepair(agents, (machineId) =>
+    targets.filter((t) => t.machine?.machineId === machineId).map((t) => t.agent),
   );
   const installsTargets: InstallsTarget[] = placed.map(({ agent, on }) => ({
     key: on === null ? agent.agentId : agentKey(on.machine.machineId, agent.agentId),
@@ -926,7 +1034,12 @@ export function PluginsPage() {
    * rest, and names what it left with why. The Agent list is re-read afterwards either way: the
    * card's counts and its `pluginUpdates` moved, and both are read off that list.
    */
-  const toggleInstall = async (key: string, plugin: PluginItem, on: boolean) => {
+  const toggleInstall = async (
+    key: string,
+    plugin: PluginItem,
+    on: boolean,
+    report?: QuietWrite,
+  ) => {
     if (!projectId) return false;
     const prev = installed.get(key) ?? NO_INSTALLS;
     const target = targetOf(key);
@@ -956,19 +1069,29 @@ export function PluginsPage() {
     try {
       if (on) {
         const done = await installOnAgent(where, [plugin.name]);
-        toastInstall(
-          `${S.plugins.installedToast(plugin.name, agentName)}${S.agent.takesEffectSuffix}`,
-          plugin.name,
-          done.modules,
-          target?.machine?.label,
-        );
+        if (report === undefined) {
+          toastInstall(
+            `${S.plugins.installedToast(plugin.name, agentName)}${S.agent.takesEffectSuffix}`,
+            plugin.name,
+            done.modules,
+            target?.machine?.label,
+          );
+        }
       } else {
         // One request: the server takes every part apart. "Nothing of it is here" is the state
         // asked for (this page's snapshot was behind), so it does not fail the uninstall —
         // otherwise the row would be stuck at "Installed".
-        const outcome = await uninstallFromAgent(where, plugin.name, plugin);
+        const outcome = await uninstallFromAgent(
+          where,
+          plugin.name,
+          plugin,
+          report?.deleteData ?? false,
+        );
         const failed = outcome.kind === "removed" ? outcome.failed : [];
-        if (failed.length > 0) {
+        if (report !== undefined) {
+          // The uninstall run says what came of it.
+          report.onRemoved?.(outcome);
+        } else if (failed.length > 0) {
           const named = failed.map((f) => S.agentPlugins.failedPart(f.name, f.error));
           toastFailure(
             toldFailure(
@@ -989,7 +1112,8 @@ export function PluginsPage() {
     } catch (e) {
       written();
       // A 404 of any other kind is a server without the request: a machine older than this page.
-      toastWriteError(e, machineId);
+      if (report !== undefined) report.onError(writeErrorText(e, machineId));
+      else toastWriteError(e, machineId);
       return false;
     }
     written();
@@ -1078,10 +1202,11 @@ export function PluginsPage() {
    * parked as a draft conversation first, draft-sessions.ts), with the demo's skills
    * pre-selected, goal mode on when the demo is a goal, and the plugin's composer switch on when
    * it has one. handoffAgentId must be cleared: a leftover handoff target would forward the demo
-   * to a different Agent.
+   * to a different Agent. Without a demo (a plugin of hooks alone, opened from the market's
+   * Open) the draft is the plain new chat on that Agent, its text left as it was.
    */
   const openQuickStart = (
-    quickStart: QuickStartItem,
+    quickStart: QuickStartItem | null,
     plugin: PluginItem,
     target: InstallTarget,
   ) => {
@@ -1099,12 +1224,14 @@ export function PluginsPage() {
         ...rest,
         ...place,
         agentId,
-        text: localizedText(locale, quickStart.prompt, quickStart.promptZh),
-        ...(quickStart.skills !== undefined && quickStart.skills.length > 0
+        ...(quickStart !== null
+          ? { text: localizedText(locale, quickStart.prompt, quickStart.promptZh) }
+          : {}),
+        ...(quickStart?.skills !== undefined && quickStart.skills.length > 0
           ? { skills: quickStart.skills }
           : {}),
-        ...(quickStart.goal === true ? { goal: true as const } : {}),
-        ...(plugin.composerMode === true && quickStart.goal !== true
+        ...(quickStart?.goal === true ? { goal: true as const } : {}),
+        ...(plugin.composerMode === true && quickStart?.goal !== true
           ? { promptHooks: [plugin.name] }
           : {}),
         handoffAgentId: undefined,
@@ -1146,19 +1273,27 @@ export function PluginsPage() {
   };
 
   // The rows for the header's choice, and where each one's actions go (market-rows.ts).
-  const here = { groups: groups ?? [], tables: deployment, index: index ?? [] };
+  const penguinVersion = registry.value?.penguinVersion ?? library.value?.penguinVersion;
+  const here = { groups: groups ?? [], tables: deployment, index: index ?? [], penguinVersion };
   const view = allMachines
     ? ({ all: true } as const)
     : ({ all: false, machineId: viewMachine } as const);
-  const rows: PluginRow[] = marketRows(view, here, machineMarkets, fallback.value);
+  const allRows: PluginRow[] = marketRows(view, here, machineMarkets, fallback.value);
+  const compatibleRows: PluginRow[] = marketRows(view, here, machineMarkets, fallback.value, {
+    compatibleOnly: true,
+  });
+  const compatibleKeys = new Set(compatibleRows.map((r) => r.key));
+  const excludedRows = allRows.filter((r) => !compatibleKeys.has(r.key));
+  const hiddenIncompatible = excludedRows.length;
+  const rows: PluginRow[] = compatibleOnly ? compatibleRows : allRows;
   const categories = pluginCategories(
     [...(groups ?? []), ...machineMarkets.flatMap((m) => m.library ?? [])],
     locale,
   );
   const targetsFor = (row: PluginRow) => rowTargets(row, targets);
   const usages = new Map<string, LibraryUsage>();
-  for (const row of rows) {
-    if (row.library !== undefined) {
+  for (const row of [...allRows, ...compatibleRows]) {
+    if (row.library !== undefined && !usages.has(row.key)) {
       usages.set(
         row.key,
         libraryUsage(
@@ -1190,20 +1325,34 @@ export function PluginsPage() {
   const unsatisfiedCount = rows.filter((row) => row.module?.unsatisfied !== undefined).length;
   const searching = query.trim() !== "";
   // The tabs come from the whole list, not the search's matches, so typing never moves them.
-  const sections = groupBy === "none" ? [] : groupRows(rows, statusOf, groupBy, categories);
+  // One control picks what shows: the category tabs (06 「插件库页」, 2026-12-08).
+  const sections = groupRows(rows, statusOf, "category", categories);
   const tab = tabRows(sections, tabParam, rows, query);
   const activeTab = tab.active;
-  /** The market's popularity figures (placeholders for now; see plugin-market.ts), or null. */
-  const popularity = popularityOf(market);
-  const sorts = availableSorts(popularity);
-  /** The sort on show: a stored "popular" reads as the curation's order while no figures exist. */
-  const shownSort = sorts.includes(sort) ? sort : "featured";
-  const visible = sortRows(tab.rows, shownSort, {
-    title: (row) => rowTitle(row, locale),
-    selected: market?.selected ?? [],
-    usedBy: (row) => usages.get(row.key)?.usedBy.length ?? 0,
-    popularity,
-  });
+  // The curation's order: the selected plugins first, the rest by name — decided when the list
+  // first shows and when the reader changes the tab, the search or the filter; rows that arrive
+  // later join at the end, so nothing moves under the reader (stable-order.ts).
+  const visible = useStableOrder(
+    sortRows(tab.rows, "featured", {
+      title: (row) => rowTitle(row, locale),
+      selected: market?.selected ?? [],
+      usedBy: (row) => usages.get(row.key)?.usedBy.length ?? 0,
+    }),
+    rowIdentity,
+    `${activeTab}\n${query.trim()}\n${compatibleOnly}\n${allMachines ? "*" : viewMachine}\n${locale}`,
+  );
+  // Only attribute an empty result to compatibility when an excluded row matches this tab + query.
+  const hiddenMatchingHere =
+    visible.length === 0 && tab.elsewhere === 0 && compatibleOnly && hiddenIncompatible > 0
+      ? (() => {
+          const excludedSections = groupRows(excludedRows, statusOf, "category", categories);
+          const inActiveTab =
+            activeTab === ALL_TAB
+              ? excludedRows
+              : (excludedSections.find((section) => section.id === activeTab)?.rows ?? []);
+          return inActiveTab.filter((row) => rowMatches(row, query)).length;
+        })()
+      : 0;
   const categoryTitle = (id: string) => categories.find((c) => c.id === id)?.title ?? id;
   /**
    * The row a link's `?plugin=` names; its detail opens even when its card is not in the grid.
@@ -1222,7 +1371,8 @@ export function PluginsPage() {
               here,
               machineMarkets,
               null,
-            ).find((row) => row.name === openName)) ?? rows.find((row) => row.name === openName));
+            ).find((row) => row.name === openName)) ??
+        allRows.find((row) => row.name === openName));
 
   const cardProps = (row: PluginRow): PluginCardProps => {
     const choices = targetsFor(row);
@@ -1248,7 +1398,7 @@ export function PluginsPage() {
       usage: usages.get(row.key) ?? null,
       categoryTitle: categoryTitle(row.category),
       // Outside its category's own tab, a card names its category.
-      showCategory: groupBy !== "category" || activeTab === ALL_TAB,
+      showCategory: activeTab === ALL_TAB,
       targets: live
         ? choices
         : choices.map((t) => (t.machine ? { ...t, machine: { ...t.machine, live: false } } : t)),
@@ -1278,6 +1428,19 @@ export function PluginsPage() {
       failure:
         row.module !== undefined ? (installFailures.get(row.module.specifier) ?? null) : null,
       remoteInstall: rowMachine !== undefined && selfId !== undefined && rowMachine !== selfId,
+      serverLog:
+        row.module !== undefined && installLog?.specifier === row.module.specifier
+          ? installLog.lines
+          : [],
+      onRefreshLibrary: () => {
+        // The library the row's plugin lands in: its machine's, else this server's.
+        const market =
+          rowMachine !== undefined && rowMachine !== selfId
+            ? machineMarkets.find((m) => m.machineId === rowMachine)
+            : undefined;
+        if (market !== undefined) market.refresh();
+        else pluginLibrary.invalidate(LIBRARY_KEY);
+      },
       onDismissFailure: () => {
         if (row.module !== undefined) failInstall(row.module.specifier, null);
       },
@@ -1300,11 +1463,40 @@ export function PluginsPage() {
                 row.module?.specifier ?? row.library?.package ?? row.name,
                 row.name,
                 rowMachine,
+                row,
               ),
+          }
+        : {}),
+      // An admin's per-Agent uninstall may take a downloaded plugin out of the library too, once
+      // no other Agent holds it; a shipped or linked one is not the library's to drop.
+      ...(isAdmin &&
+      rowMachine !== undefined &&
+      live &&
+      row.library?.source === "installed" &&
+      !rowBuiltin(row) &&
+      rowLinked(row) === null
+        ? {
+            libraryRemoval: {
+              holders: () =>
+                api.getPluginHolders(
+                  row.library!.package,
+                  rowMachine === selfId ? null : rowMachine,
+                ),
+              steps: (deleteData: boolean, reloadLater: (reload: () => void) => void) =>
+                serverUninstallSteps({
+                  specifier: row.module?.specifier ?? row.library!.package,
+                  name: row.name,
+                  machineId: rowMachine,
+                  deleteData,
+                  stepName: S.plugins.uninstallRun.library,
+                  reloadLater,
+                }),
+            },
           }
         : {}),
       blocked: rowBlocked(row, viewMachine, pendingSpecifier),
       onQuickStart: (plugin) => quickStartLibrary(plugin, current),
+      onOpenChat: (plugin, target) => openQuickStart(libraryQuickStart(plugin), plugin, target),
       onToggleInstall: toggleInstall,
       onUpdateOutdated: updateOutdated,
       // The update offer reads this server's own install, so only this server's cards make it.
@@ -1330,6 +1522,7 @@ export function PluginsPage() {
                 specifier: row.module!.specifier,
                 disabled: row.module!.state === "disabled",
                 reason: row.module!.unsatisfied!,
+                machineId: rowMachine !== undefined && rowMachine !== selfId ? rowMachine : null,
               })
           : null,
       ...(batchMode &&
@@ -1355,16 +1548,28 @@ export function PluginsPage() {
       onMcpChanged: refreshAgentMcp,
     };
   };
-  // Keyed by the package, not the row: a market row becomes a library row once the server has it,
-  // and the card (with its open install flow) must stay mounted through that. A machine's card
-  // keeps its machine in the key, beside this server's card of the same package.
-  const card = (row: PluginRow) => (
-    <PluginCard
-      key={`${row.origin === undefined ? "" : `${row.origin.machineId}/`}${
-        row.module?.specifier ?? row.library?.package ?? row.key
-      }`}
-      {...cardProps(row)}
-    />
+  // Keyed by the plugin, not the row: a market row becomes a library row once the server has it
+  // and a market row again once it leaves, and the card — with its open detail and the install or
+  // uninstall dialog over it — must stay mounted through both, or the detail mounts again on top
+  // of that dialog. A machine's card keeps its machine in the key, beside this server's card of
+  // the same plugin; namesakes on one machine take their rank.
+  const cards = (list: readonly PluginRow[]) => {
+    const seen = new Map<string, number>();
+    return list.map((row) => {
+      const id = rowIdentity(row);
+      const n = seen.get(id) ?? 0;
+      seen.set(id, n + 1);
+      return <PluginCard key={n === 0 ? id : `${id}#${n}`} {...cardProps(row)} />;
+    });
+  };
+  /** Some row can be downloaded in a batch (an admin's server package not here yet). */
+  const batchAvailable = rows.some(
+    (r) =>
+      r.module !== undefined &&
+      !r.module.shipped &&
+      r.module.state === "none" &&
+      r.library === undefined &&
+      moduleTarget(r, viewMachine) !== undefined,
   );
   const tabs = [
     { key: ALL_TAB, label: S.plugins.tabAll },
@@ -1375,9 +1580,8 @@ export function PluginsPage() {
   // would otherwise take the scrollbar with it and shift everything sideways as it is typed.
   return (
     <PageFrame className="[scrollbar-gutter:stable]">
-      {/* The options loaded plugins declare live on the Settings dialog's Plugins page, an
-          admin's page; the header's Settings button opens the dialog there rather than sending
-          anyone through the user menu to find it. */}
+      {/* The header holds the search box, the list / cards switch, an admin's Import button and one
+          quiet overflow menu with everything else (market-overflow-menu.tsx, 06 「插件库页」). */}
       <PageHeader
         title={S.plugins.pageTitle}
         info={S.plugins.pageDesc}
@@ -1385,43 +1589,72 @@ export function PluginsPage() {
           <PluginsHeaderActions
             query={query}
             onQuery={setQuery}
-            isAdmin={isAdmin}
-            machinePicker={
-              otherMachines.length > 0 ? (
-                <MachinePicker
-                  aria-label={S.plugins.viewMachine}
-                  choices={machineChoices}
-                  value={allMachines ? ALL_MACHINES : (viewMachine ?? SELF_PENDING)}
-                  onChange={(id) => {
-                    if (id !== SELF_PENDING) setPickedMachine(id === ALL_MACHINES ? null : id);
-                  }}
-                />
-              ) : null
+            {...(isAdmin ? { onImport: () => setImportOpen(true) } : {})}
+            toggle={
+              <ShowcaseLayoutToggle
+                value={layout}
+                onChange={chooseLayout}
+                labels={{
+                  group: S.plugins.layoutLabel,
+                  cards: S.plugins.cardsLayout,
+                  list: S.plugins.listLayout,
+                }}
+              />
             }
-            onOpenSettings={() => {
-              setSettingsSection("plugins");
-              setSettingsOpen(true);
-            }}
-            onImport={() => setImportOpen(true)}
+            menu={
+              <MarketOverflowMenu
+                machines={
+                  isAdmin && otherMachines.length > 0
+                    ? {
+                        choices: machineChoices,
+                        value: allMachines ? ALL_MACHINES : (viewMachine ?? SELF_PENDING),
+                        onPick: (id) => {
+                          if (id !== SELF_PENDING)
+                            setPickedMachine(id === ALL_MACHINES ? null : id);
+                        },
+                      }
+                    : null
+                }
+                incompatible={{
+                  hidden: hiddenIncompatible,
+                  on: compatibleOnly,
+                  onToggle: () => setCompatibleOnly((prev) => !prev),
+                }}
+                batch={
+                  isAdmin && projectId !== null && (batchMode || batchAvailable)
+                    ? {
+                        active: batchMode,
+                        onToggle: () =>
+                          setBatchMode((was) => {
+                            if (was) setBatchSelected([]);
+                            return !was;
+                          }),
+                      }
+                    : null
+                }
+                {...(isAdmin
+                  ? {
+                      onOpenSources: () => {
+                        setSettingsSection("plugins");
+                        setSettingsOpen(true);
+                      },
+                    }
+                  : {})}
+              />
+            }
           />
         }
       >
-        {/* Last stop on the plugins trail: what the sidebar's dot was pointing at, the control
-          that takes all of it in one press, and the way to clear it for someone who has looked
-          and decided to stay on the installed copies. A plugin is never NEW here — one nobody
-          has installed is not waiting for anyone — so the line states the upgradable count
-          alone rather than padding it with a zero. The per-card update buttons below remain
-          the way to take just one. */}
-        {todo && (
-          <TodoNotice
-            text={S.todo.changesUpgradable(noticeCounts(todo).updated)}
-            actionLabel={S.todo.updateNow}
-            busy={bulkRunning}
-            onAction={() => setPendingBulk(pluginUpdatePlan(agents))}
-            dismissLabel={S.todo.dismiss}
-            onDismiss={() => dismissTodo(projectId, "plugins", todo.signature)}
-          />
-        )}
+        {/* Last stop on the plugins trail, and what this build cannot run, in one quiet line:
+          the bulk update and its dismissal as text actions; the rows' meta lines carry the
+          details. A plugin is never NEW here — one nobody has installed waits for no one. */}
+        <MarketNotice
+          upgradable={todo ? noticeCounts(todo).updated : 0}
+          unsatisfied={unsatisfiedCount}
+          busy={bulkRunning}
+          onUpgrade={() => setPendingBulk(pluginUpdatePlan(agents))}
+          {...(todo ? { onDismiss: () => dismissTodo(projectId, "plugins", todo.signature) } : {})}
+        />
         {indexFailures.length > 0 && (
           <SourceFailuresNotice failures={indexFailures} className="mt-4" />
         )}
@@ -1469,7 +1702,6 @@ export function PluginsPage() {
             {S.plugins.restartPending}
           </Notice>
         )}
-        <IncompatibleNotice unsatisfied={unsatisfiedCount} />
         <ModuleRequestsNotice
           waiting={isAdmin ? (moduleRequests.value?.pending ?? 0) : 0}
           onView={() => {
@@ -1488,68 +1720,34 @@ export function PluginsPage() {
         pluginMachine={settingsMachine}
       />
       {isAdmin && projectId !== null && (
+        // The import goes into the library of the machine in view; "All machines" and "This
+        // server" are this server's own library.
         <ImportPluginModal
           open={importOpen}
           projectId={projectId}
-          agentId={pickDefaultAgent(agents)?.agentId ?? null}
+          machine={
+            importMachine === null
+              ? null
+              : { machineId: importMachine, label: nameOf(importMachine) }
+          }
+          agentId={
+            pickDefaultAgent(
+              importMachine === null
+                ? agents
+                : targets.filter((t) => t.machine?.machineId === importMachine).map((t) => t.agent),
+            )?.agentId ?? null
+          }
           onClose={() => setImportOpen(false)}
-          onInstalled={reloadServerPlugins}
+          onInstalled={() => {
+            reloadServerPlugins();
+            if (importMachine !== null) {
+              machineMarkets.find((m) => m.machineId === importMachine)?.refresh();
+            }
+          }}
         />
       )}
 
       <div className="mb-4 space-y-3">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex min-w-0 flex-1 items-center gap-2">
-            <PluginsListControls
-              groupBy={groupBy}
-              onGroupBy={(by) => {
-                chooseGroupBy(by);
-                // The tab on show belongs to the grouping it came from.
-                if (tabParam !== null) selectTab(ALL_TAB);
-              }}
-              sort={shownSort}
-              sorts={sorts}
-              onSort={chooseSort}
-              locale={locale}
-            />
-          </div>
-          {isAdmin &&
-            projectId !== null &&
-            rows.some(
-              (r) =>
-                r.module !== undefined &&
-                !r.module.shipped &&
-                r.module.state === "none" &&
-                r.library === undefined &&
-                moduleTarget(r, viewMachine) !== undefined,
-            ) && (
-              <Button
-                size="sm"
-                variant={batchMode ? "primary" : "secondary"}
-                data-testid="batch-download-toggle"
-                onClick={() => {
-                  setBatchMode((was) => {
-                    if (was) setBatchSelected([]);
-                    return !was;
-                  });
-                }}
-              >
-                <GlyphIcon d={ICONS.download} />
-                {batchMode
-                  ? S.plugins.installModel.batch.exitSelectMode
-                  : S.plugins.installModel.batch.selectMode}
-              </Button>
-            )}
-          <ShowcaseLayoutToggle
-            value={layout}
-            onChange={chooseLayout}
-            labels={{
-              group: S.plugins.layoutLabel,
-              cards: S.plugins.cardsLayout,
-              list: S.plugins.listLayout,
-            }}
-          />
-        </div>
         {batchMode &&
           isAdmin &&
           projectId !== null &&
@@ -1666,7 +1864,7 @@ export function PluginsPage() {
               </div>
             );
           })()}
-        {groupBy !== "none" && <Tabs items={tabs} active={activeTab} onChange={selectTab} />}
+        {sections.length > 0 && <Tabs items={tabs} active={activeTab} onChange={selectTab} />}
       </div>
 
       {error && rows.length === 0 ? (
@@ -1679,27 +1877,46 @@ export function PluginsPage() {
       ) : groups === null && rows.length === 0 ? (
         // The cards' own grid, so the placeholders stand in the columns the cards will take.
         <Waiting>
-          <ShowcaseGrid
-            layout={layout}
-            className="lg:[--showcase-column-min:12rem] xl:[--showcase-column-min:14rem]"
-          >
-            {Array.from({ length: 6 }, (_, i) => (
-              <CoverCardSkeleton key={i} />
-            ))}
-          </ShowcaseGrid>
+          {layout === "list" ? (
+            <StoreList label={S.plugins.pageTitle}>
+              {Array.from({ length: 8 }, (_, i) => (
+                <StoreRowSkeleton key={i} />
+              ))}
+            </StoreList>
+          ) : (
+            <ShowcaseGrid
+              layout="cards"
+              className="lg:[--showcase-column-min:12rem] xl:[--showcase-column-min:14rem]"
+            >
+              {Array.from({ length: 6 }, (_, i) => (
+                <CoverCardSkeleton key={i} />
+              ))}
+            </ShowcaseGrid>
+          )}
         </Waiting>
       ) : visible.length > 0 ? (
-        <ShowcaseGrid
-          layout={layout}
-          className="lg:[--showcase-column-min:12rem] xl:[--showcase-column-min:14rem]"
-        >
-          {visible.map(card)}
-        </ShowcaseGrid>
+        layout === "list" ? (
+          <StoreList label={S.plugins.pageTitle}>{cards(visible)}</StoreList>
+        ) : (
+          <ShowcaseGrid
+            layout="cards"
+            className="lg:[--showcase-column-min:12rem] xl:[--showcase-column-min:14rem]"
+          >
+            {cards(visible)}
+          </ShowcaseGrid>
+        )
       ) : tab.elsewhere > 0 ? (
         <p className="flex flex-wrap items-center gap-x-2 px-1 text-sm text-fg-muted">
           <span>{S.plugins.noMatchHere(tab.elsewhere)}</span>
           <Button size="sm" variant="link" onClick={() => selectTab(ALL_TAB)}>
             {S.plugins.showAllResults}
+          </Button>
+        </p>
+      ) : compatibleOnly && hiddenMatchingHere > 0 ? (
+        <p className="flex flex-wrap items-center gap-x-2 px-1 text-sm text-fg-muted">
+          <span>{S.plugins.hiddenByCompatibility(hiddenMatchingHere)}</span>
+          <Button size="sm" variant="link" onClick={() => setCompatibleOnly(false)}>
+            {S.plugins.showIncompatible}
           </Button>
         </p>
       ) : (
@@ -1773,32 +1990,62 @@ export function PluginsPage() {
       )}
       {/* From the server: it leaves every Agent first, which the confirm names before it runs. */}
       {pendingServerUninstall !== null && (
-        <ConfirmModal
-          open
-          title={S.plugins.installModel.uninstallTitle(pendingServerUninstall.name)}
-          tone="danger"
+        <UninstallRunDialog
+          // The plugin as its card names it, when the confirm was asked from a card.
+          title={
+            pendingServerUninstall.row !== null
+              ? rowTitle(pendingServerUninstall.row, locale)
+              : pendingServerUninstall.name
+          }
+          icon={
+            <SkillTile
+              icon={
+                pendingServerUninstall.row !== null
+                  ? rowIcon(pendingServerUninstall.row)
+                  : undefined
+              }
+              name={pendingServerUninstall.name}
+              fallback={ICONS.puzzle}
+              size={44}
+              glyph={24}
+            />
+          }
+          iconSize={44}
           confirmLabel={S.plugins.installModel.uninstallServer}
-          cancelLabel={S.common.cancel}
-          busy={serverUninstalling}
           confirmDisabled={
             pendingServerUninstall.holders === null ||
             pendingServerUninstall.holders.shipped ||
             pendingServerUninstall.holders.shared.length > 0
           }
-          onClose={() => setPendingServerUninstall(null)}
-          onConfirm={() => void runServerUninstall()}
-        >
-          <ServerUninstallBody
-            target={pendingServerUninstall}
-            retry={() =>
-              askServerUninstall(
-                pendingServerUninstall.specifier,
-                pendingServerUninstall.name,
-                pendingServerUninstall.machineId,
-              )
-            }
-          />
-        </ConfirmModal>
+          plan={() =>
+            serverUninstallSteps({
+              ...pendingServerUninstall,
+              reloadLater: (reload) => (serverUninstallReload.current = reload),
+            })
+          }
+          onClose={() => {
+            serverUninstallReload.current?.();
+            serverUninstallReload.current = null;
+            setPendingServerUninstall(null);
+          }}
+          body={
+            <ServerUninstallBody
+              target={pendingServerUninstall}
+              busy={serverUninstalling}
+              onDeleteData={(deleteData) =>
+                setPendingServerUninstall((p) => (p === null ? p : { ...p, deleteData }))
+              }
+              retry={() =>
+                askServerUninstall(
+                  pendingServerUninstall.specifier,
+                  pendingServerUninstall.name,
+                  pendingServerUninstall.machineId,
+                  pendingServerUninstall.row,
+                )
+              }
+            />
+          }
+        />
       )}
       {repairModal}
       {batchModal !== null && (
@@ -1948,82 +2195,6 @@ export function PluginsPage() {
   );
 }
 
-/** How many listed plugins cannot run on this version of the host. */
-export function IncompatibleNotice({ unsatisfied }: { unsatisfied: number }) {
-  return unsatisfied > 0 ? (
-    <Notice tone="attention" className="mt-4">
-      {S.plugins.unsatisfiedNotice(unsatisfied)}
-    </Notice>
-  ) : null;
-}
-
-/**
- * Each select's width beside the tabs, by language: wide enough for its longest option there
- * (a select's menu is as wide as the select), and no wider, since every pixel it takes is one
- * the tabs do not have.
- */
-const CONTROL_WIDTH: Record<"zh" | "en", { groupBy: string; sort: string }> = {
-  zh: { groupBy: "sm:w-28", sort: "sm:w-36" },
-  en: { groupBy: "sm:w-40", sort: "sm:w-52" },
-};
-
-/**
- * The tab row's end: the grouping select, whose options each say what they do ("Group by
- * status") while its accessible name says what it groups, and beside it the sort select. Both on
- * the small rung, each wide enough for its longest option in the UI language; on a phone they
- * share their line, each taking half.
- */
-export function PluginsListControls({
-  groupBy,
-  onGroupBy,
-  sort,
-  sorts,
-  onSort,
-  locale,
-}: {
-  groupBy: PluginGroupBy;
-  onGroupBy: (by: PluginGroupBy) => void;
-  sort: PluginSort;
-  /** The sorts on offer ("popular" only while the market sends popularity figures). */
-  sorts: readonly PluginSort[];
-  onSort: (sort: PluginSort) => void;
-  locale: "zh" | "en";
-}) {
-  const width = CONTROL_WIDTH[locale];
-  return (
-    <>
-      <div className={`min-w-0 flex-1 sm:flex-none ${width.groupBy}`}>
-        <Select
-          size="sm"
-          aria-label={S.plugins.groupByLabel}
-          value={groupBy}
-          onChange={(e) => onGroupBy(e.target.value as PluginGroupBy)}
-        >
-          {PLUGIN_GROUP_BYS.map((by) => (
-            <option key={by} value={by}>
-              {S.plugins.groupBy[by]}
-            </option>
-          ))}
-        </Select>
-      </div>
-      <div className={`min-w-0 flex-1 sm:flex-none ${width.sort}`}>
-        <Select
-          size="sm"
-          aria-label={S.plugins.sortLabel}
-          value={sort}
-          onChange={(e) => onSort(e.target.value as PluginSort)}
-        >
-          {sorts.map((key) => (
-            <option key={key} value={key}>
-              {S.plugins.sort[key]}
-            </option>
-          ))}
-        </Select>
-      </div>
-    </>
-  );
-}
-
 /**
  * The administrator's notice beside the incompatible-plugins one, while members' requests to run a
  * plugin's server module wait on this server: how many, and the way to the Settings dialog's
@@ -2049,68 +2220,74 @@ export function ModuleRequestsNotice({
   );
 }
 
-/** Search the catalog. Administrators may also choose a machine, import a plugin or open Settings. */
+/**
+ * The header's controls: the search box with the list / cards switch beside it, an admin's
+ * 「导入插件」 button, then the overflow menu that holds everything else (2026-12-09). The same
+ * shape as the Agents page header: the search and its view control share a line, which a phone
+ * gives the whole width, and the page's buttons follow at the header's spacing.
+ */
 export function PluginsHeaderActions({
   query,
   onQuery,
-  isAdmin,
-  machinePicker,
-  onOpenSettings,
   onImport,
+  toggle,
+  menu,
 }: {
   query: string;
   onQuery: (query: string) => void;
-  isAdmin: boolean;
-  /** The machine picker, when there is another machine to pick; null otherwise. */
-  machinePicker: React.ReactNode;
-  onOpenSettings: () => void;
-  /** Opens the import dialog (shown to an admin only: installing is the server's). */
-  onImport: () => void;
+  /** Opens the import dialog; absent for a member, who has no import. */
+  onImport?: (() => void) | undefined;
+  /** The list / cards switch (two icon buttons). */
+  toggle: React.ReactNode;
+  /** The overflow menu (market-overflow-menu.tsx). */
+  menu: React.ReactNode;
 }) {
   return (
     <>
-      <div className="min-w-0 basis-full sm:w-56 sm:basis-auto">
-        <SearchInput
-          size="sm"
-          value={query}
-          placeholder={S.plugins.searchPlaceholder}
-          aria-label={S.plugins.searchPlaceholder}
-          onChange={onQuery}
-        />
+      <div className="flex min-w-0 basis-full items-center gap-2 sm:basis-auto">
+        <div className="min-w-0 flex-1 sm:w-64 sm:flex-none">
+          <SearchInput
+            size="sm"
+            value={query}
+            placeholder={S.plugins.searchPlaceholder}
+            aria-label={S.plugins.searchPlaceholder}
+            onChange={onQuery}
+          />
+        </div>
+        {toggle}
       </div>
-      {isAdmin && (
-        <>
-          {machinePicker}
-          <div className="flex flex-wrap items-center gap-2">
-            <Button size="sm" variant="primary" onClick={onImport}>
-              <GlyphIcon d={ICONS.upload} />
-              {S.plugins.importPlugin}
-            </Button>
-            <Button size="sm" variant="secondary" onClick={onOpenSettings}>
-              <GlyphIcon d={ICONS.gear} />
-              {S.plugins.openSettings}
-            </Button>
-          </div>
-        </>
+      {onImport !== undefined && (
+        <Button size="sm" onClick={onImport}>
+          <GlyphIcon d={ICONS.upload} />
+          {S.plugins.importPlugin}
+        </Button>
       )}
+      {menu}
     </>
   );
 }
 
 /**
  * The server-uninstall confirm's body: how many Agents lose the plugin and which (named up to five,
- * the rest counted), and that their copies go with it — or why it cannot run (a Project's shared
- * table lists it). While the holders are being asked for, a line says so and the button waits.
+ * the rest counted), and that their copies go with it while their workbenches' data stays, with an
+ * unticked box to delete it too — or why it cannot run (a Project's shared table lists it). While
+ * the holders are being asked for, a line says so and the button waits. A server whose holders
+ * carry no data figures is older than the keep rule: its uninstall deletes the data, as it says.
  */
 function ServerUninstallBody({
   target,
   retry,
+  busy,
+  onDeleteData,
 }: {
   retry: () => void;
+  busy: boolean;
+  onDeleteData: (next: boolean) => void;
   target: {
     name: string;
     holders: PluginHoldersResponse | null;
     error: string | null;
+    deleteData: boolean;
   };
 }) {
   const words = S.plugins.installModel;
@@ -2152,7 +2329,12 @@ function ServerUninstallBody({
         pending={words.holdersLoading}
       />
       {holders !== null && holders.agents.length > 0 && (
-        <p className="text-xs text-fg-muted">{words.uninstallCopies}</p>
+        <ServerKeptPluginData
+          agents={holders.agents}
+          deleteData={target.deleteData}
+          onDeleteData={onDeleteData}
+          busy={busy}
+        />
       )}
     </div>
   );

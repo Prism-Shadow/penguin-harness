@@ -1,6 +1,6 @@
 import { useRef, useState } from "react";
 import { ConfirmModal, ICONS, toastSuccess } from "@prismshadow/penguin-ui";
-import type { PluginIndexEntry } from "@prismshadow/penguin-server/api";
+import type { PluginIndexEntry } from "@prismshadow/penguin-library-plugin/types";
 import * as api from "@prismshadow/penguin-web/internal";
 import {
   notifyPluginsChanged,

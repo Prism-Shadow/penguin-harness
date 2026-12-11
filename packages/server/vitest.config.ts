@@ -80,95 +80,136 @@ export default defineConfig({
   // bare name: the entries match in order, and the bare name would otherwise swallow them
   // into src/plugin-index and src/model-connection, which do not exist.
   resolve: {
-    alias: {
-      "@prismshadow/penguin-server/plugin": fileURLToPath(
-        new URL("./src/plugin/index.ts", import.meta.url),
-      ),
-      "@prismshadow/penguin-server/api": fileURLToPath(
-        new URL("./src/api/types.ts", import.meta.url),
-      ),
-      "@prismshadow/penguin-core/plugin-index": fileURLToPath(
-        new URL("../../packages/core/src/plugin/index-document.ts", import.meta.url),
-      ),
-      "@prismshadow/penguin-core/model-connection": fileURLToPath(
-        new URL("../../packages/core/src/state/model-connection.ts", import.meta.url),
-      ),
-      "@prismshadow/penguin-core": fileURLToPath(
-        new URL("../../packages/core/src", import.meta.url),
-      ),
-      "@prismshadow/penguin-hmr": fileURLToPath(new URL("../../packages/hmr/src", import.meta.url)),
-      // The theme-pack and the UI package have non-mirroring subpaths too (entries before the
-      // bare names, for the same reason core's are); left to node resolution their snapshot
-      // copies would run beside the graph's own, splitting the ThemePackError the settings
-      // group's routes catch from the instance the validator throws.
-      "@prismshadow/penguin-ui/chat-markdown": fileURLToPath(
-        new URL("../../packages/ui/src/markdown/index.ts", import.meta.url),
-      ),
-      "@prismshadow/penguin-ui/pack-rules": fileURLToPath(
-        new URL("../../packages/ui/src/testing/pack-rules.ts", import.meta.url),
-      ),
-      "@prismshadow/penguin-ui": fileURLToPath(new URL("../../packages/ui/src", import.meta.url)),
-      "@prismshadow/penguin-theme-pack": fileURLToPath(
-        new URL("../../packages/theme-pack/src", import.meta.url),
-      ),
-      "@prismshadow/penguin-library-agent": fileURLToPath(
-        new URL("../../library/agent/src", import.meta.url),
-      ),
-      "@prismshadow/penguin-library-agent-api": fileURLToPath(
-        new URL("../../library/agent-api/src", import.meta.url),
-      ),
-      "@prismshadow/penguin-library-auth": fileURLToPath(
-        new URL("../../library/auth/src", import.meta.url),
-      ),
-      "@prismshadow/penguin-library-benchmark": fileURLToPath(
-        new URL("../../library/benchmark/src", import.meta.url),
-      ),
-      "@prismshadow/penguin-library-cli": fileURLToPath(
-        new URL("../../library/cli/src", import.meta.url),
-      ),
-      "@prismshadow/penguin-library-db": fileURLToPath(
-        new URL("../../library/db/src", import.meta.url),
-      ),
-      "@prismshadow/penguin-library-http": fileURLToPath(
-        new URL("../../library/http/src", import.meta.url),
-      ),
-      "@prismshadow/penguin-library-machine": fileURLToPath(
-        new URL("../../library/machine/src", import.meta.url),
-      ),
-      "@prismshadow/penguin-library-messaging": fileURLToPath(
-        new URL("../../library/messaging/src", import.meta.url),
-      ),
-      "@prismshadow/penguin-library-model": fileURLToPath(
-        new URL("../../library/model/src", import.meta.url),
-      ),
-      "@prismshadow/penguin-library-observability": fileURLToPath(
-        new URL("../../library/observability/src", import.meta.url),
-      ),
-      "@prismshadow/penguin-library-organization": fileURLToPath(
-        new URL("../../library/organization/src", import.meta.url),
-      ),
-      "@prismshadow/penguin-library-plugin": fileURLToPath(
-        new URL("../../library/plugin/src", import.meta.url),
-      ),
-      "@prismshadow/penguin-library-project": fileURLToPath(
-        new URL("../../library/project/src", import.meta.url),
-      ),
-      "@prismshadow/penguin-library-session": fileURLToPath(
-        new URL("../../library/session/src", import.meta.url),
-      ),
-      "@prismshadow/penguin-library-setting": fileURLToPath(
-        new URL("../../library/setting/src", import.meta.url),
-      ),
-      "@prismshadow/penguin-library-trace": fileURLToPath(
-        new URL("../../library/trace/src", import.meta.url),
-      ),
-      "@prismshadow/penguin-library-workbench": fileURLToPath(
-        new URL("../../library/workbench/src", import.meta.url),
-      ),
-      "@prismshadow/penguin-library-workspace": fileURLToPath(
-        new URL("../../library/workspace/src", import.meta.url),
-      ),
-    },
+    alias: [
+      {
+        find: /^@prismshadow\/penguin-server\/plugin$/,
+        replacement: fileURLToPath(new URL("./src/plugin/index.ts", import.meta.url)),
+      },
+      {
+        find: /^@prismshadow\/penguin-server\/api$/,
+        replacement: fileURLToPath(new URL("./src/api/types.ts", import.meta.url)),
+      },
+      {
+        find: "@prismshadow/penguin-library-platform",
+        replacement: fileURLToPath(new URL("../../library/platform/src", import.meta.url)),
+      },
+      {
+        find: "@prismshadow/penguin-core/plugin-index",
+        replacement: fileURLToPath(
+          new URL("../../packages/core/src/plugin/index-document.ts", import.meta.url),
+        ),
+      },
+      {
+        find: "@prismshadow/penguin-core/model-connection",
+        replacement: fileURLToPath(
+          new URL("../../packages/core/src/state/model-connection.ts", import.meta.url),
+        ),
+      },
+      {
+        find: "@prismshadow/penguin-core",
+        replacement: fileURLToPath(new URL("../../packages/core/src", import.meta.url)),
+      },
+      {
+        find: "@prismshadow/penguin-hmr",
+        replacement: fileURLToPath(new URL("../../packages/hmr/src", import.meta.url)),
+      },
+      {
+        find: "@prismshadow/penguin-ui/chat-markdown",
+        replacement: fileURLToPath(
+          new URL("../../packages/ui/src/markdown/index.ts", import.meta.url),
+        ),
+      },
+      {
+        find: "@prismshadow/penguin-ui/pack-rules",
+        replacement: fileURLToPath(
+          new URL("../../packages/ui/src/testing/pack-rules.ts", import.meta.url),
+        ),
+      },
+      {
+        find: "@prismshadow/penguin-ui",
+        replacement: fileURLToPath(new URL("../../packages/ui/src", import.meta.url)),
+      },
+      {
+        find: "@prismshadow/penguin-theme-pack",
+        replacement: fileURLToPath(new URL("../../packages/theme-pack/src", import.meta.url)),
+      },
+      {
+        find: "@prismshadow/penguin-library-agent",
+        replacement: fileURLToPath(new URL("../../library/agent/src", import.meta.url)),
+      },
+      {
+        find: "@prismshadow/penguin-library-agent-api",
+        replacement: fileURLToPath(new URL("../../library/agent-api/src", import.meta.url)),
+      },
+      {
+        find: "@prismshadow/penguin-library-auth",
+        replacement: fileURLToPath(new URL("../../library/auth/src", import.meta.url)),
+      },
+      {
+        find: "@prismshadow/penguin-library-benchmark",
+        replacement: fileURLToPath(new URL("../../library/benchmark/src", import.meta.url)),
+      },
+      {
+        find: "@prismshadow/penguin-library-cli",
+        replacement: fileURLToPath(new URL("../../library/cli/src", import.meta.url)),
+      },
+      {
+        find: "@prismshadow/penguin-library-db",
+        replacement: fileURLToPath(new URL("../../library/db/src", import.meta.url)),
+      },
+      {
+        find: "@prismshadow/penguin-library-http",
+        replacement: fileURLToPath(new URL("../../library/http/src", import.meta.url)),
+      },
+      {
+        find: "@prismshadow/penguin-library-machine",
+        replacement: fileURLToPath(new URL("../../library/machine/src", import.meta.url)),
+      },
+      {
+        find: "@prismshadow/penguin-library-messaging",
+        replacement: fileURLToPath(new URL("../../library/messaging/src", import.meta.url)),
+      },
+      {
+        find: "@prismshadow/penguin-library-model",
+        replacement: fileURLToPath(new URL("../../library/model/src", import.meta.url)),
+      },
+      {
+        find: "@prismshadow/penguin-library-observability",
+        replacement: fileURLToPath(new URL("../../library/observability/src", import.meta.url)),
+      },
+      {
+        find: "@prismshadow/penguin-library-organization",
+        replacement: fileURLToPath(new URL("../../library/organization/src", import.meta.url)),
+      },
+      {
+        find: "@prismshadow/penguin-library-plugin",
+        replacement: fileURLToPath(new URL("../../library/plugin/src", import.meta.url)),
+      },
+      {
+        find: "@prismshadow/penguin-library-project",
+        replacement: fileURLToPath(new URL("../../library/project/src", import.meta.url)),
+      },
+      {
+        find: "@prismshadow/penguin-library-session",
+        replacement: fileURLToPath(new URL("../../library/session/src", import.meta.url)),
+      },
+      {
+        find: "@prismshadow/penguin-library-setting",
+        replacement: fileURLToPath(new URL("../../library/setting/src", import.meta.url)),
+      },
+      {
+        find: "@prismshadow/penguin-library-trace",
+        replacement: fileURLToPath(new URL("../../library/trace/src", import.meta.url)),
+      },
+      {
+        find: "@prismshadow/penguin-library-workbench",
+        replacement: fileURLToPath(new URL("../../library/workbench/src", import.meta.url)),
+      },
+      {
+        find: "@prismshadow/penguin-library-workspace",
+        replacement: fileURLToPath(new URL("../../library/workspace/src", import.meta.url)),
+      },
+    ],
     // The moved domain services live in workspace packages whose injected copies carry their
     // own node_modules: without this, a library import of core evaluates a second copy beside
     // the one the test setup names the plugin library's host on, and the two copies' module

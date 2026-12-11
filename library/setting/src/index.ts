@@ -17,6 +17,9 @@
  * - `./project-data-migrations` — the ProjectDataMigrations mechanism (one-time file migrations).
  * - `./theme-store` — the installed theme packs under the data root.
  * - `./keybindings` — the bounds on the account's keyboard-shortcut overrides.
+ * - `./languages-service` — the languages plugins contribute (the listing and the grammars).
+ * - `./languages-routes` — the two endpoints that serve them.
+ * - `./cli/lang-config` — the CLI's language persistence into the shell startup file.
  * - `./desktop-service` — the desktop shell's token check and its shell↔web relays.
  * - `./desktop-update-port` — the message-port wiring between server and shell.
  * - `./types` — the domain's API vocabulary.

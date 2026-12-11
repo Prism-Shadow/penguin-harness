@@ -302,3 +302,368 @@ export type BuiltinBrowserServerEvent =
       state: "connected" | "disconnected" | "replaced" | "revoked";
       extension?: BrowserExtensionRecord;
     };
+
+// ---------------------------------------------------------------------------
+// The browser routes' wire shapes (GET|PUT /api/builtin-browser/* and the
+// extension pairing surface). Moved from the server's api/types.ts — the same
+// vocabulary package that owns BrowserBackend and the tab shapes above owns
+// their DTOs; the server's api contract re-exports them unchanged.
+// ---------------------------------------------------------------------------
+
+/**
+ * What a backend's link can do. The shell cannot create tabs (the Web App's <webview> does) and
+ * throttles and measures its guests; the extension creates, closes and focuses tabs itself and
+ * has no cookie store the server may touch. A machine's hub link (the server that added it) is
+ * the extension's kind, but its tabs belong to Sessions and it hears the agents' activity.
+ */
+export interface BrowserLinkCapabilities {
+  /** `open-tab`, `close-tab` and `activate-tab` are answered (chrome, hub). */
+  createsTabs: boolean;
+  /** `throttle` and the `metrics` events (builtin). */
+  throttles: boolean;
+  /** `set-cookies` and `clear-data` (builtin). */
+  cookieStore: boolean;
+  /** Each tab belongs to a Session, and an action sees only its own Session's (builtin, hub). */
+  sessionScoped: boolean;
+  /** `activity` is answered: the far side shows the agents at work itself (hub). */
+  hearsActivity: boolean;
+}
+
+/**
+ * Why the agent browser cannot be driven. Built-in: not under the desktop shell, a shell too old
+ * to host it, or no app window to host a new tab. Chrome: this user has no paired extension, it
+ * is paired but not connected now, or an admin switched Chrome connections off server-wide. On a
+ * machine (a server another one started as its machine): the browser is the person's own on the
+ * server that added it, and that server is not connected to this machine now
+ * (`hub_disconnected`).
+ */
+export type BuiltinBrowserUnavailableReason =
+  | "not_desktop"
+  | "shell_unsupported"
+  | "no_window"
+  | "extension_not_paired"
+  | "extension_disconnected"
+  | "extension_disabled"
+  | "hub_disconnected";
+
+/** One backend as GET /status lists it for the caller. */
+export interface BrowserBackendInfo {
+  backend: BrowserBackend;
+  available: boolean;
+  reason?: BuiltinBrowserUnavailableReason;
+  /** chrome: the caller's connected extension, else the one seen most recently; absent when none is paired. */
+  extension?: {
+    id: string;
+    name: string;
+    version: string;
+    connected: boolean;
+    lastSeenAt: string | null;
+  };
+}
+
+/**
+ * GET /api/builtin-browser/status: the caller's effective backend (`backend`) — whether it can
+ * be driven now, its tabs — and every backend this server offers the caller (`backends`).
+ */
+export interface BuiltinBrowserStatus {
+  /** Whether the effective backend can be driven now. */
+  available: boolean;
+  reason?: BuiltinBrowserUnavailableReason;
+  backend: BrowserBackend;
+  backends: BrowserBackendInfo[];
+  tabs: BuiltinBrowserTab[];
+  activeTabId: number | null;
+  /** The shell's latest measurement of the built-in browser's load; absent before its first one, and on chrome. */
+  metrics?: BuiltinBrowserMetrics;
+}
+
+/** GET / PUT /api/builtin-browser/backend: the caller's backend and the ones they may choose. */
+export interface BrowserBackendResponse {
+  backend: BrowserBackend;
+  choices: BrowserBackend[];
+}
+
+/** GET /api/builtin-browser/extension. */
+export interface BrowserExtensionsResponse {
+  paired: BrowserExtensionRecord[];
+  /** The id of the connected one, when one is. */
+  connected?: string;
+  /** The admin's server-wide switch (`ServerSettings.browserExtensionsEnabled`). */
+  enabled: boolean;
+}
+
+/**
+ * POST /api/builtin-browser/extension/pairings: a one-time code for the signed-in user, valid
+ * for ten minutes, used once; the dialog shows it beside the server address.
+ */
+export interface BrowserExtensionPairingResponse {
+  /** 43 base64url characters. */
+  code: string;
+  /** ISO time the code stops working. */
+  expiresAt: string;
+  /**
+   * The address the browser reaches this server at, which the extension pairs with: the public
+   * origin (scheme, host and port; from the forwarded headers when the server trusts a proxy).
+   * Null only from an older server, which echoed the request's `Origin` and had none to echo for
+   * a call that carried no `Origin`.
+   */
+  origin: string | null;
+}
+
+/** POST /api/builtin-browser/extension/pair (no cookie: the extension's own request). */
+export interface BrowserExtensionPairRequest {
+  code: string;
+  /** How the extension names this Chrome, e.g. "Chrome 130 on macOS" (1–80 characters). */
+  name: string;
+  /** The extension's own version (manifest.version). */
+  version: string;
+}
+
+/** What /extension/pair answers: the long-lived token, shown once and stored only hashed here. */
+export interface BrowserExtensionPairResponse {
+  extensionId: string;
+  /** Rides the WebSocket's subprotocol list as `token.<token>`; never a URL. */
+  token: string;
+  /** This server's install id (a stable name for the data root); null when it is unknown. */
+  installId: string | null;
+  user: { userId: string; displayName: string | null };
+  serverVersion: string;
+}
+
+/**
+ * The extension WebSocket's close codes (`/api/builtin-browser/extension/ws`). Besides these the
+ * server closes with 1012 when it restarts or hot-swaps (reconnect with the usual backoff).
+ *
+ * - 4001 replaced: another extension of the same user connected (last connected wins); do not
+ *   auto-retry.
+ * - 4003 revoked: the pairing was revoked (or the token was); forget this server.
+ * - 4005 protocol_mismatch: no `penguin-browser.1` subprotocol, or a hello the server does not
+ *   speak; the extension needs updating.
+ * - 4008 ping_timeout: two pings (or the hello) went unanswered.
+ * - 4009 disabled: an admin switched Chrome connections off; retry hourly.
+ */
+export type BrowserExtensionCloseCode = 4001 | 4003 | 4005 | 4008 | 4009;
+
+/** GET /api/builtin-browser/tabs. */
+export interface BuiltinBrowserTabsResponse {
+  tabs: BuiltinBrowserTab[];
+  activeTabId: number | null;
+}
+
+/** POST /api/builtin-browser/tabs/:tab/scan — GenericAgent's web_scan. */
+export interface BuiltinBrowserScanResult {
+  tab: BuiltinBrowserTab;
+  tabs: BuiltinBrowserTab[];
+  activeTabId: number | null;
+  /** Simplified HTML, or plain text with `textOnly`. */
+  content?: string;
+  truncated?: boolean;
+}
+
+/** POST /api/builtin-browser/tabs/:tab/exec (and click / type) — GenericAgent's web_execute_js. */
+export interface BuiltinBrowserExecResult {
+  status: "success" | "failed";
+  tabId: number;
+  /** The script's JSON-safe return value. */
+  value?: unknown;
+  error?: string;
+  /** The page navigated or reloaded while the script ran. */
+  reloaded?: boolean;
+  /** Tabs opened while the call ran (popups, target=_blank). */
+  newTabs?: { id: number; url: string }[];
+  /** Text that appeared during the call and may be gone again (toasts, flashes). */
+  transients?: string[];
+  diff?: { changed: number; topChange?: string };
+  suggestion?: string;
+  /** click only: where the trusted click landed. */
+  clicked?: { x: number; y: number; tag?: string; text?: string };
+  /** The page's dialogs the call answered, in order (see BuiltinBrowserDialog). */
+  dialogs?: BuiltinBrowserDialog[];
+}
+
+/**
+ * A dialog the page opened during an exec, click or type, which the call answered so the page
+ * would not block: an alert is accepted, and a confirm, prompt or leave-page dialog dismissed
+ * unless the request said `acceptDialogs`.
+ */
+export interface BuiltinBrowserDialog {
+  type: "alert" | "confirm" | "prompt" | "beforeunload";
+  message: string;
+  accepted: boolean;
+}
+
+/**
+ * POST /api/builtin-browser/tabs/:tab/viewport: the tab as it stands (its `viewport` absent while
+ * it fits the panel), and the page's viewport as the page itself reports it once the change took.
+ */
+export interface BuiltinBrowserViewportResult {
+  tab: BuiltinBrowserTab;
+  /** `innerWidth` × `innerHeight`, CSS px. */
+  width: number;
+  height: number;
+  /** `devicePixelRatio`: a screenshot is `width × scale` pixels wide. */
+  scale: number;
+}
+
+/** POST /api/builtin-browser/tabs/:tab/screenshot. */
+export interface BuiltinBrowserScreenshot {
+  mime: "image/png";
+  /** Base64. */
+  data: string;
+}
+
+export type BuiltinBrowserImportBrowser =
+  "chrome" | "edge" | "brave" | "chromium" | "vivaldi" | "opera" | "arc" | "firefox";
+
+/** One profile of a system browser that can be imported from. */
+export interface BuiltinBrowserImportSource {
+  /** `<browser>:<profile dir>`, e.g. `chrome:Default`. */
+  id: string;
+  browser: BuiltinBrowserImportBrowser;
+  browserName: string;
+  /** The profile's directory name. */
+  profile: string;
+  /** The profile's display name. */
+  profileName: string;
+  hasCookies: boolean;
+  hasHistory: boolean;
+  /**
+   * How the source is read. Absent: the profile's own files on this computer. `extension`: the
+   * user's connected Chrome extension (id `chrome-extension`), which hands over the cookies of
+   * the Chrome profile it runs in once the user allows it in Chrome; cookies only, and
+   * `profile` / `profileName` name the extension's Chrome.
+   */
+  via?: "extension";
+}
+
+export interface BuiltinBrowserImportSourcesResponse {
+  sources: BuiltinBrowserImportSource[];
+  /**
+   * Why the user's Chrome extension is not among `sources`: none is paired, the paired one is not
+   * connected now, or an admin switched Chrome connections off. Absent when it is listed, and on
+   * a server that offers no Chrome backend at all.
+   */
+  extension?: "extension_not_paired" | "extension_disconnected" | "extension_disabled";
+}
+
+/** POST /api/builtin-browser/import. */
+export interface BuiltinBrowserImportRequest {
+  sessionId?: string;
+  projectId?: string;
+  sourceId: string;
+  cookies?: boolean;
+  history?: boolean;
+  /** Only cookies of these sites (a domain matches itself and its subdomains). */
+  domains?: string[];
+}
+
+/**
+ * Why a cookie the import found stayed behind. `app_bound`: Chrome's app-bound encryption
+ * (Chrome 127+ on Windows), which only Chrome itself can undo. `dpapi`, `keychain`, `keyring`:
+ * the platform would not give up the browser's cookie key (Windows DPAPI, the macOS Keychain,
+ * the Linux desktop keyring). `undecryptable`: no key at hand fits the value. `partitioned`: it
+ * belongs to one context only — a partitioned (CHIPS) cookie kept for one top-level site, or a
+ * Firefox container's. `expired`: past its expiry.
+ */
+export type BuiltinBrowserCookieSkipReason =
+  "app_bound" | "dpapi" | "keychain" | "keyring" | "undecryptable" | "partitioned" | "expired";
+
+export interface BuiltinBrowserCookieSkip {
+  reason: BuiltinBrowserCookieSkipReason;
+  count: number;
+}
+
+/**
+ * What else an import reports, as a code (and counts) the Web App and the CLI word in the
+ * reader's language; the server sends no prose. `store`: which of the profile's stores.
+ */
+export type BuiltinBrowserImportNote =
+  /** The profile holds no cookie store. */
+  | { code: "no_cookie_store" }
+  /** The profile holds no history (an extension source never does). */
+  | { code: "no_history" }
+  /** The browser holds the store open (Windows): closing it lets the import read it. */
+  | { code: "store_busy"; store: "cookies" | "history" }
+  /** The store could not be copied or opened. */
+  | { code: "store_unreadable"; store: "cookies" | "history" }
+  /** The built-in browser refused `count` cookies; `errors` holds up to three of its messages, verbatim. */
+  | { code: "cookies_not_set"; count: number; errors: string[] };
+
+export interface BuiltinBrowserImportResult {
+  sourceId: string;
+  /** The browser imported from, as the source names it ("Chrome", "Firefox"). */
+  browserName: string;
+  cookies?: {
+    found: number;
+    imported: number;
+    skipped: number;
+    failed: number;
+    /** Why the skipped cookies stayed behind: one entry per reason that occurred; the counts add up to `skipped`. */
+    skips: BuiltinBrowserCookieSkip[];
+  };
+  history?: { found: number; imported: number };
+  notes: BuiltinBrowserImportNote[];
+}
+
+export interface BuiltinBrowserHistoryEntry {
+  url: string;
+  title: string;
+  visitCount: number;
+  /** Epoch ms. */
+  lastVisitAt: number;
+  /** `builtin` for pages visited in the built-in browser, else the browser it was imported from. */
+  source: string;
+}
+
+export interface BuiltinBrowserHistoryResponse {
+  entries: BuiltinBrowserHistoryEntry[];
+}
+
+/**
+ * GET / PUT /api/builtin-browser/settings: the browser's own settings, a file of the server's
+ * that is read and written without the desktop shell. PUT takes the whole object.
+ */
+export interface BuiltinBrowserSettings {
+  /**
+   * The page a new tab opens when it is given no address — the panel's "+", an agent's new tab
+   * — and the toolbar's Home button goes to: an http(s) address, or null for none (a new tab is
+   * then blank). PUT takes a bare host too and answers the address as stored.
+   */
+  homepage: string | null;
+}
+
+export type DesktopBrowserEvent =
+  | { kind: "tab"; tab: BuiltinBrowserTab }
+  | { kind: "tab-closed"; tabId: number }
+  /**
+   * window.open / target=_blank inside a guest (the shell denied it and asks for a tab instead),
+   * or the context menu's "Open link in new tab". `background`: the tab should open behind the
+   * current one, as a middle-click or that menu entry does in Chrome.
+   */
+  | { kind: "open-request"; url: string; openerTabId: number; background?: boolean }
+  /** One of the tab's CDP events a `cdp` command's `events` asked for. */
+  | { kind: "cdp-event"; tabId: number; method: string; params: Record<string, unknown> }
+  /**
+   * The tab's renderer went away (Electron's render-process-gone reason and exit code). The tab
+   * stays; its `tab` events carry `crashed` until the page is reloaded, and the shell refuses
+   * CDP commands for it meanwhile (`tab_crashed`).
+   */
+  | { kind: "tab-crashed"; tabId: number; reason: string; exitCode: number }
+  /**
+   * The shell's measurement of its guests (every ~10 s while there are any, and once more
+   * shortly after one closes, empty after the last): each tab's memory and CPU, and the pages'
+   * memory together, a process shared by two tabs counted once.
+   */
+  | { kind: "metrics"; tabs: BuiltinBrowserTabMetrics[]; totalKB: number }
+  /**
+   * Chrome only: the tab still exists in Chrome but the agent may no longer drive it — the user
+   * pressed Cancel on Chrome's debugging bar (`user`), the debugger went away otherwise
+   * (`detached`), or the page is one Chrome lets no extension attach to (`restricted`). The
+   * extension fails that tab's pending commands with the error `tab_released`.
+   */
+  | { kind: "tab-released"; tabId: number; reason: "user" | "detached" | "restricted" };
+
+export interface DesktopBrowserEventMessage {
+  type: "desktop-browser-event";
+  event: DesktopBrowserEvent;
+}

@@ -1,7 +1,9 @@
 import { useEffect, useState, type ReactNode } from "react";
-import { EmptyState, MenuItem, Spinner } from "@prismshadow/penguin-ui";
+import { AppGlyphIcon, EmptyState, ICON_SIZE, MenuItem, Spinner } from "@prismshadow/penguin-ui";
 import {
   pageSessionId,
+  appGlyphOf,
+  appIdOf,
   getWorkbenches,
   locatedAppKey,
   appWindowPath,
@@ -20,7 +22,6 @@ import {
   useSafeMode,
   type RunningShortcut,
 } from "@prismshadow/penguin-web/internal";
-import { TileIcon } from "@prismshadow/penguin-library-workbench/web";
 
 export function WorkbenchDirectory({ path }: { path: string }) {
   const { currentProject } = useProject();
@@ -83,7 +84,15 @@ export function WorkbenchDirectory({ path }: { path: string }) {
               <MenuItem
                 key={key}
                 label={title}
-                glyph={<TileIcon shortcut={shortcut} title={title} size={20} />}
+                // A menu row of apps draws each app's glyph bare: only the App Center tiles it.
+                glyph={
+                  <AppGlyphIcon
+                    appId={appIdOf(shortcut)}
+                    glyph={appGlyphOf(shortcut)}
+                    image={shortcut.icon}
+                    size={ICON_SIZE.inlineGlyph}
+                  />
+                }
                 onSelect={() => {
                   const pair = workspace && sessionAppPair(workspace.layout);
                   if (!workspace || !pair || !projectId) {

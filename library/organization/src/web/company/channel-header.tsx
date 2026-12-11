@@ -16,7 +16,10 @@
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { useNavigate } from "react-router";
-import type { OrgChannelDetail, OrgChannelMember } from "@prismshadow/penguin-server/api";
+import type {
+  OrgChannelDetail,
+  OrgChannelMember,
+} from "@prismshadow/penguin-library-organization/types";
 import {
   AvatarStack,
   Button,
@@ -56,7 +59,7 @@ const AVATAR_STACK = 3;
 
 const PANEL_WIDTH = 288;
 
-/** One member as an avatar: an employee's tile keyed by its agent id, a person's initial disc. */
+/** One member as an avatar: an employee's tile keyed by its agent id, a person's default disc. */
 function memberAvatarItem(member: OrgChannelMember): AvatarStackItem {
   const parsed = parsePrincipal(member.principal);
   return parsed.kind === "agent"
@@ -68,11 +71,11 @@ function memberAvatarItem(member: OrgChannelMember): AvatarStackItem {
       };
 }
 
-/** One member's avatar: an employee's tile, a person's initial disc. */
+/** One member's avatar: an employee's tile, a person's default disc. */
 function MemberAvatar({ member, size }: { member: OrgChannelMember; size: number }) {
   const item = memberAvatarItem(member);
   if (item.kind === "user") {
-    return <UserAvatar userId={item.id} displayName={item.name} size={size} />;
+    return <UserAvatar size={size} />;
   }
   return <EmployeeAvatar id={item.id} size={size} className="shrink-0 rounded-md" />;
 }
