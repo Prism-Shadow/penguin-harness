@@ -1,29 +1,66 @@
 /**
  * Tiny fixed-width table renderer and relative-time formatter for the listing commands
  * (`ls`, `agent ls`, `project ls`, `cost --by`, `schedule ls`). Column widths follow the
- * widest cell; CJK display width is approximated as 2 columns per non-halfwidth code
- * point so zh titles keep the grid aligned. The renderer and the formatters live in the
- * CLI face, where a shipped plugin's CLI module reaches them too.
+ * widest cell; display width is counted per grapheme cluster: CJK, fullwidth forms and emoji
+ * take 2 columns so zh titles keep the grid aligned. The renderer and the formatters live in
+ * the CLI face, where a shipped plugin's CLI module reaches them too.
  */
 
-/** Approximate terminal display width (CJK and fullwidth forms count as 2). */
+/** Printable ASCII only: one column per character, no segmenting needed (most cells). */
+const ASCII = /^[\x20-\x7e]*$/;
+
+let segmenter: Intl.Segmenter | undefined;
+
+/** The text's grapheme clusters; the segmenter is made on first use, not when the CLI loads. */
+function graphemes(text: string): Intl.Segments {
+  segmenter ??= new Intl.Segmenter(undefined, { granularity: "grapheme" });
+  return segmenter.segment(text);
+}
+
+/**
+ * A cluster a terminal draws as an emoji: a code point shown as an emoji by default (`🚀`, `✅`),
+ * a pictograph asked to be one with U+FE0F (`🛠️`), or a keycap (`1️⃣`). Skin tones and ZWJ
+ * sequences stay inside their cluster, so `👍🏽` and `👨‍💻` are one emoji each.
+ */
+const EMOJI = /\p{Emoji_Presentation}|\p{Extended_Pictographic}\uFE0F|\u20E3/u;
+
+/** Approximate terminal display width of one grapheme cluster. */
+function clusterWidth(cluster: string): number {
+  if (EMOJI.test(cluster)) return 2;
+  const code = cluster.codePointAt(0)!;
+  return (code >= 0x1100 && code <= 0x115f) ||
+    (code >= 0x2e80 && code <= 0xa4cf) ||
+    (code >= 0xac00 && code <= 0xd7a3) ||
+    (code >= 0xf900 && code <= 0xfaff) ||
+    (code >= 0xfe30 && code <= 0xfe4f) ||
+    (code >= 0xff00 && code <= 0xff60) ||
+    (code >= 0xffe0 && code <= 0xffe6) ||
+    (code >= 0x20000 && code <= 0x3fffd)
+    ? 2
+    : 1;
+}
+
+/** Approximate terminal display width (CJK, fullwidth forms and emoji count as 2). */
 export function displayWidth(text: string): number {
+  if (ASCII.test(text)) return text.length;
   let width = 0;
-  for (const ch of text) {
-    const code = ch.codePointAt(0)!;
-    width +=
-      (code >= 0x1100 && code <= 0x115f) ||
-      (code >= 0x2e80 && code <= 0xa4cf) ||
-      (code >= 0xac00 && code <= 0xd7a3) ||
-      (code >= 0xf900 && code <= 0xfaff) ||
-      (code >= 0xfe30 && code <= 0xfe4f) ||
-      (code >= 0xff00 && code <= 0xff60) ||
-      (code >= 0xffe0 && code <= 0xffe6) ||
-      (code >= 0x20000 && code <= 0x3fffd)
-        ? 2
-        : 1;
-  }
+  for (const { segment } of graphemes(text)) width += clusterWidth(segment);
   return width;
+}
+
+/**
+ * The longest start of `text` that fits in `columns` terminal columns, as displayWidth counts
+ * them: a table cell cut this way takes the same room for a zh title as for an English one. A cut
+ * never splits a character or an emoji sequence.
+ */
+export function cutToWidth(text: string, columns: number): string {
+  if (ASCII.test(text)) return text.slice(0, Math.max(0, columns));
+  let width = 0;
+  for (const { segment, index } of graphemes(text)) {
+    width += clusterWidth(segment);
+    if (width > columns) return text.slice(0, index);
+  }
+  return text;
 }
 
 function pad(text: string, width: number): string {
@@ -54,11 +91,29 @@ export function relativeTime(iso: string, now: Date = new Date()): string {
   const then = Date.parse(iso);
   if (Number.isNaN(then)) return iso;
   const seconds = Math.floor((now.getTime() - then) / 1000);
+  if (seconds < 0) return formatLocalDate(new Date(then));
   if (seconds < 60) return "now";
   if (seconds < 3600) return `${Math.floor(seconds / 60)}m`;
   if (seconds < 86400) return `${Math.floor(seconds / 3600)}h`;
   if (seconds < 14 * 86400) return `${Math.floor(seconds / 86400)}d`;
   return formatLocalDate(new Date(then));
+}
+
+/**
+ * A dollar amount with four decimals, except that a non-zero amount below a tenth of a cent keeps
+ * four significant digits, as Web's formatMoney does. Four fixed decimals would round a real
+ * charge (a search, a short audio clip) to `$0.0000`.
+ */
+export function formatUsd(cost: number): string {
+  const abs = Math.abs(cost);
+  const figure =
+    abs > 0 && abs < 0.001
+      ? Number(cost.toPrecision(4)).toLocaleString("en-US", {
+          maximumSignificantDigits: 4,
+          useGrouping: false,
+        })
+      : cost.toFixed(4);
+  return `$${figure}`;
 }
 
 /** Converts a token count to a human-readable abbreviation: 1234->1.2k, 1500000->1.5M, 2e9->2B, <1000 unchanged. */

@@ -712,10 +712,11 @@ export class Agent {
       thinkingLevel,
       // Configured output cap: the entry's per-model annotation wins over the Agent's
       // system_config value; unset inherits the Agent value. This is a ceiling, not the
-      // literal wire value: GenerativeModel clamps each request's effective cap to what the
-      // entry's context window can still fit (see llm/context-limits.ts, issue #218), so the
-      // seeded per-Agent default (32000) no longer needs a manual per-model override to work
-      // against e.g. a 32768-token window — setting the entry's `context_window` is enough.
+      // literal wire value: GenerativeModel clamps each request's effective cap to the model's
+      // own output limit (`max_output_tokens`) and to what the entry's context window can
+      // still fit (see llm/context-limits.ts, issue #218), so the seeded per-Agent default
+      // (128000) needs no manual per-model override to work against e.g. a 32768-token
+      // window or a 64K output limit — the entry's facts are enough.
       maxTokens: modelEntry.max_tokens ?? state.systemConfig.model?.max_tokens,
       requestTimeoutMs: state.systemConfig.model?.timeoutMs,
       // Max turns is an Agent runtime parameter (system_config), not a Session option.
@@ -1472,6 +1473,9 @@ export class Agent {
             ...(visionEntry.context_window !== undefined
               ? { contextWindow: visionEntry.context_window }
               : {}),
+            ...(visionEntry.max_output_tokens !== undefined
+              ? { maxOutputTokens: visionEntry.max_output_tokens }
+              : {}),
             sessionId,
             requestTimeoutMs: 60_000,
           }),
@@ -1549,6 +1553,11 @@ export class Agent {
         systemPrompt: context.systemPrompt,
         ...(entry.context_window !== undefined ? { contextWindow: entry.context_window } : {}),
         ...(context.maxTokens !== undefined ? { maxTokens: context.maxTokens } : {}),
+        // The model's own output limit: a third ceiling beside the configured cap and the
+        // window (llm/context-limits.ts effectiveMaxOutputTokens).
+        ...(entry.max_output_tokens !== undefined
+          ? { maxOutputTokens: entry.max_output_tokens }
+          : {}),
         // Fast mode is a session-request annotation: it rides every context's LLM object,
         // while the bare/meta LLM below and the vision describer deliberately skip it — their
         // background requests gain nothing user-facing from a premium tier, and skipping
@@ -1670,6 +1679,9 @@ export class Agent {
         // Same window derivation as ordinary requests (a formality here: the meta budget
         // is far below any real window, so the clamp never binds).
         ...(entry.context_window !== undefined ? { contextWindow: entry.context_window } : {}),
+        ...(entry.max_output_tokens !== undefined
+          ? { maxOutputTokens: entry.max_output_tokens }
+          : {}),
         sessionId,
         requestTimeoutMs: 30_000,
       });

@@ -2,8 +2,8 @@
  * An inline formula keeps the punctuation mark it touches on its own line.
  *
  * Typeset inline math is an inline-block — prose.css makes `.katex` one for the overflow guard,
- * and KaTeX's own `.base` boxes are inline-blocks inside it — and Chrome takes the edge of an
- * inline-block as a place to break a line whatever character comes next. So
+ * and KaTeX's own `.katex-base` boxes are inline-blocks inside it — and Chrome takes the edge of
+ * an inline-block as a place to break a line whatever character comes next. So
  * `分母 $n-1=2$，不是` can end a line on the formula and start the next with `，`, which no
  * Chinese or Latin typesetting allows. Between two characters the browser's own line-breaking
  * rules already forbid that; only the boundary with the formula escapes them.

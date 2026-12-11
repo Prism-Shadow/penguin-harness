@@ -68,7 +68,7 @@
     "@prismshadow/penguin-library-trace": "workspace:*",
     "@prismshadow/penguin-library-workbench": "workspace:*",
     "@prismshadow/penguin-library-workspace": "workspace:*",
-    "hono": "4.13.13"
+    "hono": "4.13.24"
   },
   "devDependencies": {
     "@types/node": "^24",

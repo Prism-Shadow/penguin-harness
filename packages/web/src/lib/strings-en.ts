@@ -1867,6 +1867,8 @@ export const en: Strings = {
     switcher: "Project",
     create: "New Project",
     createTitle: "New Project",
+    none: "No Project yet",
+    noneDesc: "Create a Project to start a conversation with an Agent.",
     id: "Project id",
     idHint:
       "2–64 chars: starts with a lowercase letter; lowercase letters, digits and underscores only; cannot be changed later",
@@ -2140,6 +2142,7 @@ export const en: Strings = {
     maxTurns: "Maximum turns per task",
     maxTurnsHint: "-1 means unlimited",
     maxTokens: "Maximum output tokens",
+    maxTokensHint: "-1 means no cap; lowered to fit the model",
     timeoutMs: "Model response timeout (ms)",
     timeoutMsHint: "Idle budget between upstream events, ms — not a cap on the whole request",
     compaction: "Context compaction",
@@ -2621,7 +2624,7 @@ export const en: Strings = {
     maxTokens: "Max output tokens",
     maxTokensHint: "Empty = inherit agent setting",
     maxTokensTitle:
-      "Caps output tokens per request; leave empty to inherit the agent setting — lower it for small-context models",
+      "Caps output tokens per request; leave empty to inherit the agent setting. Requests never exceed the model's own output limit or what its context window has left",
     maxTokensInvalid: "Must be a positive integer",
     clientTypeLocked: (t: string): string => `Protocol: ${t} (kept as configured; not editable)`,
     protocol: "Protocol",
@@ -4567,6 +4570,14 @@ Example: Optimize the current app's interface so complete beginners with no tech
       advancedActive: "Advanced settings in effect",
       advancedHint:
         "This Session also has masked paths or a read-only temp directory, set from the Sandbox card; picking a preset keeps them.",
+      /** Shown when `approvalMode === "read-only"`, where shell commands (`exec_command`) still require approval. */
+      readOnlyApprovalNote: "Shell commands require approval in Approve read-only",
+      readOnlyApprovalRule:
+        "Approve read-only auto-approves read-only tools only; shell commands (exec_command) still need approval.",
+      readOnlyPickPresetHint: (presetName: string, reopensNetwork: boolean) =>
+        `Approve read-only auto-approves read-only tools only; shell commands (exec_command) still need approval. Pick "${presetName}" to confine file writes in the sandbox and auto-approve tool calls${reopensNetwork ? " (also opens network access)" : ""}.`,
+      readOnlyAdminEnableHint: (presetName: string, reopensNetwork: boolean) =>
+        `Approve read-only auto-approves read-only tools only; shell commands (exec_command) still need approval. Admins can enable Agent Sandbox in More… and pick "${presetName}" to confine file writes and auto-approve tool calls${reopensNetwork ? " (also opens network access)" : ""}.`,
       /** A preset's hover text: what it blocks, what it allows, and whether this machine can enforce it. */
       blocks: "Blocks",
       allows: "Allows",
@@ -6199,6 +6210,21 @@ Example: Optimize the current app's interface so complete beginners with no tech
     pathCapsule: {
       hint: (path: string): string => `${path}\nClick to copy the full path`,
       copy: (path: string): string => `Copy path ${path}`,
+      openHint: (path: string): string => `${path}\nClick to preview`,
+      open: (path: string): string => `Preview ${path}`,
+    },
+    /** The preview a cited file opens in, beside a channel or in a conversation's dock. */
+    citedFile: {
+      panel: "File preview",
+      empty: "Click a file cited in a message to preview it here.",
+      copyPath: "Copy full path",
+      download: "Download",
+      close: "Close preview",
+      refused:
+        "This file is not in the organization's handbook or workspaces, so it cannot be opened here.",
+      notFound: "The file is not there. It may have been moved or deleted.",
+      unsupported: "This kind of file has no preview. Download it to read it.",
+      failed: (detail: string): string => `The file did not open: ${detail}`,
     },
     /** Spend against a budget, and the unbounded case. */
     spendOfBudget: (spend: string, budget: string): string => `${spend} / ${budget}`,
@@ -6584,7 +6610,7 @@ Example: Optimize the current app's interface so complete beginners with no tech
     },
     finance: {
       title: "Finance",
-      info: "Budgets are set per employee and count the employee plus every subordinate; a period is a calendar month in the organization's timezone. Reaching 80% warns, reaching 100% pauses that employee's automatic triggers.",
+      info: "Budgets are set per employee and count the employee plus every subordinate; a period is a calendar month in the organization's timezone. Reaching the organization's warning ratio (80% unless changed) warns, reaching its pause ratio (100% unless changed) pauses that employee's automatic triggers.",
       period: "Period",
       thisPeriod: "This period",
       prevPeriod: "Previous period",
@@ -6618,7 +6644,7 @@ Example: Optimize the current app's interface so complete beginners with no tech
       alerts: "Alerts and pauses",
       alertsEmpty: "No alerts this period",
       alertWarned: (name: string, at: string): string =>
-        `${name} reached 80% of its budget at ${at}`,
+        `${name} reached the warning ratio of its budget at ${at}`,
       alertPaused: (name: string, at: string): string =>
         `${name} reached its budget at ${at}; automatic triggers paused`,
       alertsHint:
@@ -6628,7 +6654,7 @@ Example: Optimize the current app's interface so complete beginners with no tech
       orgBudget: "Organization budget (CEO)",
       kpiEmployees: "Employees",
       budgetsSet: (n: number): string => `${n} with a budget`,
-      thresholds: "80% warns, 100% pauses",
+      thresholds: (warn: string, pause: string): string => `${warn} warns, ${pause} pauses`,
       kpiAlerts: "Alerts",
       alertsSummary: (warned: number, paused: number): string =>
         `${warned} warned · ${paused} paused`,
@@ -6648,11 +6674,11 @@ Example: Optimize the current app's interface so complete beginners with no tech
       trendEmpty: "No spend recorded this period yet",
       /** The alert list. */
       alertsInfo:
-        "Every check compares cumulative spend with the budget: reaching 80% records a warning, reaching 100% pauses the employee's and its subordinates' automatic triggers; lifting the pause resumes them.",
+        "Every check compares cumulative spend with the budget: reaching the organization's warning ratio records a warning, reaching its pause ratio pauses the employee's and its subordinates' automatic triggers; lifting the pause resumes them.",
       pausedGroup: "Automatic triggers paused",
       warnedGroup: "Warned",
-      warnedAt: (at: string): string => `reached 80% at ${at}`,
-      pausedAt: (at: string): string => `reached 100% at ${at}`,
+      warnedAt: (at: string): string => `reached the warning ratio at ${at}`,
+      pausedAt: (at: string): string => `reached the pause ratio at ${at}`,
       /** A refetch failed while the last good data is still on screen. */
       refreshFailed: "Refresh failed; showing the last loaded data",
     },

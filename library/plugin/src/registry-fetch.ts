@@ -111,6 +111,10 @@ export async function fetchStream(
   let response: Response | null = null;
   let activeReader: ReadableStreamDefaultReader<Uint8Array> | null = null;
   let readerDone = false;
+  // The body cancellation the watchdog started, awaited before this returns: once the watchdog
+  // has cancelled the stream, the `finally` block's own cancel resolves at once, so without this
+  // the caller would move on (to the next mirror, say) while the body is still being torn down.
+  let cancelling: Promise<void> | null = null;
   let watchdog: ReturnType<typeof setTimeout> | undefined;
 
   const disarmWatchdog = () => {
@@ -124,7 +128,7 @@ export async function fetchStream(
     if (stallMs === undefined) {
       watchdog = setTimeout(() => {
         controller.abort();
-        void activeReader?.cancel().catch(() => undefined);
+        if (activeReader !== null) cancelling = activeReader.cancel().catch(() => undefined);
       }, limits.timeoutMs);
     } else {
       watchdog = setTimeout(() => {
@@ -132,7 +136,7 @@ export async function fetchStream(
           `went ${Math.round(stallMs / 1000)} s without a byte and was cut`,
         );
         controller.abort(cut);
-        void activeReader?.cancel(cut).catch(() => undefined);
+        if (activeReader !== null) cancelling = activeReader.cancel(cut).catch(() => undefined);
       }, stallMs);
     }
   };
@@ -286,6 +290,8 @@ export async function fetchStream(
         await response.body.cancel().catch(() => undefined);
       }
     }
+    // Cast: the watchdog's timer assigns it, which control-flow narrowing cannot see.
+    await (cancelling as Promise<void> | null);
   }
 }
 

@@ -3072,6 +3072,7 @@ router
   .post("/api/projects/:projectId/organizations/:orgId/employees/:agentId/desk", companyOff)
   .get("/api/projects/:projectId/organizations/:orgId/handbook", companyOff)
   .put("/api/projects/:projectId/organizations/:orgId/handbook", companyOff)
+  .get("/api/projects/:projectId/organizations/:orgId/file", companyOff)
   .get("/api/projects/:projectId/organizations/:orgId/handbook/files", companyOff)
   .get("/api/projects/:projectId/organizations/:orgId/handbook/files/*", companyOff)
   .put("/api/projects/:projectId/organizations/:orgId/handbook/files/*", companyOff)

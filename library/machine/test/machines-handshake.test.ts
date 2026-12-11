@@ -8,7 +8,7 @@
  * moves the disk does not move it. The action is the card's table: in line, nothing is touched;
  * otherwise exactly one forced install and one stop/start, and one more question; a second
  * disagreement records `incompatible` and is not walked again on its own; two askers share one
- * run; and the install gives up in time.
+ * run; and the install gives up in time — no sooner than its pushed state takes over a slow link.
  */
 import fs from "node:fs/promises";
 import http from "node:http";
@@ -479,5 +479,43 @@ describe("the one action a handshake decides", () => {
     expect(held?.kind).toBe("incompatible");
     expect(held?.detail).toContain("could not be installed again");
     expect(held?.detail).toContain("did not finish within");
+  });
+
+  it("waits for a reinstall as long as its pushed state takes over a slow link, not only the fixed budget", async () => {
+    // The report's machine: the install was still sending its build when the settle's fixed
+    // ten minutes ran out, went on to land after it, and nothing restarted the server onto it.
+    const root = await makeTempRoot();
+    closers.push(() => fs.rm(root, { recursive: true, force: true }));
+    const hmrDir = path.join(root, "hmr");
+    await fs.mkdir(path.join(hmrDir, "store", "platform"), { recursive: true });
+    // 48 KiB: two seconds at the slow uplink the transfers are sized for, base64 included.
+    await fs.writeFile(
+      path.join(hmrDir, "store", "platform", `${OURS}.mjs`),
+      "x".repeat(48 * 1024),
+    );
+    await fs.writeFile(path.join(hmrDir, "harness.json"), PLAN.harness!);
+    plan = { ...PLAN, hmrDir };
+    const remote = await machine(THEIRS_IDENTITY);
+    const done: string[] = [];
+    await boot(
+      remote,
+      {
+        ...counted(done),
+        install: async (opts) => {
+          // Longer than the fixed budget below, well inside the time the state takes to send.
+          await new Promise((resolve) => setTimeout(resolve, 300));
+          done.push(`install(force: ${String(opts.forceInstaller)})`);
+          remote.state.identity = OURS_IDENTITY;
+          return { kind: "installed", output: "done", identity: IDENTITY };
+        },
+      },
+      { install: 20 },
+    );
+
+    await service!.syncOutOfDate();
+
+    expect(done).toEqual(["install(force: true)", "stop", "start"]);
+    // Asked again after the restart, and in line: no verdict holds the machine back.
+    expect(remote.state.asks).toBe(2);
   });
 });

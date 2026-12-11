@@ -39,6 +39,7 @@ import {
   navigate,
   subscribeUserEvents,
   toastApiError,
+  useFormatMoney,
 } from "@prismshadow/penguin-web-plugin";
 import type {
   TaskAppInfo,
@@ -281,6 +282,7 @@ export function TaskManagerPage() {
   const { tree, error, idleLimit, loadingMore, retry, expandIdle, collapseIdle } = useTaskTree();
   const [viewMode, setViewMode] = useState<ViewMode>("flat");
   const [sort, setSort] = useState<SortState>({ key: "status", dir: "desc" });
+  const formatMoney = useFormatMoney();
   const words = S.tasks;
 
   const handleSort = useCallback((key: SortKey) => {
@@ -366,7 +368,7 @@ export function TaskManagerPage() {
             <div className="flex items-baseline gap-1">
               <span className="text-fg-muted">{words.totalCost}</span>
               <span className="font-mono text-sm font-semibold text-fg">
-                {formatCost(tree.tokens.cost, words.unmeasured)}
+                {formatCost(tree.tokens.cost, formatMoney, words.unmeasured)}
               </span>
             </div>
             <div className="flex items-baseline gap-1">
