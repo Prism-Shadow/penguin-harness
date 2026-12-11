@@ -592,21 +592,34 @@ export function WorkspaceFinder({
   // Closed, render nothing: the finder stays mounted to keep its place, and every picker's
   // copy re-renders with the Sessions list, which changes far more often than it is opened.
   // Unmounting the dialog is itself a close path (focus handed back).
-  /** A menu opened from the keyboard starts on its first item, where the arrow keys take over. */
+  /**
+   * A menu opened from the keyboard starts on its first item, where the arrow keys take over.
+   * The popup may mount in the commit that opens the menu or in a later one, so whichever comes
+   * last does it: the effect on opening, or the popup's ref as it mounts.
+   */
   const menuFromKeys = useRef(false);
-  const menuPopupRef = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (menuArea === null || !menuFromKeys.current) return;
+  const menuPopupRef = useRef<HTMLDivElement | null>(null);
+  const menuFirstFrame = useRef(0);
+  const startOnFirstItem = () => {
+    const popup = menuPopupRef.current;
+    if (popup === null || !menuFromKeys.current) return;
     menuFromKeys.current = false;
     const first = () =>
-      menuPopupRef.current?.querySelector<HTMLElement>(
-        '[role^="menuitem"]:not([aria-disabled="true"])',
-      );
+      popup.querySelector<HTMLElement>('[role^="menuitem"]:not([aria-disabled="true"])');
     first()?.focus();
     // The menu moves focus to itself once it has opened; take it back to the item.
-    const frame = requestAnimationFrame(() => first()?.focus());
-    return () => cancelAnimationFrame(frame);
+    cancelAnimationFrame(menuFirstFrame.current);
+    menuFirstFrame.current = requestAnimationFrame(() => first()?.focus());
+  };
+  const onMenuPopup = (popup: HTMLDivElement | null) => {
+    menuPopupRef.current = popup;
+    startOnFirstItem();
+  };
+  useEffect(() => {
+    if (menuArea !== null) startOnFirstItem();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [menuArea]);
+  useEffect(() => () => cancelAnimationFrame(menuFirstFrame.current), []);
 
   if (!open) return null;
 
@@ -1794,7 +1807,7 @@ export function WorkspaceFinder({
       >
         {children}
       </ContextMenuTrigger>
-      <ContextMenuContent ref={menuPopupRef} className="min-w-48">
+      <ContextMenuContent ref={onMenuPopup} className="min-w-48">
         {menuRows}
       </ContextMenuContent>
     </ContextMenu>
