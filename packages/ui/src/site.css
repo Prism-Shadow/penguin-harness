@@ -4,6 +4,7 @@
 @import "./site-content.css";
 @import "./site-prose.css";
 @import "./components/content/prose/markdown-table.css";
+@import "./fonts/sora/sora.css";
 /* The showcase family's sheet, in Tailwind's `components` layer so a page's utilities beat it; the
    map onto the sites' palette is below. */
 @import "./components/showcase/showcase.css" layer(components);
@@ -17,6 +18,9 @@
   --site-pill: #f3f4f6;
   --site-line: #e5e7eb;
   --site-ink: #111827;
+  /* The product name in the header: the logo kit's navy on light (the deep stop of the icon's
+     swoosh), the site's ink on dark. */
+  --site-brand-ink: #0b2963;
   --site-muted: #4b5563;
   --site-active-line: transparent;
   --site-accent: #1a73e8;
@@ -65,6 +69,7 @@
   --site-pill: #2a2a2a;
   --site-line: #2a2a2a;
   --site-ink: #f0f0f0;
+  --site-brand-ink: #f0f0f0;
   --site-muted: #ababab;
   --site-active-line: #575757;
   --site-accent: #8ab4f8;
@@ -84,10 +89,20 @@
     gap: 8px;
     cursor: default;
   }
+  /* The product name, set as the logo kit sets it: Sora SemiBold (fonts/sora/sora.css) at 15px,
+     8px from the 28px icon. The face holds only these letters, so the width is reserved for them:
+     8.393em is the sum of the advances of "PenguinHarness" in Sora SemiBold (8393 of 1000
+     units, no kerning pair among them), and the tracking follows each of its 14 letters. The
+     name takes that width before the face arrives, so the links beside it never move. */
   .site-ui-brand-name {
+    --site-brand-tracking: -0.02em;
+    width: calc(8.393em + 14 * var(--site-brand-tracking));
+    color: var(--site-brand-ink);
+    font-family: "Sora Brand", ui-sans-serif, system-ui, sans-serif;
     font-size: 15px;
     font-weight: 600;
-    letter-spacing: -0.025em;
+    letter-spacing: var(--site-brand-tracking);
+    white-space: nowrap;
   }
   .site-ui-desktop-links {
     position: relative;
