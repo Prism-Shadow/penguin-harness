@@ -6012,8 +6012,6 @@ Example: Optimize the current app's interface so complete beginners with no tech
       runs: "How it runs",
       lifecycle: "Pause or delete",
     },
-    /** After the label of a field that may be left empty. */
-    optional: "(optional)",
     deleted: (orgId: string) => `Organization ${orgId} deleted`,
     deletedWithAgents: (orgId: string, count: number) =>
       `Organization ${orgId} deleted, with ${count === 1 ? "1 agent" : `${count} agents`}`,

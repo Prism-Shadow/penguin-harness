@@ -162,17 +162,14 @@ const DEFAULT_CEO_BUDGET_USD = 100;
 /** The error codes that are about the id the user typed; every other failure is the form's. */
 const ID_ERROR_CODES = new Set(["org_exists", "invalid_org_id"]);
 
-/** A field's title: with its "?" when there is more to say, and "(optional)" when it may stay empty. */
+/** A field's title, with its "?" when there is more to say. */
 function LabelOf({
   label,
   info,
-  optional = false,
   htmlFor,
 }: {
   label: string;
   info?: ReactNode;
-  /** May be left empty: the Forms pattern marks these, and nothing as required. */
-  optional?: boolean;
   htmlFor?: string;
 }) {
   return (
@@ -181,7 +178,6 @@ function LabelOf({
       {...(info !== undefined ? { info, infoSubject: label } : {})}
     >
       {label}
-      {optional && <span className="font-normal text-muted-foreground">{S.company.optional}</span>}
     </FieldLabel>
   );
 }
@@ -195,7 +191,6 @@ function TextField({
   description,
   error,
   placeholder,
-  optional = false,
   disabled = false,
   autoFocus = false,
   mono = false,
@@ -208,7 +203,6 @@ function TextField({
   description?: ReactNode;
   error?: string | undefined;
   placeholder?: string;
-  optional?: boolean;
   disabled?: boolean;
   autoFocus?: boolean;
   mono?: boolean;
@@ -233,7 +227,6 @@ function TextField({
     <Field data-invalid={invalid || undefined}>
       <LabelOf
         label={label}
-        optional={optional}
         htmlFor={id}
         {...(info !== undefined ? { info } : {})}
       />
@@ -255,7 +248,6 @@ function TextField({
 function SelectField<T extends string>({
   label,
   info,
-  optional = false,
   value,
   items,
   onChange,
@@ -263,7 +255,6 @@ function SelectField<T extends string>({
 }: {
   label: string;
   info?: ReactNode;
-  optional?: boolean;
   value: T;
   items: readonly { value: T; label: string }[];
   onChange: (value: T) => void;
@@ -274,7 +265,6 @@ function SelectField<T extends string>({
     <Field>
       <LabelOf
         label={label}
-        optional={optional}
         htmlFor={id}
         {...(info !== undefined ? { info } : {})}
       />
@@ -709,7 +699,6 @@ export function CreateOrganizationDialog({
           <TextField
             label={S.company.displayName}
             value={name}
-            optional
             description={S.company.displayNameHint}
             autoFocus
             disabled={busy}

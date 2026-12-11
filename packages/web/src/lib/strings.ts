@@ -6263,7 +6263,6 @@ export const zh = {
       runs: "运行方式",
       lifecycle: "暂停或删除",
     },
-    optional: "（可选）",
     deleted: (orgId: string) => `组织 ${orgId} 已删除`,
     deletedWithAgents: (orgId: string, count: number) =>
       `组织 ${orgId} 已删除，连同 ${count} 个 Agent`,
