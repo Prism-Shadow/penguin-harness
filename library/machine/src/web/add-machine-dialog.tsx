@@ -45,16 +45,19 @@ import {
   DialogHeader,
   DialogTitle,
   Field,
+  FieldContent,
+  FieldDescription,
+  FieldGroup,
   FieldLabel,
+  FieldTitle,
   SearchInput,
   Spinner,
   Tabs,
   TabsContent,
   TabsList,
   TabsTrigger,
-  cn,
 } from "@prismshadow/penguin-kit";
-import { CircleAlertIcon, InfoIcon, PenLineIcon, PlusIcon, ServerIcon } from "lucide-react";
+import { CircleAlertIcon, InfoIcon, PenLineIcon, PlusIcon } from "lucide-react";
 import { useFormDraft, useGuardedClose } from "@prismshadow/penguin-ui";
 import { api, ApiError, S, failureNode } from "@prismshadow/penguin-web/internal";
 import { ADD_TABS, addPlan, hostRows, type AddTab, type HostRow } from "./add-machine-view";
@@ -113,40 +116,31 @@ function HostRowItem({
   const { machine } = row;
   const segments =
     row.positions.length === 0 ? [] : highlightSegments(machine.alias, row.positions);
+  const id = `add-host-${machine.id}`;
   return (
-    <li data-host={machine.alias} data-picked={on ? "true" : "false"}>
-      <label
-        className={cn(
-          "flex min-w-0 cursor-pointer items-center gap-3 px-3 py-2.5 transition-colors hover:bg-muted/60",
-          on && "bg-muted/60",
-        )}
-      >
-        <Checkbox checked={on} onCheckedChange={() => onPick(machine.id)} aria-label={machine.alias} />
-        <ServerIcon aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
-        <span className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-2">
-          <span className="min-w-0 font-mono text-sm break-all">
+    // A choice card (the kit Field page's choice card): the whole card is the box's label.
+    <FieldLabel htmlFor={id} data-host={machine.alias} data-picked={on ? "true" : "false"}>
+      <Field orientation="horizontal">
+        <Checkbox id={id} checked={on} onCheckedChange={() => onPick(machine.id)} />
+        <FieldContent>
+          <FieldTitle className="font-mono break-all">
             {segments.length === 0
               ? machine.alias
               : segments.map((segment, i) => (
-                  <span
-                    key={i}
-                    className={segment.hit ? "font-semibold text-foreground" : "text-muted-foreground"}
-                  >
+                  <span key={i} className={segment.hit ? undefined : "text-muted-foreground"}>
                     {segment.text}
                   </span>
                 ))}
-          </span>
+          </FieldTitle>
           {row.reach !== null && (
-            <span className="min-w-0 font-mono text-xs break-all text-muted-foreground">
-              {row.reach}
-            </span>
+            <FieldDescription className="font-mono break-all">{row.reach}</FieldDescription>
           )}
-        </span>
+        </FieldContent>
         {machine.elsewhere !== undefined && (
           <Badge variant="outline">{S.machines.addDialog.elsewhere(machine.elsewhere.version)}</Badge>
         )}
-      </label>
-    </li>
+      </Field>
+    </FieldLabel>
   );
 }
 
@@ -201,7 +195,11 @@ function ConfigPanel({
           {a.noMatch(query.trim())}
         </p>
       ) : (
-        <ul className="max-h-72 divide-y overflow-y-auto rounded-lg border">
+        <FieldGroup
+          role="group"
+          aria-label={a.tabs.config}
+          className="max-h-80 gap-2 overflow-y-auto"
+        >
           {rows.map((row) => (
             <HostRowItem
               key={row.machine.id}
@@ -210,7 +208,7 @@ function ConfigPanel({
               onPick={onPick}
             />
           ))}
-        </ul>
+        </FieldGroup>
       )}
     </div>
   );
