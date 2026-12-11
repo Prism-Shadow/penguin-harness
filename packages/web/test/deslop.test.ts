@@ -70,7 +70,6 @@ const ALLOWLIST: DeslopAllowlist = {
   "plugins/browser-automation/src/web/strings.ts": { 24: [6, "W10"] },
   "library/session/src/web/chat/archived-session-stub.tsx": { 24: [1, "W10"] },
   "library/organization/src/web/company/channel-view.tsx": { 24: [1, "W10"] },
-  "library/organization/src/web/company/employee-dialogs.tsx": { 24: [1, "W10"] },
   "library/organization/src/web/company/overview-page.tsx": { 24: [1, "W10"] },
   "library/organization/src/web/company/ticket-dialog.tsx": { 24: [2, "W10"] },
   "library/machine/src/web/machine-detail-dialog.tsx": { 24: [1, "W10"] },

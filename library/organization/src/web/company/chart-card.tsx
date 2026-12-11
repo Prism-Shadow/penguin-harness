@@ -17,100 +17,132 @@
  * beside the invalid glyph, since the workspace means nothing without an Agent to work in it —
  * and its menu leaves out whatever needs the Agent (org-chart-page.tsx).
  *
- * Three ways into that one menu, all of them the same panel: the kebab in the top-right
- * corner (the only focusable thing on the card, and the pointer's discoverable route), a
- * secondary click anywhere on the card, and Shift+F10 from the focused kebab. The sidebar's
- * `useRowContextMenu` drives them, so the panel hangs off the point the gesture landed on and
- * inherits the Dropdown's dismiss stack, focus handling and viewport clamping. The card owns
- * that state: which card's menu is open is decided by the panel itself, since opening one is
- * an outside press on any other.
+ * Two ways into that one menu, both the same rows: the kebab in the top-right corner (the only
+ * focusable thing on the card, the pointer's discoverable route and the keyboard's — a kit
+ * DropdownMenu), and a secondary click anywhere on the card (a kit ContextMenu, hung off the
+ * pointer). The kit's menus bring the dismiss stack, focus handling and viewport clamping.
  *
  * The card sits on a pan/zoom canvas (org-chart-page.tsx), which is why the kebab names its
  * own cursor: the canvas wears `grab` over the whole surface, the card included — pressing
  * the inert face drags the canvas — and the one control on it has to say it is not that. A
- * secondary click never starts that pan: usePointerDrag refuses any button but the primary.
+ * secondary click never starts that pan: the canvas pans on the primary button only.
  *
- * That pan is also why press-and-hold is NOT one of the three, though the hook offers it: the
- * canvas takes pointer capture on press, so every later pointer event for that gesture is
- * retargeted to the canvas and the card never sees the move or the lift that would cancel a
- * hold. The timer would then fire on a finger that has been dragging for half a second. Touch
- * reaches the menu through the kebab, which is drawn on every card rather than revealed on
- * hover for exactly this reason.
+ * Touch reaches the menu through the kebab, which is drawn on every card rather than revealed
+ * on hover: the canvas takes pointer capture on press, so a press-and-hold on the face is a pan.
+ *
+ * A pan or a zoom moves the card out from under an open menu, so both menus close when
+ * `viewEpoch` moves.
  */
-import { useEffect, type ReactNode } from "react";
+import { useEffect, useState } from "react";
 
 import type {
   OrgEmployeeItem,
   OrgEmployeeState,
 } from "@prismshadow/penguin-library-organization/types";
 import {
-  Dot,
-  Dropdown,
-  GlyphIcon,
-  ICONS,
-  ICON_SIZE,
-  Legend,
-  useRowContextMenu,
-  type ToneName,
-} from "@prismshadow/penguin-ui";
+  Button,
+  ContextMenu,
+  ContextMenuContent,
+  ContextMenuItem,
+  ContextMenuSeparator,
+  ContextMenuTrigger,
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+  StatusDot,
+} from "@prismshadow/penguin-kit";
+import { FolderIcon, MoreHorizontalIcon, type LucideIcon } from "lucide-react";
 
-import {
-  S,
-  formatMoney,
-  formatPercent,
-  toneDot,
-  toneInk,
-  type Tone,
-  type Currency,
-} from "@prismshadow/penguin-web/internal";
+import { S, formatMoney, formatPercent, type Currency } from "@prismshadow/penguin-web/internal";
 
 import { EmployeeAvatar } from "./employee-avatar";
 import { budgetTone } from "./finance-tree";
-import { INVALID_ICON } from "./shared";
+import { BUDGET_FILL, BUDGET_INK, Hint, InvalidIcon } from "./shared";
 import { CHART_NODE_H, CHART_NODE_W, workspaceTail } from "./org-chart-tree";
-import { employeeStateTone } from "./chart-view";
 
 /** The legend's order: the states a reader is most likely to be looking for first. */
 const LEGEND_STATES: readonly OrgEmployeeState[] = ["running", "idle", "paused"];
 
-/** The app's tones in the shared package's names: a busy dot takes the success fill. */
-const DOT_TONE: Record<Tone, ToneName> = {
-  busy: "success",
-  attention: "attention",
-  success: "success",
-  link: "info",
-  danger: "danger",
-  muted: "neutral",
-};
+/**
+ * An employee's state as the kit's run status: running is the kit's quiet pulsing dot, on desk
+ * the idle one, and a budget pause waits on a person (warning).
+ */
+const DOT_STATUS = {
+  running: "running",
+  idle: "idle",
+  paused: "warning",
+} as const satisfies Record<OrgEmployeeState, string>;
 
-/** A 6px state dot with its label beside it; the running dot pulses, reduced motion stills it. */
+/** A state dot with its label beside it. */
 export function ChartStateDot({ state }: { state: OrgEmployeeState }) {
   const label = S.company.employeeStates[state] ?? state;
   return (
     <span className="inline-flex shrink-0 items-center gap-1.5">
-      <Dot tone={DOT_TONE[employeeStateTone(state)]} pulse={state === "running"} />
+      <StatusDot aria-hidden status={DOT_STATUS[state]} />
       <span>{label}</span>
     </span>
   );
 }
 
+/** What the dots mean, beside the chart: one dot and its word per state. */
 export function ChartLegend() {
   return (
-    <Legend
-      label={S.company.chart.legend}
-      items={LEGEND_STATES.map((state) => ({
-        key: state,
-        label: S.company.employeeStates[state] ?? state,
-        // Running and on-desk share one tone (busy and success are one emerald); the running
-        // dot is told apart by its pulse.
-        mark: (
-          <Dot
-            tone={employeeStateTone(state) === "attention" ? "attention" : "success"}
-            pulse={state === "running"}
-          />
-        ),
-      }))}
-    />
+    <ul
+      aria-label={S.company.chart.legend}
+      className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground"
+    >
+      {LEGEND_STATES.map((state) => (
+        <li key={state}>
+          <ChartStateDot state={state} />
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/** One row of a card's personnel menu, drawn the same in the kebab's menu and the right-click one. */
+export type ChartMenuRow =
+  | {
+      kind: "item";
+      key: string;
+      icon: LucideIcon;
+      label: string;
+      onSelect: () => void;
+      destructive?: boolean;
+    }
+  | { kind: "separator"; key: string }
+  /** A line of text with no action (why the CEO has no "Leave"). */
+  | { kind: "note"; key: string; text: string };
+
+function MenuRows({ rows, context }: { rows: readonly ChartMenuRow[]; context: boolean }) {
+  const Item = context ? ContextMenuItem : DropdownMenuItem;
+  const Separator = context ? ContextMenuSeparator : DropdownMenuSeparator;
+  return (
+    <>
+      {rows.map((row) => {
+        if (row.kind === "separator") return <Separator key={row.key} />;
+        if (row.kind === "note") {
+          return (
+            <p key={row.key} className="max-w-56 px-2 py-1.5 text-xs text-muted-foreground">
+              {row.text}
+            </p>
+          );
+        }
+        const Icon = row.icon;
+        return (
+          <Item
+            key={row.key}
+            {...(row.destructive ? { variant: "destructive" as const } : {})}
+            onClick={row.onSelect}
+          >
+            <Icon />
+            <span>{row.label}</span>
+          </Item>
+        );
+      })}
+    </>
   );
 }
 
@@ -140,17 +172,15 @@ export function ChartCard({
    * container it sits in, or a resize of the window).
    */
   viewEpoch: number;
-  /**
-   * The personnel menu's rows, built against the panel's own close: a row runs after the
-   * panel has gone, and the menu is the only keyboard route to these actions.
-   */
-  menu: (close: () => void) => ReactNode;
+  /** The personnel menu's rows: the menu is the only keyboard route to these actions. */
+  menu: readonly ChartMenuRow[];
 }) {
-  const ctx = useRowContextMenu();
-  const { close } = ctx;
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [contextOpen, setContextOpen] = useState(false);
   useEffect(() => {
-    close();
-  }, [viewEpoch, close]);
+    setMenuOpen(false);
+    setContextOpen(false);
+  }, [viewEpoch]);
   const tone = budgetTone(employee.spend.ratio);
   const spent = formatMoney(employee.spend.cumulative, currency);
   const spend =
@@ -169,121 +199,99 @@ export function ChartCard({
   const flag = missing
     ? S.company.chart.agentMissing
     : (employee.invalid ?? (detached ? S.company.chart.detached : undefined));
+  const hint =
+    flag !== undefined ? `${employee.name} · ${flag}` : `${employee.name} · ${employee.title}`;
+  const menuLabel = `${employee.name} · ${S.company.chart.nodeMenu}`;
   return (
     <div
-      ref={ctx.rowRef}
-      // Secondary click and Shift+F10 open the card's menu (not the hook's press-and-hold —
-      // see the header). The native menu is suppressed inside that handler only, so the rest
-      // of the app keeps the browser's own.
-      onContextMenu={ctx.rowProps.onContextMenu}
-      onKeyDown={ctx.rowProps.onKeyDown}
       className="group absolute"
       style={{ left: x, top: y, width: CHART_NODE_W, height: CHART_NODE_H }}
     >
-      {/* The tooltip carries what the two truncating lines may have cut, and why a flagged card
-          is flagged — nothing else: the face has no click of its own, so it must not promise
-          one either. */}
-      <div
-        data-tooltip={
-          flag !== undefined ? `${employee.name} · ${flag}` : `${employee.name} · ${employee.title}`
-        }
-        data-tooltip-extra={flag !== undefined}
-        className={`absolute inset-0 flex flex-col rounded-lg border bg-white px-3 py-2.5 shadow-sm dark:bg-gray-900 ${
-          flagged ? "border-red-300 dark:border-red-800" : "border-gray-200 dark:border-gray-700"
-        }`}
-      >
-        <span className="flex items-center gap-2 pr-6">
-          <EmployeeAvatar id={employee.agentId} size={28} className="shrink-0 rounded-md" />
-          <span className="min-w-0 flex-1">
-            <span className="block truncate text-sm leading-4 font-semibold text-fg">
-              {employee.name}
-            </span>
-            <span className="block truncate text-xs leading-4 text-fg-muted">{employee.title}</span>
-          </span>
-        </span>
-        <span className="mt-2 flex items-center gap-1.5 text-xs leading-4 text-gray-600 dark:text-gray-300">
-          {/* No Agent, no run state: a dot would claim one. */}
-          {!missing && <ChartStateDot state={state} />}
-          <span
-            className={`flex min-w-0 flex-1 items-center gap-1 text-fg-subtle${missing ? "" : " font-mono"}`}
-            data-tooltip={flag ?? employee.resolvedWorkspace ?? employee.workspace}
-            data-tooltip-extra
-          >
-            {flag !== undefined ? (
-              <span className={toneInk.danger}>
-                <GlyphIcon d={INVALID_ICON} size={10} />
-              </span>
-            ) : (
-              <GlyphIcon d={ICONS.folder} size={10} />
-            )}
-            <span className="truncate">
-              {missing ? S.company.chart.agentMissing : workspaceTail(employee.workspace)}
-            </span>
-          </span>
-          <span
-            className={`shrink-0 tabular-nums ${
-              tone === "attention" || tone === "danger" ? `font-medium ${toneInk[tone]}` : ""
+      {/* Secondary click opens the card's menu at the pointer; the native menu is suppressed on
+          the card only, so the rest of the app keeps the browser's own. The hint carries what
+          the two truncating lines may have cut, and why a flagged card is flagged — nothing
+          else: the face has no click of its own, so it must not promise one either. */}
+      <ContextMenu open={contextOpen} onOpenChange={setContextOpen}>
+        <Hint label={hint}>
+          <ContextMenuTrigger
+            className={`absolute inset-0 flex flex-col rounded-xl bg-card px-3 py-2.5 text-card-foreground ring-1 ${
+              flagged ? "ring-destructive/50" : "ring-foreground/10"
             }`}
-            data-tooltip={spendTitle}
-            data-tooltip-extra
           >
-            {spend}
-          </span>
-        </span>
-        {/* The ratio bar: emerald under 80%, amber from 80%, red from 100%; an empty track without a budget. */}
-        <span
-          className="mt-1.5 block h-[3px] w-full overflow-hidden rounded-full bg-gray-100 dark:bg-gray-800"
-          aria-hidden
-        >
-          <span
-            className={`block h-full rounded-full ${toneDot[tone]}`}
-            style={{ width: `${fill}%` }}
-          />
-        </span>
-      </div>
-      {/* The personnel menu. Its own wrapper positions it — Dropdown's root is `relative` and
-          would otherwise sit in flow. The kebab is the Dropdown's own trigger rather than a
-          sibling of it, because the panel dismisses on any mousedown landing outside that
-          root: a trigger beside it would close the menu on press and reopen it on the click
-          that follows, instead of toggling. Placement comes from the gesture's anchor, not
-          from the wrapper — a secondary click hangs the same panel off the pointer. */}
-      <div className="absolute top-1.5 right-1.5">
-        <Dropdown
-          open={ctx.open}
-          setOpen={ctx.setOpen}
-          portal={{ direction: "down", align: "left" }}
-          anchorRect={ctx.anchor}
-          anchorOwner={ctx.anchorOwner}
-          returnFocus={ctx.returnFocus}
-          menuClass="w-48"
-          button={
-            <button
-              type="button"
-              data-tooltip={S.company.chart.nodeMenu}
-              aria-label={`${employee.name} · ${S.company.chart.nodeMenu}`}
-              aria-haspopup="menu"
-              aria-expanded={ctx.open}
-              onClick={(e) => {
-                if (ctx.open) {
-                  ctx.close();
-                  return;
-                }
-                const r = e.currentTarget.getBoundingClientRect();
-                ctx.openAt({ top: r.top, bottom: r.bottom, left: r.left, right: r.right });
-              }}
-              className={`flex h-6 w-6 items-center justify-center rounded-md text-gray-400 transition-[opacity,background-color,color] duration-150 group-hover:opacity-100 hover:bg-gray-100 hover:text-gray-700 focus-visible:opacity-100 dark:text-gray-500 dark:hover:bg-gray-800 dark:hover:text-gray-200 ${
-                ctx.open ? "opacity-100" : "opacity-70"
-              }`}
+            <span className="flex items-center gap-2 pe-6">
+              <EmployeeAvatar id={employee.agentId} size={28} className="shrink-0 rounded-md" />
+              <span className="min-w-0 flex-1">
+                <span className="block truncate text-sm leading-4 font-semibold">
+                  {employee.name}
+                </span>
+                <span className="block truncate text-xs leading-4 text-muted-foreground">
+                  {employee.title}
+                </span>
+              </span>
+            </span>
+            <span className="mt-2 flex items-center gap-1.5 text-xs leading-4 text-muted-foreground">
+              {/* No Agent, no run state: a dot would claim one. */}
+              {!missing && <ChartStateDot state={state} />}
+              <Hint label={flag ?? employee.resolvedWorkspace ?? employee.workspace}>
+                <span className={`flex min-w-0 flex-1 items-center gap-1${missing ? "" : " font-mono"}`}>
+                  {flag !== undefined ? (
+                    <InvalidIcon aria-hidden className="size-3 shrink-0 text-destructive" />
+                  ) : (
+                    <FolderIcon aria-hidden className="size-3 shrink-0" />
+                  )}
+                  <span className="truncate">
+                    {missing ? S.company.chart.agentMissing : workspaceTail(employee.workspace)}
+                  </span>
+                </span>
+              </Hint>
+              <Hint label={spendTitle}>
+                <span
+                  className={`shrink-0 tabular-nums ${
+                    tone === "attention" || tone === "danger"
+                      ? `font-medium ${BUDGET_INK[tone]}`
+                      : "text-foreground"
+                  }`}
+                >
+                  {spend}
+                </span>
+              </Hint>
+            </span>
+            {/* The ratio bar in the budget's tone; an empty track without a budget. */}
+            <span className="mt-1.5 block h-[3px] w-full overflow-hidden rounded-full bg-muted" aria-hidden>
+              <span
+                className={`block h-full rounded-full ${BUDGET_FILL[tone]}`}
+                style={{ width: `${fill}%` }}
+              />
+            </span>
+          </ContextMenuTrigger>
+        </Hint>
+        <ContextMenuContent className="w-52">
+          <MenuRows rows={menu} context />
+        </ContextMenuContent>
+      </ContextMenu>
+      {/* The personnel menu's own trigger: the pointer's discoverable route and the keyboard's. */}
+      <div className="absolute end-1.5 top-1.5">
+        <DropdownMenu open={menuOpen} onOpenChange={setMenuOpen}>
+          <Hint label={S.company.chart.nodeMenu}>
+            <DropdownMenuTrigger
+              render={
+                <Button
+                  variant="ghost"
+                  size="icon-xs"
+                  aria-label={menuLabel}
+                  className={`cursor-pointer text-muted-foreground group-hover:opacity-100 focus-visible:opacity-100 ${
+                    menuOpen ? "opacity-100" : "opacity-70"
+                  }`}
+                />
+              }
             >
-              <GlyphIcon d={ICONS.ellipsis} size={ICON_SIZE.groupHeaderAction} filled />
-            </button>
-          }
-        >
-          {menu(() => {
-            ctx.returnFocus()?.focus();
-            ctx.close();
-          })}
-        </Dropdown>
+              <MoreHorizontalIcon />
+            </DropdownMenuTrigger>
+          </Hint>
+          <DropdownMenuContent align="start" className="w-52">
+            <MenuRows rows={menu} context={false} />
+          </DropdownMenuContent>
+        </DropdownMenu>
       </div>
     </div>
   );

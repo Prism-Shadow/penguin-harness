@@ -41,16 +41,30 @@ import type {
 import {
   Badge,
   Button,
-  Chevron,
-  EmptyState,
-  GlyphIcon,
-  Heading,
-  ICON_GAP,
-  ICON_SIZE,
-  RuledSection,
+  Empty,
+  EmptyContent,
+  EmptyHeader,
+  EmptyTitle,
+  Section,
+  SectionAction,
+  SectionContent,
+  SectionHeader,
+  SectionTitle,
   Segmented,
-  Text,
-} from "@prismshadow/penguin-ui";
+  SegmentedItem,
+  Stat,
+  StatAction,
+  StatDescription,
+  StatLabel,
+  StatValue,
+} from "@prismshadow/penguin-kit";
+import {
+  CheckIcon,
+  ChevronDownIcon,
+  HashIcon,
+  SquareKanbanIcon,
+  type LucideIcon,
+} from "lucide-react";
 import {
   api,
   S,
@@ -58,15 +72,10 @@ import {
   formatMoney,
   formatRelativeShort,
   useDocumentTitle,
-  toneDot,
-  toneInk,
-  toneSurface,
   type Tone,
   useLocale,
   useLiveSessionStatuses,
   useTheme,
-  NAV_ICONS,
-  STAT_ICONS,
   orgChannelPath,
   orgKey,
   orgPagePath,
@@ -77,11 +86,12 @@ import {
 
 import { useCompany } from "./company-state";
 
-import { CHANNEL_ICON } from "./channel-sidebar";
 import { OrgEmptyLine, OrgPage, OrgPageSkeleton, useOrg } from "./org-layout";
 import {
   BudgetBar,
   ErrorLine,
+  Hint,
+  InfoHint,
   JumpButton,
   OrgStatusPill,
   PrincipalChip,
@@ -118,37 +128,100 @@ import {
 const TIMELINE_ROWS = 6;
 
 /** The mark that leads an inbox row: the channel hash for what was said, the board's glyph for a ticket. */
-const INBOX_ICON: Record<InboxCategory, string> = {
-  mention: CHANNEL_ICON,
-  blocked: NAV_ICONS.orgTickets,
-  done: NAV_ICONS.orgTickets,
+const INBOX_ICON: Record<InboxCategory, LucideIcon> = {
+  mention: HashIcon,
+  blocked: SquareKanbanIcon,
+  done: SquareKanbanIcon,
 };
+
+/**
+ * The app's tones as the kit's semantic fills and inks. Running is quiet (the muted ink, never a
+ * hue); colour marks what waits (warning), fails (destructive) or finishes (success).
+ */
+const TONE_DOT: Record<Tone, string> = {
+  busy: "bg-muted-foreground",
+  attention: "bg-warning",
+  success: "bg-success",
+  link: "bg-info",
+  danger: "bg-destructive",
+  muted: "bg-muted-foreground/40",
+};
+const TONE_INK: Record<Tone, string> = {
+  busy: "text-muted-foreground",
+  attention: "text-warning",
+  success: "text-success",
+  link: "text-info",
+  danger: "text-destructive",
+  muted: "text-muted-foreground",
+};
+
+/**
+ * A titled run of the page: the kit's Section, its title carrying the count and the "?", the
+ * controls at the rule's other end.
+ */
+function OrgSection({
+  title,
+  info,
+  count,
+  actions,
+  className,
+  children,
+}: {
+  title: string;
+  info?: string;
+  count?: number;
+  actions?: ReactNode;
+  className?: string;
+  children: ReactNode;
+}) {
+  return (
+    <Section {...(className !== undefined ? { className } : {})}>
+      {/* A flex row that wraps rather than the header's grid: a wide action (the inbox's filter)
+          drops under the title in a narrow column instead of squeezing it. */}
+      <SectionHeader className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+        <SectionTitle className="shrink-0 gap-1.5">
+          {title}
+          {count !== undefined && (
+            <span className="text-sm font-normal tabular-nums text-muted-foreground">{count}</span>
+          )}
+          {info !== undefined && <InfoHint label={title}>{info}</InfoHint>}
+        </SectionTitle>
+        {actions !== undefined && <SectionAction>{actions}</SectionAction>}
+      </SectionHeader>
+      <SectionContent>{children}</SectionContent>
+    </Section>
+  );
+}
 
 /**
  * A row of a section: full width, the content decides the rest. The row is inert — it carries
  * no click of its own and no hover wash that would imply one; where it leads somewhere, its
  * title is the only thing that goes there.
  */
-const rowClass = "flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm";
+const rowClass = "flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-start text-sm";
+
+/** A count under the board bar: a small text button that opens the board filtered to it. */
+const COUNT_BUTTON =
+  "inline-flex items-center gap-1 whitespace-nowrap rounded-sm px-1 text-xs outline-none hover:bg-accent hover:text-accent-foreground focus-visible:ring-2 focus-visible:ring-ring";
 
 /** A small tone-marked count: the dot, the label, the number. */
 function ToneCount({ tone, label, value }: { tone: Tone; label: string; value: number }) {
   return (
-    <span className={`inline-flex items-center ${ICON_GAP.tight}`}>
-      <span className={`block h-1.5 w-1.5 rounded-full ${toneDot[tone]}`} />
+    <span className="inline-flex items-center gap-1">
+      <span aria-hidden className={`block size-1.5 rounded-full ${TONE_DOT[tone]}`} />
       <span>{label}</span>
-      <span className="font-semibold tabular-nums text-gray-700 dark:text-gray-200">{value}</span>
+      <span className="font-semibold tabular-nums text-foreground">{value}</span>
     </span>
   );
 }
 
-/** The bar segments' fills: the ticket status badges' tones, with done as the heavier neutral its badge wears. */
+/** The bar segments' fills: the ticket status badges' meanings — quiet while open, the review that waits, done finished, rejected failed. */
 const BOARD_FILL: Record<OrgTicketStatus, string> = {
-  proposed: toneDot.muted,
-  in_progress: toneDot.busy,
-  review: toneDot.attention,
-  done: "bg-gray-500 dark:bg-gray-400",
-  rejected: toneDot.danger,
+  proposed: "bg-muted-foreground/40",
+  in_progress: "bg-muted-foreground",
+  review: "bg-warning",
+  done: "bg-success",
+  rejected: "bg-destructive",
 };
 
 /** The label of a timeline mark: the calendar's own outcome names, plus "upcoming". */
@@ -159,35 +232,11 @@ function markLabel(mark: TimelineMark): string {
 }
 
 /**
- * The label row of a summary block: its name, and the one button that opens the page the
- * block summarizes. Every KPI cell wears it, so the corner button sits in the same place in
- * all of them.
- */
-function SummaryLabel({
-  label,
-  jump,
-  onJump,
-}: {
-  label: string;
-  /** The corner button's name — where it goes, e.g. "Open the org chart". */
-  jump: string;
-  onJump: () => void;
-}) {
-  return (
-    <div className="flex items-start justify-between gap-2">
-      <Text variant="eyebrow" as="span" className="block">
-        {label}
-      </Text>
-      <JumpButton label={jump} onClick={onJump} />
-    </div>
-  );
-}
-
-/**
- * One cell of the KPI strip: its label with the corner button, the headline number, and the
- * detail line under it. The cell is a plain card rather than a link — several cells carry
- * their own controls in the detail, which a card-wide click would swallow, and a card that is
- * silently clickable never says where the click lands.
+ * One cell of the KPI strip: the kit's Stat — its label, the corner button that opens the page
+ * the cell summarizes (in the same place in every cell), the headline number, and the detail
+ * line under it. The cell is a plain reading rather than a link — several cells carry their own
+ * controls in the detail, which a cell-wide click would swallow, and a cell that is silently
+ * clickable never says where the click lands.
  */
 function KpiCell({
   label,
@@ -199,19 +248,25 @@ function KpiCell({
   label: string;
   value: ReactNode;
   detail: ReactNode;
+  /** The corner button's name — where it goes, e.g. "Open the org chart". */
   jump: string;
   onJump: () => void;
 }) {
   return (
-    <div className="flex min-h-28 flex-col justify-between bg-white px-4 py-3 dark:bg-gray-950">
+    <Stat className="flex min-h-28 flex-col justify-between bg-card px-4 py-3">
       <div>
-        <SummaryLabel label={label} jump={jump} onJump={onJump} />
-        <span className="mt-1 block text-2xl font-semibold leading-none tabular-nums">{value}</span>
+        <div className="flex items-start justify-between gap-2">
+          <StatLabel>{label}</StatLabel>
+          <StatAction>
+            <JumpButton label={jump} onClick={onJump} />
+          </StatAction>
+        </div>
+        <StatValue className="mt-1 tabular-nums">{value}</StatValue>
       </div>
-      <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-gray-500 dark:text-gray-400">
+      <StatDescription className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
         {detail}
-      </div>
-    </div>
+      </StatDescription>
+    </Stat>
   );
 }
 
@@ -245,28 +300,29 @@ function MissionFold({ mission }: { mission: string }) {
   const toggle = expanded ? S.company.overview.collapse : S.company.overview.expand;
   return (
     <div className="mt-3 max-w-3xl">
-      <Text variant="eyebrow">{S.company.overview.mission}</Text>
+      <p className="text-xs font-medium text-muted-foreground">{S.company.overview.mission}</p>
       <div className="mt-0.5 flex items-baseline gap-3">
         <p
           ref={textRef}
           id={bodyId}
-          className={`min-w-0 flex-1 text-sm text-gray-600 dark:text-gray-300 ${
+          className={`min-w-0 flex-1 text-sm text-muted-foreground ${
             expanded ? "whitespace-pre-line" : "line-clamp-1"
           }`}
         >
           {mission}
         </p>
         {overflows && (
-          <button
-            type="button"
+          <Button
+            variant="ghost"
+            size="xs"
             onClick={() => setExpanded((v) => !v)}
             aria-expanded={expanded}
             aria-controls={bodyId}
-            className={`inline-flex shrink-0 items-center ${ICON_GAP.tight} rounded text-xs text-gray-500 transition-colors duration-150 hover:text-gray-800 dark:text-gray-400 dark:hover:text-gray-200`}
+            className="shrink-0 text-muted-foreground"
           >
             {toggle}
-            <Chevron open={expanded} size={ICON_SIZE.chevronDense} />
-          </button>
+            <ChevronDownIcon className={`motion-chevron ${expanded ? "rotate-180" : ""}`} />
+          </Button>
         )}
       </div>
     </div>
@@ -281,7 +337,7 @@ function MissionFold({ mission }: { mission: string }) {
 function InboxDot({ row }: { row: InboxRow }) {
   return (
     <span className="flex shrink-0 items-center">
-      <span aria-hidden className={`block h-1.5 w-1.5 rounded-full ${toneDot[row.tone]}`} />
+      <span aria-hidden className={`block size-1.5 rounded-full ${TONE_DOT[row.tone]}`} />
     </span>
   );
 }
@@ -304,29 +360,29 @@ function StepCard({
 }) {
   return (
     <li
-      className={`flex flex-col gap-2 rounded-md border p-4 ${
-        current ? "border-gray-300 dark:border-gray-700" : "border-gray-200 dark:border-gray-800"
+      className={`flex flex-col gap-2 rounded-xl bg-card p-4 ring-1 ${
+        current ? "ring-foreground/20" : "ring-foreground/10"
       }`}
     >
-      <span className={`flex items-center ${ICON_GAP.menu}`}>
+      <span className="flex items-center gap-2">
         <span
-          className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-xs font-semibold ${
+          className={`flex size-6 shrink-0 items-center justify-center rounded-full text-xs font-semibold ${
             done
-              ? toneSurface.success
+              ? "bg-success/15 text-success"
               : current
-                ? "bg-gray-900 text-white dark:bg-gray-100 dark:text-gray-900"
-                : "bg-gray-100 text-gray-500 dark:bg-gray-800 dark:text-gray-400"
+                ? "bg-primary text-primary-foreground"
+                : "bg-muted text-muted-foreground"
           }`}
         >
-          {done ? <GlyphIcon d={STAT_ICONS.check} size={ICON_SIZE.inlineGlyph} /> : index}
+          {done ? <CheckIcon className="size-3.5" /> : index}
         </span>
         <span className="text-sm font-medium">{title}</span>
       </span>
-      <p className="flex-1 text-xs text-gray-500 dark:text-gray-400">{body}</p>
+      <p className="flex-1 text-xs text-muted-foreground">{body}</p>
       {/* The action keeps the row's end, and drops below the done mark when both do not fit. */}
       <span className="flex flex-wrap items-center gap-2">
         {done && (
-          <span className={`text-xs ${toneInk.success}`}>{S.company.overview.stepDone}</span>
+          <span className="text-xs text-success">{S.company.overview.stepDone}</span>
         )}
         <span className="ml-auto">{action}</span>
       </span>
@@ -425,10 +481,16 @@ export function OverviewPage() {
     return (
       <OrgPage title={title} info={info}>
         {error !== null ? (
-          <EmptyState
-            title={error}
-            action={<Button onClick={() => void load()}>{S.common.retry}</Button>}
-          />
+          <Empty>
+            <EmptyHeader>
+              <EmptyTitle>{error}</EmptyTitle>
+            </EmptyHeader>
+            <EmptyContent>
+              <Button variant="outline" onClick={() => void load()}>
+                {S.common.retry}
+              </Button>
+            </EmptyContent>
+          </Empty>
         ) : (
           <OrgPageSkeleton />
         )}
@@ -464,21 +526,22 @@ export function OverviewPage() {
   const visibleInbox = inbox.filter((row) => inboxMatches(row, inboxFilter));
   const ceoName = names.get(chart.ceoAgentId) ?? chart.ceoAgentId;
 
-  const deskButton = (variant: "primary" | "secondary", size: "sm" | "md") => (
-    <Button
-      size={size}
-      variant={variant}
-      disabled={openingDesk}
-      onClick={() => void openCeoDesk()}
-      title={`${ceoName} · ${S.company.openDesk}`}
-    >
-      {openingDesk ? S.company.openingDesk : S.company.overview.openCeoDesk}
-    </Button>
+  const deskButton = (variant: "default" | "outline") => (
+    <Hint label={`${ceoName} · ${S.company.openDesk}`}>
+      <Button
+        size="sm"
+        variant={variant}
+        disabled={openingDesk}
+        onClick={() => void openCeoDesk()}
+      >
+        {openingDesk ? S.company.openingDesk : S.company.overview.openCeoDesk}
+      </Button>
+    </Hint>
   );
 
   const stepAction = (step: FirstStep, current: boolean) => {
-    const variant = current ? "primary" : "secondary";
-    if (step === "ceo") return deskButton(variant, "sm");
+    const variant = current ? "default" : "outline";
+    if (step === "ceo") return deskButton(variant);
     if (step === "hire") {
       return (
         <Button size="sm" variant={variant} onClick={() => page("chart")}>
@@ -514,7 +577,7 @@ export function OverviewPage() {
     <OrgPage
       title={title}
       info={info}
-      {...(steps.fresh ? {} : { actions: deskButton("secondary", "sm") })}
+      {...(steps.fresh ? {} : { actions: deskButton("outline") })}
     >
       {error !== null && (
         <ErrorLine
@@ -527,15 +590,15 @@ export function OverviewPage() {
 
       {/* Hero: name and state, the metadata line, and the mission folded to one line. The
           period's spend is not repeated here — it is the last cell of the KPI strip. */}
-      <header className="min-w-0 border-b border-gray-200 pb-5 dark:border-gray-800">
+      <header className="min-w-0 border-b border-border pb-5">
         <div className="flex flex-wrap items-center gap-2">
           {/* The organization's name on the h1 rung, one outline level under the page title. */}
-          <Heading level={1} as="h2">
+          <h2 className="min-w-0 text-3xl font-semibold tracking-tight wrap-break-word">
             {detail.name}
-          </Heading>
+          </h2>
           <OrgStatusPill org={detail} />
         </div>
-        <p className="mt-1.5 text-xs text-gray-500 dark:text-gray-400">
+        <p className="mt-1.5 text-xs text-muted-foreground">
           {S.company.overview.createdBy(detail.createdBy)} ·{" "}
           {S.company.overview.employeesCount(counts.total)} ·{" "}
           {S.company.overview.period(detail.spend.period)}
@@ -548,7 +611,7 @@ export function OverviewPage() {
           buttons at the reader's text size (the sidebar and the text size both take from it,
           so the viewport cannot say); two by two otherwise. */}
       <div className="@container mt-5">
-        <div className="grid grid-cols-2 gap-px overflow-hidden rounded-md border border-gray-200 bg-gray-200 @xl:grid-cols-4 dark:border-gray-800 dark:bg-gray-800">
+        <div className="grid grid-cols-2 gap-px overflow-hidden rounded-xl bg-border ring-1 ring-foreground/10 @xl:grid-cols-4">
           <KpiCell
             label={S.company.overview.employees}
             value={counts.total}
@@ -574,19 +637,22 @@ export function OverviewPage() {
             detail={
               <span className="block w-full">
                 <span
-                  className="flex h-1.5 w-full overflow-hidden rounded-full bg-gray-100 dark:bg-gray-800"
+                  className="flex h-1.5 w-full overflow-hidden rounded-full bg-muted"
                   role="img"
                   aria-label={`${S.company.overview.openTickets} ${board.open} · ${S.company.overview.boardTotal(board.total)}`}
                 >
                   {board.segments
                     .filter((seg) => seg.count > 0)
                     .map((seg) => (
-                      <span
+                      <Hint
                         key={seg.status}
-                        data-tooltip={`${S.company.tickets.columns[seg.status] ?? seg.status} ${seg.count}`}
-                        className={`block h-full ${BOARD_FILL[seg.status]}`}
-                        style={{ width: `${seg.share * 100}%` }}
-                      />
+                        label={`${S.company.tickets.columns[seg.status] ?? seg.status} ${seg.count}`}
+                      >
+                        <span
+                          className={`block h-full ${BOARD_FILL[seg.status]}`}
+                          style={{ width: `${seg.share * 100}%` }}
+                        />
+                      </Hint>
                     ))}
                 </span>
                 {/* The counts under the bar are the controls, not the bar and not the cell: each
@@ -594,46 +660,48 @@ export function OverviewPage() {
                   tooltip says so rather than leaving the reader to guess. */}
                 <span className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1">
                   {board.segments.map((seg) => (
-                    <button
+                    <Hint
                       key={seg.status}
-                      type="button"
-                      data-tooltip={S.company.overview.openColumn(
+                      label={S.company.overview.openColumn(
                         S.company.tickets.columns[seg.status] ?? seg.status,
                       )}
-                      data-tooltip-extra
-                      onClick={() => page("tickets", `?column=${seg.status}`)}
-                      className={`inline-flex items-center ${ICON_GAP.tight} whitespace-nowrap rounded px-1 text-xs transition-colors duration-150 hover:bg-gray-100 dark:hover:bg-gray-800`}
                     >
-                      <span
-                        className={`block h-1.5 w-1.5 rounded-full ${BOARD_FILL[seg.status]}`}
-                        aria-hidden
-                      />
-                      {S.company.tickets.columns[seg.status] ?? seg.status}
-                      <span className="font-semibold tabular-nums text-gray-700 dark:text-gray-200">
-                        {seg.count}
-                      </span>
-                    </button>
+                      <button
+                        type="button"
+                        onClick={() => page("tickets", `?column=${seg.status}`)}
+                        className={COUNT_BUTTON}
+                      >
+                        <span
+                          className={`block size-1.5 rounded-full ${BOARD_FILL[seg.status]}`}
+                          aria-hidden
+                        />
+                        {S.company.tickets.columns[seg.status] ?? seg.status}
+                        <span className="font-semibold tabular-nums text-foreground">
+                          {seg.count}
+                        </span>
+                      </button>
+                    </Hint>
                   ))}
                   {/* The blocked count is one more label in this row, not a pill: it is read
                     beside the five column counts and has to weigh the same as they do. */}
-                  <button
-                    type="button"
-                    data-tooltip={S.company.overview.openColumn(S.company.overview.blocked)}
-                    data-tooltip-extra
-                    onClick={() => page("tickets", "?blocked=1")}
-                    className={`inline-flex items-center ${ICON_GAP.tight} whitespace-nowrap rounded px-1 text-xs transition-colors duration-150 hover:bg-gray-100 dark:hover:bg-gray-800`}
-                  >
-                    <span
-                      className={`block h-1.5 w-1.5 rounded-full ${
-                        detail.blockedTickets > 0 ? toneDot.attention : toneDot.muted
-                      }`}
-                      aria-hidden
-                    />
-                    {S.company.overview.blocked}
-                    <span className="font-semibold tabular-nums text-gray-700 dark:text-gray-200">
-                      {detail.blockedTickets}
-                    </span>
-                  </button>
+                  <Hint label={S.company.overview.openColumn(S.company.overview.blocked)}>
+                    <button
+                      type="button"
+                      onClick={() => page("tickets", "?blocked=1")}
+                      className={COUNT_BUTTON}
+                    >
+                      <span
+                        className={`block size-1.5 rounded-full ${
+                          detail.blockedTickets > 0 ? TONE_DOT.attention : TONE_DOT.muted
+                        }`}
+                        aria-hidden
+                      />
+                      {S.company.overview.blocked}
+                      <span className="font-semibold tabular-nums text-foreground">
+                        {detail.blockedTickets}
+                      </span>
+                    </button>
+                  </Hint>
                 </span>
               </span>
             }
@@ -676,7 +744,7 @@ export function OverviewPage() {
           <KpiCell
             label={S.company.overview.spend}
             value={
-              <span className={`flex items-center ${ICON_GAP.card}`}>
+              <span className="flex min-w-0 items-center gap-3">
                 {/* Small: the cell is a quarter of the strip, and the ring is the picture of a
                   number already spelled out beside it. */}
                 <SpendRing
@@ -708,7 +776,7 @@ export function OverviewPage() {
       </div>
 
       {steps.fresh ? (
-        <RuledSection
+        <OrgSection
           title={S.company.overview.firstStepsTitle}
           info={S.company.overview.firstStepsInfo}
           className="mt-8"
@@ -727,39 +795,40 @@ export function OverviewPage() {
               />
             ))}
           </ol>
-        </RuledSection>
+        </OrgSection>
       ) : (
         <>
           {/* The inbox: everything that needs the reader, newest first. */}
-          <RuledSection
+          <OrgSection
             title={S.company.overview.inbox}
             info={S.company.overview.inboxInfo}
             count={inbox.length}
             className="mt-8"
             actions={
-              <div role="group" aria-label={S.company.overview.inbox}>
-                <Segmented
-                  cols={4}
-                  value={inboxFilter}
-                  onChange={setInboxFilter}
-                  options={INBOX_FILTERS.map((f) => ({
-                    value: f,
-                    label: `${S.company.overview.inboxFilters[f]} ${inboxTotals[f]}`,
-                  }))}
-                />
-              </div>
+              <Segmented
+                size="sm"
+                aria-label={S.company.overview.inbox}
+                value={inboxFilter}
+                onValueChange={(v) => setInboxFilter(v as InboxFilter)}
+              >
+                {INBOX_FILTERS.map((f) => (
+                  <SegmentedItem key={f} value={f}>
+                    {`${S.company.overview.inboxFilters[f]} ${inboxTotals[f]}`}
+                  </SegmentedItem>
+                ))}
+              </Segmented>
             }
           >
             {visibleInbox.length === 0 ? (
               <OrgEmptyLine>{S.company.overview.inboxEmpty}</OrgEmptyLine>
             ) : (
               <ul className="space-y-1">
-                {visibleInbox.map((row) => (
+                {visibleInbox.map((row) => {
+                  const Icon = INBOX_ICON[row.category];
+                  return (
                   <li key={row.key} className={rowClass}>
-                    <span
-                      className={`flex w-20 shrink-0 items-center ${ICON_GAP.tight} text-xs text-gray-500 dark:text-gray-400`}
-                    >
-                      <GlyphIcon d={INBOX_ICON[row.category]} size={ICON_SIZE.rowLead} />
+                    <span className="flex w-20 shrink-0 items-center gap-1 text-xs text-muted-foreground">
+                      <Icon aria-hidden className="size-3.5 shrink-0" />
                       <span className="truncate">
                         {S.company.overview.inboxCategories[row.category]}
                       </span>
@@ -773,42 +842,46 @@ export function OverviewPage() {
                       {row.title}
                     </TitleButton>
                     {row.detail !== undefined && (
-                      <span className="hidden max-w-40 shrink-0 truncate text-xs text-gray-500 sm:inline dark:text-gray-400">
+                      <span className="hidden max-w-40 shrink-0 truncate text-xs text-muted-foreground sm:inline">
                         {row.detail}
                       </span>
                     )}
-                    <span
-                      className="w-20 shrink-0 text-right text-xs tabular-nums text-gray-400 dark:text-gray-500"
-                      {...(row.time !== null
-                        ? { "data-tooltip": formatDateTime(row.time), "data-tooltip-extra": true }
-                        : {})}
-                    >
-                      {row.time === null ? "—" : formatRelativeShort(row.time, locale)}
-                    </span>
+                    {row.time === null ? (
+                      <span className="w-20 shrink-0 text-right text-xs tabular-nums text-muted-foreground">
+                        —
+                      </span>
+                    ) : (
+                      <Hint label={formatDateTime(row.time)}>
+                        <span className="w-20 shrink-0 text-right text-xs tabular-nums text-muted-foreground">
+                          {formatRelativeShort(row.time, locale)}
+                        </span>
+                      </Hint>
+                    )}
                   </li>
-                ))}
+                  );
+                })}
               </ul>
             )}
-          </RuledSection>
+          </OrgSection>
 
           {/* Today's timeline: a dot per instance on a rule, in the tone of its outcome. */}
           {/* No jump of its own: the KPI cell above carries the one button to the calendar,
               and every row's title opens it too. */}
-          <RuledSection title={S.company.overview.today} count={today.total} className="mt-8">
+          <OrgSection title={S.company.overview.today} count={today.total} className="mt-8">
             {today.entries.length === 0 ? (
               <OrgEmptyLine>{S.company.overview.todayEmpty}</OrgEmptyLine>
             ) : (
-              <ol className="ml-1.5 border-l border-gray-200 dark:border-gray-800">
+              <ol className="ms-1.5 border-s border-border">
                 {today.entries.slice(0, TIMELINE_ROWS).map((entry) => {
                   const tone = TIMELINE_TONE[entry.mark];
                   return (
-                    <li key={entry.key} className="relative pl-4">
+                    <li key={entry.key} className="relative ps-4">
                       <span
                         aria-hidden
-                        className={`absolute -left-1 top-3 block h-1.5 w-1.5 rounded-full ${toneDot[tone]}`}
+                        className={`absolute -start-1 top-3 block size-1.5 rounded-full ${TONE_DOT[tone]}`}
                       />
                       <div className={`${rowClass} px-1.5`}>
-                        <span className="w-11 shrink-0 font-mono text-xs tabular-nums text-gray-500 dark:text-gray-400">
+                        <span className="w-11 shrink-0 font-mono text-xs tabular-nums text-muted-foreground">
                           {entry.at === null ? "—" : timeLabel(entry.at)}
                         </span>
                         <TitleButton
@@ -818,10 +891,10 @@ export function OverviewPage() {
                         >
                           {entry.title}
                         </TitleButton>
-                        <span className="hidden shrink-0 text-xs text-gray-500 sm:inline-flex dark:text-gray-400">
+                        <span className="hidden shrink-0 text-xs text-muted-foreground sm:inline-flex">
                           <PrincipalChip principal={agentPrincipal(entry.agentId)} names={names} />
                         </span>
-                        <span className={`shrink-0 text-xs ${toneInk[tone]}`}>
+                        <span className={`shrink-0 text-xs ${TONE_INK[tone]}`}>
                           {markLabel(entry.mark)}
                         </span>
                       </div>
@@ -829,16 +902,16 @@ export function OverviewPage() {
                   );
                 })}
                 {today.entries.length > TIMELINE_ROWS && (
-                  <li className="pl-4 pt-1 text-xs text-gray-400 dark:text-gray-500">
+                  <li className="ps-4 pt-1 text-xs text-muted-foreground">
                     {S.company.overview.timelineMore(today.entries.length - TIMELINE_ROWS)}
                   </li>
                 )}
               </ol>
             )}
-          </RuledSection>
+          </OrgSection>
 
           {/* Budget alerts: who, warned or paused, when. */}
-          <RuledSection
+          <OrgSection
             title={S.company.overview.alerts}
             count={detail.alerts.length}
             className="mt-8"
@@ -853,18 +926,18 @@ export function OverviewPage() {
                       <PrincipalChip principal={agentPrincipal(a.agentId)} names={names} />
                     </TitleButton>
                     {a.pausedAt !== undefined ? (
-                      <Badge tone="danger">{S.company.finance.paused}</Badge>
+                      <Badge variant="destructive">{S.company.finance.paused}</Badge>
                     ) : (
-                      <Badge tone="attention">{S.company.finance.warned}</Badge>
+                      <Badge variant="warning">{S.company.finance.warned}</Badge>
                     )}
-                    <span className="shrink-0 text-xs text-gray-500 dark:text-gray-400">
+                    <span className="shrink-0 text-xs text-muted-foreground">
                       {formatRelativeShort(a.pausedAt ?? a.warnedAt ?? "", locale)}
                     </span>
                   </li>
                 ))}
               </ul>
             )}
-          </RuledSection>
+          </OrgSection>
         </>
       )}
     </OrgPage>

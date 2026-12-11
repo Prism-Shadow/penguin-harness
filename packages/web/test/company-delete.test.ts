@@ -54,7 +54,16 @@ import {
   topDialog,
 } from "./helpers/agent-app";
 import type { FakeOrganization } from "./helpers/agent-app";
-import { button, click, field, pressEscape, type, unmountAll, waitFor } from "./helpers/dom";
+import {
+  button,
+  click,
+  field,
+  menuItem,
+  pressEscape,
+  type,
+  unmountAll,
+  waitFor,
+} from "./helpers/dom";
 
 const ACME: FakeOrganization = {
   orgId: "acme",
@@ -432,7 +441,12 @@ describe("hiring, leaving and creating beside the Agents page", () => {
     await mountAgentApp(h(HireBeside), { route: "/list", at: "/list" });
     await waitFor(() => cardOf("acme_ceo") !== undefined);
     // The new-Agent half, which the dialog may already be on.
-    await click(button(en.company.chart.hireNew));
+    // The source is the kit's Segmented: each option a radio.
+    await click(
+      [...document.querySelectorAll('[role="radio"]')].find(
+        (r) => r.textContent?.trim() === en.company.chart.hireNew,
+      )!,
+    );
     await type(field(en.company.chart.agentId), "writer");
     await type(field(en.company.chart.employeeTitle), "Docs engineer");
     await click(buttonIn(topDialog(), en.company.chart.hire));
@@ -451,7 +465,7 @@ describe("hiring, leaving and creating beside the Agents page", () => {
     expect(deleteButtonOf("acme_dev").disabled).toBe(true);
     await waitFor(() => hasMenuOf("acme_dev"));
     await click(button(`acme_dev · ${en.company.chart.nodeMenu}`));
-    await click(button(en.company.chart.leave));
+    await click(menuItem(en.company.chart.leave));
     await click(buttonIn(topDialog(), en.company.chart.leave));
 
     await waitFor(() => !deleteButtonOf("acme_dev").disabled);
