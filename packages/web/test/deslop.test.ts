@@ -68,7 +68,6 @@ const ALLOWLIST: DeslopAllowlist = {
   "components/account/app-info-dialog.tsx": { 24: [1, "W10"] },
   "library/agent/src/web/agents/agent-settings-page.tsx": { 24: [3, "W10"] },
   "plugins/browser-automation/src/web/strings.ts": { 24: [6, "W10"] },
-  "library/session/src/web/chat/archived-session-stub.tsx": { 24: [1, "W10"] },
   "library/organization/src/web/company/channel-view.tsx": { 24: [1, "W10"] },
   "library/organization/src/web/company/employee-dialogs.tsx": { 24: [1, "W10"] },
   "library/organization/src/web/company/finance-page.tsx": { 24: [1, "W10"] },

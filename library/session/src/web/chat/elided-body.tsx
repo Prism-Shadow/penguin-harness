@@ -17,19 +17,19 @@
  * panel's stream, which renders the same rows, unfolds them the same way.
  */
 import { createContext, useContext, useEffect, useState } from "react";
-import {
-  MessageBubble,
-  ReportIssueAction,
-  TextAction,
-  TransferProgress,
-  reportFor,
-  useDisclosureRequested,
-  useElapsedPast,
-} from "@prismshadow/penguin-ui";
+import { reportFor } from "@prismshadow/penguin-ui";
 import { S, elidedRecordsOf, transferAmount } from "@prismshadow/penguin-web/internal";
 import type { ThinkingItem, ToolCallItem } from "@prismshadow/penguin-web/internal";
 
 import type { ElidedBodies } from "./use-session-stream";
+import {
+  LineAction,
+  NoticeLine,
+  ReportAction,
+  TransferLine,
+  useDisclosureRequested,
+  useElapsedPast,
+} from "./body/transcript-parts";
 
 /** How long a fetch may take before its progress shows. */
 const QUIET_MS = 1_000;
@@ -56,25 +56,25 @@ export function ElidedBodyNote({ item }: { item: ToolCallItem | ThinkingItem }) 
       what: "the full content of a folded value could not be loaded",
     });
     return (
-      <MessageBubble
-        variant="notice"
+      <NoticeLine
+        className="my-0"
         actions={
           <>
-            <TextAction onClick={() => bodies?.load(item)}>{S.common.retry}</TextAction>
-            {report !== null && <ReportIssueAction report={report} />}
+            <LineAction onClick={() => bodies?.load(item)}>{S.common.retry}</LineAction>
+            {report !== null && <ReportAction report={report} />}
           </>
         }
       >
         {words.bodyFailed(load.error)}
-      </MessageBubble>
+      </NoticeLine>
     );
   }
   if (load === undefined && !requested && bodies) {
-    return <TextAction onClick={() => bodies.load(item)}>{words.bodyLoad}</TextAction>;
+    return <LineAction onClick={() => bodies.load(item)}>{words.bodyLoad}</LineAction>;
   }
   if (load === undefined || !past) return null;
   return (
-    <TransferProgress
+    <TransferLine
       label={words.body}
       amount={transferAmount(load.doneBytes, load.totalBytes)}
       {...(load.totalBytes > 0 ? { value: load.doneBytes, max: load.totalBytes } : {})}

@@ -214,9 +214,8 @@ function switchRows(items: ChatItem[]): { row: CompactionItem; divider: ChatItem
 
 /** The degraded mark's accessible name, one entry per line (its tooltip says the same); null without one. */
 function markLines(html: string): string[] | null {
-  const found = /role="img" aria-label="([^"]*)" data-tooltip="([^"]*)"/.exec(html);
+  const found = /role="img" aria-label="([^"]*)"/.exec(html);
   if (found === null) return null;
-  expect(found[2]).toBe(found[1]);
   return text(found[1]!).split("\n");
 }
 

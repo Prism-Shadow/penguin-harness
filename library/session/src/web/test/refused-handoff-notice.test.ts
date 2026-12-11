@@ -25,7 +25,8 @@ const WORDS =
 /** The notice's two lines as the reader sees them, and its Details press. */
 async function noticeOf(message: string | undefined, onDetails?: () => void) {
   const { container } = await mount(h(RefusedHandoffNotice, { message, onDetails }));
-  const [first, second] = [...container.querySelectorAll("p")];
+  const first = container.querySelector<HTMLElement>('[data-slot="refusal"]');
+  const second = container.querySelector<HTMLElement>('[data-slot="advice"]');
   const details = container.querySelector<HTMLButtonElement>("[data-failure-details]");
   /** The first line without its presses: what it says. */
   const said = [...first!.childNodes]

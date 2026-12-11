@@ -17,17 +17,12 @@ import {
   type RefObject,
 } from "react";
 
+// p4: kit gap — A2UI's actions reach the reply's A2UI blocks through the UI package's prose
+// pipeline, which the reply still renders with (see message-item.tsx).
 import { A2uiActionsProvider } from "@prismshadow/penguin-ui/a2ui";
-import {
-  EmptyState,
-  GlyphIcon,
-  ICONS,
-  MessageBubble,
-  ReportIssueAction,
-  TextAction,
-  exceptionReport,
-  isReportable,
-} from "@prismshadow/penguin-ui";
+import { Button, Marker, MarkerContent, Tooltip, TooltipContent, TooltipTrigger } from "@prismshadow/penguin-kit";
+import { ArrowDownIcon, MessageSquareDashedIcon } from "lucide-react";
+import { exceptionReport, isReportable } from "@prismshadow/penguin-ui";
 import { useNavigate } from "react-router";
 import {
   FIND_LOAD_OLDER_EVENT,
@@ -37,6 +32,7 @@ import {
   useRegionRevealed,
 } from "@prismshadow/penguin-web/internal";
 import { WorkspaceLinksProvider } from "@prismshadow/penguin-web/internal-hub";
+import { LineAction, NoticeLine, PaneState, ReportAction } from "./body/transcript-parts";
 import type {
   ChatItem,
   ComposerReference,
@@ -672,7 +668,7 @@ export function MessageStream({
           syncJump();
         }}
         onTouchEnd={() => follow.touchEnd()}
-        className="anim-fade h-full overflow-y-auto px-4 py-4 md:px-6"
+        className="h-full overflow-y-auto px-4 py-4 md:px-6"
       >
         <div className="mx-auto max-w-3xl">
           {/* Top-of-history affordance: spinner while the previous window loads, a notice with
@@ -694,13 +690,12 @@ export function MessageStream({
                 // A notice line like the transcript's others, the error in it and Retry after it
                 // — not a red sentence that is itself the button. A press that starts no load
                 // (the stream is rebuilding after a reconnect) leaves Retry pressable.
-                <MessageBubble
-                  variant="notice"
+                <NoticeLine
                   actions={
                     <>
-                      <TextAction onClick={older.onLoad}>{S.common.retry}</TextAction>
+                      <LineAction onClick={older.onLoad}>{S.common.retry}</LineAction>
                       {isReportable(older.errorCause) && (
-                        <ReportIssueAction
+                        <ReportAction
                           report={() =>
                             exceptionReport(older.errorCause, {
                               what: "earlier messages of the conversation could not be loaded",
@@ -712,16 +707,16 @@ export function MessageStream({
                   }
                 >
                   {S.chat.loadEarlierFailed(older.error)}
-                </MessageBubble>
+                </NoticeLine>
               ) : !older.hasMore && older.prependedCount > 0 && older.beyondTail !== false ? (
-                <span className="py-1 text-xs text-gray-400 dark:text-gray-500">
-                  {S.chat.historyBeginning}
-                </span>
+                <Marker variant="separator" className="w-full py-1 text-xs">
+                  <MarkerContent>{S.chat.historyBeginning}</MarkerContent>
+                </Marker>
               ) : null}
             </div>
           )}
           {items.length === 0 ? (
-            <EmptyState title={S.chat.emptyStream} />
+            <PaneState icon={<MessageSquareDashedIcon />} title={S.chat.emptyStream} />
           ) : (
             // Links in replies, reasoning and compaction summaries name files of this Session's
             // Workspace: they open in its Files panel rather than a new tab (see workspace-links.tsx).
@@ -745,15 +740,26 @@ export function MessageStream({
           just above the composer; clicking returns to the bottom and re-enters follow, so the
           view keeps tracking the live stream. */}
       {showJump && (
-        <button
-          type="button"
-          aria-label={S.chat.jumpToLatest}
-          data-tooltip={S.chat.jumpToLatest}
-          onClick={jumpToLatest}
-          className="anim-pop absolute bottom-3 left-1/2 z-raised -translate-x-1/2 rounded-full border border-gray-300 bg-white p-1.5 text-gray-500 shadow-sm transition-colors duration-150 hover:bg-gray-50 hover:text-gray-900 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-400 dark:hover:bg-gray-800 dark:hover:text-gray-100"
-        >
-          <GlyphIcon d={ICONS.arrowDown} size={16} />
-        </button>
+        <Tooltip>
+          <TooltipTrigger
+            render={
+              // The kit's scroll-to-end press (MessageScrollerButton's look: secondary, icon-sm,
+              // centred at the foot); this stream keeps its own follow rules, so it is not that part.
+              <Button
+                type="button"
+                variant="secondary"
+                size="icon-sm"
+                aria-label={S.chat.jumpToLatest}
+                onClick={jumpToLatest}
+                // kit-native: floats over the transcript's pinned group lines
+                className="absolute inset-s-1/2 bottom-4 z-20 -translate-x-1/2 border-border bg-background hover:bg-muted rtl:translate-x-1/2"
+              />
+            }
+          >
+            <ArrowDownIcon />
+          </TooltipTrigger>
+          <TooltipContent>{S.chat.jumpToLatest}</TooltipContent>
+        </Tooltip>
       )}
     </div>
   );

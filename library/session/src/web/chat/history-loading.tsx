@@ -28,17 +28,8 @@
  */
 import { useState } from "react";
 import type { HistoryProgress } from "@prismshadow/penguin-server/api";
-import {
-  GlyphIcon,
-  ICONS,
-  ICON_SIZE,
-  RetryStatus,
-  Skeleton,
-  Spinner,
-  TransferProgress,
-  useCountdown,
-  useElapsedPast,
-} from "@prismshadow/penguin-ui";
+import { Skeleton, Spinner } from "@prismshadow/penguin-kit";
+import { HourglassIcon } from "lucide-react";
 import { HistoryMachineRetry } from "./history-machine-retry";
 import {
   S,
@@ -48,6 +39,12 @@ import {
 } from "@prismshadow/penguin-web/internal";
 
 import { machineAway } from "./machine-away";
+import {
+  RetryRow,
+  TransferLine,
+  useCountdown,
+  useElapsedPast,
+} from "./body/transcript-parts";
 
 /** How long a read may take before its progress replaces the skeleton. */
 const SKELETON_MS = 1_000;
@@ -134,7 +131,7 @@ function LinkRetry({
   const words = S.chat.historyTransfer;
   const said = waitingWords(waiting, alias);
   return (
-    <RetryStatus
+    <RetryRow
       phase="waiting"
       label={said.now}
       {...(said.inSeconds !== undefined
@@ -185,7 +182,7 @@ export function HistoryLoading({
   return (
     <div className="flex h-full items-center justify-center overflow-y-auto px-4 py-10">
       <div className="flex w-full max-w-md flex-col items-center gap-3 text-center">
-        <TransferProgress
+        <TransferLine
           size="sm"
           label={S.chat.historyTransfer.window(alias)}
           amount={transferAmount(progress?.doneBytes ?? 0, total)}
@@ -211,9 +208,7 @@ export function HistoryLoading({
 }
 
 /** The waiting mark in the transfer line's slot: the retry row's own hourglass, in its tone. */
-const WAITING_MARK = (
-  <GlyphIcon d={ICONS.hourglass} size={ICON_SIZE.inlineGlyph} className="text-tone-attention-fg" />
-);
+const WAITING_MARK = <HourglassIcon aria-hidden className="text-warning" />;
 
 /**
  * The older-history row while a read runs behind the transcript, or null when none does: an
@@ -242,8 +237,8 @@ export function HistoryTransferLine({
   const words = S.chat.historyTransfer;
   if (loading && older === null) {
     return (
-      <span className="flex items-center gap-2 py-1 text-xs text-gray-400 dark:text-gray-500">
-        <Spinner size="sm" label={S.common.loading} />
+      <span className="flex items-center gap-2 py-1 text-xs text-muted-foreground">
+        <Spinner aria-label={S.common.loading} />
         {S.chat.loadingEarlier}
       </span>
     );
@@ -261,7 +256,7 @@ export function HistoryTransferLine({
           ? words.heavy
           : words.fill;
   return (
-    <TransferProgress
+    <TransferLine
       mark={waiting !== null ? WAITING_MARK : null}
       label={label}
       amount={transferAmount(reading.doneBytes, reading.totalBytes)}
@@ -289,7 +284,7 @@ export function HistoryFileLoading({
   const total = progress?.totalBytes ?? 0;
   return (
     <div className="flex flex-col gap-2 py-6">
-      <TransferProgress
+      <TransferLine
         label={S.chat.historyTransfer.trace(alias)}
         amount={transferAmount(progress?.doneBytes ?? 0, total)}
         {...(total > 0 ? { value: progress?.doneBytes ?? 0, max: total } : {})}

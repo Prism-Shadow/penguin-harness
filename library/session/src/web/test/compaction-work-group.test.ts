@@ -138,18 +138,25 @@ const transcript = (items: ChatItem[], running = false) =>
 
 /** Every work group in the transcript, in order: its card, its head, its title and its count. */
 function groups() {
-  return Array.from(document.querySelectorAll<HTMLElement>("[data-slot='head']"))
-    .filter((head) => head.parentElement?.classList.contains("ui-frame"))
-    .filter((head) => !head.parentElement!.parentElement?.closest(".ui-frame"))
-    .map((head) => ({
-      card: head.parentElement!,
-      head,
-      title: head.querySelector("[data-slot='label']")?.textContent,
-      count: head.querySelector("[data-step-count]")?.textContent,
-      open: head.getAttribute("aria-expanded"),
-      rows: () =>
-        Array.from(head.parentElement!.querySelectorAll(":scope .ui-tree > [data-depth]")),
-    }));
+  const card = "[data-slot='activity-card']";
+  return Array.from(document.querySelectorAll<HTMLElement>(card))
+    .filter((group) => !group.parentElement?.closest(card))
+    .map((group) => {
+      const head = Array.from(group.querySelectorAll<HTMLElement>("[data-slot='head']")).find(
+        (h) => h.closest(card) === group,
+      )!;
+      return {
+        card: group,
+        head,
+        title: head.querySelector("[data-slot='label']")?.textContent,
+        count: head.querySelector("[data-step-count]")?.textContent,
+        open: head.getAttribute("aria-expanded"),
+        rows: () =>
+          Array.from(group.querySelectorAll("[data-slot='rows'] > [data-depth]")).filter(
+            (row) => row.closest(card) === group,
+          ),
+      };
+    });
 }
 
 beforeEach(() => {

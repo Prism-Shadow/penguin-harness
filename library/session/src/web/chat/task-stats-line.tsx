@@ -26,20 +26,36 @@
  * footer**: it provides the reply timestamp and copy button at the end, so the assistant message
  * itself doesn't render a separate one (otherwise two copy buttons would pop up in the same spot).
  */
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import type { TracePosition } from "@prismshadow/penguin-server/api";
 import {
-  ConfirmModal,
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+  Button,
+  MessageFooter,
   CopyButton,
-  GlyphIcon,
-  ICONS,
-  InlineIconButton,
   Spinner,
-  StatChip,
-} from "@prismshadow/penguin-ui";
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+  cn,
+} from "@prismshadow/penguin-kit";
+import {
+  ArrowDownToLineIcon,
+  ArrowUpFromLineIcon,
+  CircleDollarSignIcon,
+  ClockIcon,
+  GaugeIcon,
+  GitBranchIcon,
+} from "lucide-react";
 import {
   S,
-  STAT_ICONS,
   formatMessageTime,
   formatMoney,
   formatTaskStats,
@@ -52,6 +68,51 @@ import {
 import type { TaskStats } from "@prismshadow/penguin-web/internal";
 
 import { ReadReply } from "./voice/voice-scope";
+
+/**
+ * One reading of the line: its mark and its value, named by its tooltip and to a screen reader;
+ * `compactValue` below `sm`, and a `wideOnly` reading only from `sm` up.
+ */
+function Stat({
+  icon,
+  value,
+  compactValue,
+  label,
+  wideOnly = false,
+}: {
+  icon: ReactNode;
+  value: string;
+  compactValue?: string;
+  label: string;
+  wideOnly?: boolean;
+}) {
+  return (
+    <Tooltip>
+      <TooltipTrigger
+        render={
+          <span
+            aria-label={label}
+            className={cn(
+              "shrink-0 items-center gap-1 tabular-nums [&_svg]:size-3.5 [&_svg]:shrink-0",
+              wideOnly ? "hidden sm:inline-flex" : "inline-flex",
+            )}
+          />
+        }
+      >
+        {icon}
+        {compactValue !== undefined ? (
+          <>
+            <span className="sm:hidden">{compactValue}</span>
+            <span className="hidden sm:inline">{value}</span>
+          </>
+        ) : (
+          <span>{value}</span>
+        )}
+      </TooltipTrigger>
+      <TooltipContent>{label}</TooltipContent>
+    </Tooltip>
+  );
+}
 
 export interface ForkTarget {
   assistantText: string;
@@ -106,54 +167,92 @@ export function TaskStatsLine({
           parenClose: S.chat.statParenClose,
         });
 
-  // ≥sm: invisible but **space-reserved** by default (sm:opacity-0, not hidden) — the user
-  // footer's hover-reveal convention; because the space is always reserved, appearing never
-  // pushes content below it down. Below sm the line is ALWAYS visible: hover doesn't exist on
-  // touch screens (and Tailwind v4 scopes hover: variants to `@media (hover: hover)`), so the
-  // hover gating made the stats unreachable on phones.
-  // One line always (no flex-wrap): with the fixed h-5, wrapped chips used to paint over the
-  // content below on phones. Below sm the row is slimmed to FIT rather than scroll: the TPS
-  // chip (the least decision-relevant number here) is dropped, the cost/elapsed values lose
-  // excess decimals, and the chip gap tightens one step — the en timestamp + priced row was
-  // otherwise ~7px over a 390 viewport. The sideways scroll (hidden scrollbar) stays only as
-  // the fallback for extreme values; at ≥sm everything fits and the scroll container is inert.
-  // The copy button sits outside the scrollable span, so it stays pinned at the row's end
-  // instead of scrolling out of reach.
+  // The reply's footer, as the kit's MessageFooter lays one out: its icon-only actions (copy,
+  // read aloud, fork), then its metadata in the muted ink — when it was said, and what the turn
+  // took. One line; below sm the least useful figure (TPS) goes and the rest compact, and the
+  // figures scroll sideways rather than wrap over the next message.
   return (
-    <div className="-mt-2 flex h-5 items-center justify-start gap-x-2 overflow-hidden whitespace-nowrap text-xs text-fg-subtle transition-opacity duration-150 group-hover:opacity-100 focus-within:opacity-100 sm:gap-x-3 sm:opacity-0">
-      <span className="no-scrollbar flex min-w-0 items-center gap-x-2 overflow-x-auto sm:gap-x-3">
-        {/* Timestamp leads: it's this reply's identity (when it was said), the stat numbers are an
-            annotation. When this turn has no token_usage (reply was aborted), only the timestamp
-            and copy remain — nothing is fabricated for what wasn't measured. */}
+    <MessageFooter className="-mt-2 gap-1 text-xs whitespace-nowrap text-muted-foreground">
+      {readAloudText && <ReadReply text={readAloudText} />}
+      <CopyButton value={copyText} aria-label={S.chat.copyReply} size="icon-xs" className="shrink-0" />
+      {/* Fork follows copy; the press only opens the confirmation, the fork runs on Confirm. */}
+      {onFork && assistantText?.trim() && (
+        <>
+          <Tooltip>
+            <TooltipTrigger
+              render={
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon-xs"
+                  disabled={forking}
+                  aria-label={S.chat.forkSession}
+                  onClick={() => setConfirmingFork(true)}
+                  className="shrink-0"
+                />
+              }
+            >
+              {forking ? <Spinner /> : <GitBranchIcon />}
+            </TooltipTrigger>
+            <TooltipContent>{S.chat.forkSession}</TooltipContent>
+          </Tooltip>
+          <AlertDialog open={confirmingFork} onOpenChange={setConfirmingFork}>
+            <AlertDialogContent>
+              <AlertDialogHeader>
+                <AlertDialogTitle>{S.chat.forkSession}</AlertDialogTitle>
+                <AlertDialogDescription>{S.chat.forkSessionConfirmBody}</AlertDialogDescription>
+              </AlertDialogHeader>
+              <AlertDialogFooter>
+                <AlertDialogCancel>{S.common.cancel}</AlertDialogCancel>
+                <AlertDialogAction
+                  disabled={forking}
+                  onClick={() => {
+                    setConfirmingFork(false);
+                    setForking(true);
+                    void onFork({
+                      assistantText,
+                      ...(atMs !== undefined ? { atMs } : {}),
+                      ...(forkPosition !== undefined ? { position: forkPosition } : {}),
+                    }).finally(() => setForking(false));
+                  }}
+                >
+                  {S.chat.forkSessionConfirmAction}
+                </AlertDialogAction>
+              </AlertDialogFooter>
+            </AlertDialogContent>
+          </AlertDialog>
+        </>
+      )}
+      <span className="no-scrollbar ms-1 flex min-w-0 items-center gap-x-2 overflow-x-auto sm:gap-x-3">
         {atMs !== undefined && <span>{formatMessageTime(atMs, locale)}</span>}
         {stats && b && (
           <>
-            <StatChip
-              glyph={STAT_ICONS.input}
+            <Stat
+              icon={<ArrowUpFromLineIcon aria-hidden />}
               value={humanizeTokens(input)}
               label={S.chat.statInput}
             />
-            <StatChip
-              glyph={STAT_ICONS.output}
+            <Stat
+              icon={<ArrowDownToLineIcon aria-hidden />}
               value={humanizeTokens(b.output)}
               label={S.chat.statOutput}
             />
-            <StatChip
-              glyph={STAT_ICONS.tps}
+            <Stat
+              icon={<GaugeIcon aria-hidden />}
               value={formatTps(stats.outputTps)}
               label={S.chat.statTps}
               wideOnly
             />
             {cost != null && (
-              <StatChip
-                glyph={STAT_ICONS.cost}
+              <Stat
+                icon={<CircleDollarSignIcon aria-hidden />}
                 value={formatMoney(cost, currency)}
                 compactValue={formatMoney(cost, currency, { compact: true })}
                 label={`${S.common.cost}（${currency}）`}
               />
             )}
-            <StatChip
-              glyph={STAT_ICONS.elapsed}
+            <Stat
+              icon={<ClockIcon aria-hidden />}
               value={humanizeDuration(stats.elapsedDeltaMs)}
               compactValue={humanizeDuration(stats.elapsedDeltaMs, { compact: true })}
               label={S.chat.statElapsed}
@@ -161,48 +260,6 @@ export function TaskStatsLine({
           </>
         )}
       </span>
-      {/* Pinned at the row's end, outside the scrollable stats span. */}
-      {readAloudText && <ReadReply text={readAloudText} />}
-      <CopyButton text={copyText} label={S.chat.copyReply} size="sm" className="shrink-0" />
-      {/* Fork sits to the RIGHT of copy (review request): copy is the frequent action and
-          keeps its accustomed spot; the click only opens the confirmation below — the fork
-          request fires on Confirm, never directly. */}
-      {onFork && assistantText?.trim() && (
-        <>
-          <InlineIconButton
-            disabled={forking}
-            label={S.chat.forkSession}
-            onClick={() => setConfirmingFork(true)}
-            className="shrink-0"
-          >
-            {forking ? (
-              <Spinner size="sm" label={S.common.loading} />
-            ) : (
-              <GlyphIcon d={ICONS.gitBranch} />
-            )}
-          </InlineIconButton>
-          <ConfirmModal
-            open={confirmingFork}
-            title={S.chat.forkSession}
-            tone="primary"
-            confirmLabel={S.chat.forkSessionConfirmAction}
-            cancelLabel={S.common.cancel}
-            busy={forking}
-            onClose={() => setConfirmingFork(false)}
-            onConfirm={() => {
-              setConfirmingFork(false);
-              setForking(true);
-              void onFork({
-                assistantText,
-                ...(atMs !== undefined ? { atMs } : {}),
-                ...(forkPosition !== undefined ? { position: forkPosition } : {}),
-              }).finally(() => setForking(false));
-            }}
-          >
-            <p className="text-sm text-fg-muted">{S.chat.forkSessionConfirmBody}</p>
-          </ConfirmModal>
-        </>
-      )}
-    </div>
+    </MessageFooter>
   );
 }

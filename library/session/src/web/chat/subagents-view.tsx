@@ -9,7 +9,7 @@
  * The durable parent index supplies turn boundaries and child identities across all history.
  * A loaded conversation contributes live content, liveness and its nested call graph.
  */
-import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
 
 import { useNavigate } from "react-router";
 import type {
@@ -22,15 +22,23 @@ import type {
 } from "@prismshadow/penguin-server/api";
 import type { TaskInputPart } from "@prismshadow/penguin-library-plugin/types";
 import {
-  AgentAvatar,
+  Button,
   CopyButton,
-  EmptyState,
-  GlyphIcon,
-  ICONS,
-  ICON_SIZE,
-  Pager,
-  StatusIcon,
-} from "@prismshadow/penguin-ui";
+  Pagination,
+  PaginationContent,
+  PaginationItem,
+  PaginationLink,
+  PaginationNext,
+  PaginationPrevious,
+  Spinner,
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from "@prismshadow/penguin-kit";
+import {
+  ChevronsRightIcon,
+  SquareArrowOutUpRightIcon,
+} from "lucide-react";
 import {
   ApiError,
   S,
@@ -308,7 +316,7 @@ export function SubagentsView({
   return (
     <div className="flex h-full min-h-0 flex-col">
       {/* Call graph of the displayed Task — latest by default, a chip's Task when pinned. */}
-      <div className="shrink-0 border-b border-gray-200 px-3 pb-2 pt-1.5 dark:border-gray-800">
+      <div className="shrink-0 border-b px-3 pt-1.5 pb-2">
         <AgentTopologyView
           nodes={nodes}
           selectedId={active?.sessionId ?? null}
@@ -317,25 +325,20 @@ export function SubagentsView({
           onSelect={(node) => setSelected({ sessionId: node.sessionId, origin: node.origin })}
           pager={
             history.turns.length > 1 && index >= 0 ? (
-              <Pager
-                className="shrink-0"
+              <TurnPager
                 page={history.turns.length - 1 - index}
                 pageCount={history.turns.length}
-                previousLabel={S.subagentPanel.previousTurn}
-                nextLabel={S.subagentPanel.nextTurn}
-                lastPageLabel={S.subagentPanel.latestTurn}
-                readout={S.subagentPanel.page(history.turns.length - index)}
                 onChange={(next) => chooseTurn(history.turns.length - 1 - next)}
               />
             ) : null
           }
           notice={
             history.error ? (
-              <div role="status" className="mb-1.5 text-xs text-fg-muted">
-                {history.error}{" "}
-                <button type="button" onClick={history.retry}>
+              <div role="status" className="mb-1.5 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+                {history.error}
+                <Button type="button" size="xs" variant="outline" className="rounded-full" onClick={history.retry}>
                   {S.common.retry}
-                </button>
+                </Button>
               </div>
             ) : null
           }
@@ -345,11 +348,11 @@ export function SubagentsView({
       {/* Selected conversation (or the root note / empty state). */}
       {active === null ? (
         <div className="min-h-0 flex-1">
-          <EmptyState title={history.busy ? S.common.loading : S.subagentPanel.empty} />
+          <PaneState title={history.busy ? S.common.loading : S.subagentPanel.empty} />
         </div>
       ) : isRoot ? (
         <div className="flex min-h-0 flex-1 items-center justify-center p-4">
-          <p className="text-sm text-gray-400 dark:text-gray-500">
+          <p className="text-sm text-muted-foreground">
             {S.subagentPanel.mainSessionNote}
           </p>
         </div>
@@ -357,38 +360,34 @@ export function SubagentsView({
         <>
           {/* Slim identity strip for the conversation below. The spawning call's description
               belongs to its node in the graph above, not here — one line, one place. */}
-          <div className="flex shrink-0 items-center gap-2 border-b border-gray-100 px-3 py-1.5 dark:border-gray-800/60">
-            <AgentAvatar
-              id={activeModel?.meta?.agentId ?? activeNode?.agentId ?? active.sessionId}
-              size={16}
-              src={avatarSrc(activeModel?.meta?.agentId ?? activeNode?.agentId ?? "", machine)}
+          <div className="flex shrink-0 items-center gap-2 border-b px-3 py-1.5">
+            <AgentFace
+              label={activeLabel}
+              src={avatarSrc(activeModel?.meta?.agentId ?? activeNode?.agentId ?? "", machine) ?? undefined}
+              className="size-4"
             />
-            <span className="min-w-0 truncate text-xs font-semibold text-gray-700 dark:text-gray-300">
-              {activeLabel}
-            </span>
-            <span
-              data-tooltip={active.sessionId}
-              data-tooltip-extra
-              className="shrink-0 font-mono text-xs text-fg-subtle"
-            >
-              {shortSessionId(active.sessionId)}
-            </span>
-            <CopyButton text={active.sessionId} label={S.chat.copySessionId} size="sm" />
+            <span className="min-w-0 truncate text-xs font-semibold">{activeLabel}</span>
+            <Tooltip>
+              <TooltipTrigger
+                render={<span className="shrink-0 font-mono text-xs text-muted-foreground" />}
+              >
+                {shortSessionId(active.sessionId)}
+              </TooltipTrigger>
+              <TooltipContent className="font-mono">{active.sessionId}</TooltipContent>
+            </Tooltip>
+            <CopyButton value={active.sessionId} aria-label={S.chat.copySessionId} size="icon-xs" />
             {activeRunning && (
-              <StatusIcon state="running" size="xs" label={S.chat.subagentRunning} />
+              <Spinner role="img" aria-label={S.chat.subagentRunning} className="size-3 text-muted-foreground" />
             )}
             <span className="min-w-0 flex-1" />
             {/* Jump out of the panel: the child conversation as a full Session. */}
-            <button
-              type="button"
-              data-tooltip={S.subagentPanel.openAsSession}
-              aria-label={S.subagentPanel.openAsSession}
+            <IconPress
+              label={S.subagentPanel.openAsSession}
               data-testid="subagent-open-session"
               onClick={openAsSession}
-              className="flex h-6 w-6 shrink-0 items-center justify-center rounded text-gray-400 transition-colors duration-150 hover:bg-gray-100 hover:text-gray-700 dark:text-gray-500 dark:hover:bg-gray-800 dark:hover:text-gray-200"
             >
-              <GlyphIcon d={ICONS.boxArrowOut} size={ICON_SIZE.rowLead} />
-            </button>
+              <SquareArrowOutUpRightIcon />
+            </IconPress>
           </div>
           <div className="min-h-0 flex-1">
             {/* Keyed by child: switching nodes resets scroll-follow instead of carrying the old position over. */}
@@ -402,7 +401,7 @@ export function SubagentsView({
                 findRegion="subagent"
               />
             ) : (
-              <EmptyState title={childRead?.error ?? S.common.loading} />
+              <PaneState title={childRead?.error ?? S.common.loading} />
             )}
           </div>
           {/* Keyed by child too: switching nodes must not carry a half-typed message over. */}
@@ -428,6 +427,112 @@ export function SubagentsView({
         </>
       )}
     </div>
+  );
+}
+
+import { AgentFace } from "./subagent-chip";
+import { PaneState } from "./body/transcript-parts";
+
+/** An icon press with its name as its tooltip. */
+function IconPress({
+  label,
+  disabled = false,
+  onClick,
+  hidden = false,
+  children,
+  ...rest
+}: {
+  label: string;
+  disabled?: boolean;
+  onClick: () => void;
+  hidden?: boolean;
+  children: ReactNode;
+} & Record<`data-${string}`, string>) {
+  return (
+    <Tooltip>
+      <TooltipTrigger
+        render={
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon-xs"
+            aria-label={label}
+            disabled={disabled}
+            onClick={onClick}
+            className={hidden ? "invisible" : undefined}
+            {...rest}
+          />
+        }
+      >
+        {children}
+      </TooltipTrigger>
+      <TooltipContent>{label}</TooltipContent>
+    </Tooltip>
+  );
+}
+
+/**
+ * The turn pager over the call graph, on the kit's Pagination: back to an earlier turn, the
+ * position, forward, and straight to the latest turn (its place kept on the last page, so the
+ * steps do not move). The turns are held in state, so each step renders a button.
+ */
+function TurnPager({
+  page,
+  pageCount,
+  onChange,
+}: {
+  page: number;
+  pageCount: number;
+  onChange: (page: number) => void;
+}) {
+  const step = (delta: number) => {
+    const next = page + delta;
+    if (next >= 0 && next < pageCount) onChange(next);
+  };
+  const atEnd = page >= pageCount - 1;
+  return (
+    <Pagination className="mx-0 w-auto shrink-0">
+      <PaginationContent>
+        <PaginationItem>
+          <PaginationPrevious
+            text=""
+            size="icon-xs"
+            aria-label={S.subagentPanel.previousTurn}
+            disabled={page <= 0}
+            onClick={() => step(-1)}
+            // kit-native: Pagination's documented render for pages held in state
+            render={<button type="button" />}
+          />
+        </PaginationItem>
+        <PaginationItem>
+          <span aria-live="polite" className="min-w-10 px-1 text-center text-xs tabular-nums text-muted-foreground">
+            {S.subagentPanel.page(pageCount - page)}
+          </span>
+        </PaginationItem>
+        <PaginationItem>
+          <PaginationNext
+            text=""
+            size="icon-xs"
+            aria-label={S.subagentPanel.nextTurn}
+            disabled={atEnd}
+            onClick={() => step(1)}
+            // kit-native: Pagination's documented render for pages held in state
+            render={<button type="button" />}
+          />
+        </PaginationItem>
+        <PaginationItem className={atEnd ? "invisible" : undefined}>
+          <PaginationLink
+            size="icon-xs"
+            aria-label={S.subagentPanel.latestTurn}
+            onClick={() => onChange(pageCount - 1)}
+            // kit-native: Pagination's documented render for pages held in state
+            render={<button type="button" />}
+          >
+            <ChevronsRightIcon className="rtl:-scale-x-100" />
+          </PaginationLink>
+        </PaginationItem>
+      </PaginationContent>
+    </Pagination>
   );
 }
 
@@ -532,7 +637,7 @@ function SubagentComposer({
   };
 
   return (
-    <div className="shrink-0 border-t border-gray-100 px-2 pb-2 pt-2 dark:border-gray-800/60">
+    <div className="shrink-0 border-t px-2 pt-2 pb-2">
       {/* The transcript's reading column (MessageStream caps its messages at max-w-3xl), as the
           main conversation's composer does: a dock at full screen is as wide as the chat column
           or wider, and the composer must line up with the messages above it rather than span
