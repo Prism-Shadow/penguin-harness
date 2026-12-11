@@ -4,21 +4,42 @@
  * typed input, and an install in flight holds the dialog open. Examples only fill the source;
  * the folded prompt becomes a new chat draft when requested.
  */
-import { useState, type ChangeEvent, type ReactNode } from "react";
+import { useId, useState, type ChangeEvent, type ReactNode } from "react";
 
 import type { PluginInstallOutcome } from "@prismshadow/penguin-library-machine/contract";
 import {
+  AlertDialog,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogAction,
+  AlertDialogTitle,
   Button,
-  ConfirmModal,
-  FailureText,
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  Field,
+  FieldDescription,
+  FieldError,
   FieldLabel,
-  HiddenFileInput,
-  InfoPopover,
-  ICONS,
   Input,
-  Modal,
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+  Spinner,
   Tabs,
-  buttonClass,
+  TabsContent,
+  TabsList,
+  TabsTrigger,
+  buttonVariants,
+  cn,
+} from "@prismshadow/penguin-kit";
+import { CircleHelpIcon, UploadIcon } from "lucide-react";
+import {
+  FailureText,
   discardUnsaved,
   toastSuccess,
   useFormDraft,
@@ -28,7 +49,7 @@ import {
 } from "@prismshadow/penguin-ui";
 import * as api from "@prismshadow/penguin-web/internal";
 import { AiExamples, PromptFold, useAiBridge } from "@prismshadow/penguin-web/internal-hub";
-import { ApiError, S, failureOf, toneInk } from "@prismshadow/penguin-web/internal";
+import { ApiError, S, failureOf } from "@prismshadow/penguin-web/internal";
 import {
   buildPluginImportPrompt,
   isNpmPluginName,
@@ -38,7 +59,32 @@ import {
   type ReplaceQuestion,
 } from "./plugin-import-prompt";
 
-const UPLOAD_LABEL_CLASS = buttonClass("secondary", "sm");
+/**
+ * The circled "?" beside a title: hovering opens the note, a click pins it. `label` names what it
+ * explains ("More info: <label>").
+ */
+function InfoNote({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    // p4: InfoPopover
+    <Popover>
+      <PopoverTrigger
+        openOnHover
+        delay={150}
+        render={
+          <Button
+            variant="ghost"
+            size="icon-xs"
+            aria-label={S.common.moreInfoAbout(label)}
+            className="size-4 shrink-0 rounded-full text-muted-foreground hover:text-foreground"
+          />
+        }
+      >
+        <CircleHelpIcon className="size-3.5" />
+      </PopoverTrigger>
+      <PopoverContent className="w-auto max-w-80 text-xs">{children}</PopoverContent>
+    </Popover>
+  );
+}
 
 /** The import dialog's typed fields: what its close asks about, and what an install in flight holds. */
 const PLUGIN_IMPORT_SCOPE = "plugin-import";
@@ -188,6 +234,7 @@ export function ImportPluginTabs({
     question: ReplaceQuestion;
   } | null>(null);
 
+  const fieldId = useId();
   const trimmedSource = source.trim();
   const prompt = buildPluginImportPrompt(trimmedSource || S.plugins.importSourceToken, projectId);
 
@@ -253,84 +300,105 @@ export function ImportPluginTabs({
     // a value the field rejects as wrong — a name on the link tab, an http: link.
     const error =
       fault === "invalid" ? (npm ? S.plugins.importNpmInvalid : S.plugins.importLinkInvalid) : null;
+    const label = npm ? S.plugins.importNpmLabel : S.plugins.importLinkLabel;
     return (
       <>
-        <div className="flex items-center gap-1">
-          <FieldLabel block={false}>
-            {npm ? S.plugins.importNpmLabel : S.plugins.importLinkLabel}
-          </FieldLabel>
-          <InfoPopover label={npm ? S.plugins.importNpmLabel : S.plugins.importLinkLabel}>
-            {npm ? S.plugins.importNpmWhy : S.plugins.importLinkWhy}
-          </InfoPopover>
-        </div>
-        <div className="mt-1.5 flex items-start gap-2">
-          <div className="min-w-0 flex-1">
-            <Input
-              size="sm"
-              aria-label={npm ? S.plugins.importNpmLabel : S.plugins.importLinkLabel}
-              value={value}
-              onChange={(e) => form.setDraft((d) => ({ ...d, [from]: e.target.value }))}
-              placeholder={npm ? S.plugins.importNpmPlaceholder : S.plugins.importLinkPlaceholder}
-              autoComplete="off"
-              spellCheck={false}
-              {...(error !== null ? { error } : {})}
-            />
-            {fault === "subpath" && (
-              <p className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-fg-muted">
-                <span>{S.plugins.importLinkSubpath}</span>
-                <Button size="sm" variant="link" onClick={() => askAgentWith(value)}>
-                  {S.plugins.importLinkAskAgent}
-                </Button>
-              </p>
-            )}
+        <Field data-invalid={error !== null || undefined}>
+          <div className="flex items-center gap-1">
+            <FieldLabel htmlFor={`${fieldId}-${from}`}>{label}</FieldLabel>
+            <InfoNote label={label}>{npm ? S.plugins.importNpmWhy : S.plugins.importLinkWhy}</InfoNote>
           </div>
-          <Button
-            size="sm"
-            variant="primary"
-            className="shrink-0"
-            disabled={!tabTakes(from, value) || installing}
-            aria-busy={installing}
-            onClick={() => void installDirect(from)}
-          >
-            {installing ? S.plugins.installing : S.plugins.install}
-          </Button>
-        </div>
-        <p className="mt-1.5 text-xs text-fg-muted">{S.plugins.importCost}</p>
-        <p className="mt-1 text-xs text-fg-muted">{S.plugins.importScriptsRun}</p>
-        {directError !== null && (
-          <p className={`mt-1.5 text-xs ${toneInk.danger}`}>{directError}</p>
-        )}
+          <div className="flex flex-wrap items-start gap-2">
+            <div className="min-w-48 flex-1">
+              <Input
+                id={`${fieldId}-${from}`}
+                aria-label={label}
+                value={value}
+                onChange={(e) => form.setDraft((d) => ({ ...d, [from]: e.target.value }))}
+                placeholder={npm ? S.plugins.importNpmPlaceholder : S.plugins.importLinkPlaceholder}
+                autoComplete="off"
+                spellCheck={false}
+                aria-invalid={error !== null || undefined}
+                {...(error !== null ? { "aria-describedby": `${fieldId}-${from}-error` } : {})}
+              />
+              {error !== null && (
+                <FieldError id={`${fieldId}-${from}-error`} className="mt-1.5">
+                  {error}
+                </FieldError>
+              )}
+              {fault === "subpath" && (
+                <p className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
+                  <span>{S.plugins.importLinkSubpath}</span>
+                  <Button
+                    size="xs"
+                    variant="link"
+                    className="h-auto px-0"
+                    onClick={() => askAgentWith(value)}
+                  >
+                    {S.plugins.importLinkAskAgent}
+                  </Button>
+                </p>
+              )}
+            </div>
+            <Button
+              className="shrink-0"
+              disabled={!tabTakes(from, value) || installing}
+              aria-busy={installing}
+              onClick={() => void installDirect(from)}
+            >
+              {installing && <Spinner />}
+              {installing ? S.plugins.installing : S.plugins.install}
+            </Button>
+          </div>
+          <FieldDescription>{S.plugins.importCost}</FieldDescription>
+          <FieldDescription>{S.plugins.importScriptsRun}</FieldDescription>
+        </Field>
+        {directError !== null && <p className="mt-2 text-xs text-destructive">{directError}</p>}
       </>
     );
   };
 
   const zipPanel = (
     <>
-      <p className="text-xs text-fg-muted">{S.plugins.importUploadDesc}</p>
+      <p className="text-xs text-muted-foreground">{S.plugins.importUploadDesc}</p>
       <label
-        className={`${UPLOAD_LABEL_CLASS} mt-2.5 ${uploading ? "pointer-events-none opacity-60" : ""}`}
+        className={cn(
+          buttonVariants({ variant: "outline" }),
+          "mt-2.5 cursor-pointer focus-within:ring-2 focus-within:ring-ring",
+          uploading && "pointer-events-none opacity-60",
+        )}
       >
-        <HiddenFileInput accept=".zip" disabled={uploading} onChange={onPickFile} />
+        <input
+          type="file"
+          accept=".zip"
+          className="sr-only"
+          disabled={uploading}
+          onChange={onPickFile}
+        />
+        {uploading ? <Spinner /> : <UploadIcon />}
         {uploading ? S.plugins.installing : S.plugins.importUploadAction}
       </label>
-      <p className="mt-1.5 text-xs text-fg-muted">{S.plugins.importScriptsRun}</p>
-      {uploadError !== null && <p className={`mt-1.5 text-xs ${toneInk.danger}`}>{uploadError}</p>}
+      <p className="mt-1.5 text-xs text-muted-foreground">{S.plugins.importScriptsRun}</p>
+      {uploadError !== null && <p className="mt-1.5 text-xs text-destructive">{uploadError}</p>}
     </>
   );
 
   const agentPanel = (
     <>
       <div className="mt-2.5 space-y-3">
-        <Input
-          size="sm"
-          label={S.plugins.importSourceLabel}
-          info={S.plugins.importAgentWhy}
-          infoLabel={S.plugins.importSourceLabel}
-          value={source}
-          onChange={(e) => form.patch({ source: e.target.value })}
-          placeholder={S.plugins.importSourcePlaceholder}
-          autoComplete="off"
-        />
+        <Field>
+          <div className="flex items-center gap-1">
+            <FieldLabel htmlFor={`${fieldId}-source`}>{S.plugins.importSourceLabel}</FieldLabel>
+            <InfoNote label={S.plugins.importSourceLabel}>{S.plugins.importAgentWhy}</InfoNote>
+          </div>
+          <Input
+            id={`${fieldId}-source`}
+            value={source}
+            onChange={(e) => form.patch({ source: e.target.value })}
+            placeholder={S.plugins.importSourcePlaceholder}
+            autoComplete="off"
+          />
+        </Field>
         <AiExamples
           examples={S.plugins.importExamples.map((example) => ({
             ...example,
@@ -342,8 +410,6 @@ export function ImportPluginTabs({
         <PromptFold text={prompt} />
         <div className="flex flex-wrap gap-2">
           <Button
-            size="sm"
-            variant="primary"
             disabled={trimmedSource === "" || onOpenChat === null}
             onClick={() => onOpenChat?.(buildPluginImportPrompt(trimmedSource, projectId))}
           >
@@ -358,59 +424,72 @@ export function ImportPluginTabs({
     <div className="space-y-4">
       <h3 className="flex items-center gap-1 text-sm font-medium">
         {S.plugins.importDestination}
-        <InfoPopover label={S.plugins.importDestination}>
+        <InfoNote label={S.plugins.importDestination}>
           <p>{S.plugins.importServerWide}</p>
           <p className="mt-2">{S.plugins.importMcpNote}</p>
-        </InfoPopover>
+        </InfoNote>
       </h3>
-      <div>
-        <Tabs
-          items={IMPORT_TABS.map((key) => ({ key, label: S.plugins.importTabs[key] }))}
-          active={tab}
-          onChange={(next) => {
-            setTab(next);
-            setDirectError(null);
-          }}
-        />
-        <div role="tabpanel" aria-label={S.plugins.importTabs[tab]} className="pt-4">
+      <Tabs
+        value={tab}
+        onValueChange={(next) => {
+          setTab(next as ImportTab);
+          setDirectError(null);
+        }}
+      >
+        <TabsList variant="line" className="w-full justify-start overflow-x-auto">
+          {IMPORT_TABS.map((key) => (
+            <TabsTrigger key={key} value={key}>
+              {S.plugins.importTabs[key]}
+            </TabsTrigger>
+          ))}
+        </TabsList>
+        <TabsContent value={tab} className="pt-3">
           {tab === "npm" || tab === "link"
             ? directPanel(tab)
             : tab === "zip"
               ? zipPanel
               : agentPanel}
-        </div>
-      </div>
+        </TabsContent>
+      </Tabs>
 
       {/* Replace confirm: the import dialog stays beneath, so cancel returns to it; confirm
           sends the same zip again with overwrite. */}
-      <ConfirmModal
+      <AlertDialog
         open={replacing !== null}
-        title={S.plugins.replaceTitle}
-        tone="primary"
-        glyph={ICONS.download}
-        confirmLabel={S.plugins.replaceAction}
-        cancelLabel={S.common.cancel}
-        busy={uploading}
-        onClose={() => setReplacing(null)}
-        onConfirm={() => {
-          if (replacing !== null) {
-            void upload(replacing.dataBase64, true, replacing.question.name);
-          }
+        onOpenChange={(open) => {
+          if (!open && !uploading) setReplacing(null);
         }}
       >
-        <div className="space-y-2 text-sm">
-          <p>
-            {replacing !== null
-              ? S.plugins.replaceBody(
-                  replacing.question.name,
-                  replacing.question.installed,
-                  replacing.question.incoming,
-                )
-              : ""}
-          </p>
-          <p className="text-xs text-fg-muted">{S.plugins.importCost}</p>
-        </div>
-      </ConfirmModal>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>{S.plugins.replaceTitle}</AlertDialogTitle>
+            <AlertDialogDescription>
+              {replacing !== null
+                ? S.plugins.replaceBody(
+                    replacing.question.name,
+                    replacing.question.installed,
+                    replacing.question.incoming,
+                  )
+                : ""}
+            </AlertDialogDescription>
+            <p className="text-xs text-muted-foreground">{S.plugins.importCost}</p>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={uploading}>{S.common.cancel}</AlertDialogCancel>
+            <AlertDialogAction
+              disabled={uploading}
+              onClick={() => {
+                if (replacing !== null) {
+                  void upload(replacing.dataBase64, true, replacing.question.name);
+                }
+              }}
+            >
+              {uploading && <Spinner />}
+              {S.plugins.replaceAction}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 }
@@ -446,13 +525,17 @@ export function ImportPluginModal({
   };
 
   return (
-    <Modal
+    <Dialog
       open={open}
-      title={S.plugins.importPlugin}
-      onClose={requestClose}
-      widthClass="sm:max-w-lg"
+      onOpenChange={(next) => {
+        if (!next) requestClose();
+      }}
     >
-      <ImportPluginTabs
+      <DialogContent className="sm:max-w-lg">
+        <DialogHeader>
+          <DialogTitle>{S.plugins.importPlugin}</DialogTitle>
+        </DialogHeader>
+        <ImportPluginTabs
         projectId={projectId}
         onOpenChat={
           agentId === null
@@ -466,7 +549,8 @@ export function ImportPluginModal({
               }
         }
         onLanded={landed}
-      />
-    </Modal>
+        />
+      </DialogContent>
+    </Dialog>
   );
 }

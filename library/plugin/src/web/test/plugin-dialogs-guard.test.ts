@@ -38,14 +38,27 @@ import {
   dialogs,
   field,
   hasButton,
-  pressEscape,
   run,
+  settle,
   type,
   unmountAll,
   waitFor,
 } from "@prismshadow/penguin-web/test-helpers/dom";
 
 const promptOpen = () => hasButton(en.common.discard);
+
+/**
+ * Esc as a person presses it: on the focused element, bubbling to the document, where the kit's
+ * dialogs (Base UI) listen — not on the window, which the UI package's layers read.
+ */
+async function pressEscape(): Promise<void> {
+  await run(() => {
+    (document.activeElement ?? document.body).dispatchEvent(
+      new KeyboardEvent("keydown", { key: "Escape", bubbles: true }),
+    );
+  });
+  await settle();
+}
 
 /** A plugin whose MCP server waits for two vault values: one the vault holds, one it lacks. */
 const SEARCH: Pick<PluginItem, "mcpServers"> = {
