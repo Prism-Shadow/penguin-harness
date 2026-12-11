@@ -194,6 +194,8 @@ See [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md) for their licenses.
 
 [Apache-2.0](LICENSE) © 2026 Prism Shadow
 
+Logo files and usage guidelines are in [assets/](assets/README.md).
+
 ## Maintenance team
 
 **Organizations:** PrismShadow AI, Qinghe Dynamic
