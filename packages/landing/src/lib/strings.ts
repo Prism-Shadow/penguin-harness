@@ -92,23 +92,11 @@ export const zh = {
     },
   },
 
-  /** Install-method switcher (quick start step 1): OS tabs, online/offline methods. */
+  /** The quick start's OS tabs. */
   install: {
     linux: "Linux",
     macos: "macOS",
     windows: "Windows",
-    online: "在线安装",
-    offline: "离线安装包",
-    offlineNote:
-      "每个 GitHub Release 每个目标只附带一个安装包（Linux / macOS 各 x64 与 arm64，Windows 为 x64），同一个文件同时服务在线与离线安装。包内封入程序负载、SHA256 校验文件与安装器：在有网机器下载这一个文件，拷贝到目标机器解压安装，全程无需联网。",
-    offlineHints: {
-      linux: "arm64 机器换用 penguin-linux-arm64.tar.gz。",
-      macos: "Apple 芯片用 arm64 包，Intel 芯片换用 penguin-darwin-x64.tar.gz。",
-      windows: "解压后也可直接双击 install.cmd 完成安装。",
-    },
-    offlineRelease: "前往 GitHub Releases 下载离线安装包",
-    desktopNote: "已经装了桌面版？CLI 安装与桌面版共用同一份本地数据，两者可以随时并用。",
-    desktopPage: "前往桌面端下载页",
   },
 
   download: {

@@ -447,11 +447,10 @@ describe("task-format and stream event filter", () => {
       formatMemory(512, (b) => `${b} B`, "—"),
     ]).toEqual(["—", "512 B"]);
     expect([
-      formatCost(null, "—"),
-      formatCost(0, "—"),
-      formatCost(0.0025, "—"),
-      formatCost(1.5, "—"),
-    ]).toEqual(["—", "$0.00", "$0.0025", "$1.50"]);
+      formatCost(null, (usd) => `¥${usd * 7}`, "—"),
+      formatCost(Number.NaN, (usd) => `¥${usd * 7}`, "—"),
+      formatCost(1.5, (usd) => `¥${usd * 7}`, "—"),
+    ]).toEqual(["—", "—", "¥10.5"]);
   });
 
   it("matches direct and machine-wrapped user events that move the task tree", () => {

@@ -776,6 +776,37 @@ describe("installing without npm", () => {
     }
   });
 
+  it("skips a symbolic link whose linkpath is thousands of directories deep, and places its files", async () => {
+    const root = await tempRoot();
+    // A pax record carries the link target, as a packer writes one past 100 bytes.
+    const body = ` linkpath=${"d/".repeat(12_000)}x\n`;
+    let length = body.length;
+    while (`${length}${body}`.length !== length) length = `${length}${body}`.length;
+    const entries: TarEntry[] = [
+      ...Object.entries(skillsPlugin("@acme/notes", "1.0.0")).map(([rel, data]) => ({
+        path: `package/${rel}`,
+        data,
+      })),
+      { path: "././@PaxHeader", typeflag: "x", data: `${length}${body}` },
+      { path: "package/deep", type: "symlink" },
+      { path: "package/after.txt", data: "after" },
+    ];
+    const { result } = await installFrom(
+      root,
+      {
+        "@acme/notes": {
+          "1.0.0": { files: skillsPlugin("@acme/notes", "1.0.0"), tarball: tarball(entries) },
+        },
+      },
+      "@acme/notes",
+    );
+    await result;
+    const dir = installedDir(root, "@acme/notes");
+    expect(await present(path.join(dir, "skills", "notes", "SKILL.md"))).toBe(true);
+    expect(await fs.readFile(path.join(dir, "after.txt"), "utf8")).toBe("after");
+    expect(await present(path.join(dir, "deep"))).toBe(false);
+  });
+
   it("replaces the installed version whole on an upgrade, records the new range, and leaves no staging", async () => {
     const root = await tempRoot();
     const v1: Published = {
@@ -1661,39 +1692,22 @@ describe("the tarball reader", () => {
       ["a.txt"],
     ],
     [
-      "a global header's size, which later entries take",
-      tarball([
-        { path: "pax_global_header", typeflag: "g", data: pax("size", "3") },
-        { path: "package/a.txt", data: "abc", patch: (h) => h.set(text("00000000000\0"), 124) },
-      ]),
-      ["a.txt"],
-    ],
-    [
-      "a lone zero block between two entries",
+      "up to a lone zero block, which ends the archive as it does for GNU tar and bsdtar",
       (() => {
         const first = tarball([{ path: "package/a.txt", data: "a" }], { gzip: false });
         const second = tarball([{ path: "package/b.txt", data: "b" }], { gzip: false });
         return new Uint8Array([...first.subarray(0, 1024 + 512), ...second]);
       })(),
-      ["a.txt", "b.txt"],
+      ["a.txt"],
     ],
     [
-      "a GNU long name read after a pax path, which wins",
+      "a symbolic link whose pax linkpath is thousands of directories deep, skipped",
       tarball([
-        { path: "././@PaxHeader", typeflag: "x", data: pax("path", "package/from-pax.txt") },
-        { path: "././@LongLink", typeflag: "L", data: "package/from-gnu.txt\0" },
-        { path: "package/short", data: "x" },
+        { path: "././@PaxHeader", typeflag: "x", data: pax("linkpath", `${"d/".repeat(12_000)}x`) },
+        { path: "package/deep", type: "symlink" },
+        { path: "package/a.txt", data: "a" },
       ]),
-      ["from-gnu.txt"],
-    ],
-    [
-      "a pending pax size, kept off the long-name record and given to the entry",
-      tarball([
-        { path: "././@PaxHeader", typeflag: "x", data: pax("size", "3") },
-        { path: "././@LongLink", typeflag: "L", data: "package/long.txt\0" },
-        { path: "package/short", data: "abc", patch: (h) => h.set(text("00000000000\0"), 124) },
-      ]),
-      ["long.txt"],
+      ["a.txt"],
     ],
     [
       "an old-style file entry whose name ends in /, a directory",
@@ -1734,6 +1748,36 @@ describe("the tarball reader", () => {
           { gzip: false },
         ).subarray(0, 1024 + 100),
       /truncated/,
+    ],
+    // Archives that tar programs read in different ways: tar refuses them rather than pick one.
+    [
+      "a size in a global pax header",
+      () =>
+        tarball([
+          { path: "pax_global_header", typeflag: "g", data: pax("size", "3") },
+          { path: "package/a.txt", data: "abc", patch: (h) => h.set(text("00000000000\0"), 124) },
+        ]),
+      /size or path in a global PAX header/,
+    ],
+    [
+      "a GNU long name after a pax path",
+      () =>
+        tarball([
+          { path: "././@PaxHeader", typeflag: "x", data: pax("path", "package/from-pax.txt") },
+          { path: "././@LongLink", typeflag: "L", data: "package/from-gnu.txt\0" },
+          { path: "package/short", data: "x" },
+        ]),
+      /long ?path entry after a PAX header/i,
+    ],
+    [
+      "a GNU long name after a pax size",
+      () =>
+        tarball([
+          { path: "././@PaxHeader", typeflag: "x", data: pax("size", "3") },
+          { path: "././@LongLink", typeflag: "L", data: "package/long.txt\0" },
+          { path: "package/short", data: "abc", patch: (h) => h.set(text("00000000000\0"), 124) },
+        ]),
+      /long ?path entry after a PAX header/i,
     ],
     [
       "a file that is also a directory",
@@ -1776,6 +1820,15 @@ describe("the tarball reader", () => {
     expect(() => readPackageTarball(three, { maxUnpackedBytes: 512 })).toThrow(
       /unpacks to more than/,
     );
+  });
+
+  it("refuses a gzip past its unpacked cap, also one that would inflate far past it", () => {
+    for (const size of [256 * 1024, 16 * 1024 * 1024]) {
+      const zeros = tarball([{ path: "package/zeros.bin", data: new Uint8Array(size) }]);
+      expect(() => readPackageTarball(zeros, { maxUnpackedBytes: 64 * 1024 })).toThrow(
+        /unpacks to more than/,
+      );
+    }
   });
 });
 

@@ -45,16 +45,23 @@ export interface GenerativeModelConfig {
    * Model context window (tokens, from the model entry). Used to clamp each request's
    * effective output cap so `input + max_tokens` stays inside the window (issue #218).
    * Unset (or implausibly small, see llm/context-limits.ts resolveContextWindow): the
-   * clamp is disabled — a hard cap is never derived from an assumed window.
+   * clamp reasons from the assumed DEFAULT_CONTEXT_WINDOW instead.
    */
   contextWindow?: number;
   /**
    * Output token cap per Request; non-positive (-1) means no explicit cap (omitted from the
-   * request). With `contextWindow` set, a positive cap is a ceiling, not a constant: each
-   * request sends `min(maxTokens, contextWindow − estimated input − safety margin)` (see
-   * llm/context-limits.ts) so small-window models never fail provider validation.
+   * request). A positive cap is a ceiling, not a constant: each request sends
+   * `min(maxTokens, maxOutputTokens, window − estimated input − safety margin)` (see
+   * llm/context-limits.ts effectiveMaxOutputTokens) so neither a small window nor a model's
+   * own output limit makes the provider reject the request.
    */
   maxTokens?: number;
+  /**
+   * The model's own output-token limit, from the model entry's `max_output_tokens` (a
+   * provider fact the catalog or a Penguin Go delivery writes into the Project config). It
+   * only lowers `maxTokens`, never raises it, and is ignored when `maxTokens` is unset.
+   */
+  maxOutputTokens?: number;
   /**
    * Per-model fast mode (from the model entry's `fast_mode` annotation): when true, every
    * request opts into the provider's faster serving tier at premium pricing (MMSP

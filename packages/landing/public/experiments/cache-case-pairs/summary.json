@@ -1,0 +1,427 @@
+{
+  "revision": "6aa4ed195aba111bbbf74a58b09b6c5c56cd8a63",
+  "repeats": 3,
+  "cases": {
+    "timestamp": {
+      "label": "每次请求刷新系统提示词时间戳",
+      "normal": {
+        "request_count": 10,
+        "read_tokens": 90056,
+        "write_tokens": 13702,
+        "uncached_tokens": 0,
+        "total_tokens": 103758,
+        "hit_rate_percent": 86.79427128510572,
+        "estimated_input_cost_usd": 0.0783993
+      },
+      "fault": {
+        "request_count": 10,
+        "read_tokens": 0,
+        "write_tokens": 103758,
+        "uncached_tokens": 0,
+        "total_tokens": 103758,
+        "hit_rate_percent": 0.0,
+        "estimated_input_cost_usd": 0.3890925
+      },
+      "effect": {
+        "hit_increase_percentage_points": 86.79427128510572,
+        "cost_reduction_percent": 79.85072958229728,
+        "fault_to_normal_cost_ratio": 4.962958852948942
+      },
+      "repeats": [
+        {
+          "normal": {
+            "request_count": 10,
+            "read_tokens": 90056,
+            "write_tokens": 13702,
+            "uncached_tokens": 0,
+            "total_tokens": 103758,
+            "hit_rate_percent": 86.79427128510572,
+            "estimated_input_cost_usd": 0.0783993
+          },
+          "fault": {
+            "request_count": 10,
+            "read_tokens": 0,
+            "write_tokens": 103758,
+            "uncached_tokens": 0,
+            "total_tokens": 103758,
+            "hit_rate_percent": 0.0,
+            "estimated_input_cost_usd": 0.3890925
+          },
+          "effect": {
+            "hit_increase_percentage_points": 86.79427128510572,
+            "cost_reduction_percent": 79.85072958229728,
+            "fault_to_normal_cost_ratio": 4.962958852948942
+          }
+        },
+        {
+          "normal": {
+            "request_count": 10,
+            "read_tokens": 90056,
+            "write_tokens": 13702,
+            "uncached_tokens": 0,
+            "total_tokens": 103758,
+            "hit_rate_percent": 86.79427128510572,
+            "estimated_input_cost_usd": 0.0783993
+          },
+          "fault": {
+            "request_count": 10,
+            "read_tokens": 0,
+            "write_tokens": 103758,
+            "uncached_tokens": 0,
+            "total_tokens": 103758,
+            "hit_rate_percent": 0.0,
+            "estimated_input_cost_usd": 0.3890925
+          },
+          "effect": {
+            "hit_increase_percentage_points": 86.79427128510572,
+            "cost_reduction_percent": 79.85072958229728,
+            "fault_to_normal_cost_ratio": 4.962958852948942
+          }
+        },
+        {
+          "normal": {
+            "request_count": 10,
+            "read_tokens": 90056,
+            "write_tokens": 13702,
+            "uncached_tokens": 0,
+            "total_tokens": 103758,
+            "hit_rate_percent": 86.79427128510572,
+            "estimated_input_cost_usd": 0.0783993
+          },
+          "fault": {
+            "request_count": 10,
+            "read_tokens": 0,
+            "write_tokens": 103758,
+            "uncached_tokens": 0,
+            "total_tokens": 103758,
+            "hit_rate_percent": 0.0,
+            "estimated_input_cost_usd": 0.3890925
+          },
+          "effect": {
+            "hit_increase_percentage_points": 86.79427128510572,
+            "cost_reduction_percent": 79.85072958229728,
+            "fault_to_normal_cost_ratio": 4.962958852948942
+          }
+        }
+      ]
+    },
+    "tools": {
+      "label": "在上下文中途修改工具定义",
+      "normal": {
+        "request_count": 10,
+        "read_tokens": 90056,
+        "write_tokens": 13702,
+        "uncached_tokens": 0,
+        "total_tokens": 103758,
+        "hit_rate_percent": 86.79427128510572,
+        "estimated_input_cost_usd": 0.0783993
+      },
+      "fault": {
+        "request_count": 10,
+        "read_tokens": 80452,
+        "write_tokens": 23306,
+        "uncached_tokens": 0,
+        "total_tokens": 103758,
+        "hit_rate_percent": 77.53811754274369,
+        "estimated_input_cost_usd": 0.11153310000000001
+      },
+      "effect": {
+        "hit_increase_percentage_points": 9.25615374236203,
+        "cost_reduction_percent": 29.7075935305304,
+        "fault_to_normal_cost_ratio": 1.4226287734711918
+      },
+      "repeats": [
+        {
+          "normal": {
+            "request_count": 10,
+            "read_tokens": 90056,
+            "write_tokens": 13702,
+            "uncached_tokens": 0,
+            "total_tokens": 103758,
+            "hit_rate_percent": 86.79427128510572,
+            "estimated_input_cost_usd": 0.0783993
+          },
+          "fault": {
+            "request_count": 10,
+            "read_tokens": 80452,
+            "write_tokens": 23306,
+            "uncached_tokens": 0,
+            "total_tokens": 103758,
+            "hit_rate_percent": 77.53811754274369,
+            "estimated_input_cost_usd": 0.11153310000000001
+          },
+          "effect": {
+            "hit_increase_percentage_points": 9.25615374236203,
+            "cost_reduction_percent": 29.7075935305304,
+            "fault_to_normal_cost_ratio": 1.4226287734711918
+          }
+        },
+        {
+          "normal": {
+            "request_count": 10,
+            "read_tokens": 90056,
+            "write_tokens": 13702,
+            "uncached_tokens": 0,
+            "total_tokens": 103758,
+            "hit_rate_percent": 86.79427128510572,
+            "estimated_input_cost_usd": 0.0783993
+          },
+          "fault": {
+            "request_count": 10,
+            "read_tokens": 80452,
+            "write_tokens": 23306,
+            "uncached_tokens": 0,
+            "total_tokens": 103758,
+            "hit_rate_percent": 77.53811754274369,
+            "estimated_input_cost_usd": 0.11153310000000001
+          },
+          "effect": {
+            "hit_increase_percentage_points": 9.25615374236203,
+            "cost_reduction_percent": 29.7075935305304,
+            "fault_to_normal_cost_ratio": 1.4226287734711918
+          }
+        },
+        {
+          "normal": {
+            "request_count": 10,
+            "read_tokens": 90056,
+            "write_tokens": 13702,
+            "uncached_tokens": 0,
+            "total_tokens": 103758,
+            "hit_rate_percent": 86.79427128510572,
+            "estimated_input_cost_usd": 0.0783993
+          },
+          "fault": {
+            "request_count": 10,
+            "read_tokens": 80452,
+            "write_tokens": 23306,
+            "uncached_tokens": 0,
+            "total_tokens": 103758,
+            "hit_rate_percent": 77.53811754274369,
+            "estimated_input_cost_usd": 0.11153310000000001
+          },
+          "effect": {
+            "hit_increase_percentage_points": 9.25615374236203,
+            "cost_reduction_percent": 29.7075935305304,
+            "fault_to_normal_cost_ratio": 1.4226287734711918
+          }
+        }
+      ]
+    },
+    "signature": {
+      "label": "恢复历史时丢失思考签名",
+      "normal": {
+        "request_count": 10,
+        "read_tokens": 90056,
+        "write_tokens": 13702,
+        "uncached_tokens": 0,
+        "total_tokens": 103758,
+        "hit_rate_percent": 86.79427128510572,
+        "estimated_input_cost_usd": 0.0783993
+      },
+      "fault": {
+        "request_count": 10,
+        "read_tokens": 87540,
+        "write_tokens": 16038,
+        "uncached_tokens": 0,
+        "total_tokens": 103578,
+        "hit_rate_percent": 84.51601691478885,
+        "estimated_input_cost_usd": 0.0864045
+      },
+      "effect": {
+        "hit_increase_percentage_points": 2.2782543703168727,
+        "cost_reduction_percent": 9.264795236359207,
+        "fault_to_normal_cost_ratio": 1.102108054536201
+      },
+      "repeats": [
+        {
+          "normal": {
+            "request_count": 10,
+            "read_tokens": 90056,
+            "write_tokens": 13702,
+            "uncached_tokens": 0,
+            "total_tokens": 103758,
+            "hit_rate_percent": 86.79427128510572,
+            "estimated_input_cost_usd": 0.0783993
+          },
+          "fault": {
+            "request_count": 10,
+            "read_tokens": 87540,
+            "write_tokens": 16038,
+            "uncached_tokens": 0,
+            "total_tokens": 103578,
+            "hit_rate_percent": 84.51601691478885,
+            "estimated_input_cost_usd": 0.0864045
+          },
+          "effect": {
+            "hit_increase_percentage_points": 2.2782543703168727,
+            "cost_reduction_percent": 9.264795236359207,
+            "fault_to_normal_cost_ratio": 1.102108054536201
+          }
+        },
+        {
+          "normal": {
+            "request_count": 10,
+            "read_tokens": 90056,
+            "write_tokens": 13702,
+            "uncached_tokens": 0,
+            "total_tokens": 103758,
+            "hit_rate_percent": 86.79427128510572,
+            "estimated_input_cost_usd": 0.0783993
+          },
+          "fault": {
+            "request_count": 10,
+            "read_tokens": 87540,
+            "write_tokens": 16038,
+            "uncached_tokens": 0,
+            "total_tokens": 103578,
+            "hit_rate_percent": 84.51601691478885,
+            "estimated_input_cost_usd": 0.0864045
+          },
+          "effect": {
+            "hit_increase_percentage_points": 2.2782543703168727,
+            "cost_reduction_percent": 9.264795236359207,
+            "fault_to_normal_cost_ratio": 1.102108054536201
+          }
+        },
+        {
+          "normal": {
+            "request_count": 10,
+            "read_tokens": 90056,
+            "write_tokens": 13702,
+            "uncached_tokens": 0,
+            "total_tokens": 103758,
+            "hit_rate_percent": 86.79427128510572,
+            "estimated_input_cost_usd": 0.0783993
+          },
+          "fault": {
+            "request_count": 10,
+            "read_tokens": 87540,
+            "write_tokens": 16038,
+            "uncached_tokens": 0,
+            "total_tokens": 103578,
+            "hit_rate_percent": 84.51601691478885,
+            "estimated_input_cost_usd": 0.0864045
+          },
+          "effect": {
+            "hit_increase_percentage_points": 2.2782543703168727,
+            "cost_reduction_percent": 9.264795236359207,
+            "fault_to_normal_cost_ratio": 1.102108054536201
+          }
+        }
+      ]
+    }
+  },
+  "aggregate": {
+    "mean_fault_hit_rate_percent": 54.01804481917751,
+    "mean_normal_hit_rate_percent": 86.79427128510572,
+    "mean_hit_increase_percentage_points": 32.77622646592821,
+    "mean_cost_reduction_percent": 39.607706116395626,
+    "mean_fault_to_normal_cost_ratio": 2.495898560318778,
+    "weighting": "Arithmetic equal weight over the three predefined cases; cost reduction calculated within each pair before averaging. Repeats are not additional workload samples."
+  },
+  "request_rows": 234,
+  "primary_request_rows": 180,
+  "pair_audits": [
+    {
+      "case": "timestamp",
+      "repeat": 1,
+      "requests_per_arm": 13,
+      "matched_initial_config": true,
+      "matched_tasks_responses_files": true,
+      "matched_operations_and_clock": true,
+      "wire_differences_limited_to_assigned_mechanism": true,
+      "normal_extra_misses": [],
+      "fault_extra_misses_request_number": [2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 13]
+    },
+    {
+      "case": "tools",
+      "repeat": 1,
+      "requests_per_arm": 13,
+      "matched_initial_config": true,
+      "matched_tasks_responses_files": true,
+      "matched_operations_and_clock": true,
+      "wire_differences_limited_to_assigned_mechanism": true,
+      "normal_extra_misses": [],
+      "fault_extra_misses_request_number": [5]
+    },
+    {
+      "case": "signature",
+      "repeat": 1,
+      "requests_per_arm": 13,
+      "matched_initial_config": true,
+      "matched_tasks_responses_files": true,
+      "matched_operations_and_clock": true,
+      "wire_differences_limited_to_assigned_mechanism": true,
+      "normal_extra_misses": [],
+      "fault_extra_misses_request_number": [5]
+    },
+    {
+      "case": "timestamp",
+      "repeat": 2,
+      "requests_per_arm": 13,
+      "matched_initial_config": true,
+      "matched_tasks_responses_files": true,
+      "matched_operations_and_clock": true,
+      "wire_differences_limited_to_assigned_mechanism": true,
+      "normal_extra_misses": [],
+      "fault_extra_misses_request_number": [2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 13]
+    },
+    {
+      "case": "tools",
+      "repeat": 2,
+      "requests_per_arm": 13,
+      "matched_initial_config": true,
+      "matched_tasks_responses_files": true,
+      "matched_operations_and_clock": true,
+      "wire_differences_limited_to_assigned_mechanism": true,
+      "normal_extra_misses": [],
+      "fault_extra_misses_request_number": [5]
+    },
+    {
+      "case": "signature",
+      "repeat": 2,
+      "requests_per_arm": 13,
+      "matched_initial_config": true,
+      "matched_tasks_responses_files": true,
+      "matched_operations_and_clock": true,
+      "wire_differences_limited_to_assigned_mechanism": true,
+      "normal_extra_misses": [],
+      "fault_extra_misses_request_number": [5]
+    },
+    {
+      "case": "timestamp",
+      "repeat": 3,
+      "requests_per_arm": 13,
+      "matched_initial_config": true,
+      "matched_tasks_responses_files": true,
+      "matched_operations_and_clock": true,
+      "wire_differences_limited_to_assigned_mechanism": true,
+      "normal_extra_misses": [],
+      "fault_extra_misses_request_number": [2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 13]
+    },
+    {
+      "case": "tools",
+      "repeat": 3,
+      "requests_per_arm": 13,
+      "matched_initial_config": true,
+      "matched_tasks_responses_files": true,
+      "matched_operations_and_clock": true,
+      "wire_differences_limited_to_assigned_mechanism": true,
+      "normal_extra_misses": [],
+      "fault_extra_misses_request_number": [5]
+    },
+    {
+      "case": "signature",
+      "repeat": 3,
+      "requests_per_arm": 13,
+      "matched_initial_config": true,
+      "matched_tasks_responses_files": true,
+      "matched_operations_and_clock": true,
+      "wire_differences_limited_to_assigned_mechanism": true,
+      "normal_extra_misses": [],
+      "fault_extra_misses_request_number": [5]
+    }
+  ],
+  "scope": "Three failure-scenario pairs using real lifecycles. Primary effect estimates cover the first 10 requests only; final 3 requests are separate next-context checks. Offline cache and cost estimates, not general workload averages."
+}

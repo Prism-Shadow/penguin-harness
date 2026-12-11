@@ -199,7 +199,7 @@ export function registerChatCommand(chat: Command, t: Messages): void {
         if (typeof opts.resume === "string") {
           sessionId = await resolveSessionRef(client, projectId, opts.resume, t);
         } else {
-          // Most recent Session of the agent (the list is newest-first).
+          // The agent's most recently active Session (the list leads with it).
           sessionId = (await listAgentSessions(client, projectId, agentId))[0]?.sessionId;
         }
         if (!sessionId) {
@@ -318,7 +318,10 @@ export function registerChatCommand(chat: Command, t: Messages): void {
         const { view: joinedView, joined } = await SessionView.join(viewOptions(session.sessionId));
         view = joinedView;
         out.write(`${t.resumedBanner(session.sessionId, joined.count)}\n`);
-        renderHistory(joined.messages, out, t, { collapseToolOutput: !verbose });
+        renderHistory(joined.messages, out, t, {
+          collapseToolOutput: !verbose,
+          sessionId: session.sessionId,
+        });
         if (joined.running) {
           if (joined.legacy) out.write(`${dim(t.chatServerTooOld())}\n`);
           out.write(`${dim(t.chatFollowingResumed())}\n`);

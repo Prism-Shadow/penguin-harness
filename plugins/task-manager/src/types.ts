@@ -65,7 +65,7 @@ export interface TaskTokens {
   /** The Tokens the provider counted: what a price is computed from. */
   total: number;
   requests: number;
-  /** The Session's price in the account's currency; null while any of its requests is unpriced. */
+  /** The Session's price in USD; null while any of its requests is unpriced. */
   cost: number | null;
 }
 

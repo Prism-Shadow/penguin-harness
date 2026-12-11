@@ -9,7 +9,7 @@ Plugins by category (`PLUGIN_CATEGORIES` in `packages/core/src/plugin/categories
 | Category | Plugins |
 | --- | --- |
 | Agent Self-Evolution | `rsi-workbench`, `default-rsi-toolkit`, `opro-rsi-toolkit`, `ape-rsi-toolkit`, `ace-rsi-toolkit`, `awm-rsi-toolkit`, `skilladam-rsi-toolkit`, `skillopt-rsi-toolkit`, `openskill-rsi-toolkit`, `trace-rsi-toolkit`, `rrsi-rsi-toolkit` |
-| Office Productivity | `a2ui`, `data-analysis`, `use-firecrawl`, `browser-automation`, `storage`, `use-bento-slides`, `goal`, `plan`, `trace-lookup`, `agent-company`, `penguin-support`, `multimodal-tools` |
+| Office Productivity | `a2ui`, `data-analysis`, `use-firecrawl`, `use-keenable`, `browser-automation`, `storage`, `use-bento-slides`, `goal`, `plan`, `trace-lookup`, `agent-company`, `penguin-support`, `multimodal-tools` |
 | Software Development | `software-development` |
 | AI App Development | `agent-development`, `model-development`, `skill-porting` |
 

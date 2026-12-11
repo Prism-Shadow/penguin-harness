@@ -809,9 +809,8 @@ describe("Agent.createSession max output tokens (per-model cap wins over the Age
   const uniConfigOf = (llm: unknown) =>
     (llm as { uniConfig?: { max_tokens?: number } }).uniConfig ?? {};
 
-  it("uses the entry's max_tokens in llmConfig, and inherits the seeded 32000 when unset", async () => {
-    // A 32k-context local model: the seeded per-Agent default (32000 output tokens) cannot fit
-    // into its window together with any prompt — the pinned per-model cap must win.
+  it("uses the entry's max_tokens in llmConfig, and inherits the seeded 128000 when unset", async () => {
+    // A pinned per-model cap wins over the Agent's ceiling.
     await addModel(tmpRoot, DEFAULT_PROJECT_ID, {
       provider: "custom",
       model_id: "local-32k",
@@ -821,7 +820,7 @@ describe("Agent.createSession max output tokens (per-model cap wins over the Age
       max_tokens: 8000,
     });
     const agent = await createAgent();
-    expect(agent.state.systemConfig.model?.max_tokens).toBe(32000);
+    expect(agent.state.systemConfig.model?.max_tokens).toBe(128000);
     const ws = path.join(tmpRoot, "ws-max-tokens");
     await fs.mkdir(ws, { recursive: true });
 
@@ -843,9 +842,50 @@ describe("Agent.createSession max output tokens (per-model cap wins over the Age
     try {
       await bootstrapped(inherited);
       const llm = (inherited as unknown as { engine: { deps: { llm: unknown } } }).engine.deps.llm;
-      expect(uniConfigOf(llm).max_tokens).toBe(32000);
+      expect(uniConfigOf(llm).max_tokens).toBe(128000);
     } finally {
       inherited.dispose();
+    }
+  });
+
+  it("clamps a request to the entry's max_output_tokens, keeping it through an upsert", async () => {
+    // The catalog writes a model's own output limit onto its row; a request to that model never
+    // asks for more, whatever the Agent's ceiling. `penguin config model add` on the same row
+    // (here: a new key) keeps the fact rather than dropping it.
+    await addModel(tmpRoot, DEFAULT_PROJECT_ID, {
+      provider: "custom",
+      model_id: "out-32k",
+      client_type: "openai",
+      context_window: 1_000_000,
+      api_key: "sk-local",
+    });
+    const cfg = await loadProjectConfig(tmpRoot, DEFAULT_PROJECT_ID);
+    const row = cfg.models.find((m) => m.model_id === "out-32k")!;
+    row.max_output_tokens = 32000;
+    await saveProjectConfig(tmpRoot, DEFAULT_PROJECT_ID, cfg);
+    await addModel(tmpRoot, DEFAULT_PROJECT_ID, {
+      provider: "custom",
+      model_id: "out-32k",
+      api_key: "sk-rotated",
+    });
+    const agent = await createAgent();
+    const ws = path.join(tmpRoot, "ws-output-cap");
+    await fs.mkdir(ws, { recursive: true });
+    const session = await agent.createSession({
+      workspaceDir: ws,
+      modelId: "out-32k",
+      provider: "custom",
+    });
+    try {
+      await bootstrapped(session);
+      const llm = (session as unknown as { engine: { deps: { llm: unknown } } }).engine.deps.llm;
+      // The value the next request would put on the wire (private; runtime-accessible).
+      const nextCap = (
+        llm as { effectiveMaxTokens(newMessages: AmspRecord[]): number | undefined }
+      ).effectiveMaxTokens([]);
+      expect(nextCap).toBe(32000);
+    } finally {
+      session.dispose();
     }
   });
 

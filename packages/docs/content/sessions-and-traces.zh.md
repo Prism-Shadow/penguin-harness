@@ -41,7 +41,7 @@ PenguinHarness 的全部运行时数据都存放在本地文件系统上。配�
         │                             # data/benchmark/ holds the Self-Evolution Workbench's
         │                             # Benchmarks, one directory per Benchmark
         ├── traces/
-        │   └── <yyyy-mm-dd>/<sessionId>_<index3>.jsonl
+        │   └── <yyyy-mm-dd>/<sessionId>_<index>.jsonl  # 001..999、1000…
         ├── scratchpad/               # temp files, one subdirectory per Session id (e.g. pasted images)
         ├── shared_env/               # shared interpreter/tool environments (virtualenvs, pipx,
         │                             # caches) the Agent creates on demand — a system prompt
