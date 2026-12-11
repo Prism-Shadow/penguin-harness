@@ -25,7 +25,10 @@ import type {
   ScheduleItem,
   ScheduleUpsertRequest,
 } from "@prismshadow/penguin-library-session/schedules";
+import { CircleAlertIcon } from "lucide-react";
 import {
+  Alert,
+  AlertDescription,
   Button,
   Checkbox,
   Combobox,
@@ -46,6 +49,7 @@ import {
   FieldError,
   FieldGroup,
   FieldLabel,
+  FieldSeparator,
   Input,
   Select,
   SelectContent,
@@ -448,37 +452,42 @@ function ScheduleFormDialog({
           }}
         >
           <FieldGroup>
-            <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-              <Field data-invalid={nameError !== undefined || undefined}>
-                <FieldLabel htmlFor={ids.name}>{S.common.name}</FieldLabel>
-                <Input
-                  id={ids.name}
-                  required
-                  aria-invalid={nameError !== undefined || undefined}
-                  value={form.name}
-                  disabled={form.editing !== null}
-                  onChange={(e) => set({ name: e.target.value })}
-                  className="font-mono"
-                  placeholder="daily_report"
-                  autoComplete="off"
-                />
-                {nameError !== undefined ? (
-                  <FieldError>{nameError}</FieldError>
-                ) : (
-                  <FieldDescription>{S.schedule.nameHint}</FieldDescription>
-                )}
-              </Field>
-              <Field>
-                <FieldLabel htmlFor={ids.period}>{S.schedule.period}</FieldLabel>
-                <Input
-                  id={ids.period}
-                  value={form.period}
-                  onChange={(e) => set({ period: e.target.value })}
-                  className="font-mono"
-                  placeholder={S.schedule.periodPlaceholder}
-                  autoComplete="off"
-                />
-              </Field>
+            {/* What it is: the file name, then the prompt it sends. Each rule is in a hint
+                ahead of its field. */}
+            <Field data-invalid={nameError !== undefined || undefined}>
+              <FieldLabel htmlFor={ids.name}>{S.common.name}</FieldLabel>
+              <FieldDescription id={`${ids.name}-hint`}>{S.schedule.nameHint}</FieldDescription>
+              <Input
+                id={ids.name}
+                required
+                aria-invalid={nameError !== undefined || undefined}
+                aria-describedby={`${ids.name}-hint`}
+                value={form.name}
+                disabled={form.editing !== null}
+                onChange={(e) => set({ name: e.target.value })}
+                className="font-mono"
+                placeholder="daily_report"
+                autoComplete="off"
+              />
+              {nameError !== undefined && <FieldError>{nameError}</FieldError>}
+            </Field>
+            <Field data-invalid={promptError !== undefined || undefined}>
+              <FieldLabel htmlFor={ids.prompt}>{S.schedule.prompt}</FieldLabel>
+              <Textarea
+                id={ids.prompt}
+                required
+                rows={4}
+                aria-invalid={promptError !== undefined || undefined}
+                value={form.prompt}
+                onChange={(e) => set({ prompt: e.target.value })}
+              />
+              {promptError !== undefined && <FieldError>{promptError}</FieldError>}
+            </Field>
+
+            <FieldSeparator />
+
+            {/* When it fires. */}
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
               <Field data-invalid={startError !== undefined || undefined}>
                 <FieldLabel htmlFor={ids.startAt}>{S.schedule.startAt}</FieldLabel>
                 <DatePicker
@@ -500,117 +509,126 @@ function ScheduleFormDialog({
                   onValueChange={(endAt) => set({ endAt })}
                 />
               </Field>
-              {lockedSessionId !== undefined ? (
-                // Pinned to one Session: the target is a fact of where the form was opened — shown, not chosen.
-                <Field>
-                  <FieldLabel>{S.schedule.target}</FieldLabel>
-                  <p className="text-sm text-muted-foreground">
-                    {S.schedule.targetThisSession}
-                    <span className="ml-1.5 font-mono text-xs">{lockedSessionId.slice(-6)}</span>
-                  </p>
-                </Field>
-              ) : (
-                <>
-                  <Field>
-                    <FieldLabel htmlFor={ids.target}>{S.schedule.target}</FieldLabel>
-                    <Select
-                      items={targetItems}
-                      value={form.target}
-                      onValueChange={(target) => {
-                        if (target !== null) set({ target: target as FormState["target"] });
-                      }}
-                    >
-                      <SelectTrigger id={ids.target} className="w-full">
-                        <SelectValue />
-                      </SelectTrigger>
-                      <SelectContent>
-                        {targetItems.map((t) => (
-                          <SelectItem key={t.value} value={t.value}>
-                            {t.label}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                  </Field>
-                  {form.target === "session" ? (
-                    // Searchable Session picker: the schedule binds to an existing conversation,
-                    // and typing its id by hand was both error-prone and unsearchable.
-                    <Field data-invalid={sessionError !== undefined || undefined}>
-                      <FieldLabel htmlFor={ids.sessionId}>{S.schedule.sessionId}</FieldLabel>
-                      <SessionSelect
-                        id={ids.sessionId}
-                        projectId={projectId}
-                        agentId={agentId}
-                        value={form.sessionId}
-                        invalid={sessionError !== undefined}
-                        onChange={(sessionId) => set({ sessionId })}
-                      />
-                      {sessionError !== undefined && <FieldError>{sessionError}</FieldError>}
-                    </Field>
-                  ) : (
-                    // New-Session mode: Model and Workspace use the same form-variant pickers as
-                    // the Project default-settings dialog (ModelCatalogSelect / WorkspaceSelect),
-                    // so the two surfaces read identically.
-                    <>
-                      <Field data-invalid={needsModel || undefined}>
-                        <FieldLabel>{S.schedule.model}</FieldLabel>
-                        {models.length > 0 ? (
-                          <>
-                            <ModelCatalogSelect
-                              models={models}
-                              value={form.model ?? defaultModel}
-                              {...(defaultModel ? { defaultModel } : {})}
-                              onChange={(ref) => set({ model: ref })}
-                              disabled={busy}
-                              variant="form"
-                              emptyLabel={S.voice.unbound}
-                            />
-                            {needsModel && <FieldError>{S.schedule.modelRequired}</FieldError>}
-                          </>
-                        ) : (
-                          <p className="text-sm text-muted-foreground">{S.schedule.modelDefault}</p>
-                        )}
-                      </Field>
-                      <Field>
-                        <FieldLabel>{S.schedule.workspace}</FieldLabel>
-                        <WorkspaceSelect
-                          projectId={projectId}
-                          workspace={form.workspace}
-                          onChange={(workspace) => set({ workspace })}
-                          agentId={agentId}
-                          // A machine's Agent runs its tasks there: the Workspace is browsed on it alone.
-                          {...(machineId !== null ? { machineId, chooseMachine: false } : {})}
-                          variant="form"
-                        />
-                      </Field>
-                    </>
-                  )}
-                </>
-              )}
             </div>
-            <Field data-invalid={promptError !== undefined || undefined}>
-              <FieldLabel htmlFor={ids.prompt}>{S.schedule.prompt}</FieldLabel>
-              <Textarea
-                id={ids.prompt}
-                required
-                rows={4}
-                aria-invalid={promptError !== undefined || undefined}
-                value={form.prompt}
-                onChange={(e) => set({ prompt: e.target.value })}
+            <Field>
+              <FieldLabel htmlFor={ids.period}>{S.schedule.period}</FieldLabel>
+              <FieldDescription id={`${ids.period}-hint`}>
+                {S.schedule.periodPlaceholder}
+              </FieldDescription>
+              <Input
+                id={ids.period}
+                aria-describedby={`${ids.period}-hint`}
+                value={form.period}
+                onChange={(e) => set({ period: e.target.value })}
+                className="font-mono"
+                placeholder="1d"
+                autoComplete="off"
               />
-              {promptError !== undefined && <FieldError>{promptError}</FieldError>}
             </Field>
+
+            <FieldSeparator />
+
+            {/* Where it runs. */}
+            {lockedSessionId !== undefined ? (
+              // Pinned to one Session: the target is a fact of where the form was opened — shown, not chosen.
+              <Field>
+                <FieldLabel>{S.schedule.target}</FieldLabel>
+                <FieldDescription>
+                  {S.schedule.targetThisSession}
+                  <span className="ml-1.5 font-mono">{lockedSessionId.slice(-6)}</span>
+                </FieldDescription>
+              </Field>
+            ) : (
+              <>
+                <Field>
+                  <FieldLabel htmlFor={ids.target}>{S.schedule.target}</FieldLabel>
+                  <Select
+                    items={targetItems}
+                    value={form.target}
+                    onValueChange={(target) => {
+                      if (target !== null) set({ target: target as FormState["target"] });
+                    }}
+                  >
+                    <SelectTrigger id={ids.target} className="w-full">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {targetItems.map((t) => (
+                        <SelectItem key={t.value} value={t.value}>
+                          {t.label}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </Field>
+                {form.target === "session" ? (
+                  // Searchable Session picker: the schedule binds to an existing conversation,
+                  // and typing its id by hand was both error-prone and unsearchable.
+                  <Field data-invalid={sessionError !== undefined || undefined}>
+                    <FieldLabel htmlFor={ids.sessionId}>{S.schedule.sessionId}</FieldLabel>
+                    <SessionSelect
+                      id={ids.sessionId}
+                      projectId={projectId}
+                      agentId={agentId}
+                      value={form.sessionId}
+                      invalid={sessionError !== undefined}
+                      onChange={(sessionId) => set({ sessionId })}
+                    />
+                    {sessionError !== undefined && <FieldError>{sessionError}</FieldError>}
+                  </Field>
+                ) : (
+                  // New-Session mode: Model and Workspace use the same form-variant pickers as
+                  // the Project default-settings dialog (ModelCatalogSelect / WorkspaceSelect).
+                  <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                    <Field data-invalid={needsModel || undefined}>
+                      <FieldLabel>{S.schedule.model}</FieldLabel>
+                      {models.length > 0 ? (
+                        <>
+                          <ModelCatalogSelect
+                            models={models}
+                            value={form.model ?? defaultModel}
+                            {...(defaultModel ? { defaultModel } : {})}
+                            onChange={(ref) => set({ model: ref })}
+                            disabled={busy}
+                            variant="form"
+                            emptyLabel={S.voice.unbound}
+                          />
+                          {needsModel && <FieldError>{S.schedule.modelRequired}</FieldError>}
+                        </>
+                      ) : (
+                        <FieldDescription>{S.schedule.modelDefault}</FieldDescription>
+                      )}
+                    </Field>
+                    <Field>
+                      <FieldLabel>{S.schedule.workspace}</FieldLabel>
+                      <WorkspaceSelect
+                        projectId={projectId}
+                        workspace={form.workspace}
+                        onChange={(workspace) => set({ workspace })}
+                        agentId={agentId}
+                        // A machine's Agent runs its tasks there: the Workspace is browsed on it alone.
+                        {...(machineId !== null ? { machineId, chooseMachine: false } : {})}
+                        variant="form"
+                      />
+                    </Field>
+                  </div>
+                )}
+              </>
+            )}
             <Field orientation="horizontal">
               <Checkbox
                 id={ids.enabled}
                 checked={form.enabled}
                 onCheckedChange={(on) => set({ enabled: on === true })}
               />
-              <FieldLabel htmlFor={ids.enabled} className="font-normal">
-                {S.schedule.enabled}
-              </FieldLabel>
+              <FieldLabel htmlFor={ids.enabled}>{S.schedule.enabled}</FieldLabel>
             </Field>
-            {formError && <p className="text-sm text-destructive">{formError}</p>}
+            {formError && (
+              <Alert variant="destructive">
+                <CircleAlertIcon />
+                <AlertDescription>{formError}</AlertDescription>
+              </Alert>
+            )}
           </FieldGroup>
           <DialogFooter>
             <Button type="button" variant="outline" onClick={requestClose}>

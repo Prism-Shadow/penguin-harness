@@ -3354,6 +3354,17 @@ export const zh = {
     filterPaused: "已暂停",
     panelEmpty: "这段对话还没有定时任务",
     panelNoMatch: "没有匹配的定时任务",
+    /** 筛选或搜索时的“n / 总数”行。 */
+    panelMatchCount: (n: number, total: number): string => `${total} 个定时任务中的 ${n} 个`,
+    /** 搜索无结果时，说出搜的是什么。 */
+    panelNoMatchFor: (query: string): string => `没有与「${query}」匹配的定时任务`,
+    /** 无结果时的出路：清除搜索，或回到全部。 */
+    clearSearch: "清除搜索",
+    showAll: "显示全部",
+    /** 删除确认里说明会失去什么。 */
+    deleteBody: "任务文件会被删除，之后不再触发。此操作无法撤销。",
+    /** 建议行的按钮：带着这条建议的提示词打开 AI 创建对话框。 */
+    useSuggestion: "使用",
     /** The panel's body on the draft page, where no Session exists yet. */
     panelDraftEmpty: "发送第一条消息后即可为这段对话安排定时任务",
     /** Accessible name of a row's overflow menu (edit / delete). */

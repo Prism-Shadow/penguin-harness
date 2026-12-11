@@ -3136,6 +3136,17 @@ export const en: Strings = {
     filterPaused: "Paused",
     panelEmpty: "No scheduled tasks in this conversation yet",
     panelNoMatch: "No matching scheduled tasks",
+    /** The panel's "n of total" line while a search or a filter narrows the list. */
+    panelMatchCount: (n: number, total: number): string => `${n} of ${total} scheduled tasks`,
+    /** The no-match line after a search, naming what was searched. */
+    panelNoMatchFor: (query: string): string => `No scheduled tasks match "${query}"`,
+    /** The no-match state's ways out: clear the search, or show every state again. */
+    clearSearch: "Clear search",
+    showAll: "Show all",
+    /** The delete confirmation's line on what is lost. */
+    deleteBody: "Its file is deleted and it won't fire again. This can't be undone.",
+    /** A suggestion row's button: opens the AI dialog with that suggestion's prompt. */
+    useSuggestion: "Use",
     /** The panel's body on the draft page, where no Session exists yet. */
     panelDraftEmpty: "Send the first message, then schedule tasks for this conversation",
     /** Accessible name of a row's overflow menu (edit / delete). */
