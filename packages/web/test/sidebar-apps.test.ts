@@ -445,11 +445,14 @@ it("switches subpages in a multi-page workbench", async () => {
   await launch(key("board"));
   await until(() => frameOf("Clear") !== null);
   const bar = windowOf("Clear")!;
-  expect(buttonIn(bar, "Clear").getAttribute("aria-pressed")).toBe("true");
+  // The pages are the window's tabs.
+  const tab = (name: string) =>
+    [...bar.querySelectorAll<HTMLElement>('[role="tab"]')].find((t) => t.textContent === name)!;
+  expect(tab("Clear").getAttribute("aria-selected")).toBe("true");
 
-  await click(buttonIn(bar, "Solid"));
+  await click(tab("Solid"));
   expect(windowOf("Clear")!.querySelector("iframe")!.getAttribute("title")).toBe("Solid");
-  expect(buttonIn(bar, "Solid").getAttribute("aria-pressed")).toBe("true");
+  expect(tab("Solid").getAttribute("aria-selected")).toBe("true");
 });
 
 it("lists each opened native app once in Apps and restores its last address", async () => {
