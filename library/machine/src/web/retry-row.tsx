@@ -1,28 +1,24 @@
 /**
- * The retry row a machine shows while the server brings it back — the card's middle, the Machine
- * dialog's Reconnection section: where things stand in one sentence, the reason after it in sight,
- * and the presses beside it. Kit parts composed here (the kit has no retry row yet).
+ * Where bringing a machine back stands, with its presses: the kit's "retrying in" composition
+ * (`Status` + `Countdown` + `Button`, as the Elapsed Time page's countdown example and the
+ * Degraded service pattern write it). The machine's row and the Machine sheet's Reconnection
+ * section show it.
  *
- * Five phases, each one mark and one sentence:
+ * Each phase is one `Status` — its mark and its sentence:
  *
- * - `trying` — an attempt is starting or running: the spinner; the only press stops retrying.
- * - `waiting` — the next attempt is scheduled: the hourglass in the warning hue and the sentence
- *   with the seconds in it, ticking each second (kit `Countdown`, whose box keeps the width of
- *   the wait's first reading); once the moment has come, the plain sentence. Retry now and Stop
- *   retrying.
- * - `gaveUp` — the attempts reached their limit and failed: the cross in the destructive hue, and
- *   Retry.
- * - `cancelled` — a person stopped retrying: the pause mark in the warning hue; Retry.
- * - `blocked` — retrying cannot help until someone acts: the cross; a Retry only where the caller
- *   offers one.
+ * - `trying` — an attempt runs: `running`, quiet, its spinner the only motion.
+ * - `waiting` — the next attempt is scheduled: `pending`, the seconds ticking in the sentence
+ *   (kit `Countdown`); once the moment has come, the plain sentence.
+ * - `gaveUp` — the attempts ran out: `error`.
+ * - `cancelled` — a person stopped retrying: `stopped`.
+ * - `blocked` — retrying cannot help until someone acts (a refused password): `error`.
  *
- * Only the mark carries colour. The sentence is in the body ink while an attempt is live and
- * recedes to the muted ink once the row settled. The reason follows the sentence after a middle
- * dot, clamped to two lines with Show more (kit `ClampedText`).
- *
- * A press belongs to one attempt: it disables both presses — the pressed one spinning while its
- * promise is pending — until the attempt changes; a promise that rejects releases them, since the
- * request did not go through.
+ * The last failure, or the fix, is a muted line under the status, cut at two lines with Show more
+ * (kit `ClampedText`). The presses follow: Retry now (or Retry) in the outline look, Stop retrying
+ * as a ghost. A press belongs to one attempt: it holds both until the attempt changes, spinning
+ * while its promise is pending; a promise that rejects releases them, since the request did not
+ * go through. The whole is a `role="status"` region: a change of phase is announced, never the
+ * seconds.
  */
 import { useState } from "react";
 import {
@@ -32,9 +28,11 @@ import {
   ClampedTextTrigger,
   Countdown,
   Spinner,
+  Status,
+  StatusIcon,
   cn,
+  type RunStatus,
 } from "@prismshadow/penguin-kit";
-import { CircleXIcon, HourglassIcon, CirclePauseIcon, type LucideIcon } from "lucide-react";
 import type { RetryPhase } from "./machines-view";
 
 export interface RetryAction {
@@ -58,26 +56,24 @@ export interface RetryRowProps {
   countdown?: (seconds: number) => string;
   /** `waiting`: when the next attempt runs, in epoch ms. */
   nextAt?: number | null;
-  /** The last failure, or the fix, after the sentence; null for none. */
+  /** The last failure, or the fix, under the sentence; null for none. */
   reason?: string | null;
   /** The main press: "Retry now" while waiting, "Retry" after a stop; null for none. */
   retry?: RetryAction | null;
   /** The quieter second press ("Stop retrying"); null for none. */
   secondary?: RetryAction | null;
-  /** The type rung: `xs` in a card's middle, `sm` at a dialog's body size. */
+  /** `xs` in a machine's row, `sm` in the sheet's section. */
   size?: "xs" | "sm";
   className?: string;
 }
 
-/** The phases with an attempt live: the sentence speaks in the body ink. */
-const LIVE: ReadonlySet<RetryPhase> = new Set<RetryPhase>(["trying", "waiting"]);
-
-const MARK: Record<Exclude<RetryPhase, "trying">, { icon: LucideIcon; ink: string }> = {
-  waiting: { icon: HourglassIcon, ink: "text-warning" },
-  gaveUp: { icon: CircleXIcon, ink: "text-destructive" },
-  // A person's own stop: nothing runs until they retry.
-  cancelled: { icon: CirclePauseIcon, ink: "text-warning" },
-  blocked: { icon: CircleXIcon, ink: "text-destructive" },
+/** Each phase as the Status pattern words it: running stays quiet, what needs the person is coloured. */
+const STATUS: Record<RetryPhase, RunStatus> = {
+  trying: "running",
+  waiting: "pending",
+  gaveUp: "error",
+  cancelled: "stopped",
+  blocked: "error",
 };
 
 /** A number no countdown sentence holds by itself: where it lands is where the seconds go. */
@@ -97,9 +93,8 @@ function countdownParts(
 const secondsOf = (ms: number) => String(Math.max(0, Math.ceil(ms / 1000)));
 
 /**
- * The waiting sentence: the words around a kit `Countdown` of the seconds, as wide as the first
- * reading; the plain sentence once the moment has come. Not a live region: the row announces its
- * phase, never the seconds.
+ * The waiting sentence: the words around a kit `Countdown` of the seconds; the plain sentence
+ * once the moment has come.
  */
 function WaitSentence({
   nextAt,
@@ -113,35 +108,19 @@ function WaitSentence({
   const [due, setDue] = useState<number | null>(() => (nextAt <= Date.now() ? nextAt : null));
   if (due === nextAt) return <>{label}</>;
   const around = countdownParts(countdown);
-  const first = secondsOf(nextAt - Date.now());
   return (
-    <span aria-live="off" data-retry-countdown="" className="tabular-nums">
+    <span aria-live="off" data-retry-countdown="">
       {around === null ? (
-        countdown(Number(first))
+        countdown(Number(secondsOf(nextAt - Date.now())))
       ) : (
         <>
           {around.before}
-          <Countdown
-            to={nextAt}
-            format={secondsOf}
-            onComplete={() => setDue(nextAt)}
-            className="text-end"
-            style={{ minWidth: `${first.length}ch` }}
-          />
+          <Countdown to={nextAt} format={secondsOf} onComplete={() => setDue(nextAt)} />
           {around.after}
         </>
       )}
     </span>
   );
-}
-
-function PhaseMark({ phase }: { phase: RetryPhase }) {
-  if (phase === "trying") {
-    // The sentence beside it names what runs; the spinner adds no second announcement.
-    return <Spinner aria-hidden="true" role={undefined} className="size-3.5 text-muted-foreground" />;
-  }
-  const { icon: Icon, ink } = MARK[phase];
-  return <Icon aria-hidden="true" className={cn("size-3.5", ink)} />;
 }
 
 type Which = "retry" | "secondary";
@@ -197,18 +176,16 @@ function RetryActions({
     return (
       <Button
         key={which}
-        type="button"
-        variant="link"
-        size="xs"
+        variant={which === "retry" ? "outline" : "ghost"}
+        size={size}
         data-retry-action={which}
         disabled={action.disabled === true || current !== null}
         aria-busy={spinning || undefined}
         onClick={(event) => {
-          // The card opens its dialog on a click on its body; a press is not that click.
+          // A machine's row opens its sheet on a click on its body; a press is not that click.
           event.stopPropagation();
           pressOn(which, action);
         }}
-        className={cn("px-0", size === "sm" && "text-sm", which === "secondary" && "text-muted-foreground")}
       >
         {spinning && <Spinner />}
         {action.label}
@@ -235,51 +212,35 @@ export function RetryRow({
   className,
 }: RetryRowProps) {
   const target = phase === "waiting" ? nextAt : null;
-  const sentence =
-    target !== null && countdown !== undefined ? (
-      <WaitSentence key={target} nextAt={target} countdown={countdown} label={label} />
-    ) : (
-      label
-    );
   const hasActions = retry !== null || secondary !== null;
   return (
-    <div
-      role="status"
-      data-retry-phase={phase}
-      className={cn(
-        "flex min-w-0 items-start gap-1.5",
-        size === "sm" ? "text-sm" : "text-xs",
-        className,
-      )}
-    >
-      <span className="inline-flex h-[1lh] shrink-0 items-center">
-        <PhaseMark phase={phase} />
-      </span>
-      <span className="flex min-w-0 flex-wrap items-center gap-x-3">
-        <span className={cn("min-w-0", LIVE.has(phase) ? "text-foreground" : "text-muted-foreground")}>
-          {reason === null ? (
-            sentence
+    <div role="status" data-retry-phase={phase} className={cn("flex min-w-0 flex-col gap-1.5", className)}>
+      <Status status={STATUS[phase]} className={cn("text-foreground", size === "sm" && "text-sm")}>
+        <StatusIcon />
+        <span className="min-w-0">
+          {target !== null && countdown !== undefined ? (
+            <WaitSentence key={target} nextAt={target} countdown={countdown} label={label} />
           ) : (
-            <ClampedText lines={2}>
-              <ClampedTextContent>
-                {sentence}
-                <span data-slot="detail" className="text-muted-foreground">{` · ${reason}`}</span>
-              </ClampedTextContent>
-              <ClampedTextTrigger />
-            </ClampedText>
+            label
           )}
         </span>
-        {hasActions && (
-          <span className="flex min-w-0 flex-wrap items-center gap-x-3">
-            <RetryActions
-              retry={retry}
-              secondary={secondary}
-              attemptKey={`${phase}:${nextAt ?? ""}:${label}`}
-              size={size}
-            />
-          </span>
-        )}
-      </span>
+      </Status>
+      {reason !== null && (
+        <ClampedText lines={2} className="text-xs text-muted-foreground">
+          <ClampedTextContent>{reason}</ClampedTextContent>
+          <ClampedTextTrigger />
+        </ClampedText>
+      )}
+      {hasActions && (
+        <div className="flex flex-wrap items-center gap-2">
+          <RetryActions
+            retry={retry}
+            secondary={secondary}
+            attemptKey={`${phase}:${nextAt ?? ""}:${label}`}
+            size={size}
+          />
+        </div>
+      )}
     </div>
   );
 }
