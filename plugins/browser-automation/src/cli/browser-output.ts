@@ -26,7 +26,7 @@ import type {
   BuiltinBrowserTabsResponse,
   BuiltinBrowserViewportResult,
 } from "@prismshadow/penguin-server/api";
-import { cutText, renderTable } from "@prismshadow/penguin-library-cli";
+import { cutText, cutToWidth, displayWidth, renderTable } from "@prismshadow/penguin-library-cli";
 import type { BrowserMessages } from "./browser.messages.js";
 
 /** `return:` shows at most this many characters; `--save` keeps everything. */
@@ -35,7 +35,7 @@ export const RETURN_LIMIT = 8000;
 export const SAVED_PREVIEW = 170;
 /** A title in the one-line tab list is cut to this length. */
 const LIST_TITLE = 40;
-/** A title in the `tabs` table is cut to this length. */
+/** A title in the `tabs` table is cut to this many terminal columns. */
 const TABLE_TITLE = 60;
 /** A dialog's message on its `dialog:` line is cut to this length. */
 const DIALOG_MESSAGE = 200;
@@ -136,7 +136,7 @@ export function renderTabs(res: BuiltinBrowserTabsResponse, t: BrowserMessages):
     [t.browser.colId(), t.browser.colTitle(), t.browser.colUrl()],
     res.tabs.map((tab) => [
       `${tab.id === res.activeTabId ? "*" : ""}${tab.id}`,
-      label(tab, TABLE_TITLE),
+      fitColumns(tabTitle(tab), TABLE_TITLE),
       tab.url,
     ]),
   );
@@ -326,9 +326,19 @@ export function localMinute(ms: number): string {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
 }
 
-/** A tab's title for a list (its URL until the page names itself), on one line and cut. */
+/** A tab's title on one line, or its URL until the page names itself. */
+function tabTitle(tab: BuiltinBrowserTab): string {
+  return oneLine(tab.title) || tab.url;
+}
+
+/** A tab's title for a list, cut. */
 function label(tab: BuiltinBrowserTab, max: number): string {
-  return shorten(oneLine(tab.title) || tab.url, max);
+  return shorten(tabTitle(tab), max);
+}
+
+/** A table cell cut to `max` terminal columns, so a zh title takes the room an English one does. */
+function fitColumns(text: string, max: number): string {
+  return displayWidth(text) > max ? `${cutToWidth(text, max - 1)}…` : text;
 }
 
 function shorten(text: string, max: number): string {
