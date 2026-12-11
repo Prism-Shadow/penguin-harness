@@ -3,6 +3,7 @@
 - **Date:** 2026-12-11
 - **Type:** fix
 - **Scope:** `library/plugin`
+- **PR:** [#2142](https://github.com/Prism-Shadow/penguin-harness/pull/2142)
 - **Issue:** [#2130](https://github.com/Prism-Shadow/penguin-harness/issues/2130)
 
 [中文版](2026-12-11-fix-plugin-tarball-extraction-stall.zh.md)
