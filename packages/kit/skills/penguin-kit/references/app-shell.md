@@ -71,7 +71,7 @@ SidebarProvider
 
 A desktop window’s own title bar, which drags the window and holds the app’s controls.
 
-- Exports: `TitleBar`, `TitleBarTitle`, `TitleBarControls`, `TitleBarControl`, `titleBarControlVariants`
+- Exports: `TitleBar`, `TitleBarTitle`, `TitleBarControls`, `TitleBarControl`, `titleBarControlVariants`, `useTitleBarPlatform`
 - Types: `TitleBarPlatform`, `TitleBarAction`
 - Full page, every example's source inline: `/docs/components/title-bar.md` on the kit site
 

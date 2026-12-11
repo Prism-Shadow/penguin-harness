@@ -6,7 +6,7 @@ base: base
 component: true
 ---
 
-{/* en: sha256:027f32262f6e */}
+{/* en: sha256:29d454ca5b28 */}
 
 <ComponentPreview
   name="field-demo"
@@ -299,12 +299,16 @@ FieldSet
 标签，样式同时适用于直接关联的输入框和嵌套的 `Field` 子元素。
 
 | 属性 | 类型 | 默认值 |
-| ----------- | -------- | ------- |
-| `className` | `string` | -       |
+| ------------- | ----------- | ---------------- |
+| `className`   | `string`    | -                |
+| `info`        | `ReactNode` | -                |
+| `infoSubject` | `string`    | 标签文字         |
 
 ```tsx
 <FieldLabel htmlFor="email">Email</FieldLabel>
 ```
+
+`info` 在标签后放一个 [Info Popover](/docs/components/info-popover) 的「?」，它在 `<label>` 旁边，而不是里面。
 
 ### FieldTitle
 

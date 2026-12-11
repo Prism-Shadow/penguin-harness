@@ -1,0 +1,56 @@
+---
+title: Fold
+description: A quiet toggle that shows or hides secondary content under a chevron.
+descriptionZh: "一个安静的开关，用箭头展开或收起次要内容。"
+base: base
+component: true
+---
+
+<ComponentPreview name="fold-demo" previewClassName="h-64" />
+
+Use a Fold for content most people skip: the licenses under a copyright line, earlier releases under the latest. Where the content has a title, put an [Info Popover](/docs/components/info-popover) beside it instead.
+
+## Installation
+
+`@prismshadow/penguin-kit` includes it. See [Installation](/docs/installation) to set up the kit.
+
+## Usage
+
+```tsx showLineNumbers
+import { Fold, FoldContent, FoldTrigger } from "@prismshadow/penguin-kit"
+```
+
+```tsx showLineNumbers
+<Fold>
+  <FoldTrigger>Licenses</FoldTrigger>
+  <FoldContent>…</FoldContent>
+</Fold>
+```
+
+## Composition
+
+```text
+Fold
+├── FoldTrigger
+└── FoldContent
+```
+
+It is a [Collapsible](/docs/components/collapsible) whose trigger is a ghost button with a turning chevron, lined up with the text above it.
+
+## API Reference
+
+### Fold
+
+The Collapsible root: `open`, `defaultOpen` and `onOpenChange`.
+
+### FoldTrigger
+
+| Prop | Type | Default | Description |
+| --- | --- | --- | --- |
+| `size` | `"xs" \| "sm" \| "default"` | `"sm"` | The button size. `"xs"` for a fold inside a list. |
+
+Carries `aria-expanded` and `aria-controls`.
+
+### FoldContent
+
+Unmounted while folded. `keepMounted` keeps it in the DOM, hidden.

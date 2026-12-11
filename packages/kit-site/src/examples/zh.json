@@ -2594,5 +2594,21 @@
  "The refresh now starts 30 seconds before the token expires.": "现在会在令牌过期前 30 秒开始刷新。",
  "Lucide at 14px · dense rows": "Lucide 14px · 紧凑行",
  "Lucide at 16px · controls": "Lucide 16px · 控件",
- "export const TOKEN_TTL = 15 * 60": "export const TOKEN_TTL = 15 * 60"
+ "export const TOKEN_TTL = 15 * 60": "export const TOKEN_TTL = 15 * 60",
+ "React": "React",
+ "MIT": "MIT",
+ "Base UI": "Base UI",
+ "ISC": "ISC",
+ "Geist": "Geist",
+ "OFL-1.1": "OFL-1.1",
+ "© 2026 PenguinHarness contributors": "© 2026 PenguinHarness 贡献者",
+ "Licenses": "许可证",
+ "Once it is spent, agents finish their current turn and start no new sessions.": "用完后，Agent 做完当前这一轮，不再开始新会话。",
+ "How budgets work": "预算如何计算",
+ "Where agents read secrets from. Changing it moves no secrets.": "Agent 从这里读取密钥。改路径不会搬动已有的密钥。",
+ "Vault": "密钥库",
+ "1.2M": "1.2M",
+ "860K": "860K",
+ "310K": "310K",
+ "Cached input is billed at a tenth of the input rate.": "缓存命中的输入按输入单价的十分之一计费。"
 }

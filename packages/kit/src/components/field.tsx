@@ -4,6 +4,7 @@ import { useMemo } from "react"
 import { cva, type VariantProps } from "class-variance-authority"
 import { cn } from "../lib/utils"
 
+import { InfoPopover } from "./info-popover"
 import { Label } from "./label"
 import { Separator } from "./separator"
 
@@ -90,11 +91,24 @@ function FieldContent({ className, ...props }: React.ComponentProps<"div">) {
   )
 }
 
+/**
+ * The field's label. With `info`, a circled "?" follows it ({@link InfoPopover}): it sits beside
+ * the `<label>`, not inside it, since a label would pass its clicks to the "?" (a label's activation
+ * goes to its first control), so associate the label with `htmlFor`.
+ */
 function FieldLabel({
   className,
+  info,
+  infoSubject,
+  children,
   ...props
-}: React.ComponentProps<typeof Label>) {
-  return (
+}: React.ComponentProps<typeof Label> & {
+  /** An explanation behind a "?" after the label. */
+  info?: React.ReactNode
+  /** What the "?" is named after ("More info: Vault"); defaults to the label's text. */
+  infoSubject?: string
+}) {
+  const label = (
     <Label
       data-slot="field-label"
       className={cn(
@@ -103,7 +117,21 @@ function FieldLabel({
         className
       )}
       {...props}
-    />
+    >
+      {children}
+    </Label>
+  )
+  if (info === undefined || info === null || info === false) return label
+  return (
+    <div
+      data-slot="field-label-row"
+      className="pk-field-label-row group-data-[orientation=horizontal]/field:flex-auto"
+    >
+      {label}
+      <InfoPopover subject={infoSubject ?? (typeof children === "string" ? children : undefined)}>
+        {info}
+      </InfoPopover>
+    </div>
   )
 }
 
