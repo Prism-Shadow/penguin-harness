@@ -98,6 +98,7 @@ import {
   CircleStopIcon,
   ClockIcon,
   EllipsisIcon,
+  ExternalLinkIcon,
   GaugeIcon,
   PlusIcon,
   RefreshCwIcon,
@@ -342,10 +343,6 @@ import { isPinned, usePinnedBalance } from "./balance";
 import { TOKENDANCE_PROVIDER_ID, TokenDanceBanner } from "./tokendance-banner";
 import { ConnectDefaultOfferConfirm } from "./connect-default-offer";
 import { toastDetectFailed, type DetectMiss } from "./detect-failure";
-// The model dialogs are on the kit; the page and its cards still draw the UI package's Button
-// and Input under those names, so the kit's are aliased here until they move too.
-import { CircleAlertIcon, CircleHelpIcon, ExternalLinkIcon, TriangleAlertIcon } from "lucide-react";
-import { ProviderMark } from "../brand-mark";
 /**
  * The authorization flows a group's Connect dialog can run, keyed by the flow named in that
  * group's catalog descriptor. Everything the two differ in lives here — the four
