@@ -3,6 +3,7 @@
 - **Date:** 2026-12-12
 - **Type:** process
 - **Scope:** `dcox`
+- **PR:** [#2180](https://github.com/Prism-Shadow/penguin-harness/pull/2180)
 
 [English](2026-12-12-memory-architecture.md)
 
