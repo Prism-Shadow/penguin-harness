@@ -37,6 +37,7 @@
  */
 import http from "node:http";
 import type net from "node:net";
+import type { Duplex } from "node:stream";
 import { run, runWithInput } from "./exec.js";
 import {
   STOPPED,
@@ -55,6 +56,21 @@ import { noteSignIn, signInFor } from "./login.js";
 import { scpArgs, sshArgs } from "../commands.js";
 import type { ExecResult } from "./exec.js";
 import type { RemoteTarget } from "../commands.js";
+
+/**
+ * Transport-agnostic handle to a remote machine, satisfied by both SSH (`MachineConnection`)
+ * and Sys-over-HTTPS (`SysClient`).
+ */
+export interface MachineEndpoint {
+  readonly address: string;
+  exec(command: string): Promise<ExecResult>;
+  stream(
+    command: string,
+    opts: { input: Buffer; onLine?: (line: string) => void; timeoutMs?: number },
+  ): Promise<ExecResult>;
+  dial(remotePort: number): Promise<Duplex>;
+  agent(remotePort: number): http.Agent;
+}
 
 /**
  * The verbs a caller speaks to a machine with — what install-server.ts is written against,
@@ -91,7 +107,7 @@ function destroyOnCut(signal: AbortSignal, agent: http.Agent): void {
   agents.add(agent);
 }
 
-export class MachineConnection implements MachineChannel {
+export class MachineConnection implements MachineChannel, MachineEndpoint {
   readonly address: string;
 
   constructor(readonly target: RemoteTarget) {
