@@ -49,6 +49,10 @@
       "types": "./dist/kernel/index.d.ts",
       "import": "./dist/kernel/index.js",
       "default": "./dist/kernel/index.js"
+    },
+    "./codemode": {
+      "types": "./dist/codemode/index.d.ts",
+      "import": "./dist/codemode/index.js"
     }
   },
   "main": "./dist/index.js",
@@ -66,6 +70,7 @@
     "prepack": "node -e \"import('node:fs').then(f => { if (!f.existsSync('dist/penguin-kit/cli.js')) { console.error('penguin-core: dist/penguin-kit/cli.js missing; run pnpm build before packing'); process.exit(1); } })\""
   },
   "dependencies": {
+    "@jitl/quickjs-ng-wasmfile-release-sync": "^0.32.0",
     "@modelcontextprotocol/client": "^2.3.1",
     "@napi-rs/triples": "^2.2.1",
     "@prismshadow/amsp": "workspace:*",
@@ -74,6 +79,7 @@
     "arktype": "^2.2.3",
     "chevrotain": "^13.2.0",
     "detect-libc": "^2.1.2",
+    "quickjs-emscripten-core": "^0.32.0",
     "semver": "^7.8.6",
     "smol-toml": "^1.9.1",
     "yaml": "^2.5.0"

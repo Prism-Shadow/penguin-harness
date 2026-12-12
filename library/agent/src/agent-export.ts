@@ -13,9 +13,11 @@ import path from "node:path";
 import { zipSync } from "fflate";
 import {
   agentStateDir,
+  codemodeExecutionIds,
   formatTraceFileName,
   loadAgentVault,
   parseTraceLines,
+  readCodemodeSidecar,
   tracesDir,
   workbenchesDir,
 } from "@prismshadow/penguin-core";
@@ -171,15 +173,24 @@ export async function exportAgent(
     .sort(([a], [b]) => b.length - a.length);
   const taken = new Set(chosen.map((s) => s.sessionId));
   for (let s = chosen.shift(); s !== undefined; s = chosen.shift()) {
+    const exportedSidecars = new Set<string>();
     for (const { date, index } of s.files) {
       const name = formatTraceFileName(s.sessionId, index);
-      let text = await fs.readFile(
-        path.join(tracesDir(deps.root, projectId, agentId), date, name),
-        "utf8",
-      );
+      const dateDir = path.join(tracesDir(deps.root, projectId, agentId), date);
+      let text = await fs.readFile(path.join(dateDir, name), "utf8");
       for (const [value, key] of secrets) text = text.split(value).join(`[vault:${key}]`);
       add(`traces/${date}/${name}`, new TextEncoder().encode(text));
-      for (const { payload } of parseTraceLines(text)) {
+      const records = parseTraceLines(text);
+      for (const executionId of codemodeExecutionIds(records)) {
+        const name = `traces/${date}/${s.sessionId}.codemode/${executionId}.jsonl`;
+        if (exportedSidecars.has(name)) continue;
+        let body = await readCodemodeSidecar(dateDir, s.sessionId, executionId);
+        if (body === undefined) continue;
+        for (const [value, key] of secrets) body = body.split(value).join(`[vault:${key}]`);
+        add(name, new TextEncoder().encode(body));
+        exportedSidecars.add(name);
+      }
+      for (const { payload } of records) {
         const pointer = payload as { type?: unknown; session_id?: unknown };
         const child = pointer.type === "subagent" ? all.get(String(pointer.session_id)) : undefined;
         if (child !== undefined && !taken.has(child.sessionId)) {

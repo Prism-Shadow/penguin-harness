@@ -116,6 +116,11 @@ import {
   makeApprove,
 } from "@prismshadow/penguin-library-session/runtime/approvals";
 import {
+  codemodeApprovalOf,
+  linkCodemodeApproval,
+  nestedApprovalSignal,
+} from "@prismshadow/penguin-library-session/runtime/codemode-clients";
+import {
   goalOutcomeOf,
   goalProgressOf,
 } from "@prismshadow/penguin-library-session/runtime/goal-events";
@@ -172,7 +177,7 @@ import type { SandboxService } from "@prismshadow/penguin-library-sandbox/servic
 import type { SandboxSettings } from "@prismshadow/penguin-core/plugin";
 import type { SessionSource } from "@prismshadow/amsp";
 import type { ListingView } from "@prismshadow/penguin-library-trace/listing";
-import type { AuthState } from "./ports.js";
+import type { AuthState, CodemodePool } from "./ports.js";
 import type { Channels, Clock, Config, Log } from "@prismshadow/penguin-library-http/host-ports";
 import type {
   SessionCategory,
@@ -849,7 +854,11 @@ export class SessionManager {
       for (const pending of entry.approvals.list()) {
         if (pending.origin?.[0] === sessionId) {
           const stripped = stripApprovalOrigin(pending);
-          if (stripped) hosted.push(stripped.pending);
+          if (stripped) {
+            const codemode = codemodeApprovalOf(pending.toolCall);
+            if (codemode) linkCodemodeApproval(stripped.pending.toolCall, codemode);
+            hosted.push(stripped.pending);
+          }
         }
       }
     }
@@ -1413,19 +1422,29 @@ export class SessionManager {
    * stamps later is covered from its next decision on. The same holds for an `ask` hit, so
    * an organization's Session never gets a `gh pr merge` through: nobody can say yes.
    */
-  private entryApprove(entry: RuntimeEntry): ApproveFn {
+  private entryApprove(entry: RuntimeEntry, apiApprovalClient?: AbortSignal): ApproveFn {
     return makeApprove({
       // Re-reads approval_mode from the DB on every decision (a PATCH takes effect immediately).
       getMode: () => this.deps.sessions.findById(entry.sessionId)?.approvalMode ?? "always-ask",
       toolPermission: (name) => entry.session.toolPermission(name),
       registry: entry.approvals,
       unattended: () => this.deps.sessions.findById(entry.sessionId)?.client === "org",
+      nestedApprovalSignal: () =>
+        apiApprovalClient ?? nestedApprovalSignal(this.deps.channels.get(entry.sessionId)),
+      publishWithdrawal: (call) =>
+        this.publishEvent(entry, {
+          type: "approval_withdrawn",
+          toolCallId: call.payload.tool_call_id,
+          ...(call.origin ? { origin: call.origin } : {}),
+        }),
       publishRequest: (pending) => {
+        const codemode = codemodeApprovalOf(pending.toolCall);
         this.publishEvent(entry, {
           type: "approval_request",
           toolCall: pending.toolCall,
           ...(pending.origin !== undefined ? { origin: pending.origin } : {}),
           ...(pending.reason !== undefined ? { reason: pending.reason } : {}),
+          ...(codemode ? { codemode } : {}),
         });
         const childApproval = stripApprovalOrigin(pending);
         if (childApproval) {
@@ -1439,6 +1458,7 @@ export class SessionManager {
               ...(childApproval.pending.reason !== undefined
                 ? { reason: childApproval.pending.reason }
                 : {}),
+              ...(codemode ? { codemode } : {}),
             },
             "server_event",
           );
@@ -1615,6 +1635,7 @@ export class SessionManager {
       steerIfBusy?: boolean;
       recall?: RecallStore;
       promptHooks?: readonly string[];
+      nestedApprovals?: boolean;
       /**
        * The signed-in person sending it: the driver of the run it starts — now, or when it leaves
        * the queue (RuntimeEntry.runDriver). Absent for everything nobody signed in sent: the local
@@ -1706,6 +1727,7 @@ export class SessionManager {
         entry,
         hooks.length > 0 ? await withPromptHooks(entry.session, input, hooks) : input,
         opts?.driver ?? null,
+        opts?.nestedApprovals,
       );
       return { sessionId: entry.sessionId, queued: false };
     });
@@ -1936,7 +1958,12 @@ export class SessionManager {
    * `driver` is the signed-in person who started this run, null for a run nobody started; it
    * holds until the run ends (drive's finally) or someone else steers it (steerRunning).
    */
-  private launchTask(entry: RuntimeEntry, input: AmspRecord[], driver: string | null = null): void {
+  private launchTask(
+    entry: RuntimeEntry,
+    input: AmspRecord[],
+    driver: string | null = null,
+    nestedApprovals = false,
+  ): void {
     // Every Task starts here — a retry, a queued follow-up, a background notice's delivery.
     assertNotStranded(entry);
     const ac = new AbortController();
@@ -1956,7 +1983,7 @@ export class SessionManager {
     entry.pendingBootstrap = [];
     this.publishState(entry, "running");
 
-    const approve = this.entryApprove(entry);
+    const approve = this.entryApprove(entry, nestedApprovals ? ac.signal : undefined);
     const gen = entry.session.run(input, {
       approve,
       signal: ac.signal,
@@ -4016,6 +4043,7 @@ export abstract class Sessions {
       steerIfBusy?: boolean;
       recall?: RecallStore;
       promptHooks?: readonly string[];
+      nestedApprovals?: boolean;
       /**
        * The signed-in person sending it: the driver of the run it starts — now, or when it leaves
        * the queue (RuntimeEntry.runDriver). Absent for everything nobody signed in sent: the local
@@ -4559,6 +4587,7 @@ export class SessionsModule {
   @Use() private readonly recorder!: UsageRecording;
   @Use() private readonly errors!: Errors;
   @Use() private readonly modelScopeAuth!: ModelScopeAuth;
+  @Use() private readonly codemodePool!: CodemodePool;
   @Use() private readonly projectConfig!: ProjectConfigStore;
   @Use() private readonly traceIndex!: TraceIndex;
   @Use() private readonly traces!: Traces;
@@ -4590,6 +4619,7 @@ export class SessionsModule {
     const modelScopeAuth = this.modelScopeAuth;
 
     const assembly: AgentAssembly = {
+      codemodePool: this.codemodePool.pool,
       // ModelScope's group key is an access token the bridge refreshes, so each request reads
       // it fresh. A model with a key of its own keeps that key (undefined = the credential
       // the client was built with stands); the rest use the group key, refreshed first, and a

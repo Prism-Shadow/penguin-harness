@@ -45,6 +45,7 @@ import {
   resolveRoot,
   relocatedSystemPrompt,
   relocatedWorkspace,
+  resolveCodemodeMode,
   sameModelRef,
   sessionScratchpadDir,
   systemConfigPath,
@@ -65,6 +66,10 @@ import {
 } from "./llm/index.js";
 import { unreachableModel } from "./llm/unreachable-model.js";
 import { Environment } from "./environment/index.js";
+import { resolveToolsWithCodemode } from "./environment/tools/registry.js";
+import { CodemodeExecutor, type CodemodeExecutionPool } from "./codemode/executor.js";
+import { sessionCodemodeTool } from "./codemode/session-tool.js";
+import type { Opaque } from "./kernel/markers.js";
 import {
   Writer,
   findLatestTraceFile,
@@ -191,6 +196,8 @@ export interface CreateAgentOptions {
  * in its config; this is what the HOSTING PROCESS adds on top, for every Agent.
  */
 export interface AgentAssembly {
+  /** A host-owned pool shared by the Sessions it creates. */
+  codemodePool?: Opaque<"CodemodeWorkerPool", CodemodeExecutionPool>;
   /**
    * Sections appended to the assembled system prompt, in order, each as `# <title>` +
    * text. Empty = the prompt is exactly the Agent's own.
@@ -666,7 +673,12 @@ export class Agent {
           d.name !== "kill_subagent",
       );
     }
-    const toolConfig: ToolConfig = { ...baseToolConfig, customTools };
+    const toolConfig: ToolConfig = {
+      ...baseToolConfig,
+      customTools: resolveToolsWithCodemode(customTools, {
+        ...(state.systemConfig.codemode ? { codemode: state.systemConfig.codemode } : {}),
+      }),
+    };
 
     // The context's base thinking level — the Session's tri-state pin: a value wins over
     // every config; `null` — how subagent spawning says "the parent has none" — suppresses
@@ -818,12 +830,11 @@ export class Agent {
     // object's load-time snapshot — a long-lived Agent, a self-spawned subagent's for
     // instance, would otherwise start Sessions on stale configuration).
     const context = await this.assembleContext(spec, modelEntry);
-    const rt = this.buildRuntime(spec, context);
-
     const trace = new Writer({
       tracesDir: tracesDir(this.state.root, this.state.projectId, this.state.agentId),
       sessionId,
     });
+    const rt = this.buildRuntime(spec, context, trace);
 
     return this.newSession(spec, context, rt, trace);
   }
@@ -977,7 +988,15 @@ export class Agent {
         ? {}
         : { systemPrompt: relocatedSystemPrompt(this.state.root, meta.system_prompt) },
     );
-    const rt = this.buildRuntime(spec, context, { validateClient: unreachable === undefined });
+    const trace = new Writer({
+      tracesDir: dir,
+      sessionId,
+      dateDir: located.dateDir,
+      startIndex: located.index,
+    });
+    const rt = this.buildRuntime(spec, context, trace, {
+      validateClient: unreachable === undefined,
+    });
 
     // History is injected once into the freshly built context object as part of the lazy
     // bootstrap (setHistory is only used on resume); Session cumulative Token counts carry
@@ -1001,14 +1020,6 @@ export class Agent {
       }
       return r;
     };
-
-    // Continue writing to the original Trace file (the Trace only records real messages; synthesized paired placeholders are re-emitted in memory alongside carry-over).
-    const trace = new Writer({
-      tracesDir: dir,
-      sessionId,
-      dateDir: located.dateDir,
-      startIndex: located.index,
-    });
 
     // A compaction the user quit out of (a compaction_begin with no end — the process died
     // mid-request) is simply an abandoned compaction: close the span with a `retryable`
@@ -1176,6 +1187,7 @@ export class Agent {
   private buildRuntime(
     spec: SessionSpec,
     initial: AssembledContext,
+    trace: Writer,
     opts: { validateClient?: boolean } = {},
   ): SessionRuntime {
     const { sessionId, workspaceDir, subagentDepth } = spec;
@@ -1491,7 +1503,9 @@ export class Agent {
     // createSession. Vault environment variables are injected into command subprocesses; a
     // child Agent loads **its own** vault via createAgent rather than inheriting the
     // parent's.
-    const environment = new Environment({
+    const configPath = systemConfigPath(root, projectId, this.state.agentId);
+    const pool = this.assembly?.codemodePool;
+    const environment: Environment = new Environment({
       workspaceDir,
       toolConfig: initial.toolConfig,
       // The Session's generic scratchpad root; Environment derives its truncated-tool-output
@@ -1502,7 +1516,25 @@ export class Agent {
         this.state.agentId,
         sessionId,
       ),
-      services: { subagentRunner, ...(visionDescriber ? { visionDescriber } : {}) },
+      services: {
+        subagentRunner,
+        ...(visionDescriber ? { visionDescriber } : {}),
+        codemodeExecutor: sessionCodemodeTool({
+          environment: () => environment,
+          executor: new CodemodeExecutor(pool ? { pool } : undefined),
+          readMode: async () => {
+            const config = parseYaml(await fs.readFile(configPath, "utf8")) as SystemConfig | null;
+            if (!config || typeof config !== "object" || Array.isArray(config)) {
+              throw new Error("Invalid Agent State config");
+            }
+            return resolveCodemodeMode(config.codemode);
+          },
+          vault: () => current.vault,
+          hostPaths: [root, workspaceDir],
+          dataRoot: root,
+          traceDir: () => trace.codemodeDir(),
+        }),
+      },
       ...(Object.keys(initial.vault).length > 0 ? { vault: initial.vault } : {}),
       ...(this.proxyEnv ? { proxyEnv: this.proxyEnv } : {}),
       // The control-env policy is bound to THIS Session's coordinates here (sessionId is

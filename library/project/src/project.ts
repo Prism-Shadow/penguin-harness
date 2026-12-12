@@ -196,7 +196,9 @@ export type ServerEvent =
       toolCall: AmspRecord<ToolCallPayload>;
       origin?: string[];
       reason?: ApprovalReason;
+      codemode?: { execution_id: string; parent_tool_call_id?: string };
     }
+  | { type: "approval_withdrawn"; toolCallId: string; origin?: string[] }
   /** Session run status flip (for toggling the input area and list); `queued` = queued follow-up count (see TaskCreateRequest.queueIfBusy). */
   | {
       type: "task_state";

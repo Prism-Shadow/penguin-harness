@@ -37,6 +37,7 @@ import type { AmspRecord } from "@prismshadow/amsp/records";
 import type { ToolDefinitionConfig } from "../../interfaces/index.js";
 import type { BuiltinTool, ToolExecutionContext, ToolResult } from "./types.js";
 import { describeArgumentError } from "./tool-arguments.js";
+import { withBuiltinCodemodeMetadata } from "../../codemode/catalog.js";
 
 /** Tool name constant (used only within this tool module, never exposed to Environment). */
 export const WRITE_FILE_NAME = "write_file";
@@ -132,9 +133,10 @@ async function applyWrite(params: {
  * from ToolConfig (description/arguments/permissions/limits).
  */
 export function createWriteFileTool(definition: ToolDefinitionConfig): BuiltinTool {
+  const enrichedDefinition = withBuiltinCodemodeMetadata(definition, WRITE_FILE_NAME);
   return {
-    name: definition.name,
-    definition,
+    name: enrichedDefinition.name,
+    definition: enrichedDefinition,
     async *execute(
       args: Record<string, unknown>,
       ctx: ToolExecutionContext,
@@ -145,19 +147,23 @@ export function createWriteFileTool(definition: ToolDefinitionConfig): BuiltinTo
 
       const filePath = args["file_path"];
       if (typeof filePath !== "string" || filePath.length === 0) {
-        yield delta(
-          describeArgumentError(definition, args, { argument: "file_path", kind: "missing" }),
-        );
-        return { status: "fatal" };
+        const message = describeArgumentError(definition, args, {
+          argument: "file_path",
+          kind: "missing",
+        });
+        yield delta(message);
+        return { status: "fatal", error: { code: "invalid_arguments", message } };
       }
       // An empty string is valid content (creates an empty file); only a missing/non-string
       // value is an argument error.
       const content = args["content"];
       if (typeof content !== "string") {
-        yield delta(
-          describeArgumentError(definition, args, { argument: "content", kind: "missing" }),
-        );
-        return { status: "fatal" };
+        const message = describeArgumentError(definition, args, {
+          argument: "content",
+          kind: "missing",
+        });
+        yield delta(message);
+        return { status: "fatal", error: { code: "invalid_arguments", message } };
       }
 
       const resolved = path.resolve(ctx.workspaceDir, filePath);
@@ -184,7 +190,7 @@ export function createWriteFileTool(definition: ToolDefinitionConfig): BuiltinTo
       if (outcome.kind === "aborted") return { status: "aborted" };
       if (outcome.kind === "fatal") {
         yield delta(outcome.text);
-        return { status: "fatal" };
+        return { status: "fatal", error: { code: "write_failed", message: outcome.text } };
       }
       const { existed, previous } = outcome;
 
@@ -193,18 +199,30 @@ export function createWriteFileTool(definition: ToolDefinitionConfig): BuiltinTo
       const out: string[] = [
         `${existed ? "Overwrote" : "Created"} "${filePath}" (${lines} line${lines === 1 ? "" : "s"}, ${bytes} byte${bytes === 1 ? "" : "s"}).`,
       ];
+      let unchanged: boolean | undefined;
+      let linesAdded: number | undefined;
+      let linesRemoved: number | undefined;
       // Overwrites show what changed, Claude Code style: a small unified diff inline, a
       // one-line +X/−Y summary otherwise. Self-budgeted below the tool's output cap so
       // the leading summary line always survives Environment's front-keep truncation.
       if (existed && previous !== null) {
         const diff = buildLineDiffHunks(previous, content);
         if (diff.kind === "identical") {
+          unchanged = true;
+          linesAdded = 0;
+          linesRemoved = 0;
           out.push("(content unchanged)");
         } else if (diff.kind === "too-large") {
+          unchanged = false;
+          linesAdded = diff.plus;
+          linesRemoved = diff.minus;
           out.push(
             `+${diff.plus}/−${diff.minus} lines vs the previous content (diff too large to show)`,
           );
         } else {
+          unchanged = false;
+          linesAdded = diff.plus;
+          linesRemoved = diff.minus;
           const rendered = diff.hunks.map(renderHunk);
           const budget =
             definition.maxOutputLength !== undefined && definition.maxOutputLength > 0
@@ -222,7 +240,17 @@ export function createWriteFileTool(definition: ToolDefinitionConfig): BuiltinTo
         }
       }
       yield delta(out.join("\n"));
-      return;
+      return {
+        structured: {
+          file_path: filePath,
+          action: existed ? "overwrote" : "created",
+          bytes,
+          lines,
+          ...(unchanged !== undefined ? { unchanged } : {}),
+          ...(linesAdded !== undefined ? { lines_added: linesAdded } : {}),
+          ...(linesRemoved !== undefined ? { lines_removed: linesRemoved } : {}),
+        },
+      };
     },
   };
 }

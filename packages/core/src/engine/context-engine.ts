@@ -202,6 +202,7 @@ interface CallContext {
   outputs: AmspRecord[];
   approve: ApproveFn;
   signal?: AbortSignal | undefined;
+  preToolUse?: PreToolUseFn | undefined;
 }
 
 /** A Task's options, defaults filled, and what the Task counts across its turns. */
@@ -976,6 +977,7 @@ export class ContextEngine {
       outputs: [],
       approve: plan.approve,
       signal: plan.signal,
+      preToolUse: plan.preToolUse,
     };
     const reply: Reply = {
       outcome: { status: "completed" },
@@ -1170,6 +1172,33 @@ export class ContextEngine {
         ...(calls.signal ? { signal: calls.signal } : {}),
         // run_subagent hands the callback on: the child Session inherits the approval mode.
         approve: calls.approve,
+        ...(call.payload.name === "codemode" || call.payload.name === "exec_command"
+          ? {
+              approveCodemodeTool: async (child, context) => {
+                try {
+                  if (context?.codemode?.phase === "review") {
+                    return await calls.approve(child, context);
+                  }
+                  const hooked = await calls.preToolUse?.(child, {
+                    codemode: true,
+                    signal: context?.signal,
+                  });
+                  for (const event of hooked?.events ?? []) await this.publish(calls.out, event);
+                  if (context?.signal?.aborted) return "deny";
+                  if (hooked?.decision === "deny") {
+                    if (context?.outcome) {
+                      context.outcome.code = "approval_denied";
+                      if (hooked.reason) context.outcome.message = hooked.reason;
+                    }
+                    return "deny";
+                  }
+                  return await calls.approve(child, context);
+                } catch {
+                  return "deny";
+                }
+              },
+            }
+          : {}),
       });
       for await (const out of outputs) {
         calls.out.push(out);

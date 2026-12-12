@@ -18,7 +18,12 @@
  * The record vocabulary lives in `./records/` and is re-exported here.
  * The rest of this file is the shape of the Agent API's requests and answers around the stream.
  */
-import type { MessageOrigin, AmspRecord, ToolCallPayload } from "./records/index.js";
+import type {
+  MessageOrigin,
+  AmspRecord,
+  ToolCallPayload,
+  CodemodeApprovalRef,
+} from "./records/index.js";
 
 export * from "./records/index.js";
 
@@ -50,6 +55,7 @@ export type InputItem =
 export interface RunRequest {
   session_id?: string;
   input: string | InputItem[];
+  client_capabilities?: string[];
 }
 
 /** `POST …/sessions/:id/tasks`: a run on an API Session that does not hold the connection. */
@@ -90,6 +96,7 @@ export interface SessionResponse {
 export interface PendingApproval {
   tool_call: ToolCallPayload;
   origin?: MessageOrigin[];
+  codemode?: CodemodeApprovalRef;
 }
 
 /** `GET …/sessions/:id/approvals[?wait=<1–60>]`: the calls waiting for a decision now. */
