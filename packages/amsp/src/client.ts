@@ -9,12 +9,14 @@ import type { RunResult } from "./collect.js";
 import { AmspHttpError, AmspStreamError } from "./errors.js";
 import { HttpTransport } from "./transport.js";
 import type { HttpTransportOptions, Transport } from "./transport.js";
+import { NESTED_APPROVALS_CAPABILITY } from "./types.js";
 import type {
   AgentInfo,
   AgentResponse,
   AmspRecord,
   ApprovalRequest,
   ApprovalsResponse,
+  CodemodeApprovalRef,
   InputItem,
   MessageOrigin,
   MessagesPage,
@@ -46,7 +48,7 @@ export type ApprovalAnswer = "allow" | "deny";
 export type OnApproval = (
   toolCall: ToolCallPayload,
   origin: MessageOrigin[] | undefined,
-  ctx: { sessionId: string },
+  ctx: { sessionId: string; codemode?: CodemodeApprovalRef },
 ) => Promise<ApprovalAnswer> | ApprovalAnswer;
 
 export interface RunOptions {
@@ -121,6 +123,8 @@ class ApprovalLoop {
   readonly #undecided = new Map<string, string>();
   /** Calls this loop has answered, or is answering. */
   readonly #answered = new Set<string>();
+  readonly #executions = new Set<string>();
+  readonly #answeringIds = new Set<string>();
   #inFlight = 0;
   #look: AbortController | null = null;
   #open = true;
@@ -143,11 +147,45 @@ class ApprovalLoop {
   }
 
   record(rec: AmspRecord): void {
-    const p = rec.payload as { type?: string; tool_call_id?: string; status?: string };
+    const p = rec.payload as {
+      type?: string;
+      event_type?: string;
+      tool_call_id?: string;
+      status?: string;
+      execution_id?: string;
+    };
     if (rec.type === "model_msg" && p.type === "tool_call") {
       // A decision follows every call the server dispatches, before its Request ends.
       this.#undecided.set(approvalKey(rec.origin, p.tool_call_id ?? ""), originKey(rec.origin));
       this.#kick();
+    } else if (
+      this.#onApproval &&
+      rec.type === "model_msg" &&
+      p.type === "partial_tool_call_output" &&
+      p.event_type === "start" &&
+      p.tool_call_id
+    ) {
+      this.#executions.add(`tool:${approvalKey(rec.origin, p.tool_call_id)}`);
+      this.#kick();
+    } else if (
+      rec.type === "model_msg" &&
+      ((p.type === "partial_tool_call_output" && p.event_type === "stop") ||
+        p.type === "tool_call_output") &&
+      p.tool_call_id
+    ) {
+      this.#executions.delete(`tool:${approvalKey(rec.origin, p.tool_call_id)}`);
+      if (!this.#wanted()) this.#look?.abort();
+    } else if (
+      this.#onApproval &&
+      rec.type === "event_msg" &&
+      p.type === "codemode_begin" &&
+      p.execution_id
+    ) {
+      this.#executions.add(p.execution_id);
+      this.#kick();
+    } else if (rec.type === "event_msg" && p.type === "codemode_end" && p.execution_id) {
+      this.#executions.delete(p.execution_id);
+      if (!this.#wanted()) this.#look?.abort();
     } else if (rec.type === "event_msg" && p.type === "approval_decision") {
       this.#undecided.delete(approvalKey(rec.origin, p.tool_call_id ?? ""));
       if (!this.#wanted()) this.#look?.abort();
@@ -156,6 +194,9 @@ class ApprovalLoop {
       // it (an interruption or a failure cut the call short) and is never dispatched.
       const origin = originKey(rec.origin);
       for (const [key, from] of this.#undecided) if (from === origin) this.#undecided.delete(key);
+      if (!this.#wanted()) this.#look?.abort();
+    } else if (rec.type === "event_msg" && p.type === "task_end" && !rec.origin?.length) {
+      this.#executions.clear();
       if (!this.#wanted()) this.#look?.abort();
     }
   }
@@ -169,7 +210,9 @@ class ApprovalLoop {
   /** Whether a look should be open: an undecided call nobody is answering, and no answer underway. */
   #wanted(): boolean {
     if (!this.#open || this.#runSignal.aborted) return false;
-    if (this.#sessionId === null || this.#inFlight > 0) return false;
+    if (this.#sessionId === null) return false;
+    if (this.#executions.size > 0) return true;
+    if (this.#inFlight > 0) return false;
     for (const key of this.#undecided.keys()) if (!this.#answered.has(key)) return true;
     return false;
   }
@@ -188,8 +231,12 @@ class ApprovalLoop {
       this.#look = look;
       let approvals: PendingApproval[];
       try {
+        const query = new URLSearchParams({ wait: String(APPROVAL_WAIT_S) });
+        if (this.#executions.size > 0) {
+          for (const id of this.#answeringIds) query.append("omit", id);
+        }
         const res = await this.#transport.get<ApprovalsResponse>(
-          `${sessionPath(sessionId)}/approvals?wait=${APPROVAL_WAIT_S}`,
+          `${sessionPath(sessionId)}/approvals?${query}`,
           { signal: look.signal },
         );
         approvals = res.body?.approvals ?? [];
@@ -205,6 +252,7 @@ class ApprovalLoop {
       }
       this.#look = null;
       for (const approval of approvals) {
+        if (approval.codemode && !this.#onApproval) continue;
         const key = approvalKey(approval.origin, approval.tool_call.tool_call_id);
         if (this.#answered.has(key)) continue;
         this.#answered.add(key);
@@ -221,11 +269,15 @@ class ApprovalLoop {
    */
   async #answer(sessionId: string, approval: PendingApproval): Promise<void> {
     this.#inFlight += 1;
+    this.#answeringIds.add(approval.tool_call.tool_call_id);
     try {
       let decision: ApprovalAnswer = "deny";
       if (this.#onApproval) {
         try {
-          const answer = await this.#onApproval(approval.tool_call, approval.origin, { sessionId });
+          const answer = await this.#onApproval(approval.tool_call, approval.origin, {
+            sessionId,
+            ...(approval.codemode ? { codemode: approval.codemode } : {}),
+          });
           decision = answer === "allow" ? "allow" : "deny";
         } catch {
           decision = "deny";
@@ -245,6 +297,7 @@ class ApprovalLoop {
       }
     } finally {
       this.#inFlight -= 1;
+      this.#answeringIds.delete(approval.tool_call.tool_call_id);
       this.#kick();
     }
   }
@@ -372,6 +425,7 @@ class AgentRun implements Run {
       const request: RunRequest = {
         ...(opts.sessionId !== undefined ? { session_id: opts.sessionId } : {}),
         input: opts.input,
+        ...(opts.onApproval ? { client_capabilities: [NESTED_APPROVALS_CAPABILITY] } : {}),
       };
       let end: "done" | "closed";
       try {

@@ -19,6 +19,7 @@ import type { LLMInterface } from "./llm.js";
 // Concrete classes, used only for EnvironmentServices type annotations (type-only import; no runtime dependency, no circular reference).
 import type { CommandSessionManager } from "../environment/tools/command/session-manager.js";
 import type { SubagentSessionManager } from "../environment/tools/subagent/session-manager.js";
+import type { CodemodeToolExecutorService } from "../environment/tools/codemode.js";
 
 // ---------------------------------------------------------------------------
 // Tool configuration
@@ -269,7 +270,7 @@ export interface VisionDescriberService {
  */
 export interface EnvironmentServices {
   subagentRunner?: SubagentRunner;
-  codemodeExecutor?: { readonly dataRoot?: string };
+  codemodeExecutor?: CodemodeToolExecutorService;
   /** Injected when (and only when) the running context's model doesn't support images: read_file then describes an image through it instead of returning image content. Follows the model across an in-session switch (`Environment.reconfigure` re-injects or removes it as each context opens). */
   visionDescriber?: VisionDescriberService;
   /** Registry of long-running command sessions (shared by `exec_command` / `input_command`); constructed and injected internally by Environment. */

@@ -68,6 +68,11 @@ import { SESSION_ROUTES_BASE } from "@prismshadow/penguin-library-trace/trace-im
 import { readableSession } from "@prismshadow/penguin-library-session/access";
 import { amspSessionStream } from "../../amsp/session-stream.js";
 import { pendingApprovals } from "../../amsp/approvals.js";
+import { NESTED_APPROVALS_CAPABILITY } from "@prismshadow/amsp";
+import {
+  codemodeApprovalOf,
+  subscribeNestedApprovals,
+} from "@prismshadow/penguin-library-session/runtime/codemode-clients";
 import {
   PREVIEW_TOKEN_TTL_MS,
   resolvePreviewTarget,
@@ -1169,15 +1174,21 @@ export function sessionsRoutes(deps: SessionsRouteDeps): Hono<AppEnv> {
         ...(pendingFollowUps.length > 0 ? { pendingFollowUps } : {}),
         ...(subagents.length > 0 ? { subagents } : {}),
       },
-      ...deps.manager.pendingApprovals(row.sessionId).map((p) => ({
-        type: "approval_request" as const,
-        toolCall: p.toolCall,
-        ...(p.origin !== undefined ? { origin: p.origin } : {}),
-        ...(p.reason !== undefined ? { reason: p.reason } : {}),
-      })),
+      ...deps.manager.pendingApprovals(row.sessionId).map((p) => {
+        const codemode = codemodeApprovalOf(p.toolCall);
+        return {
+          type: "approval_request" as const,
+          toolCall: p.toolCall,
+          ...(p.origin !== undefined ? { origin: p.origin } : {}),
+          ...(p.reason !== undefined ? { reason: p.reason } : {}),
+          ...(codemode ? { codemode } : {}),
+        };
+      }),
     ];
+    const nested = c.req.query("capabilities")?.split(",").includes(NESTED_APPROVALS_CAPABILITY);
     return sseEndpoint(c, channel, {
       initialEvents,
+      ...(nested ? { onSubscribe: () => subscribeNestedApprovals(channel) } : {}),
       revocation: streamRevocation(c, c.var.user, deps),
       authorize: () => {
         resolveSession(c);

@@ -73,6 +73,11 @@ const { copyDocsBundle } = await import(
 );
 copyDocsBundle(repoRoot, distDir);
 
+const { buildCodemodeAssets } = await import(
+  pathToFileURL(path.join(repoRoot, "scripts", "codemode-payload.mjs")).href
+);
+await buildCodemodeAssets(repoRoot, path.join(distDir, "codemode"));
+
 const iconSrc = path.join(pkgDir, "build", "icon.png");
 if (!fs.existsSync(iconSrc)) {
   console.error("[build-assets] build/icon.png is missing — run `node scripts/render-icon.mjs`.");

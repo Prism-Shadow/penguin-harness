@@ -13,6 +13,7 @@
  *   range takes the Sessions in those date folders; a vault value in a Trace travels as its key.
  * - An export with its Traces imports under a new id with its parts, version and Sessions, listed
  *   with their titles; imported again, the Sessions this install now has are skipped and reported.
+ * - Export and import carry the CodeMode sidecar referenced by a selected Trace and omit orphans.
  * - Over a taken id, an import is 409 `agent_exists` naming it and writes nothing; a member's
  *   overwrite is 403; the owner's backs the State up, replaces it, and keeps the vault, the Traces
  *   and the API keys.
@@ -56,6 +57,11 @@ const CONFIG = 'system_prompt: "imported"\nversion: 2\n';
 const P1 = "session-2026-01-10-09-00-00-aaaa0001";
 const P2 = "session-2026-02-10-09-00-00-aaaa0002";
 const CHILD = "session-2026-02-10-09-05-00-aaaa0003";
+const CODEMODE_ID = "cm_0000000000000001";
+const CODEMODE_PATH = `2026-02-10/${P2}.codemode/${CODEMODE_ID}.jsonl`;
+const CODEMODE_ORPHAN = `2026-02-10/${P2}.codemode/cm_0000000000000002.jsonl`;
+const CODEMODE_BODY =
+  JSON.stringify({ type: "execution_meta", execution_id: CODEMODE_ID, redacted: true }) + "\n";
 
 /** One Trace file: its session_meta, a user prompt and any further events. */
 function trace(sessionId: string, source: string, prompt: string, ...events: object[]): string {
@@ -91,7 +97,7 @@ const zip = (files: Record<string, string>, extra: Zippable = {}): Uint8Array =>
 const names = (bytes: Uint8Array): string[] => Object.keys(unzipSync(bytes));
 const traceIds = (bytes: Uint8Array): string[] =>
   names(bytes)
-    .filter((n) => n.includes("/traces/"))
+    .filter((n) => n.includes("/traces/") && !n.includes(".codemode/"))
     .map((n) => path.basename(n, "_001.jsonl"))
     .sort();
 
@@ -171,8 +177,21 @@ describe("Agent zip export and import", () => {
     );
     await write(
       path.join(traces, "2026-02-10", `${P2}_001.jsonl`),
-      trace(P2, "user", `second task with ${SECRET}`, { type: "subagent", session_id: CHILD }),
+      trace(
+        P2,
+        "user",
+        `second task with ${SECRET}`,
+        { type: "subagent", session_id: CHILD },
+        {
+          type: "codemode_begin",
+          execution_id: CODEMODE_ID,
+          entrypoint: "tool",
+          parent_tool_call_id: "plan",
+        },
+      ),
     );
+    await write(path.join(traces, CODEMODE_PATH), CODEMODE_BODY);
+    await write(path.join(traces, CODEMODE_ORPHAN), "orphan\n");
     await write(
       path.join(traces, "2026-02-10", `${CHILD}_001.jsonl`),
       trace(CHILD, "subagent", "help"),
@@ -308,6 +327,9 @@ describe("Agent zip export and import", () => {
 
   it("an export with its Traces imports under a new id with its parts and Sessions; imported again, the Sessions are skipped", async () => {
     const pkg = await exportOf("source", "?traces=last:5&schedules=1");
+    const exported = unzipSync(pkg);
+    expect(strFromU8(exported[`source/traces/${CODEMODE_PATH}`]!)).toBe(CODEMODE_BODY);
+    expect(exported[`source/traces/${CODEMODE_ORPHAN}`]).toBeUndefined();
 
     const res = await importAs(member, pkg, "?agentId=copy");
 
@@ -329,6 +351,9 @@ describe("Agent zip export and import", () => {
     expect(listed.sessions.map((s) => s.title)).toEqual(
       expect.arrayContaining(["first task", "second task with [vault:TOKEN]"]),
     );
+    await expect(
+      fs.readFile(path.join(tracesDir(t.root, P, "copy"), CODEMODE_PATH), "utf8"),
+    ).resolves.toBe(CODEMODE_BODY);
 
     const again = await importAs(owner, pkg, "?agentId=copy_again");
     const { sessions } = (await again.json()) as AgentArchiveImportResponse;

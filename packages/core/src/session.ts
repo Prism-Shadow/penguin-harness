@@ -653,7 +653,7 @@ export class Session {
       const signal = opts?.signal;
       opts = {
         ...opts,
-        preToolUse: async (tc) => {
+        preToolUse: async (tc, context) => {
           const hooks = this.preToolUseHooks;
           if (hooks.length === 0) return null;
           const p = tc.payload;
@@ -664,7 +664,8 @@ export class Session {
             toolName: p.name,
             toolCallId: p.tool_call_id,
             argumentsJson: p.arguments,
-            ...(signal ? { signal } : {}),
+            signal: context?.signal ?? signal,
+            ...(context?.codemode ? { codemode: true } : {}),
           });
           if (
             outcome.decision === "allow" &&

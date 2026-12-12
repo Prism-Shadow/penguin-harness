@@ -91,6 +91,7 @@ export interface PendingApproval {
   origin?: string[];
   /** Why it asks when the approval mode did not send it (a command-policy `ask` rule). */
   reason?: ApprovalReason;
+  codemode?: { execution_id: string; parent_tool_call_id?: string };
 }
 
 /** Buffered stream event; `id` is the SSE event id (`<epoch>-<seq>`, null when unknown); `seeded` marks a live-tail fragment injected at replay time (never carried over into a later round's buffer — the new round refetches fresh fragments). */
@@ -683,7 +684,12 @@ export function createStreamController(deps: StreamControllerDeps): StreamContro
         const entry: PendingApproval = { toolCall: ev.toolCall };
         if (ev.origin) entry.origin = ev.origin;
         if (ev.reason) entry.reason = ev.reason;
+        if (ev.codemode) entry.codemode = ev.codemode;
         pending.set(approvalKey(ev.origin, toolCallId), entry);
+        if (ev.codemode && !ev.origin?.length) {
+          deps.onPendingChange();
+          return;
+        }
         adoptEarlierChild(ev.origin);
         const card = findToolCard(model, ev.origin, toolCallId);
         // Resend scenario (reload / mid-stream join): sub-session messages
@@ -705,6 +711,10 @@ export function createStreamController(deps: StreamControllerDeps): StreamContro
           deps.onModelChange();
         }
         deps.onPendingChange();
+        return;
+      }
+      case "approval_withdrawn": {
+        if (pending.delete(approvalKey(ev.origin, ev.toolCallId))) deps.onPendingChange();
         return;
       }
       case "task_state": {

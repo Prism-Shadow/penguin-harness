@@ -3,6 +3,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { defineConfig } from "tsup";
 import { FAR_SIDE_SCRIPTS } from "../../scripts/far-side-scripts.mjs";
+import { buildCodemodeAssets } from "../../scripts/codemode-payload.mjs";
 import { copyDocsBundle } from "../../scripts/docs-bundle.mjs";
 
 const jsOnly = process.env.PENGUIN_BUILD_JS_ONLY === "1";
@@ -120,5 +121,6 @@ export default defineConfig({
       fs.copyFileSync(path.join(repo, from), path.join(here, "dist", name));
     }
     if (!jsOnly) copyDocsBundle(repo, path.join(here, "dist"));
+    await buildCodemodeAssets(repo, path.join(here, "dist", "codemode"));
   },
 });

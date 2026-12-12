@@ -361,6 +361,9 @@ export interface ApprovalDecisionPayload {
   type: "approval_decision";
   decision: ApprovalDecision;
   tool_call_id: string;
+  execution_id?: string;
+  parent_tool_call_id?: string;
+  tool_name?: string;
 }
 
 /**
@@ -750,6 +753,39 @@ export type PartialModelPayload =
 
 export type ModelPayload = CompleteModelPayload | PartialModelPayload;
 
+export const NESTED_APPROVALS_CAPABILITY = "nested_approvals";
+export const CODEMODE_FILE_PLAN_NAME = "codemode_file_plan";
+
+export interface CodemodeFilePlanPreview {
+  changes: {
+    path: string;
+    action: "create" | "edit";
+    diff: string;
+    newline?: "added" | "removed";
+  }[];
+}
+
+export interface CodemodeApprovalRef {
+  execution_id: string;
+  parent_tool_call_id?: string;
+}
+
+export interface CodemodeBeginPayload {
+  type: "codemode_begin";
+  execution_id: string;
+  entrypoint: "tool" | "cli";
+  parent_tool_call_id?: string;
+}
+
+export interface CodemodeEndPayload extends Omit<CodemodeBeginPayload, "type"> {
+  type: "codemode_end";
+  status: "completed" | "aborted" | "fatal";
+  output_truncated: boolean;
+  call_count: number;
+  error?: { code: string; message: string };
+  warnings?: Array<{ code: string; message: string }>;
+}
+
 export type EventPayload =
   | ApprovalDecisionPayload
   | AbortPayload
@@ -765,7 +801,9 @@ export type EventPayload =
   | SubagentPayload
   | ToolListReadyPayload
   | McpConnectBeginPayload
-  | McpConnectEndPayload;
+  | McpConnectEndPayload
+  | CodemodeBeginPayload
+  | CodemodeEndPayload;
 
 export type AmspPayload = SessionMetaPayload | ModelPayload | EventPayload;
 

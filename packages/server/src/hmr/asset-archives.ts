@@ -97,3 +97,20 @@ export function pushedLibraryDir(assets: string | null): string | null {
   const dir = path.join(unpackedAssetsDir(assets), LIBRARY_DIR);
   return fs.existsSync(path.join(dir, "package.json")) ? dir : null;
 }
+
+/** Where a push puts the CodeMode offline sandbox assets, relative to the unpacked assets. */
+export const CODEMODE_DIR = "codemode";
+
+/**
+ * The CodeMode offline sandbox assets directory a push carried (`archives/codemode.tgz`):
+ * `<unpacked>/codemode` containing `worker.js` and `emscripten-module.wasm`. Null when there are
+ * no assets, or the push predates CodeMode assets travelling with it.
+ */
+export function pushedCodemodeAssetsDir(assets: string | null): string | null {
+  if (assets === null) return null;
+  const dir = path.join(unpackedAssetsDir(assets), CODEMODE_DIR);
+  return fs.existsSync(path.join(dir, "worker.js")) &&
+    fs.existsSync(path.join(dir, "emscripten-module.wasm"))
+    ? dir
+    : null;
+}
