@@ -5,9 +5,10 @@
  * the right (`AppShell`'s `dock`), or, where a window is too narrow for a column, as a band across
  * the bottom of the main column (`placement="bottom"`), at most 40% of the window tall.
  *
- * The header is the dock header's shape (dock-frame.tsx): what the panel is and how many are under
- * way, wrapping rather than cutting the counts off, then a text press that clears the finished rows
- * (only when there are any) and the close cross. Under it, one row per download, the list scrolling
+ * The header is the dock header's shape (dock-frame.tsx): what the panel is, then how many are
+ * under way in the muted ink, on one line (at a width dragged narrower than the counts need, the
+ * counts are cut off with their whole text in the tooltip — never wrapped), then a borderless text
+ * button that clears the finished rows (only when there are any) and the close cross. Under it, one row per download, the list scrolling
  * inside the panel while the header stays:
  *
  * - a leading mark whose tone says where the download stands (in flight, waiting, landed,
@@ -27,10 +28,10 @@
  *
  * Props only: every word is the caller's.
  */
-import { useLayoutEffect, useRef } from "react";
+import { useId, useLayoutEffect, useRef } from "react";
 import { ICON_GAP, ICON_SIZE } from "../../../icon-scale";
 import { GlyphAction } from "../../actions/glyph-action/glyph-action";
-import { TextAction } from "../../actions/text-action/text-action";
+import { Button } from "../../actions/button/button";
 import { ProgressBar } from "../../feedback/progress-bar/progress-bar";
 import { GlyphIcon } from "../../icons/glyph-icon/glyph-icon";
 import { ICONS } from "../../icons/icons";
@@ -65,8 +66,10 @@ export interface DownloadRowView {
 }
 
 export interface DownloadPanelProps {
-  /** The header's words: what the panel is, and how many are under way. */
+  /** The header's name for the panel. */
   title: string;
+  /** How many are under way, beside the title in the muted ink; null or omitted for none. */
+  counts?: string | null;
   rows: readonly DownloadRowView[];
   /** The list's accessible name. */
   listLabel: string;
@@ -164,17 +167,19 @@ export function DownloadPanel({
   listLabel,
   onClose,
   closeLabel,
+  counts = null,
   clear = null,
   placement = "side",
   revealId = null,
 }: DownloadPanelProps) {
+  const headingId = useId();
   const listRef = useRef<HTMLUListElement>(null);
   useLayoutEffect(() => {
     if (revealId !== null && listRef.current !== null) revealRow(listRef.current, revealId);
   }, [revealId]);
   return (
     <section
-      aria-label={title}
+      aria-labelledby={headingId}
       data-download-panel=""
       data-placement={placement}
       className={`flex min-h-0 w-full flex-col ${
@@ -182,11 +187,21 @@ export function DownloadPanel({
       }`}
     >
       <header className="flex min-h-10 shrink-0 items-center gap-2 border-b border-line py-1.5 pl-3 pr-2.5">
-        <h2 className="min-w-0 flex-1 text-xs font-medium text-pretty text-fg">{title}</h2>
+        <h2
+          id={headingId}
+          className="flex min-w-0 flex-1 items-baseline gap-1.5 whitespace-nowrap text-xs"
+        >
+          <span className="shrink-0 font-medium text-fg">{title}</span>{" "}
+          {counts !== null && (
+            <span className="min-w-0 truncate text-fg-muted tabular-nums" data-tooltip={counts}>
+              {counts}
+            </span>
+          )}
+        </h2>
         {clear !== null && (
-          <TextAction onClick={clear.onClick} className="px-1 text-xs text-fg-muted hover:text-fg">
+          <Button variant="ghost" size="xs" onClick={clear.onClick} className="shrink-0">
             {clear.label}
-          </TextAction>
+          </Button>
         )}
         <DockHeaderButton label={closeLabel} onClick={onClose}>
           <CloseIcon size={12} />

@@ -9,13 +9,14 @@
  * once it landed; Remove once it is over. While the list has rows, the command palette offers to
  * bring the panel back after it was closed.
  */
-import { useMemo } from "react";
+import { useMemo, useRef } from "react";
 import { DownloadPanel, ICONS } from "@prismshadow/penguin-ui";
 import type { DownloadRowAction, DownloadRowView, PaletteAction } from "@prismshadow/penguin-ui";
 import { downloads, downloadsStore, useDownloads } from "../../lib/downloads";
 import type { DownloadItem } from "../../lib/downloads";
 import { FINISHED } from "../../lib/downloads/download-store";
 import { amountWords, phaseOf, statusWords } from "../../lib/downloads/download-words";
+import { usePageTopInset } from "../../lib/page-top-inset";
 import { usePaletteActions } from "../../lib/palette-actions";
 import { S } from "../../lib/strings";
 import { useAuth } from "../../state/auth";
@@ -114,18 +115,22 @@ export function useDownloadsPalette(): void {
 
 /**
  * The panel itself, for the caller that decided it is shown (useDownloadsPanelShown): filling the
- * dock column, or as a band across the bottom of the page.
+ * dock column, its header starting where the page starts (page-top-inset.ts) so it lines up with
+ * the headers at the top of the page; or as a band across the bottom of the page.
  */
 export function DownloadsPanel({ placement = "side" }: { placement?: "side" | "bottom" }) {
   const items = useDownloads((s) => s.items);
   const latest = useDownloads((s) => s.latest);
+  const columnRef = useRef<HTMLDivElement>(null);
+  const inset = usePageTopInset(columnRef);
   const running = items.filter((item) => item.state === "running").length;
   const waiting = items.filter((item) => item.state === "waiting").length;
   const anyFinished = items.some((item) => FINISHED.has(item.state));
-  return (
+  const panel = (
     <DownloadPanel
       placement={placement}
-      title={running + waiting > 0 ? S.downloads.titleCounts(running, waiting) : S.downloads.title}
+      title={S.downloads.title}
+      counts={running + waiting > 0 ? S.downloads.counts(running, waiting) : null}
       rows={items.map(rowView)}
       listLabel={S.downloads.list}
       revealId={latest}
@@ -135,5 +140,15 @@ export function DownloadsPanel({ placement = "side" }: { placement?: "side" | "b
         anyFinished ? { label: S.downloads.clearFinished, onClick: downloads.clearFinished } : null
       }
     />
+  );
+  if (placement === "bottom") return panel;
+  return (
+    <div
+      ref={columnRef}
+      className="flex h-full min-h-0 flex-col"
+      style={inset > 0 ? { paddingTop: inset } : undefined}
+    >
+      {panel}
+    </div>
   );
 }
