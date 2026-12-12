@@ -160,10 +160,8 @@ export function ComposerText({
  * height. A line that is not the last ends with its `\n`, which keeps the layer's text the draft's
  * and, at the end of a block, opens no line of its own. The last line, when the draft ends in a
  * line break, is empty and holds a `<br>` to stand as tall as the line the textarea opens there.
- * Memoised: the recogniser hands back the same object for an unchanged line, so typing redraws the
- * line being typed in, not the draft.
  */
-const Line = memo(function Line({
+function LineBlock({
   line,
   joined,
   blockTop,
@@ -181,39 +179,48 @@ const Line = memo(function Line({
   const corners = `${blockTop ? "rounded-t-sm" : ""} ${blockEnd ? "rounded-b-sm" : ""}`;
   // A code line's fill reaches into the text body's side padding: a negative margin paid back as
   // padding leaves the text where it was.
+  const fill = code ? `-mx-1 bg-[var(--ui-code-bg)] px-1 ${corners}` : undefined;
   return (
-    <div
-      data-line={line.kind}
-      className={code ? `-mx-1 bg-[var(--ui-code-bg)] px-1 ${corners}` : undefined}
-    >
+    <div data-line={line.kind} className={fill}>
       {inlineRuns(line.runs)}
       {joined && "\n"}
       {!joined && line.runs.length === 0 && <br />}
     </div>
   );
-});
+}
+
+/**
+ * Memoised: the recogniser hands back the same object for an unchanged line, so typing redraws the
+ * line being typed in, not the draft.
+ */
+const Line = memo(LineBlock);
 
 /** A line's runs as spans; consecutive runs of one code span share a single fill. */
 function inlineRuns(runs: readonly MarkdownRun[]): ReactNode[] {
   const out: ReactNode[] = [];
-  for (let i = 0; i < runs.length; ) {
+  let i = 0;
+  while (i < runs.length) {
+    const from = i;
     if (runs[i]!.marks.includes("code")) {
-      const from = i;
       while (i < runs.length && runs[i]!.marks.includes("code")) i++;
-      out.push(
-        <span
-          key={from}
-          className="rounded-sm bg-fill-neutral [box-decoration-break:clone] [-webkit-box-decoration-break:clone]"
-        >
-          {runs.slice(from, i).map((run, j) => runSpan(run, from + j))}
-        </span>,
-      );
+      out.push(codeFill(runs.slice(from, i), from));
     } else {
       out.push(runSpan(runs[i]!, i));
       i++;
     }
   }
   return out;
+}
+
+/** One code span, its backticks included, under a single fill. */
+function codeFill(runs: readonly MarkdownRun[], key: number): ReactNode {
+  const fill =
+    "rounded-sm bg-fill-neutral [box-decoration-break:clone] [-webkit-box-decoration-break:clone]";
+  return (
+    <span key={key} className={fill}>
+      {runs.map((run, j) => runSpan(run, key + j))}
+    </span>
+  );
 }
 
 function runSpan(run: MarkdownRun, key: number): ReactNode {
