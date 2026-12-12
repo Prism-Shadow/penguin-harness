@@ -9,8 +9,10 @@
 // which turns both over at once, and the manifest's messages from _locales; the pages following
 // the device's dark setting until the user picks a theme; the switches' focus ring, drawn for the
 // keyboard and never left by a click; the hello handshake and pings; open-tab into the "Penguin" group; a scan-like Runtime.evaluate;
-// a trusted click and typing through Input.*; a relayed CDP event; a page the tab opens joining
-// the group; refusals (a cookie method, a tab the server does not drive); set-window-size moving
+// a trusted click and typing through Input.*; a relayed CDP event; a screenshot; a page the tab
+// opens joining the group; refusals (a cookie method, a tab the server does not drive); all of it
+// with no site access, which installing does not grant; a cookie import, whose Allow on the
+// consent page has Chrome grant the cookie access, once; set-window-size moving
 // the tab into a window of its own, still grouped and driven, and sizing its page; close-tab;
 // and a revoke closing the socket for good.
 import { chromium } from "@playwright/test";
@@ -106,6 +108,19 @@ try {
   worker ??= await context.waitForEvent("serviceworker");
   const extensionId = new URL(worker.url()).host;
   check("the pinned manifest key gives the stable id", extensionId === EXTENSION_ID, extensionId);
+  const access = () =>
+    worker.evaluate(async () => ({
+      ...(await chrome.permissions.getAll()),
+      cookiesApi: typeof chrome.cookies !== "undefined",
+    }));
+  const installed = await access();
+  check(
+    "installing grants no site access and no cookie access",
+    installed.origins.length === 0 &&
+      !installed.permissions.includes("cookies") &&
+      !installed.cookiesApi,
+    JSON.stringify(installed),
+  );
 
   // --- pairing through the options page ---------------------------------------------------------
   const optionsUrl = `chrome-extension://${extensionId}/pages/pair.html`;
@@ -281,6 +296,13 @@ try {
     `${scan?.rows.length} rows`,
   );
 
+  const shot = await cdp(tab.id, "Page.captureScreenshot", { format: "png" });
+  check(
+    "a screenshot through Page.captureScreenshot",
+    typeof shot?.data === "string" && shot.data.length > 1000,
+    `${shot?.data?.length ?? 0} base64 chars`,
+  );
+
   // --- click and type through Input.* -----------------------------------------------------------
   await click(tab.id, ".order-row .buy-again");
   const toast = await eventually(() =>
@@ -362,6 +384,48 @@ try {
   );
   const pongs = await eventually(() => stub.state.pongs > 0 && stub.state.pongs, 6_000);
   check("the server's pings are answered", pongs !== undefined, `${stub.state.pongs} pongs`);
+  const unreached = await access();
+  check(
+    "pairing, driving and the screenshot needed no site access",
+    unreached.origins.length === 0 && !unreached.permissions.includes("cookies"),
+    JSON.stringify(unreached),
+  );
+
+  // --- a cookie import: Allow on the consent page grants the cookie access, once ---------------
+  await evaluate(tab.id, `document.cookie = "e2e_import=yes; path=/; max-age=600"`);
+  const consentUrl = `chrome-extension://${extensionId}/pages/consent.html`;
+  /** One `read-cookies`, with the user's Allow on the consent page it opens. */
+  async function importWithAllow() {
+    const reading = stub.request({ op: "read-cookies" }, 20_000).then(
+      (result) => result,
+      (err) => ({ error: err.message }),
+    );
+    const consent = await eventually(
+      () => context.pages().find((p) => p.url().startsWith(consentUrl)),
+      8_000,
+    );
+    if (consent === undefined) return { error: "no consent page", ...(await reading) };
+    await consent.waitForSelector("#allow:not([hidden])", { timeout: 8_000 });
+    // The worker closes the page once it has the answer, maybe before the click returns.
+    await consent.click("#allow").catch(() => {});
+    return reading;
+  }
+  const first = await importWithAllow();
+  const granted = await access();
+  check(
+    "Allow has Chrome grant the cookie access, and the import gets the page's cookie",
+    first.cookies?.some((c) => c.name === "e2e_import" && c.value === "yes") === true &&
+      granted.permissions.includes("cookies") &&
+      granted.origins.includes("*://*/*") &&
+      granted.cookiesApi,
+    first.error ?? `${first.cookies?.length} cookies; ${JSON.stringify(granted)}`,
+  );
+  const second = await importWithAllow();
+  check(
+    "the next import's Allow finds the access already granted",
+    second.cookies?.some((c) => c.name === "e2e_import") === true,
+    second.error ?? `${second.cookies?.length} cookies`,
+  );
 
   // --- a picture of the window for the PR -----------------------------------------------------------
   await stub.request({ op: "activate-tab", tabId: tab.id });

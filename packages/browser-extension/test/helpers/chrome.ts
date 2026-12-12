@@ -1,10 +1,39 @@
 /**
  * The one fake of Chrome's extension APIs the unit tests share: a small in-memory browser with
- * windows (and their sizes), tabs, tab groups, debugger sessions and storage areas, behaving the
- * way the real APIs do where the extension depends on it (errors included). Each test file
- * installs a fresh one per test with `installChrome()` and `vi.unstubAllGlobals()` in `afterEach`.
+ * windows (and their sizes), tabs, tab groups, debugger sessions, storage areas, the permissions
+ * the real manifest declares and a cookie store, behaving the way the real APIs do where the
+ * extension depends on it (errors included). Each test file installs a fresh one per test with
+ * `installChrome()` and `vi.unstubAllGlobals()` in `afterEach`.
  */
+import { readFileSync } from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
 import { vi } from "vitest";
+
+interface DeclaredPermissions {
+  permissions?: string[];
+  optional_permissions?: string[];
+  host_permissions?: string[];
+  optional_host_permissions?: string[];
+}
+
+const here = path.dirname(fileURLToPath(import.meta.url));
+/** The extension's own manifest: what it declares is what the fake lets it hold. */
+const manifest: DeclaredPermissions = JSON.parse(
+  readFileSync(path.resolve(here, "../../manifest.json"), "utf8"),
+);
+
+/**
+ * Whether a user's click is being handled right now: Chrome grants an optional permission only
+ * from one. The page fake's `click()` sets it while its listeners run.
+ */
+export const userGesture = { active: false };
+
+/** A set of permissions as chrome.permissions takes them. */
+export interface PermissionSet {
+  permissions?: string[];
+  origins?: string[];
+}
 
 type Listener = (...args: never[]) => unknown;
 
@@ -109,6 +138,18 @@ export interface FakeChrome {
   frame: FakeSize;
   local: StorageArea;
   session: StorageArea;
+  /** What the extension holds now: at install, the manifest's required permissions. */
+  granted: { permissions: Set<string>; origins: Set<string> };
+  /** How the user answers the prompt Chrome shows for an optional permission. */
+  promptAnswer: "accept" | "decline";
+  /** The prompts Chrome showed for optional permissions, in order. */
+  prompts: PermissionSet[];
+  /** The profile's cookies. */
+  cookieJar: chrome.cookies.Cookie[];
+  /** Every `chrome.cookies.getAll` call. */
+  cookieReads: number;
+  /** Answers what the extension's pages send with chrome.runtime.sendMessage (the worker). */
+  onPageMessage: (message: unknown) => unknown;
   /** Adds a tab as if the user (or a page) opened it. */
   openTab(props: Partial<FakeTab> & { windowId: number; url: string }): FakeTab;
   addWindow(type?: "normal" | "popup", size?: FakeSize): FakeWindow;
@@ -160,6 +201,15 @@ export function installChrome(): FakeChrome {
     frame: { width: 16, height: 110 },
     local: new StorageArea("local", storageChanged),
     session: new StorageArea("session", storageChanged),
+    granted: {
+      permissions: new Set(manifest.permissions ?? []),
+      origins: new Set(manifest.host_permissions ?? []),
+    },
+    promptAnswer: "accept",
+    prompts: [],
+    cookieJar: [],
+    cookieReads: 0,
+    onPageMessage: () => undefined,
     openTab(props) {
       const tab: FakeTab = {
         id: nextTab++,
@@ -281,11 +331,72 @@ export function installChrome(): FakeChrome {
 
   const RESTRICTED = /^(chrome|chrome-extension|devtools|file):/;
 
+  /** Whether a host pattern the extension holds covers `origin` (of the `*://*/*` kind). */
+  const covers = (held: string, origin: string) =>
+    held === origin || held === "*://*/*" || held === "<all_urls>";
+  const holds = ({ permissions = [], origins = [] }: PermissionSet) =>
+    permissions.every((p) => fake.granted.permissions.has(p)) &&
+    origins.every((o) => [...fake.granted.origins].some((held) => covers(held, o)));
+  const mayRead = (cookie: chrome.cookies.Cookie) =>
+    holds({ origins: [`https://${cookie.domain.replace(/^\./, "")}/*`] });
+
+  const cookies = {
+    /** As Chrome answers: only the cookies of the sites the extension may read. */
+    async getAll() {
+      fake.cookieReads++;
+      return fake.cookieJar.filter(mayRead).map((cookie) => ({ ...cookie }));
+    },
+  };
+
   const api = {
     runtime: {
       id: "dodgfhpcbmkjfcbgnoidablfgjjhhmgp",
       getManifest: () => ({ version: "0.2.13" }),
       getURL: (path: string) => `chrome-extension://dodgfhpcbmkjfcbgnoidablfgjjhhmgp/${path}`,
+      async sendMessage(message: unknown) {
+        return structuredClone(await fake.onPageMessage(structuredClone(message)));
+      },
+    },
+    permissions: {
+      async contains(set: PermissionSet) {
+        return holds(set);
+      },
+      /**
+       * As Chrome grants an optional permission: only one the manifest declares, only from a
+       * user's click (checked when called, as Chrome does), at once if it is already held, and
+       * otherwise after its prompt. (Chrome skips the prompt when the permission adds no warning
+       * to those shown at install; the fake always asks, so a test sees the request.)
+       */
+      request(set: PermissionSet): Promise<boolean> {
+        const declared = {
+          permissions: [...(manifest.permissions ?? []), ...(manifest.optional_permissions ?? [])],
+          origins: [
+            ...(manifest.host_permissions ?? []),
+            ...(manifest.optional_host_permissions ?? []),
+          ],
+        };
+        const undeclared =
+          (set.permissions ?? []).some((p) => !declared.permissions.includes(p)) ||
+          (set.origins ?? []).some((o) => !declared.origins.some((d) => covers(d, o)));
+        if (undeclared) {
+          return Promise.reject(
+            new Error("Only permissions specified in the manifest may be requested."),
+          );
+        }
+        if (!userGesture.active) {
+          return Promise.reject(new Error("This function must be called during a user gesture"));
+        }
+        if (holds(set)) return Promise.resolve(true);
+        fake.prompts.push(structuredClone(set));
+        if (fake.promptAnswer === "decline") return Promise.resolve(false);
+        for (const p of set.permissions ?? []) fake.granted.permissions.add(p);
+        for (const o of set.origins ?? []) fake.granted.origins.add(o);
+        return Promise.resolve(true);
+      },
+    },
+    /** Present only while the extension holds the `cookies` permission, as in Chrome. */
+    get cookies() {
+      return fake.granted.permissions.has("cookies") ? cookies : undefined;
     },
     storage: { local: fake.local, session: fake.session, onChanged: storageChanged },
     // Chrome's UI language is what its pages see as navigator.language: the language openPage

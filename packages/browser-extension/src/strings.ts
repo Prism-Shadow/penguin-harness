@@ -119,6 +119,8 @@ const en = {
   consentDeny: "Deny",
   consentAllowed: "Allowed. The cookies are on their way; you can close this tab.",
   consentDenied: "Denied. Nothing was sent.",
+  consentNoAccess:
+    "Chrome did not give this extension access to cookies, so nothing was sent. Start the import again and allow Chrome's request to import.",
   consentGone:
     "This request is no longer open. Start the import again in PenguinHarness if you still want it.",
 };
@@ -203,6 +205,8 @@ const zh: Strings = {
   consentDeny: "拒绝",
   consentAllowed: "已允许，Cookie 正在发送，可以关闭此标签页。",
   consentDenied: "已拒绝，没有发送任何内容。",
+  consentNoAccess:
+    "Chrome 没有授予此扩展读取 Cookie 的权限，因此没有发送任何内容。如需导入，请重新发起，并在 Chrome 询问时允许。",
   consentGone: "这次请求已经结束。如果仍要导入，请在 PenguinHarness 中重新发起。",
 };
 
