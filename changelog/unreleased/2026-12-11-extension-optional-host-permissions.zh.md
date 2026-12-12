@@ -3,7 +3,7 @@
 - **Date:** 2026-12-11
 - **Type:** fix
 - **Scope:** `browser-extension`, `docs`
-- **PR:** PR_URL
+- **PR:** [#2175](https://github.com/Prism-Shadow/penguin-harness/pull/2175)
 
 [English](2026-12-11-extension-optional-host-permissions.md)
 
