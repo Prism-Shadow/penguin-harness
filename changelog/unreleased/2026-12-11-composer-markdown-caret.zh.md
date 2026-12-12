@@ -3,7 +3,7 @@
 - **Date:** 2026-12-11
 - **Type:** fix
 - **Scope:** `ui`, `web`
-- **PR:** [#PR_NUMBER](https://github.com/Prism-Shadow/penguin-harness/pull/PR_NUMBER)
+- **PR:** [#2176](https://github.com/Prism-Shadow/penguin-harness/pull/2176)
 
 [English](2026-12-11-composer-markdown-caret.md)
 
