@@ -482,18 +482,21 @@ try {
     $Arguments = @{ InstallDir = $InstallDir } + $Extra
     $Succeeded = $true
     # Collected through the pipeline so what the installer printed before it threw (its finally
-    # block included) survives the throw; an assignment would lose it.
-    $Output = [Collections.Generic.List[object]]::new()
+    # block included) survives the throw; an assignment would lose it. Errors are kept as their
+    # message: an error record's display wraps long lines.
+    $Output = [Collections.Generic.List[string]]::new()
     try {
-      & $StampedInstaller @Arguments *>&1 | ForEach-Object { $Output.Add($_) }
+      & $StampedInstaller @Arguments *>&1 | ForEach-Object {
+        if ($_ -is [Management.Automation.ErrorRecord]) { $Output.Add($_.Exception.Message) } else { $Output.Add("$_") }
+      }
     } catch {
       $Succeeded = $false
-      $Output.Add($_)
+      $Output.Add($_.Exception.Message)
     }
     Remove-Item Env:\PENGUIN_DOWNLOAD_SOURCE, Env:\PENGUIN_DOWNLOAD_SPEED_PROBE -ErrorAction SilentlyContinue
     [PSCustomObject]@{
       Succeeded = $Succeeded
-      Output = ($Output | Out-String -Width 4096)
+      Output = ($Output -join "`n")
       Requests = @($Fixture.Requests)
       Ranges = @($Fixture.Ranges)
     }
