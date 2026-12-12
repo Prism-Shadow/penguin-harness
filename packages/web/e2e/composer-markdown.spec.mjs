@@ -116,6 +116,7 @@ async function caretShowsAt(page, box) {
   const clip = { x: box.x - 3, y: box.top + 2, width: 6, height: box.bottom - box.top - 4 };
   for (let shot = 0; shot < 8; shot++) {
     const png = await page.screenshot({ clip, caret: "initial" });
+    const src = `data:image/png;base64,${png.toString("base64")}`;
     const contrast = await page.evaluate(async (src) => {
       const image = new Image();
       image.src = src;
@@ -134,7 +135,7 @@ async function caretShowsAt(page, box) {
         high = Math.max(high, luma);
       }
       return high - low;
-    }, `data:image/png;base64,${png.toString("base64")}`);
+    }, src);
     if (contrast > 60) return true;
     await page.waitForTimeout(150);
   }
@@ -165,7 +166,10 @@ test("the highlight wraps and scrolls exactly as the text body does", async ({ p
         : `Line ${i}: a long English sentence with *emphasis*, https://example.test/path_(x) and more words to wrap.`,
     );
     // Blank lines and a fenced block, whose lines the layer draws as blocks of their own.
-    if (i % 6 === 5) lines.push("", "```", `  const wrapped = "${"a long string ".repeat(6)}";`, "```", "");
+    if (i % 6 === 5) {
+      const code = `  const wrapped = "${"a long string ".repeat(6)}";`;
+      lines.push("", "```", code, "```", "");
+    }
   }
   // A draft ending in a line break opens one more line in the text body.
   const draft = `${lines.join("\n")}\n`;

@@ -105,8 +105,8 @@ export function ComposerText({
     else if (ref) ref.current = el;
   };
 
+  // Its own stacking context, so the layer sits behind the textarea and nothing else.
   return (
-    // Its own stacking context, so the textarea's place above the layer stays inside the body.
     <div className="relative isolate">
       <textarea
         ref={setRef}
@@ -124,7 +124,7 @@ export function ComposerText({
           setComposing(false);
           onCompositionEnd?.(e);
         }}
-        className={`${capped ? "max-h-44" : ""} peer relative z-[1] block min-h-[60px] w-full resize-none bg-transparent ${TEXT} placeholder:text-fg-subtle focus:outline-none disabled:cursor-not-allowed disabled:opacity-60 ${
+        className={`${capped ? "max-h-44" : ""} peer block min-h-[60px] w-full resize-none bg-transparent ${TEXT} placeholder:text-fg-subtle focus:outline-none disabled:cursor-not-allowed disabled:opacity-60 ${
           highlighted ? "text-transparent caret-fg selection:text-transparent" : ""
         }`}
       />
@@ -132,7 +132,7 @@ export function ComposerText({
         aria-hidden
         data-slot="composer-highlight"
         hidden={!highlighted}
-        className="pointer-events-none absolute inset-0 overflow-hidden peer-disabled:opacity-60"
+        className="pointer-events-none absolute inset-0 z-behind overflow-hidden peer-disabled:opacity-60"
       >
         <div
           ref={page}
@@ -178,19 +178,17 @@ const Line = memo(function Line({
   blockEnd: boolean;
 }) {
   const code = line.kind === "code";
+  const corners = `${blockTop ? "rounded-t-sm" : ""} ${blockEnd ? "rounded-b-sm" : ""}`;
+  // A code line's fill reaches into the text body's side padding: a negative margin paid back as
+  // padding leaves the text where it was.
   return (
     <div
       data-line={line.kind}
-      // The fill reaches into the text body's side padding: a negative margin paid back as padding
-      // leaves the text where it was.
-      className={
-        code
-          ? `-mx-1 bg-[var(--ui-code-bg)] px-1 ${blockTop ? "rounded-t-sm" : ""} ${blockEnd ? "rounded-b-sm" : ""}`
-          : undefined
-      }
+      className={code ? `-mx-1 bg-[var(--ui-code-bg)] px-1 ${corners}` : undefined}
     >
       {inlineRuns(line.runs)}
-      {joined ? "\n" : line.runs.length === 0 ? <br /> : null}
+      {joined && "\n"}
+      {!joined && line.runs.length === 0 && <br />}
     </div>
   );
 });

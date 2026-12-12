@@ -124,7 +124,7 @@ describe("the composer's Markdown highlight", () => {
     const draft = "*keep `a*` whole* and *see https://example.test/a*b now*";
     await mount(harness(draft).element);
     expect(layer()?.textContent).toBe(draft);
-    expect(marked("emphasis").join("")).toBe("keep `a*` whole" + "see https://example.test/a*b now");
+    expect(marked("emphasis").join("")).toBe("keep `a*` wholesee https://example.test/a*b now");
     expect(marked("code")).toEqual(["`", "a*", "`"]);
     expect(marked("link")).toEqual(["https://example.test/a*b"]);
   });
