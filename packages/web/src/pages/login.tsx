@@ -110,10 +110,10 @@ export function LoginPage() {
     // relative + overflow-hidden: the circuit-trace background fills this page and clips lines that go out
     // of bounds; the form area uses relative positioning to sit above the background (otherwise the
     // absolutely positioned SVG would render in front of the static content).
-    <div className="relative flex min-h-full items-center justify-center overflow-hidden p-4 pt-[calc(var(--window-band-height,0px)+1rem)]">
+    <div className="relative flex min-h-full flex-col items-center gap-4 overflow-hidden p-4 pt-[calc(var(--window-band-height,0px)+1rem)] sm:justify-center">
       <LoginCircuit />
-      {/* Language / theme settings: compact segmented control in the top-right corner (stacks vertically on narrow screens to avoid competing with the form for width). */}
-      <div className="absolute right-4 top-[calc(var(--window-band-height,0px)+1rem)] flex flex-col items-end gap-1.5 sm:flex-row sm:items-center sm:gap-2">
+      {/* Keep the settings in flow on phones so the logo cannot rise into them. */}
+      <div className="relative flex flex-col items-end gap-1.5 self-end sm:absolute sm:right-4 sm:top-[calc(var(--window-band-height,0px)+1rem)] sm:flex-row sm:items-center sm:gap-2">
         <div aria-label={S.settings.language}>
           <Segmented options={langOptions} value={lang} onChange={setLang} />
         </div>
@@ -121,7 +121,7 @@ export function LoginPage() {
           <Segmented options={themeOptions} value={mode} onChange={setMode} />
         </div>
       </div>
-      <div className="anim-rise relative w-full max-w-sm">
+      <div className="anim-rise relative my-auto w-full max-w-sm sm:my-0">
         {/* Brand penguin logo (part of the form area, not background graphics, so it doesn't clash with the trace animation) */}
         <PenguinLogo src={PENGUIN_LOGO_URL} className="mx-auto mb-3 h-16 w-16 rounded-2xl" />
         <h1 className="mb-6 text-center text-3xl font-semibold tracking-tight">{S.appName}</h1>

@@ -3,11 +3,8 @@
  * in a well, and the chosen one is a raised chip in the surface colour — lighter than the well in
  * a light theme, the page's own darker surface in a dark one.
  *
- * An option may carry a `badge`: a mini tag pinned at the top-right of its label, for a mark that
- * qualifies the choice itself rather than reporting a state (a beta tag on a work-mode choice). It
- * is positioned out of flow, so neither an option's height nor the control's overall size moves
- * when one appears, and it is hidden from the accessible name; the badge's `name` is what the
- * option's name gains instead, as ` · <name>`.
+ * An option may carry a `badge` beside its label. The chip sizes to fit both; the badge's
+ * `name` is appended to the accessible name as ` · <name>`.
  *
  * The well is a pressable control's shape (`rounded-control`), and a chip's corner is concentric
  * with it: the well's radius less the well's inset (`p-1`, one space unit), so the chip follows the
@@ -97,13 +94,9 @@ export function Segmented<T extends string>({
             }`}
           >
             {opt.badge ? (
-              <span className="relative inline-block">
+              <span className="inline-flex items-center gap-1">
                 {text}
-                {/* `left-full` rather than a negative right offset: the tag hangs off the label's
-                  right edge whatever it is wide, and never overlaps the word. */}
-                <span aria-hidden className="absolute -top-1.5 left-full">
-                  {opt.badge.node}
-                </span>
+                <span aria-hidden>{opt.badge.node}</span>
               </span>
             ) : (
               text
