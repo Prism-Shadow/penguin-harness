@@ -331,7 +331,7 @@ export function installChrome(): FakeChrome {
 
   const RESTRICTED = /^(chrome|chrome-extension|devtools|file):/;
 
-  /** Whether a host pattern the extension holds covers `origin` (of the `*://*/*` kind). */
+  /** Whether a host pattern the extension holds covers `origin` (exact, or every site). */
   const covers = (held: string, origin: string) =>
     held === origin || held === "*://*/*" || held === "<all_urls>";
   const holds = ({ permissions = [], origins = [] }: PermissionSet) =>
