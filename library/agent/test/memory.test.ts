@@ -732,6 +732,21 @@ describe("memory api and scope export/import", () => {
     expect(await readIndex()).toBe("- [Keep](keep.md) — mine\n- [New](new.md) — imported\n");
   });
 
+  it("skip mode into a scope without MEMORY.md only indexes topics actually written, never skipped ones", async () => {
+    await writeFiles(wsDir, {
+      "keep.md": topicText("keep", "on disk"),
+    });
+    const res = await runImport(
+      zipOf({
+        "keep.md": topicText("keep", "from the zip"),
+        "new.md": topicText("new", "newly added"),
+        [MEMORY_INDEX_FILENAME]: "- [Keep](keep.md) — theirs\n- [New](new.md) — imported\n",
+      }),
+    );
+    expect(res.status).toBe(200);
+    expect(await readIndex()).toBe("- [New](new.md) — imported\n");
+  });
+
   it("refuses overwrite and replace without confirmation, naming what would be lost", async () => {
     await writeFiles(wsDir, {
       "keep.md": "on disk\n",

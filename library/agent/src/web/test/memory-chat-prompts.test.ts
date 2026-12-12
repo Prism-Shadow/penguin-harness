@@ -38,6 +38,17 @@ describe("buildMemoryEditPrompt", () => {
     expect(enPrompt).not.toBe(zhPrompt);
     expect(enPrompt.endsWith(en.memory.editPromptTail)).toBe(true);
   });
+
+  it("includes the topic file name when it differs from the display title", () => {
+    const prompt = buildMemoryEditPrompt(
+      "Testing Conventions",
+      "更新命令",
+      "testing-conventions.md",
+    );
+    expect(prompt).toContain("Testing Conventions (testing-conventions.md)");
+    expect(prompt).not.toContain("/");
+    expect(prompt.endsWith("更新命令")).toBe(true);
+  });
 });
 
 describe("buildMemoryAddPrompt", () => {
