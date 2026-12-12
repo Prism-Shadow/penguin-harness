@@ -477,7 +477,9 @@ dd if=/dev/zero of="$PROBE1M" bs=1048576 count=1 2>/dev/null
 PROBE64_HASH="$(sha256sum "$PROBE64" | awk '{ print $1 }')"
 PROBE1M_HASH="$(sha256sum "$PROBE1M" | awk '{ print $1 }')"
 HOST_ASSET_HASH="$(sha256sum "$ARTIFACT_DIR/$HOST_ASSET" | awk '{ print $1 }')"
-SPEED_PROBE_ASSET_SIZE=104857600
+# The bundle size the fixture's release manifest states. Not named like the installer's own
+# SPEED_PROBE_ASSET_SIZE: the stub reads it from the environment the installer passes down.
+FIXTURE_MANIFEST_ASSET_SIZE=104857600
 
 cat > "$STUB_BIN/curl" <<'EOF'
 #!/bin/sh
@@ -529,7 +531,7 @@ case "$MODE:$base" in
       printf 'penguin-release-download-manifest\t1\tv0.0.0-test\n'
       printf 'probe\tsmall\tprobe-64k.bin\t65536\t%s\n' "$PROBE64_HASH"
       printf 'probe\tlarge\tprobe-1m.bin\t1048576\t%s\n' "$PROBE1M_HASH"
-      printf 'asset\t%s\t%s\t%s\n' "$HOST_ASSET" "$SPEED_PROBE_ASSET_SIZE" "$HOST_ASSET_HASH"
+      printf 'asset\t%s\t%s\t%s\n' "$HOST_ASSET" "$FIXTURE_MANIFEST_ASSET_SIZE" "$HOST_ASSET_HASH"
     } > "$output"
     ;;
   speed-probe-*:probe-64k.bin) cp "$PROBE64" "$output" ;;
@@ -587,7 +589,7 @@ if [ -n "$writeout" ]; then
 fi
 EOF
 chmod +x "$STUB_BIN/curl"
-export ARTIFACT_DIR BAD_BUNDLE LEGACY_ARCHIVE ROOT_DIR PROBE64 PROBE1M PROBE64_HASH PROBE1M_HASH HOST_ASSET HOST_ASSET_HASH SPEED_PROBE_ASSET_SIZE
+export ARTIFACT_DIR BAD_BUNDLE LEGACY_ARCHIVE ROOT_DIR PROBE64 PROBE1M PROBE64_HASH PROBE1M_HASH HOST_ASSET HOST_ASSET_HASH FIXTURE_MANIFEST_ASSET_SIZE
 
 run_online_case() {
   name="$1"
