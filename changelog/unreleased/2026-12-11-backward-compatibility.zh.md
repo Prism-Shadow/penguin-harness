@@ -17,3 +17,16 @@
 #### 保留期限
 
 保留到 1.0。准备 1.0 的人负责删除 `library/project/src/max-output-tokens-migration.ts`、它在 `ProjectConfigService.migrateStoredConfigs` 中的调用与 `dataMigrations` 字段、服务端 `ProjectServiceProvider` 中 `MAX_OUTPUT_TOKENS_MIGRATION` 那一行，以及 `library/project/test/max-output-tokens-migration.test.ts`。
+
+## 旧版安装器中断后留下的文件
+
+安装器（[中断后重跑](2026-12-11-installer-resume.zh.md)）会先收尾被中途杀掉的运行。它遇到的东西里，有两类是本版本之前的安装器留下的：
+
+- **`TMPDIR` 或 `/tmp` 下的工作目录。** 0.2.22 及更早的安装器在 `mktemp -d`（`tmp.*`）里解包，机器安装把发布包携带到那里的 `penguin-release.*`。被杀的运行会留下它们，`/tmp` 为 tmpfs 时它们一直占用内存，直到重启。只有属于运行安装器的用户、只含这类运行写入的文件、且一小时内没有改动的目录才会被删除（旧版安装器不加锁，无从询问）。`install.ps1` 同样处理进程已不在的 `%TEMP%\penguin-install-<pid>`。
+- **没有日志的交换备份。** 旧版安装器在目录交换中途被杀，会留下不含 `.swap-journal` 的 `.old.<pid>/`。新安装器此时只补回缺失的程序目录，从不替换已存在的目录，因为分不清哪些已经换过。
+
+无需操作：重新运行安装器即可处理两者。
+
+#### 保留期限
+
+保留到 1.0。准备 1.0 的人删除 `TMPDIR` / `/tmp` 清理（`install.sh` 中的 `is_stale_legacy_work_dir` 及其在 `sweep_stale_work` 里的循环；`install.ps1` 中 `Remove-StaleInstallWork` 的 `%TEMP%` 部分）、`recover_interrupted_swaps` / `Restore-InterruptedSwaps` 中无日志的分支，以及 `scripts/test-installer.sh` 里对应的用例。

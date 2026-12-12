@@ -14,6 +14,8 @@
 #   $env:PENGUIN_DOWNLOAD_FALLBACK_BASE_URL = "https://..." fallback for PENGUIN_DOWNLOAD_BASE_URL
 #   -NoModifyPath                       do not add <install>\bin to the user Path; for a second installation
 #                                       beside the one the `penguin` command belongs to
+#   -KeepDownload                       keep the verified download in <install>\.cache\download after a
+#                                       successful install (by default it is deleted once the install works)
 #
 # Each Release attaches exactly one Windows artifact: penguin-win32-x64.zip, a shallow installer
 # bundle holding install.cmd, this script, the program payload (payload.zip) and the payload's
@@ -30,12 +32,20 @@
 # The data dir (%USERPROFILE%\.penguin\data) sits under the install home but is never touched by
 # reinstall/upgrade (which only replace bin/lib/web/node/git). Upgrading = re-running this installer.
 #
+# Re-running after an interruption — Ctrl-C, a closed window, a killed process, a full disk — just
+# works, the same way install.sh does it: a lock file keeps two installs into one directory apart;
+# the run that holds it rolls back a swap an earlier run left half done and removes that run's
+# working directories; the download is kept in <install>\.cache\download, tied to the checksum it
+# was started against rather than to the host that served it, so it resumes from either source and
+# a verified one is reused. It is deleted once the install works.
+#
 # Docs: https://penguin.ooo/docs/quickstart-cli
 param(
   [string]$Version = "",
   [string]$InstallDir = "",
   [string]$ArchivePath = "",
-  [switch]$NoModifyPath
+  [switch]$NoModifyPath,
+  [switch]$KeepDownload
 )
 
 $ErrorActionPreference = "Stop"
@@ -92,6 +102,261 @@ function Get-ZipEntryNames([string]$ZipPath) {
     return @($Zip.Entries | ForEach-Object { $_.FullName })
   } finally {
     $Zip.Dispose()
+  }
+}
+
+# The uncompressed size of everything in a zip, in bytes, read from its central directory.
+function Get-ZipUncompressedBytes([string]$ZipPath, [string]$EntryName = "") {
+  Add-Type -AssemblyName System.IO.Compression.FileSystem
+  $Zip = [IO.Compression.ZipFile]::OpenRead($ZipPath)
+  try {
+    $Total = 0L
+    foreach ($Entry in $Zip.Entries) {
+      if (-not $EntryName -or $Entry.FullName -eq $EntryName) { $Total += $Entry.Length }
+    }
+    return $Total
+  } finally {
+    $Zip.Dispose()
+  }
+}
+
+# --- Free space, on the volume that holds the install directory: everything this installer
+#     writes goes there (the download, the payload taken out of the bundle and the unpacked
+#     program). An upgrade needs no room for the previous version, which is renamed aside. ---
+# A program tree is about 2.6 times its compressed payload; the estimate is used only before the
+# payload's own central directory can be read.
+$ExtractRatio = 2.6
+
+function Get-FreeBytes([string]$Path) {
+  try {
+    $Root = [IO.Path]::GetPathRoot([IO.Path]::GetFullPath($Path))
+    if (-not $Root -or $Root.StartsWith("\\")) { return $null }
+    return [Int64]([IO.DriveInfo]::new($Root)).AvailableFreeSpace
+  } catch {
+    return $null
+  }
+}
+
+function Get-VolumeName([string]$Path) {
+  try { return [IO.Path]::GetPathRoot([IO.Path]::GetFullPath($Path)) } catch { return "the volume" }
+}
+
+function ConvertTo-Mb([double]$Bytes) {
+  return [Int64][Math]::Ceiling($Bytes / 1MB)
+}
+
+function Fail-DiskFull([double]$NeedBytes, [double]$FreeBytes, [string]$ResumeHint) {
+  $Hint = if ($ResumeHint) { $ResumeHint } else { "it starts where this run stopped." }
+  Fail "not enough disk space on $(Get-VolumeName $InstallDir) that holds ${InstallDir}: the install needs about $(ConvertTo-Mb $NeedBytes) MB free there, and $(ConvertTo-Mb $FreeBytes) MB is free. Free up space, then run the installer again; $Hint"
+}
+
+# Fails, with both figures, when the install volume has less than $NeedBytes free.
+function Assert-FreeSpace([double]$NeedBytes, [string]$ResumeHint) {
+  $Free = Get-FreeBytes $InstallDir
+  if ($null -ne $Free -and $Free -lt $NeedBytes) { Fail-DiskFull $NeedBytes $Free $ResumeHint }
+}
+
+# What unpacking a bundle of $Bytes writes: the payload taken out of it (about its own size) plus
+# the program tree, with 5 % headroom.
+function Get-UnpackNeedBytes([double]$Bytes) {
+  return ($Bytes + $Bytes * $ExtractRatio) * 1.05
+}
+
+# Whether a failure is the volume running out of room (ERROR_DISK_FULL / ERROR_HANDLE_DISK_FULL,
+# or ENOSPC under pwsh elsewhere).
+function Test-DiskFullError([object]$ErrorRecord) {
+  $Exception = $ErrorRecord.Exception
+  while ($Exception) {
+    if ($Exception.HResult -in @(-2147024784, -2147024857)) { return $true }
+    if ($Exception.Message -match 'not enough space on the disk|No space left on device') { return $true }
+    $Exception = $Exception.InnerException
+  }
+  return $false
+}
+
+# Downloads $Uri into $OutFile, appending to what is already there. PowerShell 6.1+ has
+# Invoke-WebRequest -Resume; Windows PowerShell 5.1 refuses a Range header on Invoke-WebRequest,
+# so there the request is made directly (BITS would resume too, but it refuses to run in the
+# non-interactive ssh session a machine install uses). A 416 means the file is already whole;
+# a server that ignores the range answers 200 and the file is rewritten from the start. Either
+# way the checksum check that follows decides.
+function Invoke-RangeDownload([string]$Uri, [string]$OutFile) {
+  $Offset = 0L
+  if (Test-Path -LiteralPath $OutFile -PathType Leaf) { $Offset = (Get-Item -LiteralPath $OutFile).Length }
+  $Request = [Net.HttpWebRequest]::Create($Uri)
+  $Request.AllowAutoRedirect = $true
+  if ($Offset -gt 0) { $Request.AddRange($Offset) }
+  try {
+    $Response = $Request.GetResponse()
+  } catch [Net.WebException] {
+    $Failed = $_.Exception.Response
+    if ($Failed -and [int]$Failed.StatusCode -eq 416) {
+      $Failed.Close()
+      return
+    }
+    throw
+  }
+  try {
+    $Mode = if ($Offset -gt 0 -and [int]$Response.StatusCode -eq 206) { [IO.FileMode]::Append } else { [IO.FileMode]::Create }
+    $Out = [IO.File]::Open($OutFile, $Mode, [IO.FileAccess]::Write, [IO.FileShare]::None)
+    try {
+      $Response.GetResponseStream().CopyTo($Out)
+    } finally {
+      $Out.Dispose()
+    }
+  } finally {
+    $Response.Close()
+  }
+}
+
+# Downloads into the part file: from the start, or continuing it.
+function Invoke-PartDownload([string]$Uri, [string]$PartPath, [bool]$Resume) {
+  if (-not $Resume) {
+    Remove-Item -LiteralPath $PartPath -Force -ErrorAction SilentlyContinue
+    Invoke-WebRequest -Uri $Uri -OutFile $PartPath -UseBasicParsing
+  } elseif ((Get-Command Invoke-WebRequest).Parameters.ContainsKey("Resume")) {
+    Invoke-WebRequest -Uri $Uri -OutFile $PartPath -UseBasicParsing -Resume
+  } else {
+    Invoke-RangeDownload $Uri $PartPath
+  }
+}
+
+function Read-FirstToken([string]$Path) {
+  if (-not (Test-Path -LiteralPath $Path -PathType Leaf)) { return "" }
+  $Text = Get-Content -LiteralPath $Path -Raw -ErrorAction SilentlyContinue
+  if (-not $Text) { return "" }
+  return (($Text.Trim() -split "\s+")[0]).ToLowerInvariant()
+}
+
+# Downloads the bundle's published checksum, then the bundle into the download cache; $null on a
+# transport failure (the caller may try the same-version fallback). The checksum comes first
+# because it is what a kept download belongs to: a verified archive with that checksum is reused
+# as it is, and a part started against it resumes, whichever source served the first bytes — the
+# OSS mirror carries the same bytes as GitHub. A part of another checksum is discarded.
+function Get-ReleasePair(
+  [string]$BaseUrl,
+  [string]$ShaPath,
+  [string]$CacheDir,
+  [Int64]$AssetSize
+) {
+  $Label = Get-DownloadSourceLabel $BaseUrl
+  $CachedZip = Join-Path $CacheDir $Asset
+  $PartZip = "$CachedZip.part"
+  Remove-Item -LiteralPath $ShaPath -Force -ErrorAction SilentlyContinue
+  try {
+    Invoke-WebRequest -Uri "$BaseUrl/$Asset.sha256" -OutFile $ShaPath -UseBasicParsing
+  } catch {
+    Remove-Item -LiteralPath $ShaPath -Force -ErrorAction SilentlyContinue
+    return $null
+  }
+  $Hash = Read-FirstToken $ShaPath
+  if (-not $Hash -or $Hash -notmatch '^[0-9a-f]+$') { Fail "checksum file is empty or malformed: $Asset.sha256" }
+  New-Item -ItemType Directory -Path $CacheDir -Force | Out-Null
+  if ((Test-Path -LiteralPath $CachedZip -PathType Leaf) -and (Read-FirstToken "$CachedZip.sha256") -eq $Hash) {
+    Write-Host "Using cached download $Asset ..."
+    return [PSCustomObject]@{ Hash = $Hash; File = $CachedZip; Reused = $true; Resumed = $false }
+  }
+  Remove-Item -LiteralPath $CachedZip, "$CachedZip.sha256" -Force -ErrorAction SilentlyContinue
+  $Offset = 0L
+  if ((Test-Path -LiteralPath $PartZip -PathType Leaf) -and (Read-FirstToken "$PartZip.sha256") -eq $Hash) {
+    $Offset = (Get-Item -LiteralPath $PartZip).Length
+  } else {
+    Remove-Item -LiteralPath $PartZip, "$PartZip.sha256" -Force -ErrorAction SilentlyContinue
+  }
+  $ResumeHint = if ($Offset -gt 0) { "the part already downloaded is kept and resumes." } else { "" }
+  # Fail before downloading when the whole install cannot fit: the rest of the download, the
+  # payload taken out of it and the program tree. The size is the release manifest's.
+  if ($AssetSize -gt 0) {
+    Assert-FreeSpace ([Math]::Max([double]0, $AssetSize - $Offset) + (Get-UnpackNeedBytes $AssetSize)) $ResumeHint
+  }
+  Set-Content -LiteralPath "$PartZip.sha256" -Value $Hash -Encoding ascii
+  $Resumed = $Offset -gt 0
+  if ($Resumed) {
+    Write-Host "Downloading $Asset from $Label (resuming at $(ConvertTo-Mb $Offset) MB) ..."
+  } else {
+    Write-Host "Downloading $Asset from $Label ..."
+  }
+  try {
+    Invoke-PartDownload "$BaseUrl/$Asset" $PartZip $Resumed
+  } catch {
+    if (Test-DiskFullError $_) {
+      $Done = if (Test-Path -LiteralPath $PartZip) { (Get-Item -LiteralPath $PartZip).Length } else { 0 }
+      $Total = if ($AssetSize -gt 0) { $AssetSize } else { $Done }
+      $Free = Get-FreeBytes $InstallDir
+      Fail-DiskFull ([Math]::Max([double]0, $Total - $Done) + (Get-UnpackNeedBytes $Total)) $(if ($null -ne $Free) { $Free } else { 0 }) "the part already downloaded is kept and resumes."
+    }
+    return $null
+  }
+  return [PSCustomObject]@{ Hash = $Hash; File = $PartZip; Reused = $false; Resumed = $Resumed }
+}
+
+# --- A swap an earlier run started and never finished (the process was killed, or the machine
+#     lost power). The swap moves the current dirs into .old.<pid>\ and then the new ones in,
+#     writing each new directory's name to .old.<pid>\.swap-journal before it moves it, and marks
+#     the backup .committed once the installed command has run from its final path. So:
+#       - committed: the new version is complete and verified; the backup is only deleted;
+#       - journal, not committed: roll back — remove what the journal names, move the backup in;
+#       - no journal (an installer older than the journal): restore only the missing dirs.
+#     Either way the previous version runs again, and the install that follows replaces it. ---
+function Restore-InterruptedSwaps([string]$InstallDir, [string[]]$Dirs) {
+  foreach ($Old in @(Get-ChildItem -LiteralPath $InstallDir -Directory -Force -Filter ".old.*" -ErrorAction SilentlyContinue)) {
+    if (Test-Path -LiteralPath (Join-Path $Old.FullName ".committed")) {
+      Remove-Item -LiteralPath $Old.FullName -Recurse -Force -ErrorAction SilentlyContinue
+      continue
+    }
+    Write-Host "Restoring the installation an interrupted install left half replaced ..."
+    $Journal = Join-Path $Old.FullName ".swap-journal"
+    if (Test-Path -LiteralPath $Journal -PathType Leaf) {
+      foreach ($d in @(Get-Content -LiteralPath $Journal)) {
+        if ($Dirs -contains $d) {
+          Remove-Item -LiteralPath (Join-Path $InstallDir $d) -Recurse -Force -ErrorAction SilentlyContinue
+        }
+      }
+    }
+    $Failed = $false
+    foreach ($d in $Dirs) {
+      $Saved = Join-Path $Old.FullName $d
+      $Current = Join-Path $InstallDir $d
+      if ((Test-Path -LiteralPath $Saved) -and -not (Test-Path -LiteralPath $Current)) {
+        try { Move-Item -LiteralPath $Saved -Destination $Current -ErrorAction Stop } catch { $Failed = $true }
+      }
+    }
+    # A backup that could not be put back stays for the install below to supersede.
+    if (-not $Failed) { Remove-Item -LiteralPath $Old.FullName -Recurse -Force -ErrorAction SilentlyContinue }
+  }
+}
+
+# Working directories a killed run left: this installer's own in the install directory (the
+# lock is held, so no live run owns them), and an older installer's %TEMP%\penguin-install-<pid>
+# when that process is gone, it holds nothing but what such a run writes, and nothing in it has
+# changed for an hour.
+function Remove-StaleInstallWork([string]$InstallDir) {
+  $Said = $false
+  $Stale = @(Get-ChildItem -LiteralPath $InstallDir -Directory -Force -ErrorAction SilentlyContinue |
+    Where-Object { $_.Name -like ".install.*" -or $_.Name -like ".staging.*" })
+  $TempRoot = [IO.Path]::GetTempPath()
+  $Cutoff = [DateTime]::Now.AddHours(-1)
+  foreach ($Dir in @(Get-ChildItem -LiteralPath $TempRoot -Directory -Filter "penguin-install-*" -ErrorAction SilentlyContinue)) {
+    $OwnerPid = 0
+    if (-not [int]::TryParse($Dir.Name.Substring("penguin-install-".Length), [ref]$OwnerPid)) { continue }
+    if ($OwnerPid -eq $PID -or (Get-Process -Id $OwnerPid -ErrorAction SilentlyContinue)) { continue }
+    $Entries = @(Get-ChildItem -LiteralPath $Dir.FullName -Force -ErrorAction SilentlyContinue)
+    $Foreign = @($Entries | Where-Object {
+      $_.Name -notin @($Asset, "$Asset.sha256", "latest.json", "release-download-manifest.tsv", "bundle") -and
+      $_.Name -notlike "probe-*"
+    })
+    if ($Foreign.Count -gt 0) { continue }
+    $Recent = @(Get-ChildItem -LiteralPath $Dir.FullName -Recurse -Force -ErrorAction SilentlyContinue |
+      Where-Object { $_.LastWriteTime -gt $Cutoff })
+    if ($Recent.Count -gt 0 -or $Dir.LastWriteTime -gt $Cutoff) { continue }
+    $Stale += $Dir
+  }
+  foreach ($Dir in $Stale) {
+    if (-not $Said) {
+      Write-Host "Removing files left by an earlier interrupted install ..."
+      $Said = $true
+    }
+    Remove-Item -LiteralPath $Dir.FullName -Recurse -Force -ErrorAction SilentlyContinue
   }
 }
 
@@ -160,24 +425,6 @@ function Get-DownloadSourceLabel([string]$BaseUrl) {
   if ($HostName -like "*.aliyuncs.com") { return "OSS mirror" }
   if ($HostName -eq "github.com") { return "GitHub" }
   return "configured mirror"
-}
-
-function Get-ReleasePair(
-  [string]$BaseUrl,
-  [string]$ZipPath,
-  [string]$ShaPath
-) {
-  $Label = Get-DownloadSourceLabel $BaseUrl
-  Write-Host "Downloading $Asset from $Label ..."
-  Remove-Item -LiteralPath $ZipPath, $ShaPath -Force -ErrorAction SilentlyContinue
-  try {
-    Invoke-WebRequest -Uri "$BaseUrl/$Asset" -OutFile $ZipPath -UseBasicParsing
-    Invoke-WebRequest -Uri "$BaseUrl/$Asset.sha256" -OutFile $ShaPath -UseBasicParsing
-    return $true
-  } catch {
-    Remove-Item -LiteralPath $ZipPath, $ShaPath -Force -ErrorAction SilentlyContinue
-    return $false
-  }
 }
 
 function Test-SafeReleaseAssetName([string]$Value) {
@@ -298,11 +545,11 @@ function Select-SpeedProbeDownloadSources([string]$Tag, [string]$Tmp) {
 
   if ($GitHubSmall.Ok -and -not $OssSmall.Ok) {
     Write-Host "Selected GitHub (OSS mirror probe unavailable)."
-    return [PSCustomObject]@{ BaseUrl = $GitHubBase; FallbackBaseUrl = $OssBase }
+    return [PSCustomObject]@{ BaseUrl = $GitHubBase; FallbackBaseUrl = $OssBase; AssetSize = $Manifest.AssetSize }
   }
   if ($OssSmall.Ok -and -not $GitHubSmall.Ok) {
     Write-Host "Selected OSS mirror (GitHub probe unavailable)."
-    return [PSCustomObject]@{ BaseUrl = $OssBase; FallbackBaseUrl = $GitHubBase }
+    return [PSCustomObject]@{ BaseUrl = $OssBase; FallbackBaseUrl = $GitHubBase; AssetSize = $Manifest.AssetSize }
   }
   if (-not $OssSmall.Ok -and -not $GitHubSmall.Ok) { return $null }
 
@@ -325,10 +572,10 @@ function Select-SpeedProbeDownloadSources([string]$Tag, [string]$Tmp) {
     } else {
       Write-Host "Selected GitHub (the OSS mirror was not enough faster to be worth switching)."
     }
-    return [PSCustomObject]@{ BaseUrl = $GitHubBase; FallbackBaseUrl = $OssBase }
+    return [PSCustomObject]@{ BaseUrl = $GitHubBase; FallbackBaseUrl = $OssBase; AssetSize = $Manifest.AssetSize }
   }
   Write-Host "Selected OSS mirror (clearly faster than GitHub here)."
-  return [PSCustomObject]@{ BaseUrl = $OssBase; FallbackBaseUrl = $GitHubBase }
+  return [PSCustomObject]@{ BaseUrl = $OssBase; FallbackBaseUrl = $GitHubBase; AssetSize = $Manifest.AssetSize }
 }
 
 function Restore-PreviousInstall(
@@ -430,20 +677,44 @@ try {
   # .NET builds where the enum is immutable already default to TLS 1.2+.
 }
 
-# --- Download. Explicit forwarder/configured URLs win. Otherwise a stamped Release installer
-#     uses its own immutable version: auto prefers OSS and falls back only to the same GitHub
-#     tag. An unstamped source-tree installer resolves latest.json first so it also locks one
-#     version before downloading assets. ---
-$Tmp = Join-Path ([IO.Path]::GetTempPath()) "penguin-install-$PID"
-if (Test-Path $Tmp) { Remove-Item -Recurse -Force $Tmp }
-New-Item -ItemType Directory -Path $Tmp | Out-Null
+# --- Install directory, lock, leftovers. The working directory lives inside the install directory,
+#     on the same volume as the final directories, and is made only once the install lock is held,
+#     so the sweep of stale working directories can never remove a live one. The lock is a file
+#     opened with no sharing: Windows releases it however the process ends, a kill included. ---
+$Dirs = @("bin", "lib", "web", "node", "git")
+$CreatedInstallDir = -not (Test-Path -LiteralPath $InstallDir)
+New-Item -ItemType Directory -Path $InstallDir -Force | Out-Null
+$CacheDir = Join-Path $InstallDir ".cache\download"
+$CachedZip = Join-Path $CacheDir $Asset
+$PartZip = "$CachedZip.part"
 # Pre-declare so the finally block can read them even when an early failure skipped the
 # assignments (the user's session may run this under Set-StrictMode via the forwarder).
+$Tmp = $null
 $Staging = $null
 $OldDir = $null
+$InstallLock = $null
+$InstallSucceeded = $false
+$UsingLocalArchive = [bool]$ArchivePath
+# What a failure can promise about running the installer again.
+$ResumeHint = if ($UsingLocalArchive) { "it reads the same archive again." } else { "" }
 
 try {
-  $UsingLocalArchive = [bool]$ArchivePath
+  try {
+    $InstallLock = [IO.File]::Open((Join-Path $InstallDir ".installer.lock"), [IO.FileMode]::OpenOrCreate,
+      [IO.FileAccess]::ReadWrite, [IO.FileShare]::None)
+  } catch {
+    # A sharing violation is another install holding the file; .NET method errors arrive wrapped.
+    $LockError = if ($_.Exception.InnerException) { $_.Exception.InnerException } else { $_.Exception }
+    if ($LockError -is [IO.IOException]) {
+      Fail "another PenguinHarness install into $InstallDir is running. Let it finish; run this installer again only if that one fails."
+    }
+    Fail "cannot create the install lock in ${InstallDir}: $($LockError.Message)"
+  }
+  Restore-InterruptedSwaps $InstallDir $Dirs
+  Remove-StaleInstallWork $InstallDir
+  $Tmp = Join-Path $InstallDir (".install." + [IO.Path]::GetRandomFileName().Replace(".", ""))
+  New-Item -ItemType Directory -Path $Tmp | Out-Null
+
   if ($UsingLocalArchive) {
     try {
       $ZipPath = (Resolve-Path -LiteralPath $ArchivePath -ErrorAction Stop).Path
@@ -453,8 +724,13 @@ try {
     $ArchiveName = [IO.Path]::GetFileName($ZipPath)
     Write-Host "Using local archive $ZipPath ..."
   } else {
+    # --- Download. Explicit forwarder/configured URLs win. Otherwise a stamped Release installer
+    #     uses its own immutable version: auto prefers OSS and falls back only to the same GitHub
+    #     tag. An unstamped source-tree installer resolves latest.json first so it also locks one
+    #     version before downloading assets. ---
     $BaseUrl = ""
     $FallbackBaseUrl = $DownloadFallbackBaseUrl
+    $AssetSize = 0L
     if ($DownloadBaseUrl) {
       $BaseUrl = $DownloadBaseUrl
     } elseif ($SourceMode -eq "github") {
@@ -478,6 +754,7 @@ try {
           if ($SpeedProbeSources) {
             $BaseUrl = $SpeedProbeSources.BaseUrl
             $FallbackBaseUrl = $SpeedProbeSources.FallbackBaseUrl
+            $AssetSize = [Int64]$SpeedProbeSources.AssetSize
           } else {
             Write-Host "Download source test was inconclusive; using OSS with same-version GitHub fallback."
           }
@@ -489,21 +766,46 @@ try {
       }
     }
 
-    # Online: download the canonical bundle; the published checksum is mandatory.
-    $ZipPath = Join-Path $Tmp $Asset
+    # Online: the canonical bundle, verified against its published checksum, kept in the cache
+    # until the install has worked. A kept file that turns out not to match — a part whose tail a
+    # power loss garbled, a cached archive damaged on disk — is discarded and downloaded once
+    # more from scratch; a fresh download that does not match aborts.
     $ArchiveName = $Asset
     $ShaPath = Join-Path $Tmp "$Asset.sha256"
-    if (-not (Get-ReleasePair $BaseUrl $ZipPath $ShaPath)) {
-      if ($FallbackBaseUrl -and $FallbackBaseUrl -ne $BaseUrl) {
-        Write-Host "Primary download source unavailable; trying $(Get-DownloadSourceLabel $FallbackBaseUrl) ..."
-        if (-not (Get-ReleasePair $FallbackBaseUrl $ZipPath $ShaPath)) {
-          Fail "download failed from both the primary source and its fallback. Check your network, then retry."
+    $Round = 1
+    while ($true) {
+      $Pair = Get-ReleasePair $BaseUrl $ShaPath $CacheDir $AssetSize
+      if (-not $Pair) {
+        if ($FallbackBaseUrl -and $FallbackBaseUrl -ne $BaseUrl) {
+          Write-Host "Primary download source unavailable; trying $(Get-DownloadSourceLabel $FallbackBaseUrl) ..."
+          $Pair = Get-ReleasePair $FallbackBaseUrl $ShaPath $CacheDir $AssetSize
+          if (-not $Pair) {
+            Fail "download failed from both the primary source and its fallback. Check your network, then retry."
+          }
+        } else {
+          Fail "download failed from $(Get-DownloadSourceLabel $BaseUrl). Check the version tag and your network, then retry."
         }
-      } else {
-        Fail "download failed from $(Get-DownloadSourceLabel $BaseUrl). Check the version tag and your network, then retry."
       }
+      $Actual = (Get-FileHash -Algorithm SHA256 -LiteralPath $Pair.File).Hash.ToLowerInvariant()
+      if ($Actual -eq $Pair.Hash) {
+        Write-Host "Bundle checksum OK."
+        if (-not $Pair.Reused) {
+          # Only a verified file takes the final name, so a later run can trust it by its sidecar.
+          Move-Item -LiteralPath "$PartZip.sha256" -Destination "$CachedZip.sha256" -Force
+          Move-Item -LiteralPath $PartZip -Destination $CachedZip -Force
+        }
+        break
+      }
+      Remove-Item -LiteralPath $Pair.File, "$($Pair.File).sha256" -Force -ErrorAction SilentlyContinue
+      if ($Round -eq 1 -and ($Pair.Reused -or $Pair.Resumed)) {
+        Write-Host "The kept download did not match its checksum; downloading it again ..."
+        $Round = 2
+        continue
+      }
+      Fail "checksum mismatch for $Asset."
     }
-    Assert-Sha256 $ZipPath $ShaPath "Bundle"
+    $ZipPath = $CachedZip
+    $ResumeHint = "the verified download is kept, so it is not downloaded again."
   }
 
   # --- Resolve the program payload. An installer bundle (contains payload.zip) is opened flat
@@ -516,11 +818,23 @@ try {
     if ($UsingLocalArchive -and (Test-Path -LiteralPath "$ZipPath.sha256" -PathType Leaf)) {
       Assert-Sha256 $ZipPath "$ZipPath.sha256" "Bundle"
     }
+    # Room for the payload taken out of the bundle and the program unpacked from it.
+    $BundleNeed = Get-UnpackNeedBytes (Get-ZipUncompressedBytes $ZipPath $PayloadName)
+    Assert-FreeSpace $BundleNeed $ResumeHint
     $BundleDir = Join-Path $Tmp "bundle"
     New-Item -ItemType Directory -Path $BundleDir | Out-Null
     Write-Host "Opening installer bundle ..."
-    # The outer layer is flat (four files), so this extraction never creates deep paths.
-    Expand-Archive -LiteralPath $ZipPath -DestinationPath $BundleDir -Force
+    try {
+      # The outer layer is flat (four files), so this extraction never creates deep paths.
+      Expand-Archive -LiteralPath $ZipPath -DestinationPath $BundleDir -Force
+    } catch {
+      Remove-Item -LiteralPath $BundleDir -Recurse -Force -ErrorAction SilentlyContinue
+      $Free = Get-FreeBytes $InstallDir
+      if ((Test-DiskFullError $_) -or ($null -ne $Free -and $Free -lt $BundleNeed)) {
+        Fail-DiskFull $BundleNeed $(if ($null -ne $Free) { $Free } else { 0 }) $ResumeHint
+      }
+      Fail "Opening the installer bundle failed: $($_.Exception.Message) Run the installer again; $ResumeHint"
+    }
     $ZipPath = Join-Path $BundleDir $PayloadName
     if (-not (Test-Path -LiteralPath $ZipPath -PathType Leaf)) {
       Fail "unexpected bundle layout: $PayloadName missing."
@@ -528,7 +842,15 @@ try {
     if (-not (Test-Path -LiteralPath "$ZipPath.sha256" -PathType Leaf)) {
       Fail "unexpected bundle layout: $PayloadName.sha256 missing."
     }
-    Assert-Sha256 $ZipPath "$ZipPath.sha256" "Payload"
+    try {
+      Assert-Sha256 $ZipPath "$ZipPath.sha256" "Payload"
+    } catch {
+      # A downloaded bundle whose sealed payload does not verify is of no use to a re-run.
+      if (-not $UsingLocalArchive) {
+        Remove-Item -LiteralPath $CachedZip, "$CachedZip.sha256" -Force -ErrorAction SilentlyContinue
+      }
+      throw
+    }
   } elseif ($UsingLocalArchive) {
     # Program archive from disk: an adjacent checksum is required — its own, or the canonical
     # asset checksum next to a renamed legacy file. (An online download was already verified
@@ -550,15 +872,27 @@ try {
   # --- Extract into staging, then swap by same-volume renames. Keep the previous dirs in .old.$PID
   #    until the installed command runs successfully; any move or launch failure restores them.
   #    The data dir (%USERPROFILE%\.penguin\data) is never part of the swap. ---
-  New-Item -ItemType Directory -Path $InstallDir -Force | Out-Null
   $Staging = Join-Path $InstallDir ".staging.$PID"
   $OldDir = Join-Path $InstallDir ".old.$PID"
   if (Test-Path $Staging) { Remove-Item -Recurse -Force $Staging }
   if (Test-Path $OldDir) { Remove-Item -Recurse -Force $OldDir }
   New-Item -ItemType Directory -Path $Staging | Out-Null
 
+  # Room for the program tree, from the payload's own central directory plus 10 % for per-file
+  # allocation overhead.
+  $TreeNeed = (Get-ZipUncompressedBytes $ZipPath) * 1.1
+  Assert-FreeSpace $TreeNeed $ResumeHint
   Write-Host "Extracting ..."
-  Expand-Archive -LiteralPath $ZipPath -DestinationPath $Staging -Force
+  try {
+    Expand-Archive -LiteralPath $ZipPath -DestinationPath $Staging -Force
+  } catch {
+    Remove-Item -LiteralPath $Staging -Recurse -Force -ErrorAction SilentlyContinue
+    $Free = Get-FreeBytes $InstallDir
+    if ((Test-DiskFullError $_) -or ($null -ne $Free -and $Free -lt $TreeNeed)) {
+      Fail-DiskFull $TreeNeed $(if ($null -ne $Free) { $Free } else { 0 }) $ResumeHint
+    }
+    Fail "Extracting the program failed: $($_.Exception.Message) Run the installer again; $ResumeHint"
+  }
   $NewRoot = Join-Path $Staging "penguin"
   if (-not (Test-Path $NewRoot)) { Fail "unexpected archive layout: top-level penguin\ missing." }
   if (-not (Test-Path (Join-Path $NewRoot "bin"))) { Fail "unexpected archive layout: penguin\bin missing." }
@@ -581,10 +915,13 @@ try {
     Fail "a renamed local archive must contain package-manifest.json; use the original filename for legacy packages."
   }
 
-  $Dirs = @("bin", "lib", "web", "node", "git")
   $MovedOld = @()
   $MovedNew = @()
   New-Item -ItemType Directory -Path $OldDir | Out-Null
+  # The journal names each new directory before it moves in, so a run killed mid-swap can be
+  # rolled back exactly by the next one (Restore-InterruptedSwaps).
+  $SwapJournal = Join-Path $OldDir ".swap-journal"
+  [IO.File]::WriteAllText($SwapJournal, "")
   Write-Host "Installing ..."
   try {
     foreach ($d in $Dirs) {
@@ -597,6 +934,7 @@ try {
     foreach ($d in $Dirs) {
       $Src = Join-Path $NewRoot $d
       if (Test-Path -LiteralPath $Src) {
+        Add-Content -LiteralPath $SwapJournal -Value $d -Encoding ascii
         Move-Item -LiteralPath $Src -Destination (Join-Path $InstallDir $d)
         $MovedNew += $d
       }
@@ -653,20 +991,63 @@ try {
       Restore-PreviousInstall -InstallDir $InstallDir -OldDir $OldDir -MovedOld $MovedOld -MovedNew $MovedNew
       Write-Host "Previous PenguinHarness installation restored."
     } catch {
-      throw "error: installation failed and automatic rollback was incomplete. Original error: $($InstallFailure.Exception.Message) Rollback error: $($_.Exception.Message) Previous files may remain in $OldDir"
+      # The backup stays: the next run finds it and finishes the restore (Restore-InterruptedSwaps).
+      throw "error: installation failed and automatic rollback was incomplete; re-running the installer finishes restoring the previous installation. Original error: $($InstallFailure.Exception.Message) Rollback error: $($_.Exception.Message)"
     }
     throw $InstallFailure
   }
 
+  # Committed: from here a killed run leaves a complete, verified install, and the next run only
+  # deletes the backup.
+  try { [IO.File]::WriteAllText((Join-Path $OldDir ".committed"), "") } catch {}
   if ($MovedOld.Count -gt 0) { Write-Host "Removing the previous version ..." }
   Remove-Item -LiteralPath $OldDir -Recurse -Force -ErrorAction SilentlyContinue
   if (Test-Path -LiteralPath $OldDir) {
-    Write-Host "warning: could not fully remove $OldDir; delete it after closing running penguin processes."
+    Write-Host "warning: could not fully remove $OldDir; the next install removes it."
   }
+  # A backup an earlier interrupted run left and recovery could not put back is superseded now.
+  Get-ChildItem -LiteralPath $InstallDir -Directory -Force -Filter ".old.*" -ErrorAction SilentlyContinue |
+    ForEach-Object { Remove-Item -LiteralPath $_.FullName -Recurse -Force -ErrorAction SilentlyContinue }
+  # The download has done its job; keep it only when asked to.
+  if (-not $UsingLocalArchive) {
+    if ($KeepDownload) {
+      Write-Host "Kept the download at $CachedZip"
+    } else {
+      Remove-Item -LiteralPath $CacheDir -Recurse -Force -ErrorAction SilentlyContinue
+      $CacheParent = Join-Path $InstallDir ".cache"
+      if ((Test-Path -LiteralPath $CacheParent) -and -not (Get-ChildItem -LiteralPath $CacheParent -Force)) {
+        Remove-Item -LiteralPath $CacheParent -Force -ErrorAction SilentlyContinue
+      }
+    }
+  }
+  $InstallSucceeded = $true
 } finally {
-  Remove-Item -LiteralPath $Tmp -Recurse -Force -ErrorAction SilentlyContinue
+  if ($Tmp) { Remove-Item -LiteralPath $Tmp -Recurse -Force -ErrorAction SilentlyContinue }
   if ($Staging -and (Test-Path -LiteralPath $Staging)) {
     Remove-Item -LiteralPath $Staging -Recurse -Force -ErrorAction SilentlyContinue
+  }
+  if ($InstallLock) {
+    if (-not $InstallSucceeded -and -not $UsingLocalArchive) {
+      # Say what a re-run will reuse.
+      if ((Test-Path -LiteralPath $CachedZip -PathType Leaf) -and (Test-Path -LiteralPath "$CachedZip.sha256")) {
+        Write-Host "The verified download is kept; re-running the installer installs it without downloading again."
+      } elseif ((Test-Path -LiteralPath $PartZip -PathType Leaf) -and (Get-Item -LiteralPath $PartZip).Length -gt 0) {
+        Write-Host "The partial download ($(ConvertTo-Mb (Get-Item -LiteralPath $PartZip).Length) MB) is kept; re-running the installer resumes it."
+      }
+    }
+    $InstallLock.Dispose()
+    # A failed first install leaves no install directory behind, unless it holds a download to resume.
+    if ($CreatedInstallDir -and -not $InstallSucceeded) {
+      foreach ($Empty in @($CacheDir, (Join-Path $InstallDir ".cache"))) {
+        if ((Test-Path -LiteralPath $Empty) -and -not (Get-ChildItem -LiteralPath $Empty -Force)) {
+          Remove-Item -LiteralPath $Empty -Force -ErrorAction SilentlyContinue
+        }
+      }
+      $Left = @(Get-ChildItem -LiteralPath $InstallDir -Force -ErrorAction SilentlyContinue | ForEach-Object { $_.Name })
+      if ($Left.Count -eq 0 -or ($Left.Count -eq 1 -and $Left[0] -eq ".installer.lock")) {
+        Remove-Item -LiteralPath $InstallDir -Recurse -Force -ErrorAction SilentlyContinue
+      }
+    }
   }
 }
 

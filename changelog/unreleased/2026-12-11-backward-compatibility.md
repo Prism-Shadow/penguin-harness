@@ -17,3 +17,16 @@ Nothing to do.
 #### Lifetime
 
 Kept until 1.0. Whoever prepares 1.0 removes `library/project/src/max-output-tokens-migration.ts`, its call and the `dataMigrations` field in `ProjectConfigService.migrateStoredConfigs`, the `MAX_OUTPUT_TOKENS_MIGRATION` line in the server's `ProjectServiceProvider`, and `library/project/test/max-output-tokens-migration.test.ts`.
+
+## Leftovers of interrupted installs by older installers
+
+The installer ([installer resume](2026-12-11-installer-resume.md)) cleans up after a run that was killed part way. Two of the things it finds were written by installers older than this release:
+
+- **Working directories in `TMPDIR` or `/tmp`.** Installers up to 0.2.22 unpacked into `mktemp -d` (`tmp.*`), and a machine install carries the release package into `penguin-release.*` there. A killed run leaves them behind, and on a tmpfs `/tmp` they hold memory until the next reboot. One is removed only when it belongs to the user running the installer, contains nothing but files those runs write, and nothing in it has changed for an hour (an older installer takes no lock to ask). `install.ps1` does the same for `%TEMP%\penguin-install-<pid>` whose process is gone.
+- **A swap backup without a journal.** An older installer killed during its swap leaves `.old.<pid>/` without `.swap-journal`. The new installer then restores only the program directories that are missing and never replaces one that is there, since it cannot tell which ones were already swapped.
+
+Nothing to do: running the installer again handles both.
+
+#### Lifetime
+
+Kept until 1.0. Whoever prepares 1.0 removes the `TMPDIR` / `/tmp` sweep (`is_stale_legacy_work_dir` and its loop in `sweep_stale_work` in `install.sh`; the `%TEMP%` part of `Remove-StaleInstallWork` in `install.ps1`), the journal-less branch of `recover_interrupted_swaps` / `Restore-InterruptedSwaps`, and their cases in `scripts/test-installer.sh`.

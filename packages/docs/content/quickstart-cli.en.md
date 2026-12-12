@@ -172,6 +172,7 @@ The dev entry points keep their data apart from the installed `penguin`, which u
 | Local archive | `PENGUIN_ARCHIVE=<file>` or `--archive <file>`. Accepts a Release bundle, which verifies itself with its sealed payload checksum, or a payload or legacy program archive with a `<file>.sha256` next to it. A renamed legacy file may use the platform asset's canonical `.sha256` |
 | Integrity check | Always on. Online downloads are verified against the published `.sha256`, and bundle payloads against the checksum sealed inside the bundle |
 | Upgrade | Run the install script again; files are swapped atomically |
+| Interrupted install | Run the same command again. An interrupted download resumes, a verified one is reused, and whatever the stopped run left behind is cleaned up or rolled back first. The download is kept in `<install dir>/.cache/download` until the install works; `--keep-download` keeps it afterwards. The script checks free disk space before it downloads and says how much it needs |
 
 Script flags go after `sh -s --`, for example `curl -fsSL https://penguin.ooo/install.sh | sh -s -- --universal`.
 
@@ -185,6 +186,7 @@ Script flags go after `sh -s --`, for example `curl -fsSL https://penguin.ooo/in
 | Local archive | `$env:PENGUIN_ARCHIVE = "<file>"` or `-ArchivePath <file>`. Accepts the Release bundle, which verifies itself with its sealed payload checksum, or a payload or legacy zip with a `<file>.sha256` next to it. A renamed legacy file may use `penguin-win32-x64.zip.sha256` |
 | Integrity check | Always on. Online downloads are verified against the published `.sha256`, and bundle payloads against the checksum sealed inside the bundle |
 | Upgrade | Run the installer again. It swaps `bin`/`lib`/`web`/`node` and never touches `data` |
+| Interrupted install | Run the installer again: the download resumes or is reused, and a half-finished swap is rolled back first. `-KeepDownload` keeps the download after a successful install |
 
 Other differences on Windows:
 
