@@ -1,0 +1,14 @@
+# 并发安装同一 Skill、插件或 Hook 目录不再因共享暂存目录竞态报错
+
+- **Date:** 2026-12-01
+- **Type:** fix
+- **Scope:** `core`
+- **PR:** [#2006](https://github.com/Prism-Shadow/penguin-harness/pull/2006)
+
+[English](2026-12-01-serialize-skill-directory-replace.md)
+
+当多个请求并发安装或替换同一个 Skill、插件 Skill 或 Hook 目录（例如并发安装插件或导入 Skill/Hook 压缩包）时，此前会共享同一个静态暂存路径 `.<name>.incoming` 并在 `rm` 与 `rename` 阶段互相踩踏，导致 `ENOENT`（HTTP 500）。
+
+## 细节
+
+- `replaceSkillDirectory` 现为每次写入使用独立的 `.incoming.<uuid>` 暂存目录，切换时先用单次 `rename` 移走旧目录再换入新目录（无进程内锁，遇并发 `rename` 冲突短重试），并在结束时尽力清理已替换的旧目录与失败暂存目录。

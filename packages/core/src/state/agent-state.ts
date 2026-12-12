@@ -11,6 +11,7 @@
  * concrete Session runtime environment fields. Built-in tools and MCP Server config
  * come from `system_config.yaml`.
  */
+import { randomUUID } from "node:crypto";
 import fs from "node:fs/promises";
 import path from "node:path";
 import { isMap, isSeq, parseDocument, parse as parseYaml, stringify as stringifyYaml } from "yaml";
@@ -560,14 +561,42 @@ export async function installSkill(
   await replaceSkillDirectory(dir, files);
 }
 
+const MAX_REPLACE_ATTEMPTS = 32;
+
+function isRenameContention(err: unknown): boolean {
+  const code = (err as NodeJS.ErrnoException | null)?.code;
+  return (
+    code === "EEXIST" ||
+    code === "ENOTEMPTY" ||
+    code === "EBUSY" ||
+    code === "EPERM" ||
+    code === "EACCES"
+  );
+}
+
+function isMoveAsideContention(err: unknown): boolean {
+  const code = (err as NodeJS.ErrnoException | null)?.code;
+  return code === "EBUSY" || code === "EPERM" || code === "EACCES";
+}
+
 /**
- * Replaces one Skill directory with exactly `files` (relative path → content, subdirectories
- * created as needed). Everything is written into a staging directory and swapped in as the last
- * step, so an interrupted install cannot leave a half-written Skill standing under the real name
- * — the loader's only completeness criterion is that `<name>/SKILL.md` exists, which a directory
- * written file-by-file satisfies long before it is complete. The staging name is dot-prefixed
- * (never a valid Skill name, so it is skipped by the listings) and is cleared first, so a
- * leftover from an earlier crash is never merged into this install.
+ * Replaces one Skill (or Hook) directory with exactly `files` (relative path → content,
+ * subdirectories created as needed).
+ *
+ * Lock-free across concurrent writers (including across processes and HMR generations): each
+ * call stages its full tree into a unique dot-prefixed sibling (`.incoming.<uuid>`, skipped by
+ * listings), moves any existing directory aside with a single `rename(dir, .old.<uuid>)`
+ * (falling back to `rm` on OverlayFS `EXDEV`), and renames the staged tree into place. Moving
+ * aside shrinks the absence window to two renames instead of a recursive `rm`; if another
+ * concurrent writer places `dir` in between, the swap retries with a fresh move-aside so
+ * last-writer-wins with a coherent tree.
+ *
+ * Failure contract (same as prior `rm` + `rename`): a failure during staging leaves the live
+ * directory untouched; a failure during the final swap leaves `dir` absent rather than corrupt
+ * and intentionally does not roll back moved-aside snapshots (under lock-free concurrency,
+ * rolling back a stale snapshot could overwrite a newer concurrent install or resurrect a
+ * concurrent uninstall). Superseded `.old.<uuid>` and failed `.incoming.<uuid>` directories
+ * are removed on a best-effort basis.
  *
  * Shared with the server's archive-import route, which installs the same directory from a zip.
  */
@@ -580,25 +609,63 @@ export async function replaceSkillDirectory(
   if (isWindowsReservedName(name) && (await fs.lstat(dir).catch(() => null)) === null) {
     throw new Error(`Invalid name ${JSON.stringify(name)}: ${WINDOWS_RESERVED_RULE}.`);
   }
-  const staging = `${path.join(path.dirname(dir), `.${path.basename(dir)}`)}.incoming`;
-  await fs.rm(staging, { recursive: true, force: true });
-  await fs.mkdir(staging, { recursive: true });
+  const parent = path.dirname(dir);
+  const staging = path.join(parent, `.incoming.${randomUUID()}`);
+  const trash: string[] = [];
+  let swapped = false;
   try {
-    await Promise.all(
+    await fs.mkdir(staging, { recursive: true });
+    // Wait for every sibling write to settle before `finally` removes `staging`, so a late
+    // recursive `mkdir` cannot recreate the directory after cleanup on partial failure.
+    const results = await Promise.allSettled(
       [...files].map(async ([rel, data]) => {
         const file = path.join(staging, rel);
         await fs.mkdir(path.dirname(file), { recursive: true });
         await fs.writeFile(file, data);
       }),
     );
-    // rename(2) refuses to replace a non-empty directory, so the old one goes first. The window
-    // between the two is the one case this cannot make atomic; it is bounded by a single rm and
-    // leaves the Skill absent rather than corrupt.
-    await fs.rm(dir, { recursive: true, force: true });
-    await fs.rename(staging, dir);
-  } catch (err) {
-    await fs.rm(staging, { recursive: true, force: true }).catch(() => undefined);
-    throw err;
+    const failed = results.find((r): r is PromiseRejectedResult => r.status === "rejected");
+    if (failed !== undefined) throw failed.reason;
+
+    for (let attempt = 0; ; attempt++) {
+      const aside = path.join(parent, `.old.${randomUUID()}`);
+      try {
+        await fs.rename(dir, aside);
+        trash.push(aside);
+      } catch (err) {
+        const code = (err as NodeJS.ErrnoException | null)?.code;
+        if (code === "EXDEV") {
+          // OverlayFS lower-layer directories can reject same-parent rename with EXDEV.
+          await fs.rm(dir, { recursive: true, force: true });
+        } else if (code !== "ENOENT") {
+          if (isMoveAsideContention(err) && attempt + 1 < MAX_REPLACE_ATTEMPTS) {
+            await new Promise((r) => setTimeout(r, 5));
+            continue;
+          }
+          throw err;
+        }
+      }
+      try {
+        await fs.rename(staging, dir);
+        swapped = true;
+        break;
+      } catch (err) {
+        if (isRenameContention(err) && attempt + 1 < MAX_REPLACE_ATTEMPTS) {
+          if (attempt >= 2) await new Promise((r) => setTimeout(r, Math.min(10, attempt)));
+          continue;
+        }
+        throw err;
+      }
+    }
+  } finally {
+    if (!swapped) {
+      await fs.rm(staging, { recursive: true, force: true }).catch(() => undefined);
+    }
+    if (trash.length > 0) {
+      await Promise.all(
+        trash.map((p) => fs.rm(p, { recursive: true, force: true }).catch(() => undefined)),
+      );
+    }
   }
 }
 
