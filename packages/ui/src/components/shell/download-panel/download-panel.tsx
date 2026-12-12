@@ -191,11 +191,14 @@ export function DownloadPanel({
           id={headingId}
           className="flex min-w-0 flex-1 items-baseline gap-1.5 whitespace-nowrap text-xs"
         >
-          <span className="shrink-0 font-medium text-fg">{title}</span>{" "}
+          <span className="shrink-0 font-medium text-fg">{title}</span>
           {counts !== null && (
-            <span className="min-w-0 truncate text-fg-muted tabular-nums" data-tooltip={counts}>
-              {counts}
-            </span>
+            <>
+              {" "}
+              <span className="min-w-0 truncate text-fg-muted tabular-nums" data-tooltip={counts}>
+                {counts}
+              </span>
+            </>
           )}
         </h2>
         {clear !== null && (
