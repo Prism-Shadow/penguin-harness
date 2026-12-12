@@ -13,7 +13,9 @@
  *   POST   /tabs/on-screen             a window names the tab it shows now, or none (built-in)
  *   POST   /tabs/:tab/activate         focus a tab (the user) or switch to it (the agent)
  *   DELETE /tabs/:tab                  close a tab
- *   POST   /tabs/:tab/navigate|scan|exec|click|type|screenshot|cdp   the agent's actions
+ *   POST   /tabs/:tab/navigate|scan|exec|click|type|wait|screenshot|cdp   the agent's actions; click,
+ *                                      type and wait name their element as {selector, index?},
+ *                                      {ref} (a scan's `@12`) or, for click, {x, y} (target.ts)
  *   POST   /tabs/:tab/viewport         the page size: {width, height, scale?} fixes it, {fit: true}
  *                                      fits the panel again, {} reads it (viewport.ts); the
  *                                      user's from the panel, or an agent's
@@ -78,6 +80,9 @@ import { BrowserUnavailableError } from "./service.js";
 import type { Actor, BuiltinBrowser } from "./service.js";
 import { SCALE_MAX, SCALE_MIN, VIEWPORT_MAX, VIEWPORT_MIN } from "./viewport.js";
 import type { ViewportRequest } from "./viewport.js";
+import { targetFrom } from "./target.js";
+import type { BrowserTarget } from "./target.js";
+import type { WaitCondition } from "./wait.js";
 
 type Body = Record<string, unknown>;
 
@@ -134,6 +139,28 @@ function optNumber(body: Body, key: string): number | undefined {
   if (typeof value !== "number" || !Number.isFinite(value))
     throw badRequest(`${key} must be a number.`);
   return value;
+}
+
+/**
+ * A wait's body: an element to be visible (`selector` + `index`, or `ref`), `{text}` to be shown,
+ * or `{gone: true}` with an element for it to be gone. Exactly one of the element and the text.
+ */
+function waitCondition(body: Body): WaitCondition {
+  const target: BrowserTarget | undefined = targetFrom({
+    selector: optString(body, "selector"),
+    index: optInt(body, "index", 0, 100_000),
+    ref: optString(body, "ref"),
+  });
+  const text = optString(body, "text");
+  const gone = optBool(body, "gone") === true;
+  const hasText = text !== undefined && text !== "";
+  if ((target === undefined) === !hasText || (gone && target === undefined)) {
+    throw badRequest(
+      "Name what to wait for: an element (selector and index, or ref), with gone: true for it to go away, or a text.",
+    );
+  }
+  if (target !== undefined) return { kind: gone ? "gone" : "visible", target };
+  return { kind: "text", text: text! };
 }
 
 /**
@@ -553,18 +580,16 @@ export function builtinBrowserRoutes(
 
   app.post("/tabs/:tab/click", async (c) => {
     const body = await jsonBody(c);
-    const selector = optString(body, "selector");
-    const x = optNumber(body, "x");
-    const y = optNumber(body, "y");
-    let target: { selector: string; index?: number } | { x: number; y: number };
-    if (selector !== undefined && selector.trim() !== "") {
-      const index = optInt(body, "index", 0, 100_000);
-      target = { selector, ...(index !== undefined ? { index } : {}) };
-    } else if (x !== undefined && y !== undefined) {
-      target = { x, y };
-    } else {
+    const target = targetFrom({
+      selector: optString(body, "selector"),
+      index: optInt(body, "index", 0, 100_000),
+      ref: optString(body, "ref"),
+      x: optNumber(body, "x"),
+      y: optNumber(body, "y"),
+    });
+    if (target === undefined) {
       throw badRequest(
-        "Name the element to click with selector (and index), or a point with x and y.",
+        "Name the element to click with selector (and index) or ref, or a point with x and y.",
       );
     }
     const acceptDialogs = optBool(body, "acceptDialogs");
@@ -582,7 +607,11 @@ export function builtinBrowserRoutes(
   app.post("/tabs/:tab/type", async (c) => {
     const body = await jsonBody(c);
     const text = requiredString(body, "text", true);
-    const selector = optString(body, "selector");
+    const target = targetFrom({
+      selector: optString(body, "selector"),
+      index: optInt(body, "index", 0, 100_000),
+      ref: optString(body, "ref"),
+    });
     const submit = optBool(body, "submit");
     const acceptDialogs = optBool(body, "acceptDialogs");
     return c.json(
@@ -591,10 +620,25 @@ export function builtinBrowserRoutes(
         c.req.param("tab"),
         {
           text,
-          ...(selector !== undefined && selector.trim() !== "" ? { selector } : {}),
+          ...(target !== undefined ? { target } : {}),
           ...(submit !== undefined ? { submit } : {}),
           ...(acceptDialogs !== undefined ? { acceptDialogs } : {}),
         },
+        sessionIdOf(body) ?? sessionIdQuery(c),
+      ),
+    );
+  });
+
+  app.post("/tabs/:tab/wait", async (c) => {
+    const body = await jsonBody(c);
+    const condition = waitCondition(body);
+    const timeoutMs = optInt(body, "timeoutMs", 0, 120_000);
+    return c.json(
+      await browser.wait(
+        bodyActor(c, body),
+        c.req.param("tab"),
+        condition,
+        timeoutMs,
         sessionIdOf(body) ?? sessionIdQuery(c),
       ),
     );

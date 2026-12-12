@@ -91,7 +91,7 @@ function mount() {
     publish: () => {},
     log: () => {},
     sleep: async () => {},
-    timing: { settleMs: 0, publishDelayMs: 0 },
+    timing: { quietMs: 0, inputPace: 0, publishDelayMs: 0 },
     importer,
     chrome: { store, enabled: () => true, publishTo: () => {} },
   });

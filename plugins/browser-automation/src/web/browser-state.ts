@@ -347,6 +347,8 @@ function applyEvent(state: BrowserState, event: BuiltinBrowserServerEvent): Brow
       return { ...state, metrics: event.metrics };
     case "builtin_browser_activity": {
       if (!event.busy) return { ...state, activity: withoutActivity(state.activity, event.tabId) };
+      // A pointer gesture of an action already shown: the cursor is drawn from it, the state holds.
+      if (event.pointer !== undefined && state.activity[event.tabId] !== undefined) return state;
       const mark: BrowserActivity =
         event.sessionId !== undefined
           ? { action: event.action, sessionId: event.sessionId }
