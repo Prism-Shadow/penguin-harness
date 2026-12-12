@@ -1,4 +1,10 @@
 /**
+ * A Session reads User, its own Workspace and distinct changed scopes, even with only orphan files.
+ * A temporary workspace only receives the User scope.
+ * A missing or unrelated Session cannot be used to select another Agent's memory.
+ * An unreadable or non-file index aborts import before any topic is written.
+ * An import into a scope without an index never copies skipped topics.
+
  * The Memory routes (agent_state/memory/).
  *
  * Reading and curating:
@@ -49,8 +55,10 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import {
   MEMORY_INDEX_FILENAME,
   USER_SCOPE_KEY,
+  agentDir,
   memoryDir,
   memoryScopeDir,
+  resolveSessionMemory,
 } from "@prismshadow/penguin-core";
 import type {
   AgentConfigResponse,
@@ -150,6 +158,68 @@ describe("memory api and scope export/import", () => {
     await writeKept("csv-tools/lib/io.py", "def read(): pass\n");
     await writeKept("csv-tools/report.sh", "echo report\n");
   };
+
+  function sessionListing(workspace: string) {
+    const sessionId = agentId + "-session";
+    const now = new Date().toISOString();
+    world.sessionsRepo.insert({
+      projectId,
+      agentId,
+      sessionId,
+      workspace,
+      provider: "custom",
+      modelId: "m",
+      approvalMode: "always-ask",
+      title: null,
+      createdAt: now,
+      lastActiveAt: now,
+    });
+    return memoryPath() + "/sessions/" + sessionId;
+  }
+
+  it("excludes workspace memory in temporary sessions", async () => {
+    const workspace = path.join(
+      agentDir(world.root, projectId, agentId),
+      "workspaces",
+      "tmp-12345678",
+    );
+    await fs.mkdir(workspace, { recursive: true });
+    const response = await owner.get(sessionListing(workspace));
+    expect(await response.json()).toMatchObject([{ info: { kind: "user" } }]);
+  });
+
+  it("lists the Session's scopes and distinct historical targets without unrelated workspaces", async () => {
+    const workspace = path.join(world.root, agentId);
+    await fs.mkdir(workspace);
+    const memory = await resolveSessionMemory({
+      root: world.root,
+      projectId,
+      agentId,
+      workspaceDir: workspace,
+      enabled: true,
+    });
+    const current = memory!.workspace!;
+    await writeKept("scripts/helper.py", "pass");
+    await fs.writeFile(path.join(current.dir, "topic.md"), TOPIC);
+    const url = sessionListing(workspace);
+    expect(await (await member.get(url)).json()).toMatchObject([
+      { info: { kind: "user" } },
+      { info: { scopeKey: current.key }, files: [{ name: "topic.md" }] },
+    ]);
+    expect(
+      await (
+        await owner.get(
+          url + "?scope=" + WORKSPACE_KEY + "&scope=" + WORKSPACE_KEY + "&scope=missing",
+        )
+      ).json(),
+    ).toMatchObject([
+      { info: { kind: "user" } },
+      { info: { scopeKey: current.key } },
+      { info: { scopeKey: WORKSPACE_KEY }, orphanFiles: [{ path: "scripts/helper.py" }] },
+    ]);
+    expect((await owner.get(url.replace(memoryPath(), memoryPath("other")))).status).toBe(404);
+    expect((await outsider.get(url)).status).toBe(404);
+  });
 
   it("overview reports the switch, the user scope, and one entry per Workspace", async () => {
     await fs.writeFile(path.join(wsDir, "testing-conventions.md"), TOPIC, "utf8");
@@ -732,15 +802,38 @@ describe("memory api and scope export/import", () => {
     expect(await readIndex()).toBe("- [Keep](keep.md) — mine\n- [New](new.md) — imported\n");
   });
 
-  it("skip mode into a scope without MEMORY.md only indexes topics actually written, never skipped ones", async () => {
-    await writeFiles(wsDir, {
-      "keep.md": topicText("keep", "on disk"),
-    });
+  it("refuses an invalid index before writing any topics", async () => {
+    await fs.mkdir(path.join(wsDir, MEMORY_INDEX_FILENAME));
+    const res = await runImport(
+      zipOf({ "new.md": TOPIC, [MEMORY_INDEX_FILENAME]: "[New](new.md)" }),
+    );
+    expect(res.status).toBe(409);
+    await expect(fs.stat(path.join(wsDir, "new.md"))).rejects.toMatchObject({ code: "ENOENT" });
+  });
+
+  it.skipIf(process.platform === "win32" || process.getuid?.() === 0)(
+    "leaves an unreadable index and its topics untouched",
+    async () => {
+      const target = path.join(wsDir, MEMORY_INDEX_FILENAME);
+      await fs.writeFile(target, "mine", { mode: 0 });
+      const res = await runImport(
+        zipOf({ "new.md": TOPIC, [MEMORY_INDEX_FILENAME]: "[New](new.md)" }),
+      );
+      await fs.chmod(target, 0o600);
+      expect(res.ok).toBe(false);
+      expect(await readIndex()).toBe("mine");
+      await expect(fs.stat(path.join(wsDir, "new.md"))).rejects.toMatchObject({ code: "ENOENT" });
+    },
+  );
+
+  it("omits skipped topics from a new index even when a folder caused the collision", async () => {
+    await writeKept("keep/helper.py", "pass");
     const res = await runImport(
       zipOf({
         "keep.md": topicText("keep", "from the zip"),
         "new.md": topicText("new", "newly added"),
-        [MEMORY_INDEX_FILENAME]: "- [Keep](keep.md) — theirs\n- [New](new.md) — imported\n",
+        [MEMORY_INDEX_FILENAME]:
+          "- [Keep](keep.md) and [New](new.md) — theirs\n- [New](new.md) — imported\n",
       }),
     );
     expect(res.status).toBe(200);

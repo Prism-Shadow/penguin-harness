@@ -1,8 +1,11 @@
 /**
+ * Linked Git worktrees share each corresponding directory, but broken links stay local.
+ * A closing delimiter with spaces ends metadata before any body fields.
  * Memory: key derivation, temporary-Workspace exclusion, directory preparation, frontmatter
  * parsing, and the `{{MEMORY}}` prompt block (heading-led scope sections, the line and char
  * caps, the rendered Workspace dir, and the no-placeholder / no-workspace_prompt degradations).
  */
+import { execFileSync } from "node:child_process";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
@@ -94,36 +97,10 @@ describe("workspace key", () => {
     expect(await workspaceMemoryKey(gone)).toBe(workspaceMemoryKeyForRealPath(path.resolve(gone)));
   });
 
-  it("maps a Git linked worktree to the main repository's workspace key", async () => {
-    const mainRepo = path.join(root, "projects", "main-repo");
-    const worktreeDir = path.join(root, "worktrees", "feat-branch");
-    const wtGitDir = path.join(mainRepo, ".git", "worktrees", "feat-branch");
-    await fs.mkdir(wtGitDir, { recursive: true });
-    await fs.mkdir(worktreeDir, { recursive: true });
-    await fs.writeFile(path.join(wtGitDir, "commondir"), "../..\n", "utf8");
-    await fs.writeFile(path.join(worktreeDir, ".git"), `gitdir: ${wtGitDir}\n`, "utf8");
-
-    const mainKey = await workspaceMemoryKey(mainRepo);
-    const wtKey = await workspaceMemoryKey(worktreeDir);
-    expect(wtKey).toBe(mainKey);
-
-    await agentState();
-    const mainSessionMem = await resolveSessionMemory({
-      root,
-      projectId: DEFAULT_PROJECT_ID,
-      agentId: DEFAULT_AGENT_ID,
-      workspaceDir: mainRepo,
-      enabled: true,
-    });
-    const wtSessionMem = await resolveSessionMemory({
-      root,
-      projectId: DEFAULT_PROJECT_ID,
-      agentId: DEFAULT_AGENT_ID,
-      workspaceDir: worktreeDir,
-      enabled: true,
-    });
-    expect(wtSessionMem?.workspace?.key).toBe(mainSessionMem?.workspace?.key);
-    expect(wtSessionMem?.workspace?.dir).toBe(mainSessionMem?.workspace?.dir);
+  it("keeps a broken worktree local even under a directory named worktrees", async () => {
+    const key = await workspaceMemoryKey(workspace);
+    await fs.writeFile(path.join(workspace, ".git"), "gitdir: ../other/.git/worktrees/missing");
+    expect(await workspaceMemoryKey(workspace)).toBe(key);
   });
 });
 
@@ -200,6 +177,36 @@ describe("resolveSessionMemory", () => {
       ...opts,
     });
 
+  it("maps a Git linked worktree to the main repository's workspace key", async () => {
+    const mainRepo = workspace;
+    const worktreeDir = path.join(root, "linked");
+    const git = (...args: string[]) => execFileSync("git", ["-C", mainRepo, ...args]);
+    git("init", "-q");
+    git(
+      "-c",
+      "user.name=test",
+      "-c",
+      "user.email=test@example.org",
+      "-c",
+      "commit.gpgSign=false",
+      "commit",
+      "-qm",
+      "init",
+      "--allow-empty",
+    );
+    git("worktree", "add", "-q", "--detach", worktreeDir);
+    for (const dir of [mainRepo, worktreeDir]) await fs.mkdir(path.join(dir, "sub"));
+    expect(await workspaceMemoryKey(path.join(worktreeDir, "sub"))).toBe(
+      await workspaceMemoryKey(path.join(mainRepo, "sub")),
+    );
+
+    const key = await workspaceMemoryKey(mainRepo);
+    expect(await workspaceMemoryKey(worktreeDir)).toBe(key);
+    const memory = await resolve({ workspaceDir: worktreeDir, enabled: true });
+    expect(memory?.workspace?.key).toBe(key);
+    expect(await readWorkspaceMarker(memory!.workspace!.dir)).toBe(await fs.realpath(mainRepo));
+  });
+
   /** Path of the temporary Workspace the SDK would allocate for a Session given no Workspace. */
   function tempWorkspacePath(): string {
     return path.join(
@@ -249,6 +256,16 @@ describe("resolveSessionMemory", () => {
 });
 
 describe("frontmatter", () => {
+  it("never interprets body fields after an empty header", () => {
+    expect(parseMemoryFrontmatter("\n---\n---\nname: Body\n---\n", "x")?.name).toBe("x");
+  });
+
+  it("ends the header at a delimiter with trailing whitespace", () => {
+    expect(parseMemoryFrontmatter("---\nname: topic\n---  \nname: body\n---\n", "x")?.name).toBe(
+      "topic",
+    );
+  });
+
   it("reads name / description / updated_at", () => {
     const parsed = parseMemoryFrontmatter(
       "---\nname: testing-conventions\ndescription: how tests run\nupdated_at: 2026-08-07\n---\n\n- body\n",

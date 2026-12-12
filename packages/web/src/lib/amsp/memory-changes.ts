@@ -91,7 +91,6 @@ function segments(p: string): string[] {
     if (!seg || seg === ".") continue;
     if (seg === "..") {
       if (out.length > (out[0]?.endsWith(":") ? 1 : 0)) out.pop();
-      else out.push("..");
     } else out.push(seg);
   }
   return out;
@@ -101,13 +100,14 @@ export function classifyMemoryPath(filePath: string, agentState: string): Memory
   const root = [...segments(agentState), "memory"];
   const parts = segments(filePath);
   if (parts.length <= root.length + 1) return null;
-  const win = /^[A-Za-z]:|\\/.test(agentState) || /^[A-Za-z]:|\\/.test(filePath);
+  const win = /^(?:[A-Za-z]:|[\\/]{2})/.test(agentState) || agentState.includes("\\");
   for (let i = 0; i < root.length; i++) {
     const a = parts[i]!;
     const b = root[i]!;
     if (win ? a.toLowerCase() !== b.toLowerCase() : a !== b) return null;
   }
-  const scopeSeg = parts[root.length]!;
+  const scope = parts[root.length]!;
+  const scopeSeg = win ? scope.toLowerCase() : scope;
   if (scopeSeg.startsWith(".")) return null;
   const rel = parts.slice(root.length + 1);
   if (rel.some((s) => s.startsWith("."))) return null;

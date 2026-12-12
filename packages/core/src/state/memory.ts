@@ -53,6 +53,7 @@
 import { createHash } from "node:crypto";
 import fs from "node:fs/promises";
 import path from "node:path";
+import { mainWorktreePath } from "./git-worktree.js";
 import { agentsDir, memoryScopeDir } from "./paths.js";
 
 /** Per-scope index file name, also excluded from a scope's topic listing. */
@@ -135,10 +136,7 @@ function safeKeyBase(dirName: string): string {
  * path's sha256>`. The hyphen before the hash is what makes `USER_SCOPE_KEY` safe to reserve —
  * every generated key carries one, so a hyphen-free name is unreachable from here.
  *
- * Identity is the directory itself and has nothing to do with Git: two symlinks pointing at
- * one directory resolve to the same real path and therefore the same key, while moving or
- * renaming a directory makes it a new Workspace (its old Memory stays on disk under the old
- * key). Prefer `workspaceMemoryKey`, which canonicalizes first.
+ * The caller has already resolved symlinks and linked Git worktrees.
  */
 export function workspaceMemoryKeyForRealPath(realPath: string): string {
   const hash = createHash("sha256").update(realPath).digest("hex").slice(0, KEY_HASH_LENGTH);
@@ -153,7 +151,7 @@ export function workspaceMemoryKeyForRealPath(realPath: string): string {
  * Session creation.
  */
 export async function workspaceMemoryKey(workspaceDir: string): Promise<string> {
-  return workspaceMemoryKeyForRealPath(await canonicalWorkspacePath(workspaceDir));
+  return (await workspaceMemoryIdentity(workspaceDir)).workspaceKey;
 }
 
 async function realPathOrResolve(dir: string): Promise<string> {
@@ -164,33 +162,9 @@ async function realPathOrResolve(dir: string): Promise<string> {
   }
 }
 
-async function canonicalWorkspacePath(workspaceDir: string): Promise<string> {
-  const realPath = await realPathOrResolve(workspaceDir);
-  for (let cur = realPath; ;) {
-    const stat = await fs.lstat(path.join(cur, ".git")).catch(() => null);
-    if (stat?.isDirectory()) return realPath;
-    if (stat?.isFile()) {
-      const raw = await fs.readFile(path.join(cur, ".git"), "utf8").catch(() => "");
-      const match = /^gitdir:\s*(.+)$/m.exec(raw);
-      if (!match) return realPath;
-      const gitDir = path.resolve(cur, match[1]!.trim());
-      const commondir = (
-        await fs.readFile(path.join(gitDir, "commondir"), "utf8").catch(() => "")
-      ).trim();
-      const commonGitDir = commondir
-        ? path.resolve(gitDir, commondir)
-        : path.basename(path.dirname(gitDir)) === "worktrees"
-          ? path.dirname(path.dirname(gitDir))
-          : "";
-      if (path.basename(commonGitDir) !== ".git") return realPath;
-      const mainRoot = await realPathOrResolve(path.dirname(commonGitDir));
-      const rel = path.relative(cur, realPath);
-      return rel === "" ? mainRoot : path.join(mainRoot, rel);
-    }
-    const parent = path.dirname(cur);
-    if (parent === cur) return realPath;
-    cur = parent;
-  }
+async function workspaceMemoryIdentity(dir: string) {
+  const workspacePath = await mainWorktreePath(await realPathOrResolve(dir));
+  return { workspacePath, workspaceKey: workspaceMemoryKeyForRealPath(workspacePath) };
 }
 
 /**
@@ -335,16 +309,18 @@ export async function resolveSessionMemory(args: {
     if (await isTemporaryWorkspace(args.root, args.projectId, args.workspaceDir)) {
       return { userDir, userIndex };
     }
-    const workspacePath = await canonicalWorkspacePath(args.workspaceDir);
-    const key = workspaceMemoryKeyForRealPath(workspacePath);
+    const identity = await workspaceMemoryIdentity(args.workspaceDir);
     const dir = await ensureWorkspaceMemoryDir({
       root: args.root,
       projectId: args.projectId,
       agentId: args.agentId,
-      workspaceKey: key,
-      workspacePath,
+      ...identity,
     });
-    return { userDir, userIndex, workspace: { key, dir, index: await readScopeIndex(dir) } };
+    return {
+      userDir,
+      userIndex,
+      workspace: { key: identity.workspaceKey, dir, index: await readScopeIndex(dir) },
+    };
   } catch {
     return null;
   }
@@ -354,8 +330,8 @@ export function parseMemoryFrontmatter(
   content: string,
   fallbackName: string,
 ): MemoryTopicMetadata | null {
-  const match = /^(?:[ \t]*\r?\n)*---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/.exec(
-    content.replace(/^﻿/, ""),
+  const match = /^\uFEFF?(?:[ \t]*\r?\n)*---\r?\n((?:[^\n]*\n)*?)---[ \t]*(?:\r?\n|$)/.exec(
+    content,
   );
   if (!match) return null;
   const fields: Record<string, string> = {};

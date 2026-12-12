@@ -51,6 +51,7 @@ describe("classifyMemoryPath", () => {
   });
 
   it("rejects paths outside the memory root", () => {
+    expect(classifyMemoryPath(`${STATE.toUpperCase()}/memory/user/prefs.md`, STATE)).toBeNull();
     expect(classifyMemoryPath("/w/src/app.ts", STATE)).toBeNull();
     expect(classifyMemoryPath(`${STATE}/AGENTS.md`, STATE)).toBeNull();
     expect(classifyMemoryPath(`${STATE}/memories/user/x.md`, STATE)).toBeNull();
@@ -62,6 +63,11 @@ describe("classifyMemoryPath", () => {
   });
 
   it("tolerates Windows separators and drive/prefix case differences", () => {
+    expect(classifyMemoryPath("C:/memory/APP-123/Read.md", "c:/")).toEqual({
+      scope: "workspace",
+      scopeKey: "app-123",
+      file: "Read.md",
+    });
     const winState = "C:\\penguin\\proj\\agents\\a1\\agent_state";
     expect(
       classifyMemoryPath(
@@ -73,7 +79,7 @@ describe("classifyMemoryPath", () => {
       file: "prefs.md",
     });
     expect(
-      classifyMemoryPath("c:/Penguin/proj/agents/a1/agent_state/memory/user/prefs.md", winState),
+      classifyMemoryPath("c:/Penguin/proj/agents/a1/agent_state/memory/USER/prefs.md", winState),
     ).toEqual({
       scope: "user",
       file: "prefs.md",
