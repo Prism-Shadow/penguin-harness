@@ -13,7 +13,7 @@
 // The face's host first: the page reads the tree through the app's `apiFetch`.
 import "../src/web-app/plugin-host";
 import { act, createElement as h } from "react";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type {
   TaskProcessInfo,
   TaskSessionInfo,
@@ -21,6 +21,7 @@ import type {
 } from "../../../plugins/task-manager/src/types";
 import { TaskManagerPage } from "../../../plugins/task-manager/src/web/task-manager-page";
 import { LocaleProvider } from "../src/state/locale";
+import { ThemeProvider } from "../src/state/theme";
 import { click, mount, run, unmountAll, waitFor } from "./helpers/dom";
 import { apiError, json, stubFetch, type FakeFetch } from "./helpers/fetch";
 
@@ -71,11 +72,24 @@ const tree: TaskTreeResponse = {
   idleTotal: 2,
 };
 
+/** jsdom has no `matchMedia`; the theme asks whether the system is dark. */
+const unmatchedQuery = (media: string) => ({
+  matches: false,
+  media,
+  onchange: null,
+  addEventListener: () => {},
+  removeEventListener: () => {},
+  addListener: () => {},
+  removeListener: () => {},
+  dispatchEvent: () => false,
+});
+
 /** Set to hold the next tree answer until `release` is called. */
 let holdNext = false;
 let release: () => void = () => undefined;
 
 async function open(): Promise<{ page: HTMLElement; fetch: FakeFetch }> {
+  vi.stubGlobal("matchMedia", unmatchedQuery);
   const fetch = stubFetch(async (request) => {
     if (request.path !== "/api/me/tasks") return apiError(404, "not_found");
     if (holdNext) {
@@ -84,7 +98,9 @@ async function open(): Promise<{ page: HTMLElement; fetch: FakeFetch }> {
     }
     return json(tree);
   });
-  const { container } = await mount(h(LocaleProvider, null, h(TaskManagerPage)));
+  const { container } = await mount(
+    h(LocaleProvider, null, h(ThemeProvider, null, h(TaskManagerPage))),
+  );
   await waitFor(() => container.querySelector('[data-testid="task-session-row"]') !== null);
   return { page: container, fetch };
 }
@@ -119,6 +135,7 @@ beforeEach(() => {
 
 afterEach(async () => {
   await unmountAll();
+  localStorage.clear();
 });
 
 describe("the Task Manager's rows", () => {
