@@ -20,6 +20,7 @@ $OriginalInstallDir = $env:PENGUIN_INSTALL_DIR
 $OriginalVersion = $env:PENGUIN_VERSION
 $Fixture = @{
   Requests = [Collections.Generic.List[string]]::new()
+  Ranges = [Collections.Generic.List[long]]::new()
   Mode = "canonical"
   GoodBundle = $null
   BadInnerBundle = $null
@@ -66,7 +67,8 @@ function global:Invoke-WebRequest {
     [Parameter(Mandatory = $true)][string]$Uri,
     [Parameter(Mandatory = $true)][string]$OutFile,
     [switch]$UseBasicParsing,
-    [int]$TimeoutSec = 0
+    [int]$TimeoutSec = 0,
+    [switch]$Resume
   )
   $f = $global:PenguinInstallerFixture
   $f.Requests.Add($Uri)
@@ -140,6 +142,25 @@ function global:Invoke-WebRequest {
       }
     }
     "*/penguin-win32-x64.zip" {
+      # The connection drops half way through the bundle, from every source.
+      if ($f.Mode -eq "cut") {
+        $Bytes = [IO.File]::ReadAllBytes($f.GoodBundle)
+        $Half = [int][Math]::Floor($Bytes.Length / 2)
+        [IO.File]::WriteAllBytes($OutFile, $Bytes[0..($Half - 1)])
+        throw "fixture connection reset: $Uri"
+      }
+      # -Resume as PowerShell 7 does it: append what lies past the partial file's end; a file
+      # that is already whole is left alone.
+      if ($Resume -and (Test-Path -LiteralPath $OutFile -PathType Leaf)) {
+        $Bytes = [IO.File]::ReadAllBytes($f.GoodBundle)
+        $Offset = (Get-Item -LiteralPath $OutFile).Length
+        $f.Ranges.Add($Offset)
+        if ($Offset -lt $Bytes.Length) {
+          $Stream = [IO.File]::Open($OutFile, [IO.FileMode]::Append)
+          try { $Stream.Write($Bytes, [int]$Offset, $Bytes.Length - [int]$Offset) } finally { $Stream.Dispose() }
+        }
+        return
+      }
       switch ($f.Mode) {
         "inner-sha-mismatch" { Copy-Item -LiteralPath $f.BadInnerBundle -Destination $OutFile }
         "legacy" { Copy-Item -LiteralPath $f.LegacyArchive -Destination $OutFile }
@@ -320,13 +341,14 @@ try {
   $canonical = Invoke-OnlineCase "canonical" "canonical" "" $true 3
   Assert-True ($canonical.Requests[0] -like "*/latest.json") `
     "unstamped installer did not resolve the OSS latest metadata"
-  Assert-True ($canonical.Requests[1] -like "*/releases/v0.0.0-test/penguin-win32-x64.zip") `
+  Assert-True ($canonical.Requests[1] -like "*/releases/v0.0.0-test/penguin-win32-x64.zip.sha256") `
     "unstamped installer did not lock the resolved OSS release"
   $Version = & (Join-Path $canonical.InstallDir "bin\penguin.cmd") --version
   Assert-True ($Version -eq "fixture-old") "canonical bundle was not installed"
 
   $stamped = Invoke-OnlineCase "stamped" "canonical" "" $true 2 $StampedInstaller
-  Assert-True ($stamped.Requests[0] -eq "https://penguin-harness-releases.oss-cn-beijing.aliyuncs.com/releases/v0.0.0-test/penguin-win32-x64.zip") `
+  # The published checksum comes first: it is what a kept download belongs to.
+  Assert-True ($stamped.Requests[0] -eq "https://penguin-harness-releases.oss-cn-beijing.aliyuncs.com/releases/v0.0.0-test/penguin-win32-x64.zip.sha256") `
     "stamped installer did not select its own immutable OSS release"
   Assert-True (-not (($stamped.Requests | Out-String) -match 'latest\.json')) `
     "stamped installer unexpectedly resolved latest metadata"
@@ -334,7 +356,7 @@ try {
   $stampedFallback = Invoke-OnlineCase "stamped-fallback" "primary-network" "" $true 3 $StampedInstaller
   Assert-True ($stampedFallback.Requests[0] -like "https://penguin-harness-releases.oss-cn-beijing.aliyuncs.com/releases/v0.0.0-test/*") `
     "stamped installer did not try its own OSS release first"
-  Assert-True ($stampedFallback.Requests[1] -like "https://github.com/*/releases/download/v0.0.0-test/penguin-win32-x64.zip") `
+  Assert-True ($stampedFallback.Requests[1] -like "https://github.com/*/releases/download/v0.0.0-test/penguin-win32-x64.zip.sha256") `
     "stamped installer did not fall back to the same GitHub version"
 
   $speedProbeGitHubFast = Invoke-OnlineCase "speed-probe-github-fast" "speed-probe-github-fast" "" $true 6 $StampedInstaller "1"
@@ -342,24 +364,24 @@ try {
     "speed probe did not request the release download manifest"
   Assert-True (($speedProbeGitHubFast.Requests | Out-String) -match 'probe-64k\.bin') `
     "speed probe did not request the small probe"
-  Assert-True ($speedProbeGitHubFast.Requests[-2] -like "https://github.com/*/releases/download/v0.0.0-test/penguin-win32-x64.zip") `
+  Assert-True ($speedProbeGitHubFast.Requests[-1] -like "https://github.com/*/releases/download/v0.0.0-test/penguin-win32-x64.zip") `
     "speed probe did not select GitHub when it met the minimum speed"
   Assert-True (-not (($speedProbeGitHubFast.Requests | Out-String) -match 'aliyuncs\.com/[^\r\n]*probe-1m\.bin')) `
     "speed probe spent the paid mirror's bandwidth even though GitHub already met the minimum"
 
   $speedProbeDefaultOn = Invoke-OnlineCase "speed-probe-default-on" "speed-probe-github-fast" "" $true 6 $StampedInstaller "__unset"
-  Assert-True ($speedProbeDefaultOn.Requests[-2] -like "https://github.com/*/releases/download/v0.0.0-test/penguin-win32-x64.zip") `
+  Assert-True ($speedProbeDefaultOn.Requests[-1] -like "https://github.com/*/releases/download/v0.0.0-test/penguin-win32-x64.zip") `
     "speed probe was not enabled by default"
 
   # Below the minimum the mirror is measured too, which is the seventh request of these two cases.
   $speedProbeOssFaster = Invoke-OnlineCase "speed-probe-oss-clearly-faster" "speed-probe-oss-clearly-faster" "" $true 7 $StampedInstaller "1"
   Assert-True (($speedProbeOssFaster.Requests | Out-String) -match 'aliyuncs\.com/[^\r\n]*probe-1m\.bin') `
     "speed probe did not measure the OSS mirror once GitHub was below the minimum speed"
-  Assert-True ($speedProbeOssFaster.Requests[-2] -like "https://penguin-harness-releases.oss-cn-beijing.aliyuncs.com/*/penguin-win32-x64.zip") `
+  Assert-True ($speedProbeOssFaster.Requests[-1] -like "https://penguin-harness-releases.oss-cn-beijing.aliyuncs.com/*/penguin-win32-x64.zip") `
     "speed probe did not switch to OSS when it was clearly faster than a slow GitHub"
 
   $speedProbeOssMarginal = Invoke-OnlineCase "speed-probe-oss-not-worth-switching" "speed-probe-oss-not-worth-switching" "" $true 7 $StampedInstaller "1"
-  Assert-True ($speedProbeOssMarginal.Requests[-2] -like "https://github.com/*/releases/download/v0.0.0-test/penguin-win32-x64.zip") `
+  Assert-True ($speedProbeOssMarginal.Requests[-1] -like "https://github.com/*/releases/download/v0.0.0-test/penguin-win32-x64.zip") `
     "speed probe left GitHub even though OSS was not faster by the switch ratio"
 
   $speedProbeMissing = Invoke-OnlineCase "speed-probe-missing-manifest" "speed-probe-missing-manifest" "" $true 4 $StampedInstaller "1"
@@ -368,13 +390,13 @@ try {
 
   $env:PENGUIN_DOWNLOAD_SOURCE = "github"
   $stampedGitHub = Invoke-OnlineCase "stamped-github" "canonical" "" $true 2 $StampedInstaller
-  Assert-True ($stampedGitHub.Requests[0] -like "https://github.com/*/releases/download/v0.0.0-test/penguin-win32-x64.zip") `
+  Assert-True ($stampedGitHub.Requests[0] -like "https://github.com/*/releases/download/v0.0.0-test/penguin-win32-x64.zip.sha256") `
     "stamped installer did not honor forced GitHub mode"
   Remove-Item Env:\PENGUIN_DOWNLOAD_SOURCE
 
   $env:PENGUIN_DOWNLOAD_BASE_URL = "https://penguin-harness-releases.oss-cn-beijing.aliyuncs.com/releases/v0.0.0-test"
   $override = Invoke-OnlineCase "download-base-override" "canonical" "" $true 2
-  Assert-True ($override.Requests[0] -eq "https://penguin-harness-releases.oss-cn-beijing.aliyuncs.com/releases/v0.0.0-test/penguin-win32-x64.zip") `
+  Assert-True ($override.Requests[0] -eq "https://penguin-harness-releases.oss-cn-beijing.aliyuncs.com/releases/v0.0.0-test/penguin-win32-x64.zip.sha256") `
     "download base override did not request the configured asset directory"
   Assert-True (($override.Output | Out-String) -match 'OSS mirror') `
     "download base override did not identify the OSS mirror"
@@ -385,7 +407,7 @@ try {
   $fallback = Invoke-OnlineCase "download-fallback" "primary-network" "" $true 3
   Assert-True ($fallback.Requests[0] -like "https://penguin-harness-releases.oss-cn-beijing.aliyuncs.com/*") `
     "download fallback did not try the primary source first"
-  Assert-True ($fallback.Requests[1] -like "https://github.com/*/penguin-win32-x64.zip") `
+  Assert-True ($fallback.Requests[1] -like "https://github.com/*/penguin-win32-x64.zip.sha256") `
     "download fallback did not use the same-version GitHub source"
   Assert-True (-not (($fallback.Output | Out-String) -match 'aliyuncs\.com')) `
     "download fallback exposed the OSS URL in normal output"
@@ -426,17 +448,17 @@ try {
   $pinnedForwarder = Invoke-ForwarderCase "forwarder-pinned" "canonical" "auto" 3 "v0.0.0-test"
   Assert-True ($pinnedForwarder.Requests[0] -like "*/releases/v0.0.0-test/install.ps1") `
     "pinned forwarder did not request the versioned installer"
-  Assert-True ($pinnedForwarder.Requests[1] -like "*/releases/v0.0.0-test/penguin-win32-x64.zip") `
+  Assert-True ($pinnedForwarder.Requests[1] -like "*/releases/v0.0.0-test/penguin-win32-x64.zip.sha256") `
     "pinned installer did not keep the selected release version"
 
   $speedProbeForwarder = Invoke-ForwarderCase "forwarder-speed-probe-handoff" "speed-probe-github-fast" "auto" 7 "v0.0.0-test" $true "1"
   Assert-True ($speedProbeForwarder.Requests[0] -like "*/releases/v0.0.0-test/install.ps1") `
     "speed probe handoff forwarder did not fetch the versioned installer"
-  Assert-True ($speedProbeForwarder.Requests[-2] -like "https://github.com/*/releases/download/v0.0.0-test/penguin-win32-x64.zip") `
+  Assert-True ($speedProbeForwarder.Requests[-1] -like "https://github.com/*/releases/download/v0.0.0-test/penguin-win32-x64.zip") `
     "forwarder locked the payload source instead of letting the installer run speed probes"
 
   $speedProbeDefaultForwarder = Invoke-ForwarderCase "forwarder-speed-probe-default-handoff" "speed-probe-github-fast" "auto" 7 "v0.0.0-test" $true "__unset"
-  Assert-True ($speedProbeDefaultForwarder.Requests[-2] -like "https://github.com/*/releases/download/v0.0.0-test/penguin-win32-x64.zip") `
+  Assert-True ($speedProbeDefaultForwarder.Requests[-1] -like "https://github.com/*/releases/download/v0.0.0-test/penguin-win32-x64.zip") `
     "forwarder handoff did not leave speed probing enabled by default"
 
   Remove-Item Env:\PENGUIN_ARCHIVE, Env:\PENGUIN_INSTALL_DIR, Env:\PENGUIN_DOWNLOAD_SOURCE, Env:\PENGUIN_DOWNLOAD_SPEED_PROBE, Env:\PENGUIN_VERSION -ErrorAction SilentlyContinue
@@ -446,10 +468,141 @@ try {
   Invoke-OnlineCase "latest-404" "404" "" $false 2 | Out-Null
   Invoke-OnlineCase "pinned-network" "network" "v0.1.4" $false 2 | Out-Null
   $pinned = Invoke-OnlineCase "pinned-legacy" "legacy" "v0.1.4" $true 2
-  Assert-True ($pinned.Requests[0] -like "*/releases/v0.1.4/penguin-win32-x64.zip") `
+  Assert-True ($pinned.Requests[0] -like "*/releases/v0.1.4/penguin-win32-x64.zip.sha256") `
     "pinned legacy did not prefer the pinned OSS asset"
 
-  Write-Host "Windows installer bundle, offline, rollback and online tests passed."
+
+  # --- Interruptions: whatever stopped a run, running the installer again just works. ---
+  function Invoke-StampedRun([string]$InstallDir, [string]$Mode, [string]$Source, [hashtable]$Extra = @{}) {
+    $Fixture.Mode = $Mode
+    $Fixture.Requests.Clear()
+    $Fixture.Ranges.Clear()
+    $env:PENGUIN_DOWNLOAD_SOURCE = $Source
+    $env:PENGUIN_DOWNLOAD_SPEED_PROBE = "0"
+    $Arguments = @{ InstallDir = $InstallDir } + $Extra
+    $Succeeded = $true
+    $Output = @()
+    try { $Output = @(& $StampedInstaller @Arguments *>&1) } catch { $Succeeded = $false; $Output += $_ }
+    Remove-Item Env:\PENGUIN_DOWNLOAD_SOURCE, Env:\PENGUIN_DOWNLOAD_SPEED_PROBE -ErrorAction SilentlyContinue
+    [PSCustomObject]@{
+      Succeeded = $Succeeded
+      Output = ($Output | Out-String -Width 4096)
+      Requests = @($Fixture.Requests)
+      Ranges = @($Fixture.Ranges)
+    }
+  }
+  $BundleSize = (Get-Item -LiteralPath $Fixture.GoodBundle).Length
+  $BundleHash = (Get-FileHash -Algorithm SHA256 -LiteralPath $Fixture.GoodBundle).Hash.ToLowerInvariant()
+
+  # An interrupted download resumes on the next run, from the other source too: the part belongs
+  # to the bundle's checksum, not to the host that served its first half.
+  $ResumeDir = Join-Path $WorkDir "resume-install"
+  $ResumePart = Join-Path $ResumeDir ".cache\download\penguin-win32-x64.zip.part"
+  $cut = Invoke-StampedRun $ResumeDir "cut" "oss"
+  Assert-True (-not $cut.Succeeded) "a download cut half way unexpectedly succeeded"
+  Assert-True ((Get-Item -LiteralPath $ResumePart).Length -eq [Math]::Floor($BundleSize / 2)) `
+    "an interrupted download did not keep its part"
+  Assert-True ($cut.Output -match 're-running the installer resumes it') `
+    "an interrupted download did not say that a re-run resumes it"
+  $resumed = Invoke-StampedRun $ResumeDir "resumable" "github"
+  Assert-True $resumed.Succeeded "the re-run after an interrupted download failed: $($resumed.Output)"
+  Assert-True ($resumed.Output -match 'from GitHub \(resuming at ') "the re-run did not report resuming the download"
+  Assert-True ($resumed.Ranges.Count -eq 1 -and $resumed.Ranges[0] -eq [Math]::Floor($BundleSize / 2)) `
+    "the re-run did not resume from where the first run stopped"
+  Assert-True (-not (Test-Path -LiteralPath (Join-Path $ResumeDir ".cache"))) "a resumed install kept its download"
+
+  # A verified download survives a failure after it: the re-run installs it without downloading
+  # again. The first run's extraction fails, and the run says which step failed.
+  $ReuseDir = Join-Path $WorkDir "reuse-install"
+  function global:Expand-Archive {
+    param([string]$LiteralPath, [string]$DestinationPath, [switch]$Force)
+    if ($DestinationPath -like "*.staging.*") { throw [IO.IOException]::new("fixture write failure") }
+    Microsoft.PowerShell.Archive\Expand-Archive -LiteralPath $LiteralPath -DestinationPath $DestinationPath -Force:$Force
+  }
+  try {
+    $reuseFirst = Invoke-StampedRun $ReuseDir "resumable" "auto"
+  } finally {
+    Remove-Item Function:\Expand-Archive -ErrorAction SilentlyContinue
+  }
+  Assert-True (-not $reuseFirst.Succeeded) "an install whose extraction failed unexpectedly succeeded"
+  Assert-True ($reuseFirst.Output -match 'Extracting the program failed') "a failed extraction did not name the step"
+  Assert-True ($reuseFirst.Output -match 'the verified download is kept, so it is not downloaded again') `
+    "a failed extraction did not say what a re-run reuses"
+  Assert-True (Test-Path -LiteralPath (Join-Path $ReuseDir ".cache\download\penguin-win32-x64.zip")) `
+    "a failure after the download did not keep the verified archive"
+  $reuseSecond = Invoke-StampedRun $ReuseDir "resumable" "auto"
+  Assert-True $reuseSecond.Succeeded "the re-run with a verified download failed: $($reuseSecond.Output)"
+  Assert-True ($reuseSecond.Output -match 'Using cached download penguin-win32-x64\.zip \.\.\.') `
+    "the re-run did not say it used the cached download"
+  Assert-True (@($reuseSecond.Requests | Where-Object { $_ -like "*/penguin-win32-x64.zip" }).Count -eq 0) `
+    "the re-run downloaded a bundle it already had"
+
+  # -KeepDownload keeps the verified archive after a successful install.
+  $KeepDir = Join-Path $WorkDir "keep-install"
+  $keep = Invoke-StampedRun $KeepDir "resumable" "auto" @{ KeepDownload = $true }
+  Assert-True $keep.Succeeded "an install with -KeepDownload failed"
+  Assert-True (Test-Path -LiteralPath (Join-Path $KeepDir ".cache\download\penguin-win32-x64.zip")) `
+    "-KeepDownload did not keep the download"
+
+  # A kept part that does not match its checksum is discarded and downloaded again from scratch.
+  $CorruptPartDir = Join-Path $WorkDir "corrupt-part-install"
+  $CorruptCache = Join-Path $CorruptPartDir ".cache\download"
+  New-Item -ItemType Directory -Path $CorruptCache -Force | Out-Null
+  [IO.File]::WriteAllBytes((Join-Path $CorruptCache "penguin-win32-x64.zip.part"), [byte[]]::new([Math]::Floor($BundleSize / 2)))
+  Set-Content -LiteralPath (Join-Path $CorruptCache "penguin-win32-x64.zip.part.sha256") -Value $BundleHash -Encoding ascii
+  $corruptPart = Invoke-StampedRun $CorruptPartDir "resumable" "auto"
+  Assert-True $corruptPart.Succeeded "an install over a corrupt part failed: $($corruptPart.Output)"
+  Assert-True ($corruptPart.Output -match 'did not match its checksum; downloading it again') `
+    "a corrupt part was not reported and downloaded again"
+  Assert-True (@($corruptPart.Requests | Where-Object { $_ -like "*/penguin-win32-x64.zip" }).Count -eq 2) `
+    "a corrupt part was not resumed once and then downloaded from scratch"
+
+  # A second install into a directory whose lock is held is refused before it touches anything.
+  $LockDir = Join-Path $WorkDir "lock-install"
+  New-Item -ItemType Directory -Path $LockDir | Out-Null
+  $Held = [IO.File]::Open((Join-Path $LockDir ".installer.lock"), [IO.FileMode]::OpenOrCreate,
+    [IO.FileAccess]::ReadWrite, [IO.FileShare]::None)
+  try {
+    $locked = Invoke-StampedRun $LockDir "canonical" "auto"
+  } finally {
+    $Held.Dispose()
+  }
+  Assert-True (-not $locked.Succeeded) "a second install ran while the lock was held"
+  Assert-True ($locked.Output -match 'another PenguinHarness install into .* is running') `
+    "the refused second install did not say why"
+  Assert-True ($locked.Requests.Count -eq 0) "the refused second install downloaded anything"
+
+  # A run killed mid-swap leaves the install half replaced: .old.<pid> holds the previous bin and
+  # lib, the journal names the new bin that moved in, and lib is missing. The next run restores
+  # the previous version first — so it works even when that run then fails — and removes the
+  # working directories the killed run left.
+  $SwapDir = Join-Path $WorkDir "swap-install"
+  & $Installer -InstallDir $SwapDir -ArchivePath $GoodArchive -NoModifyPath *>&1 | Out-Null
+  $KilledOld = Join-Path $SwapDir ".old.99999"
+  New-Item -ItemType Directory -Path $KilledOld | Out-Null
+  Move-Item -LiteralPath (Join-Path $SwapDir "bin") -Destination (Join-Path $KilledOld "bin")
+  Move-Item -LiteralPath (Join-Path $SwapDir "lib") -Destination (Join-Path $KilledOld "lib")
+  New-Item -ItemType Directory -Path (Join-Path $SwapDir "bin") | Out-Null
+  @("@echo off", "echo half-new") | Set-Content -LiteralPath (Join-Path $SwapDir "bin\penguin.cmd") -Encoding ascii
+  "bin" | Set-Content -LiteralPath (Join-Path $KilledOld ".swap-journal") -Encoding ascii
+  New-Item -ItemType Directory -Path (Join-Path $SwapDir ".staging.99999\penguin") -Force | Out-Null
+  New-Item -ItemType Directory -Path (Join-Path $SwapDir ".install.killed") -Force | Out-Null
+  $CorruptArchive = Join-Path $WorkDir "corrupt.zip"
+  Copy-Item -LiteralPath $GoodArchive -Destination $CorruptArchive
+  Copy-Item -LiteralPath "$GoodArchive.sha256" -Destination "$CorruptArchive.sha256"
+  [IO.File]::AppendAllText($CorruptArchive, "corruption")
+  $RecoverOutput = ""
+  try {
+    $RecoverOutput = & $Installer -InstallDir $SwapDir -ArchivePath $CorruptArchive -NoModifyPath *>&1 | Out-String -Width 4096
+  } catch {
+  }
+  $Version = & (Join-Path $SwapDir "bin\penguin.cmd") --version
+  Assert-True ($Version -eq "fixture-old") "the previous version was not restored after a mid-swap kill"
+  Assert-True (Test-Path -LiteralPath (Join-Path $SwapDir "lib\fixture.txt")) "the restored install lost its lib directory"
+  Assert-True (@(Get-ChildItem -LiteralPath $SwapDir -Force | Where-Object { $_.Name -match '^\.(install|old|staging)\.' }).Count -eq 0) `
+    "recovery left working directories behind"
+
+  Write-Host "Windows installer bundle, offline, rollback, online and interruption tests passed."
 } finally {
   $env:Path = $OriginalPath
   $env:OS = $OriginalOs
@@ -488,7 +641,7 @@ try {
   } else {
     $env:PENGUIN_VERSION = $OriginalVersion
   }
-  Remove-Item Function:\Invoke-WebRequest -ErrorAction SilentlyContinue
+  Remove-Item Function:\Invoke-WebRequest, Function:\Expand-Archive -ErrorAction SilentlyContinue
   Remove-Variable PenguinInstallerFixture -Scope Global -ErrorAction SilentlyContinue
   if (Test-Path -LiteralPath $WorkDir) { Remove-Item -LiteralPath $WorkDir -Recurse -Force }
 }

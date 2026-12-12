@@ -1,7 +1,9 @@
 #!/bin/sh
 # Hermetic installer tests with tiny fixtures: canonical bundle layout, offline install with no
 # network, POSIX upgrade rollback, and the online download flow through a stubbed curl
-# (checksum layers, no-fallback failures, pre-0.1.6 legacy archives from pinned versions).
+# (checksum layers, no-fallback failures, pre-0.1.6 legacy archives from pinned versions), and
+# re-runs after interruptions (resumed and reused downloads, stale directories, the install lock,
+# a killed swap, a full disk).
 set -eu
 
 ROOT_DIR="$(CDPATH= cd "$(dirname "$0")/.." && pwd)"
@@ -406,7 +408,7 @@ expected="$(printf '%s\n' "$expected" "Removing the previous version ...")"
 [ "$(progress_lines "$WORK_DIR/progress-upgrade.output")" = "$expected" ] \
   || fail_test "an upgrade did not report removing the previous version"
 [ -f "$ARTIFACT_DIR/$HOST_ASSET" ] || fail_test "the installer removed the user's local archive"
-[ -z "$(ls -A "$PROGRESS_INSTALL" | grep -E '^\.(install|old|staging)\.' || :)" ] \
+[ -z "$(ls -A "$PROGRESS_INSTALL" | grep -E '^\.(install|old|staging)\.|^\.cache$' || :)" ] \
   || fail_test "the installer left working directories in the install home"
 
 # --- Pinned-directory upgrade: emulate a filesystem that refuses to rename in-use directories
@@ -483,9 +485,11 @@ set -eu
 output=""
 url=""
 writeout=""
+resume=0
 while [ $# -gt 0 ]; do
   case "$1" in
     -o) output="$2"; shift 2 ;;
+    -C) resume=1; shift 2 ;;
     -w | --write-out) writeout="$2"; shift 2 ;;
     -H | --header | --connect-timeout | --max-time | --speed-limit | --speed-time) shift 2 ;;
     -*) shift ;;
@@ -494,6 +498,19 @@ while [ $# -gt 0 ]; do
 done
 printf '%s\n' "$url" >> "$REQUEST_LOG"
 base="${url##*/}"
+# Serves a file the way a server honouring Range does: with `-C -` and a partial output file, only
+# the bytes past its end are appended (and the offset is logged); a range at or past the end is a
+# 416, which curl -f reports as 22.
+serve() {
+  if [ "$resume" -eq 1 ] && [ -s "$output" ]; then
+    offset="$(wc -c < "$output" | tr -d ' ')"
+    printf 'range %s %s\n' "$offset" "$url" >> "$REQUEST_LOG.ranges"
+    [ "$offset" -lt "$(wc -c < "$1" | tr -d ' ')" ] || exit 22
+    tail -c +"$((offset + 1))" "$1" >> "$output"
+  else
+    cp "$1" "$output"
+  fi
+}
 case "$MODE:$url" in
   primary-network:https://penguin-harness-releases.oss-cn-beijing.aliyuncs.com/*) exit 7 ;;
   forced-oss-payload:https://penguin-harness-releases.oss-cn-beijing.aliyuncs.com/*/penguin-*) exit 7 ;;
@@ -534,6 +551,24 @@ case "$MODE:$base" in
   legacy:penguin-*) cp "$LEGACY_ARCHIVE" "$output" ;;
   canonical:penguin-*.sha256) cp "$ARTIFACT_DIR/$base" "$output" ;;
   canonical:penguin-*) cp "$ARTIFACT_DIR/$base" "$output" ;;
+  # The connection drops half way through the bundle, from every source.
+  cut:penguin-*.sha256 | resumable:penguin-*.sha256 | block:penguin-*.sha256) cp "$ARTIFACT_DIR/$base" "$output" ;;
+  cut:penguin-*)
+    size="$(wc -c < "$ARTIFACT_DIR/$base" | tr -d ' ')"
+    head -c "$((size / 2))" "$ARTIFACT_DIR/$base" > "$output"
+    exit 18
+    ;;
+  resumable:penguin-*) serve "$ARTIFACT_DIR/$base" ;;
+  # Holds the download open until the test lets it go, so a second install can meet the first.
+  block:penguin-*)
+    : > "$REQUEST_LOG.blocked"
+    waited=0
+    while [ ! -e "$RELEASE_FILE" ] && [ "$waited" -lt 600 ]; do
+      sleep 0.1
+      waited=$((waited + 1))
+    done
+    cp "$ARTIFACT_DIR/$base" "$output"
+    ;;
   *) echo "unexpected fixture request: $url" >&2; exit 2 ;;
 esac
 if [ -n "$writeout" ]; then
@@ -605,16 +640,17 @@ grep -q "/latest.json\$" "$WORK_DIR/canonical.log" \
 grep -q "/releases/v0.0.0-test/$HOST_ASSET\$" "$WORK_DIR/canonical.log" \
   || fail_test "unstamped installer did not lock the resolved OSS release"
 
+# The published checksum comes first: it is what a kept download belongs to.
 run_online_case stamped canonical "" success 2 "" "" "$STAMPED_INSTALLER"
 [ "$(sed -n '1p' "$WORK_DIR/stamped.log")" = \
-  "https://penguin-harness-releases.oss-cn-beijing.aliyuncs.com/releases/v0.0.0-test/$HOST_ASSET" ] \
+  "https://penguin-harness-releases.oss-cn-beijing.aliyuncs.com/releases/v0.0.0-test/$HOST_ASSET.sha256" ] \
   || fail_test "stamped installer did not select its own immutable OSS release"
 ! grep -q "/latest.json\$" "$WORK_DIR/stamped.log" \
   || fail_test "stamped installer unexpectedly resolved latest metadata"
 
 run_online_case stamped-fallback primary-network "" success 3 "" "" "$STAMPED_INSTALLER"
 [ "$(sed -n '1p' "$WORK_DIR/stamped-fallback.log")" = \
-  "https://penguin-harness-releases.oss-cn-beijing.aliyuncs.com/releases/v0.0.0-test/$HOST_ASSET" ] \
+  "https://penguin-harness-releases.oss-cn-beijing.aliyuncs.com/releases/v0.0.0-test/$HOST_ASSET.sha256" ] \
   || fail_test "stamped installer did not try its own OSS release first"
 grep -q "github.com/.*/releases/download/v0.0.0-test/$HOST_ASSET\$" "$WORK_DIR/stamped-fallback.log" \
   || fail_test "stamped installer did not fall back to the same GitHub version"
@@ -655,7 +691,7 @@ run_online_case download-fallback primary-network "" success 3 \
   "https://penguin-harness-releases.oss-cn-beijing.aliyuncs.com/releases/v0.0.0-test" \
   "https://github.com/Prism-Shadow/penguin-harness/releases/download/v0.0.0-test"
 [ "$(sed -n '1p' "$WORK_DIR/download-fallback.log")" = \
-  "https://penguin-harness-releases.oss-cn-beijing.aliyuncs.com/releases/v0.0.0-test/$HOST_ASSET" ] \
+  "https://penguin-harness-releases.oss-cn-beijing.aliyuncs.com/releases/v0.0.0-test/$HOST_ASSET.sha256" ] \
   || fail_test "download fallback did not try the primary source first"
 grep -q "github.com/.*/releases/download/v0.0.0-test/$HOST_ASSET\$" "$WORK_DIR/download-fallback.log" \
   || fail_test "download fallback did not use the same-version GitHub source"
@@ -752,7 +788,7 @@ run_forwarder_case forwarder-pinned canonical 3 auto v0.0.0-test
   "https://penguin-harness-releases.oss-cn-beijing.aliyuncs.com/releases/v0.0.0-test/install.sh" ] \
   || fail_test "pinned forwarder did not request the versioned installer"
 [ "$(sed -n '2p' "$WORK_DIR/forwarder-pinned.log")" = \
-  "https://penguin-harness-releases.oss-cn-beijing.aliyuncs.com/releases/v0.0.0-test/$HOST_ASSET" ] \
+  "https://penguin-harness-releases.oss-cn-beijing.aliyuncs.com/releases/v0.0.0-test/$HOST_ASSET.sha256" ] \
   || fail_test "pinned installer did not keep the selected release version"
 
 run_forwarder_case forwarder-speed-probe-handoff speed-probe-github-fast 7 auto v0.0.0-test success 1
@@ -767,4 +803,349 @@ run_forwarder_case forwarder-speed-probe-default-handoff speed-probe-github-fast
 grep -q "github.com/.*/releases/download/v0.0.0-test/$HOST_ASSET\$" "$WORK_DIR/forwarder-speed-probe-default-handoff.log" \
   || fail_test "forwarder handoff did not leave speed probing enabled by default"
 
-echo "Installer bundle, offline, rollback and online tests passed."
+# --- Interruptions: whatever stopped a run, running the installer again just works. ---
+REAL_TAR="$(command -v tar)"
+REAL_MV="$(command -v mv)"
+REAL_RM="$(command -v rm)"
+export REAL_TAR REAL_MV REAL_RM
+HOST_ASSET_SIZE="$(wc -c < "$ARTIFACT_DIR/$HOST_ASSET" | tr -d ' ')"
+
+# One online run of the stamped installer (speed probe off: OSS first, same-version GitHub
+# fallback in auto mode). $1 case name (log/output files), $2 stub mode, $3 install dir,
+# $4 download source; the rest are installer arguments. Sets RUN_STATUS.
+run_stamped() {
+  rs_name="$1"
+  rs_mode="$2"
+  rs_install="$3"
+  rs_source="$4"
+  shift 4
+  : > "$WORK_DIR/$rs_name.log"
+  rm -f "$WORK_DIR/$rs_name.log.ranges"
+  set +e
+  REQUEST_LOG="$WORK_DIR/$rs_name.log" MODE="$rs_mode" PATH="$STUB_BIN:$PATH" \
+    HOME="$WORK_DIR/$rs_name-home" PENGUIN_INSTALL_DIR="$rs_install" PENGUIN_VERSION="" \
+    PENGUIN_DOWNLOAD_BASE_URL="" PENGUIN_DOWNLOAD_FALLBACK_BASE_URL="" \
+    PENGUIN_DOWNLOAD_SOURCE="$rs_source" PENGUIN_DOWNLOAD_SPEED_PROBE=0 \
+    sh "$STAMPED_INSTALLER" "$@" > "$WORK_DIR/$rs_name.output" 2>&1
+  RUN_STATUS=$?
+  set -e
+}
+
+asset_requests() {
+  grep -c "/$HOST_ASSET\$" "$WORK_DIR/$1.log" | tr -d ' ' || :
+}
+
+no_working_dirs() {
+  [ -z "$(ls -A "$1" | grep -E '^\.(install|old|staging)\.' || :)" ]
+}
+
+# An interrupted download resumes on the next run, from the other source too: the part belongs
+# to the bundle's checksum, not to the host that served its first half.
+RESUME_INSTALL="$WORK_DIR/resume-install"
+RESUME_PART="$RESUME_INSTALL/.cache/download/$HOST_ASSET.part"
+run_stamped resume-cut cut "$RESUME_INSTALL" oss
+[ "$RUN_STATUS" -ne 0 ] || fail_test "a download cut half way unexpectedly succeeded"
+[ "$(wc -c < "$RESUME_PART" | tr -d ' ')" -eq "$((HOST_ASSET_SIZE / 2))" ] \
+  || fail_test "an interrupted download did not keep its part"
+grep -q "re-running the installer resumes it" "$WORK_DIR/resume-cut.output" \
+  || fail_test "an interrupted download did not say that a re-run resumes it"
+run_stamped resume-continue resumable "$RESUME_INSTALL" github
+[ "$RUN_STATUS" -eq 0 ] || fail_test "the re-run after an interrupted download failed"
+grep -q "from GitHub (resuming at " "$WORK_DIR/resume-continue.output" \
+  || fail_test "the re-run did not report resuming the download"
+grep -q "^range $((HOST_ASSET_SIZE / 2)) https://github.com/" "$WORK_DIR/resume-continue.log.ranges" \
+  || fail_test "the re-run did not resume from where the first run stopped"
+[ "$("$RESUME_INSTALL/bin/penguin" --version)" = "fixture-old" ] \
+  || fail_test "the resumed download did not install"
+[ ! -e "$RESUME_INSTALL/.cache" ] || fail_test "a resumed install kept its download"
+
+# A verified download survives a failure after it: the re-run installs it without downloading
+# again. The first run's tar fails the way a full disk makes it fail, and the run says which
+# step failed instead of ending on tar's own lines.
+REUSE_INSTALL="$WORK_DIR/reuse-install"
+cat > "$STUB_BIN/tar" <<'STUB'
+#!/bin/sh
+for arg in "$@"; do
+  case "$arg" in
+    */payload.tar.gz)
+      echo "tar: penguin/lib/node_modules/fixture.js: Cannot write: No space left on device" >&2
+      echo "tar: Exiting with failure status due to previous errors" >&2
+      exit 2
+      ;;
+  esac
+done
+exec "$REAL_TAR" "$@"
+STUB
+chmod +x "$STUB_BIN/tar"
+run_stamped reuse-first resumable "$REUSE_INSTALL" auto
+rm -f "$STUB_BIN/tar"
+[ "$RUN_STATUS" -ne 0 ] || fail_test "an install whose extraction failed unexpectedly succeeded"
+[ "$(grep -c '^error:' "$WORK_DIR/reuse-first.output" | tr -d ' ')" -eq 1 ] \
+  || fail_test "a failed extraction did not end with exactly one error line"
+grep -q "^error: Extracting the program failed .*the verified download is kept, so it is not downloaded again" \
+  "$WORK_DIR/reuse-first.output" \
+  || fail_test "a failed extraction did not name the step and what a re-run reuses"
+[ -f "$REUSE_INSTALL/.cache/download/$HOST_ASSET" ] \
+  || fail_test "a failure after the download did not keep the verified archive"
+no_working_dirs "$REUSE_INSTALL" || fail_test "a failed extraction left working directories"
+run_stamped reuse-second resumable "$REUSE_INSTALL" auto
+[ "$RUN_STATUS" -eq 0 ] || fail_test "the re-run with a verified download failed"
+grep -q "^Using cached download $HOST_ASSET \.\.\.\$" "$WORK_DIR/reuse-second.output" \
+  || fail_test "the re-run did not say it used the cached download"
+[ "$(asset_requests reuse-second)" -eq 0 ] \
+  || fail_test "the re-run downloaded a bundle it already had"
+grep -q "^Bundle checksum OK\.\$" "$WORK_DIR/reuse-second.output" \
+  || fail_test "the cached download was not verified again"
+
+# --keep-download keeps the verified archive after a successful install.
+KEEP_INSTALL="$WORK_DIR/keep-install"
+run_stamped keep resumable "$KEEP_INSTALL" auto --keep-download
+[ "$RUN_STATUS" -eq 0 ] || fail_test "an install with --keep-download failed"
+[ -f "$KEEP_INSTALL/.cache/download/$HOST_ASSET" ] || fail_test "--keep-download did not keep the download"
+
+# A kept part that does not match its checksum (a tail garbled by a power loss) is discarded
+# and downloaded again from scratch; a part that is already whole is not downloaded again; a
+# part started against another release's checksum is not resumed at all.
+CORRUPT_PART_INSTALL="$WORK_DIR/corrupt-part-install"
+mkdir -p "$CORRUPT_PART_INSTALL/.cache/download"
+head -c "$((HOST_ASSET_SIZE / 2))" /dev/zero > "$CORRUPT_PART_INSTALL/.cache/download/$HOST_ASSET.part"
+printf '%s\n' "$HOST_ASSET_HASH" > "$CORRUPT_PART_INSTALL/.cache/download/$HOST_ASSET.part.sha256"
+run_stamped corrupt-part resumable "$CORRUPT_PART_INSTALL" auto
+[ "$RUN_STATUS" -eq 0 ] || fail_test "an install over a corrupt part failed"
+grep -q "did not match its checksum; downloading it again" "$WORK_DIR/corrupt-part.output" \
+  || fail_test "a corrupt part was not reported and downloaded again"
+[ "$(asset_requests corrupt-part)" -eq 2 ] \
+  || fail_test "a corrupt part was not resumed once and then downloaded from scratch"
+
+WHOLE_PART_INSTALL="$WORK_DIR/whole-part-install"
+mkdir -p "$WHOLE_PART_INSTALL/.cache/download"
+cp "$ARTIFACT_DIR/$HOST_ASSET" "$WHOLE_PART_INSTALL/.cache/download/$HOST_ASSET.part"
+printf '%s\n' "$HOST_ASSET_HASH" > "$WHOLE_PART_INSTALL/.cache/download/$HOST_ASSET.part.sha256"
+run_stamped whole-part resumable "$WHOLE_PART_INSTALL" auto
+[ "$RUN_STATUS" -eq 0 ] || fail_test "an install over a part that was already whole failed"
+[ "$(asset_requests whole-part)" -eq 1 ] \
+  || fail_test "a whole part answered with 416 was downloaded again"
+
+OTHER_PART_INSTALL="$WORK_DIR/other-part-install"
+mkdir -p "$OTHER_PART_INSTALL/.cache/download"
+head -c 100 /dev/zero > "$OTHER_PART_INSTALL/.cache/download/$HOST_ASSET.part"
+printf '%064d\n' 0 > "$OTHER_PART_INSTALL/.cache/download/$HOST_ASSET.part.sha256"
+run_stamped other-part resumable "$OTHER_PART_INSTALL" auto
+[ "$RUN_STATUS" -eq 0 ] || fail_test "an install over another release's part failed"
+[ ! -s "$WORK_DIR/other-part.log.ranges" ] || fail_test "a part of another release was resumed"
+
+# Working directories a killed run left — this installer's own, and an old installer's in TMPDIR
+# — are removed; anything that is not provably theirs, or is still fresh, is left alone.
+SWEEP_INSTALL="$WORK_DIR/sweep-install"
+SWEEP_TMP="$WORK_DIR/sweep-tmp"
+mkdir -p "$SWEEP_INSTALL/.install.Ab12Cd/penguin/lib" "$SWEEP_INSTALL/.staging.4242/bin" \
+  "$SWEEP_TMP/tmp.legacyOld1/bundle" "$SWEEP_TMP/tmp.legacyOld1/penguin/lib" \
+  "$SWEEP_TMP/tmp.legacyNew1/penguin" "$SWEEP_TMP/tmp.foreign1" "$SWEEP_TMP/penguin-release.carry1"
+printf 'x' > "$SWEEP_INSTALL/.install.Ab12Cd/penguin/lib/file"
+printf 'x' > "$SWEEP_TMP/tmp.legacyOld1/$HOST_ASSET"
+printf 'x' > "$SWEEP_TMP/tmp.legacyOld1/bundle/payload.tar.gz"
+printf 'x' > "$SWEEP_TMP/tmp.legacyOld1/penguin/lib/file"
+printf 'x' > "$SWEEP_TMP/tmp.legacyNew1/penguin/file"
+printf 'mine' > "$SWEEP_TMP/tmp.foreign1/notes.txt"
+printf 'x' > "$SWEEP_TMP/penguin-release.carry1/$HOST_ASSET"
+for old in "$SWEEP_TMP/tmp.legacyOld1" "$SWEEP_TMP/tmp.foreign1" "$SWEEP_TMP/penguin-release.carry1"; do
+  find "$old" -exec touch -t 202001010000 {} +
+done
+HOME="$TEST_HOME" PENGUIN_INSTALL_DIR="$SWEEP_INSTALL" TMPDIR="$SWEEP_TMP" \
+  sh "$ROOT_DIR/install.sh" --archive "$ARTIFACT_DIR/$HOST_ASSET" --no-modify-path \
+  > "$WORK_DIR/sweep.output" 2>&1 \
+  || fail_test "an install over stale working directories failed"
+grep -q "^Removing files left by an earlier interrupted install \.\.\.\$" "$WORK_DIR/sweep.output" \
+  || fail_test "the sweep of stale working directories was not reported"
+no_working_dirs "$SWEEP_INSTALL" || fail_test "stale working directories in the install home were not removed"
+[ ! -e "$SWEEP_TMP/tmp.legacyOld1" ] || fail_test "an old installer's stale working directory was not removed"
+[ ! -e "$SWEEP_TMP/penguin-release.carry1" ] || fail_test "a stale carried release package was not removed"
+[ -d "$SWEEP_TMP/tmp.legacyNew1" ] || fail_test "a working directory still in use was removed"
+[ -f "$SWEEP_TMP/tmp.foreign1/notes.txt" ] || fail_test "a directory the installer did not make was removed"
+
+# Two installs into one directory: the second is refused while the first runs, and the first is
+# not disturbed. Once with flock(1), once with the pid-checked lock directory used without it.
+NOFLOCK_BIN="$WORK_DIR/noflock-bin"
+mkdir -p "$NOFLOCK_BIN"
+old_ifs="$IFS"
+IFS=:
+for dir in $PATH; do
+  [ -d "$dir" ] || continue
+  for tool in "$dir"/*; do
+    name="${tool##*/}"
+    [ "$name" != "flock" ] || continue
+    [ -e "$NOFLOCK_BIN/$name" ] || [ -L "$NOFLOCK_BIN/$name" ] \
+      || ln -s "$tool" "$NOFLOCK_BIN/$name" 2>/dev/null || :
+  done
+done
+IFS="$old_ifs"
+
+check_concurrent_install() {
+  cc_kind="$1"
+  cc_path="$2"
+  cc_install="$WORK_DIR/lock-$cc_kind-install"
+  RELEASE_FILE="$WORK_DIR/lock-$cc_kind.release"
+  export RELEASE_FILE
+  : > "$WORK_DIR/lock-$cc_kind.log"
+  rm -f "$WORK_DIR/lock-$cc_kind.log.blocked"
+  REQUEST_LOG="$WORK_DIR/lock-$cc_kind.log" MODE=block PATH="$STUB_BIN:$cc_path" \
+    HOME="$WORK_DIR/lock-home" PENGUIN_INSTALL_DIR="$cc_install" PENGUIN_VERSION="" \
+    PENGUIN_DOWNLOAD_BASE_URL="" PENGUIN_DOWNLOAD_FALLBACK_BASE_URL="" \
+    PENGUIN_DOWNLOAD_SOURCE=auto PENGUIN_DOWNLOAD_SPEED_PROBE=0 \
+    sh "$STAMPED_INSTALLER" --no-modify-path > "$WORK_DIR/lock-$cc_kind-first.output" 2>&1 &
+  cc_first=$!
+  cc_waited=0
+  while [ ! -e "$WORK_DIR/lock-$cc_kind.log.blocked" ] && [ "$cc_waited" -lt 300 ]; do
+    sleep 0.1
+    cc_waited=$((cc_waited + 1))
+  done
+  [ -e "$WORK_DIR/lock-$cc_kind.log.blocked" ] \
+    || fail_test "the first install ($cc_kind) never reached its download"
+  set +e
+  HOME="$WORK_DIR/lock-home" PENGUIN_INSTALL_DIR="$cc_install" PATH="$cc_path" \
+    sh "$ROOT_DIR/install.sh" --archive "$ARTIFACT_DIR/$HOST_ASSET" --no-modify-path \
+    > "$WORK_DIR/lock-$cc_kind-second.output" 2>&1
+  cc_second=$?
+  set -e
+  [ "$cc_second" -ne 0 ] || fail_test "a second install ($cc_kind) ran while the first held the lock"
+  grep -q "^error: another PenguinHarness install into .* is running (process $cc_first)" \
+    "$WORK_DIR/lock-$cc_kind-second.output" \
+    || fail_test "the refused second install ($cc_kind) did not name the running one"
+  ls -A "$cc_install" | grep -q '^\.install\.' \
+    || fail_test "the refused second install ($cc_kind) removed the first one's working directory"
+  : > "$RELEASE_FILE"
+  wait "$cc_first" || fail_test "the first install ($cc_kind) failed after a second was refused"
+  [ "$("$cc_install/bin/penguin" --version)" = "fixture-old" ] \
+    || fail_test "the first install ($cc_kind) did not complete"
+}
+if command -v flock >/dev/null 2>&1; then
+  check_concurrent_install flock "$PATH"
+fi
+check_concurrent_install pid-dir "$NOFLOCK_BIN"
+[ ! -e "$WORK_DIR/lock-pid-dir-install/.installer.lock.d" ] \
+  || fail_test "the lock directory outlived its install"
+
+# A lock directory whose owner is gone (a killed run) is taken over.
+STALE_LOCK_INSTALL="$WORK_DIR/stale-lock-install"
+mkdir -p "$STALE_LOCK_INSTALL/.installer.lock.d"
+sh -c 'exit 0' &
+dead_pid=$!
+wait "$dead_pid" || :
+printf '%s\n' "$dead_pid" > "$STALE_LOCK_INSTALL/.installer.lock.d/pid"
+HOME="$TEST_HOME" PENGUIN_INSTALL_DIR="$STALE_LOCK_INSTALL" PATH="$NOFLOCK_BIN" \
+  sh "$ROOT_DIR/install.sh" --archive "$ARTIFACT_DIR/$HOST_ASSET" --no-modify-path >/dev/null 2>&1 \
+  || fail_test "a lock left by a killed install was not taken over"
+
+# A run killed mid-swap (SIGKILL: no trap runs) leaves the install half replaced. The next run
+# restores the previous version first — so it works even when that run then fails — and a run
+# killed after the new version was verified keeps the new version.
+SWAP_INSTALL="$WORK_DIR/swap-install"
+export SWAP_INSTALL
+HOME="$TEST_HOME" PENGUIN_INSTALL_DIR="$SWAP_INSTALL" \
+  sh "$ROOT_DIR/install.sh" --archive "$ARTIFACT_DIR/$HOST_ASSET" --no-modify-path >/dev/null \
+  || fail_test "the install before the mid-swap kill failed"
+swap_archive="$WORK_DIR/swap-upgrade.tar.gz"
+make_posix_payload "$HOST_TARGET" "$swap_archive" success fixture-upgraded
+write_sha256 "$swap_archive"
+corrupt_archive="$WORK_DIR/swap-corrupt.tar.gz"
+cp "$swap_archive" "$corrupt_archive"
+cp "$swap_archive.sha256" "$corrupt_archive.sha256"
+printf 'corruption' >> "$corrupt_archive"
+
+cat > "$STUB_BIN/mv" <<'STUB'
+#!/bin/sh
+case "$1:$2" in
+  */.staging.*/lib:"$SWAP_INSTALL/lib") kill -9 "$PPID"; exit 1 ;;
+esac
+exec "$REAL_MV" "$@"
+STUB
+chmod +x "$STUB_BIN/mv"
+set +e
+HOME="$TEST_HOME" PENGUIN_INSTALL_DIR="$SWAP_INSTALL" PATH="$STUB_BIN:$PATH" \
+  sh "$ROOT_DIR/install.sh" --archive "$swap_archive" --no-modify-path >/dev/null 2>&1
+status=$?
+set -e
+rm -f "$STUB_BIN/mv"
+[ "$status" -eq 137 ] || fail_test "the mid-swap kill did not happen (status $status)"
+ls -A "$SWAP_INSTALL" | grep -q '^\.old\.' || fail_test "the mid-swap kill left no backup to recover"
+set +e
+HOME="$TEST_HOME" PENGUIN_INSTALL_DIR="$SWAP_INSTALL" \
+  sh "$ROOT_DIR/install.sh" --archive "$corrupt_archive" --no-modify-path \
+  > "$WORK_DIR/swap-recover.output" 2>&1
+status=$?
+set -e
+[ "$status" -ne 0 ] || fail_test "the corrupt archive after a mid-swap kill was accepted"
+grep -q "^Restoring the installation an interrupted install left half replaced \.\.\.\$" \
+  "$WORK_DIR/swap-recover.output" \
+  || fail_test "the recovery of a half-replaced install was not reported"
+[ "$("$SWAP_INSTALL/bin/penguin" --version)" = "fixture-old" ] \
+  || fail_test "the previous version was not restored after a mid-swap kill"
+[ -f "$SWAP_INSTALL/lib/fixture.txt" ] || fail_test "the restored install lost its lib directory"
+no_working_dirs "$SWAP_INSTALL" || fail_test "recovery left working directories behind"
+HOME="$TEST_HOME" PENGUIN_INSTALL_DIR="$SWAP_INSTALL" \
+  sh "$ROOT_DIR/install.sh" --archive "$swap_archive" --no-modify-path >/dev/null \
+  || fail_test "the install after recovering a mid-swap kill failed"
+[ "$("$SWAP_INSTALL/bin/penguin" --version)" = "fixture-upgraded" ] \
+  || fail_test "the install after recovery did not install the new version"
+
+commit_archive="$WORK_DIR/swap-commit.tar.gz"
+make_posix_payload "$HOST_TARGET" "$commit_archive" success fixture-committed
+write_sha256 "$commit_archive"
+cat > "$STUB_BIN/rm" <<'STUB'
+#!/bin/sh
+if [ "$1" = "-rf" ]; then
+  case "$2" in
+    "$SWAP_INSTALL"/.old.*) [ ! -f "$2/.committed" ] || { kill -9 "$PPID"; exit 1; } ;;
+  esac
+fi
+exec "$REAL_RM" "$@"
+STUB
+chmod +x "$STUB_BIN/rm"
+set +e
+HOME="$TEST_HOME" PENGUIN_INSTALL_DIR="$SWAP_INSTALL" PATH="$STUB_BIN:$PATH" \
+  sh "$ROOT_DIR/install.sh" --archive "$commit_archive" --no-modify-path >/dev/null 2>&1
+status=$?
+set -e
+"$REAL_RM" -f "$STUB_BIN/rm"
+[ "$status" -eq 137 ] || fail_test "the kill after the commit did not happen (status $status)"
+set +e
+HOME="$TEST_HOME" PENGUIN_INSTALL_DIR="$SWAP_INSTALL" \
+  sh "$ROOT_DIR/install.sh" --archive "$corrupt_archive" --no-modify-path >/dev/null 2>&1
+set -e
+[ "$("$SWAP_INSTALL/bin/penguin" --version)" = "fixture-committed" ] \
+  || fail_test "a verified install killed while removing its backup was rolled back"
+no_working_dirs "$SWAP_INSTALL" || fail_test "the committed backup was not removed"
+
+# Not enough disk: the run stops before downloading (the release manifest says how big the
+# bundle is) or before unpacking a local archive, with one error line giving the room needed,
+# the room free and the filesystem.
+cat > "$STUB_BIN/df" <<'STUB'
+#!/bin/sh
+echo "Filesystem 1024-blocks Used Available Capacity Mounted on"
+echo "/dev/fixture 1048576 1047552 ${FIXTURE_FREE_KB:-1024} 100% /fixture mount"
+STUB
+chmod +x "$STUB_BIN/df"
+run_online_case disk-preflight speed-probe-github-fast "" failure 5 "" "" "$STAMPED_INSTALLER" auto 1
+[ "$(asset_requests disk-preflight)" -eq 0 ] || fail_test "the disk preflight let the download start"
+[ "$(grep -c '^error:' "$WORK_DIR/disk-preflight.output" | tr -d ' ')" -eq 1 ] \
+  || fail_test "a full disk did not end with exactly one error line"
+# Manifest size 100 MiB: the whole download + the payload + a 2.6x tree, with 5 % headroom.
+grep -q "^error: not enough disk space on /fixture mount that holds .*: the install needs about 478 MB free there, and 1 MB is free\." \
+  "$WORK_DIR/disk-preflight.output" \
+  || fail_test "the disk preflight did not give the room needed, the room free and the filesystem"
+set +e
+# The fixture archive is a few KiB, so this filesystem has nothing left at all.
+HOME="$TEST_HOME" PENGUIN_INSTALL_DIR="$WORK_DIR/disk-local-install" PATH="$STUB_BIN:$PATH" FIXTURE_FREE_KB=0 \
+  sh "$ROOT_DIR/install.sh" --archive "$ARTIFACT_DIR/$HOST_ASSET" --no-modify-path \
+  > "$WORK_DIR/disk-local.output" 2>&1
+status=$?
+set -e
+rm -f "$STUB_BIN/df"
+[ "$status" -ne 0 ] || fail_test "a local install without room unexpectedly succeeded"
+grep -q "^error: not enough disk space on /fixture mount" "$WORK_DIR/disk-local.output" \
+  || fail_test "a local install without room did not say so"
+! grep -q "^Opening installer bundle" "$WORK_DIR/disk-local.output" \
+  || fail_test "a local install without room started unpacking"
+[ ! -e "$WORK_DIR/disk-local-install" ] || fail_test "a local install without room left its install directory"
+
+echo "Installer bundle, offline, rollback, online and interruption tests passed."
