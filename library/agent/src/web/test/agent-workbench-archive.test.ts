@@ -10,7 +10,7 @@
  *   sends nothing more, confirming resends the same zip with `overwrite`.
  * - A refused zip leaves the dialog open with the reason in it.
  * - Export downloads the workbench's archive from the machine the Agent lives on, under the name
- *   the server gives it; one the server refuses says why.
+ *   the server gives it; one the server refuses is listed in the downloads with the reason.
  */
 import { rowOf } from "@prismshadow/penguin-web/test-helpers/agent-plugins";
 import { createElement as h } from "react";
@@ -18,7 +18,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { WorkbenchInfo } from "@prismshadow/penguin-server/api";
 import { toastStore } from "@prismshadow/penguin-ui";
 import { AgentSettingsPage } from "@prismshadow/penguin-library-agent/web/agents/agent-settings-page";
-import { setActiveStrings, zh, en } from "@prismshadow/penguin-web/internal";
+import { downloadsStore, setActiveStrings, zh, en } from "@prismshadow/penguin-web/internal";
 import {
   AGENT_ID,
   PROJECT_ID,
@@ -193,14 +193,18 @@ describe("a workbench's archives on the Workbenches sub-page", () => {
     expect(download).toMatchObject({ method: "GET", machine: "gpu1" });
   });
 
-  it("says why the server refused an export, and saves nothing", async () => {
+  it("lists a refused export in the downloads with the server's reason, and saves nothing", async () => {
     await openTab({ archiveRefusal: { status: 413, code: "workbench_too_large" } });
     const click_ = vi.spyOn(HTMLAnchorElement.prototype, "click");
     await click(rowOf("Support").querySelector("button")!);
     await click(button(`${en.workbenches.more} Support`));
     await click(menuItem(en.workbenches.exportWorkbench));
-    await waitFor(() => toasts("error").length === 1);
-    expect(toasts("error")).toEqual([en.errors.byCode.workbench_too_large]);
+    const refused = () =>
+      downloadsStore.getState().items.find((item) => item.url.endsWith("/support/archive"));
+    await waitFor(() => refused()?.state === "failed");
+    expect(refused()?.failure).toMatchObject({ status: 413, code: "workbench_too_large" });
+    // The reason stays in the list with a retry; it is not a toast that goes away.
+    expect(toasts("error")).toEqual([]);
     expect(click_).not.toHaveBeenCalled();
   });
 });

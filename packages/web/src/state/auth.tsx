@@ -10,6 +10,7 @@
  * is still pending first, then stops carrying edits.
  */
 import { clearDraftUploads } from "../lib/draft-uploads";
+import { clearDownloads } from "../lib/downloads";
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from "react";
 
 import type { MeResponse, UploadLimits, UserInfo } from "@prismshadow/penguin-server/api";
@@ -213,6 +214,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     ]);
     stopAccountSync();
     clearDraftUploads();
+    // The download list names files: nothing of it stays for the next person in this browser.
+    clearDownloads();
     try {
       await api.logout();
     } finally {

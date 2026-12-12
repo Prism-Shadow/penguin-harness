@@ -1609,6 +1609,36 @@ export const en: Strings = {
     taskCompleteBody: (session: string): string => `"${session}" has finished — click to view`,
   },
 
+  downloads: {
+    title: "Downloads",
+    counts: (running: number, waiting: number): string =>
+      [running > 0 ? `${running} active` : "", waiting > 0 ? `${waiting} waiting` : ""]
+        .filter(Boolean)
+        .join(", "),
+    list: "Downloads",
+    close: "Close downloads panel",
+    resize: "Resize downloads panel",
+    clearFinished: "Clear finished",
+    waiting: "Waiting",
+    starting: "Starting…",
+    cancelled: "Cancelled",
+    interrupted: "Interrupted",
+    speed: (perSecond: string): string => `${perSecond}/s`,
+    speedAndLeft: (speed: string, left: string): string => `${speed}, ${left} left`,
+    seconds: (n: number): string => `${n} s`,
+    minutes: (n: number): string => `${n} min`,
+    hours: (n: number): string => `${n} h`,
+    networkDropped: "Network connection lost",
+    failedWith: (status: number, reason: string): string => `Error ${status}: ${reason}`,
+    saveFailed: "Could not write the file",
+    cancel: "Cancel",
+    retry: "Retry",
+    open: "Open",
+    showInFolder: "Show in folder",
+    remove: "Remove from list",
+    showPanel: "Show downloads",
+  },
+
   find: {
     placeholder: "Find in this area…",
     next: "Next match",

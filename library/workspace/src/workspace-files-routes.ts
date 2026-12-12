@@ -26,7 +26,8 @@ import { MAX_UPLOAD_BYTES } from "./workspace-files-service.js";
 import { assertWorkspaceAllowed } from "./workspace-guard.js";
 import type { WorkspaceFiles } from "./contract.js";
 import type { DirsAccess, WorkspaceFileReveal } from "./ports.js";
-import { HttpError } from "@prismshadow/penguin-library-http/errors";
+import { HttpError, errorBody } from "@prismshadow/penguin-library-http/errors";
+import { resolveRange } from "./byte-range.js";
 import {
   badRequest,
   optionalString,
@@ -189,9 +190,9 @@ export function registerWorkspaceFileRoutes(
 }
 
 /**
- * One Workspace file as the content route answers it — inline or `?download=1`, `?preview=1` for
- * the sandboxed HTML preview — for every route that serves a file it has already confined to a
- * Workspace, so the hardening below cannot differ between them.
+ * One Workspace file as the content route answers it — inline, `?download=1` (streamed, see
+ * streamDownload) or `?preview=1` for the sandboxed HTML preview — for every route that serves a
+ * file it has already confined to a Workspace, so the hardening below cannot differ between them.
  */
 export async function fileContentResponse(
   c: Context<AppEnv>,
@@ -199,21 +200,22 @@ export async function fileContentResponse(
   workspace: string,
   rel: string,
 ): Promise<Response> {
-  const download = c.req.query("download") === "1";
+  if (c.req.query("download") === "1") {
+    return await streamDownload(workspaceFiles, workspace, rel, c.req.header("range"));
+  }
   // Sandboxed top-level preview ("open in a new tab" for html): the document keeps its REAL
   // content type but carries a CSP sandbox WITHOUT allow-same-origin — it renders and runs
   // fully in an opaque origin, so agent-generated markup cannot reach this origin's cookies
   // or API. The request itself still authenticates (top-level GET sends the Lax cookie).
-  const preview = !download && c.req.query("preview") === "1";
+  const preview = c.req.query("preview") === "1";
   const { data, fileName, contentType, scriptable, version } = await workspaceFiles.read(
     workspace,
     rel,
   );
-  const disposition = download ? "attachment" : "inline";
   // Same-origin XSS defense: an inline HTML preview is always returned as plain text
-  // (Workspace files may be Agent-generated and untrusted); downloads (attachment) keep
-  // the real content type, and sandboxed previews keep it under the CSP above. Paired
-  // with nosniff to prevent MIME sniffing from undoing this.
+  // (Workspace files may be Agent-generated and untrusted); downloads (attachment, see
+  // streamDownload) keep the real content type, and sandboxed previews keep it under the CSP
+  // above. Paired with nosniff to prevent MIME sniffing from undoing this.
   // An SVG is a document AND an image. Downgrading it to text/plain made every <img> in a
   // Markdown preview (and every .svg preview) a broken image, so it keeps its real type —
   // an image never runs the SVG's scripts. What the type does re-open is a DIRECT
@@ -221,14 +223,14 @@ export async function fileContentResponse(
   // the sandbox CSP closes that (no allow-scripts, no allow-same-origin — opaque origin,
   // no script execution), and CSP sandbox is ignored for a subresource, so the <img> path
   // is unaffected.
-  const inertSvg = !download && !preview && scriptable === "svg";
+  const inertSvg = !preview && scriptable === "svg";
   const effectiveType =
-    !download && scriptable === "html" && !preview ? "text/plain; charset=utf-8" : contentType;
+    scriptable === "html" && !preview ? "text/plain; charset=utf-8" : contentType;
   return new Response(new Uint8Array(data), {
     status: 200,
     headers: {
       "Content-Type": effectiveType,
-      "Content-Disposition": `${disposition}; filename*=UTF-8''${encodeURIComponent(fileName)}`,
+      "Content-Disposition": `inline; filename*=UTF-8''${encodeURIComponent(fileName)}`,
       "X-Content-Type-Options": "nosniff",
       // A Workspace file is whatever the Agent last wrote to that path. Letting a browser
       // cache it by URL is how a re-read after a settled turn paints the previous version.
@@ -244,6 +246,63 @@ export async function fileContentResponse(
           }
         : {}),
       ...(inertSvg ? { "Content-Security-Policy": "sandbox" } : {}),
+    },
+  });
+}
+
+/**
+ * `download=1`: the file streamed from an open handle (WorkspaceFiles.openRead), so a download has
+ * no size cap and the process holds one chunk of it at a time. `Content-Length` lets the client
+ * show a percentage (a stream gives the browser no length of its own), and `Accept-Ranges` with a
+ * `206` for `Range: bytes=<n>-` lets a retry resume where a dropped transfer stopped
+ * (byte-range.ts). The headers a whole read carries stay: an attachment under the file's real
+ * name and type, `nosniff`, `no-store`, and the version as `ETag` — which a resuming client
+ * compares with the first response's to tell that the file changed in between.
+ */
+async function streamDownload(
+  files: WorkspaceFiles,
+  workspace: string,
+  rel: string,
+  rangeHeader: string | undefined,
+): Promise<Response> {
+  const file = await files.openRead(workspace, rel);
+  const headers: Record<string, string> = {
+    "Content-Type": file.contentType,
+    "Content-Disposition": `attachment; filename*=UTF-8''${encodeURIComponent(file.fileName)}`,
+    "X-Content-Type-Options": "nosniff",
+    "Cache-Control": "no-store",
+    ETag: file.version,
+    "Accept-Ranges": "bytes",
+  };
+  const range = resolveRange(rangeHeader, file.size);
+  if (range.kind === "unsatisfiable") {
+    await file.close();
+    return Response.json(
+      errorBody("range_not_satisfiable", `The file is ${file.size} bytes long.`),
+      {
+        status: 416,
+        headers: {
+          "Accept-Ranges": "bytes",
+          "Cache-Control": "no-store",
+          ETag: file.version,
+          "Content-Range": `bytes */${file.size}`,
+        },
+      },
+    );
+  }
+  if (file.size === 0) {
+    await file.close();
+    return new Response(null, { status: 200, headers: { ...headers, "Content-Length": "0" } });
+  }
+  const [start, end] = range.kind === "partial" ? [range.start, range.end] : [0, file.size - 1];
+  return new Response(file.stream(start, end), {
+    status: range.kind === "partial" ? 206 : 200,
+    headers: {
+      ...headers,
+      "Content-Length": String(end - start + 1),
+      ...(range.kind === "partial"
+        ? { "Content-Range": `bytes ${start}-${end}/${file.size}` }
+        : {}),
     },
   });
 }

@@ -7,6 +7,7 @@
 import { createElement as h } from "react";
 import type { ChatDrafts } from "@prismshadow/penguin-library-session/web/chat";
 import { CompanyProvider } from "@prismshadow/penguin-library-organization/web/company/company-state";
+import { WIDE_WINDOW_QUERY } from "../../src/lib/use-wide-window";
 import { PagesContext } from "../../src/lib/web-app-pages";
 import { BackgroundProvider } from "../../src/state/background";
 import { ThemeProvider } from "../../src/state/theme";
@@ -50,8 +51,11 @@ const Layout = webAppDeps.provide(
 );
 const pages = { pages: [], pending: false, quickStarts: [], refresh: async () => null };
 
-/** Mounts the app window at `/home`; resolves to the router, for reading where it went. */
-export async function mountAppWindow() {
+/**
+ * Mounts the app window at `/home`; resolves to the router, for reading where it went. `wide`: the
+ * window is 1024px or wider (the media query the layout asks), where a docked column fits.
+ */
+export async function mountAppWindow({ wide = false }: { wide?: boolean } = {}) {
   agentServer();
   return mountAgentApp(
     h(
@@ -62,6 +66,7 @@ export async function mountAppWindow() {
     {
       route: "/home",
       at: "/home",
+      media: (query) => wide && query === WIDE_WINDOW_QUERY,
     },
   );
 }

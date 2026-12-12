@@ -128,6 +128,7 @@ import { titleBarWindowOptions } from "./title-bar.js";
 import { resolveTrayLocale } from "./tray-menu.js";
 import { afterUnloadAnswer, unloadPrompt } from "./unload-prompt.js";
 import { installWindowControls, reportMaximized } from "./window-controls.js";
+import { installShellDownloads } from "./shell-downloads.js";
 import type { TrayLocale } from "./tray-menu.js";
 import { installTray } from "./tray.js";
 import type { TrayHandle } from "./tray.js";
@@ -1263,6 +1264,8 @@ if (!useInstalledProfile() || !app.requestSingleInstanceLock()) {
       // The window-controls bridge's handlers: the one IPC channel the window has, open to its
       // own page alone (window-controls.ts).
       installWindowControls(ipcMain, () => win, logLine);
+      // Downloads in the app's session, listed in the page's download panel (shell-downloads.ts).
+      installShellDownloads({ session, ipcMain, app, shell }, () => win, logLine, fs.existsSync);
       // Standard menu plus native desktop-only actions.
       // The install item is the release profile's, like the per-launch repair below: the
       // `penguin` command has one owner, and a `--dev` instance of the same install would

@@ -316,6 +316,7 @@ export * from "./components/content/prose/frontmatter";
 export * from "./components/navigation/dock-tabs/dock-tabs";
 export * from "./components/navigation/panel-tabs/panel-tabs";
 export * from "./components/shell/dock-frame/dock-frame";
+export * from "./components/shell/download-panel/download-panel";
 export * from "./components/shell/dock-picker/dock-picker";
 export * from "./components/shell/launch-grid/launch-grid";
 export * from "./components/shell/panels-toolbar/panels-toolbar";

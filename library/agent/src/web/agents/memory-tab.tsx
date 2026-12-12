@@ -482,7 +482,7 @@ export function MemoryTab({
     if (adding) openChatWithDraft(addPrompt, adding.workspacePath);
   };
 
-  /** Downloads one group's folder as a zip (the shared archive download: a failure is a toast, never a saved error body). */
+  /** Downloads one group's folder as a zip (the shared archive download: a failure shows in the download panel, never as a saved error body). */
   const exportScope = async (scope: MemoryScopeInfo) => {
     if (!projectId) return;
     try {
