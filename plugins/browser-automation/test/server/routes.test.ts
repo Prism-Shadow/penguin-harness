@@ -3,6 +3,8 @@
  * an injected importer): availability and its 503 reasons, the admin gate, opening a tab
  * through a window's claim, the shape of what each agent action answers, and the homepage.
  *
+ * When a script opens one popup, the action reports the single tab claimed by the window.
+ *
  * Session isolation: lists, status and active targets stay within the caller's Session;
  * explicit foreign targets are refused; a new Session navigates its own fresh tab. Popups
  * inherit the opener's Session and Project storage after an action has finished. Sessions in
@@ -737,18 +739,17 @@ describe("agent actions", () => {
     const h = mount();
     await openOwned(h, 2, "s4");
     h.events.length = 0;
-    h.shell.cdp = page(() => {
+    const script = "window.open('https://popup.test/')";
+    h.shell.cdp = page((_tabId, method, params) => {
+      if (method !== "Runtime.evaluate" || !expressionOf(params).includes(script)) return {};
       // The page calls window.open: the shell denies it and asks for a tab instead.
       h.shell.event({ kind: "open-request", url: "https://popup.test/", openerTabId: 2 });
       return evaluated({ ok: true });
     });
-    const exec = h.call("POST", "/tabs/2/exec", {
-      script: "window.open('https://popup.test/')",
-      sessionId: "s4",
-    });
+    const announced = h.nextOpen();
+    const exec = h.call("POST", "/tabs/2/exec", { script, sessionId: "s4" });
     // The window creates the popup's tab and claims it.
-    await until(() => h.events.some((e) => e.type === "builtin_browser_open"), "the open event");
-    const open = openEvent(h.events);
+    const open = await announced;
     expect(open).toMatchObject({
       url: "https://popup.test/",
       openerTabId: 2,
@@ -758,6 +759,7 @@ describe("agent actions", () => {
     h.shell.show(tab(30, { url: "https://popup.test/" }));
     await h.call("POST", "/tabs/claim", { requestId: open.requestId, tabId: 30 });
     const result = await json<BuiltinBrowserExecResult>(await exec);
+    expect(h.events.filter((e) => e.type === "builtin_browser_open")).toHaveLength(1);
     expect(result.newTabs).toEqual([{ id: 30, url: "https://popup.test/" }]);
     expect(result.diff).toBeUndefined();
     expect(result.suggestion).toMatch(/New tabs opened/);
