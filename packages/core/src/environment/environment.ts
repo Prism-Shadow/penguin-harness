@@ -740,7 +740,7 @@ export class Environment implements EnvironmentInterface {
     const mcpDefs = this.mcp?.listToolDefinitions?.() ?? [];
     const codemodeEnabled = this.tools.has(CODEMODE_TOOL_NAME);
     if (codemodeEnabled) {
-      this.codemodeCatalog = this.buildCurrentCodemodeCatalog(mcpDefs);
+      this.codemodeCatalog = this.buildCurrentCodemodeCatalog();
     }
     const builtin = this.toolConfig.customTools
       .filter(
@@ -776,12 +776,11 @@ export class Environment implements EnvironmentInterface {
   }
 
   /**
-   * Builds and freezes the CodeMode tool catalog from the current assembled tools and
-   * connected MCP tools.
+   * Builds and freezes the v1 CodeMode tool catalog from the current assembled
+   * built-in planning tools (`read_file`, `edit_file`, `write_file`). MCP tools
+   * stay outside the v1 catalog and are never eagerly connected here.
    */
-  private buildCurrentCodemodeCatalog(
-    mcpDefs: readonly ToolDefinitionConfig[] = this.mcp?.listToolDefinitions?.() ?? [],
-  ): CodemodeToolCatalog {
+  private buildCurrentCodemodeCatalog(): CodemodeToolCatalog {
     const assembledDefs: ToolDefinitionConfig[] = [];
     for (const def of this.toolConfig.customTools) {
       const assembled = this.tools.get(def.name);
@@ -791,7 +790,7 @@ export class Environment implements EnvironmentInterface {
     }
     const names = this.toolConfig.codemodeToolNames;
     return buildCodemodeToolCatalog(
-      [...assembledDefs, ...mcpDefs]
+      assembledDefs
         .filter((tool) => isCodemodePlanningTool(tool.name) && (names?.includes(tool.name) ?? true))
         .map((tool) =>
           isCodemodeFileTool(tool.name)
@@ -810,8 +809,7 @@ export class Environment implements EnvironmentInterface {
   }
 
   /**
-   * Returns the frozen CodeMode tool catalog for the current context (building it synchronously
-   * from currently connected tools if `listTools()` has not yet been called).
+   * Returns the frozen CodeMode tool catalog for the current context.
    */
   listCodemodeCatalog(): CodemodeToolCatalog {
     if (this.codemodeCatalog === null) {
@@ -821,13 +819,10 @@ export class Environment implements EnvironmentInterface {
   }
 
   /**
-   * Connects any pending MCP servers (via `listTools()`) and returns the frozen
-   * static CodeMode tool catalog for the current context.
+   * Returns the frozen static CodeMode tool catalog for the current context
+   * without force-connecting pending MCP servers.
    */
   async ensureCodemodeCatalog(): Promise<CodemodeToolCatalog> {
-    if (this.codemodeCatalog === null || (this.mcp && this.mcp.pendingServerNames().length > 0)) {
-      await this.listTools();
-    }
     return this.listCodemodeCatalog();
   }
 

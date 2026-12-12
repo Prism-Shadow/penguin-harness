@@ -113,7 +113,6 @@ export function sessionCodemodeTool(options: {
             dispatchTool: async (call) => {
               const started = performance.now();
               const fileTool = isCodemodeFileTool(call.toolName) ? call.toolName : null;
-              const mcpTool = call.toolName.startsWith("mcp__");
               const cancelled = {
                 ok: false as const,
                 status: "cancelled" as const,
@@ -129,13 +128,11 @@ export function sessionCodemodeTool(options: {
               const approval = context.approveCodemodeTool;
               call.onPhaseChange("awaiting_approval");
               const decision =
-                (fileTool || call.toolName === "read_file" || mcpTool) &&
+                (fileTool || call.toolName === "read_file") &&
                 catalog.byName.has(call.toolName) &&
                 approval
                   ? await approval(tc, {
-                      codemode: mcpTool
-                        ? ref
-                        : { ...ref, phase: fileTool ? "prepare_write" : "prepare_read" },
+                      codemode: { ...ref, phase: fileTool ? "prepare_write" : "prepare_read" },
                       signal: call.signal,
                       outcome,
                     })
