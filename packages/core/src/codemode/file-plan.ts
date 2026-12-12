@@ -18,7 +18,7 @@ export function isCodemodeFileTool(name: string): name is CodemodeFileTool {
 }
 
 export function isCodemodePlanningTool(name: string): boolean {
-  return name === "read_file" || isCodemodeFileTool(name) || name.startsWith("mcp__");
+  return name === "read_file" || isCodemodeFileTool(name);
 }
 
 export class CodemodePlanError extends Error {

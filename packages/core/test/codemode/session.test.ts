@@ -397,7 +397,7 @@ it.each([-1, 0, 1])(
   },
 );
 
-it("orchestrates direct MCP tools inside CodeMode and rejects non-enumerable toJSON() properties", async () => {
+it("keeps MCP tools outside the v1 CodeMode catalog and rejects non-enumerable toJSON() properties", async () => {
   const fixturePath = path.resolve(import.meta.dirname, "../fixtures/mcp-stdio-server.mjs");
   const mcpServers: MCPServerConfig[] = [
     {
@@ -410,24 +410,25 @@ it("orchestrates direct MCP tools inside CodeMode and rejects non-enumerable toJ
     mcpServers,
     script: `
       const matches = searchTools("echo");
-      const echoed = await tools["mcp__fx__echo"]({ text: "hello-mcp" });
-      const pic = await tools["mcp__fx__pic"]({});
+      let unknownToolError = null;
+      try {
+        await tools["mcp__fx__echo"]({ text: "hello-mcp" });
+      } catch (err) {
+        unknownToolError = err && typeof err.message === "string" ? err.message : String(err);
+      }
       return {
-        topMatch: matches[0]?.name ?? null,
-        echoed,
-        pic,
+        allToolNames: ALL_TOOLS.map((t) => t.name).sort(),
+        matchCount: matches.length,
+        hasMcpError: typeof unknownToolError === "string" && unknownToolError.includes("mcp__fx__echo"),
       };
     `,
   });
   expect(cmBatch.result).toMatchObject({
     status: "completed",
     output: {
-      topMatch: "mcp__fx__echo",
-      echoed: "echo: hello-mcp",
-      pic: [
-        { type: "text", text: "a tiny image" },
-        { type: "image", mimeType: "image/png" },
-      ],
+      allToolNames: ["edit_file", "read_file", "write_file"],
+      matchCount: 0,
+      hasMcpError: true,
     },
   });
 

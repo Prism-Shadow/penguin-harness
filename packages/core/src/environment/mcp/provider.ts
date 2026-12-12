@@ -299,12 +299,11 @@ function sanitizeMcpContentBlock(block: unknown): JsonValue {
 }
 
 /**
- * Projects an MCP `CallToolResult` into the CodeMode structured contract (PRFC-0044 §3.5 / §4.5):
+ * Projects an MCP `CallToolResult` into the shared structured contract (aligned with PRFC-0044 / PRFC-0047):
  * 1. `isError === true` rejects with `mcp_tool_error`.
  * 2. When `structuredContent` is present, it takes priority.
- * 3. When all content blocks are text blocks, merges them into a single newline-joined string.
- * 4. When content blocks are mixed or non-text, preserves the block array with raw base64/binary stripped.
- * 5. Rejects serialized payloads exceeding 2 MiB with `result_too_large`.
+ * 3. Otherwise preserves the block array with metadata (`type`, `mimeType`, `uri`, `text`) and raw base64/binary stripped, leaving text blocks unjoined so block boundaries and `resource_link`s survive.
+ * 4. Rejects serialized payloads exceeding 2 MiB with `result_too_large`.
  */
 export function projectMcpCallToolResult(
   result: CallToolResult,
@@ -332,15 +331,7 @@ export function projectMcpCallToolResult(
     structured = result.structuredContent as JsonValue;
   } else {
     const blocks = Array.isArray(result.content) ? result.content : [];
-    if (blocks.length === 0) {
-      structured = "";
-    } else if (
-      blocks.every((b) => isPlainRecord(b) && b["type"] === "text" && typeof b["text"] === "string")
-    ) {
-      structured = blocks.map((b) => (b as { text: string }).text).join("\n");
-    } else {
-      structured = blocks.map(sanitizeMcpContentBlock);
-    }
+    structured = blocks.map(sanitizeMcpContentBlock);
   }
 
   const serialized = JSON.stringify(structured);

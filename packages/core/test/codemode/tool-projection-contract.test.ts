@@ -523,7 +523,7 @@ describe("PRFC-0044 M3: Tool Catalog, Discovery Helpers & Dual Projection Contra
   });
 
   describe("MCP Dual Projection (projectMcpCallToolResult)", () => {
-    it("prioritizes structuredContent, joins pure text blocks, strips binary from mixed blocks, and enforces isError and 2 MiB limits", () => {
+    it("prioritizes structuredContent, keeps unjoined block arrays with binary stripped, and enforces isError and 2 MiB limits", () => {
       // 1. structuredContent priority
       const withStructured = projectMcpCallToolResult(
         {
@@ -538,7 +538,7 @@ describe("PRFC-0044 M3: Tool Catalog, Discovery Helpers & Dual Projection Contra
         ok: true,
       });
 
-      // 2. Pure text blocks -> joined string
+      // 2. Pure text blocks -> unjoined block array preserving block boundaries
       const pureText = projectMcpCallToolResult(
         {
           content: [
@@ -549,7 +549,10 @@ describe("PRFC-0044 M3: Tool Catalog, Discovery Helpers & Dual Projection Contra
         "mcp__srv__tool",
       );
       expect(pureText.status).toBe("completed");
-      expect(pureText.ok && pureText.structured).toBe("first line\nsecond line");
+      expect(pureText.ok && pureText.structured).toEqual([
+        { type: "text", text: "first line" },
+        { type: "text", text: "second line" },
+      ]);
 
       // 3. Mixed blocks -> array of sanitized blocks without raw base64 data
       const mixed = projectMcpCallToolResult(
@@ -557,6 +560,12 @@ describe("PRFC-0044 M3: Tool Catalog, Discovery Helpers & Dual Projection Contra
           content: [
             { type: "text", text: "caption" },
             { type: "image", mimeType: "image/png", data: "AAAA_BASE64_DATA" },
+            {
+              type: "resource_link",
+              uri: "file:///notes.md",
+              name: "notes.md",
+              mimeType: "text/markdown",
+            },
             {
               type: "resource",
               resource: {
@@ -574,10 +583,21 @@ describe("PRFC-0044 M3: Tool Catalog, Discovery Helpers & Dual Projection Contra
         { type: "text", text: "caption" },
         { type: "image", mimeType: "image/png" },
         {
+          type: "resource_link",
+          uri: "file:///notes.md",
+          name: "notes.md",
+          mimeType: "text/markdown",
+        },
+        {
           type: "resource",
           resource: { uri: "file:///doc.pdf", mimeType: "application/pdf" },
         },
       ]);
+
+      // 4. Empty content -> empty array
+      const empty = projectMcpCallToolResult({ content: [] }, "mcp__srv__tool");
+      expect(empty.status).toBe("completed");
+      expect(empty.ok && empty.structured).toEqual([]);
 
       // 4. isError: true -> fatal status + mcp_tool_error
       const errored = projectMcpCallToolResult(
@@ -636,6 +656,33 @@ describe("PRFC-0044 M3: Tool Catalog, Discovery Helpers & Dual Projection Contra
       expect(httpImageRes.outcome.result?.status).toBe("fatal");
       expect(httpImageRes.outcome.result?.error?.code).toBe("no_vision_model");
       await noVisionEnv.dispose();
+    });
+
+    it("builds the v1 CodeMode catalog without eagerly connecting pending MCP servers", async () => {
+      const env = new Environment({
+        workspaceDir,
+        toolConfig: {
+          customTools: resolveToolsWithCodemode(builtinTools, { codemode: { mode: "on" } }),
+          mcpServers: [
+            {
+              name: "lazy-mcp",
+              config: { command: process.execPath, args: ["-e", "process.exit(1)"] },
+            },
+          ],
+        },
+      });
+      try {
+        expect(env.pendingMcpServerNames()).toEqual(["lazy-mcp"]);
+        const catalog = await env.ensureCodemodeCatalog();
+        expect(catalog.entries.map((e) => e.name).sort()).toEqual([
+          "edit_file",
+          "read_file",
+          "write_file",
+        ]);
+        expect(env.pendingMcpServerNames()).toEqual(["lazy-mcp"]);
+      } finally {
+        await env.dispose();
+      }
     });
   });
 });
