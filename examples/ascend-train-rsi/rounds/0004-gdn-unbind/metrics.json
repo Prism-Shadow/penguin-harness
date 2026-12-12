@@ -1,0 +1,115 @@
+{
+  "round": "0004-gdn-unbind",
+  "stage": "R4",
+  "config": {
+    "model": "Qwen3.8-27B-bf16",
+    "method": "LoRA r=16 alpha=32 on 256 decoder linears; base frozen and replicated",
+    "devices": "single node, 2 x Ascend 950PR, HCCL",
+    "seq_len": 1024,
+    "micro_batch": 1,
+    "grad_accum": 1,
+    "timed_steps": 8,
+    "warmup_steps": 2,
+    "seed": 1234
+  },
+  "attempts": [
+    {
+      "tag": "r4_gdn_unbind",
+      "commit": "rsi:30_gdn_lean#c6",
+      "step_time_ms": 913.177,
+      "tokens_per_s": 2242.7,
+      "mfu": 0.7408,
+      "peak_hbm_gb": 106.66,
+      "comm_stall_pct": null,
+      "loss_first": 12.945194,
+      "loss_last": 12.653270,
+      "status": "ok",
+      "decision": "kept"
+    },
+    {
+      "tag": "r4_gdn_unbind_confirm",
+      "commit": "rsi:30_gdn_lean#c6",
+      "step_time_ms": 913.937,
+      "tokens_per_s": 2240.9,
+      "mfu": 0.7402,
+      "peak_hbm_gb": 106.51,
+      "comm_stall_pct": null,
+      "loss_first": 12.942096,
+      "loss_last": 12.652561,
+      "status": "ok",
+      "decision": "confirmed"
+    },
+    {
+      "tag": "prof_r3",
+      "commit": "rsi:30_gdn_lean#c6",
+      "step_time_ms": 923.057,
+      "tokens_per_s": 2218.7,
+      "mfu": 0.7329,
+      "peak_hbm_gb": 106.66,
+      "comm_stall_pct": null,
+      "loss_first": 12.948417,
+      "loss_last": 12.654515,
+      "status": "ok",
+      "decision": "control"
+    },
+    {
+      "tag": "r5_chunk_grid_probe",
+      "commit": "rsi:30_gdn_lean@chunk128",
+      "step_time_ms": null,
+      "tokens_per_s": null,
+      "mfu": null,
+      "peak_hbm_gb": null,
+      "comm_stall_pct": null,
+      "loss_first": null,
+      "loss_last": null,
+      "status": "rejected_offline",
+      "decision": "rejected-offline"
+    },
+    {
+      "tag": "r6_scan_chain_probe",
+      "commit": "rsi:30_gdn_lean@kform+mform",
+      "step_time_ms": null,
+      "tokens_per_s": null,
+      "mfu": null,
+      "peak_hbm_gb": null,
+      "comm_stall_pct": null,
+      "loss_first": null,
+      "loss_last": null,
+      "status": "rejected_offline",
+      "decision": "rejected-offline"
+    },
+    {
+      "tag": "r4_final_state_check",
+      "commit": "rsi:30_gdn_lean#c6",
+      "step_time_ms": 913.897,
+      "tokens_per_s": 2241.0,
+      "mfu": 0.7402,
+      "peak_hbm_gb": 106.51,
+      "comm_stall_pct": null,
+      "loss_first": 12.947149,
+      "loss_last": 12.653434,
+      "status": "ok",
+      "decision": "control"
+    }
+  ],
+  "baseline_tag": "r3_gdn_lean",
+  "baseline_step_time_ms": 1059.256,
+  "kept_tag": "r4_gdn_unbind",
+  "kept_step_time_ms": 913.177,
+  "delta_pct": -13.8,
+  "delta_vs_r3_confirm_pct": -13.7,
+  "keep_threshold_pct": 3.0,
+  "numerical_equivalence": {
+    "forward": "bitwise equal to R3",
+    "dq": 0.0,
+    "dk": 0.0,
+    "dv": 0.0,
+    "dg": 0.0,
+    "dbeta": 0.0,
+    "isolated_layer_ms": {
+      "r3": 11.94,
+      "r4": 8.91
+    }
+  },
+  "verdict": "R4 kept; H9/H10 rejected offline"
+}
