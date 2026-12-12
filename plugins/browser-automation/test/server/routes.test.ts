@@ -944,6 +944,37 @@ describe("agent actions", () => {
     expect(sent).toEqual(["Page.navigate"]);
   });
 
+  it("refuses raw CDP that would show the page it is automated", async () => {
+    const h = mount();
+    h.shell.show(tab(2));
+    const sent: string[] = [];
+    h.shell.cdp = (_t, method) => {
+      sent.push(method);
+      return {};
+    };
+    for (const method of [
+      "Runtime.enable",
+      "Runtime.addBinding",
+      "Console.enable",
+      "Log.enable",
+      "Debugger.enable",
+    ]) {
+      const res = await h.call("POST", "/tabs/2/cdp", { method, params: { name: "x" } });
+      expect(res.status).toBe(403);
+      const { error } = await errorOf(res);
+      expect(error.code).toBe("cdp_refused");
+      expect(error.message).toContain("the page can tell it is being automated");
+    }
+    expect(sent).toEqual([]);
+    // Evaluating without the domain on is how a script reads the page, and goes through.
+    const evaluated = await h.call("POST", "/tabs/2/cdp", {
+      method: "Runtime.evaluate",
+      params: { expression: "1" },
+    });
+    expect(evaluated.status).toBe(200);
+    expect(sent).toEqual(["Runtime.evaluate"]);
+  });
+
   it("drops a tab the shell no longer has", async () => {
     const h = mount();
     h.shell.show(tab(2));

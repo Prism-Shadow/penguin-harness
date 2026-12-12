@@ -1,7 +1,7 @@
 ---
 name: browser-automation
 description: "Operate websites as a person would, in the PenguinHarness agent browser — the desktop app's built-in browser or the user's own Chrome — from the shell with `penguin browser`: open pages, click, type and fill in forms, run JavaScript in the page and pull structured data out of it, signed in with the user's own accounts. Use it only when the user asks for the browser or for actions on a site (sign in and click through, fill in a form, download from their account, scrape pages that need a session or clicking through, drive their Chrome or the built-in browser), or when the task cannot be done without their signed-in session, such as finding their Amazon order. Not for looking things up, research or reading a public page or URL: those go to web search and page fetch (multimodal-tools)."
-version: 2026.11.28.1
+version: 2026.12.09.1
 ---
 
 # Browser automation
@@ -107,13 +107,13 @@ Finding and listing Amazon orders — the sign-in check, searching, extracting r
 
 ## Other commands
 
-| Command | Use |
-| --- | --- |
-| `penguin browser tabs` | The open tabs (`*` marks the active one) |
-| `penguin browser switch <id>` / `close [<id>]` | Change or close tabs |
-| `penguin browser resize [<w>x<h>] [--scale <n>]` / `resize --fit` | Fix the tab's page size, read it, or fit it to the panel again |
-| `penguin browser cdp <Domain.method> --params '<json>'` | A raw Chrome DevTools Protocol command |
-| `penguin browser history [<query>] [-n 20]` | Pages visited in the built-in browser, and imported history (built-in only) |
-| `--json` on any command | The raw response |
+| Command                                                           | Use                                                                         |
+| ----------------------------------------------------------------- | --------------------------------------------------------------------------- |
+| `penguin browser tabs`                                            | The open tabs (`*` marks the active one)                                    |
+| `penguin browser switch <id>` / `close [<id>]`                    | Change or close tabs                                                        |
+| `penguin browser resize [<w>x<h>] [--scale <n>]` / `resize --fit` | Fix the tab's page size, read it, or fit it to the panel again              |
+| `penguin browser cdp <Domain.method> --params '<json>'`           | A raw Chrome DevTools Protocol command                                      |
+| `penguin browser history [<query>] [-n 20]`                       | Pages visited in the built-in browser, and imported history (built-in only) |
+| `--json` on any command                                           | The raw response                                                            |
 
 An error is one line, `error: <code>: <message>`, with exit code 1. The codes: `browser_unavailable` (see Before you start; also when the user paused the extension in Chrome — ask them to resume it), `no_tab` (open a page first), `no_such_tab`, `tab_crashed`, `tab_released` (see Rules), `keyboard_focus_failed` (the built-in browser could not give the tab keyboard focus, so nothing was typed; retry once), `cdp_refused` (a raw command outside the tab; the user's Chrome also refuses its cookies, storage and file paths), `not_supported` (import and history on the user's Chrome), `timeout`, `invalid_url`, `script_error`, `source_not_found`, `import_failed`, `import_declined` (the user did not allow the import in Chrome), `extension_outdated` (the user's extension needs an update), and `invalid_argument` for a command typed wrong.
