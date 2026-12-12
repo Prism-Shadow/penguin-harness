@@ -14,6 +14,16 @@ CodeMode serves an Agent already working on a task. The model writes the predict
 
 The model can call the built-in `codemode({ code })` directly or submit a script with `penguin codemode` from its own Session terminal. The host of that run provides the same tools, approvals, budgets and result format. A saved script can accept an optional JSON object, `input`, so the next invocation changes only its parameters. A companion Skill teaches usage on demand. CodeMode defaults to off.
 
+### Non-goals
+
+A Workflow can use one CodeMode invocation as a step. The script combines tools and processes data within that invocation. Workflow owns the following responsibilities:
+
+- Creating, scheduling and managing subagents. Scripts cannot call `run_subagent` or `input_subagent`.
+- Coordinating work across Agents, resolving task dependencies and collecting results.
+- Persisting task progress across invocations, scheduling subsequent steps, retrying failed tasks and resuming interrupted workflows.
+
+For example, a Workflow can pass report paths from several Agents to a script that reads the reports and deduplicates findings by issue ID. The Workflow decides which reports are still missing, which tasks to retry and when to publish the combined findings.
+
 ## Motivation
 [motivation]: #motivation
 
@@ -74,7 +84,7 @@ Scripts support top-level `await` and `return`. On completion, `output` carries 
 
 ### What belongs in `input`
 
-A one-off script can put known parameters directly in its source. Once a workflow is proven and only its parameters change, the built-in can reuse the same JS with `{ code, input: { packages: ["cli"] } }`. The CLI accepts a small object through `--input-json` or an existing UTF-8 JSON parameter file through `--input-file`. The two commands below are equivalent when the file contains `{"packages":["cli"]}`.
+A one-off script can put known parameters directly in its source. Once a script is proven and only its parameters change, the built-in can reuse the same JS with `{ code, input: { packages: ["cli"] } }`. The CLI accepts a small object through `--input-json` or an existing UTF-8 JSON parameter file through `--input-file`. The two commands below are equivalent when the file contains `{"packages":["cli"]}`.
 
 ```powershell
 penguin codemode --file ./node-requirements.js --input-json '{"packages":["cli"]}' --json
@@ -88,7 +98,7 @@ penguin codemode --file ./node-requirements.js --input-file ./packages-to-check.
 Ship one Skill named `codemode` through Penguin's installed-Skill discovery and on-demand loading mechanism. Its description helps the Agent recognize batch reads, paginated queries and joins. Its body needs to teach three things.
 
 - **When to write JS.** Orchestrate when the loop condition, the arguments for the next call and the stopping condition can be stated in advance. Use a direct tool for a single query. Return evidence to the model when the next step requires interpretation or a trade-off.
-- **Which entry point to use.** Call the built-in for one-off orchestration. Once the workflow is stable, its verified JS can ship with the relevant Skill. The Agent can run it again from its Session terminal and change only `input`. A few identifiers can be passed directly.
+- **Which entry point to use.** Call the built-in for one-off orchestration. A verified script can ship with the relevant Skill. The Agent can run it again from its Session terminal and change only `input`. A few identifiers can be passed directly.
 - **What to return.** Return the findings, evidence IDs or paths, and any denied, failed or truncated items. Parallelize independent reads. Sequence dependent operations and writes with side effects. Use the returned location when a later turn needs to investigate one item.
 
 The Skill teaches usage. The Session catalog at runtime determines tool names, arguments, return fields and eligibility to execute.
@@ -217,7 +227,7 @@ First-release `on` retains direct tools, so their visible schemas must be counte
 
 Both entry points submit the outer `codemode` call to the current run's approval path as a read-only operation. While preparing a plan, the worker can call `read_file` when the Session already permits that read. A read that needs a person returns `approval_unavailable`; the Agent can request the read separately before preparing the plan. The current filesystem remains the source for `read_file`.
 
-The host validates and collects concrete `edit_file` and `write_file` operations. Each operation passes the Session policy and pre-tool hooks with its validated arguments. A hook denial or failure blocks the operation. The reply to a staged write is `{ planned: true }`. Ordered edits to one file are composed in memory. Shell, subagent and MCP tools require a reviewable description of their effects before they can join the CodeMode catalog.
+The host validates and collects concrete `edit_file` and `write_file` operations. Each operation passes the Session policy and pre-tool hooks with its validated arguments. A hook denial or failure blocks the operation. The reply to a staged write is `{ planned: true }`. Ordered edits to one file are composed in memory. Shell and MCP tools require a reviewable description of their effects before they can join the CodeMode catalog.
 
 After a successful script return, the host releases the Worker. If there are file changes, it sends one approval for the full diff, including removals and new files. Only a reviewer that can display the entire plan may answer the request. The batch needs explicit approval even in `allow-all`. No available reviewer returns `approval_unavailable`; refusal returns `approval_denied`. Failed scripts discard staged changes. A script with detached calls cannot submit a file plan.
 
@@ -289,7 +299,7 @@ Both code mode's token compression and lossless replay of main-session AMSP mode
 
 ### Subagent origin purity
 
-> Under any nesting of orchestrated tool calls and spawned subagents, the [AMSP](./PRFC-0018-amsp.md#amsp) envelope origin chain still identifies only subagent session hops and never carries tool-level nesting identifiers.
+> When a subagent invokes CodeMode, the [AMSP](./PRFC-0018-amsp.md#amsp) envelope origin chain still identifies only subagent session hops and never carries tool-level nesting identifiers.
 
 Tool-level parent attribution and subagent session hierarchy are orthogonal and represented by separate fields. Preserving single-purpose origin semantics ensures routing, approval attribution, cost accounting, and trace lookups remain unambiguous across arbitrary nesting combinations.
 
@@ -345,14 +355,14 @@ Byte-deterministic serialization and immutable static tool surfaces are prerequi
 [future-possibilities]: #future-possibilities
 
 - **Tool exposure and MCP admission.** Evaluate `only`, deferred MCP exposure and `auto_enable_mcp_threshold`. MCP tools join the CodeMode catalog in a later revision once they have a reviewable effect description and on-demand admission alongside PRFC-0047, without eagerly connecting non-direct servers during catalog construction. Adopting `only` requires keeping the direct file handoff available to compaction. Count only inlined declarations and schemas still directly exposed when estimating the prompt budget. pi separates the active tool set from the exposure mode, lists only non-direct tools in `on`, and keeps deferred MCP connections in a separate bounded `mcp_servers` prompt section; adopting `only` should reuse that separation and the exposure-based listing rule in [§3](#3-tool-catalog-and-structured-results).
-- **Cross-invocation result references.** The first release reads again by returned identifier. If a real workload produces expensive intermediate data that cannot be retrieved selectively, evaluate references with an explicit scope, quota and lifetime. Branch-scoped `store()` and `load()` would additionally need a write-permission contract, an atomic commit with the successful terminal state and restoration at the fork point. pi demonstrates the storage shape: a successful script appends `codemode-store` custom entries, and each branch replays only its own writes. Penguin still needs the approval, export and fork rules above.
+- **Cross-invocation result references.** A result reference identifies data only. Workflow retains the task state. The first release reads again by returned identifier. If a real workload produces expensive intermediate data that cannot be retrieved selectively, evaluate references with an explicit scope, quota and lifetime. Branch-scoped `store()` and `load()` would additionally need a write-permission contract, an atomic commit with the successful terminal state and restoration at the fork point. pi demonstrates the storage shape: a successful script appends `codemode-store` custom entries, and each branch replays only its own writes. Penguin still needs the approval, export and fork rules above.
 - **Script syntax and output.** Consider erasable TypeScript or `image(ref)` if needed. An image reference must come from an approved read within this execution. Path inputs, if supported, must pass the same read approval. Grammar-constrained raw JavaScript input is a provider capability, not a contract; keep the JSON string path as the fallback.
-- **Long-running work and independent terminals.** Evaluate `exec`/`wait` and VM snapshots when a workload needs cross-turn waits or restart recovery. Submission from an independent terminal using `--session <id>` is a separate future decision that needs explicit concurrent-write, cancellation and caller-identity semantics.
+- **Independent terminals.** Submission from an independent terminal using `--session <id>` is a separate future decision that needs explicit concurrent-write, cancellation and caller-identity semantics.
 
 ## Changes
 
 ### v1.0.0
 
-- Initial draft defining the active Agent's CLI and built-in entry points, optional `input`, evidence lookup by identifier, companion Skill outline, per-call approval and Trace attribution. A package-manifest example checks entry-point parity and a two-evaluation comparison tests context use and runtime efficiency.
+- Initial draft defining the active Agent's CLI and built-in entry points, optional `input`, evidence lookup by identifier, companion Skill outline, per-call approval and Trace attribution. Workflow owns task scheduling and subagent coordination. A package-manifest example checks entry-point parity and a two-evaluation comparison tests context use and runtime efficiency.
 - Added after the pi CodeMode review: failure-side `completed_calls`, `detached_promises` as a completion warning, a stable error-code list, VM-level interrupt delivery, stalled-Promise detection, prelude hardening, lazy worker/WASM loading, declaration compilation rules, fail-closed post-execution hooks, final-argument approval snapshots, sequential nested-call ordering, and nested usage attribution.
 - Recorded pi CodeMode v1.0.4 in Prior art, including the patterns deliberately not adopted; failure results keep `output: null` but expose a bounded completed-call summary, and a reused worker must start from a fresh VM and prelude.
