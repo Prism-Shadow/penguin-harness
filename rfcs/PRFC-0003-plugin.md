@@ -5,7 +5,7 @@
 - Feature Name: `plugin`
 - Start Date: 2026-09-02
 - Category: Modules & Plugins
-- Related: PRFC-0001 "Module", PRFC-0002 "Hot Module Replacement", PRFC-0004 "Plugin Scope", PRFC-0005 "Plugin Versioning", PRFC-0010 "Fleet parity and hot loading"
+- Related: PRFC-0001 "Module", PRFC-0002 "Hot Module Replacement", PRFC-0004 "Plugin Scope", PRFC-0005 "Plugin Versioning"
 
 ## Summary
 [summary]: #summary
@@ -101,7 +101,7 @@ A given package exists only once in an installation; the version belongs to the 
 Whichever machines a Project borrows, its plugins must load on those machines: whichever machine a session runs on must provide the server-side capabilities it needs, such as the sandbox backend.
 
 - **When to sync.** When a machine is connected, and after every change to the configuration of any Project that machine uses. Syncs targeting the same machine are merged: a change arriving during a sync triggers one more sync afterwards, which reads the latest configuration.
-- **What is synced.** Each Project sends the portion it wants this machine to load: the shared `[plugins]` plus this machine's own `[plugins.<machineId>]`, the latter taking precedence, which lands there as that Project's shared table. **Strict parity**: whatever is extra on this machine gets removed (PRFC-0010). Plugins usable only on a particular platform are written into the corresponding machine's own table.
+- **What is synced.** Each Project sends the portion it wants this machine to load: the shared `[plugins]` plus this machine's own `[plugins.<machineId>]`, the latter taking precedence, which lands there as that Project's shared table. **Strict parity**: whatever is extra on this machine gets removed. Plugins usable only on a particular platform are written into the corresponding machine's own table.
 - **How it takes effect.** Through the tunnel, that machine's own `PUT /api/projects/:p/plugins/installed` is called: it validates, writes the configuration, installs the missing packages (those not carried by this build go through npm), and then re-assembles in its own process. A machine on an older build that cannot hot-load only records the list and reports that a restart is needed; packages that cannot be resolved are reported one by one, not silently dropped.
 - **Built-in plugins travel with the build.** When this machine's build is handed to another machine, what is handed over is the archive; that machine unpacks it itself.
 - **What is not synced.** Plugin settings are saved per server (PRFC-0004), and each machine's versions belong to its own installation.
@@ -176,6 +176,10 @@ More activation dimensions: enable a plugin's functionality per user, per Agent.
 Rebuild only the affected subtree, reducing what one plugin change must re-assemble.
 
 ## Changes
+
+### v1.1.1
+
+- Fixed: remove stale PRFC-0010 "Fleet parity and hot loading" cross-reference (PRFC-0010 is allocated to UI Modules).
 
 ### v1.1.0
 
