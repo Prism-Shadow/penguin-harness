@@ -202,12 +202,28 @@ export function parseStopHookResult(value: unknown): StopHookResult | undefined 
   return result;
 }
 
-/** Narrows a script's answer to a PreToolUseHookResult: unknown decisions and non-scalar output values are dropped. */
-export function parsePreToolUseResult(value: unknown): PreToolUseHookResult | undefined {
+/**
+ * Validates and narrows a script's answer to a PreToolUseHookResult (fail-closed per PRFC-0044 §5.4):
+ * - `undefined` (empty stdout) means no opinion;
+ * - any non-plain-object JSON (`null`, array, scalar) or unknown `decision` throws so the hook
+ *   is recorded as a failed hook and denies the call.
+ */
+export function parsePreToolUseResult(
+  value: unknown,
+  strict = false,
+): PreToolUseHookResult | undefined {
+  if (value === undefined) return undefined;
   const v = objectAnswer(value);
-  if (!v) return undefined;
+  if (!v) {
+    if (strict) throw new Error("pre_tool_use hook output must be a JSON object");
+    return undefined;
+  }
   const result: PreToolUseHookResult = {};
-  if (v.decision === "allow" || v.decision === "deny") result.decision = v.decision;
+  if (v.decision === "allow" || v.decision === "deny") {
+    result.decision = v.decision;
+  } else if (strict && v.decision !== undefined) {
+    throw new Error(`pre_tool_use hook returned unknown decision: ${JSON.stringify(v.decision)}`);
+  }
   if (typeof v.reason === "string") result.reason = v.reason;
   const output = scalarRecord(v.output);
   if (output) result.output = output;
@@ -326,6 +342,7 @@ export function scriptPreToolUseHook(
           },
           input.signal,
         ),
+        input.codemode,
       );
     },
   };

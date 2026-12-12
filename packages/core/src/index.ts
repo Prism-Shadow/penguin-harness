@@ -58,6 +58,7 @@ export * from "./state/index.js";
 export * from "./llm/index.js";
 export * from "./environment/index.js";
 export * from "./trace/index.js";
+export * from "./trace/codemode-sidecars.js";
 export * from "./hooks/index.js";
 
 // The plugin library: Node-only readers over a package's npm fields and generated table. The

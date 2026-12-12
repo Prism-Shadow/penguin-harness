@@ -51,6 +51,10 @@ import { createInterface } from "node:readline";
 import {
   attachedFileLine,
   attachedImageLine,
+  CODEMODE_EXECUTION_FILE,
+  MAX_CODEMODE_SIDECAR_BYTES,
+  codemodeExecutionIds,
+  codemodeTraceDirectory,
   formatTraceFileName,
   imageFileReference,
   isSessionMeta,
@@ -64,6 +68,7 @@ import {
   parseInPlaceModelSwitch,
   parseTraceLines,
   parseUserSteeringText,
+  readCodemodeSidecar,
   readImageReference,
   readTraceTolerant,
   resumeTrace,
@@ -651,6 +656,22 @@ export class TraceService implements Traces {
   ): Promise<SkippedPath[]> {
     const files = await this.locateAll(projectId, agentId, sessionId);
     const skipped: SkippedPath[] = [];
+    for (const dateDir of new Set(files.map((file) => path.dirname(file.path)))) {
+      const dir = codemodeTraceDirectory(dateDir, sessionId);
+      const entry = await fs.lstat(dir).catch((error: NodeJS.ErrnoException) => {
+        if (error.code !== "ENOENT") throw error;
+        return null;
+      });
+      if (!entry?.isDirectory()) continue;
+      for (const name of await fs.readdir(dir)) {
+        if (CODEMODE_EXECUTION_FILE.test(name)) {
+          skipped.push(...(await removeTree(path.join(dir, name))));
+        }
+      }
+      await fs.rmdir(dir).catch((error: NodeJS.ErrnoException) => {
+        if (error.code !== "ENOENT" && error.code !== "ENOTEMPTY") throw error;
+      });
+    }
     for (const file of files) skipped.push(...(await removeTree(file.path)));
     this.index.removeSession(projectId, agentId, sessionId);
     return skipped;
@@ -1633,6 +1654,12 @@ export class TraceService implements Traces {
         const body = records.map((record) => JSON.stringify(record)).join("\n") + "\n";
         await fs.writeFile(file, body, { encoding: "utf8", flag: "wx" });
         written.push(file);
+        for (const executionId of codemodeExecutionIds(records)) {
+          const sidecar = await readCodemodeSidecar(dir, sourceSessionId, executionId);
+          if (sidecar !== undefined) {
+            await this.writeCodemodeSidecar(dir, newSessionId, executionId, sidecar, written);
+          }
+        }
         this.index.registerImportedFile({
           projectId,
           agentId,
@@ -2734,11 +2761,11 @@ export class TraceService implements Traces {
     // One forced pass for the whole set: the index is never the authority for absence.
     await this.index.reconcileAgent(projectId, agentId, { force: true });
     const skipped: string[] = [];
-    for (const { sessionId, files } of sessions) {
+    for (const { sessionId, files, codemode } of sessions) {
       const taken =
         this.store.listFilesBySession(projectId, agentId, sessionId).length > 0 ||
         this.sessions?.findById?.(sessionId);
-      if (taken || !(await this.writeShards(projectId, agentId, sessionId, files))) {
+      if (taken || !(await this.writeShards(projectId, agentId, sessionId, files, codemode))) {
         skipped.push(sessionId);
         continue;
       }
@@ -2766,6 +2793,7 @@ export class TraceService implements Traces {
     agentId: string,
     sessionId: string,
     files: ImportedSession["files"],
+    codemode: ImportedSession["codemode"],
   ): Promise<boolean> {
     const written: string[] = [];
     try {
@@ -2776,12 +2804,46 @@ export class TraceService implements Traces {
         await fs.writeFile(file, body, { encoding: "utf8", flag: "wx" });
         written.push(file);
       }
+      if (codemode?.length) {
+        const byDate = new Map<string, Set<string>>();
+        for (const file of files) {
+          const ids = byDate.get(file.date) ?? new Set<string>();
+          for (const id of codemodeExecutionIds(parseTraceLines(file.body))) ids.add(id);
+          byDate.set(file.date, ids);
+        }
+        for (const { date, executionId, body } of codemode) {
+          if (
+            !byDate.get(date)?.has(executionId) ||
+            Buffer.byteLength(body) > MAX_CODEMODE_SIDECAR_BYTES
+          )
+            continue;
+          const dir = path.join(tracesDir(this.root, projectId, agentId), date);
+          await this.writeCodemodeSidecar(dir, sessionId, executionId, body, written);
+        }
+      }
       return true;
     } catch (err) {
       await Promise.all(written.map((file) => fs.rm(file, { force: true }).catch(() => {})));
       if ((err as NodeJS.ErrnoException).code === "EEXIST") return false;
       throw err;
     }
+  }
+
+  private async writeCodemodeSidecar(
+    dateDir: string,
+    sessionId: string,
+    id: string,
+    body: string,
+    written: string[],
+  ): Promise<void> {
+    const dir = codemodeTraceDirectory(dateDir, sessionId);
+    const file = path.join(dir, `${id}.jsonl`);
+    if (written.includes(file)) return;
+    await fs.mkdir(dir, { mode: 0o700 }).catch(async (error: NodeJS.ErrnoException) => {
+      if (error.code !== "EEXIST" || !(await fs.lstat(dir)).isDirectory()) throw error;
+    });
+    await fs.writeFile(file, body, { encoding: "utf8", flag: "wx", mode: 0o600 });
+    written.push(file);
   }
 
   /**

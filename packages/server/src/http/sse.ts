@@ -68,6 +68,7 @@ export interface SseRevocation {
 }
 
 export interface SseEndpointOptions {
+  onSubscribe?: () => () => void;
   /** Initial server events to send privately after the subscription is established (in order): pending-approval replay / user channel hello. */
   initialEvents?: ServerEvent[];
   /** Omitted only where there is no authenticated session to revoke. */
@@ -213,6 +214,7 @@ export function sseEndpoint(
     // behind would name a stream nobody can close again.
     const release = revocation?.streams.add(revocation.userId, finish) ?? (() => {});
     let unsubscribe: (() => void) | null = null;
+    let releaseSubscription: (() => void) | undefined;
     let heartbeat: ReturnType<typeof setInterval> | null = null;
     try {
       // Write serialization: SSE events must be written fully and in order. A write to a peer
@@ -240,6 +242,7 @@ export function sseEndpoint(
       };
 
       unsubscribe = channel.subscribe(listener);
+      releaseSubscription = opts.onSubscribe?.();
       // Subscribe first (to avoid dropping events in a race with broadcasts), then replay
       // synchronously — event order: buffered replay (or resync_required) -> initial events
       // (task_state snapshot / pending approvals / hello) -> ping -> live stream.
@@ -294,6 +297,7 @@ export function sseEndpoint(
     } finally {
       if (heartbeat !== null) clearInterval(heartbeat);
       unsubscribe?.();
+      releaseSubscription?.();
       release();
     }
   });
@@ -317,6 +321,7 @@ function channelAnswered(
   const revocation = opts.revocation;
   let closed = false;
   let unsubscribe: (() => void) | null = null;
+  let releaseSubscription: (() => void) | undefined;
   let heartbeat: ReturnType<typeof setInterval> | null = null;
   let finish: () => void = () => {};
   const done = new Promise<void>((resolve) => {
@@ -325,6 +330,7 @@ function channelAnswered(
       closed = true;
       if (heartbeat !== null) clearInterval(heartbeat);
       unsubscribe?.();
+      releaseSubscription?.();
       resolve();
     };
   });
@@ -351,6 +357,7 @@ function channelAnswered(
     };
 
     unsubscribe = channel.subscribe(listener);
+    releaseSubscription = opts.onSubscribe?.();
     // Subscribe first (to avoid dropping events in a race with broadcasts), then replay
     // synchronously — event order as above: the answer has begun, so nothing is dropped.
     if (lastEventId !== undefined) {

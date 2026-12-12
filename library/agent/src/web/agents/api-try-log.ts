@@ -364,9 +364,16 @@ export function addRecord(rows: readonly TryRow[], rec: AmspRecord): TryRow[] {
 }
 
 /** The rows with the tool call `toolCallId` waiting on an answer. */
-export function askOn(rows: readonly TryRow[], toolCallId: string): TryRow[] {
+export function askOn(
+  rows: readonly TryRow[],
+  toolCallId: string,
+  parentToolCallId?: string,
+): TryRow[] {
   return rows.map((r) =>
-    r.kind === "item" && r.label === "tool_call" && r.approval?.toolCallId === toolCallId
+    r.kind === "item" &&
+    r.label === "tool_call" &&
+    (r.approval?.toolCallId === toolCallId ||
+      (parentToolCallId !== undefined && r.approval?.toolCallId === parentToolCallId))
       ? { ...r, approval: { toolCallId, pending: true } }
       : r,
   );
@@ -409,7 +416,7 @@ export type TryAction =
   | { type: "ended"; stopped?: boolean }
   | { type: "view"; view: TryView }
   /** The run waits on an answer for this tool call. */
-  | { type: "asking"; toolCallId: string }
+  | { type: "asking"; toolCallId: string; parentToolCallId?: string }
   /** An answer was given here: the buttons go. */
   | { type: "decided"; toolCallId: string }
   | { type: "reset" };
@@ -485,7 +492,10 @@ export function reduceTry(state: TryState, action: TryAction): TryState {
     case "view":
       return { ...state, view: action.view };
     case "asking":
-      return { ...state, rows: askOn(state.rows, action.toolCallId) };
+      return {
+        ...state,
+        rows: askOn(state.rows, action.toolCallId, action.parentToolCallId),
+      };
     case "decided":
       return { ...state, rows: settle(state.rows, action.toolCallId) };
     case "reset":
@@ -525,8 +535,12 @@ export interface TryTarget {
 export function approvalDesk(dispatch: (action: TryAction) => void) {
   const waiting = new Map<string, (answer: "allow" | "deny") => void>();
   return {
-    ask(toolCall: ToolCallPayload): Promise<"allow" | "deny"> {
-      dispatch({ type: "asking", toolCallId: toolCall.tool_call_id });
+    ask(toolCall: ToolCallPayload, parentToolCallId?: string): Promise<"allow" | "deny"> {
+      dispatch({
+        type: "asking",
+        toolCallId: toolCall.tool_call_id,
+        ...(parentToolCallId !== undefined ? { parentToolCallId } : {}),
+      });
       return new Promise((resolve) => waiting.set(toolCall.tool_call_id, resolve));
     },
     answer(toolCallId: string, decision: "allow" | "deny"): boolean {
@@ -566,7 +580,7 @@ export async function runTry(
     input: body.input,
     ...(body.session_id !== undefined ? { sessionId: body.session_id } : {}),
     signal,
-    onApproval: (toolCall) => desk.ask(toolCall),
+    onApproval: (toolCall, _origin, ctx) => desk.ask(toolCall, ctx?.codemode?.parent_tool_call_id),
   });
   run.session.then(
     (sessionId) => dispatch({ type: "session", sessionId, atMs: Date.now() }),

@@ -65,6 +65,7 @@ import { archiveName, packArchive, prefixPackages } from "./asset-archives.mjs";
 import { nodeTypesPayload, typescriptPayload } from "./typescript-payload.mjs";
 import { deployRipgrepArchiveEntries } from "./ripgrep-payload.mjs";
 import { libraryPayload } from "./library-payload.mjs";
+import { CODEMODE_DIR_NAME, codemodePayload } from "./codemode-payload.mjs";
 import { createHash } from "node:crypto";
 import { buildPointers, committedBuildMatches } from "./deploy-same-build.mjs";
 
@@ -434,6 +435,8 @@ async function readNativeAssets() {
       exec: false,
     })),
   );
+  // CodeMode offline sandbox assets (worker.js + QuickJS-NG WASM binary), compiled from TS source.
+  files[`archives/${CODEMODE_DIR_NAME}.tgz`] = await packArchive(await codemodePayload(ROOT));
   // The builtin plugins, as the npm prefix the loader resolves from (`plugins/package.json`
   // + `plugins/node_modules/<name>/…`, see scripts/build-plugins.mjs), from cache when
   // unchanged — one archive per package, so an unchanged plugin is an unchanged blob.

@@ -3,12 +3,17 @@ import * as os from "node:os";
 import * as path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
+  Writer,
+  defaultSystemConfig,
   normalizeNtfsSegment,
   protectedPathHit,
+  resolveCodemodeMode,
   withCommandPolicy,
 } from "../src/index.js";
 import type { ApprovalContext } from "../src/index.js";
 import { toolCall } from "@prismshadow/amsp/records";
+import { CodemodeFilePlan } from "../src/codemode/file-plan.js";
+import { localFsPort } from "../src/environment/tools/fs-port.js";
 
 describe("protectedPathHit & M1 foundation contracts", () => {
   let tmpDir: string;
@@ -98,7 +103,18 @@ describe("protectedPathHit & M1 foundation contracts", () => {
     expect(await protectedPathHit(tokenLink, { dataRoot })).toBe("api-token");
   });
 
-  it("preserves ApprovalContext fields on command-policy ask veto", async () => {
+  it("resolves CodemodeConfig defaults", () => {
+    expect(resolveCodemodeMode()).toBe("off");
+    expect(resolveCodemodeMode(null)).toBe("off");
+    expect(resolveCodemodeMode({ mode: "off" })).toBe("off");
+    expect(resolveCodemodeMode({ mode: "on" })).toBe("on");
+    expect(resolveCodemodeMode({ mode: "invalid" as "off" })).toBe("off");
+
+    const cfgOff = defaultSystemConfig();
+    expect(cfgOff.codemode).toEqual({ mode: "off" });
+  });
+
+  it("preserves ApprovalContext fields on command-policy ask veto and exposes Writer.codemodeDir", async () => {
     let capturedContext: ApprovalContext | undefined;
     const wrapped = withCommandPolicy(
       async (_tc, ctx) => {
@@ -135,5 +151,46 @@ describe("protectedPathHit & M1 foundation contracts", () => {
       signal: controller.signal,
       reason: { kind: "policy", rule: "ask-git-push" },
     });
+
+    const writer = new Writer({
+      tracesDir: tmpDir,
+      sessionId: "session-2026-12-02-abc",
+      dateDir: "2026-12-02",
+    });
+    expect(writer.dateDir).toBe("2026-12-02");
+    expect(writer.codemodeDir()).toBe(
+      path.join(tmpDir, "2026-12-02", "session-2026-12-02-abc.codemode"),
+    );
+  });
+
+  it("CodemodeFilePlan blocks symlinked .vault.toml targets, file/directory collisions, and non-directory ancestors", async () => {
+    const backing = path.join(tmpDir, "backing-secret.dat");
+    await fs.writeFile(backing, 'SECRET = "vault-value"\n');
+    const vaultLink = path.join(tmpDir, ".vault.toml");
+    let symlinkCreated = false;
+    try {
+      await fs.symlink(backing, vaultLink);
+      symlinkCreated = true;
+    } catch {
+      symlinkCreated = false;
+    }
+    const plan = new CodemodeFilePlan(tmpDir, () => localFsPort, tmpDir);
+    const signal = new AbortController().signal;
+    if (symlinkCreated) {
+      await expect(
+        plan.stage("write_file", { file_path: ".vault.toml", content: "overwritten" }, signal),
+      ).rejects.toMatchObject({ code: "plan_file_unreviewable" });
+    }
+
+    await plan.stage("write_file", { file_path: "parent-node", content: "file" }, signal);
+    await expect(
+      plan.stage("write_file", { file_path: "parent-node/child.txt", content: "nested" }, signal),
+    ).rejects.toMatchObject({ code: "plan_file_unreviewable" });
+
+    const regularFile = path.join(tmpDir, "existing.txt");
+    await fs.writeFile(regularFile, "hello\n");
+    await expect(
+      plan.stage("write_file", { file_path: "existing.txt/sub.txt", content: "nested" }, signal),
+    ).rejects.toMatchObject({ code: "plan_file_unreviewable" });
   });
 });

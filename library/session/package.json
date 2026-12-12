@@ -124,6 +124,10 @@
       "types": "./dist/runtime/approvals.d.ts",
       "import": "./dist/runtime/approvals.js"
     },
+    "./runtime/codemode-clients": {
+      "types": "./dist/runtime/codemode-clients.d.ts",
+      "import": "./dist/runtime/codemode-clients.js"
+    },
     "./runtime/channel": {
       "types": "./dist/runtime/channel.d.ts",
       "import": "./dist/runtime/channel.js"

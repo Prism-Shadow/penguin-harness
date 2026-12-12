@@ -38,6 +38,7 @@
  * the line.
  */
 import { cutText } from "@prismshadow/penguin-server/cli";
+import { CODEMODE_FILE_PLAN_NAME } from "@prismshadow/penguin-core/codemode";
 
 /** Max length of the single-line preview for a payload (chars / prompt / description); truncated with an ellipsis beyond this, after which the preview stops growing. */
 const MAX_PAYLOAD_PREVIEW = 120;
@@ -323,7 +324,7 @@ export function renderPartialToolCall(
  * arguments (arguments are complete by approval time).
  */
 export function renderFileToolApprovalPayload(name: string, argsJson: string): string | null {
-  if (!FILE_TOOL_NAMES.has(name)) return null;
+  if (!FILE_TOOL_NAMES.has(name) && name !== CODEMODE_FILE_PLAN_NAME) return null;
   let parsed: unknown;
   try {
     parsed = JSON.parse(argsJson);
@@ -331,6 +332,7 @@ export function renderFileToolApprovalPayload(name: string, argsJson: string): s
     return null;
   }
   if (parsed === null || typeof parsed !== "object") return null;
+  if (name === CODEMODE_FILE_PLAN_NAME) return JSON.stringify(parsed, null, 2);
   const args = parsed as Record<string, unknown>;
   const lines: string[] = [];
   const pushField = (label: string, value: unknown): void => {

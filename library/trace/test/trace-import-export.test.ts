@@ -6,6 +6,7 @@
  * install is rejected with 409 trace_session_exists — the imported file becomes a listed
  * Session of the receiving Agent, and is browsable through the existing tree/detail
  * endpoints. Import is owner-only, mirroring the Agent snapshot import.
+ * - Importing a main JSONL with an interrupted CodeMode run replays its begin and decision.
  */
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { AmspRecord, SessionMetaPayload } from "@prismshadow/penguin-core";
@@ -133,7 +134,27 @@ describe("trace-import-export", () => {
   });
 
   it("import: stores the file as index 1 and it becomes browsable through the existing endpoints", async () => {
-    const content = toContent(sampleTrace(SID)).trimEnd(); // uploaded without a trailing newline
+    const records = sampleTrace(SID);
+    const executionId = "cm_0000000000000001";
+    records.splice(
+      3,
+      0,
+      rec("2026-07-06T02:00:02.100Z", "event_msg", {
+        type: "codemode_begin",
+        execution_id: executionId,
+        entrypoint: "tool",
+        parent_tool_call_id: "parent",
+      }),
+      rec("2026-07-06T02:00:02.200Z", "event_msg", {
+        type: "approval_decision",
+        execution_id: executionId,
+        parent_tool_call_id: "parent",
+        tool_call_id: `${executionId}_plan`,
+        tool_name: "codemode_file_plan",
+        decision: "allow",
+      }),
+    );
+    const content = toContent(records).trimEnd(); // uploaded without a trailing newline
     const res = await post(`${base()}/import`, { dataBase64: b64(content) });
     expect(res.status).toBe(200);
     const body = (await res.json()) as TraceImportResponse;
@@ -146,8 +167,11 @@ describe("trace-import-export", () => {
     expect(tree.dates[0]!.sessions[0]!.files.map((f) => f.index)).toEqual([1]);
     // Events are readable via the existing detail endpoint.
     const events = (await (await get(`${base()}/${SID}/1`)).json()) as TraceEventsResponse;
-    expect(events.total).toBe(4);
+    expect(events.total).toBe(6);
     expect((events.events[1]!.payload as { text: string }).text).toBe("imported input");
+    expect(events.events.slice(3, 5).map(({ payload }) => payload)).toEqual(
+      records.slice(3, 5).map(({ payload }) => payload),
+    );
     // Round-trip: the stored content is normalized to exactly one trailing newline.
     expect(await (await get(`${base()}/${SID}/1/download`)).text()).toBe(content + "\n");
   });

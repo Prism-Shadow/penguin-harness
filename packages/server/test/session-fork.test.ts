@@ -11,6 +11,8 @@
  * - A user message, an intermediate assistant segment and a hidden compaction summary are not
  *   fork points; a running source is a 409 task_in_progress.
  * - A missing scratchpad forks as empty, and deleting the fork leaves the source intact.
+ * - A fork copies only CodeMode sidecars referenced by its retained history. Deleting the source
+ *   removes its own sidecars and leaves the fork's copy readable.
  * - Deleting a fork takes the subagent Sessions it spawned; the ones its copied history names
  *   are its source's, and stay.
  * - Completed earlier shards are cloned and the selected one cut, with stable positions on a
@@ -58,6 +60,7 @@ import {
   transcribeToolCallOutput,
 } from "@prismshadow/amsp/markers";
 import type { AmspRecord, SessionMetaPayload, TokenCounts } from "@prismshadow/penguin-core";
+import { codemodeBegin } from "@prismshadow/amsp/records";
 import type {
   MessagesResponse,
   ProjectCreateResponse,
@@ -281,6 +284,41 @@ describe("session fork", () => {
       ),
     ).toEqual(image);
     expect((await api.get(`/api/sessions/${session.sessionId}`)).status).toBe(200);
+  });
+
+  it("keeps CodeMode sidecars only for the fork's retained history", async () => {
+    await seedSource();
+    const date = "2026-08-14";
+    const traceDir = path.join(tracesDir(t.root, projectId, "default_agent"), date);
+    const history = parseTraceLines(
+      await fs.readFile(path.join(traceDir, `${SID}_001.jsonl`), "utf8"),
+    );
+    const kept = "cm_0000000000000001";
+    const dropped = "cm_0000000000000002";
+    const begin = (id: string, timestamp: string) =>
+      at(timestamp, codemodeBegin({ execution_id: id, entrypoint: "tool" }));
+    history.splice(9, 0, begin(dropped, "2026-08-14T10:01:02.500Z"));
+    history.splice(4, 0, begin(kept, "2026-08-14T10:00:02.500Z"));
+    await writeTraceFile(t.root, projectId, "default_agent", date, SID, 1, history);
+    const original = path.join(traceDir, `${SID}.codemode`);
+    await fs.mkdir(original);
+    for (const id of [kept, dropped]) {
+      await fs.writeFile(
+        path.join(original, `${id}.jsonl`),
+        JSON.stringify({ execution_id: id }) + "\n",
+      );
+    }
+
+    const response = await api.post(`/api/sessions/${SID}/fork`, {
+      position: { fileIndex: 1, ordinal: 5 },
+    });
+    expect(response.status).toBe(201);
+    const { session } = (await response.json()) as SessionForkResponse;
+    const fork = path.join(traceDir, `${session.sessionId}.codemode`);
+    expect(await fs.readdir(fork)).toEqual([`${kept}.jsonl`]);
+    expect((await api.delete(`/api/sessions/${SID}`)).status).toBe(204);
+    await expect(fs.stat(original)).rejects.toMatchObject({ code: "ENOENT" });
+    await expect(fs.readFile(path.join(fork, `${kept}.jsonl`), "utf8")).resolves.toContain(kept);
   });
 
   it("cuts a Trace with Task records after the selected Task's task_end, before the next Task's task_begin", async () => {

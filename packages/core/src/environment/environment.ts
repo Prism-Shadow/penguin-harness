@@ -38,6 +38,7 @@ import type {
   EnvironmentConfig,
   EnvironmentInterface,
   EnvironmentServices,
+  JsonValue,
   SubagentMessageOptions,
   SubagentMessageOutcome,
   SubagentRunner,
@@ -45,17 +46,35 @@ import type {
   SpawnConfiner,
   ToolConfig,
   ToolDefinition,
+  ToolDefinitionConfig,
   ToolDetachResult,
   ToolCallListing,
+  ToolExecutionOutcome,
   ToolExecutionRequest,
   ToolPermission,
   VisionDescriberService,
 } from "../interfaces/index.js";
 import type { BuiltinTool, ToolResult } from "./tools/types.js";
 import { BUILTIN_TOOL_FACTORIES } from "./tools/registry.js";
+import {
+  CODEMODE_TOOL_NAME,
+  type CodemodeToolCatalog,
+  buildCodemodeToolCatalog,
+  isToolVisibleInDirectList,
+} from "../codemode/catalog.js";
+import {
+  buildCodemodeToolDescription,
+  createCodemodeTool,
+  createCodemodeToolDefinition,
+} from "./tools/codemode.js";
 import { SandboxedFsHost, fsWorkerArgv } from "./tools/fs-worker.js";
 import { lazyToolFs, localFsPort } from "./tools/fs-port.js";
 import type { ToolFs } from "./tools/fs-port.js";
+import {
+  CodemodeFilePlan,
+  isCodemodeFileTool,
+  isCodemodePlanningTool,
+} from "../codemode/file-plan.js";
 import { McpToolProvider } from "./mcp/provider.js";
 import { CommandSessionManager } from "./tools/command/index.js";
 import { SubagentSessionManager } from "./tools/subagent/index.js";
@@ -188,6 +207,12 @@ export class Environment implements EnvironmentInterface {
   private readonly truncatedToolOutputArchive: TruncatedToolOutputArchive | null;
   /** Assembled built-in tools of the running context: tool name -> BuiltinTool. Only tools supported by the registry and present in config. */
   private tools!: Map<string, BuiltinTool>;
+  /** Frozen CodeMode tool catalog snapshot for the running context; invalidated on `equip` / `reconfigure`. */
+  private codemodeCatalog: CodemodeToolCatalog | null = null;
+  private readonly lifetime = new AbortController();
+  private sequentialCalls: Promise<unknown> = Promise.resolve();
+  /** Cached frozen `ToolDefinition[]` returned by `listTools()` for the current context once MCP discovery settles. */
+  private frozenListedTools: ToolDefinition[] | null = null;
   /** MCP Server bridge of the running context (null when its config lists no servers): lazily connects and exposes `mcp__<server>__<tool>` entries. */
   private mcp!: McpToolProvider | null;
   /** Long-running command session registry: constructed within this Environment and shared between exec_command / input_command. */
@@ -263,6 +288,8 @@ export class Environment implements EnvironmentInterface {
    */
   private equip(toolConfig: ToolConfig): void {
     this.toolConfig = toolConfig;
+    this.codemodeCatalog = null;
+    this.frozenListedTools = null;
     this.tools = new Map();
     for (const def of toolConfig.customTools) {
       const factory = BUILTIN_TOOL_FACTORIES[def.name];
@@ -319,6 +346,10 @@ export class Environment implements EnvironmentInterface {
     return unchanged ? localFsPort : this.fsHost.portFor(confined);
   }
 
+  createCodemodeFilePlan(dataRoot?: string): CodemodeFilePlan {
+    return new CodemodeFilePlan(this.workspaceDir, () => this.fileSystem(), dataRoot);
+  }
+
   /**
    * Re-equips the Environment for a new model context (the composition layer calls it when a
    * compaction opens one): the toolset — builtin entries and MCP Servers — and the vault are
@@ -344,19 +375,41 @@ export class Environment implements EnvironmentInterface {
     vault: Record<string, string>;
     visionDescriber?: VisionDescriberService | null;
   }): void {
-    const servers = config.toolConfig.mcpServers;
-    if (this.mcp && servers.length > 0) {
-      this.mcp.reconfigure(servers, config.vault);
-    } else {
-      this.mcp?.closeQuietly();
-      this.mcp = this.newMcpProvider(servers, config.vault);
+    const prevToolConfig = this.toolConfig;
+    const prevTools = this.tools;
+    const prevCatalog = this.codemodeCatalog;
+    const prevListedTools = this.frozenListedTools;
+    const prevVisionDescriber = this.services.visionDescriber;
+    const hadVisionDescriber = Object.prototype.hasOwnProperty.call(
+      this.services,
+      "visionDescriber",
+    );
+    try {
+      const servers = config.toolConfig.mcpServers;
+      if (this.mcp && servers.length > 0) {
+        this.mcp.reconfigure(servers, config.vault);
+      } else {
+        this.mcp?.closeQuietly();
+        this.mcp = this.newMcpProvider(servers, config.vault);
+      }
+      if (config.visionDescriber !== undefined) {
+        if (config.visionDescriber === null) delete this.services.visionDescriber;
+        else this.services.visionDescriber = config.visionDescriber;
+      }
+      this.equip(config.toolConfig);
+      this.commandSessions.setVault(config.vault);
+    } catch (err) {
+      this.toolConfig = prevToolConfig;
+      this.tools = prevTools;
+      this.codemodeCatalog = prevCatalog;
+      this.frozenListedTools = prevListedTools;
+      if (hadVisionDescriber && prevVisionDescriber !== undefined) {
+        this.services.visionDescriber = prevVisionDescriber;
+      } else {
+        delete this.services.visionDescriber;
+      }
+      throw err;
     }
-    if (config.visionDescriber !== undefined) {
-      if (config.visionDescriber === null) delete this.services.visionDescriber;
-      else this.services.visionDescriber = config.visionDescriber;
-    }
-    this.equip(config.toolConfig);
-    this.commandSessions.setVault(config.vault);
   }
 
   /** Configured MCP servers the next listTools() will contact — those without a live connection (never connected, failed, or changed by `reconfigure`); empty once every configured server is connected. Concrete-class surface for the composition layer's connect events. */
@@ -366,6 +419,7 @@ export class Environment implements EnvironmentInterface {
 
   /** Releases runtime resources held by Environment: finalizes all managed background sessions (command and subagent), closes MCP clients (stdio server processes included) and stops the file tools' sandboxed helper. Idempotent. */
   dispose(): Promise<void> {
+    this.lifetime.abort();
     // Suppress completion reports first: dispose kills the remaining background sessions, and
     // their exits must not masquerade as task completions after the Session has ended.
     this.bgDisposed = true;
@@ -376,6 +430,16 @@ export class Environment implements EnvironmentInterface {
     this.mcp?.closeQuietly();
     this.fsHost.dispose();
     return settled;
+  }
+
+  get disposalSignal(): AbortSignal {
+    return this.lifetime.signal;
+  }
+
+  serializeTool<T>(run: () => Promise<T>): Promise<T> {
+    const result = this.sequentialCalls.then(run, run);
+    this.sequentialCalls = result;
+    return result;
   }
 
   // Background completion reports: a single listener (the owning Session), with events fired
@@ -669,15 +733,113 @@ export class Environment implements EnvironmentInterface {
    * (unreachable servers are skipped with a stderr warning; see environment/mcp/).
    */
   async listTools(): Promise<ToolDefinition[]> {
+    if (this.frozenListedTools && (!this.mcp || this.mcp.pendingServerNames().length === 0)) {
+      return this.frozenListedTools;
+    }
+    const mcpListed = this.mcp ? await this.mcp.listTools() : [];
+    const mcpDefs = this.mcp?.listToolDefinitions?.() ?? [];
+    const codemodeEnabled = this.tools.has(CODEMODE_TOOL_NAME);
+    if (codemodeEnabled) {
+      this.codemodeCatalog = this.buildCurrentCodemodeCatalog(mcpDefs);
+    }
     const builtin = this.toolConfig.customTools
-      .filter((tool) => this.tools.has(tool.name))
-      .map((tool) => ({
-        name: tool.name,
-        description: tool.description,
-        ...(tool.parameters !== undefined ? { parameters: tool.parameters } : {}),
-      }));
-    if (!this.mcp) return builtin;
-    return [...builtin, ...(await this.mcp.listTools())];
+      .filter(
+        (tool) =>
+          this.tools.has(tool.name) && (!codemodeEnabled || isToolVisibleInDirectList(tool)),
+      )
+      .map((tool) => {
+        const description =
+          tool.name === CODEMODE_TOOL_NAME && this.codemodeCatalog
+            ? buildCodemodeToolDescription(this.codemodeCatalog)
+            : tool.description;
+        return {
+          name: tool.name,
+          description,
+          ...(tool.parameters !== undefined ? { parameters: tool.parameters } : {}),
+        };
+      });
+    const mcpVisible =
+      codemodeEnabled && mcpDefs.length > 0
+        ? mcpDefs
+            .filter((def) => isToolVisibleInDirectList(def))
+            .map((def) => ({
+              name: def.name,
+              description: def.description,
+              ...(def.parameters !== undefined ? { parameters: def.parameters } : {}),
+            }))
+        : mcpListed;
+    const result = [...builtin, ...mcpVisible];
+    if (!this.mcp || this.mcp.pendingServerNames().length === 0) {
+      this.frozenListedTools = result;
+    }
+    return result;
+  }
+
+  /**
+   * Builds and freezes the CodeMode tool catalog from the current assembled tools and
+   * connected MCP tools.
+   */
+  private buildCurrentCodemodeCatalog(
+    mcpDefs: readonly ToolDefinitionConfig[] = this.mcp?.listToolDefinitions?.() ?? [],
+  ): CodemodeToolCatalog {
+    const assembledDefs: ToolDefinitionConfig[] = [];
+    for (const def of this.toolConfig.customTools) {
+      const assembled = this.tools.get(def.name);
+      if (assembled) {
+        assembledDefs.push(assembled.definition);
+      }
+    }
+    const names = this.toolConfig.codemodeToolNames;
+    return buildCodemodeToolCatalog(
+      [...assembledDefs, ...mcpDefs]
+        .filter((tool) => isCodemodePlanningTool(tool.name) && (names?.includes(tool.name) ?? true))
+        .map((tool) =>
+          isCodemodeFileTool(tool.name)
+            ? {
+                ...tool,
+                description: `Stage a file change for review. ${tool.name === "edit_file" ? "Replace matching text." : "Create or overwrite a text file."}`,
+                outputSchema: {
+                  type: "object",
+                  properties: { planned: { const: true } },
+                  required: ["planned"],
+                },
+              }
+            : tool,
+        ),
+    );
+  }
+
+  /**
+   * Returns the frozen CodeMode tool catalog for the current context (building it synchronously
+   * from currently connected tools if `listTools()` has not yet been called).
+   */
+  listCodemodeCatalog(): CodemodeToolCatalog {
+    if (this.codemodeCatalog === null) {
+      this.codemodeCatalog = this.buildCurrentCodemodeCatalog();
+    }
+    return this.codemodeCatalog;
+  }
+
+  /**
+   * Connects any pending MCP servers (via `listTools()`) and returns the frozen
+   * static CodeMode tool catalog for the current context.
+   */
+  async ensureCodemodeCatalog(): Promise<CodemodeToolCatalog> {
+    if (this.codemodeCatalog === null || (this.mcp && this.mcp.pendingServerNames().length > 0)) {
+      await this.listTools();
+    }
+    return this.listCodemodeCatalog();
+  }
+
+  /**
+   * Looks up the full `ToolDefinitionConfig` (including `outputSchema`, `sequential`,
+   * `codemodeVisibility`, `codemodeExcluded`, `guidance`) for an assembled built-in or MCP tool.
+   */
+  getToolConfig(name: string): ToolDefinitionConfig | undefined {
+    const builtin = this.tools.get(name);
+    if (builtin) return builtin.definition;
+    const mcpDefs = this.mcp?.listToolDefinitions?.() ?? [];
+    return mcpDefs.find((d) => d.name === name);
   }
 
   /** Per-server MCP connect outcomes, populated by the first listTools(); empty before it or without MCP. Feeds the mcp_connect_end event. */
@@ -690,9 +852,11 @@ export class Environment implements EnvironmentInterface {
     this.mcp?.cancelConnect();
   }
 
-  /** Looks up a tool's permission level (for the frontend's permission-mode decisions); returns undefined for an unknown tool. MCP tools answer from their entry's `permission` after discovery, or from their own `readOnlyHint` annotation when the entry sets none. */
+  /** Looks up a tool's permission level (for the frontend's permission-mode decisions); returns undefined for an unknown tool. Checks assembled tool definitions first (covering dynamically synthesized tools such as `codemode`), then customTools and MCP tools. */
   toolPermission(name: string): ToolPermission | undefined {
+    if (name === CODEMODE_TOOL_NAME && this.services.codemodeExecutor) return "r";
     return (
+      this.tools.get(name)?.definition.permission ??
       this.toolConfig.customTools.find((t) => t.name === name)?.permission ??
       this.mcp?.toolPermission(name)
     );
@@ -710,7 +874,9 @@ export class Environment implements EnvironmentInterface {
    * it's finalized as failed, with the timeout reason written into the output.
    * Docs: /docs/tools § "Execution contract".
    */
-  async *executeTool(request: ToolExecutionRequest): AsyncGenerator<AmspRecord> {
+  async *executeTool(
+    request: ToolExecutionRequest,
+  ): AsyncGenerator<AmspRecord, ToolExecutionOutcome, void> {
     const payload = request.toolCall.payload;
     // tool_call_id is passed through unchanged, so context_engine and the LLM can associate the
     // request with its result.
@@ -723,10 +889,20 @@ export class Environment implements EnvironmentInterface {
 
     // Builtin lookup first; an MCP-prefixed name resolves through the provider (which
     // connects on demand — resolution failures fall through to the unknown-tool reply).
-    const tool = this.tools.get(name) ?? (await this.mcp?.resolveTool(name));
+    const tool =
+      this.tools.get(name) ??
+      (name === CODEMODE_TOOL_NAME && this.services.codemodeExecutor
+        ? createCodemodeTool(createCodemodeToolDefinition([]), this.services)
+        : await this.mcp?.resolveTool(name));
     if (!tool) {
-      yield* emitFailure(toolCallId, `Unknown tool: ${name}`);
-      return;
+      const message = `Unknown tool: ${name}`;
+      yield* emitFailure(toolCallId, message);
+      return {
+        result: {
+          status: "fatal",
+          error: { code: "unknown_tool", message },
+        },
+      };
     }
 
     // Parse the tool's argument JSON; a parse failure collapses into an explanatory output
@@ -735,8 +911,14 @@ export class Environment implements EnvironmentInterface {
     try {
       parsed = JSON.parse(payload.arguments);
     } catch (err) {
-      yield* emitFailure(toolCallId, describeArgumentsError(name, payload.arguments, err));
-      return;
+      const message = describeArgumentsError(name, payload.arguments, err);
+      yield* emitFailure(toolCallId, message);
+      return {
+        result: {
+          status: "fatal",
+          error: { code: "invalid_arguments_json", message },
+        },
+      };
     }
 
     const args =
@@ -796,6 +978,7 @@ export class Environment implements EnvironmentInterface {
     let selfReported: ToolStatus | undefined; // Tool's self-reported status (return value takes priority over the full message)
     let selfNote: string | null = null; // Tool's self-reported end marker (e.g. exit code), appended outside truncation
     let selfImages: string[] | undefined; // Tool's self-reported images (data URL), carried via a single streamed delta and the full message
+    let toolResult: ToolResult | undefined; // Tool's structured/error return value for dual projection
     let thrown: unknown = null;
     // Created lazily on the first delta that takes the total past the budget when this
     // Environment has a Session scratchpad. It captures the tool's complete text before the
@@ -820,15 +1003,23 @@ export class Environment implements EnvironmentInterface {
       // Pass through the parent's approve callback (run_subagent uses it so the child Session
       // inherits the parent's approval mode; other tools ignore it).
       ...(request.approve ? { approve: request.approve } : {}),
+      ...(request.approveCodemodeTool ? { approveCodemodeTool: request.approveCodemodeTool } : {}),
+      ...(request.projection !== undefined ? { projection: request.projection } : {}),
+      ...(request.codemodeContext !== undefined
+        ? { codemodeContext: request.codemodeContext }
+        : {}),
     });
     try {
       for (;;) {
         const res = await gen.next();
         if (res.done) {
           const result: ToolResult | void = res.value;
-          if (result?.status) selfReported = result.status;
-          if (result?.note) selfNote = result.note;
-          if (result?.images && result.images.length > 0) selfImages = result.images;
+          if (result) {
+            toolResult = result;
+            if (result.status) selfReported = result.status;
+            if (result.note) selfNote = result.note;
+            if (result.images && result.images.length > 0) selfImages = result.images;
+          }
           break;
         }
         const out = res.value;
@@ -842,6 +1033,15 @@ export class Environment implements EnvironmentInterface {
           status?: string;
           output?: string;
         };
+        if (
+          p.type === "codemode_begin" ||
+          p.type === "codemode_end" ||
+          p.type === "approval_decision" ||
+          p.type === "hook"
+        ) {
+          yield out;
+          continue;
+        }
         if (p.type === "partial_tool_call_output") {
           // Only takes delta content; start/stop are ignored (framing is uniformly handled by Environment).
           if (p.event_type !== "delta" || !p.output) continue;
@@ -1057,6 +1257,41 @@ export class Environment implements EnvironmentInterface {
       status,
       ...(images ? { images } : {}),
     });
+
+    let structured: JsonValue | undefined = toolResult?.structured;
+    let outcomeError: { code: string; message: string } | undefined = toolResult?.error;
+    if (aborted) {
+      outcomeError = { code: "tool_aborted", message: TOOL_ABORTED_NOTE };
+    } else if (timedOut) {
+      outcomeError = {
+        code: "tool_timeout",
+        message: `Tool "${name}" timed out after ${timeoutMs}ms.`,
+      };
+    } else if (thrown != null) {
+      outcomeError = {
+        code: "tool_execution_error",
+        message: thrown instanceof Error ? thrown.message : String(thrown),
+      };
+    } else if (status === "fatal" && !outcomeError) {
+      outcomeError = {
+        code: "tool_failed",
+        message: fullOutput,
+      };
+    }
+    if (request.projection === "codemode" && structured === undefined && status === "completed") {
+      structured = fullOutput;
+    }
+
+    return {
+      result: {
+        status,
+        ...(selfNote !== null ? { note: selfNote } : {}),
+        ...(images !== undefined ? { images } : {}),
+        ...(structured !== undefined ? { structured } : {}),
+        ...(outcomeError !== undefined ? { error: outcomeError } : {}),
+      },
+      ...(structured !== undefined ? { structured } : {}),
+    };
   }
 }
 

@@ -14,9 +14,17 @@
 import fs from "node:fs/promises";
 import path from "node:path";
 import { unzipSync } from "fflate";
-import { parseTraceFileName } from "@prismshadow/penguin-core";
+import {
+  CODEMODE_EXECUTION_FILE,
+  CODEMODE_SESSION_DIR,
+  codemodeExecutionIds,
+  parseTraceFileName,
+  parseTraceLines,
+  readCodemodeSidecar,
+} from "@prismshadow/penguin-core";
 import type { ParsedTraceFileName } from "@prismshadow/penguin-core";
 import { HttpError, badRequest } from "@prismshadow/penguin-library-http";
+import type { ImportedSession } from "@prismshadow/penguin-library-trace/trace";
 import { isWorkbenchId } from "./agent-vocab.js";
 import { assertSafeEntryPath } from "@prismshadow/penguin-library-http/skill-import-limits";
 import {
@@ -106,13 +114,15 @@ export async function unpackAgentZip(
         const rel = name.slice(slash + 1);
         if (rel === "" || rel.endsWith("/")) return false;
         names.push(rel);
-        const [part, date, file] = rel.split("/");
+        const [part, date, file, sidecar, ...rest] = rel.split("/");
         if (part === "agent_state") return keep(rel);
         if (isAppDataEntry(rel)) return keep(rel);
+        if (part !== "traces" || !DATE_DIR.test(date ?? "")) return false;
+        if (sidecar === undefined) return parsePackageTraceFile(file ?? "") !== null;
         return (
-          part === "traces" &&
-          DATE_DIR.test(date ?? "") &&
-          parsePackageTraceFile(file ?? "") !== null
+          rest.length === 0 &&
+          CODEMODE_SESSION_DIR.test(file ?? "") &&
+          CODEMODE_EXECUTION_FILE.test(sidecar)
         );
       },
     });
@@ -135,20 +145,31 @@ export async function unpackAgentZip(
  * files named as the Trace Writer names them, in date folders that are real folders, are read: a
  * snapshot package's tar may carry anything there, links included.
  */
-export async function readPackageTraces(
-  dir: string,
-): Promise<{ sessionId: string; files: { date: string; index: number; body: string }[] }[]> {
-  const sessions = new Map<string, { date: string; index: number; body: string }[]>();
+export async function readPackageTraces(dir: string): Promise<ImportedSession[]> {
+  const sessions = new Map<
+    string,
+    {
+      files: ImportedSession["files"][number][];
+      codemode: NonNullable<ImportedSession["codemode"]>[number][];
+    }
+  >();
   const dates = await fs.readdir(dir, { withFileTypes: true }).catch(() => []);
   for (const date of dates.filter((d) => d.isDirectory() && DATE_DIR.test(d.name))) {
-    for (const entry of await fs.readdir(path.join(dir, date.name), { withFileTypes: true })) {
+    const dateDir = path.join(dir, date.name);
+    for (const entry of await fs.readdir(dateDir, { withFileTypes: true })) {
       const parsed = parsePackageTraceFile(entry.name);
       if (!entry.isFile() || parsed === null) continue;
-      const files = sessions.get(parsed.sessionId) ?? [];
-      const body = await fs.readFile(path.join(dir, date.name, entry.name), "utf8");
-      files.push({ date: date.name, index: parsed.index, body });
-      sessions.set(parsed.sessionId, files);
+      const sessionId = parsed.sessionId;
+      const session = sessions.get(sessionId) ?? { files: [], codemode: [] };
+      const body = await fs.readFile(path.join(dateDir, entry.name), "utf8");
+      session.files.push({ date: date.name, index: parsed.index, body });
+      for (const executionId of codemodeExecutionIds(parseTraceLines(body))) {
+        const sidecar = await readCodemodeSidecar(dateDir, sessionId, executionId);
+        if (sidecar !== undefined)
+          session.codemode.push({ date: date.name, executionId, body: sidecar });
+      }
+      sessions.set(sessionId, session);
     }
   }
-  return [...sessions].map(([sessionId, files]) => ({ sessionId, files }));
+  return [...sessions].map(([sessionId, session]) => ({ sessionId, ...session }));
 }

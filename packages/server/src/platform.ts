@@ -135,6 +135,7 @@ import { ProjectsRoutes } from "@prismshadow/penguin-library-workspace/dirs-rout
 import { SandboxModule } from "@prismshadow/penguin-library-sandbox/module";
 import { SandboxSettings } from "./sandbox/settings-store.js";
 import { SandboxSettingsStatus } from "./sandbox/settings-status.js";
+import { CodemodePoolModule } from "./codemode/pool-module.js";
 import { SchedulerRoutes } from "./http/routes/schedules.js";
 import { Machines, MachinesModule } from "./machines/service.js";
 import {
@@ -741,6 +742,7 @@ export class PluginModulesModule {}
     DocsModule,
     SandboxModule,
     SandboxSettingsModule,
+    CodemodePoolModule,
     TerminalModule,
     MachinesModule,
     TerminalRelay,

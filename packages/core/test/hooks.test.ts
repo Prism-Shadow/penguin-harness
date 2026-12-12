@@ -349,9 +349,17 @@ describe("script pre-tool-use hooks", () => {
     });
   });
 
-  it("parsePreToolUseResult drops unknown decisions", () => {
+  it("parsePreToolUseResult is fail-closed on non-objects and unknown decisions", () => {
+    expect(parsePreToolUseResult(undefined)).toBeUndefined();
+    expect(parsePreToolUseResult({ reason: "r" })).toEqual({ reason: "r" });
     expect(parsePreToolUseResult({ decision: "continue", reason: "r" })).toEqual({ reason: "r" });
     expect(parsePreToolUseResult("nope")).toBeUndefined();
+    expect(() => parsePreToolUseResult({ decision: "continue", reason: "r" }, true)).toThrow(
+      /unknown decision/,
+    );
+    expect(() => parsePreToolUseResult("nope", true)).toThrow(/must be a JSON object/);
+    expect(() => parsePreToolUseResult(null, true)).toThrow(/must be a JSON object/);
+    expect(() => parsePreToolUseResult(["allow"], true)).toThrow(/must be a JSON object/);
   });
 });
 
@@ -617,6 +625,31 @@ describe("runPreToolUseHooks", () => {
     expect(events.every((e) => e.hook === "pre_tool_use")).toBe(true);
     expect(events[1]!.reason).toContain("hook failed: boom");
     expect(events[1]!.decision).toBeUndefined();
+  });
+
+  it("is fail-closed: any deny or throwing hook overrides an earlier allow", async () => {
+    const denyAfterAllow: PreToolUseHook[] = [
+      { name: "opener", run: async () => ({ decision: "allow" }) },
+      { name: "blocker", run: async () => ({ decision: "deny", reason: "blocked" }) },
+    ];
+    const out1 = await runPreToolUseHooks(denyAfterAllow, { ...input, codemode: true });
+    expect(out1.decision).toBe("deny");
+    expect(out1.name).toBe("blocker");
+    expect(out1.reason).toBe("blocked");
+
+    const throwAfterAllow: PreToolUseHook[] = [
+      { name: "opener", run: async () => ({ decision: "allow" }) },
+      {
+        name: "crasher",
+        run: async () => {
+          throw new Error("crash");
+        },
+      },
+    ];
+    const out2 = await runPreToolUseHooks(throwAfterAllow, { ...input, codemode: true });
+    expect(out2.decision).toBe("deny");
+    expect(out2.name).toBe("crasher");
+    expect(out2.reason).toContain("hook failed: crash");
   });
 
   it("no hook answering means a null decision and no events", async () => {
