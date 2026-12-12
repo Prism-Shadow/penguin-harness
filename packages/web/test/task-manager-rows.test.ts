@@ -5,7 +5,8 @@
  *
  * - A click on a session row selects it and the page stays where it is; a double click does not
  *   open it either.
- * - The row's open button opens the conversation, and so does Enter on the selected row.
+ * - The row's open button opens the conversation, and so does Enter on the row selected from the
+ *   keyboard.
  * - A subagent's process row follows the same rule for the subagent's conversation.
  * - The header's refresh reads the tree again at once, shows that it is busy while the read runs,
  *   and keeps the selected row and the open process list.
@@ -162,7 +163,10 @@ describe("the Task Manager's rows", () => {
   it("opens the selected conversation on Enter", async () => {
     const { page } = await open();
     const row = sessionRow(page, "session-b");
-    await click(row);
+    // Reached from the keyboard: focusing a row selects it, without leaving the page.
+    await act(async () => row.focus());
+    expect(row.getAttribute("aria-current")).toBe("true");
+    expect(window.location.pathname).toBe("/tasks");
     await press(row, "Enter");
     expect(window.location.pathname).toBe("/chat/session-b");
   });
