@@ -629,7 +629,10 @@ run_online_case() {
     [ "$status" -ne 0 ] || fail_test "$name unexpectedly succeeded"
   fi
   [ "$(wc -l < "$CASE_LOG" | tr -d ' ')" -eq "$expected_requests" ] \
-    || fail_test "$name made an unexpected number of requests"
+    || fail_test "$name made $(wc -l < "$CASE_LOG" | tr -d ' ') requests, expected $expected_requests:
+$(cat "$CASE_LOG")
+--- output:
+$(cat "$CASE_OUTPUT" 2>/dev/null || :)"
 }
 
 run_online_case canonical canonical "" success 3
@@ -756,7 +759,10 @@ run_forwarder_case() {
     [ "$status" -ne 0 ] || fail_test "$name unexpectedly succeeded"
   fi
   [ "$(wc -l < "$CASE_LOG" | tr -d ' ')" -eq "$expected_requests" ] \
-    || fail_test "$name made an unexpected number of requests"
+    || fail_test "$name made $(wc -l < "$CASE_LOG" | tr -d ' ') requests, expected $expected_requests:
+$(cat "$CASE_LOG")
+--- output:
+$(cat "$CASE_OUTPUT" 2>/dev/null || :)"
   ! grep -q "aliyuncs.com" "$CASE_OUTPUT" \
     || fail_test "$name exposed the OSS URL in normal output"
 }

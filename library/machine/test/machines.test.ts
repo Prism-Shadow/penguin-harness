@@ -840,7 +840,16 @@ describe.skipIf(process.platform === "win32")("removing the program from a machi
     const home = fs.mkdtempSync(path.join(os.tmpdir(), "penguin-uninstall-"));
     homes.push(home);
     // An interrupted install's leftovers too: its working directory, backup, lock and kept download.
-    for (const part of ["bin", "lib", "web", "node", "data/hmr", ".old.123", ".install.Ab12Cd", ".cache/download"]) {
+    for (const part of [
+      "bin",
+      "lib",
+      "web",
+      "node",
+      "data/hmr",
+      ".old.123",
+      ".install.Ab12Cd",
+      ".cache/download",
+    ]) {
       fs.mkdirSync(path.join(home, dir, part), { recursive: true });
       fs.writeFileSync(path.join(home, dir, part, "file"), "x");
     }

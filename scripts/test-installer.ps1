@@ -481,8 +481,15 @@ try {
     $env:PENGUIN_DOWNLOAD_SPEED_PROBE = "0"
     $Arguments = @{ InstallDir = $InstallDir } + $Extra
     $Succeeded = $true
-    $Output = @()
-    try { $Output = @(& $StampedInstaller @Arguments *>&1) } catch { $Succeeded = $false; $Output += $_ }
+    # Collected through the pipeline so what the installer printed before it threw (its finally
+    # block included) survives the throw; an assignment would lose it.
+    $Output = [Collections.Generic.List[object]]::new()
+    try {
+      & $StampedInstaller @Arguments *>&1 | ForEach-Object { $Output.Add($_) }
+    } catch {
+      $Succeeded = $false
+      $Output.Add($_)
+    }
     Remove-Item Env:\PENGUIN_DOWNLOAD_SOURCE, Env:\PENGUIN_DOWNLOAD_SPEED_PROBE -ErrorAction SilentlyContinue
     [PSCustomObject]@{
       Succeeded = $Succeeded
