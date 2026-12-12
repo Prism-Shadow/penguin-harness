@@ -231,9 +231,8 @@ export default defineConfig({
         // the vite-resolved copy never reaches. Inline puts those imports back through
         // vite's resolver, whose dedupe entry below keeps one core copy.
         inline: [
-          /@prismshadow\/penguin-library-setting/,
-          /@prismshadow\/penguin-library-project/,
-          /@prismshadow\/penguin-library-model/,
+          /@prismshadow\/penguin-library-/,
+          /@prismshadow\/penguin-core/,
           /@prismshadow\/penguin-theme-pack/,
           /@prismshadow\/penguin-ui/,
         ],

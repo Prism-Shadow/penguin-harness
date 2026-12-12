@@ -20,6 +20,7 @@
 import { useMemo } from "react";
 import { Link } from "react-router";
 import { DETACHED_TOOL_NOTE_PREFIX } from "@prismshadow/penguin-core/interfaces";
+import { CODEMODE_FILE_PLAN_NAME } from "@prismshadow/amsp";
 import { ToolCallCard, useElapsedPast } from "@prismshadow/penguin-ui";
 
 import {
@@ -37,6 +38,7 @@ import type { ToolCallItem } from "@prismshadow/penguin-web/internal";
 
 import { agentIdFromRunSubagentArgs } from "./agent-topology";
 import { ElidedBodyNote, hasElidedNote } from "./elided-body";
+import { CodemodeFileApproval } from "./codemode-file-approval";
 import { toolActivity } from "./tool-activity";
 import { SessionSubagentChip } from "./subagent-chip";
 import type { StreamRenderContext } from "./message-stream";
@@ -288,6 +290,16 @@ function extractStringField(argsJson: string, field: string): PartialField | nul
   return { value: out, complete: false };
 }
 
+export function pendingCodemodeApprovals(item: ToolCallItem, ctx: StreamRenderContext) {
+  if (item.name !== "codemode" && item.name !== "exec_command") return [];
+  const parentKey = approvalKey(ctx.origin, item.toolCallId);
+  return [...ctx.pendingApprovals.values()].filter(
+    (approval) =>
+      approval.codemode?.parent_tool_call_id === item.toolCallId &&
+      approvalKey(approval.origin, item.toolCallId) === parentKey,
+  );
+}
+
 const TICKET_SESSION_LINE_RE =
   /^\s*(session-\d{4}-\d{2}-\d{2}-\d{2}-\d{2}-\d{2}-[0-9a-f]{8})\s*$/gm;
 
@@ -320,8 +332,9 @@ export function sessionBadgeIds(item: ToolCallItem): string[] {
 
 export function SessionToolCall({ item, ctx }: { item: ToolCallItem; ctx: StreamRenderContext }) {
   const { toolAliases } = useTheme();
-  // Matched by the current origin chain + toolCallId: prevents parent/child session tool_call_id collisions from lighting each other up.
+  // Match the origin chain as well as the call id.
   const pending = ctx.pendingApprovals.get(approvalKey(ctx.origin, item.toolCallId));
+  const codemodePending = pendingCodemodeApprovals(item, ctx);
 
   // Display-only, and confined to the name props below: every name-keyed decision on this card
   // (DESCRIBED_TOOLS, FILE_TOOLS, the argument previews, the subagent chip) and everywhere else in
@@ -352,7 +365,8 @@ export function SessionToolCall({ item, ctx }: { item: ToolCallItem; ctx: Stream
   // A child's inline image that came folded has no picture to draw until it is fetched.
   const images = item.images?.filter((src) => src !== "") ?? [];
   // Executing = the call has finished streaming, output hasn't arrived yet, and it's not waiting on approval (approval wait time doesn't count toward execution).
-  const executing = item.callComplete && !item.outputComplete && !pending;
+  const executing =
+    item.callComplete && !item.outputComplete && !pending && !codemodePending.length;
   // Whether the execution segment has run long enough for the "move to background" action (one
   // re-render at that moment, none before or after). Local-first on the start time: this end's
   // own answer time is there the instant the pending approval clears, while the server's
@@ -368,6 +382,16 @@ export function SessionToolCall({ item, ctx }: { item: ToolCallItem; ctx: Stream
   );
   const { state, stateLabel, duration } = toolActivity(item, !!pending);
   const sendToBackground = ctx.onSendToBackground;
+  const codemode = item.codemode;
+  const codemodeMarker = !codemode
+    ? undefined
+    : codemode.status === "aborted" || (codemode.status === undefined && item.outputComplete)
+      ? S.chat.codemodeInterrupted
+      : codemode.decision === undefined
+        ? undefined
+        : codemode.decision === "allow"
+          ? S.chat.codemodePlanApproved
+          : S.chat.codemodePlanDenied;
 
   return (
     <ToolCallCard
@@ -387,7 +411,7 @@ export function SessionToolCall({ item, ctx }: { item: ToolCallItem; ctx: Stream
       marker={
         isBackgroundCall(item.argumentsText) || isDetachedCall(item.output)
           ? S.chat.backgroundCall
-          : undefined
+          : codemodeMarker
       }
       // "Send to background" once the call has been executing for a while: the tool hands its
       // work back as a background task and the turn carries on. No click guard: a second detach
@@ -441,29 +465,60 @@ export function SessionToolCall({ item, ctx }: { item: ToolCallItem; ctx: Stream
       // A bound subagent: a shortcut row into the subagents panel, shown whatever the card's
       // collapsed state (the nested conversation itself no longer renders inline).
       footer={
-        item.subagent ? (
-          <SessionSubagentChip
-            sessionId={item.subagentSessionId ?? ""}
-            model={item.subagent}
-            running={!item.outputComplete}
-            agentId={agentIdFromRunSubagentArgs(item.argumentsText)}
-            ctx={ctx}
-          />
-        ) : outputSessionIds.length > 0 ? (
-          <div className="flex flex-wrap gap-1.5">
-            {outputSessionIds.map((sid) => (
-              // The Router's own link: an internal navigation with the history entry and the
-              // unsaved-form guard; a modified or middle click keeps the browser's default.
-              <Link
-                key={sid}
-                to={`/chat/${sid}`}
-                className="inline-flex items-center gap-1.5 rounded-md border border-line bg-surface-raised px-2.5 py-1 font-mono text-xs text-fg transition-colors hover:bg-surface-hover"
-              >
-                <span>↗</span>
-                <span>{sid}</span>
-              </Link>
-            ))}
-          </div>
+        item.subagent || codemodePending.length > 0 || outputSessionIds.length > 0 ? (
+          <>
+            {item.subagent ? (
+              <SessionSubagentChip
+                sessionId={item.subagentSessionId ?? ""}
+                model={item.subagent}
+                running={!item.outputComplete}
+                agentId={agentIdFromRunSubagentArgs(item.argumentsText)}
+                ctx={ctx}
+              />
+            ) : outputSessionIds.length > 0 ? (
+              <div className="flex flex-wrap gap-1.5">
+                {outputSessionIds.map((sid) => (
+                  // The Router's own link: an internal navigation with the history entry and the
+                  // unsaved-form guard; a modified or middle click keeps the browser's default.
+                  <Link
+                    key={sid}
+                    to={`/chat/${sid}`}
+                    className="inline-flex items-center gap-1.5 rounded-md border border-line bg-surface-raised px-2.5 py-1 font-mono text-xs text-fg transition-colors hover:bg-surface-hover"
+                  >
+                    <span>↗</span>
+                    <span>{sid}</span>
+                  </Link>
+                ))}
+              </div>
+            ) : null}
+            {codemodePending.map(({ toolCall }) =>
+              toolCall.payload.name === CODEMODE_FILE_PLAN_NAME ? (
+                <CodemodeFileApproval
+                  key={toolCall.payload.tool_call_id}
+                  callId={toolCall.payload.tool_call_id}
+                  args={toolCall.payload.arguments}
+                  ctx={ctx}
+                />
+              ) : (
+                <SessionToolCall
+                  key={toolCall.payload.tool_call_id}
+                  ctx={ctx}
+                  item={{
+                    kind: "tool_call",
+                    id: item.id,
+                    toolCallId: toolCall.payload.tool_call_id,
+                    name: toolCall.payload.name,
+                    argumentsText: toolCall.payload.arguments,
+                    callStreaming: false,
+                    callComplete: true,
+                    output: "",
+                    outputStreaming: false,
+                    outputComplete: false,
+                  }}
+                />
+              ),
+            )}
+          </>
         ) : undefined
       }
     />

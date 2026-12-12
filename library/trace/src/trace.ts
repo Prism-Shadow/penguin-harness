@@ -269,6 +269,7 @@ export interface HistoryTraceFile {
 export interface ImportedSession {
   sessionId: string;
   files: readonly { date: string; index: number; body: string }[];
+  codemode?: readonly { date: string; executionId: string; body: string }[];
 }
 
 export interface HistoryWindowRead {

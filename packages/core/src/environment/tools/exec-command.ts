@@ -28,9 +28,22 @@ import { DEFAULT_EXEC_YIELD_MS, isStopSignal, resultForExit } from "./command/in
 import type { ManagedSession } from "./command/index.js";
 import { clampYield, collectUntil, reportLabel, tailForReport } from "./background/index.js";
 import { describeArgumentError, stringArgument } from "./tool-arguments.js";
+import { withBuiltinCodemodeMetadata } from "../../codemode/catalog.js";
+import { openCodemodeCliLease } from "../../codemode/cli-lease.js";
+import { pumpOpener } from "../../internal/merge-queue.js";
 
 /** Tool name constant (used only inside this tool module, not exposed to Environment). */
 export const EXEC_COMMAND_NAME = "exec_command";
+
+/** Default bounded output cap for CodeMode structured command output (512 KiB chars, well under the 2 MiB tool result ceiling). */
+export const CODEMODE_COMMAND_OUTPUT_CAP_CHARS = 512 * 1024;
+
+export function resolveCodemodeOutputCap(maxOutputLength: number | undefined): number {
+  if (maxOutputLength !== undefined && maxOutputLength > 0 && maxOutputLength !== 16000) {
+    return Math.min(maxOutputLength, CODEMODE_COMMAND_OUTPUT_CAP_CHARS);
+  }
+  return CODEMODE_COMMAND_OUTPUT_CAP_CHARS;
+}
 
 /**
  * The argument names that carry the shell text, in the order the tool reads them: `cmd`, the
@@ -64,9 +77,10 @@ export function createExecCommandTool(
   services?: EnvironmentServices,
 ): BuiltinTool {
   const manager = services?.commandSessions;
+  const enrichedDefinition = withBuiltinCodemodeMetadata(definition, EXEC_COMMAND_NAME);
   return {
-    name: definition.name,
-    definition,
+    name: enrichedDefinition.name,
+    definition: enrichedDefinition,
     detachable: true,
     async *execute(
       args: Record<string, unknown>,
@@ -77,21 +91,21 @@ export function createExecCommandTool(
         partialToolCallOutput({ eventType: "delta", output, toolCallId });
 
       if (!manager) {
-        yield delta(`[${definition.name} unavailable: no command session manager configured]`);
-        return { status: "fatal" };
+        const message = `[${definition.name} unavailable: no command session manager configured]`;
+        yield delta(message);
+        return { status: "fatal", error: { code: "service_unavailable", message } };
       }
 
       const text = stringArgument(args, EXEC_COMMAND_TEXT_ARGUMENTS);
       if (text === undefined || text.value.length === 0) {
-        yield delta(
-          describeArgumentError(
-            definition,
-            args,
-            { argument: "cmd", kind: "missing" },
-            { aliases: EXEC_COMMAND_ALIASES },
-          ),
+        const message = describeArgumentError(
+          definition,
+          args,
+          { argument: "cmd", kind: "missing" },
+          { aliases: EXEC_COMMAND_ALIASES },
         );
-        return { status: "fatal" };
+        yield delta(message);
+        return { status: "fatal", error: { code: "invalid_arguments", message } };
       }
       const cmd = text.value;
       // workdir defaults to workspaceDir; relative paths are resolved against workspaceDir.
@@ -110,13 +124,57 @@ export function createExecCommandTool(
       // Caller already aborted: finish immediately with aborted.
       if (signal?.aborted) return { status: "aborted" };
 
+      const executor = services?.codemodeExecutor;
+      let forward = (_record: AmspRecord): void => {};
+      const codemodeMode =
+        !background && executor && ctx.approveCodemodeTool && !ctx.codemodeContext
+          ? await executor.readMode().catch(() => undefined)
+          : undefined;
+      const lease =
+        codemodeMode === "on" && executor
+          ? await openCodemodeCliLease(async (request, requestSignal) => {
+              const reqSignal = AbortSignal.any(
+                [requestSignal, ctx.signal, ctx.detachSignal].filter(
+                  (value): value is AbortSignal => value !== undefined,
+                ),
+              );
+              const script = executor.execute(request, {
+                ...ctx,
+                signal: reqSignal,
+                codemodeEntrypoint: "cli",
+              });
+              for (;;) {
+                const next = await script.next();
+                if (next.done) return next.value;
+                forward(next.value);
+              }
+            }).catch(() => undefined)
+          : undefined;
       let session;
       try {
-        session = manager.spawn({ cmd, cwd: workdir });
+        if (signal?.aborted) {
+          await lease?.close();
+          return { status: "aborted" };
+        }
+        session = manager.spawn({
+          cmd,
+          cwd: workdir,
+          ...(codemodeMode === "off"
+            ? { codemodeLease: "off" }
+            : lease
+              ? {
+                  codemodeLease: lease.value,
+                  ...(executor?.dataRoot !== undefined
+                    ? { codemodeDataRoot: executor.dataRoot }
+                    : {}),
+                }
+              : {}),
+        });
       } catch (err) {
+        await lease?.close();
         const message = err instanceof Error ? err.message : String(err);
         yield delta(`[spawn error: ${message}]`);
-        return { status: "fatal" };
+        return { status: "fatal", error: { code: "spawn_error", message } };
       }
 
       // run_in_background: no collect window at all — register immediately, arm the completion
@@ -131,6 +189,12 @@ export function createExecCommandTool(
           note:
             `[command running in background with process_id ${id}; its completion will arrive ` +
             `as a user message — no need to poll. Use input_command to interact (kill: true stops it)]`,
+          structured: {
+            running: true,
+            process_id: id,
+            output: "",
+            truncated: false,
+          },
         };
       }
 
@@ -141,11 +205,39 @@ export function createExecCommandTool(
       ctx.onSpawnPid?.(session.pid);
       const onAbort = (): void => session.kill();
       let registered = false;
+      const outputCap = resolveCodemodeOutputCap(definition.maxOutputLength);
+      let collectedOutput = "";
+      let outputTruncated = false;
       signal?.addEventListener("abort", onAbort, { once: true });
       try {
         // Either an interruption or a detach ends collection; which one fired is read below.
-        for await (const chunk of session.collect(yieldMs, collectUntil(signal, detachSignal))) {
-          yield delta(chunk);
+        const collectionSignal = collectUntil(signal, detachSignal);
+        const chunkRecord = (chunk: string) => {
+          if (!outputTruncated) {
+            const remaining = outputCap - collectedOutput.length;
+            collectedOutput += chunk.slice(0, remaining);
+            outputTruncated = chunk.length > remaining;
+          }
+          return delta(chunk);
+        };
+        if (lease) {
+          const { queue, result } = pumpOpener(async (emit) => {
+            forward = emit;
+            do {
+              for await (const chunk of session.collect(yieldMs, collectionSignal))
+                emit(chunkRecord(chunk));
+            } while (session.running && lease.busy && !collectionSignal?.aborted);
+            await lease.close();
+          });
+          for (;;) {
+            const record = await queue.next();
+            if (!record) break;
+            yield record;
+          }
+          await result;
+        } else {
+          for await (const chunk of session.collect(yieldMs, collectionSignal))
+            yield chunkRecord(chunk);
         }
 
         if (signal?.aborted) return { status: "aborted" };
@@ -167,20 +259,48 @@ export function createExecCommandTool(
                 `do not poll it or send it input — its completion will arrive on its own as a ` +
                 `[background_task_done] user message. Move on to other work, or end the turn if ` +
                 `nothing else is pending; input_command with kill: true still stops it if the user asks]`,
+              structured: {
+                running: true,
+                process_id: id,
+                output: collectedOutput,
+                truncated: outputTruncated,
+                detached: true,
+              },
             };
           }
           return {
             status: "completed",
             note: `[process running with process_id ${id}; use input_command to send input or poll for output]`,
+            structured: {
+              running: true,
+              process_id: id,
+              output: collectedOutput,
+              truncated: outputTruncated,
+            },
           };
         }
         // Already exited: report exit status; process group cleanup (reaping any leftover
         // background children) is handled uniformly in finally.
         if (session.error) {
-          return { status: "fatal", note: `[spawn error: ${session.error.message}]` };
+          return {
+            status: "fatal",
+            note: `[spawn error: ${session.error.message}]`,
+            error: { code: "spawn_error", message: session.error.message },
+          };
         }
-        return resultForExit(session.exit);
+        const exitResult = resultForExit(session.exit);
+        return {
+          ...exitResult,
+          structured: {
+            running: false,
+            output: collectedOutput,
+            truncated: outputTruncated,
+            exit_code: session.exit?.code ?? null,
+            signal: session.exit?.signal ?? null,
+          },
+        };
       } finally {
+        await lease?.close();
         signal?.removeEventListener("abort", onAbort);
         if (!registered) session.kill();
       }

@@ -54,6 +54,9 @@ export function valueAtPath(root: unknown, path: readonly string[]): unknown {
  *   kernel never writes, alongside the Kernel section itself.
  * - the tools tab also hosts `tools.mcpServers`, which is user data; only `tools.builtin` is
  *   kernel-managed, so an MCP Server the user configured survives even a wholesale advance.
+ * - `codemode` (`codemode.mode`) is an opt-in Agent toggle rather than a kernel-managed tab:
+ *   excluding it keeps `KERNEL_HISTORY` hashes unchanged and ensures `applyKernelUpdate`
+ *   never overwrites a user's `codemode.mode: "on"`.
  *
  * The order is the page's own tab order, so a reported `advanced` / `kept` list reads in the
  * order the tabs appear.

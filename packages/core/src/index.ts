@@ -33,6 +33,23 @@ export { SERVER_RESTART_EXIT_CODE } from "./internal/server-lifecycle.js";
 // Whether a command-policy pattern compiles here: the server's save check and its read of the
 // policy ask the same question the matcher does.
 export { commandPolicyPatternError } from "./internal/command-policy-pattern.js";
+export { withCommandPolicy } from "./internal/command-policy.js";
+export {
+  DATA_ROOT_CREDENTIAL_FILES,
+  SECRET_BASENAMES,
+  normalizeNtfsSegment,
+  normalizePathForProtectedCheck,
+  protectedPathHit,
+  secretStoreHit,
+} from "./internal/protected-paths.js";
+export type { ProtectedPathOptions } from "./internal/protected-paths.js";
+export { createRedactor, sliceUtf8ByBytes } from "./security/redactor.js";
+export type {
+  RedactJsonResult,
+  RedactStringResult,
+  Redactor,
+  RedactorOptions,
+} from "./security/redactor.js";
 // The oldest Node the server and the CLI start on, checked at each entry.
 export { NODE_FLOOR, meetsNodeFloor, nodeFloorRefusal } from "./node-floor.js";
 
@@ -41,6 +58,7 @@ export * from "./state/index.js";
 export * from "./llm/index.js";
 export * from "./environment/index.js";
 export * from "./trace/index.js";
+export * from "./trace/codemode-sidecars.js";
 export * from "./hooks/index.js";
 
 // The plugin library: Node-only readers over a package's npm fields and generated table. The

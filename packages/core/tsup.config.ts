@@ -1,7 +1,10 @@
+import path from "node:path";
+import { fileURLToPath } from "node:url";
 import { defineConfig } from "tsup";
 // Inlines this checkout's git identity into the artifact — see the helper's module doc:
 // core's dist is what the server imports at run time, and a shipped bundle has no path back to the checkout it came from.
 import { buildGitDefine } from "../../scripts/build-git-stamp.mjs";
+import { buildCodemodeAssets } from "../../scripts/codemode-payload.mjs";
 import { ESM_CJS_BANNER } from "../../scripts/esm-cjs-banner.mjs";
 
 export default defineConfig([
@@ -28,6 +31,8 @@ export default defineConfig([
       "src/llm/context-limits.ts",
       // Hot-update kernel: zero-dependency subpath so web can bundle it directly.
       "src/kernel/index.ts",
+      // CodeMode sandbox runtime, Worker pool, dual-clock budget, and offline asset loader.
+      "src/codemode/index.ts",
     ],
     format: ["esm"],
     target: "node24",
@@ -50,6 +55,11 @@ export default defineConfig([
     // @prismshadow/skills (the vendored SKILL.md parser and its writer) is a devDependency bundled
     // into dist, so the published core carries that code and never imports the package at run
     // time; its own runtime dependency, yaml, is one of core's dependencies and stays external.
+    onSuccess: async () => {
+      const here = path.dirname(fileURLToPath(import.meta.url));
+      const repo = path.join(here, "..", "..");
+      await buildCodemodeAssets(repo, path.join(here, "dist", "codemode"));
+    },
   },
   {
     // Standalone Node-only `penguin-kit` CLI (alias: `pek`) bundled from library/toolchain + commander.

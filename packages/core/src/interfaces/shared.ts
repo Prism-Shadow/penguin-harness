@@ -26,6 +26,10 @@ export type { ToolDefinition } from "@prismshadow/amsp/records";
  */
 export type { ThinkingLevelName } from "@prismshadow/amsp/records";
 
+/** Recursive JSON value type used across CodeMode requests, structured tool outputs, and redaction. */
+export type JsonValue =
+  null | boolean | number | string | JsonValue[] | { [key: string]: JsonValue };
+
 /**
  * How a run was cut off early, returned as the **return value** of the run generators
  * (`ContextEngine.run` / `Session.run` / `SubagentHandle.run`): `null` means the run ran
@@ -61,6 +65,20 @@ export interface ApprovalReason {
 export interface ApprovalContext {
   /** Present when the Project's security policy asks for a person (see {@link ApprovalReason}). */
   reason?: ApprovalReason;
+  /** Present when the tool call is invoked from inside a CodeMode execution (PRFC-0044 §4.4). */
+  codemode?: {
+    executionId: string;
+    entrypoint: "tool" | "cli";
+    parentToolCallId?: string;
+    phase?: "prepare_read" | "prepare_write" | "review";
+  };
+  /** Per-call abort signal so a cancelled or timed-out CodeMode call can withdraw its pending approval. */
+  signal?: AbortSignal;
+  /** Populated by the approval layer to explain a denial (`approval_denied`, `approval_unavailable`, or `cancelled`). */
+  outcome?: {
+    code?: "approval_denied" | "approval_unavailable" | "cancelled";
+    message?: string;
+  };
 }
 
 /**
@@ -106,6 +124,7 @@ export interface PreToolUseOutcome {
  */
 export type PreToolUseFn = (
   toolCall: AmspRecord<ToolCallPayload>,
+  context?: { codemode?: boolean; signal?: AbortSignal | undefined },
 ) => Promise<PreToolUseOutcome | null>;
 
 /**

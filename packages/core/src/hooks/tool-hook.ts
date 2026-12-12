@@ -31,6 +31,7 @@ export interface PreToolUseHookInput {
   /** The call's raw argument JSON, as the model wrote it. */
   argumentsJson: string;
   signal?: AbortSignal;
+  codemode?: boolean;
 }
 
 /** A pre-tool-use hook's answer; `undefined` (no answer) means "no opinion, nothing to record". */
@@ -51,26 +52,55 @@ export interface PreToolUseHook {
 
 /**
  * Runs the pre-tool-use hooks in registration order and turns every non-void answer into a
- * `hook` event. The first decision wins; later answers are recorded but not honored. A
- * throwing hook is recorded with the error as its reason.
+ * `hook` event. The first decision wins for direct calls. When preparing a CodeMode plan,
+ * a hook failure or denial vetoes the call.
  */
 export async function runPreToolUseHooks(
   hooks: readonly PreToolUseHook[],
   input: PreToolUseHookInput,
 ): Promise<PreToolUseOutcome> {
   const outcome: PreToolUseOutcome = { events: [], decision: null };
+  let explicitDeny: { name: string; reason?: string } | null = null;
+  let failedHook: { name: string; reason?: string } | null = null;
+  let firstAllow: { name: string; reason?: string } | null = null;
+
   for (const hook of hooks) {
     let result: PreToolUseHookResult | void;
+    let failed = false;
     try {
       result = await hook.run(input);
     } catch (err) {
+      failed = true;
       result = failedAnswer(err);
     }
     if (!result) continue;
-    if (outcome.decision === null && result.decision !== undefined) {
-      outcome.decision = result.decision;
-      outcome.name = hook.name;
-      if (result.reason !== undefined) outcome.reason = result.reason;
+    if (!input.codemode) {
+      if (outcome.decision === null && result.decision !== undefined) {
+        outcome.decision = result.decision;
+        outcome.name = hook.name;
+        if (result.reason !== undefined) outcome.reason = result.reason;
+      }
+    } else if (failed) {
+      if (failedHook === null) {
+        failedHook = {
+          name: hook.name,
+          ...(result.reason !== undefined ? { reason: result.reason } : {}),
+        };
+      }
+    } else if (result.decision === "deny") {
+      if (explicitDeny === null) {
+        explicitDeny = {
+          name: hook.name,
+          ...(result.reason !== undefined ? { reason: result.reason } : {}),
+        };
+      }
+    } else if (result.decision === "allow") {
+      if (firstAllow === null) {
+        firstAllow = {
+          name: hook.name,
+          ...(result.reason !== undefined ? { reason: result.reason } : {}),
+        };
+      }
     }
     outcome.events.push(
       hookEvent({
@@ -82,5 +112,17 @@ export async function runPreToolUseHooks(
       }),
     );
   }
+
+  const winningDeny = explicitDeny ?? failedHook;
+  if (winningDeny !== null) {
+    outcome.decision = "deny";
+    outcome.name = winningDeny.name;
+    if (winningDeny.reason !== undefined) outcome.reason = winningDeny.reason;
+  } else if (firstAllow !== null) {
+    outcome.decision = "allow";
+    outcome.name = firstAllow.name;
+    if (firstAllow.reason !== undefined) outcome.reason = firstAllow.reason;
+  }
+
   return outcome;
 }

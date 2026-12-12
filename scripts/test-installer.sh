@@ -85,8 +85,10 @@ make_posix_payload() {
   fi
   chmod +x "$payload/penguin/bin/penguin"
   printf '%s\n' fixture > "$payload/penguin/lib/fixture.txt"
-  mkdir -p "$payload/penguin/lib/vendor"
+  mkdir -p "$payload/penguin/lib/vendor" "$payload/penguin/lib/dist/codemode"
   printf '%s\n' vendored > "$payload/penguin/lib/vendor/data.txt"
+  printf '%s\n' "// codemode worker fixture" > "$payload/penguin/lib/dist/codemode/worker.js"
+  printf '\0asm\001\000\000\000' > "$payload/penguin/lib/dist/codemode/emscripten-module.wasm"
   printf '%s\n' fixture > "$payload/penguin/web/index.html"
   printf '{"schemaVersion":1,"target":"%s"}\n' "$target" > "$payload/penguin/package-manifest.json"
   tar -czf "$output" -C "$payload" penguin
@@ -450,6 +452,8 @@ rm -f "$STUB_BIN/mv" "$STUB_BIN/rmdir"
   || fail_test "pinned-lib upgrade did not install the new version"
 [ -f "$LOCAL_INSTALL/lib/vendor/data.txt" ] \
   || fail_test "pinned-lib upgrade lost the copied lib subdirectory"
+[ -f "$LOCAL_INSTALL/lib/dist/codemode/worker.js" ] && [ -f "$LOCAL_INSTALL/lib/dist/codemode/emscripten-module.wasm" ] \
+  || fail_test "pinned-lib upgrade lost the codemode offline sandbox assets"
 [ -z "$(ls -A "$LOCAL_INSTALL" | grep -E '^\.(old|staging)\.' || :)" ] \
   || fail_test "pinned-lib upgrade left staging or backup directories behind"
 

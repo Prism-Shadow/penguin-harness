@@ -309,7 +309,10 @@ describe("the panel", () => {
     const h = harness();
     await runTry(TARGET, h.dispatch, tryBody(h.state), new AbortController().signal);
     expect(fetch.requests[0]).toMatchObject({ method: "POST", path: TRY_PATH });
-    expect(fetch.requests[0]!.body).toEqual({ input: S.agent.apiTryExample });
+    expect(fetch.requests[0]!.body).toEqual({
+      input: S.agent.apiTryExample,
+      client_capabilities: ["nested_approvals"],
+    });
     const shown = rowsShown(h.state);
     expect(shown[0]).toMatch(/^1 session_meta anthropic\/claude/);
     expect(shown.map((r) => r.split(" ")[1])).toEqual([
@@ -338,7 +341,11 @@ describe("the panel", () => {
     h.dispatch({ type: "input", text: "And now?" });
     fetch.answer(() => sse([ev({ type: "task_begin" }), ev({ type: "task_end" })]));
     await runTry(TARGET, h.dispatch, tryBody(h.state), new AbortController().signal);
-    expect(fetch.requests.at(-1)!.body).toEqual({ input: "And now?", session_id: SESSION });
+    expect(fetch.requests.at(-1)!.body).toEqual({
+      input: "And now?",
+      session_id: SESSION,
+      client_capabilities: ["nested_approvals"],
+    });
   });
 
   it("prints one data line per record in the raw view, [DONE] last", async () => {
