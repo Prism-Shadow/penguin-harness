@@ -48,7 +48,7 @@
  * Docs: /docs/tools § "File tools".
  */
 import { modelVisiblePath } from "../../internal/model-visible-path.js";
-import { secretStoreHit } from "../../internal/protected-paths.js";
+import { protectedPathHit } from "../../internal/protected-paths.js";
 import path from "node:path";
 import { describeFsError, errorCode, localFsPort } from "./fs-port.js";
 import type { FsPort } from "./fs-port.js";
@@ -103,15 +103,6 @@ const NO_VISION_MODEL_MESSAGE =
   "No vision model is configured for this project. The current model does not accept " +
   "images; ask the user to pick a vision model in the model settings (vision_model) " +
   "to enable image reading.";
-
-/** Renders one `cat -n` style line: 6-column right-aligned line number, tab, content. */
-export function numberedLine(lineNo: number, content: string): string {
-  const capped =
-    content.length > MAX_LINE_LENGTH
-      ? `${content.slice(0, MAX_LINE_LENGTH)}… [line truncated]`
-      : content;
-  return `${String(lineNo).padStart(6)}\t${capped}`;
-}
 
 /** Coerces a count argument (offset/limit): numbers and numeric strings are accepted; anything else is rejected. */
 function coerceCount(
@@ -189,7 +180,7 @@ async function scanWindow(
   const finishLine = (ending: string): void => {
     if (inWindow()) {
       let text = Buffer.concat(currentParts).toString("utf8");
-      if (text.endsWith("\r")) text = text.slice(0, -1);
+      if (ending === "\r\n" && text.endsWith("\r")) text = text.slice(0, -1);
       out.lines.push(text);
       out.endings.push(ending);
     }
@@ -457,11 +448,11 @@ export function createReadFileTool(
       const { sandboxed } = fs;
       // Secret stores are refused by name: read_file is auto-approved under read-only
       // approval, so it needs its own guard (aligned with the system prompt's ban).
-      // secretStoreHit resolves symlinks and compares case-insensitively — the lexical
+      // protectedPathHit resolves symlinks and compares case-insensitively — the lexical
       // basename alone is bypassable via ".VAULT.TOML" (case-insensitive filesystems) or
       // a symlink pointing at the store.
       const dataRoot = services?.codemodeExecutor?.dataRoot;
-      const secretHit = await secretStoreHit(
+      const secretHit = await protectedPathHit(
         resolved,
         dataRoot === undefined ? undefined : { dataRoot },
       );
@@ -554,7 +545,7 @@ export function createReadFileTool(
           : DEFAULT_OUTPUT_BUDGET;
       const contentBudget = Math.max(1, budget - NOTE_RESERVE);
       const rows: string[] = [];
-      const rawRows: string[] = [];
+      const rawRows: string[] | undefined = ctx.projection === "codemode" ? [] : undefined;
       let used = 0;
       let shownEnd = offset - 1;
       let budgetTrimmed = false;
@@ -565,13 +556,13 @@ export function createReadFileTool(
           rawLine.length > MAX_LINE_LENGTH
             ? `${rawLine.slice(0, MAX_LINE_LENGTH)}… [line truncated]`
             : rawLine;
-        const row = numberedLine(offset + i, rawLine);
+        const row = `${String(offset + i).padStart(6)}\t${cappedRawLine}`;
         const cost = row.length + (rows.length > 0 ? 1 : 0);
         if (used + cost > contentBudget) {
           if (rows.length === 0) {
             // Even the first row overflows a (tiny custom) budget: hard-cut it so the notes survive.
             rows.push(row.slice(0, contentBudget));
-            rawRows.push(cappedRawLine.slice(0, contentBudget));
+            rawRows?.push(cappedRawLine.slice(0, contentBudget));
             shownEnd = offset + i;
           }
           budgetTrimmed = true;
@@ -582,7 +573,7 @@ export function createReadFileTool(
         }
         used += cost;
         rows.push(row);
-        rawRows.push(cappedRawLine + scan.endings[i]);
+        rawRows?.push(cappedRawLine + scan.endings[i]);
         shownEnd = offset + i;
       }
 
@@ -598,7 +589,7 @@ export function createReadFileTool(
         );
       }
       yield delta(rows.join("\n"));
-      if (ctx.projection === "codemode") {
+      if (rawRows) {
         return {
           structured: {
             kind: "text",

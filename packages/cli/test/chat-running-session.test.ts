@@ -20,6 +20,7 @@
  *   on.
  * - Given a resumed Task waiting on an approval, then the question is asked in the chat and the
  *   answer goes back to the server.
+ * - A file plan broadcast to multiple clients is reviewed only in an interactive terminal.
  * - Given the stream published part of the run before the history was read, then each piece is
  *   shown once.
  * - Given a resumed Session in the middle of a compaction, then the summary being written stays
@@ -346,6 +347,28 @@ describe("chat --resume on a Session that is still running", () => {
       ).toEqual({ decision: "deny" }),
     );
     await endAndExit(chat, session);
+  });
+
+  it.each([true, false])("reviews a shared file plan only on a TTY (TTY=%s)", async (tty) => {
+    const session = runningSession();
+    const chat = await resumeRunning(tty);
+    const call = toolCall({
+      name: "codemode_file_plan",
+      arguments: JSON.stringify({
+        changes: [{ path: "generated.txt", action: "create", diff: "+body" }],
+      }),
+      toolCallId: "plan",
+    });
+    server.emitServerEvent(SESSION_ID, { type: "approval_request", toolCall: call });
+    server.emit(SESSION_ID, partialText("start", "stream advanced"));
+    if (tty) {
+      await vi.waitFor(() => expect(chat.printed()).toContain(t.approvePrompt()));
+      expect(chat.printed()).toContain("generated.txt");
+      chat.type("n\r");
+    }
+    await vi.waitFor(() => expect(chat.printed()).toContain("stream advanced"));
+    if (!tty) expect(chat.printed()).not.toContain(t.approvePrompt());
+    await endAndExit(chat, session, tty ? "\r" : "\n");
   });
 
   it("shows once what the stream published before the history was read", async () => {

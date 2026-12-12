@@ -42,6 +42,7 @@ import {
   Text,
 } from "@prismshadow/penguin-ui";
 import {
+  CodemodeFileApproval,
   formatBytes,
   S,
   toneInk,
@@ -238,10 +239,17 @@ function itemContent(row: TryItemRow, live: boolean, onApprove: ApiTryViewProps[
           )}
           {approval?.pending === true && (
             <div className="mt-2">
-              <ApprovalButtons
-                labels={{ allow: S.chat.approve, deny: S.chat.deny }}
-                onDecide={(decision) => onApprove(approval.toolCallId, decision)}
-              />
+              {approval.filePlan !== undefined ? (
+                <CodemodeFileApproval
+                  args={approval.filePlan}
+                  onDecide={(decision) => onApprove(approval.toolCallId, decision)}
+                />
+              ) : (
+                <ApprovalButtons
+                  labels={{ allow: S.chat.approve, deny: S.chat.deny }}
+                  onDecide={(decision) => onApprove(approval.toolCallId, decision)}
+                />
+              )}
             </div>
           )}
         </div>

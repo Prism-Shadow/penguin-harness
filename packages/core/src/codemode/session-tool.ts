@@ -209,12 +209,12 @@ export function sessionCodemodeTool(options: {
               sidecar.tool({
                 tool_call_id: call.toolCallId,
                 tool: call.toolName,
-                arguments: call.canonicalArgsJson,
+                arguments: call.args,
                 decision,
                 duration_ms: Math.round(performance.now() - started),
                 status: resolved.ok ? (fileTool ? "planned" : "ok") : (resolved.status ?? "error"),
                 ...(resolved.ok
-                  ? { output: JSON.stringify(resolved.structured) }
+                  ? { output: resolved.structured }
                   : { error: resolved.error.message }),
               });
               return resolved;
@@ -273,7 +273,7 @@ export function sessionCodemodeTool(options: {
             sidecar.tool({
               tool_call_id: review.payload.tool_call_id,
               tool: CODEMODE_FILE_PLAN_NAME,
-              arguments: review.payload.arguments,
+              arguments: { changes: preview.changes },
               decision,
               duration_ms: Math.round(performance.now() - started),
               status: signal.aborted
@@ -283,7 +283,7 @@ export function sessionCodemodeTool(options: {
                   : plan.applied === preview.changes.length
                     ? "ok"
                     : "error",
-              output: JSON.stringify({ files_applied: plan.applied }),
+              output: { files_applied: plan.applied },
             });
           }
         } catch (error) {

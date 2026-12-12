@@ -28,20 +28,11 @@ import { DEFAULT_EXEC_YIELD_MS, isStopSignal, resultForExit } from "./command/in
 import type { ManagedSession } from "./command/index.js";
 import { clampYield, collectUntil, reportLabel, tailForReport } from "./background/index.js";
 import { describeArgumentError, stringArgument } from "./tool-arguments.js";
+import { commandProjection } from "./command/projection.js";
 import { withBuiltinCodemodeMetadata } from "../../codemode/catalog.js";
 
 /** Tool name constant (used only inside this tool module, not exposed to Environment). */
 export const EXEC_COMMAND_NAME = "exec_command";
-
-/** Default bounded output cap for CodeMode structured command output (512 KiB chars, well under the 2 MiB tool result ceiling). */
-export const CODEMODE_COMMAND_OUTPUT_CAP_CHARS = 512 * 1024;
-
-export function resolveCodemodeOutputCap(maxOutputLength: number | undefined): number {
-  if (maxOutputLength !== undefined && maxOutputLength > 0 && maxOutputLength !== 16000) {
-    return Math.min(maxOutputLength, CODEMODE_COMMAND_OUTPUT_CAP_CHARS);
-  }
-  return CODEMODE_COMMAND_OUTPUT_CAP_CHARS;
-}
 
 /**
  * The argument names that carry the shell text, in the order the tool reads them: `cmd`, the
@@ -131,6 +122,9 @@ export function createExecCommandTool(
         return { status: "fatal", error: { code: "spawn_error", message } };
       }
 
+      const projection =
+        ctx.projection === "codemode" ? commandProjection(definition.maxOutputLength) : undefined;
+
       // run_in_background: no collect window at all — register immediately, arm the completion
       // report, and hand back the process_id. When the foreground process exits, the report
       // reaches the conversation as a harness user message (see armCommandDoneReport); the
@@ -143,12 +137,7 @@ export function createExecCommandTool(
           note:
             `[command running in background with process_id ${id}; its completion will arrive ` +
             `as a user message — no need to poll. Use input_command to interact (kill: true stops it)]`,
-          structured: {
-            running: true,
-            process_id: id,
-            output: "",
-            truncated: false,
-          },
+          ...projection?.running(id),
         };
       }
 
@@ -159,18 +148,11 @@ export function createExecCommandTool(
       ctx.onSpawnPid?.(session.pid);
       const onAbort = (): void => session.kill();
       let registered = false;
-      const outputCap = resolveCodemodeOutputCap(definition.maxOutputLength);
-      let collectedOutput = "";
-      let outputTruncated = false;
       signal?.addEventListener("abort", onAbort, { once: true });
       try {
         // Either an interruption or a detach ends collection; which one fired is read below.
         for await (const chunk of session.collect(yieldMs, collectUntil(signal, detachSignal))) {
-          if (!outputTruncated) {
-            const remaining = outputCap - collectedOutput.length;
-            collectedOutput += chunk.slice(0, remaining);
-            outputTruncated = chunk.length > remaining;
-          }
+          projection?.append(chunk);
           yield delta(chunk);
         }
 
@@ -193,24 +175,13 @@ export function createExecCommandTool(
                 `do not poll it or send it input — its completion will arrive on its own as a ` +
                 `[background_task_done] user message. Move on to other work, or end the turn if ` +
                 `nothing else is pending; input_command with kill: true still stops it if the user asks]`,
-              structured: {
-                running: true,
-                process_id: id,
-                output: collectedOutput,
-                truncated: outputTruncated,
-                detached: true,
-              },
+              ...projection?.running(id, true),
             };
           }
           return {
             status: "completed",
             note: `[process running with process_id ${id}; use input_command to send input or poll for output]`,
-            structured: {
-              running: true,
-              process_id: id,
-              output: collectedOutput,
-              truncated: outputTruncated,
-            },
+            ...projection?.running(id),
           };
         }
         // Already exited: report exit status; process group cleanup (reaping any leftover
@@ -222,16 +193,9 @@ export function createExecCommandTool(
             error: { code: "spawn_error", message: session.error.message },
           };
         }
-        const exitResult = resultForExit(session.exit);
         return {
-          ...exitResult,
-          structured: {
-            running: false,
-            output: collectedOutput,
-            truncated: outputTruncated,
-            exit_code: session.exit?.code ?? null,
-            signal: session.exit?.signal ?? null,
-          },
+          ...resultForExit(session.exit),
+          ...projection?.exited(session.exit),
         };
       } finally {
         signal?.removeEventListener("abort", onAbort);

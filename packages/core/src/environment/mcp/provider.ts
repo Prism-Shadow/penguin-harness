@@ -393,17 +393,6 @@ export class McpToolProvider {
     return this.defs;
   }
 
-  /** Connects the pending servers (once per phase) and returns the full local `ToolDefinitionConfig` of every discovered MCP tool (including `outputSchema` and `permission`). */
-  async listToolConfigs(): Promise<ToolDefinitionConfig[]> {
-    await this.ensure();
-    return this.listToolDefinitions();
-  }
-
-  /** Returns the full local `ToolDefinitionConfig` of every currently discovered MCP tool (synchronous snapshot). */
-  listToolDefinitions(): ToolDefinitionConfig[] {
-    return Array.from(this.byName.values()).map((w) => w.definition);
-  }
-
   /** Returns the local `ToolDefinitionConfig` of a discovered MCP tool by name (undefined before discovery or for unknown names). */
   getToolConfig(name: string): ToolDefinitionConfig | undefined {
     return this.byName.get(name)?.definition;
@@ -800,11 +789,12 @@ export class McpToolProvider {
             throw redactError(err, values);
           });
         const rendered = renderCallToolResult(result);
-        const projected = projectMcpCallToolResult(result, name);
-        const failed = result.isError === true || (ctx.projection === "codemode" && !projected.ok);
+        const projected =
+          ctx.projection === "codemode" ? projectMcpCallToolResult(result, name) : undefined;
+        const failed = result.isError === true || projected?.ok === false;
         const text =
           rendered.text === "" && failed && rendered.images.length === 0
-            ? !projected.ok
+            ? projected?.ok === false
               ? projected.error.message
               : "[tool reported an error with no message]"
             : rendered.text;
@@ -818,7 +808,8 @@ export class McpToolProvider {
         return {
           status: failed ? "fatal" : "completed",
           ...(rendered.images.length > 0 ? { images: rendered.images } : {}),
-          ...(projected.ok ? { structured: projected.structured } : { error: projected.error }),
+          ...(projected &&
+            (projected.ok ? { structured: projected.structured } : { error: projected.error })),
         };
       },
     };

@@ -1237,7 +1237,12 @@ export function sessionsRoutes(deps: SessionsRouteDeps): Hono<AppEnv> {
       initialEvents,
       // The Web App's own stream: images go as links, not as the bytes (stream-images.ts).
       imageLinks: { images: streamImagesOf(channel), sessionId: row.sessionId },
-      ...(nested ? { onSubscribe: () => subscribeNestedApprovals(channel) } : {}),
+      ...(nested
+        ? { onSubscribe: () => subscribeNestedApprovals(channel) }
+        : {
+            acceptServerEvent: (event: ServerEvent) =>
+              event.type !== "approval_request" || event.codemode === undefined,
+          }),
       revocation: streamRevocation(c, c.var.user, deps),
       authorize: () => {
         resolveSession(c);

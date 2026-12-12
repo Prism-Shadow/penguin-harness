@@ -1,6 +1,7 @@
 /**
  * - An Agent reads three manifests with a single model tool call and feeds back only its result.
  * - The same script accepts a package subset and reports a Session approval denial for one read.
+ * - File contents and staged diffs containing named secrets are redacted in the execution log.
  * - A stale tool call after CodeMode is turned off receives a result without admitting a run.
  * - Serialized input reaches the exact UTF-8 byte boundary without creating a run above it.
  * - An edit computed from a read and a new file are reviewed together before either changes disk.
@@ -219,6 +220,30 @@ const existing = await tools.read_file({file_path: "existing.txt"});
 await tools.edit_file({file_path: "existing.txt", old_string: existing.content.trim(), new_string: "new"});
 await tools.write_file({file_path: "nested/created.txt", content: "created\\n"});
 return "ready";`;
+
+it("redacts file text before encoding read, write and review previews", async () => {
+  await fs.writeFile(
+    path.join(root, "settings.json"),
+    JSON.stringify({ password: "private-demo-value", version: 123 }),
+  );
+  const { trace, result } = await runBatch({
+    workspaceDir: root,
+    script: `const file = await tools.read_file({file_path: "settings.json"});
+      await tools.write_file({file_path: "copy.json", content: file.content});
+      return JSON.parse(file.content).version;`,
+  });
+  expect(result.output).toBe(123);
+  expect(result.files_applied).toBe(1);
+  const calls = trace
+    .split("\n")
+    .filter((line) => line.includes('"type":"tool_call"') && line.includes('"redacted":true'));
+  expect(calls).toHaveLength(3);
+  for (const call of calls) {
+    expect(call).not.toContain("private-demo-value");
+    expect(call).toContain("[REDACTED]");
+    expect(call).toContain("version");
+  }
+});
 
 it("shows the changed tail of a long line before accepting its rewrite", async () => {
   const prefix = "x".repeat(2_001);

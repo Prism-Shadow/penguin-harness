@@ -24,6 +24,7 @@ import { CODEMODE_FILE_PLAN_NAME } from "@prismshadow/amsp";
 import { ToolCallCard, useElapsedPast } from "@prismshadow/penguin-ui";
 
 import {
+  CodemodeFileApproval,
   S,
   approvalKey,
   elidedArgumentsPreview,
@@ -38,7 +39,6 @@ import type { ToolCallItem } from "@prismshadow/penguin-web/internal";
 
 import { agentIdFromRunSubagentArgs } from "./agent-topology";
 import { ElidedBodyNote, hasElidedNote } from "./elided-body";
-import { CodemodeFileApproval } from "./codemode-file-approval";
 import { toolActivity } from "./tool-activity";
 import { SessionSubagentChip } from "./subagent-chip";
 import type { StreamRenderContext } from "./message-stream";
@@ -295,6 +295,7 @@ export function pendingCodemodeApprovals(item: ToolCallItem, ctx: StreamRenderCo
   const parentKey = approvalKey(ctx.origin, item.toolCallId);
   return [...ctx.pendingApprovals.values()].filter(
     (approval) =>
+      approval.toolCall.payload.name === CODEMODE_FILE_PLAN_NAME &&
       approval.codemode?.parent_tool_call_id === item.toolCallId &&
       approvalKey(approval.origin, item.toolCallId) === parentKey,
   );
@@ -496,33 +497,13 @@ export function SessionToolCall({ item, ctx }: { item: ToolCallItem; ctx: Stream
                 ))}
               </div>
             ) : null}
-            {codemodePending.map(({ toolCall }) =>
-              toolCall.payload.name === CODEMODE_FILE_PLAN_NAME ? (
-                <CodemodeFileApproval
-                  key={toolCall.payload.tool_call_id}
-                  callId={toolCall.payload.tool_call_id}
-                  args={toolCall.payload.arguments}
-                  ctx={ctx}
-                />
-              ) : (
-                <SessionToolCall
-                  key={toolCall.payload.tool_call_id}
-                  ctx={ctx}
-                  item={{
-                    kind: "tool_call",
-                    id: item.id,
-                    toolCallId: toolCall.payload.tool_call_id,
-                    name: toolCall.payload.name,
-                    argumentsText: toolCall.payload.arguments,
-                    callStreaming: false,
-                    callComplete: true,
-                    output: "",
-                    outputStreaming: false,
-                    outputComplete: false,
-                  }}
-                />
-              ),
-            )}
+            {codemodePending.map(({ toolCall: { payload } }) => (
+              <CodemodeFileApproval
+                key={payload.tool_call_id}
+                args={payload.arguments}
+                onDecide={(decision) => ctx.onApprove(payload.tool_call_id, decision, ctx.origin)}
+              />
+            ))}
           </>
         ) : undefined
       }

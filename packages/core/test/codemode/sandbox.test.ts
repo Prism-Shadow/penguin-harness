@@ -1,3 +1,10 @@
+/**
+ * CodeMode execution deadlines and output previews.
+ *
+ * - If time runs out before a script gets a worker, its tools never run and the slot is reusable.
+ * - Stopping the pool while a script waits for I/O reports cancellation.
+ * - Dense arrays and mixed-width records preserve a useful prefix within the preview budget.
+ */
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
@@ -233,6 +240,59 @@ describe("CodeMode M2 — QuickJS-NG WASM Sandbox, Pool, Dual-Clock & Offline As
     expect(res.output).toBeNull();
     expect(res.error?.code).toBe("active_js_timeout");
     expect(pool.getStats().activeSlotCount).toBe(0);
+  });
+
+  it("expires queued and starting scripts before their tools run, freeing the slot", async () => {
+    const pool = createPool({ maxActiveWorkers: 1, maxParkedWorkers: 1 });
+    const executor = new CodemodeExecutor({ pool });
+    const onToolCall = vi.fn();
+    let now = 0;
+    const run = (runId: string) =>
+      pool.runExecution({
+        runId,
+        code: "return await tools.read_file({ file_path: 'a' });",
+        catalog: SAMPLE_CATALOG,
+        inputJson: "{}",
+        onToolCall,
+        budget: new DualClockBudget({ now: () => now, maxWallClockMs: 10 }),
+      });
+    vi.useFakeTimers();
+    try {
+      const starting = run("first");
+      const queued = run("second");
+      now = 11;
+      vi.advanceTimersByTime(11);
+      expect(pool.getStats().initialQueueLength).toBe(0);
+      for (const result of await Promise.all([starting, queued])) {
+        expect(result.error?.code).toBe("wall_clock_timeout");
+      }
+      expect(onToolCall).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
+    await expect(executor.execute({ code: "return 42;" })).resolves.toMatchObject({ output: 42 });
+  });
+
+  it("reports cancellation when the pool shuts down during a tool wait", async () => {
+    const pool = createPool();
+    const executor = new CodemodeExecutor({ pool });
+    const reading = deferred();
+    const run = executor.execute(
+      { code: "return await tools.read_file({ file_path: 'a' });" },
+      {
+        catalog: SAMPLE_CATALOG,
+        dispatchTool: ({ signal }) =>
+          new Promise((resolve) => {
+            signal.addEventListener("abort", () => resolve({ ok: true, structured: null }), {
+              once: true,
+            });
+            reading.resolve();
+          }),
+      },
+    );
+    await reading.promise;
+    await pool.dispose();
+    await expect(run).resolves.toMatchObject({ status: "aborted", error: { code: "aborted" } });
   });
 
   it("rechecks the active budget when the timer fires just before the monotonic deadline", () => {
@@ -639,6 +699,27 @@ describe("CodeMode M2 — QuickJS-NG WASM Sandbox, Pool, Dual-Clock & Offline As
     expect(tooLargeRes.output).toBeNull();
     expect(tooLargeRes.error?.code).toBe("result_too_large");
   }, 30_000);
+
+  it("retains a dense array prefix without rounding every item up to a token", () => {
+    const preview = truncateOutputPreview(Array<number>(20_000).fill(0));
+    expect(preview.ok && preview.output_truncated).toBe(true);
+    if (preview.ok && Array.isArray(preview.output)) {
+      expect(preview.output.length).toBeGreaterThan(19_000);
+      expect(approximateTokens(JSON.stringify(preview.output))).toBeLessThanOrEqual(10_000);
+    } else {
+      throw new Error("Expected a truncated array");
+    }
+  });
+
+  it("counts escaped keys and wide values when previewing a large object", () => {
+    const record = Object.fromEntries(Array.from({ length: 100 }, (_, i) => [`item"${i}`, "资料"]));
+    const preview = truncateOutputPreview(record, { maxPreviewTokens: 90 });
+    expect(preview.ok && preview.output_truncated).toBe(true);
+    if (preview.ok) {
+      expect(preview.output).toMatchObject({ 'item"0': "资料" });
+      expect(approximateTokens(JSON.stringify(preview.output))).toBeLessThanOrEqual(90);
+    }
+  });
 
   it("truncates output preview to 10,000 estimated tokens using approximateTokens while preserving valid JSON", async () => {
     const largeArray = Array.from({ length: 1_000 }, (_, i) => ({

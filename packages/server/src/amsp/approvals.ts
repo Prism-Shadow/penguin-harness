@@ -18,7 +18,7 @@ import type { Context } from "hono";
 import { badRequest } from "../http/validate.js";
 import type { Channels } from "../hmr/capabilities.js";
 import type { SessionManager } from "@prismshadow/penguin-library-platform/session-manager";
-import type { ApprovalsResponse } from "@prismshadow/amsp";
+import { NESTED_APPROVALS_CAPABILITY, type ApprovalsResponse } from "@prismshadow/amsp";
 import { codemodeApprovalOf } from "@prismshadow/penguin-library-session/runtime/codemode-clients";
 
 export interface ApprovalsDeps {
@@ -52,19 +52,19 @@ export async function pendingApprovals(
   sessionId: string,
 ): Promise<Response> {
   const wait = waitSeconds(c.req.query("wait"));
+  const nested = c.req.query("capabilities")?.split(",").includes(NESTED_APPROVALS_CAPABILITY);
   const omitted = new Set(c.req.queries("omit") ?? []);
   const list = (): ApprovalsResponse => ({
-    approvals: deps.manager
-      .pendingApprovals(sessionId)
-      .filter((p) => !omitted.has(p.toolCall.payload.tool_call_id))
-      .map((p) => {
-        const codemode = codemodeApprovalOf(p.toolCall);
-        return {
-          tool_call: p.toolCall.payload,
-          ...(p.origin !== undefined && p.origin.length > 0 ? { origin: [...p.origin] } : {}),
-          ...(codemode ? { codemode } : {}),
-        };
-      }),
+    approvals: deps.manager.pendingApprovals(sessionId).flatMap((p) => {
+      if (omitted.has(p.toolCall.payload.tool_call_id)) return [];
+      const codemode = codemodeApprovalOf(p.toolCall);
+      if (codemode && !nested) return [];
+      return {
+        tool_call: p.toolCall.payload,
+        ...(p.origin !== undefined && p.origin.length > 0 ? { origin: [...p.origin] } : {}),
+        ...(codemode ? { codemode } : {}),
+      };
+    }),
   });
   let answer = list();
   if (wait === null || answer.approvals.length > 0) return c.json(answer);

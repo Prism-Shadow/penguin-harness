@@ -1,3 +1,5 @@
+import { withCommandPolicy } from "../src/internal/command-policy.js";
+import { normalizeNtfsSegment } from "../src/internal/protected-paths.js";
 import * as fs from "node:fs/promises";
 import * as os from "node:os";
 import * as path from "node:path";
@@ -5,10 +7,8 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
   Writer,
   defaultSystemConfig,
-  normalizeNtfsSegment,
   protectedPathHit,
   resolveCodemodeMode,
-  withCommandPolicy,
 } from "../src/index.js";
 import type { ApprovalContext } from "../src/index.js";
 import { toolCall } from "@prismshadow/amsp/records";

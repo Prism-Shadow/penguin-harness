@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { appendFile, mkdir } from "node:fs/promises";
 import path from "node:path";
-import type { Redactor } from "../security/redactor.js";
+import type { JsonValue, Redactor } from "../security/redactor.js";
 import type { CodemodeDiagnostics, CodemodeRequest, CodemodeResult } from "./protocol.js";
 
 /** Bounded, redacted detail for one execution. The main Trace only carries its events. */
@@ -31,8 +31,8 @@ export class CodemodeSidecar {
   tool(fields: {
     tool_call_id: string;
     tool: string;
-    arguments: string;
-    output?: string;
+    arguments: JsonValue;
+    output?: JsonValue;
     error?: string;
     decision: string;
     duration_ms: number;
@@ -43,12 +43,12 @@ export class CodemodeSidecar {
     this.append({
       type: "tool_call",
       ...metadata,
-      arguments: this.redactor.redactStringWithCap(args, 16 * 1024).text,
+      arguments: JSON.stringify(this.redactor.redactJson(args, 16 * 1024).value),
       ...(output === undefined
         ? {}
         : {
-            output_preview: this.redactor.redactStringWithCap(output, 8 * 1024).text,
-            output_bytes: Buffer.byteLength(output),
+            output_preview: JSON.stringify(this.redactor.redactJson(output, 8 * 1024).value),
+            output_bytes: Buffer.byteLength(JSON.stringify(output)),
           }),
       ...(error === undefined
         ? {}

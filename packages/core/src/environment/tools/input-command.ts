@@ -33,8 +33,8 @@ import {
 } from "./command/index.js";
 import { clampYield } from "./background/index.js";
 import { describeArgumentError } from "./tool-arguments.js";
+import { commandProjection } from "./command/projection.js";
 import { withBuiltinCodemodeMetadata } from "../../codemode/catalog.js";
-import { resolveCodemodeOutputCap } from "./exec-command.js";
 
 /** Tool name constant. */
 export const INPUT_COMMAND_NAME = "input_command";
@@ -81,15 +81,15 @@ export function createInputCommandTool(
         return { status: "fatal", error: { code: "unknown_process_id", message } };
       }
 
-      const outputCap = resolveCodemodeOutputCap(definition.maxOutputLength);
+      const projection =
+        ctx.projection === "codemode" ? commandProjection(definition.maxOutputLength) : undefined;
 
       // Termination path (kill: true): disarm the report, drain, kill the group, drop the row.
       if (args["kill"] === true) {
         session.clearExitWatchers();
         const pending = session.drainPending();
         if (pending) yield delta(pending);
-        const pendingTruncated = pending.length > outputCap;
-        const cappedPending = pendingTruncated ? pending.slice(0, outputCap) : pending;
+        projection?.append(pending);
         const wasRunning = session.running;
         const exit = session.exit;
         manager.kill(processId);
@@ -97,15 +97,7 @@ export function createInputCommandTool(
           return {
             status: "completed",
             note: `[process ${processId} killed (SIGTERM to the process group, SIGKILL after a grace period)]`,
-            structured: {
-              running: false,
-              process_id: processId,
-              output: cappedPending,
-              truncated: pendingTruncated,
-              exit_code: exit?.code ?? null,
-              signal: exit?.signal ?? "SIGTERM",
-              killed: true,
-            },
+            ...projection?.exited(exit, processId, true),
           };
         }
         // Same vocabulary the completion report uses: a stop signal ended it on purpose,
@@ -118,15 +110,7 @@ export function createInputCommandTool(
         return {
           status: "completed",
           note: `[process ${processId} had already exited (${status}); session removed]`,
-          structured: {
-            running: false,
-            process_id: processId,
-            output: cappedPending,
-            truncated: pendingTruncated,
-            exit_code: exit?.code ?? null,
-            signal: exit?.signal ?? null,
-            killed: true,
-          },
+          ...projection?.exited(exit, processId, true),
         };
       }
 
@@ -154,18 +138,8 @@ export function createInputCommandTool(
         } else session.write(chars);
       }
 
-      let collectedOutput = "";
-      let outputTruncated = false;
       for await (const chunk of session.collect(yieldMs, signal)) {
-        if (!outputTruncated) {
-          const remaining = outputCap - collectedOutput.length;
-          if (chunk.length <= remaining) {
-            collectedOutput += chunk;
-          } else {
-            if (remaining > 0) collectedOutput += chunk.slice(0, remaining);
-            outputTruncated = true;
-          }
-        }
+        projection?.append(chunk);
         yield delta(chunk);
       }
 
@@ -174,12 +148,7 @@ export function createInputCommandTool(
         return {
           status: "completed",
           note: `[process still running with process_id ${processId}]`,
-          structured: {
-            running: true,
-            process_id: processId,
-            output: collectedOutput,
-            truncated: outputTruncated,
-          },
+          ...projection?.running(processId),
         };
       }
       // Already exited: clean up the registry and report the exit status.
@@ -191,17 +160,9 @@ export function createInputCommandTool(
           error: { code: "spawn_error", message: session.error.message },
         };
       }
-      const exitResult = resultForExit(session.exit);
       return {
-        ...exitResult,
-        structured: {
-          running: false,
-          process_id: processId,
-          output: collectedOutput,
-          truncated: outputTruncated,
-          exit_code: session.exit?.code ?? null,
-          signal: session.exit?.signal ?? null,
-        },
+        ...resultForExit(session.exit),
+        ...projection?.exited(session.exit, processId),
       };
     },
   };

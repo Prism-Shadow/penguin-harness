@@ -1,7 +1,6 @@
 import type { CodemodeFilePlanPreview } from "@prismshadow/amsp";
 import { ApprovalBlock, DiffViewer } from "@prismshadow/penguin-ui";
-import { S } from "@prismshadow/penguin-web/internal";
-import type { StreamRenderContext } from "./message-stream";
+import { S } from "../../lib/strings";
 
 function parsePreview(args: string): CodemodeFilePlanPreview | null {
   try {
@@ -29,12 +28,10 @@ function parsePreview(args: string): CodemodeFilePlanPreview | null {
 
 export function CodemodeFileApproval({
   args,
-  callId,
-  ctx,
+  onDecide,
 }: {
   args: string;
-  callId: string;
-  ctx: StreamRenderContext;
+  onDecide: (decision: "allow" | "deny") => Promise<void>;
 }) {
   const preview = parsePreview(args);
   if (!preview) return null;
@@ -43,7 +40,7 @@ export function CodemodeFileApproval({
       name={S.chat.codemodeFileChanges}
       preview={S.chat.codemodeFileCount(preview.changes.length)}
       labels={{ allow: S.chat.codemodeApplyChanges, deny: S.chat.deny }}
-      onDecide={(decision) => ctx.onApprove(callId, decision, ctx.origin)}
+      onDecide={onDecide}
       details={
         <div className="mb-2 max-h-72 overflow-auto">
           {preview.changes.map(({ path, action, diff, newline }) => (

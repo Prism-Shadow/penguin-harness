@@ -1,6 +1,6 @@
 import { Buffer } from "node:buffer";
 import { performance } from "node:perf_hooks";
-import { approximateTokens } from "../llm/context-limits.js";
+import { approximateTokens, estimateFractionalTokens } from "../llm/context-limits.js";
 import {
   createRedactor,
   sliceUtf8ByBytes,
@@ -313,55 +313,11 @@ export type TruncateOutputPreviewOutcome =
       error: CodemodeErrorPayload;
     };
 
-const SECRET_KEY_PATTERN =
-  /^(?:api[_-]?key|client[_-]?secret|access[_-]?token|refresh[_-]?token|auth[_-]?token|private[_-]?key|secret|token|password|passwd)$/i;
-
-function setOwnJsonProperty(
-  target: { [key: string]: JsonValue },
-  key: string,
-  value: JsonValue,
-): void {
-  Object.defineProperty(target, key, {
-    value,
-    enumerable: true,
-    configurable: true,
-    writable: true,
-  });
-}
-
-function redactJsonPreservingSize(value: JsonValue, redactor: Redactor): JsonValue {
-  if (value === null || typeof value === "boolean" || typeof value === "number") {
-    return value;
-  }
-  if (typeof value === "string") {
-    return redactor.redactText(value);
-  }
-  if (Array.isArray(value)) {
-    return value.map((item) => redactJsonPreservingSize(item, redactor));
-  }
-  const out: { [key: string]: JsonValue } = {};
-  for (const [k, v] of Object.entries(value)) {
-    const redactedKey = redactor.redactText(k);
-    if (typeof v === "string" && SECRET_KEY_PATTERN.test(k)) {
-      setOwnJsonProperty(out, redactedKey, "[REDACTED]");
-    } else {
-      setOwnJsonProperty(out, redactedKey, redactJsonPreservingSize(v, redactor));
-    }
-  }
-  return out;
-}
-
-function truncateStringToTokenBudget(
-  text: string,
-  maxTokens: number,
-): { value: string; truncated: boolean } {
-  const fullSerialized = JSON.stringify(text);
-  if (approximateTokens(fullSerialized) <= maxTokens) {
-    return { value: text, truncated: false };
-  }
+function truncateStringToTokenBudget(text: string, maxTokens: number): string {
   const suffix = "…[truncated]";
   let lo = 0;
-  let hi = text.length;
+  // No prefix can fit more than four ASCII characters per token.
+  let hi = Math.min(text.length, maxTokens * 4);
   let best = "";
   while (lo <= hi) {
     const mid = (lo + hi) >>> 1;
@@ -381,91 +337,65 @@ function truncateStringToTokenBudget(
       hi = mid - 1;
     }
   }
-  if (best === "" && approximateTokens(JSON.stringify(suffix)) <= maxTokens) {
-    best = suffix;
-  }
-  return { value: best, truncated: true };
+  return best;
 }
 
-function truncateJsonValueToTokenBudget(
-  value: JsonValue,
-  maxTokens: number,
-): { value: JsonValue; truncated: boolean } {
-  const serialized = JSON.stringify(value);
-  if (approximateTokens(serialized) <= maxTokens) {
-    return { value, truncated: false };
-  }
-
+// The caller has already measured this value and found it too large.
+function truncateJsonValueToTokenBudget(value: JsonValue, maxTokens: number): JsonValue {
   if (typeof value === "string") {
     return truncateStringToTokenBudget(value, maxTokens);
   }
 
   if (Array.isArray(value)) {
     const result: JsonValue[] = [];
-    let currentTokens = approximateTokens("[]");
+    const commaTokens = estimateFractionalTokens(",");
+    let currentTokens = estimateFractionalTokens("[]");
     for (let i = 0; i < value.length; i++) {
       const remainingItems = value.length - i;
       const tailMarker = `…(${remainingItems} more items truncated)`;
       const tailMarkerTokens = approximateTokens(JSON.stringify(tailMarker)) + 2;
-      const availableForItem = maxTokens - currentTokens - tailMarkerTokens - 2;
+      const availableForItem = maxTokens - Math.ceil(currentTokens) - tailMarkerTokens - 2;
       if (availableForItem <= 4) {
-        if (currentTokens + tailMarkerTokens <= maxTokens || result.length === 0) {
+        if (currentTokens + tailMarkerTokens <= maxTokens) {
           result.push(tailMarker);
         }
-        return { value: result, truncated: true };
+        return result;
       }
       const item = value[i]!;
-      const itemJson = JSON.stringify(item);
-      const itemTokens = approximateTokens(itemJson);
+      const itemTokens = estimateFractionalTokens(JSON.stringify(item));
       if (itemTokens <= availableForItem) {
         result.push(item);
-        currentTokens = approximateTokens(JSON.stringify(result));
+        currentTokens += itemTokens + (i === 0 ? 0 : commaTokens);
       } else {
-        const sub = truncateJsonValueToTokenBudget(item, availableForItem);
-        result.push(sub.value);
-        const remainingAfter = value.length - (i + 1);
-        if (remainingAfter > 0) {
-          const afterMarker = `…(${remainingAfter} more items truncated)`;
-          const candidateWithMarker = [...result, afterMarker];
-          if (approximateTokens(JSON.stringify(candidateWithMarker)) <= maxTokens) {
-            return { value: candidateWithMarker, truncated: true };
-          }
-        }
-        return { value: result, truncated: true };
+        result.push(truncateJsonValueToTokenBudget(item, availableForItem));
+        // We reserved space for a marker at least this long.
+        if (remainingItems > 1) result.push(`…(${remainingItems - 1} more items truncated)`);
+        break;
       }
     }
-    return { value: result, truncated: true };
+    return result;
   }
 
   if (value !== null && typeof value === "object") {
-    const entries = Object.entries(value);
-    const result: { [key: string]: JsonValue } = {};
-    let currentTokens = approximateTokens("{}");
-    for (const [k, v] of entries) {
-      const keyTokens = approximateTokens(JSON.stringify(k)) + 2;
-      const availableForVal = maxTokens - currentTokens - keyTokens - 6;
-      if (availableForVal <= 4) {
+    const result: [string, JsonValue][] = [];
+    let currentTokens = estimateFractionalTokens("{}");
+    for (const [key, item] of Object.entries(value)) {
+      const keyTokens = estimateFractionalTokens(JSON.stringify(key));
+      const available = maxTokens - Math.ceil(currentTokens) - Math.ceil(keyTokens) - 8;
+      if (available <= 4) break;
+      const itemTokens = estimateFractionalTokens(JSON.stringify(item));
+      if (itemTokens > available) {
+        result.push([key, truncateJsonValueToTokenBudget(item, available)]);
         break;
       }
-      const valJson = JSON.stringify(v);
-      const valTokens = approximateTokens(valJson);
-      if (valTokens <= availableForVal) {
-        setOwnJsonProperty(result, k, v);
-        currentTokens = approximateTokens(JSON.stringify(result));
-      } else {
-        const sub = truncateJsonValueToTokenBudget(v, availableForVal);
-        setOwnJsonProperty(result, k, sub.value);
-        currentTokens = approximateTokens(JSON.stringify(result));
-        break;
-      }
+      currentTokens +=
+        keyTokens + itemTokens + estimateFractionalTokens(result.length ? ",:" : ":");
+      result.push([key, item]);
     }
-    if (approximateTokens(JSON.stringify(result)) <= maxTokens) {
-      return { value: result, truncated: true };
-    }
+    return Object.fromEntries(result);
   }
 
-  const fallbackStr = truncateStringToTokenBudget(serialized, maxTokens);
-  return { value: fallbackStr.value, truncated: true };
+  return truncateStringToTokenBudget(JSON.stringify(value), maxTokens);
 }
 
 /**
@@ -480,7 +410,7 @@ export function truncateOutputPreview(
   const maxPreviewTokens = options.maxPreviewTokens ?? MAX_PREVIEW_TOKENS;
   const redactor = options.redactor;
 
-  const redacted = redactor ? redactJsonPreservingSize(value, redactor) : value;
+  const redacted = redactor ? redactor.redactJson(value, Number.MAX_SAFE_INTEGER).value : value;
   const serialized = JSON.stringify(redacted);
   const rawBytes = Buffer.byteLength(serialized, "utf8");
 
@@ -506,10 +436,10 @@ export function truncateOutputPreview(
   }
 
   const truncated = truncateJsonValueToTokenBudget(redacted, maxPreviewTokens);
-  const finalJson = JSON.stringify(truncated.value);
+  const finalJson = JSON.stringify(truncated);
   return {
     ok: true,
-    output: truncated.value,
+    output: truncated,
     output_truncated: true,
     rawBytes,
     estimatedTokens: approximateTokens(finalJson),

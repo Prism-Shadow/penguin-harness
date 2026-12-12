@@ -3,7 +3,7 @@
  *
  * Exposes `codemode({ description, code, input })` to the LLM when `codemode.mode === "on"`.
  * - Outer permission is `"r"` (read-only); inner `tools.*` calls go through the Session's
- *   approval gate with their own tool permissions (`r` / `rw`), `[command_policy]`, and hooks.
+ *   approval gate with their own tool permissions (`r` / `rw`) and hooks.
  * - `timeoutMs: -1` and `maxOutputLength: -1` disable Environment's default 120s / 16,000-char
  *   wrappers so the shared CodeMode executor governs the 300s dual-clock and 10,000-token
  *   valid-JSON preview budgets.
@@ -13,17 +13,7 @@ import { partialToolCallOutput } from "@prismshadow/amsp/records";
 import type { AmspRecord } from "@prismshadow/amsp/records";
 import type { EnvironmentServices, ToolDefinitionConfig } from "../../interfaces/index.js";
 import type { BuiltinTool, ToolExecutionContext, ToolResult } from "./types.js";
-import {
-  CODEMODE_TOOL_NAME,
-  type CodemodeToolCatalog,
-  buildCodemodeToolCatalog,
-} from "../../codemode/catalog.js";
-import {
-  type CodemodeToolContractEntry,
-  type CompileCodemodeDtsOptions,
-  compileCodemodeDts,
-} from "../../codemode/dts-compiler.js";
-
+import { CODEMODE_TOOL_NAME, type CodemodeToolCatalog } from "../../codemode/catalog.js";
 import type { CodemodeResult } from "../../codemode/protocol.js";
 
 export { CODEMODE_TOOL_NAME };
@@ -55,59 +45,30 @@ export const CODEMODE_PARAMETERS_SCHEMA: Record<string, unknown> = {
 
 const CODEMODE_DESCRIPTION_HEADER =
   "Execute a JavaScript orchestration script in an isolated QuickJS-WASM sandbox with direct access " +
-  'to this Session\'s tools (`tools.<name>(args)` or `tools["<name>"](args)`), read-only `input`, ' +
+  'to this Session\'s enabled file tools (`tools.<name>(args)` or `tools["<name>"](args)`), read-only `input`, ' +
   "and discovery helpers (`ALL_TOOLS`, `searchTools(query, limit?)`, `describeTool(name)`). " +
   "Await every file change you stage with edit_file or write_file. After the script returns, " +
   "the user reviews the complete diff before files are written. read_file reads the current filesystem. " +
   "Top-level `await` and `return` are supported; return a finite JSON value.";
 
-/**
- * Compiles the full `codemode` tool description containing the deterministic `.d.ts` contract
- * block for the given catalog or tool list.
- */
-export function buildCodemodeToolDescription(
-  catalogOrTools: CodemodeToolCatalog | readonly CodemodeToolContractEntry[],
-  dtsOptions?: CompileCodemodeDtsOptions,
-): string {
-  const compiled =
-    "compiledDts" in catalogOrTools
-      ? dtsOptions === undefined
-        ? catalogOrTools.compiledDts
-        : compileCodemodeDts(catalogOrTools.entries, dtsOptions)
-      : compileCodemodeDts(catalogOrTools, dtsOptions);
-
-  return `${CODEMODE_DESCRIPTION_HEADER}\n\n\`\`\`ts\n${compiled.dts}\n\`\`\``;
+export function buildCodemodeToolDescription(catalog: CodemodeToolCatalog): string {
+  return `${CODEMODE_DESCRIPTION_HEADER}\n\n\`\`\`ts\n${catalog.compiledDts.dts}\n\`\`\``;
 }
 
-/**
- * Synthesizes a `ToolDefinitionConfig` for the built-in `codemode` tool from a frozen
- * `CodemodeToolCatalog` or list of `ToolDefinitionConfig` entries.
- */
+/** Environment adds the declarations after assembling the enabled tools. */
 export function createCodemodeToolDefinition(
-  catalogOrTools: CodemodeToolCatalog | readonly ToolDefinitionConfig[],
-  overrides?: Partial<ToolDefinitionConfig> & { dtsOptions?: CompileCodemodeDtsOptions },
+  overrides?: ToolDefinitionConfig,
 ): ToolDefinitionConfig {
-  const catalog =
-    "compiledDts" in catalogOrTools
-      ? catalogOrTools
-      : buildCodemodeToolCatalog(catalogOrTools, {
-          ...(overrides?.dtsOptions ? { dtsOptions: overrides.dtsOptions } : {}),
-        });
-  const description =
-    overrides?.description ?? buildCodemodeToolDescription(catalog, overrides?.dtsOptions);
   return {
-    name: overrides?.name ?? CODEMODE_TOOL_NAME,
-    description,
+    ...overrides,
+    name: CODEMODE_TOOL_NAME,
+    description: CODEMODE_DESCRIPTION_HEADER,
     parameters: overrides?.parameters ?? CODEMODE_PARAMETERS_SCHEMA,
     permission: overrides?.permission ?? "r",
     timeoutMs: overrides?.timeoutMs ?? -1,
     maxOutputLength: overrides?.maxOutputLength ?? -1,
     call_description: overrides?.call_description ?? true,
     codemodeExcluded: true,
-    ...(overrides?.codemodeVisibility !== undefined
-      ? { codemodeVisibility: overrides.codemodeVisibility }
-      : {}),
-    ...(overrides?.guidance !== undefined ? { guidance: overrides.guidance } : {}),
   };
 }
 
@@ -127,15 +88,7 @@ export function createCodemodeTool(
   definition: ToolDefinitionConfig,
   services?: EnvironmentServices,
 ): BuiltinTool {
-  const enrichedDefinition: ToolDefinitionConfig = {
-    ...definition,
-    name: definition.name || CODEMODE_TOOL_NAME,
-    parameters: definition.parameters ?? CODEMODE_PARAMETERS_SCHEMA,
-    permission: definition.permission ?? "r",
-    timeoutMs: definition.timeoutMs ?? -1,
-    maxOutputLength: definition.maxOutputLength ?? -1,
-    codemodeExcluded: true,
-  };
+  const enrichedDefinition = createCodemodeToolDefinition(definition);
 
   return {
     name: enrichedDefinition.name,

@@ -15,7 +15,6 @@ import {
   CODEMODE_PROTOCOL_VERSION,
   CONSOLE_CHUNK_MAX_BYTES,
   INT_FLAG_NONE,
-  INT_FLAG_SLICE_YIELD,
   MAX_CONSOLE_CHARS,
   MAX_CONSOLE_LINES,
   MAX_HEAP_BYTES,
@@ -808,7 +807,7 @@ function extractVmError(
   errHandle: QuickJSHandle,
 ): CodemodeErrorPayload & { stack?: string } {
   const intFlag = Atomics.load(session.interruptView, 0);
-  if (intFlag !== INT_FLAG_NONE && intFlag !== INT_FLAG_SLICE_YIELD) {
+  if (intFlag !== INT_FLAG_NONE) {
     return errorFromInterruptFlag(intFlag, "script_error");
   }
 
@@ -855,7 +854,7 @@ function extractVmError(
 function drainMicrotasks(session: ActiveExecutionSession): CodemodeErrorPayload | null {
   while (session.runtime.hasPendingJob()) {
     const intFlag = Atomics.load(session.interruptView, 0);
-    if (intFlag !== INT_FLAG_NONE && intFlag !== INT_FLAG_SLICE_YIELD) {
+    if (intFlag !== INT_FLAG_NONE) {
       return errorFromInterruptFlag(intFlag, "script_error");
     }
     const jobRes = session.runtime.executePendingJobs();
@@ -913,7 +912,7 @@ function inspectMainPromiseAfterDrain(session: ActiveExecutionSession): void {
   if (session.settled) return;
 
   const intFlag = Atomics.load(session.interruptView, 0);
-  if (intFlag !== INT_FLAG_NONE && intFlag !== INT_FLAG_SLICE_YIELD) {
+  if (intFlag !== INT_FLAG_NONE) {
     finishSessionWithError(session, errorFromInterruptFlag(intFlag, "script_error"));
     return;
   }
@@ -1061,9 +1060,8 @@ async function handleExecuteScript(
     currentSession = null;
   }
 
-  const interruptBuffer = msg.interruptBuffer ?? defaultInterruptBuffer;
-  const interruptView = new Int32Array(interruptBuffer);
-  Atomics.store(interruptView, 0, INT_FLAG_NONE);
+  // Only the host resets the flag. An abort may already be pending.
+  const interruptView = new Int32Array(defaultInterruptBuffer);
 
   const sliceStart = performance.now();
 
@@ -1356,17 +1354,6 @@ function bootWorker(): void {
       case "resume_slice": {
         if (!currentSession || currentSession.settled) return;
         applyBufferedResultsAndDrain(currentSession);
-        break;
-      }
-      case "cancel_execution": {
-        if (!currentSession || currentSession.settled) return;
-        finishSessionWithError(
-          currentSession,
-          msg.reason ?? {
-            code: "aborted",
-            message: "Script execution was cancelled",
-          },
-        );
         break;
       }
     }

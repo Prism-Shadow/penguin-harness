@@ -58,6 +58,7 @@
  * Docs: /docs/amsp-records § "The streaming discipline".
  */
 import {
+  CODEMODE_FILE_PLAN_NAME,
   isEventMessage,
   isImageFileReference,
   isModelMessage,
@@ -2035,6 +2036,7 @@ function handleEvent(model: StreamModel, p: EventPayload, tsMs?: number, nowMs?:
     }
     case "approval_decision": {
       if (p.execution_id) {
+        if (p.tool_name !== CODEMODE_FILE_PLAN_NAME) return;
         const card = p.parent_tool_call_id ? model.toolCards.get(p.parent_tool_call_id) : undefined;
         if (card?.codemode?.executionId === p.execution_id) card.codemode.decision = p.decision;
         return;

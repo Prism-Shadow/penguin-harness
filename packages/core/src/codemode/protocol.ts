@@ -7,7 +7,6 @@ export const CODEMODE_PROTOCOL_VERSION = 1;
 export const WRAPPER_LINE_OFFSET = 1;
 
 export const INT_FLAG_NONE = 0;
-export const INT_FLAG_SLICE_YIELD = 1;
 export const INT_FLAG_ACTIVE_JS_TIMEOUT = 2;
 export const INT_FLAG_WALL_CLOCK_TIMEOUT = 3;
 export const INT_FLAG_ABORTED = 4;
@@ -15,7 +14,6 @@ export const INT_FLAG_TERMINATE = 5;
 
 export type InterruptFlag =
   | typeof INT_FLAG_NONE
-  | typeof INT_FLAG_SLICE_YIELD
   | typeof INT_FLAG_ACTIVE_JS_TIMEOUT
   | typeof INT_FLAG_WALL_CLOCK_TIMEOUT
   | typeof INT_FLAG_ABORTED
@@ -178,7 +176,6 @@ export interface ExecuteScriptMessage {
   inputJson: string;
   catalog: readonly CodemodeCatalogEntry[];
   globalsJson?: string;
-  interruptBuffer?: SharedArrayBuffer;
 }
 
 export interface ToolResultMessage {
@@ -195,14 +192,7 @@ export interface ResumeSliceMessage {
   runId: string;
 }
 
-export interface CancelExecutionMessage {
-  type: "cancel_execution";
-  runId: string;
-  reason?: CodemodeErrorPayload;
-}
-
-export type HostToWorkerMessage =
-  ExecuteScriptMessage | ToolResultMessage | ResumeSliceMessage | CancelExecutionMessage;
+export type HostToWorkerMessage = ExecuteScriptMessage | ToolResultMessage | ResumeSliceMessage;
 
 export interface WorkerReadyMessage {
   type: "worker_ready";
@@ -269,12 +259,7 @@ const WORKER_MESSAGE_TYPES = new Set<string>([
   "protocol_error",
 ]);
 
-const HOST_MESSAGE_TYPES = new Set<string>([
-  "execute_script",
-  "tool_result",
-  "resume_slice",
-  "cancel_execution",
-]);
+const HOST_MESSAGE_TYPES = new Set<string>(["execute_script", "tool_result", "resume_slice"]);
 
 function isPlainRecord(value: unknown): value is Record<string, unknown> {
   if (value === null || typeof value !== "object" || Array.isArray(value)) {
@@ -646,8 +631,6 @@ export function validateHostToWorkerMessage(
           inputJson: raw.inputJson,
           catalog: raw.catalog as CodemodeCatalogEntry[],
           globalsJson: raw.globalsJson as string | undefined,
-          interruptBuffer:
-            raw.interruptBuffer instanceof SharedArrayBuffer ? raw.interruptBuffer : undefined,
         },
       };
     }
@@ -724,33 +707,6 @@ export function validateHostToWorkerMessage(
         message: {
           type: "resume_slice",
           runId: raw.runId as string,
-        },
-      };
-    }
-
-    case "cancel_execution": {
-      if (!hasValidRunId(raw, expectedRunId)) {
-        return {
-          ok: false,
-          reason: "Invalid or mismatched runId in cancel_execution",
-        };
-      }
-      let reason: CodemodeErrorPayload | undefined;
-      if (Object.hasOwn(raw, "reason") && raw.reason !== undefined) {
-        if (!isErrorPayload(raw.reason)) {
-          return {
-            ok: false,
-            reason: "Invalid reason payload in cancel_execution",
-          };
-        }
-        reason = raw.reason;
-      }
-      return {
-        ok: true,
-        message: {
-          type: "cancel_execution",
-          runId: raw.runId as string,
-          reason,
         },
       };
     }

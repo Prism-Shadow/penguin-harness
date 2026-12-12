@@ -40,6 +40,7 @@
  * - Given a call cut short (written whole, then its Request ends without completing), the look
  *   it opened closes at that `request_end`.
  * - Given a call someone else answered first (`approval_not_found`), the run goes on.
+ * - A generic approval callback never opts into file plans on its own.
  * - Given a CodeMode execution with a reviewer, the file plan is answered after outer approval.
  *
  * The rest: `agent()`, `session()`, `messages()` with a page, `approvals()` with a wait,
@@ -49,7 +50,12 @@ import { describe, expect, it } from "vitest";
 import { AgentClient, AmspHttpError, AmspStreamError, parseArguments } from "../src/index.js";
 import type { AmspRecord, RunResult, ToolCallPayload } from "../src/index.js";
 import { CODEMODE_FILE_PLAN_NAME, NESTED_APPROVALS_CAPABILITY } from "../src/types.js";
-import { codemodeBegin, codemodeEnd, toolCall as recordToolCall } from "../src/records/builders.js";
+import {
+  codemodeBegin,
+  codemodeEnd,
+  partialToolCallOutput,
+  toolCall as recordToolCall,
+} from "../src/records/builders.js";
 import {
   BASE_URL,
   control,
@@ -464,8 +470,9 @@ describe("approvals", () => {
       toolCallId: planId,
       arguments: '{"changes":[{"path":"file.txt","action":"create","diff":"+text"}]}',
     });
-    fake.json("GET", APPROVALS, 200, { approvals: [{ tool_call: plan.payload, codemode: ref }] });
-    fake.json("GET", `${APPROVALS}&omit=${planId}`, 200, { approvals: [] }, never());
+    const plans = `${APPROVALS}&capabilities=nested_approvals`;
+    fake.json("GET", plans, 200, { approvals: [{ tool_call: plan.payload, codemode: ref }] });
+    fake.json("GET", `${plans}&omit=${planId}`, 200, { approvals: [] }, never());
     fake.empty("POST", answerPath(planId), 204);
     fake.stream("POST", RUNS, [
       ...opening(),
@@ -489,6 +496,7 @@ describe("approvals", () => {
     const reviewed: unknown[] = [];
     const result = await clientOf(fake).run({
       input: "x",
+      reviewFilePlans: true,
       onApproval: (call, origin, ctx) => {
         reviewed.push({ call, origin, codemode: ctx.codemode });
         return "allow";
@@ -511,6 +519,7 @@ describe("approvals", () => {
       frame(toolCall("call_1", '{"cmd":"ls"}', ["child-1"]), "ep-2"),
       () => fake.requested("POST", answerPath("call_1")),
       frame(decision("call_1", "allow", ["child-1"]), "ep-3"),
+      frame(partialToolCallOutput({ eventType: "start", toolCallId: "call_1" }), "ep-start"),
       frame(toolOutput("call_1", "a.txt", ["child-1"]), "ep-4"),
       frame(taskEnd(), "ep-5"),
       DONE,
@@ -524,6 +533,7 @@ describe("approvals", () => {
       },
     });
     expect(result.status).toBe("completed");
+    expect(fake.calls[0]!.body).not.toHaveProperty("client_capabilities");
     expect(asked).toEqual([["call_1", ["child-1"], SID]]);
     const looks = fake.calls.filter((c) => c.path === APPROVALS);
     expect(looks).toHaveLength(1);

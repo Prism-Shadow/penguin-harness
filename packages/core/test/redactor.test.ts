@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { createRedactor } from "../src/index.js";
-import type { JsonValue } from "../src/index.js";
+import { createRedactor } from "../src/security/redactor.js";
+import type { JsonValue } from "../src/security/redactor.js";
 
 describe("createRedactor (PRFC-0044 §4.7)", () => {
   it("redacts vault values across raw, URL-encoded, JSON-escaped, and base64 forms longest-first", () => {

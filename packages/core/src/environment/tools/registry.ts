@@ -53,32 +53,14 @@ export const BUILTIN_TOOL_FACTORIES: Record<string, BuiltinToolFactory> = {
   [CODEMODE_TOOL_NAME]: createCodemodeTool,
 };
 
-/**
- * Assembles the effective builtin tool definitions for a model context given `codemode` config:
- * - When `resolveCodemodeMode(options?.codemode) === "off"` (the default), any `codemode` entry
- *   is omitted and the remaining tool list is returned unchanged (preserving 100% byte-identical
- *   tool schemas when CodeMode is off).
- * - When `resolveCodemodeMode(options?.codemode) === "on"`, synthesizes the `codemode` tool
- *   definition with its compiled `.d.ts` contract block from the session catalog.
- */
+/** Add the entry point here. The Environment builds its catalog from installed tools. */
 export function resolveToolsWithCodemode(
   tools: readonly ToolDefinitionConfig[],
-  options?: {
-    codemode?: CodemodeConfig | null;
-    mcpTools?: readonly ToolDefinitionConfig[];
-    atMaxSubagentDepth?: boolean;
-    codemodeToolNames?: readonly string[];
-  },
+  options?: { codemode?: CodemodeConfig | null },
 ): ToolDefinitionConfig[] {
-  const mode = resolveCodemodeMode(options?.codemode);
-  const withoutCodemode = tools.filter((t) => t.name !== CODEMODE_TOOL_NAME);
-  if (mode !== "on") {
-    return withoutCodemode;
+  const result = tools.filter((t) => t.name !== CODEMODE_TOOL_NAME);
+  if (resolveCodemodeMode(options?.codemode) === "on") {
+    result.push(createCodemodeToolDefinition(tools.find((t) => t.name === CODEMODE_TOOL_NAME)));
   }
-  const existingOverride = tools.find((t) => t.name === CODEMODE_TOOL_NAME);
-  const catalogSource = [...withoutCodemode, ...(options?.mcpTools ?? [])].filter(
-    (tool) => options?.codemodeToolNames?.includes(tool.name) ?? true,
-  );
-  const codemodeDef = createCodemodeToolDefinition(catalogSource, existingOverride);
-  return [...withoutCodemode, codemodeDef];
+  return result;
 }

@@ -60,7 +60,6 @@ import {
   CODEMODE_TOOL_NAME,
   type CodemodeToolCatalog,
   buildCodemodeToolCatalog,
-  isToolVisibleInDirectList,
 } from "../codemode/catalog.js";
 import {
   buildCodemodeToolDescription,
@@ -75,6 +74,7 @@ import {
   isCodemodeFileTool,
   isCodemodePlanningTool,
 } from "../codemode/file-plan.js";
+import { withoutArgument } from "../state/agent-state.js";
 import { McpToolProvider } from "./mcp/provider.js";
 import { CommandSessionManager } from "./tools/command/index.js";
 import { SubagentSessionManager } from "./tools/subagent/index.js";
@@ -737,20 +737,17 @@ export class Environment implements EnvironmentInterface {
       return this.frozenListedTools;
     }
     const mcpListed = this.mcp ? await this.mcp.listTools() : [];
-    const mcpDefs = this.mcp?.listToolDefinitions?.() ?? [];
     const codemodeEnabled = this.tools.has(CODEMODE_TOOL_NAME);
-    if (codemodeEnabled) {
-      this.codemodeCatalog = this.buildCurrentCodemodeCatalog();
-    }
     const builtin = this.toolConfig.customTools
       .filter(
         (tool) =>
-          this.tools.has(tool.name) && (!codemodeEnabled || isToolVisibleInDirectList(tool)),
+          this.tools.has(tool.name) &&
+          (!codemodeEnabled || tool.codemodeVisibility !== "codemode-only"),
       )
       .map((tool) => {
         const description =
-          tool.name === CODEMODE_TOOL_NAME && this.codemodeCatalog
-            ? buildCodemodeToolDescription(this.codemodeCatalog)
+          tool.name === CODEMODE_TOOL_NAME
+            ? buildCodemodeToolDescription(this.listCodemodeCatalog())
             : tool.description;
         return {
           name: tool.name,
@@ -758,17 +755,7 @@ export class Environment implements EnvironmentInterface {
           ...(tool.parameters !== undefined ? { parameters: tool.parameters } : {}),
         };
       });
-    const mcpVisible =
-      codemodeEnabled && mcpDefs.length > 0
-        ? mcpDefs
-            .filter((def) => isToolVisibleInDirectList(def))
-            .map((def) => ({
-              name: def.name,
-              description: def.description,
-              ...(def.parameters !== undefined ? { parameters: def.parameters } : {}),
-            }))
-        : mcpListed;
-    const result = [...builtin, ...mcpVisible];
+    const result = [...builtin, ...mcpListed];
     if (!this.mcp || this.mcp.pendingServerNames().length === 0) {
       this.frozenListedTools = result;
     }
@@ -781,31 +768,29 @@ export class Environment implements EnvironmentInterface {
    * stay outside the v1 catalog and are never eagerly connected here.
    */
   private buildCurrentCodemodeCatalog(): CodemodeToolCatalog {
-    const assembledDefs: ToolDefinitionConfig[] = [];
-    for (const def of this.toolConfig.customTools) {
-      const assembled = this.tools.get(def.name);
-      if (assembled) {
-        assembledDefs.push(assembled.definition);
+    const names = this.toolConfig.codemodeToolNames;
+    const definitions: ToolDefinitionConfig[] = [];
+    for (const { definition: tool } of this.tools.values()) {
+      if (!isCodemodePlanningTool(tool.name) || (names && !names.includes(tool.name))) continue;
+      if (isCodemodeFileTool(tool.name)) {
+        definitions.push({
+          ...tool,
+          description: `Stage a file change for review. ${tool.name === "edit_file" ? "Replace matching text." : "Create or overwrite a text file."}`,
+          outputSchema: {
+            type: "object",
+            properties: { planned: { const: true } },
+            required: ["planned"],
+          },
+        });
+      } else {
+        definitions.push({
+          ...withoutArgument(tool, "prompt"),
+          description:
+            "Read raw text from disk without line numbers or return the MIME type of an image. Staged changes are not visible.",
+        });
       }
     }
-    const names = this.toolConfig.codemodeToolNames;
-    return buildCodemodeToolCatalog(
-      assembledDefs
-        .filter((tool) => isCodemodePlanningTool(tool.name) && (names?.includes(tool.name) ?? true))
-        .map((tool) =>
-          isCodemodeFileTool(tool.name)
-            ? {
-                ...tool,
-                description: `Stage a file change for review. ${tool.name === "edit_file" ? "Replace matching text." : "Create or overwrite a text file."}`,
-                outputSchema: {
-                  type: "object",
-                  properties: { planned: { const: true } },
-                  required: ["planned"],
-                },
-              }
-            : tool,
-        ),
-    );
+    return buildCodemodeToolCatalog(definitions);
   }
 
   /**
@@ -831,10 +816,7 @@ export class Environment implements EnvironmentInterface {
    * `codemodeVisibility`, `codemodeExcluded`, `guidance`) for an assembled built-in or MCP tool.
    */
   getToolConfig(name: string): ToolDefinitionConfig | undefined {
-    const builtin = this.tools.get(name);
-    if (builtin) return builtin.definition;
-    const mcpDefs = this.mcp?.listToolDefinitions?.() ?? [];
-    return mcpDefs.find((d) => d.name === name);
+    return this.tools.get(name)?.definition ?? this.mcp?.getToolConfig(name);
   }
 
   /** Per-server MCP connect outcomes, populated by the first listTools(); empty before it or without MCP. Feeds the mcp_connect_end event. */
@@ -887,7 +869,7 @@ export class Environment implements EnvironmentInterface {
     const tool =
       this.tools.get(name) ??
       (name === CODEMODE_TOOL_NAME && this.services.codemodeExecutor
-        ? createCodemodeTool(createCodemodeToolDefinition([]), this.services)
+        ? createCodemodeTool(createCodemodeToolDefinition(), this.services)
         : await this.mcp?.resolveTool(name));
     if (!tool) {
       const message = `Unknown tool: ${name}`;

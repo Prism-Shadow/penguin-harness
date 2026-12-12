@@ -19,6 +19,7 @@ import {
   type CodemodeErrorPayload,
   type CodemodeWorkerData,
   type InterruptFlag,
+  type ScriptResultMessage,
   type ToolCallMessage,
   type ToolResultMessage,
   type WorkerToHostMessage,
@@ -74,13 +75,10 @@ interface ManagedWorker {
   readonly workerId: number;
   readonly assetGeneration: number;
   readonly worker: Worker;
-  readonly interruptBuffer: SharedArrayBuffer;
   readonly interruptView: Int32Array;
   readonly exitPromise: Promise<number>;
   state: WorkerLifecycleState;
   tainted: boolean;
-  hostInterruptFlag: InterruptFlag;
-  currentRunId: string | null;
   onMessage: ((raw: unknown) => void) | null;
   onUnexpectedExit: ((code: number) => void) | null;
   onWorkerError: ((err: unknown) => void) | null;
@@ -207,98 +205,64 @@ export class CodemodeWorkerPool {
   }
 
   async runExecution(request: PoolExecutionRunRequest): Promise<PoolExecutionRunOutcome> {
+    const { runId, budget } = request;
+    const failed = (error: CodemodeErrorPayload): PoolExecutionRunOutcome => ({
+      ok: false,
+      status: error.code === "aborted" ? "aborted" : "fatal",
+      error,
+      activeJsMs: budget.getActiveJsMs(),
+      consoleTruncated: false,
+      workerId: 0,
+    });
     if (this.disposed) {
-      return {
-        ok: false,
-        status: "fatal",
-        error: {
-          code: "sandbox_fault",
-          message: "CodeMode worker pool has been disposed",
-        },
-        activeJsMs: 0,
-        consoleTruncated: false,
-        workerId: 0,
-      };
+      return failed({ code: "sandbox_fault", message: "CodeMode worker pool has been disposed" });
     }
+    if (request.signal?.aborted) return failed(errorFromInterruptFlag(INT_FLAG_ABORTED));
 
-    if (request.signal?.aborted) {
-      return {
-        ok: false,
-        status: "aborted",
-        error: {
-          code: "aborted",
-          message: "Execution was aborted before starting",
-        },
-        activeJsMs: 0,
-        consoleTruncated: false,
-        workerId: 0,
-      };
-    }
-
-    const maxTotalConcurrent = this.maxActiveWorkers + this.maxParkedWorkers;
-    if (this.inFlightExecutions.size >= maxTotalConcurrent) {
+    const capacity = this.maxActiveWorkers + this.maxParkedWorkers;
+    if (this.inFlightExecutions.size >= capacity) {
       this.capacityRejectedCount += 1;
-      return {
-        ok: false,
-        status: "fatal",
-        error: {
-          code: "sandbox_capacity_exhausted",
-          message: `CodeMode sandbox capacity exhausted (${this.inFlightExecutions.size}/${maxTotalConcurrent} concurrent executions)`,
-        },
-        activeJsMs: 0,
-        consoleTruncated: false,
-        workerId: 0,
-      };
+      return failed({
+        code: "sandbox_capacity_exhausted",
+        message: `CodeMode sandbox capacity exhausted (${this.inFlightExecutions.size}/${capacity} concurrent executions)`,
+      });
     }
 
-    this.inFlightExecutions.add(request.runId);
-    request.budget.start();
-
+    // The wall clock includes the initial queue and worker startup.
+    const deadline = new AbortController();
+    const signal = request.signal
+      ? AbortSignal.any([request.signal, deadline.signal])
+      : deadline.signal;
+    budget.onTimeout(() => deadline.abort());
+    this.inFlightExecutions.add(runId);
     try {
-      // Acquire initial active worker slot
-      try {
-        request.budget.setJsState("queued_for_slot");
-        await this.acquireInitialActiveSlot(request.runId, request.signal);
-      } catch (slotErr) {
-        const payload = slotErr as CodemodeErrorPayload;
-        return {
-          ok: false,
-          status: payload.code === "aborted" ? "aborted" : "fatal",
-          error: payload,
-          activeJsMs: request.budget.getActiveJsMs(),
-          consoleTruncated: false,
-          workerId: 0,
-        };
-      }
-
-      // Obtain an idle warm worker or boot a fresh one while holding the active slot
+      budget.setJsState("queued_for_slot");
       let managed: ManagedWorker;
+      let acquired = false;
       try {
-        managed = await this.acquireOrBootWorker();
+        signal.throwIfAborted();
+        await this.acquireInitialActiveSlot(runId, signal);
+        acquired = true;
+        signal.throwIfAborted();
+        managed = await this.acquireOrBootWorker(signal);
         if (this.disposed) {
           await managed.terminate();
           throw { code: "aborted", message: "CodeMode worker pool disposed" };
         }
-      } catch (bootErr) {
-        this.releaseActiveSlot();
-        const errPayload =
-          bootErr && typeof bootErr === "object" && "code" in bootErr && "message" in bootErr
-            ? (bootErr as CodemodeErrorPayload)
-            : {
-                code: "sandbox_fault",
-                message: bootErr instanceof Error ? bootErr.message : String(bootErr),
-              };
-        return {
-          ok: false,
-          status: errPayload.code === "aborted" ? "aborted" : "fatal",
-          error: errPayload,
-          activeJsMs: request.budget.getActiveJsMs(),
-          consoleTruncated: false,
-          workerId: 0,
-        };
+      } catch (err) {
+        if (acquired) this.releaseActiveSlot();
+        if (budget.hasWallClockTimedOut())
+          return failed(errorFromInterruptFlag(INT_FLAG_WALL_CLOCK_TIMEOUT));
+        if (signal.aborted) return failed(errorFromInterruptFlag(INT_FLAG_ABORTED));
+        if (err && typeof err === "object" && "code" in err && "message" in err) {
+          return failed(err as CodemodeErrorPayload);
+        }
+        return failed({
+          code: "sandbox_fault",
+          message: err instanceof Error ? err.message : String(err),
+        });
       }
-
-      return await this.driveExecutionOnWorker(managed, request);
+      return await this.driveExecutionOnWorker(managed, { ...request, signal });
     } finally {
       this.inFlightExecutions.delete(request.runId);
       this.parkedExecutions.delete(request.runId);
@@ -312,8 +276,7 @@ export class CodemodeWorkerPool {
     request: PoolExecutionRunRequest,
   ): Promise<PoolExecutionRunOutcome> {
     const { runId, budget } = request;
-    managed.currentRunId = runId;
-    managed.hostInterruptFlag = INT_FLAG_NONE;
+    let interrupt: CodemodeErrorPayload | undefined;
     Atomics.store(managed.interruptView, 0, INT_FLAG_NONE);
 
     let holdingActiveSlot = true;
@@ -324,120 +287,70 @@ export class CodemodeWorkerPool {
     let hasUnresumedToolResult = false;
     let sliceYielded = false;
 
-    const clearKillTimer = () => {
-      if (killTimer !== null) {
-        clearTimeout(killTimer);
-        killTimer = null;
-      }
-    };
-
     return new Promise<PoolExecutionRunOutcome>((resolve) => {
-      const finalize = async (outcome: PoolExecutionRunOutcome) => {
+      const finish = async (
+        failure?: PoolExecutionRunOutcome["error"],
+        msg?: ScriptResultMessage,
+      ) => {
         if (settled) return;
         settled = true;
-        clearKillTimer();
-        cleanupAbortListener();
+        if (killTimer !== null) clearTimeout(killTimer);
+        request.signal?.removeEventListener("abort", onAbort);
         managed.onMessage = null;
         managed.onUnexpectedExit = null;
         managed.onWorkerError = null;
-        managed.currentRunId = null;
-
         this.removeWaiterFromQueue(this.resumeSlotQueue, runId);
 
-        const shouldDestroy =
-          this.disposed ||
-          managed.assetGeneration !== this.assetGeneration ||
-          managed.tainted ||
-          !outcome.ok ||
-          managed.hostInterruptFlag !== INT_FLAG_NONE ||
-          managed.state === "TERMINATING" ||
-          managed.state === "DEAD";
+        // Host cancellation and deadlines take precedence over any later script result.
+        const error = interrupt ?? failure;
+        const outcome: PoolExecutionRunOutcome = {
+          ok: !error,
+          status: !error ? "completed" : error.code === "aborted" ? "aborted" : "fatal",
+          ...(error ? { error } : { resultJson: msg?.resultJson }),
+          detachedCallSeqs: msg?.detachedCallSeqs,
+          activeJsMs: Math.max(budget.getActiveJsMs(), Math.round(msg?.activeJsMs ?? 0)),
+          consoleTruncated: consoleTruncated || Boolean(msg?.consoleTruncated),
+          workerId: managed.workerId,
+        };
 
-        if (shouldDestroy) {
-          managed.tainted = true;
-          await managed.terminate();
-          if (holdingActiveSlot) {
-            holdingActiveSlot = false;
-            this.releaseActiveSlot();
-          }
+        if (
+          !error &&
+          !this.disposed &&
+          !managed.tainted &&
+          managed.assetGeneration === this.assetGeneration &&
+          managed.state === "ACTIVE_RUNNING" &&
+          this.idleWarmWorkers.length < this.maxWarmWorkers
+        ) {
+          managed.state = "IDLE_WARM";
+          managed.worker.unref();
+          this.idleWarmWorkers.push(managed);
         } else {
-          Atomics.store(managed.interruptView, 0, INT_FLAG_NONE);
-          if (holdingActiveSlot) {
-            holdingActiveSlot = false;
-            this.releaseActiveSlot();
-          }
-          if (!this.disposed && this.idleWarmWorkers.length < this.maxWarmWorkers) {
-            managed.state = "IDLE_WARM";
-            managed.worker.unref();
-            this.idleWarmWorkers.push(managed);
-          } else {
-            managed.tainted = true;
-            await managed.terminate();
-          }
+          await managed.terminate();
         }
-
+        if (holdingActiveSlot) this.releaseActiveSlot();
         this.parkedExecutions.delete(runId);
         resolve(outcome);
       };
 
-      const triggerInterrupt = (flag: InterruptFlag, errorPayload: CodemodeErrorPayload) => {
-        if (settled) return;
-        managed.tainted = true;
-        if (managed.hostInterruptFlag === INT_FLAG_NONE) {
-          managed.hostInterruptFlag = flag;
-        }
+      const triggerInterrupt = (flag: InterruptFlag) => {
+        if (settled || interrupt) return;
+        interrupt = errorFromInterruptFlag(flag);
         Atomics.store(managed.interruptView, 0, flag);
-
         if (sliceYielded) {
-          // Worker is parked or waiting for a resume slot; terminate and finalize immediately
-          void finalize({
-            ok: false,
-            status: flag === INT_FLAG_ABORTED ? "aborted" : "fatal",
-            error: errorPayload,
-            activeJsMs: budget.getActiveJsMs(),
-            consoleTruncated,
-            workerId: managed.workerId,
-          });
+          void finish(interrupt);
           return;
         }
-
-        // Worker is in ACTIVE_RUNNING: give QuickJS 100ms to exit cleanly, then force terminate
-        if (killTimer === null) {
-          killTimer = setTimeout(() => {
-            killTimer = null;
-            void finalize({
-              ok: false,
-              status: flag === INT_FLAG_ABORTED ? "aborted" : "fatal",
-              error: errorPayload,
-              activeJsMs: budget.getActiveJsMs(),
-              consoleTruncated,
-              workerId: managed.workerId,
-            });
-          }, this.interruptKillGraceMs);
-          killTimer.unref?.();
-        }
+        // Give running QuickJS a short grace period to exit before terminating the worker.
+        killTimer = setTimeout(() => void finish(interrupt), this.interruptKillGraceMs);
+        killTimer.unref?.();
       };
-
       const onAbort = () => {
-        triggerInterrupt(INT_FLAG_ABORTED, {
-          code: "aborted",
-          message: "Script execution was aborted",
-        });
+        if (budget.hasActiveJsTimedOut()) triggerInterrupt(INT_FLAG_ACTIVE_JS_TIMEOUT);
+        else if (budget.hasWallClockTimedOut()) triggerInterrupt(INT_FLAG_WALL_CLOCK_TIMEOUT);
+        else triggerInterrupt(INT_FLAG_ABORTED);
       };
 
-      this.activeAbortControllers.set(runId, () => {
-        triggerInterrupt(INT_FLAG_TERMINATE, {
-          code: "aborted",
-          message: "Script execution was terminated by pool shutdown",
-        });
-      });
-
-      const cleanupAbortListener = () => {
-        if (request.signal) {
-          request.signal.removeEventListener("abort", onAbort);
-        }
-      };
-
+      this.activeAbortControllers.set(runId, () => triggerInterrupt(INT_FLAG_TERMINATE));
       if (request.signal?.aborted) {
         sliceYielded = true;
         onAbort();
@@ -451,6 +364,10 @@ export class CodemodeWorkerPool {
         managed.state = "ACTIVE_RUNNING";
         managed.worker.ref();
         budget.beginJsSlice();
+        if (interrupt) {
+          void finish(interrupt);
+          return;
+        }
         managed.worker.postMessage({ type: "resume_slice", runId });
       };
 
@@ -464,18 +381,9 @@ export class CodemodeWorkerPool {
         }
         if (this.resumeSlotQueue.length >= this.maxParkedWorkers) {
           this.capacityRejectedCount += 1;
-          managed.tainted = true;
-          cleanupAbortListener();
-          void finalize({
-            ok: false,
-            status: "fatal",
-            error: {
-              code: "sandbox_capacity_exhausted",
-              message: "CodeMode resume queue capacity exhausted",
-            },
-            activeJsMs: budget.getActiveJsMs(),
-            consoleTruncated,
-            workerId: managed.workerId,
+          void finish({
+            code: "sandbox_capacity_exhausted",
+            message: "CodeMode resume queue capacity exhausted",
           });
           return;
         }
@@ -483,6 +391,7 @@ export class CodemodeWorkerPool {
         waitingResumeSlot = true;
         managed.state = "WAITING_ACTIVE_SLOT";
         budget.setJsState("queued_for_slot");
+        if (settled) return;
 
         this.acquireResumeActiveSlot(runId)
           .then(() => {
@@ -495,86 +404,28 @@ export class CodemodeWorkerPool {
             holdingActiveSlot = true;
             resumeSlice();
           })
-          .catch((err: CodemodeErrorPayload) => {
-            waitingResumeSlot = false;
-            managed.tainted = true;
-            cleanupAbortListener();
-            void finalize({
-              ok: false,
-              status: err.code === "aborted" ? "aborted" : "fatal",
-              error: err,
-              activeJsMs: budget.getActiveJsMs(),
-              consoleTruncated,
-              workerId: managed.workerId,
-            });
-          });
+          .catch((err: CodemodeErrorPayload) => void finish(err));
       };
 
-      managed.onUnexpectedExit = (exitCode: number) => {
-        if (settled) return;
-        managed.tainted = true;
-        cleanupAbortListener();
-        const hostFlag = managed.hostInterruptFlag;
-        if (hostFlag !== INT_FLAG_NONE) {
-          void finalize({
-            ok: false,
-            status:
-              hostFlag === INT_FLAG_ABORTED || hostFlag === INT_FLAG_TERMINATE
-                ? "aborted"
-                : "fatal",
-            error: errorFromInterruptFlag(hostFlag),
-            activeJsMs: budget.getActiveJsMs(),
-            consoleTruncated,
-            workerId: managed.workerId,
-          });
-          return;
-        }
-        void finalize({
-          ok: false,
-          status: "fatal",
-          error: {
-            code: "worker_exited",
-            message: `Sandbox worker exited unexpectedly with code ${exitCode} before script settled`,
-          },
-          activeJsMs: budget.getActiveJsMs(),
-          consoleTruncated,
-          workerId: managed.workerId,
+      managed.onUnexpectedExit = (exitCode) =>
+        void finish({
+          code: "worker_exited",
+          message: `Sandbox worker exited unexpectedly with code ${exitCode} before script settled`,
         });
-      };
 
-      managed.onWorkerError = (err: unknown) => {
-        if (settled) return;
-        managed.tainted = true;
-        cleanupAbortListener();
-        void finalize({
-          ok: false,
-          status: "fatal",
-          error: {
-            code: "sandbox_fault",
-            message: `Sandbox worker error: ${err instanceof Error ? err.message : String(err)}`,
-          },
-          activeJsMs: budget.getActiveJsMs(),
-          consoleTruncated,
-          workerId: managed.workerId,
+      managed.onWorkerError = (err) =>
+        void finish({
+          code: "sandbox_fault",
+          message: `Sandbox worker error: ${err instanceof Error ? err.message : String(err)}`,
         });
-      };
 
       managed.onMessage = (raw: unknown) => {
         if (settled) return;
         const validated = validateWorkerToHostMessage(raw, runId);
         if (!validated.ok) {
-          managed.tainted = true;
-          cleanupAbortListener();
-          void finalize({
-            ok: false,
-            status: "fatal",
-            error: {
-              code: "sandbox_fault",
-              message: `Invalid worker frame: ${validated.reason}`,
-            },
-            activeJsMs: budget.getActiveJsMs(),
-            consoleTruncated,
-            workerId: managed.workerId,
+          void finish({
+            code: "sandbox_fault",
+            message: `Invalid worker frame: ${validated.reason}`,
           });
           return;
         }
@@ -588,6 +439,7 @@ export class CodemodeWorkerPool {
           }
 
           case "tool_call": {
+            if (interrupt) return;
             request.onToolCall(msg, (replyPayload) => {
               if (settled) return;
               const toolResultMsg: ToolResultMessage = {
@@ -608,18 +460,8 @@ export class CodemodeWorkerPool {
           case "yield_slice": {
             sliceYielded = true;
             budget.endJsSlice();
-            if (managed.hostInterruptFlag !== INT_FLAG_NONE) {
-              cleanupAbortListener();
-              const flag = managed.hostInterruptFlag;
-              void finalize({
-                ok: false,
-                status:
-                  flag === INT_FLAG_ABORTED || flag === INT_FLAG_TERMINATE ? "aborted" : "fatal",
-                error: errorFromInterruptFlag(flag),
-                activeJsMs: budget.getActiveJsMs(),
-                consoleTruncated,
-                workerId: managed.workerId,
-              });
+            if (interrupt) {
+              void finish(interrupt);
               return;
             }
 
@@ -639,117 +481,39 @@ export class CodemodeWorkerPool {
 
           case "script_result": {
             budget.endJsSlice();
-            consoleTruncated = consoleTruncated || Boolean(msg.consoleTruncated);
-            cleanupAbortListener();
-
-            // Host interrupt flag always takes precedence over worker-reported script_error
-            if (managed.hostInterruptFlag !== INT_FLAG_NONE) {
-              managed.tainted = true;
-              const flag = managed.hostInterruptFlag;
-              void finalize({
-                ok: false,
-                status:
-                  flag === INT_FLAG_ABORTED || flag === INT_FLAG_TERMINATE ? "aborted" : "fatal",
-                error: errorFromInterruptFlag(flag),
-                detachedCallSeqs: msg.detachedCallSeqs,
-                activeJsMs: Math.max(budget.getActiveJsMs(), Math.round(msg.activeJsMs)),
-                consoleTruncated,
-                workerId: managed.workerId,
-              });
-              return;
-            }
-
-            if (msg.ok) {
-              void finalize({
-                ok: true,
-                status: "completed",
-                resultJson: msg.resultJson,
-                detachedCallSeqs: msg.detachedCallSeqs,
-                activeJsMs: Math.max(budget.getActiveJsMs(), Math.round(msg.activeJsMs)),
-                consoleTruncated,
-                workerId: managed.workerId,
-              });
-            } else {
-              managed.tainted = true;
-              const errCode = msg.error?.code ?? "script_error";
-              void finalize({
-                ok: false,
-                status: errCode === "aborted" ? "aborted" : "fatal",
-                error: msg.error ?? {
-                  code: "script_error",
-                  message: "Sandbox script failed",
-                },
-                detachedCallSeqs: msg.detachedCallSeqs,
-                activeJsMs: Math.max(budget.getActiveJsMs(), Math.round(msg.activeJsMs)),
-                consoleTruncated,
-                workerId: managed.workerId,
-              });
-            }
+            void finish(
+              msg.ok
+                ? undefined
+                : (msg.error ?? { code: "script_error", message: "Sandbox script failed" }),
+              msg,
+            );
             break;
           }
-
           case "protocol_error": {
-            managed.tainted = true;
-            cleanupAbortListener();
-            void finalize({
-              ok: false,
-              status: "fatal",
-              error: {
-                code: msg.code || "sandbox_fault",
-                message: msg.message || "Sandbox protocol error",
-              },
-              activeJsMs: budget.getActiveJsMs(),
-              consoleTruncated,
-              workerId: managed.workerId,
+            void finish({
+              code: msg.code || "sandbox_fault",
+              message: msg.message || "Sandbox protocol error",
             });
             break;
           }
-
           case "worker_ready": {
-            // Unexpected after boot
-            managed.tainted = true;
-            cleanupAbortListener();
-            void finalize({
-              ok: false,
-              status: "fatal",
-              error: {
-                code: "sandbox_fault",
-                message: "Unexpected duplicate worker_ready frame during execution",
-              },
-              activeJsMs: budget.getActiveJsMs(),
-              consoleTruncated,
-              workerId: managed.workerId,
+            void finish({
+              code: "sandbox_fault",
+              message: "Unexpected duplicate worker_ready frame during execution",
             });
             break;
           }
         }
       };
-
-      // Wire dual-clock timeout callbacks to interrupt word + 100ms kill timer
-      // Note: Executor passes callbacks that delegate to triggerInterrupt or we check budget state
-      const pollBudgetTimeout = () => {
-        if (settled) return;
-        if (budget.hasActiveJsTimedOut()) {
-          triggerInterrupt(INT_FLAG_ACTIVE_JS_TIMEOUT, {
-            code: "active_js_timeout",
-            message: `Script exceeded active JavaScript execution limit of ${budget.maxActiveJsMs}ms`,
-          });
-        } else if (budget.hasWallClockTimedOut()) {
-          triggerInterrupt(INT_FLAG_WALL_CLOCK_TIMEOUT, {
-            code: "wall_clock_timeout",
-            message: `Script exceeded total wall-clock execution limit of ${budget.maxWallClockMs}ms`,
-          });
-        }
-      };
-
-      // Attach budget timeout hooks on this execution
-      budget.onTimeout(pollBudgetTimeout);
 
       // Start initial active JS slice
       managed.state = "ACTIVE_RUNNING";
       managed.worker.ref();
       budget.beginJsSlice();
-
+      if (interrupt) {
+        void finish(interrupt);
+        return;
+      }
       managed.worker.postMessage({
         type: "execute_script",
         runId,
@@ -757,12 +521,11 @@ export class CodemodeWorkerPool {
         inputJson: request.inputJson,
         catalog: request.catalog,
         globalsJson: request.globalsJson,
-        interruptBuffer: managed.interruptBuffer,
       });
     });
   }
 
-  private acquireInitialActiveSlot(runId: string, signal?: AbortSignal): Promise<void> {
+  private acquireInitialActiveSlot(runId: string, signal: AbortSignal): Promise<void> {
     if (this.activeSlotCount < this.maxActiveWorkers && this.resumeSlotQueue.length === 0) {
       this.incrementActiveSlot();
       return Promise.resolve();
@@ -777,29 +540,22 @@ export class CodemodeWorkerPool {
     }
 
     return new Promise<void>((resolve, reject) => {
-      const waiter: SlotWaiter = {
+      const onAbort = () => {
+        this.removeWaiterFromQueue(this.initialSlotQueue, runId);
+        reject(signal.reason);
+      };
+      signal.addEventListener("abort", onAbort, { once: true });
+      this.initialSlotQueue.push({
         runId,
         resolve: () => {
-          cleanup();
+          signal.removeEventListener("abort", onAbort);
           resolve();
         },
         reject: (err) => {
-          cleanup();
+          signal.removeEventListener("abort", onAbort);
           reject(err);
         },
-      };
-      const onAbort = () => {
-        this.removeWaiterFromQueue(this.initialSlotQueue, runId);
-        reject({
-          code: "aborted",
-          message: "Aborted while waiting for an active worker slot",
-        } satisfies CodemodeErrorPayload);
-      };
-      const cleanup = () => {
-        signal?.removeEventListener("abort", onAbort);
-      };
-      signal?.addEventListener("abort", onAbort, { once: true });
-      this.initialSlotQueue.push(waiter);
+      });
     });
   }
 
@@ -824,19 +580,10 @@ export class CodemodeWorkerPool {
     this.activeSlotCount = Math.max(0, this.activeSlotCount - 1);
     while (this.activeSlotCount < this.maxActiveWorkers) {
       // High-priority resume queue always goes before new execution queue
-      const nextResume = this.resumeSlotQueue.shift();
-      if (nextResume) {
-        this.incrementActiveSlot();
-        nextResume.resolve();
-        continue;
-      }
-      const nextInitial = this.initialSlotQueue.shift();
-      if (nextInitial) {
-        this.incrementActiveSlot();
-        nextInitial.resolve();
-        continue;
-      }
-      break;
+      const waiter = this.resumeSlotQueue.shift() ?? this.initialSlotQueue.shift();
+      if (!waiter) break;
+      this.incrementActiveSlot();
+      waiter.resolve();
     }
   }
 
@@ -847,7 +594,7 @@ export class CodemodeWorkerPool {
     }
   }
 
-  private async acquireOrBootWorker(): Promise<ManagedWorker> {
+  private async acquireOrBootWorker(signal: AbortSignal): Promise<ManagedWorker> {
     while (this.idleWarmWorkers.length > 0) {
       const candidate = this.idleWarmWorkers.pop()!;
       if (!candidate.tainted && candidate.state === "IDLE_WARM") {
@@ -855,12 +602,13 @@ export class CodemodeWorkerPool {
       }
       await candidate.terminate();
     }
-    return this.bootNewWorker();
+    return this.bootNewWorker(signal);
   }
 
-  private async bootNewWorker(): Promise<ManagedWorker> {
+  private async bootNewWorker(signal: AbortSignal): Promise<ManagedWorker> {
     const assetGeneration = this.assetGeneration;
     const assets = await loadCodemodeAssets();
+    signal.throwIfAborted();
     if (this.disposed) throw { code: "aborted", message: "CodeMode worker pool disposed" };
     const workerId = this.nextWorkerId++;
     const interruptBuffer = new SharedArrayBuffer(4);
@@ -898,13 +646,10 @@ export class CodemodeWorkerPool {
       workerId,
       assetGeneration,
       worker,
-      interruptBuffer,
       interruptView,
       exitPromise,
       state: "BOOTING",
       tainted: false,
-      hostInterruptFlag: INT_FLAG_NONE,
-      currentRunId: null,
       onMessage: null,
       onUnexpectedExit: null,
       onWorkerError: null,
@@ -946,74 +691,57 @@ export class CodemodeWorkerPool {
       managed.onMessage?.(raw);
     });
 
-    // Wait for worker_ready handshake
-    await new Promise<void>((resolve, reject) => {
-      let handshakeDone = false;
-      managed.onMessage = (raw: unknown) => {
-        if (handshakeDone) return;
-        const validated = validateWorkerToHostMessage(raw);
-        if (!validated.ok) {
-          handshakeDone = true;
-          void managed.terminate().then(() => {
+    // Reject an interrupted handshake even if the worker never sends worker_ready.
+    const interruptBoot = () => void managed.terminate();
+    signal.addEventListener("abort", interruptBoot, { once: true });
+    try {
+      await new Promise<void>((resolve, reject) => {
+        managed.onMessage = (raw: unknown) => {
+          const validated = validateWorkerToHostMessage(raw);
+          if (!validated.ok) {
             reject({
               code: "sandbox_fault",
               message: `Worker boot handshake failed: ${validated.reason}`,
-            } satisfies CodemodeErrorPayload);
-          });
-          return;
-        }
-        const msg = validated.message;
-        if (msg.type === "protocol_error") {
-          handshakeDone = true;
-          void managed.terminate().then(() => {
+            });
+            return;
+          }
+          const msg = validated.message;
+          if (msg.type === "protocol_error") {
+            reject({ code: msg.code || "protocol_version_mismatch", message: msg.message });
+          } else if (
+            msg.type === "worker_ready" &&
+            msg.protocolVersion === CODEMODE_PROTOCOL_VERSION &&
+            msg.workerId === workerId
+          ) {
+            resolve();
+          } else {
             reject({
-              code: msg.code || "protocol_version_mismatch",
-              message: msg.message,
-            } satisfies CodemodeErrorPayload);
-          });
-          return;
-        }
-        if (
-          msg.type === "worker_ready" &&
-          msg.protocolVersion === CODEMODE_PROTOCOL_VERSION &&
-          msg.workerId === workerId
-        ) {
-          handshakeDone = true;
-          managed.onMessage = null;
-          managed.onUnexpectedExit = null;
-          managed.onWorkerError = null;
-          resolve();
-          return;
-        }
-        handshakeDone = true;
-        void managed.terminate().then(() => {
+              code: "sandbox_fault",
+              message: `Unexpected worker handshake message: ${msg.type}`,
+            });
+          }
+        };
+        managed.onUnexpectedExit = (code) =>
           reject({
-            code: "sandbox_fault",
-            message: `Unexpected worker handshake message: ${msg.type}`,
-          } satisfies CodemodeErrorPayload);
-        });
-      };
-
-      managed.onUnexpectedExit = (code: number) => {
-        if (handshakeDone) return;
-        handshakeDone = true;
-        reject({
-          code: "worker_exited",
-          message: `Worker exited with code ${code} during boot handshake`,
-        } satisfies CodemodeErrorPayload);
-      };
-
-      managed.onWorkerError = (err: unknown) => {
-        if (handshakeDone) return;
-        handshakeDone = true;
-        void managed.terminate().then(() => {
+            code: "worker_exited",
+            message: `Worker exited with code ${code} during boot handshake`,
+          });
+        managed.onWorkerError = (err) =>
           reject({
             code: "sandbox_fault",
             message: `Worker boot error: ${err instanceof Error ? err.message : String(err)}`,
-          } satisfies CodemodeErrorPayload);
-        });
-      };
-    });
+          });
+      });
+      signal.throwIfAborted();
+    } catch (error) {
+      await managed.terminate();
+      throw error;
+    } finally {
+      signal.removeEventListener("abort", interruptBoot);
+      managed.onMessage = null;
+      managed.onUnexpectedExit = null;
+      managed.onWorkerError = null;
+    }
 
     return managed;
   }
@@ -1028,20 +756,10 @@ export class CodemodeWorkerPool {
     }
     this.disposed = true;
 
-    while (this.resumeSlotQueue.length > 0) {
-      const waiter = this.resumeSlotQueue.shift()!;
-      waiter.reject({
-        code: "aborted",
-        message: "CodeMode worker pool disposed",
-      });
-    }
-
-    while (this.initialSlotQueue.length > 0) {
-      const waiter = this.initialSlotQueue.shift()!;
-      waiter.reject({
-        code: "aborted",
-        message: "CodeMode worker pool disposed",
-      });
+    for (const queue of [this.resumeSlotQueue, this.initialSlotQueue]) {
+      for (const waiter of queue.splice(0)) {
+        waiter.reject({ code: "aborted", message: "CodeMode worker pool disposed" });
+      }
     }
 
     for (const abortFn of this.activeAbortControllers.values()) {

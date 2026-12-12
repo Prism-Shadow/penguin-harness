@@ -1,41 +1,29 @@
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+/**
+ * - CodeMode lists only tools assembled for the script and respects visibility settings.
+ * - Direct calls keep the model's schemas and streaming output, with no structured projection.
+ * - Structured reads preserve line endings and expose only image metadata.
+ * - Projected commands retain output and process handles, including background termination.
+ * - Projected MCP results preserve block boundaries, enforce size limits and report errors.
+ * - Recursive calls are rejected and listing a file catalog never connects an MCP server.
+ */
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import {
-  assistantText,
-  partialText,
-  toolCall,
-  userText,
-  withOrigin,
-} from "@prismshadow/amsp/records";
+import { partialText, toolCall } from "@prismshadow/amsp/records";
 import type { AmspRecord, ToolCallPayload } from "@prismshadow/amsp/records";
-import {
-  CODEMODE_TOOL_NAME,
-  buildCodemodeToolCatalog,
-  describeCodemodeTool,
-  formatUnknownToolError,
-  searchCodemodeCatalog,
-  suggestSimilarToolNames,
-} from "../../src/codemode/catalog.js";
+import { CODEMODE_TOOL_NAME } from "../../src/codemode/catalog.js";
 import { Environment } from "../../src/environment/environment.js";
 import { projectMcpCallToolResult } from "../../src/environment/mcp/provider.js";
 import { truncateOutputPreview } from "../../src/codemode/budget.js";
 import { createRedactor } from "../../src/security/redactor.js";
-import { createCodemodeToolDefinition } from "../../src/environment/tools/codemode.js";
 import { resolveToolsWithCodemode } from "../../src/environment/tools/registry.js";
 import type {
-  SubagentHandle,
-  SubagentRunner,
   ToolDefinitionConfig,
   ToolExecutionOutcome,
   VisionDescriberService,
 } from "../../src/interfaces/index.js";
-import {
-  buildToolConfig,
-  loadAgentState,
-  selectBuiltinToolsForModel,
-} from "../../src/state/agent-state.js";
+import { buildToolConfig, loadAgentState } from "../../src/state/agent-state.js";
 
 /** Tiny valid 1x1 transparent PNG. */
 const ONE_PIXEL_PNG = Buffer.from(
@@ -83,7 +71,7 @@ async function driveExecuteTool(
   }
 }
 
-describe("PRFC-0044 M3: Tool Catalog, Discovery Helpers & Dual Projection Contract", () => {
+describe("CodeMode tool catalog and projections", () => {
   let workspaceDir: string;
   let builtinTools: ToolDefinitionConfig[];
 
@@ -97,98 +85,37 @@ describe("PRFC-0044 M3: Tool Catalog, Discovery Helpers & Dual Projection Contra
     await rm(workspaceDir, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
   });
 
-  describe("Catalog filtering, discovery helpers, and Levenshtein Top-3 diagnostics", () => {
-    it("declares the read_file prompt argument only for models that need a vision description", () => {
-      const textCatalog = buildCodemodeToolCatalog(selectBuiltinToolsForModel(builtinTools, false));
-      const visionCatalog = buildCodemodeToolCatalog(
-        selectBuiltinToolsForModel(builtinTools, true),
-      );
-      expect(textCatalog.describeTool("read_file").declaration).toMatch(/\bprompt\??:/);
-      expect(visionCatalog.describeTool("read_file").declaration).not.toMatch(/\bprompt\??:/);
-    });
-
-    it("filters out codemode, direct-only, codemodeExcluded, and subagent tools at max depth", () => {
-      const tools: ToolDefinitionConfig[] = [
-        ...builtinTools,
-        createCodemodeToolDefinition(builtinTools),
-        {
-          name: "direct_only_tool",
-          description: "Direct only",
-          codemodeVisibility: "direct-only",
-        },
-        {
-          name: "excluded_tool",
-          description: "Excluded",
-          codemodeExcluded: true,
-        },
-        {
-          name: "codemode_only_tool",
-          description: "Only in codemode catalog",
-          codemodeVisibility: "codemode-only",
-          parameters: { type: "object", properties: { q: { type: "string" } } },
-        },
-      ];
-
-      const normalCatalog = buildCodemodeToolCatalog(tools);
-      expect(normalCatalog.byName.has(CODEMODE_TOOL_NAME)).toBe(false);
-      expect(normalCatalog.byName.has("direct_only_tool")).toBe(false);
-      expect(normalCatalog.byName.has("excluded_tool")).toBe(false);
-      expect(normalCatalog.byName.has("codemode_only_tool")).toBe(true);
-      expect(normalCatalog.byName.has("run_subagent")).toBe(true);
-      expect(normalCatalog.byName.has("input_subagent")).toBe(true);
-
-      // At max subagent depth, run_subagent and input_subagent are removed
-      const maxDepthCatalog = buildCodemodeToolCatalog(tools, {
-        atMaxSubagentDepth: true,
+  describe("Session catalog", () => {
+    it("keeps the direct vision prompt separate from structured reads and honors visibility", async () => {
+      const tools = builtinTools.map((tool): ToolDefinitionConfig => {
+        if (tool.name === "write_file") return { ...tool, codemodeVisibility: "direct-only" };
+        if (tool.name === "edit_file") return { ...tool, codemodeVisibility: "codemode-only" };
+        return tool;
       });
-      expect(maxDepthCatalog.byName.has("run_subagent")).toBe(false);
-      expect(maxDepthCatalog.byName.has("input_subagent")).toBe(false);
-    });
-
-    it("supports ALL_TOOLS, searchCodemodeCatalog, describeCodemodeTool (including omitted tools), and Levenshtein Top-3 suggestions", () => {
-      const tools: ToolDefinitionConfig[] = [
-        ...builtinTools,
-        {
-          name: "mcp__github__search_issues",
-          description: "Search GitHub issues by repository and label",
-          guidance: "Prefer narrow queries with repo:owner/name",
-          parameters: {
-            type: "object",
-            properties: { query: { type: "string" } },
-            required: ["query"],
-          },
+      const env = new Environment({
+        workspaceDir,
+        toolConfig: {
+          customTools: resolveToolsWithCodemode(tools, { codemode: { mode: "on" } }),
+          mcpServers: [],
         },
-      ];
-      // Force small inline prompt budget so some tools are omitted from inline .d.ts
-      const catalog = buildCodemodeToolCatalog(tools, {
-        dtsOptions: { maxInlineTokens: 250 },
       });
-
-      expect(catalog.ALL_TOOLS.length).toBe(catalog.entries.length);
-      expect(Object.isFrozen(catalog.ALL_TOOLS)).toBe(true);
-
-      // searchCodemodeCatalog finds matching tools deterministically
-      const searchHits = searchCodemodeCatalog(catalog, "github issues");
-      expect(searchHits.length).toBeGreaterThan(0);
-      expect(searchHits[0]?.name).toBe("mcp__github__search_issues");
-
-      // describeCodemodeTool works even for tools omitted from inline .d.ts
-      expect(catalog.compiledDts.omittedToolNames.length).toBeGreaterThan(0);
-      const omittedName = catalog.compiledDts.omittedToolNames[0]!;
-      const described = describeCodemodeTool(catalog, omittedName);
-      expect(described.name).toBe(omittedName);
-      expect(described.declaration).toContain(omittedName);
-      expect(described.truncated).toBe(false);
-
-      // Levenshtein Top-3 suggestions on unknown tool
-      const candidateNames = catalog.entries.map((e) => e.name);
-      const suggestions = suggestSimilarToolNames(candidateNames, "read_fil");
-      expect(suggestions[0]).toBe("read_file");
-      expect(suggestions.length).toBeLessThanOrEqual(3);
-
-      const errText = formatUnknownToolError(candidateNames, "read_fil");
-      expect(errText).toContain('Unknown tool "read_fil"');
-      expect(errText).toContain("read_file");
+      try {
+        const listed = await env.listTools();
+        expect(listed.find((t) => t.name === "read_file")?.parameters).toHaveProperty(
+          "properties.prompt",
+        );
+        expect(listed.map((t) => t.name)).not.toContain("edit_file");
+        const prompt = listed.find((t) => t.name === CODEMODE_TOOL_NAME)?.description;
+        expect(prompt).toContain("edit_file(");
+        expect(prompt).not.toContain("write_file(");
+        expect(prompt).not.toContain("run_subagent(");
+        expect(prompt).not.toMatch(/\bprompt\??:/);
+        const catalog = await env.ensureCodemodeCatalog();
+        expect(catalog.describeTool("read_file").declaration).not.toMatch(/\bprompt\??:/);
+        expect(catalog.describeTool("edit_file").declaration).toContain("planned: true");
+      } finally {
+        await env.dispose();
+      }
     });
 
     it("preserves 100% byte-identical tool list when codemode.mode is off and strips local-only metadata in listTools()", async () => {
@@ -201,14 +128,6 @@ describe("PRFC-0044 M3: Tool Catalog, Discovery Helpers & Dual Projection Contra
       const onTools = resolveToolsWithCodemode(builtinTools, {
         codemode: { mode: "on" },
       });
-      const codemodeDef = onTools.find((t) => t.name === CODEMODE_TOOL_NAME);
-      expect(codemodeDef).toBeDefined();
-      expect(codemodeDef?.permission).toBe("r");
-      expect(codemodeDef?.timeoutMs).toBe(-1);
-      expect(codemodeDef?.maxOutputLength).toBe(-1);
-      expect(codemodeDef?.codemodeExcluded).toBe(true);
-      expect(codemodeDef?.description).toContain("declare const tools:");
-
       const env = new Environment({
         workspaceDir,
         toolConfig: {
@@ -249,12 +168,12 @@ describe("PRFC-0044 M3: Tool Catalog, Discovery Helpers & Dual Projection Contra
     });
   });
 
-  describe("7 Built-in Tools Dual Projection", () => {
+  describe("Built-in tool projections", () => {
     it("read_file: returns cat -n and calls visionDescriber in direct mode, but returns raw text / empty string / image metadata without visionDescriber in codemode projection", async () => {
       const textFile = path.join(workspaceDir, "hello.txt");
       const emptyFile = path.join(workspaceDir, "empty.txt");
       const imageFile = path.join(workspaceDir, "pixel.png");
-      await writeFile(textFile, "alpha\nbeta\ngamma\n", "utf8");
+      await writeFile(textFile, "alpha\r\nbeta\ngamma\r", "utf8");
       await writeFile(emptyFile, "", "utf8");
       await writeFile(imageFile, ONE_PIXEL_PNG);
 
@@ -290,7 +209,7 @@ describe("PRFC-0044 M3: Tool Catalog, Discovery Helpers & Dual Projection Contra
       );
       expect(cmText.outcome.structured).toEqual({
         kind: "text",
-        content: "alpha\nbeta\ngamma\n",
+        content: "alpha\r\nbeta\ngamma\r",
         truncated: false,
       });
 
@@ -331,47 +250,18 @@ describe("PRFC-0044 M3: Tool Catalog, Discovery Helpers & Dual Projection Contra
       await env.dispose();
     });
 
-    it("write_file and edit_file: mark sequential: true and return structured metadata", async () => {
+    it("streams direct command output without retaining a second structured copy", async () => {
       const env = new Environment({
         workspaceDir,
         toolConfig: { customTools: builtinTools, mcpServers: [] },
       });
-
-      expect(env.getToolConfig("write_file")?.sequential).toBe(true);
-      expect(env.getToolConfig("edit_file")?.sequential).toBe(true);
-
-      // write_file (create)
-      const created = await driveExecuteTool(
-        env,
-        "write_file",
-        { file_path: "notes.txt", content: "line 1\nline 2\n" },
-        { projection: "codemode" },
-      );
-      expect(created.outcome.structured).toEqual({
-        file_path: "notes.txt",
-        action: "created",
-        bytes: 14,
-        lines: 2,
-      });
-
-      // edit_file (replace)
-      const edited = await driveExecuteTool(
-        env,
-        "edit_file",
-        {
-          file_path: "notes.txt",
-          old_string: "line 2",
-          new_string: "line two updated",
-        },
-        { projection: "codemode" },
-      );
-      expect(edited.outcome.structured).toMatchObject({
-        file_path: "notes.txt",
-        replaced: 1,
-      });
-      expect((edited.outcome.structured as { diff?: string }).diff).toContain("line two updated");
-
-      await env.dispose();
+      try {
+        const direct = await driveExecuteTool(env, "exec_command", { cmd: "echo direct_output" });
+        expect(direct.finalOutput).toContain("direct_output");
+        expect(direct.outcome.structured).toBeUndefined();
+      } finally {
+        await env.dispose();
+      }
     });
 
     it("exec_command and input_command: return structured exited and running payloads", async () => {
@@ -388,13 +278,13 @@ describe("PRFC-0044 M3: Tool Catalog, Discovery Helpers & Dual Projection Contra
         "exec_command",
         {
           description: "echo test",
-          cmd: "node -e \"process.stdout.write('hello_cm')\"",
+          cmd: "echo hello_cm",
         },
         { projection: "codemode" },
       );
       expect(exited.outcome.structured).toEqual({
         running: false,
-        output: "hello_cm",
+        output: expect.stringMatching(/^hello_cm\r?\n$/),
         truncated: false,
         exit_code: 0,
         signal: null,
@@ -432,90 +322,6 @@ describe("PRFC-0044 M3: Tool Catalog, Discovery Helpers & Dual Projection Contra
         running: false,
         process_id: bgStructured.process_id,
         killed: true,
-      });
-
-      await env.dispose();
-    });
-
-    it("run_subagent and input_subagent: return structured completed and running payloads", async () => {
-      const mockRunner: SubagentRunner = {
-        async spawn() {
-          let round = 0;
-          const handle: SubagentHandle = {
-            sessionId: "session-2026-12-02-17-00-00-abcd1234",
-            async *run() {
-              round += 1;
-              yield withOrigin(
-                assistantText(`Subagent finished round ${round}`),
-                "session-2026-12-02-17-00-00-abcd1234",
-              );
-              return null;
-            },
-            steer() {
-              return false;
-            },
-            dispose() {},
-          };
-          return handle;
-        },
-      };
-
-      const env = new Environment({
-        workspaceDir,
-        toolConfig: { customTools: builtinTools, mcpServers: [] },
-        services: { subagentRunner: mockRunner },
-      });
-
-      // Foreground completed run_subagent
-      const fg = await driveExecuteTool(
-        env,
-        "run_subagent",
-        {
-          description: "run child",
-          prompt: "do subtask",
-        },
-        { projection: "codemode" },
-      );
-      expect(fg.outcome.structured).toMatchObject({
-        running: false,
-        status: "completed",
-        summary: "Subagent finished round 1",
-      });
-
-      // Background run_subagent + input_subagent poll/follow-up
-      const bg = await driveExecuteTool(
-        env,
-        "run_subagent",
-        {
-          description: "run child in bg",
-          prompt: "do bg subtask",
-          run_in_background: true,
-        },
-        { projection: "codemode" },
-      );
-      const bgData = bg.outcome.structured as {
-        running: boolean;
-        subagent_id: string;
-        session_id: string;
-      };
-      expect(bgData.subagent_id).toBe("abcd1234");
-      expect(bgData.session_id).toBe("session-2026-12-02-17-00-00-abcd1234");
-
-      const followUp = await driveExecuteTool(
-        env,
-        "input_subagent",
-        {
-          description: "follow up child",
-          subagent_id: "abcd1234",
-          prompt: "next round",
-        },
-        { projection: "codemode" },
-      );
-      expect(followUp.outcome.structured).toMatchObject({
-        subagent_id: "abcd1234",
-        session_id: "session-2026-12-02-17-00-00-abcd1234",
-        running: false,
-        status: "completed",
       });
 
       await env.dispose();

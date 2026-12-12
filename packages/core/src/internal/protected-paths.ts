@@ -13,10 +13,10 @@ import * as path from "node:path";
 import { resolveRoot } from "../state/paths.js";
 
 /** Secret-store file basenames forbidden in any directory (case-insensitive). */
-export const SECRET_BASENAMES = new Set([".vault.toml", ".project_config.toml"]);
+const SECRET_BASENAMES = new Set([".vault.toml", ".project_config.toml"]);
 
 /** Credential files at the top level of the Penguin data root (case-insensitive). */
-export const DATA_ROOT_CREDENTIAL_FILES = new Set(["api-token", "cli-session.json"]);
+const DATA_ROOT_CREDENTIAL_FILES = new Set(["api-token", "cli-session.json"]);
 
 export interface ProtectedPathOptions {
   /** Override the Penguin data root directory; defaults to `resolveRoot()`. */
@@ -39,7 +39,7 @@ export function normalizeNtfsSegment(segment: string): string {
 /**
  * Normalizes every non-root segment of a path for NTFS ADS and trailing dot/space tricks.
  */
-export function normalizePathForProtectedCheck(rawPath: string): string {
+function normalizePathForProtectedCheck(rawPath: string): string {
   const resolved = path.resolve(rawPath);
   const parsed = path.parse(resolved);
   const relativePart = resolved.slice(parsed.root.length);
@@ -123,6 +123,3 @@ export async function protectedPathHit(
 
   return null;
 }
-
-/** Backwards-compatible alias for `protectedPathHit`. */
-export const secretStoreHit = protectedPathHit;
