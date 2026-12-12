@@ -179,13 +179,18 @@ Worker 入口和 WASM 是执行宿主的离线资产。随 CLI 打包的宿主�
 
 ### 3. 工具目录与结构化返回
 
-工具注册、直接调用和脚本调用共用 Session 解析后的定义。`tools` 按工具的真实 ID 索引，带连字符等特殊字符的名称用 `tools["…"]` 访问。`ALL_TOOLS` 以 `{ name, description }` 列出全部脚本可见工具。`searchTools(query)` 对同一目录排序并返回名称与简介，`describeTool(name)` 按需返回参数和结果的 `.d.ts` 声明。搜索结果与实际调用采用同一个名字。禁用、仅限直接调用的工具和 `codemode` 自身都不进入脚本目录。在子代理深度上限处，和直接工具一样移除 `run_subagent`、`input_subagent`。
+工具注册、直接调用和脚本调用共用 Session 解析后的定义。`tools` 按工具的真实 ID 索引，带连字符等特殊字符的名称用 `tools["…"]` 访问。`ALL_TOOLS` 以 `{ name, description }` 列出全部脚本可见工具。`searchTools(query)` 对同一目录排序并返回名称与简介，`describeTool(name)` 按需返回参数和结果的 `.d.ts` 声明。搜索结果与实际调用采用同一个名字。禁用、仅限直接调用的工具和 `codemode` 自身都不进入脚本目录。首版脚本只能调用当前 Session 允许的 `read_file`、`edit_file` 和 `write_file`。`run_subagent` 和 `input_subagent` 只供直接调用，不提供脚本投影。
 
-普通调用保留现有流式文本。CodeMode 把 `read_file` 的结构化结果交给 JS，文件变更调用则确认变更已登记。以下为 `read_file` 的共同字段。`file_path` 沿用现有参数。生成的声明与 `selectBuiltinToolsForModel` 一致：能看图文的模型省略 `prompt`，纯文本模型保留 `prompt`，该参数是发给项目视觉模型的问题。
+工具能返回结构化数据，并不意味着脚本有权调用它。普通调用沿用流式输出。只有调用方明确请求结构化结果时，宿主才为命令和 MCP 工具生成投影。构建脚本目录不会执行命令或连接 MCP 服务器。
+
+- `exec_command` 和 `input_command` 返回有长度上限的输出、截断标志和进程状态。进程仍在运行时，调用方可用返回的 `process_id` 继续交互。
+- MCP 调用返回 `isError` 为真时，宿主报告失败。成功时优先采用 `structuredContent`，否则保留去掉二进制载荷的内容块数组，各文本块保持独立。
+
+脚本读取图片时只得到图片类型和 MIME 类型。需要识别图片内容时，Agent 直接调用 `read_file`。脚本端的读取参数不含 `prompt`。
 
 ```ts
 interface SessionTools {
-  read_file(args: { file_path: string; offset?: number; limit?: number; prompt?: string }): Promise<
+  read_file(args: { file_path: string; offset?: number; limit?: number }): Promise<
     | { kind: "text"; content: string; truncated: boolean; nextOffset?: number }
     | { kind: "image"; mimeType: string }
   >;
@@ -208,7 +213,7 @@ interface SessionTools {
 - **发现与错误。** 访问不存在的 `tools.<name>` 时，报错给出最接近的候选，并提示使用 `ALL_TOOLS`、`searchTools` 或 `describeTool`，而不是拖到后续的“not a function”。
 - **按暴露选取。** 内联声明按暴露方式而不是活动工具集选取，使模型侧工具搜索加载工具时不会改写 codemode 描述。
 
-详细类型可在运行时查询。首版 CodeMode 目录仅包含 `read_file`、`edit_file` 和 `write_file`；MCP 工具留在 v1 目录之外，继续作为直接 Session 工具使用，构建 CodeMode 目录不会强制连接 MCP 服务器。首版 `on` 保留直接工具，评估提示词开销时必须计入仍然可见的直接 Schema。MCP 重连和工具搜索不得改写当前对话中已经发出的静态定义。
+首版 `on` 保留直接工具，评估提示词开销时必须计入仍然可见的直接 Schema。MCP 重连和工具搜索不得改写当前对话中已经发出的静态定义。
 
 ### 4. 子调用的审批与取消
 
@@ -216,11 +221,11 @@ interface SessionTools {
 
 宿主校验并收集具体的 `edit_file` 和 `write_file` 操作，用已校验的参数交给 Session 策略和工具前 Hook 检查。Hook 拒绝或失败时阻止对应操作。登记成功返回 `{ planned: true }`。同一文件的连续修改在内存中合并。Shell、子代理和 MCP 工具需要先具备可审阅的操作预览，再进入 CodeMode 目录。
 
-脚本成功返回后，宿主释放 Worker。计划有变更时，宿主为完整 diff 发出一次审批，展示删除的内容和新增文件。`allow-all` 模式下也须明确批准这一批。没有可用审批者时返回 `approval_unavailable`，拒绝时返回 `approval_denied`。脚本失败会丢弃已登记的变更。有未等待调用的脚本无法提交文件变更计划。
+脚本成功返回后，宿主释放 Worker。计划有变更时，宿主为完整 diff 发出一次审批，展示删除的内容和新增文件。只有能展示完整计划的客户端才可答复审批。`allow-all` 模式下也须明确批准这一批。没有可用审批者时返回 `approval_unavailable`，拒绝时返回 `approval_denied`。脚本失败会丢弃已登记的变更。有未等待调用的脚本无法提交文件变更计划。
 
 审批绑定实际预览的路径和内容。应用前，宿主核对有效的 CodeMode 开关及各目标路径、原始内容和权限位。计划待审期间关闭 CodeMode 返回 `codemode_disabled`，目标变化时返回 `plan_stale`。各文件分别原子替换。如果因 I/O 错误或取消而中途停止，`files_applied` 回传已经写入的文件数。取消也会撤回待审计划。压缩轮次继续走直接文件工具的交接路径，并拒绝 CodeMode。
 
-新版 SDK 和 Web 在 `codemode_begin` 到 `codemode_end` 期间保持审批通道。整批变更沿用现有审批接口，并持有独立 ID 关联外层调用。主 Trace 可回放批准或拒绝的决定。[AMSP and Agent API](./PRFC-0018-amsp.zh.md#guide-level-explanation)
+客户端须显式声明支持文件计划审阅。仅提供普通审批回调不会启用该能力。审阅客户端在 `codemode_begin` 到 `codemode_end` 期间保持审批通道。整批变更沿用现有审批接口，并持有独立 ID 关联外层调用。主 Trace 可回放批准或拒绝的决定。[AMSP and Agent API](./PRFC-0018-amsp.zh.md#guide-level-explanation)
 
 ### 5. Trace、恢复与验收
 
@@ -233,7 +238,7 @@ interface SessionTools {
 
 主 Trace 写入轻量 `codemode_begin`、`codemode_end` 及审批决定，用于重放模型历史、查看状态和决定。子调用的实际工具名、脱敏参数、耗时和有大小上限的输出预览写入 `<agentDir>/traces/<yyyy-mm-dd>/<sessionId>.codemode/<execution_id>.jsonl`。AMSP 流沿用现有原始 `event_msg` 记录。完整导出、清理和分叉须管理侧文件及其中的敏感数据。只导入主 JSONL 时，界面只能展示其中已有的摘要与审批决定。失败执行的配对结果还携带上述有界 `completed_calls`；它按侧文件预览的规则脱敏并限制大小，但单文件导入不能据此重建侧文件。该摘要不含载荷，仍属于外层编排记录，因此不改变 Context isolation 不变量。子代理用量仍由所属 Session 计一次。[AMSP and Agent API](./PRFC-0018-amsp.zh.md#amsp) · [RSI Toolkits](./PRFC-0019-rsi-toolkits.zh.md#guide-level-explanation)
 
-进程中断可能留下只有开始、没有结束的执行。恢复时显示中断，已写入的文件或已完成的 MCP 操作仍然有效。局部变量随本次执行结束释放。后续轮次按先前返回的 `case_id`、`session_id` 或路径，经已授权工具定点读取。`execution_id` 用于查执行记录，不能用来取回一个仍存活的 JS 对象。
+进程中断可能留下只有开始、没有结束的执行。恢复时显示中断，已写入的文件仍然有效。局部变量随本次执行结束释放。后续轮次按先前返回的 `case_id`、`session_id` 或路径，经已授权工具定点读取。`execution_id` 用于查执行记录，不能用来取回一个仍存活的 JS 对象。
 
 首版验收覆盖以下可观察的行为。
 
@@ -341,7 +346,7 @@ Agent 要回答“这一版在哪些题上退步了”。第一次可以临时�
 ## Future possibilities
 [future-possibilities]: #future-possibilities
 
-- **工具暴露策略与 MCP 接入。** 评估 `only`、延迟暴露 MCP 和 `auto_enable_mcp_threshold` 的收益。MCP 工具将在后续版本具备可审阅的效果描述并与 PRFC-0047 对齐按需准入后再加入 CodeMode 目录，构建目录时不主动连接非 `direct` 的 MCP 服务器。CodeMode 与 CLI 的 MCP 使用方共用同一份结构化结果契约：存在 `structuredContent` 时优先采用，`isError` 视为失败，其余情况保留去除二进制载荷后的内容块数组且不拼接文本块。若采用 `only`，必须为上下文压缩保留直接的文件交接能力。实际提示词预算只计算内联声明和仍直接暴露的 Schema。pi 把活动工具集与暴露模式分开，`on` 只列非 direct 工具，并把延迟连接的 MCP 放进独立且有界的 `mcp_servers` 提示段；采用 `only` 时应复用这种分层和 [§3](#3-工具目录与结构化返回) 的按暴露选取规则。
+- **工具暴露策略与 MCP 接入。** 评估 `only`、延迟暴露 MCP 和 `auto_enable_mcp_threshold` 的收益。MCP 工具将在后续版本具备可审阅的效果描述并与 PRFC-0047 对齐按需准入后再加入 CodeMode 目录，构建目录时不主动连接非 `direct` 的 MCP 服务器。若采用 `only`，必须为上下文压缩保留直接的文件交接能力。实际提示词预算只计算内联声明和仍直接暴露的 Schema。pi 把活动工具集与暴露模式分开，`on` 只列非 direct 工具，并把延迟连接的 MCP 放进独立且有界的 `mcp_servers` 提示段；采用 `only` 时应复用这种分层和 [§3](#3-工具目录与结构化返回) 的按暴露选取规则。
 - **跨调用结果引用。** 首版按返回的标识重新读取。若真实流程需要保留昂贵且无法定点重取的中间数据，再评估有明确作用域、配额和生命周期的结果引用。若进一步采用分支级 `store()` 与 `load()`，写权限与成功终态的原子提交、分叉点恢复均须另行定义。pi 已示范存储形态：成功脚本追加 `codemode-store` 自定义 entry，每个分叉只重放自己路径上的写入。Penguin 仍需补齐上述审批、导出和分叉规则。
 - **脚本与输出。** 可按需要增加可擦除类型的 TypeScript 或 `image(ref)`。图像引用必须来自本次执行中已获准的读图调用。支持路径输入时，路径也必须经过同一条读审批。文法约束的原始 JavaScript 输入属于提供商能力，不是契约；保留 JSON 字符串路径作为回退。
 - **长任务与独立终端。** 实际任务若需要跨轮等待或重启续跑，再评估 `exec`/`wait` 和 VM 快照。从独立终端用 `--session <id>` 向活跃运行提交脚本是单独的后续决策，届时需要明确并发写入、取消归属和调用者身份。
