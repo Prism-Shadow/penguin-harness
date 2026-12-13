@@ -45,8 +45,12 @@ export interface SessionViewOptions {
   t: Messages;
   /** The renderer runs are drawn with (plain `StreamRenderer`, `Transcript`, or a TUI adapter). */
   renderer: () => SessionRenderer;
-  /** Asks an approval a followed run waits on; omit to observe approvals passively through the renderer. */
-  approvalPrompt?: (tc: AmspRecord<ToolCallPayload>) => Promise<ApprovalDecision>;
+  /**
+   * Asks an approval a followed run waits on; returning `undefined` signals detached or
+   * already-resolved external handling (no decision is noted or POSTed). Omit to observe
+   * approvals passively through the renderer.
+   */
+  approvalPrompt?: (tc: AmspRecord<ToolCallPayload>) => Promise<ApprovalDecision | undefined>;
   /** Where plain-CLI goal round/summary lines go; optional for renderers consuming `onGoalEvent`. */
   out?: { write(text: string): unknown };
   /**
@@ -56,17 +60,41 @@ export interface SessionViewOptions {
   onBusy?: () => void;
 }
 
+/**
+ * Reconciles the initial `task_state` snapshot captured at `waitReady()` with the
+ * authoritative `status` read later from `GET /messages?live=run`. Preserves full snapshot
+ * metadata (`pendingFollowUps`, `pendingSteering`, `returnedSteering`, `subagents`, `queued`,
+ * `contextWindow`) while preventing stale in-run steering/subagents from leaking onto an
+ * already-idle Session.
+ */
+function reconcileJoinTaskState(
+  snapshot: TaskStateEvent | null,
+  status: SessionStatus,
+): TaskStateEvent {
+  if (snapshot === null) return { type: "task_state", state: status };
+  if (snapshot.state === status) return { ...snapshot };
+  if (status === "idle") {
+    const { pendingSteering: _ps, subagents: _sub, ...rest } = snapshot;
+    return { ...rest, state: "idle" };
+  }
+  return { ...snapshot, state: status };
+}
+
 export class SessionView {
   readonly sessionId: string;
   private state: SessionStatus = "idle";
   /** Runs followed to their end so far (see untilIdle). */
   private ended = 0;
   private closed = false;
+  private started = false;
+  private sawPostCursorTaskState = false;
   private failure: unknown = null;
   private goalNext = false;
   private waiters: Array<{ after: number; settle: (err: unknown) => void }> = [];
   /** The run under way at the join, as streamed; drawn by start(). */
   private joinedRun: AmspRecord[] = [];
+  /** Reconciled `task_state` snapshot held for `start()` and refined by pre-cursor updates. */
+  private initialTaskState: TaskStateEvent | null = null;
 
   private constructor(
     private readonly opts: SessionViewOptions,
@@ -95,7 +123,10 @@ export class SessionView {
       const legacy = live === undefined || live.records === undefined;
       // The read is later than the snapshot, so its word on the state wins.
       view.state = live?.status ?? (live !== undefined ? "running" : "idle");
-      if (live !== undefined) stream.skipThrough(live.cursor);
+      view.initialTaskState = reconcileJoinTaskState(stream.readyTaskState, view.state);
+      if (live !== undefined) {
+        stream.skipThrough(live.cursor, (covered) => view.applyCoveredTaskState(covered));
+      }
       view.joinedRun = (legacy ? live?.fragments : live?.records) ?? [];
       // MessagesResponse messages are records plus an optional tracePosition tag the renderer
       // ignores.
@@ -119,18 +150,14 @@ export class SessionView {
 
   /** Draws the run under way at the join and follows the Session from there. */
   start(): void {
+    this.started = true;
     const renderer = this.opts.renderer();
     renderer.followSession?.(this.sessionId);
-    if (this.stream.readyContextWindow !== undefined) {
-      renderer.setContextWindow?.(this.stream.readyContextWindow);
+    const initial = this.initialTaskState ?? { type: "task_state", state: this.state };
+    if (initial.contextWindow !== undefined) {
+      renderer.setContextWindow?.(initial.contextWindow);
     }
-    renderer.onTaskState?.({
-      type: "task_state",
-      state: this.state,
-      ...(this.stream.readyContextWindow !== undefined
-        ? { contextWindow: this.stream.readyContextWindow }
-        : {}),
-    });
+    renderer.onTaskState?.(initial);
     for (const record of this.joinedRun) renderer.handle(record);
     this.joinedRun = [];
     void this.follow();
@@ -185,6 +212,31 @@ export class SessionView {
     });
   }
 
+  /**
+   * Receives a `task_state` frame published between `waitReady()` and `live.cursor` as
+   * `SessionStream.skipThrough` passes over it. Keeps queue/steering/subagent/contextWindow
+   * metadata fresh across the cursor cut without letting an older intermediate `state`
+   * overwrite the authoritative join state or any post-cursor update.
+   */
+  private applyCoveredTaskState(covered: TaskStateEvent): void {
+    if (this.closed || this.sawPostCursorTaskState) return;
+    if (covered.state !== this.state) {
+      if (covered.contextWindow !== undefined) {
+        this.initialTaskState = {
+          ...(this.initialTaskState ?? { type: "task_state", state: this.state }),
+          contextWindow: covered.contextWindow,
+        };
+        if (this.started) this.opts.renderer().setContextWindow?.(covered.contextWindow);
+      }
+      return;
+    }
+    this.initialTaskState = covered;
+    if (!this.started) return;
+    const renderer = this.opts.renderer();
+    if (covered.contextWindow !== undefined) renderer.setContextWindow?.(covered.contextWindow);
+    renderer.onTaskState?.(covered);
+  }
+
   private async follow(): Promise<void> {
     const { client, sessionId, t, approvalPrompt, out } = this.opts;
     try {
@@ -193,6 +245,7 @@ export class SessionView {
         if (this.state === "idle") {
           startEvent = await this.nextRun();
           if (startEvent === null) return;
+          this.sawPostCursorTaskState = true;
           this.state = startEvent.state;
           this.opts.onBusy?.();
         }
@@ -213,6 +266,7 @@ export class SessionView {
           ...(approvalPrompt !== undefined ? { approvalPrompt } : {}),
           ...(goal ? { goal: { ...(out !== undefined ? { out } : {}) } } : {}),
         });
+        this.sawPostCursorTaskState = true;
         this.state = "idle";
         this.ended += 1;
         this.settleWaiters();
@@ -241,6 +295,7 @@ export class SessionView {
         continue;
       }
       if (ev.type === "task_state" && ev.state !== undefined) {
+        this.sawPostCursorTaskState = true;
         const taskState = ev as TaskStateEvent;
         if (taskState.state === "idle") {
           const renderer = this.opts.renderer();

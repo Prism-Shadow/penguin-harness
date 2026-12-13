@@ -82,10 +82,17 @@ export class SessionStream {
   private attempts = 0;
   /** Frames up to this event id, within its epoch, were read before the history was: see skipThrough. */
   private through: { epoch: string; seq: number } | null = null;
+  /** Optional observer for covered `task_state` frames skipped up to `through`. */
+  private onCoveredTaskState: ((event: TaskStateEvent) => void) | null = null;
   /** The ids of the follow-ups queued when `waitReady` returned (its snapshot's). */
   queuedAtReady: ReadonlySet<string> = new Set();
+  /** Full initial `task_state` snapshot received by `waitReady`, when available. */
+  readyTaskState: TaskStateEvent | null = null;
+
   /** Context window reported by the initial `task_state` snapshot on `waitReady`, when present. */
-  readyContextWindow: number | string | undefined;
+  get readyContextWindow(): number | string | undefined {
+    return this.readyTaskState?.contextWindow;
+  }
 
   private static readonly MAX_RECONNECTS = 5;
 
@@ -108,8 +115,9 @@ export class SessionStream {
    * server that restarted holds no run from before. A frame passed over still moves the
    * reconnect position.
    */
-  skipThrough(cursor: string): void {
+  skipThrough(cursor: string, onCoveredTaskState?: (event: TaskStateEvent) => void): void {
     this.through = parseEventId(cursor);
+    this.onCoveredTaskState = this.through !== null ? (onCoveredTaskState ?? null) : null;
   }
 
   private covered(frame: SseFrame): boolean {
@@ -118,11 +126,17 @@ export class SessionStream {
     if (id === null || id.epoch !== this.through.epoch) return false;
     if (id.seq > this.through.seq) {
       this.through = null; // ids only grow: nothing later is covered
+      this.onCoveredTaskState = null;
       return false;
     }
     if (frame.event === undefined) return true;
     if (frame.event !== "server_event") return false;
-    return (JSON.parse(frame.data) as { type?: string }).type === "task_state";
+    const ev = JSON.parse(frame.data) as ServerEventFrame;
+    if (ev.type !== "task_state") return false;
+    if (ev.state !== undefined) {
+      this.onCoveredTaskState?.(ev as TaskStateEvent);
+    }
+    return true;
   }
 
   /** The next frame, reconnecting through connection drops; null once closed. */
@@ -176,9 +190,10 @@ export class SessionStream {
       if (frame.event !== "server_event") continue;
       const ev = JSON.parse(frame.data) as ServerEventFrame;
       if (ev.type === "task_state" && ev.state !== undefined) {
-        this.queuedAtReady = new Set((ev.pendingFollowUps ?? []).map((f) => f.id));
-        this.readyContextWindow = ev.contextWindow;
-        return ev.state;
+        const taskState = ev as TaskStateEvent;
+        this.readyTaskState = taskState;
+        this.queuedAtReady = new Set((taskState.pendingFollowUps ?? []).map((f) => f.id));
+        return taskState.state;
       }
     }
   }
@@ -192,10 +207,11 @@ export interface WatchTaskOptions {
   renderer?: SessionRenderer;
   /**
    * Answers an `approval_request` (the [Y/n] prompt); the decision is POSTed back.
-   * Absent = the request is left pending untouched — a passive watcher (the poll form,
-   * `--json` collectors) must never decide another surface's approvals.
+   * Returning `undefined` means detached or already resolved externally — neither
+   * `noteApprovalDecision` nor POST `/approvals/:toolCallId` runs (the prompt lock still
+   * unlocks). Absent = passive watcher that never decides another surface's approvals.
    */
-  approvalPrompt?: (tc: AmspRecord<ToolCallPayload>) => Promise<ApprovalDecision>;
+  approvalPrompt?: (tc: AmspRecord<ToolCallPayload>) => Promise<ApprovalDecision | undefined>;
   /** Goal mode: receives the dim round/summary lines (same rhythm as the core-direct loop had); `out` is optional for renderers consuming `onGoalEvent`. */
   goal?: { out?: { write(text: string): unknown } };
   /** Collects main-session assistant text (complete messages) for `--json` output. */
@@ -294,16 +310,24 @@ export async function watchTask(
     if (tc === undefined || opts.approvalPrompt === undefined) return;
     const prompt = opts.approvalPrompt;
     const run = async (): Promise<void> => {
-      let decision: ApprovalDecision = "deny";
+      let decision: ApprovalDecision | undefined;
+      let threw = false;
       renderer?.beginUserPrompt?.(tc);
       try {
         decision = await prompt(tc);
+      } catch {
+        threw = true;
+        decision = "deny";
       } finally {
         // The decision line renders before the screen unlocks, keeping
         // call → prompt → result adjacent (same contract as the core-direct loop).
-        renderer?.noteApprovalDecision?.(tc, decision);
+        // `undefined` signals detached/external resolution: unlock without stamping a decision.
+        if (decision !== undefined) {
+          renderer?.noteApprovalDecision?.(tc, decision);
+        }
         renderer?.endUserPrompt?.();
       }
+      if (threw || decision === undefined) return;
       try {
         await opts.client.request(
           "POST",
