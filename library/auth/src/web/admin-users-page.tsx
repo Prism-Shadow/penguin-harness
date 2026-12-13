@@ -5,9 +5,10 @@
  * communicated offline; deleting a user also deletes all their Projects (including data directories),
  * with a confirmation dialog.
  *
- * The create and reset dialogs are typed forms under the settings commit model: their footer
- * verb is live only once the fields are valid (an id that breaks the naming rule is named under
- * the box as it is typed), and closing one with anything typed asks first. Each form is mounted
+ * The create and reset dialogs are typed forms under the settings commit model. Their footer
+ * verb is always pressable (the kit's Forms pattern): pressing it checks the fields, says what is
+ * wrong under each and puts the caret in the first; after that the fields are rechecked as they
+ * change. Closing one with anything typed asks first. Each form is mounted
  * only while its dialog is open, so every opening starts empty.
  */
 import { useCallback, useEffect, useId, useState, type ReactNode } from "react";
@@ -276,9 +277,18 @@ function CreateUserForm({ onClose, onDone }: { onClose: () => void; onDone: () =
   const requestClose = useGuardedClose(onClose, form.scope, { locked: busy });
   const id = form.draft.userId.trim();
   const { password } = form.draft;
-  // The naming rule is said under the box as soon as it is broken, so a held Create explains itself.
   const idBroken = id !== "" && !USERNAME_PATTERN.test(id);
   const valid = id !== "" && !idBroken && password !== "";
+  // Checked on Create; after the first press, as the fields change.
+  const [submitted, setSubmitted] = useState(false);
+  const idError = !submitted
+    ? undefined
+    : id === ""
+      ? S.admin.usernameRequired
+      : idBroken
+        ? S.auth.usernameHint
+        : undefined;
+  const passwordError = submitted && password === "" ? S.admin.passwordRequired : undefined;
 
   const edit = (patch: { userId?: string; password?: string }) => {
     form.patch(patch);
@@ -286,7 +296,16 @@ function CreateUserForm({ onClose, onDone }: { onClose: () => void; onDone: () =
   };
 
   const submit = async () => {
-    if (!valid || busy) return;
+    if (busy) return;
+    setSubmitted(true);
+    if (!valid) {
+      requestAnimationFrame(() =>
+        document
+          .querySelector<HTMLElement>('[data-slot="dialog-content"] [aria-invalid="true"]')
+          ?.focus(),
+      );
+      return;
+    }
     setBusy(true);
     setRefused({});
     try {
@@ -327,7 +346,7 @@ function CreateUserForm({ onClose, onDone }: { onClose: () => void; onDone: () =
             <FormField
               label={S.common.username}
               hint={S.auth.usernameHint}
-              error={refused.userId ?? (idBroken ? S.auth.usernameHint : undefined)}
+              error={refused.userId ?? idError}
             >
               {(props) => (
                 <Input
@@ -343,7 +362,7 @@ function CreateUserForm({ onClose, onDone }: { onClose: () => void; onDone: () =
             <FormField
               label={S.admin.initialPassword}
               hint={S.auth.passwordHint}
-              error={refused.password}
+              error={refused.password ?? passwordError}
             >
               {(props) => (
                 <PasswordInput
@@ -372,7 +391,7 @@ function CreateUserForm({ onClose, onDone }: { onClose: () => void; onDone: () =
             >
               {S.common.cancel}
             </Button>
-            <Button type="submit" size="sm" disabled={!form.dirty || !valid || busy}>
+            <Button type="submit" size="sm" disabled={busy}>
               {busy && <Spinner />}
               {S.common.create}
             </Button>
@@ -395,9 +414,20 @@ function ResetPasswordForm({ user, onClose }: { user: UserInfo; onClose: () => v
   const [busy, setBusy] = useState(false);
   const requestClose = useGuardedClose(onClose, form.scope, { locked: busy });
   const password = form.draft;
+  const [submitted, setSubmitted] = useState(false);
+  const passwordError = submitted && password === "" ? S.admin.passwordRequired : undefined;
 
   const submit = async () => {
-    if (password === "" || busy) return;
+    if (busy) return;
+    setSubmitted(true);
+    if (password === "") {
+      requestAnimationFrame(() =>
+        document
+          .querySelector<HTMLElement>('[data-slot="dialog-content"] [aria-invalid="true"]')
+          ?.focus(),
+      );
+      return;
+    }
     setBusy(true);
     setRefused(undefined);
     try {
@@ -430,7 +460,11 @@ function ResetPasswordForm({ user, onClose }: { user: UserInfo; onClose: () => v
           }}
         >
           <FieldGroup className="gap-4">
-            <FormField label={S.admin.initialPassword} hint={S.auth.passwordHint} error={refused}>
+            <FormField
+              label={S.admin.initialPassword}
+              hint={S.auth.passwordHint}
+              error={refused ?? passwordError}
+            >
               {(props) => (
                 <PasswordInput
                   {...props}
@@ -456,7 +490,7 @@ function ResetPasswordForm({ user, onClose }: { user: UserInfo; onClose: () => v
             >
               {S.common.cancel}
             </Button>
-            <Button type="submit" size="sm" disabled={password === "" || busy}>
+            <Button type="submit" size="sm" disabled={busy}>
               {busy && <Spinner />}
               {S.common.save}
             </Button>

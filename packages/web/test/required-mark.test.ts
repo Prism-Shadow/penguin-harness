@@ -1,9 +1,11 @@
 /**
- * Guard: the field-marker contract (the UI package's forms/field/field.tsx) — **a required field
- * carries the red "*", an optional field carries nothing at all, and no label or placeholder
- * writes the word "optional".** How RequiredMark and a required Input render is the UI package's
- * to test (packages/ui/test/field.test.ts, input.test.ts); this file holds the rule across the
- * app.
+ * Guard: the field-marker contract. The UI package's forms (forms/field/field.tsx) draw the red
+ * "*" on a required field and nothing on an optional one; the screens rewritten on the kit follow
+ * its Forms pattern instead (packages/kit-site patterns/forms.mdx): no mark on a required field,
+ * and "(optional)" on an optional one through the kit's `FieldLabel optional`, whose words are the
+ * kit's. **Either way, no app file hand-rolls a red "*", and no app dictionary writes the word
+ * "optional" in a label.** How RequiredMark and a required Input render is the UI package's to
+ * test (packages/ui/test/field.test.ts, input.test.ts); this file holds the rule across the app.
  *
  * - The field module lives in one place, and no other file hand-rolls a red "*" (found however
  *   its className is written).
@@ -65,8 +67,11 @@ function childText(node: ts.JsxElement): string {
     .trim();
 }
 
-/** A red ink, as a palette class (the web app) or the danger tone's token (the package). */
-const RED_INK = /\btext-(?:red-|tone-danger-)/;
+/**
+ * A red ink, as a palette class (the web app), the danger tone's token (the package) or the
+ * kit's destructive token (the screens rewritten on the kit).
+ */
+const RED_INK = /\btext-(?:red-|tone-danger-|destructive\b)/;
 
 /**
  * Every element that paints a lone "*" in a red ink class — i.e. a hand-rolled required mark — as
@@ -133,17 +138,6 @@ const PROSE_EXCEPTIONS: Record<"zh" | "en", ReadonlySet<string>> = {
   ]),
 };
 
-/**
- * The one marker a form rewritten on the kit writes after an optional field's label: the kit's
- * Forms pattern marks the optional fields, not the required ones (packages/kit-site patterns/
- * forms.mdx; p4-r1-visual-034). The rule above still holds for the UI package's forms; these
- * keys are the kit forms' single spelling of it, per locale, and must stay real.
- */
-const KIT_OPTIONAL_MARKERS: Record<"zh" | "en", ReadonlySet<string>> = {
-  zh: new Set(["company.optional"]),
-  en: new Set(["company.optional"]),
-};
-
 describe("required mark", () => {
   it("scans every source root, and finds the field module in one place", () => {
     expectEveryRootScanned(SCAN);
@@ -153,9 +147,10 @@ describe("required mark", () => {
   it("is spelled in exactly one place", () => {
     expect(
       handRolledMarks(),
-      "A red '*' belongs to RequiredMark (the UI package's forms/field). Pass `required` to " +
-        "Field/Input/Textarea/Select/OptionMenu, use <FieldLabel required> for a custom label " +
-        "row, or render <RequiredMark /> directly.",
+      "No hand-rolled red '*'. On the kit a required field is unmarked (keep the control's " +
+        "native `required`) and an optional one takes <FieldLabel optional>; in the UI " +
+        "package's forms, pass `required` to Field/Input/Textarea/Select/OptionMenu or render " +
+        "<RequiredMark /> directly.",
     ).toEqual([]);
   });
 
@@ -188,9 +183,9 @@ describe("required mark", () => {
     ["en", en],
   ] as const) {
     it(`never says "optional" in a ${locale} label`, () => {
-      const said = optionalWording(dict).filter(
-        (p) => !PROSE_EXCEPTIONS[locale].has(p) && !KIT_OPTIONAL_MARKERS[locale].has(p),
-      );
+      // A form on the kit marks an optional field with the kit's own `FieldLabel optional`,
+      // whose words are the kit's (packages/kit-site patterns/forms.mdx), never the app's.
+      const said = optionalWording(dict).filter((p) => !PROSE_EXCEPTIONS[locale].has(p));
       expect(
         said,
         'A field is optional because it has no red "*", never because its label says so.',
@@ -201,7 +196,7 @@ describe("required mark", () => {
       // A stale exception would quietly re-open the hole it was cut for. Per locale, because a
       // union lets one dictionary's wording keep the other's dead entry alive.
       const said = new Set(optionalWording(dict));
-      for (const path of [...PROSE_EXCEPTIONS[locale], ...KIT_OPTIONAL_MARKERS[locale]]) {
+      for (const path of PROSE_EXCEPTIONS[locale]) {
         expect(said, `${locale}: ${path} no longer says it`).toContain(path);
       }
     });

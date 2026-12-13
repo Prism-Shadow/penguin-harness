@@ -10,9 +10,13 @@ import { useLayoutEffect, useRef, type ReactNode } from "react";
 import type { AgentSummary } from "@prismshadow/penguin-server/api";
 import {
   CopyButton,
+  FieldError,
   Fold,
   FoldContent,
   FoldTrigger,
+  Item,
+  ItemDescription,
+  ItemTitle,
   Select,
   SelectContent,
   SelectItem,
@@ -60,6 +64,8 @@ export interface AiCreatePanelProps {
    */
   byLine?: string | null;
   disabled?: boolean;
+  /** What is wrong with the draft, said under the prompt box (the box marks itself invalid). */
+  error?: ReactNode;
 }
 
 /** Minimum height of the prompt box, in rows; it grows with its content beyond that. */
@@ -109,6 +115,7 @@ export function AiCreatePanel({
   allowAgentChoice,
   byLine,
   disabled,
+  error,
 }: AiCreatePanelProps) {
   const agent = agents.find((a) => a.agentId === agentId) ?? null;
   const textareaRef = useRef<HTMLTextAreaElement>(null);
@@ -169,10 +176,12 @@ export function AiCreatePanel({
         value={value}
         placeholder={placeholder ?? S.aiCreate.placeholder}
         aria-label={S.aiCreate.promptLabel}
+        aria-invalid={error ? true : undefined}
         disabled={disabled}
         className="max-h-[40vh] resize-none"
         onChange={(e) => onChange(e.target.value)}
       />
+      {error ? <FieldError>{error}</FieldError> : null}
 
       <AiExamples examples={examples} value={value} onChange={onChange} disabled={disabled} />
 
@@ -197,24 +206,29 @@ export function AiExamples({
           // Selected while the draft still IS the example; the first edit unselects it.
           const selected = value === ex.prompt;
           return (
-            <button
+            <Item
               key={ex.key}
-              type="button"
-              aria-pressed={selected}
-              disabled={disabled}
-              onClick={() => onChange(ex.prompt)}
+              variant="outline"
+              size="xs"
               className={cn(
-                "min-w-0 rounded-lg border px-3 py-2 text-start transition-colors outline-none",
-                "focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background",
-                "disabled:pointer-events-none disabled:opacity-50",
+                "min-w-0 flex-col flex-nowrap items-stretch gap-0 text-start disabled:pointer-events-none disabled:opacity-50",
                 selected ? "border-foreground bg-accent" : "hover:bg-muted",
               )}
+              render={
+                // kit-native: the kit's Item as a button, the way the kit's own examples render one
+                <button
+                  type="button"
+                  aria-pressed={selected}
+                  disabled={disabled}
+                  onClick={() => onChange(ex.prompt)}
+                />
+              }
             >
-              <div className="truncate text-sm font-medium">{ex.label}</div>
+              <ItemTitle className="block truncate">{ex.label}</ItemTitle>
               {ex.description !== undefined && (
-                <div className="truncate text-xs text-muted-foreground">{ex.description}</div>
+                <ItemDescription className="truncate">{ex.description}</ItemDescription>
               )}
-            </button>
+            </Item>
           );
         })}
       </div>

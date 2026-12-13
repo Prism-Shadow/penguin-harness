@@ -15,6 +15,8 @@
  *   nothing unsaved.
  * - An example fills the source without installing; opening the chat sends that source with
  *   the plugin install instructions.
+ * - Open chat with no source, and Install with no package name, say what to type under the
+ *   field and send nothing (the kit's Forms pattern).
  */
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { createElement as h, useState } from "react";
@@ -30,6 +32,7 @@ import {
   PROJECT_ID,
   agentServer,
   mountAgentApp,
+  topDialog,
   whereIs,
 } from "@prismshadow/penguin-web/test-helpers/agent-app";
 import {
@@ -231,5 +234,21 @@ describe("the plugin import dialog", () => {
     expect(promptOpen()).toBe(false);
     expect(hasUnsaved()).toBe(false);
     expect(dialogs()).toEqual([]);
+  });
+
+  it("says what to type when Open chat or Install is pressed empty, and sends nothing", async () => {
+    const { server, router } = await openImport();
+    await click(button(en.skills.importOpenChat));
+    expect(topDialog().textContent).toContain(en.plugins.importSourceRequired);
+    expect(field(en.plugins.importSourceLabel).getAttribute("aria-invalid")).toBe("true");
+    expect(whereIs(router)).toBe("/chat/import");
+
+    await click(button(en.plugins.importTabs.npm));
+    expect(topDialog().textContent).not.toContain(en.plugins.importNpmRequired);
+    await click(button(en.plugins.install));
+    expect(topDialog().textContent).toContain(en.plugins.importNpmRequired);
+    expect(server.writes("/plugins/installed")).toEqual([]);
+    await type(npmField(), "@acme/notes");
+    expect(topDialog().textContent).not.toContain(en.plugins.importNpmRequired);
   });
 });

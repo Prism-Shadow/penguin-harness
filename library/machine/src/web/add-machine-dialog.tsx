@@ -15,7 +15,8 @@
  * The footer: Cancel and Add, and a box ticked from the start, "Install and connect right after
  * adding". Ticked, Add enables the machines (`use`: install, start, connect, hand over the Model
  * config), and their cards show the progress; unticked, it only puts them on the page, each card
- * offering Enable. Add waits for a ticked host, or for a filled-in host with nothing wrong; Enter
+ * offering Enable. Add is always pressable (the kit's Forms pattern): with no host ticked it says
+ * so under the list, and with the host form incomplete each wrong field says what to type; Enter
  * does not press it.
  *
  * The dialog is one form, as every dialog that creates a record is: the hosts ticked, the host
@@ -47,6 +48,7 @@ import {
   Field,
   FieldContent,
   FieldDescription,
+  FieldError,
   FieldGroup,
   FieldLabel,
   FieldTitle,
@@ -70,6 +72,7 @@ import {
   hostRequest,
   normalizeHostForm,
   shownErrors,
+  focusFirstInvalid,
   validateHostForm,
   type HostErrors,
   type HostField,
@@ -92,6 +95,8 @@ export interface AddMachineBodyProps {
   form: HostForm;
   /** What the fields say: each malformed value, or a name already taken, under its field. */
   errors: HostErrors;
+  /** Add pressed with nothing ticked on the first tab: said under the list. */
+  pickError?: string | undefined;
   onField: (field: HostField, value: string) => void;
   onSignIn: (signIn: SignIn) => void;
   /** Why the last Add did not go through, when the server said so; null otherwise. */
@@ -157,9 +162,10 @@ function ConfigPanel({
   picked,
   onPick,
   onTab,
+  pickError,
 }: Pick<
   AddMachineBodyProps,
-  "rows" | "offered" | "query" | "onQuery" | "picked" | "onPick" | "onTab"
+  "rows" | "offered" | "query" | "onQuery" | "picked" | "onPick" | "onTab" | "pickError"
 >) {
   const a = S.machines.addDialog;
   if (offered === 0) {
@@ -210,6 +216,7 @@ function ConfigPanel({
           ))}
         </FieldGroup>
       )}
+      {pickError !== undefined && <FieldError>{pickError}</FieldError>}
     </div>
   );
 }
@@ -254,7 +261,6 @@ export interface AddMachineFooterProps {
   onInstallNow: (on: boolean) => void;
   /** Add's word: how many the first tab has ticked, when more than one. */
   submitLabel: string;
-  canSubmit: boolean;
   busy: boolean;
   onCancel: () => void;
   onSubmit: () => void;
@@ -269,7 +275,6 @@ export function AddMachineFooter({
   installNow,
   onInstallNow,
   submitLabel,
-  canSubmit,
   busy,
   onCancel,
   onSubmit,
@@ -290,7 +295,8 @@ export function AddMachineFooter({
       <Button variant="outline" disabled={busy} onClick={onCancel}>
         {S.common.cancel}
       </Button>
-      <Button disabled={!canSubmit || busy} aria-busy={busy} data-action="add" onClick={onSubmit}>
+      {/* Always pressable: pressing it says what is missing (the kit's Forms pattern). */}
+      <Button disabled={busy} aria-busy={busy} data-action="add" onClick={onSubmit}>
         {busy ? <Spinner /> : <PlusIcon />}
         {submitLabel}
       </Button>
@@ -376,9 +382,11 @@ export function AddMachineDialog({
   ) {
     found.alias = S.machines.host.exists;
   }
-  const errors = shownErrors(found);
+  // Checked on Add (the kit's Forms pattern); after the first press, as fields change.
+  const [submitted, setSubmitted] = useState(false);
+  const errors = shownErrors(found, submitted && tab === "manual");
   if (refused !== undefined) errors[refused.field] = refused.text;
-  const canSubmit = tab === "manual" ? !hasErrors(found) : picked.size > 0;
+  const pickError = submitted && tab === "config" && picked.size === 0 ? a.pickNone : undefined;
 
   const pick = (id: string) =>
     draft.setDraft((prev) => ({
@@ -397,7 +405,16 @@ export function AddMachineDialog({
   };
 
   const submit = async () => {
-    if (busy || !canSubmit) return;
+    if (busy) return;
+    setSubmitted(true);
+    if (tab === "manual" && hasErrors(found)) return focusFirstInvalid();
+    if (tab === "config" && picked.size === 0) {
+      // Nothing offered: the way in is the other tab, whose button the panel shows.
+      if (offered === 0) {
+        document.querySelector<HTMLElement>('[data-action="to-manual"]')?.focus();
+      }
+      return;
+    }
     setError(null);
     const plan = addPlan(tab, [...picked], form.alias, installNow);
     setBusy(true);
@@ -450,6 +467,7 @@ export function AddMachineDialog({
           tab={tab}
           onTab={(next) => {
             setTab(next);
+            setSubmitted(false);
             setError(null);
           }}
           rows={rows}
@@ -460,6 +478,7 @@ export function AddMachineDialog({
           onPick={pick}
           form={form}
           errors={errors}
+          pickError={pickError}
           onField={field}
           onSignIn={signIn}
           error={error}
@@ -468,7 +487,6 @@ export function AddMachineDialog({
           installNow={installNow}
           onInstallNow={(on) => draft.patch({ installNow: on })}
           submitLabel={count > 1 ? a.submitCount(count) : a.submit}
-          canSubmit={canSubmit}
           busy={busy}
           onCancel={requestClose}
           onSubmit={() => void submit()}

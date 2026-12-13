@@ -7,9 +7,10 @@
  * current value first: budget (a monthly cap, typed in the reader's own currency and stored in
  * USD, or unbounded), reporting line (anyone outside the employee's own subtree) and thinking
  * level; and the desk renewal, which writes the workspace and opens a fresh desk session in one
- * confirm. Hire and Save write at once: their button is live only once every required field is
- * filled and nothing typed is malformed (said under the field as it is typed), and Save only once
- * the value differs from the stored one. A hire asks first only when a new Agent's picked plugin
+ * confirm. Hire and Save write at once. Hire and Renew are always pressable and Save once the
+ * value differs from the stored one; pressing one checks the form (the kit's Forms pattern):
+ * each empty or malformed field says what to type under it, the caret goes to the first, and
+ * nothing is sent; after that the fields are rechecked as they change. Optional fields say so. A hire asks first only when a new Agent's picked plugin
  * brings a stdio MCP server, showing the command it runs on this server. The renewal is its own
  * confirmation. Closing any of them with unsaved edits asks first.
  *
@@ -73,7 +74,7 @@ import {
   toast,
 } from "@prismshadow/penguin-kit";
 import { ChevronDownIcon, TerminalIcon } from "lucide-react";
-// p4: ICONS stays for the puzzle path SkillPickList (library/agent, slice 5) takes as a row's
+// p4: KG-6 — ICONS stays for the puzzle path SkillPickList (library/agent, slice 5) takes as a row's
 // fallback glyph: its API is a path string until that list moves to the kit.
 import {
   ICONS,
@@ -119,30 +120,12 @@ import { managerCandidates } from "./org-chart-tree";
 /** The plugins a new employee starts with: the organization procedures and the development skills. */
 const DEFAULT_EMPLOYEE_PLUGINS = ["agent-company", "agent-development"];
 
-/** A field's title: the kit's FieldLabel, its "?" (`info`) beside it, the required mark after the text. */
-function TitleOf({
-  label,
-  info,
-  required,
-  htmlFor,
-}: {
-  label: string;
-  info?: ReactNode;
-  required?: boolean;
-  htmlFor?: string;
-}) {
-  return (
-    <FieldLabel
-      {...(htmlFor !== undefined ? { htmlFor } : {})}
-      {...(info !== undefined ? { info, infoSubject: label } : {})}
-    >
-      {label}
-      {required && (
-        <span aria-hidden className="text-destructive">
-          *
-        </span>
-      )}
-    </FieldLabel>
+/** Puts the caret in the dialog's first field marked wrong, once this render has marked it. */
+function focusFirstInvalid() {
+  requestAnimationFrame(() =>
+    document
+      .querySelector<HTMLElement>('[data-slot="dialog-content"] [aria-invalid="true"]')
+      ?.focus(),
   );
 }
 
@@ -155,6 +138,7 @@ function TextField({
   value,
   onChange,
   required = false,
+  optional = false,
   description,
   info,
   error,
@@ -168,7 +152,10 @@ function TextField({
   label: string;
   value: string;
   onChange: (value: string) => void;
+  /** The control's own `required`, for assistive technology; nothing is drawn for it. */
   required?: boolean;
+  /** Says "(optional)" after the label (the kit's Forms pattern). */
+  optional?: boolean;
   description?: string;
   info?: ReactNode;
   error?: ReactNode;
@@ -198,7 +185,13 @@ function TextField({
   };
   return (
     <Field data-invalid={invalid || undefined}>
-      <TitleOf label={label} info={info} required={required} htmlFor={id} />
+      <FieldLabel
+        htmlFor={id}
+        {...(info !== undefined ? { info, infoSubject: label } : {})}
+        optional={optional}
+      >
+        {label}
+      </FieldLabel>
       {rows !== undefined ? (
         <Textarea {...common} rows={rows} onChange={(e) => onChange(e.target.value)} />
       ) : (
@@ -217,7 +210,6 @@ function TextField({
 function SelectField({
   label,
   info,
-  required = false,
   value,
   items,
   onChange,
@@ -226,7 +218,6 @@ function SelectField({
 }: {
   label: string;
   info?: ReactNode;
-  required?: boolean;
   value: string;
   items: readonly { value: string; label: string }[];
   onChange: (value: string) => void;
@@ -238,7 +229,9 @@ function SelectField({
   const invalid = error !== undefined;
   return (
     <Field data-invalid={invalid || undefined}>
-      <TitleOf label={label} info={info} required={required} htmlFor={id} />
+      <FieldLabel htmlFor={id} {...(info !== undefined ? { info, infoSubject: label } : {})}>
+        {label}
+      </FieldLabel>
       <Select
         items={items}
         value={value}
@@ -275,22 +268,23 @@ interface AgentChoice {
 function AgentField({
   choices,
   value,
+  error,
   onChange,
 }: {
   choices: readonly AgentChoice[];
   value: string;
+  /** Hire pressed with no Agent chosen: said under the box. */
+  error?: string | undefined;
   onChange: (agentId: string) => void;
 }) {
   const id = useId();
+  const under = `${id}-under`;
   const none = choices.length === 0;
   return (
-    <Field>
-      <TitleOf
-        label={S.company.chart.agent}
-        info={S.company.chart.agentHint}
-        required
-        htmlFor={id}
-      />
+    <Field data-invalid={error !== undefined || undefined}>
+      <FieldLabel htmlFor={id} info={S.company.chart.agentHint} infoSubject={S.company.chart.agent}>
+        {S.company.chart.agent}
+      </FieldLabel>
       <Combobox
         items={choices}
         value={choices.find((c) => c.value === value) ?? null}
@@ -303,6 +297,9 @@ function AgentField({
           id={id}
           className="w-full"
           disabled={none}
+          required
+          aria-invalid={error !== undefined || undefined}
+          {...(error !== undefined ? { "aria-describedby": under } : {})}
           placeholder={none ? S.company.chart.noAgentsLeft : S.company.chart.agentSearch}
         />
         <ComboboxContent>
@@ -316,6 +313,7 @@ function AgentField({
           </ComboboxList>
         </ComboboxContent>
       </Combobox>
+      {error !== undefined && <FieldError id={under}>{error}</FieldError>}
     </Field>
   );
 }
@@ -497,14 +495,26 @@ function HireForm({
         : agentId
       : newName.trim() || newId.trim();
 
-  // Malformed values are said under their fields as they are typed; an empty required field is
-  // marked by its asterisk and holds Hire until it is filled.
+  // Checked on Hire (the kit's Forms pattern); after the first press, as the fields change.
+  const [submitted, setSubmitted] = useState(false);
   const idBroken = newId.trim() !== "" && !SEMANTIC_ID_PATTERN.test(newId.trim());
   const budgetBroken = !isBudgetText(budget);
-  const valid =
-    (source === "existing" ? agentId !== "" : newId.trim() !== "" && !idBroken) &&
-    title.trim() !== "" &&
-    !budgetBroken;
+  const problems = {
+    agentId:
+      source === "existing" && agentId === "" ? S.company.chart.agentRequired : undefined,
+    newId:
+      source !== "new"
+        ? undefined
+        : newId.trim() === ""
+          ? S.company.chart.agentIdRequired
+          : idBroken
+            ? S.company.chart.agentIdHint
+            : undefined,
+    title: title.trim() === "" ? S.company.chart.titleRequired : undefined,
+    budget: budgetBroken ? S.company.chart.budgetHint : undefined,
+  };
+  const valid = Object.values(problems).every((p) => p === undefined);
+  const shown: Partial<typeof problems> = submitted ? problems : {};
 
   /** The new Agent's picked plugins that carry a stdio MCP server: hiring runs their commands on this server. */
   const stdioSeeds =
@@ -516,7 +526,9 @@ function HireForm({
 
   /** `confirmed`: the stdio confirmation was answered, or nothing picked asks for one. */
   const hire = async (confirmed = false) => {
-    if (!valid || busy) return;
+    if (busy) return;
+    setSubmitted(true);
+    if (!valid) return focusFirstInvalid();
     // A new employee's plugin with a stdio MCP server runs a command on this server whenever a
     // session of the Agent starts: said, and confirmed, before the Agent is created.
     if (!confirmed && stdioSeeds.length > 0) {
@@ -570,7 +582,7 @@ function HireForm({
         title={S.company.chart.hireTitle(manager.name)}
         onRequestClose={requestClose}
         action={S.company.chart.hire}
-        actionDisabled={!valid || busy}
+        actionDisabled={busy}
         onAction={() => void hire()}
         busy={busy}
         wide
@@ -606,6 +618,7 @@ function HireForm({
                     label: `${agentDisplayName(a)} (${a.agentId})`,
                   }))}
                   value={agentId}
+                  error={shown.agentId}
                   onChange={(next) => form.patch({ agentId: next })}
                 />
               ) : (
@@ -616,23 +629,30 @@ function HireForm({
                     mono
                     value={newId}
                     description={S.company.chart.agentIdHint}
-                    {...(idBroken ? { error: S.company.chart.agentIdHint } : {})}
+                    {...(shown.newId !== undefined ? { error: shown.newId } : {})}
                     onChange={(next) => form.patch({ newId: next })}
                   />
                   <TextField
                     label={S.company.chart.agentName}
+                    optional
                     value={newName}
                     info={S.company.chart.agentNameHint}
                     onChange={(next) => form.patch({ newName: next })}
                   />
                   <TextField
                     label={S.company.chart.agentDescription}
+                    optional
                     rows={2}
                     value={newDescription}
                     onChange={(next) => form.patch({ newDescription: next })}
                   />
                   <Field>
-                    <TitleOf label={S.company.chart.plugins} info={S.company.chart.pluginsHint} />
+                    <FieldLabel
+                      info={S.company.chart.pluginsHint}
+                      infoSubject={S.company.chart.plugins}
+                    >
+                      {S.company.chart.plugins}
+                    </FieldLabel>
                     <Popover open={pluginsOpen} onOpenChange={setPluginsOpen}>
                       <PopoverTrigger
                         render={
@@ -687,6 +707,7 @@ function HireForm({
             <FieldGroup className="gap-4">
               <TextField
                 label={S.company.chart.employeeName}
+                optional
                 value={employeeName}
                 maxLength={64}
                 description={S.company.chart.employeeNameHireHint}
@@ -697,10 +718,12 @@ function HireForm({
                 required
                 value={title}
                 placeholder={S.company.chart.employeeTitlePlaceholder}
+                {...(shown.title !== undefined ? { error: shown.title } : {})}
                 onChange={(next) => form.patch({ title: next })}
               />
               <TextField
                 label={S.company.chart.duties}
+                optional
                 rows={2}
                 value={duties}
                 info={S.company.chart.dutiesHint}
@@ -708,6 +731,7 @@ function HireForm({
               />
               <TextField
                 label={S.company.chart.workspace}
+                optional
                 mono
                 value={workspace}
                 description={S.company.chart.workspaceHint}
@@ -720,7 +744,8 @@ function HireForm({
                 value={budget}
                 placeholder={S.company.noBudget}
                 info={S.company.chart.budgetHint}
-                {...(budgetBroken ? { error: S.company.chart.budgetHint } : {})}
+                optional
+                {...(shown.budget !== undefined ? { error: shown.budget } : {})}
                 onChange={(text) => form.patch({ budget: text })}
               />
             </FieldGroup>
@@ -865,14 +890,15 @@ export function EmployeeEditDialog({
   const dirty = edit !== null && !reading && value.trim() !== opening.trim();
   useUnsavedChanges(dirty, { scope: EMPLOYEE_EDIT_SCOPE, discard: () => setValue(opening) });
   const requestClose = useGuardedClose(onClose, EMPLOYEE_EDIT_SCOPE, { locked: busy });
-  /** What is wrong with the value as it stands; said under the field once it has been edited. */
+  /** What is wrong with the value as it stands; said under the field once Save was pressed. */
   const problem =
     edit === "budget" && !isBudgetText(value)
       ? S.company.chart.budgetHint
       : edit === "reportsTo" && !managers.some((m) => m.agentId === value)
         ? S.company.chart.reportsToCycle
         : undefined;
-  const shownProblem = dirty ? problem : undefined;
+  const [submitted, setSubmitted] = useState(false);
+  const shownProblem = submitted ? problem : undefined;
 
   const managerName = (id: string) => employees.find((e) => e.agentId === id)?.name ?? id;
   const title =
@@ -883,7 +909,9 @@ export function EmployeeEditDialog({
         : S.company.chart.reportsToTitle(employee.name);
 
   const save = async () => {
-    if (edit === null || reading || !dirty || problem !== undefined || busy) return;
+    if (edit === null || reading || !dirty || busy) return;
+    setSubmitted(true);
+    if (problem !== undefined) return focusFirstInvalid();
     setBusy(true);
     try {
       if (edit === "thinkingLevel") {
@@ -933,7 +961,7 @@ export function EmployeeEditDialog({
       )}
       onRequestClose={requestClose}
       action={S.common.save}
-      actionDisabled={busy || reading || !dirty || problem !== undefined}
+      actionDisabled={busy || reading || !dirty}
       onAction={() => void save()}
       busy={busy}
     >
@@ -945,6 +973,7 @@ export function EmployeeEditDialog({
             value={value}
             placeholder={S.company.noBudget}
             info={S.company.chart.budgetHint}
+            optional
             {...(shownProblem !== undefined ? { error: shownProblem } : {})}
             autoFocus
             onChange={setValue}
@@ -965,7 +994,6 @@ export function EmployeeEditDialog({
         <SelectField
           label={S.company.chart.manager}
           info={S.company.chart.reportsToHint}
-          required
           value={value}
           items={managers.map((m) => ({ value: m.agentId, label: `${m.name} · ${m.title}` }))}
           {...(shownProblem !== undefined
@@ -1092,6 +1120,7 @@ function EmployeeProfileForm({
         </div>
         <TextField
           label={S.company.chart.employeeName}
+          optional
           value={name}
           maxLength={64}
           disabled={busy}
@@ -1138,8 +1167,9 @@ export function DeskRenewDialog({ open, ...props }: DeskRenewDialogProps) {
 }
 
 /**
- * The renewal is valid untouched (a plain renewal), so its button waits only for a non-empty
- * field; a changed workspace is an edit, which a close asks about.
+ * The renewal is valid untouched (a plain renewal), so its button is always pressable; pressed
+ * with the field emptied, it says what to type under it. A changed workspace is an edit, which a
+ * close asks about.
  */
 function DeskRenewForm({
   projectId,
@@ -1158,7 +1188,11 @@ function DeskRenewForm({
   const plan = deskRenewPlan(employee.workspace, workspace);
 
   const confirm = async () => {
-    if (!plan.valid || busy) return;
+    if (busy) return;
+    if (!plan.valid) {
+      setError(S.company.chart.workspaceRequired);
+      return focusFirstInvalid();
+    }
     setBusy(true);
     let patched = false;
     try {
@@ -1199,7 +1233,7 @@ function DeskRenewForm({
       title={S.company.chart.renewDeskTitle(employee.name)}
       onRequestClose={requestClose}
       action={S.company.chart.renewDesk}
-      actionDisabled={busy || !plan.valid}
+      actionDisabled={busy}
       onAction={() => void confirm()}
       busy={busy}
     >

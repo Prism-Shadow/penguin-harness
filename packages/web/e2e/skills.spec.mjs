@@ -144,7 +144,7 @@ test("skills: library list and cards -> manage-install Modal -> quick-invoke pre
 
   // The current Agent has Data Analysis. Agent Company is in the market but absent from the Agent.
   await expect(page.getByRole("button", { name: "快速调用 · 数据分析" })).toBeEnabled();
-  await expect(page.getByRole("button", { name: "快速调用 · 智能体公司" })).toBeDisabled();
+  await expect(page.getByRole("button", { name: "快速调用 · Agent 公司" })).toBeDisabled();
 
   // The plugin's icon, on the tile beside its name in the detail: the DTO names the icon by URL,
   // and a monochrome one is drawn as a mask in the text colour (an aria-hidden span over a hidden
@@ -177,7 +177,7 @@ test("skills: library list and cards -> manage-install Modal -> quick-invoke pre
 
   // The shared flow shows each Agent and its available action.
   await installAction.click();
-  const dialog = page.getByRole("dialog").filter({ hasText: "选择智能体" });
+  const dialog = page.getByRole("dialog").filter({ hasText: "选择 Agent" });
   // The default Agent already carries the plugin. The helper can install it.
   const uninstallDefault = page.getByRole("button", { name: "卸载 default_agent" });
   const installHelper = page.getByRole("button", { name: "添加给 Helper Agent" });

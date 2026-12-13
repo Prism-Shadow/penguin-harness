@@ -79,7 +79,7 @@ export function MessagingPanel({ sessionId, active }: { sessionId: string; activ
       <div className="flex shrink-0 justify-end gap-2 border-t px-4 py-3">
         <Button
           id={b.saveButtonId}
-          disabled={b.busy || !b.dirty || !b.valid || !b.access.live}
+          disabled={b.busy || !b.dirty || !b.access.live}
           onClick={() => void b.save()}
         >
           {b.busy ? S.common.saving : S.common.save}

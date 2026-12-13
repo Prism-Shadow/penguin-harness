@@ -66,6 +66,8 @@ export interface ChatOrZipImportStrings {
   importChatWhy: string;
   importSourceLabel: string;
   importSourceHint: string;
+  /** Under an empty source, after Open chat: what to type there. */
+  importSourceRequired: string;
   importSourcePlaceholder: string;
   /** Stands in for the source in the prompt preview until one is typed. */
   importSourceToken: string;
@@ -162,8 +164,16 @@ export function ChatOrZipImportDialog<T>({
    * skill pre-selection along with it. The source goes with the chat, so nothing typed is left
    * to lose: it is forgotten first, or the leave guard would hold the move to the conversation.
    */
+  /** Open chat was pressed with no source; cleared as soon as one is typed. */
+  const [sourceMissing, setSourceMissing] = useState(false);
+  const sourceError = sourceMissing && trimmedSource === "";
   const openChat = () => {
-    if (trimmedSource === "") return;
+    if (trimmedSource === "") {
+      // Checked on the press (the kit's Forms pattern): said under the source, caret in it.
+      setSourceMissing(true);
+      document.getElementById(sourceId)?.focus();
+      return;
+    }
     discardUnsaved(form.scope);
     openAiChat({ agentId, text: buildPrompt(trimmedSource), machineId });
     onClose();
@@ -226,11 +236,12 @@ export function ChatOrZipImportDialog<T>({
               <FieldLegend>{strings.importChatTitle}</FieldLegend>
               <FieldDescription>{strings.importChatWhy}</FieldDescription>
               <FieldGroup className="gap-4">
-                <Field>
+                <Field data-invalid={sourceError || undefined}>
                   <FieldLabel htmlFor={sourceId}>{strings.importSourceLabel}</FieldLabel>
                   {multilineSource ? (
                     <Textarea
                       id={sourceId}
+                      aria-invalid={sourceError || undefined}
                       aria-describedby={sourceHintId}
                       rows={3}
                       value={source}
@@ -240,6 +251,7 @@ export function ChatOrZipImportDialog<T>({
                   ) : (
                     <Input
                       id={sourceId}
+                      aria-invalid={sourceError || undefined}
                       aria-describedby={sourceHintId}
                       value={source}
                       onChange={(e) => form.setDraft(e.target.value)}
@@ -248,6 +260,7 @@ export function ChatOrZipImportDialog<T>({
                     />
                   )}
                   <FieldDescription id={sourceHintId}>{strings.importSourceHint}</FieldDescription>
+                  {sourceError && <FieldError>{strings.importSourceRequired}</FieldError>}
                 </Field>
                 <Field>
                   <FieldLabel htmlFor={promptId}>{strings.importPromptLabel}</FieldLabel>
@@ -271,7 +284,7 @@ export function ChatOrZipImportDialog<T>({
                   <span className="sr-only" aria-live="polite" aria-atomic="true">
                     {promptCopy.copied ? uiStrings.copied : ""}
                   </span>
-                  <Button disabled={trimmedSource === ""} onClick={openChat}>
+                  <Button onClick={openChat}>
                     {strings.importOpenChat}
                   </Button>
                 </div>

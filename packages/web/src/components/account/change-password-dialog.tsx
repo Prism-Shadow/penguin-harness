@@ -3,9 +3,10 @@
  * the two new-password entries match; refreshes /api/me on success. The initial-password
  * notice banner disappears once passwordIsInitial clears. Shared by the sidebar user menu and the notice banner.
  *
- * A typed form under the settings commit model: Save is live only once every field it needs is
- * filled and the two new entries match (a mismatch is named under the confirmation as soon as
- * it is typed), and closing the dialog — Cancel, Esc, the × or a press outside it — with
+ * A typed form under the settings commit model. Save is always pressable (the kit's Forms
+ * pattern): pressing it checks that every field it needs is filled and that the two new entries
+ * match, says what is wrong under each field and puts the caret in the first; after that the
+ * fields are rechecked as they change. Closing the dialog — Cancel, Esc, the × or a press outside it — with
  * anything typed asks before the typing is thrown away. The form is mounted only while the
  * dialog is open, so every opening starts empty.
  */
@@ -61,6 +62,14 @@ function ChangePasswordForm({ onClose }: { onClose: () => void }) {
   const complete =
     (noOldPassword || oldPassword !== "") && newPassword !== "" && confirmPassword !== "";
   const valid = complete && !mismatch;
+  // Checked on Save; after the first press, as the fields change.
+  const [submitted, setSubmitted] = useState(false);
+  const missing = (value: string, text: string) => (submitted && value === "" ? text : undefined);
+  const oldError = refused.old ?? missing(oldPassword, S.account.oldPasswordRequired);
+  const newError = refused.new ?? missing(newPassword, S.account.newPasswordRequired);
+  const confirmError =
+    missing(confirmPassword, S.account.confirmPasswordRequired) ??
+    (submitted && mismatch ? S.account.passwordMismatch : undefined);
 
   const edit = (patch: Partial<typeof EMPTY>) => {
     form.patch(patch);
@@ -68,7 +77,16 @@ function ChangePasswordForm({ onClose }: { onClose: () => void }) {
   };
 
   const submit = async () => {
-    if (!valid || busy) return;
+    if (busy) return;
+    setSubmitted(true);
+    if (!valid) {
+      requestAnimationFrame(() =>
+        document
+          .querySelector<HTMLElement>('[data-slot="dialog-content"] [aria-invalid="true"]')
+          ?.focus(),
+      );
+      return;
+    }
     setBusy(true);
     setRefused({});
     try {
@@ -115,7 +133,7 @@ function ChangePasswordForm({ onClose }: { onClose: () => void }) {
                 label={S.account.oldPassword}
                 value={oldPassword}
                 onChange={(value) => edit({ oldPassword: value })}
-                error={refused.old}
+                error={oldError}
                 description={S.account.oldPasswordHint}
                 autoComplete="current-password"
                 autoFocus
@@ -125,7 +143,7 @@ function ChangePasswordForm({ onClose }: { onClose: () => void }) {
               label={S.account.newPassword}
               value={newPassword}
               onChange={(value) => edit({ newPassword: value })}
-              error={refused.new}
+              error={newError}
               description={S.auth.passwordHint}
               autoComplete="new-password"
               autoFocus={noOldPassword}
@@ -134,7 +152,7 @@ function ChangePasswordForm({ onClose }: { onClose: () => void }) {
               label={S.account.confirmPassword}
               value={confirmPassword}
               onChange={(value) => edit({ confirmPassword: value })}
-              error={mismatch ? S.account.passwordMismatch : undefined}
+              error={confirmError}
               autoComplete="new-password"
             />
           </FieldGroup>
@@ -143,7 +161,7 @@ function ChangePasswordForm({ onClose }: { onClose: () => void }) {
             <Button type="button" variant="outline" onClick={requestClose} disabled={busy}>
               {S.common.cancel}
             </Button>
-            <Button type="submit" disabled={!form.dirty || !valid || busy}>
+            <Button type="submit" disabled={busy}>
               {busy && <Spinner />}
               {S.common.save}
             </Button>

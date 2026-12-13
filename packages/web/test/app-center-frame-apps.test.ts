@@ -169,6 +169,8 @@ it("opens the app's window from its tile, and minimize keeps the same frame runn
   const app = await openWindow();
   expect(whereIs(router)).toBe(windowAt());
   expect(app.getAttribute("src")).toBe(SRC);
+  // The window in front names the browser tab after itself and the App Center (p4-r1-a11y-015).
+  expect(document.title).toBe(`Reports · ${en.appCenter.title} · ${en.appName}`);
   expect(reachable(app)).toBe(true);
   expect(reachable(grid()!)).toBe(false);
 
@@ -313,6 +315,8 @@ it("opens full screen as the same document with no window, at the page's place, 
   expect(whereIs(router)).toBe(fullPage);
   await until(() => bareFrame() !== null);
   expect(bareFrame()!.getAttribute("src")).toBe(`${SRC}#/r1?tab=a`);
+  // The full page's heading is the app's name; the app's own are inside its frame.
+  expect(document.querySelector("h1")?.textContent).toBe("Reports");
 
   // The page moves on, full screen, and the exit returns to the window at that place.
   await post(bareFrame(), { type: "penguin:location", at: "/r2" });

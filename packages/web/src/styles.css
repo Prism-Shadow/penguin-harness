@@ -167,33 +167,6 @@
    toast, drawer and launcher-fan classes) live in the UI package beside its other motion rules:
    packages/ui/src/animations.css, imported by theme.css. These are the app's own. */
 
-/* Outline jump feedback: a soft brand wash fading out over the landed-on message. Applied by
-   conversation-outline.tsx to the [data-outline-anchor] wrapper via classList — deliberately
-   outside React's managed props, so stream re-renders don't strip it mid-flash. */
-@keyframes outline-flash {
-  from {
-    background-color: var(--color-brand-50);
-  }
-  to {
-    background-color: transparent;
-  }
-}
-@keyframes outline-flash-dark {
-  from {
-    background-color: var(--color-brand-950);
-  }
-  to {
-    background-color: transparent;
-  }
-}
-.outline-flash {
-  border-radius: 0.5rem;
-  animation: outline-flash 900ms ease-out both;
-}
-.dark .outline-flash {
-  animation-name: outline-flash-dark;
-}
-
 /* Truncated-title scroll reveal (#309, sidebar conversation rows; truncated.tsx attaches the
    class and the two variables only when the title measurably overflows). While the row — the
    [data-title-reveal] ancestor — is hovered or holds keyboard focus, the title slides its
@@ -236,13 +209,11 @@
   animation: title-scroll-reveal var(--title-scroll-ms, 0ms) linear 0.3s forwards;
 }
 
-/* Reduced motion, for the app's own keyframes only: the outline jump's flash and the
-   truncated-title reveal (which then leaves the ellipsis and the `title` tooltip truncated.tsx
+/* Reduced motion, for the app's own keyframes only: the truncated-title reveal (which then leaves the ellipsis and the `title` tooltip truncated.tsx
    hands back, #570). Nothing broader: the kit turns its own motion into instant changes and keeps
    its overlay fades, and the UI package silences its own; a global `transition: none` here beat
    both and left a dialog's scrim to vanish while its panel still faded (p4-r1-motion-001). */
 @media (prefers-reduced-motion: reduce) {
-  .outline-flash,
   .title-scroll > .title-scroll-text {
     animation: none !important;
   }

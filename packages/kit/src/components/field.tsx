@@ -5,6 +5,7 @@ import { cva, type VariantProps } from "class-variance-authority"
 import { cn } from "../lib/utils"
 
 import { InfoPopover } from "./info-popover"
+import { useKitStrings } from "./kit-provider"
 import { Label } from "./label"
 import { Separator } from "./separator"
 
@@ -95,11 +96,16 @@ function FieldContent({ className, ...props }: React.ComponentProps<"div">) {
  * The field's label. With `info`, a circled "?" follows it ({@link InfoPopover}): it sits beside
  * the `<label>`, not inside it, since a label would pass its clicks to the "?" (a label's activation
  * goes to its first control), so associate the label with `htmlFor`.
+ *
+ * With `optional`, a muted "(optional)" follows the text, inside the label so it is part of the
+ * field's name. The Forms pattern marks the optional fields and never the required ones: a
+ * required control keeps its native `required` for assistive technology, and nothing is drawn.
  */
 function FieldLabel({
   className,
   info,
   infoSubject,
+  optional = false,
   children,
   ...props
 }: React.ComponentProps<typeof Label> & {
@@ -107,7 +113,10 @@ function FieldLabel({
   info?: React.ReactNode
   /** What the "?" is named after ("More info: Vault"); defaults to the label's text. */
   infoSubject?: string
+  /** Marks the field optional: "(optional)" after the label, in the muted ink. */
+  optional?: boolean
 }) {
+  const t = useKitStrings()
   const label = (
     <Label
       data-slot="field-label"
@@ -119,6 +128,11 @@ function FieldLabel({
       {...props}
     >
       {children}
+      {optional && (
+        <span data-slot="field-optional" className="pk-field-optional">
+          {t.optional}
+        </span>
+      )}
     </Label>
   )
   if (info === undefined || info === null || info === false) return label

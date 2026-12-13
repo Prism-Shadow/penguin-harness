@@ -1,7 +1,8 @@
 /**
  * The "Create with AI" panel (library/agent/src/web/ai-create/ai-create-panel.tsx): the example whose
- * prompt the draft still equals is the selected one, and the full-prompt fold shows what is
- * actually sent.
+ * prompt the draft still equals is the selected one, the full-prompt fold shows what is
+ * actually sent, and a caller's error (Edit in chat pressed on an empty draft) sits under the
+ * box, which marks itself invalid.
  */
 import { describe, expect, it } from "vitest";
 import { createElement } from "react";
@@ -44,5 +45,22 @@ describe("AiCreatePanel", () => {
     expect(html).toContain(S.aiCreate.byAgent("Penguin"));
     expect(html).toContain(composeAiPrompt("Build a CLI", TAIL));
     expect(html).toContain(S.aiCreate.fullPrompt);
+  });
+
+  it("says a caller's error under the prompt box and marks the box invalid", () => {
+    const html = renderToStaticMarkup(
+      createElement(AiCreatePanel, {
+        value: "",
+        onChange: () => undefined,
+        examples,
+        agents,
+        agentId: "default_agent",
+        error: S.aiCreate.promptRequired,
+      }),
+    );
+    expect(html).toMatch(/<textarea[^>]*aria-invalid="true"/);
+    expect(html).toContain('data-slot="field-error"');
+    expect(html).toContain(S.aiCreate.promptRequired);
+    expect(render("")).not.toContain("field-error");
   });
 });

@@ -68,10 +68,20 @@ function AiCreateDialog({
   // An explicit pick wins, then the caller's choice, then the Project's default agent — resolved
   // on every render, so an agent list that loads after the dialog opened still yields one.
   const agentId = picked ?? initialAgentId ?? pickDefaultAgent(agents)?.agentId ?? null;
-  const ready = agentId !== null && value.trim() !== "";
+  // Edit in chat checks the prompt when pressed (the kit's Forms pattern); with no Agent at all
+  // there is nothing the form can fix, and the panel's lead line says so.
+  const [tried, setTried] = useState(false);
+  const promptError = tried && value.trim() === "" ? S.aiCreate.promptRequired : undefined;
 
   const go = () => {
     if (agentId === null) return;
+    if (value.trim() === "") {
+      setTried(true);
+      document
+        .querySelector<HTMLTextAreaElement>('[data-slot="dialog-content"] textarea')
+        ?.focus();
+      return;
+    }
     openAiChat({
       agentId,
       text: composeAiPrompt(value, tail),
@@ -102,6 +112,7 @@ function AiCreateDialog({
           agentId={agentId}
           onAgentChange={setPicked}
           {...(tail !== undefined ? { tail } : {})}
+          {...(promptError !== undefined ? { error: promptError } : {})}
         />
         <DialogFooter>
           <Button variant="outline" onClick={onClose}>
@@ -110,9 +121,10 @@ function AiCreateDialog({
           {/*
             One exit, and its label says where the prompt goes rather than what happens to it:
             the wand marks it as the AI path, and pressing Send is still the user's own move on
-            the next screen. Disabled until there is a prompt and an agent to take it.
+            the next screen. Pressing it with no prompt says so under the box; it waits only
+            for an Agent to take it, which the lead line above says is missing.
           */}
-          <Button disabled={!ready} onClick={go}>
+          <Button disabled={agentId === null} onClick={go}>
             <WandSparklesIcon aria-hidden />
             {S.aiCreate.editInChat}
           </Button>

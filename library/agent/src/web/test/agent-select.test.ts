@@ -65,14 +65,15 @@ it("finds an Agent by description, shows its workbenches and commits only on sel
   await mount(
     h(AgentSelect, { agents: [general, support], selected: general, onSelect, empty: "No agents" }),
   );
-  await click(button(S.chat.chooseAgent));
+  // The pill's name starts with the Agent it shows (WCAG 2.5.3 label in name).
+  await click(button(S.chat.agentPillName("General")));
   await type(field(S.workbenches.searchAgents), "documentation");
   const dialog = document.querySelector('[role="dialog"]')!;
   expect(dialog.querySelector(`[aria-label="${S.workbenches.count(2)}"]`)).not.toBeNull();
   expect(dialog.textContent).not.toContain("Everyday help");
   await pressScrim();
   expect(onSelect).not.toHaveBeenCalled();
-  await click(button(S.chat.chooseAgent));
+  await click(button(S.chat.agentPillName("General")));
   const row = [...document.querySelectorAll<HTMLElement>('[role="dialog"] [role="option"]')].find(
     (b) => b.textContent?.includes("Support"),
   )!;
@@ -90,7 +91,7 @@ it("filters a large list and selects from the keyboard", async () => {
   }));
   const onSelect = vi.fn();
   await mount(h(AgentSelect, { agents, selected: agents[0]!, onSelect, empty: "No agents" }));
-  await click(button(S.chat.chooseAgent));
+  await click(button(S.chat.agentPillName("Helper 0")));
   const search = field(S.workbenches.searchAgents);
   await type(search, "Topic 59");
   await run(() =>

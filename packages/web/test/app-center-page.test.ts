@@ -683,7 +683,12 @@ it("makes a folder of the apps checked in the header's New folder, at the first 
   expect(name.value).toBe(en.appCenter.newFolder);
   expect([name.selectionStart, name.selectionEnd]).toEqual([0, name.value.length]);
   expect(checkedApps()).toEqual([]);
-  expect(buttonIn(dialog, en.appCenter.newFolderCreate).disabled).toBe(true);
+  // Create is pressable with nothing picked: it says two apps are needed and makes nothing.
+  const before = order();
+  await click(buttonIn(dialog, en.appCenter.newFolderCreate));
+  expect(dialog.textContent).toContain(en.appCenter.newFolderAppsRequired);
+  expect(order()).toEqual(before);
+  expect(topDialog()).toBe(dialog);
 
   await click(appBox("Todo"));
   await click(appBox("Notes"));
@@ -696,7 +701,7 @@ it("makes a folder of the apps checked in the header's New folder, at the first 
   ]);
 });
 
-it("opens New folder… from a tile's Move to… with one app checked and requires a second member", async () => {
+it("opens New folder… from a tile's Move to… with one app checked and asks for a second member on Create", async () => {
   const layout: AppCenterLayout = {
     v: 1,
     items: [{ type: "folder", id: "fwork", name: "Work", apps: [key("todo"), key("board")] }],
@@ -712,8 +717,10 @@ it("opens New folder… from a tile's Move to… with one app checked and requir
   expect(appBox("Todo").closest('[data-slot="field"]')?.textContent).toContain(
     en.appCenter.newFolderInFolder("Work"),
   );
-  expect(buttonIn(topDialog(), en.appCenter.newFolderCreate).disabled).toBe(true);
+  await click(buttonIn(topDialog(), en.appCenter.newFolderCreate));
+  expect(topDialog().textContent).toContain(en.appCenter.newFolderAppsRequired);
   await click(appBox("Todo"));
+  expect(topDialog().textContent).not.toContain(en.appCenter.newFolderAppsRequired);
   await click(buttonIn(topDialog(), en.appCenter.newFolderCreate));
   expect(order()).toEqual([key("board"), `folder:${en.appCenter.newFolder}`]);
   expect(server.appCenterLayout()?.items[1]).toMatchObject({

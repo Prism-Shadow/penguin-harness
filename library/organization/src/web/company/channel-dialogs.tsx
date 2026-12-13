@@ -30,6 +30,7 @@ import {
   DialogHeader,
   DialogTitle,
   Field,
+  FieldError,
   FieldGroup,
   FieldLabel,
   Input,
@@ -60,6 +61,7 @@ function TextField({
   autoFocus = false,
   disabled = false,
   optional = false,
+  error,
   onEnter,
 }: {
   label: string;
@@ -73,9 +75,12 @@ function TextField({
   disabled?: boolean;
   /** Says "(optional)" after the label (the kit's Forms pattern). */
   optional?: boolean;
+  /** What is wrong with the value, under the field. */
+  error?: string | undefined;
   onEnter?: () => void;
 }) {
   const id = useId();
+  const under = `${id}-error`;
   const common = {
     id,
     value,
@@ -84,14 +89,13 @@ function TextField({
     required,
     autoComplete: "off",
     "data-1p-ignore": true,
+    "aria-invalid": error !== undefined || undefined,
+    ...(error !== undefined ? { "aria-describedby": under } : {}),
   } as const;
   return (
-    <Field>
-      <FieldLabel htmlFor={id} info={info}>
+    <Field data-invalid={error !== undefined || undefined}>
+      <FieldLabel htmlFor={id} info={info} optional={optional}>
         {label}
-        {optional && (
-          <span className="font-normal text-muted-foreground">{S.company.optional}</span>
-        )}
       </FieldLabel>
       {multiline ? (
         <Textarea {...common} rows={rows} onChange={(e) => onChange(e.target.value)} />
@@ -107,6 +111,7 @@ function TextField({
           }}
         />
       )}
+      {error !== undefined && <FieldError id={under}>{error}</FieldError>}
     </Field>
   );
 }
@@ -317,10 +322,23 @@ function ChannelTextForm({
   const [busy, setBusy] = useState(false);
   const requestClose = useGuardedClose(onClose, form.scope, { locked: busy });
   const valid = !required || value.trim() !== "";
+  // Checked on Save (the kit's Forms pattern); after the first press, as it changes.
+  const [submitted, setSubmitted] = useState(false);
+  const error = submitted && !valid ? S.company.channels.nameRequired : undefined;
 
   const submit = async () => {
     const next = value.trim();
-    if (!form.dirty || !valid || busy) return;
+    if (!form.dirty || busy) return;
+    setSubmitted(true);
+    if (!valid) {
+      // The field marks itself invalid on this render; put the caret in it.
+      requestAnimationFrame(() =>
+        document
+          .querySelector<HTMLElement>('[data-slot="dialog-content"] [aria-invalid="true"]')
+          ?.focus(),
+      );
+      return;
+    }
     setBusy(true);
     setFormError(null);
     try {
@@ -341,7 +359,7 @@ function ChannelTextForm({
           <Button variant="outline" onClick={requestClose} disabled={busy}>
             {S.common.cancel}
           </Button>
-          <Button disabled={busy || !form.dirty || !valid} onClick={() => void submit()}>
+          <Button disabled={busy || !form.dirty} onClick={() => void submit()}>
             {busy && <Spinner />}
             {busy ? S.common.saving : S.common.save}
           </Button>
@@ -356,6 +374,7 @@ function ChannelTextForm({
           rows={3}
           required={required}
           value={value}
+          error={error}
           autoFocus
           disabled={busy}
           onChange={(next) => form.setDraft(next)}

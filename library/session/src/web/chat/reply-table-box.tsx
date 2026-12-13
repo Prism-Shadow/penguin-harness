@@ -4,7 +4,7 @@
  * a region, with the kit's inset ring for a scroll container. A box that fits stays out of the
  * tab order, as the kit Table's container does (packages/kit lib/scroll.ts).
  *
- * p4: kit gap — replies still render through the UI package's Markdown (message-item.tsx), which
+ * p4: KG-2 — replies still render through the UI package's Markdown (message-item.tsx), which
  * draws the box (`div.md-table`, markdown-table.ts). This reaches it through the UI package's
  * element overrides until replies move to the kit Markdown, whose Table carries the rule itself.
  */

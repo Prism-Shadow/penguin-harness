@@ -206,6 +206,19 @@ FieldSet
 </Field>
 ```
 
+## 可选字段 \{#optional-fields\}
+
+只标可选字段，不标必填字段（见[表单](/patterns/forms)）。`optional` 在标签文字后加一个弱化的「（可选）」，它在 `<label>` 里面，是字段名称的一部分。必填控件保留原生 `required` 供辅助技术识别，不画星号。
+
+```tsx showLineNumbers /optional/
+<Field>
+  <FieldLabel htmlFor="base-url" optional>
+    Base URL
+  </FieldLabel>
+  <Input id="base-url" />
+</Field>
+```
+
 ## 无障碍 \{#accessibility\}
 
 - `FieldSet` 和 `FieldLegend` 为键盘和辅助技术用户把相关控件归成一组。
@@ -303,12 +316,13 @@ FieldSet
 | `className`   | `string`    | -                |
 | `info`        | `ReactNode` | -                |
 | `infoSubject` | `string`    | 标签文字         |
+| `optional`    | `boolean`   | `false`          |
 
 ```tsx
 <FieldLabel htmlFor="email">Email</FieldLabel>
 ```
 
-`info` 在标签后放一个 [Info Popover](/docs/components/info-popover) 的「?」，它在 `<label>` 旁边，而不是里面。
+`info` 在标签后放一个 [Info Popover](/docs/components/info-popover) 的「?」，它在 `<label>` 旁边，而不是里面。`optional` 在标签文字后加「（可选）」（英文 “(optional)”）。
 
 ### FieldTitle
 

@@ -3,8 +3,8 @@
  * The scheduled task form (library/session/src/web/schedules/schedule-form-modal.tsx) as one record form under
  * the settings commit model.
  *
- * - Create waits for a name, a prompt and a start time; an untouched required field shows no
- *   error.
+ * - Create is always pressable: pressed on an empty form it names each missing field under the
+ *   field, with what to put there, and sends nothing; before that press nothing is checked.
  * - Esc, Cancel, a press outside and the × each ask while anything is typed; "keep editing"
  *   leaves the dialog and the typing.
  * - An untouched dialog closes at once.
@@ -12,9 +12,9 @@
  *   sent with Create.
  * - A refused create keeps the dialog open with the reason under the form, still unsaved.
  * - Editing: Save is held while nothing differs from the task; flipping Enabled is a change that
- *   waits for Save (nothing is written on the click), and a prompt cleared is named as required.
+ *   waits for Save (nothing is written on the click), and a prompt cleared is named on Save.
  * - In a Project with no default model, a task that would start a new Session names its model:
- *   Create waits for one, and says why.
+ *   Create says so under the model, and sends nothing.
  */
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { act, createElement as h, useState } from "react";
@@ -156,37 +156,46 @@ describe("the scheduled task form", () => {
     await unmountAll();
   });
 
-  it("waits for a name, a prompt and a start time, without naming untouched fields", async () => {
-    await openForm();
-    expect(verb(en.common.create).disabled).toBe(true);
-    await type(inForm(en.common.name), "daily_report");
-    await type(inForm(en.schedule.prompt), "Write the report.");
-    expect(verb(en.common.create).disabled).toBe(true);
-    expect(topDialog().textContent).not.toContain(en.common.requiredField);
-    await pickTodayAt(en.schedule.startAt, 9, 0);
+  it("checks on Create: an empty form names each missing field and sends nothing", async () => {
+    const { server } = await openForm();
     expect(verb(en.common.create).disabled).toBe(false);
+    await type(inForm(en.common.name), "daily_report");
+    // Nothing is checked while typing.
+    expect(topDialog().querySelector('[data-slot="field-error"]')).toBeNull();
+    await type(inForm(en.common.name), "");
+    await click(verb(en.common.create));
+    const text = topDialog().textContent ?? "";
+    expect(text).toContain(en.schedule.nameRequired);
+    expect(text).toContain(en.schedule.promptRequired);
+    expect(text).toContain(en.schedule.startRequired);
+    expect(topDialog().querySelectorAll('[data-slot="field-error"]')).toHaveLength(3);
+    expect(server.writes()).toEqual([]);
+    expect(dialogs()).toHaveLength(1);
+    // After the press, a field's error goes as soon as it is filled.
+    await type(inForm(en.common.name), "daily_report");
+    expect(topDialog().textContent).not.toContain(en.schedule.nameRequired);
   });
 
-  it("says which required fields hold Create, and names a name or period the server refuses", async () => {
-    await openForm();
+  it("names a name or period the server refuses on Create, and rechecks them as they change", async () => {
+    const { server } = await openForm();
     await type(inForm(en.common.name), "daily report");
-    expect(topDialog().textContent).toContain(en.schedule.nameInvalid);
-    expect(topDialog().textContent).toContain(
-      en.schedule.stillNeeded([en.schedule.prompt, en.schedule.startAt]),
-    );
-    await type(inForm(en.common.name), "daily_report");
     expect(topDialog().textContent).not.toContain(en.schedule.nameInvalid);
     await type(inForm(en.schedule.prompt), "Write the report.");
     await pickTodayAt(en.schedule.startAt, 9, 0);
-    expect(topDialog().textContent).not.toContain("Still needed");
     await type(inForm(en.schedule.period), "/home/demo");
+    await click(verb(en.common.create));
+    expect(topDialog().textContent).toContain(en.schedule.nameInvalid);
     expect(topDialog().textContent).toContain(en.schedule.periodInvalid);
-    expect(verb(en.common.create).disabled).toBe(true);
+    expect(server.writes()).toEqual([]);
+    await type(inForm(en.common.name), "daily_report");
+    expect(topDialog().textContent).not.toContain(en.schedule.nameInvalid);
     await type(inForm(en.schedule.period), "1m");
-    expect(verb(en.common.create).disabled).toBe(true);
+    expect(topDialog().textContent).toContain(en.schedule.periodInvalid);
     await type(inForm(en.schedule.period), "12h");
     expect(topDialog().textContent).not.toContain(en.schedule.periodInvalid);
-    expect(verb(en.common.create).disabled).toBe(false);
+    await click(verb(en.common.create));
+    await waitFor(() => dialogs().length === 0);
+    expect(server.writes("/schedules")).toHaveLength(1);
   });
 
   it.each([
@@ -230,7 +239,7 @@ describe("the scheduled task form", () => {
     });
   });
 
-  it("waits for a model in a Project with no default model, and says why", async () => {
+  it("names the model on Create in a Project with no default model", async () => {
     const chat = {
       provider: "deepseek",
       modelId: "deepseek-flash",
@@ -238,10 +247,12 @@ describe("the scheduled task form", () => {
       credential: {},
       effective: { apiKeySource: "none" },
     };
-    await openForm(null, { models: { models: [chat], providers: {} } as never });
+    const { server } = await openForm(null, { models: { models: [chat], providers: {} } as never });
     await fillRequired();
-    expect(verb(en.common.create).disabled).toBe(true);
+    expect(topDialog().textContent).not.toContain(en.schedule.modelRequired);
+    await click(verb(en.common.create));
     expect(topDialog().textContent).toContain(en.schedule.modelRequired);
+    expect(server.writes()).toEqual([]);
   });
 
   it("keeps a refused create open with the reason under the form, still unsaved", async () => {
@@ -254,7 +265,7 @@ describe("the scheduled task form", () => {
     expect(hasUnsaved()).toBe(true);
   });
 
-  it("holds Save on an untouched edit; Enabled waits for Save; a cleared prompt is named", async () => {
+  it("holds Save on an untouched edit; Enabled waits for Save; a cleared prompt is named on Save", async () => {
     const { server } = await openForm(DAILY);
     expect(verb(en.common.save).disabled).toBe(true);
     await click(enabledBox());
@@ -264,7 +275,9 @@ describe("the scheduled task form", () => {
     expect(verb(en.common.save).disabled).toBe(true);
 
     await type(inForm(en.schedule.prompt), "");
-    expect(verb(en.common.save).disabled).toBe(true);
-    expect(topDialog().textContent).toContain(en.common.requiredField);
+    expect(verb(en.common.save).disabled).toBe(false);
+    await click(verb(en.common.save));
+    expect(topDialog().textContent).toContain(en.schedule.promptRequired);
+    expect(server.writes()).toEqual([]);
   });
 });

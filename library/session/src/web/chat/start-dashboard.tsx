@@ -9,6 +9,7 @@ import {
   CommandInput,
   CommandItem,
   CommandList,
+  Link,
   Tooltip,
   TooltipContent,
   TooltipTrigger,
@@ -107,16 +108,6 @@ function AppName() {
   ));
 }
 
-/**
- * Superscript "new version" hint after the version: plain small text raised via align-super, in
- * the version's own ink — deliberately not a pill, which read as a button. A button into the App
- * info dialog, the one the sidebar's App info row opens. Its label never wraps; it is set off by
- * an en space rather than a margin, so where it has to start the next line it starts at the
- * line's left edge (a space at the end of a line hangs, a margin would indent it).
- */
-const versionBadgeClass =
-  "inline-block whitespace-nowrap align-super text-xs leading-4 text-muted-foreground hover:underline focus-visible:outline-2 focus-visible:outline-ring rounded-xs";
-
 /** The release footer uses the same build date and update action as the account menu. */
 function StartVersionLine() {
   const { locale } = useLocale();
@@ -136,6 +127,12 @@ function StartVersionLine() {
 }
 
 /**
+ * Superscript "new version" hint after the version: the kit's standalone link, small and raised
+ * via align-super — deliberately not a pill, which read as a button. A button into the App info
+ * dialog, the one the sidebar's App info row opens. Its label never wraps; it is set off by an en
+ * space rather than a margin, so where it has to start the next line it starts at the line's left
+ * edge (a space at the end of a line hangs, a margin would indent it).
+ *
  * The version's superscript, worded by where the update flow stands. Its tooltip and name carry
  * the App info row's own sentence, so the two surfaces say the same thing about a release.
  */
@@ -163,11 +160,11 @@ function VersionBadge() {
       <Tooltip>
         <TooltipTrigger
           render={
-            <button
-              type="button"
-              onClick={openAppInfo}
-              aria-label={note}
-              className={versionBadgeClass}
+            <Link
+              variant="standalone"
+              className="align-super text-xs leading-4 whitespace-nowrap"
+              // kit-native: the kit's Link rendered as a button (its documented `render`): it opens the App info dialog, not a URL
+              render={<button type="button" onClick={openAppInfo} aria-label={note} />}
             />
           }
         >

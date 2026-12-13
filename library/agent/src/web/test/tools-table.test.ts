@@ -174,16 +174,22 @@ describe("the built-in tools table", () => {
     expect(server.config().config.toolsBuiltin).toEqual(STORED_TOOLS);
   });
 
-  it("names a refused number and holds Save; a cleared override is a valid change", async () => {
+  it("names a refused number on Save and writes nothing; a cleared override is a valid change", async () => {
     const { server } = await openTools();
     await type(timeout(), "0");
-    expect(save().disabled).toBe(true);
+    expect(document.body.textContent).not.toContain(
+      en.agent.toolFieldInvalid("exec_command", en.agent.toolTimeout),
+    );
+    await click(save());
     expect(document.body.textContent).toContain(
       en.agent.toolFieldInvalid("exec_command", en.agent.toolTimeout),
     );
+    expect(server.writes("/config")).toEqual([]);
 
     await type(timeout(), "");
-    expect(save().disabled).toBe(false);
+    expect(document.body.textContent).not.toContain(
+      en.agent.toolFieldInvalid("exec_command", en.agent.toolTimeout),
+    );
     await click(save());
     await waitFor(() => server.writes("/config").length === 1);
     expect(tableSent(server, 0).find((t) => t.name === "exec_command")).not.toHaveProperty(

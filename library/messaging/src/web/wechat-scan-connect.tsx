@@ -29,7 +29,7 @@ import type {
   WeChatBindingInfo,
   WeChatScanPollResponse,
 } from "@prismshadow/penguin-library-messaging/vocabulary";
-import { Button, Field, FieldLabel, Input } from "@prismshadow/penguin-kit";
+import { Button, Field, FieldError, FieldLabel, Input } from "@prismshadow/penguin-kit";
 // The app's toasts still render through the UI package's toaster (p4.md).
 import { toastError, toastInfo, toastSuccess } from "@prismshadow/penguin-ui";
 import * as api from "@prismshadow/penguin-web/internal";
@@ -162,6 +162,8 @@ export function WeChatScanConnect({
   const [verifyCode, setVerifyCode] = useState("");
   const verifyId = useId();
   const [verifying, setVerifying] = useState(false);
+  /** Verify pressed with no code: said under the box until a code is typed. */
+  const [codeMissing, setCodeMissing] = useState(false);
   /** The task the effects act on, read by the unmount cleanup without re-running it. */
   const taskRef = useRef<string | null>(null);
   /** Set once the component is going away, so an in-flight poll stops writing state. */
@@ -284,7 +286,11 @@ export function WeChatScanConnect({
 
   const submitVerifyCode = async (taskId: string) => {
     const code = verifyCode.trim();
-    if (code === "") return;
+    if (code === "") {
+      setCodeMissing(true);
+      document.getElementById(verifyId)?.focus();
+      return;
+    }
     setVerifying(true);
     try {
       await api.verifyWeChatScan(sessionId, taskId, code);
@@ -333,27 +339,40 @@ export function WeChatScanConnect({
     >
       {needsCode && (
         <form
-          className="flex items-end gap-2"
+          noValidate
+          className="flex flex-col gap-2"
           onSubmit={(e) => {
             e.preventDefault();
             void submitVerifyCode(phase.taskId);
           }}
         >
-          <Field className="w-32">
-            <FieldLabel htmlFor={verifyId}>{S.wechat.verifyLabel}</FieldLabel>
-            <Input
-              id={verifyId}
-              value={verifyCode}
-              onChange={(e) => setVerifyCode(e.target.value)}
-              className="font-mono"
-              inputMode="numeric"
-              autoComplete="one-time-code"
-              autoFocus
-            />
-          </Field>
-          <Button type="submit" disabled={verifying || verifyCode.trim() === ""}>
-            {verifying ? S.wechat.verifySubmitting : S.wechat.verifySubmit}
-          </Button>
+          <div className="flex items-end gap-2">
+            <Field className="w-32" data-invalid={codeMissing || undefined}>
+              <FieldLabel htmlFor={verifyId}>{S.wechat.verifyLabel}</FieldLabel>
+              <Input
+                id={verifyId}
+                required
+                value={verifyCode}
+                aria-invalid={codeMissing || undefined}
+                aria-describedby={codeMissing ? `${verifyId}-error` : undefined}
+                onChange={(e) => {
+                  setVerifyCode(e.target.value);
+                  if (e.target.value.trim() !== "") setCodeMissing(false);
+                }}
+                className="font-mono"
+                inputMode="numeric"
+                autoComplete="one-time-code"
+                autoFocus
+              />
+            </Field>
+            {/* Always pressable: pressing it with no code says what to type (the kit's Forms pattern). */}
+            <Button type="submit" disabled={verifying}>
+              {verifying ? S.wechat.verifySubmitting : S.wechat.verifySubmit}
+            </Button>
+          </div>
+          {codeMissing && (
+            <FieldError id={`${verifyId}-error`}>{S.wechat.verifyRequired}</FieldError>
+          )}
         </form>
       )}
     </ScanCard>

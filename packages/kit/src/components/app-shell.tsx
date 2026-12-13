@@ -2,6 +2,7 @@
 
 import * as React from "react"
 import { cn } from "../lib/utils"
+import { useKitStrings } from "./kit-provider"
 
 /**
  * The app window, inside a `SidebarProvider`: an optional `TitleBar` across the top, then
@@ -53,4 +54,43 @@ function AppShellHeader({ className, ...props }: React.ComponentProps<"header">)
   )
 }
 
-export { AppShell, AppShellBody, AppShellHeader }
+/**
+ * The shell's first stop for the keyboard: a link that is hidden until it takes focus, then shows
+ * at the top start corner over everything and moves focus past the sidebar to the main column.
+ * `target` is the id of the main column's element, which takes `tabIndex={-1}` so it can hold
+ * focus. Put it first inside `AppShell`.
+ */
+function AppShellSkipLink({
+  className,
+  target,
+  children,
+  onClick,
+  ...props
+}: Omit<React.ComponentProps<"a">, "href"> & {
+  /** The id of the element focus moves to: the main column. */
+  target: string
+}) {
+  const t = useKitStrings()
+  return (
+    <a
+      data-slot="app-shell-skip-link"
+      href={`#${target}`}
+      className={cn("pk-app-shell-skip-link", className)}
+      onClick={(event) => {
+        onClick?.(event)
+        if (event.defaultPrevented) return
+        const main = document.getElementById(target)
+        if (main === null) return
+        // Focus, not the fragment: the address stays the app's, and a router that reads the hash
+        // is not sent anywhere.
+        event.preventDefault()
+        main.focus()
+      }}
+      {...props}
+    >
+      {children ?? t.skipToContent}
+    </a>
+  )
+}
+
+export { AppShell, AppShellBody, AppShellHeader, AppShellSkipLink }

@@ -35,8 +35,8 @@ export function QQFields({
   scanId,
   onBound,
 }: ChannelFieldsProps<QQFormFields>) {
-  const appIdError = errorText(errors.appId);
-  const secretError = errorText(errors.appSecret);
+  const appIdError = errorText(errors.appId, S.qq.appIdRequired);
+  const secretError = errorText(errors.appSecret, S.qq.appSecretRequired);
   return (
     <>
       {/* The easy path leads: scanning is what most people will do, and the fields below

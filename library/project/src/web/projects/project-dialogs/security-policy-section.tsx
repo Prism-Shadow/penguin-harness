@@ -105,15 +105,27 @@ export function RuleEditor({
   );
   const { name, pattern, desc, action } = form.draft;
   const [err, setErr] = useState<string | undefined>(undefined);
+  // Checked on Apply (the kit's Forms pattern); after the first press, as the fields change.
+  const [submitted, setSubmitted] = useState(false);
+  const ids = useId();
+  const nameError =
+    submitted && name.trim() === "" ? S.project.commandPolicyRuleNameRequired : undefined;
+  const patternError =
+    err ?? (submitted && pattern.trim() === "" ? S.project.commandPolicyRulePatternRequired : undefined);
 
   const apply = () => {
     const n = name.trim();
     const p = pattern.trim();
-    if (!n || !p) return;
+    setSubmitted(true);
+    if (!n || !p) {
+      document.getElementById(n ? `${ids}-pattern` : `${ids}-name`)?.focus();
+      return;
+    }
     try {
       new RegExp(p);
     } catch {
       setErr(S.project.commandPolicyInvalidPattern);
+      document.getElementById(`${ids}-pattern`)?.focus();
       return;
     }
     const d = desc.trim();
@@ -127,20 +139,17 @@ export function RuleEditor({
     });
   };
 
-  const ids = useId();
   return (
     <FieldGroup className="gap-4 py-3">
-      {/* Name and pattern are both required — Apply stays disabled without either — and the
-          red "*" is what says so; the description is optional and carries no mark. */}
+      {/* Name and pattern are both required, checked when Apply is pressed; the description
+          says (optional). */}
       <div className="flex flex-col gap-4 sm:flex-row">
-        <Field className="sm:w-44">
-          <FieldLabel htmlFor={`${ids}-name`}>
-            {S.project.commandPolicyRuleName}
-            <RequiredMark />
-          </FieldLabel>
+        <Field className="sm:w-44" data-invalid={nameError !== undefined || undefined}>
+          <FieldLabel htmlFor={`${ids}-name`}>{S.project.commandPolicyRuleName}</FieldLabel>
           <Input
             id={`${ids}-name`}
             required
+            aria-invalid={nameError !== undefined || undefined}
             value={name}
             maxLength={64}
             // The editor mounts only on an explicit Add / Edit click, so taking focus is what
@@ -149,19 +158,17 @@ export function RuleEditor({
             autoFocus
             onChange={(e) => form.patch({ name: e.target.value })}
           />
+          {nameError !== undefined && <FieldError>{nameError}</FieldError>}
         </Field>
-        <Field className="min-w-0 flex-1" data-invalid={err !== undefined || undefined}>
-          <FieldLabel htmlFor={`${ids}-pattern`}>
-            {S.project.commandPolicyRulePattern}
-            <RequiredMark />
-          </FieldLabel>
+        <Field className="min-w-0 flex-1" data-invalid={patternError !== undefined || undefined}>
+          <FieldLabel htmlFor={`${ids}-pattern`}>{S.project.commandPolicyRulePattern}</FieldLabel>
           <Input
             id={`${ids}-pattern`}
             className="font-mono"
             required
             value={pattern}
             maxLength={512}
-            aria-invalid={err !== undefined || undefined}
+            aria-invalid={patternError !== undefined || undefined}
             onChange={(e) => {
               form.patch({ pattern: e.target.value });
               if (err) setErr(undefined);
@@ -170,11 +177,13 @@ export function RuleEditor({
               if (e.key === "Enter") apply();
             }}
           />
-          {err !== undefined && <FieldError>{err}</FieldError>}
+          {patternError !== undefined && <FieldError>{patternError}</FieldError>}
         </Field>
       </div>
       <Field>
-        <FieldLabel htmlFor={`${ids}-desc`}>{S.project.commandPolicyRuleDesc}</FieldLabel>
+        <FieldLabel htmlFor={`${ids}-desc`} optional>
+          {S.project.commandPolicyRuleDesc}
+        </FieldLabel>
         <Input
           id={`${ids}-desc`}
           value={desc}
@@ -199,25 +208,11 @@ export function RuleEditor({
         <Button size="sm" variant="ghost" onClick={onCancel}>
           {S.common.cancel}
         </Button>
-        <Button
-          size="sm"
-          variant="outline"
-          disabled={!name.trim() || !pattern.trim()}
-          onClick={apply}
-        >
+        <Button size="sm" variant="outline" onClick={apply}>
           {S.project.commandPolicyApplyRule}
         </Button>
       </div>
     </FieldGroup>
-  );
-}
-
-/** The red "*" after a required field's label; the input's `required` is what is announced. */
-function RequiredMark() {
-  return (
-    <span aria-hidden="true" className="text-destructive">
-      *
-    </span>
   );
 }
 

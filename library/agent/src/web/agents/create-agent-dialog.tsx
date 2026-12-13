@@ -8,9 +8,11 @@
  * A picked plugin with a stdio MCP server asks before the Agent is created, showing the command
  * it runs on this server.
  *
- * A record dialog under the settings commit model: the dialog is one form, Create is live once
- * something is filled in and the id keeps the naming rule, and closing it with anything filled
- * in (Cancel, Esc, the ×, a press outside) asks before it is thrown away. The form is mounted
+ * A record dialog under the settings commit model: the dialog is one form. Create is always
+ * pressable (the kit's Forms pattern): pressing it without an id that keeps the naming rule says
+ * so under the id and puts the caret there; the name, the description and the directory's
+ * Skills are marked optional. Closing it with anything filled in (Cancel, Esc, the ×, a press
+ * outside) asks before it is thrown away. The form is mounted
  * only while the dialog is open, so every opening starts empty — the spec's 「创建弹窗不留草稿」.
  * A rejection from the server lands under the id, and the dialog stays open as it was.
  *
@@ -27,8 +29,7 @@
  *
  * A caller may open the form prefilled (`initial`): the plugin market's 「新建空白 Agent」 starts
  * it with the plugin's title as the name and the plugin ticked beside the defaults. The prefill is the form's baseline,
- * not something the user typed, so closing it untouched asks nothing; Create still waits for an id
- * that keeps the naming rule.
+ * not something the user typed, so closing it untouched asks nothing; Create still checks the id.
  */
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 
@@ -266,8 +267,11 @@ function CreateAgentForm({
 
   const id = agentId.trim();
   const idValid = SEMANTIC_ID_PATTERN.test(id);
-  // The id rule is named once something is typed into the box; an empty one has its asterisk.
-  const idError = refused ?? (id !== "" && !idValid ? S.agent.idHint : undefined);
+  // Checked on Create (the kit's Forms pattern); after the first press, as the id changes.
+  const [submitted, setSubmitted] = useState(false);
+  const idError =
+    refused ??
+    (submitted && !idValid ? (id === "" ? S.agent.idRequired : S.agent.idHint) : undefined);
 
   // Re-read whenever the picked directory changes. A directory that carries no Skills answers with
   // an empty list, which the field states in place of its hint rather than treating as a failure.
@@ -317,7 +321,17 @@ function CreateAgentForm({
 
   /** `confirmed`: the stdio confirmation was answered, or nothing picked asks for one. */
   const create = async (confirmed = false) => {
-    if (!projectId || !form.dirty || !idValid || busy) return;
+    if (!projectId || busy) return;
+    setSubmitted(true);
+    if (!idValid) {
+      // The id field marks itself invalid on this render; put the caret in it.
+      requestAnimationFrame(() =>
+        document
+          .querySelector<HTMLElement>('[data-slot="dialog-content"] [aria-invalid="true"]')
+          ?.focus(),
+      );
+      return;
+    }
     // A seed plugin with a stdio server runs a command on this server whenever a session of the
     // new Agent starts — said, and confirmed, before anything is created, as installing it later
     // from the Plugins page would ask.
@@ -429,7 +443,9 @@ function CreateAgentForm({
               {/* The name comes first and the id is derived from it: an id is the harder half to
                   invent, and naming the Agent is where anyone starts anyway. */}
               <Field>
-                <FieldLabel htmlFor={`${fieldId}-name`}>{S.common.name}</FieldLabel>
+                <FieldLabel htmlFor={`${fieldId}-name`} optional>
+                  {S.common.name}
+                </FieldLabel>
                 <Input
                   id={`${fieldId}-name`}
                   value={name}
@@ -455,7 +471,9 @@ function CreateAgentForm({
                 }}
               />
               <Field>
-                <FieldLabel htmlFor={`${fieldId}-description`}>{S.agent.description}</FieldLabel>
+                <FieldLabel htmlFor={`${fieldId}-description`} optional>
+                  {S.agent.description}
+                </FieldLabel>
                 <Textarea
                   id={`${fieldId}-description`}
                   rows={3}
@@ -516,7 +534,7 @@ function CreateAgentForm({
                   directory Skill may share a library plugin's Skill name and still be the one
                   installed. */}
               <Field data-invalid={dirSkillsError ? true : undefined}>
-                <FieldLabel>{S.agent.createDirSkills}</FieldLabel>
+                <FieldLabel optional>{S.agent.createDirSkills}</FieldLabel>
                 <WorkspaceSelect
                   // Keyed by the location: a picker browsing one server is not reused for another.
                   key={location ?? HERE}
@@ -585,7 +603,7 @@ function CreateAgentForm({
             <Button variant="outline" onClick={requestClose}>
               {S.common.cancel}
             </Button>
-            <Button disabled={!form.dirty || !idValid || busy} onClick={() => void create()}>
+            <Button disabled={busy} onClick={() => void create()}>
               {busy && <Spinner />}
               {S.common.create}
             </Button>

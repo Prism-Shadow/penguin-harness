@@ -1136,9 +1136,6 @@ export function CalendarEventDialog({
     void onSave(draft);
   };
   const employeeItems = employees.map((e) => ({ value: e.agentId, label: e.name }));
-  const optional = (
-    <span className="font-normal text-muted-foreground">{S.company.optional}</span>
-  );
 
   return (
     <Sheet
@@ -1256,8 +1253,8 @@ export function CalendarEventDialog({
               {errors.name && <FieldError id={errorId("name")}>{errors.name}</FieldError>}
             </Field>
             <Field>
-              <FieldLabel htmlFor={id("title")}>
-                {S.common.name} {optional}
+              <FieldLabel htmlFor={id("title")} optional>
+                {S.common.name}
               </FieldLabel>
               <Input
                 id={id("title")}
@@ -1308,8 +1305,8 @@ export function CalendarEventDialog({
               )}
             </Field>
             <Field data-invalid={errors.period ? true : undefined}>
-              <FieldLabel htmlFor={id("period")}>
-                {S.company.calendar.period} {optional}
+              <FieldLabel htmlFor={id("period")} optional>
+                {S.company.calendar.period}
               </FieldLabel>
               <Input
                 id={id("period")}
@@ -1327,8 +1324,8 @@ export function CalendarEventDialog({
               {errors.period && <FieldError id={errorId("period")}>{errors.period}</FieldError>}
             </Field>
             <Field>
-              <FieldLabel>
-                {S.company.calendar.endAt} {optional}
+              <FieldLabel optional>
+                {S.company.calendar.endAt}
               </FieldLabel>
               <DatePicker
                 mode="datetime"

@@ -6,9 +6,10 @@
  * (library/session/src/web/chat/saved-prompts.tsx) and the built-in browser's homepage
  * (plugins/browser-automation/src/web/homepage-dialog.tsx).
  *
- * - The verb waits for what it needs: a new ssh host's name and address, a malformed value — or a
- *   name the page already has — said under its field as it is typed; a change to a configured
- *   host; a homepage entry that opens another page than the saved one.
+ * - A new ssh host's Add is always pressable: pressed on an empty form it names each missing
+ *   field's fix and sends nothing; after that a malformed value — or a name the page already
+ *   has — is said under its field as it changes. A configured host's Save waits for a change; a
+ *   homepage entry waits for one that opens another page than the saved one.
  * - A name the ssh config refuses leaves the add dialog open with the typing and the reason under
  *   the name.
  * - Closing with typing — or, in the add dialog, a host ticked — asks first; a blank form closes
@@ -115,17 +116,26 @@ describe("record dialogs", () => {
       return { network, onClose };
     }
 
-    it("waits for a name and an address, and says a malformed value or a taken name as it is typed", async () => {
-      await openManual();
-      expect(button(a.submit).disabled).toBe(true);
+    it("checks on Add: an empty host names each fix and sends nothing; then a bad value or a taken name", async () => {
+      const { network } = await openManual();
+      expect(button(a.submit).disabled).toBe(false);
+      await type(field(m.name), "gpu-1");
+      // Nothing is checked while typing.
+      expect(document.body.textContent).not.toContain(m.exists);
+      await type(field(m.name), "");
+      await click(button(a.submit));
+      expect(document.body.textContent).toContain(m.nameRequired);
+      expect(document.body.textContent).toContain(m.hostNameRequired);
+      expect(network.requests.filter((r) => r.method !== "GET")).toEqual([]);
+      // After the press, each field is rechecked as it changes.
       await type(field(m.name), "gpu-1");
       expect(document.body.textContent).toContain(m.exists);
       await type(field(m.name), "build-box");
       await type(field(m.hostName), "10.0.0.5 extra");
-      expect(button(a.submit).disabled).toBe(true);
       expect(document.body.textContent).toContain(m.oneWord);
       await type(field(m.hostName), "10.0.0.5");
-      expect(button(a.submit).disabled).toBe(false);
+      expect(document.body.textContent).not.toContain(m.oneWord);
+      expect(document.body.textContent).not.toContain(m.hostNameRequired);
     });
 
     it("keeps the dialog and the typing when the config refuses the name, the reason under it", async () => {

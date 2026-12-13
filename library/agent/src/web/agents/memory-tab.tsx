@@ -85,6 +85,7 @@ import {
   Field,
   FieldContent,
   FieldDescription,
+  FieldError,
   FieldLabel,
   FieldLegend,
   FieldSet,
@@ -317,6 +318,8 @@ export function MemoryTab({
   const [editRequirement, setEditRequirement] = useState("");
   const [adding, setAdding] = useState<MemoryScopeInfo | null>(null);
   const [addContent, setAddContent] = useState("");
+  /** Open chat was pressed with nothing to remember; cleared as soon as something is typed. */
+  const [addMissing, setAddMissing] = useState(false);
   // A picked document waiting for its mode, then the plan the user is being asked to confirm.
   const [importing, setImporting] = useState<{
     scope: MemoryScopeInfo;
@@ -556,16 +559,25 @@ export function MemoryTab({
     if (editing) openChatWithDraft(editPrompt, editing.scope.workspacePath);
   };
 
-  /** Opens the add modal for one scope: content empty, actions disabled until it is filled. */
+  /** Opens the add modal for one scope: content empty; Copy waits for it, Open chat checks it. */
   const openAdd = (scope: MemoryScopeInfo) => {
     setAddContent("");
+    setAddMissing(false);
     setAdding(scope);
   };
 
   const addPrompt = adding ? buildMemoryAddPrompt(adding.kind, addContent) : "";
 
+  const addError = addMissing && addContent.trim() === "";
   const openAddChat = () => {
-    if (adding) openChatWithDraft(addPrompt, adding.workspacePath);
+    if (!adding) return;
+    if (addContent.trim() === "") {
+      // Checked on the press (the kit's Forms pattern): said under the field, caret in it.
+      setAddMissing(true);
+      document.getElementById(`${formId}-add`)?.focus();
+      return;
+    }
+    openChatWithDraft(addPrompt, adding.workspacePath);
   };
 
   /** Downloads one group's folder as a zip (the shared archive download: a failure is a toast, never a saved error body). */
@@ -784,7 +796,7 @@ export function MemoryTab({
   ) => (
     <Section>
       <SectionHeader>
-        <SectionTitle render={<h4 />} className="gap-1.5 text-sm">
+        <SectionTitle render={<h3 />} className="gap-1.5 text-sm">
           {title}
           <InfoPopover subject={title}>{hint}</InfoPopover>
           {count !== undefined && (
@@ -809,7 +821,7 @@ export function MemoryTab({
         render={<Section />}
       >
         <SectionHeader>
-          <SectionTitle render={<h3 />} className="min-w-0">
+          <SectionTitle render={<h2 />} className="min-w-0">
             {/* The title folds the group; the group's own actions sit beside it, outside the
                 toggle, since a button cannot hold another. */}
             <CollapsibleTrigger
@@ -1166,16 +1178,18 @@ export function MemoryTab({
               <p className="font-mono text-xs break-all text-muted-foreground">
                 {`${memoryDir}/${adding.scopeKey}`}
               </p>
-              <Field>
+              <Field data-invalid={addError || undefined}>
                 <FieldLabel htmlFor={`${formId}-add`}>{S.memory.addContentLabel}</FieldLabel>
                 <Textarea
                   id={`${formId}-add`}
                   required
+                  aria-invalid={addError || undefined}
                   rows={4}
                   value={addContent}
                   onChange={(e) => setAddContent(e.target.value)}
                   placeholder={S.memory.addContentPlaceholder}
                 />
+                {addError && <FieldError>{S.memory.addContentRequired}</FieldError>}
               </Field>
               <Field>
                 <FieldLabel htmlFor={`${formId}-add-prompt`}>{S.memory.editPromptLabel}</FieldLabel>
@@ -1198,7 +1212,7 @@ export function MemoryTab({
             >
               {S.memory.editCopyPrompt}
             </CopyButton>
-            <Button disabled={addContent.trim() === ""} onClick={openAddChat}>
+            <Button onClick={openAddChat}>
               {S.memory.editOpenChat}
             </Button>
           </DialogFooter>

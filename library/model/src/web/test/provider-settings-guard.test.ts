@@ -6,8 +6,8 @@
  *
  * - Save waits while nothing differs from what the group stores: typing a key makes it live,
  *   and typing the stored base URL back makes the form clean again.
- * - A base URL that is not an absolute http(s) URL is said under the field as it is typed, and
- *   holds Save.
+ * - A base URL that is not an absolute http(s) URL is said under the field when Save is pressed,
+ *   and nothing is sent; after that, it is rechecked as it changes.
  * - Closing with edits asks first, on Esc and on Cancel: "keep editing" keeps the dialog and
  *   the typing, "discard" closes it; an untouched dialog closes at once.
  * - A landed save hands the server's table to the page.
@@ -111,11 +111,17 @@ describe("a group's settings dialog", () => {
     expect(button(en.common.save).disabled).toBe(true);
   });
 
-  it("says why a base URL is refused as it is typed, and holds Save", async () => {
-    await openSettings();
+  it("says why a base URL is refused when Save is pressed, and sends nothing", async () => {
+    const { network } = await openSettings();
     await type(field(en.models.baseUrl), "proxy.example/v1");
+    expect(document.body.textContent).not.toContain(en.models.baseUrlInvalid);
+    expect(button(en.common.save).disabled).toBe(false);
+    await click(button(en.common.save));
     expect(document.body.textContent).toContain(en.models.baseUrlInvalid);
-    expect(button(en.common.save).disabled).toBe(true);
+    expect(network.requests.filter((r) => r.method !== "GET")).toEqual([]);
+    // After the press, the field is rechecked as it changes.
+    await type(field(en.models.baseUrl), "https://proxy.example/v2");
+    expect(document.body.textContent).not.toContain(en.models.baseUrlInvalid);
   });
 
   it.each([

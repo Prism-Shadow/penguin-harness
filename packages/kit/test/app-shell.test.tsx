@@ -1,6 +1,7 @@
 // app shell build-out
 import { renderToStaticMarkup } from "react-dom/server"
 import { describe, expect, it } from "vitest"
+import { AppShellSkipLink } from "../src/components/app-shell"
 import { Dock, DockContent, DockTab, DockTabList } from "../src/components/dock"
 import { KitProvider } from "../src/components/kit-provider"
 import { TitleBar, TitleBarControl, TitleBarControls } from "../src/components/title-bar"
@@ -72,5 +73,21 @@ describe("TitleBar", () => {
     expect(html).toContain('aria-label="最小化"')
     expect(html).toContain('aria-label="关闭窗口"')
     expect(html).toContain('data-platform="windows"')
+  })
+})
+
+describe("AppShellSkipLink", () => {
+  it("links to the main column, hidden until focused, in the provider's words", () => {
+    const html = renderToStaticMarkup(<AppShellSkipLink target="page" />)
+    expect(html).toContain('href="#page"')
+    expect(html).toContain("pk-app-shell-skip-link")
+    expect(html).toContain(">Skip to content</a>")
+    expect(
+      renderToStaticMarkup(
+        <KitProvider locale="zh">
+          <AppShellSkipLink target="page" />
+        </KitProvider>
+      )
+    ).toContain(">跳到主要内容</a>")
   })
 })

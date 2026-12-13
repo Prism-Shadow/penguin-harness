@@ -16,9 +16,9 @@ export function FeishuFields({
   readOnly,
   fieldId,
 }: ChannelFieldsProps<FeishuFormFields>) {
-  const appIdError = errorText(errors.appId);
-  const secretError = errorText(errors.appSecret);
-  const domainError = errorText(errors.baseDomain);
+  const appIdError = errorText(errors.appId, S.feishu.appIdRequired);
+  const secretError = errorText(errors.appSecret, S.feishu.appSecretRequired);
+  const domainError = errorText(errors.baseDomain, S.feishu.invalidDomain);
   return (
     <>
       <CredentialField
@@ -68,6 +68,7 @@ export function FeishuFields({
       )}
       <CredentialField
         label={S.feishu.baseDomain}
+        optional
         htmlFor={fieldId("base-domain")}
         hint={S.feishu.baseDomainHint}
         error={domainError}

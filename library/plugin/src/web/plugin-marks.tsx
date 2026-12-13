@@ -78,7 +78,7 @@ const STATUS_TONE: Record<PluginStatus, Tone | undefined> = {
  * A glyph, its word and the sentence on hover. `wordless` keeps the word for assistive technology
  * alone, and the hover then names the mark before it means it.
  */
-// p4: kit Status takes no custom glyph
+// p4: KG-4 — the kit's Status takes no custom glyph
 function GlyphMark({
   glyph: Icon,
   tone,

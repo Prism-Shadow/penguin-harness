@@ -145,7 +145,10 @@ export function AgentSelect({
         <Button
           variant="outline"
           size="sm"
-          aria-label={S.chat.chooseAgent}
+          // The name starts with the words on the pill, so saying them reaches it (WCAG 2.5.3).
+          aria-label={
+            selected ? S.chat.agentPillName(agentDisplayName(selected)) : S.chat.chooseAgent
+          }
           aria-haspopup="dialog"
           className="max-w-full rounded-full"
           onClick={() => {

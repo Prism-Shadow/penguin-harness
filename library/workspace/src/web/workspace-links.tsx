@@ -18,7 +18,7 @@ import { useMemo, type ReactNode } from "react";
 import type { Components } from "react-markdown";
 import { MarkdownProvider } from "@prismshadow/penguin-kit";
 
-// p4: transitional — the UI package's prose reads its links from here until no conversation
+// p4: KG-2 — the UI package's prose reads its links from here until no conversation
 // renders with it.
 import { ProseLinksProvider, type ProseLinkResolver } from "@prismshadow/penguin-ui";
 

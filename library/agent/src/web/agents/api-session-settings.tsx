@@ -61,9 +61,16 @@ export function ApiConcurrencySettings({
   useSaving(busy, form.scope);
   const limit = Number(form.draft.limit);
   const valid = form.draft.limit.trim() !== "" && Number.isSafeInteger(limit) && limit >= 1;
-  const error = form.dirty && !valid ? S.agent.apiConcurrencyInvalid : saveError;
+  // Checked on Save (the kit's Forms pattern); after the first press, as the box changes.
+  const [submitted, setSubmitted] = useState(false);
+  const error = submitted && !valid ? S.agent.apiConcurrencyInvalid : saveError;
   const save = async () => {
-    if (!valid || !form.dirty || disabled || busy) return;
+    if (!form.dirty || disabled || busy) return;
+    setSubmitted(true);
+    if (!valid) {
+      document.getElementById(id)?.focus();
+      return;
+    }
     setBusy(true);
     onBusy(true);
     setSaveError(null);
@@ -85,6 +92,7 @@ export function ApiConcurrencySettings({
   };
   return (
     <form
+      noValidate
       className="min-w-0"
       onSubmit={(e) => {
         e.preventDefault();
@@ -118,11 +126,12 @@ export function ApiConcurrencySettings({
             onClick={() => {
               form.reset();
               setSaveError(null);
+              setSubmitted(false);
             }}
           >
             {S.common.reset}
           </Button>
-          <Button size="sm" type="submit" disabled={disabled || busy || !form.dirty || !valid}>
+          <Button size="sm" type="submit" disabled={disabled || busy || !form.dirty}>
             {busy && <Spinner data-icon="inline-start" />}
             {S.common.save}
           </Button>

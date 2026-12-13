@@ -74,11 +74,6 @@ export function ConfigListEditor({
       {label !== "" && (
         <FieldLegend variant="label" className="flex items-center gap-1">
           {label}
-          {field.required === true && (
-            <span aria-hidden className="text-destructive">
-              *
-            </span>
-          )}
           {info !== undefined && <InfoPopover subject={label}>{info}</InfoPopover>}
         </FieldLegend>
       )}

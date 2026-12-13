@@ -8,8 +8,7 @@
  * Keep domain terms capitalized in English — Workspace, Token, Task, Session, Project, Trace.
  * "agent" is a common noun: lowercase mid-sentence, capitalized only at the start of a
  * label/sentence or in a proper name (Agent State). zh says "Agent" too, spaced from Chinese
- * (docs/ui-rewrite/glossary.md, D1): the nav entry and the page title already do; the other
- * surfaces' 「智能体」 move with their P4 slices.
+ * (docs/ui-rewrite/glossary.md, D1), on every surface: never 「智能体」.
  */
 import type { AccentChoice } from "@prismshadow/penguin-ui/boot";
 import type { ThinkingLevelName } from "@prismshadow/penguin-core/interfaces";
@@ -105,7 +104,7 @@ export const zh = {
     agents: "Agent",
     plugins: "插件市场",
     usage: "成本中心",
-    traces: "轨迹观测",
+    traces: "Trace 观测",
     /** The work-mode switch above the switcher row, and its default option (the other options are the contributed modes' own). */
     workMode: "工作模式",
     modeDev: "开发",
@@ -191,6 +190,10 @@ export const zh = {
       /** Key sign-in chosen for a host that has a stored password: what Save does to it. */
       passwordDropped: "保存后会删除已保存的密码。",
       passwordOneLine: "密码只能是一行，最多 1024 个字符。",
+      /** Under an empty required field, after Add or Save: what to put there. */
+      nameRequired: "请填写这台机器的名称，例如 build-box。",
+      hostNameRequired: "请填写要连接的地址，例如 build.local 或 10.0.0.5。",
+      passwordRequired: "请填写这个用户在那台机器上的密码。",
       /** `ssh` is what this server's `ssh -V` said. */
       passwordUnsupported: (ssh: string) =>
         `本服务端的 ssh 用不了保存的密码：需要 OpenSSH 8.4 或更新版本，这里的是 ${ssh === "" ? "未知版本" : ssh}。`,
@@ -215,6 +218,8 @@ export const zh = {
       /** A host another Project of this server already installed: adding it costs no transfer. */
       elsewhere: (version: string) => `其他 Project 已安装 v${version}`,
       installNow: "添加后立即安装并连接",
+      /** Add pressed with no host ticked on the ssh config tab. */
+      pickNone: "请至少勾选一台要添加的主机。",
       submit: "添加",
       submitCount: (count: number) => `添加 ${count} 台`,
       added: (count: number) => (count === 1 ? "已添加 1 台机器。" : `已添加 ${count} 台机器。`),
@@ -1227,8 +1232,8 @@ export const zh = {
     offByAll: "「启用工作台」已关闭，先打开它",
     /** The full-page route of a switched-off workbench. */
     offPage: "这个工作台已关闭。可以在 Agent 设置的「插件 › 工作台」里打开它。",
-    noMatches: "没有匹配的智能体。",
-    searchAgents: "搜索智能体",
+    noMatches: "没有匹配的 Agent。",
+    searchAgents: "搜索 Agent",
 
     reload: "重新加载",
     /**
@@ -1287,6 +1292,8 @@ export const zh = {
       "Agent 会通读来源、审查页面与服务端代码，再把工作台装到该 Agent 上并重新加载，比直接上传更可靠。",
     importSourceLabel: "工作台来源",
     importSourceHint: "支持网页 / GitHub 仓库或目录 / 本地路径 / 其他生态的安装命令 / 一段描述",
+    /** Under an empty source, after Open chat. */
+    importSourceRequired: "请填写工作台从哪里来：链接、仓库、路径或一段描述。",
     importSourcePlaceholder: "https://…、git 仓库、/path/to/workbench 或一段描述",
     /** Preview placeholder shown in the generated prompt before a source is entered. */
     importSourceToken: "<来源>",
@@ -1431,6 +1438,10 @@ export const zh = {
     renameTitle: "重命名分组",
     folderNameLabel: "分组名称",
     folderNameHint: "最多 40 个字符",
+    /** Under the folder name or the app list, after Create or Save. */
+    folderNameRequired: "请给文件夹起个名字。",
+    folderNameTooLong: "名字最多 40 个字符，请删短一些。",
+    newFolderAppsRequired: "请至少选两个应用放进文件夹。",
     /** The new-folder dialog: a name, and the apps to put in it. */
     newFolderTitle: "新建分组",
     newFolderApps: "放入的应用",
@@ -1872,6 +1883,9 @@ export const zh = {
     passwordHint: "至少 8 个字符",
     showPassword: "显示密码",
     hidePassword: "隐藏密码",
+    /** Under an empty sign-in field, after Sign in. */
+    signInUsernameRequired: "请输入用户名。",
+    signInPasswordRequired: "请输入密码。",
     login: "登录",
     logout: "登出",
     /** The sign-out confirmation: dialog name and body. */
@@ -1933,7 +1947,11 @@ export const zh = {
     oldPasswordHint: "当前账号登录所用的密码——先校验它，新密码才会生效",
     newPassword: "新密码",
     confirmPassword: "确认新密码",
-    passwordMismatch: "两次输入的新密码不一致",
+    passwordMismatch: "两次输入的新密码不一致，请重新输入确认密码。",
+    /** Under an empty password field, after Save. */
+    oldPasswordRequired: "请输入当前密码。",
+    newPasswordRequired: "请输入新密码。",
+    confirmPasswordRequired: "请再输入一次新密码。",
     initialPasswordBanner: "当前账号正在使用初始密码，建议尽快修改",
     changeNow: "去修改",
   },
@@ -1946,6 +1964,9 @@ export const zh = {
     roleUser: "用户",
     createUser: "新增用户",
     initialPassword: "初始密码",
+    /** Under an empty field of Add user or Reset password, after the footer verb. */
+    usernameRequired: "请填写用户名，例如 alice。",
+    passwordRequired: "请设置一个密码。",
     initialPasswordFlag: "初始密码",
     defaultProjectNote: (id: string): string => `将自动创建默认 Project：${id}`,
     resetPassword: "重置密码",
@@ -1966,6 +1987,8 @@ export const zh = {
     displayName: "显示名",
     /** Create dialog only: leaving the name empty falls back to the id. In Project settings the saved name cannot be blanked. */
     displayNameHint: "留空则使用 Project id 作为名称",
+    /** Under an empty id, after Create. */
+    idRequired: "请填写 id，或根据显示名称生成。",
     settings: "Project 设置",
     settingsTitle: "Project 设置",
     members: "成员",
@@ -1980,7 +2003,7 @@ export const zh = {
     chatDefaultsAgent: "Agent",
     chatDefaultsNotSet: "未设置",
     chatDefaultsApprovalNotSet: "未设置（默认全部放行）",
-    chatDefaultsThinkingNotSet: "未设置（跟随智能体配置）",
+    chatDefaultsThinkingNotSet: "未设置（跟随 Agent 配置）",
     /** The model default shares its source with the Models page (the same default_model); this is just another entry point. */
     chatDefaultsModelHint: "与模型页的默认模型同步",
     /** Settings dialog tab rail. */
@@ -2010,6 +2033,9 @@ export const zh = {
     commandPolicyOff: "已停用",
     commandPolicyRuleName: "名称",
     commandPolicyRulePattern: "正则表达式",
+    /** Under an empty rule field, after Apply. */
+    commandPolicyRuleNameRequired: "请填写规则名称，例如 no-rm-rf。",
+    commandPolicyRulePatternRequired: "请填写要匹配的正则表达式，例如 rm\\s+-rf。",
     commandPolicyRuleDesc: "描述",
     commandPolicyRuleAction: "命中时",
     commandPolicyActionDeny: "拒绝",
@@ -2059,6 +2085,8 @@ export const zh = {
     placeholder: "描述你想要什么，越具体越好",
     /** Accessible name of the prompt box (it has no visible label). */
     promptLabel: "提示词",
+    /** Under the empty prompt box, after Edit in chat. */
+    promptRequired: "请描述你想要什么，或选一个示例。",
     noAgent: "当前 Project 还没有 Agent",
   },
 
@@ -2099,6 +2127,8 @@ export const zh = {
     createTitle: "创建 Agent",
     id: "Agent id",
     idHint: "2~64 位，小写字母开头，仅小写字母、数字和下划线；创建后不可改",
+    /** Under an empty id, after Create. */
+    idRequired: "请填写 id，或根据名称生成。",
     /** The id field's generation clause: none, since the Generate button beside the box says it. */
     idGenerateHint: "",
     nameHint: "留空则使用 Agent id 作为名称",
@@ -2333,6 +2363,10 @@ export const zh = {
     mcpBudgetsHint:
       "留空使用默认值：connectTimeoutMs 是连接与工具发现预算（默认 10000）；timeoutMs / maxOutputLength 作用于该 Server 的全部工具。",
     mcpNameInvalid: "限字母、数字、_ 和 -，且以字母或数字开头",
+    /** Under an empty required field, after Save: what to type there. */
+    mcpNameRequired: "请填写名称，例如 filesystem。",
+    mcpCommandRequired: "请填写启动 Server 的命令，例如 npx。",
+    mcpUrlRequired: "请填写服务地址，例如 https://example.com/mcp。",
     mcpUrlInvalid: "必须是合法的 http(s) URL",
     mcpLineInvalid: (line: number): string => `第 ${line} 行格式无效`,
     mcpNumberInvalid: "必须是 > 0 的整数",
@@ -2478,6 +2512,9 @@ export const zh = {
     importFileTitle: "导入文件",
     importFileHint: ".zip；1.0 之前也接受旧的 .tar.gz 快照包",
     importPick: "选择文件",
+    importFileRequired: "请选择要导入的 Agent 导出包（.zip）。",
+    importFileType: "这个文件不是 Agent 导出包。请选择 .zip 导出包，或旧版 .tar.gz。",
+    migratePathRequired: "请填写要读取的目录，或说明 Agent 在哪里。",
     importAction: "导入",
     importing: "导入中…",
     importExists: (id: string): string => `id ${id} 已存在`,
@@ -2653,6 +2690,10 @@ export const zh = {
     groupNameHint: "小写字母 / 数字开头，可含 - 与 _",
     groupNameInvalid: "分组名只能用小写字母、数字、- 与 _（首字符为字母或数字），长度不超过 32",
     groupNameExists: "该分组名已被内置分组或既有条目占用",
+    /** Under an empty group name, after Confirm or Fetch: what to put there. */
+    groupNameRequired: "请填写分组名称，例如 my-gateway。",
+    /** Import pressed with no model ticked. */
+    groupImportPickNone: "请至少勾选一个要导入的模型。",
     groupEmptyHint: "该分组暂无模型，点「添加模型」创建",
     deleteGroup: "删除分组",
     deleteGroupTitle: "删除分组",
@@ -2897,7 +2938,7 @@ export const zh = {
     baseUrl: "自定义 base URL",
     /** Hover title for the base URL field: explains the in-field suffix (the protocol path the client appends to the base URL); for custom groups that suffix is also the protocol picker. */
     baseUrlSuffixTitle: "客户端会在 base URL 后追加字段右侧的协议路径",
-    baseUrlRequired: "必须填写 base URL",
+    baseUrlRequired: "请填写接口的 base URL，例如 https://api.example.com/v1。",
     /** A base URL that is set but is not an absolute http(s) URL (the group settings refuse to save it). */
     baseUrlInvalid: "base URL 须为以 http:// 或 https:// 开头的完整地址",
     contextWindowDefaultHint: (n: number): string => `留空按 ${n} 计`,
@@ -3025,6 +3066,8 @@ export const zh = {
     oauthManualHint: "先打开授权页，再把页面上显示的一次性授权码粘贴到这里。",
     oauthCodeLabel: "授权码",
     oauthSubmitCode: "提交授权码",
+    /** Submit code pressed with the box empty. */
+    oauthCodeRequired: "请粘贴授权页面上显示的授权码。",
     oauthTimedOut: "没有等到授权结果。可以改为手动填写授权码，或重新开始。",
     oauthRetry: "重新开始",
     oauthErrors: {
@@ -3118,6 +3161,8 @@ export const zh = {
     /** Model picker's footer toggle: lists the models hidden by the configured-key filter. */
     showModelsWithoutKey: (n: number): string => `显示未配置密钥的模型（${n} 个）`,
     modelIdExists: "该模型 id 已存在",
+    /** Under an empty model id, after Add or Save: what to put there. */
+    modelIdRequired: "请填写服务商使用的模型 id，例如 deepseek-chat。",
     pricingAllOrNone: "三项价格需一并填写",
     pricingInvalid: "必须为数字",
     contextWindowInvalid: "必须为数字",
@@ -3161,6 +3206,8 @@ export const zh = {
     addTitle: "添加记忆",
     addWhy: "记忆整理由 agent 在对话中完成：填写内容后打开新对话，由 agent 整理保存。",
     addContentLabel: "要记住的内容或来源",
+    /** Under the empty field, after Open chat. */
+    addContentRequired: "请写下要记住的内容，或它从哪里来。",
     addContentPlaceholder: "粘贴要记住的内容，或文件路径 / 链接",
     /** Prefilled draft for the add-via-chat flow, per scope kind; the required content follows on the next line. */
     addPromptLead: {
@@ -3254,6 +3301,9 @@ export const zh = {
     readOnlyHint: "member 只读；Vault 修改仅 owner 可执行",
     keyHint: "字母、数字与下划线，不能以数字开头",
     keyInvalid: "键名不合法：仅字母、数字与下划线，且不能以数字开头",
+    /** Under an empty field, after Add. */
+    keyRequired: "请填写键名，例如 OPENAI_API_KEY。",
+    valueRequired: "请填写这个键的值。",
     /**
      * The tab's "add with AI" entry: the dialog's title and lead (an honest warning — a value
      * typed into the prompt reaches the provider, the Trace and the agent's own command line),
@@ -3346,8 +3396,11 @@ export const zh = {
     nameHint: "即文件名（不含 .toml），创建后不可改",
     nameInvalid: "只能用字母、数字、_ 和 -",
     periodInvalid: "数字加 m、h 或 d，至少 5m（如 30m、12h、7d）",
-    /** Under a blocked Create: the required fields still empty, by their labels. */
-    stillNeeded: (fields: string[]): string => `还需填写：${fields.join("、")}`,
+    /** Under an empty required field, after Create or Save: what to put there. */
+    nameRequired: "请填写任务名称，例如 daily_report。",
+    promptRequired: "请填写每次运行时发给 Agent 的提示词。",
+    startRequired: "请选择第一次运行的时间。",
+    sessionRequired: "请选择要绑定的 Session。",
     prompt: "提示词",
     enabled: "启用",
     startAt: "开始时间",
@@ -3534,16 +3587,16 @@ export const zh = {
       /** The primary button of a plugin the server already carries. */
       enableNow: "启用",
       installDetails: "对服务端的影响",
-      chooseAgent: "选择智能体",
-      chooseAgentHelp: "选择要使用这款插件的智能体。你可以依次添加给多个智能体。",
+      chooseAgent: "选择 Agent",
+      chooseAgentHelp: "选择要使用这款插件的 Agent。你可以依次添加给多个 Agent。",
       /** The same step right after this sheet installed the plugin. */
-      chooseAfterInstall: "插件已经装好。选一个智能体来使用它；添加之前，没有智能体会用到它。",
+      chooseAfterInstall: "插件已经装好。选一个 Agent 来使用它；添加之前，没有 Agent 会用到它。",
       chooseLater: "以后再选",
-      addAnother: "添加给其他智能体",
-      prepareForAgents: "这台服务器上的所有项目共用一份插件。安装后，选择哪些智能体可以使用它。",
+      addAnother: "添加给其他 Agent",
+      prepareForAgents: "这台服务器上的所有项目共用一份插件。安装后，选择哪些 Agent 可以使用它。",
       preparePackage: "这台服务器上的所有项目共用一份插件。安装后即可查看它提供的功能。",
-      prepareService: "这台服务器上的所有项目共用一份插件。这项服务无需添加给智能体。",
-      projectServiceOff: "当前项目尚未启用这项服务。你仍可将插件添加给智能体。",
+      prepareService: "这台服务器上的所有项目共用一份插件。这项服务无需添加给 Agent。",
+      projectServiceOff: "当前项目尚未启用这项服务。你仍可将插件添加给 Agent。",
       projectReady: "当前项目已启用这款插件的服务。",
       projectServiceHelp: "插件已随服务端提供，启用后当前项目就能使用这项服务。",
       add: "添加",
@@ -3552,10 +3605,10 @@ export const zh = {
       serverDone: (name: string) => `${name} 已在服务端，所有 Project 共用。`,
       askTitle: "需要管理员来安装",
       askBody:
-        "这款插件还没有装到这台服务器，只有管理员能安装。点下面的按钮告诉管理员，装好后再回来选择智能体。",
+        "这款插件还没有装到这台服务器，只有管理员能安装。点下面的按钮告诉管理员，装好后再回来选择 Agent。",
       askAdmin: "请管理员安装",
       askedTitle: "已经告诉管理员",
-      asked: "管理员装好之后，回到这里选择要使用它的智能体。",
+      asked: "管理员装好之后，回到这里选择要使用它的 Agent。",
       finish: "完成",
       /** The install sheet while the server works: one sentence per stage. */
       starting: "正在准备…",
@@ -3583,10 +3636,10 @@ export const zh = {
       /** The sheet when the server install failed. */
       failedTitle: (name: string) => `没能装上 ${name}`,
       failedHelp:
-        "建议检查或配置插件下载源与镜像（例如 npmmirror 或 gh-proxy.com），你可以手动设置，或让智能体帮你配置，也可以从文件导入。",
+        "建议检查或配置插件下载源与镜像（例如 npmmirror 或 gh-proxy.com），你可以手动设置，或让 Agent 帮你配置，也可以从文件导入。",
       configureWithAi: "让 Agent 帮忙配置",
       configureWithAiNoAgent:
-        "当前项目还没有可用的智能体，无法发起配置对话。请先手动打开插件源设置进行配置。",
+        "当前项目还没有可用的 Agent，无法发起配置对话。请先手动打开插件源设置进行配置。",
       configureWithAiPrompt: (failed: ReadonlyArray<{ specifier: string; error: string }>) =>
         [
           "以下插件下载或安装失败，请帮我排查网络并配置合适的插件下载源/镜像（例如 npm registry 设为 npmmirror，或在插件镜像中启用 gh-proxy.com / npm-registry / github-raw），配置完成后告诉我如何重试：",
@@ -3906,6 +3959,9 @@ export const zh = {
     /** The npm tab: a package name, which the server installs from the registry itself. */
     importNpmWhy: "npm 包名，可带版本、范围或标签，由服务端直接从 npm 仓库安装。",
     importNpmLabel: "npm 包名",
+    /** Under an empty npm or link field, after Install. */
+    importNpmRequired: "请输入 npm 包名，例如 @acme/notes。",
+    importLinkRequired: "请输入仓库或 tarball 链接，例如 https://github.com/acme/notes。",
     importNpmPlaceholder: "@scope/name 或 name@1.2.0",
     importNpmInvalid: "请输入 npm 包名；链接请用「链接」，其他来源请用「Agent 安装」。",
     /** The link tab: an https link npm fetches, from wherever the server's network reaches. */
@@ -3923,6 +3979,8 @@ export const zh = {
     importAgentWhy:
       "Agent 审阅来源，必要时转换格式，再用 penguin plugin install 安装。支持 Codex 和 Claude Code 插件。",
     importSourceLabel: "插件来源",
+    /** Under an empty source, after Open chat. */
+    importSourceRequired: "请填写插件从哪里来：链接、本地路径或一段描述。",
     importSourcePlaceholder: "链接、本地路径或描述",
     importSourceToken: "<插件来源>",
     /** The prompt's first sentence, by what kind of source was pasted (plugin-import-prompt.ts). */
@@ -4179,6 +4237,8 @@ export const zh = {
     importSourceLabel: "钩子来源",
     importSourceHint:
       "支持 URL / GitHub 仓库 / 本地路径 / 一段描述，或其他工具的钩子配置（如 Claude Code settings.json 的 hooks 块）",
+    /** Under an empty source, after Open chat. */
+    importSourceRequired: "请填写钩子从哪里来：链接、仓库、路径或一段描述。",
     importSourcePlaceholder: "https://…、/path/to/hooks，或「写一个 stop 钩子：每次任务结束后…」",
     /** Preview placeholder shown in the generated prompt before a source is entered. */
     importSourceToken: "<来源>",
@@ -4273,6 +4333,8 @@ export const zh = {
     importChatWhy: "Agent 能完整阅读、审查并按需调整技能内容，比直接上传更可靠。",
     importSourceLabel: "技能来源",
     importSourceHint: "支持网页 / GitHub 仓库或目录 / 本地路径 / 其他生态的安装命令",
+    /** Under an empty source, after Open chat. */
+    importSourceRequired: "请填写技能从哪里来：链接、仓库、路径或安装命令。",
     importSourcePlaceholder: "https://…、git 仓库、/path/to/skill 或 npx skills add <name>",
     /** Preview placeholder shown in the generated prompt before a source is entered. */
     importSourceToken: "<来源>",
@@ -4326,6 +4388,8 @@ export const zh = {
     openAgents: "Agent 面板",
     newSessionMenu: "新建对话",
     chooseAgent: "选择 Agent",
+    /** The agent pill's accessible name: what it shows first, then what it does (WCAG 2.5.3). */
+    agentPillName: (agent: string): string => `${agent}，选择 Agent`,
     chooseModel: "选择模型",
     thinkingLevel: "思考等级",
     /** Tier names for every surface that DISPLAYS an already-chosen level — the composer picker's trigger and tooltip, the mid-chat switch dialog and its toasts, the Project chat-defaults control and its read-only row. Chinese only, no wire value (per maintainer request): once the tier is picked, the English spelling is noise on a control this narrow, and it reads badly inside the 「…」 of the switch prose. `none` exists purely to display a stored legacy value — it is never offered as a choice (many models cannot disable thinking). */
@@ -4557,6 +4621,9 @@ export const zh = {
         "点击这条快捷指令时，这段文字会原样填入输入框，不会自动发送；需要的 Skill 仍在输入框里自行勾选。",
       titleTooLong: (max: number) => `名称最多 ${max} 个字符`,
       promptTooLong: (max: number) => `提示词最多 ${max} 个字符`,
+      /** Under an empty field, after Save. */
+      titleRequired: "请填写名称，它会显示在快捷指令的按钮上。",
+      promptRequired: "请填写点击后要填入输入框的提示词。",
       deleteTitle: "删除快捷指令",
       deleteConfirm: (title: string) => `确定删除「${title}」？该快捷指令会从你的所有设备上消失。`,
     },
@@ -5145,7 +5212,7 @@ export const zh = {
     contextThresholdBody: (agentName: string, old: string): string =>
       `把 ${agentName} 的压缩阈值从 ${old} 改为下面的值？立即生效，包括正在进行的对话。`,
     contextThresholdField: "压缩阈值（Token）",
-    contextThresholdInvalid: "必须是大于 0 的整数",
+    contextThresholdInvalid: "请输入大于 0 的整数，例如 120000。",
     contextThresholdCapped: (n: string): string => `超出模型窗口，实际生效的阈值是 ${n}`,
     contextThresholdSaved: (n: string): string => `压缩阈值已改为 ${n}，立即生效`,
     /** Composer notice: the model's window is below the Agent's configured compaction threshold; n = window, m = threshold. */
@@ -5544,6 +5611,9 @@ export const zh = {
       "绑定后，发给飞书机器人的消息会进入本对话，AI 的回复会以纯文本发回飞书。需要一个开通了机器人能力、订阅了接收消息事件（长连接方式）的飞书自建应用。",
     appId: "App ID",
     appSecret: "App Secret",
+    /** Under an empty credential, after Save: what to put there. */
+    appIdRequired: "请填写飞书开发者后台里的 App ID。",
+    appSecretRequired: "请填写飞书开发者后台里的 App Secret。",
     /** Shown while a saved secret exists: submitting an empty field keeps it. */
     appSecretKeepHint: "留空保持已保存的 App Secret 不变",
     /** The stored-secret row's clear checkbox (the models-page clear idiom). */
@@ -5569,6 +5639,8 @@ export const zh = {
     intro:
       "绑定后，发给 Telegram 机器人的消息会进入本对话，AI 的回复会以纯文本发回 Telegram。用 @BotFather 创建机器人并粘贴其 Bot Token 即可，无需公网地址。",
     botToken: "Bot Token",
+    /** Under an empty token, after Save: what to put there. */
+    botTokenRequired: "请粘贴 @BotFather 签发的 Bot Token。",
     /** Shown while a saved token exists: submitting an empty field keeps it. */
     botTokenKeepHint: "留空保持已保存的 Bot Token 不变",
     /** The stored-token row's clear checkbox (the models-page clear idiom). */
@@ -5597,6 +5669,9 @@ export const zh = {
       "绑定后，在 QQ 中发给机器人的消息会进入本对话，AI 的回复会发回 QQ。需要在 QQ 开放平台创建一个机器人，事件订阅方式选择 WebSocket，无需公网地址。",
     appId: "App ID",
     appSecret: "App Secret",
+    /** Under an empty credential, after Save: what to put there. */
+    appIdRequired: "请填写 QQ 开放平台里的 App ID，或改用扫码。",
+    appSecretRequired: "请填写 QQ 开放平台里的 App Secret，或改用扫码。",
     /** Shown while a saved secret exists: submitting an empty field keeps it. */
     appSecretKeepHint: "留空保持已保存的 App Secret 不变",
     /** The stored-secret row's clear checkbox (the models-page clear idiom). */
@@ -5689,6 +5764,8 @@ export const zh = {
     /** The pairing-code step: WeChat shows digits on the phone that must be typed here. */
     verifyPrompt: "手机上显示了一组数字，输入它以继续连接：",
     verifyLabel: "配对码",
+    /** Verify pressed with no code typed. */
+    verifyRequired: "请输入微信里显示的配对码。",
     verifySubmit: "确认",
     verifySubmitting: "提交中…",
     /** The setup FAQ fold's steps. */
@@ -5921,7 +5998,7 @@ export const zh = {
     zoomOut: "缩小",
     zoomFit: "适应窗口",
     mainSessionNote: "主会话请在对话区查看",
-    empty: "这个会话还没有子智能体",
+    empty: "这个会话还没有子 Agent",
     nodeRunning: "运行中",
     nodeDone: "已完成",
     /** Identity-strip jump: opens the selected subagent's own Session in the chat area. */
@@ -6173,8 +6250,11 @@ export const zh = {
   // Server error code → localized copy (the server's message is hardcoded Chinese; this is only a fallback for unknown codes).
   /** Company mode: the organization switcher and dialogs, and the six organization pages. */
   company: {
-    /** After an optional field's label (the kit's Forms pattern marks the optional ones). */
-    optional: "（可选）",
+    /** Under an empty required field, after Create or Save: what to put there. */
+    orgIdRequired: "请填写组织 id，或从显示名称生成一个。",
+    nameRequired: "请填写组织名称。",
+    missionRequired: "请写下组织的使命：它要做成什么。",
+    timezoneRequired: "请填写 IANA 时区名，例如 Asia/Shanghai。",
     modeCompany: "公司",
     modeDev: "开发",
     workMode: "工作模式",
@@ -6532,6 +6612,11 @@ export const zh = {
       renewDeskTitle: (name: string): string => `为 ${name} 换工位`,
       renewDeskExplain: "换工位会开一个新的工位会话并重置上下文；改了工作区就写入员工树。",
       workspaceInvalid: "工作区无效：需要是公共工作区下的子目录，或一个已存在的绝对路径。",
+      /** Under an empty required field, after Hire or Renew: what to put there. */
+      agentRequired: "请选择要聘用的 Agent。",
+      agentIdRequired: "请为新 Agent 填写 id，例如 docs_writer。",
+      titleRequired: "请填写这个职位的头衔，例如 技术写作。",
+      workspaceRequired: "请填写工作区；要用公共工作区本身，填一个点（.）即可。",
       renewed: "已换到新的工位会话",
       leaveConfirm: (name: string): string =>
         `让 ${name} 离任？它会移出组织图，其下属改为汇报给它的上级；Agent 本身与所有会话保留。`,
@@ -6662,6 +6747,10 @@ export const zh = {
       /** The create form's check on Create. */
       errTitle: "请填写工单标题。",
       ticketTitle: "标题",
+      /** Under an empty field of the ticket sheet, after Save, Mark blocked or Move. */
+      titleMissing: "请填写工单标题。",
+      blockReasonMissing: "请写下是什么阻塞了这个工单。",
+      rejectReasonMissing: "请写下拒绝的理由，提交人会看到它。",
       goal: "目标",
       goalHint: "要达成什么，一段话即可",
       acceptance: "验收标准",
@@ -6891,6 +6980,8 @@ export const zh = {
       created: "频道已创建",
       idField: "频道 id",
       idRequired: "请填写 id，或根据显示名称生成。",
+      /** Save pressed with the channel's name emptied. */
+      nameRequired: "请填写频道名称。",
       idHint: "2–64 位，小写字母开头，可含小写字母、数字和下划线",
       idReserved: "default_channel 留给全员频道",
       idTaken: "这个 id 已经被占用",

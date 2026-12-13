@@ -12,8 +12,9 @@
  *   the save has answered, it switches at once.
  * - The display name's Save waits for a name other than the stored one; typing the stored name
  *   back is no change.
- * - The create dialog waits for an id that keeps the rule, says a broken one under the field as
- *   it is typed, and asks before Cancel drops what was typed.
+ * - The create dialog's Create is always pressable: pressed empty it says under the id what to
+ *   type and creates nothing; a broken id is named on Create; Cancel asks before it drops what
+ *   was typed.
  */
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { createElement as h } from "react";
@@ -188,8 +189,8 @@ describe("the create Project dialog", () => {
     await unmountAll();
   });
 
-  it("waits for an id that keeps the rule, naming a broken one, and asks before Cancel drops the typing", async () => {
-    projectSettingsServer();
+  it("checks the id on Create, naming an empty or broken one, and asks before Cancel drops the typing", async () => {
+    const server = projectSettingsServer();
     const onClose = vi.fn();
     await mount(
       h(
@@ -204,12 +205,17 @@ describe("the create Project dialog", () => {
       ),
     );
     await waitFor(() => dialogs().length === 1);
-    expect(button(en.common.create).disabled).toBe(true);
+    expect(button(en.common.create).disabled).toBe(false);
+    await click(button(en.common.create));
+    expect(dialogs()[0]!.textContent).toContain(en.project.idRequired);
+    expect(idField().getAttribute("aria-invalid")).toBe("true");
     await type(idField(), "Bad Id");
-    expect(button(en.common.create).disabled).toBe(true);
+    expect(dialogs()[0]!.textContent).not.toContain(en.project.idRequired);
     expect(idField().getAttribute("aria-invalid")).toBe("true");
     await type(idField(), "lab_notes");
-    expect(button(en.common.create).disabled).toBe(false);
+    expect(idField().getAttribute("aria-invalid")).toBeNull();
+    // Nothing was sent to create a Project while the id was wrong.
+    expect(server.fetch.requests.filter((r) => r.method !== "GET")).toEqual([]);
 
     await click(button(en.common.cancel));
     expect(promptOpen()).toBe(true);

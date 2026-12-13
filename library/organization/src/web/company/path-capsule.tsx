@@ -31,7 +31,7 @@ import {
   useCopyToClipboard,
 } from "@prismshadow/penguin-kit";
 import { CheckIcon, FileIcon, FolderIcon } from "lucide-react";
-// p4: the conversation bodies an organization's desk draws are still the UI package's Md (the
+// p4: KG-2 — the conversation bodies an organization's desk draws are still the UI package's Md (the
 // chat's slice moves them); its extension provider is what reaches them until then.
 import { MdExtensionsProvider } from "@prismshadow/penguin-ui";
 import type { MdExtensions } from "@prismshadow/penguin-ui";
@@ -57,6 +57,7 @@ export function PathCapsule({ path, label }: { path: string; label?: string }) {
       <Tooltip>
         <TooltipTrigger
           render={
+            // kit-native: a capsule inside running text, at the sentence's size and on its baseline; no kit control sits inline in prose
             <button
               type="button"
               aria-label={S.company.pathCapsule.copy(path)}

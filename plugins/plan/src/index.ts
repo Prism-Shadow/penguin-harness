@@ -15,7 +15,7 @@ import type { Plugin } from "@prismshadow/penguin-core/plugin";
         id: "plan.card",
         title: "Plan mode",
         titleZh: "计划模式",
-        descriptionZh: "与智能体讨论目标、方案和取舍，必要时一起画架构图或撰写规划文档。",
+        descriptionZh: "与 Agent 讨论目标、方案和取舍，必要时一起画架构图或撰写规划文档。",
         shortDescription: "Discuss the approach and architecture before starting a task.",
         shortDescriptionZh: "先讨论做法和架构，再开始任务。",
         category: "office-productivity",

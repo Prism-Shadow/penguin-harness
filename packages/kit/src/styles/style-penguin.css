@@ -1181,6 +1181,11 @@
     @apply ring-1 ring-foreground/10 bg-popover text-popover-foreground w-max max-w-[min(18rem,calc(100vw-2rem))] max-h-[70vh] overflow-y-auto rounded-lg px-3 py-2 text-sm leading-relaxed text-pretty wrap-break-word shadow-md motion-popup [&_a]:underline [&_a]:underline-offset-4 [&_a:hover]:text-primary [&_p+p]:mt-2;
   }
 
+  /* FieldLabel `optional`: the marker after the label's text, a word space from it. */
+  .pk-field-optional {
+    @apply font-normal text-muted-foreground -ms-1;
+  }
+
   /* A FieldLabel with `info`: the label and its "?" side by side, the "?" outside the <label>. */
   .pk-field-label-row {
     @apply flex w-fit items-center gap-1.5 group-data-[disabled=true]/field:opacity-50;
@@ -3168,6 +3173,12 @@
 
   .pk-app-shell-header {
     @apply bg-background h-12 gap-2 border-b px-3;
+  }
+
+  /* Hidden until it takes focus; then a button-like chip at the top start corner, above the
+     title bar, the sidebar and any scrim. */
+  .pk-app-shell-skip-link {
+    @apply sr-only focus:not-sr-only focus:fixed focus:top-2 focus:start-2 focus:z-[60] focus:rounded-md focus:bg-background focus:px-3 focus:py-2 focus:text-sm focus:font-medium focus:text-foreground focus:shadow-md focus:outline-none focus:ring-2 focus:ring-ring;
   }
 
   /* MARK: SidebarResizeHandle */

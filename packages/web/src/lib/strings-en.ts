@@ -162,6 +162,10 @@ export const en: Strings = {
       passwordSavedPlaceholder: "Saved; leave empty to keep it",
       passwordDropped: "Saving deletes the saved password.",
       passwordOneLine: "A password is one line of at most 1024 characters.",
+      /** Under an empty required field, after Add or Save: what to put there. */
+      nameRequired: "Enter a name for this machine, such as build-box.",
+      hostNameRequired: "Enter the address to connect to, such as build.local or 10.0.0.5.",
+      passwordRequired: "Enter this user's password on that machine.",
       passwordUnsupported: (ssh: string) =>
         `This server's ssh cannot use a saved password: it needs OpenSSH 8.4 or later, and this one is ${ssh === "" ? "of an unknown version" : ssh}.`,
       oneWord: "Must be one word: no space, no #.",
@@ -183,6 +187,8 @@ export const en: Strings = {
       noMatch: (query: string) => `No host matches “${query}”.`,
       elsewhere: (version: string) => `Another Project installed v${version}`,
       installNow: "Install and connect right after adding",
+      /** Add pressed with no host ticked on the ssh config tab. */
+      pickNone: "Tick at least one host to add.",
       submit: "Add",
       submitCount: (count: number) => `Add ${count}`,
       added: (count: number) => (count === 1 ? "Added 1 machine." : `Added ${count} machines.`),
@@ -1186,6 +1192,8 @@ export const en: Strings = {
     importSourceLabel: "Workbench source",
     importSourceHint:
       "A web page / GitHub repo or directory / local path / an install command from another ecosystem / a description",
+    /** Under an empty source, after Open chat. */
+    importSourceRequired: "Enter where the workbench comes from: a link, a repository, a path or a description.",
     importSourcePlaceholder: "https://…, a git repo, /path/to/workbench, or a description",
     /** Preview placeholder shown in the generated prompt before a source is entered. */
     importSourceToken: "<source>",
@@ -1326,6 +1334,10 @@ export const en: Strings = {
     renameTitle: "Rename folder",
     folderNameLabel: "Folder name",
     folderNameHint: "Up to 40 characters",
+    /** Under the folder name or the app list, after Create or Save. */
+    folderNameRequired: "Enter a name for the folder.",
+    folderNameTooLong: "Shorten the name to 40 characters or fewer.",
+    newFolderAppsRequired: "Pick at least two apps to put in the folder.",
     /** The new-folder dialog: a name, and the apps to put in it. */
     newFolderTitle: "New folder",
     newFolderApps: "Apps to put in it",
@@ -1754,6 +1766,9 @@ export const en: Strings = {
     passwordHint: "At least 8 characters",
     showPassword: "Show password",
     hidePassword: "Hide password",
+    /** Under an empty sign-in field, after Sign in. */
+    signInUsernameRequired: "Enter your username.",
+    signInPasswordRequired: "Enter your password.",
     login: "Sign in",
     logout: "Sign out",
     /** The sign-out confirmation: dialog name and body. */
@@ -1818,7 +1833,11 @@ export const en: Strings = {
       "The password this account currently signs in with — checked before the new one takes effect",
     newPassword: "New password",
     confirmPassword: "Confirm new password",
-    passwordMismatch: "New passwords do not match",
+    passwordMismatch: "The new passwords do not match. Type the new password again.",
+    /** Under an empty password field, after Save. */
+    oldPasswordRequired: "Enter your current password.",
+    newPasswordRequired: "Enter a new password.",
+    confirmPasswordRequired: "Type the new password again.",
     initialPasswordBanner: "This account is using its initial password. Please change it soon.",
     changeNow: "Change now",
   },
@@ -1831,6 +1850,9 @@ export const en: Strings = {
     roleUser: "User",
     createUser: "Add user",
     initialPassword: "Initial password",
+    /** Under an empty field of Add user or Reset password, after the footer verb. */
+    usernameRequired: "Enter a username, such as alice.",
+    passwordRequired: "Set a password.",
     initialPasswordFlag: "initial password",
     defaultProjectNote: (id: string): string => `A default Project will be created: ${id}`,
     resetPassword: "Reset password",
@@ -1854,6 +1876,8 @@ export const en: Strings = {
     displayName: "Display name",
     /** Create dialog only: leaving the name empty falls back to the id. In Project settings the saved name cannot be blanked. */
     displayNameHint: "Leave empty to use the Project id as the name",
+    /** Under an empty id, after Create. */
+    idRequired: "Enter an id, or generate one from the display name.",
     settings: "Project settings",
     settingsTitle: "Project settings",
     members: "Members",
@@ -1899,6 +1923,9 @@ export const en: Strings = {
     commandPolicyOff: "Disabled",
     commandPolicyRuleName: "Name",
     commandPolicyRulePattern: "Regular expression",
+    /** Under an empty rule field, after Apply. */
+    commandPolicyRuleNameRequired: "Enter a name for the rule, such as no-rm-rf.",
+    commandPolicyRulePatternRequired: "Enter the regular expression to match, such as rm\\s+-rf.",
     commandPolicyRuleDesc: "Description",
     commandPolicyRuleAction: "On a match",
     commandPolicyActionDeny: "Deny",
@@ -1952,6 +1979,8 @@ export const en: Strings = {
     placeholder: "Describe what you want — the more specific, the better",
     /** Accessible name of the prompt box (it has no visible label). */
     promptLabel: "Prompt",
+    /** Under the empty prompt box, after Edit in chat. */
+    promptRequired: "Describe what you want, or pick an example.",
     noAgent: "This Project has no agent yet",
   },
 
@@ -1981,6 +2010,8 @@ export const en: Strings = {
     id: "Agent id",
     idHint:
       "2–64 chars: a lowercase letter first, then lowercase letters, digits or _; can’t be changed",
+    /** Under an empty id, after Create. */
+    idRequired: "Enter an id, or generate one from the name.",
     /** The id field's generation clause: none, since the Generate button beside the box says it. */
     idGenerateHint: "",
     nameHint: "Leave empty to use the agent id as the name",
@@ -2223,6 +2254,10 @@ export const en: Strings = {
     mcpBudgetsHint:
       "Leave empty for defaults: connectTimeoutMs is the connect + tool-discovery budget (default 10000); timeoutMs / maxOutputLength bound every tool of this Server.",
     mcpNameInvalid: "Letters, digits, _ and - only, starting with a letter or digit",
+    /** Under an empty required field, after Save: what to type there. */
+    mcpNameRequired: "Enter a name, such as filesystem.",
+    mcpCommandRequired: "Enter the command that starts the server, such as npx.",
+    mcpUrlRequired: "Enter the server's URL, such as https://example.com/mcp.",
     mcpUrlInvalid: "Must be a valid http(s) URL",
     mcpLineInvalid: (line: number): string => `Line ${line} is not valid`,
     mcpNumberInvalid: "Must be an integer > 0",
@@ -2348,6 +2383,9 @@ export const en: Strings = {
     importFileTitle: "Import a file",
     importFileHint: ".zip, or an older .tar.gz package until 1.0",
     importPick: "Choose a file",
+    importFileRequired: "Choose an exported agent package (.zip) to import.",
+    importFileType: "That file is not an agent package. Choose a .zip export, or an older .tar.gz.",
+    migratePathRequired: "Enter the folder to read, or say where the agent lives.",
     importAction: "Import",
     importing: "Importing…",
     importExists: (id: string): string => `The id ${id} is taken`,
@@ -2511,6 +2549,10 @@ export const en: Strings = {
     groupNameInvalid:
       "Group names may only use lowercase letters, digits, - and _ (starting with a letter or digit), up to 32 characters",
     groupNameExists: "This name is taken by a built-in group or an existing entry",
+    /** Under an empty group name, after Confirm or Fetch: what to put there. */
+    groupNameRequired: "Enter a name for the group, such as my-gateway.",
+    /** Import pressed with no model ticked. */
+    groupImportPickNone: "Tick at least one model to import.",
     groupEmptyHint: "No models in this group yet; use “Add model” to create one",
     deleteGroup: "Delete group",
     deleteGroupTitle: "Delete group",
@@ -2723,7 +2765,7 @@ export const en: Strings = {
     baseUrl: "Custom base URL",
     baseUrlSuffixTitle:
       "The client appends the protocol path shown at the field's right edge to the base URL",
-    baseUrlRequired: "A base URL is required",
+    baseUrlRequired: "Enter the endpoint's base URL, such as https://api.example.com/v1.",
     baseUrlInvalid: "The base URL must be a full URL starting with http:// or https://",
     contextWindowDefaultHint: (n: number): string => `Defaults to ${n} if empty`,
     confirmDeleteTitle: "Delete model",
@@ -2818,6 +2860,8 @@ export const en: Strings = {
     oauthManualHint: "Open the authorization page, then paste the one-time code it shows you here.",
     oauthCodeLabel: "Authorization code",
     oauthSubmitCode: "Submit code",
+    /** Submit code pressed with the box empty. */
+    oauthCodeRequired: "Paste the code the authorization page shows.",
     oauthTimedOut: "The authorization never came back. Enter the code by hand, or start again.",
     oauthRetry: "Start again",
     oauthErrors: {
@@ -2900,6 +2944,8 @@ export const en: Strings = {
     showModelsWithoutKey: (n: number): string =>
       `Show model${n === 1 ? "" : "s"} without a key (${n})`,
     modelIdExists: "This model id already exists",
+    /** Under an empty model id, after Add or Save: what to put there. */
+    modelIdRequired: "Enter the model id as the provider names it, such as deepseek-chat.",
     pricingAllOrNone: "Fill all three prices",
     pricingInvalid: "Must be a number",
     contextWindowInvalid: "Must be a number",
@@ -2948,6 +2994,8 @@ export const en: Strings = {
     addWhy:
       "The agent organizes and saves memories in a chat: fill in the content, open a new conversation, and the agent does the rest.",
     addContentLabel: "Content or source to remember",
+    /** Under the empty field, after Open chat. */
+    addContentRequired: "Write what to remember, or where it comes from.",
     addContentPlaceholder: "Paste the content to remember, or a file path / URL",
     /** Prefilled draft for the add-via-chat flow, per scope kind; the required content follows on the next line. */
     addPromptLead: {
@@ -3044,6 +3092,9 @@ export const en: Strings = {
     readOnlyHint: "Members are read-only; only the owner can edit the vault",
     keyHint: "Letters, digits and underscores; must not start with a digit",
     keyInvalid: "Invalid name: only letters, digits and underscores, not starting with a digit",
+    /** Under an empty field, after Add. */
+    keyRequired: "Enter a key name, such as OPENAI_API_KEY.",
+    valueRequired: "Enter the key's value.",
     aiAddTitle: "Add secrets with AI",
     aiAddIntro:
       "A secret value typed here is sent to the model provider, recorded in the conversation's Trace, and shown again in the command the agent runs. The safer way is to let AI create only the key names and tell you what each is for, then fill in the values in the vault by hand.",
@@ -3132,8 +3183,11 @@ export const en: Strings = {
     nameHint: "The file name (without .toml); cannot be changed later",
     nameInvalid: "Use only letters, digits, _ and -",
     periodInvalid: "A number and m, h or d, at least 5m (30m, 12h, 7d)",
-    /** Under a blocked Create: the required fields still empty, by their labels. */
-    stillNeeded: (fields: string[]): string => `Still needed: ${fields.join(", ")}`,
+    /** Under an empty required field, after Create or Save: what to put there. */
+    nameRequired: "Enter a name for the task, such as daily_report.",
+    promptRequired: "Enter the prompt the Agent gets on each run.",
+    startRequired: "Choose when the task first runs.",
+    sessionRequired: "Choose the Session to bind the task to.",
     prompt: "Prompt",
     enabled: "Enabled",
     startAt: "Start at",
@@ -3741,6 +3795,9 @@ export const en: Strings = {
     importNpmWhy:
       "An npm package name, which may carry a version, range or tag; the server installs it from the npm registry.",
     importNpmLabel: "npm package name",
+    /** Under an empty npm or link field, after Install. */
+    importNpmRequired: "Enter an npm package name, such as @acme/notes.",
+    importLinkRequired: "Enter a repository or tarball link, such as https://github.com/acme/notes.",
     importNpmPlaceholder: "@scope/name or name@1.2.0",
     importNpmInvalid: "Enter an npm package name. Use Link for URLs or Agent for other sources.",
     /** The link tab: an https link npm fetches, from wherever the server's network reaches. */
@@ -3760,6 +3817,8 @@ export const en: Strings = {
     importAgentWhy:
       "The agent reviews the source, converts it if needed, and installs it with penguin plugin install. Codex and Claude Code plugins are supported.",
     importSourceLabel: "Plugin source",
+    /** Under an empty source, after Open chat. */
+    importSourceRequired: "Enter where the plugin comes from: a link, a local path or a description.",
     importSourcePlaceholder: "Link, local path, or description",
     importSourceToken: "<plugin source>",
     /** The prompt's first sentence, by what kind of source was pasted (plugin-import-prompt.ts). */
@@ -4015,6 +4074,8 @@ export const en: Strings = {
     importSourceLabel: "Hook source",
     importSourceHint:
       "A URL, a GitHub repository, a local path, a description, or another tool's hook config (such as the hooks block of a Claude Code settings.json)",
+    /** Under an empty source, after Open chat. */
+    importSourceRequired: "Enter where the hook comes from: a link, a repository, a path or a description.",
     importSourcePlaceholder:
       'https://…, /path/to/hooks, or "write a stop hook that runs after every task…"',
     /** Preview placeholder shown in the generated prompt before a source is entered. */
@@ -4105,6 +4166,8 @@ export const en: Strings = {
     importSourceLabel: "Skill source",
     importSourceHint:
       "A web page / GitHub repo or directory / local path / an install command from another ecosystem",
+    /** Under an empty source, after Open chat. */
+    importSourceRequired: "Enter where the skill comes from: a link, a repository, a path or an install command.",
     importSourcePlaceholder: "https://…, a git repo, /path/to/skill, or npx skills add <name>",
     /** Preview placeholder shown in the generated prompt before a source is entered. */
     importSourceToken: "<source>",
@@ -4165,6 +4228,8 @@ export const en: Strings = {
     openAgents: "Agents panel",
     newSessionMenu: "New chat",
     chooseAgent: "Choose agent",
+    /** The agent pill's accessible name: what it shows first, then what it does (WCAG 2.5.3). */
+    agentPillName: (agent: string): string => `${agent}, choose agent`,
     chooseModel: "Choose model",
     thinkingLevel: "Thinking level",
     /** Tier names for the thinking-level controls: the wire value itself, so the label names the value actually sent (per maintainer request). `none` exists purely to display a stored legacy value — it is never offered as a choice (many models cannot disable thinking). */
@@ -4369,6 +4434,9 @@ export const en: Strings = {
         "Clicking this shortcut puts the text into the composer verbatim and sends nothing; Skills stay a separate pick in the composer.",
       titleTooLong: (max: number) => `The name may be at most ${max} characters`,
       promptTooLong: (max: number) => `The prompt may be at most ${max} characters`,
+      /** Under an empty field, after Save. */
+      titleRequired: "Enter a name; it is what the shortcut's button says.",
+      promptRequired: "Enter the prompt that clicking the shortcut puts in the composer.",
       deleteTitle: "Delete shortcut",
       deleteConfirm: (title: string) =>
         `Delete "${title}"? The shortcut disappears from every device you use.`,
@@ -4921,7 +4989,7 @@ Example: Optimize the current app's interface so complete beginners with no tech
     contextThresholdBody: (agentName: string, old: string): string =>
       `Change ${agentName}'s compaction threshold from ${old} to the value below? It takes effect immediately, including the running conversation.`,
     contextThresholdField: "Compaction threshold (tokens)",
-    contextThresholdInvalid: "Must be a whole number above 0",
+    contextThresholdInvalid: "Enter a whole number above 0, such as 120000.",
     contextThresholdCapped: (n: string): string =>
       `Above the model window — the threshold in force will be ${n}`,
     contextThresholdSaved: (n: string): string =>
@@ -5261,6 +5329,9 @@ Example: Optimize the current app's interface so complete beginners with no tech
       "Once bound, messages sent to the Feishu bot flow into this conversation, and the AI's replies are sent back to Feishu as plain text. You need a self-built Feishu app with the bot capability and the message-receive event subscribed in long-connection mode.",
     appId: "App ID",
     appSecret: "App Secret",
+    /** Under an empty credential, after Save: what to put there. */
+    appIdRequired: "Enter the App ID from the Feishu developer console.",
+    appSecretRequired: "Enter the App Secret from the Feishu developer console.",
     /** Shown while a saved secret exists: submitting an empty field keeps it. */
     appSecretKeepHint: "Leave empty to keep the saved App Secret",
     /** The stored-secret row's clear checkbox (the models-page clear idiom). */
@@ -5286,6 +5357,8 @@ Example: Optimize the current app's interface so complete beginners with no tech
     intro:
       "Once bound, messages sent to the Telegram bot flow into this conversation, and the AI's replies are sent back to Telegram as plain text. Create a bot with @BotFather and paste its Bot Token — no public URL is needed.",
     botToken: "Bot Token",
+    /** Under an empty token, after Save: what to put there. */
+    botTokenRequired: "Paste the Bot Token @BotFather gave you.",
     /** Shown while a saved token exists: submitting an empty field keeps it. */
     botTokenKeepHint: "Leave empty to keep the saved Bot Token",
     /** The stored-token row's clear checkbox (the models-page clear idiom). */
@@ -5314,6 +5387,9 @@ Example: Optimize the current app's interface so complete beginners with no tech
       "Once bound, messages sent to the bot in QQ flow into this conversation, and the AI's replies are sent back to QQ. Create a bot on the QQ open platform and set its event subscription to WebSocket — no public URL is needed.",
     appId: "App ID",
     appSecret: "App Secret",
+    /** Under an empty credential, after Save: what to put there. */
+    appIdRequired: "Enter the App ID from the QQ open platform, or scan instead.",
+    appSecretRequired: "Enter the App Secret from the QQ open platform, or scan instead.",
     /** Shown while a saved secret exists: submitting an empty field keeps it. */
     appSecretKeepHint: "Leave empty to keep the saved App Secret",
     /** The stored-secret row's clear checkbox (the models-page clear idiom). */
@@ -5418,6 +5494,8 @@ Example: Optimize the current app's interface so complete beginners with no tech
     /** The pairing-code step: WeChat shows digits on the phone that must be typed here. */
     verifyPrompt: "Your phone is showing a number. Enter it to continue:",
     verifyLabel: "Pairing code",
+    /** Verify pressed with no code typed. */
+    verifyRequired: "Enter the pairing code WeChat shows.",
     verifySubmit: "Confirm",
     verifySubmitting: "Submitting…",
     /** The setup FAQ fold's steps. */
@@ -5914,8 +5992,11 @@ Example: Optimize the current app's interface so complete beginners with no tech
 
   /** Company mode: the organization switcher and dialogs, and the six organization pages. */
   company: {
-    /** After an optional field's label (the kit's Forms pattern marks the optional ones). */
-    optional: "(optional)",
+    /** Under an empty required field, after Create or Save: what to put there. */
+    orgIdRequired: "Enter an id for the organization, or generate one from the display name.",
+    nameRequired: "Enter a name for the organization.",
+    missionRequired: "Write the organization's mission: what it is there to get done.",
+    timezoneRequired: "Enter an IANA timezone, such as Asia/Shanghai.",
     modeCompany: "Company",
     modeDev: "Development",
     workMode: "Work mode",
@@ -6283,6 +6364,11 @@ Example: Optimize the current app's interface so complete beginners with no tech
         "A new desk session opens with a fresh context; a changed workspace is written to the org chart.",
       workspaceInvalid:
         "Invalid workspace: it must be a sub-directory of the shared workspace, or an absolute path that already exists.",
+      /** Under an empty required field, after Hire or Renew: what to put there. */
+      agentRequired: "Choose the Agent to hire.",
+      agentIdRequired: "Enter an id for the new Agent, such as docs_writer.",
+      titleRequired: "Enter the position's title, such as Technical writer.",
+      workspaceRequired: "Enter a workspace; for the shared workspace itself, enter a dot (.).",
       renewed: "Moved to a new desk session",
       leaveConfirm: (name: string): string =>
         `Have ${name} leave? It is removed from the chart and its subordinates report to its manager instead; the Agent and every session are kept.`,
@@ -6429,6 +6515,10 @@ Example: Optimize the current app's interface so complete beginners with no tech
       /** The create form's check on Create. */
       errTitle: "Enter a title for the ticket.",
       ticketTitle: "Title",
+      /** Under an empty field of the ticket sheet, after Save, Mark blocked or Move. */
+      titleMissing: "Enter a title for the ticket.",
+      blockReasonMissing: "Say what is blocking the ticket.",
+      rejectReasonMissing: "Give the reason for rejecting it; whoever filed it will see it.",
       goal: "Goal",
       goalHint: "What to achieve, in a paragraph",
       acceptance: "Acceptance criteria",
@@ -6651,6 +6741,8 @@ Example: Optimize the current app's interface so complete beginners with no tech
       created: "Channel created",
       idField: "Channel id",
       idRequired: "Enter an id, or generate one from the display name.",
+      /** Save pressed with the channel's name emptied. */
+      nameRequired: "Enter a name for the channel.",
       idHint: "2–64 characters: a lowercase letter first, then a–z, 0–9 or _",
       idReserved: "default_channel belongs to the all-hands channel",
       idTaken: "That id is already taken",

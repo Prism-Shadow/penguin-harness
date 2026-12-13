@@ -1,7 +1,9 @@
 /**
  * The Vault tab's "Add" dialog (vault-tab.tsx): one key and its value, written with the rest of
  * the vault kept as it is. A record dialog under the settings commit model — the dialog is one
- * form, Add is live only once the key keeps the naming rule and a value is typed, and closing it
+ * form. Add is always pressable (the kit's Forms pattern): pressing it checks the key's naming
+ * rule and that a value is typed, says what is wrong under each field and puts the caret in the
+ * first; after that the fields are rechecked as they change. Closing it
  * with anything typed (Cancel, Esc, the ×, a press outside) asks before the typing is thrown
  * away. It has two fields, so Enter submits nothing: Add is the only way to write. The form is
  * mounted only while the dialog is open, so every opening starts empty.
@@ -72,8 +74,9 @@ function VaultAddForm({ existingKeys, onAdd, onClose }: VaultAddDialogProps) {
   const [overwriting, setOverwriting] = useState<string | null>(null);
 
   const key = form.draft.key.trim();
-  const keyBroken = key !== "" && !VAULT_KEY_PATTERN.test(key);
   const valid = VAULT_KEY_PATTERN.test(key) && form.draft.value !== "";
+  // Checked on Add; after the first press, as the fields change.
+  const [submitted, setSubmitted] = useState(false);
 
   const edit = (patch: Partial<VaultEntryDraft>) => {
     form.patch(patch);
@@ -93,14 +96,31 @@ function VaultAddForm({ existingKeys, onAdd, onClose }: VaultAddDialogProps) {
   };
 
   const submit = () => {
-    if (!form.dirty || !valid || busy) return;
+    if (busy) return;
+    setSubmitted(true);
+    if (!valid) {
+      requestAnimationFrame(() =>
+        document
+          .querySelector<HTMLElement>('[data-slot="dialog-content"] [aria-invalid="true"]')
+          ?.focus(),
+      );
+      return;
+    }
     // An already-configured key is overwritten, which cannot be undone: ask first.
     if (existingKeys.includes(key)) setOverwriting(key);
     else void write();
   };
 
-  const keyError = refused ?? (keyBroken ? S.vault.keyInvalid : undefined);
+  const keyCheck = !submitted
+    ? undefined
+    : key === ""
+      ? S.vault.keyRequired
+      : !VAULT_KEY_PATTERN.test(key)
+        ? S.vault.keyInvalid
+        : undefined;
+  const keyError = refused ?? keyCheck;
   const keyInvalid = keyError !== undefined && keyError !== null;
+  const valueError = submitted && form.draft.value === "" ? S.vault.valueRequired : undefined;
 
   return (
     <>
@@ -134,23 +154,25 @@ function VaultAddForm({ existingKeys, onAdd, onClose }: VaultAddDialogProps) {
                 <FieldDescription id={`${keyId}-under`}>{S.vault.keyHint}</FieldDescription>
               )}
             </Field>
-            <Field>
+            <Field data-invalid={valueError !== undefined || undefined}>
               <FieldLabel htmlFor={valueId}>{S.vault.value}</FieldLabel>
               <PasswordInput
                 id={valueId}
                 required
+                aria-invalid={valueError !== undefined || undefined}
                 value={form.draft.value}
                 onChange={(e) => edit({ value: e.target.value })}
                 className="font-mono"
                 autoComplete="off"
               />
+              {valueError !== undefined && <FieldError>{valueError}</FieldError>}
             </Field>
           </FieldGroup>
           <DialogFooter>
             <Button variant="outline" onClick={requestClose}>
               {S.common.cancel}
             </Button>
-            <Button disabled={!form.dirty || !valid || busy} onClick={submit}>
+            <Button disabled={busy} onClick={submit}>
               {busy && <Spinner />}
               {S.vault.add}
             </Button>

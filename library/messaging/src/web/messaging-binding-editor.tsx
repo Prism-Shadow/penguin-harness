@@ -46,8 +46,9 @@
  *
  * Under the settings commit model the credentials and the delivery switches are one record per
  * channel: they wait for Save, which is live once the selected channel's form differs from what
- * is stored and nothing in it is wrong (a malformed value is said under its field as it is
- * typed; a missing credential is named by the line beside the connection switch). The connection switch is the instant
+ * is stored. Pressing it checks the form (the kit's Forms pattern): each missing or malformed
+ * value is said under its field with what to put there, and nothing is sent; after that press
+ * the fields are rechecked as they change. The connection switch is the instant
  * control beside them, gated while the form holds unsaved edits. Each host registers the
  * editor's unsaved edits with the shared guard under a scope of its own, so leaving it asks
  * first — the dialog's close, the dock tab's ×, a route change.
@@ -334,6 +335,8 @@ export function useMessagingBinding(
   const [testing, setTesting] = useState(false);
   const [sendingTest, setSendingTest] = useState(false);
   const saveButtonId = useId();
+  // The form is checked on Save (the kit's Forms pattern); after the first press, as it changes.
+  const [submitted, setSubmitted] = useState(false);
 
   /**
    * Which session the form was filled for, on which server, and from what: a live read, or the
@@ -449,6 +452,8 @@ export function useMessagingBinding(
   };
 
   const selectChannel = (channel: MessagingChannel) => {
+    // Each channel's form is checked on its own Save.
+    setSubmitted(false);
     patchForm({ channel });
   };
 
@@ -464,12 +469,8 @@ export function useMessagingBinding(
   /** The selected channel's draft as Save would send it, or what is wrong with it. */
   const built = form === null ? null : formToPut(form, channels[form.channel].secretConfigured);
   const valid = built !== null && built.ok;
-  // Said under the fields once there is something to save; an empty required field is marked by
-  // its asterisk instead.
   const fieldErrors: MessagingFormErrors =
-    dirty && built !== null && !built.ok
-      ? Object.fromEntries(Object.entries(built.errors).filter(([, code]) => code !== "required"))
-      : {};
+    submitted && built !== null && !built.ok ? built.errors : {};
   const discard = () => {
     setForm((prev) =>
       prev !== null && baseline !== null ? { ...baseline, channel: prev.channel } : prev,
@@ -539,11 +540,22 @@ export function useMessagingBinding(
 
   /** Save = persist the selected channel's credentials (no connection side effect; the toggle owns that). */
   const save = async () => {
-    if (built === null || !built.ok) return;
+    if (built === null) return;
+    setSubmitted(true);
+    if (!built.ok) {
+      // The fields mark themselves invalid on this render; put the caret in the first.
+      requestAnimationFrame(() =>
+        document
+          .querySelector<HTMLElement>(`[data-messaging-form="${saveButtonId}"] [aria-invalid="true"]`)
+          ?.focus(),
+      );
+      return;
+    }
     setBusy(true);
     try {
       const res = await channelForm(built.channel).put(sessionId, built.body);
       applyChannel(built.channel, res.binding, res.status);
+      setSubmitted(false);
       toastSuccess(S.common.saved);
     } catch (e) {
       toastApiError(e);
@@ -938,7 +950,7 @@ export function MessagingBindingBody({ b }: { b: MessagingBindingEditorState }) 
       ? spec.copy().testMessageNoChat
       : null;
   return (
-    <div className="flex flex-col gap-6">
+    <div className="flex flex-col gap-6" data-messaging-form={b.saveButtonId}>
       <BindingWhere b={b} />
       {/* One panel per channel: each channel's config is saved on its own, so the Tabs switch
           forms rather than pick a value. They stay live while the rest is read-only: what each

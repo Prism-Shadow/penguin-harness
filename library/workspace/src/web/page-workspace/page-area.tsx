@@ -42,6 +42,9 @@ function PageRoute({
   return renderRoute(entry.current ?? path);
 }
 
+/** The id of the page area's <main>: where the shell's skip link moves focus. */
+export const PAGE_MAIN_ID = "page-main";
+
 export function PageArea({
   renderRoute,
   layers,
@@ -78,9 +81,12 @@ export function PageArea({
   );
   return (
     <main
+      id={PAGE_MAIN_ID}
+      // The shell's skip link lands here; a container that holds focus, not a stop in the Tab order.
+      tabIndex={-1}
       data-page-viewport
       {...appDrop.events}
-      className={`relative min-h-0 min-w-0 flex-1 overflow-hidden ${appDrop.draggingId ? "[&_iframe]:pointer-events-none" : ""}`}
+      className={`relative min-h-0 min-w-0 flex-1 overflow-hidden outline-none ${appDrop.draggingId ? "[&_iframe]:pointer-events-none" : ""}`}
     >
       {!current && (
         <ErrorBoundary key={location.pathname} fallback={(error) => <RescuePanel error={error} />}>

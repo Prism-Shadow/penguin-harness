@@ -3,7 +3,7 @@ import {
   subscribeTerminalPanelOffered,
   terminalPanelOffered,
 } from "@prismshadow/penguin-library-session/web";
-// p4: the dock's `glyph` is still path data (slice 3 owns the dock); `icon` is the kit's for it.
+// p4: KG-5 — the dock's `glyph` is still path data; `icon` is the kit's for it.
 import { ICONS } from "@prismshadow/penguin-ui";
 import { SquareTerminalIcon } from "lucide-react";
 

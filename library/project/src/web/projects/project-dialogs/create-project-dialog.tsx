@@ -60,17 +60,37 @@ export function CreateProjectForm({
   const suffix = idInput.trim();
   const id = prefix + suffix;
   // The id is the only validated field. Non-admin: the suffix segment (the hyphen is a reserved
-  // separator, appearing only once at the prefix join); admin: the whole string. A broken id is
-  // said under the field as it is typed; an empty one is only marked required.
+  // separator, appearing only once at the prefix join); admin: the whole string. It is checked
+  // on Create (the kit's Forms pattern), then again as it changes.
   const idBroken =
     suffix !== "" &&
     !(prefix
       ? PROJECT_SUFFIX_PATTERN.test(suffix) && id.length <= PROJECT_ID_MAX_LENGTH
       : SEMANTIC_ID_PATTERN.test(id));
   const valid = suffix !== "" && !idBroken;
+  const [submitted, setSubmitted] = useState(false);
+  const idCheck = !submitted
+    ? undefined
+    : suffix === ""
+      ? S.project.idRequired
+      : idBroken
+        ? prefix
+          ? S.project.idPrefixHint
+          : S.project.idHint
+        : undefined;
 
   const submit = async () => {
-    if (!valid || busy) return;
+    if (busy) return;
+    setSubmitted(true);
+    if (!valid) {
+      // The id field marks itself invalid on this render; put the caret in it.
+      requestAnimationFrame(() =>
+        document
+          .querySelector<HTMLElement>('[data-slot="dialog-content"] [aria-invalid="true"]')
+          ?.focus(),
+      );
+      return;
+    }
     setBusy(true);
     setRefused(undefined);
     try {
@@ -104,14 +124,16 @@ export function CreateProjectForm({
           noValidate
           onSubmit={(e) => {
             e.preventDefault();
-            if (form.dirty) void submit();
+            void submit();
           }}
         >
           <FieldGroup className="gap-4">
             {/* The name comes first and the id is derived from it: an id is the harder half to
                 invent, and naming the thing is where anyone starts anyway. */}
             <Field>
-              <FieldLabel htmlFor={nameId}>{S.project.displayName}</FieldLabel>
+              <FieldLabel htmlFor={nameId} optional>
+                {S.project.displayName}
+              </FieldLabel>
               <Input
                 id={nameId}
                 aria-describedby={`${nameId}-hint`}
@@ -131,10 +153,7 @@ export function CreateProjectForm({
               hint={prefix ? S.project.idPrefixHint : S.project.idHint}
               value={idInput}
               source={name}
-              error={
-                refused ??
-                (idBroken ? (prefix ? S.project.idPrefixHint : S.project.idHint) : undefined)
-              }
+              error={refused ?? idCheck}
               disabled={busy}
               {...(prefix ? { lockedPrefix: prefix } : {})}
               onChange={(next) => {
@@ -153,7 +172,7 @@ export function CreateProjectForm({
             >
               {S.common.cancel}
             </Button>
-            <Button type="submit" size="sm" disabled={!form.dirty || !valid || busy}>
+            <Button type="submit" size="sm" disabled={busy}>
               {busy && <Spinner />}
               {S.common.create}
             </Button>

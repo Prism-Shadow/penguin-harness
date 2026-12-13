@@ -1,5 +1,4 @@
-import { useId, useState } from "react";
-import { CircleHelpIcon } from "lucide-react";
+import { useId, useRef, useState } from "react";
 import {
   Button,
   Dialog,
@@ -13,25 +12,21 @@ import {
   FieldGroup,
   FieldLabel,
   Input,
-  Popover,
-  PopoverContent,
-  PopoverTrigger,
   Textarea,
 } from "@prismshadow/penguin-kit";
 import { useFormDraft, useGuardedClose } from "@prismshadow/penguin-ui";
 import { S } from "@prismshadow/penguin-web/internal";
-import {
-  SHORTCUT_PROMPT_MAX,
-  SHORTCUT_TITLE_MAX,
-  shortcutDraftError,
-  type ShortcutDraft,
-} from "./user-shortcuts";
+import { SHORTCUT_PROMPT_MAX, SHORTCUT_TITLE_MAX, type ShortcutDraft } from "./user-shortcuts";
 
 /**
  * The create / edit dialog. It opens on the shortcut being edited, or on a new one already
  * filled from the composer — that prefill is where it starts, so closing it untouched asks
  * nothing, and a valid new shortcut can be saved as it stands. Save waits for its write: a
  * refused one leaves the dialog open with what was typed.
+ *
+ * The kit's Forms pattern: Save stays pressable (except while it writes, or on an edit that
+ * changed nothing), the fields are checked when it is pressed, each error sits under its field
+ * and the caret goes to the first; after that, a field is rechecked as it changes.
  */
 export function ShortcutDialog({
   opening,
@@ -49,12 +44,38 @@ export function ShortcutDialog({
   const [busy, setBusy] = useState(false);
   const requestClose = useGuardedClose(onClose, form.scope, { locked: busy });
   const editing = draft.id !== null;
-  const draftError = shortcutDraftError(draft);
+  /** Set by the first Save: from then on each field says what is wrong with it. */
+  const [submitted, setSubmitted] = useState(false);
+  const titleRef = useRef<HTMLInputElement>(null);
+  const promptRef = useRef<HTMLTextAreaElement>(null);
+  const check = () => {
+    const title = draft.title.trim();
+    const prompt = draft.prompt.trim();
+    return {
+      title:
+        title === ""
+          ? S.chat.shortcuts.titleRequired
+          : title.length > SHORTCUT_TITLE_MAX
+            ? S.chat.shortcuts.titleTooLong(SHORTCUT_TITLE_MAX)
+            : null,
+      prompt:
+        prompt === ""
+          ? S.chat.shortcuts.promptRequired
+          : prompt.length > SHORTCUT_PROMPT_MAX
+            ? S.chat.shortcuts.promptTooLong(SHORTCUT_PROMPT_MAX)
+            : null,
+    };
+  };
+  const errors = submitted ? check() : { title: null, prompt: null };
   // A new shortcut is a change on its own; an edit has to change something.
-  const canSave = draftError === null && (!editing || form.dirty) && !busy;
+  const unchanged = editing && !form.dirty;
 
   const save = async () => {
-    if (!canSave) return;
+    if (busy || unchanged) return;
+    setSubmitted(true);
+    const found = check();
+    if (found.title !== null) return titleRef.current?.focus();
+    if (found.prompt !== null) return promptRef.current?.focus();
     setBusy(true);
     // On success the host closes the dialog; a refused write leaves the typing as it was.
     if (!(await onSave(draft))) setBusy(false);
@@ -62,10 +83,8 @@ export function ShortcutDialog({
 
   const titleId = useId();
   const promptId = useId();
-  const titleError =
-    draftError === "titleTooLong" ? S.chat.shortcuts.titleTooLong(SHORTCUT_TITLE_MAX) : null;
-  const promptError =
-    draftError === "promptTooLong" ? S.chat.shortcuts.promptTooLong(SHORTCUT_PROMPT_MAX) : null;
+  const titleError = errors.title;
+  const promptError = errors.prompt;
 
   return (
     <Dialog
@@ -85,6 +104,8 @@ export function ShortcutDialog({
             <FieldLabel htmlFor={titleId}>{S.chat.shortcuts.titleLabel}</FieldLabel>
             <Input
               id={titleId}
+              ref={titleRef}
+              required
               value={draft.title}
               autoFocus
               maxLength={SHORTCUT_TITLE_MAX}
@@ -98,31 +119,17 @@ export function ShortcutDialog({
             )}
           </Field>
           <Field data-invalid={promptError !== null || undefined}>
-            <div className="flex items-center gap-1">
-              <FieldLabel htmlFor={promptId}>{S.chat.shortcuts.promptLabel}</FieldLabel>
-              {/* p4: InfoPopover */}
-              <Popover>
-                <PopoverTrigger
-                  openOnHover
-                  delay={150}
-                  render={
-                    <Button
-                      variant="ghost"
-                      size="icon-xs"
-                      aria-label={S.common.moreInfoAbout(S.chat.shortcuts.promptLabel)}
-                      className="size-4 rounded-full text-muted-foreground hover:text-foreground"
-                    />
-                  }
-                >
-                  <CircleHelpIcon className="size-3.5" />
-                </PopoverTrigger>
-                <PopoverContent className="w-auto max-w-80 text-xs">
-                  {S.chat.shortcuts.promptInfo}
-                </PopoverContent>
-              </Popover>
-            </div>
+            <FieldLabel
+              htmlFor={promptId}
+              info={S.chat.shortcuts.promptInfo}
+              infoSubject={S.chat.shortcuts.promptLabel}
+            >
+              {S.chat.shortcuts.promptLabel}
+            </FieldLabel>
             <Textarea
               id={promptId}
+              ref={promptRef}
+              required
               value={draft.prompt}
               rows={8}
               maxLength={SHORTCUT_PROMPT_MAX}
@@ -143,7 +150,7 @@ export function ShortcutDialog({
           <Button variant="outline" disabled={busy} onClick={requestClose}>
             {S.common.cancel}
           </Button>
-          <Button disabled={!canSave} onClick={() => void save()}>
+          <Button disabled={busy || unchanged} onClick={() => void save()}>
             {S.common.save}
           </Button>
         </DialogFooter>

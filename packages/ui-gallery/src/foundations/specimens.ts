@@ -37,7 +37,7 @@ console.log(\`\${hits.length} hits in \${(performance.now() - t0).toFixed(1)}ms\
 };
 
 const zh: Omit<Specimen, "short"> = {
-  display: "会引用来源的智能体",
+  display: "会引用来源的 Agent",
   heading: "两轮对话，提示缓存命中率 81%",
   paragraph:
     "PenguinHarness 用 DeepSeek V4.1 Flash 运行 claude-code-expert 会话 1 分 12 秒：共 43.8k tokens、$0.0231、7 次工具调用。BM25 索引覆盖 214 个 Markdown 文件，所以即便问 “How do I configure hooks?”，回答也会引用 corpus/claude-code-docs/hooks.md [1]。",

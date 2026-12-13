@@ -28,6 +28,7 @@ import { MinusIcon, PlusIcon } from "lucide-react";
 import {
   Button,
   ElapsedTime,
+  Item,
   StatusIcon,
   Tooltip,
   TooltipContent,
@@ -406,21 +407,29 @@ export function AgentTopologyView({
                 <Tooltip key={node.sessionId}>
                   <TooltipTrigger
                     render={
-                      <button
-                        type="button"
-                        aria-label={
-                          node.depth === 0
-                            ? `${label} · ${stateLabel}`
-                            : `${label} · ${stateLabel} · ${node.sessionId}`
-                        }
-                        aria-pressed={selected}
-                        onClick={() => onSelect(node)}
+                      <Item
+                        variant="outline"
+                        size="xs"
                         style={{ left: x, top: y, width: NODE_W, height: NODE_H }}
-                        // Selected: the accent fill and an ink ring, never the brand colour.
+                        // Placed by the layout; selected: the accent fill and an ink edge, never
+                        // the brand colour.
                         className={cn(
-                          "absolute flex flex-col justify-center gap-px rounded-md border bg-card px-2 text-left transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
-                          selected ? "border-foreground/40 bg-accent text-accent-foreground" : "hover:bg-accent hover:text-accent-foreground",
+                          "absolute flex-col flex-nowrap items-start justify-center gap-px bg-card px-2 py-0 text-start",
+                          selected ? "border-foreground/40 bg-accent text-accent-foreground" : "hover:bg-muted",
                         )}
+                        render={
+                          // kit-native: the kit's Item as a button, the way the kit's own examples render one
+                          <button
+                            type="button"
+                            aria-label={
+                              node.depth === 0
+                                ? `${label} · ${stateLabel}`
+                                : `${label} · ${stateLabel} · ${node.sessionId}`
+                            }
+                            aria-pressed={selected}
+                            onClick={() => onSelect(node)}
+                          />
+                        }
                       />
                     }
                   >

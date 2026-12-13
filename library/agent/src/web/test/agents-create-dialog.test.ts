@@ -3,8 +3,8 @@
  * The Agents page's Create Agent dialog (the agents feature's create-agent-dialog.tsx) as one record
  * form under the settings commit model.
  *
- * - Create waits for something to be filled in and an id that keeps the naming rule; a broken id
- *   is marked as it is typed.
+ * - Create is always pressable: pressed with no id it says under the id what to type and sends
+ *   nothing; a broken id is named on Create, then rechecked as it changes.
  * - Esc, Cancel, a press outside and the × each ask while anything is filled in; "keep editing"
  *   leaves the dialog and the typing.
  * - An untouched dialog closes at once.
@@ -207,16 +207,26 @@ describe("creating an Agent", () => {
     await unmountAll();
   });
 
-  it("waits for an id that keeps the naming rule, marking a broken one", async () => {
-    await openCreate();
-    expect(create().disabled).toBe(true);
-    await type(name(), "Writer");
-    expect(create().disabled).toBe(true);
-    await type(id(), "Bad Id");
-    expect(create().disabled).toBe(true);
-    expect(id().getAttribute("aria-invalid")).toBe("true");
-    await type(id(), "writer");
+  it("checks the id on Create: an empty form says what to type and sends nothing", async () => {
+    const { server } = await openCreate();
     expect(create().disabled).toBe(false);
+    await click(create());
+    expect(topDialog().textContent).toContain(en.agent.idRequired);
+    expect(id().getAttribute("aria-invalid")).toBe("true");
+    expect(server.writes()).toEqual([]);
+    expect(dialogs()).toHaveLength(1);
+  });
+
+  it("names a broken id on Create, and clears it once the id keeps the rule", async () => {
+    const { server } = await openCreate();
+    await type(name(), "Writer");
+    await type(id(), "Bad Id");
+    // Nothing is checked while typing.
+    expect(id().getAttribute("aria-invalid")).toBeNull();
+    await click(create());
+    expect(id().getAttribute("aria-invalid")).toBe("true");
+    expect(server.writes()).toEqual([]);
+    await type(id(), "writer");
     expect(id().getAttribute("aria-invalid")).toBeNull();
   });
 
