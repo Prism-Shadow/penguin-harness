@@ -4508,6 +4508,8 @@ Example: Optimize the current app's interface so complete beginners with no tech
     jumpToLatest: "Jump to latest",
     /** The transcript's scroll region, for screen readers and the Tab key. */
     transcriptLabel: "Conversation",
+    /** A table in a reply, as the region its sideways scroll box is named. */
+    replyTable: "Table",
     /** Spoken (politely) when a reply finishes, and when a tool call waits for the person. */
     announceReplyDone: "Reply finished",
     announceApproval: (tool: string): string => `${tool} is waiting for approval`,

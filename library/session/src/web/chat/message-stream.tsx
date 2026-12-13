@@ -65,6 +65,7 @@ import type { StreamFollow } from "./stream-follow";
 import type { ForkTarget } from "./task-stats-line";
 import { useStreamSelectionMenu } from "./stream-selection-menu";
 import { riseIn } from "./motion-token";
+import { ReplyTableRule } from "./reply-table-box";
 
 /**
  * The main stream's entrance: a ref for each top-level row (a prompt, a turn). Called on mount,
@@ -817,7 +818,9 @@ export function MessageStream({
               <FindRevealContext.Provider value={revealedForFind}>
                 <ElidedBodiesContext.Provider value={ctx.bodies ?? null}>
                   <EnterRefContext.Provider value={enterRef}>
-                    <MessageItems items={items} ctx={ctx} />
+                    <ReplyTableRule>
+                      <MessageItems items={items} ctx={ctx} />
+                    </ReplyTableRule>
                   </EnterRefContext.Provider>
                 </ElidedBodiesContext.Provider>
               </FindRevealContext.Provider>
