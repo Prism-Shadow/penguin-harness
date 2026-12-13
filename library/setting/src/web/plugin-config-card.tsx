@@ -10,8 +10,9 @@
  *   write has landed.
  * - **Everything typed waits for Save** — text, secrets (with the clear box, an instruction to
  *   the next Save), numbers, choices, lists and tables, a table's boolean cells included (its
- *   added rows exist only in the draft). Save is live only while the card differs from what is
- *   stored and every number parses (a box that does not is marked inline); it sends each
+ *   added rows exist only in the draft). Save is live while the card differs from what is
+ *   stored; pressing it checks that every number parses (the kit's Forms pattern: a box that
+ *   does not says so under it, and nothing is sent until it does); it sends each
  *   changed entry in its own PUT, only the fields that changed. Reset puts the stored values
  *   back. A rejected field renders under that field; a save that fails keeps the draft.
  * - **A reload keeps the typing.** When the page re-reads the entries (a group action, a
@@ -109,8 +110,8 @@ function sentForm(members: readonly PluginConfigEntry[], draft: CardDraft): unkn
 }
 
 /**
- * The number boxes of the draft that hold no finite number, as `<plugin>\0<field>`: Save waits
- * while there is one. (A browser's own number box hands over "" rather than text it cannot
+ * The number boxes of the draft that hold no finite number, as `<plugin>\0<field>`: Save sends
+ * nothing while there is one. (A browser's own number box hands over "" rather than text it cannot
  * parse, so this guards what a draft can hold, not what is usually typed.)
  */
 export function unparsedNumbers(members: readonly PluginConfigEntry[], draft: CardDraft): string[] {
@@ -202,8 +203,10 @@ export function PluginCard({
   const [flipping, setFlipping] = useState<Record<string, boolean>>({});
 
   const unparsed = unparsedNumbers(members, form.draft);
+  // Checked on Save; after the first press, as the boxes change. Reset clears it.
+  const [submitted, setSubmitted] = useState(false);
   const errors: Record<string, string> = { ...refused };
-  for (const key of unparsed) errors[key] = S.settings.pluginFieldNotNumber;
+  if (submitted) for (const key of unparsed) errors[key] = S.settings.pluginFieldNotNumber;
 
   /** A boolean field as it stands: the position it is being flipped to, else the stored one. */
   const switchValue = (entry: PluginConfigEntry, name: string) =>
@@ -266,7 +269,9 @@ export function PluginCard({
 
   /** Saves the card: each changed entry in its own PUT, stopping at the first refusal. */
   const save = async () => {
-    if (busy !== null || !form.dirty || unparsed.length > 0) return;
+    if (busy !== null || !form.dirty) return;
+    setSubmitted(true);
+    if (unparsed.length > 0) return;
     const draft = form.draft;
     const updates = members.flatMap((entry) => {
       const update = updateOf(entry, draft);
@@ -390,13 +395,14 @@ export function PluginCard({
         onClick={() => {
           form.reset();
           setRefused({});
+          setSubmitted(false);
         }}
       >
         {S.common.reset}
       </Button>
       <Button
         size="sm"
-        disabled={!form.dirty || unparsed.length > 0 || busy !== null}
+        disabled={!form.dirty || busy !== null}
         onClick={() => void save()}
       >
         {busy === card.name && <Spinner />}
