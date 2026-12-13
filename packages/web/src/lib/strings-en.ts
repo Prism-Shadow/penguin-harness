@@ -4667,7 +4667,7 @@ Example: Optimize the current app's interface so complete beginners with no tech
     infoPanel: "Session info",
     sessionStats: "Stats",
     /** Info-dropdown Session id row: the id itself is a click-to-copy button. */
-    sessionIdLabel: "Session id",
+    sessionIdLabel: "Session ID",
     copySessionId: "Copy Session ID",
     /** Info-dropdown list of background processes the conversation started, and its per-row actions (Stop on running rows, Remove on exited ones). */
     processList: "Processes",
