@@ -53,14 +53,14 @@ function StatChip({
     <Tooltip>
       <TooltipTrigger
         render={
-          <span
-            aria-label={label}
-            className={`flex shrink-0 items-center gap-1 tabular-nums ${className}`}
-          />
+          <span className={`flex shrink-0 items-center gap-1 tabular-nums ${className}`} />
         }
       >
         <Icon aria-hidden className="size-3.5 shrink-0" />
-        <span aria-hidden>{value}</span>
+        {/* The figure as shown, then what it counts for a screen reader: the button's name
+            starts with the words on it (label in name). */}
+        <span>{value}</span>
+        <span className="sr-only"> {label} </span>
       </TooltipTrigger>
       <TooltipContent>{label}</TooltipContent>
     </Tooltip>
@@ -104,7 +104,6 @@ export function renderMainSessionDetails(scope: MainChatView) {
           <Button
             variant="ghost"
             size="sm"
-            aria-label={S.chat.infoPanel}
             className="shrink-0 px-1.5 text-muted-foreground aria-expanded:bg-accent"
           />
         }
@@ -144,6 +143,8 @@ export function renderMainSessionDetails(scope: MainChatView) {
           </TooltipTrigger>
           <TooltipContent>{S.chat.infoPanel}</TooltipContent>
         </Tooltip>
+        {/* What the button opens, after the figures (or alone, when only the icon shows). */}
+        <span className="sr-only"> {S.chat.infoPanel}</span>
       </PopoverTrigger>
       <PopoverContent align="end" className="w-96 max-w-[calc(100vw-1.5rem)] gap-3 text-sm">
         {/* Agent, above the Model: a conversation belongs to an Agent first. The id the API

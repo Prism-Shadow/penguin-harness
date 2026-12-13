@@ -98,7 +98,10 @@ async function pressOutside() {
  * the minute on the wheels, then Done. Returns the value it set, `YYYY-MM-DDTHH:mm`.
  */
 async function pickTodayAt(title: string, hour: number, minute: number): Promise<string> {
-  const label = [...topDialog().querySelectorAll("label")].find((l) => l.textContent === title);
+  // The label's own words, before its required mark.
+  const label = [...topDialog().querySelectorAll("label")].find(
+    (l) => l.firstChild?.textContent?.trim() === title,
+  );
   const trigger = label ? document.getElementById(label.htmlFor) : null;
   if (trigger === null) throw new Error(`no picker labelled ${JSON.stringify(title)}`);
   await click(trigger);
@@ -161,6 +164,28 @@ describe("the scheduled task form", () => {
     expect(verb(en.common.create).disabled).toBe(true);
     expect(topDialog().textContent).not.toContain(en.common.requiredField);
     await pickTodayAt(en.schedule.startAt, 9, 0);
+    expect(verb(en.common.create).disabled).toBe(false);
+  });
+
+  it("says which required fields hold Create, and names a name or period the server refuses", async () => {
+    await openForm();
+    await type(inForm(en.common.name), "daily report");
+    expect(topDialog().textContent).toContain(en.schedule.nameInvalid);
+    expect(topDialog().textContent).toContain(
+      en.schedule.stillNeeded([en.schedule.prompt, en.schedule.startAt]),
+    );
+    await type(inForm(en.common.name), "daily_report");
+    expect(topDialog().textContent).not.toContain(en.schedule.nameInvalid);
+    await type(inForm(en.schedule.prompt), "Write the report.");
+    await pickTodayAt(en.schedule.startAt, 9, 0);
+    expect(topDialog().textContent).not.toContain("Still needed");
+    await type(inForm(en.schedule.period), "/home/demo");
+    expect(topDialog().textContent).toContain(en.schedule.periodInvalid);
+    expect(verb(en.common.create).disabled).toBe(true);
+    await type(inForm(en.schedule.period), "1m");
+    expect(verb(en.common.create).disabled).toBe(true);
+    await type(inForm(en.schedule.period), "12h");
+    expect(topDialog().textContent).not.toContain(en.schedule.periodInvalid);
     expect(verb(en.common.create).disabled).toBe(false);
   });
 

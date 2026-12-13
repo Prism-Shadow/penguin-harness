@@ -8,6 +8,9 @@
  * stream-selection-menu.tsx).
  */
 import {
+  createContext,
+  useCallback,
+  useContext,
   useEffect,
   useLayoutEffect,
   useRef,
@@ -20,7 +23,14 @@ import {
 // p4: kit gap — A2UI's actions reach the reply's A2UI blocks through the UI package's prose
 // pipeline, which the reply still renders with (see message-item.tsx).
 import { A2uiActionsProvider } from "@prismshadow/penguin-ui/a2ui";
-import { Button, Marker, MarkerContent, Tooltip, TooltipContent, TooltipTrigger } from "@prismshadow/penguin-kit";
+import {
+  Button,
+  Marker,
+  MarkerContent,
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from "@prismshadow/penguin-kit";
 import { ArrowDownIcon, MessageSquareDashedIcon } from "lucide-react";
 import { exceptionReport, isReportable } from "@prismshadow/penguin-ui";
 import { useNavigate } from "react-router";
@@ -54,6 +64,15 @@ import { createStreamFollow, followToBottom, stickToBottom } from "./stream-foll
 import type { StreamFollow } from "./stream-follow";
 import type { ForkTarget } from "./task-stats-line";
 import { useStreamSelectionMenu } from "./stream-selection-menu";
+import { riseIn } from "./motion-token";
+import { ReplyTableRule } from "./reply-table-box";
+
+/**
+ * The main stream's entrance: a ref for each top-level row (a prompt, a turn). Called on mount,
+ * it lets the row rise in when it was added at the end after the conversation painted; rows
+ * present on load, and history prepended above, stay settled. Null outside a MessageStream.
+ */
+const EnterRefContext = createContext<((el: HTMLElement | null) => void) | null>(null);
 
 /**
  * What a reply's rich blocks (```a2ui choices and forms) read from context: whether they take
@@ -204,6 +223,9 @@ export function MessageItems({ items, ctx }: { items: ChatItem[]; ctx: StreamRen
   const liveReply =
     live !== undefined ? items[interactiveReplyIndex(items, ctx.origin)] : undefined;
   const keptActions = useRef(NO_ACTIONS);
+  // Only the main conversation's top level enters; nested renders (a subagent card) have none.
+  const enterRef = useContext(EnterRefContext);
+  const topEnter = ctx.origin.length === 0 ? (enterRef ?? undefined) : undefined;
   const still =
     live === undefined ? undefined : readOnlyActions(keptActions.current, items, live.lang);
   if (still !== undefined) keptActions.current = still;
@@ -275,7 +297,7 @@ export function MessageItems({ items, ctx }: { items: ChatItem[]; ctx: StreamRen
     const body = turn;
     turn = [];
     nodes.push(
-      <div key={`turn-${key}`} className="group">
+      <div key={`turn-${key}`} ref={topEnter} className="group">
         {body.map((t) => renderSeg(t.seg, t.i))}
       </div>,
     );
@@ -295,7 +317,7 @@ export function MessageItems({ items, ctx }: { items: ChatItem[]; ctx: StreamRen
       // lives outside React's managed props (className would wipe it on re-render).
       nodes.push(
         ctx.origin.length === 0 ? (
-          <div key={`anchor-${seg.item.id}`} data-outline-anchor={seg.item.id}>
+          <div key={`anchor-${seg.item.id}`} ref={topEnter} data-outline-anchor={seg.item.id}>
             {renderSeg(seg, i)}
           </div>
         ) : (
@@ -337,6 +359,46 @@ export interface OlderHistoryControls {
    * on: only then does reaching the beginning say so. Absent = true (every window counts).
    */
   beyondTail?: boolean;
+}
+
+/**
+ * What a screen reader hears from the main conversation, politely and once: a reply finishing
+ * and a tool call starting to wait for the person. Not the streamed text, token by token.
+ * What is on screen when the stream mounts (history, an approval already waiting) is the
+ * baseline, and is not announced.
+ */
+function useTranscriptAnnouncement(
+  items: ChatItem[],
+  pending: ReadonlyMap<string, PendingApproval>,
+  enabled: boolean,
+): string {
+  const [said, setSaid] = useState("");
+  const seenStats = useRef<number | null>(null);
+  const seenApprovals = useRef<Set<string> | null>(null);
+  let lastStats = -1;
+  for (const item of items)
+    if (item.kind === "task_stats" && item.id > lastStats) lastStats = item.id;
+  useEffect(() => {
+    if (!enabled) return;
+    const words: string[] = [];
+    if (seenStats.current !== null && lastStats > seenStats.current) {
+      words.push(S.chat.announceReplyDone);
+    }
+    seenStats.current = Math.max(seenStats.current ?? -1, lastStats);
+    const known = seenApprovals.current;
+    const now = new Set(pending.keys());
+    if (known !== null) {
+      for (const [key, approval] of pending) {
+        if (!known.has(key)) words.push(S.chat.announceApproval(approval.toolCall.payload.name));
+      }
+    }
+    seenApprovals.current = now;
+    // The same words twice (two replies in a row) still change the region: a trailing
+    // no-break space alternates, which a screen reader does not read.
+    const text = words.join(". ");
+    if (words.length > 0) setSaid((prev) => (prev === text ? `${text}\u00a0` : text));
+  }, [enabled, lastStats, pending]);
+  return said;
 }
 
 /** Distance from the top (px) at which scrolling starts fetching the previous history window. */
@@ -382,6 +444,27 @@ export function MessageStream({
   // A search of this region opens its collapsed work groups (lib/find-expand.ts).
   const revealedForFind = useRegionRevealed(scrollRef);
   const selectionMenu = useStreamSelectionMenu(onAddExcerpt);
+  // Painted: the first frame after the conversation first showed messages. Rows that mount
+  // after it are new and rise in (motion-token.ts riseIn); the stream remounts per conversation.
+  const paintedRef = useRef(false);
+  const hasItems = items.length > 0;
+  useEffect(() => {
+    if (!hasItems || paintedRef.current) return;
+    const frame = requestAnimationFrame(() => {
+      paintedRef.current = true;
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [hasItems]);
+  const enterRef = useCallback((el: HTMLElement | null) => {
+    // Appended at the end only: nothing after it among the rows.
+    if (el !== null && paintedRef.current && el.nextElementSibling === null) riseIn(el);
+  }, []);
+  // The main conversation only: a subagent's stream in its panel would repeat its approvals.
+  const announcement = useTranscriptAnnouncement(
+    items,
+    ctx.pendingApprovals,
+    ctx.origin.length === 0,
+  );
   // An upward-swipe intent immediately exits auto-follow; scrolling back near the bottom resumes it — see stream-follow.ts (#75) for the exact rule.
   const followRef = useRef<StreamFollow | null>(null);
   const follow = (followRef.current ??= createStreamFollow());
@@ -668,9 +751,16 @@ export function MessageStream({
           syncJump();
         }}
         onTouchEnd={() => follow.touchEnd()}
-        className="h-full overflow-y-auto px-4 py-4 md:px-6"
+        // A named, tabbable region (the kit MessageScroller's viewport), so the keyboard can
+        // scroll it; the inset ring is the kit's for a scroll container.
+        role="region"
+        aria-label={S.chat.transcriptLabel}
+        tabIndex={0}
+        className="h-full overflow-y-auto px-4 py-4 outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-solid focus-visible:outline-ring md:px-6"
       >
-        <div className="mx-auto max-w-3xl">
+        {/* A log, as the kit's MessageScrollerContent: messages added at the end are read out
+            as they arrive. */}
+        <div role="log" aria-relevant="additions" className="mx-auto max-w-3xl">
           {/* Top-of-history affordance: spinner while the previous window loads, a notice with
               Retry after a failure, and — once at least one window was backfilled — a quiet
               beginning-of-conversation marker when there is nothing older. Idle-with-more shows
@@ -727,7 +817,11 @@ export function MessageStream({
             >
               <FindRevealContext.Provider value={revealedForFind}>
                 <ElidedBodiesContext.Provider value={ctx.bodies ?? null}>
-                  <MessageItems items={items} ctx={ctx} />
+                  <EnterRefContext.Provider value={enterRef}>
+                    <ReplyTableRule>
+                      <MessageItems items={items} ctx={ctx} />
+                    </ReplyTableRule>
+                  </EnterRefContext.Provider>
                 </ElidedBodiesContext.Provider>
               </FindRevealContext.Provider>
             </WorkspaceLinksProvider>
@@ -736,6 +830,9 @@ export function MessageStream({
       </div>
       {outline}
       {selectionMenu.panel}
+      <span role="status" aria-live="polite" className="sr-only">
+        {announcement}
+      </span>
       {/* Back-to-bottom (shows once the user scrolls away from content below the fold): floats
           just above the composer; clicking returns to the bottom and re-enters follow, so the
           view keeps tracking the live stream. */}
@@ -743,16 +840,16 @@ export function MessageStream({
         <Tooltip>
           <TooltipTrigger
             render={
-              // The kit's scroll-to-end press (MessageScrollerButton's look: secondary, icon-sm,
-              // centred at the foot); this stream keeps its own follow rules, so it is not that part.
+              // The kit's scroll-to-end press: an outline icon button centred at the foot. This
+              // stream keeps its own follow rules (wheel-first pause, the glide back), so it is
+              // not MessageScrollerButton; position and layer only, the look is the kit's.
               <Button
                 type="button"
-                variant="secondary"
+                variant="outline"
                 size="icon-sm"
                 aria-label={S.chat.jumpToLatest}
                 onClick={jumpToLatest}
-                // kit-native: floats over the transcript's pinned group lines
-                className="absolute inset-s-1/2 bottom-4 z-20 -translate-x-1/2 border-border bg-background hover:bg-muted rtl:translate-x-1/2"
+                className="absolute inset-s-1/2 bottom-4 z-raised -translate-x-1/2 rtl:translate-x-1/2"
               />
             }
           >

@@ -102,8 +102,8 @@ function LevelIcon({ level, className }: { level: PermissionLevel; className?: s
 
 /**
  * One preset row: the shield of the level it sets, its name, and a check when it is the
- * Session's level. Its tooltip says what it blocks and allows and whether this machine can
- * enforce it; an unenforceable one stays listed, greyed out, with a short note.
+ * Session's level. Its one line says what it blocks; an unenforceable one stays listed, greyed
+ * out, with a short note and the reason in place of that line.
  */
 function Choice({
   value,
@@ -141,7 +141,7 @@ function Choice({
             </span>
           )}
         </span>
-        <span className="text-xs whitespace-pre-line text-muted-foreground">{hint}</span>
+        <span className="text-xs text-muted-foreground">{hint}</span>
       </span>
     </DropdownMenuRadioItem>
   );
@@ -211,27 +211,16 @@ export function PermissionSelect({
                     ? P.maskUnsupported(inUse)
                     : P.noNetworkUnsupported(inUse),
             };
+  // One line per row, as the kit's permission-modes pattern: what the preset stops, or, where
+  // this machine cannot enforce it, why. What it allows is the name's to say.
   const hintOf = (p: SessionSandboxPreset, block: PresetBlock | null) => {
-    const { blocks, allows } = presetEffects(p);
-    const list = (effects: string[]) =>
-      effects.length === 0 ? P.nothing : effects.map((e) => P.effects[e] ?? e).join(", ");
-    const confines = p.mode !== "danger-full-access" || p.network !== "open";
-    return [
-      `${P.blocks}: ${list(blocks)}`,
-      `${P.allows}: ${list(allows)}`,
-      block !== null ? blockText(block).reason : confines ? P.enforceable : P.needsNoBackend,
-    ].join("\n");
+    if (block !== null) return blockText(block).reason;
+    const { blocks } = presetEffects(p);
+    return blocks.length === 0
+      ? P.blocksNothing
+      : P.blocksLine(blocks.map((e) => P.effects[e] ?? e));
   };
   const level = approvalMode === null ? null : permissionLevel(approvalMode, sandbox);
-  // The swap animation plays only for a CHANGE of level, never on the first paint (nor on the
-  // first level after an unknown one) — React's "adjust state while rendering" pattern for
-  // information from the previous render.
-  const [shownLevel, setShownLevel] = useState(level);
-  const [animate, setAnimate] = useState(false);
-  if (shownLevel !== level) {
-    setShownLevel(level);
-    setAnimate(shownLevel !== null);
-  }
   // With the Sandbox switch off the menu is the approval modes, so the button names the mode.
   const switchOff = sandboxSwitchOff(sandbox);
   const levelName =
@@ -304,17 +293,13 @@ export function PermissionSelect({
               />
             }
           >
-            {/* Keyed by level: a new level mounts a new icon, which swaps in. Unknown, the
-                button holds the thinking picker's "…", in no level's tone. */}
+            {/* A new level swaps the icon at once: a pick is frequent and often from the
+                keyboard, and the name beside it already says what changed. Unknown, the button
+                holds the thinking picker's "…", in no level's tone. */}
             {level === null ? (
               <EllipsisIcon className="text-muted-foreground" />
             ) : (
-              <span
-                key={level}
-                className={cn("flex", animate && "animate-in fade-in zoom-in-75 duration-(--duration-enter)")}
-              >
-                <LevelIcon level={level} />
-              </span>
+              <LevelIcon level={level} />
             )}
             {/* The mode by name where the composer has room, as the pattern's trigger. */}
             {level !== null && (

@@ -3131,6 +3131,10 @@ export const en: Strings = {
     addTitle: "New scheduled task",
     editTitle: (name: string): string => `Edit scheduled task "${name}"`,
     nameHint: "The file name (without .toml); cannot be changed later",
+    nameInvalid: "Use only letters, digits, _ and -",
+    periodInvalid: "A number and m, h or d, at least 5m (30m, 12h, 7d)",
+    /** Under a blocked Create: the required fields still empty, by their labels. */
+    stillNeeded: (fields: string[]): string => `Still needed: ${fields.join(", ")}`,
     prompt: "Prompt",
     enabled: "Enabled",
     startAt: "Start at",
@@ -4449,12 +4453,9 @@ Example: Optimize the current app's interface so complete beginners with no tech
       advancedActive: "Advanced settings in effect",
       advancedHint:
         "This Session also has masked paths or a read-only temp directory, set from the Sandbox card; picking a preset keeps them.",
-      /** A preset's hover text: what it blocks, what it allows, and whether this machine can enforce it. */
-      blocks: "Blocks",
-      allows: "Allows",
-      nothing: "nothing",
-      enforceable: "This machine can enforce it.",
-      needsNoBackend: "Needs no sandbox backend.",
+      /** A preset row's one line: what it stops (or, unenforceable here, why). */
+      blocksLine: (effects: string[]): string => `Blocks ${effects.join(", ")}`,
+      blocksNothing: "Blocks nothing",
       effects: {
         "write-outside-workspace": "writing outside the workspace",
         "write-anywhere": "writing any file",
@@ -4473,10 +4474,10 @@ Example: Optimize the current app's interface so complete beginners with no tech
       } as Record<string, string>,
     },
     approvalModeNames: {
-      "allow-all": "Approve everything",
-      "deny-all": "Deny everything",
-      "read-only": "Approve read-only",
-      "always-ask": "Ask every time",
+      "allow-all": "Allow all",
+      "deny-all": "Deny all",
+      "read-only": "Allow reads",
+      "always-ask": "Always ask",
     } as Record<string, string>,
     approvalModes: {
       "allow-all": "Approve everything (allow-all)",
@@ -4501,6 +4502,15 @@ Example: Optimize the current app's interface so complete beginners with no tech
       "Send this call to the background; the conversation carries on, and its completion arrives as a background notice.",
     pendingApprovals: (n: number) => `${n} pending approval${n > 1 ? "s" : ""}`,
     jumpToLatest: "Jump to latest",
+    /** The transcript's scroll region, for screen readers and the Tab key. */
+    transcriptLabel: "Conversation",
+    /** The toolbar's run state while a tool call waits for the person's approval. */
+    runWaiting: "Waiting for you",
+    /** A table in a reply, as the region its sideways scroll box is named. */
+    replyTable: "Table",
+    /** Spoken (politely) when a reply finishes, and when a tool call waits for the person. */
+    announceReplyDone: "Reply finished",
+    announceApproval: (tool: string): string => `${tool} is waiting for approval`,
     /** Top-of-stream affordance while the previous history window is being fetched (scroll-up backfill). */
     loadingEarlier: "Loading earlier messages…",
     /** Top-of-stream notice after a backfill failure, the error in parentheses; its Retry fetches the previous window again. */
@@ -4516,7 +4526,6 @@ Example: Optimize the current app's interface so complete beginners with no tech
     outlineNoText: "(image or attachment)",
     /** Answer-preview placeholder while the latest turn is still running with no reply text yet. */
     outlineAnswering: "Answering…",
-    inputPlaceholder: "Type a message, or / for commands. Enter to send, Shift+Enter for newline, paste images",
     resizeDraft: "Alt+Shift+Up shortens the input. Alt+Shift+Down makes it taller.",
     inputPlaceholderShort: "Type a message, / for commands",
     /** Placeholder while a Task is running (mid-run steering): the message is delivered between turns with the next request. */
@@ -4567,9 +4576,11 @@ Example: Optimize the current app's interface so complete beginners with no tech
     send: "Send",
     stop: "Stop",
     compact: "Compact context",
-    approve: "Allow",
+    /** No scope choice on the card, so the button names the scope (glossary: allow). */
+    approve: "Allow once",
     deny: "Deny",
-    approvalPolicyReason: (rule: string) => `Confirmation required by command-policy rule ${rule}`,
+    /** Around the rule name, which is set in the code face. */
+    approvalPolicyReason: ["Confirmation required by command-policy rule ", ""] as [string, string],
     approvalPolicyReasonHint:
       "This rule of the Project's command policy asks a person every time, whatever the approval mode. Change it on the security page of the Project settings.",
     decisionAllow: "Approved",
@@ -4666,7 +4677,7 @@ Example: Optimize the current app's interface so complete beginners with no tech
     infoPanel: "Session info",
     sessionStats: "Stats",
     /** Info-dropdown Session id row: the id itself is a click-to-copy button. */
-    sessionIdLabel: "Session id",
+    sessionIdLabel: "Session ID",
     copySessionId: "Copy Session ID",
     /** Info-dropdown list of background processes the conversation started, and its per-row actions (Stop on running rows, Remove on exited ones). */
     processList: "Processes",
@@ -4918,9 +4929,13 @@ Example: Optimize the current app's interface so complete beginners with no tech
       `Compaction threshold changed to ${n}; it applies immediately`,
     contextWindowUnderThreshold: (n: string, m: string): string =>
       `This model's context window ${n} is smaller than this agent's compaction threshold ${m}, so compaction actually fires at the edge of the window. Drag the dashed mark in the context panel, or set the threshold below the window in the agent settings — it applies immediately.`,
+    /** The notice's title: the cause, ahead of the sentence that says what to change. */
+    contextWindowUnderThresholdTitle: "Compaction waits for the window's edge",
     contextWindowUnderThresholdAction: "Open agent settings",
     contextWindowUnderThresholdDismiss: "Dismiss",
     contextRefusedHandoff: {
+      /** The notice's title: the cause, ahead of the provider's words and the advice. */
+      title: "The conversation outgrew the model's context window",
       reason: (said: boolean): string =>
         said ? "The provider refused the last request:" : "The provider refused the last request.",
       advice:
@@ -5190,9 +5205,7 @@ Example: Optimize the current app's interface so complete beginners with no tech
     /** Composer "+" extension menu (image upload, file attachment, goal mode) and the goal chip. */
     plusMenu: "More input options",
     uploadImage: "Upload image",
-    uploadImageDesc: "Attach images to this message",
     uploadFile: "Upload file",
-    uploadFileDesc: "Saved to the session scratchpad; the model reads them by path",
     removeFile: "Remove file",
     attachmentTooLarge: (name: string, limitMb: number): string =>
       `${name} exceeds the ${limitMb}MB limit and was not attached.`,
@@ -5205,7 +5218,7 @@ Example: Optimize the current app's interface so complete beginners with no tech
     longPasteAttached: (name: string): string =>
       `The pasted text was long, so it was attached as ${name}.`,
     goalMode: "Goal mode",
-    goalModeDesc: "Loop until the goal completes",
+    goalModeDesc: "Runs until the goal is met or the budget runs out",
     goalBudgetLabel: "Token budget",
     goalBudgetUnlimited: "Budget unlimited",
     goalBudgetValue: (value: string): string => `Budget ${value}`,

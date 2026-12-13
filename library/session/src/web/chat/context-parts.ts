@@ -13,7 +13,21 @@
  * Pure, no React: unit-tested in test/context-parts.test.ts, rendered by context-gauge.tsx.
  */
 import type { SessionContextResponse } from "@prismshadow/penguin-server/api";
-import { CONTEXT_PART_COLORS } from "@prismshadow/penguin-web/internal";
+/**
+ * The six parts' fills, in the kit's series colours (DESIGN.md Color: chart-1…5, one glacier
+ * ramp; never a status hue, since no part of a context is worse than another). The order is
+ * the palette: neighbours alternate strong and pale (L .55 / .8 / .45 / .9 / .68 in light), so
+ * a reader only ever separates neighbours, and the sixth, past the ramp, is the neutral ink.
+ * The legend carries every part's name and figures, so colour is never read alone.
+ */
+const CONTEXT_PART_COLORS: readonly string[] = [
+  "bg-chart-1",
+  "bg-chart-2",
+  "bg-chart-4",
+  "bg-chart-5",
+  "bg-chart-3",
+  "bg-muted-foreground",
+];
 
 /** The six parts, by the DTO field each reads. Callers resolve a key to its label at render time — `S` is a live binding and must not be captured in a module constant. */
 export type ContextPartKey =

@@ -653,7 +653,7 @@ export const zh = {
     openTerminals: (count: number) => `${count} 个已打开的终端`,
     openBrowserPages: (count: number) => `${count} 个已打开的页面`,
     archivedSession: "已归档",
-    childSession: "子智能体",
+    childSession: "子 Agent",
     moreSessions: "显示更多会话",
     selectSession: (title: string, host: string) => `选择会话 ${title}（${host}）`,
     closeSelected: "关闭所选资源",
@@ -694,7 +694,7 @@ export const zh = {
     launcherOpen: "打开",
     launcherClose: "关闭",
     /** Appended to the launcher's accessible name while its amber dot shows. */
-    launcherPending: "子智能体有待审批",
+    launcherPending: "子 Agent 有待审批",
     /** The fan of entries the launcher opens (its accessible group name). */
     launcherPanels: "快捷方式",
     /** The fan's last entry: puts the launcher away until Appearance settings bring it back. */
@@ -3343,7 +3343,11 @@ export const zh = {
     addTitle: "新建定时任务",
     editTitle: (name: string): string => `编辑定时任务「${name}」`,
     nameHint: "即文件名（不含 .toml），创建后不可改",
-    prompt: "Prompt",
+    nameInvalid: "只能用字母、数字、_ 和 -",
+    periodInvalid: "数字加 m、h 或 d，至少 5m（如 30m、12h、7d）",
+    /** Under a blocked Create: the required fields still empty, by their labels. */
+    stillNeeded: (fields: string[]): string => `还需填写：${fields.join("、")}`,
+    prompt: "提示词",
     enabled: "启用",
     startAt: "开始时间",
     endAt: "结束时间",
@@ -3358,8 +3362,8 @@ export const zh = {
     sessionSearch: "搜索标题或 Session id…",
     sessionNoMatch: "无匹配的 Session",
     sessionEmpty: "该 Agent 暂无 Session",
-    workspace: "Workspace",
-    model: "Model",
+    workspace: "工作区",
+    model: "模型",
     modelDefault: "Project 默认",
     modelRequired: "这个 Project 没有默认模型，请为定时任务选择模型。",
     deleteTitle: "删除定时任务",
@@ -3372,7 +3376,7 @@ export const zh = {
     targetThisSession: "本对话",
     /** The chat dock's scheduled-tasks panel (library/session/src/web/schedules/schedule-panel.tsx): the current Session's tasks. */
     panelTitle: "定时任务",
-    panelSubtitle: "让智能体按计划替你执行任务、发送提醒或监控更新",
+    panelSubtitle: "让 Agent 按计划替你执行任务、发送提醒或监控更新",
     panelSearchPlaceholder: "搜索定时任务",
     filterAll: "全部",
     filterActive: "生效中",
@@ -3414,8 +3418,8 @@ export const zh = {
     },
     /** The "Create with AI" surfaces: the dock panel prefills this conversation's composer, the settings tab a new conversation's. */
     aiCreateTitle: "用 AI 创建定时任务",
-    aiCreateInSessionDesc: "描述要安排的事，智能体会在这段对话里创建它，并确认设定的时间。",
-    aiCreateDesc: "描述要安排的事，智能体会在新对话里为该 Agent 创建它，并确认设定的时间。",
+    aiCreateInSessionDesc: "描述要安排的事，Agent 会在这段对话里创建它，并确认设定的时间。",
+    aiCreateDesc: "描述要安排的事，Agent 会在新对话里为该 Agent 创建它，并确认设定的时间。",
     /** The in-Session dialog's lead line (replaces the kit's "in a new conversation" wording). */
     byAgentInSession: (name: string): string => `将由「${name}」在本对话中完成`,
     /** The in-Session dialog's one exit (the kit's aiCreate.editInChat opens a NEW conversation; this one fills the composer already on screen). */
@@ -4318,7 +4322,7 @@ export const zh = {
   chat: {
     workspacePanel: "文件浏览",
     memoryViewTitle: "记忆",
-    openAgents: "智能体面板",
+    openAgents: "Agent 面板",
     newSessionMenu: "新建对话",
     chooseAgent: "选择 Agent",
     chooseModel: "选择模型",
@@ -4485,7 +4489,7 @@ export const zh = {
     },
     /** Grouping toggle of the sidebar conversation list (workspace grouping is the default) and the workspace groups. */
     groupByWorkspace: "按工作区分组",
-    groupByAgent: "按智能体分组",
+    groupByAgent: "按 Agent 分组",
     groupByTime: "按时间分组",
     /** Time-mode bucket names (last day / last month / older), by last activity. */
     timeGroups: {
@@ -4582,11 +4586,11 @@ export const zh = {
     },
     sessionList: "Session",
     /** The Session list's heading, named for how the list is grouped. */
-    sessionListByMode: { workspace: "工作区", agent: "智能体", time: "最近" },
+    sessionListByMode: { workspace: "工作区", agent: "Agent", time: "最近" },
     defaultSessionTitle: "新对话",
     agent: "Agent",
-    model: "Model",
-    workspace: "Workspace",
+    model: "模型",
+    workspace: "工作区",
     approvalMode: "审批模式",
     /** The composer's permission button: one colored shield for the level, a menu of Fs / Network / More. */
     permission: {
@@ -4628,11 +4632,9 @@ export const zh = {
       custom: "自定义",
       advancedActive: "高级设置生效中",
       advancedHint: "本会话另有屏蔽路径或只读的临时目录，来自沙盒卡片；选择预设会保留它们。",
-      blocks: "封住",
-      allows: "放开",
-      nothing: "无",
-      enforceable: "本机可以实施。",
-      needsNoBackend: "不需要沙盒后端。",
+      /** A preset row's one line: what it stops (or, unenforceable here, why). */
+      blocksLine: (effects: string[]): string => `封住：${effects.join("、")}`,
+      blocksNothing: "什么都不封",
       effects: {
         "write-outside-workspace": "写工作区之外",
         "write-anywhere": "写任何文件",
@@ -4679,6 +4681,15 @@ export const zh = {
     sendToBackgroundHint: "把这次调用转入后台执行，对话继续进行；它结束时会以后台任务通知送回。",
     pendingApprovals: (n: number) => `${n} 个待审批`,
     jumpToLatest: "回到最新消息",
+    /** The transcript's scroll region, for screen readers and the Tab key. */
+    transcriptLabel: "对话",
+    /** The toolbar's run state while a tool call waits for the person's approval. */
+    runWaiting: "等你审批",
+    /** A table in a reply, as the region its sideways scroll box is named. */
+    replyTable: "表格",
+    /** Spoken (politely) when a reply finishes, and when a tool call waits for the person. */
+    announceReplyDone: "回复已完成",
+    announceApproval: (tool: string): string => `${tool} 等待审批`,
     /** Top-of-stream affordance while the previous history window is being fetched (scroll-up backfill). */
     loadingEarlier: "正在加载更早的对话…",
     /** Top-of-stream notice after a backfill failure, the error in parentheses; its Retry fetches the previous window again. */
@@ -4693,7 +4704,6 @@ export const zh = {
     outlineNoText: "（图片或附件）",
     /** Answer-preview placeholder while the latest turn is still running with no reply text yet. */
     outlineAnswering: "回答生成中…",
-    inputPlaceholder: "输入消息，或输入 / 使用命令。Enter 发送，Shift+Enter 换行，可粘贴图片",
     resizeDraft: "按 Alt+Shift+上方向键调低输入框，按 Alt+Shift+下方向键调高。",
     inputPlaceholderShort: "输入消息，/ 使用命令",
     /** Placeholder while a Task is running (mid-run steering): the message is delivered between turns with the next request. */
@@ -4701,15 +4711,15 @@ export const zh = {
     steerPlaceholderShort: "给运行中的 Agent 留言…",
     steerSend: "发送给运行中的 Agent",
     /** Queued hint shown after a successful steer, until the steering message appears in the stream. */
-    steerQueuedIndicator: "插话已排队，将随下一轮送达",
+    steerQueuedIndicator: "引导已排队，将随下一轮送达",
     /** Same hint, with the queued message's content (from the server's undelivered-steering mirror; survives reloads). */
-    steerQueuedItem: (content: string) => `插话已排队，将随下一轮送达：${content}`,
+    steerQueuedItem: (content: string) => `引导已排队，将随下一轮送达：${content}`,
     /** Label of the [user_steering] chip (a mid-run user message delivered between turns). */
-    userSteering: "用户插话",
+    userSteering: "用户引导",
     /** Mid-run send-mode setting: steer (delivered mid-run), follow-up (queued until the run ends) or interrupt (stop, then send). */
     steerModeLabel: "运行中发送方式",
-    steerModeSteer: "插话",
-    steerModeSteerHint: "立即插话：随下一轮对话送达运行中的 Agent",
+    steerModeSteer: "引导",
+    steerModeSteerHint: "立即引导：随下一轮对话送达运行中的 Agent",
     steerModeFollowUp: "排队",
     steerModeFollowUpHint: "排队跟进：本轮结束后自动作为新消息发送",
     steerModeInterrupt: "打断",
@@ -4739,10 +4749,12 @@ export const zh = {
     send: "发送",
     stop: "停止",
     compact: "压缩上下文",
-    approve: "允许",
+    /** No scope choice on the card, so the button names the scope (glossary: allow). */
+    approve: "仅本次允许",
     deny: "拒绝",
     /** The approval block's muted line when a command-policy `ask` rule, not the approval mode, sent the call to a person. */
-    approvalPolicyReason: (rule: string) => `由命令策略规则「${rule}」要求确认`,
+    /** Around the rule name, which is set in the code face. */
+    approvalPolicyReason: ["由命令策略规则 ", " 要求确认"] as [string, string],
     approvalPolicyReasonHint:
       "Project 命令策略中这条规则要求每次都由人确认，不受当前审批模式影响。可在 Project 设置的安全策略页修改。",
     decisionAllow: "已批准",
@@ -4828,7 +4840,7 @@ export const zh = {
                             : kind === "failed"
                               ? "模型服务返回错误"
                               : kind === "denied"
-                                ? "服务商不为该账号或模型提供服务（余额、权限或模型不存在）"
+                                ? "Provider 不为该账号或模型提供服务（余额、权限或模型不存在）"
                                 : null,
       /** A retry whose cause has no words (an unknown code). */
       unknownCause: "原因未知",
@@ -4862,11 +4874,11 @@ export const zh = {
     toolImageAlt: "工具输出的图片",
     imagesAsPathHint:
       "当前模型不支持直接查看图片：发送时图片将保存到会话临时目录，以文件路径转交（模型经 read_file 查看）",
-    infoPanel: "Session 信息",
+    infoPanel: "会话信息",
     sessionStats: "统计",
     /** Info-dropdown Session id row: the id itself is a click-to-copy button. */
-    sessionIdLabel: "Session id",
-    copySessionId: "复制 Session ID",
+    sessionIdLabel: "会话 ID",
+    copySessionId: "复制会话 ID",
     /** Info-dropdown list of background processes the conversation started, and its per-row actions (Stop on running rows, Remove on exited ones). */
     processList: "会话进程",
     processStop: "停止",
@@ -4903,9 +4915,9 @@ export const zh = {
     usagePartCacheRead: "缓存输入",
     usagePartCacheWrite: "未缓存输入",
     usagePartOutput: "输出",
-    statInput: "输入 tokens",
+    statInput: "输入 Token",
     statCached: "已缓存",
-    statOutput: "输出 tokens",
+    statOutput: "输出 Token",
     statTps: "输出 TPS",
     /** Copied-stats-line parenthesis wrappers around the cached amount (fullwidth for zh typography). */
     statParenOpen: "（",
@@ -5131,13 +5143,15 @@ export const zh = {
     contextThresholdTitle: "修改压缩阈值",
     contextThresholdBody: (agentName: string, old: string): string =>
       `把 ${agentName} 的压缩阈值从 ${old} 改为下面的值？立即生效，包括正在进行的对话。`,
-    contextThresholdField: "压缩阈值（token）",
+    contextThresholdField: "压缩阈值（Token）",
     contextThresholdInvalid: "必须是大于 0 的整数",
     contextThresholdCapped: (n: string): string => `超出模型窗口，实际生效的阈值是 ${n}`,
     contextThresholdSaved: (n: string): string => `压缩阈值已改为 ${n}，立即生效`,
     /** Composer notice: the model's window is below the Agent's configured compaction threshold; n = window, m = threshold. */
     contextWindowUnderThreshold: (n: string, m: string): string =>
       `当前模型的上下文窗口 ${n} 小于本 Agent 的压缩阈值 ${m}，压缩实际会在窗口边缘触发。拖动上下文面板里的虚线或在 Agent 设置中把阈值调到窗口以下，立即生效。`,
+    /** The notice's title: the cause, ahead of the sentence that says what to change. */
+    contextWindowUnderThresholdTitle: "压缩要等到窗口边缘才触发",
     contextWindowUnderThresholdAction: "打开 Agent 设置",
     contextWindowUnderThresholdDismiss: "忽略",
     /**
@@ -5147,8 +5161,10 @@ export const zh = {
      * correct.
      */
     contextRefusedHandoff: {
+      /** The notice's title: the cause, ahead of the provider's words and the advice. */
+      title: "对话超出了模型的上下文窗口",
       reason: (said: boolean): string =>
-        said ? "服务商拒绝了上一次请求：" : "服务商拒绝了上一次请求。",
+        said ? "Provider 拒绝了上一次请求：" : "Provider 拒绝了上一次请求。",
       advice:
         "本对话已改由 Trace 交接说明接续。多半是因为留给压缩的空间不足：请在模型配置中更正该模型的上下文窗口，或调低本 Agent 的压缩阈值（可拖动上下文面板里的虚线）。",
     },
@@ -5293,7 +5309,7 @@ export const zh = {
       edit_file: "编辑",
       exec_command: "执行命令",
       input_command: "跟进命令",
-      run_subagent: "子智能体",
+      run_subagent: "子 Agent",
       input_subagent: "交流",
     } as Record<string, string>,
     workRunning: "运行中",
@@ -5463,9 +5479,7 @@ export const zh = {
     /** Composer "+" extension menu (image upload, file attachment, goal mode) and the goal chip. */
     plusMenu: "更多输入方式",
     uploadImage: "上传图片",
-    uploadImageDesc: "为本条消息附加图片",
     uploadFile: "上传文件",
-    uploadFileDesc: "文件存入会话临时目录，模型按路径读取",
     removeFile: "移除文件",
     /**
      * Toast for a picked file rejected before reading. The limit is admin-settable and differs
@@ -5481,7 +5495,7 @@ export const zh = {
     /** A paste too long for the text box, attached as a text file instead. */
     longPasteAttached: (name: string): string => `粘贴的文本较长，已作为附件 ${name} 添加。`,
     goalMode: "目标模式",
-    goalModeDesc: "循环运行直至目标完成",
+    goalModeDesc: "一直运行，直到目标达成或预算用完",
     goalBudgetLabel: "Token 预算",
     goalBudgetUnlimited: "预算不限",
     goalBudgetValue: (value: string): string => `预算 ${value}`,
@@ -5499,10 +5513,10 @@ export const zh = {
     goalPluginMissing: "目标模式需要 goal 插件：安装到此 Agent 后即可发起目标。",
     goalPluginInstall: "安装到此 Agent",
     /** Label of the collapsed card a harness-injected user message renders as (a stop hook's continue, a goal round's protocol, a user_prompt hook's expansion). */
-    harnessInjected: "由 harness 注入",
+    harnessInjected: "由 Harness 注入",
     /** The goal line's fixed phrase; the objective follows it as the line's subject. */
     goalLabel: "目标",
-    goalProgress: (rounds: number, tokens: string): string => `第 ${rounds} 轮 · tokens ${tokens}`,
+    goalProgress: (rounds: number, tokens: string): string => `第 ${rounds} 轮 · Token ${tokens}`,
     goalStatus: {
       active: "进行中",
       complete: "已完成",

@@ -137,10 +137,11 @@ export function renderMainChatBody(scope: MainChatView, toolbar: ReactNode) {
                   onAgentChange={onDraftAgent}
                 />
               ) : (
-                // Keyed by Session: the whole block does a light fade-in when switching sessions.
+                // Keyed by Session: a switch starts the block fresh, painted settled (switching
+                // is frequent; a fade on each would flash the transcript).
                 <div
                   key={routed?.sessionId ?? "empty"}
-                  className="anim-fade flex min-h-0 flex-1 flex-col"
+                  className="flex min-h-0 flex-1 flex-col"
                 >
                   {archivedRow ? (
                     <ArchivedSessionStub

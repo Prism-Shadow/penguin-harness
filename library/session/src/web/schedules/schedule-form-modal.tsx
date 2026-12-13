@@ -17,7 +17,10 @@
  * would send differs from what the dialog opened with and every required field is filled;
  * closing it with unsaved edits (Cancel, Esc, the ×, a press outside) asks first. A required
  * field's error shows once it differs from what the dialog opened with; an untouched one shows
- * nothing. A rejection from the server lands under the form, and the dialog stays open.
+ * nothing; while Create is held for an empty required field, a line beside the footer names
+ * which. The name and the period are checked as they are typed (the server's own rules: an id's
+ * characters, a `30m` / `12h` / `7d` period of at least five minutes). A rejection from the
+ * server lands under the form, and the dialog stays open.
  */
 import { useEffect, useId, useState, type ReactNode } from "react";
 import type { ModelInfo, ModelRefDto, SessionInfo } from "@prismshadow/penguin-server/api";
@@ -80,6 +83,32 @@ function toLocalInput(iso: string | undefined): string {
   if (Number.isNaN(d.getTime())) return "";
   const pad = (n: number) => (n < 10 ? `0${n}` : `${n}`);
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+
+/** The server's name rule (core isValidId): letters, digits, `_` and `-`. */
+const NAME_PATTERN = /^[A-Za-z0-9_-]+$/;
+
+/**
+ * Whether a typed period is one the server takes (schedule-file.ts parsePeriod and
+ * MIN_PERIOD_MS, not imported: that module brings the TOML parser into the page).
+ */
+function validPeriod(raw: string): boolean {
+  const m = /^(\d+)([mhd])$/.exec(raw.trim());
+  if (!m) return false;
+  const minutes = Number(m[1]) * (m[2] === "m" ? 1 : m[2] === "h" ? 60 : 1440);
+  return minutes >= 5;
+}
+
+/**
+ * The asterisk after a required field's label (the kit has no required mark); the control's
+ * own `required` is what a screen reader announces.
+ */
+function RequiredMark() {
+  return (
+    <span aria-hidden="true" className="ms-0.5 text-destructive">
+      *
+    </span>
+  );
 }
 
 /** Form state (shared by create/edit): non-null editing means editing that task (name locked). */
@@ -212,7 +241,9 @@ function SessionSelect({
         <ComboboxList>
           {(s: SessionInfo) => (
             <ComboboxItem key={s.sessionId} value={s}>
-              <span className="min-w-0 flex-1 truncate">{s.title ?? S.chat.defaultSessionTitle}</span>
+              <span className="min-w-0 flex-1 truncate">
+                {s.title ?? S.chat.defaultSessionTitle}
+              </span>
               <span className="shrink-0 font-mono text-xs text-muted-foreground">
                 {s.sessionId.slice(-6)}
               </span>
@@ -339,6 +370,11 @@ function ScheduleFormDialog({
     missing.has(field) && form[field] !== draft.baseline[field]
       ? S.common.requiredField
       : undefined;
+  // Typed values the server would refuse, named as they are typed.
+  const nameInvalid =
+    form.editing === null && form.name.trim() !== "" && !NAME_PATTERN.test(form.name.trim());
+  const periodInvalid = form.period.trim() !== "" && !validPeriod(form.period);
+  const blocked = missing.size > 0 || needsModel || nameInvalid || periodInvalid;
 
   useEffect(() => {
     if (!projectId) return;
@@ -367,7 +403,7 @@ function ScheduleFormDialog({
   };
 
   const submit = async () => {
-    if (!projectId || !draft.dirty || missing.size > 0 || needsModel || busy) return;
+    if (!projectId || !draft.dirty || blocked || busy) return;
     setFormError(null);
     const name = form.editing ?? form.name.trim();
     // Empty-string keys are always omitted; target is one of two choices — sessionId is
@@ -421,7 +457,19 @@ function ScheduleFormDialog({
     prompt: `${uid}-prompt`,
     enabled: `${uid}-enabled`,
   };
-  const nameError = requiredError("name");
+  const nameError = requiredError("name") ?? (nameInvalid ? S.schedule.nameInvalid : undefined);
+  const periodError = periodInvalid ? S.schedule.periodInvalid : undefined;
+  // Why Create waits, once something is typed: the required fields still empty, by label.
+  const missingLabels: Record<"name" | "prompt" | "startAt" | "sessionId", string> = {
+    name: S.common.name,
+    prompt: S.schedule.prompt,
+    startAt: S.schedule.startAt,
+    sessionId: S.schedule.sessionId,
+  };
+  const stillNeeded =
+    draft.dirty && missing.size > 0
+      ? S.schedule.stillNeeded([...missing].map((f) => missingLabels[f]))
+      : null;
   const startError = requiredError("startAt");
   const sessionError = requiredError("sessionId");
   const promptError = requiredError("prompt");
@@ -455,7 +503,10 @@ function ScheduleFormDialog({
             {/* What it is: the file name, then the prompt it sends. Each rule is in a hint
                 ahead of its field. */}
             <Field data-invalid={nameError !== undefined || undefined}>
-              <FieldLabel htmlFor={ids.name}>{S.common.name}</FieldLabel>
+              <FieldLabel htmlFor={ids.name}>
+                {S.common.name}
+                {form.editing === null && <RequiredMark />}
+              </FieldLabel>
               <FieldDescription id={`${ids.name}-hint`}>{S.schedule.nameHint}</FieldDescription>
               <Input
                 id={ids.name}
@@ -472,7 +523,10 @@ function ScheduleFormDialog({
               {nameError !== undefined && <FieldError>{nameError}</FieldError>}
             </Field>
             <Field data-invalid={promptError !== undefined || undefined}>
-              <FieldLabel htmlFor={ids.prompt}>{S.schedule.prompt}</FieldLabel>
+              <FieldLabel htmlFor={ids.prompt}>
+                {S.schedule.prompt}
+                <RequiredMark />
+              </FieldLabel>
               <Textarea
                 id={ids.prompt}
                 required
@@ -489,7 +543,10 @@ function ScheduleFormDialog({
             {/* When it fires. */}
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
               <Field data-invalid={startError !== undefined || undefined}>
-                <FieldLabel htmlFor={ids.startAt}>{S.schedule.startAt}</FieldLabel>
+                <FieldLabel htmlFor={ids.startAt}>
+                  {S.schedule.startAt}
+                  <RequiredMark />
+                </FieldLabel>
                 <DatePicker
                   mode="datetime"
                   id={ids.startAt}
@@ -510,7 +567,7 @@ function ScheduleFormDialog({
                 />
               </Field>
             </div>
-            <Field>
+            <Field data-invalid={periodError !== undefined || undefined}>
               <FieldLabel htmlFor={ids.period}>{S.schedule.period}</FieldLabel>
               <FieldDescription id={`${ids.period}-hint`}>
                 {S.schedule.periodPlaceholder}
@@ -518,12 +575,14 @@ function ScheduleFormDialog({
               <Input
                 id={ids.period}
                 aria-describedby={`${ids.period}-hint`}
+                aria-invalid={periodError !== undefined || undefined}
                 value={form.period}
                 onChange={(e) => set({ period: e.target.value })}
                 className="font-mono"
                 placeholder="1d"
                 autoComplete="off"
               />
+              {periodError !== undefined && <FieldError>{periodError}</FieldError>}
             </Field>
 
             <FieldSeparator />
@@ -565,7 +624,10 @@ function ScheduleFormDialog({
                   // Searchable Session picker: the schedule binds to an existing conversation,
                   // and typing its id by hand was both error-prone and unsearchable.
                   <Field data-invalid={sessionError !== undefined || undefined}>
-                    <FieldLabel htmlFor={ids.sessionId}>{S.schedule.sessionId}</FieldLabel>
+                    <FieldLabel htmlFor={ids.sessionId}>
+                      {S.schedule.sessionId}
+                      <RequiredMark />
+                    </FieldLabel>
                     <SessionSelect
                       id={ids.sessionId}
                       projectId={projectId}
@@ -630,15 +692,26 @@ function ScheduleFormDialog({
               </Alert>
             )}
           </FieldGroup>
-          <DialogFooter>
-            <Button type="button" variant="outline" onClick={requestClose}>
-              {S.common.cancel}
-            </Button>
-            <Button type="submit" disabled={!draft.dirty || missing.size > 0 || needsModel || busy}>
-              {busy && <Spinner data-icon="inline-start" />}
-              {form.editing !== null ? S.common.save : S.common.create}
-            </Button>
-          </DialogFooter>
+          <div className="flex flex-col gap-2">
+            {stillNeeded !== null && (
+              <p id={`${uid}-still-needed`} className="text-sm text-muted-foreground sm:text-end">
+                {stillNeeded}
+              </p>
+            )}
+            <DialogFooter>
+              <Button type="button" variant="outline" onClick={requestClose}>
+                {S.common.cancel}
+              </Button>
+              <Button
+                type="submit"
+                disabled={!draft.dirty || blocked || busy}
+                aria-describedby={stillNeeded !== null ? `${uid}-still-needed` : undefined}
+              >
+                {busy && <Spinner data-icon="inline-start" />}
+                {form.editing !== null ? S.common.save : S.common.create}
+              </Button>
+            </DialogFooter>
+          </div>
         </form>
       </DialogContent>
     </Dialog>

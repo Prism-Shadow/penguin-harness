@@ -3,10 +3,10 @@
  *
  * - `ConversationOutline` — a tick rail overlaying the left gutter of the message stream:
  *   one tick per exchange, the reading position emphasized; hovering (or focusing) a tick
- *   pops a floating preview card (question bold over a truncated reply preview), clicking
- *   jumps. It costs the conversation no width, and the preview card mounts only for the
- *   hovered tick — at rest the rail duplicates no message text into the DOM (which would
- *   pollute text lookup for assistive tech and tests alike). The overlay is
+ *   opens the kit HoverCard beside it (question bold over a truncated reply preview), clicking
+ *   jumps. It costs the conversation no width, and the card mounts only while open — at rest
+ *   the rail duplicates no message text into the DOM (which would pollute text lookup for
+ *   assistive tech and tests alike). The overlay is
  *   hit-transparent (pointer events only on the ticks), so wheel scrolling anywhere in
  *   the gutter keeps scrolling the stream. Rendered into MessageStream's relative wrapper
  *   via its `outline` slot, so the rail spans exactly the stream area — never the composer.
@@ -34,14 +34,7 @@
  * fragments and later goal rounds carry anchors too, and crossing one of those must
  * highlight the entry that covers it rather than nothing.
  */
-import {
-  useEffect,
-  useRef,
-  useState,
-  type FocusEvent,
-  type MouseEvent,
-  type RefObject,
-} from "react";
+import { useEffect, useState, type RefObject } from "react";
 
 import { TableOfContentsIcon } from "lucide-react";
 import {
@@ -50,6 +43,9 @@ import {
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuTrigger,
+  HoverCard,
+  HoverCardContent,
+  HoverCardTrigger,
   StatusDot,
   Tooltip,
   TooltipContent,
@@ -65,12 +61,13 @@ import {
   railWindowHalf,
   windowOutline,
 } from "./outline-model";
+import { tokenMs } from "./motion-token";
 
 /** Distance of the scrollspy "reading line" below the scrollport top: the entry whose anchor last crossed it counts as active. */
 const READING_LINE_PX = 96;
 
-/** Flash animation length on the landed-on message; must outlast the CSS animation (900ms). */
-const FLASH_MS = 1000;
+/** How long the hover card waits before opening: short, since the rail is scrubbed. */
+const CARD_DELAY_MS = 150;
 
 /**
  * Minimum free gutter (stream-container width minus the max-w-3xl column, halved) for the
@@ -88,7 +85,7 @@ const HOVER_QUERY = "(hover: hover) and (pointer: fine)";
 export interface OutlineRailFit {
   /** Whether the rail can show: hover-capable pointer AND a wide-enough measured gutter. */
   shown: boolean;
-  /** Stream container height (the tick pitch divides it; the preview card clamps against it). */
+  /** Stream container height (the tick pitch divides it). */
   height: number;
 }
 
@@ -160,27 +157,39 @@ function computeActiveAnchor(container: HTMLElement, entryIds: ReadonlySet<numbe
   return atBottom ? last : active;
 }
 
-/** Flash bookkeeping for jumps: one wash at a time; a timer firing on a detached node is a no-op, so no unmount cleanup is needed. */
-let flashedAnchor: HTMLElement | null = null;
-let flashTimer: number | undefined;
+/** The landing wash in flight: one at a time (an animation on a detached node is harmless). */
+let flash: Animation | null = null;
 
-/** Scrolls the stream to an entry's anchor and flashes the landed-on message. */
+/**
+ * Landing feedback: the message takes the kit's `accent` fill (the neutral of a selected row),
+ * holds it for one effects-slow beat and fades out on the next. Web Animations, not a class:
+ * the anchor wrapper's className belongs to React, and a stream re-render mid-flash would
+ * strip a class. No colour but the theme's own neutral.
+ */
+function washLanded(anchor: HTMLElement): void {
+  if (typeof anchor.animate !== "function") return;
+  flash?.cancel();
+  const accent = getComputedStyle(anchor).getPropertyValue("--accent").trim();
+  const beat = tokenMs("--duration-spring-effects-slow");
+  if (accent === "" || beat === 0) return;
+  flash = anchor.animate(
+    [
+      { backgroundColor: accent, borderRadius: "var(--radius-lg)" },
+      { backgroundColor: accent, borderRadius: "var(--radius-lg)", offset: 0.5 },
+      { backgroundColor: "transparent", borderRadius: "var(--radius-lg)" },
+    ],
+    { duration: beat * 2, easing: "ease-out" },
+  );
+}
+
+/** Scrolls the stream to an entry's anchor and washes the landed-on message. */
 function jumpToAnchor(container: HTMLElement | null, id: number): void {
   const anchor = container?.querySelector<HTMLElement>(`[data-outline-anchor="${id}"]`);
   if (!container || !anchor) return;
   // Instant jump (the glide is for returning to the live bottom, not for navigation);
   // the resulting scroll event lets stream-follow exit/resume by its own rules.
   container.scrollTo({ top: Math.max(0, anchor.offsetTop - 8) });
-  // Landing feedback: a brief background wash on the message. Applied via classList — the
-  // anchor wrapper renders without className, so React re-renders during streaming won't
-  // strip the class mid-animation.
-  window.clearTimeout(flashTimer);
-  flashedAnchor?.classList.remove("outline-flash");
-  flashedAnchor = anchor;
-  anchor.classList.remove("outline-flash");
-  void anchor.offsetWidth; // restart the animation when re-jumping to the same entry
-  anchor.classList.add("outline-flash");
-  flashTimer = window.setTimeout(() => anchor.classList.remove("outline-flash"), FLASH_MS);
+  washLanded(anchor);
 }
 
 /**
@@ -240,9 +249,6 @@ export function ConversationOutline({
   fit: OutlineRailFit;
 }) {
   const [activeId, setActiveId] = useState<number | null>(null);
-  /** Hovered/focused tick: which entry to preview, and the tick's center Y within the overlay (the card anchors there). */
-  const [hover, setHover] = useState<{ id: number; top: number } | null>(null);
-  const navRef = useRef<HTMLElement>(null);
 
   // Scrollspy: recomputed on scroll (rAF-throttled) and on every version bump — streaming
   // growth moves anchors without firing a scroll event. Listener re-attachment per bump is
@@ -274,12 +280,6 @@ export function ConversationOutline({
   // whose tail window happens to hold few entries still deserves its index.
   if (!fit.shown || !outlineVisible(turnOffset, entries.length)) return null;
 
-  /** Tick center Y relative to the rail overlay (the preview card anchors to it, clamped in render). */
-  const tickTop = (e: MouseEvent<HTMLElement> | FocusEvent<HTMLElement>) => {
-    const rect = e.currentTarget.getBoundingClientRect();
-    return rect.top + rect.height / 2 - (navRef.current?.getBoundingClientRect().top ?? 0);
-  };
-
   // The rail renders a sliding window around the reading position, not every turn: an
   // unbounded stack would outgrow the rail (and creep over the toolbar and composer) no
   // matter how hard the pitch compresses. The half-width adapts to the measured rail
@@ -297,17 +297,12 @@ export function ConversationOutline({
   // Pitch compresses toward MIN as the window outgrows the rail; railWindowHalf already
   // sized the window so the stack (plus edge dots) fits fit.height at minimum pitch.
   const pitch = railTickPitch(fit.height, visible.length);
-  // Looked up in the windowed slice: a tick the window slid away from mid-hover unmounts
-  // without a mouseleave, and its card must not linger.
-  const hovered = hover === null ? null : (visible.find((en) => en.anchorId === hover.id) ?? null);
-  const cardAnswer = hovered === null ? "" : answerPreview(hovered, entries, running, 160);
 
   return (
     // Hit-transparent overlay (pointer events only on the tick buttons): the wheel keeps
     // scrolling the stream everywhere in the gutter. On the `raised` layer with the
     // back-to-bottom control, below the menus.
     <nav
-      ref={navRef}
       aria-label={S.chat.outlineTitle}
       className="pointer-events-none absolute inset-y-0 left-0 z-raised flex flex-col items-start justify-center"
     >
@@ -320,72 +315,78 @@ export function ConversationOutline({
         {(start > 0 || turnOffset > 0) && <RailOverflowMark edge="above" />}
         {visible.map((entry, i) => {
           const active = entry.anchorId === activeId;
+          const answer = answerPreview(entry, entries, running, 160);
           return (
-            <button
-              key={entry.anchorId}
-              type="button"
-              data-outline-tick={entry.anchorId}
-              aria-current={active || undefined}
-              // Global turn number (turnOffset + start + i): neither the sliding window
-              // nor a partially-loaded history changes how a turn is numbered.
-              aria-label={S.chat.outlineTickLabel(
-                globalTurnNumber(turnOffset, start + i),
-                entry.question || S.chat.outlineNoText,
-              )}
-              style={{ height: pitch }}
-              onMouseEnter={(e) => setHover({ id: entry.anchorId, top: tickTop(e) })}
-              onMouseLeave={() => setHover(null)}
-              onFocus={(e) => setHover({ id: entry.anchorId, top: tickTop(e) })}
-              onBlur={() => setHover(null)}
-              onClick={() => {
-                jumpToAnchor(scrollRef.current, entry.anchorId);
-                setActiveId(entry.anchorId);
-              }}
-              className="group/tick pointer-events-auto flex w-10 items-center pl-2.5"
-            >
-              {/* The visible tick: a short bar, longer and darker at the reading position
-                  (the button is the real hit target — pitch-tall and wider than the bar). Only
-                  the colour eases; the length snaps, since tweening a width is layout motion. */}
-              <span
-                className={`h-[2px] rounded-full transition-colors duration-150 ${
-                  active
-                    ? "w-5 bg-foreground"
-                    : "w-3.5 bg-border group-hover/tick:bg-muted-foreground"
-                }`}
-              />
-            </button>
+            // One kit HoverCard per tick (a tick the window slides away from unmounts with
+            // its card). The card is a preview only: hidden from assistive tech, since the
+            // tick's own name already says the turn.
+            <HoverCard key={entry.anchorId}>
+              <HoverCardTrigger
+                delay={CARD_DELAY_MS}
+                closeDelay={0}
+                onClick={() => {
+                  jumpToAnchor(scrollRef.current, entry.anchorId);
+                  setActiveId(entry.anchorId);
+                }}
+                render={
+                  // kit-native: a rail tick is a hit target around a 2px bar, not a kit Button
+                  <button
+                    type="button"
+                    data-outline-tick={entry.anchorId}
+                    aria-current={active || undefined}
+                    // Global turn number (turnOffset + start + i): neither the sliding window
+                    // nor a partially-loaded history changes how a turn is numbered.
+                    aria-label={S.chat.outlineTickLabel(
+                      globalTurnNumber(turnOffset, start + i),
+                      entry.question || S.chat.outlineNoText,
+                    )}
+                    style={{ height: pitch }}
+                    className="group/tick pointer-events-auto flex w-10 items-center pl-2.5"
+                  />
+                }
+              >
+                {/* The visible tick: a short bar, longer and darker at the reading position
+                    (the button is the real hit target — pitch-tall and wider than the bar).
+                    Only the colour eases; the length snaps, since tweening a width is layout
+                    motion. */}
+                <span
+                  className={`h-[2px] rounded-full transition-colors duration-150 ${
+                    active
+                      ? "w-5 bg-foreground"
+                      : "w-3.5 bg-border group-hover/tick:bg-muted-foreground"
+                  }`}
+                />
+              </HoverCardTrigger>
+              <HoverCardContent
+                side="right"
+                align="center"
+                data-outline-card
+                aria-hidden
+                className="w-80"
+              >
+                <p
+                  className={`truncate text-sm ${
+                    entry.question === "" ? "italic text-muted-foreground" : "font-medium"
+                  }`}
+                >
+                  {entry.question || S.chat.outlineNoText}
+                </p>
+                {answer !== "" && (
+                  <p className="mt-1 line-clamp-3 text-sm leading-snug text-muted-foreground">
+                    {/* An empty answer here is the reply still being written: the live dot
+                        says so. */}
+                    {entry.answer === "" && (
+                      <StatusDot status="running" className="mr-1.5 align-middle" />
+                    )}
+                    {answer}
+                  </p>
+                )}
+              </HoverCardContent>
+            </HoverCard>
           );
         })}
         {end < entries.length && <RailOverflowMark edge="below" />}
       </div>
-      {/* Preview card for the hovered/focused tick only — never mounted at rest. Purely a
-          tooltip: hit-transparent (moving the mouse toward it can't trap hover) and hidden
-          from assistive tech (the tick's aria-label already names the turn). */}
-      {hovered && (
-        <div
-          data-outline-card
-          aria-hidden
-          className="pointer-events-none absolute left-10 w-80 -translate-y-1/2 rounded-lg bg-popover px-4 py-3 text-popover-foreground shadow-lg ring-1 ring-foreground/10"
-          style={{ top: Math.min(Math.max(hover!.top, 56), Math.max(56, fit.height - 56)) }}
-        >
-          <p
-            className={`truncate text-sm ${
-              hovered.question === "" ? "italic text-muted-foreground" : "font-medium"
-            }`}
-          >
-            {hovered.question || S.chat.outlineNoText}
-          </p>
-          {cardAnswer !== "" && (
-            <p className="mt-1 line-clamp-3 text-sm leading-snug text-muted-foreground">
-              {/* An empty answer here is the reply still being written: the live dot says so. */}
-              {hovered.answer === "" && (
-                <StatusDot status="running" className="mr-1.5 align-middle" />
-              )}
-              {cardAnswer}
-            </p>
-          )}
-        </div>
-      )}
     </nav>
   );
 }

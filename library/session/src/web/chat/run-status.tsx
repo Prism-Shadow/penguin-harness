@@ -1,31 +1,45 @@
 /**
- * The conversation's run indicator in the chat toolbar, beside the title: a turning hourglass
- * while a turn runs, with the word for it from `sm` up (below that only the glyph remains, so the
- * title keeps its room), and nothing at all otherwise. The conversation on screen is by
+ * The conversation's run indicator in the chat toolbar, beside the title, with the word for it
+ * from `sm` up (below that only the mark remains, so the title keeps its room), and nothing at
+ * all otherwise. Running is quiet: the kit's spinner in the muted ink. Only when the run waits
+ * for the person (a tool call asks for approval) does colour arrive: the hourglass in the
+ * warning ink, named "Waiting for you" (DESIGN.md Principle 1). The conversation on screen is by
  * definition read, so the unread state is the sidebar's affordance for the rows not on screen,
  * and a compaction is told by the stream's own banner rather than repeated here.
  *
- * It carries the `ui-run` hook: the indicator names its state (`data-state="running"`, the one
- * state it is drawn in) and its parts, the `mark` and the `label`, so a theme may set the running
- * state apart its own way. The glyph keeps its own turning in every theme, and the label is the
- * glyph's own accessible name in words, so a theme never makes either the only carrier.
+ * It carries the `ui-run` hook: the indicator names its state (`data-state="running"` or
+ * `"waiting"`) and its parts, the `mark` and the `label`, so a theme may set the state apart its
+ * own way. The label is the mark's own accessible name in words, so a theme never makes the
+ * mark the only carrier.
  */
 import { HourglassIcon } from "lucide-react";
-import { sessionActivityLabel } from "@prismshadow/penguin-web/internal";
+import { Spinner } from "@prismshadow/penguin-kit";
+import { S, sessionActivityLabel } from "@prismshadow/penguin-web/internal";
 import type { SessionActivity } from "@prismshadow/penguin-web/internal";
 
-export function RunStatus({ activity }: { activity: SessionActivity }) {
+export function RunStatus({
+  activity,
+  waiting = false,
+}: {
+  activity: SessionActivity;
+  /** A tool call of this run waits for the person's approval. */
+  waiting?: boolean;
+}) {
   if (activity !== "running") return null;
-  const label = sessionActivityLabel(activity);
+  const label = waiting ? S.chat.runWaiting : sessionActivityLabel(activity);
   return (
     <span
-      data-state="running"
+      data-state={waiting ? "waiting" : "running"}
       className="ui-run flex shrink-0 items-center gap-1.5 text-xs text-muted-foreground"
     >
       <span data-slot="mark" className="flex shrink-0">
-        <span role="status" aria-label={label} className="flex text-warning">
-          <HourglassIcon aria-hidden className="size-3.5" />
-        </span>
+        {waiting ? (
+          <span role="status" aria-label={label} className="flex text-warning">
+            <HourglassIcon aria-hidden className="size-3.5" />
+          </span>
+        ) : (
+          <Spinner aria-label={label} className="size-3.5" />
+        )}
       </span>
       <span data-slot="label" className="hidden @xl/session-toolbar:inline">
         {label}
