@@ -4633,11 +4633,9 @@ export const zh = {
       custom: "自定义",
       advancedActive: "高级设置生效中",
       advancedHint: "本会话另有屏蔽路径或只读的临时目录，来自沙盒卡片；选择预设会保留它们。",
-      blocks: "封住",
-      allows: "放开",
-      nothing: "无",
-      enforceable: "本机可以实施。",
-      needsNoBackend: "不需要沙盒后端。",
+      /** A preset row's one line: what it stops (or, unenforceable here, why). */
+      blocksLine: (effects: string[]): string => `封住：${effects.join("、")}`,
+      blocksNothing: "什么都不封",
       effects: {
         "write-outside-workspace": "写工作区之外",
         "write-anywhere": "写任何文件",

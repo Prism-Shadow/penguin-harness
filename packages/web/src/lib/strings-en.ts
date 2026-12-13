@@ -4454,12 +4454,9 @@ Example: Optimize the current app's interface so complete beginners with no tech
       advancedActive: "Advanced settings in effect",
       advancedHint:
         "This Session also has masked paths or a read-only temp directory, set from the Sandbox card; picking a preset keeps them.",
-      /** A preset's hover text: what it blocks, what it allows, and whether this machine can enforce it. */
-      blocks: "Blocks",
-      allows: "Allows",
-      nothing: "nothing",
-      enforceable: "This machine can enforce it.",
-      needsNoBackend: "Needs no sandbox backend.",
+      /** A preset row's one line: what it stops (or, unenforceable here, why). */
+      blocksLine: (effects: string[]): string => `Blocks ${effects.join(", ")}`,
+      blocksNothing: "Blocks nothing",
       effects: {
         "write-outside-workspace": "writing outside the workspace",
         "write-anywhere": "writing any file",
@@ -4478,10 +4475,10 @@ Example: Optimize the current app's interface so complete beginners with no tech
       } as Record<string, string>,
     },
     approvalModeNames: {
-      "allow-all": "Approve everything",
-      "deny-all": "Deny everything",
-      "read-only": "Approve read-only",
-      "always-ask": "Ask every time",
+      "allow-all": "Allow all",
+      "deny-all": "Deny all",
+      "read-only": "Allow reads",
+      "always-ask": "Always ask",
     } as Record<string, string>,
     approvalModes: {
       "allow-all": "Approve everything (allow-all)",
