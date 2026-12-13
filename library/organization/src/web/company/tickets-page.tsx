@@ -283,10 +283,11 @@ export function TicketsPage() {
             </ItemDescription>
           )}
         </ItemContent>
-        <ItemFooter className="flex-wrap justify-start gap-1.5">
+        {/* min-w-0: a long owner name is cut inside the card, not carried across the next columns. */}
+        <ItemFooter className="min-w-0 flex-wrap justify-start gap-1.5">
           <PriorityBadge priority={t.priority} />
           {t.due !== undefined && (
-            <Badge variant={overdue ? "destructive" : "outline"} className="font-mono tabular-nums">
+            <Badge variant={overdue ? "destructive" : "outline"} className="tabular-nums">
               <ClockIcon aria-hidden />
               {t.due}
               {overdue && <span className="sr-only">{S.company.tickets.overdue}</span>}
@@ -304,7 +305,7 @@ export function TicketsPage() {
               {S.company.tickets.invalid}
             </Badge>
           )}
-          <span className="ms-auto flex min-w-0 text-xs text-muted-foreground">
+          <span className="ms-auto flex min-w-0 max-w-full overflow-hidden text-xs text-muted-foreground">
             <PrincipalChip principal={t.owner} names={names} size={16} />
           </span>
         </ItemFooter>
@@ -328,10 +329,11 @@ export function TicketsPage() {
             // kit-native: the whole item is the ticket's one button (open on click, lift on drag)
             render={<button type="button" />}
             data-ticket-card={t.ticketId}
+            // The card's own tooltip carries the whole title: the clamped title shows no second one.
+            data-tooltip-owned=""
             {...drag.cardProps(t)}
             className={cn(
               "bg-card text-start select-none [-webkit-touch-callout:none]",
-              t.invalid !== undefined && "border-destructive/50",
               lifted?.ticket.ticketId === t.ticketId && "opacity-40",
             )}
           >
