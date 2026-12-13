@@ -266,23 +266,9 @@ function mapSingleEntry(entry: TranscriptEntry, t: Messages, copy: TuiCopy): Tra
         text: t.goalFinished(entry.outcome, entry.rounds, humanizeTokens(entry.used)),
         tone: entry.outcome === "complete" ? "success" : "warning",
       };
-    case "task_stats": {
-      const u = entry.usage;
-      return {
-        id: `t-${entry.id}`,
-        kind: "notice",
-        text: t.taskStats({
-          context: humanizeTokens(u.context),
-          contextDelta: signedDelta(humanizeTokens(u.contextDelta)),
-          ...(u.contextPercent !== undefined ? { contextPercent: u.contextPercent } : {}),
-          tokens: humanizeTokens(u.tokens),
-          tokensDelta: signedDelta(humanizeTokens(u.tokensDelta)),
-          elapsed: humanizeDuration(u.elapsedMs),
-          elapsedDelta: signedDelta(humanizeDuration(u.elapsedDeltaMs)),
-        }),
-        tone: "muted",
-      };
-    }
+    case "task_stats":
+      // Footer already displays live context, tokens, and elapsed usage.
+      return null;
     case "notice":
       return {
         id: `t-${entry.id}`,

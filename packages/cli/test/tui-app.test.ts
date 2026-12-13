@@ -717,13 +717,21 @@ describe("runTui: resume, Web-launched turns, Esc abort vs exit detach, and comp
     const tui = launchTui({ resume: SESSION_ID });
     await vi.waitFor(() => expect(tui.term.plainOutput()).toContain(t.chatRunOmitted(7)));
     server.emitServerEvent(SESSION_ID, { type: "resync_required" });
-    server.finishRun(SESSION_ID, []);
+    await vi.waitFor(() => expect(tui.term.plainOutput()).toContain("[stream]"));
 
-    await vi.waitFor(() => expect(tui.term.plainOutput()).toContain("[stats]"));
+    const beforeFinish = tui.term.mark();
+    server.finishRun(SESSION_ID, []);
+    await vi.waitFor(() => expect(tui.term.writes.length).toBeGreaterThan(beforeFinish));
+
+    // Confirm the run returned to idle so endTask() has settled and rendered before asserting no [stats].
+    tui.term.pasteAndSubmit("/compact");
+    await vi.waitFor(() => expect(tui.term.plainOutput()).toContain(t.compactNothing()));
+
     const out = tui.term.plainOutput();
     expect(out).toContain(t.abortLabel({ errorCode: "user_abort" }));
     expect(out).toContain("agent-abc");
     expect(out).toContain("[stream]");
+    expect(out).not.toContain("[stats]");
     expect(out).not.toContain("harness internal prompt");
 
     tui.term.pasteAndSubmit("/exit");
