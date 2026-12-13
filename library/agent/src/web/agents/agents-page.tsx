@@ -767,7 +767,7 @@ export function AgentsPage() {
           dimmed={!reachable}
           size="xs"
         >
-          <ItemContent className="min-w-0 flex-row flex-wrap items-center gap-x-3 gap-y-0.5 ps-12">
+          <ItemContent className="min-w-0 flex-row flex-wrap items-center gap-x-3 gap-y-1 ps-12">
             <ItemTitle className="gap-2 font-normal">
               <AgentNameLink
                 agentId={a.agentId}
@@ -847,7 +847,7 @@ export function AgentsPage() {
           ))}
           {/* The facts a person scans the list for, each in words. A MetaLine never wraps, so
               the last-modified fact is a line of its own that drops below on a phone. */}
-          <div className="flex min-w-0 flex-wrap gap-x-3 gap-y-0.5">
+          <div className="flex min-w-0 flex-wrap gap-x-3 gap-y-1">
             <MetaLine className="text-xs">
               <MetaLineItem className="font-mono">{a.agentId}</MetaLineItem>
               {!system && <MetaLineItem>{S.agent.sessionCount(a.sessionCount)}</MetaLineItem>}
