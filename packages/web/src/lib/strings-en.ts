@@ -6117,7 +6117,6 @@ Example: Optimize the current app's interface so complete beginners with no tech
     },
     overview: {
       title: "Overview",
-      info: "The organization on one page: employees, the board, today's calendar and this period's budget, plus what needs your decision. A corner button on each block opens its page.",
       employees: "Employees",
       onDesk: "On desk",
       running: "Running",
@@ -6195,7 +6194,6 @@ Example: Optimize the current app's interface so complete beginners with no tech
     } as Record<string, string>,
     chart: {
       title: "Org Chart",
-      info: "The employee tree is the reporting line: the CEO at the root, every node an employee Agent. The menu in a node's top-right corner opens its desk session and holds the personnel actions, each of which rewrites the chart file. The canvas zooms with the wheel and pans by dragging; click the percentage to fit the whole chart in the window again.",
       empty: "The chart is empty",
       nodeMenu: "Employee actions",
       hire: "Hire a subordinate",
@@ -6296,7 +6294,6 @@ Example: Optimize the current app's interface so complete beginners with no tech
     },
     calendar: {
       title: "Calendar",
-      info: "Every employee's calendar events in a month / week / day view. Each event belongs to one employee and sends its prompt to that employee's desk session when due; colours tell employees apart, and past instances show what the trigger did. Calendar events drive employees' desk sessions to check the board and push tickets on time; use New event, top right, to schedule one for an employee.",
       month: "Month",
       week: "Week",
       day: "Day",
@@ -6379,7 +6376,6 @@ Example: Optimize the current app's interface so complete beginners with no tech
     },
     tickets: {
       title: "Tickets",
-      info: "Five columns are a ticket's life: proposed → in progress → review → done / rejected. Click a card to open its detail in place, and drag it to another column to move it (on a touch screen, press and hold the card first); a blocked ticket stays in its column with a badge. A ticket is the organization's unit of work: use New ticket, top right, to create one and name an owner, and the owner's desk session starts a ticket session for it.",
       columns: {
         proposed: "Proposed",
         in_progress: "In progress",
@@ -6481,8 +6477,9 @@ Example: Optimize the current app's interface so complete beginners with no tech
       loadFailed: (error: string): string => `Could not load the board: ${error}`,
     },
     finance: {
+      /** The page title's "?": the one fact the page does not show. */
+      info: "Each budget covers the employee and everyone under them, per calendar month.",
       title: "Finance",
-      info: "Budgets are set per employee and count the employee plus every subordinate; a period is a calendar month in the organization's timezone. Reaching 80% warns, reaching 100% pauses that employee's automatic triggers.",
       period: "Period",
       thisPeriod: "This period",
       prevPeriod: "Previous period",
@@ -6604,9 +6601,9 @@ Example: Optimize the current app's interface so complete beginners with no tech
       notMemberNotice: "You are not in this channel yet. Join it to post.",
       channelLoadFailed: "Could not load the channel",
       allHandsInfo:
-        "The all-hands channel is created with the organization: everyone in the organization is here — every employee, every Project member, and you, reading along — nobody can leave it and it cannot be archived. System notices — budget alerts and the like — are posted here.",
+        "Everyone in the organization is in it; it can’t be left or archived.",
       channelInfo:
-        "An invitation-only channel: an employee joins only when a member invites it, and an @ delivers within the channel's membership. People may join any channel themselves, and can read every channel.",
+        "Invitation-only: an employee joins when a member invites it. People can join and read any channel.",
       allHandsNoArchive: "The all-hands channel cannot be archived",
       createTitle: "New channel",
       creating: "Creating…",
@@ -6638,8 +6635,6 @@ Example: Optimize the current app's interface so complete beginners with no tech
       hop: (n: number): string => `Relay · hop ${n}`,
       hopInfo:
         "Sent automatically by an employee's work run, N relays down an @-chain: a message from a person or the calendar is hop 0, an employee's reply from the run it triggered is hop 1 (unmarked), the reply of the next employee it @-mentioned is hop 2 … At the organization's chain limit (3 by default) an @ is recorded but triggers nobody, so two employees cannot @ each other all night.",
-      hopSummary:
-        'A mentioned employee may @ somebody else in its reply, which is an @-chain: from hop 2 a message is marked "Relay · hop N", and at the organization\'s chain limit (3 by default) an @ is recorded but triggers nobody.',
       today: "Today",
       yesterday: "Yesterday",
       noEarlier: "No earlier messages",

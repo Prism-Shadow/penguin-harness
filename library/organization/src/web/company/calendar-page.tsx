@@ -808,7 +808,7 @@ export function CalendarPage() {
   ];
 
   return (
-    <OrgPage title={S.nav.org.calendar} info={S.company.calendar.info} actions={actions} wide>
+    <OrgPage title={S.nav.org.calendar} actions={actions} wide>
       {/* The period's toolbar: previous / today / next as one control, the period, the filter. */}
       <div className="mb-4 flex flex-wrap items-center gap-3">
         <ButtonGroup>

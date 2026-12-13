@@ -427,7 +427,7 @@ export function OrgChartPage() {
 
   if (error !== null && chart === null) {
     return (
-      <OrgPage title={S.nav.org.chart} info={S.company.chart.info}>
+      <OrgPage title={S.nav.org.chart}>
         <Empty>
           <EmptyHeader>
             <EmptyTitle>{error.first}</EmptyTitle>
@@ -443,7 +443,7 @@ export function OrgChartPage() {
   }
   if (chart === null || layout === null) {
     return (
-      <OrgPage title={S.nav.org.chart} info={S.company.chart.info}>
+      <OrgPage title={S.nav.org.chart}>
         <OrgPageSkeleton />
       </OrgPage>
     );
@@ -549,7 +549,6 @@ export function OrgChartPage() {
   return (
     <OrgPage
       title={S.nav.org.chart}
-      info={S.company.chart.info}
       wide
       {...(layout.nodes.length > 0 ? { actions: zoomControl } : {})}
     >

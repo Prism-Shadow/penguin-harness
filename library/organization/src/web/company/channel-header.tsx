@@ -421,14 +421,9 @@ export function ChannelHeader({
               carries the whole name in its tooltip (the server caps a name at 100 characters). */}
           <div className="flex min-w-0 items-center gap-1.5">
             <ChatHeaderTitle aria-level={1}>{label}</ChatHeaderTitle>
-            {/* Two paragraphs, not one string per channel kind: what a hop is has to be
-                readable here as well as from a relay chip's hint, and only the first half
-                differs between the all-hands channel and an invited one. */}
+            {/* The one fact the header lacks: who is in the channel and whether it can be left. */}
             <InfoPopover subject={label}>
-              <span className="block">
-                {allHands ? S.company.channels.allHandsInfo : S.company.channels.channelInfo}
-              </span>
-              <span className="mt-1.5 block">{S.company.channels.hopSummary}</span>
+              {allHands ? S.company.channels.allHandsInfo : S.company.channels.channelInfo}
             </InfoPopover>
           </div>
           {purpose !== null && <ChatHeaderDescription>{purpose}</ChatHeaderDescription>}

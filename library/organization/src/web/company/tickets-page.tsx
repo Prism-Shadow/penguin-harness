@@ -350,7 +350,6 @@ export function TicketsPage() {
   return (
     <OrgPage
       title={S.nav.org.tickets}
-      info={S.company.tickets.info}
       wide
       actions={
         <>

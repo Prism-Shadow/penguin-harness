@@ -6374,7 +6374,6 @@ export const zh = {
     },
     overview: {
       title: "概览",
-      info: "组织的全局一页：员工、看板、今日日程与本周期预算，以及需要你拍板的事。每块角上有一个按钮，点它进对应页面。",
       employees: "员工",
       onDesk: "在岗",
       running: "运行中",
@@ -6448,7 +6447,6 @@ export const zh = {
     } as Record<string, string>,
     chart: {
       title: "组织图",
-      info: "员工树即汇报线：CEO 为根，每个节点是一位员工 Agent。节点右上角的菜单里是「打开工位会话」和人事操作，每一项人事操作都会改写组织图文件。画布可滚轮缩放、拖拽平移；点右上角的百分比回到适应窗口。",
       empty: "组织图为空",
       nodeMenu: "员工操作",
       hire: "招募下属",
@@ -6546,7 +6544,6 @@ export const zh = {
     },
     calendar: {
       title: "日历",
-      info: "全员日程项的月 / 周 / 日视图。每条日程属于一位员工，到点即向它的工位会话发送提示词；颜色按员工区分，已过去的实例标出触发结果。日程驱动员工的工位会话按时巡检看板、推进工单，点右上角「新建日程」为某位员工安排一条。",
       month: "月",
       week: "周",
       day: "日",
@@ -6612,7 +6609,6 @@ export const zh = {
     },
     tickets: {
       title: "工单",
-      info: "五列看板即工单的生命周期：提议 → 进行中 → 审核中 → 已完成 / 已拒绝。点卡片在原地弹出详情窗口，把卡片拖到另一列即可移列（触屏上先长按卡片再拖）；被阻塞的工单留在原列并带角标。工单是组织的工作单位：点右上角「新建工单」建一张并指定负责人，它的工位会话会为这张工单发起工单会话。",
       columns: {
         proposed: "提议",
         in_progress: "进行中",
@@ -6715,8 +6711,9 @@ export const zh = {
       loadFailed: (error: string): string => `看板加载失败：${error}`,
     },
     finance: {
+      /** The page title's "?": the one fact the page does not show. */
+      info: "每份预算涵盖该员工及其全部下属，按自然月计算。",
       title: "财务",
-      info: "预算按员工设置，口径是本人加全部下属的累计支出；周期为自然月（组织时区）。达到 80% 告警，达到 100% 暂停该员工的自动触发。",
       period: "周期",
       thisPeriod: "本周期",
       prevPeriod: "上周期",
@@ -6841,9 +6838,9 @@ export const zh = {
       channelLoadFailed: "频道加载失败",
       /** The "?" beside the channel name, in its two kinds. */
       allHandsInfo:
-        "全员频道随组织一起创建：组织里的每个人都在这里——每位员工、每位 Project 成员，你也在这里看——谁也不能退出，也不能归档；预算告警等系统通知都发在这里。",
+        "组织里的每个人都在这里，不能退出，也不能归档。",
       channelInfo:
-        "受邀频道：员工只能由成员邀请进来，@ 也只在频道成员之间送达；人可以自行加入，并且可以阅读任何频道。",
+        "受邀频道：员工由成员邀请加入；人可以自行加入并阅读任何频道。",
       /** Why the all-hands channel's menu has no archive row; what that channel IS stays in the "?" above. */
       allHandsNoArchive: "全员频道不可归档",
       /** The new-channel dialog. */
@@ -6879,8 +6876,6 @@ export const zh = {
       /** The chip's tooltip, and the one line about hops the channel header's "?" carries. */
       hopInfo:
         "这条消息由员工的工作轮自动发出，是一条 @ 连锁的第 N 跳：人或日程发起的消息是第 0 跳，员工被 @ 后在工作轮里的回复是第 1 跳（不标），再被 @ 的员工回复是第 2 跳……到达组织设置的连锁上限（缺省 3）后 @ 只记录、不再触发任何人，避免两个员工互相 @ 到天亮。",
-      hopSummary:
-        "被 @ 的员工在回复里再 @ 别人，就是一条 @ 连锁：从第 2 跳起消息会标出「自动接力 · 第 N 跳」，到达组织的连锁上限（缺省 3）后 @ 只记录、不再触发任何人。",
       /** Day separators, paging and the read cursor in the stream. */
       today: "今天",
       yesterday: "昨天",

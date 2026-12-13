@@ -339,11 +339,9 @@ export function OverviewPage() {
     }
   };
 
-  const info = S.company.overview.info;
-
   if (detail === null || chart === null) {
     return (
-      <OrgPage title={org?.name ?? S.nav.org.overview} info={info}>
+      <OrgPage title={org?.name ?? S.nav.org.overview}>
         {error !== null ? (
           <Empty>
             <EmptyHeader>
@@ -452,7 +450,6 @@ export function OverviewPage() {
         <PageHeaderContent>
           <PageHeaderTitle className="gap-2">
             {detail.name}
-            <InfoPopover subject={S.nav.org.overview}>{info}</InfoPopover>
             <OrgStatusPill org={detail} />
           </PageHeaderTitle>
           {/* The MetaLine is a block of its own, so it sits under the title directly: inside
