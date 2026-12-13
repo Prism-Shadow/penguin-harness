@@ -88,13 +88,20 @@ import {
   TabsTrigger,
   Textarea,
   cn,
+  Empty,
+  EmptyContent,
+  EmptyDescription,
+  EmptyHeader,
+  EmptyMedia,
+  EmptyTitle,
   InfoPopover,
 } from "@prismshadow/penguin-kit";
-import { ArrowLeftIcon, Trash2Icon } from "lucide-react";
+import { ArrowLeftIcon, BotOffIcon, Trash2Icon } from "lucide-react";
 import { toastSuccess, useFormDraft } from "@prismshadow/penguin-ui";
 
 import * as api from "@prismshadow/penguin-web/internal";
 import {
+  ApiError,
   S,
   useDocumentTitle,
   scopeKey,
@@ -277,6 +284,8 @@ export function AgentSettingsPage() {
   // Only the initial config load failure renders inline (the page can't show without it); saves/imports report via toast.
   const [errorRead, setErrorRead] = useState<Scoped<ReactNode> | null>(null);
   const error = scopedValue(errorRead, pageScope);
+  /** The failed read was a 404: the Agent does not exist here (or was deleted while open). */
+  const [missing, setMissing] = useState(false);
 
   const load = useCallback(
     (opts?: { keepStale?: boolean }) => {
@@ -292,11 +301,12 @@ export function AgentSettingsPage() {
       api
         .getAgentConfig(projectId, agentId, machineId)
         .then((res) => setDataRead(scoped(scope, res)))
-        .catch((e: unknown) =>
+        .catch((e: unknown) => {
+          setMissing(e instanceof ApiError && e.status === 404);
           setErrorRead(
             scoped(scope, failureNode(e, { what: "an Agent's settings could not be loaded" })),
-          ),
-        );
+          );
+        });
     },
     [projectId, agentId, machineId, reachable],
   );
@@ -410,7 +420,26 @@ export function AgentSettingsPage() {
     );
   }
   if (error && !data) {
-    return <p className="p-6 text-sm text-destructive">{error}</p>;
+    // The page cannot show without the Agent: say so in the page's frame, with the way back.
+    return (
+      <PageColumn width="sm">
+        <Empty>
+          <EmptyHeader>
+            <EmptyMedia variant="icon">
+              <BotOffIcon aria-hidden />
+            </EmptyMedia>
+            <EmptyTitle>{missing ? S.agent.notFoundTitle : S.agent.openFailedTitle}</EmptyTitle>
+            <EmptyDescription className="text-foreground">{error}</EmptyDescription>
+          </EmptyHeader>
+          <EmptyContent>
+            <Button variant="outline" onClick={() => navigate("/agents")}>
+              <ArrowLeftIcon aria-hidden />
+              {S.agent.backToList}
+            </Button>
+          </EmptyContent>
+        </Empty>
+      </PageColumn>
+    );
   }
   if (!data) {
     // The page's own frame around the wait, so the header and the tabs land where it stood.
@@ -545,13 +574,14 @@ function SaveRow({
   onReset: () => void;
 }) {
   return (
-    <div className="flex flex-wrap items-center gap-2">
+    // Reset, then the primary Save at the trailing edge: the order every form in the app uses.
+    <div className="flex flex-wrap items-center justify-end gap-2">
+      <Button variant="outline" disabled={!dirty || busy} onClick={onReset}>
+        {S.common.reset}
+      </Button>
       <Button disabled={!dirty || !valid || busy} onClick={onSave}>
         {busy && <Spinner />}
         {S.common.save}
-      </Button>
-      <Button variant="outline" disabled={!dirty || busy} onClick={onReset}>
-        {S.common.reset}
       </Button>
     </div>
   );
