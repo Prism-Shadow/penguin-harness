@@ -10,8 +10,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { Field, FieldLabel } from "../src/components/field"
 import { Fold, FoldContent, FoldTrigger } from "../src/components/fold"
 import { InfoPopover } from "../src/components/info-popover"
+import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from "../src/components/popover"
 import { KitProvider } from "../src/components/kit-provider"
-import { Sidebar, SidebarProvider, SidebarResizeHandle } from "../src/components/sidebar"
+import { Sidebar, SidebarProvider, SidebarResizeHandle, SidebarTrigger } from "../src/components/sidebar"
 import { TitleBar, TitleBarControl, TitleBarControls } from "../src/components/title-bar"
 import {
   INFO_POPOVER_CLOSED,
@@ -228,6 +229,46 @@ describe("in the DOM", () => {
     expect(trigger().getAttribute("aria-expanded")).toBe("false")
   })
 
+  it("names its panel, a dialog, after the \"?\" (p4-r1-a11y-012)", () => {
+    act(() => root.render(<InfoPopover subject="Vault">Where secrets live.</InfoPopover>))
+    act(() => trigger().click())
+    expect(panel()?.getAttribute("aria-label")).toBe(trigger().getAttribute("aria-label"))
+  })
+
+  it("a PopoverContent with no title and no label takes its trigger's name (p4-r1-a11y-012)", () => {
+    act(() =>
+      root.render(
+        <Popover>
+          <PopoverTrigger aria-label="Session info">i</PopoverTrigger>
+          <PopoverContent>Details</PopoverContent>
+        </Popover>
+      )
+    )
+    const button = document.querySelector<HTMLButtonElement>('[data-slot="popover-trigger"]')!
+    act(() => button.click())
+    const popup = document.querySelector('[data-slot="popover-content"]')!
+    const by = popup.getAttribute("aria-labelledby")
+    expect(by).toBeTruthy()
+    expect(document.getElementById(by!)?.getAttribute("aria-label")).toBe("Session info")
+  })
+
+  it("a PopoverTitle still names its popup", () => {
+    act(() =>
+      root.render(
+        <Popover>
+          <PopoverTrigger aria-label="Open">i</PopoverTrigger>
+          <PopoverContent>
+            <PopoverTitle>Skills</PopoverTitle>
+          </PopoverContent>
+        </Popover>
+      )
+    )
+    act(() => document.querySelector<HTMLButtonElement>('[data-slot="popover-trigger"]')!.click())
+    const popup = document.querySelector('[data-slot="popover-content"]')!
+    const title = document.querySelector('[data-slot="popover-title"]')!
+    expect(popup.getAttribute("aria-labelledby")).toBe(title.id)
+  })
+
   it("a touch does not hover it open", () => {
     vi.useFakeTimers()
     act(() => root.render(<InfoPopover>Explained.</InfoPopover>))
@@ -259,6 +300,36 @@ describe("in the DOM", () => {
     expect(committed).toHaveBeenCalledWith(256)
     expect(wrapperWidth()).toBe("256px")
     expect(handle.getAttribute("aria-valuenow")).toBe("256")
+  })
+
+  it("SidebarTrigger says what it opens: a dialog sheet on a phone, expanded or not (p4-r1-a11y-018)", () => {
+    const width = window.innerWidth
+    Object.defineProperty(window, "innerWidth", { configurable: true, value: 390 })
+    const mm = window.matchMedia
+    window.matchMedia = ((query: string) => ({
+      matches: true,
+      media: query,
+      addEventListener() {},
+      removeEventListener() {},
+    })) as unknown as typeof window.matchMedia
+    try {
+      act(() =>
+        root.render(
+          <SidebarProvider>
+            <Sidebar>nav</Sidebar>
+            <SidebarTrigger />
+          </SidebarProvider>
+        )
+      )
+      const button = () => document.querySelector<HTMLButtonElement>('[data-slot="sidebar-trigger"]')!
+      expect(button().getAttribute("aria-haspopup")).toBe("dialog")
+      expect(button().getAttribute("aria-expanded")).toBe("false")
+      act(() => button().click())
+      expect(button().getAttribute("aria-expanded")).toBe("true")
+    } finally {
+      window.matchMedia = mm
+      Object.defineProperty(window, "innerWidth", { configurable: true, value: width })
+    }
   })
 
   it("with onReset, a double click calls it instead of committing a width", () => {

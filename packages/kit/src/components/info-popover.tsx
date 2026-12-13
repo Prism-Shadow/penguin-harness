@@ -146,6 +146,8 @@ function InfoPopover({
             ref={popupRef}
             id={panelId}
             data-slot="info-popover-content"
+            // The panel is a dialog: it carries the "?"'s name, "More info: Vault".
+            aria-label={name}
             // Focus stays on the "?"; Tab moves into the panel's links.
             initialFocus={false}
             // Focus goes back to the "?" only from inside the panel, never from a field the
