@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 /**
  * P4 gate: a screen rewritten on the kit is written in the kit's own components, not fitted to
- * the old UI by hand. Scans every .tsx under packages/web/src and library/*\/src/web that imports
+ * the old UI by hand. Scans every .tsx under packages/web/src, library/*\/src/web and
+ * plugins/*\/src/web that imports
  * from @prismshadow/penguin-kit (or the files given as arguments) and fails on:
  *
  * - a raw interactive element where the kit has a component (<button>, <input>, <select>,
@@ -29,15 +30,15 @@ let files = args.filter((a) => !a.startsWith("--")).map((f) => resolve(f));
 
 if (files.length === 0) {
   const listed = all
-    ? execFileSync("git", ["ls-files", "packages/web/src", "library"], { cwd: root, encoding: "utf8" })
-    : execFileSync("git", ["diff", "--name-only", "b4fde291a", "--", "packages/web/src", "library"], {
+    ? execFileSync("git", ["ls-files", "packages/web/src", "library", "plugins"], { cwd: root, encoding: "utf8" })
+    : execFileSync("git", ["diff", "--name-only", "b4fde291a", "--", "packages/web/src", "library", "plugins"], {
         cwd: root,
         encoding: "utf8",
       });
   files = listed
     .split("\n")
     .filter((f) => f.endsWith(".tsx") && !f.includes("/test/") && !f.endsWith(".test.tsx"))
-    .filter((f) => f.startsWith("packages/web/src/") || /^library\/[^/]+\/src\/web\//.test(f))
+    .filter((f) => f.startsWith("packages/web/src/") || /^(library|plugins)\/[^/]+\/src\/web\//.test(f))
     .map((f) => resolve(root, f))
     .filter(existsSync);
 }
