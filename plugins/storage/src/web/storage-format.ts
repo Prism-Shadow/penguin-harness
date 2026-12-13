@@ -2,11 +2,9 @@
  * How the Storage page (Settings › Storage) prints what the server measured: the categories in
  * the order the bar stacks them, each one's name and paint, and a size in spaced units.
  *
- * The categories are identities, not judgements: each takes a chart palette slot of the theme
- * (`--ui-chart-1…8`), and `other` — the rest, not a kind of its own — the neutral every chart's
- * folded tail wears.
+ * The categories are identities, not judgements: each takes a colour of the kit's chart palette,
+ * and `other` the muted ink.
  */
-import type { ChartPaint, UsageSegment } from "@prismshadow/penguin-ui";
 import { formatBytes } from "@prismshadow/penguin-web-plugin";
 import type { StorageBytes, StorageCategory } from "../types";
 import { S } from "./strings";
@@ -24,36 +22,26 @@ export const STORAGE_CATEGORIES: readonly StorageCategory[] = [
 ];
 
 /**
- * Each coloured category's palette slot (0-based: `--ui-chart-<slot + 1>`). Picked against every
- * theme's eight slots, light and dark, in OKLab: a theme's palette holds fewer well-separated hues
- * than seven, so three pairs stay close whatever the order, and the order decides where they fall —
- * - every two neighbours in the bar and the legend take clearly different hues (in Frost: violet,
- *   orange, blue, rose, teal, amber, mauve);
- * - Traces, the largest part, is close to no small one, and the five parts a Project's and an
- *   Agent's bars hold (Traces to caches) are as far apart as eight slots allow;
- * - the closest pair falls on two small parts far apart in the order (scratchpads and plugins),
- *   and none falls on logs and scratchpads, or plugins and caches.
- * The legend names every part and its size beside its swatch, so colour is never read alone.
+ * Each category's colour. The kit's chart palette has five slots (`--chart-1…5`), one hue in five
+ * lightnesses, so the five parts every Project's and Agent's bar holds (Traces to caches) take
+ * them in turn, the two admin-only parts (logs, plugins) take the midpoints between two slots that
+ * sit apart in the bar, and `other` — the rest, not a kind of its own — the muted ink. The legend
+ * names every part and its size beside its swatch, so colour is never read alone.
  */
-const CATEGORY_SLOTS: Readonly<Record<Exclude<StorageCategory, "other">, number>> = {
-  traces: 0,
-  agentState: 7,
-  workspaces: 2,
-  scratchpads: 3,
-  caches: 6,
-  logs: 1,
-  plugins: 5,
+const CATEGORY_COLORS: Readonly<Record<StorageCategory, string>> = {
+  traces: "var(--chart-1)",
+  agentState: "var(--chart-2)",
+  workspaces: "var(--chart-3)",
+  scratchpads: "var(--chart-4)",
+  caches: "var(--chart-5)",
+  logs: "color-mix(in oklch, var(--chart-1) 50%, var(--chart-5))",
+  plugins: "color-mix(in oklch, var(--chart-4) 50%, var(--chart-2))",
+  other: "var(--muted-foreground)",
 };
 
-/** The app's neutral series (lib/category-colors.ts NEUTRAL_SERIES): the rest, not an identity. */
-const OTHER_PAINT: ChartPaint = {
-  ink: "text-gray-400 dark:text-gray-500",
-  swatch: "bg-gray-400 dark:bg-gray-500",
-};
-
-/** A category's paint: its palette slot, or the neutral for `other`. */
-export function categoryPaint(category: StorageCategory): ChartPaint {
-  return category === "other" ? OTHER_PAINT : { series: CATEGORY_SLOTS[category] };
+/** A category's colour, as a CSS value. */
+export function categoryColor(category: StorageCategory): string {
+  return CATEGORY_COLORS[category];
 }
 
 /** A byte count with a space before its unit, as a sentence prints it: `812 B`, `4.9 GB`. */
@@ -62,13 +50,22 @@ export function formatSize(bytes: number): string {
   return formatBytes(n).replace(/^([\d.]+)([KMG]?B)$/, "$1 $2");
 }
 
+/** One part of a usage bar (the kit's UsageBar `items`). */
+export interface CategorySegment {
+  key: StorageCategory;
+  label: string;
+  value: number;
+  display: string;
+  color: string;
+}
+
 /** The bar's parts for a breakdown by category, in stacking order (a zero part takes no room). */
-export function categorySegments(categories: StorageBytes): UsageSegment[] {
+export function categorySegments(categories: StorageBytes): CategorySegment[] {
   return STORAGE_CATEGORIES.map((category) => ({
     key: category,
     label: S.storage.categories[category],
     value: categories[category] ?? 0,
-    paint: categoryPaint(category),
+    color: categoryColor(category),
     display: formatSize(categories[category] ?? 0),
   }));
 }

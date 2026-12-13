@@ -110,11 +110,13 @@ async function open() {
   return calls;
 }
 
-/** The text of the dialog's foot, where the choice is counted. */
-const foot = () => dialogs()[0]!.querySelector('[data-slot="foot"]')!.textContent ?? "";
+/** The text of the dialog's footer, where the choice is counted. */
+const foot = () => dialogs()[0]!.querySelector('[data-slot="dialog-footer"]')!.textContent ?? "";
 
+/** An item's box: the kit's Checkbox, named by the item's title. */
 const box = (title: string) =>
-  document.querySelector<HTMLInputElement>(`input[aria-label="${S.storage.select(title)}"]`)!;
+  document.querySelector<HTMLElement>(`[role="checkbox"][aria-label="${S.storage.select(title)}"]`)!;
+const checked = (el: HTMLElement) => el.getAttribute("aria-checked") === "true";
 
 afterEach(unmountAll);
 
@@ -126,9 +128,9 @@ describe("the cleanup review dialog", () => {
       S.storage.temp.idleScratchpads,
       S.storage.temp.agentCaches,
     ]);
-    expect(box(S.storage.temp.deletedChat).checked).toBe(true);
+    expect(checked(box(S.storage.temp.deletedChat))).toBe(true);
     expect(dialogs()[0]!.textContent).not.toContain("s-4e1f9c20");
-    expect(box("Quarterly report").checked).toBe(false);
+    expect(checked(box("Quarterly report"))).toBe(false);
     expect(foot()).toContain(S.storage.selected(1, formatSize(100 * MB)));
     await click(box("Quarterly report"));
     expect(foot()).toContain(S.storage.selected(2, formatSize(140 * MB)));

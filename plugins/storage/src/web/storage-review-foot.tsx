@@ -1,23 +1,23 @@
 /**
- * What both Storage review dialogs share: the review list's words, and the foot — how much is
- * chosen, the count and the size together, and the one danger button, Delete, off while nothing
- * is chosen or a delete runs. The confirm it opens is each dialog's own, since each says what
- * goes.
+ * What both Storage review dialogs share at the bottom: the footer — how much is chosen, the count
+ * and the size together, and the one destructive button, Delete, off while nothing is chosen or a
+ * delete runs — and the confirmation it opens, whose sentence is each dialog's own, since each
+ * says what goes.
  */
-import { Button } from "@prismshadow/penguin-ui";
-import type { ReviewListLabels } from "@prismshadow/penguin-ui";
+import {
+  AlertDialog,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+  Button,
+  DialogFooter,
+  Spinner,
+} from "@prismshadow/penguin-kit";
 import { formatSize } from "./storage-format";
 import { S } from "./strings";
-
-/** The review list's words, read when a dialog renders (the dictionary follows the language). */
-export function reviewLabels(): ReviewListLabels {
-  return {
-    selectAll: S.storage.selectAll,
-    deselectAll: S.storage.deselectAll,
-    count: S.storage.count,
-    select: S.storage.select,
-  };
-}
 
 export function ReviewFoot({
   count,
@@ -31,13 +31,64 @@ export function ReviewFoot({
   onDelete: () => void;
 }) {
   return (
-    <>
-      <span className="mr-auto self-center text-sm tabular-nums text-fg-muted">
+    <DialogFooter className="m-0 shrink-0 items-center rounded-none border-t px-6 py-3">
+      <p
+        aria-live="polite"
+        className="text-sm text-muted-foreground tabular-nums sm:me-auto"
+      >
         {S.storage.selected(count, formatSize(bytes))}
-      </span>
-      <Button size="sm" variant="danger" disabled={count === 0 || busy} onClick={onDelete}>
+      </p>
+      <Button
+        size="sm"
+        variant="destructive"
+        disabled={count === 0 || busy}
+        onClick={onDelete}
+        className="max-sm:w-full"
+      >
         {S.storage.delete}
       </Button>
-    </>
+    </DialogFooter>
+  );
+}
+
+/** Asks before the delete, and runs it only from its own Delete. Nothing closes it while it runs. */
+export function DeleteConfirm({
+  open,
+  title,
+  body,
+  busy,
+  onClose,
+  onConfirm,
+}: {
+  open: boolean;
+  title: string;
+  body: string;
+  busy: boolean;
+  onClose: () => void;
+  onConfirm: () => void;
+}) {
+  return (
+    <AlertDialog
+      open={open}
+      onOpenChange={(next) => {
+        if (!next && !busy) onClose();
+      }}
+    >
+      <AlertDialogContent>
+        <AlertDialogHeader>
+          <AlertDialogTitle>{title}</AlertDialogTitle>
+          <AlertDialogDescription>{body}</AlertDialogDescription>
+        </AlertDialogHeader>
+        <AlertDialogFooter>
+          <AlertDialogCancel size="sm" disabled={busy}>
+            {S.storage.cancel}
+          </AlertDialogCancel>
+          <Button size="sm" variant="destructive" disabled={busy} onClick={onConfirm}>
+            {busy && <Spinner />}
+            {S.storage.delete}
+          </Button>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
   );
 }
