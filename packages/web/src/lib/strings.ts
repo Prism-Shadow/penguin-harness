@@ -4686,6 +4686,8 @@ export const zh = {
     jumpToLatest: "回到最新消息",
     /** The transcript's scroll region, for screen readers and the Tab key. */
     transcriptLabel: "对话",
+    /** The toolbar's run state while a tool call waits for the person's approval. */
+    runWaiting: "等你审批",
     /** A table in a reply, as the region its sideways scroll box is named. */
     replyTable: "表格",
     /** Spoken (politely) when a reply finishes, and when a tool call waits for the person. */

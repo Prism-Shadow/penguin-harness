@@ -1,8 +1,9 @@
 /**
  * The chat toolbar's run indicator (features/chat/run-status.tsx).
  *
- * - Given a turn is running, then the toolbar shows the turning hourglass named in words, and the
+ * - Given a turn is running, then the toolbar shows the quiet spinner named in words, and the
  *   same words beside it, as the `ui-run` section's mark and label.
+ * - Given an approval waits, then the mark is the warning hourglass and the words say so.
  * - Given the conversation is compacting, has settled, or never ran, then the toolbar shows
  *   nothing: a compaction is the stream banner's to tell, and the conversation on screen is read.
  */
@@ -10,14 +11,14 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { RunStatus } from "@prismshadow/penguin-library-session/web/chat/run-status";
-import { sessionActivityLabel } from "@prismshadow/penguin-web/internal";
+import { S, sessionActivityLabel } from "@prismshadow/penguin-web/internal";
 import { elementsOf, readMarkup } from "@prismshadow/penguin-web/test-helpers/markup";
 
 const render = (activity: Parameters<typeof RunStatus>[0]["activity"]) =>
   renderToStaticMarkup(createElement(RunStatus, { activity }));
 
 describe("RunStatus", () => {
-  it("shows the turning hourglass and its words while a turn runs", () => {
+  it("shows the quiet spinner and its words while a turn runs", () => {
     const label = sessionActivityLabel("running");
     const root = readMarkup(render("running"));
     expect(root.children[0]).toMatchObject({ attrs: { "data-state": "running" } });
@@ -28,6 +29,17 @@ describe("RunStatus", () => {
     ).toBe(true);
     const words = parts.find((e) => e.attrs["data-slot"] === "label")!;
     expect(words.children).toEqual([label]);
+  });
+
+  it("turns to the warning hourglass, named for the person, only while an approval waits", () => {
+    const root = readMarkup(
+      renderToStaticMarkup(createElement(RunStatus, { activity: "running", waiting: true })),
+    );
+    expect(root.children[0]).toMatchObject({ attrs: { "data-state": "waiting" } });
+    const parts = elementsOf(root);
+    const words = parts.find((e) => e.attrs["data-slot"] === "label")!;
+    expect(words.children).toEqual([S.chat.runWaiting]);
+    expect(render("running")).not.toContain("text-warning");
   });
 
   it("shows nothing while compacting, once settled, or for a conversation that never ran", () => {

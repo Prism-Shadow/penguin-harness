@@ -57,7 +57,7 @@ export function renderMainChatToolbar(scope: MainChatView) {
           <ChatHeaderContent className="flex-row items-center gap-3">
             <ToolbarTitle title={selected.title} />
             {/* Session-level state: the run indicator (run-status.tsx). */}
-            <RunStatus activity={headerActivity} />
+            <RunStatus activity={headerActivity} waiting={stream.pendingApprovals.size > 0} />
           </ChatHeaderContent>
           <ChatHeaderActions>
             {/* Panel switcher: the two dock toggles, bound to the dock store; this page only
