@@ -158,7 +158,7 @@ function ChannelRow({
       <SidebarGlyph icon={sidebarChannelGlyph(channel.channelId)} className="text-muted-foreground" />
       <span className="min-w-0 flex-1 truncate">{label}</span>
       {channel.mentionsMe > 0 && (
-        <Badge variant="warning" className="h-4 px-1.5">
+        <Badge variant="secondary" className="h-4 px-1.5">
           {S.company.channels.mentionChip}
         </Badge>
       )}

@@ -140,10 +140,10 @@ import {
 
 import { dismissHint, hintKey, isHintDismissed } from "./page-hints";
 
-/** A recorded outcome's ink: a fired run finished, a queued one waits, a missed or failed one failed; a pause is quiet. */
+/** A recorded outcome's ink: a run that fired or is queued is the normal case and stays quiet, a missed or failed one failed; a pause is quiet. */
 const OUTCOME_INK: Record<OrgCalendarOutcome, string> = {
-  fired: "text-success",
-  queued: "text-warning",
+  fired: "text-muted-foreground",
+  queued: "text-muted-foreground",
   paused: "text-muted-foreground",
   missed: "text-destructive",
   error: "text-destructive",

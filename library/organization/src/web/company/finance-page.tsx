@@ -163,7 +163,9 @@ function BudgetMark({ tone }: { tone: BudgetTone }) {
     );
   }
   if (tone === "danger") {
-    return <StatusIcon status="error" aria-label={S.company.finance.paused} className="size-3.5" />;
+    return (
+      <StatusIcon status="warning" aria-label={S.company.finance.paused} className="size-3.5" />
+    );
   }
   return null;
 }
@@ -307,12 +309,13 @@ export function BudgetEditor({
 /** One state's alerts, as the status-page block lists incidents: a status heading, then the employees. */
 function AlertGroup({
   title,
-  status,
+  paused,
   alerts,
   names,
 }: {
   title: string;
-  status: RunStatus;
+  /** Paused (the budget stopped the employee) or warned (past 80%): one warning hue, two words. */
+  paused: boolean;
   alerts: readonly OrgBudgetAlert[];
   names: ReadonlyMap<string, string>;
 }) {
@@ -320,7 +323,7 @@ function AlertGroup({
   return (
     <section className="flex min-w-0 flex-col gap-2">
       <h3 className="flex items-center gap-2 text-sm font-medium">
-        <Status status={status} variant="dot">
+        <Status status="warning" variant="dot">
           {title}
         </Status>
         <Badge variant="secondary" className="tabular-nums">
@@ -329,7 +332,7 @@ function AlertGroup({
       </h3>
       <ItemGroup>
         {alerts.map((a) => {
-          const at = status === "error" ? a.pausedAt : a.warnedAt;
+          const at = paused ? a.pausedAt : a.warnedAt;
           const when = at === undefined ? "" : formatDateTime(at);
           return (
             <Item key={`${a.agentId}/${a.period}`} size="sm" className="px-0">
@@ -339,7 +342,7 @@ function AlertGroup({
               <ItemContent>
                 <ItemTitle>{names.get(a.agentId) ?? a.agentId}</ItemTitle>
                 <ItemDescription>
-                  {status === "error"
+                  {paused
                     ? S.company.finance.pausedAt(when)
                     : S.company.finance.warnedAt(when)}
                 </ItemDescription>
@@ -516,7 +519,7 @@ export function FinancePage() {
   const stale = target !== "" && data.period !== target;
   const openTicket = (ticketId: string) => company.openTicket(projectId, orgId, ticketId);
   const alertsStatus: RunStatus | null =
-    kpis.paused > 0 ? "error" : kpis.warned > 0 ? "warning" : null;
+    kpis.paused > 0 || kpis.warned > 0 ? "warning" : null;
 
   return (
     <OrgPage title={S.nav.org.finance} info={S.company.finance.info} actions={periodSwitch}>
@@ -540,11 +543,7 @@ export function FinancePage() {
               <StatAction>
                 <Badge
                   variant={
-                    ratioTone === "danger"
-                      ? "destructive"
-                      : ratioTone === "attention"
-                        ? "warning"
-                        : "outline"
+                    ratioTone === "danger" || ratioTone === "attention" ? "warning" : "outline"
                   }
                   className="tabular-nums"
                 >
@@ -857,13 +856,13 @@ export function FinancePage() {
             <div className="grid gap-6 sm:grid-cols-2">
               <AlertGroup
                 title={S.company.finance.pausedGroup}
-                status="error"
+                paused
                 alerts={alerts.paused}
                 names={names}
               />
               <AlertGroup
                 title={S.company.finance.warnedGroup}
-                status="warning"
+                paused={false}
                 alerts={alerts.warned}
                 names={names}
               />

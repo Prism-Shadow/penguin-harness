@@ -338,11 +338,14 @@ export function MoneyPerMonthInput({
   );
 }
 
-/** Proposed and in progress are quiet; review waits on a person; done finishes; rejected fails. */
+/**
+ * Proposed, in progress and review are the board's normal flow and stay quiet (the column says
+ * which); done finishes; rejected fails. What waits on a person is the blocked badge's.
+ */
 const STATUS_BADGE: Record<OrgTicketStatus, BadgeVariant> = {
   proposed: "outline",
   in_progress: "secondary",
-  review: "warning",
+  review: "outline",
   done: "success",
   rejected: "destructive",
 };
