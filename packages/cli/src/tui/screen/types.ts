@@ -237,7 +237,7 @@ export type ScreenIntent =
   | { readonly type: "followup"; readonly text: string }
   | { readonly type: "recall"; readonly source: "queue" | "history"; readonly currentDraft: string }
   | { readonly type: "interrupt" }
-  | { readonly type: "leave"; readonly reason: "ctrl-d" | "ctrl-c" }
+  | { readonly type: "leave"; readonly reason: "ctrl-d" | "ctrl-c" | "eof" }
   | {
       readonly type: "approval";
       readonly id: string;

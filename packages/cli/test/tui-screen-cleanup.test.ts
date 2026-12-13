@@ -25,14 +25,15 @@
  * - Given a real Node process running `createTuiScreen()` over `ProcessTerminal` with an active
  *   approval and busy session:
  *   - on `SIGTERM` (POSIX), terminal modes (`\x1b[?25h`, `\x1b[?2004l`, `\x1b[<u`) are restored,
- *     no abort or approval decision is emitted, and the process terminates with signal `SIGTERM`;
- *   - on stdin EOF (`end`/`close`), terminal modes are restored promptly without abort or approval
- *     decisions;
+ *     no intents or approval decisions are emitted, and the process terminates with signal `SIGTERM`;
+ *   - on stdin EOF (`end`/`close`), terminal modes are restored promptly and exactly one
+ *     `{ type: "leave", reason: "eof" }` intent is emitted without abort or approval decisions;
  *   - on an uncaught fatal error, terminal modes are restored without swallowing the crash or
- *     emitting abort/approval decisions;
- *   - on direct `process.exit()`, terminal modes are restored synchronously before exit.
+ *     emitting intents or approval decisions;
+ *   - on direct `process.exit()`, terminal modes are restored synchronously before exit without
+ *     emitting intents or approval decisions.
  */
-import { spawnSync } from "node:child_process";
+import { spawn } from "node:child_process";
 import { EventEmitter } from "node:events";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -407,7 +408,15 @@ describe("TUI screen suspend/resume safety and hook leak prevention", () => {
 });
 
 describe("TUI screen real-process terminal cleanup (ProcessTerminal)", () => {
-  function runChildScenario(triggerCode: string, input?: string) {
+  function runChildScenario(
+    triggerCode: string,
+    options: { readonly closeStdin?: boolean } = {},
+  ): Promise<{
+    readonly status: number | null;
+    readonly signal: NodeJS.Signals | null;
+    readonly stdout: string;
+    readonly stderr: string;
+  }> {
     const script = `
 import { createTuiScreen } from ${JSON.stringify(SCREEN_INDEX_PATH)};
 
@@ -417,8 +426,8 @@ const screen = createTuiScreen({
   spinnerIntervalMs: 0,
   initialState: { activity: { status: "running" } },
   onIntent: (intent) => {
-    intents.push(intent.type);
-    process.stderr.write("INTENT:" + intent.type + "\\n");
+    intents.push(intent);
+    process.stderr.write("INTENT:" + JSON.stringify(intent) + "\\n");
   },
 });
 screen.start();
@@ -427,74 +436,113 @@ void screen.requestApproval({ id: "ap-1", toolName: "exec_command" }).then((res)
 });
 ${triggerCode}
 `;
-    return spawnSync(
-      process.execPath,
-      ["--import", TSX_LOADER, "--input-type=module", "-e", script],
-      {
-        encoding: "utf8",
-        input,
-        timeout: 5000,
-      },
-    );
+    return new Promise((resolve, reject) => {
+      const child = spawn(
+        process.execPath,
+        ["--import", TSX_LOADER, "--input-type=module", "-e", script],
+        {
+          stdio: ["pipe", "pipe", "pipe"],
+        },
+      );
+      let stdout = "";
+      let stderr = "";
+      child.stdout.setEncoding("utf8");
+      child.stderr.setEncoding("utf8");
+      child.stdin.on("error", () => {});
+      child.stdout.on("data", (chunk: string) => {
+        stdout += chunk;
+      });
+      child.stderr.on("data", (chunk: string) => {
+        stderr += chunk;
+      });
+      if (options.closeStdin) {
+        child.stdin.end();
+      }
+      const timer = setTimeout(() => {
+        child.kill("SIGKILL");
+        reject(new Error("child scenario timed out"));
+      }, 5000);
+      child.on("error", (err) => {
+        clearTimeout(timer);
+        reject(err);
+      });
+      child.on("close", (status, signal) => {
+        clearTimeout(timer);
+        child.stdin.destroy();
+        resolve({ status, signal, stdout, stderr });
+      });
+    });
   }
 
   it.skipIf(process.platform === "win32")(
     "restores cursor, bracketed paste, and keyboard protocol on SIGTERM without emitting abort or approval decisions",
-    () => {
-      const res = runChildScenario(`
-setTimeout(() => process.kill(process.pid, "SIGTERM"), 15);
+    async () => {
+      const res = await runChildScenario(`
+setTimeout(() => {
+  if (!screen.isRunning()) process.exit(99);
+  process.kill(process.pid, "SIGTERM");
+}, 15);
 setTimeout(() => {}, 2000);
 `);
       expect(res.signal).toBe("SIGTERM");
       expect(res.stdout).toContain("\x1b[?25h");
       expect(res.stdout).toContain("\x1b[?2004l");
-      expect(res.stdout).toContain("\x1b[<u");
+      expect(res.stdout.split("\x1b[<u").length - 1).toBe(1);
       expect(res.stderr).not.toContain("INTENT:");
       expect(res.stderr).not.toContain("APPROVAL_RESOLVED:");
     },
   );
 
-  it("restores terminal modes on stdin EOF without emitting abort or approval decisions", () => {
-    const res = runChildScenario(
+  it("restores terminal modes and emits one eof leave intent on stdin EOF without abort or approval decisions", async () => {
+    const res = await runChildScenario(
       `
 setTimeout(() => {
   if (screen.isRunning()) process.exit(2);
   process.exit(0);
 }, 50);
 `,
-      "",
+      { closeStdin: true },
     );
     expect(res.status).toBe(0);
     expect(res.stdout).toContain("\x1b[?25h");
     expect(res.stdout).toContain("\x1b[?2004l");
-    expect(res.stdout).toContain("\x1b[<u");
-    expect(res.stderr).not.toContain("INTENT:");
+    expect(res.stdout.split("\x1b[<u").length - 1).toBe(1);
+    const emittedIntents = res.stderr
+      .split(/\r?\n/)
+      .filter((line) => line.startsWith("INTENT:"))
+      .map((line) => JSON.parse(line.slice("INTENT:".length)) as ScreenIntent);
+    expect(emittedIntents).toEqual([{ type: "leave", reason: "eof" }]);
     expect(res.stderr).not.toContain("APPROVAL_RESOLVED:");
   });
 
-  it("restores terminal modes on uncaught fatal exit without swallowing the error or sending decisions", () => {
-    const res = runChildScenario(`
+  it("restores terminal modes on uncaught fatal exit without swallowing the error or sending decisions", async () => {
+    const res = await runChildScenario(`
 setTimeout(() => {
+  if (!screen.isRunning()) process.exit(99);
   throw new Error("fatal-tui-boom");
 }, 15);
 `);
     expect(res.status).not.toBe(0);
+    expect(res.status).not.toBe(99);
     expect(res.stderr).toContain("fatal-tui-boom");
     expect(res.stdout).toContain("\x1b[?25h");
     expect(res.stdout).toContain("\x1b[?2004l");
-    expect(res.stdout).toContain("\x1b[<u");
+    expect(res.stdout.split("\x1b[<u").length - 1).toBe(1);
     expect(res.stderr).not.toContain("INTENT:");
     expect(res.stderr).not.toContain("APPROVAL_RESOLVED:");
   });
 
-  it("restores terminal modes synchronously on direct process.exit()", () => {
-    const res = runChildScenario(`
-setTimeout(() => process.exit(0), 15);
+  it("restores terminal modes synchronously on direct process.exit()", async () => {
+    const res = await runChildScenario(`
+setTimeout(() => {
+  if (!screen.isRunning()) process.exit(99);
+  process.exit(0);
+}, 15);
 `);
     expect(res.status).toBe(0);
     expect(res.stdout).toContain("\x1b[?25h");
     expect(res.stdout).toContain("\x1b[?2004l");
-    expect(res.stdout).toContain("\x1b[<u");
+    expect(res.stdout.split("\x1b[<u").length - 1).toBe(1);
     expect(res.stderr).not.toContain("INTENT:");
     expect(res.stderr).not.toContain("APPROVAL_RESOLVED:");
   });

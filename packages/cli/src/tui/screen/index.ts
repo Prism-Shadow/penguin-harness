@@ -556,8 +556,9 @@ export function createTuiScreen(options: TuiScreenOptions = {}): PenguinTuiScree
   const restoreTerminalImmediately = (
     reason: LifecycleRestoreReason,
     willTerminate: boolean,
-  ): void => {
-    if (!running || suspended) return;
+  ): boolean => {
+    if (!running || suspended || disposed) return false;
+    running = false;
     disarmExitConfirm();
     activityBar.setScreenRunning(false);
     activityBar.stopTimer();
@@ -575,8 +576,7 @@ export function createTuiScreen(options: TuiScreenOptions = {}): PenguinTuiScree
       } else {
         restoreRawStdin();
       }
-      running = false;
-      return;
+      return true;
     }
 
     let stoppedCleanly = false;
@@ -585,8 +585,6 @@ export function createTuiScreen(options: TuiScreenOptions = {}): PenguinTuiScree
       stoppedCleanly = true;
     } catch {
       // Fall through to synchronous restoreOnExit fallback below.
-    } finally {
-      running = false;
     }
 
     if (!stoppedCleanly) {
@@ -606,13 +604,18 @@ export function createTuiScreen(options: TuiScreenOptions = {}): PenguinTuiScree
       }
       restoreRawStdin();
     }
+
+    return true;
   };
 
   const lifecycleGuard = createTerminalLifecycleGuard({
     enabled: enableProcessHooks,
     attachStdin: ownsProcessTerminal,
     onRestore: (reason, context) => {
-      restoreTerminalImmediately(reason, context.willTerminate);
+      const restored = restoreTerminalImmediately(reason, context.willTerminate);
+      if (restored && reason === "eof") {
+        emitIntent({ type: "leave", reason: "eof" });
+      }
     },
   });
 
