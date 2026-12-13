@@ -15,14 +15,7 @@
  */
 import type { ReactNode } from "react";
 
-import {
-  Button,
-  Collapsible,
-  CollapsibleContent,
-  CollapsibleTrigger,
-  FieldGroup,
-} from "@prismshadow/penguin-kit";
-import { ChevronRightIcon } from "lucide-react";
+import { FieldGroup, Fold, FoldContent, FoldTrigger } from "@prismshadow/penguin-kit";
 import { S } from "@prismshadow/penguin-web/internal";
 
 /** A block of a model dialog below its identity fields. */
@@ -101,8 +94,7 @@ export function foldedErrors(
 }
 
 /**
- * The fold itself: a kit `Collapsible` whose trigger is a quiet ghost button with a turning
- * chevron, over a panel that stays in the DOM and is `hidden` while closed (`keepMounted`), so
+ * The fold itself: the kit `Fold`, over a panel that stays in the DOM and is `hidden` while closed (`keepMounted`), so
  * the fields inside keep their state and the trigger's `aria-controls` always resolves. The open
  * state is the dialog's.
  */
@@ -116,17 +108,11 @@ export function DetailsFold({
   children: ReactNode;
 }) {
   return (
-    // p4: Fold
-    <Collapsible open={open} onOpenChange={onToggle} className="flex flex-col gap-4">
-      <CollapsibleTrigger
-        render={<Button type="button" variant="ghost" size="sm" className="-ml-2 self-start" />}
-      >
-        <ChevronRightIcon className="motion-chevron group-data-panel-open/button:rotate-90" />
-        {S.models.details}
-      </CollapsibleTrigger>
-      <CollapsibleContent keepMounted>
+    <Fold open={open} onOpenChange={onToggle} className="flex flex-col gap-4">
+      <FoldTrigger className="self-start">{S.models.details}</FoldTrigger>
+      <FoldContent keepMounted>
         <FieldGroup>{children}</FieldGroup>
-      </CollapsibleContent>
-    </Collapsible>
+      </FoldContent>
+    </Fold>
   );
 }
