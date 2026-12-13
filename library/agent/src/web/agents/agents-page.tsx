@@ -603,7 +603,9 @@ export function AgentsPage() {
           [
             "plugins",
             PuzzleIcon,
-            pluginCount === undefined ? S.agent.pluginCountUnknown : S.plugins.pluginCount(pluginCount),
+            pluginCount === undefined
+              ? S.agent.pluginCountUnknown
+              : S.plugins.pluginCount(pluginCount),
           ],
           ["skills", BookOpenIcon, S.skills.skillCount(a.skillCount)],
           ["workbenches", LayoutGridIcon, S.agent.systemAppCount(systemAppCount)],
@@ -613,7 +615,9 @@ export function AgentsPage() {
           [
             "plugins",
             PuzzleIcon,
-            pluginCount === undefined ? S.agent.pluginCountUnknown : S.plugins.pluginCount(pluginCount),
+            pluginCount === undefined
+              ? S.agent.pluginCountUnknown
+              : S.plugins.pluginCount(pluginCount),
           ],
           ["skills", BookOpenIcon, S.skills.skillCount(a.skillCount)],
           ["hooks", FishingHookIcon, S.hooks.hookCount(a.hookCount)],
@@ -737,7 +741,9 @@ export function AgentsPage() {
                   agentId: a.agentId,
                   name: agentDisplayName(a),
                   machine:
-                    on === null ? null : { machineId: on.machine.machineId, label: on.machine.label },
+                    on === null
+                      ? null
+                      : { machineId: on.machine.machineId, label: on.machine.label },
                 })
               }
             >
@@ -826,7 +832,9 @@ export function AgentsPage() {
             {a.kernelOutdated && reachable && !system && (
               <Badge
                 variant="info"
-                render={<Link to={agentSettingsPath(a.agentId, machineId, "overview")} onClick={follow} />}
+                render={
+                  <Link to={agentSettingsPath(a.agentId, machineId, "overview")} onClick={follow} />
+                }
               >
                 {S.agent.kernelUpdateNeeded}
               </Badge>

@@ -491,9 +491,7 @@ export function PluginsTab({
           <PartList
             label={S.agentPlugins.subPages.workbenches}
             loading={loading}
-            empty={
-              <ListEmpty icon={AnvilIcon}>{S.agentPlugins.workbenchesEmpty}</ListEmpty>
-            }
+            empty={<ListEmpty icon={AnvilIcon}>{S.agentPlugins.workbenchesEmpty}</ListEmpty>}
           >
             {lists?.workbenches.workbenches.map(workbenchRows.row)}
           </PartList>

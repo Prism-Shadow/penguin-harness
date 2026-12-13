@@ -23,10 +23,7 @@ import type { ReactNode } from "react";
 import { PageWorkspace } from "../lib/page-workspace";
 import { usePageWorkspace } from "../lib/page-workspace-context";
 import * as dock from "@prismshadow/penguin-library-session/web";
-import {
-  PAGE_MAIN_ID,
-  PageArea,
-} from "@prismshadow/penguin-library-workspace/web/page-workspace";
+import { PAGE_MAIN_ID, PageArea } from "@prismshadow/penguin-library-workspace/web/page-workspace";
 import {
   AlertAction,
   AlertBanner,
