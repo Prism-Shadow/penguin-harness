@@ -4,8 +4,12 @@
  * resume without duplicate history, Web-launched turns, Esc abort vs exit detach, and cleanup.
  *
  * Scenarios:
- * - Given a fresh TUI session, when the user leaves via `/exit`, `Ctrl+D`, or double `Ctrl+C`,
- *   then zero write requests are sent to the server, no resume hint is printed, and the terminal stops cleanly.
+ * - Given a fresh TUI session, when it starts and the user leaves via `/exit`, `Ctrl+D`, or
+ *   double `Ctrl+C`, then the redundant startup new-conversation notice stays off screen, zero
+ *   write requests are sent to the server, no resume hint is printed, and the terminal stops cleanly.
+ * - Given a fresh TUI session whose default model lacks a configured API key, when it starts, then
+ *   the actionable model readiness warning is shown while lazy session creation still writes nothing
+ *   on exit.
  * - Given a fresh TUI session whose `POST /sessions` is delayed, when two messages are submitted
  *   back-to-back before creation resolves, then exactly one Session is created and the second
  *   message routes to that Session instead of creating a duplicate.
@@ -217,6 +221,7 @@ describe("runTui: lazy startup and clean exit", () => {
     // 1. /exit
     const a = launchTui();
     await vi.waitFor(() => expect(a.term.started).toBe(true));
+    expect(a.term.plainOutput()).not.toContain(t.chatNewConversation());
     a.term.pasteAndSubmit("/exit");
     await a.done;
     expect(a.term.started).toBe(false);
@@ -243,6 +248,32 @@ describe("runTui: lazy startup and clean exit", () => {
 
     expect(server.sessions.size).toBe(0);
     expect(writes()).toEqual([]);
+  });
+
+  it("preserves actionable model readiness warnings on startup without the new-conversation notice or server writes", async () => {
+    server.defaultModel = { provider: "deepseek", modelId: "deepseek-chat" };
+    server.projectModels = [
+      {
+        provider: "deepseek",
+        modelId: "deepseek-chat",
+        effective: { apiKeySource: "none" },
+        envKey: "DEEPSEEK_API_KEY",
+        isDefault: true,
+      },
+    ];
+
+    const tui = launchTui();
+    await vi.waitFor(() => expect(tui.term.started).toBe(true));
+
+    const startup = tui.term.plainOutput().replace(/\s+/g, " ");
+    expect(startup).toContain("penguin config model add --provider deepseek --api-key <key>");
+    expect(startup).toContain("DEEPSEEK_API_KEY");
+    expect(startup).not.toContain(t.chatNewConversation());
+
+    tui.term.pasteAndSubmit("/exit");
+    await tui.done;
+    expect(server.sessions.size).toBe(0);
+    expect(server.requests.filter((r) => r.method !== "GET")).toEqual([]);
   });
 
   it("reports no_session and never starts the terminal when --resume finds no sessions", async () => {

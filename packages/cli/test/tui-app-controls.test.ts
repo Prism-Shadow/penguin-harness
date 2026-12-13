@@ -658,9 +658,14 @@ describe("runTui: remote workspace safety, external editor, and bilingual copy",
     );
     await vi.waitFor(() => expect(tui.term.started).toBe(true));
 
-    // Verify Chinese banner/hints render cleanly.
-    expect(tui.term.plainOutput()).toContain("模型");
-    expect(tui.term.plainOutput()).toContain("新对话");
+    // Verify Chinese copy renders cleanly without the removed startup new-conversation notice.
+    expect(tui.term.plainOutput()).not.toContain(getMessages("zh").chatNewConversation());
+    expect(tui.term.plainOutput()).toContain("查看命令");
+
+    const beforeHelp = tui.term.mark();
+    tui.term.send("\x1bOP"); // F1 opens Help overlay in Chinese
+    await vi.waitFor(() => expect(tui.term.outputSince(beforeHelp)).toContain("快捷键"));
+    tui.term.send("\x1b"); // Esc closes Help overlay
 
     // Ctrl+G suspends terminal, edits draft, resumes terminal, and puts edited text into draft.
     tui.term.type("你好");

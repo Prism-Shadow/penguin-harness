@@ -89,9 +89,6 @@ export function buildSessionBanner(input: {
   if (readinessNotice !== null) {
     notices.push({ text: readinessNotice, tone: "warning" });
   }
-  if (session.session === null) {
-    notices.push({ text: t.chatNewConversation(), tone: "muted" });
-  }
   return {
     version,
     agent: session.session?.agentId ?? session.agentId,
