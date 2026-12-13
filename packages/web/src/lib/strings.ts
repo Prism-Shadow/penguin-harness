@@ -3345,8 +3345,11 @@ export const zh = {
     nameHint: "即文件名（不含 .toml），创建后不可改",
     nameInvalid: "只能用字母、数字、_ 和 -",
     periodInvalid: "数字加 m、h 或 d，至少 5m（如 30m、12h、7d）",
-    /** Under a blocked Create: the required fields still empty, by their labels. */
-    stillNeeded: (fields: string[]): string => `还需填写：${fields.join("、")}`,
+    /** Under an empty required field, after Create or Save: what to put there. */
+    nameRequired: "请填写任务名称，例如 daily_report。",
+    promptRequired: "请填写每次运行时发给 Agent 的提示词。",
+    startRequired: "请选择第一次运行的时间。",
+    sessionRequired: "请选择要绑定的 Session。",
     prompt: "提示词",
     enabled: "启用",
     startAt: "开始时间",

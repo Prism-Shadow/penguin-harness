@@ -3132,8 +3132,11 @@ export const en: Strings = {
     nameHint: "The file name (without .toml); cannot be changed later",
     nameInvalid: "Use only letters, digits, _ and -",
     periodInvalid: "A number and m, h or d, at least 5m (30m, 12h, 7d)",
-    /** Under a blocked Create: the required fields still empty, by their labels. */
-    stillNeeded: (fields: string[]): string => `Still needed: ${fields.join(", ")}`,
+    /** Under an empty required field, after Create or Save: what to put there. */
+    nameRequired: "Enter a name for the task, such as daily_report.",
+    promptRequired: "Enter the prompt the Agent gets on each run.",
+    startRequired: "Choose when the task first runs.",
+    sessionRequired: "Choose the Session to bind the task to.",
     prompt: "Prompt",
     enabled: "Enabled",
     startAt: "Start at",

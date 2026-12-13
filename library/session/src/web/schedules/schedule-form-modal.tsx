@@ -13,13 +13,13 @@
  * the rejection under the form.
  *
  * A record dialog under the settings commit model: the dialog is one form — the `enabled`
- * checkbox included — that Save / Create writes. The footer verb is live only while what it
- * would send differs from what the dialog opened with and every required field is filled;
- * closing it with unsaved edits (Cancel, Esc, the ×, a press outside) asks first. A required
- * field's error shows once it differs from what the dialog opened with; an untouched one shows
- * nothing; while Create is held for an empty required field, a line beside the footer names
- * which. The name and the period are checked as they are typed (the server's own rules: an id's
- * characters, a `30m` / `12h` / `7d` period of at least five minutes). A rejection from the
+ * checkbox included — that Save / Create writes. Create is always pressable (the kit's Forms
+ * pattern): pressing it checks the whole form, puts each error under its field with what to
+ * type, and moves the caret to the first; after that each field is rechecked as it changes.
+ * Save on an edit waits for a change, since an unchanged task has nothing to write. The checks
+ * are the server's own rules: the required fields, an id's characters, a `30m` / `12h` / `7d`
+ * period of at least five minutes, a model where the Project has no default. Closing it with
+ * unsaved edits (Cancel, Esc, the ×, a press outside) asks first. A rejection from the
  * server lands under the form, and the dialog stays open.
  */
 import { useEffect, useId, useState, type ReactNode } from "react";
@@ -97,18 +97,6 @@ function validPeriod(raw: string): boolean {
   if (!m) return false;
   const minutes = Number(m[1]) * (m[2] === "m" ? 1 : m[2] === "h" ? 60 : 1440);
   return minutes >= 5;
-}
-
-/**
- * The asterisk after a required field's label (the kit has no required mark); the control's
- * own `required` is what a screen reader announces.
- */
-function RequiredMark() {
-  return (
-    <span aria-hidden="true" className="ms-0.5 text-destructive">
-      *
-    </span>
-  );
 }
 
 /** Form state (shared by create/edit): non-null editing means editing that task (name locked). */
@@ -365,12 +353,18 @@ function ScheduleFormDialog({
   // server refuses it too, 400 no_default_model).
   const needsModel =
     form.target === "new" && models.length > 0 && defaultModel === null && form.model === null;
-  /** A required field's error, once the field differs from what the dialog opened with. */
+  // Checked on Create or Save (the kit's Forms pattern); after the first press, as fields change.
+  const [submitted, setSubmitted] = useState(false);
+  const requiredText: Record<"name" | "prompt" | "startAt" | "sessionId", string> = {
+    name: S.schedule.nameRequired,
+    prompt: S.schedule.promptRequired,
+    startAt: S.schedule.startRequired,
+    sessionId: S.schedule.sessionRequired,
+  };
+  /** A required field's error, once Create or Save has been pressed. */
   const requiredError = (field: "name" | "prompt" | "startAt" | "sessionId") =>
-    missing.has(field) && form[field] !== draft.baseline[field]
-      ? S.common.requiredField
-      : undefined;
-  // Typed values the server would refuse, named as they are typed.
+    submitted && missing.has(field) ? requiredText[field] : undefined;
+  // Typed values the server would refuse.
   const nameInvalid =
     form.editing === null && form.name.trim() !== "" && !NAME_PATTERN.test(form.name.trim());
   const periodInvalid = form.period.trim() !== "" && !validPeriod(form.period);
@@ -403,7 +397,19 @@ function ScheduleFormDialog({
   };
 
   const submit = async () => {
-    if (!projectId || !draft.dirty || blocked || busy) return;
+    if (!projectId || busy) return;
+    // An edit that changes nothing has nothing to write.
+    if (form.editing !== null && !draft.dirty) return;
+    setSubmitted(true);
+    if (blocked) {
+      // The fields mark themselves invalid on this render; put the caret in the first.
+      requestAnimationFrame(() =>
+        document
+          .querySelector<HTMLElement>('[data-slot="dialog-content"] [aria-invalid="true"]')
+          ?.focus(),
+      );
+      return;
+    }
     setFormError(null);
     const name = form.editing ?? form.name.trim();
     // Empty-string keys are always omitted; target is one of two choices — sessionId is
@@ -457,19 +463,10 @@ function ScheduleFormDialog({
     prompt: `${uid}-prompt`,
     enabled: `${uid}-enabled`,
   };
-  const nameError = requiredError("name") ?? (nameInvalid ? S.schedule.nameInvalid : undefined);
-  const periodError = periodInvalid ? S.schedule.periodInvalid : undefined;
-  // Why Create waits, once something is typed: the required fields still empty, by label.
-  const missingLabels: Record<"name" | "prompt" | "startAt" | "sessionId", string> = {
-    name: S.common.name,
-    prompt: S.schedule.prompt,
-    startAt: S.schedule.startAt,
-    sessionId: S.schedule.sessionId,
-  };
-  const stillNeeded =
-    draft.dirty && missing.size > 0
-      ? S.schedule.stillNeeded([...missing].map((f) => missingLabels[f]))
-      : null;
+  const nameError =
+    requiredError("name") ?? (submitted && nameInvalid ? S.schedule.nameInvalid : undefined);
+  const periodError = submitted && periodInvalid ? S.schedule.periodInvalid : undefined;
+  const modelError = submitted && needsModel;
   const startError = requiredError("startAt");
   const sessionError = requiredError("sessionId");
   const promptError = requiredError("prompt");
@@ -505,7 +502,6 @@ function ScheduleFormDialog({
             <Field data-invalid={nameError !== undefined || undefined}>
               <FieldLabel htmlFor={ids.name}>
                 {S.common.name}
-                {form.editing === null && <RequiredMark />}
               </FieldLabel>
               <FieldDescription id={`${ids.name}-hint`}>{S.schedule.nameHint}</FieldDescription>
               <Input
@@ -525,7 +521,6 @@ function ScheduleFormDialog({
             <Field data-invalid={promptError !== undefined || undefined}>
               <FieldLabel htmlFor={ids.prompt}>
                 {S.schedule.prompt}
-                <RequiredMark />
               </FieldLabel>
               <Textarea
                 id={ids.prompt}
@@ -545,7 +540,6 @@ function ScheduleFormDialog({
               <Field data-invalid={startError !== undefined || undefined}>
                 <FieldLabel htmlFor={ids.startAt}>
                   {S.schedule.startAt}
-                  <RequiredMark />
                 </FieldLabel>
                 <DatePicker
                   mode="datetime"
@@ -558,7 +552,9 @@ function ScheduleFormDialog({
                 {startError !== undefined && <FieldError>{startError}</FieldError>}
               </Field>
               <Field>
-                <FieldLabel htmlFor={ids.endAt}>{S.schedule.endAt}</FieldLabel>
+                <FieldLabel htmlFor={ids.endAt} optional>
+                  {S.schedule.endAt}
+                </FieldLabel>
                 <DatePicker
                   mode="datetime"
                   id={ids.endAt}
@@ -568,7 +564,9 @@ function ScheduleFormDialog({
               </Field>
             </div>
             <Field data-invalid={periodError !== undefined || undefined}>
-              <FieldLabel htmlFor={ids.period}>{S.schedule.period}</FieldLabel>
+              <FieldLabel htmlFor={ids.period} optional>
+                {S.schedule.period}
+              </FieldLabel>
               <FieldDescription id={`${ids.period}-hint`}>
                 {S.schedule.periodPlaceholder}
               </FieldDescription>
@@ -626,7 +624,6 @@ function ScheduleFormDialog({
                   <Field data-invalid={sessionError !== undefined || undefined}>
                     <FieldLabel htmlFor={ids.sessionId}>
                       {S.schedule.sessionId}
-                      <RequiredMark />
                     </FieldLabel>
                     <SessionSelect
                       id={ids.sessionId}
@@ -642,7 +639,7 @@ function ScheduleFormDialog({
                   // New-Session mode: Model and Workspace use the same form-variant pickers as
                   // the Project default-settings dialog (ModelCatalogSelect / WorkspaceSelect).
                   <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                    <Field data-invalid={needsModel || undefined}>
+                    <Field data-invalid={modelError || undefined}>
                       <FieldLabel>{S.schedule.model}</FieldLabel>
                       {models.length > 0 ? (
                         <>
@@ -655,7 +652,7 @@ function ScheduleFormDialog({
                             variant="form"
                             emptyLabel={S.voice.unbound}
                           />
-                          {needsModel && <FieldError>{S.schedule.modelRequired}</FieldError>}
+                          {modelError && <FieldError>{S.schedule.modelRequired}</FieldError>}
                         </>
                       ) : (
                         <FieldDescription>{S.schedule.modelDefault}</FieldDescription>
@@ -692,26 +689,17 @@ function ScheduleFormDialog({
               </Alert>
             )}
           </FieldGroup>
-          <div className="flex flex-col gap-2">
-            {stillNeeded !== null && (
-              <p id={`${uid}-still-needed`} className="text-sm text-muted-foreground sm:text-end">
-                {stillNeeded}
-              </p>
-            )}
-            <DialogFooter>
-              <Button type="button" variant="outline" onClick={requestClose}>
-                {S.common.cancel}
-              </Button>
-              <Button
-                type="submit"
-                disabled={!draft.dirty || blocked || busy}
-                aria-describedby={stillNeeded !== null ? `${uid}-still-needed` : undefined}
-              >
-                {busy && <Spinner data-icon="inline-start" />}
-                {form.editing !== null ? S.common.save : S.common.create}
-              </Button>
-            </DialogFooter>
-          </div>
+          <DialogFooter>
+            <Button type="button" variant="outline" onClick={requestClose}>
+              {S.common.cancel}
+            </Button>
+            {/* Create is always pressable: pressing it says what is missing. Save waits for a
+                change, since an unchanged task has nothing to write. */}
+            <Button type="submit" disabled={busy || (form.editing !== null && !draft.dirty)}>
+              {busy && <Spinner data-icon="inline-start" />}
+              {form.editing !== null ? S.common.save : S.common.create}
+            </Button>
+          </DialogFooter>
         </form>
       </DialogContent>
     </Dialog>
