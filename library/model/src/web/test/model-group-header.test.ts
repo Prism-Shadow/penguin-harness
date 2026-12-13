@@ -545,7 +545,7 @@ describe("Disconnect", () => {
   });
 });
 
-describe("the gear menu", () => {
+describe("the group menu", () => {
   const SORTS = [
     S.models.sortModes["price-asc"],
     S.models.sortModes["price-desc"],
@@ -600,7 +600,7 @@ describe("the gear menu", () => {
     expect(items()[0]!.hasAttribute("data-disabled")).toBe(true);
   });
 
-  it("the gear keeps its name, opens a menu, and stays pressable while the page is busy", () => {
+  it("the ⋯ names its group, opens a menu, and stays pressable while the page is busy", () => {
     for (const onSettings of [() => {}, undefined]) {
       const html = renderToStaticMarkup(
         createElement(GroupSettingsControl, {
@@ -611,7 +611,7 @@ describe("the gear menu", () => {
           busy: true,
         }),
       );
-      expect(html).toContain(`aria-label="${S.models.groupSettings} TokenDance"`);
+      expect(html).toContain(`aria-label="${S.models.moreActions} TokenDance"`);
       expect(html).toContain('aria-haspopup="menu"');
       expect(html).toContain('aria-expanded="false"');
       expect(html).not.toContain('disabled=""');

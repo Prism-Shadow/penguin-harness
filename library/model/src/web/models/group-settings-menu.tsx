@@ -1,17 +1,20 @@
 /**
- * The gear at the end of every group header, and the menu it opens (a kit `DropdownMenu`):
+ * A group's one action menu, the "⋯" at the end of its header (a kit `DropdownMenu`):
  *
+ * - the owner's actions on the group: **Add model** (groups that take hand-added models) and the
+ *   **Speed test**, which reads **Stop speed test** while this group's run is going;
  * - **Sort**, three radio rows — price low to high (the default), price high to low, name — the
  *   current one checked (model-sort.ts orders the rows). A view preference that writes nothing
- *   to the Project, so it is there for members too, and a page busy writing never blocks it.
+ *   to the Project, so it is there for members too, and a page busy writing never blocks it;
  * - a rule, then **Group settings…**, which opens the group settings dialog
- *   (provider-settings-dialog.tsx). Owner only, and it waits while the page is writing.
+ *   (provider-settings-dialog.tsx), and **Delete group** for a user-defined group, last and
+ *   destructive. Owner only, and they wait while the page is writing.
  *
- * The header shows no sort label: the checked row is the indication, and the gear's tooltip
- * names the current sort. The menu hands focus back to the gear when it closes, so the settings
- * dialog returns focus there too.
+ * The header shows no sort label: the checked row is the indication. The menu hands focus back
+ * to its trigger when it closes, so a dialog opened from it returns focus there too.
  */
-import { SettingsIcon } from "lucide-react";
+import type { ReactNode } from "react";
+import { CircleStopIcon, EllipsisIcon, GaugeIcon, PlusIcon, Trash2Icon } from "lucide-react";
 import type { ModelProviderInfo } from "../../model-catalog/index";
 import {
   Button,
@@ -31,24 +34,64 @@ import {
 import { S } from "@prismshadow/penguin-web/internal";
 import { MODEL_GROUP_SORTS, type ModelGroupSort } from "./model-sort";
 
-/** What the gear's name is: the action and the group, the same words the gear always carried. */
-const gearName = (provider: ModelProviderInfo): string =>
-  `${S.models.groupSettings} ${provider.label}`;
+/** The trigger's name: the menu and the group it acts on. */
+const menuName = (provider: ModelProviderInfo): string =>
+  `${S.models.moreActions} ${provider.label}`;
+
+/** One of the owner's actions on the group, as the page wires it. */
+export interface GroupMenuAction {
+  onClick: () => void;
+  disabled: boolean;
+}
+
+/** The owner's actions beyond the settings, each present only where the group offers it. */
+export interface GroupMenuActions {
+  addModel?: GroupMenuAction | undefined;
+  /** `running`: this group's run is going, so the row stops it. */
+  speedTest?: (GroupMenuAction & { running: boolean }) | undefined;
+  deleteGroup?: GroupMenuAction | undefined;
+}
 
 /** The menu's rows: the sort section, then — when there is one — the settings entry. */
 export function GroupSettingsMenu({
   sort,
   onSort,
   settings,
+  actions = {},
 }: {
   /** The group's current sort: its row is the checked one. */
   sort: ModelGroupSort;
   onSort: (sort: ModelGroupSort) => void;
   /** The owner's way into the group settings; absent for a member, who has the sort alone. */
   settings?: { onOpen: () => void; disabled: boolean } | undefined;
+  /** The owner's actions on the group; none for a member. */
+  actions?: GroupMenuActions;
 }) {
+  const { addModel, speedTest, deleteGroup } = actions;
+  const item = (action: GroupMenuAction, icon: ReactNode, label: string, slot: string) => (
+    <DropdownMenuItem data-action={slot} disabled={action.disabled} onClick={action.onClick}>
+      {icon}
+      {label}
+    </DropdownMenuItem>
+  );
   return (
-    <DropdownMenuContent align="end" className="w-48">
+    <DropdownMenuContent align="end" className="w-52">
+      {(addModel !== undefined || speedTest !== undefined) && (
+        <>
+          <DropdownMenuGroup>
+            {addModel !== undefined &&
+              item(addModel, <PlusIcon />, S.models.addToGroup, "add-model")}
+            {speedTest !== undefined &&
+              item(
+                speedTest,
+                speedTest.running ? <CircleStopIcon /> : <GaugeIcon />,
+                speedTest.running ? S.models.speedTestStop : S.models.speedTest,
+                "speed-test",
+              )}
+          </DropdownMenuGroup>
+          <DropdownMenuSeparator />
+        </>
+      )}
       <DropdownMenuGroup>
         <DropdownMenuLabel>{S.models.sortHeading}</DropdownMenuLabel>
         <DropdownMenuRadioGroup
@@ -72,16 +115,28 @@ export function GroupSettingsMenu({
           </DropdownMenuItem>
         </>
       )}
+      {deleteGroup !== undefined && (
+        <DropdownMenuItem
+          variant="destructive"
+          data-action="delete-group"
+          disabled={deleteGroup.disabled}
+          onClick={deleteGroup.onClick}
+        >
+          <Trash2Icon />
+          {S.models.deleteGroup}
+        </DropdownMenuItem>
+      )}
     </DropdownMenuContent>
   );
 }
 
-/** The gear and its menu. */
+/** The "⋯" and its menu. */
 export function GroupSettingsControl({
   provider,
   sort,
   onSort,
   onSettings,
+  actions,
   busy,
 }: {
   provider: ModelProviderInfo;
@@ -89,6 +144,8 @@ export function GroupSettingsControl({
   onSort: (sort: ModelGroupSort) => void;
   /** Opens the group settings dialog; absent for a member. */
   onSettings?: (() => void) | undefined;
+  /** The owner's actions on the group (GroupSettingsMenu). */
+  actions?: GroupMenuActions;
   /** The page is writing: the settings entry waits, the sort does not. */
   busy: boolean;
 }) {
@@ -98,18 +155,19 @@ export function GroupSettingsControl({
         <TooltipTrigger
           render={
             <DropdownMenuTrigger
-              render={<Button variant="ghost" size="icon-sm" aria-label={gearName(provider)} />}
+              render={<Button variant="ghost" size="icon-sm" aria-label={menuName(provider)} />}
             />
           }
         >
-          <SettingsIcon />
+          <EllipsisIcon />
         </TooltipTrigger>
-        <TooltipContent>{S.models.groupMenuTitle(S.models.sortModes[sort])}</TooltipContent>
+        <TooltipContent>{S.models.moreActions}</TooltipContent>
       </Tooltip>
       <GroupSettingsMenu
         sort={sort}
         onSort={onSort}
         settings={onSettings === undefined ? undefined : { disabled: busy, onOpen: onSettings }}
+        {...(actions !== undefined ? { actions } : {})}
       />
     </DropdownMenu>
   );
