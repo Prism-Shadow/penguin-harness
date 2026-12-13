@@ -10,9 +10,6 @@ export const isGroupDrag = (e: ReactDragEvent): boolean =>
 
 export const DRAG_POINTER_QUERY = "(hover: hover) and (pointer: fine)";
 
-export const GROUP_ACTION_CLASS =
-  "flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-fg-subtle transition-colors duration-150 hover:bg-fg/7 hover:text-fg";
-
 export const collapsedGroupsKey = (projectId: string) =>
   `penguin.sidebarCollapsedGroups.${projectId}`;
 
