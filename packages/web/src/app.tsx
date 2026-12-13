@@ -25,7 +25,6 @@ import {
   CrashBoundary,
   ProgressToasts,
   ReportHost,
-  Toaster,
   TooltipLayer,
 } from "@prismshadow/penguin-ui";
 import { LocaleProvider, LocaleScope } from "./state/locale";
@@ -43,6 +42,7 @@ import { ReportEnvironmentSync } from "./lib/report-environment";
 import { guardWindowDragOver, guardWindowDrop } from "./lib/file-drop";
 import { highlightCode } from "./lib/highlight/code-highlight";
 import { WindowChrome } from "./web-app/window-chrome";
+import { AppToasts } from "./lib/app-toasts";
 
 /**
  * `Root`: the shell's root component, which `bootWeb()` returns. `initialPath`: mount the app on
@@ -102,8 +102,6 @@ export function App({
                     <ErrorBoundary fallback={() => null}>
                       <RescuePalette />
                     </ErrorBoundary>
-                    {/* Top toast overlay: portaled to body on the `toast` layer, above dialogs, shared site-wide. */}
-                    <Toaster />
                     {/* The problem report opened from a toast, a notice or a crash: one dialog. */}
                     <ReportHost />
                     {/* Long operations' progress cards, bottom right (an Agent's files being removed). */}
@@ -116,9 +114,10 @@ export function App({
                     <TooltipLayer />
                     {/* The desktop window's buttons and its band's height; nothing in a browser. */}
                     <WindowChrome />
-                    {/* What the kit's `toast()` adds; the UI package's toaster above still carries
-                      the app's own toasts (`toastApiError`, failure reports) until they move. */}
+                    {/* The one toast stack: the kit's. The app's own toasts (`toastSuccess`,
+                      `toastApiError`…) reach it through AppToasts. */}
                     <KitToaster />
+                    <AppToasts />
                   </TooltipProvider>
                 </LocaleScope>
               </AuthProvider>
