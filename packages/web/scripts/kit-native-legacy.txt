@@ -1,0 +1,12 @@
+# Files check-kit-native.mjs skips: still wholly on the UI package (no kit import), never rewritten
+# in P4. Known open items, listed on every run (p4-r1-api-003). A file leaves this list in the
+# commit that rewrites it on the kit; the gate says which entries already pass.
+library/session/src/web/dock/dock-drag.tsx
+plugins/browser-automation/src/web/address-bar.tsx
+plugins/browser-automation/src/web/browser-toolbar.tsx
+plugins/browser-automation/src/web/clear-data-dialog.tsx
+plugins/browser-automation/src/web/homepage-dialog.tsx
+plugins/browser-automation/src/web/import-dialog.tsx
+plugins/browser-automation/src/web/new-tab-page.tsx
+plugins/browser-automation/src/web/page-size-menu.tsx
+plugins/storage/src/web/storage-breakdown.tsx
