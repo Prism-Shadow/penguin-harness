@@ -369,7 +369,8 @@ function ArchiveGroup({
   const pageCount = pageCountOf(group.count, page);
   const turning = rows?.turning === true;
   const heading = (
-    <h3 className="min-w-0 flex-1 truncate text-sm font-medium">
+    // At phone width the heading wraps: a cut there left only the project's first word.
+    <h3 className="min-w-0 flex-1 text-sm font-medium wrap-anywhere sm:truncate">
       {group.projectName}
       <span className="px-1.5 text-muted-foreground">›</span>
       {workspace}
@@ -501,7 +502,9 @@ function ArchiveRow({
   // Every row names where it came from: a program's source, or a person's conversation.
   const source = programSource(s) ?? "user";
   return (
-    <Item size="xs" className="group">
+    // At phone width the row wraps: the title takes the whole line (the source badge follows it
+    // when it does not fit), and the actions go to a line of their own.
+    <Item size="xs" className="group max-sm:flex-wrap">
       <ItemMedia>
         <Checkbox
           checked={selected}
@@ -511,7 +514,7 @@ function ArchiveRow({
         />
       </ItemMedia>
       <ItemContent className="min-w-0">
-        <ItemTitle className="w-full min-w-0">
+        <ItemTitle className="w-full min-w-0 max-sm:flex-wrap">
           <Truncate className="min-w-0">{title}</Truncate>
           <Badge variant="secondary">{S.chat.sessionSource[source]}</Badge>
           {(s.status === "running" || s.status === "compacting") && (
@@ -528,7 +531,7 @@ function ArchiveRow({
         </ItemTitle>
         <ItemDescription>{formatDateTime(s.lastActiveAt)}</ItemDescription>
       </ItemContent>
-      <ItemActions>
+      <ItemActions className="max-sm:w-full max-sm:justify-end">
         {/* Named with the row's title; the tooltip says the verb alone, which is what the icon is. */}
         <Tooltip>
           <TooltipTrigger
