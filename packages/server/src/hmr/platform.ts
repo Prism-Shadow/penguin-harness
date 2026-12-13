@@ -1,0 +1,1045 @@
+/**
+ * THE platform: the one hot-swappable unit this build of the server packages.
+ *
+ * The repo carries exactly one platform — versions exist BETWEEN deployments
+ * (this packaged build vs the next bundle pushed over HTTP), not as parallel
+ * files. When a future build changes the context shape, it bumps `version`
+ * and ships the migrator alongside the new schema; the previous shape lives
+ * only in already-parked documents out in the world.
+ *
+ * PLATFORM LAYER — WHERE POLICY BELONGS. Anything a deployment might want to
+ * change (business APIs, what an agent sees, how a capability behaves) goes
+ * here rather than in the runtime, and reaches installations by one HTTP push
+ * instead of a rebuild. Worth remembering when something looks like it must
+ * live in the shell: this code runs INSIDE the server process, so in-process
+ * effects (e.g. extending process.env for the shells agents spawn) are
+ * deliverable from boot() with no runtime change. See packages/hmr/README.md.
+ *
+ * This packaged platform carries the WHOLE business surface (see app.ts):
+ * every business service and route is assembled inside create() over the runtime's
+ * published capabilities, and serves through the seam in ../hmr/http-seam.ts — it
+ * sees every request before the runtime's own routes do and answers null for the
+ * ones it does not own. A pushed bundle therefore replaces the business wholesale:
+ * adding or changing an endpoint or a service needs no runtime change.
+ */
+import type { WebSocket } from "ws";
+import type {
+  Impl,
+  Json,
+  Park,
+  IfaceTable,
+  Instance,
+  ManifestTable,
+  ModuleDef,
+  ModuleTree,
+} from "@prismshadow/penguin-core/kernel";
+import {
+  closedShape,
+  defineIface,
+  schema,
+  type,
+  boot,
+  bootModules,
+  initialDoc,
+  moduleDefOf,
+  upgrade,
+  wire,
+} from "@prismshadow/penguin-core/kernel";
+import type { HmrHost, PlatformBundle } from "@prismshadow/penguin-hmr";
+import { TerminalManager } from "../terminal/manager.js";
+import type { TerminalSession } from "@prismshadow/penguin-library-terminal/session";
+import {
+  MACHINE_SESSION_IFACE,
+  SESSION_GROUP,
+  SESSION_SHAPE_ID,
+} from "@prismshadow/penguin-library-bootstrap/transport";
+import type { HeldSession } from "@prismshadow/penguin-library-bootstrap/transport";
+import type { RemoteTerminals } from "@prismshadow/penguin-library-terminal/terminal-relay";
+import { identityFrom } from "@prismshadow/penguin-library-terminal/identity";
+import { bindTerminalStream } from "@prismshadow/penguin-library-terminal/stream";
+import { isApiSocketRef } from "@prismshadow/penguin-library-terminal/socket-ref";
+import type { AttachedStream } from "@prismshadow/penguin-library-terminal/socket-ref";
+import { serveApiSocket } from "../socket/serve.js";
+import { carryStreamAnswer } from "@prismshadow/penguin-library-http/socket-stream-answer";
+import { Hono } from "hono";
+import type { AppEnv } from "@prismshadow/penguin-library-auth/middleware";
+import { AgentStateStore } from "@prismshadow/penguin-library-session/runtime/agent-state";
+import type { SessionManager } from "@prismshadow/penguin-library-platform/session-manager";
+import { terminalRoutes } from "@prismshadow/penguin-library-terminal/routes";
+import type { Identity } from "@prismshadow/penguin-library-terminal/identity";
+import { platformDef } from "../platform.js";
+import { SandboxModule } from "@prismshadow/penguin-library-sandbox/module";
+import ifaceTable from "../ifaces.json" with { type: "json" };
+import { declined, seamHttp } from "./hono-seam.js";
+import {
+  PENGUIN_FAMILY,
+  RESOURCE_IFACES_RESOURCE_ID,
+  TERMINAL_GROUP,
+  HMR_EVENTS_RESOURCE_ID,
+  HMR_TEST_PLUGINS_RESOURCE_ID,
+  claimHmrCapabilities,
+  Log,
+} from "./capabilities.js";
+import type { EventHub } from "@prismshadow/penguin-library-events";
+import type { Interfaces, MembersOf, ReassemblyChange } from "./capabilities.js";
+import { PLUGINS_RESOURCE_ID, pluginHostFrom } from "@prismshadow/penguin-library-plugin-host/host";
+import type { DocsSync } from "../services/docs-sync.js";
+import type { PluginHost } from "@prismshadow/penguin-library-plugin-host/host";
+import { loadPluginHost, pluginBases } from "../plugin/loader.js";
+import { listPreinstalledOnce } from "../services/preinstall-once.js";
+import { relistSystemAppModules } from "@prismshadow/penguin-library-plugin/system-app-relist";
+import { PluginModulePreinstallsRepo } from "@prismshadow/penguin-library-plugin/repos/plugin-module-preinstalls";
+import { ProjectDataMigrationsRepo } from "@prismshadow/penguin-library-project/repos/project-data-migrations";
+import { migrateToRsiWorkbench } from "@prismshadow/penguin-library-workbench/rsi-workbench-migration";
+import { PluginModuleRequestsRepo } from "@prismshadow/penguin-library-plugin/repos/plugin-module-requests";
+import {
+  LayoutMigrationError,
+  useInstalledPluginPrefix,
+  useLibraryHost,
+  usePushedPluginLibrary,
+  userText,
+} from "@prismshadow/penguin-core";
+import { pluginsPrefix } from "@prismshadow/penguin-library-plugin-host/install";
+import { serverPackageDir } from "../plugin/library-host.js";
+import { pushedLibraryDir } from "./asset-archives.js";
+import {
+  UnsatisfiedPluginsError,
+  bootWithoutUnsatisfied,
+} from "@prismshadow/penguin-library-plugin-host/unsatisfied";
+import type { PluginSelection } from "@prismshadow/penguin-library-plugin-host/unsatisfied";
+import { takePushSlip } from "./push-plugins.js";
+import type { PushSlip } from "./push-plugins.js";
+import type { Errors } from "@prismshadow/penguin-library-observability";
+import type { ServerEvent, UnsatisfiedPlugin } from "../api/types.js";
+import { migrate } from "@prismshadow/penguin-library-db/migrations";
+import { migrateDataRoot } from "../layout/migrate-data-root.js";
+import { ensureLegacyMachineId } from "@prismshadow/penguin-library-scope";
+import type { Auth } from "@prismshadow/penguin-library-auth";
+
+/**
+ * This server's hot host: the mechanism (@prismshadow/penguin-hmr) with the api ITS platforms
+ * expose. The mechanism is generic on purpose — it cannot name a route or a service — so the
+ * product supplies the type here, once, and everything that holds a host uses this alias.
+ */
+export type ServerHmrHost = HmrHost<PlatformApi>;
+
+export interface PlatformApi extends Park {
+  info(): Json;
+  /** The platform's log. The layer writes its request lines through it while there is one. */
+  log(line: string): void;
+  /**
+   * The HTTP seam (hmr/http-seam.ts): every request is offered here first, and null
+   * declines it to the runtime's own routes. This is how a business API ships by push
+   * instead of by rebuilding and redeploying every installation.
+   */
+  http(request: Request): Promise<Response | null>;
+  /**
+   * In-process accessors for the one thing the seam cannot carry: a live socket. The
+   * runtime's ws transport authenticates an upgrade, then hands the socket over with the
+   * reference it authenticated — a pty's session, or the API socket's user — for the
+   * platform's protocol to drive. `url` is the upgrade's own: its public origin (the browser's
+   * scheme, host and port; @prismshadow/penguin-library-http/public-origin) with the path and query it asked for.
+   */
+  terminals(): TerminalManager;
+  attachStream(ws: WebSocket, ref: AttachedStream, url: URL, log: (l: string) => void): void;
+  /**
+   * The module tree this App built (null on a declared bare kernel). In-process member,
+   * NOT a registry entry: the runtime holds this instance already (hmr.ensure()), so a
+   * "current App" pointer in the registry would be a duplicate channel.
+   */
+  business(): ModuleTree | null;
+  /** Process-exit graceful drain (manager ≤5s wrap-up, workbench park); no-op without business. */
+  shutdown(): Promise<void>;
+  /**
+   * The asynchronous tail of this App's dispose — set by the dispose effect, awaited by
+   * the KERNEL between dispose and the successor's boot (see core kernel/upgrade.ts), so
+   * a new App never races the old one's aborted work. Undefined until disposed.
+   */
+  drained(): Promise<void> | undefined;
+  /**
+   * Irreversible ownership commit (disposing doomed resource groups, publishing successor
+   * resource contracts, starting post-commit hooks). Invoked by `kernel/upgrade.ts` ONLY
+   * after `admit()` succeeds, and by `HmrHost` after initial/restore/recovery `boot()`.
+   */
+  commit?(): void;
+}
+
+/**
+ * `terminals` is the linear-state half of this document: the pty processes themselves live
+ * in the runtime's resource registry (they must — a swap disposes this tree), and the
+ * document carries only their handle ids so the next instance can claim them back.
+ */
+/**
+ * The platform node's parked document. It has ONE version and only grows: a field, once
+ * written, keeps its meaning and stays written, so any platform ever pushed to a data
+ * root can read the document the newest one parks — the rollback a hot update must never
+ * lose. `terminals` and `sandbox` are what the first platforms parked and still read;
+ * `modules` is what the module tree parks, one document per node. This platform writes
+ * all three and reads `modules` first.
+ */
+export type PlatformCtx = {
+  motd: string;
+  /** pty handle ids (the terminal module's parked state, also written here for older readers). */
+  terminals?: string[];
+  /** Sandbox settings (the sandbox module's parked state, also written here for older readers). */
+  sandbox?: Json;
+  /** Each module's parked document, by node name (kernel bootModules). */
+  modules?: Record<string, Json>;
+  /** Forward-compatible opaque extension bag preserved verbatim across N+1 -> N -> N+1 swaps. */
+  ext?: Record<string, Json>;
+};
+
+export const PlatformIface = defineIface<PlatformApi, PlatformCtx>({
+  name: "platform",
+  version: 1,
+  context: schema<PlatformCtx>(
+    // arktype infers `unknown` for the index signature where the context says Json; the
+    // runtime shape is the same, so the one cast lives here. Undeclared keys pass, so a
+    // reader that predates a field is not stopped by it.
+    type({
+      motd: "string",
+      "terminals?": "string[]",
+      "sandbox?": "unknown",
+      "modules?": { "[string]": "unknown" },
+      "ext?": { "[string]": "unknown" },
+    }) as never,
+  ),
+  methods: ["park", "info", "http", "terminals", "attachStream", "log"],
+});
+
+/** The node names the two parking modules were keyed by before nodes were named by class. */
+const RENAMED_NODES: Record<string, string> = {
+  terminal: "TerminalModule",
+  sandbox: "SandboxModule",
+};
+
+/**
+ * The module documents to boot from: what the last platform parked under `modules`
+ * (older node names mapped to the current ones), completed from the top-level fields
+ * when a platform older than the module tree parked them there.
+ */
+function parkedModules(context: PlatformCtx): Record<string, Json> {
+  const modules: Record<string, Json> = {};
+  for (const [key, value] of Object.entries(context.modules ?? {}))
+    modules[RENAMED_NODES[key] ?? key] = value;
+  if (modules.TerminalModule === undefined && context.terminals !== undefined)
+    modules.TerminalModule = { v: 1, self: { terminals: context.terminals } };
+  if (modules.SandboxModule === undefined && context.sandbox !== undefined)
+    modules.SandboxModule = { v: 1, self: { settings: context.sandbox } };
+  return modules;
+}
+
+/**
+ * Merges freshly parked module documents over the incoming parked map so unknown modules
+ * parked by a newer generation (`N+1`) survive a temporary rollback to `N` and re-upgrade
+ * to `N+1` without losing their state.
+ */
+export function mergeParkedModules(
+  incoming: Record<string, Json>,
+  live: Record<string, Json>,
+): Record<string, Json> {
+  return { ...incoming, ...live };
+}
+
+/** A parking module's own state out of the tree's parked documents, for the top-level fields. */
+function parkedSelf(modules: Record<string, Json>, node: string): Record<string, Json> | null {
+  const doc = modules[node];
+  if (doc === null || typeof doc !== "object" || Array.isArray(doc)) return null;
+  const self = (doc as { self?: Json }).self;
+  return self !== null && typeof self === "object" && !Array.isArray(self)
+    ? (self as Record<string, Json>)
+    : null;
+}
+
+/**
+ * The resource interfaces this platform parks, by ID-prefix group (see
+ * RESOURCE_IFACES_RESOURCE_ID in ./capabilities.ts): create() integrates a group its
+ * predecessor declared only at the SAME version and hard-stops it otherwise. `terminal`
+ * is the spawn primitive — a live pty behind a deliberately stable contract, expected to
+ * stay at v1 across upgrades that change everything else; `platform` is the current-App
+ * pointer.
+ */
+interface ParkedInterfaces extends Interfaces {
+  family: string;
+  terminal: MembersOf<TerminalSession>;
+  /**
+   * Versioned in its NAME (transport/ssh-session.ts SESSION_GROUP): a delivered object runs old
+   * code. Judged by STRUCTURE too, at create(): the closed shape of MachineSession registered
+   * beside the sessions (SESSION_SHAPE_ID) must equal this build's, or the group is doomed.
+   */
+  [SESSION_GROUP]: MembersOf<HeldSession>;
+  agent: MembersOf<HandedAgentState>;
+}
+
+/**
+ * The Agent state as one App leaves it for the next (PRFC-0015): the AgentState node
+ * itself, the closed shape of the AgentState interface as the leaving build declares it,
+ * and — once the entry's disposer has run — the end of the runs it stopped.
+ *
+ * The envelope is the group's declared contract and stays this small on purpose. What the
+ * state LOOKS like is not declared by hand anywhere: `shape` is printed from the generated
+ * interface table, so a change to RuntimeEntry or RuntimeSession changes it by itself.
+ */
+interface HandedAgentState {
+  state: object;
+  shape: string | null;
+  stopped?: Promise<void>;
+}
+
+/** Registry id of the handed-over Agent state — in the `agent:` group, so a build that does not declare the group stops the runs behind it. */
+const AGENT_STATE_RESOURCE_ID = "agent:state";
+/** The AgentState interface's key in the generated table. */
+const AGENT_STATE_IFACE = "@prismshadow/penguin-library-session#AgentState";
+/**
+ * What a Session whose Task a swap had to stop is started again with. The stopped turn
+ * itself comes back through core's carry-over (`[turn_aborted]`); this only says why.
+ */
+const RESUME_AFTER_UPDATE =
+  "[harness_updated] The harness was updated while you were working and your run was interrupted. Continue from where you left off.";
+
+/**
+ * The API sockets the platform shell serves (PRFC-0011), handed to the successor platform
+ * as one handle that closes them all. A socket's calls resolve the App of the moment for as
+ * long as the SHELL lives (a re-assembly changes nothing for it); a push replaces the shell,
+ * and the socket would keep dispatching into the replaced one — its machines, sessions and
+ * hubs handed over, its local routes still answering, every call through a machine hanging
+ * without a word. So the successor closes them (1012) once it is up, and the browser's
+ * client reconnects through the runtime's handshake and re-issues its streams.
+ */
+const API_SOCKETS_RESOURCE_ID = "apiSockets:open";
+/**
+ * How long after the successor's boot its predecessor's sockets are closed. The runtime
+ * re-points its own tree to the successor right after the swap resolves; a reconnect that
+ * arrived before that (a runtime from before #827 authenticates the handshake on a snapshot
+ * of the tree) read a disposed tree and took the process down. Two seconds is far more
+ * than that hand-off takes and far less than anyone notices.
+ */
+const RECONNECT_GRACE_MS = 2_000;
+
+export const DECLARED_RESOURCES: ParkedInterfaces = {
+  family: PENGUIN_FAMILY,
+  // The predecessor's open API sockets, as the successor closes them (see the ID's doc).
+  apiSockets: ["close"],
+  // A parked pty, as its adopters use it — EVERY member reached after adoption, not a
+  // representative sample: the manager (id, seq, ownerUserId, alive, info, onExit, kill,
+  // dispose), the routes (capture, write, rename, exit, setSession) and the stream binding
+  // (onOutput, resize, releaseSize, restoreStream). A short list would let a predecessor
+  // satisfy the descriptor and still TypeError on the first keystroke after a swap,
+  // which is exactly what this check exists to prevent.
+  [TERMINAL_GROUP]: [
+    "id",
+    "seq",
+    "ownerUserId",
+    "alive",
+    "exit",
+    "info",
+    "rename",
+    "setSession",
+    "capture",
+    "write",
+    "resize",
+    "releaseSize",
+    "restoreStream",
+    "onOutput",
+    "onExit",
+    "kill",
+    "dispose",
+  ],
+  // A held ssh session to a machine, as the successor's transport claims it back
+  // (machines/transport/ssh-session.ts): commands, the SOCKS port, and its command stream. Every member the adopter calls, for the same reason as `terminal` — and the
+  // group's NAME carries a version, because a member that exists on an old object still runs
+  // the old object's code: a behavior change bumps the name, so the old group is disposed
+  // here (its sessions closed) and the machines are re-held fresh.
+  [SESSION_GROUP]: [
+    "hold",
+    "held",
+    "retarget",
+    "adopt",
+    "run",
+    "dial",
+    "client",
+    "session",
+    "close",
+  ],
+  agent: ["state", "shape", "stopped"],
+};
+
+/**
+ * How long a swap or a process exit waits for aborted work to actually end (the kernel
+ * awaits api.drained() between dispose and the successor's boot). A cap, not a sleep: the
+ * drain resolves the moment the last aborted run settles.
+ */
+const DRAIN_GRACE_MS = 5000;
+
+type CreateCtx = Parameters<Impl<PlatformApi, PlatformCtx>["create"]>[0];
+
+/**
+ * The App proper: one module tree over the runtime's capabilities. Booted as the INNER
+ * instance of `platformImpl` below, and booted again — by the kernel's own upgrade — when a
+ * plugin change asks the App to re-assemble.
+ */
+async function createInner(
+  ctx: CreateCtx,
+  context: PlatformCtx,
+  reassemble: (change?: ReassemblyChange) => Promise<boolean>,
+  /** The slip of the push this boot belongs to (push-plugins.ts); null for every other boot. */
+  push: PushSlip | null = null,
+): Promise<PlatformApi> {
+  // The claim comes FIRST, before a single registry read is acted on, and "refused" is a
+  // throw — what each outcome means and why lives on HmrClaim (capabilities.ts).
+  // The check sits HERE, in the bundle, because the runtime that needs it is by
+  // definition too old to receive it; failing this early costs nothing — doUpgradeAll
+  // rolls the whole upgrade back, and a hot upgrade cannot land what a fresh start
+  // would refuse (bootAppDeps treats a business-less platform as fatal too).
+  const claim = claimHmrCapabilities(ctx.resources);
+  if (claim.kind === "refused") {
+    throw new Error(
+      `this runtime publishes no business capabilities this platform can claim ` +
+        `(${claim.reason}) — upgrade the Desktop app or server installation; a push replaces the ` +
+        `platform, never the runtime`,
+    );
+  }
+  const caps = claim.kind === "claimed" ? claim.caps : null;
+  // A pushed platform carries its own migrations, which is the only way the tables its
+  // business needs can reach a runtime older than they are — that runtime will never grow
+  // them by restarting, because it does not have them. swapPath: this boot can be rolled
+  // back, so contract migrations stay pending for the runtime's next open instead of being
+  // applied here; the boot never fails on them. Before any node is created: every repo below
+  // prepares its statements against this schema.
+  if (caps !== null) {
+    const { deferred } = migrate(caps.db, { swapPath: true });
+    if (deferred.length > 0) {
+      console.log(`[platform] left for the runtime's next restart: ${deferred.join(", ")}`);
+    }
+  }
+  // The data root's layout, for the same reason as the tables: this platform reads Projects under
+  // `<root>/projects/`, and a runtime from before that layout never moved them there. Before the
+  // plugin loader and every node, which read the Projects; a root already migrated (the runtime
+  // ran it at start) costs one listing. A migration that stops fails this boot: a push is then
+  // refused with its sentence and the previous platform keeps serving.
+  if (caps !== null) {
+    try {
+      await migrateDataRoot(caps.config.root, caps.db, (line) => console.log(line));
+    } catch (err) {
+      // Here the folder Windows would not move is most often held by what a hot update keeps
+      // running — the terminals and the commands agents started, working inside a Workspace —
+      // and the person reading this needs to hear that a restart ends them.
+      if (err instanceof LayoutMigrationError && err.code === "folder_in_use") {
+        throw new LayoutMigrationError(
+          err.code,
+          `${err.message} The server keeps its current version; restarting it ends its ` +
+            `terminals and commands.`,
+        );
+      }
+      throw err;
+    }
+  }
+  // Resource-interface reconciliation, BEFORE anything is adopted: integrate the groups
+  // the predecessor declared at the version this build also declares, hard-stop the
+  // rest — a version bump or a dropped group means this create() does not speak the
+  // contract behind those handles, and adopting them anyway is how a swap turns into a
+  // TypeError. A predecessor from before the declaration existed reads as `{}`:
+  // nothing provable, nothing disposed on its behalf (pre-declaration behavior).
+  const inherited = ctx.resources.claim<Interfaces>(RESOURCE_IFACES_RESOURCE_ID);
+  const inheritable = inherited !== undefined && inherited.family === DECLARED_RESOURCES.family;
+  // DECIDE ONLY. Disposing a group kills live ptys and child processes, and nothing
+  // brings them back — so the decision is computed here and ACTED ON at the bottom,
+  // once this App is fully built. Everything between can still throw (a module's
+  // create, a workbench factory), and a boot that fails there is recovered by re-booting
+  // the previous bundle; that recovery is only honest if the resources it re-adopts are
+  // still alive.
+  const doomedGroups = Object.entries(inherited ?? {})
+    .filter(([group]) => group !== "family")
+    .filter(([group, offered]) => {
+      // Wrong family, wrong version, or a group this build no longer declares: this
+      // create() cannot speak the contract behind those handles.
+      const need = DECLARED_RESOURCES[group];
+      const offers =
+        Array.isArray(need) && Array.isArray(offered) && need.every((m) => offered.includes(m));
+      return !inheritable || !offers;
+    })
+    .map(([group]) => group);
+  // The Agent state is judged a second time, by structure: the envelope matching says the
+  // two builds agree on HOW a state is handed over, the closed shape says they agree on
+  // what a state IS — every field of it, and every interface behind those, the loaded
+  // Session objects' included. Equal means this build's logic can work on the predecessor's
+  // state as it stands; anything else dooms the group like a version bump would.
+  const handed = ctx.resources.claim<HandedAgentState>(AGENT_STATE_RESOURCE_ID);
+  const agentStateShape = closedShape(ifaceTable as unknown as IfaceTable, AGENT_STATE_IFACE);
+  if (
+    handed !== undefined &&
+    !doomedGroups.includes("agent") &&
+    (agentStateShape === null || handed.shape !== agentStateShape)
+  ) {
+    doomedGroups.push("agent");
+  }
+  // The delivered machine sessions, by structure too: the leaving build registered the
+  // closed shape of MachineSession beside them; equal means the objects answer the calls
+  // this build's transport makes, as this build types them. Anything else dooms the group —
+  // the sessions are closed at the commit and every machine is re-held with objects of this
+  // build. (A behavior change behind an unchanged shape is the group NAME's version to catch.)
+  const handedSessionShape = ctx.resources.claim<string | null>(SESSION_SHAPE_ID);
+  const sessionShape = closedShape(ifaceTable as unknown as IfaceTable, MACHINE_SESSION_IFACE);
+  if (
+    inherited?.[SESSION_GROUP] !== undefined &&
+    !doomedGroups.includes(SESSION_GROUP) &&
+    (sessionShape === null || handedSessionShape !== sessionShape)
+  ) {
+    doomedGroups.push(SESSION_GROUP);
+  }
+  const adoptable = (group: string) => !doomedGroups.includes(group);
+  const takenOver = handed !== undefined && adoptable("agent");
+
+  // The skill/hook plugin LIBRARY is the one this build was made with, when the push carried
+  // it: a machine installed before a plugin existed otherwise never offers it, and a feature
+  // that seeds an Agent with it (company mode's CEO, `agent-company`) fails on every attempt.
+  // Otherwise it is the one the server package was installed with: its own dependencies name
+  // the plugin packages (core no longer does), so it names itself the library's host.
+  if (caps !== null) usePushedPluginLibrary(pushedLibraryDir(caps.hmr.assetsDir()));
+  useLibraryHost(serverPackageDir());
+  // And it lists what an admin installed on this server: the packages of Skills, hooks or MCP
+  // servers in the data root's plugin prefix, beside the ones the build ships.
+  if (caps !== null) useInstalledPluginPrefix(pluginsPrefix(caps.config.root));
+
+  // A Project may list a plugin for one machine only (`[plugins.<machineId>]`); this server's
+  // own id says which of those tables are its own.
+  const machineId = caps === null ? null : ensureLegacyMachineId(caps.db);
+  // The preinstalled built-in modules this build ships reach the Projects the server already
+  // had, once (PRFC-0030) — before the closure below is read, so this generation boots with
+  // them and no re-assembly follows. Like the migrations above, it comes before any node.
+  if (caps !== null && machineId !== null) {
+    // Before the tree, so built by hand over the same database the tree's repos use.
+    const ledger = wire(PluginModuleRequestsRepo, { db: caps.db });
+    const bases = pluginBases(caps.config.root, caps.hmr.assetsDir());
+    const now = () => new Date().toISOString();
+    const log = (line: string) => console.log(line);
+    await listPreinstalledOnce({
+      preinstalls: wire(PluginModulePreinstallsRepo, { db: caps.db }),
+      ledger,
+      root: caps.config.root,
+      bases,
+      machineId,
+      now,
+      log,
+    });
+    // A module behind a system app is listed again wherever a hand edit took it out, every boot.
+    await relistSystemAppModules({ ledger, root: caps.config.root, bases, machineId, now, log });
+  }
+  // The Projects from before the Self-Evolution Workbench came from its own package: their
+  // in-repo workbench copies and their Benchmarks move to it, once per Project. After the layout
+  // migration and the library above, before any workbench loads and seeds an empty data folder.
+  if (caps !== null) {
+    await migrateToRsiWorkbench({
+      ledger: wire(ProjectDataMigrationsRepo, { db: caps.db }),
+      root: caps.config.root,
+      now: () => new Date().toISOString(),
+      log: (line) => console.log(line),
+    });
+  }
+
+  // Plugins are modules (see ../plugin/), and WHICH ones this App runs is configuration it
+  // reads for ITSELF: the closure over the root's Projects, loaded here rather than handed
+  // over by the runtime, so the rule for reading it ships by push like every other policy.
+  // A bare kernel has no root to read and keeps whatever was already imported.
+  const plugins =
+    caps === null
+      ? pluginHostFrom(ctx.resources)
+      : await loadPluginHost(ctx.resources, caps.config.root, caps.hmr.assetsDir(), machineId);
+  // Plus whatever a test stood up in process, which no closure could name (see the id).
+  const injected = ctx.resources.claim<PluginHost | null>(HMR_TEST_PLUGINS_RESOURCE_ID);
+  if (injected != null && typeof injected.entries === "function") {
+    for (const entry of injected.entries().values()) plugins.use(entry);
+  }
+
+  // Installed plugins this platform cannot satisfy are left out of this generation
+  // (plugin/unsatisfied.ts); the host keeps them for the next one. Whether to boot that way
+  // is asked of a person only where one is waiting: a push whose pusher has not accepted it
+  // is refused with the list written back for them (push-plugins.ts); every other boot — a
+  // cold start, a re-assembly, a restore — goes ahead, since refusing would keep the server
+  // down with nobody to answer.
+  const loaded = [...plugins.entries().values()];
+  const bootKept = async (boot: (kept: PluginSelection) => Promise<ModuleTree>) => {
+    try {
+      return await bootWithoutUnsatisfied(
+        loaded,
+        boot,
+        push !== null && !push.leaveOut ? "refuse" : "leave-out",
+      );
+    } catch (err) {
+      if (push !== null && err instanceof UnsatisfiedPluginsError) {
+        push.refused = true;
+        push.unsatisfied = err.plugins;
+      }
+      throw err;
+    }
+  };
+  let unsatisfied: UnsatisfiedPlugin[];
+  let tree: ModuleTree;
+  let business: ModuleTree | null = null;
+  let terminals: TerminalManager;
+  if (caps === null) {
+    // A declared bare kernel: terminals only, no business surface. The module tree is
+    // reduced to what needs no runtime capability — the sandbox floor and the backends
+    // registered into it — so confinement settings still park and restore.
+    console.warn("[platform] bare kernel: terminals only, no business surface");
+    terminals = new TerminalManager(ctx.resources, { assets: () => null });
+    terminals.adopt(adoptable("TerminalModule") ? (context.terminals ?? []) : []);
+    ({ tree, unsatisfied } = await bootKept((kept) =>
+      bootModules(bareTree(kept.modules, kept.replacements), {
+        ifaces: plugins.ifaces(ifaceTable as unknown as IfaceTable),
+        resources: ctx.resources,
+        parked: parkedModules(context),
+      }),
+    ));
+  } else {
+    // THE MODULE TREE (see ../platform.ts): every business service, every route
+    // group and the terminal manager are modules wired by their manifests — checked as
+    // data before any create() runs, created in dependency order. Sandbox backends the
+    // plugin host registered enter the same tree as one contributing module.
+    ({ tree, unsatisfied } = await bootKept((kept) =>
+      bootModules(
+        platformDef(
+          caps,
+          adoptable,
+          kept.modules,
+          kept.replacements,
+          reassemble,
+          // The predecessor's state boots in place of a fresh AgentState node: this App's
+          // SessionManager is built over it, running Tasks and all.
+          takenOver ? new Map([[AgentStateStore, handed.state]]) : new Map(),
+        ),
+        {
+          ifaces: plugins.ifaces(ifaceTable as unknown as IfaceTable),
+          resources: ctx.resources,
+          parked: parkedModules(context),
+        },
+      ),
+    ));
+    business = tree;
+    terminals = tree.api<TerminalManager>("TerminalModule", "terminals");
+  }
+  // Said in the three places someone looks: the log, the error record an admin sees in every
+  // Project's Cost Center (a bare kernel has none), and — through the host — the plugin's own
+  // row on the installed-plugins page. One record per plugin: the code carries the specifier,
+  // or the recorder's short-window dedup would keep only the first of a boot.
+  const errors = business?.api<Errors>("ObservabilityModule", "Errors") ?? null;
+  for (const { specifier, disabled, reason } of unsatisfied) {
+    const what = disabled
+      ? `left out of this generation: ${reason}`
+      : `runs without the contributions this platform has no slot for: ${reason}`;
+    // A plugin left out of this generation failed to load — an error. One that runs without
+    // some of its contributions is only said, not complained about.
+    if (disabled) console.error(`[platform] plugin '${specifier}' ${what}`);
+    else console.log(`[platform] plugin '${specifier}' ${what}`);
+    errors?.record({
+      source: "plugin",
+      code: `unsatisfied:${specifier}`,
+      kind: "unexpected",
+      err: disabled
+        ? `Disabled on this build: ${reason}`
+        : `Runs without part of itself on this build: ${reason}`,
+    });
+  }
+  // A host from a generation older than this record (a bare kernel keeps the one it was handed) has nowhere to put it.
+  if (typeof plugins.setUnsatisfied === "function") plugins.setUnsatisfied(unsatisfied);
+  // Ordinary code over this App's own auth: the same object the business routes
+  // authenticate with. A bare kernel has none — terminals stay fail-closed.
+  const auth = business?.api<Auth>("IdentityModule", "Auth") ?? null;
+  const identity = identityFrom(auth);
+  const manager = business?.api<SessionManager>("SessionRuntimeModule", "Sessions") ?? null;
+  // A pty on a machine, served through this server's own stream (machines/terminal-relay.ts).
+  // A bare kernel reaches no machines and serves only its own ptys.
+  const remote = business?.api<RemoteTerminals>("TerminalRelay", "TerminalRelay") ?? null;
+  // PARK — the App's resource inventory, split by fate:
+  //
+  // DELIVERED (survives the swap; the successor adopts it at load):
+  //   - pty sessions        registry `terminal:*` + the terminal module's parked ids
+  //   - machine sessions    held ssh children claimed by the successor through the registry
+  //   - runtime singletons  db / auth-state / channels / config / proxy / desktop —
+  //                         runtime-owned, re-claimed by every App
+  //   - the Agent state     registry `agent:state` (PRFC-0015): running Tasks, pending
+  //                         approvals, queued follow-ups, loaded Sessions and their
+  //                         environments, all left as they are. A successor whose
+  //                         AgentState has the same closed shape boots over it; any other
+  //                         disposes the group, which stops the runs with THIS App's logic,
+  //                         and starts the parked ones again with its own
+  // SUSPENDED (stopped here; the successor rebuilds it fresh at load):
+  //   - scheduler, messaging bridge   their modules dispose; successors start from the record
+  //   - reap timers         the terminal module's effect quiesces them
+  // DETACHED (the object survives, this App's grip on it does not):
+  //   - pty exit listeners  unsubscribed, so a dead generation never releases a
+  //                         registry id the successor owns
+  // Known exceptions, accepted with reasons: an in-flight self-update child (rare,
+  // bounded by its own 10-minute cap, and a successful update restarts the process
+  // anyway); an in-flight machines install (same shape — its ssh children run to their
+  // own timeouts, the far side's installer stages-and-swaps or rolls back on its own,
+  // and the progress log is simply lost, which re-running recovers); and SSE subscriber
+  // closures (they serve the old generation's stream until the client reloads on
+  // web_updated — the channel hub itself is runtime-owned).
+  // A module with state of its own (sandbox settings, workbench refs, ssh tunnels, an
+  // in-flight job) belongs in the right list here — the list is the contract, not a
+  // description of today's modules.
+  // The tree's dispose runs every module's effects in reverse creation order. It leaves
+  // no asynchronous tail any more — the one it had was waiting for aborted runs to end, and
+  // a swap aborts none — so api.drained(), which the KERNEL awaits between dispose and the
+  // successor's boot (kernel/upgrade.ts), has nothing to report.
+  ctx.effect(() => {
+    // Held machine sessions are DELIVERED, not suspended: the machines module's own dispose
+    // effect closes only its transient sessions and leaves the held ones in the registry.
+    // Nothing is stopped here: whether the runs go on is the SUCCESSOR's call, made once it
+    // is built (see the commit below), so a boot that fails re-adopts a state nobody touched.
+    manager?.detach();
+    tree.dispose();
+    if (business === null) terminals.quiesce();
+  });
+
+  // Deferred COMMIT: irreversible ownership transfer (disposing doomed resource groups and
+  // overwriting cross-generation registry entries) runs ONLY when `commit()` is invoked —
+  // AFTER `upgrade.ts` `admit()` has accepted this successor, or after initial/recovery boot.
+  // If `admit()` refuses this build, `dispose()` runs without ever touching predecessor state.
+  let committed = false;
+  const commit = () => {
+    if (committed) return;
+    committed = true;
+    for (const group of doomedGroups) ctx.resources.disposeGroup?.(group);
+    ctx.resources.register(RESOURCE_IFACES_RESOURCE_ID, DECLARED_RESOURCES);
+    // What THIS build's machine sessions look like, for the next build to compare against —
+    // in the sessions' own group, so it is disposed with them. The sessions themselves are
+    // registered by the transport as each is held.
+    ctx.resources.register(SESSION_SHAPE_ID, sessionShape);
+    // The Agent state changes hands here and not a line earlier, for the reason the plugin
+    // host below does: a create() that threw or an admit() that refused leaves the previous
+    // App's entry, and the runs behind it, exactly as they were.
+    if (business !== null && manager !== null) {
+      const envelope: HandedAgentState = {
+        state: business.api<object>("SessionStoreModule", "AgentState"),
+        shape: agentStateShape,
+      };
+      ctx.resources.register(AGENT_STATE_RESOURCE_ID, envelope, () => {
+        envelope.stopped = manager.shutdown(DRAIN_GRACE_MS);
+      });
+      if (handed !== undefined && !takenOver) {
+        const running = parkedSelf(parkedModules(context), "SessionsModule")?.running;
+        void resumeStopped(manager, handed, Array.isArray(running) ? running : []);
+      }
+    }
+    ctx.resources.register(PLUGINS_RESOURCE_ID, plugins);
+    const docsSync = business?.api<DocsSync>("DocsModule", "docsSync") ?? null;
+    if (docsSync !== null) {
+      void docsSync.sync().catch((err) => {
+        console.warn(`[docs] sync failed: ${err instanceof Error ? err.message : String(err)}`);
+      });
+    }
+  };
+  // What an accepted push ran without, for its answer.
+  if (push !== null) push.unsatisfied = unsatisfied;
+
+  const incomingModules = parkedModules(context);
+  const httpApi = business?.api<{
+    fetch(request: Request): Promise<Response>;
+    fetchAs(userId: string, request: Request): Promise<Response>;
+  }>("HttpModule", "http");
+  const http = httpApi !== undefined ? seamHttp(httpApi) : seamHttp(bareApp(terminals, identity));
+  const logNode = business?.api<Log>("RuntimeModule", "Log") ?? null;
+
+  return {
+    log: (line) => (logNode !== null ? logNode.line(line) : console.log(line)),
+    park: () => {
+      const modules = mergeParkedModules(incomingModules, tree.park());
+      // The top-level fields are written for every platform that reads them: a bare
+      // kernel's own ptys, and the two parking modules' state in the form the first
+      // platforms parked it — so a rollback to any of them keeps terminals and confinement.
+      const terminalIds =
+        business === null
+          ? terminals.handleIds()
+          : (parkedSelf(modules, "TerminalModule")?.terminals as string[] | undefined);
+      const sandbox = parkedSelf(modules, "SandboxModule")?.settings;
+      return {
+        motd: context.motd,
+        modules,
+        ...(context.ext !== undefined ? { ext: context.ext } : {}),
+        ...(terminalIds !== undefined ? { terminals: terminalIds } : {}),
+        ...(sandbox !== undefined ? { sandbox } : {}),
+      };
+    },
+    info: () => ({
+      impl: "packaged",
+      ifaceVersion: PlatformIface.version,
+      motd: context.motd,
+      terminals: terminals.handleIds().length,
+    }),
+    http,
+    terminals: () => terminals,
+    attachStream: (ws, ref, url, log) => {
+      // The runtime handed the socket over with the reference it authenticated. Three things
+      // it can be: the API socket (served as the user its cookie named at the handshake), a
+      // reference to a machine's pty (the relay takes it), or a local pty. The API socket is
+      // the shell's (platformImpl below): it outlives this App, so its calls must resolve the
+      // App of the moment, which only the shell knows.
+      if (isApiSocketRef(ref)) return ws.close(1013, "served by the platform shell");
+      if (remote?.attach(ws, ref, url, log) === true) return;
+      bindTerminalStream(ws, ref, url, log);
+    },
+    business: () => business,
+    // Process exit wants the manager's graceful ≤5s drain, which a synchronous dispose
+    // effect cannot await — exposed for index.ts's shutdown to call before disposing.
+    shutdown: async () => {
+      if (manager !== null) await manager.shutdown(DRAIN_GRACE_MS);
+    },
+    drained: () => undefined,
+    commit,
+  };
+}
+
+/** Starts the Sessions a swap had to stop again — after the stop has settled, one by one, a failure logged and passed over. */
+async function resumeStopped(
+  manager: SessionManager,
+  handed: HandedAgentState,
+  running: readonly Json[],
+): Promise<void> {
+  await handed.stopped;
+  for (const sessionId of running) {
+    if (typeof sessionId !== "string") continue;
+    try {
+      await manager.startTask(sessionId, [userText(RESUME_AFTER_UPDATE, "server")]);
+    } catch (err) {
+      console.error(
+        `[platform] could not resume ${sessionId} after the update: ${err instanceof Error ? err.message : String(err)}`,
+      );
+    }
+  }
+}
+
+/**
+ * What the runtime boots: a shell around the inner App, so the App can re-assemble itself
+ * while the runtime keeps holding the same instance.
+ *
+ * A plugin change is configuration, and configuration changes while the process runs; the
+ * tree has to be built again for it to take. That rebuild is the platform's own business —
+ * policy, shipped by push, working on every runtime — so it happens here, above the seam,
+ * with the kernel's `upgrade` over the inner instance: same impl, same iface, same parked
+ * document, the swap a hot push performs but without a new bundle. A boot that fails is
+ * recovered onto the previous document, as a failed push is, and reported as false.
+ *
+ * Every member of the outer API forwards to the inner App of the moment. Re-assemblies are
+ * serialized on `op`; a runtime-driven dispose (a push landing) disposes the inner App at
+ * once, as the App's own dispose always did, unless a re-assembly is mid-swap — then the
+ * dispose waits for it through `drained`, which the kernel awaits before booting the
+ * successor. One window stays open by design: `park()` cannot wait, so a push
+ * that parks exactly while a re-assembly is mid-swap parks the tree being replaced.
+ */
+export const platformImpl: Impl<PlatformApi, PlatformCtx> = {
+  async create(ctx, context) {
+    // Taken HERE, once: this create() is what a push boots, and only its first inner boot is
+    // the push's. A re-assembly later boots the same inner impl with nobody waiting on it.
+    let push = takePushSlip(ctx.resources);
+    const innerImpl: Impl<PlatformApi, PlatformCtx> = {
+      create: (innerCtx, innerContext) => {
+        const slip = push;
+        push = null;
+        return createInner(innerCtx, innerContext, reassemble, slip);
+      },
+    };
+    let inner: Instance<PlatformApi>;
+    let op: Promise<unknown> = Promise.resolve();
+    /**
+     * Tells every signed-in tab to re-read GET /api/contributions: a re-assembly changes which
+     * plugin modules run, and the web draws a plugin's web half by that list. Sent once the new
+     * App is the one answering, so the re-read sees it.
+     */
+    const announceContributions = (): void => {
+      const changed: ServerEvent = { type: "contributions_changed" };
+      ctx.resources
+        .claim<EventHub | undefined>(HMR_EVENTS_RESOURCE_ID)
+        ?.broadcast("user:", changed, "server_event");
+    };
+    let closed = false;
+    /** True while a re-assembly holds the inner instance mid-swap. */
+    let swapping = false;
+    async function reassemble(change?: ReassemblyChange): Promise<boolean> {
+      const run = op.then(async () => {
+        if (closed) return false;
+        // The change is written HERE, in the queue: two edits of one Project's file never
+        // interleave, and each re-assembly reads exactly what was written for it.
+        await change?.write();
+        swapping = true;
+        try {
+          const result = await upgrade({
+            current: inner,
+            impl: innerImpl,
+            iface: PlatformIface,
+            resources: ctx.resources,
+          });
+          if (result.status === "ok") {
+            inner = result.instance;
+            announceContributions();
+            return true;
+          }
+          if (result.status === "failed") {
+            // The kernel has disposed the previous tree; the restore boot reads the
+            // configuration again, so the change is undone first — with it in place, a
+            // plugin that broke the boot once would break the restore too and leave the
+            // process forwarding to a disposed tree.
+            const reason =
+              result.error instanceof Error ? result.error.message : String(result.error);
+            await change?.undo();
+            inner = await boot(innerImpl, PlatformIface, result.doc, ctx.resources);
+            inner.api.commit?.();
+            console.warn(
+              `[platform] the App failed to boot after a plugin change; the change was undone and the previous App restored: ${reason}`,
+            );
+          }
+          return false;
+        } finally {
+          swapping = false;
+        }
+      });
+      op = run.then(
+        () => undefined,
+        () => undefined,
+      );
+      return run;
+    }
+    // The kernel hands create() its node's own document; the inner boot wants the tree's,
+    // which for this platform (no kernel children — the module tree parks inside `modules`)
+    // is that document wrapped once.
+    // The predecessor shell's open sockets, read BEFORE the boot below overwrites the entry.
+    const previousSockets = ctx.resources.claim<{ close(): void }>(API_SOCKETS_RESOURCE_ID);
+    inner = await boot(innerImpl, PlatformIface, initialDoc(PlatformIface, context), ctx.resources);
+
+    /** The API sockets this shell serves; each call on them resolves the inner App of the moment. */
+    const apiSockets = new Set<WebSocket>();
+    let shellCommitted = false;
+    const commitShell = () => {
+      if (shellCommitted) return;
+      shellCommitted = true;
+      inner.api.commit?.();
+      ctx.resources.register(API_SOCKETS_RESOURCE_ID, {
+        close: () => {
+          for (const ws of apiSockets) ws.close(1012, "the harness was updated; reconnect");
+          apiSockets.clear();
+        },
+      });
+      if (previousSockets !== undefined) {
+        const grace = setTimeout(() => previousSockets.close(), RECONNECT_GRACE_MS);
+        grace.unref?.();
+      }
+    };
+
+    let drained: Promise<void> | undefined;
+    ctx.effect(() => {
+      closed = true;
+      // Synchronous in the ordinary case, exactly as the App's own dispose is: the runtime
+      // (and a test's cleanup) closes the database right after this returns, and every
+      // module's dispose effect must have run by then. Only a re-assembly caught mid-swap
+      // is let finish first — it holds the one handle on the tree it is booting.
+      if (!swapping) {
+        inner.dispose();
+        drained = inner.api.drained();
+        return;
+      }
+      drained = op.then(() => {
+        inner.dispose();
+        return inner.api.drained();
+      });
+    });
+    return {
+      log: (line) => inner.api.log(line),
+      park: () => inner.api.park(),
+      info: () => inner.api.info(),
+      http: (request) => inner.api.http(request),
+      terminals: () => inner.api.terminals(),
+      attachStream: (ws, ref, url, log) => {
+        if (!isApiSocketRef(ref)) {
+          // A malformed API ref must not fall through to terminal handling; 4026 signals host
+          // upgrade required distinctly from 1008 (session revoked) so clients stop reconnecting.
+          if ("apiSocket" in ref && ref.apiSocket === true) {
+            return ws.close(
+              4026,
+              "API socket requires a host upgrade; update the Desktop app or server",
+            );
+          }
+          return inner.api.attachStream(ws, ref, url, log);
+        }
+        // The API socket: served here, as the user the handshake authenticated, with every
+        // call entering the inner App of the moment — a re-assembly under an open socket is
+        // invisible to it. A bare kernel has no routes to enter.
+        if (inner.api.business() === null) return ws.close(1013, "no business surface");
+        const userId = ref.ownerUserId;
+        apiSockets.add(ws);
+        ws.once("close", () => apiSockets.delete(ws));
+        // One entry per call into the App of the moment; a stream call's answer rides its
+        // Request in (socket/stream-answer.ts), so its route answers it directly.
+        const entered = (request: Request): Promise<Response> => {
+          const http = inner.api
+            .business()
+            ?.api<{ fetchAs(userId: string, request: Request): Promise<Response> }>(
+              "HttpModule",
+              "http",
+            );
+          if (http === undefined) {
+            return Promise.resolve(
+              Response.json(
+                { error: { code: "unavailable", message: "The App is being replaced." } },
+                { status: 503 },
+              ),
+            );
+          }
+          return http.fetchAs(userId, request);
+        };
+        serveApiSocket(ws, {
+          sessionIsLive: ref.sessionIsLive,
+          fetch: entered,
+          fetchStream: (request, answer) => entered(carryStreamAnswer(request, answer)),
+          origin: `${url.protocol}//${url.host}`,
+          log,
+        });
+      },
+      business: () => inner.api.business(),
+      shutdown: () => inner.api.shutdown(),
+      drained: () => drained,
+      commit: commitShell,
+    };
+  },
+};
+
+/** A bare kernel's tree: the sandbox floor and whatever contributes to it, nothing that needs a capability. */
+function bareTree(
+  plugins: ModuleDef[],
+  replace: ReadonlyMap<string, ModuleDef> = new Map(),
+): ModuleDef {
+  return {
+    manifest: {
+      name: "platform",
+      requires: {},
+      provides: {},
+      contributes: {},
+      children: ["SandboxModule", "*"],
+    },
+    children: [
+      moduleDefOf(SandboxModule, { manifests: ifaceTable.modules as ManifestTable, replace }),
+      ...plugins,
+    ],
+    create: () => ({ api: {} }),
+  };
+}
+
+/** The terminal-only surface of a declared bare kernel. */
+function bareApp(terminals: TerminalManager, identity: Identity): Hono<AppEnv> {
+  const app = new Hono<AppEnv>();
+  app.notFound(() => declined());
+  app.route("/", terminalRoutes(terminals, identity));
+  return app;
+}
+
+/**
+ * The packaged bundle the runtime boots when nothing has been pushed yet — code AND its
+ * initial context together, so the runtime never hardcodes a business value of its own
+ * (see hmr/host.ts's PlatformBundle: every bundle, packaged or pushed, carries `context`).
+ */
+export const packagedPlatform: PlatformBundle = {
+  id: "packaged",
+  iface: PlatformIface,
+  impl: platformImpl,
+  context: { motd: "hello from the penguin hot platform" } satisfies PlatformCtx,
+};
