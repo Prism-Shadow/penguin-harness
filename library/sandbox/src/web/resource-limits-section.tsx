@@ -91,8 +91,16 @@ export function ResourceLimitsSection() {
     };
   }, [retry]);
   const valid = fields.every((field) => positiveInteger(form.draft[field]) !== null);
+  // Checked on Save (the kit's Forms pattern); after the first press, as the fields change.
+  const [submitted, setSubmitted] = useState(false);
   async function save() {
-    if (!stored || !valid || busy || !form.dirty) return;
+    if (!stored || busy || !form.dirty) return;
+    setSubmitted(true);
+    if (!valid) {
+      const first = fields.find((field) => positiveInteger(form.draft[field]) === null);
+      if (first !== undefined) document.getElementById(`resource-limit-${first}`)?.focus();
+      return;
+    }
     const changes: Partial<Limits> = {};
     for (const field of fields) {
       const value = positiveInteger(form.draft[field]);
@@ -128,7 +136,8 @@ export function ResourceLimitsSection() {
       <FieldGroup>
         {fields.map((field) => {
           const id = `resource-limit-${field}`;
-          const invalid = stored !== null && positiveInteger(form.draft[field]) === null;
+          const invalid =
+            submitted && stored !== null && positiveInteger(form.draft[field]) === null;
           return (
             <Field key={field} data-invalid={invalid || undefined} className="max-w-sm">
               <FieldLabel htmlFor={id}>{words[field]}</FieldLabel>
@@ -164,7 +173,7 @@ export function ResourceLimitsSection() {
         >
           {words.restore}
         </Button>
-        <Button disabled={!stored || !valid || !form.dirty || busy} onClick={() => void save()}>
+        <Button disabled={!stored || !form.dirty || busy} onClick={() => void save()}>
           {S.common.save}
         </Button>
       </div>

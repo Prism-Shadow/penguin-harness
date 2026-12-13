@@ -33,10 +33,18 @@ it("preserves stored limits, rejects invalid values, and saves just the edited l
   expect(button("Save").disabled).toBe(true);
   // Past the safe integers is no longer typed and rejected: the kit's NumberInput holds the
   // value at Number.MAX_SAFE_INTEGER, so it can never be sent.
-  for (const invalid of ["0", "", "-1", "1.5"]) {
+  // Checked on Save: the first press names the value, and nothing is sent; after it, each
+  // value is rechecked as it is typed.
+  await type(terminal(), "0");
+  expect(terminal().getAttribute("aria-invalid")).toBeNull();
+  await click(button("Save"));
+  expect(terminal().getAttribute("aria-invalid")).toBe("true");
+  expect(server.puts()).toEqual([]);
+  for (const invalid of ["", "-1", "1.5"]) {
     await type(terminal(), invalid);
-    expect(button("Save").disabled).toBe(true);
     expect(terminal().getAttribute("aria-invalid")).toBe("true");
+    await click(button("Save"));
+    expect(server.puts()).toEqual([]);
   }
   await type(terminal(), "8");
   await click(button("Save"));

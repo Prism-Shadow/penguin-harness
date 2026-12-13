@@ -14,8 +14,9 @@
  * server-side).
  *
  * Every form tab follows the settings commit model: its typed fields are a draft
- * (`useFormDraft`) that only Save writes, Save is live only while the draft changed and is
- * valid, and Reset puts the stored values back. The open tab lives in `?tab=` alone, so a tab
+ * (`useFormDraft`) that only Save writes, Save is live while the draft changed and checks it
+ * when pressed (the kit's Forms pattern: each error under its field, the caret on the first),
+ * and Reset puts the stored values back. The open tab lives in `?tab=` alone, so a tab
  * switch, Back, a sidebar link and the browser's back button are all navigations that the
  * app's leave guard holds while a tab has unsaved edits. Switches write at once, alone — the
  * tools table's `call_description` included. A replace from file asks before it replaces the
@@ -555,20 +556,26 @@ export function AgentSettingsPage() {
 /** The page's config write: the stored config on success, null once a refusal has been toasted. */
 type SaveFn = (update: AgentConfigUpdateRequest) => Promise<AgentConfigResponse | null>;
 
+/** After a Save that found errors: the caret goes to the first field that now says so. */
+function focusFirstInvalid(root: HTMLElement | null) {
+  requestAnimationFrame(() =>
+    root?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus(),
+  );
+}
+
 /**
- * A form tab's Save and Reset. Save is live only while the draft differs from the stored values
- * and is valid; Reset puts the stored values back without asking, and is live only while there
- * is something to put back.
+ * A form tab's Save and Reset. Save is live while the draft differs from the stored values, and
+ * pressing it checks the draft (an invalid one says so under its fields and writes nothing);
+ * Reset puts the stored values back without asking, and is live only while there is something
+ * to put back.
  */
 function SaveRow({
   dirty,
-  valid,
   busy,
   onSave,
   onReset,
 }: {
   dirty: boolean;
-  valid: boolean;
   busy: boolean;
   onSave: () => void;
   onReset: () => void;
@@ -579,7 +586,7 @@ function SaveRow({
       <Button variant="outline" disabled={!dirty || busy} onClick={onReset}>
         {S.common.reset}
       </Button>
-      <Button disabled={!dirty || !valid || busy} onClick={onSave}>
+      <Button disabled={!dirty || busy} onClick={onSave}>
         {busy && <Spinner />}
         {S.common.save}
       </Button>
@@ -857,7 +864,7 @@ function OverviewTab({
             />
           </Field>
         </FieldGroup>
-        <SaveRow dirty={form.dirty} valid busy={saving} onSave={submit} onReset={form.reset} />
+        <SaveRow dirty={form.dirty} busy={saving} onSave={submit} onReset={form.reset} />
       </div>
 
       <AgentStateSection data={data}>
@@ -1092,7 +1099,7 @@ function PromptTab({ data, onSave }: FormTabProps) {
           ))}
         </DescriptionList>
       </FieldSet>
-      <SaveRow dirty={form.dirty} valid busy={saving} onSave={submit} onReset={form.reset} />
+      <SaveRow dirty={form.dirty} busy={saving} onSave={submit} onReset={form.reset} />
     </div>
   );
 }
@@ -1128,9 +1135,13 @@ function RuntimeTab({ data, onSave, projectId }: FormTabProps & { projectId: str
   const form = useFormDraft(runtimeDraftOf(cfg), { normalize: normalizeRuntime });
   const errors = runtimeErrors(form.draft, form.baseline);
   const [saving, setSaving] = useState(false);
+  // Checked on Save; after the first press, as the fields change.
+  const [submitted, setSubmitted] = useState(false);
+  const root = useRef<HTMLDivElement>(null);
 
-  /** A number box's inline error, judged only once it differs from the stored value. */
+  /** A number box's inline error, once Save was pressed. */
   const errorOf = (field: RuntimeNumberField): string | undefined => {
+    if (!submitted) return undefined;
     const error = errors?.[field];
     if (error === "invalid") {
       return field === "maxRounds" ? S.agent.maxRoundsInvalid : S.agent.numberInvalid;
@@ -1143,7 +1154,11 @@ function RuntimeTab({ data, onSave, projectId }: FormTabProps & { projectId: str
 
   /** Sends the keys that differ from the stored config, and nothing else. */
   const submit = () => {
-    if (errors !== null) return;
+    setSubmitted(true);
+    if (errors !== null) {
+      focusFirstInvalid(root.current);
+      return;
+    }
     const config = runtimeUpdateOf(form.draft, form.baseline);
     void saveWith(
       setSaving,
@@ -1162,7 +1177,7 @@ function RuntimeTab({ data, onSave, projectId }: FormTabProps & { projectId: str
   );
 
   return (
-    <div className="flex flex-col gap-10">
+    <div ref={root} className="flex flex-col gap-10">
       <FieldGroup className="grid grid-cols-1 gap-4 md:grid-cols-2">
         <TextField
           label={S.agent.maxTurns}
@@ -1282,10 +1297,12 @@ function RuntimeTab({ data, onSave, projectId }: FormTabProps & { projectId: str
 
       <SaveRow
         dirty={form.dirty}
-        valid={errors === null}
         busy={saving}
         onSave={submit}
-        onReset={form.reset}
+        onReset={() => {
+          form.reset();
+          setSubmitted(false);
+        }}
       />
     </div>
   );
@@ -1346,6 +1363,9 @@ function ToolsTab({ data, onSave }: FormTabProps) {
   const form = useFormDraft(toolsDraftOf(stored), { normalize: normalizeTools });
   const errors = toolsErrors(form.draft, form.baseline);
   const [saving, setSaving] = useState(false);
+  // Checked on Save; after the first press, as the cells change.
+  const [submitted, setSubmitted] = useState(false);
+  const root = useRef<HTMLDivElement>(null);
   const [deleting, setDeleting] = useState<string | null>(null);
   const [removing, setRemoving] = useState(false);
   /** A call_description write in flight: the row it flips and the value it shows meanwhile. */
@@ -1374,7 +1394,12 @@ function ToolsTab({ data, onSave }: FormTabProps) {
 
   /** The whole table: the draft laid over the stored rows (a blank cell drops its override). */
   const submit = () => {
-    if (errors !== null || writing) return;
+    if (writing) return;
+    setSubmitted(true);
+    if (errors !== null) {
+      focusFirstInvalid(root.current);
+      return;
+    }
     void saveWith(
       setSaving,
       () => onSave({ config: { toolsBuiltin: toolsUpdateOf(stored, form.draft) } }),
@@ -1402,7 +1427,7 @@ function ToolsTab({ data, onSave }: FormTabProps) {
   };
 
   const cellError = (row: ToolRowDraft, field: ToolNumberField): string | undefined =>
-    errors?.has(`${row.name}/${field}`) === true
+    submitted && errors?.has(`${row.name}/${field}`) === true
       ? S.agent.toolFieldInvalid(
           row.name,
           field === "timeoutMs" ? S.agent.toolTimeout : S.agent.toolMaxOutput,
@@ -1433,7 +1458,7 @@ function ToolsTab({ data, onSave }: FormTabProps) {
   };
 
   return (
-    <div className="flex flex-col gap-4">
+    <div ref={root} className="flex flex-col gap-4">
       <Table className="min-w-[640px]">
         <TableHeader>
           <TableRow>
@@ -1520,10 +1545,12 @@ function ToolsTab({ data, onSave }: FormTabProps) {
       </ConfirmDialog>
       <SaveRow
         dirty={form.dirty}
-        valid={errors === null}
         busy={writing}
         onSave={submit}
-        onReset={form.reset}
+        onReset={() => {
+          form.reset();
+          setSubmitted(false);
+        }}
       />
     </div>
   );

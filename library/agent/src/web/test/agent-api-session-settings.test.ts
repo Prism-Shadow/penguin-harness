@@ -5,8 +5,8 @@
  * - Given inherited thinking settings, the concrete Agent, Project or built-in tier is shown
  *   without writing an override; a saved API tier wins and clearing it restores that fallback.
  * - Given a refused choice, the stored value stays selected and an error reaches the screen.
- * - Given a concurrency edit, no write happens before Save; invalid input blocks Save, Reset
- *   restores the stored number, refused writes keep the draft, and successful writes persist.
+ * - Given a concurrency edit, no write happens before Save; invalid input is named on Save and
+ *   not sent, Reset restores the stored number, refused writes keep the draft, and successful writes persist.
  * - Given a dirty concurrency field, changing approvals writes only approvalMode and keeps
  *   the typed limit until it is saved.
  * - Given the example actions, documentation opens at the guide and copying gives an Agent the
@@ -187,9 +187,12 @@ describe("API Session settings", () => {
     const { server } = await open();
     const limit = field(en.agent.apiConcurrency);
     await type(limit, "0");
-    expect(button(en.common.save).disabled).toBe(true);
+    expect(document.body.textContent).not.toContain(en.agent.apiConcurrencyInvalid);
+    await click(button(en.common.save));
     expect(document.body.textContent).toContain(en.agent.apiConcurrencyInvalid);
+    expect(server.writes("/api")).toEqual([]);
     await type(limit, "2");
+    expect(document.body.textContent).not.toContain(en.agent.apiConcurrencyInvalid);
     expect(server.writes("/api")).toEqual([]);
     expect(hasUnsaved()).toBe(true);
     await click(button(en.common.reset));
