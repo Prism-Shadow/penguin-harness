@@ -67,7 +67,7 @@ export function buildCompany(lang: Lang, now: number, userName: string): DemoCom
   const names = {
     [CEO]: L("文档专家", "Docs Expert"),
     [NOTES]: L("发布说明", "Release Notes"),
-    [QA]: L("通用助手", "General"),
+    [QA]: L("通用 Agent", "General"),
   } as Record<string, string>;
 
   const employees: OrgEmployeeItem[] = [
@@ -181,7 +181,7 @@ export function buildCompany(lang: Lang, now: number, userName: string): DemoCom
       "On it. The draft is in `release-notes/2026-w50.md` and covers 14 PRs.",
     ), [], { hop: 1, refs: { ticket: `${ym}03-weekly-digest` } }),
     msg("m4", 95, "system", "", [], {
-      notice: { kind: "budget_paused", params: { agent: `agent:${QA}`, percent: "100", period: L("月度", "monthly"), cost: "2.00", budget: "2.00" } },
+      notice: { kind: "budget_paused", params: { agent: `agent:${QA}`, percent: "100", period, cost: "2.00", budget: "2.00" } },
     }),
     msg("m5", 40, ME, L(
       "@docs-expert 质量审核的预算先加到 3 美元，链接修复不能等。",

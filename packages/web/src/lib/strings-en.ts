@@ -6672,7 +6672,7 @@ Example: Optimize the current app's interface so complete beginners with no tech
           cost: string,
           budget: string,
         ): string =>
-          `Budget warning: ${agent} has used ${percent}% of its ${period} budget (${cost} / ${budget} USD).`,
+          `Budget warning: ${agent} has used ${percent}% of its ${period} budget ($${cost} / $${budget}).`,
         budget_paused: (
           agent: string,
           percent: string,
@@ -6680,7 +6680,7 @@ Example: Optimize the current app's interface so complete beginners with no tech
           cost: string,
           budget: string,
         ): string =>
-          `Budget pause: ${agent} reached ${percent}% of its ${period} budget (${cost} / ${budget} USD). Its calendar and its subordinates' are paused until the next month or a raised budget; mentions and direct conversations still work.`,
+          `Budget pause: ${agent} reached ${percent}% of its ${period} budget ($${cost} / $${budget}). Its calendar and its subordinates' are paused until the next month or a raised budget; mentions and direct conversations still work.`,
         ticket_blocked: (ticket: string, title: string): string =>
           `Ticket ${ticket} (${title}) is blocked.`,
         ticket_done: (ticket: string, title: string): string =>

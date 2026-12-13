@@ -6921,7 +6921,7 @@ export const zh = {
           cost: string,
           budget: string,
         ): string =>
-          `预算提醒：${agent} 已用掉 ${period} 预算的 ${percent}%（${cost} / ${budget} USD）。`,
+          `预算提醒：${agent} 已用掉 ${period} 预算的 ${percent}%（$${cost} / $${budget}）。`,
         budget_paused: (
           agent: string,
           percent: string,
@@ -6929,7 +6929,7 @@ export const zh = {
           cost: string,
           budget: string,
         ): string =>
-          `预算暂停：${agent} 已达到 ${period} 预算的 ${percent}%（${cost} / ${budget} USD）。它与下属的日历已暂停，直到下个月或调高预算；@ 提及和直接对话仍然可用。`,
+          `预算暂停：${agent} 已达到 ${period} 预算的 ${percent}%（$${cost} / $${budget}）。它与下属的日历已暂停，直到下个月或调高预算；@ 提及和直接对话仍然可用。`,
         ticket_blocked: (ticket: string, title: string): string =>
           `工单 ${ticket}（${title}）被阻塞了。`,
         ticket_done: (ticket: string, title: string): string =>
