@@ -1292,6 +1292,8 @@ export const zh = {
       "Agent 会通读来源、审查页面与服务端代码，再把工作台装到该 Agent 上并重新加载，比直接上传更可靠。",
     importSourceLabel: "工作台来源",
     importSourceHint: "支持网页 / GitHub 仓库或目录 / 本地路径 / 其他生态的安装命令 / 一段描述",
+    /** Under an empty source, after Open chat. */
+    importSourceRequired: "请填写工作台从哪里来：链接、仓库、路径或一段描述。",
     importSourcePlaceholder: "https://…、git 仓库、/path/to/workbench 或一段描述",
     /** Preview placeholder shown in the generated prompt before a source is entered. */
     importSourceToken: "<来源>",
@@ -3195,6 +3197,8 @@ export const zh = {
     addTitle: "添加记忆",
     addWhy: "记忆整理由 agent 在对话中完成：填写内容后打开新对话，由 agent 整理保存。",
     addContentLabel: "要记住的内容或来源",
+    /** Under the empty field, after Open chat. */
+    addContentRequired: "请写下要记住的内容，或它从哪里来。",
     addContentPlaceholder: "粘贴要记住的内容，或文件路径 / 链接",
     /** Prefilled draft for the add-via-chat flow, per scope kind; the required content follows on the next line. */
     addPromptLead: {
@@ -4219,6 +4223,8 @@ export const zh = {
     importSourceLabel: "钩子来源",
     importSourceHint:
       "支持 URL / GitHub 仓库 / 本地路径 / 一段描述，或其他工具的钩子配置（如 Claude Code settings.json 的 hooks 块）",
+    /** Under an empty source, after Open chat. */
+    importSourceRequired: "请填写钩子从哪里来：链接、仓库、路径或一段描述。",
     importSourcePlaceholder: "https://…、/path/to/hooks，或「写一个 stop 钩子：每次任务结束后…」",
     /** Preview placeholder shown in the generated prompt before a source is entered. */
     importSourceToken: "<来源>",
@@ -4313,6 +4319,8 @@ export const zh = {
     importChatWhy: "Agent 能完整阅读、审查并按需调整技能内容，比直接上传更可靠。",
     importSourceLabel: "技能来源",
     importSourceHint: "支持网页 / GitHub 仓库或目录 / 本地路径 / 其他生态的安装命令",
+    /** Under an empty source, after Open chat. */
+    importSourceRequired: "请填写技能从哪里来：链接、仓库、路径或安装命令。",
     importSourcePlaceholder: "https://…、git 仓库、/path/to/skill 或 npx skills add <name>",
     /** Preview placeholder shown in the generated prompt before a source is entered. */
     importSourceToken: "<来源>",

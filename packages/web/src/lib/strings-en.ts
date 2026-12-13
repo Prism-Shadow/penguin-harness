@@ -1192,6 +1192,8 @@ export const en: Strings = {
     importSourceLabel: "Workbench source",
     importSourceHint:
       "A web page / GitHub repo or directory / local path / an install command from another ecosystem / a description",
+    /** Under an empty source, after Open chat. */
+    importSourceRequired: "Enter where the workbench comes from: a link, a repository, a path or a description.",
     importSourcePlaceholder: "https://…, a git repo, /path/to/workbench, or a description",
     /** Preview placeholder shown in the generated prompt before a source is entered. */
     importSourceToken: "<source>",
@@ -2983,6 +2985,8 @@ export const en: Strings = {
     addWhy:
       "The agent organizes and saves memories in a chat: fill in the content, open a new conversation, and the agent does the rest.",
     addContentLabel: "Content or source to remember",
+    /** Under the empty field, after Open chat. */
+    addContentRequired: "Write what to remember, or where it comes from.",
     addContentPlaceholder: "Paste the content to remember, or a file path / URL",
     /** Prefilled draft for the add-via-chat flow, per scope kind; the required content follows on the next line. */
     addPromptLead: {
@@ -4056,6 +4060,8 @@ export const en: Strings = {
     importSourceLabel: "Hook source",
     importSourceHint:
       "A URL, a GitHub repository, a local path, a description, or another tool's hook config (such as the hooks block of a Claude Code settings.json)",
+    /** Under an empty source, after Open chat. */
+    importSourceRequired: "Enter where the hook comes from: a link, a repository, a path or a description.",
     importSourcePlaceholder:
       'https://…, /path/to/hooks, or "write a stop hook that runs after every task…"',
     /** Preview placeholder shown in the generated prompt before a source is entered. */
@@ -4146,6 +4152,8 @@ export const en: Strings = {
     importSourceLabel: "Skill source",
     importSourceHint:
       "A web page / GitHub repo or directory / local path / an install command from another ecosystem",
+    /** Under an empty source, after Open chat. */
+    importSourceRequired: "Enter where the skill comes from: a link, a repository, a path or an install command.",
     importSourcePlaceholder: "https://…, a git repo, /path/to/skill, or npx skills add <name>",
     /** Preview placeholder shown in the generated prompt before a source is entered. */
     importSourceToken: "<source>",
