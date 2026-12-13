@@ -208,6 +208,14 @@ export function ImportPluginTabs({
   const source = form.draft.source;
   const [installing, setInstalling] = useState(false);
   const [directError, setDirectError] = useState<ReactNode>(null);
+  /**
+   * Install was pressed on this tab (the kit's Forms pattern checks on the press); a value the
+   * dialog opened with counts, since it was handed over by an earlier step.
+   */
+  const [tried, setTried] = useState<Record<DirectTab, boolean>>({
+    npm: initial.tab === "npm" && (initial.value ?? "") !== "",
+    link: initial.tab === "link" && (initial.value ?? "") !== "",
+  });
   const [uploading, setUploading] = useState(false);
   // An install or an upload in flight holds the dialog's close until it answers.
   useSaving(installing || uploading, PLUGIN_IMPORT_SCOPE);
@@ -220,6 +228,9 @@ export function ImportPluginTabs({
 
   const fieldId = useId();
   const trimmedSource = source.trim();
+  /** Open chat was pressed with no source; the note goes once one is typed. */
+  const [sourceMissing, setSourceMissing] = useState(false);
+  const sourceError = sourceMissing && trimmedSource === "";
   const prompt = buildPluginImportPrompt(trimmedSource || S.plugins.importSourceToken, projectId);
 
   const installDirect = async (from: DirectTab) => {
@@ -280,8 +291,17 @@ export function ImportPluginTabs({
     // A folder link is a valid URL npm cannot install, not a malformed one: it reads as a muted
     // field hint with the way out beside it, not as a red error. Red (the `error` prop) stays for
     // a value the field rejects as wrong — a name on the link tab, an http: link.
-    const error =
-      fault === "invalid" ? (npm ? S.plugins.importNpmInvalid : S.plugins.importLinkInvalid) : null;
+    const error = !tried[from]
+      ? null
+      : value.trim() === ""
+        ? npm
+          ? S.plugins.importNpmRequired
+          : S.plugins.importLinkRequired
+        : fault === "invalid"
+          ? npm
+            ? S.plugins.importNpmInvalid
+            : S.plugins.importLinkInvalid
+          : null;
     const label = npm ? S.plugins.importNpmLabel : S.plugins.importLinkLabel;
     return (
       <>
@@ -314,6 +334,7 @@ export function ImportPluginTabs({
                 <p className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
                   <span>{S.plugins.importLinkSubpath}</span>
                   <Button
+                    id={`${fieldId}-${from}-ask`}
                     size="xs"
                     variant="link"
                     className="h-auto px-0"
@@ -326,9 +347,23 @@ export function ImportPluginTabs({
             </div>
             <Button
               className="shrink-0"
-              disabled={!tabTakes(from, value) || installing}
+              disabled={installing}
               aria-busy={installing}
-              onClick={() => void installDirect(from)}
+              onClick={() => {
+                if (!tabTakes(from, value)) {
+                  // Said under the field (or, for a repository folder, the way out beside
+                  // its hint takes the caret); nothing is sent.
+                  setTried((t) => ({ ...t, [from]: true }));
+                  requestAnimationFrame(() =>
+                    (fault === "subpath"
+                      ? document.getElementById(`${fieldId}-${from}-ask`)
+                      : document.getElementById(`${fieldId}-${from}`)
+                    )?.focus(),
+                  );
+                  return;
+                }
+                void installDirect(from);
+              }}
             >
               {installing && <Spinner />}
               {installing ? S.plugins.installing : S.plugins.install}
@@ -368,20 +403,19 @@ export function ImportPluginTabs({
   const agentPanel = (
     <>
       <div className="mt-2.5 space-y-3">
-        <Field>
-          <div className="flex items-center gap-1">
-            <FieldLabel htmlFor={`${fieldId}-source`}>{S.plugins.importSourceLabel}</FieldLabel>
-            <InfoPopover subject={S.plugins.importSourceLabel}>
-              {S.plugins.importAgentWhy}
-            </InfoPopover>
-          </div>
+        <Field data-invalid={sourceError || undefined}>
+          <FieldLabel htmlFor={`${fieldId}-source`} info={S.plugins.importAgentWhy}>
+            {S.plugins.importSourceLabel}
+          </FieldLabel>
           <Input
             id={`${fieldId}-source`}
+            aria-invalid={sourceError || undefined}
             value={source}
             onChange={(e) => form.patch({ source: e.target.value })}
             placeholder={S.plugins.importSourcePlaceholder}
             autoComplete="off"
           />
+          {sourceError && <FieldError>{S.plugins.importSourceRequired}</FieldError>}
         </Field>
         <AiExamples
           examples={S.plugins.importExamples.map((example) => ({
@@ -394,8 +428,16 @@ export function ImportPluginTabs({
         <PromptFold text={prompt} />
         <div className="flex flex-wrap gap-2">
           <Button
-            disabled={trimmedSource === "" || onOpenChat === null}
-            onClick={() => onOpenChat?.(buildPluginImportPrompt(trimmedSource, projectId))}
+            disabled={onOpenChat === null}
+            onClick={() => {
+              // Checked on the press (the kit's Forms pattern): said under the source.
+              if (trimmedSource === "") {
+                setSourceMissing(true);
+                document.getElementById(`${fieldId}-source`)?.focus();
+                return;
+              }
+              onOpenChat?.(buildPluginImportPrompt(trimmedSource, projectId));
+            }}
           >
             {S.skills.importOpenChat}
           </Button>

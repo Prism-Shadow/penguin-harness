@@ -3959,6 +3959,9 @@ export const zh = {
     /** The npm tab: a package name, which the server installs from the registry itself. */
     importNpmWhy: "npm 包名，可带版本、范围或标签，由服务端直接从 npm 仓库安装。",
     importNpmLabel: "npm 包名",
+    /** Under an empty npm or link field, after Install. */
+    importNpmRequired: "请输入 npm 包名，例如 @acme/notes。",
+    importLinkRequired: "请输入仓库或 tarball 链接，例如 https://github.com/acme/notes。",
     importNpmPlaceholder: "@scope/name 或 name@1.2.0",
     importNpmInvalid: "请输入 npm 包名；链接请用「链接」，其他来源请用「Agent 安装」。",
     /** The link tab: an https link npm fetches, from wherever the server's network reaches. */
@@ -3976,6 +3979,8 @@ export const zh = {
     importAgentWhy:
       "Agent 审阅来源，必要时转换格式，再用 penguin plugin install 安装。支持 Codex 和 Claude Code 插件。",
     importSourceLabel: "插件来源",
+    /** Under an empty source, after Open chat. */
+    importSourceRequired: "请填写插件从哪里来：链接、本地路径或一段描述。",
     importSourcePlaceholder: "链接、本地路径或描述",
     importSourceToken: "<插件来源>",
     /** The prompt's first sentence, by what kind of source was pasted (plugin-import-prompt.ts). */

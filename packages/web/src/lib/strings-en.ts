@@ -3795,6 +3795,9 @@ export const en: Strings = {
     importNpmWhy:
       "An npm package name, which may carry a version, range or tag; the server installs it from the npm registry.",
     importNpmLabel: "npm package name",
+    /** Under an empty npm or link field, after Install. */
+    importNpmRequired: "Enter an npm package name, such as @acme/notes.",
+    importLinkRequired: "Enter a repository or tarball link, such as https://github.com/acme/notes.",
     importNpmPlaceholder: "@scope/name or name@1.2.0",
     importNpmInvalid: "Enter an npm package name. Use Link for URLs or Agent for other sources.",
     /** The link tab: an https link npm fetches, from wherever the server's network reaches. */
@@ -3814,6 +3817,8 @@ export const en: Strings = {
     importAgentWhy:
       "The agent reviews the source, converts it if needed, and installs it with penguin plugin install. Codex and Claude Code plugins are supported.",
     importSourceLabel: "Plugin source",
+    /** Under an empty source, after Open chat. */
+    importSourceRequired: "Enter where the plugin comes from: a link, a local path or a description.",
     importSourcePlaceholder: "Link, local path, or description",
     importSourceToken: "<plugin source>",
     /** The prompt's first sentence, by what kind of source was pasted (plugin-import-prompt.ts). */
