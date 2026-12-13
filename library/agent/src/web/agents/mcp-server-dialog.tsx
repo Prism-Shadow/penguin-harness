@@ -48,7 +48,6 @@ import {
   Textarea,
 } from "@prismshadow/penguin-kit";
 import { CircleAlertIcon, KeyRoundIcon, PlugIcon } from "lucide-react";
-import { RequiredMark } from "./kit-parts";
 import {
   FailureText,
   toastSuccess,
@@ -79,12 +78,13 @@ import {
 } from "./mcp-servers-form";
 
 /**
- * One labelled text field of the form: the label (with the asterisk when required), the control,
- * the hint under it, and its error in place of nothing. `multiline` draws a textarea.
+ * One labelled text field of the form: the label ("(optional)" after it when `optional`), the
+ * control, the hint under it, and its error in place of nothing. `multiline` draws a textarea.
  */
 function TextField({
   label,
   required = false,
+  optional = false,
   hint,
   error,
   multiline = false,
@@ -93,6 +93,7 @@ function TextField({
 }: {
   label: string;
   required?: boolean;
+  optional?: boolean;
   hint?: ReactNode;
   error?: string | undefined;
   multiline?: boolean;
@@ -118,9 +119,8 @@ function TextField({
   } as const;
   return (
     <Field data-invalid={error ? true : undefined}>
-      <FieldLabel htmlFor={id}>
+      <FieldLabel htmlFor={id} optional={optional}>
         {label}
-        {required && <RequiredMark />}
       </FieldLabel>
       {multiline ? (
         <Textarea {...shared} {...control} />
@@ -133,12 +133,19 @@ function TextField({
   );
 }
 
+/** What an empty required field says: what to type there. */
+const REQUIRED_TEXT: Partial<Record<McpFormField, () => string>> = {
+  name: () => S.agent.mcpNameRequired,
+  command: () => S.agent.mcpCommandRequired,
+  url: () => S.agent.mcpUrlRequired,
+};
+
 /** Maps a validation error code to its localized message. */
-function errorText(err: McpFormError | undefined): string | undefined {
+function errorText(err: McpFormError | undefined, field: McpFormField): string | undefined {
   if (!err) return undefined;
   switch (err.code) {
     case "required":
-      return S.common.requiredField;
+      return REQUIRED_TEXT[field]?.() ?? S.common.requiredField;
     case "name_charset":
       return S.agent.mcpNameInvalid;
     case "url_invalid":
@@ -151,18 +158,6 @@ function errorText(err: McpFormError | undefined): string | undefined {
       return S.agent.mcpDuplicateName;
   }
 }
-
-/** The form field each validated field is typed into. */
-const FIELD_INPUT: Record<McpFormField, keyof McpServerFormState> = {
-  name: "name",
-  command: "command",
-  url: "url",
-  env: "envText",
-  headers: "headersText",
-  connectTimeoutMs: "connectTimeoutMs",
-  timeoutMs: "timeoutMs",
-  maxOutputLength: "maxOutputLength",
-};
 
 /** Every text field trimmed: the comparison basis of a form that does not build an entry yet. */
 function trimmed(form: McpServerFormState): McpServerFormState {
@@ -217,7 +212,10 @@ export function McpServerDialog({
   // The probe's "save first" answer (an unsaved entry that reads the vault), shown beside the
   // test button until the form changes.
   const [saveFirst, setSaveFirst] = useState(false);
-  /** A test was asked for an entry that cannot be built: every error shows, untouched or not. */
+  /**
+   * Save, or a test, was pressed on an entry that cannot be built: from then on every error shows,
+   * rechecked as the fields change (the kit's Forms pattern checks on submit, not while typing).
+   */
   const [revealAll, setRevealAll] = useState(false);
 
   // http leads (the Add dialog's default), stdio second, legacy sse last.
@@ -267,14 +265,16 @@ export function McpServerDialog({
   // rendered under the name field itself, like every other validation error.
   if (built.ok && takenNames.includes(built.server.name)) errors.name = { code: "duplicate" };
   const valid = Object.keys(errors).length === 0;
-  /** A field's error, shown once the field was edited (an untouched required field has its asterisk). */
-  const errorOf = (field: McpFormField): string | undefined => {
-    const err = errors[field];
-    if (err === undefined) return undefined;
-    const input = FIELD_INPUT[field];
-    const edited = draft[input] !== form.baseline[input];
-    return revealAll || edited || err.code !== "required" ? errorText(err) : undefined;
-  };
+  /** A field's error, once Save or a test was pressed. */
+  const errorOf = (field: McpFormField): string | undefined =>
+    revealAll ? errorText(errors[field], field) : undefined;
+  /** Puts the caret in the first field that marks itself invalid on the next render. */
+  const focusFirstInvalid = () =>
+    requestAnimationFrame(() =>
+      document
+        .querySelector<HTMLElement>('[data-slot="dialog-content"] [aria-invalid="true"]')
+        ?.focus(),
+    );
 
   const patch = (next: Partial<McpServerFormState>) => {
     form.patch(next);
@@ -292,6 +292,7 @@ export function McpServerDialog({
     const tested = entryToTest(draft, entry ?? undefined);
     if (!tested.ok) {
       setRevealAll(true);
+      focusFirstInvalid();
       return;
     }
     setTesting(true);
@@ -318,7 +319,14 @@ export function McpServerDialog({
   };
 
   const submit = async () => {
-    if (!built.ok || !valid || !form.dirty || busy) return;
+    if (busy) return;
+    // An edited entry that changes nothing has nothing to write.
+    if (entry !== null && !form.dirty) return;
+    if (!built.ok || !valid) {
+      setRevealAll(true);
+      focusFirstInvalid();
+      return;
+    }
     setBusy(true);
     try {
       const refusal = await onSubmit(built.server);
@@ -393,6 +401,7 @@ export function McpServerDialog({
                 <TextField
                   multiline
                   label={S.agent.mcpArgs}
+                  optional
                   hint={S.agent.mcpArgsHint}
                   rows={3}
                   value={draft.argsText}
@@ -402,6 +411,7 @@ export function McpServerDialog({
                 <TextField
                   multiline
                   label={S.agent.mcpEnv}
+                  optional
                   hint={S.agent.mcpEnvHint}
                   error={errorOf("env")}
                   rows={2}
@@ -411,6 +421,7 @@ export function McpServerDialog({
                 />
                 <TextField
                   label={S.agent.mcpCwd}
+                  optional
                   hint={S.agent.mcpCwdHint}
                   value={draft.cwd}
                   onChange={(e) => patch({ cwd: e.target.value })}
@@ -429,6 +440,7 @@ export function McpServerDialog({
                 <TextField
                   multiline
                   label={S.agent.mcpHeaders}
+                  optional
                   hint={S.agent.mcpHeadersHint}
                   error={errorOf("headers")}
                   rows={2}
@@ -523,7 +535,9 @@ export function McpServerDialog({
           <Button type="button" variant="outline" onClick={requestClose}>
             {S.common.cancel}
           </Button>
-          <Button disabled={!form.dirty || !valid || busy} onClick={() => void submit()}>
+          {/* Adding is always pressable: pressing it says what is missing. Saving an edit waits
+              for a change. */}
+          <Button disabled={busy || (entry !== null && !form.dirty)} onClick={() => void submit()}>
             {busy && <Spinner data-icon="inline-start" />}
             {S.common.save}
           </Button>

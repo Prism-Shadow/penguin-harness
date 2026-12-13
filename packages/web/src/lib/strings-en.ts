@@ -2231,6 +2231,10 @@ export const en: Strings = {
     mcpBudgetsHint:
       "Leave empty for defaults: connectTimeoutMs is the connect + tool-discovery budget (default 10000); timeoutMs / maxOutputLength bound every tool of this Server.",
     mcpNameInvalid: "Letters, digits, _ and - only, starting with a letter or digit",
+    /** Under an empty required field, after Save: what to type there. */
+    mcpNameRequired: "Enter a name, such as filesystem.",
+    mcpCommandRequired: "Enter the command that starts the server, such as npx.",
+    mcpUrlRequired: "Enter the server's URL, such as https://example.com/mcp.",
     mcpUrlInvalid: "Must be a valid http(s) URL",
     mcpLineInvalid: (line: number): string => `Line ${line} is not valid`,
     mcpNumberInvalid: "Must be an integer > 0",
@@ -3055,6 +3059,9 @@ export const en: Strings = {
     aiAddTitle: "Add secrets with AI",
     aiAddIntro:
       "A secret value typed here is sent to the model provider, recorded in the conversation's Trace, and shown again in the command the agent runs. The safer way is to let AI create only the key names and tell you what each is for, then fill in the values in the vault by hand.",
+    /** Under an empty field, after Add. */
+    keyRequired: "Enter a key name, such as OPENAI_API_KEY.",
+    valueRequired: "Enter the key's value.",
     aiAddPlaceholder: "Ask which API keys this agent needs, or name the keys to create…",
     aiAddExamples: [
       {

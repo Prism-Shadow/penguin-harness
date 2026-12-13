@@ -2340,6 +2340,10 @@ export const zh = {
     mcpBudgetsHint:
       "留空使用默认值：connectTimeoutMs 是连接与工具发现预算（默认 10000）；timeoutMs / maxOutputLength 作用于该 Server 的全部工具。",
     mcpNameInvalid: "限字母、数字、_ 和 -，且以字母或数字开头",
+    /** Under an empty required field, after Save: what to type there. */
+    mcpNameRequired: "请填写名称，例如 filesystem。",
+    mcpCommandRequired: "请填写启动 Server 的命令，例如 npx。",
+    mcpUrlRequired: "请填写服务地址，例如 https://example.com/mcp。",
     mcpUrlInvalid: "必须是合法的 http(s) URL",
     mcpLineInvalid: (line: number): string => `第 ${line} 行格式无效`,
     mcpNumberInvalid: "必须是 > 0 的整数",
@@ -3264,6 +3268,9 @@ export const zh = {
     /**
      * The tab's "add with AI" entry: the dialog's title and lead (an honest warning — a value
      * typed into the prompt reaches the provider, the Trace and the agent's own command line),
+    /** Under an empty field, after Add. */
+    keyRequired: "请填写键名，例如 OPENAI_API_KEY。",
+    valueRequired: "请填写这个键的值。",
      * the prompt box's placeholder, the examples and the fixed instruction tail. The examples obey
      * that lead: the key-names-only ask comes first and none of them puts a secret in the prompt,
      * both pinned by create-with-ai-surfaces.test.ts. The tail is fed the target agent and Project
