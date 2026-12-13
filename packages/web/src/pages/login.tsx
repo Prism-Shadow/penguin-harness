@@ -108,10 +108,14 @@ export function LoginPage() {
 
   const submit = async () => {
     const next: { userId?: string; password?: string } = {};
-    if (!userId.trim()) next.userId = S.common.requiredField;
-    if (!password) next.password = S.common.requiredField;
+    if (!userId.trim()) next.userId = S.auth.signInUsernameRequired;
+    if (!password) next.password = S.auth.signInPasswordRequired;
     if (next.userId || next.password) {
       setErrors(next);
+      // The fields mark themselves invalid on this render; put the caret in the first.
+      requestAnimationFrame(() =>
+        document.querySelector<HTMLElement>('form [aria-invalid="true"]')?.focus(),
+      );
       return;
     }
     setBusy(true);

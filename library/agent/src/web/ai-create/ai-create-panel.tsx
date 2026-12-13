@@ -10,6 +10,7 @@ import { useLayoutEffect, useRef, type ReactNode } from "react";
 import type { AgentSummary } from "@prismshadow/penguin-server/api";
 import {
   CopyButton,
+  FieldError,
   Fold,
   FoldContent,
   FoldTrigger,
@@ -63,6 +64,8 @@ export interface AiCreatePanelProps {
    */
   byLine?: string | null;
   disabled?: boolean;
+  /** What is wrong with the draft, said under the prompt box (the box marks itself invalid). */
+  error?: ReactNode;
 }
 
 /** Minimum height of the prompt box, in rows; it grows with its content beyond that. */
@@ -112,6 +115,7 @@ export function AiCreatePanel({
   allowAgentChoice,
   byLine,
   disabled,
+  error,
 }: AiCreatePanelProps) {
   const agent = agents.find((a) => a.agentId === agentId) ?? null;
   const textareaRef = useRef<HTMLTextAreaElement>(null);
@@ -172,10 +176,12 @@ export function AiCreatePanel({
         value={value}
         placeholder={placeholder ?? S.aiCreate.placeholder}
         aria-label={S.aiCreate.promptLabel}
+        aria-invalid={error ? true : undefined}
         disabled={disabled}
         className="max-h-[40vh] resize-none"
         onChange={(e) => onChange(e.target.value)}
       />
+      {error ? <FieldError>{error}</FieldError> : null}
 
       <AiExamples examples={examples} value={value} onChange={onChange} disabled={disabled} />
 

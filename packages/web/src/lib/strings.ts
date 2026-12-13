@@ -1883,6 +1883,9 @@ export const zh = {
     passwordHint: "至少 8 个字符",
     showPassword: "显示密码",
     hidePassword: "隐藏密码",
+    /** Under an empty sign-in field, after Sign in. */
+    signInUsernameRequired: "请输入用户名。",
+    signInPasswordRequired: "请输入密码。",
     login: "登录",
     logout: "登出",
     /** The sign-out confirmation: dialog name and body. */
@@ -2082,6 +2085,8 @@ export const zh = {
     placeholder: "描述你想要什么，越具体越好",
     /** Accessible name of the prompt box (it has no visible label). */
     promptLabel: "提示词",
+    /** Under the empty prompt box, after Edit in chat. */
+    promptRequired: "请描述你想要什么，或选一个示例。",
     noAgent: "当前 Project 还没有 Agent",
   },
 

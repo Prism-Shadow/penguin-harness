@@ -1766,6 +1766,9 @@ export const en: Strings = {
     passwordHint: "At least 8 characters",
     showPassword: "Show password",
     hidePassword: "Hide password",
+    /** Under an empty sign-in field, after Sign in. */
+    signInUsernameRequired: "Enter your username.",
+    signInPasswordRequired: "Enter your password.",
     login: "Sign in",
     logout: "Sign out",
     /** The sign-out confirmation: dialog name and body. */
@@ -1976,6 +1979,8 @@ export const en: Strings = {
     placeholder: "Describe what you want — the more specific, the better",
     /** Accessible name of the prompt box (it has no visible label). */
     promptLabel: "Prompt",
+    /** Under the empty prompt box, after Edit in chat. */
+    promptRequired: "Describe what you want, or pick an example.",
     noAgent: "This Project has no agent yet",
   },
 
