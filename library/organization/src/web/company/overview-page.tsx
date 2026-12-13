@@ -1,10 +1,9 @@
 /**
  * The organization's overview, the kit's dashboard block: a PageHeader naming the organization
- * (its status badge and "?", a MetaLine of who made it, how many work there and the period, the
- * CEO's desk as the page action), the mission in a Card with ClampedText, a row of four Stat
- * readings — employees, the board (a UsageBar of its columns, each column a count that opens
- * the board filtered to it), today's schedule, and the period's spend against its budget (a Stat
- * with a Progress, a warning mark from 80%) — then the inbox (an ItemGroup whose rows open the
+ * (its status badge, the period under it, the CEO's desk as the page action), the mission in a
+ * Card with ClampedText, a row of four Stat readings, each a value and one line — employees,
+ * the open tickets (what is blocked opens the board filtered to it), today's schedule, and the
+ * period's spend against its budget (a Progress, a warning word from 80%) — then the inbox (an ItemGroup whose rows open the
  * ticket or the channel they name, filtered with a ToggleGroup), today's Timeline and the
  * budget alerts.
  *
@@ -53,6 +52,7 @@ import {
   PageHeader,
   PageHeaderActions,
   PageHeaderContent,
+  PageHeaderDescription,
   PageHeaderTitle,
   Progress,
   Section,
@@ -67,9 +67,7 @@ import {
   StatUnit,
   StatValue,
   Status,
-  StatusDot,
   StatusIcon,
-  StatusLabel,
   Stepper,
   StepperContent,
   StepperDescription,
@@ -89,7 +87,6 @@ import {
   Tooltip,
   TooltipContent,
   TooltipTrigger,
-  UsageBar,
   type RunStatus,
 } from "@prismshadow/penguin-kit";
 import { HashIcon, SquareKanbanIcon, type LucideIcon } from "lucide-react";
@@ -100,7 +97,6 @@ import {
   formatMoney,
   formatRelativeShort,
   useDocumentTitle,
-  type Tone,
   useLocale,
   useLiveSessionStatuses,
   useTheme,
@@ -131,7 +127,6 @@ import { timeLabel } from "./calendar-geom";
 import {
   FIRST_STEPS,
   INBOX_FILTERS,
-  TIMELINE_TONE,
   boardSummary,
   employeeCounts,
   firstSteps,
@@ -157,16 +152,6 @@ const INBOX_ICON: Record<InboxCategory, LucideIcon> = {
   done: SquareKanbanIcon,
 };
 
-/** The app's tones as the kit's run states: the kit's Status draws each mark and its colour. */
-const TONE_STATUS: Record<Tone, RunStatus> = {
-  busy: "running",
-  attention: "warning",
-  success: "success",
-  link: "running",
-  danger: "error",
-  muted: "idle",
-};
-
 /** A timeline mark as a run state: its own shape on the rail. */
 const MARK_STATUS: Record<TimelineMark, RunStatus> = {
   fired: "success",
@@ -177,51 +162,11 @@ const MARK_STATUS: Record<TimelineMark, RunStatus> = {
   upcoming: "idle",
 };
 
-/** A board column as a run state, for its dot and its share of the board's bar. */
-const COLUMN_STATUS: Record<OrgTicketStatus, RunStatus> = {
-  proposed: "idle",
-  in_progress: "running",
-  review: "pending",
-  done: "success",
-  rejected: "error",
-};
-
-/** The same states as the UsageBar's part colours (the kit's StatusDot fills). */
-const STATUS_COLOR: Record<RunStatus, string> = {
-  idle: "var(--muted-foreground)",
-  stopped: "var(--muted-foreground)",
-  running: "var(--info)",
-  pending: "var(--warning)",
-  warning: "var(--warning)",
-  success: "var(--success)",
-  error: "var(--destructive)",
-};
-
 /** The label of a timeline mark: the calendar's own outcome names, plus "upcoming". */
 function markLabel(mark: TimelineMark): string {
   return mark === "upcoming"
     ? S.company.overview.upcoming
     : (S.company.calendarOutcomes[mark] ?? mark);
-}
-
-/** A count on a Stat's detail line: the state's dot, its word and the number. */
-function StatusCount({
-  status,
-  label,
-  value,
-}: {
-  status: RunStatus;
-  label: string;
-  value: number;
-}) {
-  return (
-    <Status variant="dot" status={status}>
-      <StatusDot />
-      <StatusLabel>
-        {label} <span className="font-medium tabular-nums text-foreground">{value}</span>
-      </StatusLabel>
-    </Status>
-  );
 }
 
 /** A section of the page: its title with the count and the "?", and a control at the rule's end. */
@@ -440,25 +385,21 @@ export function OverviewPage() {
     spend.budget ?? undefined,
     spend.ratio ?? undefined,
   );
-  const boardSegments = board.segments.filter((seg) => seg.count > 0);
+  const reviewCount = board.segments.find((seg) => seg.status === "review")?.count ?? 0;
 
   return (
     <PageFrame>
       {/* The organization is what this page is about: its name is the page's title, with its
-          state and its "?"; the facts under it are one MetaLine. */}
+          state; the period the spend counts is the line under it. */}
       <PageHeader className="mb-6 gap-3">
         <PageHeaderContent>
           <PageHeaderTitle className="gap-2">
             {detail.name}
             <OrgStatusPill org={detail} />
           </PageHeaderTitle>
-          {/* The MetaLine is a block of its own, so it sits under the title directly: inside
-              PageHeaderDescription (a <p>) it would be a <div> in a <p>. */}
-          <MetaLine className="mt-1">
-            <MetaLineItem>{S.company.overview.createdBy(detail.createdBy)}</MetaLineItem>
-            <MetaLineItem>{S.company.overview.employeesCount(counts.total)}</MetaLineItem>
-            <MetaLineItem>{S.company.overview.period(detail.spend.period)}</MetaLineItem>
-          </MetaLine>
+          <PageHeaderDescription>
+            {S.company.overview.period(detail.spend.period)}
+          </PageHeaderDescription>
         </PageHeaderContent>
         {/* While the first steps are on screen their step 1 IS this button. */}
         {!steps.fresh && <PageHeaderActions>{deskButton("outline")}</PageHeaderActions>}
@@ -480,7 +421,7 @@ export function OverviewPage() {
             </CardHeader>
             <CardContent>
               <ClampedText lines={2}>
-                <ClampedTextContent className="whitespace-pre-line text-muted-foreground">
+                <ClampedTextContent className="whitespace-pre-line text-pretty text-muted-foreground">
                   {detail.mission}
                 </ClampedTextContent>
                 <ClampedTextTrigger />
@@ -489,6 +430,9 @@ export function OverviewPage() {
           </Card>
         )}
 
+        {/* The dashboard block's stat row: each card is its value and one line, quiet unless
+            something waits on the reader (a paused budget, a blocked ticket, a run that did
+            not fire on time, a budget near or past its cap), which is a warning word. */}
         <div className="grid grid-cols-1 gap-4 @xl:grid-cols-2 @5xl:grid-cols-4">
           <Stat variant="outline">
             <StatLabel>{S.company.overview.employees}</StatLabel>
@@ -496,22 +440,12 @@ export function OverviewPage() {
               <JumpButton label={S.company.overview.openChart} onClick={() => page("chart")} />
             </StatAction>
             <StatValue className="tabular-nums">{counts.total}</StatValue>
-            <StatDescription className="flex flex-wrap gap-x-3 gap-y-1">
-              <StatusCount
-                status="success"
-                label={S.company.overview.onDesk}
-                value={counts.onDesk}
-              />
-              <StatusCount
-                status="running"
-                label={S.company.overview.running}
-                value={counts.running}
-              />
-              <StatusCount
-                status="warning"
-                label={S.company.overview.paused}
-                value={counts.paused}
-              />
+            <StatDescription>
+              {counts.paused > 0 ? (
+                <Status status="warning">{S.company.overview.pausedCount(counts.paused)}</Status>
+              ) : (
+                S.company.overview.employeesLine(counts.onDesk, counts.running)
+              )}
             </StatDescription>
           </Stat>
 
@@ -524,64 +458,22 @@ export function OverviewPage() {
               {board.open}
               <StatUnit>{S.company.overview.boardTotal(board.total)}</StatUnit>
             </StatValue>
-            <StatDescription className="flex flex-col gap-2">
-              {boardSegments.length > 0 && (
-                <UsageBar
-                  size="sm"
-                  label={`${S.company.overview.openTickets} ${board.open}`}
-                  items={boardSegments.map((seg) => ({
-                    key: seg.status,
-                    label: columnName(seg.status),
-                    value: seg.count,
-                    color: STATUS_COLOR[COLUMN_STATUS[seg.status]],
-                  }))}
-                />
+            <StatDescription>
+              {/* What is stuck opens the board filtered to it; otherwise what waits for review. */}
+              {detail.blockedTickets > 0 ? (
+                <Button
+                  variant="link"
+                  size="xs"
+                  className="h-auto p-0"
+                  onClick={() => page("tickets", "?blocked=1")}
+                >
+                  <Status status="warning">
+                    {S.company.overview.blockedCount(detail.blockedTickets)}
+                  </Status>
+                </Button>
+              ) : (
+                S.company.overview.reviewCount(reviewCount)
               )}
-              {/* Each count opens the board filtered to what it counts. */}
-              <span className="-ms-2 flex flex-wrap">
-                {board.segments.map((seg) => (
-                  <Tooltip key={seg.status}>
-                    <TooltipTrigger
-                      render={
-                        <Button
-                          variant="ghost"
-                          size="xs"
-                          onClick={() => page("tickets", `?column=${seg.status}`)}
-                        >
-                          <StatusCount
-                            status={COLUMN_STATUS[seg.status]}
-                            label={columnName(seg.status)}
-                            value={seg.count}
-                          />
-                        </Button>
-                      }
-                    />
-                    <TooltipContent>
-                      {S.company.overview.openColumn(columnName(seg.status))}
-                    </TooltipContent>
-                  </Tooltip>
-                ))}
-                <Tooltip>
-                  <TooltipTrigger
-                    render={
-                      <Button
-                        variant="ghost"
-                        size="xs"
-                        onClick={() => page("tickets", "?blocked=1")}
-                      >
-                        <StatusCount
-                          status={detail.blockedTickets > 0 ? "warning" : "idle"}
-                          label={S.company.overview.blocked}
-                          value={detail.blockedTickets}
-                        />
-                      </Button>
-                    }
-                  />
-                  <TooltipContent>
-                    {S.company.overview.openColumn(S.company.overview.blocked)}
-                  </TooltipContent>
-                </Tooltip>
-              </span>
             </StatDescription>
           </Stat>
 
@@ -594,47 +486,19 @@ export function OverviewPage() {
               />
             </StatAction>
             <StatValue className="tabular-nums">{today.total}</StatValue>
-            <StatDescription className="flex flex-wrap gap-x-3 gap-y-1">
+            <StatDescription>
               {today.total === 0 ? (
                 S.company.overview.todayEmpty
+              ) : today.failed > 0 ? (
+                <Status status="warning">{S.company.overview.failedCount(today.failed)}</Status>
               ) : (
-                <>
-                  {today.fired > 0 && (
-                    <StatusCount status="success" label={markLabel("fired")} value={today.fired} />
-                  )}
-                  {today.queued > 0 && (
-                    <StatusCount
-                      status="pending"
-                      label={markLabel("queued")}
-                      value={today.queued}
-                    />
-                  )}
-                  {today.failed > 0 && (
-                    <StatusCount
-                      status="error"
-                      label={S.company.overview.failed}
-                      value={today.failed}
-                    />
-                  )}
-                  {today.paused > 0 && (
-                    <StatusCount
-                      status="stopped"
-                      label={markLabel("paused")}
-                      value={today.paused}
-                    />
-                  )}
-                  <StatusCount
-                    status="idle"
-                    label={S.company.overview.upcoming}
-                    value={today.upcoming}
-                  />
-                </>
+                S.company.overview.upcomingCount(today.upcoming)
               )}
             </StatDescription>
           </Stat>
 
           {/* Spend against the budget: the amount, a Progress of the budget used, and what is
-              left — marked as a warning from 80% and an error past the budget. */}
+              left, a warning word from 80% (at 100% the budget pauses its employees). */}
           <Stat variant="outline">
             <StatLabel>{S.company.overview.spend}</StatLabel>
             <StatAction>
@@ -654,7 +518,7 @@ export function OverviewPage() {
                 />
               )}
               {spendTone === "danger" || spendTone === "attention" ? (
-                <Status status={spendTone === "danger" ? "error" : "warning"}>{spendDetail}</Status>
+                <Status status="warning">{spendDetail}</Status>
               ) : (
                 <span>{spendDetail}</span>
               )}
@@ -733,7 +597,6 @@ export function OverviewPage() {
                         </ItemMedia>
                         <ItemContent>
                           <ItemTitle className="w-full">
-                            <StatusDot status={TONE_STATUS[row.tone]} />
                             <span className="min-w-0 truncate">{row.title}</span>
                           </ItemTitle>
                           <MetaLine className="text-xs text-muted-foreground">
@@ -795,9 +658,7 @@ export function OverviewPage() {
                                 principal={agentPrincipal(entry.agentId)}
                                 names={names}
                               />
-                              <Status status={TONE_STATUS[TIMELINE_TONE[entry.mark]]} variant="dot">
-                                {markLabel(entry.mark)}
-                              </Status>
+                              <span>{markLabel(entry.mark)}</span>
                             </TimelineDescription>
                           </TimelineContent>
                         </TimelineItem>
@@ -831,7 +692,7 @@ export function OverviewPage() {
                         </ItemContent>
                         <ItemActions>
                           {a.pausedAt !== undefined ? (
-                            <Badge variant="destructive">{S.company.finance.paused}</Badge>
+                            <Badge variant="warning">{S.company.finance.paused}</Badge>
                           ) : (
                             <Badge variant="warning">{S.company.finance.warned}</Badge>
                           )}

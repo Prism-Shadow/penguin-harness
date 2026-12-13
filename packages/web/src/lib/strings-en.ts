@@ -6142,6 +6142,14 @@ Example: Optimize the current app's interface so complete beginners with no tech
       mission: "Mission",
       expand: "Expand",
       collapse: "Collapse",
+      /** A stat card's one line: quiet counts, or the warning that waits on the reader. */
+      employeesLine: (onDesk: number, running: number): string =>
+        `${onDesk} on desk, ${running} running`,
+      pausedCount: (n: number): string => `${n} budget paused`,
+      blockedCount: (n: number): string => `${n} blocked`,
+      reviewCount: (n: number): string => (n === 0 ? "Nothing in review" : `${n} in review`),
+      failedCount: (n: number): string => `${n} not on time`,
+      upcomingCount: (n: number): string => `${n} upcoming`,
       /** The KPI strip. */
       openTickets: "Open tickets",
       boardTotal: (n: number): string => `${n} in total`,
@@ -6175,8 +6183,7 @@ Example: Optimize the current app's interface so complete beginners with no tech
       goToCalendar: "Open the calendar",
       /** The inbox: what names the reader, what is stuck and what has landed, newest first. */
       inbox: "Inbox",
-      inboxInfo:
-        "The three things the organization has to tell you, newest first: messages naming you (or everyone) in the all-hands channel, blocked tickets, and the tickets closed as done this period. For anything else, read the channel and the board themselves.",
+      inboxInfo: "Mentions of you or everyone, blocked tickets, and tickets done this period.",
       inboxEmpty: "Nothing in the inbox.",
       /** The filter chips over the rows, each with its own count. */
       inboxFilters: { all: "All", mention: "@me", blocked: "Blocked", done: "Done" },

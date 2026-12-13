@@ -6398,6 +6398,14 @@ export const zh = {
       mission: "使命",
       expand: "展开",
       collapse: "收起",
+      /** A stat card's one line: quiet counts, or the warning that waits on the reader. */
+      employeesLine: (onDesk: number, running: number): string =>
+        `${onDesk} 位在岗，${running} 位运行中`,
+      pausedCount: (n: number): string => `${n} 位预算暂停`,
+      blockedCount: (n: number): string => `${n} 张被阻塞`,
+      reviewCount: (n: number): string => (n === 0 ? "没有待审核的工单" : `${n} 张待审核`),
+      failedCount: (n: number): string => `${n} 项未按时`,
+      upcomingCount: (n: number): string => `${n} 项待触发`,
       /** The KPI strip. */
       openTickets: "未完结工单",
       boardTotal: (n: number): string => `共 ${n} 张`,
@@ -6428,13 +6436,12 @@ export const zh = {
       goToCalendar: "去日历",
       /** The inbox: what names the reader, what is stuck and what has landed, newest first. */
       inbox: "收件箱",
-      inboxInfo:
-        "按时间倒序列出组织要对你说的三件事：全员频道里 @我（或 @所有人）的消息、被阻塞的工单、本周期已完成的工单。其余的去频道与看板本身看。",
+      inboxInfo: "提到你或所有人的消息、被阻塞的工单、本周期完成的工单。",
       inboxEmpty: "收件箱是空的",
       /** The filter chips over the rows, each with its own count. */
-      inboxFilters: { all: "全部", mention: "@我", blocked: "阻塞", done: "已完成" },
+      inboxFilters: { all: "全部", mention: "@我", blocked: "被阻塞", done: "已完成" },
       /** The chip that leads a row, naming what the row is. */
-      inboxCategories: { mention: "@我", blocked: "阻塞", done: "已完成" },
+      inboxCategories: { mention: "@我", blocked: "被阻塞", done: "已完成" },
       /** Today's timeline. */
       timelineMore: (n: number): string => `还有 ${n} 项，打开日历查看`,
     },
