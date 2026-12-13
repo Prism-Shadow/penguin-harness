@@ -8,8 +8,7 @@
  * Keep domain terms capitalized in English — Workspace, Token, Task, Session, Project, Trace.
  * "agent" is a common noun: lowercase mid-sentence, capitalized only at the start of a
  * label/sentence or in a proper name (Agent State). zh says "Agent" too, spaced from Chinese
- * (docs/ui-rewrite/glossary.md, D1): the nav entry and the page title already do; the other
- * surfaces' 「智能体」 move with their P4 slices.
+ * (docs/ui-rewrite/glossary.md, D1), on every surface: never 「智能体」.
  */
 import type { AccentChoice } from "@prismshadow/penguin-ui/boot";
 import type { ThinkingLevelName } from "@prismshadow/penguin-core/interfaces";
@@ -105,7 +104,7 @@ export const zh = {
     agents: "Agent",
     plugins: "插件市场",
     usage: "成本中心",
-    traces: "轨迹观测",
+    traces: "Trace 观测",
     /** The work-mode switch above the switcher row, and its default option (the other options are the contributed modes' own). */
     workMode: "工作模式",
     modeDev: "开发",
@@ -1227,8 +1226,8 @@ export const zh = {
     offByAll: "「启用工作台」已关闭，先打开它",
     /** The full-page route of a switched-off workbench. */
     offPage: "这个工作台已关闭。可以在 Agent 设置的「插件 › 工作台」里打开它。",
-    noMatches: "没有匹配的智能体。",
-    searchAgents: "搜索智能体",
+    noMatches: "没有匹配的 Agent。",
+    searchAgents: "搜索 Agent",
 
     reload: "重新加载",
     /**
@@ -1980,7 +1979,7 @@ export const zh = {
     chatDefaultsAgent: "Agent",
     chatDefaultsNotSet: "未设置",
     chatDefaultsApprovalNotSet: "未设置（默认全部放行）",
-    chatDefaultsThinkingNotSet: "未设置（跟随智能体配置）",
+    chatDefaultsThinkingNotSet: "未设置（跟随 Agent 配置）",
     /** The model default shares its source with the Models page (the same default_model); this is just another entry point. */
     chatDefaultsModelHint: "与模型页的默认模型同步",
     /** Settings dialog tab rail. */
@@ -3534,16 +3533,16 @@ export const zh = {
       /** The primary button of a plugin the server already carries. */
       enableNow: "启用",
       installDetails: "对服务端的影响",
-      chooseAgent: "选择智能体",
-      chooseAgentHelp: "选择要使用这款插件的智能体。你可以依次添加给多个智能体。",
+      chooseAgent: "选择 Agent",
+      chooseAgentHelp: "选择要使用这款插件的 Agent。你可以依次添加给多个 Agent。",
       /** The same step right after this sheet installed the plugin. */
-      chooseAfterInstall: "插件已经装好。选一个智能体来使用它；添加之前，没有智能体会用到它。",
+      chooseAfterInstall: "插件已经装好。选一个 Agent 来使用它；添加之前，没有 Agent 会用到它。",
       chooseLater: "以后再选",
-      addAnother: "添加给其他智能体",
-      prepareForAgents: "这台服务器上的所有项目共用一份插件。安装后，选择哪些智能体可以使用它。",
+      addAnother: "添加给其他 Agent",
+      prepareForAgents: "这台服务器上的所有项目共用一份插件。安装后，选择哪些 Agent 可以使用它。",
       preparePackage: "这台服务器上的所有项目共用一份插件。安装后即可查看它提供的功能。",
-      prepareService: "这台服务器上的所有项目共用一份插件。这项服务无需添加给智能体。",
-      projectServiceOff: "当前项目尚未启用这项服务。你仍可将插件添加给智能体。",
+      prepareService: "这台服务器上的所有项目共用一份插件。这项服务无需添加给 Agent。",
+      projectServiceOff: "当前项目尚未启用这项服务。你仍可将插件添加给 Agent。",
       projectReady: "当前项目已启用这款插件的服务。",
       projectServiceHelp: "插件已随服务端提供，启用后当前项目就能使用这项服务。",
       add: "添加",
@@ -3552,10 +3551,10 @@ export const zh = {
       serverDone: (name: string) => `${name} 已在服务端，所有 Project 共用。`,
       askTitle: "需要管理员来安装",
       askBody:
-        "这款插件还没有装到这台服务器，只有管理员能安装。点下面的按钮告诉管理员，装好后再回来选择智能体。",
+        "这款插件还没有装到这台服务器，只有管理员能安装。点下面的按钮告诉管理员，装好后再回来选择 Agent。",
       askAdmin: "请管理员安装",
       askedTitle: "已经告诉管理员",
-      asked: "管理员装好之后，回到这里选择要使用它的智能体。",
+      asked: "管理员装好之后，回到这里选择要使用它的 Agent。",
       finish: "完成",
       /** The install sheet while the server works: one sentence per stage. */
       starting: "正在准备…",
@@ -3583,10 +3582,10 @@ export const zh = {
       /** The sheet when the server install failed. */
       failedTitle: (name: string) => `没能装上 ${name}`,
       failedHelp:
-        "建议检查或配置插件下载源与镜像（例如 npmmirror 或 gh-proxy.com），你可以手动设置，或让智能体帮你配置，也可以从文件导入。",
+        "建议检查或配置插件下载源与镜像（例如 npmmirror 或 gh-proxy.com），你可以手动设置，或让 Agent 帮你配置，也可以从文件导入。",
       configureWithAi: "让 Agent 帮忙配置",
       configureWithAiNoAgent:
-        "当前项目还没有可用的智能体，无法发起配置对话。请先手动打开插件源设置进行配置。",
+        "当前项目还没有可用的 Agent，无法发起配置对话。请先手动打开插件源设置进行配置。",
       configureWithAiPrompt: (failed: ReadonlyArray<{ specifier: string; error: string }>) =>
         [
           "以下插件下载或安装失败，请帮我排查网络并配置合适的插件下载源/镜像（例如 npm registry 设为 npmmirror，或在插件镜像中启用 gh-proxy.com / npm-registry / github-raw），配置完成后告诉我如何重试：",
@@ -5921,7 +5920,7 @@ export const zh = {
     zoomOut: "缩小",
     zoomFit: "适应窗口",
     mainSessionNote: "主会话请在对话区查看",
-    empty: "这个会话还没有子智能体",
+    empty: "这个会话还没有子 Agent",
     nodeRunning: "运行中",
     nodeDone: "已完成",
     /** Identity-strip jump: opens the selected subagent's own Session in the chat area. */

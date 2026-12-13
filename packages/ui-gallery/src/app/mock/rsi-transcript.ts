@@ -311,7 +311,7 @@ const COPY: Record<Lang, Copy> = {
     snapshot: "给 Agent State v14 做快照",
     append: "追加 v15 的评估并核对",
     thinking: [
-      "输入都齐了：被测智能体 docs-expert，已发布的 Benchmark docs-qa-v1，目标 85，每题 1 次，最多两轮。Reference 是 docs-expert 在这套 Benchmark 上最新的完整评估，版本要和它当前的一致。先读 scoreboard。",
+      "输入都齐了：被测 Agent docs-expert，已发布的 Benchmark docs-qa-v1，目标 85，每题 1 次，最多两轮。Reference 是 docs-expert 在这套 Benchmark 上最新的完整评估，版本要和它当前的一致。先读 scoreboard。",
       "v14 只有一条完整评估，deepseek-flash、medium 思考，81 分，没到目标。失分最多的是 CASE-001-hooks，64 分。看它的 Test Trace，Agent 答题前读了哪些文件。",
       "它答 hooks 题时只读了 settings.md 和 overview.md，没打开 hooks.md，所以答案里缺了 matcher 的写法。候选 v15 只改一处：在 AGENTS.md 加一条规则，回答配置类问题前先打开这个功能自己的文档页，引用里面的设置。预期 CASE-001 会打开并引用 hooks.md，其他用例基本不变。改之前先给 v14 做快照。",
       "候选 v15 已就位。四个用例并行评测，每题 1 次，沿用 Reference 的运行配置：deepseek / deepseek-flash，medium 思考。",
@@ -355,7 +355,7 @@ const COPY: Record<Lang, Copy> = {
       },
     ],
     evaluatorThinking:
-      "请求字段齐全，docs-expert 的版本是 15，与预期一致。把题面复制进新的工作区，运行一次被测智能体。",
+      "请求字段齐全，docs-expert 的版本是 15，与预期一致。把题面复制进新的工作区，运行一次被测 Agent。",
     run: (caseId) => `在 ${caseId} 上运行 docs-expert`,
   },
 };

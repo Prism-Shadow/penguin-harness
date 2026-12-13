@@ -86,7 +86,7 @@ async function revealChip(page) {
 
 /** The agents dock tab, shown (its dock visible, the tab active). */
 const agentsTabActive = (page) =>
-  page.getByRole("tab", { name: "智能体面板", exact: true, selected: true });
+  page.getByRole("tab", { name: "Agent 面板", exact: true, selected: true });
 
 /**
  * Click the chip and wait for the agents tab to come up shown. The reveal + click runs as
@@ -102,7 +102,7 @@ async function openPanelViaChip(page) {
     }
     await chip.click({ timeout: 2000 });
   }).toPass({ timeout: 15_000 });
-  await expect(page.getByRole("tab", { name: "智能体面板", exact: true })).toHaveCount(1);
+  await expect(page.getByRole("tab", { name: "Agent 面板", exact: true })).toHaveCount(1);
   await expect(agentsTabActive(page)).toBeVisible();
 }
 
@@ -181,11 +181,11 @@ test("subagent renders as a chip; the panel shows the call graph and child conve
     rightDock.getByRole("tab", { name: "文件浏览", exact: true, selected: true }),
   ).toBeVisible();
   await expect(
-    rightDock.getByRole("tab", { name: "智能体面板", exact: true, selected: false }),
+    rightDock.getByRole("tab", { name: "Agent 面板", exact: true, selected: false }),
   ).toBeVisible();
-  await rightDock.getByRole("tab", { name: "智能体面板", exact: true }).click(); // and back: agents up front, workspace stays tabbed
+  await rightDock.getByRole("tab", { name: "Agent 面板", exact: true }).click(); // and back: agents up front, workspace stays tabbed
   await expect(
-    rightDock.getByRole("tab", { name: "智能体面板", exact: true, selected: true }),
+    rightDock.getByRole("tab", { name: "Agent 面板", exact: true, selected: true }),
   ).toBeVisible();
   await expect(
     rightDock.getByRole("tab", { name: "文件浏览", exact: true, selected: false }),
@@ -224,7 +224,7 @@ test("subagent renders as a chip; the panel shows the call graph and child conve
   // Close the tab (its × — the last tab, so the dock stays on its start page and the pinned
   // scope goes with the tab), then reopen from the start page -> back to the DEFAULT
   // latest-Task scope.
-  await rightDock.getByRole("button", { name: /关闭面板.*智能体面板/ }).click();
+  await rightDock.getByRole("button", { name: /关闭面板.*Agent 面板/ }).click();
   await expect(rightDock.getByTestId("dock-picker")).toBeVisible();
   await rightDock.getByTestId("dock-pick-agents").click();
   await expect(agentsTabActive(page)).toBeVisible();
@@ -277,7 +277,7 @@ test("the chip, shortcuts and right dock reuse the Agent panel in its own conver
   );
   expect(other.ok()).toBe(true);
   const otherId = (await other.json()).session.sessionId;
-  const tab = page.getByRole("tab", { name: "智能体面板", exact: true });
+  const tab = page.getByRole("tab", { name: "Agent 面板", exact: true });
   async function fromMenus() {
     const toggle = page.getByTestId("dock-toggle-right");
     if ((await toggle.getAttribute("aria-expanded")) === "true") await toggle.click();
@@ -319,7 +319,7 @@ test("auto-open lifecycle: spawn opens the tab, a plain task keeps it, manual cl
   await page.goto(`${BASE}/chat/${sessionId}`);
   const ta = page.locator('[data-slot="composer"]:not([data-testid="dock"] *) textarea').first();
   await ta.waitFor();
-  const closeAgentsTab = () => page.getByRole("button", { name: /关闭面板.*智能体面板/ }).click();
+  const closeAgentsTab = () => page.getByRole("button", { name: /关闭面板.*Agent 面板/ }).click();
 
   // Task 1 spawns: the tab comes up ITSELF once the spawn goes live (no clicks).
   await ta.fill("run a subagent");
@@ -387,7 +387,7 @@ test("an approval inside the subagent stays discoverable via the chip badge and 
   // Open the panel from the chip and approve the child's tool call from inside it.
   await pendingChip.click();
   await expect(
-    page.getByRole("tab", { name: "智能体面板", exact: true, selected: true }),
+    page.getByRole("tab", { name: "Agent 面板", exact: true, selected: true }),
   ).toBeVisible();
   await expect(page.getByText("执行命令").first()).toBeVisible();
   await page.getByRole("button", { name: "允许" }).click();
@@ -439,7 +439,7 @@ test("draft flow: the panel auto-opens on the first live spawn and the child con
   // sleeps ~1s, so the Task reliably outlives the draft navigation and the client attaches
   // while the spawn is still running).
   await expect(
-    page.getByRole("tab", { name: "智能体面板", exact: true, selected: true }),
+    page.getByRole("tab", { name: "Agent 面板", exact: true, selected: true }),
   ).toBeVisible();
   // The child conversation INCLUDES its user side while LIVE: run_subagent forwards the child's
   // input message itself (origin-tagged), not just the model's output.
@@ -625,7 +625,7 @@ test("a fork can read the copied messages without acquiring its source's child i
   await openPanelViaChip(page);
   const dock = page.getByTestId("dock");
   await expect(dock.getByTestId("subagent-open-session")).toHaveCount(0);
-  await expect(dock.getByText("这个会话还没有子智能体")).toBeVisible();
+  await expect(dock.getByText("这个会话还没有子 Agent")).toBeVisible();
 });
 
 test("the Agent panel copies the complete ID of the original child Session", async ({ page }) => {

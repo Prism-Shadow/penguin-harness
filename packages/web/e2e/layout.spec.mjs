@@ -582,7 +582,7 @@ test("layout: collapsed rail — order, bilingual tooltips, last conversation", 
   await setAccountPrefs(page.request, { lang: "zh" });
   await page.reload();
   await expect(entries).toHaveCount(4);
-  const ZH = ["最近一次对话", "新建对话", "智能体", "应用中心"];
+  const ZH = ["最近一次对话", "新建对话", "Agent", "应用中心"];
   expect(await names(), "rail order (zh)").toEqual(ZH);
   expect(await attrs("title"), "rail carries no native tooltips (zh)").toEqual(ZH.map(() => null));
   await rail.getByRole("link", { name: "应用中心" }).hover();
