@@ -122,6 +122,7 @@ import {
   Alert,
   AlertAction,
   AlertDescription,
+  AlertTitle,
   AlertDialog,
   AlertDialogAction,
   AlertDialogCancel,
@@ -2649,6 +2650,12 @@ export function ChatInput({
       {attention !== null && (
         <Alert variant="warning" className="mb-2 animate-in fade-in">
           <TriangleAlertIcon />
+          {/* The cause as the title, so it is read first; the words and the fix under it. */}
+          <AlertTitle>
+            {attention.kind === "refused"
+              ? S.chat.contextRefusedHandoff.title
+              : S.chat.contextWindowUnderThresholdTitle}
+          </AlertTitle>
           <AlertDescription className="break-keep">
             {attention.kind === "refused" ? (
               <RefusedHandoffNotice message={attention.message} onDetails={onShowRefusal} />

@@ -4930,9 +4930,13 @@ Example: Optimize the current app's interface so complete beginners with no tech
       `Compaction threshold changed to ${n}; it applies immediately`,
     contextWindowUnderThreshold: (n: string, m: string): string =>
       `This model's context window ${n} is smaller than this agent's compaction threshold ${m}, so compaction actually fires at the edge of the window. Drag the dashed mark in the context panel, or set the threshold below the window in the agent settings — it applies immediately.`,
+    /** The notice's title: the cause, ahead of the sentence that says what to change. */
+    contextWindowUnderThresholdTitle: "Compaction waits for the window's edge",
     contextWindowUnderThresholdAction: "Open agent settings",
     contextWindowUnderThresholdDismiss: "Dismiss",
     contextRefusedHandoff: {
+      /** The notice's title: the cause, ahead of the provider's words and the advice. */
+      title: "The conversation outgrew the model's context window",
       reason: (said: boolean): string =>
         said ? "The provider refused the last request:" : "The provider refused the last request.",
       advice:

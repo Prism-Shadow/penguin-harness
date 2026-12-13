@@ -5151,6 +5151,8 @@ export const zh = {
     /** Composer notice: the model's window is below the Agent's configured compaction threshold; n = window, m = threshold. */
     contextWindowUnderThreshold: (n: string, m: string): string =>
       `当前模型的上下文窗口 ${n} 小于本 Agent 的压缩阈值 ${m}，压缩实际会在窗口边缘触发。拖动上下文面板里的虚线或在 Agent 设置中把阈值调到窗口以下，立即生效。`,
+    /** The notice's title: the cause, ahead of the sentence that says what to change. */
+    contextWindowUnderThresholdTitle: "压缩要等到窗口边缘才触发",
     contextWindowUnderThresholdAction: "打开 Agent 设置",
     contextWindowUnderThresholdDismiss: "忽略",
     /**
@@ -5160,6 +5162,8 @@ export const zh = {
      * correct.
      */
     contextRefusedHandoff: {
+      /** The notice's title: the cause, ahead of the provider's words and the advice. */
+      title: "对话超出了模型的上下文窗口",
       reason: (said: boolean): string =>
         said ? "Provider 拒绝了上一次请求：" : "Provider 拒绝了上一次请求。",
       advice:
