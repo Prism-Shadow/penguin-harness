@@ -6504,9 +6504,7 @@ Example: Optimize the current app's interface so complete beginners with no tech
       ratio: "Ratio",
       warned: "Warned",
       paused: "Paused",
-      spendTree: "Spend tree",
-      spendTreeInfo:
-        "Expanded along the reporting line: cumulative spend includes every subordinate, and budget and ratio use the same measure.",
+      spendTree: "By employee",
       ticketsTable: "Ticket spend",
       ticketsInfo:
         "Each ticket's contributing-session cost; the total cost adds up along parent tickets. A session attached to several tickets is shared between them.",
