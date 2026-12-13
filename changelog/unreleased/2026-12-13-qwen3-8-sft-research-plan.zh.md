@@ -3,6 +3,7 @@
 - **Date:** 2026-12-13
 - **Type:** process
 - **Scope:** `examples`
+- **PR:** [#2182](https://github.com/Prism-Shadow/penguin-harness/pull/2182)
 - **Issue:** penguin-harness-community [#87](https://github.com/Prism-Shadow/penguin-harness-community/issues/87)
 
 [English](2026-12-13-qwen3-8-sft-research-plan.md)
