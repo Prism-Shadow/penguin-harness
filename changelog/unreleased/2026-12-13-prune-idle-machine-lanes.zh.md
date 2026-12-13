@@ -3,6 +3,7 @@
 - Date: 2026-12-13
 - Type: fix
 - Scope: `library/machine`
+- PR: [#2181](https://github.com/Prism-Shadow/penguin-harness/pull/2181)
 - Issue: [#2061](https://github.com/Prism-Shadow/penguin-harness/issues/2061)
 
 [English](2026-12-13-prune-idle-machine-lanes.md)
