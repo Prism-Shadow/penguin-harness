@@ -1,0 +1,898 @@
+import {
+  ProcessTerminal,
+  TuiMainScreen,
+  isKeyRelease,
+  type OverlayHandle,
+  type OverlayOptions,
+  type Terminal,
+} from "@earendil-works/pi-tui";
+import { ApprovalPanel } from "./approval.js";
+import { PenguinAutocompleteProvider } from "./autocomplete.js";
+import { ActivityBar, PenguinEditor, QueueBar } from "./composer.js";
+import { getScreenCopy, type ScreenCopy } from "./copy.js";
+import { FooterBar, type FooterHintMode } from "./footer.js";
+import {
+  isCtrlC,
+  isCtrlD,
+  isCtrlG,
+  isCtrlL,
+  isCtrlO,
+  isCtrlT,
+  isEscape,
+  isHelpKey,
+} from "./keys.js";
+import { HelpOverlay, PickerOverlay } from "./overlays.js";
+import { createScreenTheme, detectColorSupport, type ScreenTheme } from "./theme.js";
+import { TranscriptView } from "./transcript.js";
+import type {
+  ApprovalRequest,
+  ApprovalResult,
+  FooterState,
+  HelpShortcut,
+  ModelChoice,
+  OpenModelPickerOptions,
+  PenguinTuiScreen,
+  PickerItem,
+  PickerOptions,
+  QueuedMessage,
+  ScreenActivity,
+  ScreenIntent,
+  ScreenLocale,
+  ScreenSlashCommand,
+  ScreenState,
+  SessionBanner,
+  TranscriptItem,
+  TuiScreenOptions,
+} from "./types.js";
+
+const DEFAULT_EXIT_CONFIRM_MS = 2000;
+const DEFAULT_TOOL_HEAD = 4;
+const DEFAULT_TOOL_TAIL = 4;
+const DEFAULT_MAX_EXPANDED_TOOL_LINES = 400;
+const DEFAULT_MAX_STORED_TOOL_LINES = 2000;
+
+interface ActiveOverlay {
+  readonly kind: "picker" | "help";
+  readonly handle: OverlayHandle;
+  readonly cancel: () => void;
+}
+
+const MODAL_OVERLAY_OPTIONS: OverlayOptions = {
+  anchor: "center",
+  width: "82%",
+  minWidth: 44,
+  maxHeight: "80%",
+  margin: 1,
+};
+
+/**
+ * Create a main-screen Penguin terminal UI backed by `@earendil-works/pi-tui`.
+ *
+ * Owns terminal/TUI lifecycle, multi-line editor, slash and `@` completion, overlays
+ * (model picker, generic pickers, help), inline approval selection with draft preservation,
+ * bilingual copy, diff-aware rendering, bounded collapsible tool output, and cached
+ * incremental transcript layout. Emits typed `ScreenIntent` events for the session layer.
+ */
+export function createTuiScreen(options: TuiScreenOptions = {}): PenguinTuiScreen {
+  const ownsProcessTerminal = options.terminal === undefined;
+  const terminal: Terminal = options.terminal ?? new ProcessTerminal();
+  const isTTY = ownsProcessTerminal ? Boolean(process.stdout.isTTY) : true;
+  const colorEnabled = options.color ?? detectColorSupport(isTTY, options.env);
+  const theme: ScreenTheme = createScreenTheme(colorEnabled);
+  const showHardwareCursor = options.showHardwareCursor ?? true;
+  const exitConfirmMs = options.exitConfirmMs ?? DEFAULT_EXIT_CONFIRM_MS;
+  const autoOpenModelPicker = options.autoOpenModelPicker ?? true;
+  const customShortcuts: readonly HelpShortcut[] = options.customShortcuts ?? [];
+  const enableProcessHooks = options.processHooks ?? ownsProcessTerminal;
+
+  const tui = new TuiMainScreen(terminal, showHardwareCursor);
+
+  let locale: ScreenLocale = options.locale ?? "en";
+  let copy: ScreenCopy = getScreenCopy(locale);
+  let toolsExpanded = options.initialState?.toolsExpanded ?? false;
+  let thinkingVisible = options.initialState?.thinkingVisible ?? false;
+  let activity: ScreenActivity = options.initialState?.activity ?? { status: "idle" };
+  let footerState: FooterState | null = options.initialState?.footer ?? null;
+  let queued: readonly QueuedMessage[] = options.initialState?.queued ?? [];
+  let models: readonly ModelChoice[] = options.initialState?.models ?? [];
+  let workspaceRemote = options.remote ?? options.initialState?.footer?.remote ?? false;
+  let workspacePath = options.workspacePath ?? options.initialState?.footer?.workspace;
+
+  let running = false;
+  let suspended = false;
+  let disposed = false;
+  let exitConfirmArmed = false;
+  let exitConfirmTimer: ReturnType<typeof setTimeout> | null = null;
+  let activeOverlay: ActiveOverlay | null = null;
+  let pendingApprovalResolver: ((result: ApprovalResult) => void) | null = null;
+
+  const intentListeners = new Set<(intent: ScreenIntent) => void>();
+  if (options.onIntent) intentListeners.add(options.onIntent);
+
+  const emitIntent = (intent: ScreenIntent): void => {
+    for (const listener of [...intentListeners]) {
+      listener(intent);
+    }
+  };
+
+  const requestRender = (force = false): void => {
+    if (!running || disposed) return;
+    tui.requestRender(force);
+  };
+
+  const transcript = new TranscriptView(options.initialState?.banner ?? null, {
+    theme,
+    copy,
+    toolsExpanded,
+    thinkingVisible,
+    toolCollapseHead: options.toolCollapseHead ?? DEFAULT_TOOL_HEAD,
+    toolCollapseTail: options.toolCollapseTail ?? DEFAULT_TOOL_TAIL,
+    maxExpandedToolLines: options.maxExpandedToolLines ?? DEFAULT_MAX_EXPANDED_TOOL_LINES,
+    maxStoredToolLines: options.maxStoredToolLines ?? DEFAULT_MAX_STORED_TOOL_LINES,
+  });
+
+  const activityBar = new ActivityBar(
+    theme,
+    copy,
+    () => requestRender(),
+    options.spinnerIntervalMs ?? (ownsProcessTerminal ? 100 : 0),
+  );
+  const queueBar = new QueueBar(theme, copy);
+
+  const resolveActiveApproval = (result: ApprovalResult, emit: boolean): void => {
+    const resolver = pendingApprovalResolver;
+    pendingApprovalResolver = null;
+    approvalPanel.setRequest(null);
+    syncFooter();
+    syncFocus();
+    requestRender();
+    if (emit) {
+      emitIntent({
+        type: "approval",
+        id: result.id,
+        decision: result.decision,
+        optionId: result.optionId,
+      });
+    }
+    resolver?.(result);
+  };
+
+  const approvalPanel = new ApprovalPanel(theme, copy, (result) => {
+    resolveActiveApproval(result, true);
+  });
+
+  const autocomplete = new PenguinAutocompleteProvider({
+    commands: options.initialState?.commands ?? [],
+    workspacePath,
+    remote: workspaceRemote,
+    workspacePathProvider: options.workspacePathProvider,
+  });
+
+  const editor = new PenguinEditor(
+    tui,
+    theme,
+    {
+      onFollowup: (text) => {
+        disarmExitConfirm();
+        emitIntent({ type: "followup", text });
+      },
+      onRecall: (currentDraft) => {
+        disarmExitConfirm();
+        if (queued.length > 0) {
+          emitIntent({ type: "recall", source: "queue", currentDraft });
+          return true;
+        }
+        const recalled = editor.recallPreviousPrompt();
+        emitIntent({ type: "recall", source: "history", currentDraft });
+        if (recalled) requestRender();
+        return true;
+      },
+      onLeave: () => {
+        disarmExitConfirm();
+        emitIntent({ type: "leave", reason: "ctrl-d" });
+      },
+    },
+    { paddingX: 1, autocompleteMaxVisible: 8 },
+  );
+  editor.setAutocompleteProvider(autocomplete);
+  if (options.initialState?.editorPlaceholder) {
+    editor.setPlaceholder(options.initialState.editorPlaceholder);
+  }
+  editor.onSubmit = (rawText) => {
+    disarmExitConfirm();
+    const text = rawText.trim();
+    if (text.length === 0) return;
+    editor.addToHistory(text);
+    emitIntent({ type: "submit", text });
+  };
+
+  const footerBar = new FooterBar(footerState, theme, copy);
+
+  // Main screen layout order (top to bottom):
+  // scrollback transcript -> activity -> queued messages -> approval -> editor -> footer
+  tui.addChild(transcript);
+  tui.addChild(activityBar);
+  tui.addChild(queueBar);
+  tui.addChild(approvalPanel);
+  tui.addChild(editor);
+  tui.addChild(footerBar);
+
+  function computeHintMode(): FooterHintMode {
+    if (exitConfirmArmed) return "exit-confirm";
+    if (approvalPanel.isActive()) return "approval";
+    if (activity.status !== "idle") return "busy";
+    return "idle";
+  }
+
+  function syncFooter(): void {
+    footerBar.update(footerState, computeHintMode(), copy);
+  }
+
+  function syncFocus(): void {
+    if (activeOverlay !== null) {
+      activeOverlay.handle.focus();
+      return;
+    }
+    if (approvalPanel.isActive()) {
+      tui.setFocus(approvalPanel);
+      return;
+    }
+    tui.setFocus(editor);
+  }
+
+  function disarmExitConfirm(): void {
+    if (!exitConfirmArmed && exitConfirmTimer === null) return;
+    exitConfirmArmed = false;
+    if (exitConfirmTimer !== null) {
+      clearTimeout(exitConfirmTimer);
+      exitConfirmTimer = null;
+    }
+    syncFooter();
+    requestRender();
+  }
+
+  function armExitConfirm(): void {
+    exitConfirmArmed = true;
+    if (exitConfirmTimer !== null) clearTimeout(exitConfirmTimer);
+    exitConfirmTimer = setTimeout(() => {
+      exitConfirmTimer = null;
+      if (exitConfirmArmed) {
+        exitConfirmArmed = false;
+        syncFooter();
+        requestRender();
+      }
+    }, exitConfirmMs);
+    exitConfirmTimer.unref?.();
+    syncFooter();
+    requestRender();
+  }
+
+  function toggleTools(): void {
+    toolsExpanded = !toolsExpanded;
+    transcript.updateRenderOptions({ toolsExpanded });
+    emitIntent({ type: "toggle-tools", expanded: toolsExpanded });
+    requestRender();
+  }
+
+  function toggleThinking(): void {
+    thinkingVisible = !thinkingVisible;
+    transcript.updateRenderOptions({ thinkingVisible });
+    emitIntent({ type: "toggle-thinking", visible: thinkingVisible });
+    requestRender();
+  }
+
+  function closeOverlayInternal(): void {
+    if (activeOverlay === null) return;
+    const current = activeOverlay;
+    activeOverlay = null;
+    current.cancel();
+    current.handle.hide();
+    syncFocus();
+    requestRender();
+  }
+
+  function openPickerInternal<T = string>(
+    pickerOptions: PickerOptions<T>,
+  ): Promise<PickerItem<T> | null> {
+    if (disposed) return Promise.resolve(null);
+    closeOverlayInternal();
+    disarmExitConfirm();
+
+    return new Promise<PickerItem<T> | null>((resolve) => {
+      let settled = false;
+      const settle = (value: PickerItem<T> | null): void => {
+        if (settled) return;
+        settled = true;
+        resolve(value);
+      };
+
+      let handle: OverlayHandle | null = null;
+      const overlay = new PickerOverlay<T>(pickerOptions, theme, copy, {
+        onSelect: (item) => {
+          if (activeOverlay?.handle === handle) activeOverlay = null;
+          handle?.hide();
+          syncFocus();
+          requestRender();
+          settle(item);
+        },
+        onCancel: () => {
+          if (activeOverlay?.handle === handle) activeOverlay = null;
+          handle?.hide();
+          syncFocus();
+          requestRender();
+          settle(null);
+        },
+      });
+
+      handle = tui.showOverlay(overlay, MODAL_OVERLAY_OPTIONS);
+      activeOverlay = {
+        kind: "picker",
+        handle,
+        cancel: () => settle(null),
+      };
+      requestRender();
+    });
+  }
+
+  function openModelPickerInternal(
+    pickerOpts: OpenModelPickerOptions = {},
+  ): Promise<ModelChoice | null> {
+    const source = pickerOpts.items ?? models;
+    const pickerItems: PickerItem<ModelChoice>[] = source.map((choice) => {
+      const id = `${choice.provider}/${choice.modelId}`;
+      const isCurrent =
+        choice.current === true ||
+        (pickerOpts.currentProvider !== undefined &&
+          pickerOpts.currentModelId !== undefined &&
+          choice.provider === pickerOpts.currentProvider &&
+          choice.modelId === pickerOpts.currentModelId);
+      const unavailable = choice.available === false;
+      return {
+        id,
+        label: choice.label ?? choice.modelId,
+        value: choice,
+        description: choice.provider,
+        ...(choice.description || choice.reason
+          ? { detail: choice.reason ?? choice.description }
+          : {}),
+        ...(unavailable ? { badge: copy.pickerUnavailable, disabled: true } : {}),
+        current: isCurrent,
+        keywords: [choice.provider, choice.modelId, choice.label ?? ""],
+      };
+    });
+
+    const initial = pickerItems.find((item) => item.current)?.id;
+    return openPickerInternal<ModelChoice>({
+      title: pickerOpts.title ?? copy.modelPickerTitle,
+      subtitle: copy.modelPickerSubtitle,
+      emptyMessage: copy.modelPickerEmpty,
+      items: pickerItems,
+      ...(initial !== undefined ? { initialSelectedId: initial } : {}),
+      searchable: true,
+    }).then((picked) => picked?.value ?? null);
+  }
+
+  function openHelpInternal(): void {
+    if (disposed) return;
+    if (activeOverlay?.kind === "help") {
+      closeOverlayInternal();
+      return;
+    }
+    closeOverlayInternal();
+    disarmExitConfirm();
+
+    let handle: OverlayHandle | null = null;
+    const overlay = new HelpOverlay(theme, copy, customShortcuts, () => {
+      if (activeOverlay?.handle === handle) activeOverlay = null;
+      handle?.hide();
+      syncFocus();
+      requestRender();
+    });
+    handle = tui.showOverlay(overlay, MODAL_OVERLAY_OPTIONS);
+    activeOverlay = {
+      kind: "help",
+      handle,
+      cancel: () => {},
+    };
+    requestRender();
+  }
+
+  // Global key routing with clear precedence: Overlay > Approval > Editor.
+  tui.addInputListener((data) => {
+    if (isKeyRelease(data)) return undefined;
+
+    // 1. Overlays own all input while open.
+    if (activeOverlay !== null) {
+      return undefined;
+    }
+
+    // 2. Approval mode: allow Ctrl+O / Ctrl+T inspection, suppress Ctrl+D leave, route rest to ApprovalPanel.
+    if (approvalPanel.isActive()) {
+      if (isCtrlO(data)) {
+        toggleTools();
+        return { consume: true };
+      }
+      if (isCtrlT(data)) {
+        toggleThinking();
+        return { consume: true };
+      }
+      if (isCtrlD(data)) {
+        return { consume: true };
+      }
+      return undefined;
+    }
+
+    // 3. Normal editor mode global shortcuts.
+    if (isCtrlO(data)) {
+      disarmExitConfirm();
+      toggleTools();
+      return { consume: true };
+    }
+
+    if (isCtrlT(data)) {
+      disarmExitConfirm();
+      toggleThinking();
+      return { consume: true };
+    }
+
+    if (isCtrlL(data)) {
+      disarmExitConfirm();
+      editor.dismissAutocomplete();
+      emitIntent({ type: "open-model-picker" });
+      if (autoOpenModelPicker && activeOverlay === null && models.length > 0) {
+        void openModelPickerInternal().then((chosen) => {
+          if (chosen && !disposed) {
+            emitIntent({
+              type: "select-model",
+              provider: chosen.provider,
+              modelId: chosen.modelId,
+            });
+          }
+        });
+      }
+      return { consume: true };
+    }
+
+    if (isCtrlG(data)) {
+      disarmExitConfirm();
+      editor.dismissAutocomplete();
+      emitIntent({ type: "open-external-editor", draft: editor.getExpandedText() });
+      return { consume: true };
+    }
+
+    if (isHelpKey(data)) {
+      disarmExitConfirm();
+      editor.dismissAutocomplete();
+      openHelpInternal();
+      emitIntent({ type: "open-help" });
+      return { consume: true };
+    }
+
+    if (isEscape(data)) {
+      if (editor.isShowingAutocomplete()) {
+        // Let Editor cancel autocomplete cleanly.
+        return undefined;
+      }
+      if (exitConfirmArmed) {
+        disarmExitConfirm();
+        return { consume: true };
+      }
+      if (activity.status !== "idle" && activity.interruptible !== false) {
+        emitIntent({ type: "interrupt" });
+        return { consume: true };
+      }
+      return { consume: true };
+    }
+
+    if (isCtrlC(data)) {
+      if (editor.getText().length > 0) {
+        editor.dismissAutocomplete();
+        editor.setText("");
+        disarmExitConfirm();
+        requestRender();
+        return { consume: true };
+      }
+      if (activity.status !== "idle" && activity.interruptible !== false) {
+        disarmExitConfirm();
+        emitIntent({ type: "interrupt" });
+        return { consume: true };
+      }
+      if (exitConfirmArmed) {
+        disarmExitConfirm();
+        emitIntent({ type: "leave", reason: "ctrl-c" });
+        return { consume: true };
+      }
+      armExitConfirm();
+      return { consume: true };
+    }
+
+    // Any other key disarms the idle Ctrl+C exit confirmation.
+    if (exitConfirmArmed) {
+      disarmExitConfirm();
+    }
+
+    return undefined;
+  });
+
+  // Apply initial state snapshot.
+  if (options.initialState?.items) {
+    transcript.setItems(options.initialState.items);
+  }
+  activityBar.update(activity, copy);
+  queueBar.update(queued, copy);
+  if (options.initialState?.approval) {
+    approvalPanel.setRequest(options.initialState.approval);
+  }
+  syncFooter();
+  syncFocus();
+
+  // Last-resort raw-mode restore on abrupt process exit when using real ProcessTerminal.
+  const processExitRestore = (): void => {
+    try {
+      if (process.stdin.isTTY && process.stdin.setRawMode) {
+        process.stdin.setRawMode(false);
+      }
+    } catch {
+      // Ignore restore errors during shutdown.
+    }
+  };
+
+  let processHookInstalled = false;
+  const installProcessHooks = (): void => {
+    if (!enableProcessHooks || processHookInstalled) return;
+    processHookInstalled = true;
+    process.on("exit", processExitRestore);
+  };
+  const removeProcessHooks = (): void => {
+    if (!processHookInstalled) return;
+    processHookInstalled = false;
+    process.off("exit", processExitRestore);
+  };
+
+  function start(): void {
+    if (disposed || running) return;
+    running = true;
+    suspended = false;
+    installProcessHooks();
+    activityBar.setScreenRunning(true);
+    syncFocus();
+    tui.start();
+  }
+
+  function stop(stopOptions?: { readonly preserveScreen?: boolean }): void {
+    disarmExitConfirm();
+    activityBar.setScreenRunning(false);
+    activityBar.stopTimer();
+    removeProcessHooks();
+    if (!running) return;
+    try {
+      tui.stop(stopOptions);
+    } finally {
+      running = false;
+    }
+  }
+
+  async function dispose(): Promise<void> {
+    if (disposed) return;
+    disposed = true;
+    disarmExitConfirm();
+    activityBar.setScreenRunning(false);
+    activityBar.stopTimer();
+
+    if (activeOverlay !== null) {
+      const current = activeOverlay;
+      activeOverlay = null;
+      current.cancel();
+      try {
+        current.handle.hide();
+      } catch {
+        // Ignore overlay cleanup failures during dispose.
+      }
+    }
+
+    if (approvalPanel.isActive()) {
+      const active = approvalPanel.getActiveRequest()!;
+      resolveActiveApproval({ id: active.id, decision: "deny", optionId: "deny" }, false);
+    }
+
+    if (running) {
+      try {
+        await terminal.drainInput(150, 30);
+      } catch {
+        // Best-effort input drain before stopping raw mode.
+      }
+      try {
+        tui.stop();
+      } catch {
+        // Best-effort stop; process hook still restores raw mode if needed.
+      } finally {
+        running = false;
+      }
+    }
+    suspended = false;
+    removeProcessHooks();
+  }
+
+  function suspend(): void {
+    if (!running || disposed) return;
+    suspended = true;
+    stop({ preserveScreen: false });
+  }
+
+  function resume(): void {
+    if (!suspended || disposed) return;
+    suspended = false;
+    start();
+    tui.invalidate();
+    tui.renderNow(true);
+  }
+
+  async function runSuspended<T>(fn: () => Promise<T> | T): Promise<T> {
+    const wasRunning = running;
+    if (wasRunning) suspend();
+    try {
+      return await fn();
+    } finally {
+      if (wasRunning && !disposed) {
+        resume();
+      }
+    }
+  }
+
+  function setLocale(nextLocale: ScreenLocale): void {
+    if (locale === nextLocale) return;
+    locale = nextLocale;
+    copy = getScreenCopy(locale);
+    transcript.updateRenderOptions({ copy });
+    activityBar.update(activity, copy);
+    queueBar.update(queued, copy);
+    approvalPanel.setCopy(copy);
+    syncFooter();
+    requestRender();
+  }
+
+  function setWorkspace(workspace: { readonly path?: string; readonly remote?: boolean }): void {
+    if (workspace.path !== undefined) workspacePath = workspace.path;
+    if (workspace.remote !== undefined) workspaceRemote = workspace.remote;
+    autocomplete.setWorkspace(workspace);
+  }
+
+  function setFooter(nextFooter: FooterState): void {
+    footerState = nextFooter;
+    if (nextFooter.remote !== undefined || nextFooter.workspace !== undefined) {
+      setWorkspace({
+        ...(nextFooter.workspace !== undefined ? { path: nextFooter.workspace } : {}),
+        ...(nextFooter.remote !== undefined ? { remote: nextFooter.remote } : {}),
+      });
+    }
+    syncFooter();
+    requestRender();
+  }
+
+  function setApproval(request: ApprovalRequest | null): void {
+    if (request === null) {
+      if (approvalPanel.isActive()) {
+        const active = approvalPanel.getActiveRequest()!;
+        resolveActiveApproval({ id: active.id, decision: "deny", optionId: "deny" }, false);
+      }
+      return;
+    }
+    // Resolve any superseded pending promise cleanly before replacing the request.
+    if (pendingApprovalResolver && approvalPanel.isActive()) {
+      const prev = approvalPanel.getActiveRequest()!;
+      const prevResolver = pendingApprovalResolver;
+      pendingApprovalResolver = null;
+      prevResolver({ id: prev.id, decision: "deny", optionId: "deny" });
+    }
+    disarmExitConfirm();
+    editor.dismissAutocomplete();
+    approvalPanel.setRequest(request);
+    syncFooter();
+    syncFocus();
+    requestRender();
+  }
+
+  function requestApproval(request: ApprovalRequest): Promise<ApprovalResult> {
+    if (disposed) {
+      return Promise.resolve({ id: request.id, decision: "deny", optionId: "deny" });
+    }
+    setApproval(request);
+    return new Promise<ApprovalResult>((resolve) => {
+      pendingApprovalResolver = resolve;
+    });
+  }
+
+  function update(patch: ScreenState): void {
+    if (patch.banner !== undefined) {
+      transcript.setBanner(patch.banner);
+    }
+    if (patch.items !== undefined) {
+      transcript.setItems(patch.items);
+    }
+    if (patch.queued !== undefined) {
+      queued = patch.queued;
+      queueBar.update(queued, copy);
+    }
+    if (patch.activity !== undefined) {
+      activity = patch.activity;
+      activityBar.update(activity, copy);
+    }
+    if (patch.footer !== undefined) {
+      footerState = patch.footer;
+      if (patch.footer.remote !== undefined || patch.footer.workspace !== undefined) {
+        setWorkspace({
+          ...(patch.footer.workspace !== undefined ? { path: patch.footer.workspace } : {}),
+          ...(patch.footer.remote !== undefined ? { remote: patch.footer.remote } : {}),
+        });
+      }
+    }
+    if (patch.commands !== undefined) {
+      autocomplete.setCommands(patch.commands);
+    }
+    if (patch.models !== undefined) {
+      models = patch.models;
+    }
+    if (patch.toolsExpanded !== undefined && patch.toolsExpanded !== toolsExpanded) {
+      toolsExpanded = patch.toolsExpanded;
+      transcript.updateRenderOptions({ toolsExpanded });
+    }
+    if (patch.thinkingVisible !== undefined && patch.thinkingVisible !== thinkingVisible) {
+      thinkingVisible = patch.thinkingVisible;
+      transcript.updateRenderOptions({ thinkingVisible });
+    }
+    if (patch.editorPlaceholder !== undefined) {
+      editor.setPlaceholder(patch.editorPlaceholder);
+    }
+    if (patch.approval !== undefined) {
+      setApproval(patch.approval);
+    } else {
+      syncFooter();
+      requestRender();
+    }
+  }
+
+  return {
+    start,
+    stop,
+    dispose,
+    isRunning: () => running,
+    suspend,
+    resume,
+    runSuspended,
+
+    update,
+    setBanner: (banner: SessionBanner | null) => {
+      transcript.setBanner(banner);
+      requestRender();
+    },
+    setTranscript: (items: readonly TranscriptItem[]) => {
+      transcript.setItems(items);
+      requestRender();
+    },
+    upsertItem: (item: TranscriptItem) => {
+      transcript.upsertItem(item);
+      requestRender();
+    },
+    removeItem: (id: string) => {
+      transcript.removeItem(id);
+      requestRender();
+    },
+    clearTranscript: () => {
+      transcript.clearItems();
+      requestRender();
+    },
+    setQueued: (nextQueued: readonly QueuedMessage[]) => {
+      queued = nextQueued;
+      queueBar.update(queued, copy);
+      requestRender();
+    },
+    setActivity: (nextActivity: ScreenActivity) => {
+      activity = nextActivity;
+      activityBar.update(activity, copy);
+      syncFooter();
+      requestRender();
+    },
+    setFooter,
+    setCommands: (commands: readonly ScreenSlashCommand[]) => {
+      autocomplete.setCommands(commands);
+    },
+    setModels: (nextModels: readonly ModelChoice[]) => {
+      models = nextModels;
+    },
+    setLocale,
+    setWorkspace,
+    setToolsExpanded: (expanded: boolean) => {
+      if (toolsExpanded === expanded) return;
+      toolsExpanded = expanded;
+      transcript.updateRenderOptions({ toolsExpanded });
+      requestRender();
+    },
+    setThinkingVisible: (visible: boolean) => {
+      if (thinkingVisible === visible) return;
+      thinkingVisible = visible;
+      transcript.updateRenderOptions({ thinkingVisible });
+      requestRender();
+    },
+    getToolsExpanded: () => toolsExpanded,
+    getThinkingVisible: () => thinkingVisible,
+
+    getDraft: () => editor.getText(),
+    getExpandedDraft: () => editor.getExpandedText(),
+    setDraft: (text: string) => {
+      editor.setText(text);
+      requestRender();
+    },
+    insertDraftText: (text: string) => {
+      editor.insertTextAtCursor(text);
+      requestRender();
+    },
+    addHistory: (text: string) => {
+      editor.addToHistory(text);
+    },
+
+    requestApproval,
+    setApproval,
+    clearApproval: () => setApproval(null),
+    hasActiveApproval: () => approvalPanel.isActive(),
+
+    openPicker: openPickerInternal,
+    openModelPicker: openModelPickerInternal,
+    openHelp: openHelpInternal,
+    closeOverlay: closeOverlayInternal,
+    hasOverlay: () => activeOverlay !== null,
+
+    onIntent: (listener: (intent: ScreenIntent) => void) => {
+      intentListeners.add(listener);
+      return () => {
+        intentListeners.delete(listener);
+      };
+    },
+    renderNow: (force = false) => {
+      if (disposed) return;
+      tui.renderNow(force);
+    },
+    requestRender,
+    getRenderedLines: (width?: number) => {
+      const targetWidth = width ?? terminal.columns;
+      return tui.render(targetWidth);
+    },
+  };
+}
+
+export { sanitizeLines, sanitizeMultiline, sanitizeSingleLine } from "./sanitize.js";
+export { isDiffContent, styleDiffLine } from "./diff.js";
+export { getScreenCopy, type ScreenCopy } from "./copy.js";
+export { createScreenTheme, detectColorSupport, type ScreenTheme } from "./theme.js";
+export { PenguinAutocompleteProvider, extractAtToken } from "./autocomplete.js";
+export { formatCompactTokens, shortenWorkspacePath } from "./footer.js";
+export type {
+  ApprovalOption,
+  ApprovalRequest,
+  ApprovalResult,
+  AssistantTranscriptItem,
+  CompletionOption,
+  FooterState,
+  HelpShortcut,
+  ModelChoice,
+  NoticeTone,
+  NoticeTranscriptItem,
+  OpenModelPickerOptions,
+  PenguinTuiScreen,
+  PickerItem,
+  PickerOptions,
+  QueuedMessage,
+  ScreenActivity,
+  ScreenIntent,
+  ScreenLocale,
+  ScreenSlashCommand,
+  ScreenState,
+  SessionBanner,
+  ToolRunStatus,
+  ToolTranscriptItem,
+  TranscriptItem,
+  TuiScreenOptions,
+  UsageSummary,
+  UserTranscriptItem,
+  WorkspacePathEntry,
+  WorkspacePathProvider,
+} from "./types.js";

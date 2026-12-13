@@ -1,0 +1,534 @@
+/**
+ * Penguin TUI screen rendering, caching, Markdown/CJK, diff highlighting,
+ * bounded collapsible tool output, thinking toggle, footer, bilingual copy,
+ * and untrusted control character sanitization.
+ *
+ * Scenarios:
+ * - Given a streaming assistant message following settled messages, when the streaming message
+ *   updates, settled transcript items reuse their exact rendered line strings while the streaming
+ *   item updates incrementally.
+ * - Given a long tool output (> head+tail+1 lines), when rendered collapsed by default, only head,
+ *   an elision marker with Ctrl+O hint, and tail appear; pressing Ctrl+O expands up to the
+ *   configured expanded bound and emits `toggle-tools`; pressing Ctrl+O again collapses back.
+ * - Given a huge tool output exceeding `maxStoredToolLines`, memory stays bounded while keeping
+ *   the head, tail, and accurate omitted count.
+ * - Given an assistant message with thinking text, when rendered with thinking hidden by default,
+ *   a single-line summary with Ctrl+T hint appears; pressing Ctrl+T reveals the thinking body and
+ *   emits `toggle-thinking`.
+ * - Given diff content in a file tool, a fenced `diff` Markdown block, or an approval payload,
+ *   added (`+`), removed (`-`), and hunk (`@@`) lines receive distinct native ANSI colors.
+ * - Given CJK Markdown, CJK tool output, CJK queued items, and CJK footer metadata at narrow and
+ *   standard widths, every rendered line fits strictly within the viewport column budget.
+ * - Given Agent, model, thinking level, workspace, remote flag, and usage metrics, the footer
+ *   formats them cleanly without overflowing or using middle-dot separators.
+ * - Given `locale: "zh"` (or switching via `setLocale("zh")`), banner, thinking, tool statuses,
+ *   queued header, approval, footer hints, and help render in localized Chinese copy.
+ * - Given untrusted OSC/CSI/C1/DCS/APC escape sequences, carriage-return overwrite payloads,
+ *   raw C0 control bytes, and bidi overrides in transcript items, footer, approval payload,
+ *   picker items, or bracketed paste input, none of those control sequences reach rendered output.
+ * - Given declarative `update()`, `removeItem()`, `clearTranscript()`, queued overflow (> 4),
+ *   activity spinner animation, and `NO_COLOR`/`FORCE_COLOR`/`TERM=dumb` env overrides, the screen
+ *   reflects each transition cleanly without leaking timers or ANSI codes.
+ */
+import { stripTerminalSequences, visibleWidth, type Terminal } from "@earendil-works/pi-tui";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import {
+  createTuiScreen,
+  detectColorSupport,
+  sanitizeMultiline,
+  sanitizeSingleLine,
+  type PenguinTuiScreen,
+  type ScreenIntent,
+  type TranscriptItem,
+} from "../src/tui/screen/index.js";
+
+class FakeTerminal implements Terminal {
+  columns: number;
+  rows: number;
+  kittyProtocolActive = false;
+  writes: string[] = [];
+  private onInput?: (data: string) => void;
+
+  constructor(columns = 90, rows = 28) {
+    this.columns = columns;
+    this.rows = rows;
+  }
+
+  start(onInput: (data: string) => void): void {
+    this.onInput = onInput;
+  }
+  stop(): void {
+    this.onInput = undefined;
+  }
+  async drainInput(): Promise<void> {}
+  write(data: string): void {
+    this.writes.push(data);
+  }
+  moveBy(): void {}
+  hideCursor(): void {}
+  showCursor(): void {}
+  clearLine(): void {}
+  clearFromCursor(): void {}
+  clearScreen(): void {}
+  setTitle(): void {}
+  setProgress(): void {}
+  setProgramStatus(): void {}
+
+  send(data: string): void {
+    this.onInput?.(data);
+  }
+}
+
+const activeScreens: PenguinTuiScreen[] = [];
+
+function trackScreen(screen: PenguinTuiScreen): PenguinTuiScreen {
+  activeScreens.push(screen);
+  return screen;
+}
+
+afterEach(async () => {
+  vi.useRealTimers();
+  while (activeScreens.length > 0) {
+    await activeScreens.pop()!.dispose();
+  }
+});
+
+describe("TUI screen rendering, caching, toggles, CJK, diffs, bilingual copy, and sanitization", () => {
+  it("reuses settled message lines across incremental streaming updates", () => {
+    const term = new FakeTerminal(80, 24);
+    const screen = trackScreen(
+      createTuiScreen({
+        terminal: term,
+        color: false,
+        initialState: {
+          items: [
+            { id: "u1", kind: "user", text: "Explain incremental rendering." },
+            { id: "a1", kind: "assistant", text: "First chunk", streaming: true },
+          ],
+        },
+      }),
+    );
+    screen.start();
+    screen.renderNow(true);
+
+    const frame1 = screen.getRenderedLines(80);
+    expect(frame1.join("\n")).toContain("Explain incremental rendering.");
+    expect(frame1.join("\n")).toContain("First chunk");
+
+    // Stream an update to a1 while keeping u1 identical
+    screen.upsertItem({
+      id: "a1",
+      kind: "assistant",
+      text: "First chunk and **second chunk**.",
+      streaming: false,
+    });
+    const frame2 = screen.getRenderedLines(80);
+
+    // Settled user line keeps exact string identity; assistant line updated
+    expect(frame2[0]).toBe(frame1[0]);
+    expect(frame2.join("\n")).toContain("First chunk and second chunk.");
+  });
+
+  it("collapses long tool output by default, toggles bounded expansion on Ctrl+O, and bounds storage", () => {
+    const term = new FakeTerminal(90, 28);
+    const intents: ScreenIntent[] = [];
+    const manyLines = Array.from({ length: 40 }, (_, i) => `output-line-${i + 1}`);
+    const screen = trackScreen(
+      createTuiScreen({
+        terminal: term,
+        color: false,
+        toolCollapseHead: 3,
+        toolCollapseTail: 3,
+        maxExpandedToolLines: 12,
+        maxStoredToolLines: 20,
+        initialState: {
+          items: [
+            {
+              id: "t1",
+              kind: "tool",
+              name: "exec_command",
+              summary: "$ pnpm test",
+              status: "done",
+              lines: manyLines,
+            },
+          ],
+        },
+        onIntent: (intent) => intents.push(intent),
+      }),
+    );
+    screen.start();
+
+    // Collapsed by default: head 3, elision notice (+34 lines), tail 3
+    const collapsed = screen.getRenderedLines(90).join("\n");
+    expect(collapsed).toContain("output-line-1");
+    expect(collapsed).toContain("output-line-3");
+    expect(collapsed).not.toContain("output-line-15");
+    expect(collapsed).toContain("+34 lines");
+    expect(collapsed).toContain("Ctrl+O to expand");
+    expect(collapsed).toContain("output-line-40");
+
+    // Ctrl+O expands tool output (still bounded by maxExpandedToolLines / maxStoredToolLines)
+    term.send("\x0f");
+    expect(screen.getToolsExpanded()).toBe(true);
+    expect(intents).toEqual([{ type: "toggle-tools", expanded: true }]);
+    const expanded = screen.getRenderedLines(90).join("\n");
+    expect(expanded).toContain("output-line-1");
+    expect(expanded).toContain("output-line-40");
+    expect(expanded).toContain("more lines omitted");
+    expect(expanded).toContain("Ctrl+O to collapse");
+
+    // Ctrl+O again collapses back
+    term.send("\x0f");
+    expect(screen.getToolsExpanded()).toBe(false);
+    expect(intents).toEqual([
+      { type: "toggle-tools", expanded: true },
+      { type: "toggle-tools", expanded: false },
+    ]);
+    expect(screen.getRenderedLines(90).join("\n")).toContain("Ctrl+O to expand");
+  });
+
+  it("hides thinking body by default and toggles it cleanly on Ctrl+T", () => {
+    const term = new FakeTerminal(90, 28);
+    const intents: ScreenIntent[] = [];
+    const screen = trackScreen(
+      createTuiScreen({
+        terminal: term,
+        color: false,
+        initialState: {
+          items: [
+            {
+              id: "a1",
+              kind: "assistant",
+              thinking: "Step 1: inspect layout\nStep 2: verify width",
+              text: "Here is the answer.",
+            },
+          ],
+        },
+        onIntent: (intent) => intents.push(intent),
+      }),
+    );
+    screen.start();
+
+    const hidden = screen.getRenderedLines(90).join("\n");
+    expect(hidden).toContain("Thinking (2 lines)");
+    expect(hidden).toContain("Ctrl+T to show");
+    expect(hidden).not.toContain("Step 1: inspect layout");
+    expect(hidden).toContain("Here is the answer.");
+
+    term.send("\x14"); // Ctrl+T
+    expect(screen.getThinkingVisible()).toBe(true);
+    expect(intents).toEqual([{ type: "toggle-thinking", visible: true }]);
+
+    const shown = screen.getRenderedLines(90).join("\n");
+    expect(shown).toContain("Step 1: inspect layout");
+    expect(shown).toContain("Step 2: verify width");
+    expect(shown).toContain("Ctrl+T to hide");
+  });
+
+  it("applies native ANSI diff colors to file tools, fenced diff Markdown blocks, and approval diffs", () => {
+    const term = new FakeTerminal(90, 28);
+    const screen = trackScreen(
+      createTuiScreen({
+        terminal: term,
+        color: true,
+        initialState: {
+          items: [
+            {
+              id: "t1",
+              kind: "tool",
+              name: "edit_file",
+              summary: "src/app.ts",
+              status: "done",
+              output: "@@ -1,2 +1,2 @@\n-const oldVal = 1;\n+const newVal = 2;\n",
+            },
+            {
+              id: "a1",
+              kind: "assistant",
+              text: "```diff\n-removed line\n+added line\n```",
+            },
+          ],
+          approval: {
+            id: "ap1",
+            toolName: "edit_file",
+            payload: "@@ -4 +4 @@\n-before\n+after",
+          },
+        },
+      }),
+    );
+    screen.start();
+
+    const raw = screen.getRenderedLines(90).join("\n");
+    // Native green (\x1b[32m) for additions, native red (\x1b[31m) for removals, cyan (\x1b[36m) for hunks
+    expect(raw).toContain("\x1b[36m@@ -1,2 +1,2 @@\x1b[0m");
+    expect(raw).toContain("\x1b[31m-const oldVal = 1;\x1b[0m");
+    expect(raw).toContain("\x1b[32m+const newVal = 2;\x1b[0m");
+    expect(raw).toContain("\x1b[31m-removed line\x1b[0m");
+    expect(raw).toContain("\x1b[32m+added line\x1b[0m");
+    expect(raw).toContain("\x1b[31m-before\x1b[0m");
+    expect(raw).toContain("\x1b[32m+after\x1b[0m");
+  });
+
+  it("keeps every rendered line within terminal columns for CJK Markdown, tools, queues, and footer", () => {
+    const narrowWidth = 48;
+    const term = new FakeTerminal(narrowWidth, 24);
+    const items: TranscriptItem[] = [
+      {
+        id: "u1",
+        kind: "user",
+        text: "请帮我检查中文排版宽度与长句换行，确保每个全角字符都不会超出终端列宽。",
+      },
+      {
+        id: "a1",
+        kind: "assistant",
+        thinking: "分析中文字符宽度与终端折行边界条件。",
+        text: "## 中文标题\n\n这里包含**加粗中文**、行内代码 `visibleWidth` 与长段落测试，验证终端主屏不会产生错位或溢出。",
+      },
+      {
+        id: "t1",
+        kind: "tool",
+        name: "read_file",
+        summary: "packages/cli/src/tui/screen/很长的中文目录名/示例文件.ts",
+        status: "done",
+        output: "第一行中文输出内容，用于检验缩进与宽度截断。\n第二行输出。",
+      },
+    ];
+    const screen = trackScreen(
+      createTuiScreen({
+        terminal: term,
+        locale: "zh",
+        color: true,
+        initialState: {
+          banner: {
+            version: "0.2.22",
+            agent: "代码助手",
+            model: "deepseek-v4-pro (deepseek)",
+            workspace: "/Users/dev/我的项目/penguin-harness",
+            remote: true,
+          },
+          items,
+          queued: [{ id: "q1", mode: "followup", text: "完成后请顺便检查测试覆盖率与类型定义。" }],
+          activity: { status: "running", detail: "正在执行工具调用" },
+          footer: {
+            agent: "代码助手",
+            model: "deepseek-v4-pro",
+            thinkingLevel: "high",
+            workspace: "/Users/dev/我的项目/penguin-harness",
+            remote: true,
+            usage: {
+              contextTokens: 12_400,
+              contextWindow: 200_000,
+              totalTokens: 18_500,
+              costUsd: 0.14,
+            },
+          },
+          thinkingVisible: true,
+        },
+      }),
+    );
+    screen.start();
+
+    const rendered = screen.getRenderedLines(narrowWidth);
+    expect(rendered.length).toBeGreaterThan(10);
+    for (const line of rendered) {
+      expect(visibleWidth(line)).toBeLessThanOrEqual(narrowWidth);
+    }
+
+    const plain = stripTerminalSequences(rendered.join("\n"));
+    expect(plain).toContain("代码助手");
+    expect(plain).toContain("上下文 12.4k/200k (6%)");
+    expect(plain).toContain("tokens 18.5k");
+    expect(plain).toContain("$0.14");
+    expect(plain).toContain("待发送（1）");
+    expect(plain).toContain("运行中……");
+    // Ensure no middle dots are introduced as UI separators
+    expect(plain).not.toContain("·");
+  });
+
+  it("switches bilingual copy dynamically between English and Chinese", () => {
+    const term = new FakeTerminal(100, 28);
+    const screen = trackScreen(
+      createTuiScreen({
+        terminal: term,
+        locale: "en",
+        color: false,
+        initialState: {
+          banner: { agent: "default", model: "claude-opus-4", workspace: "/repo/app" },
+          items: [
+            {
+              id: "a1",
+              kind: "assistant",
+              thinking: "Plan next step",
+              text: "Done.",
+            },
+            {
+              id: "t1",
+              kind: "tool",
+              name: "exec_command",
+              status: "approved",
+            },
+          ],
+          queued: [{ id: "q1", mode: "steer", text: "check edge case" }],
+          footer: {
+            agent: "default",
+            model: "claude-opus-4",
+            workspace: "/repo/app",
+            usage: { contextTokens: 4000, totalTokens: 6000 },
+          },
+        },
+      }),
+    );
+    screen.start();
+
+    const enText = screen.getRenderedLines(100).join("\n");
+    expect(enText).toContain("Thinking (1 line)");
+    expect(enText).toContain("approved");
+    expect(enText).toContain("Queued (1)");
+    expect(enText).toContain("ctx 4k");
+
+    screen.setLocale("zh");
+    const zhText = screen.getRenderedLines(100).join("\n");
+    expect(zhText).toContain("思考过程（1 行）");
+    expect(zhText).toContain("已批准");
+    expect(zhText).toContain("待发送（1）");
+    expect(zhText).toContain("上下文 4k");
+  });
+
+  it("strips untrusted escape sequences, C0/C1 controls, CR overwrites, and bidi overrides across all surfaces", () => {
+    const maliciousOscTitle = "\x1b]0;PWNED-TITLE\x07visible-title";
+    const maliciousOsc52 = "\x1b]52;c;cHduZWQ=\x07after-osc52";
+    const maliciousCsiClear = "\x1b[2J\x1b[H\x9b31mclean-body";
+    const maliciousRis = "\x1bcreset-attempt";
+    const maliciousBidi = "safe\u202eevil";
+    const maliciousCr = "first\rsecond\x08\x07";
+
+    expect(sanitizeSingleLine(maliciousOscTitle)).toBe("visible-title");
+    expect(sanitizeSingleLine(maliciousOsc52)).toBe("after-osc52");
+    expect(sanitizeMultiline(maliciousCsiClear)).toBe("clean-body");
+    expect(sanitizeSingleLine(maliciousRis)).toBe("reset-attempt");
+    expect(sanitizeSingleLine(maliciousBidi)).toBe("safeevil");
+    expect(sanitizeMultiline(maliciousCr)).toBe("first\nsecond");
+
+    const term = new FakeTerminal(100, 30);
+    const screen = trackScreen(
+      createTuiScreen({
+        terminal: term,
+        color: false,
+        initialState: {
+          banner: { agent: maliciousOscTitle, workspace: `/tmp/${maliciousOsc52}` },
+          items: [
+            { id: "u1", kind: "user", text: maliciousCsiClear },
+            { id: "a1", kind: "assistant", text: `Result: ${maliciousOsc52} ${maliciousBidi}` },
+            {
+              id: "t1",
+              kind: "tool",
+              name: "exec_command",
+              summary: maliciousRis,
+              status: "done",
+              output: `${maliciousCr}\n${maliciousOscTitle}`,
+            },
+          ],
+          approval: {
+            id: "ap1",
+            toolName: "exec_command",
+            summary: maliciousOscTitle,
+            payload: `${maliciousCsiClear}\n${maliciousOsc52}`,
+          },
+          footer: { agent: maliciousOscTitle, model: maliciousRis },
+        },
+      }),
+    );
+    screen.start();
+
+    const rawRendered = screen.getRenderedLines(100).join("\n");
+    expect(rawRendered).not.toContain("\x1b]0;");
+    expect(rawRendered).not.toContain("\x1b]52;");
+    expect(rawRendered).not.toContain("\x1b[2J");
+    expect(rawRendered).not.toContain("\x1bc");
+    expect(rawRendered).not.toContain("\x9b");
+    expect(rawRendered).not.toContain("\u202e");
+    expect(rawRendered).not.toContain("\x08");
+    expect(rawRendered).not.toContain("\r");
+    expect(rawRendered).toContain("visible-title");
+    expect(rawRendered).toContain("after-osc52");
+    expect(rawRendered).toContain("clean-body");
+
+    // Bracketed paste with untrusted escape sequences into the editor is also sanitized
+    screen.clearApproval();
+    term.send(`\x1b[200~hello \x1b]0;spoof\x07\x1b[31mworld\u202e\x1b[201~`);
+    expect(screen.getDraft()).toBe("hello world");
+  });
+
+  it("reconciles update/remove/clear, bounds queued display, animates activity, and honors color env rules", () => {
+    vi.useFakeTimers();
+    expect(detectColorSupport(true, { NO_COLOR: "1" })).toBe(false);
+    expect(detectColorSupport(false, { FORCE_COLOR: "1", NO_COLOR: "1" })).toBe(true);
+    expect(detectColorSupport(true, { FORCE_COLOR: "0" })).toBe(false);
+    expect(detectColorSupport(true, { TERM: "dumb" })).toBe(false);
+
+    const term = new FakeTerminal(80, 24);
+    const screen = trackScreen(
+      createTuiScreen({
+        terminal: term,
+        color: false,
+        spinnerIntervalMs: 80,
+        initialState: {
+          items: [
+            { id: "n1", kind: "notice", text: "Compacted context.", tone: "info" },
+            { id: "u1", kind: "user", text: "Steer this run", steering: true },
+          ],
+          queued: [
+            { id: "q1", mode: "steer", text: "first" },
+            { id: "q2", mode: "followup", text: "second" },
+            { id: "q3", mode: "followup", text: "third" },
+            { id: "q4", mode: "followup", text: "fourth" },
+            { id: "q5", mode: "followup", text: "fifth" },
+          ],
+          activity: { status: "compacting" },
+          editorPlaceholder: "Ask Penguin",
+        },
+      }),
+    );
+    screen.start();
+    screen.renderNow(true);
+
+    const before = screen.getRenderedLines(80).join("\n");
+    expect(before).toContain("Compacted context.");
+    expect(before).toContain("Steer: Steer this run");
+    expect(before).toContain("Queued (5)");
+    expect(before).toContain("+1");
+    expect(before).toContain("Compacting context...");
+    expect(before).toContain("Ask Penguin");
+
+    // Activity spinner advances across frames and stops cleanly on idle
+    const firstFrame = screen.getRenderedLines(80).find((l) => l.includes("Compacting context..."));
+    vi.advanceTimersByTime(100);
+    const nextFrame = screen.getRenderedLines(80).find((l) => l.includes("Compacting context..."));
+    expect(nextFrame).not.toBe(firstFrame);
+
+    screen.removeItem("n1");
+    expect(screen.getRenderedLines(80).join("\n")).not.toContain("Compacted context.");
+    screen.clearTranscript();
+    expect(screen.getRenderedLines(80).join("\n")).not.toContain("Steer this run");
+
+    screen.update({
+      activity: { status: "idle" },
+      queued: [],
+      footer: {
+        agent: "default",
+        remote: true,
+        connection: "https://remote.example",
+        approvalMode: "read-only",
+        statusText: "ready",
+        usage: { contextLabel: "8k", tokensLabel: "10k", costLabel: "$0.02", elapsed: "1.2s" },
+      },
+    });
+    const wideText = screen.getRenderedLines(110).join("\n");
+    expect(wideText).toContain("https://remote.example (remote)");
+    expect(wideText).toContain("read-only");
+    expect(wideText).toContain("ctx 8k");
+    expect(wideText).toContain("$0.02");
+    for (const line of screen.getRenderedLines(80)) {
+      expect(visibleWidth(line)).toBeLessThanOrEqual(80);
+    }
+  });
+});
