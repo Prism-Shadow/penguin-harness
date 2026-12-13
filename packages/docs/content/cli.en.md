@@ -153,6 +153,8 @@ penguin chat --tui [options]
 
 `penguin tui` accepts every option listed under [`penguin chat`](#penguin-chat) (including `--verbose`), with the same defaults and `--resume` rules.
 
+By default, tool calls show compact summaries and reasoning stays collapsed. Use `Ctrl+O` (or `--verbose`) for expanded tool outputs, `Ctrl+T` for reasoning, and `F1` for keyboard shortcuts.
+
 ### Session lifecycle
 
 A new TUI conversation creates its Session on the server when you send the first message. Leaving before sending writes no Session or Trace on the server.
@@ -161,7 +163,9 @@ The TUI connects as a thin client using [Server connection](#server-connection).
 
 To leave while a Task keeps running on the server, run `/exit` (or `/quit`), or press `Ctrl+D` with an empty draft. When idle with an empty draft, pressing `Ctrl+C` twice also leaves. Leaving detaches without aborting the Task, so you can reattach with `penguin tui --resume` or follow progress with [`penguin session log`](#penguin-session-log).
 
-`Escape` never exits the TUI; it interrupts an active run, cancels completion, closes an open overlay, or denies an approval prompt. When a tool call asks for approval, the inline approval selector takes focus while preserving your draft. Choose with arrow keys (`j`, `k`, or `Tab`) and confirm with `Enter` or `Space`, or press `y` to allow and `n`, `Escape`, or `Ctrl+C` to deny. `Ctrl+O` and `Ctrl+T` keep working during approval so you can inspect outputs first; `Ctrl+D`, pickers, `/help`, and `Ctrl+G` stay blocked until you answer.
+`Escape` never exits the TUI; it interrupts an active run, cancels completion, closes an open overlay, or, during approval, denies just that tool call. When a tool call asks for approval, the inline approval prompt temporarily replaces the composer and busy hints while preserving your draft.
+
+For long approval payloads, press `PgUp` or `PgDn` to page through the prompt and review the last arguments before deciding. Choose with arrow keys (`j`, `k`, or `Tab`) and confirm with `Enter` or `Space`, or press `y` to allow and `n`, `Escape`, or `Ctrl+C` to deny. `Ctrl+O` and `Ctrl+T` keep working during approval so you can inspect outputs first; `Ctrl+D`, pickers, `/help`, and `Ctrl+G` stay blocked until you answer.
 
 ### Keys and commands
 
@@ -171,13 +175,14 @@ To leave while a Task keeps running on the server, run `/exit` (or `/quit`), or 
 | `Alt+Enter` | Queue a follow-up message for after the active run. |
 | `Shift+Enter` | Insert a newline (also `Ctrl+J` or a trailing `\`). |
 | `Alt+Up` | Withdraw the latest queued message into the draft, or recall the previous prompt. |
-| `Escape` | Interrupt the active run, cancel completion, close an overlay, or deny approval. |
+| `Escape` | Interrupt the active run, cancel completion, close an overlay, or deny just the pending tool call during approval. |
+| `PgUp` / `PgDn` | During approval, page through a long payload to review the last arguments before deciding. |
 | `Ctrl+C` | Clear a non-empty draft, interrupt an active run, deny approval, close an overlay, or press twice while idle to leave. |
 | `Ctrl+D` | Exit and detach when the draft is empty (ignored during approval). |
 | `Ctrl+G` | Edit the current draft in `$VISUAL` or `$EDITOR` while the TUI suspends. |
 | `Ctrl+L` | Open the model picker. |
-| `Ctrl+O` | Expand or collapse tool outputs. |
-| `Ctrl+T` | Show or hide reasoning. |
+| `Ctrl+O` | Toggle between compact tool summaries (default) and expanded tool outputs. |
+| `Ctrl+T` | Show or hide reasoning (collapsed by default). |
 | `F1` | Toggle the keyboard shortcuts overlay. |
 | `/` / `@` | Complete slash commands, or insert local Workspace file paths (disabled on a remote `--server`). |
 
