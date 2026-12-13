@@ -6422,6 +6422,8 @@ Example: Optimize the current app's interface so complete beginners with no tech
       noOwner: "Unassigned",
       ownerSelf: "Yourself",
       parent: "Parent ticket",
+      /** An empty value in the ticket detail (notify, parent, history): one word, no brackets. */
+      noneValue: "None",
       noParent: "None",
       notify: "Notify",
       notifyHint: "Comma-separated principals, e.g. agent:ceo, user:alice",

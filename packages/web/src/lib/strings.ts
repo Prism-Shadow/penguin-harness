@@ -6656,6 +6656,8 @@ export const zh = {
       /** The create dialog's default owner: whoever is filing the ticket. */
       ownerSelf: "自己",
       parent: "父工单",
+      /** An empty value in the ticket detail (notify, parent, history): one word, no brackets. */
+      noneValue: "无",
       noParent: "无",
       notify: "通知人",
       notifyHint: "逗号分隔的主体，如 agent:ceo, user:alice",

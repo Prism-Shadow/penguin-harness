@@ -759,7 +759,7 @@ function TicketDialog({
                     {row(
                       S.company.tickets.notify,
                       detail.notify.length === 0 ? (
-                        <span className="text-muted-foreground">{S.common.none}</span>
+                        <span className="text-muted-foreground">{S.company.tickets.noneValue}</span>
                       ) : (
                         <span className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
                           {detail.notify.map((p) => (
@@ -857,7 +857,7 @@ function TicketDialog({
                   title={S.company.tickets.children}
                   summary={
                     counts === null || counts.childrenEmpty
-                      ? S.common.none
+                      ? S.company.tickets.noneValue
                       : `${counts.children}, ${S.company.tickets.rolledUpCost} ${formatOrgMoney(detail.rolledUpCost, currency)}`
                   }
                 >
@@ -911,12 +911,12 @@ function TicketDialog({
                   title={S.company.tickets.sessions}
                   summary={
                     counts === null || counts.sessionsEmpty
-                      ? S.common.none
+                      ? S.company.tickets.noneValue
                       : S.company.tickets.sessionsCount(counts.sessions)
                   }
                 >
                   {detail.sessionItems.length === 0 ? (
-                    <QuietLine>{S.common.none}</QuietLine>
+                    <QuietLine>{S.company.tickets.noneValue}</QuietLine>
                   ) : (
                     <ItemGroup>
                       {detail.sessionItems.map((s) => (
@@ -976,7 +976,7 @@ function TicketDialog({
                 {/* Every write the ticket file recorded, newest first. */}
                 <TicketFold
                   title={S.company.tickets.history}
-                  summary={history.length === 0 ? S.common.none : `${history.length}`}
+                  summary={history.length === 0 ? S.company.tickets.noneValue : `${history.length}`}
                 >
                   {history.length === 0 ? (
                     <QuietLine>{S.company.tickets.historyEmpty}</QuietLine>
