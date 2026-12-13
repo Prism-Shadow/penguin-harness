@@ -97,6 +97,7 @@ import {
   FieldLabel,
   Input,
   Spinner,
+  Toggle,
   Tooltip,
   TooltipContent,
   TooltipTrigger,
@@ -510,24 +511,21 @@ function ContextPanel({
           <ul className="mt-1.5 flex flex-col">
             {composition.parts.map((p) => (
               <li key={p.key}>
-                <button
-                  type="button"
-                  aria-pressed={pinned === p.key}
+                <Toggle
+                  size="sm"
+                  pressed={pinned === p.key}
+                  onPressedChange={() => togglePinned(p.key)}
                   onMouseEnter={() => setHovered(p.key)}
                   onMouseLeave={() => setHovered(null)}
                   onFocus={() => setHovered(p.key)}
                   onBlur={() => setHovered(null)}
-                  onClick={() => togglePinned(p.key)}
-                  className={cn(
-                    "flex w-full items-center gap-2 rounded-sm px-1.5 py-1 text-left transition-colors focus-visible:outline-2 focus-visible:outline-ring",
-                    lit === p.key && "bg-accent text-accent-foreground",
-                    pinned === p.key && "ring-1 ring-border",
-                  )}
+                  // Lit from the bar too: hovering a segment lights its row.
+                  className={cn("w-full justify-start gap-2", lit === p.key && "bg-muted")}
                 >
                   <span aria-hidden className={cn("size-2 shrink-0 rounded-xs", p.color)} />
-                  <span className="min-w-0 flex-1 truncate">{PART_LABELS[p.key]()}</span>
+                  <span className="min-w-0 flex-1 truncate text-start">{PART_LABELS[p.key]()}</span>
                   <ShareFigures tokens={p.tokens} percent={p.percent} />
-                </button>
+                </Toggle>
               </li>
             ))}
           </ul>
@@ -860,7 +858,11 @@ function ThresholdDialog({
   const valid = /^\d+$/.test(trimmed) && Number(trimmed) > 0;
   const tokens = valid ? Number(trimmed) : 0;
   const capped = valid ? thresholdCappedByWindow(tokens, contextWindow) : null;
+  // Checked on Save (the kit's Forms pattern); after the first press, as the number changes.
+  const [submitted, setSubmitted] = useState(false);
+  const invalid = submitted && !valid;
   const fieldId = useId();
+  const inputRef = useRef<HTMLInputElement>(null);
   return (
     <Dialog
       open
@@ -871,10 +873,14 @@ function ThresholdDialog({
     >
       <DialogContent className="sm:max-w-sm">
         <form
+          noValidate
           className="contents"
           onSubmit={(event) => {
             event.preventDefault();
-            if (valid && !busy) onConfirm(tokens);
+            if (busy) return;
+            setSubmitted(true);
+            if (!valid) return inputRef.current?.focus();
+            onConfirm(tokens);
           }}
         >
           <DialogHeader>
@@ -883,18 +889,20 @@ function ThresholdDialog({
               {S.chat.contextThresholdBody(agentName, humanizeTokens(current))}
             </DialogDescription>
           </DialogHeader>
-          <Field data-invalid={!valid || undefined}>
+          <Field data-invalid={invalid || undefined}>
             <FieldLabel htmlFor={fieldId}>{S.chat.contextThresholdField}</FieldLabel>
             <Input
+              ref={inputRef}
               id={fieldId}
               type="text"
               inputMode="numeric"
               autoFocus
-              aria-invalid={!valid || undefined}
+              required
+              aria-invalid={invalid || undefined}
               value={text}
               onChange={(e) => setText(e.target.value)}
             />
-            {!valid ? (
+            {invalid ? (
               <FieldError>{S.chat.contextThresholdInvalid}</FieldError>
             ) : capped !== null ? (
               <FieldDescription>
@@ -906,7 +914,7 @@ function ThresholdDialog({
             <Button type="button" variant="outline" disabled={busy} onClick={onClose}>
               {S.common.cancel}
             </Button>
-            <Button type="submit" disabled={!valid || busy}>
+            <Button type="submit" disabled={busy}>
               {busy && <Spinner />}
               {S.common.save}
             </Button>

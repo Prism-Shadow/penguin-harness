@@ -4947,7 +4947,7 @@ Example: Optimize the current app's interface so complete beginners with no tech
     contextThresholdBody: (agentName: string, old: string): string =>
       `Change ${agentName}'s compaction threshold from ${old} to the value below? It takes effect immediately, including the running conversation.`,
     contextThresholdField: "Compaction threshold (tokens)",
-    contextThresholdInvalid: "Must be a whole number above 0",
+    contextThresholdInvalid: "Enter a whole number above 0, such as 120000.",
     contextThresholdCapped: (n: string): string =>
       `Above the model window — the threshold in force will be ${n}`,
     contextThresholdSaved: (n: string): string =>
