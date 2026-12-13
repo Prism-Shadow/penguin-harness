@@ -213,6 +213,14 @@ export function SidebarSessionRow({
   const source = backgroundSourceMark(s);
   const approvals = s.pendingApprovalCount;
   const live = <LiveMark activity={activity} />;
+  // Any mark after the title: on a phone the time then gives up its room to the title.
+  const marked =
+    source !== null ||
+    pinned ||
+    Boolean(contributedMarks.relay) ||
+    Boolean(contributedMarks.scheduled) ||
+    background > 0 ||
+    approvals > 0;
   return (
     <>
       {EntryDialog && <EntryDialog session={s} onClose={() => setOpenEntry(null)} />}
@@ -257,7 +265,9 @@ export function SidebarSessionRow({
             ) : (
               live
             )}
-            <Truncated scrollReveal text={title} className="min-w-0 flex-1" />
+            {/* A floor for the title: the marks, the time and the phone's always-shown ⋯ would
+                otherwise squeeze it to a character or two. */}
+            <Truncated scrollReveal text={title} className="min-w-16 flex-1" />
             {agentHint !== undefined && live}
             {source !== null && (
               <RowMark label={source.sourceLabel}>
@@ -300,9 +310,15 @@ export function SidebarSessionRow({
               </Tooltip>
             )}
             {agentHint !== undefined && <span className="sr-only">{agentHint}</span>}
-            {/* The time stands at the row's end; on hover or focus the menu button takes its place. */}
+            {/* The time stands at the row's end; on hover or focus the menu button takes its place.
+                On a phone a marked row drops it, so the title keeps its room. */}
             {lastActive && (
-              <span className="shrink-0 text-xs text-muted-foreground tabular-nums transition-opacity md:group-focus-within/menu-item:opacity-0 md:group-hover/menu-item:opacity-0 md:group-has-aria-expanded/menu-item:opacity-0">
+              <span
+                className={cn(
+                  "shrink-0 text-xs text-muted-foreground tabular-nums transition-opacity md:group-focus-within/menu-item:opacity-0 md:group-hover/menu-item:opacity-0 md:group-has-aria-expanded/menu-item:opacity-0",
+                  marked && "max-md:hidden",
+                )}
+              >
                 {lastActive}
               </span>
             )}
