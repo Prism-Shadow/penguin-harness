@@ -1,32 +1,20 @@
 /**
- * Agents list page: entry point for creating,
- * deleting, and editing Agents. Laid out as GitHub-repo-list-style single-column compact rows:
- * one horizontal band of "info | 30-day activity sparkline | button group" per row.
- * Info column has three lines: title line (small avatar + bold name + agentId); single-line
- * truncated description; and a stats line — icon + number only (Session count / tool count) plus
- * relative time (today/yesterday/n days ago), with meaning folded into the hover title; the
- * tool / skill / hook / workbench / memory / vault-key / schedule counts deep-link to the settings
- * page's matching tab or Plugins sub-page (?tab=tools|skills|hooks|workbenches|memory|vault|
- * schedules) and appear in the settings tabs' order. A workbench counts whether or not it is
- * switched on, as a Skill or a hook package counts whatever its switch says: the count is what
- * its sub-page lists.
- * A click anywhere on a card's body goes to the Agent's settings page (lib/card-open.ts), and every
- * control inside it acts on its own; the Agent's name is the link to that page, the keyboard's way in.
- * Buttons sit to the right of the sparkline: "New Chat" (draft state, same as sidebar group
- * header) and "Settings" (goes to settings page) show text labels; "Usage" (deep links via
- * ?agentId= to the usage center), "Export" (agent-export-dialog.tsx) and "Delete" (with
- * confirmation; built-in Agents show a
- * non-interactive light gray placeholder with an undeletable tooltip) are square icon buttons
- * (tooltip shows the full name); "Create Agent" (create-agent-dialog.tsx) fills in name +
- * description and picks what the new Agent starts with — plugins from the library (each one's
- * skills, hook package and MCP servers), and Skills from a project directory's .agents/skills or
- * .claude/skills. A plain new Agent otherwise starts with none. A picked plugin with a stdio MCP
- * server asks before the Agent is created, showing the command it runs on this server.
+ * Agents list page: entry point for creating, deleting and editing Agents. An Item list: each row
+ * is the avatar, the name (the link to the Agent's settings) with its tags, the description, and
+ * one meta line of labelled facts (id, sessions, last modified). Its actions are New chat and one
+ * menu: Settings, what the Agent holds as labelled counts (each opening the settings tab or
+ * Plugins sub-page that lists it: tools, plugins, Skills, hooks, workbenches, memory, vault keys,
+ * schedules), Usage (?agentId= on the usage center), Export (agent-export-dialog.tsx) and Delete
+ * (with confirmation; off with its reason for a built-in Agent or an employee). A click anywhere
+ * on a row's body goes to the Agent's settings page (lib/card-open.ts), and every control inside
+ * it acts on its own. "Create Agent" (create-agent-dialog.tsx) fills in name + description and
+ * picks what the new Agent starts with.
  *
  * A machine's Agents are that machine's own (lib/agent-location.ts), and they sit in the same
  * list as this server's, the way the sidebar mixes machine Workspaces with local ones: one order
- * for all (lib/machine-agent-lists.ts `mixAgents`), each machine card named `[SSH: alias]` after
- * the Agent's name as a machine's Workspace group is. Every control on such a card acts on that
+ * for all (lib/machine-agent-lists.ts `mixAgents`), each machine row named `[SSH: alias]` after
+ * the Agent's name as a machine's Workspace group is; a machine's copy of an Agent already listed
+ * (the same id) sits under it as a compact row named by its machine. Every control on such a card acts on that
  * machine — its settings page there, a new chat in its temporary workspace, its delete. A machine
  * out of reach keeps what it was last seen holding on the list, greyed, every control off, with
  * the reason beside the tag and on each control. A connected machine's cards show what it last
@@ -56,6 +44,7 @@ import {
   Button,
   DropdownMenu,
   DropdownMenuContent,
+  DropdownMenuGroup,
   DropdownMenuItem,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
@@ -100,13 +89,11 @@ import {
   BrainIcon,
   Building2Icon,
   ChartColumnIcon,
-  ClockIcon,
   DownloadIcon,
   EllipsisIcon,
   FishingHookIcon,
   KeyRoundIcon,
   LayoutGridIcon,
-  MessagesSquareIcon,
   PlugIcon,
   PlusIcon,
   PuzzleIcon,
@@ -195,44 +182,6 @@ export function AgentApiMark({ enabled }: { enabled: boolean }) {
 }
 
 /**
- * The 30 days of a card's activity, GitHub Pulse style: the daily active Session counts against
- * zero, a line over a faint fill in the success ink (an Agent in use is a healthy one).
- */
-function ActivityLine({ values, label }: { values: readonly number[]; label: string }) {
-  const width = 100;
-  const height = 30;
-  const top = Math.max(1, ...values);
-  const step = values.length > 1 ? width / (values.length - 1) : width;
-  const points = (values.length > 0 ? values : [0, 0]).map(
-    (v, i) => [i * step, height - 1 - (v / top) * (height - 2)] as const,
-  );
-  const line = points.map(([x, y]) => `${x.toFixed(1)},${y.toFixed(1)}`).join(" ");
-  const area = `0,${height} ${line} ${width},${height}`;
-  return (
-    <svg
-      role="img"
-      aria-label={label}
-      viewBox={`0 0 ${width} ${height}`}
-      width={width}
-      height={height}
-      preserveAspectRatio="none"
-      className="hidden shrink-0 overflow-visible text-success md:block"
-    >
-      <polygon points={area} className="fill-current opacity-10" />
-      <polyline
-        points={line}
-        fill="none"
-        stroke="currentColor"
-        strokeWidth={1.5}
-        strokeLinejoin="round"
-        strokeLinecap="round"
-        vectorEffect="non-scaling-stroke"
-      />
-    </svg>
-  );
-}
-
-/**
  * An Agent's card: a click anywhere on its body goes to the Agent's settings page, while each
  * control inside it (the name's link, New chat, Settings, the stat links, Usage, Delete, the
  * update pill) acts on its own. The card itself is no control; the keyboard's way in is the name
@@ -241,16 +190,20 @@ function ActivityLine({ values, label }: { values: readonly number[]; label: str
 export function AgentCard({
   onOpen,
   dimmed = false,
+  size = "default",
   children,
 }: {
   /** Enters the Agent's settings page; null for one that cannot be reached right now. */
   onOpen: (() => void) | null;
   /** Greyed: a machine's Agent as last seen, while that machine cannot be asked or has not answered yet. */
   dimmed?: boolean;
+  /** `xs`: a machine's copy of an Agent, nested under it. */
+  size?: "default" | "xs";
   children: ReactNode;
 }) {
   return (
     <Item
+      size={size}
       data-agent-card=""
       data-dimmed={dimmed || undefined}
       className={cn(
@@ -274,10 +227,13 @@ export function AgentNameLink({
   agentId,
   name,
   machineId = null,
+  label,
   onFollow,
 }: {
   agentId: string;
   name: string;
+  /** What the link shows instead of the name (a machine's copy shows its machine); the name stays its accessible name. */
+  label?: string;
   /** The machine the Agent lives on; null for this server. */
   machineId?: string | null;
   /** What following the link also does (make it the current Agent); null for plain text. */
@@ -285,18 +241,19 @@ export function AgentNameLink({
 }) {
   if (onFollow === null)
     return (
-      <span data-agent-name="" className="min-w-0 truncate">
-        {name}
+      <span data-agent-name={name} className="min-w-0 truncate">
+        {label === undefined ? name : <span>{label}</span>}
       </span>
     );
   return (
     <Link
       to={agentSettingsPath(agentId, machineId)}
       onClick={onFollow}
-      data-agent-name=""
+      data-agent-name={name}
+      {...(label === undefined ? {} : { "aria-label": `${name} ${label}` })}
       className="min-w-0 truncate rounded-sm outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring"
     >
-      {name}
+      {label === undefined ? name : <span>{label}</span>}
     </Link>
   );
 }
@@ -596,13 +553,15 @@ export function AgentsPage() {
   };
 
   /**
-   * One Agent's card: the same band for every Agent. `on` is the machine's list for a machine's
-   * Agent — every control then acts on that machine, and while the machine cannot be reached the
-   * card is greyed and inert, its controls disabled with the reason — and null for this server's.
+   * One Agent's row. `on` is the machine's list for a machine's Agent — every control then acts
+   * on that machine, and while the machine cannot be reached the row is greyed and inert, its
+   * controls disabled with the reason — and null for this server's. `nested` draws a machine's
+   * copy of an Agent already listed above it: a compact row under that Agent, named by its
+   * machine, with the same actions.
    */
-  const renderCard = ({ agent: a, on }: PlacedAgent) => {
+  const renderCard = ({ agent: a, on }: PlacedAgent, nested = false) => {
     const builtin = isBuiltinAgent(a);
-    // The system Agent holds no conversation and no data of its own to export: its card keeps
+    // The system Agent holds no conversation and no data of its own to export: its row keeps
     // only its settings, and its words come from the dictionary.
     const system = isSystemAgent(a);
     const pluginCount =
@@ -611,7 +570,7 @@ export function AgentsPage() {
     /** Whether the server holding the Agent can be acted on right now (this one always can). */
     const reachable = on === null || on.live;
     /**
-     * Why a control is off on a machine's card that is not live: the machine's reason, or — it is
+     * Why a control is off on a machine's row that is not live: the machine's reason, or — it is
      * connected and its first answer in this page load is awaited — that it is being read.
      */
     const offReason =
@@ -619,79 +578,215 @@ export function AgentsPage() {
     /** The lifted plug: the machine is out of reach or failed to answer — not while it is read. */
     const outOfReach = on !== null && !on.live && on.reason !== null;
     // An organization's employee: its delete waits for it to leave (the server refuses
-    // with 409 agent_employed), and the card says where it works.
+    // with 409 agent_employed), and the row says where it works.
     const employments = employmentsOf(a);
     const employedTitle =
       employments.length === 0 ? null : S.agent.employedUndeletable(employments);
     /**
      * Why the controls are off, read out after their names. A description attribute rather than
-     * a sentence on the page: the card's text does not change when the machine answers.
+     * a sentence on the page: the row's text does not change when the machine answers.
      */
     const offProps = offReason !== null ? { "aria-description": offReason } : {};
-    const stats: ReadonlyArray<
+    /**
+     * What the Agent holds, each count a way into the settings tab (or Plugins sub-page) that
+     * lists it, in the tabs' order. They live in the row's menu, labelled: the row itself keeps
+     * the few facts a person scans for.
+     */
+    const contents: ReadonlyArray<
       readonly [
         "tools" | "plugins" | "skills" | "hooks" | "workbenches" | "memory" | "vault" | "schedules",
         LucideIcon,
-        number | string,
         string,
       ]
-    > = [
-      ["tools", WrenchIcon, a.toolCount, S.agent.toolCount(a.toolCount)],
-      [
-        "plugins",
-        PuzzleIcon,
-        pluginCount ?? "—",
-        pluginCount === undefined ? S.agent.pluginCountUnknown : S.plugins.pluginCount(pluginCount),
-      ],
-      ["skills", BookOpenIcon, a.skillCount, S.skills.skillCount(a.skillCount)],
-      ["hooks", FishingHookIcon, a.hookCount, S.hooks.hookCount(a.hookCount)],
-      [
-        "workbenches",
-        AnvilIcon,
-        a.workbenchCount ?? 0,
-        S.workbenches.count(a.workbenchCount ?? 0),
-      ],
-      ["memory", BrainIcon, a.memoryCount, S.agent.memoryCount(a.memoryCount)],
-      ["vault", KeyRoundIcon, a.vaultKeyCount, S.agent.vaultKeyCount(a.vaultKeyCount)],
-      ["schedules", AlarmClockIcon, a.scheduleCount, S.agent.scheduleCount(a.scheduleCount)],
-    ];
-    /** One count: a link to the settings tab that lists what it counts, or plain while off. */
-    const stat = (
-      key: string,
-      Icon: LucideIcon,
-      count: number | string,
-      label: string,
-      to: string,
-      onFollow: () => void,
-    ) => {
-      const body = (
-        <>
-          <Icon aria-hidden className="size-3.5" />
-          <span aria-hidden>{count}</span>
-          <span className="sr-only">{label}</span>
-        </>
-      );
-      return (
-        <Tip key={key} label={label}>
-          {reachable ? (
-            <Link
-              to={to}
-              aria-label={label}
-              onClick={onFollow}
-              className="inline-flex items-center gap-1 rounded-sm tabular-nums outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
-            >
-              {body}
-            </Link>
-          ) : (
-            <span className="inline-flex items-center gap-1 tabular-nums">{body}</span>
-          )}
-        </Tip>
-      );
-    };
+    > = system
+      ? [
+          [
+            "plugins",
+            PuzzleIcon,
+            pluginCount === undefined ? S.agent.pluginCountUnknown : S.plugins.pluginCount(pluginCount),
+          ],
+          ["skills", BookOpenIcon, S.skills.skillCount(a.skillCount)],
+          ["workbenches", LayoutGridIcon, S.agent.systemAppCount(systemAppCount)],
+        ]
+      : [
+          ["tools", WrenchIcon, S.agent.toolCount(a.toolCount)],
+          [
+            "plugins",
+            PuzzleIcon,
+            pluginCount === undefined ? S.agent.pluginCountUnknown : S.plugins.pluginCount(pluginCount),
+          ],
+          ["skills", BookOpenIcon, S.skills.skillCount(a.skillCount)],
+          ["hooks", FishingHookIcon, S.hooks.hookCount(a.hookCount)],
+          ["workbenches", AnvilIcon, S.workbenches.count(a.workbenchCount ?? 0)],
+          ["memory", BrainIcon, S.agent.memoryCount(a.memoryCount)],
+          ["vault", KeyRoundIcon, S.agent.vaultKeyCount(a.vaultKeyCount)],
+          ["schedules", AlarmClockIcon, S.agent.scheduleCount(a.scheduleCount)],
+        ];
     const follow = () => {
       if (machineId === null) setCurrentAgentId(a.agentId);
     };
     const deletable = !builtin && reachable && employedTitle === null;
+    const machineTag = on === null ? null : S.chat.machineTag(on.machine.label);
+    /** The lifted plug of a machine out of reach, its reason in the hint and its name. */
+    const plug =
+      outOfReach && offReason !== null ? (
+        <Tip label={offReason}>
+          <span role="img" aria-label={offReason} className="inline-flex text-warning">
+            <UnplugIcon aria-hidden className="size-3.5" />
+          </span>
+        </Tip>
+      ) : null;
+    const updated = `${S.agent.updatedAt} ${a.updatedAt ? formatRelativeDays(a.updatedAt, locale) : "—"}`;
+
+    const actions = (compact: boolean) => (
+      <ItemActions>
+        {!system && (
+          <Tip
+            label={offReason ?? (compact ? S.chat.newSessionMenu : null)}
+            wrap={offReason !== null}
+          >
+            {compact ? (
+              // A machine's copy: the icon alone, its name for assistive technology.
+              <Button
+                variant="ghost"
+                size="icon-sm"
+                disabled={!reachable}
+                {...offProps}
+                onClick={() => newChat(a.agentId, machineId)}
+              >
+                <PlusIcon aria-hidden />
+                <span className="sr-only">{S.chat.newSessionMenu}</span>
+              </Button>
+            ) : (
+              <Button
+                variant="outline"
+                size="sm"
+                disabled={!reachable}
+                {...offProps}
+                onClick={() => newChat(a.agentId, machineId)}
+              >
+                <PlusIcon aria-hidden />
+                {S.chat.newSessionMenu}
+              </Button>
+            )}
+          </Tip>
+        )}
+        {/* The Agent's other actions in one menu: its settings and what it holds, usage,
+            export and delete. */}
+        <DropdownMenu>
+          <Tip label={offReason ?? S.agent.actionsFor(agentDisplayName(a))} wrap={!reachable}>
+            <DropdownMenuTrigger
+              disabled={!reachable}
+              render={
+                <Button
+                  variant="ghost"
+                  size="icon-sm"
+                  aria-label={S.agent.actionsFor(agentDisplayName(a))}
+                  {...offProps}
+                />
+              }
+            >
+              <EllipsisIcon aria-hidden />
+            </DropdownMenuTrigger>
+          </Tip>
+          <DropdownMenuContent align="end" className="min-w-48">
+            <DropdownMenuItem onClick={() => openSettings(a.agentId, machineId)}>
+              <SettingsIcon aria-hidden />
+              {S.common.settings}
+            </DropdownMenuItem>
+            <DropdownMenuGroup>
+              {contents.map(([tab, Icon, label]) => (
+                <DropdownMenuItem
+                  key={tab}
+                  onClick={() => openSettingsTab(a.agentId, tab, machineId)}
+                >
+                  <Icon aria-hidden />
+                  {label}
+                </DropdownMenuItem>
+              ))}
+            </DropdownMenuGroup>
+            {!system && <DropdownMenuSeparator />}
+            {!system && (
+              <DropdownMenuItem
+                disabled={machineId !== null}
+                onClick={() => navigate(`/usage?agentId=${encodeURIComponent(a.agentId)}`)}
+              >
+                <ChartColumnIcon aria-hidden />
+                <span className="flex flex-col">
+                  {S.nav.usage}
+                  {machineId !== null && (
+                    <span className="text-xs text-muted-foreground">
+                      {S.agent.usageThisServerOnly}
+                    </span>
+                  )}
+                </span>
+              </DropdownMenuItem>
+            )}
+            {!system && (
+              <DropdownMenuItem onClick={() => setExporting({ agent: a, on })}>
+                <DownloadIcon aria-hidden />
+                {S.agent.exportAgent}
+              </DropdownMenuItem>
+            )}
+            <DropdownMenuSeparator />
+            <DropdownMenuItem
+              variant="destructive"
+              disabled={!deletable}
+              onClick={() =>
+                setDeleting({
+                  agentId: a.agentId,
+                  name: agentDisplayName(a),
+                  machine:
+                    on === null ? null : { machineId: on.machine.machineId, label: on.machine.label },
+                })
+              }
+            >
+              <Trash2Icon aria-hidden />
+              <span className="flex flex-col">
+                {S.agent.deleteAgent}
+                {/* Why it is off: a built-in Agent, or an employee who must leave first. */}
+                {(builtin || employedTitle !== null) && (
+                  <span className="text-xs text-muted-foreground">
+                    {builtin ? S.agent.builtinUndeletable : employedTitle}
+                  </span>
+                )}
+              </span>
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
+      </ItemActions>
+    );
+
+    if (nested && on !== null) {
+      // A machine's copy of the Agent above: one line named by its machine, the name kept for
+      // the link's accessible name and for anything that reads the row.
+      return (
+        <AgentCard
+          key={agentKey(machineId, a.agentId)}
+          onOpen={reachable ? () => openSettings(a.agentId, machineId) : null}
+          dimmed={!reachable}
+          size="xs"
+        >
+          <ItemContent className="min-w-0 flex-row flex-wrap items-center gap-x-3 gap-y-0.5 ps-12">
+            <ItemTitle className="gap-2 font-normal">
+              <AgentNameLink
+                agentId={a.agentId}
+                name={agentDisplayName(a)}
+                machineId={machineId}
+                label={machineTag ?? undefined}
+                onFollow={reachable ? () => {} : null}
+              />
+              {plug}
+            </ItemTitle>
+            <MetaLine className="text-xs">
+              <MetaLineItem>{S.agent.sessionCount(a.sessionCount)}</MetaLineItem>
+            </MetaLine>
+          </ItemContent>
+          {actions(true)}
+        </AgentCard>
+      );
+    }
+
     return (
       <AgentCard
         key={agentKey(machineId, a.agentId)}
@@ -713,13 +808,21 @@ export function AgentsPage() {
               machineId={machineId}
               onFollow={!reachable ? null : machineId === null ? follow : () => {}}
             />
+            {/* The machine the Agent lives on, as a machine's Workspace group writes it. */}
+            {on !== null && (
+              <Tip label={S.agent.onMachineHint(on.machine.label)}>
+                <span className="text-sm font-normal text-muted-foreground">{machineTag}</span>
+              </Tip>
+            )}
+            {plug}
+            <AgentApiMark enabled={a.apiEnabled} />
             {system ? (
               <Tip label={S.agent.systemTagHint}>
                 <Badge variant="secondary">{S.agent.systemTag}</Badge>
               </Tip>
             ) : null}
             {/* Behind the defaults: the state in words, opening the overview where the update
-                action lives. Not on a card that cannot open it. */}
+                action lives. Not on a row that cannot open it. */}
             {a.kernelOutdated && reachable && !system && (
               <Badge
                 variant="info"
@@ -729,36 +832,7 @@ export function AgentsPage() {
               </Badge>
             )}
           </ItemTitle>
-          <MetaLine className="font-mono text-xs">
-            <MetaLineItem>{a.agentId}</MetaLineItem>
-            {!system && <MetaLineItem>v{a.version}</MetaLineItem>}
-            {/* The machine the Agent lives on, as a machine's Workspace group writes it. A
-                machine out of reach adds the lifted plug, its reason in the hint and its name. */}
-            {on !== null && (
-              <MetaLineItem>
-                <Tip label={S.agent.onMachineHint(on.machine.label)}>
-                  <span>{S.chat.machineTag(on.machine.label)}</span>
-                </Tip>
-              </MetaLineItem>
-            )}
-            {(a.apiEnabled || (outOfReach && offReason !== null)) && (
-              <MetaLineItem className="gap-1.5">
-                <AgentApiMark enabled={a.apiEnabled} />
-                {outOfReach && offReason !== null && (
-                  <Tip label={offReason}>
-                    <span
-                      role="img"
-                      aria-label={offReason}
-                      className="inline-flex text-warning"
-                    >
-                      <UnplugIcon aria-hidden className="size-3.5" />
-                    </span>
-                  </Tip>
-                )}
-              </MetaLineItem>
-            )}
-          </MetaLine>
-          <ItemDescription className="line-clamp-1 min-h-5">
+          <ItemDescription className="line-clamp-1">
             {system ? S.agent.systemDescription : (a.description ?? "")}
           </ItemDescription>
           {/* An employee's organizations, one line each: `<organization> · <title>`. */}
@@ -771,160 +845,59 @@ export function AgentsPage() {
               <span className="min-w-0 truncate">{S.agent.employmentLine(e.orgName, e.title)}</span>
             </p>
           ))}
-          <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
+          {/* The facts a person scans the list for, each in words. A MetaLine never wraps, so
+              the last-modified fact is a line of its own that drops below on a phone. */}
+          <div className="flex min-w-0 flex-wrap gap-x-3 gap-y-0.5">
+            <MetaLine className="text-xs">
+              <MetaLineItem className="font-mono">{a.agentId}</MetaLineItem>
+              {!system && <MetaLineItem>{S.agent.sessionCount(a.sessionCount)}</MetaLineItem>}
+            </MetaLine>
             {!system && (
-              <Tip label={S.agent.sessionCount(a.sessionCount)}>
-                <span className="inline-flex items-center gap-1 tabular-nums">
-                  <MessagesSquareIcon aria-hidden className="size-3.5" />
-                  <span aria-hidden>{a.sessionCount}</span>
-                  <span className="sr-only">{S.agent.sessionCount(a.sessionCount)}</span>
-                </span>
-              </Tip>
-            )}
-            {stats
-              .filter(([tab]) => !system || tab === "skills" || tab === "plugins")
-              .map(([tab, Icon, count, label]) =>
-                stat(tab, Icon, count, label, agentSettingsPath(a.agentId, machineId, tab), follow),
-              )}
-            {system
-              ? stat(
-                  "apps",
-                  LayoutGridIcon,
-                  systemAppCount,
-                  S.agent.systemAppCount(systemAppCount),
-                  agentSettingsPath(a.agentId, machineId, "workbenches"),
-                  follow,
-                )
-              : (
-                  <Tip
-                    label={`${S.agent.updatedAt} ${a.updatedAt ? formatDateTime(a.updatedAt) : "—"}`}
-                  >
-                    <span className="inline-flex items-center gap-1">
-                      <ClockIcon aria-hidden className="size-3.5" />
-                      {a.updatedAt ? formatRelativeDays(a.updatedAt, locale) : "—"}
-                    </span>
+              <MetaLine className="text-xs">
+                <MetaLineItem>
+                  <Tip label={a.updatedAt ? formatDateTime(a.updatedAt) : "—"}>
+                    <span>{updated}</span>
                   </Tip>
-                )}
+                </MetaLineItem>
+              </MetaLine>
+            )}
           </div>
         </ItemContent>
-
-        {/* Session activity over the last days; none on the system Agent, which never holds a
-            conversation. Left out on a phone, giving the room to the text and the actions. */}
-        {!system && (
-          <ActivityLine
-            values={a.sessionActivity}
-            label={S.agent.activity(a.sessionActivity.length || 30)}
-          />
-        )}
-
-        <ItemActions className="max-sm:w-full max-sm:justify-end">
-          {!system && (
-            <Tip label={offReason} wrap={offReason !== null}>
-              <Button
-                variant="outline"
-                size="sm"
-                disabled={!reachable}
-                {...offProps}
-                onClick={() => newChat(a.agentId, machineId)}
-              >
-                <PlusIcon aria-hidden />
-                {S.chat.newSessionMenu}
-              </Button>
-            </Tip>
-          )}
-          {/* The Agent's other actions in one menu: its settings, usage, export and delete. */}
-          <DropdownMenu>
-            <Tip label={offReason ?? S.agent.actionsFor(agentDisplayName(a))} wrap={!reachable}>
-              <DropdownMenuTrigger
-                disabled={!reachable}
-                render={
-                  <Button
-                    variant="ghost"
-                    size="icon-sm"
-                    aria-label={S.agent.actionsFor(agentDisplayName(a))}
-                    {...offProps}
-                  />
-                }
-              >
-                <EllipsisIcon aria-hidden />
-              </DropdownMenuTrigger>
-            </Tip>
-            <DropdownMenuContent align="end" className="min-w-48">
-              <DropdownMenuItem onClick={() => openSettings(a.agentId, machineId)}>
-                <SettingsIcon aria-hidden />
-                {S.common.settings}
-              </DropdownMenuItem>
-              {!system && (
-                <DropdownMenuItem
-                  disabled={machineId !== null}
-                  onClick={() => navigate(`/usage?agentId=${encodeURIComponent(a.agentId)}`)}
-                >
-                  <ChartColumnIcon aria-hidden />
-                  <span className="flex flex-col">
-                    {S.nav.usage}
-                    {machineId !== null && (
-                      <span className="text-xs text-muted-foreground">
-                        {S.agent.usageThisServerOnly}
-                      </span>
-                    )}
-                  </span>
-                </DropdownMenuItem>
-              )}
-              {!system && (
-                <DropdownMenuItem onClick={() => setExporting({ agent: a, on })}>
-                  <DownloadIcon aria-hidden />
-                  {S.agent.exportAgent}
-                </DropdownMenuItem>
-              )}
-              {(
-                <>
-                  <DropdownMenuSeparator />
-                  <DropdownMenuItem
-                    variant="destructive"
-                    disabled={!deletable}
-                    onClick={() =>
-                      setDeleting({
-                        agentId: a.agentId,
-                        name: agentDisplayName(a),
-                        machine:
-                          on === null
-                            ? null
-                            : { machineId: on.machine.machineId, label: on.machine.label },
-                      })
-                    }
-                  >
-                    <Trash2Icon aria-hidden />
-                    <span className="flex flex-col">
-                      {S.agent.deleteAgent}
-                      {/* Why it is off: a built-in Agent, or an employee who must leave first. */}
-                      {(builtin || employedTitle !== null) && (
-                        <span className="text-xs text-muted-foreground">
-                          {builtin ? S.agent.builtinUndeletable : employedTitle}
-                        </span>
-                      )}
-                    </span>
-                  </DropdownMenuItem>
-                </>
-              )}
-            </DropdownMenuContent>
-          </DropdownMenu>
-        </ItemActions>
+        {actions(false)}
       </AgentCard>
     );
   };
 
-  /** Agents as one list: rows parted by a rule, in a frame unless a section already draws one. */
-  const list = (rows: readonly PlacedAgent[], framed = true) =>
-    rows.length === 0 ? null : (
+  /**
+   * Agents as one list: rows parted by a rule, in a frame unless a section already draws one. A
+   * machine's copy of an Agent the list already holds (the same id, the built-in Agent on every
+   * machine) sits under that Agent as a compact row rather than as a second full one.
+   */
+  const list = (rows: readonly PlacedAgent[], framed = true) => {
+    if (rows.length === 0) return null;
+    const groups: { head: PlacedAgent; copies: PlacedAgent[] }[] = [];
+    const byId = new Map<string, { head: PlacedAgent; copies: PlacedAgent[] }>();
+    for (const row of rows) {
+      const group = byId.get(row.agent.agentId);
+      if (group !== undefined && row.on !== null) group.copies.push(row);
+      else {
+        const fresh = { head: row, copies: [] as PlacedAgent[] };
+        groups.push(fresh);
+        if (!byId.has(row.agent.agentId)) byId.set(row.agent.agentId, fresh);
+      }
+    }
+    return (
       <ItemGroup className={cn(framed && "rounded-xl border", "overflow-hidden")}>
-        {rows.map((row, i) => (
-          <Fragment key={agentKey(row.on?.machine.machineId ?? null, row.agent.agentId)}>
+        {groups.map(({ head, copies }, i) => (
+          <Fragment key={agentKey(head.on?.machine.machineId ?? null, head.agent.agentId)}>
             {i > 0 && <ItemSeparator />}
-            {renderCard(row)}
+            {renderCard(head)}
+            {copies.map((copy) => renderCard(copy, true))}
           </Fragment>
         ))}
       </ItemGroup>
     );
+  };
 
   /**
    * Until the Project has an agent of its own, the list ends in the AI path's call to action: the
