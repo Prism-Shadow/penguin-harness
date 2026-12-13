@@ -4420,6 +4420,9 @@ Example: Build a PenguinHarness support app, similar to a ticket system, that an
       optimizeApp: {
         label: "Optimize App",
         desc: "Pick an existing workbench app to improve its design, usability or features",
+      /** Under an empty field, after Save. */
+      titleRequired: "Enter a name; it is what the shortcut's button says.",
+      promptRequired: "Enter the prompt that clicking the shortcut puts in the composer.",
         promptFor: (appTitle: string, agentId: string, workbenchId: string): string =>
           `Optimize <enter your requirements> of the current app "${appTitle}" (workbench \`${workbenchId}\` on Agent \`${agentId}\`). If there is no benchmark, read the existing workbench code and start the optimization directly, then reload and verify the result.
 

@@ -4607,6 +4607,9 @@ export const zh = {
       optimizeApp: {
         label: "优化已有应用",
         desc: "选择一个已有的工作台应用，改进它的界面设计、交互体验或功能",
+      /** Under an empty field, after Save. */
+      titleRequired: "请填写名称，它会显示在快捷指令的按钮上。",
+      promptRequired: "请填写点击后要填入输入框的提示词。",
         promptFor: (appTitle: string, agentId: string, workbenchId: string): string =>
           `优化当前应用「${appTitle}」（Agent \`${agentId}\` 下的工作台 \`${workbenchId}\`）的<输入你的需求>。如果没有对应的 benchmark，可以直接阅读现有工作台代码开始优化过程，完成后重新加载并验证效果。
 
