@@ -20,7 +20,7 @@ import {
   type RefObject,
 } from "react";
 
-// p4: kit gap — A2UI's actions reach the reply's A2UI blocks through the UI package's prose
+// p4: KG-2 — A2UI's actions reach the reply's A2UI blocks through the UI package's prose
 // pipeline, which the reply still renders with (see message-item.tsx).
 import { A2uiActionsProvider } from "@prismshadow/penguin-ui/a2ui";
 import {

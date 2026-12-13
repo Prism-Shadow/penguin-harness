@@ -41,7 +41,7 @@ import {
   DropdownMenuTrigger,
   SidebarMenuAction,
 } from "@prismshadow/penguin-kit";
-// p4: legacy — the two exports at the end of this file keep the company desk rows
+// p4: KG-7 — the two exports at the end of this file keep the company desk rows
 // (library/organization, slice 4) on the UI package until they move to the kit parts above them.
 import {
   ICONS,

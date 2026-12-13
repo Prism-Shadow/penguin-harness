@@ -25,7 +25,7 @@ import {
   MessageFooter,
 } from "@prismshadow/penguin-kit";
 import { UserIcon } from "lucide-react";
-// p4: kit gap — the reply's body keeps the UI package's prose pipeline (A2UI blocks, workspace
+// p4: KG-2 — the reply's body keeps the UI package's prose pipeline (A2UI blocks, workspace
 // file links, the block trailers, the app's math and table rules, the theme's reveal), which the
 // kit's Markdown does not carry yet.
 import { AssistantText } from "@prismshadow/penguin-ui";

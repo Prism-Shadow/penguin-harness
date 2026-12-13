@@ -31,7 +31,7 @@ import {
   useCopyToClipboard,
 } from "@prismshadow/penguin-kit";
 import { CheckIcon, FileIcon, FolderIcon } from "lucide-react";
-// p4: the conversation bodies an organization's desk draws are still the UI package's Md (the
+// p4: KG-2 — the conversation bodies an organization's desk draws are still the UI package's Md (the
 // chat's slice moves them); its extension provider is what reaches them until then.
 import { MdExtensionsProvider } from "@prismshadow/penguin-ui";
 import type { MdExtensions } from "@prismshadow/penguin-ui";

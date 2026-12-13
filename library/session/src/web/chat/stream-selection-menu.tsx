@@ -413,7 +413,7 @@ export function useStreamSelectionMenu(
     if (selection !== null) restoreSelection(selection.range);
   };
 
-  // p4: kit gap — the kit's DropdownMenuContent takes no virtual anchor, so the menu hangs from
+  // p4: KG-1 — the kit's DropdownMenuContent takes no virtual anchor, so the menu hangs from
   // an empty trigger laid at the anchor's box. Escape hands focus back to what held it in the
   // stream when the menu opened.
   const panel = (

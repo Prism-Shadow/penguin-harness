@@ -73,7 +73,7 @@ import {
   toast,
 } from "@prismshadow/penguin-kit";
 import { ChevronDownIcon, TerminalIcon } from "lucide-react";
-// p4: ICONS stays for the puzzle path SkillPickList (library/agent, slice 5) takes as a row's
+// p4: KG-6 — ICONS stays for the puzzle path SkillPickList (library/agent, slice 5) takes as a row's
 // fallback glyph: its API is a path string until that list moves to the kit.
 import {
   ICONS,

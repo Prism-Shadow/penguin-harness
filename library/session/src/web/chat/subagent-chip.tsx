@@ -33,7 +33,7 @@ import type { StreamRenderContext } from "./message-stream";
 
 /**
  * An agent's face: its picture when it has one, else its initial on the muted ground.
- * p4: kit gap — the kit has no generated agent avatar (the UI package drew one from the id), so
+ * p4: KG-3 — the kit has no generated agent avatar (the UI package drew one from the id), so
  * an agent without a picture shows its initial meanwhile.
  */
 export function AgentFace({

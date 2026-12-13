@@ -4,7 +4,7 @@ import { panelLabel } from "@prismshadow/penguin-library-session/web";
 import type { DockPanelBodyProps, PanelId } from "@prismshadow/penguin-library-session/web";
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@prismshadow/penguin-kit";
 import { FolderIcon } from "lucide-react";
-// p4: kept for the one `glyph` line below — the dock's path-data contract (slice 3) until it
+// p4: KG-5 — kept for the one `glyph` line below — the dock's path-data contract (slice 3) until it
 // draws `icon`.
 import { ICONS } from "@prismshadow/penguin-ui";
 
