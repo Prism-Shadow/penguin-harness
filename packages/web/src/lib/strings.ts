@@ -326,6 +326,7 @@ export const zh = {
       /** A new conversation in this machine's temporary workspace. */
       use: "使用",
       settings: "设置",
+      copyRoot: "复制数据目录",
       /** Hands the machine this Project's config now, from the row's More actions. */
       syncConfig: "同步配置",
       delete: "删除",

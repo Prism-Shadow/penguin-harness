@@ -273,6 +273,7 @@ export const en: Strings = {
       ssh: "ssh",
       use: "Use",
       settings: "Settings",
+      copyRoot: "Copy data directory",
       syncConfig: "Sync config",
       delete: "Delete",
       more: "More actions",
