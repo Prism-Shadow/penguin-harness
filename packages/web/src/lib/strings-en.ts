@@ -6642,7 +6642,7 @@ Example: Optimize the current app's interface so complete beginners with no tech
       empty: "No messages yet",
       emptyHint:
         "Only an @ reaches an employee: @employee delivers to its desk session, @all to every member of the channel; a message without one is just a note.",
-      placeholder: "Type a message — Enter sends, Shift+Enter breaks the line, @ mentions a member",
+      placeholder: (channel: string): string => `Message #${channel}`,
       send: "Send",
       you: "You",
       mentionAll: "Everyone",

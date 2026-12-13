@@ -6883,7 +6883,7 @@ export const zh = {
       empty: "还没有消息",
       emptyHint:
         "只有 @ 才会打扰员工：@某位员工 送进它的工位会话，@all 送给频道里所有成员；不带 @ 的消息只是留言。",
-      placeholder: "输入消息，Enter 发送，Shift+Enter 换行，@ 提及成员",
+      placeholder: (channel: string): string => `发消息到 #${channel}`,
       send: "发送",
       you: "你",
       mentionAll: "所有人",

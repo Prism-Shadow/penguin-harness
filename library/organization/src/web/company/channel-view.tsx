@@ -703,6 +703,7 @@ export function ChannelView() {
               <ChannelComposer
                 // Remounted per draft: the box starts from the text this channel was left with.
                 key={draft.key ?? channelId}
+                channel={label}
                 candidates={candidates}
                 names={names}
                 initialText={draft.initial}
@@ -810,7 +811,11 @@ function ChannelBubble({
         <Tooltip>
           <TooltipTrigger
             render={
-              <span className="absolute end-3 bottom-1.5 text-xs text-muted-foreground tabular-nums">
+              // On the reader's own, tinted bubble the muted ink falls under 4.5:1: the time
+              // takes the bubble's ink there, small enough to stay quiet.
+              <span
+                className={`absolute end-3 bottom-1.5 text-xs tabular-nums ${own ? "" : "text-muted-foreground"}`}
+              >
                 <span className="sr-only">{S.company.channels.sentAt(at)}</span>
                 <span aria-hidden>{clockTime(time)}</span>
               </span>
