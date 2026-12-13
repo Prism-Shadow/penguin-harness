@@ -4616,6 +4616,9 @@ export const zh = {
         "点击这条快捷指令时，这段文字会原样填入输入框，不会自动发送；需要的 Skill 仍在输入框里自行勾选。",
       titleTooLong: (max: number) => `名称最多 ${max} 个字符`,
       promptTooLong: (max: number) => `提示词最多 ${max} 个字符`,
+      /** Under an empty field, after Save. */
+      titleRequired: "请填写名称，它会显示在快捷指令的按钮上。",
+      promptRequired: "请填写点击后要填入输入框的提示词。",
       deleteTitle: "删除快捷指令",
       deleteConfirm: (title: string) => `确定删除「${title}」？该快捷指令会从你的所有设备上消失。`,
     },
@@ -4632,9 +4635,6 @@ export const zh = {
       optimizeApp: {
         label: "优化已有应用",
         desc: "选择一个已有的工作台应用，改进它的界面设计、交互体验或功能",
-      /** Under an empty field, after Save. */
-      titleRequired: "请填写名称，它会显示在快捷指令的按钮上。",
-      promptRequired: "请填写点击后要填入输入框的提示词。",
         promptFor: (appTitle: string, agentId: string, workbenchId: string): string =>
           `优化当前应用「${appTitle}」（Agent \`${agentId}\` 下的工作台 \`${workbenchId}\`）的<输入你的需求>。如果没有对应的 benchmark，可以直接阅读现有工作台代码开始优化过程，完成后重新加载并验证效果。
 
@@ -6245,8 +6245,11 @@ export const zh = {
   // Server error code → localized copy (the server's message is hardcoded Chinese; this is only a fallback for unknown codes).
   /** Company mode: the organization switcher and dialogs, and the six organization pages. */
   company: {
-    /** After an optional field's label (the kit's Forms pattern marks the optional ones). */
-    optional: "（可选）",
+    /** Under an empty required field, after Create or Save: what to put there. */
+    orgIdRequired: "请填写组织 id，或从显示名称生成一个。",
+    nameRequired: "请填写组织名称。",
+    missionRequired: "请写下组织的使命：它要做成什么。",
+    timezoneRequired: "请填写 IANA 时区名，例如 Asia/Shanghai。",
     modeCompany: "公司",
     modeDev: "开发",
     workMode: "工作模式",
@@ -6604,6 +6607,11 @@ export const zh = {
       renewDeskTitle: (name: string): string => `为 ${name} 换工位`,
       renewDeskExplain: "换工位会开一个新的工位会话并重置上下文；改了工作区就写入员工树。",
       workspaceInvalid: "工作区无效：需要是公共工作区下的子目录，或一个已存在的绝对路径。",
+      /** Under an empty required field, after Hire or Renew: what to put there. */
+      agentRequired: "请选择要聘用的 Agent。",
+      agentIdRequired: "请为新 Agent 填写 id，例如 docs_writer。",
+      titleRequired: "请填写这个职位的头衔，例如 技术写作。",
+      workspaceRequired: "请填写工作区；要用公共工作区本身，填一个点（.）即可。",
       renewed: "已换到新的工位会话",
       leaveConfirm: (name: string): string =>
         `让 ${name} 离任？它会移出组织图，其下属改为汇报给它的上级；Agent 本身与所有会话保留。`,
@@ -6963,6 +6971,8 @@ export const zh = {
       created: "频道已创建",
       idField: "频道 id",
       idRequired: "请填写 id，或根据显示名称生成。",
+      /** Save pressed with the channel's name emptied. */
+      nameRequired: "请填写频道名称。",
       idHint: "2–64 位，小写字母开头，可含小写字母、数字和下划线",
       idReserved: "default_channel 留给全员频道",
       idTaken: "这个 id 已经被占用",

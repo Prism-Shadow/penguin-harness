@@ -1148,11 +1148,8 @@ export function TicketTextField({
   };
   return (
     <Field data-invalid={invalid || undefined}>
-      <FieldLabel htmlFor={id} {...(info !== undefined ? { info } : {})}>
+      <FieldLabel htmlFor={id} {...(info !== undefined ? { info } : {})} optional={optional}>
         {label}
-        {optional && (
-          <span className="font-normal text-muted-foreground">{S.company.optional}</span>
-        )}
       </FieldLabel>
       {rows !== undefined ? (
         <Textarea {...control} rows={rows} onChange={(e) => onChange(e.target.value)} />

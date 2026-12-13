@@ -162,33 +162,6 @@ const DEFAULT_CEO_BUDGET_USD = 100;
 /** The error codes that are about the id the user typed; every other failure is the form's. */
 const ID_ERROR_CODES = new Set(["org_exists", "invalid_org_id"]);
 
-/** A field's title, with its "?" when there is more to say and the required mark after the text. */
-function LabelOf({
-  label,
-  info,
-  required = false,
-  htmlFor,
-}: {
-  label: string;
-  info?: ReactNode;
-  required?: boolean;
-  htmlFor?: string;
-}) {
-  return (
-    <FieldLabel
-      {...(htmlFor !== undefined ? { htmlFor } : {})}
-      {...(info !== undefined ? { info, infoSubject: label } : {})}
-    >
-      {label}
-      {required && (
-        <span aria-hidden className="text-destructive">
-          *
-        </span>
-      )}
-    </FieldLabel>
-  );
-}
-
 /** A typed field with its title, its "?", the line under it (a hint, or the error in its place). */
 function TextField({
   label,
@@ -196,6 +169,7 @@ function TextField({
   onChange,
   info,
   required = false,
+  optional = false,
   description,
   error,
   placeholder,
@@ -208,7 +182,10 @@ function TextField({
   value: string;
   onChange: (value: string) => void;
   info?: ReactNode;
+  /** The control's own `required`, for assistive technology; nothing is drawn for it. */
   required?: boolean;
+  /** Says "(optional)" after the label (the kit's Forms pattern). */
+  optional?: boolean;
   description?: ReactNode;
   error?: string | undefined;
   placeholder?: string;
@@ -235,12 +212,13 @@ function TextField({
   };
   return (
     <Field data-invalid={invalid || undefined}>
-      <LabelOf
-        label={label}
+      <FieldLabel
         htmlFor={id}
-        required={required}
-        {...(info !== undefined ? { info } : {})}
-      />
+        {...(info !== undefined ? { info, infoSubject: label } : {})}
+        optional={optional}
+      >
+        {label}
+      </FieldLabel>
       {rows !== undefined ? (
         <Textarea {...common} rows={rows} onChange={(e) => onChange(e.target.value)} />
       ) : (
@@ -276,12 +254,9 @@ function SelectField<T extends string>({
   const id = useId();
   return (
     <Field>
-      <LabelOf
-        label={label}
-        htmlFor={id}
-        required={required}
-        {...(info !== undefined ? { info } : {})}
-      />
+      <FieldLabel htmlFor={id} {...(info !== undefined ? { info, infoSubject: label } : {})}>
+        {label}
+      </FieldLabel>
       <Select
         items={items}
         value={value}
@@ -439,7 +414,7 @@ function ModelField({
   const loading = models === null && loadError === null;
   return (
     <Field>
-      <InfoFieldLabel label={S.company.modelField} info={S.company.modelInfo} />
+      <InfoFieldLabel label={S.company.modelField} info={S.company.modelInfo} optional />
       <ModelCatalogSelect
         models={list}
         value={value}
@@ -482,7 +457,7 @@ function WorkspaceField({
 }) {
   return (
     <Field>
-      <InfoFieldLabel label={S.company.workspaceField} info={S.company.workspaceInfo} />
+      <InfoFieldLabel label={S.company.workspaceField} info={S.company.workspaceInfo} optional />
       <WorkspaceSelect
         projectId={projectId}
         workspace={value}
@@ -636,21 +611,30 @@ export function CreateOrganizationDialog({
     const budget = ceoBudget.trim();
     let bad = false;
     if (!id) {
-      setIdError(S.common.requiredField);
+      setIdError(S.company.orgIdRequired);
       bad = true;
     } else if (!SEMANTIC_ID_PATTERN.test(id)) {
       setIdError(S.company.orgIdHint);
       bad = true;
     }
     if (!mission.trim()) {
-      setMissionError(S.common.requiredField);
+      setMissionError(S.company.missionRequired);
       bad = true;
     }
     if (!isBudgetText(budget)) {
       setBudgetError(S.company.ceoBudgetHint);
       bad = true;
     }
-    if (bad || !projectId) return;
+    if (bad) {
+      // The fields mark themselves invalid on this render; put the caret in the first.
+      requestAnimationFrame(() =>
+        document
+          .querySelector<HTMLElement>('[data-slot="dialog-content"] [aria-invalid="true"]')
+          ?.focus(),
+      );
+      return;
+    }
+    if (!projectId) return;
     setBusy(true);
     setFormError(null);
     try {
@@ -714,6 +698,7 @@ export function CreateOrganizationDialog({
               invent, and naming the thing is where anyone starts anyway. */}
           <TextField
             label={S.company.displayName}
+            optional
             value={name}
             description={S.company.displayNameHint}
             autoFocus
@@ -762,6 +747,7 @@ export function CreateOrganizationDialog({
             currency={currency}
             value={ceoBudget}
             info={S.company.ceoBudgetHint}
+            optional
             {...(budgetError !== undefined ? { error: budgetError } : {})}
             disabled={busy}
             onChange={(text) => {
@@ -935,8 +921,18 @@ function OrganizationSettingsForm({
   const deleteListAsked = useRef(0);
   const { models, error: modelsError } = useProjectModels(projectId, true);
   const requestClose = useGuardedClose(onClose, form.scope, { locked: busy });
-  /** The organization always has a name, a mission and a timezone: an emptied one holds Save. */
-  const valid = name.trim() !== "" && mission.trim() !== "" && timezone.trim() !== "";
+  /**
+   * The organization always has a name, a mission and a timezone: an emptied one is said under
+   * its field when Save is pressed (the kit's Forms pattern), then as it changes.
+   */
+  const problems = {
+    name: name.trim() === "" ? S.company.nameRequired : undefined,
+    mission: mission.trim() === "" ? S.company.missionRequired : undefined,
+    timezone: timezone.trim() === "" ? S.company.timezoneRequired : undefined,
+  };
+  const valid = Object.values(problems).every((p) => p === undefined);
+  const [submitted, setSubmitted] = useState(false);
+  const shown: Partial<typeof problems> = submitted ? problems : {};
   const deleteList = deleteRead?.agents ?? null;
   const deletePlan: OrgDeletePlan | null =
     deleteRead === null
@@ -1112,7 +1108,16 @@ function OrganizationSettingsForm({
   };
 
   const save = () => {
-    if (settings === null || !form.dirty || !valid) return;
+    if (settings === null || !form.dirty) return;
+    setSubmitted(true);
+    if (!valid) {
+      requestAnimationFrame(() =>
+        document
+          .querySelector<HTMLElement>('[data-slot="dialog-content"] [aria-invalid="true"]')
+          ?.focus(),
+      );
+      return;
+    }
     const body: OrganizationPatchRequest = {};
     if (name.trim() !== settings.name) body.name = name.trim();
     if (mission.trim() !== settings.mission) body.mission = mission.trim();
@@ -1161,6 +1166,7 @@ function OrganizationSettingsForm({
                 label={S.company.displayName}
                 required
                 value={name}
+                error={shown.name}
                 disabled={!hydrated || busy}
                 onChange={(text) => form.patch({ name: text })}
               />
@@ -1169,6 +1175,7 @@ function OrganizationSettingsForm({
                 required
                 rows={3}
                 value={mission}
+                error={shown.mission}
                 disabled={!hydrated || busy}
                 description={S.company.missionHint}
                 onChange={(text) => form.patch({ mission: text })}
@@ -1208,6 +1215,7 @@ function OrganizationSettingsForm({
                   required
                   mono
                   value={timezone}
+                  error={shown.timezone}
                   disabled={!hydrated || busy}
                   description={S.company.timezoneHint}
                   info={S.company.timezoneInfo}
@@ -1266,7 +1274,8 @@ function OrganizationSettingsForm({
           <Button variant="outline" onClick={requestClose} disabled={busy}>
             {S.common.cancel}
           </Button>
-          <Button disabled={!hydrated || busy || !form.dirty || !valid} onClick={save}>
+          {/* Waits for a change, never for the form to be right: pressing it checks it. */}
+          <Button disabled={!hydrated || busy || !form.dirty} onClick={save}>
             {S.common.save}
           </Button>
         </DialogFooter>

@@ -4429,6 +4429,9 @@ export const en: Strings = {
         "Clicking this shortcut puts the text into the composer verbatim and sends nothing; Skills stay a separate pick in the composer.",
       titleTooLong: (max: number) => `The name may be at most ${max} characters`,
       promptTooLong: (max: number) => `The prompt may be at most ${max} characters`,
+      /** Under an empty field, after Save. */
+      titleRequired: "Enter a name; it is what the shortcut's button says.",
+      promptRequired: "Enter the prompt that clicking the shortcut puts in the composer.",
       deleteTitle: "Delete shortcut",
       deleteConfirm: (title: string) =>
         `Delete "${title}"? The shortcut disappears from every device you use.`,
@@ -4445,9 +4448,6 @@ Example: Build a PenguinHarness support app, similar to a ticket system, that an
       optimizeApp: {
         label: "Optimize App",
         desc: "Pick an existing workbench app to improve its design, usability or features",
-      /** Under an empty field, after Save. */
-      titleRequired: "Enter a name; it is what the shortcut's button says.",
-      promptRequired: "Enter the prompt that clicking the shortcut puts in the composer.",
         promptFor: (appTitle: string, agentId: string, workbenchId: string): string =>
           `Optimize <enter your requirements> of the current app "${appTitle}" (workbench \`${workbenchId}\` on Agent \`${agentId}\`). If there is no benchmark, read the existing workbench code and start the optimization directly, then reload and verify the result.
 
@@ -5987,8 +5987,11 @@ Example: Optimize the current app's interface so complete beginners with no tech
 
   /** Company mode: the organization switcher and dialogs, and the six organization pages. */
   company: {
-    /** After an optional field's label (the kit's Forms pattern marks the optional ones). */
-    optional: "(optional)",
+    /** Under an empty required field, after Create or Save: what to put there. */
+    orgIdRequired: "Enter an id for the organization, or generate one from the display name.",
+    nameRequired: "Enter a name for the organization.",
+    missionRequired: "Write the organization's mission: what it is there to get done.",
+    timezoneRequired: "Enter an IANA timezone, such as Asia/Shanghai.",
     modeCompany: "Company",
     modeDev: "Development",
     workMode: "Work mode",
@@ -6356,6 +6359,11 @@ Example: Optimize the current app's interface so complete beginners with no tech
         "A new desk session opens with a fresh context; a changed workspace is written to the org chart.",
       workspaceInvalid:
         "Invalid workspace: it must be a sub-directory of the shared workspace, or an absolute path that already exists.",
+      /** Under an empty required field, after Hire or Renew: what to put there. */
+      agentRequired: "Choose the Agent to hire.",
+      agentIdRequired: "Enter an id for the new Agent, such as docs_writer.",
+      titleRequired: "Enter the position's title, such as Technical writer.",
+      workspaceRequired: "Enter a workspace; for the shared workspace itself, enter a dot (.).",
       renewed: "Moved to a new desk session",
       leaveConfirm: (name: string): string =>
         `Have ${name} leave? It is removed from the chart and its subordinates report to its manager instead; the Agent and every session are kept.`,
@@ -6724,6 +6732,8 @@ Example: Optimize the current app's interface so complete beginners with no tech
       created: "Channel created",
       idField: "Channel id",
       idRequired: "Enter an id, or generate one from the display name.",
+      /** Save pressed with the channel's name emptied. */
+      nameRequired: "Enter a name for the channel.",
       idHint: "2–64 characters: a lowercase letter first, then a–z, 0–9 or _",
       idReserved: "default_channel belongs to the all-hands channel",
       idTaken: "That id is already taken",

@@ -253,27 +253,28 @@ export function StoredUsdNote({ usd, currency }: { usd: number | null; currency:
 
 /**
  * A field's title with its "?" after it: the kit's FieldLabel `info`, which keeps the "?" outside
- * the `<label>`. `required` draws the mark only.
+ * the `<label>`. `optional` says "(optional)" after it (the kit's Forms pattern).
  */
 export function InfoFieldLabel({
   label,
   info,
-  required,
+  optional = false,
   htmlFor,
 }: {
   label: string;
   info: ReactNode;
-  required?: boolean;
+  /** Marks the field optional, as the kit's Forms pattern has it; a required field is unmarked. */
+  optional?: boolean;
   htmlFor?: string;
 }) {
   return (
-    <FieldLabel {...(htmlFor !== undefined ? { htmlFor } : {})} info={info} infoSubject={label}>
+    <FieldLabel
+      {...(htmlFor !== undefined ? { htmlFor } : {})}
+      info={info}
+      infoSubject={label}
+      optional={optional}
+    >
       {label}
-      {required && (
-        <span aria-hidden className="text-destructive">
-          *
-        </span>
-      )}
     </FieldLabel>
   );
 }
@@ -292,6 +293,7 @@ export function MoneyPerMonthInput({
   placeholder,
   disabled = false,
   autoFocus = false,
+  optional = false,
   onChange,
 }: {
   label: string;
@@ -302,6 +304,8 @@ export function MoneyPerMonthInput({
   placeholder?: string;
   disabled?: boolean;
   autoFocus?: boolean;
+  /** Left empty, there is no cap: the label says (optional). */
+  optional?: boolean;
   onChange: (text: string) => void;
 }) {
   const controlId = useId();
@@ -309,9 +313,11 @@ export function MoneyPerMonthInput({
   return (
     <Field data-invalid={error !== undefined || undefined}>
       {info !== undefined ? (
-        <InfoFieldLabel label={label} info={info} htmlFor={controlId} />
+        <InfoFieldLabel label={label} info={info} htmlFor={controlId} optional={optional} />
       ) : (
-        <FieldLabel htmlFor={controlId}>{label}</FieldLabel>
+        <FieldLabel htmlFor={controlId} optional={optional}>
+          {label}
+        </FieldLabel>
       )}
       <div className="flex items-center gap-2">
         <Input

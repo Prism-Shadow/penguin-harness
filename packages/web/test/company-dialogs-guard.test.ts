@@ -4,8 +4,10 @@
  * (library/organization/src/web/company/org-dialogs.tsx), an employee's budget (library/organization/src/web/company/employee-dialogs.tsx)
  * and a channel's rename (library/organization/src/web/company/channel-dialogs.tsx).
  *
- * - Save waits until a field differs from what is stored, and while a required field is empty
- *   or a value is malformed (said under the field as it is typed).
+ * - Save waits until a field differs from what is stored, never for the form to be right:
+ *   pressed with a required field emptied or a value malformed, it says what to type under that
+ *   field and writes nothing (the kit's Forms pattern); after that the field is rechecked as it
+ *   changes.
  * - Closing with edits asks first: "keep editing" keeps the dialog and the typing, "discard"
  *   closes it; an untouched dialog closes at once.
  * - Pausing the organization writes at once, alone, and the typed fields beside it keep their
@@ -17,7 +19,8 @@
  *   page is told, so the page's move to the new desk session is not held by the leave guard.
  * - A new ticket (library/organization/src/web/company/tickets-page.tsx) checks its title and its slug's
  *   rule when Create is pressed (always pressable), each problem said under its field.
- * - A hire writes at once, the employee's name with it; a new Agent whose picked plugin runs a
+ * - Hire is always pressable: on an empty form it names the missing id and title under their
+ *   fields and hires nothing. A hire writes at once, the employee's name with it; a new Agent whose picked plugin runs a
  *   stdio MCP server asks first, showing the command it runs on this server, and the question's
  *   own Hire hires. Every Agent of the Project but the system Agent can be hired as it is.
  * - An employee's name is written by its Save alone, once it differs from the stored one, and
@@ -148,13 +151,19 @@ describe("the organization settings dialog", () => {
     return { network, onClose };
   }
 
-  it("waits for a change before Save goes live, and holds it while the name is empty", async () => {
-    await openSettings();
+  it("waits for a change before Save goes live, and names an emptied name on Save", async () => {
+    const { network } = await openSettings();
     expect(button(en.common.save).disabled).toBe(true);
     await type(field(en.company.mission), "Ship the docs and the site");
     expect(button(en.common.save).disabled).toBe(false);
     await type(field(en.company.displayName), "  ");
-    expect(button(en.common.save).disabled).toBe(true);
+    expect(button(en.common.save).disabled).toBe(false);
+    expect(document.body.textContent).not.toContain(en.company.nameRequired);
+    await click(button(en.common.save));
+    expect(document.body.textContent).toContain(en.company.nameRequired);
+    expect(network.requests.filter((r) => r.method === "PATCH")).toEqual([]);
+    await type(field(en.company.displayName), "Acme");
+    expect(document.body.textContent).not.toContain(en.company.nameRequired);
   });
 
   /** Esc as a keyboard sends it: from the focused field, which is where the kit dialog hears it. */
@@ -245,8 +254,10 @@ describe("an employee's budget", () => {
     const { network, onSaved } = await openBudget();
     expect(button(en.common.save).disabled).toBe(true);
     await type(field(en.company.chart.budget), "-5");
-    expect(button(en.common.save).disabled).toBe(true);
+    expect(field(en.company.chart.budget).getAttribute("aria-invalid")).toBeNull();
+    await click(button(en.common.save));
     expect(field(en.company.chart.budget).getAttribute("aria-invalid")).toBe("true");
+    expect(network.requests).toEqual([]);
     await type(field(en.company.chart.budget), "80");
     await click(button(en.common.save));
     await waitFor(() => onSaved.mock.calls.length === 1);
@@ -270,7 +281,7 @@ describe("a channel's rename", () => {
     await unmountAll();
   });
 
-  it("waits for a new name, holds an empty one, and asks before Esc drops it", async () => {
+  it("waits for a new name, names an empty one on Save, and asks before Esc drops it", async () => {
     const onClose = vi.fn();
     const onSubmit = vi.fn(async () => {});
     await mount(
@@ -291,8 +302,11 @@ describe("a channel's rename", () => {
     );
     expect(button(en.common.save).disabled).toBe(true);
     await type(field(en.company.channels.nameField), "");
-    expect(button(en.common.save).disabled).toBe(true);
+    await click(button(en.common.save));
+    expect(document.body.textContent).toContain(en.company.channels.nameRequired);
+    expect(onSubmit).not.toHaveBeenCalled();
     await type(field(en.company.channels.nameField), "announcements");
+    expect(document.body.textContent).not.toContain(en.company.channels.nameRequired);
     expect(button(en.common.save).disabled).toBe(false);
     // The kit's dialog hears Esc where a key pressed inside it lands.
     topDialog().dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
@@ -650,6 +664,18 @@ describe("hiring", () => {
         o.textContent?.trim(),
       );
     expect(options()).toEqual(["Scout (scout)"]);
+  });
+
+  it("checks on Hire: an empty form names the id and the title, and hires nothing", async () => {
+    const { network, onHired } = await openHire();
+    expect(button(en.company.chart.hire).disabled).toBe(false);
+    await click(button(en.company.chart.hire));
+    expect(document.body.textContent).toContain(en.company.chart.agentIdRequired);
+    expect(document.body.textContent).toContain(en.company.chart.titleRequired);
+    expect(hires(network)).toEqual([]);
+    expect(onHired).not.toHaveBeenCalled();
+    await type(field(en.company.chart.employeeTitle), "Docs engineer");
+    expect(document.body.textContent).not.toContain(en.company.chart.titleRequired);
   });
 
   it("hires at once, the employee's name with it, when nothing picked runs a command here", async () => {
