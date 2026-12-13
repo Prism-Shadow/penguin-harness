@@ -1,6 +1,7 @@
 import {
+  CURSOR_MARKER,
   Editor,
-  truncateToWidth,
+  sliceByColumn,
   visibleWidth,
   type Component,
   type EditorOptions,
@@ -15,6 +16,15 @@ import type { QueuedMessage, ScreenActivity } from "./types.js";
 const PASTE_START = "\x1b[200~";
 const PASTE_END = "\x1b[201~";
 const SPINNER_FRAMES = ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"];
+const PROMPT_GUTTER_WIDTH = 2;
+const MIN_INNER_WIDTH_FOR_PLACEHOLDER = 4;
+
+function truncatePlain(text: string, maxWidth: number): string {
+  if (maxWidth <= 0) return "";
+  if (visibleWidth(text) <= maxWidth) return text;
+  if (maxWidth === 1) return "…";
+  return `${sliceByColumn(text, 0, maxWidth - 1, true)}…`;
+}
 
 export interface PenguinEditorCallbacks {
   readonly onFollowup?: (text: string) => void;
@@ -30,13 +40,16 @@ export interface PenguinEditorCallbacks {
  * Penguin multi-line composer built on pi-tui's `Editor`.
  *
  * Adds:
+ * - Inline `› ` prompt gutter on the top content row (using pi-tui's native `paddingX: 2`
+ *   so continuation lines, borders, autocomplete alignment, mouse hits, and IME stay native)
+ * - Inline dim placeholder on empty input reusing the editor's cursor marker
  * - `Alt+Enter` -> follow-up submit (instead of newline)
  * - `Alt+Up` -> recall queued message or previous prompt
  * - `Ctrl+D` on empty buffer -> leave session
  * - Control-character sanitization on bracketed pastes
- * - Optional placeholder label on the top border when empty
  */
 export class PenguinEditor extends Editor {
+  private readonly screenTheme: ScreenTheme;
   private readonly callbacks: PenguinEditorCallbacks;
   private readonly promptHistory: string[] = [];
   private recallCursor = -1;
@@ -51,7 +64,10 @@ export class PenguinEditor extends Editor {
     callbacks: PenguinEditorCallbacks,
     options?: EditorOptions,
   ) {
-    super(tui, theme.editor, options);
+    // Use `paddingX: 2` so pi-tui natively aligns continuation rows, autocomplete, borders,
+    // and mouse clicks across the 2-column `› ` prompt gutter.
+    super(tui, theme.editor, { ...options, paddingX: PROMPT_GUTTER_WIDTH });
+    this.screenTheme = theme;
     this.callbacks = callbacks;
   }
 
@@ -114,17 +130,41 @@ export class PenguinEditor extends Editor {
     super.insertTextAtCursor(sanitizeMultiline(text));
   }
 
-  protected override renderTopBorder(width: number, hiddenLineCount: number): string {
-    if (hiddenLineCount > 0 || !this.placeholderText || this.getText().length > 0) {
-      return super.renderTopBorder(width, hiddenLineCount);
+  override render(width: number): string[] {
+    const safeWidth = Math.max(1, width);
+    const lines = super.render(safeWidth);
+    const effectivePaddingX = Math.min(
+      this.getPaddingX(),
+      Math.max(0, Math.floor((safeWidth - 1) / 2)),
+    );
+    if (
+      effectivePaddingX < PROMPT_GUTTER_WIDTH ||
+      lines.length < 3 ||
+      lines[0] !== this.borderColor("─".repeat(safeWidth)) ||
+      !lines[1]!.startsWith("  ")
+    ) {
+      return lines;
     }
-    const label = ` ${this.placeholderText} `;
-    const labelW = visibleWidth(label);
-    if (labelW + 2 >= width) {
-      return super.renderTopBorder(width, hiddenLineCount);
+
+    const promptPrefix = `${this.focused ? this.screenTheme.accentBold("›") : this.screenTheme.dim("›")} `;
+    const contentLine = lines[1]!;
+    const contentWidth = Math.max(1, safeWidth - effectivePaddingX * 2);
+    const showPlaceholder =
+      this.getText().length === 0 &&
+      this.placeholderText.length > 0 &&
+      !this.isShowingAutocomplete() &&
+      lines.length === 3 &&
+      contentWidth >= MIN_INNER_WIDTH_FOR_PLACEHOLDER;
+
+    if (showPlaceholder) {
+      const clipped = truncatePlain(this.placeholderText, contentWidth);
+      const marker = contentLine.includes(CURSOR_MARKER) ? CURSOR_MARKER : "";
+      const pad = " ".repeat(Math.max(0, safeWidth - PROMPT_GUTTER_WIDTH - visibleWidth(clipped)));
+      lines[1] = `${promptPrefix}${marker}${this.screenTheme.dim(clipped)}${pad}`;
+    } else {
+      lines[1] = `${promptPrefix}${contentLine.slice(PROMPT_GUTTER_WIDTH)}`;
     }
-    const rest = Math.max(0, width - labelW - 1);
-    return this.borderColor(`─${label}${"─".repeat(rest)}`);
+    return lines;
   }
 
   override handleInput(data: string): void {
@@ -242,20 +282,33 @@ export class QueueBar implements Component {
 
     const safeWidth = Math.max(1, width);
     const lines: string[] = [];
-    const header = `${this.theme.bold(this.copy.queuedHeader(this.items.length))}  ${this.theme.dim(this.copy.queuedRecallHint)}`;
-    lines.push(truncateToWidth(header, safeWidth, "…"));
+    const headerText = this.copy.queuedHeader(this.items.length);
+    const headerTitle = this.theme.bold(headerText);
+    const headerWithHint = `${headerTitle}  ${this.theme.dim(this.copy.queuedRecallHint)}`;
+    const header =
+      visibleWidth(headerWithHint) <= safeWidth
+        ? headerWithHint
+        : this.theme.bold(truncatePlain(headerText, safeWidth));
+    lines.push(header);
 
     const maxShown = 4;
     const visible = this.items.slice(0, maxShown);
     for (const item of visible) {
       const modeLabel = item.mode === "followup" ? this.copy.queuedFollowup : this.copy.queuedSteer;
       const preview = sanitizeSingleLine(item.text);
-      const row = `  ${this.theme.accent(modeLabel)}  ${preview}`;
-      lines.push(truncateToWidth(row, safeWidth, "…"));
+      const prefixWidth = 4 + visibleWidth(modeLabel);
+      const row =
+        prefixWidth < safeWidth
+          ? `  ${this.theme.accent(modeLabel)}  ${truncatePlain(preview, safeWidth - prefixWidth)}`
+          : truncatePlain(`  ${modeLabel}  ${preview}`, safeWidth);
+      lines.push(row);
     }
     if (this.items.length > maxShown) {
+      const overflow = `+${this.items.length - maxShown}`;
       lines.push(
-        truncateToWidth(`  ${this.theme.dim(`+${this.items.length - maxShown}`)}`, safeWidth, "…"),
+        safeWidth > 2
+          ? `  ${this.theme.dim(truncatePlain(overflow, safeWidth - 2))}`
+          : truncatePlain(overflow, safeWidth),
       );
     }
     this.cachedLines = lines;
@@ -314,16 +367,29 @@ export class ActivityBar implements Component {
           ? this.copy.activityConnecting
           : this.copy.activityRunning;
     const label = this.activity.label ? sanitizeSingleLine(this.activity.label) : defaultLabel;
-    const detail = this.activity.detail
-      ? `  ${this.theme.dim(sanitizeSingleLine(this.activity.detail))}`
-      : "";
+    const base =
+      safeWidth > 2
+        ? `${this.theme.accent(frame)} ${truncatePlain(label, safeWidth - 2)}`
+        : truncatePlain(`${frame} ${label}`, safeWidth);
+    const cleanDetail = this.activity.detail ? sanitizeSingleLine(this.activity.detail) : "";
     const hint =
-      this.activity.interruptible !== false
-        ? `  ${this.theme.dim(this.copy.activityInterruptHint)}`
-        : "";
-    return [
-      truncateToWidth(`${this.theme.accent(frame)} ${label}${detail}${hint}`, safeWidth, "…"),
-    ];
+      this.activity.interruptible !== false ? this.theme.dim(this.copy.activityInterruptHint) : "";
+    const hintCost = hint ? 2 + visibleWidth(hint) : 0;
+
+    const parts = [base];
+    let usedWidth = visibleWidth(base);
+    const avail = safeWidth - usedWidth - 2;
+    if (cleanDetail && avail >= 4) {
+      const detailBudget = avail - hintCost >= 6 ? avail - hintCost : avail;
+      const clipped = this.theme.dim(truncatePlain(cleanDetail, detailBudget));
+      parts.push(clipped);
+      usedWidth += 2 + visibleWidth(clipped);
+    }
+    if (hint && usedWidth + hintCost <= safeWidth) {
+      parts.push(hint);
+    }
+
+    return [parts.join("  ")];
   }
 
   private syncTimer(): void {

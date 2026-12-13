@@ -363,14 +363,27 @@ describe("TUI screen rendering, caching, toggles, CJK, diffs, bilingual copy, an
     }
 
     const plain = stripTerminalSequences(rendered.join("\n"));
+    const narrowFooter = stripTerminalSequences(rendered[rendered.length - 1]!);
     expect(plain).toContain("代码助手");
-    expect(plain).toContain("上下文 12.4k/200k (6%)");
-    expect(plain).toContain("tokens 18.5k");
-    expect(plain).toContain("$0.14");
     expect(plain).toContain("待发送（1）");
     expect(plain).toContain("运行中……");
+    // Narrow footer hides redundant tokens/cost, displays context, and keeps F1 whole or omitted
+    expect(narrowFooter).toContain("上下文");
+    expect(narrowFooter).toContain("6%");
+    expect(narrowFooter).toContain("远程");
+    expect(narrowFooter).not.toContain("tokens 18.5k");
+    expect(narrowFooter).not.toContain("$0.14");
+    if (narrowFooter.includes("F1")) {
+      expect(narrowFooter).toContain("F1 帮助");
+    }
     // Ensure no middle dots are introduced as UI separators
     expect(plain).not.toContain("·");
+
+    const wideFooter = stripTerminalSequences(screen.getRenderedLines(100).at(-1)!);
+    expect(wideFooter).toContain("上下文 12.4k/200k (6%)");
+    expect(wideFooter).toContain("F1 帮助");
+    expect(wideFooter).not.toContain("tokens 18.5k");
+    expect(wideFooter).not.toContain("$0.14");
   });
 
   it("switches bilingual copy dynamically between English and Chinese", () => {
@@ -520,13 +533,35 @@ describe("TUI screen rendering, caching, toggles, CJK, diffs, bilingual copy, an
     screen.start();
     screen.renderNow(true);
 
-    const before = screen.getRenderedLines(80).join("\n");
+    const beforeLines = screen.getRenderedLines(80).map((line) => stripTerminalSequences(line));
+    const before = beforeLines.join("\n");
     expect(before).toContain("Compacted context.");
     expect(before).toContain("Steer: Steer this run");
     expect(before).toContain("Queued (5)");
     expect(before).toContain("+1");
     expect(before).toContain("Compacting context...");
-    expect(before).toContain("Ask Penguin");
+    // Placeholder renders inline on the › prompt line only when empty, never on dividers
+    expect(beforeLines.some((line) => line.trimEnd() === "› Ask Penguin")).toBe(true);
+    expect(
+      beforeLines
+        .filter((line) => line.startsWith("─"))
+        .every((line) => !line.includes("Ask Penguin")),
+    ).toBe(true);
+
+    // Non-empty draft hides placeholder; clearing back to empty restores inline placeholder
+    screen.setDraft("draft reply");
+    const nonemptyLines = screen.getRenderedLines(80).map((line) => stripTerminalSequences(line));
+    expect(nonemptyLines.join("\n")).not.toContain("Ask Penguin");
+    expect(nonemptyLines.some((line) => line.trimEnd() === "› draft reply")).toBe(true);
+
+    screen.setDraft("");
+    const reemptiedLines = screen.getRenderedLines(80).map((line) => stripTerminalSequences(line));
+    expect(reemptiedLines.some((line) => line.trimEnd() === "› Ask Penguin")).toBe(true);
+    expect(
+      reemptiedLines
+        .filter((line) => line.startsWith("─"))
+        .every((line) => !line.includes("Ask Penguin")),
+    ).toBe(true);
 
     // Activity spinner advances across frames and stops cleanly on idle
     const firstFrame = screen.getRenderedLines(80).find((l) => l.includes("Compacting context..."));
@@ -551,11 +586,24 @@ describe("TUI screen rendering, caching, toggles, CJK, diffs, bilingual copy, an
         usage: { contextLabel: "8k", tokensLabel: "10k", costLabel: "$0.02", elapsed: "1.2s" },
       },
     });
-    const wideText = screen.getRenderedLines(110).join("\n");
-    expect(wideText).toContain("https://remote.example (remote)");
-    expect(wideText).toContain("read-only");
-    expect(wideText).toContain("ctx 8k");
-    expect(wideText).toContain("$0.02");
+    const wideFooter = stripTerminalSequences(screen.getRenderedLines(110).at(-1)!);
+    expect(wideFooter).toContain("https://remote.example (remote)");
+    expect(wideFooter).toContain("read-only");
+    expect(wideFooter).toContain("ready");
+    expect(wideFooter).toContain("ctx 8k");
+    expect(wideFooter).toContain("F1 help");
+    expect(wideFooter).not.toContain("tokens 10k");
+    expect(wideFooter).not.toContain("$0.02");
+
+    const narrowFooterLines = screen.getRenderedLines(46);
+    const narrowFooter = stripTerminalSequences(narrowFooterLines.at(-1)!);
+    expect(visibleWidth(narrowFooterLines.at(-1)!)).toBeLessThanOrEqual(46);
+    expect(narrowFooter).toContain("ctx 8k");
+    expect(narrowFooter).not.toContain("tokens 10k");
+    expect(narrowFooter).not.toContain("$0.02");
+    if (narrowFooter.includes("F1")) {
+      expect(narrowFooter).toContain("F1 help");
+    }
     for (const line of screen.getRenderedLines(80)) {
       expect(visibleWidth(line)).toBeLessThanOrEqual(80);
     }

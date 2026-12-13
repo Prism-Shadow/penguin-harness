@@ -133,8 +133,8 @@ const EN_TUI_COPY: TuiCopy = {
     },
   },
   placeholders: {
-    idle: "Type a message, / for commands, @ for files",
-    busy: "Type to steer (Enter) or queue follow-up (Alt+Enter)",
+    idle: "/ for commands",
+    busy: "Enter to steer, Alt+Enter to queue",
   },
   subagentLabel: (id) => `Subagent ${id}`,
   imagePlaceholder: "[image]",
@@ -200,8 +200,8 @@ const ZH_TUI_COPY: TuiCopy = {
     },
   },
   placeholders: {
-    idle: "输入消息，/ 查看命令，@ 引用文件",
-    busy: "输入内容：Enter 插话，Alt+Enter 排队续发",
+    idle: "/ 查看命令",
+    busy: "Enter 插话，Alt+Enter 续发",
   },
   subagentLabel: (id) => `子 Agent ${id}`,
   imagePlaceholder: "[图片]",

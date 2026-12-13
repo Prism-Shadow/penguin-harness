@@ -28,18 +28,12 @@ export interface ScreenCopy {
   readonly activityCompacting: string;
   readonly activityConnecting: string;
   readonly activityInterruptHint: string;
-  readonly approvalTitle: string;
-  readonly approvalAllow: string;
-  readonly approvalDeny: string;
-  readonly approvalHints: string;
-  readonly approvalPayloadElided: (hidden: number) => string;
   readonly footerContext: (value: string) => string;
   readonly footerTokens: (value: string) => string;
   readonly footerRemote: string;
   readonly footerExitConfirm: string;
   readonly footerHintsIdle: string;
   readonly footerHintsBusy: string;
-  readonly footerHintsApproval: string;
   readonly pickerSearchPlaceholder: string;
   readonly pickerEmpty: string;
   readonly pickerNoMatch: string;
@@ -105,21 +99,12 @@ const EN_COPY: ScreenCopy = {
   activityCompacting: "Compacting context...",
   activityConnecting: "Connecting...",
   activityInterruptHint: "Esc to interrupt",
-  approvalTitle: "Approval required",
-  approvalAllow: "Allow",
-  approvalDeny: "Deny",
-  approvalHints: "Enter confirm   y allow   n or Esc deny   Ctrl+O tools",
-  approvalPayloadElided: (hidden) =>
-    `... (+${hidden} more ${hidden === 1 ? "line" : "lines"} not shown)`,
   footerContext: (value) => `ctx ${value}`,
   footerTokens: (value) => `tokens ${value}`,
   footerRemote: "remote",
   footerExitConfirm: "Press Ctrl+C again to leave",
-  footerHintsIdle:
-    "Enter send   Shift+Enter newline   / commands   @ files   Ctrl+L model   Ctrl+O tools   Ctrl+T thinking   F1 help",
-  footerHintsBusy:
-    "Enter steer   Alt+Enter followup   Alt+Up recall   Esc interrupt   Ctrl+O tools   Ctrl+T thinking",
-  footerHintsApproval: "Up/Down choose   Enter confirm   y allow   n/Esc deny   Draft preserved",
+  footerHintsIdle: "F1 help",
+  footerHintsBusy: "F1 help",
   pickerSearchPlaceholder: "Filter...",
   pickerEmpty: "No options available.",
   pickerNoMatch: "No matching items.",
@@ -212,20 +197,12 @@ const ZH_COPY: ScreenCopy = {
   activityCompacting: "正在压缩上下文……",
   activityConnecting: "正在连接……",
   activityInterruptHint: "Esc 中断",
-  approvalTitle: "需要确认工具调用",
-  approvalAllow: "允许",
-  approvalDeny: "拒绝",
-  approvalHints: "Enter 确认   y 允许   n 或 Esc 拒绝   Ctrl+O 展开工具",
-  approvalPayloadElided: (hidden) => `……（另有 ${hidden} 行未显示）`,
   footerContext: (value) => `上下文 ${value}`,
   footerTokens: (value) => `tokens ${value}`,
   footerRemote: "远程",
   footerExitConfirm: "再按一次 Ctrl+C 离开",
-  footerHintsIdle:
-    "Enter 发送   Shift+Enter 换行   / 命令   @ 文件   Ctrl+L 模型   Ctrl+O 工具   Ctrl+T 思考   F1 帮助",
-  footerHintsBusy:
-    "Enter 插话   Alt+Enter 续发   Alt+Up 撤回   Esc 中断   Ctrl+O 工具   Ctrl+T 思考",
-  footerHintsApproval: "上下选择   Enter 确认   y 允许   n/Esc 拒绝   草稿已保留",
+  footerHintsIdle: "F1 帮助",
+  footerHintsBusy: "F1 帮助",
   pickerSearchPlaceholder: "筛选……",
   pickerEmpty: "没有可选项。",
   pickerNoMatch: "没有匹配项。",
