@@ -20,8 +20,10 @@ import { isPartialPayload } from "@prismshadow/penguin-core";
 import type { MessagesResponse, SessionStatus } from "@prismshadow/penguin-server/api";
 import type { ServerClient, Messages } from "@prismshadow/penguin-server/cli";
 
-import type { StreamRenderer } from "./render.js";
 import { SessionStream, watchTask } from "./server-task.js";
+import type { SessionRenderer, TaskStateEvent } from "./transcript/port.js";
+
+export type { SessionRenderer } from "./transcript/port.js";
 
 /** What a join found: the history to print, and how the run under way (if any) came back. */
 export interface SessionJoin {
@@ -41,17 +43,17 @@ export interface SessionViewOptions {
   client: ServerClient;
   sessionId: string;
   t: Messages;
-  /** The renderer runs are drawn with. */
-  renderer: () => StreamRenderer;
-  /** Asks an approval a followed run waits on. */
-  approvalPrompt: (tc: AmspRecord<ToolCallPayload>) => Promise<ApprovalDecision>;
-  /** Where a goal's round lines go. */
-  out: { write(text: string): unknown };
+  /** The renderer runs are drawn with (plain `StreamRenderer`, `Transcript`, or a TUI adapter). */
+  renderer: () => SessionRenderer;
+  /** Asks an approval a followed run waits on; omit to observe approvals passively through the renderer. */
+  approvalPrompt?: (tc: AmspRecord<ToolCallPayload>) => Promise<ApprovalDecision>;
+  /** Where plain-CLI goal round/summary lines go; optional for renderers consuming `onGoalEvent`. */
+  out?: { write(text: string): unknown };
   /**
    * Called synchronously when the Session leaves idle, before anything of the run is drawn:
    * the prompt makes way for it.
    */
-  onBusy: () => void;
+  onBusy?: () => void;
 }
 
 export class SessionView {
@@ -118,6 +120,17 @@ export class SessionView {
   /** Draws the run under way at the join and follows the Session from there. */
   start(): void {
     const renderer = this.opts.renderer();
+    renderer.followSession?.(this.sessionId);
+    if (this.stream.readyContextWindow !== undefined) {
+      renderer.setContextWindow?.(this.stream.readyContextWindow);
+    }
+    renderer.onTaskState?.({
+      type: "task_state",
+      state: this.state,
+      ...(this.stream.readyContextWindow !== undefined
+        ? { contextWindow: this.stream.readyContextWindow }
+        : {}),
+    });
     for (const record of this.joinedRun) renderer.handle(record);
     this.joinedRun = [];
     void this.follow();
@@ -176,11 +189,19 @@ export class SessionView {
     const { client, sessionId, t, approvalPrompt, out } = this.opts;
     try {
       for (;;) {
+        let startEvent: TaskStateEvent | null = null;
         if (this.state === "idle") {
-          const next = await this.nextRun();
-          if (next === null) return;
-          this.state = next;
-          this.opts.onBusy();
+          startEvent = await this.nextRun();
+          if (startEvent === null) return;
+          this.state = startEvent.state;
+          this.opts.onBusy?.();
+        }
+        const renderer = this.opts.renderer();
+        if (startEvent !== null) {
+          if (startEvent.contextWindow !== undefined) {
+            renderer.setContextWindow?.(startEvent.contextWindow);
+          }
+          renderer.onTaskState?.(startEvent);
         }
         const goal = this.goalNext;
         this.goalNext = false;
@@ -188,9 +209,9 @@ export class SessionView {
           client,
           sessionId,
           t,
-          renderer: this.opts.renderer(),
-          approvalPrompt,
-          ...(goal ? { goal: { out } } : {}),
+          renderer,
+          ...(approvalPrompt !== undefined ? { approvalPrompt } : {}),
+          ...(goal ? { goal: { ...(out !== undefined ? { out } : {}) } } : {}),
         });
         this.state = "idle";
         this.ended += 1;
@@ -205,14 +226,31 @@ export class SessionView {
   }
 
   /** Waits, while idle, for the Session to leave idle; null once closed. */
-  private async nextRun(): Promise<SessionStatus | null> {
+  private async nextRun(): Promise<TaskStateEvent | null> {
     for (;;) {
       const frame = await this.stream.next();
       if (frame === null) return null;
       if (frame.event !== "server_event") continue;
-      const ev = JSON.parse(frame.data) as { type?: string; state?: SessionStatus };
-      if (ev.type === "task_state" && ev.state !== undefined && ev.state !== "idle") {
-        return ev.state;
+      const ev = JSON.parse(frame.data) as {
+        type?: string;
+        state?: SessionStatus;
+        contextWindow?: number | string;
+      };
+      if (ev.type === "resync_required") {
+        this.opts.renderer().onResync?.();
+        continue;
+      }
+      if (ev.type === "task_state" && ev.state !== undefined) {
+        const taskState = ev as TaskStateEvent;
+        if (taskState.state === "idle") {
+          const renderer = this.opts.renderer();
+          if (taskState.contextWindow !== undefined) {
+            renderer.setContextWindow?.(taskState.contextWindow);
+          }
+          renderer.onTaskState?.(taskState);
+          continue;
+        }
+        return taskState;
       }
     }
   }

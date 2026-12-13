@@ -4,35 +4,49 @@
  * A task is driven entirely by the server; the CLI subscribes to the Session's SSE
  * stream FIRST (so nothing is missed), POSTs the task, then consumes frames until the
  * `task_state` flip back to idle:
- *   - default-event frames are records, fed straight into StreamRenderer.handle —
- *     the same protocol core streams, so rendering is unchanged;
+ *   - default-event frames are records, fed straight into the `SessionRenderer` port —
+ *     the same protocol core streams, so plain CLI and structured TUI renderers share one path;
  *   - `server_event` frames carry `task_state` (end detection; the first event on a
  *     fresh subscription is an authoritative snapshot), `approval_request` (the [Y/n]
  *     prompt → POST /approvals/:toolCallId) and the goal progress events.
  *
  * Reconnects ride Last-Event-ID: the stream keeps the last seen frame id and reopens
- * with it on a dropped connection; `resync_required` (buffer evicted) prints a dim
- * notice — the messages endpoint still holds the full history for `penguin session log`.
+ * with it on a dropped connection; `resync_required` (buffer evicted) notifies the renderer —
+ * the messages endpoint still holds the full history for `penguin session log`.
  */
 import type { ApprovalDecision, AmspRecord, ToolCallPayload } from "@prismshadow/penguin-core";
 import { isHookContinue, isHookInput, isModelMessage } from "@prismshadow/penguin-core";
 
+import type {
+  ApprovalReason,
+  PendingFollowUpInfo,
+  PendingSteeringInfo,
+  SessionStatus,
+  SubagentRuntimeInfo,
+} from "@prismshadow/penguin-server/api";
 import type { GoalServerEvent, SseFrame, Messages } from "@prismshadow/penguin-server/cli";
 import { ServerClient, humanizeTokens } from "@prismshadow/penguin-server/cli";
 
-import type { StreamRenderer } from "./render.js";
 import { dim } from "./render.js";
 import { TaskOutcome, type TaskEnd } from "./task-outcome.js";
+import type { ApprovalRequestEvent, SessionRenderer, TaskStateEvent } from "./transcript/port.js";
+
+export type { ApprovalRequestEvent, SessionRenderer, TaskStateEvent } from "./transcript/port.js";
 
 /** Server events the watcher understands (structural subset of the server's ServerEvent union). */
 interface ServerEventFrame {
   type: string;
-  state?: "idle" | "running" | "compacting";
+  state?: SessionStatus;
   contextWindow?: number | string;
+  queued?: number;
   toolCall?: AmspRecord<ToolCallPayload>;
   origin?: string[];
+  reason?: ApprovalReason;
+  pendingSteering?: PendingSteeringInfo[];
+  returnedSteering?: PendingSteeringInfo[];
   /** The follow-ups queued behind the run, oldest first (`task_state`). */
-  pendingFollowUps?: Array<{ id: string; text: string }>;
+  pendingFollowUps?: PendingFollowUpInfo[];
+  subagents?: SubagentRuntimeInfo[];
 }
 
 /** The server's goal_finished event: how the goal ended and its counters (the server maps the goal hook's stop event to it). */
@@ -70,6 +84,8 @@ export class SessionStream {
   private through: { epoch: string; seq: number } | null = null;
   /** The ids of the follow-ups queued when `waitReady` returned (its snapshot's). */
   queuedAtReady: ReadonlySet<string> = new Set();
+  /** Context window reported by the initial `task_state` snapshot on `waitReady`, when present. */
+  readyContextWindow: number | string | undefined;
 
   private static readonly MAX_RECONNECTS = 5;
 
@@ -161,6 +177,7 @@ export class SessionStream {
       const ev = JSON.parse(frame.data) as ServerEventFrame;
       if (ev.type === "task_state" && ev.state !== undefined) {
         this.queuedAtReady = new Set((ev.pendingFollowUps ?? []).map((f) => f.id));
+        this.readyContextWindow = ev.contextWindow;
         return ev.state;
       }
     }
@@ -172,15 +189,15 @@ export interface WatchTaskOptions {
   sessionId: string;
   t: Messages;
   /** Renders the stream; omit for `--json` runs (messages are still parsed for text collection). */
-  renderer?: StreamRenderer;
+  renderer?: SessionRenderer;
   /**
    * Answers an `approval_request` (the [Y/n] prompt); the decision is POSTed back.
    * Absent = the request is left pending untouched — a passive watcher (the poll form,
    * `--json` collectors) must never decide another surface's approvals.
    */
   approvalPrompt?: (tc: AmspRecord<ToolCallPayload>) => Promise<ApprovalDecision>;
-  /** Goal mode: receives the dim round/summary lines (same rhythm as the core-direct loop had); a minimal sink so --json can swallow them. */
-  goal?: { out: { write(text: string): unknown } };
+  /** Goal mode: receives the dim round/summary lines (same rhythm as the core-direct loop had); `out` is optional for renderers consuming `onGoalEvent`. */
+  goal?: { out?: { write(text: string): unknown } };
   /** Collects main-session assistant text (complete messages) for `--json` output. */
   onAssistantText?: (text: string) => void;
   /**
@@ -253,7 +270,7 @@ export async function watchTask(
 ): Promise<WatchTaskResult> {
   const { t, renderer } = opts;
   // The Session this run is of: a switch's handoff names it before any session_meta does.
-  renderer?.followSession(opts.sessionId);
+  renderer?.followSession?.(opts.sessionId);
   let tally = new TaskOutcome();
   const queued = opts.queued;
   // A queued message waits behind other runs: until its own starts, nothing seen is its.
@@ -278,14 +295,14 @@ export async function watchTask(
     const prompt = opts.approvalPrompt;
     const run = async (): Promise<void> => {
       let decision: ApprovalDecision = "deny";
-      renderer?.beginUserPrompt(tc);
+      renderer?.beginUserPrompt?.(tc);
       try {
         decision = await prompt(tc);
       } finally {
         // The decision line renders before the screen unlocks, keeping
         // call → prompt → result adjacent (same contract as the core-direct loop).
-        renderer?.noteApprovalDecision(tc, decision);
-        renderer?.endUserPrompt();
+        renderer?.noteApprovalDecision?.(tc, decision);
+        renderer?.endUserPrompt?.();
       }
       try {
         await opts.client.request(
@@ -334,20 +351,32 @@ export async function watchTask(
         }
         waiting = false;
         tally = new TaskOutcome();
+        if (ev.contextWindow !== undefined) renderer?.setContextWindow?.(ev.contextWindow);
+        if (ev.state !== undefined) renderer?.onTaskState?.(ev as TaskStateEvent);
         continue;
       }
       if (ev.type === "task_state") {
-        if (ev.contextWindow !== undefined) renderer?.setContextWindow(ev.contextWindow);
+        if (ev.contextWindow !== undefined) renderer?.setContextWindow?.(ev.contextWindow);
+        if (ev.state !== undefined) renderer?.onTaskState?.(ev as TaskStateEvent);
         if (ev.state === "idle") break;
       }
       if (waiting) continue;
-      if (ev.type === "approval_request") answerApproval(ev);
+      if (ev.type === "approval_request") {
+        if (ev.toolCall !== undefined) {
+          renderer?.onApprovalRequest?.(ev as ApprovalRequestEvent);
+        }
+        answerApproval(ev);
+      }
+      if (ev.type === "goal_started" || ev.type === "goal_round" || ev.type === "goal_finished") {
+        renderer?.onGoalEvent?.(ev as unknown as GoalServerEvent);
+      }
       if (ev.type === "goal_finished") {
         const finished = ev as unknown as GoalFinishedEvent;
         outcome = { outcome: finished.outcome, rounds: finished.rounds, tokensUsed: finished.used };
       }
       if (ev.type === "resync_required") {
-        renderer?.printLine(dim(t.client.streamResynced()));
+        if (renderer?.onResync) renderer.onResync();
+        else renderer?.printLine?.(dim(t.client.streamResynced()));
       }
       continue;
     }
@@ -367,8 +396,8 @@ export async function watchTask(
         const elapsed = round > 0 ? now - segmentStartedAt : undefined;
         const label = dim(t.goalRound(++round));
         segmentStartedAt = now;
-        if (renderer) renderer.printGoalRound(label, elapsed);
-        else opts.goal.out.write(`${label}\n`);
+        if (renderer?.printGoalRound) renderer.printGoalRound(label, elapsed);
+        else if (!renderer?.onGoalEvent) opts.goal.out?.write(`${label}\n`);
       }
     }
     // A compaction's summary is no reply of the run's.
@@ -387,8 +416,8 @@ export async function watchTask(
   }
   // Settle any prompt still in flight (the run ended while a question was open).
   await promptChain.catch(() => undefined);
-  renderer?.endTask(Date.now() - segmentStartedAt);
-  if (opts.goal && outcome) {
+  renderer?.endTask?.(Date.now() - segmentStartedAt);
+  if (opts.goal?.out && outcome && !renderer?.onGoalEvent) {
     opts.goal.out.write(
       `${dim(t.goalFinished(outcome.outcome, outcome.rounds, humanizeTokens(outcome.tokensUsed)))}\n`,
     );
