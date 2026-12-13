@@ -1,0 +1,472 @@
+/**
+ * Banner, footer, model-choice cache, and incremental screen-state synchronization for `runTui`.
+ *
+ * Keeps per-token streaming updates cheap by diffing each `ScreenState` slice and omitting
+ * unchanged `banner`, `footer`, `queued`, `activity`, `models`, `editorPlaceholder`, and `items`
+ * fields so `BannerComponent`, `FooterBar`, and `QueueBar` retain their cached rendered lines.
+ */
+import type { Messages, ModelsResponse } from "@prismshadow/penguin-server/cli";
+import { checkModelReadinessNotice } from "../interactive/bootstrap.js";
+import type { InteractiveSession } from "../interactive/session.js";
+import type { ModelTarget } from "../switch-model-command.js";
+import type { Transcript, TranscriptState } from "../transcript/index.js";
+import { buildTuiSlashCommands, type PluginModeDescriptor } from "./commands.js";
+import type { TuiCopy } from "./copy.js";
+import { buildModelChoices } from "./pickers.js";
+import {
+  projectActivity,
+  projectQueuedMessages,
+  projectTranscriptItems,
+  projectUsage,
+  type LocalNotice,
+} from "./projection.js";
+import type {
+  FooterState,
+  ModelChoice,
+  NoticeTone,
+  PenguinTuiScreen,
+  QueuedMessage,
+  ScreenActivity,
+  ScreenState,
+  SessionBanner,
+  UsageSummary,
+} from "./screen/types.js";
+
+/** Active workspace path for the live or pending session. */
+export function activeWorkspace(session: InteractiveSession): string {
+  return session.session?.workspace ?? session.pending?.workspace ?? session.banner.workspace;
+}
+
+/** Active model target for the live, pending, or project-default session. */
+export function activeModelTarget(session: InteractiveSession): ModelTarget | undefined {
+  if (session.session !== null) {
+    return { provider: session.session.provider, modelId: session.session.modelId };
+  }
+  if (session.pending?.modelId !== undefined) {
+    return { provider: session.pending.provider ?? "", modelId: session.pending.modelId };
+  }
+  return session.projectDefault ?? undefined;
+}
+
+/** Active approval mode for the live or pending session. */
+export function activeApprovalMode(session: InteractiveSession): string | undefined {
+  return session.session?.approvalMode ?? session.pending?.approvalMode;
+}
+
+/** Active thinking level display value for the live or pending session. */
+export function activeThinkingDisplay(
+  session: InteractiveSession,
+  transcript: Transcript,
+): string | undefined {
+  if (session.session !== null) {
+    return session.session.thinkingLevel ?? transcript.session.thinkingLevel;
+  }
+  return session.pending?.thinkingLevel;
+}
+
+/** Builds the session banner shown at the top of scrollback. */
+export function buildSessionBanner(input: {
+  readonly session: InteractiveSession;
+  readonly cachedModels: ModelsResponse | undefined;
+  readonly version: string;
+  readonly remote: boolean;
+  readonly t: Messages;
+}): SessionBanner {
+  const { session, cachedModels, version, remote, t } = input;
+  const notices: Array<{ readonly text: string; readonly tone?: NoticeTone }> = [];
+  const readinessNotice =
+    session.session === null
+      ? checkModelReadinessNotice(
+          cachedModels,
+          session.pending?.modelId !== undefined
+            ? { provider: session.pending.provider ?? "", modelId: session.pending.modelId }
+            : undefined,
+          session.projectId,
+          session.client,
+          t,
+        )
+      : null;
+  if (readinessNotice !== null) {
+    notices.push({ text: readinessNotice, tone: "warning" });
+  }
+  if (session.session === null) {
+    notices.push({ text: t.chatNewConversation(), tone: "muted" });
+  }
+  return {
+    version,
+    agent: session.session?.agentId ?? session.agentId,
+    model: session.modelLabel(),
+    workspace: activeWorkspace(session),
+    remote,
+    connection: session.banner.connectionLabel,
+    ...(session.session ? { sessionId: session.session.sessionId } : {}),
+    ...(notices.length > 0 ? { notices } : {}),
+  };
+}
+
+/** Builds the footer metadata bar state from session and transcript state. */
+export function buildFooterState(input: {
+  readonly session: InteractiveSession;
+  readonly transcript: Transcript;
+  readonly state: TranscriptState;
+  readonly pluginModes: readonly PluginModeDescriptor[];
+  readonly remote: boolean;
+  readonly copy: TuiCopy;
+}): FooterState {
+  const { session, transcript, state, pluginModes, remote, copy } = input;
+  const usage = projectUsage(state.usage);
+  const activeModes = [...session.composerModes].map(
+    (name) => pluginModes.find((m) => m.name === name)?.command ?? name,
+  );
+  const statusText =
+    activeModes.length > 0 ? copy.notices.composerModesActive(activeModes) : undefined;
+  const thinkingLevel = activeThinkingDisplay(session, transcript);
+  const approvalMode = activeApprovalMode(session);
+  return {
+    agent: session.session?.agentId ?? session.agentId,
+    model: session.modelLabel(),
+    ...(thinkingLevel ? { thinkingLevel } : {}),
+    workspace: activeWorkspace(session),
+    remote,
+    connection: session.banner.connectionLabel,
+    ...(approvalMode ? { approvalMode } : {}),
+    ...(usage !== undefined ? { usage } : {}),
+    ...(statusText !== undefined ? { statusText } : {}),
+  };
+}
+
+function sameBanner(a: SessionBanner | null, b: SessionBanner): boolean {
+  if (a === null) return false;
+  if (
+    a.version !== b.version ||
+    a.agent !== b.agent ||
+    a.model !== b.model ||
+    a.workspace !== b.workspace ||
+    a.remote !== b.remote ||
+    a.connection !== b.connection ||
+    a.sessionId !== b.sessionId
+  ) {
+    return false;
+  }
+  const na = a.notices;
+  const nb = b.notices;
+  if (na === nb) return true;
+  if (!na || !nb || na.length !== nb.length) return false;
+  for (let i = 0; i < na.length; i += 1) {
+    if (na[i]!.text !== nb[i]!.text || na[i]!.tone !== nb[i]!.tone) return false;
+  }
+  return true;
+}
+
+function sameUsage(a: UsageSummary | undefined, b: UsageSummary | undefined): boolean {
+  if (a === b) return true;
+  if (!a || !b) return false;
+  return (
+    a.contextTokens === b.contextTokens &&
+    a.contextWindow === b.contextWindow &&
+    a.contextPercent === b.contextPercent &&
+    a.totalTokens === b.totalTokens &&
+    a.costUsd === b.costUsd &&
+    a.elapsed === b.elapsed &&
+    a.contextLabel === b.contextLabel &&
+    a.tokensLabel === b.tokensLabel &&
+    a.costLabel === b.costLabel
+  );
+}
+
+function sameFooter(a: FooterState | null, b: FooterState): boolean {
+  if (a === null) return false;
+  return (
+    a.agent === b.agent &&
+    a.model === b.model &&
+    a.thinkingLevel === b.thinkingLevel &&
+    a.workspace === b.workspace &&
+    a.remote === b.remote &&
+    a.connection === b.connection &&
+    a.approvalMode === b.approvalMode &&
+    a.statusText === b.statusText &&
+    sameUsage(a.usage, b.usage)
+  );
+}
+
+function sameQueued(a: readonly QueuedMessage[] | null, b: readonly QueuedMessage[]): boolean {
+  if (a === null || a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i += 1) {
+    if (a[i]!.id !== b[i]!.id || a[i]!.text !== b[i]!.text || a[i]!.mode !== b[i]!.mode) {
+      return false;
+    }
+  }
+  return true;
+}
+
+function sameActivity(a: ScreenActivity | null, b: ScreenActivity): boolean {
+  if (a === null) return false;
+  return (
+    a.status === b.status &&
+    a.label === b.label &&
+    a.detail === b.detail &&
+    a.interruptible === b.interruptible
+  );
+}
+
+export interface ScreenSyncDeps {
+  readonly version: string;
+  readonly t: Messages;
+  readonly copy: TuiCopy;
+  readonly getScreen: () => PenguinTuiScreen | undefined;
+  readonly getSession: () => InteractiveSession;
+  readonly getTranscript: () => Transcript;
+  readonly getLocalNotices: () => readonly LocalNotice[];
+  readonly getCachedModels: () => ModelsResponse | undefined;
+  readonly getPluginModes: () => readonly PluginModeDescriptor[];
+  readonly getActivityOverride: () => ScreenActivity | null;
+  readonly isRemote: () => boolean;
+  readonly isLeaving: () => boolean;
+}
+
+export interface ScreenSyncController {
+  getModelChoices(): ModelChoice[];
+  buildInitialState(opts: { readonly toolsExpanded: boolean }): ScreenState;
+  sync(): void;
+  scheduleSync(): void;
+  refreshCommands(): void;
+  cancelPending(): void;
+}
+
+/**
+ * Tracks last-sent `ScreenState` slices so streaming updates only patch what actually changed,
+ * and coalesces synchronous bursts of transcript mutations into a single microtask sync.
+ */
+export function createScreenSync(deps: ScreenSyncDeps): ScreenSyncController {
+  let lastModelsSource: ModelsResponse | undefined;
+  let lastModelTargetKey: string | null = null;
+  let cachedModelChoices: ModelChoice[] = [];
+
+  let lastBanner: SessionBanner | null = null;
+  let lastFooter: FooterState | null = null;
+  let lastQueued: readonly QueuedMessage[] | null = null;
+  let lastPendingSteering: TranscriptState["pendingSteering"] | null = null;
+  let lastPendingFollowUps: TranscriptState["pendingFollowUps"] | null = null;
+  let lastActivity: ScreenActivity | null = null;
+  let lastModels: readonly ModelChoice[] | null = null;
+  let lastPlaceholder: string | null = null;
+  let lastTranscript: Transcript | null = null;
+  let lastTranscriptVersion = -1;
+  let lastLocalNotices: readonly LocalNotice[] | null = null;
+  let syncScheduled = false;
+
+  const getModelChoices = (): ModelChoice[] => {
+    const source = deps.getCachedModels();
+    const target = activeModelTarget(deps.getSession());
+    const targetKey = target ? `${target.provider}\0${target.modelId}` : "";
+    if (source !== lastModelsSource || targetKey !== lastModelTargetKey) {
+      lastModelsSource = source;
+      lastModelTargetKey = targetKey;
+      cachedModelChoices = buildModelChoices(source, target, deps.copy);
+    }
+    return cachedModelChoices;
+  };
+
+  const buildInitialState = (opts: { readonly toolsExpanded: boolean }): ScreenState => {
+    const session = deps.getSession();
+    const transcript = deps.getTranscript();
+    const state = transcript.snapshot();
+    const remote = deps.isRemote();
+    const banner = buildSessionBanner({
+      session,
+      cachedModels: deps.getCachedModels(),
+      version: deps.version,
+      remote,
+      t: deps.t,
+    });
+    const footer = buildFooterState({
+      session,
+      transcript,
+      state,
+      pluginModes: deps.getPluginModes(),
+      remote,
+      copy: deps.copy,
+    });
+    const models = getModelChoices();
+    const activity: ScreenActivity = { status: "idle" };
+    const queued: QueuedMessage[] = [];
+    const editorPlaceholder = deps.copy.placeholders.idle;
+
+    lastBanner = banner;
+    lastFooter = footer;
+    lastQueued = queued;
+    lastPendingSteering = state.pendingSteering;
+    lastPendingFollowUps = state.pendingFollowUps;
+    lastActivity = activity;
+    lastModels = models;
+    lastPlaceholder = editorPlaceholder;
+    lastTranscript = transcript;
+    lastTranscriptVersion = state.version;
+    lastLocalNotices = deps.getLocalNotices();
+
+    return {
+      banner,
+      items: [],
+      queued,
+      activity,
+      footer,
+      commands: buildTuiSlashCommands({
+        copy: deps.copy,
+        getModels: getModelChoices,
+        pluginModes: deps.getPluginModes(),
+      }),
+      models,
+      toolsExpanded: opts.toolsExpanded,
+      thinkingVisible: false,
+      editorPlaceholder,
+    };
+  };
+
+  const sync = (): void => {
+    syncScheduled = false;
+    const screen = deps.getScreen();
+    if (!screen || deps.isLeaving()) return;
+
+    const session = deps.getSession();
+    const transcript = deps.getTranscript();
+    const state = transcript.snapshot();
+    const localNotices = deps.getLocalNotices();
+    const remote = deps.isRemote();
+
+    let changed = false;
+    let banner: SessionBanner | undefined;
+    let items: ReturnType<typeof projectTranscriptItems> | undefined;
+    let queued: QueuedMessage[] | undefined;
+    let activity: ScreenActivity | undefined;
+    let footer: FooterState | undefined;
+    let models: ModelChoice[] | undefined;
+    let editorPlaceholder: string | undefined;
+
+    const nextBanner = buildSessionBanner({
+      session,
+      cachedModels: deps.getCachedModels(),
+      version: deps.version,
+      remote,
+      t: deps.t,
+    });
+    if (!sameBanner(lastBanner, nextBanner)) {
+      lastBanner = nextBanner;
+      banner = nextBanner;
+      changed = true;
+    }
+
+    if (
+      transcript !== lastTranscript ||
+      state.version !== lastTranscriptVersion ||
+      localNotices !== lastLocalNotices
+    ) {
+      lastTranscript = transcript;
+      lastTranscriptVersion = state.version;
+      lastLocalNotices = localNotices;
+      items = projectTranscriptItems(
+        state.entries,
+        localNotices,
+        deps.t,
+        deps.copy,
+        transcript.subagents,
+      );
+      changed = true;
+    }
+
+    if (
+      state.pendingSteering !== lastPendingSteering ||
+      state.pendingFollowUps !== lastPendingFollowUps
+    ) {
+      lastPendingSteering = state.pendingSteering;
+      lastPendingFollowUps = state.pendingFollowUps;
+      const nextQueued = projectQueuedMessages(state);
+      if (!sameQueued(lastQueued, nextQueued)) {
+        lastQueued = nextQueued;
+        queued = nextQueued;
+        changed = true;
+      }
+    }
+
+    const nextActivity = projectActivity(state, deps.copy, deps.getActivityOverride());
+    if (!sameActivity(lastActivity, nextActivity)) {
+      lastActivity = nextActivity;
+      activity = nextActivity;
+      changed = true;
+    }
+
+    const nextFooter = buildFooterState({
+      session,
+      transcript,
+      state,
+      pluginModes: deps.getPluginModes(),
+      remote,
+      copy: deps.copy,
+    });
+    if (!sameFooter(lastFooter, nextFooter)) {
+      lastFooter = nextFooter;
+      footer = nextFooter;
+      changed = true;
+    }
+
+    const nextModels = getModelChoices();
+    if (nextModels !== lastModels) {
+      lastModels = nextModels;
+      models = nextModels;
+      changed = true;
+    }
+
+    const nextPlaceholder =
+      nextActivity.status !== "idle" ? deps.copy.placeholders.busy : deps.copy.placeholders.idle;
+    if (nextPlaceholder !== lastPlaceholder) {
+      lastPlaceholder = nextPlaceholder;
+      editorPlaceholder = nextPlaceholder;
+      changed = true;
+    }
+
+    if (!changed) return;
+
+    screen.update({
+      ...(banner !== undefined ? { banner } : {}),
+      ...(items !== undefined ? { items } : {}),
+      ...(queued !== undefined ? { queued } : {}),
+      ...(activity !== undefined ? { activity } : {}),
+      ...(footer !== undefined ? { footer } : {}),
+      ...(models !== undefined ? { models } : {}),
+      ...(editorPlaceholder !== undefined ? { editorPlaceholder } : {}),
+    });
+  };
+
+  const scheduleSync = (): void => {
+    if (syncScheduled || deps.isLeaving() || !deps.getScreen()) return;
+    syncScheduled = true;
+    queueMicrotask(() => {
+      if (!syncScheduled) return;
+      sync();
+    });
+  };
+
+  const refreshCommands = (): void => {
+    const screen = deps.getScreen();
+    if (!screen || deps.isLeaving()) return;
+    screen.setCommands(
+      buildTuiSlashCommands({
+        copy: deps.copy,
+        getModels: getModelChoices,
+        pluginModes: deps.getPluginModes(),
+      }),
+    );
+  };
+
+  const cancelPending = (): void => {
+    syncScheduled = false;
+  };
+
+  return {
+    getModelChoices,
+    buildInitialState,
+    sync,
+    scheduleSync,
+    refreshCommands,
+    cancelPending,
+  };
+}

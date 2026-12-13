@@ -328,7 +328,7 @@ describe("runTui: serialized first message and draft recovery", () => {
 
     tui.term.pasteAndSubmit("/exit");
     await tui.done;
-    expect(tui.out()).toContain(`penguin chat --resume ${session!.sessionId}`);
+    expect(tui.out()).toContain(`penguin tui --resume ${session!.sessionId}`);
   });
 
   it("does not clobber a replacement draft typed while first-message creation is failing", async () => {
@@ -543,7 +543,7 @@ describe("runTui: resume, Web-launched turns, Esc abort vs exit detach, and comp
 
     expect(session.status).toBe("running");
     expect(session.aborts).toBe(1);
-    expect(tui.out()).toContain(`penguin chat --resume ${SESSION_ID}`);
+    expect(tui.out()).toContain(`penguin tui --resume ${SESSION_ID}`);
 
     // Final screen content has no duplicated history or overlap records.
     const finalFrame = tui.term.plainOutput();

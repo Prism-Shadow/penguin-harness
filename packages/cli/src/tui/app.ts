@@ -3,15 +3,8 @@
  * `InteractiveSession`, structured `Transcript` projection, and `createTuiScreen` over the
  * existing server API without introducing a parallel runtime or wire protocol.
  */
+import { buildInfo } from "@prismshadow/penguin-core";
 import {
-  buildInfo,
-  type AmspRecord,
-  type ApprovalDecision,
-  type ToolCallPayload,
-} from "@prismshadow/penguin-core";
-import type { TaskCreateResponse } from "@prismshadow/penguin-server/api";
-import {
-  ApiError,
   listAgents,
   listAgentSessions,
   resolveSessionRef,
@@ -20,19 +13,23 @@ import {
   type SessionInfo,
 } from "@prismshadow/penguin-server/cli";
 import type { Terminal } from "@earendil-works/pi-tui";
-import { abortSessionTurn } from "../interactive/approval.js";
 import {
   bootstrapInteractiveSession,
-  checkModelReadinessNotice,
   type InteractiveBootstrap,
 } from "../interactive/bootstrap.js";
 import { describeInteractiveError, InteractiveSession } from "../interactive/session.js";
-import type { BusySendMode, InteractiveLaunchOptions, TurnOutcome } from "../interactive/types.js";
+import type { BusySendMode, InteractiveLaunchOptions } from "../interactive/types.js";
 import { projectModels } from "../server-session.js";
-import { formatModelLabel, type ModelTarget } from "../switch-model-command.js";
-import { callKey, Transcript } from "../transcript/index.js";
+import { Transcript, type SessionRenderer } from "../transcript/index.js";
+import { createApprovalFlow } from "./approval-flow.js";
 import {
-  buildTuiSlashCommands,
+  activeApprovalMode,
+  activeModelTarget,
+  activeThinkingDisplay,
+  activeWorkspace,
+  createScreenSync,
+} from "./chrome.js";
+import {
   parseTuiSlashCommand,
   type PluginModeDescriptor,
   type TuiSlashCommand,
@@ -43,33 +40,22 @@ import {
   type ExternalEditorOptions,
   type ExternalEditorResult,
 } from "./external-editor.js";
+import { createLaunchController } from "./launch.js";
 import {
   buildAgentPickerOptions,
-  buildModelChoices,
   buildResumePickerOptions,
   buildThinkingPickerOptions,
   loadPluginComposerModes,
 } from "./pickers.js";
-import {
-  projectActivity,
-  projectApprovalRequest,
-  projectQueuedMessages,
-  projectTranscriptItems,
-  projectUsage,
-  type LocalNotice,
-} from "./projection.js";
+import type { LocalNotice } from "./projection.js";
 import { mergeRecalledDraft, recallLastQueuedMessage } from "./recall.js";
 import { createTuiScreen } from "./screen/index.js";
-import type {
-  FooterState,
-  ModelChoice,
-  NoticeTone,
-  PenguinTuiScreen,
-  ScreenActivity,
-  ScreenIntent,
-  ScreenLocale,
-  SessionBanner,
-} from "./screen/types.js";
+import type { NoticeTone, PenguinTuiScreen, ScreenIntent, ScreenLocale } from "./screen/types.js";
+
+const RESUME_COMMAND = "penguin tui";
+const DETACHED_RENDERER: SessionRenderer = {
+  handle() {},
+};
 
 /** Optional runtime seams (primarily for edge-fake terminal tests without module mocking). */
 export interface TuiRuntimeOptions {
@@ -81,25 +67,6 @@ export interface TuiRuntimeOptions {
   readonly exitConfirmMs?: number;
   readonly processHooks?: boolean;
   readonly externalEditor?: (draft: string) => ExternalEditorResult;
-}
-
-interface Deferred<T = void> {
-  readonly promise: Promise<T>;
-  readonly resolve: (value: T) => void;
-}
-
-function createDeferred<T = void>(): Deferred<T> {
-  let resolve!: (value: T) => void;
-  const promise = new Promise<T>((res) => {
-    resolve = res;
-  });
-  return { promise, resolve };
-}
-
-interface ActiveApprovalState {
-  readonly key: string;
-  readonly tc: AmspRecord<ToolCallPayload>;
-  readonly settleExternal: (decision: ApprovalDecision) => void;
 }
 
 /** Runs the interactive full-screen TUI backed by an existing PenguinHarness server session. */
@@ -130,136 +97,48 @@ export async function runTui(
   let nextNoticeSeq = 1;
   let cachedModels: ModelsResponse | undefined = boot.bootstrap.models;
   let pluginModes: PluginModeDescriptor[] = [];
-  let activityOverride: ScreenActivity | null = null;
   let sessionGeneration = 0;
-  let ownTurnActive = false;
-  let followingExternal = false;
-  let abortSentForRun = false;
+  let overlayRequestId = 0;
   let recalling = false;
-  let activeApproval: ActiveApprovalState | null = null;
+  let externalEditorOpen = false;
   let leaving = false;
-  let launchTail: Promise<void> = Promise.resolve();
-  let startSignal: Deferred<void> | null = null;
 
-  const closing = createDeferred<void>();
-  let screen!: PenguinTuiScreen;
+  let resolveClosing!: () => void;
+  const closingPromise = new Promise<void>((res) => {
+    resolveClosing = res;
+  });
+
+  let screen: PenguinTuiScreen | undefined;
   let session!: InteractiveSession;
   let unsubscribeTranscript: (() => void) | null = null;
   let unsubscribeIntent: (() => void) | null = null;
 
-  const activeWorkspace = (): string =>
-    session.session?.workspace ?? session.pending?.workspace ?? session.banner.workspace;
+  const chrome = createScreenSync({
+    version,
+    t,
+    copy,
+    getScreen: () => screen,
+    getSession: () => session,
+    getTranscript: () => transcript,
+    getLocalNotices: () => localNotices,
+    getCachedModels: () => cachedModels,
+    getPluginModes: () => pluginModes,
+    getActivityOverride: () => launch.getActivityOverride(),
+    isRemote,
+    isLeaving: () => leaving,
+  });
 
-  const activeModelTarget = (): ModelTarget | undefined => {
-    if (session.session !== null) {
-      return { provider: session.session.provider, modelId: session.session.modelId };
-    }
-    if (session.pending?.modelId !== undefined) {
-      return { provider: session.pending.provider ?? "", modelId: session.pending.modelId };
-    }
-    return session.projectDefault ?? undefined;
-  };
-
-  const activeApprovalMode = (): string | undefined =>
-    session.session?.approvalMode ?? session.pending?.approvalMode;
-
-  const activeThinkingDisplay = (): string | undefined => {
-    if (session.session !== null) {
-      return session.session.thinkingLevel ?? transcript.session.thinkingLevel;
-    }
-    return session.pending?.thinkingLevel;
-  };
-
-  const modelChoices = (): ModelChoice[] =>
-    buildModelChoices(cachedModels, activeModelTarget(), copy);
-
-  const buildBanner = (): SessionBanner => {
-    const remote = isRemote();
-    const notices: Array<{ readonly text: string; readonly tone?: NoticeTone }> = [];
-    const readinessNotice =
-      session.session === null
-        ? checkModelReadinessNotice(
-            cachedModels,
-            session.pending?.modelId !== undefined
-              ? { provider: session.pending.provider ?? "", modelId: session.pending.modelId }
-              : undefined,
-            session.projectId,
-            session.client,
-            t,
-          )
-        : null;
-    if (readinessNotice !== null) {
-      notices.push({ text: readinessNotice, tone: "warning" });
-    }
-    if (session.session === null) {
-      notices.push({ text: t.chatNewConversation(), tone: "muted" });
-    }
-    return {
-      version,
-      agent: session.session?.agentId ?? session.agentId,
-      model: session.modelLabel(),
-      workspace: activeWorkspace(),
-      remote,
-      connection: session.banner.connectionLabel,
-      ...(session.session ? { sessionId: session.session.sessionId } : {}),
-      ...(notices.length > 0 ? { notices } : {}),
-    };
-  };
-
-  const buildFooter = (state = transcript.snapshot()): FooterState => {
-    const remote = isRemote();
-    const usage = projectUsage(state.usage);
-    const activeModes = [...session.composerModes].map(
-      (name) => pluginModes.find((m) => m.name === name)?.command ?? name,
-    );
-    const statusText =
-      activeModes.length > 0 ? copy.notices.composerModesActive(activeModes) : undefined;
-    const thinkingLevel = activeThinkingDisplay();
-    const approvalMode = activeApprovalMode();
-    return {
-      agent: session.session?.agentId ?? session.agentId,
-      model: session.modelLabel(),
-      ...(thinkingLevel ? { thinkingLevel } : {}),
-      workspace: activeWorkspace(),
-      remote,
-      connection: session.banner.connectionLabel,
-      ...(approvalMode ? { approvalMode } : {}),
-      ...(usage !== undefined ? { usage } : {}),
-      ...(statusText !== undefined ? { statusText } : {}),
-    };
-  };
-
-  const isBusy = (): boolean =>
-    session.busy || ownTurnActive || activityOverride !== null || transcript.status !== "idle";
-
-  const syncScreen = (): void => {
-    if (!screen || leaving) return;
-    const state = transcript.snapshot();
-    const activity = projectActivity(state, copy, activityOverride);
-    const busyNow = activity.status !== "idle";
-    screen.update({
-      banner: buildBanner(),
-      items: projectTranscriptItems(state.entries, localNotices, t, copy, transcript.subagents),
-      queued: projectQueuedMessages(state),
-      activity,
-      footer: buildFooter(state),
-      models: modelChoices(),
-      editorPlaceholder: busyNow ? copy.placeholders.busy : copy.placeholders.idle,
-    });
-  };
-
-  const refreshCommands = (): void => {
-    if (!screen || leaving) return;
-    screen.setCommands(
-      buildTuiSlashCommands({
-        copy,
-        getModels: modelChoices,
-        pluginModes,
-      }),
-    );
-  };
+  const approvalFlow = createApprovalFlow({
+    getScreen: () => screen,
+    getTranscript: () => transcript,
+    isLeaving: () => leaving,
+    onBeforePrompt: () => {
+      overlayRequestId += 1;
+    },
+  });
 
   const addNotice = (text: string, tone: NoticeTone = "info"): void => {
+    if (leaving) return;
     localNotices = [
       ...localNotices,
       {
@@ -269,7 +148,7 @@ export async function runTui(
         afterIndex: transcript.entries.length,
       },
     ];
-    syncScreen();
+    chrome.sync();
   };
 
   const addErrorNotice = (err: unknown): void => {
@@ -281,26 +160,27 @@ export async function runTui(
   };
 
   const restoreDraftIfEmpty = (text: string): boolean => {
-    if (screen.getDraft().trim().length === 0) {
+    if (screen && screen.getDraft().trim().length === 0) {
       screen.setDraft(text);
       return true;
     }
     return false;
   };
 
-  const settleActiveApprovalIfResolved = (): void => {
-    const current = activeApproval;
-    if (current === null) return;
-    const entry = transcript.findToolCall(current.tc.payload.tool_call_id, current.tc.origin);
-    if (entry?.decision !== undefined) {
-      const decision: ApprovalDecision = entry.decision === "allow" ? "allow" : "deny";
-      current.settleExternal(decision);
-      return;
-    }
-    if (transcript.status === "idle" && !session.busy) {
-      current.settleExternal("deny");
-    }
-  };
+  const launch = createLaunchController({
+    t,
+    copy,
+    closing: closingPromise,
+    getSession: () => session,
+    getTranscript: () => transcript,
+    getGeneration: () => sessionGeneration,
+    isLeaving: () => leaving,
+    isApprovalActive: () => approvalFlow.isActive(),
+    addNotice,
+    addErrorNotice,
+    restoreDraftIfEmpty,
+    syncScreen: () => chrome.sync(),
+  });
 
   const unbindTranscript = (): void => {
     unsubscribeTranscript?.();
@@ -312,436 +192,108 @@ export async function runTui(
     transcript = next;
     unsubscribeTranscript = transcript.subscribe(() => {
       if (transcript.status === "idle") {
-        abortSentForRun = false;
+        launch.onTranscriptIdle();
       }
-      settleActiveApprovalIfResolved();
-      syncScreen();
+      approvalFlow.settleIfResolved();
+      chrome.scheduleSync();
     });
   };
 
-  const clearActiveApproval = (decision: ApprovalDecision = "deny"): void => {
-    const current = activeApproval;
-    if (current !== null) {
-      current.settleExternal(decision);
-    } else if (screen?.hasActiveApproval()) {
-      screen.clearApproval();
-    }
-  };
-
-  const handleApprovalPrompt = async (
-    tc: AmspRecord<ToolCallPayload>,
-  ): Promise<ApprovalDecision> => {
-    const gen = sessionGeneration;
-    if (leaving) return "deny";
-
-    const key = callKey(tc.payload.tool_call_id, tc.origin);
-    const existing = transcript.findToolCall(tc.payload.tool_call_id, tc.origin)?.decision;
-    if (existing !== undefined) {
-      return existing === "allow" ? "allow" : "deny";
-    }
-
-    // Approvals take precedence over non-blocking overlays (Help / Pickers) without touching draft.
-    if (screen.hasOverlay()) {
-      screen.closeOverlay();
-    }
-
-    const req = projectApprovalRequest(tc, transcript.pendingApprovals.get(key));
-    const external = createDeferred<ApprovalDecision>();
-    let settled = false;
-    const settleExternal = (decision: ApprovalDecision): void => {
-      if (settled) return;
-      settled = true;
-      activeApproval = null;
-      if (screen.hasActiveApproval()) {
-        screen.clearApproval();
-      }
-      external.resolve(decision);
-    };
-
-    activeApproval = { key, tc, settleExternal };
-    try {
-      const decision = await Promise.race([
-        screen.requestApproval(req).then((res) => res.decision),
-        external.promise,
-      ]);
-      if (gen !== sessionGeneration || leaving) return "deny";
-      return decision;
-    } finally {
-      settled = true;
-      if (activeApproval?.key === key) {
-        activeApproval = null;
-      }
-    }
-  };
-
-  const followExternalRun = (gen: number): void => {
-    if (followingExternal || leaving || gen !== sessionGeneration) return;
-    if (!session.view || !session.busy) return;
-    followingExternal = true;
-    abortSentForRun = false;
-    void session
-      .followCurrentRun(closing.promise)
-      .catch((err: unknown) => {
-        if (gen !== sessionGeneration || leaving) return;
-        session.detach();
-        addErrorNotice(err);
-      })
-      .finally(() => {
-        followingExternal = false;
-        abortSentForRun = false;
-        if (gen === sessionGeneration && !leaving) {
-          syncScreen();
+  const createSessionController = (nextBootstrap: InteractiveBootstrap): InteractiveSession => {
+    let controller!: InteractiveSession;
+    controller = new InteractiveSession(nextBootstrap, t, {
+      renderer: () => {
+        if (leaving || controller !== session) {
+          queueMicrotask(() => controller.detach());
+          return DETACHED_RENDERER;
         }
-      });
-  };
-
-  const createSessionController = (nextBootstrap: InteractiveBootstrap): InteractiveSession =>
-    new InteractiveSession(nextBootstrap, t, {
-      renderer: () => transcript,
-      approvalPrompt: handleApprovalPrompt,
-      onBusy: () => {
-        startSignal?.resolve();
-        startSignal = null;
-        if (!ownTurnActive) {
-          followExternalRun(sessionGeneration);
-        }
-        syncScreen();
+        return transcript;
       },
+      approvalPrompt: (tc) => {
+        const promptGen = sessionGeneration;
+        return approvalFlow.prompt(
+          tc,
+          () => leaving || controller !== session || promptGen !== sessionGeneration,
+        );
+      },
+      onBusy: () => launch.onBusy(controller),
       onCompactEnd: (elapsedMs) => {
+        if (leaving || controller !== session) return;
         transcript.endCompact(elapsedMs);
       },
       onReset: () => {
+        if (leaving || controller !== session) return;
+        sessionGeneration += 1;
+        overlayRequestId += 1;
         localNotices = [];
-        abortSentForRun = false;
-        clearActiveApproval("deny");
+        approvalFlow.clear();
+        launch.resetState();
         bindTranscript(new Transcript());
       },
     });
+    return controller;
+  };
 
   const refreshAgentContext = (gen: number, projectId: string, agentId: string): void => {
     void loadPluginComposerModes(currentBootstrap.client, projectId, agentId).then((modes) => {
       if (gen !== sessionGeneration || leaving) return;
       pluginModes = modes;
-      refreshCommands();
+      chrome.refreshCommands();
     });
     if (cachedModels === undefined) {
       void projectModels(currentBootstrap.client, projectId).then((models) => {
         if (gen !== sessionGeneration || leaving || models === undefined) return;
         cachedModels = models;
-        refreshCommands();
-        syncScreen();
+        chrome.refreshCommands();
+        chrome.sync();
       });
     }
   };
 
-  const ensureModelsLoaded = async (): Promise<ModelsResponse | undefined> => {
+  const ensureModelsLoaded = async (gen: number): Promise<ModelsResponse | undefined> => {
     const fresh = await projectModels(session.client, session.projectId);
+    if (gen !== sessionGeneration || leaving) return undefined;
     if (fresh !== undefined) {
       cachedModels = fresh;
-      refreshCommands();
-      syncScreen();
+      chrome.refreshCommands();
+      chrome.sync();
     }
     return cachedModels;
   };
 
-  const serializeLaunch = (task: () => Promise<void>): void => {
-    const run = async (): Promise<void> => {
-      if (leaving) return;
-      await task();
-    };
-    launchTail = launchTail.then(run, run);
-  };
-
   const attachResumedCurrent = async (gen: number): Promise<void> => {
-    if (session.session === null) return;
-    const joined = await session.attachResumed();
-    if (gen !== sessionGeneration || leaving) return;
+    const targetSession = session;
+    if (gen !== sessionGeneration || leaving || targetSession.session === null) return;
+    const joined = await targetSession.attachResumed();
+    if (gen !== sessionGeneration || leaving || targetSession !== session) {
+      targetSession.detach();
+      return;
+    }
 
     transcript.loadHistory(joined.messages, {
-      sessionId: session.session.sessionId,
+      sessionId: targetSession.session.sessionId,
       activeRun: joined.running && joined.legacy,
     });
-    addNotice(t.resumedBanner(session.session.sessionId, joined.count), "info");
+    addNotice(t.resumedBanner(targetSession.session.sessionId, joined.count), "info");
     if (joined.running) {
       if (joined.legacy) addNotice(t.chatServerTooOld(), "warning");
       addNotice(t.chatFollowingResumed(), "info");
       if (joined.omitted > 0) addNotice(t.chatRunOmitted(joined.omitted), "warning");
     }
 
-    session.startView();
-    if (joined.running && session.busy) {
-      followExternalRun(gen);
+    targetSession.startView();
+    if (joined.running && targetSession.busy) {
+      launch.followExternalRun(gen);
     }
-    syncScreen();
-  };
-
-  const reportPostResult = (text: string, res: TaskCreateResponse): void => {
-    if (res.steered === true && transcript.pendingSteering.length === 0) {
-      addNotice(t.steerQueued(text), "muted");
-    } else if (res.queued === true && transcript.pendingFollowUps.length === 0) {
-      addNotice(t.messageQueued(text), "muted");
-    }
-  };
-
-  const handleTurnOutcome = (outcome: TurnOutcome, rawText: string): void => {
-    if (outcome.status === "completed") return;
-    const kept = session.consumeKeptMessage();
-    if (outcome.status === "session_create_failed") {
-      addNotice(
-        t.error(outcome.error instanceof Error ? outcome.error.message : String(outcome.error)),
-        "error",
-      );
-      const restored = restoreDraftIfEmpty(kept ?? rawText);
-      addNotice(
-        restored ? copy.notices.messageKeptInDraft : copy.notices.messageKeptPreservedDraft,
-        "warning",
-      );
-      return;
-    }
-    // Stream failures leave the old SessionView dead: detach so the next message re-joins cleanly.
-    if (!(outcome.error instanceof ApiError)) {
-      session.detach();
-    }
-    if (outcome.messageKept && session.session === null) {
-      transcript.reset();
-    }
-    addErrorNotice(outcome.error);
-    if (outcome.messageKept) {
-      const restored = restoreDraftIfEmpty(kept ?? rawText);
-      addNotice(
-        restored ? copy.notices.messageKeptInDraft : copy.notices.messageKeptPreservedDraft,
-        "warning",
-      );
-    }
-  };
-
-  const sendBusyMessage = async (
-    text: string,
-    busyMode: BusySendMode,
-    gen: number,
-  ): Promise<void> => {
-    try {
-      const response = await session.postMessage(text, {
-        promptHooks: [...session.composerModes],
-        busyMode,
-      });
-      if (gen !== sessionGeneration || leaving) return;
-      reportPostResult(text, response);
-      syncScreen();
-    } catch (err) {
-      if (gen !== sessionGeneration || leaving) return;
-      addErrorNotice(err);
-      restoreDraftIfEmpty(text);
-    }
-  };
-
-  const startMessageTurn = async (
-    text: string,
-    busyMode: BusySendMode,
-    gen: number,
-  ): Promise<void> => {
-    if (gen !== sessionGeneration || leaving) return;
-    if (session.session !== null && (session.busy || ownTurnActive)) {
-      await sendBusyMessage(text, busyMode, gen);
-      return;
-    }
-
-    const started = createDeferred<void>();
-    startSignal = started;
-    ownTurnActive = true;
-    abortSentForRun = false;
-    activityOverride = {
-      status: "connecting",
-      label: copy.notices.connectingSession,
-      interruptible: false,
-    };
-    syncScreen();
-
-    const turnPromise = session
-      .executeMessageTurn(text, closing.promise, {
-        busyMode,
-        onPostResult: (res) => {
-          activityOverride = null;
-          reportPostResult(text, res);
-          started.resolve();
-          syncScreen();
-        },
-      })
-      .then((outcome) => {
-        if (gen !== sessionGeneration || leaving) return;
-        handleTurnOutcome(outcome, text);
-      })
-      .catch((err: unknown) => {
-        if (gen !== sessionGeneration || leaving) return;
-        session.detach();
-        addErrorNotice(err);
-      })
-      .finally(() => {
-        if (gen === sessionGeneration) {
-          ownTurnActive = false;
-          abortSentForRun = false;
-          activityOverride = null;
-        }
-        if (startSignal === started) startSignal = null;
-        started.resolve();
-        if (gen === sessionGeneration && !leaving) {
-          syncScreen();
-          if (session.busy) followExternalRun(gen);
-        }
-      });
-
-    // Hold the launch lock only until the Session exists and POST /tasks settles (or fails),
-    // so mid-run steering, follow-ups, and Esc abort remain immediately responsive.
-    await Promise.race([started.promise, turnPromise]);
-  };
-
-  const startGoalTurn = async (
-    objective: string,
-    budget: number,
-    rawCommandText: string,
-    gen: number,
-  ): Promise<void> => {
-    if (gen !== sessionGeneration || leaving) return;
-    if (isBusy()) {
-      addNotice(copy.notices.busyCannotRun("/goal"), "warning");
-      restoreDraftIfEmpty(rawCommandText);
-      return;
-    }
-
-    const started = createDeferred<void>();
-    startSignal = started;
-    ownTurnActive = true;
-    abortSentForRun = false;
-    activityOverride = {
-      status: "connecting",
-      label: copy.notices.connectingSession,
-      interruptible: false,
-    };
-    syncScreen();
-
-    const turnPromise = session
-      .executeGoalTurn(objective, budget, rawCommandText, closing.promise)
-      .then((outcome) => {
-        if (gen !== sessionGeneration || leaving) return;
-        handleTurnOutcome(outcome, rawCommandText);
-      })
-      .catch((err: unknown) => {
-        if (gen !== sessionGeneration || leaving) return;
-        session.detach();
-        addErrorNotice(err);
-      })
-      .finally(() => {
-        if (gen === sessionGeneration) {
-          ownTurnActive = false;
-          abortSentForRun = false;
-          activityOverride = null;
-        }
-        if (startSignal === started) startSignal = null;
-        started.resolve();
-        if (gen === sessionGeneration && !leaving) {
-          syncScreen();
-          if (session.busy) followExternalRun(gen);
-        }
-      });
-
-    await Promise.race([started.promise, turnPromise]);
-  };
-
-  const runCompactTurn = async (gen: number): Promise<void> => {
-    if (gen !== sessionGeneration || leaving) return;
-    if (isBusy()) {
-      addNotice(copy.notices.busyCannotRun("/compact"), "warning");
-      return;
-    }
-    if (session.session === null) {
-      addNotice(t.chatNoConversation(), "muted");
-      return;
-    }
-    ownTurnActive = true;
-    abortSentForRun = false;
-    activityOverride = { status: "compacting", interruptible: true };
-    syncScreen();
-    try {
-      const outcome = await session.compact(closing.promise);
-      if (gen !== sessionGeneration || leaving) return;
-      if (outcome.kind === "nothing") {
-        addNotice(t.compactNothing(), "muted");
-      }
-    } catch (err) {
-      if (gen !== sessionGeneration || leaving) return;
-      if (!(err instanceof ApiError)) session.detach();
-      addErrorNotice(err);
-    } finally {
-      if (gen === sessionGeneration) {
-        ownTurnActive = false;
-        abortSentForRun = false;
-        activityOverride = null;
-        if (!leaving) syncScreen();
-      }
-    }
-  };
-
-  const runSwitchModel = async (target: ModelTarget, gen: number): Promise<void> => {
-    if (gen !== sessionGeneration || leaving) return;
-    if (session.session === null) {
-      const outcome = session.prepareSwitchModelCommand({ ok: true, target });
-      if (outcome.kind === "held") {
-        addNotice(t.switchModelHeld(outcome.label), "info");
-        if (outcome.readinessNotice !== null) {
-          addNotice(outcome.readinessNotice, "warning");
-        }
-        syncScreen();
-      }
-      return;
-    }
-    if (isBusy()) {
-      addNotice(t.switchModelBusy(), "warning");
-      return;
-    }
-    const current = activeModelTarget();
-    if (current && current.provider === target.provider && current.modelId === target.modelId) {
-      addNotice(
-        copy.notices.modelAlreadyCurrent(formatModelLabel(target.provider, target.modelId)),
-        "muted",
-      );
-      return;
-    }
-
-    ownTurnActive = true;
-    abortSentForRun = false;
-    activityOverride = {
-      status: "compacting",
-      label: copy.notices.switchingModel,
-      interruptible: true,
-    };
-    syncScreen();
-    try {
-      const outcome = await session.switchModel(target, closing.promise);
-      if (gen !== sessionGeneration || leaving) return;
-      if (outcome.kind === "refused") {
-        addNotice(outcome.message, "warning");
-      } else if (outcome.changed) {
-        addNotice(t.switchModelDone(outcome.previousLabel, outcome.currentLabel), "success");
-      }
-    } catch (err) {
-      if (gen !== sessionGeneration || leaving) return;
-      if (!(err instanceof ApiError)) session.detach();
-      addErrorNotice(err);
-    } finally {
-      if (gen === sessionGeneration) {
-        ownTurnActive = false;
-        abortSentForRun = false;
-        activityOverride = null;
-        if (!leaving) syncScreen();
-      }
-    }
+    chrome.sync();
   };
 
   const applyThinkingOutcome = async (
     parsed: Parameters<InteractiveSession["applyThinkingCommand"]>[0],
+    gen: number,
   ): Promise<void> => {
     const outcome = await session.applyThinkingCommand(parsed);
-    if (leaving) return;
+    if (gen !== sessionGeneration || leaving) return;
     switch (outcome.kind) {
       case "invalid":
         addNotice(t.error(t.thinkingInvalid(outcome.value)), "error");
@@ -759,62 +311,75 @@ export async function runTui(
         addNotice(t.error(outcome.message), "error");
         break;
     }
-    syncScreen();
+    chrome.sync();
+  };
+
+  const replaceSession = (
+    nextBootstrap: InteractiveBootstrap,
+    nextTranscript: Transcript,
+  ): number => {
+    sessionGeneration += 1;
+    overlayRequestId += 1;
+    approvalFlow.clear();
+    session.detach();
+    launch.resetState();
+
+    currentBootstrap = nextBootstrap;
+    localNotices = [];
+    bindTranscript(nextTranscript);
+    session = createSessionController(nextBootstrap);
+    pluginModes = [];
+    return sessionGeneration;
   };
 
   const switchToAgent = async (agentId: string): Promise<void> => {
+    if (leaving) return;
     const currentAgent = session.session?.agentId ?? session.agentId;
     if (agentId === currentAgent) {
       addNotice(copy.notices.agentAlreadyCurrent(agentId), "muted");
       return;
     }
-    const previousHint = session.resumeHintCommand();
-    const approvalMode = activeApprovalMode();
+    const previousHint = session.resumeHintCommand(RESUME_COMMAND);
+    const approvalMode = activeApprovalMode(session);
     const nextOptions: InteractiveLaunchOptions = {
       ...options,
       projectId: session.projectId,
       agentId,
-      workspace: activeWorkspace(),
+      workspace: activeWorkspace(session),
       ...(approvalMode !== undefined
         ? { approve: approvalMode, approvalMode }
         : { approvalMode: options.approvalMode }),
       resume: undefined,
     };
 
-    const nextBoot = await bootstrapInteractiveSession(nextOptions, t);
+    let nextBoot;
+    try {
+      nextBoot = await bootstrapInteractiveSession(nextOptions, t);
+    } catch (err) {
+      if (!leaving) addErrorNotice(err);
+      return;
+    }
     if (leaving || !nextBoot.ok) return;
 
-    sessionGeneration += 1;
-    const gen = sessionGeneration;
-    clearActiveApproval("deny");
-    session.detach();
-    ownTurnActive = false;
-    followingExternal = false;
-    abortSentForRun = false;
-    activityOverride = null;
-
-    currentBootstrap = nextBoot.bootstrap;
     cachedModels = nextBoot.bootstrap.models ?? cachedModels;
-    localNotices = [];
-    bindTranscript(new Transcript());
-    session = createSessionController(nextBoot.bootstrap);
-    pluginModes = [];
+    const gen = replaceSession(nextBoot.bootstrap, new Transcript());
 
     if (previousHint !== null) {
       addNotice(t.resumeHint(previousHint), "muted");
     }
     addNotice(copy.notices.agentSwitched(agentId), "info");
-    refreshCommands();
-    syncScreen();
+    chrome.refreshCommands();
+    chrome.sync();
     refreshAgentContext(gen, session.projectId, session.agentId);
   };
 
   const switchToResumedSession = async (sessionRef: string): Promise<void> => {
+    if (leaving) return;
     let targetId: string;
     try {
       targetId = await resolveSessionRef(session.client, session.projectId, sessionRef, t);
     } catch (err) {
-      addErrorNotice(err);
+      if (!leaving) addErrorNotice(err);
       return;
     }
     if (leaving) return;
@@ -825,36 +390,32 @@ export async function runTui(
 
     const nextOptions: InteractiveLaunchOptions = {
       projectId: session.projectId,
-      agentId: session.agentId,
+      agentId: session.session?.agentId ?? session.agentId,
       approvalMode: options.approvalMode,
-      verbose: screen.getToolsExpanded(),
+      verbose: screen?.getToolsExpanded() ?? options.verbose,
       resume: targetId,
       ...(options.server !== undefined ? { server: options.server } : {}),
     };
 
-    const nextBoot = await bootstrapInteractiveSession(nextOptions, t);
+    let nextBoot;
+    try {
+      nextBoot = await bootstrapInteractiveSession(nextOptions, t);
+    } catch (err) {
+      if (!leaving) addErrorNotice(err);
+      return;
+    }
     if (leaving) return;
     if (!nextBoot.ok || nextBoot.bootstrap.session === null) {
       addNotice(t.error(t.resumeNoSession()), "error");
       return;
     }
 
-    sessionGeneration += 1;
-    const gen = sessionGeneration;
-    clearActiveApproval("deny");
-    session.detach();
-    ownTurnActive = false;
-    followingExternal = false;
-    abortSentForRun = false;
-    activityOverride = null;
-
-    currentBootstrap = nextBoot.bootstrap;
-    localNotices = [];
-    bindTranscript(new Transcript({ sessionId: nextBoot.bootstrap.session.sessionId }));
-    session = createSessionController(nextBoot.bootstrap);
-    pluginModes = [];
-    refreshCommands();
-    syncScreen();
+    const gen = replaceSession(
+      nextBoot.bootstrap,
+      new Transcript({ sessionId: nextBoot.bootstrap.session.sessionId }),
+    );
+    chrome.refreshCommands();
+    chrome.sync();
 
     try {
       await attachResumedCurrent(gen);
@@ -862,11 +423,13 @@ export async function runTui(
       if (gen !== sessionGeneration || leaving) return;
       addErrorNotice(err);
     }
-    refreshAgentContext(gen, session.projectId, session.session?.agentId ?? session.agentId);
+    if (gen === sessionGeneration && !leaving) {
+      refreshAgentContext(gen, session.projectId, session.session?.agentId ?? session.agentId);
+    }
   };
 
   const guardOverlayAllowed = (): boolean => {
-    if (activeApproval !== null || screen.hasActiveApproval()) {
+    if (approvalFlow.isActive()) {
       addNotice(copy.notices.approvalInProgress, "warning");
       return false;
     }
@@ -874,116 +437,137 @@ export async function runTui(
   };
 
   const openModelPickerFlow = async (): Promise<void> => {
-    if (!guardOverlayAllowed()) return;
-    if (session.session !== null && isBusy()) {
+    if (!screen || !guardOverlayAllowed()) return;
+    if (session.session !== null && launch.isBusy()) {
       addNotice(t.switchModelBusy(), "warning");
       return;
     }
-    await ensureModelsLoaded();
-    if (leaving || !guardOverlayAllowed()) return;
-    const choices = modelChoices();
+    const gen = sessionGeneration;
+    const token = ++overlayRequestId;
+    await ensureModelsLoaded(gen);
+    if (
+      leaving ||
+      gen !== sessionGeneration ||
+      token !== overlayRequestId ||
+      !guardOverlayAllowed()
+    ) {
+      return;
+    }
+    const choices = chrome.getModelChoices();
     if (choices.length === 0) {
       addNotice(copy.pickers.modelNoConfigured, "muted");
       return;
     }
-    const current = activeModelTarget();
+    const current = activeModelTarget(session);
     const chosen = await screen.openModelPicker({
       items: choices,
       ...(current ? { currentProvider: current.provider, currentModelId: current.modelId } : {}),
     });
-    if (!chosen || leaving) return;
-    serializeLaunch(() =>
-      runSwitchModel({ provider: chosen.provider, modelId: chosen.modelId }, sessionGeneration),
+    if (!chosen || leaving || gen !== sessionGeneration) return;
+    void launch.enqueue(() =>
+      launch.runSwitchModel({ provider: chosen.provider, modelId: chosen.modelId }, gen),
     );
   };
 
   const openAgentPickerFlow = async (): Promise<void> => {
-    if (!guardOverlayAllowed()) return;
+    if (!screen || !guardOverlayAllowed()) return;
+    const gen = sessionGeneration;
+    const token = ++overlayRequestId;
     let agents;
     try {
       agents = await listAgents(session.client, session.projectId);
     } catch (err) {
-      addErrorNotice(err);
+      if (gen === sessionGeneration && !leaving) addErrorNotice(err);
       return;
     }
-    if (leaving || !guardOverlayAllowed()) return;
+    if (
+      leaving ||
+      gen !== sessionGeneration ||
+      token !== overlayRequestId ||
+      !guardOverlayAllowed()
+    ) {
+      return;
+    }
     const currentAgent = session.session?.agentId ?? session.agentId;
     const picked = await screen.openPicker(buildAgentPickerOptions(agents, currentAgent, copy));
-    if (!picked || leaving) return;
-    await switchToAgent(picked.value.agentId);
+    if (!picked || leaving || gen !== sessionGeneration) return;
+    void launch.enqueue(() => switchToAgent(picked.value.agentId));
   };
 
   const openResumePickerFlow = async (): Promise<void> => {
-    if (!guardOverlayAllowed()) return;
+    if (!screen || !guardOverlayAllowed()) return;
+    const gen = sessionGeneration;
+    const token = ++overlayRequestId;
     const agentId = session.session?.agentId ?? session.agentId;
     let sessions: SessionInfo[];
     try {
       sessions = await listAgentSessions(session.client, session.projectId, agentId);
     } catch (err) {
-      addErrorNotice(err);
+      if (gen === sessionGeneration && !leaving) addErrorNotice(err);
       return;
     }
-    if (leaving || !guardOverlayAllowed()) return;
+    if (
+      leaving ||
+      gen !== sessionGeneration ||
+      token !== overlayRequestId ||
+      !guardOverlayAllowed()
+    ) {
+      return;
+    }
     const picked = await screen.openPicker(
       buildResumePickerOptions(sessions, session.session?.sessionId ?? null, agentId, copy),
     );
-    if (!picked || leaving) return;
-    await switchToResumedSession(picked.value.sessionId);
+    if (!picked || leaving || gen !== sessionGeneration) return;
+    void launch.enqueue(() => switchToResumedSession(picked.value.sessionId));
   };
 
   const openThinkingPickerFlow = async (): Promise<void> => {
-    if (!guardOverlayAllowed()) return;
-    const current = activeThinkingDisplay();
+    if (!screen || !guardOverlayAllowed()) return;
+    const gen = sessionGeneration;
+    overlayRequestId += 1;
+    const current = activeThinkingDisplay(session, transcript);
     const picked = await screen.openPicker(buildThinkingPickerOptions(current, copy));
-    if (!picked || leaving) return;
+    if (!picked || leaving || gen !== sessionGeneration) return;
     if (picked.value === current) {
       addNotice(t.thinkingCurrent(session.thinkingLevelLabel()), "info");
       return;
     }
-    await applyThinkingOutcome({ ok: true, level: picked.value });
+    await applyThinkingOutcome({ ok: true, level: picked.value }, gen);
   };
 
   const requestLeave = (): void => {
     if (leaving) return;
     leaving = true;
     sessionGeneration += 1;
-    clearActiveApproval("deny");
-    closing.resolve();
+    overlayRequestId += 1;
+    chrome.cancelPending();
+    approvalFlow.clear();
+    resolveClosing();
   };
 
-  const requestInterrupt = (): void => {
-    if (leaving || activeApproval !== null || screen.hasActiveApproval()) return;
-    if (abortSentForRun) return;
-    const dispatched = session.abortActiveTurn();
-    if (dispatched) {
-      abortSentForRun = true;
-      addNotice(t.taskInterrupted(), "warning");
-      return;
-    }
-    if (session.session !== null && (session.busy || transcript.status !== "idle")) {
-      abortSentForRun = true;
-      void abortSessionTurn(session.client, session.session.sessionId);
-      addNotice(t.taskInterrupted(), "warning");
-    }
-  };
-
-  const handleRecall = async (currentDraft: string): Promise<void> => {
-    if (leaving || recalling || activeApproval !== null || screen.hasActiveApproval()) return;
+  const handleRecall = async (): Promise<void> => {
+    if (!screen || leaving || recalling || approvalFlow.isActive()) return;
     const liveSession = session.session;
     if (liveSession === null) return;
+    const gen = sessionGeneration;
 
     recalling = true;
     try {
-      const outcome = await recallLastQueuedMessage(session.client, liveSession.sessionId, {
-        pendingFollowUps: transcript.pendingFollowUps,
-        pendingSteering: transcript.pendingSteering,
-      });
-      if (leaving) return;
+      const outcome = await recallLastQueuedMessage(
+        session.client,
+        liveSession.sessionId,
+        {
+          pendingFollowUps: transcript.pendingFollowUps,
+          pendingSteering: transcript.pendingSteering,
+        },
+        locale,
+      );
+      if (leaving || gen !== sessionGeneration) return;
       switch (outcome.status) {
         case "empty":
           return;
         case "recalled":
-          screen.setDraft(mergeRecalledDraft(outcome.text, currentDraft));
+          screen.setDraft(mergeRecalledDraft(outcome.text, screen.getExpandedDraft()));
           addNotice(copy.notices.queueRecalled, "muted");
           return;
         case "already_started":
@@ -999,128 +583,41 @@ export async function runTui(
   };
 
   const handleExternalEditor = async (draft: string): Promise<void> => {
-    if (!guardOverlayAllowed()) return;
-    const editorFn =
-      runtime.externalEditor ??
-      ((text: string) =>
-        editDraftInExternalEditor(text, {
-          ...(runtime.env ? { env: runtime.env } : {}),
-        } satisfies ExternalEditorOptions));
-    const result = await screen.runSuspended(() => editorFn(draft));
-    if (leaving) return;
-    if (!result.ok) {
-      addNotice(
-        result.reason === "missing_editor"
-          ? copy.notices.externalEditorMissing
-          : copy.notices.externalEditorFailed(result.detail ?? "unknown error"),
-        result.reason === "missing_editor" ? "warning" : "error",
-      );
-      return;
-    }
-    if (result.text !== draft) {
-      screen.setDraft(result.text);
+    if (!screen || externalEditorOpen || !guardOverlayAllowed()) return;
+    const gen = sessionGeneration;
+    externalEditorOpen = true;
+    try {
+      const editorFn =
+        runtime.externalEditor ??
+        ((text: string) =>
+          editDraftInExternalEditor(text, {
+            ...(runtime.env ? { env: runtime.env } : {}),
+          } satisfies ExternalEditorOptions));
+      const result = await screen.runSuspended(() => editorFn(draft));
+      if (leaving || gen !== sessionGeneration) return;
+      if (!result.ok) {
+        addNotice(
+          result.reason === "missing_editor"
+            ? copy.notices.externalEditorMissing
+            : copy.notices.externalEditorFailed(result.detail ?? "unknown error"),
+          result.reason === "missing_editor" ? "warning" : "error",
+        );
+        return;
+      }
+      if (result.text !== draft) {
+        screen.setDraft(result.text);
+      }
+    } catch (err) {
+      if (!leaving && gen === sessionGeneration) addErrorNotice(err);
+    } finally {
+      externalEditorOpen = false;
     }
   };
 
-  const handleSlashCommand = async (
-    command: TuiSlashCommand,
-    rawText: string,
-    gen: number,
-  ): Promise<void> => {
-    switch (command.kind) {
-      case "exit":
-        requestLeave();
-        return;
-      case "help":
-        if (guardOverlayAllowed()) screen.openHelp();
-        return;
-      case "verbose": {
-        const expanded = !screen.getToolsExpanded();
-        screen.setToolsExpanded(expanded);
-        addNotice(expanded ? t.verboseOn() : t.verboseOff(), "muted");
-        return;
-      }
-      case "thinking":
-        if (command.result.ok && command.result.level === null) {
-          await openThinkingPickerFlow();
-        } else {
-          await applyThinkingOutcome(command.result);
-        }
-        return;
-      case "model":
-        if (command.result.ok && command.result.target === null) {
-          await openModelPickerFlow();
-          return;
-        }
-        await handleSwitchModelCommand(command.result, gen);
-        return;
-      case "switch-model":
-        await handleSwitchModelCommand(command.result, gen);
-        return;
-      case "agent":
-        if (command.agentId === null) {
-          await openAgentPickerFlow();
-          return;
-        }
-        if (!guardOverlayAllowed()) return;
-        try {
-          const agents = await listAgents(session.client, session.projectId);
-          if (!agents.some((a) => a.agentId === command.agentId)) {
-            addNotice(copy.notices.agentNotFound(command.agentId), "error");
-            return;
-          }
-          await switchToAgent(command.agentId);
-        } catch (err) {
-          addErrorNotice(err);
-        }
-        return;
-      case "resume":
-        if (command.sessionRef === null) {
-          await openResumePickerFlow();
-          return;
-        }
-        if (!guardOverlayAllowed()) return;
-        await switchToResumedSession(command.sessionRef);
-        return;
-      case "compact":
-        serializeLaunch(() => runCompactTurn(gen));
-        return;
-      case "clear":
-        if (isBusy()) {
-          addNotice(copy.notices.busyCannotRun("/clear"), "warning");
-          return;
-        }
-        if (session.session === null) {
-          addNotice(t.chatNoConversation(), "muted");
-          return;
-        }
-        {
-          const cleared = session.clearConversation();
-          if (cleared.resumeCommand !== null) {
-            addNotice(t.resumeHint(cleared.resumeCommand), "muted");
-          }
-          addNotice(t.clearDone(), "info");
-          syncScreen();
-        }
-        return;
-      case "goal": {
-        const parsedGoal = command.result;
-        if (!parsedGoal.ok) {
-          const message =
-            parsedGoal.reason === "budget" ? t.goalBudgetInvalid(parsedGoal.value) : t.goalUsage();
-          addNotice(t.error(message), "error");
-          return;
-        }
-        serializeLaunch(() => startGoalTurn(parsedGoal.objective, parsedGoal.budget, rawText, gen));
-        return;
-      }
-    }
-  };
-
-  const handleSwitchModelCommand = async (
+  const handleSwitchModelCommand = (
     result: Extract<TuiSlashCommand, { kind: "switch-model" }>["result"],
     gen: number,
-  ): Promise<void> => {
+  ): void => {
     const outcome = session.prepareSwitchModelCommand(result);
     switch (outcome.kind) {
       case "usage_error":
@@ -1134,11 +631,126 @@ export async function runTui(
         if (outcome.readinessNotice !== null) {
           addNotice(outcome.readinessNotice, "warning");
         }
-        syncScreen();
+        chrome.sync();
         return;
       case "needs_turn":
-        serializeLaunch(() => runSwitchModel(outcome.target, gen));
+        void launch.enqueue(() => launch.runSwitchModel(outcome.target, gen));
         return;
+    }
+  };
+
+  const handleSlashCommand = async (
+    command: TuiSlashCommand,
+    rawText: string,
+    gen: number,
+  ): Promise<void> => {
+    switch (command.kind) {
+      case "exit":
+        requestLeave();
+        return;
+      case "help":
+        if (screen && guardOverlayAllowed()) {
+          overlayRequestId += 1;
+          screen.openHelp();
+        }
+        return;
+      case "verbose": {
+        if (!screen) return;
+        const expanded = !screen.getToolsExpanded();
+        screen.setToolsExpanded(expanded);
+        addNotice(expanded ? t.verboseOn() : t.verboseOff(), "muted");
+        return;
+      }
+      case "thinking":
+        if (command.result.ok && command.result.level === null) {
+          await openThinkingPickerFlow();
+        } else {
+          await applyThinkingOutcome(command.result, gen);
+        }
+        return;
+      case "model":
+        if (command.result.ok && command.result.target === null) {
+          await openModelPickerFlow();
+          return;
+        }
+        handleSwitchModelCommand(command.result, gen);
+        return;
+      case "switch-model":
+        handleSwitchModelCommand(command.result, gen);
+        return;
+      case "agent":
+        if (command.agentId === null) {
+          await openAgentPickerFlow();
+          return;
+        }
+        if (!guardOverlayAllowed()) return;
+        {
+          const targetAgent = command.agentId;
+          void launch.enqueue(async () => {
+            if (leaving || !guardOverlayAllowed()) return;
+            try {
+              const agents = await listAgents(session.client, session.projectId);
+              if (leaving) return;
+              if (!agents.some((a) => a.agentId === targetAgent)) {
+                addNotice(copy.notices.agentNotFound(targetAgent), "error");
+                return;
+              }
+              await switchToAgent(targetAgent);
+            } catch (err) {
+              if (!leaving) addErrorNotice(err);
+            }
+          });
+        }
+        return;
+      case "resume":
+        if (command.sessionRef === null) {
+          await openResumePickerFlow();
+          return;
+        }
+        if (!guardOverlayAllowed()) return;
+        {
+          const targetRef = command.sessionRef;
+          void launch.enqueue(async () => {
+            if (leaving || !guardOverlayAllowed()) return;
+            await switchToResumedSession(targetRef);
+          });
+        }
+        return;
+      case "compact":
+        void launch.enqueue(() => launch.runCompactTurn(gen));
+        return;
+      case "clear":
+        void launch.enqueue(async () => {
+          if (gen !== sessionGeneration || leaving) return;
+          if (launch.isBusy()) {
+            addNotice(copy.notices.busyCannotRun("/clear"), "warning");
+            return;
+          }
+          if (session.session === null) {
+            addNotice(t.chatNoConversation(), "muted");
+            return;
+          }
+          const cleared = session.clearConversation(RESUME_COMMAND);
+          if (cleared.resumeCommand !== null) {
+            addNotice(t.resumeHint(cleared.resumeCommand), "muted");
+          }
+          addNotice(t.clearDone(), "info");
+          chrome.sync();
+        });
+        return;
+      case "goal": {
+        const parsedGoal = command.result;
+        if (!parsedGoal.ok) {
+          const message =
+            parsedGoal.reason === "budget" ? t.goalBudgetInvalid(parsedGoal.value) : t.goalUsage();
+          addNotice(t.error(message), "error");
+          return;
+        }
+        void launch.enqueue(() =>
+          launch.startGoalTurn(parsedGoal.objective, parsedGoal.budget, rawText, gen),
+        );
+        return;
+      }
     }
   };
 
@@ -1162,7 +774,7 @@ export async function runTui(
         if (mode.matched) {
           addNotice(t.composerModeState(mode.command, mode.enabled), "info");
           if (!mode.body.trim()) {
-            syncScreen();
+            chrome.sync();
             return;
           }
           messageText = mode.body.trim();
@@ -1175,7 +787,7 @@ export async function runTui(
       }
     }
 
-    serializeLaunch(() => startMessageTurn(messageText, busyMode, gen));
+    void launch.enqueue(() => launch.startMessageTurn(messageText, busyMode, gen));
   };
 
   const handleIntent = (intent: ScreenIntent): void => {
@@ -1189,11 +801,11 @@ export async function runTui(
         return;
       case "recall":
         if (intent.source === "queue") {
-          void handleRecall(intent.currentDraft);
+          void handleRecall();
         }
         return;
       case "interrupt":
-        requestInterrupt();
+        launch.requestInterrupt();
         return;
       case "leave":
         requestLeave();
@@ -1201,18 +813,22 @@ export async function runTui(
       case "open-model-picker":
         void openModelPickerFlow();
         return;
-      case "select-model":
-        serializeLaunch(() =>
-          runSwitchModel({ provider: intent.provider, modelId: intent.modelId }, sessionGeneration),
+      case "select-model": {
+        const gen = sessionGeneration;
+        void launch.enqueue(() =>
+          launch.runSwitchModel({ provider: intent.provider, modelId: intent.modelId }, gen),
         );
         return;
+      }
       case "open-external-editor":
         void handleExternalEditor(intent.draft);
+        return;
+      case "open-help":
+        overlayRequestId += 1;
         return;
       case "approval":
       case "toggle-tools":
       case "toggle-thinking":
-      case "open-help":
         return;
     }
   };
@@ -1227,50 +843,53 @@ export async function runTui(
     ...(runtime.color !== undefined ? { color: runtime.color } : {}),
     ...(runtime.env !== undefined ? { env: runtime.env } : {}),
     remote,
-    ...(!remote ? { workspacePath: activeWorkspace() } : {}),
+    ...(!remote ? { workspacePath: activeWorkspace(session) } : {}),
     autoOpenModelPicker: false,
     ...(runtime.spinnerIntervalMs !== undefined
       ? { spinnerIntervalMs: runtime.spinnerIntervalMs }
       : {}),
     ...(runtime.exitConfirmMs !== undefined ? { exitConfirmMs: runtime.exitConfirmMs } : {}),
     ...(runtime.processHooks !== undefined ? { processHooks: runtime.processHooks } : {}),
-    initialState: {
-      banner: buildBanner(),
-      items: [],
-      queued: [],
-      activity: { status: "idle" },
-      footer: buildFooter(),
-      commands: buildTuiSlashCommands({ copy, getModels: modelChoices, pluginModes }),
-      models: modelChoices(),
-      toolsExpanded: options.verbose,
-      thinkingVisible: false,
-      editorPlaceholder: copy.placeholders.idle,
-    },
+    initialState: chrome.buildInitialState({ toolsExpanded: options.verbose }),
   });
 
   unsubscribeIntent = screen.onIntent(handleIntent);
 
   try {
+    // Queue initial resume subscription ahead of any user submissions accepted once screen starts.
+    const initialAttach =
+      boot.bootstrap.resumed && session.session !== null
+        ? launch.enqueue(() => attachResumedCurrent(sessionGeneration))
+        : null;
     screen.start();
-    if (boot.bootstrap.resumed && session.session !== null) {
-      await attachResumedCurrent(sessionGeneration);
+    if (initialAttach !== null) {
+      await Promise.race([initialAttach, closingPromise]);
+      if (leaving) {
+        void initialAttach.catch(() => undefined);
+      } else {
+        await initialAttach;
+      }
     }
-    refreshAgentContext(
-      sessionGeneration,
-      session.projectId,
-      session.session?.agentId ?? session.agentId,
-    );
-    await closing.promise;
+    if (!leaving) {
+      refreshAgentContext(
+        sessionGeneration,
+        session.projectId,
+        session.session?.agentId ?? session.agentId,
+      );
+    }
+    await closingPromise;
   } finally {
     leaving = true;
-    clearActiveApproval("deny");
+    sessionGeneration += 1;
+    chrome.cancelPending();
+    approvalFlow.clear();
     unsubscribeIntent?.();
     unbindTranscript();
     // Detach only closes the SSE subscription: any running Task continues on the server.
     session.detach();
     await screen.dispose();
 
-    const hintCommand = session.resumeHintCommand();
+    const hintCommand = session.resumeHintCommand(RESUME_COMMAND);
     if (hintCommand !== null) {
       out.write(`${t.resumeHint(hintCommand)}\n`);
     }

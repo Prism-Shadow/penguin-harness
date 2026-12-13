@@ -505,7 +505,7 @@ describe("runTui: /agent and /resume pickers", () => {
 
     tui.term.pasteAndSubmit("/exit");
     await tui.done;
-    expect(tui.out()).toContain(`penguin chat --resume ${s2.sessionId}`);
+    expect(tui.out()).toContain(`penguin tui --resume ${s2.sessionId}`);
   });
 });
 
@@ -561,7 +561,7 @@ describe("runTui: /compact, /clear, /goal, and plugin composer modes", () => {
     // /clear starts a fresh lazy Session and advertises the old Session's resume command.
     tui.term.pasteAndSubmit("/clear");
     await vi.waitFor(() => expect(tui.term.plainOutput()).toContain(t.clearDone()));
-    expect(tui.term.plainOutput()).toContain(`penguin chat --resume ${first!.sessionId}`);
+    expect(tui.term.plainOutput()).toContain(`penguin tui --resume ${first!.sessionId}`);
     expect(server.sessions.size).toBe(1);
 
     // /goal creates the replacement Session and renders goal_round / goal_finished from server events.
