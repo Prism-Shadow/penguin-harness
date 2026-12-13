@@ -6358,7 +6358,7 @@ export const zh = {
     budgetStoredAs: (amount: string): string => `存为 ${amount} / 月`,
     /** The 工位 group under the company sidebar's channel list: one row per employee. */
     sessionList: {
-      desks: (n: number): string => `工位（${n}）`,
+      desks: "工位",
       deskOf: (name: string): string => `${name} 的工位`,
       running: "运行中",
       noEmployees: "这个组织还没有员工",

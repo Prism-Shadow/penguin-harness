@@ -6105,7 +6105,7 @@ Example: Optimize the current app's interface so complete beginners with no tech
     budgetStoredAs: (amount: string): string => `Stored as ${amount} / month`,
     /** The 工位 group under the company sidebar's channel list: one row per employee. */
     sessionList: {
-      desks: (n: number): string => `Desks (${n})`,
+      desks: "Desks",
       deskOf: (name: string): string => `${name}'s desk`,
       running: "Running",
       noEmployees: "This organization has no employees yet",
