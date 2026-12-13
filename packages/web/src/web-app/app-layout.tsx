@@ -319,6 +319,11 @@ function ShellLayout({ renderRoute }: LayoutProps) {
 /**
  * What the kit's Sidebar holds: on a phone (its sheet) the pinned column, closing the sheet as a
  * row is followed; from `md` up the pinned column, or the rail while folded.
+ *
+ * Folding keeps the column on screen until the container's width has closed over it, and the
+ * column keeps its full width meanwhile, so it is clipped by the closing edge rather than
+ * emptied first and squeezed (p4-r1-motion-002). Unfolding shows the column at once, revealed
+ * as the width grows.
  */
 function SidebarColumn({
   collapsed,
@@ -333,15 +338,58 @@ function SidebarColumn({
 }) {
   const { sidebar } = webAppDeps.useDeps();
   const { isMobile, setOpenMobile } = useSidebar();
+  const folded = useFoldedOnceClosed(collapsed);
   if (isMobile) return <sidebar.Column onNavigate={() => setOpenMobile(false)} />;
-  return collapsed ? (
+  return folded ? (
     <sidebar.Rail {...(band ? {} : { onExpand: onFold })} />
   ) : (
-    <sidebar.Column
-      {...(band ? {} : { onCollapse: onFold })}
-      initialSearchOpen={initialSearchOpen}
-    />
+    <div className="flex min-h-0 w-(--sidebar-width) flex-1 shrink-0 flex-col">
+      <sidebar.Column
+        {...(band ? {} : { onCollapse: onFold })}
+        initialSearchOpen={initialSearchOpen}
+      />
+    </div>
   );
+}
+
+/**
+ * `collapsed`, except that a fold turns true only once the sidebar container's width transition
+ * has run (its `transitionend`, or its computed duration when that never comes: reduced motion,
+ * a hidden tab).
+ */
+function useFoldedOnceClosed(collapsed: boolean): boolean {
+  const [closed, setClosed] = useState(collapsed);
+  useEffect(() => {
+    if (!collapsed) {
+      setClosed(false);
+      return;
+    }
+    const container = document.querySelector<HTMLElement>('[data-slot="sidebar-container"]');
+    const seconds = (value: string) =>
+      Math.max(
+        0,
+        ...value
+          .split(",")
+          .map((part) => parseFloat(part) * (part.includes("ms") ? 0.001 : 1) || 0),
+      );
+    const style = container ? getComputedStyle(container) : null;
+    const wait = style ? seconds(style.transitionDuration) + seconds(style.transitionDelay) : 0;
+    if (container === null || wait === 0) {
+      setClosed(true);
+      return;
+    }
+    const done = () => setClosed(true);
+    const onEnd = (event: TransitionEvent) => {
+      if (event.target === container && event.propertyName === "width") done();
+    };
+    container.addEventListener("transitionend", onEnd);
+    const timer = setTimeout(done, wait * 1000 + 50);
+    return () => {
+      container.removeEventListener("transitionend", onEnd);
+      clearTimeout(timer);
+    };
+  }, [collapsed]);
+  return collapsed && closed;
 }
 
 /**
