@@ -2304,7 +2304,7 @@ export function ModelsPage() {
  *   the same one-to-one path menu). Only once a protocol is determined (detected or
  *   picked) does the "fetch model list" action appear; it lists the endpoint
  *   (POST models/list) into a pick list (ImportPickList), every model ticked, and the
- *   action becomes "import N models", held while nothing is ticked. That one hands the
+ *   action becomes "import N models" (pressed with nothing ticked, it says so). That one hands the
  *   group's connection and the rows of the ticked models to the page for one table PUT: the
  *   base URL, protocol and key are written once, as the group's, and the rows store nothing
  *   of them. The list answers for the key, base URL and protocol it was fetched with: it is
@@ -2314,8 +2314,9 @@ export function ModelsPage() {
  *
  * Detection failure turns the suffix amber and keeps both ways out usable — pick the
  * protocol by hand, or switch back to create-only. Errors render inside the dialog;
- * nothing persists until a listing succeeded. A name the rule refuses, or one already taken,
- * is said under the field as it is typed, and holds both actions until it is fixed. Closing
+ * nothing persists until a listing succeeded. Every verb is pressable (the kit's Forms pattern):
+ * pressing one with an empty, refused or taken name — or Fetch with no base URL — says what to
+ * type under the field and goes no further; after that the fields are rechecked as they change. Closing
  * the dialog with anything typed asks first; nothing closes it while an import is running.
  */
 function AddGroupDialog({
@@ -2372,19 +2373,35 @@ function AddGroupDialog({
   const detectSeq = useRef(0);
 
   const trimmed = name.trim();
-  /** What is wrong with the name as typed; an empty one is only marked required. */
-  const nameError =
+  /**
+   * Checked when a verb is pressed (the kit's Forms pattern): Confirm, Fetch or Import; after
+   * that, as the fields change.
+   */
+  const [submitted, setSubmitted] = useState(false);
+  /** What is wrong with the name. */
+  const nameProblem =
     trimmed === ""
-      ? null
+      ? S.models.groupNameRequired
       : !/^[a-z0-9][a-z0-9_-]{0,31}$/.test(trimmed)
         ? S.models.groupNameInvalid
         : MODEL_PROVIDERS.some((p) => p.id === trimmed) || rows.some((r) => r.provider === trimmed)
           ? S.models.groupNameExists
           : null;
-  const nameValid = trimmed !== "" && nameError === null;
+  const nameValid = nameProblem === null;
+  const nameError = submitted ? nameProblem : null;
+  /** Says what is wrong on this render and puts the caret in the first wrong field. */
+  const flagWrong = () => {
+    setSubmitted(true);
+    requestAnimationFrame(() =>
+      document
+        .querySelector<HTMLElement>('[data-slot="dialog-content"] [aria-invalid="true"]')
+        ?.focus(),
+    );
+  };
 
   const confirmCreate = () => {
     if (nameValid) onManual(trimmed);
+    else flagWrong();
   };
 
   const detect = async () => {
@@ -2456,7 +2473,8 @@ function AddGroupDialog({
       : null;
 
   const fetchList = async () => {
-    if (!nameValid || clientType === null) return;
+    if (clientType === null) return;
+    if (!nameValid || baseUrl.trim() === "") return flagWrong();
     const url = baseUrl.trim();
     if (!detectableBaseUrl(url)) {
       setError(S.models.groupImportNeedUrl);
@@ -2501,7 +2519,10 @@ function AddGroupDialog({
   };
 
   const runImport = async () => {
-    if (!nameValid || clientType === null || list === null || list.picked.size === 0) return;
+    if (clientType === null || list === null) return;
+    setSubmitted(true);
+    if (!nameValid) return flagWrong();
+    if (list.picked.size === 0) return;
     const n = trimmed;
     const chosen = list.ids.filter((id) => list.picked.has(id));
     const built = buildImportedRows(rows, n, chosen);
@@ -2524,11 +2545,14 @@ function AddGroupDialog({
 
   const busy = importing !== null;
   /**
-   * An import needs an endpoint: a blank base URL holds Import and Detect, and is said under the
-   * field once something is typed (the other required base URL fields' rule).
+   * An import needs an endpoint: a blank base URL holds Detect (its tooltip says why), and is
+   * said under the field once Fetch was pressed.
    */
   const baseUrlMissing = baseUrl.trim() === "";
-  const baseUrlError = form.dirty && baseUrlMissing ? S.models.baseUrlRequired : null;
+  const baseUrlError = submitted && baseUrlMissing ? S.models.baseUrlRequired : null;
+  /** Import pressed with nothing ticked. */
+  const pickError =
+    submitted && list !== null && list.picked.size === 0 ? S.models.groupImportPickNone : null;
   const requestClose = useGuardedClose(onClose, form.scope, { locked: busy });
   const suffixLabel =
     clientType === null ? S.models.protocolUnset : protocolPathForModel(trimmed, clientType);
@@ -2678,6 +2702,7 @@ function AddGroupDialog({
                     onChange={(picked) => setListing({ ...list, picked })}
                   />
                 )}
+                {pickError !== null && <FieldError>{pickError}</FieldError>}
                 {importing !== null && (
                   <p role="status" className="flex items-center gap-2 text-muted-foreground">
                     <Spinner />
@@ -2698,7 +2723,8 @@ function AddGroupDialog({
               {S.common.cancel}
             </Button>
             {mode === "create" ? (
-              <Button type="submit" disabled={!nameValid}>
+              // Always pressable: pressing it says what is missing (the kit's Forms pattern).
+              <Button type="submit">
                 {S.common.confirm}
               </Button>
             ) : (
@@ -2709,7 +2735,7 @@ function AddGroupDialog({
               (list === null ? (
                 <Button
                   type="button"
-                  disabled={busy || !nameValid || baseUrlMissing}
+                  disabled={busy}
                   onClick={() => void fetchList()}
                 >
                   {busy && <Spinner />}
@@ -2718,7 +2744,7 @@ function AddGroupDialog({
               ) : (
                 <Button
                   type="button"
-                  disabled={busy || !nameValid || list.picked.size === 0}
+                  disabled={busy}
                   // Fetch and Import are one button in one place, and the list lands within a
                   // double-click: the second click of a double-click on Fetch must not import.
                   // A keyboard press reports detail 0 and a single click 1.
@@ -3458,8 +3484,7 @@ function ModelDialog({
   // `openai-official` pin (an official client has its vendor's default endpoint). The Penguin
   // Go relay needs one too: its shared key must never fall through to a vendor default. The
   // FIELD is required only where nothing else supplies the endpoint — the group's settings fill
-  // a blank one, so there it may stay blank. Shared by validation and the label's required "*"
-  // mark.
+  // a blank one, so there it may stay blank. Shared by validation and the input's `required`.
   const openAiLike =
     OPENAI_COMPATIBLE_CLIENT_TYPES.has(effectiveClientType.toLowerCase()) ||
     form.provider === "custom" ||
@@ -3506,14 +3531,14 @@ function ModelDialog({
   const modelLabel = modelLabelOf(form.displayName, form.modelId);
 
   /**
-   * What is wrong with the draft, per field — read live, since Save waits until nothing is.
-   * Each error sits below its input, which turns red: closer to the error site than a banner.
+   * What is wrong with the draft, per field. Shown once Add or Save was pressed (the kit's Forms
+   * pattern), then live; each error sits below its input, which turns red.
    */
   const fieldErrors = ((): FieldErrors => {
     const modelId = form.modelId.trim();
     const ref: ModelRefDto = { provider: form.provider, modelId };
     const errs: FieldErrors = {};
-    if (!modelId) errs.modelId = S.common.requiredField;
+    if (!modelId) errs.modelId = S.models.modelIdRequired;
     // A new or renamed (provider, modelId) must not duplicate another entry (renaming back to itself isn't a conflict).
     else if (!sameModelRef(ref, form.original) && existingRefs.some((r) => sameModelRef(r, ref))) {
       errs.modelId = S.models.modelIdExists;
@@ -3559,14 +3584,24 @@ function ModelDialog({
   /** The ones it is chosen for: what "Stop using model" takes it off, and its In use tag. */
   const heldUse = usage.filter((target) => target.current);
   const inUseMark = inUseTag(heldUse.map((target) => target.title));
-  // Errors show once there is something to save; an empty model id is marked by its asterisk.
-  const shownErrors: FieldErrors =
-    changed && form.modelId.trim() === ""
-      ? { ...fieldErrors, modelId: undefined }
-      : changed
-        ? fieldErrors
-        : {};
-  // A wrong field inside the closed fold opens it, so Save never waits on something out of view.
+  // Checked on Add or Save; after the first press, as the fields change.
+  const [submitted, setSubmitted] = useState(false);
+  const shownErrors: FieldErrors = submitted ? fieldErrors : {};
+  /**
+   * Marks the draft checked; when something is wrong, its fields say so on this render (the
+   * fold opens on its own for one inside it) and the caret goes to the first. True when valid.
+   */
+  const check = (): boolean => {
+    setSubmitted(true);
+    if (valid) return true;
+    requestAnimationFrame(() =>
+      document
+        .querySelector<HTMLElement>('[data-slot="dialog-content"] [aria-invalid="true"]')
+        ?.focus(),
+    );
+    return false;
+  };
+  // A wrong field inside the closed fold opens it, so no error is said out of view.
   // Keyed on which fields are wrong: a reader who folds it again is left alone until another one is.
   const foldedWrong = foldedErrors(shownErrors, isNew).join(" ");
   useEffect(() => {
@@ -3898,8 +3933,11 @@ function ModelDialog({
                 type="button"
                 variant="outline"
                 size="sm"
-                disabled={saving || !valid}
-                onClick={() => setConfirming("setDefault")}
+                disabled={saving}
+                onClick={() => {
+                  // It writes the draft with it, so the draft is checked first, as on Save.
+                  if (check()) setConfirming("setDefault");
+                }}
               >
                 {S.models.setDefault}
               </Button>
@@ -4286,7 +4324,10 @@ function ModelDialog({
           noValidate
           onSubmit={(e) => {
             e.preventDefault();
-            if (!canEdit || !changed || !valid || busy) return;
+            if (!canEdit || busy) return;
+            // An unchanged model has nothing to write; a new one is checked however empty.
+            if (!isNew && !changed) return;
+            if (!check()) return;
             if (dropsPromotion) setConfirming("save");
             else void submit("save");
           }}
@@ -4398,10 +4439,10 @@ function ModelDialog({
               {S.common.cancel}
             </Button>
             {canEdit && (
-              // Live once there is a change and nothing is wrong with it. Saving may have to
-              // probe the endpoint first (protocol still unset), which is a network round-trip:
-              // the label says so.
-              <Button type="submit" disabled={!changed || !valid || busy}>
+              // Add is always pressable, and Save once there is a change: pressing either checks
+              // the draft (the kit's Forms pattern). Saving may have to probe the endpoint first
+              // (protocol still unset), which is a network round-trip: the label says so.
+              <Button type="submit" disabled={busy || (!isNew && !changed)}>
                 {busy && <Spinner />}
                 {detecting ? S.models.detecting : isNew ? S.models.addAction : S.common.save}
               </Button>
@@ -4563,6 +4604,9 @@ function ModelOAuthDialog({
   const [flow, setFlow] = useState<{ flowId: string; authorizeUrl: string } | null>(null);
   const [error, setError] = useState<ReactNode>(null);
   const [code, setCode] = useState("");
+  /** Submit code pressed with the box empty: said under it until something is typed. */
+  const [codeMissing, setCodeMissing] = useState(false);
+  const codeId = useId();
   /** How many models use the group key the flow wrote — the sentence the `done` phase reports. */
   const [applied, setApplied] = useState(0);
   /** Bumped to reopen a flow after a failure; switching modes reopens one too (the URL differs). */
@@ -4645,6 +4689,11 @@ function ModelOAuthDialog({
 
   const submitCode = async (): Promise<void> => {
     if (flow === null) return;
+    if (code.trim() === "") {
+      setCodeMissing(true);
+      document.getElementById(codeId)?.focus();
+      return;
+    }
     setPhase("waiting");
     setError(null);
     try {
@@ -4669,7 +4718,7 @@ function ModelOAuthDialog({
       <Button onClick={() => setAttempt((n) => n + 1)}>{S.models.oauthRetry}</Button>
     ) : byHand ? (
       <Button
-        disabled={flow === null || phase === "waiting" || !code.trim()}
+        disabled={flow === null || phase === "waiting"}
         onClick={() => void submitCode()}
       >
         {phase === "waiting" && <Spinner />}
@@ -4682,7 +4731,6 @@ function ModelOAuthDialog({
       </Button>
     );
 
-  const codeId = useId();
   return (
     <Dialog
       open
@@ -4717,16 +4765,22 @@ function ModelOAuthDialog({
               {S.models.oauthAuthorize}
               <ExternalLinkIcon />
             </Button>
-            <Field>
+            <Field data-invalid={codeMissing || undefined}>
               <FieldLabel htmlFor={codeId}>{S.models.oauthCodeLabel}</FieldLabel>
               <Input
                 id={codeId}
+                required
                 value={code}
-                onChange={(e) => setCode(e.target.value)}
+                aria-invalid={codeMissing || undefined}
+                onChange={(e) => {
+                  setCode(e.target.value);
+                  if (e.target.value.trim() !== "") setCodeMissing(false);
+                }}
                 className="font-mono"
                 autoComplete="off"
               />
               <FieldDescription>{S.models.oauthManualHint}</FieldDescription>
+              {codeMissing && <FieldError>{S.models.oauthCodeRequired}</FieldError>}
             </Field>
           </FieldGroup>
         )}

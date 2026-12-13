@@ -2538,6 +2538,10 @@ export const en: Strings = {
     groupNameInvalid:
       "Group names may only use lowercase letters, digits, - and _ (starting with a letter or digit), up to 32 characters",
     groupNameExists: "This name is taken by a built-in group or an existing entry",
+    /** Under an empty group name, after Confirm or Fetch: what to put there. */
+    groupNameRequired: "Enter a name for the group, such as my-gateway.",
+    /** Import pressed with no model ticked. */
+    groupImportPickNone: "Tick at least one model to import.",
     groupEmptyHint: "No models in this group yet; use “Add model” to create one",
     deleteGroup: "Delete group",
     deleteGroupTitle: "Delete group",
@@ -2750,7 +2754,7 @@ export const en: Strings = {
     baseUrl: "Custom base URL",
     baseUrlSuffixTitle:
       "The client appends the protocol path shown at the field's right edge to the base URL",
-    baseUrlRequired: "A base URL is required",
+    baseUrlRequired: "Enter the endpoint's base URL, such as https://api.example.com/v1.",
     baseUrlInvalid: "The base URL must be a full URL starting with http:// or https://",
     contextWindowDefaultHint: (n: number): string => `Defaults to ${n} if empty`,
     confirmDeleteTitle: "Delete model",
@@ -2845,6 +2849,8 @@ export const en: Strings = {
     oauthManualHint: "Open the authorization page, then paste the one-time code it shows you here.",
     oauthCodeLabel: "Authorization code",
     oauthSubmitCode: "Submit code",
+    /** Submit code pressed with the box empty. */
+    oauthCodeRequired: "Paste the code the authorization page shows.",
     oauthTimedOut: "The authorization never came back. Enter the code by hand, or start again.",
     oauthRetry: "Start again",
     oauthErrors: {
@@ -2927,6 +2933,8 @@ export const en: Strings = {
     showModelsWithoutKey: (n: number): string =>
       `Show model${n === 1 ? "" : "s"} without a key (${n})`,
     modelIdExists: "This model id already exists",
+    /** Under an empty model id, after Add or Save: what to put there. */
+    modelIdRequired: "Enter the model id as the provider names it, such as deepseek-chat.",
     pricingAllOrNone: "Fill all three prices",
     pricingInvalid: "Must be a number",
     contextWindowInvalid: "Must be a number",

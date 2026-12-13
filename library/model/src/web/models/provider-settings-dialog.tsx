@@ -366,9 +366,13 @@ export function ProviderSettingsDialog({
         ? S.models.apiKeyKeylessHint
         : S.models.apiKeyEnterHint;
   const required = providerBaseUrlRequired(id, rows);
-  /** Why the base URL as typed cannot be saved, or null; said under the field once something changed. */
+  /**
+   * Why the base URL as typed cannot be saved, or null; said under the field once Save was
+   * pressed (the kit's Forms pattern), then as it changes.
+   */
   const urlProblem = providerBaseUrlError(id, rows, draft);
-  const baseUrlError = form.dirty ? urlProblem : null;
+  const [submitted, setSubmitted] = useState(false);
+  const baseUrlError = submitted ? urlProblem : null;
 
   const set = form.patch;
 
@@ -491,7 +495,17 @@ export function ProviderSettingsDialog({
           noValidate
           onSubmit={(e) => {
             e.preventDefault();
-            if (form.dirty && urlProblem === null && !busy) void save();
+            if (!form.dirty || busy) return;
+            setSubmitted(true);
+            if (urlProblem !== null) {
+              requestAnimationFrame(() =>
+                document
+                  .querySelector<HTMLElement>('[data-slot="dialog-content"] [aria-invalid="true"]')
+                  ?.focus(),
+              );
+              return;
+            }
+            void save();
           }}
           className="flex flex-col gap-6"
         >
@@ -633,7 +647,8 @@ export function ProviderSettingsDialog({
             <Button type="button" variant="outline" disabled={saving} onClick={requestClose}>
               {S.common.cancel}
             </Button>
-            <Button type="submit" disabled={!form.dirty || urlProblem !== null || busy}>
+            {/* Waits for a change, never for the form to be right: pressing it checks it. */}
+            <Button type="submit" disabled={!form.dirty || busy}>
               {busy && <Spinner />}
               {detecting ? S.models.detecting : S.common.save}
             </Button>

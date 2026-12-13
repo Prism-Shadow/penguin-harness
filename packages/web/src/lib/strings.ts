@@ -2679,6 +2679,10 @@ export const zh = {
     groupNameHint: "小写字母 / 数字开头，可含 - 与 _",
     groupNameInvalid: "分组名只能用小写字母、数字、- 与 _（首字符为字母或数字），长度不超过 32",
     groupNameExists: "该分组名已被内置分组或既有条目占用",
+    /** Under an empty group name, after Confirm or Fetch: what to put there. */
+    groupNameRequired: "请填写分组名称，例如 my-gateway。",
+    /** Import pressed with no model ticked. */
+    groupImportPickNone: "请至少勾选一个要导入的模型。",
     groupEmptyHint: "该分组暂无模型，点「添加模型」创建",
     deleteGroup: "删除分组",
     deleteGroupTitle: "删除分组",
@@ -2923,7 +2927,7 @@ export const zh = {
     baseUrl: "自定义 base URL",
     /** Hover title for the base URL field: explains the in-field suffix (the protocol path the client appends to the base URL); for custom groups that suffix is also the protocol picker. */
     baseUrlSuffixTitle: "客户端会在 base URL 后追加字段右侧的协议路径",
-    baseUrlRequired: "必须填写 base URL",
+    baseUrlRequired: "请填写接口的 base URL，例如 https://api.example.com/v1。",
     /** A base URL that is set but is not an absolute http(s) URL (the group settings refuse to save it). */
     baseUrlInvalid: "base URL 须为以 http:// 或 https:// 开头的完整地址",
     contextWindowDefaultHint: (n: number): string => `留空按 ${n} 计`,
@@ -3051,6 +3055,8 @@ export const zh = {
     oauthManualHint: "先打开授权页，再把页面上显示的一次性授权码粘贴到这里。",
     oauthCodeLabel: "授权码",
     oauthSubmitCode: "提交授权码",
+    /** Submit code pressed with the box empty. */
+    oauthCodeRequired: "请粘贴授权页面上显示的授权码。",
     oauthTimedOut: "没有等到授权结果。可以改为手动填写授权码，或重新开始。",
     oauthRetry: "重新开始",
     oauthErrors: {
@@ -3144,6 +3150,8 @@ export const zh = {
     /** Model picker's footer toggle: lists the models hidden by the configured-key filter. */
     showModelsWithoutKey: (n: number): string => `显示未配置密钥的模型（${n} 个）`,
     modelIdExists: "该模型 id 已存在",
+    /** Under an empty model id, after Add or Save: what to put there. */
+    modelIdRequired: "请填写服务商使用的模型 id，例如 deepseek-chat。",
     pricingAllOrNone: "三项价格需一并填写",
     pricingInvalid: "必须为数字",
     contextWindowInvalid: "必须为数字",
