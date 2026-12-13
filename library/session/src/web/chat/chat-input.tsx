@@ -375,7 +375,8 @@ function AgentMenuList({
     <Command
       shouldFilter={false}
       label={S.chat.switchAgentTitle}
-      className="h-auto rounded-lg bg-popover p-1 ring-1 ring-foreground/10"
+      // Inline in the composer's header band, so no popup ring: the kit Command's own look.
+      className="h-auto"
       onKeyDown={(e) => {
         if (e.key === "Escape") {
           e.preventDefault();
@@ -429,7 +430,8 @@ function SlashList({
         const i = items.findIndex((item) => item.command === value);
         if (i >= 0) onActiveChange(i);
       }}
-      className="h-auto rounded-lg bg-popover p-1 ring-1 ring-foreground/10"
+      // Inline in the composer's header band, so no popup ring: the kit Command's own look.
+      className="h-auto"
     >
       <CommandList aria-label={S.chat.slashHint} className="max-h-64">
         {items.map((item, i) => (
