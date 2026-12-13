@@ -159,7 +159,9 @@ penguin chat --tui [options]
 
 TUI 作为瘦客户端接入服务器，连接规则见[服务器连接](#服务器连接)。Session 与运行中的 Task 归服务器所有，在 Web App 中同样可见。你也可以用 [`penguin session`](#penguin-session) 或 [`penguin chat --resume`](#penguin-chat) 查看并接续这些会话。
 
-Task 运行期间要离开 TUI，可以输入 `/exit`（或 `/quit`），或在草稿为空时按 `Ctrl+D`。离开时只断开本地连接，Task 仍在服务器上继续执行。之后可用 `penguin tui --resume` 重新接回，或用 [`penguin session log`](#penguin-session-log) 跟踪进度。按 `Escape` 只中断当前运行，不会退出 TUI。
+Task 运行期间要离开 TUI，可输入 `/exit`（或 `/quit`），或在草稿为空时按 `Ctrl+D`。空闲且草稿为空时，连按两次 `Ctrl+C` 也会离开。离开只断开本地连接，Task 仍在服务器上继续执行。之后可用 `penguin tui --resume` 重新接回，或用 [`penguin session log`](#penguin-session-log) 跟踪进度。
+
+按 `Escape` 从不退出 TUI，只负责中断运行、取消补全、关闭弹层或拒绝审批。需要工具审批时，内联审批面板接管焦点并保留草稿。可用方向键（或 `j`、`k`、`Tab`）加 `Enter` / `Space` 确认，也可按 `y` 允许，或按 `n`、`Escape`、`Ctrl+C` 拒绝。审批期间 `Ctrl+O` 与 `Ctrl+T` 仍可展开查看，而 `Ctrl+D`、选择器、`/help` 与 `Ctrl+G` 暂不可用。
 
 ### 快捷键与命令
 
@@ -167,13 +169,35 @@ Task 运行期间要离开 TUI，可以输入 `/exit`（或 `/quit`），或在�
 | --- | --- |
 | `Enter` | 提交消息，或在 Task 运行期间插话。 |
 | `Alt+Enter` | 将后续消息排入队列，待当前运行结束后发送。 |
-| `Alt+Up` | 将队列中的消息或上一条输入撤回草稿。 |
-| `Escape` | 中断当前运行、关闭选择器，或拒绝工具审批。 |
+| `Shift+Enter` | 插入换行（也支持 `Ctrl+J` 或行尾 `\`）。 |
+| `Alt+Up` | 撤回最新一条排队消息到草稿，或调回上一条历史输入。 |
+| `Escape` | 中断当前运行、取消补全、关闭弹层或拒绝工具审批。 |
+| `Ctrl+C` | 清空草稿、中断运行、拒绝审批、关闭弹层，或空闲时连按两次离开。 |
+| `Ctrl+D` | 草稿为空时退出并断开连接（审批期间忽略）。 |
+| `Ctrl+G` | 暂停 TUI 并在 `$VISUAL` 或 `$EDITOR` 中编辑当前草稿。 |
+| `Ctrl+L` | 打开模型选择器。 |
 | `Ctrl+O` | 展开或折叠工具输出。 |
 | `Ctrl+T` | 显示或隐藏思考过程。 |
-| `Ctrl+L` | 打开模型选择器。 |
-| `Ctrl+D` | 草稿为空时退出并断开连接。 |
-| `/` | 打开命令菜单（斜杠命令与 [REPL 内命令](#repl-内命令) 相同）。 |
+| `F1` | 打开或关闭快捷键帮助浮层。 |
+| `/` / `@` | 补全斜杠命令，或插入本地 Workspace 路径（远程 `--server` 下关闭）。 |
+
+除 [REPL 内命令](#repl-内命令)（及已安装的插件输入模式）外，TUI 另提供交互式选择器命令。
+
+| 命令 | 行为 |
+| --- | --- |
+| `/model [provider model_id]` | 打开 Project 已配置模型的可搜索选择器（同 `Ctrl+L`），或直接切换。Task 运行期间不可用。 |
+| `/thinking [level]` | 不带参数时打开思考等级选择器，带参数时直接固定该等级。 |
+| `/agent [agent_id]` | 打开 Project 的 Agent 选择器（或按 id 切换），并在所选 Agent 下开启新对话。 |
+| `/resume [session_id]` | 打开当前 Agent 的近期 Session 选择器（或按完整 id、唯一片段切换）。 |
+| `/help` | 打开快捷键帮助浮层（同 `F1`）。 |
+
+`/compact`、`/clear`、`/goal` 与切换模型需等当前运行结束或中断后再执行。`Ctrl+G` 需要先设置 `$VISUAL` 或 `$EDITOR`，编辑器正常退出后将保存的内容写回草稿。
+
+### 排队撤回与纯文本限制
+
+服务器上有排队消息时，`Alt+Up` 会撤回最新一条（优先续发，其次插话），并放在当前草稿上方，不覆盖已写内容。若该消息已开始执行，草稿保持不变。没有排队消息时，`Alt+Up` 从本地历史调回上一条输入。
+
+TUI 只支持纯文本输入与编辑，不支持上传图片或文件附件。`@` 补全只插入路径文本，连接远程 `--server` 时关闭。若最新排队消息带图片、文件附件或中断标记（如从 Web App 排入），`Alt+Up` 会拒绝撤回以免丢弃这些数据。这类消息请在 Web App 中撤回或编辑，或等待其执行。
 
 ```bash
 penguin tui                                       # 在当前目录打开 TUI

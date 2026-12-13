@@ -159,7 +159,9 @@ A new TUI conversation creates its Session on the server when you send the first
 
 The TUI connects as a thin client using [Server connection](#server-connection). The server owns every Session and its running Tasks, so conversations appear in the Web App and work with [`penguin session`](#penguin-session) and [`penguin chat --resume`](#penguin-chat).
 
-To leave the TUI while a Task keeps running on the server, run `/exit` (or `/quit`), or press `Ctrl+D` with an empty draft. Exiting detaches without aborting the Task, so you can reattach later with `penguin tui --resume` or follow progress with [`penguin session log`](#penguin-session-log). `Escape` interrupts the active run instead of exiting.
+To leave while a Task keeps running on the server, run `/exit` (or `/quit`), or press `Ctrl+D` with an empty draft. When idle with an empty draft, pressing `Ctrl+C` twice also leaves. Leaving detaches without aborting the Task, so you can reattach with `penguin tui --resume` or follow progress with [`penguin session log`](#penguin-session-log).
+
+`Escape` never exits the TUI; it interrupts an active run, cancels completion, closes an open overlay, or denies an approval prompt. When a tool call asks for approval, the inline approval selector takes focus while preserving your draft. Choose with arrow keys (`j`, `k`, or `Tab`) and confirm with `Enter` or `Space`, or press `y` to allow and `n`, `Escape`, or `Ctrl+C` to deny. `Ctrl+O` and `Ctrl+T` keep working during approval so you can inspect outputs first; `Ctrl+D`, pickers, `/help`, and `Ctrl+G` stay blocked until you answer.
 
 ### Keys and commands
 
@@ -167,13 +169,35 @@ To leave the TUI while a Task keeps running on the server, run `/exit` (or `/qui
 | --- | --- |
 | `Enter` | Submit a message, or steer an active run. |
 | `Alt+Enter` | Queue a follow-up message for after the active run. |
-| `Alt+Up` | Recall a queued message or previous prompt into the draft. |
-| `Escape` | Interrupt the active run, close a picker, or deny an approval prompt. |
+| `Shift+Enter` | Insert a newline (also `Ctrl+J` or a trailing `\`). |
+| `Alt+Up` | Withdraw the latest queued message into the draft, or recall the previous prompt. |
+| `Escape` | Interrupt the active run, cancel completion, close an overlay, or deny approval. |
+| `Ctrl+C` | Clear a non-empty draft, interrupt an active run, deny approval, close an overlay, or press twice while idle to leave. |
+| `Ctrl+D` | Exit and detach when the draft is empty (ignored during approval). |
+| `Ctrl+G` | Edit the current draft in `$VISUAL` or `$EDITOR` while the TUI suspends. |
+| `Ctrl+L` | Open the model picker. |
 | `Ctrl+O` | Expand or collapse tool outputs. |
 | `Ctrl+T` | Show or hide reasoning. |
-| `Ctrl+L` | Open the model picker. |
-| `Ctrl+D` | Exit and detach when the draft is empty. |
-| `/` | Open the command menu (same slash commands as [In-REPL commands](#in-repl-commands)). |
+| `F1` | Toggle the keyboard shortcuts overlay. |
+| `/` / `@` | Complete slash commands, or insert local Workspace file paths (disabled on a remote `--server`). |
+
+The TUI supports the shared commands under [In-REPL commands](#in-repl-commands) (plus installed plugin composer modes) and adds interactive pickers:
+
+| Command | Behavior |
+| --- | --- |
+| `/model [provider model_id]` | Opens a searchable model picker for the Project's configured models (same as `Ctrl+L`), or switches directly. Unavailable while a run is active. |
+| `/thinking [level]` | Opens the thinking-level picker when given no level, or pins `<level>` directly. |
+| `/agent [agent_id]` | Opens a searchable picker of the Project's agents (or switches by id) and starts a fresh conversation on that agent. |
+| `/resume [session_id]` | Opens a searchable picker of the current agent's recent Sessions (or switches by full id or unique fragment). |
+| `/help` | Opens the keyboard shortcuts overlay (same as `F1`). |
+
+`/compact`, `/clear`, `/goal`, and model switching wait until an active run finishes or is interrupted. `Ctrl+G` requires `$VISUAL` or `$EDITOR` to be set and loads the saved file back into the draft when the editor exits cleanly.
+
+### Queue recall and text-only limits
+
+When messages are queued on the server, `Alt+Up` withdraws the most recent one (latest follow-up first, else latest pending steering) and places it above any text already in your draft. If that item has already started running, the draft stays untouched. When nothing is queued on the server, `Alt+Up` recalls the previous submitted prompt from local history.
+
+The TUI sends and edits plain text only, without image or file attachments; `@` completion inserts path text into the prompt and stays off on a remote `--server`. If the latest queued message carries images, file attachments, or a pending interrupt from another client such as the Web App, `Alt+Up` refuses to withdraw it rather than drop that metadata. Recall or edit it in the Web App, or let it run.
 
 ```bash
 penguin tui                                       # open the TUI in the current directory
