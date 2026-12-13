@@ -172,7 +172,7 @@ describe("a fatal error's line", () => {
   it("tells a provider that will not serve the account or model from one that refused the request", () => {
     const denied = fatal({ errorCode: "denied", errorMessage: "402 Insufficient Balance" });
     expect(inLang("zh", () => llmErrorNotice(denied))).toBe(
-      "[错误]：模型请求错误（服务商不为该账号或模型提供服务（余额、权限或模型不存在），HTTP 402）",
+      "[错误]：模型请求错误（Provider 不为该账号或模型提供服务（余额、权限或模型不存在），HTTP 402）",
     );
     expect(inLang("en", () => llmErrorNotice(denied))).toBe(
       "[Error]: the model request failed (the provider will not serve this account or model (balance, permission, or no such model), HTTP 402)",
