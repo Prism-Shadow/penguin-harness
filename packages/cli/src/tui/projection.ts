@@ -1,0 +1,485 @@
+/**
+ * Pure projection adapter translating `TranscriptState` (from `../transcript/`) and TUI-local
+ * notices into the declarative `tui/screen` view-model types (`TranscriptItem`, `QueuedMessage`,
+ * `ScreenActivity`, `UsageSummary`, `ApprovalRequest`).
+ *
+ * Keeps zero AMSP reduction logic of its own — `Transcript` is the single source of truth for
+ * record parsing, overlap deduplication, tool pairing, and usage accounting.
+ */
+import type { AmspRecord, ToolCallPayload } from "@prismshadow/penguin-core";
+import { humanizeTokens, type Messages } from "@prismshadow/penguin-server/cli";
+import { renderFileToolApprovalPayload, renderPartialToolCall } from "../tool-render.js";
+import {
+  callKey,
+  humanizeDuration,
+  shortId,
+  signedDelta,
+  type PendingApproval,
+  type ToolCallEntry,
+  type Transcript,
+  type TranscriptEntry,
+  type TranscriptState,
+  type UsageSnapshot,
+} from "../transcript/index.js";
+import type { TuiCopy } from "./copy.js";
+import type {
+  ApprovalRequest,
+  NoticeTone,
+  QueuedMessage,
+  ScreenActivity,
+  ToolRunStatus,
+  TranscriptItem,
+  UsageSummary,
+} from "./screen/types.js";
+
+/** A TUI-only notice (slash command feedback, error notice) anchored to a transcript position. */
+export interface LocalNotice {
+  readonly id: string;
+  readonly text: string;
+  readonly tone: NoticeTone;
+  /** Number of `TranscriptState.entries` present when this notice was recorded. */
+  readonly afterIndex: number;
+}
+
+/**
+ * Strips the leading tool name (and `<-` arrow, when present) from `renderPartialToolCall`'s
+ * preview so `ToolCallComponent` (which already renders `item.name` ahead of `item.summary`)
+ * never repeats the tool name.
+ */
+export function formatToolSummary(name: string, preview: string | null): string | undefined {
+  if (!preview) return undefined;
+  const trimmed = preview.trim();
+  if (!trimmed) return undefined;
+  if (!name) return trimmed;
+  if (trimmed === name) return undefined;
+  if (trimmed.startsWith(`${name} <- `)) {
+    const rest = trimmed.slice(name.length + 4).trim();
+    return rest || undefined;
+  }
+  if (trimmed.startsWith(`${name} `)) {
+    const rest = trimmed.slice(name.length + 1).trim();
+    return rest || undefined;
+  }
+  if (trimmed.startsWith(`${name}(`)) {
+    return trimmed.slice(name.length);
+  }
+  return trimmed;
+}
+
+function mapToolStatus(entry: ToolCallEntry): ToolRunStatus {
+  if (entry.decision === "forbidden") return "forbidden";
+  if (entry.decision === "deny") return "denied";
+  if (entry.approvalPending) return "pending";
+  if (entry.outputComplete) {
+    if (entry.outputStatus === "fatal" || entry.outputStatus === "aborted") return "error";
+    return "done";
+  }
+  if (entry.decision === "allow" && !entry.outputStreaming && entry.output.length === 0) {
+    return "approved";
+  }
+  if (entry.outputStreaming || entry.callStreaming || entry.callComplete) {
+    return "running";
+  }
+  return "pending";
+}
+
+function mapToolEntry(entry: ToolCallEntry, copy: TuiCopy): TranscriptItem {
+  const imageCount = Math.max(entry.imageCount ?? 0, entry.images?.length ?? 0);
+  const imageLines =
+    imageCount > 0
+      ? Array.from({ length: imageCount }, () => copy.imagePlaceholder).join("\n")
+      : "";
+  const combinedOutput =
+    entry.output && imageLines
+      ? `${entry.output.replace(/\n$/, "")}\n${imageLines}`
+      : entry.output || imageLines;
+  const summary = formatToolSummary(entry.name, entry.preview);
+  const origin =
+    entry.origin && entry.origin.length > 0
+      ? `agent-${shortId(entry.origin[entry.origin.length - 1]!)}`
+      : undefined;
+
+  return {
+    id: `t-${entry.id}`,
+    kind: "tool",
+    name: entry.name || entry.tag,
+    ...(summary !== undefined ? { summary } : {}),
+    ...(origin !== undefined ? { origin } : {}),
+    status: mapToolStatus(entry),
+    ...(combinedOutput.length > 0 ? { output: combinedOutput } : {}),
+    ...(entry.outputTotalLines !== undefined ? { totalLines: entry.outputTotalLines } : {}),
+  };
+}
+
+function mapSingleEntry(entry: TranscriptEntry, t: Messages, copy: TuiCopy): TranscriptItem | null {
+  switch (entry.kind) {
+    case "user_text":
+      // Internal harness prompt injections (e.g. goal-round protocol messages) stay off screen.
+      if (entry.sender === "harness") return null;
+      return {
+        id: `t-${entry.id}`,
+        kind: "user",
+        text: entry.text,
+      };
+    case "user_steering": {
+      const imageSuffix =
+        entry.images && entry.images.length > 0
+          ? `\n${entry.images.map(() => copy.imagePlaceholder).join(" ")}`
+          : "";
+      return {
+        id: `t-${entry.id}`,
+        kind: "user",
+        text: `${entry.text}${imageSuffix}`,
+        steering: true,
+      };
+    }
+    case "user_image":
+      return {
+        id: `t-${entry.id}`,
+        kind: "user",
+        text: copy.imagePlaceholder,
+      };
+    case "background_notice":
+      return {
+        id: `t-${entry.id}`,
+        kind: "notice",
+        text: entry.body.trim() || entry.rawText,
+        tone: "info",
+      };
+    case "model_switch":
+      return {
+        id: `t-${entry.id}`,
+        kind: "notice",
+        text: t.switchModelHandedOver(entry.tracePath),
+        tone: "info",
+      };
+    case "thinking":
+      return {
+        id: `t-${entry.id}`,
+        kind: "assistant",
+        text: "",
+        thinking: entry.text,
+        thinkingStreaming: entry.streaming,
+      };
+    case "assistant_text":
+      return {
+        id: `t-${entry.id}`,
+        kind: "assistant",
+        text: entry.displayText,
+        streaming: entry.streaming,
+      };
+    case "tool_call":
+      return mapToolEntry(entry, copy);
+    case "subagent":
+      return {
+        id: `t-${entry.id}`,
+        kind: "notice",
+        text: copy.subagentLabel(shortId(entry.sessionId)),
+        tone: "muted",
+      };
+    case "compaction": {
+      if (entry.running) {
+        return {
+          id: `t-${entry.id}`,
+          kind: "notice",
+          text: t.compactionStart(entry.mode, entry.reason),
+          tone: "info",
+        };
+      }
+      const tokens =
+        entry.tokensUsed !== undefined && entry.totalTokensAfter !== undefined
+          ? {
+              total: humanizeTokens(entry.totalTokensAfter),
+              delta: signedDelta(humanizeTokens(entry.tokensUsed)),
+            }
+          : undefined;
+      const status = entry.status ?? "completed";
+      return {
+        id: `t-${entry.id}`,
+        kind: "notice",
+        text: t.compactionStop(entry.mode, status, tokens, entry.errorMessage, entry.degraded),
+        tone: status === "completed" ? "muted" : status === "aborted" ? "warning" : "error",
+      };
+    }
+    case "mcp_connect": {
+      if (entry.running) {
+        return {
+          id: `t-${entry.id}`,
+          kind: "notice",
+          text: t.mcpConnectStart([...entry.servers]),
+          tone: "info",
+        };
+      }
+      const failures = [...(entry.failures ?? [])];
+      return {
+        id: `t-${entry.id}`,
+        kind: "notice",
+        text: t.mcpConnectStop(entry.durationMs ?? 0, failures, entry.status === "aborted"),
+        tone: failures.length > 0 ? "warning" : "muted",
+      };
+    }
+    case "reconnect":
+      return {
+        id: `t-${entry.id}`,
+        kind: "notice",
+        text: entry.gaveUp
+          ? t.reconnectGaveUpLabel(entry.attempt, entry.errorMessage)
+          : t.reconnectLabel(entry.status, entry.attempt, entry.errorCode),
+        tone: entry.gaveUp ? "error" : "warning",
+      };
+    case "llm_error":
+      return {
+        id: `t-${entry.id}`,
+        kind: "notice",
+        text: t.llmFatalLabel(entry.errorMessage),
+        tone: "error",
+      };
+    case "abort":
+      return {
+        id: `t-${entry.id}`,
+        kind: "notice",
+        text: t.abortLabel({
+          ...(entry.errorCode !== undefined ? { errorCode: entry.errorCode } : {}),
+          ...(entry.errorMessage !== undefined ? { errorMessage: entry.errorMessage } : {}),
+          ...(entry.reason != null ? { reason: entry.reason } : {}),
+        }),
+        tone: "warning",
+      };
+    case "hook":
+      return {
+        id: `t-${entry.id}`,
+        kind: "notice",
+        text: t.hookEvent(entry.name, entry.decision, entry.reason),
+        tone: "muted",
+      };
+    case "goal_round":
+      return {
+        id: `t-${entry.id}`,
+        kind: "notice",
+        text: t.goalRound(entry.round),
+        tone: "info",
+      };
+    case "goal_finished":
+      return {
+        id: `t-${entry.id}`,
+        kind: "notice",
+        text: t.goalFinished(entry.outcome, entry.rounds, humanizeTokens(entry.used)),
+        tone: entry.outcome === "complete" ? "success" : "warning",
+      };
+    case "task_stats": {
+      const u = entry.usage;
+      return {
+        id: `t-${entry.id}`,
+        kind: "notice",
+        text: t.taskStats({
+          context: humanizeTokens(u.context),
+          contextDelta: signedDelta(humanizeTokens(u.contextDelta)),
+          ...(u.contextPercent !== undefined ? { contextPercent: u.contextPercent } : {}),
+          tokens: humanizeTokens(u.tokens),
+          tokensDelta: signedDelta(humanizeTokens(u.tokensDelta)),
+          elapsed: humanizeDuration(u.elapsedMs),
+          elapsedDelta: signedDelta(humanizeDuration(u.elapsedDeltaMs)),
+        }),
+        tone: "muted",
+      };
+    }
+    case "notice":
+      return {
+        id: `t-${entry.id}`,
+        kind: "notice",
+        text: entry.noticeKind === "resync" ? t.client.streamResynced() : entry.text,
+        tone: entry.noticeKind === "resync" ? "warning" : "info",
+      };
+  }
+}
+
+function appendNestedToolCalls(
+  child: Transcript | undefined,
+  items: TranscriptItem[],
+  copy: TuiCopy,
+  idPrefix: string,
+): void {
+  if (!child) return;
+  for (const childEntry of child.entries) {
+    if (childEntry.kind === "tool_call") {
+      const mapped = mapToolEntry(childEntry, copy);
+      items.push({ ...mapped, id: `${idPrefix}-${childEntry.id}` });
+      if (childEntry.subagentSessionId !== undefined) {
+        appendNestedToolCalls(
+          child.subagents.get(childEntry.subagentSessionId),
+          items,
+          copy,
+          `${idPrefix}-${childEntry.subagentSessionId}`,
+        );
+      }
+    } else if (childEntry.kind === "subagent") {
+      appendNestedToolCalls(
+        child.subagents.get(childEntry.sessionId),
+        items,
+        copy,
+        `${idPrefix}-${childEntry.sessionId}`,
+      );
+    }
+  }
+}
+
+/**
+ * Projects `TranscriptState.entries` interleaved with anchored `LocalNotice`s into `TranscriptItem[]`.
+ * Adjacent `thinking` + `assistant_text` entries (with no local notice between them) merge into
+ * one `AssistantTranscriptItem` keyed by the thinking entry's id so streaming updates reconcile
+ * in place without layout flicker.
+ */
+export function projectTranscriptItems(
+  entries: readonly TranscriptEntry[],
+  localNotices: readonly LocalNotice[],
+  t: Messages,
+  copy: TuiCopy,
+  subagents?: ReadonlyMap<string, Transcript>,
+): TranscriptItem[] {
+  const noticesByAnchor = new Map<number, LocalNotice[]>();
+  for (const notice of localNotices) {
+    const anchor = Math.max(0, Math.min(notice.afterIndex, entries.length));
+    const bucket = noticesByAnchor.get(anchor);
+    if (bucket) bucket.push(notice);
+    else noticesByAnchor.set(anchor, [notice]);
+  }
+
+  const items: TranscriptItem[] = [];
+  const flushNotices = (anchor: number): void => {
+    const bucket = noticesByAnchor.get(anchor);
+    if (!bucket) return;
+    for (const notice of bucket) {
+      items.push({
+        id: notice.id,
+        kind: "notice",
+        text: notice.text,
+        tone: notice.tone,
+      });
+    }
+  };
+
+  flushNotices(0);
+  for (let i = 0; i < entries.length; i += 1) {
+    const entry = entries[i]!;
+    const next = entries[i + 1];
+    const hasNoticeBetween = noticesByAnchor.has(i + 1);
+    if (entry.kind === "thinking" && next?.kind === "assistant_text" && !hasNoticeBetween) {
+      items.push({
+        id: `t-${entry.id}`,
+        kind: "assistant",
+        text: next.displayText,
+        thinking: entry.text,
+        streaming: next.streaming,
+        thinkingStreaming: entry.streaming,
+      });
+      i += 1;
+      flushNotices(i + 1);
+      continue;
+    }
+
+    const mapped = mapSingleEntry(entry, t, copy);
+    if (mapped !== null) items.push(mapped);
+    if (subagents) {
+      if (entry.kind === "tool_call" && entry.subagentSessionId !== undefined) {
+        appendNestedToolCalls(
+          subagents.get(entry.subagentSessionId),
+          items,
+          copy,
+          `sub-${entry.subagentSessionId}`,
+        );
+      } else if (entry.kind === "subagent") {
+        appendNestedToolCalls(
+          subagents.get(entry.sessionId),
+          items,
+          copy,
+          `sub-${entry.sessionId}`,
+        );
+      }
+    }
+    flushNotices(i + 1);
+  }
+
+  return items;
+}
+
+/** Projects server-reported steering and follow-up queues into the composer queue bar. */
+export function projectQueuedMessages(state: TranscriptState): QueuedMessage[] {
+  const out: QueuedMessage[] = [];
+  for (const steer of state.pendingSteering) {
+    out.push({ id: steer.id, text: steer.text, mode: "steer" });
+  }
+  for (const followUp of state.pendingFollowUps) {
+    out.push({ id: followUp.id, text: followUp.text, mode: "followup" });
+  }
+  return out;
+}
+
+/** Projects session run state (and active goal progress, if any) into the activity indicator. */
+export function projectActivity(
+  state: TranscriptState,
+  copy: TuiCopy,
+  override?: ScreenActivity | null,
+): ScreenActivity {
+  if (override) return override;
+  if (state.status === "compacting") {
+    return { status: "compacting", interruptible: true };
+  }
+  if (state.status === "running") {
+    const goal = state.goal;
+    if (goal && goal.status === "active" && goal.round > 0) {
+      const used = goal.used > 0 ? humanizeTokens(goal.used) : undefined;
+      const budget = goal.budget > 0 ? humanizeTokens(goal.budget) : undefined;
+      return {
+        status: "running",
+        detail: copy.notices.goalActivityDetail(goal.round, used, budget),
+        interruptible: true,
+      };
+    }
+    return { status: "running", interruptible: true };
+  }
+  return { status: "idle" };
+}
+
+/** Projects `UsageSnapshot` into footer usage metrics; undefined until usage has been observed. */
+export function projectUsage(usage: UsageSnapshot): UsageSummary | undefined {
+  if (
+    !usage.hasUsage &&
+    usage.totalTokens === 0 &&
+    usage.contextNow === 0 &&
+    usage.sessionElapsedMs === 0
+  ) {
+    return undefined;
+  }
+  return {
+    ...(usage.contextNow > 0 || usage.hasUsage ? { contextTokens: usage.contextNow } : {}),
+    ...(usage.contextWindow !== undefined ? { contextWindow: usage.contextWindow } : {}),
+    ...(usage.contextPercent !== undefined ? { contextPercent: usage.contextPercent } : {}),
+    ...(usage.totalTokens > 0 || usage.hasUsage ? { totalTokens: usage.totalTokens } : {}),
+    ...(usage.sessionElapsedMs > 0 ? { elapsed: humanizeDuration(usage.sessionElapsedMs) } : {}),
+  };
+}
+
+/** Builds an inline `ApprovalRequest` for `ApprovalPanel` from an AMSP tool call record. */
+export function projectApprovalRequest(
+  tc: AmspRecord<ToolCallPayload>,
+  pending?: PendingApproval,
+): ApprovalRequest {
+  const origin =
+    tc.origin && tc.origin.length > 0
+      ? `agent-${shortId(tc.origin[tc.origin.length - 1]!)}`
+      : undefined;
+  const preview =
+    pending?.preview ??
+    renderPartialToolCall(tc.payload.name, tc.payload.arguments, { final: true });
+  const summary = formatToolSummary(tc.payload.name, preview);
+  const payload =
+    pending?.filePayload ?? renderFileToolApprovalPayload(tc.payload.name, tc.payload.arguments);
+
+  return {
+    id: callKey(tc.payload.tool_call_id, tc.origin),
+    toolName: tc.payload.name,
+    ...(summary !== undefined ? { summary } : {}),
+    ...(origin !== undefined ? { origin } : {}),
+    ...(payload !== null ? { payload } : {}),
+  };
+}
