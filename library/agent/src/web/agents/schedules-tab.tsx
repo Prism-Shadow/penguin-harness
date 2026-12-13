@@ -212,7 +212,7 @@ export function SchedulesTab({
 
           <Section>
             <SectionHeader>
-              <SectionTitle render={<h3 />} className="gap-2">
+              <SectionTitle render={<h2 />} className="gap-2">
                 {S.schedule.panelTitle}
                 {schedules.length > 0 && (
                   <Badge variant="secondary" className="tabular-nums">

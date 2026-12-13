@@ -176,7 +176,7 @@ export function VaultTab({
 
           <Section>
             <SectionHeader>
-              <SectionTitle render={<h3 />} className="gap-2">
+              <SectionTitle render={<h2 />} className="gap-2">
                 {S.vault.listTitle}
                 {entries.length > 0 && (
                   <Badge variant="secondary" className="tabular-nums">

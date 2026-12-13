@@ -784,7 +784,7 @@ export function MemoryTab({
   ) => (
     <Section>
       <SectionHeader>
-        <SectionTitle render={<h4 />} className="gap-1.5 text-sm">
+        <SectionTitle render={<h3 />} className="gap-1.5 text-sm">
           {title}
           <InfoPopover subject={title}>{hint}</InfoPopover>
           {count !== undefined && (
@@ -809,7 +809,7 @@ export function MemoryTab({
         render={<Section />}
       >
         <SectionHeader>
-          <SectionTitle render={<h3 />} className="min-w-0">
+          <SectionTitle render={<h2 />} className="min-w-0">
             {/* The title folds the group; the group's own actions sit beside it, outside the
                 toggle, since a button cannot hold another. */}
             <CollapsibleTrigger

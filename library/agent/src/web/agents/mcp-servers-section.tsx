@@ -271,7 +271,7 @@ export function McpServersSection({
   return (
     <Section>
       <SectionHeader>
-        <SectionTitle render={<h3 />}>
+        <SectionTitle render={<h2 />}>
           {S.agent.mcpServers}
           <InfoPopover subject={S.agent.mcpServers}>{S.agent.mcpDesc}</InfoPopover>
         </SectionTitle>
