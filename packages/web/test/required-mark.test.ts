@@ -67,8 +67,11 @@ function childText(node: ts.JsxElement): string {
     .trim();
 }
 
-/** A red ink, as a palette class (the web app) or the danger tone's token (the package). */
-const RED_INK = /\btext-(?:red-|tone-danger-)/;
+/**
+ * A red ink, as a palette class (the web app), the danger tone's token (the package) or the
+ * kit's destructive token (the screens rewritten on the kit).
+ */
+const RED_INK = /\btext-(?:red-|tone-danger-|destructive\b)/;
 
 /**
  * Every element that paints a lone "*" in a red ink class — i.e. a hand-rolled required mark — as
@@ -144,9 +147,10 @@ describe("required mark", () => {
   it("is spelled in exactly one place", () => {
     expect(
       handRolledMarks(),
-      "A red '*' belongs to RequiredMark (the UI package's forms/field). Pass `required` to " +
-        "Field/Input/Textarea/Select/OptionMenu, use <FieldLabel required> for a custom label " +
-        "row, or render <RequiredMark /> directly.",
+      "No hand-rolled red '*'. On the kit a required field is unmarked (keep the control's " +
+        "native `required`) and an optional one takes <FieldLabel optional>; in the UI " +
+        "package's forms, pass `required` to Field/Input/Textarea/Select/OptionMenu or render " +
+        "<RequiredMark /> directly.",
     ).toEqual([]);
   });
 
