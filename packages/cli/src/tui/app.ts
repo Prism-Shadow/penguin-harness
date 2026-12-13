@@ -436,6 +436,9 @@ export async function runTui(
     return true;
   };
 
+  const canPresentOverlay = (gen: number, token: number): boolean =>
+    !leaving && gen === sessionGeneration && token === overlayRequestId && guardOverlayAllowed();
+
   const openModelPickerFlow = async (): Promise<void> => {
     if (!screen || !guardOverlayAllowed()) return;
     if (session.session !== null && launch.isBusy()) {
@@ -445,14 +448,7 @@ export async function runTui(
     const gen = sessionGeneration;
     const token = ++overlayRequestId;
     await ensureModelsLoaded(gen);
-    if (
-      leaving ||
-      gen !== sessionGeneration ||
-      token !== overlayRequestId ||
-      !guardOverlayAllowed()
-    ) {
-      return;
-    }
+    if (!canPresentOverlay(gen, token)) return;
     const choices = chrome.getModelChoices();
     if (choices.length === 0) {
       addNotice(copy.pickers.modelNoConfigured, "muted");
@@ -480,14 +476,7 @@ export async function runTui(
       if (gen === sessionGeneration && !leaving) addErrorNotice(err);
       return;
     }
-    if (
-      leaving ||
-      gen !== sessionGeneration ||
-      token !== overlayRequestId ||
-      !guardOverlayAllowed()
-    ) {
-      return;
-    }
+    if (!canPresentOverlay(gen, token)) return;
     const currentAgent = session.session?.agentId ?? session.agentId;
     const picked = await screen.openPicker(buildAgentPickerOptions(agents, currentAgent, copy));
     if (!picked || leaving || gen !== sessionGeneration) return;
@@ -506,14 +495,7 @@ export async function runTui(
       if (gen === sessionGeneration && !leaving) addErrorNotice(err);
       return;
     }
-    if (
-      leaving ||
-      gen !== sessionGeneration ||
-      token !== overlayRequestId ||
-      !guardOverlayAllowed()
-    ) {
-      return;
-    }
+    if (!canPresentOverlay(gen, token)) return;
     const picked = await screen.openPicker(
       buildResumePickerOptions(sessions, session.session?.sessionId ?? null, agentId, copy),
     );
