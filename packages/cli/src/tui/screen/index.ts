@@ -21,6 +21,7 @@ import {
   isEscape,
   isHelpKey,
 } from "./keys.js";
+import { createTerminalLifecycleGuard, type LifecycleRestoreReason } from "./lifecycle.js";
 import { HelpOverlay, PickerOverlay } from "./overlays.js";
 import { createScreenTheme, detectColorSupport, type ScreenTheme } from "./theme.js";
 import { TranscriptView } from "./transcript.js";
@@ -116,7 +117,7 @@ export function createTuiScreen(options: TuiScreenOptions = {}): PenguinTuiScree
   };
 
   const requestRender = (force = false): void => {
-    if (!running || disposed) return;
+    if (!running || suspended || disposed) return;
     tui.requestRender(force);
   };
 
@@ -158,6 +159,7 @@ export function createTuiScreen(options: TuiScreenOptions = {}): PenguinTuiScree
   };
 
   const approvalPanel = new ApprovalPanel(theme, copy, (result) => {
+    if (!running || suspended || disposed) return;
     resolveActiveApproval(result, true);
   });
 
@@ -173,10 +175,12 @@ export function createTuiScreen(options: TuiScreenOptions = {}): PenguinTuiScree
     theme,
     {
       onFollowup: (text) => {
+        if (!running || suspended || disposed) return;
         disarmExitConfirm();
         emitIntent({ type: "followup", text });
       },
       onRecall: (currentDraft) => {
+        if (!running || suspended || disposed) return true;
         disarmExitConfirm();
         if (queued.length > 0) {
           emitIntent({ type: "recall", source: "queue", currentDraft });
@@ -188,6 +192,7 @@ export function createTuiScreen(options: TuiScreenOptions = {}): PenguinTuiScree
         return true;
       },
       onLeave: () => {
+        if (!running || suspended || disposed) return;
         disarmExitConfirm();
         emitIntent({ type: "leave", reason: "ctrl-d" });
       },
@@ -199,6 +204,7 @@ export function createTuiScreen(options: TuiScreenOptions = {}): PenguinTuiScree
     editor.setPlaceholder(options.initialState.editorPlaceholder);
   }
   editor.onSubmit = (rawText) => {
+    if (!running || suspended || disposed) return;
     disarmExitConfirm();
     const text = rawText.trim();
     if (text.length === 0) return;
@@ -294,7 +300,7 @@ export function createTuiScreen(options: TuiScreenOptions = {}): PenguinTuiScree
   function openPickerInternal<T = string>(
     pickerOptions: PickerOptions<T>,
   ): Promise<PickerItem<T> | null> {
-    if (disposed) return Promise.resolve(null);
+    if (disposed || suspended) return Promise.resolve(null);
     closeOverlayInternal();
     disarmExitConfirm();
 
@@ -373,7 +379,7 @@ export function createTuiScreen(options: TuiScreenOptions = {}): PenguinTuiScree
   }
 
   function openHelpInternal(): void {
-    if (disposed) return;
+    if (disposed || suspended) return;
     if (activeOverlay?.kind === "help") {
       closeOverlayInternal();
       return;
@@ -399,6 +405,7 @@ export function createTuiScreen(options: TuiScreenOptions = {}): PenguinTuiScree
 
   // Global key routing with clear precedence: Overlay > Approval > Editor.
   tui.addInputListener((data) => {
+    if (!running || suspended || disposed) return { consume: true };
     if (isKeyRelease(data)) return undefined;
 
     // 1. Overlays own all input while open.
@@ -526,44 +533,114 @@ export function createTuiScreen(options: TuiScreenOptions = {}): PenguinTuiScree
   syncFooter();
   syncFocus();
 
-  // Last-resort raw-mode restore on abrupt process exit when using real ProcessTerminal.
-  const processExitRestore = (): void => {
+  const restoreRawStdin = (): void => {
+    if (!ownsProcessTerminal) return;
+    try {
+      process.stdin.pause();
+    } catch {
+      // Ignore pause errors during teardown.
+    }
     try {
       if (process.stdin.isTTY && process.stdin.setRawMode) {
         process.stdin.setRawMode(false);
       }
     } catch {
-      // Ignore restore errors during shutdown.
+      // Ignore raw-mode restore errors during teardown.
     }
   };
 
-  let processHookInstalled = false;
-  const installProcessHooks = (): void => {
-    if (!enableProcessHooks || processHookInstalled) return;
-    processHookInstalled = true;
-    process.on("exit", processExitRestore);
-  };
-  const removeProcessHooks = (): void => {
-    if (!processHookInstalled) return;
-    processHookInstalled = false;
-    process.off("exit", processExitRestore);
-  };
-
-  function start(): void {
-    if (disposed || running) return;
-    running = true;
-    suspended = false;
-    installProcessHooks();
-    activityBar.setScreenRunning(true);
-    syncFocus();
-    tui.start();
-  }
-
-  function stop(stopOptions?: { readonly preserveScreen?: boolean }): void {
+  /**
+   * Synchronously restore terminal modes on OS signals, stdin EOF/close, uncaught fatal
+   * exceptions, or abrupt `process.exit()` without sending abort or approval decisions.
+   */
+  const restoreTerminalImmediately = (
+    reason: LifecycleRestoreReason,
+    willTerminate: boolean,
+  ): void => {
+    if (!running || suspended) return;
     disarmExitConfirm();
     activityBar.setScreenRunning(false);
     activityBar.stopTimer();
-    removeProcessHooks();
+
+    if (reason === "exit") {
+      // TuiBase's exit listener (registered in tui.start() before our lifecycle guard)
+      // already called terminal.restoreOnExit() synchronously if supported. Fall back
+      // to tui.stop() when the terminal has no restoreOnExit, and always restore raw stdin.
+      if (typeof terminal.restoreOnExit !== "function") {
+        try {
+          tui.stop({ preserveScreen: true });
+        } catch {
+          // Best-effort restore during exit.
+        }
+      } else {
+        restoreRawStdin();
+      }
+      running = false;
+      return;
+    }
+
+    let stoppedCleanly = false;
+    try {
+      tui.stop({ preserveScreen: true });
+      stoppedCleanly = true;
+    } catch {
+      // Fall through to synchronous restoreOnExit fallback below.
+    } finally {
+      running = false;
+    }
+
+    if (!stoppedCleanly) {
+      try {
+        terminal.restoreOnExit?.("\x1b[?25h", "");
+      } catch {
+        // Ignore restore errors during fatal teardown.
+      }
+      restoreRawStdin();
+    } else if (willTerminate && ownsProcessTerminal) {
+      // Flush idempotent cursor-show + disable-bracketed-paste synchronously to fd 1;
+      // tui.stop() already cleared keyboard protocol flags so Kitty is not double-popped.
+      try {
+        terminal.restoreOnExit?.("\x1b[?25h", "");
+      } catch {
+        // Ignore sync flush errors if stdout is already closed.
+      }
+      restoreRawStdin();
+    }
+  };
+
+  const lifecycleGuard = createTerminalLifecycleGuard({
+    enabled: enableProcessHooks,
+    attachStdin: ownsProcessTerminal,
+    onRestore: (reason, context) => {
+      restoreTerminalImmediately(reason, context.willTerminate);
+    },
+  });
+
+  function start(): void {
+    if (disposed || running) return;
+    suspended = false;
+    syncFocus();
+    try {
+      tui.start();
+    } catch (err) {
+      try {
+        tui.stop({ preserveScreen: true });
+      } catch {
+        // Ignore secondary cleanup failure.
+      }
+      throw err;
+    }
+    running = true;
+    activityBar.setScreenRunning(true);
+    // Install after tui.start() so TuiBase's own exit restore runs first on process.exit().
+    lifecycleGuard.install();
+  }
+
+  function stopInternal(stopOptions?: { readonly preserveScreen?: boolean }): void {
+    lifecycleGuard.uninstall();
+    disarmExitConfirm();
+    activityBar.setScreenRunning(false);
+    activityBar.stopTimer();
     if (!running) return;
     try {
       tui.stop(stopOptions);
@@ -572,9 +649,16 @@ export function createTuiScreen(options: TuiScreenOptions = {}): PenguinTuiScree
     }
   }
 
+  function stop(stopOptions?: { readonly preserveScreen?: boolean }): void {
+    suspended = false;
+    stopInternal(stopOptions);
+  }
+
   async function dispose(): Promise<void> {
     if (disposed) return;
     disposed = true;
+    suspended = false;
+    lifecycleGuard.uninstall();
     disarmExitConfirm();
     activityBar.setScreenRunning(false);
     activityBar.stopTimer();
@@ -604,19 +688,18 @@ export function createTuiScreen(options: TuiScreenOptions = {}): PenguinTuiScree
       try {
         tui.stop();
       } catch {
-        // Best-effort stop; process hook still restores raw mode if needed.
+        // Best-effort stop; restore raw stdin if needed.
+        restoreRawStdin();
       } finally {
         running = false;
       }
     }
-    suspended = false;
-    removeProcessHooks();
   }
 
   function suspend(): void {
-    if (!running || disposed) return;
+    if (!running || suspended || disposed) return;
+    stopInternal({ preserveScreen: false });
     suspended = true;
-    stop({ preserveScreen: false });
   }
 
   function resume(): void {
@@ -624,16 +707,18 @@ export function createTuiScreen(options: TuiScreenOptions = {}): PenguinTuiScree
     suspended = false;
     start();
     tui.invalidate();
-    tui.renderNow(true);
+    if (running) {
+      tui.renderNow(true);
+    }
   }
 
   async function runSuspended<T>(fn: () => Promise<T> | T): Promise<T> {
-    const wasRunning = running;
-    if (wasRunning) suspend();
+    const didSuspend = running && !suspended && !disposed;
+    if (didSuspend) suspend();
     try {
       return await fn();
     } finally {
-      if (wasRunning && !disposed) {
+      if (didSuspend && suspended && !disposed) {
         resume();
       }
     }
@@ -848,7 +933,7 @@ export function createTuiScreen(options: TuiScreenOptions = {}): PenguinTuiScree
       };
     },
     renderNow: (force = false) => {
-      if (disposed) return;
+      if (!running || suspended || disposed) return;
       tui.renderNow(force);
     },
     requestRender,
