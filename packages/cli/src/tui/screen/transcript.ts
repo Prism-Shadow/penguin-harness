@@ -7,14 +7,22 @@ import {
   type Component,
 } from "@earendil-works/pi-tui";
 import type { ScreenCopy } from "./copy.js";
-import { isDiffContent, styleDiffLine } from "./diff.js";
-import { sanitizeLines, sanitizeMultiline, sanitizeSingleLine } from "./sanitize.js";
+import { styleDiffLine } from "./diff.js";
+import { sanitizeMultiline, sanitizeSingleLine } from "./sanitize.js";
 import type { ScreenTheme } from "./theme.js";
+import {
+  boundToolLines,
+  formatToolHeader,
+  summarizeToolOutput,
+  type BoundedToolOutput,
+  type CollapsedToolSummary,
+  type ToolHeaderParts,
+} from "./tool-summary.js";
 import type {
   AssistantTranscriptItem,
   NoticeTranscriptItem,
+  ScreenLocale,
   SessionBanner,
-  ToolRunStatus,
   ToolTranscriptItem,
   TranscriptItem,
   UserTranscriptItem,
@@ -31,21 +39,95 @@ export interface TranscriptRenderOptions {
   readonly maxStoredToolLines: number;
 }
 
-function padPrefixWrap(
-  text: string,
+function isDefaultAgent(agent: string): boolean {
+  const normalized = agent.trim().toLowerCase();
+  return normalized.length === 0 || normalized === "default" || normalized === "default_agent";
+}
+
+const GIT_DESCRIBE_SUFFIX_RE = /(?:-\d+-g[0-9a-f]{4,})?(?:-dirty)?$/i;
+
+function shortenBannerVersion(version: string | undefined): string {
+  if (version === undefined) return "";
+  const clean = sanitizeSingleLine(version);
+  if (!clean) return "";
+  return clean.replace(GIT_DESCRIBE_SUFFIX_RE, "") || clean;
+}
+
+function renderBannerTitle(
+  version: string | undefined,
+  theme: ScreenTheme,
+  copy: ScreenCopy,
+): string {
+  const cleanVersion = shortenBannerVersion(version);
+  const title = copy.bannerTitle(cleanVersion || undefined);
+  const baseTitle = copy.bannerTitle(undefined);
+  if (cleanVersion && title.startsWith(`${baseTitle} `)) {
+    const suffix = title.slice(baseTitle.length + 1);
+    return `${theme.accentBold(baseTitle)} ${theme.dim(suffix)}`;
+  }
+  return theme.accentBold(title);
+}
+
+function padPrefixWrapStyled(
+  plainText: string,
+  width: number,
+  firstPrefix: string,
+  contPrefix: string,
+  styleLine: (line: string) => string,
+): string[] {
+  const safeWidth = Math.max(1, width);
+  const firstW = visibleWidth(firstPrefix);
+  const contW = visibleWidth(contPrefix);
+  const prefixW = Math.max(firstW, contW);
+  if (prefixW >= safeWidth) {
+    const combined = `${firstPrefix}${styleLine(plainText.replace(/\n+/g, " "))}`;
+    return [truncateToWidth(combined, safeWidth, "…")];
+  }
+  const innerWidth = Math.max(1, safeWidth - prefixW);
+  const wrapped = wrapTextWithAnsi(plainText, innerWidth);
+  if (wrapped.length === 0) {
+    return [truncateToWidth(firstPrefix.trimEnd(), safeWidth, "…")];
+  }
+  return wrapped.map((part, idx) => {
+    if (idx > 0 && part.length === 0) return "";
+    const prefix = idx === 0 ? firstPrefix : contPrefix;
+    const styled = part.length > 0 ? styleLine(part) : "";
+    const row = `${prefix}${styled}`;
+    return visibleWidth(row) <= safeWidth ? row : truncateToWidth(row, safeWidth, "…");
+  });
+}
+
+function padPrefixWrapAnsi(
+  styledText: string,
   width: number,
   firstPrefix: string,
   contPrefix: string,
 ): string[] {
+  const safeWidth = Math.max(1, width);
   const firstW = visibleWidth(firstPrefix);
   const contW = visibleWidth(contPrefix);
-  const innerWidth = Math.max(1, width - Math.max(firstW, contW));
-  const wrapped = wrapTextWithAnsi(text, innerWidth);
-  if (wrapped.length === 0) return [firstPrefix.trimEnd()];
-  return wrapped.map((line, idx) => `${idx === 0 ? firstPrefix : contPrefix}${line}`);
+  const prefixW = Math.max(firstW, contW);
+  if (prefixW >= safeWidth) {
+    return [truncateToWidth(`${firstPrefix}${styledText}`, safeWidth, "…")];
+  }
+  const innerWidth = Math.max(1, safeWidth - prefixW);
+  const wrapped = wrapTextWithAnsi(styledText, innerWidth);
+  if (wrapped.length === 0) {
+    return [truncateToWidth(firstPrefix.trimEnd(), safeWidth, "…")];
+  }
+  return wrapped.map((part, idx) => {
+    const row = `${idx === 0 ? firstPrefix : contPrefix}${part}`;
+    return visibleWidth(row) <= safeWidth ? row : truncateToWidth(row, safeWidth, "…");
+  });
 }
 
-/** Session banner at the top of the main-screen scrollback. */
+/**
+ * Compact one-line Penguin identity banner at the top of main-screen scrollback.
+ *
+ * Omits default agent, session id, local server URL, model, workspace, and divider chrome
+ * (model and workspace live in the footer). Retains remote warning, custom agent names,
+ * and explicit startup notices (such as missing-key warnings).
+ */
 export class BannerComponent implements Component {
   private banner: SessionBanner | null;
   private theme: ScreenTheme;
@@ -83,25 +165,30 @@ export class BannerComponent implements Component {
     const safeWidth = Math.max(1, width);
     const b = this.banner;
     const lines: string[] = [];
-    const title = this.copy.bannerTitle(
-      b.version !== undefined ? sanitizeSingleLine(b.version) : undefined,
-    );
-    const sessionSuffix = b.sessionId ? `  ${this.theme.dim(sanitizeSingleLine(b.sessionId))}` : "";
-    lines.push(truncateToWidth(`${this.theme.accentBold(title)}${sessionSuffix}`, safeWidth, "…"));
 
-    const pairs: Array<[string, string]> = [[this.copy.bannerAgent, sanitizeSingleLine(b.agent)]];
-    if (b.model) pairs.push([this.copy.bannerModel, sanitizeSingleLine(b.model)]);
-    if (b.workspace) {
-      const ws = sanitizeSingleLine(b.workspace);
-      const tagged = b.remote ? `${ws} (${this.copy.bannerRemoteTag})` : ws;
-      pairs.push([this.copy.bannerWorkspace, tagged]);
-    }
-    if (b.connection) pairs.push([this.copy.bannerConnection, sanitizeSingleLine(b.connection)]);
+    const segments: string[] = [renderBannerTitle(b.version, this.theme, this.copy)];
+    const cleanAgent = sanitizeSingleLine(b.agent);
+    const hasCustomAgent = !isDefaultAgent(cleanAgent);
+    const remoteConnection = b.remote && b.connection ? sanitizeSingleLine(b.connection) : "";
 
-    for (const [label, value] of pairs) {
-      const row = `${this.theme.dim(`${label}:`)} ${value}`;
-      lines.push(truncateToWidth(row, safeWidth, "…"));
+    if (b.remote) {
+      if (hasCustomAgent) {
+        segments.push(this.theme.warning(this.copy.bannerRemoteTag));
+        segments.push(`${this.theme.dim(this.copy.bannerAgent)} ${cleanAgent}`);
+        if (remoteConnection) {
+          segments.push(this.theme.warning(remoteConnection));
+        }
+      } else {
+        const remoteLabel = remoteConnection
+          ? `${this.copy.bannerRemoteTag} ${remoteConnection}`
+          : this.copy.bannerRemoteTag;
+        segments.push(this.theme.warning(remoteLabel));
+      }
+    } else if (hasCustomAgent) {
+      segments.push(`${this.theme.dim(this.copy.bannerAgent)} ${cleanAgent}`);
     }
+
+    lines.push(truncateToWidth(segments.join("  "), safeWidth, "…"));
 
     if (b.notices && b.notices.length > 0) {
       for (const notice of b.notices) {
@@ -109,23 +196,25 @@ export class BannerComponent implements Component {
         if (!clean) continue;
         const styled = this.theme.tone(notice.tone ?? "warning", clean);
         for (const wrapped of wrapTextWithAnsi(styled, safeWidth)) {
-          lines.push(wrapped);
+          lines.push(
+            visibleWidth(wrapped) <= safeWidth ? wrapped : truncateToWidth(wrapped, safeWidth, "…"),
+          );
         }
       }
     }
 
-    lines.push(this.theme.border("─".repeat(safeWidth)));
     lines.push("");
     this.cachedLines = lines;
     return lines;
   }
 }
 
-/** Cached user message item (prompt or mid-run steering message). */
+/** Cached user message item (`›` prompt block or `»` mid-run steering message). */
 class UserMessageComponent implements Component {
   private item: UserTranscriptItem;
   private theme: ScreenTheme;
   private copy: ScreenCopy;
+  private trailingGap = true;
   private cachedWidth = -1;
   private cachedLines: readonly string[] | null = null;
 
@@ -149,6 +238,12 @@ class UserMessageComponent implements Component {
     this.cachedLines = null;
   }
 
+  setTrailingGap(gap: boolean): void {
+    if (this.trailingGap === gap) return;
+    this.trailingGap = gap;
+    this.cachedLines = null;
+  }
+
   invalidate(): void {
     this.cachedLines = null;
   }
@@ -161,22 +256,27 @@ class UserMessageComponent implements Component {
     const safeWidth = Math.max(1, width);
     const clean = sanitizeMultiline(this.item.text);
     const prefix = this.item.steering
-      ? `${this.theme.accent("»")} ${this.theme.dim(`${this.copy.steerLabel}:`)} `
-      : `${this.theme.accentBold("›")} `;
+      ? `${this.theme.userMarker("»")} ${this.theme.accent(`${this.copy.steerLabel}:`)} `
+      : `${this.theme.userMarker("›")} `;
     const cont = "  ";
-    const lines = padPrefixWrap(clean, safeWidth, prefix, cont);
-    lines.push("");
+    const lines = padPrefixWrapStyled(clean, safeWidth, prefix, cont, (line) =>
+      this.theme.userText(line),
+    );
+    if (this.trailingGap) {
+      lines.push("");
+    }
     this.cachedLines = lines;
     return lines;
   }
 }
 
-/** Cached assistant message item with Markdown body and Ctrl+T collapsible thinking. */
+/** Cached assistant message item with high-contrast Markdown and hidden-by-default Ctrl+T thinking. */
 class AssistantMessageComponent implements Component {
   private item: AssistantTranscriptItem;
   private theme: ScreenTheme;
   private copy: ScreenCopy;
   private thinkingVisible: boolean;
+  private trailingGap = true;
   private markdown: Markdown;
   private lastSanitizedText: string;
   private cachedWidth = -1;
@@ -196,19 +296,38 @@ class AssistantMessageComponent implements Component {
     this.markdown = new Markdown(this.lastSanitizedText, 0, 0, theme.markdown);
   }
 
+  isVisible(thinkingVisible: boolean): boolean {
+    if (this.lastSanitizedText.trim().length > 0 || this.item.streaming === true) {
+      return true;
+    }
+    if (!thinkingVisible) return false;
+    return Boolean(this.item.thinkingStreaming) || Boolean(this.item.thinking?.trim().length);
+  }
+
   update(item: AssistantTranscriptItem, copy: ScreenCopy, thinkingVisible: boolean): void {
     const textChanged = this.item.text !== item.text;
     const thinkingChanged = this.item.thinking !== item.thinking;
-    const flagsChanged =
-      this.item.streaming !== item.streaming ||
-      this.item.thinkingStreaming !== item.thinkingStreaming ||
-      this.copy !== copy ||
-      this.thinkingVisible !== thinkingVisible;
-    if (!textChanged && !thinkingChanged && !flagsChanged) return;
+    const thinkingStreamingChanged = this.item.thinkingStreaming !== item.thinkingStreaming;
+    const streamingChanged = this.item.streaming !== item.streaming;
+    const copyChanged = this.copy !== copy;
+    const visibilityChanged = this.thinkingVisible !== thinkingVisible;
 
+    if (
+      !textChanged &&
+      !thinkingChanged &&
+      !thinkingStreamingChanged &&
+      !streamingChanged &&
+      !copyChanged &&
+      !visibilityChanged
+    ) {
+      return;
+    }
+
+    const wasHiddenAndStaysHidden = !this.thinkingVisible && !thinkingVisible;
     this.item = item;
     this.copy = copy;
     this.thinkingVisible = thinkingVisible;
+
     if (textChanged) {
       const nextClean = sanitizeMultiline(item.text);
       if (nextClean !== this.lastSanitizedText) {
@@ -216,6 +335,17 @@ class AssistantMessageComponent implements Component {
         this.markdown.setText(nextClean);
       }
     }
+
+    // Streaming thinking updates do not alter rendered lines while thinking stays hidden.
+    if (wasHiddenAndStaysHidden && !textChanged && !streamingChanged && !copyChanged) {
+      return;
+    }
+    this.cachedLines = null;
+  }
+
+  setTrailingGap(gap: boolean): void {
+    if (this.trailingGap === gap) return;
+    this.trailingGap = gap;
     this.cachedLines = null;
   }
 
@@ -232,31 +362,28 @@ class AssistantMessageComponent implements Component {
     const safeWidth = Math.max(1, width);
     const lines: string[] = [];
 
-    const rawThinking = this.item.thinking ? sanitizeMultiline(this.item.thinking).trimEnd() : "";
-    if (rawThinking.length > 0 || this.item.thinkingStreaming) {
-      const thinkingLines = rawThinking.length > 0 ? rawThinking.split("\n") : [];
-      if (!this.thinkingVisible) {
-        const label =
-          this.item.thinkingStreaming && thinkingLines.length === 0
-            ? this.copy.thinkingStreaming
-            : this.copy.thinkingCollapsed(Math.max(1, thinkingLines.length));
-        lines.push(truncateToWidth(this.theme.dim(label), safeWidth, "…"));
-      } else {
+    if (this.thinkingVisible) {
+      const rawThinking = this.item.thinking ? sanitizeMultiline(this.item.thinking).trimEnd() : "";
+      if (rawThinking.length > 0 || this.item.thinkingStreaming) {
         const header = `${this.theme.dim(this.copy.thinkingTitle)}  ${this.theme.dim(this.copy.thinkingHideHint)}`;
         lines.push(truncateToWidth(header, safeWidth, "…"));
+        const thinkingLines = rawThinking.length > 0 ? rawThinking.split("\n") : [];
         const bodyWidth = Math.max(1, safeWidth - 2);
         for (const rawLine of thinkingLines) {
-          const styled = this.theme.italic(this.theme.dim(rawLine));
-          const wrapped = wrapTextWithAnsi(styled, bodyWidth);
-          if (wrapped.length === 0) {
+          if (rawLine.length === 0) {
             lines.push("");
-          } else {
-            for (const part of wrapped) lines.push(`  ${part}`);
+            continue;
+          }
+          const wrapped = wrapTextWithAnsi(rawLine, bodyWidth);
+          for (const part of wrapped) {
+            const styled = part.length > 0 ? this.theme.thinking(part) : "";
+            const row = `  ${styled}`;
+            lines.push(visibleWidth(row) <= safeWidth ? row : truncateToWidth(row, safeWidth, "…"));
           }
         }
-      }
-      if (this.lastSanitizedText.trim().length > 0) {
-        lines.push("");
+        if (this.lastSanitizedText.trim().length > 0) {
+          lines.push("");
+        }
       }
     }
 
@@ -267,74 +394,11 @@ class AssistantMessageComponent implements Component {
       lines.push(truncateToWidth(this.theme.dim(this.copy.assistantStreaming), safeWidth, "…"));
     }
 
-    if (lines.length > 0 && lines[lines.length - 1] !== "") {
+    if (this.trailingGap && lines.length > 0 && lines[lines.length - 1]!.trimEnd() !== "") {
       lines.push("");
     }
     this.cachedLines = lines;
     return lines;
-  }
-}
-
-interface BoundedToolOutput {
-  readonly lines: readonly string[];
-  readonly totalLines: number;
-  readonly droppedMiddle: number;
-  readonly headCount: number;
-}
-
-/**
- * Bound retained tool output lines so massive logs never exhaust memory while keeping
- * both the leading head lines and the trailing tail lines accurate.
- */
-function boundToolLines(
-  rawLines: readonly string[],
-  maxStoredLines: number,
-  collapseHead: number,
-  declaredTotalLines?: number,
-): BoundedToolOutput {
-  const sanitized = sanitizeLines(rawLines);
-  // Drop a single trailing empty line produced by a terminal newline.
-  const trimmed =
-    sanitized.length > 0 && sanitized[sanitized.length - 1] === ""
-      ? sanitized.slice(0, -1)
-      : sanitized;
-  const effectiveTotal = Math.max(trimmed.length, declaredTotalLines ?? trimmed.length);
-  const cap = Math.max(collapseHead + 2, maxStoredLines);
-  if (trimmed.length <= cap) {
-    return {
-      lines: trimmed,
-      totalLines: effectiveTotal,
-      droppedMiddle: Math.max(0, effectiveTotal - trimmed.length),
-      headCount: Math.min(collapseHead, trimmed.length),
-    };
-  }
-  const headCount = Math.min(collapseHead, Math.max(1, cap - 1));
-  const tailCount = cap - headCount;
-  const kept = [...trimmed.slice(0, headCount), ...trimmed.slice(trimmed.length - tailCount)];
-  const dropped = effectiveTotal - kept.length;
-  return {
-    lines: kept,
-    totalLines: effectiveTotal,
-    droppedMiddle: Math.max(0, dropped),
-    headCount,
-  };
-}
-
-function statusBadge(status: ToolRunStatus, copy: ScreenCopy, theme: ScreenTheme): string {
-  const label = copy.toolStatus(status);
-  switch (status) {
-    case "approved":
-    case "done":
-      return theme.success(label);
-    case "denied":
-    case "forbidden":
-    case "error":
-      return theme.danger(label);
-    case "running":
-      return theme.accent(label);
-    case "pending":
-    default:
-      return theme.dim(label);
   }
 }
 
@@ -350,11 +414,40 @@ function sameStringArray(
   return true;
 }
 
-/** Cached tool call component with diff-aware, bounded, Ctrl+O collapsible output. */
+const COMMAND_TOOL_NAMES = new Set(["exec_command", "bash", "shell", "run_command"]);
+const INLINE_EXPAND_HINT = "Ctrl+O";
+
+function normalizeToolName(name: string): string {
+  return sanitizeSingleLine(name).toLowerCase();
+}
+
+function conciseCommand(header: ToolHeaderParts): string {
+  const raw = header.command ?? header.secondary;
+  if (!raw) return "";
+  const normalized = raw.replace(/\s+/g, " ").trim();
+  return normalized.startsWith("$ ") ? normalized.slice(2).trim() : normalized;
+}
+
+function formatReadLineCount(count: number, locale: ScreenLocale, theme: ScreenTheme): string {
+  if (locale === "zh") return theme.dim(`（${count} 行）`);
+  return ` ${theme.dim(`(${count} ${count === 1 ? "line" : "lines"})`)}`;
+}
+
+/**
+ * Cached tool call component.
+ *
+ * Collapsed view keeps successful calls ultra-compact (`✓ Read <path> (<N> lines)` with no
+ * source previews, concise actual command without duplicated description, single high-contrast
+ * test result row, and inline `Ctrl+O` affordance only when room — never separate hint rows).
+ * Pressing Ctrl+O reveals the original bounded output verbatim.
+ */
 class ToolCallComponent implements Component {
   private item: ToolTranscriptItem;
   private opts: TranscriptRenderOptions;
   private bounded: BoundedToolOutput;
+  private header: ToolHeaderParts;
+  private collapsed: CollapsedToolSummary;
+  private trailingGap = true;
   private cachedWidth = -1;
   private cachedLines: readonly string[] | null = null;
 
@@ -362,6 +455,8 @@ class ToolCallComponent implements Component {
     this.item = item;
     this.opts = opts;
     this.bounded = this.computeBounded(item, opts);
+    this.header = formatToolHeader(item, opts.copy.locale);
+    this.collapsed = summarizeToolOutput(item, this.bounded, opts.copy.locale, this.header.command);
   }
 
   private computeBounded(
@@ -407,17 +502,72 @@ class ToolCallComponent implements Component {
       this.item.totalLines !== item.totalLines ||
       this.opts.maxStoredToolLines !== opts.maxStoredToolLines ||
       this.opts.toolCollapseHead !== opts.toolCollapseHead;
+    const headerChanged =
+      this.item.name !== item.name ||
+      this.item.summary !== item.summary ||
+      this.opts.copy.locale !== opts.copy.locale;
+    const summaryChanged =
+      outputChanged ||
+      headerChanged ||
+      this.item.status !== item.status ||
+      this.item.isDiff !== item.isDiff;
 
     this.item = item;
     this.opts = opts;
     if (outputChanged) {
       this.bounded = this.computeBounded(item, opts);
     }
+    if (headerChanged) {
+      this.header = formatToolHeader(item, opts.copy.locale);
+    }
+    if (summaryChanged) {
+      this.collapsed = summarizeToolOutput(
+        item,
+        this.bounded,
+        opts.copy.locale,
+        this.header.command,
+      );
+    }
+    this.cachedLines = null;
+  }
+
+  setTrailingGap(gap: boolean): void {
+    if (this.trailingGap === gap) return;
+    this.trailingGap = gap;
     this.cachedLines = null;
   }
 
   invalidate(): void {
     this.cachedLines = null;
+  }
+
+  private renderHeaderPrefix(theme: ScreenTheme): string {
+    if (this.collapsed.failed) return theme.danger("✗");
+    switch (this.item.status) {
+      case "done":
+        return theme.success("✓");
+      case "running":
+        return theme.accent("▸");
+      case "approved":
+        return theme.success("▸");
+      case "pending":
+      default:
+        return theme.dim("◦");
+    }
+  }
+
+  private renderHeaderStatusSuffix(copy: ScreenCopy, theme: ScreenTheme): string {
+    const status = this.item.status;
+    if (status === "denied" || status === "forbidden") {
+      return `  ${theme.danger(copy.toolStatus(status))}`;
+    }
+    if (status === "error") {
+      return this.collapsed.rows.length === 0 ? `  ${theme.danger(copy.toolStatus(status))}` : "";
+    }
+    if (status === "done") return "";
+    if (status === "running") return `  ${theme.accent(copy.toolStatus(status))}`;
+    if (status === "approved") return `  ${theme.success(copy.toolStatus(status))}`;
+    return `  ${theme.dim(copy.toolStatus(status))}`;
   }
 
   render(width: number): readonly string[] {
@@ -429,22 +579,61 @@ class ToolCallComponent implements Component {
     const { theme, copy } = this.opts;
     const lines: string[] = [];
 
+    const toolName = normalizeToolName(this.item.name);
+    const isSuccessful = this.item.status === "done" && !this.collapsed.failed;
+    const isSuccessfulReadFile = isSuccessful && toolName === "read_file";
+    const isSuccessfulCommand = isSuccessful && COMMAND_TOOL_NAMES.has(toolName);
+
+    const glyph = this.renderHeaderPrefix(theme);
     const originPrefix = this.item.origin
       ? `${theme.dim(`[${sanitizeSingleLine(this.item.origin)}]`)} `
       : "";
-    const toolName = theme.accent(sanitizeSingleLine(this.item.name));
-    const summaryText = this.item.summary ? ` ${sanitizeSingleLine(this.item.summary)}` : "";
-    const statusText = `  ${statusBadge(this.item.status, copy, theme)}`;
-    lines.push(
-      truncateToWidth(`${originPrefix}${toolName}${summaryText}${statusText}`, safeWidth, "…"),
-    );
+    const primaryText =
+      !this.opts.toolsExpanded && isSuccessfulCommand
+        ? conciseCommand(this.header) || this.header.primary
+        : this.header.primary;
+    const secondaryPart =
+      !this.opts.toolsExpanded && isSuccessfulCommand
+        ? ""
+        : this.header.secondary
+          ? `  ${theme.dim(this.header.secondary)}`
+          : "";
+    const readCountPart =
+      isSuccessfulReadFile && this.bounded.totalLines > 0
+        ? formatReadLineCount(this.bounded.totalLines, copy.locale, theme)
+        : "";
+    const statusSuffix = this.renderHeaderStatusSuffix(copy, theme);
+    const headerBody = `${originPrefix}${primaryText}${secondaryPart}${readCountPart}${statusSuffix}`;
+    const baseHeader = `${glyph} ${headerBody}`;
+
+    if (this.opts.toolsExpanded && visibleWidth(baseHeader) > safeWidth) {
+      lines.push(...padPrefixWrapAnsi(headerBody, safeWidth, `${glyph} `, "  "));
+    } else if (!this.opts.toolsExpanded && this.collapsed.hiddenLines > 0) {
+      const headerWithHint = `${baseHeader}  ${theme.dim(INLINE_EXPAND_HINT)}`;
+      lines.push(
+        visibleWidth(headerWithHint) <= safeWidth
+          ? headerWithHint
+          : truncateToWidth(baseHeader, safeWidth, "…"),
+      );
+    } else {
+      lines.push(truncateToWidth(baseHeader, safeWidth, "…"));
+    }
 
     const retained = this.bounded.lines;
-    if (retained.length > 0) {
-      const diffMode = isDiffContent(retained, {
-        toolName: this.item.name,
-        explicit: this.item.isDiff,
-      });
+    if (!this.opts.toolsExpanded) {
+      for (const row of this.collapsed.rows) {
+        const styled =
+          row.tone === "diff"
+            ? styleDiffLine(row.text, theme)
+            : row.tone === "danger"
+              ? theme.danger(row.text)
+              : row.tone === "plain"
+                ? row.text
+                : theme.dim(row.text);
+        lines.push(truncateToWidth(`  ${styled}`, safeWidth, "…"));
+      }
+    } else if (retained.length > 0) {
+      const diffMode = this.collapsed.diffMode;
       const bodyWidth = Math.max(1, safeWidth - 2);
       const pushBodyLine = (rawLine: string): void => {
         const styled = diffMode ? styleDiffLine(rawLine, theme) : theme.dim(rawLine);
@@ -452,59 +641,51 @@ class ToolCallComponent implements Component {
         if (wrapped.length === 0) {
           lines.push("");
         } else {
-          for (const part of wrapped) lines.push(`  ${part}`);
+          for (const part of wrapped) {
+            const row = `  ${part}`;
+            lines.push(visibleWidth(row) <= safeWidth ? row : truncateToWidth(row, safeWidth, "…"));
+          }
         }
       };
 
       const head = this.opts.toolCollapseHead;
       const tail = this.opts.toolCollapseTail;
       const total = this.bounded.totalLines;
+      const maxExp = Math.max(head + tail + 2, this.opts.maxExpandedToolLines);
 
-      if (!this.opts.toolsExpanded && total > head + tail + 1) {
-        const headSlice = retained.slice(0, head);
-        const tailSlice = retained.slice(Math.max(headSlice.length, retained.length - tail));
-        const hidden = Math.max(2, total - headSlice.length - tailSlice.length);
+      if (retained.length <= maxExp && this.bounded.droppedMiddle === 0) {
+        for (const line of retained) pushBodyLine(line);
+      } else if (this.bounded.droppedMiddle > 0 && retained.length <= maxExp) {
+        const splitAt = this.bounded.headCount;
+        for (const line of retained.slice(0, splitAt)) pushBodyLine(line);
+        lines.push(
+          truncateToWidth(
+            `  ${theme.dim(copy.toolOutputTruncated(this.bounded.droppedMiddle))}`,
+            safeWidth,
+            "…",
+          ),
+        );
+        for (const line of retained.slice(splitAt)) pushBodyLine(line);
+      } else {
+        const shownHead = Math.max(head, Math.floor(maxExp / 2));
+        const shownTail = Math.max(tail, maxExp - shownHead);
+        const headSlice = retained.slice(0, shownHead);
+        const tailSlice = retained.slice(retained.length - shownTail);
+        const omitted = Math.max(1, total - headSlice.length - tailSlice.length);
         for (const line of headSlice) pushBodyLine(line);
         lines.push(
-          truncateToWidth(`  ${theme.dim(copy.toolOutputElided(hidden))}`, safeWidth, "…"),
+          truncateToWidth(`  ${theme.dim(copy.toolOutputTruncated(omitted))}`, safeWidth, "…"),
         );
         for (const line of tailSlice) pushBodyLine(line);
-      } else {
-        const maxExp = Math.max(head + tail + 2, this.opts.maxExpandedToolLines);
-        if (retained.length <= maxExp && this.bounded.droppedMiddle === 0) {
-          for (const line of retained) pushBodyLine(line);
-        } else if (this.bounded.droppedMiddle > 0 && retained.length <= maxExp) {
-          const splitAt = this.bounded.headCount;
-          for (const line of retained.slice(0, splitAt)) pushBodyLine(line);
-          lines.push(
-            truncateToWidth(
-              `  ${theme.dim(copy.toolOutputTruncated(this.bounded.droppedMiddle))}`,
-              safeWidth,
-              "…",
-            ),
-          );
-          for (const line of retained.slice(splitAt)) pushBodyLine(line);
-        } else {
-          const shownHead = Math.max(head, Math.floor(maxExp / 2));
-          const shownTail = Math.max(tail, maxExp - shownHead);
-          const headSlice = retained.slice(0, shownHead);
-          const tailSlice = retained.slice(retained.length - shownTail);
-          const omitted = Math.max(1, total - headSlice.length - tailSlice.length);
-          for (const line of headSlice) pushBodyLine(line);
-          lines.push(
-            truncateToWidth(`  ${theme.dim(copy.toolOutputTruncated(omitted))}`, safeWidth, "…"),
-          );
-          for (const line of tailSlice) pushBodyLine(line);
-        }
-        if (this.opts.toolsExpanded && total > head + tail + 1) {
-          lines.push(
-            truncateToWidth(`  ${theme.dim(copy.toolOutputCollapseHint)}`, safeWidth, "…"),
-          );
-        }
+      }
+      if (this.collapsed.hiddenLines > 0) {
+        lines.push(truncateToWidth(`  ${theme.dim(copy.toolOutputCollapseHint)}`, safeWidth, "…"));
       }
     }
 
-    lines.push("");
+    if (this.trailingGap) {
+      lines.push("");
+    }
     this.cachedLines = lines;
     return lines;
   }
@@ -514,6 +695,7 @@ class ToolCallComponent implements Component {
 class NoticeComponent implements Component {
   private item: NoticeTranscriptItem;
   private theme: ScreenTheme;
+  private trailingGap = true;
   private cachedWidth = -1;
   private cachedLines: readonly string[] | null = null;
 
@@ -525,6 +707,12 @@ class NoticeComponent implements Component {
   update(item: NoticeTranscriptItem): void {
     if (this.item.text === item.text && this.item.tone === item.tone) return;
     this.item = item;
+    this.cachedLines = null;
+  }
+
+  setTrailingGap(gap: boolean): void {
+    if (this.trailingGap === gap) return;
+    this.trailingGap = gap;
     this.cachedLines = null;
   }
 
@@ -540,8 +728,12 @@ class NoticeComponent implements Component {
     const safeWidth = Math.max(1, width);
     const clean = sanitizeMultiline(this.item.text);
     const styled = this.theme.tone(this.item.tone ?? "muted", clean);
-    const lines = wrapTextWithAnsi(styled, safeWidth);
-    lines.push("");
+    const lines = wrapTextWithAnsi(styled, safeWidth).map((line) =>
+      visibleWidth(line) <= safeWidth ? line : truncateToWidth(line, safeWidth, "…"),
+    );
+    if (this.trailingGap) {
+      lines.push("");
+    }
     this.cachedLines = lines;
     return lines;
   }
@@ -615,6 +807,8 @@ export class TranscriptView extends Container {
     if (!existed) {
       this.order.push(item.id);
       this.syncChildren();
+    } else {
+      this.syncSpacing();
     }
   }
 
@@ -634,11 +828,7 @@ export class TranscriptView extends Container {
     const prev = this.opts;
     this.opts = { ...prev, ...patch };
     if (prev.copy !== this.opts.copy) {
-      this.bannerComponent.update(
-        // BannerComponent keeps its banner ref; refresh copy by invalidating if needed.
-        this.bannerRef,
-        this.opts.copy,
-      );
+      this.bannerComponent.update(this.bannerRef, this.opts.copy);
     }
     for (const entry of this.entries.values()) {
       switch (entry.kind) {
@@ -656,6 +846,9 @@ export class TranscriptView extends Container {
         case "notice":
           break;
       }
+    }
+    if (prev.thinkingVisible !== this.opts.thinkingVisible) {
+      this.syncSpacing();
     }
   }
 
@@ -723,7 +916,35 @@ export class TranscriptView extends Container {
     if (existing) this.syncChildren();
   }
 
+  /**
+   * Keep vertical rhythm compact and intentional: consecutive tool calls (or consecutive notices)
+   * stack tightly without redundant blank rows, while distinct turns and blocks stay clearly separated.
+   */
+  private syncSpacing(): void {
+    const visible: ItemComponentEntry[] = [];
+    for (const id of this.order) {
+      const entry = this.entries.get(id);
+      if (!entry) continue;
+      if (entry.kind === "assistant" && !entry.component.isVisible(this.opts.thinkingVisible)) {
+        entry.component.setTrailingGap(false);
+        continue;
+      }
+      visible.push(entry);
+    }
+
+    for (let i = 0; i < visible.length; i += 1) {
+      const current = visible[i]!;
+      const next = visible[i + 1];
+      const compactNext =
+        next !== undefined &&
+        ((current.kind === "tool" && next.kind === "tool") ||
+          (current.kind === "notice" && next.kind === "notice"));
+      current.component.setTrailingGap(!compactNext);
+    }
+  }
+
   private syncChildren(): void {
+    this.syncSpacing();
     const next: Component[] = [this.bannerComponent];
     for (const id of this.order) {
       const entry = this.entries.get(id);

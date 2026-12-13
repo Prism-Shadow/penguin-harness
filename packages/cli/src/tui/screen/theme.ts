@@ -16,6 +16,9 @@ export interface ScreenTheme {
   readonly italic: (text: string) => string;
   readonly underline: (text: string) => string;
   readonly strikethrough: (text: string) => string;
+  readonly userMarker: (text: string) => string;
+  readonly userText: (text: string) => string;
+  readonly thinking: (text: string) => string;
   readonly success: (text: string) => string;
   readonly warning: (text: string) => string;
   readonly danger: (text: string) => string;
@@ -70,6 +73,9 @@ export function createScreenTheme(colorEnabled: boolean): ScreenTheme {
   const italic = wrapSgr(colorEnabled, "\x1b[3m");
   const underline = wrapSgr(colorEnabled, "\x1b[4m");
   const strikethrough = wrapSgr(colorEnabled, "\x1b[9m");
+  const userMarker = accentBold;
+  const userText = bold;
+  const thinking = wrapSgr(colorEnabled, "\x1b[2;3m");
   const success = wrapSgr(colorEnabled, "\x1b[32m");
   const warning = wrapSgr(colorEnabled, "\x1b[33m");
   const danger = wrapSgr(colorEnabled, "\x1b[31m");
@@ -91,17 +97,19 @@ export function createScreenTheme(colorEnabled: boolean): ScreenTheme {
     selectList,
   };
 
+  // pi-tui's Markdown already applies underline around link() and italic around quote(),
+  // so keep link() single-accent and quote() un-dimmed for high contrast on dark and light terminals.
   const markdown: MarkdownTheme = {
     heading: (text) => bold(text),
-    link: (text) => underline(accent(text)),
+    link: (text) => accent(text),
     linkUrl: (text) => dim(text),
     code: (text) => accent(text),
     codeBlock: (text) => text,
     codeBlockBorder: (text) => dim(text),
-    quote: (text) => italic(dim(text)),
+    quote: (text) => text,
     quoteBorder: (text) => dim(text),
     hr: (text) => dim(text),
-    listBullet: (text) => accent(text),
+    listBullet: (text) => dim(text),
     bold: (text) => bold(text),
     italic: (text) => italic(text),
     strikethrough: (text) => strikethrough(text),
@@ -144,6 +152,9 @@ export function createScreenTheme(colorEnabled: boolean): ScreenTheme {
     italic,
     underline,
     strikethrough,
+    userMarker,
+    userText,
+    thinking,
     success,
     warning,
     danger,

@@ -18,26 +18,29 @@
  *   when the user has already started typing a replacement draft, the new draft is preserved untouched.
  * - Given the server refuses the first `/goal` turn with 409, then the newly created Session is
  *   deleted, the `/goal` command is restored to the draft, and retrying creates one Session and runs it.
- * - Given a streaming turn with thinking, assistant text, and multi-line tool output, then the reply
- *   renders cleanly, tool output collapses by default and toggles via `/verbose` and `Ctrl+O`, and
- *   thinking visibility toggles via `Ctrl+T`.
+ * - Given a streaming turn with thinking, assistant text, multi-line tool output, and token usage,
+ *   then the reply renders cleanly with no `[stats]` noise after the task ends, `Ctrl+T` reveals
+ *   hidden reasoning, and `Ctrl+O` expands compact tool output (staying in sync with `/verbose`).
  * - Given a running Task with an unfinished editor draft and an open Help overlay, when an
- *   `approval_request` arrives, then the overlay closes, the approval takes focus without touching the
- *   draft, `Ctrl+L` / `F1` do not steal focus, and deciding posts the decision and restores the draft.
+ *   `approval_request` arrives, then the overlay closes, the approval prompt (`Run this command?`)
+ *   takes focus without touching the draft, `Ctrl+L` / `F1` do not steal focus, and approving with
+ *   `y` or rejecting via `Esc` posts the decision (without aborting on `Esc`) and preserves the draft.
  * - Given `--resume` on a running Session with prior history and records published between subscribe
  *   and history read, then history and live run render once with no duplicates, `Esc` aborts the run
  *   without leaving, and `/exit` detaches leaving the Task running and prints the resume hint.
  * - Given `--resume` when the Agent has no recorded Sessions, then `runTui` writes an error, sets
  *   `process.exitCode = 1`, and never starts the terminal.
  * - Given an idle resumed TUI session, when the Web App starts a run on the same Session, then the
- *   TUI follows and renders the Web-launched input and streamed output, steers on Enter, and aborts on Esc.
+ *   TUI follows and renders the Web-launched input and streamed output, steers on Enter, aborts on
+ *   Esc, and returns to idle so a subsequent Enter starts a new turn.
  * - Given a resumed compacting Session, then the in-progress compaction summary stays off screen.
  * - Given an open approval prompt that is decided from another surface (Web App), then the TUI
  *   clears its approval prompt without hanging the turn and restores editor focus.
  * - Given a resumed Session on a legacy server with omitted records, then the TUI warns to upgrade
  *   and reports the omitted count while still following the run.
- * - Given a turn with reconnect retries, MCP connect, abort, task stats, and nested subagent tool
- *   calls, then each lifecycle record projects cleanly while harness-injected inputs stay hidden.
+ * - Given a turn with reconnect retries, MCP connect, abort, token usage, and nested subagent tool
+ *   calls, then each lifecycle record projects cleanly without `[stats]` noise after the task ends
+ *   while harness-injected inputs stay hidden.
  */
 import { stripTerminalSequences, type Terminal } from "@earendil-works/pi-tui";
 import {
@@ -428,7 +431,7 @@ describe("runTui: serialized first message and draft recovery", () => {
 });
 
 describe("runTui: streaming, thinking, tool collapsing, and approval focus protection", () => {
-  it("streams thinking, assistant text, and collapsible tool output toggled by /verbose, Ctrl+O, and Ctrl+T", async () => {
+  it("streams thinking, assistant text, and compact tool output with no [stats] noise, toggled by Ctrl+T, Ctrl+O, and /verbose", async () => {
     const longOutput = Array.from({ length: 14 }, (_, i) => `tool-line-${i + 1}`).join("\n");
     server.onTask = () => [
       taskBegin(),
@@ -441,6 +444,10 @@ describe("runTui: streaming, thinking, tool collapsing, and approval focus prote
       partialText("start", "All checks passed."),
       partialText("stop"),
       assistantText("All checks passed."),
+      tokenUsage(
+        { cache_read: 0, cache_write: 300, output: 80, total: 380 },
+        { cache_read: 0, cache_write: 300, output: 80, total: 380 },
+      ),
       taskEnd(),
     ];
 
@@ -450,35 +457,47 @@ describe("runTui: streaming, thinking, tool collapsing, and approval focus prote
     tui.term.pasteAndSubmit("inspect project");
     await vi.waitFor(() => expect(tui.term.plainOutput()).toContain("All checks passed."));
     const initial = tui.term.plainOutput();
-    // Collapsed by default: middle line hidden, thinking body hidden behind summary.
-    expect(initial).toContain("tool-line-1");
-    expect(initial).toContain("tool-line-14");
+    // Collapsed by default: tool output body and thinking body stay hidden, with no [stats] noise.
+    expect(initial).toContain("ls");
     expect(initial).not.toContain("tool-line-7");
     expect(initial).not.toContain("checking files");
+    expect(initial).not.toContain("[stats]");
 
-    // Ctrl+T reveals thinking body.
+    // Ctrl+T reveals hidden reasoning.
     const markThinking = tui.term.mark();
     tui.term.send("\x14");
     await vi.waitFor(() => expect(tui.term.outputSince(markThinking)).toContain("checking files"));
 
-    // /verbose expands tool output (and syncs with Ctrl+O).
-    const markVerbose = tui.term.mark();
-    tui.term.pasteAndSubmit("/verbose");
-    await vi.waitFor(() => expect(tui.term.outputSince(markVerbose)).toContain("tool-line-7"));
-    expect(tui.term.outputSince(markVerbose)).toContain(t.verboseOn());
+    // Ctrl+O expands compact tool output.
+    const markExpand = tui.term.mark();
+    tui.term.send("\x0f");
+    await vi.waitFor(() => {
+      const expanded = tui.term.outputSince(markExpand);
+      expect(expanded).toContain("tool-line-1");
+      expect(expanded).toContain("tool-line-7");
+      expect(expanded).toContain("tool-line-14");
+    });
 
-    // Ctrl+O collapses tool output again.
+    // Ctrl+O collapses tool output again, and /verbose stays in sync by expanding it back.
     const markCollapse = tui.term.mark();
     tui.term.send("\x0f");
-    await vi.waitFor(() =>
-      expect(tui.term.outputSince(markCollapse)).toContain("Ctrl+O to expand"),
-    );
+    await vi.waitFor(() => expect(tui.term.writes.length).toBeGreaterThan(markCollapse));
+    expect(tui.term.outputSince(markCollapse)).not.toContain("tool-line-7");
+
+    const markVerbose = tui.term.mark();
+    tui.term.pasteAndSubmit("/verbose");
+    await vi.waitFor(() => {
+      const expanded = tui.term.outputSince(markVerbose);
+      expect(expanded).toContain(t.verboseOn());
+      expect(expanded).toContain("tool-line-7");
+    });
 
     tui.term.pasteAndSubmit("/exit");
     await tui.done;
+    expect(tui.term.plainOutput()).not.toContain("[stats]");
   });
 
-  it("closes an open overlay on approval_request, protects approval focus, and preserves the editor draft", async () => {
+  it("closes an open overlay on approval_request, protects focus, and preserves the draft across allow and Esc rejection", async () => {
     server.hangTasks = true;
     const call = toolCall({
       name: "exec_command",

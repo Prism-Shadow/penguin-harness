@@ -7,28 +7,30 @@
  * - Given a streaming assistant message following settled messages, when the streaming message
  *   updates, settled transcript items reuse their exact rendered line strings while the streaming
  *   item updates incrementally.
- * - Given a long tool output (> head+tail+1 lines), when rendered collapsed by default, only head,
- *   an elision marker with Ctrl+O hint, and tail appear; pressing Ctrl+O expands up to the
+ * - Given a long tool output (> 2 lines), when rendered collapsed by default, middle lines are
+ *   elided to keep the transcript compact; pressing Ctrl+O reveals the original output up to the
  *   configured expanded bound and emits `toggle-tools`; pressing Ctrl+O again collapses back.
  * - Given a huge tool output exceeding `maxStoredToolLines`, memory stays bounded while keeping
  *   the head, tail, and accurate omitted count.
  * - Given an assistant message with thinking text, when rendered with thinking hidden by default,
- *   a single-line summary with Ctrl+T hint appears; pressing Ctrl+T reveals the thinking body and
- *   emits `toggle-thinking`.
+ *   thinking is hidden completely; pressing Ctrl+T reveals the thinking body and emits
+ *   `toggle-thinking`.
  * - Given diff content in a file tool, a fenced `diff` Markdown block, or an approval payload,
  *   added (`+`), removed (`-`), and hunk (`@@`) lines receive distinct native ANSI colors.
  * - Given CJK Markdown, CJK tool output, CJK queued items, and CJK footer metadata at narrow and
  *   standard widths, every rendered line fits strictly within the viewport column budget.
  * - Given Agent, model, thinking level, workspace, remote flag, and usage metrics, the footer
- *   formats them cleanly without overflowing or using middle-dot separators.
+ *   displays context (hiding redundant token/cost clutter) and optional whole F1 help without
+ *   overflowing or using middle-dot separators.
  * - Given `locale: "zh"` (or switching via `setLocale("zh")`), banner, thinking, tool statuses,
  *   queued header, approval, footer hints, and help render in localized Chinese copy.
  * - Given untrusted OSC/CSI/C1/DCS/APC escape sequences, carriage-return overwrite payloads,
  *   raw C0 control bytes, and bidi overrides in transcript items, footer, approval payload,
  *   picker items, or bracketed paste input, none of those control sequences reach rendered output.
- * - Given declarative `update()`, `removeItem()`, `clearTranscript()`, queued overflow (> 4),
- *   activity spinner animation, and `NO_COLOR`/`FORCE_COLOR`/`TERM=dumb` env overrides, the screen
- *   reflects each transition cleanly without leaking timers or ANSI codes.
+ * - Given declarative `update()`, `removeItem()`, `clearTranscript()`, inline empty placeholder
+ *   (hidden while non-empty and restored when cleared), queued overflow (> 4), activity spinner
+ *   animation, and `NO_COLOR`/`FORCE_COLOR`/`TERM=dumb` env overrides, the screen reflects each
+ *   transition cleanly without leaking timers or ANSI codes.
  * - Given a fake 80x24 terminal (and resizing shorter while open), when Help opens, it budgets body
  *   lines against the dynamic terminal height so its frame, close hint, and scroll indicator remain
  *   visible, and pressing Down reaches the final shortcuts without overshooting.
@@ -187,33 +189,36 @@ describe("TUI screen rendering, caching, toggles, CJK, diffs, bilingual copy, an
     );
     screen.start();
 
-    // Collapsed by default: head 3, elision notice (+34 lines), tail 3
-    const collapsed = screen.getRenderedLines(90).join("\n");
-    expect(collapsed).toContain("output-line-1");
-    expect(collapsed).toContain("output-line-3");
+    // Collapsed by default: concise ✓ header (no exec_command) and elided middle lines
+    const collapsedLines = screen.getRenderedLines(90);
+    const collapsed = stripTerminalSequences(collapsedLines.join("\n"));
+    expect(collapsed).toContain("✓ pnpm test");
+    expect(collapsed).not.toContain("exec_command");
+    expect(collapsed).not.toContain("output-line-3");
     expect(collapsed).not.toContain("output-line-15");
-    expect(collapsed).toContain("+34 lines");
-    expect(collapsed).toContain("Ctrl+O to expand");
-    expect(collapsed).toContain("output-line-40");
+    expect(collapsedLines.length).toBeLessThanOrEqual(8);
 
-    // Ctrl+O expands tool output (still bounded by maxExpandedToolLines / maxStoredToolLines)
+    // Ctrl+O expands original tool output (still bounded by maxExpandedToolLines / maxStoredToolLines)
     term.send("\x0f");
     expect(screen.getToolsExpanded()).toBe(true);
     expect(intents).toEqual([{ type: "toggle-tools", expanded: true }]);
-    const expanded = screen.getRenderedLines(90).join("\n");
+    const expanded = stripTerminalSequences(screen.getRenderedLines(90).join("\n"));
     expect(expanded).toContain("output-line-1");
+    expect(expanded).toContain("output-line-3");
     expect(expanded).toContain("output-line-40");
+    expect(expanded).not.toContain("output-line-15");
     expect(expanded).toContain("more lines omitted");
-    expect(expanded).toContain("Ctrl+O to collapse");
 
-    // Ctrl+O again collapses back
+    // Ctrl+O again collapses back identically
     term.send("\x0f");
     expect(screen.getToolsExpanded()).toBe(false);
     expect(intents).toEqual([
       { type: "toggle-tools", expanded: true },
       { type: "toggle-tools", expanded: false },
     ]);
-    expect(screen.getRenderedLines(90).join("\n")).toContain("Ctrl+O to expand");
+    const recollapsed = stripTerminalSequences(screen.getRenderedLines(90).join("\n"));
+    expect(recollapsed).toBe(collapsed);
+    expect(recollapsed).not.toContain("output-line-3");
   });
 
   it("hides thinking body by default and toggles it cleanly on Ctrl+T", () => {
@@ -239,8 +244,8 @@ describe("TUI screen rendering, caching, toggles, CJK, diffs, bilingual copy, an
     screen.start();
 
     const hidden = screen.getRenderedLines(90).join("\n");
-    expect(hidden).toContain("Thinking (2 lines)");
-    expect(hidden).toContain("Ctrl+T to show");
+    expect(hidden).not.toContain("Thinking");
+    expect(hidden).not.toContain("Ctrl+T");
     expect(hidden).not.toContain("Step 1: inspect layout");
     expect(hidden).toContain("Here is the answer.");
 
@@ -249,9 +254,16 @@ describe("TUI screen rendering, caching, toggles, CJK, diffs, bilingual copy, an
     expect(intents).toEqual([{ type: "toggle-thinking", visible: true }]);
 
     const shown = screen.getRenderedLines(90).join("\n");
+    expect(shown).toContain("Thinking");
     expect(shown).toContain("Step 1: inspect layout");
     expect(shown).toContain("Step 2: verify width");
     expect(shown).toContain("Ctrl+T to hide");
+
+    term.send("\x14"); // Ctrl+T hides completely again
+    expect(screen.getThinkingVisible()).toBe(false);
+    const hiddenAgain = screen.getRenderedLines(90).join("\n");
+    expect(hiddenAgain).not.toContain("Thinking");
+    expect(hiddenAgain).not.toContain("Step 1: inspect layout");
   });
 
   it("applies native ANSI diff colors to file tools, fenced diff Markdown blocks, and approval diffs", () => {
@@ -287,14 +299,20 @@ describe("TUI screen rendering, caching, toggles, CJK, diffs, bilingual copy, an
     screen.start();
 
     const raw = screen.getRenderedLines(90).join("\n");
-    // Native green (\x1b[32m) for additions, native red (\x1b[31m) for removals, cyan (\x1b[36m) for hunks
-    expect(raw).toContain("\x1b[36m@@ -1,2 +1,2 @@\x1b[0m");
+    // Collapsed file tool prioritizes the 2 changed diff lines; fenced diff & approval keep native colors
     expect(raw).toContain("\x1b[31m-const oldVal = 1;\x1b[0m");
     expect(raw).toContain("\x1b[32m+const newVal = 2;\x1b[0m");
     expect(raw).toContain("\x1b[31m-removed line\x1b[0m");
     expect(raw).toContain("\x1b[32m+added line\x1b[0m");
     expect(raw).toContain("\x1b[31m-before\x1b[0m");
     expect(raw).toContain("\x1b[32m+after\x1b[0m");
+
+    // Ctrl+O reveals the original unified diff including cyan hunk headers
+    term.send("\x0f");
+    const expandedRaw = screen.getRenderedLines(90).join("\n");
+    expect(expandedRaw).toContain("\x1b[36m@@ -1,2 +1,2 @@\x1b[0m");
+    expect(expandedRaw).toContain("\x1b[31m-const oldVal = 1;\x1b[0m");
+    expect(expandedRaw).toContain("\x1b[32m+const newVal = 2;\x1b[0m");
   });
 
   it("keeps every rendered line within terminal columns for CJK Markdown, tools, queues, and footer", () => {
@@ -421,15 +439,24 @@ describe("TUI screen rendering, caching, toggles, CJK, diffs, bilingual copy, an
     );
     screen.start();
 
+    const enCollapsed = screen.getRenderedLines(100).join("\n");
+    expect(enCollapsed).not.toContain("Thinking");
+    expect(enCollapsed).not.toContain("Plan next step");
+    expect(enCollapsed).toContain("Run command");
+    expect(enCollapsed).toContain("approved");
+    expect(enCollapsed).toContain("Queued (1)");
+    expect(enCollapsed).toContain("ctx 4k");
+
+    screen.setThinkingVisible(true);
     const enText = screen.getRenderedLines(100).join("\n");
-    expect(enText).toContain("Thinking (1 line)");
-    expect(enText).toContain("approved");
-    expect(enText).toContain("Queued (1)");
-    expect(enText).toContain("ctx 4k");
+    expect(enText).toContain("Thinking");
+    expect(enText).toContain("Ctrl+T to hide");
 
     screen.setLocale("zh");
     const zhText = screen.getRenderedLines(100).join("\n");
-    expect(zhText).toContain("思考过程（1 行）");
+    expect(zhText).toContain("思考过程");
+    expect(zhText).toContain("Ctrl+T 收起");
+    expect(zhText).toContain("运行命令");
     expect(zhText).toContain("已批准");
     expect(zhText).toContain("待发送（1）");
     expect(zhText).toContain("上下文 4k");

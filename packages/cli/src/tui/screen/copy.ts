@@ -5,19 +5,12 @@ export interface ScreenCopy {
   readonly locale: ScreenLocale;
   readonly bannerTitle: (version?: string) => string;
   readonly bannerAgent: string;
-  readonly bannerModel: string;
-  readonly bannerWorkspace: string;
-  readonly bannerConnection: string;
   readonly bannerRemoteTag: string;
-  readonly userLabel: string;
   readonly steerLabel: string;
   readonly assistantStreaming: string;
   readonly thinkingTitle: string;
-  readonly thinkingStreaming: string;
-  readonly thinkingCollapsed: (lineCount: number) => string;
   readonly thinkingHideHint: string;
   readonly toolStatus: (status: ToolRunStatus) => string;
-  readonly toolOutputElided: (hidden: number) => string;
   readonly toolOutputTruncated: (hidden: number) => string;
   readonly toolOutputCollapseHint: string;
   readonly queuedHeader: (count: number) => string;
@@ -57,16 +50,10 @@ const EN_COPY: ScreenCopy = {
   locale: "en",
   bannerTitle: (version) => (version ? `Penguin ${version}` : "Penguin"),
   bannerAgent: "Agent",
-  bannerModel: "Model",
-  bannerWorkspace: "Workspace",
-  bannerConnection: "Server",
   bannerRemoteTag: "remote",
-  userLabel: "You",
   steerLabel: "Steer",
   assistantStreaming: "streaming",
   thinkingTitle: "Thinking",
-  thinkingStreaming: "Thinking...  Ctrl+T to show",
-  thinkingCollapsed: (n) => `Thinking (${n} ${n === 1 ? "line" : "lines"})  Ctrl+T to show`,
   thinkingHideHint: "Ctrl+T to hide",
   toolStatus: (status) => {
     switch (status) {
@@ -86,8 +73,6 @@ const EN_COPY: ScreenCopy = {
         return "error";
     }
   },
-  toolOutputElided: (hidden) =>
-    `... (+${hidden} ${hidden === 1 ? "line" : "lines"}, Ctrl+O to expand)`,
   toolOutputTruncated: (hidden) =>
     `... (${hidden} more ${hidden === 1 ? "line" : "lines"} omitted)`,
   toolOutputCollapseHint: "Ctrl+O to collapse",
@@ -157,16 +142,10 @@ const ZH_COPY: ScreenCopy = {
   locale: "zh",
   bannerTitle: (version) => (version ? `Penguin ${version}` : "Penguin"),
   bannerAgent: "Agent",
-  bannerModel: "模型",
-  bannerWorkspace: "Workspace",
-  bannerConnection: "服务端",
   bannerRemoteTag: "远程",
-  userLabel: "你",
   steerLabel: "插话",
   assistantStreaming: "生成中",
   thinkingTitle: "思考过程",
-  thinkingStreaming: "思考中……  Ctrl+T 展开",
-  thinkingCollapsed: (n) => `思考过程（${n} 行）  Ctrl+T 展开`,
   thinkingHideHint: "Ctrl+T 收起",
   toolStatus: (status) => {
     switch (status) {
@@ -186,7 +165,6 @@ const ZH_COPY: ScreenCopy = {
         return "出错";
     }
   },
-  toolOutputElided: (hidden) => `……（另有 ${hidden} 行，Ctrl+O 展开）`,
   toolOutputTruncated: (hidden) => `……（其余 ${hidden} 行已省略）`,
   toolOutputCollapseHint: "Ctrl+O 折叠",
   queuedHeader: (count) => `待发送（${count}）`,
