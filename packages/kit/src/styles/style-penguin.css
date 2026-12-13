@@ -3325,11 +3325,15 @@
   /* A released ball settles on the overlay's enter timing; tucking slides it past its edge and fades
      it on the exit timing, and restoring slides it back in. A drag follows the pointer at once. */
   .pk-floating-ball-wrapper {
-    @apply transition-[transform,opacity] duration-(--duration-enter) ease-(--ease-out) data-dragging:transition-none data-tuck-zone:opacity-60 data-tucked:pointer-events-none data-tucked:opacity-0 data-tucked:duration-(--duration-exit);
+    /* Following its anchor (a sidebar folding, a dock opening) the ball moves with the layout that
+       moves it, on the spatial spring; its fades keep the tap curve. */
+    @apply [transition:transform_var(--duration-spring-spatial-default)_var(--ease-spring-spatial-default),opacity_var(--duration-enter)_var(--ease-out)] data-dragging:transition-none data-tuck-zone:opacity-60 data-tucked:pointer-events-none data-tucked:opacity-0 data-tucked:[transition:transform_var(--duration-exit)_var(--ease-out),opacity_var(--duration-exit)_var(--ease-out)];
   }
 
   .pk-floating-ball-trigger {
-    @apply bg-primary text-primary-foreground focus-visible:ring-ring focus-visible:ring-offset-background size-12 rounded-full shadow-lg outline-none [transition:background-color_var(--duration-state)_var(--ease-out),scale_var(--duration-press)_var(--ease-out)] hover:bg-primary/90 focus-visible:ring-2 focus-visible:ring-offset-2 active:not-focus-visible:scale-98 in-data-dragging:cursor-grabbing [&_svg:not([class*='size-'])]:size-5;
+    /* Raised and neutral, never a filled primary: the ball stays over every page, and the page's
+       own primary (Send, a create button) is the one filled action in view (DESIGN.md). */
+    @apply bg-popover text-popover-foreground ring-1 ring-foreground/10 focus-visible:ring-ring focus-visible:ring-offset-background size-12 rounded-full shadow-lg outline-none [transition:background-color_var(--duration-state)_var(--ease-out),scale_var(--duration-press)_var(--ease-out)] hover:bg-accent hover:text-accent-foreground focus-visible:ring-2 focus-visible:ring-offset-2 active:not-focus-visible:scale-98 in-data-dragging:cursor-grabbing [&_svg:not([class*='size-'])]:size-5;
   }
 
   .pk-floating-ball-tuck {
