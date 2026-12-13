@@ -1938,7 +1938,11 @@ export const zh = {
     oldPasswordHint: "当前账号登录所用的密码——先校验它，新密码才会生效",
     newPassword: "新密码",
     confirmPassword: "确认新密码",
-    passwordMismatch: "两次输入的新密码不一致",
+    passwordMismatch: "两次输入的新密码不一致，请重新输入确认密码。",
+    /** Under an empty password field, after Save. */
+    oldPasswordRequired: "请输入当前密码。",
+    newPasswordRequired: "请输入新密码。",
+    confirmPasswordRequired: "请再输入一次新密码。",
     initialPasswordBanner: "当前账号正在使用初始密码，建议尽快修改",
     changeNow: "去修改",
   },
@@ -1951,6 +1955,9 @@ export const zh = {
     roleUser: "用户",
     createUser: "新增用户",
     initialPassword: "初始密码",
+    /** Under an empty field of Add user or Reset password, after the footer verb. */
+    usernameRequired: "请填写用户名，例如 alice。",
+    passwordRequired: "请设置一个密码。",
     initialPasswordFlag: "初始密码",
     defaultProjectNote: (id: string): string => `将自动创建默认 Project：${id}`,
     resetPassword: "重置密码",

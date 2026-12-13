@@ -4,14 +4,14 @@
  * (components/account/change-password-dialog.tsx) and adding a user
  * (library/auth/src/web/admin-users-page.tsx) — under the settings commit model.
  *
- * - Save waits until every field it needs is filled and the two new passwords match; a mismatch
- *   is named under the confirmation as soon as it is typed.
+ * - Save is always pressable: pressed on an empty form it names each field under it and sends
+ *   nothing; a mismatch is named under the confirmation on Save, then rechecked as it changes.
  * - Cancel with anything typed asks first: "keep editing" keeps the dialog and the typing,
  *   "discard" closes it. An untouched dialog closes at once.
  * - A refused password is named under its field and offers no report; a save the server could
  *   not complete is named there too, with 「[报告问题]」 after it, which opens its report.
- * - Add user waits for an id that keeps the naming rule and a password; a broken id is named
- *   under its box as it is typed.
+ * - Add user's Create is always pressable: pressed empty it names the username and the password
+ *   and sends nothing; a broken id is named under its box on Create.
  */
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { createElement as h } from "react";
@@ -36,8 +36,13 @@ import {
   waitFor,
 } from "./helpers/dom";
 
+/** The server behind the open form: its requests say whether anything was sent. */
+let server: ReturnType<typeof adminSettingsServer>;
+/** The writes the page has sent so far. */
+const writes = () => server.fetch.requests.filter((r) => r.method !== "GET");
+
 async function openChangePassword() {
-  adminSettingsServer();
+  server = adminSettingsServer();
   const onClose = vi.fn();
   await mount(
     h(AuthProvider, null, h(ChangePasswordDialog, { open: true, onClose }), h(UnsavedPrompt)),
@@ -53,17 +58,26 @@ describe("changing one's password", () => {
     await unmountAll();
   });
 
-  it("waits for every field and a matching confirmation before Save goes live", async () => {
+  it("checks on Save: an empty form names each field, and nothing is sent", async () => {
     await openChangePassword();
-    expect(button("Save").disabled).toBe(true);
+    expect(button("Save").disabled).toBe(false);
+    await click(button("Save"));
+    expect(document.body.textContent).toContain(en.account.oldPasswordRequired);
+    expect(document.body.textContent).toContain(en.account.newPasswordRequired);
+    expect(document.body.textContent).toContain(en.account.confirmPasswordRequired);
+    expect(writes()).toEqual([]);
+  });
+
+  it("names a mismatched confirmation on Save, and clears it once the two match", async () => {
+    await openChangePassword();
     await type(field("Current password"), "old-secret");
     await type(field("New password"), "n3w-Secret!");
     await type(field("Confirm new password"), "n3w-Secret");
-    expect(button("Save").disabled).toBe(true);
-    expect(document.body.textContent).toContain("New passwords do not match");
+    expect(document.body.textContent).not.toContain(en.account.passwordMismatch);
+    await click(button("Save"));
+    expect(document.body.textContent).toContain(en.account.passwordMismatch);
     await type(field("Confirm new password"), "n3w-Secret!");
-    expect(button("Save").disabled).toBe(false);
-    expect(document.body.textContent).not.toContain("New passwords do not match");
+    expect(document.body.textContent).not.toContain(en.account.passwordMismatch);
   });
 
   it("asks before Cancel throws the typing away, and closes on discard", async () => {
@@ -127,17 +141,31 @@ describe("adding a user", () => {
     await unmountAll();
   });
 
-  it("waits for an id that keeps the naming rule and a password, naming a broken id", async () => {
-    adminSettingsServer();
+  it("checks on Create: an empty form names the username and password, and nothing is sent", async () => {
+    server = adminSettingsServer();
     await mount(h(AuthProvider, null, h(AdminUsersSection), h(UnsavedPrompt)));
     await waitFor(() => document.body.textContent?.includes("Add user") === true);
     await click(button("Add user"));
     expect(dialogs()).toHaveLength(1);
+    expect(button("Create").disabled).toBe(false);
+    await click(button("Create"));
+    expect(dialogs()[0]!.textContent).toContain(en.admin.usernameRequired);
+    expect(dialogs()[0]!.textContent).toContain(en.admin.passwordRequired);
+    expect(writes()).toEqual([]);
+    expect(dialogs()).toHaveLength(1);
+  });
+
+  it("names a broken id on Create, not as it is typed", async () => {
+    adminSettingsServer();
+    await mount(h(AuthProvider, null, h(AdminUsersSection), h(UnsavedPrompt)));
+    await waitFor(() => document.body.textContent?.includes("Add user") === true);
+    await click(button("Add user"));
     await type(field("Username"), "Bad Name");
     await type(field("Initial password"), "s3cret-Pass");
-    expect(button("Create").disabled).toBe(true);
+    expect(field("Username").getAttribute("aria-invalid")).toBeNull();
+    await click(button("Create"));
     expect(field("Username").getAttribute("aria-invalid")).toBe("true");
     await type(field("Username"), "alice");
-    expect(button("Create").disabled).toBe(false);
+    expect(field("Username").getAttribute("aria-invalid")).toBeNull();
   });
 });

@@ -1824,7 +1824,11 @@ export const en: Strings = {
       "The password this account currently signs in with — checked before the new one takes effect",
     newPassword: "New password",
     confirmPassword: "Confirm new password",
-    passwordMismatch: "New passwords do not match",
+    passwordMismatch: "The new passwords do not match. Type the new password again.",
+    /** Under an empty password field, after Save. */
+    oldPasswordRequired: "Enter your current password.",
+    newPasswordRequired: "Enter a new password.",
+    confirmPasswordRequired: "Type the new password again.",
     initialPasswordBanner: "This account is using its initial password. Please change it soon.",
     changeNow: "Change now",
   },
@@ -1837,6 +1841,9 @@ export const en: Strings = {
     roleUser: "User",
     createUser: "Add user",
     initialPassword: "Initial password",
+    /** Under an empty field of Add user or Reset password, after the footer verb. */
+    usernameRequired: "Enter a username, such as alice.",
+    passwordRequired: "Set a password.",
     initialPasswordFlag: "initial password",
     defaultProjectNote: (id: string): string => `A default Project will be created: ${id}`,
     resetPassword: "Reset password",
