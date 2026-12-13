@@ -90,13 +90,13 @@ function button(text: string): HTMLButtonElement | undefined {
   return [...document.body.querySelectorAll("button")].find((b) => b.textContent === text);
 }
 
-/** The control inside the label that reads `text`. */
+/** The native input behind the kit control a label that reads `text` names (`htmlFor`). */
 function control(text: string): HTMLInputElement {
   const label = [...document.body.querySelectorAll("label")].find((l) =>
     l.textContent?.includes(text),
   );
-  const input = label?.querySelector("input");
-  if (input == null) throw new Error(`no control labelled ${text}`);
+  const input = label?.htmlFor ? document.getElementById(label.htmlFor) : null;
+  if (!(input instanceof HTMLInputElement)) throw new Error(`no control labelled ${text}`);
   return input;
 }
 

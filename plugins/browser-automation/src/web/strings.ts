@@ -45,9 +45,9 @@ export const zh = {
     /** The toolbar's button to the homepage, beside reload; shown only while one is set. */
     home: "主页",
     /** The toolbar's mark while an agent drives the browser; `action` is one of `actions`. */
-    agentBusy: (action: string): string => `智能体正在使用浏览器：${action}`,
+    agentBusy: (action: string): string => `Agent 正在使用浏览器：${action}`,
     /** A busy tab's tooltip in the strip, after its title. */
-    agentBusyTab: "智能体正在使用此标签页",
+    agentBusyTab: "Agent 正在使用此标签页",
     actions: {
       navigate: "打开网页",
       scan: "读取页面",
