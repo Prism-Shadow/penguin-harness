@@ -40,6 +40,7 @@ import {
   AlertAction,
   AlertBanner,
   AlertDescription,
+  AlertTitle,
   AlertDialog,
   AlertDialogAction,
   AlertDialogCancel,
@@ -495,19 +496,18 @@ export function MachinesPage() {
               "update all" takes: the count, the update behind a confirmation, and a way to put it
               down while the same machines stay behind. */}
           {notice !== null && (
-            <Alert data-todo-notice="">
-              <RefreshCwIcon />
-              {/* On the first row beside its buttons: the kit's description spans under them. */}
-              <AlertDescription className="col-[2/3] row-start-1 self-center">
+            <Alert variant="info" data-todo-notice="">
+              <RefreshCwIcon aria-hidden />
+              <AlertTitle className="font-normal">
                 {S.machines.updateNotice(
                   notice.ids.map(
                     (id) => state?.machines.find((machine) => machine.id === id)?.alias ?? id,
                   ),
                 )}
-              </AlertDescription>
+              </AlertTitle>
               <AlertAction className="flex items-center gap-1">
                 <Button
-                  size="xs"
+                  size="sm"
                   variant="outline"
                   data-action="update-all"
                   disabled={posting || pending}
@@ -519,7 +519,7 @@ export function MachinesPage() {
                   <TooltipTrigger
                     render={
                       <Button
-                        size="icon-xs"
+                        size="icon-sm"
                         variant="ghost"
                         aria-label={S.todo.dismiss}
                         onClick={() => setDismissed((prev) => new Set([...prev, ...notice.keys]))}
