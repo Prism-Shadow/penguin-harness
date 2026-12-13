@@ -1,0 +1,353 @@
+import type { Terminal } from "@earendil-works/pi-tui";
+
+/** Supported display locales for the TUI screen. */
+export type ScreenLocale = "en" | "zh";
+
+/** Visual tone for notices and inline status labels. */
+export type NoticeTone = "info" | "muted" | "success" | "warning" | "error";
+
+/** Execution status of a tool call shown in the transcript. */
+export type ToolRunStatus =
+  "pending" | "running" | "approved" | "denied" | "forbidden" | "done" | "error";
+
+/** Session banner displayed at the top of the main-screen scrollback. */
+export interface SessionBanner {
+  readonly version?: string;
+  readonly agent: string;
+  readonly model?: string;
+  readonly workspace?: string;
+  readonly remote?: boolean;
+  readonly connection?: string;
+  readonly sessionId?: string;
+  readonly notices?: readonly {
+    readonly text: string;
+    readonly tone?: NoticeTone;
+  }[];
+}
+
+/** User prompt or mid-run steering message in the transcript. */
+export interface UserTranscriptItem {
+  readonly id: string;
+  readonly kind: "user";
+  readonly text: string;
+  readonly steering?: boolean;
+  readonly timestamp?: string;
+}
+
+/** Assistant response with optional collapsible thinking block and Markdown body. */
+export interface AssistantTranscriptItem {
+  readonly id: string;
+  readonly kind: "assistant";
+  readonly text: string;
+  readonly thinking?: string;
+  readonly streaming?: boolean;
+  readonly thinkingStreaming?: boolean;
+}
+
+/** Tool invocation and bounded collapsible output in the transcript. */
+export interface ToolTranscriptItem {
+  readonly id: string;
+  readonly kind: "tool";
+  readonly name: string;
+  readonly summary?: string;
+  readonly origin?: string;
+  readonly status: ToolRunStatus;
+  /** Raw output text (alternative to `lines`). */
+  readonly output?: string;
+  /** Pre-split output lines (takes precedence over `output` when provided). */
+  readonly lines?: readonly string[];
+  /** Optional total line count when the upstream projection already truncated output. */
+  readonly totalLines?: number;
+  /** Force or suppress diff-aware highlighting; auto-detected when omitted. */
+  readonly isDiff?: boolean;
+}
+
+/** System or lifecycle notice (stats, compaction, abort, retry, error). */
+export interface NoticeTranscriptItem {
+  readonly id: string;
+  readonly kind: "notice";
+  readonly text: string;
+  readonly tone?: NoticeTone;
+}
+
+/** One entry rendered inside the main-screen scrollback transcript. */
+export type TranscriptItem =
+  UserTranscriptItem | AssistantTranscriptItem | ToolTranscriptItem | NoticeTranscriptItem;
+
+/** Queued steering or follow-up message awaiting delivery. */
+export interface QueuedMessage {
+  readonly id: string;
+  readonly text: string;
+  readonly mode: "steer" | "followup";
+}
+
+/** Current session activity shown above the composer while busy. */
+export interface ScreenActivity {
+  readonly status: "idle" | "running" | "compacting" | "connecting";
+  readonly label?: string;
+  readonly detail?: string;
+  /** Whether Esc can interrupt this activity (defaults to true while busy). */
+  readonly interruptible?: boolean;
+}
+
+/** Token, context, cost, and timing summary shown in the footer. */
+export interface UsageSummary {
+  readonly contextTokens?: number;
+  readonly contextWindow?: number;
+  readonly contextPercent?: number;
+  readonly totalTokens?: number;
+  readonly costUsd?: number;
+  readonly elapsed?: string;
+  readonly contextLabel?: string;
+  readonly tokensLabel?: string;
+  readonly costLabel?: string;
+}
+
+/** Footer metadata bar state. */
+export interface FooterState {
+  readonly agent: string;
+  readonly model?: string;
+  readonly thinkingLevel?: string;
+  readonly workspace?: string;
+  readonly remote?: boolean;
+  readonly connection?: string;
+  readonly approvalMode?: string;
+  readonly usage?: UsageSummary;
+  readonly statusText?: string;
+}
+
+/** Autocomplete candidate item for slash command arguments. */
+export interface CompletionOption {
+  readonly value: string;
+  readonly label?: string;
+  readonly description?: string;
+}
+
+/** Slash command entry offered by `/` completion in the editor. */
+export interface ScreenSlashCommand {
+  readonly name: string;
+  readonly description?: string;
+  readonly argumentHint?: string;
+  readonly getArgumentCompletions?: (
+    argumentPrefix: string,
+  ) => Promise<readonly CompletionOption[] | null> | readonly CompletionOption[] | null;
+}
+
+/** Workspace path candidate entry for `@` path completion. */
+export interface WorkspacePathEntry {
+  readonly path: string;
+  readonly isDirectory?: boolean;
+  readonly description?: string;
+}
+
+/** Optional custom path lookup callback for `@` completion (safe for remote sessions). */
+export type WorkspacePathProvider = (
+  query: string,
+  signal: AbortSignal,
+) => Promise<readonly WorkspacePathEntry[] | null> | readonly WorkspacePathEntry[] | null;
+
+/** Choice shown inside the inline approval selector. */
+export interface ApprovalOption {
+  readonly id: string;
+  readonly label: string;
+  readonly description?: string;
+  readonly shortcut?: string;
+  readonly decision: "allow" | "deny";
+}
+
+/** Active tool-call approval request rendered without disturbing the editor draft. */
+export interface ApprovalRequest {
+  readonly id: string;
+  readonly toolName: string;
+  readonly summary?: string;
+  readonly origin?: string;
+  readonly payload?: string;
+  readonly isDiff?: boolean;
+  readonly options?: readonly ApprovalOption[];
+  readonly defaultOptionId?: string;
+}
+
+/** Resolved decision returned by an approval prompt. */
+export interface ApprovalResult {
+  readonly id: string;
+  readonly decision: "allow" | "deny";
+  readonly optionId: string;
+}
+
+/** Selectable option in a generic filterable picker overlay. */
+export interface PickerItem<T = string> {
+  readonly id: string;
+  readonly label: string;
+  readonly value: T;
+  readonly description?: string;
+  readonly detail?: string;
+  readonly badge?: string;
+  readonly current?: boolean;
+  readonly disabled?: boolean;
+  readonly keywords?: readonly string[];
+}
+
+/** Configuration for opening a generic picker overlay. */
+export interface PickerOptions<T = string> {
+  readonly title: string;
+  readonly subtitle?: string;
+  readonly placeholder?: string;
+  readonly emptyMessage?: string;
+  readonly items: readonly PickerItem<T>[];
+  readonly initialSelectedId?: string;
+  readonly maxVisible?: number;
+  readonly searchable?: boolean;
+}
+
+/** Model option shown in the Ctrl+L model selector. */
+export interface ModelChoice {
+  readonly provider: string;
+  readonly modelId: string;
+  readonly label?: string;
+  readonly description?: string;
+  readonly current?: boolean;
+  readonly available?: boolean;
+  readonly reason?: string;
+}
+
+/** Shortcut row displayed in the Help overlay. */
+export interface HelpShortcut {
+  readonly keys: string;
+  readonly description: string;
+}
+
+/** Declarative state patch applied to the TUI screen. */
+export interface ScreenState {
+  readonly banner?: SessionBanner | null;
+  readonly items?: readonly TranscriptItem[];
+  readonly queued?: readonly QueuedMessage[];
+  readonly activity?: ScreenActivity;
+  readonly footer?: FooterState;
+  readonly commands?: readonly ScreenSlashCommand[];
+  readonly models?: readonly ModelChoice[];
+  readonly approval?: ApprovalRequest | null;
+  readonly toolsExpanded?: boolean;
+  readonly thinkingVisible?: boolean;
+  readonly editorPlaceholder?: string;
+}
+
+/** Typed user intents emitted by the screen for the session integration layer. */
+export type ScreenIntent =
+  | { readonly type: "submit"; readonly text: string }
+  | { readonly type: "followup"; readonly text: string }
+  | { readonly type: "recall"; readonly source: "queue" | "history"; readonly currentDraft: string }
+  | { readonly type: "interrupt" }
+  | { readonly type: "leave"; readonly reason: "ctrl-d" | "ctrl-c" }
+  | {
+      readonly type: "approval";
+      readonly id: string;
+      readonly decision: "allow" | "deny";
+      readonly optionId: string;
+    }
+  | { readonly type: "toggle-tools"; readonly expanded: boolean }
+  | { readonly type: "toggle-thinking"; readonly visible: boolean }
+  | { readonly type: "open-model-picker" }
+  | { readonly type: "select-model"; readonly provider: string; readonly modelId: string }
+  | { readonly type: "open-external-editor"; readonly draft: string }
+  | { readonly type: "open-help" };
+
+/** Construction options for `createTuiScreen`. */
+export interface TuiScreenOptions {
+  /** Custom or fake terminal implementation; defaults to `ProcessTerminal`. */
+  readonly terminal?: Terminal;
+  /** UI language (`en` or `zh`); defaults to `en`. */
+  readonly locale?: ScreenLocale;
+  /** Enable ANSI colors; defaults to auto-detection from TTY and env. */
+  readonly color?: boolean;
+  /** Environment used for color detection when `color` is omitted. */
+  readonly env?: NodeJS.ProcessEnv;
+  /** Primary listener for user intents. */
+  readonly onIntent?: (intent: ScreenIntent) => void;
+  /** Workspace root path for local `@` path completion (ignored when `remote` is true). */
+  readonly workspacePath?: string;
+  /** Whether the session targets a remote server/workspace; disables local fs lookups. */
+  readonly remote?: boolean;
+  /** Custom path provider for `@` completion (used for remote or custom listings). */
+  readonly workspacePathProvider?: WorkspacePathProvider;
+  /** Initial view-model snapshot. */
+  readonly initialState?: ScreenState;
+  /** Position hardware cursor for CJK IME candidate windows (defaults to true). */
+  readonly showHardwareCursor?: boolean;
+  /** Time window (ms) for confirming exit on a second Ctrl+C while idle (defaults to 2000). */
+  readonly exitConfirmMs?: number;
+  /** Head lines shown in collapsed tool output (defaults to 4). */
+  readonly toolCollapseHead?: number;
+  /** Tail lines shown in collapsed tool output (defaults to 4). */
+  readonly toolCollapseTail?: number;
+  /** Maximum lines rendered when tool output is expanded (defaults to 400). */
+  readonly maxExpandedToolLines?: number;
+  /** Maximum lines retained per tool item in memory (defaults to 2000). */
+  readonly maxStoredToolLines?: number;
+  /** Automatically open the model picker on Ctrl+L when `models` are populated (defaults to true). */
+  readonly autoOpenModelPicker?: boolean;
+  /** Additional shortcut entries appended to the Help overlay. */
+  readonly customShortcuts?: readonly HelpShortcut[];
+  /** Register process cleanup hooks (defaults to true only when using `ProcessTerminal`). */
+  readonly processHooks?: boolean;
+  /** Animation interval for the running indicator in ms; 0 disables timer animation. */
+  readonly spinnerIntervalMs?: number;
+}
+
+/** Options for opening the built-in model picker overlay. */
+export interface OpenModelPickerOptions {
+  readonly items?: readonly ModelChoice[];
+  readonly title?: string;
+  readonly currentProvider?: string;
+  readonly currentModelId?: string;
+}
+
+/** Public screen controller returned by `createTuiScreen`. */
+export interface PenguinTuiScreen {
+  start(): void;
+  stop(options?: { readonly preserveScreen?: boolean }): void;
+  dispose(): Promise<void>;
+  isRunning(): boolean;
+  suspend(): void;
+  resume(): void;
+  runSuspended<T>(fn: () => Promise<T> | T): Promise<T>;
+
+  update(patch: ScreenState): void;
+  setBanner(banner: SessionBanner | null): void;
+  setTranscript(items: readonly TranscriptItem[]): void;
+  upsertItem(item: TranscriptItem): void;
+  removeItem(id: string): void;
+  clearTranscript(): void;
+  setQueued(queued: readonly QueuedMessage[]): void;
+  setActivity(activity: ScreenActivity): void;
+  setFooter(footer: FooterState): void;
+  setCommands(commands: readonly ScreenSlashCommand[]): void;
+  setModels(models: readonly ModelChoice[]): void;
+  setLocale(locale: ScreenLocale): void;
+  setWorkspace(workspace: { readonly path?: string; readonly remote?: boolean }): void;
+  setToolsExpanded(expanded: boolean): void;
+  setThinkingVisible(visible: boolean): void;
+  getToolsExpanded(): boolean;
+  getThinkingVisible(): boolean;
+
+  getDraft(): string;
+  getExpandedDraft(): string;
+  setDraft(text: string): void;
+  insertDraftText(text: string): void;
+  addHistory(text: string): void;
+
+  requestApproval(request: ApprovalRequest): Promise<ApprovalResult>;
+  setApproval(request: ApprovalRequest | null): void;
+  clearApproval(): void;
+  hasActiveApproval(): boolean;
+
+  openPicker<T = string>(options: PickerOptions<T>): Promise<PickerItem<T> | null>;
+  openModelPicker(options?: OpenModelPickerOptions): Promise<ModelChoice | null>;
+  openHelp(): void;
+  closeOverlay(): void;
+  hasOverlay(): boolean;
+
+  onIntent(listener: (intent: ScreenIntent) => void): () => void;
+  renderNow(force?: boolean): void;
+  requestRender(force?: boolean): void;
+  getRenderedLines(width?: number): readonly string[];
+}
