@@ -80,7 +80,7 @@ export const PACKAGE_ROLE: Readonly<Record<string, string>> = {
   scope: "DataRoot, ServerIdentity, Scope VFS & lifecycle cascade",
   setting: "server KV settings & user UI preferences",
   auth: "sessions, users, middleware & FirstAdmin slot",
-  "plugin-host": "DI plugin loader, config, packages & Reassembly",
+  "plugin-host": "DI plugin loader, config and packages",
   peer: "single-authority Hub data plane (PeerDirectory, proxy, relay)",
   bootstrap: "bare-host/container /api/v1/sys/* PQ TLS 1.3 control plane",
   terminal: "PTY & remote terminal streams",

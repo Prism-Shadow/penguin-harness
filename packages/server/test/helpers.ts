@@ -14,7 +14,13 @@ import { bootAppDeps, createApp } from "../src/app.js";
 import type { ServerBoot } from "../src/app.js";
 import type { ModuleTree, ModuleClass } from "@prismshadow/penguin-core/kernel";
 import type { DatabaseSync } from "node:sqlite";
-import type { ServerHmrHost } from "../src/hmr/platform.js";
+import { HmrHost } from "@prismshadow/penguin-hmr";
+import {
+  packagedPlatform,
+  platformImpl,
+  type PlatformApi,
+  type ServerHmrHost,
+} from "../src/hmr/platform.js";
 import type { DefaultEventHub } from "@prismshadow/penguin-library-events";
 import type { DefaultSessionFeed } from "@prismshadow/penguin-library-session/runtime/session-feed";
 import type { DesktopService } from "../src/desktop/desktop-service.js";
@@ -66,7 +72,7 @@ import type { ServerConfig } from "../src/config.js";
 import type { UserInfo } from "@prismshadow/penguin-library-auth";
 import { wire } from "@prismshadow/penguin-core/kernel";
 import type { PluginHost } from "@prismshadow/penguin-library-plugin-host/host";
-import type { Replacements, ShellFrames } from "../src/hmr/capabilities.js";
+import type { ReassemblyChange, Replacements, ShellFrames } from "../src/hmr/capabilities.js";
 import { ConsoleLog, SystemClock } from "../src/hmr/capabilities.js";
 import { hashPassword, ScryptHasher } from "@prismshadow/penguin-library-auth/password";
 import {
@@ -309,6 +315,7 @@ export function flattenForTests(boot: ServerBoot): TestDeps {
 }
 
 export interface TestApp {
+  reload(change?: ReassemblyChange): Promise<boolean>;
   app: Hono<AppEnv>;
   deps: TestDeps;
   /** The boot as the runtime holds it: `boot.tree` follows the App across swaps and re-assemblies, where `deps.tree` is the first generation's. */
@@ -591,6 +598,12 @@ async function bootTestApp(
   const { plugins, assetsDir, preinstallRsiWorkbench, ...overrides } = options;
   // Library-wide, so it also covers the Projects this app creates later.
   usePreinstallExclusions(preinstallRsiWorkbench === true ? [] : ["rsi-workbench"]);
+  let reload!: TestApp["reload"];
+  const impl: typeof platformImpl = {
+    create: (ctx, context, children) => platformImpl.create(ctx, context, children, (run) => {
+      reload = run;
+    }),
+  };
   let boot: ServerBoot | undefined;
   try {
     boot = await bootAppDeps(
@@ -608,6 +621,7 @@ async function bootTestApp(
       ),
       undefined,
       plugins,
+      new HmrHost<PlatformApi>(config.root, { ...packagedPlatform, impl }),
     );
     if (assetsDir !== undefined) {
       (flattenForTests(boot).hmr as { assetsDir(): string | null }).assetsDir = () => assetsDir;
@@ -639,6 +653,7 @@ async function bootTestApp(
     boot,
     root,
     adminPassword,
+    reload: (change) => reload(change),
     cleanup: async () => {
       disposeApp(deps, config.root);
       await removeTempRoot(root);

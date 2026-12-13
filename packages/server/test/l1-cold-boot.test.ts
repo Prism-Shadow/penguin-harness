@@ -9,7 +9,7 @@
  *    L1 SQLite tables (zero `machines`, `sessions`, `projects`, `org_caches`, etc.);
  * 3. Real HTTP server cold-boot exercises: admin init & login, `/api/events` (`EventHub` SSE),
  *    `Scope` VFS CRUD, `Settings` KV + `OutboundProxy` switch, live test plugin load + in-process
- *    `Reassembly` hot-reload, and graceful `shutdown`.
+ *    host-driven hot-reload, and graceful `shutdown`.
  */
 import { execFileSync } from "node:child_process";
 import fs from "node:fs/promises";
@@ -27,7 +27,6 @@ import type { Settings } from "@prismshadow/penguin-library-setting/setting";
 import type { Auth } from "@prismshadow/penguin-library-auth/auth";
 import { SESSION_COOKIE, type AppEnv } from "@prismshadow/penguin-library-auth/middleware";
 import { PluginHost, type LoadedPlugin } from "@prismshadow/penguin-library-plugin-host/host";
-import type { Reassembly } from "@prismshadow/penguin-library-plugin-host/reassembly";
 import { bootL1Server, type RunningL1Server } from "../src/l1/root.js";
 
 const SERVER_DIR = fileURLToPath(new URL("..", import.meta.url));
@@ -473,14 +472,13 @@ describe("Phase 6: Standalone L0 + L1 cold-boot acceptance gate", () => {
     expect(proxyRes.status).toBe(200);
     expect(appliedProxies).toEqual([proxyPayload]);
 
-    // 8. Minimal test plugin loaded (v1) + hot-reload via Reassembly (v2) on same live port
+    // 8. Minimal test plugin loaded (v1) + hot-reload via the host handle (v2) on same live port
     const v1Res = await fetch(`${baseUrl}/api/plugin-hello`);
     expect(v1Res.status).toBe(200);
     expect(await v1Res.json()).toEqual({ version: "v1" });
 
     pluginVersion = "v2";
-    const reassembly = running.tree.api<Reassembly>("AppReassembly", "reassembly");
-    expect(await reassembly.reassemble()).toBe(true);
+    expect(await running.reassemble()).toBe(true);
 
     const v2Res = await fetch(`${baseUrl}/api/plugin-hello`);
     expect(v2Res.status).toBe(200);

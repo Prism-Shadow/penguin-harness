@@ -828,8 +828,13 @@ async function resumeStopped(
  * successor. One window stays open by design: `park()` cannot wait, so a push
  * that parks exactly while a re-assembly is mid-swap parks the tree being replaced.
  */
-export const platformImpl: Impl<PlatformApi, PlatformCtx> = {
-  async create(ctx, context) {
+export const platformImpl = {
+  async create(
+    ctx,
+    context,
+    _children,
+    onReady?: (reload: (change?: ReassemblyChange) => Promise<boolean>) => void,
+  ): Promise<PlatformApi> {
     // Taken HERE, once: this create() is what a push boots, and only its first inner boot is
     // the push's. A re-assembly later boots the same inner impl with nobody waiting on it.
     let push = takePushSlip(ctx.resources);
@@ -943,6 +948,8 @@ export const platformImpl: Impl<PlatformApi, PlatformCtx> = {
         return inner.api.drained();
       });
     });
+    // Only the shell's creator can capture this instance's driver, never an API consumer.
+    onReady?.(reassemble);
     return {
       log: (line) => inner.api.log(line),
       park: () => inner.api.park(),
@@ -1001,7 +1008,7 @@ export const platformImpl: Impl<PlatformApi, PlatformCtx> = {
       commit: commitShell,
     };
   },
-};
+} satisfies Impl<PlatformApi, PlatformCtx>;
 
 /** A bare kernel's tree: the sandbox floor and whatever contributes to it, nothing that needs a capability. */
 function bareTree(

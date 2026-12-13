@@ -1,7 +1,7 @@
 {
   "name": "@prismshadow/penguin-library-plugin-host",
   "version": "0.2.21",
-  "description": "L1 pure plugin host mechanism: PluginHost, loader, iface-check, unsatisfied fallback, PluginLibraryModule, PluginConfigModule, installer/tarball/vet, and Reassembly port. Zero L2+ dependencies.",
+  "description": "L1 pure plugin host mechanism: PluginHost, loader, iface-check, unsatisfied fallback, PluginLibraryModule, PluginConfigModule, and installer/tarball/vet. Zero L2+ dependencies.",
   "license": "Apache-2.0",
   "author": {
     "name": "Prism-Shadow",
@@ -135,10 +135,6 @@
     "./preinstall": {
       "types": "./dist/preinstall.d.ts",
       "import": "./dist/preinstall.js"
-    },
-    "./reassembly": {
-      "types": "./dist/reassembly.d.ts",
-      "import": "./dist/reassembly.js"
     },
     "./registry": {
       "types": "./dist/registry.d.ts",

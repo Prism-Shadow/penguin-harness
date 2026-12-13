@@ -28,12 +28,6 @@ export interface ReassemblyChange {
   undo(): Promise<void>;
 }
 
-/** Re-assembling the App after a plugin module change (the server's `Reassembly` satisfies this structurally). */
-@Interface()
-export abstract class PluginReassembly {
-  abstract reassemble(change?: ReassemblyChange): Promise<boolean>;
-}
-
 /** One live channel a module change notifies (the server's channel hub satisfies this structurally). */
 @Interface()
 export abstract class PluginChannel {

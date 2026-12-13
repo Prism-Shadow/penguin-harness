@@ -10,7 +10,7 @@ import { Bind, Component, Use } from "@prismshadow/penguin-core/kernel";
 import { ProjectConfigStore } from "@prismshadow/penguin-library-project";
 import { ensureLegacyMachineId } from "@prismshadow/penguin-library-scope";
 import type { AppEnv } from "@prismshadow/penguin-library-auth/middleware";
-import type { DataRoot, Db, Hmr, Log, Reassembly } from "../../hmr/capabilities.js";
+import type { DataRoot, Db, Hmr, Log, ReassemblyChange } from "../../hmr/capabilities.js";
 import type { AgentConfig } from "@prismshadow/penguin-library-agent/contract";
 import type { PluginPackages } from "@prismshadow/penguin-library-plugin-host/mechanisms";
 import type { Workbenches } from "@prismshadow/penguin-library-workbench";
@@ -36,11 +36,16 @@ export { adminPluginRoutes } from "@prismshadow/penguin-library-plugin/routes/ad
   },
 })
 export class AdminPluginRoutes {
+  readonly #apply: (change: ReassemblyChange) => Promise<boolean>;
+
+  constructor(apply: (change: ReassemblyChange) => Promise<boolean>) {
+    this.#apply = apply;
+  }
+
   @Use() private readonly dataRoot!: DataRoot;
   @Use() private readonly hmr!: Hmr;
   @Use() private readonly db!: Db;
   @Use() private readonly log!: Log;
-  @Use() private readonly reassembly!: Reassembly;
   @Use() private readonly projectConfig!: ProjectConfigStore;
   @Use() private readonly agentConfig!: AgentConfig;
   @Use() private readonly library!: PluginLibrary;
@@ -72,7 +77,7 @@ export class AdminPluginRoutes {
         },
         agentName: async (projectId, agentId) =>
           (await agentConfig.readCardMeta(projectId, agentId)).name,
-        apply: (change) => this.reassembly.reassemble(change),
+        apply: this.#apply,
         closure: () => readPluginClosure(root, machineId),
         removePackage: (name) => this.packages.remove(root, name),
         invalidate: (projectId, agentId) => manager.invalidateAgentRuntimes(projectId, agentId),

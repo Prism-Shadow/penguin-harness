@@ -11,7 +11,7 @@ import {
   type ScopeLifecycleParticipant,
   scopeContainerOf,
 } from "@prismshadow/penguin-library-scope";
-import type { Clock, DataRoot, Db, EventHub, Hmr, Log, Reassembly } from "../hmr/capabilities.js";
+import type { Clock, DataRoot, Db, EventHub, Hmr, Log, ReassemblyChange } from "../hmr/capabilities.js";
 import { userChannelKey } from "../http/user-channel.js";
 import { assemblePluginModulesService } from "@prismshadow/penguin-library-plugin/plugin-modules-service";
 import type { PluginLibrary } from "@prismshadow/penguin-library-plugin-host/library-module";
@@ -26,9 +26,14 @@ export * from "@prismshadow/penguin-library-plugin/plugin-modules-service";
 /** The plugin-modules assembly: binds the service's ports by hand, then runs its setup. */
 @Module({ name: "PluginModulesService" })
 export class PluginModulesServiceProvider {
+  readonly #apply: (change: ReassemblyChange) => Promise<boolean>;
+
+  constructor(apply: (change: ReassemblyChange) => Promise<boolean>) {
+    this.#apply = apply;
+  }
+
   @Use() private readonly dataRoot!: DataRoot;
   @Use() private readonly hmr!: Hmr;
-  @Use() private readonly reassembly!: Reassembly;
   @Use() private readonly projectConfig!: ProjectConfigStore;
   @Use() private readonly db!: Db;
   @Use() private readonly library!: PluginLibrary;
@@ -47,7 +52,7 @@ export class PluginModulesServiceProvider {
     this.pluginModules = assemblePluginModulesService({
       config: this.dataRoot,
       hmr: this.hmr,
-      reassembly: this.reassembly,
+      apply: this.#apply,
       projectConfig: this.projectConfig,
       db: this.db,
       library: this.library,

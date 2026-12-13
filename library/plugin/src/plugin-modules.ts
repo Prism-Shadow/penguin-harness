@@ -63,7 +63,7 @@ import type {
   PluginHmr,
   PluginLog,
   PluginProcessConfig,
-  PluginReassembly,
+  ReassemblyChange,
 } from "./ports.js";
 import { HttpError } from "@prismshadow/penguin-library-http/errors";
 import type { ModuleActor, PluginModules } from "@prismshadow/penguin-library-plugin-host/mechanisms";
@@ -103,9 +103,14 @@ const BOOT_FAILED =
   key: "@prismshadow/penguin-server#PluginModulesService",
 })
 export class PluginModulesService implements PluginModules {
+  readonly #apply: (change: ReassemblyChange) => Promise<boolean>;
+
+  constructor(apply: (change: ReassemblyChange) => Promise<boolean>) {
+    this.#apply = apply;
+  }
+
   @Use() private readonly config!: PluginProcessConfig;
   @Use() private readonly hmr!: PluginHmr;
-  @Use() private readonly reassembly!: PluginReassembly;
   @Use() private readonly projectConfig!: ProjectConfigStore;
   @Use() private readonly db!: Db;
   @Use() private readonly library!: PluginLibrary;
@@ -123,11 +128,10 @@ export class PluginModulesService implements PluginModules {
 
   setup() {
     this.machineId = ensureLegacyMachineId(this.db as unknown as DatabaseSync);
-    const reassembly = this.reassembly;
     this.tables = pluginTableEdits({
       machineId: this.machineId,
       projectConfig: this.projectConfig,
-      apply: (change) => reassembly.reassemble(change),
+      apply: this.#apply,
       isLocked: (pkg) => isSystemAppModule(pkg, this.bases()),
     });
   }
@@ -571,7 +575,7 @@ export class PluginModulesService implements PluginModules {
     if (missing.length > 0) {
       if ((await readPluginClosure(root, this.machineId)).includes(pkg)) await write();
       else {
-        const took = await this.reassembly.reassemble({
+        const took = await this.#apply({
           write,
           undo: async () => {
             for (const [projectId, tables] of previous) {
@@ -630,7 +634,7 @@ export class PluginModulesService implements PluginModules {
       await write();
       return { stillListedBy, unlisted: own };
     }
-    const took = await this.reassembly.reassemble({
+    const took = await this.#apply({
       write,
       undo: async () => {
         for (const [projectId, tables] of previous) {

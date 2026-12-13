@@ -65,10 +65,7 @@ import {
 } from "@prismshadow/penguin-library-http/local-endpoint";
 import { PluginHost } from "@prismshadow/penguin-library-plugin-host/host";
 import { PluginLibraryModule } from "@prismshadow/penguin-library-plugin-host/library-module";
-import {
-  AppReassembly,
-  type ReassemblyChange,
-} from "@prismshadow/penguin-library-plugin-host/reassembly";
+import type { ReassemblyChange } from "@prismshadow/penguin-library-http/plugin-ports";
 import { bootWithoutUnsatisfied } from "@prismshadow/penguin-library-plugin-host/unsatisfied";
 
 @Component({
@@ -116,7 +113,6 @@ export class L1AdminStartup {
     AuthCoreModule,
     AuthModule,
     // L1 plugin host
-    AppReassembly,
     PluginLibraryModule,
     // L1 HTTP surface
     LocalEndpointModule,
@@ -158,7 +154,7 @@ const NO_RESOURCES: Resources = {
 
 /**
  * Cold-boots a real HTTP server backed exclusively by L0 + the 8 L1 packages, supporting
- * live plugin mounting and in-process hot reassembly via {@link Reassembly}.
+ * live plugin mounting and in-process hot reassembly via the returned server handle.
  */
 export async function bootL1Server(options: L1ServerOptions): Promise<RunningL1Server> {
   const host = options.host ?? "127.0.0.1";
@@ -182,7 +178,6 @@ export async function bootL1Server(options: L1ServerOptions): Promise<RunningL1S
       [AuthRuntimeStateModule, new AuthRuntimeStateModule(authState)],
       [AuthCoreModule, new AuthCoreModule(options.authOptions)],
       [LocalEndpointModule, new LocalEndpointModule(endpoint)],
-      [AppReassembly, new AppReassembly(reassemble)],
       [
         HttpModule,
         new HttpModule(
