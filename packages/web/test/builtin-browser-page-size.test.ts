@@ -4,7 +4,7 @@
  * fake.
  *
  * - A tab that fits the panel: the button says so and stands at rest.
- * - A tab with a fixed size: the button takes the accent and names the size with the zoom it is
+ * - A tab with a fixed size: the button is marked fixed (`data-fixed`, drawn pressed) and names the size with the zoom it is
  *   drawn at in the panel; in the user's Chrome, which shows the page whole, the size alone.
  * - With no tab the button is disabled.
  * - A choice asks the server for the tab's size, the panel's again as `fit`; a refusal says why.
@@ -48,12 +48,12 @@ const tab = (patch: Partial<BuiltinBrowserTab> = {}): BuiltinBrowserTab => ({
   ...patch,
 });
 
-/** The button's markup: its accessible name and its classes. */
-function button(html: string): { label: string | null; className: string; disabled: boolean } {
+/** The button's markup: its accessible name, whether it is marked fixed, and whether it is off. */
+function button(html: string): { label: string | null; fixed: boolean; disabled: boolean } {
   const tag = /<button[^>]*data-testid="builtin-browser-page-size"[^>]*>/.exec(html)?.[0] ?? "";
   return {
     label: /aria-label="([^"]*)"/.exec(tag)?.[1] ?? null,
-    className: /class="([^"]*)"/.exec(tag)?.[1] ?? "",
+    fixed: / data-fixed=""/.test(tag),
     disabled: / disabled=""/.test(tag),
   };
 }
@@ -65,18 +65,18 @@ describe("the page size button", () => {
   it("says the page fits the panel, at rest, while the tab has no size", () => {
     const shown = render(tab(), { width: 512, height: 640 });
     expect(shown.label).toBe(B.builtinBrowser.pageSizeFit);
-    expect(shown.className).not.toContain("text-accent");
+    expect(shown.fixed).toBe(false);
     expect(shown.disabled).toBe(false);
   });
 
-  it("takes the accent and names a fixed size with the zoom the panel draws it at", () => {
+  it("is marked fixed and names a fixed size with the zoom the panel draws it at", () => {
     const shown = render(tab({ viewport: { width: 1280, height: 800 } }), {
       width: 512,
       height: 640,
     });
     // 512 / 1280 = 40 %, the tighter of the two edges.
     expect(shown.label).toBe(B.builtinBrowser.pageSizeFixed(1280, 800, 40));
-    expect(shown.className).toContain("text-accent");
+    expect(shown.fixed).toBe(true);
   });
 
   it("names the size alone in the user's Chrome, which shows the page whole", () => {

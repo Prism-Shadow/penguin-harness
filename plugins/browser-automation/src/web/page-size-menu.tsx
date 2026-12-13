@@ -68,7 +68,8 @@ export function PageSizeMenu({
                 disabled={tab === null}
                 render={
                   <Button
-                    variant="ghost"
+                    // A fixed size in force draws the button filled, so it reads as pressed.
+                    variant={size !== null ? "secondary" : "ghost"}
                     size="icon-sm"
                     aria-label={label}
                     data-testid="builtin-browser-page-size"
