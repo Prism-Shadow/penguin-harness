@@ -61,6 +61,7 @@ import {
   railWindowHalf,
   windowOutline,
 } from "./outline-model";
+import { tokenMs } from "./motion-token";
 
 /** Distance of the scrollspy "reading line" below the scrollport top: the entry whose anchor last crossed it counts as active. */
 const READING_LINE_PX = 96;
@@ -158,13 +159,6 @@ function computeActiveAnchor(container: HTMLElement, entryIds: ReadonlySet<numbe
 
 /** The landing wash in flight: one at a time (an animation on a detached node is harmless). */
 let flash: Animation | null = null;
-
-/** A kit motion token in ms (`--duration-…: 328ms`), read from the live theme. */
-function tokenMs(name: string): number {
-  const raw = getComputedStyle(document.documentElement).getPropertyValue(name).trim();
-  const ms = parseFloat(raw);
-  return Number.isFinite(ms) ? (raw.endsWith("s") && !raw.endsWith("ms") ? ms * 1000 : ms) : 0;
-}
 
 /**
  * Landing feedback: the message takes the kit's `accent` fill (the neutral of a selected row),

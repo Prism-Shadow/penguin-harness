@@ -4506,6 +4506,11 @@ Example: Optimize the current app's interface so complete beginners with no tech
       "Send this call to the background; the conversation carries on, and its completion arrives as a background notice.",
     pendingApprovals: (n: number) => `${n} pending approval${n > 1 ? "s" : ""}`,
     jumpToLatest: "Jump to latest",
+    /** The transcript's scroll region, for screen readers and the Tab key. */
+    transcriptLabel: "Conversation",
+    /** Spoken (politely) when a reply finishes, and when a tool call waits for the person. */
+    announceReplyDone: "Reply finished",
+    announceApproval: (tool: string): string => `${tool} is waiting for approval`,
     /** Top-of-stream affordance while the previous history window is being fetched (scroll-up backfill). */
     loadingEarlier: "Loading earlier messages…",
     /** Top-of-stream notice after a backfill failure, the error in parentheses; its Retry fetches the previous window again. */
