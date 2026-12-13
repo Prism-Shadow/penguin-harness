@@ -19,7 +19,7 @@ export function TelegramFields({
   readOnly,
   fieldId,
 }: ChannelFieldsProps<TelegramFormFields>) {
-  const error = errorText(errors.botToken);
+  const error = errorText(errors.botToken, S.telegram.botTokenRequired);
   return (
     <>
       <CredentialField

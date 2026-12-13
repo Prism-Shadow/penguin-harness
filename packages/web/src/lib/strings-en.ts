@@ -5284,6 +5284,9 @@ Example: Optimize the current app's interface so complete beginners with no tech
       "Once bound, messages sent to the Feishu bot flow into this conversation, and the AI's replies are sent back to Feishu as plain text. You need a self-built Feishu app with the bot capability and the message-receive event subscribed in long-connection mode.",
     appId: "App ID",
     appSecret: "App Secret",
+    /** Under an empty credential, after Save: what to put there. */
+    appIdRequired: "Enter the App ID from the Feishu developer console.",
+    appSecretRequired: "Enter the App Secret from the Feishu developer console.",
     /** Shown while a saved secret exists: submitting an empty field keeps it. */
     appSecretKeepHint: "Leave empty to keep the saved App Secret",
     /** The stored-secret row's clear checkbox (the models-page clear idiom). */
@@ -5309,6 +5312,8 @@ Example: Optimize the current app's interface so complete beginners with no tech
     intro:
       "Once bound, messages sent to the Telegram bot flow into this conversation, and the AI's replies are sent back to Telegram as plain text. Create a bot with @BotFather and paste its Bot Token — no public URL is needed.",
     botToken: "Bot Token",
+    /** Under an empty token, after Save: what to put there. */
+    botTokenRequired: "Paste the Bot Token @BotFather gave you.",
     /** Shown while a saved token exists: submitting an empty field keeps it. */
     botTokenKeepHint: "Leave empty to keep the saved Bot Token",
     /** The stored-token row's clear checkbox (the models-page clear idiom). */
@@ -5337,6 +5342,9 @@ Example: Optimize the current app's interface so complete beginners with no tech
       "Once bound, messages sent to the bot in QQ flow into this conversation, and the AI's replies are sent back to QQ. Create a bot on the QQ open platform and set its event subscription to WebSocket — no public URL is needed.",
     appId: "App ID",
     appSecret: "App Secret",
+    /** Under an empty credential, after Save: what to put there. */
+    appIdRequired: "Enter the App ID from the QQ open platform, or scan instead.",
+    appSecretRequired: "Enter the App Secret from the QQ open platform, or scan instead.",
     /** Shown while a saved secret exists: submitting an empty field keeps it. */
     appSecretKeepHint: "Leave empty to keep the saved App Secret",
     /** The stored-secret row's clear checkbox (the models-page clear idiom). */
@@ -5441,6 +5449,8 @@ Example: Optimize the current app's interface so complete beginners with no tech
     /** The pairing-code step: WeChat shows digits on the phone that must be typed here. */
     verifyPrompt: "Your phone is showing a number. Enter it to continue:",
     verifyLabel: "Pairing code",
+    /** Verify pressed with no code typed. */
+    verifyRequired: "Enter the pairing code WeChat shows.",
     verifySubmit: "Confirm",
     verifySubmitting: "Submitting…",
     /** The setup FAQ fold's steps. */

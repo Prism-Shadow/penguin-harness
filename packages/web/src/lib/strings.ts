@@ -5566,6 +5566,9 @@ export const zh = {
       "绑定后，发给飞书机器人的消息会进入本对话，AI 的回复会以纯文本发回飞书。需要一个开通了机器人能力、订阅了接收消息事件（长连接方式）的飞书自建应用。",
     appId: "App ID",
     appSecret: "App Secret",
+    /** Under an empty credential, after Save: what to put there. */
+    appIdRequired: "请填写飞书开发者后台里的 App ID。",
+    appSecretRequired: "请填写飞书开发者后台里的 App Secret。",
     /** Shown while a saved secret exists: submitting an empty field keeps it. */
     appSecretKeepHint: "留空保持已保存的 App Secret 不变",
     /** The stored-secret row's clear checkbox (the models-page clear idiom). */
@@ -5591,6 +5594,8 @@ export const zh = {
     intro:
       "绑定后，发给 Telegram 机器人的消息会进入本对话，AI 的回复会以纯文本发回 Telegram。用 @BotFather 创建机器人并粘贴其 Bot Token 即可，无需公网地址。",
     botToken: "Bot Token",
+    /** Under an empty token, after Save: what to put there. */
+    botTokenRequired: "请粘贴 @BotFather 签发的 Bot Token。",
     /** Shown while a saved token exists: submitting an empty field keeps it. */
     botTokenKeepHint: "留空保持已保存的 Bot Token 不变",
     /** The stored-token row's clear checkbox (the models-page clear idiom). */
@@ -5619,6 +5624,9 @@ export const zh = {
       "绑定后，在 QQ 中发给机器人的消息会进入本对话，AI 的回复会发回 QQ。需要在 QQ 开放平台创建一个机器人，事件订阅方式选择 WebSocket，无需公网地址。",
     appId: "App ID",
     appSecret: "App Secret",
+    /** Under an empty credential, after Save: what to put there. */
+    appIdRequired: "请填写 QQ 开放平台里的 App ID，或改用扫码。",
+    appSecretRequired: "请填写 QQ 开放平台里的 App Secret，或改用扫码。",
     /** Shown while a saved secret exists: submitting an empty field keeps it. */
     appSecretKeepHint: "留空保持已保存的 App Secret 不变",
     /** The stored-secret row's clear checkbox (the models-page clear idiom). */
@@ -5711,6 +5719,8 @@ export const zh = {
     /** The pairing-code step: WeChat shows digits on the phone that must be typed here. */
     verifyPrompt: "手机上显示了一组数字，输入它以继续连接：",
     verifyLabel: "配对码",
+    /** Verify pressed with no code typed. */
+    verifyRequired: "请输入微信里显示的配对码。",
     verifySubmit: "确认",
     verifySubmitting: "提交中…",
     /** The setup FAQ fold's steps. */

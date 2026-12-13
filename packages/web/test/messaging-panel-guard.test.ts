@@ -7,7 +7,8 @@
  * - The dock tab's ×, the gesture that unmounts the panel, asks while a form holds edits:
  *   "keep editing" keeps the tab and the typing, "discard" lets it close. A clean panel's tab
  *   closes without a question.
- * - Save waits for an edit that can be sent: an App ID alone, with no secret stored, is not.
+ * - Save waits for an edit, never for the form to be right: pressed with an App ID alone and no
+ *   secret stored, it names the missing secret under its field and sends nothing.
  * - The dialog's Close asks while it holds edits, through the app's one prompt.
  * - The two hosts keep separate scopes: edits in the panel do not make the dialog ask.
  */
@@ -39,7 +40,7 @@ const MESSAGING_TAB = tabKey({ kind: "panel", panel: "messaging" });
 
 /** A server whose one Project has no Agents, and whose conversations have nothing bound. */
 function noBindings() {
-  stubFetch(({ path }) => {
+  return stubFetch(({ path }) => {
     if (path === "/api/projects") {
       return json({
         projects: [
@@ -100,9 +101,10 @@ describe("the messaging dock panel", () => {
   });
 
   async function openPanel() {
-    noBindings();
+    const network = noBindings();
     await mount(inProject(h(MessagingPanel, { sessionId: "s1", active: false }), h(UnsavedPrompt)));
     await waitFor(() => hasField(en.feishu.appId));
+    return network;
   }
 
   it("asks before the tab's × drops typed credentials, and closes on discard", async () => {
@@ -126,13 +128,17 @@ describe("the messaging dock panel", () => {
     expect(closed.ok).toBe(true);
   });
 
-  it("waits for an edit that can be sent before Save goes live", async () => {
-    await openPanel();
+  it("waits for an edit, then checks on Save: a missing secret is named and nothing is sent", async () => {
+    const network = await openPanel();
     expect(button(en.common.save).disabled).toBe(true);
     await type(field(en.feishu.appId), "cli_a1b2");
-    expect(button(en.common.save).disabled).toBe(true);
-    await type(field(en.feishu.appSecret), "s3cret");
     expect(button(en.common.save).disabled).toBe(false);
+    expect(document.body.textContent).not.toContain(en.feishu.appSecretRequired);
+    await click(button(en.common.save));
+    expect(document.body.textContent).toContain(en.feishu.appSecretRequired);
+    expect(network.requests.filter((r) => r.method !== "GET")).toEqual([]);
+    await type(field(en.feishu.appSecret), "s3cret");
+    expect(document.body.textContent).not.toContain(en.feishu.appSecretRequired);
   });
 });
 

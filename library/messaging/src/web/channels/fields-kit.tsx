@@ -5,9 +5,9 @@
  * validation code.
  *
  * The forms pattern: a field's rule is a description the reader sees before typing, never a
- * placeholder that goes at the first key; an error says what to type instead. Required fields
- * carry no mark — every credential here is needed, and the gate line over the form names the
- * ones still missing — and the control's own `required` tells assistive technology.
+ * placeholder that goes at the first key; an error says what to type instead, once Save was
+ * pressed. Required fields carry no mark (the control's own `required` tells assistive
+ * technology); an optional one says so through the kit's `FieldLabel optional`.
  */
 import type { ReactNode } from "react";
 import {
@@ -22,11 +22,13 @@ import {
 import { S } from "@prismshadow/penguin-web/internal";
 import type { MessagingFormErrors } from "./channel-form";
 
+/** What a field's error code says; `required` is the field's own "what to put here". */
 export function errorText(
   code: MessagingFormErrors[keyof MessagingFormErrors],
+  required: string,
 ): string | undefined {
   if (code === undefined) return undefined;
-  if (code === "required") return S.common.requiredField;
+  if (code === "required") return required;
   if (code === "token_invalid") return S.telegram.invalidToken;
   return S.feishu.invalidDomain;
 }
@@ -50,6 +52,7 @@ export function CredentialField({
   link,
   hint,
   error,
+  optional = false,
   children,
 }: {
   label: string;
@@ -59,11 +62,15 @@ export function CredentialField({
   link?: ReactNode;
   hint?: string | undefined;
   error?: string | undefined;
+  /** Left empty, the field takes a default: its label says (optional). */
+  optional?: boolean;
   children: ReactNode;
 }) {
   return (
     <Field data-invalid={error !== undefined || undefined}>
-      <FieldLabel htmlFor={htmlFor}>{label}</FieldLabel>
+      <FieldLabel htmlFor={htmlFor} optional={optional}>
+        {label}
+      </FieldLabel>
       {children}
       {hint !== undefined && <FieldDescription>{hint}</FieldDescription>}
       {link !== undefined && <FieldDescription>{link}</FieldDescription>}

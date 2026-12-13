@@ -96,7 +96,7 @@ export function MessagingBindingModal({
           </Button>
           <Button
             id={b.saveButtonId}
-            disabled={b.busy || !b.dirty || !b.valid || !b.access.live}
+            disabled={b.busy || !b.dirty || !b.access.live}
             onClick={() => void b.save()}
           >
             {b.busy ? S.common.saving : S.common.save}
