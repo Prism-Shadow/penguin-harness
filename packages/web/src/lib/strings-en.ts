@@ -5909,7 +5909,7 @@ Example: Optimize the current app's interface so complete beginners with no tech
      * and as the notice a person gets the first time they enter the mode.
      */
     beta: "Beta",
-    betaTitle: "Company mode is in beta and may be unstable.",
+    betaTitle: "Company mode is in beta and may be unstable; please report what you hit.",
     betaNotice: "Beta: it may be unstable; please report what you hit.",
     /** The organization switcher that replaces the Project switcher in company mode. */
     switcher: "Organization",

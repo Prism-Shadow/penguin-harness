@@ -6168,7 +6168,7 @@ export const zh = {
      * and as the notice a person gets the first time they enter the mode.
      */
     beta: "内测版",
-    betaTitle: "公司模式是内测功能，可能有不稳定的现象",
+    betaTitle: "公司模式是内测功能，可能不稳定，遇到问题请反馈。",
     betaNotice: "内测功能：可能有不稳定的现象，遇到问题请反馈。",
     /** The organization switcher that replaces the Project switcher in company mode. */
     switcher: "组织",
