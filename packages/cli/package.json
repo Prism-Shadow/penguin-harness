@@ -27,6 +27,7 @@
     "penguin": "node ../../scripts/run-with-env.mjs --unset=PENGUIN_CLI_ENTRY PENGUIN_HOME=~/.penguin/dev-data-cli PENGUIN_PROFILE=dev PORT=7369 -- tsx src/penguin.ts"
   },
   "dependencies": {
+    "@earendil-works/pi-tui": "^1.10.0",
     "@modelcontextprotocol/client": "^2.3.1",
     "@napi-rs/triples": "^2.2.1",
     "@penguinharness/agent-company": "workspace:*",
