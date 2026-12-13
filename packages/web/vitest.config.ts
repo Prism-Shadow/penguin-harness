@@ -99,9 +99,11 @@ export default defineConfig({
   plugins: [socketStandInPlugin],
   test: {
     environment: "node",
-    // Kubai's React binding runs through vite, not node, so its `kubai-icons/runtime` import
-    // takes the app's alias (src/lib/kubai-runtime.js) here as it does in the app.
-    server: { deps: { inline: [/kubai-icons/] } },
+    // Kubai's React binding stays a Node dependency; a module hook points its
+    // `kubai-icons/runtime` import at the app's shim (src/lib/kubai-runtime.js), as the app's
+    // alias does. Inlining it through Vite instead cost every suite that reaches the app's face
+    // some 9,000 module transforms (test/kubai-runtime-hooks.mjs).
+    execArgv: ["--import", fileURLToPath(new URL("./test/kubai-runtime-register.mjs", import.meta.url))],
     // The scroll-driven component tests simulate a run of animation frames over a tall trace;
     // under a loaded CI runner (the import pass alone can take minutes) the default 5 s has let
     // a passing test time out. A larger deadline changes nothing for passing tests.
