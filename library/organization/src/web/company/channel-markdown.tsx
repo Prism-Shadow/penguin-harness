@@ -25,10 +25,8 @@
 import { createContext, useContext, useMemo, type ReactNode } from "react";
 
 import type { Components, Options } from "react-markdown";
-import { Markdown } from "@prismshadow/penguin-kit";
+import { Markdown, Tooltip, TooltipContent, TooltipTrigger } from "@prismshadow/penguin-kit";
 import { S } from "@prismshadow/penguin-web/internal";
-
-import { Hint } from "./shared";
 
 import { PATH_COMPONENTS, remarkPathCapsules } from "./path-capsule";
 import {
@@ -172,21 +170,26 @@ export function MentionChip({
 }) {
   const noted = note !== "" && note !== label;
   return (
-    <Hint label={raw}>
-      <span
-        // The raw token, as written: what the hint shows and what a test or a script reads.
-        data-token={raw}
-        className={`rounded-sm px-1 ${
-          me
-            ? "bg-warning/15 font-semibold text-foreground"
-            : "bg-foreground/10 font-medium text-foreground"
-        }`}
-      >
-        @{label}
-        {noted && <span className="font-normal text-muted-foreground"> ({note})</span>}
-        {me && <span className="sr-only"> ({S.company.channels.mentionsYou})</span>}
-      </span>
-    </Hint>
+    <Tooltip>
+      <TooltipTrigger
+        render={
+          <span
+            // The raw token, as written: what the hint shows and what a test or a script reads.
+            data-token={raw}
+            className={`rounded-sm px-1 ${
+              me
+                ? "bg-warning/15 font-semibold text-foreground"
+                : "bg-foreground/10 font-medium text-foreground"
+            }`}
+          >
+            @{label}
+            {noted && <span className="font-normal text-muted-foreground"> ({note})</span>}
+            {me && <span className="sr-only"> ({S.company.channels.mentionsYou})</span>}
+          </span>
+        }
+      />
+      <TooltipContent>{raw}</TooltipContent>
+    </Tooltip>
   );
 }
 

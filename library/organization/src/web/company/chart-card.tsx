@@ -48,6 +48,9 @@ import {
   MetaLineItem,
   Status,
   StatusIcon,
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
   cn,
 } from "@prismshadow/penguin-kit";
 import { FolderIcon, MoreHorizontalIcon, type LucideIcon } from "lucide-react";
@@ -56,7 +59,7 @@ import { S, formatMoney, formatPercent, type Currency } from "@prismshadow/pengu
 
 import { EmployeeAvatar } from "./employee-avatar";
 import { budgetTone } from "./finance-tree";
-import { Hint, InvalidIcon } from "./shared";
+import { InvalidIcon } from "./shared";
 import { CHART_NODE_H, CHART_NODE_W, workspaceTail } from "./org-chart-tree";
 
 /** The legend's order: the states a reader is most likely to be looking for first. */
@@ -225,18 +228,36 @@ export function ChartCard({
                   <ChartStateDot state={state} />
                 </MetaLineItem>
               )}
-              <Hint label={spendTitle}>
-                <MetaLineItem className={cn("tabular-nums", warned && "text-foreground")}>
-                  {warned && <StatusIcon status={tone === "danger" ? "error" : "warning"} />}
-                  {spend}
-                </MetaLineItem>
-              </Hint>
-              <Hint label={flag ?? employee.resolvedWorkspace ?? employee.workspace}>
-                <MetaLineItem className={cn(flag !== undefined ? "text-destructive" : "font-mono")}>
-                  {flag !== undefined ? <InvalidIcon aria-hidden /> : <FolderIcon aria-hidden />}
-                  {flag ?? workspaceTail(employee.workspace)}
-                </MetaLineItem>
-              </Hint>
+              <Tooltip>
+                <TooltipTrigger
+                  render={
+                    <MetaLineItem className={cn("tabular-nums", warned && "text-foreground")}>
+                      {warned && <StatusIcon status={tone === "danger" ? "error" : "warning"} />}
+                      {spend}
+                    </MetaLineItem>
+                  }
+                />
+                <TooltipContent>{spendTitle}</TooltipContent>
+              </Tooltip>
+              <Tooltip>
+                <TooltipTrigger
+                  render={
+                    <MetaLineItem
+                      className={cn(flag !== undefined ? "text-destructive" : "font-mono")}
+                    >
+                      {flag !== undefined ? (
+                        <InvalidIcon aria-hidden />
+                      ) : (
+                        <FolderIcon aria-hidden />
+                      )}
+                      {flag ?? workspaceTail(employee.workspace)}
+                    </MetaLineItem>
+                  }
+                />
+                <TooltipContent>
+                  {flag ?? employee.resolvedWorkspace ?? employee.workspace}
+                </TooltipContent>
+              </Tooltip>
             </MetaLine>
           </EntityCardFooter>
         </ContextMenuTrigger>
@@ -247,20 +268,25 @@ export function ChartCard({
       {/* The personnel menu's own trigger: the pointer's discoverable route and the keyboard's. */}
       <EntityCardActions className="absolute end-2 top-2">
         <DropdownMenu open={menuOpen} onOpenChange={setMenuOpen}>
-          <Hint label={S.company.chart.nodeMenu}>
-            <DropdownMenuTrigger
+          <Tooltip>
+            <TooltipTrigger
               render={
-                <Button
-                  variant="ghost"
-                  size="icon-xs"
-                  aria-label={menuLabel}
-                  className="cursor-pointer text-muted-foreground"
-                />
+                <DropdownMenuTrigger
+                  render={
+                    <Button
+                      variant="ghost"
+                      size="icon-xs"
+                      aria-label={menuLabel}
+                      className="cursor-pointer text-muted-foreground"
+                    />
+                  }
+                >
+                  <MoreHorizontalIcon />
+                </DropdownMenuTrigger>
               }
-            >
-              <MoreHorizontalIcon />
-            </DropdownMenuTrigger>
-          </Hint>
+            />
+            <TooltipContent>{S.company.chart.nodeMenu}</TooltipContent>
+          </Tooltip>
           <DropdownMenuContent align="start" className="w-52">
             <MenuRows rows={menu} context={false} />
           </DropdownMenuContent>

@@ -65,6 +65,9 @@ import {
   TableHead,
   TableHeader,
   TableRow,
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
   toast,
   type RunStatus,
 } from "@prismshadow/penguin-kit";
@@ -91,7 +94,7 @@ import { useCompany } from "./company-state";
 import { EmployeeAvatar } from "./employee-avatar";
 
 import { OrgPage, OrgPageSkeleton, useOrg } from "./org-layout";
-import { ErrorLine, Hint, StoredUsdNote, TicketStatusBadge, TitleButton, principalLabel } from "./shared";
+import { ErrorLine, StoredUsdNote, TicketStatusBadge, TitleButton, principalLabel } from "./shared";
 import { fromStoredUsd, isBudgetText, toStoredUsd, unitLabel } from "./budget-input";
 import {
   budgetTone,
@@ -141,16 +144,23 @@ function stateMarkLabel(key: SpendStateKey): string {
 function SpendBar({ ratio, label }: { ratio?: number; label: string }) {
   const value = ratio === undefined ? 0 : Math.min(100, Math.max(0, ratio * 100));
   return (
-    <Hint label={label}>
-      <Progress value={Math.round(value)} aria-label={label} className="w-full min-w-16" />
-    </Hint>
+    <Tooltip>
+      <TooltipTrigger
+        render={
+          <Progress value={Math.round(value)} aria-label={label} className="w-full min-w-16" />
+        }
+      />
+      <TooltipContent>{label}</TooltipContent>
+    </Tooltip>
   );
 }
 
 /** The mark beside an amount near or over its budget; nothing below 80%. */
 function BudgetMark({ tone }: { tone: BudgetTone }) {
   if (tone === "attention") {
-    return <StatusIcon status="warning" aria-label={S.company.finance.warned} className="size-3.5" />;
+    return (
+      <StatusIcon status="warning" aria-label={S.company.finance.warned} className="size-3.5" />
+    );
   }
   if (tone === "danger") {
     return <StatusIcon status="error" aria-label={S.company.finance.paused} className="size-3.5" />;
@@ -257,25 +267,35 @@ export function BudgetEditor({
         />
         <InputGroupAddon align="inline-end">
           <InputGroupText>{unitLabel(currency, S)}</InputGroupText>
-          <Hint label={S.company.finance.saveBudget}>
-            <InputGroupButton
-              size="icon-xs"
-              aria-label={S.company.finance.saveBudget}
-              disabled={busy}
-              onClick={commit}
-            >
-              <CheckIcon />
-            </InputGroupButton>
-          </Hint>
-          <Hint label={S.company.finance.cancelEdit}>
-            <InputGroupButton
-              size="icon-xs"
-              aria-label={S.company.finance.cancelEdit}
-              onClick={onCancel}
-            >
-              <XIcon />
-            </InputGroupButton>
-          </Hint>
+          <Tooltip>
+            <TooltipTrigger
+              render={
+                <InputGroupButton
+                  size="icon-xs"
+                  aria-label={S.company.finance.saveBudget}
+                  disabled={busy}
+                  onClick={commit}
+                >
+                  <CheckIcon />
+                </InputGroupButton>
+              }
+            />
+            <TooltipContent>{S.company.finance.saveBudget}</TooltipContent>
+          </Tooltip>
+          <Tooltip>
+            <TooltipTrigger
+              render={
+                <InputGroupButton
+                  size="icon-xs"
+                  aria-label={S.company.finance.cancelEdit}
+                  onClick={onCancel}
+                >
+                  <XIcon />
+                </InputGroupButton>
+              }
+            />
+            <TooltipContent>{S.company.finance.cancelEdit}</TooltipContent>
+          </Tooltip>
         </InputGroupAddon>
       </InputGroup>
       <p className="text-xs text-muted-foreground">{S.company.finance.budgetEmptyHint}</p>
@@ -575,7 +595,9 @@ export function FinancePage() {
           <CardHeader>
             <CardTitle role="heading" aria-level={2} className="flex items-center gap-1.5">
               {S.company.finance.trend}
-              <InfoPopover subject={S.company.finance.trend}>{S.company.finance.trendInfo}</InfoPopover>
+              <InfoPopover subject={S.company.finance.trend}>
+                {S.company.finance.trendInfo}
+              </InfoPopover>
             </CardTitle>
           </CardHeader>
           <CardContent>
@@ -642,20 +664,25 @@ export function FinancePage() {
                             size={24}
                             className="shrink-0 rounded-md"
                           />
-                          <Hint label={rowHint}>
-                            <div className="flex min-w-0 flex-col">
-                              <span className="flex min-w-0 items-center gap-1.5 font-medium">
-                                <span className="truncate">{employee.name}</span>
-                                {employee.reportsTo === null &&
-                                  employee.title.trim().toLowerCase() !== "ceo" && (
-                                    <Badge variant="secondary">{S.company.ceo}</Badge>
-                                  )}
-                              </span>
-                              <span className="truncate text-xs text-muted-foreground">
-                                {employee.title}
-                              </span>
-                            </div>
-                          </Hint>
+                          <Tooltip>
+                            <TooltipTrigger
+                              render={
+                                <div className="flex min-w-0 flex-col">
+                                  <span className="flex min-w-0 items-center gap-1.5 font-medium">
+                                    <span className="truncate">{employee.name}</span>
+                                    {employee.reportsTo === null &&
+                                      employee.title.trim().toLowerCase() !== "ceo" && (
+                                        <Badge variant="secondary">{S.company.ceo}</Badge>
+                                      )}
+                                  </span>
+                                  <span className="truncate text-xs text-muted-foreground">
+                                    {employee.title}
+                                  </span>
+                                </div>
+                              }
+                            />
+                            <TooltipContent>{rowHint}</TooltipContent>
+                          </Tooltip>
                         </div>
                       </TableCell>
                       {/* How the employee stands: what it is doing right now, and what its
@@ -693,31 +720,36 @@ export function FinancePage() {
                             onCancel={() => setEditingId(null)}
                           />
                         ) : (
-                          <Hint label={S.company.finance.editBudget}>
-                            <Button
-                              variant="ghost"
-                              size="sm"
-                              aria-label={S.company.finance.editBudgetOf(employee.name)}
-                              onClick={() =>
-                                void guardLeave(
-                                  () => setEditingId(employee.agentId),
-                                  BUDGET_EDIT_SCOPE,
-                                )
+                          <Tooltip>
+                            <TooltipTrigger
+                              render={
+                                <Button
+                                  variant="ghost"
+                                  size="sm"
+                                  aria-label={S.company.finance.editBudgetOf(employee.name)}
+                                  onClick={() =>
+                                    void guardLeave(
+                                      () => setEditingId(employee.agentId),
+                                      BUDGET_EDIT_SCOPE,
+                                    )
+                                  }
+                                  className="tabular-nums"
+                                >
+                                  <span
+                                    className={
+                                      employee.budget === undefined ? "text-muted-foreground" : ""
+                                    }
+                                  >
+                                    {employee.budget === undefined
+                                      ? S.company.noBudget
+                                      : formatMoney(employee.budget, currency)}
+                                  </span>
+                                  <PencilIcon className="text-muted-foreground" />
+                                </Button>
                               }
-                              className="tabular-nums"
-                            >
-                              <span
-                                className={
-                                  employee.budget === undefined ? "text-muted-foreground" : ""
-                                }
-                              >
-                                {employee.budget === undefined
-                                  ? S.company.noBudget
-                                  : formatMoney(employee.budget, currency)}
-                              </span>
-                              <PencilIcon className="text-muted-foreground" />
-                            </Button>
-                          </Hint>
+                            />
+                            <TooltipContent>{S.company.finance.editBudget}</TooltipContent>
+                          </Tooltip>
                         )}
                       </TableCell>
                     </TableRow>

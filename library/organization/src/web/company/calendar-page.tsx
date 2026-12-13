@@ -86,6 +86,9 @@ import {
   Switch,
   Textarea,
   Toggle,
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
   toast,
 } from "@prismshadow/penguin-kit";
 import {
@@ -114,7 +117,7 @@ import {
 
 import { useCompany } from "./company-state";
 import { OrgPage, useOrg } from "./org-layout";
-import { ErrorLine, Hint } from "./shared";
+import { ErrorLine } from "./shared";
 import {
   cadenceOf,
   chipLanes,
@@ -466,27 +469,32 @@ export function CalendarPage() {
     const inert = !i.event.enabled || i.event.paused;
     const summary = eventSummary(i);
     return (
-      <Hint key={i.key} label={summary}>
-        <Button
-          variant="secondary"
-          size="xs"
-          aria-label={summary}
-          onClick={() => openEdit(i.event)}
-          className={`w-full min-w-0 justify-start gap-1 px-1.5 font-normal ${
-            opts.block ? "h-full items-start py-0.5" : ""
-          } ${(i.past && i.outcome === null) || inert ? "opacity-60" : ""} ${
-            inert ? "line-through" : ""
-          }`}
-        >
-          <span
-            aria-hidden
-            className={`size-1.5 shrink-0 rounded-full ${colorOf(i.event.agentId)}`}
-          />
-          <span className="shrink-0 tabular-nums">{timeLabel(i.atMs)}</span>
-          <span className="min-w-0 flex-1 truncate text-left">{label}</span>
-          {outcomeMark(i)}
-        </Button>
-      </Hint>
+      <Tooltip key={i.key}>
+        <TooltipTrigger
+          render={
+            <Button
+              variant="secondary"
+              size="xs"
+              aria-label={summary}
+              onClick={() => openEdit(i.event)}
+              className={`w-full min-w-0 justify-start gap-1 px-1.5 font-normal ${
+                opts.block ? "h-full items-start py-0.5" : ""
+              } ${(i.past && i.outcome === null) || inert ? "opacity-60" : ""} ${
+                inert ? "line-through" : ""
+              }`}
+            >
+              <span
+                aria-hidden
+                className={`size-1.5 shrink-0 rounded-full ${colorOf(i.event.agentId)}`}
+              />
+              <span className="shrink-0 tabular-nums">{timeLabel(i.atMs)}</span>
+              <span className="min-w-0 flex-1 truncate text-left">{label}</span>
+              {outcomeMark(i)}
+            </Button>
+          }
+        />
+        <TooltipContent>{summary}</TooltipContent>
+      </Tooltip>
     );
   };
 
@@ -539,17 +547,22 @@ export function CalendarPage() {
           day.inMonth ? "" : "bg-muted/40 text-muted-foreground"
         }`}
       >
-        <Hint label={createLabel}>
-          <Button
-            variant="ghost"
-            aria-label={createLabel}
-            disabled={employees.length === 0}
-            onClick={() => openCreate(createMs)}
-            className={`${CREATE_SLOT_CLASS} inset-0`}
-          >
-            <CreateSlotHint className="absolute inset-x-0 bottom-1 justify-center" />
-          </Button>
-        </Hint>
+        <Tooltip>
+          <TooltipTrigger
+            render={
+              <Button
+                variant="ghost"
+                aria-label={createLabel}
+                disabled={employees.length === 0}
+                onClick={() => openCreate(createMs)}
+                className={`${CREATE_SLOT_CLASS} inset-0`}
+              >
+                <CreateSlotHint className="absolute inset-x-0 bottom-1 justify-center" />
+              </Button>
+            }
+          />
+          <TooltipContent>{createLabel}</TooltipContent>
+        </Tooltip>
         <div className="pointer-events-none relative pb-5">
           <p className="mb-1 flex h-5 items-center">
             <span
@@ -648,18 +661,23 @@ export function CalendarPage() {
         {Array.from({ length: 24 }, (_, h) => {
           const createLabel = S.company.calendar.createAt(`${day.key} ${hourLabel(h)}`);
           return (
-            <Hint key={h} label={createLabel}>
-              <Button
-                variant="ghost"
-                aria-label={createLabel}
-                disabled={employees.length === 0}
-                className={`${CREATE_SLOT_CLASS} inset-x-0 border-t ${RULE}`}
-                style={{ top: h * HOUR_PX, height: HOUR_PX }}
-                onClick={() => openCreate(day.dayStartMs + h * 3_600_000)}
-              >
-                <CreateSlotHint />
-              </Button>
-            </Hint>
+            <Tooltip key={h}>
+              <TooltipTrigger
+                render={
+                  <Button
+                    variant="ghost"
+                    aria-label={createLabel}
+                    disabled={employees.length === 0}
+                    className={`${CREATE_SLOT_CLASS} inset-x-0 border-t ${RULE}`}
+                    style={{ top: h * HOUR_PX, height: HOUR_PX }}
+                    onClick={() => openCreate(day.dayStartMs + h * 3_600_000)}
+                  >
+                    <CreateSlotHint />
+                  </Button>
+                }
+              />
+              <TooltipContent>{createLabel}</TooltipContent>
+            </Tooltip>
           );
         })}
         {slots.map(({ item, lane, lanes }) => (
@@ -794,29 +812,39 @@ export function CalendarPage() {
       {/* The period's toolbar: previous / today / next as one control, the period, the filter. */}
       <div className="mb-4 flex flex-wrap items-center gap-3">
         <ButtonGroup>
-          <Hint label={S.company.calendar.prev}>
-            <Button
-              size="icon"
-              variant="outline"
-              aria-label={S.company.calendar.prev}
-              onClick={() => setAnchor((a) => shiftAnchor(a, view, -1))}
-            >
-              <ChevronLeftIcon />
-            </Button>
-          </Hint>
+          <Tooltip>
+            <TooltipTrigger
+              render={
+                <Button
+                  size="icon"
+                  variant="outline"
+                  aria-label={S.company.calendar.prev}
+                  onClick={() => setAnchor((a) => shiftAnchor(a, view, -1))}
+                >
+                  <ChevronLeftIcon />
+                </Button>
+              }
+            />
+            <TooltipContent>{S.company.calendar.prev}</TooltipContent>
+          </Tooltip>
           <Button variant="outline" onClick={() => setAnchor(Date.now())}>
             {S.company.calendar.today}
           </Button>
-          <Hint label={S.company.calendar.next}>
-            <Button
-              size="icon"
-              variant="outline"
-              aria-label={S.company.calendar.next}
-              onClick={() => setAnchor((a) => shiftAnchor(a, view, 1))}
-            >
-              <ChevronRightIcon />
-            </Button>
-          </Hint>
+          <Tooltip>
+            <TooltipTrigger
+              render={
+                <Button
+                  size="icon"
+                  variant="outline"
+                  aria-label={S.company.calendar.next}
+                  onClick={() => setAnchor((a) => shiftAnchor(a, view, 1))}
+                >
+                  <ChevronRightIcon />
+                </Button>
+              }
+            />
+            <TooltipContent>{S.company.calendar.next}</TooltipContent>
+          </Tooltip>
         </ButtonGroup>
         <h2 className="text-sm font-medium tabular-nums">{heading}</h2>
         <Select
@@ -859,33 +887,37 @@ export function CalendarPage() {
               ? S.company.calendar.allEmployees
               : S.company.calendar.legendFilter(e.name);
             return (
-              <Hint
-                key={e.agentId}
-                label={
-                  <span className="flex max-w-72 flex-col">
-                    <span>{action}</span>
-                    {cadences.length > 0 && <span>{cadences.join(" · ")}</span>}
-                  </span>
-                }
-              >
-                <Toggle
-                  size="sm"
-                  pressed={active}
-                  onPressedChange={(on) => setEmployeeFilter(on ? e.agentId : "")}
-                  className={`max-w-full min-w-0 font-normal ${struck ? "text-muted-foreground line-through" : ""}`}
-                >
-                  <span
-                    aria-hidden
-                    className={`size-2 shrink-0 rounded-full ${colorOf(e.agentId)} ${struck ? "opacity-40" : ""}`}
-                  />
-                  <span className={struck ? "" : "font-medium"}>{e.name}</span>
-                  <span className="min-w-0 truncate text-muted-foreground">
-                    {cadences.length === 0
-                      ? S.company.calendar.legendEmpty
-                      : `${shown.join(" · ")}${rest > 0 ? ` +${rest}` : ""}`}
-                  </span>
-                </Toggle>
-              </Hint>
+              <Tooltip key={e.agentId}>
+                <TooltipTrigger
+                  render={
+                    <Toggle
+                      size="sm"
+                      pressed={active}
+                      onPressedChange={(on) => setEmployeeFilter(on ? e.agentId : "")}
+                      className={`max-w-full min-w-0 font-normal ${struck ? "text-muted-foreground line-through" : ""}`}
+                    >
+                      <span
+                        aria-hidden
+                        className={`size-2 shrink-0 rounded-full ${colorOf(e.agentId)} ${struck ? "opacity-40" : ""}`}
+                      />
+                      <span className={struck ? "" : "font-medium"}>{e.name}</span>
+                      <span className="min-w-0 truncate text-muted-foreground">
+                        {cadences.length === 0
+                          ? S.company.calendar.legendEmpty
+                          : `${shown.join(" · ")}${rest > 0 ? ` +${rest}` : ""}`}
+                      </span>
+                    </Toggle>
+                  }
+                />
+                <TooltipContent>
+                  {
+                    <span className="flex max-w-72 flex-col">
+                      <span>{action}</span>
+                      {cadences.length > 0 && <span>{cadences.join(" · ")}</span>}
+                    </span>
+                  }
+                </TooltipContent>
+              </Tooltip>
             );
           })}
         </div>
@@ -898,19 +930,24 @@ export function CalendarPage() {
           <InfoIcon />
           <AlertDescription>{S.company.calendar.emptyHint}</AlertDescription>
           <AlertAction>
-            <Hint label={S.company.calendar.dismissHint}>
-              <Button
-                size="icon-xs"
-                variant="ghost"
-                aria-label={S.company.calendar.dismissHint}
-                onClick={() => {
-                  dismissHint(emptyHintKey);
-                  setHintDismissed(true);
-                }}
-              >
-                <XIcon />
-              </Button>
-            </Hint>
+            <Tooltip>
+              <TooltipTrigger
+                render={
+                  <Button
+                    size="icon-xs"
+                    variant="ghost"
+                    aria-label={S.company.calendar.dismissHint}
+                    onClick={() => {
+                      dismissHint(emptyHintKey);
+                      setHintDismissed(true);
+                    }}
+                  >
+                    <XIcon />
+                  </Button>
+                }
+              />
+              <TooltipContent>{S.company.calendar.dismissHint}</TooltipContent>
+            </Tooltip>
           </AlertAction>
         </Alert>
       )}

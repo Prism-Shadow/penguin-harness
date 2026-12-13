@@ -65,28 +65,6 @@ export const channelIcon = (channelId: string): LucideIcon =>
 type BadgeVariant = "secondary" | "outline" | "success" | "warning" | "destructive" | "info";
 
 /**
- * A hint on a control whose words are not on screen (an icon-only button, a mark, a cut line):
- * the kit's Tooltip around the element given as `render`.
- */
-export function Hint({
-  label,
-  side,
-  children,
-}: {
-  label: ReactNode;
-  side?: "top" | "right" | "bottom" | "left";
-  /** The element the hint is about; rendered as the trigger. */
-  children: React.ReactElement;
-}) {
-  return (
-    <Tooltip>
-      <TooltipTrigger render={children} />
-      <TooltipContent {...(side !== undefined ? { side } : {})}>{label}</TooltipContent>
-    </Tooltip>
-  );
-}
-
-/**
  * The way out of a card or a row that has no title to click: a ghost icon button that opens the
  * page, the session or the ticket the thing beside it stands for, named for its destination.
  * Always drawn (a control that appears only under a pointer cannot be reached by touch). Where
@@ -103,17 +81,22 @@ export function JumpButton({
   className?: string;
 }) {
   return (
-    <Hint label={label}>
-      <Button
-        variant="ghost"
-        size="icon-xs"
-        aria-label={label}
-        onClick={onClick}
-        className={cn("text-muted-foreground", className)}
-      >
-        <ArrowUpRightIcon />
-      </Button>
-    </Hint>
+    <Tooltip>
+      <TooltipTrigger
+        render={
+          <Button
+            variant="ghost"
+            size="icon-xs"
+            aria-label={label}
+            onClick={onClick}
+            className={cn("text-muted-foreground", className)}
+          >
+            <ArrowUpRightIcon />
+          </Button>
+        }
+      />
+      <TooltipContent>{label}</TooltipContent>
+    </Tooltip>
   );
 }
 
@@ -145,7 +128,14 @@ export function TitleButton({
       {children}
     </button>
   );
-  return hint !== undefined ? <Hint label={hint}>{button}</Hint> : button;
+  return hint !== undefined ? (
+    <Tooltip>
+      <TooltipTrigger render={button} />
+      <TooltipContent>{hint}</TooltipContent>
+    </Tooltip>
+  ) : (
+    button
+  );
 }
 
 /**
@@ -183,7 +173,14 @@ const ORG_STATUS_DOT: Record<OrgStatusKind, "error" | "warning" | "idle"> = {
 export function OrgStatusPill({ org }: { org: { status: OrgStatus; invalid?: string } }) {
   const kind = orgStatusKind(org);
   const badge = <Badge variant={ORG_STATUS_BADGE[kind]}>{orgStatusLabel(kind)}</Badge>;
-  return org.invalid !== undefined ? <Hint label={org.invalid}>{badge}</Hint> : badge;
+  return org.invalid !== undefined ? (
+    <Tooltip>
+      <TooltipTrigger render={badge} />
+      <TooltipContent>{org.invalid}</TooltipContent>
+    </Tooltip>
+  ) : (
+    badge
+  );
 }
 
 /** The same state as a small dot (the switcher's rows), its name in the tooltip and sr text. */
@@ -191,9 +188,10 @@ export function OrgStatusDot({ org }: { org: { status: OrgStatus; invalid?: stri
   const kind = orgStatusKind(org);
   const label = orgStatusLabel(kind);
   return (
-    <Hint label={label}>
-      <StatusDot status={ORG_STATUS_DOT[kind]} aria-label={label} />
-    </Hint>
+    <Tooltip>
+      <TooltipTrigger render={<StatusDot status={ORG_STATUS_DOT[kind]} aria-label={label} />} />
+      <TooltipContent>{label}</TooltipContent>
+    </Tooltip>
   );
 }
 
@@ -368,9 +366,10 @@ export function PriorityBadge({ priority }: { priority: OrgTicketPriority }) {
 /** The blocked mark: a warning badge whose tooltip carries the reason and who it waits on. */
 export function BlockedBadge({ reason, by }: { reason: string; by?: string }) {
   return (
-    <Hint label={S.company.tickets.blockedTooltip(reason, by ?? "—")}>
-      <Badge variant="warning">{S.company.tickets.blocked}</Badge>
-    </Hint>
+    <Tooltip>
+      <TooltipTrigger render={<Badge variant="warning">{S.company.tickets.blocked}</Badge>} />
+      <TooltipContent>{S.company.tickets.blockedTooltip(reason, by ?? "—")}</TooltipContent>
+    </Tooltip>
   );
 }
 

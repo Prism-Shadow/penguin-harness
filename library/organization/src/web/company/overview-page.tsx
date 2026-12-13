@@ -86,6 +86,9 @@ import {
   TimelineTitle,
   ToggleGroup,
   ToggleGroupItem,
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
   UsageBar,
   type RunStatus,
 } from "@prismshadow/penguin-kit";
@@ -114,7 +117,6 @@ import { useCompany } from "./company-state";
 import { OrgPage, OrgPageSkeleton, PageFrame, OrgEmptyLine, useOrg } from "./org-layout";
 import {
   ErrorLine,
-  Hint,
   JumpButton,
   OrgStatusPill,
   PrincipalChip,
@@ -390,11 +392,16 @@ export function OverviewPage() {
   const columnName = (status: OrgTicketStatus) => S.company.tickets.columns[status] ?? status;
 
   const deskButton = (variant: "default" | "outline") => (
-    <Hint label={`${ceoName} · ${S.company.openDesk}`}>
-      <Button variant={variant} disabled={openingDesk} onClick={() => void openCeoDesk()}>
-        {openingDesk ? S.company.openingDesk : S.company.overview.openCeoDesk}
-      </Button>
-    </Hint>
+    <Tooltip>
+      <TooltipTrigger
+        render={
+          <Button variant={variant} disabled={openingDesk} onClick={() => void openCeoDesk()}>
+            {openingDesk ? S.company.openingDesk : S.company.overview.openCeoDesk}
+          </Button>
+        }
+      />
+      <TooltipContent>{`${ceoName} · ${S.company.openDesk}`}</TooltipContent>
+    </Tooltip>
   );
 
   const stepAction = (step: FirstStep, current: boolean) => {
@@ -536,32 +543,47 @@ export function OverviewPage() {
               {/* Each count opens the board filtered to what it counts. */}
               <span className="-ms-2 flex flex-wrap">
                 {board.segments.map((seg) => (
-                  <Hint
-                    key={seg.status}
-                    label={S.company.overview.openColumn(columnName(seg.status))}
-                  >
-                    <Button
-                      variant="ghost"
-                      size="xs"
-                      onClick={() => page("tickets", `?column=${seg.status}`)}
-                    >
-                      <StatusCount
-                        status={COLUMN_STATUS[seg.status]}
-                        label={columnName(seg.status)}
-                        value={seg.count}
-                      />
-                    </Button>
-                  </Hint>
-                ))}
-                <Hint label={S.company.overview.openColumn(S.company.overview.blocked)}>
-                  <Button variant="ghost" size="xs" onClick={() => page("tickets", "?blocked=1")}>
-                    <StatusCount
-                      status={detail.blockedTickets > 0 ? "warning" : "idle"}
-                      label={S.company.overview.blocked}
-                      value={detail.blockedTickets}
+                  <Tooltip key={seg.status}>
+                    <TooltipTrigger
+                      render={
+                        <Button
+                          variant="ghost"
+                          size="xs"
+                          onClick={() => page("tickets", `?column=${seg.status}`)}
+                        >
+                          <StatusCount
+                            status={COLUMN_STATUS[seg.status]}
+                            label={columnName(seg.status)}
+                            value={seg.count}
+                          />
+                        </Button>
+                      }
                     />
-                  </Button>
-                </Hint>
+                    <TooltipContent>
+                      {S.company.overview.openColumn(columnName(seg.status))}
+                    </TooltipContent>
+                  </Tooltip>
+                ))}
+                <Tooltip>
+                  <TooltipTrigger
+                    render={
+                      <Button
+                        variant="ghost"
+                        size="xs"
+                        onClick={() => page("tickets", "?blocked=1")}
+                      >
+                        <StatusCount
+                          status={detail.blockedTickets > 0 ? "warning" : "idle"}
+                          label={S.company.overview.blocked}
+                          value={detail.blockedTickets}
+                        />
+                      </Button>
+                    }
+                  />
+                  <TooltipContent>
+                    {S.company.overview.openColumn(S.company.overview.blocked)}
+                  </TooltipContent>
+                </Tooltip>
               </span>
             </StatDescription>
           </Stat>
@@ -728,11 +750,16 @@ export function OverviewPage() {
                           {row.time === null ? (
                             "—"
                           ) : (
-                            <Hint label={formatDateTime(row.time)}>
-                              <time dateTime={new Date(row.time).toISOString()}>
-                                {formatRelativeShort(row.time, locale)}
-                              </time>
-                            </Hint>
+                            <Tooltip>
+                              <TooltipTrigger
+                                render={
+                                  <time dateTime={new Date(row.time).toISOString()}>
+                                    {formatRelativeShort(row.time, locale)}
+                                  </time>
+                                }
+                              />
+                              <TooltipContent>{formatDateTime(row.time)}</TooltipContent>
+                            </Tooltip>
                           )}
                         </ItemActions>
                       </Item>

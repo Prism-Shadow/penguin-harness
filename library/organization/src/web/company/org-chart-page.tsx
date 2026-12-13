@@ -65,6 +65,9 @@ import {
   EmptyHeader,
   EmptyTitle,
   Spinner,
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
   toast,
 } from "@prismshadow/penguin-kit";
 import {
@@ -112,7 +115,6 @@ import { OrgPage, OrgPageSkeleton, useOrg } from "./org-layout";
 import { liveEmployeeStates } from "./org-sessions";
 import { CHART_DETACHED_LABEL_H, layoutOrgTree } from "./org-chart-tree";
 
-import { Hint } from "./shared";
 import { ChartCard, ChartLegend, type ChartMenuRow } from "./chart-card";
 import {
   DeskRenewDialog,
@@ -490,42 +492,57 @@ export function OrgChartPage() {
   // The zoom is one ButtonGroup: out, the percent (which goes back to the fit), in.
   const zoomControl = (
     <ButtonGroup aria-label={S.company.chart.zoom}>
-      <Hint label={S.company.chart.zoomOut}>
-        <Button
-          size="icon-sm"
-          variant="outline"
-          aria-label={S.company.chart.zoomOut}
-          disabled={current.scale <= ZOOM_MIN}
-          onClick={() => zoomStep(-1)}
-        >
-          <MinusIcon />
-        </Button>
-      </Hint>
-      <Hint label={S.company.chart.zoomFit}>
-        <Button
-          size="sm"
-          variant="outline"
-          aria-label={`${S.company.chart.zoomFit} · ${percent}%`}
-          onClick={() => {
-            setViewEpoch((n) => n + 1);
-            setView(null);
-          }}
-          className="min-w-14 tabular-nums"
-        >
-          {percent}%
-        </Button>
-      </Hint>
-      <Hint label={S.company.chart.zoomIn}>
-        <Button
-          size="icon-sm"
-          variant="outline"
-          aria-label={S.company.chart.zoomIn}
-          disabled={current.scale >= ZOOM_MAX}
-          onClick={() => zoomStep(1)}
-        >
-          <PlusIcon />
-        </Button>
-      </Hint>
+      <Tooltip>
+        <TooltipTrigger
+          render={
+            <Button
+              size="icon-sm"
+              variant="outline"
+              aria-label={S.company.chart.zoomOut}
+              disabled={current.scale <= ZOOM_MIN}
+              onClick={() => zoomStep(-1)}
+            >
+              <MinusIcon />
+            </Button>
+          }
+        />
+        <TooltipContent>{S.company.chart.zoomOut}</TooltipContent>
+      </Tooltip>
+      <Tooltip>
+        <TooltipTrigger
+          render={
+            <Button
+              size="sm"
+              variant="outline"
+              aria-label={`${S.company.chart.zoomFit} · ${percent}%`}
+              onClick={() => {
+                setViewEpoch((n) => n + 1);
+                setView(null);
+              }}
+              className="min-w-14 tabular-nums"
+            >
+              {percent}%
+            </Button>
+          }
+        />
+        <TooltipContent>{S.company.chart.zoomFit}</TooltipContent>
+      </Tooltip>
+      <Tooltip>
+        <TooltipTrigger
+          render={
+            <Button
+              size="icon-sm"
+              variant="outline"
+              aria-label={S.company.chart.zoomIn}
+              disabled={current.scale >= ZOOM_MAX}
+              onClick={() => zoomStep(1)}
+            >
+              <PlusIcon />
+            </Button>
+          }
+        />
+        <TooltipContent>{S.company.chart.zoomIn}</TooltipContent>
+      </Tooltip>
     </ButtonGroup>
   );
 

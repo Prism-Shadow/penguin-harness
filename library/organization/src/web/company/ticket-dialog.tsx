@@ -105,6 +105,9 @@ import {
   TimelineItem,
   TimelineTime,
   TimelineTitle,
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
   cn,
   toast,
 } from "@prismshadow/penguin-kit";
@@ -129,7 +132,6 @@ import { EmployeeAvatar } from "./employee-avatar";
 import {
   BlockedBadge,
   ErrorLine,
-  Hint,
   PrincipalChip,
   PriorityBadge,
   QuietLine,
@@ -464,7 +466,6 @@ function TicketDialog({
       : []),
   ];
 
-
   /** A section's trailing controls: an edit button at rest, cancel / save while it is open. */
   const sectionActions = (section: Section) =>
     editing === section ? (
@@ -589,7 +590,11 @@ function TicketDialog({
               </div>
               <span className="inline-flex items-center gap-1 font-mono text-xs text-muted-foreground">
                 {detail.ticketId}
-                <CopyButton value={detail.ticketId} size="icon-xs" aria-label={S.company.tickets.copyId} />
+                <CopyButton
+                  value={detail.ticketId}
+                  size="icon-xs"
+                  aria-label={S.company.tickets.copyId}
+                />
               </span>
               <MetaLine className="text-xs text-muted-foreground">
                 <MetaLineItem className="tabular-nums">
@@ -794,7 +799,11 @@ function TicketDialog({
               {section(
                 S.company.tickets.acceptance,
                 sectionActions("acceptance"),
-                textSection("acceptance", detail.acceptanceCriteria, S.company.tickets.noAcceptance),
+                textSection(
+                  "acceptance",
+                  detail.acceptanceCriteria,
+                  S.company.tickets.noAcceptance,
+                ),
               )}
 
               {/* Progress: the sentences as written, oldest first, plus the one-line append.
@@ -828,11 +837,7 @@ function TicketDialog({
                       value={progressText}
                       onChange={(e) => setProgressText(e.target.value)}
                     />
-                    <Button
-                      type="submit"
-                      variant="outline"
-                      disabled={busy || !progressText.trim()}
-                    >
+                    <Button type="submit" variant="outline" disabled={busy || !progressText.trim()}>
                       {S.company.tickets.addProgress}
                     </Button>
                   </form>
@@ -881,11 +886,16 @@ function TicketDialog({
                           <ItemActions>
                             {"status" in c && <TicketStatusBadge status={c.status} />}
                             {"cost" in c && (
-                              <Hint label={S.company.tickets.cost}>
-                                <span className="font-mono text-xs text-muted-foreground tabular-nums">
-                                  {formatMoney(c.cost, currency)}
-                                </span>
-                              </Hint>
+                              <Tooltip>
+                                <TooltipTrigger
+                                  render={
+                                    <span className="font-mono text-xs text-muted-foreground tabular-nums">
+                                      {formatMoney(c.cost, currency)}
+                                    </span>
+                                  }
+                                />
+                                <TooltipContent>{S.company.tickets.cost}</TooltipContent>
+                              </Tooltip>
                             )}
                           </ItemActions>
                         </Item>
@@ -921,11 +931,18 @@ function TicketDialog({
                                 // was deleted, say): the server answers it with no Agent, and
                                 // there is nothing to open, so it is plain text and never
                                 // becomes a Temporary entry.
-                                <Hint label={titledHint(s.title, s.sessionId)}>
-                                  <span className="truncate text-muted-foreground">
-                                    {s.title ?? s.sessionId}
-                                  </span>
-                                </Hint>
+                                <Tooltip>
+                                  <TooltipTrigger
+                                    render={
+                                      <span className="truncate text-muted-foreground">
+                                        {s.title ?? s.sessionId}
+                                      </span>
+                                    }
+                                  />
+                                  <TooltipContent>
+                                    {titledHint(s.title, s.sessionId)}
+                                  </TooltipContent>
+                                </Tooltip>
                               ) : (
                                 <TitleButton
                                   hint={titledHint(s.title, s.sessionId)}
@@ -1001,11 +1018,7 @@ function TicketDialog({
                 {S.company.tickets.unblock}
               </Button>
             ) : (
-              <Button
-                variant="outline"
-                disabled={busy || editing !== null}
-                onClick={startBlock}
-              >
+              <Button variant="outline" disabled={busy || editing !== null} onClick={startBlock}>
                 {S.company.tickets.block}
               </Button>
             )}
@@ -1041,7 +1054,9 @@ function TicketDialog({
 
         <MoveTicketConfirm
           move={
-            detail === null || pendingMove === null ? null : { title: detail.title, to: pendingMove }
+            detail === null || pendingMove === null
+              ? null
+              : { title: detail.title, to: pendingMove }
           }
           busy={busy}
           onClose={() => (busy ? undefined : setPendingMove(null))}
@@ -1218,7 +1233,13 @@ export function PriorityField({
 }
 
 /** The due date, `YYYY-MM-DD` or "" for none, on the kit's date picker. */
-export function DueField({ value, onChange }: { value: string; onChange: (value: string) => void }) {
+export function DueField({
+  value,
+  onChange,
+}: {
+  value: string;
+  onChange: (value: string) => void;
+}) {
   const id = useId();
   return (
     <Field>

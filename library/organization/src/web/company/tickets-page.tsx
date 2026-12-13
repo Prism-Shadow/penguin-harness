@@ -59,6 +59,9 @@ import {
   Skeleton,
   Spinner,
   Toggle,
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
   cn,
   toast,
 } from "@prismshadow/penguin-kit";
@@ -87,7 +90,6 @@ import { OrgPage, useOrg } from "./org-layout";
 import {
   BlockedBadge,
   ErrorLine,
-  Hint,
   InvalidIcon,
   PrincipalChip,
   PriorityBadge,
@@ -317,23 +319,28 @@ export function TicketsPage() {
    * is being carried.
    */
   const ticketItem = (t: OrgTicketItem) => (
-    <Hint key={t.ticketId} label={`${t.title} (${t.ticketId}). ${S.company.tickets.dragHint}`}>
-      <Item
-        variant="outline"
-        size="sm"
-        // kit-native: the whole item is the ticket's one button (open on click, lift on drag)
-        render={<button type="button" />}
-        data-ticket-card={t.ticketId}
-        {...drag.cardProps(t)}
-        className={cn(
-          "bg-card text-start select-none [-webkit-touch-callout:none]",
-          t.invalid !== undefined && "border-destructive/50",
-          lifted?.ticket.ticketId === t.ticketId && "opacity-40",
-        )}
-      >
-        {ticketFace(t)}
-      </Item>
-    </Hint>
+    <Tooltip key={t.ticketId}>
+      <TooltipTrigger
+        render={
+          <Item
+            variant="outline"
+            size="sm"
+            // kit-native: the whole item is the ticket's one button (open on click, lift on drag)
+            render={<button type="button" />}
+            data-ticket-card={t.ticketId}
+            {...drag.cardProps(t)}
+            className={cn(
+              "bg-card text-start select-none [-webkit-touch-callout:none]",
+              t.invalid !== undefined && "border-destructive/50",
+              lifted?.ticket.ticketId === t.ticketId && "opacity-40",
+            )}
+          >
+            {ticketFace(t)}
+          </Item>
+        }
+      />
+      <TooltipContent>{`${t.title} (${t.ticketId}). ${S.company.tickets.dragHint}`}</TooltipContent>
+    </Tooltip>
   );
 
   const columns = board === null ? null : boardColumns(board, { blockedOnly, query, names });
@@ -420,8 +427,8 @@ export function TicketsPage() {
                           : target
                             ? "bg-muted/50"
                             : highlightColumn === col.status &&
-                                isTicketStatus(highlightColumn) &&
-                                "bg-muted/50",
+                              isTicketStatus(highlightColumn) &&
+                              "bg-muted/50",
                       )}
                     >
                       <ColumnHeader status={col.status} count={col.tickets.length} />
