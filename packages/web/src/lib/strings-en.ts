@@ -1833,6 +1833,8 @@ export const en: Strings = {
   },
 
   admin: {
+    /** The phone-width row menu holding Reset password and Delete. */
+    rowActions: (userId: string): string => `Actions for ${userId}`,
     users: "Users",
     roleAdmin: "Admin",
     roleUser: "User",

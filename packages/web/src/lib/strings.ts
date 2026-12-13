@@ -1946,6 +1946,8 @@ export const zh = {
   },
 
   admin: {
+    /** The phone-width row menu holding Reset password and Delete. */
+    rowActions: (userId: string): string => `${userId} 的操作`,
     users: "用户管理",
     roleAdmin: "管理员",
     roleUser: "用户",
