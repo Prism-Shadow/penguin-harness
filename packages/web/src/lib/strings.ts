@@ -1884,11 +1884,10 @@ export const zh = {
     logoutConfirmTitle: "登出？",
     logoutConfirmBody: "将退出当前账号并回到登录页；进行中的对话会在服务端继续运行。",
     admin: "管理员",
-    defaultAdminNote:
-      "首次使用请打开服务端启动输出中的首次登录链接，认领内置管理员 admin 并设置密码。这里没有可输入的初始密码",
-    /** Login footer line 2: the offline rescue for a forgotten admin password (other users ask the admin instead). */
-    forgotAdminNote:
-      "忘记管理员密码时，停止服务后执行 penguin server reset-admin-password；再次启动时会打印新的首次登录链接，打开它即可设置新密码",
+    /** Login footer: the offline rescue for a forgotten admin password (other users ask the admin instead); `{command}` is drawn in code type. */
+    forgotAdminNote: "忘记管理员密码？停止服务后执行 {command}。",
+    /** Login footer: the link to the docs' first sign-in steps (the first-login link the server prints). */
+    firstLoginHelp: "首次登录说明",
     /** Dialog raised over the login form when the server refused a sign-in link (spent, expired, or never valid). */
     claimFailedTitle: "登录链接已失效",
     /** Desktop deployment: the shell mints a fresh link every time it starts, so restarting it is the way back in. */
@@ -2078,7 +2077,7 @@ export const zh = {
     savedTakesEffectNow: "已保存，立即生效（包括进行中的对话）。",
     /** Appended to an action's own toast (skill install / uninstall) — same timing statement. */
     takesEffectSuffix: "；新对话立即生效，进行中的对话在下一次压缩后生效",
-    listTitle: "Agents",
+    listTitle: "Agent",
     searchPlaceholder: "搜索 Agent：id / 名称 / 描述",
     searchEmpty: "没有匹配的 Agent",
     /** The list's grouping select: its accessible name, and its options, each a phrase that says what it does. */
@@ -2600,7 +2599,7 @@ export const zh = {
   },
 
   models: {
-    title: "模型配置",
+    title: "模型库",
     addCustom: "添加自定义模型",
     addToGroup: "添加模型",
     editTitle: "模型配置",
@@ -3726,7 +3725,7 @@ export const zh = {
       `将从服务端移除 ${name}；仍有其他 Project 使用它时会保留。`,
     applyConfirmWarning: (install: boolean) =>
       `${install ? "安装" : "移除"}会重新装载服务器插件；正在运行的 Agent 不受影响。`,
-    pageTitle: "插件",
+    pageTitle: "插件市场",
     /** The header's machine picker: which machine's plugins the page shows and edits. */
     viewMachine: "机器",
     thisServer: "本机",
@@ -6028,7 +6027,7 @@ export const zh = {
   },
 
   usage: {
-    title: "成本与统计",
+    title: "成本中心",
     today: "今日",
     last7d: "近 7 天",
     total: "累计",
