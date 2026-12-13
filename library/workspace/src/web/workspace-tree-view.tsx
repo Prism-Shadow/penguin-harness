@@ -8,6 +8,11 @@
 import { S, formatBytes, formatDateTime } from "@prismshadow/penguin-web/internal";
 import type { TreeRow } from "@prismshadow/penguin-web/internal";
 
+/** A size as people write it, a space before the unit ("47.1 KB", "612 B"), in the UI face with tabular figures. */
+function spacedBytes(n: number): string {
+  return formatBytes(n).replace(/^([\d.,]+)\s*([A-Za-z]+)$/, "$1 $2");
+}
+
 import { FileTree } from "./files/file-tree";
 
 export function WorkspaceTreeView({
@@ -55,13 +60,13 @@ export function WorkspaceTreeView({
       markedPath={markedPath}
       rowTitle={(row) =>
         row.kind === "file"
-          ? `${row.path} · ${formatBytes(row.sizeBytes)} · ${formatDateTime(row.mtime)}`
+          ? `${row.path} · ${spacedBytes(row.sizeBytes)} · ${formatDateTime(row.mtime)}`
           : row.path
       }
       rowTrailing={(row) =>
         row.kind === "file" && (
-          <span className="shrink-0 font-mono text-xs text-muted-foreground">
-            {formatBytes(row.sizeBytes)}
+          <span className="shrink-0 text-xs text-muted-foreground tabular-nums">
+            {spacedBytes(row.sizeBytes)}
           </span>
         )
       }
