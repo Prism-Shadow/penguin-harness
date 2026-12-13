@@ -6410,6 +6410,8 @@ Example: Optimize the current app's interface so complete beginners with no tech
       /** The "×" that puts the empty-board note away for good (the same sentence stays in the page's "?"). */
       dismissHint: "Got it",
       columnEmpty: "Empty",
+      /** The create form's check on Create. */
+      errTitle: "Enter a title for the ticket.",
       ticketTitle: "Title",
       goal: "Goal",
       goalHint: "What to achieve, in a paragraph",

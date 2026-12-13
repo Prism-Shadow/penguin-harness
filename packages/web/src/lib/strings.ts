@@ -6643,6 +6643,8 @@ export const zh = {
       /** The "×" that puts the empty-board note away for good (the same sentence stays in the page's "?"). */
       dismissHint: "知道了",
       columnEmpty: "空",
+      /** The create form's check on Create. */
+      errTitle: "请填写工单标题。",
       ticketTitle: "标题",
       goal: "目标",
       goalHint: "要达成什么，一段话即可",

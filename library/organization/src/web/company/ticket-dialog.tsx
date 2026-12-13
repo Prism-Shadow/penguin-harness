@@ -1103,23 +1103,29 @@ function TicketDialog({
  * create form, which asks the same questions.
  */
 export function TicketTextField({
+  id: givenId,
   label,
   value,
   onChange,
   info,
   required = false,
+  optional = false,
   description,
   error,
   mono = false,
   rows,
   autoFocus = false,
 }: {
+  /** The control's id, for a form that focuses its first problem; generated otherwise. */
+  id?: string;
   label: string;
   value: string;
   onChange: (value: string) => void;
   info?: ReactNode;
-  /** Marks the field required: the native attribute for assistive tech, the "*" after the title. */
+  /** The native required attribute (the kit's Forms pattern marks the optional fields, not these). */
   required?: boolean;
+  /** Says "(optional)" after the title. */
+  optional?: boolean;
   description?: ReactNode;
   error?: string;
   mono?: boolean;
@@ -1127,7 +1133,8 @@ export function TicketTextField({
   rows?: number;
   autoFocus?: boolean;
 }) {
-  const id = useId();
+  const ownId = useId();
+  const id = givenId ?? ownId;
   const noteId = `${id}-note`;
   const invalid = error !== undefined;
   const control = {
@@ -1143,10 +1150,8 @@ export function TicketTextField({
     <Field data-invalid={invalid || undefined}>
       <FieldLabel htmlFor={id} {...(info !== undefined ? { info } : {})}>
         {label}
-        {required && (
-          <span aria-hidden className="text-destructive">
-            *
-          </span>
+        {optional && (
+          <span className="font-normal text-muted-foreground">{S.company.optional}</span>
         )}
       </FieldLabel>
       {rows !== undefined ? (

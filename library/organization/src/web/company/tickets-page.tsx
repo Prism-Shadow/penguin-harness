@@ -24,7 +24,7 @@
  * being read can be linked to and survives a reload. No other page writes it — the sheet is
  * shell state, not a route.
  */
-import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { useLocation, useSearchParams } from "react-router";
 import type {
@@ -615,12 +615,24 @@ function CreateTicketForm({
   const { title, slug, goal, acceptance, owner, parent, notify, priority, due } = form.draft;
   const [busy, setBusy] = useState(false);
   const requestClose = useGuardedClose(onClose, form.scope, { locked: busy });
-  // The rule sits behind the "?", so a slug that breaks it says so as it is typed.
-  const slugBroken = slug.trim() !== "" && !isTicketSlug(slug.trim());
-  const valid = title.trim() !== "" && !slugBroken;
+  // Checked on Create (the kit's Forms pattern); after the first press, as each field changes.
+  const [submitted, setSubmitted] = useState(false);
+  const ids = useId();
+  const check = () => ({
+    title: title.trim() === "" ? S.company.tickets.errTitle : undefined,
+    slug:
+      slug.trim() !== "" && !isTicketSlug(slug.trim()) ? S.company.tickets.slugInvalid : undefined,
+  });
+  const errors = submitted ? check() : { title: undefined, slug: undefined };
 
   const submit = async () => {
-    if (!valid || busy) return;
+    if (busy) return;
+    setSubmitted(true);
+    const found = check();
+    if (found.title !== undefined || found.slug !== undefined) {
+      document.getElementById(`${ids}-${found.title !== undefined ? "title" : "slug"}`)?.focus();
+      return;
+    }
     setBusy(true);
     try {
       const detail = await api.createOrgTicket(projectId, orgId, {
@@ -653,84 +665,104 @@ function CreateTicketForm({
         if (!open) requestClose();
       }}
     >
-      <DialogContent className="sm:max-w-lg">
+      {/* The scrolling-body dialog: the header and the footer stay, the fields scroll between
+          them, so Create is always on screen however tall the textareas grow. */}
+      <DialogContent className="max-h-[calc(100svh-2rem)] sm:max-w-lg">
         <DialogHeader>
           <DialogTitle>{S.company.tickets.createTitle}</DialogTitle>
         </DialogHeader>
         <form
           noValidate
+          className="flex min-h-0 flex-1 flex-col"
           onSubmit={(e) => {
             e.preventDefault();
             void submit();
           }}
         >
-          <FieldGroup className="gap-4">
-            <TicketTextField
-              label={S.company.tickets.ticketTitle}
-              required
-              value={title}
-              autoFocus
-              onChange={(v) => form.patch({ title: v })}
-            />
-            <TicketTextField
-              label={S.company.tickets.slug}
-              value={slug}
-              info={S.company.tickets.slugHint}
-              {...(slugBroken ? { error: S.company.tickets.slugInvalid } : {})}
-              mono
-              onChange={(v) => form.patch({ slug: v })}
-            />
-            <TicketTextField
-              label={S.company.tickets.goal}
-              rows={3}
-              value={goal}
-              info={S.company.tickets.goalHint}
-              onChange={(v) => form.patch({ goal: v })}
-            />
-            <TicketTextField
-              label={S.company.tickets.acceptance}
-              rows={3}
-              value={acceptance}
-              info={S.company.tickets.acceptanceHint}
-              onChange={(v) => form.patch({ acceptance: v })}
-            />
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-              <TicketSelectField
-                label={S.company.tickets.owner}
-                value={owner}
-                items={[
-                  { value: "", label: S.company.tickets.ownerSelf },
-                  ...employees.map((e) => ({ value: agentPrincipal(e.agentId), label: e.name })),
-                ]}
-                onChange={(v) => form.patch({ owner: v })}
+          <div
+            tabIndex={0}
+            role="region"
+            aria-label={S.company.tickets.createTitle}
+            className="scroll-fade-y -mx-1 min-h-0 flex-1 overflow-y-auto px-1 py-1 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring focus-visible:outline-solid"
+          >
+            <FieldGroup className="gap-4">
+              <TicketTextField
+                id={`${ids}-title`}
+                label={S.company.tickets.ticketTitle}
+                required
+                value={title}
+                autoFocus
+                {...(errors.title !== undefined ? { error: errors.title } : {})}
+                onChange={(v) => form.patch({ title: v })}
               />
-              <TicketSelectField
-                label={S.company.tickets.parent}
-                value={parent}
-                items={[
-                  { value: "", label: S.company.tickets.noParent },
-                  ...tickets.map((t) => ({ value: t.ticketId, label: t.title })),
-                ]}
-                onChange={(v) => form.patch({ parent: v })}
+              <TicketTextField
+                id={`${ids}-slug`}
+                label={S.company.tickets.slug}
+                optional
+                value={slug}
+                info={S.company.tickets.slugHint}
+                {...(errors.slug !== undefined ? { error: errors.slug } : {})}
+                mono
+                onChange={(v) => form.patch({ slug: v })}
               />
-              <PriorityField value={priority} onChange={(next) => form.patch({ priority: next })} />
-              <DueField value={due} onChange={(next) => form.patch({ due: next })} />
-            </div>
-            <TicketTextField
-              label={S.company.tickets.notify}
-              value={notify}
-              description={S.company.tickets.notifyHint}
-              info={S.company.tickets.notifyInfo}
-              mono
-              onChange={(v) => form.patch({ notify: v })}
-            />
-          </FieldGroup>
+              <TicketTextField
+                label={S.company.tickets.goal}
+                optional
+                rows={3}
+                value={goal}
+                info={S.company.tickets.goalHint}
+                onChange={(v) => form.patch({ goal: v })}
+              />
+              <TicketTextField
+                label={S.company.tickets.acceptance}
+                optional
+                rows={3}
+                value={acceptance}
+                info={S.company.tickets.acceptanceHint}
+                onChange={(v) => form.patch({ acceptance: v })}
+              />
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                <TicketSelectField
+                  label={S.company.tickets.owner}
+                  value={owner}
+                  items={[
+                    { value: "", label: S.company.tickets.ownerSelf },
+                    ...employees.map((e) => ({ value: agentPrincipal(e.agentId), label: e.name })),
+                  ]}
+                  onChange={(v) => form.patch({ owner: v })}
+                />
+                <TicketSelectField
+                  label={S.company.tickets.parent}
+                  value={parent}
+                  items={[
+                    { value: "", label: S.company.tickets.noParent },
+                    ...tickets.map((t) => ({ value: t.ticketId, label: t.title })),
+                  ]}
+                  onChange={(v) => form.patch({ parent: v })}
+                />
+                <PriorityField
+                  value={priority}
+                  onChange={(next) => form.patch({ priority: next })}
+                />
+                <DueField value={due} onChange={(next) => form.patch({ due: next })} />
+              </div>
+              <TicketTextField
+                label={S.company.tickets.notify}
+                optional
+                value={notify}
+                description={S.company.tickets.notifyHint}
+                info={S.company.tickets.notifyInfo}
+                mono
+                onChange={(v) => form.patch({ notify: v })}
+              />
+            </FieldGroup>
+          </div>
           {/* A submit button inside the form: Enter in a one-line field creates, as Create does. */}
-          <DialogFooter className="mt-6">
+          <DialogFooter className="mt-4">
             <Button type="button" variant="outline" onClick={requestClose} disabled={busy}>
               {S.common.cancel}
             </Button>
-            <Button type="submit" disabled={busy || !valid}>
+            <Button type="submit" disabled={busy}>
               {busy && <Spinner />}
               {S.common.create}
             </Button>
