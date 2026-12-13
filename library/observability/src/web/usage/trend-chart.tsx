@@ -65,7 +65,12 @@ export function TrendChart({
       role="group"
       onKeyDown={closeOnEscape}
     >
-      <ComposedChart data={rows} margin={{ top: 6, right: 8, bottom: 0, left: 0 }}>
+      <ComposedChart
+        accessibilityLayer
+        aria-label={label}
+        data={rows}
+        margin={{ top: 6, right: 8, bottom: 0, left: 0 }}
+      >
         <CartesianGrid vertical={false} />
         {bucketAxis(granularity, { left: 12, right: 12 })}
         <YAxis
