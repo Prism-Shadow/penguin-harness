@@ -15,10 +15,11 @@
  *
  * The button says what it does in words — a model is asked for the id, which is not something
  * a sparkles glyph on its own tells anyone — so it sits BESIDE the box rather than inside it,
- * where a label would crowd the value it is meant to leave room for. What it must stay outside
- * of is the field's `<label>`: a `<button>` is a labelable element, so a wrapping label would
- * name the button instead of the input (the trap field.tsx documents). Hence the label row and
- * the hint are drawn here and the `Input` renders bare.
+ * where a label would crowd the value it is meant to leave room for.
+ *
+ * Kit parts: a `Field` with its `FieldLabel` (and its "?" through `info`), the box as an
+ * `InputGroup` whose leading `InputGroupText` draws a locked prefix, a `Button` with a Lucide
+ * icon, and `FieldDescription` / `FieldError` under it.
  *
  * A non-admin's Project id is `<username>-<suffix>` and only the suffix is typed: the fixed part
  * is drawn as `lockedPrefix` in front of the box, and a proposal (which the server returns whole)
@@ -27,20 +28,24 @@
 import { useId, useState, type ReactNode } from "react";
 
 import type { SemanticIdKind } from "@prismshadow/penguin-server/api";
+import { SparklesIcon, TriangleAlertIcon } from "lucide-react";
 import {
   Button,
+  Field,
+  FieldDescription,
   FieldError,
-  FieldHint,
   FieldLabel,
-  GlyphIcon,
-  ICONS,
-  ICON_SIZE,
-  InfoPopover,
-  Input,
-} from "@prismshadow/penguin-ui";
+  InputGroup,
+  InputGroupAddon,
+  InputGroupInput,
+  InputGroupText,
+  Spinner,
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from "@prismshadow/penguin-kit";
 import * as api from "../../api/endpoints";
 import { S } from "../../lib/strings";
-import { toneInk } from "../../lib/tone";
 import { idSuggestNotice, proposalValue } from "./id-suggest-notice";
 import type { IdSuggestNotice } from "./id-suggest-notice";
 import { toastApiError } from "../../lib/toast-api-error";
@@ -125,84 +130,80 @@ export function SemanticIdField({
     }
   };
 
-  const input = (
-    <Input
-      id={controlId}
-      size="sm"
-      required
-      value={value}
-      invalid={error !== undefined}
-      className={`min-w-0 flex-1 font-mono${lockedPrefix !== undefined ? " rounded-l-none" : ""}`}
-      disabled={disabled}
-      {...(below ? { "aria-describedby": messageId } : {})}
-      onChange={(e) => {
-        setNotice(null);
-        onChange(e.target.value);
-      }}
-    />
-  );
-
+  const invalid = error !== undefined;
   return (
-    <div>
-      {info === undefined ? (
-        <FieldLabel htmlFor={controlId} required>
-          {label}
-        </FieldLabel>
-      ) : (
-        <span className="mb-1 flex items-center gap-1">
-          <FieldLabel htmlFor={controlId} required block={false}>
-            {label}
-          </FieldLabel>
-          <InfoPopover label={label}>{info}</InfoPopover>
-        </span>
-      )}
+    <Field data-invalid={invalid || undefined}>
+      <FieldLabel htmlFor={controlId} {...(info === undefined ? {} : { info, infoSubject: label })}>
+        {label}
+      </FieldLabel>
       <div className="flex items-center gap-2">
-        {lockedPrefix === undefined ? (
-          input
-        ) : (
-          <div className="flex min-w-0 flex-1 items-stretch">
-            <span className="flex shrink-0 items-center rounded-l-md border border-r-0 border-gray-300 bg-gray-100 px-2 font-mono text-xs text-gray-500 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-400">
-              {lockedPrefix}
-            </span>
-            {input}
-          </div>
-        )}
+        <InputGroup className="min-w-0 flex-1">
+          {lockedPrefix !== undefined && (
+            <InputGroupAddon>
+              <InputGroupText className="font-mono">{lockedPrefix}</InputGroupText>
+            </InputGroupAddon>
+          )}
+          <InputGroupInput
+            id={controlId}
+            required
+            value={value}
+            aria-invalid={invalid || undefined}
+            className="font-mono"
+            disabled={disabled}
+            {...(below ? { "aria-describedby": messageId } : {})}
+            onChange={(e) => {
+              setNotice(null);
+              onChange(e.target.value);
+            }}
+          />
+        </InputGroup>
         {/* The tooltip keeps saying where the id comes from; the label only says who makes it. */}
-        <Button
-          size="sm"
-          title={S.semanticId.generateId}
-          loading={busy}
-          disabled={disabled || !derivable || projectId === null}
-          onClick={() => void generate()}
-          className="shrink-0 whitespace-nowrap"
-          leading={<GlyphIcon d={ICONS.sparkles} size={ICON_SIZE.inlineGlyph} />}
-        >
-          {S.semanticId.generateIdLabel}
-        </Button>
+        <Tooltip>
+          <TooltipTrigger
+            render={
+              <Button
+                variant="outline"
+                className="shrink-0"
+                aria-busy={busy || undefined}
+                disabled={busy || disabled || !derivable || projectId === null}
+                onClick={() => void generate()}
+              />
+            }
+          >
+            {busy ? <Spinner /> : <SparklesIcon aria-hidden />}
+            {S.semanticId.generateIdLabel}
+          </TooltipTrigger>
+          <TooltipContent>{S.semanticId.generateId}</TooltipContent>
+        </Tooltip>
       </div>
       {showError ? (
         <FieldError id={messageId}>{error}</FieldError>
       ) : notice?.tone === "attention" ? (
         // A placeholder id: what the user must act on, so it takes the slot the error would.
         // `status` rather than `alert` — the box holds a valid id, nothing was rejected.
-        <span id={messageId} role="status" className={`mt-1 block text-xs ${toneInk.attention}`}>
+        <FieldDescription
+          id={messageId}
+          role="status"
+          className="flex items-start gap-1.5 text-foreground"
+        >
+          <TriangleAlertIcon aria-hidden className="mt-0.5 size-3.5 shrink-0 text-warning" />
           {notice.text}
-        </span>
+        </FieldDescription>
       ) : (
         <>
           {/* The generation clause carries its own leading separator: what joins two clauses
               is punctuation, and punctuation is part of the language. The id rule stays on
               screen beside a quiet note — it is what the user reads while typing. */}
-          <FieldHint>
+          <FieldDescription>
             {info === undefined ? `${hint}${generateHint ?? S.semanticId.idGenerateHint}` : hint}
-          </FieldHint>
+          </FieldDescription>
           {notice !== null && (
-            <span id={messageId} role="status" className={`mt-1 block text-xs ${toneInk.muted}`}>
+            <FieldDescription id={messageId} role="status">
               {notice.text}
-            </span>
+            </FieldDescription>
           )}
         </>
       )}
-    </div>
+    </Field>
   );
 }

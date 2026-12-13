@@ -347,3 +347,7 @@ Logged by the fixer of `.review/v3/r2/patterns-design` (screenshots in `.review/
 
 - **p4-parity-c-006, the Traces timeline has no range slider.** Zoom is the 1.5× button group, and you pan by scrolling, Shift+wheel or the arrow keys. To reach one exact window you now zoom several times and then scroll. The reviewer accepted this simplification. Bringing range zoom back means drag-to-select on the axis lane (zoom plus scroll from one gesture), which is new interaction work for the chart, not a contained fix.
 - **p4-parity-c-009, hovering a /usage legend item or bar no longer fades the other series.** No figure is lost: the tooltip and arrow-key inspection still give every value. The kit's `ChartLegendContent` does not pass the Legend's hover or focus handlers to its items, so a highlight needs a kit change (an active key on the legend items) before the usage charts can dim the other Bars and Lines.
+
+## P4 review round 1 (a)
+
+- **p4-r1-motion-009, literal `duration-150` left in library files.** path-capsule.tsx (organization), conversation-outline.tsx and dock-drag.tsx (session), plugin-cover.tsx (plugin), plugin-config-enum-cell.tsx and archived-sessions-section.tsx (setting), workbench-frame.tsx (workbench): `transition-colors` alone already runs on `--duration-state`. The shell's one case and the dead `icon-swap` / `banner-shimmer` keyframes are gone; the `md-body` row hover (120ms) and stream veil (360ms) go with the AssistantText kit gap (p4.md KG-2).

@@ -67,7 +67,8 @@ export function renderMainSidebarFrame(scope: MainSidebarView) {
   const mainSessionList = renderMainSessionList(scope);
 
   /**
-   * New chat: the header's one button, as the kit's app-shell block has it, its shortcut beside its
+   * New chat: the header's one button, outlined as the kit's app-shell block has it (the page's
+   * own primary, Send or a create button, is the one filled action in view), its shortcut beside its
    * name in the tooltip. While the draft is the page on screen it says so (`aria-current`).
    * Company mode has none.
    */
@@ -76,6 +77,7 @@ export function renderMainSidebarFrame(scope: MainSidebarView) {
       <TooltipTrigger
         render={
           <Button
+            variant="outline"
             className="w-full justify-start"
             aria-current={activeSessionId === DRAFT_SESSION_ID ? "page" : undefined}
             onClick={() => newChat()}

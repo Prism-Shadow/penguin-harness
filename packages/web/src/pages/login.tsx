@@ -32,6 +32,7 @@ import {
   FieldGroup,
   FieldLabel,
   Input,
+  Link,
   PasswordInput,
   Select,
   SelectContent,
@@ -51,6 +52,22 @@ import { useLocale, type LangPref } from "../state/locale";
 import { useTheme, type ThemeMode } from "../state/theme";
 
 import { failureNode } from "../lib/failure";
+
+/** The docs' first sign-in steps: where the server prints the first-login link, and what it does. */
+const FIRST_LOGIN_DOCS_URL = "https://penguin.ooo/docs/web-app";
+const RESET_ADMIN_COMMAND = "penguin server reset-admin-password";
+
+/** "Forgot the admin password? … run `penguin server reset-admin-password`." with the command in code type. */
+function ForgotAdminNote() {
+  const [before, after = ""] = S.auth.forgotAdminNote.split("{command}");
+  return (
+    <>
+      {before}
+      <code className="font-mono whitespace-nowrap text-foreground">{RESET_ADMIN_COMMAND}</code>
+      {after}
+    </>
+  );
+}
 
 /** Which advice a failed claim asks for; the server decides it from the deployment, not from the token. */
 type ClaimFailure = "desktop" | "server";
@@ -189,10 +206,16 @@ export function LoginPage() {
             </form>
           </CardContent>
         </Card>
-        <div className="flex flex-col gap-2 px-6">
-          <FieldDescription className="text-center">{S.auth.defaultAdminNote}</FieldDescription>
-          <FieldDescription className="text-center">{S.auth.forgotAdminNote}</FieldDescription>
-        </div>
+        {/* One line for the one rescue the page can name; the first sign-in steps live in the
+            docs, a link away. */}
+        <FieldDescription className="flex flex-col items-center gap-1 px-6 text-center">
+          <span>
+            <ForgotAdminNote />
+          </span>
+          <Link href={FIRST_LOGIN_DOCS_URL} external>
+            {S.auth.firstLoginHelp}
+          </Link>
+        </FieldDescription>
         {/* The page's own preferences: the same ones Settings changes once signed in. */}
         <div className="flex flex-wrap justify-center gap-2">
           <Select

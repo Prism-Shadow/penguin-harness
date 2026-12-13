@@ -1769,11 +1769,10 @@ export const en: Strings = {
     logoutConfirmBody:
       "This ends your session here and returns to the login page. Running conversations keep going on the server.",
     admin: "Admin",
-    defaultAdminNote:
-      "First run: the server prints a first-login link in its startup output — open it to claim the built-in admin “admin” and set a password. No initial password exists to type here",
-    /** Login footer line 2: the offline rescue for a forgotten admin password (other users ask the admin instead). */
-    forgotAdminNote:
-      "Forgot the admin password? Stop the server and run penguin server reset-admin-password; its next start prints a new first-login link — open it to set a new password",
+    /** Login footer: the offline rescue for a forgotten admin password (other users ask the admin instead); `{command}` is drawn in code type. */
+    forgotAdminNote: "Forgot the admin password? Stop the server, then run {command}.",
+    /** Login footer: the link to the docs' first sign-in steps (the first-login link the server prints). */
+    firstLoginHelp: "Signing in for the first time",
     /** Dialog raised over the login form when the server refused a sign-in link (spent, expired, or never valid). */
     claimFailedTitle: "Sign-in link no longer works",
     /** Desktop deployment: the shell mints a fresh link every time it starts, so restarting it is the way back in. */
@@ -5775,7 +5774,7 @@ Example: Optimize the current app's interface so complete beginners with no tech
   },
 
   usage: {
-    title: "Costs & usage",
+    title: "Cost Center",
     today: "Today",
     last7d: "Last 7 days",
     total: "Total",

@@ -1,4 +1,4 @@
-import { routePathOf, type WebAppPage } from "./page-table";
+import { pageTitle, routePathOf, type WebAppPage } from "./page-table";
 import { WebAppPagesProvider, useWebAppPages, useWebAppPagesPending } from "./contributions";
 /**
  * Router: /login is public; all other routes go through the RequireAuth guard (redirects to
@@ -46,11 +46,12 @@ import {
   EmptyTitle,
 } from "@prismshadow/penguin-kit";
 import { TriangleAlertIcon } from "lucide-react";
-import { S } from "../lib/strings";
+import { S, zh } from "../lib/strings";
 import { releaseBootWallpaper } from "@prismshadow/penguin-ui/boot";
 import { routePattern } from "../lib/route-pattern";
 import { NavigationGuard } from "../lib/unsaved/navigation-guard";
 import { useAuth } from "../state/auth";
+import { useRouteTitle } from "../lib/use-document-title";
 import { useRuntimeLanguages } from "../lib/use-runtime-languages";
 import { ProjectProvider } from "../state/project";
 import { MachinesProvider } from "../state/machines";
@@ -163,11 +164,22 @@ export function ShellRoutes({
           <Route
             key={page.id}
             path={routePathOf(page)}
-            element={page.path === "*" && pending ? null : <page.Component />}
+            element={page.path === "*" && pending ? null : <TitledPage page={page} />}
           />
         ))}
     </Routes>
   );
+}
+
+/**
+ * A shell page under its name: the tab reads "<page title> · PenguinHarness" from the page table
+ * (its contribution's `title` / `titleZh`) unless the page sets a title of its own
+ * (lib/use-document-title.ts).
+ */
+function TitledPage({ page }: { page: WebAppPage }) {
+  // The dictionary on screen says the language (LocaleScope swaps it and remounts the tree).
+  useRouteTitle(page.title === undefined ? null : pageTitle(page, S === zh ? "zh" : "en"));
+  return <page.Component />;
 }
 
 /** Bare routes keep their original no-shell provider boundary and read removal live. */

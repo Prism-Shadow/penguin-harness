@@ -331,7 +331,7 @@ function SidebarTrigger({
   ...props
 }: React.ComponentProps<typeof Button>) {
   const t = useKitStrings()
-  const { toggleSidebar } = useSidebar()
+  const { toggleSidebar, isMobile, open, openMobile } = useSidebar()
 
   return (
     <Button
@@ -339,6 +339,9 @@ function SidebarTrigger({
       data-slot="sidebar-trigger"
       variant="ghost"
       size="icon-sm"
+      // On a phone it opens the sidebar as a sheet, a dialog; elsewhere it folds the column.
+      aria-expanded={isMobile ? openMobile : open}
+      aria-haspopup={isMobile ? "dialog" : undefined}
       className={cn("pk-sidebar-trigger", className)}
       onClick={(event) => {
         onClick?.(event)
