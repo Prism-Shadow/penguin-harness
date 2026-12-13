@@ -162,6 +162,10 @@ export const en: Strings = {
       passwordSavedPlaceholder: "Saved; leave empty to keep it",
       passwordDropped: "Saving deletes the saved password.",
       passwordOneLine: "A password is one line of at most 1024 characters.",
+      /** Under an empty required field, after Add or Save: what to put there. */
+      nameRequired: "Enter a name for this machine, such as build-box.",
+      hostNameRequired: "Enter the address to connect to, such as build.local or 10.0.0.5.",
+      passwordRequired: "Enter this user's password on that machine.",
       passwordUnsupported: (ssh: string) =>
         `This server's ssh cannot use a saved password: it needs OpenSSH 8.4 or later, and this one is ${ssh === "" ? "of an unknown version" : ssh}.`,
       oneWord: "Must be one word: no space, no #.",
@@ -183,6 +187,8 @@ export const en: Strings = {
       noMatch: (query: string) => `No host matches “${query}”.`,
       elsewhere: (version: string) => `Another Project installed v${version}`,
       installNow: "Install and connect right after adding",
+      /** Add pressed with no host ticked on the ssh config tab. */
+      pickNone: "Tick at least one host to add.",
       submit: "Add",
       submitCount: (count: number) => `Add ${count}`,
       added: (count: number) => (count === 1 ? "Added 1 machine." : `Added ${count} machines.`),

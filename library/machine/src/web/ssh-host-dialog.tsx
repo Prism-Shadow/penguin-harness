@@ -2,12 +2,14 @@
  * The ssh host form: the name a machine goes by and what ssh needs to reach it — the fields the
  * add dialog's manual tab writes a new host with, and the dialog that configures a host this app
  * wrote. Validated here the way the server validates it — one word per value, a port in range —
- * so a bad value is said under its field as it is typed rather than in a toast after a round
- * trip. Only an invalid value is said in the danger ink; what a field wants is its muted hint, and
- * an empty required field is marked by its asterisk alone.
+ * so a bad value is said under its field rather than in a toast after a round trip. The kit's
+ * Forms pattern: what a field wants is its muted hint, the optional fields say so, and nothing is
+ * checked until the verb is pressed; then each wrong field says what to type, under it, and is
+ * rechecked as it changes.
  *
- * The verb (Add, Save) is live once a field changed and nothing in the form is wrong; Enter does
- * not press it, the form having more than one field. Closing a dialog with edits asks first, and
+ * Add is always pressable; Save waits for a change (an unchanged host has nothing to write) but
+ * never for the form to be right. Enter does not press either, the form having more than one
+ * field. Closing a dialog with edits asks first, and
  * nothing closes it while its write is in flight.
  *
  * How the machine signs in is a choice of its own: a key (the default, the private key file
@@ -124,9 +126,9 @@ const MAX_PASSWORD = 1024;
 export function validateHostForm(form: HostForm, passwordSaved = false): HostErrors {
   const m = S.machines.host;
   const errors: HostErrors = {};
-  if (form.alias.trim() === "") errors.alias = S.common.requiredField;
+  if (form.alias.trim() === "") errors.alias = m.nameRequired;
   else if (!isToken(form.alias.trim()) || /[*?!]/.test(form.alias)) errors.alias = m.oneWord;
-  if (form.hostName.trim() === "") errors.hostName = S.common.requiredField;
+  if (form.hostName.trim() === "") errors.hostName = m.hostNameRequired;
   else if (!isToken(form.hostName.trim())) errors.hostName = m.oneWord;
   if (form.user.trim() !== "" && !isToken(form.user.trim())) errors.user = m.oneWord;
   if (form.port.trim() !== "") {
@@ -138,7 +140,7 @@ export function validateHostForm(form: HostForm, passwordSaved = false): HostErr
       errors.identityFile = m.oneWord;
     }
   } else if (form.password === "") {
-    if (!passwordSaved) errors.password = S.common.requiredField;
+    if (!passwordSaved) errors.password = m.passwordRequired;
   } else if (/[\0\r\n]/.test(form.password) || form.password.length > MAX_PASSWORD) {
     errors.password = m.passwordOneLine;
   }
@@ -150,15 +152,20 @@ export const hasErrors = (errors: HostErrors) =>
   Object.values(errors).some((error) => error !== undefined);
 
 /**
- * What the fields say as the form is typed: each malformed value under its field. An empty
- * required field is left to its asterisk, so a blank form does not open in the danger ink.
+ * What the fields say: nothing until the verb was pressed (`submitted`), so a blank form does not
+ * open in the danger ink; after that, every error found, each under its field.
  */
-export function shownErrors(found: HostErrors): HostErrors {
-  const shown: HostErrors = {};
-  for (const [field, error] of Object.entries(found) as Array<[HostField, ReactNode]>) {
-    if (error !== undefined && error !== S.common.requiredField) shown[field] = error;
-  }
-  return shown;
+export function shownErrors(found: HostErrors, submitted: boolean): HostErrors {
+  return submitted ? { ...found } : {};
+}
+
+/** Puts the caret in the dialog's first field marked wrong, once this render has marked it. */
+export function focusFirstInvalid() {
+  requestAnimationFrame(() =>
+    document
+      .querySelector<HTMLElement>('[data-slot="dialog-content"] [aria-invalid="true"]')
+      ?.focus(),
+  );
 }
 
 /**
@@ -201,7 +208,8 @@ export function hostErrorText(err: unknown): string {
  * not take it (a host being configured keeps its name); `locked` takes none of the block's fields
  * (a block written by hand), while the sign-in stays open. `passwordSaved`: a password is stored
  * for the host. `data-field` names each field for whatever reads the markup. Required fields are
- * `required` to assistive technology and marked nowhere else, as the kit's forms pattern has it.
+ * `required` to assistive technology and unmarked; the optional ones say so, as the kit's Forms
+ * pattern has it.
  */
 export function HostFields({
   form,
@@ -234,6 +242,8 @@ export function HostFields({
     spellCheck: false,
     className: "font-mono",
   });
+  /** A field left empty when ssh has a default for it: the label says (optional). */
+  const optional: ReadonlySet<HostField> = new Set(["user", "port", "identityFile"]);
   /** A field: its label, the control, its hint in the muted ink, and what is wrong with it. */
   const field = (
     name: HostField,
@@ -243,7 +253,9 @@ export function HostFields({
     className?: string,
   ) => (
     <Field data-invalid={errors[name] !== undefined || undefined} className={className}>
-      <FieldLabel htmlFor={`ssh-host-${name}`}>{label}</FieldLabel>
+      <FieldLabel htmlFor={`ssh-host-${name}`} optional={optional.has(name)}>
+        {label}
+      </FieldLabel>
       {control}
       {hint !== undefined && <FieldDescription>{hint}</FieldDescription>}
       {errors[name] !== undefined && <FieldError>{errors[name]}</FieldError>}
@@ -360,9 +372,10 @@ export function SshHostDialog({
   const [busy, setBusy] = useState(false);
   const requestClose = useGuardedClose(onClose, draft.scope, { locked: busy });
   const found = validateHostForm(form, saved);
+  const [submitted, setSubmitted] = useState(false);
   // A block written by hand takes no edit of its own lines, but how it signs in may change.
-  const canSave = draft.dirty && !hasErrors(found) && !busy;
-  const errors = shownErrors(found);
+  const canSave = draft.dirty && !busy;
+  const errors = shownErrors(found, submitted);
   if (refused !== undefined) errors[refused.field] = refused.text;
 
   const change = (field: HostField, value: string) => {
@@ -376,6 +389,11 @@ export function SshHostDialog({
 
   const submit = async () => {
     if (!canSave) return;
+    setSubmitted(true);
+    if (hasErrors(found)) {
+      focusFirstInvalid();
+      return;
+    }
     setBusy(true);
     try {
       // A block written by hand goes back as it stands, so the server rewrites none of it.
