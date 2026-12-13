@@ -551,12 +551,16 @@ export function HarnessNote({
   const parts = (
     <>
       {icon !== undefined && <MarkerIcon>{icon}</MarkerIcon>}
-      <MarkerContent className={cn("flex min-w-0 flex-1 items-center gap-x-1.5", !truncate && "flex-wrap")}>
+      {/* A truncated subject starts at 6rem and grows into the line; where the facts after it
+          would squeeze it below that (a phone), they wrap to a line of their own. */}
+      <MarkerContent className="flex min-w-0 flex-1 flex-wrap items-center gap-x-1.5">
         <span className="shrink-0">{label}</span>
         {subject !== undefined &&
           (truncate ? (
             <Tooltip>
-              <TooltipTrigger render={<span className="min-w-0 truncate text-foreground" />}>
+              <TooltipTrigger
+                render={<span className="min-w-24 grow basis-24 truncate text-foreground" />}
+              >
                 {subject}
               </TooltipTrigger>
               <TooltipContent className="max-w-md wrap-anywhere">{subject}</TooltipContent>
