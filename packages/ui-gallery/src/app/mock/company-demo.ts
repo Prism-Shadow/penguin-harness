@@ -67,7 +67,7 @@ export function buildCompany(lang: Lang, now: number, userName: string): DemoCom
   const names = {
     [CEO]: L("文档专家", "Docs Expert"),
     [NOTES]: L("发布说明", "Release Notes"),
-    [QA]: L("通用助手", "General"),
+    [QA]: L("通用 Agent", "General Agent"),
   } as Record<string, string>;
 
   const employees: OrgEmployeeItem[] = [

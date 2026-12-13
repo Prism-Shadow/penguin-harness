@@ -75,21 +75,21 @@ export const zh = {
     chatModel: "默认对话模型",
     chatHint: "新建对话时使用",
     /** A row nothing can serve, and where it sends the reader. */
-    empty: "连接一个提供这类模型的供应商",
+    empty: "连接一个提供这类模型的 Provider",
     emptyAction: "前往模型库",
     done: "完成",
     /** Text generation with nothing bound: it runs on the default chat model. */
     followsDefault: (model: string) => `跟随默认对话模型（${model}）`,
     followDefault: "跟随默认对话模型",
     /** The first-run guide, before any chat model has a key. */
-    guideTitle: "先连接一个模型供应商",
+    guideTitle: "先连接一个模型 Provider",
     guideBody:
-      "这个 Project 还没有可用的模型：没有任何对话模型配置了 API key。连接一个供应商，或在模型库填写 key，之后再选择默认模型。",
-    tokendance: "一个钱包使用多家模型，无需逐个填写 key",
+      "这个 Project 还没有可用的模型：没有任何对话模型配置了 API 密钥。连接一个 Provider，或在模型库填写密钥，之后再选择默认模型。",
+    tokendance: "一个钱包使用多家模型，无需逐个填写密钥",
     penguinGo: "PenguinHarness 自带的模型服务",
     connect: "连接",
-    keyText: "已有某家供应商的 API key？",
-    keyAction: "填写 API key",
+    keyText: "已有某家 Provider 的 API 密钥？",
+    keyAction: "填写 API 密钥",
     later: "稍后",
     /** The composer's notice while a new chat has no model to run on, for the owner and a member. */
     composerNone: "还没有默认模型",
@@ -1207,10 +1207,10 @@ export const zh = {
   modelPicker: {
     clearAssignment: "取消指定",
     /** The item after the models while those without a key are listed: turns the listing back off. */
-    hideModelsWithoutKey: "隐藏未配置 key 的模型",
+    hideModelsWithoutKey: "隐藏未配置密钥的模型",
     /** The picker's empty state when no model in the list has an API key configured. */
     noKeyTitle: "尚未配置可用的模型",
-    noKeyHint: "请前往模型库连接模型提供商或配置 API Key",
+    noKeyHint: "请前往模型库连接模型 Provider 或配置 API 密钥",
     goToModels: "前往模型库",
   },
   workbenches: {
@@ -2058,11 +2058,11 @@ export const zh = {
     fullPrompt: "完整提示词",
     /** Who does the work, and where: the panel's lead line. */
     byAgent: (name: string): string => `将由「${name}」在新对话中完成`,
-    chooseAgent: "执行的智能体",
+    chooseAgent: "执行的 Agent",
     placeholder: "描述你想要什么，越具体越好",
     /** Accessible name of the prompt box (it has no visible label). */
     promptLabel: "提示词",
-    noAgent: "当前 Project 还没有智能体",
+    noAgent: "当前 Project 还没有 Agent",
   },
 
   agent: {
@@ -2077,7 +2077,7 @@ export const zh = {
     /** Appended to an action's own toast (skill install / uninstall) — same timing statement. */
     takesEffectSuffix: "；新对话立即生效，进行中的对话在下一次压缩后生效",
     listTitle: "Agents",
-    searchPlaceholder: "搜索 Agent：id / 名称 / 描述",
+    searchPlaceholder: "搜索 Agent",
     searchEmpty: "没有匹配的 Agent",
     /** The list's grouping select: its accessible name, and its options, each a phrase that says what it does. */
     groupByLabel: "Agent 分组方式",
@@ -2085,25 +2085,25 @@ export const zh = {
     /** The section titles of the grouping by author, in the order the list shows them. */
     authorGroups: {
       user: "用户创建",
-      agent: "智能体创建",
+      agent: "Agent 创建",
       company: "公司模式创建",
     } satisfies Record<AgentAuthor, string>,
     /** A group header's count. */
     agentCount: (n: number): string => `${n} 个 Agent`,
     /** The Overview tab's author select: its label, its options and what the "?" beside it says. */
     authorLabel: "作者",
-    authors: { user: "用户", agent: "智能体", company: "公司模式" } satisfies Record<
+    authors: { user: "用户", agent: "Agent", company: "公司模式" } satisfies Record<
       AgentAuthor,
       string
     >,
     authorInfo:
-      "这个 Agent 是怎么来的：用户手动创建、智能体在对话中创建，或在公司模式中创建。智能体列表可以按它分组。",
+      "这个 Agent 由谁创建：用户手动、另一个 Agent 在对话中，或公司模式。Agents 列表可按它分组。",
     create: "创建 Agent",
     createTitle: "创建 Agent",
     id: "Agent id",
-    idHint: "2~64 位：小写字母开头，仅小写字母、数字与下划线；创建后不可修改",
-    /** The id field's generation clause: the create dialog's name field is labelled Name, not display name. */
-    idGenerateHint: "；也可以从名称生成",
+    idHint: "2~64 位，小写字母开头，仅小写字母、数字和下划线；创建后不可改",
+    /** The id field's generation clause: none, since the Generate button beside the box says it. */
+    idGenerateHint: "",
     nameHint: "留空则使用 Agent id 作为名称",
     description: "描述",
     /** Create dialog's skill picker: the library skills installed into the new Agent. */
@@ -2111,13 +2111,13 @@ export const zh = {
     createPluginsPlaceholder: "未选择插件",
     createPluginsPicked: (n: number): string => `已选 ${n} 个插件`,
     createPluginsHint:
-      "创建时安装到该 Agent（技能、钩子包、MCP 服务器与工作台），之后可在其设置的「插件」里增删",
+      "随 Agent 一起安装；之后可在它的「插件」页增删",
     createPluginsEmpty: "插件库暂无可安装的插件",
     /** Where the new Agent is created (shown once a machine is connected), and its "?". */
     createLocation: "位置",
     createLocationHere: "本机",
     createLocationInfo:
-      "新 Agent 建在哪台服务端上。建在机器上的 Agent 归那台机器所有：插件取那台机器的插件库，之后的设置、对话与删除也都在那台机器上进行。",
+      "建在机器上的 Agent 归那台机器所有：插件、设置和对话都在那台机器上。",
     /** The confirmation a picked plugin's stdio MCP server asks for before the Agent is created: the question; the commands follow it. */
     createStdioQuestion: (agent: string): string => `创建 ${agent}？`,
     /** The directory-skills picker's trigger (the field's own label is createDirSkills). */
@@ -2125,7 +2125,7 @@ export const zh = {
     createSkillsPicked: (n: number): string => `已选 ${n} 个技能`,
     createDirSkills: "从项目目录导入技能",
     createDirSkillsPick: "未选择目录",
-    createDirSkillsHint: "选择一个项目目录，读取其 .agents/skills 与 .claude/skills 下的技能",
+    createDirSkillsHint: "读取它的 .agents/skills 与 .claude/skills 下的技能",
     createDirSkillsEmpty: "该目录下没有可安装的技能",
     createDirSkillsFound: (n: number): string => `该目录下找到 ${n} 个技能`,
     createDirSkillsClear: "不从目录导入",
@@ -2140,56 +2140,56 @@ export const zh = {
      */
     aiCreateTitle: "用 AI 创建 Agent",
     aiCreateIntro:
-      "描述这个智能体要做什么、面向谁、产出什么；执行的智能体会用 agent-initialization 技能在当前 Project 里创建它。",
-    aiCreatePlaceholder: "例如：创建一个帮我把会议录音整理成待办清单的智能体…",
+      "描述这个 Agent 要做什么、面向谁、产出什么。",
+    aiCreatePlaceholder: "例如：创建一个把会议录音整理成待办清单的 Agent…",
     aiExamples: [
       {
         key: "jotting",
-        label: "随记智能体",
+        label: "随记 Agent",
         description: "零碎想法整理成一套 Markdown 文件体系",
         prompt:
-          "创建一个随记智能体：我会不断向它发送零碎的想法和只言片语，它要在工作区里把这些内容整理成一套 Markdown 文件体系（按主题建文件、维护一个索引文件、合并重复内容、保留时间线），每次收到内容后回复归档到了哪个文件。",
+          "创建一个随记 Agent：我会不断向它发送零碎的想法和只言片语，它要在工作区里把这些内容整理成一套 Markdown 文件体系（按主题建文件、维护一个索引文件、合并重复内容、保留时间线），每次收到内容后回复归档到了哪个文件。",
       },
       {
         key: "finance",
         label: "金融 Copilot",
         description: "财报、行情与新闻的基本面与估值分析",
         prompt:
-          "创建一个金融 Copilot 智能体：能读取我提供的财报、行情数据与新闻链接，做基本面与估值分析，用表格与要点输出结论，标注不确定性与数据来源，不给出直接的买卖建议。",
+          "创建一个金融 Copilot Agent：能读取我提供的财报、行情数据与新闻链接，做基本面与估值分析，用表格与要点输出结论，标注不确定性与数据来源，不给出直接的买卖建议。",
       },
       {
         key: "rag",
-        label: "文档 RAG 智能体",
+        label: "文档 RAG Agent",
         description: "先给 docs/ 建索引，回答时引用出处",
         prompt:
-          "创建一个文档问答智能体：我会把资料放进工作区的 docs/ 目录，它要先建立索引（按文件与章节写摘要），回答问题时引用具体文件与段落，没有依据时明确说不知道。",
+          "创建一个文档问答 Agent：我会把资料放进工作区的 docs/ 目录，它要先建立索引（按文件与章节写摘要），回答问题时引用具体文件与段落，没有依据时明确说不知道。",
       },
       {
         key: "research",
-        label: "深度研究报告智能体",
+        label: "深度研究报告 Agent",
         description: "提纲、多轮检索与交叉验证，产出带引用的报告",
         prompt:
-          "创建一个深度研究报告智能体：给定一个课题，它要先制定研究提纲，多轮检索与阅读资料并交叉验证事实，最后在工作区生成一份带目录、引用与附录的 Markdown 报告。",
+          "创建一个深度研究报告 Agent：给定一个课题，它要先制定研究提纲，多轮检索与阅读资料并交叉验证事实，最后在工作区生成一份带目录、引用与附录的 Markdown 报告。",
       },
       {
         key: "report-writer",
-        label: "报告写作智能体",
+        label: "报告写作 Agent",
         description: "零散材料整理成结构化报告；id 为 report-writer",
         prompt:
-          "创建一个报告写作智能体，agent id 用 report-writer：擅长把零散材料整理成结构化的商业或技术报告（摘要、背景、分析、结论与建议），产出 Markdown 文件，并附一份写作检查清单。",
+          "创建一个报告写作 Agent，agent id 用 report-writer：擅长把零散材料整理成结构化的商业或技术报告（摘要、背景、分析、结论与建议），产出 Markdown 文件，并附一份写作检查清单。",
       },
     ],
     aiCreateTail: [
-      "请使用 agent-initialization 技能，在当前 Project 中按上面的描述新建一个智能体：",
+      "请使用 agent-initialization 技能，在当前 Project 中按上面的描述新建一个 Agent：",
       "- 上面给了 agent id 就用它，否则取一个简短的语义 id（小写字母开头，可含数字、下划线或连字符）；目标目录已存在时停下来告诉我，不要覆盖。",
-      "- 以 default_agent 的 system_config.yaml 为底，设置它的 name、description 与 version，并把 author 设为 agent（由智能体创建），把角色与行为规则写进它的 agent_state/AGENTS.md。",
+      "- 以 default_agent 的 system_config.yaml 为底，设置它的 name、description 与 version，并把 author 设为 agent（由 Agent 创建），把角色与行为规则写进它的 agent_state/AGENTS.md。",
       "- 只从插件库（default_agent 已安装的技能目录）复制它真正需要的技能，不要多装。",
-      "- 不要改动其他智能体；完成后按技能要求做校验。",
-      "最后告诉我：新智能体的 id、安装了哪些技能，以及怎样开始和它对话（Agents 页该智能体卡片上的「新建对话」）。",
+      "- 不要改动其他 Agent；完成后按技能要求做校验。",
+      "最后告诉我：新 Agent 的 id、安装了哪些技能，以及怎样开始和它对话（Agents 页该 Agent 一行上的「新建对话」）。",
     ].join("\n"),
     /** The list's call to action while the Project has no agent beyond the built-in default. */
-    firstAgentTitle: "还没有自己的智能体",
-    firstAgentDesc: "描述你想要的智能体，让 AI 帮你创建；也可以手动配置。",
+    firstAgentTitle: "还没有自己的 Agent",
+    firstAgentDesc: "描述你想要的 Agent，让 AI 帮你创建；也可以手动配置。",
     sessionCount: (n: number): string => `${n} 个 Session`,
     toolCount: (n: number): string => `${n} 个工具`,
     vaultKeyCount: (n: number): string => `${n} 个密钥`,
@@ -2199,6 +2199,9 @@ export const zh = {
     activity: (days: number): string => `近 ${days} 天 Session 活跃度`,
     settings: "Agent 设置",
     backToList: "返回 Agents",
+    /** The settings page of an Agent it could not read: the title over the failure. */
+    notFoundTitle: "找不到这个 Agent",
+    openFailedTitle: "无法打开这个 Agent",
     tabOverview: "概览",
     tabPrompt: "系统提示词",
     tabMemory: "记忆",
@@ -2391,7 +2394,7 @@ export const zh = {
     /** Its settings page's Plugins tab: the system apps it owns, listed read-only. */
     systemAppsDesc: "系统 Agent 拥有的系统应用。它们随平台提供，从应用中心打开。",
     systemAppsEmpty: "还没有系统应用。",
-    systemInventoryHint: "系统智能体的已装内容可供查看。",
+    systemInventoryHint: "系统 Agent 的已装内容可供查看。",
     pluginCountUnknown: "该来源未提供插件数量",
     systemAppCount: (n: number) => `${n} 个系统应用`,
     /** The Agents page's notice to the owner: an Agent of theirs holds the id reserved for the system Agent. */
@@ -2608,7 +2611,7 @@ export const zh = {
       `本分组的模型固定使用 ${protocol} 协议，base URL 填你自己的服务地址`,
     /** The same note where the group also supplies the endpoint (a gateway, or a group whose settings name one): blank fields follow the group. */
     addProtocolHintInherit: (protocol: string): string =>
-      `本分组的模型使用 ${protocol} 协议；base URL、API key 与协议留空即继承分组`,
+      `本分组的模型使用 ${protocol} 协议；base URL、API 密钥与协议留空即继承分组`,
     autoRouteNone:
       "厂商分组按模型 ID 开头的厂商前缀（gpt-、claude-、gemini-、glm-、kimi-、deepseek-、minimax-）路由，该模型 ID 无法路由；若使用 OpenAI 兼容接口，可转为自定义模型。",
     useCustomGroup: "转为自定义模型",
@@ -2623,7 +2626,7 @@ export const zh = {
     addGroup: "新增分组",
     addGroupTitle: "新增分组",
     addGroupDesc:
-      "自建分组与 Custom 同语义。「导入模型」按端点检测或手选协议后获取其模型列表，只导入你勾选的模型，所填的 base URL、API key 与协议作为分组设置只写一次，导入的模型都跟随分组；「仅新增分组」建组后逐个添加。分组由模型条目承载，保存首个模型后即出现。",
+      "自建分组与 Custom 同语义。「导入模型」按端点检测或手选协议后获取其模型列表，只导入你勾选的模型，所填的 base URL、API 密钥与协议作为分组设置只写一次，导入的模型都跟随分组；「仅新增分组」建组后逐个添加。分组由模型条目承载，保存首个模型后即出现。",
     groupModeCreate: "仅新增分组",
     groupModeImport: "导入模型",
     groupModeLabel: "添加方式",
@@ -2641,7 +2644,7 @@ export const zh = {
     /** The filter box over a long pick list: its placeholder and its accessible name. */
     groupImportFilter: "按模型 id 筛选",
     groupImportNeedUrl: "请先填写有效的 base URL（http/https）",
-    groupImportKeyHint: "该端点的 API key（URL 不是厂商官方地址时必填）",
+    groupImportKeyHint: "该端点的 API 密钥（URL 不是厂商官方地址时必填）",
     groupImportListing: "正在获取模型列表…",
     groupImportSaving: (n: number): string => `正在导入 ${n} 个模型…`,
     groupImportUnsupported: "该协议不支持列出模型，请手动添加",
@@ -2657,15 +2660,15 @@ export const zh = {
     deleteGroup: "删除分组",
     deleteGroupTitle: "删除分组",
     deleteGroupConfirm: (label: string, n: number): string =>
-      `确定删除分组「${label}」？组内 ${n} 个模型及其 API key 配置将一并移除。`,
+      `确定删除分组「${label}」？组内 ${n} 个模型及其 API 密钥配置将一并移除。`,
     groupDeleted: (n: number): string => `已删除分组（${n} 个模型）`,
-    searchPlaceholder: "搜索模型：id / 名称 / 厂商",
+    searchPlaceholder: "搜索模型：id / 名称 / Provider",
     noSearchResults: "没有匹配的模型",
     /** The header action that adds the catalog's presets the Project lacks — and nothing else. */
     syncNewPresets: "同步新增模型",
     /** What it does, as its tooltip and as the body of the notice's confirmation. */
     syncNewPresetsHint:
-      "只补入内置目录里缺失的预置模型；已有的模型、你自己添加的模型、分组设置与 API key 一概不动",
+      "只补入内置目录里缺失的预置模型；已有的模型、你自己添加的模型、分组设置与 API 密钥一概不动",
     presetsAdded: (n: number): string => `已新增 ${n} 个预置模型`,
     presetsNone: "没有新的预置模型",
     /** The header action that resets the model configuration to a new Project's, keeping only API keys, behind a danger confirmation. */
@@ -2677,7 +2680,7 @@ export const zh = {
     restoreDefaultsTitle: "恢复默认模型设置",
     /** The confirmation's body: what is kept, what is reset and deleted, and that it is final. */
     restoreDefaultsBody:
-      "只保留 API key，其他模型设置全部恢复为内置默认，你添加的模型和分组都会被删除。此操作不可撤销。",
+      "只保留 API 密钥，其他模型设置全部恢复为内置默认，你添加的模型和分组都会被删除。此操作不可撤销。",
     restoredDefaults: "已恢复默认模型设置",
     /**
      * The header's "Create with AI" entry: the dialog's title and lead, the prompt box's
@@ -2690,7 +2693,7 @@ export const zh = {
      */
     aiAddTitle: "让 AI 添加模型分组",
     aiAddIntro:
-      "把模型列表页的链接或服务信息交给智能体，它会用 penguin config 命令把这些模型加为一个分组。能直接列出模型的 OpenAI 兼容端点，用「新增分组 → 导入模型」更快。",
+      "把模型列表页的链接或服务信息交给 Agent，它会用 penguin config 命令把这些模型加为一个分组。能直接列出模型的 OpenAI 兼容端点，用「新增分组 → 导入模型」更快。",
     aiAddPlaceholder: "粘贴模型列表页的 URL，或描述要接入的服务（网关地址、鉴权方式、模型 id）…",
     aiAddExamples: [
       {
@@ -2698,7 +2701,7 @@ export const zh = {
         label: "OpenRouter 热门模型",
         description: "读取模型列表页，加为一个自建分组",
         prompt:
-          "把 https://openrouter.ai/models 上的热门模型加为一个自建分组（先问我要 API key）。",
+          "把 https://openrouter.ai/models 上的热门模型加为一个自建分组（先问我要 API 密钥）。",
       },
       {
         key: "vllm",
@@ -2726,7 +2729,7 @@ export const zh = {
         "- 下面每条命令都要带 `--root <数据根目录>`：环境信息中的 App Data Dir 为 `<数据根目录>/projects/<project id>`，数据根目录即它往上两级的目录。命令的环境里没有这个值，不带 `--root` 会配置到另一个数据根目录，本 Project 什么也拿不到。",
         `- 每个模型执行一次 \`penguin config model add --provider <分组名> --model-id <上游模型 id> --project-id ${projectId} --root <数据根目录> [--base-url <端点>] [--client-type openai] [--api-key <key>] [--context-window <n>] [--price-cache-read <n> --price-cache-write <n> --price-output <n>]\`：\`--provider\` 必填，\`--model-id\` 用网关自己的模型 id；OpenAI 兼容端点加 \`--client-type openai --base-url <端点>\`。`,
         "- 来源是网页时先抓取页面：优先加我点名的模型，没有点名就选最常用的，最多 10 个左右。",
-        "- 需要 API key 而我没给时只问我一次；我不提供就把 key 留空，并告诉我到模型库页补填。",
+        "- 需要 API 密钥而我没给时只问我一次；我不提供就把密钥留空，并告诉我到模型库页补填。",
         "- 不要读取或改动 .project_config.toml，配置只经 penguin 命令。",
         `- 最后运行 \`penguin config model list --project-id ${projectId} --root <数据根目录>\` 把结果列给我。`,
       ].join("\n"),
@@ -2741,6 +2744,8 @@ export const zh = {
     speedTest: "测速",
     /** The same icon button while its group's run is going: stops after the probe in flight. */
     speedTestStop: "停止测速",
+    /** A group header's word while that group's speed test runs. */
+    speedTesting: "测速中…",
     speedTestTitle: "分组测速",
     speedTestConfirm: (n: number): string =>
       `将对该分组的 ${n} 个模型逐个发起一次真实请求,测量首 token 延迟(TTFT)与输出速率(TPS),会消耗少量 API 额度。是否继续?`,
@@ -2796,7 +2801,7 @@ export const zh = {
     detectedProtocolAndUrl: (protocol: string, url: string): string =>
       `已检测为 ${protocol}，base URL 已整理为 ${url}`,
     /** The ONE failure toast: 所有失败情形共用，只讲用户能动手改的两件事。 */
-    detectFailedBody: "无法检测接口协议，请检查 API Key 与 base URL。",
+    detectFailedBody: "无法检测接口协议，请检查 API 密钥与 base URL。",
     /** The vision probe learned nothing (auth, network, an unrelated 400): not a protocol problem, so it must not send the reader to the key or the URL. */
     detectVisionFailed: "无法判断该模型是否接受图片输入，视觉保持不变",
     /** 保存时检测无结果：按兼容协议继续保存。 */
@@ -2809,7 +2814,7 @@ export const zh = {
     /** Detect action beside the vision switch. */
     detectVision: "检测",
     detectingVision: "测试中…",
-    detectVisionHint: "发送一张极小的测试图片，判断该模型是否接受图片输入(会消耗 API Key 额度)",
+    detectVisionHint: "发送一张极小的测试图片，判断该模型是否接受图片输入(会消耗 API 密钥额度)",
     detectVisionNeedsId: "请先填写模型 id，再进行检测。",
     detectVisionOk: "该模型接受图片输入，已开启视觉",
     detectVisionNo: "该模型不接受图片输入，视觉保持关闭",
@@ -2883,15 +2888,15 @@ export const zh = {
     currency: "币种",
     currencyUsd: "美元 $",
     currencyCny: "人民币 ¥",
-    apiKey: "API key",
-    apiKeyKeepHint: "留空保留现有 key",
+    apiKey: "API 密钥",
+    apiKeyKeepHint: "留空保留现有密钥",
     apiKeyEnvHint: (envKey: string): string => `留空则使用环境变量 ${envKey}`,
     /** The API key placeholder where nothing covers a blank field: no stored key, no group key that reaches the model, no environment variable the server reports set. */
-    apiKeyEnterHint: "请填写 API key",
+    apiKeyEnterHint: "请填写 API 密钥",
     /** The API key placeholder where a blank key is called without one: an open MMSP server or a vLLM server, with no stored key, group key or set variable. */
-    apiKeyKeylessHint: "留空则不使用 API key",
-    keyConfigured: "已配置 key",
-    clearApiKey: "清除已存 API key",
+    apiKeyKeylessHint: "留空则不使用 API 密钥",
+    keyConfigured: "已配置密钥",
+    clearApiKey: "清除已存 API 密钥",
     baseUrl: "自定义 base URL",
     /** Hover title for the base URL field: explains the in-field suffix (the protocol path the client appends to the base URL); for custom groups that suffix is also the protocol picker. */
     baseUrlSuffixTitle: "客户端会在 base URL 后追加字段右侧的协议路径",
@@ -2901,7 +2906,7 @@ export const zh = {
     contextWindowDefaultHint: (n: number): string => `留空按 ${n} 计`,
     confirmDeleteTitle: "删除模型",
     confirmDelete: (name: string): string =>
-      `确定删除「${name}」？该模型的配置与 API key 将一并移除。`,
+      `确定删除「${name}」？该模型的配置与 API 密钥将一并移除。`,
     getApiKey: "前往密钥管理",
     getModelIds: "获取模型 id",
     /** The group settings' link to the vendor's model list (the catalog's modelsUrl). */
@@ -2959,7 +2964,7 @@ export const zh = {
     reconnect: "重新连接",
     disconnect: "断开连接",
     disconnectConfirm: (label: string): string =>
-      `断开 ${label}？将删除分组密钥；使用分组密钥的模型将无法调用，单独设置了 key 的模型不受影响。`,
+      `断开 ${label}？将删除分组密钥；使用分组密钥的模型将无法调用，单独设置了密钥的模型不受影响。`,
     disconnected: (label: string): string => `已断开 ${label}`,
     /**
      * The question after connecting TokenDance or Penguin Go, when the Project's default model is
@@ -2995,8 +3000,8 @@ export const zh = {
     balanceUnavailable: "账户当前不可用，余额可能不足",
     /** Why no balance could be read, by the server's code: the reason after balanceFailed's prefix. */
     balanceErrors: {
-      no_key: "没有可用的 API key",
-      upstream_failed: "服务商没有返回余额",
+      no_key: "没有可用的 API 密钥",
+      upstream_failed: "Provider 没有返回余额",
       unsupported: "该分组不支持查询余额",
     } as Record<string, string | undefined>,
     /** Appended when the vendor answered with an HTTP error. */
@@ -3006,9 +3011,9 @@ export const zh = {
     unpinBalance: "取消置顶",
     /** The banner above every group: TokenDance's own connect flow, pitched as the way to skip keys. */
     tokenDanceBanner: "连接 TokenDance 钱包，无需手动配置模型密钥",
-    oauthTitle: (label: string): string => `从「${label}」授权新建 API key`,
+    oauthTitle: (label: string): string => `从「${label}」授权新建 API 密钥`,
     oauthIntro: (label: string, n: number): string =>
-      `将在你的 ${label} 账户下新建一个 API key，设为该分组的分组密钥，${n} 个模型使用它；单独设置了密钥的模型不受影响。`,
+      `将在你的 ${label} 账户下新建一个 API 密钥，设为该分组的分组密钥，${n} 个模型使用它；单独设置了密钥的模型不受影响。`,
     oauthAuthorize: "打开授权页",
     oauthWaiting: "等待在新标签页中完成授权…",
     /**
@@ -3028,12 +3033,12 @@ export const zh = {
     oauthErrors: {
       invalid_request: "授权请求被拒绝，请重新开始。",
       code_rejected: "该授权已失效：可能已过期或被用过，请重新开始。",
-      upstream_failed: "供应商没有返回可用的 key，请重新开始。",
-      unreachable: "连不上供应商，请检查网络后重新开始。",
-      apply_failed: "key 已创建但未能保存。请重新授权，并到供应商控制台删掉那个没用上的 key。",
+      upstream_failed: "Provider 没有返回可用的密钥，请重新开始。",
+      unreachable: "连不上 Provider，请检查网络后重新开始。",
+      apply_failed: "密钥已创建但未能保存。请重新授权，并到 Provider 控制台删掉那个没用上的密钥。",
     },
     platformKeyIntro: (n: number): string =>
-      `授权后会自动获取一个 Penguin Go API key，设为该分组的分组密钥，${n} 个模型使用它；单独设置了密钥的模型不受影响。`,
+      `授权后会自动获取一个 Penguin Go API 密钥，设为该分组的分组密钥，${n} 个模型使用它；单独设置了密钥的模型不受影响。`,
     platformKeyAppliedBody: (n: number): string =>
       `已完成授权：已为「Penguin Go」配置分组密钥（${n} 个模型使用），可以直接使用了。`,
     platformKeyStarting: "正在创建授权请求…",
@@ -3041,11 +3046,11 @@ export const zh = {
     platformKeyErrors: {
       unreachable: "无法连接 Penguin Go，请检查网络后重新开始。",
       upstream_failed: "Penguin Go 未能完成授权，请重新开始。",
-      invalid_key: "Penguin Go 未返回可用的 API key，请重新开始。",
+      invalid_key: "Penguin Go 未返回可用的 API 密钥，请重新开始。",
       expired: "授权已过期，请重新开始。",
       locked: "授权已锁定，请重新开始。",
       already_delivered: "该授权结果已经交付，请重新开始。",
-      apply_failed: "API key 已取得，但未能写入模型组。可以直接重试，无需再次授权。",
+      apply_failed: "API 密钥已取得，但未能写入模型组。可以直接重试，无需再次授权。",
     },
     // ModelScope goes through an authorization bridge: the harness never talks to ModelScope
     // directly; the bridge exchanges its client secret for an api-inference token. The access
@@ -3069,9 +3074,9 @@ export const zh = {
     // wherever the env fallback hint appears.
     providerEnvNotes: {
       zhipu:
-        "缺省端点为 Z.AI 国际版（api.z.ai）；智谱开放平台（bigmodel.cn）的 key 需在环境中同时设置 ZAI_BASE_URL=https://open.bigmodel.cn/api/paas/v4，或在此填写 key 并填该 base URL",
+        "缺省端点为 Z.AI 国际版（api.z.ai）；智谱开放平台（bigmodel.cn）的密钥需在环境中同时设置 ZAI_BASE_URL=https://open.bigmodel.cn/api/paas/v4，或在此填写密钥并填该 base URL",
       moonshot:
-        "缺省端点为国内版（api.moonshot.cn）；platform.kimi.com（国际）的 key 需在环境中同时设置 MOONSHOT_BASE_URL=https://api.moonshot.ai/v1，或在此填写 key 并填该 base URL",
+        "缺省端点为国内版（api.moonshot.cn）；platform.kimi.com（国际）的密钥需在环境中同时设置 MOONSHOT_BASE_URL=https://api.moonshot.ai/v1，或在此填写密钥并填该 base URL",
     } as Record<string, string | undefined>,
     envBaseUrlNote: (defaultBaseUrl: string, envBaseUrlKey: string): string =>
       `请求发往 ${defaultBaseUrl}；环境里设置了 ${envBaseUrlKey} 时改发往该地址`,
@@ -3106,7 +3111,7 @@ export const zh = {
     remove: "删除模型",
     readOnlyHint: "member 只读；模型与 credential 修改仅 owner 可执行",
     empty: "尚未配置任何模型",
-    noKey: "未配置 key",
+    noKey: "未配置密钥",
     /**
      * Model dialog credential slot: sits where a stored key shows its created-at line. It
      * names no variable — the slot next to it already shows that variable's value masked,
@@ -3114,7 +3119,7 @@ export const zh = {
      */
     readFromEnv: "读取自环境变量",
     /** Model picker's footer toggle: lists the models hidden by the configured-key filter. */
-    showModelsWithoutKey: (n: number): string => `显示未配置 key 的模型（${n} 个）`,
+    showModelsWithoutKey: (n: number): string => `显示未配置密钥的模型（${n} 个）`,
     modelIdExists: "该模型 id 已存在",
     pricingAllOrNone: "三项价格需一并填写",
     pricingInvalid: "必须为数字",
@@ -3122,7 +3127,7 @@ export const zh = {
   },
 
   memory: {
-    desc: "跨 Session 的长期记忆（存于 agent_state/memory/）：agent 会在对话中自行记下值得保留的信息，你也可以直接让它记住某件事。用户记忆对本 Agent 的所有会话生效，工作区记忆按工作区隔离；记忆修改在对话中由 agent 完成。关闭开关只停止使用记忆，不删除任何文件。",
+    desc: "用户记忆对本 Agent 的所有会话生效，工作区记忆只对一个工作区生效。关闭记忆不会删除任何内容。",
     enable: "启用记忆",
     userScope: "用户记忆",
     templateMissing: "提示词模板中没有 {{MEMORY}} 占位符，记忆不会进入上下文。",
@@ -3233,7 +3238,7 @@ export const zh = {
   },
 
   vault: {
-    desc: "本 Agent 专属的环境变量（存于 agent_state/.vault.toml）：键值对注入其 shell 命令（exec_command）的子进程环境；键名会告知模型，值不进入模型上下文。子 Agent 使用各自的保险柜，不继承。保存后自下一个任务起生效（进行中的任务不受影响）。",
+    desc: "值只注入本 Agent 的 shell 命令；模型只看到键名，看不到值。修改从下一个任务起生效。",
     key: "键名",
     value: "值",
     valueMasked: "值（掩码）",
@@ -3263,15 +3268,15 @@ export const zh = {
      */
     aiAddTitle: "让 AI 添加密钥",
     aiAddIntro:
-      "写进提示词的密钥值会发给模型服务商、写入对话记录（Trace），还会出现在智能体执行的命令里。更稳妥的做法是让 AI 只创建键名并告诉你用途，值在保险柜里手动填写。",
-    aiAddPlaceholder: "让它检查这个智能体需要哪些 API key，或说明要建哪些键名…",
+      "写进提示词的密钥值会发给模型服务商、写入对话记录（Trace），还会出现在 Agent 执行的命令里。更稳妥的做法是让 AI 只创建键名并告诉你用途，值在保险柜里手动填写。",
+    aiAddPlaceholder: "让它检查这个 Agent 需要哪些 API 密钥，或说明要建哪些键名…",
     aiAddExamples: [
       {
         key: "audit",
-        label: "盘点这个智能体需要的 key",
+        label: "盘点这个 Agent 需要的密钥",
         description: "先建键名，值稍后手动填",
         prompt:
-          "检查这个智能体已安装的技能需要哪些 API key，先把键名建好，并逐个告诉我用途和申请地址——值我自己在保险柜里填。",
+          "检查这个 Agent 已安装的技能需要哪些 API 密钥，先把键名建好，并逐个告诉我用途和申请地址——值我自己在保险柜里填。",
       },
       {
         key: "rotate",
@@ -3285,13 +3290,13 @@ export const zh = {
         label: "接入一个内部服务",
         description: "地址直接写入，token 留给你填",
         prompt:
-          "这个智能体要访问我们内部的 Gitea（https://git.example.com）。把 GITEA_BASE_URL 设为该地址，GITEA_TOKEN 先用占位值创建，并告诉我去哪里签发 token。",
+          "这个 Agent 要访问我们内部的 Gitea（https://git.example.com）。把 GITEA_BASE_URL 设为该地址，GITEA_TOKEN 先用占位值创建，并告诉我去哪里签发 token。",
       },
     ],
     aiAddTail: (agentId: string, projectId: string): string =>
       [
-        `请使用 penguin-config 技能，把上面的密钥写进智能体 ${agentId} 的保险柜（Project ${projectId}）：`,
-        "- 下面每条命令都要带 `--root <数据根目录>`：环境信息中的 App Data Dir 为 `<数据根目录>/projects/<project id>`，数据根目录即它往上两级的目录。命令的环境里没有这个值，不带 `--root` 会写到另一个数据根目录，这个智能体的保险柜仍然是空的。",
+        `请使用 penguin-config 技能，把上面的密钥写进 Agent ${agentId} 的保险柜（Project ${projectId}）：`,
+        "- 下面每条命令都要带 `--root <数据根目录>`：环境信息中的 App Data Dir 为 `<数据根目录>/projects/<project id>`，数据根目录即它往上两级的目录。命令的环境里没有这个值，不带 `--root` 会写到另一个数据根目录，这个 Agent 的保险柜仍然是空的。",
         `- 每个密钥执行一次 \`penguin config vault set --key <键名> --value <值> --agent-id ${agentId} --project-id ${projectId} --root <数据根目录>\`；只需创建键名时，值先填占位符 TODO，并告诉我该键的用途与申请地址。`,
         "- 不要在回复里复述任何值，不要读取 .vault.toml。",
         `- 最后运行 \`penguin config vault list --agent-id ${agentId} --project-id ${projectId} --root <数据根目录>\` 列出键名。`,
@@ -3314,7 +3319,7 @@ export const zh = {
   },
 
   schedule: {
-    desc: "定时任务（agent_state/schedule/*.toml）：到点自动向目标 Session 发送 prompt；文件亦可手工编辑，Web 端修改后即时生效。",
+    desc: "每个任务到点把提示词发到它的目标会话。修改立即生效。",
     readOnlyHint: "member 只读；定时任务修改仅 owner 可执行",
     colStatus: "状态",
     colPeriod: "周期",
@@ -4040,13 +4045,13 @@ export const zh = {
     /** Each sub-page's fold: what it holds and what its actions do. */
     desc: {
       plugins:
-        "这个 Agent 装了哪些插件，以及插件库里还能给它装哪些。安装会把插件的技能、钩子包、MCP 服务器和工作台写进这个 Agent，卸载会一次删掉它们。",
+        "安装插件会加入它的技能、钩子、MCP Server 和工作台；卸载会一并移除。",
       skills:
-        "这个 Agent 的全部技能，插件装进来的和你自己创建或导入的都在这里。元数据进入系统提示词，正文由模型按需读取。卸载会删除整个技能目录。",
+        "包括插件带来的技能和你自己的技能。卸载会删除技能目录。",
       hooks:
-        "这个 Agent 的全部钩子包：harness 在循环的钩子点运行的脚本，例如每个 Task 结束后。卸载会删除整个钩子包目录。",
+        "Harness 在钩子点运行的脚本，例如每个任务结束后。卸载会删除整个钩子包。",
       workbenches:
-        "这个 Agent 的全部工作台。可以打开、重新加载、查看历史版本、导出或移除，也可以只关掉它而保留数据。「展示到应用中心」把工作台作为应用放到应用中心页面。",
+        "关闭工作台会保留它的数据。「展示到应用中心」把它作为应用放到应用中心。",
     },
     /** The fold's second paragraph for a member: what only the owner can do on that sub-page. */
     readOnly: {

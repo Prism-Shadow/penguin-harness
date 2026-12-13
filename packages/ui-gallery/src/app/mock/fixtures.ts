@@ -480,9 +480,9 @@ export function buildFixtures(lang: Lang, now: number, embedded = false): DemoFi
     // The Project's built-in Agent, with the Default RSI Toolkit it used for the round.
     {
       agentId: IDS.agents.general,
-      name: L("通用智能体", "General Agent"),
+      name: L("通用 Agent", "General Agent"),
       description: L(
-        "通用型智能体，用工具完成你交代的事。",
+        "通用型 Agent，用工具完成你交代的事。",
         "General-purpose agent that completes the user's requests with its tools.",
       ),
       createdAt: iso(ago(120)),
@@ -1002,7 +1002,7 @@ export function buildFixtures(lang: Lang, now: number, embedded = false): DemoFi
           {
             name: "continual-learning",
             description: "Write what a Session learned into the Agent's memory when it ends.",
-            descriptionZh: "会话结束时把学到的东西写进智能体记忆。",
+            descriptionZh: "会话结束时把学到的东西写进 Agent 的记忆。",
             version: "0.2.13",
             package: "@penguinharness/continual-learning",
             source: "builtin",
@@ -1904,7 +1904,7 @@ export function buildFixtures(lang: Lang, now: number, embedded = false): DemoFi
       test: [file("rag.test.ts", 2_206, 0)],
     },
     content: {
-      "README.md": `# Docs Expert\n\n${L("一个引用来源的文档问答智能体。", "A docs question-answering Agent that cites its sources.")}\n\n- \`pnpm install\`\n- \`pnpm test\`\n`,
+      "README.md": `# Docs Expert\n\n${L("一个引用来源的文档问答 Agent。", "A docs question-answering Agent that cites its sources.")}\n\n- \`pnpm install\`\n- \`pnpm test\`\n`,
       "package.json":
         '{\n  "name": "docs-expert",\n  "private": true,\n  "scripts": { "test": "vitest run" }\n}\n',
       "CHANGELOG.md":
@@ -1967,7 +1967,7 @@ export function buildFixtures(lang: Lang, now: number, embedded = false): DemoFi
         title: "Agent Sandbox",
         titleZh: "Agent 运行沙箱",
         description: "How agent commands are confined on this machine.",
-        descriptionZh: "这台机器上智能体命令的隔离方式。",
+        descriptionZh: "这台机器上 Agent 命令的隔离方式。",
         properties: {
           backend: {
             type: "enum",
