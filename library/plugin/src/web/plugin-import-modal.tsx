@@ -37,7 +37,7 @@ import {
 } from "@prismshadow/penguin-kit";
 import { UploadIcon } from "lucide-react";
 import {
-  FailureText,
+  ReportIssueAction,
   discardUnsaved,
   toastSuccess,
   useFormDraft,
@@ -138,6 +138,19 @@ export type PluginUploadResult =
   | { kind: "replace"; question: ReplaceQuestion }
   | { kind: "refused"; failure: Failure };
 
+/**
+ * A failure's words for the FieldError under its tab (the kit's Forms pattern puts an error
+ * under its field), with 「[报告问题]」 after them when the app has a report to offer.
+ */
+function failureWords(failure: Failure): ReactNode {
+  if (failure.report === null) return failure.text;
+  return (
+    <>
+      {failure.text} <ReportIssueAction report={failure.report} />
+    </>
+  );
+}
+
 /** Posts one zip to the import route and reads the answer (the 409's question from its message). */
 export async function uploadPluginArchive(
   projectId: string,
@@ -216,7 +229,7 @@ export function ImportPluginTabs({
     const result = await installFromTab(projectId, from, typed[from]);
     setInstalling(false);
     if (result?.kind === "installed") onLanded(result.outcome, typed[from].trim());
-    else if (result?.kind === "refused") setDirectError(<FailureText failure={result.failure} />);
+    else if (result?.kind === "refused") setDirectError(failureWords(result.failure));
   };
 
   const upload = async (dataBase64: string, overwrite: boolean, fallbackName: string) => {
@@ -231,7 +244,7 @@ export function ImportPluginTabs({
       setReplacing({ dataBase64, question: result.question });
     } else {
       setReplacing(null);
-      setUploadError(<FailureText failure={result.failure} />);
+      setUploadError(failureWords(result.failure));
     }
   };
 
