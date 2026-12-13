@@ -313,22 +313,28 @@ export function createTuiScreen(options: TuiScreenOptions = {}): PenguinTuiScree
       };
 
       let handle: OverlayHandle | null = null;
-      const overlay = new PickerOverlay<T>(pickerOptions, theme, copy, {
-        onSelect: (item) => {
-          if (activeOverlay?.handle === handle) activeOverlay = null;
-          handle?.hide();
-          syncFocus();
-          requestRender();
-          settle(item);
+      const overlay = new PickerOverlay<T>(
+        pickerOptions,
+        theme,
+        copy,
+        {
+          onSelect: (item) => {
+            if (activeOverlay?.handle === handle) activeOverlay = null;
+            handle?.hide();
+            syncFocus();
+            requestRender();
+            settle(item);
+          },
+          onCancel: () => {
+            if (activeOverlay?.handle === handle) activeOverlay = null;
+            handle?.hide();
+            syncFocus();
+            requestRender();
+            settle(null);
+          },
         },
-        onCancel: () => {
-          if (activeOverlay?.handle === handle) activeOverlay = null;
-          handle?.hide();
-          syncFocus();
-          requestRender();
-          settle(null);
-        },
-      });
+        () => terminal.rows,
+      );
 
       handle = tui.showOverlay(overlay, MODAL_OVERLAY_OPTIONS);
       activeOverlay = {
@@ -388,12 +394,18 @@ export function createTuiScreen(options: TuiScreenOptions = {}): PenguinTuiScree
     disarmExitConfirm();
 
     let handle: OverlayHandle | null = null;
-    const overlay = new HelpOverlay(theme, copy, customShortcuts, () => {
-      if (activeOverlay?.handle === handle) activeOverlay = null;
-      handle?.hide();
-      syncFocus();
-      requestRender();
-    });
+    const overlay = new HelpOverlay(
+      theme,
+      copy,
+      customShortcuts,
+      () => {
+        if (activeOverlay?.handle === handle) activeOverlay = null;
+        handle?.hide();
+        syncFocus();
+        requestRender();
+      },
+      () => terminal.rows,
+    );
     handle = tui.showOverlay(overlay, MODAL_OVERLAY_OPTIONS);
     activeOverlay = {
       kind: "help",

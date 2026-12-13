@@ -13,6 +13,22 @@ import { sanitizeSingleLine } from "./sanitize.js";
 import type { ScreenTheme } from "./theme.js";
 import type { HelpShortcut, PickerItem, PickerOptions } from "./types.js";
 
+const MODAL_MAX_HEIGHT_PERCENT = 80;
+const MODAL_VERTICAL_MARGIN = 2;
+const HELP_CHROME_LINES = 6;
+const PICKER_FOOTER_CHROME_LINES = 3;
+
+/**
+ * Resolve the vertical line budget available to a centered modal overlay.
+ * Mirrors `MODAL_OVERLAY_OPTIONS` (`maxHeight: "80%"`, `margin: 1`) in `screen/index.ts`.
+ */
+function resolveModalMaxHeight(terminalRows: number): number {
+  const rows = Math.max(1, Math.floor(terminalRows));
+  const availHeight = Math.max(1, rows - MODAL_VERTICAL_MARGIN);
+  const maxHeight = Math.floor((rows * MODAL_MAX_HEIGHT_PERCENT) / 100);
+  return Math.max(1, Math.min(maxHeight, availHeight));
+}
+
 function frameLine(content: string, innerWidth: number, theme: ScreenTheme): string {
   const clipped = truncateToWidth(content, innerWidth, "…");
   const pad = " ".repeat(Math.max(0, innerWidth - visibleWidth(clipped)));
@@ -52,6 +68,7 @@ export class PickerOverlay<T = string> implements Component, Focusable {
   private readonly maxVisible: number;
   private readonly onSelect: (item: PickerItem<T>) => void;
   private readonly onCancel: () => void;
+  private readonly getTerminalRows: () => number;
 
   constructor(
     options: PickerOptions<T>,
@@ -61,6 +78,7 @@ export class PickerOverlay<T = string> implements Component, Focusable {
       readonly onSelect: (item: PickerItem<T>) => void;
       readonly onCancel: () => void;
     },
+    getTerminalRows: () => number,
   ) {
     this.options = options;
     this.theme = theme;
@@ -69,6 +87,7 @@ export class PickerOverlay<T = string> implements Component, Focusable {
     this.maxVisible = Math.max(3, options.maxVisible ?? 10);
     this.onSelect = callbacks.onSelect;
     this.onCancel = callbacks.onCancel;
+    this.getTerminalRows = getTerminalRows;
     this.filteredItems = options.items;
     this.searchInput = this.searchable
       ? new Input({
@@ -117,12 +136,12 @@ export class PickerOverlay<T = string> implements Component, Focusable {
     }
 
     if (matchesKey(data, "pageUp")) {
-      this.moveSelection(-this.maxVisible);
+      this.moveSelection(-this.pageStep());
       return;
     }
 
     if (matchesKey(data, "pageDown")) {
-      this.moveSelection(this.maxVisible);
+      this.moveSelection(this.pageStep());
       return;
     }
 
@@ -184,7 +203,10 @@ export class PickerOverlay<T = string> implements Component, Focusable {
     } else if (this.filteredItems.length === 0) {
       lines.push(frameLine(this.theme.dim(this.copy.pickerNoMatch), innerWidth, this.theme));
     } else {
-      const { start, end } = this.visibleRange();
+      const { visibleCount, showDetail, showScroll } = this.resolveListBudget(
+        lines.length + PICKER_FOOTER_CHROME_LINES,
+      );
+      const { start, end } = this.visibleRange(visibleCount);
       for (let i = start; i < end; i += 1) {
         const item = this.filteredItems[i]!;
         const selected = i === this.selectedIndex;
@@ -207,7 +229,7 @@ export class PickerOverlay<T = string> implements Component, Focusable {
           : "";
         lines.push(frameLine(`${prefix}${label}${tagPart}${descPart}`, innerWidth, this.theme));
 
-        if (selected && item.detail) {
+        if (selected && item.detail && showDetail) {
           lines.push(
             frameLine(
               `    ${this.theme.dim(sanitizeSingleLine(item.detail))}`,
@@ -218,7 +240,7 @@ export class PickerOverlay<T = string> implements Component, Focusable {
         }
       }
 
-      if (this.filteredItems.length > this.maxVisible) {
+      if (showScroll) {
         const scrollText = `${this.selectedIndex + 1}/${this.filteredItems.length}`;
         lines.push(frameLine(this.theme.dim(scrollText), innerWidth, this.theme));
       }
@@ -256,12 +278,49 @@ export class PickerOverlay<T = string> implements Component, Focusable {
     this.selectedIndex = 0;
   }
 
-  private visibleRange(): { start: number; end: number } {
+  private pageStep(): number {
+    const headerLines = 3 + (this.options.subtitle ? 1 : 0) + (this.searchInput ? 2 : 0);
+    return this.resolveListBudget(headerLines + PICKER_FOOTER_CHROME_LINES).visibleCount;
+  }
+
+  private resolveListBudget(fixedChrome: number): {
+    readonly visibleCount: number;
+    readonly showDetail: boolean;
+    readonly showScroll: boolean;
+  } {
     const count = this.filteredItems.length;
-    if (count <= this.maxVisible) return { start: 0, end: count };
-    const half = Math.floor(this.maxVisible / 2);
-    const start = Math.max(0, Math.min(this.selectedIndex - half, count - this.maxVisible));
-    return { start, end: start + this.maxVisible };
+    const hasDetail = Boolean(this.filteredItems[this.selectedIndex]?.detail);
+    const bodyBudget = resolveModalMaxHeight(this.getTerminalRows()) - fixedChrome;
+    const showDetail = hasDetail && bodyBudget >= 2;
+    const detailLines = showDetail ? 1 : 0;
+
+    if (count <= this.maxVisible && count + detailLines <= bodyBudget) {
+      return {
+        visibleCount: this.maxVisible,
+        showDetail,
+        showScroll: false,
+      };
+    }
+
+    const showScroll = count > 1 && bodyBudget >= 2 + detailLines;
+    const scrollLines = showScroll ? 1 : 0;
+    const visibleCount = Math.max(
+      1,
+      Math.min(this.maxVisible, bodyBudget - detailLines - scrollLines),
+    );
+    return {
+      visibleCount,
+      showDetail,
+      showScroll: showScroll && count > visibleCount,
+    };
+  }
+
+  private visibleRange(visibleCount: number): { start: number; end: number } {
+    const count = this.filteredItems.length;
+    if (count <= visibleCount) return { start: 0, end: count };
+    const half = Math.floor(visibleCount / 2);
+    const start = Math.max(0, Math.min(this.selectedIndex - half, count - visibleCount));
+    return { start, end: start + visibleCount };
   }
 }
 
@@ -271,6 +330,7 @@ export class HelpOverlay implements Component {
   private readonly copy: ScreenCopy;
   private readonly extraShortcuts: readonly HelpShortcut[];
   private readonly onClose: () => void;
+  private readonly getTerminalRows: () => number;
   private scrollOffset = 0;
 
   constructor(
@@ -278,11 +338,13 @@ export class HelpOverlay implements Component {
     copy: ScreenCopy,
     extraShortcuts: readonly HelpShortcut[],
     onClose: () => void,
+    getTerminalRows: () => number,
   ) {
     this.theme = theme;
     this.copy = copy;
     this.extraShortcuts = extraShortcuts;
     this.onClose = onClose;
+    this.getTerminalRows = getTerminalRows;
   }
 
   invalidate(): void {
@@ -301,30 +363,59 @@ export class HelpOverlay implements Component {
       return;
     }
     if (matchesKey(data, "up") || data === "k") {
-      this.scrollOffset = Math.max(0, this.scrollOffset - 1);
+      const { maxOffset } = this.layoutMetrics();
+      this.scrollOffset = Math.max(0, Math.min(this.scrollOffset, maxOffset) - 1);
       return;
     }
     if (matchesKey(data, "down") || data === "j") {
-      this.scrollOffset += 1;
+      const { maxOffset } = this.layoutMetrics();
+      this.scrollOffset = Math.min(maxOffset, this.scrollOffset + 1);
     }
+  }
+
+  private layoutMetrics(): {
+    readonly sections: readonly {
+      readonly title: string;
+      readonly items: readonly HelpShortcut[];
+    }[];
+    readonly maxBodyLines: number;
+    readonly useSeparators: boolean;
+    readonly maxOffset: number;
+  } {
+    const sections =
+      this.extraShortcuts.length > 0
+        ? [
+            ...this.copy.helpSections,
+            { title: this.copy.helpExtraSection, items: this.extraShortcuts },
+          ]
+        : this.copy.helpSections;
+    const maxBodyLines = Math.max(
+      1,
+      resolveModalMaxHeight(this.getTerminalRows()) - HELP_CHROME_LINES,
+    );
+    const compactLines = sections.reduce((sum, section) => sum + 1 + section.items.length, 0);
+    const expandedLines = compactLines + Math.max(0, sections.length - 1);
+    // Drop blank section separators only when doing so avoids scrolling altogether.
+    const useSeparators = expandedLines <= maxBodyLines || compactLines > maxBodyLines;
+    const totalBodyLines = useSeparators ? expandedLines : compactLines;
+    return {
+      sections,
+      maxBodyLines,
+      useSeparators,
+      maxOffset: Math.max(0, totalBodyLines - maxBodyLines),
+    };
   }
 
   render(width: number): readonly string[] {
     const safeWidth = Math.max(20, width);
     const innerWidth = Math.max(1, safeWidth - 4);
     const body: string[] = [];
-
-    const sections = [
-      ...this.copy.helpSections,
-      ...(this.extraShortcuts.length > 0
-        ? [{ title: this.copy.helpExtraSection, items: this.extraShortcuts }]
-        : []),
-    ];
+    const { sections, maxBodyLines, useSeparators, maxOffset } = this.layoutMetrics();
 
     const keyColWidth = Math.min(18, Math.max(12, Math.floor(innerWidth * 0.28)));
     for (let s = 0; s < sections.length; s += 1) {
       const section = sections[s]!;
-      if (s > 0) body.push("");
+      if (s > 0 && useSeparators) body.push("");
       body.push(this.theme.bold(sanitizeSingleLine(section.title)));
       for (const item of section.items) {
         const keyText = sanitizeSingleLine(item.keys);
@@ -335,8 +426,6 @@ export class HelpOverlay implements Component {
       }
     }
 
-    const maxBodyLines = 22;
-    const maxOffset = Math.max(0, body.length - maxBodyLines);
     this.scrollOffset = Math.max(0, Math.min(this.scrollOffset, maxOffset));
     const visibleBody = body.slice(this.scrollOffset, this.scrollOffset + maxBodyLines);
 

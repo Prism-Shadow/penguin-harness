@@ -29,6 +29,12 @@
  * - Given declarative `update()`, `removeItem()`, `clearTranscript()`, queued overflow (> 4),
  *   activity spinner animation, and `NO_COLOR`/`FORCE_COLOR`/`TERM=dumb` env overrides, the screen
  *   reflects each transition cleanly without leaking timers or ANSI codes.
+ * - Given a fake 80x24 terminal (and resizing shorter while open), when Help opens, it budgets body
+ *   lines against the dynamic terminal height so its frame, close hint, and scroll indicator remain
+ *   visible, and pressing Down reaches the final shortcuts without overshooting.
+ * - Given a model picker with more items than fit on an 80x24 or shorter terminal (including item
+ *   details), when opened, scrolled with PageDown/PageUp/Down, or resized shorter, the picker keeps
+ *   its frame, hints, and selected item inside the viewport without clipping.
  */
 import { stripTerminalSequences, visibleWidth, type Terminal } from "@earendil-works/pi-tui";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -48,17 +54,20 @@ class FakeTerminal implements Terminal {
   kittyProtocolActive = false;
   writes: string[] = [];
   private onInput?: (data: string) => void;
+  private onResize?: () => void;
 
   constructor(columns = 90, rows = 28) {
     this.columns = columns;
     this.rows = rows;
   }
 
-  start(onInput: (data: string) => void): void {
+  start(onInput: (data: string) => void, onResize?: () => void): void {
     this.onInput = onInput;
+    this.onResize = onResize;
   }
   stop(): void {
     this.onInput = undefined;
+    this.onResize = undefined;
   }
   async drainInput(): Promise<void> {}
   write(data: string): void {
@@ -77,6 +86,26 @@ class FakeTerminal implements Terminal {
   send(data: string): void {
     this.onInput?.(data);
   }
+
+  resize(columns: number, rows: number): void {
+    this.columns = columns;
+    this.rows = rows;
+    this.onResize?.();
+  }
+
+  clearWrites(): void {
+    this.writes = [];
+  }
+
+  lastOutputPlain(): string {
+    return stripTerminalSequences(this.writes.join(""));
+  }
+}
+
+function captureOverlayFrame(term: FakeTerminal, screen: PenguinTuiScreen): string[] {
+  term.clearWrites();
+  screen.renderNow(true);
+  return term.lastOutputPlain().split("\r\n");
 }
 
 const activeScreens: PenguinTuiScreen[] = [];
@@ -530,5 +559,152 @@ describe("TUI screen rendering, caching, toggles, CJK, diffs, bilingual copy, an
     for (const line of screen.getRenderedLines(80)) {
       expect(visibleWidth(line)).toBeLessThanOrEqual(80);
     }
+  });
+
+  it("budgets Help overlay height on an 80x24 and shorter terminal so frame, hints, and final shortcuts stay accessible via Down", () => {
+    const term = new FakeTerminal(80, 24);
+    const screen = trackScreen(createTuiScreen({ terminal: term, color: false }));
+    screen.start();
+
+    screen.openHelp();
+    const initialFrame = captureOverlayFrame(term, screen);
+    const initialOverlay = initialFrame.filter((line) => /[┌│├└]/.test(line));
+    const initialPlain = initialFrame.join("\n");
+
+    expect(initialOverlay.length).toBeLessThanOrEqual(19);
+    expect(initialOverlay[0]).toContain("┌");
+    expect(initialOverlay[initialOverlay.length - 1]).toContain("└");
+    expect(initialPlain).toContain("Keyboard shortcuts");
+    expect(initialPlain).toContain("Esc or F1 to close");
+    expect(initialPlain).toContain("1-13/18");
+    expect(initialPlain).not.toContain("Leave session when input is empty");
+    for (const line of initialFrame) {
+      expect(visibleWidth(line)).toBeLessThanOrEqual(80);
+    }
+
+    // Pressing Down reaches the final shortcuts and clamps at the end without overshooting.
+    for (let i = 0; i < 8; i += 1) {
+      term.send("\x1b[B");
+    }
+    const bottomFrame = captureOverlayFrame(term, screen);
+    const bottomOverlay = bottomFrame.filter((line) => /[┌│├└]/.test(line));
+    const bottomPlain = bottomFrame.join("\n");
+
+    expect(bottomOverlay.length).toBeLessThanOrEqual(19);
+    expect(bottomOverlay[bottomOverlay.length - 1]).toContain("└");
+    expect(bottomPlain).toContain("Session control");
+    expect(bottomPlain).toContain("Esc");
+    expect(bottomPlain).toContain("Ctrl+C");
+    expect(bottomPlain).toContain("Ctrl+D");
+    expect(bottomPlain).toContain("Leave session when input is empty");
+    expect(bottomPlain).toContain("Esc or F1 to close");
+    expect(bottomPlain).toContain("6-18/18");
+
+    // Pressing Up once immediately steps back from the clamped bottom.
+    term.send("\x1b[A");
+    expect(captureOverlayFrame(term, screen).join("\n")).toContain("5-17/18");
+
+    // Resizing shorter dynamically re-budgets lines while keeping frame, hints, and Down access intact.
+    term.resize(80, 12);
+    const shortFrame = captureOverlayFrame(term, screen);
+    const shortOverlay = shortFrame.filter((line) => /[┌│├└]/.test(line));
+    expect(shortOverlay.length).toBeLessThanOrEqual(9);
+    expect(shortOverlay[0]).toContain("┌");
+    expect(shortOverlay[shortOverlay.length - 1]).toContain("└");
+    expect(shortFrame.join("\n")).toContain("Esc or F1 to close");
+
+    for (let i = 0; i < 20; i += 1) {
+      term.send("\x1b[B");
+    }
+    const shortBottomFrame = captureOverlayFrame(term, screen);
+    const shortBottomOverlay = shortBottomFrame.filter((line) => /[┌│├└]/.test(line));
+    const shortBottomPlain = shortBottomFrame.join("\n");
+    expect(shortBottomOverlay.length).toBeLessThanOrEqual(9);
+    expect(shortBottomOverlay[shortBottomOverlay.length - 1]).toContain("└");
+    expect(shortBottomPlain).toContain("Ctrl+D");
+    expect(shortBottomPlain).toContain("16-18/18");
+    expect(shortBottomPlain).toContain("Esc or F1 to close");
+
+    // Resizing taller clamps the scroll offset back cleanly so all shortcuts fit without scrolling.
+    term.resize(80, 32);
+    const tallPlain = captureOverlayFrame(term, screen).join("\n");
+    expect(tallPlain).toContain("Compose and send");
+    expect(tallPlain).toContain("Ctrl+D");
+    expect(tallPlain).toContain("Esc or F1 to close");
+    expect(tallPlain).not.toContain("/18");
+  });
+
+  it("budgets Picker overlay list rows on an 80x24 and shorter terminal without clipping frame, hints, or selection", async () => {
+    const term = new FakeTerminal(80, 24);
+    const screen = trackScreen(createTuiScreen({ terminal: term, color: false }));
+    screen.start();
+
+    const models = Array.from({ length: 15 }, (_, index) => ({
+      provider: "anthropic",
+      modelId: `model-${index + 1}`,
+      description: `Detail for model ${index + 1}`,
+    }));
+    const pickedPromise = screen.openModelPicker({ items: models });
+
+    const initialFrame = captureOverlayFrame(term, screen);
+    const initialOverlay = initialFrame.filter((line) => /[┌│├└]/.test(line));
+    const initialPlain = initialFrame.join("\n");
+    expect(initialOverlay.length).toBeLessThanOrEqual(19);
+    expect(initialOverlay[0]).toContain("┌");
+    expect(initialOverlay[initialOverlay.length - 1]).toContain("└");
+    expect(initialPlain).toContain("Switch model");
+    expect(initialPlain).toContain("model-1");
+    expect(initialPlain).toContain("Detail for model 1");
+    expect(initialPlain).toContain("1/15");
+    expect(initialPlain).toContain("Up/Down move");
+    for (const line of initialFrame) {
+      expect(visibleWidth(line)).toBeLessThanOrEqual(80);
+    }
+
+    // PageDown advances by the budgeted visible page size (8 rows on 80x24) rather than hardcoded 10.
+    term.send("\x1b[6~");
+    const page2Plain = captureOverlayFrame(term, screen).join("\n");
+    expect(page2Plain).toContain("model-9");
+    expect(page2Plain).toContain("9/15");
+    expect(page2Plain).toContain("Up/Down move");
+    expect(page2Plain).toContain("└");
+
+    // Another PageDown reaches the final model cleanly with frame and hints intact.
+    term.send("\x1b[6~");
+    const lastFrame = captureOverlayFrame(term, screen);
+    const lastOverlay = lastFrame.filter((line) => /[┌│├└]/.test(line));
+    const lastPlain = lastFrame.join("\n");
+    expect(lastOverlay.length).toBeLessThanOrEqual(19);
+    expect(lastOverlay[lastOverlay.length - 1]).toContain("└");
+    expect(lastPlain).toContain("model-15");
+    expect(lastPlain).toContain("Detail for model 15");
+    expect(lastPlain).toContain("15/15");
+    expect(lastPlain).toContain("Up/Down move");
+
+    // PageUp steps back by the visible page size.
+    term.send("\x1b[5~");
+    expect(captureOverlayFrame(term, screen).join("\n")).toContain("7/15");
+
+    // Short terminals progressively trim visible rows, scroll line, and detail before ever clipping frame/hints.
+    for (const [rows, maxOverlayRows] of [
+      [16, 12],
+      [14, 11],
+      [13, 10],
+    ] as const) {
+      term.resize(80, rows);
+      const resizedFrame = captureOverlayFrame(term, screen);
+      const resizedOverlay = resizedFrame.filter((line) => /[┌│├└]/.test(line));
+      const resizedPlain = resizedFrame.join("\n");
+      expect(resizedOverlay.length).toBeLessThanOrEqual(maxOverlayRows);
+      expect(resizedOverlay[0]).toContain("┌");
+      expect(resizedOverlay[resizedOverlay.length - 1]).toContain("└");
+      expect(resizedPlain).toContain("model-7");
+      expect(resizedPlain).toContain("Up/Down move");
+    }
+
+    // Down + Enter still selects the next model accurately on a tight viewport.
+    term.send("\x1b[B");
+    term.send("\r");
+    expect((await pickedPromise)?.modelId).toBe("model-8");
   });
 });
