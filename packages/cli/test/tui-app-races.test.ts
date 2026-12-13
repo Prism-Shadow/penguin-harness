@@ -49,6 +49,7 @@ import type { InteractiveLaunchOptions } from "../src/interactive/types.js";
 import { runTui, type TuiRuntimeOptions } from "../src/tui/app.js";
 import { FakeServer, type FakeSessionState } from "./fake-server.js";
 
+const t = getMessages("en");
 const SESSION_ID = "session-2026-12-14-03-30-00-abcd1234";
 
 class FakeTerminal implements Terminal {
@@ -194,7 +195,7 @@ describe("runTui: approval settlement without duplicate or detach POSTs", () => 
     const beforeApproval = tui.term.mark();
     server.emitServerEvent(session!.sessionId, { type: "approval_request", toolCall: call });
     await vi.waitFor(() =>
-      expect(tui.term.outputSince(beforeApproval)).toContain("Approval required"),
+      expect(tui.term.outputSince(beforeApproval)).toContain("Run this command?"),
     );
 
     tui.term.send("n");
@@ -238,20 +239,29 @@ describe("runTui: approval settlement without duplicate or detach POSTs", () => 
     // 1. Open approval decided externally by Web App: clears without posting.
     const mark1 = tui.term.mark();
     server.emitServerEvent(session!.sessionId, { type: "approval_request", toolCall: call1 });
-    await vi.waitFor(() => expect(tui.term.outputSince(mark1)).toContain("echo one"));
+    await vi.waitFor(() => {
+      const out = tui.term.outputSince(mark1);
+      expect(out).toContain("Run this command?");
+      expect(out).toContain("echo one");
+    });
+    const afterExternal1 = tui.term.mark();
     server.emit(session!.sessionId, approvalDecision("allow", "appr-1"));
     server.emit(
       session!.sessionId,
       toolCallOutput({ toolCallId: "appr-1", output: "one", status: "completed" }),
     );
-    await vi.waitFor(() => expect(tui.term.outputSince(mark1)).toContain("one"));
+    await vi.waitFor(() => expect(tui.term.writes.length).toBeGreaterThan(afterExternal1));
     expect(approvalPosts(server)).toEqual([]);
 
     // 2. Two queued approvals: decide call3 externally while call2 is open; approve call2 locally.
     const mark2 = tui.term.mark();
     server.emitServerEvent(session!.sessionId, { type: "approval_request", toolCall: call2 });
     server.emitServerEvent(session!.sessionId, { type: "approval_request", toolCall: call3 });
-    await vi.waitFor(() => expect(tui.term.outputSince(mark2)).toContain("echo two"));
+    await vi.waitFor(() => {
+      const out = tui.term.outputSince(mark2);
+      expect(out).toContain("Run this command?");
+      expect(out).toContain("echo two");
+    });
 
     server.emit(session!.sessionId, approvalDecision("allow", "appr-3"));
     tui.term.send("y");
@@ -291,19 +301,26 @@ describe("runTui: approval settlement without duplicate or detach POSTs", () => 
     const beforeApproval = tui.term.mark();
     server.emitServerEvent(session!.sessionId, { type: "approval_request", toolCall: call });
     await vi.waitFor(() =>
-      expect(tui.term.outputSince(beforeApproval)).toContain("Approval required"),
+      expect(tui.term.outputSince(beforeApproval)).toContain("Run this command?"),
     );
 
     // Server ends the run directly without emitting approval_decision.
+    const beforeIdle = tui.term.mark();
     session!.status = "idle";
     server.emitServerEvent(session!.sessionId, { type: "task_state", state: "idle" });
 
     // TUI must settle cleanly back to idle (no deadlock) and send zero POST /approvals.
-    await vi.waitFor(() => expect(tui.term.outputSince(beforeApproval)).toContain("Enter send"));
+    await vi.waitFor(() => expect(tui.term.writes.length).toBeGreaterThan(beforeIdle));
+    expect(approvalPosts(server)).toEqual([]);
+
+    // Editor regains focus and idle commands run cleanly without posting any approval decision.
+    tui.term.pasteAndSubmit("/compact");
+    await vi.waitFor(() => expect(tui.term.plainOutput()).toContain(t.compactNothing()));
     expect(approvalPosts(server)).toEqual([]);
 
     tui.term.pasteAndSubmit("/exit");
     await tui.done;
+    expect(approvalPosts(server)).toEqual([]);
   });
 
   it("detaches without posting deny when an /agent switch finishes while an approval is open", async () => {
@@ -351,7 +368,7 @@ describe("runTui: approval settlement without duplicate or detach POSTs", () => 
     const beforeApproval = tui.term.mark();
     server.emitServerEvent(firstSession!.sessionId, { type: "approval_request", toolCall: call });
     await vi.waitFor(() =>
-      expect(tui.term.outputSince(beforeApproval)).toContain("Approval required"),
+      expect(tui.term.outputSince(beforeApproval)).toContain("Run this command?"),
     );
 
     // Complete the Agent switch: old session detaches without posting deny, and prints `penguin tui` hint.
@@ -573,6 +590,7 @@ describe("runTui: /goal busy transition, initial resume ordering, and SSE cleanu
 
     tui.term.pasteAndSubmit("/exit");
     await tui.done;
+    expect(tui.term.plainOutput()).not.toContain("[stats]");
   });
 
   it("serializes initial --resume subscription ahead of early user submissions", async () => {

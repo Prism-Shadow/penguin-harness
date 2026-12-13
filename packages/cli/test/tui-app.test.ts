@@ -507,7 +507,7 @@ describe("runTui: streaming, thinking, tool collapsing, and approval focus prote
       toolCall: call,
     });
     await vi.waitFor(() =>
-      expect(tui.term.outputSince(beforeApproval)).toContain("Approval required"),
+      expect(tui.term.outputSince(beforeApproval)).toContain("Run this command?"),
     );
 
     // Pressing Ctrl+L or F1 during approval must not steal focus or open overlays.
@@ -526,6 +526,40 @@ describe("runTui: streaming, thinking, tool collapsing, and approval focus prote
     // Finish typing on the preserved draft and submit as steering.
     tui.term.type(" intact\r");
     await vi.waitFor(() => expect(steerTexts(session!)).toEqual(["keep dist intact"]));
+
+    // Second approval: user types another draft, then rejects via Esc without losing draft or aborting.
+    tui.term.type("still editing");
+    const rejectCall = toolCall({
+      name: "exec_command",
+      arguments: '{"cmd":"git reset --hard"}',
+      toolCallId: "appr-2",
+    });
+    const beforeReject = tui.term.mark();
+    server.emit(session!.sessionId, rejectCall);
+    server.emitServerEvent(session!.sessionId, {
+      type: "approval_request",
+      toolCall: rejectCall,
+    });
+    await vi.waitFor(() => {
+      const rendered = tui.term.outputSince(beforeReject);
+      expect(rendered).toContain("Run this command?");
+      expect(rendered).toContain("git reset --hard");
+    });
+
+    tui.term.send("\x1b"); // Esc rejects approval without aborting the turn
+    await vi.waitFor(() =>
+      expect(
+        server.requests.find((r) => r.method === "POST" && r.path.endsWith("/approvals/appr-2"))
+          ?.body,
+      ).toEqual({ decision: "deny" }),
+    );
+    expect(session!.aborts).toBe(0);
+
+    // Finish typing on the preserved draft after Esc rejection and submit as steering.
+    tui.term.type(" safely\r");
+    await vi.waitFor(() =>
+      expect(steerTexts(session!)).toEqual(["keep dist intact", "still editing safely"]),
+    );
 
     tui.term.pasteAndSubmit("/exit");
     await tui.done;
@@ -608,11 +642,24 @@ describe("runTui: resume, Web-launched turns, Esc abort vs exit detach, and comp
     // Pressing Esc aborts the Web-launched run.
     tui.term.send("\x1b");
     await vi.waitFor(() => expect(session.aborts).toBe(1));
+    await vi.waitFor(() => expect(tui.term.plainOutput()).toContain(t.taskInterrupted()));
 
-    // Ending the run returns TUI to idle cleanly.
+    // Ending the run returns TUI to idle cleanly so the next submit starts a new turn.
+    const beforeIdle = tui.term.mark();
     session.status = "idle";
     server.emitServerEvent(SESSION_ID, { type: "task_state", state: "idle" });
-    await vi.waitFor(() => expect(tui.term.plainOutput()).toContain("Enter send"));
+    await vi.waitFor(() => expect(tui.term.writes.length).toBeGreaterThan(beforeIdle));
+
+    server.onTask = (_s, body) => [
+      taskBegin(),
+      userText((body.input as Array<{ text: string }>)[0]!.text),
+      assistantText("Idle turn accepted."),
+      taskEnd(),
+    ];
+    tui.term.pasteAndSubmit("next idle message");
+    await vi.waitFor(() => expect(tui.term.plainOutput()).toContain("Idle turn accepted."));
+    expect(taskTexts(session)).toEqual(["next idle message"]);
+    expect(steerTexts(session)).toEqual(["also update tests"]);
 
     tui.term.pasteAndSubmit("/exit");
     await tui.done;
@@ -670,7 +717,7 @@ describe("runTui: resume, Web-launched turns, Esc abort vs exit detach, and comp
     const beforeApproval = tui.term.mark();
     server.emitServerEvent(session!.sessionId, { type: "approval_request", toolCall: call });
     await vi.waitFor(() =>
-      expect(tui.term.outputSince(beforeApproval)).toContain("Approval required"),
+      expect(tui.term.outputSince(beforeApproval)).toContain("Run this command?"),
     );
 
     // Another surface approves the tool call and completes the run.

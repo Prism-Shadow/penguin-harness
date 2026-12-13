@@ -31,7 +31,7 @@
  * - Given a generic picker or Help overlay (F1), keyboard navigation, filtering, selection, and
  *   Esc/Ctrl+C dismissal work cleanly and restore focus (including back to an active approval).
  * - Given custom approval options, keyboard shortcuts (`1`/`2`, `j`/`k`, `n`) and superseding an
- *   active approval settle deterministically; long approval payloads elide cleanly.
+ *   active approval settle deterministically; long approval payloads page to their tail cleanly.
  * - Given quoted `@"..."` paths or directories, `@` completion keeps directory paths open without
  *   a trailing space and handles spaces in filenames.
  * - Given Ctrl+G, `open-external-editor` carries the full expanded draft; `runSuspended` stops
@@ -718,7 +718,7 @@ describe("TUI screen input, focus, completion, overlays, and lifecycle", () => {
     const screen = trackScreen(createTuiScreen({ terminal: term, color: false }));
     screen.start();
 
-    // Long approval payload elides cleanly and custom digit shortcut resolves directly
+    // Long approval payload pages to reveal the tail and custom digit shortcut resolves directly
     const longPayload = Array.from({ length: 28 }, (_, i) => `payload-row-${i + 1}`).join("\n");
     const first = screen.requestApproval({
       id: "ap-custom",
@@ -731,7 +731,16 @@ describe("TUI screen input, focus, completion, overlays, and lifecycle", () => {
         { id: "deny", label: "Deny", shortcut: "n", decision: "deny" },
       ],
     });
-    expect(screen.getRenderedLines(90).join("\n")).toContain("+8 more lines not shown");
+    const headView = screen.getRenderedLines(90).join("\n");
+    expect(headView).toContain("payload-row-1");
+    expect(headView).toContain("Lines 1-15/28");
+    expect(headView).not.toContain("payload-row-28");
+
+    term.send("\x1b[6~"); // PageDown reveals the tail of the long payload
+    const tailView = screen.getRenderedLines(90).join("\n");
+    expect(tailView).toContain("payload-row-28");
+    expect(tailView).toContain("Lines 14-28/28");
+
     term.send("2"); // Digit selects "Allow session"
     expect(await first).toEqual({ id: "ap-custom", decision: "allow", optionId: "session" });
 

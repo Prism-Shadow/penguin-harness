@@ -106,6 +106,7 @@ export function createTuiScreen(options: TuiScreenOptions = {}): PenguinTuiScree
   let exitConfirmTimer: ReturnType<typeof setTimeout> | null = null;
   let activeOverlay: ActiveOverlay | null = null;
   let pendingApprovalResolver: ((result: ApprovalResult) => void) | null = null;
+  let showingApprovalLayout = false;
 
   const intentListeners = new Set<(intent: ScreenIntent) => void>();
   if (options.onIntent) intentListeners.add(options.onIntent);
@@ -144,6 +145,7 @@ export function createTuiScreen(options: TuiScreenOptions = {}): PenguinTuiScree
     const resolver = pendingApprovalResolver;
     pendingApprovalResolver = null;
     approvalPanel.setRequest(null);
+    syncLayout();
     syncFooter();
     syncFocus();
     requestRender();
@@ -158,10 +160,15 @@ export function createTuiScreen(options: TuiScreenOptions = {}): PenguinTuiScree
     resolver?.(result);
   };
 
-  const approvalPanel = new ApprovalPanel(theme, copy, (result) => {
-    if (!running || suspended || disposed) return;
-    resolveActiveApproval(result, true);
-  });
+  const approvalPanel = new ApprovalPanel(
+    theme,
+    copy,
+    (result) => {
+      if (!running || suspended || disposed) return;
+      resolveActiveApproval(result, true);
+    },
+    () => ({ columns: terminal.columns, rows: terminal.rows }),
+  );
 
   const autocomplete = new PenguinAutocompleteProvider({
     commands: options.initialState?.commands ?? [],
@@ -215,13 +222,26 @@ export function createTuiScreen(options: TuiScreenOptions = {}): PenguinTuiScree
   const footerBar = new FooterBar(footerState, theme, copy);
 
   // Main screen layout order (top to bottom):
-  // scrollback transcript -> activity -> queued messages -> approval -> editor -> footer
-  tui.addChild(transcript);
-  tui.addChild(activityBar);
-  tui.addChild(queueBar);
-  tui.addChild(approvalPanel);
-  tui.addChild(editor);
-  tui.addChild(footerBar);
+  // - Normal mode: scrollback transcript -> activity -> queued messages -> editor -> footer
+  // - Approval mode: scrollback transcript -> focused inline approval (replaces bottom chrome
+  //   while preserving editor draft/cursor state in memory for restoration on close)
+  function syncLayout(): void {
+    const nextApproval = approvalPanel.isActive();
+    if (nextApproval !== showingApprovalLayout || tui.children.length === 0) {
+      showingApprovalLayout = nextApproval;
+      tui.clear();
+      tui.addChild(transcript);
+      if (nextApproval) {
+        tui.addChild(approvalPanel);
+      } else {
+        tui.addChild(activityBar);
+        tui.addChild(queueBar);
+        tui.addChild(editor);
+        tui.addChild(footerBar);
+      }
+    }
+    activityBar.setScreenRunning(running && !suspended && !disposed && !nextApproval);
+  }
 
   function computeHintMode(): FooterHintMode {
     if (exitConfirmArmed) return "exit-confirm";
@@ -542,6 +562,7 @@ export function createTuiScreen(options: TuiScreenOptions = {}): PenguinTuiScree
   if (options.initialState?.approval) {
     approvalPanel.setRequest(options.initialState.approval);
   }
+  syncLayout();
   syncFooter();
   syncFocus();
 
@@ -646,7 +667,7 @@ export function createTuiScreen(options: TuiScreenOptions = {}): PenguinTuiScree
       throw err;
     }
     running = true;
-    activityBar.setScreenRunning(true);
+    activityBar.setScreenRunning(!approvalPanel.isActive());
     // Install after tui.start() so TuiBase's own exit restore runs first on process.exit().
     lifecycleGuard.install();
   }
@@ -787,6 +808,7 @@ export function createTuiScreen(options: TuiScreenOptions = {}): PenguinTuiScree
     disarmExitConfirm();
     editor.dismissAutocomplete();
     approvalPanel.setRequest(request);
+    syncLayout();
     syncFooter();
     syncFocus();
     requestRender();
@@ -843,7 +865,7 @@ export function createTuiScreen(options: TuiScreenOptions = {}): PenguinTuiScree
     if (patch.editorPlaceholder !== undefined) {
       editor.setPlaceholder(patch.editorPlaceholder);
     }
-    if (patch.approval !== undefined) {
+    if (patch.approval !== undefined && (patch.approval !== null || approvalPanel.isActive())) {
       setApproval(patch.approval);
     } else {
       syncFooter();

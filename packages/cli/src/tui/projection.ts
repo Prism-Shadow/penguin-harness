@@ -169,7 +169,7 @@ function mapSingleEntry(entry: TranscriptEntry, t: Messages, copy: TuiCopy): Tra
         streaming: entry.streaming,
       };
     case "tool_call":
-      return mapToolEntry(entry, copy);
+      return entry.approvalPending ? null : mapToolEntry(entry, copy);
     case "subagent":
       return {
         id: `t-${entry.id}`,
@@ -288,8 +288,10 @@ function appendNestedToolCalls(
   if (!child) return;
   for (const childEntry of child.entries) {
     if (childEntry.kind === "tool_call") {
-      const mapped = mapToolEntry(childEntry, copy);
-      items.push({ ...mapped, id: `${idPrefix}-${childEntry.id}` });
+      if (!childEntry.approvalPending) {
+        const mapped = mapToolEntry(childEntry, copy);
+        items.push({ ...mapped, id: `${idPrefix}-${childEntry.id}` });
+      }
       if (childEntry.subagentSessionId !== undefined) {
         appendNestedToolCalls(
           child.subagents.get(childEntry.subagentSessionId),
@@ -445,6 +447,101 @@ export function projectUsage(usage: UsageSnapshot): UsageSummary | undefined {
   };
 }
 
+function parseJsonArgs(argsJson: string): unknown {
+  if (!argsJson) return undefined;
+  try {
+    return JSON.parse(argsJson) as unknown;
+  } catch {
+    return undefined;
+  }
+}
+
+function asRecord(value: unknown): Record<string, unknown> | null {
+  if (value === null || typeof value !== "object" || Array.isArray(value)) return null;
+  return value as Record<string, unknown>;
+}
+
+const KNOWN_FILE_TOOL_KEYS: Readonly<Record<string, ReadonlySet<string>>> = {
+  read_file: new Set(["file_path", "offset", "limit", "prompt", "description"]),
+  edit_file: new Set(["file_path", "old_string", "new_string", "replace_all", "description"]),
+  write_file: new Set(["file_path", "content", "description"]),
+};
+
+function formatInlineArgValue(value: unknown): string {
+  if (typeof value === "string" && !value.includes("\n")) return value;
+  return JSON.stringify(value);
+}
+
+function extractApprovalContent(
+  name: string,
+  argsJson: string,
+  pending?: PendingApproval,
+): { readonly summary?: string; readonly payload?: string } {
+  const parsed = parseJsonArgs(argsJson);
+  const args = asRecord(parsed);
+
+  if (name === "read_file" && args !== null) {
+    const actionKeys = Object.keys(args).filter((k) => k !== "description");
+    if (
+      actionKeys.length === 1 &&
+      actionKeys[0] === "file_path" &&
+      typeof args.file_path === "string" &&
+      args.file_path.length > 0
+    ) {
+      return { payload: args.file_path };
+    }
+  }
+
+  const knownFileKeys = Object.hasOwn(KNOWN_FILE_TOOL_KEYS, name)
+    ? KNOWN_FILE_TOOL_KEYS[name]
+    : undefined;
+  if (
+    knownFileKeys !== undefined &&
+    args !== null &&
+    Object.keys(args).every((k) => knownFileKeys.has(k))
+  ) {
+    const filePayload = pending?.filePayload ?? renderFileToolApprovalPayload(name, argsJson);
+    if (filePayload !== null && filePayload.length > 0) {
+      return { payload: filePayload };
+    }
+  }
+
+  if (name === "exec_command" && args !== null) {
+    const cmdKey =
+      typeof args.cmd === "string" && args.cmd.length > 0
+        ? "cmd"
+        : typeof args.command === "string" && args.command.length > 0
+          ? "command"
+          : undefined;
+    if (cmdKey !== undefined) {
+      const cmd = args[cmdKey] as string;
+      const meta: string[] = [];
+      for (const [key, value] of Object.entries(args)) {
+        if (key === cmdKey || key === "description" || value === undefined) continue;
+        if (key === "workdir" && typeof value === "string") {
+          const trimmed = value.trim();
+          if (trimmed.length > 0) meta.push(`workdir: ${trimmed}`);
+          continue;
+        }
+        meta.push(`${key}: ${formatInlineArgValue(value)}`);
+      }
+      return {
+        ...(meta.length > 0 ? { summary: meta.join("\n") } : {}),
+        payload: cmd,
+      };
+    }
+  }
+
+  if (argsJson.trim().length > 0) {
+    const formatted = parsed !== undefined ? JSON.stringify(parsed, null, 2) : argsJson;
+    return { payload: formatted };
+  }
+
+  const preview = pending?.preview ?? renderPartialToolCall(name, argsJson, { final: true });
+  const summary = formatToolSummary(name, preview);
+  return summary !== undefined ? { summary } : {};
+}
+
 /** Builds an inline `ApprovalRequest` for `ApprovalPanel` from an AMSP tool call record. */
 export function projectApprovalRequest(
   tc: AmspRecord<ToolCallPayload>,
@@ -454,18 +551,13 @@ export function projectApprovalRequest(
     tc.origin && tc.origin.length > 0
       ? `agent-${shortId(tc.origin[tc.origin.length - 1]!)}`
       : undefined;
-  const preview =
-    pending?.preview ??
-    renderPartialToolCall(tc.payload.name, tc.payload.arguments, { final: true });
-  const summary = formatToolSummary(tc.payload.name, preview);
-  const payload =
-    pending?.filePayload ?? renderFileToolApprovalPayload(tc.payload.name, tc.payload.arguments);
+  const content = extractApprovalContent(tc.payload.name, tc.payload.arguments, pending);
 
   return {
     id: callKey(tc.payload.tool_call_id, tc.origin),
     toolName: tc.payload.name,
-    ...(summary !== undefined ? { summary } : {}),
+    ...(content.summary !== undefined ? { summary: content.summary } : {}),
     ...(origin !== undefined ? { origin } : {}),
-    ...(payload !== null ? { payload } : {}),
+    ...(content.payload !== undefined ? { payload: content.payload } : {}),
   };
 }

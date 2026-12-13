@@ -5,39 +5,87 @@ import {
   type Component,
   type Focusable,
 } from "@earendil-works/pi-tui";
+import { getApprovalCopy, type ApprovalCopy } from "./approval-copy.js";
 import type { ScreenCopy } from "./copy.js";
 import { isDiffContent, styleDiffLine } from "./diff.js";
 import { isCtrlC, isEscape } from "./keys.js";
-import { sanitizeLines, sanitizeSingleLine } from "./sanitize.js";
+import { sanitizeLines, sanitizeMultiline, sanitizeSingleLine } from "./sanitize.js";
 import type { ScreenTheme } from "./theme.js";
 import type { ApprovalOption, ApprovalRequest, ApprovalResult } from "./types.js";
 
-const MAX_APPROVAL_PAYLOAD_LINES = 20;
+/** Terminal dimensions read dynamically for viewport height budgeting and paging. */
+export interface TerminalViewportSize {
+  readonly columns: number;
+  readonly rows: number;
+}
+
+const DEFAULT_VIEWPORT_SIZE: TerminalViewportSize = { columns: 80, rows: 24 };
+const MAX_APPROVAL_PANEL_ROWS = 22;
+
+function resolveApprovalMaxHeight(terminalRows: number): number {
+  const rows = Math.max(1, Math.floor(terminalRows));
+  if (rows <= 8) return rows;
+  return Math.min(MAX_APPROVAL_PANEL_ROWS, Math.max(8, rows - 2));
+}
+
+function isDuplicateSummary(summary: string, payload: string): boolean {
+  const normalizedSummary = sanitizeSingleLine(summary);
+  const normalizedPayload = sanitizeSingleLine(payload);
+  if (!normalizedSummary || !normalizedPayload) return false;
+  return normalizedSummary === normalizedPayload || normalizedSummary === `$ ${normalizedPayload}`;
+}
+
+interface CachedBodyLines {
+  readonly request: ApprovalRequest;
+  readonly width: number;
+  readonly lines: readonly string[];
+}
+
+interface ApprovalLayout {
+  readonly bodyLines: readonly string[];
+  readonly needsPaging: boolean;
+  readonly viewportLines: number;
+  readonly maxScrollOffset: number;
+}
 
 /**
- * Inline approval selector mounted above the editor while an approval is pending.
+ * Focused inline approval prompt mounted in place of the activity/queue/composer/footer chrome.
  *
- * Takes keyboard focus without touching the editor's draft text or cursor position.
- * Supports arrow / j / k navigation, Enter to confirm, single-key shortcuts (`y`/`n`/digits),
- * and `Esc` or `Ctrl+C` to deny.
+ * Takes keyboard focus without disturbing the editor's draft text or cursor position.
+ * Budgets height dynamically against the terminal viewport (keeping 60x18 CJK usable), supports
+ * paging (`PageDown`/`PageUp`/`Home`/`End`/`Ctrl+F`/`Ctrl+B`/`Shift+Up`/`Shift+Down`/`[`/`]`)
+ * so very long commands and payloads can be inspected all the way to the tail, distinguishes the
+ * active option via both pointer and accent color (with plain pointer fallback under `NO_COLOR`),
+ * renders a single row of decision hints, and handles `Esc` / `Ctrl+C` as explicit deny.
  */
 export class ApprovalPanel implements Component, Focusable {
   focused = false;
   private request: ApprovalRequest | null = null;
   private options: readonly ApprovalOption[] = [];
   private selectedIndex = 0;
+  private scrollOffset = 0;
+  private lastRenderWidth: number | null = null;
+  private cachedBody: CachedBodyLines | null = null;
   private theme: ScreenTheme;
-  private copy: ScreenCopy;
+  private approvalCopy: ApprovalCopy;
   private readonly onDecide: (result: ApprovalResult) => void;
+  private readonly getTerminalSize: () => TerminalViewportSize;
 
-  constructor(theme: ScreenTheme, copy: ScreenCopy, onDecide: (result: ApprovalResult) => void) {
+  constructor(
+    theme: ScreenTheme,
+    copy: ScreenCopy,
+    onDecide: (result: ApprovalResult) => void,
+    getTerminalSize: () => TerminalViewportSize = () => DEFAULT_VIEWPORT_SIZE,
+  ) {
     this.theme = theme;
-    this.copy = copy;
+    this.approvalCopy = getApprovalCopy(copy.locale);
     this.onDecide = onDecide;
+    this.getTerminalSize = getTerminalSize;
   }
 
   setCopy(copy: ScreenCopy): void {
-    this.copy = copy;
+    this.approvalCopy = getApprovalCopy(copy.locale);
+    this.cachedBody = null;
     if (this.request && !this.request.options) {
       this.options = this.defaultOptions();
     }
@@ -45,6 +93,8 @@ export class ApprovalPanel implements Component, Focusable {
 
   setRequest(request: ApprovalRequest | null): void {
     this.request = request;
+    this.scrollOffset = 0;
+    this.cachedBody = null;
     if (request === null) {
       this.options = [];
       this.selectedIndex = 0;
@@ -67,7 +117,7 @@ export class ApprovalPanel implements Component, Focusable {
   }
 
   invalidate(): void {
-    // Re-rendered directly from current selection state.
+    this.cachedBody = null;
   }
 
   handleInput(data: string): void {
@@ -75,6 +125,37 @@ export class ApprovalPanel implements Component, Focusable {
 
     if (isEscape(data) || isCtrlC(data)) {
       this.emitDeny();
+      return;
+    }
+
+    if (matchesKey(data, "pageDown") || matchesKey(data, "ctrl+f")) {
+      this.pageBy(1);
+      return;
+    }
+
+    if (matchesKey(data, "pageUp") || matchesKey(data, "ctrl+b")) {
+      this.pageBy(-1);
+      return;
+    }
+
+    if (matchesKey(data, "home")) {
+      this.scrollOffset = 0;
+      return;
+    }
+
+    if (matchesKey(data, "end")) {
+      const layout = this.resolveLayout(this.activeWidth());
+      this.scrollOffset = layout.maxScrollOffset;
+      return;
+    }
+
+    if (matchesKey(data, "shift+down") || matchesKey(data, "ctrl+down")) {
+      this.scrollByLines(1);
+      return;
+    }
+
+    if (matchesKey(data, "shift+up") || matchesKey(data, "ctrl+up")) {
+      this.scrollByLines(-1);
       return;
     }
 
@@ -101,7 +182,8 @@ export class ApprovalPanel implements Component, Focusable {
       return;
     }
 
-    // Single-character shortcuts: option.shortcut, y/Y (allow), n/N (deny), or 1-based index.
+    // Single-character shortcuts: option.shortcut, y/Y (allow), n/N (deny), 1-based index,
+    // and `[` / `]` page fallback when unclaimed by an option shortcut.
     if (data.length === 1) {
       const lower = data.toLowerCase();
       const byShortcut = this.options.find((opt) => opt.shortcut?.toLowerCase() === lower);
@@ -123,7 +205,17 @@ export class ApprovalPanel implements Component, Focusable {
       const num = Number.parseInt(lower, 10);
       if (Number.isInteger(num) && num >= 1 && num <= this.options.length) {
         const opt = this.options[num - 1];
-        if (opt) this.emitOption(opt);
+        if (opt) {
+          this.emitOption(opt);
+          return;
+        }
+      }
+      if (data === "]") {
+        this.pageBy(1);
+        return;
+      }
+      if (data === "[") {
+        this.pageBy(-1);
       }
     }
   }
@@ -131,47 +223,35 @@ export class ApprovalPanel implements Component, Focusable {
   render(width: number): readonly string[] {
     if (this.request === null) return [];
     const safeWidth = Math.max(1, width);
+    this.lastRenderWidth = safeWidth;
+
+    const layout = this.resolveLayout(safeWidth);
     const lines: string[] = [];
 
     lines.push(this.theme.border("─".repeat(safeWidth)));
 
+    const titleText = this.approvalCopy.promptTitle(this.request.toolName);
     const originPart = this.request.origin
-      ? ` ${this.theme.dim(`[${sanitizeSingleLine(this.request.origin)}]`)}`
+      ? `  ${this.theme.dim(`[${sanitizeSingleLine(this.request.origin)}]`)}`
       : "";
-    const toolName = this.theme.accentBold(sanitizeSingleLine(this.request.toolName));
-    const header = `${this.theme.bold(this.copy.approvalTitle)}  ${toolName}${originPart}`;
-    lines.push(truncateToWidth(header, safeWidth, "…"));
+    lines.push(truncateToWidth(`${this.theme.bold(titleText)}${originPart}`, safeWidth, "…"));
 
-    if (this.request.summary) {
-      const summary = sanitizeSingleLine(this.request.summary);
-      for (const wrapped of wrapTextWithAnsi(summary, Math.max(1, safeWidth - 2))) {
-        lines.push(`  ${wrapped}`);
+    if (layout.bodyLines.length > 0) {
+      this.scrollOffset = Math.max(0, Math.min(this.scrollOffset, layout.maxScrollOffset));
+      const visibleBody = layout.needsPaging
+        ? layout.bodyLines.slice(this.scrollOffset, this.scrollOffset + layout.viewportLines)
+        : layout.bodyLines;
+      for (const row of visibleBody) {
+        lines.push(row);
       }
-    }
-
-    if (this.request.payload && this.request.payload.length > 0) {
-      const rawLines = sanitizeLines(this.request.payload.split("\n"));
-      const diffMode = isDiffContent(rawLines, {
-        toolName: this.request.toolName,
-        explicit: this.request.isDiff,
-      });
-      const shown = rawLines.slice(0, MAX_APPROVAL_PAYLOAD_LINES);
-      const hidden = Math.max(0, rawLines.length - shown.length);
-      const bodyWidth = Math.max(1, safeWidth - 2);
-      for (const line of shown) {
-        const styled = diffMode ? styleDiffLine(line, this.theme) : this.theme.dim(line);
-        for (const wrapped of wrapTextWithAnsi(styled, bodyWidth)) {
-          lines.push(`  ${wrapped}`);
-        }
-      }
-      if (hidden > 0) {
-        lines.push(
-          truncateToWidth(
-            `  ${this.theme.dim(this.copy.approvalPayloadElided(hidden))}`,
-            safeWidth,
-            "…",
-          ),
+      if (layout.needsPaging) {
+        const indent = safeWidth >= 4 ? "  " : "";
+        const status = this.approvalCopy.pageStatus(
+          this.scrollOffset + 1,
+          this.scrollOffset + visibleBody.length,
+          layout.bodyLines.length,
         );
+        lines.push(truncateToWidth(`${indent}${this.theme.dim(status)}`, safeWidth, "…"));
       }
     }
 
@@ -179,23 +259,116 @@ export class ApprovalPanel implements Component, Focusable {
       const opt = this.options[i]!;
       const selected = i === this.selectedIndex;
       const prefix = selected ? this.theme.accentBold("› ") : "  ";
-      const shortcut = opt.shortcut ? this.theme.dim(`[${sanitizeSingleLine(opt.shortcut)}] `) : "";
+      const shortcutText = opt.shortcut ? `[${sanitizeSingleLine(opt.shortcut)}] ` : "";
+      const shortcut = shortcutText
+        ? selected
+          ? this.theme.accent(shortcutText)
+          : this.theme.dim(shortcutText)
+        : "";
       const labelText = sanitizeSingleLine(opt.label);
-      const label = selected ? this.theme.bold(labelText) : labelText;
+      const label = selected ? this.theme.accentBold(labelText) : labelText;
       const desc = opt.description
         ? `  ${this.theme.dim(sanitizeSingleLine(opt.description))}`
         : "";
       lines.push(truncateToWidth(`${prefix}${shortcut}${label}${desc}`, safeWidth, "…"));
     }
 
-    lines.push(truncateToWidth(this.theme.dim(this.copy.approvalHints), safeWidth, "…"));
+    lines.push(truncateToWidth(this.theme.dim(this.approvalCopy.decisionHints), safeWidth, "…"));
     return lines;
+  }
+
+  private activeWidth(): number {
+    return Math.max(1, this.lastRenderWidth ?? this.getTerminalSize().columns);
+  }
+
+  private pageBy(direction: 1 | -1): void {
+    const layout = this.resolveLayout(this.activeWidth());
+    if (layout.maxScrollOffset === 0) return;
+    const step = Math.max(1, layout.viewportLines);
+    const current = Math.max(0, Math.min(this.scrollOffset, layout.maxScrollOffset));
+    this.scrollOffset = Math.max(0, Math.min(layout.maxScrollOffset, current + direction * step));
+  }
+
+  private scrollByLines(delta: number): void {
+    const layout = this.resolveLayout(this.activeWidth());
+    if (layout.maxScrollOffset === 0) return;
+    const current = Math.max(0, Math.min(this.scrollOffset, layout.maxScrollOffset));
+    this.scrollOffset = Math.max(0, Math.min(layout.maxScrollOffset, current + delta));
+  }
+
+  private resolveLayout(width: number): ApprovalLayout {
+    const bodyLines = this.getBodyLines(width);
+    const maxPanelLines = resolveApprovalMaxHeight(this.getTerminalSize().rows);
+    const fixedChrome = 3 + this.options.length; // top rule + heading + options + 1 hints row
+    const unpagedCapacity = Math.max(1, maxPanelLines - fixedChrome);
+    const needsPaging = bodyLines.length > unpagedCapacity;
+    const viewportLines = needsPaging
+      ? Math.max(1, maxPanelLines - fixedChrome - 1)
+      : unpagedCapacity;
+    const maxScrollOffset = needsPaging ? Math.max(0, bodyLines.length - viewportLines) : 0;
+    return {
+      bodyLines,
+      needsPaging,
+      viewportLines,
+      maxScrollOffset,
+    };
+  }
+
+  private getBodyLines(width: number): readonly string[] {
+    const req = this.request;
+    if (req === null) return [];
+    if (this.cachedBody && this.cachedBody.request === req && this.cachedBody.width === width) {
+      return this.cachedBody.lines;
+    }
+
+    const safeWidth = Math.max(1, width);
+    const indent = safeWidth >= 4 ? "  " : "";
+    const bodyWidth = Math.max(1, safeWidth - indent.length);
+    const out: string[] = [];
+
+    const appendWrapped = (rawLines: readonly string[], style: (line: string) => string): void => {
+      for (const line of rawLines) {
+        if (line.length === 0) {
+          out.push("");
+          continue;
+        }
+        const styled = style(line);
+        const wrapped = wrapTextWithAnsi(styled, bodyWidth);
+        if (wrapped.length === 0) {
+          out.push("");
+        } else {
+          for (const part of wrapped) {
+            out.push(`${indent}${part}`);
+          }
+        }
+      }
+    };
+
+    const hasPayload = req.payload !== undefined && req.payload.length > 0;
+    const cleanSummary = req.summary ? sanitizeMultiline(req.summary).trim() : "";
+
+    if (hasPayload) {
+      if (cleanSummary.length > 0 && !isDuplicateSummary(cleanSummary, req.payload!)) {
+        appendWrapped(sanitizeLines(cleanSummary.split("\n")), (line) => this.theme.dim(line));
+      }
+      const rawPayload = sanitizeLines(req.payload!.split("\n"));
+      const diffMode = isDiffContent(rawPayload, {
+        toolName: req.toolName,
+        explicit: req.isDiff,
+      });
+      appendWrapped(rawPayload, (line) => (diffMode ? styleDiffLine(line, this.theme) : line));
+    } else if (cleanSummary.length > 0) {
+      appendWrapped(sanitizeLines(cleanSummary.split("\n")), (line) => line);
+    }
+
+    this.cachedBody = { request: req, width, lines: out };
+    return out;
   }
 
   private defaultOptions(): ApprovalOption[] {
     return [
-      { id: "allow", label: this.copy.approvalAllow, shortcut: "y", decision: "allow" },
-      { id: "deny", label: this.copy.approvalDeny, shortcut: "n", decision: "deny" },
+      { id: "allow", label: this.approvalCopy.allowLabel, shortcut: "y", decision: "allow" },
+      { id: "deny", label: this.approvalCopy.denyLabel, shortcut: "n", decision: "deny" },
     ];
   }
 
