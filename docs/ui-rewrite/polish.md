@@ -351,3 +351,9 @@ Logged by the fixer of `.review/v3/r2/patterns-design` (screenshots in `.review/
 ## P4 review round 1 (a)
 
 - **p4-r1-motion-009, literal `duration-150` left in library files.** path-capsule.tsx (organization), conversation-outline.tsx and dock-drag.tsx (session), plugin-cover.tsx (plugin), plugin-config-enum-cell.tsx and archived-sessions-section.tsx (setting), workbench-frame.tsx (workbench): `transition-colors` alone already runs on `--duration-state`. The shell's one case and the dead `icon-swap` / `banner-shimmer` keyframes are gone; the `md-body` row hover (120ms) and stream veil (360ms) go with the AssistantText kit gap (p4.md KG-2).
+
+## P4 review round 1 (e): the Forms pattern
+
+- **The composer's goal budget box still holds its save button while the value is not a budget.** It is an inline popover field beside the composer, not a form dialog, and it already names the rule live under the box (`chat.goalBudgetInvalid`). Converting it to check on press is contained (library/session chat-input.tsx, `goalBudgetDraftInvalid`) but changes a composer interaction, so it waits for the session slice's owner.
+- **Plugin config cards mark no optional field.** Most plugin settings have defaults, so nearly every field would say "(optional)"; the Forms pattern says that many optional fields is a reason to look at the form, not to mark them all. Left for the settings owner with the plugin schemas in hand.
+- **Pickers beside 36px fields are 30px tall** in Create agent (the Skills directory picker) and the schedule form (Model, Workspace): `ModelCatalogSelect` / `WorkspaceSelect` `variant="form"` and the directory picker size themselves as `sm`. One control height per form (DESIGN.md Density) wants them at the field size.
