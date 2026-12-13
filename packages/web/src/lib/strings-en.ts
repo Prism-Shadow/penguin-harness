@@ -668,15 +668,15 @@ export const en: Strings = {
     shortcutsTitle: "Keyboard shortcuts",
     archivedTitle: "Archived chats",
     archivedInfo:
-      "Chats that are not in the sidebar: the ones you archived, and the ones a program opened (the API, scheduled tasks, penguin run) until you unarchive them. An archived chat shows only its title and time; unarchived, it returns to the sidebar and later runs leave it there.",
+      "Chats you archived, and chats a program opened (the API, scheduled tasks, penguin run). Unarchived, a chat returns to the sidebar and stays there.",
     /** The Shortcuts page's "?": what follows the platform, where bindings live, and the browser's own claims. */
     shortcutsInfo:
-      "Shortcuts follow the platform: ⌘ on macOS, Ctrl elsewhere. A change applies at once in every tab of this browser; the account's other browsers and the desktop app pick it up the next time they load. Bindings are stored per account and per platform, so a Mac and a Windows machine each keep their own. A browser tab cannot receive the chords the browser itself reserves (Ctrl+W / ⌘W, for example), so those work in the desktop app only; a chord the browser also uses (Ctrl+P / ⌘P prints) takes over that browser function in a browser tab. The list marks both.",
+      "Saved per account and per platform. Chords the browser reserves, such as ⌘W, work only in the desktop app; the list marks them.",
     accountTitle: "Account",
     /** Trace import: the two pickers' accessible names, the pick-a-file action, and its outcomes. */
     importTrace: "Import Trace",
     importTraceInfo:
-      "Upload a .jsonl Trace exported from another install and it becomes a conversation of the chosen Agent. Both halves of the destination are picked here: the endpoint is per-Agent — a Trace file's own session_meta cannot name a local Agent, since its agent_state path belongs to the machine that exported it — and the Project is asked for because this dialog does not show which one is open, which also means a Trace can go to a Project other than the open one. Exporting happens in a conversation's Trace panel.",
+      "A .jsonl Trace exported from another install becomes a conversation of the Agent you pick, in the Project you pick.",
     importTraceProject: "Import into project",
     importTraceAgent: "Import into agent",
     importTracePick: "Choose file",
@@ -686,14 +686,7 @@ export const en: Strings = {
     /** Admin-only sub-page (server-global); its explanation is disclosed at the pane heading. */
     proxyTitle: "Proxy options",
     proxyInfo:
-      "Server-global, and in force the moment it is saved — nothing to restart. Loopback " +
-      "addresses always go direct. The reachability test sends one credential-free GET to each " +
-      "address listed below and measures this server's own outbound hop: any HTTP answer counts " +
-      "as reachable, 401 and 403 included — a refused credential still proves DNS, TCP and TLS " +
-      "all completed — while unreachable means the transport itself failed. It measures the " +
-      "saved settings, since only a save rebuilds the outbound dispatcher; that is why the test " +
-      "sits below Save, and why an edited address has to be saved before testing. Results " +
-      "appear one by one, each as soon as its own answer arrives.",
+      "Server-global; applies at once, no restart. The test checks the saved settings, so save an edited address before testing.",
     /** The two switches: the server's own outbound traffic / agent command subprocess environments. */
     proxyForApp: "Application uses the proxy",
     proxyForAgent: "Agent environment uses the proxy",
@@ -725,7 +718,7 @@ export const en: Strings = {
     /** The Plugins group's second page (admin, server-global): the sandbox Agents run in. */
     sandboxTitle: "Agent Sandbox",
     sandboxInfo:
-      "Which sandbox new Sessions start in: the switch and the presets apply to Sessions created afterwards; existing Sessions keep the policy they were created with. Each sandbox backend plugin has a line in the checks; its own options and checks are on its plugin page.",
+      "Applies to sessions created from now on; existing sessions keep the sandbox they started with.",
     /** An enum option this machine cannot honour, listed greyed out. */
     pluginOptionUnavailable: (title: string, reason: string) =>
       `${title} (not supported: ${reason})`,
@@ -740,7 +733,7 @@ export const en: Strings = {
     pluginPositionOn: "On",
     pluginPositionOff: "Off",
     pluginsInfo:
-      "Where plugins install from: the npm registry, the plugin index and the mirrors. Server-global, like the plugins themselves; a save applies at once, nothing to restart.",
+      "Server-global, like the plugins themselves; a save applies at once, no restart.",
     /** A plugin's page in the Plugins group: its parts, the status page's blocks and words. */
     pluginPage: {
       /** The heading over the preconditions; its other end holds the one "check again". */
@@ -789,7 +782,8 @@ export const en: Strings = {
      */
     moduleRequests: {
       title: "Module requests",
-      info: "A member who installs a plugin with a server module on an agent leaves a request here when this server neither runs the module nor ships it in its build. Enabling lists it in that Project's plugin table for this server and reloads the server's plugins; running agents are not affected. A built-in plugin's module is enabled with the agent install, and is recorded here too.",
+      info:
+        "Requests from members for a plugin’s server module that this server does not run. Enabling reloads the server’s plugins; running Agents are not affected.",
       empty: "No requests waiting",
       /** The rail row's accessible name while requests wait: its name and the count beside it. */
       waitingCount: (n: number) => `Module requests, ${n} waiting`,
@@ -991,7 +985,6 @@ export const en: Strings = {
     langZh: "中文",
     langEn: "English",
     fontSize: "Font size",
-    fontSizeInfo: "Overall interface font size.",
     textSizeNames: { xs: "XS", s: "S", m: "M", l: "L", xl: "XL" },
     fonts: "Fonts",
     fontsInfo:
@@ -1005,19 +998,19 @@ export const en: Strings = {
       "Interface accent color. Each theme offers its own set; after a theme change, a color the new theme does not offer shows as the theme's own until you return.",
     launcher: "Shortcuts launcher",
     launcherInfo:
-      "The round button floating on the conversation's right edge that fans out shortcuts to the workbench's panels and the terminal. Turning it off here removes it; the fan's \"Hide launcher\" entry does the same.",
+      "The round button on the conversation’s right edge with shortcuts to the panels and the terminal.",
     toolAliases: "Tool short names",
     activityDisplayMode: "Reasoning display",
     activityDisplayModeInfo:
-      "Standard lists each step. Select one to see its details. Expanded shows all thoughts and tool details. Compact shows the current activity, step count and elapsed time. Select it to see all steps.",
+      "Standard lists each step, Expanded shows every thought and tool call, Compact shows only the current step and the elapsed time.",
     activityDisplayStandard: "Standard",
     activityDisplayExpanded: "Expanded",
     activityDisplayCompact: "Compact",
     toolAliasesInfo:
-      'Tool cards in a conversation name the built-in tools by a short alias: read_file reads as "read". Every other tool (MCP tools included) and the Trace viewer keep the tool\'s own name, and hovering a short name shows it.',
+      "Only built-in tools take a short name (read_file reads as “read”); MCP tools and the Trace viewer keep the tool’s own name.",
     notifications: "Task completion notifications",
     notificationsInfo:
-      "Shows a system notification when a Task finishes while the window is hidden or unfocused; clicking it opens that Session. Turning this on asks the system for permission on the spot and shows a confirmation notification — the system asks once, never again after a refusal, and the only way back is its own notification settings.",
+      "Notifies you when a task finishes while the window is in the background. The system asks for permission once; after a refusal, change it in system settings.",
     notificationsDenied:
       "The system has denied notifications for this app. Allow them in your system notification settings, then turn this on again.",
     notificationsDismissed:
@@ -1027,7 +1020,7 @@ export const en: Strings = {
       "You turned notifications on elsewhere, but this browser can't show them yet. Turn this on, then choose Allow when your browser asks.",
     trayIcon: "Tray icon",
     trayIconInfo:
-      "The desktop app keeps an icon in the system tray — the Windows notification area, the macOS menu bar, the Linux tray — for as long as it runs: click it to come back to the window, right-click it to start a session or quit. On by default; turning it off removes the icon at once, no restart, and closing the window then no longer hides it, so the app stays in the Dock on macOS and quits on Windows and Linux.",
+      "Turned off, closing the window no longer hides the app: it stays in the Dock on macOS and quits on Windows and Linux.",
     currencyInfo: "Display currency for prices; storage is always USD.",
     changePasswordInfo: "Change this account's sign-in password.",
     /** Personal company-mode switch (general page) and the admin master switch (its own server page). */
@@ -1042,7 +1035,7 @@ export const en: Strings = {
     companyModeOffBody:
       "Turn off company mode? The organization scheduler stops for the whole server, nobody can open organization pages, and triggers missed meanwhile are not run when it comes back on. Organizations on disk are untouched.",
     companyModeServerInfo:
-      "The server-wide master switch, off until an admin turns it on here. Off stops the organization scheduler and every organization route and hides the mode switch for everyone. Organizations on disk are untouched, and turning it back on backfills no missed trigger. Beta: it may be unstable; please report what you hit.",
+      "Off stops every organization’s scheduler and hides company mode for everyone. Organizations on disk are kept; missed triggers are not replayed.",
     accentNames: {
       neutral: "Theme's own",
       forest: "Forest",

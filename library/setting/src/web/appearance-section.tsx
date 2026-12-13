@@ -340,7 +340,7 @@ export function AppearanceSection() {
         <FieldLegend>{groups.text}</FieldLegend>
         <FieldGroup>
           <Field orientation="responsive">
-            <FieldLabel id="appearance-size" info={S.settings.fontSizeInfo}>
+            <FieldLabel id="appearance-size">
               {S.settings.fontSize}
             </FieldLabel>
             <Choices
