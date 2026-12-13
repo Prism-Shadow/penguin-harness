@@ -59,6 +59,7 @@ function TextField({
   required = false,
   autoFocus = false,
   disabled = false,
+  optional = false,
   onEnter,
 }: {
   label: string;
@@ -70,6 +71,8 @@ function TextField({
   required?: boolean;
   autoFocus?: boolean;
   disabled?: boolean;
+  /** Says "(optional)" after the label (the kit's Forms pattern). */
+  optional?: boolean;
   onEnter?: () => void;
 }) {
   const id = useId();
@@ -86,6 +89,9 @@ function TextField({
     <Field>
       <FieldLabel htmlFor={id} info={info}>
         {label}
+        {optional && (
+          <span className="font-normal text-muted-foreground">{S.company.optional}</span>
+        )}
       </FieldLabel>
       {multiline ? (
         <Textarea {...common} rows={rows} onChange={(e) => onChange(e.target.value)} />
@@ -140,7 +146,7 @@ const ID_ERROR_CODES = new Set(["channel_exists", "bad_request"]);
 
 /** What the id field says about what was typed, in the reader's language. */
 function idProblemText(problem: ChannelIdProblem): string {
-  if (problem === "required") return S.common.requiredField;
+  if (problem === "required") return S.company.channels.idRequired;
   if (problem === "reserved") return S.company.channels.idReserved;
   if (problem === "taken") return S.company.channels.idTaken;
   return S.company.channels.idHint;
@@ -177,12 +183,23 @@ function NewChannelForm({
   const requestClose = useGuardedClose(onClose, form.scope, { locked: busy });
   const id = channelId.trim();
   const problem = channelIdProblem(id, taken);
-  // A broken id is said as it is typed; an empty one is only marked required.
+  // Checked on Create (the kit's Forms pattern); after the first press, as the id changes.
+  const [submitted, setSubmitted] = useState(false);
   const idError =
-    refusedId ?? (problem !== null && problem !== "required" ? idProblemText(problem) : undefined);
+    refusedId ?? (submitted && problem !== null ? idProblemText(problem) : undefined);
 
   const submit = async () => {
-    if (problem !== null || busy) return;
+    if (busy) return;
+    setSubmitted(true);
+    if (problem !== null) {
+      // The id field marks itself invalid on this render; put the caret in it.
+      requestAnimationFrame(() =>
+        document
+          .querySelector<HTMLElement>('[data-slot="dialog-content"] [aria-invalid="true"]')
+          ?.focus(),
+      );
+      return;
+    }
     setBusy(true);
     setFormError(null);
     try {
@@ -212,7 +229,7 @@ function NewChannelForm({
           <Button variant="outline" onClick={requestClose} disabled={busy}>
             {S.common.cancel}
           </Button>
-          <Button disabled={busy || problem !== null} onClick={() => void submit()}>
+          <Button disabled={busy} onClick={() => void submit()}>
             {busy && <Spinner />}
             {busy ? S.company.channels.creating : S.common.create}
           </Button>
@@ -224,6 +241,7 @@ function NewChannelForm({
             invent, and naming the channel is where anyone starts anyway. */}
         <TextField
           label={S.company.channels.nameField}
+          optional
           value={name}
           info={S.company.channels.nameHint}
           autoFocus
@@ -247,6 +265,7 @@ function NewChannelForm({
         />
         <TextField
           label={S.company.channels.purpose}
+          optional
           multiline
           value={purpose}
           info={S.company.channels.purposeHint}
