@@ -323,16 +323,17 @@ export function ErrorsPanel({
         {items.length === 0 ? (
           <Empty text={S.usage.errorsEmpty} />
         ) : (
-          // The three leading columns are fixed-width and the message column takes the rest; the
-          // table has a floor below which it scrolls sideways inside its own box.
-          <Table className="min-w-[720px] table-fixed">
+          // The three leading columns are fixed-width and the message column takes the rest. In a
+          // narrow page they fold into a line above each message, so the message keeps the
+          // row's width and nothing scrolls sideways.
+          <Table className="table-fixed">
             <TableHeader>
               <TableRow>
-                <TableHead className="w-40">{S.common.time}</TableHead>
+                <TableHead className="w-40 @max-2xl/main:hidden">{S.common.time}</TableHead>
                 {/* Wide enough for the longest code: a tool failure's code carries the tool's
                     name ([env] tool_failed:exec_command), and cutting it hides which tool. */}
-                <TableHead className="w-72">{S.usage.errorsColCode}</TableHead>
-                <TableHead className="w-28">{S.usage.errorsColKind}</TableHead>
+                <TableHead className="w-72 @max-2xl/main:hidden">{S.usage.errorsColCode}</TableHead>
+                <TableHead className="w-28 @max-2xl/main:hidden">{S.usage.errorsColKind}</TableHead>
                 <TableHead>{S.usage.errorsColMessage}</TableHead>
               </TableRow>
             </TableHeader>
@@ -341,36 +342,47 @@ export function ErrorsPanel({
                 const key = kindOf(e.kind);
                 const time = formatDateTime(e.ts);
                 const open = expanded.has(i);
+                const timeCell =
+                  e.count > 1 ? (
+                    <Tooltip>
+                      <TooltipTrigger render={<span tabIndex={0} />}>
+                        {time}
+                        <span className="sr-only">
+                          {` (${S.usage.errorsFirstAt(formatDateTime(e.firstTs))})`}
+                        </span>
+                      </TooltipTrigger>
+                      <TooltipContent>
+                        {S.usage.errorsFirstAt(formatDateTime(e.firstTs))}
+                      </TooltipContent>
+                    </Tooltip>
+                  ) : (
+                    time
+                  );
+                const kindBadge = (
+                  <Badge variant={key === "unexpected" ? "destructive" : "outline"}>
+                    {kindLabel(key)}
+                  </Badge>
+                );
                 return (
                   <TableRow key={`${e.ts}-${i}`} className="align-top">
                     {/* The latest of the row's records; when it stands for several, the first
                         one's time is a hover away (and read out after the time). */}
-                    <TableCell className="tabular-nums text-muted-foreground">
-                      {e.count > 1 ? (
-                        <Tooltip>
-                          <TooltipTrigger render={<span tabIndex={0} />}>
-                            {time}
-                            <span className="sr-only">
-                              {` (${S.usage.errorsFirstAt(formatDateTime(e.firstTs))})`}
-                            </span>
-                          </TooltipTrigger>
-                          <TooltipContent>
-                            {S.usage.errorsFirstAt(formatDateTime(e.firstTs))}
-                          </TooltipContent>
-                        </Tooltip>
-                      ) : (
-                        time
-                      )}
+                    <TableCell className="tabular-nums text-muted-foreground @max-2xl/main:hidden">
+                      {timeCell}
                     </TableCell>
-                    <TableCell className="whitespace-normal font-mono text-muted-foreground">
+                    <TableCell className="whitespace-normal font-mono text-muted-foreground @max-2xl/main:hidden">
                       <span className="block wrap-break-word">{sourceCode(e.source, e.code)}</span>
                     </TableCell>
-                    <TableCell>
-                      <Badge variant={key === "unexpected" ? "destructive" : "outline"}>
-                        {kindLabel(key)}
-                      </Badge>
-                    </TableCell>
+                    <TableCell className="@max-2xl/main:hidden">{kindBadge}</TableCell>
                     <TableCell className="whitespace-normal">
+                      {/* A narrow page: the folded columns, as a line above the message. */}
+                      <div className="mb-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-muted-foreground @2xl/main:hidden">
+                        <span className="tabular-nums">{timeCell}</span>
+                        <span className="min-w-0 font-mono wrap-break-word">
+                          {sourceCode(e.source, e.code)}
+                        </span>
+                        {kindBadge}
+                      </div>
                       {/* One line by default; pressing it shows the whole message, again hides
                           it. How many records the row stands for follows the cut text. */}
                       <Button

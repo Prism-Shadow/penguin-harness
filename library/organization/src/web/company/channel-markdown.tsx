@@ -25,10 +25,8 @@
 import { createContext, useContext, useMemo, type ReactNode } from "react";
 
 import type { Components, Options } from "react-markdown";
-import { Markdown } from "@prismshadow/penguin-kit";
+import { Markdown, Tooltip, TooltipContent, TooltipTrigger } from "@prismshadow/penguin-kit";
 import { S } from "@prismshadow/penguin-web/internal";
-
-import { Hint } from "./shared";
 
 import { PATH_COMPONENTS, remarkPathCapsules } from "./path-capsule";
 import {
@@ -155,9 +153,11 @@ export function ChannelReaderProvider({
 
 /**
  * A mention as a chip: the resolved name after the `@` — and the employee's title after it, a
- * tone lighter, when there is one to say — with the raw token in the hint; warning-toned when it
- * addresses the reader (it waits on them). The ordinary chip sits one step deeper than the
- * bubble's muted fill it is printed on, since a chip the colour of its background is not a chip.
+ * lighter weight, when there is one to say — with the raw token in the hint; on the accent fill
+ * and in the heavier weight when it addresses the reader (never the brand gold behind text). The
+ * ordinary chip sits one step deeper than the bubble's muted fill it is printed on, since a chip
+ * the colour of its background is not a chip. The title stays in the ink: the muted ink on the
+ * chip's fill fell under 4.5:1.
  */
 export function MentionChip({
   raw,
@@ -172,21 +172,26 @@ export function MentionChip({
 }) {
   const noted = note !== "" && note !== label;
   return (
-    <Hint label={raw}>
-      <span
-        // The raw token, as written: what the hint shows and what a test or a script reads.
-        data-token={raw}
-        className={`rounded-sm px-1 ${
-          me
-            ? "bg-warning/15 font-semibold text-foreground"
-            : "bg-foreground/10 font-medium text-foreground"
-        }`}
-      >
-        @{label}
-        {noted && <span className="font-normal text-muted-foreground"> ({note})</span>}
-        {me && <span className="sr-only"> ({S.company.channels.mentionsYou})</span>}
-      </span>
-    </Hint>
+    <Tooltip>
+      <TooltipTrigger
+        render={
+          <span
+            // The raw token, as written: what the hint shows and what a test or a script reads.
+            data-token={raw}
+            className={`rounded-sm px-1 ${
+              me
+                ? "bg-accent font-semibold text-accent-foreground ring-1 ring-border"
+                : "bg-foreground/10 font-medium text-foreground"
+            }`}
+          >
+            @{label}
+            {noted && <span className="font-normal"> ({note})</span>}
+            {me && <span className="sr-only"> ({S.company.channels.mentionsYou})</span>}
+          </span>
+        }
+      />
+      <TooltipContent>{raw}</TooltipContent>
+    </Tooltip>
   );
 }
 

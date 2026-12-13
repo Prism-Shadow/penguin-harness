@@ -48,6 +48,7 @@ import {
   DropdownMenuItem,
   DropdownMenuLabel,
   DropdownMenuSeparator,
+  DropdownMenuTrigger,
   InfoPopover,
   Item,
   ItemActions,
@@ -56,11 +57,13 @@ import {
   ItemGroup,
   ItemMedia,
   ItemTitle,
-  DropdownMenuTrigger,
   Popover,
   PopoverContent,
   PopoverTrigger,
   Spinner,
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
   toast,
 } from "@prismshadow/penguin-kit";
 import {
@@ -79,7 +82,7 @@ import { api, S, useProject, Truncated, toastApiError } from "@prismshadow/pengu
 
 import { EmployeeAvatar, FACE_PX } from "./employee-avatar";
 import { ChannelTextDialog } from "./channel-dialogs";
-import { channelIcon, Hint } from "./shared";
+import { channelIcon } from "./shared";
 import { channelLabel, inviteCandidates, isAllHands, type InviteCandidate } from "./channel-list";
 
 import { parsePrincipal } from "./principals";
@@ -143,24 +146,29 @@ function MemberPopover({
   const label = `${S.company.channels.memberList} · ${S.company.channels.memberCount(members.length)}`;
   return (
     <Popover open={open} onOpenChange={setOpen}>
-      <Hint label={label}>
-        <PopoverTrigger
+      <Tooltip>
+        <TooltipTrigger
           render={
-            <Button
-              variant="ghost"
-              size="sm"
-              aria-label={label}
-              className="shrink-0 gap-1.5 px-1.5 text-muted-foreground"
-            />
+            <PopoverTrigger
+              render={
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  aria-label={label}
+                  className="shrink-0 gap-1.5 px-1.5 text-muted-foreground"
+                />
+              }
+            >
+              {/* The first few only: the count beside the stack already says how many there are. */}
+              <MemberStack members={members} />
+              <span className="text-xs tabular-nums">
+                {S.company.channels.memberCount(members.length)}
+              </span>
+            </PopoverTrigger>
           }
-        >
-          {/* The first few only: the count beside the stack already says how many there are. */}
-          <MemberStack members={members} />
-          <span className="text-xs tabular-nums">
-            {S.company.channels.memberCount(members.length)}
-          </span>
-        </PopoverTrigger>
-      </Hint>
+        />
+        <TooltipContent>{label}</TooltipContent>
+      </Tooltip>
       <PopoverContent
         align="end"
         aria-label={S.company.channels.memberList}
@@ -413,14 +421,9 @@ export function ChannelHeader({
               carries the whole name in its tooltip (the server caps a name at 100 characters). */}
           <div className="flex min-w-0 items-center gap-1.5">
             <ChatHeaderTitle aria-level={1}>{label}</ChatHeaderTitle>
-            {/* Two paragraphs, not one string per channel kind: what a hop is has to be
-                readable here as well as from a relay chip's hint, and only the first half
-                differs between the all-hands channel and an invited one. */}
+            {/* The one fact the header lacks: who is in the channel and whether it can be left. */}
             <InfoPopover subject={label}>
-              <span className="block">
-                {allHands ? S.company.channels.allHandsInfo : S.company.channels.channelInfo}
-              </span>
-              <span className="mt-1.5 block">{S.company.channels.hopSummary}</span>
+              {allHands ? S.company.channels.allHandsInfo : S.company.channels.channelInfo}
             </InfoPopover>
           </div>
           {purpose !== null && <ChatHeaderDescription>{purpose}</ChatHeaderDescription>}
@@ -445,19 +448,24 @@ export function ChannelHeader({
             />
           )}
           <DropdownMenu open={menuOpen} onOpenChange={setMenuOpen}>
-            <Hint label={S.company.channels.channelMenu}>
-              <DropdownMenuTrigger
+            <Tooltip>
+              <TooltipTrigger
                 render={
-                  <Button
-                    variant="ghost"
-                    size="icon-sm"
-                    aria-label={`${S.company.channels.channelMenu}: ${label}`}
-                  />
+                  <DropdownMenuTrigger
+                    render={
+                      <Button
+                        variant="ghost"
+                        size="icon-sm"
+                        aria-label={`${S.company.channels.channelMenu}: ${label}`}
+                      />
+                    }
+                  >
+                    <EllipsisIcon />
+                  </DropdownMenuTrigger>
                 }
-              >
-                <EllipsisIcon />
-              </DropdownMenuTrigger>
-            </Hint>
+              />
+              <TooltipContent>{S.company.channels.channelMenu}</TooltipContent>
+            </Tooltip>
             <DropdownMenuContent align="end" className="w-52">
               {!detail.archived && (
                 <>

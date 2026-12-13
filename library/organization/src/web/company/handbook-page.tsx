@@ -88,6 +88,7 @@ export function HandbookPage() {
         scope={{ kind: "workspace", projectId, workspace: dir, machineId: null }}
         openRequest={openIndex}
         protectedPaths={PROTECTED}
+        rootLabel={S.nav.org.handbook}
       />
     </div>
   );

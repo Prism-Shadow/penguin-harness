@@ -12,7 +12,9 @@
  *
  * An entry whose Agent was deleted says so where the workspace would be, and its menu leaves out
  * whatever needs the Agent (org-chart-page.tsx). A flagged card (invalid, deleted Agent, or off
- * the reporting line) wears a destructive ring.
+ * the reporting line) says so in its footer, a word with its icon; the card itself stays neutral.
+ * The workspace is not drawn on the card (a path cut to fit read as "." or "r…"): it is the
+ * hint on the employee's title.
  *
  * Two ways into that one menu, both the same rows: the kebab (a kit DropdownMenu, the keyboard's
  * and touch's route) and a secondary click anywhere on the card (a kit ContextMenu). The card
@@ -48,16 +50,20 @@ import {
   MetaLineItem,
   Status,
   StatusIcon,
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
   cn,
 } from "@prismshadow/penguin-kit";
 import { FolderIcon, MoreHorizontalIcon, type LucideIcon } from "lucide-react";
 
-import { S, formatMoney, formatPercent, type Currency } from "@prismshadow/penguin-web/internal";
+import { S, formatPercent, type Currency } from "@prismshadow/penguin-web/internal";
 
+import { formatOrgMoney } from "./budget-input";
 import { EmployeeAvatar } from "./employee-avatar";
 import { budgetTone } from "./finance-tree";
-import { Hint, InvalidIcon } from "./shared";
-import { CHART_NODE_H, CHART_NODE_W, workspaceTail } from "./org-chart-tree";
+import { InvalidIcon } from "./shared";
+import { CHART_NODE_H, CHART_NODE_W } from "./org-chart-tree";
 
 /** The legend's order: the states a reader is most likely to be looking for first. */
 const LEGEND_STATES: readonly OrgEmployeeState[] = ["running", "idle", "paused"];
@@ -174,16 +180,15 @@ export function ChartCard({
     setContextOpen(false);
   }, [viewEpoch]);
   const tone = budgetTone(employee.spend.ratio);
-  const spent = formatMoney(employee.spend.cumulative, currency);
+  const spent = formatOrgMoney(employee.spend.cumulative, currency);
   const spend =
     employee.budget === undefined
       ? spent
-      : S.company.spendOfBudget(spent, formatMoney(employee.budget, currency));
+      : S.company.spendOfBudget(spent, formatOrgMoney(employee.budget, currency));
   const spendTitle = `${S.company.chart.spend}: ${spend} · ${
     employee.spend.ratio === undefined ? S.company.noBudget : formatPercent(employee.spend.ratio)
   }`;
   const missing = employee.agentMissing === true;
-  const flagged = employee.invalid !== undefined || detached;
   // The server's sentence is English and names the id; a deleted Agent is said in the reader's
   // language instead.
   const flag = missing
@@ -203,10 +208,7 @@ export function ChartCard({
           render={
             <EntityCard
               aria-label={employee.name}
-              className={cn(
-                "absolute inset-0 gap-x-3 gap-y-2 p-3",
-                flagged && "ring-destructive/50",
-              )}
+              className="absolute inset-0 gap-x-3 gap-y-2 p-3"
             />
           }
         >
@@ -215,7 +217,22 @@ export function ChartCard({
           </EntityCardMedia>
           <EntityCardContent className="pe-6">
             <EntityCardTitle>{employee.name}</EntityCardTitle>
-            <EntityCardDescription className="line-clamp-1">{employee.title}</EntityCardDescription>
+            <Tooltip>
+              <TooltipTrigger
+                render={
+                  <EntityCardDescription className="line-clamp-1">
+                    {employee.title}
+                  </EntityCardDescription>
+                }
+              />
+              <TooltipContent>
+                <span className="block">{employee.title}</span>
+                <span className="flex items-center gap-1 font-mono">
+                  <FolderIcon aria-hidden className="size-3.5 shrink-0" />
+                  {employee.resolvedWorkspace ?? employee.workspace}
+                </span>
+              </TooltipContent>
+            </Tooltip>
           </EntityCardContent>
           <EntityCardFooter className="mt-0 w-full">
             <MetaLine className="w-full text-xs">
@@ -225,18 +242,30 @@ export function ChartCard({
                   <ChartStateDot state={state} />
                 </MetaLineItem>
               )}
-              <Hint label={spendTitle}>
-                <MetaLineItem className={cn("tabular-nums", warned && "text-foreground")}>
-                  {warned && <StatusIcon status={tone === "danger" ? "error" : "warning"} />}
-                  {spend}
-                </MetaLineItem>
-              </Hint>
-              <Hint label={flag ?? employee.resolvedWorkspace ?? employee.workspace}>
-                <MetaLineItem className={cn(flag !== undefined ? "text-destructive" : "font-mono")}>
-                  {flag !== undefined ? <InvalidIcon aria-hidden /> : <FolderIcon aria-hidden />}
-                  {flag ?? workspaceTail(employee.workspace)}
-                </MetaLineItem>
-              </Hint>
+              <Tooltip>
+                <TooltipTrigger
+                  render={
+                    <MetaLineItem className={cn("tabular-nums", warned && "text-foreground")}>
+                      {warned && <StatusIcon status={tone === "danger" ? "error" : "warning"} />}
+                      {spend}
+                    </MetaLineItem>
+                  }
+                />
+                <TooltipContent>{spendTitle}</TooltipContent>
+              </Tooltip>
+              {flag !== undefined && (
+                <Tooltip>
+                  <TooltipTrigger
+                    render={
+                      <MetaLineItem className="min-w-0 text-destructive">
+                        <InvalidIcon aria-hidden />
+                        <span className="truncate">{flag}</span>
+                      </MetaLineItem>
+                    }
+                  />
+                  <TooltipContent>{flag}</TooltipContent>
+                </Tooltip>
+              )}
             </MetaLine>
           </EntityCardFooter>
         </ContextMenuTrigger>
@@ -247,20 +276,25 @@ export function ChartCard({
       {/* The personnel menu's own trigger: the pointer's discoverable route and the keyboard's. */}
       <EntityCardActions className="absolute end-2 top-2">
         <DropdownMenu open={menuOpen} onOpenChange={setMenuOpen}>
-          <Hint label={S.company.chart.nodeMenu}>
-            <DropdownMenuTrigger
+          <Tooltip>
+            <TooltipTrigger
               render={
-                <Button
-                  variant="ghost"
-                  size="icon-xs"
-                  aria-label={menuLabel}
-                  className="cursor-pointer text-muted-foreground"
-                />
+                <DropdownMenuTrigger
+                  render={
+                    <Button
+                      variant="ghost"
+                      size="icon-xs"
+                      aria-label={menuLabel}
+                      className="cursor-pointer text-muted-foreground"
+                    />
+                  }
+                >
+                  <MoreHorizontalIcon />
+                </DropdownMenuTrigger>
               }
-            >
-              <MoreHorizontalIcon />
-            </DropdownMenuTrigger>
-          </Hint>
+            />
+            <TooltipContent>{S.company.chart.nodeMenu}</TooltipContent>
+          </Tooltip>
           <DropdownMenuContent align="start" className="w-52">
             <MenuRows rows={menu} context={false} />
           </DropdownMenuContent>

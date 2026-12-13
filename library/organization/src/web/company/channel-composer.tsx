@@ -111,12 +111,15 @@ function kindTitle(kind: MentionKind): string {
 }
 
 export function ChannelComposer({
+  channel,
   candidates,
   names,
   initialText = "",
   onTextChange,
   onSend,
 }: {
+  /** The channel's name, which the box's placeholder addresses. */
+  channel: string;
   candidates: readonly MentionCandidate[];
   names: ReadonlyMap<string, string>;
   /** The draft this channel was left with. Read once, at mount. */
@@ -387,12 +390,11 @@ export function ChannelComposer({
           <PromptInputTextarea
             ref={inputRef}
             value={text}
-            placeholder={S.company.channels.placeholder}
-            aria-label={S.company.channels.placeholder}
-            // kit-native: the kit has no mention autocomplete for PromptInput; the box is the combobox the list below answers to (APG)
-            role="combobox"
+            placeholder={S.company.channels.placeholder(channel)}
+            aria-label={S.company.channels.placeholder(channel)}
+            // The kit has no mention autocomplete for PromptInput. The box stays a textbox (a
+            // textarea may not take role=combobox) and names the list below while it is open.
             aria-autocomplete="list"
-            aria-expanded={panelOpen}
             aria-controls={panelOpen ? listId : undefined}
             aria-activedescendant={panelOpen && active ? optionId(active) : undefined}
             disabled={sending}

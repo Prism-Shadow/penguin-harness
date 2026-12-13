@@ -34,14 +34,7 @@
  * names and the invite picker, so a hiccup there degrades names to ids rather than blocking
  * the page.
  */
-import {
-  useCallback,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-  type ReactNode,
-} from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useNavigate, useParams } from "react-router";
 import type { OrgChannelMessage } from "@prismshadow/penguin-server/api";
 import type { OrgChannelDetail } from "@prismshadow/penguin-library-organization/types";
@@ -53,28 +46,31 @@ import {
   BubbleContent,
   Button,
   Empty,
+  EmptyContent,
+  EmptyDescription,
+  EmptyHeader,
+  EmptyTitle,
   Marker,
   MarkerContent,
   MarkerIcon,
+  Message,
+  MessageAvatar,
+  MessageContent,
+  MessageHeader,
   MessageScroller,
   MessageScrollerButton,
   MessageScrollerContent,
   MessageScrollerItem,
   MessageScrollerProvider,
   MessageScrollerViewport,
-  useMessageScroller,
-  useMessageScrollerScrollable,
-  EmptyContent,
-  EmptyDescription,
-  EmptyHeader,
-  EmptyTitle,
-  Message,
-  MessageAvatar,
-  MessageContent,
-  MessageHeader,
   Skeleton,
   Spinner,
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
   toast,
+  useMessageScroller,
+  useMessageScrollerScrollable,
 } from "@prismshadow/penguin-kit";
 import {
   ArchiveIcon,
@@ -99,12 +95,11 @@ import {
   failureNode,
 } from "@prismshadow/penguin-web/internal";
 
-
 import { useCompany, useCompanyEvents } from "./company-state";
 
 import { EmployeeAvatar, FACE_PX } from "./employee-avatar";
 import { useOrg } from "./org-layout";
-import { Hint, principalLabel } from "./shared";
+import { principalLabel } from "./shared";
 
 import { ChannelComposer } from "./channel-composer";
 import { useChannelDraft } from "./channel-draft";
@@ -526,9 +521,12 @@ export function ChannelView() {
                     />
                   </span>
                 ))}
-              <Hint label={formatDateTime(m.time)}>
-                <span className="ms-2 tabular-nums">{clockTime(m.time)}</span>
-              </Hint>
+              <Tooltip>
+                <TooltipTrigger
+                  render={<span className="ms-2 tabular-nums">{clockTime(m.time)}</span>}
+                />
+                <TooltipContent>{formatDateTime(m.time)}</TooltipContent>
+              </Tooltip>
               {renderRefs(m)}
             </MarkerContent>
           </Marker>
@@ -544,53 +542,58 @@ export function ChannelView() {
     const senderId = p.kind === "agent" || p.kind === "user" ? p.id : item.sender;
     return (
       <MessageScrollerItem key={first.id} messageId={first.id} className="py-1.5">
-      <Message align={own ? "end" : "start"}>
-        {!own && (
-          // Top-aligned beside the name: who is speaking is one mark, and an avatar tied to the
-          // run's last bubble would drift a screenful below its own name.
-          <MessageAvatar aria-hidden className="size-9 min-w-9 self-start rounded-lg">
-            {p.kind === "agent" ? (
-              <EmployeeAvatar id={p.id} size={FACE_PX.message} className="rounded-lg" />
-            ) : (
-              <span className="flex size-9 items-center justify-center rounded-lg bg-foreground text-sm font-semibold text-background">
-                {avatarInitial(senderName, senderId)}
-              </span>
-            )}
-          </MessageAvatar>
-        )}
-        <MessageContent className={`gap-1 ${own ? "items-end" : "items-start"}`}>
-          {own ? (
-            // A side and a tint are not something every reader can read.
-            <span className="sr-only">{S.company.channels.you}</span>
-          ) : (
-            <MessageHeader className="flex-wrap gap-x-2 px-1">
-              <span className="truncate font-semibold">{senderName}</span>
-              {/* The relay chip names what it is and carries the @-chain rule in its hint:
-                  "hop 3" alone tells a reader nothing about why a message arrived. */}
-              {hopChipShown(item.hop) && (
-                <Hint label={S.company.channels.hopInfo}>
-                  <span className="font-normal">{S.company.channels.hop(item.hop)}</span>
-                </Hint>
+        <Message align={own ? "end" : "start"}>
+          {!own && (
+            // Top-aligned beside the name: who is speaking is one mark, and an avatar tied to the
+            // run's last bubble would drift a screenful below its own name.
+            <MessageAvatar aria-hidden className="size-9 min-w-9 self-start rounded-lg">
+              {p.kind === "agent" ? (
+                <EmployeeAvatar id={p.id} size={FACE_PX.message} className="rounded-lg" />
+              ) : (
+                <span className="flex size-9 items-center justify-center rounded-lg bg-foreground text-sm font-semibold text-background">
+                  {avatarInitial(senderName, senderId)}
+                </span>
               )}
-            </MessageHeader>
+            </MessageAvatar>
           )}
-          {item.messages.map((m, i) => {
-            const shape = bubbleShape(item, i, me);
-            return (
-              <ChannelBubble
-                key={m.id}
-                id={m.id}
-                own={shape.own}
-                last={shape.last}
-                time={m.time}
-                footer={renderRefs(m)}
-              >
-                <ChannelMessageBody text={m.text} projectId={projectId} />
-              </ChannelBubble>
-            );
-          })}
-        </MessageContent>
-      </Message>
+          <MessageContent className={`gap-1 ${own ? "items-end" : "items-start"}`}>
+            {own ? (
+              // A side and a tint are not something every reader can read.
+              <span className="sr-only">{S.company.channels.you}</span>
+            ) : (
+              <MessageHeader className="flex-wrap gap-x-2 px-1">
+                <span className="truncate font-semibold">{senderName}</span>
+                {/* The relay chip names what it is and carries the @-chain rule in its hint:
+                  "hop 3" alone tells a reader nothing about why a message arrived. */}
+                {hopChipShown(item.hop) && (
+                  <Tooltip>
+                    <TooltipTrigger
+                      render={
+                        <span className="font-normal">{S.company.channels.hop(item.hop)}</span>
+                      }
+                    />
+                    <TooltipContent>{S.company.channels.hopInfo}</TooltipContent>
+                  </Tooltip>
+                )}
+              </MessageHeader>
+            )}
+            {item.messages.map((m, i) => {
+              const shape = bubbleShape(item, i, me);
+              return (
+                <ChannelBubble
+                  key={m.id}
+                  id={m.id}
+                  own={shape.own}
+                  last={shape.last}
+                  time={m.time}
+                  footer={renderRefs(m)}
+                >
+                  <ChannelMessageBody text={m.text} projectId={projectId} />
+                </ChannelBubble>
+              );
+            })}
+          </MessageContent>
+        </Message>
       </MessageScrollerItem>
     );
   };
@@ -679,7 +682,9 @@ export function ChannelView() {
                     variant="outline"
                     size={pendingNew > 0 ? "sm" : "icon-sm"}
                     aria-label={
-                      pendingNew > 0 ? S.company.channels.newMessages(pendingNew) : S.chat.jumpToLatest
+                      pendingNew > 0
+                        ? S.company.channels.newMessages(pendingNew)
+                        : S.chat.jumpToLatest
                     }
                   >
                     {pendingNew > 0 ? (
@@ -698,6 +703,7 @@ export function ChannelView() {
               <ChannelComposer
                 // Remounted per draft: the box starts from the text this channel was left with.
                 key={draft.key ?? channelId}
+                channel={label}
                 candidates={candidates}
                 names={names}
                 initialText={draft.initial}
@@ -802,12 +808,21 @@ function ChannelBubble({
             <span aria-hidden className="inline-block w-12" />
           </div>
         )}
-        <Hint label={at}>
-          <span className="absolute end-3 bottom-1.5 text-xs text-muted-foreground tabular-nums">
-            <span className="sr-only">{S.company.channels.sentAt(at)}</span>
-            <span aria-hidden>{clockTime(time)}</span>
-          </span>
-        </Hint>
+        <Tooltip>
+          <TooltipTrigger
+            render={
+              // On the reader's own, tinted bubble the muted ink falls under 4.5:1: the time
+              // takes the bubble's ink there, small enough to stay quiet.
+              <span
+                className={`absolute end-3 bottom-1.5 text-xs tabular-nums ${own ? "" : "text-muted-foreground"}`}
+              >
+                <span className="sr-only">{S.company.channels.sentAt(at)}</span>
+                <span aria-hidden>{clockTime(time)}</span>
+              </span>
+            }
+          />
+          <TooltipContent>{at}</TooltipContent>
+        </Tooltip>
       </BubbleContent>
     </Bubble>
   );
@@ -831,17 +846,22 @@ function RefChip({
   children: string;
 }) {
   return (
-    <Hint label={title}>
-      <Button
-        variant="outline"
-        size="xs"
-        onClick={onClick}
-        className="h-6 rounded-full bg-background/60 px-2 font-normal"
-      >
-        {Icon !== undefined && <Icon />}
-        {children}
-      </Button>
-    </Hint>
+    <Tooltip>
+      <TooltipTrigger
+        render={
+          <Button
+            variant="outline"
+            size="xs"
+            onClick={onClick}
+            className="h-6 rounded-full bg-background/60 px-2 font-normal"
+          >
+            {Icon !== undefined && <Icon />}
+            {children}
+          </Button>
+        }
+      />
+      <TooltipContent>{title}</TooltipContent>
+    </Tooltip>
   );
 }
 

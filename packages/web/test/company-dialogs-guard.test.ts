@@ -15,8 +15,8 @@
  * - A desk renewal is valid untouched — a plain renewal, writing no workspace — and asks before
  *   Esc drops a changed workspace. Once it has renewed, nothing is left unsaved by the time the
  *   page is told, so the page's move to the new desk session is not held by the leave guard.
- * - A new ticket (library/organization/src/web/company/tickets-page.tsx) waits for a title and a slug that keeps
- *   its rule, said under the field as it is typed.
+ * - A new ticket (library/organization/src/web/company/tickets-page.tsx) checks its title and its slug's
+ *   rule when Create is pressed (always pressable), each problem said under its field.
  * - A hire writes at once, the employee's name with it; a new Agent whose picked plugin runs a
  *   stdio MCP server asks first, showing the command it runs on this server, and the question's
  *   own Hire hires. Every Agent of the Project but the system Agent can be hired as it is.
@@ -312,7 +312,7 @@ describe("the calendar event dialog", () => {
     await unmountAll();
   });
 
-  it("waits for a name and a prompt, writes the event on Create, and asks before Esc drops it", async () => {
+  it("checks the name, the prompt and the period on Create, writes the event once they pass, and asks before Esc drops it", async () => {
     const onClose = vi.fn();
     const onSave = vi.fn(async () => true);
     await mount(
@@ -342,11 +342,20 @@ describe("the calendar event dialog", () => {
         h(UnsavedPrompt),
       ),
     );
-    expect(button(en.common.create).disabled).toBe(true);
-    await type(field(en.company.calendar.name), "daily_sweep");
-    expect(button(en.common.create).disabled).toBe(true);
-    await type(field(en.company.calendar.prompt), "Sweep the inbox.");
+    // Create is always pressable (the kit's Forms pattern): pressing it says what is missing.
     expect(button(en.common.create).disabled).toBe(false);
+    await click(button(en.common.create));
+    expect(onSave).not.toHaveBeenCalled();
+    expect(document.body.textContent).toContain(en.company.calendar.errName);
+    expect(document.body.textContent).toContain(en.company.calendar.errPrompt);
+    await type(field(en.company.calendar.name), "daily_sweep");
+    await type(field(en.company.calendar.prompt), "Sweep the inbox.");
+    await type(field(en.company.calendar.period), "2m");
+    await click(button(en.common.create));
+    expect(onSave).not.toHaveBeenCalled();
+    expect(document.body.textContent).toContain(en.company.calendar.errPeriod);
+    await type(field(en.company.calendar.period), "30m");
+    expect(document.body.textContent).not.toContain(en.company.calendar.errName);
 
     // The kit's dialog hears Esc where a key pressed inside it lands.
     topDialog().dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
@@ -367,7 +376,7 @@ describe("the new ticket dialog", () => {
     await unmountAll();
   });
 
-  it("waits for a title and a slug that keeps its rule, and asks before Cancel drops the typing", async () => {
+  it("checks the title and the slug's rule on Create, and asks before Cancel drops the typing", async () => {
     stubFetch(() => apiError(404, "not_found"));
     const onClose = vi.fn();
     await mount(
@@ -386,12 +395,13 @@ describe("the new ticket dialog", () => {
         h(UnsavedPrompt),
       ),
     );
-    expect(button(en.common.create).disabled).toBe(true);
-    await type(field(en.company.tickets.ticketTitle), "Write the FAQ");
     expect(button(en.common.create).disabled).toBe(false);
+    await click(button(en.common.create));
+    expect(document.body.textContent).toContain(en.company.tickets.errTitle);
+    await type(field(en.company.tickets.ticketTitle), "Write the FAQ");
+    expect(document.body.textContent).not.toContain(en.company.tickets.errTitle);
     await type(field(en.company.tickets.slug), "Bad Slug");
     expect(document.body.textContent).toContain(en.company.tickets.slugInvalid);
-    expect(button(en.common.create).disabled).toBe(true);
 
     await click(button(en.common.cancel));
     expect(promptOpen()).toBe(true);

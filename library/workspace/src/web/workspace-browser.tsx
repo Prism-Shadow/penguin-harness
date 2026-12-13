@@ -440,7 +440,10 @@ export function WorkspaceBrowser({
   onAddReference,
   protectedPaths,
   workspacePath = null,
+  rootLabel = S.files.root,
 }: {
+  /** What the path strip calls the top of the tree ("." for a Workspace; a host names its own, the handbook "Handbook"). */
+  rootLabel?: string;
   /**
    * The Workspace on screen: a Session's (the chat page), or a directory named by its path (the
    * new-chat draft's chosen folder). Changing it starts the panel over, as a Session switch does.
@@ -1898,8 +1901,8 @@ export function WorkspaceBrowser({
    */
   const crumbTarget = selectedPath ?? currentDir;
   const crumbSegments =
-    crumbTarget === "" ? [S.files.root] : [S.files.root, ...crumbTarget.split("/")];
-  const crumbPath = crumbTarget === "" ? S.files.root : `${S.files.root}/${crumbTarget}`;
+    crumbTarget === "" ? [rootLabel] : [rootLabel, ...crumbTarget.split("/")];
+  const crumbPath = crumbTarget === "" ? rootLabel : `${rootLabel}/${crumbTarget}`;
   const showTree = narrow ? selectedPath === null : treeVisible;
   const treeAlone = narrow && showTree;
   const canEdit = preview !== null && editor === null && canEditPreview(preview);
@@ -1920,7 +1923,7 @@ export function WorkspaceBrowser({
   const openInNewTabLabel = previewIsolated
     ? S.files.openInNewTab
     : `${S.files.openInNewTab}: ${S.files.previewNotIsolatedHint}`;
-  const dirLabel = (dir: string): string => (dir === "" ? S.files.root : dir);
+  const dirLabel = (dir: string): string => (dir === "" ? rootLabel : dir);
   const fileMenuLabels: FileMenuLabels = {
     copyPath: S.files.copyPath,
     addToChat: S.files.addToChat,

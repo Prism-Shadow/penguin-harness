@@ -94,6 +94,7 @@ import {
   AlertTitle,
   BreadcrumbTrail,
   Button,
+  buttonVariants,
   Command,
   CommandEmpty,
   CommandGroup,
@@ -1715,19 +1716,22 @@ export function WorkspaceFinder({
             {formatDateTime(new Date(entry.mtime).toISOString())}
           </span>
         )}
-        {/* One click on the chevron enters the folder (the row itself selects it). Out of the
-            tab order: the list's keys already open the active row with Enter. */}
+        {/* One click on the chevron enters the folder (the row itself selects it). A pointer
+            shortcut only, drawn as a button but not one: a control inside an option is nested
+            interactive content, and the keyboard and screen readers open the active row with
+            Enter or a double click already. */}
         {folder && (
           <Tooltip>
             <TooltipTrigger
               render={
-                <Button
-                  variant="ghost"
-                  size="icon-xs"
-                  tabIndex={-1}
-                  aria-label={f.openFolder(entry.name)}
+                <span
+                  aria-hidden
                   data-finder-open={entry.path}
-                  className="text-muted-foreground"
+                  className={buttonVariants({
+                    variant: "ghost",
+                    size: "icon-xs",
+                    className: "text-muted-foreground",
+                  })}
                   onClick={(event) => {
                     event.stopPropagation();
                     openEntry(entry.path);

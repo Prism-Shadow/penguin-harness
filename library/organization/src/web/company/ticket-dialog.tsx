@@ -105,6 +105,9 @@ import {
   TimelineItem,
   TimelineTime,
   TimelineTitle,
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
   cn,
   toast,
 } from "@prismshadow/penguin-kit";
@@ -114,7 +117,6 @@ import {
   api,
   S,
   formatDateTime,
-  formatMoney,
   useAuth,
   useProject,
   useTheme,
@@ -122,6 +124,7 @@ import {
   failureNode,
 } from "@prismshadow/penguin-web/internal";
 
+import { formatOrgMoney } from "./budget-input";
 import { useCompany } from "./company-state";
 
 import { PathMarkdown, PathText } from "./path-capsule";
@@ -129,7 +132,6 @@ import { EmployeeAvatar } from "./employee-avatar";
 import {
   BlockedBadge,
   ErrorLine,
-  Hint,
   PrincipalChip,
   PriorityBadge,
   QuietLine,
@@ -464,7 +466,6 @@ function TicketDialog({
       : []),
   ];
 
-
   /** A section's trailing controls: an edit button at rest, cancel / save while it is open. */
   const sectionActions = (section: Section) =>
     editing === section ? (
@@ -589,14 +590,18 @@ function TicketDialog({
               </div>
               <span className="inline-flex items-center gap-1 font-mono text-xs text-muted-foreground">
                 {detail.ticketId}
-                <CopyButton value={detail.ticketId} size="icon-xs" aria-label={S.company.tickets.copyId} />
+                <CopyButton
+                  value={detail.ticketId}
+                  size="icon-xs"
+                  aria-label={S.company.tickets.copyId}
+                />
               </span>
               <MetaLine className="text-xs text-muted-foreground">
                 <MetaLineItem className="tabular-nums">
-                  {`${S.company.tickets.cost} ${formatMoney(detail.cost, currency)}`}
+                  {`${S.company.tickets.cost} ${formatOrgMoney(detail.cost, currency)}`}
                 </MetaLineItem>
                 <MetaLineItem className="tabular-nums">
-                  {`${S.company.tickets.rolledUpCost} ${formatMoney(detail.rolledUpCost, currency)}`}
+                  {`${S.company.tickets.rolledUpCost} ${formatOrgMoney(detail.rolledUpCost, currency)}`}
                 </MetaLineItem>
               </MetaLine>
             </>
@@ -754,7 +759,7 @@ function TicketDialog({
                     {row(
                       S.company.tickets.notify,
                       detail.notify.length === 0 ? (
-                        <span className="text-muted-foreground">{S.common.none}</span>
+                        <span className="text-muted-foreground">{S.company.tickets.noneValue}</span>
                       ) : (
                         <span className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
                           {detail.notify.map((p) => (
@@ -794,7 +799,11 @@ function TicketDialog({
               {section(
                 S.company.tickets.acceptance,
                 sectionActions("acceptance"),
-                textSection("acceptance", detail.acceptanceCriteria, S.company.tickets.noAcceptance),
+                textSection(
+                  "acceptance",
+                  detail.acceptanceCriteria,
+                  S.company.tickets.noAcceptance,
+                ),
               )}
 
               {/* Progress: the sentences as written, oldest first, plus the one-line append.
@@ -828,11 +837,7 @@ function TicketDialog({
                       value={progressText}
                       onChange={(e) => setProgressText(e.target.value)}
                     />
-                    <Button
-                      type="submit"
-                      variant="outline"
-                      disabled={busy || !progressText.trim()}
-                    >
+                    <Button type="submit" variant="outline" disabled={busy || !progressText.trim()}>
                       {S.company.tickets.addProgress}
                     </Button>
                   </form>
@@ -852,8 +857,8 @@ function TicketDialog({
                   title={S.company.tickets.children}
                   summary={
                     counts === null || counts.childrenEmpty
-                      ? S.common.none
-                      : `${counts.children}, ${S.company.tickets.rolledUpCost} ${formatMoney(detail.rolledUpCost, currency)}`
+                      ? S.company.tickets.noneValue
+                      : `${counts.children}, ${S.company.tickets.rolledUpCost} ${formatOrgMoney(detail.rolledUpCost, currency)}`
                   }
                 >
                   {children.length === 0 ? (
@@ -881,11 +886,16 @@ function TicketDialog({
                           <ItemActions>
                             {"status" in c && <TicketStatusBadge status={c.status} />}
                             {"cost" in c && (
-                              <Hint label={S.company.tickets.cost}>
-                                <span className="font-mono text-xs text-muted-foreground tabular-nums">
-                                  {formatMoney(c.cost, currency)}
-                                </span>
-                              </Hint>
+                              <Tooltip>
+                                <TooltipTrigger
+                                  render={
+                                    <span className="font-mono text-xs text-muted-foreground tabular-nums">
+                                      {formatOrgMoney(c.cost, currency)}
+                                    </span>
+                                  }
+                                />
+                                <TooltipContent>{S.company.tickets.cost}</TooltipContent>
+                              </Tooltip>
                             )}
                           </ItemActions>
                         </Item>
@@ -901,12 +911,12 @@ function TicketDialog({
                   title={S.company.tickets.sessions}
                   summary={
                     counts === null || counts.sessionsEmpty
-                      ? S.common.none
+                      ? S.company.tickets.noneValue
                       : S.company.tickets.sessionsCount(counts.sessions)
                   }
                 >
                   {detail.sessionItems.length === 0 ? (
-                    <QuietLine>{S.common.none}</QuietLine>
+                    <QuietLine>{S.company.tickets.noneValue}</QuietLine>
                   ) : (
                     <ItemGroup>
                       {detail.sessionItems.map((s) => (
@@ -921,11 +931,18 @@ function TicketDialog({
                                 // was deleted, say): the server answers it with no Agent, and
                                 // there is nothing to open, so it is plain text and never
                                 // becomes a Temporary entry.
-                                <Hint label={titledHint(s.title, s.sessionId)}>
-                                  <span className="truncate text-muted-foreground">
-                                    {s.title ?? s.sessionId}
-                                  </span>
-                                </Hint>
+                                <Tooltip>
+                                  <TooltipTrigger
+                                    render={
+                                      <span className="truncate text-muted-foreground">
+                                        {s.title ?? s.sessionId}
+                                      </span>
+                                    }
+                                  />
+                                  <TooltipContent>
+                                    {titledHint(s.title, s.sessionId)}
+                                  </TooltipContent>
+                                </Tooltip>
                               ) : (
                                 <TitleButton
                                   hint={titledHint(s.title, s.sessionId)}
@@ -959,7 +976,7 @@ function TicketDialog({
                 {/* Every write the ticket file recorded, newest first. */}
                 <TicketFold
                   title={S.company.tickets.history}
-                  summary={history.length === 0 ? S.common.none : `${history.length}`}
+                  summary={history.length === 0 ? S.company.tickets.noneValue : `${history.length}`}
                 >
                   {history.length === 0 ? (
                     <QuietLine>{S.company.tickets.historyEmpty}</QuietLine>
@@ -1001,11 +1018,7 @@ function TicketDialog({
                 {S.company.tickets.unblock}
               </Button>
             ) : (
-              <Button
-                variant="outline"
-                disabled={busy || editing !== null}
-                onClick={startBlock}
-              >
+              <Button variant="outline" disabled={busy || editing !== null} onClick={startBlock}>
                 {S.company.tickets.block}
               </Button>
             )}
@@ -1041,7 +1054,9 @@ function TicketDialog({
 
         <MoveTicketConfirm
           move={
-            detail === null || pendingMove === null ? null : { title: detail.title, to: pendingMove }
+            detail === null || pendingMove === null
+              ? null
+              : { title: detail.title, to: pendingMove }
           }
           busy={busy}
           onClose={() => (busy ? undefined : setPendingMove(null))}
@@ -1088,23 +1103,29 @@ function TicketDialog({
  * create form, which asks the same questions.
  */
 export function TicketTextField({
+  id: givenId,
   label,
   value,
   onChange,
   info,
   required = false,
+  optional = false,
   description,
   error,
   mono = false,
   rows,
   autoFocus = false,
 }: {
+  /** The control's id, for a form that focuses its first problem; generated otherwise. */
+  id?: string;
   label: string;
   value: string;
   onChange: (value: string) => void;
   info?: ReactNode;
-  /** Marks the field required: the native attribute for assistive tech, the "*" after the title. */
+  /** The native required attribute (the kit's Forms pattern marks the optional fields, not these). */
   required?: boolean;
+  /** Says "(optional)" after the title. */
+  optional?: boolean;
   description?: ReactNode;
   error?: string;
   mono?: boolean;
@@ -1112,7 +1133,8 @@ export function TicketTextField({
   rows?: number;
   autoFocus?: boolean;
 }) {
-  const id = useId();
+  const ownId = useId();
+  const id = givenId ?? ownId;
   const noteId = `${id}-note`;
   const invalid = error !== undefined;
   const control = {
@@ -1128,10 +1150,8 @@ export function TicketTextField({
     <Field data-invalid={invalid || undefined}>
       <FieldLabel htmlFor={id} {...(info !== undefined ? { info } : {})}>
         {label}
-        {required && (
-          <span aria-hidden className="text-destructive">
-            *
-          </span>
+        {optional && (
+          <span className="font-normal text-muted-foreground">{S.company.optional}</span>
         )}
       </FieldLabel>
       {rows !== undefined ? (
@@ -1218,7 +1238,13 @@ export function PriorityField({
 }
 
 /** The due date, `YYYY-MM-DD` or "" for none, on the kit's date picker. */
-export function DueField({ value, onChange }: { value: string; onChange: (value: string) => void }) {
+export function DueField({
+  value,
+  onChange,
+}: {
+  value: string;
+  onChange: (value: string) => void;
+}) {
   const id = useId();
   return (
     <Field>

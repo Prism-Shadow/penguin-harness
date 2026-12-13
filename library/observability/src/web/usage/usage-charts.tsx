@@ -117,7 +117,11 @@ export function bucketAxis(
 }
 
 /** The chart frame: the kit container at the usage charts' height. */
-export const CHART_CLASS = "aspect-auto h-64 w-full";
+// The chart's svg is a keyboard stop (Recharts' accessibility layer: arrows walk the buckets), and
+// the kit's ChartContainer hides its outline, so the container draws the focus ring meanwhile
+// (kit gap: ChartContainer has no ring for its focusable surface).
+export const CHART_CLASS =
+  "aspect-auto h-64 w-full rounded-md has-[.recharts-surface:focus-visible]:ring-2 has-[.recharts-surface:focus-visible]:ring-ring has-[.recharts-surface:focus-visible]:ring-offset-2 has-[.recharts-surface:focus-visible]:ring-offset-background";
 
 // —— Requests + success rate, broken down by entity ——
 
@@ -189,6 +193,7 @@ export function RequestsChart({
     >
       <ComposedChart
         accessibilityLayer
+        aria-label={label}
         data={rows}
         margin={{ top: 4, right: 0, bottom: 0, left: 0 }}
       >
@@ -332,6 +337,7 @@ export function TokenBarChart({
     >
       <ComposedChart
         accessibilityLayer
+        aria-label={label}
         data={rows}
         margin={{ top: 4, right: 0, bottom: 0, left: 0 }}
       >

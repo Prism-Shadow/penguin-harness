@@ -158,7 +158,7 @@ function ChannelRow({
       <SidebarGlyph icon={sidebarChannelGlyph(channel.channelId)} className="text-muted-foreground" />
       <span className="min-w-0 flex-1 truncate">{label}</span>
       {channel.mentionsMe > 0 && (
-        <Badge variant="warning" className="h-4 px-1.5">
+        <Badge variant="secondary" className="h-4 px-1.5">
           {S.company.channels.mentionChip}
         </Badge>
       )}
@@ -306,7 +306,10 @@ export function ChannelSidebar({
       </SidebarGroup>
       {groups.others.length > 0 && (
         <SidebarGroup>
-          <SidebarGroupLabel>{`${S.company.channels.others} (${groups.others.length})`}</SidebarGroupLabel>
+          <SidebarGroupLabel className="gap-1.5">
+            {S.company.channels.others}
+            <span className="tabular-nums">{groups.others.length}</span>
+          </SidebarGroupLabel>
           <SidebarGroupContent>
             <SidebarMenu>{groups.others.map((c) => row(c, true))}</SidebarMenu>
           </SidebarGroupContent>
@@ -315,8 +318,9 @@ export function ChannelSidebar({
       {groups.archived.length > 0 && (
         <Collapsible open={archivedOpen} onOpenChange={setArchivedOpen} className="group/collapsible">
           <SidebarGroup>
-            <SidebarGroupLabel render={<CollapsibleTrigger />}>
-              {`${S.company.channels.archivedGroup} (${groups.archived.length})`}
+            <SidebarGroupLabel render={<CollapsibleTrigger />} className="w-full gap-1.5">
+              {S.company.channels.archivedGroup}
+              <span className="tabular-nums">{groups.archived.length}</span>
               <SidebarGlyph icon={ChevronDownIcon} className="ml-auto motion-chevron group-data-open/collapsible:rotate-180" />
             </SidebarGroupLabel>
             <CollapsibleContent>

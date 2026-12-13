@@ -22,15 +22,20 @@
 import { useMemo, type ReactNode } from "react";
 
 import type { Components, Options } from "react-markdown";
-import { Markdown, MarkdownProvider, useCopyToClipboard } from "@prismshadow/penguin-kit";
+import {
+  Markdown,
+  MarkdownProvider,
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+  useCopyToClipboard,
+} from "@prismshadow/penguin-kit";
 import { CheckIcon, FileIcon, FolderIcon } from "lucide-react";
 // p4: the conversation bodies an organization's desk draws are still the UI package's Md (the
 // chat's slice moves them); its extension provider is what reaches them until then.
 import { MdExtensionsProvider } from "@prismshadow/penguin-ui";
 import type { MdExtensions } from "@prismshadow/penguin-ui";
 import { S } from "@prismshadow/penguin-web/internal";
-
-import { Hint } from "./shared";
 
 import {
   codePath,
@@ -49,19 +54,26 @@ export function PathCapsule({ path, label }: { path: string; label?: string }) {
   const Glyph = copied ? CheckIcon : pathKind(path) === "file" ? FileIcon : FolderIcon;
   return (
     <>
-      <Hint label={copied ? S.common.copied : S.company.pathCapsule.hint(path)}>
-        <button
-          type="button"
-          aria-label={S.company.pathCapsule.copy(path)}
-          onClick={() => void copy(path)}
-          // Baseline-aligned on the label, so the capsule sits on the sentence's line; the glyph
-          // centres itself instead of dragging the baseline down to its own bottom edge.
-          className="inline-flex max-w-full items-baseline gap-1 rounded-sm bg-muted px-1 text-foreground transition-colors duration-150 hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none"
-        >
-          <Glyph aria-hidden className="size-3 shrink-0 self-center text-muted-foreground" />
-          <span className="min-w-0 truncate">{label ?? pathLabel(path)}</span>
-        </button>
-      </Hint>
+      <Tooltip>
+        <TooltipTrigger
+          render={
+            <button
+              type="button"
+              aria-label={S.company.pathCapsule.copy(path)}
+              onClick={() => void copy(path)}
+              // Baseline-aligned on the label, so the capsule sits on the sentence's line; the glyph
+              // centres itself instead of dragging the baseline down to its own bottom edge.
+              className="inline-flex max-w-full items-baseline gap-1 rounded-sm bg-muted px-1 text-foreground transition-colors duration-150 hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none"
+            >
+              <Glyph aria-hidden className="size-3 shrink-0 self-center text-muted-foreground" />
+              <span className="min-w-0 truncate">{label ?? pathLabel(path)}</span>
+            </button>
+          }
+        />
+        <TooltipContent>
+          {copied ? S.common.copied : S.company.pathCapsule.hint(path)}
+        </TooltipContent>
+      </Tooltip>
       <span aria-live="polite" aria-atomic="true" className="sr-only">
         {copied ? S.common.copied : ""}
       </span>

@@ -183,7 +183,7 @@ export interface SpendStateMark {
 /**
  * The state column's marks for one employee: its live state first — running, or on the desk —
  * then what its budget has to say about it. A budget pause is the *reason* a live state reads
- * `paused`, so the two collapse into the single danger mark that names it; a row never says
+ * `paused`, so the two collapse into the single warning mark that names it; a row never says
  * "paused" twice. The live state is joined from the org chart, which the finance page fetches
  * best effort, so an absent one leaves the budget marks standing alone rather than blocking
  * the table on a second request.
@@ -195,7 +195,7 @@ export function spendStateMarks(
   const out: SpendStateMark[] = [];
   if (live !== undefined && live !== "paused")
     out.push({ tone: employeeStateTone(live), key: live });
-  if (row.paused || live === "paused") out.push({ tone: "danger", key: "paused" });
+  if (row.paused || live === "paused") out.push({ tone: "attention", key: "paused" });
   else if (row.warned) out.push({ tone: "attention", key: "warned" });
   return out;
 }

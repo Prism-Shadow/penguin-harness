@@ -244,7 +244,7 @@ function DeskRow({
         <span className="min-w-0 truncate">{shown.primary}</span>
         {shown.note !== "" && (
           <span className="max-w-[45%] shrink-[9999] truncate text-xs text-muted-foreground">
-            ({shown.note})
+            {shown.note}
           </span>
         )}
       </span>
@@ -412,10 +412,13 @@ function FoldGroup({
   label,
   open,
   onOpenChange,
+  count,
   action,
   children,
 }: {
   label: string;
+  /** How many rows the group holds: a quiet figure after the label, no brackets. */
+  count?: number;
   open: boolean;
   onOpenChange: (open: boolean) => void;
   action?: ReactNode;
@@ -424,8 +427,9 @@ function FoldGroup({
   return (
     <Collapsible open={open} onOpenChange={onOpenChange} className="group/collapsible">
       <SidebarGroup>
-        <SidebarGroupLabel render={<CollapsibleTrigger />}>
+        <SidebarGroupLabel render={<CollapsibleTrigger />} className="w-full gap-1.5">
           {label}
+          {count !== undefined && <span className="tabular-nums">{count}</span>}
           <SidebarGlyph
             icon={ChevronDownIcon}
             className="ml-auto motion-chevron group-data-open/collapsible:rotate-180"
@@ -520,7 +524,8 @@ export function OrgSessionGroups({
   return (
     <>
         <FoldGroup
-          label={S.company.sessionList.desks(desks.length)}
+          label={S.company.sessionList.desks}
+          count={desks.length}
           open={desksOpen}
           onOpenChange={setDesksOpen}
         >

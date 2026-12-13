@@ -360,6 +360,7 @@ export function PagedDialog<K extends string>({
   const activeLabel = activeItem?.label ?? title;
   const railRef = useRef<HTMLElement>(null);
   const contentRef = useRef<HTMLDivElement>(null);
+  const paneRef = useRef<HTMLDivElement>(null);
   const [actionsRow, setActionsRow] = useState<HTMLElement | null>(null);
 
   // At phone width the rail is a strip: keep the active page's entry in view.
@@ -407,11 +408,10 @@ export function PagedDialog<K extends string>({
       <DialogContent
         ref={contentRef}
         data-slot="paged-dialog"
-        // Opening on a page starts the keyboard on that page's rail entry, not on the first
-        // control inside the page.
-        initialFocus={() =>
-          railRef.current?.querySelector<HTMLElement>('[aria-current="page"]') ?? true
-        }
+        // DESIGN.md §Focus and state: a settings dialog opens on the first control of its page,
+        // not on its own section list (Shift+Tab reaches the list); a page with no control yet
+        // (still loading) starts on the page's scroll region.
+        initialFocus={() => firstPageControl(paneRef.current)}
         className="flex h-[calc(100svh-2rem)] flex-col gap-0 overflow-hidden p-0 [--scroll-hint-gap:0px] [--scroll-hint-pad:0px] sm:h-[min(40rem,calc(100svh-2rem))] sm:max-w-4xl md:flex-row"
       >
         <DialogTitle className="sr-only">{title}</DialogTitle>
@@ -451,6 +451,7 @@ export function PagedDialog<K extends string>({
             </h2>
           </header>
           <div
+            ref={paneRef}
             tabIndex={0}
             role="region"
             aria-label={activeLabel}
@@ -468,6 +469,26 @@ export function PagedDialog<K extends string>({
         </div>
       </DialogContent>
     </Dialog>
+  );
+}
+
+const TABBABLE =
+  'input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), button:not([disabled]), a[href], [contenteditable="true"], [tabindex]:not([tabindex="-1"])';
+
+/**
+ * The first visible control inside a PagedDialog's page, else the page's scroll region. A "?"
+ * beside a field's label explains it rather than acting on it, so focus passes over it.
+ */
+function firstPageControl(pane: HTMLElement | null): HTMLElement | true {
+  if (!pane) return true;
+  const visible = Array.from(pane.querySelectorAll<HTMLElement>(TABBABLE)).filter(
+    (el) =>
+      el.tabIndex >= 0 &&
+      el.getClientRects().length > 0 &&
+      !el.closest('[inert], [aria-hidden="true"]'),
+  );
+  return (
+    visible.find((el) => !el.matches('[data-slot="info-popover-trigger"]')) ?? visible[0] ?? pane
   );
 }
 

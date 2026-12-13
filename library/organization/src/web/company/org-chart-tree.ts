@@ -242,11 +242,3 @@ export function layoutOrgTree(
     detachedTop,
   };
 }
-
-/** The last path segment of a workspace (`.` and the root stay as they are): the node's workspace tail. */
-export function workspaceTail(workspace: string): string {
-  const trimmed = workspace.trim();
-  if (trimmed === "" || trimmed === ".") return ".";
-  const parts = trimmed.split(/[/\\]+/).filter(Boolean);
-  return parts[parts.length - 1] ?? "/";
-}

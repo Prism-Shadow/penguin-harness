@@ -12,6 +12,7 @@
  */
 import { useCallback, useEffect, useId, useState, type ReactNode } from "react";
 import type { UserInfo } from "@prismshadow/penguin-server/api";
+import { EllipsisIcon } from "lucide-react";
 import {
   Alert,
   AlertDescription,
@@ -30,6 +31,10 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
   Field,
   FieldDescription,
   FieldError,
@@ -108,22 +113,24 @@ export function AdminUsersSection() {
           ))}
         </div>
       ) : (
-        <Table>
+        // Fixed layout: the username takes what the role and the actions leave and wraps
+        // anywhere, so a long name never pushes the actions out of the dialog.
+        <Table className="table-fixed">
           <TableHeader>
             <TableRow>
               <TableHead>{S.common.username}</TableHead>
-              <TableHead>{S.common.role}</TableHead>
-              {/* At phone width the date gives way (to the username cell), so the row's actions stay on screen. */}
-              <TableHead className="hidden sm:table-cell">{S.common.created}</TableHead>
-              <TableHead className="text-right">{S.common.actions}</TableHead>
+              <TableHead className="w-20">{S.common.role}</TableHead>
+              <TableHead className="w-12 text-right sm:w-52">
+                <span className="max-sm:sr-only">{S.common.actions}</span>
+              </TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
             {users.map((u) => (
               <TableRow key={u.userId}>
-                <TableCell className="font-medium whitespace-normal">
-                  <span className="inline-flex flex-wrap items-center gap-x-2 gap-y-1">
-                    {u.userId}
+                <TableCell className="font-medium whitespace-normal wrap-anywhere">
+                  <span className="inline-flex max-w-full flex-wrap items-center gap-x-2 gap-y-1">
+                    <span className="min-w-0">{u.userId}</span>
                     {u.passwordIsInitial && (
                       <Badge variant="outline">{S.admin.initialPasswordFlag}</Badge>
                     )}
@@ -134,8 +141,9 @@ export function AdminUsersSection() {
                   {u.displayName !== undefined && (
                     <p className="text-xs font-normal text-muted-foreground">{u.displayName}</p>
                   )}
-                  {/* The Created column gives way at phone width; its date moves here. */}
-                  <p className="text-xs font-normal text-muted-foreground tabular-nums sm:hidden">
+                  {/* The creation date under the name: a column of its own left the name too
+                      little room in the dialog. */}
+                  <p className="text-xs font-normal text-muted-foreground tabular-nums">
                     {S.common.created} {formatDateTime(u.createdAt)}
                   </p>
                 </TableCell>
@@ -144,11 +152,33 @@ export function AdminUsersSection() {
                     {u.isAdmin ? S.admin.roleAdmin : S.admin.roleUser}
                   </Badge>
                 </TableCell>
-                <TableCell className="hidden text-muted-foreground tabular-nums sm:table-cell">
-                  {formatDateTime(u.createdAt)}
-                </TableCell>
                 <TableCell className="text-right whitespace-normal">
-                  <div className="flex flex-wrap justify-end gap-1">
+                  {/* At phone width the two actions fold into the row's menu. */}
+                  <DropdownMenu>
+                    <DropdownMenuTrigger
+                      render={
+                        <Button
+                          size="icon-sm"
+                          variant="ghost"
+                          aria-label={S.admin.rowActions(u.userId)}
+                          className="sm:hidden"
+                        />
+                      }
+                    >
+                      <EllipsisIcon />
+                    </DropdownMenuTrigger>
+                    <DropdownMenuContent align="end">
+                      <DropdownMenuItem onClick={() => setResetting(u)}>
+                        {S.admin.resetPassword}
+                      </DropdownMenuItem>
+                      {!u.isAdmin && (
+                        <DropdownMenuItem variant="destructive" onClick={() => setDeleting(u)}>
+                          {S.common.delete}
+                        </DropdownMenuItem>
+                      )}
+                    </DropdownMenuContent>
+                  </DropdownMenu>
+                  <div className="flex flex-wrap justify-end gap-1 max-sm:hidden">
                     <Button size="sm" variant="ghost" onClick={() => setResetting(u)}>
                       {S.admin.resetPassword}
                     </Button>

@@ -135,7 +135,7 @@ export function OrgSwitcher({ onNavigate }: { onNavigate?: () => void }) {
             {channelNote !== null && (
               <span aria-hidden className="flex shrink-0">
                 {company.channelMentions > 0 ? (
-                  <Badge variant="warning">{`@${company.channelMentions}`}</Badge>
+                  <Badge variant="secondary">{`@${company.channelMentions}`}</Badge>
                 ) : (
                   <Badge variant="secondary" className="tabular-nums">
                     {company.channelUnread > 99 ? "99+" : company.channelUnread}

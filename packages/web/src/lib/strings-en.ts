@@ -667,15 +667,15 @@ export const en: Strings = {
     shortcutsTitle: "Keyboard shortcuts",
     archivedTitle: "Archived chats",
     archivedInfo:
-      "Chats that are not in the sidebar: the ones you archived, and the ones a program opened (the API, scheduled tasks, penguin run) until you unarchive them. An archived chat shows only its title and time; unarchived, it returns to the sidebar and later runs leave it there.",
+      "Chats you archived, and chats a program opened (the API, scheduled tasks, penguin run). Unarchived, a chat returns to the sidebar and stays there.",
     /** The Shortcuts page's "?": what follows the platform, where bindings live, and the browser's own claims. */
     shortcutsInfo:
-      "Shortcuts follow the platform: ⌘ on macOS, Ctrl elsewhere. A change applies at once in every tab of this browser; the account's other browsers and the desktop app pick it up the next time they load. Bindings are stored per account and per platform, so a Mac and a Windows machine each keep their own. A browser tab cannot receive the chords the browser itself reserves (Ctrl+W / ⌘W, for example), so those work in the desktop app only; a chord the browser also uses (Ctrl+P / ⌘P prints) takes over that browser function in a browser tab. The list marks both.",
+      "Saved per account and per platform. Chords the browser reserves, such as ⌘W, work only in the desktop app; the list marks them.",
     accountTitle: "Account",
     /** Trace import: the two pickers' accessible names, the pick-a-file action, and its outcomes. */
     importTrace: "Import Trace",
     importTraceInfo:
-      "Upload a .jsonl Trace exported from another install and it becomes a conversation of the chosen Agent. Both halves of the destination are picked here: the endpoint is per-Agent — a Trace file's own session_meta cannot name a local Agent, since its agent_state path belongs to the machine that exported it — and the Project is asked for because this dialog does not show which one is open, which also means a Trace can go to a Project other than the open one. Exporting happens in a conversation's Trace panel.",
+      "A .jsonl Trace exported from another install becomes a conversation of the Agent you pick, in the Project you pick.",
     importTraceProject: "Import into project",
     importTraceAgent: "Import into agent",
     importTracePick: "Choose file",
@@ -685,14 +685,7 @@ export const en: Strings = {
     /** Admin-only sub-page (server-global); its explanation is disclosed at the pane heading. */
     proxyTitle: "Proxy options",
     proxyInfo:
-      "Server-global, and in force the moment it is saved — nothing to restart. Loopback " +
-      "addresses always go direct. The reachability test sends one credential-free GET to each " +
-      "address listed below and measures this server's own outbound hop: any HTTP answer counts " +
-      "as reachable, 401 and 403 included — a refused credential still proves DNS, TCP and TLS " +
-      "all completed — while unreachable means the transport itself failed. It measures the " +
-      "saved settings, since only a save rebuilds the outbound dispatcher; that is why the test " +
-      "sits below Save, and why an edited address has to be saved before testing. Results " +
-      "appear one by one, each as soon as its own answer arrives.",
+      "Server-global; applies at once, no restart. The test checks the saved settings, so save an edited address before testing.",
     /** The two switches: the server's own outbound traffic / agent command subprocess environments. */
     proxyForApp: "Application uses the proxy",
     proxyForAgent: "Agent environment uses the proxy",
@@ -724,7 +717,7 @@ export const en: Strings = {
     /** The Plugins group's second page (admin, server-global): the sandbox Agents run in. */
     sandboxTitle: "Agent Sandbox",
     sandboxInfo:
-      "Which sandbox new Sessions start in: the switch and the presets apply to Sessions created afterwards; existing Sessions keep the policy they were created with. Each sandbox backend plugin has a line in the checks; its own options and checks are on its plugin page.",
+      "Applies to sessions created from now on; existing sessions keep the sandbox they started with.",
     /** An enum option this machine cannot honour, listed greyed out. */
     pluginOptionUnavailable: (title: string, reason: string) =>
       `${title} (not supported: ${reason})`,
@@ -739,7 +732,7 @@ export const en: Strings = {
     pluginPositionOn: "On",
     pluginPositionOff: "Off",
     pluginsInfo:
-      "Where plugins install from: the npm registry, the plugin index and the mirrors. Server-global, like the plugins themselves; a save applies at once, nothing to restart.",
+      "Server-global, like the plugins themselves; a save applies at once, no restart.",
     /** A plugin's page in the Plugins group: its parts, the status page's blocks and words. */
     pluginPage: {
       /** The heading over the preconditions; its other end holds the one "check again". */
@@ -788,7 +781,8 @@ export const en: Strings = {
      */
     moduleRequests: {
       title: "Module requests",
-      info: "A member who installs a plugin with a server module on an agent leaves a request here when this server neither runs the module nor ships it in its build. Enabling lists it in that Project's plugin table for this server and reloads the server's plugins; running agents are not affected. A built-in plugin's module is enabled with the agent install, and is recorded here too.",
+      info:
+        "Requests from members for a plugin’s server module that this server does not run. Enabling reloads the server’s plugins; running Agents are not affected.",
       empty: "No requests waiting",
       /** The rail row's accessible name while requests wait: its name and the count beside it. */
       waitingCount: (n: number) => `Module requests, ${n} waiting`,
@@ -990,7 +984,6 @@ export const en: Strings = {
     langZh: "中文",
     langEn: "English",
     fontSize: "Font size",
-    fontSizeInfo: "Overall interface font size.",
     textSizeNames: { xs: "XS", s: "S", m: "M", l: "L", xl: "XL" },
     fonts: "Fonts",
     fontsInfo:
@@ -1004,19 +997,19 @@ export const en: Strings = {
       "Interface accent color. Each theme offers its own set; after a theme change, a color the new theme does not offer shows as the theme's own until you return.",
     launcher: "Shortcuts launcher",
     launcherInfo:
-      "The round button floating on the conversation's right edge that fans out shortcuts to the workbench's panels and the terminal. Turning it off here removes it; the fan's \"Hide launcher\" entry does the same.",
+      "The round button on the conversation’s right edge with shortcuts to the panels and the terminal.",
     toolAliases: "Tool short names",
     activityDisplayMode: "Reasoning display",
     activityDisplayModeInfo:
-      "Standard lists each step. Select one to see its details. Expanded shows all thoughts and tool details. Compact shows the current activity, step count and elapsed time. Select it to see all steps.",
+      "Standard lists each step, Expanded shows every thought and tool call, Compact shows only the current step and the elapsed time.",
     activityDisplayStandard: "Standard",
     activityDisplayExpanded: "Expanded",
     activityDisplayCompact: "Compact",
     toolAliasesInfo:
-      'Tool cards in a conversation name the built-in tools by a short alias: read_file reads as "read". Every other tool (MCP tools included) and the Trace viewer keep the tool\'s own name, and hovering a short name shows it.',
+      "Only built-in tools take a short name (read_file reads as “read”); MCP tools and the Trace viewer keep the tool’s own name.",
     notifications: "Task completion notifications",
     notificationsInfo:
-      "Shows a system notification when a Task finishes while the window is hidden or unfocused; clicking it opens that Session. Turning this on asks the system for permission on the spot and shows a confirmation notification — the system asks once, never again after a refusal, and the only way back is its own notification settings.",
+      "Notifies you when a task finishes while the window is in the background. The system asks for permission once; after a refusal, change it in system settings.",
     notificationsDenied:
       "The system has denied notifications for this app. Allow them in your system notification settings, then turn this on again.",
     notificationsDismissed:
@@ -1026,7 +1019,7 @@ export const en: Strings = {
       "You turned notifications on elsewhere, but this browser can't show them yet. Turn this on, then choose Allow when your browser asks.",
     trayIcon: "Tray icon",
     trayIconInfo:
-      "The desktop app keeps an icon in the system tray — the Windows notification area, the macOS menu bar, the Linux tray — for as long as it runs: click it to come back to the window, right-click it to start a session or quit. On by default; turning it off removes the icon at once, no restart, and closing the window then no longer hides it, so the app stays in the Dock on macOS and quits on Windows and Linux.",
+      "Turned off, closing the window no longer hides the app: it stays in the Dock on macOS and quits on Windows and Linux.",
     currencyInfo: "Display currency for prices; storage is always USD.",
     changePasswordInfo: "Change this account's sign-in password.",
     /** Personal company-mode switch (general page) and the admin master switch (its own server page). */
@@ -1041,7 +1034,7 @@ export const en: Strings = {
     companyModeOffBody:
       "Turn off company mode? The organization scheduler stops for the whole server, nobody can open organization pages, and triggers missed meanwhile are not run when it comes back on. Organizations on disk are untouched.",
     companyModeServerInfo:
-      "The server-wide master switch, off until an admin turns it on here. Off stops the organization scheduler and every organization route and hides the mode switch for everyone. Organizations on disk are untouched, and turning it back on backfills no missed trigger. Beta: it may be unstable; please report what you hit.",
+      "Off stops every organization’s scheduler and hides company mode for everyone. Organizations on disk are kept; missed triggers are not replayed.",
     accentNames: {
       neutral: "Theme's own",
       forest: "Forest",
@@ -1831,6 +1824,8 @@ export const en: Strings = {
   },
 
   admin: {
+    /** The phone-width row menu holding Reset password and Delete. */
+    rowActions: (userId: string): string => `Actions for ${userId}`,
     users: "Users",
     roleAdmin: "Admin",
     roleUser: "User",
@@ -5919,6 +5914,8 @@ Example: Optimize the current app's interface so complete beginners with no tech
 
   /** Company mode: the organization switcher and dialogs, and the six organization pages. */
   company: {
+    /** After an optional field's label (the kit's Forms pattern marks the optional ones). */
+    optional: "(optional)",
     modeCompany: "Company",
     modeDev: "Development",
     workMode: "Work mode",
@@ -5928,7 +5925,7 @@ Example: Optimize the current app's interface so complete beginners with no tech
      * and as the notice a person gets the first time they enter the mode.
      */
     beta: "Beta",
-    betaTitle: "Company mode is in beta and may be unstable.",
+    betaTitle: "Company mode is in beta and may be unstable; please report what you hit.",
     betaNotice: "Beta: it may be unstable; please report what you hit.",
     /** The organization switcher that replaces the Project switcher in company mode. */
     switcher: "Organization",
@@ -6124,7 +6121,7 @@ Example: Optimize the current app's interface so complete beginners with no tech
     budgetStoredAs: (amount: string): string => `Stored as ${amount} / month`,
     /** The 工位 group under the company sidebar's channel list: one row per employee. */
     sessionList: {
-      desks: (n: number): string => `Desks (${n})`,
+      desks: "Desks",
       deskOf: (name: string): string => `${name}'s desk`,
       running: "Running",
       noEmployees: "This organization has no employees yet",
@@ -6138,7 +6135,6 @@ Example: Optimize the current app's interface so complete beginners with no tech
     },
     overview: {
       title: "Overview",
-      info: "The organization on one page: employees, the board, today's calendar and this period's budget, plus what needs your decision. A corner button on each block opens its page.",
       employees: "Employees",
       onDesk: "On desk",
       running: "Running",
@@ -6164,6 +6160,14 @@ Example: Optimize the current app's interface so complete beginners with no tech
       mission: "Mission",
       expand: "Expand",
       collapse: "Collapse",
+      /** A stat card's one line: quiet counts, or the warning that waits on the reader. */
+      employeesLine: (onDesk: number, running: number): string =>
+        `${onDesk} on desk, ${running} running`,
+      pausedCount: (n: number): string => `${n} budget paused`,
+      blockedCount: (n: number): string => `${n} blocked`,
+      reviewCount: (n: number): string => (n === 0 ? "Nothing in review" : `${n} in review`),
+      failedCount: (n: number): string => `${n} not on time`,
+      upcomingCount: (n: number): string => `${n} upcoming`,
       /** The KPI strip. */
       openTickets: "Open tickets",
       boardTotal: (n: number): string => `${n} in total`,
@@ -6197,8 +6201,7 @@ Example: Optimize the current app's interface so complete beginners with no tech
       goToCalendar: "Open the calendar",
       /** The inbox: what names the reader, what is stuck and what has landed, newest first. */
       inbox: "Inbox",
-      inboxInfo:
-        "The three things the organization has to tell you, newest first: messages naming you (or everyone) in the all-hands channel, blocked tickets, and the tickets closed as done this period. For anything else, read the channel and the board themselves.",
+      inboxInfo: "Mentions of you or everyone, blocked tickets, and tickets done this period.",
       inboxEmpty: "Nothing in the inbox.",
       /** The filter chips over the rows, each with its own count. */
       inboxFilters: { all: "All", mention: "@me", blocked: "Blocked", done: "Done" },
@@ -6208,7 +6211,7 @@ Example: Optimize the current app's interface so complete beginners with no tech
       timelineMore: (n: number): string => `${n} more — open the calendar`,
     },
     calendarOutcomes: {
-      fired: "Fired",
+      fired: "Ran",
       queued: "Queued",
       paused: "Paused",
       missed: "Missed",
@@ -6216,7 +6219,6 @@ Example: Optimize the current app's interface so complete beginners with no tech
     } as Record<string, string>,
     chart: {
       title: "Org Chart",
-      info: "The employee tree is the reporting line: the CEO at the root, every node an employee Agent. The menu in a node's top-right corner opens its desk session and holds the personnel actions, each of which rewrites the chart file. The canvas zooms with the wheel and pans by dragging; click the percentage to fit the whole chart in the window again.",
       empty: "The chart is empty",
       nodeMenu: "Employee actions",
       hire: "Hire a subordinate",
@@ -6317,7 +6319,6 @@ Example: Optimize the current app's interface so complete beginners with no tech
     },
     calendar: {
       title: "Calendar",
-      info: "Every employee's calendar events in a month / week / day view. Each event belongs to one employee and sends its prompt to that employee's desk session when due; colours tell employees apart, and past instances show what the trigger did. Calendar events drive employees' desk sessions to check the board and push tickets on time; use New event, top right, to schedule one for an employee.",
       month: "Month",
       week: "Week",
       day: "Day",
@@ -6328,7 +6329,7 @@ Example: Optimize the current app's interface so complete beginners with no tech
       filterEmployee: "Filter by employee",
       create: "New event",
       createTitle: "New calendar event",
-      editTitle: (name: string): string => `Edit event "${name}"`,
+      editTitle: (title: string): string => `Edit “${title}”`,
       employee: "Employee",
       name: "File name",
       nameHint: "The file name (without .toml); fixed once created",
@@ -6338,13 +6339,19 @@ Example: Optimize the current app's interface so complete beginners with no tech
       endAt: "End",
       period: "Period",
       periodHint: "30m / 12h / 7d, empty for a one-off; 5m at the shortest",
+      /** The editor's checks on Save, each with its fix (the kit's Forms pattern). */
+      errEmployee: "Choose the employee the event belongs to.",
+      errName: "Use letters, digits, _ or -, starting with a letter or digit (up to 64).",
+      errPrompt: "Enter what the employee should do at this time.",
+      errStart: "Pick when the event starts.",
+      errPeriod: "Use a number with m, h or d, at least 5m: 30m, 12h or 7d.",
       delete: "Delete event",
-      deleteConfirm: (name: string): string => `Delete event "${name}"?`,
+      deleteConfirm: (name: string): string => `Delete event “${name}”?`,
       outcome: "Outcome",
-      lastFired: "Last fired",
-      nextFire: "Next fire",
+      lastFired: "Last ran",
+      nextFire: "Next run",
       past: "Past",
-      pausedNote: "Paused: due slots are skipped, not fired",
+      pausedNote: "Paused: due runs are skipped",
       disabledNote: "Disabled",
       invalidFiles: "Calendar files that failed to parse",
       empty: "No events yet",
@@ -6386,6 +6393,9 @@ Example: Optimize the current app's interface so complete beginners with no tech
         weeks: (n: number, time: string): string => `Every ${n} weeks ${time}`,
         invalid: "Invalid period",
       },
+      /** A legend entry: the event and its schedule, and what parts two entries. */
+      legendEntry: (title: string, cadence: string): string => `${title} (${cadence.toLowerCase()})`,
+      legendSeparator: ", ",
       legendEmpty: "No events yet",
       legendFilter: (name: string): string => `Show only ${name}'s events`,
       createAt: (label: string): string => `New event at ${label}`,
@@ -6400,7 +6410,6 @@ Example: Optimize the current app's interface so complete beginners with no tech
     },
     tickets: {
       title: "Tickets",
-      info: "Five columns are a ticket's life: proposed → in progress → review → done / rejected. Click a card to open its detail in place, and drag it to another column to move it (on a touch screen, press and hold the card first); a blocked ticket stays in its column with a badge. A ticket is the organization's unit of work: use New ticket, top right, to create one and name an owner, and the owner's desk session starts a ticket session for it.",
       columns: {
         proposed: "Proposed",
         in_progress: "In progress",
@@ -6417,6 +6426,8 @@ Example: Optimize the current app's interface so complete beginners with no tech
       /** The "×" that puts the empty-board note away for good (the same sentence stays in the page's "?"). */
       dismissHint: "Got it",
       columnEmpty: "Empty",
+      /** The create form's check on Create. */
+      errTitle: "Enter a title for the ticket.",
       ticketTitle: "Title",
       goal: "Goal",
       goalHint: "What to achieve, in a paragraph",
@@ -6427,6 +6438,8 @@ Example: Optimize the current app's interface so complete beginners with no tech
       noOwner: "Unassigned",
       ownerSelf: "Yourself",
       parent: "Parent ticket",
+      /** An empty value in the ticket detail (notify, parent, history): one word, no brackets. */
+      noneValue: "None",
       noParent: "None",
       notify: "Notify",
       notifyHint: "Comma-separated principals, e.g. agent:ceo, user:alice",
@@ -6471,6 +6484,11 @@ Example: Optimize the current app's interface so complete beginners with no tech
       back: "Back",
       dragHint: "Drag to another column to move it",
       searchPlaceholder: "Search title or id",
+      /** A search or the blocked filter matching nothing on the whole board, and the way back. */
+      noMatchFor: (query: string): string => `No tickets match “${query}”`,
+      noBlocked: "No blocked tickets",
+      clearSearch: "Clear search",
+      showAll: "Show all tickets",
       searchNoMatch: "No matching tickets",
       dropHere: "Drop here",
       overdue: "Overdue",
@@ -6502,8 +6520,9 @@ Example: Optimize the current app's interface so complete beginners with no tech
       loadFailed: (error: string): string => `Could not load the board: ${error}`,
     },
     finance: {
+      /** The page title's "?": the one fact the page does not show. */
+      info: "Each budget covers the employee and everyone under them, per calendar month.",
       title: "Finance",
-      info: "Budgets are set per employee and count the employee plus every subordinate; a period is a calendar month in the organization's timezone. Reaching 80% warns, reaching 100% pauses that employee's automatic triggers.",
       period: "Period",
       thisPeriod: "This period",
       prevPeriod: "Previous period",
@@ -6521,9 +6540,7 @@ Example: Optimize the current app's interface so complete beginners with no tech
       ratio: "Ratio",
       warned: "Warned",
       paused: "Paused",
-      spendTree: "Spend tree",
-      spendTreeInfo:
-        "Expanded along the reporting line: cumulative spend includes every subordinate, and budget and ratio use the same measure.",
+      spendTree: "By employee",
       ticketsTable: "Ticket spend",
       ticketsInfo:
         "Each ticket's contributing-session cost; the total cost adds up along parent tickets. A session attached to several tickets is shared between them.",
@@ -6625,15 +6642,16 @@ Example: Optimize the current app's interface so complete beginners with no tech
       notMemberNotice: "You are not in this channel yet. Join it to post.",
       channelLoadFailed: "Could not load the channel",
       allHandsInfo:
-        "The all-hands channel is created with the organization: everyone in the organization is here — every employee, every Project member, and you, reading along — nobody can leave it and it cannot be archived. System notices — budget alerts and the like — are posted here.",
+        "Everyone in the organization is in it; it can’t be left or archived.",
       channelInfo:
-        "An invitation-only channel: an employee joins only when a member invites it, and an @ delivers within the channel's membership. People may join any channel themselves, and can read every channel.",
+        "Invitation-only: an employee joins when a member invites it. People can join and read any channel.",
       allHandsNoArchive: "The all-hands channel cannot be archived",
       createTitle: "New channel",
       creating: "Creating…",
       created: "Channel created",
       idField: "Channel id",
-      idHint: "2–64 characters: a lowercase letter, then lowercase letters, digits or underscores",
+      idRequired: "Enter an id, or generate one from the display name.",
+      idHint: "2–64 characters: a lowercase letter first, then a–z, 0–9 or _",
       idReserved: "default_channel belongs to the all-hands channel",
       idTaken: "That id is already taken",
       nameField: "Display name",
@@ -6642,7 +6660,7 @@ Example: Optimize the current app's interface so complete beginners with no tech
       empty: "No messages yet",
       emptyHint:
         "Only an @ reaches an employee: @employee delivers to its desk session, @all to every member of the channel; a message without one is just a note.",
-      placeholder: "Type a message — Enter sends, Shift+Enter breaks the line, @ mentions a member",
+      placeholder: (channel: string): string => `Message #${channel}`,
       send: "Send",
       you: "You",
       mentionAll: "Everyone",
@@ -6659,8 +6677,6 @@ Example: Optimize the current app's interface so complete beginners with no tech
       hop: (n: number): string => `Relay · hop ${n}`,
       hopInfo:
         "Sent automatically by an employee's work run, N relays down an @-chain: a message from a person or the calendar is hop 0, an employee's reply from the run it triggered is hop 1 (unmarked), the reply of the next employee it @-mentioned is hop 2 … At the organization's chain limit (3 by default) an @ is recorded but triggers nobody, so two employees cannot @ each other all night.",
-      hopSummary:
-        'A mentioned employee may @ somebody else in its reply, which is an @-chain: from hop 2 a message is marked "Relay · hop N", and at the organization\'s chain limit (3 by default) an @ is recorded but triggers nobody.',
       today: "Today",
       yesterday: "Yesterday",
       noEarlier: "No earlier messages",
@@ -6691,7 +6707,7 @@ Example: Optimize the current app's interface so complete beginners with no tech
           cost: string,
           budget: string,
         ): string =>
-          `Budget warning: ${agent} has used ${percent}% of its ${period} budget (${cost} / ${budget} USD).`,
+          `Budget warning: ${agent} has used ${percent}% of its ${period} budget ($${cost} / $${budget}).`,
         budget_paused: (
           agent: string,
           percent: string,
@@ -6699,7 +6715,7 @@ Example: Optimize the current app's interface so complete beginners with no tech
           cost: string,
           budget: string,
         ): string =>
-          `Budget pause: ${agent} reached ${percent}% of its ${period} budget (${cost} / ${budget} USD). Its calendar and its subordinates' are paused until the next month or a raised budget; mentions and direct conversations still work.`,
+          `Budget pause: ${agent} reached ${percent}% of its ${period} budget ($${cost} / $${budget}). Its calendar and its subordinates' are paused until the next month or a raised budget; mentions and direct conversations still work.`,
         ticket_blocked: (ticket: string, title: string): string =>
           `Ticket ${ticket} (${title}) is blocked.`,
         ticket_done: (ticket: string, title: string): string =>

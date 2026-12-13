@@ -748,9 +748,9 @@ export const zh = {
 
   /** The Trace dock panel (the current conversation's Trace files). */
   tracePanel: {
-    empty: "暂无轨迹",
+    empty: "暂无 Trace",
     emptyHint: "该会话还没有产生 Trace 文件",
-    loadFailed: "轨迹加载失败",
+    loadFailed: "Trace 加载失败",
   },
 
   settings: {
@@ -764,11 +764,11 @@ export const zh = {
     agentApiHint: "关闭后所有 Agent 的 API 请求均被拒绝；各 Agent 的开关、审批模式与密钥保留。",
     agentApiOffTitle: "关闭 Agent API？",
     agentApiOffConfirm:
-      "这台服务器上所有 Agent 的 API 会立即拒绝请求，调用它们的外部程序都会失败，直到重新开启。各 Agent 的开关、审批模式与密钥保留。",
+      "这个服务端上所有 Agent 的 API 会立即拒绝请求，调用它们的外部程序都会失败，直到重新开启。各 Agent 的开关、审批模式与密钥保留。",
     agentApiOff: "关闭",
     /** Rail headings: the viewer's own preferences vs. the whole server's. */
     groupPersonal: "个人",
-    groupServer: "服务器",
+    groupServer: "服务端",
     /** The rail's last group: a page per plugin that has options. */
     groupPlugins: "插件",
     /** Personal pages of the settings dialog. */
@@ -779,29 +779,25 @@ export const zh = {
     /** Settings › Personal › Archived chats, and the "?" beside its heading. */
     archivedTitle: "已归档对话",
     archivedInfo:
-      "这里是不在左侧列表里的对话：你归档的，以及由程序开启、你还没有取消归档的（API、定时任务和 penguin run 开启的对话）。归档的对话只显示标题和时间；取消归档后它回到左侧列表，之后的运行也不会再把它移走。",
+      "你归档的对话，以及由程序开启的对话（API、定时任务、penguin run）。取消归档后，对话回到左侧列表并一直留在那里。",
     /** The Shortcuts page's "?": what follows the platform, where bindings live, and the browser's own claims. */
     shortcutsInfo:
-      "快捷键随平台：macOS 用 ⌘，其余平台用 Ctrl。改动即刻生效，本浏览器的其他标签页同步跟随；本账号的其他浏览器与桌面应用在下次加载时取得。按账号并按平台分别保存，Mac 与 Windows 各有一套。浏览器自身保留的组合（如 Ctrl+W / ⌘W）在浏览器标签页里收不到，只在桌面应用里生效；浏览器本身也用的组合（如打印的 Ctrl+P / ⌘P）在浏览器标签页里会取代它的那个功能。两者都在列表中标出。",
+      "按账号和平台分别保存。浏览器自己保留的组合（如 ⌘W）只在桌面应用里生效，列表中已标出。",
     accountTitle: "账户",
     /** Trace import: the two pickers' accessible names, the pick-a-file action, and its outcomes. */
     importTrace: "导入 Trace",
     importTraceInfo:
-      "上传从其他部署导出的 .jsonl 轨迹文件，它会成为所选 Agent 的一个会话。目的地的两个部分都在这里选择：导入接口按 Agent 划分——轨迹文件自带的 session_meta 无法指认本机的 Agent，其中的 agent_state 路径属于导出它的那台机器——而 Project 需要明确指定，因为本对话框不显示当前是哪一个，也因此可以导入到当前打开之外的 Project。导出在对话的 Trace 面板中进行。",
+      "从其他部署导出的 .jsonl Trace 文件，会成为所选 Project 中所选 Agent 的一个会话。",
     importTraceProject: "导入到 Project",
     importTraceAgent: "导入到 Agent",
     importTracePick: "选择文件",
     importTraceRunning: "导入中…",
-    importTraceDone: (target: string) => `轨迹已导入到 ${target}`,
+    importTraceDone: (target: string) => `Trace 已导入到 ${target}`,
     importTraceTooLarge: "文件超过 14MB 上限。",
     /** Admin-only sub-page (server-global); its explanation is disclosed at the pane heading. */
     proxyTitle: "代理选项",
     proxyInfo:
-      "服务器全局设置，保存后立即生效，无需重启。回环地址始终直连。" +
-      "「连通性测速」向下方列出的地址各发一次不带凭据的 GET，量的是本服务器出站这一跳：" +
-      "对方回了 HTTP 响应即算连通，401、403 同样算——它们说明域名解析、TCP 连接与 TLS 握手都已走通；" +
-      "连不通指的是传输本身失败。测的是已保存的设置——只有保存才会重建出站 dispatcher，" +
-      "所以测速排在「保存」下方，改过地址要先保存再测。结果先到先出，各自到达即显示。",
+      "服务端全局设置，保存即生效，无需重启。测速测的是已保存的设置，改过地址请先保存再测。",
     /** The two switches: the server's own outbound traffic / agent command subprocess environments. */
     proxyForApp: "应用程序使用代理",
     proxyForAgent: "Agent 环境使用代理",
@@ -833,7 +829,7 @@ export const zh = {
     /** The Plugins group's second page (admin, server-global): the sandbox Agents run in. */
     sandboxTitle: "Agent 运行沙箱",
     sandboxInfo:
-      "新建的 Session 进入哪种沙箱：开关与预设对之后新建的 Session 生效，已有 Session 保留创建时的策略。检查里每个沙箱后端插件各占一行，它自己的选项与检查在它的插件页。",
+      "对之后新建的会话生效，已有会话保留创建时的沙箱。",
     /** An enum option this machine cannot honour, listed greyed out. */
     pluginOptionUnavailable: (title: string, reason: string) => `${title}（不支持：${reason}）`,
     /** A switch one of whose positions this machine cannot honour, under the switch. */
@@ -842,7 +838,7 @@ export const zh = {
     pluginPositionOn: "开启",
     pluginPositionOff: "关闭",
     pluginsInfo:
-      "插件从哪里安装：npm registry、插件索引与镜像。与插件本身一样是服务器全局的；保存后立即送达，无需重启。",
+      "与插件本身一样是服务端全局的，保存即生效，无需重启。",
     /** A plugin's page in the Plugins group: its parts, the status page's blocks and words. */
     pluginPage: {
       /** The heading over the preconditions; its other end holds the one "check again". */
@@ -890,7 +886,8 @@ export const zh = {
      */
     moduleRequests: {
       title: "模块请求",
-      info: "成员把带服务端模块的插件装到 Agent 上，而本服务端既未运行、构建也不自带该模块时，会在这里留下请求。启用会把它列入该 Project 在本服务端的插件表并重新装载服务器插件，正在运行的 Agent 不受影响。内置插件的模块随 Agent 安装自动启用，也记在这里。",
+      info:
+        "成员为本服务端未运行的插件服务端模块提交的请求。启用会重新装载服务端插件，正在运行的 Agent 不受影响。",
       empty: "没有等待处理的请求",
       /** The rail row's accessible name while requests wait: its name and the count beside it. */
       waitingCount: (n: number) => `模块请求，${n} 个待处理`,
@@ -967,7 +964,7 @@ export const zh = {
     /** What these two numbers do NOT govern — disclosed at the pane heading. */
     uploadLimitsInfo: (count: number, imageMb: number): string =>
       `一条消息最多 ${count} 个附件；对话内嵌图片另有 ${imageMb}MB 上限，不随此设置变化——` +
-      `图片会进入对话与轨迹，每次翻阅历史与恢复会话都要重新付出它的体积。`,
+      `图片会进入对话与 Trace，每次翻阅历史与恢复会话都要重新付出它的体积。`,
     /** The fold holding the fields a settings group marks advanced. */
     pluginAdvanced: "高级选项",
     /** A table cell its row does not let change, beside the lock mark. */
@@ -998,7 +995,7 @@ export const zh = {
       body: (machine: string, pkgs: readonly string[]) =>
         `${machine} 没有适用于其操作系统的 Agent 运行沙箱后端，新会话暂时无法被封禁。是否把 ${pkgs.join(" 和 ")} 安装到整个服务端、供所有 Project 共用？` +
         (pkgs.length > 1 ? "两者都可用时，使用封禁范围更大的那个。" : ""),
-      cost: "安装会重新装载服务器插件，所有 Project 中正在进行的 Agent 运行都会被中止。无论是否安装，开关都保持打开。",
+      cost: "安装会重新装载服务端插件，所有 Project 中正在进行的 Agent 运行都会被中止。无论是否安装，开关都保持打开。",
       install: "安装",
       installing: "正在安装…",
       later: "暂不",
@@ -1068,7 +1065,7 @@ export const zh = {
       replaced: (name: string) => `已替换「${name}」。`,
       replaceTitle: (name: string) => `替换已安装的「${name}」？`,
       replaceBody: (name: string) =>
-        `替换已安装的「${name}」？服务器上已有同 id 的这个主题包，替换后，选用它的账号都会换上这次导入的版本。`,
+        `替换已安装的「${name}」？服务端上已有同 id 的这个主题包，替换后，选用它的账号都会换上这次导入的版本。`,
       replace: "替换",
       removeTitle: (name: string) => `移除主题包「${name}」？`,
       removeBody: (name: string) =>
@@ -1092,7 +1089,6 @@ export const zh = {
     langZh: "中文",
     langEn: "English",
     fontSize: "字号",
-    fontSizeInfo: "界面整体字号。",
     textSizeNames: { xs: "特小", s: "小", m: "中", l: "大", xl: "特大" },
     fonts: "字体",
     fontsInfo: "英文与中文各自的字体，默认随主题；代码与等宽文字始终使用主题的等宽字体。",
@@ -1105,19 +1101,19 @@ export const zh = {
       "界面强调色。每个主题有自己的一组强调色，换主题后不在新主题里的颜色会暂时按「随主题」显示。",
     launcher: "快捷方式悬浮球",
     launcherInfo:
-      "在对话正文右缘浮动的圆形按钮，展开后是工作台各块面板与终端的快捷方式；这里关掉后它就不再出现，展开里的「隐藏悬浮球」同样会关掉它。",
+      "对话右缘的圆形按钮，提供各面板和终端的快捷入口。",
     toolAliases: "工具短名",
     activityDisplayMode: "思考显示方式",
     activityDisplayModeInfo:
-      "标准列出每一步，点开可看详情。展开直接显示思考和工具调用的内容。紧凑显示当前活动、步数和耗时，点开可查看全部步骤。",
+      "标准列出每一步，展开显示全部思考和工具调用，紧凑只显示当前步骤和耗时。",
     activityDisplayStandard: "标准",
     activityDisplayExpanded: "展开",
     activityDisplayCompact: "紧凑",
     toolAliasesInfo:
-      "对话里的工具卡片用短名称呼内置工具，read_file 显示为「读取」。其余工具（含 MCP 工具）与轨迹观测始终是工具原本的名字；悬停短名也能看到它。",
+      "只有内置工具使用短名（read_file 显示为「读取」）；MCP 工具和 Trace 查看器保留工具原名。",
     notifications: "任务完成通知",
     notificationsInfo:
-      "Task 在窗口失焦或隐藏时结束，弹一条系统通知，点击即回到该 Session。打开这个开关会当场向系统申请通知权限并弹出一条确认通知——系统只问这一次，被拒之后不再询问，只能到系统的通知设置里改回来。",
+      "窗口在后台时任务结束会弹出系统通知。系统只询问一次权限，拒绝后只能到系统设置里更改。",
     notificationsDenied: "系统已拒绝本应用的通知权限。请先在系统的通知设置中允许，再打开这个开关。",
     notificationsDismissed:
       "权限提示被关闭、没有给出答复，通知因此保持关闭。再次打开这个开关可以重新申请。",
@@ -1128,22 +1124,22 @@ export const zh = {
     /** Desktop shell only: the system-tray icon. Absent in a browser. */
     trayIcon: "托盘图标",
     trayIconInfo:
-      "桌面应用运行期间在系统托盘（Windows 通知区、macOS 菜单栏、Linux 托盘）常驻一个图标，点击即可回到窗口，右键可开新会话或退出。默认开启；关掉后图标立即消失，无需重启，此时关闭窗口不再收进托盘：macOS 应用留在 Dock，Windows 与 Linux 关窗即退出。",
+      "关闭后，关窗不再收进托盘：macOS 上应用留在 Dock，Windows 和 Linux 上关窗即退出。",
     currencyInfo: "价格显示币种；存储始终为美元。",
     changePasswordInfo: "更改当前账号的登录密码。",
     /** Personal company-mode switch (general page) and the admin master switch (its own server page). */
     companyModeTitle: "公司模式",
     companyModePersonal: "公司模式",
     companyModePersonalInfo:
-      "关闭只隐藏本人的模式切换，组织照常运转；管理员的总开关在「服务器」分组。",
+      "关闭只隐藏本人的模式切换，组织照常运转；管理员的总开关在「服务端」分组。",
     companyModeServer: "启用公司模式",
     /** Asked before the master switch goes off (turning it on does not ask). */
     companyModeOffTitle: "关闭公司模式",
     companyModeOff: "关闭",
     companyModeOffBody:
-      "关闭公司模式？整个服务器的组织调度器会停止，所有人都打不开组织页面，期间错过的触发在重新打开后也不会补发。磁盘上的组织不受影响。",
+      "关闭公司模式？整个服务端的组织调度器会停止，所有人都打不开组织页面，期间错过的触发在重新打开后也不会补发。磁盘上的组织不受影响。",
     companyModeServerInfo:
-      "服务器总开关，缺省关闭，需由管理员在此打开。关闭即停用组织调度器与全部组织路由，并隐藏所有人的模式切换；磁盘上的组织不受影响，重新打开后不会补发错过的触发。内测功能：可能有不稳定的现象，遇到问题请反馈。",
+      "关闭会停止所有组织的调度并对所有人隐藏公司模式。磁盘上的组织会保留，错过的触发不会补发。",
     accentNames: {
       neutral: "随主题",
       forest: "森林绿",
@@ -1943,6 +1939,8 @@ export const zh = {
   },
 
   admin: {
+    /** The phone-width row menu holding Reset password and Delete. */
+    rowActions: (userId: string): string => `${userId} 的操作`,
     users: "用户管理",
     roleAdmin: "管理员",
     roleUser: "用户",
@@ -6175,6 +6173,8 @@ export const zh = {
   // Server error code → localized copy (the server's message is hardcoded Chinese; this is only a fallback for unknown codes).
   /** Company mode: the organization switcher and dialogs, and the six organization pages. */
   company: {
+    /** After an optional field's label (the kit's Forms pattern marks the optional ones). */
+    optional: "（可选）",
     modeCompany: "公司",
     modeDev: "开发",
     workMode: "工作模式",
@@ -6184,7 +6184,7 @@ export const zh = {
      * and as the notice a person gets the first time they enter the mode.
      */
     beta: "内测版",
-    betaTitle: "公司模式是内测功能，可能有不稳定的现象",
+    betaTitle: "公司模式是内测功能，可能不稳定，遇到问题请反馈。",
     betaNotice: "内测功能：可能有不稳定的现象，遇到问题请反馈。",
     /** The organization switcher that replaces the Project switcher in company mode. */
     switcher: "组织",
@@ -6374,7 +6374,7 @@ export const zh = {
     budgetStoredAs: (amount: string): string => `存为 ${amount} / 月`,
     /** The 工位 group under the company sidebar's channel list: one row per employee. */
     sessionList: {
-      desks: (n: number): string => `工位（${n}）`,
+      desks: "工位",
       deskOf: (name: string): string => `${name} 的工位`,
       running: "运行中",
       noEmployees: "这个组织还没有员工",
@@ -6392,7 +6392,6 @@ export const zh = {
     },
     overview: {
       title: "概览",
-      info: "组织的全局一页：员工、看板、今日日程与本周期预算，以及需要你拍板的事。每块角上有一个按钮，点它进对应页面。",
       employees: "员工",
       onDesk: "在岗",
       running: "运行中",
@@ -6417,6 +6416,14 @@ export const zh = {
       mission: "使命",
       expand: "展开",
       collapse: "收起",
+      /** A stat card's one line: quiet counts, or the warning that waits on the reader. */
+      employeesLine: (onDesk: number, running: number): string =>
+        `${onDesk} 位在岗，${running} 位运行中`,
+      pausedCount: (n: number): string => `${n} 位预算暂停`,
+      blockedCount: (n: number): string => `${n} 张被阻塞`,
+      reviewCount: (n: number): string => (n === 0 ? "没有待审核的工单" : `${n} 张待审核`),
+      failedCount: (n: number): string => `${n} 项未按时`,
+      upcomingCount: (n: number): string => `${n} 项待触发`,
       /** The KPI strip. */
       openTickets: "未完结工单",
       boardTotal: (n: number): string => `共 ${n} 张`,
@@ -6447,18 +6454,17 @@ export const zh = {
       goToCalendar: "去日历",
       /** The inbox: what names the reader, what is stuck and what has landed, newest first. */
       inbox: "收件箱",
-      inboxInfo:
-        "按时间倒序列出组织要对你说的三件事：全员频道里 @我（或 @所有人）的消息、被阻塞的工单、本周期已完成的工单。其余的去频道与看板本身看。",
+      inboxInfo: "提到你或所有人的消息、被阻塞的工单、本周期完成的工单。",
       inboxEmpty: "收件箱是空的",
       /** The filter chips over the rows, each with its own count. */
-      inboxFilters: { all: "全部", mention: "@我", blocked: "阻塞", done: "已完成" },
+      inboxFilters: { all: "全部", mention: "@我", blocked: "被阻塞", done: "已完成" },
       /** The chip that leads a row, naming what the row is. */
-      inboxCategories: { mention: "@我", blocked: "阻塞", done: "已完成" },
+      inboxCategories: { mention: "@我", blocked: "被阻塞", done: "已完成" },
       /** Today's timeline. */
       timelineMore: (n: number): string => `还有 ${n} 项，打开日历查看`,
     },
     calendarOutcomes: {
-      fired: "已触发",
+      fired: "已运行",
       queued: "排队",
       paused: "已暂停",
       missed: "已错过",
@@ -6466,7 +6472,6 @@ export const zh = {
     } as Record<string, string>,
     chart: {
       title: "组织图",
-      info: "员工树即汇报线：CEO 为根，每个节点是一位员工 Agent。节点右上角的菜单里是「打开工位会话」和人事操作，每一项人事操作都会改写组织图文件。画布可滚轮缩放、拖拽平移；点右上角的百分比回到适应窗口。",
       empty: "组织图为空",
       nodeMenu: "员工操作",
       hire: "招募下属",
@@ -6564,7 +6569,6 @@ export const zh = {
     },
     calendar: {
       title: "日历",
-      info: "全员日程项的月 / 周 / 日视图。每条日程属于一位员工，到点即向它的工位会话发送提示词；颜色按员工区分，已过去的实例标出触发结果。日程驱动员工的工位会话按时巡检看板、推进工单，点右上角「新建日程」为某位员工安排一条。",
       month: "月",
       week: "周",
       day: "日",
@@ -6575,7 +6579,7 @@ export const zh = {
       filterEmployee: "按员工筛选",
       create: "新建日程",
       createTitle: "新建日程",
-      editTitle: (name: string): string => `编辑日程「${name}」`,
+      editTitle: (title: string): string => `编辑日程「${title}」`,
       employee: "员工",
       name: "文件名",
       nameHint: "即文件名（不含 .toml），创建后不可改",
@@ -6585,13 +6589,19 @@ export const zh = {
       endAt: "结束时间",
       period: "周期",
       periodHint: "30m / 12h / 7d，留空为一次性；最短 5m",
+      /** The editor's checks on Save, each with its fix (the kit's Forms pattern). */
+      errEmployee: "请选择日程所属的员工。",
+      errName: "请使用字母、数字、_ 或 -，以字母或数字开头（最多 64 位）。",
+      errPrompt: "请填写员工到点要做的事。",
+      errStart: "请选择开始时间。",
+      errPeriod: "请写数字加 m、h 或 d，最短 5m，如 30m、12h、7d。",
       delete: "删除日程",
       deleteConfirm: (name: string): string => `确认删除日程「${name}」？`,
       outcome: "结果",
-      lastFired: "最近触发",
-      nextFire: "下次触发",
+      lastFired: "上次运行",
+      nextFire: "下次运行",
       past: "已过去",
-      pausedNote: "已暂停：到点跳过，不触发",
+      pausedNote: "已暂停：到点的运行会跳过",
       disabledNote: "已停用",
       invalidFiles: "解析失败的日程文件",
       empty: "还没有日程",
@@ -6616,6 +6626,9 @@ export const zh = {
         weeks: (n: number, time: string): string => `每 ${n} 周 ${time}`,
         invalid: "周期无效",
       },
+      /** A legend entry: the event and its schedule, and what parts two entries. */
+      legendEntry: (title: string, cadence: string): string => `${title}（${cadence}）`,
+      legendSeparator: "、",
       legendEmpty: "还没有日程",
       legendFilter: (name: string): string => `只看 ${name} 的日程`,
       createAt: (label: string): string => `在 ${label} 新建日程`,
@@ -6630,7 +6643,6 @@ export const zh = {
     },
     tickets: {
       title: "工单",
-      info: "五列看板即工单的生命周期：提议 → 进行中 → 审核中 → 已完成 / 已拒绝。点卡片在原地弹出详情窗口，把卡片拖到另一列即可移列（触屏上先长按卡片再拖）；被阻塞的工单留在原列并带角标。工单是组织的工作单位：点右上角「新建工单」建一张并指定负责人，它的工位会话会为这张工单发起工单会话。",
       columns: {
         proposed: "提议",
         in_progress: "进行中",
@@ -6647,6 +6659,8 @@ export const zh = {
       /** The "×" that puts the empty-board note away for good (the same sentence stays in the page's "?"). */
       dismissHint: "知道了",
       columnEmpty: "空",
+      /** The create form's check on Create. */
+      errTitle: "请填写工单标题。",
       ticketTitle: "标题",
       goal: "目标",
       goalHint: "要达成什么，一段话即可",
@@ -6658,6 +6672,8 @@ export const zh = {
       /** The create dialog's default owner: whoever is filing the ticket. */
       ownerSelf: "自己",
       parent: "父工单",
+      /** An empty value in the ticket detail (notify, parent, history): one word, no brackets. */
+      noneValue: "无",
       noParent: "无",
       notify: "通知人",
       notifyHint: "逗号分隔的主体，如 agent:ceo, user:alice",
@@ -6702,6 +6718,11 @@ export const zh = {
       back: "返回",
       dragHint: "拖到另一列即可移动",
       searchPlaceholder: "搜索标题或 id",
+      /** A search or the blocked filter matching nothing on the whole board, and the way back. */
+      noMatchFor: (query: string): string => `没有与「${query}」匹配的工单`,
+      noBlocked: "没有被阻塞的工单",
+      clearSearch: "清除搜索",
+      showAll: "显示全部工单",
       searchNoMatch: "没有匹配的工单",
       dropHere: "拖到这里",
       overdue: "已逾期",
@@ -6733,8 +6754,9 @@ export const zh = {
       loadFailed: (error: string): string => `看板加载失败：${error}`,
     },
     finance: {
+      /** The page title's "?": the one fact the page does not show. */
+      info: "每份预算涵盖该员工及其全部下属，按自然月计算。",
       title: "财务",
-      info: "预算按员工设置，口径是本人加全部下属的累计支出；周期为自然月（组织时区）。达到 80% 告警，达到 100% 暂停该员工的自动触发。",
       period: "周期",
       thisPeriod: "本周期",
       prevPeriod: "上周期",
@@ -6752,8 +6774,7 @@ export const zh = {
       ratio: "占比",
       warned: "已告警",
       paused: "已暂停",
-      spendTree: "支出树",
-      spendTreeInfo: "沿汇报线展开：累计支出包含全部下属，预算与占比按同一口径。",
+      spendTree: "按员工",
       ticketsTable: "工单支出",
       ticketsInfo: "每张工单的贡献会话成本；总成本沿父工单累加。挂到多张工单的会话按份数分摊。",
       ticketsEmpty: "本周期没有工单支出",
@@ -6859,9 +6880,9 @@ export const zh = {
       channelLoadFailed: "频道加载失败",
       /** The "?" beside the channel name, in its two kinds. */
       allHandsInfo:
-        "全员频道随组织一起创建：组织里的每个人都在这里——每位员工、每位 Project 成员，你也在这里看——谁也不能退出，也不能归档；预算告警等系统通知都发在这里。",
+        "组织里的每个人都在这里，不能退出，也不能归档。",
       channelInfo:
-        "受邀频道：员工只能由成员邀请进来，@ 也只在频道成员之间送达；人可以自行加入，并且可以阅读任何频道。",
+        "受邀频道：员工由成员邀请加入；人可以自行加入并阅读任何频道。",
       /** Why the all-hands channel's menu has no archive row; what that channel IS stays in the "?" above. */
       allHandsNoArchive: "全员频道不可归档",
       /** The new-channel dialog. */
@@ -6869,7 +6890,8 @@ export const zh = {
       creating: "创建中…",
       created: "频道已创建",
       idField: "频道 id",
-      idHint: "2–64 个字符：小写字母开头，仅小写字母、数字和下划线",
+      idRequired: "请填写 id，或根据显示名称生成。",
+      idHint: "2–64 位，小写字母开头，可含小写字母、数字和下划线",
       idReserved: "default_channel 留给全员频道",
       idTaken: "这个 id 已经被占用",
       nameField: "显示名",
@@ -6879,7 +6901,7 @@ export const zh = {
       empty: "还没有消息",
       emptyHint:
         "只有 @ 才会打扰员工：@某位员工 送进它的工位会话，@all 送给频道里所有成员；不带 @ 的消息只是留言。",
-      placeholder: "输入消息，Enter 发送，Shift+Enter 换行，@ 提及成员",
+      placeholder: (channel: string): string => `发消息到 #${channel}`,
       send: "发送",
       you: "你",
       mentionAll: "所有人",
@@ -6897,8 +6919,6 @@ export const zh = {
       /** The chip's tooltip, and the one line about hops the channel header's "?" carries. */
       hopInfo:
         "这条消息由员工的工作轮自动发出，是一条 @ 连锁的第 N 跳：人或日程发起的消息是第 0 跳，员工被 @ 后在工作轮里的回复是第 1 跳（不标），再被 @ 的员工回复是第 2 跳……到达组织设置的连锁上限（缺省 3）后 @ 只记录、不再触发任何人，避免两个员工互相 @ 到天亮。",
-      hopSummary:
-        "被 @ 的员工在回复里再 @ 别人，就是一条 @ 连锁：从第 2 跳起消息会标出「自动接力 · 第 N 跳」，到达组织的连锁上限（缺省 3）后 @ 只记录、不再触发任何人。",
       /** Day separators, paging and the read cursor in the stream. */
       today: "今天",
       yesterday: "昨天",
@@ -6937,7 +6957,7 @@ export const zh = {
           cost: string,
           budget: string,
         ): string =>
-          `预算提醒：${agent} 已用掉 ${period} 预算的 ${percent}%（${cost} / ${budget} USD）。`,
+          `预算提醒：${agent} 已用掉 ${period} 预算的 ${percent}%（$${cost} / $${budget}）。`,
         budget_paused: (
           agent: string,
           percent: string,
@@ -6945,7 +6965,7 @@ export const zh = {
           cost: string,
           budget: string,
         ): string =>
-          `预算暂停：${agent} 已达到 ${period} 预算的 ${percent}%（${cost} / ${budget} USD）。它与下属的日历已暂停，直到下个月或调高预算；@ 提及和直接对话仍然可用。`,
+          `预算暂停：${agent} 已达到 ${period} 预算的 ${percent}%（$${cost} / $${budget}）。它与下属的日历已暂停，直到下个月或调高预算；@ 提及和直接对话仍然可用。`,
         ticket_blocked: (ticket: string, title: string): string =>
           `工单 ${ticket}（${title}）被阻塞了。`,
         ticket_done: (ticket: string, title: string): string =>
