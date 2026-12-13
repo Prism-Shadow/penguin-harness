@@ -2501,6 +2501,9 @@ export const zh = {
     importOverwrite: "覆盖现有 Agent",
     replaceAction: "替换",
     overwriteTitle: "替换 Agent State",
+    importFileRequired: "请选择要导入的 Agent 导出包（.zip）。",
+    importFileType: "这个文件不是 Agent 导出包。请选择 .zip 导出包，或旧版 .tar.gz。",
+    migratePathRequired: "请填写要读取的目录，或说明 Agent 在哪里。",
     overwriteBody: (agentId: string, file: string): string =>
       `用「${file}」替换「${agentId}」的 Agent State？文件里没有的部件、它的对话、保险柜与 API 密钥保留；替换前会先写一份备份快照。`,
     importDone: (name: string, overwritten: boolean, imported: number, skipped: number): string =>

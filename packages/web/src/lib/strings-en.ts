@@ -2372,6 +2372,9 @@ export const en: Strings = {
     importOverwrite: "Overwrite the existing agent",
     replaceAction: "Replace",
     overwriteTitle: "Replace the Agent State",
+    importFileRequired: "Choose an exported agent package (.zip) to import.",
+    importFileType: "That file is not an agent package. Choose a .zip export, or an older .tar.gz.",
+    migratePathRequired: "Enter the folder to read, or say where the agent lives.",
     overwriteBody: (agentId: string, file: string): string =>
       `Replace the Agent State of ${agentId} from ${file}? Parts the file does not carry, its conversations, vault and API keys stay. A backup snapshot is written first.`,
     importDone: (name: string, overwritten: boolean, imported: number, skipped: number): string =>
