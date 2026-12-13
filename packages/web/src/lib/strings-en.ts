@@ -4527,7 +4527,6 @@ Example: Optimize the current app's interface so complete beginners with no tech
     outlineNoText: "(image or attachment)",
     /** Answer-preview placeholder while the latest turn is still running with no reply text yet. */
     outlineAnswering: "Answering…",
-    inputPlaceholder: "Type a message, or / for commands. Enter to send, Shift+Enter for newline, paste images",
     resizeDraft: "Alt+Shift+Up shortens the input. Alt+Shift+Down makes it taller.",
     inputPlaceholderShort: "Type a message, / for commands",
     /** Placeholder while a Task is running (mid-run steering): the message is delivered between turns with the next request. */
@@ -5203,9 +5202,7 @@ Example: Optimize the current app's interface so complete beginners with no tech
     /** Composer "+" extension menu (image upload, file attachment, goal mode) and the goal chip. */
     plusMenu: "More input options",
     uploadImage: "Upload image",
-    uploadImageDesc: "Attach images to this message",
     uploadFile: "Upload file",
-    uploadFileDesc: "Saved to the session scratchpad; the model reads them by path",
     removeFile: "Remove file",
     attachmentTooLarge: (name: string, limitMb: number): string =>
       `${name} exceeds the ${limitMb}MB limit and was not attached.`,
@@ -5218,7 +5215,7 @@ Example: Optimize the current app's interface so complete beginners with no tech
     longPasteAttached: (name: string): string =>
       `The pasted text was long, so it was attached as ${name}.`,
     goalMode: "Goal mode",
-    goalModeDesc: "Loop until the goal completes",
+    goalModeDesc: "Runs until the goal is met or the budget runs out",
     goalBudgetLabel: "Token budget",
     goalBudgetUnlimited: "Budget unlimited",
     goalBudgetValue: (value: string): string => `Budget ${value}`,

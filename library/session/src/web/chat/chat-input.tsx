@@ -163,6 +163,7 @@ import {
   ItemContent,
   ItemDescription,
   ItemMedia,
+  Kbd,
   Popover,
   PopoverContent,
   PopoverTrigger,
@@ -501,11 +502,23 @@ function SteerModeMenu({
 }
 
 /** A toolbar control named only by its icon: the accessible name, and the same words on hover. */
-function ToolbarTip({ label, children }: { label: string; children: ReactElement }) {
+function ToolbarTip({
+  label,
+  keys,
+  children,
+}: {
+  label: string;
+  /** The key that does the same, after the label (Send's Enter). */
+  keys?: string;
+  children: ReactElement;
+}) {
   return (
     <Tooltip>
       <TooltipTrigger render={children} />
-      <TooltipContent>{label}</TooltipContent>
+      <TooltipContent>
+        {label}
+        {keys !== undefined && <Kbd>{keys}</Kbd>}
+      </TooltipContent>
     </Tooltip>
   );
 }
@@ -583,7 +596,8 @@ interface PlusMenuItem {
   /** A Lucide icon, or a mark of its own (a plugin's icon). */
   icon: ReactNode;
   label: string;
-  desc: string;
+  /** A line under the name, only where it adds what the name does not say (a consequence). */
+  desc?: string;
   /** Whether the entry is currently engaged (rendered with a check mark; picking toggles). */
   active: boolean;
   /** Grayed out and inert (e.g. goal mode while a run is in progress); the menu still opens. */
@@ -612,8 +626,8 @@ function PlusMenu({
   direction?: "up" | "down";
 }) {
   // Every entry is a toggle checked while engaged, and a pick closes the menu as it acts — an
-  // upload entry opens the file dialog, which must happen inside the click. The description
-  // sits under the name, muted.
+  // upload entry opens the file dialog, which must happen inside the click. A description, where
+  // an entry has one, sits under the name, muted.
   return (
     <PromptInputActionMenu>
       <ToolbarTip label={S.chat.plusMenu}>
@@ -637,7 +651,9 @@ function PlusMenu({
             </span>
             <span className="flex min-w-0 flex-1 flex-col">
               <span className={item.offer ? "text-muted-foreground" : undefined}>{item.label}</span>
-              <span className="text-xs text-pretty text-muted-foreground">{item.desc}</span>
+              {item.desc !== undefined && (
+                <span className="text-xs text-pretty text-muted-foreground">{item.desc}</span>
+              )}
             </span>
             {item.trailing !== undefined && (
               <span className="ml-2 shrink-0 text-xs">{item.trailing}</span>
@@ -2596,9 +2612,8 @@ export function ChatInput({
           ? narrow
             ? S.chat.steerPlaceholderShort
             : S.chat.steerPlaceholder
-          : narrow
-            ? S.chat.inputPlaceholderShort
-            : S.chat.inputPlaceholder;
+          : // Short at every width: the keys (Enter, Shift+Enter) are the Send button's tooltip.
+            S.chat.inputPlaceholderShort;
   const actionLabel = stopAction ? S.chat.stop : running ? midRunSendLabel : S.chat.send;
 
   return (
@@ -3010,8 +3025,9 @@ export function ChatInput({
                             icon: <ImageIcon />,
                             label: S.chat.uploadImage,
                             // Without vision the images still send — as scratchpad file paths —
-                            // so the entry stays usable and the hint says what will happen.
-                            desc: vision ? S.chat.uploadImageDesc : S.chat.imagesAsPathHint,
+                            // so the entry stays usable and the hint says what will happen. With
+                            // vision the name says it all.
+                            ...(vision ? {} : { desc: S.chat.imagesAsPathHint }),
                             active: images.length > 0,
                             onSelect: () => imageInputRef.current?.click(),
                           },
@@ -3019,9 +3035,6 @@ export function ChatInput({
                             key: "file",
                             icon: <PaperclipIcon />,
                             label: S.chat.uploadFile,
-                            // Where the file ends up: filed into the session scratchpad and
-                            // reached by path, never inlined into the conversation.
-                            desc: S.chat.uploadFileDesc,
                             active: attachments.length > 0,
                             // Unlike images, a file cannot ride a goal: the server refuses file
                             // attachments on a goal request.
@@ -3186,7 +3199,7 @@ export function ChatInput({
                     steers or queues per the remembered send mode (the "+" menu's settings).
                     While COMPACTING it is always Stop: a compaction is abortable, and neither
                     send channel is open then. Idle keeps the ordinary send button. */}
-                <ToolbarTip label={actionLabel}>
+                <ToolbarTip label={actionLabel} {...(stopAction ? {} : { keys: "Enter" })}>
                   <PromptInputSubmit
                     status={stopAction ? "streaming" : "ready"}
                     onStop={() => void onStop()}

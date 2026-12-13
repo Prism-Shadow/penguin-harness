@@ -4705,7 +4705,6 @@ export const zh = {
     outlineNoText: "（图片或附件）",
     /** Answer-preview placeholder while the latest turn is still running with no reply text yet. */
     outlineAnswering: "回答生成中…",
-    inputPlaceholder: "输入消息，或输入 / 使用命令。Enter 发送，Shift+Enter 换行，可粘贴图片",
     resizeDraft: "按 Alt+Shift+上方向键调低输入框，按 Alt+Shift+下方向键调高。",
     inputPlaceholderShort: "输入消息，/ 使用命令",
     /** Placeholder while a Task is running (mid-run steering): the message is delivered between turns with the next request. */
@@ -5477,9 +5476,7 @@ export const zh = {
     /** Composer "+" extension menu (image upload, file attachment, goal mode) and the goal chip. */
     plusMenu: "更多输入方式",
     uploadImage: "上传图片",
-    uploadImageDesc: "为本条消息附加图片",
     uploadFile: "上传文件",
-    uploadFileDesc: "文件存入会话临时目录，模型按路径读取",
     removeFile: "移除文件",
     /**
      * Toast for a picked file rejected before reading. The limit is admin-settable and differs
@@ -5495,7 +5492,7 @@ export const zh = {
     /** A paste too long for the text box, attached as a text file instead. */
     longPasteAttached: (name: string): string => `粘贴的文本较长，已作为附件 ${name} 添加。`,
     goalMode: "目标模式",
-    goalModeDesc: "循环运行直至目标完成",
+    goalModeDesc: "一直运行，直到目标达成或预算用完",
     goalBudgetLabel: "Token 预算",
     goalBudgetUnlimited: "预算不限",
     goalBudgetValue: (value: string): string => `预算 ${value}`,
