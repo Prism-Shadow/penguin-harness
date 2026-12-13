@@ -25,10 +25,18 @@ import {
   PageSlot,
   sessionAppPair,
   usePageWorkspace,
+  useDocumentTitle,
+  S,
 } from "@prismshadow/penguin-web/internal";
 
 import { appTriggerId } from "./app-tile";
 import { AppCenterWindow } from "./app-center-window";
+
+/** The window in front names the browser tab: "<app> · App Center" (p4-r1-a11y-015). */
+function FrontWindowTitle({ title }: { title: string }) {
+  useDocumentTitle(`${title} · ${S.appCenter.title}`);
+  return null;
+}
 
 export function AppCenterWindows() {
   const workspace = usePageWorkspace();
@@ -64,16 +72,22 @@ export function AppCenterWindows() {
       : shortcut.path;
   return (
     <>
-      {apps.map((app) =>
-        app.projectId !== projectId ? null : (
+      {apps.map((app) => {
+        if (app.projectId !== projectId) return null;
+        const shown = workspace
+          ? !!workspace.current && workspace.layout.visible.includes("app:" + app.key)
+          : app.key === front;
+        const fullScreen =
+          workspace?.current?.id === "app:" + app.key && !!workspace.exitFullScreen;
+        return (
           <PageSlot key={app.key} id={"app:" + app.key} keepRunning>
-            <AppWindow
-              shown={
-                workspace
-                  ? !!workspace.current && workspace.layout.visible.includes("app:" + app.key)
-                  : app.key === front
-              }
-            >
+            <AppWindow shown={shown}>
+              {/* Full screen names the tab after the app alone (AppCenterWindow). */}
+              {shown && !fullScreen && (
+                <FrontWindowTitle
+                  title={localizedText(locale, app.shortcut.title, app.shortcut.titleZh)}
+                />
+              )}
               <AppCenterWindow
                 appKey={app.key}
                 projectId={app.projectId}
@@ -104,8 +118,8 @@ export function AppCenterWindows() {
               />
             </AppWindow>
           </PageSlot>
-        ),
-      )}
+        );
+      })}
     </>
   );
 }

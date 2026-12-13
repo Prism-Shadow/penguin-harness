@@ -144,6 +144,11 @@ export function WorkbenchAppPage() {
     // palette and every other overlay in the portal root. The theme's canvas shows through a
     // page that paints no background of its own.
     <div className="relative isolate flex h-full w-full flex-col bg-background pt-(--window-band-height,0px)">
+      {/* The page's heading is the workbench page's name; its own headings are inside the frame
+          (p4-r1-a11y-015). */}
+      {(tab?.title ?? workbench?.name) && (
+        <h1 className="sr-only">{tab?.title ?? workbench?.name}</h1>
+      )}
       {/* A list request that fails after the page is up says so above it, rather than leaving
           a frame that quietly stopped following the workbench. */}
       {tab && failure !== null && (
