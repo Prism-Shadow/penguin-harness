@@ -389,10 +389,9 @@ export function ChannelComposer({
             value={text}
             placeholder={S.company.channels.placeholder}
             aria-label={S.company.channels.placeholder}
-            // kit-native: the kit has no mention autocomplete for PromptInput; the box is the combobox the list below answers to (APG)
-            role="combobox"
+            // The kit has no mention autocomplete for PromptInput. The box stays a textbox (a
+            // textarea may not take role=combobox) and names the list below while it is open.
             aria-autocomplete="list"
-            aria-expanded={panelOpen}
             aria-controls={panelOpen ? listId : undefined}
             aria-activedescendant={panelOpen && active ? optionId(active) : undefined}
             disabled={sending}
