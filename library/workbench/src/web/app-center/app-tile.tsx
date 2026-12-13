@@ -364,7 +364,6 @@ export function AppTile({
                 className={cn(
                   TILE,
                   closed && "cursor-default",
-                  (failed || shortcut.unavailable) && "opacity-60",
                   lifted && "opacity-40",
                 )}
               />
@@ -376,7 +375,15 @@ export function AppTile({
                 mark === "into" && "outline-2 outline-offset-4 outline-ring",
               )}
             >
-              <span className={cn("block", building && "opacity-50")}>
+              {/* A failed or unavailable app dims its icon only: the tile stays pressable, so
+                  its name keeps full ink (the warning mark says what is wrong). */}
+              <span
+                className={cn(
+                  "block",
+                  building && "opacity-50",
+                  (failed || shortcut.unavailable) && "opacity-60",
+                )}
+              >
                 <TileIcon shortcut={shortcut} title={title} owner={tileOwner} />
               </span>
               {/* Building: a turning mark on the tile's corner, apart from the dimmed icon, as
