@@ -133,6 +133,17 @@ const PROSE_EXCEPTIONS: Record<"zh" | "en", ReadonlySet<string>> = {
   ]),
 };
 
+/**
+ * The one marker a form rewritten on the kit writes after an optional field's label: the kit's
+ * Forms pattern marks the optional fields, not the required ones (packages/kit-site patterns/
+ * forms.mdx; p4-r1-visual-034). The rule above still holds for the UI package's forms; these
+ * keys are the kit forms' single spelling of it, per locale, and must stay real.
+ */
+const KIT_OPTIONAL_MARKERS: Record<"zh" | "en", ReadonlySet<string>> = {
+  zh: new Set(["company.optional"]),
+  en: new Set(["company.optional"]),
+};
+
 describe("required mark", () => {
   it("scans every source root, and finds the field module in one place", () => {
     expectEveryRootScanned(SCAN);
@@ -177,7 +188,9 @@ describe("required mark", () => {
     ["en", en],
   ] as const) {
     it(`never says "optional" in a ${locale} label`, () => {
-      const said = optionalWording(dict).filter((p) => !PROSE_EXCEPTIONS[locale].has(p));
+      const said = optionalWording(dict).filter(
+        (p) => !PROSE_EXCEPTIONS[locale].has(p) && !KIT_OPTIONAL_MARKERS[locale].has(p),
+      );
       expect(
         said,
         'A field is optional because it has no red "*", never because its label says so.',
@@ -188,7 +201,7 @@ describe("required mark", () => {
       // A stale exception would quietly re-open the hole it was cut for. Per locale, because a
       // union lets one dictionary's wording keep the other's dead entry alive.
       const said = new Set(optionalWording(dict));
-      for (const path of PROSE_EXCEPTIONS[locale]) {
+      for (const path of [...PROSE_EXCEPTIONS[locale], ...KIT_OPTIONAL_MARKERS[locale]]) {
         expect(said, `${locale}: ${path} no longer says it`).toContain(path);
       }
     });
