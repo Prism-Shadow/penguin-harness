@@ -928,11 +928,12 @@ export function AgentsPage() {
             <PageHeaderTitle>{S.agent.listTitle}</PageHeaderTitle>
           </PageHeaderContent>
           <PageHeaderActions className="gap-2">
-            {/* The search box and the grouping select share a line on a phone, the box taking
-                what the select leaves; the Plugins page header has the same pair. */}
-            <div className="flex min-w-0 basis-full items-center gap-2 sm:basis-auto">
+            {/* On a phone the search box has the line to itself, so its placeholder is never cut
+                (p4-r1-edge-A016), and the grouping select starts the next; from sm they share
+                the title row. */}
+            <div className="flex min-w-0 basis-full flex-wrap items-center gap-2 sm:basis-auto sm:flex-nowrap">
               <SearchInput
-                className="min-w-0 flex-1 sm:w-56 sm:flex-none"
+                className="min-w-0 basis-full sm:w-56 sm:basis-auto"
                 value={query}
                 onValueChange={setQuery}
                 placeholder={S.agent.searchPlaceholder}

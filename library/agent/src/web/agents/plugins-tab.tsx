@@ -396,8 +396,9 @@ export function PluginsTab({
   const barActions: Record<PluginsSubPage, ReactNode> = {
     plugins: (
       <>
+        {/* A line of its own on a phone, so the placeholder is never cut (p4-r1-edge-A016). */}
         <SearchInput
-          className="min-w-0 flex-1 sm:w-56 sm:flex-none"
+          className="min-w-0 basis-full sm:w-56 sm:basis-auto"
           value={query}
           placeholder={S.plugins.searchPlaceholder}
           aria-label={S.plugins.searchPlaceholder}
