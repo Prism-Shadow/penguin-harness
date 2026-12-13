@@ -1987,6 +1987,8 @@ export const en: Strings = {
     description: "Description",
     createPlugins: "Plugins",
     createPluginsPlaceholder: "No plugins selected",
+    /** Under an empty id, after Create. */
+    idRequired: "Enter an id, or generate one from the name.",
     createPluginsPicked: (n: number): string => `${n} plugin${n === 1 ? "" : "s"} selected`,
     createPluginsHint:
       "Installed with the agent; change them later in its Plugins tab.",

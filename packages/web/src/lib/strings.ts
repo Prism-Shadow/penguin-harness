@@ -2104,6 +2104,8 @@ export const zh = {
     description: "描述",
     /** Create dialog's skill picker: the library skills installed into the new Agent. */
     createPlugins: "插件",
+    /** Under an empty id, after Create. */
+    idRequired: "请填写 id，或根据名称生成。",
     createPluginsPlaceholder: "未选择插件",
     createPluginsPicked: (n: number): string => `已选 ${n} 个插件`,
     createPluginsHint:
