@@ -54,6 +54,7 @@ import {
   DescriptionListTerm,
   Field,
   FieldDescription,
+  FieldError,
   FieldGroup,
   FieldLabel,
   Input,
@@ -127,6 +128,7 @@ import {
   instancesByDay,
   legendState,
   monthGrid,
+  parsePeriodMs,
   shiftAnchor,
   timeLabel,
   toLocalInput,
@@ -1011,11 +1013,41 @@ export function CalendarPage() {
   );
 }
 
+/** The server's rule for a calendar file's stem (paths.ts CALENDAR_EVENT_NAME_PATTERN). */
+const EVENT_NAME_PATTERN = /^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/;
+/** The shortest period the scheduler runs (the period hint says 5m). */
+const MIN_PERIOD_MS = 5 * 60_000;
+
+interface EventErrors {
+  agentId?: string;
+  name?: string;
+  prompt?: string;
+  startAt?: string;
+  period?: string;
+}
+
+/** What is wrong with an event's draft, field by field, each with its fix; empty when it can be saved. */
+function eventErrors(draft: FormState): EventErrors {
+  const words = S.company.calendar;
+  const out: EventErrors = {};
+  if (draft.agentId === "") out.agentId = words.errEmployee;
+  if (!EVENT_NAME_PATTERN.test(draft.name.trim())) out.name = words.errName;
+  if (draft.prompt.trim() === "") out.prompt = words.errPrompt;
+  if (draft.startAt === "") out.startAt = words.errStart;
+  const period = draft.period.trim();
+  if (period !== "") {
+    const ms = parsePeriodMs(period);
+    if (ms === null || ms < MIN_PERIOD_MS) out.period = words.errPeriod;
+  }
+  return out;
+}
+
 /**
  * The event editor, in a Sheet beside the calendar, mounted once per opening: its fields are a
  * draft of the event it opened on (a blank one at the clicked time, or the stored event). Save —
- * Create for a new event — is live once a field changed and every required one is filled, and
- * writes at once; closing with unsaved edits asks first, and nothing closes it while a write is
+ * Create for a new event — is always pressable (the kit's Forms pattern): it checks the form,
+ * puts each problem under its field and focuses the first, and otherwise writes at once (an
+ * unchanged event just closes); optional fields say so, required ones carry native `required`; closing with unsaved edits asks first, and nothing closes it while a write is
  * in flight. Delete hands the event to the page's own AlertDialog (the one modal a sheet may
  * open). Exported for test/company-dialogs-guard.test.ts.
  */
@@ -1053,17 +1085,30 @@ export function CalendarEventDialog({
   const requestClose = useGuardedClose(onClose, form.scope, { locked: busy });
   const ids = useId();
   const id = (part: string) => `${ids}-${part}`;
-  // Each required field is marked; Save waits until all are filled.
-  const valid =
-    draft.agentId !== "" &&
-    draft.name.trim() !== "" &&
-    draft.prompt.trim() !== "" &&
-    draft.startAt !== "";
+  // Nothing is checked until the first press of Save; after it, each field is rechecked as it
+  // changes (the kit's Forms pattern).
+  const [submitted, setSubmitted] = useState(false);
+  const errors = submitted ? eventErrors(draft) : {};
+  const errorId = (part: keyof EventErrors) => (errors[part] ? id(`${part}-error`) : undefined);
+  const save = () => {
+    setSubmitted(true);
+    const found = eventErrors(draft);
+    const first = (["agentId", "name", "prompt", "startAt", "period"] as const).find(
+      (k) => found[k] !== undefined,
+    );
+    if (first !== undefined) {
+      document.getElementById(id(first === "agentId" ? "employee" : first))?.focus();
+      return;
+    }
+    if (draft.editing !== null && !form.dirty) {
+      onClose();
+      return;
+    }
+    void onSave(draft);
+  };
   const employeeItems = employees.map((e) => ({ value: e.agentId, label: e.name }));
-  const required = (
-    <span aria-hidden className="text-destructive">
-      *
-    </span>
+  const optional = (
+    <span className="font-normal text-muted-foreground">{S.company.optional}</span>
   );
 
   return (
@@ -1077,7 +1122,7 @@ export function CalendarEventDialog({
         <SheetHeader>
           <SheetTitle>
             {draft.editing !== null
-              ? S.company.calendar.editTitle(draft.name)
+              ? S.company.calendar.editTitle(event?.title?.trim() || draft.title || draft.name)
               : S.company.calendar.createTitle}
           </SheetTitle>
           {event?.paused === true && (
@@ -1130,18 +1175,21 @@ export function CalendarEventDialog({
               </DescriptionList>
             )}
           <FieldGroup>
-            <Field>
-              <FieldLabel htmlFor={id("employee")}>
-                {S.company.calendar.employee}
-                {required}
-              </FieldLabel>
+            <Field data-invalid={errors.agentId ? true : undefined}>
+              <FieldLabel htmlFor={id("employee")}>{S.company.calendar.employee}</FieldLabel>
               <Select
                 items={employeeItems}
                 value={draft.agentId}
                 disabled={draft.editing !== null}
                 onValueChange={(v) => set({ agentId: v === null ? "" : String(v) })}
               >
-                <SelectTrigger id={id("employee")} className="w-full">
+                <SelectTrigger
+                  id={id("employee")}
+                  className="w-full"
+                  aria-required
+                  aria-invalid={errors.agentId ? true : undefined}
+                  aria-describedby={errorId("agentId")}
+                >
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
@@ -1152,19 +1200,23 @@ export function CalendarEventDialog({
                   ))}
                 </SelectContent>
               </Select>
+              {errors.agentId && (
+                <FieldError id={errorId("agentId")}>{errors.agentId}</FieldError>
+              )}
             </Field>
-            <Field>
+            <Field data-invalid={errors.name ? true : undefined}>
               <FieldLabel
                 htmlFor={id("name")}
                 info={S.company.calendar.nameHint}
                 infoSubject={S.company.calendar.name}
               >
                 {S.company.calendar.name}
-                {required}
               </FieldLabel>
               <Input
                 id={id("name")}
                 required
+                aria-invalid={errors.name ? true : undefined}
+                aria-describedby={errorId("name")}
                 value={draft.name}
                 disabled={draft.editing !== null}
                 onChange={(e) => set({ name: e.target.value })}
@@ -1172,9 +1224,12 @@ export function CalendarEventDialog({
                 placeholder="daily_sweep"
                 autoComplete="off"
               />
+              {errors.name && <FieldError id={errorId("name")}>{errors.name}</FieldError>}
             </Field>
             <Field>
-              <FieldLabel htmlFor={id("title")}>{S.common.name}</FieldLabel>
+              <FieldLabel htmlFor={id("title")}>
+                {S.common.name} {optional}
+              </FieldLabel>
               <Input
                 id={id("title")}
                 value={draft.title}
@@ -1182,57 +1237,70 @@ export function CalendarEventDialog({
                 autoComplete="off"
               />
             </Field>
-            <Field>
+            <Field data-invalid={errors.prompt ? true : undefined}>
               <FieldLabel
                 htmlFor={id("prompt")}
                 info={S.company.calendar.promptHint}
                 infoSubject={S.company.calendar.prompt}
               >
                 {S.company.calendar.prompt}
-                {required}
               </FieldLabel>
               <Textarea
                 id={id("prompt")}
                 required
+                aria-invalid={errors.prompt ? true : undefined}
+                aria-describedby={errorId("prompt")}
                 rows={4}
                 value={draft.prompt}
                 onChange={(e) => set({ prompt: e.target.value })}
               />
+              {errors.prompt && <FieldError id={errorId("prompt")}>{errors.prompt}</FieldError>}
             </Field>
-            <Field>
+            <Field data-invalid={errors.startAt ? true : undefined}>
               <FieldLabel
                 info={S.company.calendar.staggerHint}
                 infoSubject={S.company.calendar.startAt}
               >
                 {S.company.calendar.startAt}
-                {required}
               </FieldLabel>
               <DatePicker
+                id={id("startAt")}
                 mode="datetime"
                 required
+                aria-invalid={errors.startAt ? true : undefined}
+                aria-describedby={errorId("startAt")}
                 value={draft.startAt}
                 onValueChange={(startAt) => set({ startAt })}
                 aria-label={S.company.calendar.startAt}
                 className="w-full"
               />
+              {errors.startAt && (
+                <FieldError id={errorId("startAt")}>{errors.startAt}</FieldError>
+              )}
             </Field>
-            <Field>
-              <FieldLabel htmlFor={id("period")}>{S.company.calendar.period}</FieldLabel>
+            <Field data-invalid={errors.period ? true : undefined}>
+              <FieldLabel htmlFor={id("period")}>
+                {S.company.calendar.period} {optional}
+              </FieldLabel>
               <Input
                 id={id("period")}
+                aria-invalid={errors.period ? true : undefined}
                 value={draft.period}
                 onChange={(e) => set({ period: e.target.value })}
                 className="font-mono"
                 placeholder="1d"
                 autoComplete="off"
-                aria-describedby={id("period-hint")}
+                aria-describedby={[id("period-hint"), errorId("period")].filter(Boolean).join(" ")}
               />
               <FieldDescription id={id("period-hint")}>
                 {S.company.calendar.periodHint}
               </FieldDescription>
+              {errors.period && <FieldError id={errorId("period")}>{errors.period}</FieldError>}
             </Field>
             <Field>
-              <FieldLabel>{S.company.calendar.endAt}</FieldLabel>
+              <FieldLabel>
+                {S.company.calendar.endAt} {optional}
+              </FieldLabel>
               <DatePicker
                 mode="datetime"
                 value={draft.endAt}
@@ -1269,7 +1337,7 @@ export function CalendarEventDialog({
           <Button variant="outline" onClick={requestClose} disabled={busy}>
             {S.common.cancel}
           </Button>
-          <Button disabled={busy || !form.dirty || !valid} onClick={() => void onSave(draft)}>
+          <Button disabled={busy} onClick={save}>
             {draft.editing !== null ? S.common.save : S.common.create}
           </Button>
         </SheetFooter>

@@ -6157,6 +6157,8 @@ export const zh = {
   // Server error code → localized copy (the server's message is hardcoded Chinese; this is only a fallback for unknown codes).
   /** Company mode: the organization switcher and dialogs, and the six organization pages. */
   company: {
+    /** After an optional field's label (the kit's Forms pattern marks the optional ones). */
+    optional: "（可选）",
     modeCompany: "公司",
     modeDev: "开发",
     workMode: "工作模式",
@@ -6446,7 +6448,7 @@ export const zh = {
       timelineMore: (n: number): string => `还有 ${n} 项，打开日历查看`,
     },
     calendarOutcomes: {
-      fired: "已触发",
+      fired: "已运行",
       queued: "排队",
       paused: "已暂停",
       missed: "已错过",
@@ -6561,7 +6563,7 @@ export const zh = {
       filterEmployee: "按员工筛选",
       create: "新建日程",
       createTitle: "新建日程",
-      editTitle: (name: string): string => `编辑日程「${name}」`,
+      editTitle: (title: string): string => `编辑日程「${title}」`,
       employee: "员工",
       name: "文件名",
       nameHint: "即文件名（不含 .toml），创建后不可改",
@@ -6571,13 +6573,19 @@ export const zh = {
       endAt: "结束时间",
       period: "周期",
       periodHint: "30m / 12h / 7d，留空为一次性；最短 5m",
+      /** The editor's checks on Save, each with its fix (the kit's Forms pattern). */
+      errEmployee: "请选择日程所属的员工。",
+      errName: "请使用字母、数字、_ 或 -，以字母或数字开头（最多 64 位）。",
+      errPrompt: "请填写员工到点要做的事。",
+      errStart: "请选择开始时间。",
+      errPeriod: "请写数字加 m、h 或 d，最短 5m，如 30m、12h、7d。",
       delete: "删除日程",
       deleteConfirm: (name: string): string => `确认删除日程「${name}」？`,
       outcome: "结果",
-      lastFired: "最近触发",
-      nextFire: "下次触发",
+      lastFired: "上次运行",
+      nextFire: "下次运行",
       past: "已过去",
-      pausedNote: "已暂停：到点跳过，不触发",
+      pausedNote: "已暂停：到点的运行会跳过",
       disabledNote: "已停用",
       invalidFiles: "解析失败的日程文件",
       empty: "还没有日程",

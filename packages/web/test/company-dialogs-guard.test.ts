@@ -312,7 +312,7 @@ describe("the calendar event dialog", () => {
     await unmountAll();
   });
 
-  it("waits for a name and a prompt, writes the event on Create, and asks before Esc drops it", async () => {
+  it("checks the name, the prompt and the period on Create, writes the event once they pass, and asks before Esc drops it", async () => {
     const onClose = vi.fn();
     const onSave = vi.fn(async () => true);
     await mount(
@@ -342,11 +342,20 @@ describe("the calendar event dialog", () => {
         h(UnsavedPrompt),
       ),
     );
-    expect(button(en.common.create).disabled).toBe(true);
-    await type(field(en.company.calendar.name), "daily_sweep");
-    expect(button(en.common.create).disabled).toBe(true);
-    await type(field(en.company.calendar.prompt), "Sweep the inbox.");
+    // Create is always pressable (the kit's Forms pattern): pressing it says what is missing.
     expect(button(en.common.create).disabled).toBe(false);
+    await click(button(en.common.create));
+    expect(onSave).not.toHaveBeenCalled();
+    expect(document.body.textContent).toContain(en.company.calendar.errName);
+    expect(document.body.textContent).toContain(en.company.calendar.errPrompt);
+    await type(field(en.company.calendar.name), "daily_sweep");
+    await type(field(en.company.calendar.prompt), "Sweep the inbox.");
+    await type(field(en.company.calendar.period), "2m");
+    await click(button(en.common.create));
+    expect(onSave).not.toHaveBeenCalled();
+    expect(document.body.textContent).toContain(en.company.calendar.errPeriod);
+    await type(field(en.company.calendar.period), "30m");
+    expect(document.body.textContent).not.toContain(en.company.calendar.errName);
 
     // The kit's dialog hears Esc where a key pressed inside it lands.
     topDialog().dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));

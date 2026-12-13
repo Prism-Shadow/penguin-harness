@@ -5898,6 +5898,8 @@ Example: Optimize the current app's interface so complete beginners with no tech
 
   /** Company mode: the organization switcher and dialogs, and the six organization pages. */
   company: {
+    /** After an optional field's label (the kit's Forms pattern marks the optional ones). */
+    optional: "(optional)",
     modeCompany: "Company",
     modeDev: "Development",
     workMode: "Work mode",
@@ -6193,7 +6195,7 @@ Example: Optimize the current app's interface so complete beginners with no tech
       timelineMore: (n: number): string => `${n} more — open the calendar`,
     },
     calendarOutcomes: {
-      fired: "Fired",
+      fired: "Ran",
       queued: "Queued",
       paused: "Paused",
       missed: "Missed",
@@ -6311,7 +6313,7 @@ Example: Optimize the current app's interface so complete beginners with no tech
       filterEmployee: "Filter by employee",
       create: "New event",
       createTitle: "New calendar event",
-      editTitle: (name: string): string => `Edit event "${name}"`,
+      editTitle: (title: string): string => `Edit “${title}”`,
       employee: "Employee",
       name: "File name",
       nameHint: "The file name (without .toml); fixed once created",
@@ -6321,13 +6323,19 @@ Example: Optimize the current app's interface so complete beginners with no tech
       endAt: "End",
       period: "Period",
       periodHint: "30m / 12h / 7d, empty for a one-off; 5m at the shortest",
+      /** The editor's checks on Save, each with its fix (the kit's Forms pattern). */
+      errEmployee: "Choose the employee the event belongs to.",
+      errName: "Use letters, digits, _ or -, starting with a letter or digit (up to 64).",
+      errPrompt: "Enter what the employee should do at this time.",
+      errStart: "Pick when the event starts.",
+      errPeriod: "Use a number with m, h or d, at least 5m: 30m, 12h or 7d.",
       delete: "Delete event",
-      deleteConfirm: (name: string): string => `Delete event "${name}"?`,
+      deleteConfirm: (name: string): string => `Delete event “${name}”?`,
       outcome: "Outcome",
-      lastFired: "Last fired",
-      nextFire: "Next fire",
+      lastFired: "Last ran",
+      nextFire: "Next run",
       past: "Past",
-      pausedNote: "Paused: due slots are skipped, not fired",
+      pausedNote: "Paused: due runs are skipped",
       disabledNote: "Disabled",
       invalidFiles: "Calendar files that failed to parse",
       empty: "No events yet",
