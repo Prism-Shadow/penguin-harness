@@ -88,7 +88,6 @@ import {
   S,
   isConversationAgent,
   SEMANTIC_ID_PATTERN,
-  formatMoney,
   agentDisplayName,
   useProject,
   useTheme,
@@ -112,7 +111,7 @@ import { StdioDisclosure, stdioServers } from "@prismshadow/penguin-library-plug
 import { useCompany } from "./company-state";
 
 import { MoneyPerMonthInput } from "./shared";
-import { fromStoredUsd, isBudgetText, toStoredUsd } from "./budget-input";
+import { formatOrgMoney, fromStoredUsd, isBudgetText, toStoredUsd } from "./budget-input";
 import { deskRenewPlan } from "./desk-renew";
 import { EmployeeAvatar } from "./employee-avatar";
 import { managerCandidates } from "./org-chart-tree";
@@ -921,7 +920,7 @@ export function EmployeeEditDialog({
         edit === "budget"
           ? employee.budget === undefined
             ? S.company.noBudget
-            : formatMoney(employee.budget, currency)
+            : formatOrgMoney(employee.budget, currency)
           : edit === "reportsTo"
             ? employee.reportsTo === null
               ? "—"

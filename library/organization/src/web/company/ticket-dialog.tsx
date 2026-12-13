@@ -117,7 +117,6 @@ import {
   api,
   S,
   formatDateTime,
-  formatMoney,
   useAuth,
   useProject,
   useTheme,
@@ -125,6 +124,7 @@ import {
   failureNode,
 } from "@prismshadow/penguin-web/internal";
 
+import { formatOrgMoney } from "./budget-input";
 import { useCompany } from "./company-state";
 
 import { PathMarkdown, PathText } from "./path-capsule";
@@ -598,10 +598,10 @@ function TicketDialog({
               </span>
               <MetaLine className="text-xs text-muted-foreground">
                 <MetaLineItem className="tabular-nums">
-                  {`${S.company.tickets.cost} ${formatMoney(detail.cost, currency)}`}
+                  {`${S.company.tickets.cost} ${formatOrgMoney(detail.cost, currency)}`}
                 </MetaLineItem>
                 <MetaLineItem className="tabular-nums">
-                  {`${S.company.tickets.rolledUpCost} ${formatMoney(detail.rolledUpCost, currency)}`}
+                  {`${S.company.tickets.rolledUpCost} ${formatOrgMoney(detail.rolledUpCost, currency)}`}
                 </MetaLineItem>
               </MetaLine>
             </>
@@ -858,7 +858,7 @@ function TicketDialog({
                   summary={
                     counts === null || counts.childrenEmpty
                       ? S.common.none
-                      : `${counts.children}, ${S.company.tickets.rolledUpCost} ${formatMoney(detail.rolledUpCost, currency)}`
+                      : `${counts.children}, ${S.company.tickets.rolledUpCost} ${formatOrgMoney(detail.rolledUpCost, currency)}`
                   }
                 >
                   {children.length === 0 ? (
@@ -890,7 +890,7 @@ function TicketDialog({
                                 <TooltipTrigger
                                   render={
                                     <span className="font-mono text-xs text-muted-foreground tabular-nums">
-                                      {formatMoney(c.cost, currency)}
+                                      {formatOrgMoney(c.cost, currency)}
                                     </span>
                                   }
                                 />

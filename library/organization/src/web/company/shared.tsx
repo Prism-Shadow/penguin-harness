@@ -41,11 +41,11 @@ import type {
   OrgTicketPriority,
   OrgTicketStatus,
 } from "@prismshadow/penguin-library-organization/types";
-import { S, formatMoney, formatPercent } from "@prismshadow/penguin-web/internal";
+import { S, formatPercent } from "@prismshadow/penguin-web/internal";
 import type { Currency } from "@prismshadow/penguin-web/internal";
 
 import { EmployeeAvatar } from "./employee-avatar";
-import { toStoredUsd, unitLabel } from "./budget-input";
+import { formatOrgMoney, toStoredUsd, unitLabel } from "./budget-input";
 
 import { parsePrincipal } from "./principals";
 import { orgStatusKind, type OrgStatusKind } from "./shell-org-status";
@@ -229,8 +229,8 @@ export function ErrorLine({
 /** "$1.20 / $10 · 12%", or "$1.20 · No budget": the full statement of spend against a budget. */
 export function spendLabel(cost: number, currency: Currency, budget?: number, ratio?: number) {
   return budget === undefined
-    ? `${formatMoney(cost, currency)} · ${S.company.noBudget}`
-    : `${S.company.spendOfBudget(formatMoney(cost, currency), formatMoney(budget, currency))} · ${formatPercent(ratio)}`;
+    ? `${formatOrgMoney(cost, currency)} · ${S.company.noBudget}`
+    : `${S.company.spendOfBudget(formatOrgMoney(cost, currency), formatOrgMoney(budget, currency))} · ${formatPercent(ratio)}`;
 }
 
 /** The unit that follows a budget box: the currency the reader picked, and the period ("$ / month"). */
@@ -247,7 +247,7 @@ export function StoredUsdNote({ usd, currency }: { usd: number | null; currency:
   if (currency === "USD" || usd === null) return null;
   return (
     <span className="mt-1 block text-xs text-muted-foreground">
-      {S.company.budgetStoredAs(formatMoney(usd, "USD"))}
+      {S.company.budgetStoredAs(formatOrgMoney(usd, "USD"))}
     </span>
   );
 }

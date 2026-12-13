@@ -94,7 +94,6 @@ import {
   api,
   S,
   formatDateTime,
-  formatMoney,
   formatRelativeShort,
   useDocumentTitle,
   useLocale,
@@ -108,6 +107,7 @@ import {
   failureNode,
 } from "@prismshadow/penguin-web/internal";
 
+import { formatOrgMoney } from "./budget-input";
 import { useCompany } from "./company-state";
 
 import { OrgPage, OrgPageSkeleton, PageFrame, OrgEmptyLine, useOrg } from "./org-layout";
@@ -377,8 +377,8 @@ export function OverviewPage() {
     spend.budget === null
       ? S.company.noBudget
       : spend.remaining !== null && spend.remaining < 0
-        ? S.company.overview.overBudget(formatMoney(-spend.remaining, currency))
-        : S.company.overview.budgetLeft(formatMoney(spend.remaining ?? 0, currency));
+        ? S.company.overview.overBudget(formatOrgMoney(-spend.remaining, currency))
+        : S.company.overview.budgetLeft(formatOrgMoney(spend.remaining ?? 0, currency));
   const spendStatement = spendLabel(
     spend.cost,
     currency,
@@ -505,9 +505,9 @@ export function OverviewPage() {
               <JumpButton label={S.company.overview.openFinance} onClick={() => page("finance")} />
             </StatAction>
             <StatValue className="tabular-nums">
-              {formatMoney(spend.cost, currency)}
+              {formatOrgMoney(spend.cost, currency, { compact: true })}
               {spend.budget !== null && (
-                <StatUnit>/ {formatMoney(spend.budget, currency)}</StatUnit>
+                <StatUnit>/ {formatOrgMoney(spend.budget, currency, { compact: true })}</StatUnit>
               )}
             </StatValue>
             <StatDescription className="flex flex-col gap-2">

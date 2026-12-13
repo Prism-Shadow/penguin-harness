@@ -57,8 +57,9 @@ import {
 } from "@prismshadow/penguin-kit";
 import { FolderIcon, MoreHorizontalIcon, type LucideIcon } from "lucide-react";
 
-import { S, formatMoney, formatPercent, type Currency } from "@prismshadow/penguin-web/internal";
+import { S, formatPercent, type Currency } from "@prismshadow/penguin-web/internal";
 
+import { formatOrgMoney } from "./budget-input";
 import { EmployeeAvatar } from "./employee-avatar";
 import { budgetTone } from "./finance-tree";
 import { InvalidIcon } from "./shared";
@@ -179,11 +180,11 @@ export function ChartCard({
     setContextOpen(false);
   }, [viewEpoch]);
   const tone = budgetTone(employee.spend.ratio);
-  const spent = formatMoney(employee.spend.cumulative, currency);
+  const spent = formatOrgMoney(employee.spend.cumulative, currency);
   const spend =
     employee.budget === undefined
       ? spent
-      : S.company.spendOfBudget(spent, formatMoney(employee.budget, currency));
+      : S.company.spendOfBudget(spent, formatOrgMoney(employee.budget, currency));
   const spendTitle = `${S.company.chart.spend}: ${spend} · ${
     employee.spend.ratio === undefined ? S.company.noBudget : formatPercent(employee.spend.ratio)
   }`;

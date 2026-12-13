@@ -37,6 +37,7 @@ export function TrendChart({
   granularity,
   currency = "USD",
   breaks,
+  money = (v: number) => formatMoney(v, currency),
 }: {
   /** The chart's accessible name. */
   label: string;
@@ -45,6 +46,8 @@ export function TrendChart({
   currency?: Currency;
   /** Indices after which the series skipped at least one empty bucket (see compactSeries). */
   breaks?: number[];
+  /** How an amount reads on the axis and in the tooltip; the usage page's own precision by default. */
+  money?: (usd: number) => string;
 }) {
   // An id of the chart's own: two cost charts on one page must not share a gradient.
   const fillId = `cost-fill${useId().replace(/[^\w-]/g, "")}`;
@@ -74,7 +77,7 @@ export function TrendChart({
         <CartesianGrid vertical={false} />
         {bucketAxis(granularity, { left: 12, right: 12 })}
         <YAxis
-          tickFormatter={(v: number) => formatMoney(v, currency)}
+          tickFormatter={(v: number) => money(v)}
           tickLine={false}
           axisLine={false}
           width={56}
@@ -88,11 +91,7 @@ export function TrendChart({
                 bucketFullLabel(granularity, String(payload[0]?.payload?.bucket ?? ""))
               }
               formatter={(value) => (
-                <TooltipItem
-                  color={COST_COLOR}
-                  label={label}
-                  values={[formatMoney(Number(value), currency)]}
-                />
+                <TooltipItem color={COST_COLOR} label={label} values={[money(Number(value))]} />
               )}
             />
           }

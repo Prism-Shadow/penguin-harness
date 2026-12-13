@@ -77,7 +77,6 @@ import {
   api,
   S,
   formatDateTime,
-  formatMoney,
   formatPercent,
   useDocumentTitle,
   type Tone,
@@ -95,7 +94,13 @@ import { EmployeeAvatar } from "./employee-avatar";
 
 import { OrgPage, OrgPageSkeleton, useOrg } from "./org-layout";
 import { ErrorLine, StoredUsdNote, TicketStatusBadge, TitleButton, principalLabel } from "./shared";
-import { fromStoredUsd, isBudgetText, toStoredUsd, unitLabel } from "./budget-input";
+import {
+  formatOrgMoney,
+  fromStoredUsd,
+  isBudgetText,
+  toStoredUsd,
+  unitLabel,
+} from "./budget-input";
 import {
   budgetTone,
   dailyBreaks,
@@ -342,9 +347,7 @@ function AlertGroup({
               <ItemContent>
                 <ItemTitle>{names.get(a.agentId) ?? a.agentId}</ItemTitle>
                 <ItemDescription>
-                  {paused
-                    ? S.company.finance.pausedAt(when)
-                    : S.company.finance.warnedAt(when)}
+                  {paused ? S.company.finance.pausedAt(when) : S.company.finance.warnedAt(when)}
                 </ItemDescription>
               </ItemContent>
             </Item>
@@ -503,8 +506,8 @@ export function FinancePage() {
     ratio: number | undefined,
   ): string =>
     budget === undefined
-      ? `${formatMoney(cost, currency)}, ${S.company.noBudget}`
-      : `${S.company.spendOfBudget(formatMoney(cost, currency), formatMoney(budget, currency))}, ${formatPercent(ratio)}`;
+      ? `${formatOrgMoney(cost, currency)}, ${S.company.noBudget}`
+      : `${S.company.spendOfBudget(formatOrgMoney(cost, currency), formatOrgMoney(budget, currency))}, ${formatPercent(ratio)}`;
   const rows = spendTreeRows(data.employees);
   const ticketRows = visibleLedgerRows(ticketTreeRows(data.tickets), expandedTickets);
   const toggleTicket = (ticketId: string) =>
@@ -518,8 +521,7 @@ export function FinancePage() {
   // A period switch keeps the last data on screen, dimmed, until the new one lands.
   const stale = target !== "" && data.period !== target;
   const openTicket = (ticketId: string) => company.openTicket(projectId, orgId, ticketId);
-  const alertsStatus: RunStatus | null =
-    kpis.paused > 0 || kpis.warned > 0 ? "warning" : null;
+  const alertsStatus: RunStatus | null = kpis.paused > 0 || kpis.warned > 0 ? "warning" : null;
 
   return (
     <OrgPage title={S.nav.org.finance} info={S.company.finance.info} actions={periodSwitch}>
@@ -538,7 +540,9 @@ export function FinancePage() {
         <div className="grid grid-cols-1 gap-4 @xl/main:grid-cols-3">
           <Stat variant="outline">
             <StatLabel>{S.company.finance.kpiTotal}</StatLabel>
-            <StatValue className="tabular-nums">{formatMoney(kpis.total, currency)}</StatValue>
+            <StatValue className="tabular-nums">
+              {formatOrgMoney(kpis.total, currency, { compact: true })}
+            </StatValue>
             {kpis.budget !== undefined && (
               <StatAction>
                 <Badge
@@ -562,7 +566,7 @@ export function FinancePage() {
                 {`${S.company.finance.orgBudget}: ${
                   kpis.budget === undefined
                     ? S.company.noBudget
-                    : formatMoney(kpis.budget, currency)
+                    : formatOrgMoney(kpis.budget, currency)
                 }`}
               </span>
               <span>{S.company.finance.thresholds}</span>
@@ -609,6 +613,7 @@ export function FinancePage() {
                 granularity="day"
                 currency={currency}
                 breaks={dailyBreaks(data.daily)}
+                money={(usd) => formatOrgMoney(usd, currency)}
               />
             )}
           </CardContent>
@@ -649,7 +654,7 @@ export function FinancePage() {
                       budget: S.company.finance.budget,
                       noBudget: S.company.noBudget,
                     },
-                    (value) => formatMoney(value, currency),
+                    (value) => formatOrgMoney(value, currency),
                   );
                   return (
                     <TableRow key={employee.agentId}>
@@ -703,7 +708,7 @@ export function FinancePage() {
                             {...(employee.ratio !== undefined ? { ratio: employee.ratio } : {})}
                           />
                           <span className="shrink-0 font-medium tabular-nums">
-                            {formatMoney(employee.cumulative, currency)}
+                            {formatOrgMoney(employee.cumulative, currency)}
                           </span>
                           <BudgetMark tone={tone} />
                         </div>
@@ -741,7 +746,7 @@ export function FinancePage() {
                                   >
                                     {employee.budget === undefined
                                       ? S.company.noBudget
-                                      : formatMoney(employee.budget, currency)}
+                                      : formatOrgMoney(employee.budget, currency)}
                                   </span>
                                   <PencilIcon className="text-muted-foreground" />
                                 </Button>
@@ -792,7 +797,7 @@ export function FinancePage() {
                         cost: S.company.tickets.cost,
                         rolledUp: S.company.finance.rolledUp,
                       },
-                      (value) => formatMoney(value, currency),
+                      (value) => formatOrgMoney(value, currency),
                     );
                     return (
                       <TableRow key={ticket.ticketId}>
@@ -838,7 +843,7 @@ export function FinancePage() {
                           <TicketStatusBadge status={ticket.status} />
                         </TableCell>
                         <TableCell className="text-end font-medium tabular-nums">
-                          {formatMoney(ticket.rolledUp, currency)}
+                          {formatOrgMoney(ticket.rolledUp, currency)}
                         </TableCell>
                       </TableRow>
                     );
