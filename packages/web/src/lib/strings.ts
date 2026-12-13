@@ -4740,10 +4740,12 @@ export const zh = {
     send: "发送",
     stop: "停止",
     compact: "压缩上下文",
-    approve: "允许",
+    /** No scope choice on the card, so the button names the scope (glossary: allow). */
+    approve: "仅本次允许",
     deny: "拒绝",
     /** The approval block's muted line when a command-policy `ask` rule, not the approval mode, sent the call to a person. */
-    approvalPolicyReason: (rule: string) => `由命令策略规则「${rule}」要求确认`,
+    /** Around the rule name, which is set in the code face. */
+    approvalPolicyReason: ["由命令策略规则 ", " 要求确认"] as [string, string],
     approvalPolicyReasonHint:
       "Project 命令策略中这条规则要求每次都由人确认，不受当前审批模式影响。可在 Project 设置的安全策略页修改。",
     decisionAllow: "已批准",

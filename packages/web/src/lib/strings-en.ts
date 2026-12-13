@@ -4568,9 +4568,11 @@ Example: Optimize the current app's interface so complete beginners with no tech
     send: "Send",
     stop: "Stop",
     compact: "Compact context",
-    approve: "Allow",
+    /** No scope choice on the card, so the button names the scope (glossary: allow). */
+    approve: "Allow once",
     deny: "Deny",
-    approvalPolicyReason: (rule: string) => `Confirmation required by command-policy rule ${rule}`,
+    /** Around the rule name, which is set in the code face. */
+    approvalPolicyReason: ["Confirmation required by command-policy rule ", ""] as [string, string],
     approvalPolicyReasonHint:
       "This rule of the Project's command policy asks a person every time, whatever the approval mode. Change it on the security page of the Project settings.",
     decisionAllow: "Approved",

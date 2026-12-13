@@ -588,7 +588,11 @@ export function SessionToolCall({ item, ctx }: { item: ToolCallItem; ctx: Stream
                 }
               >
                 <ShieldAlertIcon aria-hidden />
-                <span className="min-w-0">{S.chat.approvalPolicyReason(pending.reason.rule)}</span>
+                <span className="min-w-0">
+                  {S.chat.approvalPolicyReason[0]}
+                  <code className="font-mono">{pending.reason.rule}</code>
+                  {S.chat.approvalPolicyReason[1]}
+                </span>
               </TooltipTrigger>
               <TooltipContent className="max-w-xs">{S.chat.approvalPolicyReasonHint}</TooltipContent>
             </Tooltip>
