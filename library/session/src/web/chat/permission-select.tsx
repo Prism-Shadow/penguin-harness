@@ -223,15 +223,6 @@ export function PermissionSelect({
     ].join("\n");
   };
   const level = approvalMode === null ? null : permissionLevel(approvalMode, sandbox);
-  // The swap animation plays only for a CHANGE of level, never on the first paint (nor on the
-  // first level after an unknown one) — React's "adjust state while rendering" pattern for
-  // information from the previous render.
-  const [shownLevel, setShownLevel] = useState(level);
-  const [animate, setAnimate] = useState(false);
-  if (shownLevel !== level) {
-    setShownLevel(level);
-    setAnimate(shownLevel !== null);
-  }
   // With the Sandbox switch off the menu is the approval modes, so the button names the mode.
   const switchOff = sandboxSwitchOff(sandbox);
   const levelName =
@@ -304,17 +295,13 @@ export function PermissionSelect({
               />
             }
           >
-            {/* Keyed by level: a new level mounts a new icon, which swaps in. Unknown, the
-                button holds the thinking picker's "…", in no level's tone. */}
+            {/* A new level swaps the icon at once: a pick is frequent and often from the
+                keyboard, and the name beside it already says what changed. Unknown, the button
+                holds the thinking picker's "…", in no level's tone. */}
             {level === null ? (
               <EllipsisIcon className="text-muted-foreground" />
             ) : (
-              <span
-                key={level}
-                className={cn("flex", animate && "animate-in fade-in zoom-in-75 duration-(--duration-enter)")}
-              >
-                <LevelIcon level={level} />
-              </span>
+              <LevelIcon level={level} />
             )}
             {/* The mode by name where the composer has room, as the pattern's trigger. */}
             {level !== null && (
