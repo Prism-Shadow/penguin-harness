@@ -5,15 +5,16 @@
  * - The name starts as "New folder", selected, so typing replaces it.
  * - The list is every app of the grid in its order, each with its icon and name. An app already
  *   in a folder names that folder; picking it takes it out of there.
- * - Create is live once two apps are picked and the name, trimmed, is 1 to 40 characters. The one
- *   field means Enter creates. The folder is made at the place of the first picked app
+ * - Create is always pressable (the kit's Forms pattern): pressing it checks that the name,
+ *   trimmed, is 1 to 40 characters and that two apps are picked, and says what is missing under
+ *   the name or the list. The one field means Enter creates. The folder is made at the place of the first picked app
  *   (arrangement.ts `groupApps`).
  * - Closing after a change asks before it is thrown away (the settings commit model).
  *
  * The form is mounted only while the dialog is open, so it always starts afresh, with the app it
  * was opened for already picked when it came from a tile's menu.
  */
-import { useId, useRef } from "react";
+import { useId, useRef, useState } from "react";
 import type { AppCenterShortcut } from "@prismshadow/penguin-library-workbench";
 import {
   Button,
@@ -26,6 +27,7 @@ import {
   Field,
   FieldContent,
   FieldDescription,
+  FieldError,
   FieldGroup,
   FieldLabel,
   FieldLegend,
@@ -91,7 +93,17 @@ function NewFolderForm({
   /** The starting name is selected once, when the field first takes focus. */
   const unselected = useRef(true);
   const name = form.draft.name.trim();
-  const valid = name !== "" && [...name].length <= FOLDER_NAME_MAX && form.draft.apps.length >= 2;
+  const nameOk = name !== "" && [...name].length <= FOLDER_NAME_MAX;
+  const appsOk = form.draft.apps.length >= 2;
+  // Checked on Create; after the first press, as the name and the picks change.
+  const [submitted, setSubmitted] = useState(false);
+  const nameError =
+    !submitted || nameOk
+      ? undefined
+      : name === ""
+        ? S.appCenter.folderNameRequired
+        : S.appCenter.folderNameTooLong;
+  const appsError = submitted && !appsOk ? S.appCenter.newFolderAppsRequired : undefined;
   /** Every app in the grid's order, with the folder it sits in. */
   const rows = grid.flatMap<{ app: GridApp; folder: GridFolder | null }>((item) =>
     item.type === "app"
@@ -104,7 +116,12 @@ function NewFolderForm({
       apps: on ? [...draft.apps, id] : draft.apps.filter((app) => app !== id),
     }));
   const submit = () => {
-    if (!valid) return;
+    setSubmitted(true);
+    if (!nameOk) {
+      document.getElementById(id)?.focus();
+      return;
+    }
+    if (!appsOk) return;
     onCreate(name, form.draft.apps);
     onClose();
   };
@@ -129,10 +146,11 @@ function NewFolderForm({
           }}
           className="flex min-h-0 flex-col gap-6"
         >
-          <Field>
+          <Field data-invalid={nameError !== undefined || undefined}>
             <FieldLabel htmlFor={id}>{S.appCenter.folderNameLabel}</FieldLabel>
             <Input
               id={id}
+              aria-invalid={nameError !== undefined || undefined}
               value={form.draft.name}
               maxLength={FOLDER_NAME_MAX * 2}
               autoFocus
@@ -148,8 +166,9 @@ function NewFolderForm({
               }}
             />
             <FieldDescription id={`${id}-hint`}>{S.appCenter.folderNameHint}</FieldDescription>
+            {nameError !== undefined && <FieldError>{nameError}</FieldError>}
           </Field>
-          <FieldSet className="min-w-0">
+          <FieldSet className="min-w-0" data-invalid={appsError !== undefined || undefined}>
             <FieldLegend variant="label">{S.appCenter.newFolderApps}</FieldLegend>
             <FieldGroup className="max-h-64 gap-3 overflow-y-auto py-1">
               {rows.map(({ app, folder }) => {
@@ -177,14 +196,13 @@ function NewFolderForm({
                 );
               })}
             </FieldGroup>
+            {appsError !== undefined && <FieldError>{appsError}</FieldError>}
           </FieldSet>
           <DialogFooter>
             <Button type="button" variant="outline" onClick={requestClose}>
               {S.common.cancel}
             </Button>
-            <Button type="submit" disabled={!valid}>
-              {S.appCenter.newFolderCreate}
-            </Button>
+            <Button type="submit">{S.appCenter.newFolderCreate}</Button>
           </DialogFooter>
         </form>
       </DialogContent>

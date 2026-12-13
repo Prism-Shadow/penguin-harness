@@ -1438,6 +1438,10 @@ export const zh = {
     renameTitle: "重命名分组",
     folderNameLabel: "分组名称",
     folderNameHint: "最多 40 个字符",
+    /** Under the folder name or the app list, after Create or Save. */
+    folderNameRequired: "请给文件夹起个名字。",
+    folderNameTooLong: "名字最多 40 个字符，请删短一些。",
+    newFolderAppsRequired: "请至少选两个应用放进文件夹。",
     /** The new-folder dialog: a name, and the apps to put in it. */
     newFolderTitle: "新建分组",
     newFolderApps: "放入的应用",

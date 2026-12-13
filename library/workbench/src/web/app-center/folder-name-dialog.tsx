@@ -4,7 +4,7 @@
  * asks before it is thrown away. The form is mounted only while the dialog is open, so it always
  * starts from the folder's current name.
  */
-import { useId } from "react";
+import { useId, useState } from "react";
 import {
   Button,
   Dialog,
@@ -14,6 +14,7 @@ import {
   DialogTitle,
   Field,
   FieldDescription,
+  FieldError,
   FieldLabel,
   Input,
 } from "@prismshadow/penguin-kit";
@@ -49,8 +50,21 @@ function FolderNameForm({
   const requestClose = useGuardedClose(onClose, form.scope);
   const next = form.draft.trim();
   const valid = next !== "" && [...next].length <= FOLDER_NAME_MAX;
+  // Checked on Save (the kit's Forms pattern); after the first press, as the name changes.
+  const [submitted, setSubmitted] = useState(false);
+  const error =
+    !submitted || valid
+      ? undefined
+      : next === ""
+        ? S.appCenter.folderNameRequired
+        : S.appCenter.folderNameTooLong;
   const submit = () => {
-    if (!form.dirty || !valid) return;
+    if (!form.dirty) return;
+    setSubmitted(true);
+    if (!valid) {
+      document.getElementById(id)?.focus();
+      return;
+    }
     onSave(next);
     onClose();
   };
@@ -75,10 +89,11 @@ function FolderNameForm({
           }}
           className="flex flex-col gap-4"
         >
-          <Field>
+          <Field data-invalid={error !== undefined || undefined}>
             <FieldLabel htmlFor={id}>{S.appCenter.folderNameLabel}</FieldLabel>
             <Input
               id={id}
+              aria-invalid={error !== undefined || undefined}
               value={form.draft}
               maxLength={FOLDER_NAME_MAX * 2}
               autoFocus
@@ -86,12 +101,13 @@ function FolderNameForm({
               onChange={(e) => form.setDraft(e.target.value)}
             />
             <FieldDescription id={`${id}-hint`}>{S.appCenter.folderNameHint}</FieldDescription>
+            {error !== undefined && <FieldError>{error}</FieldError>}
           </Field>
           <DialogFooter>
             <Button type="button" variant="outline" onClick={requestClose}>
               {S.common.cancel}
             </Button>
-            <Button type="submit" disabled={!form.dirty || !valid}>
+            <Button type="submit" disabled={!form.dirty}>
               {S.common.save}
             </Button>
           </DialogFooter>
