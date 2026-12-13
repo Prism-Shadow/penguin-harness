@@ -6510,6 +6510,10 @@ Example: Optimize the current app's interface so complete beginners with no tech
       /** The create form's check on Create. */
       errTitle: "Enter a title for the ticket.",
       ticketTitle: "Title",
+      /** Under an empty field of the ticket sheet, after Save, Mark blocked or Move. */
+      titleMissing: "Enter a title for the ticket.",
+      blockReasonMissing: "Say what is blocking the ticket.",
+      rejectReasonMissing: "Give the reason for rejecting it; whoever filed it will see it.",
       goal: "Goal",
       goalHint: "What to achieve, in a paragraph",
       acceptance: "Acceptance criteria",

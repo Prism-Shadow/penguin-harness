@@ -313,6 +313,27 @@ function TicketDialog({
       : Object.keys(pendingUpdate).length > 0 ||
         (editing === "summary" && summaryDraft !== null && summaryDraft.title.trim() === ""));
   const sectionValid = !(editing === "summary" && summaryDraft?.title.trim() === "");
+  // The open section's Save (or Block) checks it when pressed (the kit's Forms pattern); a new
+  // section starts unchecked.
+  const [sectionTried, setSectionTried] = useState(false);
+  useEffect(() => setSectionTried(false), [editing]);
+  const titleError =
+    sectionTried && editing === "summary" && summaryDraft?.title.trim() === ""
+      ? S.company.tickets.titleMissing
+      : undefined;
+  const blockReasonError =
+    sectionTried && editing === "block" && blockDraft.reason.trim() === ""
+      ? S.company.tickets.blockReasonMissing
+      : undefined;
+  /** After a check found a problem: the caret goes to the field that now says so. */
+  const focusProblem = () =>
+    requestAnimationFrame(() =>
+      document
+        .querySelector<HTMLElement>(
+          '[data-slot="sheet-content"] [aria-invalid="true"], [data-slot="dialog-content"] [aria-invalid="true"]',
+        )
+        ?.focus(),
+    );
   // The sheet's own scope: its close, a section's Cancel and a swap of the ticket ask about the
   // open section, and nothing on the page beneath.
   const scope = `ticket-dialog:${projectId}/${orgId}`;
@@ -391,7 +412,12 @@ function TicketDialog({
 
   /** Writes what the open section changed; the section closes once it landed. */
   const save = () => {
-    if (detail === null || !sectionDirty || !sectionValid) return;
+    if (detail === null || !sectionDirty) return;
+    if (!sectionValid) {
+      setSectionTried(true);
+      focusProblem();
+      return;
+    }
     const body = pendingUpdate;
     void run(async () => {
       await api.updateOrgTicket(projectId, orgId, detail.ticketId, body);
@@ -407,7 +433,12 @@ function TicketDialog({
 
   /** Marks the ticket blocked with what the form says; the form closes once it landed. */
   const submitBlock = () => {
-    if (detail === null || busy || blockDraft.reason.trim() === "") return;
+    if (detail === null || busy) return;
+    if (blockDraft.reason.trim() === "") {
+      setSectionTried(true);
+      focusProblem();
+      return;
+    }
     const by = blockDraft.by.trim();
     void run(async () => {
       await api.blockOrgTicket(projectId, orgId, detail.ticketId, {
@@ -478,7 +509,7 @@ function TicketDialog({
         >
           {S.common.cancel}
         </Button>
-        <Button size="sm" disabled={busy || !sectionDirty || !sectionValid} onClick={save}>
+        <Button size="sm" disabled={busy || !sectionDirty} onClick={save}>
           {S.common.save}
         </Button>
       </>
@@ -659,11 +690,7 @@ function TicketDialog({
                     >
                       {S.common.cancel}
                     </Button>
-                    <Button
-                      size="sm"
-                      disabled={busy || blockDraft.reason.trim() === ""}
-                      onClick={submitBlock}
-                    >
+                    <Button size="sm" disabled={busy} onClick={submitBlock}>
                       {S.company.tickets.block}
                     </Button>
                   </>,
@@ -671,6 +698,7 @@ function TicketDialog({
                     <TicketTextField
                       label={S.company.tickets.blockedReason}
                       required
+                      {...(blockReasonError !== undefined ? { error: blockReasonError } : {})}
                       value={blockDraft.reason}
                       info={S.company.tickets.blockReasonHint}
                       autoFocus
@@ -696,6 +724,7 @@ function TicketDialog({
                       <TicketTextField
                         label={S.company.tickets.ticketTitle}
                         required
+                        {...(titleError !== undefined ? { error: titleError } : {})}
                         value={summaryDraft.title}
                         onChange={(title) => setSummaryDraft({ ...summaryDraft, title })}
                       />
@@ -1275,10 +1304,17 @@ export function MoveTicketConfirm({
   // so a dependency on its identity would clear the box on every keystroke's render.
   const movedTitle = move?.title ?? null;
   const movedTo = move?.to ?? null;
+  /** Move was pressed without the reason it needs; cleared with the box. */
+  const [tried, setTried] = useState(false);
   useEffect(() => {
     setReason("");
+    setTried(false);
   }, [movedTitle, movedTo]);
   const needsReason = move !== null && moveNeedsReason(move.to);
+  const reasonError =
+    tried && needsReason && reason.trim() === ""
+      ? S.company.tickets.rejectReasonMissing
+      : undefined;
   return (
     <AlertDialog
       open={move !== null}
@@ -1302,6 +1338,7 @@ export function MoveTicketConfirm({
           <TicketTextField
             label={S.company.tickets.rejectReason}
             required
+            {...(reasonError !== undefined ? { error: reasonError } : {})}
             value={reason}
             info={S.company.tickets.rejectReasonHint}
             autoFocus
@@ -1312,8 +1349,23 @@ export function MoveTicketConfirm({
           <AlertDialogCancel disabled={busy}>{S.common.cancel}</AlertDialogCancel>
           <AlertDialogAction
             variant={move?.to === "rejected" ? "destructive" : "default"}
-            disabled={busy || (needsReason && reason.trim() === "")}
-            onClick={() => onConfirm(reason)}
+            disabled={busy}
+            onClick={() => {
+              // Checked on the press (the kit's Forms pattern): the missing reason is said
+              // under its box, and the caret goes there.
+              if (needsReason && reason.trim() === "") {
+                setTried(true);
+                requestAnimationFrame(() =>
+                  document
+                    .querySelector<HTMLElement>(
+                      '[data-slot="alert-dialog-content"] textarea, [data-slot="alert-dialog-content"] input',
+                    )
+                    ?.focus(),
+                );
+                return;
+              }
+              onConfirm(reason);
+            }}
           >
             {busy && <Spinner />}
             {S.company.tickets.move}

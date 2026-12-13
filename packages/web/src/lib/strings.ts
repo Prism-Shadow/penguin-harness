@@ -6742,6 +6742,10 @@ export const zh = {
       /** The create form's check on Create. */
       errTitle: "请填写工单标题。",
       ticketTitle: "标题",
+      /** Under an empty field of the ticket sheet, after Save, Mark blocked or Move. */
+      titleMissing: "请填写工单标题。",
+      blockReasonMissing: "请写下是什么阻塞了这个工单。",
+      rejectReasonMissing: "请写下拒绝的理由，提交人会看到它。",
       goal: "目标",
       goalHint: "要达成什么，一段话即可",
       acceptance: "验收标准",
