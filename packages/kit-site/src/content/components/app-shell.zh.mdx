@@ -23,6 +23,7 @@ import {
   AppShell,
   AppShellBody,
   AppShellHeader,
+  AppShellSkipLink,
   Sidebar,
   SidebarContent,
   SidebarInset,
@@ -36,6 +37,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
   return (
     <SidebarProvider>
       <AppShell>
+        <AppShellSkipLink target="main" />
         <TitleBar platform="mac">
           <SidebarTrigger />
           <TitleBarTitle>PenguinHarness</TitleBarTitle>
@@ -44,7 +46,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
           <Sidebar collapsible="icon">
             <SidebarContent />
           </Sidebar>
-          <SidebarInset>
+          <SidebarInset id="main" tabIndex={-1}>
             <AppShellHeader>Sessions</AppShellHeader>
             {children}
           </SidebarInset>
@@ -62,11 +64,12 @@ export function Layout({ children }: { children: React.ReactNode }) {
 ```text
 SidebarProvider
 └── AppShell
+    ├── AppShellSkipLink
     ├── TitleBar
     └── AppShellBody
         ├── Sidebar
         │   └── SidebarResizeHandle
-        ├── SidebarInset
+        ├── SidebarInset（主栏：id、tabIndex={-1}）
         │   ├── AppShellHeader
         │   └── page
         └── Dock
@@ -97,3 +100,20 @@ SidebarProvider
 ### AppShellHeader \{#appshellheader\}
 
 主栏顶部的吸顶栏，放 `SidebarTrigger`、[Breadcrumb](/docs/components/breadcrumb) 和页面工具。加 `md:hidden` 可以只在手机上显示。接受 `header` 的属性。
+
+### AppShellSkipLink \{#appshellskiplink\}
+
+键盘的第一站：「跳到主要内容」，获得焦点前隐藏，获得焦点后显示在左上角。按下后焦点越过标题栏和侧边栏，移到 id 为 `target` 的元素上，所以给主栏这个 id 和 `tabIndex={-1}`。放在 `AppShell` 里的第一个。接受 `a` 的属性；`children` 替换默认文字。
+
+| 属性 | 类型 | 默认值 |
+| -------- | ----------- | ------------------- |
+| `target` | `string`    | -                   |
+| `children` | `ReactNode` | 「跳到主要内容」 |
+
+```tsx
+<AppShell>
+  <AppShellSkipLink target="main" />
+  …
+  <SidebarInset id="main" tabIndex={-1}>…</SidebarInset>
+</AppShell>
+```

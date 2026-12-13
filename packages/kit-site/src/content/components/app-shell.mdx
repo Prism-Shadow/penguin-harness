@@ -21,6 +21,7 @@ import {
   AppShell,
   AppShellBody,
   AppShellHeader,
+  AppShellSkipLink,
   Sidebar,
   SidebarContent,
   SidebarInset,
@@ -34,6 +35,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
   return (
     <SidebarProvider>
       <AppShell>
+        <AppShellSkipLink target="main" />
         <TitleBar platform="mac">
           <SidebarTrigger />
           <TitleBarTitle>PenguinHarness</TitleBarTitle>
@@ -42,7 +44,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
           <Sidebar collapsible="icon">
             <SidebarContent />
           </Sidebar>
-          <SidebarInset>
+          <SidebarInset id="main" tabIndex={-1}>
             <AppShellHeader>Sessions</AppShellHeader>
             {children}
           </SidebarInset>
@@ -60,11 +62,12 @@ export function Layout({ children }: { children: React.ReactNode }) {
 ```text
 SidebarProvider
 └── AppShell
+    ├── AppShellSkipLink
     ├── TitleBar
     └── AppShellBody
         ├── Sidebar
         │   └── SidebarResizeHandle
-        ├── SidebarInset
+        ├── SidebarInset (its main column: id, tabIndex={-1})
         │   ├── AppShellHeader
         │   └── page
         └── Dock
@@ -95,3 +98,20 @@ The row of columns under the title bar. Takes the props of a `div`.
 ### AppShellHeader
 
 A sticky bar at the top of the main column for a `SidebarTrigger`, a [Breadcrumb](/docs/components/breadcrumb) and the page's tools. Add `md:hidden` to show it on phones only. Takes the props of a `header`.
+
+### AppShellSkipLink
+
+The first stop for the keyboard: “Skip to content”, hidden until it takes focus, then shown at the top start corner. Pressing it moves focus past the title bar and the sidebar to the element whose id is `target`, so give the main column that id and `tabIndex={-1}`. Put it first inside `AppShell`. Takes the props of an `a`; `children` replaces the text.
+
+| Prop     | Type        | Default             |
+| -------- | ----------- | ------------------- |
+| `target` | `string`    | -                   |
+| `children` | `ReactNode` | “Skip to content” |
+
+```tsx
+<AppShell>
+  <AppShellSkipLink target="main" />
+  …
+  <SidebarInset id="main" tabIndex={-1}>…</SidebarInset>
+</AppShell>
+```

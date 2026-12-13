@@ -3175,6 +3175,12 @@
     @apply bg-background h-12 gap-2 border-b px-3;
   }
 
+  /* Hidden until it takes focus; then a button-like chip at the top start corner, above the
+     title bar, the sidebar and any scrim. */
+  .pk-app-shell-skip-link {
+    @apply sr-only focus:not-sr-only focus:fixed focus:top-2 focus:start-2 focus:z-[60] focus:rounded-md focus:bg-background focus:px-3 focus:py-2 focus:text-sm focus:font-medium focus:text-foreground focus:shadow-md focus:outline-none focus:ring-2 focus:ring-ring;
+  }
+
   /* MARK: SidebarResizeHandle */
   .pk-sidebar-resize-handle {
     @apply cursor-col-resize outline-none after:absolute after:inset-y-0 after:start-1/2 after:w-0.5 after:-translate-x-1/2 after:transition-colors hover:after:bg-sidebar-border focus-visible:after:bg-ring focus-visible:after:w-0.5;

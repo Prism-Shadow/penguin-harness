@@ -212,6 +212,8 @@ interface KitStrings {
   closeWindow: string
   /** SidebarResizeHandle's accessible name. */
   resizeSidebar: string
+  /** AppShellSkipLink's text. */
+  skipToContent: string
   /** InfoPopover's accessible name, and with a subject; `{subject}` is replaced. */
   moreInfo: string
   moreInfoAbout: string
@@ -460,6 +462,7 @@ const en: KitStrings = {
   restoreWindow: "Restore",
   closeWindow: "Close window",
   resizeSidebar: "Resize sidebar",
+  skipToContent: "Skip to content",
   moreInfo: "More info",
   moreInfoAbout: "More info: {subject}",
   optional: "(optional)",
@@ -672,6 +675,7 @@ const zh: KitStrings = {
   restoreWindow: "还原",
   closeWindow: "关闭窗口",
   resizeSidebar: "调整侧边栏宽度",
+  skipToContent: "跳到主要内容",
   moreInfo: "说明",
   moreInfoAbout: "说明：{subject}",
   optional: "（可选）",

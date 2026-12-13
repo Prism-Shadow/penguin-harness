@@ -23,13 +23,17 @@ import type { ReactNode } from "react";
 import { PageWorkspace } from "../lib/page-workspace";
 import { usePageWorkspace } from "../lib/page-workspace-context";
 import * as dock from "@prismshadow/penguin-library-session/web";
-import { PageArea } from "@prismshadow/penguin-library-workspace/web/page-workspace";
+import {
+  PAGE_MAIN_ID,
+  PageArea,
+} from "@prismshadow/penguin-library-workspace/web/page-workspace";
 import {
   AlertAction,
   AlertBanner,
   AlertDescription,
   AppShell,
   AppShellBody,
+  AppShellSkipLink,
   AppShellHeader,
   Button,
   Sidebar as KitSidebar,
@@ -207,6 +211,9 @@ function ShellLayout({ renderRoute }: LayoutProps) {
         className="ui-shell"
         {...(background.image === null ? {} : { "data-wallpaper": "" })}
       >
+        {/* The keyboard's first stop: past the title bar and the sidebar to the page
+            (p4-r1-a11y-005). The target is PageArea's <main>. */}
+        <AppShellSkipLink target={PAGE_MAIN_ID} />
         {background.image !== null && (
           <div
             aria-hidden="true"

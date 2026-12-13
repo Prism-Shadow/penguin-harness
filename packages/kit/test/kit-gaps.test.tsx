@@ -7,6 +7,7 @@ import { createRoot, type Root } from "react-dom/client"
 import { renderToStaticMarkup } from "react-dom/server"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
+import { AppShellSkipLink } from "../src/components/app-shell"
 import { Field, FieldLabel } from "../src/components/field"
 import { Fold, FoldContent, FoldTrigger } from "../src/components/fold"
 import { InfoPopover } from "../src/components/info-popover"
@@ -376,5 +377,30 @@ describe("in the DOM", () => {
     dblclick(handle)
     expect(reset).toHaveBeenCalledOnce()
     expect(committed).not.toHaveBeenCalled()
+  })
+})
+
+describe("AppShellSkipLink", () => {
+  it("moves focus to the main column without touching the address", async () => {
+    const host = document.createElement("div")
+    document.body.append(host)
+    const root = createRoot(host)
+    await act(async () =>
+      root.render(
+        <>
+          <AppShellSkipLink target="page-main" />
+          <button>sidebar</button>
+          <main id="page-main" tabIndex={-1}>
+            page
+          </main>
+        </>
+      )
+    )
+    const before = location.hash
+    act(() => host.querySelector<HTMLAnchorElement>("a")!.click())
+    expect(document.activeElement?.id).toBe("page-main")
+    expect(location.hash).toBe(before)
+    act(() => root.unmount())
+    host.remove()
   })
 })
