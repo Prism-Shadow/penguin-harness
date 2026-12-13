@@ -348,9 +348,6 @@ export const zh = {
      * then Reconnecting, Progress and Details.
      */
     detail: {
-      /** The header's line under the status: how this server reaches the machine. */
-      describeRemote: (alias: string) => `通过 ssh 别名「${alias}」连接的远程机器。`,
-      describeLocal: "本服务端所在的机器，不经 ssh。",
       /** A machine on another build than this server's: the version this server would install. */
       newerAvailable: (version: string) => `有新版本 ${version}`,
       facts: "基本信息",
