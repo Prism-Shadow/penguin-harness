@@ -225,7 +225,7 @@ export function TaskStatsLine({
       )}
       {/* Wraps onto a second line where the footer is narrow, so the cost and the time stay in
           view: a sideways scroller here hid them with no sign it scrolled. */}
-      <span className="ms-1 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5 sm:gap-x-3">
+      <span className="ms-1 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 sm:gap-x-3">
         {atMs !== undefined && <span>{formatMessageTime(atMs, locale)}</span>}
         {stats && b && (
           <>
