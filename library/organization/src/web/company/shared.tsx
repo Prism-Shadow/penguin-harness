@@ -22,6 +22,7 @@ import {
   FieldError,
   FieldLabel,
   Input,
+  Link,
   StatusDot,
   Tooltip,
   TooltipContent,
@@ -117,16 +118,14 @@ export function TitleButton({
   children: ReactNode;
 }) {
   const button = (
-    <button
-      type="button"
-      onClick={onClick}
-      className={cn(
-        "min-w-0 rounded-sm text-start underline-offset-4 outline-none hover:underline focus-visible:underline focus-visible:ring-2 focus-visible:ring-ring",
-        className,
-      )}
+    <Link
+      variant="standalone"
+      // kit-native: the kit's Link rendered as a button (its documented `render`): it opens a dialog, not a URL
+      render={<button type="button" onClick={onClick} />}
+      className={cn("min-w-0 text-start", className)}
     >
       {children}
-    </button>
+    </Link>
   );
   return hint !== undefined ? (
     <Tooltip>

@@ -57,6 +57,7 @@ export function PathCapsule({ path, label }: { path: string; label?: string }) {
       <Tooltip>
         <TooltipTrigger
           render={
+            // kit-native: a capsule inside running text, at the sentence's size and on its baseline; no kit control sits inline in prose
             <button
               type="button"
               aria-label={S.company.pathCapsule.copy(path)}

@@ -13,6 +13,9 @@ import {
   Fold,
   FoldContent,
   FoldTrigger,
+  Item,
+  ItemDescription,
+  ItemTitle,
   Select,
   SelectContent,
   SelectItem,
@@ -197,24 +200,29 @@ export function AiExamples({
           // Selected while the draft still IS the example; the first edit unselects it.
           const selected = value === ex.prompt;
           return (
-            <button
+            <Item
               key={ex.key}
-              type="button"
-              aria-pressed={selected}
-              disabled={disabled}
-              onClick={() => onChange(ex.prompt)}
+              variant="outline"
+              size="xs"
               className={cn(
-                "min-w-0 rounded-lg border px-3 py-2 text-start transition-colors outline-none",
-                "focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background",
-                "disabled:pointer-events-none disabled:opacity-50",
+                "min-w-0 flex-col flex-nowrap items-stretch gap-0 text-start disabled:pointer-events-none disabled:opacity-50",
                 selected ? "border-foreground bg-accent" : "hover:bg-muted",
               )}
+              render={
+                // kit-native: the kit's Item as a button, the way the kit's own examples render one
+                <button
+                  type="button"
+                  aria-pressed={selected}
+                  disabled={disabled}
+                  onClick={() => onChange(ex.prompt)}
+                />
+              }
             >
-              <div className="truncate text-sm font-medium">{ex.label}</div>
+              <ItemTitle className="block truncate">{ex.label}</ItemTitle>
               {ex.description !== undefined && (
-                <div className="truncate text-xs text-muted-foreground">{ex.description}</div>
+                <ItemDescription className="truncate">{ex.description}</ItemDescription>
               )}
-            </button>
+            </Item>
           );
         })}
       </div>

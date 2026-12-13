@@ -30,6 +30,7 @@ import {
   CodeBlock,
   CodeBlockContent,
   CodeBlockLine,
+  Item,
   Markdown,
   Skeleton,
   Tooltip,
@@ -279,12 +280,18 @@ export function ChatMemoryView({
                   <ul>
                     {detail.files.map((file) => (
                       <li key={file.path}>
-                        <button
-                          type="button"
-                          onClick={() =>
-                            setMode({ kind: "detail", target: { ...target, file: file.path } })
+                        <Item
+                          size="xs"
+                          className="flex-nowrap gap-3 text-start hover:bg-muted"
+                          render={
+                            // kit-native: the kit's Item as a button, the way the kit's own examples render one
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setMode({ kind: "detail", target: { ...target, file: file.path } })
+                              }
+                            />
                           }
-                          className="flex w-full items-center gap-3 rounded-md px-1.5 py-1.5 text-left transition-colors hover:bg-accent hover:text-accent-foreground focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
                         >
                           <Truncate position="middle" className="min-w-0 flex-1 font-mono text-xs">
                             {file.path}
@@ -293,7 +300,7 @@ export function ChatMemoryView({
                             <span>{formatBytes(file.size)}</span>
                             <span>{formatRelativeDate(file.modifiedAt, locale)}</span>
                           </span>
-                        </button>
+                        </Item>
                       </li>
                     ))}
                   </ul>
@@ -309,10 +316,11 @@ export function ChatMemoryView({
   /** One list row: a topic (with a count of the files it keeps), or a kept file indented under it. */
   const listRow = (row: MemoryListRow, indent: boolean) => (
     <li key={memoryRowKey(row.target)}>
-      <button
-        type="button"
-        onClick={() => setMode({ kind: "detail", target: row.target })}
-        className={`flex w-full items-center gap-3 py-2 pr-3.5 text-left transition-colors hover:bg-accent hover:text-accent-foreground focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring ${indent ? "pl-7" : "pl-3.5"}`}
+      <Item
+        size="xs"
+        className={`flex-nowrap gap-3 rounded-none text-start hover:bg-muted ${indent ? "pl-7" : ""}`}
+        // kit-native: the kit's Item as a button, the way the kit's own examples render one
+        render={<button type="button" onClick={() => setMode({ kind: "detail", target: row.target })} />}
       >
         <div className="min-w-0 flex-1">
           <p
@@ -347,7 +355,7 @@ export function ChatMemoryView({
               (row.modifiedAt !== undefined ? formatRelativeDate(row.modifiedAt, locale) : "")}
           </span>
         )}
-      </button>
+      </Item>
     </li>
   );
 
