@@ -273,6 +273,7 @@ export const en: Strings = {
       ssh: "ssh",
       use: "Use",
       settings: "Settings",
+      copyRoot: "Copy data directory",
       syncConfig: "Sync config",
       delete: "Delete",
       more: "More actions",
@@ -287,8 +288,6 @@ export const en: Strings = {
       },
     },
     detail: {
-      describeRemote: (alias: string) => `A remote machine, reached over ssh as ${alias}.`,
-      describeLocal: "The machine this server runs on; no ssh involved.",
       newerAvailable: (version: string) => `${version} is available`,
       facts: "Details",
       progress: "Progress",
@@ -1968,7 +1967,7 @@ export const en: Strings = {
     takesEffectSuffix:
       " — new conversations pick it up right away, running ones after their next compaction",
     listTitle: "Agents",
-    searchPlaceholder: "Search agents: id / name / description",
+    searchPlaceholder: "Search agents",
     searchEmpty: "No agent matches that.",
     groupByLabel: "Group agents by",
     groupBy: { author: "Group by author", none: "No grouping" },
@@ -1981,26 +1980,26 @@ export const en: Strings = {
     authorLabel: "Author",
     authors: { user: "User", agent: "Agent", company: "Company mode" },
     authorInfo:
-      "How this agent came to be: created by a user, created by an agent in a conversation, or created in company mode. The Agents list can be grouped by it.",
+      "Who created this agent: a person, another agent in a chat, or company mode. The Agents list can group by it.",
     create: "Create agent",
     createTitle: "Create agent",
     id: "Agent id",
     idHint:
-      "2–64 chars: starts with a lowercase letter; lowercase letters, digits and underscores only; cannot be changed later",
-    /** The id field's generation clause: the create dialog's name field is labelled Name, not display name. */
-    idGenerateHint: "; you can also generate one from the name",
+      "2–64 chars: a lowercase letter first, then lowercase letters, digits or _; can’t be changed",
+    /** The id field's generation clause: none, since the Generate button beside the box says it. */
+    idGenerateHint: "",
     nameHint: "Leave empty to use the agent id as the name",
     description: "Description",
     createPlugins: "Plugins",
     createPluginsPlaceholder: "No plugins selected",
     createPluginsPicked: (n: number): string => `${n} plugin${n === 1 ? "" : "s"} selected`,
     createPluginsHint:
-      "Installed on the agent when it is created (skills, hook packages, MCP servers and workbenches); add or remove them later under Plugins in its settings.",
+      "Installed with the agent; change them later in its Plugins tab.",
     createPluginsEmpty: "The plugin library has nothing to install.",
     createLocation: "Location",
     createLocationHere: "This server",
     createLocationInfo:
-      "Which server the new agent is created on. An agent created on a machine belongs to that machine: its plugins come from that machine's library, and its settings, chats and deletion all happen there.",
+      "An agent created on a machine belongs to it: its plugins, settings and chats all live there.",
     createStdioQuestion: (agent: string): string => `Create ${agent}?`,
     /** The directory-skills picker's trigger (the field's own label is createDirSkills). */
     createSkillsPlaceholder: "No skills selected",
@@ -2008,7 +2007,7 @@ export const en: Strings = {
     createDirSkills: "Import Skills from a project directory",
     createDirSkillsPick: "No directory selected",
     createDirSkillsHint:
-      "Pick a project directory to read the Skills under its .agents/skills and .claude/skills",
+      "Reads the Skills under its .agents/skills and .claude/skills",
     createDirSkillsEmpty: "This directory carries no installable Skills",
     createDirSkillsFound: (n: number): string =>
       `${n} skill${n === 1 ? "" : "s"} found in this directory`,
@@ -2016,7 +2015,7 @@ export const en: Strings = {
     createFromFileHint: "Creating an agent from an exported file?",
     aiCreateTitle: "Create an agent with AI",
     aiCreateIntro:
-      "Describe what the agent does, for whom, and what it produces; the agent doing the work uses the agent-initialization skill to create it in the current Project.",
+      "Describe what the agent does, for whom, and what it produces.",
     aiCreatePlaceholder: "e.g. Create an agent that turns my meeting recordings into to-do lists…",
     aiExamples: [
       {
@@ -2074,6 +2073,9 @@ export const en: Strings = {
     activity: (days: number): string => `${days}-day session activity`,
     settings: "Agent settings",
     backToList: "Back to Agents",
+    /** The settings page of an Agent it could not read: the title over the failure. */
+    notFoundTitle: "Agent not found",
+    openFailedTitle: "Couldn’t open this agent",
     tabOverview: "Overview",
     tabPrompt: "System Prompt",
     tabMemory: "Memory",
@@ -2593,6 +2595,8 @@ export const en: Strings = {
     speedTest: "Speed test",
     /** The same icon button while its group's run is going: stops after the probe in flight. */
     speedTestStop: "Stop speed test",
+    /** A group header's word while that group's speed test runs. */
+    speedTesting: "Testing speed…",
     speedTestTitle: "Speed test",
     speedTestConfirm: (n: number): string =>
       `This sends one real request to ${n === 1 ? "the model in this group" : `each of the ${n} models in this group, one at a time,`} to measure time-to-first-token (TTFT) and output rate (TPS). It consumes a small amount of API quota. Continue?`,
@@ -2907,7 +2911,7 @@ export const en: Strings = {
   },
 
   memory: {
-    desc: "Long-term memory across Sessions (stored in agent_state/memory/): the agent saves what is worth keeping as it works, and you can also just ask it to remember something. User memory applies to all of this agent's sessions; workspace memory is kept per workspace. Memory edits are made by the agent in chat. Turning the switch off only stops memory from being used and deletes nothing.",
+    desc: "User memory applies to all of this agent's sessions; workspace memory to one workspace. Turning memory off deletes nothing.",
     enable: "Enable memory",
     userScope: "User memory",
     templateMissing:
@@ -3024,7 +3028,7 @@ export const en: Strings = {
   },
 
   vault: {
-    desc: "Environment variables owned by this agent (stored in agent_state/.vault.toml), injected into the environment of its shell commands (exec_command); key names are shared with the model, values never enter the model context. Subagents use their own vaults and do not inherit this one. Saved changes take effect from the next task (a task already running is unaffected).",
+    desc: "Values reach only this agent's shell commands; the model sees key names, never values. Changes apply from the next task.",
     key: "Name",
     value: "Value",
     valueMasked: "Value (masked)",
@@ -3103,7 +3107,7 @@ export const en: Strings = {
   },
 
   schedule: {
-    desc: "Scheduled tasks (agent_state/schedule/*.toml): the prompt is sent to the target Session on schedule; files can also be edited by hand, and changes made here take effect immediately.",
+    desc: "Each task sends its prompt to its target session on schedule. Changes apply at once.",
     readOnlyHint: "Members are read-only; only the owner can modify schedules",
     colStatus: "Status",
     colPeriod: "Period",
@@ -3876,13 +3880,13 @@ export const en: Strings = {
     /** Each sub-page's fold: what it holds and what its actions do. */
     desc: {
       plugins:
-        "The plugins on this agent, and the ones in the library it could still take. Installing writes a plugin's skills, hook package, MCP servers and workbenches into the agent; uninstalling removes them all at once.",
+        "Installing a plugin adds its skills, hooks, MCP servers and workbenches; uninstalling removes them all.",
       skills:
-        "Every skill on this agent, whether a plugin installed it or you made or imported it. Their metadata goes into the system prompt, and the model reads the body when it needs it. Uninstalling deletes the skill's directory.",
+        "Skills from plugins and your own. Uninstalling deletes a skill's directory.",
       hooks:
-        "Every hook package on this agent: scripts the harness runs at the loop's hook points, such as after every Task. Uninstalling deletes the package's directory.",
+        "Scripts the harness runs at hook points, such as after each task. Uninstalling deletes the package.",
       workbenches:
-        'Every workbench on this agent. Open one, reload it, look through its versions, export or remove it, or turn it off and keep its data. "Show in the App Center" puts a workbench on the App Center page as an app.',
+        "Turning a workbench off keeps its data. Show in the App Center adds it there as an app.",
     },
     /** The notice a member reads above a sub-page: what only the owner can do there. */
     readOnly: {

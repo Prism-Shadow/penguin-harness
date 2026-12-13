@@ -83,6 +83,74 @@ const LEGACY_THEME_VARS = [
 export const WORKBENCH_THEME_VARS: readonly string[] = [...TOKEN_NAMES, ...LEGACY_THEME_VARS];
 
 /**
+ * The UI package's tokens a workbench page reads, answered from the kit's tokens when the app
+ * renders on the kit (P4). The app's screens are drawn by the kit, but a page compiled from TSX
+ * still draws with the UI package's stylesheet, which reads `--ui-*`: left as the UI package
+ * resolves them, the page would keep the old look inside the kit app (a 3px grey focus halo
+ * instead of the kit's 2px ring, secondary text at 2.8:1 instead of the kit's muted ink, another
+ * face). Each entry names a `--ui-*` token and builds its value from the kit's resolved tokens;
+ * the overlay applies only when the app root carries the kit's (`--foreground` resolves).
+ */
+const KIT_TOKEN_NAMES = [
+  "--foreground",
+  "--muted-foreground",
+  "--background",
+  "--card",
+  "--muted",
+  "--border",
+  "--ring",
+  "--primary",
+  "--primary-foreground",
+  "--destructive",
+  "--success",
+  "--warning",
+  "--info",
+  "--font-sans",
+  "--font-mono",
+] as const;
+type KitToken = (typeof KIT_TOKEN_NAMES)[number];
+
+/** Each `--ui-*` token answered: the kit token it reads, and how its value is built from it. */
+const KIT_OVERLAY: Readonly<Record<string, readonly [KitToken, (value: string) => string]>> = {
+  "--ui-fg": ["--foreground", (v) => v],
+  "--ui-fg-emphasis": ["--foreground", (v) => v],
+  "--ui-fg-muted": ["--muted-foreground", (v) => v],
+  // The kit has one secondary ink, at 4.5:1 or better; the UI package's fainter third step
+  // falls below that, so it takes the same ink.
+  "--ui-fg-subtle": ["--muted-foreground", (v) => v],
+  "--ui-canvas": ["--background", (v) => v],
+  "--ui-surface": ["--card", (v) => v],
+  "--ui-surface-muted": ["--muted", (v) => v],
+  "--ui-line": ["--border", (v) => v],
+  "--ui-accent": ["--primary", (v) => v],
+  "--ui-accent-fg": ["--primary-foreground", (v) => v],
+  // The kit's focus ring: 2px of the ring colour, 2px off the control.
+  "--ui-focus-ring": ["--ring", (v) => `2px solid ${v}`],
+  "--ui-focus-ring-offset": ["--ring", () => "2px"],
+  "--ui-focus-ring-input": ["--ring", (v) => `0 0 0 2px ${v}`],
+  "--ui-tone-danger-fg": ["--destructive", (v) => v],
+  "--ui-tone-success-fg": ["--success", (v) => v],
+  "--ui-tone-attention-fg": ["--warning", (v) => v],
+  "--ui-tone-info-fg": ["--info", (v) => v],
+  "--ui-font-ui": ["--font-sans", (v) => v],
+  "--ui-font-sans": ["--font-sans", (v) => v],
+  "--ui-font-mono": ["--font-mono", (v) => v],
+};
+
+/** The `--ui-*` values the kit's tokens answer, or none when the app is not on the kit. */
+export function kitTokenOverlay(computed: (property: string) => string): Record<string, string> {
+  const kit = new Map(KIT_TOKEN_NAMES.map((name) => [name, computed(name).trim()]));
+  if (kit.get("--foreground") === "") return {};
+  const out: Record<string, string> = {};
+  for (const [name, [source, build]] of Object.entries(KIT_OVERLAY)) {
+    const value = kit.get(source) ?? "";
+    // A kit token the app does not define leaves the UI package's value in place.
+    if (value !== "") out[name] = build(value);
+  }
+  return out;
+}
+
+/**
  * Root attributes copied to the frame. `data-theme` is always written, as the app writes it;
  * `data-theme-base` is copied as the app's root carries it (`modern` for a pack built on Frost,
  * absent for one on the foundation alone), so the shared components' stylesheet in a page
@@ -136,6 +204,7 @@ export function readAppTheme(
     const value = computed(name).trim();
     if (value !== "") vars[name] = value;
   }
+  Object.assign(vars, kitTokenOverlay(computed));
   const named = root.getAttribute("data-theme");
   const builtin = isThemeId(named) ? named : null;
   // An imported pack the app's head links; any other id reads as the theme a browser starts in.

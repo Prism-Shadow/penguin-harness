@@ -11,10 +11,11 @@
  */
 import { useEffect, useState, type ReactNode } from "react";
 import type { ServerSettingsResponse } from "@prismshadow/penguin-server/api";
-import { ConfirmModal, SettingsGroup, SettingsSection, ToggleRow } from "@prismshadow/penguin-ui";
+import { Alert, AlertDescription, FieldGroup } from "@prismshadow/penguin-kit";
 import * as api from "./api";
 import { S } from "./strings";
-import { failureNode, toastApiError, toneInk } from "@prismshadow/penguin-web-plugin";
+import { failureNode, toastApiError } from "@prismshadow/penguin-web-plugin";
+import { ConfirmDialog, SwitchField } from "./browser-kit";
 
 /** Turns the switch off on the server. Reached only through the confirm. */
 const switchOffExtensions = (): Promise<ServerSettingsResponse> => api.putExtensionsSwitch(false);
@@ -36,7 +37,7 @@ export function ExtensionsOffConfirm({
   onSettled: (outcome: { enabled: boolean } | { error: unknown }) => void;
 }) {
   return (
-    <ConfirmModal
+    <ConfirmDialog
       open={open}
       title={S.browserSettings.offTitle}
       onClose={onClose}
@@ -51,8 +52,8 @@ export function ExtensionsOffConfirm({
       confirmLabel={S.browserSettings.off}
       cancelLabel={S.common.cancel}
     >
-      <p className="text-sm text-fg-muted">{S.browserSettings.offBody}</p>
-    </ConfirmModal>
+      {S.browserSettings.offBody}
+    </ConfirmDialog>
   );
 }
 
@@ -108,21 +109,23 @@ export function ChromeExtensionSection() {
   };
 
   return (
-    <SettingsSection>
-      <div>
-        <SettingsGroup>
-          <ToggleRow
-            label={S.browserSettings.allow}
-            checked={enabled}
-            onChange={(next) => {
-              if (next) turnOn();
-              else setConfirmOff(true);
-            }}
-            disabled={stored === null || busy}
-          />
-        </SettingsGroup>
-        {error !== undefined && <p className={`mt-2 text-xs ${toneInk.danger}`}>{error}</p>}
-      </div>
+    <section className="flex flex-col gap-6">
+      <FieldGroup>
+        <SwitchField
+          label={S.browserSettings.allow}
+          checked={enabled}
+          onChange={(next) => {
+            if (next) turnOn();
+            else setConfirmOff(true);
+          }}
+          disabled={stored === null || busy}
+        />
+        {error !== undefined && (
+          <Alert variant="destructive">
+            <AlertDescription>{error}</AlertDescription>
+          </Alert>
+        )}
+      </FieldGroup>
       <ExtensionsOffConfirm
         open={confirmOff}
         onClose={() => setConfirmOff(false)}
@@ -133,6 +136,6 @@ export function ChromeExtensionSection() {
         }}
         onSettled={(outcome) => settle(outcome, stored ?? true)}
       />
-    </SettingsSection>
+    </section>
   );
 }

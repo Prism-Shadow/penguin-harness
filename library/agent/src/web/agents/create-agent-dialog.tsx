@@ -4,7 +4,7 @@
  * servers), and Skills from a project directory's .agents/skills or .claude/skills — through
  * form-variant dropdowns over the shared multi-select panel, with select all / select none. A
  * plain new Agent otherwise starts with none; one from an exported file is the page's "Import
- * agent", which the footer points to.
+ * agent", which the line under the title points to.
  * A picked plugin with a stdio MCP server asks before the Agent is created, showing the command
  * it runs on this server.
  *
@@ -43,6 +43,7 @@ import {
   Button,
   Dialog,
   DialogContent,
+  DialogDescription,
   DialogFooter,
   DialogHeader,
   DialogTitle,
@@ -59,7 +60,6 @@ import {
   SelectValue,
   Spinner,
   Textarea,
-  InfoPopover,
 } from "@prismshadow/penguin-kit";
 import { PuzzleIcon, SquareTerminalIcon } from "lucide-react";
 import { ConfirmDialog, PickerField } from "./kit-parts";
@@ -368,210 +368,220 @@ function CreateAgentForm({
         <DialogContent className="sm:max-w-lg" initialFocus={nameRef}>
           <DialogHeader>
             <DialogTitle>{S.agent.createTitle}</DialogTitle>
-          </DialogHeader>
-          <FieldGroup className="gap-4">
-            {/* Where the Agent is created, first: everything below is read from that server. Only
-                once there is a machine to pick. */}
-            {machines.length > 0 && (
-              <Field>
-                <div className="flex items-center gap-1">
-                  <FieldLabel htmlFor={`${fieldId}-location`}>{S.agent.createLocation}</FieldLabel>
-                  <InfoPopover subject={S.agent.createLocation}>{S.agent.createLocationInfo}</InfoPopover>
-                </div>
-                <Select
-                  items={locations}
-                  value={location ?? HERE}
-                  disabled={busy}
-                  onValueChange={(next) => {
-                    if (next === null || next === (location ?? HERE)) return;
-                    form.patch({
-                      location: next === HERE ? null : next,
-                      plugins: null,
-                      skillsDir: "",
-                      dirSkills: [],
-                    });
-                  }}
-                >
-                  <SelectTrigger
-                    id={`${fieldId}-location`}
-                    aria-label={S.agent.createLocation}
-                    className="w-full"
-                  >
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {locations.map((choice) => (
-                      <SelectItem key={choice.value} value={choice.value}>
-                        {choice.label}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </Field>
-            )}
-            {/* The name comes first and the id is derived from it: an id is the harder half to
-                invent, and naming the Agent is where anyone starts anyway. */}
-            <Field>
-              <FieldLabel htmlFor={`${fieldId}-name`}>{S.common.name}</FieldLabel>
-              <Input
-                id={`${fieldId}-name`}
-                value={name}
-                aria-describedby={`${fieldId}-name-hint`}
-                onChange={(e) => form.patch({ name: e.target.value })}
-                ref={nameRef}
-              />
-              <FieldDescription id={`${fieldId}-name-hint`}>{S.agent.nameHint}</FieldDescription>
-            </Field>
-            <SemanticIdField
-              projectId={projectId}
-              kind="agent"
-              label={S.agent.id}
-              hint={S.agent.idHint}
-              generateHint={S.agent.idGenerateHint}
-              value={agentId}
-              source={name.trim() || description}
-              error={idError}
-              disabled={busy}
-              onChange={(next) => {
-                form.patch({ agentId: next });
-                setRefused(undefined);
-              }}
-            />
-            <Field>
-              <FieldLabel htmlFor={`${fieldId}-description`}>{S.agent.description}</FieldLabel>
-              <Textarea
-                id={`${fieldId}-description`}
-                rows={3}
-                value={description}
-                onChange={(e) => form.patch({ description: e.target.value })}
-              />
-            </Field>
-            {/* Seed plugins: a picker field over the shared multi-select list, so a dialog field
-                and the composer's dropdown offer one list with one set of row semantics. */}
-            <Field data-invalid={libraryError ? true : undefined}>
-              <FieldLabel htmlFor={`${fieldId}-plugins`}>{S.agent.createPlugins}</FieldLabel>
-              <PickerField
-                id={`${fieldId}-plugins`}
-                open={pluginsOpen}
-                onOpenChange={setPluginsOpen}
-                label={
-                  plugins.length === 0
-                    ? S.agent.createPluginsPlaceholder
-                    : S.agent.createPluginsPicked(plugins.length)
-                }
-                muted={plugins.length === 0}
-                ariaLabel={S.agent.createPlugins}
-                disabled={busy}
-              >
-                <SkillPickList
-                  skills={library ?? []}
-                  selected={plugins}
-                  onToggle={(pluginName) =>
-                    setDraft((d) => ({
-                      ...d,
-                      plugins: toggleSkillName(d.plugins ?? libraryDefaults, pluginName),
-                    }))
-                  }
-                  onSelectAll={(names) =>
-                    setDraft((d) => ({
-                      ...d,
-                      plugins: addSkillNames(d.plugins ?? libraryDefaults, names),
-                    }))
-                  }
-                  onSelectNone={(names) =>
-                    setDraft((d) => ({
-                      ...d,
-                      plugins: removeSkillNames(d.plugins ?? libraryDefaults, names),
-                    }))
-                  }
-                  emptyHint={library === null ? S.common.loading : S.agent.createPluginsEmpty}
-                  searchPlaceholder={S.plugins.searchPlaceholder}
-                />
-              </PickerField>
-              {libraryError ? (
-                <FieldError>{libraryError}</FieldError>
-              ) : (
-                <FieldDescription>{S.agent.createPluginsHint}</FieldDescription>
-              )}
-            </Field>
-            {/* Skills a checkout already carries: pick the project directory, then pick from what
-                its .agents/skills / .claude/skills hold. Separate from the library field because a
-                directory Skill may share a library plugin's Skill name and still be the one
-                installed. */}
-            <Field data-invalid={dirSkillsError ? true : undefined}>
-              <FieldLabel>{S.agent.createDirSkills}</FieldLabel>
-              <WorkspaceSelect
-                // Keyed by the location: a picker browsing one server is not reused for another.
-                key={location ?? HERE}
-                projectId={projectId ?? ""}
-                workspace={skillsDir}
-                onChange={(next) => form.patch({ skillsDir: next })}
-                machineId={location}
-                chooseMachine={false}
-                variant="form"
-                fieldLabel={S.agent.createDirSkills}
-                emptyLabel={S.agent.createDirSkillsPick}
-                clearLabel={S.agent.createDirSkillsClear}
-              />
-              {skillsDir && dirSkills !== null && dirSkills.length > 0 && (
-                <PickerField
-                  open={dirSkillsOpen}
-                  onOpenChange={setDirSkillsOpen}
-                  label={
-                    pickedDirSkills.length === 0
-                      ? S.agent.createSkillsPlaceholder
-                      : S.agent.createSkillsPicked(pickedDirSkills.length)
-                  }
-                  muted={pickedDirSkills.length === 0}
-                  ariaLabel={S.agent.createDirSkills}
-                  disabled={busy}
-                >
-                  <SkillPickList
-                    skills={dirSkills}
-                    selected={pickedDirSkills}
-                    onToggle={(skillName) =>
-                      setDraft((d) => ({
-                        ...d,
-                        dirSkills: toggleSkillName(d.dirSkills, skillName),
-                      }))
-                    }
-                    onSelectAll={(names) =>
-                      setDraft((d) => ({ ...d, dirSkills: addSkillNames(d.dirSkills, names) }))
-                    }
-                    onSelectNone={(names) =>
-                      setDraft((d) => ({
-                        ...d,
-                        dirSkills: removeSkillNames(d.dirSkills, names),
-                      }))
-                    }
-                    emptyHint={S.agent.createDirSkillsEmpty}
-                  />
-                </PickerField>
-              )}
-              {dirSkillsError ? (
-                <FieldError>{dirSkillsError}</FieldError>
-              ) : (
-                <FieldDescription>
-                  {!skillsDir
-                    ? S.agent.createDirSkillsHint
-                    : dirSkills === null
-                      ? S.common.loading
-                      : dirSkills.length === 0
-                        ? S.agent.createDirSkillsEmpty
-                        : S.agent.createDirSkillsFound(dirSkills.length)}
-                </FieldDescription>
-              )}
-            </Field>
-          </FieldGroup>
-          <DialogFooter className="sm:items-center">
+            {/* An Agent from an exported file is the page's import: said under the title, so the
+                footer holds only Cancel and Create on one row. */}
             {onImport !== undefined && (
-              <p className="flex flex-wrap items-center gap-x-2 text-sm text-muted-foreground sm:me-auto">
+              <DialogDescription className="flex flex-wrap items-center gap-x-2">
                 <span>{S.agent.createFromFileHint}</span>
                 <Button variant="link" className="h-auto px-0" onClick={requestImport}>
                   {S.agent.importAgent}
                 </Button>
-              </p>
+              </DialogDescription>
             )}
+          </DialogHeader>
+          {/* The fields scroll between the fixed header and footer, so Create stays on screen when
+              an error or a picked directory makes the form taller than the window. */}
+          <div
+            role="region"
+            tabIndex={0}
+            aria-label={S.agent.createTitle}
+            className="scroll-fade-y -mx-4 min-h-0 flex-1 overflow-y-auto px-4 py-1 [--scroll-fade-size:--spacing(8)] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring focus-visible:outline-solid"
+          >
+            <FieldGroup className="gap-4">
+              {/* Where the Agent is created, first: everything below is read from that server. Only
+                  once there is a machine to pick. */}
+              {machines.length > 0 && (
+                <Field>
+                  <FieldLabel htmlFor={`${fieldId}-location`} info={S.agent.createLocationInfo}>
+                    {S.agent.createLocation}
+                  </FieldLabel>
+                  <Select
+                    items={locations}
+                    value={location ?? HERE}
+                    disabled={busy}
+                    onValueChange={(next) => {
+                      if (next === null || next === (location ?? HERE)) return;
+                      form.patch({
+                        location: next === HERE ? null : next,
+                        plugins: null,
+                        skillsDir: "",
+                        dirSkills: [],
+                      });
+                    }}
+                  >
+                    <SelectTrigger
+                      id={`${fieldId}-location`}
+                      aria-label={S.agent.createLocation}
+                      className="w-full"
+                    >
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {locations.map((choice) => (
+                        <SelectItem key={choice.value} value={choice.value}>
+                          {choice.label}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </Field>
+              )}
+              {/* The name comes first and the id is derived from it: an id is the harder half to
+                  invent, and naming the Agent is where anyone starts anyway. */}
+              <Field>
+                <FieldLabel htmlFor={`${fieldId}-name`}>{S.common.name}</FieldLabel>
+                <Input
+                  id={`${fieldId}-name`}
+                  value={name}
+                  aria-describedby={`${fieldId}-name-hint`}
+                  onChange={(e) => form.patch({ name: e.target.value })}
+                  ref={nameRef}
+                />
+                <FieldDescription id={`${fieldId}-name-hint`}>{S.agent.nameHint}</FieldDescription>
+              </Field>
+              <SemanticIdField
+                projectId={projectId}
+                kind="agent"
+                label={S.agent.id}
+                hint={S.agent.idHint}
+                generateHint={S.agent.idGenerateHint}
+                value={agentId}
+                source={name.trim() || description}
+                error={idError}
+                disabled={busy}
+                onChange={(next) => {
+                  form.patch({ agentId: next });
+                  setRefused(undefined);
+                }}
+              />
+              <Field>
+                <FieldLabel htmlFor={`${fieldId}-description`}>{S.agent.description}</FieldLabel>
+                <Textarea
+                  id={`${fieldId}-description`}
+                  rows={3}
+                  value={description}
+                  onChange={(e) => form.patch({ description: e.target.value })}
+                />
+              </Field>
+              {/* Seed plugins: a picker field over the shared multi-select list, so a dialog field
+                  and the composer's dropdown offer one list with one set of row semantics. */}
+              <Field data-invalid={libraryError ? true : undefined}>
+                <FieldLabel htmlFor={`${fieldId}-plugins`}>{S.agent.createPlugins}</FieldLabel>
+                <PickerField
+                  id={`${fieldId}-plugins`}
+                  open={pluginsOpen}
+                  onOpenChange={setPluginsOpen}
+                  label={
+                    plugins.length === 0
+                      ? S.agent.createPluginsPlaceholder
+                      : S.agent.createPluginsPicked(plugins.length)
+                  }
+                  muted={plugins.length === 0}
+                  ariaLabel={S.agent.createPlugins}
+                  disabled={busy}
+                >
+                  <SkillPickList
+                    skills={library ?? []}
+                    selected={plugins}
+                    onToggle={(pluginName) =>
+                      setDraft((d) => ({
+                        ...d,
+                        plugins: toggleSkillName(d.plugins ?? libraryDefaults, pluginName),
+                      }))
+                    }
+                    onSelectAll={(names) =>
+                      setDraft((d) => ({
+                        ...d,
+                        plugins: addSkillNames(d.plugins ?? libraryDefaults, names),
+                      }))
+                    }
+                    onSelectNone={(names) =>
+                      setDraft((d) => ({
+                        ...d,
+                        plugins: removeSkillNames(d.plugins ?? libraryDefaults, names),
+                      }))
+                    }
+                    emptyHint={library === null ? S.common.loading : S.agent.createPluginsEmpty}
+                    searchPlaceholder={S.plugins.searchPlaceholder}
+                  />
+                </PickerField>
+                {libraryError ? (
+                  <FieldError>{libraryError}</FieldError>
+                ) : (
+                  <FieldDescription>{S.agent.createPluginsHint}</FieldDescription>
+                )}
+              </Field>
+              {/* Skills a checkout already carries: pick the project directory, then pick from what
+                  its .agents/skills / .claude/skills hold. Separate from the library field because a
+                  directory Skill may share a library plugin's Skill name and still be the one
+                  installed. */}
+              <Field data-invalid={dirSkillsError ? true : undefined}>
+                <FieldLabel>{S.agent.createDirSkills}</FieldLabel>
+                <WorkspaceSelect
+                  // Keyed by the location: a picker browsing one server is not reused for another.
+                  key={location ?? HERE}
+                  projectId={projectId ?? ""}
+                  workspace={skillsDir}
+                  onChange={(next) => form.patch({ skillsDir: next })}
+                  machineId={location}
+                  chooseMachine={false}
+                  variant="form"
+                  fieldLabel={S.agent.createDirSkills}
+                  emptyLabel={S.agent.createDirSkillsPick}
+                  clearLabel={S.agent.createDirSkillsClear}
+                />
+                {skillsDir && dirSkills !== null && dirSkills.length > 0 && (
+                  <PickerField
+                    open={dirSkillsOpen}
+                    onOpenChange={setDirSkillsOpen}
+                    label={
+                      pickedDirSkills.length === 0
+                        ? S.agent.createSkillsPlaceholder
+                        : S.agent.createSkillsPicked(pickedDirSkills.length)
+                    }
+                    muted={pickedDirSkills.length === 0}
+                    ariaLabel={S.agent.createDirSkills}
+                    disabled={busy}
+                  >
+                    <SkillPickList
+                      skills={dirSkills}
+                      selected={pickedDirSkills}
+                      onToggle={(skillName) =>
+                        setDraft((d) => ({
+                          ...d,
+                          dirSkills: toggleSkillName(d.dirSkills, skillName),
+                        }))
+                      }
+                      onSelectAll={(names) =>
+                        setDraft((d) => ({ ...d, dirSkills: addSkillNames(d.dirSkills, names) }))
+                      }
+                      onSelectNone={(names) =>
+                        setDraft((d) => ({
+                          ...d,
+                          dirSkills: removeSkillNames(d.dirSkills, names),
+                        }))
+                      }
+                      emptyHint={S.agent.createDirSkillsEmpty}
+                    />
+                  </PickerField>
+                )}
+                {dirSkillsError ? (
+                  <FieldError>{dirSkillsError}</FieldError>
+                ) : (
+                  <FieldDescription>
+                    {!skillsDir
+                      ? S.agent.createDirSkillsHint
+                      : dirSkills === null
+                        ? S.common.loading
+                        : dirSkills.length === 0
+                          ? S.agent.createDirSkillsEmpty
+                          : S.agent.createDirSkillsFound(dirSkills.length)}
+                  </FieldDescription>
+                )}
+              </Field>
+            </FieldGroup>
+          </div>
+          <DialogFooter>
             <Button variant="outline" onClick={requestClose}>
               {S.common.cancel}
             </Button>

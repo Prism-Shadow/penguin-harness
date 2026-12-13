@@ -53,7 +53,6 @@ import {
   ModelSelectorInput,
   ModelSelectorItem,
   ModelSelectorList,
-  ModelSelectorName,
   ModelSelectorSeparator,
   Tooltip,
   TooltipContent,
@@ -95,12 +94,13 @@ function isMacPlatform(): boolean {
   return typeof navigator !== "undefined" && /Mac|iPhone|iPad|iPod/.test(navigator.userAgent);
 }
 
-/** A mark's tone (model-tags.ts TAG_TONE) as the kit Badge's variant. */
-function tagVariant(tone: ModelTag["tone"]): "info" | "success" | "warning" | "secondary" {
-  if (tone === "info") return "info";
-  if (tone === "success") return "success";
-  if (tone === "attention") return "warning";
-  return "secondary";
+/**
+ * A mark's Badge. Marks name what a model is, can do or costs, never a state that needs the
+ * person, so none takes a status colour: what this Project chose (default, in use) is the
+ * filled neutral, the rest are outlined.
+ */
+function tagVariant(tone: ModelTag["tone"]): "secondary" | "outline" {
+  return tone === "info" ? "secondary" : "outline";
 }
 
 /** What the picker's body takes from its host, whichever root draws it. */
@@ -408,18 +408,24 @@ function ModelRow({
     <ModelSelectorItem value={modelKey(model)} data-checked={current}>
       <ProviderMark id={group.id} label={group.provider.label} />
       {/* The marks follow the name rather than the row's far edge, so each reads as part of the
-          model it describes; a long name truncates before they give way. */}
-      <span className="flex min-w-0 flex-1 items-center gap-1.5">
-        <ModelSelectorName className={current ? "flex-initial font-medium" : "flex-initial"}>
+          model it describes. A long name wraps rather than truncating (two models that share a
+          prefix must stay apart); the marks follow it on its line while they fit and go under it
+          when they do not. kit-gap: the kit's ModelSelectorName truncates, so the row's name is a
+          plain span. */}
+      <span className="flex min-w-0 flex-1 flex-wrap items-center gap-x-1.5 gap-y-1">
+        <span
+          data-slot="model-selector-name"
+          className={`min-w-0 break-words${current ? " font-medium" : ""}`}
+        >
           {modelLabel(model)}
-          {/* The upstream id, when the name is not it: the one place a picker shows it. It ends
-              the name, so the line is cut there first; the whole line is the hover title. */}
+          {/* The upstream id, when the name is not it: the one place a picker shows it. */}
           {modelLabel(model) !== model.modelId && (
             <span className="ms-1.5 font-mono text-xs font-normal text-muted-foreground">
               {model.modelId}
             </span>
           )}
-        </ModelSelectorName>
+        </span>
+        <span className="flex flex-wrap items-center gap-1">
         {tags.map((tag) =>
           tag.title !== undefined ? (
             <Tooltip key={tag.key}>
@@ -434,6 +440,7 @@ function ModelRow({
             </Badge>
           ),
         )}
+        </span>
       </span>
       {!hasConfiguredKey(model) && (
         <>

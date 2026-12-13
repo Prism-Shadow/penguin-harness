@@ -19,20 +19,23 @@
  * is done in Settings › Browser.
  */
 import { useRef, useState, type ReactNode } from "react";
-
+import { MonitorSmartphoneIcon, PlugIcon, UnplugIcon } from "lucide-react";
 import {
-  WallpaperSurface,
   Button,
-  Dropdown,
-  EmptyState,
-  GlyphIcon,
-  HelpFold,
-  ICONS,
-  ICON_SIZE,
-  Menu,
-} from "@prismshadow/penguin-ui";
+  DropdownMenu,
+  DropdownMenuContent,
+  Empty,
+  EmptyContent,
+  EmptyDescription,
+  EmptyHeader,
+  EmptyMedia,
+  EmptyTitle,
+  Fold,
+  FoldContent,
+  FoldTrigger,
+} from "@prismshadow/penguin-kit";
 import { S } from "./strings";
-import { requestSettings, toneInk } from "@prismshadow/penguin-web-plugin";
+import { requestSettings } from "@prismshadow/penguin-web-plugin";
 import { AddressBar } from "./address-bar";
 import {
   activateBrowserTab,
@@ -41,7 +44,7 @@ import {
   openBrowserTab,
 } from "./browser-actions";
 import { BrowserTabStrip } from "./browser-tab-strip";
-import { AgentBusyMark, ToolButton } from "./browser-toolbar";
+import { AgentBusyMark, MoreMenuTrigger, ToolbarRow } from "./browser-toolbar";
 import { ChromeStatusRow, chromeStanding } from "./chrome-status-row";
 import {
   chromeInfo,
@@ -54,7 +57,6 @@ import { PageSizeMenu } from "./page-size-menu";
 import { PairingDialog, PairingSteps } from "./pairing-dialog";
 
 export function ChromeSurface({ state, active }: { state: BrowserState; active: boolean }) {
-  const [menuOpen, setMenuOpen] = useState(false);
   const [pairing, setPairing] = useState(false);
   const addressRef = useRef<HTMLInputElement | null>(null);
   const info = chromeInfo(state);
@@ -62,10 +64,6 @@ export function ChromeSurface({ state, active }: { state: BrowserState; active: 
   const connected = state.available && standing === "connected";
   const { chrome } = state;
   const tab = shownActiveTab(state);
-  const item = (run: () => void) => () => {
-    setMenuOpen(false);
-    run();
-  };
   const connect = () => setPairing(true);
   const navigate = (url: string) => {
     if (tab === null) void openBrowserTab(url);
@@ -77,59 +75,83 @@ export function ChromeSurface({ state, active }: { state: BrowserState; active: 
   if (connected) {
     body =
       tab === null ? (
-        <EmptyState
-          title={S.builtinBrowser.chromeNoTabsTitle}
-          description={S.builtinBrowser.chromeNoTabsBody}
-        />
+        <Empty className="h-full">
+          <EmptyHeader>
+            <EmptyMedia variant="icon">
+              <MonitorSmartphoneIcon />
+            </EmptyMedia>
+            <EmptyTitle>{S.builtinBrowser.chromeNoTabsTitle}</EmptyTitle>
+            <EmptyDescription>{S.builtinBrowser.chromeNoTabsBody}</EmptyDescription>
+          </EmptyHeader>
+        </Empty>
       ) : (
-        <EmptyState
-          title={S.builtinBrowser.chromeTabCard}
-          description={tab.url}
-          action={
+        <Empty className="h-full">
+          <EmptyHeader>
+            <EmptyTitle>{S.builtinBrowser.chromeTabCard}</EmptyTitle>
+            <EmptyDescription className="wrap-anywhere">{tab.url}</EmptyDescription>
+          </EmptyHeader>
+          <EmptyContent>
             <Button size="sm" onClick={() => activateBrowserTab(tab.id, "chrome")}>
               {S.builtinBrowser.showInChrome}
             </Button>
-          }
-        />
+          </EmptyContent>
+        </Empty>
       );
   } else if (standing === "disabled") {
     body = (
-      <EmptyState
-        title={S.builtinBrowser.chromeDisabledTitle}
-        description={S.builtinBrowser.chromeDisabledBody}
-      />
+      <Empty className="h-full">
+        <EmptyHeader>
+          <EmptyMedia variant="icon">
+            <UnplugIcon />
+          </EmptyMedia>
+          <EmptyTitle>{S.builtinBrowser.chromeDisabledTitle}</EmptyTitle>
+          <EmptyDescription>{S.builtinBrowser.chromeDisabledBody}</EmptyDescription>
+        </EmptyHeader>
+      </Empty>
     );
   } else if (standing === "unpaired") {
     body = (
-      <div data-testid="browser-chrome-unpaired" className="mx-auto max-w-md space-y-3 px-4 py-6">
-        <h3 className="text-sm font-medium">{S.builtinBrowser.pairTitle}</h3>
-        <p className="text-xs text-fg-muted">{S.builtinBrowser.chromeUnpairedIntro}</p>
+      <div
+        data-testid="browser-chrome-unpaired"
+        className="mx-auto flex max-w-md flex-col gap-4 px-4 py-6"
+      >
+        <div className="flex flex-col gap-1">
+          <h3 className="text-sm font-medium">{S.builtinBrowser.pairTitle}</h3>
+          <p className="text-sm text-muted-foreground">{S.builtinBrowser.chromeUnpairedIntro}</p>
+        </div>
         {active && <PairingSteps origin={window.location.origin} />}
       </div>
     );
   } else {
     body = (
-      <div
-        data-testid="browser-chrome-disconnected"
-        className="mx-auto max-w-md space-y-2 px-4 py-6"
-      >
-        <h3 className="text-sm font-medium">{S.builtinBrowser.chromeDisconnectedTitle}</h3>
-        <p className="text-xs text-fg-muted">
-          {S.builtinBrowser.chromeDisconnectedBody(info?.extension?.name ?? null)}
-        </p>
-        <HelpFold title={S.builtinBrowser.reconnectHelp}>
-          <ul className="list-disc space-y-1 pl-4 text-xs text-fg-muted">
-            <li>{S.builtinBrowser.reconnectOpen}</li>
-            <li>{S.builtinBrowser.reconnectResume}</li>
-            <li>
-              {S.builtinBrowser.reconnectPair}{" "}
-              <Button variant="link" size="sm" onClick={connect}>
-                {S.builtinBrowser.connectChrome}
-              </Button>
-            </li>
-          </ul>
-        </HelpFold>
-      </div>
+      <Empty data-testid="browser-chrome-disconnected" className="h-full">
+        <EmptyHeader>
+          <EmptyMedia variant="icon">
+            <PlugIcon />
+          </EmptyMedia>
+          <EmptyTitle>{S.builtinBrowser.chromeDisconnectedTitle}</EmptyTitle>
+          <EmptyDescription>
+            {S.builtinBrowser.chromeDisconnectedBody(info?.extension?.name ?? null)}
+          </EmptyDescription>
+        </EmptyHeader>
+        <EmptyContent>
+          <Fold className="w-full max-w-sm text-start">
+            <FoldTrigger size="sm">{S.builtinBrowser.reconnectHelp}</FoldTrigger>
+            <FoldContent>
+              <ul className="flex list-disc flex-col gap-1 ps-4 text-sm text-muted-foreground">
+                <li>{S.builtinBrowser.reconnectOpen}</li>
+                <li>{S.builtinBrowser.reconnectResume}</li>
+                <li>
+                  {S.builtinBrowser.reconnectPair}{" "}
+                  <Button variant="link" size="sm" onClick={connect}>
+                    {S.builtinBrowser.connectChrome}
+                  </Button>
+                </li>
+              </ul>
+            </FoldContent>
+          </Fold>
+        </EmptyContent>
+      </Empty>
     );
   }
 
@@ -151,7 +173,7 @@ export function ChromeSurface({ state, active }: { state: BrowserState; active: 
           onNew={() => void openBrowserTab()}
         />
       )}
-      <WallpaperSurface className="flex shrink-0 items-center gap-1 border-b border-line bg-canvas px-2 py-1">
+      <ToolbarRow>
         {connected ? (
           // Keyed by tab: switching tabs drops a half-typed address instead of carrying it over.
           <AddressBar
@@ -167,41 +189,26 @@ export function ChromeSurface({ state, active }: { state: BrowserState; active: 
         <AgentBusyMark activity={connected ? currentActivity(state) : null} />
         {/* The page is not drawn here: its size is its own Chrome window's, shown whole. */}
         {connected && <PageSizeMenu tab={tab} slot={null} />}
-        <Dropdown
-          open={menuOpen}
-          setOpen={setMenuOpen}
-          portal={{ direction: "down", align: "right" }}
-          menuClass="w-64"
-          button={
-            <ToolButton
-              label={S.builtinBrowser.more}
-              tooltipSuppressed={menuOpen}
-              aria-haspopup="menu"
-              aria-expanded={menuOpen}
-              onClick={() => setMenuOpen(!menuOpen)}
-            >
-              <GlyphIcon d={ICONS.ellipsis} size={ICON_SIZE.rowLead} filled />
-            </ToolButton>
-          }
-        >
-          <Menu density="sm">
+        <DropdownMenu>
+          <MoreMenuTrigger />
+          <DropdownMenuContent align="end" className="w-72">
             {info !== null && (
               <ChromeStatusRow
                 info={info}
-                onConnect={item(connect)}
-                onManage={item(() => requestSettings({ section: "browser" }))}
+                onConnect={connect}
+                onManage={() => requestSettings({ section: "browser" })}
               />
             )}
-          </Menu>
-        </Dropdown>
-      </WallpaperSurface>
+          </DropdownMenuContent>
+        </DropdownMenu>
+      </ToolbarRow>
       <div className="relative min-h-0 flex-1 overflow-y-auto">
         {body}
         {ringShown && (
           <div
             aria-hidden
             data-testid="browser-chrome-agent-ring"
-            className={`browser-agent-ring pointer-events-none absolute inset-0 ${toneInk.busy}`}
+            className="browser-agent-ring pointer-events-none absolute inset-0 text-info"
           />
         )}
       </div>

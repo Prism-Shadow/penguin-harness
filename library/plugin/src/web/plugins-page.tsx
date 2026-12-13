@@ -60,7 +60,7 @@ import type {
   QuickStartItem,
 } from "@prismshadow/penguin-library-plugin/types";
 import {
-  ArrowUpCircleIcon,
+  RefreshCwIcon,
   BotIcon,
   CircleAlertIcon,
   DownloadIcon,
@@ -73,6 +73,7 @@ import {
   SettingsIcon,
   TriangleAlertIcon,
   UploadIcon,
+  XIcon,
 } from "lucide-react";
 import {
   Alert,
@@ -1458,7 +1459,8 @@ export function PluginsPage() {
   // would otherwise take the scrollbar with it and shift everything sideways as it is typed.
   return (
     <div className="h-full overflow-y-auto [scrollbar-gutter:stable]">
-      <main className="mx-auto flex w-full max-w-5xl flex-col gap-6 p-4 sm:p-6">
+      {/* A div, not a main: the page area around every page is the main landmark already. */}
+      <div className="mx-auto flex w-full max-w-5xl flex-col gap-6 p-4 sm:p-6">
         {/* The options loaded plugins declare live on the Settings dialog's Plugins page, an
           admin's page; the header's Settings button opens the dialog there rather than sending
           anyone through the user menu to find it. */}
@@ -2031,7 +2033,7 @@ export function PluginsPage() {
             </div>
           </ConfirmDialog>
         )}
-      </main>
+      </div>
     </div>
   );
 }
@@ -2322,8 +2324,8 @@ function PageNotice({
 }
 
 /**
- * The last stop on the plugins trail, an info `Alert`: what is waiting, in the trail's own
- * sentence, the batch that takes it all, and the way to clear it. Each control's name ends in
+ * The last stop on the plugins trail, an info `Alert` in the shape the Agents and Machines pages
+ * draw it: what is waiting, in the trail's own sentence, Update now, and a ✕ to clear it. Each control's name ends in
  * the sentence, so the two read apart from any other notice's.
  */
 function TodoNotice({
@@ -2340,20 +2342,12 @@ function TodoNotice({
 }) {
   return (
     <Alert variant="info">
-      <ArrowUpCircleIcon data-update-dot />
+      <RefreshCwIcon aria-hidden data-update-dot />
       <AlertTitle className="font-normal">{text}</AlertTitle>
-      <AlertAction className="flex gap-2">
+      <AlertAction className="flex items-center gap-1">
         <Button
           size="sm"
-          variant="ghost"
-          disabled={busy}
-          aria-label={`${S.todo.dismiss} · ${text}`}
-          onClick={onDismiss}
-        >
-          {S.todo.dismiss}
-        </Button>
-        <Button
-          size="sm"
+          variant="outline"
           disabled={busy}
           aria-label={`${S.todo.updateNow} · ${text}`}
           onClick={onAction}
@@ -2361,6 +2355,22 @@ function TodoNotice({
           {busy && <Spinner />}
           {S.todo.updateNow}
         </Button>
+        <Tooltip>
+          <TooltipTrigger
+            render={
+              <Button
+                size="icon-sm"
+                variant="ghost"
+                disabled={busy}
+                aria-label={`${S.todo.dismiss} · ${text}`}
+                onClick={onDismiss}
+              />
+            }
+          >
+            <XIcon />
+          </TooltipTrigger>
+          <TooltipContent>{S.todo.dismiss}</TooltipContent>
+        </Tooltip>
       </AlertAction>
     </Alert>
   );

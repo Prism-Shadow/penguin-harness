@@ -1,0 +1,212 @@
+/**
+ * The review list both Storage dialogs show: what is about to be removed, laid out to be checked
+ * before anything goes. The dialog acts on the choice and counts it in its footer; the list only
+ * shows it and changes it.
+ *
+ * - A Section per group: its name, how many items and their size together under it, Select all
+ *   at the end (Deselect all once every item that can be chosen is), and, when given, one line of
+ *   what removing the group's items costs. An empty group is not drawn.
+ * - An Item per thing, the whole row its checkbox's label: the box, the title with its marks
+ *   (`trail`), where it lives and when it was last used under it, and its size at the end.
+ * - An item that cannot be chosen keeps its row with its box disabled; the box's tooltip says why.
+ *   Select all passes it by, and it is never in the choice handed back.
+ */
+import type { ReactNode } from "react";
+import {
+  Button,
+  Checkbox,
+  Item,
+  ItemActions,
+  ItemContent,
+  ItemDescription,
+  ItemGroup,
+  ItemMedia,
+  ItemTitle,
+  MetaLine,
+  MetaLineItem,
+  Section,
+  SectionAction,
+  SectionContent,
+  SectionDescription,
+  SectionHeader,
+  SectionTitle,
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+  Truncate,
+} from "@prismshadow/penguin-kit";
+import { S } from "./strings";
+
+/** One thing the review may remove. */
+export interface ReviewItem {
+  key: string;
+  title: string;
+  /** Marks right after the title: a state badge, a running mark. */
+  trail?: ReactNode;
+  /** Where the item lives ("Project › Agent"). */
+  meta?: string;
+  /** When it was last used, as printed ("3 days ago"), with the exact time behind it. */
+  time?: string;
+  timeTitle?: string;
+  /** Its size as printed ("1.2 GB"). */
+  value: string;
+  disabled?: boolean;
+  /** Why it cannot be chosen, on its box's tooltip. */
+  disabledReason?: string;
+}
+
+/** A run of items under one heading. */
+export interface ReviewGroup {
+  key: string;
+  label: string;
+  /** One line under the heading: what removing these items costs. */
+  note?: string;
+  /** The group's size together, as printed. */
+  total?: string;
+  items: readonly ReviewItem[];
+}
+
+const choosable = (group: ReviewGroup): string[] =>
+  group.items.flatMap((item) => (item.disabled === true ? [] : [item.key]));
+
+function groupChosen(group: ReviewGroup, selected: ReadonlySet<string>): boolean {
+  const keys = choosable(group);
+  return keys.length > 0 && keys.every((key) => selected.has(key));
+}
+
+export function ReviewList({
+  groups,
+  selected,
+  onChange,
+}: {
+  groups: readonly ReviewGroup[];
+  selected: ReadonlySet<string>;
+  onChange: (next: Set<string>) => void;
+}) {
+  const toggle = (key: string) => {
+    const next = new Set(selected);
+    if (next.has(key)) next.delete(key);
+    else next.add(key);
+    onChange(next);
+  };
+  const toggleGroup = (group: ReviewGroup) => {
+    const next = new Set(selected);
+    const all = groupChosen(group, selected);
+    for (const key of choosable(group)) {
+      if (all) next.delete(key);
+      else next.add(key);
+    }
+    onChange(next);
+  };
+  return (
+    <div className="flex flex-col gap-6">
+      {groups
+        .filter((group) => group.items.length > 0)
+        .map((group) => (
+          <Section key={group.key}>
+            <SectionHeader>
+              <SectionTitle render={<h3 />}>{group.label}</SectionTitle>
+              <SectionDescription className="tabular-nums">
+                {group.total === undefined
+                  ? S.storage.count(group.items.length)
+                  : `${S.storage.count(group.items.length)} · ${group.total}`}
+              </SectionDescription>
+              {choosable(group).length > 0 && (
+                <SectionAction>
+                  <Button size="xs" variant="ghost" onClick={() => toggleGroup(group)}>
+                    {groupChosen(group, selected) ? S.storage.deselectAll : S.storage.selectAll}
+                  </Button>
+                </SectionAction>
+              )}
+            </SectionHeader>
+            <SectionContent className="flex flex-col gap-2">
+              {group.note !== undefined && (
+                <p className="text-sm text-muted-foreground">{group.note}</p>
+              )}
+              <ItemGroup>
+                {group.items.map((item) => (
+                  <ReviewRow
+                    key={item.key}
+                    item={item}
+                    chosen={item.disabled !== true && selected.has(item.key)}
+                    onToggle={() => toggle(item.key)}
+                  />
+                ))}
+              </ItemGroup>
+            </SectionContent>
+          </Section>
+        ))}
+    </div>
+  );
+}
+
+function ReviewRow({
+  item,
+  chosen,
+  onToggle,
+}: {
+  item: ReviewItem;
+  chosen: boolean;
+  onToggle: () => void;
+}) {
+  const disabled = item.disabled === true;
+  const box = (
+    <Checkbox
+      checked={chosen}
+      disabled={disabled}
+      onCheckedChange={onToggle}
+      aria-label={S.storage.select(item.title)}
+    />
+  );
+  return (
+    // The row is the box's label, so a press anywhere on it toggles the box.
+    <Item size="xs" render={<label />} className={disabled ? undefined : "cursor-pointer"}>
+      <ItemMedia>
+        {item.disabledReason !== undefined ? (
+          <Tooltip>
+            {/* A disabled box hears no pointer, so its reason hangs on a wrapper. */}
+            <TooltipTrigger render={<span className="inline-flex" />}>{box}</TooltipTrigger>
+            <TooltipContent>{item.disabledReason}</TooltipContent>
+          </Tooltip>
+        ) : (
+          box
+        )}
+      </ItemMedia>
+      <ItemContent className="min-w-0">
+        {/* The title wraps rather than cuts: two chats are told apart by their whole names. */}
+        <ItemTitle
+          className={
+            disabled ? "w-full min-w-0 flex-wrap text-muted-foreground" : "w-full min-w-0 flex-wrap"
+          }
+        >
+          <span className="min-w-0 wrap-anywhere">{item.title}</span>
+          {item.trail}
+        </ItemTitle>
+        {(item.meta !== undefined || item.time !== undefined) && (
+          <ItemDescription>
+            <MetaLine>
+              {item.meta !== undefined && (
+                <MetaLineItem className="min-w-0 shrink">
+                  <Truncate className="min-w-0">{item.meta}</Truncate>
+                </MetaLineItem>
+              )}
+              {item.time !== undefined && (
+                <MetaLineItem className="shrink-0 whitespace-nowrap last:shrink-0 last:overflow-visible">
+                  {item.timeTitle !== undefined ? (
+                    <Tooltip>
+                      <TooltipTrigger render={<span />}>{item.time}</TooltipTrigger>
+                      <TooltipContent>{item.timeTitle}</TooltipContent>
+                    </Tooltip>
+                  ) : (
+                    item.time
+                  )}
+                </MetaLineItem>
+              )}
+            </MetaLine>
+          </ItemDescription>
+        )}
+      </ItemContent>
+      <ItemActions className="text-sm tabular-nums">{item.value}</ItemActions>
+    </Item>
+  );
+}

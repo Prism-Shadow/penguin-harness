@@ -317,6 +317,16 @@ async function pickProtocol(protocol: string) {
   await click(row!);
 }
 
+/** Runs one of a group's actions: its "⋯" menu, then the row named `verb`. */
+async function groupAction(verb: string, provider: string) {
+  await click(button(`${en.models.moreActions} ${providerInfo(provider)!.label}`));
+  const row = [...document.querySelectorAll<HTMLElement>('[role="menu"] [role="menuitem"]')].find(
+    (item) => item.textContent?.trim() === verb,
+  );
+  if (row === undefined) throw new Error(`no group action ${JSON.stringify(verb)}`);
+  await click(row);
+}
+
 /** The add-group dialog in import mode for group `acme`, its endpoint filled in, the protocol picked. */
 async function openImport(listing: Listing) {
   const server = await openModelsPage(undefined, listing);
@@ -402,7 +412,7 @@ describe("the model config dialog", () => {
 
   it("adds nothing to the list when adding a model is refused, and says Add", async () => {
     const server = await openModelsPage();
-    await click(button(`${en.models.addToGroup} ${providerInfo("custom")!.label}`));
+    await groupAction(en.models.addToGroup, "custom");
     expect(button(en.models.addAction).disabled).toBe(true);
     await type(field(en.models.modelId), "nova-2");
     await type(field(en.models.baseUrl), "https://nova.example/v1");
@@ -418,7 +428,7 @@ describe("the model config dialog", () => {
 
   it("opens the folded Details when a field inside it is what holds Add", async () => {
     await openModelsPage();
-    await click(button(`${en.models.addToGroup} ${providerInfo("custom")!.label}`));
+    await groupAction(en.models.addToGroup, "custom");
     const fold = button(en.models.details);
     expect(fold.getAttribute("aria-expanded")).toBe("false");
 
@@ -490,7 +500,7 @@ describe("the model config dialog", () => {
 
   it("says on each price field that a model without prices is not costed", async () => {
     await openModelsPage();
-    await click(button(`${en.models.addToGroup} ${providerInfo("custom")!.label}`));
+    await groupAction(en.models.addToGroup, "custom");
     await click(button(en.models.details));
     for (const label of [
       en.models.priceCacheRead,
@@ -621,7 +631,7 @@ describe("the model config dialog", () => {
       [binding("s2t", parakeet), binding("t2v", reel)],
     );
     const tagsOf = (name: string) => card(name)!.closest("[data-model]")!.textContent ?? "";
-    await click(button(`${en.models.speedTest} ${providerInfo("custom")!.label}`));
+    await groupAction(en.models.speedTest, "custom");
     await click(button(en.models.speedTestStart));
     await waitFor(() => tagsOf("Parakeet").includes("820ms") && tagsOf("Atlas").includes("600ms"));
 

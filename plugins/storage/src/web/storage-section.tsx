@@ -1,15 +1,16 @@
 /**
  * Settings › Personal › Storage: what the data root holds, and the cleanup of what can be
  * regenerated. A member sees the Projects they can open; an admin (the answer carries `server`)
- * the whole data root. Ruled sections, top to bottom:
+ * the whole data root. Kit Sections, ruled under their titles, top to bottom:
  *
- * - This server (My Projects for a member): the space used in large figures, beside it when it
- *   was measured (the exact time on hover) — or, while a measurement runs, a spinner and
- *   "Measuring…" with the numbers before it left in place — and Refresh; under them the usage bar
- *   by category with its legend of sizes. Why the last measurement failed, when it did, is one
+ * - This server (My Projects for a member): the space used in a large figure and beside it when
+ *   it was measured (the exact time in its tooltip) — or, while a measurement runs, a spinner and
+ *   "Measuring…" with the numbers before it left in place — Refresh at the heading's end, and under
+ *   the figure the kit's UsageBar by category with its legend of sizes. Why the last measurement failed, when it did, is one
  *   muted line.
  * - By Project and By folder (storage-breakdown.tsx).
- * - Clean up: one row per action, its title, one line of what it does and its button — Clean up
+ * - Clean up: an Item per action, its title, the line that says its scope or its consequence,
+ *   and its button — Clean up
  *   temporary files (the review dialog, storage-cleanup-dialog.tsx), Clean up old chats and
  *   Manage chats (the chats dialog, storage-sessions-dialog.tsx, opened archived, idle for a month
  *   and all chosen, or with no filter and nothing chosen), and Archived chats, which switches the
@@ -18,7 +19,33 @@
  * The usage and its polling live in storage-state.ts; this renders it.
  */
 import { useEffect, useState } from "react";
-import { Button, SettingRow, SettingsGroup, Spinner, UsageBar } from "@prismshadow/penguin-ui";
+import {
+  Button,
+  Empty,
+  EmptyContent,
+  EmptyDescription,
+  EmptyHeader,
+  EmptyTitle,
+  Item,
+  ItemActions,
+  ItemContent,
+  ItemDescription,
+  ItemGroup,
+  ItemTitle,
+  Section,
+  SectionAction,
+  SectionContent,
+  SectionHeader,
+  SectionTitle,
+  Spinner,
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+  UsageBar,
+  UsageBarLegend,
+  UsageBarTrack,
+} from "@prismshadow/penguin-kit";
+import { RefreshCwIcon } from "lucide-react";
 import {
   formatDateTime,
   formatRelativeLong,
@@ -63,8 +90,44 @@ export function StorageSection({ openPage }: SettingsPageProps) {
     );
   }
 
+  const actions: ReadonlyArray<{
+    key: string;
+    title: string;
+    hint?: string;
+    label: string;
+    run: () => void;
+  }> = [
+    {
+      key: "temp",
+      title: S.storage.cleanTemp,
+      hint: S.storage.cleanTempHint,
+      label: S.storage.review,
+      run: () => setDialog("temp"),
+    },
+    {
+      key: "old",
+      title: S.storage.cleanOld,
+      hint: S.storage.cleanOldHint,
+      label: S.storage.review,
+      run: () => setDialog("old"),
+    },
+    {
+      key: "all",
+      title: S.storage.manageSessions,
+      hint: S.storage.manageSessionsHint,
+      label: S.storage.review,
+      run: () => setDialog("all"),
+    },
+    {
+      key: "archived",
+      title: S.storage.archived,
+      label: S.storage.open,
+      run: () => openPage("archived"),
+    },
+  ];
+
   return (
-    <div className="space-y-6">
+    <div className="flex flex-col gap-10">
       {usage.measuredAt === null ? (
         <FirstMeasurement
           error={
@@ -89,28 +152,28 @@ export function StorageSection({ openPage }: SettingsPageProps) {
           />
         </>
       )}
-      <SettingsGroup title={S.storage.cleanup}>
-        <SettingRow title={S.storage.cleanTemp} description={S.storage.cleanTempHint}>
-          <Button size="sm" onClick={() => setDialog("temp")}>
-            {S.storage.review}
-          </Button>
-        </SettingRow>
-        <SettingRow title={S.storage.cleanOld} description={S.storage.cleanOldHint}>
-          <Button size="sm" onClick={() => setDialog("old")}>
-            {S.storage.review}
-          </Button>
-        </SettingRow>
-        <SettingRow title={S.storage.manageSessions} description={S.storage.manageSessionsHint}>
-          <Button size="sm" onClick={() => setDialog("all")}>
-            {S.storage.review}
-          </Button>
-        </SettingRow>
-        <SettingRow title={S.storage.archived} description={S.storage.archivedHint}>
-          <Button size="sm" onClick={() => openPage("archived")}>
-            {S.storage.open}
-          </Button>
-        </SettingRow>
-      </SettingsGroup>
+      <Section>
+        <SectionHeader>
+          <SectionTitle render={<h3 />}>{S.storage.cleanup}</SectionTitle>
+        </SectionHeader>
+        <SectionContent>
+          <ItemGroup>
+            {actions.map((action) => (
+              <Item key={action.key} size="sm" className="px-0">
+                <ItemContent>
+                  <ItemTitle>{action.title}</ItemTitle>
+                  {action.hint !== undefined && <ItemDescription>{action.hint}</ItemDescription>}
+                </ItemContent>
+                <ItemActions>
+                  <Button size="sm" variant="outline" onClick={action.run}>
+                    {action.label}
+                  </Button>
+                </ItemActions>
+              </Item>
+            ))}
+          </ItemGroup>
+        </SectionContent>
+      </Section>
 
       {dialog === "temp" && (
         <StorageCleanupDialog
@@ -135,23 +198,27 @@ export function StorageSection({ openPage }: SettingsPageProps) {
 /** Keep unmeasured totals, folders and charts out of both the screen and its accessibility tree. */
 function FirstMeasurement({ error, onRetry }: { error: string | null; onRetry: () => void }) {
   return (
-    <div className="flex min-h-40 flex-col items-center justify-center gap-3 rounded-md border border-line bg-surface px-4 py-8 text-center">
+    <Empty className="min-h-40 border">
       {error === null ? (
-        <div className="flex items-center gap-2 text-sm font-medium text-fg">
-          <Spinner size="sm" label={S.storage.firstMeasurement} />
-          <span aria-hidden>{S.storage.firstMeasurement}</span>
-        </div>
+        <EmptyHeader>
+          <EmptyTitle className="flex items-center gap-2">
+            <Spinner aria-label={S.storage.firstMeasurement} />
+            <span aria-hidden>{S.storage.firstMeasurement}</span>
+          </EmptyTitle>
+        </EmptyHeader>
       ) : (
         <>
-          <p role="alert" className="text-sm text-fg-muted">
-            {error}
-          </p>
-          <Button size="sm" onClick={onRetry}>
-            {S.storage.refresh}
-          </Button>
+          <EmptyHeader>
+            <EmptyDescription role="alert">{error}</EmptyDescription>
+          </EmptyHeader>
+          <EmptyContent>
+            <Button size="sm" variant="outline" onClick={onRetry}>
+              {S.storage.refresh}
+            </Button>
+          </EmptyContent>
         </>
       )}
-    </div>
+    </Empty>
   );
 }
 
@@ -169,25 +236,37 @@ function UsageOverview({
   const bytes = server?.bytes ?? usage.bytes;
   const categories = server?.categories ?? usage.categories;
   return (
-    <SettingsGroup title={server !== undefined ? S.storage.thisServer : S.storage.myProjects}>
-      <div className="space-y-3 pb-1">
-        <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-          <p className="min-w-0 flex-1 text-lg font-semibold tabular-nums">
-            {S.storage.used(formatSize(bytes))}
-          </p>
-          <div className="flex shrink-0 items-center gap-3">
-            <MeasureStatus usage={usage} />
-            <Button size="sm" disabled={refreshing || usage.measuring} onClick={onRefresh}>
-              {S.storage.refresh}
-            </Button>
-          </div>
+    <Section>
+      <SectionHeader>
+        <SectionTitle render={<h3 />}>
+          {server !== undefined ? S.storage.thisServer : S.storage.myProjects}
+        </SectionTitle>
+        <SectionAction>
+          <Button
+            size="sm"
+            variant="outline"
+            disabled={refreshing || usage.measuring}
+            onClick={onRefresh}
+          >
+            <RefreshCwIcon data-icon="inline-start" />
+            {S.storage.refresh}
+          </Button>
+        </SectionAction>
+      </SectionHeader>
+      <SectionContent className="flex flex-col gap-3">
+        <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+          <p className="text-2xl font-semibold tabular-nums">{S.storage.used(formatSize(bytes))}</p>
+          <MeasureStatus usage={usage} />
         </div>
-        <UsageBar segments={categorySegments(categories)} legend label={S.storage.usageLabel} />
+        <UsageBar items={categorySegments(categories)} label={S.storage.usageLabel}>
+          <UsageBarTrack />
+          <UsageBarLegend />
+        </UsageBar>
         {usage.error !== undefined && (
-          <p className="text-xs text-fg-muted">{S.storage.measureFailed(usage.error)}</p>
+          <p className="text-sm text-muted-foreground">{S.storage.measureFailed(usage.error)}</p>
         )}
-      </div>
-    </SettingsGroup>
+      </SectionContent>
+    </Section>
   );
 }
 
@@ -195,20 +274,21 @@ function UsageOverview({
 function MeasureStatus({ usage }: { usage: StorageUsage }) {
   if (usage.measuring) {
     return (
-      <span className="inline-flex items-center gap-1.5 text-xs text-fg-muted">
-        <Spinner size="xs" label={S.storage.measuring} />
+      <span className="inline-flex items-center gap-1.5 text-sm text-muted-foreground">
+        <Spinner aria-label={S.storage.measuring} />
         <span aria-hidden>{S.storage.measuring}</span>
       </span>
     );
   }
   if (usage.measuredAt === null) return null;
   return (
-    <span
-      className="text-xs text-fg-muted"
-      data-tooltip={formatDateTime(usage.measuredAt)}
-      data-tooltip-extra
-    >
-      {S.storage.measuredAt(formatRelativeLong(usage.measuredAt))}
-    </span>
+    <Tooltip>
+      <TooltipTrigger
+        render={<span className="text-sm whitespace-nowrap text-muted-foreground" />}
+      >
+        {S.storage.measuredAt(formatRelativeLong(usage.measuredAt))}
+      </TooltipTrigger>
+      <TooltipContent>{formatDateTime(usage.measuredAt)}</TooltipContent>
+    </Tooltip>
   );
 }

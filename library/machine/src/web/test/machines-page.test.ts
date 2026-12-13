@@ -433,8 +433,9 @@ describe("a machine's card", () => {
     expect(card(ready).html).not.toContain(S.machines.card.updateNeeded);
   });
 
-  it("shows its data directory among the row's facts", () => {
-    expect(card(ready).html).toContain(ready.root);
+  it("shows its data directory on a line of its own, with a way to copy it", () => {
+    expect(card(ready).html).toContain(`data-machine-root="${ready.root}"`);
+    expect(card(ready).html).toContain(S.machines.card.copyRoot);
   });
 
   it("a click anywhere on its body opens its sheet, and so does Settings", () => {

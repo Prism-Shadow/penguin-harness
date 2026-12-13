@@ -47,7 +47,7 @@ const cards = () => [...document.querySelectorAll<HTMLElement>("[data-agent-card
 
 /** What a card is: its name, and the machine tag after it when it has one. */
 function describeCard(card: HTMLElement): string {
-  const name = card.querySelector("[data-agent-name]")?.textContent ?? "";
+  const name = card.querySelector("[data-agent-name]")?.getAttribute("data-agent-name") ?? "";
   const tag = [...card.querySelectorAll("span")].find((s) => s.textContent?.startsWith("[SSH:"));
   return tag === undefined ? name : `${name} ${tag.textContent}`;
 }
@@ -77,13 +77,13 @@ describe("a machine's Agents on the Agents page", () => {
     localStorage.clear();
   });
 
-  it("lists them in one list with this server's, by creation, a shared id as two cards", async () => {
+  it("lists them in one list with this server's, a shared id as a row under the first", async () => {
     await openPage([GPU]);
     await waitFor(() => cards().length === 3);
     expect(cards().map(describeCard)).toEqual([
       "Helper",
-      `default_agent ${tagOf("gpu-box")}`,
       `helper ${tagOf("gpu-box")}`,
+      `default_agent ${tagOf("gpu-box")}`,
     ]);
     // No section of its own: the machine is named on its cards, nowhere else.
     expect(sectionTitles()).toEqual([]);
@@ -102,11 +102,10 @@ describe("a machine's Agents on the Agents page", () => {
     ["skills", en.skills.skillCount(0)],
     ["hooks", en.hooks.hookCount(0)],
     ["workbenches", en.workbenches.count(0)],
-  ])("opens a machine Agent's %s from its count, on that machine", async (tab, count) => {
+  ])("opens a machine Agent's %s from its count in the row's menu, on that machine", async (tab, count) => {
     const { router } = await openPage([GPU]);
     await waitFor(() => cards().length === 3);
-    const card = cardOf("helper", "gpu-box");
-    await click(card.querySelector<HTMLElement>(`a[aria-label="${count}"]`)!);
+    await pressCardMenu(cardOf("helper", "gpu-box"), count);
     expect(whereIs(router)).toBe(`/agents/helper?machine=gpu1&tab=${tab}`);
   });
 

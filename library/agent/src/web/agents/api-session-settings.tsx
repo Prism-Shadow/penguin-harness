@@ -111,10 +111,6 @@ export function ApiConcurrencySettings({
               setSaveError(null);
             }}
           />
-          <Button size="sm" type="submit" disabled={disabled || busy || !form.dirty || !valid}>
-            {busy && <Spinner data-icon="inline-start" />}
-            {S.common.save}
-          </Button>
           <Button
             size="sm"
             variant="ghost"
@@ -125,6 +121,10 @@ export function ApiConcurrencySettings({
             }}
           >
             {S.common.reset}
+          </Button>
+          <Button size="sm" type="submit" disabled={disabled || busy || !form.dirty || !valid}>
+            {busy && <Spinner data-icon="inline-start" />}
+            {S.common.save}
           </Button>
         </div>
         {error && <FieldError id={`${id}-error`}>{error}</FieldError>}

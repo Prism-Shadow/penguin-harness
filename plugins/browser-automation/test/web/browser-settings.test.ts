@@ -20,7 +20,7 @@ import { createElement, isValidElement, type ReactElement, type ReactNode } from
 
 import { renderToStaticMarkup } from "react-dom/server";
 import type { BrowserExtensionRecord, ServerSettings } from "@prismshadow/penguin-server/api";
-import { Button } from "@prismshadow/penguin-ui";
+import { Button } from "@prismshadow/penguin-kit";
 // The browser reaches the app's own helpers through the plugin face; this hands them over.
 import "@prismshadow/penguin-web/test/plugin-host";
 import { PairedChromes, RevokeConfirm } from "../../src/web/browser-section";
@@ -95,8 +95,8 @@ describe("the paired Chromes", () => {
     expect(html.split('data-testid="paired-chrome"').length - 1).toBe(2);
     expect(html).toContain(MAC.name);
     expect(html).toContain(B.browserSettings.pairedLine("0.2.13", null));
-    expect(html).toContain(`aria-label="${B.browserSettings.connected}"`);
-    expect(html).toContain(`aria-label="${B.browserSettings.notConnected}"`);
+    expect(html).toContain(`>${B.browserSettings.connected}<`);
+    expect(html).toContain(`>${B.browserSettings.notConnected}<`);
   });
 
   it("says when none is paired", () => {

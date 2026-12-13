@@ -49,6 +49,7 @@ import {
   cardMenu,
   menuItemOff,
   openMenuItem,
+  pressCardMenu,
 } from "@prismshadow/penguin-web/test-helpers/agent-card";
 import { SYSTEM_APP_PAGES } from "@prismshadow/penguin-web/test-helpers/system-app-pages";
 
@@ -109,13 +110,11 @@ describe("the system Agent on the Agents page", () => {
     // Delete is there, off, saying why.
     expect(menuItemOff(en.agent.deleteAgent)).toBe(true);
     expect(openMenuItem(en.agent.deleteAgent)!.textContent).toContain(en.agent.builtinUndeletable);
-    const plugins = card.querySelector(`[aria-label="${en.plugins.pluginCount(0)}"]`);
-    const skills = card.querySelector(`[aria-label="${en.skills.skillCount(0)}"]`);
-    expect(plugins).not.toBeNull();
-    expect(skills).not.toBeNull();
-    expect(
-      plugins!.compareDocumentPosition(skills!) & Node.DOCUMENT_POSITION_FOLLOWING,
-    ).toBeTruthy();
+    // What it holds, in the menu, the settings tabs' order: plugins before Skills.
+    const plugins = items.findIndex((item) => item === en.plugins.pluginCount(0));
+    const skills = items.findIndex((item) => item === en.skills.skillCount(0));
+    expect(plugins).toBeGreaterThan(0);
+    expect(skills).toBeGreaterThan(plugins);
     expect(card.textContent).not.toContain(en.agent.sessionCount(0));
   });
 
@@ -127,7 +126,7 @@ describe("the system Agent on the Agents page", () => {
       pages: SYSTEM_APP_PAGES,
     });
     await waitFor(() => cards().length === 2);
-    await click(document.querySelector<HTMLElement>(`[aria-label="${en.agent.systemAppCount(3)}"]`)!);
+    await pressCardMenu(cardNamed(en.agent.systemName), en.agent.systemAppCount(3));
     expect(router.state.location.pathname).toBe("/agents/system_agent");
     expect(router.state.location.search).toBe("?tab=workbenches");
   });

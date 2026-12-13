@@ -1,17 +1,31 @@
 /**
- * Set homepage: the page a new tab opens and the toolbar's Home button goes to. The field
- * reads an entry the way the address bar does (address.ts) — a bare domain gets https, other
- * words become a search — and its hint shows the page the entry will open. "Use current page"
- * takes the page on screen and "Clear" empties the field; saving an empty field removes the
- * homepage, so new tabs open blank again and the Home button goes away.
+ * Set homepage: the page a new tab opens and the toolbar's Home button goes to. The field reads an
+ * entry the way the address bar does (address.ts) — a bare domain gets https, other words become a
+ * search — and its hint shows the page the entry will open. "Use current page" takes the page on
+ * screen and "Clear" empties the field; saving an empty field removes the homepage, so new tabs
+ * open blank again and the Home button goes away.
  *
- * Mounted for one opening at a time (the panel renders it only while it is open), so every
- * opening starts from the homepage as saved. Save (or Enter) is live once the page the entry
- * opens differs from the saved one; closing with a changed entry asks first, and nothing closes
- * the dialog while its write is in flight.
+ * Mounted for one opening at a time (the panel renders it only while it is open), so every opening
+ * starts from the homepage as saved. Save (or Enter) is live once the page the entry opens differs
+ * from the saved one; closing with a changed entry asks first, and nothing closes the dialog while
+ * its write is in flight.
  */
-import { useState } from "react";
-import { Button, Input, Modal, useFormDraft, useGuardedClose } from "@prismshadow/penguin-ui";
+import { useId, useState } from "react";
+import {
+  Button,
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+  Field,
+  FieldDescription,
+  FieldLabel,
+  Input,
+  Spinner,
+} from "@prismshadow/penguin-kit";
+import { useFormDraft, useGuardedClose } from "@prismshadow/penguin-ui";
 import * as api from "./api";
 import { apiErrorText, toastApiError } from "@prismshadow/penguin-web-plugin";
 import { S } from "./strings";
@@ -29,6 +43,7 @@ export function HomepageDialog({
   currentPage: string | null;
   onClose: () => void;
 }) {
+  const id = useId();
   // Compared as the page an entry opens: a bare domain typed for its https form is no change.
   const form = useFormDraft(homepage ?? "", { normalize: homepageFromInput });
   const text = form.draft;
@@ -52,70 +67,77 @@ export function HomepageDialog({
   };
 
   return (
-    <Modal
+    <Dialog
       open
-      title={S.builtinBrowser.homepageTitle}
-      onClose={requestClose}
-      footer={
-        <>
-          <Button size="sm" onClick={requestClose} disabled={saving}>
-            {S.common.cancel}
-          </Button>
-          <Button
-            size="sm"
-            variant="primary"
-            onClick={() => void save()}
-            disabled={saving || !form.dirty}
-          >
-            {saving ? S.common.saving : S.common.save}
-          </Button>
-        </>
-      }
+      onOpenChange={(open) => {
+        if (!open) requestClose();
+      }}
     >
-      <div className="flex flex-col gap-3">
-        <p className="text-xs text-gray-500 dark:text-gray-400">{S.builtinBrowser.homepageIntro}</p>
-        <Input
-          size="sm"
-          autoFocus
-          data-testid="builtin-browser-homepage-input"
-          label={S.builtinBrowser.homepageAddress}
-          hint={
-            target === null
-              ? S.builtinBrowser.homepageHintEmpty
-              : S.builtinBrowser.homepageHintOpens(target)
-          }
-          placeholder={S.builtinBrowser.homepagePlaceholder}
-          spellCheck={false}
-          value={text}
-          disabled={saving}
-          onChange={(e) => setText(e.target.value)}
-          onFocus={(e) => e.target.select()}
-          onKeyDown={(e) => {
-            if (e.key !== "Enter" || e.nativeEvent.isComposing) return;
-            e.preventDefault();
+      <DialogContent className="sm:max-w-md">
+        <form
+          className="contents"
+          onSubmit={(event) => {
+            event.preventDefault();
             void save();
           }}
-        />
-        <div className="flex flex-wrap items-center gap-2">
-          <Button
-            size="sm"
-            disabled={currentPage === null || saving}
-            onClick={() => {
-              if (currentPage !== null) setText(currentPage);
-            }}
-          >
-            {S.builtinBrowser.homepageUseCurrent}
-          </Button>
-          <Button
-            size="sm"
-            variant="ghost"
-            disabled={text === "" || saving}
-            onClick={() => setText("")}
-          >
-            {S.builtinBrowser.homepageClear}
-          </Button>
-        </div>
-      </div>
-    </Modal>
+        >
+          <DialogHeader>
+            <DialogTitle>{S.builtinBrowser.homepageTitle}</DialogTitle>
+            <DialogDescription>{S.builtinBrowser.homepageIntro}</DialogDescription>
+          </DialogHeader>
+          <Field>
+            <FieldLabel htmlFor={id}>{S.builtinBrowser.homepageAddress}</FieldLabel>
+            <Input
+              id={id}
+              autoFocus
+              data-testid="builtin-browser-homepage-input"
+              aria-describedby={`${id}-hint`}
+              placeholder={S.builtinBrowser.homepagePlaceholder}
+              spellCheck={false}
+              value={text}
+              disabled={saving}
+              onChange={(e) => setText(e.target.value)}
+              onFocus={(e) => e.target.select()}
+            />
+            <FieldDescription id={`${id}-hint`} className="wrap-anywhere">
+              {target === null
+                ? S.builtinBrowser.homepageHintEmpty
+                : S.builtinBrowser.homepageHintOpens(target)}
+            </FieldDescription>
+            <div className="flex flex-wrap items-center gap-2">
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                disabled={currentPage === null || saving}
+                onClick={() => {
+                  if (currentPage !== null) setText(currentPage);
+                }}
+              >
+                {S.builtinBrowser.homepageUseCurrent}
+              </Button>
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                disabled={text === "" || saving}
+                onClick={() => setText("")}
+              >
+                {S.builtinBrowser.homepageClear}
+              </Button>
+            </div>
+          </Field>
+          <DialogFooter>
+            <Button type="button" variant="outline" onClick={requestClose} disabled={saving}>
+              {S.common.cancel}
+            </Button>
+            <Button type="submit" disabled={saving || !form.dirty}>
+              {saving && <Spinner />}
+              {S.common.save}
+            </Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
   );
 }

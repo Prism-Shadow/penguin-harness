@@ -4,9 +4,10 @@
  * header action is the split create button — "Create with AI" describes the task to the
  * Project's default agent in a new conversation (AiCreateModal), "Set up manually" opens the
  * shared form (library/session/src/web/schedules/schedule-form-modal.tsx, also the panel's) —
- * and whose content is an ItemGroup of tasks: each Item its name with a status Badge (the
- * invalid reason as its tooltip) and a queued Badge, labelled facts (period, target, next and last
- * fire, wrapping rather than cut on a phone), and for the owner an on/off Switch and a row
+ * and whose content is an ItemGroup of tasks: each Item its name with a status Badge for any
+ * state but active (the invalid reason as its tooltip) and a queued Badge, two labelled facts
+ * (period, and the next fire, or the last with no next; the target and the last fire are its
+ * hint), and for the owner an on/off Switch and a row
  * DropdownMenu (Edit, Delete). With no task, an Empty and the everyday-schedule suggestions
  * stand in its place; files that failed to parse are a destructive Alert under the list; the prompt FieldSet closes the tab.
  * Readable by any member; toggle/edit/delete are owner-only — PUT has whole-file
@@ -252,46 +253,52 @@ export function SchedulesTab({
                         <ItemContent className="min-w-0">
                           <ItemTitle className="flex-wrap">
                             <span className="font-mono text-xs break-all">{item.name}</span>
-                            {/* The invalid reason is the badge's hint. */}
-                            <Tip label={item.invalidReason}>
-                              <Badge variant={STATUS_BADGE[item.status]}>
-                                {S.schedule.statusNames[item.status] ?? item.status}
-                              </Badge>
-                            </Tip>
+                            {/* A task that runs as set needs nothing from anyone, so it carries
+                                no badge; any other state is named (the invalid reason as the
+                                badge's hint). */}
+                            {item.status !== "active" && (
+                              <Tip label={item.invalidReason}>
+                                <Badge variant={STATUS_BADGE[item.status]}>
+                                  {S.schedule.statusNames[item.status] ?? item.status}
+                                </Badge>
+                              </Tip>
+                            )}
                             {item.queued && <Badge variant="secondary">{S.schedule.queued}</Badge>}
                           </ItemTitle>
-                          {/* Each fact says what it is: the period, the Session it posts into,
-                              the next and the last fire. A MetaLine never wraps, so the facts are
-                              three lines that sit side by side when there is room and stack on a
-                              phone, and no time is ever cut. */}
-                          <div className="flex min-w-0 flex-wrap gap-x-3 gap-y-1">
-                            <MetaLine>
-                              <MetaLineItem>
-                                {item.period !== undefined
-                                  ? S.schedule.periodFact(item.period)
-                                  : S.schedule.once}
+                          {/* Two facts: how often, and when next (or, with no next fire, when
+                              last). The Session it posts into and the last fire are the hint on
+                              the second fact, and the target is in the task's Edit form. */}
+                          <MetaLine>
+                            <MetaLineItem>
+                              {item.period !== undefined
+                                ? S.schedule.periodFact(item.period)
+                                : S.schedule.once}
+                            </MetaLineItem>
+                            {(item.nextFireAt || item.lastFiredAt) && (
+                              <MetaLineItem className="tabular-nums">
+                                <Tip
+                                  label={[
+                                    item.sessionId !== undefined
+                                      ? S.schedule.targetFact(item.sessionId)
+                                      : S.schedule.targetNew,
+                                    item.nextFireAt && item.lastFiredAt
+                                      ? S.agent.scheduleLastFired(formatDateTime(item.lastFiredAt))
+                                      : null,
+                                  ]
+                                    .filter((part) => part !== null)
+                                    .join(" · ")}
+                                >
+                                  <span>
+                                    {item.nextFireAt
+                                      ? S.schedule.human.next(formatDateTime(item.nextFireAt))
+                                      : S.agent.scheduleLastFired(
+                                          formatDateTime(item.lastFiredAt!),
+                                        )}
+                                  </span>
+                                </Tip>
                               </MetaLineItem>
-                              <MetaLineItem>
-                                {item.sessionId !== undefined
-                                  ? S.schedule.targetFact(item.sessionId)
-                                  : S.schedule.targetNew}
-                              </MetaLineItem>
-                            </MetaLine>
-                            {item.nextFireAt && (
-                              <MetaLine>
-                                <MetaLineItem className="tabular-nums">
-                                  {S.schedule.human.next(formatDateTime(item.nextFireAt))}
-                                </MetaLineItem>
-                              </MetaLine>
                             )}
-                            {item.lastFiredAt && (
-                              <MetaLine>
-                                <MetaLineItem className="tabular-nums">
-                                  {S.agent.scheduleLastFired(formatDateTime(item.lastFiredAt))}
-                                </MetaLineItem>
-                              </MetaLine>
-                            )}
-                          </div>
+                          </MetaLine>
                         </ItemContent>
                         {isOwner && (
                           <ItemActions>

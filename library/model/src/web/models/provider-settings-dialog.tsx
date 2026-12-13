@@ -55,16 +55,13 @@ import {
   InputGroupText,
   Link,
   PasswordInput,
-  Popover,
-  PopoverContent,
-  PopoverTrigger,
+  InfoPopover,
   Spinner,
   Tooltip,
   TooltipContent,
   TooltipTrigger,
 } from "@prismshadow/penguin-kit";
 import { toastInfo, toastSuccess, useFormDraft, useGuardedClose } from "@prismshadow/penguin-ui";
-import { CircleHelpIcon } from "lucide-react";
 import {
   fixedClientType,
   providerCalledKeyless,
@@ -548,30 +545,9 @@ export function ProviderSettingsDialog({
                 suffix: the path the client appends, which is also the protocol picker. */}
             <Field data-invalid={baseUrlError !== null || undefined}>
               <div className="flex items-baseline justify-between gap-2">
-                <div className="flex items-center gap-1">
-                  <FieldLabel htmlFor={urlId}>{S.models.baseUrl}</FieldLabel>
-                  {/* p4: InfoPopover */}
-                  <Popover>
-                    <PopoverTrigger
-                      openOnHover
-                      delay={150}
-                      render={
-                        <Button
-                          type="button"
-                          variant="ghost"
-                          size="icon-xs"
-                          aria-label={S.common.moreInfoAbout(S.models.baseUrl)}
-                          className="text-muted-foreground"
-                        />
-                      }
-                    >
-                      <CircleHelpIcon />
-                    </PopoverTrigger>
-                    <PopoverContent className="w-auto max-w-80">
-                      {S.models.baseUrlSuffixTitle}
-                    </PopoverContent>
-                  </Popover>
-                </div>
+                <FieldLabel htmlFor={urlId} info={S.models.baseUrlSuffixTitle}>
+                  {S.models.baseUrl}
+                </FieldLabel>
                 {/* Detection picks a protocol, and a fixed one is not picked. */}
                 {fixed === undefined && (
                   <Tooltip>

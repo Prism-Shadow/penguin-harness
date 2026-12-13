@@ -24,7 +24,6 @@
  * candidates or empty states.
  */
 import { Fragment, useCallback, useEffect, useState, type ReactNode } from "react";
-import { CircleHelpIcon } from "lucide-react";
 import type { ModelInfo, ModelRefDto, ModelsResponse } from "@prismshadow/penguin-server/api";
 import {
   Button,
@@ -43,9 +42,7 @@ import {
   FieldSeparator,
   FieldSet,
   FieldTitle,
-  Popover,
-  PopoverContent,
-  PopoverTrigger,
+  InfoPopover,
 } from "@prismshadow/penguin-kit";
 import { toastError } from "@prismshadow/penguin-ui";
 import * as api from "@prismshadow/penguin-web/internal";
@@ -451,24 +448,7 @@ export function ProjectDefaultModelsDialog({
         <DialogHeader>
           <div className="flex items-center gap-1">
             <DialogTitle>{S.defaultModels.title}</DialogTitle>
-            {/* p4: InfoPopover */}
-            <Popover>
-              <PopoverTrigger
-                openOnHover
-                delay={150}
-                render={
-                  <Button
-                    variant="ghost"
-                    size="icon-xs"
-                    aria-label={S.common.moreInfoAbout(S.defaultModels.title)}
-                    className="text-muted-foreground"
-                  />
-                }
-              >
-                <CircleHelpIcon />
-              </PopoverTrigger>
-              <PopoverContent className="w-auto max-w-80">{info}</PopoverContent>
-            </Popover>
+            <InfoPopover subject={S.defaultModels.title}>{info}</InfoPopover>
           </div>
           {intro !== undefined && <DialogDescription>{intro}</DialogDescription>}
         </DialogHeader>

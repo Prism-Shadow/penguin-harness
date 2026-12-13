@@ -94,18 +94,14 @@ import {
   ChevronRightIcon,
   BoxesIcon,
   CircleAlertIcon,
-  CircleHelpIcon,
-  CircleStopIcon,
   ClockIcon,
   EllipsisIcon,
   ExternalLinkIcon,
-  GaugeIcon,
   PlusIcon,
   RefreshCwIcon,
   RotateCcwIcon,
   SearchIcon,
   StarIcon,
-  Trash2Icon,
   TriangleAlertIcon,
   XIcon,
   ZapIcon,
@@ -173,9 +169,7 @@ import {
   PageHeaderContent,
   PageHeaderTitle,
   PasswordInput,
-  Popover,
-  PopoverContent,
-  PopoverTrigger,
+  InfoPopover,
   SearchInput,
   Section,
   SectionAction,
@@ -1577,48 +1571,24 @@ export function ModelsPage() {
     ).length ?? 0;
 
   /**
-   * One of a group header's actions (group-header.ts decides which, and in what order). Every
-   * icon button carries an accessible name of "action group" and a tooltip with the action.
+   * A group header's trailing side (group-header.ts decides what the group offers): what the
+   * group's account says, in words — the balance, the connection, a speed test under way — then
+   * one "⋯" menu holding every action on the group (group-settings-menu.tsx).
    */
-  const renderGroupAction = (
+  const renderGroupActions = (
     group: (typeof groups)[number],
-    action: GroupHeaderAction,
+    actions: readonly GroupHeaderAction[],
     keyStored: boolean,
   ): ReactNode => {
     const { provider } = group;
-    /** An icon button with its tooltip: the header's one shape for an action without words. */
-    const iconAction = (
-      verb: string,
-      icon: ReactNode,
-      onClick: () => void,
-      disabled: boolean,
-      slot: string,
-    ) => (
-      <Tooltip>
-        <TooltipTrigger
-          render={
-            <Button
-              variant="ghost"
-              size="icon-sm"
-              data-action={slot}
-              aria-label={`${verb} ${provider.label}`}
-              disabled={disabled}
-              onClick={onClick}
-            />
-          }
-        >
-          {icon}
-        </TooltipTrigger>
-        <TooltipContent>{verb}</TooltipContent>
-      </Tooltip>
-    );
-    switch (action) {
-      case "balance":
-        return <GroupBalance projectId={projectId} provider={provider} />;
-      case "connect":
-        // One control: "Not connected", which connects when pressed, or a "Connected" menu (Sync
-        // models on Penguin Go, Reconnect, Disconnect); a member reads the status alone.
-        return (
+    const id = provider.id;
+    const running = speedRunning === id;
+    return (
+      <>
+        {actions.includes("balance") && <GroupBalance projectId={projectId} provider={provider} />}
+        {actions.includes("connect") && (
+          // One control: "Not connected", which connects when pressed, or a "Connected" menu
+          // (Sync models on Penguin Go, Reconnect, Disconnect); a member reads the status alone.
           <GroupConnection
             provider={provider}
             connected={keyStored}
@@ -1627,60 +1597,49 @@ export function ModelsPage() {
             actions={{
               onConnect: () => {
                 keyLanded.current = false;
-                setOauthFor(group.provider.id);
+                setOauthFor(id);
               },
               onSyncModels: () => void syncPlatformModels(),
-              onDisconnect: () => setDisconnectFor(group.provider.id),
+              onDisconnect: () => setDisconnectFor(id),
             }}
           />
-        );
-      case "speedTest": {
-        // One button for both directions: it starts a run (after the confirmation) and, while
-        // its own group's run is going, stops it. Every other group's waits its turn.
-        const running = speedRunning === group.provider.id;
-        return iconAction(
-          running ? S.models.speedTestStop : S.models.speedTest,
-          running ? <CircleStopIcon /> : <GaugeIcon />,
-          () => (running ? stopSpeedTest() : setSpeedFor(group.provider.id)),
-          busy || (running ? speedStopping : speedRunning !== null),
-          "speed-test",
-        );
-      }
-      case "addModel":
-        // Only the groups that take hand-added models: custom, vLLM, the gateways that list a
-        // fraction of what they serve, and user-defined ones. The rest carry the catalog's
-        // presets, which the server enforces too (model_not_addable).
-        return iconAction(
-          S.models.addToGroup,
-          <PlusIcon />,
-          () => setAddingTo(group.provider.id),
-          busy,
-          "add-model",
-        );
-      case "deleteGroup":
-        // Whole-group delete, user-defined groups only: a built-in group is catalog identity
-        // (its rows delete one by one), a user-defined group exists solely through its rows.
-        return iconAction(
-          S.models.deleteGroup,
-          <Trash2Icon />,
-          () => setDeleteGroupFor(group.provider.id),
-          busy,
-          "delete-group",
-        );
-      case "settings":
-        // The gear, last on every header: its menu holds the group's sort, which every member
-        // has and a busy page never blocks, and, for the owner, the group's connection settings
-        // in full (base URL, key, protocol).
-        return (
-          <GroupSettingsControl
-            provider={provider}
-            sort={modelGroupSortOf(groupSorts, group.provider.id)}
-            onSort={(sort) => chooseSort(group.provider.id, sort)}
-            onSettings={isOwner ? () => setSettingsFor(group.provider.id) : undefined}
-            busy={busy}
-          />
-        );
-    }
+        )}
+        {running && (
+          <Badge variant="outline" data-speed-running="">
+            <Spinner />
+            {S.models.speedTesting}
+          </Badge>
+        )}
+        <GroupSettingsControl
+          provider={provider}
+          sort={modelGroupSortOf(groupSorts, id)}
+          onSort={(sort) => chooseSort(id, sort)}
+          onSettings={isOwner ? () => setSettingsFor(id) : undefined}
+          busy={busy}
+          actions={{
+            // Only the groups that take hand-added models: custom, vLLM, the gateways that list
+            // a fraction of what they serve, and user-defined ones. The server enforces it too
+            // (model_not_addable).
+            addModel: actions.includes("addModel")
+              ? { onClick: () => setAddingTo(id), disabled: busy }
+              : undefined,
+            // One row for both directions: it starts a run (after the confirmation) and, while
+            // this group's run is going, stops it. Every other group's waits its turn.
+            speedTest: actions.includes("speedTest")
+              ? {
+                  running,
+                  onClick: () => (running ? stopSpeedTest() : setSpeedFor(id)),
+                  disabled: busy || (running ? speedStopping : speedRunning !== null),
+                }
+              : undefined,
+            // Whole-group delete, user-defined groups only: a built-in group is catalog identity.
+            deleteGroup: actions.includes("deleteGroup")
+              ? { onClick: () => setDeleteGroupFor(id), disabled: busy }
+              : undefined,
+          }}
+        />
+      </>
+    );
   };
 
   /**
@@ -1791,13 +1750,9 @@ export function ModelsPage() {
                 <TooltipContent>{pinVerb}</TooltipContent>
               </Tooltip>
             </SectionTitle>
-            {actions.length > 0 && (
-              <SectionAction className="ms-auto gap-1">
-                {actions.map((action) => (
-                  <Fragment key={action}>{renderGroupAction(group, action, keyStored)}</Fragment>
-                ))}
-              </SectionAction>
-            )}
+            <SectionAction className="ms-auto gap-1">
+              {renderGroupActions(group, actions, keyStored)}
+            </SectionAction>
           </SectionHeader>
           <CollapsibleContent>
             <SectionContent className="grid grid-cols-1 gap-3 p-1 sm:grid-cols-2 lg:grid-cols-3">
@@ -1873,28 +1828,7 @@ export function ModelsPage() {
               <PageHeaderTitle>
                 {S.models.title}
                 {!isOwner && (
-                  <>
-                    {/* p4: InfoPopover */}
-                    <Popover>
-                      <PopoverTrigger
-                        openOnHover
-                        delay={150}
-                        render={
-                          <Button
-                            variant="ghost"
-                            size="icon-xs"
-                            aria-label={S.common.moreInfoAbout(S.models.title)}
-                            className="text-muted-foreground"
-                          />
-                        }
-                      >
-                        <CircleHelpIcon />
-                      </PopoverTrigger>
-                      <PopoverContent className="w-auto max-w-80 text-sm">
-                        {S.models.readOnlyHint}
-                      </PopoverContent>
-                    </Popover>
-                  </>
+                  <InfoPopover subject={S.models.title}>{S.models.readOnlyHint}</InfoPopover>
                 )}
               </PageHeaderTitle>
             </PageHeaderContent>
@@ -1926,6 +1860,8 @@ export function ModelsPage() {
                   // without it the manual button would be a dead click. The AI path is left live
                   // precisely because a failed load is one of the things it can repair.
                   manualDisabled={rows === null}
+                  // The manual path is the group form, and says so: the page's one Add group.
+                  manualLabel={S.models.addGroup}
                   onAi={() => setAiAddOpen(true)}
                   onManual={() => setAddGroupOpen(true)}
                 />
@@ -2098,19 +2034,6 @@ export function ModelsPage() {
                   <div className="flex flex-col gap-3">{layout.fold.groups.map(renderGroup)}</div>
                 </CollapsibleContent>
               </Collapsible>
-            )}
-            {isOwner && !searching && (
-              // "Add group" (user-defined group): hidden while searching (the group list itself
-              // is being filtered).
-              <Button
-                variant="outline"
-                data-slot="add"
-                className="w-full border-dashed"
-                onClick={() => setAddGroupOpen(true)}
-              >
-                <PlusIcon />
-                {S.models.addGroup}
-              </Button>
             )}
           </div>
         )}
@@ -2639,30 +2562,9 @@ function AddGroupDialog({
         >
           <FieldGroup>
             <Field data-invalid={nameError !== null || undefined}>
-              <div className="flex items-center gap-1">
-                <FieldLabel htmlFor={nameId}>{S.models.groupNameLabel}</FieldLabel>
-                {/* p4: InfoPopover */}
-                <Popover>
-                  <PopoverTrigger
-                    openOnHover
-                    delay={150}
-                    render={
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="icon-xs"
-                        aria-label={S.common.moreInfoAbout(S.models.groupNameLabel)}
-                        className="text-muted-foreground"
-                      />
-                    }
-                  >
-                    <CircleHelpIcon />
-                  </PopoverTrigger>
-                  <PopoverContent className="w-auto max-w-96">
-                    {S.models.addGroupDesc}
-                  </PopoverContent>
-                </Popover>
-              </div>
+              <FieldLabel htmlFor={nameId} info={S.models.addGroupDesc}>
+                {S.models.groupNameLabel}
+              </FieldLabel>
               <Input
                 id={nameId}
                 required
@@ -2926,14 +2828,10 @@ export function ModelCard({
     discount,
   });
   /** A mark's tone as the kit's badge variant (the model picker's mapping). */
+  // Marks name what a model is, can do or costs, never a state: neutral, the Project's own
+  // choices (default, in use) filled, the rest outlined.
   const tagVariant = (tone: (typeof tags)[number]["tone"]) =>
-    tone === "info"
-      ? "info"
-      : tone === "success"
-        ? "success"
-        : tone === "attention"
-          ? "warning"
-          : "secondary";
+    tone === "info" ? ("secondary" as const) : ("outline" as const);
   /** A speed reading's tone as the kit's status ink. */
   const toneText: Record<SpeedTone, string> = {
     green: "text-success",
@@ -4120,30 +4018,9 @@ function ModelDialog({
     baseUrl: (
       <Field data-invalid={shownErrors.baseUrl !== undefined || undefined}>
         <div className="flex items-baseline justify-between gap-2">
-          <div className="flex items-center gap-1">
-            <FieldLabel htmlFor={idFor("url")}>{S.models.baseUrl}</FieldLabel>
-            {/* p4: InfoPopover */}
-            <Popover>
-              <PopoverTrigger
-                openOnHover
-                delay={150}
-                render={
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="icon-xs"
-                    aria-label={S.common.moreInfoAbout(S.models.baseUrl)}
-                    className="text-muted-foreground"
-                  />
-                }
-              >
-                <CircleHelpIcon />
-              </PopoverTrigger>
-              <PopoverContent className="w-auto max-w-80">
-                {S.models.baseUrlSuffixTitle}
-              </PopoverContent>
-            </Popover>
-          </div>
+          <FieldLabel htmlFor={idFor("url")} info={S.models.baseUrlSuffixTitle}>
+            {S.models.baseUrl}
+          </FieldLabel>
           {/* Always live: no API key is needed (the server falls back to the stored key and
               then probes anonymously), and what goes wrong is said in a toast. */}
           {showProtocolPicker && (

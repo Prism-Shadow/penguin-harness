@@ -51,6 +51,19 @@ import { TriangleAlertIcon } from "lucide-react";
 import { toastSuccess, useFormDraft, useGuardedClose } from "@prismshadow/penguin-ui";
 import { api, ApiError, S, apiErrorText, failureNode } from "@prismshadow/penguin-web/internal";
 
+/** A hint whose `command` spans are set in the code face, as UI text sets a command. */
+function codeSpans(text: string): ReactNode {
+  return text.split("`").map((part, i) =>
+    i % 2 === 1 ? (
+      <code key={i} className="font-mono whitespace-nowrap">
+        {part}
+      </code>
+    ) : (
+      part
+    ),
+  );
+}
+
 export type HostField = "alias" | "hostName" | "user" | "port" | "identityFile" | "password";
 /** How the machine signs in: a key, or a password the server stores for it. */
 export type SignIn = "key" | "password";
@@ -226,7 +239,7 @@ export function HostFields({
     name: HostField,
     label: string,
     control: ReactNode,
-    hint?: string,
+    hint?: ReactNode,
     className?: string,
   ) => (
     <Field data-invalid={errors[name] !== undefined || undefined} className={className}>
@@ -247,7 +260,7 @@ export function HostFields({
           disabled={fixedName || locked}
           {...input("alias")}
         />,
-        fixedName ? undefined : m.nameHint,
+        fixedName ? undefined : codeSpans(m.nameHint),
       )}
       {field(
         "hostName",

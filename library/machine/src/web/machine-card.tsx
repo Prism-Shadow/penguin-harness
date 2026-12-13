@@ -43,6 +43,9 @@ import {
   Tooltip,
   TooltipContent,
   TooltipTrigger,
+  Truncate,
+  CopyButton,
+  cn,
   type RunStatus,
 } from "@prismshadow/penguin-kit";
 import {
@@ -129,7 +132,8 @@ export function machineMark(reading: MachineReading | null): MachineMark {
 
 /**
  * The kit status each machine state shows, by the Status pattern: work that runs or comes back is
- * `running` (its dot the only motion); a machine in contact is `success`; what waits on someone or
+ * `running` (its dot the only motion); a machine in contact is `success` here but is drawn quiet
+ * (its word alone, see `MachineStatus`), since it needs nothing from anyone; what waits on someone or
  * something is `warning`; a failure is `error`; a server that is off, or a person's own stop, is
  * `stopped`; what is merely not set up yet is `idle`. The word always says the state.
  */
@@ -168,6 +172,19 @@ export function MachineStatus({
   variant?: "dot" | "icon";
   className?: string;
 }) {
+  // A machine in contact asks nothing of anyone: its word alone, in the line's ink, with no
+  // coloured mark. Colour is kept for what waits, fails or is off.
+  if (QUIET_STATES.has(state)) {
+    return (
+      <span
+        data-slot="status"
+        data-machine-state={state}
+        className={cn("text-muted-foreground", className)}
+      >
+        {word}
+      </span>
+    );
+  }
   return (
     <Status
       status={STATE_STATUS[state]}
@@ -179,6 +196,9 @@ export function MachineStatus({
     </Status>
   );
 }
+
+/** The states drawn as a plain word: the machine is in contact and needs nothing. */
+const QUIET_STATES: ReadonlySet<MachineState> = new Set<MachineState>(["serving", "ready"]);
 
 /** A job is still to come or under way. */
 export const jobMoving = (job: MachineJob | null): boolean =>
@@ -324,8 +344,6 @@ function rowFacts(machine: MachineInfo, locale: "zh" | "en"): string[] {
   if (machine.installed !== null) facts.push(`v${machine.installed.version}`);
   if (port !== null) facts.push(S.machines.detail.fact.running(port));
   if (status !== null) facts.push(formatRelativeShort(status.checkedAt, locale));
-  // Last: the longest fact, cut to fit with the whole path on hover.
-  facts.push(machine.root);
   return facts;
 }
 
@@ -380,11 +398,20 @@ export function MachineCard({
         </ItemTitle>
         <MetaLine className="text-xs text-muted-foreground">
           {rowFacts(machine, locale).map((fact) => (
-            <MetaLineItem key={fact} className={fact === machine.root ? "font-mono" : undefined}>
-              {fact}
-            </MetaLineItem>
+            <MetaLineItem key={fact}>{fact}</MetaLineItem>
           ))}
         </MetaLine>
+        {/* The data directory on a line of its own, cut in the middle so the leaf folder shows,
+            and copyable: a phone shows no title, so the copy is how it reads the whole path. */}
+        <div
+          className="flex min-w-0 items-center gap-1 text-xs text-muted-foreground"
+          data-machine-root={machine.root}
+        >
+          <Truncate position="middle" className="font-mono">
+            {machine.root}
+          </Truncate>
+          <CopyButton value={machine.root} size="icon-xs" aria-label={card.copyRoot} />
+        </div>
       </ItemContent>
       <ItemActions className="flex-wrap max-sm:w-full max-sm:pl-6">
         <Button

@@ -226,7 +226,7 @@ const closeDialog = () =>
   );
 
 async function saveTokenDanceKey() {
-  await click(button(`${en.models.groupSettings} TokenDance`));
+  await click(button(`${en.models.moreActions} TokenDance`));
   const entry = [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find((el) =>
     el.textContent?.includes(en.models.groupSettingsEntry),
   );

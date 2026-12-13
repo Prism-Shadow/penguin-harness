@@ -47,13 +47,14 @@ const cards = () => [...document.querySelectorAll<HTMLElement>("[data-agent-card
 
 /** What a card is: its name, and the machine tag after it when it has one. */
 function describeCard(card: HTMLElement): string {
-  const name = card.querySelector("[data-agent-name]")?.textContent ?? "";
+  const name = card.querySelector("[data-agent-name]")?.getAttribute("data-agent-name") ?? "";
   const tag = [...card.querySelectorAll("span")].find((s) => s.textContent?.startsWith("[SSH:"));
   return tag === undefined ? name : `${name} ${tag.textContent}`;
 }
 
 const onGpu = (name: string) => `${name} ${en.chat.machineTag("gpu-box")}`;
-const ALL_CARDS = ["Helper", onGpu("default_agent"), onGpu("helper")];
+// gpu-box's `helper` shares this server's Helper's id: it sits under it, before gpu-box's own.
+const ALL_CARDS = ["Helper", onGpu("helper"), onGpu("default_agent")];
 
 /** The card of `name` on gpu-box, if it is on the page. */
 const gpuCard = (name: string) => cards().find((c) => describeCard(c) === onGpu(name));

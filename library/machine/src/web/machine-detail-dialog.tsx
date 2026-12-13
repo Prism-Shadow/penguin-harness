@@ -3,8 +3,9 @@
  * takes. Detail to inspect while the page stays in view, so a kit `Sheet` (Surfaces pattern,
  * rule 5), its parts in `Section`s as the kit's Section page writes a page's parts.
  *
- * - `SheetHeader`: the alias as `SheetTitle`, how this server reaches the machine as
- *   `SheetDescription`, the state as a kit `Status` with the reason under it, and the installed
+ * - `SheetHeader`: the alias as `SheetTitle` (how this server reaches the machine is the
+ *   Connection fact below, so no description repeats it), the state as a kit `Status` with the
+ *   reason under it, and the installed
  *   version and this server's tag as outline `Badge`s.
  * - The actions under it, one primary at most (Update, or Enable when nothing is installed) in the
  *   default look, Start or Stop, Restart and Sync config in the outline look, and the rarer verbs —
@@ -70,7 +71,6 @@ import {
   SectionTitle,
   Sheet,
   SheetContent,
-  SheetDescription,
   SheetHeader,
   SheetTitle,
   Spinner,
@@ -844,7 +844,6 @@ export function MachineDetailDialog({
       <SheetContent side="right" className="w-full sm:max-w-xl">
         <SheetHeader>
           <SheetTitle className="break-all">{alias}</SheetTitle>
-          <SheetDescription>{local ? d.describeLocal : d.describeRemote(alias)}</SheetDescription>
         </SheetHeader>
         <MachineDetailBody
           {...body}

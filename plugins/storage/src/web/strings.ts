@@ -12,7 +12,7 @@ const zh = {
   storage: {
     /** The page's name on the rail and over the pane, and its "?" beside the heading. */
     title: "存储空间",
-    info: "这里显示数据根的空间占用，并清理可以再生的文件：草稿区、孤立的临时工作区与缓存；轨迹随对话一起删除。测量结果只保存在服务端的内存里，页面写明测量时刻；在别处删除对话不会更新这里的数字，按「刷新」重新测量。",
+    info: "清理只删除可以再生的文件。数字来自上次测量；在别处删除对话后，按「刷新」重新测量。",
     /** The words the page shares with the rest of the app. */
     cancel: "取消",
     delete: "删除",
@@ -34,7 +34,7 @@ const zh = {
     measureFailed: (reason: string): string => `上次测量没有完成：${reason}`,
     loadFailed: (reason: string): string => `无法读取空间占用：${reason}`,
     categories: {
-      traces: "轨迹",
+      traces: "Trace",
       agentState: "Agent State",
       workspaces: "临时工作区",
       scratchpads: "草稿区",
@@ -56,11 +56,10 @@ const zh = {
     cleanTemp: "清理临时文件",
     cleanTempHint: "草稿区、孤立的临时工作区与缓存",
     cleanOld: "清理旧对话",
-    cleanOldHint: "永久删除很久没有活动的已归档对话",
+    cleanOldHint: "已归档、30 天以上没有活动的对话",
     manageSessions: "管理对话",
-    manageSessionsHint: "按大小或最近活动查看对话，永久删除选中的",
+    manageSessionsHint: "永久删除，连同它们的 Trace 与草稿区",
     archived: "已归档对话",
-    archivedHint: "恢复或删除已归档的对话",
     review: "审阅",
     open: "打开",
     /** Both review dialogs: the list's words, the footer, and the delete. */
@@ -140,7 +139,7 @@ const en: typeof zh = {
   storage: {
     /** The page's name on the rail and over the pane, and its "?" beside the heading. */
     title: "Storage",
-    info: "What the data root holds, and a cleanup of what can be regenerated: scratchpads, orphaned temporary workspaces and caches; Traces go with their chats. The measurement lives only in the server's memory and the page says when it was taken; a chat deleted elsewhere does not change the numbers here until you press Refresh.",
+    info: "Cleanup removes only what can be regenerated. The numbers are from the last measurement; after deleting chats elsewhere, press Refresh.",
     cancel: "Cancel",
     delete: "Delete",
     loading: "Loading…",
@@ -178,11 +177,10 @@ const en: typeof zh = {
     cleanTemp: "Clean up temporary files",
     cleanTempHint: "Scratchpads, orphaned temporary workspaces and caches",
     cleanOld: "Clean up old chats",
-    cleanOldHint: "Delete archived chats that have had no activity for a long time",
+    cleanOldHint: "Archived chats idle for 30 days or more",
     manageSessions: "Manage chats",
-    manageSessionsHint: "See chats by size or last activity, and delete the ones you choose",
+    manageSessionsHint: "Deleted for good, with their Traces and scratchpads",
     archived: "Archived chats",
-    archivedHint: "Restore or delete archived chats",
     review: "Review",
     open: "Open",
     selectAll: "Select all",
