@@ -2512,6 +2512,9 @@ export const zh = {
     importFileTitle: "导入文件",
     importFileHint: ".zip；1.0 之前也接受旧的 .tar.gz 快照包",
     importPick: "选择文件",
+    importFileRequired: "请选择要导入的 Agent 导出包（.zip）。",
+    importFileType: "这个文件不是 Agent 导出包。请选择 .zip 导出包，或旧版 .tar.gz。",
+    migratePathRequired: "请填写要读取的目录，或说明 Agent 在哪里。",
     importAction: "导入",
     importing: "导入中…",
     importExists: (id: string): string => `id ${id} 已存在`,
@@ -2519,9 +2522,6 @@ export const zh = {
     importOverwrite: "覆盖现有 Agent",
     replaceAction: "替换",
     overwriteTitle: "替换 Agent State",
-    importFileRequired: "请选择要导入的 Agent 导出包（.zip）。",
-    importFileType: "这个文件不是 Agent 导出包。请选择 .zip 导出包，或旧版 .tar.gz。",
-    migratePathRequired: "请填写要读取的目录，或说明 Agent 在哪里。",
     overwriteBody: (agentId: string, file: string): string =>
       `用「${file}」替换「${agentId}」的 Agent State？文件里没有的部件、它的对话、保险柜与 API 密钥保留；替换前会先写一份备份快照。`,
     importDone: (name: string, overwritten: boolean, imported: number, skipped: number): string =>
@@ -3301,12 +3301,12 @@ export const zh = {
     readOnlyHint: "member 只读；Vault 修改仅 owner 可执行",
     keyHint: "字母、数字与下划线，不能以数字开头",
     keyInvalid: "键名不合法：仅字母、数字与下划线，且不能以数字开头",
-    /**
-     * The tab's "add with AI" entry: the dialog's title and lead (an honest warning — a value
-     * typed into the prompt reaches the provider, the Trace and the agent's own command line),
     /** Under an empty field, after Add. */
     keyRequired: "请填写键名，例如 OPENAI_API_KEY。",
     valueRequired: "请填写这个键的值。",
+    /**
+     * The tab's "add with AI" entry: the dialog's title and lead (an honest warning — a value
+     * typed into the prompt reaches the provider, the Trace and the agent's own command line),
      * the prompt box's placeholder, the examples and the fixed instruction tail. The examples obey
      * that lead: the key-names-only ask comes first and none of them puts a secret in the prompt,
      * both pinned by create-with-ai-surfaces.test.ts. The tail is fed the target agent and Project
@@ -4383,6 +4383,8 @@ export const zh = {
     openAgents: "Agent 面板",
     newSessionMenu: "新建对话",
     chooseAgent: "选择 Agent",
+    /** The agent pill's accessible name: what it shows first, then what it does (WCAG 2.5.3). */
+    agentPillName: (agent: string): string => `${agent}，选择 Agent`,
     chooseModel: "选择模型",
     thinkingLevel: "思考等级",
     /** Tier names for every surface that DISPLAYS an already-chosen level — the composer picker's trigger and tooltip, the mid-chat switch dialog and its toasts, the Project chat-defaults control and its read-only row. Chinese only, no wire value (per maintainer request): once the tier is picked, the English spelling is noise on a control this narrow, and it reads badly inside the 「…」 of the switch prose. `none` exists purely to display a stored legacy value — it is never offered as a choice (many models cannot disable thinking). */
@@ -4391,8 +4393,6 @@ export const zh = {
       low: "低",
       medium: "中",
       high: "高",
-    /** The agent pill's accessible name: what it shows first, then what it does (WCAG 2.5.3). */
-    agentPillName: (agent: string): string => `${agent}，选择 Agent`,
       xhigh: "极高",
       max: "最高",
     } satisfies Record<ThinkingLevelName, string> as Readonly<Record<string, string>>,

@@ -2383,6 +2383,9 @@ export const en: Strings = {
     importFileTitle: "Import a file",
     importFileHint: ".zip, or an older .tar.gz package until 1.0",
     importPick: "Choose a file",
+    importFileRequired: "Choose an exported agent package (.zip) to import.",
+    importFileType: "That file is not an agent package. Choose a .zip export, or an older .tar.gz.",
+    migratePathRequired: "Enter the folder to read, or say where the agent lives.",
     importAction: "Import",
     importing: "Importing…",
     importExists: (id: string): string => `The id ${id} is taken`,
@@ -2390,9 +2393,6 @@ export const en: Strings = {
     importOverwrite: "Overwrite the existing agent",
     replaceAction: "Replace",
     overwriteTitle: "Replace the Agent State",
-    importFileRequired: "Choose an exported agent package (.zip) to import.",
-    importFileType: "That file is not an agent package. Choose a .zip export, or an older .tar.gz.",
-    migratePathRequired: "Enter the folder to read, or say where the agent lives.",
     overwriteBody: (agentId: string, file: string): string =>
       `Replace the Agent State of ${agentId} from ${file}? Parts the file does not carry, its conversations, vault and API keys stay. A backup snapshot is written first.`,
     importDone: (name: string, overwritten: boolean, imported: number, skipped: number): string =>
@@ -3092,12 +3092,12 @@ export const en: Strings = {
     readOnlyHint: "Members are read-only; only the owner can edit the vault",
     keyHint: "Letters, digits and underscores; must not start with a digit",
     keyInvalid: "Invalid name: only letters, digits and underscores, not starting with a digit",
-    aiAddTitle: "Add secrets with AI",
-    aiAddIntro:
-      "A secret value typed here is sent to the model provider, recorded in the conversation's Trace, and shown again in the command the agent runs. The safer way is to let AI create only the key names and tell you what each is for, then fill in the values in the vault by hand.",
     /** Under an empty field, after Add. */
     keyRequired: "Enter a key name, such as OPENAI_API_KEY.",
     valueRequired: "Enter the key's value.",
+    aiAddTitle: "Add secrets with AI",
+    aiAddIntro:
+      "A secret value typed here is sent to the model provider, recorded in the conversation's Trace, and shown again in the command the agent runs. The safer way is to let AI create only the key names and tell you what each is for, then fill in the values in the vault by hand.",
     aiAddPlaceholder: "Ask which API keys this agent needs, or name the keys to create…",
     aiAddExamples: [
       {
@@ -4223,6 +4223,8 @@ export const en: Strings = {
     openAgents: "Agents panel",
     newSessionMenu: "New chat",
     chooseAgent: "Choose agent",
+    /** The agent pill's accessible name: what it shows first, then what it does (WCAG 2.5.3). */
+    agentPillName: (agent: string): string => `${agent}, choose agent`,
     chooseModel: "Choose model",
     thinkingLevel: "Thinking level",
     /** Tier names for the thinking-level controls: the wire value itself, so the label names the value actually sent (per maintainer request). `none` exists purely to display a stored legacy value — it is never offered as a choice (many models cannot disable thinking). */
@@ -4231,8 +4233,6 @@ export const en: Strings = {
       low: "low",
       medium: "medium",
       high: "high",
-    /** The agent pill's accessible name: what it shows first, then what it does (WCAG 2.5.3). */
-    agentPillName: (agent: string): string => `${agent}, choose agent`,
       xhigh: "xhigh",
       max: "max",
     } satisfies Record<ThinkingLevelName, string>,
