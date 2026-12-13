@@ -3344,6 +3344,10 @@ export const zh = {
     addTitle: "新建定时任务",
     editTitle: (name: string): string => `编辑定时任务「${name}」`,
     nameHint: "即文件名（不含 .toml），创建后不可改",
+    nameInvalid: "只能用字母、数字、_ 和 -",
+    periodInvalid: "数字加 m、h 或 d，至少 5m（如 30m、12h、7d）",
+    /** Under a blocked Create: the required fields still empty, by their labels. */
+    stillNeeded: (fields: string[]): string => `还需填写：${fields.join("、")}`,
     prompt: "提示词",
     enabled: "启用",
     startAt: "开始时间",

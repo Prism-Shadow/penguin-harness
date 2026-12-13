@@ -3132,6 +3132,10 @@ export const en: Strings = {
     addTitle: "New scheduled task",
     editTitle: (name: string): string => `Edit scheduled task "${name}"`,
     nameHint: "The file name (without .toml); cannot be changed later",
+    nameInvalid: "Use only letters, digits, _ and -",
+    periodInvalid: "A number and m, h or d, at least 5m (30m, 12h, 7d)",
+    /** Under a blocked Create: the required fields still empty, by their labels. */
+    stillNeeded: (fields: string[]): string => `Still needed: ${fields.join(", ")}`,
     prompt: "Prompt",
     enabled: "Enabled",
     startAt: "Start at",
