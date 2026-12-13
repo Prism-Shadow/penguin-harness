@@ -416,7 +416,7 @@ function ContextPanel({
           <span className="text-muted-foreground">{S.chat.contextUsage}</span>
           <span className="text-sm font-semibold">{unmeasured ? "—" : formatPercent(pct)}</span>
         </span>
-        <span className="font-mono text-muted-foreground">
+        <span className="text-muted-foreground tabular-nums">
           {unmeasured ? "—" : humanizeTokens(now)} / {humanizeTokens(basis)}
         </span>
       </div>
@@ -497,7 +497,7 @@ function ContextPanel({
               because the cutter's pending value hangs into exactly this row. */}
           <p
             className={cn(
-              "mt-1 text-right font-mono text-muted-foreground",
+              "mt-1 text-right text-muted-foreground tabular-nums",
               pendingThreshold !== null && "invisible",
             )}
           >
@@ -594,7 +594,7 @@ function ContextPanel({
                         onMouseEnter={() => setHovered(row.key)}
                         onMouseLeave={() => setHovered(null)}
                         className={cn(
-                          "flex items-center gap-2 rounded-sm px-1.5 py-1 font-mono transition-colors",
+                          "flex items-center gap-2 rounded-sm px-1.5 py-1 tabular-nums transition-colors",
                           hovered === row.key && "bg-accent text-accent-foreground",
                         )}
                       >
@@ -818,7 +818,7 @@ function ThresholdCutter({
           style={
             fraction > 0.5 ? { right: `${(1 - fraction) * 100}%` } : { left: `${fraction * 100}%` }
           }
-          className="absolute -bottom-6 rounded-sm bg-foreground px-1.5 py-0.5 font-mono text-xs whitespace-nowrap text-background"
+          className="absolute -bottom-6 rounded-sm bg-foreground px-1.5 py-0.5 text-xs whitespace-nowrap tabular-nums text-background"
         >
           {humanizeTokens(shown)}
         </span>
@@ -935,8 +935,8 @@ const PART_LABELS: Record<ContextPartKey, () => string> = {
 function ShareFigures({ tokens, percent }: { tokens: number; percent: number }) {
   return (
     <>
-      <span className="shrink-0 font-mono font-medium">~{humanizeTokens(tokens)}</span>
-      <span className="w-8 shrink-0 text-right font-mono text-muted-foreground">{percent}%</span>
+      <span className="shrink-0 font-medium tabular-nums">~{humanizeTokens(tokens)}</span>
+      <span className="w-8 shrink-0 text-right text-muted-foreground tabular-nums">{percent}%</span>
     </>
   );
 }
