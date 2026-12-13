@@ -4206,6 +4206,8 @@ export const en: Strings = {
       low: "low",
       medium: "medium",
       high: "high",
+    /** The agent pill's accessible name: what it shows first, then what it does (WCAG 2.5.3). */
+    agentPillName: (agent: string): string => `${agent}, choose agent`,
       xhigh: "xhigh",
       max: "max",
     } satisfies Record<ThinkingLevelName, string>,

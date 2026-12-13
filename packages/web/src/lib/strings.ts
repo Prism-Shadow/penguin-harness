@@ -4366,6 +4366,8 @@ export const zh = {
       low: "低",
       medium: "中",
       high: "高",
+    /** The agent pill's accessible name: what it shows first, then what it does (WCAG 2.5.3). */
+    agentPillName: (agent: string): string => `${agent}，选择 Agent`,
       xhigh: "极高",
       max: "最高",
     } satisfies Record<ThinkingLevelName, string> as Readonly<Record<string, string>>,

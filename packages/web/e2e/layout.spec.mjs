@@ -665,7 +665,11 @@ test("layout: mobile chat dropdowns stay inside the viewport", async ({ page }) 
     expect(hit, `${name}: panel not clipped by an ancestor`).toBe(true);
   };
   const open = async (label, name) => {
-    await page.locator(`button[aria-label="${label}"]`).click();
+    // The agent pill's name ends with what it does, after the Agent it shows (WCAG 2.5.3).
+    await page
+      .locator(`button[aria-label="${label}"], button[aria-label$=", ${label.toLowerCase()}"]`)
+      .first()
+      .click();
     await checkPanel(name);
   };
   const close = async () => {
