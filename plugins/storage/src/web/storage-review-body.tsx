@@ -18,7 +18,7 @@ export function ReviewBody({ label, children }: { label: string; children: React
       role="region"
       aria-label={label}
       tabIndex={0}
-      className="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto px-6 py-5 scroll-fade-y [--scroll-fade-size:--spacing(8)] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring focus-visible:outline-solid"
+      className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-6 py-4 scroll-fade-y [--scroll-fade-size:--spacing(8)] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring focus-visible:outline-solid"
     >
       {children}
     </div>

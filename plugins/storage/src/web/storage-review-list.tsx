@@ -22,6 +22,8 @@ import {
   ItemGroup,
   ItemMedia,
   ItemTitle,
+  MetaLine,
+  MetaLineItem,
   Section,
   SectionAction,
   SectionContent,
@@ -181,20 +183,26 @@ function ReviewRow({
           {item.trail}
         </ItemTitle>
         {(item.meta !== undefined || item.time !== undefined) && (
-          <ItemDescription className="flex min-w-0 items-center gap-1.5">
-            {item.meta !== undefined && <Truncate className="min-w-0">{item.meta}</Truncate>}
-            {item.meta !== undefined && item.time !== undefined && <span aria-hidden>·</span>}
-            {item.time !== undefined &&
-              (item.timeTitle !== undefined ? (
-                <Tooltip>
-                  <TooltipTrigger render={<span className="shrink-0 whitespace-nowrap" />}>
-                    {item.time}
-                  </TooltipTrigger>
-                  <TooltipContent>{item.timeTitle}</TooltipContent>
-                </Tooltip>
-              ) : (
-                <span className="shrink-0 whitespace-nowrap">{item.time}</span>
-              ))}
+          <ItemDescription>
+            <MetaLine>
+              {item.meta !== undefined && (
+                <MetaLineItem className="min-w-0 shrink">
+                  <Truncate className="min-w-0">{item.meta}</Truncate>
+                </MetaLineItem>
+              )}
+              {item.time !== undefined && (
+                <MetaLineItem className="shrink-0 whitespace-nowrap last:shrink-0 last:overflow-visible">
+                  {item.timeTitle !== undefined ? (
+                    <Tooltip>
+                      <TooltipTrigger render={<span />}>{item.time}</TooltipTrigger>
+                      <TooltipContent>{item.timeTitle}</TooltipContent>
+                    </Tooltip>
+                  ) : (
+                    item.time
+                  )}
+                </MetaLineItem>
+              )}
+            </MetaLine>
           </ItemDescription>
         )}
       </ItemContent>
