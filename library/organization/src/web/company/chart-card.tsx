@@ -12,7 +12,9 @@
  *
  * An entry whose Agent was deleted says so where the workspace would be, and its menu leaves out
  * whatever needs the Agent (org-chart-page.tsx). A flagged card (invalid, deleted Agent, or off
- * the reporting line) wears a destructive ring.
+ * the reporting line) says so in its footer, a word with its icon; the card itself stays neutral.
+ * The workspace is not drawn on the card (a path cut to fit read as "." or "r…"): it is the
+ * hint on the employee's title.
  *
  * Two ways into that one menu, both the same rows: the kebab (a kit DropdownMenu, the keyboard's
  * and touch's route) and a secondary click anywhere on the card (a kit ContextMenu). The card
@@ -60,7 +62,7 @@ import { S, formatMoney, formatPercent, type Currency } from "@prismshadow/pengu
 import { EmployeeAvatar } from "./employee-avatar";
 import { budgetTone } from "./finance-tree";
 import { InvalidIcon } from "./shared";
-import { CHART_NODE_H, CHART_NODE_W, workspaceTail } from "./org-chart-tree";
+import { CHART_NODE_H, CHART_NODE_W } from "./org-chart-tree";
 
 /** The legend's order: the states a reader is most likely to be looking for first. */
 const LEGEND_STATES: readonly OrgEmployeeState[] = ["running", "idle", "paused"];
@@ -186,7 +188,6 @@ export function ChartCard({
     employee.spend.ratio === undefined ? S.company.noBudget : formatPercent(employee.spend.ratio)
   }`;
   const missing = employee.agentMissing === true;
-  const flagged = employee.invalid !== undefined || detached;
   // The server's sentence is English and names the id; a deleted Agent is said in the reader's
   // language instead.
   const flag = missing
@@ -206,10 +207,7 @@ export function ChartCard({
           render={
             <EntityCard
               aria-label={employee.name}
-              className={cn(
-                "absolute inset-0 gap-x-3 gap-y-2 p-3",
-                flagged && "ring-destructive/50",
-              )}
+              className="absolute inset-0 gap-x-3 gap-y-2 p-3"
             />
           }
         >
@@ -218,7 +216,22 @@ export function ChartCard({
           </EntityCardMedia>
           <EntityCardContent className="pe-6">
             <EntityCardTitle>{employee.name}</EntityCardTitle>
-            <EntityCardDescription className="line-clamp-1">{employee.title}</EntityCardDescription>
+            <Tooltip>
+              <TooltipTrigger
+                render={
+                  <EntityCardDescription className="line-clamp-1">
+                    {employee.title}
+                  </EntityCardDescription>
+                }
+              />
+              <TooltipContent>
+                <span className="block">{employee.title}</span>
+                <span className="flex items-center gap-1 font-mono">
+                  <FolderIcon aria-hidden className="size-3.5 shrink-0" />
+                  {employee.resolvedWorkspace ?? employee.workspace}
+                </span>
+              </TooltipContent>
+            </Tooltip>
           </EntityCardContent>
           <EntityCardFooter className="mt-0 w-full">
             <MetaLine className="w-full text-xs">
@@ -239,25 +252,19 @@ export function ChartCard({
                 />
                 <TooltipContent>{spendTitle}</TooltipContent>
               </Tooltip>
-              <Tooltip>
-                <TooltipTrigger
-                  render={
-                    <MetaLineItem
-                      className={cn(flag !== undefined ? "text-destructive" : "font-mono")}
-                    >
-                      {flag !== undefined ? (
+              {flag !== undefined && (
+                <Tooltip>
+                  <TooltipTrigger
+                    render={
+                      <MetaLineItem className="min-w-0 text-destructive">
                         <InvalidIcon aria-hidden />
-                      ) : (
-                        <FolderIcon aria-hidden />
-                      )}
-                      {flag ?? workspaceTail(employee.workspace)}
-                    </MetaLineItem>
-                  }
-                />
-                <TooltipContent>
-                  {flag ?? employee.resolvedWorkspace ?? employee.workspace}
-                </TooltipContent>
-              </Tooltip>
+                        <span className="truncate">{flag}</span>
+                      </MetaLineItem>
+                    }
+                  />
+                  <TooltipContent>{flag}</TooltipContent>
+                </Tooltip>
+              )}
             </MetaLine>
           </EntityCardFooter>
         </ContextMenuTrigger>

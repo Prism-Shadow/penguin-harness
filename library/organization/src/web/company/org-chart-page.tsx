@@ -21,7 +21,9 @@
  * The drawing is a canvas, not a page section: the frame fills what is left of the window and
  * clips, and the whole tree is one absolutely positioned layer placed by a single transform,
  * so panning and zooming never re-layout a card. It opens fitted — the whole tree visible and
- * centred — and from there the wheel zooms around the cursor, a drag anywhere that is not a
+ * centred — unless the fit would draw the cards below a readable size (a phone, a wide tree):
+ * then it opens at 100%, the top of the tree in view, and the percent button still fits the
+ * whole. From there the wheel zooms around the cursor, a drag anywhere that is not a
  * control pans, and the header's − / + step around the frame's centre while the percent
  * readout goes back to the fit. The fit is re-taken as the drawing or the frame changes size
  * (a hire widens the tree, a sidebar collapse widens the frame) until the reader moves the
@@ -172,6 +174,9 @@ function columnBottom(el: HTMLElement): number {
   return window.innerHeight;
 }
 
+/** The smallest scale the chart opens at fitted; below it, it opens at 100% (a 12px caption stays at least 9px). */
+const READABLE_SCALE = 0.75;
+
 export function OrgChartPage() {
   const { projectId, orgId, org } = useOrg();
   const navigate = useNavigate();
@@ -243,7 +248,16 @@ export function OrgChartPage() {
     [layout],
   );
   const fit = useMemo(() => fitView(frame, drawing), [frame, drawing]);
-  const current = view ?? fit;
+  // Below this scale a card's 12px caption draws under 9px: open at 100% instead, centred on
+  // the tree's top (the root) — panning finds the rest, the percent button fits the whole.
+  const opening = useMemo<CanvasView>(
+    () =>
+      fit.scale >= READABLE_SCALE
+        ? fit
+        : { scale: 1, x: (frame.width - drawing.width) / 2, y: 0 },
+    [fit, frame, drawing],
+  );
+  const current = view ?? opening;
   const percent = Math.round(current.scale * 100);
 
   // The wheel listener and the pan gesture outlive the render that created them, so they read
@@ -517,7 +531,7 @@ export function OrgChartPage() {
               aria-label={`${S.company.chart.zoomFit} · ${percent}%`}
               onClick={() => {
                 setViewEpoch((n) => n + 1);
-                setView(null);
+                setView(opening === fit ? null : fit);
               }}
               className="min-w-14 tabular-nums"
             >
