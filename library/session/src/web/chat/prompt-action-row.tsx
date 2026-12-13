@@ -49,11 +49,21 @@ export function shortPromptTitle(value: string, locale: string): string {
   return units.length > limit ? units.slice(0, limit - 1).join("") + "…" : value;
 }
 
-/** A tooltip around a trigger, only when the tooltip adds words the trigger does not show. */
-function withHint(trigger: ReactElement, hint: string | undefined, shown: string): ReactNode {
+/**
+ * A tooltip around a trigger, only when the tooltip adds words the trigger does not show.
+ * `quiet` silences it (while the trigger's own popover is open) without dropping the wrapper:
+ * removing it would remount the trigger, and the popover would lose its anchor and the node it
+ * hands focus back to.
+ */
+function withHint(
+  trigger: ReactElement,
+  hint: string | undefined,
+  shown: string,
+  quiet = false,
+): ReactNode {
   if (hint === undefined || hint === shown) return trigger;
   return (
-    <Tooltip>
+    <Tooltip disabled={quiet}>
       <TooltipTrigger render={trigger} />
       <TooltipContent>{hint}</TooltipContent>
     </Tooltip>
@@ -85,7 +95,7 @@ export function PromptButton({ action }: { action: PromptAction }) {
   const { open, onOpenChange, content } = action.menu;
   return (
     <Popover open={open} onOpenChange={(next) => onOpenChange(next)}>
-      {withHint(<PopoverTrigger render={button} />, open ? undefined : action.hint, shown)}
+      {withHint(<PopoverTrigger render={button} />, action.hint, shown, open)}
       <PopoverContent align="start" className="w-[26rem] max-w-[calc(100vw-2rem)] p-0">
         {content}
       </PopoverContent>
