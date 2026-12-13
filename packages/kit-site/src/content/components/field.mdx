@@ -204,6 +204,19 @@ Stack `Field` components with `FieldGroup`. Add `FieldSeparator` to divide them.
 </Field>
 ```
 
+## Optional fields
+
+Mark the optional fields, never the required ones ([Forms](/patterns/forms)). `optional` puts a muted “(optional)” after the label’s text, inside the `<label>`, so it is part of the field’s name. A required control keeps its native `required` for assistive technology and draws no asterisk.
+
+```tsx showLineNumbers /optional/
+<Field>
+  <FieldLabel htmlFor="base-url" optional>
+    Base URL
+  </FieldLabel>
+  <Input id="base-url" />
+</Field>
+```
+
 ## Accessibility
 
 - `FieldSet` and `FieldLegend` keep related controls grouped for keyboard and assistive tech users.
@@ -301,12 +314,13 @@ Label styled for both direct inputs and nested `Field` children.
 | `className`   | `string`    | -                |
 | `info`        | `ReactNode` | -                |
 | `infoSubject` | `string`    | the label's text |
+| `optional`    | `boolean`   | `false`          |
 
 ```tsx
 <FieldLabel htmlFor="email">Email</FieldLabel>
 ```
 
-`info` puts an [Info Popover](/docs/components/info-popover) "?" after the label, beside the `<label>` rather than inside it.
+`info` puts an [Info Popover](/docs/components/info-popover) "?" after the label, beside the `<label>` rather than inside it. `optional` adds “(optional)” (zh “（可选）”) after the label’s text.
 
 ### FieldTitle
 

@@ -1181,6 +1181,11 @@
     @apply ring-1 ring-foreground/10 bg-popover text-popover-foreground w-max max-w-[min(18rem,calc(100vw-2rem))] max-h-[70vh] overflow-y-auto rounded-lg px-3 py-2 text-sm leading-relaxed text-pretty wrap-break-word shadow-md motion-popup [&_a]:underline [&_a]:underline-offset-4 [&_a:hover]:text-primary [&_p+p]:mt-2;
   }
 
+  /* FieldLabel `optional`: the marker after the label's text, a word space from it. */
+  .pk-field-optional {
+    @apply font-normal text-muted-foreground -ms-1;
+  }
+
   /* A FieldLabel with `info`: the label and its "?" side by side, the "?" outside the <label>. */
   .pk-field-label-row {
     @apply flex w-fit items-center gap-1.5 group-data-[disabled=true]/field:opacity-50;

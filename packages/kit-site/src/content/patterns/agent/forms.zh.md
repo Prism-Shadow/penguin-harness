@@ -13,7 +13,7 @@
 
 ## 用到的组件
 
-- [字段 Field](/docs/components/field)：`FieldLabel`、写提示文字的 `FieldDescription`、控件下方的 `FieldError`。
+- [字段 Field](/docs/components/field)：`FieldLabel`（可选字段加 `optional`）、写提示文字的 `FieldDescription`、控件下方的 `FieldError`。
 - [输入框 Input](/docs/components/input)、[Textarea](/docs/components/textarea)、[Select](/docs/components/select) 等表单控件，出错时设置 `aria-invalid`。
 - [提示块 Alert](/docs/components/alert)：超过三个字段出错时，放在表单顶部的汇总。
 - [按钮 Button](/docs/components/button)：提交按钮，不因缺少输入而禁用。
@@ -33,7 +33,7 @@
 ## 行为规则
 
 1. 字段的规则（格式、范围、单位、留空时会怎样、之后能否修改）写在控件上方或下方的 `FieldDescription` 里，在用户输入前就能看到。不要只写在占位符里：占位符看着像已填的值，一输入就消失。
-2. 在可选字段的标签后标出「（可选）」，必填字段不做标记。如果大多数字段都是可选的，想想它们是否该放在这个表单里。
+2. 在可选字段的标签后标出「（可选）」：`<FieldLabel optional>`。必填字段不做标记。如果大多数字段都是可选的，想想它们是否该放在这个表单里。
 3. 用户第一次在某个字段里输入时不要校验，失去焦点时也不要校验。提交时校验整张表单。
 4. 第一次提交之后，字段每次变化都重新校验，改对了错误就立刻消失。
 5. 错误要用用户能懂的话说明哪里不对、怎么改：「请输入 1 到 65535 之间的端口」，而不是「值无效」。不要指责用户（「你输入的……」），也不要道歉。

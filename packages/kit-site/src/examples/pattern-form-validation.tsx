@@ -58,8 +58,8 @@ export function PatternFormValidation() {
         {errors.key ? <FieldError>{errors.key}</FieldError> : null}
       </Field>
       <Field>
-        <FieldLabel htmlFor="provider-url">
-          Base URL <span className="text-muted-foreground font-normal">(optional)</span>
+        <FieldLabel htmlFor="provider-url" optional>
+          Base URL
         </FieldLabel>
         <Input id="provider-url" />
       </Field>

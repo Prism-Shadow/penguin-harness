@@ -215,6 +215,8 @@ interface KitStrings {
   /** InfoPopover's accessible name, and with a subject; `{subject}` is replaced. */
   moreInfo: string
   moreInfoAbout: string
+  /** FieldLabel's `optional` marker, after the label's text. */
+  optional: string
   /** DockTab's close button when the tab has no text (with text it is "Close README.md"). */
   closeTab: string
   /** FloatingPanel's resize grip. */
@@ -460,6 +462,7 @@ const en: KitStrings = {
   resizeSidebar: "Resize sidebar",
   moreInfo: "More info",
   moreInfoAbout: "More info: {subject}",
+  optional: "(optional)",
   closeTab: "Close tab",
   resizePanel: "Resize panel",
   hideToEdge: "Hide to edge",
@@ -671,6 +674,7 @@ const zh: KitStrings = {
   resizeSidebar: "调整侧边栏宽度",
   moreInfo: "说明",
   moreInfoAbout: "说明：{subject}",
+  optional: "（可选）",
   closeTab: "关闭标签页",
   resizePanel: "调整面板大小",
   hideToEdge: "收到边缘",

@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-// P4 kit gaps: InfoPopover, FieldLabel `info`, TitleBar `reserveControls`, TitleBarControls
+// P4 kit gaps: InfoPopover, FieldLabel `info` and `optional`, TitleBar `reserveControls`, TitleBarControls
 // `platform`, SidebarResizeHandle reset, Fold.
 import * as React from "react"
 import { act } from "react"
@@ -112,6 +112,43 @@ describe("FieldLabel info", () => {
         </FieldLabel>
       )
     ).toContain('aria-label="More info: Budget"')
+  })
+})
+
+describe("FieldLabel optional", () => {
+  it("says (optional) inside the label, so it is part of the field's name", () => {
+    const html = renderToStaticMarkup(
+      <FieldLabel htmlFor="url" optional>
+        Base URL
+      </FieldLabel>
+    )
+    const label = html.match(/<label[^>]*>.*?<\/label>/)?.[0] ?? ""
+    expect(label).toContain('data-slot="field-optional"')
+    expect(label).toContain("(optional)")
+  })
+
+  it("speaks the provider's locale, and marks nothing without the prop", () => {
+    expect(
+      renderToStaticMarkup(
+        <KitProvider locale="zh">
+          <FieldLabel optional>名称</FieldLabel>
+        </KitProvider>
+      )
+    ).toContain("（可选）")
+    const plain = renderToStaticMarkup(<FieldLabel>Name</FieldLabel>)
+    expect(plain).not.toContain("field-optional")
+    expect(plain).not.toContain("*")
+  })
+
+  it("keeps the marker inside the label when a ? follows", () => {
+    const html = renderToStaticMarkup(
+      <FieldLabel htmlFor="p" optional info="What it does.">
+        Purpose
+      </FieldLabel>
+    )
+    const label = html.match(/<label[^>]*>.*?<\/label>/)?.[0] ?? ""
+    expect(label).toContain("(optional)")
+    expect(html).toContain('aria-label="More info: Purpose"')
   })
 })
 
