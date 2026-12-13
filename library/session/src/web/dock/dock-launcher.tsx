@@ -85,11 +85,13 @@ function FloatingLauncher({
   });
 
   // Where the ball rests: its height is the stored preference, its side and whether it is tucked
-  // last for this mount.
+  // last for this mount. On a phone it starts tucked into its edge handle: the transcript runs
+  // edge to edge there, and a resting ball would cover a line of it (an approval's command, a
+  // reply). The handle brings it out.
   const [ball, setBall] = useState<FloatingBallValue>(() => ({
     side: "right",
     y: readLauncherRatio(),
-    tucked: false,
+    tucked: narrow,
   }));
   const onBallChange = useCallback((next: FloatingBallValue) => {
     setBall(next);
