@@ -12,9 +12,14 @@
  *
  * Hit-testing uses elementFromPoint because the drag runs under pointer capture (the
  * strip owns the pointer), so CSS hover never fires on the overlay.
+ *
+ * Drawn in the kit's tokens: the widget is a popover surface (`bg-popover` and the hairline ring the
+ * kit's popovers wear, lifted by `shadow-lg` while it floats over the drag), a rectangle the drag points at fills with the primary,
+ * and the preview is the primary's wash with its edge, the way the kit marks a drop region.
  */
 import { createPortal } from "react-dom";
 import type { CSSProperties } from "react";
+import { cn } from "@prismshadow/penguin-kit";
 import { dockWidthFor, panelWidth } from "./use-panel-width";
 import { bottomDockHeight } from "./bottom-dock-size";
 import { composerHeight } from "./composer-height";
@@ -86,11 +91,12 @@ function DropTarget(props: {
     <div
       data-dock-pos={props.position}
       data-testid="dock-layout-target"
-      className={`${props.shape} rounded-[3px] border transition-colors duration-150 ${
-        active
-          ? "border-sky-400 bg-sky-500/60"
-          : "border-gray-400/70 bg-gray-500/10 dark:border-white/30 dark:bg-white/10"
-      }`}
+      data-active={active || undefined}
+      className={cn(
+        props.shape,
+        "rounded-xs border transition-colors duration-150",
+        active ? "border-primary bg-primary/60" : "border-muted-foreground/40 bg-muted",
+      )}
     />
   );
 }
@@ -119,7 +125,7 @@ export function DockDragOverlay({
           data-testid="dock-layout-preview"
           data-pos={candidate}
           aria-hidden
-          className="pointer-events-none fixed z-drag-preview rounded-sm border border-sky-400/70 bg-sky-500/20"
+          className="pointer-events-none fixed z-drag-preview rounded-sm border border-primary/70 bg-primary/15"
           style={previewStyle(element, candidate)}
         />
       )}
@@ -127,7 +133,7 @@ export function DockDragOverlay({
       {/* Drop-target widget, kept a comfortable margin off the host's corner. */}
       <div
         data-testid="dock-layout-widget"
-        className="fixed z-drag-preview flex items-center gap-1.5 rounded-lg border border-gray-300 bg-white/95 p-2 shadow-lg dark:border-white/20 dark:bg-gray-900/90"
+        className="fixed z-drag-preview flex items-center gap-1.5 rounded-lg bg-popover p-2 text-popover-foreground shadow-lg ring-1 ring-foreground/10"
         style={{ left: host.right - 108, top: host.bottom - 96 }}
       >
         <DropTarget position="bottom" candidate={candidate} shape="h-4 w-9" />
