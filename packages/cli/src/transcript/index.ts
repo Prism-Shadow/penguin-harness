@@ -1,0 +1,636 @@
+/**
+ * Incremental structured `Transcript` model for PenguinHarness CLI surfaces (including the
+ * native TUI).
+ *
+ * Implements `SessionRenderer` so it plugs directly into `SessionView` and `watchTask` without
+ * introducing any new wire protocol or runtime. Delegates record reduction to `model-reducer.ts`
+ * and `event-reducer.ts`, bounded output retention to `tool-output.ts`, and token/context/elapsed
+ * accounting to `usage.ts`.
+ */
+import type {
+  AmspRecord,
+  ApprovalDecision,
+  ApprovalDecisionPayload,
+  MessageOrigin,
+  SessionMetaPayload,
+  TokenUsagePayload,
+  ToolCallPayload,
+} from "@prismshadow/penguin-core";
+import { isEventMessage, isModelMessage, updatedModel } from "@prismshadow/penguin-core";
+import type {
+  GoalServerEvent,
+  PendingFollowUpInfo,
+  PendingSteeringInfo,
+  SessionStatus,
+  SubagentRuntimeInfo,
+} from "@prismshadow/penguin-server/api";
+
+import { renderFileToolApprovalPayload } from "../tool-render.js";
+import { applyGoalServerEvent, reduceEventMessage } from "./event-reducer.js";
+import {
+  applyApprovalDecision,
+  closeOpenStreams,
+  finalToolPreview,
+  reduceModelMessage,
+  seedApprovalToolCall,
+} from "./model-reducer.js";
+import type { ApprovalRequestEvent, SessionRenderer, TaskStateEvent } from "./port.js";
+import { callKey, callTag, normalizeOrigin } from "./shared.js";
+import {
+  createTranscriptScope,
+  nextScopeEntryId,
+  resetTranscriptScope,
+  type TranscriptScope,
+} from "./state.js";
+import type {
+  GoalProgressState,
+  PendingApproval,
+  ToolCallEntry,
+  TranscriptEntry,
+  TranscriptListener,
+  TranscriptLoadHistoryOptions,
+  TranscriptOptions,
+  TranscriptSessionMeta,
+  TranscriptState,
+} from "./types.js";
+import type { TaskUsageSummary, UsageSnapshot } from "./usage.js";
+
+export type { ApprovalRequestEvent, SessionRenderer, TaskStateEvent } from "./port.js";
+export {
+  CompactionSpanTracker,
+  DIFF_OUTPUT_TOOLS,
+  callKey,
+  callTag,
+  classifyRequestEnd,
+  compactionDegradedInfo,
+  goalHookProgressOf,
+  humanizeDuration,
+  isContextSummaryOpening,
+  isGoalOutcomeStatus,
+  mcpConnectFailures,
+  normalizeOrigin,
+  originKey,
+  parseContextWindow,
+  parseTimestampMs,
+  shortId,
+  signedDelta,
+  updateDescribedTools,
+  type GoalHookProgress,
+  type GoalOutcomeStatus,
+  type ReconnectStatus,
+  type RequestEndClassification,
+} from "./shared.js";
+export {
+  DEFAULT_MAX_TOOL_OUTPUT_CHARS,
+  IMAGE_PLACEHOLDER,
+  StreamingToolOutput,
+  boundToolOutputText,
+  countOutputLines,
+  placeholderImages,
+  sanitizeImageUrl,
+  type BoundedToolOutput,
+} from "./tool-output.js";
+export {
+  UsageTracker,
+  type CompactionUsageSummary,
+  type TaskUsageSummary,
+  type TokenBuckets,
+  type UsageSnapshot,
+} from "./usage.js";
+export type {
+  AbortEntry,
+  AssistantTextEntry,
+  BackgroundNoticeEntry,
+  CompactionEntry,
+  GoalFinishedEntry,
+  GoalProgressState,
+  GoalRoundEntry,
+  GoalStatus,
+  HookEntry,
+  LlmErrorEntry,
+  McpConnectEntry,
+  ModelSwitchEntry,
+  NoticeEntry,
+  PendingApproval,
+  ReconnectEntry,
+  SessionModelInfo,
+  SubagentEntry,
+  TaskStatsEntry,
+  ThinkingEntry,
+  ToolCallEntry,
+  TranscriptEntry,
+  TranscriptListener,
+  TranscriptLoadHistoryOptions,
+  TranscriptOptions,
+  TranscriptSessionMeta,
+  TranscriptState,
+  UserImageEntry,
+  UserSteeringEntry,
+  UserTextEntry,
+} from "./types.js";
+
+/**
+ * Incremental structured transcript for one Session (and recursively for its nested subagent
+ * Sessions). Directly implements `SessionRenderer`.
+ */
+export class Transcript implements SessionRenderer {
+  private readonly scope: TranscriptScope;
+  private readonly listeners = new Set<TranscriptListener>();
+  private readonly subagentMap = new Map<string, Transcript>();
+  private readonly boundSubagents = new Set<string>();
+
+  private rev = 0;
+  private batchDepth = 0;
+  private dirty = false;
+
+  constructor(opts: TranscriptOptions = {}, originPrefix?: readonly MessageOrigin[]) {
+    this.scope = createTranscriptScope(opts, originPrefix);
+  }
+
+  /** Monotonic revision counter bumped on every observable change. */
+  get version(): number {
+    return this.rev;
+  }
+
+  /** Origin chain for a nested subagent transcript; undefined for the main Session. */
+  get origin(): readonly MessageOrigin[] | undefined {
+    return this.scope.originPrefix;
+  }
+
+  /** Latest observed Session metadata (sessionId, model, workspace, thinking level). */
+  get session(): Readonly<TranscriptSessionMeta> {
+    return this.scope.sessionMeta;
+  }
+
+  /** Last reported Session run status (`idle` | `running` | `compacting`). */
+  get status(): SessionStatus {
+    return this.scope.sessionStatus;
+  }
+
+  /** Ordered transcript entries for this Session scope. */
+  get entries(): readonly TranscriptEntry[] {
+    return this.scope.entries;
+  }
+
+  /** Direct child subagent transcripts keyed by child Session id. */
+  get subagents(): ReadonlyMap<string, Transcript> {
+    return this.subagentMap;
+  }
+
+  /** Live cumulative and in-flight token/context/elapsed usage snapshot. */
+  get usage(): UsageSnapshot {
+    return this.scope.usage.snapshot();
+  }
+
+  /** Stats settled by the most recent `endTask` that observed usage; null if none yet. */
+  get lastTaskUsage(): TaskUsageSummary | null {
+    return this.scope.lastTaskUsage;
+  }
+
+  /** Unresolved tool approvals (main and nested subagents), keyed by `callKey(toolCallId, origin)`. */
+  get pendingApprovals(): ReadonlyMap<string, PendingApproval> {
+    return this.scope.pendingApprovals;
+  }
+
+  /** Current goal-mode state, or null when no goal has been observed. */
+  get goal(): GoalProgressState | null {
+    return this.scope.goal;
+  }
+
+  /** Steering messages queued on the server (`task_state.pendingSteering`). */
+  get pendingSteering(): readonly PendingSteeringInfo[] {
+    return this.scope.pendingSteering;
+  }
+
+  /** Undelivered steering messages returned at task end (`task_state.returnedSteering`). */
+  get returnedSteering(): readonly PendingSteeringInfo[] {
+    return this.scope.returnedSteering;
+  }
+
+  /** Follow-up tasks queued on the server (`task_state.pendingFollowUps`). */
+  get pendingFollowUps(): readonly PendingFollowUpInfo[] {
+    return this.scope.pendingFollowUps;
+  }
+
+  /** Live subagent runtime info reported by `task_state.subagents`. */
+  get subagentRuntime(): readonly SubagentRuntimeInfo[] {
+    return this.scope.subagentRuntime;
+  }
+
+  /** True if `resync_required` arrived since the last `loadHistory` or `reset`. */
+  get resynced(): boolean {
+    return this.scope.resynced;
+  }
+
+  /** Returns a read-only state view of this transcript for UI rendering. */
+  snapshot(): TranscriptState {
+    return {
+      version: this.rev,
+      session: { ...this.scope.sessionMeta },
+      status: this.scope.sessionStatus,
+      entries: this.scope.entries,
+      usage: this.scope.usage.snapshot(),
+      lastTaskUsage: this.scope.lastTaskUsage,
+      pendingApprovals: this.scope.pendingApprovals,
+      goal: this.scope.goal ? { ...this.scope.goal } : null,
+      pendingSteering: this.scope.pendingSteering,
+      returnedSteering: this.scope.returnedSteering,
+      pendingFollowUps: this.scope.pendingFollowUps,
+      subagentRuntime: this.scope.subagentRuntime,
+      resynced: this.scope.resynced,
+    };
+  }
+
+  /** Subscribes to transcript state mutations; returns an unsubscribe callback. */
+  subscribe(listener: TranscriptListener): () => void {
+    this.listeners.add(listener);
+    return () => {
+      this.listeners.delete(listener);
+    };
+  }
+
+  /** Looks up a paired `ToolCallEntry` at the main Session or any nested `origin` depth. */
+  findToolCall(toolCallId: string, origin?: readonly MessageOrigin[]): ToolCallEntry | undefined {
+    const chain = normalizeOrigin(origin);
+    if (!chain) return this.scope.toolCalls.get(toolCallId);
+    const target = this.findSubagent(chain);
+    return target?.scope.toolCalls.get(toolCallId);
+  }
+
+  /** Clears all entries and runtime state (keeps subscribers; optionally binds a new `sessionId`). */
+  reset(sessionId?: string): void {
+    this.batch(() => {
+      this.clearState(sessionId);
+      this.markDirty();
+    });
+  }
+
+  /**
+   * Replays historical AMSP records (resetting prior state first). Relies on `SessionView`'s
+   * server cursor cut (`live=run` + `skipThrough`) rather than serializing full envelopes for
+   * overlap deduplication; live `partial_*` → complete convergence remains handled structurally.
+   */
+  loadHistory(records: readonly AmspRecord[], opts: TranscriptLoadHistoryOptions = {}): void {
+    this.batch(() => {
+      const nextSessionId = opts.sessionId ?? this.scope.sessionMeta.sessionId;
+      this.clearState(nextSessionId);
+      const first = opts.tail === undefined ? 0 : Math.max(0, records.length - opts.tail);
+      for (let i = 0; i < records.length; i++) {
+        this.ingestRecord(records[i]!, { history: true, visible: i >= first });
+      }
+      if (!opts.activeRun) {
+        this.scope.usage.settleHistoryBaseline();
+      }
+      this.markDirty();
+    });
+  }
+
+  /** Ingests a batch of records with a single listener notification at the end. */
+  handleMany(records: readonly AmspRecord[]): void {
+    this.batch(() => {
+      for (const rec of records) this.handle(rec);
+    });
+  }
+
+  /** Consumes one AMSP record incrementally (`SessionRenderer.handle`). */
+  handle(msg: AmspRecord): void {
+    this.batch(() => {
+      this.ingestRecord(msg, { history: false, visible: true });
+      this.markDirty();
+    });
+  }
+
+  /** Names the active Session ahead of any `session_meta` (`SessionRenderer.followSession`). */
+  followSession(sessionId: string): void {
+    if (this.scope.sessionMeta.sessionId === sessionId) return;
+    this.batch(() => {
+      this.scope.usage.clearContextWindow();
+      this.scope.sessionMeta = { ...this.scope.sessionMeta, sessionId };
+      this.markDirty();
+    });
+  }
+
+  /** Adopts the active context window (`SessionRenderer.setContextWindow`). */
+  setContextWindow(raw: number | string): void {
+    const prev = this.scope.usage.window;
+    this.scope.usage.setContextWindow(raw);
+    if (this.scope.usage.window !== prev) this.notifyNow();
+  }
+
+  /** Applies a `task_state` control frame (`SessionRenderer.onTaskState`). */
+  onTaskState(event: TaskStateEvent): void {
+    this.batch(() => {
+      this.scope.sessionStatus = event.state;
+      if (event.contextWindow !== undefined) {
+        this.scope.usage.setContextWindow(event.contextWindow);
+      }
+      // On the wire, empty queue/steering/subagent arrays are omitted (absent = none).
+      this.scope.pendingSteering = event.pendingSteering ?? [];
+      this.scope.returnedSteering = event.returnedSteering ?? [];
+      this.scope.pendingFollowUps = event.pendingFollowUps ?? [];
+      this.scope.subagentRuntime = event.subagents ?? [];
+      this.markDirty();
+    });
+  }
+
+  /** Registers an unresolved approval request (`SessionRenderer.onApprovalRequest`). */
+  onApprovalRequest(event: ApprovalRequestEvent): void {
+    this.batch(() => {
+      const tc = event.toolCall;
+      const origin = normalizeOrigin(event.origin ?? tc.origin);
+      const key = callKey(tc.payload.tool_call_id, origin);
+      const target = origin ? this.ensureSubagentPath(origin) : this;
+      const entry = seedApprovalToolCall(target.scope, tc, event.reason);
+      if (entry.decision === undefined) {
+        this.scope.pendingApprovals.set(key, {
+          key,
+          toolCallId: tc.payload.tool_call_id,
+          tag: callTag(tc.payload.tool_call_id, origin),
+          ...(origin !== undefined ? { origin } : {}),
+          toolCall: tc,
+          preview: entry.preview ?? finalToolPreview(tc.payload.name, tc.payload.arguments),
+          filePayload: renderFileToolApprovalPayload(tc.payload.name, tc.payload.arguments),
+          ...(event.reason !== undefined ? { reason: event.reason } : {}),
+        });
+      }
+      this.markDirty();
+    });
+  }
+
+  /** Records an approval decision ahead of the `approval_decision` AMSP event (`SessionRenderer.noteApprovalDecision`). */
+  noteApprovalDecision(toolCall: AmspRecord<ToolCallPayload>, decision: ApprovalDecision): void {
+    this.batch(() => {
+      const origin = normalizeOrigin(toolCall.origin);
+      const key = callKey(toolCall.payload.tool_call_id, origin);
+      this.scope.pendingApprovals.delete(key);
+      const target = origin ? this.ensureSubagentPath(origin) : this;
+      const entry = seedApprovalToolCall(target.scope, toolCall);
+      entry.decision = decision;
+      entry.approvalPending = false;
+      this.markDirty();
+    });
+  }
+
+  /** Optimistically resolves a pending approval by `toolCallId` and optional `origin`. */
+  resolvePendingApproval(
+    toolCallId: string,
+    decision: ApprovalDecision,
+    origin?: readonly MessageOrigin[],
+  ): void {
+    this.batch(() => {
+      const chain = normalizeOrigin(origin);
+      this.scope.pendingApprovals.delete(callKey(toolCallId, chain));
+      const target = chain ? this.findSubagent(chain) : this;
+      if (target) applyApprovalDecision(target.scope, toolCallId, decision);
+      this.markDirty();
+    });
+  }
+
+  /** Applies a `GoalServerEvent` (`SessionRenderer.onGoalEvent`). */
+  onGoalEvent(event: GoalServerEvent): void {
+    this.batch(() => {
+      applyGoalServerEvent(this.scope, event);
+      this.markDirty();
+    });
+  }
+
+  /** Seeds or clears goal state (e.g. hydrated from `GET /api/sessions/:id/goal` on resume). */
+  setGoal(goal: GoalProgressState | null): void {
+    this.batch(() => {
+      this.scope.goal = goal ? { ...goal } : null;
+      if (goal === null) {
+        this.scope.emittedGoalRounds.clear();
+        this.scope.lastGoalFinishedKey = null;
+      }
+      this.markDirty();
+    });
+  }
+
+  /** Notes a stream buffer eviction (`SessionRenderer.onResync`). */
+  onResync(): void {
+    this.batch(() => {
+      this.scope.resynced = true;
+      this.scope.entries.push({
+        kind: "notice",
+        id: nextScopeEntryId(this.scope),
+        noticeKind: "resync",
+        text: "stream resync required",
+      });
+      this.markDirty();
+    });
+  }
+
+  /** Records a standalone informational notice (`SessionRenderer.printLine`). */
+  printLine(text: string): void {
+    this.batch(() => {
+      this.scope.entries.push({
+        kind: "notice",
+        id: nextScopeEntryId(this.scope),
+        noticeKind: "info",
+        text,
+      });
+      this.markDirty();
+    });
+  }
+
+  /** Settles the active watched task (`SessionRenderer.endTask`). */
+  endTask(elapsedMs = 0): void {
+    this.batch(() => {
+      closeOpenStreams(this.scope);
+      for (const child of this.subagentMap.values()) closeOpenStreams(child.scope);
+      this.clearPendingApprovals();
+      this.scope.compactionSpans.clearActive();
+      this.scope.seededByApproval.clear();
+      this.scope.pendingDecisions.clear();
+
+      if (!this.scope.isNested) {
+        const summary = this.scope.usage.endTask(elapsedMs);
+        if (summary !== null) {
+          this.scope.lastTaskUsage = summary;
+          this.scope.entries.push({
+            kind: "task_stats",
+            id: nextScopeEntryId(this.scope),
+            usage: summary,
+          });
+        }
+      }
+      this.markDirty();
+    });
+  }
+
+  /** Cleans up after a manual `/compact` outside a Task boundary. */
+  endCompact(elapsedMs = 0): void {
+    this.batch(() => {
+      this.scope.compactionSpans.clearActive();
+      this.scope.usage.endCompact(elapsedMs);
+      this.markDirty();
+    });
+  }
+
+  // -------------------------------------------------------------------------
+  // Internal record dispatch & subagent routing
+  // -------------------------------------------------------------------------
+
+  private ingestRecord(msg: AmspRecord, opts: { history: boolean; visible: boolean }): void {
+    const nestedOrigin = normalizeOrigin(msg.origin);
+    if (nestedOrigin) {
+      this.ingestNested(msg, nestedOrigin, opts);
+      return;
+    }
+
+    if (isEventMessage(msg) && msg.payload.type === "session_update") {
+      const next = updatedModel(msg);
+      if (next) {
+        this.scope.sessionMeta = {
+          ...this.scope.sessionMeta,
+          nextModel: { provider: next.provider, modelId: next.model_id },
+        };
+      }
+      return;
+    }
+
+    if (msg.type === "session_meta") {
+      const meta = msg.payload as SessionMetaPayload;
+      this.scope.sessionMeta = {
+        ...this.scope.sessionMeta,
+        sessionId: meta.session_id,
+        model: { provider: meta.provider, modelId: meta.model_id },
+        workspace: meta.workspace,
+        agentState: meta.agent_state,
+        source: meta.source,
+      };
+      this.scope.usage.setContextWindow(meta.model_context_window);
+      this.scope.compactionSpans.onSessionMeta();
+      return;
+    }
+
+    this.scope.usage.noteTaskTimestamp(msg.timestamp);
+
+    if (isEventMessage(msg)) {
+      reduceEventMessage(this.scope, msg, opts, () => this.clearPendingApprovals());
+      return;
+    }
+
+    if (isModelMessage(msg)) {
+      reduceModelMessage(this.scope, msg, opts);
+    }
+  }
+
+  private ingestNested(
+    msg: AmspRecord,
+    origin: readonly MessageOrigin[],
+    opts: { history: boolean; visible: boolean },
+  ): void {
+    if (isEventMessage(msg)) {
+      if (msg.payload.type === "token_usage") {
+        this.scope.usage.trackSubagentUsage(msg.payload as TokenUsagePayload);
+      } else if (msg.payload.type === "approval_decision") {
+        const p = msg.payload as ApprovalDecisionPayload;
+        const fullOrigin = this.scope.originPrefix
+          ? [...this.scope.originPrefix, ...origin]
+          : origin;
+        this.scope.pendingApprovals.delete(callKey(p.tool_call_id, fullOrigin));
+      }
+    }
+
+    const childId = origin[0]!;
+    const rest = origin.slice(1);
+    const child = this.ensureSubagent(childId, opts.visible);
+    const forwarded: AmspRecord =
+      rest.length > 0 ? { ...msg, origin: rest } : { ...msg, origin: undefined };
+    child.ingestRecord(forwarded, opts);
+  }
+
+  private ensureSubagent(childId: string, visible: boolean): Transcript {
+    let child = this.subagentMap.get(childId);
+    const childOrigin = [...(this.scope.originPrefix ?? []), childId];
+    if (!child) {
+      child = new Transcript({ maxToolOutputChars: this.scope.maxToolOutputChars }, childOrigin);
+      this.subagentMap.set(childId, child);
+    }
+    if (visible && !this.boundSubagents.has(childId)) {
+      this.boundSubagents.add(childId);
+      const spawning = this.findUnboundSubagentCall();
+      if (spawning) {
+        spawning.subagentSessionId = childId;
+      } else {
+        this.scope.entries.push({
+          kind: "subagent",
+          id: nextScopeEntryId(this.scope),
+          sessionId: childId,
+          origin: childOrigin,
+        });
+      }
+    }
+    return child;
+  }
+
+  private ensureSubagentPath(origin: readonly MessageOrigin[]): Transcript {
+    let cur: Transcript = this;
+    for (const hop of origin) cur = cur.ensureSubagent(hop, true);
+    return cur;
+  }
+
+  private findSubagent(origin: readonly MessageOrigin[]): Transcript | undefined {
+    let cur: Transcript | undefined = this;
+    for (const hop of origin) {
+      cur = cur.subagentMap.get(hop);
+      if (!cur) return undefined;
+    }
+    return cur;
+  }
+
+  private findUnboundSubagentCall(): ToolCallEntry | undefined {
+    for (let i = this.scope.entries.length - 1; i >= 0; i--) {
+      const entry = this.scope.entries[i]!;
+      if (
+        entry.kind === "tool_call" &&
+        entry.name === "run_subagent" &&
+        entry.subagentSessionId === undefined &&
+        !entry.outputComplete &&
+        entry.decision !== "deny" &&
+        entry.decision !== "forbidden"
+      ) {
+        return entry;
+      }
+    }
+    return undefined;
+  }
+
+  private clearPendingApprovals(): void {
+    for (const pending of this.scope.pendingApprovals.values()) {
+      const entry = this.findToolCall(pending.toolCallId, pending.origin);
+      if (entry) entry.approvalPending = false;
+    }
+    this.scope.pendingApprovals.clear();
+  }
+
+  private clearState(sessionId?: string): void {
+    resetTranscriptScope(this.scope, sessionId);
+    this.subagentMap.clear();
+    this.boundSubagents.clear();
+  }
+
+  private batch(fn: () => void): void {
+    this.batchDepth += 1;
+    try {
+      fn();
+    } finally {
+      this.batchDepth -= 1;
+      if (this.batchDepth === 0 && this.dirty) {
+        this.dirty = false;
+        this.notifyNow();
+      }
+    }
+  }
+
+  private markDirty(): void {
+    if (this.batchDepth > 0) this.dirty = true;
+    else this.notifyNow();
+  }
+
+  private notifyNow(): void {
+    this.rev += 1;
+    for (const listener of this.listeners) listener();
+  }
+}
