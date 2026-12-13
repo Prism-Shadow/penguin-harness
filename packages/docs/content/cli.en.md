@@ -7,7 +7,7 @@ This page documents every `penguin` command. It opens with how the CLI reaches a
 
 The CLI ships as the npm package `@prismshadow/penguin-cli`, and the command is `penguin`. Bare `penguin` prints help. `-v, --version` prints the running build's one-line identity, and `penguin version --json` prints all of it. On startup the CLI loads a `.env` file from the working directory.
 
-The CLI is a thin client of the server. Every session-facing command (`run`, `chat`, `session`, `agent`, `project`, `cost`, `schedule`, `org`, `browser`) sends HTTP requests to a PenguinHarness server and renders the replies. Tasks run on the server, Sessions live in its index, and the Web App sees everything the CLI creates, and the other way round. Only `config` still edits the Project's files directly, and `server` / `web` start the service itself.
+The CLI is a thin client of the server. Every session-facing command (`run`, `chat`, `tui`, `session`, `agent`, `project`, `cost`, `schedule`, `org`, `browser`) sends HTTP requests to a PenguinHarness server and renders the replies. Tasks run on the server, Sessions live in its index, and the Web App sees everything the CLI creates, and the other way round. Only `config` still edits the Project's files directly, and `server` / `web` start the service itself.
 
 ## Server connection
 
@@ -26,10 +26,10 @@ A few writes take a person's sign-in instead, such as those that change an agent
 
 ## Global conventions
 
-- Model references: a model's identity is always the `(provider, model_id)` pair. `--model-id` takes the upstream model id and `--provider` the group it belongs to. The CLI never infers, guesses or defaults the provider. On `run` and `chat` the pair as a whole is optional: pass both to pick a model, or neither to use the Project's default model. Passing only one is an error.
+- Model references: a model's identity is always the `(provider, model_id)` pair. `--model-id` takes the upstream model id and `--provider` the group it belongs to. The CLI never infers, guesses or defaults the provider. On `run`, `chat` and `tui` the pair as a whole is optional: pass both to pick a model, or neither to use the Project's default model. Passing only one is an error.
 - Project and agent defaults: `--project-id` falls back to `PENGUIN_PROJECT_ID`, then `default_project`. `--agent-id` falls back to `PENGUIN_AGENT_ID`, then `default_agent`. Inside a server-driven session, those variables name the session's own Project and agent.
-- Session references: wherever a command takes a session id (`session log`, `session input`, `session rename`, `run --session`, `chat --resume`), the full id or any unique fragment works, and an id that matches a Session exactly wins over longer ids containing it. The 8-hex tail that `penguin session ls` prints is the intended shorthand. An ambiguous fragment is an error that lists the candidates.
-- Latest-session default: where the session id is optional (`session log`, `session input`, `chat --resume`), omitting it means the agent's most recently active Session, and `--agent-id` picks the agent. Subagent and company Sessions are never picked. (`session rename` takes the calling Session first; see [penguin session rename](#penguin-session-rename).) `session log` and `session input` name the Session they picked in a dim `[latest]` line on stderr, so the target is always clear and `--json` output on stdout stays parseable. When the agent has no Session at all, they print one line pointing at `penguin run` / `penguin chat` and exit non-zero.
+- Session references: wherever a command takes a session id (`session log`, `session input`, `session rename`, `run --session`, `chat --resume`, `tui --resume`), the full id or any unique fragment works, and an id that matches a Session exactly wins over longer ids containing it. The 8-hex tail that `penguin session ls` prints is the intended shorthand. An ambiguous fragment is an error that lists the candidates.
+- Latest-session default: where the session id is optional (`session log`, `session input`, `chat --resume`, `tui --resume`), omitting it means the agent's most recently active Session, and `--agent-id` picks the agent. Subagent and company Sessions are never picked. (`session rename` takes the calling Session first; see [penguin session rename](#penguin-session-rename).) `session log` and `session input` name the Session they picked in a dim `[latest]` line on stderr, so the target is always clear and `--json` output on stdout stays parseable. When the agent has no Session at all, they print one line pointing at `penguin run` / `penguin chat` and exit non-zero.
 - JSON output: `--json` prints raw JSON instead of rendered or tabular output.
 - Target server: `--server <url>` targets a specific server. See [Server connection](#server-connection).
 - Caller-context defaults: inside a harness agent (`PENGUIN_SESSION_ID` is set), a Session created by `run` or `chat` takes each unspecified field from the calling Session's live values: the Workspace, the model pair, the approval mode and the thinking level. `run_subagent` applies the same inheritance to the children it spawns, so both surfaces follow one convention. For each field, an explicit flag wins over the caller's value, which wins over the plain fallback. A failed lookup prints a dim warning and uses the plain fallback. Outside an agent nothing changes, and `--project-id` / `--agent-id` keep their environment-variable defaults.
@@ -77,7 +77,7 @@ penguin run -m "long job" --background                # returns the session id i
 
 ## penguin chat
 
-Starts an interactive REPL, where each input line starts a Task.
+Starts an interactive, line-oriented REPL, where each input line starts a Task. Pass `--tui` (or run [`penguin tui`](#penguin-tui)) to open the native terminal UI instead.
 
 ```bash
 penguin chat [options]
@@ -96,6 +96,7 @@ When a new chat opens, it reads the Project's models and checks the model the Se
 | `--thinking <level>` | Pins the Session's thinking level, as on `run`. | The Session's pinned level, else the agent config |
 | `--resume [sessionId]` | Resumes a Session (full id or unique fragment). Without an id, resumes the agent's latest Session. | — |
 | `--verbose` | Shows full tool output instead of collapsing long outputs; see [Tool output collapsing](#tool-output-collapsing). | Long outputs collapsed |
+| `--tui` | Opens the native terminal UI instead of the line-oriented REPL. Identical to [`penguin tui`](#penguin-tui). | — |
 | `--server <url>` | Target server; see [Server connection](#server-connection). | — |
 
 With `--resume`, the original Session fixes the Workspace and model, so `--workspace`, `--model-id` and `--provider` cannot override them; to change the model, use `/switch-model` inside the resumed chat. `--thinking` is still accepted: it re-pins the existing Session from its next LLM request. Changing the level mid-context costs the provider's cached context, so compact first. On exit, if the Session has any history, the REPL prints a copy-pastable `penguin chat --resume <sessionId>` command.
@@ -137,6 +138,50 @@ What Ctrl-C does depends on the REPL's state:
 | Task running | Aborts the current Task and returns to input. |
 | Input buffer not empty | Clears the current input. |
 | Idle with an empty buffer | Shows an exit confirmation (y/N). |
+
+## penguin tui
+
+Opens the native terminal UI (TUI) for interactive conversations over the PenguinHarness server. `penguin tui` is the canonical command, `penguin cli` is an alias, and `penguin chat --tui` starts the same interface.
+
+The TUI requires an interactive terminal (TTY). Plain [`penguin chat`](#penguin-chat) keeps the line-oriented REPL, and [`penguin run`](#penguin-run) stays available for single-shot and scripted runs.
+
+```bash
+penguin tui [options]
+penguin cli [options]
+penguin chat --tui [options]
+```
+
+`penguin tui` accepts every option listed under [`penguin chat`](#penguin-chat) (including `--verbose`), with the same defaults and `--resume` rules.
+
+### Session lifecycle
+
+A new TUI conversation creates its Session on the server when you send the first message. Leaving before sending writes no Session or Trace on the server.
+
+The TUI connects as a thin client using [Server connection](#server-connection). The server owns every Session and its running Tasks, so conversations appear in the Web App and work with [`penguin session`](#penguin-session) and [`penguin chat --resume`](#penguin-chat).
+
+To leave the TUI while a Task keeps running on the server, run `/exit` (or `/quit`), or press `Ctrl+D` with an empty draft. Exiting detaches without aborting the Task, so you can reattach later with `penguin tui --resume` or follow progress with [`penguin session log`](#penguin-session-log). `Escape` interrupts the active run instead of exiting.
+
+### Keys and commands
+
+| Key | Action |
+| --- | --- |
+| `Enter` | Submit a message, or steer an active run. |
+| `Alt+Enter` | Queue a follow-up message for after the active run. |
+| `Alt+Up` | Recall a queued message or previous prompt into the draft. |
+| `Escape` | Interrupt the active run, close a picker, or deny an approval prompt. |
+| `Ctrl+O` | Expand or collapse tool outputs. |
+| `Ctrl+T` | Show or hide reasoning. |
+| `Ctrl+L` | Open the model picker. |
+| `Ctrl+D` | Exit and detach when the draft is empty. |
+| `/` | Open the command menu (same slash commands as [In-REPL commands](#in-repl-commands)). |
+
+```bash
+penguin tui                                       # open the TUI in the current directory
+penguin cli --workspace ./repo --agent-id helper  # alias with explicit workspace and agent
+penguin tui --resume                              # resume the agent's latest session
+penguin tui --resume 402a2e24                     # resume a session by id fragment
+penguin chat --tui --server http://127.0.0.1:7364 # open the same TUI via chat --tui
+```
 
 ## penguin session
 

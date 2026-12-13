@@ -7,7 +7,7 @@ description: 所有 penguin 命令和子命令的选项、默认值、输出结�
 
 CLI 以 npm 包 `@prismshadow/penguin-cli` 发布，命令名为 `penguin`。直接运行 `penguin` 会打印帮助。`-v, --version` 打印当前构建的一行标识信息，`penguin version --json` 则打印完整信息。启动时，CLI 会从工作目录加载 `.env` 文件。
 
-CLI 是服务器的瘦客户端。所有面向会话的命令（`run`、`chat`、`session`、`agent`、`project`、`cost`、`schedule`、`org`、`browser`）都向 PenguinHarness 服务器发送 HTTP 请求，并渲染返回结果。Task 在服务器上运行，Session 存放在服务器的索引里；CLI 创建的一切 Web App 都能看到，反过来也一样。只有 `config` 仍直接编辑 Project 的文件，`server` / `web` 则负责启动服务本身。
+CLI 是服务器的瘦客户端。所有面向会话的命令（`run`、`chat`、`tui`、`session`、`agent`、`project`、`cost`、`schedule`、`org`、`browser`）都向 PenguinHarness 服务器发送 HTTP 请求，并渲染返回结果。Task 在服务器上运行，Session 存放在服务器的索引里；CLI 创建的一切 Web App 都能看到，反过来也一样。只有 `config` 仍直接编辑 Project 的文件，`server` / `web` 则负责启动服务本身。
 
 ## 服务器连接
 
@@ -26,10 +26,10 @@ CLI 使用本地 API token 认证。服务器每次启动都会把一个新 toke
 
 ## 全局约定
 
-- 模型引用：模型的标识始终是 `(provider, model_id)` 这一对。`--model-id` 接收上游模型 id，`--provider` 接收模型所属的分组。CLI 从不推断、猜测或默认指定供应商。在 `run` 和 `chat` 上，这一对参数整体可选：两个都传即可选择模型，两个都不传则使用 Project 的默认模型；只传一个是错误。
+- 模型引用：模型的标识始终是 `(provider, model_id)` 这一对。`--model-id` 接收上游模型 id，`--provider` 接收模型所属的分组。CLI 从不推断、猜测或默认指定供应商。在 `run`、`chat` 和 `tui` 上，这一对参数整体可选：两个都传即可选择模型，两个都不传则使用 Project 的默认模型；只传一个是错误。
 - Project 与 Agent 默认值：`--project-id` 依次回退到 `PENGUIN_PROJECT_ID`，再回退到 `default_project`；`--agent-id` 依次回退到 `PENGUIN_AGENT_ID`，再回退到 `default_agent`。在服务器驱动的会话里，这些环境变量指向会话所属的 Project 和 Agent。
-- Session 引用：凡是接受 session id 的命令（`session log`、`session input`、`session rename`、`run --session`、`chat --resume`），完整 id 或任何唯一的片段都有效；与某个 Session 完全一致的 id 优先于包含它的更长 id。`penguin session ls` 打印的 8 位十六进制尾部就是为此准备的简写。片段有歧义时报错，并列出所有候选。
-- 默认使用最近的 Session：session id 可选的命令（`session log`、`session input`、`chat --resume`）在省略 id 时，指向 Agent 最近活跃的一个 Session（子 Agent 与公司模式的 Session 不计在内），由 `--agent-id` 指定是哪个 Agent（`session rename` 先取调用它的 Session，见 [penguin session rename](#penguin-session-rename)）。`session log` 和 `session input` 会在 stderr 上用一行暗色的 `[latest]` 标注选中的 Session，目标始终明确，stdout 上的 `--json` 输出也保持可解析。如果这个 Agent 一个 Session 都没有，命令会打印一行提示指向 `penguin run` / `penguin chat`，然后以非零码退出。
+- Session 引用：凡是接受 session id 的命令（`session log`、`session input`、`session rename`、`run --session`、`chat --resume`、`tui --resume`），完整 id 或任何唯一的片段都有效；与某个 Session 完全一致的 id 优先于包含它的更长 id。`penguin session ls` 打印的 8 位十六进制尾部就是为此准备的简写。片段有歧义时报错，并列出所有候选。
+- 默认使用最近的 Session：session id 可选的命令（`session log`、`session input`、`chat --resume`、`tui --resume`）在省略 id 时，指向 Agent 最近活跃的一个 Session（子 Agent 与公司模式的 Session 不计在内），由 `--agent-id` 指定是哪个 Agent（`session rename` 先取调用它的 Session，见 [penguin session rename](#penguin-session-rename)）。`session log` 和 `session input` 会在 stderr 上用一行暗色的 `[latest]` 标注选中的 Session，目标始终明确，stdout 上的 `--json` 输出也保持可解析。如果这个 Agent 一个 Session 都没有，命令会打印一行提示指向 `penguin run` / `penguin chat`，然后以非零码退出。
 - JSON 输出：`--json` 打印原始 JSON，取代渲染后的或表格形式的输出。
 - 目标服务器：`--server <url>` 指定要连接的服务器。参见[服务器连接](#服务器连接)。
 - 调用方上下文默认值：在 harness Agent 内部（`PENGUIN_SESSION_ID` 已设置）时，`run` 或 `chat` 创建的 Session 会从调用方 Session 的实时取值继承每一个未指定的字段：Workspace、模型对、审批模式和思考等级。`run_subagent` 对它派生的子 Agent 采用同样的继承，两个入口遵循同一条约定。对每个字段，显式传入的选项优先于调用方的值，调用方的值又优先于普通回退值。查找失败时打印一条暗色警告，并改用普通回退值。在 Agent 之外，行为不变：`--project-id` / `--agent-id` 仍按环境变量取默认值。
@@ -77,7 +77,7 @@ penguin run -m "long job" --background                # returns the session id i
 
 ## penguin chat
 
-启动交互式 REPL，每行输入都会启动一个 Task。
+启动逐行交互式 REPL，每行输入都会启动一个 Task。传入 `--tui`（或直接运行 [`penguin tui`](#penguin-tui)）可打开原生终端界面。
 
 ```bash
 penguin chat [options]
@@ -96,6 +96,7 @@ penguin chat [options]
 | `--thinking <level>` | 固定 Session 的思考等级，同 `run`。 | Session 已固定的等级，否则用 Agent 配置 |
 | `--resume [sessionId]` | 恢复一个 Session（完整 id 或唯一片段）。不带 id 时，恢复 Agent 最近的 Session。 | — |
 | `--verbose` | 显示完整工具输出，而不是折叠长输出；见[工具输出折叠](#工具输出折叠)。 | 长输出折叠 |
+| `--tui` | 打开原生终端界面，取代逐行 REPL。与 [`penguin tui`](#penguin-tui) 完全一致。 | — |
 | `--server <url>` | 目标服务器；见[服务器连接](#服务器连接)。 | — |
 
 使用 `--resume` 时，原 Session 已固定 Workspace 和模型，`--workspace`、`--model-id` 和 `--provider` 无法覆盖它们；要换模型，在恢复后的对话里使用 `/switch-model`。`--thinking` 仍然有效：它重新固定现有 Session，从下一次 LLM 请求起生效。在上下文中途更改等级会使供应商的上下文缓存失效，所以请先压缩。退出时，如果 Session 已有历史，REPL 会打印一条可直接复制运行的 `penguin chat --resume <sessionId>` 命令。
@@ -137,6 +138,50 @@ Ctrl-C 的行为取决于 REPL 当时的状态：
 | Task 运行中 | 中止当前 Task，回到输入。 |
 | 输入缓冲区非空 | 清空当前输入。 |
 | 空闲且缓冲区为空 | 显示退出确认（y/N）。 |
+
+## penguin tui
+
+启动原生终端界面 (TUI)，与 PenguinHarness 服务器上的 Agent 交互式对话。`penguin tui` 是主命令，`penguin cli` 是别名，`penguin chat --tui` 打开的是同一套界面。
+
+该命令需要交互式终端 (TTY)。逐行交互式 REPL 继续由 [`penguin chat`](#penguin-chat) 提供，单次执行与脚本调用继续由 [`penguin run`](#penguin-run) 提供。
+
+```bash
+penguin tui [options]
+penguin cli [options]
+penguin chat --tui [options]
+```
+
+`penguin tui` 沿用 [`penguin chat`](#penguin-chat) 的全部选项（含 `--verbose`），默认值与 `--resume` 规则一致。
+
+### 会话生命周期
+
+新对话在发出第一条消息时才在服务器上创建 Session。未发消息就离开界面，服务器上不会留下任何 Session 或 Trace。
+
+TUI 作为瘦客户端接入服务器，连接规则见[服务器连接](#服务器连接)。Session 与运行中的 Task 归服务器所有，在 Web App 中同样可见。你也可以用 [`penguin session`](#penguin-session) 或 [`penguin chat --resume`](#penguin-chat) 查看并接续这些会话。
+
+Task 运行期间要离开 TUI，可以输入 `/exit`（或 `/quit`），或在草稿为空时按 `Ctrl+D`。离开时只断开本地连接，Task 仍在服务器上继续执行。之后可用 `penguin tui --resume` 重新接回，或用 [`penguin session log`](#penguin-session-log) 跟踪进度。按 `Escape` 只中断当前运行，不会退出 TUI。
+
+### 快捷键与命令
+
+| 按键 | 作用 |
+| --- | --- |
+| `Enter` | 提交消息，或在 Task 运行期间插话。 |
+| `Alt+Enter` | 将后续消息排入队列，待当前运行结束后发送。 |
+| `Alt+Up` | 将队列中的消息或上一条输入撤回草稿。 |
+| `Escape` | 中断当前运行、关闭选择器，或拒绝工具审批。 |
+| `Ctrl+O` | 展开或折叠工具输出。 |
+| `Ctrl+T` | 显示或隐藏思考过程。 |
+| `Ctrl+L` | 打开模型选择器。 |
+| `Ctrl+D` | 草稿为空时退出并断开连接。 |
+| `/` | 打开命令菜单（斜杠命令与 [REPL 内命令](#repl-内命令) 相同）。 |
+
+```bash
+penguin tui                                       # 在当前目录打开 TUI
+penguin cli --workspace ./repo --agent-id helper  # 使用别名并指定目录与 Agent
+penguin tui --resume                              # 恢复 Agent 最近的会话
+penguin tui --resume 402a2e24                     # 按 id 片段恢复会话
+penguin chat --tui --server http://127.0.0.1:7364 # 通过 chat --tui 启动同一界面
+```
 
 ## penguin session
 
