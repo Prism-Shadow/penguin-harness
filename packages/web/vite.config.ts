@@ -175,6 +175,23 @@ const kitAliases = [
     find: /^kubai-icons-react\/line$/,
     replacement: path.join(packageDir("kubai-icons-react"), "dist/line/index.js"),
   },
+  // Kubai's runtime through the app's shim: a hover-triggered icon listens on its control, never
+  // on its own svg, which Chromium would make a Tab stop (src/lib/kubai-runtime.js).
+  {
+    find: /^kubai-icons\/runtime$/,
+    replacement: fileURLToPath(new URL("./src/lib/kubai-runtime.js", import.meta.url)),
+  },
+  {
+    find: /^kubai-icons-runtime-upstream$/,
+    replacement: path.join(
+      path.dirname(
+        createRequire(path.join(packageDir("kubai-icons-react"), "package.json")).resolve(
+          "kubai-icons/package.json",
+        ),
+      ),
+      "dist/runtime.js",
+    ),
+  },
   // The kit's Chart is Recharts' own components plus the kit's parts, so a chart imports
   // Recharts beside the kit: the kit's copy, so both see one chart context.
   {
