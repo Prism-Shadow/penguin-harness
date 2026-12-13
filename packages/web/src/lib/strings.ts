@@ -1971,6 +1971,8 @@ export const zh = {
     displayName: "显示名",
     /** Create dialog only: leaving the name empty falls back to the id. In Project settings the saved name cannot be blanked. */
     displayNameHint: "留空则使用 Project id 作为名称",
+    /** Under an empty id, after Create. */
+    idRequired: "请填写 id，或根据显示名称生成。",
     settings: "Project 设置",
     settingsTitle: "Project 设置",
     members: "成员",
@@ -2015,6 +2017,9 @@ export const zh = {
     commandPolicyOff: "已停用",
     commandPolicyRuleName: "名称",
     commandPolicyRulePattern: "正则表达式",
+    /** Under an empty rule field, after Apply. */
+    commandPolicyRuleNameRequired: "请填写规则名称，例如 no-rm-rf。",
+    commandPolicyRulePatternRequired: "请填写要匹配的正则表达式，例如 rm\\s+-rf。",
     commandPolicyRuleDesc: "描述",
     commandPolicyRuleAction: "命中时",
     commandPolicyActionDeny: "拒绝",
@@ -2104,14 +2109,14 @@ export const zh = {
     createTitle: "创建 Agent",
     id: "Agent id",
     idHint: "2~64 位，小写字母开头，仅小写字母、数字和下划线；创建后不可改",
+    /** Under an empty id, after Create. */
+    idRequired: "请填写 id，或根据名称生成。",
     /** The id field's generation clause: none, since the Generate button beside the box says it. */
     idGenerateHint: "",
     nameHint: "留空则使用 Agent id 作为名称",
     description: "描述",
     /** Create dialog's skill picker: the library skills installed into the new Agent. */
     createPlugins: "插件",
-    /** Under an empty id, after Create. */
-    idRequired: "请填写 id，或根据名称生成。",
     createPluginsPlaceholder: "未选择插件",
     createPluginsPicked: (n: number): string => `已选 ${n} 个插件`,
     createPluginsHint:

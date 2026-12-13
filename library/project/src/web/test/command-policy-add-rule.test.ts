@@ -97,6 +97,19 @@ describe("command policy: what a new rule does on a hit", () => {
 
   const dialogText = () => document.querySelector('[role="dialog"]')!.textContent!;
 
+  it("Apply on an empty rule names its name and pattern under them, and adds nothing", async () => {
+    const server = await openSecurityPage();
+    await click(button(en.project.commandPolicyAddRule));
+    expect(button(en.project.commandPolicyApplyRule).disabled).toBe(false);
+    await click(button(en.project.commandPolicyApplyRule));
+    expect(dialogText()).toContain(en.project.commandPolicyRuleNameRequired);
+    expect(dialogText()).toContain(en.project.commandPolicyRulePatternRequired);
+    expect(field(en.project.commandPolicyRuleName).getAttribute("aria-invalid")).toBe("true");
+    expect(server.policyPuts()).toEqual([]);
+    await type(field(en.project.commandPolicyRuleName), "no-curl");
+    expect(dialogText()).not.toContain(en.project.commandPolicyRuleNameRequired);
+  });
+
   it("a rule added as the editor opens is saved asking, and its row says it asks first", async () => {
     const server = await openSecurityPage();
     expect(dialogText()).not.toContain(en.project.commandPolicyAskPill);

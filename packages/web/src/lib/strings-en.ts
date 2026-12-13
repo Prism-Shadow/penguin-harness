@@ -1860,6 +1860,8 @@ export const en: Strings = {
     displayName: "Display name",
     /** Create dialog only: leaving the name empty falls back to the id. In Project settings the saved name cannot be blanked. */
     displayNameHint: "Leave empty to use the Project id as the name",
+    /** Under an empty id, after Create. */
+    idRequired: "Enter an id, or generate one from the display name.",
     settings: "Project settings",
     settingsTitle: "Project settings",
     members: "Members",
@@ -1905,6 +1907,9 @@ export const en: Strings = {
     commandPolicyOff: "Disabled",
     commandPolicyRuleName: "Name",
     commandPolicyRulePattern: "Regular expression",
+    /** Under an empty rule field, after Apply. */
+    commandPolicyRuleNameRequired: "Enter a name for the rule, such as no-rm-rf.",
+    commandPolicyRulePatternRequired: "Enter the regular expression to match, such as rm\\s+-rf.",
     commandPolicyRuleDesc: "Description",
     commandPolicyRuleAction: "On a match",
     commandPolicyActionDeny: "Deny",
@@ -1987,14 +1992,14 @@ export const en: Strings = {
     id: "Agent id",
     idHint:
       "2–64 chars: a lowercase letter first, then lowercase letters, digits or _; can’t be changed",
+    /** Under an empty id, after Create. */
+    idRequired: "Enter an id, or generate one from the name.",
     /** The id field's generation clause: none, since the Generate button beside the box says it. */
     idGenerateHint: "",
     nameHint: "Leave empty to use the agent id as the name",
     description: "Description",
     createPlugins: "Plugins",
     createPluginsPlaceholder: "No plugins selected",
-    /** Under an empty id, after Create. */
-    idRequired: "Enter an id, or generate one from the name.",
     createPluginsPicked: (n: number): string => `${n} plugin${n === 1 ? "" : "s"} selected`,
     createPluginsHint:
       "Installed with the agent; change them later in its Plugins tab.",

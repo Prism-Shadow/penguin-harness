@@ -438,16 +438,3 @@ export function AgentMark({
     </Avatar>
   );
 }
-
-/**
- * The asterisk after a required field's label, in the destructive ink; with `label`, that word is
- * there for screen readers too (the kit has no required mark of its own).
- */
-export function RequiredMark({ label }: { label?: string }) {
-  return (
-    <span className="ms-0.5 text-destructive">
-      <span aria-hidden>*</span>
-      {label !== undefined && <span className="sr-only">{label}</span>}
-    </span>
-  );
-}
