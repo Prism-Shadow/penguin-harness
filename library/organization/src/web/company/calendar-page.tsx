@@ -260,7 +260,13 @@ export function CalendarPage() {
   >([]);
   const [chart, setChart] = useState<OrgChartResponse | null>(null);
   const [error, setError] = useState<ReactNode>(null);
-  const [view, setView] = useState<CalendarView>("month");
+  // A phone opens on the day: the month's seven columns do not fit its width (they scroll
+  // sideways and cut every event to its first letters); the switch still offers the month.
+  const [view, setView] = useState<CalendarView>(() =>
+    typeof window !== "undefined" && window.matchMedia?.("(max-width: 639px)").matches === true
+      ? "day"
+      : "month",
+  );
   const [anchor, setAnchor] = useState(() => Date.now());
   const [now, setNow] = useState(() => Date.now());
   const [employeeFilter, setEmployeeFilter] = useState("");
@@ -474,14 +480,16 @@ export function CalendarPage() {
       <Tooltip key={i.key}>
         <TooltipTrigger
           render={
+            // A past or switched-off event is drawn without the fill, in the muted ink at full
+            // opacity: a faded chip on the fill fell under 4.5:1.
             <Button
-              variant="secondary"
+              variant={(i.past && i.outcome === null) || inert ? "ghost" : "secondary"}
               size="xs"
               aria-label={summary}
               onClick={() => openEdit(i.event)}
               className={`w-full min-w-0 justify-start gap-1 px-1.5 font-normal ${
                 opts.block ? "h-full items-start py-0.5" : ""
-              } ${(i.past && i.outcome === null) || inert ? "opacity-60" : ""} ${
+              } ${(i.past && i.outcome === null) || inert ? "text-muted-foreground" : ""} ${
                 inert ? "line-through" : ""
               }`}
             >
@@ -489,8 +497,11 @@ export function CalendarPage() {
                 aria-hidden
                 className={`size-1.5 shrink-0 rounded-full ${colorOf(i.event.agentId)}`}
               />
-              <span className="shrink-0 tabular-nums">{timeLabel(i.atMs)}</span>
+              {/* The title first: in a narrow month cell the time was all that survived the cut. */}
               <span className="min-w-0 flex-1 truncate text-left">{label}</span>
+              <span className="shrink-0 tabular-nums text-muted-foreground">
+                {timeLabel(i.atMs)}
+              </span>
               {outcomeMark(i)}
             </Button>
           }
@@ -611,7 +622,9 @@ export function CalendarPage() {
                             close();
                             openEdit(i.event);
                           }}
-                          className={inert || (i.past && i.outcome === null) ? "opacity-60" : ""}
+                          className={
+                            inert || (i.past && i.outcome === null) ? "text-muted-foreground" : ""
+                          }
                         >
                           <ItemMedia>
                             <span
@@ -670,7 +683,7 @@ export function CalendarPage() {
                     variant="ghost"
                     aria-label={createLabel}
                     disabled={employees.length === 0}
-                    className={`${CREATE_SLOT_CLASS} inset-x-0 border-t ${RULE}`}
+                    className={`${CREATE_SLOT_CLASS} inset-x-0 rounded-none`}
                     style={{ top: h * HOUR_PX, height: HOUR_PX }}
                     onClick={() => openCreate(day.dayStartMs + h * 3_600_000)}
                   >
@@ -682,6 +695,16 @@ export function CalendarPage() {
             </Tooltip>
           );
         })}
+        {/* The hour rules: one hairline per hour, under the slots (a border on each slot drew
+            every hour as a tile of its own). */}
+        {Array.from({ length: 23 }, (_, h) => (
+          <div
+            key={`rule-${h}`}
+            aria-hidden
+            className={`pointer-events-none absolute inset-x-0 border-t ${RULE}`}
+            style={{ top: (h + 1) * HOUR_PX }}
+          />
+        ))}
         {slots.map(({ item, lane, lanes }) => (
           <div
             key={item.key}
@@ -877,8 +900,8 @@ export function CalendarPage() {
         <div className="mb-4 flex flex-wrap gap-1">
           {employees.map((e) => {
             const own = (events ?? []).filter((ev) => ev.agentId === e.agentId);
-            const cadences = own.map(
-              (ev) => `${ev.title ?? ev.name} ${cadenceLabel(cadenceOf(ev))}`,
+            const cadences = own.map((ev) =>
+              S.company.calendar.legendEntry(ev.title ?? ev.name, cadenceLabel(cadenceOf(ev))),
             );
             const shown = cadences.slice(0, 2);
             const rest = cadences.length - shown.length;
@@ -896,17 +919,21 @@ export function CalendarPage() {
                       size="sm"
                       pressed={active}
                       onPressedChange={(on) => setEmployeeFilter(on ? e.agentId : "")}
-                      className={`max-w-full min-w-0 font-normal ${struck ? "text-muted-foreground line-through" : ""}`}
+                      className={`max-w-full min-w-0 justify-start font-normal ${struck ? "text-muted-foreground line-through" : ""}`}
                     >
                       <span
                         aria-hidden
                         className={`size-2 shrink-0 rounded-full ${colorOf(e.agentId)} ${struck ? "opacity-40" : ""}`}
                       />
-                      <span className={struck ? "" : "font-medium"}>{e.name}</span>
+                      {/* The name and the schedule in two weights; both give way before the
+                          toggle leaves the screen (the hint holds the whole). */}
+                      <span className={`min-w-0 shrink truncate ${struck ? "" : "font-medium"}`}>
+                        {e.name}
+                      </span>
                       <span className="min-w-0 truncate text-muted-foreground">
                         {cadences.length === 0
                           ? S.company.calendar.legendEmpty
-                          : `${shown.join(" · ")}${rest > 0 ? ` +${rest}` : ""}`}
+                          : `${shown.join(S.company.calendar.legendSeparator)}${rest > 0 ? ` +${rest}` : ""}`}
                       </span>
                     </Toggle>
                   }
@@ -915,7 +942,9 @@ export function CalendarPage() {
                   {
                     <span className="flex max-w-72 flex-col">
                       <span>{action}</span>
-                      {cadences.length > 0 && <span>{cadences.join(" · ")}</span>}
+                      {cadences.length > 0 && (
+                        <span>{cadences.join(S.company.calendar.legendSeparator)}</span>
+                      )}
                     </span>
                   }
                 </TooltipContent>

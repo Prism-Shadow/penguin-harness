@@ -6610,6 +6610,9 @@ export const zh = {
         weeks: (n: number, time: string): string => `每 ${n} 周 ${time}`,
         invalid: "周期无效",
       },
+      /** A legend entry: the event and its schedule, and what parts two entries. */
+      legendEntry: (title: string, cadence: string): string => `${title}（${cadence}）`,
+      legendSeparator: "、",
       legendEmpty: "还没有日程",
       legendFilter: (name: string): string => `只看 ${name} 的日程`,
       createAt: (label: string): string => `在 ${label} 新建日程`,

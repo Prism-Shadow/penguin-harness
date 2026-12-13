@@ -6377,6 +6377,9 @@ Example: Optimize the current app's interface so complete beginners with no tech
         weeks: (n: number, time: string): string => `Every ${n} weeks ${time}`,
         invalid: "Invalid period",
       },
+      /** A legend entry: the event and its schedule, and what parts two entries. */
+      legendEntry: (title: string, cadence: string): string => `${title} (${cadence.toLowerCase()})`,
+      legendSeparator: ", ",
       legendEmpty: "No events yet",
       legendFilter: (name: string): string => `Show only ${name}'s events`,
       createAt: (label: string): string => `New event at ${label}`,
