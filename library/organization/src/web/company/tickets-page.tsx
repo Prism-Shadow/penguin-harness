@@ -47,7 +47,10 @@ import {
   DialogHeader,
   DialogTitle,
   Empty,
+  EmptyContent,
   EmptyDescription,
+  EmptyHeader,
+  EmptyTitle,
   FieldGroup,
   Item,
   ItemContent,
@@ -347,6 +350,8 @@ export function TicketsPage() {
 
   const columns = board === null ? null : boardColumns(board, { blockedOnly, query, names });
   const narrowed = blockedOnly || query.trim() !== "";
+  const noneMatch =
+    narrowed && columns !== null && lifted === null && columns.every((c) => c.tickets.length === 0);
   const invalids = board === null ? [] : invalidTickets(board);
 
   return (
@@ -409,7 +414,39 @@ export function TicketsPage() {
         {/* The board is layout: five columns side by side, scrolled sideways on a phone. A
             column is a quiet run of items under its badge; only a drag gives it a surface,
             the one it can be dropped on. */}
-        <div ref={drag.boardRef} className="-mx-1 overflow-x-auto px-1 pb-2">
+        {/* A search or the blocked filter that matches nothing anywhere: one Empty over the board
+            with the way back, not the same line under every column. */}
+        {noneMatch && (
+          <Empty className="border border-dashed">
+            <EmptyHeader>
+              <EmptyTitle>
+                {query.trim() !== ""
+                  ? S.company.tickets.noMatchFor(query.trim())
+                  : S.company.tickets.noBlocked}
+              </EmptyTitle>
+            </EmptyHeader>
+            <EmptyContent>
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => {
+                  setQuery("");
+                  if (blockedOnly) {
+                    setBlockedOnly(false);
+                    setQueryParams({ blocked: null });
+                  }
+                }}
+              >
+                {query.trim() !== "" ? S.company.tickets.clearSearch : S.company.tickets.showAll}
+              </Button>
+            </EmptyContent>
+          </Empty>
+        )}
+
+        <div
+          ref={drag.boardRef}
+          className={cn("-mx-1 overflow-x-auto px-1 pb-2", noneMatch && "hidden")}
+        >
           <div className="grid min-w-[60rem] grid-cols-5 gap-4">
             {columns === null
               ? TICKET_COLUMNS.map((status) => <ColumnSkeleton key={status} status={status} />)

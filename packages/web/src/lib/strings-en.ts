@@ -6466,6 +6466,11 @@ Example: Optimize the current app's interface so complete beginners with no tech
       back: "Back",
       dragHint: "Drag to another column to move it",
       searchPlaceholder: "Search title or id",
+      /** A search or the blocked filter matching nothing on the whole board, and the way back. */
+      noMatchFor: (query: string): string => `No tickets match “${query}”`,
+      noBlocked: "No blocked tickets",
+      clearSearch: "Clear search",
+      showAll: "Show all tickets",
       searchNoMatch: "No matching tickets",
       dropHere: "Drop here",
       overdue: "Overdue",

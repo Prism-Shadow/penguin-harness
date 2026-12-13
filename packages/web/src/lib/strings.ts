@@ -6700,6 +6700,11 @@ export const zh = {
       back: "返回",
       dragHint: "拖到另一列即可移动",
       searchPlaceholder: "搜索标题或 id",
+      /** A search or the blocked filter matching nothing on the whole board, and the way back. */
+      noMatchFor: (query: string): string => `没有与「${query}」匹配的工单`,
+      noBlocked: "没有被阻塞的工单",
+      clearSearch: "清除搜索",
+      showAll: "显示全部工单",
       searchNoMatch: "没有匹配的工单",
       dropHere: "拖到这里",
       overdue: "已逾期",
