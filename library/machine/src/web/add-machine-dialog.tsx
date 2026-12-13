@@ -261,8 +261,9 @@ export interface AddMachineFooterProps {
 }
 
 /**
- * The footer: the box at the start of the row, Cancel and Add at its end; on a phone the box takes
- * a line of its own above them.
+ * The footer: the box at the start of the row, Cancel and Add at its end. On a phone the footer
+ * stacks in reverse (Add on top); the box is ordered last so it still sits above the buttons it
+ * changes, and comes before them in tab order.
  */
 export function AddMachineFooter({
   installNow,
@@ -275,7 +276,7 @@ export function AddMachineFooter({
 }: AddMachineFooterProps) {
   return (
     <DialogFooter className="sm:items-center">
-      <Field orientation="horizontal" className="w-auto sm:mr-auto">
+      <Field orientation="horizontal" className="w-auto max-sm:order-last sm:mr-auto">
         <Checkbox
           id="add-machine-install-now"
           data-option="install-now"
