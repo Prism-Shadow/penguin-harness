@@ -77,13 +77,14 @@ PRFC-0010 settles how UI enters the Web App: the kernel module tree and slots, p
 - The Web App uses all ten Kit integrations, including the Markdown pipeline, reader and editor, progress and hint hosts, and prospective tree drop targets. Dock panel authors now supply an icon component. The host falls back to a puzzle piece for missing icons.
 - Restored Traces range zoom and Usage series highlighting. Fixed optional plugin fields, the theme picker and collapsed sidebar widths, long tool names, live group timing and code copying in older WebViews.
 - The Gallery shows 256 after images and 128 thumbnails from this build. The before set is unchanged. Each of 32 surfaces has English and Chinese desktop and phone captures in light and dark modes.
-- The local Kit gate checks 455 app and plugin files. Browser coverage includes 42 focused Gallery tests, four built-in themes, imported themes, the standalone stylesheet, and the actual macOS Electron runtime with the Gallery bridge. The desktop smoke test checks window sizing and title-bar layout.
+- The local Kit gate checks 455 app and plugin files. Browser coverage includes 43 focused Gallery tests, four built-in themes, imported themes, the standalone stylesheet, and the actual macOS Electron runtime with the Gallery bridge. The desktop smoke test checks window sizing and title-bar layout.
 - The separately published Self-Evolution Workbench remains pinned to v0.2.1. The [upstream patch](../../patches/upstream/README.md) passed 88 UI tests, typechecking, a production build and phone-width browser checks. The published plugin requires a new release and a matching index change.
 
-### Two consecutive clean host reviews
+### Host review and cross-platform follow-up
 
 - Each round checked fresh screenshots of all 32 surfaces in eight configurations, 256 images per round. The second pass waited for the first paragraph of the streaming reply. Both rounds found zero P0–P2 issues in the host. The final review excludes accessibility and the internals of separately released plugins.
 - Reviewers reproduced open menus and drag states, scrolled across breakpoints, imported a theme with the Gallery service, and used 600- and 1,200-line drafts. The copy checks cover missing and denied clipboard access. The sidebar collapsed from 320 to 48 px, and the phone overlay unmounted after dismissal. The Electron smoke runs used the Modern and Primer themes.
+- Linux Chromium then exposed a phone-only regression on the completed chat in both languages and both modes. A layout change above the viewport could move the native scroll anchor and cancel automatic follow. `79062577e` gives the stream control until the user scrolls up or holds a selection. A new browser test reproduces a 228 px gap on the old build and checks return to the bottom. The snapshot references and comparison tolerances are unchanged.
 - [Follow-up notes](polish.md#p4-closing-checks) cover the narrow path field and an existing expired-session message.
 
 ### Earlier review history
