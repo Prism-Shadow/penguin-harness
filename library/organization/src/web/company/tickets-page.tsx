@@ -344,7 +344,7 @@ export function TicketsPage() {
           </Item>
         }
       />
-      <TooltipContent className="wrap-anywhere">
+      <TooltipContent className="max-w-[min(20rem,calc(100vw-1rem))] wrap-anywhere">
         {`${t.title} (${t.ticketId}). ${S.company.tickets.dragHint}`}
       </TooltipContent>
     </Tooltip>

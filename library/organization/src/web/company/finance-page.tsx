@@ -709,7 +709,7 @@ export function FinancePage() {
                                 </div>
                               }
                             />
-                            <TooltipContent className="wrap-anywhere">
+                            <TooltipContent className="max-w-[min(20rem,calc(100vw-1rem))] wrap-anywhere">
                               {[employee.name, rowHint].filter(Boolean).join(" · ")}
                             </TooltipContent>
                           </Tooltip>
