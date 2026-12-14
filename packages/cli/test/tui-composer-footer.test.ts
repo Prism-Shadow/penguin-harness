@@ -1,6 +1,6 @@
 /**
  * Focused behavior tests for the TUI composer (`PenguinEditor`, `QueueBar`, `ActivityBar`)
- * and single-line adaptive footer (`FooterBar`), plus bilingual placeholders and NO_COLOR.
+ * and contextual adaptive footer (`FooterBar`), plus bilingual placeholders and NO_COLOR.
  *
  * Scenarios:
  * - Given a focused empty composer with an inline placeholder, when rendered, the top and bottom
@@ -16,20 +16,24 @@
  * - Given queued messages and busy activity lines at standard and tight widths (including
  *   non-interruptible runs), `QueueBar` and `ActivityBar` keep secondary hints whole or drop them
  *   cleanly without cutting hints mid-word.
- * - Given full footer metadata across widths from 120 down to 8 columns, `FooterBar` always renders
- *   exactly one line with no shortcut wall and no middle dots, upgrading to `Ctrl+L model  F1 help`
- *   when idle room remains and dropping `Ctrl+L model` whole before losing `F1 help` or metadata.
- * - Given long model IDs and long provider names, `FooterBar` drops trailing `(provider)` and
- *   compacts context to `ctx 9%` rather than losing `F1 help` at 80 columns, protects `remote` and
- *   approval signals, restores full detail when room permits, and never emits partial words or
- *   unmatched parentheses.
+ * - Given sufficient terminal height (`>= FOOTER_TWO_ROW_MIN_ROWS`) across idle and busy modes,
+ *   `FooterBar` renders a Codex-inspired two-row status footer with stable identity/provider/path/
+ *   approval/context on row 1 and contextual operation hints (`Ctrl+L model`, `/ commands`,
+ *   `Ctrl+O expand`/`collapse` when tool output exists, `Esc interrupt`, `Alt+Enter queue`, right-
+ *   anchored `F1 help`) on row 2, with zero heavy borders or middle dots; shortening terminal height
+ *   collapses cleanly to one compact adaptive line.
+ * - Given long model IDs and long provider names at compact heights, `FooterBar` drops trailing
+ *   `(provider)` and compacts context to `ctx 9%` rather than losing `F1 help` at 80 columns,
+ *   protects `remote` and approval signals, restores full detail when room permits, and never emits
+ *   partial words or unmatched parentheses.
  * - Given fallback footer inputs (agent-only without model, remote connection without workspace,
- *   token/cost/percent-only usage, null state, Windows paths) and hint modes (`busy`, `approval`,
- *   `exit-confirm`), `FooterBar` adapts cleanly on a single line without advertising unavailable
+ *   token/cost/percent-only usage, high-pressure context, null state, Windows paths), transient
+ *   flashes, and priority modes (`busy`, `overlay`, `approval`, `exit-confirm`), `FooterBar`
+ *   prioritizes overlays/approvals/exit-confirm over flashes and never advertises unavailable
  *   shortcuts.
- * - Given `NO_COLOR=1` and `locale: "zh"` (including bilingual placeholders), composer and footer
- *   emit zero ANSI color codes when color is disabled (even when truncated at narrow widths) and
- *   render CJK-width-safe Chinese copy without cut-off hints.
+ * - Given `NO_COLOR=1` and `locale: "zh"` (including bilingual placeholders and two-row heights),
+ *   composer and footer emit zero ANSI color codes when color is disabled (even when truncated at
+ *   narrow widths) and render CJK-width-safe Chinese copy without cut-off hints.
  */
 import {
   CURSOR_MARKER,
@@ -43,7 +47,12 @@ import { afterEach, describe, expect, it } from "vitest";
 import { getTuiCopy } from "../src/tui/copy.js";
 import { ActivityBar, PenguinEditor, QueueBar } from "../src/tui/screen/composer.js";
 import { getScreenCopy } from "../src/tui/screen/copy.js";
-import { FooterBar, formatCompactTokens, shortenWorkspacePath } from "../src/tui/screen/footer.js";
+import {
+  FOOTER_TWO_ROW_MIN_ROWS,
+  FooterBar,
+  formatCompactTokens,
+  shortenWorkspacePath,
+} from "../src/tui/screen/footer.js";
 import {
   createScreenTheme,
   createTuiScreen,
@@ -352,10 +361,10 @@ describe("TUI composer inline prompt, placeholder, multiline paste, and CJK layo
   });
 });
 
-describe("TUI single-line adaptive footer", () => {
+describe("TUI contextual two-row and compact adaptive footer", () => {
   const fullState: FooterState = {
     agent: "default",
-    model: "claude-opus-4",
+    model: "claude-opus-4 (anthropic)",
     thinkingLevel: "high",
     workspace: "/Users/dev/penguin-harness-wt/tui",
     remote: true,
@@ -370,24 +379,91 @@ describe("TUI single-line adaptive footer", () => {
     },
   };
 
-  it("renders one calm line with Ctrl+L model when room, no shortcut wall or middle dots, and drops fields whole by priority", () => {
-    const footer = new FooterBar(fullState, createScreenTheme(true), getScreenCopy("en"));
+  it("renders a Codex-inspired two-row status footer when terminal height allows and collapses cleanly at short heights", () => {
+    const copy = getScreenCopy("en");
+    let rows = FOOTER_TWO_ROW_MIN_ROWS + 5;
+    const footer = new FooterBar(fullState, createScreenTheme(true), copy, () => rows);
 
     const wide = footer.render(120);
-    expect(wide).toHaveLength(1);
-    const widePlain = stripTerminalSequences(wide[0]!);
-    expect(visibleWidth(wide[0]!)).toBeLessThanOrEqual(120);
-    expectContainsAll(widePlain, [
+    expect(wide).toHaveLength(2);
+    expectWithinWidth(wide, 120);
+    const row1Plain = stripTerminalSequences(wide[0]!);
+    const row2Plain = stripTerminalSequences(wide[1]!);
+    expectContainsAll(row1Plain, [
+      "claude-opus-4 (anthropic) (high)",
+      "…/penguin-harness-wt/tui (remote)",
+      "read-only",
+      "/plan",
+    ]);
+    expect(row1Plain.endsWith("ctx 12.4k/200k (6%)")).toBe(true);
+    expectContainsAll(row2Plain, ["Ctrl+L model", "/ commands"]);
+    expect(row2Plain).not.toContain("Ctrl+O");
+    expect(row2Plain.endsWith("F1 help")).toBe(true);
+    for (const forbidden of ["Enter send", "Shift+Enter", "tokens 25k", "$0.14", "·", "│", "┌"]) {
+      expect(row1Plain).not.toContain(forbidden);
+      expect(row2Plain).not.toContain(forbidden);
+    }
+
+    // Relevant Ctrl+O hint appears when transcript has tool output and tracks expand vs collapse.
+    footer.update(fullState, "idle", copy, { hasToolOutput: true, toolsExpanded: false });
+    const withCollapsedTools = stripTerminalSequences(footer.render(100)[1]!);
+    expectContainsAll(withCollapsedTools, ["Ctrl+L model", "/ commands", "Ctrl+O expand"]);
+    expect(withCollapsedTools.endsWith("F1 help")).toBe(true);
+
+    footer.update(fullState, "idle", copy, { hasToolOutput: true, toolsExpanded: true });
+    expect(stripTerminalSequences(footer.render(100)[1]!)).toContain("Ctrl+O collapse");
+
+    // Busy mode swaps Row 2 to Esc interrupt + Alt+Enter queue + Ctrl+O, never advertising Ctrl+L or /.
+    footer.update(fullState, "busy", copy, {
+      interruptible: true,
+      hasToolOutput: true,
+      toolsExpanded: false,
+    });
+    const busyRow2 = stripTerminalSequences(footer.render(100)[1]!);
+    expectContainsAll(busyRow2, ["Esc interrupt", "Alt+Enter queue", "Ctrl+O expand"]);
+    expect(busyRow2.endsWith("F1 help")).toBe(true);
+    expect(busyRow2).not.toContain("Ctrl+L");
+    expect(busyRow2).not.toContain("/ commands");
+
+    // Non-interruptible busy turn omits Esc interrupt while keeping Alt+Enter queue and F1 help.
+    footer.update(fullState, "busy", copy, { interruptible: false, hasToolOutput: false });
+    const nonIntRow2 = stripTerminalSequences(footer.render(100)[1]!);
+    expect(nonIntRow2).not.toContain("Esc interrupt");
+    expect(nonIntRow2).toContain("Alt+Enter queue");
+    expect(nonIntRow2.endsWith("F1 help")).toBe(true);
+
+    // Narrow widths in two-row mode drop secondary hints whole and keep every line bounded and balanced.
+    footer.update(fullState, "idle", copy, { hasToolOutput: true, toolsExpanded: false });
+    for (const w of [80, 60, 40, 24, 16, 8, 6]) {
+      const rendered = footer.render(w);
+      expect(rendered.length).toBeGreaterThanOrEqual(1);
+      expect(rendered.length).toBeLessThanOrEqual(2);
+      expectWithinWidth(rendered, w);
+      for (const line of rendered) {
+        const plain = stripTerminalSequences(line);
+        if (plain.includes("F1")) expect(plain).toContain("F1 help");
+        if (plain.includes("Ctrl+L")) expect(plain).toContain("Ctrl+L model");
+        if (plain.includes("Ctrl+O")) expect(plain).toContain("Ctrl+O expand");
+        expect(hasBalancedParens(plain)).toBe(true);
+      }
+    }
+    expect(footer.render(6)).toHaveLength(1);
+
+    // Short terminal height collapses cleanly to one compact adaptive line (without manual invalidate).
+    rows = FOOTER_TWO_ROW_MIN_ROWS - 1;
+    const compactState: FooterState = { ...fullState, model: "claude-opus-4" };
+    footer.update(compactState, "idle", copy);
+    const compactWide = footer.render(120);
+    expect(compactWide).toHaveLength(1);
+    const compactWidePlain = stripTerminalSequences(compactWide[0]!);
+    expectContainsAll(compactWidePlain, [
       "claude-opus-4 (high)",
       "…/penguin-harness-wt/tui (remote)",
       "read-only",
       "/plan",
       "ctx 12.4k/200k (6%)",
     ]);
-    expect(widePlain.endsWith("Ctrl+L model  F1 help")).toBe(true);
-    for (const forbidden of ["Enter send", "Shift+Enter", "tokens 25k", "$0.14", "·"]) {
-      expect(widePlain).not.toContain(forbidden);
-    }
+    expect(compactWidePlain.endsWith("Ctrl+L model  F1 help")).toBe(true);
 
     const standardPlain = stripTerminalSequences(footer.render(80)[0]!);
     expect(visibleWidth(standardPlain)).toBeLessThanOrEqual(80);
@@ -399,30 +475,27 @@ describe("TUI single-line adaptive footer", () => {
       "/plan",
       "ctx 12.4k/200k (6%)",
     ]);
-    // Tight 80-col fullState drops `Ctrl+L model` whole cleanly while preserving `F1 help`.
+    // Tight 80-col compact fullState drops `Ctrl+L model` whole cleanly while preserving `F1 help`.
     expect(standardPlain).not.toContain("Ctrl+L");
     expect(standardPlain.endsWith("F1 help")).toBe(true);
-
-    for (const w of [68, 60, 52, 42, 32, 24, 16, 8]) {
-      const rendered = footer.render(w);
-      expect(rendered).toHaveLength(1);
-      expect(visibleWidth(rendered[0]!)).toBeLessThanOrEqual(w);
-      const plain = stripTerminalSequences(rendered[0]!);
-      if (plain.includes("F1")) expect(plain).toContain("F1 help");
-      if (plain.includes("Ctrl+L")) expect(plain).toContain("Ctrl+L model");
-      expect(hasBalancedParens(plain)).toBe(true);
-    }
 
     const narrow32 = stripTerminalSequences(footer.render(32)[0]!);
     expectContainsAll(narrow32, ["claude-opus-4", "remote", "read-only"]);
     expect(narrow32).not.toContain("ctx ");
     expect(narrow32).not.toContain("F1");
-
     expect(stripTerminalSequences(footer.render(8)[0]!)).toBe("claude…");
+
+    // Growing back to tall height re-expands to two rows cleanly.
+    rows = FOOTER_TWO_ROW_MIN_ROWS;
+    expect(footer.render(100)).toHaveLength(2);
+    // Degenerate row values safely fall back to compact single-line mode.
+    rows = 0;
+    expect(footer.render(100)).toHaveLength(1);
   });
 
   it("drops trailing (provider) and compacts context to ctx 9% to keep F1 help at 80 cols, protecting signals without partial words or stray parens", () => {
     const copy = getScreenCopy("en");
+    const compactRows = () => FOOTER_TWO_ROW_MIN_ROWS - 1;
     const footer = new FooterBar(
       {
         agent: "default",
@@ -435,6 +508,7 @@ describe("TUI single-line adaptive footer", () => {
       },
       createScreenTheme(false),
       copy,
+      compactRows,
     );
 
     const at80 = footer.render(80)[0]!;
@@ -506,9 +580,10 @@ describe("TUI single-line adaptive footer", () => {
     }
   });
 
-  it("handles fallback metadata (agent, remote connection, non-context usage, null state) and hint modes cleanly", () => {
+  it("handles fallback metadata, high-pressure context semantics, transient flash, and priority modes cleanly", () => {
     const copy = getScreenCopy("en");
-    const footer = new FooterBar(null, createScreenTheme(false), copy);
+    let rows = FOOTER_TWO_ROW_MIN_ROWS - 1;
+    const footer = new FooterBar(null, createScreenTheme(false), copy, () => rows);
 
     expect(footer.render(40)[0]!.endsWith("F1 help")).toBe(true);
     expect(footer.render(4)).toEqual([""]);
@@ -558,21 +633,58 @@ describe("TUI single-line adaptive footer", () => {
     footer.invalidate();
     expect(footer.render(60)).toHaveLength(1);
 
-    footer.update(
-      { agent: "default", model: "gpt-5", approvalMode: "read-only" },
-      "approval",
+    // High context pressure (>= 85%) uses warning semantics when color is enabled.
+    const coloredFooter = new FooterBar(
+      { agent: "default", model: "gpt-5", usage: { contextPercent: 90 } },
+      createScreenTheme(true),
       copy,
+      () => FOOTER_TWO_ROW_MIN_ROWS + 5,
     );
-    const approvalLine = footer.render(80)[0]!;
-    expectContainsAll(approvalLine, ["gpt-5", "read-only"]);
-    expect(approvalLine).not.toContain("F1");
-    expect(approvalLine).not.toContain("Ctrl+L");
+    expect(coloredFooter.render(80)[0]).toContain("\x1b[33mctx 90%\x1b[0m");
 
+    // Transient flash replaces Row 2 in two-row mode (preserving Row 1) and replaces Row 1 in compact mode,
+    // while stripping untrusted escape codes and yielding to overlay, approval, and exit-confirm.
+    rows = FOOTER_TWO_ROW_MIN_ROWS + 4;
+    const baseState: FooterState = { agent: "default", model: "gpt-5", approvalMode: "read-only" };
     footer.update(
-      { agent: "default", model: "gpt-5", approvalMode: "read-only" },
-      "exit-confirm",
+      baseState,
+      "idle",
       copy,
+      {},
+      { text: "Copied \x1b]0;bad\x07ok", tone: "success" },
     );
+    const twoRowFlash = footer.render(80);
+    expect(twoRowFlash).toHaveLength(2);
+    expectContainsAll(twoRowFlash[0]!, ["gpt-5", "read-only"]);
+    expect(twoRowFlash[1]).toBe("Copied ok");
+
+    // Whitespace-only flash is ignored and normal hints stay rendered.
+    footer.update(baseState, "idle", copy, {}, { text: "   ", tone: "success" });
+    expect(footer.render(80)[1]!.endsWith("F1 help")).toBe(true);
+
+    // Compact height replaces the single line with flash.
+    rows = FOOTER_TWO_ROW_MIN_ROWS - 1;
+    footer.update(baseState, "idle", copy, {}, { text: "Saved default", tone: "success" });
+    expect(footer.render(80)).toEqual(["Saved default"]);
+
+    // Overlay, approval, and exit-confirm always suppress flash and stay 1 line even at tall height.
+    rows = FOOTER_TWO_ROW_MIN_ROWS + 6;
+    footer.update(baseState, "overlay", copy, {}, { text: "Saved default", tone: "success" });
+    const overlayLines = footer.render(80);
+    expect(overlayLines).toHaveLength(1);
+    expectContainsAll(overlayLines[0]!, ["gpt-5", "read-only", "F1 help"]);
+    expect(overlayLines[0]).not.toContain("Saved default");
+    expect(overlayLines[0]).not.toContain("Ctrl+L");
+
+    footer.update(baseState, "approval", copy, {}, { text: "Saved default", tone: "success" });
+    const approvalLines = footer.render(80);
+    expect(approvalLines).toHaveLength(1);
+    expectContainsAll(approvalLines[0]!, ["gpt-5", "read-only"]);
+    expect(approvalLines[0]).not.toContain("Saved default");
+    expect(approvalLines[0]).not.toContain("F1");
+    expect(approvalLines[0]).not.toContain("Ctrl+L");
+
+    footer.update(baseState, "exit-confirm", copy, {}, { text: "Saved default", tone: "success" });
     expect(footer.render(80)).toEqual(["Press Ctrl+C again to leave"]);
     expect(visibleWidth(footer.render(12)[0]!)).toBeLessThanOrEqual(12);
 
@@ -692,5 +804,56 @@ describe("TUI composer and footer NO_COLOR and bilingual support", () => {
     expect(stripTerminalSequences(screen.getRenderedLines(80).at(-1)!)).toBe(
       "再按一次 Ctrl+C 离开",
     );
+
+    // Tall terminal renders localized two-row Chinese status + contextual hints with zero ANSI under NO_COLOR.
+    const tallTerm = new FakeTerminal(112, FOOTER_TWO_ROW_MIN_ROWS + 5);
+    const tallZh = trackScreen(
+      createTuiScreen({
+        terminal: tallTerm,
+        locale: "zh",
+        env: { NO_COLOR: "1" },
+        initialState: {
+          items: [{ id: "t1", kind: "tool", name: "read_file", status: "done", output: "line" }],
+          footer: {
+            agent: "代码助手",
+            model: "deepseek-v4-pro (deepseek)",
+            thinkingLevel: "high",
+            workspace: "/Users/dev/我的项目/penguin-harness",
+            remote: true,
+            approvalMode: "read-only",
+            usage: { contextTokens: 12_400, contextWindow: 200_000 },
+          },
+        },
+      }),
+    );
+    tallZh.start();
+    const tallIdleLines = tallZh.getRenderedLines(112);
+    for (const line of tallIdleLines) {
+      expect(line).not.toMatch(ANSI_SGR_PATTERN);
+      expect(visibleWidth(line)).toBeLessThanOrEqual(112);
+    }
+    const [zhRow1, zhRow2] = tallIdleLines.slice(-2);
+    expectContainsAll(zhRow1!, [
+      "deepseek-v4-pro (deepseek) (high)",
+      "…/我的项目/penguin-harness (远程)",
+      "read-only",
+      "上下文 12.4k/200k (6%)",
+    ]);
+    expectContainsAll(zhRow2!, ["Ctrl+L 模型", "/ 命令", "Ctrl+O 展开"]);
+    expect(zhRow2!.endsWith("F1 帮助")).toBe(true);
+    expect(zhRow1).not.toContain("·");
+    expect(zhRow2).not.toContain("·");
+
+    // Narrower 100-col CJK row 1 drops `(deepseek)` whole rather than overflowing columns.
+    const zhRow100 = tallZh.getRenderedLines(100).at(-2)!;
+    expect(visibleWidth(zhRow100)).toBeLessThanOrEqual(100);
+    expect(zhRow100).toContain("deepseek-v4-pro (high)");
+    expect(zhRow100).not.toContain("(deepseek)");
+
+    tallZh.setActivity({ status: "running", interruptible: true });
+    const zhBusyRow2 = tallZh.getRenderedLines(112).at(-1)!;
+    expectContainsAll(zhBusyRow2, ["Esc 中断", "Alt+Enter 续发", "Ctrl+O 展开"]);
+    expect(zhBusyRow2.endsWith("F1 帮助")).toBe(true);
+    expect(zhBusyRow2).not.toContain("Ctrl+L");
   });
 });

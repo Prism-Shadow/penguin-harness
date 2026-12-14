@@ -2,11 +2,15 @@ import { sliceByColumn, visibleWidth, type Component } from "@earendil-works/pi-
 import type { ScreenCopy } from "./copy.js";
 import { sanitizeSingleLine } from "./sanitize.js";
 import type { ScreenTheme } from "./theme.js";
-import type { FooterState, UsageSummary } from "./types.js";
+import type { FooterFlash, FooterState, UsageSummary } from "./types.js";
 
 const FIELD_GAP = "  ";
 const FIELD_GAP_WIDTH = 2;
 const MIN_IDENTITY_WIDTH = 12;
+const HIGH_CONTEXT_WARNING_PERCENT = 85;
+/** Minimum terminal rows required to expand the status footer to two rows. */
+export const FOOTER_TWO_ROW_MIN_ROWS = 25;
+
 const TRAILING_PROVIDER_RE = /^(.*\S)\s+(\([^()]*\))$/;
 const WORD_BOUNDARY_RE = /[\s/_\-:.()（）]/;
 const TRAILING_SEP_RE = /[\s/_\-:.(（]+$/;
@@ -16,6 +20,70 @@ const [SLOT_IDENTITY, SLOT_LOCATION, SLOT_APPROVAL, SLOT_STATUS, SLOT_CONTEXT, S
 ] as const;
 
 type FooterSlot = 0 | 1 | 2 | 3 | 4 | 5;
+
+interface FooterHintStrings {
+  readonly model: string;
+  readonly commands: string;
+  readonly interrupt: string;
+  readonly queue: string;
+  readonly expandTools: string;
+  readonly collapseTools: string;
+}
+
+const EN_FOOTER_HINTS: FooterHintStrings = {
+  model: "Ctrl+L model",
+  commands: "/ commands",
+  interrupt: "Esc interrupt",
+  queue: "Alt+Enter queue",
+  expandTools: "Ctrl+O expand",
+  collapseTools: "Ctrl+O collapse",
+};
+
+const ZH_FOOTER_HINTS: FooterHintStrings = {
+  model: "Ctrl+L 模型",
+  commands: "/ 命令",
+  interrupt: "Esc 中断",
+  queue: "Alt+Enter 续发",
+  expandTools: "Ctrl+O 展开",
+  collapseTools: "Ctrl+O 折叠",
+};
+
+function getFooterHintStrings(copy: ScreenCopy): FooterHintStrings {
+  return copy.locale === "zh" ? ZH_FOOTER_HINTS : EN_FOOTER_HINTS;
+}
+
+/** Contextual screen state used to decide which secondary operation hints are relevant. */
+export interface FooterContext {
+  /** Whether an active busy run can be interrupted with Esc (defaults to true). */
+  readonly interruptible?: boolean;
+  /** Whether the transcript currently contains tool output that Ctrl+O can toggle. */
+  readonly hasToolOutput?: boolean;
+  /** Whether tool output is currently expanded (adjusts the Ctrl+O hint verb). */
+  readonly toolsExpanded?: boolean;
+}
+
+const DEFAULT_FOOTER_CONTEXT: FooterContext = {};
+
+function sameFooterContext(a: FooterContext, b: FooterContext): boolean {
+  return (
+    (a.interruptible !== false) === (b.interruptible !== false) &&
+    Boolean(a.hasToolOutput) === Boolean(b.hasToolOutput) &&
+    Boolean(a.toolsExpanded) === Boolean(b.toolsExpanded)
+  );
+}
+
+function sameFooterFlash(a: FooterFlash | null, b: FooterFlash | null): boolean {
+  if (a === b) return true;
+  if (a === null || b === null) return false;
+  return a.text === b.text && a.tone === b.tone;
+}
+
+function resolveTerminalRows(getRows: (() => number) | undefined): number {
+  if (!getRows) return FOOTER_TWO_ROW_MIN_ROWS;
+  const raw = getRows();
+  if (!Number.isFinite(raw) || raw <= 0) return 0;
+  return Math.floor(raw);
+}
 
 /** Compact human formatting for token counts (e.g. 950, 4.2k, 1.3M). */
 export function formatCompactTokens(count: number): string {
@@ -110,8 +178,12 @@ function truncateIdentity(text: string, maxWidth: number): string {
 function formatContextUsage(
   usage: UsageSummary | undefined,
   copy: ScreenCopy,
-): { readonly compact: string; readonly full: string } {
-  const single = (text: string) => ({ compact: text, full: text });
+): { readonly compact: string; readonly full: string; readonly highPressure: boolean } {
+  const single = (text: string, highPressure = false) => ({
+    compact: text,
+    full: text,
+    highPressure,
+  });
   if (!usage) return single("");
 
   const contextLabel = usage.contextLabel ? sanitizeSingleLine(usage.contextLabel) : "";
@@ -125,6 +197,7 @@ function formatContextUsage(
           usage.contextWindow > 0
         ? Math.max(0, Math.round((usage.contextTokens / usage.contextWindow) * 100))
         : undefined;
+  const highPressure = pct !== undefined && pct >= HIGH_CONTEXT_WARNING_PERCENT;
 
   if (usage.contextTokens !== undefined) {
     const used = formatCompactTokens(usage.contextTokens);
@@ -133,9 +206,13 @@ function formatContextUsage(
         ? `/${formatCompactTokens(usage.contextWindow)}`
         : "";
     const full = copy.footerContext(`${used}${windowPart}${pct !== undefined ? ` (${pct}%)` : ""}`);
-    return { compact: pct !== undefined ? copy.footerContext(`${pct}%`) : full, full };
+    return {
+      compact: pct !== undefined ? copy.footerContext(`${pct}%`) : full,
+      full,
+      highPressure,
+    };
   }
-  if (pct !== undefined) return single(copy.footerContext(`${pct}%`));
+  if (pct !== undefined) return single(copy.footerContext(`${pct}%`), highPressure);
 
   // Only fall back to total tokens or cost when no context usage metric is provided.
   const tokensLabel = usage.tokensLabel ? sanitizeSingleLine(usage.tokensLabel) : "";
@@ -151,35 +228,65 @@ function formatContextUsage(
   return single("");
 }
 
-export type FooterHintMode = "idle" | "busy" | "approval" | "exit-confirm";
+export type FooterHintMode = "idle" | "busy" | "approval" | "overlay" | "exit-confirm";
 
 /**
- * Single calm adaptive footer line below the composer.
+ * Contextual adaptive status footer below the composer.
  *
- * Fits whole fields in priority order into fixed display slots: model ID (or agent fallback),
- * remote/approval/mode signals, compact context usage, and right-anchored F1 help, then
- * upgrades location, full context, thinking level, provider suffix, and the idle Ctrl+L model
- * shortcut in place when space remains. Strictly CJK-width-safe and NO_COLOR-safe.
+ * - When terminal height allows (`>= FOOTER_TWO_ROW_MIN_ROWS`) in idle/busy mode, renders a
+ *   two-row Codex-inspired footer: a stable metadata row (identity/provider/thinking, workspace
+ *   or remote location, approval mode, active composer mode, and right-anchored context usage)
+ *   over a subdued contextual operation-hints row (or a transient ~3s status flash).
+ * - At compact heights (`< FOOTER_TWO_ROW_MIN_ROWS`) or while a focused overlay/approval is
+ *   active, collapses cleanly to one adaptive status line.
+ * - `exit-confirm`, focused overlays, and approvals always take visual priority over transient
+ *   flashes. Strictly CJK-width-safe and NO_COLOR-safe with zero heavy borders or middle dots.
  */
 export class FooterBar implements Component {
   private state: FooterState | null;
   private hintMode: FooterHintMode = "idle";
+  private context: FooterContext = DEFAULT_FOOTER_CONTEXT;
+  private flash: FooterFlash | null = null;
   private theme: ScreenTheme;
   private copy: ScreenCopy;
+  private readonly getTerminalRows: (() => number) | undefined;
   private cachedWidth = -1;
+  private cachedTwoRow: boolean | null = null;
   private cachedLines: readonly string[] | null = null;
 
-  constructor(state: FooterState | null, theme: ScreenTheme, copy: ScreenCopy) {
+  constructor(
+    state: FooterState | null,
+    theme: ScreenTheme,
+    copy: ScreenCopy,
+    getTerminalRows?: () => number,
+  ) {
     this.state = state;
     this.theme = theme;
     this.copy = copy;
+    this.getTerminalRows = getTerminalRows;
   }
 
-  update(state: FooterState | null, hintMode: FooterHintMode, copy: ScreenCopy): void {
-    if (this.state === state && this.hintMode === hintMode && this.copy === copy) return;
+  update(
+    state: FooterState | null,
+    hintMode: FooterHintMode,
+    copy: ScreenCopy,
+    context: FooterContext = DEFAULT_FOOTER_CONTEXT,
+    flash: FooterFlash | null = null,
+  ): void {
+    if (
+      this.state === state &&
+      this.hintMode === hintMode &&
+      this.copy === copy &&
+      sameFooterContext(this.context, context) &&
+      sameFooterFlash(this.flash, flash)
+    ) {
+      return;
+    }
     this.state = state;
     this.hintMode = hintMode;
     this.copy = copy;
+    this.context = context;
+    this.flash = flash;
     this.cachedLines = null;
   }
 
@@ -188,11 +295,17 @@ export class FooterBar implements Component {
   }
 
   render(width: number): readonly string[] {
-    if (this.cachedLines !== null && this.cachedWidth === width) {
+    const safeWidth = Math.max(1, width);
+    const useTwoRows = this.shouldUseTwoRows();
+    if (
+      this.cachedLines !== null &&
+      this.cachedWidth === safeWidth &&
+      this.cachedTwoRow === useTwoRows
+    ) {
       return this.cachedLines;
     }
-    this.cachedWidth = width;
-    const safeWidth = Math.max(1, width);
+    this.cachedWidth = safeWidth;
+    this.cachedTwoRow = useTwoRows;
 
     if (this.hintMode === "exit-confirm") {
       this.cachedLines = [
@@ -201,6 +314,43 @@ export class FooterBar implements Component {
       return this.cachedLines;
     }
 
+    const flashLine = this.renderFlashLine(safeWidth);
+
+    if (!useTwoRows) {
+      if (flashLine !== null) {
+        this.cachedLines = [flashLine];
+        return this.cachedLines;
+      }
+      this.cachedLines = [this.renderStatusRow(safeWidth, true)];
+      return this.cachedLines;
+    }
+
+    const statusRow = this.renderStatusRow(safeWidth, false);
+    const secondaryRow = flashLine ?? this.renderHintRow(safeWidth);
+
+    if (statusRow.length === 0) {
+      this.cachedLines = [secondaryRow ?? ""];
+      return this.cachedLines;
+    }
+    this.cachedLines = secondaryRow !== null ? [statusRow, secondaryRow] : [statusRow];
+    return this.cachedLines;
+  }
+
+  private shouldUseTwoRows(): boolean {
+    if (this.hintMode !== "idle" && this.hintMode !== "busy") return false;
+    return resolveTerminalRows(this.getTerminalRows) >= FOOTER_TWO_ROW_MIN_ROWS;
+  }
+
+  private renderFlashLine(safeWidth: number): string | null {
+    if (this.flash === null) return null;
+    if (this.hintMode !== "idle" && this.hintMode !== "busy") return null;
+    const clean = sanitizeSingleLine(this.flash.text).trim();
+    if (clean.length === 0) return null;
+    const clipped = truncatePlain(clean, safeWidth);
+    return this.theme.tone(this.flash.tone ?? "success", clipped);
+  }
+
+  private renderStatusRow(safeWidth: number, includeInlineHelp: boolean): string {
     const state = this.state;
     const rawModel = state?.model ? sanitizeSingleLine(state.model) : "";
     const rawAgent = state?.agent ? sanitizeSingleLine(state.agent) : "";
@@ -225,12 +375,15 @@ export class FooterBar implements Component {
     const rawApprovalMode = state?.approvalMode ? sanitizeSingleLine(state.approvalMode) : "";
     const rawStatusText = state?.statusText ? sanitizeSingleLine(state.statusText) : "";
     const context = formatContextUsage(state?.usage, this.copy);
-    const helpHintText =
-      this.hintMode === "idle"
+    const styleContext = (text: string): string =>
+      context.highPressure ? this.theme.warning(text) : this.theme.dim(text);
+    const helpHintText = includeInlineHelp
+      ? this.hintMode === "idle"
         ? this.copy.footerHintsIdle
-        : this.hintMode === "busy"
+        : this.hintMode === "busy" || this.hintMode === "overlay"
           ? this.copy.footerHintsBusy
-          : "";
+          : ""
+      : "";
 
     const slots: Array<{ readonly text: string; readonly width: number } | null> = [
       null,
@@ -281,14 +434,16 @@ export class FooterBar implements Component {
     tryPlace(SLOT_APPROVAL, rawApprovalMode, this.theme.dim(rawApprovalMode));
     tryPlace(SLOT_STATUS, rawStatusText, this.theme.accent(rawStatusText));
 
-    // Priority 3: compact context usage (e.g. `ctx 9%`) and right-anchored `F1 help`.
-    tryPlace(SLOT_CONTEXT, context.compact, this.theme.dim(context.compact));
-    tryPlace(SLOT_HELP, helpHintText, this.theme.dim(helpHintText));
+    // Priority 3: compact context usage (e.g. `ctx 9%`) and (in 1-row mode) right-anchored `F1 help`.
+    tryPlace(SLOT_CONTEXT, context.compact, styleContext(context.compact));
+    if (includeInlineHelp) {
+      tryPlace(SLOT_HELP, helpHintText, this.theme.dim(helpHintText));
+    }
 
     // Priority 4: in-place detail upgrades when room remains.
     tryPlace(SLOT_LOCATION, locationText, this.theme.dim(locationText));
     if (context.full !== context.compact) {
-      tryPlace(SLOT_CONTEXT, context.full, this.theme.dim(context.full));
+      tryPlace(SLOT_CONTEXT, context.full, styleContext(context.full));
     }
 
     let showingThinking = false;
@@ -308,28 +463,65 @@ export class FooterBar implements Component {
     if (modelParts && modelParts.provider) {
       placeIdentityVariant(true, showingThinking);
     }
-    if (this.hintMode === "idle" && slots[SLOT_HELP] !== null) {
+    if (includeInlineHelp && this.hintMode === "idle" && slots[SLOT_HELP] !== null) {
       const upgradedHint = this.copy.footerHintsIdleWithModel;
       tryPlace(SLOT_HELP, upgradedHint, this.theme.dim(upgradedHint));
     }
 
+    // In 1-row mode, `F1 help` anchors right; in 2-row mode, context usage anchors right on Row 1.
+    const rightSlot = includeInlineHelp ? SLOT_HELP : SLOT_CONTEXT;
     const leftText = slots
-      .slice(0, SLOT_HELP)
+      .slice(0, rightSlot)
       .filter((field) => field !== null)
       .map((field) => field.text)
       .join(FIELD_GAP);
-    const rightField = slots[SLOT_HELP];
+    const rightField = slots[rightSlot];
 
-    let line: string;
     if (!rightField) {
-      line = leftText;
-    } else if (leftText.length === 0) {
-      line = `${" ".repeat(Math.max(0, safeWidth - rightField.width))}${rightField.text}`;
-    } else {
-      line = `${leftText}${" ".repeat(FIELD_GAP_WIDTH + Math.max(0, safeWidth - usedWidth))}${rightField.text}`;
+      return leftText;
+    }
+    if (leftText.length === 0) {
+      return `${" ".repeat(Math.max(0, safeWidth - rightField.width))}${rightField.text}`;
+    }
+    return `${leftText}${" ".repeat(FIELD_GAP_WIDTH + Math.max(0, safeWidth - usedWidth))}${rightField.text}`;
+  }
+
+  private renderHintRow(safeWidth: number): string | null {
+    const hints = getFooterHintStrings(this.copy);
+    const rightPlain =
+      this.hintMode === "idle" ? this.copy.footerHintsIdle : this.copy.footerHintsBusy;
+    const rightWidth = visibleWidth(rightPlain);
+    if (rightWidth === 0 || rightWidth > safeWidth) return null;
+
+    const candidates: string[] = [];
+    if (this.hintMode === "idle") {
+      candidates.push(hints.model, hints.commands);
+    } else if (this.hintMode === "busy") {
+      if (this.context.interruptible !== false) {
+        candidates.push(hints.interrupt);
+      }
+      candidates.push(hints.queue);
+    }
+    if (this.context.hasToolOutput) {
+      candidates.push(this.context.toolsExpanded ? hints.collapseTools : hints.expandTools);
     }
 
-    this.cachedLines = [line];
-    return this.cachedLines;
+    const chosen: string[] = [];
+    let usedWidth = rightWidth;
+    for (const item of candidates) {
+      const itemWidth = visibleWidth(item);
+      const cost = FIELD_GAP_WIDTH + itemWidth;
+      if (usedWidth + cost <= safeWidth) {
+        chosen.push(this.theme.dim(item));
+        usedWidth += cost;
+      }
+    }
+
+    const rightStyled = this.theme.dim(rightPlain);
+    if (chosen.length === 0) {
+      return `${" ".repeat(Math.max(0, safeWidth - rightWidth))}${rightStyled}`;
+    }
+    const leftStyled = chosen.join(FIELD_GAP);
+    return `${leftStyled}${" ".repeat(FIELD_GAP_WIDTH + Math.max(0, safeWidth - usedWidth))}${rightStyled}`;
   }
 }

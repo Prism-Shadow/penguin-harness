@@ -119,6 +119,18 @@ export interface FooterState {
   readonly statusText?: string;
 }
 
+/** Transient status message rendered in the footer for a short duration. */
+export interface FooterFlash {
+  readonly text: string;
+  readonly tone?: NoticeTone;
+}
+
+/** Options when displaying a transient footer flash notice. */
+export interface FooterFlashOptions {
+  readonly tone?: NoticeTone;
+  readonly durationMs?: number;
+}
+
 /** Autocomplete candidate item for slash command arguments. */
 export interface CompletionOption {
   readonly value: string;
@@ -295,6 +307,8 @@ export interface TuiScreenOptions {
   readonly showHardwareCursor?: boolean;
   /** Time window (ms) for confirming exit on a second Ctrl+C while idle (defaults to 2000). */
   readonly exitConfirmMs?: number;
+  /** Default duration (ms) for transient footer flash notices (defaults to 3000). */
+  readonly footerFlashMs?: number;
   /** Head lines shown in collapsed tool output (defaults to 4). */
   readonly toolCollapseHead?: number;
   /** Tail lines shown in collapsed tool output (defaults to 4). */
@@ -341,6 +355,8 @@ export interface PenguinTuiScreen {
   setQueued(queued: readonly QueuedMessage[]): void;
   setActivity(activity: ScreenActivity): void;
   setFooter(footer: FooterState): void;
+  flashFooter?(text: string, options?: FooterFlashOptions): void;
+  clearFooterFlash?(): void;
   setCommands(commands: readonly ScreenSlashCommand[]): void;
   setModels(models: readonly ModelChoice[]): void;
   setLocale(locale: ScreenLocale): void;

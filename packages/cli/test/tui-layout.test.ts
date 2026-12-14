@@ -513,12 +513,14 @@ describe("TUI main-screen bottom-docked layout", () => {
     screen.start();
     expect(screen.getRenderedLines(80)).toHaveLength(24);
 
-    // Resizing taller expands flexible spacer so footer stays anchored at the new bottom row.
+    // Resizing taller expands flexible spacer and switches footer to two-line status above shortcuts.
     term.resize(80, 34);
     const taller = screen.getRenderedLines(80).map((line) => stripTerminalSequences(line));
     expect(taller).toHaveLength(34);
     expect(taller[0]).toContain("Penguin 0.2.22");
-    expect(taller[33]).toContain("claude-opus-4");
+    expect(taller[32]).toContain("claude-opus-4");
+    expect(taller[33]).toContain("Ctrl+L model");
+    expect(taller[33]).toContain("F1 help");
 
     // Resizing shorter below natural height removes all flexible spacers without clipping scrollback.
     term.resize(80, 7);

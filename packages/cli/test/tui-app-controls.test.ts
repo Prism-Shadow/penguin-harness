@@ -271,6 +271,11 @@ describe("runTui: mid-run Enter steer, Alt+Enter follow-up queue, and Alt+Up rec
     await vi.waitFor(() => expect(server.sessions.size).toBe(1));
     const [session] = [...server.sessions.values()];
     await vi.waitFor(() => expect(tui.term.plainOutput()).toContain("working"));
+    await vi.waitFor(() => {
+      const busyOut = tui.term.plainOutput();
+      expect(busyOut).toContain("Esc interrupt");
+      expect(busyOut).toContain("Alt+Enter queue");
+    });
 
     // Enter while running -> steerIfBusy: true
     tui.term.pasteAndSubmit("steer note");
@@ -364,8 +369,14 @@ describe("runTui: /model, Ctrl+L, /switch-model, and /thinking controls", () => 
 
     const tui = launchTui();
     await vi.waitFor(() => expect(tui.term.started).toBe(true));
+    await vi.waitFor(() => {
+      const idleOut = tui.term.plainOutput();
+      expect(idleOut).toContain("Ctrl+L model");
+      expect(idleOut).toContain("/ commands");
+      expect(idleOut).toContain("F1 help");
+    });
 
-    // Before first message: /switch-model holds the model without creating a Session.
+    // Before first message: /switch-model holds the model via transient footer flash without creating a Session.
     tui.term.pasteAndSubmit("/switch-model openrouter claude-opus-5");
     await vi.waitFor(() =>
       expect(tui.term.plainOutput()).toContain(t.switchModelHeld("claude-opus-5 (openrouter)")),

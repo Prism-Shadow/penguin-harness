@@ -446,6 +446,7 @@ describe("Pi session actions: /fork, /clone, /tree, /name, /copy, /export", () =
     const dir = await mkdtemp(path.join(os.tmpdir(), "penguin-pi-cmd-"));
     tempDirs.push(dir);
     const copiedTexts: string[] = [];
+    let clipboardUnavailable = false;
 
     server.onTask = () => [
       taskBegin(),
@@ -462,6 +463,18 @@ describe("Pi session actions: /fork, /clone, /tree, /name, /copy, /export", () =
           clipboard: {
             platform: "darwin",
             spawn: (_cmd, _args, options) => {
+              if (clipboardUnavailable) {
+                const err = Object.assign(new Error("pbcopy missing"), { code: "ENOENT" });
+                return {
+                  pid: 0,
+                  output: [null, "", ""],
+                  stdout: "",
+                  stderr: "",
+                  status: null,
+                  signal: null,
+                  error: err,
+                };
+              }
               copiedTexts.push(String(options.input ?? ""));
               return {
                 pid: 1,
@@ -502,7 +515,7 @@ describe("Pi session actions: /fork, /clone, /tree, /name, /copy, /export", () =
     );
     expect(session!.patches).toEqual([{ title: "Release prep" }, { title: "Final review" }]);
 
-    // 3. /copy and Ctrl+X copy the latest assistant reply.
+    // 3. /copy and Ctrl+X flash copy confirmation transiently in footer, while missing clipboard warns persistently.
     const markCopy = tui.term.mark();
     tui.term.pasteAndSubmit("/copy");
     await vi.waitFor(() => {
@@ -512,6 +525,13 @@ describe("Pi session actions: /fork, /clone, /tree, /name, /copy, /export", () =
 
     tui.term.send("\x18"); // Ctrl+X on empty draft
     await vi.waitFor(() => expect(copiedTexts).toHaveLength(2));
+
+    clipboardUnavailable = true;
+    const markWarn = tui.term.mark();
+    tui.term.send("\x18"); // Ctrl+X with missing clipboard -> persistent warning notice
+    await vi.waitFor(() =>
+      expect(tui.term.normalizedSince(markWarn)).toContain("No local clipboard command found"),
+    );
 
     // 4. /export writes a Markdown transcript inside the temp directory.
     const markExport = tui.term.mark();

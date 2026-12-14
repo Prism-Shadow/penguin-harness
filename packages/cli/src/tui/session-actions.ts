@@ -41,6 +41,7 @@ export interface SessionActionOptions {
   readonly locale: ScreenLocale;
   readonly isCurrent: () => boolean;
   readonly notice: (text: string, tone?: NoticeTone) => void;
+  readonly flash?: (text: string, tone?: NoticeTone) => void;
   readonly resume: (id: string) => Promise<void>;
 }
 
@@ -333,7 +334,11 @@ function runCopy(
   const result = copyTextToClipboard(text, runtime?.clipboard);
   if (!opts.isCurrent()) return;
   if (result.ok) {
-    opts.notice(copy.copied(text.length), "success");
+    if (opts.flash) {
+      opts.flash(copy.copied(text.length), "success");
+    } else {
+      opts.notice(copy.copied(text.length), "success");
+    }
     return;
   }
   if (result.reason === "unavailable") {

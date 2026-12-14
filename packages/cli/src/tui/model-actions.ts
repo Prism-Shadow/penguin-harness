@@ -71,6 +71,7 @@ export interface ModelActionsDeps {
   readonly nextOverlayToken: () => number;
   readonly isOverlayCurrent: (gen: number, token: number) => boolean;
   readonly addNotice: (text: string, tone?: NoticeTone) => void;
+  readonly flashNotice?: (text: string, tone?: NoticeTone) => void;
   readonly addErrorNotice: (err: unknown) => void;
   readonly modelSetupRunner?: ModelSetupRunner;
   readonly scopedModels?: ScopedModelsStore;
@@ -110,6 +111,13 @@ export function nextThinkingLevel(current: string | undefined): DefaultChatThink
 export function createModelActionsController(deps: ModelActionsDeps): ModelActionsController {
   let thinkingTail: Promise<void> = Promise.resolve();
   const scopedModels: ScopedModelsStore = deps.scopedModels ?? createScopedModelsStore();
+  const flashNotice = (text: string, tone: NoticeTone = "success"): void => {
+    if (deps.flashNotice) {
+      deps.flashNotice(text, tone);
+    } else {
+      deps.addNotice(text, tone);
+    }
+  };
 
   const enqueueThinking = (task: () => Promise<void>): Promise<void> => {
     const next = thinkingTail.then(task, task);
@@ -160,7 +168,7 @@ export function createModelActionsController(deps: ModelActionsDeps): ModelActio
         session.client,
         deps.t,
       );
-      deps.addNotice(deps.t.switchModelHeld(label), "info");
+      flashNotice(deps.t.switchModelHeld(label), "success");
       if (readinessNotice !== null) {
         deps.addNotice(readinessNotice, "warning");
       }
@@ -174,7 +182,7 @@ export function createModelActionsController(deps: ModelActionsDeps): ModelActio
       session.session.modelId === target.modelId
     ) {
       if (opts.fromSetup) {
-        deps.addNotice(deps.copy.notices.modelReady(label), "success");
+        flashNotice(deps.copy.notices.modelReady(label), "success");
         deps.chrome.sync();
       } else {
         deps.addNotice(deps.copy.notices.modelAlreadyCurrent(label), "muted");
@@ -229,7 +237,12 @@ export function createModelActionsController(deps: ModelActionsDeps): ModelActio
           return (item: TranscriptItem): void => {
             if (item.kind === "notice") {
               if (isCurrent()) {
-                deps.addNotice(item.text, item.tone ?? "info");
+                const tone = item.tone ?? "info";
+                if (mode === "default" && tone === "success") {
+                  flashNotice(item.text, "success");
+                } else {
+                  deps.addNotice(item.text, tone);
+                }
               }
               return;
             }
@@ -354,10 +367,11 @@ export function createModelActionsController(deps: ModelActionsDeps): ModelActio
     const projectId = deps.getSession().projectId;
     if (action === "reset") {
       const cleared = scopedModels.reset(projectId);
-      deps.addNotice(
-        cleared ? deps.copy.notices.scopedModelsReset : deps.copy.notices.scopedModelsAlreadyAll,
-        cleared ? "info" : "muted",
-      );
+      if (cleared) {
+        flashNotice(deps.copy.notices.scopedModelsReset, "success");
+      } else {
+        deps.addNotice(deps.copy.notices.scopedModelsAlreadyAll, "muted");
+      }
       return;
     }
 
@@ -398,10 +412,11 @@ export function createModelActionsController(deps: ModelActionsDeps): ModelActio
       }
       if (picked.value.kind === "reset") {
         const cleared = scopedModels.reset(projectId);
-        deps.addNotice(
-          cleared ? deps.copy.notices.scopedModelsReset : deps.copy.notices.scopedModelsAlreadyAll,
-          cleared ? "info" : "muted",
-        );
+        if (cleared) {
+          flashNotice(deps.copy.notices.scopedModelsReset, "success");
+        } else {
+          deps.addNotice(deps.copy.notices.scopedModelsAlreadyAll, "muted");
+        }
         return;
       }
       const toggleResult = scopedModels.toggle(projectId, picked.value.target, ready);
@@ -416,11 +431,11 @@ export function createModelActionsController(deps: ModelActionsDeps): ModelActio
 
     if (!deps.isOverlayCurrent(gen, token) || !changed) return;
     const effective = scopedModels.effectiveModels(projectId, ready);
-    deps.addNotice(
+    flashNotice(
       effective.scoped
         ? deps.copy.notices.scopedModelsUpdated(effective.models.length, ready.length)
         : deps.copy.notices.scopedModelsReset,
-      "info",
+      "success",
     );
   };
 
@@ -515,7 +530,7 @@ export function createModelActionsController(deps: ModelActionsDeps): ModelActio
         deps.addNotice(deps.t.thinkingCurrent(outcome.label), "info");
         break;
       case "held":
-        deps.addNotice(deps.t.thinkingHeld(outcome.level), "info");
+        flashNotice(deps.t.thinkingHeld(outcome.level), "success");
         break;
       case "pinned":
         deps.addNotice(deps.t.thinkingSet(outcome.level), "info");

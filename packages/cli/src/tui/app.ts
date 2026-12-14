@@ -77,6 +77,7 @@ export interface TuiRuntimeOptions {
   readonly env?: NodeJS.ProcessEnv;
   readonly spinnerIntervalMs?: number;
   readonly exitConfirmMs?: number;
+  readonly footerFlashMs?: number;
   readonly processHooks?: boolean;
   readonly externalEditor?: (draft: string) => ExternalEditorResult;
   readonly modelSetup?: ModelSetupRunner;
@@ -167,6 +168,15 @@ export async function runTui(
     chrome.sync();
   };
 
+  const flashFooter = (text: string, tone: NoticeTone = "success"): void => {
+    if (leaving) return;
+    if (screen?.flashFooter) {
+      screen.flashFooter(text, { tone });
+      return;
+    }
+    addNotice(text, tone);
+  };
+
   const addErrorNotice = (err: unknown): void => {
     const info = formatSafeCommandError(err);
     addNotice(t.error(info.message), "error");
@@ -242,6 +252,7 @@ export async function runTui(
         sessionGeneration += 1;
         overlayRequestId += 1;
         localNotices = [];
+        screen?.clearFooterFlash?.();
         approvalFlow.clear();
         launch.resetState();
         bindTranscript(new Transcript());
@@ -305,6 +316,7 @@ export async function runTui(
 
     currentBootstrap = nextBootstrap;
     localNotices = [];
+    screen?.clearFooterFlash?.();
     bindTranscript(nextTranscript);
     session = createSessionController(nextBootstrap);
     pluginModes = [];
@@ -453,6 +465,7 @@ export async function runTui(
     nextOverlayToken: () => ++overlayRequestId,
     isOverlayCurrent,
     addNotice,
+    flashNotice: flashFooter,
     addErrorNotice,
     modelSetupRunner: effectiveModelSetupRunner,
   });
@@ -501,6 +514,7 @@ export async function runTui(
     sessionGeneration += 1;
     overlayRequestId += 1;
     chrome.cancelPending();
+    screen?.clearFooterFlash?.();
     approvalFlow.clear();
     resolveClosing();
   };
@@ -595,6 +609,11 @@ export async function runTui(
           addNotice(redactSecretsInText(text), tone);
         }
       },
+      flash: (text: string, tone?: NoticeTone): void => {
+        if (isCurrent()) {
+          flashFooter(redactSecretsInText(text), tone ?? "success");
+        }
+      },
       resume: async (id: string): Promise<void> => {
         await launch.enqueue(async () => {
           if (!isCurrent()) return;
@@ -663,7 +682,7 @@ export async function runTui(
         if (!screen) return;
         const expanded = !screen.getToolsExpanded();
         screen.setToolsExpanded(expanded);
-        addNotice(expanded ? t.verboseOn() : t.verboseOff(), "muted");
+        flashFooter(expanded ? t.verboseOn() : t.verboseOff(), "info");
         return;
       }
       case "thinking":
@@ -969,6 +988,7 @@ export async function runTui(
       ? { spinnerIntervalMs: runtime.spinnerIntervalMs }
       : {}),
     ...(runtime.exitConfirmMs !== undefined ? { exitConfirmMs: runtime.exitConfirmMs } : {}),
+    ...(runtime.footerFlashMs !== undefined ? { footerFlashMs: runtime.footerFlashMs } : {}),
     ...(runtime.processHooks !== undefined ? { processHooks: runtime.processHooks } : {}),
     initialState: chrome.buildInitialState({ toolsExpanded: options.verbose }),
   });
@@ -1002,6 +1022,7 @@ export async function runTui(
     leaving = true;
     sessionGeneration += 1;
     chrome.cancelPending();
+    screen?.clearFooterFlash?.();
     approvalFlow.clear();
     unsubscribeIntent?.();
     unbindTranscript();
