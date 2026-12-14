@@ -39,29 +39,26 @@ function startHarness() {
   });
   active.push(screen);
   screen.start();
-  const send = (d: string) => onInput?.(d);
   const recall = (key: string) => {
-    send(key);
+    onInput?.(key);
     return screen.getDraft();
   };
   const submit = (text: string, key = "\r") => {
-    if (text.startsWith("\x1b[200~")) send(text);
-    else for (const ch of text) send(ch);
-    send(key);
+    if (text.startsWith("\x1b[200~")) onInput?.(text);
+    else for (const ch of text) onInput?.(ch);
+    onInput?.(key);
   };
   return { terminal, screen, recall, submit, submitted };
 }
 
-afterEach(async () => {
-  while (active.length > 0) await active.pop()!.dispose();
-});
+afterEach(() => Promise.all(active.splice(0).map((s) => s.dispose())));
 
 describe("/login history exclusion", () => {
   it("excludes submitted, multiline, and pasted /login arguments from Up Arrow and Alt+Up", () => {
     const { screen, recall, submit, submitted } = startHarness();
     for (const s of [
-      ...["hello", "/login sk-live-secret", "/login:sk-colon", "/login=sk-equals"],
-      ...["/login\nsk-newline", "\x1b[200~/login\nsk-pasted-secret\x1b[201~"],
+      ...["hello", "/login sk-live-1", "/login:sk-col", "/login=sk-eq", "/login\nsk-nl"],
+      "\x1b[200~/login\nsk-pasted\x1b[201~",
     ])
       submit(s);
     submit("/login openai sk-provider", "\x1b\r");
@@ -75,9 +72,9 @@ describe("/login history exclusion", () => {
   it("excludes /login arguments passed via host addHistory and keeps empty history empty", () => {
     const { screen, recall } = startHarness();
     for (const entry of [
-      ...["   ", "/login openai", "/login sk-host", "/login openai sk-two", "/login:sk-colon"],
-      ...["/login=sk-eq", "/login\nsk-nl", "/login\tsk-tab", "/LOGIN sk-upper"],
-      "\x1b[200~/login sk-paste\x1b[201~",
+      ...["   ", "/login openai", "/login sk-1", "/login openai sk-2", "/login:sk-c"],
+      ...["/login=sk-e", "/login\nsk-n", "/login\tsk-t", "/LOGIN sk-u"],
+      "\x1b[200~/login sk-p\x1b[201~",
     ])
       screen.addHistory(entry);
     expect([recall("\x1b[A"), recall("\x1b[1;3A")]).toEqual(["", ""]);
@@ -85,15 +82,12 @@ describe("/login history exclusion", () => {
 
   it("keeps bare /login and other commands recallable via Up Arrow, Alt+Up, and recallPreviousPrompt", () => {
     const { terminal, screen, recall } = startHarness();
+    const expected = ["/login", "/login-help", "/logout openai"];
     for (const e of ["/logout openai", "/login-help", "  /login  ", "/login sk-skip"])
       screen.addHistory(e);
     for (const key of ["\x1b[A", "\x1b[1;3A"]) {
       screen.setDraft("");
-      expect([recall(key), recall(key), recall(key)]).toEqual([
-        "/login",
-        "/login-help",
-        "/logout openai",
-      ]);
+      expect([recall(key), recall(key), recall(key)]).toEqual(expected);
     }
     const editor = new PenguinEditor(new TuiMainScreen(terminal), createScreenTheme(false), {});
     editor.addToHistory("/login");
