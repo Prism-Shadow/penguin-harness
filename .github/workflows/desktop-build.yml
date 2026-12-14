@@ -204,15 +204,21 @@ jobs:
       # Windows carries MinGit under resources/git so the packaged agent shell has the
       # same deterministic POSIX bash as the npm package (release.yml bundles the
       # identical MinGit into the CLI win-x64 zip; the shell advertises it as
-      # PENGUIN_BUNDLED_SHELL).
+      # PENGUIN_BUNDLED_SHELL). The runner image's Git Bash has no unzip, so download
+      # and extract in PowerShell — the same Invoke-WebRequest + Expand-Archive pair
+      # the Windows-side scripts already use (install.ps1, scripts/test-installer.ps1).
       - name: Bundle MinGit (Windows)
         if: runner.os == 'Windows'
-        shell: bash
+        shell: pwsh
         run: |
-          mingit="MinGit-$MINGIT_VERSION-64-bit.zip"
-          curl -fsSL -o "$mingit" \
-            "https://github.com/git-for-windows/git/releases/download/$MINGIT_TAG/$mingit"
-          unzip -q "$mingit" -d packages/desktop/build/minigit
+          $ProgressPreference = "SilentlyContinue"
+          $mingit = "MinGit-$env:MINGIT_VERSION-64-bit.zip"
+          Invoke-WebRequest `
+            -Uri "https://github.com/git-for-windows/git/releases/download/$env:MINGIT_TAG/$mingit" `
+            -OutFile $mingit `
+            -MaximumRedirection 5 `
+            -TimeoutSec 120
+          Expand-Archive -Path $mingit -DestinationPath "packages/desktop/build/minigit" -Force
 
       - name: Prepare macOS signing credentials
         if: runner.os == 'macOS'
