@@ -438,11 +438,11 @@ export function CalendarPage() {
 
   const todayKey = dayKey(now);
 
-  /** The words an event's hint and accessible name carry: time, title, employee, outcome, state. */
+  /** The words an event's hint and accessible name carry: title, time, employee, outcome, state. */
   const eventSummary = (i: EventInstance) => {
     const outcome = i.outcome;
     return [
-      `${timeLabel(i.atMs)} · ${i.event.title ?? i.event.name}`,
+      `${i.event.title ?? i.event.name} ${timeLabel(i.atMs)}`,
       names.get(i.event.agentId) ?? i.event.agentId,
       outcome !== null
         ? (S.company.calendarOutcomes[outcome] ?? outcome)

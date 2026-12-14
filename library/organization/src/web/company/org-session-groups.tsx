@@ -200,13 +200,20 @@ function DeskRow({
   /** The enabled messaging binding of this desk's Session, as the organization's sessions route marks it. */
   const messagingChannel = row.messagingChannel;
   const activity = orgRowActivity(row.status);
-  const deskName = S.company.sessionList.deskOf(row.name);
+  const shown = deskRowLabel(row);
+  const deskName = S.company.sessionList.deskOf(
+    shown.note !== "" ? `${shown.primary} ${shown.note}` : shown.primary,
+  );
   const missing = row.agentMissing === true;
-  const label = missing
+  const baseLabel = missing
     ? `${deskName} · ${S.company.sessionList.agentMissing}`
     : activity === "running"
       ? `${deskName} · ${S.company.sessionList.running}`
       : deskName;
+  const label =
+    messagingChannel !== undefined
+      ? `${baseLabel} · ${S.messaging.enabledIndicator[messagingChannel]}`
+      : baseLabel;
 
   const run = (action: DeskAction) => {
     if (sessionId === null) return;
@@ -219,7 +226,6 @@ function DeskRow({
     void writeClipboard(sessionId).then((ok) => ok && toast.success(S.common.copied));
   };
 
-  const shown = deskRowLabel(row);
   const hint = row.jobTitle !== "" ? `${row.name} · ${row.jobTitle}` : row.name;
   const button = (
     <SidebarMenuButton

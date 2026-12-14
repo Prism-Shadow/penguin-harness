@@ -181,9 +181,17 @@ async function pickLocation(label: string) {
   await pressOption(option);
 }
 
+/** The trigger names the visible selection and the field, even when the picker is open. */
+function pluginsTrigger() {
+  const trigger = document.querySelector<HTMLButtonElement>('button[id$="-plugins"]');
+  if (!trigger) throw new Error("Missing plugins picker");
+  expect(trigger.getAttribute("aria-label")).toBe(`${trigger.textContent?.trim()} ${en.agent.createPlugins}`);
+  return trigger;
+}
+
 /** Opens the plugins picker and toggles the row of `plugin`. */
 async function pickPlugin(plugin: string) {
-  await click(buttonIn(topDialog(), en.agent.createPlugins));
+  await click(pluginsTrigger());
   const row = [...document.querySelectorAll('[role="checkbox"]')].find((b) =>
     b.closest('[role="listitem"]')?.textContent?.includes(plugin),
   );
@@ -193,7 +201,7 @@ async function pickPlugin(plugin: string) {
 }
 
 /** Closes the open plugins picker (a popover over the dialog) from its trigger. */
-const closePicker = () => click(button(en.agent.createPlugins));
+const closePicker = () => click(pluginsTrigger());
 
 const name = () => fieldIn(topDialog(), en.common.name);
 const id = () => fieldIn(topDialog(), en.agent.id);
@@ -273,7 +281,7 @@ describe("creating an Agent", () => {
   it("asks before creating an Agent whose picked plugin runs a stdio server, and creates on confirm", async () => {
     const { server, router } = await openCreate([MAIL]);
     await type(id(), "writer");
-    await click(buttonIn(topDialog(), en.agent.createPlugins));
+    await click(pluginsTrigger());
     const row = [...document.querySelectorAll('[role="checkbox"]')].find((b) =>
       b.closest('[role="listitem"]')?.textContent?.includes("mail"),
     );
@@ -364,7 +372,7 @@ describe("creating an Agent", () => {
 
   it("leaves out a default the user unticks, and ticking it back leaves nothing unsaved", async () => {
     const { server } = await openCreate(WITH_DEFAULTS);
-    await click(buttonIn(topDialog(), en.agent.createPlugins));
+    await click(pluginsTrigger());
     // The picker stays open while rows are toggled, as a checklist being filled in.
     const planRow = () =>
       [...document.querySelectorAll('[role="checkbox"]')].find((b) =>

@@ -110,6 +110,7 @@ export function ModelCatalogSelect({
     >
       <ModelSelectorTrigger
         variant={form ? "outline" : "ghost"}
+        size={form ? "default" : "sm"}
         disabled={disabled || !canOpen}
         aria-label={`${label}, ${title}`}
         className={form ? "w-full max-w-none justify-start" : undefined}

@@ -344,7 +344,7 @@ export function PickerField({
           <Button
             id={id}
             variant="outline"
-            aria-label={ariaLabel}
+            aria-label={typeof label === "string" && label.trim() !== "" && label.trim() !== ariaLabel.trim() ? `${label.trim()} ${ariaLabel.trim()}`.trim() : ariaLabel}
             className="w-full justify-between font-normal"
           />
         }

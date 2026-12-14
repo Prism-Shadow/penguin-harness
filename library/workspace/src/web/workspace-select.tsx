@@ -158,9 +158,9 @@ export function WorkspaceSelect({
         {withPath(
           <Button
             variant="outline"
-            size="sm"
+            size="default"
             disabled={disabled}
-            aria-label={fieldName}
+            aria-label={label && label !== fieldName ? `${label}, ${fieldName}` : fieldName}
             aria-haspopup="dialog"
             aria-expanded={open}
             onClick={() => setOpen(!open)}
@@ -186,7 +186,7 @@ export function WorkspaceSelect({
           variant="outline"
           size="xs"
           disabled={disabled}
-          aria-label={fieldName}
+          aria-label={label && label !== fieldName ? `${label}, ${fieldName}` : fieldName}
           aria-haspopup="dialog"
           aria-expanded={open}
           onClick={() => setOpen(!open)}

@@ -484,7 +484,7 @@ function CreateAgentForm({
               {/* Seed plugins: a picker field over the shared multi-select list, so a dialog field
                   and the composer's dropdown offer one list with one set of row semantics. */}
               <Field data-invalid={libraryError ? true : undefined}>
-                <FieldLabel htmlFor={`${fieldId}-plugins`}>{S.agent.createPlugins}</FieldLabel>
+                <FieldLabel htmlFor={`${fieldId}-plugins`} optional>{S.agent.createPlugins}</FieldLabel>
                 <PickerField
                   id={`${fieldId}-plugins`}
                   open={pluginsOpen}

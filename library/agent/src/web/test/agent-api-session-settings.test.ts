@@ -111,7 +111,7 @@ describe("API Session settings", () => {
     await click(modelItem("API test model"));
     await click(thinking());
     await pickTier("high");
-    await click(button(en.chat.workspace));
+    await click(button(`${en.chat.workspaceAuto}, ${en.chat.workspace}`));
     await waitFor(() => !button(en.chat.finder.choose).disabled);
     await click(button(en.chat.finder.choose));
     expect(server.writes("/api").map((r) => r.body)).toEqual([
@@ -124,7 +124,7 @@ describe("API Session settings", () => {
     await waitFor(() => document.querySelector(MODEL_TRIGGER) !== null);
     expect(modelPicker().textContent).toContain("API test model");
     expect(thinking().textContent).toContain("high");
-    expect(button(en.chat.workspace).textContent).toContain("work");
+    expect(button(`work, ${en.chat.workspace}`).textContent).toContain("work");
     expect(hasUnsaved()).toBe(false);
     await click(button(en.company.modelClear));
     await click(
@@ -133,7 +133,7 @@ describe("API Session settings", () => {
       )!,
     );
     expect(thinking().textContent).toContain("medium");
-    await click(button(en.chat.workspace));
+    await click(button(`work, ${en.chat.workspace}`));
     await click(button(en.chat.workspaceClear));
     expect(
       server
@@ -252,7 +252,7 @@ describe("API Session settings", () => {
     const { server } = await open(false);
     expect(modelPicker().disabled).toBe(true);
     expect(thinking().disabled).toBe(true);
-    expect(button(en.chat.workspace).disabled).toBe(true);
+    expect(button(`${en.chat.workspaceAuto}, ${en.chat.workspace}`).disabled).toBe(true);
     expect(field(en.agent.apiConcurrency).disabled).toBe(true);
     expect(button(en.common.save).disabled).toBe(true);
     expect(server.writes("/api")).toEqual([]);

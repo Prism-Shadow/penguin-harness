@@ -1274,7 +1274,7 @@ export function DueField({
   const id = useId();
   return (
     <Field>
-      <FieldLabel htmlFor={id}>{S.company.tickets.due}</FieldLabel>
+      <FieldLabel htmlFor={id} optional>{S.company.tickets.due}</FieldLabel>
       <DatePicker id={id} className="w-full" value={value} onValueChange={onChange} />
     </Field>
   );
