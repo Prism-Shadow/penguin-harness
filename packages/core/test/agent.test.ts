@@ -70,6 +70,7 @@ import type {
   EnvironmentServices,
   SubagentRunner,
 } from "../src/interfaces/index.js";
+import { modelVisiblePath } from "../src/internal/model-visible-path.js";
 
 // Captures the services buildRuntime hands to each Environment, so tests can drive the REAL
 // subagent runner (the spawn closure in agent.ts). Spawning only constructs the child Session,
@@ -2046,6 +2047,7 @@ describe("a Session continued after its data root was restored on another comput
             at: "2026-12-14T09:30:00.000Z",
             from: "posix",
             to: flavorOf(process.platform),
+            root: { from: OLD_ROOT, to: tmpRoot },
             moves: [
               { from: OLD_ROOT, to: tmpRoot },
               { from: OLD_WORKSPACE, to: workspace },
@@ -2095,8 +2097,11 @@ describe("a Session continued after its data root was restored on another comput
       expect(located!.index).toBe(2);
       const head = (await readTrace(located!.path))[0]!;
       expect(head.type).toBe("session_meta");
-      expect(promptOf(head)).toContain(path.join(tmpRoot, "projects", DEFAULT_PROJECT_ID));
-      expect(promptOf(head)).toContain(bobWorkspace);
+      // The model reads these paths in their model-visible spelling (forward slashes on Windows).
+      expect(promptOf(head)).toContain(
+        modelVisiblePath(path.join(tmpRoot, "projects", DEFAULT_PROJECT_ID)),
+      );
+      expect(promptOf(head)).toContain(`CWD: ${modelVisiblePath(bobWorkspace)}`);
       expect(promptOf(head)).not.toContain(OLD_ROOT);
       expect((head.payload as { workspace: string }).workspace).toBe(bobWorkspace);
       // The Task's request carries the summary and the message, and nothing was left unasked.

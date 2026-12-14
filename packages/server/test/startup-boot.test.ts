@@ -8,14 +8,18 @@
  * - Given both schedulers' first passes held, the startup step completes, and both passes have
  *   been started.
  * - Given a first pass that fails, the failure is recorded and the boot is untouched.
+ * - Given a restore that holds schedules off (PRFC-0049 D5), neither first pass starts.
  */
 import { describe, expect, it, vi } from "vitest";
 import { wire } from "@prismshadow/penguin-core/kernel";
 import { Startup } from "../src/platform.js";
 import type { ErrorRecordArgs } from "@prismshadow/penguin-library-observability";
 
-/** The startup step over doubles: each scheduler's first pass is what `pass` returns. */
-function startup(pass: () => Promise<void>) {
+/**
+ * The startup step over doubles: each scheduler's first pass is what `pass` returns, and
+ * `server_settings` holds `stored` (key → value).
+ */
+function startup(pass: () => Promise<void>, stored: Record<string, string> = {}) {
   const errors: ErrorRecordArgs[] = [];
   const scheduler = { start: vi.fn(pass) };
   const orgScheduler = { start: vi.fn(pass) };
@@ -27,6 +31,7 @@ function startup(pass: () => Promise<void>) {
     errors: { record: (args: ErrorRecordArgs) => void errors.push(args) },
     projectConfig: { migrateStoredConfigs: async () => {} },
     agents: { resumeDeletions: async () => {} },
+    settings: { get: (key: string) => stored[key] ?? null },
   });
   return { step, scheduler, orgScheduler, errors };
 }
@@ -50,5 +55,18 @@ describe("the startup step", () => {
         "scheduler_start_failed",
       ]),
     );
+  });
+
+  it("starts neither first pass while a restore holds schedules off", async () => {
+    const { step, scheduler, orgScheduler } = startup(async () => {}, {
+      "restore:waiting": JSON.stringify({
+        since: "2026-12-14T10:00:00.000Z",
+        schedules: true,
+        messaging: true,
+      }),
+    });
+    await step.setup();
+    expect(scheduler.start).not.toHaveBeenCalled();
+    expect(orgScheduler.start).not.toHaveBeenCalled();
   });
 });
