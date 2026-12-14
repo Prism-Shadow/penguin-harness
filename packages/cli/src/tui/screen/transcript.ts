@@ -102,7 +102,7 @@ function padPrefixWrapAnsi(
 }
 
 /**
- * Penguin identity banner at the top of main-screen scrollback.
+ * Penguin identity banner at the top of the transcript viewport.
  *
  * Shows the full pixel-art welcome and discoverable startup guide while the transcript has no
  * conversation turns yet (`compact === false`), then shrinks cleanly to a one-line identity
@@ -806,11 +806,11 @@ function isToolRenderNode(node: RenderedTranscriptNode): boolean {
 }
 
 /**
- * Main-screen transcript container with id-keyed reconciliation.
+ * Transcript container with id-keyed reconciliation.
  *
  * Unchanged items retain their component instances and cached rendered line arrays by
- * identity, allowing `Container` and `TuiMainScreen` to skip re-wrapping and re-diffing
- * settled scrollback rows on every streaming tick.
+ * identity, allowing `Container` and the full-screen transcript viewport to skip re-wrapping
+ * and re-diffing settled transcript rows on every streaming tick.
  */
 export class TranscriptView extends Container {
   private readonly bannerComponent: BannerComponent;

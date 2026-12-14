@@ -5,6 +5,8 @@ import {
   wrapTextWithAnsi,
   type Component,
   type Focusable,
+  type TuiMouseEvent,
+  type TuiMouseEventResult,
 } from "@earendil-works/pi-tui";
 import { getApprovalCopy, type ApprovalCopy } from "./approval-copy.js";
 import type { ScreenCopy } from "./copy.js";
@@ -70,6 +72,7 @@ interface ApprovalLayout {
  */
 export class ApprovalPanel implements Component, Focusable {
   focused = false;
+  readonly capturesViewportInput = true;
   private request: ApprovalRequest | null = null;
   private options: readonly ApprovalOption[] = [];
   private selectedIndex = 0;
@@ -128,6 +131,18 @@ export class ApprovalPanel implements Component, Focusable {
 
   invalidate(): void {
     this.cachedBody = null;
+  }
+
+  handleMouse(event: TuiMouseEvent): TuiMouseEventResult | undefined {
+    if (this.request === null) return undefined;
+    if (event.type === "wheel" && event.wheelDelta !== undefined && event.wheelDelta !== 0) {
+      const layout = this.resolveLayout(this.activeWidth());
+      if (layout.maxScrollOffset > 0) {
+        this.scrollByLines(event.wheelDelta);
+        return { handled: true, render: true };
+      }
+    }
+    return undefined;
   }
 
   handleInput(data: string): void {

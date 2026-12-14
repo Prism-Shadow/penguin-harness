@@ -1,7 +1,9 @@
 import {
   ProcessTerminal,
+  getKeybindings,
   isKeyRelease,
   matchesKey,
+  visibleWidth,
   type Component,
   type OverlayHandle,
   type OverlayOptions,
@@ -25,7 +27,7 @@ import {
   isShiftCtrlP,
   isShiftTab,
 } from "./keys.js";
-import { BottomDockedTuiMainScreen } from "./layout.js";
+import { FullscreenLayout } from "./layout.js";
 import { createTerminalLifecycleGuard, type LifecycleRestoreReason } from "./lifecycle.js";
 import { HelpOverlay, PickerOverlay } from "./overlays.js";
 import { isUnbracketedMultilineChunk } from "./paste-guard.js";
@@ -65,6 +67,33 @@ const DEFAULT_MAX_EXPANDED_TOOL_LINES = 400;
 const DEFAULT_MAX_STORED_TOOL_LINES = 2000;
 const PASTE_START = "\x1b[200~";
 const PASTE_END = "\x1b[201~";
+const ALT_SCREEN_RESTORE_PREFIX =
+  "\x1b[?2026l\x1b[?1006l\x1b[?1004l\x1b[?1003l\x1b[?1002l\x1b[?1000l\x1b[?7h\x1b[?25h";
+const ALT_SCREEN_RESTORE_SUFFIX = "\x1b[?1049l\x1b[?25h";
+const SGR_MOUSE_RE = /^\x1b\[<\d+;\d+;\d+[Mm]$/;
+const SGR_WHEEL_RE = /^\x1b\[<(\d+);\d+;\d+[Mm]$/;
+
+function isMouseOrFocusSequence(data: string): boolean {
+  return (
+    data === "\x1b[I" ||
+    data === "\x1b[O" ||
+    SGR_MOUSE_RE.test(data) ||
+    (data.length === 6 && data.startsWith("\x1b[M"))
+  );
+}
+
+function isWheelSequence(data: string): boolean {
+  const sgr = SGR_WHEEL_RE.exec(data);
+  if (sgr) {
+    const button = Number.parseInt(sgr[1]!, 10);
+    return (button & 64) !== 0 && ((button & 3) === 0 || (button & 3) === 1);
+  }
+  if (data.length === 6 && data.startsWith("\x1b[M")) {
+    const button = data.charCodeAt(3) - 32;
+    return (button & 64) !== 0 && ((button & 3) === 0 || (button & 3) === 1);
+  }
+  return false;
+}
 
 interface ActiveOverlay {
   readonly kind: "picker" | "help";
@@ -82,7 +111,7 @@ const BOTTOM_PANEL_OVERLAY_OPTIONS: OverlayOptions = {
 };
 
 /**
- * Create a main-screen Penguin terminal UI backed by `@earendil-works/pi-tui`.
+ * Create a fullscreen alternate-screen Penguin terminal UI backed by `@earendil-works/pi-tui`.
  *
  * Owns terminal/TUI lifecycle, multi-line editor, slash and `@` completion, overlays
  * (model picker, generic pickers, help), inline approval selection with draft preservation,
@@ -107,10 +136,46 @@ export function createTuiScreen(options: TuiScreenOptions = {}): PenguinTuiScree
   const customShortcuts: readonly HelpShortcut[] = options.customShortcuts ?? [];
   const enableProcessHooks = options.processHooks ?? ownsProcessTerminal;
 
-  const tui = new BottomDockedTuiMainScreen(terminal, showHardwareCursor);
-
   let locale: ScreenLocale = options.locale ?? "en";
   let copy: ScreenCopy = getScreenCopy(locale);
+
+  let tuiOnInput: ((data: string) => void) | null = null;
+  let preViewportInputHandler: ((data: string) => boolean) | null = null;
+  const guardedTerminal: Terminal = new Proxy(terminal, {
+    get(target, prop) {
+      if (prop === "start") {
+        return (onInput: (data: string) => void, onResize: () => void): void => {
+          tuiOnInput = onInput;
+          target.start((data) => {
+            if (preViewportInputHandler?.(data)) return;
+            onInput(data);
+          }, onResize);
+        };
+      }
+      if (prop === "stop") {
+        return (): void => {
+          tuiOnInput = null;
+          target.stop();
+        };
+      }
+      const desc = Reflect.getOwnPropertyDescriptor(target, prop);
+      if (desc && !desc.configurable && !desc.writable) {
+        return desc.value;
+      }
+      const value: unknown = Reflect.get(target, prop, target);
+      return typeof value === "function" ? value.bind(target) : value;
+    },
+  });
+
+  const renderScrollToEndIndicator = (): string => {
+    const label = locale === "zh" ? "↓ 最新 · Ctrl+End" : "↓ Latest · Ctrl+End";
+    return theme.surfaceShadingEnabled
+      ? theme.shadeRow(theme.accent(label), visibleWidth(label))
+      : theme.accent(label);
+  };
+
+  const tui = new FullscreenLayout(guardedTerminal, showHardwareCursor, renderScrollToEndIndicator);
+  let activeSessionId: string | undefined = options.initialState?.banner?.sessionId;
   let toolsExpanded = options.initialState?.toolsExpanded ?? false;
   let thinkingVisible = options.initialState?.thinkingVisible ?? false;
   let activity: ScreenActivity = options.initialState?.activity ?? { status: "idle" };
@@ -305,11 +370,11 @@ export function createTuiScreen(options: TuiScreenOptions = {}): PenguinTuiScree
     },
   };
 
-  // Main screen layout order (top to bottom):
-  // - Normal mode: scrollback transcript -> activity -> queued messages -> running agents -> editor -> footer
-  // - Approval mode: scrollback transcript -> focused inline approval (replaces bottom chrome
+  // Fullscreen layout order (top to bottom):
+  // - Normal mode: transcript scroll view -> activity -> queued messages -> running agents -> editor -> footer
+  // - Approval mode: transcript scroll view -> focused inline approval (replaces bottom chrome
   //   while preserving editor draft/cursor state in memory for restoration on close)
-  // - Prompt mode: scrollback transcript -> focused inline single-line prompt (replaces bottom
+  // - Prompt mode: transcript scroll view -> focused inline single-line prompt (replaces bottom
   //   chrome while preserving editor draft/cursor state in memory and isolating all input)
   function syncLayout(): void {
     const nextMode: InlineLayoutMode = approvalPanel.isActive()
@@ -498,6 +563,40 @@ export function createTuiScreen(options: TuiScreenOptions = {}): PenguinTuiScree
     requestRender();
   }
 
+  function closeAltScreenSearch(): void {
+    if (activeOverlay !== null || !tui.hasOverlay() || tuiOnInput === null) return;
+    const kb = getKeybindings();
+    if (kb.matches("\x1b[102;6u", "tui.altScreen.search")) {
+      tuiOnInput("\x1b[102;6u");
+    }
+    if (tui.hasOverlay() && kb.matches("\x1b", "tui.altScreen.searchClose")) {
+      tuiOnInput("\x1b");
+    }
+  }
+
+  function copyActiveSelection(): void {
+    if (!tui.hasActiveSelection()) return;
+    disarmExitConfirm();
+    void tui.copyActiveSelectionToClipboard().catch(() => {
+      // Best-effort clipboard copy; TuiAltScreen flashes errors when applicable.
+    });
+    tui.resetTextSelection();
+    requestRender();
+  }
+
+  function applyBannerChange(banner: SessionBanner | null): boolean {
+    const nextSessionId = banner?.sessionId;
+    const sessionSwitched = activeSessionId !== undefined && nextSessionId !== activeSessionId;
+    activeSessionId = nextSessionId;
+    transcript.setBanner(banner);
+    return sessionSwitched;
+  }
+
+  function resetHistoryViewForNewConversation(): void {
+    closeAltScreenSearch();
+    tui.resetHistoryView();
+  }
+
   function closeOverlayInternal(): void {
     if (activeOverlay === null) return;
     const current = activeOverlay;
@@ -514,6 +613,8 @@ export function createTuiScreen(options: TuiScreenOptions = {}): PenguinTuiScree
       return Promise.resolve(null);
     }
     closeOverlayInternal();
+    closeAltScreenSearch();
+    tui.resetTextSelection();
     clearPendingPrompt();
     disarmExitConfirm();
     cancelEditorPendingInput();
@@ -537,6 +638,7 @@ export function createTuiScreen(options: TuiScreenOptions = {}): PenguinTuiScree
       resolveActivePrompt(null, false);
     }
     closeOverlayInternal();
+    closeAltScreenSearch();
     disarmExitConfirm();
     cancelEditorPendingInput();
 
@@ -638,6 +740,7 @@ export function createTuiScreen(options: TuiScreenOptions = {}): PenguinTuiScree
       resolveActivePrompt(null, false);
     }
     closeOverlayInternal();
+    closeAltScreenSearch();
     disarmExitConfirm();
     cancelEditorPendingInput();
 
@@ -665,18 +768,75 @@ export function createTuiScreen(options: TuiScreenOptions = {}): PenguinTuiScree
     requestRender();
   }
 
+  // Pre-viewport input guard running before pi-tui's first-registered TuiAltScreen listener:
+  // prevents wheel events, mouse noise, and Ctrl+Shift+F transcript search from stealing focus
+  // from sensitive prompts or overlays, or leaking escape bytes into prompt values.
+  preViewportInputHandler = (data) => {
+    if (!running || suspended || disposed) return true;
+
+    if (promptPanel.isActive()) {
+      if (isMouseOrFocusSequence(data) || isKeyRelease(data)) {
+        return true;
+      }
+      if (getKeybindings().matches(data, "tui.altScreen.search")) {
+        return true;
+      }
+      promptPanel.handleInput(data);
+      requestRender();
+      return true;
+    }
+
+    if (activeOverlay !== null) {
+      if (isWheelSequence(data)) {
+        return true;
+      }
+      if (getKeybindings().matches(data, "tui.altScreen.search")) {
+        return true;
+      }
+      return false;
+    }
+
+    if (
+      (approvalPanel.isActive() ||
+        editor.isHistorySearchActive() ||
+        editor.isShowingAutocomplete() ||
+        inBracketedPaste ||
+        editor.isPasteBurstActive()) &&
+      getKeybindings().matches(data, "tui.altScreen.search")
+    ) {
+      return true;
+    }
+
+    return false;
+  };
+
   // Global key routing with clear precedence: Overlay > Approval > Prompt > Editor.
   tui.addInputListener((data) => {
     if (!running || suspended || disposed) return { consume: true };
 
-    // 1. Overlays own all input while open.
-    if (activeOverlay !== null) {
+    // 1. Overlays (host picker/help or pi-tui transcript search) own all input while open,
+    //    except Ctrl+C when a mouse text selection is active so copy never closes the overlay.
+    if (activeOverlay !== null || tui.hasOverlay()) {
+      if (isKeyRelease(data)) return undefined;
+      if (isCtrlC(data) && tui.hasActiveSelection()) {
+        copyActiveSelection();
+        return { consume: true };
+      }
+      if (activeOverlay === null && isCtrlC(data)) {
+        closeAltScreenSearch();
+        return { consume: true };
+      }
       return undefined;
     }
 
-    // 2. Approval mode: allow Ctrl+O / Ctrl+T inspection, suppress Ctrl+D leave, route rest to ApprovalPanel.
+    // 2. Approval mode: copy selection on Ctrl+C without denying, allow Ctrl+O / Ctrl+T
+    //    inspection, suppress Ctrl+D leave, route rest to ApprovalPanel.
     if (approvalPanel.isActive()) {
       if (isKeyRelease(data)) return undefined;
+      if (isCtrlC(data) && tui.hasActiveSelection()) {
+        copyActiveSelection();
+        return { consume: true };
+      }
       if (isCtrlO(data)) {
         toggleTools();
         return { consume: true };
@@ -691,10 +851,10 @@ export function createTuiScreen(options: TuiScreenOptions = {}): PenguinTuiScree
       return undefined;
     }
 
-    // 3. Inline prompt mode: consume ALL input directly so secrets never reach global shortcuts,
-    //    editor, history, transcript, or TUI debug handlers (Shift+Ctrl+D).
+    // 3. Inline prompt mode (defense-in-depth alongside preViewportInputHandler): consume ALL
+    //    input directly so secrets never reach global shortcuts, editor, history, or onDebug.
     if (promptPanel.isActive()) {
-      if (isKeyRelease(data)) return { consume: true };
+      if (isMouseOrFocusSequence(data) || isKeyRelease(data)) return { consume: true };
       promptPanel.handleInput(data);
       requestRender();
       return { consume: true };
@@ -705,12 +865,17 @@ export function createTuiScreen(options: TuiScreenOptions = {}): PenguinTuiScree
     // 4. Focused editor modal search and paste input take precedence over global shortcuts.
     if (tui.getFocusedComponent() === editor) {
       const isBracketedPaste = trackBracketedPasteChunk(data);
-      if (
-        isBracketedPaste ||
-        editor.isHistorySearchActive() ||
-        editor.isPasteBurstActive() ||
-        isUnbracketedMultilineChunk(data)
-      ) {
+      if (isBracketedPaste || editor.isPasteBurstActive() || isUnbracketedMultilineChunk(data)) {
+        if (exitConfirmArmed) {
+          disarmExitConfirm();
+        }
+        return undefined;
+      }
+      if (editor.isHistorySearchActive()) {
+        if (isCtrlC(data) && tui.hasActiveSelection()) {
+          copyActiveSelection();
+          return { consume: true };
+        }
         if (exitConfirmArmed) {
           disarmExitConfirm();
         }
@@ -808,10 +973,18 @@ export function createTuiScreen(options: TuiScreenOptions = {}): PenguinTuiScree
         emitIntent({ type: "interrupt" });
         return { consume: true };
       }
+      if (tui.hasActiveSelection()) {
+        tui.resetTextSelection();
+        requestRender();
+      }
       return { consume: true };
     }
 
     if (isCtrlC(data)) {
+      if (tui.hasActiveSelection()) {
+        copyActiveSelection();
+        return { consume: true };
+      }
       if (editor.getText().length > 0) {
         editor.dismissAutocomplete();
         editor.setText("");
@@ -872,6 +1045,22 @@ export function createTuiScreen(options: TuiScreenOptions = {}): PenguinTuiScree
     }
   };
 
+  const restoreAltScreenFallback = (): void => {
+    if (typeof terminal.restoreOnExit === "function") {
+      try {
+        terminal.restoreOnExit(ALT_SCREEN_RESTORE_PREFIX, ALT_SCREEN_RESTORE_SUFFIX);
+        return;
+      } catch {
+        // Fall through to terminal.write fallback.
+      }
+    }
+    try {
+      terminal.write(`${ALT_SCREEN_RESTORE_PREFIX}\x1b[?2004l${ALT_SCREEN_RESTORE_SUFFIX}`);
+    } catch {
+      // Ignore fallback write errors during teardown.
+    }
+  };
+
   /**
    * Synchronously restore terminal modes on OS signals, stdin EOF/close, uncaught fatal
    * exceptions, or abrupt `process.exit()` without sending abort or approval decisions.
@@ -880,7 +1069,7 @@ export function createTuiScreen(options: TuiScreenOptions = {}): PenguinTuiScree
     reason: LifecycleRestoreReason,
     willTerminate: boolean,
   ): boolean => {
-    if (!running || suspended || disposed) return false;
+    if (!running || suspended) return false;
     running = false;
     clearPendingPrompt();
     cancelEditorPendingInput();
@@ -892,12 +1081,13 @@ export function createTuiScreen(options: TuiScreenOptions = {}): PenguinTuiScree
     if (reason === "exit") {
       // TuiBase's exit listener (registered in tui.start() before our lifecycle guard)
       // already called terminal.restoreOnExit() synchronously if supported. Fall back
-      // to tui.stop() when the terminal has no restoreOnExit, and always restore raw stdin.
+      // to tui.stop({ preserveScreen: true }) when the terminal has no restoreOnExit,
+      // and always restore raw stdin.
       if (typeof terminal.restoreOnExit !== "function") {
         try {
           tui.stop({ preserveScreen: true });
         } catch {
-          // Best-effort restore during exit.
+          restoreAltScreenFallback();
         }
       } else {
         restoreRawStdin();
@@ -910,24 +1100,16 @@ export function createTuiScreen(options: TuiScreenOptions = {}): PenguinTuiScree
       tui.stop({ preserveScreen: true });
       stoppedCleanly = true;
     } catch {
-      // Fall through to synchronous restoreOnExit fallback below.
+      // Fall through to synchronous fallback restoration below.
     }
 
     if (!stoppedCleanly) {
-      try {
-        terminal.restoreOnExit?.("\x1b[?25h", "");
-      } catch {
-        // Ignore restore errors during fatal teardown.
-      }
+      restoreAltScreenFallback();
       restoreRawStdin();
     } else if (willTerminate && ownsProcessTerminal) {
-      // Flush idempotent cursor-show + disable-bracketed-paste synchronously to fd 1;
+      // Flush idempotent alt-screen/mouse/cursor/bracketed-paste restoration synchronously to fd 1;
       // tui.stop() already cleared keyboard protocol flags so Kitty is not double-popped.
-      try {
-        terminal.restoreOnExit?.("\x1b[?25h", "");
-      } catch {
-        // Ignore sync flush errors if stdout is already closed.
-      }
+      restoreAltScreenFallback();
       restoreRawStdin();
     }
 
@@ -939,7 +1121,7 @@ export function createTuiScreen(options: TuiScreenOptions = {}): PenguinTuiScree
     attachStdin: ownsProcessTerminal,
     onRestore: (reason, context) => {
       const restored = restoreTerminalImmediately(reason, context.willTerminate);
-      if (restored && reason === "eof") {
+      if (restored && reason === "eof" && !disposed) {
         emitIntent({ type: "leave", reason: "eof" });
       }
     },
@@ -956,7 +1138,8 @@ export function createTuiScreen(options: TuiScreenOptions = {}): PenguinTuiScree
       try {
         tui.stop({ preserveScreen: true });
       } catch {
-        // Ignore secondary cleanup failure.
+        restoreAltScreenFallback();
+        restoreRawStdin();
       }
       throw err;
     }
@@ -966,7 +1149,7 @@ export function createTuiScreen(options: TuiScreenOptions = {}): PenguinTuiScree
     lifecycleGuard.install();
   }
 
-  function stopInternal(stopOptions?: { readonly preserveScreen?: boolean }): void {
+  function stopInternal(): void {
     lifecycleGuard.uninstall();
     resolveActivePrompt(null, false);
     cancelEditorPendingInput();
@@ -976,66 +1159,79 @@ export function createTuiScreen(options: TuiScreenOptions = {}): PenguinTuiScree
     activityBar.stopTimer();
     if (!running) return;
     try {
-      tui.stop(stopOptions);
+      tui.stop({ preserveScreen: true });
+    } catch (err) {
+      restoreAltScreenFallback();
+      restoreRawStdin();
+      throw err;
     } finally {
       running = false;
     }
   }
 
-  function stop(stopOptions?: { readonly preserveScreen?: boolean }): void {
+  function stop(_stopOptions?: { readonly preserveScreen?: boolean }): void {
     suspended = false;
-    stopInternal(stopOptions);
+    stopInternal();
   }
 
   async function dispose(): Promise<void> {
     if (disposed) return;
     disposed = true;
     suspended = false;
-    lifecycleGuard.uninstall();
-    cancelEditorPendingInput();
-    disarmExitConfirm();
-    clearFooterFlashInternal(false);
-    activityBar.setScreenRunning(false);
-    activityBar.stopTimer();
+    try {
+      cancelEditorPendingInput();
+      disarmExitConfirm();
+      clearFooterFlashInternal(false);
+      activityBar.setScreenRunning(false);
+      activityBar.stopTimer();
 
-    if (activeOverlay !== null) {
-      const current = activeOverlay;
-      activeOverlay = null;
-      current.cancel();
-      try {
-        current.handle.hide();
-      } catch {
-        // Ignore overlay cleanup failures during dispose.
+      if (activeOverlay !== null) {
+        const current = activeOverlay;
+        activeOverlay = null;
+        current.cancel();
+        try {
+          current.handle.hide();
+        } catch {
+          // Ignore overlay cleanup failures during dispose.
+        }
       }
-    }
 
-    if (approvalPanel.isActive()) {
-      const active = approvalPanel.getActiveRequest()!;
-      resolveActiveApproval({ id: active.id, decision: "deny", optionId: "deny" }, false);
-    }
-
-    clearPendingPrompt();
-
-    if (running) {
-      try {
-        await terminal.drainInput(150, 30);
-      } catch {
-        // Best-effort input drain before stopping raw mode.
+      if (approvalPanel.isActive()) {
+        const active = approvalPanel.getActiveRequest()!;
+        resolveActiveApproval({ id: active.id, decision: "deny", optionId: "deny" }, false);
       }
-      try {
-        tui.stop();
-      } catch {
-        // Best-effort stop; restore raw stdin if needed.
-        restoreRawStdin();
-      } finally {
-        running = false;
+
+      clearPendingPrompt();
+
+      if (running) {
+        try {
+          await terminal.drainInput(150, 30);
+        } catch {
+          // Best-effort input drain before stopping raw mode.
+        }
       }
+
+      lifecycleGuard.uninstall();
+
+      if (running) {
+        try {
+          tui.stop({ preserveScreen: true });
+        } catch {
+          // Best-effort stop; restore alt-screen modes and raw stdin if needed.
+          restoreAltScreenFallback();
+          restoreRawStdin();
+        } finally {
+          running = false;
+        }
+      }
+    } finally {
+      lifecycleGuard.uninstall();
     }
   }
 
   function suspend(): void {
     if (!running || suspended || disposed) return;
-    stopInternal({ preserveScreen: false });
+    stopInternal();
     suspended = true;
   }
 
@@ -1108,6 +1304,7 @@ export function createTuiScreen(options: TuiScreenOptions = {}): PenguinTuiScree
       pendingApprovalResolver = null;
       prevResolver({ id: prev.id, decision: "deny", optionId: "deny" });
     }
+    closeAltScreenSearch();
     clearPendingPrompt();
     disarmExitConfirm();
     cancelEditorPendingInput();
@@ -1130,12 +1327,21 @@ export function createTuiScreen(options: TuiScreenOptions = {}): PenguinTuiScree
   }
 
   function update(patch: ScreenState): void {
+    let shouldResetHistory = false;
     if (patch.banner !== undefined) {
-      transcript.setBanner(patch.banner);
+      if (applyBannerChange(patch.banner)) {
+        shouldResetHistory = true;
+      }
     }
     if (patch.items !== undefined) {
       transcript.setItems(patch.items);
       syncToolItems(patch.items);
+      if (patch.items.length === 0) {
+        shouldResetHistory = true;
+      }
+    }
+    if (shouldResetHistory) {
+      resetHistoryViewForNewConversation();
     }
     if (patch.queued !== undefined) {
       queued = patch.queued;
@@ -1190,12 +1396,17 @@ export function createTuiScreen(options: TuiScreenOptions = {}): PenguinTuiScree
 
     update,
     setBanner: (banner: SessionBanner | null) => {
-      transcript.setBanner(banner);
+      if (applyBannerChange(banner)) {
+        resetHistoryViewForNewConversation();
+      }
       requestRender();
     },
     setTranscript: (items: readonly TranscriptItem[]) => {
       transcript.setItems(items);
       syncToolItems(items);
+      if (items.length === 0) {
+        resetHistoryViewForNewConversation();
+      }
       syncFooter();
       requestRender();
     },
@@ -1224,6 +1435,7 @@ export function createTuiScreen(options: TuiScreenOptions = {}): PenguinTuiScree
         toolItemIds.clear();
         syncFooter();
       }
+      resetHistoryViewForNewConversation();
       requestRender();
     },
     setQueued: (nextQueued: readonly QueuedMessage[]) => {

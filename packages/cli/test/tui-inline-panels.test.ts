@@ -34,6 +34,7 @@ import {
   type ModelChoice,
   type PenguinTuiScreen,
 } from "../src/tui/screen/index.js";
+import { fullscreenRows } from "./tui-frame.js";
 
 class FakeTerminal implements Terminal {
   columns: number;
@@ -63,6 +64,9 @@ class FakeTerminal implements Terminal {
 
   write(data: string): void {
     this.writes.push(data);
+    for (const match of data.matchAll(/\x1b\[\?25([hl])/g)) {
+      this.cursorVisible = match[1] === "h";
+    }
   }
 
   moveBy(): void {}
@@ -111,9 +115,8 @@ class FakeTerminal implements Terminal {
     this.clearWrites();
     screen.renderNow(true);
     const raw = this.writes.join("");
-    const cleaned = raw.replace(/\x1b\[\?[0-9;]*[hl]/g, "").replace(/\x1b\[[0-9;]*[ABCDGHJK]/g, "");
-    const colorLines = cleaned.split("\r\n");
-    const plainLines = stripTerminalSequences(cleaned).split("\r\n");
+    const colorLines = fullscreenRows(raw);
+    const plainLines = colorLines.map((line) => stripTerminalSequences(line));
     return { raw, colorLines, plainLines };
   }
 }
@@ -201,6 +204,12 @@ describe("Pi-style bottom-anchored inline panels and wrapped prompt subtitles", 
       "FULL_WIDTH_TRANSCRIPT_WORD_NEVER_SLICED_IN_HALF",
     );
     expect(wide.raw).not.toContain(CURSOR_MARKER);
+    const wideCursor = wide.raw.match(/\x1b\[(\d+);(\d+)H\x1b\[\?25h\x1b\[\?2026l$/);
+    expect(wideCursor).not.toBeNull();
+    const wideCursorRow = Number(wideCursor![1]) - 1;
+    expect(wideCursorRow).toBeGreaterThan(topRuleIdx);
+    expect(wideCursorRow).toBeLessThan(bottomRuleIdx);
+    expect(wide.plainLines[wideCursorRow]).toContain("/ ");
     expect(term.cursorVisible).toBe(true);
     for (const line of wide.plainLines) {
       expect(visibleWidth(line)).toBeLessThanOrEqual(96);
@@ -433,7 +442,8 @@ describe("Pi-style bottom-anchored inline panels and wrapped prompt subtitles", 
       }),
     );
     screen.start();
-    screen.renderNow(true);
+    const initialFrame = term.captureFrame(screen);
+    expect(initialFrame.raw).toMatch(/\x1b\[\d+;\d+H\x1b\[\?25h\x1b\[\?2026l$/);
     expect(term.cursorVisible).toBe(true);
 
     // 1. Searchable Picker: zero ANSI SGR color sequences, hardware cursor visible on search input.
@@ -445,6 +455,7 @@ describe("Pi-style bottom-anchored inline panels and wrapped prompt subtitles", 
     const searchFrame = term.captureFrame(screen);
     expect(searchFrame.raw).not.toContain(CURSOR_MARKER);
     expect(searchFrame.raw).not.toMatch(/\x1b\[(?:[1-9][0-9;]*|0;[0-9;]+)m/);
+    expect(searchFrame.raw).toMatch(/\x1b\[\d+;\d+H\x1b\[\?25h\x1b\[\?2026l$/);
     expect(term.cursorVisible).toBe(true);
     term.send("\x1b");
     expect(await searchablePick).toBeNull();
@@ -457,6 +468,7 @@ describe("Pi-style bottom-anchored inline panels and wrapped prompt subtitles", 
     });
     const staticFrame = term.captureFrame(screen);
     expect(staticFrame.raw).not.toMatch(/\x1b\[(?:[1-9][0-9;]*|0;[0-9;]+)m/);
+    expect(staticFrame.raw).toMatch(/\x1b\[\?25l\x1b\[\?2026l$/);
     expect(term.cursorVisible).toBe(false);
     term.send("\x1b");
     expect(await staticPick).toBeNull();
@@ -465,9 +477,11 @@ describe("Pi-style bottom-anchored inline panels and wrapped prompt subtitles", 
     screen.openHelp();
     const helpFrame = term.captureFrame(screen);
     expect(helpFrame.raw).not.toMatch(/\x1b\[(?:[1-9][0-9;]*|0;[0-9;]+)m/);
+    expect(helpFrame.raw).toMatch(/\x1b\[\?25l\x1b\[\?2026l$/);
     expect(term.cursorVisible).toBe(false);
     term.send("\x1b");
-    term.captureFrame(screen);
+    const restoredFrame = term.captureFrame(screen);
+    expect(restoredFrame.raw).toMatch(/\x1b\[\d+;\d+H\x1b\[\?25h\x1b\[\?2026l$/);
     expect(term.cursorVisible).toBe(true);
 
     // 4. PromptInput: zero ANSI SGR color sequences, hardware cursor visible and stripped from writes.
@@ -479,6 +493,7 @@ describe("Pi-style bottom-anchored inline panels and wrapped prompt subtitles", 
     const promptFrame = term.captureFrame(screen);
     expect(promptFrame.raw).not.toContain(CURSOR_MARKER);
     expect(promptFrame.raw).not.toMatch(/\x1b\[(?:[1-9][0-9;]*|0;[0-9;]+)m/);
+    expect(promptFrame.raw).toMatch(/\x1b\[\d+;\d+H\x1b\[\?25h\x1b\[\?2026l$/);
     expect(term.cursorVisible).toBe(true);
     term.send("\x1b");
     expect(await promptPromise).toBeNull();

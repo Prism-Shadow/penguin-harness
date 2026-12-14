@@ -1,5 +1,5 @@
 /**
- * Penguin TUI main-screen bottom-docked layout behavior.
+ * Penguin TUI fullscreen bottom-docked layout behavior.
  *
  * Scenarios:
  * - Given an empty or short transcript on an 80x24 terminal, when rendered across idle, busy
@@ -7,9 +7,9 @@
  *   flexible empty rows dock the bottom chrome to row `terminal.rows - 1` without injecting
  *   fake blank entries into the transcript.
  * - Given a transcript whose natural height plus bottom chrome meets or exceeds `terminal.rows`,
- *   when rendered, zero spacer rows are inserted so main-screen scrollback stays contiguous and
+ *   when rendered, zero spacer rows are inserted so logical document output stays contiguous and
  *   settled transcript rows preserve string identity.
- * - Given a `BottomDockedTuiMainScreen` with top and bottom children, when `render()` or
+ * - Given a `FullscreenLayout` with top and bottom children, when `render()` or
  *   `renderNow(true)` executes, each child renders at most once per frame, unchanged renders
  *   reuse the cached frame array, and child updates, `removeChild`, `clear`, and `invalidate`
  *   reconcile cleanly.
@@ -27,7 +27,7 @@
  *   chrome), the layout re-docks or falls back safely without throwing or trailing padding.
  * - Given localized Chinese (`zh`) CJK banner, chat, queue, activity, approval, and footer at
  *   standard (80x24) and narrow (44x16) sizes, short content docks to the bottom, wrapped long
- *   CJK content transitions smoothly into unpadded scrollback, and every row fits terminal width.
+ *   CJK content overflows cleanly without extra spacer rows, and every row fits terminal width.
  * - Given an active model and an in-progress draft at representative viewport sizes (80x24,
  *   120x28, 184x32), when transitioning from idle through connecting, TTFT, streaming, 1/2/0
  *   running agents (above the composer), footer flash and expiry, queued busy, back to idle,
@@ -38,6 +38,14 @@
  * - Given narrow terminal widths (38, 30, 24, 16, 2), non-interruptible activity, or multi-hour
  *   elapsed durations, ActivityBar drops secondary right tokens gracefully without wrapping or
  *   shifting surviving right anchors when label length changes.
+ * - Given a `FullscreenLayout`, when started and stopped, it enters and restores alternate screen
+ *   (1049) and renders `terminal.rows` screen lines.
+ * - Given overflowing history in `FullscreenLayout`, when scrolled via mouse wheel, PageUp/PageDown,
+ *   and Ctrl+Home/Ctrl+End, only history scrolls while bottom editor and footer stay pinned.
+ * - Given `FullscreenLayout` at bottom or scrolled away, appending auto-follows at bottom, preserves
+ *   visible lines while away, and resumes following after Ctrl+End or `resetHistoryView()`.
+ * - Given a running `FullscreenLayout`, when resized taller, shorter, narrower, or tall enough to
+ *   fit all history, display dimensions, bottom docking, and scroll state adapt cleanly.
  */
 import {
   CURSOR_MARKER,
@@ -48,7 +56,8 @@ import {
 } from "@earendil-works/pi-tui";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createTuiScreen, type PenguinTuiScreen } from "../src/tui/screen/index.js";
-import { BottomDockedTuiMainScreen } from "../src/tui/screen/layout.js";
+import { FullscreenLayout } from "../src/tui/screen/layout.js";
+import { fullscreenRows } from "./tui-frame.js";
 
 class FakeTerminal implements Terminal {
   columns: number;
@@ -125,14 +134,20 @@ class FakeTerminal implements Terminal {
   }
 
   renderedFrameLines(): string[] {
+    return fullscreenRows(this.rawOutput()).map((line) => stripTerminalSequences(line));
+  }
+
+  renderedHardwareCursor(): { row: number; col: number } | null {
     const raw = this.rawOutput();
     const startMarker = "\x1b[?2026h";
     const endMarker = "\x1b[?2026l";
     const startIdx = raw.lastIndexOf(startMarker);
     const endIdx = startIdx === -1 ? -1 : raw.indexOf(endMarker, startIdx + startMarker.length);
-    const framePayload =
-      startIdx !== -1 && endIdx !== -1 ? raw.slice(startIdx + startMarker.length, endIdx) : raw;
-    return stripTerminalSequences(framePayload).split("\r\n");
+    if (startIdx === -1 || endIdx === -1) return null;
+    const framePayload = raw.slice(startIdx + startMarker.length, endIdx);
+    const match = /\x1b\[(\d+);(\d+)H\x1b\[\?25h$/.exec(framePayload);
+    if (!match) return null;
+    return { row: Number(match[1]) - 1, col: Number(match[2]) - 1 };
   }
 }
 
@@ -167,10 +182,16 @@ async function flushMicrotasks(): Promise<void> {
 }
 
 const activeScreens: PenguinTuiScreen[] = [];
+const activeLayouts: FullscreenLayout[] = [];
 
 function trackScreen(screen: PenguinTuiScreen): PenguinTuiScreen {
   activeScreens.push(screen);
   return screen;
+}
+
+function trackLayout(layout: FullscreenLayout): FullscreenLayout {
+  activeLayouts.push(layout);
+  return layout;
 }
 
 afterEach(async () => {
@@ -178,9 +199,12 @@ afterEach(async () => {
   while (activeScreens.length > 0) {
     await activeScreens.pop()!.dispose();
   }
+  while (activeLayouts.length > 0) {
+    activeLayouts.pop()!.stop({ preserveScreen: true });
+  }
 });
 
-describe("TUI main-screen bottom-docked layout", () => {
+describe("TUI fullscreen bottom-docked layout", () => {
   it("docks idle, busy, queued, and approval bottom chrome to terminal.rows while keeping short transcript at the top", () => {
     const term = new FakeTerminal(80, 24);
     const screen = trackScreen(
@@ -306,7 +330,7 @@ describe("TUI main-screen bottom-docked layout", () => {
     expect(editorBorderIdx - lastMessageIdx).toBe(2);
     expect(plain.at(-1)).toContain("claude-opus-4");
 
-    // Streaming a new item preserves exact string identity on settled scrollback rows.
+    // Streaming a new item preserves exact string identity on settled transcript rows.
     screen.upsertItem({
       id: "a-stream",
       kind: "assistant",
@@ -319,7 +343,7 @@ describe("TUI main-screen bottom-docked layout", () => {
 
     // Exact-fit height (top + bottom === terminal.rows) also inserts zero spacer rows.
     const exactTerm = new FakeTerminal(60, 6);
-    const exactTui = new BottomDockedTuiMainScreen(exactTerm, false);
+    const exactTui = new FullscreenLayout(exactTerm, false, () => "Latest");
     exactTui.addChild(new StubComponent(["t1", "t2", "t3"]));
     exactTui.addChild(new StubComponent(["b1", "b2", "b3"]));
     expect(exactTui.render(60)).toEqual(["t1", "t2", "t3", "b1", "b2", "b3"]);
@@ -327,7 +351,7 @@ describe("TUI main-screen bottom-docked layout", () => {
 
   it("renders each child once per frame, reuses unchanged layout cache, and handles child mutations", () => {
     const term = new FakeTerminal(60, 8);
-    const tui = new BottomDockedTuiMainScreen(term, false);
+    const tui = trackLayout(new FullscreenLayout(term, false, () => "Latest"));
     const top = new StubComponent(["top-1"], false);
     const bottom = new StubComponent(["bot-1", "bot-2"], true);
     tui.addChild(top);
@@ -423,15 +447,13 @@ describe("TUI main-screen bottom-docked layout", () => {
     expect(visibleWidth(promptLine.slice(0, markerIdx))).toBe(10);
     const footerRows = cjkLines.length - 1 - cjkPlain.lastIndexOf(fullRule);
     expect(footerRows).toBe(3);
-    const rowsBelowPrompt = cjkLines.length - 1 - promptRow;
 
     term.clearWrites();
     screen.renderNow(true);
     const rawWrite = term.rawOutput();
-    // CURSOR_MARKER is stripped before writing to terminal and cursor moves up to promptRow, col 11.
+    // CURSOR_MARKER is stripped before writing to terminal and cursor lands on promptRow, col 10.
     expect(rawWrite).not.toContain(CURSOR_MARKER);
-    expect(rawWrite).toContain(`\x1b[${rowsBelowPrompt}A\x1b[11G`);
-    expect(term.showCursorCount).toBeGreaterThanOrEqual(1);
+    expect(term.renderedHardwareCursor()).toEqual({ row: promptRow, col: 10 });
 
     // Opening slash autocomplete pushes the editor upward while keeping the footer docked at the bottom.
     screen.setDraft("");
@@ -483,7 +505,6 @@ describe("TUI main-screen bottom-docked layout", () => {
     const initialLines = screen.getRenderedLines(80).map((line) => stripTerminalSequences(line));
     const promptRow = initialLines.findIndex((line) => line.trimEnd() === "› / for commands");
     expect(promptRow).toBeGreaterThan(0);
-    const rowsBelowPrompt = initialLines.length - 1 - promptRow;
 
     // Open a bottom-anchored model picker panel: replaces the editor with full-width horizontal
     // rules (no centered box or side walls) above the compact 1-row footer.
@@ -542,7 +563,7 @@ describe("TUI main-screen bottom-docked layout", () => {
     expect(afterHelp[promptRow]).toContain(CURSOR_MARKER);
     term.clearWrites();
     screen.renderNow(true);
-    expect(term.rawOutput()).toContain(`\x1b[${rowsBelowPrompt}A\x1b[3G`);
+    expect(term.renderedHardwareCursor()).toEqual({ row: promptRow, col: 2 });
   });
 
   it("adapts dynamically to terminal resize and safely handles invalid dimensions or empty bottom chrome", () => {
@@ -595,7 +616,7 @@ describe("TUI main-screen bottom-docked layout", () => {
 
     // Degenerate dimensions and empty bottom chrome never crash or emit bogus padding.
     const edgeTerm = new FakeTerminal(60, 0);
-    const edgeTui = new BottomDockedTuiMainScreen(edgeTerm, false);
+    const edgeTui = new FullscreenLayout(edgeTerm, false, () => "Latest");
     const top = new StubComponent(["t1"]);
     const emptyBottom = new StubComponent([]);
     const visibleBottom = new StubComponent(["b1"]);
@@ -623,7 +644,7 @@ describe("TUI main-screen bottom-docked layout", () => {
     expect(top.lastWidth).toBe(1);
   });
 
-  it("docks Chinese CJK content cleanly at standard and narrow widths and transitions to scrollback when wrapped", () => {
+  it("docks Chinese CJK content cleanly at standard and narrow widths and overflows cleanly when wrapped", () => {
     const term = new FakeTerminal(80, 24);
     const screen = trackScreen(
       createTuiScreen({
@@ -669,7 +690,7 @@ describe("TUI main-screen bottom-docked layout", () => {
     expect(standardFooter.join("\n")).toContain("远程");
     expect(standardFooter.at(-1)?.trim().length).toBeGreaterThan(0);
 
-    // Narrow 44x16 terminal with longer CJK conversation overflows into unpadded scrollback with strict width bounds.
+    // Narrow 44x16 terminal with longer CJK conversation overflows without extra spacer rows and stays within width bounds.
     term.resize(44, 16);
     screen.setTranscript(
       Array.from({ length: 6 }, (_, idx) => ({
@@ -732,13 +753,9 @@ describe("TUI main-screen bottom-docked layout", () => {
         const lines = term.renderedFrameLines();
         const raw = term.rawOutput();
         expect(raw).not.toContain(CURSOR_MARKER);
-        const endIdx = raw.lastIndexOf("\x1b[?2026l");
-        const tail = endIdx === -1 ? raw : raw.slice(endIdx + "\x1b[?2026l".length);
-        const match = /(?:\x1b\[(\d+)A)?\x1b\[(\d+)G/.exec(tail);
-        expect(match).not.toBeNull();
-        const moveUp = match![1] ? Number(match![1]) : 0;
-        const cursorCol = Number(match![2]) - 1;
-        return { lines, cursorRow: lines.length - 1 - moveUp, cursorCol };
+        const cursor = term.renderedHardwareCursor();
+        expect(cursor).not.toBeNull();
+        return { lines, cursorRow: cursor!.row, cursorCol: cursor!.col };
       };
 
       const baseline = captureFrameWithCursor();
@@ -995,5 +1012,136 @@ describe("TUI main-screen bottom-docked layout", () => {
     expect(visibleWidth(longElapsed.slice(0, longElapsed.indexOf("Esc to interrupt")))).toBe(
       80 - visibleWidth("Esc to interrupt"),
     );
+  });
+
+  const dockChrome = ["───", "› draft", "───", "claude-opus-4  F1 help"];
+  const makeHistory = (count: number) =>
+    Array.from({ length: count }, (_, idx) => `hist-${String(idx + 1).padStart(2, "0")}`);
+
+  function createFullscreenFixture(historyCount: number, start = true) {
+    const term = new FakeTerminal(60, 12);
+    let currentHistory = makeHistory(historyCount);
+    const history = new StubComponent(currentHistory);
+    const tui = trackLayout(new FullscreenLayout(term, false, () => "Latest"));
+    tui.addChild(history);
+    tui.addChild(new StubComponent(dockChrome.slice(0, 3)));
+    tui.addChild(new StubComponent(dockChrome.slice(3)));
+    if (start) {
+      tui.start();
+      tui.renderNow(true);
+    }
+    const expectView = (top: number, mode?: "following" | "scrolled") => {
+      const lines = tui.getScreenLines().map((line) => stripTerminalSequences(line));
+      const viewportRows = term.rows - dockChrome.length;
+      expect(tui.viewportTop).toBe(top);
+      expect(lines).toHaveLength(term.rows);
+      expect(history.lastWidth).toBe(term.columns);
+      for (const line of lines) expect(visibleWidth(line)).toBeLessThanOrEqual(term.columns);
+      expect(
+        lines.slice(0, viewportRows).map((line) => /^hist-\d+/.exec(line)?.[0] ?? line),
+      ).toEqual(Array.from({ length: viewportRows }, (_, i) => currentHistory[top + i] ?? ""));
+      expect(lines.slice(viewportRows)).toEqual(dockChrome);
+      if (mode !== undefined) {
+        expect(tui.isFollowingOutput).toBe(mode === "following");
+        if (mode === "scrolled") expect(lines[viewportRows - 1]).toContain("Latest");
+        else expect(lines.join("\n")).not.toContain("Latest");
+      }
+    };
+    const send = (input: string) => {
+      term.send(input);
+      tui.renderNow();
+    };
+    const setHistory = (count: number) => {
+      currentHistory = makeHistory(count);
+      history.setLines(currentHistory);
+      tui.renderNow();
+    };
+    const resize = (cols: number, rows: number) => {
+      term.resize(cols, rows);
+      tui.renderNow();
+      expect(term.renderedFrameLines()).toHaveLength(rows);
+    };
+    return { term, tui, expectView, send, setHistory, resize };
+  }
+
+  it("enters alternate screen (1049) on start and restores main screen on stop", () => {
+    const { term, tui, expectView } = createFullscreenFixture(4, false);
+    tui.start();
+    expect(term.rawOutput()).toContain("\x1b[?1049h");
+    tui.renderNow(true);
+    expectView(0, "following");
+
+    term.clearWrites();
+    tui.stop();
+    const restore = term.rawOutput();
+    expect(restore).toContain("\x1b[?1049l");
+    expect(restore).toContain("\x1b[?25h");
+    expect(restore).toContain("\x1b[?1000l");
+  });
+
+  it("scrolls only history on mouse wheel, PageUp, PageDown, Ctrl+Home, and Ctrl+End while bottom editor and footer stay pinned", () => {
+    const { tui, expectView, send } = createFullscreenFixture(30);
+    expectView(22, "following");
+
+    for (const [up, down] of [
+      ["\x1b[<64;11;3M", "\x1b[<65;11;3M"],
+      ["\x1b[5~", "\x1b[6~"],
+    ] as const) {
+      const before = tui.viewportTop;
+      send(up);
+      const afterUp = tui.viewportTop;
+      expect(afterUp).toBeLessThan(before);
+      expectView(afterUp, "scrolled");
+      send(down);
+      expect(tui.viewportTop).toBeGreaterThan(afterUp);
+      expectView(tui.viewportTop);
+    }
+
+    send("\x1b[1;5H");
+    expectView(0, "scrolled");
+    send("\x1b[1;5F");
+    expectView(22, "following");
+  });
+
+  it("preserves visible history when appending while scrolled up and resumes following on Ctrl+End or resetHistoryView", () => {
+    const { tui, expectView, send, setHistory } = createFullscreenFixture(24);
+    expectView(16, "following");
+    setHistory(26);
+    expectView(18, "following");
+
+    send("\x1b[5~");
+    const readingTop = tui.viewportTop;
+    expect(readingTop).toBeLessThan(18);
+    expectView(readingTop, "scrolled");
+    setHistory(30);
+    expectView(readingTop, "scrolled");
+
+    send("\x1b[1;5F");
+    setHistory(32);
+    expectView(24, "following");
+
+    send("\x1b[1;5H");
+    expectView(0, "scrolled");
+    tui.resetHistoryView();
+    tui.renderNow();
+    expectView(24, "following");
+    setHistory(34);
+    expectView(26, "following");
+  });
+
+  it("adapts fullscreen display dimensions, bottom chrome docking, and scroll state across terminal resizes", () => {
+    const { expectView, send, resize } = createFullscreenFixture(30);
+
+    resize(60, 16);
+    expectView(18, "following");
+    resize(60, 9);
+    expectView(25, "following");
+
+    send("\x1b[1;5H");
+    resize(30, 11);
+    expectView(0, "scrolled");
+
+    resize(60, 40);
+    expectView(0, "following");
   });
 });

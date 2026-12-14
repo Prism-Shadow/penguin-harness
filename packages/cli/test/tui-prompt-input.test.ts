@@ -47,6 +47,7 @@ import {
   type PenguinTuiScreen,
   type ScreenIntent,
 } from "../src/tui/screen/index.js";
+import { fullscreenRows } from "./tui-frame.js";
 
 class FakeTerminal implements Terminal {
   columns: number;
@@ -132,10 +133,8 @@ function captureOverlayFrame(
 ): string[] {
   term.clearWrites();
   screen.renderNow(true);
-  // Strip terminal frame-sync / cursor-visibility DEC private mode sequences (`\x1b[?2026h/l`, `\x1b[?25h/l`)
-  // before measuring visible terminal line widths.
-  const raw = term.writes.join("").replace(/\x1b\[\?[0-9;]*[hl]/g, "");
-  return (color ? raw : stripTerminalSequences(raw)).split("\r\n");
+  const rows = fullscreenRows(term.writes.join(""));
+  return color ? rows : rows.map((line) => stripTerminalSequences(line));
 }
 
 afterEach(async () => {

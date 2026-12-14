@@ -33,6 +33,7 @@ import {
   type PenguinTuiScreen,
 } from "../src/tui/screen/index.js";
 import { FakeServer } from "./fake-server.js";
+import { fullscreenRows } from "./tui-frame.js";
 
 const ANSI_SGR_PATTERN = /\x1b\[[0-9;]*m/;
 const tEn = getMessages("en");
@@ -107,14 +108,7 @@ class FakeTerminal implements Terminal {
   }
 
   lastFrameLines(): string[] {
-    const raw = this.writes.join("");
-    const startMarker = "\x1b[?2026h";
-    const endMarker = "\x1b[?2026l";
-    const startIdx = raw.lastIndexOf(startMarker);
-    const endIdx = startIdx === -1 ? -1 : raw.indexOf(endMarker, startIdx + startMarker.length);
-    const payload =
-      startIdx !== -1 && endIdx !== -1 ? raw.slice(startIdx + startMarker.length, endIdx) : raw;
-    return stripTerminalSequences(payload).split("\r\n");
+    return fullscreenRows(this.writes.join("")).map((line) => stripTerminalSequences(line));
   }
 }
 

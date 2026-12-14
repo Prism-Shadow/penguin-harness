@@ -183,7 +183,12 @@ export class PenguinEditor extends Editor {
   }
 
   override get capturesViewportInput(): boolean {
-    return this.historySearch.isActive() || super.capturesViewportInput;
+    return (
+      this.historySearch.isActive() ||
+      this.pasteSanitizing ||
+      this.pasteGuard.isActive() ||
+      super.capturesViewportInput
+    );
   }
 
   setLocale(locale: ScreenLocale): void {

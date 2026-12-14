@@ -203,6 +203,7 @@ function setBoundedCache<K, V>(cache: Map<K, V>, key: K, value: V): void {
  * positioning.
  */
 export class PickerOverlay<T = string> implements Component, Focusable {
+  readonly capturesViewportInput = true;
   private _focused = false;
   private readonly options: PickerOptions<T>;
   private readonly theme: ScreenTheme;
@@ -912,6 +913,7 @@ export class PickerOverlay<T = string> implements Component, Focusable {
 
 /** Keyboard shortcut reference bottom panel opened by F1 or `screen.openHelp()`. */
 export class HelpOverlay implements Component {
+  readonly capturesViewportInput = true;
   private readonly theme: ScreenTheme;
   private readonly copy: ScreenCopy;
   private readonly extraShortcuts: readonly HelpShortcut[];

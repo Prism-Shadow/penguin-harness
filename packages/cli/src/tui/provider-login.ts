@@ -1,5 +1,5 @@
 /**
- * Pi-style provider account sign-in flow for the main-screen TUI (`runProviderLogin`).
+ * Pi-style provider account sign-in flow for the full-screen TUI (`runProviderLogin`).
  *
  * Drives PenguinHarness's real first-party provider authorization routes — never storing
  * or handling provider secrets on the CLI side:
@@ -1035,7 +1035,7 @@ async function runPostSuccessFlow(
 }
 
 /**
- * Interactive provider account sign-in wizard for the main-screen TUI.
+ * Interactive provider account sign-in wizard for the full-screen TUI.
  *
  * Returns `{ provider, modelId }` when sign-in succeeds and the user elects to use (or set as
  * Project default) a model, or `null` when cancelled, interrupted, or kept on the current model.

@@ -1,5 +1,5 @@
 /**
- * Main-screen TUI frontend for PenguinHarness (`runTui`): wires `bootstrapInteractiveSession`,
+ * Full-screen TUI frontend for PenguinHarness (`runTui`): wires `bootstrapInteractiveSession`,
  * `InteractiveSession`, structured `Transcript` projection, and `createTuiScreen` over the
  * existing server API without introducing a parallel runtime or wire protocol.
  */

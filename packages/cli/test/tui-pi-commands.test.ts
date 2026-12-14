@@ -1,5 +1,5 @@
 /**
- * End-to-end behavior tests for Pi command dispatch in the PenguinHarness main-screen TUI (`runTui`):
+ * End-to-end behavior tests for Pi command dispatch in the PenguinHarness full-screen TUI (`runTui`):
  * `/fork`, `/clone`, `/tree`, `/copy` (and `Ctrl+X`), `/name [text]`, `/export [path]`, `/reload`,
  * `/model provider/model` + `/model provider model`, two-route `/login` method picker (`runProviderLogin`
  * vs `runModelSetup`), secret-safe `/login` argument handling, `/login [provider]`, and error redaction.

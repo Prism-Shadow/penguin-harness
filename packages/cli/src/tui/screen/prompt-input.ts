@@ -9,6 +9,8 @@ import {
   wrapTextWithAnsi,
   type Component,
   type Focusable,
+  type TuiMouseEvent,
+  type TuiMouseEventResult,
 } from "@earendil-works/pi-tui";
 import { isCtrlC, isEscape } from "./keys.js";
 import { sanitizeMultiline, sanitizeSingleLine } from "./sanitize.js";
@@ -21,6 +23,16 @@ const MASK_CHAR = "•";
 // SS3 function/cursor sequences (e.g. ESC O P) are stripped before sanitizeMultiline so final bytes
 // never leak as printable characters inside pasted payloads.
 const SS3_SEQ = /\u001bO[\x20-\x7e]?/g;
+const SGR_MOUSE_SEQ = /^\x1b\[<\d+;\d+;\d+[Mm]$/;
+
+function isTerminalMouseOrFocusSequence(data: string): boolean {
+  return (
+    data === "\x1b[I" ||
+    data === "\x1b[O" ||
+    SGR_MOUSE_SEQ.test(data) ||
+    (data.length === 6 && data.startsWith("\x1b[M"))
+  );
+}
 
 const graphemeSegmenter = new Intl.Segmenter(undefined, { granularity: "grapheme" });
 
@@ -101,6 +113,7 @@ function wordStartBefore(text: string, cursor: number): number {
  */
 export class PromptInputPanel implements Component, Focusable {
   focused = false;
+  readonly capturesViewportInput = true;
   private options: PromptInputOptions | null = null;
   private value = "";
   private cursor = 0;
@@ -144,8 +157,13 @@ export class PromptInputPanel implements Component, Focusable {
     // Rebuilt directly on render so no secret state is ever retained in a line cache.
   }
 
+  handleMouse(_event: TuiMouseEvent): TuiMouseEventResult | undefined {
+    return this.options !== null ? { handled: true, render: false } : undefined;
+  }
+
   handleInput(data: string): void {
     if (this.options === null || data.length === 0) return;
+    if (isTerminalMouseOrFocusSequence(data)) return;
 
     // Bracketed paste mode (including multi-chunk splits): buffer silently and sanitize before insert.
     if (this.isInPaste || data.includes(PASTE_START)) {

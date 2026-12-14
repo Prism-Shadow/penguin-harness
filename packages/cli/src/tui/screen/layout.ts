@@ -1,4 +1,11 @@
-import { TuiMainScreen, type Component } from "@earendil-works/pi-tui";
+import {
+  ScrollView,
+  TuiAltScreen,
+  VStack,
+  isFocusable,
+  type Component,
+  type Terminal,
+} from "@earendil-works/pi-tui";
 
 interface DockedLayoutCache {
   readonly width: number;
@@ -28,31 +35,59 @@ function sameLines(a: readonly string[], b: readonly string[]): boolean {
 }
 
 /**
- * Main-screen TUI layout that keeps transcript history in native terminal scrollback while
- * docking bottom chrome (activity, queue, approval, editor, footer) to the bottom of the
- * viewport whenever total content is shorter than `terminal.rows`.
+ * Alternate-screen fullscreen TUI layout with a persistent primary transcript `ScrollView`
+ * above fixed bottom dock siblings.
  *
- * Treats `children[0]` as the top scrollback transcript and `children.slice(1)` as the
- * bottom-docked chrome, inserting flexible empty rows strictly between them on render.
- * Each child renders at most once per frame, transcript items are never padded with fake
- * entries, and content at or beyond `terminal.rows` receives zero padding.
+ * Treats `children[0]` as the scrollable transcript and `children.slice(1)` as the bottom
+ * dock. Live fullscreen rendering mounts a `VStack` layout root so the scroll view takes
+ * remaining height while focusable dock controls resist shrinking ahead of non-focusable
+ * chrome.
+ *
+ * `render(width)` remains a full logical padded document snapshot for `getRenderedLines()`
+ * and unmounted diagnostic tests without affecting live alternate-screen frames.
  */
-export class BottomDockedTuiMainScreen extends TuiMainScreen {
+export class FullscreenLayout extends TuiAltScreen {
   private cachedLayout: DockedLayoutCache | undefined;
+  private transcriptComponent: Component | undefined;
+  private transcriptScrollView: ScrollView | undefined;
 
-  override clear(): void {
+  constructor(terminal: Terminal, showHardwareCursor = false, jumpLabel?: () => string) {
+    super(terminal, showHardwareCursor, undefined, {
+      mouse: true,
+      wheelScrollLines: "auto",
+      ...(jumpLabel === undefined ? {} : { scrollToEndIndicator: jumpLabel }),
+      copyOnSelect: false,
+    });
+  }
+
+  override addChild(component: Component): void {
     this.cachedLayout = undefined;
-    super.clear();
+    super.addChild(component);
+    this.syncLayoutRoot();
   }
 
   override removeChild(component: Component): void {
     this.cachedLayout = undefined;
     super.removeChild(component);
+    this.syncLayoutRoot();
+  }
+
+  override clear(): void {
+    this.cachedLayout = undefined;
+    super.clear();
+    this.syncLayoutRoot();
   }
 
   override invalidate(): void {
     this.cachedLayout = undefined;
     super.invalidate();
+  }
+
+  /** Reset active text selection and re-enable follow-end on conversation replacement. */
+  resetHistoryView(): void {
+    this.resetTextSelection();
+    this.transcriptScrollView?.scrollToEnd();
+    this.requestRender();
   }
 
   override render(width: number): readonly string[] {
@@ -109,5 +144,33 @@ export class BottomDockedTuiMainScreen extends TuiMainScreen {
       lines,
     };
     return lines;
+  }
+
+  private syncLayoutRoot(): void {
+    const transcript = this.children[0];
+    if (transcript === undefined) {
+      this.setLayoutRoot(undefined);
+      return;
+    }
+
+    if (this.transcriptComponent !== transcript || this.transcriptScrollView === undefined) {
+      this.transcriptComponent = transcript;
+      this.transcriptScrollView = new ScrollView(transcript, {
+        primary: true,
+        follow: "end",
+        scrollbar: "hidden",
+      });
+    }
+
+    const scroll = this.transcriptScrollView;
+    this.setLayoutRoot(
+      new VStack([
+        { component: scroll, basis: 0, grow: 1, minSize: 0 },
+        ...this.children.slice(1).map((component) => ({
+          component,
+          shrink: isFocusable(component) ? 0 : 1,
+        })),
+      ]),
+    );
   }
 }

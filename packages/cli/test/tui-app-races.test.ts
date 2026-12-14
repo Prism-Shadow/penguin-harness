@@ -1,5 +1,5 @@
 /**
- * Race-condition and lifecycle regression tests for the PenguinHarness main-screen TUI (`runTui`):
+ * Race-condition and lifecycle regression tests for the PenguinHarness full-screen TUI (`runTui`):
  * approval settlement without duplicate/detach POSTs, explicit deny preservation, async Alt+Up
  * recall draft merging and cross-session guarding, `/goal` interruptibility, serialized initial
  * resume subscription, and SSE cleanup after delayed session creation or attach on exit.

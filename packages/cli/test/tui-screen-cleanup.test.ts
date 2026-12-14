@@ -18,20 +18,16 @@
  * - Given repeated `suspend()`/`resume()` and `start()`/`stop()` cycles on a screen with
  *   `processHooks: true`, process listener counts never grow (zero duplicate hooks) and return
  *   to baseline while suspended, stopped, or disposed.
- * - Given a suspended screen, `renderNow()`, `requestRender()`, `openPicker()`, `openHelp()`,
- *   and synthetic input are safely suppressed without writing to the terminal; `stop()` while
- *   suspended cancels a later `resume()`, and `dispose()` while suspended does not drain/stop again.
- * - Given `terminal.start()` throwing inside `start()`, no hooks leak and `isRunning()` stays false.
+ * - Given a running screen, `suspend()` and `stop()` restore alt screen (`\x1b[?1049l`) and mouse
+ *   without dumping transcript; suspended screens suppress renders/overlays/input, `stop()` cancels
+ *   `resume()`, and `dispose()` while suspended does not re-drain/stop.
+ * - Given `terminal.start()` throwing, alt screen rolls back with no leaked hooks; given `dispose()`
+ *   awaiting `terminal.drainInput()`, `SIGTERM` restores alt screen/mouse without leaking hooks.
  * - Given a real Node process running `createTuiScreen()` over `ProcessTerminal` with an active
- *   approval and busy session:
- *   - on `SIGTERM` (POSIX), terminal modes (`\x1b[?25h`, `\x1b[?2004l`, `\x1b[<u`) are restored,
- *     no intents or approval decisions are emitted, and the process terminates with signal `SIGTERM`;
- *   - on stdin EOF (`end`/`close`), terminal modes are restored promptly and exactly one
- *     `{ type: "leave", reason: "eof" }` intent is emitted without abort or approval decisions;
- *   - on an uncaught fatal error, terminal modes are restored without swallowing the crash or
- *     emitting intents or approval decisions;
- *   - on direct `process.exit()`, terminal modes are restored synchronously before exit without
- *     emitting intents or approval decisions.
+ *   approval and busy session: `SIGTERM` (POSIX), stdin EOF (`end`/`close`), uncaught fatal error,
+ *   and direct `process.exit()` all restore alt screen, mouse, cursor (`\x1b[?25h`), bracketed
+ *   paste (`\x1b[?2004l`), and keyboard protocol (`\x1b[<u` once) without dumping transcript or
+ *   sending approval decisions (only EOF emits `{ type: "leave", reason: "eof" }`).
  */
 import { spawn } from "node:child_process";
 import { EventEmitter } from "node:events";
@@ -57,6 +53,21 @@ const SCREEN_INDEX_PATH = path.resolve(
   "../src/tui/screen/index.ts",
 );
 const TSX_LOADER = import.meta.resolve("tsx");
+const EXIT_ALT_SCREEN = "\x1b[?1049l";
+const TRANSCRIPT_SENTINEL = "PENGUIN_CLEANUP_TRANSCRIPT_SENTINEL";
+const SENTINEL_ITEMS = [{ id: "m1", kind: "user" as const, text: TRANSCRIPT_SENTINEL }];
+
+function expectAltScreenRestored(output: string, processTerminal = false): void {
+  expect(output).toContain(EXIT_ALT_SCREEN);
+  expect(output).toContain("\x1b[?25h");
+  for (const mode of [1000, 1002, 1003, 1004, 1006]) expect(output).toContain(`\x1b[?${mode}l`);
+  const exitIdx = output.indexOf(EXIT_ALT_SCREEN);
+  expect(output.slice(exitIdx)).not.toContain(TRANSCRIPT_SENTINEL);
+  if (!processTerminal) return;
+  expect(output).toContain("\x1b[?2004l");
+  expect(output.split("\x1b[<u").length - 1).toBe(1);
+  expect(output.slice(0, exitIdx)).toContain(TRANSCRIPT_SENTINEL);
+}
 
 class FakeProcess extends EventEmitter implements LifecycleTargetProcess {
   readonly pid = 4242;
@@ -115,6 +126,7 @@ class FakeTerminal implements Terminal {
   cursorVisible = true;
   writes: string[] = [];
   throwOnStart = false;
+  pendingDrain?: Promise<void>;
   private onInput?: (data: string) => void;
 
   start(onInput: (data: string) => void): void {
@@ -130,6 +142,7 @@ class FakeTerminal implements Terminal {
   }
   async drainInput(): Promise<void> {
     this.drainCount += 1;
+    if (this.pendingDrain) await this.pendingDrain;
   }
   write(data: string): void {
     this.writes.push(data);
@@ -345,18 +358,23 @@ describe("TUI screen suspend/resume safety and hook leak prevention", () => {
     expect(process.listenerCount("uncaughtExceptionMonitor")).toBe(baseline.uncaught);
   });
 
-  it("blocks unsafe renders, overlays, and intents while suspended, and handles stop/dispose while suspended", async () => {
+  it("restores alt screen without dumping transcript on suspend/stop, blocks renders while suspended, and handles stop/dispose while suspended", async () => {
     const term = new FakeTerminal();
     const intents: ScreenIntent[] = [];
     const screen = trackScreen(
       createTuiScreen({
         terminal: term,
         color: false,
+        initialState: { items: SENTINEL_ITEMS },
         onIntent: (intent) => intents.push(intent),
       }),
     );
     screen.start();
+    screen.renderNow(true);
+    expect(term.writes.join("")).toContain(TRANSCRIPT_SENTINEL);
+    term.writes = [];
     screen.suspend();
+    expectAltScreenRestored(term.writes.join(""));
     term.writes = [];
 
     // While suspended, rendering and opening overlays must do nothing
@@ -376,9 +394,15 @@ describe("TUI screen suspend/resume safety and hook leak prevention", () => {
     expect(screen.isRunning()).toBe(false);
     expect(term.startCount).toBe(1);
 
-    // dispose() while suspended does not drain or stop the terminal a second time
+    // Explicit stop() while running restores alt screen and mouse without dumping transcript
     screen.start();
     expect(term.startCount).toBe(2);
+    term.writes = [];
+    screen.stop();
+    expectAltScreenRestored(term.writes.join(""));
+
+    // dispose() while suspended does not drain or stop the terminal a second time
+    screen.start();
     screen.suspend();
     const stopsAfterSuspend = term.stopCount;
     await screen.dispose();
@@ -402,8 +426,39 @@ describe("TUI screen suspend/resume safety and hook leak prevention", () => {
 
     expect(() => screen.start()).toThrow("tty open failed");
     expect(screen.isRunning()).toBe(false);
+    expectAltScreenRestored(term.writes.join(""));
     expect(process.listenerCount("SIGINT")).toBe(baselineSigint);
     expect(process.listenerCount("exit")).toBe(baselineExit);
+  });
+
+  it("restores alt screen if SIGTERM arrives while dispose() awaits terminal.drainInput", async () => {
+    const baseline = process.listenerCount("SIGTERM");
+    const onSigterm = vi.fn();
+    process.on("SIGTERM", onSigterm);
+    let releaseDrain = () => {};
+    const term = new FakeTerminal();
+    term.pendingDrain = new Promise<void>((r) => {
+      releaseDrain = r;
+    });
+    const screen = trackScreen(
+      createTuiScreen({ terminal: term, color: false, processHooks: true }),
+    );
+    try {
+      screen.start();
+      term.writes = [];
+      const disposing = screen.dispose();
+      expect(term.drainCount).toBe(1);
+      process.emit("SIGTERM", "SIGTERM");
+      expectAltScreenRestored(term.writes.join(""));
+      expect(onSigterm).toHaveBeenCalledTimes(1);
+      releaseDrain();
+      await disposing;
+      expect(screen.isRunning()).toBe(false);
+      expect(process.listenerCount("SIGTERM")).toBe(baseline + 1);
+    } finally {
+      releaseDrain();
+      process.off("SIGTERM", onSigterm);
+    }
   });
 });
 
@@ -424,13 +479,13 @@ const intents = [];
 const screen = createTuiScreen({
   color: false,
   spinnerIntervalMs: 0,
-  initialState: { activity: { status: "running" } },
+  initialState: { activity: { status: "running" }, items: ${JSON.stringify(SENTINEL_ITEMS)} },
   onIntent: (intent) => {
     intents.push(intent);
     process.stderr.write("INTENT:" + JSON.stringify(intent) + "\\n");
   },
 });
-screen.start();
+screen.start(); screen.renderNow(true);
 void screen.requestApproval({ id: "ap-1", toolName: "exec_command" }).then((res) => {
   process.stderr.write("APPROVAL_RESOLVED:" + res.decision + "\\n");
 });
@@ -475,7 +530,7 @@ ${triggerCode}
   }
 
   it.skipIf(process.platform === "win32")(
-    "restores cursor, bracketed paste, and keyboard protocol on SIGTERM without emitting abort or approval decisions",
+    "restores alt screen, mouse, cursor, bracketed paste, and keyboard protocol on SIGTERM without emitting abort or approval decisions",
     async () => {
       const res = await runChildScenario(`
 setTimeout(() => {
@@ -485,9 +540,7 @@ setTimeout(() => {
 setTimeout(() => {}, 2000);
 `);
       expect(res.signal).toBe("SIGTERM");
-      expect(res.stdout).toContain("\x1b[?25h");
-      expect(res.stdout).toContain("\x1b[?2004l");
-      expect(res.stdout.split("\x1b[<u").length - 1).toBe(1);
+      expectAltScreenRestored(res.stdout, true);
       expect(res.stderr).not.toContain("INTENT:");
       expect(res.stderr).not.toContain("APPROVAL_RESOLVED:");
     },
@@ -504,9 +557,7 @@ setTimeout(() => {
       { closeStdin: true },
     );
     expect(res.status).toBe(0);
-    expect(res.stdout).toContain("\x1b[?25h");
-    expect(res.stdout).toContain("\x1b[?2004l");
-    expect(res.stdout.split("\x1b[<u").length - 1).toBe(1);
+    expectAltScreenRestored(res.stdout, true);
     const emittedIntents = res.stderr
       .split(/\r?\n/)
       .filter((line) => line.startsWith("INTENT:"))
@@ -525,9 +576,7 @@ setTimeout(() => {
     expect(res.status).not.toBe(0);
     expect(res.status).not.toBe(99);
     expect(res.stderr).toContain("fatal-tui-boom");
-    expect(res.stdout).toContain("\x1b[?25h");
-    expect(res.stdout).toContain("\x1b[?2004l");
-    expect(res.stdout.split("\x1b[<u").length - 1).toBe(1);
+    expectAltScreenRestored(res.stdout, true);
     expect(res.stderr).not.toContain("INTENT:");
     expect(res.stderr).not.toContain("APPROVAL_RESOLVED:");
   });
@@ -540,9 +589,7 @@ setTimeout(() => {
 }, 15);
 `);
     expect(res.status).toBe(0);
-    expect(res.stdout).toContain("\x1b[?25h");
-    expect(res.stdout).toContain("\x1b[?2004l");
-    expect(res.stdout.split("\x1b[<u").length - 1).toBe(1);
+    expectAltScreenRestored(res.stdout, true);
     expect(res.stderr).not.toContain("INTENT:");
     expect(res.stderr).not.toContain("APPROVAL_RESOLVED:");
   });

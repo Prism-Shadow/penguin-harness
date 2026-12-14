@@ -110,7 +110,7 @@ const EN_COPY: ScreenCopy = {
   modelPickerSubtitle: "Select a configured model for this Session",
   modelPickerEmpty: "No configured models. Run /login to connect a provider.",
   helpTitle: "Keyboard shortcuts",
-  helpSubtitle: "Main-screen terminal controls",
+  helpSubtitle: "Fullscreen terminal controls",
   helpCloseHint: "Esc or F1 to close",
   helpSections: [
     {
@@ -140,6 +140,11 @@ const EN_COPY: ScreenCopy = {
         },
         { keys: "/settings", description: "Preferences (/default, /resume, /agent, /clear)" },
         { keys: "Ctrl+O  Ctrl+T", description: "Toggle tool output (Ctrl+O) or thinking (Ctrl+T)" },
+        { keys: "PgUp / PgDn", description: "Scroll transcript (or wheel; pages long approvals)" },
+        {
+          keys: "Ctrl+Home / End",
+          description: "Jump transcript to top (Ctrl+Home) or latest (Ctrl+End)",
+        },
       ],
     },
     {
@@ -215,7 +220,7 @@ const ZH_COPY: ScreenCopy = {
   modelPickerSubtitle: "为当前 Session 选择已配置的模型",
   modelPickerEmpty: "尚无已配置的模型。输入 /login 连接提供商。",
   helpTitle: "快捷键",
-  helpSubtitle: "终端主屏控制",
+  helpSubtitle: "全屏终端控制",
   helpCloseHint: "按 Esc 或 F1 关闭",
   helpSections: [
     {
@@ -236,6 +241,11 @@ const ZH_COPY: ScreenCopy = {
         { keys: "/login  /logout", description: "连接模型提供商与 API Key，或清除凭据" },
         { keys: "/settings", description: "偏好设置（/default、/resume、/agent、/clear）" },
         { keys: "Ctrl+O  Ctrl+T", description: "展开折叠工具输出（Ctrl+O）或思考过程（Ctrl+T）" },
+        { keys: "PgUp / PgDn", description: "滚动对话记录（也支持滚轮；长审批时翻页）" },
+        {
+          keys: "Ctrl+Home / End",
+          description: "跳到对话顶部（Ctrl+Home）或回到最新输出（Ctrl+End）",
+        },
       ],
     },
     {

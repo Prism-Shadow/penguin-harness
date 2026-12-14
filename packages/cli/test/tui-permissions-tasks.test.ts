@@ -1,5 +1,5 @@
 /**
- * Behavior tests for `/permissions` and `/tasks` in the PenguinHarness main-screen TUI (`runTui`):
+ * Behavior tests for `/permissions` and `/tasks` in the PenguinHarness full-screen TUI (`runTui`):
  *
  * Scenarios:
  * - Given `/` slash command parsing and autocomplete in `en` and `zh`, `/permissions` (bare, valid

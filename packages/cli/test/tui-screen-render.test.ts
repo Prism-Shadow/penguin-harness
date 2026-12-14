@@ -58,6 +58,7 @@ import {
   type ScreenIntent,
   type TranscriptItem,
 } from "../src/tui/screen/index.js";
+import { fullscreenRows } from "./tui-frame.js";
 
 class FakeTerminal implements Terminal {
   columns: number;
@@ -107,10 +108,6 @@ class FakeTerminal implements Terminal {
   clearWrites(): void {
     this.writes = [];
   }
-
-  lastOutputPlain(): string {
-    return stripTerminalSequences(this.writes.join("").replace(/\x1b\[\?2026[hl]/g, ""));
-  }
 }
 
 function extractFooterLines(rendered: readonly string[]): string[] {
@@ -126,7 +123,7 @@ function extractFooterLines(rendered: readonly string[]): string[] {
 function captureOverlayFrame(term: FakeTerminal, screen: PenguinTuiScreen): string[] {
   term.clearWrites();
   screen.renderNow(true);
-  return term.lastOutputPlain().split("\r\n");
+  return fullscreenRows(term.writes.join("")).map((line) => stripTerminalSequences(line));
 }
 
 function extractBottomOverlayPanel(frame: readonly string[], width: number): readonly string[] {
@@ -791,14 +788,14 @@ describe("TUI screen rendering, caching, toggles, CJK, diffs, bilingual copy, an
     expect(initialFrame[23]).toContain("F1 help");
     expect(initialPlain).toContain("Keyboard shortcuts");
     expect(initialPlain).toContain("Esc or F1 to close");
-    expect(initialPlain).toContain("1-13/18");
+    expect(initialPlain).toContain("1-13/20");
     expect(initialPlain).not.toContain("Leave session when input is empty");
     for (const line of initialFrame) {
       expect(visibleWidth(line)).toBeLessThanOrEqual(80);
     }
 
     // Pressing Down reaches the final shortcuts and clamps at the end without overshooting.
-    for (let i = 0; i < 8; i += 1) {
+    for (let i = 0; i < 10; i += 1) {
       term.send("\x1b[B");
     }
     const bottomFrame = captureOverlayFrame(term, screen);
@@ -807,17 +804,19 @@ describe("TUI screen rendering, caching, toggles, CJK, diffs, bilingual copy, an
 
     expect(bottomOverlay.length).toBeLessThanOrEqual(19);
     expect(bottomFrame[23]).toContain("F1 help");
+    expect(bottomPlain).toContain("PgUp / PgDn");
+    expect(bottomPlain).toContain("Ctrl+Home / End");
     expect(bottomPlain).toContain("Session control");
     expect(bottomPlain).toContain("Esc");
     expect(bottomPlain).toContain("Ctrl+C");
     expect(bottomPlain).toContain("Ctrl+D");
     expect(bottomPlain).toContain("Leave session when input is empty");
     expect(bottomPlain).toContain("Esc or F1 to close");
-    expect(bottomPlain).toContain("6-18/18");
+    expect(bottomPlain).toContain("8-20/20");
 
     // Pressing Up once immediately steps back from the clamped bottom.
     term.send("\x1b[A");
-    expect(captureOverlayFrame(term, screen).join("\n")).toContain("5-17/18");
+    expect(captureOverlayFrame(term, screen).join("\n")).toContain("7-19/20");
 
     // Resizing shorter dynamically re-budgets lines while keeping rules, footer, hints, and Down access intact.
     term.resize(80, 12);
@@ -840,7 +839,7 @@ describe("TUI screen rendering, caching, toggles, CJK, diffs, bilingual copy, an
     expect(shortBottomOverlay.length).toBeLessThanOrEqual(9);
     expect(shortBottomFrame[11]).toContain("F1 help");
     expect(shortBottomPlain).toContain("Ctrl+D");
-    expect(shortBottomPlain).toContain("14-18/18");
+    expect(shortBottomPlain).toContain("16-20/20");
     expect(shortBottomPlain).toContain("Esc or F1 to close");
 
     // Resizing taller clamps the scroll offset back cleanly so all shortcuts and commands fit without scrolling.
@@ -856,9 +855,11 @@ describe("TUI screen rendering, caching, toggles, CJK, diffs, bilingual copy, an
     expect(tallPlain).toContain("/logout");
     expect(tallPlain).toContain("/settings");
     expect(tallPlain).toContain("/resume");
+    expect(tallPlain).toContain("PgUp / PgDn");
+    expect(tallPlain).toContain("Ctrl+Home / End");
     expect(tallPlain).toContain("Ctrl+D");
     expect(tallPlain).toContain("Esc or F1 to close");
-    expect(tallPlain).not.toContain("/18");
+    expect(tallPlain).not.toContain("/20");
 
     // Switching to Chinese renders localized help with all new hotkeys and commands within columns.
     screen.closeOverlay();
@@ -874,6 +875,8 @@ describe("TUI screen rendering, caching, toggles, CJK, diffs, bilingual copy, an
     expect(zhHelp).toContain("/login");
     expect(zhHelp).toContain("/settings");
     expect(zhHelp).toContain("/resume");
+    expect(zhHelp).toContain("PgUp / PgDn");
+    expect(zhHelp).toContain("Ctrl+Home / End");
     for (const line of zhFrame) {
       expect(visibleWidth(line)).toBeLessThanOrEqual(80);
     }

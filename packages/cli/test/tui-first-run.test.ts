@@ -1,5 +1,5 @@
 /**
- * First-run and model-readiness UX behavior for the PenguinHarness main-screen TUI.
+ * First-run and model-readiness UX behavior for the PenguinHarness full-screen TUI.
  *
  * Scenarios:
  * - Given an empty Project with no configured models on an 80x24 English or 60x18 Chinese
@@ -47,6 +47,7 @@ import { createTuiScreen, type PenguinTuiScreen } from "../src/tui/screen/index.
 import { createScreenTheme } from "../src/tui/screen/theme.js";
 import { renderCompactBanner, renderWelcomeBanner } from "../src/tui/screen/welcome.js";
 import { FakeServer } from "./fake-server.js";
+import { fullscreenRows } from "./tui-frame.js";
 
 const ANSI_SGR_RE = /\x1b\[[0-9;]*m/;
 const LOGO_OR_FRAME_RE = /[▄▀█▌▐▾┌┐└┘]/;
@@ -109,25 +110,11 @@ class FakeTerminal implements Terminal {
   }
 
   renderedFrameLines(): string[] {
-    const raw = this.writes.join("");
-    const startMarker = "\x1b[?2026h";
-    const endMarker = "\x1b[?2026l";
-    const startIdx = raw.lastIndexOf(startMarker);
-    const endIdx = startIdx === -1 ? -1 : raw.indexOf(endMarker, startIdx + startMarker.length);
-    const framePayload =
-      startIdx !== -1 && endIdx !== -1 ? raw.slice(startIdx + startMarker.length, endIdx) : raw;
-    return stripTerminalSequences(framePayload).split("\r\n");
+    return fullscreenRows(this.writes.join("")).map((line) => stripTerminalSequences(line));
   }
 
   rawLatestFrame(): string {
-    const raw = this.writes.join("");
-    const startMarker = "\x1b[?2026h";
-    const endMarker = "\x1b[?2026l";
-    const startIdx = raw.lastIndexOf(startMarker);
-    const endIdx = startIdx === -1 ? -1 : raw.indexOf(endMarker, startIdx + startMarker.length);
-    return startIdx !== -1 && endIdx !== -1
-      ? raw.slice(startIdx + startMarker.length, endIdx)
-      : raw;
+    return fullscreenRows(this.writes.join("")).join("\n");
   }
 }
 
