@@ -29,6 +29,7 @@
  *   content type, a stream as it is produced and a redirect relative to its mount, never the
  *   app's cookies; JSON stays the default.
  * - It is scoped to the Project's users.
+ * - Its UI serves no file through a link in ui/, to a file or to a folder outside it.
  * - An Agent's first workbench, made with nothing but file tools, is noticed without a list.
  * - A workbench written in JavaScript is refused with the rename it needs.
  *
@@ -816,6 +817,32 @@ describe("a loaded workbench", { timeout: 30_000 }, () => {
     expect((await owner.get(`${BASE}/nope/ui/index.html`)).status).toBe(404);
     expect((await owner.get(`${BASE}/nope/api/`)).status).toBe(404);
   });
+
+  // skipIf(win32): creating a symlink there needs a privilege the CI user does not hold.
+  it.skipIf(process.platform === "win32")(
+    "serves no file through a link in ui/, to a file or to a folder outside it",
+    async () => {
+      const outside = path.join(t.root, "outside-ui");
+      await fs.mkdir(outside, { recursive: true });
+      await fs.writeFile(path.join(outside, "secret.txt"), "secret");
+      const fileLink = path.join(dir, "ui", "leak.txt");
+      const folderLink = path.join(dir, "ui", "linked");
+      await fs.symlink(path.join(outside, "secret.txt"), fileLink);
+      await fs.symlink(outside, folderLink);
+      try {
+        for (const rel of ["leak.txt", "linked/secret.txt"]) {
+          const res = await owner.get(`${BASE}/demo/ui/${rel}`);
+          expect(res.status, rel).toBe(404);
+          expect(await res.text(), rel).not.toContain("secret");
+        }
+        // The real files beside them still serve.
+        expect((await owner.get(`${BASE}/demo/ui/index.html`)).status).toBe(200);
+      } finally {
+        await fs.rm(fileLink);
+        await fs.rm(folderLink);
+      }
+    },
+  );
 
   it("notices an Agent's FIRST workbench, made with nothing but its file tools", async () => {
     // Each retry owns its app: beforeAll's shared Project retains a created Agent after

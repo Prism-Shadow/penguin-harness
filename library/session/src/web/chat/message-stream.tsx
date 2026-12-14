@@ -58,6 +58,7 @@ import { createStreamFollow, followToBottom, stickToBottom } from "./stream-foll
 import type { StreamFollow } from "./stream-follow";
 import type { ForkTarget } from "./task-stats-line";
 import { useStreamSelectionMenu } from "./stream-selection-menu";
+import { openLinkByContributor } from "./link-actions";
 import { stoppedTurnMessage, type StoppedMessage } from "./stopped-turn";
 
 /**
@@ -738,9 +739,12 @@ export function MessageStream({
           ) : (
             // Links in replies, reasoning and compaction summaries name files of this Session's
             // Workspace: they open in its Files panel rather than a new tab (see workspace-links.tsx).
+            // A web link's plain click goes to the link actions first: in the desktop app, the
+            // built-in browser opens it beside the conversation.
             <WorkspaceLinksProvider
               workspace={ctx.workspace ?? null}
               onOpenFile={ctx.onOpenFile}
+              onOpenWeb={openLinkByContributor}
               navigate={navigate}
             >
               <FindRevealContext.Provider value={revealedForFind}>
