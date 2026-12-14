@@ -6,7 +6,7 @@ import {
   type Token,
   type Tokens,
 } from "@earendil-works/pi-tui";
-import type { ScreenTheme } from "../theme.js";
+import { closeOpenAnsiAtLineEnd, type ScreenTheme } from "../theme.js";
 import { renderPiBlock } from "./inline.js";
 import { renderMarkdownTable } from "./table.js";
 
@@ -14,10 +14,10 @@ const NEST_INDENT = "  ";
 
 function clipRow(line: string, width: number, colorEnabled: boolean): string {
   if (visibleWidth(line) <= width) {
-    return colorEnabled ? line : stripTerminalSequences(line);
+    return colorEnabled ? closeOpenAnsiAtLineEnd(line) : stripTerminalSequences(line);
   }
   const clipped = truncateToWidth(line, width, "…");
-  return colorEnabled ? clipped : stripTerminalSequences(clipped);
+  return colorEnabled ? closeOpenAnsiAtLineEnd(clipped) : stripTerminalSequences(clipped);
 }
 
 /**
@@ -63,7 +63,10 @@ export function renderMarkdownList(
     const bullet = token.ordered ? `${startNumber + i}. ` : "- ";
     const taskMarker = item.task ? `[${item.checked ? "x" : " "}] ` : "";
     const marker = `${bullet}${taskMarker}`;
-    const firstPrefix = `${indent}${theme.markdown.listBullet(marker)}`;
+    const styledMarker = token.ordered
+      ? theme.markdownRoles.listNumber(marker)
+      : theme.markdownRoles.listBullet(marker);
+    const firstPrefix = `${indent}${styledMarker}`;
     const contPrefix = `${indent}${" ".repeat(visibleWidth(marker))}`;
     const prefixW = visibleWidth(firstPrefix);
     const useInlinePrefix = prefixW < safeWidth;

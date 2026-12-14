@@ -13,14 +13,14 @@
  *   and `shadeSurfaceLines` pad to width, re-apply subtle dark/light backgrounds across resets,
  *   degrade cleanly on basic terminals, and keep `CURSOR_MARKER` intact under NO_COLOR; env
  *   detectors classify depth and appearance without querying the terminal.
- * - Given Markdown headings, inline code, links, list bullets, and emphasis, rendered output
- *   applies amber headings, green inline code, blue underlined links, accent bullets, and bold
- *   emphasis; under NO_COLOR (even with OSC 8 hyperlink capabilities enabled), zero escape
- *   sequences leak and link URLs remain visible.
- * - Given fenced TS/JS, Python, shell, diff/patch, and unknown code blocks, syntax coloring
- *   highlights language tokens cleanly without miscoloring property access or string contents,
- *   retains native diff colors, leaves unknown languages plain, and emits zero ANSI under
- *   NO_COLOR.
+ * - Given Markdown headings, inline code, links, list bullets/numbers, and emphasis across dark,
+ *   light, and basic themes, rendered output applies distinct theme-aware role colors; under
+ *   NO_COLOR (even with OSC 8 hyperlink capabilities enabled), zero escape sequences leak and
+ *   link URLs remain visible.
+ * - Given fenced TS/JS, Python, shell, diff/patch, and unknown code blocks across dark, light,
+ *   and basic themes, syntax coloring highlights language tokens cleanly without miscoloring
+ *   property access or string contents, retains diff coloring (including native basic ANSI codes),
+ *   leaves unknown languages plain, and emits zero ANSI under NO_COLOR.
  * - Given tight lists whose items fit on one row at wide widths and wrap across multiple actual
  *   rows at narrower widths (including nested lists and CJK prose), compact single-row items
  *   stay unspaced while multi-row items gain breathing room without double blank gaps.
@@ -232,9 +232,9 @@ describe("TUI transcript typography, shading, Markdown semantics, syntax, lists,
     expect(visibleWidth(noColorRow)).toBeLessThanOrEqual(12);
   });
 
-  it("applies semantic Markdown colors (amber headings, green code, blue underlined links, accent bullets, bold emphasis) and leaks zero escapes under NO_COLOR", () => {
+  it("applies theme-aware semantic Markdown colors across dark, light, and basic themes and leaks zero escapes under NO_COLOR", () => {
     setCapabilities({ images: null, trueColor: true, hyperlinks: false });
-    const coloredTheme = createScreenTheme(true, { colorDepth: "truecolor", appearance: "dark" });
+    const darkTheme = createScreenTheme(true, { colorDepth: "truecolor", appearance: "dark" });
     const sample = [
       "# Main Heading",
       "",
@@ -246,22 +246,40 @@ describe("TUI transcript typography, shading, Markdown semantics, syntax, lists,
       "1. First numbered",
     ].join("\n");
 
-    const md = new TranscriptMarkdown(sample, coloredTheme);
-    const rendered = md.render(90).join("\n");
+    const rendered = new TranscriptMarkdown(sample, darkTheme).render(90).join("\n");
 
-    // Amber headings + bold (H1 also underlined).
-    expect(rendered).toContain("\x1b[33m\x1b[1m\x1b[4mMain Heading");
-    expect(rendered).toContain("\x1b[33m\x1b[1mSection Heading");
-    // Green inline code.
-    expect(rendered).toContain("\x1b[32mcreateScreenTheme\x1b[39m");
-    // Bold emphasis without competing foreground color.
-    expect(rendered).toContain("\x1b[1mbold emphasis\x1b[22m");
-    // Blue underlined link.
-    expect(rendered).toContain("\x1b[34m\x1b[4mPenguin Docs\x1b[24m\x1b[39m");
-    expect(rendered).toContain("https://penguin.ooo/docs");
-    // Accent bullets for unordered and ordered lists.
-    expect(rendered).toContain("\x1b[36m- \x1b[39mFirst bullet");
-    expect(rendered).toContain("\x1b[36m1. \x1b[39mFirst numbered");
+    // Distinct dark truecolor headings (H1 bold+underline, H2 bold), inline code, rose bold,
+    // blue underlined link + muted URL, and distinct unordered/ordered list markers.
+    expect(rendered).toContain("\x1b[1;38;2;255;158;100m\x1b[4mMain Heading\x1b[24m\x1b[22;39m");
+    expect(rendered).toContain("\x1b[1;38;2;245;194;142mSection Heading\x1b[22;39m");
+    expect(rendered).toContain("\x1b[38;2;134;228;146mcreateScreenTheme\x1b[39m");
+    expect(rendered).toContain("\x1b[1;38;2;245;142;182mbold emphasis\x1b[22;39m");
+    expect(rendered).toContain("\x1b[38;2;122;186;255m\x1b[4mPenguin Docs\x1b[24m\x1b[39m");
+    expect(rendered).toContain("\x1b[38;2;146;166;202m (https://penguin.ooo/docs)\x1b[39m");
+    expect(rendered).toContain("\x1b[38;2;118;224;196m- \x1b[39mFirst bullet");
+    expect(rendered).toContain("\x1b[38;2;194;168;248m1. \x1b[39mFirst numbered");
+
+    // Light truecolor theme uses calibrated high-contrast light-background role colors.
+    const lightTheme = createScreenTheme(true, { colorDepth: "truecolor", appearance: "light" });
+    const lightOut = new TranscriptMarkdown(sample, lightTheme).render(90).join("\n");
+    expect(lightOut).toContain("\x1b[1;38;2;176;58;0m\x1b[4mMain Heading\x1b[24m\x1b[22;39m");
+    expect(lightOut).toContain("\x1b[1;38;2;194;88;12mSection Heading\x1b[22;39m");
+    expect(lightOut).toContain("\x1b[38;2;22;124;54mcreateScreenTheme\x1b[39m");
+    expect(lightOut).toContain("\x1b[1;38;2;184;34;100mbold emphasis\x1b[22;39m");
+    expect(lightOut).toContain("\x1b[38;2;12;96;212m\x1b[4mPenguin Docs\x1b[24m\x1b[39m");
+    expect(lightOut).toContain("\x1b[38;2;12;128;106m- \x1b[39mFirst bullet");
+    expect(lightOut).toContain("\x1b[38;2;106;64;194m1. \x1b[39mFirst numbered");
+
+    // Basic 16-color terminal falls back to native SGR foreground colors.
+    const basicTheme = createScreenTheme(true, { colorDepth: "basic" });
+    const basicOut = new TranscriptMarkdown(sample, basicTheme).render(90).join("\n");
+    expect(basicOut).toContain("\x1b[1;33m\x1b[4mMain Heading\x1b[24m\x1b[22;39m");
+    expect(basicOut).toContain("\x1b[1;33mSection Heading\x1b[22;39m");
+    expect(basicOut).toContain("\x1b[32mcreateScreenTheme\x1b[39m");
+    expect(basicOut).toContain("\x1b[1;35mbold emphasis\x1b[22;39m");
+    expect(basicOut).toContain("\x1b[34m\x1b[4mPenguin Docs\x1b[24m\x1b[39m");
+    expect(basicOut).toContain("\x1b[36m- \x1b[39mFirst bullet");
+    expect(basicOut).toContain("\x1b[35m1. \x1b[39mFirst numbered");
 
     // Under NO_COLOR, even when terminal capabilities advertise OSC 8 hyperlinks, emit zero escapes
     // and keep the link target visible in plain text.
@@ -273,8 +291,8 @@ describe("TUI transcript typography, shading, Markdown semantics, syntax, lists,
     expect(plainOut).toContain("createScreenTheme");
   });
 
-  it("highlights TS/JS, Python, shell, and diff fenced blocks without new deps, ignores unknown languages, and respects NO_COLOR", () => {
-    const theme = createScreenTheme(true, { colorDepth: "truecolor" });
+  it("highlights TS/JS, Python, shell, and diff fenced blocks across dark, light, and basic themes, ignores unknown languages, and respects NO_COLOR", () => {
+    const darkTheme = createScreenTheme(true, { colorDepth: "truecolor", appearance: "dark" });
     const sample = [
       "```ts",
       "// 中文注释",
@@ -312,41 +330,70 @@ describe("TUI transcript typography, shading, Markdown semantics, syntax, lists,
       "```",
     ].join("\n");
 
-    const rendered = new TranscriptMarkdown(sample, theme).render(90).join("\n");
+    const rendered = new TranscriptMarkdown(sample, darkTheme).render(90).join("\n");
 
-    // TS/JS: keyword magenta, type cyan, number/bool yellow, comment dim, string green, property .default plain.
-    expect(rendered).toContain("\x1b[2m// 中文注释\x1b[22m");
-    expect(rendered).toContain("\x1b[35mexport\x1b[39m");
-    expect(rendered).toContain("\x1b[36mnumber\x1b[39m");
-    expect(rendered).toContain("\x1b[33m4123\x1b[39m");
-    expect(rendered).toContain("\x1b[33mtrue\x1b[39m");
+    // TS/JS (dark truecolor): comment, keyword, type/symbol, number/bool, string; property .default stays plain.
+    expect(rendered).toContain("\x1b[38;2;147;153;178m// 中文注释\x1b[39m");
+    expect(rendered).toContain("\x1b[38;2;203;166;247mexport\x1b[39m");
+    expect(rendered).toContain("\x1b[38;2;137;220;235mnumber\x1b[39m");
+    expect(rendered).toContain("\x1b[38;2;250;179;135m4123\x1b[39m");
+    expect(rendered).toContain("\x1b[38;2;250;179;135mtrue\x1b[39m");
     expect(rendered).toContain("obj.default");
-    expect(rendered).not.toContain("obj.\x1b[35mdefault");
-    expect(rendered).toContain("\x1b[2m     block comment */\x1b[22m");
-    expect(rendered).toContain("\x1b[32m`ready // ${port}`\x1b[39m");
+    expect(rendered).not.toMatch(/obj\.\x1b\[[^m]*mdefault/);
+    expect(rendered).toContain("\x1b[38;2;147;153;178m     block comment */\x1b[39m");
+    expect(rendered).toContain("\x1b[38;2;166;227;161m`ready // ${port}`\x1b[39m");
 
-    // Python: decorator cyan, def magenta, str cyan, triple string green, comment dim.
-    expect(rendered).toContain("\x1b[36m@dataclass\x1b[39m");
-    expect(rendered).toContain("\x1b[35mdef\x1b[39m");
-    expect(rendered).toContain("\x1b[36mstr\x1b[39m");
-    expect(rendered).toContain('\x1b[32m    第二行"""\x1b[39m');
-    expect(rendered).toContain("\x1b[2m# note\x1b[22m");
+    // Python: decorator, keyword, builtin type, triple string, comment.
+    expect(rendered).toContain("\x1b[38;2;137;220;235m@dataclass\x1b[39m");
+    expect(rendered).toContain("\x1b[38;2;203;166;247mdef\x1b[39m");
+    expect(rendered).toContain("\x1b[38;2;137;220;235mstr\x1b[39m");
+    expect(rendered).toContain('\x1b[38;2;166;227;161m    第二行"""\x1b[39m');
+    expect(rendered).toContain("\x1b[38;2;147;153;178m# note\x1b[39m");
 
-    // Shell: keyword magenta, env var / $VAR / flags cyan, string green, foo#bar not a comment.
-    expect(rendered).toContain("\x1b[35mexport\x1b[39m \x1b[36mAPI_URL\x1b[39m=");
-    expect(rendered).toContain("\x1b[36m$ENV_NAME\x1b[39m");
-    expect(rendered).toContain("\x1b[36m--silent\x1b[39m");
+    // Shell: keyword, env var / $VAR / flags, foo#bar not treated as comment, trailing comment.
+    expect(rendered).toContain(
+      "\x1b[38;2;203;166;247mexport\x1b[39m \x1b[38;2;137;220;235mAPI_URL\x1b[39m=",
+    );
+    expect(rendered).toContain("\x1b[38;2;137;220;235m$ENV_NAME\x1b[39m");
+    expect(rendered).toContain("\x1b[38;2;137;220;235m--silent\x1b[39m");
     expect(rendered).toContain("foo#bar;");
-    expect(rendered).toContain("\x1b[2m# done\x1b[22m");
+    expect(rendered).toContain("\x1b[38;2;147;153;178m# done\x1b[39m");
 
-    // Diff retained with exact native codes.
+    // Diff (dark truecolor): bold header + themed hunk, remove, add, and muted context.
     expect(rendered).toContain("\x1b[1mdiff --git a/a.ts b/a.ts\x1b[0m");
-    expect(rendered).toContain("\x1b[36m@@ -1,2 +1,2 @@\x1b[0m");
-    expect(rendered).toContain("\x1b[31m-old()\x1b[0m");
-    expect(rendered).toContain("\x1b[32m+new()\x1b[0m");
+    expect(rendered).toContain("\x1b[38;2;137;220;235m@@ -1,2 +1,2 @@\x1b[39m");
+    expect(rendered).toContain("\x1b[38;2;243;139;168m-old()\x1b[39m");
+    expect(rendered).toContain("\x1b[38;2;166;227;161m+new()\x1b[39m");
+    expect(rendered).toContain("\x1b[38;2;147;153;178m context\x1b[39m");
 
     // Unknown language stays unhighlighted.
     expect(rendered).toContain("  const untouched = 1;");
+
+    // Light truecolor uses light-calibrated syntax and diff colors.
+    const lightRendered = new TranscriptMarkdown(
+      sample,
+      createScreenTheme(true, { colorDepth: "truecolor", appearance: "light" }),
+    )
+      .render(90)
+      .join("\n");
+    expect(lightRendered).toContain("\x1b[38;2;136;57;239mexport\x1b[39m");
+    expect(lightRendered).toContain("\x1b[38;2;18;126;134m@@ -1,2 +1,2 @@\x1b[39m");
+    expect(lightRendered).toContain("\x1b[38;2;207;34;46m-old()\x1b[39m");
+    expect(lightRendered).toContain("\x1b[38;2;26;127;55m+new()\x1b[39m");
+
+    // Basic 16-color uses native ANSI syntax and diff codes.
+    const basicRendered = new TranscriptMarkdown(
+      sample,
+      createScreenTheme(true, { colorDepth: "basic" }),
+    )
+      .render(90)
+      .join("\n");
+    expect(basicRendered).toContain("\x1b[35mexport\x1b[39m");
+    expect(basicRendered).toContain("\x1b[90m// 中文注释\x1b[39m");
+    expect(basicRendered).toContain("\x1b[1mdiff --git a/a.ts b/a.ts\x1b[0m");
+    expect(basicRendered).toContain("\x1b[36m@@ -1,2 +1,2 @@\x1b[39m");
+    expect(basicRendered).toContain("\x1b[31m-old()\x1b[39m");
+    expect(basicRendered).toContain("\x1b[32m+new()\x1b[39m");
 
     // NO_COLOR produces zero ANSI across every language.
     const noColorOut = new TranscriptMarkdown(sample, createScreenTheme(false))
@@ -403,7 +450,7 @@ describe("TUI transcript typography, shading, Markdown semantics, syntax, lists,
 
   it("renders borderless natural-width Markdown tables with low-contrast rules, preserves inline styles/links, and falls back to labeled records on narrow fragmented grids", () => {
     setCapabilities({ images: null, trueColor: true, hyperlinks: false });
-    const theme = createScreenTheme(true, { colorDepth: "truecolor" });
+    const theme = createScreenTheme(true, { colorDepth: "truecolor", appearance: "dark" });
 
     const compactTable = [
       "| Service | Port | Docs |",
@@ -419,20 +466,28 @@ describe("TUI transcript typography, shading, Markdown semantics, syntax, lists,
 
     // Zero outer box characters anywhere.
     expect(widePlain).not.toMatch(BOX_CHROME_RE);
-    // Natural width (significantly narrower than 100-col viewport) with low-contrast dim horizontal rule.
+    // Natural width (significantly narrower than 100-col viewport) with themed low-contrast horizontal rule.
     const ruleLine = wideLines[1]!;
-    expect(ruleLine).toContain("\x1b[2m─");
+    expect(ruleLine).toContain("\x1b[38;2;112;124;154m─");
     expect(visibleWidth(ruleLine)).toBeLessThan(70);
-    // Bold headers, green inline code, bold emphasis, italic, blue underlined link + URL.
-    expect(wideLines[0]).toContain("\x1b[1mService");
-    expect(wideRaw).toContain("\x1b[32mapi\x1b[39m");
-    expect(wideRaw).toContain("\x1b[1m4123\x1b[22m");
-    expect(wideRaw).toContain("\x1b[34m\x1b[4mGuide\x1b[24m\x1b[39m");
+    // Themed bold headers, green inline code, rose bold emphasis, italic, blue underlined link + URL.
+    expect(wideLines[0]).toContain("\x1b[1;38;2;246;216;132mService");
+    expect(wideRaw).toContain("\x1b[38;2;134;228;146mapi\x1b[39m");
+    expect(wideRaw).toContain("\x1b[1;38;2;245;142;182m4123\x1b[22;39m");
+    expect(wideRaw).toContain("\x1b[38;2;122;186;255m\x1b[4mGuide\x1b[24m\x1b[39m");
     expect(wideRaw).toContain("https://penguin.ooo/guide");
     expect(wideRaw).toContain("\x1b[3mready\x1b[23m");
     // Multi-line row (<br>) triggers a low-contrast divider between data rows.
     const ruleCount = wideLines.filter((line) => /^─+$/.test(stripTerminalSequences(line))).length;
     expect(ruleCount).toBe(2);
+
+    // Light truecolor table uses light-calibrated header and rule colors.
+    const lightTableLines = new TranscriptMarkdown(
+      compactTable,
+      createScreenTheme(true, { colorDepth: "truecolor", appearance: "light" }),
+    ).render(100);
+    expect(lightTableLines[0]).toContain("\x1b[1;38;2;142;96;0mService");
+    expect(lightTableLines[1]).toContain("\x1b[38;2;142;150;168m─");
 
     // Single-line compact table keeps body rows tight with only the header horizontal rule.
     const singleLineTable = [
@@ -466,12 +521,13 @@ describe("TUI transcript typography, shading, Markdown semantics, syntax, lists,
     expect(narrowPlain).toContain("文档说明:");
     expect(narrowPlain).toContain("接口文档");
     expect(narrowPlain).toContain("组件: cli");
-    // Inline code green, bold emphasis, and blue underlined link preserved inside fallback records.
-    expect(narrowRaw).toContain("\x1b[32mserver\x1b[39m");
-    expect(narrowRaw).toContain("\x1b[1m运行中\x1b[22m");
-    expect(narrowRaw).toContain("\x1b[34m\x1b[4m接口文档\x1b[24m\x1b[39m");
+    // Themed record header, inline code, bold emphasis, and underlined link preserved inside fallback records.
+    expect(narrowRaw).toContain("\x1b[1;38;2;246;216;132m组件:\x1b[22;39m");
+    expect(narrowRaw).toContain("\x1b[38;2;134;228;146mserver\x1b[39m");
+    expect(narrowRaw).toContain("\x1b[1;38;2;245;142;182m运行中\x1b[22;39m");
+    expect(narrowRaw).toContain("\x1b[38;2;122;186;255m\x1b[4m接口文档\x1b[24m\x1b[39m");
     // Low-contrast divider separates record 1 and record 2.
-    expect(narrowLines.some((line) => line.includes("\x1b[2m─"))).toBe(true);
+    expect(narrowLines.some((line) => line.includes("\x1b[38;2;112;124;154m─"))).toBe(true);
     for (const line of narrowLines) {
       expect(visibleWidth(line)).toBeLessThanOrEqual(34);
     }

@@ -74,6 +74,7 @@ export class TranscriptMarkdown implements Component {
   private streaming: boolean;
   private readonly theme: ScreenTheme;
   private readonly piMarkdown: Markdown;
+  private piSubheadingMarkdown: Markdown | null = null;
   private cachedText: string | undefined;
   private cachedStreaming: boolean | undefined;
   private cachedWidth = -1;
@@ -103,10 +104,21 @@ export class TranscriptMarkdown implements Component {
 
   invalidate(): void {
     this.piMarkdown.invalidate();
+    this.piSubheadingMarkdown?.invalidate();
     this.stableBlocks = [];
     this.cachedLines = null;
     this.cachedWidth = -1;
     this.usingWholePi = false;
+  }
+
+  private getSubheadingMarkdown(): Markdown {
+    if (this.piSubheadingMarkdown === null) {
+      this.piSubheadingMarkdown = new Markdown("", 0, 0, {
+        ...this.theme.markdown,
+        heading: this.theme.markdownRoles.heading3,
+      });
+    }
+    return this.piSubheadingMarkdown;
   }
 
   private renderBlockToken(
@@ -121,6 +133,9 @@ export class TranscriptMarkdown implements Component {
     }
     if (token.type === "list") {
       return renderMarkdownList(token as Tokens.List, width, this.theme, this.piMarkdown);
+    }
+    if (token.type === "heading" && (token as Tokens.Heading).depth >= 3) {
+      return renderPiBlock(this.getSubheadingMarkdown(), token.raw, width, this.theme);
     }
     return renderPiBlock(this.piMarkdown, token.raw, width, this.theme);
   }
@@ -151,11 +166,14 @@ export class TranscriptMarkdown implements Component {
     }
 
     const tokenList = blockLexer.lexer(this.text);
-    const hasTableOrList = (tokenList as readonly Token[]).some(
-      (token) => token.type === "table" || token.type === "list",
+    const hasCustomBlock = (tokenList as readonly Token[]).some(
+      (token) =>
+        token.type === "table" ||
+        token.type === "list" ||
+        (token.type === "heading" && (token as Tokens.Heading).depth >= 3),
     );
     const useWholePi =
-      !hasTableOrList || hasLinkDefinitions(tokenList) || hasDisplayMath(tokenList);
+      !hasCustomBlock || hasLinkDefinitions(tokenList) || hasDisplayMath(tokenList);
 
     if (useWholePi) {
       this.stableBlocks = [];

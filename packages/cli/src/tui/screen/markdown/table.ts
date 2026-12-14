@@ -6,7 +6,7 @@ import {
   type Markdown,
   type Tokens,
 } from "@earendil-works/pi-tui";
-import type { ScreenTheme } from "../theme.js";
+import { closeOpenAnsiAtLineEnd, type ScreenTheme } from "../theme.js";
 import { renderPiInlineCell } from "./inline.js";
 
 const COLUMN_GAP = 2;
@@ -26,10 +26,10 @@ export interface RenderTableOptions {
 
 function clipLine(line: string, width: number, colorEnabled: boolean): string {
   if (visibleWidth(line) <= width) {
-    return colorEnabled ? line : stripTerminalSequences(line);
+    return colorEnabled ? closeOpenAnsiAtLineEnd(line) : stripTerminalSequences(line);
   }
   const clipped = truncateToWidth(line, width, "…");
-  return colorEnabled ? clipped : stripTerminalSequences(clipped);
+  return colorEnabled ? closeOpenAnsiAtLineEnd(clipped) : stripTerminalSequences(clipped);
 }
 
 function maxLineWidth(text: string): number {
@@ -147,8 +147,7 @@ function isFragmentedGrid(
 
 function closeCellAnsi(fragment: string, colorEnabled: boolean): string {
   if (!colorEnabled) return stripTerminalSequences(fragment);
-  if (!fragment.includes("\x1b")) return fragment;
-  return `${fragment}\x1b[0m`;
+  return closeOpenAnsiAtLineEnd(fragment);
 }
 
 function alignCellFragment(
@@ -183,11 +182,10 @@ function wrapCell(text: string, colWidth: number, colorEnabled: boolean): string
   return wrapped.map((part) => (colorEnabled ? part : stripTerminalSequences(part)));
 }
 
-function boldHeaderFragment(fragment: string, theme: ScreenTheme): string {
+function styleHeaderFragment(fragment: string, theme: ScreenTheme): string {
   if (fragment.length === 0) return "";
   if (!theme.colorEnabled) return fragment;
-  const restored = fragment.replace(/\x1b\[22m/g, "\x1b[1m");
-  return theme.markdown.bold(restored);
+  return theme.markdownRoles.tableHeader(fragment);
 }
 
 function renderTableGrid(
@@ -233,10 +231,10 @@ function renderTableGrid(
     const parts: string[] = [];
     for (let col = 0; col < numCols; col += 1) {
       const raw = headerWrapped[col]![lineIdx] ?? "";
-      const bolded = boldHeaderFragment(raw, theme);
+      const styled = styleHeaderFragment(raw, theme);
       parts.push(
         alignCellFragment(
-          bolded,
+          styled,
           columnWidths[col]!,
           aligns[col] ?? null,
           col === numCols - 1,
@@ -280,10 +278,7 @@ function formatRecordLabel(styledHeader: string, theme: ScreenTheme): string {
   const singleLine = styledHeader.replace(/\n+/g, " ").trim();
   const plain = stripTerminalSequences(singleLine).trim();
   if (!plain) return "";
-  if (singleLine.includes("\x1b")) {
-    return `${singleLine}${theme.dim(":")}`;
-  }
-  return theme.dim(`${plain}:`);
+  return theme.markdownRoles.tableHeader(`${singleLine}:`);
 }
 
 function renderTableRecords(
@@ -299,7 +294,7 @@ function renderTableRecords(
     const headerSummary = headers
       .map((h) => h.replace(/\n+/g, " ").trim())
       .filter((h) => stripTerminalSequences(h).length > 0)
-      .map((h) => theme.markdown.bold(h))
+      .map((h) => theme.markdownRoles.tableHeader(h))
       .join("  ");
     if (!headerSummary) return [];
     const wrapped = wrapTextWithAnsi(headerSummary, safeWidth).map((line) =>

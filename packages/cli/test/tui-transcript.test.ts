@@ -357,7 +357,8 @@ describe("TUI transcript layout, theme, and tool summaries", () => {
       `\x1b[1;36m›\x1b[0m${darkSurfaceBg} Explain caching.`,
       "\x1b[2m14:05\x1b[0m",
       `\x1b[1;36m»\x1b[0m${darkSurfaceBg} \x1b[36mSteer:\x1b[0m${darkSurfaceBg} focus`,
-      "\x1b[32mView\x1b[39m",
+      "\x1b[38;2;184;160;240m│ \x1b[39m\x1b[38;2;182;190;214m\x1b[3mQuoted.",
+      "\x1b[38;2;134;228;146mView\x1b[39m",
       "\x1b[36m◦\x1b[0m \x1b[2mstreaming\x1b[0m",
     ]);
     expect(cOut).not.toContain("\x1b[1mExplain caching.");

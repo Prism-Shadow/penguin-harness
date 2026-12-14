@@ -153,6 +153,7 @@ function trackScreen(screen: PenguinTuiScreen): PenguinTuiScreen {
 
 afterEach(async () => {
   vi.useRealTimers();
+  vi.unstubAllEnvs();
   while (activeScreens.length > 0) {
     await activeScreens.pop()!.dispose();
   }
@@ -300,44 +301,48 @@ describe("TUI screen rendering, caching, toggles, CJK, diffs, bilingual copy, an
     expect(hiddenAgain).not.toContain("Step 1: inspect layout");
   });
 
-  it("applies native ANSI diff colors to file tools, fenced diff Markdown blocks, and approval diffs", () => {
+  it("applies native ANSI diff colors to file tools and approvals, and theme-aware diff colors to fenced diff Markdown blocks", () => {
+    const diffInitialState = {
+      items: [
+        {
+          id: "t1",
+          kind: "tool" as const,
+          name: "edit_file",
+          summary: "src/app.ts",
+          status: "done" as const,
+          output: "@@ -1,2 +1,2 @@\n-const oldVal = 1;\n+const newVal = 2;\n",
+        },
+        {
+          id: "a1",
+          kind: "assistant" as const,
+          text: "```diff\n-removed line\n+added line\n```",
+        },
+      ],
+      approval: {
+        id: "ap1",
+        toolName: "edit_file",
+        payload: "@@ -4 +4 @@\n-before\n+after",
+      },
+    };
+
+    vi.stubEnv("FORCE_COLOR", "3");
+    vi.stubEnv("COLORFGBG", "15;0");
     const term = new FakeTerminal(90, 28);
     const screen = trackScreen(
       createTuiScreen({
         terminal: term,
         color: true,
-        initialState: {
-          items: [
-            {
-              id: "t1",
-              kind: "tool",
-              name: "edit_file",
-              summary: "src/app.ts",
-              status: "done",
-              output: "@@ -1,2 +1,2 @@\n-const oldVal = 1;\n+const newVal = 2;\n",
-            },
-            {
-              id: "a1",
-              kind: "assistant",
-              text: "```diff\n-removed line\n+added line\n```",
-            },
-          ],
-          approval: {
-            id: "ap1",
-            toolName: "edit_file",
-            payload: "@@ -4 +4 @@\n-before\n+after",
-          },
-        },
+        initialState: diffInitialState,
       }),
     );
     screen.start();
 
     const raw = screen.getRenderedLines(90).join("\n");
-    // Collapsed file tool prioritizes the 2 changed diff lines; fenced diff & approval keep native colors
+    // File tool & approval diffs keep native ANSI diff colors; fenced diff uses dark truecolor palette.
     expect(raw).toContain("\x1b[31m-const oldVal = 1;\x1b[0m");
     expect(raw).toContain("\x1b[32m+const newVal = 2;\x1b[0m");
-    expect(raw).toContain("\x1b[31m-removed line\x1b[0m");
-    expect(raw).toContain("\x1b[32m+added line\x1b[0m");
+    expect(raw).toContain("\x1b[38;2;243;139;168m-removed line\x1b[39m");
+    expect(raw).toContain("\x1b[38;2;166;227;161m+added line\x1b[39m");
     expect(raw).toContain("\x1b[31m-before\x1b[0m");
     expect(raw).toContain("\x1b[32m+after\x1b[0m");
 
@@ -347,6 +352,38 @@ describe("TUI screen rendering, caching, toggles, CJK, diffs, bilingual copy, an
     expect(expandedRaw).toContain("\x1b[36m@@ -1,2 +1,2 @@\x1b[0m");
     expect(expandedRaw).toContain("\x1b[31m-const oldVal = 1;\x1b[0m");
     expect(expandedRaw).toContain("\x1b[32m+const newVal = 2;\x1b[0m");
+
+    // Light truecolor switches fenced diff to light-calibrated colors while keeping native tool/approval diffs.
+    vi.stubEnv("COLORFGBG", "0;15");
+    const lightScreen = trackScreen(
+      createTuiScreen({
+        terminal: new FakeTerminal(90, 28),
+        color: true,
+        initialState: diffInitialState,
+      }),
+    );
+    lightScreen.start();
+    const lightRaw = lightScreen.getRenderedLines(90).join("\n");
+    expect(lightRaw).toContain("\x1b[31m-const oldVal = 1;\x1b[0m");
+    expect(lightRaw).toContain("\x1b[32m+const newVal = 2;\x1b[0m");
+    expect(lightRaw).toContain("\x1b[38;2;207;34;46m-removed line\x1b[39m");
+    expect(lightRaw).toContain("\x1b[38;2;26;127;55m+added line\x1b[39m");
+
+    // Basic 16-color uses native ANSI colors for fenced diff blocks as well.
+    vi.stubEnv("FORCE_COLOR", "1");
+    const basicScreen = trackScreen(
+      createTuiScreen({
+        terminal: new FakeTerminal(90, 28),
+        color: true,
+        initialState: diffInitialState,
+      }),
+    );
+    basicScreen.start();
+    const basicRaw = basicScreen.getRenderedLines(90).join("\n");
+    expect(basicRaw).toContain("\x1b[31m-removed line\x1b[39m");
+    expect(basicRaw).toContain("\x1b[32m+added line\x1b[39m");
+    expect(basicRaw).toContain("\x1b[31m-before\x1b[0m");
+    expect(basicRaw).toContain("\x1b[32m+after\x1b[0m");
   });
 
   it("keeps every rendered line within terminal columns for CJK Markdown, tools, queues, and footer", () => {
@@ -1043,6 +1080,8 @@ describe("TUI screen rendering, caching, toggles, CJK, diffs, bilingual copy, an
   });
 
   it("renders regular-weight user prompts, semantic Markdown, and streaming tables without stale or duplicate rows across screen resizes", () => {
+    vi.stubEnv("FORCE_COLOR", "3");
+    vi.stubEnv("COLORFGBG", "15;0");
     const term = new FakeTerminal(88, 28);
     const screen = trackScreen(
       createTuiScreen({
@@ -1079,9 +1118,9 @@ describe("TUI screen rendering, caching, toggles, CJK, diffs, bilingual copy, an
     const wideRaw = screen.getRenderedLines(88).join("\n");
     const widePlain = stripTerminalSequences(wideRaw);
     expect(wideRaw).not.toContain("\x1b[1mSummarize services.");
-    expect(wideRaw).toContain("\x1b[33m\x1b[1mServices");
-    expect(wideRaw).toContain("\x1b[32mstart()\x1b[39m");
-    expect(wideRaw).toContain("\x1b[35mexport\x1b[39m");
+    expect(wideRaw).toContain("\x1b[1;38;2;245;194;142mServices\x1b[22;39m");
+    expect(wideRaw).toContain("\x1b[38;2;134;228;146mstart()\x1b[39m");
+    expect(wideRaw).toContain("\x1b[38;2;203;166;247mexport\x1b[39m");
     expect(widePlain).not.toMatch(/[┌┐└┘│├┤┬┴┼]/);
     expect(widePlain).toContain("15:20");
 

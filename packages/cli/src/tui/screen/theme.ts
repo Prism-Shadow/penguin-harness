@@ -7,8 +7,16 @@ import {
   type MarkdownTheme,
   type SelectListTheme,
 } from "@earendil-works/pi-tui";
-import { highlightCodeBlock, type SyntaxPalette } from "./markdown/highlight.js";
+import {
+  SGR_SEQUENCE_RE,
+  closeOpenAnsiAtLineEnd,
+  createMarkdownTheme,
+  sgrClearsBackground,
+  type MarkdownRoles,
+} from "./markdown/theme.js";
 import type { NoticeTone } from "./types.js";
+
+export { closeOpenAnsiAtLineEnd, type MarkdownRoles };
 
 /** Non-intrusive terminal background appearance hint. */
 export type TerminalAppearance = "dark" | "light";
@@ -85,6 +93,7 @@ export interface ScreenTheme {
   readonly editor: EditorTheme;
   readonly selectList: SelectListTheme;
   readonly markdown: MarkdownTheme;
+  readonly markdownRoles: MarkdownRoles;
 }
 
 const BASIC_ONLY_TERMS = new Set(["dumb", "vt100", "vt220", "linux", "ansi", "cons25"]);
@@ -104,7 +113,6 @@ const TRUECOLOR_TERM_PROGRAMS = new Set([
   "wezterm",
   "zed",
 ]);
-const SGR_SEQUENCE_RE = /\x1b\[([0-9;]*)m/g;
 const CUBE_LEVELS = [0, 95, 135, 175, 215, 255] as const;
 
 // Subtle neutral surface tints calibrated for dark and light terminals.
@@ -244,29 +252,6 @@ function resolveSurfaceBgOpen(
 function wrapSgr(enabled: boolean, open: string, close = "\x1b[0m"): (text: string) => string {
   if (!enabled || open.length === 0) return (text) => text;
   return (text) => (text.length === 0 ? "" : `${open}${text}${close}`);
-}
-
-function sgrClearsBackground(params: string): boolean {
-  if (params.length === 0) return true;
-  const parts = params.split(";");
-  let cleared = false;
-  for (let i = 0; i < parts.length; i += 1) {
-    const raw = parts[i]!;
-    const code = raw.length === 0 ? 0 : Number.parseInt(raw, 10);
-    if (code === 0 || code === 49) {
-      cleared = true;
-    } else if ((code >= 40 && code <= 47) || (code >= 100 && code <= 107)) {
-      cleared = false;
-    } else if (code === 38 || code === 58) {
-      if (parts[i + 1] === "5") i += 2;
-      else if (parts[i + 1] === "2") i += 4;
-    } else if (code === 48) {
-      cleared = false;
-      if (parts[i + 1] === "5") i += 2;
-      else if (parts[i + 1] === "2") i += 4;
-    }
-  }
-  return cleared;
 }
 
 function stripAnsiPreservingCursorMarker(text: string): string {
@@ -485,57 +470,33 @@ export function createScreenTheme(
   const colorDepth: TerminalColorDepth = colorEnabled
     ? (options.colorDepth ?? detectColorDepth(true, env))
     : "none";
+  const effectiveColor = colorEnabled && colorDepth !== "none";
   const appearance: TerminalAppearance = options.appearance ?? detectTerminalAppearance(env);
   const surfaceBgOpen = resolveSurfaceBgOpen(colorDepth, appearance);
-  const surfaceShadingEnabled = colorEnabled && surfaceBgOpen.length > 0;
+  const surfaceShadingEnabled = effectiveColor && surfaceBgOpen.length > 0;
   const surfaceBg = wrapSgr(surfaceShadingEnabled, surfaceBgOpen, "\x1b[0m");
-  const shadeRow = createRowShader(colorEnabled, surfaceBgOpen);
+  const shadeRow = createRowShader(effectiveColor, surfaceBgOpen);
 
-  const accent = wrapSgr(colorEnabled, "\x1b[36m");
-  const accentBold = wrapSgr(colorEnabled, "\x1b[1;36m");
-  const bold = wrapSgr(colorEnabled, "\x1b[1m");
-  const dim = wrapSgr(colorEnabled, "\x1b[2m");
-  const italic = wrapSgr(colorEnabled, "\x1b[3m");
-  const underline = wrapSgr(colorEnabled, "\x1b[4m");
-  const strikethrough = wrapSgr(colorEnabled, "\x1b[9m");
+  const accent = wrapSgr(effectiveColor, "\x1b[36m");
+  const accentBold = wrapSgr(effectiveColor, "\x1b[1;36m");
+  const bold = wrapSgr(effectiveColor, "\x1b[1m");
+  const dim = wrapSgr(effectiveColor, "\x1b[2m");
+  const italic = wrapSgr(effectiveColor, "\x1b[3m");
+  const underline = wrapSgr(effectiveColor, "\x1b[4m");
+  const strikethrough = wrapSgr(effectiveColor, "\x1b[9m");
   const userMarker = accentBold;
   const userText = (text: string): string => text;
-  const thinking = wrapSgr(colorEnabled, "\x1b[2;3m");
-  const success = wrapSgr(colorEnabled, "\x1b[32m");
-  const warning = wrapSgr(colorEnabled, "\x1b[33m");
-  const warningBold = wrapSgr(colorEnabled, "\x1b[1;33m");
-  const danger = wrapSgr(colorEnabled, "\x1b[31m");
+  const thinking = wrapSgr(effectiveColor, "\x1b[2;3m");
+  const success = wrapSgr(effectiveColor, "\x1b[32m");
+  const warning = wrapSgr(effectiveColor, "\x1b[33m");
+  const warningBold = wrapSgr(effectiveColor, "\x1b[1;33m");
+  const danger = wrapSgr(effectiveColor, "\x1b[31m");
   const diffAdd = success;
   const diffRemove = danger;
   const diffHunk = accent;
   const border = dim;
   const borderActive = accent;
   const placeholder = dim;
-
-  // Attribute-scoped SGR wrappers for nested Markdown spans (links with bold/code, headings, quotes).
-  const mdHeading = wrapSgr(colorEnabled, "\x1b[33m", "\x1b[39m");
-  const mdCode = wrapSgr(colorEnabled, "\x1b[32m", "\x1b[39m");
-  const mdLink = wrapSgr(colorEnabled, "\x1b[34m", "\x1b[39m");
-  const mdBullet = wrapSgr(colorEnabled, "\x1b[36m", "\x1b[39m");
-  const mdDim = wrapSgr(colorEnabled, "\x1b[2m", "\x1b[22m");
-  const mdBold = wrapSgr(colorEnabled, "\x1b[1m", "\x1b[22m");
-  const mdItalic = wrapSgr(colorEnabled, "\x1b[3m", "\x1b[23m");
-  const mdUnderline = wrapSgr(colorEnabled, "\x1b[4m", "\x1b[24m");
-  const mdStrikethrough = wrapSgr(colorEnabled, "\x1b[9m", "\x1b[29m");
-
-  const syntaxPalette: SyntaxPalette = {
-    colorEnabled,
-    keyword: wrapSgr(colorEnabled, "\x1b[35m", "\x1b[39m"),
-    string: mdCode,
-    comment: mdDim,
-    number: mdHeading,
-    symbol: mdBullet,
-    diffHeader: bold,
-    diffHunk: accent,
-    diffAdd,
-    diffRemove,
-    diffContext: dim,
-  };
 
   const selectList: SelectListTheme = {
     selectedPrefix: (text) => accentBold(text),
@@ -550,27 +511,12 @@ export function createScreenTheme(
     selectList,
   };
 
-  // Semantic Markdown roles: headings amber (pi-tui adds bold / H1 underline), inline code green,
-  // links blue underline (pi-tui applies underline inside link()), bullets accent, emphasis bold.
-  const markdown: MarkdownTheme = {
-    heading: (text) => mdHeading(text),
-    link: (text) => mdLink(text),
-    linkUrl: (text) => mdDim(text),
-    code: (text) => mdCode(text),
-    codeBlock: (text) => text,
-    codeBlockBorder: (text) => mdDim(text),
-    quote: (text) => text,
-    quoteBorder: (text) => mdDim(text),
-    hr: (text) => mdDim(text),
-    listBullet: (text) => mdBullet(text),
-    bold: (text) => mdBold(text),
-    italic: (text) => mdItalic(text),
-    strikethrough: (text) => mdStrikethrough(text),
-    underline: (text) => mdUnderline(text),
-    codeBlockIndent: "  ",
-    highlightCode: (code: string, lang?: string): string[] =>
-      highlightCodeBlock(code, lang, syntaxPalette),
-  };
+  const { markdown, markdownRoles } = createMarkdownTheme(
+    effectiveColor,
+    colorDepth,
+    appearance,
+    bold,
+  );
 
   const tone = (kind: NoticeTone, text: string): string => {
     switch (kind) {
@@ -588,10 +534,10 @@ export function createScreenTheme(
     }
   };
 
-  const footer = buildFooterTheme(colorEnabled, colorDepth, appearance, dim, accentBold);
+  const footer = buildFooterTheme(effectiveColor, colorDepth, appearance, dim, accentBold);
 
   return {
-    colorEnabled,
+    colorEnabled: effectiveColor,
     appearance,
     colorDepth,
     surfaceShadingEnabled,
@@ -622,5 +568,6 @@ export function createScreenTheme(
     editor,
     selectList,
     markdown,
+    markdownRoles,
   };
 }

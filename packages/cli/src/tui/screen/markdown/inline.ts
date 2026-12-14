@@ -5,7 +5,7 @@ import {
   type Markdown,
   type Tokens,
 } from "@earendil-works/pi-tui";
-import type { ScreenTheme } from "../theme.js";
+import { closeOpenAnsiAtLineEnd, type ScreenTheme } from "../theme.js";
 
 const HTML_BR_RE = /^<br\s*\/?>$/i;
 const OSC8_HYPERLINK_RE =
@@ -87,7 +87,8 @@ export function renderPiBlock(
   piMarkdown.setText(source);
   const rendered = piMarkdown.render(safeWidth);
   const normalized = theme.colorEnabled ? rendered : stripOsc8ForNoColor(rendered, safeWidth);
-  return trimOuterBlankLines(normalized);
+  const trimmed = trimOuterBlankLines(normalized);
+  return theme.colorEnabled ? trimmed.map(closeOpenAnsiAtLineEnd) : trimmed;
 }
 
 function splitCellByBr(cell: Tokens.TableCell): string[] {
