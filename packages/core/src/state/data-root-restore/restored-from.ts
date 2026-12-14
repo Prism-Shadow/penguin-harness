@@ -30,7 +30,9 @@ export interface RestoredFrom {
   /** The backup's source system's spelling, and the target's. */
   from: PathFlavor;
   to: PathFlavor;
-  /** The data root's old path, then each Workspace the user mapped to a new place. */
+  /** The data root's old path and its new one, recorded even when it did not change. */
+  root: FlavoredMove;
+  /** Every place that moved: the data root (when it did), then each Workspace mapped to a new place. */
   moves: FlavoredMove[];
 }
 
@@ -92,12 +94,15 @@ export function restoredPath(root: string, recorded: string): string {
 }
 
 /**
- * Whether the data root at `root` was restored from a data root that was at `oldRoot`: a model
- * context begun there still names the old place in its system prompt.
+ * Whether the data root at `root` was restored from a data root that was at `oldRoot`, somewhere
+ * else: a model context begun there still names the old place in its system prompt. A restore
+ * into the same path (same system, same user) answers false.
  */
 export function wasRestoredFrom(root: string, oldRoot: string): boolean {
   return restoresOf(path.resolve(root)).some((r) => {
-    const rootMove = r.moves[0];
-    return rootMove !== undefined && segmentsUnder(oldRoot, rootMove.from, r.from)?.length === 0;
+    const move = r.root;
+    if (move === undefined) return false;
+    const moved = r.from !== r.to || segmentsUnder(move.to, move.from, r.from)?.length !== 0;
+    return moved && segmentsUnder(oldRoot, move.from, r.from)?.length === 0;
   });
 }
