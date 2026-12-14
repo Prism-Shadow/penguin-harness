@@ -2,12 +2,14 @@
  * The bar above a page an agent's turn holds, there the whole time the turn holds the tab and
  * gone when it lets go. It lies in the panel's layout between the toolbar and the page, so it
  * never covers what the agent works on, and it is a notice strip like every band across a panel.
+ * It is one line of one height in every state (the notice's `singleLine`): the page under it moves
+ * once when the bar comes, never again when the user takes control, hands back, or has no button.
  *
- * - The agent holds the tab: what it is doing ("An agent is using the browser: clicking"), or that
- *   it uses this tab between its commands, with "Take control" while the user's input is blocked.
- *   With "Let me use the browser while the Agent drives" on, nothing is blocked and there is no
- *   control to take, so the bar only says what the agent is doing.
- * - The user took control: that the agent is waiting, with "Hand back to Agent".
+ * - The agent holds the tab: what it is doing ("Agent is clicking"), or that it uses this tab
+ *   between its commands, with "Take control" while the user's input is blocked. With "Let me use
+ *   the browser while the Agent drives" on, nothing is blocked and there is no control to take, so
+ *   the bar only says what the agent is doing.
+ * - The user took control: that Agent is waiting, with "Hand back to Agent".
  *
  * A press the shield kept from the page (shield-presses.ts) brings the bar in again, pointing at
  * its button.
@@ -60,6 +62,7 @@ export function DrivingBar({ state, tabId }: { state: BrowserState; tabId: numbe
         variant="strip"
         glyph={userHolds ? ICONS.hand : ICONS.robot}
         role="status"
+        singleLine
         {...(action !== undefined ? { action } : {})}
       >
         {text}

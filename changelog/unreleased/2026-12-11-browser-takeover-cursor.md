@@ -27,12 +27,14 @@ content and the agent icon beside the address bar are gone.
   (`penguin browser cdp Input.dispatchMouseEvent`) is drawn too: the cursor glides to each new
   point, and a press shows its ring once the cursor arrives.
 - **The driving bar.** A bar sits between the toolbar and the page, from the agent's first command
-  until its turn lets go of the tab. It is in the panel's layout, so it never covers the page.
-  - While the agent holds the tab, the bar says what the agent is doing ("An agent is using the
-    browser: clicking"), or that it uses the tab between commands, with **Take control**. With
-    **Let me use the browser while the Agent drives** on, there is nothing to take, so it has no
-    button.
-  - Once you take control, it says the agent is waiting, with **Hand back to Agent**.
+  until its turn lets go of the tab. It is in the panel's layout, so it never covers the page. It
+  is always one line of the same height, so the page moves once when the bar comes and not again
+  when you take control or hand back, at any window size, with or without a button.
+  - While the agent holds the tab, the bar says what the agent is doing ("Agent is clicking"), or
+    "Agent is using this tab" between commands, with **Take control**. With **Let me use the
+    browser while the Agent drives** on, there is nothing to take, so it has no button.
+  - Once you take control, it says "Agent is waiting for you", with **Hand back to Agent**.
+  - The bar calls the agent **Agent** in every state, in English and Chinese alike.
 
   The agent icon beside the address bar is gone, since the bar says the same.
 - **The shield.** Over a page the agent holds, the pointer shows "not allowed", and a press on the
@@ -41,7 +43,8 @@ content and the agent icon beside the address bar are gone.
   before its next click, key or scroll, and fails with `user_in_control`, like the agent's later
   commands. A release still goes through, so no button or key is left held down.
 - **Shared UI.** The cursor (`AgentCursor`, `placeAgentCursor`) and the shield (`DrivingShield`)
-  are modules of the UI package; the bar is the UI package's notice strip. The component library
+  are modules of the UI package; the bar is the UI package's notice strip, with a new
+  `singleLine` option that keeps a notice to one row of one height. The component library
   has a new **Agent driving** board. The cursor's colours are a new `agent-cursor` token group
   (`--ui-agent-cursor-ink`, `-edge`, `-shadow`, `-drop`), the same in every built-in theme and
   mode. A theme pack that does not declare them gets Frost's.

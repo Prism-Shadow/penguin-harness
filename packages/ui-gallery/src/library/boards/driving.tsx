@@ -3,8 +3,9 @@
  * package — the agent's cursor (resting with its name alone, at work with what it is doing, the
  * ring of a click, its label moved left near the right edge), and the page while an agent drives
  * it: the notice strip above the page the whole time (what the agent does with Take control, then
- * Hand back to Agent once the user has control) and the shield over the page, whose presses bring
- * the strip in again. Each sits on a sample page.
+ * Hand back to Agent once the user has control, and no button with the user's setting on) and the
+ * shield over the page, whose presses bring the strip in again. Each sits on a sample page. The
+ * strip is a `singleLine` notice: one line of one height in all three states.
  */
 import { useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
@@ -103,6 +104,7 @@ function DrivenPage() {
         tone="neutral"
         variant="strip"
         glyph={ICONS.robot}
+        singleLine
         action={{ label: t.takeControl, onClick: () => {} }}
       >
         {t.busy}
@@ -144,16 +146,31 @@ export function DrivingBoard() {
           <SamplePage
             caption={t.userHolds}
             above={
-              <Notice
-                tone="attention"
-                variant="strip"
-                glyph={ICONS.hand}
-                action={{ label: t.handBack, onClick: () => {} }}
-              >
-                {t.userHoldsText}
-              </Notice>
+              <div data-testid="driving-sample-bar-user">
+                <Notice
+                  tone="attention"
+                  variant="strip"
+                  glyph={ICONS.hand}
+                  singleLine
+                  action={{ label: t.handBack, onClick: () => {} }}
+                >
+                  {t.userHoldsText}
+                </Notice>
+              </div>
             }
           />
+          <SamplePage
+            caption={t.shared}
+            above={
+              <div data-testid="driving-sample-bar-shared">
+                <Notice tone="neutral" variant="strip" glyph={ICONS.robot} singleLine>
+                  {t.busy}
+                </Notice>
+              </div>
+            }
+          >
+            <PlacedCursor x={60} y={98} action={t.click} />
+          </SamplePage>
         </div>
       </BoardGroup>
     </div>
