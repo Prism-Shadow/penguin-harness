@@ -3,7 +3,7 @@
 - **Date:** 2026-12-14
 - **Type:** fix
 - **Scope:** `trace`, `web`, `session`, `amsp`, `docs`
-- **PR:** PR_URL
+- **PR:** [#2209](https://github.com/Prism-Shadow/penguin-harness/pull/2209)
 - **Issue:** [#2197](https://github.com/Prism-Shadow/penguin-harness/issues/2197)
 
 [English](2026-12-14-history-page-budget.md)
