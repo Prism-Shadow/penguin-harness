@@ -58,10 +58,14 @@ export function checkVersion(
   }
 }
 
-/** A live server holding `root` refuses the restore. */
-export async function checkNoServer(root: string): Promise<void> {
+/**
+ * A live server holding `root` refuses the restore. `stopping` is the process of a server its
+ * caller stops before restoring (the desktop app's own): a preview shown while it still runs
+ * passes over it.
+ */
+export async function checkNoServer(root: string, stopping?: number): Promise<void> {
   const pid = await serverHoldingRoot(root);
-  if (pid !== null) {
+  if (pid !== null && pid !== stopping) {
     throw new RestoreError(
       "server_holds_root",
       `A PenguinHarness server is running on ${root} (pid ${pid}). Quit PenguinHarness or stop ` +

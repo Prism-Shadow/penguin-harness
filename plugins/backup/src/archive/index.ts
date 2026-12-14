@@ -14,3 +14,4 @@ export {
   type OutsideWorkspace,
 } from "./write-backup.js";
 export { pluginSecretFieldsFromPrefix, type PluginSecretFields } from "./secret-locations.js";
+export { BACKUP_PARTS, type BackupPart, type BackupParts } from "./parts.js";

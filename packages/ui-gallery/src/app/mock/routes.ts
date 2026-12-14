@@ -196,6 +196,16 @@ import {
   storageSessions,
   storageUsage,
 } from "./storage-demo";
+import {
+  backupMeasure,
+  backupStatus,
+  cancelBackup,
+  deleteRestoreAside,
+  dismissRestoreReport,
+  enableRestored,
+  restoreState,
+  startBackup,
+} from "./backup-demo";
 import type {
   ToolBindingUpdate,
   ToolBindingsResponse,
@@ -211,6 +221,11 @@ import type {
   StorageSessionsResponse,
   StorageUsage,
 } from "@penguinharness/storage/types";
+import type {
+  BackupMeasureResponse,
+  BackupStatus,
+  RestoreState,
+} from "@penguinharness/backup/types";
 import type { AmspRecord } from "./types";
 
 type Ctx = RequestContext;
@@ -1534,6 +1549,41 @@ router
   // The demo is not the desktop shell: there is no file manager to show a folder in.
   .post("/api/me/storage/reveal", () =>
     fail(404, "not_desktop", "Only the desktop shell can show a folder."),
+  );
+
+// ---------------------------------------------------------------------------------------------
+// Backup & move (Settings › Server): a backup of the demo's data root, and a restore's leftovers
+// ---------------------------------------------------------------------------------------------
+
+router
+  .get("/api/admin/backup", ({ store }): BackupStatus => backupStatus(store))
+  .get("/api/admin/backup/measure", ({ store }): BackupMeasureResponse => backupMeasure(store))
+  .post("/api/admin/backup", ({ store, body }) => {
+    const job = startBackup(store, record(body));
+    if (job === null) fail(409, "backup_running", "A backup is already running.");
+    return json({ job }, 202);
+  })
+  .delete("/api/admin/backup/current", ({ store }) => {
+    const job = cancelBackup(store);
+    if (job === null) fail(404, "no_backup_running", "No backup is running.");
+    return { job };
+  })
+  // The demo is not the desktop shell, and writes no file to download.
+  .post("/api/admin/backup/reveal", () =>
+    fail(403, "desktop_shell_only", "Only the desktop shell can show a file."),
+  )
+  .get("/api/admin/backup/download", () => notFound("Backup file"))
+  .get("/api/admin/restore", ({ store }): RestoreState => restoreState(store))
+  .post("/api/admin/restore/enable", ({ store, body }): RestoreState =>
+    enableRestored(store, record(body)),
+  )
+  .post("/api/admin/restore/report/dismiss", ({ store }): RestoreState =>
+    dismissRestoreReport(store),
+  )
+  .delete(
+    "/api/admin/restore/aside/:name",
+    ({ store, params }): RestoreState =>
+      deleteRestoreAside(store, params.name ?? "") ?? notFound("Folder"),
   );
 
 // ---------------------------------------------------------------------------------------------

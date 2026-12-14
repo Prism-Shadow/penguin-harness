@@ -10,6 +10,7 @@
  *   simply filled.
  * - A backup a newer build made — a newer format, or a database migration this build does not
  *   know — is refused, and so is a restore while a server holds the data root; nothing changes.
+ *   A preview passes over the one server its caller names as the one it stops first.
  * - Secrets: a backup carrying them asks for the passphrase, refuses a wrong one, puts them back
  *   with the right one (files, TOML keys, the database's), and without one restores everything
  *   else and lists what to type in again. A backup without secrets restores as it is.
@@ -305,6 +306,24 @@ describe("what a restore refuses", () => {
         appVersion: "0.2.22",
       }).catch((e: unknown) => e);
       expect((err as RestoreError).code).toBe("server_holds_root");
+      // The desktop app previews while its own server still runs, naming it as the one it stops
+      // first: that server is passed over, any other still refuses.
+      const plan = await previewRestore({
+        archive,
+        root,
+        store: fakeStore().store,
+        appVersion: "0.2.22",
+        stopping: process.pid,
+      });
+      expect(plan.aside).not.toBeNull();
+      const other = await previewRestore({
+        archive,
+        root,
+        store: fakeStore().store,
+        appVersion: "0.2.22",
+        stopping: process.pid + 1,
+      }).catch((e: unknown) => e);
+      expect((other as RestoreError).code).toBe("server_holds_root");
     } finally {
       await new Promise<void>((resolve) => server.close(() => resolve()));
     }

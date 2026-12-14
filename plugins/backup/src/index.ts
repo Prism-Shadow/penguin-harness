@@ -1,14 +1,18 @@
 /**
- * Backup & move as a plugin (the server half, `.`, PRFC-0049): what the plugin library lists for
- * it. Its CLI half (`./cli`, `penguin backup`) is compiled into the CLI at build time.
+ * Backup & move as a plugin (the server half, `.`, PRFC-0049): the server module that backs the
+ * data root up while the server runs (`BackupModule`, src/server/), and what the plugin library
+ * lists for it. Its web half (`./web`, Settings › Server › Backup & move, and the desktop app's
+ * restore steps) and its CLI half (`./cli`, `penguin backup`) are compiled into the Web App and
+ * the CLI at build time.
  *
  * The card says `preinstall: true` (PRFC-0030): every Project lists the module, so the backup is
  * there whether or not a Project enables any other plugin. Restoring is not here: it replaces the
  * whole data root before any plugin loads, so it is a platform step (core's data-root-restore,
- * `penguin restore`), which works when every plugin is broken.
+ * `penguin restore`, the desktop app), which works when every plugin is broken.
  */
 import { Component } from "@prismshadow/penguin-core/plugin";
 import type { Plugin } from "@prismshadow/penguin-core/plugin";
+import { BackupModule } from "./server/module.js";
 
 /**
  * Everything this plugin carries, declared for the plugin library: data only, which `build`
@@ -36,4 +40,4 @@ import type { Plugin } from "@prismshadow/penguin-core/plugin";
 })
 export class BackupPlugin {}
 
-export default { modules: [BackupPlugin] } satisfies Plugin;
+export default { modules: [BackupPlugin, BackupModule] } satisfies Plugin;

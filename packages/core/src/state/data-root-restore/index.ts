@@ -50,7 +50,7 @@ import { readUnpacked, unpackBackup, type UnpackResult } from "./steps/unpack.js
 
 export { RestoreError, type RestoreErrorCode } from "./error.js";
 export type { RestorePlan, RestoreWorkspace, ExistingRoot } from "./plan.js";
-export { asidePath, suggestPlace } from "./plan.js";
+export { asidePath, existingRoot, suggestPlace } from "./plan.js";
 export type { RestoreReport } from "./report.js";
 export {
   readRestoreReport,
@@ -126,11 +126,15 @@ async function manifestOf(archive: string): Promise<BackupManifest> {
  * restore itself would — a live server, a backup this build cannot read.
  */
 export async function previewRestore(
-  input: RestoreInput & { home?: string },
+  input: RestoreInput & {
+    home?: string;
+    /** The process of a server the caller stops before restoring: the preview passes over it. */
+    stopping?: number;
+  },
 ): Promise<RestorePlan> {
   const manifest = await manifestOf(input.archive);
   checkVersion(manifest, input.store.knownMigrations(), input.appVersion);
-  await checkNoServer(input.root);
+  await checkNoServer(input.root, input.stopping);
   return planRestore({
     root: input.root,
     manifest,

@@ -19,7 +19,10 @@ import { webDbRestoreStore } from "./web-db-store.js";
 
 export {
   RestoreError,
+  existingRoot,
   readRestoreReport,
+  stagingDir,
+  type ExistingRoot,
   type RestoreErrorCode,
   type RestorePlan,
   type RestoreProgress,
@@ -35,11 +38,16 @@ export {
 } from "@prismshadow/penguin-core/backup";
 export { RESTORE_WAITING_KEY } from "./web-db-store.js";
 
-/** What a restore of `archive` into `root` would do; refuses as the restore would. */
+/**
+ * What a restore of `archive` into `root` would do; refuses as the restore would. `stopping` is
+ * the process of the server the caller stops before restoring (the desktop app's own), which the
+ * preview passes over while it still runs.
+ */
 export function previewBackupRestore(opts: {
   archive: string;
   root: string;
   home?: string;
+  stopping?: number;
 }): Promise<RestorePlan> {
   return previewRestore({ ...opts, store: webDbRestoreStore(), appVersion: VERSION });
 }

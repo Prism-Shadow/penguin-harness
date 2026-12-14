@@ -34,6 +34,7 @@ import {
 } from "@prismshadow/penguin-core/backup";
 import { projectPathFiles, recordedWorkspaces } from "@prismshadow/penguin-core";
 import type { BackupLayout } from "./layout.js";
+import { emptyParts, partsOf, type BackupParts } from "./parts.js";
 import type { PluginSecretFields } from "./secret-locations.js";
 import {
   projectsOf,
@@ -111,6 +112,8 @@ export interface OutsideWorkspace {
 /** What a backup of the data root would hold, measured now. */
 export interface BackupMeasure {
   estimatedBytes: number;
+  /** `estimatedBytes` by part of the install (parts.ts); web.db counts as settings. */
+  parts: BackupParts;
   projects: number;
   agents: number;
   sessions: number;
@@ -188,8 +191,12 @@ export async function measureBackup(
   const w: Walk = { skipped: [] };
   let estimatedBytes = 0;
   const secretPlaces: string[] = [];
+  const projects = await projectsOf(layout);
+  const partOf = partsOf(layout, projects);
+  const parts = emptyParts();
   for await (const item of selectDataRoot(layout, { includeLogs: opts.includeLogs === true }, w)) {
     estimatedBytes += item.size;
+    if (item.size > 0) parts[partOf(item.abs)] += item.size;
     if (item.treat === "vault") secretPlaces.push(item.rel);
     if (item.treat === "ssh-password") secretPlaces.push(item.rel);
     if (item.treat === "project-config") {
@@ -203,10 +210,14 @@ export async function measureBackup(
     }
   }
   const facts = readWebDbFacts(dbPath, opts.pluginSecretFields);
-  if (facts !== null) estimatedBytes += (await fs.stat(dbPath)).size;
-  const projects = await projectsOf(layout);
+  if (facts !== null) {
+    const dbBytes = (await fs.stat(dbPath)).size;
+    estimatedBytes += dbBytes;
+    parts.settings += dbBytes;
+  }
   return {
     estimatedBytes,
+    parts,
     projects: projects.length,
     agents: projects.reduce((n, p) => n + p.agents.length, 0),
     sessions: facts?.sessions ?? 0,
