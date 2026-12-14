@@ -2148,7 +2148,7 @@ export function buildFixtures(lang: Lang, now: number, embedded = false): DemoFi
         agentId: IDS.agents.docs,
         sessionId: IDS.sessions.older[day % 4]!,
         provider: "deepseek",
-        modelId: "deepseek-transcription",
+        modelId: "deepseek-asr",
         cacheRead: 0,
         cacheWrite: 2 * 25 * 12,
         output: 0,
