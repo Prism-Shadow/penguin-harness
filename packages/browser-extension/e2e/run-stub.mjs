@@ -11,11 +11,13 @@
 // keyboard and never left by a click; the hello handshake and pings; open-tab into the "Penguin" group; a scan-like Runtime.evaluate;
 // a trusted click and typing through Input.*; a relayed CDP event; a screenshot; a page the tab
 // opens joining the group; refusals (a cookie method, a tab the server does not drive); all of it
-// with no site access, which installing does not grant; a cookie import, whose Allow on the
-// consent page has Chrome grant the cookie access, once; set-window-size moving
+// with no site access, which installing does not grant; a cookie import, whose first Allow on the
+// consent page brings Chrome's own prompt for the access (accepted with xdotool: Deny has the
+// focus, so Tab, then Return) and whose second finds it granted; set-window-size moving
 // the tab into a window of its own, still grouped and driven, and sizing its page; close-tab;
 // and a revoke closing the socket for good.
 import { chromium } from "@playwright/test";
+import { execFileSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -394,8 +396,12 @@ try {
   // --- a cookie import: Allow on the consent page grants the cookie access, once ---------------
   await evaluate(tab.id, `document.cookie = "e2e_import=yes; path=/; max-age=600"`);
   const consentUrl = `chrome-extension://${extensionId}/pages/consent.html`;
-  /** One `read-cookies`, with the user's Allow on the consent page it opens. */
-  async function importWithAllow() {
+  /**
+   * One `read-cookies`, with the user's Allow on the consent page it opens. When no answer comes
+   * within 3 s of the click, Chrome is showing its own prompt for the access, a native dialog no
+   * page API reaches: it is pictured (with E2E_SCREENSHOT) and accepted through the keyboard.
+   */
+  async function importWithAllow(shot) {
     const reading = stub.request({ op: "read-cookies" }, 20_000).then(
       (result) => result,
       (err) => ({ error: err.message }),
@@ -408,9 +414,23 @@ try {
     await consent.waitForSelector("#allow:not([hidden])", { timeout: 8_000 });
     // The worker closes the page once it has the answer, maybe before the click returns.
     await consent.click("#allow").catch(() => {});
-    return reading;
+    const prompted = await Promise.race([reading.then(() => false), sleep(3_000).then(() => true)]);
+    if (prompted) {
+      if (process.env.E2E_SCREENSHOT && process.env.DISPLAY) {
+        screenshotX(
+          process.env.DISPLAY,
+          process.env.E2E_SCREENSHOT.replace(/\.png$/, `-${shot}.png`),
+        );
+      }
+      execFileSync("xdotool", ["key", "--clearmodifiers", "Tab", "Return"]);
+    }
+    return { ...(await reading), prompted };
   }
-  const first = await importWithAllow();
+  const first = await importWithAllow("chrome-prompt");
+  check(
+    "on a fresh install the first Allow brings Chrome's own prompt for the access",
+    first.prompted,
+  );
   const granted = await access();
   check(
     "Allow has Chrome grant the cookie access, and the import gets the page's cookie",
@@ -420,10 +440,10 @@ try {
       granted.cookiesApi,
     first.error ?? `${first.cookies?.length} cookies; ${JSON.stringify(granted)}`,
   );
-  const second = await importWithAllow();
+  const second = await importWithAllow("second-prompt");
   check(
-    "the next import's Allow finds the access already granted",
-    second.cookies?.some((c) => c.name === "e2e_import") === true,
+    "the next import's Allow finds the access already granted, with no Chrome prompt",
+    second.cookies?.some((c) => c.name === "e2e_import") === true && !second.prompted,
     second.error ?? `${second.cookies?.length} cookies`,
   );
 
