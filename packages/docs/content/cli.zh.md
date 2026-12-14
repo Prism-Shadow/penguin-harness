@@ -185,7 +185,7 @@ penguin session log [session_id] [options]
 | `--timeout <duration>` | 跟踪这么长时间后停止（软让出，退出 0）。只在配合 `-f` 时有意义。 | — |
 | `--project-id <id>` | 片段搜索的范围。 | `PENGUIN_PROJECT_ID`，否则 `default_project` |
 | `--agent-id <id>` | 省略 session id 时，取这个 Agent 最近的 Session。 | `PENGUIN_AGENT_ID`，否则 `default_agent` |
-| `--json` / `--server <url>` | `--json` 打印原始消息数组；配合 `-f` 时，消息一到就以每行一条 JSON 打印。 | — |
+| `--json` / `--server <url>` | `--json` 打印原始消息数组；配合 `-f` 时，消息一到就以每行一条 JSON 打印。跟随打印的消息中，图片是指向服务器的链接（`/api/sessions/<id>/stream-image/<sha256>`，见 [Server API](/server-api#传输格式)），而不是 `data:` URL。 | — |
 
 ```bash
 penguin session log                    # the agent's most recent session

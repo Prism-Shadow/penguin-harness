@@ -442,10 +442,10 @@ export function MessageItem({
       );
     }
     case "user_image":
-      // A prompt with no text: its first image, with the ones behind it. Inline bytes live, or
-      // a windowed history page's reference to the Trace record
-      // (`/api/sessions/<id>/trace-image?…`), which the browser must fetch from the machine the
-      // Session lives on.
+      // A prompt with no text: its first image, with the ones behind it. The live stream's link
+      // (`/api/sessions/<id>/stream-image/<sha256>`) or a windowed history page's reference to
+      // the Trace record (`/api/sessions/<id>/trace-image?…`), which the browser must fetch from
+      // the machine the Session lives on; inline bytes otherwise.
       return (
         <MessageRow>
           <SentAttachments

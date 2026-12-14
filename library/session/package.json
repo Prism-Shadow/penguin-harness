@@ -156,6 +156,10 @@
       "types": "./dist/runtime/prompt-hooks.d.ts",
       "import": "./dist/runtime/prompt-hooks.js"
     },
+    "./runtime/referable-image": {
+      "types": "./dist/runtime/referable-image.d.ts",
+      "import": "./dist/runtime/referable-image.js"
+    },
     "./runtime/session-activity": {
       "types": "./dist/runtime/session-activity.d.ts",
       "import": "./dist/runtime/session-activity.js"
@@ -171,6 +175,10 @@
     "./runtime/stream-error-watcher": {
       "types": "./dist/runtime/stream-error-watcher.d.ts",
       "import": "./dist/runtime/stream-error-watcher.js"
+    },
+    "./runtime/stream-images": {
+      "types": "./dist/runtime/stream-images.d.ts",
+      "import": "./dist/runtime/stream-images.js"
     },
     "./runtime/title-generator": {
       "types": "./dist/runtime/title-generator.d.ts",

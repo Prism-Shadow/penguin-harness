@@ -46,6 +46,12 @@
       "@prismshadow/penguin-library-session/runtime/live-tail": [
         "../session/src/runtime/live-tail.ts"
       ],
+      "@prismshadow/penguin-library-session/runtime/referable-image": [
+        "../session/src/runtime/referable-image.ts"
+      ],
+      "@prismshadow/penguin-library-session/runtime/stream-images": [
+        "../session/src/runtime/stream-images.ts"
+      ],
       "@prismshadow/penguin-library-session/session-id": ["../session/src/session-id.ts"],
       "@prismshadow/penguin-library-session/trace-file-path": ["../session/src/trace-file-path.ts"],
       "@prismshadow/penguin-library-trace": ["./src/index.ts"],

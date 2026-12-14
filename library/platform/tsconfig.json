@@ -525,6 +525,9 @@
       "@prismshadow/penguin-library-session/runtime/prompt-hooks": [
         "../session/src/runtime/prompt-hooks.ts"
       ],
+      "@prismshadow/penguin-library-session/runtime/referable-image": [
+        "../session/src/runtime/referable-image.ts"
+      ],
       "@prismshadow/penguin-library-session/runtime/session-activity": [
         "../session/src/runtime/session-activity.ts"
       ],
@@ -536,6 +539,9 @@
       ],
       "@prismshadow/penguin-library-session/runtime/stream-error-watcher": [
         "../session/src/runtime/stream-error-watcher.ts"
+      ],
+      "@prismshadow/penguin-library-session/runtime/stream-images": [
+        "../session/src/runtime/stream-images.ts"
       ],
       "@prismshadow/penguin-library-session/runtime/title-generator": [
         "../session/src/runtime/title-generator.ts"

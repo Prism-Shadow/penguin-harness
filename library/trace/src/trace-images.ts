@@ -16,29 +16,13 @@
  * Only raster types a browser renders inertly are referenced (the scratchpad route's
  * allowlist): the route serves bytes on the app's own origin, and an `image/svg+xml` or
  * `text/html` data URL served there would be a document, not a picture. Any other data URL
- * stays inline, where it is as harmless as it always was.
+ * stays inline, where it is as harmless as it always was. The live stream's links follow the
+ * same rule (`referableImage`, shared with the session library's stream-images.ts).
  */
 import type { ImageUrlPayload, AmspRecord, ToolCallOutputPayload } from "@prismshadow/penguin-core";
+import { referableImage } from "@prismshadow/penguin-library-session/runtime/referable-image";
+import { streamImageDigest } from "@prismshadow/penguin-library-session/runtime/stream-images";
 import type { HistoryMessage, TracePosition } from "./trace.js";
-
-/** Image types the trace-image route serves (core's own supported set). */
-const REFERENCED_IMAGE_MIMES: ReadonlySet<string> = new Set([
-  "image/png",
-  "image/jpeg",
-  "image/gif",
-  "image/webp",
-]);
-
-/** A base64 image data URL the route can serve: its type, and where its payload starts. */
-function referableImage(url: string): { mime: string; dataStart: number } | null {
-  if (!url.startsWith("data:")) return null;
-  const comma = url.indexOf(",");
-  if (comma < 0 || comma === url.length - 1) return null;
-  const header = url.slice("data:".length, comma).toLowerCase();
-  if (!header.endsWith(";base64")) return null;
-  const mime = header.slice(0, header.indexOf(";")).trim();
-  return REFERENCED_IMAGE_MIMES.has(mime) ? { mime, dataStart: comma + 1 } : null;
-}
 
 /** Where the Web App's Session routes are served: the default base of an image reference. */
 export const SESSION_ROUTES_BASE = "/api/sessions";
@@ -113,4 +97,30 @@ export function traceRecordImage(
   const image = referableImage(url);
   if (image === null) return null;
   return { mime: image.mime, bytes: Buffer.from(url.slice(image.dataStart), "base64") };
+}
+
+/**
+ * The decoded image of a Trace record whose data URL has `digest` (`streamImageDigest`): its
+ * `image_url`, or one of its tool output's `images` — what a live stream's link named (the session
+ * library's stream-images.ts). Null when no slot of the record holds it.
+ */
+export function traceRecordImageByDigest(
+  record: AmspRecord,
+  digest: string,
+): { mime: string; bytes: Buffer } | null {
+  if (record.type !== "model_msg") return null;
+  const p = record.payload as { type?: string; image_url?: unknown; images?: unknown };
+  const urls =
+    p.type === "image_url"
+      ? [p.image_url]
+      : p.type === "tool_call_output" && Array.isArray(p.images)
+        ? (p.images as unknown[])
+        : [];
+  for (const url of urls) {
+    if (typeof url !== "string") continue;
+    const image = referableImage(url);
+    if (image === null || streamImageDigest(url) !== digest) continue;
+    return { mime: image.mime, bytes: Buffer.from(url.slice(image.dataStart), "base64") };
+  }
+  return null;
 }

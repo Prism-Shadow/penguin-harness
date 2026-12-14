@@ -922,6 +922,9 @@
       "@prismshadow/penguin-library-session/runtime/prompt-hooks": [
         "../../library/session/src/runtime/prompt-hooks.ts"
       ],
+      "@prismshadow/penguin-library-session/runtime/referable-image": [
+        "../../library/session/src/runtime/referable-image.ts"
+      ],
       "@prismshadow/penguin-library-session/runtime/session-activity": [
         "../../library/session/src/runtime/session-activity.ts"
       ],
@@ -933,6 +936,9 @@
       ],
       "@prismshadow/penguin-library-session/runtime/stream-error-watcher": [
         "../../library/session/src/runtime/stream-error-watcher.ts"
+      ],
+      "@prismshadow/penguin-library-session/runtime/stream-images": [
+        "../../library/session/src/runtime/stream-images.ts"
       ],
       "@prismshadow/penguin-library-session/runtime/title-generator": [
         "../../library/session/src/runtime/title-generator.ts"
@@ -1119,6 +1125,9 @@
         "../../library/trace/src/session-history.ts"
       ],
       "@prismshadow/penguin-library-trace/session-id": ["../../library/trace/src/session-id.ts"],
+      "@prismshadow/penguin-library-trace/stream-image": [
+        "../../library/trace/src/stream-image.ts"
+      ],
       "@prismshadow/penguin-library-trace/titles": ["../../library/trace/src/titles.ts"],
       "@prismshadow/penguin-library-trace/trace": ["../../library/trace/src/trace.ts"],
       "@prismshadow/penguin-library-trace/trace-head": ["../../library/trace/src/trace-head.ts"],
