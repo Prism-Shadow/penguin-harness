@@ -153,7 +153,11 @@ penguin chat --tui [options]
 
 `penguin tui` accepts every option listed under [`penguin chat`](#penguin-chat) (including `--verbose`), with the same defaults and `--resume` rules.
 
-By default, Markdown renders to fit the terminal width and reasoning stays collapsed. Tool calls show compact summaries, and only consecutive successful calls to recognized read, list, or search tools are grouped. Use `Ctrl+O` (or `--verbose`) to expand tool outputs and reveal each grouped call, `Ctrl+T` for reasoning, and `F1` (or `/hotkeys`) for keyboard shortcuts. Long-running tasks display elapsed time. Successful copies and model selections before starting a Session show a temporary notice.
+By default, Markdown renders to fit the terminal width and reasoning stays collapsed. Headings, emphasis, inline code, links, and table headers use distinct colors, and `NO_COLOR` disables color styling. Menus and pickers show the selected item's details in a fixed area below the list, so rows do not shift during keyboard navigation.
+
+Tool calls show compact summaries, and only consecutive successful calls to recognized read, list, or search tools are grouped. Use `Ctrl+O` (or `--verbose`) to expand tool outputs and reveal each grouped call, `Ctrl+T` for reasoning, and `F1` (or `/hotkeys`) for keyboard shortcuts.
+
+Long-running tasks display elapsed time. Successful copies and model selections before starting a Session show a temporary notice.
 
 ### First launch and model setup
 
@@ -169,7 +173,7 @@ Only the Project owner can save or clear Project credentials or change the Proje
 
 ### Footer and metrics
 
-The footer below the input shows the active model and thinking effort, Workspace path, Session title and local Git branch when available, permission mode, and running subagents.
+Subagent activity appears above the input, while the footer below organizes status into left- and right-aligned groups. On wide terminals, model, thinking effort, and Workspace path sit on the left with Session title and local Git branch on the right when available. Permission mode and tokens appear on the left with `CH`, cost, and context on the right, while speed and shortcuts share the last line when space permits. Compact terminals omit secondary details to fit.
 
 As terminal width allows, the footer adds these metrics and omits unavailable fields:
 
