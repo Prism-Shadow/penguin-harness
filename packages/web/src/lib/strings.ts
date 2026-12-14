@@ -7195,6 +7195,24 @@ export const zh = {
     crashed: "[出错了]：这部分页面没能显示",
     reload: "重新加载",
   },
+  /**
+   * A deletion that went through but left files on disk the server was not allowed to remove:
+   * the dialog that names them so a person can remove them by hand.
+   */
+  leftovers: {
+    /** Title, by what was deleted. */
+    title: { session: "对话已删除", project: "Project 已删除" },
+    /** Lead: how many stayed, and why — every one refused for want of rights, or not. */
+    permission: (n: number) => `有 ${n} 个文件因权限不足未能删除，可手动处理：`,
+    mixed: (n: number) => `有 ${n} 个文件因权限不足或正被占用未能删除，可手动处理：`,
+    /** Under the list, when the answer named only the first of them. */
+    more: (n: number) => `另有 ${n} 个未列出。`,
+    label: "未能删除的文件",
+    copy: "复制路径",
+    copied: "已复制路径",
+    copyFailed: "没能复制，请选中路径手动复制",
+    close: "知道了",
+  },
   errors: {
     networkError: "网络错误，请检查连接",
     /**

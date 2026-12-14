@@ -72,6 +72,8 @@ import { promptLabel } from "./trace-prompt-label.js";
 import type { SessionRow } from "@prismshadow/penguin-library-session/repos/sessions";
 import type { TraceFileRow, TraceSessionRow } from "./repos/trace-index.js";
 import { HttpError } from "@prismshadow/penguin-library-http/errors";
+import { removeTree } from "@prismshadow/penguin-library-http/remove-tree";
+import type { SkippedPath } from "@prismshadow/penguin-library-http/remove-tree";
 import { formatLocalDate } from "./dates.js";
 import {
   ratesAt,
@@ -624,13 +626,21 @@ export class TraceService implements Traces {
     return ordered;
   }
 
-  /** Deletes all of this Session's Trace files (called when the Session is deleted); the index rows go with them. */
-  async deleteSessionTraces(projectId: string, agentId: string, sessionId: string): Promise<void> {
+  /**
+   * Deletes all of this Session's Trace files (called when the Session is deleted); the index
+   * rows go with them. A file the OS refuses to remove is left and returned rather than thrown:
+   * the Session's deletion goes on without it (see session-deletion.ts).
+   */
+  async deleteSessionTraces(
+    projectId: string,
+    agentId: string,
+    sessionId: string,
+  ): Promise<SkippedPath[]> {
     const files = await this.locateAll(projectId, agentId, sessionId);
-    for (const file of files) {
-      await fs.rm(file.path, { force: true });
-    }
+    const skipped: SkippedPath[] = [];
+    for (const file of files) skipped.push(...(await removeTree(file.path)));
     this.index.removeSession(projectId, agentId, sessionId);
+    return skipped;
   }
 
   /**

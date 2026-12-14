@@ -8,6 +8,8 @@
       "@prismshadow/penguin-library-auth": ["../auth/src/index.ts"],
       "@prismshadow/penguin-library-http": ["../http/src/index.ts"],
       "@prismshadow/penguin-library-http/errors": ["../http/src/errors.ts"],
+      "@prismshadow/penguin-library-http/remove-tree": ["../http/src/remove-tree.ts"],
+      "@prismshadow/penguin-library-http/skipped-paths": ["../http/src/skipped-paths.ts"],
       "@prismshadow/penguin-library-http/public-origin": ["../http/src/public-origin.ts"],
       "@prismshadow/penguin-library-http/socket-compression": ["../http/src/socket-compression.ts"],
       "@prismshadow/penguin-library-http/validate": ["../http/src/validate.ts"],
