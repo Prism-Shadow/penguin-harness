@@ -413,6 +413,23 @@ export class Transcript implements SessionRenderer {
     });
   }
 
+  /** Clears a pending approval and its `approvalPending` flag without recording a decision (`SessionRenderer.clearPendingApproval`). */
+  clearPendingApproval(toolCallId: string, origin?: readonly MessageOrigin[]): void {
+    const chain = normalizeOrigin(origin);
+    const key = callKey(toolCallId, chain);
+    const pending = this.scope.pendingApprovals.get(key);
+    const entry = this.findToolCall(toolCallId, chain);
+    if (pending === undefined && !entry?.approvalPending) return;
+    this.batch(() => {
+      if (pending !== undefined) {
+        this.deletePendingApproval(key, pending);
+      } else if (entry?.approvalPending) {
+        entry.approvalPending = false;
+      }
+      this.markDirty();
+    });
+  }
+
   /** Optimistically resolves a pending approval by `toolCallId` and optional `origin`. */
   resolvePendingApproval(
     toolCallId: string,

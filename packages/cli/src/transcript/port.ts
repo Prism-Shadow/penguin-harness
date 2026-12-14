@@ -5,7 +5,12 @@
  * TUI) both implement `SessionRenderer`. Only `handle` is required; server-event and
  * prompt-lock hooks are optional so each surface handles only the lifecycle signals it needs.
  */
-import type { AmspRecord, ApprovalDecision, ToolCallPayload } from "@prismshadow/penguin-core";
+import type {
+  AmspRecord,
+  ApprovalDecision,
+  MessageOrigin,
+  ToolCallPayload,
+} from "@prismshadow/penguin-core";
 import type { GoalServerEvent, ServerEvent } from "@prismshadow/penguin-server/api";
 
 /** The server's `task_state` control frame on a Session SSE stream. */
@@ -47,6 +52,8 @@ export interface SessionRenderer {
   beginUserPrompt?(toolCall?: AmspRecord<ToolCallPayload>): void;
   /** Record the decision for an approval before the prompt unlocks. */
   noteApprovalDecision?(toolCall: AmspRecord<ToolCallPayload>, decision: ApprovalDecision): void;
+  /** Clear a pending approval and its tool-call flag without recording a decision (e.g. server 404). */
+  clearPendingApproval?(toolCallId: string, origin?: readonly MessageOrigin[]): void;
   /** Leave an interactive approval prompt (plain CLI screen unlock). */
   endUserPrompt?(): void;
   /** Print a standalone notice line (plain CLI fallback for `resync_required`). */

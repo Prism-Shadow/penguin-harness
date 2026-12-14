@@ -97,6 +97,8 @@ interface QueuedApproval {
   readonly toolCallId: string;
   readonly origin: readonly MessageOrigin[] | undefined;
   readonly tc: AmspRecord<ToolCallPayload>;
+  readonly event: ApprovalRequestEvent;
+  readonly recovered: boolean;
   state: "queued" | "active" | "submitting" | "decided" | "cancelled";
   replayedEvent?: ApprovalRequestEvent;
 }
@@ -105,6 +107,11 @@ function isNotFoundError(err: unknown): boolean {
   return err instanceof ApiError
     ? err.status === 404
     : typeof err === "object" && err !== null && (err as { status?: unknown }).status === 404;
+}
+
+function isStructuredRenderer(renderer: SessionRenderer | undefined): boolean {
+  if (renderer === undefined) return false;
+  return renderer.acceptsIdleOriginFrames ?? typeof renderer.onApprovalRequest === "function";
 }
 
 /**
@@ -185,6 +192,10 @@ export class ApprovalResponder {
 
   /** Enqueues one serialized approval prompt without blocking stream consumption. */
   enqueue(event: ApprovalRequestEvent): void {
+    this.enqueueInternal(event, false);
+  }
+
+  private enqueueInternal(event: ApprovalRequestEvent, recovered: boolean): void {
     const prompt = this.opts.approvalPrompt;
     if (prompt === undefined || this.closed) return;
     const normalized = normalizeApprovalEvent(event);
@@ -200,7 +211,14 @@ export class ApprovalResponder {
       }
       existing.state = "cancelled";
     }
-    const item: QueuedApproval = { toolCallId, origin, tc, state: "queued" };
+    const item: QueuedApproval = {
+      toolCallId,
+      origin,
+      tc,
+      event: normalized,
+      recovered,
+      state: "queued",
+    };
     this.pending.set(toolCallId, item);
     const run = async (): Promise<void> => {
       if (item.state !== "queued" || this.closed || !this.isOriginLive(item.origin)) {
@@ -222,7 +240,8 @@ export class ApprovalResponder {
           decision === undefined ||
           item.state !== "active" ||
           this.closed ||
-          !this.isOriginLive(item.origin)
+          !this.isOriginLive(item.origin) ||
+          this.opts.getRenderer() !== renderer
         ) {
           return;
         }
@@ -234,26 +253,42 @@ export class ApprovalResponder {
             { decision },
           );
         } catch (err) {
+          const currentRenderer = this.opts.getRenderer();
+          if (isNotFoundError(err)) {
+            if (!this.closed && item.state === "submitting" && currentRenderer === renderer) {
+              currentRenderer?.clearPendingApproval?.(toolCallId, item.origin);
+            }
+            return;
+          }
           if (
-            !isNotFoundError(err) &&
             !this.closed &&
             item.state === "submitting" &&
-            this.isOriginLive(item.origin)
+            this.isOriginLive(item.origin) &&
+            currentRenderer === renderer
           ) {
             const detail = err instanceof Error && err.message ? err.message : String(err);
-            renderer?.printLine?.(`Failed to send approval decision: ${detail}`);
-            replay = item.replayedEvent;
+            currentRenderer?.printLine?.(`Failed to send approval decision: ${detail}`);
+            if (
+              !this.closed &&
+              item.state === "submitting" &&
+              this.isOriginLive(item.origin) &&
+              this.opts.getRenderer() === renderer
+            ) {
+              replay =
+                item.replayedEvent ??
+                (!item.recovered && isStructuredRenderer(currentRenderer) ? item.event : undefined);
+            }
           }
           return;
         }
         item.state = "decided";
-        if (!this.closed) {
+        if (!this.closed && this.opts.getRenderer() === renderer) {
           renderer?.noteApprovalDecision?.(tc, decision);
         }
       } finally {
         renderer?.endUserPrompt?.();
         if (this.pending.get(toolCallId) === item) this.pending.delete(toolCallId);
-        if (replay !== undefined) this.enqueue(replay);
+        if (replay !== undefined) this.enqueueInternal(replay, true);
       }
     };
     this.chain = this.chain.then(run, run);
