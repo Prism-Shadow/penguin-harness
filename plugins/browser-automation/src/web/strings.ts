@@ -321,6 +321,13 @@ export const zh = {
     backend: "Agent 使用的浏览器",
     backendInfo:
       "内置浏览器在桌面应用里，有自己的登录状态；系统 Chrome 是你自己的 Chrome，Agent 只操作它打开的标签页和你交给它的标签页。Agent 自己不能切换。",
+    /** Where a plain click on a conversation's web link opens; only in the desktop app, with the built-in browser in use. */
+    links: "打开链接的方式",
+    linksInfo:
+      "单击对话里的网页链接时在哪里打开。在链接上右键可以选择其他打开方式；按住 Ctrl 或 ⌘ 单击总是在系统默认浏览器中打开。",
+    linksBuiltin: "应用内浏览器",
+    linksSystem: "系统默认浏览器",
+    linksFailed: (reason: string): string => `无法保存打开链接的方式：${reason}`,
     paired: "已配对的 Chrome",
     pairedNone: "还没有配对的 Chrome。",
     /** A paired Chrome's line under its name: the extension's version, and when it was last connected. */
@@ -641,6 +648,12 @@ export const en: BrowserStrings = {
     backend: "Browser agents use",
     backendInfo:
       "The built-in browser lives in the desktop app and keeps its own sign-ins. System Chrome is your own Chrome, where agents act only in the tabs they open and the tabs you hand them. Agents cannot switch it themselves.",
+    links: "Open links in",
+    linksInfo:
+      "Where a web link in a conversation opens when you click it. Right-click a link for the other ways to open it; Ctrl- or ⌘-click always opens it in your default browser.",
+    linksBuiltin: "In-app browser",
+    linksSystem: "Default browser",
+    linksFailed: (reason: string): string => `Could not save where links open: ${reason}`,
     paired: "Paired Chromes",
     pairedNone: "No Chrome is paired yet.",
     pairedLine: (version: string, seen: string | null): string =>

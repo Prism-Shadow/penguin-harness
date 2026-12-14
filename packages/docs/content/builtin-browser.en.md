@@ -59,6 +59,10 @@ While a homepage is set, a **Home** button beside **Reload** goes to it. To remo
 
 ## Open links from a conversation
 
+In the desktop app, clicking a web link in a conversation opens it in a new tab of the built-in browser and brings the Browser panel up in that conversation's dock; the conversation stays where it is, and one click on it takes you back. To open links in your default browser instead, set **Open links in** to **Default browser** on the browser-automation plugin's settings page (it appears only in the desktop app, while agents use the built-in browser). A Ctrl- or ⌘-click, a middle click, or any click while agents use your Chrome always opens the link in your default browser; in a browser window, links keep opening in a new tab.
+
+A tab opened this way is your page: an agent's command that names no tab never acts on it, and `penguin browser tabs` marks it `[user]`.
+
 Right-click a web link in a conversation, or press Shift+F10 or the Menu key while the link has focus, to open its menu:
 
 - **Open in built-in browser** opens the link in a new tab and brings the Browser panel up in that conversation's dock. It appears while the browser is available. When agents use your Chrome, it reads **Open in agent's Chrome tab** and opens the tab in your Chrome's Penguin group.

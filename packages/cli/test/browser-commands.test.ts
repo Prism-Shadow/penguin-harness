@@ -321,6 +321,30 @@ describe("status and tabs", () => {
     expect(JSON.parse(out())).toEqual({ tabs: [ORDERS, GOOGLE], activeTabId: 15 });
   });
 
+  it("marks a page the user opened from the conversation, in the table and the status line", async () => {
+    const docs = { ...GOOGLE, id: 16, title: "Docs", userPage: true as const };
+    routes["GET /tabs"] = () => ({ body: { tabs: [ORDERS, docs], activeTabId: 12 } });
+    expect(await cli(["browser", "tabs"])).toBe(0);
+    expect(out().split("\n").slice(1, 3)).toEqual([
+      `*12        Your Orders  ${ORDERS.url}`,
+      `16 [user]  Docs         ${GOOGLE.url}`,
+    ]);
+    routes["GET /status"] = () => ({
+      body: {
+        available: true,
+        backend: "builtin",
+        backends: [{ backend: "builtin", available: true }],
+        tabs: [ORDERS, docs],
+        activeTabId: 12,
+      },
+    });
+    stdout.length = 0;
+    expect(await cli(["browser", "status"])).toBe(0);
+    expect(out()).toBe(
+      "status: available · backend: builtin\ntabs: *12 Your Orders | 16 [user] Docs\n",
+    );
+  });
+
   it("tabs cuts a zh title to the same 60 columns as an English one", async () => {
     const zh = { ...ORDERS, id: 21, title: "我的订单".repeat(10) };
     const en = { ...GOOGLE, id: 22, title: "y".repeat(70) };

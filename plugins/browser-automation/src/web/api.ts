@@ -18,6 +18,8 @@ import type {
   BrowserBackendResponse,
   BrowserExtensionPairingResponse,
   BrowserExtensionsResponse,
+  BrowserLinks,
+  BrowserLinksResponse,
   BrowserUserInputResponse,
   DesktopBrowserCommand,
   ServerSettingsResponse,
@@ -80,6 +82,13 @@ export const controlBuiltinBrowserTab = (tabId: number, to: "user" | "agent") =>
     body: { to },
     server: null,
   });
+/** Where the signed-in user's plain clicks on a conversation's web links open from now on. */
+export const putBrowserLinks = (links: BrowserLinks) =>
+  apiFetch<BrowserLinksResponse>(builtinBrowserPath("/links"), {
+    method: "PUT",
+    body: { links },
+    server: null,
+  });
 /** A one-time pairing code for the signed-in user (ten minutes, one use; a new one replaces it). */
 export const createBrowserPairingCode = () =>
   apiFetch<BrowserExtensionPairingResponse>(builtinBrowserPath("/extension/pairings"), {
@@ -107,6 +116,8 @@ export const openBuiltinBrowserTab = (body: {
   projectId?: string;
   /** The machine `sessionId` runs on: this server holds the page for that machine's Session. */
   machineId?: string;
+  /** A link the user opened from the conversation: never the tab an agent's command lands in. */
+  userPage?: boolean;
 }) =>
   apiFetch<{ tab: BuiltinBrowserTab }>(builtinBrowserPath("/tabs"), {
     method: "POST",

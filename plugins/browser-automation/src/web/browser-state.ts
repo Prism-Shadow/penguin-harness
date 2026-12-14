@@ -35,6 +35,7 @@ import type {
   BrowserBackend,
   BrowserBackendInfo,
   BrowserExtensionRecord,
+  BrowserLinks,
   BuiltinBrowserAction,
   BuiltinBrowserLease,
   BuiltinBrowserMetrics,
@@ -128,6 +129,8 @@ export interface BrowserState {
   metrics: BuiltinBrowserMetrics | null;
   /** This window's own requests for a new tab that have not been answered yet. */
   opening: number;
+  /** Where the user's plain clicks on a conversation's web links open (`ui_prefs.browserLinks`). */
+  links: BrowserLinks;
 }
 
 export type BrowserAction =
@@ -155,7 +158,9 @@ export type BrowserAction =
   /** The browser's settings as the server holds them (read, or answered to a save). */
   | { type: "settings"; settings: BuiltinBrowserSettings }
   /** This window asked for a new tab (1), or heard the answer (-1). */
-  | { type: "opening"; delta: 1 | -1; scope?: string };
+  | { type: "opening"; delta: 1 | -1; scope?: string }
+  /** Where link clicks open, as the user just chose it (or back to the stored choice). */
+  | { type: "links"; links: BrowserLinks };
 
 const NO_TABS: BrowserRegistry = { tabs: [], activeTabId: null, closing: [] };
 
@@ -182,6 +187,7 @@ export const INITIAL_BROWSER_STATE: BrowserState = {
   homepage: null,
   metrics: null,
   opening: 0,
+  links: "builtin",
 };
 
 /** The key a guest is known by, from the request that created it. */
@@ -477,6 +483,7 @@ export function reduceBrowser(state: BrowserState, action: BrowserAction): Brows
           status.leases === undefined
             ? next.leases
             : withLeases(next.leases, backend, status.leases),
+        links: status.links ?? next.links,
       };
     }
     case "unreachable":
@@ -544,6 +551,8 @@ export function reduceBrowser(state: BrowserState, action: BrowserAction): Brows
     }
     case "resync":
       return { ...state, activity: {}, leases: {} };
+    case "links":
+      return state.links === action.links ? state : { ...state, links: action.links };
     case "settings":
       return state.homepage === action.settings.homepage
         ? state
@@ -590,6 +599,15 @@ export function browserOffered(state: BrowserState): boolean {
 export function linkTarget(state: BrowserState): BrowserBackend | null {
   if (builtinUsable(state)) return "builtin";
   return state.backend === "chrome" && state.available ? "chrome" : null;
+}
+
+/**
+ * Whether a plain click on a conversation's web link opens in the built-in browser: the user
+ * chose the in-app browser, and this window can show it now. Otherwise the click keeps its new
+ * tab — in the desktop app, the system's default browser.
+ */
+export function opensLinkClicks(state: BrowserState): boolean {
+  return state.links === "builtin" && builtinUsable(state);
 }
 
 /** The built-in browser's tab on top (the one its layer lays over the panel). */

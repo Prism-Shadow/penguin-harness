@@ -19,6 +19,7 @@ import path from "node:path";
 import { Hono } from "hono";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type {
+  BrowserLinks,
   BuiltinBrowserExecResult,
   BuiltinBrowserImportResult,
   BuiltinBrowserImportSource,
@@ -90,6 +91,8 @@ function mount(
     machine?: boolean;
     /** The start page's sites, for its icons. */
     startSites?: StartPageSite[];
+    /** Where the users' link clicks open (ui_prefs.browserLinks), kept in memory. */
+    linkPrefs?: Map<string, BrowserLinks>;
   } = {},
 ): Harness {
   const shell = opts.shell === undefined ? new FakeShell() : opts.shell;
@@ -117,6 +120,14 @@ function mount(
     ...(opts.now ? { now: opts.now } : {}),
     ...(opts.machine ? { machine: true } : {}),
     ...(opts.startSites ? { startSites: opts.startSites } : {}),
+    ...(opts.linkPrefs
+      ? {
+          linkPrefs: {
+            get: (userId: string) => opts.linkPrefs?.get(userId) ?? null,
+            set: (userId: string, links: BrowserLinks) => void opts.linkPrefs?.set(userId, links),
+          },
+        }
+      : {}),
   });
   browsers.push(browser);
   const app = new Hono<AppEnv>();
@@ -1868,5 +1879,125 @@ describe("a start page site's icon", () => {
   it("is for admins only", async () => {
     const h = mount({ shell: null, admin: false, startSites: [await startSite(PNG)] });
     expect((await h.call("GET", "/site-icons/fixture")).status).toBe(403);
+  });
+});
+
+/** The routes over an existing browser, called with an agent's token (`sessionVia: "token"`). */
+function asAgent(browser: BuiltinBrowser) {
+  const app = new Hono<AppEnv>();
+  app.onError((err, c) => handleError(err, c));
+  app.use("*", async (c, next) => {
+    c.set("user", { userId: "admin", isAdmin: true } as UserRow);
+    c.set("sessionVia", "token");
+    await next();
+  });
+  app.route("/api/builtin-browser", builtinBrowserRoutes(browser, {}));
+  return (method: string, url: string, body?: unknown) =>
+    app.request(`/api/builtin-browser${url}`, {
+      method,
+      headers: body !== undefined ? { "content-type": "application/json" } : {},
+      ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
+    });
+}
+
+describe("links the user opens from a conversation", () => {
+  /** The user's click on a link: a new tab of Session `s` asked for as their page, then claimed. */
+  async function openUserPage(h: Harness, id: number): Promise<BuiltinBrowserTab> {
+    const announced = h.nextOpen();
+    const response = h.call("POST", "/tabs", {
+      url: "about:blank",
+      sessionId: "s",
+      activate: true,
+      userPage: true,
+    });
+    const event = await announced;
+    h.shell.show(tab(id));
+    await h.call("POST", "/tabs/claim", { requestId: event.requestId, tabId: id });
+    return (await json<{ tab: BuiltinBrowserTab }>(await response)).tab;
+  }
+
+  it("opens the user's page on screen, while the agent's commands keep to the agent's own tab", async () => {
+    const h = mount({ human: true });
+    await openOwned(h, 11, "s");
+    expect(await openUserPage(h, 12)).toMatchObject({ id: 12, userPage: true });
+    // The window brings the new page to the front, as it does for every tab it opens.
+    await h.call("POST", "/tabs/12/activate", {});
+    const listed = await json<{ tabs: BuiltinBrowserTab[]; activeTabId: number | null }>(
+      await h.call("GET", "/tabs?sessionId=s"),
+    );
+    expect(listed.tabs.map((t) => [t.id, t.userPage ?? false])).toEqual([
+      [11, false],
+      [12, true],
+    ]);
+    expect(listed.activeTabId).toBe(11);
+  });
+
+  it("gives an agent whose Session holds only the user's page a fresh tab of its own", async () => {
+    const h = mount({ human: true });
+    await openUserPage(h, 12);
+    const announced = h.nextOpen();
+    const navigation = h.call("POST", "/tabs/active/navigate", {
+      sessionId: "s",
+      url: "about:blank",
+    });
+    const opening = await announced;
+    h.shell.show(tab(13));
+    await h.call("POST", "/tabs/claim", { requestId: opening.requestId, tabId: 13 });
+    expect((await json<{ tab: BuiltinBrowserTab }>(await navigation)).tab.id).toBe(13);
+  });
+
+  it("makes the page the agent's once an agent switches to it by its id", async () => {
+    const h = mount({ human: true });
+    await openOwned(h, 11, "s");
+    await openUserPage(h, 12);
+    // The same browser, called with the agent's token: a switch by id takes the page up.
+    expect((await asAgent(h.browser)("POST", "/tabs/12/activate", { sessionId: "s" })).ok).toBe(
+      true,
+    );
+    const listed = await json<{ tabs: BuiltinBrowserTab[]; activeTabId: number | null }>(
+      await h.call("GET", "/tabs?sessionId=s"),
+    );
+    expect(listed.activeTabId).toBe(12);
+    expect(listed.tabs.find((t) => t.id === 12)?.userPage).toBeUndefined();
+  });
+
+  it("never lets an agent's own new tab pass for the user's page", async () => {
+    const h = mount();
+    const announced = h.nextOpen();
+    const response = h.call("POST", "/tabs", {
+      url: "about:blank",
+      sessionId: "s",
+      userPage: true,
+    });
+    const event = await announced;
+    h.shell.show(tab(12));
+    await h.call("POST", "/tabs/claim", { requestId: event.requestId, tabId: 12 });
+    expect((await json<{ tab: BuiltinBrowserTab }>(await response)).tab.userPage).toBeUndefined();
+  });
+});
+
+describe("where link clicks open", () => {
+  it("is the built-in browser until the user chooses, and the status says which", async () => {
+    const prefs = new Map<string, BrowserLinks>();
+    const h = mount({ human: true, linkPrefs: prefs });
+    expect((await json<BuiltinBrowserStatus>(await h.call("GET", "/status"))).links).toBe(
+      "builtin",
+    );
+    const put = await h.call("PUT", "/links", { links: "system" });
+    expect(await json(put)).toEqual({ links: "system" });
+    expect(prefs.get("admin")).toBe("system");
+    expect((await json<BuiltinBrowserStatus>(await h.call("GET", "/status"))).links).toBe("system");
+  });
+
+  it("takes builtin or system from the person, and nothing from an agent's token", async () => {
+    const prefs = new Map<string, BrowserLinks>();
+    const h = mount({ human: true, linkPrefs: prefs });
+    expect((await h.call("PUT", "/links", { links: "chrome" })).status).toBe(400);
+    expect((await h.call("PUT", "/links", {})).status).toBe(400);
+    const agent = mount({ linkPrefs: prefs });
+    const refused = await agent.call("PUT", "/links", { links: "system" });
+    expect(refused.status).toBe(403);
+    expect((await errorOf(refused)).error.code).toBe("human_required");
+    expect(prefs.size).toBe(0);
   });
 });
