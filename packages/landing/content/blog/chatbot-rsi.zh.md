@@ -16,7 +16,7 @@ excerpt: "在 PenguinHarness 中使用 6 个编码 Agent，经过 34 轮自动�
 
 以图 1 中的中文对话为例。用户先说明，借三脚架需要到学生活动中心 203 室，押金 50 元，借收音麦需要到媒体楼 105 室，押金 120 元。随后用户选定其中一件器材，最后问「那我去哪儿领它，押金交多少？」只要改变前文选定的器材，正确的领取地点和押金就会同时改变。
 
-<figure class="post-figure" data-widget="rsi-equipment"><figcaption>图 1　切换上文选定的器材，比较最终版在相同追问下给出的领取地点与押金。两段回复均来自离线程序。 <a href="/chatbot-rsi/fig0_motivation_zh.svg">静态图</a></figcaption></figure>
+<figure class="post-figure" data-widget="rsi-equipment"><figcaption>图 1　同一句追问中，「它」指的是哪件器材？</figcaption></figure>
 
 这类任务可以把对话能力拆分成具体、可重复检查的行为。本次实验关注两个问题。第一，多个 Agent 独立修改不同模块时，系统如何判断一次修改应当保留还是撤回？第二，当开发集上的通过题数持续增加时，其中有多少改进能够延续到开发期间未见过的场景？
 
@@ -26,7 +26,7 @@ excerpt: "在 PenguinHarness 中使用 6 个编码 Agent，经过 34 轮自动�
 
 本次实验中的递归式自我改进（Recursive Self-Improvement，RSI）发生在程序源码上。初始版本 B0 仅提供 `Bot.reply(history)` 接口、模块加载与候选回复选择逻辑，不包含具体的回答规则。各轮 Agent 在已保留的源码上继续开发，模型权重和评分规则在实验过程中保持不变。
 
-<figure class="post-figure" data-widget="rsi-workflow"><figcaption>图 2　选择轮次或点击播放，查看编码角色、候选版和保留版的变化。切换至「离线作答」可查看回复的选择过程。 <a href="/chatbot-rsi/fig1_overview_zh.svg">静态图</a></figcaption></figure>
+<figure class="post-figure" data-widget="rsi-workflow"><figcaption>图 2　候选版经复测后，只有保留版会进入下一轮。</figcaption></figure>
 
 在 PenguinHarness 中，我们将开发任务划分为以下 6 个[编码角色](https://github.com/Prism-Shadow/penguin-harness-chatbot-rsi/blob/main/docs/roles-and-concurrency.md)。每个角色有独立的可写文件范围，其他模块通过约定的接口读取对话状态。
 
@@ -62,7 +62,7 @@ excerpt: "在 PenguinHarness 中使用 6 个编码 Agent，经过 34 轮自动�
 
 本次实验使用 432 道合成中文对话题，按相同的题型比例划分为开发集、验证集与测试集。三套题库覆盖 14 类任务，其中多轮对话占 50%，单轮客观题占 31.25%，日常交流占 18.75%。
 
-<figure class="post-figure" data-widget="rsi-dataset"><figcaption>图 3　切换题库可查看三类任务的题量。下方的购物示例展示两种加购条件如何改变满减计算结果。 <a href="/chatbot-rsi/fig2_dataset_zh.svg">静态图</a></figcaption></figure>
+<figure class="post-figure" data-widget="rsi-dataset"><figcaption>图 3　题库构成与满减计算示例。</figcaption></figure>
 
 | 题库 | 多轮对话 | 单轮客观题 | 日常交流 | 合计 | 得分点 |
 | :--- | ---: | ---: | ---: | ---: | ---: |
@@ -90,7 +90,7 @@ excerpt: "在 PenguinHarness 中使用 6 个编码 Agent，经过 34 轮自动�
 
 34 轮任务中，33 轮产生了有效候选提交，32 轮被保留，占全部任务的 94.1%。第 6 轮因一道已通过的开发题失分而被撤回，第 33 轮未产生可供评测的有效提交。图 4 按累计模型请求次数绘制每轮结束后实际保留版本的得分。
 
-<figure class="post-figure" data-widget="rsi-scores"><figcaption>图 4　35 个版本的得分曲线。验证集与测试集为事后评测。点击图例可隐藏曲线，拖动滑块可同步查看图 2、图 4 和图 5。 <a href="/chatbot-rsi/fig3_trajectory_zh.svg">静态图</a></figcaption></figure>
+<figure class="post-figure" data-widget="rsi-scores"><figcaption>图 4　验证集和测试集得分来自事后回放。点击图例可隐藏或显示曲线。</figcaption></figure>
 
 | 版本 | 累计模型请求 | 开发集通过数 | 验证集通过数 | 测试集通过数 |
 | :--- | ---: | ---: | ---: | ---: |
@@ -109,7 +109,7 @@ excerpt: "在 PenguinHarness 中使用 6 个编码 Agent，经过 34 轮自动�
 
 将整题通过率换算成错误率，可以看到测试集错误率从 B0 的 100% 下降至最终版的 64.6%。在此次回放中，测试集整体错误率没有出现反弹，但开发集与测试集的改进幅度在不同阶段存在明显差异。
 
-<figure class="post-figure" data-widget="rsi-fit"><figcaption>图 5　开发集和测试集的通过率差距、错误率与单轮新增通过题数。浅色区域标出第 22 轮以后的阶段。 <a href="/chatbot-rsi/fig4_fitting_regime_zh.svg">静态图</a></figcaption></figure>
+<figure class="post-figure" data-widget="rsi-fit"><figcaption>图 5　阴影标出第 22 轮之后的阶段。</figcaption></figure>
 
 | 迭代区间 | 模型请求 | 开发集增幅 | 测试集增幅 | 区间结束时的通过率差距 |
 | :--- | ---: | ---: | ---: | ---: |
@@ -124,7 +124,7 @@ excerpt: "在 PenguinHarness 中使用 6 个编码 Agent，经过 34 轮自动�
 
 最终版仍有 110 道开发题未通过，说明现有规则对公开题的覆盖也不充分。为了区分规则覆盖不足与对特定表述的依赖，[实验报告](https://github.com/Prism-Shadow/penguin-harness-chatbot-rsi/blob/main/report/Chatbot-RSI-v1.0-Report-ZH-CN.pdf)进一步按照开发集和测试集的表现，将 14 类任务分为三组。
 
-<figure class="post-figure" data-widget="rsi-skills"><figcaption>图 6　14 类任务在开发集和测试集上的表现。可按组筛选并切换通过率或通过题数。 <a href="/chatbot-rsi/fig5_skill_regimes_zh.svg">静态图</a></figcaption></figure>
+<figure class="post-figure" data-widget="rsi-skills"><figcaption>图 6　连线两端分别表示同一题型在开发集和测试集上的通过率。</figcaption></figure>
 
 - **两套题库上表现相对稳定的 4 类任务。** 包括通知与请假条写作、常识问答、多轮缺项追问和多轮改写。其中常识问答在开发集与测试集上分别通过 10/15 和 4/6，通过率均为 66.7%。
 - **测试集通过率明显下降的 6 类任务。** 包括格式转换、社交回应、修改已确认事项、材料信息提取、跨轮计算和生活建议。以跨轮计算为例，开发集通过了 14/20，测试集仅通过 1/8，相差 57.5 个百分点。这类差异提示部分规则可能依赖开发题中的表述或场景。
@@ -134,7 +134,7 @@ excerpt: "在 PenguinHarness 中使用 6 个编码 Agent，经过 34 轮自动�
 
 ### 4.4 多轮成对评测与各模块的贡献
 
-<figure class="post-figure" data-widget="rsi-contributions"><figcaption>图 7　多轮题成对通过情况、各角色累计新增的开发集通过题数与模型请求次数。 <a href="/chatbot-rsi/fig6_pair_and_lanes_zh.svg">静态图</a></figcaption></figure>
+<figure class="post-figure" data-widget="rsi-contributions"><figcaption>图 7　成对评测按题组计数，模块增益按新增通过的开发题计数。</figcaption></figure>
 
 | 评测指标 | 开发集 | 验证集 | 测试集 |
 | :--- | ---: | ---: | ---: |
@@ -163,7 +163,7 @@ excerpt: "在 PenguinHarness 中使用 6 个编码 Agent，经过 34 轮自动�
 
 ## 5. 实验案例分析
 
-<figure class="post-figure" data-widget="rsi-cases"><figcaption>图 8　切换案例可查看配对题的模块优先级、两次验收决定，以及连续四轮对话的实际回复。 <a href="/chatbot-rsi/fig7_cases_zh.svg">静态图</a></figcaption></figure>
+<figure class="post-figure" data-widget="rsi-cases"><figcaption>图 8　模块优先级决定采用哪条回复，判分由评测程序完成。</figcaption></figure>
 
 ### 5.1 多轮指代与缺项追问
 

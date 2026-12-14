@@ -10,12 +10,6 @@
   text-wrap: balance;
   text-align: center;
 }
-.post-figure[data-widget^="rsi-"] figcaption a {
-  color: inherit;
-  text-decoration-color: currentColor;
-  text-underline-offset: 3px;
-  white-space: nowrap;
-}
 .rs-widget {
   --blue: #3969b1;
   --validation: #798699;

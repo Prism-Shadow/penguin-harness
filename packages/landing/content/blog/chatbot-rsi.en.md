@@ -16,7 +16,7 @@ In our [GDPEVO experiment](/blog/gdpevo-self-evolution/), agents revised skill d
 
 Consider the equipment loan in Figure 1. A tripod is available in room 203 of the student center for a 50 yuan deposit. A microphone is available in room 105 of the media building for 120 yuan. After selecting one, the user asks, “Where do I pick it up, and how much is the deposit?” Changing only the selection in the conversation history changes both parts of the correct answer.
 
-<figure class="post-figure" data-widget="rsi-equipment"><figcaption>Figure 1. Change the selected item to compare the offline replies to the same follow-up. <a href="/chatbot-rsi/fig0_motivation.svg">Static figure</a></figcaption></figure>
+<figure class="post-figure" data-widget="rsi-equipment"><figcaption>Figure 1. Which item does “it” refer to in the follow-up?</figcaption></figure>
 
 This gives us two measurable questions. How should the controller decide which changes to keep when multiple agents work on separate modules? As the program passes more public examples, how much of that improvement carries over to scenarios the agents never saw?
 
@@ -26,7 +26,7 @@ This gives us two measurable questions. How should the controller decide which c
 
 Recursive self-improvement (RSI) operates on the source code in this experiment. B0 provides the `Bot.reply(history)` interface, module loading, and reply selection. It contains no answer rules. Each task builds on retained code while model weights and grading criteria remain fixed.
 
-<figure class="post-figure" data-widget="rsi-workflow"><figcaption>Figure 2. Play or select a round to compare the candidate and retained versions. Switch to offline mode to see how a reply is selected. <a href="/chatbot-rsi/fig1_overview.svg">Static figure</a></figcaption></figure>
+<figure class="post-figure" data-widget="rsi-workflow"><figcaption>Figure 2. After evaluation, only the retained version carries over to the next round.</figcaption></figure>
 
 We configured six [coding roles](https://github.com/Prism-Shadow/penguin-harness-chatbot-rsi/blob/main/docs/roles-and-concurrency.md) with separate write permissions. The modules read shared conversation state through a common interface.
 
@@ -62,7 +62,7 @@ The [entry point](https://github.com/Prism-Shadow/penguin-harness-chatbot-rsi/bl
 
 The benchmark contains 432 synthetic Chinese conversations across 14 task types. All splits use the same proportions. Multi-turn dialogues account for 50%, objective single-turn tasks for 31.25%, and everyday exchanges for 18.75%.
 
-<figure class="post-figure" data-widget="rsi-dataset"><figcaption>Figure 3. Select a split for the category counts. Change the additional item to see whether the order qualifies for a discount. <a href="/chatbot-rsi/fig2_dataset.svg">Static figure</a></figcaption></figure>
+<figure class="post-figure" data-widget="rsi-dataset"><figcaption>Figure 3. Task categories and a conditional discount example.</figcaption></figure>
 
 | Split | Multi-turn | Objective | Everyday | Total | Keypoints |
 | :--- | ---: | ---: | ---: | ---: | ---: |
@@ -90,7 +90,7 @@ The main evaluation supplies a fixed history and asks for the final reply. A sep
 
 Of 34 tasks, 33 produced valid candidates and 32 were accepted (94.1% of tasks). Round 6 broke a previously passed item. Round 33 produced no valid commit. Figure 4 plots the retained version after each task against cumulative model requests.
 
-<figure class="post-figure" data-widget="rsi-scores"><figcaption>Figure 4. Scores at 35 checkpoints. Validation and test scores are retrospective. Select a legend entry to hide a curve or drag the slider to sync Figures 2, 4 and 5. <a href="/chatbot-rsi/fig3_trajectory.svg">Static figure</a></figcaption></figure>
+<figure class="post-figure" data-widget="rsi-scores"><figcaption>Figure 4. Validation and test scores come from a later replay. Select a legend entry to show or hide its curve.</figcaption></figure>
 
 | Version | Requests to date | Development | Validation | Test |
 | :--- | ---: | ---: | ---: | ---: |
@@ -109,7 +109,7 @@ On test, the final program hit 70/146 keypoints (47.9%) and passed 35.4% of conv
 
 Test error fell from 100% at B0 to 64.6% at the end. Aggregate test error never rebounded in this replay, but the rates of improvement on the two splits diverged.
 
-<figure class="post-figure" data-widget="rsi-fit"><figcaption>Figure 5. Development–test gap, error rates and additional passes by round. Shading marks the period after Round 22. <a href="/chatbot-rsi/fig4_fitting_regime.svg">Static figure</a></figcaption></figure>
+<figure class="post-figure" data-widget="rsi-fit"><figcaption>Figure 5. Shading marks the period after round 22.</figcaption></figure>
 
 | Interval | Requests | Dev gain | Test gain | Gap at end |
 | :--- | ---: | ---: | ---: | ---: |
@@ -124,7 +124,7 @@ Round 27 added checklist and itinerary revisions. Development gained six passes 
 
 The final version still failed 110 development questions. To distinguish limited coverage from sensitivity to wording, the [technical report](https://github.com/Prism-Shadow/penguin-harness-chatbot-rsi/blob/main/report/Chatbot-RSI-v1.0-Report-EN.pdf) groups the 14 task types by their results on development and test.
 
-<figure class="post-figure" data-widget="rsi-skills"><figcaption>Figure 6. Compare the 14 skills by group, pass rate or number of passes. <a href="/chatbot-rsi/fig5_skill_regimes.svg">Static figure</a></figcaption></figure>
+<figure class="post-figure" data-widget="rsi-skills"><figcaption>Figure 6. Each line connects the development and test pass rates for one skill.</figcaption></figure>
 
 - **Relatively stable performance on four types.** Drafting notices, factual questions, multi-turn clarification, and rewriting. Knowledge passed 10/15 on development and 4/6 on test, both 66.7%.
 - **Lower test scores on six types.** Formatting, social responses, revisions, reading supplied material, multi-turn calculation, and household advice. Multi-turn calculation fell from 14/20 to 1/8, a 57.5 percentage point gap. Some rules may depend on specific wording or scenarios.
@@ -134,7 +134,7 @@ A single test item changes the pass rate for its type by 16.7 or 12.5 percentage
 
 ### 4.4 Paired conversations and contributions by role
 
-<figure class="post-figure" data-widget="rsi-contributions"><figcaption>Figure 7. Paired evaluation, additional development passes by role, and model requests. <a href="/chatbot-rsi/fig6_pair_and_lanes.svg">Static figure</a></figcaption></figure>
+<figure class="post-figure" data-widget="rsi-contributions"><figcaption>Figure 7. Paired results count question pairs. Module gains count additional development questions passed.</figcaption></figure>
 
 | Metric | Development | Validation | Test |
 | :--- | ---: | ---: | ---: |
@@ -163,7 +163,7 @@ Routing added 36 passes and formatting added 26, together accounting for 47.7% o
 
 ## 5. Case studies
 
-<figure class="post-figure" data-widget="rsi-cases"><figcaption>Figure 8. Explore module priorities, two acceptance decisions, and a four-turn conversation. <a href="/chatbot-rsi/fig7_cases.svg">Static figure</a></figcaption></figure>
+<figure class="post-figure" data-widget="rsi-cases"><figcaption>Figure 8. Module priority determines which reply to use. The evaluator scores that reply.</figcaption></figure>
 
 ### 5.1 Resolving references and requesting missing information
 

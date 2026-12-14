@@ -15,4 +15,4 @@ Linked the iteration diagram and both score charts across 35 checkpoints, includ
 
 ## Interactive figures
 
-Added eight interactive figures with links to the original charts. Readers could switch scoring metrics, compare results by task type and follow how a change in the conversation affected the chatbot’s reply.
+Added eight interactive figures for switching scoring metrics, comparing results by task type and exploring how a change in the conversation affected the chatbot’s reply.
