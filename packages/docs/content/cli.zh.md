@@ -157,7 +157,7 @@ penguin chat --tui [options]
 
 ### 首次启动与模型配置
 
-空白对话打开 `penguin tui`，欢迎区显示 CLI 版本、当前模型（远程 `--server` 下带远程标记）和起始命令。发出第一条消息后，欢迎区收起为单行顶栏。输入框下方的底栏显示当前 Workspace、模型、思考等级、审批模式和上下文用量。未配置可用模型时，欢迎区会提示 `/login`、`/model` 或 `/default`，不弹出阻断窗口，也不写入服务器。
+空白对话打开 `penguin tui`，纯文本欢迎区显示 CLI 版本、当前模型（远程 `--server` 下带远程标记）和起始命令。发出第一条消息后，欢迎区收起为单行顶栏。未配置可用模型时，欢迎区会提示 `/login`、`/model` 或 `/default`，不弹出阻断窗口，也不写入服务器。
 
 1. 运行 `/login`，或指定 `/login <provider>`、`/login <provider>/<model_id>`。选择**账号登录**即可在浏览器授权受支持供应商（SSH 或无界面主机支持链接与手动授权码）。也可选择 **API Key 或本地端点**，配置 API Key、**自定义 OpenAI 兼容端点**或**本机 Ollama（免密钥）**。
 2. 输入密钥或保存前，先核对界面显示的服务器（本机或远程）、端点地址和作用范围（Project 供应商分组或单个模型）。
@@ -167,6 +167,18 @@ penguin chat --tui [options]
 
 只有 Project 所有者能保存或清除 Project 凭证，或更改 Project 默认模型。
 
+### 底栏与指标
+
+输入框下方的底栏显示当前模型与思考等级、Workspace 路径、可用时的 Session 标题和本地 Git 分支、权限模式以及运行中的子 Agent。
+
+终端宽度与数据允许时，底栏会补充显示以下指标，缺少数据的字段不展示。
+
+- `↑`、`↓`、`R`、`W` 统计主 Session 累计 Token。`↑` 为总输入 (`R + W = ↑`)，`↓` 为输出，`R` 为缓存输入 (`cache_read`)，`W` 为未缓存输入 (`cache_write`)。
+- `CH` 与 `ctx`（中文界面显示「上下文」）对应单次请求与当前上下文。`CH` 只按最近一次正常主请求计算缓存命中率，与累计统计分开；`ctx` 显示当前上下文窗口占用。
+- `$…`、`$…+`、`unpriced`（中文界面显示「未定价」）是空闲时的服务端 Session 总费用，可包含其他已记录用量。`$…+` 表示部分计价，缺少价格时标记未定价。
+- `TTFT`、`tok/s`、`~` 显示首 Token 延迟与输出速度，均排除审批等待。实时流式阶段按增量估算 `tok/s` 并标 `~`，完成后改用供应商输出 Token。无增量的回放按整次请求近似估算（标 `~`），不伪造 `TTFT`。
+- `μ`、`p10`、`p95` 与速度折线图 (sparkline) 展示实时主请求的速度分布，积累足够实时样本后显示。整次请求近似估算的回放不计入该分布。
+
 ### 会话生命周期
 
 新对话在发出第一条消息时才在服务器上创建 Session。未发消息就离开界面，服务器上不会留下任何 Session 或 Trace。
@@ -175,7 +187,7 @@ TUI 作为瘦客户端接入服务器，连接规则见[服务器连接](#服务
 
 Task 运行期间要离开 TUI，可输入 `/exit`（或 `/quit`），或在草稿为空时按 `Ctrl+D`。空闲且草稿为空时，连按两次 `Ctrl+C` 也会离开。离开只断开本地连接，Task 仍在服务器上继续执行。之后可用 `penguin tui --resume` 重新接回，或用 [`penguin session log`](#penguin-session-log) 跟踪进度。
 
-按 `Escape` 从不退出 TUI。它用于中断运行、取消补全或历史搜索、关闭弹层，在审批提示处只拒绝这一次工具调用。需要工具审批时，内联审批面板会暂时替换输入框与运行提示并保留已有草稿，同时将模型的说明标注出来，与实际执行的完整命令及参数区分显示。
+按 `Escape` 从不退出 TUI。它用于中断运行、取消补全或历史搜索、关闭弹层，在审批提示处只拒绝这一次工具调用。需要工具审批时，内联审批面板会暂时替换输入框与运行提示并保留已有草稿。即使父会话处于空闲状态，TUI 仍会处理后台子 Agent 的审批请求。审批面板会将项目规则原因、模型说明与实际执行的完整命令及参数分开标注。
 
 审批内容较长时，按 `PgUp` 或 `PgDn` 翻页查看末尾参数后再决定。可用方向键（或 `j`、`k`、`Tab`）加 `Enter` / `Space` 确认，也可按 `y` 允许，或按 `n`、`Escape`、`Ctrl+C` 拒绝。审批期间 `Ctrl+O` 与 `Ctrl+T` 仍可展开查看，而 `Ctrl+D`、选择器、`/help` 与 `Ctrl+G` 暂不可用。
 
@@ -212,9 +224,11 @@ Task 运行期间要离开 TUI，可输入 `/exit`（或 `/quit`），或在草�
 | `/model [provider/model_id]` | 打开当前 Session 的可用对话模型选择器（同 `Ctrl+L`，支持按 `Ctrl+S` 保存为 Project 默认模型而不切换当前会话，以及进入 `/login`），或直接切换（`<provider>/<model_id>` 或 `<provider> <model_id>`，目标未配置时转入 `/login`）。Task 运行期间不可用。 |
 | `/scoped-models [reset]` | 勾选本次 TUI 进程中参与 `Ctrl+P` 与 `Shift+Ctrl+P` 轮换的可用对话模型（仅按 Project 存在内存中，不写入磁盘）。传入 `reset`（或 `clear`、`all`）恢复全部可用模型。 |
 | `/settings` | 打开快捷设置菜单，集中调整模型、配置状态、Project 默认模型、移除 API Key、思考等级、工具输出展开、思考过程显示与切换 Session。 |
+| `/permissions [mode]` | 为新草稿或空闲 Session 打开权限模式选择器，或直接指定模式如 `/permissions read-only`（见[审批模式（--approve）](#审批模式--approve)）。选择 `allow-all` 需要明确确认，且 Project 策略仍会生效。 |
 | `/session` | 显示当前 Session 详情（Session id、标题、状态、Project、Agent、模型、思考等级、审批模式、Workspace、服务连接、已启用的输入模式、Token 与上下文用量以及恢复命令）。 |
 | `/thinking [level]` | 不带参数时打开思考等级选择器，带参数时直接固定该等级。 |
 | `/agent [agent_id]` | 打开 Project 的 Agent 选择器（或按 id 切换），并在所选 Agent 下开启新对话。 |
+| `/tasks` | 以只读方式查看当前 Session 的子 Agent 状态与任务详情（运行期间也可用），与切换当前 Agent 的 `/agent` 不同。 |
 | `/resume [session_id]` | 打开当前 Agent 的近期 Session 选择器，或按完整 id、唯一片段切换。 |
 | `/new` | 原地开启全新空白对话（`/clear` 别名）。Task 运行期间不可用。 |
 | `/fork [turn]` | 从当前 Session 已完成的助手回复中选择节点，在服务器上分叉出截至该轮的新 Session 并切换过去。Task 运行期间不可用。 |

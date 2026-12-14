@@ -15,10 +15,8 @@
  *   in-flight tool calls, pending approvals (including grandchild approvals), and token usage,
  *   `projectFooterAgents` projects `detail`, `toolCount`, `tokens`, and `waiting` accurately
  *   in both English and Chinese without double-counting across partial-to-complete settlement.
- * - Given a multi-hop nested approval (`origin: [A, B]`), when both runtime entries exist only leaf
- *   `B` is waiting (never resurrecting an idle `A` or marking a running `A` waiting), and when no
- *   runtime entry exists only leaf `B` waits; fallback to the nearest runtime ancestor happens only
- *   when the leaf is absent from `subagentRuntime`.
+ * - Given a nested approval with `origin: [A, B]`, `projectFooterAgents` assigns it only to `B`
+ *   even when `B` is omitted from the runtime snapshot.
  * - Given repeated reads at the same transcript version and after `reset()`, `projectFooterAgents`
  *   reuses cached results on unchanged versions and invalidates cleanly on reset.
  * - Given a nested `approval_request` whose `toolCall.origin` is absent while `pending.key`,
