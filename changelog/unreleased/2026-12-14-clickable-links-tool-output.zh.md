@@ -3,6 +3,7 @@
 - **Date:** 2026-12-14
 - **Type:** feature
 - **Scope:** `ui`, `session`
+- **PR:** [#2229](https://github.com/Prism-Shadow/penguin-harness/pull/2229)
 
 [English](2026-12-14-clickable-links-tool-output.md)
 
