@@ -3,6 +3,7 @@
 - **Date:** 2026-12-14
 - **Type:** fix
 - **Scope:** `core`, `server`
+- **PR:** [#2202](https://github.com/Prism-Shadow/penguin-harness/pull/2202)
 - **Issue:** [#2192](https://github.com/Prism-Shadow/penguin-harness/issues/2192)
 
 [中文版](2026-12-14-fix-layout-conflict-default-project.zh.md)
