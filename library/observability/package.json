@@ -74,6 +74,7 @@
     "./web/usage/errors-panel": "./src/web/usage/errors-panel.tsx",
     "./web/usage/module": "./src/web/usage/module.ts",
     "./web/usage/usage-charts": "./src/web/usage/usage-charts.tsx",
+    "./web/usage/tool-requests": "./src/web/usage/tool-requests.tsx",
     "./web/usage/usage-page": "./src/web/usage/usage-page.tsx",
     "./web/usage/trend-chart": "./src/web/usage/trend-chart.tsx"
   },

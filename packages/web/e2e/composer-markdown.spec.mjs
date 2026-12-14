@@ -1,5 +1,6 @@
 import { test, expect } from "@playwright/test";
 import { provisionAndLogin } from "./auth.mjs";
+import { setAccountPrefs } from "./account-prefs.mjs";
 
 /**
  * The composer sends exactly what was typed (design 06, 「输入框的 Markdown 高亮」): typed at the
@@ -18,8 +19,9 @@ const DRAFTS = [
   ["# comment in a shell snippet", "> quoted", "- **bold** item and `code`"],
 ];
 
-async function openSession(page, user) {
+async function openSession(page, user, prefs = null) {
   await provisionAndLogin(page.request, user, "password123");
+  if (prefs !== null) await setAccountPrefs(page.request, prefs);
   const { projects } = await (await page.request.get(`${BASE}/api/projects`)).json();
   const projectId = projects[0].projectId;
   const models = await page.request.put(`${BASE}/api/projects/${projectId}/models`, {
@@ -199,6 +201,24 @@ test("the highlight wraps and scrolls exactly as the text body does", async ({ p
     expect(geometry.layerHeight, `at ${width}px`).toBe(geometry.textHeight);
     // …and, scrolled to the end, the layer's last line sits where the text body's does.
     expect(Math.abs(geometry.layerBottom - geometry.boxBottom), `at ${width}px`).toBeLessThan(1);
+  }
+});
+
+/**
+ * Console's and Doodle's bundled faces have no italic of their own, so the browser slants them at
+ * their upright widths and emphasis may slant. Letters those faces lack (Greek, Cyrillic) fall
+ * back to a system face, and on Linux that face often ships a true italic; they must not keep a
+ * whole theme upright.
+ */
+test("emphasis slants in a bundled face that has no italic of its own", async ({ page }) => {
+  for (const themeId of ["geek", "doodle"]) {
+    const field = await openSession(page, "composerslant", { themeId });
+    await expect(page.locator("html")).toHaveAttribute("data-theme", themeId);
+    await field.fill("say *this* softly");
+    const emphasis = page.locator('[data-slot="composer-highlight"] [data-mark="emphasis"]');
+    await expect
+      .poll(() => emphasis.evaluate((el) => getComputedStyle(el).fontStyle), { message: themeId })
+      .toBe("italic");
   }
 });
 
