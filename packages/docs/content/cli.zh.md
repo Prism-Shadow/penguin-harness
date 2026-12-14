@@ -18,6 +18,8 @@ CLI 是服务器的瘦客户端。所有面向会话的命令（`run`、`chat`�
 3. 数据根目录下存在活跃的 `server.lock`（数据根目录取 `PENGUIN_HOME`，否则为 `~/.penguin/data`）：CLI 接入正在运行的本地服务器。在 PenguinHarness 的终端或 Agent 的命令里运行的 `penguin`，经由那台服务器自己的 `<root>/bin/penguin` 启动；你没有设置 `PENGUIN_HOME` 时，它会填上这台服务器的数据根目录，所以连上的是它所在的服务器，而不是 `~/.penguin/data` 上的那一台。`penguin run` 和 `penguin chat` 会在开场横幅里写明所连的服务器。
 4. 自动启动：CLI 在临时端口上拉起一个独立运行的本地服务器，等它就绪后接入。服务器输出写入 `<root>/logs/server-auto-<date>.log`。如果两个 CLI 同时抢着启动，落败一方的启动进程会退出，双方都接入先成功的那台。
 
+服务器拿到端口就写下锁文件，在就绪之前对每个请求都回答「仍在启动」：在配置较低的机器上首次启动可能要一段时间。命令遇到仍在启动的服务器会等它就绪（最多两分钟），并在 stderr 上提示一行，随后照常发出请求。
+
 CLI 使用本地 API token 认证。服务器每次启动都会把一个新 token 写入 `<root>/api-token`（仅所有者可读），CLI 以 `Authorization: Bearer` 的形式发送它。`PENGUIN_API_TOKEN` 优先于这个文件。CLI 只对回环地址目标读取这个文件，因此远程 `--server` 需要显式设置 `PENGUIN_API_TOKEN`。按设计，持有这个文件就等于持有管理员权限——能直接访问数据根目录的本地文件系统，本来就拥有同样的权限。`penguin server reset-admin-password` 依据的也是同一条规则。
 
 少数修改只接受人的登录，例如改变 Agent 对外暴露的修改（见 [penguin agent api](#penguin-agent-api)）。服务器以 `403` `human_required` 拒绝携带 token 的这类请求，CLI 随即改用你通过 [`penguin auth login`](#penguin-auth-login) 或 [`penguin auth token`](#penguin-auth-token) 保存的登录把同一请求再发一次：登录存放在 `<root>/cli-session.json`，以会话 Cookie 发送。CLI 只对本机上的服务器这样做，只在登录的对象本身就是本机服务器时使用，且从不在 Session 内使用——那里的命令属于 Agent。其余请求一律只带 token。
@@ -82,6 +84,8 @@ penguin chat [options]
 ```
 
 新的对话在你发出第一条消息时才创建 Session，而不是在启动时。在此之前，开场横幅显示这个 Session 将使用的 Agent、Workspace 和模型；这时离开对话（`/exit`、Ctrl-C、输入结束）不会在服务器上留下任何东西：没有 Session，没有 Trace，侧栏里也没有条目。第一条消息之前输入的 `/thinking` 与 `/switch-model` 决定 Session 创建时的设置，`/compact` 与 `/clear` 会说明还没有对话。如果创建 Session 失败，例如服务器没有运行或登录已失效，消息不会丢失：错误照常显示，消息回到输入行（从管道输入时，空行即重新发送），按回车即可再次发送。
+
+新对话打开时会读取 Project 的模型表，检查 Session 将使用的模型。Project 没有默认模型、模型不在 Project 的模型里，或者没有任何 API key 能用于这个模型时，横幅下会有一行说明，并给出修复它的 `penguin config model` 命令，例如分组没有 key 时的 `penguin config model add --provider deepseek --api-key <key>`，以及服务器可以从中读取 key 的环境变量。第一条消息之前用 `/switch-model` 选的模型也会同样检查。第一条消息照常发出，服务器拒绝时 CLI 给出同样的命令。`penguin config` 修改的是它所在机器上的 Project，所以连接远端 `--server` 时，这行说明会提示到那台机器上执行。
 
 | 选项 | 说明 | 默认值 |
 | --- | --- | --- |
@@ -592,6 +596,7 @@ penguin browser scan [--text] [--max-chars <n>]          # the page as simplifie
 penguin browser exec [<script> | -] [--file <f>] [--save <f>] [--no-monitor] [--timeout <s>] [--accept-dialogs]
 penguin browser click <selector> [--index <n>] | --at <x>,<y> [--accept-dialogs]
 penguin browser type <text> [--selector <css>] [--submit] [--accept-dialogs]
+penguin browser wait <selector> [--index <n>] | --text <text> | --gone <selector> [--timeout <s>]
 penguin browser screenshot [-o <file.png>] [--full-page]
 penguin browser cdp <Domain.method> [--params '<json>']
 penguin browser resize [<w>x<h>] [--scale <n>] | --fit   # 标签页的页面尺寸
@@ -608,6 +613,8 @@ penguin browser history [<query>] [-n <count>]
 - 输出的标签与提示跟随 CLI 的语言。本节示例是英文输出；`PENGUIN_LANG=zh` 时改用中文，例如 `状态：success   标签页：12`。
 
 `status` 打印 `status: available` 及后端，然后是标签页列表。后端为 `builtin`，或者 `chrome` 加上用户的 Chrome 与扩展版本：
+
+在 Agent 的一轮中，它用过浏览器之后，`status` 还会打印谁在操作它的页面：`control: agent (you)`，或用户接管后的 `control: user: …`，并说明该怎么做。
 
 ```text
 status: available · backend: chrome (Chrome 130 on macOS, extension 0.2.13)
@@ -669,19 +676,26 @@ note: No visible change on the page.
 - `--save <file>` 把完整返回值写入文件（字符串原样写入，其他值写成缩进的 JSON），终端只打印前 170 个字符和 `[saved to <absolute path>]`。
 - `transients:` 列出调用期间出现、之后可能又消失的文字，例如一条弹出提示。`new tabs:` 列出页面新打开的标签页。
 - `--no-monitor` 跳过变化追踪，因此没有 `diff:` 和 `transients:`；对只读取的脚本来说更快。
+- 变化在页面静下来之后测量：页面已加载完毕、连续 250 ms 没有 DOM 变化且没有正在进行的跳转，最多等 3 秒。立即响应的页面立即测量；此后仍在加载的内容用 `wait` 等待。
 - 调用期间页面弹出的对话框会被自动应答，页面不会因此卡住：提示框（alert）一律接受；确认框、输入框和离开页面对话框默认拒绝，加 `--accept-dialogs` 才接受（输入框填入它的默认文本）。每个对话框在状态行之后打印一行，例如 `dialog: confirm "Delete this item?" → dismissed (rerun with --accept-dialogs to accept)`。`click` 和 `type` 同样如此。这些调用之外，浏览器照常把对话框显示给用户。
 - `--timeout` 限定脚本的运行时间：`30s`、`2m` 或纯数字秒数，默认 15 秒。
 - 脚本抛出异常时打印 `status: failed` 和一行 `error:`，命令以退出码 1 结束。
 
 ### click 和 type
 
-- `click <selector>` 把第 `--index` 个匹配（从 0 开始计数）滚动到视野内，再用可信的鼠标事件点击它的中心：依次是移动、按下和松开。`click --at <x>,<y>` 点击视口中的一个坐标（CSS 像素）。两者都会在状态行之后打印 `clicked: <tag> "<text>" at <x>,<y>`，其余各行与 `exec` 相同。
-- `type <text>` 把文字插入当前聚焦的元素，或先聚焦 `--selector` 指定的元素再插入，并触发 `input` 和 `change` 事件。`--submit` 在输入后按下回车。
+- 选择器可以深入开放的 shadow root 和同源 iframe；`--index` 选择第几个匹配，从 0 开始计数。
+- `click <selector>` 在按下之前先确认匹配元素可以点击：用鼠标滚轮分步把它滚动到视野内（元素在三屏之外或滚轮够不到时改用 `scrollIntoView`），等它可见、可用且不再移动，并检查该点下的元素就是它或在它之内。随后指针沿一条弧线移过去，稍作停顿，再按下、松开，全部是可信的鼠标事件。按下前的停顿里会再检查一次；元素若已移动，会跟过去一次。无法按下时不发送任何输入，命令以说明原因的错误码失败（见[错误](#错误)）；一次点击绝不会重复发送。`click --at <x>,<y>` 直接按下视口中某一坐标（CSS 像素）处的元素，不做上述检查。两者都会在状态行之后打印 `clicked: <tag> "<text>" at <x>,<y>`，指明实际按到的元素，其余各行与 `exec` 相同。
+- `type <text>` 向当前聚焦的元素输入文字，或先聚焦 `--selector` 指定的元素并选中其内容再输入。不超过 64 个字符、且都能在美式键盘上打出的文字逐键输入，可信的按键事件间隔 35–110 ms；更长的文字以及其他文字系统、含 emoji 的文字一次插入，随后触发 `input` 和 `change` 事件。输入后会读回该字段：字段内容与所输入文字不同（页面重新格式化或截断了它）时，追加一行 `field: holds "…", not exactly what was typed`（密码字段不显示其值）；字段内容与输入前相同时，结果为 `status: failed`，`--submit` 也不会按下。`--submit` 在输入后按下回车。
+
+### wait
+
+- `wait <selector>` 等到匹配元素（`--index`）可见，`wait --text <text>` 等到页面上出现这段文字，`wait --gone <selector>` 等到不再有可见的匹配元素。页面在每次 DOM 变化时检查，其间发生的跳转会等它完成。`--timeout` 接受 `30s`、`2m` 或纯数字秒数，默认 10 秒，最长 2 分钟。
+- 成功时打印 `waited: <tag> "<text>" after <n>s`。超时则打印 `status: failed` 和一行 `error:`，例如 `.results did not appear within 10s.`，命令以退出码 1 结束。
 
 ### screenshot 和 cdp
 
 - `screenshot` 把 PNG 写入 `-o` 指定的文件（默认是工作目录下的 `screenshot-<time>.png`），并打印 `screenshot: <path> (<width>x<height>, <size> KB)`。`--full-page` 截取整个页面而不只是视口。加 `--json` 时打印响应本身，即 `{mime, data}`，图片以 base64 编码；此时只有给了 `-o` 才写文件。
-- `cdp` 向标签页发送一条 Chrome DevTools Protocol 命令，并把结果打印为紧凑 JSON，超过 8,000 个字符时截断（加 `--json` 打印完整结果）。页面 JavaScript 够不到的地方都靠它：文件输入框的文件（`DOM.setFileInputFiles`）、跨域 iframe（`Page.createIsolatedWorld`）、封闭的 shadow root。它只作用于当前标签页：`Target` 域的命令一律拒绝（`cdp_refused`），`Page.navigate` 只能前往网页或 `about:blank`（`invalid_url`）。在用户自己的 Chrome 里拒绝的更多，因为那里的 Cookie 和存储都是用户本人的：`Browser`、`Storage`、`Fetch`、`Security`、`Extensions` 和 `Tethering` 域，读写 Cookie、清除缓存或拦截请求的 `Network` 方法，以及 `DOM.setFileInputFiles` 和 `Page.setDownloadBehavior`。
+- `cdp` 向标签页发送一条 Chrome DevTools Protocol 命令，并把结果打印为紧凑 JSON，超过 8,000 个字符时截断（加 `--json` 打印完整结果）。页面 JavaScript 够不到的地方都靠它：文件输入框的文件（`DOM.setFileInputFiles`）、跨域 iframe（`Page.createIsolatedWorld`）、封闭的 shadow root。它只作用于当前标签页：`Target` 域的命令一律拒绝（`cdp_refused`），`Input.setIgnoreInputEvents` 也一样，因为服务器会在 Agent 输入前后自行设置它；`Page.navigate` 只能前往网页或 `about:blank`（`invalid_url`）。在用户自己的 Chrome 里拒绝的更多，因为那里的 Cookie 和存储都是用户本人的：`Browser`、`Storage`、`Fetch`、`Security`、`Extensions` 和 `Tethering` 域，读写 Cookie、清除缓存或拦截请求的 `Network` 方法，以及 `DOM.setFileInputFiles` 和 `Page.setDownloadBehavior`。
 
 ### resize
 
@@ -710,6 +724,8 @@ note: No visible change on the page.
 - `browser_unavailable`：浏览器无法驱动。带原因时，错误信息与 `status` 的 `note:` 相同；不带原因时是服务器自己的说明，例如用户在 Chrome 里暂停了扩展。
 - `no_tab`（没有打开的标签页）、`no_such_tab`、`tab_crashed`（该标签页的页面已崩溃：关闭它，在新标签页中重新打开页面）、`too_many_tabs`（浏览器已有 20 个标签页）。
 - `tab_released`：用户在自己的 Chrome 里收回了这个标签页。不要重试，改为新开一个标签页。
+- `target_covered`：要点击的元素上方压着另一个元素，错误信息会指出它（如 `div.cookie-banner "We use cookies"`）；没有按下任何东西。`target_missing`（没有元素匹配选择器）、`target_hidden`、`target_disabled`、`target_unstable`（元素一直在移动）、`target_not_editable`（向不接受文字的元素 `type`）和 `invalid_selector` 说明 `click`、`type` 或 `wait` 为何什么也没做。
+- `user_in_control`：用户在 Agent 这一轮中接管了浏览器。不要重试：说明需要用户在那里做什么，然后等到用户交还操作权。
 - `keyboard_focus_failed`：内置浏览器无法让该标签页在应用窗口里取得键盘焦点，因此一个字也没有输入。`type` 以失败结果报告并附上这条信息，原始 `cdp` 键盘命令则直接返回该错误码。可重试一次。
 - `cdp_refused`：原始命令超出了该后端允许的范围（见 [screenshot 和 cdp](#screenshot-和-cdp)）。
 - `not_supported`：对用户自己的 Chrome 调用了导入或历史记录；错误信息会提示改为请用户在 Chrome 的 Penguin 标签页中登录。
@@ -765,7 +781,7 @@ penguin config model add --provider vllm --base-url http://10.0.0.5:8000/v1 --cl
 | `--base-url <url>` / `--clear-base-url` | 设置或清除 base URL：模型自己的，否则为分组的。 | 见下文 |
 | `--client-type <type>` / `--clear-client-type` | 设置或清除 MMSP 客户端类型，例如 `openai-chat`：模型自己的，否则为分组的。 | 见下文 |
 | `--context-window <n>` | 上下文窗口大小，单位是 Token。 | — |
-| `--max-tokens <n>` | 这个模型的最大输出 Token 数，必须是正整数。设置后会覆盖 Agent 的 `model.max_tokens`；小上下文模型应调低此值。 | Agent 的 `model.max_tokens` |
+| `--max-tokens <n>` | 这个模型的最大输出 Token 数，必须是正整数。设置后会覆盖 Agent 的 `model.max_tokens`。通常不需要设置：每次请求都已被限制在模型自身的输出上限与上下文窗口的剩余空间以内。 | Agent 的 `model.max_tokens` |
 | `--vision` / `--no-vision` | 标记是否支持图片输入。 | 保持当前值 |
 | `--fast-mode` / `--no-fast-mode` | 开启或关闭快速模式（输出更快，价格更高）。 | 关闭；两个都不写则保持当前值 |
 | `--price-cache-read <n>` | 缓存读取价格，单位为美元每百万 Token。 | — |

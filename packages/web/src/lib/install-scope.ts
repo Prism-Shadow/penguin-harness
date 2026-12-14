@@ -223,6 +223,12 @@ export const KEY_RULES: readonly KeyRule[] = [
   },
   {
     kind: "exact",
+    key: "penguin.downloads.width",
+    scope: "browser",
+    why: "How wide the download panel's dock column was dragged, in px; chrome layout, holds no entity.",
+  },
+  {
+    kind: "exact",
     key: "penguin.dock.launcherY",
     scope: "browser",
     why: "Where the floating dock launcher rests along the chat body's edge; chrome layout, holds no entity.",
@@ -343,6 +349,18 @@ export const KEY_RULES: readonly KeyRule[] = [
   },
 
   // --------------------------------------------------------------- install-scoped state
+  {
+    kind: "exact",
+    key: "penguin.downloads",
+    scope: "install",
+    why: "The download panel's list (lib/downloads/download-store.ts): each row's URL names a Session, a Workspace path or an Agent of this data root, so its Retry against another root would fetch nothing that exists.",
+  },
+  {
+    kind: "exact",
+    key: "penguin.downloads.panel",
+    scope: "install",
+    why: "Whether the download panel is open (lib/downloads/download-store.ts): it opens over the list above, and goes with it.",
+  },
   {
     kind: "family",
     key: "penguin.chatDraft.",
@@ -522,6 +540,12 @@ export const KEY_RULES: readonly KeyRule[] = [
     key: "penguin.tokenDanceBannerDismissed",
     scope: "browser",
     why: "That the models page's TokenDance banner was dismissed in this browser; it names nothing on the server, and a wipe is not a request to show it again.",
+  },
+  {
+    kind: "exact",
+    key: "penguin.hostNoticeDismissed",
+    scope: "browser",
+    why: "The desktop shell's notices closed in this browser, keyed by host command and the notice's words; they describe the machine, not a data root, and a wipe is not a request to show them again.",
   },
   {
     kind: "exact",

@@ -24,13 +24,13 @@ Four mechanisms start the server. All of them converge: the same env vars drive 
 | Direct | `node dist/index.js` (`start` in `server/package.json`) |
 | CLI (`penguin server` / `penguin web`) | Sets `PORT`/`HOST` and exports `PENGUIN_CLI_ENTRY`, then runs the server as a **supervised child process** that imports `@prismshadow/penguin-server` |
 | CLI auto-start | A CLI command that finds no running server spawns a detached `server` subcommand with `PORT=0` and attaches once the root's lock is live |
-| Desktop | `utilityProcess.fork` launches a separate server process with the server's env injected |
+| Desktop | When no server holds the data root, `utilityProcess.fork` launches a separate server process with the server's env injected; otherwise the app connects to the running one |
 
 The supervised child runs as `node <entry> server …`, marked `PENGUIN_SERVE_CHILD=1` and told `PENGUIN_SUPERVISED=1`. The parent forwards the terminal's signals, exits with the child's code, and relaunches the child when it exits with the restart code that **Restart to update** asks for. A dev run through tsx cannot be re-spawned by node, so the CLI imports the server in-process instead. `penguin web` additionally polls for readiness and opens the browser.
 
 Auto-start output goes to `<root>/logs/server-auto-<date>.log`.
 
-The desktop process injects `PENGUIN_HOME`, `HOST`, `PORT`, `PENGUIN_DESKTOP_TOKEN` and `PENGUIN_PORT_FILE` via env, plus `PENGUIN_WEB_DIST` and `PENGUIN_CLI_ENTRY` when the app pins them.
+The desktop process injects `PENGUIN_HOME`, `HOST`, `PORT` and `PENGUIN_PORT_FILE` via env, plus `PENGUIN_WEB_DIST` and `PENGUIN_CLI_ENTRY` when the app pins them. None of it changes how the server behaves: a server the app started is the same as one started by `penguin server`, and the app reaches either the same way, with a session it mints into the data root and the desktop link (`GET /api/desktop/link`).
 
 > [!NOTE]
 > The server's own configuration comes from environment variables only (`server/src/config.ts`). `system_config.yaml` is agent-level state, read when a Session runs; it plays no part in server boot.

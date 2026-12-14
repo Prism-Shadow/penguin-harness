@@ -12,9 +12,15 @@
  * DELETE /api/projects/:p/usage/errors?from&to&fromTs&toTs&agentId — empties that table for
  * the filter the panel is showing (owner only; `from`/`to` are required, unlike on the reads;
  * an admin's clear also takes the unattributed rows an admin's read shows);
- * GET /api/projects/:p/usage/model-totals — lifetime Token total per Model, unfiltered.
+ * GET /api/projects/:p/usage/model-totals — lifetime Token total per Model, unfiltered;
+ * GET /api/projects/:p/usage/sessions/:sessionId — one Session's lifetime usage row.
  */
-import type { UsageGroupBy, UsageGranularity, UsageQueries } from "./observability.js";
+import type {
+  UsageGroupBy,
+  UsageGranularity,
+  UsageQueries,
+  UsageSessionResponse,
+} from "./observability.js";
 import { Hono } from "hono";
 import type { Context } from "hono";
 import type { AppEnv } from "@prismshadow/penguin-library-http/app-env";
@@ -162,6 +168,20 @@ export function usageRoutes(deps: UsageRouteDeps): Hono<AppEnv> {
     const projectId = requireValidId(c, "projectId");
     deps.access.requireProjectAccess(c.var.user.userId, projectId);
     return c.json(deps.usageService.modelTotals(projectId));
+  });
+
+  // One Session's lifetime row, for the chat header's cost: the dashboard's `groupBy=session` row
+  // for it, read through the session index. The header used to take it out of the Agent's whole
+  // per-Session list, a response and a scan that grow with every conversation the Agent has had
+  // and that it asked for on each conversation open. Membership is the check, as for the
+  // dashboard, which lists every Session's row to any member.
+  app.get("/sessions/:sessionId", async (c) => {
+    const projectId = requireValidId(c, "projectId");
+    const sessionId = requireValidId(c, "sessionId");
+    deps.access.requireProjectAccess(c.var.user.userId, projectId);
+    return c.json({
+      usage: await deps.usageService.sessionUsage(projectId, sessionId),
+    } satisfies UsageSessionResponse);
   });
 
   // One page of the error detail table, newest first. The dashboard response above already

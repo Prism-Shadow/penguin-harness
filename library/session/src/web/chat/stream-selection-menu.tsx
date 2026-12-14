@@ -204,12 +204,12 @@ export function LinkMenuRows({
  */
 function StreamLinkRows({ href, onDone }: { href: string; onDone: () => void }) {
   const rows = useLinkActionRows(href);
-  const { desktopMode, sessionVia } = useAuth();
+  const { sessionVia } = useAuth();
   return (
     <LinkMenuRows
       href={href}
       rows={rows}
-      desktopShell={isDesktopShellWindow({ desktopMode, sessionVia })}
+      desktopShell={isDesktopShellWindow({ sessionVia })}
       onDone={onDone}
     />
   );

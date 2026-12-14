@@ -138,6 +138,10 @@
       "types": "./dist/task-attachments.d.ts",
       "import": "./dist/task-attachments.js"
     },
+    "./upload-staging": {
+      "types": "./dist/upload-staging.d.ts",
+      "import": "./dist/upload-staging.js"
+    },
     "./telegram-api": {
       "types": "./dist/telegram-api.d.ts",
       "import": "./dist/telegram-api.js"
@@ -200,7 +204,7 @@
     "@prismshadow/penguin-library-project": "workspace:*",
     "@prismshadow/penguin-library-workspace": "workspace:*",
     "@prismshadow/a2ui": "workspace:*",
-    "hono": "4.13.13",
+    "hono": "4.13.24",
     "undici": "^7.29.1",
     "remark-parse": "^11.0.0",
     "unified": "^11.0.5",
@@ -213,7 +217,7 @@
     "@types/react-dom": "^19.1.0",
     "react": "^19.1.0",
     "react-dom": "^19.1.0",
-    "react-router": "^8.3.0",
+    "react-router": "^8.5.3",
     "tsup": "^8.3.0",
     "typescript": "^5.9.3",
     "uqr": "^0.1.3",

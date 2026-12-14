@@ -458,14 +458,13 @@ export const ICONS = {
   /** A browser window: the rounded frame, its chrome bar and two dots on the bar. */
   appWindow:
     "M3 6a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6zM3 9h18M6 6.5h.01M9 6.5h.01",
-  /** Three blocks fitted into an L, and a fourth lifted off to its top right (lucide blocks). */
   /**
-   * The blank app icon's template: a rounded square, its guide circle and the corner diagonals
-   * running to it — the drawing a phone shows where an app's icon will go, so the default mark of
-   * an app that brings no glyph of its own.
+   * An app's window: the frame, its title bar, a sidebar divided off, and a card and a line of
+   * text in the pane — the default mark of an app that brings no glyph of its own.
    */
-  appTemplate:
-    "M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2zM12 7.5a4.5 4.5 0 1 0 0 9 4.5 4.5 0 0 0 0-9zM3.6 3.6l5.2 5.2M20.4 3.6l-5.2 5.2M3.6 20.4l5.2-5.2M20.4 20.4l-5.2-5.2",
+  appLayout:
+    "M3 6.5A2.5 2.5 0 0 1 5.5 4h13A2.5 2.5 0 0 1 21 6.5v11a2.5 2.5 0 0 1-2.5 2.5h-13A2.5 2.5 0 0 1 3 17.5zM3 8.5h18M8.5 8.5V20M12 11.5h5.5V15H12zM12 17.5h3.5",
+  /** Three blocks fitted into an L, and a fourth lifted off to its top right (lucide blocks). */
   blocks:
     "M14 4a1 1 0 0 1 1-1h5a1 1 0 0 1 1 1v5a1 1 0 0 1-1 1h-5a1 1 0 0 1-1-1zM10 21V8a1 1 0 0 0-1-1H4a1 1 0 0 0-1 1v12a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-5a1 1 0 0 0-1-1H3",
   /**

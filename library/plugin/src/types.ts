@@ -847,6 +847,13 @@ export type TaskInputPart =
    */
   | { type: "image_url"; imageUrl: string }
   /**
+   * An image staged beforehand with `POST /api/me/uploads?kind=image` (the Web composer uploads
+   * each image on its own): the server resolves it to the data URL it stands for before anything
+   * else reads the input, so every rule above applies unchanged. 400 `upload_missing` when the
+   * staged copy is gone (removed, or past its 24 hours).
+   */
+  | { type: "image_url"; uploadId: string }
+  /**
    * File attachment (the composer's "+" menu): `dataUrl` is a base64 `data:` URL of the
    * file's bytes, capped per file and per message by the admin-settable upload limits
    * (defaults 100MB / 120MB; 413 `file_too_large` / `payload_too_large` / `too_many_files`,
@@ -856,7 +863,9 @@ export type TaskInputPart =
    * conversation, the model opens the file by path. `fileName` is the original name (no path
    * separators, no `..`).
    */
-  | { type: "file"; fileName: string; dataUrl: string };
+  | { type: "file"; fileName: string; dataUrl: string }
+  /** A file staged beforehand with `POST /api/me/uploads?kind=file`, resolved like a staged image. */
+  | { type: "file"; fileName: string; uploadId: string };
 
 export interface AgentCreateRequest {
   /** Semantic id, specified by the creator: `^[a-z][a-z0-9_-]{1,63}$`, unique within the Project, immutable after creation. */

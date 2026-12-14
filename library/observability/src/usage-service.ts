@@ -450,6 +450,31 @@ export class UsageService implements UsageQueries {
     return { totals: [...byRef.values()] };
   }
 
+  /**
+   * One Session's lifetime usage row: the row `query` returns for it under `groupBy=session` with
+   * no range — its own requests and its child sessions' (stored under the top-level Session),
+   * priced the same way — or null when it has no records yet. Read through the session index,
+   * so its cost follows the Session's own record count rather than the Project's: the chat
+   * header reads it on every conversation open and every return to idle, where the dashboard's
+   * whole aggregate grows with every conversation the Project has ever had.
+   */
+  async sessionUsage(projectId: string, sessionId: string): Promise<UsageGroupRow | null> {
+    const rows = this.usage.groupsByModel(
+      projectId,
+      "session",
+      { sessionIds: [sessionId], withSession: true },
+      this.tiers(),
+    );
+    const rates = new Map<string, TieredRates | undefined>();
+    for (const r of rows) {
+      const key = refKey(r.provider, r.modelId);
+      if (!rates.has(key)) {
+        rates.set(key, await this.lookupPricing(projectId, r.provider, r.modelId));
+      }
+    }
+    return this.foldGroups(rows, rates, "session")[0] ?? null;
+  }
+
   private foldBucket(
     rows: UsageModelSums[],
     rates: Map<string, TieredRates | undefined>,

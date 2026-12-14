@@ -24,6 +24,9 @@
  *   filters by archive state, age and Agent, marking a running one; deleting chosen ones through
  *   the archive page's batch removes their Trace files and scratchpads, and they leave the list.
  * - Given a malformed request, the answer is a 400 (an unknown Project a 404).
+ * - Showing a folder is the desktop app's window's, on any server: its session is offered it and
+ *   the data root opens; a browser's session, even the admin's, is neither offered it nor let
+ *   open anything (403 `desktop_shell_only`).
  */
 import fs from "node:fs/promises";
 import path from "node:path";
@@ -48,6 +51,7 @@ import type {
 import {
   apiClient,
   createTestApp,
+  desktopLoginCookie,
   loginAdmin,
   provisionUser,
   tokenClient,
@@ -617,7 +621,37 @@ describe("the Storage page", () => {
     expect((await client.get("/api/me/storage/sessions?agentId=default_agent")).status).toBe(400);
     expect((await client.get("/api/me/storage/sessions?sort=name")).status).toBe(400);
     expect((await client.get("/api/me/storage/sessions?projectId=nobody_here")).status).toBe(404);
-    // Showing a folder is the desktop shell's: a browser session on a plain server is not offered it.
-    expect((await client.post("/api/me/storage/reveal", {})).status).toBe(404);
+  });
+
+  it("shows a folder from the desktop app's window alone, on any server", async () => {
+    const opened: string[] = [];
+    const app = await createTestApp({
+      plugins: storagePlugin(),
+      reveal: async (filePath) => {
+        opened.push(filePath);
+      },
+    });
+    try {
+      const window = apiClient(app.app, desktopLoginCookie(app));
+      const browser = apiClient(app.app, (await loginAdmin(app.app)).cookie);
+      expect(await json<StorageUsage>(window.get("/api/me/storage"))).toMatchObject({
+        reveal: true,
+      });
+      expect(await json<StorageUsage>(browser.get("/api/me/storage"))).toMatchObject({
+        reveal: false,
+      });
+
+      const refused = await browser.post("/api/me/storage/reveal", {});
+      expect(refused.status).toBe(403);
+      expect(((await refused.json()) as { error: { code: string } }).error.code).toBe(
+        "desktop_shell_only",
+      );
+      expect(opened).toEqual([]);
+
+      expect((await window.post("/api/me/storage/reveal", {})).status).toBe(204);
+      expect(opened).toEqual([app.root]);
+    } finally {
+      await app.cleanup();
+    }
   });
 });

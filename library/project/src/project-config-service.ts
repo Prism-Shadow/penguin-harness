@@ -166,6 +166,7 @@ import {
 } from "./vision-detect.js";
 import { Component, Use } from "@prismshadow/penguin-core/kernel";
 import type { ProjectPaths } from "./ports.js";
+import { migrateMaxOutputTokensOnce } from "./max-output-tokens-migration.js";
 
 // Re-exported from library-http so project-config callers keep their import path.
 import { maskApiKey } from "@prismshadow/penguin-library-http/mask";
@@ -826,8 +827,8 @@ export class ProjectConfigService implements ProjectConfigStore {
   @Use() private readonly providerAuthTokens?: ModelProviderAuthTokens;
   /**
    * The one-time migrations ledger, for the migrations migrateStoredConfigs runs
-   * (seeded-price-migration.ts, image-input-migration.ts). Optional for narrow service tests,
-   * which then run none.
+   * (seeded-price-migration.ts, image-input-migration.ts, max-output-tokens-migration.ts).
+   * Optional for narrow service tests, which then run none.
    */
   @Use() private readonly dataMigrations?: ProjectDataMigrations;
   private get root(): string {
@@ -907,16 +908,18 @@ export class ProjectConfigService implements ProjectConfigStore {
    * (changelog/0.2.17/2026-10-15-backward-compatibility.md).
    *
    * Each file read is then given the ledger's one-time migrations, in order, each once per
-   * Project as the ledger records it (both kept until 1.0): the seeded prices
-   * (seeded-price-migration.ts), then the image-input flags (image-input-migration.ts). Each
-   * reads the file afresh, so it is handed what the one before it wrote, not the table from
-   * before that write; and each fails on its own. An unparseable file is given none, and is tried
-   * again at the next start, as is one whose write fails.
+   * Project as the ledger records it (all kept until 1.0): the seeded prices
+   * (seeded-price-migration.ts), the image-input flags (image-input-migration.ts), then the
+   * output limits (max-output-tokens-migration.ts). Each reads the file afresh, so it is handed
+   * what the one before it wrote, not the table from before that write; and each fails on its
+   * own. An unparseable file is given none, and is tried again at the next start, as is one whose
+   * write fails.
    */
   async migrateStoredConfigs(): Promise<void> {
     const migrations = [
       { log: "seeded-prices", what: "prices", run: migrateSeededPricesOnce },
       { log: "image-input", what: "image-input flags", run: migrateImageInputFlagsOnce },
+      { log: "max-output-tokens", what: "output limits", run: migrateMaxOutputTokensOnce },
     ];
     for (const { id } of await listProjectDirs(this.root)) {
       try {
@@ -2360,7 +2363,7 @@ export class ProjectConfigService implements ProjectConfigStore {
   /**
    * Penguin Go's catalog, merged into its group. A model the platform advertises and the group
    * lacks is added with the platform's list price, context
-   * window, vision flag, display name and routing, and its promotion is stored beside it
+   * window, output limit (when reported), vision flag, display name and routing, and its promotion is stored beside it
    * (web.db). Its protocol and endpoint are stored per field against the group's
    * `[providers.penguin-go]` table in the file (the built-in catalog is not consulted): a field
    * the table holds is followed, the row storing only where it differs from the platform's
@@ -2446,6 +2449,9 @@ export class ProjectConfigService implements ProjectConfigStore {
         model_id: model.modelId,
         display_name: model.displayName,
         context_window: model.contextWindow,
+        ...(model.maxOutputTokens !== undefined
+          ? { max_output_tokens: model.maxOutputTokens }
+          : {}),
         vision: model.supportsVision,
         pricing: platformPricingTable(model.pricing),
         ...(group?.client_type === undefined ||

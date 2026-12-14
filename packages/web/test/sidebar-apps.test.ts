@@ -2,7 +2,7 @@
 /** The real window host and Apps group share one page workspace. */
 import { createElement as h, useEffect } from "react";
 import { afterEach, expect, it } from "vitest";
-import { DEFAULT_APP_ART } from "@prismshadow/penguin-ui";
+import { DEFAULT_APP_ART, appArtLayers } from "@prismshadow/penguin-ui";
 import type { WorkbenchInfo } from "@prismshadow/penguin-server/api";
 import * as api from "../src/api/endpoints";
 import { AppCenterPage } from "@prismshadow/penguin-library-workbench/web/app-center/app-center-page";
@@ -289,9 +289,10 @@ it("marks an app's row with its App Center tile and drawing: the default app ico
   expect(mark.dataset.appId).toBe(tile.dataset.appId);
   expect(mark.dataset.appHue).toBe(tile.dataset.appHue);
   expect(mark.style.background).toBe(tile.style.background);
-  expect(body(mark)).toBe(body(tile));
-  // A third party's app with no icon of its own wears the default app icon, never a letter.
-  expect(body(mark)).toBe(DEFAULT_APP_ART.layers[0]!.d);
+  // A third party's app with no icon of its own wears the default app icon, never a letter: the
+  // tile draws its artwork, the row's small disc the same artwork's round-mark form.
+  expect(body(tile)).toBe(DEFAULT_APP_ART.layers[0]!.d);
+  expect(body(mark)).toBe(appArtLayers(DEFAULT_APP_ART, true)[0]!.d);
   expect(mark.textContent).toBe("");
 });
 

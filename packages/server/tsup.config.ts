@@ -27,6 +27,9 @@ export default defineConfig({
     "api/types": "src/api/types.ts",
     "ticket-id": "src/organization/ticket-id.ts",
     lock: "src/lock.ts",
+    // "./start-progress": the start-progress line format the desktop app reads while it waits
+    // for the port announcement — side-effect free, like the lock.
+    "start-progress": "src/start-progress.ts",
     // "./machine-status": what `penguin server status` prints. A CONTROLLER runs that command
     // over ssh to ask a machine what it is, so the reader has to be importable without a
     // server — see src/machine-status.ts.

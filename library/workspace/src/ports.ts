@@ -58,7 +58,7 @@ export interface DirsShellFrames {
  */
 export interface DirsDesktopApi {
   /**
-   * Has the shell read `path` in the app's own name. Null when no shell port is wired;
+   * Has the shell read `path` in the app's own name. Null when no desktop shell is linked;
    * the promise resolves null when the shell does not answer in time.
    */
   requestFolderAccess(path: string): Promise<DesktopFolderAccessResult | null> | null;
@@ -67,7 +67,7 @@ export interface DirsDesktopApi {
 /**
  * The desktop shell's service, as the directory routes reach it (the server's `Desktop`
  * capability satisfies this structurally; both methods, so no other service matches). Null
- * current() means this server was not started by the desktop shell.
+ * current() only on a layer older than the desktop link outside its desktop mode.
  */
 @Interface()
 export abstract class DirsDesktop {

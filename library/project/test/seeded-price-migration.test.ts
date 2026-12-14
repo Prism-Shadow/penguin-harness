@@ -10,6 +10,8 @@
  *   starts again, then nothing is rewritten.
  * - Given a write that fails, then the Project is not finished, and the next start migrates it.
  * - Given no ledger (a narrow service), the App start migrates nothing.
+ * - Given a Project the output-limit migration also changes, when the App starts, then it keeps
+ *   both migrations' changes: the second is handed what the first wrote.
  */
 import fs from "node:fs/promises";
 import path from "node:path";
@@ -22,6 +24,7 @@ import type {
 } from "@prismshadow/penguin-library-setting";
 import { ProjectConfigService } from "../src/project-config-service.js";
 import { SEEDED_PRICES_MIGRATION, migrateSeededPricesOnce } from "../src/seeded-price-migration.js";
+import { MAX_OUTPUT_TOKENS_MIGRATION } from "../src/max-output-tokens-migration.js";
 import { makeTempRoot } from "./helpers.js";
 
 const P = "seeded_prices";
@@ -96,6 +99,27 @@ describe("the seeded-price migration", () => {
     const models = (await svc.readRaw(P)).models as Record<string, unknown>[];
     return models.find((m) => m.provider === provider && m.model_id === modelId)?.pricing;
   };
+
+  it("keeps the output-limit migration's changes and its own when both rewrite a Project", async () => {
+    await writeToml(
+      [
+        row("deepseek", "deepseek-search", DEEPSEEK_SEARCH_SEED),
+        row("qwen-pay-as-you-go", "stepfun/step-5", null),
+      ].join("\n"),
+    );
+    const ledger = memoryLedger();
+    const svc = service(ledger);
+
+    await svc.migrateStoredConfigs();
+
+    const models = (await svc.readRaw(P)).models as Record<string, unknown>[];
+    expect(models.find((m) => m.model_id === "deepseek-search")?.pricing).toHaveProperty("tool");
+    expect(models.find((m) => m.model_id === "stepfun/step-5")).toMatchObject({
+      max_output_tokens: 64000,
+    });
+    expect(ledger.get(SEEDED_PRICES_MIGRATION, P)?.finishedAt).not.toBeNull();
+    expect(ledger.get(MAX_OUTPUT_TOKENS_MIGRATION, P)?.finishedAt).not.toBeNull();
+  });
 
   it("gives built-in rows still at their previous seed, priced or not, the current price and leaves every other row alone", async () => {
     await writeToml(

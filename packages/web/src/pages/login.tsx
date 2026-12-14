@@ -36,12 +36,12 @@ import { failureNode } from "../lib/failure";
 /** The offline rescue for a forgotten admin password; a command, so it is the same in every language. */
 const RESET_ADMIN_COMMAND = "penguin server reset-admin-password";
 
-/** Which advice a failed claim asks for; the server decides it from the deployment, not from the token. */
-type ClaimFailure = "desktop" | "server";
+/** What a failed claim reports; the server writes `server` for every refused link. */
+type ClaimFailure = "server";
 
-/** Reads `?claimFailed=`; anything the server did not write is ignored rather than shown. */
+/** Reads `?claimFailed=`; anything the server does not write is ignored rather than shown. */
 function parseClaimFailure(value: string | null): ClaimFailure | null {
-  return value === "desktop" || value === "server" ? value : null;
+  return value === "server" ? value : null;
 }
 
 export function LoginPage() {
@@ -230,9 +230,7 @@ export function LoginPage() {
           </Button>
         }
       >
-        <p className="text-sm text-gray-600 dark:text-gray-300">
-          {claimFailure === "desktop" ? S.auth.claimFailedDesktop : S.auth.claimFailedServer}
-        </p>
+        <p className="text-sm text-gray-600 dark:text-gray-300">{S.auth.claimFailedServer}</p>
       </Modal>
     </div>
   );

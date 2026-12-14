@@ -38,6 +38,8 @@ export * from "./lib/agent-plugin-install";
 export * from "./lib/api-error";
 export * from "./lib/app-center-path";
 export * from "./lib/archive-download";
+export { downloadsStore, startDownload } from "./lib/downloads";
+export type { DownloadRequest } from "./lib/downloads";
 export * from "./lib/builtin-agents";
 export * from "./lib/card-open";
 export * from "./lib/chat-session";
@@ -61,6 +63,8 @@ export * from "./lib/plugin-modules";
 export * from "./lib/project-change-events";
 export * from "./lib/project-scope";
 export * from "./lib/project-settings-location";
+export * from "./lib/project-create-location";
+export { NoProjectState } from "./components/ui/no-project-state";
 export * from "./lib/protocol-client-types";
 export * from "./lib/read-store";
 export * from "./lib/running-apps";
@@ -172,7 +176,7 @@ export {
   sessionElapsedBreakdown,
 } from "./lib/amsp/task-stats";
 export type { BucketPricing, TaskStats, TaskStatsTracker } from "./lib/amsp/task-stats";
-export { attachmentFileName, splitAttachments } from "./lib/attachments";
+export { attachedFileUrl, attachmentFileName, splitAttachments } from "./lib/attachments";
 export * from "./lib/brand-logo";
 export * from "./lib/category-colors";
 export * from "./lib/clipboard";
@@ -197,7 +201,15 @@ export {
   parkDraftUploads,
 } from "./lib/draft-uploads";
 export type { DraftUploads } from "./lib/draft-uploads";
-export { dropRegionAction, isFileDrag, splitDroppedFiles } from "./lib/file-drop";
+export { AttachmentTray } from "./lib/attachment-tray";
+export type { IntakeRefusal, TrayFile, TrayImage, TraySnapshot } from "./lib/attachment-tray";
+export {
+  dropRegionAction,
+  isFileDrag,
+  isImageFile,
+  isPhotoFile,
+  splitDroppedFiles,
+} from "./lib/file-drop";
 export type { DragSignal, DropRegionAction } from "./lib/file-drop";
 export * from "./lib/file-path";
 export { FIND_LOAD_OLDER_EVENT, FIND_MORE_ATTR } from "./lib/find-dom";
@@ -261,6 +273,7 @@ export {
   presetEffects,
   presetPick,
   presetsOf,
+  readOnlyApprovalGuidance,
   sandboxSwitchOff,
 } from "./lib/permission-level";
 export type {
@@ -268,6 +281,7 @@ export type {
   PermissionMenuRow,
   PermissionPick,
   PresetBlock,
+  ReadOnlyApprovalGuidance,
 } from "./lib/permission-level";
 export * from "./lib/plugin-config-event";
 export { randomHex } from "./lib/random-id";

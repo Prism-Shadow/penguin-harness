@@ -22,5 +22,17 @@
     "licenseTitle": "SIL OPEN FONT LICENSE Version 1.1",
     "licenseSource": "https://github.com/lxgw/LxgwWenKai-Screen/blob/main/OFL.txt",
     "licenseSourceSha256": "ba38832f9d7e0ad601a1ab90d58f251ba957532885ef80dca050a611962fd8b6"
+  },
+  "sora": {
+    "family": "Sora",
+    "themes": [],
+    "files": "src/fonts/sora/",
+    "builtBy": "scripts/build-sora-brand.py",
+    "package": "https://github.com/google/fonts/blob/a926665019d3f7f25c8b1212cecbfa871e70de82/ofl/sora/Sora%5Bwght%5D.ttf",
+    "packageSha256": "84ff7096ae3ec6c8be47d906d1a0ba4de7f2ce78c615275c77301964a316e16c",
+    "license": "src/fonts/LICENSES/sora.txt",
+    "licenseTitle": "SIL Open Font License, Version 1.1",
+    "licenseSource": "https://github.com/google/fonts/blob/a926665019d3f7f25c8b1212cecbfa871e70de82/ofl/sora/OFL.txt",
+    "licenseSourceSha256": "ba0b9729c9428ba79a0459ab8ec575791b51509dbec213e383d0316d37fec299"
   }
 }

@@ -30,6 +30,7 @@ export {
   toneDot,
   toneInk,
   toneSurface,
+  useFormatMoney,
 } from "./bridge";
 export type {
   ApiErrorClass,

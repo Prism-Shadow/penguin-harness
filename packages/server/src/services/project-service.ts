@@ -13,6 +13,7 @@ import type { AppSeeds } from "./app-seeds.js";
 import { recordMigrated } from "@prismshadow/penguin-library-workbench/rsi-workbench-migration";
 import { SEEDED_PRICES_MIGRATION } from "@prismshadow/penguin-library-project/seeded-price-migration";
 import { IMAGE_INPUT_MIGRATION } from "@prismshadow/penguin-library-project/image-input-migration";
+import { MAX_OUTPUT_TOKENS_MIGRATION } from "@prismshadow/penguin-library-project/max-output-tokens-migration";
 import type {
   Access,
   AgentIndex,
@@ -90,6 +91,8 @@ export class ProjectServiceProvider {
           // seeded-price or the image-input migration.
           this.dataMigrations.finish(SEEDED_PRICES_MIGRATION, projectId, at);
           this.dataMigrations.finish(IMAGE_INPUT_MIGRATION, projectId, at);
+          // Its rows are seeded with the output limits already: nothing for that migration.
+          this.dataMigrations.finish(MAX_OUTPUT_TOKENS_MIGRATION, projectId, at);
         },
       },
       pluginModules: this.pluginModules,

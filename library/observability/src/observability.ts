@@ -134,6 +134,15 @@ export interface UsageModelTotals {
   totals: UsageModelTotal[];
 }
 
+/**
+ * GET /api/projects/:p/usage/sessions/:sessionId — one Session's lifetime usage row (the chat
+ * header's cost and its details popover): the row the per-Session dashboard (`groupBy=session`,
+ * no range) holds for it, or null when the Session has no records yet.
+ */
+export interface UsageSessionResponse {
+  usage: UsageGroupRow | null;
+}
+
 export interface UsageErrorsPage {
   items: UsageErrorItem[];
   /** Filtered record count — the occurrences, which is what the cost-center badge counts. */
@@ -392,6 +401,7 @@ export abstract class UsageQueries {
   abstract queryErrors(projectId: string, q: UsageErrorsQuery): UsageErrorsPage;
   abstract clearErrors(projectId: string, q: UsageErrorsClearQuery): number;
   abstract modelTotals(projectId: string): UsageModelTotals;
+  abstract sessionUsage(projectId: string, sessionId: string): Promise<UsageGroupRow | null>;
   abstract costBySession(
     projectId: string,
     sessionIds: readonly string[],

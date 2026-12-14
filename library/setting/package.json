@@ -64,6 +64,10 @@
       "types": "./dist/desktop-routes.d.ts",
       "import": "./dist/desktop-routes.js"
     },
+    "./desktop-link": {
+      "types": "./dist/desktop-link.d.ts",
+      "import": "./dist/desktop-link.js"
+    },
     "./desktop-service": {
       "types": "./dist/desktop-service.d.ts",
       "import": "./dist/desktop-service.js"
@@ -211,7 +215,7 @@
     "@prismshadow/penguin-library-db": "workspace:*",
     "@prismshadow/penguin-library-http": "workspace:*",
     "@prismshadow/penguin-theme-pack": "workspace:*",
-    "hono": "4.13.13"
+    "hono": "4.13.24"
   },
   "devDependencies": {
     "@prismshadow/penguin-ui": "workspace:*",

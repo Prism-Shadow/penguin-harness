@@ -63,11 +63,10 @@ import type {
 import { resolveApprovalMode } from "@prismshadow/penguin-library-session/cli";
 import { ApiError, resolveProjectId, ServerClient } from "@prismshadow/penguin-library-cli/client";
 import { resolveConnection } from "@prismshadow/penguin-library-cli/connection";
-import { cutText } from "@prismshadow/penguin-library-cli/cut-text";
 import { listAgents } from "./agents.js";
 import { registerAgentArchiveCommands } from "./agent-archive.js";
 import { registerAgentPluginCommands } from "./agent-plugin.js";
-import { displayWidth, renderTable } from "@prismshadow/penguin-library-cli/table";
+import { cutToWidth, displayWidth, renderTable } from "@prismshadow/penguin-library-cli/table";
 import type { AgentMessages } from "./agent.messages.js";
 
 const enc = encodeURIComponent;
@@ -355,7 +354,7 @@ export function registerAgentCommand(agent: Command, t: AgentMessages): void {
             a.agentId,
             a.name ?? "",
             String(a.sessionCount),
-            cutText(a.description ?? "", 60),
+            cutToWidth(a.description ?? "", 60),
           ]),
         ),
       );

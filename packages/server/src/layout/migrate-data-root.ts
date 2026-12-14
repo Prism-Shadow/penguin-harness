@@ -8,7 +8,7 @@
  * its top level.
  *
  * What stops the migration stops the start: the error's message is the sentence a person reads
- * (the desktop app's start dialog, a machine's start failure).
+ * (the desktop app's start window, a machine's start failure).
  *
  * Compatibility owner: core's `state/layout-migration/` owner, removed with the migration at 1.0.
  */
