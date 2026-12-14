@@ -1,12 +1,12 @@
 ---
 name: browser-automation
 description: "Operate websites as a person would, in the PenguinHarness agent browser — the desktop app's built-in browser or the user's own Chrome — from the shell with `penguin browser`: open pages, click, type and fill in forms, run JavaScript in the page and pull structured data out of it, signed in with the user's own accounts. Use it only when the user asks for the browser or for actions on a site (sign in and click through, fill in a form, download from their account, scrape pages that need a session or clicking through, drive their Chrome or the built-in browser), or when the task cannot be done without their signed-in session, such as finding their Amazon order. Not for looking things up, research or reading a public page or URL: those go to web search and page fetch (multimodal-tools)."
-version: 2026.12.09.2
+version: 2026.12.14.1
 ---
 
 # Browser automation
 
-`penguin browser` drives the agent browser from your shell: the desktop app's built-in browser (the **Browser** tab of the dock), or the user's own Chrome through the PenguinHarness Browser extension — whichever the user chose. The commands are the same on both. Its tabs are shared by every conversation and keep the sign-ins made in them, so a page you open is one the user can watch and take over. Every command acts on the active tab unless `--tab <id>` names another.
+`penguin browser` drives the agent browser from your shell: the desktop app's built-in browser (the **Browser** tab of the dock), or the user's own Chrome through the PenguinHarness Browser extension — whichever the user chose. The commands are the same on both. Its tabs are shared by every conversation and keep the sign-ins made in them, so a page you open is one the user can watch and take over. Every command acts on the active tab unless `--tab <id>` names another. A tab marked `[user]` is a page the user opened from a link in the conversation to read: it is never the active tab, so leave it alone unless the user asks you to work in it.
 
 You do not choose the browser, and must not try to (through `/api/me/prefs` or any other route): `penguin browser status` says which one is in use, `backend: builtin` or `backend: chrome`. In the user's Chrome you reach only the tabs in its **Penguin** tab group, which are the ones you open, and tabs the user hands over with the extension's icon; the user can take a tab back at any time.
 
@@ -118,7 +118,7 @@ Finding and listing Amazon orders — the sign-in check, searching, extracting r
 
 | Command | Use |
 | --- | --- |
-| `penguin browser tabs` | The open tabs (`*` marks the active one) |
+| `penguin browser tabs` | The open tabs (`*` marks the active one; `[user]` a page the user opened from the conversation) |
 | `penguin browser switch <id>` / `close [<id>]` | Change or close tabs |
 | `penguin browser resize [<w>x<h>] [--scale <n>]` / `resize --fit` | Fix the tab's page size, read it, or fit it to the panel again |
 | `penguin browser cdp <Domain.method> --params '<json>'` | A raw Chrome DevTools Protocol command |

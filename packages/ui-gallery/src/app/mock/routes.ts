@@ -3039,6 +3039,7 @@ router
   .put("/api/builtin-browser/user-input", () =>
     readOnly("change whether you may use the browser while an agent drives"),
   )
+  .put("/api/builtin-browser/links", () => readOnly("choose where links open"))
   .post("/api/builtin-browser/extension/pairings", (): BrowserExtensionPairingResponse => ({
     code: DEMO_PAIRING_CODE.slice(0, 43),
     expiresAt: new Date(Date.now() + 10 * 60_000).toISOString(),

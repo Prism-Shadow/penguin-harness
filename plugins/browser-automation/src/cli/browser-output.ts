@@ -47,7 +47,16 @@ export function tabHead(tab: BuiltinBrowserTab, t: BrowserMessages): string {
   return t.browser.tabHead(tab.id, oneLine(tab.title), tab.url, tab.loading);
 }
 
-/** `tabs: *12 Your Orders | 15 Google`: every tab, the active one starred. */
+/** A tab's id as lists show it: starred when active, marked when it is a user's page. */
+function tabId(tab: BuiltinBrowserTab, activeTabId: number | null, t: BrowserMessages): string {
+  const id = `${tab.id === activeTabId ? "*" : ""}${tab.id}`;
+  return tab.userPage === true ? `${id} ${t.browser.userPage()}` : id;
+}
+
+/**
+ * `tabs: *12 Your Orders | 15 [user] Google`: every tab, the active one starred, a page the user
+ * opened from the conversation marked.
+ */
 export function tabList(
   tabs: readonly BuiltinBrowserTab[],
   activeTabId: number | null,
@@ -56,9 +65,7 @@ export function tabList(
   const value =
     tabs.length === 0
       ? t.browser.noTabs()
-      : tabs
-          .map((tab) => `${tab.id === activeTabId ? "*" : ""}${tab.id} ${label(tab, LIST_TITLE)}`)
-          .join(" | ");
+      : tabs.map((tab) => `${tabId(tab, activeTabId, t)} ${label(tab, LIST_TITLE)}`).join(" | ");
   return t.browser.line(t.browser.label.tabs, value);
 }
 
@@ -140,13 +147,13 @@ function loadLines(status: BuiltinBrowserStatus, t: BrowserMessages): string[] {
   ];
 }
 
-/** The `tabs` table: id (the active one starred), title, URL. */
+/** The `tabs` table: id (the active one starred, a user's page marked), title, URL. */
 export function renderTabs(res: BuiltinBrowserTabsResponse, t: BrowserMessages): string {
   if (res.tabs.length === 0) return lines([tabList([], null, t)]);
   return renderTable(
     [t.browser.colId(), t.browser.colTitle(), t.browser.colUrl()],
     res.tabs.map((tab) => [
-      `${tab.id === res.activeTabId ? "*" : ""}${tab.id}`,
+      tabId(tab, res.activeTabId, t),
       fitColumns(tabTitle(tab), TABLE_TITLE),
       tab.url,
     ]),
