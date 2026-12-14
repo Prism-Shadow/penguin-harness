@@ -86,6 +86,7 @@ import { BackgroundImagesRepo } from "@prismshadow/penguin-library-auth/repos/ba
 import { SessionsRepo } from "@prismshadow/penguin-library-session/repos/sessions";
 import { ProjectsRepo } from "@prismshadow/penguin-library-project/repos/projects";
 import { ModelPromotionsRepo } from "@prismshadow/penguin-library-model/repos/model-promotions";
+import { ModelOffPeakRepo } from "@prismshadow/penguin-library-model/repos/model-off-peak";
 import { ModelProviderAuthTokensRepo } from "@prismshadow/penguin-library-model/repos/model-provider-auth-tokens";
 import { MembersRepo } from "@prismshadow/penguin-library-project/repos/members";
 import { AgentsRepo } from "@prismshadow/penguin-library-project/repos/agents";
@@ -208,7 +209,11 @@ import {
   ProjectLifecycle,
   Projects,
 } from "@prismshadow/penguin-library-project";
-import { ModelOAuth, ModelProviderAuthTokens } from "@prismshadow/penguin-library-model";
+import {
+  ModelOAuth,
+  ModelOffPeakSchedules,
+  ModelProviderAuthTokens,
+} from "@prismshadow/penguin-library-model";
 import {
   AgentState,
   Schedules,
@@ -388,6 +393,7 @@ export class IdentityModule {}
   children: [
     ProjectsRepo,
     ModelPromotionsRepo,
+    ModelOffPeakRepo,
     ModelProviderAuthTokensRepo,
     MembersRepo,
     AgentsRepo,
@@ -412,6 +418,7 @@ export class IdentityModule {}
     ProjectLifecycle,
     ProjectConfigStore,
     ModelProviderAuthTokens,
+    ModelOffPeakSchedules,
     ModelOAuth,
     PlatformAuth,
     ModelScopeAuth,
