@@ -18,19 +18,20 @@ export function remainingWords(seconds: number): string {
 }
 
 /**
- * A speed in bytes per second, at three figures: whole from 100 of a unit up (`492KB`, not
- * `491.7KB`), one decimal below it (`1.2MB`). The tenth of a jittery reading says nothing, and
- * the line beside the amount keeps its room in a narrow column.
+ * A speed in bytes per second, in at most three figures: whole from 10 of a unit up (`492KB`,
+ * `45KB`, not `491.7KB`), one decimal below it (`1.2MB`), and the next unit from 1000 up. The
+ * tenth of a jittery reading says nothing, and the line beside the amount keeps its room in a
+ * narrow column.
  */
 export function speedFigure(bytesPerSecond: number): string {
   const bytes = Math.round(bytesPerSecond);
-  if (bytes < 1024) return `${bytes}B`;
+  if (bytes < 1000) return `${bytes}B`;
   const units = ["KB", "MB", "GB"] as const;
   let value = bytes / 1024;
   for (let i = 0; ; i++) {
-    // Rounded first, then the unit is checked, so 1023.7 KB carries into 1MB.
-    const figure = value >= 100 ? String(Math.round(value)) : String(Number(value.toFixed(1)));
-    if (Number(figure) < 1024 || i === units.length - 1) return `${figure}${units[i]}`;
+    // Rounded first, then the unit is checked, so 999.7 KB carries into 1MB.
+    const figure = value >= 10 ? String(Math.round(value)) : String(Number(value.toFixed(1)));
+    if (Number(figure) < 1000 || i === units.length - 1) return `${figure}${units[i]}`;
     value /= 1024;
   }
 }
@@ -63,12 +64,13 @@ export function phaseOf(item: DownloadItem): DownloadPhase {
 
 /**
  * The amount so far against the whole, in the whole's unit and padded to its width
- * (transfer-amount.ts), so nothing on the line moves as the bytes count up; the received figure
- * alone while the whole is unknown.
+ * (transfer-amount.ts), so nothing on the line moves as the bytes count up — at three figures,
+ * like the speed beside it, so the line fits a narrow column; the received figure alone while
+ * the whole is unknown.
  */
 export function amountWords(item: DownloadItem): string | null {
   if (item.total === null) return item.received > 0 ? formatBytes(item.received) : null;
-  return transferAmount(item.received, item.total);
+  return transferAmount(item.received, item.total, { threeFigures: true });
 }
 
 /** The words under the name. */
