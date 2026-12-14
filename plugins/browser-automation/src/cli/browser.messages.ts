@@ -25,6 +25,7 @@ export interface BrowserText {
     execDesc: string;
     clickDesc: string;
     typeDesc: string;
+    waitDesc: string;
     screenshotDesc: string;
     cdpDesc: string;
     resizeDesc: string;
@@ -53,6 +54,11 @@ export interface BrowserText {
     textArg: string;
     selector: string;
     submit: string;
+    /** wait's positional element, `--text`, `--gone` and `--timeout`. */
+    waitTargetArg: string;
+    waitText: string;
+    waitGone: string;
+    waitTimeout: string;
     /** exec / click / type --accept-dialogs: accept every dialog, not only alerts. */
     acceptDialogs: string;
     output: string;
@@ -79,6 +85,10 @@ export interface BrowserText {
       newTabs: string;
       note: string;
       clicked: string;
+      /** type: what the field holds when the page changed the text. */
+      field: string;
+      /** wait: what appeared, or that the condition held. */
+      waited: string;
       source: string;
       cookies: string;
       /** Why the skipped cookies stayed behind. */
@@ -127,6 +137,10 @@ export interface BrowserText {
     reloaded(): string;
     elementsChanged(count: number): string;
     clickedAt(tag: string | undefined, text: string | undefined, x: number, y: number): string;
+    /** The value of `field:` when the page reformatted or cut what was typed; no value for a password field. */
+    fieldChanged(value: string | undefined): string;
+    /** The value of `waited:`: the element that appeared (or none, for a text or a disappearance) and after how long. */
+    waitedFor(matched: { tag: string; text: string } | undefined, seconds: number): string;
     /** The value of `dialog:`: the dialog and how the call answered it (a dismissal says how to accept). */
     dialogAnswered(type: string, message: string, accepted: boolean): string;
     /** Appended to a `return:` value cut at the display limit. */
@@ -178,6 +192,7 @@ export interface BrowserText {
     indexInvalid(value: string): string;
     atInvalid(value: string): string;
     clickTarget(): string;
+    waitTarget(): string;
     newTabWithTab(): string;
     paramsInvalid(): string;
     methodInvalid(value: string): string;
@@ -206,9 +221,12 @@ export const browserEn: BrowserText = {
       "Read the page as simplified HTML (or plain text with --text), after the tab list; hidden list items show as a [FAKE ELEMENT] hint",
     execDesc:
       "Run JavaScript in the page; prints its return value, the elements that changed, transient messages and new tabs",
-    clickDesc: "Click an element by CSS selector, or a point with --at, with trusted mouse events",
+    clickDesc:
+      "Click an element by CSS selector, or a point with --at: the pointer moves there and clicks with trusted mouse events, once the element is visible, enabled and not covered",
     typeDesc:
-      "Type text into the focused element (or --selector), optionally pressing Enter afterwards",
+      "Type text into the focused element (or --selector), optionally pressing Enter afterwards; reports when the field does not hold what was typed",
+    waitDesc:
+      "Wait until an element is visible, a text is on the page (--text), or an element is gone (--gone)",
     screenshotDesc: "Save a PNG screenshot of the tab",
     cdpDesc: "Send a raw Chrome DevTools Protocol command to the tab",
     resizeDesc:
@@ -239,6 +257,10 @@ export const browserEn: BrowserText = {
     textArg: "Text to type",
     selector: "Focus this element first (CSS selector)",
     submit: "Press Enter afterwards",
+    waitTargetArg: "CSS selector of the element to wait for",
+    waitText: "Wait for this text to show on the page instead",
+    waitGone: "Wait for the element this CSS selector matches to be gone (or hidden)",
+    waitTimeout: "How long to wait: 30s, 2m or bare seconds (default 10s, at most 120s)",
     acceptDialogs:
       "Accept the page's confirm, prompt and leave-page dialogs too (alerts always are; without this the others are dismissed)",
     output: "PNG file to write (default: screenshot-<time>.png in the working directory)",
@@ -264,6 +286,8 @@ export const browserEn: BrowserText = {
       newTabs: "new tabs",
       note: "note",
       clicked: "clicked",
+      field: "field",
+      waited: "waited",
       source: "source",
       cookies: "cookies",
       skipped: "skipped",
@@ -325,6 +349,12 @@ export const browserEn: BrowserText = {
     reloaded: () => "reloaded",
     elementsChanged: (count) => (count === 1 ? "1 element changed" : `${count} elements changed`),
     clickedAt: (tag, text, x, y) => `${tag ?? "element"}${text ? ` "${text}"` : ""} at ${x},${y}`,
+    fieldChanged: (value) =>
+      value === undefined
+        ? "holds something other than what was typed (the page changed it)"
+        : `holds "${value}", not exactly what was typed (the page changed it)`,
+    waitedFor: (matched, seconds) =>
+      `${matched !== undefined ? `${matched.tag}${matched.text ? ` "${matched.text}"` : ""} after` : "done after"} ${seconds}s`,
     dialogAnswered: (type, message, accepted) =>
       `${type} "${message}" → ${accepted ? "accepted" : "dismissed (rerun with --accept-dialogs to accept)"}`,
     truncatedSave: () => "[truncated — use --save]",
@@ -400,6 +430,8 @@ export const browserEn: BrowserText = {
     indexInvalid: (value) => `--index takes a whole number from 0, not "${value}".`,
     atInvalid: (value) => `--at takes x,y in CSS pixels (e.g. --at 120,340), not "${value}".`,
     clickTarget: () => "Give either a selector (with --index) or --at x,y.",
+    waitTarget: () =>
+      "Give one of: a selector (with --index), --text <text>, or --gone <selector>.",
     newTabWithTab: () => "--new-tab opens a new tab, so it takes no --tab.",
     paramsInvalid: () => "--params must be a JSON object.",
     methodInvalid: (value) =>
@@ -431,8 +463,11 @@ export const browserZh: BrowserText = {
     scanDesc:
       "读取页面：先列标签页，再输出简化后的 HTML（--text 时为纯文本）；列表中被隐藏的条目以 [FAKE ELEMENT] 提示标出",
     execDesc: "在页面中运行 JavaScript；输出返回值、发生变化的元素、瞬时提示与新开的标签页",
-    clickDesc: "用可信的鼠标事件点击一个元素（CSS 选择器），或用 --at 点击一个坐标",
-    typeDesc: "向当前聚焦的元素（或 --selector 指定的元素）输入文字，可随后按下回车",
+    clickDesc:
+      "点击一个元素（CSS 选择器），或用 --at 点击一个坐标：待元素可见、可用且未被遮挡后，指针移动过去，用可信的鼠标事件点击",
+    typeDesc:
+      "向当前聚焦的元素（或 --selector 指定的元素）输入文字，可随后按下回车；输入框里的内容与所输入的不一致时会报告",
+    waitDesc: "等待某个元素出现并可见、页面上出现一段文字（--text），或某个元素消失（--gone）",
     screenshotDesc: "把标签页截图保存为 PNG",
     cdpDesc: "向标签页发送一条原始的 Chrome DevTools Protocol 命令",
     resizeDesc:
@@ -461,6 +496,10 @@ export const browserZh: BrowserText = {
     textArg: "要输入的文字",
     selector: "先聚焦这个元素（CSS 选择器）",
     submit: "输入后按下回车",
+    waitTargetArg: "要等待的元素的 CSS 选择器",
+    waitText: "改为等待页面上出现这段文字",
+    waitGone: "等待这个 CSS 选择器匹配的元素消失（或隐藏）",
+    waitTimeout: "最多等多久：30s、2m 或纯数字秒数（缺省 10s，最长 120s）",
     acceptDialogs:
       "同时接受页面的确认、输入和离开页面对话框（提示框总会接受；不加此选项时其余一律拒绝）",
     output: "要写入的 PNG 文件（缺省为工作目录下的 screenshot-<时间>.png）",
@@ -486,6 +525,8 @@ export const browserZh: BrowserText = {
       newTabs: "新标签页",
       note: "提示",
       clicked: "已点击",
+      field: "输入框",
+      waited: "已等到",
       source: "来源",
       cookies: "Cookie",
       skipped: "跳过",
@@ -544,6 +585,12 @@ export const browserZh: BrowserText = {
     reloaded: () => "已重新加载",
     elementsChanged: (count) => `${count} 个元素有变化`,
     clickedAt: (tag, text, x, y) => `${tag ?? "元素"}${text ? `「${text}」` : ""}，位于 ${x},${y}`,
+    fieldChanged: (value) =>
+      value === undefined
+        ? "内容与所输入的不同（页面改动了它）"
+        : `内容为「${value}」，与所输入的不完全一致（页面改动了它）`,
+    waitedFor: (matched, seconds) =>
+      `${matched !== undefined ? `${matched.tag}${matched.text ? `「${matched.text}」` : ""}，` : ""}用时 ${seconds} 秒`,
     dialogAnswered: (type, message, accepted) =>
       `${type}「${message}」→ ${accepted ? "已接受" : "已拒绝（加 --accept-dialogs 重新运行即可接受）"}`,
     truncatedSave: () => "[已截断——完整内容请用 --save]",
@@ -619,6 +666,8 @@ export const browserZh: BrowserText = {
     indexInvalid: (value) => `--index 的值应为从 0 起的整数，而不是「${value}」。`,
     atInvalid: (value) => `--at 的格式为 x,y（CSS 像素，例如 --at 120,340），而不是「${value}」。`,
     clickTarget: () => "请给出选择器（可加 --index）或 --at x,y，二者选一。",
+    waitTarget: () =>
+      "请在以下三者中给出一个：选择器（可加 --index）、--text <文字>、--gone <选择器>。",
     newTabWithTab: () => "--new-tab 会新开一个标签页，因此不接受 --tab。",
     paramsInvalid: () => "--params 必须是一个 JSON 对象。",
     methodInvalid: (value) =>

@@ -30,6 +30,7 @@ import type { RawData } from "ws";
 import type {
   BrowserBackend,
   BuiltinBrowserAction,
+  BuiltinBrowserPointer,
   BuiltinBrowserTab,
   DesktopBrowserCommand,
   DesktopBrowserEvent,
@@ -97,6 +98,26 @@ const RELAY_TIMEOUT_MS = 120_000;
 /** A CDP event a machine may hear: not the network's (cookies ride its headers), nor a refused domain's. */
 function relayedEvent(method: string): boolean {
   return !method.startsWith("Network.") && !refusedOutsideOwnStore(method);
+}
+
+/** The most points one pointer gesture carries (a move plans at most 26). */
+const MAX_POINTER_POINTS = 64;
+const POINTER_KINDS = new Set<unknown>(["move", "click", "wheel"]);
+
+/** A machine's pointer gesture as the windows are told it, or undefined when it is not one. */
+function pointerOf(value: unknown): BuiltinBrowserPointer | undefined {
+  if (typeof value !== "object" || value === null) return undefined;
+  const { kind, points } = value as { kind?: unknown; points?: unknown };
+  if (!POINTER_KINDS.has(kind) || !Array.isArray(points)) return undefined;
+  if (points.length === 0 || points.length > MAX_POINTER_POINTS) return undefined;
+  const finite = (n: unknown): n is number => typeof n === "number" && Number.isFinite(n);
+  const clean: BuiltinBrowserPointer["points"] = [];
+  for (const point of points as unknown[]) {
+    const { x, y, at } = (point ?? {}) as { x?: unknown; y?: unknown; at?: unknown };
+    if (!finite(x) || !finite(y) || !finite(at)) return undefined;
+    clean.push({ x, y, at });
+  }
+  return { kind: kind as BuiltinBrowserPointer["kind"], points: clean };
 }
 
 const messageOf = (err: unknown): string => (err instanceof Error ? err.message : String(err));
@@ -418,6 +439,8 @@ class MachineChannel {
           this.busy.delete(tab.id);
           runtime.machineActivity(tab.id, was.action, was.sessionId, false);
         }
+        const pointer = command.busy ? pointerOf(command.pointer) : undefined;
+        if (pointer !== undefined) runtime.pointer(tab.id, pointer);
         return {};
       }
       default:

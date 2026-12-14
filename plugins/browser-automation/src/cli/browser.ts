@@ -10,6 +10,8 @@
  *   penguin browser exec [<script> | -] [--file <f>] [--save <f>] [--no-monitor] [--timeout <s>]
  *   penguin browser click <selector> [--index <n>] | click --at <x>,<y>
  *   penguin browser type <text> [--selector <css>] [--submit]
+ *   penguin browser wait <selector> [--index <n>] | wait --text <text> | wait --gone <selector>
+ *     [--timeout <s>]
  *     (exec, click and type answer the page's dialogs: alerts accepted, the others dismissed
  *     unless --accept-dialogs)
  *   penguin browser screenshot [-o <file.png>] [--full-page]
@@ -43,6 +45,7 @@ import type {
   BuiltinBrowserTab,
   BuiltinBrowserTabsResponse,
   BuiltinBrowserViewportResult,
+  BuiltinBrowserWaitResult,
 } from "@prismshadow/penguin-server/api";
 import type { BrowserMessages } from "./browser.messages.js";
 import {
@@ -55,6 +58,7 @@ import {
   renderScan,
   renderStatus,
   renderTabs,
+  renderWait,
   tabHead,
 } from "./browser-output.js";
 import {
@@ -336,6 +340,49 @@ export function registerBrowserCommand(browser: Command, t: BrowserMessages): vo
         );
         if (opts.json === true) printJson(res);
         else print(renderExec(res, t, { alwaysReturn: false }));
+        if (res.status === "failed") process.exitCode = 1;
+      },
+    ),
+  );
+
+  onTab(
+    browser
+      .command("wait")
+      .description(t.browser.waitDesc)
+      .argument("[selector]", t.browser.waitTargetArg)
+      .option("--index <n>", t.browser.index)
+      .option("--text <text>", t.browser.waitText)
+      .option("--gone <selector>", t.browser.waitGone)
+      .option("--timeout <s>", t.browser.waitTimeout),
+  ).action(
+    action(
+      t,
+      async (
+        selector: string | undefined,
+        opts: CommonOpts & { index?: string; text?: string; gone?: string; timeout?: string },
+      ) => {
+        const tab = tabRef(opts.tab, t);
+        const given = [selector, opts.text, opts.gone].filter((v) => v !== undefined).length;
+        if (given !== 1 || (opts.index !== undefined && opts.text !== undefined)) {
+          throw invalid(t.browser.waitTarget());
+        }
+        const timeoutMs = opts.timeout !== undefined ? parseTimeout(opts.timeout, t) : undefined;
+        const element = selector ?? opts.gone;
+        const client = await connect(opts, t);
+        const res = await client.request<BuiltinBrowserWaitResult>(
+          "POST",
+          `${BASE}/tabs/${tab}/wait`,
+          {
+            ...(element !== undefined ? { selector: element } : {}),
+            ...(opts.index !== undefined ? { index: parseIndex(opts.index, t) } : {}),
+            ...(opts.text !== undefined ? { text: opts.text } : {}),
+            ...(opts.gone !== undefined ? { gone: true } : {}),
+            ...(timeoutMs !== undefined ? { timeoutMs: Math.min(timeoutMs, 120_000) } : {}),
+            ...session(),
+          },
+        );
+        if (opts.json === true) printJson(res);
+        else print(renderWait(res, t));
         if (res.status === "failed") process.exitCode = 1;
       },
     ),

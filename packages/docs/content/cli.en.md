@@ -596,6 +596,7 @@ penguin browser scan [--text] [--max-chars <n>]          # the page as simplifie
 penguin browser exec [<script> | -] [--file <f>] [--save <f>] [--no-monitor] [--timeout <s>] [--accept-dialogs]
 penguin browser click <selector> [--index <n>] | --at <x>,<y> [--accept-dialogs]
 penguin browser type <text> [--selector <css>] [--submit] [--accept-dialogs]
+penguin browser wait <selector> [--index <n>] | --text <text> | --gone <selector> [--timeout <s>]
 penguin browser screenshot [-o <file.png>] [--full-page]
 penguin browser cdp <Domain.method> [--params '<json>']
 penguin browser resize [<w>x<h>] [--scale <n>] | --fit   # the tab's page size
@@ -673,14 +674,21 @@ note: No visible change on the page.
 - `--save <file>` writes the whole value to the file, a string as-is and anything else as indented JSON, and prints only its first 170 characters and `[saved to <absolute path>]`.
 - `transients:` lists text that appeared during the call and may be gone again, such as a toast. `new tabs:` lists tabs the page opened.
 - `--no-monitor` skips the change tracking, so no `diff:` or `transients:`; it is faster for scripts that only read.
+- The change is measured once the page has gone quiet: loaded, 250 ms without a DOM change and no navigation under way, waiting at most 3 seconds. A page that reacts at once is measured at once; content that is still loading after that is waited for with `wait`.
 - A dialog the page opens during the call is answered, so the page does not block: an alert is accepted, and a confirm, a prompt or a leave-page dialog is dismissed unless `--accept-dialogs` is given (a prompt then gets its default text). Each prints a line after the status, `dialog: confirm "Delete this item?" → dismissed (rerun with --accept-dialogs to accept)`. `click` and `type` do the same. Outside these calls the browser shows dialogs to the user as usual.
 - `--timeout` bounds the script: `30s`, `2m` or bare seconds, 15 seconds by default.
 - A script that throws prints `status: failed` and an `error:` line, and the command exits 1.
 
 ### click and type
 
-- `click <selector>` scrolls the `--index`-th match into view (counting from 0) and clicks its center with trusted mouse events: a move, a press and a release. `click --at <x>,<y>` clicks a point of the viewport, in CSS pixels. Either prints `clicked: <tag> "<text>" at <x>,<y>` after the status line, then the same lines as `exec`.
-- `type <text>` inserts the text into the focused element, or into `--selector` after focusing it, and fires `input` and `change`. `--submit` presses Enter afterwards.
+- A selector reaches into open shadow roots and same-origin iframes; `--index` picks the match, counting from 0.
+- `click <selector>` makes sure the match can be clicked before pressing: it scrolls it into view with mouse-wheel steps (or with `scrollIntoView` when it is more than three screens away or the wheel does not get there), waits until it is visible, enabled and has stopped moving, and checks that the element under the point is the match or inside it. The pointer then moves there along a curved path, pauses, and presses and releases, all trusted mouse events. The check is repeated in the pause before the press; an element that moved is followed once. When it cannot press, nothing is sent and the command fails with a code that says why (see [Errors](#errors)); a click is never sent twice. `click --at <x>,<y>` presses whatever is at a point of the viewport, in CSS pixels, without those checks. Either prints `clicked: <tag> "<text>" at <x>,<y>`, naming the element the press landed on, after the status line, then the same lines as `exec`.
+- `type <text>` types into the focused element, or into `--selector` after focusing it and selecting its content. Text of up to 64 characters that a US keyboard can type goes key by key, with trusted key events 35–110 ms apart; longer text, and text in other scripts or with emoji, is inserted at once, followed by `input` and `change` events. The field is then read back: when it holds something other than the text (the page reformatted or cut it), a `field: holds "…", not exactly what was typed` line follows (without the value for a password field), and when it holds what it held before, the result is `status: failed` and `--submit` presses nothing. `--submit` presses Enter afterwards.
+
+### wait
+
+- `wait <selector>` waits until the match (`--index`) is visible, `wait --text <text>` until the text shows on the page, and `wait --gone <selector>` until no visible element matches. The page checks on every DOM change, and a navigation meanwhile is waited out. `--timeout` takes `30s`, `2m` or bare seconds, 10 seconds by default and at most 2 minutes.
+- It prints `waited: <tag> "<text>" after <n>s`. Running out of time prints `status: failed` and an `error:` line such as `.results did not appear within 10s.`, and exits 1.
 
 ### screenshot and cdp
 
@@ -714,6 +722,7 @@ An error is one line on stderr, `error: <code>: <message>`, and the command exit
 - `browser_unavailable`: the browser cannot be driven. With a reason, the message is the one the `note:` of `status` gives. Without one, it is the server's, such as the user having paused the extension in Chrome.
 - `no_tab` (no tab is open), `no_such_tab`, `tab_crashed` (the tab's page crashed: close it and open the page in a new tab), `too_many_tabs` (the browser holds 20 tabs).
 - `tab_released`: the user took the tab back in their Chrome. Do not retry it; open a new tab.
+- `target_covered`: another element is on top of the one to click, and the message names it (`div.cookie-banner "We use cookies"`); nothing was pressed. `target_missing` (nothing matches the selector), `target_hidden`, `target_disabled`, `target_unstable` (it kept moving), `target_not_editable` (`type` into something that takes no text) and `invalid_selector` say why `click`, `type` or `wait` did nothing.
 - `keyboard_focus_failed`: the built-in browser could not give the tab keyboard focus in the app window, so nothing was typed. `type` reports it as a failed result with this message; a raw `cdp` keyboard command answers with the code. Retry once.
 - `cdp_refused`: a raw command outside what the backend allows (see [screenshot and cdp](#screenshot-and-cdp)).
 - `not_supported`: import or history asked of the user's Chrome; the message says to have the user sign in in the Penguin tab in Chrome instead.
