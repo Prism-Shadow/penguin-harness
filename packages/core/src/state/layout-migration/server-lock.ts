@@ -5,7 +5,8 @@
  * connection — either signal alone is wrong once pids are recycled or ports re-used. Core reads
  * the file itself because the SDK must not depend on the server package.
  *
- * Compatibility owner: core's `state/layout-migration/`, removed with the migration at 1.0.
+ * The restore from a backup (data-root-restore/, PRFC-0049) asks it too, so it is not removed with
+ * the migration at 1.0: it moves out of this folder then.
  */
 import fs from "node:fs/promises";
 import net from "node:net";

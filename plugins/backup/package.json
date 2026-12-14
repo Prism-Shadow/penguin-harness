@@ -1,0 +1,63 @@
+{
+  "name": "@penguinharness/backup",
+  "version": "0.2.22",
+  "type": "module",
+  "description": "Back up a whole PenguinHarness install — every Project, Agent, conversation, setting and model configuration, with its secrets encrypted under a passphrase — into one file, and restore it on another computer. In Settings › Backup & move and as penguin backup.",
+  "keywords": [
+    "penguin-plugin",
+    "penguinharness",
+    "backup"
+  ],
+  "license": "Apache-2.0",
+  "author": {
+    "name": "Prism-Shadow",
+    "url": "https://github.com/Prism-Shadow"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Prism-Shadow/penguin-harness.git",
+    "directory": "plugins/backup"
+  },
+  "engines": {
+    "node": ">=24"
+  },
+  "main": "./dist/index.js",
+  "exports": {
+    ".": {
+      "import": "./dist/index.js"
+    },
+    "./cli": "./src/cli/index.ts",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "dist/index.js",
+    "icon.svg",
+    "ifaces.json",
+    "cli-ifaces.json",
+    "LICENSE",
+    "docs"
+  ],
+  "publishConfig": {
+    "access": "public"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "test": "vitest run",
+    "build": "node ../../scripts/penguin-kit.mjs build --project tsconfig.server.json --sources src --out ifaces.json && node ../../scripts/penguin-kit.mjs build --project tsconfig.cli.json --sources src/cli --out cli-ifaces.json && tsup && node ../../scripts/penguin-kit.mjs docs --project tsconfig.server.json --project tsconfig.cli.json --sources src --out docs"
+  },
+  "devDependencies": {
+    "@prismshadow/penguin-core": "workspace:*",
+    "@prismshadow/penguin-library-auth": "workspace:*",
+    "@prismshadow/penguin-library-cli": "workspace:*",
+    "@prismshadow/penguin-library-db": "workspace:*",
+    "@prismshadow/penguin-library-plugin": "workspace:*",
+    "@prismshadow/penguin-library-setting": "workspace:*",
+    "@prismshadow/penguin-library-workbench": "workspace:*",
+    "@types/node": "^24.0.0",
+    "commander": "^13.0.0",
+    "smol-toml": "^1.9.1",
+    "tsup": "^8.3.0",
+    "typescript": "^5.6.0",
+    "vitest": "^4.1.12"
+  }
+}

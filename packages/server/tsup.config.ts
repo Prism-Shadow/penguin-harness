@@ -38,6 +38,9 @@ export default defineConfig({
     "model-catalog": "src/model-catalog/index.ts",
     "initial-password": "src/initial-password.ts",
     "reset-admin-password": "src/reset-admin-password.ts",
+    // "./restore": restoring a data root from a backup (PRFC-0049), run by `penguin restore` and
+    // the desktop app while no server holds the root — side-effect-free like the rescue above.
+    restore: "src/restore/index.ts",
     "auth-token": "src/auth-token.ts",
     "secret-file": "src/secret-file.ts",
     "hmr/manifest": "src/hmr/manifest.ts",

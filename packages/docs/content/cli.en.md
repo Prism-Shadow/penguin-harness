@@ -748,6 +748,37 @@ penguin storage clean [--older-than <days>] [--all] [--yes]  # review what can b
 - With `--yes` each item is checked again as it is removed, as on the page, and the last line says how many went, how much space they freed, and how many were skipped because they were in use or gone. A removal takes a person's sign-in: the local API token an agent's shell holds is refused with `human_required`, so sign in with [`penguin auth login`](#penguin-auth-login) first, or clean up on the page.
 - `--json` prints the response as one line of JSON (with `clean`'s dry run, the review plus `chosen`, the ids `--yes` would remove), and `--server` works as everywhere. When no Project on the server runs the plugin's module, both fail with `storage_unavailable`.
 
+## penguin backup
+
+A backup of the whole data root in one file — every Project, agent, conversation and Trace, the temporary workspaces, accounts and settings, model configuration, installed plugins and app data — to restore on this computer or another one, Windows, macOS or Linux in any direction. The preinstalled `backup` plugin carries the command.
+
+```bash
+penguin backup [--out <folder or file>] [--secrets] [--passphrase-file <file>]
+               [--include-workspace <path>]… [--include-logs] [--root <data root>]
+penguin backup verify <file>                                 # check the summary and every file's checksum
+```
+
+- It reads the data root directly and asks no server, so it works whether a server runs or not; what lets you run it is access to the data root's files. A server that runs meanwhile keeps working: each file is read as it is at that moment, and `web.db` as one consistent copy.
+- `--out` is a folder, where the file gets a dated name (`PenguinHarness-backup-2026-12-14-0930.tar.gz`), or a file ending `.tar.gz`; the current folder by default. Before writing, it checks that the disk has room for the data it will read.
+- Secrets — model API keys, agents' vaults, messaging bots' credentials, SSH passwords — are left out unless `--secrets`, which encrypts them under a passphrase: from `--passphrase-file`, `PENGUIN_BACKUP_PASSPHRASE`, or asked twice without echo. It is never an argument, which other users of the computer could read. Without it the command says how many secrets it left out.
+- Workspaces outside the data root are listed with their sizes but not packed unless named with `--include-workspace`. Their conversations are in the backup either way. Dependency folders (`node_modules`, `.venv`, `__pycache__`), the agents' tool environments, caches and logs are left out; `--include-logs` packs the logs.
+
+## penguin restore
+
+Restores a backup made by `penguin backup` or [Settings › Backup & move](/settings), replacing this computer's data root. What was there is moved aside whole, never deleted.
+
+```bash
+penguin restore <file> [--root <data root>] [--map <old path>=<new path>]…
+                [--passphrase-file <file> | --no-secrets] [--dry-run] [--yes]
+```
+
+- Refused while a server runs on the data root: quit PenguinHarness or stop the server first ([`penguin server stop`](#penguin-server-stop)).
+- It prints the backup's summary first, and the path mapping: each Workspace outside the data root the backup names, with where it goes here — the same place under this computer's home folder, or none. `--map` changes one, `--map <old>=` leaves it out. `--dry-run` stops after printing and writes nothing.
+- Replacing a data root that holds conversations asks first, unless `--yes`; the old one is kept as `<data root>.before-restore-<time>`. A fresh install's data root is moved aside without asking.
+- A backup made by a newer PenguinHarness is refused (`format_too_new`, `database_too_new`): update first. An older one is restored and brought up to date when the server starts.
+- The secrets' passphrase comes from `--passphrase-file`, `PENGUIN_BACKUP_PASSPHRASE`, or a prompt; `--no-secrets` restores without them. Paths are rewritten for this computer, including between Windows and macOS or Linux.
+- At the end it prints the report, also saved as `restore-report.json` in the data root: what came back, and what to do — secrets to type in again, machines to set up again, Workspaces not found. Scheduled tasks and messaging bots stay paused until you turn them on, and everyone signs in again.
+
 ## Approval modes (--approve)
 
 | Mode | Behavior |

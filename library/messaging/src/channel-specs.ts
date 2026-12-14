@@ -89,6 +89,9 @@ export function commonBindingFields(row: MessagingBindingRow): MessagingBindingC
  * The absence is load-bearing rather than tidiness — the editor renders "not configured" from
  * the field being missing, so a cleared secret must not come back as a mask of the empty
  * string.
+ *
+ * A new place that stores a secret is also added to the backup's table of secret places
+ * (plugins/backup/src/archive/secret-locations.ts), or a backup carries it in plain text.
  */
 export function maskedSecretField<K extends string>(
   key: K,

@@ -106,6 +106,18 @@ export default defineConfig({
         ),
       },
       {
+        find: "@prismshadow/penguin-core/backup",
+        replacement: fileURLToPath(
+          new URL("../../packages/core/src/state/backup/index.ts", import.meta.url),
+        ),
+      },
+      {
+        find: "@prismshadow/penguin-core/restore",
+        replacement: fileURLToPath(
+          new URL("../../packages/core/src/state/data-root-restore/index.ts", import.meta.url),
+        ),
+      },
+      {
         find: "@prismshadow/penguin-core",
         replacement: fileURLToPath(new URL("../../packages/core/src", import.meta.url)),
       },

@@ -31,6 +31,7 @@ const KEYS = [
   "chat",
   "exec",
   "plugin",
+  "restore",
   "run",
   "server",
   "server.reset-admin-password",

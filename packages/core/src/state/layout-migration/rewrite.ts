@@ -18,8 +18,6 @@
  */
 import fs from "node:fs/promises";
 import path from "node:path";
-import { parse as parseToml } from "smol-toml";
-import { parse as parseYaml } from "yaml";
 import type { PathMove } from "./journal.js";
 
 /** Whether the character after a matched prefix ends it: a separator, the end of the value, or the text. */
@@ -105,79 +103,5 @@ export async function rewriteFilePaths(file: string, moves: readonly PathMove[])
   return true;
 }
 
-async function childDirs(dir: string): Promise<string[]> {
-  try {
-    const entries = await fs.readdir(dir, { withFileTypes: true });
-    return entries.filter((e) => e.isDirectory()).map((e) => path.join(dir, e.name));
-  } catch {
-    return [];
-  }
-}
-
-async function filesIn(dir: string, ext: string): Promise<string[]> {
-  try {
-    const entries = await fs.readdir(dir, { withFileTypes: true });
-    return entries
-      .filter((e) => e.isFile() && e.name.endsWith(ext))
-      .map((e) => path.join(dir, e.name));
-  } catch {
-    return [];
-  }
-}
-
-/** The files of the Project at `projectDir` that may record an absolute path of it. */
-export async function projectPathFiles(projectDir: string): Promise<string[]> {
-  const files = [path.join(projectDir, ".project_config.toml")];
-  for (const org of await childDirs(path.join(projectDir, "organizations"))) {
-    files.push(
-      path.join(org, "org_config.toml"),
-      path.join(org, "desks.toml"),
-      path.join(org, "org_chart.yaml"),
-    );
-    for (const agent of await childDirs(path.join(org, "calendar"))) {
-      files.push(...(await filesIn(agent, ".toml")));
-    }
-  }
-  for (const agent of await childDirs(path.join(projectDir, "agents"))) {
-    files.push(...(await filesIn(path.join(agent, "agent_state", "schedule"), ".toml")));
-  }
-  return files;
-}
-
-/** Every string a parsed document holds under a `workspace` key, at any depth. */
-function workspaceValues(doc: unknown, into: string[]): void {
-  if (Array.isArray(doc)) {
-    for (const item of doc) workspaceValues(item, into);
-    return;
-  }
-  if (doc === null || typeof doc !== "object") return;
-  for (const [key, value] of Object.entries(doc)) {
-    if (key === "workspace" && typeof value === "string" && path.isAbsolute(value)) {
-      into.push(value);
-    } else {
-      workspaceValues(value, into);
-    }
-  }
-}
-
-/**
- * The absolute Workspaces the files record (`workspace` values in the TOML and YAML), so a moved
- * Workspace's Memory can be found under its old key. A file that does not parse names none.
- */
-export async function recordedWorkspaces(files: readonly string[]): Promise<string[]> {
-  const found: string[] = [];
-  for (const file of files) {
-    let text: string;
-    try {
-      text = await fs.readFile(file, "utf8");
-    } catch {
-      continue;
-    }
-    try {
-      workspaceValues(file.endsWith(".yaml") ? parseYaml(text) : parseToml(text), found);
-    } catch {
-      // Not parseable: it is rewritten as text all the same, and names no Workspace here.
-    }
-  }
-  return found;
-}
+// The registry of files that record paths moved to root-paths/ (shared with the restore).
+export { projectPathFiles, recordedWorkspaces } from "../root-paths/path-files.js";

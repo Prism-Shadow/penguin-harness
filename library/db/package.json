@@ -28,6 +28,10 @@
       "types": "./dist/database.d.ts",
       "import": "./dist/database.js"
     },
+    "./recorded-paths": {
+      "types": "./dist/recorded-paths.d.ts",
+      "import": "./dist/recorded-paths.js"
+    },
     "./schema": {
       "types": "./dist/schema.d.ts",
       "import": "./dist/schema.js"

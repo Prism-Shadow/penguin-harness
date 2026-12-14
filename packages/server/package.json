@@ -42,6 +42,10 @@
       "types": "./dist/reset-admin-password.d.ts",
       "import": "./dist/reset-admin-password.js"
     },
+    "./restore": {
+      "types": "./dist/restore.d.ts",
+      "import": "./dist/restore.js"
+    },
     "./hmr/manifest": {
       "types": "./dist/hmr/manifest.d.ts",
       "import": "./dist/hmr/manifest.js"
@@ -94,6 +98,7 @@
     "@penguinharness/agent-company": "workspace:*",
     "@penguinharness/agent-development": "workspace:*",
     "@penguinharness/agent-state-git": "workspace:*",
+    "@penguinharness/backup": "workspace:*",
     "@penguinharness/browser-automation": "workspace:*",
     "@penguinharness/computer-use": "workspace:*",
     "@penguinharness/data-analysis": "workspace:*",

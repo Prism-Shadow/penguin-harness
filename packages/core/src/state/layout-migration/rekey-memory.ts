@@ -11,7 +11,8 @@
  * so: a Session opened in the moved Workspace between the move and this pass started a scope of
  * its own, and merging two Memory indexes is the model's work, not this one's.
  *
- * Compatibility owner: core's `state/layout-migration/`, removed with the migration at 1.0.
+ * The restore from a backup (data-root-restore/, PRFC-0049) re-keys through it too, so it is not
+ * removed with the migration at 1.0: it moves out of this folder then.
  */
 import fs from "node:fs/promises";
 import path from "node:path";
@@ -36,12 +37,18 @@ async function childNames(dir: string): Promise<string[]> {
   }
 }
 
-/** Re-keys the Workspace Memory of every Agent whose scopes record a path under a move's `from`. */
+/**
+ * Re-keys the Workspace Memory of every Agent whose scopes record a path under a move's `from`.
+ * `mapPath` replaces the move rule for a caller whose paths were recorded on another computer
+ * (a restore from a backup, PRFC-0049, passes core's `movedPathAcross`); the restore shares this
+ * pass with the layout migration, and keeps it when the migration is removed at 1.0.
+ */
 export async function rekeyWorkspaceMemory(
   root: string,
   moves: readonly PathMove[],
   log: (line: string) => void,
   projects?: readonly ProjectDirEntry[],
+  mapPath?: (recorded: string) => string | null,
 ): Promise<void> {
   if (moves.length === 0) return;
   // A marker holds a real path, and the data root may be reached through a link of its own
@@ -63,7 +70,12 @@ export async function rekeyWorkspaceMemory(
       for (const key of await childNames(memory)) {
         if (key === USER_SCOPE_KEY) continue;
         const marker = await readWorkspaceMarker(path.join(memory, key));
-        const moved = marker === undefined ? null : movedPath(marker, spelled);
+        const moved =
+          marker === undefined
+            ? null
+            : mapPath !== undefined
+              ? mapPath(marker)
+              : movedPath(marker, spelled);
         if (moved === null) continue;
         const nextKey = workspaceMemoryKeyForRealPath(moved);
         if (nextKey === key) continue;

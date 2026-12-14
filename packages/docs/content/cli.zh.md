@@ -748,6 +748,37 @@ penguin storage clean [--older-than <天数>] [--all] [--yes]  # 审阅现在可
 - 加 `--yes` 时，每一项在删除时都重新判定，与页面相同；最后一行写明删除了几项、释放了多少空间、几项因正在使用或已不在而跳过。删除需要本人登录：Agent 的 shell 持有的本地 API 令牌会被拒绝（`human_required`），所以先用 [`penguin auth login`](#penguin-auth-login) 登录，或在页面上清理。
 - `--json` 把应答打印成一行 JSON（`clean` 只列出时是审阅结果加上 `chosen`，即 `--yes` 会删除的 id），`--server` 与其他命令相同。服务器上没有任何 Project 运行该插件的模块时，两者都以 `storage_unavailable` 失败。
 
+## penguin backup
+
+把整个数据根——全部 Project、Agent、对话与 Trace、临时工作区、账号与设置、模型配置、已装插件与应用数据——备份成一个文件，可在本机或另一台电脑（Windows、macOS、Linux 之间任意方向）上恢复。这条命令由预装的 `backup` 插件提供。
+
+```bash
+penguin backup [--out <文件夹或文件>] [--secrets] [--passphrase-file <文件>]
+               [--include-workspace <路径>]… [--include-logs] [--root <数据根>]
+penguin backup verify <文件>                                 # 核对摘要与每个文件的校验和
+```
+
+- 它直接读数据根，不经服务端：服务端运行与否都能用，授权即对数据根文件的访问。备份期间运行着的服务端照常工作：每个文件按读取那一刻的内容打包，`web.db` 是一份一致的副本。
+- `--out` 是文件夹（文件名带日期，如 `PenguinHarness-backup-2026-12-14-0930.tar.gz`）或以 `.tar.gz` 结尾的文件，缺省为当前文件夹。写入前先检查磁盘空间是否够放要读的数据。
+- 密钥——模型 API key、Agent 的 vault、消息机器人凭据、SSH 密码——不加 `--secrets` 时不随备份；加了则以口令加密，口令来自 `--passphrase-file`、`PENGUIN_BACKUP_PASSPHRASE`，或无回显地询问两次。口令从不经命令行参数传入（本机其他用户可见）。不带密钥时命令会说明排除了几项。
+- 数据根之外的 Workspace 会列出大小，但只有用 `--include-workspace` 指明的才打包；它们的对话无论如何都在备份中。依赖目录（`node_modules`、`.venv`、`__pycache__`）、Agent 的工具环境、缓存与日志不打包；`--include-logs` 打包日志。
+
+## penguin restore
+
+从 `penguin backup` 或[设置 › 备份与迁移](/settings)生成的备份恢复，替换本机的数据根。原有数据整体挪到旁边保留，不会删除。
+
+```bash
+penguin restore <文件> [--root <数据根>] [--map <旧路径>=<新路径>]…
+                [--passphrase-file <文件> | --no-secrets] [--dry-run] [--yes]
+```
+
+- 数据根上有服务端运行时拒绝执行：先退出 PenguinHarness 或停止服务端（[`penguin server stop`](#penguin-server-stop)）。
+- 先打印备份摘要与路径对照：备份中提到的每个数据根之外的 Workspace，以及它在本机的去处——本机主目录下的同一位置，或没有。`--map` 改其中一项，`--map <旧路径>=` 则不恢复它。`--dry-run` 打印后即停止，不写任何文件。
+- 替换一个有对话的数据根前会先确认，`--yes` 跳过确认；原数据根保留为 `<数据根>.before-restore-<时间>`。新装的数据根直接挪开，不询问。
+- 由更新版本的 PenguinHarness 生成的备份会被拒绝（`format_too_new`、`database_too_new`），先升级。旧版本的备份照常恢复，服务端启动时升级到当前格式。
+- 密钥的口令来自 `--passphrase-file`、`PENGUIN_BACKUP_PASSPHRASE` 或终端询问；`--no-secrets` 不恢复密钥。路径按本机改写，Windows 与 macOS、Linux 之间也一样。
+- 结束时打印恢复报告（也保存为数据根下的 `restore-report.json`）：恢复了什么，以及需要处理的事项——需重新填写的密钥、需重新配置的机器、未找到的 Workspace。定时任务与消息机器人保持暂停，直到你启用；所有人需要重新登录一次。
+
 ## 审批模式（--approve）
 
 | 模式 | 行为 |
