@@ -153,7 +153,19 @@ penguin chat --tui [options]
 
 `penguin tui` 沿用 [`penguin chat`](#penguin-chat) 的全部选项（含 `--verbose`），默认值与 `--resume` 规则一致。
 
-默认情况下，工具调用只显示精简摘要，思考过程保持折叠。按 `Ctrl+O`（或加 `--verbose`）展开工具输出，按 `Ctrl+T` 查看思考过程，按 `F1` 打开快捷键帮助。
+默认情况下，工具调用只显示精简摘要，思考过程保持折叠。按 `Ctrl+O`（或加 `--verbose`）展开工具输出，按 `Ctrl+T` 查看思考过程，按 `F1`（或输入 `/hotkeys`）打开快捷键帮助。
+
+### 首次启动与模型配置
+
+空白对话打开 `penguin tui`，欢迎区显示 CLI 版本、当前模型（远程 `--server` 下带远程标记）和起始命令。发出第一条消息后，欢迎区收起为单行顶栏。输入框下方的底栏显示当前 Workspace、模型、思考等级、审批模式和上下文用量。未配置可用模型时，欢迎区会提示 `/login`、`/model` 或 `/default`，不弹出阻断窗口，也不写入服务器。
+
+1. 运行 `/login`，或指定 `/login <provider>`、`/login <provider>/<model_id>`。选择**账号登录**即可在浏览器授权受支持供应商（SSH 或无界面主机支持链接与手动授权码）。也可选择 **API Key 或本地端点**，配置 API Key、**自定义 OpenAI 兼容端点**或**本机 Ollama（免密钥）**。
+2. 输入密钥或保存前，先核对界面显示的服务器（本机或远程）、端点地址和作用范围（Project 供应商分组或单个模型）。
+3. 仅在掩码输入框（显示为 `•`）中填入 API Key 与授权码。不要把 API Key 作为 `/login` 参数传入，CLI 本地不保存供应商密钥。
+4. 使用 `/model` 或 `Ctrl+L` 为当前 Session 切换模型。要更改 Project 默认模型，可在 `/login` 后设为默认，或在 `/model` 中按 `Ctrl+S`（不切换当前会话）。也可运行 `/default [provider/model_id]`，确认后更新默认模型并在当前 Session 启用。
+5. 运行 `/logout` 选中已保存的 Project API Key 并确认（默认取消），只清除该项，不改动服务端环境变量。
+
+只有 Project 所有者能保存或清除 Project 凭证，或更改 Project 默认模型。
 
 ### 会话生命周期
 
@@ -163,9 +175,9 @@ TUI 作为瘦客户端接入服务器，连接规则见[服务器连接](#服务
 
 Task 运行期间要离开 TUI，可输入 `/exit`（或 `/quit`），或在草稿为空时按 `Ctrl+D`。空闲且草稿为空时，连按两次 `Ctrl+C` 也会离开。离开只断开本地连接，Task 仍在服务器上继续执行。之后可用 `penguin tui --resume` 重新接回，或用 [`penguin session log`](#penguin-session-log) 跟踪进度。
 
-按 `Escape` 从不退出 TUI，可中断运行、取消补全、关闭弹层；在审批提示处只拒绝这一次工具调用。需要工具审批时，内联审批面板会暂时替换输入框与运行提示，同时保留已有草稿。
+按 `Escape` 从不退出 TUI。它用于中断运行、取消补全、关闭弹层，在审批提示处只拒绝这一次工具调用。需要工具审批时，内联审批面板会暂时替换输入框与运行提示，同时保留已有草稿。
 
-审批内容较长时，按 `PgUp` 或 `PgDn` 翻页查看末尾参数后再决定。可用方向键（或 `j`、`k`、`Tab`）加 `Enter` / `Space` 确认，也可按 `y` 允许，或按 `n`、`Escape`、`Ctrl+C` 拒绝。审批期间 `Ctrl+O` 与 `Ctrl+T` 仍可展开查看，`Ctrl+D`、选择器、`/help` 与 `Ctrl+G` 暂不可用。
+审批内容较长时，按 `PgUp` 或 `PgDn` 翻页查看末尾参数后再决定。可用方向键（或 `j`、`k`、`Tab`）加 `Enter` / `Space` 确认，也可按 `y` 允许，或按 `n`、`Escape`、`Ctrl+C` 拒绝。审批期间 `Ctrl+O` 与 `Ctrl+T` 仍可展开查看，而 `Ctrl+D`、选择器、`/help` 与 `Ctrl+G` 暂不可用。
 
 ### 快捷键与命令
 
@@ -180,23 +192,40 @@ Task 运行期间要离开 TUI，可输入 `/exit`（或 `/quit`），或在草�
 | `Ctrl+C` | 清空草稿、中断运行、拒绝审批、关闭弹层，或空闲时连按两次离开。 |
 | `Ctrl+D` | 草稿为空时退出并断开连接（审批期间忽略）。 |
 | `Ctrl+G` | 暂停 TUI 并在 `$VISUAL` 或 `$EDITOR` 中编辑当前草稿。 |
-| `Ctrl+L` | 打开模型选择器。 |
+| `Ctrl+L` | 打开模型选择器（列出可用对话模型与配置入口）。选中可用模型后按 `Ctrl+S` 可保存为 Project 默认模型，不切换当前会话。 |
+| `Ctrl+P` / `Shift+Ctrl+P` | 在可用对话模型（或本次会话通过 `/scoped-models` 限定的子集）之间向前或向后轮换。 |
+| `Shift+Tab` | 循环切换当前 Session 的思考等级（`low`、`medium`、`high`、`xhigh`、`max`）。 |
 | `Ctrl+O` | 在默认精简工具摘要与展开工具输出之间切换。 |
 | `Ctrl+T` | 显示或隐藏思考过程（默认折叠）。 |
+| `Ctrl+X` | 草稿为空且无弹层、输入框、审批或补全菜单时，将最新一条可见助手回复复制到本地剪贴板。 |
 | `F1` | 打开或关闭快捷键帮助浮层。 |
 | `/` / `@` | 补全斜杠命令，或插入本地 Workspace 路径（远程 `--server` 下关闭）。 |
 
-除 [REPL 内命令](#repl-内命令)（及已安装的插件输入模式）外，TUI 另提供交互式选择器命令。
+除 [REPL 内命令](#repl-内命令)（及已安装的插件输入模式）外，TUI 另提供配置、会话管理与交互式选择器命令。
 
 | 命令 | 行为 |
 | --- | --- |
-| `/model [provider model_id]` | 打开 Project 已配置模型的可搜索选择器（同 `Ctrl+L`），或直接切换。Task 运行期间不可用。 |
+| `/login [provider]`、`/login <provider>/<model_id>` | 打开模型与凭证配置（选择**账号登录**，或选择 **API Key 或本地端点**），按已知 `<provider>` 进入对应流程，或配置单个 `<provider>/<model_id>`。不要将 API Key 作为参数传入，仅在掩码输入框中填写。Task 运行期间不可用。 |
+| `/logout` | 选择并清除 Project 配置中保存的单项 API Key（确认默认选中取消），不改动服务端环境变量。Task 运行期间不可用。 |
+| `/default [provider/model_id]` | 选择或指定可用对话模型为 Project 默认模型（支持 `<provider>/<model_id>` 或 `<provider> <model_id>`，需确认）并在当前 Session 中启用。Task 运行期间不可用。 |
+| `/model [provider/model_id]` | 打开当前 Session 的可用对话模型选择器（同 `Ctrl+L`，支持按 `Ctrl+S` 保存为 Project 默认模型而不切换当前会话，以及进入 `/login`），或直接切换（`<provider>/<model_id>` 或 `<provider> <model_id>`，目标未配置时转入 `/login`）。Task 运行期间不可用。 |
+| `/scoped-models [reset]` | 勾选本次 TUI 进程中参与 `Ctrl+P` 与 `Shift+Ctrl+P` 轮换的可用对话模型（仅按 Project 存在内存中，不写入磁盘）。传入 `reset`（或 `clear`、`all`）恢复全部可用模型。 |
+| `/settings` | 打开快捷设置菜单，集中调整模型、配置状态、Project 默认模型、移除 API Key、思考等级、工具输出展开、思考过程显示与切换 Session。 |
+| `/session` | 显示当前 Session 详情（Session id、标题、状态、Project、Agent、模型、思考等级、审批模式、Workspace、服务连接、已启用的输入模式、Token 与上下文用量以及恢复命令）。 |
 | `/thinking [level]` | 不带参数时打开思考等级选择器，带参数时直接固定该等级。 |
 | `/agent [agent_id]` | 打开 Project 的 Agent 选择器（或按 id 切换），并在所选 Agent 下开启新对话。 |
-| `/resume [session_id]` | 打开当前 Agent 的近期 Session 选择器（或按完整 id、唯一片段切换）。 |
-| `/help` | 打开快捷键帮助浮层（同 `F1`）。 |
+| `/resume [session_id]` | 打开当前 Agent 的近期 Session 选择器，或按完整 id、唯一片段切换。 |
+| `/new` | 原地开启全新空白对话（`/clear` 别名）。Task 运行期间不可用。 |
+| `/fork [turn]` | 从当前 Session 已完成的助手回复中选择节点，在服务器上分叉出截至该轮的新 Session 并切换过去。Task 运行期间不可用。 |
+| `/clone` | 立即从最近一次已完成的助手回复分叉出新 Session 并切换过去。Task 运行期间不可用。 |
+| `/tree [query]` | 打开当前 Agent 的会话切换器（按 Workspace 优先，同 Workspace 会话排前并按活跃时间排序）并切换。分叉作为独立 Session 保存且无父子关联，不展示精确谱系。 |
+| `/name [title]` | 为当前 Session 设置手动标题（1–120 个字符，不能含控制字符或双向覆盖字符）。省略参数时打开内联输入框。 |
+| `/copy` | 将最新一条可见主会话助手回复复制到本地剪贴板（支持 `pbcopy`、`wl-copy`、`xclip`、`xsel`、`clip.exe` 或 PowerShell）。 |
+| `/export [path]` | 将可见对话记录（思考过程仅在当前可见时包含）导出为当前本地目录内的新 `.md` 或 `.html` 文件，不覆盖已有文件。导出时会尽力清理常见凭证格式，分享前请自行检查文件内容。 |
+| `/reload` | 从运行中的服务器重新加载 Project 模型列表与当前 Agent 已安装的插件命令，无需重启即可刷新补全和界面状态。 |
+| `/help`、`/hotkeys` | 打开快捷键帮助浮层（同 `F1`）。 |
 
-`/compact`、`/clear`、`/goal` 与切换模型需等当前运行结束或中断后再执行。`Ctrl+G` 需要先设置 `$VISUAL` 或 `$EDITOR`，编辑器正常退出后将保存的内容写回草稿。
+`/compact`、`/clear`、`/new`、`/goal`、模型配置与切换模型需等当前运行结束或中断后再执行。`Ctrl+G` 需要先设置 `$VISUAL` 或 `$EDITOR`，编辑器正常退出后将保存的内容写回草稿。
 
 ### 排队撤回与纯文本限制
 

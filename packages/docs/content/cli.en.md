@@ -153,7 +153,19 @@ penguin chat --tui [options]
 
 `penguin tui` accepts every option listed under [`penguin chat`](#penguin-chat) (including `--verbose`), with the same defaults and `--resume` rules.
 
-By default, tool calls show compact summaries and reasoning stays collapsed. Use `Ctrl+O` (or `--verbose`) for expanded tool outputs, `Ctrl+T` for reasoning, and `F1` for keyboard shortcuts.
+By default, tool calls show compact summaries and reasoning stays collapsed. Use `Ctrl+O` (or `--verbose`) for expanded tool outputs, `Ctrl+T` for reasoning, and `F1` (or `/hotkeys`) for keyboard shortcuts.
+
+### First launch and model setup
+
+On a blank conversation, the welcome header shows the CLI version, active model (plus a remote tag under `--server`), and starting commands, then collapses to a one-line banner after your first message. The footer below the input shows the active Workspace along with the model, thinking level, approval mode, and context usage. When no ready model is set, the header points to `/login`, `/model`, or `/default` without opening a blocking dialog or writing to the server.
+
+1. Run `/login` (or `/login <provider>` for a known provider, or `/login <provider>/<model_id>` for one model). Choose **Sign in with account** for browser sign-in on supported providers, with a URL and manual-code fallback over SSH or headless hosts. Or choose **API key or local endpoint** to enter an API key, **Local Ollama (keyless)**, or **Custom OpenAI-compatible endpoint**.
+2. Check the target server (local or remote), endpoint URL, and scope (the Project's provider group or that single model) shown before entering a secret or saving changes.
+3. Enter API keys and authorization codes only at the masked prompt (`•`). Never pass an API key as a `/login` argument; the CLI stores no provider secrets locally.
+4. Pick a model for this Session with `/model` (`Ctrl+L`). To set the Project default for new Sessions, accept the default option after `/login` or press `Ctrl+S` on a ready model in `/model` without switching this Session. You can also run `/default [provider/model_id]` to confirm, update the Project default, and activate it in this Session.
+5. Remove a saved Project API key with `/logout` by selecting the entry and confirming (defaulting to cancel). Server environment variables are not changed.
+
+Only the Project owner can save or clear Project credentials or change the Project default model.
 
 ### Session lifecycle
 
@@ -163,9 +175,9 @@ The TUI connects as a thin client using [Server connection](#server-connection).
 
 To leave while a Task keeps running on the server, run `/exit` (or `/quit`), or press `Ctrl+D` with an empty draft. When idle with an empty draft, pressing `Ctrl+C` twice also leaves. Leaving detaches without aborting the Task, so you can reattach with `penguin tui --resume` or follow progress with [`penguin session log`](#penguin-session-log).
 
-`Escape` never exits the TUI; it interrupts an active run, cancels completion, closes an open overlay, or, during approval, denies just that tool call. When a tool call asks for approval, the inline approval prompt temporarily replaces the composer and busy hints while preserving your draft.
+`Escape` never exits the TUI. It interrupts an active run, cancels completion, closes an open overlay, or denies just that tool call during approval. When a tool call asks for approval, the inline approval prompt temporarily replaces the composer and busy hints while preserving your draft.
 
-For long approval payloads, press `PgUp` or `PgDn` to page through the prompt and review the last arguments before deciding. Choose with arrow keys (`j`, `k`, or `Tab`) and confirm with `Enter` or `Space`, or press `y` to allow and `n`, `Escape`, or `Ctrl+C` to deny. `Ctrl+O` and `Ctrl+T` keep working during approval so you can inspect outputs first; `Ctrl+D`, pickers, `/help`, and `Ctrl+G` stay blocked until you answer.
+For long approval payloads, press `PgUp` or `PgDn` to page through the prompt and review the last arguments before deciding. Choose with arrow keys (`j`, `k`, or `Tab`) and confirm with `Enter` or `Space`, or press `y` to allow and `n`, `Escape`, or `Ctrl+C` to deny. `Ctrl+O` and `Ctrl+T` keep working during approval so you can inspect outputs first, while `Ctrl+D`, pickers, `/help`, and `Ctrl+G` stay blocked until you answer.
 
 ### Keys and commands
 
@@ -180,29 +192,46 @@ For long approval payloads, press `PgUp` or `PgDn` to page through the prompt an
 | `Ctrl+C` | Clear a non-empty draft, interrupt an active run, deny approval, close an overlay, or press twice while idle to leave. |
 | `Ctrl+D` | Exit and detach when the draft is empty (ignored during approval). |
 | `Ctrl+G` | Edit the current draft in `$VISUAL` or `$EDITOR` while the TUI suspends. |
-| `Ctrl+L` | Open the model picker. |
+| `Ctrl+L` | Open the model picker (ready chat models plus setup entry). Press `Ctrl+S` on a ready model to save it as the Project default without switching this Session. |
+| `Ctrl+P` / `Shift+Ctrl+P` | Cycle forward or backward across ready chat models (or the current session's `/scoped-models` subset). |
+| `Shift+Tab` | Cycle the Session's thinking level (`low`, `medium`, `high`, `xhigh`, `max`). |
 | `Ctrl+O` | Toggle between compact tool summaries (default) and expanded tool outputs. |
 | `Ctrl+T` | Show or hide reasoning (collapsed by default). |
+| `Ctrl+X` | Copy the latest visible assistant reply to the local clipboard when the draft is empty and no overlay, prompt, approval, or completion menu is open. |
 | `F1` | Toggle the keyboard shortcuts overlay. |
 | `/` / `@` | Complete slash commands, or insert local Workspace file paths (disabled on a remote `--server`). |
 
-The TUI supports the shared commands under [In-REPL commands](#in-repl-commands) (plus installed plugin composer modes) and adds interactive pickers:
+The TUI supports the shared commands under [In-REPL commands](#in-repl-commands) (plus installed plugin composer modes) and adds interactive pickers and setup commands.
 
 | Command | Behavior |
 | --- | --- |
-| `/model [provider model_id]` | Opens a searchable model picker for the Project's configured models (same as `Ctrl+L`), or switches directly. Unavailable while a run is active. |
-| `/thinking [level]` | Opens the thinking-level picker when given no level, or pins `<level>` directly. |
-| `/agent [agent_id]` | Opens a searchable picker of the Project's agents (or switches by id) and starts a fresh conversation on that agent. |
-| `/resume [session_id]` | Opens a searchable picker of the current agent's recent Sessions (or switches by full id or unique fragment). |
-| `/help` | Opens the keyboard shortcuts overlay (same as `F1`). |
+| `/login [provider]`, `/login <provider>/<model_id>` | Open model and credential setup (**Sign in with account** or **API key or local endpoint**), route directly for a known `<provider>`, or configure `<provider>/<model_id>`. Never pass an API key as an argument; enter keys only at the masked prompt. Unavailable while a run is active. |
+| `/logout` | Pick and clear one API key saved in the Project config after confirmation (defaulting to cancel), leaving server environment variables untouched. Unavailable while a run is active. |
+| `/default [provider/model_id]` | Pick or set a ready chat model as the Project default (accepts `<provider>/<model_id>` or `<provider> <model_id>`, asks for confirmation) and activate it in this Session. Unavailable while a run is active. |
+| `/model [provider/model_id]` | Open the searchable picker of ready chat models for this Session (same as `Ctrl+L`, with `Ctrl+S` to save the Project default without switching and an entry to open `/login`), or switch directly (`<provider>/<model_id>` or `<provider> <model_id>`; opens `/login` if the target needs setup). Unavailable while a run is active. |
+| `/scoped-models [reset]` | Toggle which ready chat models `Ctrl+P` and `Shift+Ctrl+P` cycle through for this TUI process only (kept in memory per Project, never written to disk). Pass `reset` (`clear` or `all`) to restore all ready models. |
+| `/settings` | Open the quick settings menu for model, setup status, Project default, API key removal, thinking level, tool output display, reasoning visibility, and Session switching. |
+| `/session` | Show current Session details (Session id, title, status, Project, Agent, model, thinking level, approval mode, Workspace, server connection, active composer modes, token and context usage, and resume command). |
+| `/thinking [level]` | Open the thinking-level picker when given no level, or pin `<level>` directly. |
+| `/agent [agent_id]` | Open a searchable picker of the Project's Agents (or switch by id) and start a fresh conversation on that Agent. |
+| `/resume [session_id]` | Open a searchable picker of the current Agent's recent Sessions, or switch by full id or unique fragment. |
+| `/new` | Start a fresh blank conversation in place (alias for `/clear`). Unavailable while a run is active. |
+| `/fork [turn]` | Pick a completed assistant reply in the current Session, fork through that turn into a new Session on the server, and switch to it. Unavailable while a run is active. |
+| `/clone` | Fork immediately from the latest completed assistant reply into a new Session and switch to it. Unavailable while a run is active. |
+| `/tree [query]` | Open a workspace-first Session switcher for the current Agent (same-Workspace Sessions first, ordered by activity) and switch to one. Forks are separate Sessions without parent links, so this is not an exact genealogy tree. |
+| `/name [title]` | Set a manual title for the current Session (1–120 characters, no control or bidirectional-override characters). Opens an inline prompt when omitted. |
+| `/copy` | Copy the latest visible root assistant reply to the local clipboard (`pbcopy`, `wl-copy`, `xclip`, `xsel`, `clip.exe`, or PowerShell). |
+| `/export [path]` | Export visible transcript entries (including thinking only while shown) to a new `.md` or `.html` file inside the current local directory without overwriting existing files. Common credential patterns are scrubbed on a best-effort basis; review the file before sharing. |
+| `/reload` | Reload Project models and the current Agent's installed plugin commands from the live server, refreshing completions and UI state without restarting. |
+| `/help`, `/hotkeys` | Open the keyboard shortcuts overlay (same as `F1`). |
 
-`/compact`, `/clear`, `/goal`, and model switching wait until an active run finishes or is interrupted. `Ctrl+G` requires `$VISUAL` or `$EDITOR` to be set and loads the saved file back into the draft when the editor exits cleanly.
+`/compact`, `/clear`, `/new`, `/goal`, model setup, and model switching wait until an active run finishes or is interrupted. `Ctrl+G` requires `$VISUAL` or `$EDITOR` to be set and loads the saved file back into the draft when the editor exits cleanly.
 
 ### Queue recall and text-only limits
 
 When messages are queued on the server, `Alt+Up` withdraws the most recent one (latest follow-up first, else latest pending steering) and places it above any text already in your draft. If that item has already started running, the draft stays untouched. When nothing is queued on the server, `Alt+Up` recalls the previous submitted prompt from local history.
 
-The TUI sends and edits plain text only, without image or file attachments; `@` completion inserts path text into the prompt and stays off on a remote `--server`. If the latest queued message carries images, file attachments, or a pending interrupt from another client such as the Web App, `Alt+Up` refuses to withdraw it rather than drop that metadata. Recall or edit it in the Web App, or let it run.
+The TUI sends and edits plain text only, without image or file attachments. `@` completion inserts path text into the prompt and stays off on a remote `--server`. If the latest queued message carries images, file attachments, or a pending interrupt from another client such as the Web App, `Alt+Up` refuses to withdraw it rather than drop that metadata. Recall or edit it in the Web App, or let it run.
 
 ```bash
 penguin tui                                       # open the TUI in the current directory
