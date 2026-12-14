@@ -237,28 +237,38 @@ function ScheduleForm({ store, status }: { store: BackupPageStore; status: Backu
                 checked={draft.secrets}
                 onChange={(on) => patch({ secrets: on, passphrase: "", again: "" })}
               />
+              {/* The passphrase rows belong to the secrets switch: rows of the same group, so
+                  every theme draws them in the group's band, right under the switch. */}
               {asksPassphrase(draft) && (
-                <div className="grid gap-3 py-3 sm:grid-cols-2">
-                  <PasswordInput
-                    size="sm"
-                    label={t.passphrase}
-                    autoComplete="new-password"
-                    placeholder={
-                      needsPassphrase(draft, saved) ? t.passphraseNeeded : t.passphraseKeep
-                    }
-                    value={draft.passphrase}
-                    onChange={(e) => patch({ passphrase: e.target.value })}
-                  />
-                  <PasswordInput
-                    size="sm"
-                    label={t.passphraseAgain}
-                    autoComplete="new-password"
-                    value={draft.again}
-                    disabled={draft.passphrase === "" && draft.again === ""}
-                    error={mismatch ? S.backup.dialog.passphraseMismatch : undefined}
-                    onChange={(e) => patch({ again: e.target.value })}
-                  />
-                </div>
+                <>
+                  <PrefRow label={t.passphrase}>
+                    <div className="w-80 min-w-0">
+                      <PasswordInput
+                        size="sm"
+                        aria-label={t.passphrase}
+                        autoComplete="new-password"
+                        placeholder={
+                          needsPassphrase(draft, saved) ? t.passphraseNeeded : t.passphraseKeep
+                        }
+                        value={draft.passphrase}
+                        onChange={(e) => patch({ passphrase: e.target.value })}
+                      />
+                    </div>
+                  </PrefRow>
+                  <PrefRow label={t.passphraseAgain}>
+                    <div className="w-80 min-w-0">
+                      <PasswordInput
+                        size="sm"
+                        aria-label={t.passphraseAgain}
+                        autoComplete="new-password"
+                        value={draft.again}
+                        disabled={draft.passphrase === "" && draft.again === ""}
+                        error={mismatch ? S.backup.dialog.passphraseMismatch : undefined}
+                        onChange={(e) => patch({ again: e.target.value })}
+                      />
+                    </div>
+                  </PrefRow>
+                </>
               )}
             </>
           )}
@@ -289,10 +299,8 @@ function ScheduleRuns({ status }: { status: BackupScheduleStatus }) {
         : t.next(formatDateTime(status.nextRun));
   return (
     <div className="space-y-1.5">
-      <p className="text-xs text-fg-muted">
-        {when}
-        {next !== null && ` · ${next}`}
-      </p>
+      <p className="text-xs text-fg-muted">{when}</p>
+      {next !== null && <p className="text-xs text-fg-muted">{next}</p>}
       {last?.outcome === "failed" && (
         <p role="status" className={`flex items-start text-xs ${ICON_GAP.row}`}>
           <GlyphIcon

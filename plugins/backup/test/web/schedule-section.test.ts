@@ -143,6 +143,7 @@ describe("automatic backups on the Backup & move page", () => {
     const text = document.body.textContent ?? "";
     expect(text).toContain(t.failedInRow(3, t.reasons.folder_missing!));
     expect(text).toContain(t.lastSuccess("").trim());
+    expect(text).toContain(t.next("").trim());
   });
 
   it("suggests them after the first backup, and forgets the suggestion when dismissed", async () => {
