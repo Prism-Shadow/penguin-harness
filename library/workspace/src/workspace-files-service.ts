@@ -516,11 +516,12 @@ export class WorkspaceFilesService implements WorkspaceFiles {
   }
 
   /**
-   * Open a file for a streamed answer (a download, or inline media): resolved and confined exactly as a read is, then opened
-   * once, and its size and version read off that handle (`fstat`), so neither can describe a
-   * different file than the bytes `stream` sends — an Agent rewriting the path in between swaps
-   * the directory entry, not the open file. Nothing is read until `stream` is called; a caller
-   * that does not stream (a refused range) closes the handle with `close`.
+   * Open a file for a streamed answer (a download, or inline media): resolved and confined
+   * exactly as a read is, then opened once, and its size and version read off that handle
+   * (`fstat`), so neither can describe a different file than the bytes `stream` sends — an Agent
+   * rewriting the path in between swaps the directory entry, not the open file. Nothing is read
+   * until `stream` is called; a caller that does not stream (a refused range) closes the handle
+   * with `close`.
    */
   async openRead(workspace: string, rel: string): Promise<WorkspaceFileStream> {
     const file = await this.resolveRead(workspace, rel);
