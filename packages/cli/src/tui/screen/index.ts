@@ -1,6 +1,7 @@
 import {
   ProcessTerminal,
   isKeyRelease,
+  matchesKey,
   type OverlayHandle,
   type OverlayOptions,
   type Terminal,
@@ -16,15 +17,19 @@ import {
   isCtrlG,
   isCtrlL,
   isCtrlO,
+  isCtrlP,
   isCtrlT,
   isEscape,
   isHelpKey,
+  isShiftCtrlP,
+  isShiftTab,
 } from "./keys.js";
+import { BottomDockedTuiMainScreen } from "./layout.js";
 import { createTerminalLifecycleGuard, type LifecycleRestoreReason } from "./lifecycle.js";
 import { HelpOverlay, PickerOverlay } from "./overlays.js";
+import { PromptInputPanel } from "./prompt-input.js";
 import { createScreenTheme, detectColorSupport, type ScreenTheme } from "./theme.js";
 import { TranscriptView } from "./transcript.js";
-import { BottomDockedTuiMainScreen } from "./layout.js";
 import type {
   ApprovalRequest,
   ApprovalResult,
@@ -35,6 +40,7 @@ import type {
   PenguinTuiScreen,
   PickerItem,
   PickerOptions,
+  PromptInputOptions,
   QueuedMessage,
   ScreenActivity,
   ScreenIntent,
@@ -58,9 +64,11 @@ interface ActiveOverlay {
   readonly cancel: () => void;
 }
 
+type InlineLayoutMode = "normal" | "approval" | "prompt";
+
 const MODAL_OVERLAY_OPTIONS: OverlayOptions = {
   anchor: "center",
-  width: "82%",
+  width: "88%",
   minWidth: 44,
   maxHeight: "80%",
   margin: 1,
@@ -106,7 +114,8 @@ export function createTuiScreen(options: TuiScreenOptions = {}): PenguinTuiScree
   let exitConfirmTimer: ReturnType<typeof setTimeout> | null = null;
   let activeOverlay: ActiveOverlay | null = null;
   let pendingApprovalResolver: ((result: ApprovalResult) => void) | null = null;
-  let showingApprovalLayout = false;
+  let pendingPromptResolver: ((value: string | null) => void) | null = null;
+  let layoutMode: InlineLayoutMode | null = null;
 
   const intentListeners = new Set<(intent: ScreenIntent) => void>();
   if (options.onIntent) intentListeners.add(options.onIntent);
@@ -170,6 +179,42 @@ export function createTuiScreen(options: TuiScreenOptions = {}): PenguinTuiScree
     () => ({ columns: terminal.columns, rows: terminal.rows }),
   );
 
+  const clearPendingPrompt = (): void => {
+    const resolver = pendingPromptResolver;
+    pendingPromptResolver = null;
+    promptPanel.clear();
+    resolver?.(null);
+  };
+
+  const resolveActivePrompt = (value: string | null, shouldRender = true): void => {
+    const resolver = pendingPromptResolver;
+    pendingPromptResolver = null;
+    const wasActive = promptPanel.isActive();
+    promptPanel.clear();
+    if (wasActive || resolver !== null) {
+      syncLayout();
+      syncFooter();
+      syncFocus();
+      if (shouldRender) {
+        requestRender();
+      }
+    }
+    resolver?.(value);
+  };
+
+  const promptPanel = new PromptInputPanel(theme, locale, {
+    onSubmit: (value) => {
+      if (!running || suspended || disposed) {
+        resolveActivePrompt(null, false);
+        return;
+      }
+      resolveActivePrompt(value);
+    },
+    onCancel: () => {
+      resolveActivePrompt(null, running && !suspended && !disposed);
+    },
+  });
+
   const autocomplete = new PenguinAutocompleteProvider({
     commands: options.initialState?.commands ?? [],
     workspacePath,
@@ -204,7 +249,7 @@ export function createTuiScreen(options: TuiScreenOptions = {}): PenguinTuiScree
         emitIntent({ type: "leave", reason: "ctrl-d" });
       },
     },
-    { paddingX: 1, autocompleteMaxVisible: 8 },
+    { paddingX: 1, autocompleteMaxVisible: 5 },
   );
   editor.setAutocompleteProvider(autocomplete);
   if (options.initialState?.editorPlaceholder) {
@@ -225,14 +270,22 @@ export function createTuiScreen(options: TuiScreenOptions = {}): PenguinTuiScree
   // - Normal mode: scrollback transcript -> activity -> queued messages -> editor -> footer
   // - Approval mode: scrollback transcript -> focused inline approval (replaces bottom chrome
   //   while preserving editor draft/cursor state in memory for restoration on close)
+  // - Prompt mode: scrollback transcript -> focused inline single-line prompt (replaces bottom
+  //   chrome while preserving editor draft/cursor state in memory and isolating all input)
   function syncLayout(): void {
-    const nextApproval = approvalPanel.isActive();
-    if (nextApproval !== showingApprovalLayout || tui.children.length === 0) {
-      showingApprovalLayout = nextApproval;
+    const nextMode: InlineLayoutMode = approvalPanel.isActive()
+      ? "approval"
+      : promptPanel.isActive()
+        ? "prompt"
+        : "normal";
+    if (nextMode !== layoutMode || tui.children.length === 0) {
+      layoutMode = nextMode;
       tui.clear();
       tui.addChild(transcript);
-      if (nextApproval) {
+      if (nextMode === "approval") {
         tui.addChild(approvalPanel);
+      } else if (nextMode === "prompt") {
+        tui.addChild(promptPanel);
       } else {
         tui.addChild(activityBar);
         tui.addChild(queueBar);
@@ -240,7 +293,7 @@ export function createTuiScreen(options: TuiScreenOptions = {}): PenguinTuiScree
         tui.addChild(footerBar);
       }
     }
-    activityBar.setScreenRunning(running && !suspended && !disposed && !nextApproval);
+    activityBar.setScreenRunning(running && !suspended && !disposed && nextMode === "normal");
   }
 
   function computeHintMode(): FooterHintMode {
@@ -261,6 +314,10 @@ export function createTuiScreen(options: TuiScreenOptions = {}): PenguinTuiScree
     }
     if (approvalPanel.isActive()) {
       tui.setFocus(approvalPanel);
+      return;
+    }
+    if (promptPanel.isActive()) {
+      tui.setFocus(promptPanel);
       return;
     }
     tui.setFocus(editor);
@@ -317,10 +374,32 @@ export function createTuiScreen(options: TuiScreenOptions = {}): PenguinTuiScree
     requestRender();
   }
 
+  function promptInputInternal(promptOpts: PromptInputOptions): Promise<string | null> {
+    if (disposed || suspended || approvalPanel.isActive()) {
+      return Promise.resolve(null);
+    }
+    closeOverlayInternal();
+    clearPendingPrompt();
+    disarmExitConfirm();
+    editor.dismissAutocomplete();
+    promptPanel.open(promptOpts);
+    syncLayout();
+    syncFooter();
+    syncFocus();
+    requestRender();
+
+    return new Promise<string | null>((resolve) => {
+      pendingPromptResolver = resolve;
+    });
+  }
+
   function openPickerInternal<T = string>(
     pickerOptions: PickerOptions<T>,
   ): Promise<PickerItem<T> | null> {
     if (disposed || suspended) return Promise.resolve(null);
+    if (promptPanel.isActive() || pendingPromptResolver !== null) {
+      resolveActivePrompt(null, false);
+    }
     closeOverlayInternal();
     disarmExitConfirm();
 
@@ -400,8 +479,12 @@ export function createTuiScreen(options: TuiScreenOptions = {}): PenguinTuiScree
       emptyMessage: copy.modelPickerEmpty,
       items: pickerItems,
       ...(initial !== undefined ? { initialSelectedId: initial } : {}),
+      ...(pickerOpts.saveHint !== undefined ? { saveHint: pickerOpts.saveHint } : {}),
       searchable: true,
-    }).then((picked) => picked?.value ?? null);
+    }).then((picked) => {
+      if (!picked) return null;
+      return picked.saveDefault ? { ...picked.value, saveDefault: true } : picked.value;
+    });
   }
 
   function openHelpInternal(): void {
@@ -409,6 +492,9 @@ export function createTuiScreen(options: TuiScreenOptions = {}): PenguinTuiScree
     if (activeOverlay?.kind === "help") {
       closeOverlayInternal();
       return;
+    }
+    if (promptPanel.isActive() || pendingPromptResolver !== null) {
+      resolveActivePrompt(null, false);
     }
     closeOverlayInternal();
     disarmExitConfirm();
@@ -435,10 +521,9 @@ export function createTuiScreen(options: TuiScreenOptions = {}): PenguinTuiScree
     requestRender();
   }
 
-  // Global key routing with clear precedence: Overlay > Approval > Editor.
+  // Global key routing with clear precedence: Overlay > Approval > Prompt > Editor.
   tui.addInputListener((data) => {
     if (!running || suspended || disposed) return { consume: true };
-    if (isKeyRelease(data)) return undefined;
 
     // 1. Overlays own all input while open.
     if (activeOverlay !== null) {
@@ -447,6 +532,7 @@ export function createTuiScreen(options: TuiScreenOptions = {}): PenguinTuiScree
 
     // 2. Approval mode: allow Ctrl+O / Ctrl+T inspection, suppress Ctrl+D leave, route rest to ApprovalPanel.
     if (approvalPanel.isActive()) {
+      if (isKeyRelease(data)) return undefined;
       if (isCtrlO(data)) {
         toggleTools();
         return { consume: true };
@@ -461,7 +547,18 @@ export function createTuiScreen(options: TuiScreenOptions = {}): PenguinTuiScree
       return undefined;
     }
 
-    // 3. Normal editor mode global shortcuts.
+    // 3. Inline prompt mode: consume ALL input directly so secrets never reach global shortcuts,
+    //    editor, history, transcript, or TUI debug handlers (Shift+Ctrl+D).
+    if (promptPanel.isActive()) {
+      if (isKeyRelease(data)) return { consume: true };
+      promptPanel.handleInput(data);
+      requestRender();
+      return { consume: true };
+    }
+
+    if (isKeyRelease(data)) return undefined;
+
+    // 4. Normal editor mode global shortcuts.
     if (isCtrlO(data)) {
       disarmExitConfirm();
       toggleTools();
@@ -492,10 +589,41 @@ export function createTuiScreen(options: TuiScreenOptions = {}): PenguinTuiScree
       return { consume: true };
     }
 
+    if (isShiftCtrlP(data)) {
+      if (editor.isShowingAutocomplete()) return undefined;
+      disarmExitConfirm();
+      emitIntent({ type: "cycle-model", direction: -1 });
+      return { consume: true };
+    }
+
+    if (isCtrlP(data)) {
+      if (editor.isShowingAutocomplete()) return undefined;
+      disarmExitConfirm();
+      emitIntent({ type: "cycle-model", direction: 1 });
+      return { consume: true };
+    }
+
+    if (isShiftTab(data)) {
+      if (editor.isShowingAutocomplete()) return undefined;
+      disarmExitConfirm();
+      emitIntent({ type: "cycle-thinking" });
+      return { consume: true };
+    }
+
     if (isCtrlG(data)) {
       disarmExitConfirm();
       editor.dismissAutocomplete();
       emitIntent({ type: "open-external-editor", draft: editor.getExpandedText() });
+      return { consume: true };
+    }
+
+    if (
+      matchesKey(data, "ctrl+x") &&
+      editor.getText().length === 0 &&
+      !editor.isShowingAutocomplete()
+    ) {
+      disarmExitConfirm();
+      emitIntent({ type: "copy-last" });
       return { consume: true };
     }
 
@@ -592,6 +720,7 @@ export function createTuiScreen(options: TuiScreenOptions = {}): PenguinTuiScree
   ): boolean => {
     if (!running || suspended || disposed) return false;
     running = false;
+    clearPendingPrompt();
     disarmExitConfirm();
     activityBar.setScreenRunning(false);
     activityBar.stopTimer();
@@ -655,6 +784,7 @@ export function createTuiScreen(options: TuiScreenOptions = {}): PenguinTuiScree
   function start(): void {
     if (disposed || running) return;
     suspended = false;
+    syncLayout();
     syncFocus();
     try {
       tui.start();
@@ -667,13 +797,14 @@ export function createTuiScreen(options: TuiScreenOptions = {}): PenguinTuiScree
       throw err;
     }
     running = true;
-    activityBar.setScreenRunning(!approvalPanel.isActive());
+    activityBar.setScreenRunning(!approvalPanel.isActive() && !promptPanel.isActive());
     // Install after tui.start() so TuiBase's own exit restore runs first on process.exit().
     lifecycleGuard.install();
   }
 
   function stopInternal(stopOptions?: { readonly preserveScreen?: boolean }): void {
     lifecycleGuard.uninstall();
+    resolveActivePrompt(null, false);
     disarmExitConfirm();
     activityBar.setScreenRunning(false);
     activityBar.stopTimer();
@@ -714,6 +845,8 @@ export function createTuiScreen(options: TuiScreenOptions = {}): PenguinTuiScree
       const active = approvalPanel.getActiveRequest()!;
       resolveActiveApproval({ id: active.id, decision: "deny", optionId: "deny" }, false);
     }
+
+    clearPendingPrompt();
 
     if (running) {
       try {
@@ -768,6 +901,7 @@ export function createTuiScreen(options: TuiScreenOptions = {}): PenguinTuiScree
     activityBar.update(activity, copy);
     queueBar.update(queued, copy);
     approvalPanel.setCopy(copy);
+    promptPanel.setLocale(locale);
     syncFooter();
     requestRender();
   }
@@ -805,6 +939,7 @@ export function createTuiScreen(options: TuiScreenOptions = {}): PenguinTuiScree
       pendingApprovalResolver = null;
       prevResolver({ id: prev.id, decision: "deny", optionId: "deny" });
     }
+    clearPendingPrompt();
     disarmExitConfirm();
     editor.dismissAutocomplete();
     approvalPanel.setRequest(request);
@@ -957,6 +1092,8 @@ export function createTuiScreen(options: TuiScreenOptions = {}): PenguinTuiScree
     clearApproval: () => setApproval(null),
     hasActiveApproval: () => approvalPanel.isActive(),
 
+    promptInput: promptInputInternal,
+
     openPicker: openPickerInternal,
     openModelPicker: openModelPickerInternal,
     openHelp: openHelpInternal,
@@ -1002,6 +1139,7 @@ export type {
   PenguinTuiScreen,
   PickerItem,
   PickerOptions,
+  PromptInputOptions,
   QueuedMessage,
   ScreenActivity,
   ScreenIntent,

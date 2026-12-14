@@ -36,6 +36,18 @@ export function isCtrlL(data: string): boolean {
   return matchesKey(data, "ctrl+l");
 }
 
+export function isCtrlP(data: string): boolean {
+  return matchesKey(data, "ctrl+p");
+}
+
+export function isShiftCtrlP(data: string): boolean {
+  return matchesKey(data, "shift+ctrl+p");
+}
+
+export function isShiftTab(data: string): boolean {
+  return matchesKey(data, "shift+tab");
+}
+
 export function isCtrlG(data: string): boolean {
   return matchesKey(data, "ctrl+g");
 }

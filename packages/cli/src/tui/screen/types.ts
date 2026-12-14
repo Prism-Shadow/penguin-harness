@@ -19,6 +19,7 @@ export interface SessionBanner {
   readonly remote?: boolean;
   readonly connection?: string;
   readonly sessionId?: string;
+  readonly setup?: "missing" | "unavailable" | "ready";
   readonly notices?: readonly {
     readonly text: string;
     readonly tone?: NoticeTone;
@@ -185,6 +186,17 @@ export interface PickerItem<T = string> {
   readonly current?: boolean;
   readonly disabled?: boolean;
   readonly keywords?: readonly string[];
+  readonly saveDefault?: boolean;
+}
+
+/** Configuration for opening the focused inline single-line prompt input. */
+export interface PromptInputOptions {
+  readonly title: string;
+  readonly subtitle?: string;
+  readonly placeholder?: string;
+  readonly initialValue?: string;
+  readonly secret?: boolean;
+  readonly allowEmpty?: boolean;
 }
 
 /** Configuration for opening a generic picker overlay. */
@@ -197,6 +209,7 @@ export interface PickerOptions<T = string> {
   readonly initialSelectedId?: string;
   readonly maxVisible?: number;
   readonly searchable?: boolean;
+  readonly saveHint?: string;
 }
 
 /** Model option shown in the Ctrl+L model selector. */
@@ -208,6 +221,7 @@ export interface ModelChoice {
   readonly current?: boolean;
   readonly available?: boolean;
   readonly reason?: string;
+  readonly saveDefault?: boolean;
 }
 
 /** Shortcut row displayed in the Help overlay. */
@@ -248,7 +262,10 @@ export type ScreenIntent =
   | { readonly type: "toggle-thinking"; readonly visible: boolean }
   | { readonly type: "open-model-picker" }
   | { readonly type: "select-model"; readonly provider: string; readonly modelId: string }
+  | { readonly type: "cycle-model"; readonly direction: 1 | -1 }
+  | { readonly type: "cycle-thinking" }
   | { readonly type: "open-external-editor"; readonly draft: string }
+  | { readonly type: "copy-last" }
   | { readonly type: "open-help" };
 
 /** Construction options for `createTuiScreen`. */
@@ -299,6 +316,7 @@ export interface OpenModelPickerOptions {
   readonly title?: string;
   readonly currentProvider?: string;
   readonly currentModelId?: string;
+  readonly saveHint?: string;
 }
 
 /** Public screen controller returned by `createTuiScreen`. */
@@ -339,6 +357,8 @@ export interface PenguinTuiScreen {
   setApproval(request: ApprovalRequest | null): void;
   clearApproval(): void;
   hasActiveApproval(): boolean;
+
+  promptInput(options: PromptInputOptions): Promise<string | null>;
 
   openPicker<T = string>(options: PickerOptions<T>): Promise<PickerItem<T> | null>;
   openModelPicker(options?: OpenModelPickerOptions): Promise<ModelChoice | null>;
