@@ -140,14 +140,17 @@ export function createTuiScreen(options: TuiScreenOptions = {}): PenguinTuiScree
   let copy: ScreenCopy = getScreenCopy(locale);
 
   let tuiOnInput: ((data: string) => void) | null = null;
-  let preViewportInputHandler: ((data: string) => boolean) | null = null;
+  let handleGuardedInput: ((data: string, forward: (data: string) => void) => void) | null = null;
   const guardedTerminal: Terminal = new Proxy(terminal, {
     get(target, prop) {
       if (prop === "start") {
         return (onInput: (data: string) => void, onResize: () => void): void => {
           tuiOnInput = onInput;
           target.start((data) => {
-            if (preViewportInputHandler?.(data)) return;
+            if (handleGuardedInput) {
+              handleGuardedInput(data, onInput);
+              return;
+            }
             onInput(data);
           }, onResize);
         };
@@ -252,11 +255,21 @@ export function createTuiScreen(options: TuiScreenOptions = {}): PenguinTuiScree
     resolver?.(result);
   };
 
+  const isApprovalInteractive = (): boolean =>
+    running &&
+    !suspended &&
+    !disposed &&
+    activeOverlay === null &&
+    !tui.hasOverlay() &&
+    !promptPanel.isActive() &&
+    layoutMode === "approval" &&
+    tui.getFocusedComponent() === approvalPanel;
+
   const approvalPanel = new ApprovalPanel(
     theme,
     copy,
     (result) => {
-      if (!running || suspended || disposed) return;
+      if (!isApprovalInteractive()) return;
       resolveActiveApproval(result, true);
     },
     () => ({ columns: terminal.columns, rows: terminal.rows }),
@@ -350,6 +363,7 @@ export function createTuiScreen(options: TuiScreenOptions = {}): PenguinTuiScree
       suspended ||
       disposed ||
       activeOverlay !== null ||
+      tui.hasOverlay() ||
       approvalPanel.isActive() ||
       promptPanel.isActive()
     ) {
@@ -370,6 +384,10 @@ export function createTuiScreen(options: TuiScreenOptions = {}): PenguinTuiScree
     },
   };
 
+  function hasAltScreenSearch(): boolean {
+    return activeOverlay === null && tui.hasOverlay();
+  }
+
   // Fullscreen layout order (top to bottom):
   // - Normal mode: transcript scroll view -> activity -> queued messages -> running agents -> editor -> footer
   // - Approval mode: transcript scroll view -> focused inline approval (replaces bottom chrome
@@ -377,10 +395,10 @@ export function createTuiScreen(options: TuiScreenOptions = {}): PenguinTuiScree
   // - Prompt mode: transcript scroll view -> focused inline single-line prompt (replaces bottom
   //   chrome while preserving editor draft/cursor state in memory and isolating all input)
   function syncLayout(): void {
-    const nextMode: InlineLayoutMode = approvalPanel.isActive()
-      ? "approval"
-      : promptPanel.isActive()
-        ? "prompt"
+    const nextMode: InlineLayoutMode = promptPanel.isActive()
+      ? "prompt"
+      : approvalPanel.isActive() && !hasAltScreenSearch()
+        ? "approval"
         : "normal";
     if (nextMode !== layoutMode || tui.children.length === 0) {
       layoutMode = nextMode;
@@ -410,8 +428,8 @@ export function createTuiScreen(options: TuiScreenOptions = {}): PenguinTuiScree
 
   function computeHintMode(): FooterHintMode {
     if (exitConfirmArmed) return "exit-confirm";
+    if (activeOverlay !== null || tui.hasOverlay()) return "overlay";
     if (approvalPanel.isActive()) return "approval";
-    if (activeOverlay !== null) return "overlay";
     if (activity.status !== "idle") return "busy";
     return "idle";
   }
@@ -508,14 +526,18 @@ export function createTuiScreen(options: TuiScreenOptions = {}): PenguinTuiScree
       activeOverlay.handle.focus();
       return;
     }
-    if (approvalPanel.isActive()) {
+    if (tui.hasOverlay()) {
       cancelEditorPendingInput();
-      tui.setFocus(approvalPanel);
       return;
     }
     if (promptPanel.isActive()) {
       cancelEditorPendingInput();
       tui.setFocus(promptPanel);
+      return;
+    }
+    if (approvalPanel.isActive()) {
+      cancelEditorPendingInput();
+      tui.setFocus(approvalPanel);
       return;
     }
     tui.setFocus(editor);
@@ -569,8 +591,23 @@ export function createTuiScreen(options: TuiScreenOptions = {}): PenguinTuiScree
     if (kb.matches("\x1b[102;6u", "tui.altScreen.search")) {
       tuiOnInput("\x1b[102;6u");
     }
-    if (tui.hasOverlay() && kb.matches("\x1b", "tui.altScreen.searchClose")) {
+    const focused = tui.getFocusedComponent();
+    const isSearchOverlayFocused =
+      focused !== null &&
+      focused !== editor &&
+      focused !== approvalPanel &&
+      focused !== promptPanel;
+    if (
+      tui.hasOverlay() &&
+      isSearchOverlayFocused &&
+      kb.matches("\x1b", "tui.altScreen.searchClose")
+    ) {
       tuiOnInput("\x1b");
+    }
+    if (!tui.hasOverlay()) {
+      syncLayout();
+      syncFooter();
+      syncFocus();
     }
   }
 
@@ -603,6 +640,7 @@ export function createTuiScreen(options: TuiScreenOptions = {}): PenguinTuiScree
     activeOverlay = null;
     current.cancel();
     current.handle.hide();
+    syncLayout();
     syncFooter();
     syncFocus();
     requestRender();
@@ -659,6 +697,7 @@ export function createTuiScreen(options: TuiScreenOptions = {}): PenguinTuiScree
           onSelect: (item) => {
             if (activeOverlay?.handle === handle) activeOverlay = null;
             handle?.hide();
+            syncLayout();
             syncFooter();
             syncFocus();
             requestRender();
@@ -667,6 +706,7 @@ export function createTuiScreen(options: TuiScreenOptions = {}): PenguinTuiScree
           onCancel: () => {
             if (activeOverlay?.handle === handle) activeOverlay = null;
             handle?.hide();
+            syncLayout();
             syncFooter();
             syncFocus();
             requestRender();
@@ -752,6 +792,7 @@ export function createTuiScreen(options: TuiScreenOptions = {}): PenguinTuiScree
       () => {
         if (activeOverlay?.handle === handle) activeOverlay = null;
         handle?.hide();
+        syncLayout();
         syncFooter();
         syncFocus();
         requestRender();
@@ -768,35 +809,38 @@ export function createTuiScreen(options: TuiScreenOptions = {}): PenguinTuiScree
     requestRender();
   }
 
-  // Pre-viewport input guard running before pi-tui's first-registered TuiAltScreen listener:
+  // Pre/post-viewport input guard wrapping pi-tui's first-registered TuiAltScreen listener:
   // prevents wheel events, mouse noise, and Ctrl+Shift+F transcript search from stealing focus
-  // from sensitive prompts or overlays, or leaking escape bytes into prompt values.
-  preViewportInputHandler = (data) => {
-    if (!running || suspended || disposed) return true;
+  // from sensitive prompts or overlays, and restores layout/focus when transcript search closes.
+  handleGuardedInput = (data, forward) => {
+    if (!running || suspended || disposed) return;
 
     if (promptPanel.isActive()) {
       if (isMouseOrFocusSequence(data) || isKeyRelease(data)) {
-        return true;
+        return;
       }
       if (getKeybindings().matches(data, "tui.altScreen.search")) {
-        return true;
+        return;
       }
       promptPanel.handleInput(data);
       requestRender();
-      return true;
+      return;
     }
 
     if (activeOverlay !== null) {
       if (isWheelSequence(data)) {
-        return true;
+        return;
       }
       if (getKeybindings().matches(data, "tui.altScreen.search")) {
-        return true;
+        return;
       }
-      return false;
+      forward(data);
+      return;
     }
 
+    const hadAltScreenSearch = hasAltScreenSearch();
     if (
+      !hadAltScreenSearch &&
       (approvalPanel.isActive() ||
         editor.isHistorySearchActive() ||
         editor.isShowingAutocomplete() ||
@@ -804,13 +848,24 @@ export function createTuiScreen(options: TuiScreenOptions = {}): PenguinTuiScree
         editor.isPasteBurstActive()) &&
       getKeybindings().matches(data, "tui.altScreen.search")
     ) {
-      return true;
+      return;
     }
 
-    return false;
+    forward(data);
+
+    const hasSearchNow = hasAltScreenSearch();
+    if (hadAltScreenSearch && !hasSearchNow) {
+      syncLayout();
+      syncFooter();
+      syncFocus();
+      requestRender();
+    } else if (!hadAltScreenSearch && hasSearchNow) {
+      syncFooter();
+      requestRender();
+    }
   };
 
-  // Global key routing with clear precedence: Overlay > Approval > Prompt > Editor.
+  // Global key routing with clear precedence: Overlay > Prompt > Approval > Editor.
   tui.addInputListener((data) => {
     if (!running || suspended || disposed) return { consume: true };
 
@@ -829,7 +884,16 @@ export function createTuiScreen(options: TuiScreenOptions = {}): PenguinTuiScree
       return undefined;
     }
 
-    // 2. Approval mode: copy selection on Ctrl+C without denying, allow Ctrl+O / Ctrl+T
+    // 2. Inline prompt mode (defense-in-depth alongside handleGuardedInput): consume ALL
+    //    input directly so secrets never reach approvals, global shortcuts, editor, or onDebug.
+    if (promptPanel.isActive()) {
+      if (isMouseOrFocusSequence(data) || isKeyRelease(data)) return { consume: true };
+      promptPanel.handleInput(data);
+      requestRender();
+      return { consume: true };
+    }
+
+    // 3. Approval mode: copy selection on Ctrl+C without denying, allow Ctrl+O / Ctrl+T
     //    inspection, suppress Ctrl+D leave, route rest to ApprovalPanel.
     if (approvalPanel.isActive()) {
       if (isKeyRelease(data)) return undefined;
@@ -849,15 +913,6 @@ export function createTuiScreen(options: TuiScreenOptions = {}): PenguinTuiScree
         return { consume: true };
       }
       return undefined;
-    }
-
-    // 3. Inline prompt mode (defense-in-depth alongside preViewportInputHandler): consume ALL
-    //    input directly so secrets never reach global shortcuts, editor, history, or onDebug.
-    if (promptPanel.isActive()) {
-      if (isMouseOrFocusSequence(data) || isKeyRelease(data)) return { consume: true };
-      promptPanel.handleInput(data);
-      requestRender();
-      return { consume: true };
     }
 
     if (isKeyRelease(data)) return undefined;
@@ -1304,8 +1359,6 @@ export function createTuiScreen(options: TuiScreenOptions = {}): PenguinTuiScree
       pendingApprovalResolver = null;
       prevResolver({ id: prev.id, decision: "deny", optionId: "deny" });
     }
-    closeAltScreenSearch();
-    clearPendingPrompt();
     disarmExitConfirm();
     cancelEditorPendingInput();
     editor.dismissAutocomplete();

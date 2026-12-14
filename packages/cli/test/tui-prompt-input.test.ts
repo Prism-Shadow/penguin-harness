@@ -11,10 +11,15 @@
  *   `Alt+Up`, `Alt+Enter`, `Shift+Ctrl+D`) never trigger intents, toggles, overlays, or stray text,
  *   and after close the secret never appears in transcript, editor draft, or prompt history while
  *   the prior draft and cursor position survive intact.
- * - Given an active prompt, `Esc`/`Ctrl+C`, an arriving approval, a superseding prompt, an overlay,
- *   `stop()`, `suspend()`, and `dispose()` each clear the prompt and resolve `null` without
- *   emitting user intents; calling `promptInput()` while approval is active, suspended, or disposed
- *   resolves `null` immediately.
+ * - Given an active secret prompt, a background `requestApproval()` defers until the user
+ *   explicitly submits or cancels (typing `yFAKETAIL` never decides, displays the approval or
+ *   secret, or leaks into the draft, and the approval renders and resolves normally afterward);
+ *   `Esc`/`Ctrl+C`, a superseding prompt, an overlay, `stop()`, `suspend()`, and `dispose()` each
+ *   clear the prompt and resolve `null` without emitting user intents; calling `promptInput()`
+ *   while approval is active, suspended, or disposed resolves `null` immediately.
+ * - Given open native `TuiAltScreen` transcript search (`Ctrl+Shift+F`), when a background
+ *   `requestApproval()` arrives, `Enter` navigates search without allowing or closing it, and
+ *   escaping search reveals and focuses the approval for normal interaction.
  * - Given a non-secret prompt, `initialValue`, `allowEmpty`, grapheme-safe CJK/emoji editing
  *   (`Left`/`Right`/`Home`/`End`/`Backspace`/`Delete`/`Ctrl+U`/`Ctrl+K`/`Ctrl+W`/Kitty printable),
  *   narrow CJK horizontal scrolling, `setLocale("zh")`, and `NO_COLOR` behave cleanly within width.
@@ -303,7 +308,7 @@ describe("TUI secret-safe inline prompt input", () => {
     expect(screen.getDraft()).not.toContain("sk-top-secret");
   });
 
-  it("clears prompt buffers and resolves null on cancel, approval preemption, supersede, overlay, stop, suspend, and dispose", async () => {
+  it("defers background approval during secret input and clears prompt buffers on cancel, supersede, overlay, stop, suspend, and dispose", async () => {
     const term = new FakeTerminal(90, 26);
     const intents: ScreenIntent[] = [];
     const screen = trackScreen(
@@ -331,20 +336,57 @@ describe("TUI secret-safe inline prompt input", () => {
     expect(screen.getDraft()).toBe("keep draft");
     expect(intents).toEqual([]);
 
-    // 3. Arriving approval preempts and clears active prompt
-    const preempted = screen.promptInput({ title: "API key", secret: true });
-    term.type("sk-preempted");
+    // 3. Arriving background approval defers while entering a secret until user submits/cancels
+    term.clearWrites();
+    const deferredPrompt = screen.promptInput({ title: "API key", secret: true });
+    term.type("sk-deferred-");
+    let approvalSettled = false;
     const approvalPromise = screen.requestApproval({
       id: "ap-1",
       toolName: "exec_command",
       summary: "$ echo ok",
     });
-    expect(await preempted).toBeNull();
+    void approvalPromise.then(() => {
+      approvalSettled = true;
+    });
+    for (const ch of "yFAKETAIL") {
+      term.send(ch);
+    }
+    await flushMicrotasks();
+    expect(approvalSettled).toBe(false);
+    expect(intents).toEqual([]);
+    expect(screen.getDraft()).toBe("keep draft");
+    const writtenDuringPrompt = term.allWrittenPlain();
+    expect(writtenDuringPrompt).not.toContain("yFAKETAIL");
+    expect(writtenDuringPrompt).not.toContain("FAKETAIL");
+    expect(writtenDuringPrompt).not.toContain("sk-deferred-");
+    expect(writtenDuringPrompt).not.toContain("Run this command?");
+    expect(writtenDuringPrompt).not.toContain("$ echo ok");
+    const promptFrame = captureOverlayFrame(term, screen).join("\n");
+    expect(promptFrame).toContain("API key");
+    expect(promptFrame).not.toContain("Run this command?");
+    expect(promptFrame).not.toContain("$ echo ok");
+    expect(promptFrame).not.toContain("yFAKETAIL");
+    expect(promptFrame).not.toContain("FAKETAIL");
+    expect(promptFrame).not.toContain("sk-deferred-");
+
+    term.send("\r");
+    expect(await deferredPrompt).toBe("sk-deferred-yFAKETAIL");
+    expect(approvalSettled).toBe(false);
+    expect(intents).toEqual([]);
+    expect(screen.getDraft()).toBe("keep draft");
     expect(screen.hasActiveApproval()).toBe(true);
+    const approvalFrame = captureOverlayFrame(term, screen).join("\n");
+    expect(approvalFrame).toContain("Run this command?");
+    expect(approvalFrame).toContain("$ echo ok");
+    expect(approvalFrame).not.toContain("FAKETAIL");
+    expect(approvalFrame).not.toContain("sk-deferred-");
     // Calling promptInput while approval is active refuses immediately without disturbing approval
     expect(await screen.promptInput({ title: "Blocked" })).toBeNull();
     term.send("y");
     expect(await approvalPromise).toEqual({ id: "ap-1", decision: "allow", optionId: "allow" });
+    expect(screen.hasActiveApproval()).toBe(false);
+    expect(screen.getDraft()).toBe("keep draft");
     intents.length = 0;
 
     // 4. Superseding prompt cancels the first cleanly
@@ -514,6 +556,75 @@ describe("TUI secret-safe inline prompt input", () => {
 
     term.send("\r");
     expect(await promptPromise).toBe("pre-sk-abcdefghi");
+  });
+
+  it("keeps native TuiAltScreen search active on background approval until escaped, then allows interacting with the approval", async () => {
+    const term = new FakeTerminal(90, 26);
+    const intents: ScreenIntent[] = [];
+    const screen = trackScreen(
+      createTuiScreen({
+        terminal: term,
+        color: false,
+        initialState: {
+          items: [
+            { id: "u1", kind: "user", text: "needle alpha" },
+            { id: "a1", kind: "assistant", text: "needle beta" },
+          ],
+        },
+        onIntent: (intent) => intents.push(intent),
+      }),
+    );
+    screen.start();
+    screen.renderNow(true);
+
+    // Open native TuiAltScreen transcript search via Ctrl+Shift+F CSI u and enter a query.
+    term.send("\x1b[102;6u");
+    term.type("needle");
+    const searchFrame = captureOverlayFrame(term, screen).join("\n");
+    expect(searchFrame).toContain("needle");
+    expect(searchFrame).toContain("1/2");
+
+    // Background approval must not allow on Enter or close active search.
+    let approvalSettled = false;
+    const approvalPromise = screen.requestApproval({
+      id: "ap-search",
+      toolName: "exec_command",
+      summary: "$ echo from-search",
+    });
+    void approvalPromise.then(() => {
+      approvalSettled = true;
+    });
+
+    term.send("\r");
+    await flushMicrotasks();
+    expect(approvalSettled).toBe(false);
+    expect(intents).toEqual([]);
+    const afterEnterFrame = captureOverlayFrame(term, screen).join("\n");
+    expect(afterEnterFrame).toContain("needle");
+    expect(afterEnterFrame).toContain("2/2");
+
+    // Escaping search closes search without denying and hands focus to the approval.
+    term.send("\x1b");
+    await flushMicrotasks();
+    expect(approvalSettled).toBe(false);
+    expect(intents).toEqual([]);
+    expect(screen.hasActiveApproval()).toBe(true);
+    const approvalFrame = captureOverlayFrame(term, screen).join("\n");
+    expect(approvalFrame).not.toContain("2/2");
+    expect(approvalFrame).not.toContain("1/2");
+    expect(approvalFrame).toContain("Run this command?");
+    expect(approvalFrame).toContain("$ echo from-search");
+
+    term.send("y");
+    expect(await approvalPromise).toEqual({
+      id: "ap-search",
+      decision: "allow",
+      optionId: "allow",
+    });
+    expect(screen.hasActiveApproval()).toBe(false);
+    expect(intents).toEqual([
+      { type: "approval", id: "ap-search", decision: "allow", optionId: "allow" },
+    ]);
   });
 });
 

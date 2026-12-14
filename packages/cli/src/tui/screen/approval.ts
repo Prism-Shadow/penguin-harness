@@ -135,12 +135,16 @@ export class ApprovalPanel implements Component, Focusable {
 
   handleMouse(event: TuiMouseEvent): TuiMouseEventResult | undefined {
     if (this.request === null) return undefined;
-    if (event.type === "wheel" && event.wheelDelta !== undefined && event.wheelDelta !== 0) {
-      const layout = this.resolveLayout(this.activeWidth());
-      if (layout.maxScrollOffset > 0) {
-        this.scrollByLines(event.wheelDelta);
-        return { handled: true, render: true };
+    if (event.type === "wheel") {
+      if (event.wheelDelta !== undefined && event.wheelDelta !== 0) {
+        const layout = this.resolveLayout(this.activeWidth());
+        if (layout.maxScrollOffset > 0) {
+          const prevOffset = this.scrollOffset;
+          this.scrollByLines(event.wheelDelta);
+          return { handled: true, render: this.scrollOffset !== prevOffset };
+        }
       }
+      return { handled: true, render: false };
     }
     return undefined;
   }
