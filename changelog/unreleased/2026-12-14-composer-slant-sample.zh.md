@@ -3,7 +3,7 @@
 - **Date:** 2026-12-14
 - **Type:** fix
 - **Scope:** `ui`
-- **PR:** [#PRNUM](https://github.com/Prism-Shadow/penguin-harness/pull/PRNUM)
+- **PR:** [#2189](https://github.com/Prism-Shadow/penguin-harness/pull/2189)
 
 [English](2026-12-14-composer-slant-sample.md)
 
