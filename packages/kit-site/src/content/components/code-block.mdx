@@ -166,7 +166,7 @@ Render each line as a `CodeBlockLine` and set `variant="highlighted"` on the lin
 
 ## Diff
 
-Set `variant="added"` or `variant="removed"` on a `CodeBlockLine`. Each one adds a `+` or `−` marker, which isn't copied with the code. For a whole file or a patch, use [Diff](/docs/components/diff).
+Set `variant="added"` or `variant="removed"` on a `CodeBlockLine`. Each one adds a `+` or `−` marker, which isn't copied with the code, and a band behind the line: an added line in the `--code-inserted` color, a removed line in the destructive color. For a whole file or a patch, use [Diff](/docs/components/diff).
 
 <ComponentPreview
   name="code-block-diff"
@@ -216,7 +216,7 @@ Use `size="sm"` for tool and [Trace](/docs/components/code-block#in-a-conversati
 
 ## Destructive
 
-Use `variant="destructive"` for errors and failed output.
+Use `variant="destructive"` for errors and failed output. Only the `CodeBlockTitle` takes the destructive color; the code, the header and its actions keep their usual colors.
 
 <ComponentPreview
   name="code-block-destructive"

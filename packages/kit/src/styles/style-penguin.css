@@ -2514,7 +2514,13 @@
   }
 
   .pk-message-avatar {
-    @apply min-w-8 group-has-data-[slot=message-footer]/message:-translate-y-8;
+    @apply min-w-8 overflow-hidden rounded-full bg-muted group-has-data-[slot=message-footer]/message:-translate-y-8;
+  }
+
+  /* An Agent's avatar is a rounded square (the shape tells an Agent from a person), so the slot
+     does not clip it to a disc or put a fill behind it. */
+  .pk-message-avatar:has(> [data-agent-avatar]) {
+    @apply overflow-visible rounded-none bg-transparent;
   }
 
   .pk-message-content {

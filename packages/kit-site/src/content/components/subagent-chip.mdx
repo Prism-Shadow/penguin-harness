@@ -48,7 +48,8 @@ SubagentChip
 ├── SubagentChipAvatar
 ├── SubagentChipName
 ├── SubagentChipTag
-└── SubagentChipDescription
+├── SubagentChipDescription
+└── SubagentChipMeta
 ```
 
 ## Examples
@@ -94,3 +95,7 @@ The agent's name, and what it is doing now. One line each; long text truncates. 
 ### SubagentChipTag
 
 A short id in monospace.
+
+### SubagentChipMeta
+
+Figures such as how long the subagent ran or what it cost. They are drawn at the row’s end, just before the status, wherever you write the part among the chip’s children. They use tabular figures and are never cut.

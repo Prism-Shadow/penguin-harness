@@ -63,7 +63,9 @@ Dialog
 
 `DialogContent` is a flex column, not a grid as in shadcn/ui. To lay children out in a grid, wrap them in a `div` with the grid classes.
 
-`DialogBody` is optional. Put everything between the header and the footer in it when the content can be taller than the window. The body is then the one part that scrolls, and the header and the footer stay in place. It fades at the edge it can scroll toward. While it overflows it is a tab stop, a region named by the dialog’s title or by your `aria-label`, so keyboard users can scroll it. Without a `DialogBody`, the whole `DialogContent` scrolls.
+`DialogBody` is optional. Put everything between the header and the footer in it when the content can be taller than the window. The body is then the one part that scrolls, and the header and the footer stay in place.
+
+The body fades at the edge it can scroll toward. While it overflows it is a tab stop, a region named by the dialog’s title or by your `aria-label`, so keyboard users can scroll it. Without a `DialogBody`, the whole `DialogContent` scrolls.
 
 A dialog opened from inside another dialog draws no second scrim. The parent dims instead, so only the child reads as active. The parent’s brightness is `--dialog-nested-dim`, 0.9 in light mode and 0.55 in dark mode.
 

@@ -157,6 +157,12 @@ These are deliberate. A prop you pass always wins over the kit's default.
 | `PopoverContent` | Base UI's initial focus | a Calendar inside it gets focus on its selected day, else today | design.md §Focus and state | `initialFocus` |
 | Toast | title and description unclamped | title stops at 3 lines, description at 4, full text in `title` and to screen readers | design.md §Long content | none: put detail behind the toast's action |
 | `TabsList variant="line"` | each `TabsTrigger` draws its own `after:` underline | one `[data-slot=tabs-indicator]` element, the list's last child, slides to the active tab | design.md §Motion | style it with `[&_[data-slot=tabs-indicator]]:bg-primary` on `TabsList` |
+| `AvatarFallback` | renders its children only (initials by convention) | with no children, the person glyph, or the people glyph with `kind="group"` | design.md §Iconography | pass children |
+| `DropdownMenuContent`, `ContextMenuContent`, `MenubarContent` | `min-w-32` (menubar `min-w-36`) | at least 11rem wide, 24px between a label and its shortcut | design.md §Density and spacing | a `min-w-*` class |
+| `ComboboxContent` | at least the anchor's width plus 28px | the anchor's width; a search field inside it is a borderless row | design.md §Density and spacing | a `w-*` class |
+| `TableRow` | `border-b` on the row | the rule is an inset shadow in each cell, so a row fill never breaks it; a `border-*` class on the row no longer draws the rule | design.md §Long content | `*:shadow-none` on the row |
+| `CardAction` | pulled up with a negative margin | a box of the title's line height with its child centred | card page | none |
+| `TabsList` | does not scroll on its own | scrolls the selected tab into view, on mount and when the selection changes | design.md §Long content | none |
 | `CardFooter`, `DialogFooter`, `AlertDialogFooter` | no wrap | `flex-wrap` (plain, not reversed) | design.md §Long content | `flex-nowrap` |
 | `DialogContent`, `AlertDialogContent` | `grid gap-4` | `flex flex-col gap-4` (the scroll hint needs a flex container); children stretch as before | design.md §Long content, dialog and alert-dialog pages | none on the content: wrap the children in `<div className="grid grid-cols-2 gap-4">` |
 <!-- /generated:defaults -->
@@ -250,7 +256,7 @@ Reference: [references/data-display.md](references/data-display.md)
 - **Table** ([table](references/data-display.md#table)): Rows and columns of data, with an optional caption and footer.
 - **Data Table** ([data-table](references/data-display.md#data-table)): Sortable, filterable tables built with TanStack Table.
 - **Badge** ([badge](references/data-display.md#badge)): A small label for a status, a count or a tag.
-- **Avatar** ([avatar](references/data-display.md#avatar)): A photo that falls back to initials for a person or a penguin for an Agent.
+- **Avatar** ([avatar](references/data-display.md#avatar)): A photo that falls back to a person glyph, or to a penguin for an Agent.
 - **Typography** ([typography](references/data-display.md#typography)): Styles for headings, body text, lists, quotes, tables and code.
 - **Empty** ([empty](references/data-display.md#empty)): What a list or panel shows when there’s nothing in it yet.
 - **Skeleton** ([skeleton](references/data-display.md#skeleton)): Shapes that hold the layout while content loads, so nothing jumps when it arrives.
@@ -348,7 +354,7 @@ Reference: [references/chat.md](references/chat.md)
 - **Bubble** ([bubble](references/chat.md#bubble)): One message in a conversation, aligned to the side of who sent it.
 - **Prompt Input** ([prompt-input](references/chat.md#prompt-input)): A message field with attachments and a toolbar, whose send button turns into stop.
 - **Attachment** ([attachment](references/chat.md#attachment)): A file on a message, during upload and after, with its preview, size and actions.
-- **Reasoning** ([reasoning](references/chat.md#reasoning)): The model’s thinking, streamed in one line with a clock, then folded to “Thought for 12s”.
+- **Reasoning** ([reasoning](references/chat.md#reasoning)): The model’s thinking, streamed with a clock, then folded to “Thought” and its duration.
 - **Tool** ([tool](references/chat.md#tool)): One tool call the agent makes, with its input, output, errors and approval.
 - **Confirmation** ([confirmation](references/chat.md#confirmation)): Asks a person to allow or deny a tool call.
 - **Permission Rule** ([permission-rule](references/chat.md#permission-rule)): One saved rule that allows, asks for or denies a tool.

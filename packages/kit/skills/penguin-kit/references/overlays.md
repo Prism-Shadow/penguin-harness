@@ -8,7 +8,7 @@ Import every part from `@prismshadow/penguin-kit`. Each `##` is one component; i
 
 A window over the page for one short task. The page behind waits until it closes.
 
-- Exports: `Dialog`, `DialogClose`, `DialogContent`, `DialogDescription`, `DialogFooter`, `DialogHeader`, `DialogOverlay`, `DialogPortal`, `DialogTitle`, `DialogTrigger`
+- Exports: `Dialog`, `DialogBody`, `DialogClose`, `DialogContent`, `DialogDescription`, `DialogFooter`, `DialogHeader`, `DialogOverlay`, `DialogPortal`, `DialogTitle`, `DialogTrigger`
 - Base UI: https://base-ui.com/react/components/dialog
 - Full page, every example's source inline: `/docs/components/dialog.md` on the kit site
 
@@ -50,10 +50,17 @@ Dialog
     ├── DialogHeader
     │   ├── DialogTitle
     │   └── DialogDescription
+    ├── DialogBody
     └── DialogFooter
 ```
 
 `DialogContent` is a flex column, not a grid as in shadcn/ui. To lay children out in a grid, wrap them in a `div` with the grid classes.
+
+`DialogBody` is optional. Put everything between the header and the footer in it when the content can be taller than the window. The body is then the one part that scrolls, and the header and the footer stay in place.
+
+The body fades at the edge it can scroll toward. While it overflows it is a tab stop, a region named by the dialog’s title or by your `aria-label`, so keyboard users can scroll it. Without a `DialogBody`, the whole `DialogContent` scrolls.
+
+A dialog opened from inside another dialog draws no second scrim. The parent dims instead, so only the child reads as active. The parent’s brightness is `--dialog-nested-dim`, 0.9 in light mode and 0.55 in dark mode.
 
 ## Alert Dialog
 
@@ -121,6 +128,8 @@ AlertDialog
 
 On wider screens, footer buttons that don’t fit wrap onto a second line. Add `sm:flex-nowrap` to `AlertDialogFooter` to keep them on one line.
 
+An alert dialog opened from inside a dialog draws no second scrim. The dialog under it dims instead (`--dialog-nested-dim`), so only the alert dialog reads as active. An alert dialog dims the same way under a dialog opened from it.
+
 ## Sheet
 
 A panel that slides in from an edge, for detail or settings beside the page.
@@ -169,6 +178,10 @@ Sheet
     │   └── SheetDescription
     └── SheetFooter
 ```
+
+A sheet is docked to its edge: flush with it, square, with a hairline on the side that meets the page and a shadow that falls toward the page.
+
+A dialog opened from inside a sheet draws no second scrim. The sheet dims instead (`--dialog-nested-dim`), so only the dialog reads as active.
 
 ### Initial Focus
 

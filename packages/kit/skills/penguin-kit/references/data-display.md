@@ -247,6 +247,10 @@ Table
 └── TableFooter
 ```
 
+Row rules are drawn inside the cells, so a hover or selected fill never breaks the line. A `border-*` class on a `TableRow` doesn’t change the rule. To remove a row’s rule, add `*:shadow-none` to the row.
+
+A `Button` in a `TableHead`, such as a sort control, takes the header’s font size and weight.
+
 ## Data Table
 
 Sortable, filterable tables built with TanStack Table.
@@ -302,7 +306,7 @@ import { Badge } from "@prismshadow/penguin-kit"
 
 ## Avatar
 
-A photo that falls back to initials for a person or a penguin for an Agent.
+A photo that falls back to a person glyph, or to a penguin for an Agent.
 
 - Exports: `AgentAvatar`, `Avatar`, `AvatarImage`, `AvatarFallback`, `AvatarGroup`, `AvatarGroupCount`, `AvatarBadge`
 - Base UI: https://base-ui.com/react/components/avatar
@@ -322,7 +326,7 @@ import {
 ```tsx
 <Avatar>
   <AvatarImage src="/avatars/02.png" />
-  <AvatarFallback>ML</AvatarFallback>
+  <AvatarFallback />
 </Avatar>
 ```
 
@@ -607,6 +611,10 @@ StatGroup
 ```
 
 `StatGroup` fits as many columns as it can, each at least 12rem wide. Set `--stat-min` to change the width.
+
+With `columns`, the stats share the row instead: at most that many equal columns, and fewer once a column would be narrower than `--stat-min`, which is 9rem here. Four tiles then become a 2 by 2 grid on a phone.
+
+The gap is `--stat-gap`, 16px by default. Set the variable rather than a `gap-*` class, so the column widths follow it.
 
 ## Animated Number
 

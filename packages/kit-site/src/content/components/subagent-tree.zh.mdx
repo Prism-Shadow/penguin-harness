@@ -6,7 +6,7 @@ base: base
 component: true
 ---
 
-{/* en: sha256:914bf3d35928 */}
+{/* en: sha256:21267779489b */}
 
 
 <ComponentPreview
@@ -85,6 +85,8 @@ SubagentTree
 ### SubagentTreeRow
 
 行本身。状态以标记加文字跟在 children 后面，完成后不显示。`statusLabel` 可替换这段文字，用于父节点说明其下有几个在等待（「1 个待审批」）。
+
+状态在每一行都是等宽的一列，完成后留空，所以它前面的数字在整棵树里右边缘对齐。放不下时截断的是名字。
 
 ### SubagentTreeMeta
 

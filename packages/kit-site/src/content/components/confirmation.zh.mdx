@@ -6,7 +6,7 @@ base: base
 component: true
 ---
 
-{/* en: sha256:dbe7d8b97f68 */}
+{/* en: sha256:b18a254c635a */}
 
 <ComponentPreview
   name="confirmation-demo"
@@ -66,6 +66,7 @@ import {
 
 ```text
 Confirmation
+├── ConfirmationCaption
 ├── ConfirmationTitle
 ├── ConfirmationDescription
 ├── ConfirmationRequest
@@ -114,7 +115,7 @@ Agent 连续请求多次时，用 `ConfirmationQueue` 包住这些确认。按 J
 
 ### 配合工具调用 \{#with-a-tool-call\}
 
-把确认放在工具调用下方、它的折叠部分之外。见 [Tool](/docs/components/tool#approval)。
+把确认放在工具调用下方、它的折叠部分之外。在标题上方用 `ConfirmationCaption` 写出工具的名称，比如「运行命令」，标题则说明要批准的是什么。见 [Tool](/docs/components/tool#approval)。
 
 ## 行为 \{#behavior\}
 
@@ -164,6 +165,10 @@ Agent 连续请求多次时，用 `ConfirmationQueue` 包住这些确认。按 J
 ### ConfirmationQueueNext \{#confirmationqueuenext\}
 
 一个 `Button`，聚焦下一条仍在等待的确认，并显示还有多少条在等待。没有等待的确认时不渲染。
+
+### ConfirmationCaption \{#confirmationcaption\}
+
+标题上方一行弱化的小字，写出发起询问的工具，比如「运行命令」或「推送」。有了它，标题就用人的说法说明要批准的是什么，不必再重复一遍工具的名称。
 
 ### ConfirmationTitle、ConfirmationDescription、ConfirmationAccepted、ConfirmationRejected \{#confirmationtitle-confirmationdescription-confirmationaccepted-confirmationrejected\}
 

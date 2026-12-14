@@ -16,8 +16,10 @@ describe("the provider mark shared by chat and the model picker", () => {
     expect(logo("custom", "Custom")).toContain("lucide-box");
   });
 
-  it("falls back to the label for unknown groups, including object property names", () => {
-    expect(logo("local", "Work")).toContain(">W</span>");
-    expect(logo("constructor", "自建")).toContain(">自</span>");
+  it("draws the generic provider glyph for unknown groups, never a letter from the label", () => {
+    for (const mark of [logo("local", "Work"), logo("constructor", "自建")]) {
+      expect(mark).toContain('data-slot="model-selector-logo-glyph"');
+      expect(mark).not.toMatch(/>[^<]+<\/span>/);
+    }
   });
 });

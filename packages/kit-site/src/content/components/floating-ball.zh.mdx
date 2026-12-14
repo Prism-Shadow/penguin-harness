@@ -6,11 +6,13 @@ base: base
 component: true
 ---
 
-{/* en: sha256:c8c1b07cbd36 */}
+{/* en: sha256:3ada32a74835 */}
 
 <ComponentPreview name="floating-ball-demo" />
 
 用于常驻页面上方的快捷入口，比如向 Agent 提问。拖动悬浮球，松手后它会吸附到较近的一侧。把它拖到边缘或按它的 ×，就会收成一个把手；点把手再把它拿回来。
+
+把手是贴在那条边上的一个窄条，上面的箭头指向页面内侧。
 
 `FloatingBall` 铺满最近的定位祖先元素，点击会穿透到页面。
 
@@ -51,8 +53,11 @@ FloatingBall
 | `value`         | `FloatingBallValue`                  | -                                         |
 | `defaultValue`  | `FloatingBallValue`                  | `{ side: "right", y: 0.75, tucked: false }` |
 | `onValueChange` | `(value: FloatingBallValue) => void` | -                                         |
+| `hideBelow`     | `number`                             | -                                         |
 
 `FloatingBallValue` 是 `{ side: "left" | "right"; y: number; tucked: boolean }`，`y` 从 0（顶部）到 1（底部）。保存 `onValueChange` 给出的值，悬浮球就会留在用户放下的位置。
+
+`hideBelow` 是以像素计的宽度。区域比它窄时，悬浮球和把手都不渲染。用在悬浮控件会压住文字的窗格里。
 
 ### FloatingBallTrigger
 

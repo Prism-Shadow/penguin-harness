@@ -6,7 +6,7 @@ base: base
 component: true
 ---
 
-{/* en: sha256:eeeb239c6ceb */}
+{/* en: sha256:2412dee03270 */}
 
 
 <ComponentPreview name="staged-progress-demo" />
@@ -35,7 +35,7 @@ import { StagedProgress, StagedProgressStage } from "@prismshadow/penguin-kit"
 
 ## 状态 \{#status\}
 
-没有 `stageValue` 时，当前阶段会闪动。任务在等用户（比如选择模型）时，`status="waiting"` 让当前阶段保持为空。`status="stopped"` 用警告色标出出错的位置。
+没有 `stageValue` 时，当前阶段会闪动。任务在等用户（比如选择模型）时，`status="waiting"` 让当前阶段保持为空。`status="stopped"` 用警告色标出被人暂停或停止的位置，`status="failed"` 用危险色标出失败的位置。
 
 <ComponentPreview name="staged-progress-status" />
 
@@ -47,7 +47,7 @@ import { StagedProgress, StagedProgressStage } from "@prismshadow/penguin-kit"
 | ---------------- | ------------------------------------- | ----------- | --------------------------------------------------------- |
 | `value`          | `number`                              | -           | 进行中阶段的索引；完成后为阶段总数。 |
 | `stageValue`     | `number`                              | -           | 当前阶段的进度，从 0 到 1。                |
-| `status`         | `"running" \| "waiting" \| "stopped"` | `"running"` | 当前阶段的状态。                          |
+| `status`         | `"running" \| "waiting" \| "stopped" \| "failed"` | `"running"` | 当前阶段的状态。                          |
 | `aria-label`     | `string`                              | -           | 进度条的名称。                                           |
 | `aria-valuetext` | `string`                              | -           | 用文字说明的阶段。                                       |
 

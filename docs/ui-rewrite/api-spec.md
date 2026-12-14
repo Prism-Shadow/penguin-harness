@@ -37,6 +37,7 @@ Reviewers check every component against this page. A finding that cites a rule h
 2. Use the `…Icon` export names (`PlusIcon`, not `Plus`).
 3. The kit sizes icons through CSS (`[&_svg:not([class*='size-'])]:size-4`), so callers never pass a size prop.
 4. Brand and file-type marks live in `FileIcon` and the site's brand set, not in lucide.
+5. Nothing without an image is drawn as a letter taken from its name (DESIGN.md §Iconography). Each kind has one default that the part draws when it has no children: a person `<AvatarFallback />`, a group or “everyone” `<AvatarFallback kind="group" />`, an Agent `AgentAvatar`, a provider or model without a brand mark `ModelSelectorLogo` (the box glyph), an app or workbench `<EntityIcon seed={id} />`, a website `<EntityIcon kind="site" />`. Pass no child to get the default: an empty string still replaces it.
 
 ## 5. Styling
 
@@ -55,6 +56,12 @@ Reviewers check every component against this page. A finding that cites a rule h
    | `PopoverContent` | Base UI's initial focus | a Calendar inside it gets focus on its selected day, else today | DESIGN.md §Focus and state | `initialFocus` |
    | Toast | title and description unclamped | title stops at 3 lines, description at 4, full text in `title` and to screen readers | DESIGN.md §Long content | none: put detail behind the toast's action |
    | `TabsList variant="line"` | each `TabsTrigger` draws its own `after:` underline | one `[data-slot=tabs-indicator]` element, the list's last child, slides to the active tab | DESIGN.md §Motion | style it with `[&_[data-slot=tabs-indicator]]:bg-primary` on `TabsList` |
+   | `AvatarFallback` | renders its children only (initials by convention) | with no children, the person glyph, or the people glyph with `kind="group"` | DESIGN.md §Iconography | pass children |
+   | `DropdownMenuContent`, `ContextMenuContent`, `MenubarContent` | `min-w-32` (menubar `min-w-36`) | at least 11rem wide, 24px between a label and its shortcut | DESIGN.md §Density and spacing | a `min-w-*` class |
+   | `ComboboxContent` | at least the anchor's width plus 28px | the anchor's width; a search field inside it is a borderless row | DESIGN.md §Density and spacing | a `w-*` class |
+   | `TableRow` | `border-b` on the row | the rule is an inset shadow in each cell, so a row fill never breaks it; a `border-*` class on the row no longer draws the rule | DESIGN.md §Long content | `*:shadow-none` on the row |
+   | `CardAction` | pulled up with a negative margin | a box of the title's line height with its child centred | card page | none |
+   | `TabsList` | does not scroll on its own | scrolls the selected tab into view, on mount and when the selection changes | DESIGN.md §Long content | none |
    | `CardFooter`, `DialogFooter`, `AlertDialogFooter` | no wrap | `flex-wrap` (plain, not reversed) | DESIGN.md §Long content | `flex-nowrap` |
    | `DialogContent`, `AlertDialogContent` | `grid gap-4` | `flex flex-col gap-4` (the scroll hint needs a flex container); children stretch as before | DESIGN.md §Long content, dialog and alert-dialog pages | none on the content: wrap the children in `<div className="grid grid-cols-2 gap-4">` |
 

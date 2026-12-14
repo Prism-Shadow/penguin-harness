@@ -123,7 +123,7 @@ TitleBar
 
 A page’s title, description and actions.
 
-- Exports: `PageHeader`, `PageHeaderMedia`, `PageHeaderContent`, `PageHeaderTitle`, `PageHeaderDescription`, `PageHeaderActions`
+- Exports: `PageFrame`, `PageHeader`, `PageHeaderMedia`, `PageHeaderContent`, `PageHeaderTitle`, `PageHeaderDescription`, `PageHeaderActions`, `PageHeaderSecondary`, `PageHeaderMore`
 - Full page, every example's source inline: `/docs/components/page-header.md` on the kit site
 
 ### Usage
@@ -154,13 +154,22 @@ import {
 ### Composition
 
 ```text
-PageHeader
-├── PageHeaderMedia
-├── PageHeaderContent
-│   ├── PageHeaderTitle
-│   └── PageHeaderDescription
-└── PageHeaderActions
+PageFrame
+└── PageHeader
+    ├── PageHeaderMedia
+    ├── PageHeaderContent
+    │   ├── PageHeaderTitle
+    │   └── PageHeaderDescription
+    └── PageHeaderActions
+        ├── PageHeaderSecondary
+        └── PageHeaderMore
 ```
+
+`PageFrame` is the frame of a top-level page: the page’s scroller and one centered column inside it. Put the `PageHeader` first, then the page’s sections. Every page in a frame has the same width and padding, and the scrollbar’s room is always reserved, so a title keeps its place from page to page.
+
+Inside a `PageFrame` narrower than `collapseBelow`, the actions take one row under the title, starting at its leading edge. A search field takes the width that is left, the actions in `PageHeaderSecondary` hide, and `PageHeaderMore` shows in their place.
+
+Put a more menu that lists the same actions in `PageHeaderMore`. A header outside a `PageFrame` never folds; its actions only wrap.
 
 ## Section
 
@@ -204,7 +213,7 @@ Section
 
 A panel at the bottom or end of the page, with closable tabs and a size people drag.
 
-- Exports: `Dock`, `DockHeader`, `DockTabList`, `DockTab`, `DockActions`, `DockContent`, `DockClose`, `DockResizeHandle`, `useDock`
+- Exports: `Dock`, `DockHeader`, `DockTabList`, `DockTab`, `DockActions`, `DockSubBar`, `DockContent`, `DockClose`, `DockResizeHandle`, `useDock`
 - Types: `DockSide`
 - Full page, every example's source inline: `/docs/components/dock.md` on the kit site
 
@@ -248,6 +257,7 @@ Dock
 │   │   └── DockTab
 │   └── DockActions
 │       └── DockClose
+├── DockSubBar
 └── DockContent
 ```
 

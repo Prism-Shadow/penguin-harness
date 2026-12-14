@@ -6,7 +6,7 @@ base: base
 component: true
 ---
 
-{/* en: sha256:88a9d4e63ce4 */}
+{/* en: sha256:aec3677d7129 */}
 
 
 <ComponentPreview
@@ -51,7 +51,8 @@ SubagentChip
 ├── SubagentChipAvatar
 ├── SubagentChipName
 ├── SubagentChipTag
-└── SubagentChipDescription
+├── SubagentChipDescription
+└── SubagentChipMeta
 ```
 
 ## 示例 \{#examples\}
@@ -97,3 +98,7 @@ Agent 的名字，以及它正在做的事。各占一行，过长时截断。�
 ### SubagentChipTag
 
 等宽字体的简短 id。
+
+### SubagentChipMeta
+
+数字，比如子 Agent 运行了多久、花了多少钱。不管这个部件写在 children 的哪个位置，它都画在行尾、状态之前。它使用等宽数字，不会被截断。

@@ -6,7 +6,7 @@ base: base
 component: true
 ---
 
-{/* en: sha256:a0196950bd29 */}
+{/* en: sha256:7a589bcd8d25 */}
 
 <ComponentPreview
   name="compaction-demo"
@@ -58,6 +58,8 @@ Compaction
 
 运行时这一行显示微光效果，没有数字。压缩失败时会说明，上下文保持不变。
 
+传入 `errorText` 可以在标题后面显示原因。`Compaction` 里没有 `CompactionContent` 时没有可展开的内容，这一行就是普通文字，不带箭头。
+
 <ComponentPreview
   name="compaction-states"
   previewClassName="h-auto"
@@ -72,8 +74,11 @@ Compaction
 | 属性 | 类型 | 默认值 | 说明 |
 | --- | --- | --- | --- |
 | `status` | `"running" \| "done" \| "error"` | `"done"` | 决定这一行的文字和 `data-status`。 |
+| `errorText` | `string` | - | 失败的原因，`status` 为 `"error"` 时显示在这一行的标题后面。 |
 | `before` | `number` | - | 压缩前上下文中的 Token 数。 |
-| `after` | `number` | - | 压缩后的 Token 数。两者都设置且压缩完成后，才显示数字。 |
+| `after` | `number` | - | 压缩后的 Token 数。两者都设置且压缩完成后，才在行尾显示数字。 |
+
+Token 数在每种语言里写法相同：`850`、`1.8K`、`61K`、`1M`。自己要显示的数字可以用组件库导出的 `formatTokenCount` 得到同样的写法。
 
 ### CompactionGroup \{#compactiongroup\}
 
@@ -94,4 +99,4 @@ Compaction
 
 ### CompactionTrigger、CompactionContent \{#compactiontrigger-compactioncontent\}
 
-`CompactionTrigger` 是那一行，children 会替换它的文字。`CompactionContent` 放各个分组，顺序是「已固定」「原样保留」「已概括」「已丢弃」。
+`CompactionTrigger` 是那一行，children 会替换它的文字。只有 `Compaction` 里有 `CompactionContent` 时，它才是带箭头的按钮。`CompactionContent` 放各个分组，顺序是「已固定」「原样保留」「已概括」「已丢弃」。

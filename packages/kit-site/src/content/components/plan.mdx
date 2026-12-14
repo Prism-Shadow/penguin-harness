@@ -112,7 +112,7 @@ Plans written with [Trace](/docs/components/trace) parts. The second puts the pl
 
 ### Plan
 
-A `TraceCollapsible` that starts open.
+A `TraceCollapsible` that starts open. It takes `TraceCollapsible`’s other props, such as `sticky`.
 
 | Prop | Type | Default | Description |
 | --- | --- | --- | --- |
@@ -125,7 +125,7 @@ A `TraceCollapsible` that starts open.
 | `done` | `number` | - | Steps done. |
 | `total` | `number` | - | All steps. |
 
-Shows "2 of 5 done" unless you pass children.
+Shows “2 of 5 done” at the row’s end, as the line’s `TraceMeta`, unless you pass children.
 
 ### PlanStep
 
@@ -149,7 +149,7 @@ Use it on its own as a shorter `PlanHeader`. Inside `PlanHeader` it only renders
 
 ### PlanDescription
 
-In `PlanHeader`, a short fact after the title, such as "2 of 4 done". In `PlanContent`, a paragraph above the steps.
+In `PlanHeader`, a short fact at the row’s end, such as “2 of 4 done”, drawn as the line’s `TraceMeta`. In `PlanContent`, a paragraph above the steps.
 
 ### PlanTitle, PlanContent, PlanSteps, PlanStepTitle
 

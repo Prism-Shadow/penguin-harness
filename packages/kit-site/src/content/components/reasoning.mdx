@@ -1,7 +1,7 @@
 ---
 title: Reasoning
-description: The model's thinking, streamed in one line with a clock, then folded to "Thought for 12s".
-descriptionZh: "模型的思考过程：思考时逐字显示并计时，结束后收起为「思考了 12 秒」。"
+description: The model's thinking, streamed with a clock, then folded to "Thought" and its duration.
+descriptionZh: "模型的思考过程：思考时逐字显示并计时，结束后收起为「已思考」和耗时。"
 base: base
 component: true
 ---
@@ -13,7 +13,7 @@ component: true
 
 `Reasoning` is a [Trace](/docs/components/trace) line, like the tool calls around it.
 
-While `isStreaming` is true, it opens and counts the seconds. When thinking ends it folds to "Thought for 12s", unless the reader has opened or closed it.
+While `isStreaming` is true, it opens and counts the seconds. When thinking ends it folds to “Thought”, with the duration at the row’s end, unless the reader has opened or closed it.
 
 ## Installation
 
@@ -68,7 +68,7 @@ The same line, written with [Trace](/docs/components/trace) parts.
 
 ### Reasoning
 
-A `TraceCollapsible`.
+A `TraceCollapsible`. It takes `TraceCollapsible`’s other props, such as `sticky`.
 
 | Prop | Type | Default | Description |
 | --- | --- | --- | --- |
@@ -78,7 +78,9 @@ A `TraceCollapsible`.
 
 ### ReasoningTrigger
 
-The line, with "Thinking" or "Thought for 12s". Children replace the title.
+The line, with “Thinking” while it streams and “Thought” after. The time is a `TraceMeta` at the row’s end: a live clock, then the total, in the column the durations of the rows around it share.
+
+The full sentence, “Thought for 12s”, is the title’s tooltip. Children replace the title.
 
 ### ReasoningContent
 

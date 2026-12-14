@@ -6,7 +6,7 @@ base: base
 component: true
 ---
 
-{/* en: sha256:d0ff8b1bc814 */}
+{/* en: sha256:f7002748c2dc */}
 
 
 <ComponentPreview
@@ -115,7 +115,7 @@ Plan
 
 ### Plan
 
-一个默认展开的 `TraceCollapsible`。
+一个默认展开的 `TraceCollapsible`。它也接受 `TraceCollapsible` 的其他 props，比如 `sticky`。
 
 | 属性 | 类型 | 默认值 | 说明 |
 | --- | --- | --- | --- |
@@ -128,7 +128,7 @@ Plan
 | `done` | `number` | - | 已完成的步骤数。 |
 | `total` | `number` | - | 步骤总数。 |
 
-不传 children 时显示「2 / 5 步已完成」。
+不传 children 时在行尾显示「2 / 5 步已完成」，作为这一行的 `TraceMeta`。
 
 ### PlanStep
 
@@ -152,7 +152,7 @@ Plan
 
 ### PlanDescription
 
-在 `PlanHeader` 里，是标题后面的一条简短信息，例如「2 / 4 步已完成」。在 `PlanContent` 里，是步骤上方的一段文字。
+在 `PlanHeader` 里，是行尾的一条简短信息，例如「2 / 4 步已完成」，作为这一行的 `TraceMeta` 绘制。在 `PlanContent` 里，是步骤上方的一段文字。
 
 ### PlanTitle, PlanContent, PlanSteps, PlanStepTitle
 

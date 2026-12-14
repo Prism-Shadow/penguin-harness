@@ -6,7 +6,7 @@ base: base
 component: true
 ---
 
-{/* en: sha256:040ecf13a097 */}
+{/* en: sha256:71c2b018bafa */}
 
 <ComponentPreview
   name="chat-header-demo"
@@ -63,6 +63,8 @@ ChatHeader
 ### ChatHeader \{#chatheader\}
 
 下方带边框的 `header`。加 `sticky top-0 z-10` 让它始终可见。
+
+不管里面放什么，它的高度都是 `--pane-header-height`：默认间距下为 48px。右侧 [Dock](/docs/components/dock) 的头部和 `DockSubBar` 读取同一个变量，所以并排窗格的栏底边在一条线上。自己写的栏用 `h-(--pane-header-height)` 设置高度。
 
 ### ChatHeaderTitle \{#chatheadertitle\}
 

@@ -51,9 +51,13 @@ StatGroup
 
 `StatGroup` fits as many columns as it can, each at least 12rem wide. Set `--stat-min` to change the width.
 
+With `columns`, the stats share the row instead: at most that many equal columns, and fewer once a column would be narrower than `--stat-min`, which is 9rem here. Four tiles then become a 2 by 2 grid on a phone.
+
+The gap is `--stat-gap`, 16px by default. Set the variable rather than a `gap-*` class, so the column widths follow it.
+
 ## Outline and Action
 
-`variant="outline"` puts the stat in its own tile. `StatAction` puts a trend badge or a link at its top-right. In a trend badge, color only the icon.
+`variant="outline"` puts the stat in its own tile: a card, with the card’s ring and 16px of padding, so it lines up with the cards around it. `StatAction` puts a trend badge or a link at its top-right. In a trend badge, color only the icon.
 
 <ComponentPreview name="stat-action" />
 
@@ -90,9 +94,10 @@ To count up to a new value, put an [Animated Number](/docs/components/animated-n
 
 ### StatGroup
 
-| Prop        | Type     | Default | Description                               |
-| ----------- | -------- | ------- | ----------------------------------------- |
-| `className` | `string` | -       | Additional classes to apply to the group. |
+| Prop        | Type                    | Default | Description                                                  |
+| ----------- | ----------------------- | ------- | ------------------------------------------------------------ |
+| `columns`   | `2 \| 3 \| 4 \| 5 \| 6` | -       | The most columns the row takes; the stats stretch to fill it. |
+| `className` | `string`                | -       | Additional classes to apply to the group.                    |
 
 ### StatLabel
 

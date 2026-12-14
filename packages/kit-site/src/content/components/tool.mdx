@@ -46,7 +46,7 @@ import {
 </Tool>
 ```
 
-The header reads name, target, figures. `ToolTitle` is the tool’s name in a word or two. `ToolTarget` is what the call acts on, such as a path, a command or a query; it takes the free space and is the part that truncates. `ToolMeta` holds the duration or a count at the row’s end.
+The header reads name, target, figures: `ToolTitle` is the tool’s name in a word or two. `ToolTarget` is what the call acts on, such as a path, a command or a query; it takes the free space and is the part that truncates. `ToolMeta` holds the duration or a count at the row’s end.
 
 `ToolInput` shows an object of plain values as one row per key, and anything deeper as JSON in a code block labelled “Parameters” with a copy button. `ToolOutput` shows text or JSON in the same kind of block, labelled “Result”, or “Failed” for an error. A long block is capped at twelve lines and scrolls.
 
@@ -147,7 +147,7 @@ The same call, written with [Trace](/docs/components/trace) and [Code Block](/do
 
 ### Tool
 
-A `TraceCollapsible`.
+A `TraceCollapsible`, with its props, such as `sticky`.
 
 | Prop | Type | Default | Description |
 | --- | --- | --- | --- |

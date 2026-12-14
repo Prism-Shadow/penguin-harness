@@ -6,7 +6,7 @@ base: base
 component: true
 ---
 
-{/* en: sha256:3ee16e49e91c */}
+{/* en: sha256:27ad9406ae19 */}
 
 
 <ComponentPreview
@@ -49,7 +49,7 @@ import {
 </Tool>
 ```
 
-这一行依次是名称、目标和数字。`ToolTitle` 是工具的名称，一两个词。`ToolTarget` 是这次调用操作的对象，比如路径、命令或查询；它占用剩余空间，放不下时截断的是它。`ToolMeta` 在行尾放耗时或数量。
+这一行依次是名称、目标和数字：`ToolTitle` 是工具的名称，一两个词。`ToolTarget` 是这次调用操作的对象，比如路径、命令或查询；它占用剩余空间，放不下时截断的是它。`ToolMeta` 在行尾放耗时或数量。
 
 `ToolInput` 把值都是简单类型的对象显示为每个键一行，更深的结构则以 JSON 显示在标有「参数」并带复制按钮的代码块里。`ToolOutput` 把文字或 JSON 显示在同样的代码块里，标为「结果」，出错时标为「失败」。较长的代码块最多显示十二行，超出部分可滚动。
 
@@ -150,7 +150,7 @@ export function ToolPartView({ part }: { part: ToolPart }) {
 
 ### Tool
 
-一个 `TraceCollapsible`。
+一个 `TraceCollapsible`，接受它的 props，比如 `sticky`。
 
 | 属性 | 类型 | 默认值 | 说明 |
 | --- | --- | --- | --- |

@@ -109,9 +109,7 @@ Lays out one turn of a chat: the avatar, the side and the sender’s name around
 
 ```tsx
 import {
-  Avatar,
-  AvatarFallback,
-  AvatarImage,
+  AgentAvatar,
   Bubble,
   BubbleContent,
   Button,
@@ -129,9 +127,7 @@ import {
 ```tsx
 <Message>
   <MessageAvatar>
-    <Avatar>
-      <AvatarFallback>A</AvatarFallback>
-    </Avatar>
+    <AgentAvatar id="agent_coder" />
   </MessageAvatar>
   <MessageContent>
     <Bubble>
@@ -339,7 +335,7 @@ AttachmentGroup
 
 ## Reasoning
 
-The model’s thinking, streamed in one line with a clock, then folded to “Thought for 12s”.
+The model’s thinking, streamed with a clock, then folded to “Thought” and its duration.
 
 - Exports: `Reasoning`, `ReasoningTrigger`, `ReasoningContent`, `useReasoning`
 - Full page, every example's source inline: `/docs/components/reasoning.md` on the kit site
@@ -373,7 +369,7 @@ Reasoning
 
 One tool call the agent makes, with its input, output, errors and approval.
 
-- Exports: `Tool`, `ToolHeader`, `ToolAction`, `ToolStatusIcon`, `ToolTitle`, `ToolDescription`, `ToolContent`, `ToolInput`, `ToolOutput`, `useToolState`
+- Exports: `Tool`, `ToolHeader`, `ToolAction`, `ToolStatusIcon`, `ToolTitle`, `ToolTarget`, `ToolMeta`, `ToolDescription`, `ToolContent`, `ToolInput`, `ToolParameter`, `ToolOutput`, `useToolState`
 - Types: `ToolState`, `ToolType`
 - Full page, every example's source inline: `/docs/components/tool.md` on the kit site
 
@@ -383,10 +379,11 @@ One tool call the agent makes, with its input, output, errors and approval.
 import {
   Tool,
   ToolContent,
-  ToolDescription,
   ToolHeader,
   ToolInput,
+  ToolMeta,
   ToolOutput,
+  ToolTarget,
   ToolTitle,
 } from "@prismshadow/penguin-kit"
 ```
@@ -394,8 +391,9 @@ import {
 ```tsx
 <Tool state="output-available">
   <ToolHeader>
-    <ToolTitle>Ran git status --short</ToolTitle>
-    <ToolDescription>0.4s</ToolDescription>
+    <ToolTitle>Ran</ToolTitle>
+    <ToolTarget code>git status --short</ToolTarget>
+    <ToolMeta>0.4s</ToolMeta>
   </ToolHeader>
   <ToolContent>
     <ToolInput input={{ command: "git status --short" }} />
@@ -404,6 +402,10 @@ import {
 </Tool>
 ```
 
+The header reads name, target, figures: `ToolTitle` is the tool’s name in a word or two. `ToolTarget` is what the call acts on, such as a path, a command or a query; it takes the free space and is the part that truncates. `ToolMeta` holds the duration or a count at the row’s end.
+
+`ToolInput` shows an object of plain values as one row per key, and anything deeper as JSON in a code block labelled “Parameters” with a copy button. `ToolOutput` shows text or JSON in the same kind of block, labelled “Result”, or “Failed” for an error. A long block is capped at twelve lines and scrolls.
+
 ### Composition
 
 ```text
@@ -411,10 +413,12 @@ Tool
 ├── ToolHeader
 │   ├── ToolStatusIcon (rendered for you)
 │   ├── ToolTitle
-│   ├── ToolDescription
+│   ├── ToolTarget
+│   ├── ToolMeta
 │   └── ToolAction
 └── ToolContent
     ├── ToolInput
+    │   └── ToolParameter
     └── ToolOutput
 ```
 
@@ -422,7 +426,7 @@ Tool
 
 Asks a person to allow or deny a tool call.
 
-- Exports: `Confirmation`, `ConfirmationTitle`, `ConfirmationDescription`, `ConfirmationRequest`, `ConfirmationAccepted`, `ConfirmationRejected`, `ConfirmationActions`, `ConfirmationAction`, `ConfirmationScope`, `ConfirmationScopeItem`, `ConfirmationQueue`, `ConfirmationQueueNext`
+- Exports: `Confirmation`, `ConfirmationCaption`, `ConfirmationTitle`, `ConfirmationDescription`, `ConfirmationRequest`, `ConfirmationAccepted`, `ConfirmationRejected`, `ConfirmationActions`, `ConfirmationAction`, `ConfirmationScope`, `ConfirmationScopeItem`, `ConfirmationQueue`, `ConfirmationQueueNext`
 - Types: `ConfirmationApproval`
 - Full page, every example's source inline: `/docs/components/confirmation.md` on the kit site
 
@@ -473,6 +477,7 @@ import {
 
 ```text
 Confirmation
+├── ConfirmationCaption
 ├── ConfirmationTitle
 ├── ConfirmationDescription
 ├── ConfirmationRequest
@@ -540,7 +545,7 @@ PermissionRuleList
 
 The building block for reasoning, tool calls, sources and more.
 
-- Exports: `Trace`, `TraceLine`, `TraceIcon`, `TraceTitle`, `TraceDescription`, `TraceCollapsible`, `TraceCollapsibleTrigger`, `TraceCollapsibleContent`
+- Exports: `Trace`, `TraceLine`, `TraceIcon`, `TraceTitle`, `TraceTarget`, `TraceMeta`, `TraceDescription`, `TraceCollapsible`, `TraceCollapsibleTrigger`, `TraceCollapsibleContent`, `TraceHeadRowContext`, `useTraceStickyHead`
 - Full page, every example's source inline: `/docs/components/trace.md` on the kit site
 
 ### Usage
@@ -609,7 +614,8 @@ Trace
 └── TraceLine
     ├── TraceIcon
     ├── TraceTitle
-    ├── TraceDescription
+    ├── TraceTarget
+    ├── TraceMeta
     └── TraceIcon
 ```
 
@@ -997,7 +1003,7 @@ ModelSelector
 
 The row a spawned subagent leaves in its parent’s conversation, with its status.
 
-- Exports: `SubagentChip`, `SubagentChipAvatar`, `SubagentChipName`, `SubagentChipTag`, `SubagentChipDescription`
+- Exports: `SubagentChip`, `SubagentChipAvatar`, `SubagentChipName`, `SubagentChipTag`, `SubagentChipDescription`, `SubagentChipMeta`
 - Types: `SubagentChipStatus`
 - Full page, every example's source inline: `/docs/components/subagent-chip.md` on the kit site
 
@@ -1030,7 +1036,8 @@ SubagentChip
 ├── SubagentChipAvatar
 ├── SubagentChipName
 ├── SubagentChipTag
-└── SubagentChipDescription
+├── SubagentChipDescription
+└── SubagentChipMeta
 ```
 
 ## Subagent Tree

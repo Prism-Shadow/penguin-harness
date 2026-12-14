@@ -334,6 +334,19 @@ const { start, end } = useMessageScrollerScrollable()
   previewClassName="h-auto"
 />
 
+### Sticky Heads
+
+Inside the viewport, the head of an open [Trace](/docs/components/trace) row stays at the top while its detail scrolls under it, and lets go when the detail ends. This covers `TraceCollapsible` and the parts built on it, such as [Tool](/docs/components/tool), [Reasoning](/docs/components/reasoning) and [Plan](/docs/components/plan). The head of a `variant="group"` row sticks first, and the head of an open row inside it sticks directly under it.
+
+While a head is pinned the viewport sets `data-stuck` on it, and it takes a fill and a hairline below. The fill is `--trace-sticky-background`, which defaults to `var(--background)`; set it when the scroller sits on another surface, such as a card.
+
+Set `--message-scroller-sticky-top` to the height of anything laid over the top of the scroller, such as a title bar. Pass `sticky={false}` to a row to keep its head from sticking.
+
+<ComponentPreview
+  name="message-scroller-sticky"
+  previewClassName="h-auto"
+/>
+
 ## Performance
 
 Scrolling and streaming don't rerender the rows, and the browser skips rendering rows far off screen. Rows stay in the DOM, so selection, copy and find-in-page work. It stays fast up to a few thousand turns with Markdown.

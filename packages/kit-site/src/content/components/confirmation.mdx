@@ -64,6 +64,7 @@ import {
 
 ```text
 Confirmation
+├── ConfirmationCaption
 ├── ConfirmationTitle
 ├── ConfirmationDescription
 ├── ConfirmationRequest
@@ -112,7 +113,7 @@ When an agent asks several times in a row, wrap the confirmations in `Confirmati
 
 ### With a Tool Call
 
-Put the confirmation under the tool call, outside its collapsible part. See [Tool](/docs/components/tool#approval).
+Put the confirmation under the tool call, outside its collapsible part. Name the tool in a `ConfirmationCaption` over the title, such as “Run command”, and let the title say what is being approved. See [Tool](/docs/components/tool#approval).
 
 ## Behavior
 
@@ -162,6 +163,10 @@ A `div`. J and K move between the confirmations inside it that still wait.
 ### ConfirmationQueueNext
 
 A `Button` that focuses the next confirmation still waiting and says how many wait. Renders nothing when none waits.
+
+### ConfirmationCaption
+
+A small muted line over the title that names the tool asking, such as “Run command” or “Push”. With it, the title says what is being approved in the person’s terms instead of repeating the tool’s name.
 
 ### ConfirmationTitle, ConfirmationDescription, ConfirmationAccepted, ConfirmationRejected
 

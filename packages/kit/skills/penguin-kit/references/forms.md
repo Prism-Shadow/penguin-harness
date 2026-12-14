@@ -139,6 +139,8 @@ import { Input } from "@prismshadow/penguin-kit"
 <Input />
 ```
 
+Set `data-size="sm"` for the 28px toolbar size with 13px text; below the `md` breakpoint the text stays 16px so iOS doesn’t zoom on focus. It is an attribute and not a prop, because `size` on an `<input>` is the native numeric attribute.
+
 ## Input Group
 
 Icons, text and buttons inside an input’s border.
@@ -580,6 +582,8 @@ import { Switch } from "@prismshadow/penguin-kit"
 ```tsx
 <Switch />
 ```
+
+The knob is light whether the switch is on or off, in light and dark mode; the track shows the state. Off is the input fill inside the control edge, and on is a solid track. Two CSS variables on the switch adjust it: `--switch-thumb` is the knob’s size, which the track follows, and `--switch-on` is the fill of the on track.
 
 ## Slider
 

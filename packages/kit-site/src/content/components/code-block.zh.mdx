@@ -6,7 +6,7 @@ base: base
 component: true
 ---
 
-{/* en: sha256:d243b4488886 */}
+{/* en: sha256:c8a3b1a50371 */}
 
 <ComponentPreview
   name="code-block-demo"
@@ -168,7 +168,7 @@ const [wrap, setWrap] = React.useState(false)
 
 ## Diff \{#diff\}
 
-在 `CodeBlockLine` 上设 `variant="added"` 或 `variant="removed"`。每一行会加上 `+` 或 `−` 标记，复制时不会带上。整个文件或补丁用 [Diff](/docs/components/diff)。
+在 `CodeBlockLine` 上设 `variant="added"` 或 `variant="removed"`。每一行会加上 `+` 或 `−` 标记，复制时不会带上，行后面还有一条色带：新增行用 `--code-inserted` 的颜色，删除行用危险色。整个文件或补丁用 [Diff](/docs/components/diff)。
 
 <ComponentPreview
   name="code-block-diff"
@@ -218,7 +218,7 @@ const id = React.useId()
 
 ## 错误 \{#destructive\}
 
-错误和失败的输出用 `variant="destructive"`。
+错误和失败的输出用 `variant="destructive"`。只有 `CodeBlockTitle` 用危险色；代码、头部和头部里的操作保持平常的颜色。
 
 <ComponentPreview
   name="code-block-destructive"

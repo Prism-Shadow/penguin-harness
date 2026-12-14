@@ -82,7 +82,7 @@ To match the AI Elements look, build it from a [Hover Card](/docs/components/hov
 
 ## Accessibility
 
-Screen readers read the trigger as "Context 42% used, 84.3K of 200K tokens". Token counts follow the `KitProvider` locale.
+Screen readers read the trigger as “Context 42% used, 84K of 200K tokens”. Token counts are written the same way in every language: `850`, `1.8K`, `61K`, `1M`.
 
 ## API Reference
 
@@ -99,7 +99,7 @@ A [Popover](/docs/components/popover) root.
 
 ### ContextTrigger
 
-A `PopoverTrigger` that opens on hover too. Its children replace the percentage after the ring.
+A `PopoverTrigger` that opens on hover too. Its children replace the percentage after the ring. In a `PromptInputFooter` it is a bordered 32px pill like the other toolbar controls, and in a composer narrower than 45rem it shows the ring alone until the warning level.
 
 ### ContextRing
 
@@ -119,7 +119,7 @@ A breakdown row of your own, such as messages or tool results.
 
 | Prop | Type | Default | Description |
 | --- | --- | --- | --- |
-| `value` | `number` | - | The tokens on this line, shown compact. |
+| `value` | `number` | - | The tokens on this line, shown compact, as in `61K`. |
 | `children` | `ReactNode` | - | What the line is. |
 
 ### ContextContent, ContextContentBody, ContextContentFooter

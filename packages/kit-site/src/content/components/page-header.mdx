@@ -55,7 +55,9 @@ PageFrame
 
 `PageFrame` is the frame of a top-level page: the page’s scroller and one centered column inside it. Put the `PageHeader` first, then the page’s sections. Every page in a frame has the same width and padding, and the scrollbar’s room is always reserved, so a title keeps its place from page to page.
 
-Inside a `PageFrame` narrower than `collapseBelow`, the actions take one row under the title, starting at its leading edge. A search field takes the width that is left, the actions in `PageHeaderSecondary` hide, and `PageHeaderMore` shows in their place. Put a more menu that lists the same actions in `PageHeaderMore`. A header outside a `PageFrame` never folds; its actions only wrap.
+Inside a `PageFrame` narrower than `collapseBelow`, the actions take one row under the title, starting at its leading edge. A search field takes the width that is left, the actions in `PageHeaderSecondary` hide, and `PageHeaderMore` shows in their place.
+
+Put a more menu that lists the same actions in `PageHeaderMore`. A header outside a `PageFrame` never folds; its actions only wrap.
 
 ## Examples
 
@@ -79,11 +81,23 @@ Use `size="sm"` in a dialog, a card or a panel, with `render={<h2 />}` on the ti
 
 ## API Reference
 
+### PageFrame
+
+| Prop               | Type                  | Default     |
+| ------------------ | --------------------- | ----------- |
+| `width`            | `"default" \| "full"` | `"default"` |
+| `contentClassName` | `string`              | -           |
+
+`width="full"` drops the column’s maximum width, for a canvas or a wide table. `className` styles the scroller and `contentClassName` the column, such as its gap.
+
 ### PageHeader
 
-| Prop   | Type                  | Default     |
-| ------ | --------------------- | ----------- |
-| `size` | `"default" \| "sm"` | `"default"` |
+| Prop            | Type                   | Default     |
+| --------------- | ---------------------- | ----------- |
+| `size`          | `"default" \| "sm"`    | `"default"` |
+| `collapseBelow` | `"sm" \| "md" \| "lg"` | `"md"`      |
+
+`collapseBelow` is the `PageFrame` width under which the actions move to their own row and the secondary ones fold: 32rem for `sm`, 40rem for `md` and 56rem for `lg`.
 
 Takes the props of a `header`.
 
@@ -109,4 +123,12 @@ One line under the title, such as a status or an id.
 
 ### PageHeaderActions
 
-The page's controls.
+The page's controls. In a narrow `PageFrame`, an `Input` or an `InputGroup` among them grows to fill the row. Add `data-grow` to any other child that should grow.
+
+### PageHeaderSecondary
+
+Actions that show beside the title on a wide page and hide on a narrow one.
+
+### PageHeaderMore
+
+Shows only where `PageHeaderSecondary` is hidden. Put a [Dropdown Menu](/docs/components/dropdown-menu) on an icon button in it, with the same actions.

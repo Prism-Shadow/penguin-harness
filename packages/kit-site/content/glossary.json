@@ -5,7 +5,7 @@
       "id": "session",
       "en": "session",
       "zh": "会话",
-      "context": "noun: the container with state (model, workspace, history)",
+      "context": "noun: the technical container with state (model, workspace, history): its id, its API and log wording, a per-session scope. The chat people open and read is a conversation (对话)",
       "enPattern": "\\bsessions?\\b",
       "accept": [
         "会话"
@@ -16,7 +16,7 @@
           "label": "对话 / 聊天 for a session"
         }
       ],
-      "notes": "A session holds a conversation. Kit and app UI say 会话; the original Web App's English “Session” (33 of 108) is drift. The penguin.ooo docs prose keeps its own rule (Session in English).",
+      "notes": "A session holds a conversation. 会话 is for the technical session; what people see as a chat (sidebar, shortcuts, search, titles) is a conversation, 对话: 「搜索对话」, not 「搜索会话」 (d1 review, D7). Where the English says “session”, the Chinese is 会话, never 对话; English “Session” left in Chinese copy is drift. The penguin.ooo docs prose keeps its own rule (Session in English).",
       "status": "approved",
       "original": {
         "agrees": "mostly",
@@ -29,7 +29,7 @@
       "id": "conversation",
       "en": "conversation / chat",
       "zh": "对话",
-      "context": "noun: the message thread inside a session",
+      "context": "noun: a chat with an Agent as people see it (sidebar, shortcuts, search, titles); the message thread inside a session",
       "enPattern": "\\b(conversations?|chats?)\\b",
       "enExclude": "\\b(live|group|team) chats?\\b|\\bchat (bubbles?|apps?|block|component|ui|support)\\b",
       "accept": [
@@ -41,7 +41,7 @@
           "label": "聊天"
         }
       ],
-      "notes": "Not 聊天 in a work tool.",
+      "notes": "Not 聊天 in a work tool, and not 会话: that is the technical session (its id, API, logs).",
       "status": "approved",
       "original": {
         "agrees": "mostly",
@@ -1633,7 +1633,7 @@
     {
       "id": "D8",
       "title": "session and workspace",
-      "ruling": "会话 and 工作区 in the kit and app UI. The penguin.ooo docs prose may keep its own rule (English in prose); this checker does not read it.",
+      "ruling": "会话 (never the English “Session”) for a session and 工作区 for a workspace in the kit and app UI. The d1 review narrowed which thing is a session: the technical container (its id, API, logs, a per-session scope) is a session, 会话; the chat people open and read is a conversation, 对话. The penguin.ooo docs prose may keep its own rule (English in prose); this checker does not read it.",
       "reason": "The original UI already uses 会话 and 工作区 most of the time; the English forms there are drift.",
       "original": "The Web App's UI mostly agrees: for “session” 会话 73, English “Session” 33 and 对话 6 of 108; for “workspace” 工作区 36 and Workspace 7 of 45. Docs and blog prose follow the writing skill, which keeps the English: Session 780× vs 会话 500×, Workspace 184× vs 工作区 41×. The Web App also renders “conversation” as 会话 in 38 of 169 strings."
     },

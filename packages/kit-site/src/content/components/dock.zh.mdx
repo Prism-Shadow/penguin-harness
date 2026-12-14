@@ -6,7 +6,7 @@ base: base
 component: true
 ---
 
-{/* en: sha256:ad3d24498554 */}
+{/* en: sha256:c98e918e0b18 */}
 
 <ComponentPreview name="dock-demo" />
 
@@ -56,6 +56,7 @@ Dock
 │   │   └── DockTab
 │   └── DockActions
 │       └── DockClose
+├── DockSubBar
 └── DockContent
 ```
 
@@ -66,6 +67,12 @@ Dock
 `side="right"` 让它作为一栏停靠在 [AppShell](/docs/components/app-shell) 的末端。窗口窄于 38rem 时，它改为盖在主栏上，对话不会被挤窄。
 
 <ComponentPreview name="app-shell-dock" type="block" />
+
+### 窗格头部 \{#pane-headers\}
+
+右侧 Dock 的头部和旁边的 [Chat Header](/docs/components/chat-header) 一样高，所以两者下方的分隔线连成一条。`DockSubBar` 是头部下方属于面板自己的一栏，比如文件的面包屑，高度相同。标签页多到放不下时，标签栏会把选中的标签页滚动到可见位置。
+
+<ComponentPreview name="dock-side" />
 
 ### 显示和隐藏 \{#show-and-hide\}
 
@@ -107,11 +114,11 @@ export function Workbench() {
 
 ### DockHeader \{#dockheader\}
 
-顶部一行：先是标签页，再是操作按钮。
+顶部一行：先是标签页，再是操作按钮。在底部 Dock 上它是 36px 高的一条。在右侧 Dock 上它采用 `--pane-header-height`，也就是 `ChatHeader` 的高度，默认间距下为 48px。
 
 ### DockTabList \{#docktablist\}
 
-标签页列表。放不下时可以横向滚动。
+标签页列表。放不下时可以横向滚动，并在还能滚动的一侧边缘渐隐。挂载时、选中或新增标签页时，以及调整 Dock 尺寸时，选中的标签页都会滚动到可见位置。
 
 ### DockTab \{#docktab\}
 
@@ -126,6 +133,10 @@ export function Workbench() {
 ### DockActions \{#dockactions\}
 
 头部末端的图标按钮，比如新增和隐藏。
+
+### DockSubBar \{#docksubbar\}
+
+头部下方属于面板自己的一栏，比如文件的面包屑或浏览器的地址栏。它的高度是窗格头部高度 `--pane-header-height`，下方带边框。把它放在 `DockHeader` 和 `DockContent` 之间，或放在按列布局的 `DockContent` 的最前面。
 
 ### DockClose \{#dockclose\}
 
