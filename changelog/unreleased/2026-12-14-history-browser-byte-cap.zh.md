@@ -3,7 +3,7 @@
 - **Date:** 2026-12-14
 - **Type:** fix
 - **Scope:** `web`, `session`
-- **PR:** PR_URL
+- **PR:** [#2212](https://github.com/Prism-Shadow/penguin-harness/pull/2212)
 - **Issue:** [#2197](https://github.com/Prism-Shadow/penguin-harness/issues/2197)
 
 [English](2026-12-14-history-browser-byte-cap.md)
