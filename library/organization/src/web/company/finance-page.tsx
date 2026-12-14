@@ -626,7 +626,7 @@ export function FinancePage() {
           {/* In a narrow card the Status and Cumulative columns fold under each employee's name,
               so every figure stays on screen without a sideways scroll. */}
           <FinanceCard title={S.company.finance.spendTree}>
-            <Table>
+            <Table className="@max-xl/main:table-fixed">
               <TableHeader>
                 <TableRow>
                   <TableHead>{S.company.overview.employees}</TableHead>
@@ -639,7 +639,9 @@ export function FinancePage() {
                       </InfoPopover>
                     </span>
                   </TableHead>
-                  <TableHead className="text-end">{S.company.finance.budget}</TableHead>
+                  <TableHead className="text-end @max-xl/main:w-32">
+                    {S.company.finance.budget}
+                  </TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -660,7 +662,7 @@ export function FinancePage() {
                     (value) => formatOrgMoney(value, currency),
                   );
                   const spendCell = (
-                    <div className="flex min-w-40 items-center gap-2">
+                    <div className="flex min-w-0 items-center gap-2 @xl/main:min-w-40">
                       <SpendBar
                         label={spendLabel(employee.cumulative, employee.budget, employee.ratio)}
                         {...(employee.ratio !== undefined ? { ratio: employee.ratio } : {})}
@@ -675,7 +677,9 @@ export function FinancePage() {
                     <TableRow key={employee.agentId}>
                       <TableCell>
                         <div
-                          className="flex min-w-0 items-center gap-2"
+                          className={`flex min-w-0 items-center gap-2${
+                            depth * INDENT_PX > 32 ? " @max-xl/main:ps-8!" : ""
+                          }`}
                           style={{ paddingInlineStart: depth * INDENT_PX }}
                         >
                           <EmployeeAvatar
@@ -686,12 +690,17 @@ export function FinancePage() {
                           <Tooltip>
                             <TooltipTrigger
                               render={
-                                <div className="flex min-w-0 max-w-56 flex-col">
+                                <div
+                                  data-tooltip-owned=""
+                                  className="flex min-w-0 max-w-56 flex-col"
+                                >
                                   <span className="flex min-w-0 items-center gap-1.5 font-medium">
-                                    <span className="truncate">{employee.name}</span>
+                                    <span className="min-w-0 truncate">{employee.name}</span>
                                     {employee.reportsTo === null &&
                                       employee.title.trim().toLowerCase() !== "ceo" && (
-                                        <Badge variant="secondary">{S.company.ceo}</Badge>
+                                        <Badge variant="secondary" className="shrink-0">
+                                          {S.company.ceo}
+                                        </Badge>
                                       )}
                                   </span>
                                   <span className="truncate text-xs text-muted-foreground">
@@ -700,11 +709,15 @@ export function FinancePage() {
                                 </div>
                               }
                             />
-                            <TooltipContent>{rowHint}</TooltipContent>
+                            <TooltipContent className="wrap-anywhere">
+                              {[employee.name, rowHint].filter(Boolean).join(" · ")}
+                            </TooltipContent>
                           </Tooltip>
                         </div>
                         <div
-                          className="mt-1.5 flex flex-col gap-1.5 @xl/main:hidden"
+                          className={`mt-1.5 flex min-w-0 flex-col gap-1.5 @xl/main:hidden${
+                            depth * INDENT_PX > 32 ? " @max-xl/main:ps-8!" : ""
+                          }`}
                           style={{ paddingInlineStart: depth * INDENT_PX }}
                         >
                           {marks.map((mark) => (
@@ -752,7 +765,7 @@ export function FinancePage() {
                                       BUDGET_EDIT_SCOPE,
                                     )
                                   }
-                                  className="tabular-nums"
+                                  className="tabular-nums @max-xl/main:gap-1 @max-xl/main:px-1.5"
                                 >
                                   <span
                                     className={
@@ -782,12 +795,12 @@ export function FinancePage() {
             {ticketRows.length === 0 ? (
               <CardDescription>{S.company.finance.ticketsEmpty}</CardDescription>
             ) : (
-              <Table>
+              <Table className="@max-xl/main:table-fixed">
                 <TableHeader>
                   <TableRow>
                     <TableHead>{S.nav.org.tickets}</TableHead>
                     <TableHead className="@max-xl/main:hidden">{S.company.status}</TableHead>
-                    <TableHead className="text-end">
+                    <TableHead className="text-end @max-xl/main:w-32">
                       <span className="inline-flex items-center gap-1">
                         {S.company.finance.rolledUp}
                         <InfoPopover subject={S.company.finance.rolledUp}>
@@ -818,7 +831,9 @@ export function FinancePage() {
                       <TableRow key={ticket.ticketId}>
                         <TableCell>
                           <div
-                            className="flex min-w-0 items-center gap-1"
+                            className={`flex min-w-0 items-center gap-1${
+                              depth * INDENT_PX > 32 ? " @max-xl/main:ps-8!" : ""
+                            }`}
                             style={{ paddingInlineStart: depth * INDENT_PX }}
                           >
                             {children > 0 ? (
@@ -832,7 +847,7 @@ export function FinancePage() {
                                     : S.company.finance.expandChildren
                                 }: ${ticket.title}`}
                                 onClick={() => toggleTicket(ticket.ticketId)}
-                                className="text-muted-foreground"
+                                className="shrink-0 text-muted-foreground"
                               >
                                 <ChevronRightIcon className={open ? "rotate-90" : ""} />
                               </Button>
@@ -842,11 +857,11 @@ export function FinancePage() {
                             )}
                             {/* The title is the link; the rest of the row reads. */}
                             <TitleButton
-                              className="max-w-72 truncate font-medium"
-                              hint={rowHint}
+                              className="min-w-0 max-w-72 shrink truncate font-medium"
+                              hint={[ticket.title, rowHint].filter(Boolean).join(" · ")}
                               onClick={() => openTicket(ticket.ticketId)}
                             >
-                              {ticket.title}
+                              <span className="block min-w-0 truncate">{ticket.title}</span>
                             </TitleButton>
                             {children > 0 && !open && (
                               <span className="shrink-0 text-xs text-muted-foreground">

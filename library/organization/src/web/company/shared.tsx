@@ -120,8 +120,14 @@ export function TitleButton({
   const button = (
     <Link
       variant="standalone"
-      // kit-native: the kit's Link rendered as a button (its documented `render`): it opens a dialog, not a URL
-      render={<button type="button" onClick={onClick} />}
+      render={
+        // kit-native: the kit Link renders a button here to open a dialog.
+        <button
+          type="button"
+          onClick={onClick}
+          data-tooltip-owned={hint !== undefined ? "" : undefined}
+        />
+      }
       className={cn("min-w-0 text-start", className)}
     >
       {children}
@@ -130,7 +136,7 @@ export function TitleButton({
   return hint !== undefined ? (
     <Tooltip>
       <TooltipTrigger render={button} />
-      <TooltipContent>{hint}</TooltipContent>
+      <TooltipContent className="wrap-anywhere">{hint}</TooltipContent>
     </Tooltip>
   ) : (
     button
