@@ -1,5 +1,4 @@
-import type { KubaiIconComponent, KubaiIconProps   KeyboardIcon,
-} from "kubai-icons-react"
+import type { KubaiIconComponent, KubaiIconProps } from "kubai-icons-react"
 import {
   ActivityIcon,
   BellIcon,
@@ -19,6 +18,7 @@ import {
   SettingsIcon,
   ShieldCheckIcon,
   TriangleAlertIcon,
+  KeyboardIcon,
   UserIcon,
 } from "kubai-icons-react"
 
