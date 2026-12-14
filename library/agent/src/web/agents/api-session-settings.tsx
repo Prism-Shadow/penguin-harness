@@ -133,7 +133,8 @@ export function ApiSessionSettings({
   onSaved,
   onBusy,
 }: ApiSettingsProps) {
-  const [defaultThinking, setDefaultThinking] = useState<string | null>(null);
+  /** The Agent's level and the Project's new-chat level, what a run without an API level starts from. */
+  const [inherited, setInherited] = useState<{ agent: string; project?: string } | null>(null);
   const [models, setModels] = useState<ModelsResponse | null>(null);
   /** The machine the Agent lives on (null: this server): its models, defaults and Workspaces. */
   const machineId = useAgentLocation();
@@ -141,7 +142,7 @@ export function ApiSessionSettings({
   useEffect(() => {
     let cancelled = false;
     setModels(null);
-    setDefaultThinking(null);
+    setInherited(null);
     setLoadError(null);
     void Promise.all([
       api.getModels(projectId, machineId),
@@ -151,9 +152,10 @@ export function ApiSessionSettings({
       (res) => {
         if (!cancelled) {
           setModels(res[0]);
-          setDefaultThinking(
-            effectiveThinkingLevel(res[1].config.model?.thinkingLevel ?? "", res[2].thinkingLevel),
-          );
+          setInherited({
+            agent: res[1].config.model?.thinkingLevel ?? "",
+            ...(res[2].thinkingLevel !== undefined ? { project: res[2].thinkingLevel } : {}),
+          });
         }
       },
       (error: unknown) => {
@@ -183,6 +185,10 @@ export function ApiSessionSettings({
   const thinkingRow = thinkingRef
     ? models?.models.find((m) => sameModelRef(m, thinkingRef))
     : undefined;
+  const defaultThinking =
+    inherited === null
+      ? null
+      : effectiveThinkingLevel(inherited.agent, inherited.project, thinkingRow);
   return (
     <RuledSection title={S.agent.apiSessionSettings} info={S.agent.apiSessionSettingsHint}>
       <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
@@ -210,7 +216,9 @@ export function ApiSessionSettings({
           )}
         </div>
         {/* The level applies to the model above (the Project default when none is set): that
-            model's levels, and no field at all for a model with nothing to choose. */}
+            model's levels, and no field at all for a model with nothing to choose. There is no
+            "unset": the server stores a level on every write (the one shown until then is the
+            level a run starts from), and converts it when the model changes. */}
         {offersThinkingChoice(pickerLevels(thinkingRow)) && (
           <div className="min-w-0">
             <FieldLabel>{S.chat.thinkingLevel}</FieldLabel>
@@ -226,16 +234,6 @@ export function ApiSessionSettings({
                 })
               }
             />
-            {value.thinkingLevel !== null && (
-              <Button
-                size="sm"
-                variant="ghost"
-                disabled={locked}
-                onClick={() => void write.set({ thinkingLevel: null })}
-              >
-                {S.common.reset}
-              </Button>
-            )}
           </div>
         )}
         <div className="min-w-0 md:col-span-2">

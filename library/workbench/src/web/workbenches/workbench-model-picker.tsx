@@ -146,6 +146,7 @@ export function WorkbenchModelPicker({
                   effectiveThinkingLevel(
                     agent.config.model?.thinkingLevel ?? "",
                     defaults.thinkingLevel,
+                    row,
                   ),
                 ),
                 title: S.chat.thinkingLevel,

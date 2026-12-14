@@ -12,6 +12,7 @@ import type { PluginModules } from "@prismshadow/penguin-library-plugin/mechanis
 import type { AppSeeds } from "./app-seeds.js";
 import { recordMigrated } from "@prismshadow/penguin-library-workbench/rsi-workbench-migration";
 import { MAX_OUTPUT_TOKENS_MIGRATION } from "@prismshadow/penguin-library-project/max-output-tokens-migration";
+import { THINKING_LEVEL_MIGRATION } from "./thinking-level-migration.js";
 import type {
   Access,
   AgentIndex,
@@ -87,6 +88,8 @@ export class ProjectServiceProvider {
           recordMigrated(this.dataMigrations, projectId, at);
           // Its rows are seeded with the output limits already: nothing for that migration.
           this.dataMigrations.finish(MAX_OUTPUT_TOKENS_MIGRATION, projectId, at);
+          // Everything it stores carries a thinking level: nothing for that migration either.
+          this.dataMigrations.finish(THINKING_LEVEL_MIGRATION, projectId, at);
         },
       },
       pluginModules: this.pluginModules,

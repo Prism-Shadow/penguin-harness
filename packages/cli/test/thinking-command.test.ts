@@ -56,9 +56,9 @@ describe("configuredThinkingLevel (display mirror of core's resolution chain)", 
     expect(configuredThinkingLevel(source("high", "low"))).toBe("high");
   });
 
-  it("falls back to the Project default, then the built-in medium", () => {
+  it("falls back to the Project default; with neither there is no built-in level (the model's own is core's)", () => {
     expect(configuredThinkingLevel(source(undefined, "xhigh"))).toBe("xhigh");
-    expect(configuredThinkingLevel(source(undefined, undefined))).toBe("medium");
+    expect(configuredThinkingLevel(source(undefined, undefined))).toBeUndefined();
   });
 
   it('a stored legacy "none" still displays as-is (never rewritten)', () => {

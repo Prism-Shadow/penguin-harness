@@ -12,6 +12,7 @@
 import * as mmsp from "@prismshadow/mmsp";
 import { CLIENT_CREDENTIALS, routedClientType } from "@prismshadow/mmsp/credentials";
 import { THINKING_LEVEL_NAMES } from "../interfaces/environment.js";
+import type { ThinkingLevelName } from "../interfaces/shared.js";
 import { sameEndpoint } from "../state/model-connection.js";
 
 /** Clients whose rows send a thinking level only once opted in. */
@@ -99,4 +100,74 @@ export function withholdsThinking(
   const client = thinkingClientFor(modelId, clientType);
   if (client === undefined || !OPT_IN_THINKING_CLIENTS.has(client)) return false;
   return !thinkingOptedIn(modelId, client, override, baseUrl);
+}
+
+/** The MMSP functions read for one model's default and applied level; absent on an older MMSP. */
+interface MmspLevelFunctions {
+  thinkingLevelsFor(model: string, clientType: string): string[];
+  appliedThinkingLevelFor(model: string, clientType: string, level: string): string | undefined;
+  defaultThinkingLevelFor(model: string, clientType: string): string | undefined;
+}
+const levelFunctions = mmsp as unknown as Partial<MmspLevelFunctions>;
+
+const isLevel = (value: unknown): value is ThinkingLevelName =>
+  typeof value === "string" && (THINKING_LEVEL_NAMES as readonly string[]).includes(value);
+
+/** The levels MMSP lists for a model on its client and endpoint; empty where it lists none or cannot say. */
+function listedLevels(modelId: string, client: string, baseUrl?: string): string[] {
+  const row = registryThinkingRow(modelId, client, baseUrl);
+  if (row) return row.thinking_levels ?? [];
+  try {
+    return levelFunctions.thinkingLevelsFor?.(modelId, client) ?? [];
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * The model's own default thinking level (MMSP: the vendor's documented level, else the middle of
+ * its list) on its routed client and endpoint; undefined where the model lists no levels.
+ */
+export function modelDefaultThinkingLevel(
+  modelId: string,
+  clientType?: string,
+  baseUrl?: string,
+): ThinkingLevelName | undefined {
+  const client = thinkingClientFor(modelId, clientType);
+  if (client === undefined) return undefined;
+  const row = registryThinkingRow(modelId, client, baseUrl);
+  let named: unknown;
+  try {
+    named = row
+      ? row.default_thinking_level
+      : levelFunctions.defaultThinkingLevelFor?.(modelId, client);
+  } catch {
+    return undefined;
+  }
+  return isLevel(named) && listedLevels(modelId, client, baseUrl).includes(named)
+    ? named
+    : undefined;
+}
+
+/**
+ * The level a request at `level` applies as on this model — what a stored level is shown as, and
+ * what a write on an explicit action stores. `level` itself where the model lists no levels or
+ * MMSP cannot say.
+ */
+export function thinkingLevelOnModel(
+  level: ThinkingLevelName,
+  modelId: string,
+  clientType?: string,
+  baseUrl?: string,
+): ThinkingLevelName {
+  const client = thinkingClientFor(modelId, clientType);
+  if (client === undefined) return level;
+  const listed = listedLevels(modelId, client, baseUrl);
+  if (listed.length === 0 || listed.includes(level)) return level;
+  try {
+    const applied = levelFunctions.appliedThinkingLevelFor?.(modelId, client, level);
+    return isLevel(applied) && listed.includes(applied) ? applied : level;
+  } catch {
+    return level;
+  }
 }

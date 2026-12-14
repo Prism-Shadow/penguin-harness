@@ -36,7 +36,10 @@ import {
   assertPluginWorkbenchesInstallable,
   installPluginWorkbenches,
 } from "./plugin-workbenches.js";
+import type { ThinkingLevelName } from "../interfaces/shared.js";
 import { loadAgentVault } from "./agent-vault.js";
+import { loadProjectConfig } from "./project-config.js";
+import { SEED_THINKING_LEVEL, seedThinkingLevel } from "../llm/entry-thinking-level.js";
 import { assertValidId, isValidId } from "./ids.js";
 import { isWindowsReservedName, WINDOWS_RESERVED_RULE } from "./reserved-names.js";
 import {
@@ -220,7 +223,7 @@ export async function loadAgentState(opts?: {
   ]);
   const preset = opts.init.preset;
   const systemConfig: SystemConfig = {
-    ...defaultSystemConfig(),
+    ...(await seededSystemConfig(root, projectId)),
     ...(preset?.name !== undefined ? { name: preset.name } : {}),
     ...(preset?.description !== undefined ? { description: preset.description } : {}),
     ...(preset?.system === true ? { system: true } : {}),
@@ -328,6 +331,23 @@ export async function provisionSystemAgent(opts?: {
  * Requires an existing Agent: unlike an init-enabled `loadAgentState` this never initializes a new
  * one — it throws when `system_config.yaml` is missing.
  */
+/**
+ * The defaults a new (or reset) Agent's `system_config.yaml` is written with: the seed, its
+ * `model.thinking_level` written as the level a new chat in this Project sends
+ * (llm/entry-thinking-level.ts `seedThinkingLevel`), so the Agent settings show it. A Project
+ * config that cannot be read leaves SEED_THINKING_LEVEL — an Agent is never refused for it.
+ */
+async function seededSystemConfig(root: string, projectId: string): Promise<SystemConfig> {
+  const seed = defaultSystemConfig();
+  let level: ThinkingLevelName;
+  try {
+    level = seedThinkingLevel(await loadProjectConfig(root, projectId));
+  } catch {
+    level = SEED_THINKING_LEVEL;
+  }
+  return { ...seed, model: { ...seed.model, thinking_level: level } };
+}
+
 export async function resetSystemConfigToDefaults(
   root: string,
   projectId: string,
@@ -351,7 +371,7 @@ export async function resetSystemConfigToDefaults(
     ...(prev.author !== undefined ? { author: prev.author } : {}),
     // What the Agent is, not a default: the system Agent stays the system Agent.
     ...(prev.system === true ? { system: true } : {}),
-    ...defaultSystemConfig(),
+    ...(await seededSystemConfig(root, projectId)),
     version: agentStateVersion(prev),
   };
   await atomicWriteFile(configPath, stringifyYaml(next), { followSymlinks: true });

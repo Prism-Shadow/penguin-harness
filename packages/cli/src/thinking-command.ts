@@ -102,14 +102,17 @@ export interface ThinkingConfigSource {
  * core resolves at Session creation (core/src/agent.ts `configuredThinkingLevel`, the single
  * rule; the web draft picker mirrors it too in the model-picker feature's thinking-level.ts — keep the
  * sites in sync): the Agent's explicit `model.thinking_level` > the Project's
- * `default_chat.thinking_level` > the built-in "medium". Used only for DISPLAY (`/thinking`
- * with no argument); runs without an override simply omit the parameter so core's own
- * fallback stays authoritative.
+ * `default_chat.thinking_level` > the model's own default, which core reads from MMSP (left to
+ * it: undefined here). Every Agent is written with a level, so the last rung answers only for a
+ * config edited by hand. Used only for DISPLAY (`/thinking` with no argument); runs without an
+ * override simply omit the parameter so core's own resolution, which pins the level on the
+ * Session it creates, stays authoritative.
  */
-export function configuredThinkingLevel(agent: ThinkingConfigSource): ThinkingLevelName {
+export function configuredThinkingLevel(
+  agent: ThinkingConfigSource,
+): ThinkingLevelName | undefined {
   return (
     agent.state.systemConfig.model?.thinking_level ??
-    agent.projectConfig.default_chat?.thinking_level ??
-    "medium"
+    agent.projectConfig.default_chat?.thinking_level
   );
 }

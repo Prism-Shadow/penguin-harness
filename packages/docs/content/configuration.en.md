@@ -209,7 +209,7 @@ The `[default_chat]` block prefills new chats in the Web App. It is managed on t
 | `agent_id` | string | — | The agent preselected for a new chat; must name an existing agent |
 | `workspace` | string | A temporary Workspace | The prefilled Workspace directory |
 | `approval_mode` | string | `allow-all` | The prefilled approval mode: `allow-all`, `deny-all`, `read-only` or `always-ask` |
-| `thinking_level` | string | — | Fallback thinking level (`none` / `low` / `medium` / `high` / `xhigh` / `max`) for agents whose config sets no `model.thinking_level` |
+| `thinking_level` | string | the default model's own default | New-chat thinking level (`none` / `low` / `medium` / `high` / `xhigh` / `max`): what a new agent is written with, and the fallback for an agent whose config sets no `model.thinking_level` |
 
 The default model is not part of this block: it stays the top-level `default_model`.
 
@@ -358,7 +358,7 @@ What the policy does buy, once switched on: a destructive one-liner does not run
 | `system_prompt` | Built-in template | Required; the only template with placeholder substitution |
 | `max_turns` | `-1` | Maximum LLM turns per Task |
 | `model.max_tokens` | `128000` | Output Token ceiling per Request |
-| `model.thinking_level` | `medium` | The thinking level each model context opens at, unless the Session pins one |
+| `model.thinking_level` | the Project's new-chat level | The thinking level a new Session starts at; the Session stores it |
 | `model.timeoutMs` | `600000` | **Idle** budget for a Request, in milliseconds |
 | `compaction.max_context_length` | `256000` | Context Token threshold that triggers compaction |
 | `compaction.max_session_turns` | `-1` | Cumulative Session turn threshold |
@@ -386,7 +386,7 @@ What the policy does buy, once switched on: a destructive one-liner does not run
 - `kernel_version`: stamped at creation, when defaults are restored and at a kernel update. It is unrelated to `version` and never changed by your edits. A missing value means the config predates the mechanism, which counts as outdated.
 - `max_turns`: `-1` means unlimited; a positive integer caps the Task.
 - `model.max_tokens`: `-1` means no cap (the provider default). The value is a ceiling, not a reservation: nothing is billed unless generated. Each request clamps it to the model's own output limit (`max_output_tokens`) and to the model's `context_window` minus the estimated input, so no model is asked for more than it can return; an entry with no `context_window` assumes a 128000 window. An agent created before the default rose from 32000 keeps the value it was created with until you change it, restore the defaults or run a kernel update.
-- `model.thinking_level`: `none` / `low` / `medium` / `high` / `xhigh` / `max`. The level is fixed for a model context, so a change lands at the next compaction. Without this field, the Project's `[default_chat]` `thinking_level` applies, then `medium`.
+- `model.thinking_level`: `none` / `low` / `medium` / `high` / `xhigh` / `max`. The level is fixed for a model context, so a change lands at the next compaction. Every agent is written with a level; without this field (a hand edit), the Project's `[default_chat]` `thinking_level` applies, then the model's own default level.
 - `model.timeoutMs`: the longest wait for the next upstream event, reset by every event. It is not a cap on the request's total duration. It bounds the wait to connect and receive the first event, and the gaps between events. A model that keeps its reasoning off the wire spends its whole thinking phase inside that first gap, and so does a model behind a relay that consumes the thinking stream upstream and sends nothing until the answer starts. The default leaves room for both.
 - `compaction.max_context_length`: the effective threshold is the smaller of this value and the model's `context_window` minus a reserve of an eighth of the window, at least 8192 and at most 32768 tokens, which leaves the compaction room for its own request and the summary. A small-window model therefore compacts inside its window (a 32k window at 24,576, a 200k one at 175,000), while a window of 288,768 or more fires at this number. An entry with no `context_window` assumes a 128000 window, i.e. 112,000. `0` or less turns this trigger off; a request the provider refuses as sent still hands the context off (see [When the provider refuses a request](#when-the-provider-refuses-a-request)).
 - `compaction.max_session_turns`: `-1` means unlimited.

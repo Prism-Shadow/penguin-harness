@@ -62,14 +62,16 @@ describe("thinkingLevelLabel", () => {
 });
 
 describe("effectiveThinkingLevel (draft picker display — mirrors core agent.ts)", () => {
-  it("resolves Agent explicit > project default_chat > built-in medium, the same chain core applies", () => {
+  it("resolves Agent explicit > project default_chat > the model's own default, the same chain core applies", () => {
     // Agent's explicit level always wins — including over a set project default.
     expect(effectiveThinkingLevel("high", "low")).toBe("high");
     expect(effectiveThinkingLevel("none", "low")).toBe("none"); // a stored legacy "none" is explicit too
     // No explicit agent level ("") -> the project default.
     expect(effectiveThinkingLevel("", "low")).toBe("low");
-    // Neither -> the built-in "medium" (the documented Agent default).
-    expect(effectiveThinkingLevel("", undefined)).toBe("medium");
+    // Neither -> the model's own default; no built-in level, so nothing without a model.
+    const row = { thinking: { levels: ["low", "high"], appliesAs: {}, defaultLevel: "high" } };
+    expect(effectiveThinkingLevel("", undefined, row)).toBe("high");
+    expect(effectiveThinkingLevel("", undefined)).toBe("");
   });
 });
 

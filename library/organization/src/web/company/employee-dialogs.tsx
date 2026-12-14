@@ -585,7 +585,6 @@ export function EmployeeEditDialog({
       ([config, defaults, desk, models, org]) => {
         if (cancelled) return;
         const own = config.config.model?.thinkingLevel ?? "";
-        const effective = effectiveThinkingLevel(own, defaults?.thinkingLevel);
         const pin = desk?.session.thinkingLevel ?? "";
         // The model the level applies to: the desk Session's, else the one a new desk would
         // take — the employee's own, the organization's, the Project default.
@@ -593,6 +592,7 @@ export function EmployeeEditDialog({
           ? { provider: desk.session.provider, modelId: desk.session.modelId }
           : (employee.model ?? org?.settings.model ?? models?.defaultModel);
         const row = ref ? models?.models.find((m) => sameModelRef(m, ref)) : undefined;
+        const effective = effectiveThinkingLevel(own, defaults?.thinkingLevel, row);
         setLevels({
           own,
           effective,

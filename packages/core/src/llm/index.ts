@@ -56,9 +56,17 @@ export {
 } from "./context-limits.js";
 export {
   OPT_IN_THINKING_CLIENTS,
+  modelDefaultThinkingLevel,
   registryThinkingRow,
   thinkingClientFor,
+  thinkingLevelOnModel,
   thinkingOptedIn,
   withholdsThinking,
 } from "./thinking-registry.js";
 export type { RegistryThinkingRow } from "./thinking-registry.js";
+export {
+  entryDefaultThinkingLevel,
+  entryThinkingLevel,
+  SEED_THINKING_LEVEL,
+  seedThinkingLevel,
+} from "./entry-thinking-level.js";

@@ -91,8 +91,9 @@ export function rowLevelNames(
 }
 
 /**
- * The model's own default level among `levels`, else the nearest stand-in a picker with nothing
- * stored starts from: "medium" where listed, else the first level.
+ * The model's own default level among `levels`, else the stand-in a form with nothing stored
+ * preselects (a row MMSP names no default for — a custom row opted in by its override): "medium"
+ * where listed, else the first level. A preselection only; the form's Save writes it.
  */
 export function modelDefaultLevel(
   row: ThinkingRow | null | undefined,
@@ -134,17 +135,19 @@ export function pickerLevelLabel(
  * Effective thinking level for the draft picker's DISPLAY — the SAME chain core resolves
  * when a Session is created (core/src/agent.ts `configuredThinkingLevel`, the single rule):
  * the Agent's explicit `model.thinking_level` > the Project's `default_chat.thinking_level`
- * > the built-in "medium". Keep the two sites in sync. `agentLevel` is the raw agent-config
- * value ("" = no explicit override); `projectDefault` is `default_chat.thinking_level`
- * (undefined when the Project sets none). The picker shows this effective value; picking
- * still writes through to the AGENT config only — the project default is a fallback, never
- * overwritten by the picker.
+ * > the model's own default level (`row`'s, MMSP's) > "" (nothing: no level is sent). There is
+ * no built-in level — every Agent is written with one — so the last rungs answer only for a
+ * config edited by hand. Keep the two sites in sync. `agentLevel` is the raw agent-config
+ * value ("" = none); `projectDefault` is `default_chat.thinking_level` (undefined when the
+ * Project sets none). The picker shows this effective value; picking still writes through to
+ * the AGENT config only — the project default is a fallback, never overwritten by the picker.
  */
 export function effectiveThinkingLevel(
   agentLevel: string,
   projectDefault: string | undefined,
+  row?: ThinkingRow | null,
 ): string {
-  return agentLevel || (projectDefault ?? "medium");
+  return agentLevel || projectDefault || row?.thinking?.defaultLevel || "";
 }
 
 /**

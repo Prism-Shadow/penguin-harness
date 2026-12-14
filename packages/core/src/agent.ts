@@ -65,6 +65,7 @@ import {
 } from "./llm/index.js";
 import { unreachableModel } from "./llm/unreachable-model.js";
 import { withholdsThinking } from "./llm/thinking-registry.js";
+import { entryDefaultThinkingLevel, entryThinkingLevel } from "./llm/entry-thinking-level.js";
 import { Environment } from "./environment/index.js";
 import {
   Writer,
@@ -240,11 +241,11 @@ export interface CreateSessionOptions {
   provider?: string;
   /**
    * Thinking level for this Session — a tri-state:
-   * - a `ThinkingLevelName` pins the level;
-   * - `undefined` (omitted) falls back to the config chain: the Agent's explicit
-   *   `model.thinking_level` > the Project's `default_chat.thinking_level` > the built-in
-   *   `"medium"` (see `configuredThinkingLevel`), read again for every model context the
-   *   Session opens;
+   * - a `ThinkingLevelName` pins the level, as it applies on the Session's model;
+   * - `undefined` (omitted) pins the config chain's level read at creation: the Agent's
+   *   explicit `model.thinking_level` > the Project's `default_chat.thinking_level` > the
+   *   model's own default (see `configuredThinkingLevel`), as it applies on the Session's model. The
+   *   created Session holds it (`Session.thinkingLevel`), for the host to store and show;
    * - `null` means "no thinking level": the config fallback is suppressed entirely
    *   (nothing goes into the LLM config).
    * Subagent spawning passes the parent Session's effective level (its level, or `null`
@@ -318,8 +319,9 @@ interface SessionSpec {
   credentialOverride: { apiKey: string | undefined; baseUrl: string | undefined };
   /**
    * The Session's thinking-level pin, the tri-state of {@link CreateSessionOptions.thinkingLevel}:
-   * a value pins every context opened from now on; `null` runs them without a level;
-   * `undefined` reads the Agent config's default when each context opens. Fixed at
+   * a value pins every context opened from now on (createSession always resolves one, unless
+   * asked for `null`); `null` runs them without a level; `undefined` (a resumed Session) reads
+   * the Agent config's default when each context opens. Fixed at
    * creation: a mid-session change (`Session.thinkingLevel`) is engine state — it rides
    * requests but reshapes no context and never lands here.
    */
@@ -547,23 +549,25 @@ export class Agent {
   /**
    * A Session's default thinking level when no explicit per-session level is given — the
    * resolution chain (the single rule, keep both sites on it): the Agent's explicit
-   * `model.thinking_level` > the Project's `default_chat.thinking_level` > the built-in
-   * `"medium"` (the documented Agent default). Read against the Agent State and the Project
-   * config a context is assembled from, so the default follows both files into each new
-   * context. Mirrored by
-   * the web draft picker's DISPLAY (web features/chat/thinking-level.ts
-   * `effectiveThinkingLevel`): the picker shows this effective value, and a pick writes
-   * through to the AGENT config — the project default is only ever a fallback, never
-   * overwritten from there.
+   * `model.thinking_level` > the Project's `default_chat.thinking_level` > the model's own
+   * default level (MMSP) > none. There is no built-in level: every Agent is written with one
+   * (at creation, and by the one-time migration for those stored before), so the last two rungs
+   * answer only for a config edited by hand. Read against the Agent State and the Project config
+   * a context is assembled from: a new Session pins it at creation, and a resumed Session its
+   * host stored no level for reads it again for each context it opens. Mirrored by the web draft
+   * picker's DISPLAY (library/model's thinking-level.ts `effectiveThinkingLevel`): the picker
+   * shows this effective value, and a pick writes through to the AGENT config — the project
+   * default is only ever a fallback, never overwritten from there.
    */
   private configuredThinkingLevel(
     state: AgentState,
     projectConfig: ProjectConfig,
-  ): ThinkingLevelName {
+    modelEntry: ModelEntry,
+  ): ThinkingLevelName | undefined {
     return (
       state.systemConfig.model?.thinking_level ??
       projectConfig.default_chat?.thinking_level ??
-      "medium"
+      entryDefaultThinkingLevel(projectConfig, modelEntry)
     );
   }
 
@@ -672,13 +676,15 @@ export class Agent {
     // The context's base thinking level — the Session's tri-state pin: a value wins over
     // every config; `null` — how subagent spawning says "the parent has none" — suppresses
     // the config fallback entirely; only `undefined` (no pin) reads the config chain,
-    // against this context's State (Agent explicit > Project default_chat > built-in
-    // "medium", see configuredThinkingLevel). A per-request parameter, not part of the
+    // against this context's State (Agent explicit > Project default_chat > the model's own
+    // default, see configuredThinkingLevel). A per-request parameter, not part of the
     // prefix: this is only the base the Session's live pin overrides; `session_meta` does not
     // record it (each request's `request_begin` records the level it went out at).
     const pin = spec.thinkingLevel;
     const thinkingLevel =
-      pin === null ? undefined : (pin ?? this.configuredThinkingLevel(state, projectConfig));
+      pin === null
+        ? undefined
+        : (pin ?? this.configuredThinkingLevel(state, projectConfig, modelEntry));
 
     // Compaction config: this context's baseline. It is no longer the last word — the engine
     // re-reads the section at every compaction checkpoint through `compactionReader` — but a
@@ -819,6 +825,18 @@ export class Agent {
     // object's load-time snapshot — a long-lived Agent, a self-spawned subagent's for
     // instance, would otherwise start Sessions on stale configuration).
     const context = await this.assembleContext(spec, modelEntry);
+    // The level is written at creation, never left to resolve later: the config default read
+    // now, or the level asked for, as it applies on this model — so the Session holds what its
+    // requests go out at, and its host stores and shows exactly that (Session.thinkingLevel).
+    // An explicit `null` stays "no level".
+    const pinned =
+      context.thinkingLevel === undefined
+        ? undefined
+        : entryThinkingLevel(this.projectConfig, modelEntry, context.thinkingLevel);
+    if (pinned !== undefined) {
+      spec.thinkingLevel = pinned;
+      context.thinkingLevel = pinned;
+    }
     const rt = this.buildRuntime(spec, context);
 
     const trace = new Writer({
@@ -826,7 +844,9 @@ export class Agent {
       sessionId,
     });
 
-    return this.newSession(spec, context, rt, trace);
+    const session = this.newSession(spec, context, rt, trace);
+    if (pinned !== undefined) session.thinkingLevel = pinned;
+    return session;
   }
 
   /**
@@ -1741,6 +1761,10 @@ export class Agent {
             err instanceof Error ? err.message : String(err),
           );
         }
+      },
+      thinkingLevelOn: async (ref, level) => {
+        const entry = await this.modelEntryOnDisk(ref);
+        return entry ? entryThinkingLevel(this.config, entry, level) : level;
       },
       reassembleInitialContext: async (ref) => {
         const next = await this.assembleContext(spec, await switchTargetEntry(ref));
