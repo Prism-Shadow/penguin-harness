@@ -40,7 +40,7 @@
  * 2026-11-19; and MiniMax M4 (MiniMax, OpenRouter and TokenDance), GLM-5.4 (Z.AI and
  * OpenRouter), Qwen 4 35B A3B (OpenRouter) and Gemini Nano Banana 3 (Google and OpenRouter), per
  * the registry MMSP 0.5.13 is to ship: 2026-12-09; and GPT-6.3 Astra (OpenAI and OpenRouter),
- * per the registry MMSP 0.6.0 is to ship: 2026-12-11).
+ * per MMSP 0.6.0's registry: 2026-12-11).
  * Docs: packages/docs/content/models.{zh,en}.md (site path /docs/models) documents the
  * provider groups and credential resolution described here.
  *
@@ -4020,6 +4020,7 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     displayName: "GPT-6.3 Astra",
     provider: "openai",
     contextWindow: 1050000,
+    maxOutputTokens: 128000,
     pricing: usd(0.4, 10, 40, { audio: { cacheRead: 0.4, cacheWrite: 8 } }),
     supportsVision: true,
   },
