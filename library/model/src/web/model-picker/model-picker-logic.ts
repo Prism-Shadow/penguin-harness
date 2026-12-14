@@ -149,7 +149,14 @@ export function initialGroupId<T extends ModelCredentialRowLike>(
 export function pickerRowTags(
   m: Pick<
     ModelInfo,
-    "provider" | "modelId" | "vision" | "fastMode" | "pricing" | "discount" | "chatEligible"
+    | "provider"
+    | "modelId"
+    | "vision"
+    | "fastMode"
+    | "pricing"
+    | "discount"
+    | "offPeak"
+    | "chatEligible"
   >,
   defaultModel: ModelRefValue | null | undefined,
   now: Date = new Date(),
@@ -164,6 +171,7 @@ export function pickerRowTags(
         provider: m.provider,
         modelId: m.modelId,
         ...(m.discount !== undefined ? { discount: m.discount } : {}),
+        ...(m.offPeak !== undefined ? { offPeak: m.offPeak } : {}),
         ...m.pricing,
       },
       now,

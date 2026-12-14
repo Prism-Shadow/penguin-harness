@@ -2782,6 +2782,9 @@ export const zh = {
       return `已新增 ${added} 个模型，更新 ${updated} 个模型`;
     },
     platformUpToDate: "已是最新",
+    /** After Penguin Go's "Sync models": built-in Penguin Go models the table lacks that the platform's catalog does not list, so the sync could not add them. */
+    platformUnlisted: (n: number): string =>
+      `${n} 个内置模型不在 Penguin Go 的目录里，「同步模型」不会补入，可用「同步新增模型」补入`,
     homepage: "模型主页",
     speedTest: "测速",
     /** The same icon button while its group's run is going: stops after the probe in flight. */

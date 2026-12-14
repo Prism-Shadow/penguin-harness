@@ -64,6 +64,12 @@ export interface UpdateBadges {
   navNotes: Partial<Record<BadgedRoute, string>>;
   /** The raised to-do of each dismissible trail, for the page that clears it; absent when down. */
   todos: Partial<Record<TodoKey, Todo>>;
+  /**
+   * The presets "Add new models" would add, whether or not the models trail was dismissed: the
+   * button that adds them stays while there are any, and a dismissal only puts the dot and the
+   * notice down. Null when there are none, or before the saved table has been read.
+   */
+  presetDelta: Todo | null;
   /** Whether the outermost chrome shows a dot at all. */
   any: boolean;
   /** What an anchor covering everything says — a combined case names none of them. Null when there is nothing. */
@@ -143,6 +149,7 @@ export function useUpdateBadges(eager = false, admin = false): UpdateBadges {
       ...(models !== null ? { models } : {}),
       ...(errors !== null ? { errors } : {}),
     },
+    presetDelta: presetTodo,
     any: sources.length > 0,
     note: noteText(badgeNote(sources)),
   };

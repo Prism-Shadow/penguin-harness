@@ -180,6 +180,7 @@ import {
   type FastModeProtocol,
   type ModelProviderBridgeAuth,
   type ModelProviderInfo,
+  type OffPeakDiscount,
 } from "../../model-catalog/index";
 
 import { canonicalClientType, groupKeyReaches } from "@prismshadow/penguin-core/model-connection";
@@ -478,6 +479,12 @@ export interface RowState {
    */
   discount?: number;
   /**
+   * The platform's peak/off-peak schedule the server reports for this row (Penguin Go's sync
+   * stores it): the card's off-peak badge follows it. A save that changes the price or identity
+   * drops it, as it drops the promotion. Absent when the platform sent none.
+   */
+  offPeak?: OffPeakDiscount;
+  /**
    * The row's OWN base URL input (empty = follow the group, else the client's default endpoint);
    * compared against originalBaseUrl to decide omit/override/clear (null).
    */
@@ -712,6 +719,7 @@ export function toRow(m: ModelsResponse["models"][number]): RowState {
   if (m.envKeyMasked !== undefined) row.envKeyMasked = m.envKeyMasked;
   if (m.credential) row.credential = m.credential;
   if (m.discount !== undefined) row.discount = m.discount;
+  if (m.offPeak !== undefined) row.offPeak = m.offPeak;
   return row;
 }
 
@@ -926,9 +934,13 @@ export function ModelsPage() {
   const projectId = currentProject?.projectId ?? null;
   const isOwner = currentProject?.role === "owner";
   /** The Models trail's raised badge, or undefined — "Add new models" and the notice appear with it. */
-  const todo = useUpdateBadges().todos.models;
+  const badges = useUpdateBadges();
+  /** The raised trail: the notice under the title, which "Dismiss" puts down. */
+  const todo = badges.todos.models;
+  /** What "Add new models" would add, dismissed or not: the header button and its confirmation. */
+  const presetDelta = badges.presetDelta;
   /** What the trail says, read at render time: `S` is a live binding swapped on locale change. */
-  const syncNote = todo ? S.todo.presetUpdates(todo.count) : "";
+  const syncNote = presetDelta ? S.todo.presetUpdates(presetDelta.count) : "";
   /** The notice's confirmation of adding the new presets is open (it lists the refs the delta named). */
   const [syncConfirmOpen, setSyncConfirmOpen] = useState(false);
   /** "Restore defaults" is waiting on its danger confirmation. */
@@ -1265,6 +1277,11 @@ export function ModelsPage() {
       adopt(res);
       if (res.added === 0 && res.updated === 0) toastInfo(S.models.platformUpToDate);
       else toastSuccess(S.models.platformSyncResult(res.added, res.updated));
+      // Built-in Penguin Go models the platform's catalog does not list: the sync cannot add them,
+      // and saying nothing would read as "there is nothing to add".
+      if (res.unlisted !== undefined && res.unlisted.length > 0) {
+        toastInfo(S.models.platformUnlisted(res.unlisted.length));
+      }
     } catch (error) {
       if (error instanceof ApiError && error.code === "platform_reauthorization_required") {
         keyLanded.current = false;
@@ -1878,9 +1895,11 @@ export function ModelsPage() {
                 header's width on one. That is also why the dot is gone: it marked this button as
                 the end of the models trail, and on a button that exists only when the trail does,
                 it would be lit every time it was seen. The sr-only sentence stays, folding what is
-                waiting into the accessible name in the wording the trail carried down.
-                Owner-only — the gate never raises this for a member. */}
-            {isOwner && todo && presetHost && (
+                waiting into the accessible name in the wording the trail carried down. It
+                follows what is waiting, not the trail: dismissing the notice puts the dot down
+                and leaves this button, or those presets could never be added again short of
+                "Restore defaults". Owner-only — the gate never raises this for a member. */}
+            {isOwner && presetDelta && presetHost && (
               <AddNewModelsButton
                 onOpen={() => setSyncConfirmOpen(true)}
                 disabled={busy || rows === null}
@@ -2140,11 +2159,11 @@ export function ModelsPage() {
 
       {/* The add, confirm-first from both entries — the header button and the notice: the
           body is what an add does and leaves alone, over the list of exactly what it adds. */}
-      {todo && syncConfirmOpen && presetHost && (
+      {presetDelta && syncConfirmOpen && presetHost && (
         <AddNewModelsConfirm
           host={presetHost}
-          title={S.todo.modelsConfirmTitle(todo.count)}
-          items={todo.items}
+          title={S.todo.modelsConfirmTitle(presetDelta.count)}
+          items={presetDelta.items}
           busy={syncing}
           setSyncing={setSyncing}
           onClose={() => setSyncConfirmOpen(false)}
@@ -3552,8 +3571,9 @@ function ModelDialog({
     const cacheRead = priceToSubmit(form.cacheRead, row?.cacheRead, currency);
     const cacheWrite = priceToSubmit(form.cacheWrite, row?.cacheWrite, currency);
     const output = priceToSubmit(form.output, row?.output, currency);
-    // The server cancels the promotion of a row saved with a new price or identity, so the row
-    // drops it too: the card would otherwise keep showing it until the save lands.
+    // The server cancels the promotion (and the platform's schedule) of a row saved with a new
+    // price or identity, so the row drops them too: the card would otherwise keep showing them
+    // until the save lands.
     const cancelsPromotion =
       row !== null &&
       (cacheRead !== row.cacheRead ||
@@ -3571,7 +3591,7 @@ function ModelDialog({
         cacheRead,
         cacheWrite,
         output,
-        ...(cancelsPromotion ? { discount: undefined } : {}),
+        ...(cancelsPromotion ? { discount: undefined, offPeak: undefined } : {}),
       },
       cancelsPromotion,
     };
