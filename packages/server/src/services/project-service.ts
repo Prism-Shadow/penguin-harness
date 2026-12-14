@@ -13,6 +13,7 @@ import type { AppSeeds } from "./app-seeds.js";
 import { recordMigrated } from "@prismshadow/penguin-library-workbench/rsi-workbench-migration";
 import { SEEDED_PRICES_MIGRATION } from "@prismshadow/penguin-library-project/seeded-price-migration";
 import { MAX_OUTPUT_TOKENS_MIGRATION } from "@prismshadow/penguin-library-project/max-output-tokens-migration";
+import { PENGUIN_GO_OFF_PEAK_MIGRATION } from "@prismshadow/penguin-library-project/penguin-go-off-peak-migration";
 import type {
   Access,
   AgentIndex,
@@ -90,6 +91,8 @@ export class ProjectServiceProvider {
           this.dataMigrations.finish(SEEDED_PRICES_MIGRATION, projectId, at);
           // Its rows are seeded with the output limits already: nothing for that migration.
           this.dataMigrations.finish(MAX_OUTPUT_TOKENS_MIGRATION, projectId, at);
+          // Not connected to Penguin Go yet: connecting stores the platform's schedules.
+          this.dataMigrations.finish(PENGUIN_GO_OFF_PEAK_MIGRATION, projectId, at);
         },
       },
       pluginModules: this.pluginModules,

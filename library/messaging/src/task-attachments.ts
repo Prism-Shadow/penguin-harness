@@ -157,8 +157,10 @@ export type { RecallableFile };
  * Read recalled attachments back from the scratchpad into the `{fileName, dataUrl}` shape the
  * composer submits. Best effort: a file that disappeared meanwhile (Session deleted from
  * another tab, manual cleanup) is omitted rather than failing the whole recall — the text and
- * images still come back. The caller deletes the on-disk copies afterwards (removeAttachments);
- * reading first keeps the two steps safely ordered.
+ * images still come back. So is one that is no longer a regular file: the scratchpad is the
+ * Agent's to write, and a link it put in an attachment's place is not the attachment. The
+ * caller deletes the on-disk copies afterwards (removeAttachments); reading first keeps the two
+ * steps safely ordered.
  */
 export async function readRecalledFiles(
   files: RecallableFile[],
@@ -166,6 +168,7 @@ export async function readRecalledFiles(
   const read = await Promise.all(
     files.map(async (f) => {
       try {
+        if (!(await fs.lstat(f.path)).isFile()) return null;
         const bytes = await fs.readFile(f.path);
         const mime = f.mime || "application/octet-stream";
         return { fileName: f.fileName, dataUrl: `data:${mime};base64,${bytes.toString("base64")}` };

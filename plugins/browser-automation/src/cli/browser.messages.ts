@@ -109,6 +109,11 @@ export interface BrowserText {
     tabHead(id: number, title: string, url: string, loading: boolean): string;
     /** The value of `tabs:` when none is open. */
     noTabs(): string;
+    /**
+     * After a tab's id: the user opened it from a link in the conversation. Commands without a
+     * tab id never act on it; leave it alone unless the user asks.
+     */
+    userPage(): string;
     available(): string;
     unavailable(reason: string): string;
     /**
@@ -313,6 +318,7 @@ export const browserEn: BrowserText = {
     tabHead: (id, title, url, loading) =>
       `tab ${id} · ${title || "(untitled)"} · ${url}${loading ? " · loading" : ""}`,
     noTabs: () => "none",
+    userPage: () => "[user]",
     available: () => "available",
     unavailable: (reason) => `unavailable (${reason})`,
     backendValue: (backend, extension) =>
@@ -559,6 +565,7 @@ export const browserZh: BrowserText = {
     tabHead: (id, title, url, loading) =>
       `标签页 ${id} · ${title || "（无标题）"} · ${url}${loading ? " · 加载中" : ""}`,
     noTabs: () => "无",
+    userPage: () => "[用户]",
     available: () => "可用",
     unavailable: (reason) => `不可用（${reason}）`,
     backendValue: (backend, extension) =>

@@ -6,6 +6,7 @@
  *   that never had a scratchpad succeeds too.
  * - A scratchpad file reads back with its content type, a non-ASCII name included; a missing
  *   file and any name that is a path (separators either way, traversal) are 404s.
+ * - A link in the scratchpad (the model writes there) is a 404, whatever it points at.
  *
  * Both cases create their own Sessions, so one app serves them.
  */
@@ -116,4 +117,25 @@ describe("session deletion cleans up the scratchpad", () => {
     ).toBe(404);
     expect((await owner.get(`/api/sessions/${session.sessionId}/scratchpad/..`)).status).toBe(404);
   });
+
+  // skipIf(win32): creating a symlink there needs a privilege the CI user does not hold.
+  it.skipIf(process.platform === "win32")(
+    "never serves a link the model put in the scratchpad, whatever it points at",
+    async () => {
+      const created = await owner.post(
+        `/api/projects/${projectId}/agents/default_agent/sessions`,
+        {},
+      );
+      const { session } = (await created.json()) as SessionCreateResponse;
+      const dir = path.join(scratchpadDir(t.root, projectId, "default_agent"), session.sessionId);
+      await fs.mkdir(dir, { recursive: true });
+      const secret = path.join(t.root, "outside-secret.png");
+      await fs.writeFile(secret, "secret");
+      await fs.symlink(secret, path.join(dir, "leak.png"));
+
+      const res = await owner.get(`/api/sessions/${session.sessionId}/scratchpad/leak.png`);
+      expect(res.status).toBe(404);
+      expect(await res.text()).not.toContain("secret");
+    },
+  );
 });

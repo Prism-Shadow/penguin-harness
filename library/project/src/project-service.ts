@@ -346,7 +346,7 @@ export class ProjectService implements ProjectLifecycle {
         new Promise<void>((resolve) => setTimeout(resolve, ABORT_SETTLE_TIMEOUT_MS).unref?.()),
       ]);
     }
-    this.projects.delete(projectId); // project_members, machine_project and model_promotions cascade-deleted
+    this.projects.delete(projectId); // project_members, machine_project, model_promotions and model_off_peak cascade-deleted
     this.agents.deleteByProject(projectId);
     // Reads the Session index to find the Sessions' drafts, so before its rows go.
     this.drafts.deleteByProject(projectId);

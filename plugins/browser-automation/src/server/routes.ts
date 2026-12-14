@@ -7,10 +7,12 @@
  *   PUT    /backend                    choose one: {backend}; 409 action_in_flight while an agent acts
  *   GET    /user-input                 the caller's "Let me use the browser while the Agent drives"
  *   PUT    /user-input                 set it: {allowWhileDriving}; the person's own (403 for the token)
+ *   PUT    /links                      where the caller's link clicks open: {links: builtin | system}
  *   GET    /tabs                       tabs and the active one
  *   POST   /tabs                       open a tab (built-in: a window creates it and claims it;
  *                                      chrome: the extension creates it); with no address it
- *                                      opens the homepage, or a blank page
+ *                                      opens the homepage, or a blank page; `userPage` marks a
+ *                                      link the user opened from the conversation (tabs.ts)
  *   POST   /tabs/claim                 a window names the tab it created for a request (built-in)
  *   POST   /tabs/on-screen             a window names the tab it shows now, or none (built-in)
  *   POST   /tabs/:tab/activate         focus a tab (the user) or switch to it (the agent)
@@ -62,6 +64,8 @@ import type {
   BrowserExtensionPairingResponse,
   BrowserExtensionPairResponse,
   BrowserExtensionsResponse,
+  BrowserLinks,
+  BrowserLinksResponse,
   BrowserUserInputResponse,
   BuiltinBrowserHistoryResponse,
   BuiltinBrowserLease,
@@ -222,6 +226,7 @@ function draftProject(sessionId: string): string | undefined {
 
 const STORAGES = new Set(["cookies", "cache", "storage"]);
 const BACKENDS: readonly BrowserBackend[] = ["builtin", "chrome"];
+const LINKS: readonly BrowserLinks[] = ["builtin", "system"];
 
 /** What the routes need beside the browser. */
 export interface BrowserRouteDeps {
@@ -351,6 +356,18 @@ export function builtinBrowserRoutes(
     );
   });
 
+  app.put("/links", async (c) => {
+    requireHuman(c);
+    const body = await jsonBody(c);
+    const links = body.links;
+    if (typeof links !== "string" || !LINKS.includes(links as BrowserLinks)) {
+      throw badRequest('links is "builtin" or "system".');
+    }
+    return c.json(
+      browser.setLinks(actorOf(c, undefined), links as BrowserLinks) satisfies BrowserLinksResponse,
+    );
+  });
+
   app.post("/extension/pairings", (c) => {
     requireHuman(c);
     const { extensions, pairing } = hub();
@@ -448,6 +465,8 @@ export function builtinBrowserRoutes(
     const body = await jsonBody(c);
     const url = optString(body, "url");
     const activate = optBool(body, "activate");
+    // A person's link click; an agent's new tab is never a user's page.
+    const userPage = c.var.sessionVia !== "token" && optBool(body, "userPage") === true;
     const sessionId = sessionIdOf(body);
     const projectId = c.var.sessionVia === "token" ? undefined : optString(body, "projectId");
     const machineId = await machineOfCall(
@@ -485,6 +504,7 @@ export function builtinBrowserRoutes(
       ...(projectId !== undefined ? { projectId } : {}),
       ...(url !== undefined ? { url } : {}),
       ...(activate !== undefined ? { activate } : {}),
+      ...(userPage ? { userPage } : {}),
       ...(sessionId !== undefined ? { sessionId } : {}),
     });
     return c.json({ tab } satisfies { tab: BuiltinBrowserTab });

@@ -33,6 +33,8 @@ import type {
   BrowserBackend,
   BrowserBackendInfo,
   BrowserBackendResponse,
+  BrowserLinks,
+  BrowserLinksResponse,
   BrowserUserInputResponse,
   BuiltinBrowserExecResult,
   BuiltinBrowserHistoryEntry,
@@ -115,6 +117,12 @@ export interface UserInputPrefs {
 export interface BackendPrefs {
   get(userId: string): BrowserBackend | null;
   set(userId: string, backend: BrowserBackend): void;
+}
+
+/** Where the users' link clicks open (ui_prefs.browserLinks). */
+export interface LinkPrefs {
+  get(userId: string): BrowserLinks | null;
+  set(userId: string, links: BrowserLinks): void;
 }
 
 /** No such profile on this machine, as the import routes answer it. */
@@ -244,6 +252,8 @@ export interface BuiltinBrowserDeps {
   driverOf?(sessionId: string): string | null;
   /** Whether a Session's turn is still running on this server (its lease ends when not). */
   sessionRunning?(sessionId: string): boolean | undefined;
+  /** Where the users' link clicks open; absent, they open in the built-in browser. */
+  linkPrefs?: LinkPrefs;
   /**
    * This server runs as another server's machine (it was started with PENGUIN_MACHINE=1). It
    * counts only without a shell: a desktop app is never anyone's machine.
@@ -459,6 +469,20 @@ export class BuiltinBrowser {
     return this.backendChoice(actor);
   }
 
+  /** Where the actor's link clicks open: their choice, else the built-in browser. */
+  linksOf(actor: Actor): BrowserLinks {
+    return this.deps.linkPrefs?.get(actor.userId) ?? "builtin";
+  }
+
+  /** PUT /links: the actor's choice, stored; their windows read it with the status. */
+  setLinks(actor: Actor, links: BrowserLinks): BrowserLinksResponse {
+    if (this.deps.linkPrefs === undefined) {
+      throw new HttpError(405, "not_supported", "This server keeps no link preference.");
+    }
+    this.deps.linkPrefs.set(actor.userId, links);
+    return { links: this.linksOf(actor) };
+  }
+
   /** GET /status: never 503 — an unavailable backend says why. Retries a failed shell handshake. */
   async status(actor: Actor, sessionId?: string): Promise<BuiltinBrowserStatus> {
     const relayed = this.viaHub(actor);
@@ -495,6 +519,8 @@ export class BuiltinBrowser {
       ...(runtime !== null && runtime !== undefined
         ? { leases: runtime.leaseList(sessionId) }
         : {}),
+      // Reported only where it is kept (every server the app runs; a test may mount none).
+      ...(this.deps.linkPrefs === undefined ? {} : { links: this.linksOf(actor) }),
     };
   }
 
@@ -564,6 +590,8 @@ export class BuiltinBrowser {
       /** The machine `sessionId` runs on (the panel of a machine's conversation, or its relay). */
       machineId?: string;
       activate?: boolean;
+      /** A link the user opened from the conversation (backend-runtime.ts `openTab`). */
+      userPage?: boolean;
     },
   ): Promise<BuiltinBrowserTab> {
     return this.runtime(actor).openTab({

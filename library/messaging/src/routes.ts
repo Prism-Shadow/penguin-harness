@@ -19,7 +19,8 @@
  * Authorization mirrors the vault's split, through the sessions routes' resolveSession
  * pattern (404 never leaks a Session's existence): any Project member can read bindings
  * and run the two tests; the secret-mutating writes — PUT, the state toggle and DELETE —
- * are Project-owner-only.
+ * are Project-owner-only. A test falls back to a stored secret only toward the host the
+ * stored binding already uses (Feishu's `baseDomain` is the one host a request can name).
  *
  * Two channels offer a scan-to-connect flow, and the server holds what makes it safe in both:
  * QQ's (`/qq/scan…`) keeps the AES key that decrypts the App Secret, WeChat's
@@ -543,23 +544,35 @@ export function sessionMessagingRoutes(deps: MessagingRouteDeps): Hono<AppEnv> {
 
   // Credential test with the request's draft values, each falling back to the stored
   // binding: the form can probe before saving without ever round-tripping the secret.
+  // The stored secret goes only where the stored binding already sends it: a draft naming
+  // another domain must carry its own secret, or any member could have the owner's secret
+  // posted to a host of their choosing.
   app.post("/:sessionId/messaging/feishu/test", async (c) => {
     const row = resolveSession(c);
     const body = await readJson(c);
     const stored = deps.messagingRepo.find(row.sessionId, "feishu");
     const storedFields = stored !== null ? feishuFieldsOf(stored) : null;
     const appId = optionalString(body, "appId", { maxLen: 200 })?.trim() || storedFields?.appId;
-    const appSecret =
-      optionalString(body, "appSecret", { maxLen: 500 })?.trim() || storedFields?.appSecret;
     const rawDomain = optionalString(body, "baseDomain", { maxLen: 500 })?.trim();
     const baseDomain = parseBaseDomain(
       rawDomain !== undefined && rawDomain !== "" ? rawDomain : storedFields?.baseDomain,
     );
+    const storedSecret =
+      storedFields !== null && baseDomain === parseBaseDomain(storedFields.baseDomain)
+        ? storedFields.appSecret
+        : undefined;
+    const appSecret = optionalString(body, "appSecret", { maxLen: 500 })?.trim() || storedSecret;
     if (appId === undefined || appId === "") {
       throw badRequest("appId is required (no stored binding to fall back to).");
     }
     if (appSecret === undefined || appSecret === "") {
-      throw new HttpError(400, "feishu_secret_required", "appSecret is required to test.");
+      throw new HttpError(
+        400,
+        "feishu_secret_required",
+        storedFields !== null && storedFields.appSecret !== ""
+          ? "appSecret is required to test a domain other than the saved one."
+          : "appSecret is required to test.",
+      );
     }
     const result = await deps.messaging.testCredentials("feishu", { appId, appSecret, baseDomain });
     return c.json({
