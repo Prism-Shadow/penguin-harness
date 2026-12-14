@@ -922,6 +922,14 @@ export class FooterBar implements Component {
         [["ctx", ctxFull]],
       ]);
 
+      if (isStable && !isStandard && slots.ch && slots.ctx && !slots.cost && !usage.cost) {
+        const reserveMeasure = (cur: Partial<Record<InlineMetricSlot, StyledChunk>>): number =>
+          measureShort(cur.tps ? cur : { ...cur, tps: blankChunk(TPS_SLOT_W) });
+        applySteps(slots, reserveMeasure, innerWidth - anchorReserve, [
+          [["cost", blankChunk(COST_SLOT_W)]],
+        ]);
+      }
+
       const built = formatShort(slots);
       const hintBudget = built.width > 0 ? innerWidth - built.width - RIGHT_GAP_WIDTH : innerWidth;
       if (anchor && anchor.width > 0 && anchor.width <= hintBudget) {

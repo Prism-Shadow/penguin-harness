@@ -101,5 +101,20 @@ describe("TUI short-height footer stability", () => {
     expect(rightEdgeOf(s1, "F1 help")).toBe(rightEdgeOf(s2, "F1 help"));
     expect(rightEdgeOf(s2, "F1 help")).toBe(rightEdgeOf(s3, "F1 help"));
     expect(rightEdgeOf(s3, "F1 help")).toBe(rightEdgeOf(s4, "F1 help"));
+
+    // 60x18: missing cost reserves its slot so ctx and tok/s stay fixed when cost arrives.
+    const mid = new FooterBar({ ...base, usage: u1 }, createScreenTheme(false), copy, () => 18);
+    mid.update({ ...base, usage: { ...u1, tps: 9.2 } }, "busy", copy);
+    const m1 = mid.render(60);
+    mid.update({ ...base, usage: u2 }, "busy", copy);
+    const m2 = mid.render(60);
+    expect(m1).toHaveLength(2);
+    expect(m2).toHaveLength(2);
+    expect(visibleWidth(m1[1]!)).toBeLessThanOrEqual(60);
+    expect(visibleWidth(m2[1]!)).toBeLessThanOrEqual(60);
+    expect(leftEdgeOf(m1[1]!, "CH 8.5%")).toBe(leftEdgeOf(m2[1]!, "CH 8.5%"));
+    expect(leftEdgeOf(m1[1]!, "ctx 0%")).toBe(leftEdgeOf(m2[1]!, "ctx 0%"));
+    expect(rightEdgeOf(m1[1]!, "9.2 tok/s")).toBe(rightEdgeOf(m2[1]!, "9.2 tok/s"));
+    expect(m2[1]).toContain("$0.14");
   });
 });
