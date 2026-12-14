@@ -2997,9 +2997,9 @@ Keyed to the [AG-UI events](https://docs.ag-ui.com/concepts/events). The `THINKI
 Group: Agent. Every claim should be one click from its source.
 
 1. Marker
-2. File and line
-3. Page title and site
-4. Source list
+2. Source list
+3. File and line
+4. Page title and site
 
 ### Guidelines
 
