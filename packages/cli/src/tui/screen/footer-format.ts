@@ -62,6 +62,26 @@ export function makeChunk(plain: string, style?: (text: string) => string): Styl
   return { plain, styled: style ? style(plain) : plain, width: visibleWidth(plain) };
 }
 
+export function blankChunk(width: number): StyledChunk {
+  const safe = Math.max(0, width);
+  const spaces = " ".repeat(safe);
+  return { plain: spaces, styled: spaces, width: safe };
+}
+
+export function padLeftChunk(chunk: StyledChunk, minWidth: number): StyledChunk {
+  const pad = minWidth - chunk.width;
+  if (pad <= 0) return chunk;
+  const spaces = " ".repeat(pad);
+  return { plain: `${spaces}${chunk.plain}`, styled: `${spaces}${chunk.styled}`, width: minWidth };
+}
+
+export function padRightChunk(chunk: StyledChunk, minWidth: number): StyledChunk {
+  const pad = minWidth - chunk.width;
+  if (pad <= 0) return chunk;
+  const spaces = " ".repeat(pad);
+  return { plain: `${chunk.plain}${spaces}`, styled: `${chunk.styled}${spaces}`, width: minWidth };
+}
+
 export function formatCompactTokens(count: number): string {
   if (!Number.isFinite(count) || count < 0) return "0";
   if (count < 1000) return String(Math.round(count));

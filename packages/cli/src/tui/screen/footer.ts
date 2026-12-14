@@ -2,6 +2,7 @@ import { visibleWidth, type Component } from "@earendil-works/pi-tui";
 import type { ScreenCopy } from "./copy.js";
 import {
   MAX_SPARKLINE_SAMPLES,
+  blankChunk,
   buildFooterCacheKey,
   buildWorkspacePathVariants,
   formatCompactTokens,
@@ -9,6 +10,8 @@ import {
   formatSparkline,
   formatUsageSummary,
   makeChunk,
+  padLeftChunk,
+  padRightChunk,
   shortenWorkspacePath,
   splitModelProvider,
   truncateIdentity,
@@ -26,9 +29,10 @@ export { formatCompactTokens, shortenWorkspacePath };
 
 const LEFT_GUTTER = "  ";
 const LEFT_GUTTER_WIDTH = 2;
+const RIGHT_GUTTER_WIDTH = 2;
 const AGENT_INDENT = "    ";
-const AGENT_INDENT_WIDTH = 4;
-const MIN_GUTTER_WIDTH = 8;
+const MIN_LEFT_GUTTER_COLS = 8;
+const MIN_BOTH_GUTTERS_COLS = 12;
 const SEP_PLAIN = " · ";
 const SEP_WIDTH = 3;
 const UNIT_GAP = "  ";
@@ -36,20 +40,37 @@ const UNIT_GAP_WIDTH = 2;
 const RIGHT_GAP_WIDTH = 2;
 const MIN_IDENTITY_WIDTH = 12;
 const MAX_VISIBLE_AGENT_ROWS = 2;
+const STANDARD_MIN_COLS = 80;
 const PERCENTILES_MIN_COLS = 96;
+const WIDE_MIN_COLS = 112;
 const TASKS_CMD = "/tasks";
 const PERMISSIONS_CMD = "/permissions";
+
+// Fixed bounded numeric slot widths at >= 80 cols so live updates never twitch neighbors.
+const TOKEN_SLOT_W = 6;
+const CH_FULL_SLOT_W = 13;
+const CH_COMPACT_SLOT_W = 8;
+const COST_SLOT_W = 8;
+const CTX_FULL_SLOT_EN_W = 20;
+const CTX_FULL_SLOT_ZH_W = 21;
+const TPS_SLOT_W = 11;
+const TTFT_SLOT_W = 10;
+const MEAN_SLOT_W = 5;
+const PCTL_SLOT_W = 8;
 
 export const FOOTER_TWO_ROW_MIN_ROWS = 16;
 export const FOOTER_FULL_MIN_ROWS = 21;
 
 type HeightTier = "compact" | "short" | "full";
 type IdentityKey = "model" | "path" | "title" | "branch";
-type MetricSlot =
-  "perm" | "remote" | "status" | "io" | "rw" | "ch" | "cost" | "ctx" | "tokens" | "tps";
+type SignalSlot = "perm" | "remote" | "status";
+type LeftMetricSlot = "io" | "rw";
+type RightMetricSlot = "ch" | "cost" | "ctx" | "tokens";
+type BalancedMetricSlot = SignalSlot | LeftMetricSlot | RightMetricSlot;
+type InlineMetricSlot = SignalSlot | LeftMetricSlot | RightMetricSlot | "tps";
 type CompactSlot =
   "id" | "perm" | "remote" | "status" | "agents" | "cost" | "ctx" | "tokens" | "tps";
-type SpeedSlot = "speed" | "mean" | "p10" | "p95" | "ttft";
+type SpeedSlot = "speed" | "ttft" | "mean" | "p10" | "p95";
 type SlotStep<K extends string> = readonly (readonly [K, StyledChunk | undefined])[];
 
 export interface FooterContext {
@@ -61,11 +82,21 @@ export interface FooterContext {
 export type FooterHintMode = "idle" | "busy" | "approval" | "overlay" | "exit-confirm";
 
 const DEFAULT_FOOTER_CONTEXT: FooterContext = {};
-const SIGNAL_ORDER: readonly MetricSlot[] = ["perm", "remote", "status"];
-const METRIC_ORDER: readonly MetricSlot[] = ["io", "rw", "ch", "cost", "ctx", "tokens", "tps"];
+const SIGNAL_ORDER: readonly SignalSlot[] = ["perm", "remote", "status"];
+const LEFT_METRIC_ORDER: readonly LeftMetricSlot[] = ["io", "rw"];
+const RIGHT_METRIC_ORDER: readonly RightMetricSlot[] = ["ch", "cost", "ctx", "tokens"];
+const INLINE_METRIC_ORDER: readonly InlineMetricSlot[] = [
+  "io",
+  "rw",
+  "ch",
+  "cost",
+  "ctx",
+  "tokens",
+  "tps",
+];
 const COMPACT_SIGNAL_ORDER: readonly CompactSlot[] = ["id", "perm", "remote", "status", "agents"];
 const COMPACT_METRIC_ORDER: readonly CompactSlot[] = ["cost", "ctx", "tokens", "tps"];
-const SPEED_ORDER: readonly SpeedSlot[] = ["speed", "mean", "p10", "p95", "ttft"];
+const SPEED_ORDER: readonly SpeedSlot[] = ["speed", "ttft", "mean", "p10", "p95"];
 
 const STRINGS = {
   en: {
@@ -109,16 +140,29 @@ function resolveHeightTier(
   return rows < FOOTER_FULL_MIN_ROWS ? "short" : "full";
 }
 
-function gutterFor(safeWidth: number): { readonly prefix: string; readonly innerWidth: number } {
-  return safeWidth >= MIN_GUTTER_WIDTH
-    ? { prefix: LEFT_GUTTER, innerWidth: safeWidth - LEFT_GUTTER_WIDTH }
-    : { prefix: "", innerWidth: safeWidth };
+function gutterFor(safeWidth: number): {
+  readonly prefix: string;
+  readonly innerWidth: number;
+  readonly rightGutter: number;
+} {
+  if (safeWidth >= MIN_BOTH_GUTTERS_COLS) {
+    return {
+      prefix: LEFT_GUTTER,
+      innerWidth: safeWidth - LEFT_GUTTER_WIDTH - RIGHT_GUTTER_WIDTH,
+      rightGutter: RIGHT_GUTTER_WIDTH,
+    };
+  }
+  if (safeWidth >= MIN_LEFT_GUTTER_COLS) {
+    return { prefix: LEFT_GUTTER, innerWidth: safeWidth - LEFT_GUTTER_WIDTH, rightGutter: 0 };
+  }
+  return { prefix: "", innerWidth: safeWidth, rightGutter: 0 };
 }
 
 function extractIdentity(state: FooterState | null): {
   readonly base: string;
   readonly effort: string;
   readonly provider: string;
+  readonly hasActiveModel: boolean;
 } {
   const rawModel = state?.model ? sanitizeSingleLine(state.model) : "";
   const parts = rawModel ? splitModelProvider(rawModel) : null;
@@ -126,6 +170,7 @@ function extractIdentity(state: FooterState | null): {
     base: parts?.id || (state?.agent ? sanitizeSingleLine(state.agent) : ""),
     effort: rawModel && state?.thinkingLevel ? sanitizeSingleLine(state.thinkingLevel) : "",
     provider: parts?.provider ? ` ${parts.provider}` : "",
+    hasActiveModel: rawModel.length > 0,
   };
 }
 
@@ -154,6 +199,15 @@ function pairChunks(a?: StyledChunk, b?: StyledChunk): StyledChunk | undefined {
         width: a.width + 1 + b.width,
       }
     : (a ?? b);
+}
+
+function padTokenPair(a?: StyledChunk, b?: StyledChunk): StyledChunk | undefined {
+  const pa = a ? padLeftChunk(a, TOKEN_SLOT_W) : undefined;
+  const pb = b ? padLeftChunk(b, TOKEN_SLOT_W) : undefined;
+  if (pa && pb) return pairChunks(pa, pb);
+  if (pa) return pa;
+  if (pb) return pairChunks(blankChunk(TOKEN_SLOT_W), pb);
+  return undefined;
 }
 
 function measureList(chunks: readonly StyledChunk[], sepWidth: number): number {
@@ -282,21 +336,27 @@ export class FooterBar implements Component {
   private theme: ScreenTheme;
   private copy: ScreenCopy;
   private readonly getTerminalRows: (() => number) | undefined;
+  private readonly separateAgents: boolean;
   private lastStateKey: string;
   private cachedWidth = -1;
   private cachedTier: HeightTier | null = null;
   private cachedLines: readonly string[] | null = null;
+  private cachedAgentsWidth = -1;
+  private cachedAgentsTier: HeightTier | null = null;
+  private cachedAgentsLines: readonly string[] | null = null;
 
   constructor(
     state: FooterState | null,
     theme: ScreenTheme,
     copy: ScreenCopy,
     getTerminalRows?: () => number,
+    separateAgents = false,
   ) {
     this.state = state;
     this.theme = theme;
     this.copy = copy;
     this.getTerminalRows = getTerminalRows;
+    this.separateAgents = separateAgents;
     this.lastStateKey = buildFooterCacheKey(
       state,
       this.hintMode,
@@ -332,10 +392,33 @@ export class FooterBar implements Component {
     this.flash = flash;
     this.lastStateKey = nextKey;
     this.cachedLines = null;
+    this.cachedAgentsLines = null;
   }
 
   invalidate(): void {
     this.cachedLines = null;
+    this.cachedAgentsLines = null;
+  }
+
+  renderAgents(width: number): readonly string[] {
+    const safeWidth = Math.max(1, Math.floor(Number.isFinite(width) ? width : 1));
+    const tier = resolveHeightTier(this.getTerminalRows, this.hintMode);
+    if (
+      this.cachedAgentsLines !== null &&
+      this.cachedAgentsWidth === safeWidth &&
+      this.cachedAgentsTier === tier
+    ) {
+      return this.cachedAgentsLines;
+    }
+    this.cachedAgentsWidth = safeWidth;
+    this.cachedAgentsTier = tier;
+    if ((this.hintMode !== "idle" && this.hintMode !== "busy") || tier === "compact") {
+      return (this.cachedAgentsLines = []);
+    }
+    return (this.cachedAgentsLines = this.renderAgentGroup(
+      safeWidth,
+      tier === "full" ? MAX_VISIBLE_AGENT_ROWS : 0,
+    ));
   }
 
   render(width: number): readonly string[] {
@@ -363,29 +446,47 @@ export class FooterBar implements Component {
     }
 
     const usage = formatUsageSummary(this.state?.usage, this.copy, this.theme);
-    const out = [...this.renderAgentGroup(safeWidth, tier === "full" ? MAX_VISIBLE_AGENT_ROWS : 0)];
+    const out = this.separateAgents ? [] : [...this.renderAgents(safeWidth)];
+    const id = extractIdentity(this.state);
     const l1 = this.renderIdentityRow(safeWidth);
-    if (l1) out.push(l1);
 
     if (tier === "short") {
+      if (l1) out.push(l1);
       if (flashLine) {
         out.push(flashLine);
       } else {
-        const rows = this.renderMetricsRows(safeWidth, usage, true, true, false);
+        const rows = this.renderInlineMetricsRows(safeWidth, usage, true, false);
         if (rows.length > 0) out.push(...rows);
         else {
           const fallback = this.renderSpeedHintsRow(safeWidth, usage);
           if (fallback) out.push(fallback);
         }
       }
-    } else if (flashLine) {
-      out.push(...this.renderMetricsRows(safeWidth, usage, false, false, false), flashLine);
+      return (this.cachedLines = out.length > 0 ? out : [""]);
+    }
+
+    if (id.hasActiveModel) {
+      out.push(
+        l1,
+        this.renderBalancedMetricsRow(safeWidth, usage),
+        flashLine ?? this.renderSpeedHintsRow(safeWidth, usage),
+      );
+      return (this.cachedLines = out);
+    }
+
+    // Setup / no-active-model state stays compact while remaining usable.
+    if (l1) out.push(l1);
+    if (flashLine) {
+      const l2 = this.renderBalancedMetricsRow(safeWidth, usage);
+      if (l2) out.push(l2);
+      out.push(flashLine);
     } else if (usage.hasSpeedOrTiming) {
-      out.push(...this.renderMetricsRows(safeWidth, usage, false, false, false));
+      const l2 = this.renderBalancedMetricsRow(safeWidth, usage);
+      if (l2) out.push(l2);
       const l3 = this.renderSpeedHintsRow(safeWidth, usage);
       if (l3) out.push(l3);
     } else {
-      out.push(...this.renderMetricsRows(safeWidth, usage, false, true, true));
+      out.push(...this.renderInlineMetricsRows(safeWidth, usage, false, true));
     }
 
     return (this.cachedLines = out.length > 0 ? out : [""]);
@@ -404,7 +505,7 @@ export class FooterBar implements Component {
     if (active.length === 0) return [];
 
     const s = STRINGS[this.copy.locale];
-    const { prefix, innerWidth } = gutterFor(safeWidth);
+    const { prefix, innerWidth, rightGutter } = gutterFor(safeWidth);
     const sep = this.theme.footer.separator(SEP_PLAIN);
     const waitingCount = active.filter((a) => a.waiting === true).length;
     const headerStyle =
@@ -438,11 +539,8 @@ export class FooterBar implements Component {
     if (maxDetailRows <= 0) return lines;
 
     const ordered = [...active.filter((a) => a.waiting), ...active.filter((a) => !a.waiting)];
-    const rowIndent = safeWidth >= 12 ? AGENT_INDENT : prefix;
-    const rowBudget = Math.max(
-      1,
-      safeWidth - (safeWidth >= 12 ? AGENT_INDENT_WIDTH : prefix.length),
-    );
+    const rowIndent = safeWidth >= MIN_BOTH_GUTTERS_COLS ? AGENT_INDENT : prefix;
+    const rowBudget = Math.max(1, safeWidth - rowIndent.length - rightGutter);
     for (const agent of ordered.slice(0, maxDetailRows)) {
       lines.push(this.renderAgentRow(agent, rowIndent, rowBudget, s, sep));
     }
@@ -565,12 +663,21 @@ export class FooterBar implements Component {
     const floorW: Record<IdentityKey, number> = {
       model: Math.min(fullW.model, 14),
       branch: Math.min(fullW.branch, 14),
-      path: Math.min(fullW.path, 8),
+      path: Math.min(visibleWidth(compactPath), 8),
       title: Math.min(fullW.title, 8),
     };
 
+    const layoutOverhead = (keys: readonly IdentityKey[]): number => {
+      const lCount = (keys.includes("model") ? 1 : 0) + (keys.includes("path") ? 1 : 0);
+      const rCount = (keys.includes("title") ? 1 : 0) + (keys.includes("branch") ? 1 : 0);
+      return (
+        Math.max(0, lCount - 1) * SEP_WIDTH +
+        Math.max(0, rCount - 1) * SEP_WIDTH +
+        (lCount > 0 && rCount > 0 ? RIGHT_GAP_WIDTH : 0)
+      );
+    };
     const minNeeded = (keys: readonly IdentityKey[]): number =>
-      (keys.length - 1) * SEP_WIDTH + keys.reduce((sum, k) => sum + floorW[k], 0);
+      layoutOverhead(keys) + keys.reduce((sum, k) => sum + floorW[k], 0);
     for (const dropKey of ["title", "path", "branch"] as const) {
       if (minNeeded(kept) <= innerWidth) break;
       const idx = kept.indexOf(dropKey);
@@ -588,7 +695,7 @@ export class FooterBar implements Component {
         pathVariants.find((v) => visibleWidth(v) <= innerWidth) ??
         truncatePlain(compactPath, innerWidth);
     } else {
-      const contentBudget = Math.max(1, innerWidth - (kept.length - 1) * SEP_WIDTH);
+      const contentBudget = Math.max(1, innerWidth - layoutOverhead(kept));
       let surplus = contentBudget;
       for (const k of kept) {
         budgets[k] = floorW[k];
@@ -631,71 +738,122 @@ export class FooterBar implements Component {
       }
     }
 
-    const chunks = kept.map((k) =>
+    const renderKey = (k: IdentityKey): StyledChunk =>
       k === "model"
         ? buildModelChunk(budgets.model, includeProvider)
         : k === "path"
           ? makeChunk(truncatePlain(chosenPath, budgets.path), this.theme.footer.path)
           : k === "title"
             ? makeChunk(truncateProse(titleText, budgets.title), this.theme.footer.title)
-            : makeChunk(truncateIdentity(branchText, budgets.branch), this.theme.footer.branch),
+            : makeChunk(truncateIdentity(branchText, budgets.branch), this.theme.footer.branch);
+
+    const leftChunks = kept
+      .filter((k) => k === "model" || k === "path")
+      .map(renderKey)
+      .filter((c) => c.width > 0);
+    const rightChunks = kept
+      .filter((k) => k === "title" || k === "branch")
+      .map(renderKey)
+      .filter((c) => c.width > 0);
+    return alignLeftRight(
+      prefix,
+      innerWidth,
+      leftChunks.map((c) => c.styled).join(sep),
+      measureList(leftChunks, SEP_WIDTH),
+      rightChunks.map((c) => c.styled).join(sep),
+      measureList(rightChunks, SEP_WIDTH),
     );
-    return chunks.some((c) => c.width > 0)
-      ? `${prefix}${chunks.map((c) => c.styled).join(sep)}`
-      : "";
   }
 
-  private renderMetricsRows(
-    safeWidth: number,
-    usage: FormattedUsage,
-    inlineSpeed: boolean,
-    inlineHints: boolean,
-    allowL3Fallback: boolean,
-  ): string[] {
+  private renderBalancedMetricsRow(safeWidth: number, usage: FormattedUsage): string {
     const { prefix, innerWidth } = gutterFor(safeWidth);
-    const built = this.composeMetricsCluster(innerWidth, usage, inlineSpeed);
-    if (!inlineHints) return built.width > 0 ? [`${prefix}${built.styled}`] : [];
-
-    const hintBudget = built.width > 0 ? innerWidth - built.width - RIGHT_GAP_WIDTH : innerWidth;
-    const hints = buildHintChunks(this.hintMode, this.context, this.copy, this.theme, hintBudget);
-    if (hints) {
-      return [
-        alignLeftRight(prefix, innerWidth, built.styled, built.width, hints.styled, hints.width),
-      ];
-    }
-    if (!allowL3Fallback) return built.width > 0 ? [`${prefix}${built.styled}`] : [];
-
-    const rows: string[] = [];
-    if (built.width > 0) rows.push(`${prefix}${built.styled}`);
-    const l3Hints = buildHintChunks(this.hintMode, this.context, this.copy, this.theme, innerWidth);
-    if (l3Hints)
-      rows.push(alignLeftRight(prefix, innerWidth, "", 0, l3Hints.styled, l3Hints.width));
-    return rows;
-  }
-
-  private composeMetricsCluster(
-    maxWidth: number,
-    usage: FormattedUsage,
-    includeInlineSpeed: boolean,
-  ): { readonly styled: string; readonly width: number } {
     const sep = this.theme.footer.separator(SEP_PLAIN);
     const { perm, remote, status } = extractSignals(this.state, this.copy, this.theme);
-    const ioUnit = pairChunks(usage.input, usage.output);
-    const rwUnit = pairChunks(usage.cacheRead, usage.cacheWrite);
+    const isWide = safeWidth >= WIDE_MIN_COLS;
+    const isStandard = safeWidth >= STANDARD_MIN_COLS;
+    const ctxSlotW = this.copy.locale === "zh" ? CTX_FULL_SLOT_ZH_W : CTX_FULL_SLOT_EN_W;
+
     const permCompact =
-      perm && perm.compact.width > maxWidth
-        ? makeChunk(truncateIdentity(perm.compact.plain, maxWidth), perm.style)
+      perm && perm.compact.width > innerWidth
+        ? makeChunk(truncateIdentity(perm.compact.plain, innerWidth), perm.style)
         : perm?.compact;
+    const padStd = (c: StyledChunk | undefined, w: number): StyledChunk | undefined =>
+      c && isStandard ? padLeftChunk(c, w) : c;
+    const ioUnit = isStandard
+      ? padTokenPair(usage.input, usage.output)
+      : pairChunks(usage.input, usage.output);
+    const rwUnit = isWide ? padTokenPair(usage.cacheRead, usage.cacheWrite) : undefined;
+    const chCompact = padStd(usage.cacheHit?.compact, CH_COMPACT_SLOT_W);
+    const chFull = isWide ? padStd(usage.cacheHit?.full, CH_FULL_SLOT_W) : undefined;
+    const costChunk = padStd(usage.cost, COST_SLOT_W);
+    const ctxFull = padStd(usage.context?.full, ctxSlotW);
 
-    const slots: Partial<Record<MetricSlot, StyledChunk>> = {};
-    const measure = (cur: Partial<Record<MetricSlot, StyledChunk>>): number =>
-      formatCluster(cur, SIGNAL_ORDER, METRIC_ORDER, sep).width;
+    const formatLeft = (cur: Partial<Record<BalancedMetricSlot, StyledChunk>>) =>
+      formatCluster(cur, SIGNAL_ORDER, LEFT_METRIC_ORDER, sep);
+    const formatRight = (cur: Partial<Record<BalancedMetricSlot, StyledChunk>>) => {
+      const effective: Partial<Record<BalancedMetricSlot, StyledChunk>> =
+        isStandard && cur.ch && cur.ctx && !cur.cost
+          ? { ...cur, cost: blankChunk(COST_SLOT_W) }
+          : cur;
+      const list = collectSlots(effective, RIGHT_METRIC_ORDER);
+      return {
+        styled: list.map((c) => c.styled).join(UNIT_GAP),
+        width: measureList(list, UNIT_GAP_WIDTH),
+      };
+    };
+    const measure = (cur: Partial<Record<BalancedMetricSlot, StyledChunk>>): number => {
+      const lw = formatLeft(cur).width;
+      const rw = formatRight(cur).width;
+      return lw > 0 && rw > 0 ? lw + RIGHT_GAP_WIDTH + rw : lw + rw;
+    };
 
-    applySteps(slots, measure, maxWidth, [
+    const slots: Partial<Record<BalancedMetricSlot, StyledChunk>> = {};
+    applySteps(slots, measure, innerWidth, [
       [["perm", permCompact]],
       [["remote", remote]],
       [["ctx", usage.context?.compact]],
-      ...(includeInlineSpeed ? [[["tps", usage.tps] as const]] : []),
+      [["tokens", usage.tokensFallback]],
+      [["cost", costChunk]],
+      [["status", status]],
+      [["ch", chCompact]],
+      [["perm", perm?.full]],
+      [["ctx", ctxFull]],
+      ...(chFull ? [[["ch", chFull] as const]] : []),
+      [["io", ioUnit]],
+      ...(rwUnit ? [[["rw", rwUnit] as const]] : []),
+    ]);
+
+    const left = formatLeft(slots);
+    const right = formatRight(slots);
+    return alignLeftRight(prefix, innerWidth, left.styled, left.width, right.styled, right.width);
+  }
+
+  private renderInlineMetricsRows(
+    safeWidth: number,
+    usage: FormattedUsage,
+    inlineSpeed: boolean,
+    allowL3Fallback: boolean,
+  ): string[] {
+    const { prefix, innerWidth } = gutterFor(safeWidth);
+    const sep = this.theme.footer.separator(SEP_PLAIN);
+    const { perm, remote, status } = extractSignals(this.state, this.copy, this.theme);
+    const ioUnit = pairChunks(usage.input, usage.output);
+    const rwUnit =
+      safeWidth >= WIDE_MIN_COLS ? pairChunks(usage.cacheRead, usage.cacheWrite) : undefined;
+    const permCompact =
+      perm && perm.compact.width > innerWidth
+        ? makeChunk(truncateIdentity(perm.compact.plain, innerWidth), perm.style)
+        : perm?.compact;
+
+    const slots: Partial<Record<InlineMetricSlot, StyledChunk>> = {};
+    const measure = (cur: Partial<Record<InlineMetricSlot, StyledChunk>>): number =>
+      formatCluster(cur, SIGNAL_ORDER, INLINE_METRIC_ORDER, sep).width;
+
+    applySteps(slots, measure, innerWidth, [
+      [["perm", permCompact]],
+      [["remote", remote]],
+      [["ctx", usage.context?.compact]],
+      ...(inlineSpeed ? [[["tps", usage.tps] as const]] : []),
       [["cost", usage.cost]],
       [["status", status]],
       [["ch", usage.cacheHit?.compact]],
@@ -712,41 +870,100 @@ export class FooterBar implements Component {
           ]
         : []),
     ]);
-    return formatCluster(slots, SIGNAL_ORDER, METRIC_ORDER, sep);
+
+    const built = formatCluster(slots, SIGNAL_ORDER, INLINE_METRIC_ORDER, sep);
+    const hintBudget = built.width > 0 ? innerWidth - built.width - RIGHT_GAP_WIDTH : innerWidth;
+    const hints = buildHintChunks(this.hintMode, this.context, this.copy, this.theme, hintBudget);
+    if (hints) {
+      return [
+        alignLeftRight(prefix, innerWidth, built.styled, built.width, hints.styled, hints.width),
+      ];
+    }
+    const rows = built.width > 0 ? [`${prefix}${built.styled}`] : [];
+    if (allowL3Fallback) {
+      const l3Hints = buildHintChunks(
+        this.hintMode,
+        this.context,
+        this.copy,
+        this.theme,
+        innerWidth,
+      );
+      if (l3Hints)
+        rows.push(alignLeftRight(prefix, innerWidth, "", 0, l3Hints.styled, l3Hints.width));
+    }
+    return rows;
   }
 
   private renderSpeedHintsRow(safeWidth: number, usage: FormattedUsage): string {
     const { prefix, innerWidth } = gutterFor(safeWidth);
-    const sparkText = formatSparkline(
-      usage.speedTrend,
-      innerWidth < 58 ? 5 : MAX_SPARKLINE_SAMPLES,
-    );
-    const sparkChunk = sparkText ? makeChunk(sparkText, this.theme.footer.sparkline) : undefined;
+    const isStandard = safeWidth >= STANDARD_MIN_COLS;
+    const sparkCap = isStandard ? MAX_SPARKLINE_SAMPLES : 5;
+    const sparkText = formatSparkline(usage.speedTrend, sparkCap);
+    const sparkRaw = sparkText ? makeChunk(sparkText, this.theme.footer.sparkline) : undefined;
 
     const slots: Partial<Record<SpeedSlot, StyledChunk>> = {};
     const measure = (cur: Partial<Record<SpeedSlot, StyledChunk>>): number =>
       measureList(collectSlots(cur, SPEED_ORDER), UNIT_GAP_WIDTH);
 
-    applySteps(slots, measure, innerWidth, [
-      [["speed", usage.tps]],
-      [["ttft", usage.ttft]],
-      [["speed", pairChunks(sparkChunk, usage.tps)]],
-    ]);
+    if (usage.hasSpeedOrTiming) {
+      const optionalSteps: SlotStep<SpeedSlot>[] = [];
+      if (isStandard) {
+        const sparkBox = sparkRaw ? padRightChunk(sparkRaw, sparkCap) : undefined;
+        const tpsBox = usage.tps ? padLeftChunk(usage.tps, TPS_SLOT_W) : undefined;
+        const ttftBox = usage.ttft ? padLeftChunk(usage.ttft, TTFT_SLOT_W) : undefined;
+        const meanBox = usage.tpsMean ? padLeftChunk(usage.tpsMean, MEAN_SLOT_W) : undefined;
+        const p10Box =
+          safeWidth >= PERCENTILES_MIN_COLS && usage.tpsP10
+            ? padLeftChunk(usage.tpsP10, PCTL_SLOT_W)
+            : undefined;
+        const p95Box =
+          safeWidth >= PERCENTILES_MIN_COLS && usage.tpsP95
+            ? padLeftChunk(usage.tpsP95, PCTL_SLOT_W)
+            : undefined;
+        const hasStats = Boolean(meanBox || (p10Box && p95Box));
+        const hasAfterTps = Boolean(ttftBox || hasStats);
 
-    const anchorPlain =
-      this.hintMode === "idle" ? this.copy.footerHintsIdle : this.copy.footerHintsBusy;
-    const coreWidth = measure(slots);
-    const anchorReserve =
-      anchorPlain && coreWidth + RIGHT_GAP_WIDTH + visibleWidth(anchorPlain) <= innerWidth
-        ? RIGHT_GAP_WIDTH + visibleWidth(anchorPlain)
-        : 0;
+        // Fixed positions: spark(8) + gap(1) + tps(11) + gap(2) + ttft(10) BEFORE optional stats.
+        const speedSlot =
+          sparkBox && tpsBox
+            ? pairChunks(sparkBox, tpsBox)
+            : sparkBox
+              ? hasAfterTps
+                ? pairChunks(sparkBox, blankChunk(TPS_SLOT_W))
+                : sparkBox
+              : tpsBox
+                ? pairChunks(blankChunk(sparkCap), tpsBox)
+                : hasAfterTps
+                  ? blankChunk(sparkCap + 1 + TPS_SLOT_W)
+                  : undefined;
 
-    applySteps(slots, measure, innerWidth - anchorReserve, [
-      [["mean", usage.tpsMean]],
-      ...(safeWidth >= PERCENTILES_MIN_COLS
-        ? [[["p10", usage.tpsP10] as const, ["p95", usage.tpsP95] as const]]
-        : []),
-    ]);
+        applySteps(slots, measure, innerWidth, [
+          [["speed", speedSlot]],
+          [["ttft", ttftBox ?? (hasStats ? blankChunk(TTFT_SLOT_W) : undefined)]],
+        ]);
+        optionalSteps.push([["mean", meanBox]]);
+        if (p10Box && p95Box)
+          optionalSteps.push([
+            ["p10", p10Box],
+            ["p95", p95Box],
+          ]);
+      } else {
+        applySteps(slots, measure, innerWidth, [
+          [["speed", usage.tps]],
+          [["speed", pairChunks(sparkRaw, usage.tps)]],
+          [["ttft", usage.ttft]],
+        ]);
+        optionalSteps.push([["mean", usage.tpsMean]]);
+      }
+
+      const anchorPlain =
+        this.hintMode === "idle" ? this.copy.footerHintsIdle : this.copy.footerHintsBusy;
+      const anchorReserve =
+        anchorPlain && measure(slots) + RIGHT_GAP_WIDTH + visibleWidth(anchorPlain) <= innerWidth
+          ? RIGHT_GAP_WIDTH + visibleWidth(anchorPlain)
+          : 0;
+      applySteps(slots, measure, innerWidth - anchorReserve, optionalSteps);
+    }
 
     const leftList = collectSlots(slots, SPEED_ORDER);
     const leftWidth = measureList(leftList, UNIT_GAP_WIDTH);

@@ -643,17 +643,41 @@ describe("TUI screen rendering, caching, toggles, CJK, diffs, bilingual copy, an
     screen.clearTranscript();
     expect(screen.getRenderedLines(80).join("\n")).not.toContain("Steer this run");
 
+    const baseFooter = {
+      agent: "default",
+      remote: true,
+      connection: "https://remote.example",
+      approvalMode: "read-only",
+      statusText: "ready",
+      usage: { contextLabel: "8k", tokensLabel: "10k", costLabel: "$0.02", elapsed: "1.2s" },
+    };
+
+    // Setup / no-active-model state stays compact (2 rows) when metrics and hints fit inline.
     screen.update({
       activity: { status: "idle" },
       queued: [],
-      footer: {
-        agent: "default",
-        remote: true,
-        connection: "https://remote.example",
-        approvalMode: "read-only",
-        statusText: "ready",
-        usage: { contextLabel: "8k", tokensLabel: "10k", costLabel: "$0.02", elapsed: "1.2s" },
-      },
+      footer: baseFooter,
+    });
+    const setupLines = screen.getRenderedLines(110);
+    for (const line of setupLines) {
+      expect(visibleWidth(line)).toBeLessThanOrEqual(110);
+    }
+    const setupFooterLines = extractFooterLines(setupLines);
+    const setupFooter = setupFooterLines.join("\n");
+    expect(setupFooterLines).toHaveLength(2);
+    expect(setupFooterLines[0]).toContain("https://remote.example");
+    expect(setupFooterLines[1]).toContain("Read-only");
+    expect(setupFooterLines[1]).toContain("remote");
+    expect(setupFooterLines[1]).toContain("ready");
+    expect(setupFooterLines[1]).toContain("$0.02");
+    expect(setupFooterLines[1]).toContain("ctx 8k");
+    expect(setupFooterLines[1]).toContain("F1 help");
+    expect(setupFooter).not.toContain("1.2s");
+    expect(setupFooter).not.toContain("tokens 10k");
+
+    // Active model at >= 21 rows renders the full 3-row footer.
+    screen.update({
+      footer: { ...baseFooter, model: "gpt-5.4 (openai)" },
     });
     const wideLines = screen.getRenderedLines(110);
     for (const line of wideLines) {
@@ -661,14 +685,15 @@ describe("TUI screen rendering, caching, toggles, CJK, diffs, bilingual copy, an
     }
     const wideFooterLines = extractFooterLines(wideLines);
     const wideFooter = wideFooterLines.join("\n");
-    expect(wideFooterLines).toHaveLength(2);
+    expect(wideFooterLines).toHaveLength(3);
+    expect(wideFooterLines[0]).toContain("gpt-5.4");
     expect(wideFooterLines[0]).toContain("https://remote.example");
     expect(wideFooterLines[1]).toContain("Read-only");
     expect(wideFooterLines[1]).toContain("remote");
     expect(wideFooterLines[1]).toContain("ready");
     expect(wideFooterLines[1]).toContain("$0.02");
     expect(wideFooterLines[1]).toContain("ctx 8k");
-    expect(wideFooterLines[1]).toContain("F1 help");
+    expect(wideFooterLines.at(-1)).toContain("F1 help");
     expect(wideFooter).not.toContain("1.2s");
     expect(wideFooter).not.toContain("tokens 10k");
 
@@ -692,7 +717,19 @@ describe("TUI screen rendering, caching, toggles, CJK, diffs, bilingual copy, an
       expect(visibleWidth(line)).toBeLessThanOrEqual(80);
     }
 
-    // Short terminal collapses footer to a single compact row while keeping key signals.
+    // Short terminal (16-20 rows) preserves the 2-row footer layout with active model signals.
+    term.resize(110, 20);
+    const shortFooterLines = extractFooterLines(screen.getRenderedLines(110));
+    expect(shortFooterLines).toHaveLength(2);
+    expect(shortFooterLines[0]).toContain("gpt-5.4");
+    expect(shortFooterLines[0]).toContain("https://remote.example");
+    expect(shortFooterLines[1]).toContain("Read-only");
+    expect(shortFooterLines[1]).toContain("remote");
+    expect(shortFooterLines[1]).toContain("$0.02");
+    expect(shortFooterLines[1]).toContain("ctx 8k");
+    expect(shortFooterLines[1]).toContain("F1 help");
+
+    // Very short terminal (< 16 rows) collapses footer to a single compact row while keeping key signals.
     term.resize(80, 14);
     const compactFooterLines = extractFooterLines(screen.getRenderedLines(80));
     expect(compactFooterLines).toHaveLength(1);

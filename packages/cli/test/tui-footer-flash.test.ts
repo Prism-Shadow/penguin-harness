@@ -173,12 +173,13 @@ describe("TUI footer flash lifecycle, priority, and contextual hint wiring", () 
 
     vi.advanceTimersByTime(1);
     const afterExpiry = screen.getRenderedLines(100);
-    const [afterRow1, afterRow2] = afterExpiry.slice(-2);
+    const [afterRow1, afterRow2, afterRow3] = afterExpiry.slice(-3);
     expect(stripTerminalSequences(afterRow1!)).toContain("claude-opus-4 (anthropic)");
-    expect(stripTerminalSequences(afterRow2!)).not.toContain("Copied");
     expect(stripTerminalSequences(afterRow2!)).toContain("Read-only");
-    expect(stripTerminalSequences(afterRow2!)).toContain("/ commands");
-    expect(stripTerminalSequences(afterRow2!).endsWith("F1 help")).toBe(true);
+    expect(stripTerminalSequences(afterRow2!)).toContain("ctx 12k/200k (6%)");
+    expect(stripTerminalSequences(afterRow3!)).not.toContain("Copied");
+    expect(stripTerminalSequences(afterRow3!)).toContain("/ commands");
+    expect(stripTerminalSequences(afterRow3!).endsWith("F1 help")).toBe(true);
 
     // Compact height replaces the single footer line and reverts on clearFooterFlash.
     term.rows = FOOTER_TWO_ROW_MIN_ROWS - 1;

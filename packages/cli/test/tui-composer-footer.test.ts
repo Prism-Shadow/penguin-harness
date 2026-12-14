@@ -202,8 +202,8 @@ describe("TUI composer inline prompt, placeholder, multiline paste, and CJK layo
 
     const lines = screen.getRenderedLines(80);
     expect(lines.length).toBe(24);
-    // At 80x24, composer (3 rows) sits directly above the 2-row idle footer (5 bottom rows total).
-    const bottom = lines.slice(-5);
+    // At 80x24, composer (3 rows) sits directly above the steady 3-row footer (6 bottom rows total).
+    const bottom = lines.slice(-6);
     // Truecolor composer replaces cyan dividers with full-width shaded padding rows.
     expect(bottom[0]).toBe(`${focusedBg}${" ".repeat(80)}\x1b[0m`);
     expect(bottom[2]).toBe(`${focusedBg}${" ".repeat(80)}\x1b[0m`);
@@ -221,7 +221,7 @@ describe("TUI composer inline prompt, placeholder, multiline paste, and CJK layo
     expect(term.writes.join("")).not.toContain(CURSOR_MARKER);
 
     term.type("hello");
-    const typedLine = screen.getRenderedLines(80).at(-4)!;
+    const typedLine = screen.getRenderedLines(80).at(-5)!;
     expect(typedLine.startsWith(focusedBg)).toBe(true);
     expect(stripTerminalSequences(typedLine).trimEnd()).toBe("› hello");
     const typedMarkerIdx = typedLine.indexOf(CURSOR_MARKER);
@@ -258,7 +258,7 @@ describe("TUI composer inline prompt, placeholder, multiline paste, and CJK layo
       }),
     );
     lowScreen.start();
-    const lowBottom = lowScreen.getRenderedLines(80).slice(-5);
+    const lowBottom = lowScreen.getRenderedLines(80).slice(-6);
     expect(lowBottom[0]).toBe(`\x1b[36m${"─".repeat(80)}\x1b[0m`);
     expect(lowBottom[2]).toBe(`\x1b[36m${"─".repeat(80)}\x1b[0m`);
     expect(lowBottom[1]).not.toMatch(/\x1b\[48;/);
@@ -460,28 +460,22 @@ describe("TUI contextual multi-row and compact adaptive footer", () => {
     const footer = new FooterBar(fullState, createScreenTheme(true), copy, () => rows);
 
     const wide = footer.render(120);
-    expect(wide).toHaveLength(2);
+    expect(wide).toHaveLength(3);
     expectWithinWidth(wide, 120);
     const row1Plain = stripTerminalSequences(wide[0]!);
     const row2Plain = stripTerminalSequences(wide[1]!);
+    const row3Plain = stripTerminalSequences(wide[2]!);
     expect(row1Plain.startsWith("  ")).toBe(true);
     expectContainsAll(row1Plain, ["claude-opus-4 high (anthropic)", "…/penguin-harness-wt/tui"]);
-    expectContainsAll(row2Plain, [
-      "Read-only",
-      "remote",
-      "/plan",
-      "$0.14",
-      "ctx 12.4k/200k (6%)",
-      "Ctrl+L model",
-      "/ commands",
-      "/permissions",
-    ]);
+    expectContainsAll(row2Plain, ["Read-only", "remote", "/plan", "$0.14", "ctx 12.4k/200k (6%)"]);
+    expectContainsAll(row3Plain, ["Ctrl+L model", "/ commands", "/permissions"]);
     expect(row2Plain).not.toContain("18s");
-    expect(row2Plain).not.toContain("Ctrl+O");
-    expect(row2Plain.endsWith("F1 help")).toBe(true);
+    expect(row3Plain).not.toContain("Ctrl+O");
+    expect(row3Plain.endsWith("F1 help")).toBe(true);
     for (const forbidden of ["Enter send", "Shift+Enter", "tokens 25k", "│", "┌"]) {
       expect(row1Plain).not.toContain(forbidden);
       expect(row2Plain).not.toContain(forbidden);
+      expect(row3Plain).not.toContain(forbidden);
     }
 
     // Relevant Ctrl+O hint appears when transcript has tool output and tracks expand vs collapse.
@@ -563,7 +557,7 @@ describe("TUI contextual multi-row and compact adaptive footer", () => {
 
     // Growing back to normal 24-row height re-expands cleanly; degenerate row values fall back to 1 line.
     rows = 24;
-    expect(footer.render(100)).toHaveLength(2);
+    expect(footer.render(100)).toHaveLength(3);
     rows = 0;
     expect(footer.render(100)).toHaveLength(1);
   });
@@ -600,14 +594,14 @@ describe("TUI contextual multi-row and compact adaptive footer", () => {
     if (at80.includes("F1")) expect(at80.endsWith("F1 help")).toBe(true);
     expect(hasBalancedParens(at80)).toBe(true);
 
-    const at96 = footer.render(96)[0]!;
-    expectContainsAll(at96, [
+    const at100 = footer.render(100)[0]!;
+    expectContainsAll(at100, [
       "anthropic/claude-sonnet-4-5-20250929",
       "Read-only",
       "remote",
       "ctx 18k/200k (9%)",
     ]);
-    expect(at96.endsWith("F1 help")).toBe(true);
+    expect(at100.endsWith("F1 help")).toBe(true);
 
     const at160 = footer.render(160)[0]!;
     expectContainsAll(at160, [
@@ -844,15 +838,16 @@ describe("TUI composer and footer NO_COLOR and bilingual support", () => {
 
     const wideLines = screen.getRenderedLines(100);
     expect(wideLines).toHaveLength(24);
-    // At 80x24, composer (3 rows) + 2-row footer = 5 bottom rows.
-    const wideBottom = wideLines.slice(-5);
+    // At 80x24, composer (3 rows) + steady 3-row footer = 6 bottom rows.
+    const wideBottom = wideLines.slice(-6);
     expect(wideBottom[0]).toBe("─".repeat(100));
     expect(stripTerminalSequences(wideBottom[1]!).trimEnd()).toBe(`› ${zhTui.placeholders.idle}`);
     const wideFooter1 = stripTerminalSequences(wideBottom[3]!);
     const wideFooter2 = stripTerminalSequences(wideBottom[4]!);
+    const wideFooter3 = stripTerminalSequences(wideBottom[5]!);
     expectContainsAll(wideFooter1, ["deepseek-v4-pro high", "…/我的项目/penguin-harness"]);
     expectContainsAll(wideFooter2, ["只读放行", "远程", "上下文 12.4k/200k (6%)"]);
-    expect(wideFooter2.endsWith("F1 帮助")).toBe(true);
+    expect(wideFooter3.endsWith("F1 帮助")).toBe(true);
 
     // Wide idle Chinese footer upgrades cleanly to include `Ctrl+L 模型` and `/ 命令`.
     const extraWideFooter = stripTerminalSequences(screen.getRenderedLines(120).at(-1)!);
@@ -914,16 +909,11 @@ describe("TUI composer and footer NO_COLOR and bilingual support", () => {
       expect(line).not.toMatch(ANSI_SGR_PATTERN);
       expect(visibleWidth(line)).toBeLessThanOrEqual(112);
     }
-    const [zhRow1, zhRow2] = tallIdleLines.slice(-2);
+    const [zhRow1, zhRow2, zhRow3] = tallIdleLines.slice(-3);
     expectContainsAll(zhRow1!, ["deepseek-v4-pro high (deepseek)", "…/我的项目/penguin-harness"]);
-    expectContainsAll(zhRow2!, [
-      "只读放行",
-      "远程",
-      "上下文 12.4k/200k (6%)",
-      "/ 命令",
-      "Ctrl+O 展开",
-    ]);
-    expect(zhRow2!.endsWith("F1 帮助")).toBe(true);
+    expectContainsAll(zhRow2!, ["只读放行", "远程", "上下文 12.4k/200k (6%)"]);
+    expectContainsAll(zhRow3!, ["/ 命令", "Ctrl+O 展开"]);
+    expect(zhRow3!.endsWith("F1 帮助")).toBe(true);
 
     tallZh.setActivity({ status: "running", interruptible: true });
     const zhBusyBottom = tallZh.getRenderedLines(112).slice(-3).join("\n");

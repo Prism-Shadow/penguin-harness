@@ -2,6 +2,7 @@ import {
   ProcessTerminal,
   isKeyRelease,
   matchesKey,
+  type Component,
   type OverlayHandle,
   type OverlayOptions,
   type Terminal,
@@ -296,10 +297,16 @@ export function createTuiScreen(options: TuiScreenOptions = {}): PenguinTuiScree
     emitIntent({ type: "submit", text });
   };
 
-  const footerBar = new FooterBar(footerState, theme, copy, () => terminal.rows);
+  const footerBar = new FooterBar(footerState, theme, copy, () => terminal.rows, true);
+  const agentGroup: Component = {
+    render: (width) => footerBar.renderAgents(width),
+    invalidate: () => {
+      footerBar.invalidate();
+    },
+  };
 
   // Main screen layout order (top to bottom):
-  // - Normal mode: scrollback transcript -> activity -> queued messages -> editor -> footer
+  // - Normal mode: scrollback transcript -> activity -> queued messages -> running agents -> editor -> footer
   // - Approval mode: scrollback transcript -> focused inline approval (replaces bottom chrome
   //   while preserving editor draft/cursor state in memory for restoration on close)
   // - Prompt mode: scrollback transcript -> focused inline single-line prompt (replaces bottom
@@ -321,6 +328,7 @@ export function createTuiScreen(options: TuiScreenOptions = {}): PenguinTuiScree
       } else {
         tui.addChild(activityBar);
         tui.addChild(queueBar);
+        tui.addChild(agentGroup);
         tui.addChild(editor);
         tui.addChild(footerBar);
       }

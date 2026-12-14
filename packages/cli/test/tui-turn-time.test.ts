@@ -187,32 +187,35 @@ describe("ActivityBar per-turn elapsed display", () => {
     colorBar.update({ status: "running", startedAtMs: Number.NaN }, enCopy);
     expect(stripTerminalSequences(colorBar.render(80)[0]!)).not.toMatch(/\b\d+s\b/);
 
-    // Live ticking across 0s -> 12s -> 1m5s -> 1h1m5s right next to localized interrupt hint.
+    // Live ticking across 0s -> 12s -> 1m5s -> 1h1m5s right-anchored next to localized interrupt hint.
     colorBar.update({ status: "running", startedAtMs: t0 }, enCopy);
     const enRawAt0 = colorBar.render(80)[0]!;
     expect(enRawAt0).toContain("\x1b[2m0s\x1b[0m");
-    expect(stripTerminalSequences(enRawAt0)).toMatch(/Running\.\.\.\s{2}0s\s{2}Esc to interrupt$/);
+    expect(visibleWidth(enRawAt0)).toBe(80);
+    expect(stripTerminalSequences(enRawAt0)).toMatch(/Running\.\.\. {2,}0s {2}Esc to interrupt$/);
 
     vi.advanceTimersByTime(12_400);
     expect(renders).toBeGreaterThan(0);
     const enAt12s = stripTerminalSequences(colorBar.render(80)[0]!);
-    expect(enAt12s).toMatch(/Running\.\.\.\s{2}12s\s{2}Esc to interrupt$/);
+    expect(visibleWidth(enAt12s)).toBe(80);
+    expect(enAt12s).toMatch(/Running\.\.\. {2,}12s {2}Esc to interrupt$/);
     expect(enAt12s).not.toContain("·");
 
     vi.advanceTimersByTime(53_000); // 65.4s -> 1m5s
     expect(stripTerminalSequences(colorBar.render(80)[0]!)).toMatch(
-      /Running\.\.\.\s{2}1m5s\s{2}Esc to interrupt$/,
+      /Running\.\.\. {2,}1m5s {2}Esc to interrupt$/,
     );
 
     vi.advanceTimersByTime(3_600_000); // 1h1m5s
     expect(stripTerminalSequences(colorBar.render(80)[0]!)).toMatch(
-      /Running\.\.\.\s{2}1h1m5s\s{2}Esc to interrupt$/,
+      /Running\.\.\. {2,}1h1m5s {2}Esc to interrupt$/,
     );
 
-    // Non-interruptible activity with timing anchor still shows elapsed without Esc hint.
+    // Non-interruptible activity with timing anchor still right-anchors elapsed without Esc hint.
     colorBar.update({ status: "running", startedAtMs: t0, interruptible: false }, enCopy);
     const nonInterruptible = stripTerminalSequences(colorBar.render(80)[0]!);
-    expect(nonInterruptible).toMatch(/Running\.\.\.\s{2}1h1m5s$/);
+    expect(visibleWidth(nonInterruptible)).toBe(80);
+    expect(nonInterruptible).toMatch(/Running\.\.\. {2,}1h1m5s$/);
     expect(nonInterruptible).not.toContain("Esc");
 
     // Chinese locale + NO_COLOR: zero ANSI escapes, CJK-safe width budget, clean narrow drops.
@@ -227,7 +230,8 @@ describe("ActivityBar per-turn elapsed display", () => {
     );
     const zhWide = plainBar.render(80)[0]!;
     expect(ANSI_SGR_RE.test(zhWide)).toBe(false);
-    expect(zhWide).toMatch(/运行中……\s{2}目标第 2 轮 12k\/50k\s{2}42s\s{2}Esc 中断$/);
+    expect(visibleWidth(zhWide)).toBe(80);
+    expect(zhWide).toMatch(/运行中…… {2}目标第 2 轮 12k\/50k {2,}42s {2}Esc 中断$/);
     expect(zhWide).not.toContain("·");
 
     // Narrowing widths never overflow and drop hint/elapsed whole without cutting mid-token.
@@ -1176,12 +1180,12 @@ describe("Replay, reattach, clock skew, legacy traces, goals, and compaction", (
       screen.start();
       const atStart = screen.getRenderedLines(80).join("\n");
       expect(ANSI_SGR_RE.test(atStart)).toBe(false);
-      expect(atStart).toMatch(/Running\.\.\.\s{2}0s\s{2}Esc to interrupt/);
+      expect(atStart).toMatch(/Running\.\.\. {2,}0s {2}Esc to interrupt/);
 
       vi.advanceTimersByTime(7_000);
       const at7s = screen.getRenderedLines(80).join("\n");
       expect(ANSI_SGR_RE.test(at7s)).toBe(false);
-      expect(at7s).toMatch(/Running\.\.\.\s{2}7s\s{2}Esc to interrupt/);
+      expect(at7s).toMatch(/Running\.\.\. {2,}7s {2}Esc to interrupt/);
 
       screen.setActivity({ status: "idle" });
       expect(screen.getRenderedLines(80).join("\n")).not.toContain("Running...");
@@ -1239,7 +1243,7 @@ describe("runTui end-to-end per-turn elapsed and long-turn separators", () => {
     await vi.waitFor(() => expect(server.sessions.size).toBe(1));
     const [session] = [...server.sessions.values()];
     await vi.waitFor(() =>
-      expect(term.plainOutput()).toMatch(/Running\.\.\.\s{2}12s\s{2}Esc to interrupt/),
+      expect(term.plainOutput()).toMatch(/Running\.\.\. {2,}12s {2}Esc to interrupt/),
     );
 
     const beforeFinish1 = term.mark();
@@ -1264,7 +1268,7 @@ describe("runTui end-to-end per-turn elapsed and long-turn separators", () => {
     const beforeTurn2 = term.mark();
     term.pasteAndSubmit("Thanks!");
     await vi.waitFor(() =>
-      expect(term.outputSince(beforeTurn2)).toMatch(/Running\.\.\.\s{2}0s\s{2}Esc to interrupt/),
+      expect(term.outputSince(beforeTurn2)).toMatch(/Running\.\.\. {2,}0s {2}Esc to interrupt/),
     );
     server.finishRun(session!.sessionId, [
       at(isoAt(base, 102), partialText("stop")),
@@ -1310,7 +1314,7 @@ describe("runTui end-to-end per-turn elapsed and long-turn separators", () => {
       },
     );
 
-    await vi.waitFor(() => expect(zhTerm.plainOutput()).toMatch(/运行中……\s{2}32s\s{2}Esc 中断/));
+    await vi.waitFor(() => expect(zhTerm.plainOutput()).toMatch(/运行中…… {2,}32s {2}Esc 中断/));
     expect(zhTerm.plainOutput()).toContain("── 耗时 20s ──");
 
     const beforeResumedDone = zhTerm.mark();

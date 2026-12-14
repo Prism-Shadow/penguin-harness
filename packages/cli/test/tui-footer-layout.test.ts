@@ -96,15 +96,23 @@ describe("TUI dense text-first footer layout, telemetry, agents, themes, and cac
     expect(at80[0]).toContain(" · ");
 
     expect(at80[1]).toContain("Read-only");
-    expect(at80[1]).toContain("↑19k ↓1.2k  R16k W3k  last CH 83.1%  $0.14  ctx 19k/1M (2%)");
+    expect(at80[1]).toContain("↑19k");
+    expect(at80[1]).toContain("↓1.2k");
+    expect(at80[1]).not.toContain("R16k");
+    expect(at80[1]).toContain("CH 83.1%");
+    expect(at80[1]).toContain("$0.14");
+    expect(at80[1]).toContain("ctx 19k/1M (2%)");
+    expect(visibleWidth(at80[1]!)).toBe(78);
 
     expect(at80[2]).toMatch(/[▁▂▃▄▅▆▇█]{5,8} ~62\.4 tok\/s/);
+    expect(at80[2]).toContain("TTFT 420ms");
     expect(at80[2]).toContain("μ58");
+    expect(at80[2]!.indexOf("TTFT 420ms")).toBeLessThan(at80[2]!.indexOf("μ58"));
     expect(at80[2]).not.toContain("p10");
     expect(at80[2]).not.toContain("p95");
-    expect(at80[2]).toContain("TTFT 420ms");
     expect(at80[2]).not.toContain("18s");
     expect(at80[2]!.endsWith("F1 help")).toBe(true);
+    expect(visibleWidth(at80[2]!)).toBe(78);
 
     // Percentiles stay omitted at 95 cols and appear starting at 96 cols.
     const at95 = footer.render(95);
@@ -120,42 +128,52 @@ describe("TUI dense text-first footer layout, telemetry, agents, themes, and cac
     expect(at96[2]).toContain("p95 81");
     expect(at96[2]).toContain("TTFT 420ms");
 
-    // 120 cols upgrades path to richer home-abbreviated form, keeps full title/branch, and adds hints.
+    // 120 cols uses balanced left/right anchors with 2-col gutters both edges and full Pi telemetry.
     const at120 = footer.render(120);
     expect(at120).toHaveLength(3);
     expectWithinWidth(at120, 120);
-    expect(at120[0]).toContain("claude-opus-4 high");
-    expect(at120[0]).toContain("~/Developer/penguin-harness-wt/tui");
-    expect(at120[0]).toContain("Redesign footer telemetry and live agents");
-    expect(at120[0]).toContain("feat/tui-footer");
-    expect(at120[1]).toContain("R16k W3k  last CH 83.1%");
+    for (const line of at120) expect(visibleWidth(line)).toBe(118);
+    expect(at120[0]).toContain("claude-opus-4 high · ~/Developer/penguin-harness-wt/tui");
+    expect(at120[0]!.endsWith("Redesign footer telemetry and live agents · feat/tui-footer")).toBe(
+      true,
+    );
+    expect(at120[1]).toContain("Read-only");
+    expect(at120[1]).toContain("R16k");
+    expect(at120[1]).toContain("W3k");
+    expect(at120[1]).toContain("last CH 83.1%");
+    expect(at120[1]!.endsWith("ctx 19k/1M (2%)")).toBe(true);
+    expect(at120[2]).toContain("TTFT 420ms");
     expect(at120[2]).toContain("μ58");
     expect(at120[2]).toContain("p10 38");
     expect(at120[2]).toContain("p95 81");
-    expect(at120[2]).toContain("TTFT 420ms");
+    expect(at120[2]!.indexOf("TTFT 420ms")).toBeLessThan(at120[2]!.indexOf("μ58"));
     expect(at120[2]).toContain("/ commands");
     expect(at120[2]).toContain("/permissions");
     expect(at120[2]).not.toContain("18s");
     expect(at120[2]!.endsWith("F1 help")).toBe(true);
 
-    // Colored L2/L3 keeps R/W and μ muted while last CH and tok/s stay strong; zh labels `最近 CH`.
+    // Colored L2/L3 keeps R/W, TTFT, and μ muted while last CH and tok/s stay strong; zh labels `最近 CH` at wide.
     const colored120 = new FooterBar(
       fullTelemetryState,
       createScreenTheme(true, { colorDepth: "truecolor", appearance: "dark" }),
       copy,
       () => 24,
     ).render(120);
-    expect(colored120[1]).toContain("\x1b[2mR16k\x1b[0m \x1b[2mW3k\x1b[0m  last CH 83.1%");
-    expect(colored120[2]).toContain("~62.4 tok/s  \x1b[2mμ58\x1b[0m");
+    expect(colored120[1]).toContain("\x1b[2mR16k\x1b[0m");
+    expect(colored120[1]).toContain("\x1b[2mW3k\x1b[0m");
+    expect(colored120[1]).toContain("last CH 83.1%");
+    expect(colored120[2]).toContain("~62.4 tok/s  \x1b[2mTTFT 420ms\x1b[0m");
+    expect(colored120[2]).toContain("\x1b[2mμ58\x1b[0m");
     expect(colored120[2]).not.toContain("\x1b[2m~62.4 tok/s");
-    const zh80 = new FooterBar(
+    const zh120 = new FooterBar(
       fullTelemetryState,
       createScreenTheme(false),
       getScreenCopy("zh"),
       () => 24,
-    ).render(80);
-    expectWithinWidth(zh80, 80);
-    expect(zh80[1]).toContain("R16k W3k  最近 CH 83.1%");
+    ).render(120);
+    expectWithinWidth(zh120, 120);
+    expect(zh120[1]).toContain("R16k");
+    expect(zh120[1]).toContain("最近 CH 83.1%");
 
     // 140 cols also restores muted (provider) alongside full path, title, and branch.
     const at140 = footer.render(140);
@@ -205,7 +223,7 @@ describe("TUI dense text-first footer layout, telemetry, agents, themes, and cac
     );
 
     const lines = footer.render(80);
-    expect(lines).toHaveLength(2);
+    expect(lines).toHaveLength(3);
     expectWithinWidth(lines, 80);
     expect(lines[0]).toContain("~/wt/tui");
     expect(lines[1]).toContain("~$0.03+");
@@ -213,7 +231,7 @@ describe("TUI dense text-first footer layout, telemetry, agents, themes, and cac
     expect(lines[1]).not.toContain("tokens 50k");
     expect(lines.join("\n")).not.toMatch(/[▁▂▃▄▅▆▇█]/);
     expect(lines.join("\n")).not.toContain("tok/s");
-    expect(lines[1]!.endsWith("F1 help")).toBe(true);
+    expect(lines[2]!.endsWith("F1 help")).toBe(true);
     expect(shortenWorkspacePath("/Users/dev")).toBe("~");
 
     // Mean and percentiles stay hidden until at least 3 positive speed samples exist.
@@ -346,9 +364,9 @@ describe("TUI dense text-first footer layout, telemetry, agents, themes, and cac
     expect(idleFull[2]).toContain("researcher");
     expect(idleFull[2]).toContain("4 tools");
     expect(idleFull[2]).toContain("12.4k tok");
-    // 3rd agent capped cleanly (header + 2 indented rows + L1 + L2 = 5 total rows).
+    // 3rd agent capped cleanly (header + 2 indented rows + steady 3-line footer = 6 total rows).
     expect(idleFull.join("\n")).not.toContain("reviewer");
-    expect(idleFull).toHaveLength(5);
+    expect(idleFull).toHaveLength(6);
 
     // Short terminal (18..21 rows) caps agent group to 1 summary header row with waiting count.
     rows = FOOTER_FULL_MIN_ROWS - 1;

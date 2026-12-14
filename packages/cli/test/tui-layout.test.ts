@@ -28,6 +28,16 @@
  * - Given localized Chinese (`zh`) CJK banner, chat, queue, activity, approval, and footer at
  *   standard (80x24) and narrow (44x16) sizes, short content docks to the bottom, wrapped long
  *   CJK content transitions smoothly into unpadded scrollback, and every row fits terminal width.
+ * - Given an active model and an in-progress draft at representative viewport sizes (80x24,
+ *   120x28, 184x32), when transitioning from idle through connecting, TTFT, streaming, 1/2/0
+ *   running agents (above the composer), footer flash and expiry, queued busy, back to idle,
+ *   and opening/closing a bottom overlay, the editor prompt and hardware cursor row stay steady,
+ *   ActivityBar timer and right-hint anchors do not shift across label/detail/elapsed changes,
+ *   every rendered frame stays within terminal columns, and closing the overlay restores the
+ *   draft, cursor position, and focus.
+ * - Given narrow terminal widths (38, 30, 24, 16, 2), non-interruptible activity, or multi-hour
+ *   elapsed durations, ActivityBar drops secondary right tokens gracefully without wrapping or
+ *   shifting surviving right anchors when label length changes.
  */
 import {
   CURSOR_MARKER,
@@ -36,7 +46,7 @@ import {
   type Component,
   type Terminal,
 } from "@earendil-works/pi-tui";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { createTuiScreen, type PenguinTuiScreen } from "../src/tui/screen/index.js";
 import { BottomDockedTuiMainScreen } from "../src/tui/screen/layout.js";
 
@@ -164,6 +174,7 @@ function trackScreen(screen: PenguinTuiScreen): PenguinTuiScreen {
 }
 
 afterEach(async () => {
+  vi.useRealTimers();
   while (activeScreens.length > 0) {
     await activeScreens.pop()!.dispose();
   }
@@ -190,7 +201,7 @@ describe("TUI main-screen bottom-docked layout", () => {
 
     const fullRule = "─".repeat(80);
 
-    // Empty transcript: blank spacers above 3-row editor + adaptive 2-row footer (no fake transcript items).
+    // Empty transcript: blank spacers above 3-row editor + stable 3-row footer (no fake transcript items).
     const emptyLines = screen.getRenderedLines(80).map((line) => stripTerminalSequences(line));
     expect(emptyLines).toHaveLength(24);
     const emptyTopRuleIdx = emptyLines.indexOf(fullRule);
@@ -200,7 +211,7 @@ describe("TUI main-screen bottom-docked layout", () => {
     expect(emptyBottomRuleIdx).toBe(emptyTopRuleIdx + 2);
     expect(emptyLines[emptyTopRuleIdx + 1]!.trimEnd()).toBe("› / for commands");
     const emptyFooter = emptyLines.slice(emptyBottomRuleIdx + 1);
-    expect(emptyFooter).toHaveLength(2);
+    expect(emptyFooter).toHaveLength(3);
     expect(emptyFooter[0]).toContain("claude-opus-4");
     expect(emptyFooter[0]).toContain("/repo/app");
     expect(emptyFooter.at(-1)).toContain("F1 help");
@@ -232,9 +243,10 @@ describe("TUI main-screen bottom-docked layout", () => {
     expect(queueIdx).toBe(activityIdx + 1);
     expect(busyTopRuleIdx).toBeGreaterThan(queueIdx);
     expect(editorPromptIdx).toBe(busyTopRuleIdx + 1);
+    expect(editorPromptIdx).toBe(emptyTopRuleIdx + 1);
     expect(busyBottomRuleIdx).toBe(editorPromptIdx + 1);
     const busyFooter = busyLines.slice(busyBottomRuleIdx + 1);
-    expect(busyFooter).toHaveLength(2);
+    expect(busyFooter).toHaveLength(3);
     expect(busyFooter[0]).toContain("claude-opus-4");
     expect(busyFooter.at(-1)).toContain("F1 help");
 
@@ -410,7 +422,7 @@ describe("TUI main-screen bottom-docked layout", () => {
     expect(markerIdx).toBeGreaterThan(-1);
     expect(visibleWidth(promptLine.slice(0, markerIdx))).toBe(10);
     const footerRows = cjkLines.length - 1 - cjkPlain.lastIndexOf(fullRule);
-    expect(footerRows).toBeGreaterThanOrEqual(2);
+    expect(footerRows).toBe(3);
     const rowsBelowPrompt = cjkLines.length - 1 - promptRow;
 
     term.clearWrites();
@@ -679,5 +691,309 @@ describe("TUI main-screen bottom-docked layout", () => {
     expect(narrowPlain[runningIdx - 1]).toBe("");
     expect(narrowPlain[runningIdx - 2]).not.toBe("");
     expect(narrowPlain.at(-1)).toContain("上下文");
+  });
+
+  it.each([
+    [80, 24],
+    [120, 28],
+    [184, 32],
+  ] as const)(
+    "keeps editor cursor row and ActivityBar anchors steady across idle, TTFT, streaming, 1/2/0 agents, flash, busy, idle, and overlay restoration at %ix%i",
+    async (columns, rows) => {
+      vi.useFakeTimers();
+      const t0 = new Date("2026-01-01T00:00:00.000Z").getTime();
+      vi.setSystemTime(t0);
+
+      const term = new FakeTerminal(columns, rows);
+      const baseFooter = {
+        agent: "default",
+        model: "claude-opus-4",
+        workspace: "/repo/app",
+      };
+      const screen = trackScreen(
+        createTuiScreen({
+          terminal: term,
+          color: false,
+          showHardwareCursor: true,
+          spinnerIntervalMs: 100,
+          initialState: {
+            banner: { version: "0.2.22", agent: "default" },
+            items: [{ id: "u1", kind: "user", text: "Check layout stability" }],
+            footer: baseFooter,
+          },
+        }),
+      );
+      screen.start();
+      term.type("keep steady draft");
+
+      const captureFrameWithCursor = () => {
+        term.clearWrites();
+        screen.renderNow(true);
+        const lines = term.renderedFrameLines();
+        const raw = term.rawOutput();
+        expect(raw).not.toContain(CURSOR_MARKER);
+        const endIdx = raw.lastIndexOf("\x1b[?2026l");
+        const tail = endIdx === -1 ? raw : raw.slice(endIdx + "\x1b[?2026l".length);
+        const match = /(?:\x1b\[(\d+)A)?\x1b\[(\d+)G/.exec(tail);
+        expect(match).not.toBeNull();
+        const moveUp = match![1] ? Number(match![1]) : 0;
+        const cursorCol = Number(match![2]) - 1;
+        return { lines, cursorRow: lines.length - 1 - moveUp, cursorCol };
+      };
+
+      const baseline = captureFrameWithCursor();
+      expect(baseline.lines).toHaveLength(rows);
+      for (const line of baseline.lines) {
+        expect(visibleWidth(line)).toBeLessThanOrEqual(columns);
+      }
+      expect(baseline.lines[baseline.cursorRow]!.trimEnd()).toBe("› keep steady draft");
+      expect(baseline.cursorCol).toBe(visibleWidth("› keep steady draft"));
+      const baseFooterLines = baseline.lines.slice(baseline.cursorRow + 2);
+      expect(baseFooterLines).toHaveLength(3);
+      expect(baseFooterLines[0]).toContain("claude-opus-4");
+      expect(baseFooterLines.at(-1)).toContain("F1 help");
+
+      const assertSteady = (expectedDraft = "keep steady draft") => {
+        const frame = captureFrameWithCursor();
+        expect(frame.lines).toHaveLength(rows);
+        for (const line of frame.lines) {
+          expect(visibleWidth(line)).toBeLessThanOrEqual(columns);
+        }
+        expect(frame.cursorRow).toBe(baseline.cursorRow);
+        expect(frame.cursorCol).toBe(visibleWidth(`› ${expectedDraft}`));
+        expect(frame.lines[frame.cursorRow]!.trimEnd()).toBe(`› ${expectedDraft}`);
+        expect(frame.lines.slice(frame.cursorRow + 2)).toHaveLength(3);
+        return frame.lines;
+      };
+
+      const measureActivityAnchors = (
+        lines: readonly string[],
+        labelToken: string,
+        elapsedToken: string,
+      ) => {
+        const idx = lines.findIndex((line) => line.includes(labelToken));
+        expect(idx).toBeGreaterThanOrEqual(0);
+        expect(idx).toBeLessThan(baseline.cursorRow - 1);
+        const line = lines[idx]!;
+        const hintIdx = line.indexOf("Esc to interrupt");
+        const elapsedIdx = line.lastIndexOf(elapsedToken);
+        expect(hintIdx).toBeGreaterThan(0);
+        expect(elapsedIdx).toBeGreaterThan(0);
+        return {
+          hintCol: visibleWidth(line.slice(0, hintIdx)),
+          elapsedEndCol: visibleWidth(line.slice(0, elapsedIdx + elapsedToken.length)),
+        };
+      };
+
+      // 1. Idle -> connecting (busy, pre-TTFT)
+      screen.setActivity({ status: "connecting", startedAtMs: t0 });
+      const connectingLines = assertSteady();
+      const baseAnchors = measureActivityAnchors(connectingLines, "Connecting...", "0s");
+
+      // 2. TTFT arrives (spinner ticks + elapsed grows to 2 digits + label/detail change)
+      vi.setSystemTime(t0 + 12_000);
+      vi.advanceTimersByTime(100);
+      screen.update({
+        activity: { status: "running", detail: "reading workspace", startedAtMs: t0 },
+        footer: { ...baseFooter, usage: { ttftMs: 420 } },
+      });
+      const ttftLines = assertSteady();
+      expect(measureActivityAnchors(ttftLines, "Running...", "12s")).toEqual(baseAnchors);
+      expect(ttftLines.slice(baseline.cursorRow + 2).join("\n")).toContain("420ms");
+
+      // 3. Streaming with live usage + long detail truncation + 1m5s elapsed
+      vi.setSystemTime(t0 + 65_000);
+      vi.advanceTimersByTime(100);
+      const streamingFooter = {
+        ...baseFooter,
+        usage: {
+          contextTokens: 12_000,
+          contextWindow: 200_000,
+          costUsd: 0.08,
+          tps: 48.2,
+          ttftMs: 420,
+          speedTrend: [32, 41, 48],
+        },
+      };
+      screen.upsertItem({
+        id: "a1",
+        kind: "assistant",
+        text: "Streaming response chunk.",
+        streaming: true,
+      });
+      screen.update({
+        activity: { status: "running", detail: "inspecting ".repeat(24), startedAtMs: t0 },
+        footer: streamingFooter,
+      });
+      const streamLines = assertSteady();
+      expect(measureActivityAnchors(streamLines, "Running...", "1m5s")).toEqual(baseAnchors);
+
+      // 4. 1 running agent appears above composer (never inside footer) + compacting label + 12m34s
+      vi.setSystemTime(t0 + 754_000);
+      vi.advanceTimersByTime(100);
+      const agentOne = {
+        id: "ag1",
+        label: "Explore codebase",
+        detail: "reading screen",
+        toolCount: 2,
+        tokens: 1_200,
+      };
+      screen.update({
+        activity: { status: "compacting", startedAtMs: t0 },
+        footer: { ...streamingFooter, agents: [agentOne] },
+      });
+      const oneAgentLines = assertSteady();
+      expect(measureActivityAnchors(oneAgentLines, "Compacting context...", "12m34s")).toEqual(
+        baseAnchors,
+      );
+      const aboveOneAgent = oneAgentLines.slice(0, baseline.cursorRow - 1).join("\n");
+      const footerOneAgent = oneAgentLines.slice(baseline.cursorRow + 2).join("\n");
+      expect(aboveOneAgent).toContain("1 running agent");
+      expect(aboveOneAgent).toContain("Explore codebase");
+      expect(footerOneAgent).not.toContain("Explore codebase");
+      expect(footerOneAgent).not.toContain("running agent");
+
+      // 5. 2 running agents grow above composer without moving edit cursor
+      screen.setFooter({
+        ...streamingFooter,
+        agents: [agentOne, { id: "ag2", label: "Run verification", waiting: true }],
+      });
+      const twoAgentLines = assertSteady();
+      const aboveTwoAgents = twoAgentLines.slice(0, baseline.cursorRow - 1).join("\n");
+      const footerTwoAgents = twoAgentLines.slice(baseline.cursorRow + 2).join("\n");
+      expect(aboveTwoAgents).toContain("2 running agents");
+      expect(aboveTwoAgents).toContain("Explore codebase");
+      expect(aboveTwoAgents).toContain("Run verification");
+      expect(footerTwoAgents).not.toContain("Run verification");
+
+      // 6. 0 agents removes group cleanly above composer without moving edit cursor
+      screen.setFooter({ ...streamingFooter, agents: [] });
+      const zeroAgentLines = assertSteady();
+      expect(zeroAgentLines.join("\n")).not.toContain("Explore codebase");
+
+      // 7. Footer flash and automatic expiry keep footer height and cursor row steady
+      screen.flashFooter!("Saved configuration", { tone: "success", durationMs: 300 });
+      const flashLines = assertSteady();
+      expect(flashLines.slice(baseline.cursorRow + 2).join("\n")).toContain("Saved configuration");
+      vi.advanceTimersByTime(350);
+      const afterFlashLines = assertSteady();
+      expect(afterFlashLines.slice(baseline.cursorRow + 2).join("\n")).not.toContain(
+        "Saved configuration",
+      );
+      expect(afterFlashLines.at(-1)).toContain("F1 help");
+
+      // 8. Busy with queued message -> back to idle
+      screen.setQueued([{ id: "q1", mode: "followup", text: "verify next" }]);
+      const queuedLines = assertSteady();
+      expect(queuedLines.slice(0, baseline.cursorRow - 1).join("\n")).toContain("Queued (1)");
+
+      screen.update({
+        activity: { status: "idle" },
+        queued: [],
+        items: [
+          { id: "u1", kind: "user", text: "Check layout stability" },
+          { id: "a1", kind: "assistant", text: "Streaming response chunk.", streaming: false },
+        ],
+      });
+      const backIdleLines = assertSteady();
+      expect(backIdleLines.join("\n")).not.toContain("Queued (1)");
+      expect(backIdleLines.join("\n")).not.toContain("Esc to interrupt");
+
+      // 9. Opening and closing a bottom overlay restores editor draft, cursor row, and focus
+      const pickerPromise = screen.openModelPicker({
+        items: [
+          { provider: "anthropic", modelId: "claude-opus-4", current: true },
+          { provider: "openai", modelId: "gpt-5.4" },
+        ],
+      });
+      term.clearWrites();
+      screen.renderNow(true);
+      const overlayFrame = term.renderedFrameLines();
+      expect(overlayFrame).toHaveLength(rows);
+      for (const line of overlayFrame) {
+        expect(visibleWidth(line)).toBeLessThanOrEqual(columns);
+      }
+      expect(overlayFrame.some((line) => line.includes("Switch model"))).toBe(true);
+      expect(overlayFrame.at(-1)).toContain("claude-opus-4");
+
+      term.send("\x1b");
+      expect(await pickerPromise).toBeNull();
+      assertSteady();
+
+      term.type("!");
+      expect(screen.getDraft()).toBe("keep steady draft!");
+      assertSteady("keep steady draft!");
+    },
+  );
+
+  it("keeps ActivityBar right anchors steady and wrap-free across narrow widths, non-interruptible runs, and long elapsed durations", () => {
+    vi.useFakeTimers();
+    const t0 = new Date("2026-01-01T00:00:00.000Z").getTime();
+    vi.setSystemTime(t0 + 12_000);
+
+    const term = new FakeTerminal(80, 24);
+    const screen = trackScreen(
+      createTuiScreen({
+        terminal: term,
+        color: false,
+        spinnerIntervalMs: 0,
+        initialState: {
+          activity: { status: "running", detail: "step", startedAtMs: t0 },
+        },
+      }),
+    );
+    screen.start();
+
+    const activityLineAt = (width: number) => {
+      const lines = screen.getRenderedLines(width).map((l) => stripTerminalSequences(l));
+      for (const line of lines) {
+        expect(visibleWidth(line)).toBeLessThanOrEqual(width);
+      }
+      const line = lines.find((l) => l.includes("⠋"))!;
+      expect(line).toBeDefined();
+      return line;
+    };
+
+    // At 38 cols, both elapsed and Esc hint fit; changing to a longer label truncates left without shifting right anchors.
+    const narrowRun = activityLineAt(38);
+    expect(narrowRun).toContain("12s");
+    expect(narrowRun).toContain("Esc to interrupt");
+    const runHintCol = visibleWidth(narrowRun.slice(0, narrowRun.indexOf("Esc to interrupt")));
+    screen.setActivity({ status: "compacting", startedAtMs: t0 });
+    const narrowCompact = activityLineAt(38);
+    expect(visibleWidth(narrowCompact.slice(0, narrowCompact.indexOf("Esc to interrupt")))).toBe(
+      runHintCol,
+    );
+
+    // At 30 cols, elapsed drops while Esc hint stays right-anchored; at 24 cols, hint drops while elapsed stays.
+    const cols30 = activityLineAt(30);
+    expect(cols30).toContain("Esc to interrupt");
+    expect(cols30).not.toContain("12s");
+
+    const cols24 = activityLineAt(24);
+    expect(cols24).toContain("12s");
+    expect(cols24).not.toContain("Esc to interrupt");
+
+    // Non-interruptible activity right-anchors elapsed cleanly.
+    screen.setActivity({ status: "running", interruptible: false, startedAtMs: t0 });
+    const nonInt = activityLineAt(40);
+    expect(nonInt).toContain("12s");
+    expect(nonInt).not.toContain("Esc to interrupt");
+
+    // Very narrow widths drop right tokens and truncate cleanly without wrapping.
+    expect(activityLineAt(16)).not.toContain("12s");
+    expect(
+      visibleWidth(screen.getRenderedLines(2).map(stripTerminalSequences).find(Boolean)!),
+    ).toBeLessThanOrEqual(2);
+
+    // Multi-hour elapsed (> 6-char slot) expands safely without wrapping or moving Esc hint.
+    vi.setSystemTime(t0 + (10 * 3600 + 12 * 60 + 34) * 1000);
+    screen.setActivity({ status: "running", detail: "long task ".repeat(12), startedAtMs: t0 });
+    const longElapsed = activityLineAt(80);
+    expect(longElapsed).toContain("10h12m34s");
+    expect(longElapsed).toContain("Esc to interrupt");
+    expect(visibleWidth(longElapsed.slice(0, longElapsed.indexOf("Esc to interrupt")))).toBe(
+      80 - visibleWidth("Esc to interrupt"),
+    );
   });
 });

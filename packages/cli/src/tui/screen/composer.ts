@@ -35,6 +35,11 @@ const PROMPT_GUTTER_WIDTH = 2;
 const MIN_INNER_WIDTH_FOR_PLACEHOLDER = 4;
 const PLACEHOLDER_BOUNDARY_RE = /[\s,，;；]/;
 const PLACEHOLDER_TRAILING_SEP_RE = /[\s,，;；/]+$/;
+const ACTIVITY_GAP = "  ";
+const ACTIVITY_GAP_WIDTH = 2;
+const MIN_ACTIVITY_LEFT_WIDTH = 12;
+const MIN_ACTIVITY_DETAIL_WIDTH = 4;
+const ELAPSED_SLOT_WIDTH = 6;
 
 function truncatePlain(text: string, maxWidth: number): string {
   if (maxWidth <= 0) return "";
@@ -812,7 +817,7 @@ export class ActivityBar implements Component {
 
   render(width: number): readonly string[] {
     if (this.activity.status === "idle") return [];
-    const safeWidth = Math.max(1, width);
+    const safeWidth = Math.max(1, Math.floor(Number.isFinite(width) ? width : 1));
     const frame = SPINNER_FRAMES[this.frameIndex % SPINNER_FRAMES.length] ?? "⠋";
     const defaultLabel =
       this.activity.status === "compacting"
@@ -820,44 +825,57 @@ export class ActivityBar implements Component {
         : this.activity.status === "connecting"
           ? this.copy.activityConnecting
           : this.copy.activityRunning;
-    const label = this.activity.label ? sanitizeSingleLine(this.activity.label) : defaultLabel;
-    const base =
-      safeWidth > 2
-        ? `${this.theme.accent(frame)} ${this.theme.bold(truncatePlain(label, safeWidth - 2))}`
-        : truncatePlain(`${frame} ${label}`, safeWidth);
+    const customLabel = this.activity.label ? sanitizeSingleLine(this.activity.label).trim() : "";
+    const label = customLabel || defaultLabel;
     const cleanDetail = this.activity.detail ? sanitizeSingleLine(this.activity.detail) : "";
     const elapsedText = formatActivityElapsed(this.activity.startedAtMs);
-    const elapsed = elapsedText ? this.theme.dim(elapsedText) : "";
-    const elapsedCost = elapsed ? 2 + visibleWidth(elapsed) : 0;
-    const hint =
-      this.activity.interruptible !== false ? this.theme.dim(this.copy.activityInterruptHint) : "";
-    const hintCost = hint ? 2 + visibleWidth(hint) : 0;
+    const hintText = this.activity.interruptible !== false ? this.copy.activityInterruptHint : "";
 
-    const parts = [base];
-    let usedWidth = visibleWidth(base);
-    const avail = safeWidth - usedWidth - 2;
-    if (cleanDetail && avail >= 4) {
-      let detailBudget = avail;
-      if (avail - elapsedCost - hintCost >= 6) {
-        detailBudget = avail - elapsedCost - hintCost;
-      } else if (hintCost > 0 && avail - hintCost >= 6) {
-        detailBudget = avail - hintCost;
-      } else if (elapsedCost > 0 && avail - elapsedCost >= 6) {
-        detailBudget = avail - elapsedCost;
-      }
-      const clipped = this.theme.dim(truncatePlain(cleanDetail, detailBudget));
-      parts.push(clipped);
-      usedWidth += 2 + visibleWidth(clipped);
-    }
-    if (elapsed && hint && usedWidth + elapsedCost + hintCost <= safeWidth) {
-      parts.push(elapsed, hint);
-    } else if (hint && usedWidth + hintCost <= safeWidth) {
-      parts.push(hint);
-    } else if (elapsed && usedWidth + elapsedCost <= safeWidth) {
-      parts.push(elapsed);
+    const elapsedW = visibleWidth(elapsedText);
+    const elapsedSlotW = elapsedW > 0 ? Math.max(ELAPSED_SLOT_WIDTH, elapsedW) : 0;
+    const elapsedStyled =
+      elapsedW > 0 ? `${" ".repeat(elapsedSlotW - elapsedW)}${this.theme.dim(elapsedText)}` : "";
+    const hintW = visibleWidth(hintText);
+    const hintStyled = hintW > 0 ? this.theme.dim(hintText) : "";
+
+    let rightStyled = "";
+    let rightWidth = 0;
+    const fitsRight = (w: number): boolean =>
+      w > 0 && safeWidth - w - ACTIVITY_GAP_WIDTH >= MIN_ACTIVITY_LEFT_WIDTH;
+
+    if (elapsedSlotW > 0 && hintW > 0 && fitsRight(elapsedSlotW + ACTIVITY_GAP_WIDTH + hintW)) {
+      rightStyled = `${elapsedStyled}${ACTIVITY_GAP}${hintStyled}`;
+      rightWidth = elapsedSlotW + ACTIVITY_GAP_WIDTH + hintW;
+    } else if (hintW > 0 && fitsRight(hintW)) {
+      rightStyled = hintStyled;
+      rightWidth = hintW;
+    } else if (elapsedSlotW > 0 && fitsRight(elapsedSlotW)) {
+      rightStyled = elapsedStyled;
+      rightWidth = elapsedSlotW;
     }
 
-    return [parts.join("  ")];
+    const leftBudget = rightWidth > 0 ? safeWidth - rightWidth - ACTIVITY_GAP_WIDTH : safeWidth;
+    const prefixW = visibleWidth(frame) + 1;
+    const base =
+      leftBudget > prefixW
+        ? `${this.theme.accent(frame)} ${this.theme.bold(truncatePlain(label, leftBudget - prefixW))}`
+        : truncatePlain(`${frame} ${label}`, leftBudget);
+    const baseW = visibleWidth(base);
+
+    let leftStyled = base;
+    let leftWidth = baseW;
+    const detailBudget = leftBudget - baseW - ACTIVITY_GAP_WIDTH;
+    if (cleanDetail && detailBudget >= MIN_ACTIVITY_DETAIL_WIDTH) {
+      const clipped = truncatePlain(cleanDetail, detailBudget);
+      leftStyled = `${base}${ACTIVITY_GAP}${this.theme.dim(clipped)}`;
+      leftWidth = baseW + ACTIVITY_GAP_WIDTH + visibleWidth(clipped);
+    }
+
+    if (rightWidth === 0) {
+      return [leftStyled];
+    }
+    const pad = " ".repeat(Math.max(ACTIVITY_GAP_WIDTH, safeWidth - leftWidth - rightWidth));
+    return [`${leftStyled}${pad}${rightStyled}`];
   }
 
   private syncTimer(): void {
