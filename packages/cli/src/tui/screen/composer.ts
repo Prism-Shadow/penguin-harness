@@ -20,6 +20,7 @@ const PROMPT_GUTTER_WIDTH = 2;
 const MIN_INNER_WIDTH_FOR_PLACEHOLDER = 4;
 const PLACEHOLDER_BOUNDARY_RE = /[\s,，;；]/;
 const PLACEHOLDER_TRAILING_SEP_RE = /[\s,，;；/]+$/;
+const LOGIN_WITH_ARGS_RE = /^\/login[\s:=]/i;
 
 function truncatePlain(text: string, maxWidth: number): string {
   if (maxWidth <= 0) return "";
@@ -105,15 +106,14 @@ export class PenguinEditor extends Editor {
 
   override addToHistory(text: string): void {
     const trimmed = text.trim();
-    if (trimmed.length > 0) {
-      const existing = this.promptHistory.indexOf(trimmed);
-      if (existing !== -1) this.promptHistory.splice(existing, 1);
-      this.promptHistory.push(trimmed);
-      if (this.promptHistory.length > 100) {
-        this.promptHistory.splice(0, this.promptHistory.length - 100);
-      }
-    }
     this.resetRecall();
+    if (trimmed.length === 0 || LOGIN_WITH_ARGS_RE.test(sanitizeSingleLine(trimmed))) return;
+    const existing = this.promptHistory.indexOf(trimmed);
+    if (existing !== -1) this.promptHistory.splice(existing, 1);
+    this.promptHistory.push(trimmed);
+    if (this.promptHistory.length > 100) {
+      this.promptHistory.splice(0, this.promptHistory.length - 100);
+    }
     super.addToHistory(text);
   }
 
