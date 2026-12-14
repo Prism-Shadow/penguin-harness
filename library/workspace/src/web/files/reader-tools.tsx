@@ -5,8 +5,10 @@
  * (`ReaderFindBar`). The state behind them is the reader's (`useMarkdownReader`); nothing here
  * keeps any of its own.
  */
-import type { KeyboardEvent as ReactKeyboardEvent } from "react";
+import { useMemo, type KeyboardEvent as ReactKeyboardEvent } from "react";
 import {
+  DocumentReader,
+  type DocumentReaderProps,
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
@@ -23,6 +25,7 @@ import {
 import { ListTreeIcon, SearchIcon } from "lucide-react";
 import { useUiStrings, type MarkdownReaderState } from "@prismshadow/penguin-ui";
 
+import { documentGrammar, renderDocumentFence } from "@prismshadow/penguin-web/internal";
 import { FilesAction, FilesMenuAction } from "./frame";
 
 /** An outline row's indent, by heading depth. */
@@ -113,5 +116,24 @@ export function ReaderFindBar({
         <FindBarClose aria-label={t.closeFind} />
       </FindBarControls>
     </FindBar>
+  );
+}
+
+/** Keep workspace links and images supplied by the caller. The kit owns table scrolling. */
+const readerElements = {
+  div: ({ node: _node, className, children, ...props }: React.ComponentProps<"div"> & { node?: unknown }) =>
+    className === "md-table" ? <>{children}</> : <div {...props} className={className}>{children}</div>,
+};
+
+export function FileDocument({ components, ...props }: Omit<DocumentReaderProps, "outlineLabel">) {
+  const elements = useMemo(() => ({ ...readerElements, ...components }), [components]);
+  return (
+    <DocumentReader
+      {...props}
+      outlineLabel={useUiStrings().reader.outline}
+      components={elements}
+      pipeline={documentGrammar}
+      renderFence={renderDocumentFence}
+    />
   );
 }

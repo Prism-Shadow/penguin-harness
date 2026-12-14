@@ -1,5 +1,6 @@
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@prismshadow/penguin-kit";
-import { S, glyphOf, machineForSession, useChatSession } from "@prismshadow/penguin-web/internal";
+import { AlarmClockIcon } from "lucide-react";
+import { S, machineForSession, useChatSession } from "@prismshadow/penguin-web/internal";
 
 import { panelLabel, type DockPanelBodyProps, type PanelId } from "../dock/index";
 
@@ -33,7 +34,7 @@ function SchedulesPanelBody({ active }: DockPanelBodyProps) {
 export const mainPanelDefinition = {
   id: "schedules",
   label: () => S.schedule.panelTitle,
-  glyph: glyphOf("alarmClock"),
+  icon: AlarmClockIcon,
   order: 60,
   Body: SchedulesPanelBody,
 };

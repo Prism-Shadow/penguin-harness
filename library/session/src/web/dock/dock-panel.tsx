@@ -73,12 +73,9 @@ import {
   TooltipTrigger,
   cn,
 } from "@prismshadow/penguin-kit";
-// The report kit's boundary (docs/ui-rewrite/p4.md: failures and reports stay until they move).
-import { CrashBoundary } from "@prismshadow/penguin-ui";
-
 import {
+  AppCrashBoundary,
   DockPanelTitle,
-  GlyphPath,
   ListIconButton,
   S,
   ScopedPanelSession,
@@ -109,9 +106,8 @@ import {
   type PanelBodyProps,
 } from "./dock-panel-bodies";
 import type { ComponentProps } from "react";
-import { panelGlyph, panelLabel } from "./panel-meta";
 import { DOCK_MIN_HEIGHT_PX } from "./bottom-dock-size";
-import { dockPanelDefinition, useDockPanels, type PanelId } from "./panel-registry";
+import { dockPanelDefinition, panelIcon, panelLabel, useDockPanels, type PanelId } from "./panel-registry";
 import { bottomDockHeight, bottomDockMaxHeight } from "./bottom-dock-size";
 import { composerHeight, useComposerHeight } from "./composer-height";
 
@@ -199,18 +195,18 @@ function PanelBody({ id, position, merged, active, fullscreen, loanKey }: PanelB
     <DockPanelProvider handle={handle}>
       <ScopedPanelSession path={owner?.path}>
         {page && session ? (
-          <CrashBoundary resetKey={id}>
+          <AppCrashBoundary resetKey={id}>
             <SessionAppDockBody page={page} sessionId={pageSessionId(session)} active={active} />
-          </CrashBoundary>
+          </AppCrashBoundary>
         ) : Body !== undefined ? (
           // A panel that crashes (a plugin's, or one of ours) takes down its own tab, not the
           // conversation beside it.
-          <CrashBoundary resetKey={id}>
+          <AppCrashBoundary resetKey={id}>
             {/* The panel's name, which a contributed body's draft placeholder wears as its title. */}
             <DockPanelTitle.Provider value={panelLabel(id)}>
               <Body active={active} />
             </DockPanelTitle.Provider>
-          </CrashBoundary>
+          </AppCrashBoundary>
         ) : (
           <Empty className="h-full min-h-0 overflow-y-auto">
             <EmptyHeader>
@@ -481,7 +477,7 @@ export function DockPanel({
           key: definition.id,
           label: definition.label(),
           name: definition.label(),
-          icon: <GlyphPath d={definition.glyph} />,
+          icon: <definition.icon />,
           ...(definition.shortcut !== undefined ? { shortcut: definition.shortcut } : {}),
           choose: () => openNativePanel(definition.id, position, definition.defaultPosition),
         }));
@@ -573,7 +569,7 @@ export function DockPanel({
     return {
       key: tabKey(tab),
       label: page?.title ?? panelLabel(tab.panel),
-      glyph: panelGlyph(panel),
+      icon: panelIcon(panel),
       badge: panelBadges?.[tab.panel] === true,
     };
   });
@@ -693,7 +689,7 @@ export function DockPanel({
           className={cn(coarsePointer && "h-8")}
         >
           <span aria-hidden className="flex shrink-0 [&_svg]:size-3.5">
-            {tab.glyph}
+            <tab.icon />
           </span>
           <span className="min-w-0 truncate">{tab.label}</span>
           {tab.badge && (

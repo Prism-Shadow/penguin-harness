@@ -31,10 +31,6 @@ import {
   useCopyToClipboard,
 } from "@prismshadow/penguin-kit";
 import { CheckIcon, FileIcon, FolderIcon } from "lucide-react";
-// p4: KG-2 — the conversation bodies an organization's desk draws are still the UI package's Md (the
-// chat's slice moves them); its extension provider is what reaches them until then.
-import { MdExtensionsProvider } from "@prismshadow/penguin-ui";
-import type { MdExtensions } from "@prismshadow/penguin-ui";
 import { S } from "@prismshadow/penguin-web/internal";
 
 import {
@@ -277,18 +273,13 @@ export function PathCapsulesProvider({
   projectId: string | null;
   children: ReactNode;
 }) {
-  const extensions = useMemo<MdExtensions>(
-    () => ({
-      plugins: [[remarkPathCapsules, { projectId, links: false }]],
-      components: PATH_COMPONENTS,
-    }),
+  const plugins = useMemo<NonNullable<Options["remarkPlugins"]>>(
+    () => [[remarkPathCapsules, { projectId, links: false }]],
     [projectId],
   );
-  const plugins = extensions.plugins as NonNullable<Options["remarkPlugins"]>;
-  // Both renderers: the kit's Markdown below, and the UI package's Md the chat still draws.
   return (
     <MarkdownProvider remarkPlugins={plugins} components={PATH_COMPONENTS}>
-      <MdExtensionsProvider extensions={extensions}>{children}</MdExtensionsProvider>
+      {children}
     </MarkdownProvider>
   );
 }

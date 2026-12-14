@@ -4,7 +4,6 @@ import { toastInfo } from "@prismshadow/penguin-ui";
 import { DropdownMenuShortcut } from "@prismshadow/penguin-kit";
 import {
   ChatSessionContext,
-  GlyphPath,
   useShortcutLabel,
   PageIdentity,
   S,
@@ -58,7 +57,7 @@ export function useSessionShortcuts(
     key: panel.id,
     label: panel.label(),
     name: panel.label(),
-    icon: <GlyphPath d={panel.glyph} />,
+    icon: <panel.icon />,
     ...(panel.shortcut !== undefined ? { shortcut: panel.shortcut } : {}),
     choose: () => openPanel(panel.id, position, panel.defaultPosition),
   }));

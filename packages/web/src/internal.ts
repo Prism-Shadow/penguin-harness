@@ -20,6 +20,8 @@
 
 // Top-of-file leaf bindings read at module evaluation time by moved session modules:
 export * from "./lib/account-sync/cache";
+export { documentGrammar, renderDocumentFence } from "./lib/document-grammar";
+export { AppCrashBoundary } from "./lib/app-crash-boundary";
 export { LAUNCHER_HIDDEN_KEY, STEER_MODE_KEY } from "./lib/account-sync/prefs";
 export { onCommand } from "./lib/shortcuts/dispatcher";
 export * from "./lib/shortcuts/chord";
@@ -183,7 +185,7 @@ export {
   dockPanelDefinition,
   dockPanels,
   dockPanelsVersion,
-  panelGlyphPath,
+  panelIcon,
   panelLabel,
   registerDockPanel,
   subscribeDockPanels,

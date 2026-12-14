@@ -39,8 +39,6 @@ import {
   Truncate,
   useHighlightedCode,
 } from "@prismshadow/penguin-kit";
-// The memory-changes card (slice 1) still draws the scope mark from a UI-package path.
-import { ICONS } from "@prismshadow/penguin-ui";
 import {
   S,
   api,
@@ -63,15 +61,11 @@ import {
 } from "./memory-nav";
 
 /** The scope marks: the folder for the Workspace scope, the person for the User scope. */
-const SCOPE_ICON = { user: ICONS.user, workspace: ICONS.folder } as const;
 const ScopeIcon = { user: UserIcon, workspace: FolderIcon } as const;
 
-/** The scope glyph + tooltip pair, shared with the memory-changes card's rows. */
-export function scopeGlyph(scope: "user" | "workspace", scopeKey?: string) {
-  return {
-    d: SCOPE_ICON[scope],
-    title: scope === "user" ? S.memory.userScope : S.chat.memoryScopeWorkspace(scopeKey ?? ""),
-  };
+/** The scope title, shared with the memory-changes card's rows. */
+export function scopeTitle(scope: "user" | "workspace", scopeKey?: string): string {
+  return scope === "user" ? S.memory.userScope : S.chat.memoryScopeWorkspace(scopeKey ?? "");
 }
 
 /** A memory's text without its frontmatter: the header already shows those fields. */
@@ -222,7 +216,7 @@ export function ChatMemoryView({
       .find((r) => memoryRowKey(r.target) === detailKey);
     const isFile = isFolderFilePath(target.file);
     const loaded = detail !== null && detail.key === detailKey;
-    const glyph = scopeGlyph(target.scope, target.scopeKey);
+    const scopeLabel = scopeTitle(target.scope, target.scopeKey);
     return (
       <div className="flex h-full min-h-0 flex-col">
         <div className="flex shrink-0 items-center gap-2 border-b px-3 py-2">
@@ -241,9 +235,9 @@ export function ChatMemoryView({
             </TooltipTrigger>
             <TooltipContent>{S.chat.memoryBack}</TooltipContent>
           </Tooltip>
-          <Hinted hint={glyph.title}>
+          <Hinted hint={scopeLabel}>
             <ScopeGlyph scope={target.scope} />
-            <span className="sr-only">{glyph.title}</span>
+            <span className="sr-only">{scopeLabel}</span>
           </Hinted>
           <Truncate className="min-w-0 flex-1 font-mono text-sm font-medium">
             {listedRow?.title ?? target.file}

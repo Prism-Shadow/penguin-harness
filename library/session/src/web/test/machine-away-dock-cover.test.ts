@@ -17,6 +17,7 @@
  *   toast — the cover already says the machine is out of reach; once the cover is gone, the same
  *   failure is said in words: no request path, no raw answer, no machine id.
  */
+import { SquareIcon } from "lucide-react";
 import { createElement as h, useEffect, useSyncExternalStore } from "react";
 import { MemoryRouter } from "react-router";
 import { toastStore } from "@prismshadow/penguin-ui";
@@ -186,7 +187,7 @@ beforeEach(() => {
     registerDockPanel({
       id: "test-files",
       label: () => "Files",
-      glyph: "M4 4h16v16H4z",
+      icon: SquareIcon,
       order: 1,
       Body: FilesBody,
     }),

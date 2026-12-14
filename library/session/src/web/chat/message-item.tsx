@@ -6,8 +6,7 @@
  *
  * The drawing is the kit's (Message and Bubble for what the person sent, with its attachment
  * tiles and its footer; a Marker for a model switch) and the transcript's own notice lines
- * (body/transcript-parts.tsx); a reply's body is still the UI package's AssistantText (see the
- * note at its use). What stays here is which item becomes what, the text parsing that collapses harness
+ * (body/transcript-parts.tsx); a reply uses the kit's Markdown with the conversation grammar. What stays here is which item becomes what, the text parsing that collapses harness
  * blocks into banners, what a model request's retry or failure line says and offers, and the
  * Retry a failed or stopped run's last line offers.
  */
@@ -25,10 +24,7 @@ import {
   MessageFooter,
 } from "@prismshadow/penguin-kit";
 import { UserIcon } from "lucide-react";
-// p4: KG-2 — the reply's body keeps the UI package's prose pipeline (A2UI blocks, workspace
-// file links, the block trailers, the app's math and table rules, the theme's reveal), which the
-// kit's Markdown does not carry yet.
-import { AssistantText } from "@prismshadow/penguin-ui";
+import { ReplyMarkdown } from "./reply-markdown";
 import {
   S,
   attachmentFileName,
@@ -456,11 +452,11 @@ export function MessageItem({
       // footer, and rendering both would pop up two copy buttons in the same spot. The stats
       // line's copy grabs **all** of this turn's assistant text (see collectTaskAssistant),
       // which is more useful than copying segment by segment.
-      // The body (Markdown, caret, the theme's reveal) is AssistantText; a nested reply's files
+      // The body (Markdown, caret, the theme's reveal) is ReplyMarkdown; a nested reply's files
       // card follows the text once it is fully revealed. How the Request ended is not the
       // text's to say: the retry line, error banner or stop marker that follows says it.
       return (
-        <AssistantText text={item.text} streaming={item.streaming}>
+        <ReplyMarkdown text={item.text} streaming={item.streaming}>
           {/* Nested models don't produce task_stats, so preserve their existing message-level file summaries. The root conversation renders one aggregated card from task_stats instead. */}
           {ctx.origin.length > 0 && !item.streaming && ctx.onOpenFile && ctx.statFiles && (
             <MessageFilesCard
@@ -470,7 +466,7 @@ export function MessageItem({
               onOpenFile={ctx.onOpenFile}
             />
           )}
-        </AssistantText>
+        </ReplyMarkdown>
       );
     case "thinking":
       return <SessionThinking item={item} />;

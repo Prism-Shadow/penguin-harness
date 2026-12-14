@@ -1,6 +1,5 @@
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@prismshadow/penguin-kit";
-// The dock's registry still takes a UI-package path for a panel's mark (slice 3 owns it).
-import { ICONS } from "@prismshadow/penguin-ui";
+import { BrainIcon } from "lucide-react";
 import { S, machineForSession } from "@prismshadow/penguin-web/internal";
 
 import { panelLabel, type DockPanelBodyProps, type PanelId } from "../dock/index";
@@ -45,7 +44,7 @@ function MemoryPanelBody({ active }: DockPanelBodyProps) {
 export const mainPanelDefinition = {
   id: "memory",
   label: () => S.chat.memoryViewTitle,
-  glyph: ICONS.brain,
+  icon: BrainIcon,
   order: 30,
   Body: MemoryPanelBody,
 };

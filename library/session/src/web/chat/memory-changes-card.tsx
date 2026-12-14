@@ -29,11 +29,11 @@ import { BrainIcon, FilePlusIcon, FolderIcon, PenLineIcon, UserIcon } from "luci
 import { S, memoryRowKey, orderUnderTopics } from "@prismshadow/penguin-web/internal";
 import type { MemoryChangeRow } from "@prismshadow/penguin-web/internal";
 
-import { scopeGlyph } from "./memory-view";
+import { scopeTitle } from "./memory-view";
 
 /** A memory's scope as its mark, named (the person's own, or a Workspace's). */
 function ScopeMark({ scope, scopeKey }: { scope: "user" | "workspace"; scopeKey?: string }) {
-  const { title } = scopeGlyph(scope, scopeKey);
+  const title = scopeTitle(scope, scopeKey);
   return (
     <ChangesItemIcon role="img" aria-label={title}>
       {scope === "user" ? <UserIcon /> : <FolderIcon />}

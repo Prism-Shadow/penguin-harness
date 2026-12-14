@@ -52,8 +52,8 @@ const panel = () =>
     ),
   );
 
-const image = () => document.querySelector(".md-body img");
-const link = () => document.querySelector(".md-body a");
+const image = () => document.querySelector("[data-slot=document-reader-content] img");
+const link = () => document.querySelector("[data-slot=document-reader-content] a");
 
 afterEach(async () => {
   await unmountAll();

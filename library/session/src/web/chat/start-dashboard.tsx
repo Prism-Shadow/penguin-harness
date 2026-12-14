@@ -68,7 +68,7 @@ export function StartDashboard({
           data-slot="brand"
           className="@container/brand mb-5 flex flex-col items-center gap-1 text-center"
         >
-          <div className="flex max-w-full items-center justify-center gap-2 @xs/brand:gap-2.5 @sm/brand:gap-3">
+          <div className="flex max-w-full items-center justify-center gap-2 @sm/brand:gap-3">
             <div
               data-slot="brand-mark"
               className="size-7 shrink-0 @3xs/brand:size-8 @xs/brand:size-10 @sm/brand:size-12"

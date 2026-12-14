@@ -20,13 +20,13 @@ import {
   type RefObject,
 } from "react";
 
-// p4: KG-2 — A2UI's actions reach the reply's A2UI blocks through the UI package's prose
-// pipeline, which the reply still renders with (see message-item.tsx).
+// Trusted action dispatch stays scoped to this message's A2UI blocks.
 import { A2uiActionsProvider } from "@prismshadow/penguin-ui/a2ui";
 import {
   Button,
   Marker,
   MarkerContent,
+  MessageScrollerFrame,
   Tooltip,
   TooltipContent,
   TooltipTrigger,
@@ -725,42 +725,69 @@ export function MessageStream({
     (older.loading || (older.error === null && (older.transfer?.fill ?? null) !== null));
 
   return (
-    <div className="relative h-full min-h-0">
-      <div
-        ref={(el) => {
-          scrollRef.current = el;
-          if (scrollElRef) scrollElRef.current = el;
-          selectionMenu.hostRef(el);
-        }}
-        data-find-region={findRegion}
-        {...(older?.hasMore ? { [FIND_MORE_ATTR]: "true" } : {})}
-        // A selection inside the stream answers a secondary click with the app's own menu;
-        // everything else keeps the browser's (see stream-selection-menu.tsx).
-        onPointerDown={selectionMenu.hostProps.onPointerDown}
-        onContextMenu={selectionMenu.hostProps.onContextMenu}
-        onKeyDown={selectionMenu.hostProps.onKeyDown}
-        onScroll={onScroll}
-        onTouchStart={(e) => {
-          const t = e.touches[0];
-          if (t) follow.touchStart(t.clientY);
-        }}
-        onTouchMove={(e) => {
-          const t = e.touches[0];
-          if (t) follow.touchMove(t.clientY);
-          if (returningRef.current) cancelReturn(); // touching the list mid-return = taking control
-          syncJump();
-        }}
-        onTouchEnd={() => follow.touchEnd()}
-        // A named, tabbable region (the kit MessageScroller's viewport), so the keyboard can
-        // scroll it; the inset ring is the kit's for a scroll container.
-        role="region"
-        aria-label={S.chat.transcriptLabel}
-        tabIndex={0}
-        className="h-full overflow-y-auto px-4 py-4 outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-solid focus-visible:outline-ring md:px-6"
-      >
-        {/* A log, as the kit's MessageScrollerContent: messages added at the end are read out
-            as they arrive. */}
-        <div role="log" aria-relevant="additions" className="mx-auto max-w-3xl">
+    <MessageScrollerFrame
+      aria-label={S.chat.transcriptLabel}
+      ref={(el) => {
+        scrollRef.current = el;
+        if (scrollElRef) scrollElRef.current = el;
+        selectionMenu.hostRef(el);
+      }}
+      data-find-region={findRegion}
+      {...(older?.hasMore ? { [FIND_MORE_ATTR]: "true" } : {})}
+      className="px-4 py-4 md:px-6"
+      contentClassName="mx-auto max-w-3xl"
+      // A selection inside the stream answers a secondary click with the app's own menu;
+      // everything else keeps the browser's (see stream-selection-menu.tsx).
+      onPointerDown={selectionMenu.hostProps.onPointerDown}
+      onContextMenu={selectionMenu.hostProps.onContextMenu}
+      onKeyDown={selectionMenu.hostProps.onKeyDown}
+      onScroll={onScroll}
+      onTouchStart={(e) => {
+        const t = e.touches[0];
+        if (t) follow.touchStart(t.clientY);
+      }}
+      onTouchMove={(e) => {
+        const t = e.touches[0];
+        if (t) follow.touchMove(t.clientY);
+        if (returningRef.current) cancelReturn(); // touching the list mid-return = taking control
+        syncJump();
+      }}
+      onTouchEnd={() => follow.touchEnd()}
+      overlay={
+        <>
+          {outline}
+          {selectionMenu.panel}
+          <span role="status" aria-live="polite" className="sr-only">
+            {announcement}
+          </span>
+          {/* Back-to-bottom (shows once the user scrolls away from content below the fold): floats
+              just above the composer; clicking returns to the bottom and re-enters follow, so the
+              view keeps tracking the live stream. */}
+          {showJump && (
+            <Tooltip>
+              <TooltipTrigger
+                render={
+                  // The kit's scroll-to-end press: an outline icon button centred at the foot. This
+                  // stream keeps its own follow rules (wheel-first pause, the glide back), so it is
+                  // not MessageScrollerButton; position and layer only, the look is the kit's.
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="icon-sm"
+                    aria-label={S.chat.jumpToLatest}
+                    onClick={jumpToLatest}
+                    className="absolute inset-s-1/2 bottom-4 z-raised -translate-x-1/2 rtl:translate-x-1/2"
+                  />
+                }
+              >
+                <ArrowDownIcon />
+              </TooltipTrigger>
+              <TooltipContent>{S.chat.jumpToLatest}</TooltipContent>
+            </Tooltip>
+          )}
+        </>
+      }
+    >
           {/* Top-of-history affordance: spinner while the previous window loads, a notice with
               Retry after a failure, and — once at least one window was backfilled — a quiet
               beginning-of-conversation marker when there is nothing older. Idle-with-more shows
@@ -826,38 +853,6 @@ export function MessageStream({
               </FindRevealContext.Provider>
             </WorkspaceLinksProvider>
           )}
-        </div>
-      </div>
-      {outline}
-      {selectionMenu.panel}
-      <span role="status" aria-live="polite" className="sr-only">
-        {announcement}
-      </span>
-      {/* Back-to-bottom (shows once the user scrolls away from content below the fold): floats
-          just above the composer; clicking returns to the bottom and re-enters follow, so the
-          view keeps tracking the live stream. */}
-      {showJump && (
-        <Tooltip>
-          <TooltipTrigger
-            render={
-              // The kit's scroll-to-end press: an outline icon button centred at the foot. This
-              // stream keeps its own follow rules (wheel-first pause, the glide back), so it is
-              // not MessageScrollerButton; position and layer only, the look is the kit's.
-              <Button
-                type="button"
-                variant="outline"
-                size="icon-sm"
-                aria-label={S.chat.jumpToLatest}
-                onClick={jumpToLatest}
-                className="absolute inset-s-1/2 bottom-4 z-raised -translate-x-1/2 rtl:translate-x-1/2"
-              />
-            }
-          >
-            <ArrowDownIcon />
-          </TooltipTrigger>
-          <TooltipContent>{S.chat.jumpToLatest}</TooltipContent>
-        </Tooltip>
-      )}
-    </div>
+    </MessageScrollerFrame>
   );
 }

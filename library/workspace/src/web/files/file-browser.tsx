@@ -24,7 +24,6 @@ import {
 } from "@prismshadow/penguin-kit";
 import { DownloadIcon } from "lucide-react";
 import {
-  MarkdownReader,
   bodyWithoutFrontmatter,
   languageForFileName,
   useMarkdownReader,
@@ -32,7 +31,7 @@ import {
 
 import { FileTree, type FileTreeRow } from "./file-tree";
 import { FilesAction, FilesPath } from "./frame";
-import { ReaderFindBar, ReaderTools } from "./reader-tools";
+import { FileDocument, ReaderFindBar, ReaderTools } from "./reader-tools";
 import { TreeSkeleton } from "./tree-pane";
 
 /** A reference naming a scheme of its own (`https:`, `mailto:`) points outside the browsed files. */
@@ -275,8 +274,7 @@ export function FileBrowser<Row extends FileTreeRow>({
           />
         </div>
         {readable !== null ? (
-          // p4: KG-8 — the same reader and find controls as the Workspace preview.
-          <MarkdownReader
+          <FileDocument
             key={readable.path}
             reader={reader}
             text={

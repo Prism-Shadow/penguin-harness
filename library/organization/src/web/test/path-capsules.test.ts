@@ -22,9 +22,8 @@ import {
   splitPaths,
   type PathPiece,
 } from "@prismshadow/penguin-library-organization/web/company/path-capsules";
-// The chat still draws its replies with the UI package's Md; the provider reaches the kit's
-// Markdown as well, so both are checked.
-import { Md } from "@prismshadow/penguin-ui";
+// Cover the conversation grammar and the default Kit grammar used in ticket bodies.
+import { ReplyMarkdown } from "@prismshadow/penguin-library-session/web/chat/reply-markdown";
 import { Markdown } from "@prismshadow/penguin-kit";
 
 import {
@@ -365,7 +364,7 @@ describe("an organization's conversation", () => {
     renderToStaticMarkup(
       createElement(PathCapsulesProvider, {
         projectId,
-        children: createElement(Md, { text: reply }),
+        children: createElement(ReplyMarkdown, { text: reply, streaming: false }),
       }),
     );
 
@@ -405,7 +404,7 @@ describe("an organization's conversation", () => {
       const html = renderToStaticMarkup(
         createElement(PathCapsulesProvider, {
           projectId: pid,
-          children: createElement(Md, { text: md }),
+          children: createElement(ReplyMarkdown, { text: md, streaming: false }),
         }),
       );
       expect(html).toContain(`href="/chat/${sid}"`);

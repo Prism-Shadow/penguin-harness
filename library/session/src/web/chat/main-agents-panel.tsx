@@ -1,6 +1,5 @@
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@prismshadow/penguin-kit";
-// The dock's registry still takes a UI-package path for a panel's mark (slice 3 owns it).
-import { ICONS } from "@prismshadow/penguin-ui";
+import { BotIcon } from "lucide-react";
 import { S, machineForSession } from "@prismshadow/penguin-web/internal";
 
 import { panelLabel, type PanelId } from "../dock/index";
@@ -66,7 +65,7 @@ function AgentsPanelBody() {
 export const mainPanelDefinition = {
   id: "agents",
   label: () => S.chat.openAgents,
-  glyph: ICONS.robotPair,
+  icon: BotIcon,
   order: 10,
   Body: AgentsPanelBody,
 };

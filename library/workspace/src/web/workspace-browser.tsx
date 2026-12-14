@@ -49,7 +49,7 @@
  *
  * This file is the container: it lists, fetches, edits, uploads and guards. What the panel looks
  * like is drawn on the kit in files/ — the tree pane (`TreePane` over `FileTree`), the preview pane
- * (`PreviewPane`, with `WorkspaceFileEditor` in it while a file is edited), the resizable split
+ * (`PreviewPane`, with `FileEditor` in it while a file is edited), the resizable split
  * between them and the path strip (`FilesPanes`, `FilesToolbar`), the drop feedback
  * (`DropOverlay`), the file menu's rows (`FileMenuItems`) and the dialogs (`ConfirmDialog`,
  * `FormDialog`).
@@ -102,11 +102,7 @@ import {
   WrapTextIcon,
   XIcon,
 } from "lucide-react";
-// The content engines the kit has no counterpart for yet (worker-highlighted source by chunks,
-// the editor laid over it that keeps its place, the Markdown reader with outline and find), and
-// the app's toasts, which still render through the UI package's toaster.
 import {
-  WorkspaceFileEditor,
   languageForFileName,
   readCodePlace,
   restoreCodePlace,
@@ -202,6 +198,7 @@ import {
   useFilesLayout,
 } from "./files/frame";
 import { PreviewPane, type PreviewView } from "./files/preview-pane";
+import { FileEditor } from "./files/source";
 import { ReaderFindBar, ReaderTools } from "./files/reader-tools";
 import { TreePane } from "./files/tree-pane";
 
@@ -555,7 +552,7 @@ export function WorkspaceBrowser({
   const searchSeq = useRef(0);
   // -------------------------------------------------------------------- preview / editor
   const [preview, setPreview] = useState<Preview | null>(null);
-  /** HTML / Markdown preview: rendered view (HTML via sandboxed iframe, Markdown via md-body) / source toggle. */
+  /** HTML / Markdown preview: rendered view (HTML via sandboxed iframe, Markdown via DocumentReader) / source toggle. */
   const [richView, setRichView] = useState<"rendered" | "source">("rendered");
   /** Error from the lazy source fetch of an isolated HTML preview: scoped to the source
    *  view — the rendered iframe keeps working no matter what happens to this fetch. */
@@ -1179,7 +1176,7 @@ export function WorkspaceBrowser({
   //
   // The file being edited is version-checked first. An editor holding nothing of the user's
   // follows the file the way a code editor does: it takes the Agent's text, and the editor
-  // keeps the caret's line and the scroll (WorkspaceFileEditor). One with unsaved changes is
+  // keeps the caret's line and the scroll (FileEditor). One with unsaved changes is
   // never re-read — that would put the Agent's text under the user's hands — but silence until
   // the save would leave the user typing into a file that has already moved, so the editor says
   // so as soon as the turn lands, and the save's precondition turns into the conflict question.
@@ -1401,7 +1398,7 @@ export function WorkspaceBrowser({
   /**
    * Opens the editor on the file in the preview, where the preview was: the source view's
    * scroll is read before anything awaits, and the editor opens at it with the caret at the
-   * start of the first line in view (WorkspaceFileEditor), so Edit moves nothing on screen.
+   * start of the first line in view (FileEditor), so Edit moves nothing on screen.
    */
   const startEdit = async (): Promise<void> => {
     const current = previewRef.current;
@@ -1916,6 +1913,12 @@ export function WorkspaceBrowser({
   /** The file's text is on screen to read or to edit. Both present it the same way, so both take the Wrap toggle. */
   const textShown =
     sourceShown || (preview !== null && editor !== null && editor.path === preview.path);
+  const copyableText =
+    preview !== null && editor !== null && editor.path === preview.path
+      ? editor.draft
+      : sourceShown && preview !== null
+        ? preview.content
+        : undefined;
   /** The upload picker's one name — its accessible name and its tooltip both — carrying the running count while an upload is in flight. */
   const uploadLabel =
     uploading !== null ? S.files.uploading(uploading.done, uploading.total) : S.files.upload;
@@ -2087,24 +2090,22 @@ export function WorkspaceBrowser({
   );
 
   /**
-   * Copy and Edit, floated over the top-right of the file rather than parked in the title row
-   * (PreviewPane draws the bar). Both act on the body underneath them — the text on screen —
-   * while the row above names the file and carries what leaves it: the view toggle, wrap, the
-   * external link and download.
+   * PreviewPane puts text actions above the source and editor scroll boxes. The file row
+   * remains available for its path, view toggle, download, and the editor's save controls.
    */
-  const previewFloatingActions = preview !== null &&
+  const previewTextActions = preview !== null &&
     (wrapToggle !== false ||
       (canEdit && !markdownRendered) ||
-      (sourceShown && preview.content !== undefined)) && (
+      copyableText !== undefined) && (
       <>
         {/* Soft wrap is a property of the surface under the bar, and the editor lays its
             textarea over that same surface — so it rides here in both modes, which is also
             the only place the editor can reach it from. */}
         {wrapToggle}
-        {/* Copies the text that was read, which is all of the file unless the preview was cut off. */}
-        {sourceShown && preview.content !== undefined && (
+        {/* Copy the draft while editing, otherwise the text in the preview. */}
+        {copyableText !== undefined && (
           <>
-            <FilesAction label={S.chat.copyCode} onClick={() => void copyText(preview.content ?? "")}>
+            <FilesAction label={S.chat.copyCode} onClick={() => void copyText(copyableText)}>
               {copied ? <CheckIcon /> : <CopyIcon />}
             </FilesAction>
             {/* Sibling, not a child: the button's accessible name stays the label, and the
@@ -2309,7 +2310,7 @@ export function WorkspaceBrowser({
    * What the path row offers for the file it names. A draft takes the row over: its two
    * decisions, and the state behind them, are the whole of what the row is for while one is
    * open, and a view toggle would be offering a view the draft is not in. Everything that
-   * acts on the text rather than on the file rides the floating bar over it instead.
+   * acts on the text lives in the preview header.
    */
   const fileRowActions =
     preview !== null &&
@@ -2396,12 +2397,11 @@ export function WorkspaceBrowser({
     >
       <PreviewPane
         view={previewView}
-        actions={previewFloatingActions}
+        actions={previewTextActions}
         reader={reader}
         editor={
           editing !== null && (
-            // p4: KG-8 — preview and edit share caret and scroll position.
-            <WorkspaceFileEditor
+            <FileEditor
               path={editing.path}
               value={editing.draft}
               label={S.files.editorLabel(baseName(editing.path))}
@@ -2497,9 +2497,8 @@ export function WorkspaceBrowser({
         {/* The panel's one header row (files/frame.tsx): the way back or the tree toggle, the
           path of whatever is open, read out and not navigable, and what that file offers. It
           never wraps — the path absorbs all of the pressure while the actions keep their width;
-          an open find bar takes the path's place. What acts on source text (wrap, copy) floats
-          in the bar over it; a rendered Markdown file has nothing floating over it — its Edit
-          and its reader's outline and find buttons are in this row. The panel's own actions
+          an open find bar takes the path's place. Wrap and Copy sit in the preview header.
+          A rendered Markdown file has Edit and its reader's outline and find buttons in this row. The panel's own actions
           (new, refresh, upload) sit in the tree pane's header beside its search box. */}
         {!treeAlone && (
           <FilesToolbar

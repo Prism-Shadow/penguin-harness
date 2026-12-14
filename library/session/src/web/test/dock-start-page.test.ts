@@ -14,6 +14,7 @@
  */
 import { afterEach, beforeAll, beforeEach, expect, it, vi } from "vitest";
 import { createElement as h, useSyncExternalStore } from "react";
+import { SquareIcon, SquareTerminalIcon } from "lucide-react";
 import { click, mount, run, unmountAll, waitFor } from "@prismshadow/penguin-web/test-helpers/dom";
 
 let dock: typeof import("@prismshadow/penguin-library-session/web/dock/dock-state");
@@ -53,7 +54,7 @@ beforeEach(() => {
       registerDockPanel({
         id,
         label: () => `Panel ${id}`,
-        glyph: "M4 4h16v16H4z",
+        icon: SquareIcon,
         order,
         Body: () => h("p", null, id),
       }),
@@ -108,7 +109,7 @@ it("a Session tool's tile draws its menu glyph on the neutral tile, not its App 
     registerDockPanel({
       id: "terminal",
       label: () => "Terminal",
-      glyph: "M5 7l5 5-5 5M12 17h7",
+      icon: SquareTerminalIcon,
       order: 0,
       Body: () => h("p", null, "terminal"),
     }),

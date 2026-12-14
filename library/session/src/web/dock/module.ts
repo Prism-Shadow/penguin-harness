@@ -9,6 +9,7 @@
  * its place with a placeholder body. The listeners go to dock-listeners.ts in their contributed
  * order.
  */
+import { createElement } from "react";
 import {
   Bind,
   Module,
@@ -18,8 +19,8 @@ import {
 } from "@prismshadow/penguin-core/kernel";
 
 import {
+  RegistryIcon,
   S,
-  glyphOf,
   parseSessionWorkbenchPage,
   registerSessionAppDockAdapter,
   sessionWorkbenchPage,
@@ -62,7 +63,7 @@ function registerPanels(contributions: readonly Contributed[]): void {
         id: data.kind,
         // Read at call time, like every registry label: `S` follows the active language.
         label: () => (S === zh ? data.titleZh : data.title),
-        glyph: glyphOf(data.icon),
+        icon: (props) => createElement(RegistryIcon, { ...props, name: data.icon }),
         order: data.order,
         Body,
         ...(Body.offered !== undefined ? { offered: Body.offered } : {}),

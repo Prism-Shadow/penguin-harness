@@ -65,7 +65,7 @@ export function WorkspaceTreeView({
       }
       rowTrailing={(row) =>
         row.kind === "file" && (
-          <span className="shrink-0 text-xs text-muted-foreground tabular-nums">
+          <span className="hidden shrink-0 text-xs text-muted-foreground tabular-nums @3xs/file-tree:inline">
             {spacedBytes(row.sizeBytes)}
           </span>
         )

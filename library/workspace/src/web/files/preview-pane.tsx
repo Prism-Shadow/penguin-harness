@@ -9,20 +9,19 @@
  * embedded page (the panel's sandboxed HTML preview) arrives as an `embed` node, because the
  * sandbox and the page's origin are the caller's security decision, not a drawing one.
  *
- * Two things float with the body. `actions` is a small bar pinned over its top-right corner — the
+ * Two things travel with the body. `actions` sits in its own compact header row above it — the
  * controls that act on the text underneath (wrap, copy, edit) rather than on the file — always
- * drawn, never hover-revealed. `editor` replaces the body while the file is being edited; the bar
- * stays, because the editor lays its text over the same surface and wraps by the same toggle.
+ * drawn, never floating over the first line. `editor` replaces the body while the file is being
+ * edited; the header row stays at the same height, because the editor lays its text over the same
+ * surface and wraps by the same toggle.
  *
  * The body is the scroll box, and `bodyRef` reaches it: the caller's context menu returns focus to
  * it, and the editor's place is read off it. It is focusable only programmatically
  * (`tabIndex={-1}`), so Escape has somewhere to hand focus back to. A Markdown view is the reader's
- * own scroll box instead, and nothing floats over it: the host draws the reader's outline and find
+ * own scroll box instead, with no bar above it: the host draws the reader's outline and find
  * buttons, and the actions it would have put in the bar, in its own title row.
  *
- * The highlighted source surface and the Markdown reader are the UI package's content engines
- * (worker highlighting by chunks, the editor's overlay, the reader's outline and find); the kit
- * has no counterpart yet that keeps those behaviours.
+ * The kit renders source and reading views from the shared worker and outline controllers.
  */
 import type { Key, ReactNode, Ref } from "react";
 import type { Components } from "react-markdown";
@@ -30,6 +29,7 @@ import {
   Button,
   CodeBlock,
   CodeBlockActions,
+  CodeBlockHeader,
   Empty,
   EmptyContent,
   EmptyHeader,
@@ -39,7 +39,9 @@ import {
   ImageLightboxContent,
   ImageLightboxTrigger,
 } from "@prismshadow/penguin-kit";
-import { CodeSurface, MarkdownReader, type MarkdownReaderState } from "@prismshadow/penguin-ui";
+import { FileSource } from "./source";
+import { FileDocument } from "./reader-tools";
+import { type MarkdownReaderState } from "@prismshadow/penguin-ui";
 
 import { TreeSkeleton } from "./tree-pane";
 
@@ -78,13 +80,13 @@ export type PreviewView =
 
 export interface PreviewPaneProps {
   view: PreviewView;
-  /** The bar over the body's top-right corner; omitted, no bar. */
+  /** The compact action row above the body; omitted, no bar. */
   actions?: ReactNode;
   /** The editor, drawn in place of the body while the file is edited. */
   editor?: ReactNode;
   bodyRef?: Ref<HTMLDivElement>;
   /** The Markdown reader's state, from the host's `useMarkdownReader`. */
-  reader?: MarkdownReaderState;
+  reader: MarkdownReaderState;
   /**
    * Wraps what is read (the scroll box, or the reader): the caller's context-menu trigger. The
    * editor is never wrapped — the browser's own menu is how text gets pasted into it.
@@ -142,15 +144,7 @@ function viewBody(view: PreviewView): ReactNode {
     case "source":
       return (
         <>
-          {/* p4: KG-8 — source preview shares line numbers and find with the editor. */}
-          <CodeSurface
-            language={view.language}
-            code={view.code}
-            highlight
-            lineNumbers
-            wrap={view.wrap}
-            className="text-xs leading-relaxed"
-          />
+          <FileSource language={view.language} code={view.code} wrap={view.wrap} />
           <TruncatedNote note={view.truncatedNote} source />
         </>
       );
@@ -170,8 +164,13 @@ export function PreviewPane({
   wrapBody = (body) => body,
 }: PreviewPaneProps) {
   // The file's text is a code block filling the pane flat (the kit's file-browser block): its
-  // actions sit in the block's own corner, revealed on hover and focus as every code block's are.
-  const bar = given(actions) && <CodeBlockActions>{actions}</CodeBlockActions>;
+  // actions sit in a compact header row above the scroll/editor surface so they never cover the
+  // first visible line or block cursor placement, at the same height across source and edit.
+  const bar = given(actions) && (
+    <CodeBlockHeader className="min-h-9 shrink-0 items-center px-3 py-1">
+      <CodeBlockActions className="my-0 me-0">{actions}</CodeBlockActions>
+    </CodeBlockHeader>
+  );
   const codeFrame = "min-h-0 flex-1 rounded-none bg-transparent ring-0";
 
   let content: ReactNode;
@@ -188,8 +187,7 @@ export function PreviewPane({
     content = <TreeSkeleton />;
   } else if (view.kind === "markdown" && !given(editor)) {
     content = wrapBody(
-      // p4: KG-8 — preserve the reader’s search state across preview modes.
-      <MarkdownReader
+      <FileDocument
         key={view.docKey}
         reader={reader}
         text={view.text}
@@ -203,13 +201,14 @@ export function PreviewPane({
   } else if (given(editor)) {
     content = (
       <CodeBlock className={codeFrame}>
-        <div className="min-h-0 flex-1">{editor}</div>
         {bar}
+        <div className="min-h-0 flex-1">{editor}</div>
       </CodeBlock>
     );
   } else {
     content = (
       <CodeBlock className={codeFrame}>
+        {bar}
         {/* A reserved gutter: an image's height follows its width, and a scrollbar that comes and
             goes with the content would shake it. The source view brings its own padding, shared
             with the editor's textarea, which lies on top of it. */}
@@ -224,7 +223,6 @@ export function PreviewPane({
             {viewBody(view)}
           </div>,
         )}
-        {bar}
       </CodeBlock>
     );
   }
