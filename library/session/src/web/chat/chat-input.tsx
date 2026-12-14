@@ -58,8 +58,9 @@
  * an empty composer shows Stop (abort), and typing turns that same button into Send, which
  * follows the remembered mid-run send mode — steer (delivered between turns as a
  * [user_steering] user message) or queue-as-follow-up — chosen from the "+" menu's settings
- * row (available in draft state too, persisted in localStorage); sending is disabled with a
- * reason shown while compacting.
+ * rows (available in draft state too, a preference of the account); sending is disabled with a
+ * reason shown while compacting. The same rows hold "Upload original images", which decides how
+ * the images picked next are sent (upload-original.ts).
  * The toolbar is a single left/right row: settings controls left (scrolling horizontally when
  * the card is too narrow), status + model + the action button right (never shrinking), so a
  * phone viewport never pushes the action button off-screen.
@@ -76,6 +77,7 @@
 import {
   useCallback,
   useEffect,
+  useId,
   useImperativeHandle,
   useLayoutEffect,
   useMemo,
@@ -125,6 +127,7 @@ import {
   ProviderLogo,
   SendButton,
   SlashMenuRows,
+  Switch,
   noAutofill,
   toastError,
   toastInfo,
@@ -209,6 +212,7 @@ import { ContextGauge } from "./context-gauge";
 import { ReferenceChip } from "./reference-chip";
 import { readSteerMode, writeSteerMode } from "./steer-mode";
 import type { SteerMode } from "./steer-mode";
+import { imageQualityOf, useUploadOriginal } from "./upload-original";
 
 /**
  * Agent candidate panel for the `/agent` switch picker, on the shared PickerList (search, scroll
@@ -319,6 +323,39 @@ function SteerModeRow({
 }
 
 /**
+ * "Upload original images", the "+" menu's second settings row: the image glyph, the name and a
+ * switch, laid out like the send mode row, with the hint under the name always on screen — it
+ * says what turning the switch on changes, and a touch screen never shows a hover hint. The whole
+ * row is the switch's label, so a tap on the words flips it too. A click commits at once and
+ * keeps the menu open (a setting, not an action); it is settable before and during a run and
+ * applies to the images picked after it.
+ */
+function UploadOriginalRow({ on, onChange }: { on: boolean; onChange: (on: boolean) => void }) {
+  const hintId = useId();
+  return (
+    <label className="flex w-full cursor-pointer items-start gap-2 px-3 py-1 text-xs">
+      <GlyphIcon d={ICONS.image} className="mt-0.5 shrink-0 text-gray-400 dark:text-gray-500" />
+      <span className="min-w-0 flex-1">
+        <span className="flex items-center gap-2">
+          <span className="min-w-0 flex-1 text-gray-600 dark:text-gray-400">
+            {S.chat.uploadOriginal}
+          </span>
+          <Switch
+            checked={on}
+            onChange={onChange}
+            aria-label={S.chat.uploadOriginal}
+            aria-describedby={hintId}
+          />
+        </span>
+        <span id={hintId} className="mt-0.5 block leading-snug text-fg-subtle">
+          {S.chat.uploadOriginalHint}
+        </span>
+      </span>
+    </label>
+  );
+}
+
+/**
  * Multi-select skills dropdown (bottom toolbar, after approval mode): the book icon in the +
  * button's square, the selected count on its corner (none at 0); the menu body is the
  * shared SkillPickList (search box + toggle rows), without its bulk row — picking skills to send
@@ -386,7 +423,7 @@ interface PlusMenuItem {
 /**
  * The composer's "+" extension menu: a general-purpose entry point for input add-ons (goal
  * mode today; future modes, plugins, apps, files slot in as further items) plus input
- * settings (`footer`, currently the mid-run send mode row). Data-driven — the caller passes
+ * settings (`footer`: the mid-run send mode and "Upload original images" rows). Data-driven — the caller passes
  * the item list and footer; the menu itself knows nothing about the entries. The button is
  * never disabled: settings must stay reachable during a run, so unavailable *items* gray out
  * individually instead.
@@ -435,8 +472,9 @@ interface SlashCommand {
  * The upload caps are not compiled in here: they are admin-settable and arrive on `/api/me` (see
  * state/auth uploadLimits), so the tray's intake check and the server's cannot drift apart and the
  * toast can name the number actually in force. The attachments themselves live in an
- * AttachmentTray (lib/attachment-tray): each image is normalized off the main thread and every
- * attachment uploads on its own before the message that names it.
+ * AttachmentTray (lib/attachment-tray): each image is prepared off the main thread — normalized,
+ * or at original quality with "Upload original images" on — and every attachment uploads on its
+ * own before the message that names it.
  */
 
 /** The toast for a batch the tray did not take all of. */
@@ -1217,6 +1255,9 @@ export function ChatInput({
     setSteerModeState(mode);
     writeSteerMode(mode);
   };
+  // "Upload original images" (upload-original.ts): how the images picked from now on are sent,
+  // a preference of the account switched in the same settings rows.
+  const [uploadOriginal, setUploadOriginal] = useUploadOriginal();
   const followUpMode = steerMode === "followup" && onQueueFollowUp !== undefined;
   const interruptMode = steerMode === "interrupt" && onInterruptSend !== undefined;
   // Which of the two channels this draft can use, or Stop when neither will take it — the whole
@@ -2111,11 +2152,15 @@ export function ChatInput({
     }
   };
 
-  /** What the tray needs from this composer at intake: where it uploads, the limits, the toast. */
+  /**
+   * What the tray needs from this composer at intake: where it uploads, the limits, the toast,
+   * and how the images are sent ("Upload original images" as it stands now).
+   */
   const intake = () => ({
     server: machineId,
     limits: uploadLimits,
     refuse: (refusal: IntakeRefusal) => toastError(refusalText(refusal)),
+    quality: imageQualityOf(uploadOriginal),
   });
 
   const addFiles = (files: Iterable<File>) => {
@@ -2175,7 +2220,7 @@ export function ChatInput({
   const onPickAttachments = (e: ChangeEvent<HTMLInputElement>) => {
     if (e.target.files) {
       // A photo picked here (on a phone this entry opens the camera too) joins the images: it
-      // is normalized before it leaves the device, as a dropped one is (isPhotoFile).
+      // is prepared before it leaves the device, as a dropped one is (isPhotoFile).
       const picked = [...e.target.files];
       const photos = picked.filter((f) => isPhotoFile(f));
       if (photos.length > 0) addFiles(photos);
@@ -2775,7 +2820,7 @@ export function ChatInput({
             {/* "+" extension menu, leading the row: input add-ons (image upload, file
                 attachment, goal mode) plus the input settings footer (mid-run send mode —
                 usable while running, which is exactly when it matters, so the button itself
-                never disables). The uploads live in here rather than as their own toolbar
+                never disables — and "Upload original images"). The uploads live in here rather than as their own toolbar
                 buttons: one 8x8 slot instead of three, which is the difference between the
                 phone row scrolling and not. */}
             {variant === "session" && (
@@ -2862,7 +2907,12 @@ export function ChatInput({
                     }),
                   ),
                 ]}
-                footer={<SteerModeRow steerMode={steerMode} onChangeSteerMode={setSteerMode} />}
+                footer={
+                  <>
+                    <SteerModeRow steerMode={steerMode} onChangeSteerMode={setSteerMode} />
+                    <UploadOriginalRow on={uploadOriginal} onChange={setUploadOriginal} />
+                  </>
+                }
                 direction={models && onChangeModel ? "down" : "up"}
               />
             )}

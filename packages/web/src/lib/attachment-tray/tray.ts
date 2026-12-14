@@ -2,8 +2,9 @@
  * The composer's attachments as a store: every image and file staged in one draft, each with its
  * own state, from the moment it is picked to the moment the message that carries it is accepted.
  *
- * A picked image becomes a tile at once (`processing`), is decoded and normalized off the main
- * thread (prepare-image.ts), then uploaded on its own (`uploading`, with progress) to the server
+ * A picked image becomes a tile at once (`processing`), is decoded and normalized — or, with
+ * "Upload original images" on when it was picked, kept at original quality — off the main thread
+ * (prepare-image.ts), then uploaded on its own (`uploading`, with progress) to the server
  * the conversation runs on (stage-upload.ts), and is `ready` once the server holds it. A file
  * skips the image step. Anything that fails stops at `error` with its reason; an upload that
  * failed can be retried; one that lost its connection is first retried by itself, a few times
@@ -22,6 +23,7 @@
 import type { UploadLimits } from "@prismshadow/penguin-server/api";
 import { MB_BYTES } from "../upload-limits";
 import { IMAGE_SOURCE_MAX_MB } from "./image-plan";
+import type { ImageQuality } from "./image-plan";
 import { UnreadableImage } from "./image-process";
 import { prepareImage, type PreparedImage } from "./prepare-image";
 import { StageError, stageUpload, unstage, type UploadKind } from "./stage-upload";
@@ -45,7 +47,7 @@ interface TrayItemBase {
   /** Upload progress, 0..1, meaningful while `uploading`. */
   readonly progress: number;
   readonly error: { reason: TrayErrorReason; message?: string } | null;
-  /** The bytes to send (an image's normalized copy); null for content restored as a URL. */
+  /** The bytes to send (an image's prepared copy); null for content restored as a URL. */
   readonly blob: Blob | null;
   /** Content restored from a recalled message: a `data:` (or, for an image, http(s)) URL. */
   readonly url: string | null;
@@ -85,6 +87,12 @@ export interface IntakeContext {
   limits: UploadLimits;
   /** Says why some of a batch was not taken; called once per kind of refusal. */
   refuse: (refusal: IntakeRefusal) => void;
+  /**
+   * How the batch's images are sent (normalized when absent): the account's "Upload original
+   * images" as it stood when they were picked. A tile keeps it; turning the setting over later
+   * changes only what is picked next.
+   */
+  quality?: ImageQuality;
 }
 
 /** A batch the tray did not take all of, and why. */
@@ -106,7 +114,7 @@ export type FilePart =
 
 /** The tray's edges, swapped for fakes in tests. */
 export interface TrayPorts {
-  prepare(source: Blob): Promise<PreparedImage>;
+  prepare(source: Blob, quality: ImageQuality): Promise<PreparedImage>;
   stage(
     blob: Blob,
     meta: { kind: UploadKind; name: string; type: string },
@@ -257,7 +265,10 @@ export class AttachmentTray {
       said = true;
       ctx.refuse({ kind: "unreadable", heic });
     };
-    added.forEach((item, i) => void this.#prepareThenUpload(item.id, taken[i]!, unreadable));
+    const quality = ctx.quality ?? "normalized";
+    added.forEach(
+      (item, i) => void this.#prepareThenUpload(item.id, taken[i]!, quality, unreadable),
+    );
   }
 
   /**
@@ -402,11 +413,12 @@ export class AttachmentTray {
   async #prepareThenUpload(
     id: string,
     source: File,
+    quality: ImageQuality,
     unreadable?: (heic: boolean) => void,
   ): Promise<void> {
     let prepared: PreparedImage;
     try {
-      prepared = await this.ports.prepare(source);
+      prepared = await this.ports.prepare(source, quality);
     } catch (err) {
       const heic = err instanceof UnreadableImage && err.heif;
       if (this.#find(id)) {
@@ -497,7 +509,7 @@ export class AttachmentTray {
       ) {
         // A server without staging, or one already holding this user's whole allowance (drafts
         // left in closed tabs wait out their day there): the bytes go inline with the message,
-        // as they always did — a normalized image is small enough for that.
+        // as they always did — a prepared image is a few MB at most, small enough for that.
         this.#patch(id, { state: "ready", progress: 1 });
         return "settled";
       }
