@@ -1588,16 +1588,34 @@ export function PluginsPage() {
         )}
 
         <div className="flex flex-col gap-3">
-          {/* The bar: search first, then how the results are grouped, sorted and laid out; on a
-              phone the search takes its own line and the controls wrap under it. */}
+          {/* The bar: search and layout toggle first, then how the results are grouped and sorted;
+              on a phone the grouping and sort selects wrap to a full line underneath. */}
           <div className="flex flex-wrap items-center gap-2">
             <SearchInput
-              className="min-w-0 flex-1 basis-full sm:basis-56"
+              className="min-w-0 flex-1 sm:basis-56"
               value={query}
               placeholder={S.plugins.searchPlaceholder}
               aria-label={S.plugins.searchPlaceholder}
               onValueChange={setQuery}
             />
+            <ToggleGroup
+              className="shrink-0"
+              aria-label={S.plugins.layoutLabel}
+              size="sm"
+              spacing={0}
+              value={[layout]}
+              onValueChange={(next: string[]) => {
+                const [picked] = next;
+                if (picked === "cards" || picked === "list") chooseLayout(picked);
+              }}
+            >
+              <ToggleGroupItem value="cards" aria-label={S.plugins.cardsLayout}>
+                <LayoutGridIcon />
+              </ToggleGroupItem>
+              <ToggleGroupItem value="list" aria-label={S.plugins.listLayout}>
+                <ListIcon />
+              </ToggleGroupItem>
+            </ToggleGroup>
             <div className="flex min-w-0 flex-wrap items-center gap-2 max-sm:w-full">
               <PluginsListControls
                 groupBy={groupBy}
@@ -1614,23 +1632,6 @@ export function PluginsPage() {
                 onToggleCompatibleOnly={() => setCompatibleOnly((prev) => !prev)}
                 locale={locale}
               />
-              <ToggleGroup
-                aria-label={S.plugins.layoutLabel}
-                size="sm"
-                spacing={0}
-                value={[layout]}
-                onValueChange={(next: string[]) => {
-                  const [picked] = next;
-                  if (picked === "cards" || picked === "list") chooseLayout(picked);
-                }}
-              >
-                <ToggleGroupItem value="cards" aria-label={S.plugins.cardsLayout}>
-                  <LayoutGridIcon />
-                </ToggleGroupItem>
-                <ToggleGroupItem value="list" aria-label={S.plugins.listLayout}>
-                  <ListIcon />
-                </ToggleGroupItem>
-              </ToggleGroup>
             </div>
           </div>
           {batchMode &&
@@ -2059,7 +2060,7 @@ const CONTROL_WIDTH: Record<"zh" | "en", { groupBy: string; sort: string }> = {
  * The tab row's end: the grouping select, whose options each say what they do ("Group by
  * status") while its accessible name says what it groups, and beside it the sort select. Both on
  * the small rung, each wide enough for its longest option in the UI language; on a phone they
- * share their line, each taking half.
+ * share a line when both fit and wrap onto separate lines when a choice needs the width.
  */
 export function PluginsListControls({
   groupBy,
@@ -2090,7 +2091,7 @@ export function PluginsListControls({
   const active = compatibleOnly !== false;
   return (
     <>
-      <div className={`min-w-0 flex-1 sm:flex-none ${width.groupBy}`}>
+      <div className={`min-w-0 max-w-full flex-auto sm:flex-none ${width.groupBy}`}>
         <Select
           items={PLUGIN_GROUP_BYS.map((by) => ({ value: by, label: S.plugins.groupBy[by] }))}
           value={groupBy}
@@ -2110,7 +2111,7 @@ export function PluginsListControls({
           </SelectContent>
         </Select>
       </div>
-      <div className={`min-w-0 flex-1 sm:flex-none ${width.sort}`}>
+      <div className={`min-w-0 max-w-full flex-auto sm:flex-none ${width.sort}`}>
         <Select
           items={sorts.map((key) => ({ value: key, label: S.plugins.sort[key] }))}
           value={sort}

@@ -259,6 +259,11 @@ export function buildCompany(lang: Lang, now: number, userName: string): DemoCom
   ): OrgCalendarItem => {
     const start = new Date(now);
     start.setUTCHours(hour, 0, 0, 0);
+    const eventPeriod = extra.period ?? "7d";
+    const periodMatch = /^(\d+)([dhm])$/.exec(eventPeriod);
+    const periodMs = periodMatch
+      ? Number(periodMatch[1]) * (periodMatch[2] === "d" ? DAY : periodMatch[2] === "h" ? HOUR : HOUR / 60)
+      : 7 * DAY;
     return {
       agentId,
       name,
@@ -266,9 +271,9 @@ export function buildCompany(lang: Lang, now: number, userName: string): DemoCom
       prompt,
       enabled: true,
       startAt: iso(start.getTime() - 14 * DAY),
-      period: "7d",
+      period: eventPeriod,
       status: "active",
-      nextFireAt: iso(start.getTime() + (start.getTime() < now ? 7 * DAY : 0)),
+      nextFireAt: iso(start.getTime() + (start.getTime() < now ? periodMs : 0)),
       paused: false,
       ...extra,
     } as OrgCalendarItem;
@@ -278,7 +283,7 @@ export function buildCompany(lang: Lang, now: number, userName: string): DemoCom
       lastFiredAt: iso(now - 3 * HOUR),
       lastOutcome: "fired",
     }),
-    event(CEO, "standup", L("周一站会", "Monday standup"), L("在全员频道里列出本周重点。", "Post this week's priorities in all-hands."), 1, {
+    event(CEO, "standup", L("每日站会", "Daily standup"), L("在全员频道里列出今日重点。", "Post today's priorities in all-hands."), 1, {
       period: "1d",
       lastOutcome: "fired",
       lastFiredAt: iso(now - 8 * HOUR),
