@@ -5,6 +5,7 @@ import type { LibraryPlugin } from "../plugin/library-reader.js";
 import { atomicWriteFile } from "../internal/atomic-write.js";
 import { workbenchesDir } from "./paths.js";
 import { isWindowsReservedName, WINDOWS_RESERVED_RULE } from "./reserved-names.js";
+import { fileHolds } from "./same-files.js";
 import { currentWorkbenchOwner } from "./workbench-owner-renames.js";
 
 export interface InstalledWorkbench {
@@ -140,7 +141,12 @@ export async function assertPluginWorkbenchesInstallable(
       }
     }
 }
-/** Writes source atomically per file, with the receipt last; state and history stay in place. */
+/**
+ * Writes source atomically per file, with the receipt last; state and history stay in place.
+ * Only the files whose bytes differ are written. An install that would change nothing (every
+ * source file and the final receipt already as they would be written, no retired file left)
+ * writes no file; it still clears `.harness/`, as every install does.
+ */
 export async function installPluginWorkbenches(
   root: string,
   project: string,
@@ -150,6 +156,35 @@ export async function installPluginWorkbenches(
   for (const workbench of plugin.workbenches ?? []) {
     const dir = path.join(workbenchesDir(root, project, agent), workbench.name);
     const previous = await receipt(dir);
+    const finalReceipt = JSON.stringify({
+      name: workbench.name,
+      plugin: plugin.name,
+      version: workbench.version,
+      ...(plugin.version !== "" ? { pluginVersion: plugin.version } : {}),
+      files: Object.keys(workbench.files),
+    } satisfies Receipt);
+    // Refuse symlink parents: an editable workbench must not redirect an update outside its
+    // folder. Checked for every file, changed or not, before anything is written.
+    for (const rel of Object.keys(workbench.files)) await assertNoLinkedParent(dir, rel);
+    const sources = Object.entries(workbench.files);
+    const same = await Promise.all(
+      sources.map(([rel, content]) => fileHolds(path.join(dir, rel), content)),
+    );
+    const changed = sources.filter((_, i) => !same[i]);
+    const retired = (previous?.files ?? []).filter((rel) => !(rel in workbench.files));
+    // A reader can load the new source as soon as it is published. Drop the old authoring types
+    // first so a compile against the previous contract cannot be cached for the new revision;
+    // an install that changes no file still moves the workbench onto the running harness.
+    const dropAuthoringTypes = () =>
+      fs.rm(path.join(dir, ".harness"), { recursive: true, force: true });
+    if (
+      changed.length === 0 &&
+      retired.length === 0 &&
+      (await fileHolds(path.join(dir, receiptFile), finalReceipt))
+    ) {
+      await dropAuthoringTypes();
+      continue;
+    }
     await fs.mkdir(dir, { recursive: true });
     // Claim before writing source so a failed first install can be retried. Empty version stays outdated.
     await atomicWriteFile(
@@ -161,40 +196,38 @@ export async function installPluginWorkbenches(
         files: [...new Set([...(previous?.files ?? []), ...Object.keys(workbench.files)])],
       } satisfies Receipt),
     );
-    // A reader can load the new source as soon as it is published. Drop the old authoring
-    // types first so a compile against the previous contract cannot be cached for the new revision.
-    await fs.rm(path.join(dir, ".harness"), { recursive: true, force: true });
-    for (const [rel, content] of Object.entries(workbench.files)) {
-      // Refuse symlink parents: an editable workbench must not redirect an update outside its folder.
-      let parent = dir;
-      for (const part of rel.split("/").slice(0, -1)) {
-        parent = path.join(parent, part);
-        await fs.mkdir(parent, { recursive: true });
-        if ((await fs.lstat(parent)).isSymbolicLink())
-          throw new Error(`Workbench source directory is a symlink: ${rel}`);
-      }
+    await dropAuthoringTypes();
+    // One file at a time: each write is flushed to disk before its rename, and flushes issued
+    // together contend for the same journal and finish later, not sooner.
+    for (const [rel, content] of changed) {
+      await makeParents(dir, rel);
       await atomicWriteFile(path.join(dir, rel), content);
     }
-    for (const rel of previous?.files ?? []) {
-      if (!(rel in workbench.files)) {
-        let parent = dir;
-        for (const part of rel.split("/").slice(0, -1)) {
-          parent = path.join(parent, part);
-          if ((await fs.lstat(parent).catch(() => null))?.isSymbolicLink())
-            throw new Error(`Workbench source directory is a symlink: ${rel}`);
-        }
-        await fs.rm(path.join(dir, rel), { force: true });
-      }
+    for (const rel of retired) {
+      await assertNoLinkedParent(dir, rel);
+      await fs.rm(path.join(dir, rel), { force: true });
     }
-    await atomicWriteFile(
-      path.join(dir, receiptFile),
-      JSON.stringify({
-        name: workbench.name,
-        plugin: plugin.name,
-        version: workbench.version,
-        ...(plugin.version !== "" ? { pluginVersion: plugin.version } : {}),
-        files: Object.keys(workbench.files),
-      } satisfies Receipt),
-    );
+    await atomicWriteFile(path.join(dir, receiptFile), finalReceipt);
+  }
+}
+
+/** Creates the folders above `rel` inside `dir`, refusing one that is a symlink. */
+async function makeParents(dir: string, rel: string): Promise<void> {
+  let parent = dir;
+  for (const part of rel.split("/").slice(0, -1)) {
+    parent = path.join(parent, part);
+    await fs.mkdir(parent, { recursive: true });
+    if ((await fs.lstat(parent)).isSymbolicLink())
+      throw new Error(`Workbench source directory is a symlink: ${rel}`);
+  }
+}
+
+/** Refuses a symlink among the folders above `rel` inside `dir`; a missing folder is fine. */
+async function assertNoLinkedParent(dir: string, rel: string): Promise<void> {
+  let parent = dir;
+  for (const part of rel.split("/").slice(0, -1)) {
+    parent = path.join(parent, part);
+    if ((await fs.lstat(parent).catch(() => null))?.isSymbolicLink())
+      throw new Error(`Workbench source directory is a symlink: ${rel}`);
   }
 }
