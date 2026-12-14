@@ -22,7 +22,7 @@ import path from "node:path";
 import { Hono } from "hono";
 import type { Context } from "hono";
 import type { AppEnv } from "@prismshadow/penguin-library-http/app-env";
-import { MAX_UPLOAD_BYTES } from "./workspace-files-service.js";
+import { MAX_UPLOAD_BYTES, streamsInline } from "./workspace-files-service.js";
 import { assertWorkspaceAllowed } from "./workspace-guard.js";
 import type { WorkspaceFiles } from "./contract.js";
 import type { DirsAccess, WorkspaceFileReveal } from "./ports.js";
@@ -191,8 +191,10 @@ export function registerWorkspaceFileRoutes(
 
 /**
  * One Workspace file as the content route answers it — inline, `?download=1` (streamed, see
- * streamDownload) or `?preview=1` for the sandboxed HTML preview — for every route that serves a
+ * streamFile) or `?preview=1` for the sandboxed HTML preview — for every route that serves a
  * file it has already confined to a Workspace, so the hardening below cannot differ between them.
+ * A video or audio file is streamed inline too (`streamsInline`): a player asks for it a byte
+ * range at a time, and a recording is often past the whole-read cap.
  */
 export async function fileContentResponse(
   c: Context<AppEnv>,
@@ -201,20 +203,23 @@ export async function fileContentResponse(
   rel: string,
 ): Promise<Response> {
   if (c.req.query("download") === "1") {
-    return await streamDownload(workspaceFiles, workspace, rel, c.req.header("range"));
+    return await streamFile(workspaceFiles, workspace, rel, c.req.header("range"), "attachment");
   }
   // Sandboxed top-level preview ("open in a new tab" for html): the document keeps its REAL
   // content type but carries a CSP sandbox WITHOUT allow-same-origin — it renders and runs
   // fully in an opaque origin, so agent-generated markup cannot reach this origin's cookies
   // or API. The request itself still authenticates (top-level GET sends the Lax cookie).
   const preview = c.req.query("preview") === "1";
+  if (!preview && streamsInline(rel)) {
+    return await streamFile(workspaceFiles, workspace, rel, c.req.header("range"), "inline");
+  }
   const { data, fileName, contentType, scriptable, version } = await workspaceFiles.read(
     workspace,
     rel,
   );
   // Same-origin XSS defense: an inline HTML preview is always returned as plain text
   // (Workspace files may be Agent-generated and untrusted); downloads (attachment, see
-  // streamDownload) keep the real content type, and sandboxed previews keep it under the CSP
+  // streamFile) keep the real content type, and sandboxed previews keep it under the CSP
   // above. Paired with nosniff to prevent MIME sniffing from undoing this.
   // An SVG is a document AND an image. Downgrading it to text/plain made every <img> in a
   // Markdown preview (and every .svg preview) a broken image, so it keeps its real type —
@@ -251,24 +256,27 @@ export async function fileContentResponse(
 }
 
 /**
- * `download=1`: the file streamed from an open handle (WorkspaceFiles.openRead), so a download has
- * no size cap and the process holds one chunk of it at a time. `Content-Length` lets the client
- * show a percentage (a stream gives the browser no length of its own), and `Accept-Ranges` with a
- * `206` for `Range: bytes=<n>-` lets a retry resume where a dropped transfer stopped
- * (byte-range.ts). The headers a whole read carries stay: an attachment under the file's real
- * name and type, `nosniff`, `no-store`, and the version as `ETag` — which a resuming client
- * compares with the first response's to tell that the file changed in between.
+ * `download=1`, and inline media: the file streamed from an open handle (WorkspaceFiles.openRead),
+ * so it has no size cap and the process holds one chunk of it at a time. `Content-Length` lets
+ * the client show a percentage (a stream gives the browser no length of its own), and
+ * `Accept-Ranges` with a `206` for `Range: bytes=<n>-` lets a retry resume where a dropped
+ * transfer stopped and a player seek to where the viewer dragged it (byte-range.ts). The headers
+ * a whole read carries stay: the file's real name and type under `disposition`, `nosniff`,
+ * `no-store`, and the version as `ETag` — which a resuming client compares with the first
+ * response's to tell that the file changed in between. Only real media types reach this inline,
+ * and a player never runs script.
  */
-async function streamDownload(
+async function streamFile(
   files: WorkspaceFiles,
   workspace: string,
   rel: string,
   rangeHeader: string | undefined,
+  disposition: "attachment" | "inline",
 ): Promise<Response> {
   const file = await files.openRead(workspace, rel);
   const headers: Record<string, string> = {
     "Content-Type": file.contentType,
-    "Content-Disposition": `attachment; filename*=UTF-8''${encodeURIComponent(file.fileName)}`,
+    "Content-Disposition": `${disposition}; filename*=UTF-8''${encodeURIComponent(file.fileName)}`,
     "X-Content-Type-Options": "nosniff",
     "Cache-Control": "no-store",
     ETag: file.version,
