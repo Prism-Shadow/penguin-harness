@@ -187,7 +187,8 @@ import { GOAL_ICON, UNLIMITED_BUDGET, parseBudgetInput } from "./goal-use";
 import { useGoalPluginGate } from "./goal-plugin-gate";
 import type { GoalPluginGate } from "./goal-plugin-gate";
 import { toggled, type ComposerSwitches } from "./prompt-modes";
-import { mergeRecalledDraft } from "./recall-draft";
+import { mergeRecalledDraft, mergeRestoredSkills } from "./recall-draft";
+import type { RestoredMessage } from "./stopped-turn-content";
 import { buildExampleFill } from "./example-fill";
 import {
   caretOnFirstLine,
@@ -607,6 +608,14 @@ export interface ComposerControl {
    * text rides the message when it is sent; what the composer shows is the thing it points at.
    */
   addReference: (reference: ComposerReference) => void;
+  /**
+   * Put a message that was already sent back in the draft for editing — 「[修改]」 on a stopped
+   * run's marker. It merges as a recalled queued message does: its text in front of whatever
+   * is typed, its images and files ahead of the staged ones; its Skills join the selection
+   * (those the Agent still has). Nothing typed is lost and nothing is asked. False, with
+   * nothing changed, while a send is in flight: that send is about to clear the draft.
+   */
+  restoreMessage: (message: RestoredMessage) => boolean;
 }
 
 /**
@@ -1333,6 +1342,28 @@ export function ChatInput({
   };
 
   /**
+   * A sent message put back for editing (ComposerControl.restoreMessage): the recall's own
+   * merge, plus its Skills. Read through a ref so the handle stays stable while the merge reads
+   * this render's draft and selection.
+   */
+  const restoreRef = useRef<(message: RestoredMessage) => boolean>(() => false);
+  restoreRef.current = (message) => {
+    if (busy) return false;
+    applyRecalled(message);
+    const next = mergeRestoredSkills({
+      selected: selectedSkills,
+      restored: message.skills,
+      installed: skills.map((s) => s.name),
+    });
+    if (next.length !== selectedSkills.length) {
+      setSelectedSkills(next);
+      onSkillsChange?.(next, steeringSkills);
+    }
+    return true;
+  };
+  const restoreMessage = useCallback((message: RestoredMessage) => restoreRef.current(message), []);
+
+  /**
    * The Interrupt link on a queued line: the server stops the run and sends that message as
    * soon as the run settles. Shares the recall's one-at-a-time flag, since both act on the
    * same queue.
@@ -1455,11 +1486,11 @@ export function ChatInput({
     requestAnimationFrame(() => textareaRef.current?.focus());
   }, []);
   const focusBody = useCallback(() => textareaRef.current?.focus(), []);
-  useImperativeHandle(controlRef, () => ({ fillPrompt, addReference, focus: focusBody }), [
-    fillPrompt,
-    addReference,
-    focusBody,
-  ]);
+  useImperativeHandle(
+    controlRef,
+    () => ({ fillPrompt, addReference, focus: focusBody, restoreMessage }),
+    [fillPrompt, addReference, focusBody, restoreMessage],
+  );
 
   /** The slash token currently under the caret (kept in a ref so command run() closures always remove the live token). */
   const slashMatchRef = useRef<ReturnType<typeof matchSlash>>(null);

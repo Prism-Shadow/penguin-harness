@@ -4813,6 +4813,8 @@ Example: Optimize the current app's interface so complete beginners with no tech
     },
     /** "Retry" on the line a run ended on (the error banner, a reconnect line that gave up, or the stop marker): sends the unfinished turn's input again, with no new message. */
     retryRun: "Retry",
+    /** "Edit" beside Retry on a stopped run's marker: puts the message that opened the run back in the composer. */
+    editStopped: "Edit",
     /** Toast when Retry finds nothing held: the unfinished turn's input already went out with a later message. */
     retryNothing: "Nothing to retry: that turn's input has already been sent.",
     imageAlt: "Image uploaded by user",
