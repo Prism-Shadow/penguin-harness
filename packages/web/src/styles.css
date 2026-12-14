@@ -19,6 +19,7 @@
  * (the Chat window, a Workbench window, the full-page workbench) is one, and every overlay is
  * portaled to `document.body` above them.
  */
+@layer theme, base, components, utilities, plugin, ui-base, ui-theme, ui-accent, ui-font;
 @import "tailwindcss";
 @import "@prismshadow/penguin-ui/theme.css";
 @import "@prismshadow/penguin-ui/themes/modern/index.css";
@@ -28,12 +29,13 @@
 @import "@prismshadow/penguin-ui/fonts.css";
 /* The component kit (P4): imported after the UI package, so where both name a theme variable
    (`--color-accent`, `--color-surface`, `--color-overlay`, `--color-chart-1…5`, the font, radius
-   and shadow scales) the kit's wins, and kit components render as the kit draws them. The UI
-   package stays loaded while the screens still built on it are rewritten; the block "Kit and UI
-   package side by side" below keeps those screens readable. */
+   and shadow scales) the kit's wins. The theme-pack bridge (P3.5) then maps kit tokens onto the
+   active pack's `--ui-*` tokens under `layer(components)` so theme packs restyle kit components
+   too. The UI package stays loaded while the screens still built on it are rewritten; the block
+   "Kit and UI package side by side" below keeps those screens readable. */
 @import "../../kit/src/styles/index.css";
 @import "../../kit/src/styles/fonts.css";
-@source "../../kit/src";
+@import "../../kit/src/styles/theme-pack.css" layer(components);
 
 /* Match @prismshadow/penguin-ui's frame contract when the app itself renders inside a Workbench iframe. */
 @layer base {
@@ -121,8 +123,9 @@
 }
 
 /* ---------- Kit and UI package side by side (P4) ----------
-   The kit's tokens are the app's: body text, the type rungs and the faces are the kit's. What
-   follows keeps the screens still built on the UI package readable until they are rewritten:
+   The kit's tokens are the app's (bridged onto the active pack's `--ui-*` tokens by
+   `theme-pack.css`). What follows keeps the screens still built on the UI package readable until
+   they are rewritten:
 
    - `text-xs` and `text-sm` are Tailwind's stock rungs, which the kit is drawn on (the UI
      package's theme had them read its own rung tokens).
@@ -131,9 +134,7 @@
      `data-slot`, no `pk-` class) whose classes name `accent` but not `accent-foreground` (the
      kit's pairing) gets the UI package's accent back, for itself and what it holds. So rewritten
      code writes shadcn's `hover:bg-accent hover:text-accent-foreground`, or puts the class on a
-     kit component.
-   - A font picked in Settings (`data-font-latin`) is the kit's Latin face too; "the theme's own"
-     leaves the kit's Geist. */
+     kit component. */
 @theme inline {
   --text-xs: 0.75rem;
   --text-xs--line-height: calc(1 / 0.75);
@@ -149,10 +150,6 @@
   :where([class*="accent"]:not([data-slot], [class*="pk-"], [class*="accent-foreground"])) {
     --accent: var(--ui-accent);
   }
-}
-/* Unlayered, as the kit's own `:root` faces are. */
-:root[data-font-latin] {
-  --font-sans-latin: var(--ui-font-sans);
 }
 
 /* The preview is an interior row of Appearance, so only the surrounding settings group's

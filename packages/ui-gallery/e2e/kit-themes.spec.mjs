@@ -1,0 +1,132 @@
+/** Test the actual app. The component gallery has a separate, legacy style entry. */
+import { test, expect } from "@playwright/test";
+
+for (const pack of ["modern", "github", "geek", "doodle"]) {
+  for (const mode of ["light", "dark"]) {
+    test(`Kit controls follow ${pack} in ${mode} mode`, async ({ page }) => {
+      await page.setViewportSize({ width: 390, height: 844 });
+      await page.goto(`/app.html?route=/plugins&theme=${pack}&mode=${mode}&lang=en`);
+      await page.locator("html[data-gallery-ready]").waitFor();
+      const filter = page.getByRole("combobox", { name: "Group by", exact: true });
+      await expect(filter).toBeVisible();
+      await expect(page.locator("html")).toHaveAttribute("data-theme", pack);
+      expect(await page.locator("html").evaluate((el) => el.classList.contains("dark"))).toBe(
+        mode === "dark",
+      );
+      const mismatches = await filter.evaluate((el) => {
+        const css = getComputedStyle(el);
+        const mismatches = [];
+        for (const [kit, theme] of [
+          ["--background", "--ui-canvas"],
+          ["--foreground", "--ui-fg"],
+          ["--primary", "--ui-accent"],
+          ["--primary-foreground", "--ui-accent-fg"],
+          ["--card", "--ui-surface"],
+          ["--muted-foreground", "--ui-fg-muted"],
+        ]) {
+          const read = (name) => css.getPropertyValue(name).trim();
+          if (!read(kit) || read(kit) !== read(theme))
+            mismatches.push([kit, read(kit), theme, read(theme)]);
+        }
+        return mismatches;
+      });
+      expect(mismatches).toEqual([]);
+      await filter.click();
+      await expect(page.getByRole("option", { name: "Group by content" })).toBeVisible();
+      const menu = page.getByRole("listbox");
+      await expect(menu).toBeInViewport();
+      expect(await menu.evaluate((node) => node.getBoundingClientRect().right)).toBeLessThanOrEqual(
+        390,
+      );
+    });
+  }
+}
+
+const appearance =
+  "/app.html?route=/chat/s-hooks-index&open=settings.appearance&mode=light&lang=en";
+
+async function openAppearance(page, width, size = "m") {
+  await page.setViewportSize({ width, height: 844 });
+  await page.goto(appearance + "&size=" + size);
+  await page.locator("html[data-gallery-ready]").waitFor();
+  await expect(page.locator("#appearance-theme-select")).toBeVisible();
+}
+
+test("Appearance loads the imported theme, its accent and a font override", async ({ page }) => {
+  await openAppearance(page, 390);
+  const trigger = page.locator("#appearance-theme-select");
+  const token = (name) =>
+    trigger.evaluate((node, name) => getComputedStyle(node).getPropertyValue(name).trim(), name);
+  await trigger.click();
+  await page.getByRole("option", { name: "Paper", exact: true }).click();
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "paper");
+  await expect.poll(() => token("--background")).toBe("#f6f1e7");
+  await page
+    .locator('[aria-labelledby="appearance-accent"] [data-slot="color-swatch"]')
+    .last()
+    .click();
+  await expect.poll(() => token("--primary")).toBe("#2c4f9e");
+  await page.locator("#appearance-font-latin").click();
+  await page.getByRole("option", { name: "Mona Sans", exact: true }).click();
+  await expect.poll(() => token("--font-sans")).toContain("Mona Sans");
+  await expect(trigger).toHaveCSS("font-family", /Mona Sans/);
+});
+
+test("Appearance keeps pack names and choices readable at 320 px and XL text", async ({ page }) => {
+  await openAppearance(page, 320, "xl");
+  await page.evaluate(() => document.fonts.ready.then(() => undefined));
+  await expect(page.locator("html")).toHaveCSS("font-size", "20px");
+  const names = page.locator("[data-pack-id]");
+  await expect(names).toHaveCount(5);
+  await names.last().scrollIntoViewIfNeeded();
+  const clips = await page
+    .locator('[data-pack-id], [data-slot="segmented-item"], [data-slot="item-title"]')
+    .evaluateAll((nodes) =>
+      nodes
+        .filter((n) => n.scrollWidth > n.clientWidth + 1 || n.clientWidth < 1)
+        .map((n) => n.textContent),
+    );
+  expect(clips).toEqual([]);
+});
+
+for (const width of [390, 1440]) {
+  test(
+    "An invalid theme file shows the error above the open dialog at " + width + "px",
+    async ({ page }) => {
+      await openAppearance(page, width);
+      const choose = page.waitForEvent("filechooser");
+      await page.getByRole("button", { name: /choose file/i }).click();
+      await (
+        await choose
+      ).setFiles({ name: "wrong.txt", mimeType: "text/plain", buffer: Buffer.from("invalid") });
+      const toast = page.locator('[data-slot="toast"]').last();
+      await expect(toast).toHaveCSS("opacity", "1");
+      await expect(toast).toBeInViewport();
+      await expect
+        .poll(() =>
+          toast.evaluate((node) => {
+            const rect = node.getBoundingClientRect();
+            return node.contains(
+              document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2),
+            );
+          }),
+        )
+        .toBe(true);
+      await expect(page.getByRole("dialog").first()).toBeVisible();
+    },
+  );
+}
+
+test("Host breakpoints override the Kit's default width", async ({ page }) => {
+  await openAppearance(page, 1440);
+  const trigger = page.locator("#appearance-theme-select");
+  await expect
+    .poll(() =>
+      trigger.evaluate((el) => {
+        const host = el.parentElement.getBoundingClientRect();
+        const width = el.getBoundingClientRect().width;
+        return width > 190 && width < host.width - 30;
+      }),
+    )
+    .toBe(true);
+});

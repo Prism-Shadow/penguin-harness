@@ -50,7 +50,6 @@ import {
   themeEntries,
   themeName,
   FONT_FOLLOWS_THEME,
-  THEME_PACKS_OFFERED,
   effectiveAccent,
 } from "@prismshadow/penguin-web/internal";
 import {
@@ -69,16 +68,19 @@ function Choices<T extends string>({
   options,
   value,
   onChange,
+  longLabels,
 }: {
   /** The id of the Field's label, which names the group. */
   labelledBy: string;
   options: ReadonlyArray<{ value: T; label: string }>;
   value: T;
   onChange: (next: T) => void;
+  longLabels?: boolean;
 }) {
   return (
     <Segmented
       aria-labelledby={labelledBy}
+      className={longLabels ? "@max-[18rem]/field-group:grid-flow-row" : undefined}
       value={value}
       onValueChange={(next) => {
         const hit = options.find((option) => option.value === next);
@@ -111,10 +113,15 @@ function ThemePicker({
   value: string;
   onChange: (next: string) => void;
 }) {
-  // One chip per built-in theme, on one line.
   if (segments) {
     return (
-      <Choices labelledBy="appearance-theme" options={options} value={value} onChange={onChange} />
+      <Choices
+        labelledBy="appearance-theme"
+        options={options}
+        value={value}
+        onChange={onChange}
+        longLabels
+      />
     );
   }
   return (
@@ -282,20 +289,18 @@ export function AppearanceSection() {
       <FieldSet>
         <FieldLegend>{groups.look}</FieldLegend>
         <FieldGroup>
-          {THEME_PACKS_OFFERED && (
-            <Field orientation="responsive" data-invalid={failedHint !== undefined || undefined}>
-              <FieldLabel id="appearance-theme" info={S.settings.themeInfo}>
-                {S.settings.theme}
-              </FieldLabel>
-              <ThemePicker
-                options={themeIdOptions}
-                segments={offered.every((entry) => entry.builtin)}
-                value={themeId}
-                onChange={setThemeId}
-              />
-              {failedHint !== undefined && <FieldError>{failedHint}</FieldError>}
-            </Field>
-          )}
+          <Field orientation="responsive" data-invalid={failedHint !== undefined || undefined}>
+            <FieldLabel id="appearance-theme" info={S.settings.themeInfo}>
+              {S.settings.theme}
+            </FieldLabel>
+            <ThemePicker
+              options={themeIdOptions}
+              segments={offered.every((entry) => entry.builtin)}
+              value={themeId}
+              onChange={setThemeId}
+            />
+            {failedHint !== undefined && <FieldError>{failedHint}</FieldError>}
+          </Field>
           <Field orientation="responsive">
             <FieldLabel id="appearance-mode" info={S.settings.colorModeInfo}>
               {S.settings.colorMode}
@@ -340,9 +345,7 @@ export function AppearanceSection() {
         <FieldLegend>{groups.text}</FieldLegend>
         <FieldGroup>
           <Field orientation="responsive">
-            <FieldLabel id="appearance-size">
-              {S.settings.fontSize}
-            </FieldLabel>
+            <FieldLabel id="appearance-size">{S.settings.fontSize}</FieldLabel>
             <Choices
               labelledBy="appearance-size"
               options={textSizeOptions}
@@ -388,6 +391,7 @@ export function AppearanceSection() {
               ]}
               value={activityDisplayMode}
               onChange={setActivityDisplayMode}
+              longLabels
             />
           </Field>
           <Field orientation="responsive">
@@ -424,12 +428,8 @@ export function AppearanceSection() {
           )}
         </FieldGroup>
       </FieldSet>
-      {THEME_PACKS_OFFERED && (
-        <>
-          <FieldSeparator />
-          <ThemePacksSection />
-        </>
-      )}
+      <FieldSeparator />
+      <ThemePacksSection />
     </SettingsSection>
   );
 }

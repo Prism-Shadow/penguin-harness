@@ -35,6 +35,7 @@ export function ConfigListEditor({
   error,
   disabled,
   locale,
+  optional,
   onChange,
 }: {
   field: PluginConfigField;
@@ -43,6 +44,7 @@ export function ConfigListEditor({
   error: string | undefined;
   disabled: boolean;
   locale: Locale;
+  optional: boolean;
   onChange: (value: unknown) => void;
 }) {
   const localized = (en: string | undefined, zh: string | undefined) =>
@@ -72,7 +74,7 @@ export function ConfigListEditor({
   return (
     <FieldSet data-invalid={error !== undefined || undefined} className="gap-2">
       {label !== "" && (
-        <FieldLegend variant="label" className="flex items-center gap-1">
+        <FieldLegend variant="label" optional={optional} className="flex items-center gap-2">
           {label}
           {info !== undefined && <InfoPopover subject={label}>{info}</InfoPopover>}
         </FieldLegend>

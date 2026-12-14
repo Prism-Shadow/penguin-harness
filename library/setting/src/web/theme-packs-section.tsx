@@ -214,20 +214,27 @@ export function ThemePacksSection() {
     </SectionHeader>
   );
   const rows = (
-    <ItemGroup className="mt-3">
+    <ItemGroup className="@container/pack-list mt-3">
       {themeEntries(installed).map((entry) => {
         const name = nameOf(entry);
         const base = baseOf(entry);
         return (
-          <Item key={entry.id} size="sm" className="px-0">
-            <ItemMedia>
+          <Item
+            key={entry.id}
+            size="sm"
+            className="px-0 @max-xs/pack-list:grid @max-xs/pack-list:grid-cols-[minmax(0,1fr)_auto]"
+          >
+            <ItemMedia className="@max-xs/pack-list:justify-self-start">
               <PackSwatches entry={entry} inDark={dark} />
             </ItemMedia>
-            <ItemContent>
-              <ItemTitle className="font-normal">
+            <ItemContent className="@max-xs/pack-list:col-span-full @max-xs/pack-list:row-start-2">
+              <ItemTitle className="flex-wrap font-normal">
                 <span
                   data-pack-id={entry.id}
-                  className={cn("min-w-0 truncate", !entry.loadable && "text-muted-foreground")}
+                  className={cn(
+                    "min-w-0 wrap-anywhere",
+                    !entry.loadable && "text-muted-foreground",
+                  )}
                 >
                   {name}
                 </span>
@@ -239,9 +246,9 @@ export function ThemePacksSection() {
                   </HintBadge>
                 )}
               </ItemTitle>
-              <ItemDescription className="font-mono text-xs">{entry.id}</ItemDescription>
+              <ItemDescription className="break-all font-mono text-xs">{entry.id}</ItemDescription>
             </ItemContent>
-            <ItemActions>
+            <ItemActions className="@max-xs/pack-list:col-start-2 @max-xs/pack-list:row-start-1">
               <IconAction label={T.exportLabel(name)} onClick={() => void exportPack(entry)}>
                 <DownloadIcon />
               </IconAction>

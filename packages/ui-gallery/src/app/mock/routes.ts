@@ -11,6 +11,8 @@
  *
  * Grouped as endpoints.ts groups them, in its order.
  */
+// A theme link bypasses the fetch shim. Serve the same CSS through both paths.
+import THEME_PACK_CSS from "../../../public/api/themes/paper/files/index.css?raw";
 import type {
   AdminUserCreateResponse,
   AdminUsersResponse,
@@ -2788,14 +2790,9 @@ const THEME_PACK: ThemePackDto = {
     cjk: "MiSans",
     display: "MiSans",
   },
-  href: "/api/themes/paper/files/index.css?v=5e1f0c2a",
+  href: `${import.meta.env.BASE_URL}api/themes/paper/files/index.css?v=5e1f0c2a`,
   v: "5e1f0c2a",
 };
-
-const THEME_PACK_CSS =
-  '@layer ui-theme{:root[data-theme="paper"]{--ui-canvas:#f6f1e7;--ui-fg:#2b2521;--ui-accent:#2b2521}' +
-  ':root[data-theme="paper"].dark{--ui-canvas:#1c1a17;--ui-fg:#ece4d6;--ui-accent:#ece4d6}}' +
-  '@layer ui-accent{:root[data-theme="paper"][data-accent="ink-blue"]{--ui-accent:#2c4f9e}}';
 
 /** The server's refusal of a write a member may not make. */
 function adminOnly(store: DemoStore): void {

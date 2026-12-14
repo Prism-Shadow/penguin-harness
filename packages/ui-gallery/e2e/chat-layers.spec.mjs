@@ -30,16 +30,22 @@ test("a narrow Settings deep link reveals the selected page in the strip", async
   const selected = page.getByRole("dialog").locator('nav [aria-current="page"]');
   await expect(selected).toHaveText(/Users/);
   // Intersection alone passes even when the strip fades the whole label out.
-  await expect
-    .poll(() =>
-      selected.evaluate((item) => {
-        const rail = item.closest("nav").getBoundingClientRect();
-        const rect = item.getBoundingClientRect();
-        const rem = parseFloat(getComputedStyle(document.documentElement).fontSize);
-        return rect.left >= rail.left && rect.right <= rail.right - 4.5 * rem + 1;
-      }),
-    )
-    .toBe(true);
+  const expectRevealed = () =>
+    expect
+      .poll(() =>
+        selected.evaluate((item) => {
+          const rail = item.closest("nav").getBoundingClientRect();
+          const rect = item.getBoundingClientRect();
+          const rem = parseFloat(getComputedStyle(document.documentElement).fontSize);
+          return rect.left >= rail.left && rect.right <= rail.right - 4.5 * rem + 1;
+        }),
+      )
+      .toBe(true);
+  await expectRevealed();
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await expect(selected).toBeInViewport();
+  await page.setViewportSize({ width: 320, height: 844 });
+  await expectRevealed();
 });
 
 test("narrowing a conversation tucks the launcher and still lets the user reopen it", async ({

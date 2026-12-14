@@ -70,10 +70,13 @@ export function ConfigField({
   const id = useId();
   const clearId = useId();
   const invalid = error !== undefined;
+  // The server falls back to a default before enforcing required. Toggles, closed choices
+  // and table rows always hold a value, so only mark the controls that can be left blank.
+  const optional = field.required !== true || field.default !== undefined;
   /** A typed field: its label with the "?", the control, and under it the error, else the hint. */
-  const framed = (control: ReactNode) => (
+  const framed = (control: ReactNode, markOptional = false) => (
     <Field key={name} data-invalid={invalid || undefined}>
-      <FieldLabel htmlFor={id} info={info}>
+      <FieldLabel htmlFor={id} info={info} optional={markOptional}>
         {label}
       </FieldLabel>
       {control}
@@ -144,6 +147,7 @@ export function ConfigField({
           error={error}
           disabled={disabled}
           locale={locale}
+          optional={optional}
           onChange={onChange}
         />
       );
@@ -180,7 +184,7 @@ export function ConfigField({
       const typed = typeof value === "string" ? (value as string) : "";
       return (
         <Field key={name} data-invalid={invalid || undefined}>
-          <FieldLabel htmlFor={id} info={info}>
+          <FieldLabel htmlFor={id} info={info} optional={optional}>
             {label}
           </FieldLabel>
           <PasswordInput
@@ -228,6 +232,7 @@ export function ConfigField({
           disabled={disabled}
           onChange={(e) => onChange(e.target.value)}
         />,
+        optional,
       );
     default:
       return framed(
@@ -240,6 +245,7 @@ export function ConfigField({
           autoComplete="off"
           onChange={(e) => onChange(e.target.value)}
         />,
+        optional,
       );
   }
 }

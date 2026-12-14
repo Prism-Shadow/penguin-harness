@@ -370,16 +370,20 @@ export function PagedDialog<K extends string>({
     let userScrolled = false;
     let resizeObserver: ResizeObserver | null = null;
     let mutationObserver: MutationObserver | null = null;
+    // The vertical desktop rail clamps scrollLeft to zero. Keep observing so that
+    // returning to the phone strip reveals the current page again.
+    const isStrip = () => {
+      if (rail.scrollWidth > rail.clientWidth) return true;
+      expectedLeft = rail.scrollLeft;
+      userScrolled = false;
+      return false;
+    };
     const onScroll = () => {
-      if (Math.abs(rail.scrollLeft - expectedLeft) > 1) {
-        userScrolled = true;
-        resizeObserver?.disconnect();
-        mutationObserver?.disconnect();
-      }
+      if (isStrip() && Math.abs(rail.scrollLeft - expectedLeft) > 1) userScrolled = true;
     };
     rail.addEventListener("scroll", onScroll, { passive: true });
     const reveal = () => {
-      if (userScrolled || rail.scrollWidth <= rail.clientWidth) return;
+      if (!isStrip() || userScrolled) return;
       const selected = rail.querySelector<HTMLElement>('[aria-current="page"]');
       if (!selected) return;
       const strip = rail.getBoundingClientRect();

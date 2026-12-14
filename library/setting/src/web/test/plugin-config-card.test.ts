@@ -11,6 +11,7 @@ import type { PluginConfigEntry, PluginConfigField } from "@prismshadow/penguin-
 import { setActiveStrings, zh, en } from "@prismshadow/penguin-web/internal";
 import { drawnFields } from "@prismshadow/penguin-library-setting/web/plugin-config-draft";
 import { rowHelp } from "@prismshadow/penguin-library-setting/web/plugin-config-field-cell";
+import { ConfigField } from "@prismshadow/penguin-library-setting/web/plugin-config-field";
 import { ConfigHeading } from "@prismshadow/penguin-library-setting/web/plugin-config-heading";
 import { rowActions } from "@prismshadow/penguin-library-setting/web/plugin-config-row-menu";
 import { ConfigTable } from "@prismshadow/penguin-library-setting/web/plugin-config-table";
@@ -51,6 +52,34 @@ const heading = (draft: Record<string, unknown>, entry = ENTRY, locale: "en" | "
 describe("the settings card", () => {
   beforeAll(() => setActiveStrings(en));
   afterAll(() => setActiveStrings(zh));
+
+  it("marks only fields whose entry the user can leave blank", () => {
+    const marked = (spec: Omit<PluginConfigField, "title">) =>
+      renderToStaticMarkup(
+        createElement(ConfigField, {
+          entry: ENTRY,
+          name: "sample",
+          field: { ...spec, title: "Sample" },
+          value: undefined,
+          error: undefined,
+          tableErrors: [],
+          clearing: false,
+          disabled: false,
+          onChange: () => {},
+          onClearingChange: () => {},
+          locale: "en",
+        }),
+      ).includes('data-slot="field-optional"');
+
+    for (const type of ["string", "secret", "number", "list"] as const) {
+      expect(marked({ type })).toBe(true);
+      expect(marked({ type, required: true })).toBe(false);
+    }
+    // A required setting with a default is valid even when the user clears the input.
+    expect(marked({ type: "number", required: true, default: 0 })).toBe(true);
+    expect(marked({ type: "boolean" })).toBe(false);
+    expect(marked({ type: "enum", options: [{ value: "a", title: "A" }] })).toBe(false);
+  });
 
   it("draws the switch alone while it is off, and everything else once it is on", () => {
     const names = (draft: Record<string, unknown>) => drawnFields(ENTRY, draft).map(([n]) => n);
