@@ -137,9 +137,16 @@ describe("TUI transcript layout, theme, and tool summaries", () => {
     expect(plain).not.toMatch(
       /Run CLI tests|Test Files 1 passed|Ctrl\+O to expand|Internal file header comment|PORT = 4123|Issue while reading|RUN {2}v4\.1\.12|Let me run vitest|Thinking|127\.0\.0\.1|default_agent|…/,
     );
+    const plainLines = lines.map(stripTerminalSequences);
+    const dividerIdx = plainLines.findIndex((line) => line.startsWith("─"));
+    const transcriptPlain = (dividerIdx === -1 ? plainLines : plainLines.slice(0, dividerIdx)).join(
+      "\n",
+    );
+    expect(transcriptPlain.split("Ctrl+O").length - 1).toBe(1);
 
     term.send("\x0f");
-    const expanded = screen.getRenderedLines(80).map(stripTerminalSequences).join("\n");
+    const expandedLines = screen.getRenderedLines(80).map(stripTerminalSequences);
+    const expanded = expandedLines.join("\n");
     expectAll(expanded, [
       "Run CLI tests",
       "RUN  v4.1.12",
@@ -148,6 +155,11 @@ describe("TUI transcript layout, theme, and tool summaries", () => {
       "/** Internal file header comment */",
       "export function loadConfig()",
     ]);
+    const expDivider = expandedLines.findIndex((line) => line.startsWith("─"));
+    const expTranscript = (
+      expDivider === -1 ? expandedLines : expandedLines.slice(0, expDivider)
+    ).join("\n");
+    expect(expTranscript.split("Ctrl+O to collapse").length - 1).toBe(1);
   });
 
   it("shows pixel-art onboarding and setup guidance on empty state, shrinks to one line on conversation, and restores on clear", () => {

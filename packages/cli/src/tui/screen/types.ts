@@ -54,6 +54,8 @@ export interface ToolTranscriptItem {
   readonly name: string;
   readonly summary?: string;
   readonly origin?: string;
+  /** Stable full origin-chain key for same-origin grouping when `origin` is shortened for display. */
+  readonly originKey?: string;
   readonly status: ToolRunStatus;
   /** Raw output text (alternative to `lines`). */
   readonly output?: string;

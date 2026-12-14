@@ -68,7 +68,13 @@ export function boundToolLines(
   return { lines, totalLines, droppedMiddle: Math.max(0, totalLines - lines.length), headCount };
 }
 
-function stripPrefix(name: string, summary: string): string {
+/** Normalize a tool name for case-insensitive classification. */
+export function normalizeToolName(name: string): string {
+  return sanitizeSingleLine(name).toLowerCase();
+}
+
+/** Strip repeated leading `<name>`, `<name> <- `, or `<name>(` prefixes from a tool summary. */
+export function stripToolPrefix(name: string, summary: string): string {
   let rest = summary.trim();
   const lower = name.toLowerCase();
   for (let i = 0; i < 3 && rest && lower; i += 1) {
@@ -89,7 +95,7 @@ export function formatToolHeader(
 ): ToolHeaderParts {
   const rawName = sanitizeSingleLine(item.name);
   const name = rawName.toLowerCase();
-  const summary = item.summary ? stripPrefix(rawName, sanitizeSingleLine(item.summary)) : "";
+  const summary = item.summary ? stripToolPrefix(rawName, sanitizeSingleLine(item.summary)) : "";
   const fallback = locale === "zh" ? "运行命令" : "Run command";
 
   if (name === "exec_command") {

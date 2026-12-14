@@ -94,10 +94,9 @@ function mapToolEntry(entry: ToolCallEntry, copy: TuiCopy): TranscriptItem {
       ? `${entry.output.replace(/\n$/, "")}\n${imageLines}`
       : entry.output || imageLines;
   const summary = formatToolSummary(entry.name, entry.preview);
-  const origin =
-    entry.origin && entry.origin.length > 0
-      ? `agent-${shortId(entry.origin[entry.origin.length - 1]!)}`
-      : undefined;
+  const rawOrigin = entry.origin && entry.origin.length > 0 ? entry.origin : undefined;
+  const origin = rawOrigin ? `agent-${shortId(rawOrigin[rawOrigin.length - 1]!)}` : undefined;
+  const originKey = rawOrigin ? JSON.stringify(rawOrigin) : undefined;
 
   return {
     id: `t-${entry.id}`,
@@ -105,6 +104,7 @@ function mapToolEntry(entry: ToolCallEntry, copy: TuiCopy): TranscriptItem {
     name: entry.name || entry.tag,
     ...(summary !== undefined ? { summary } : {}),
     ...(origin !== undefined ? { origin } : {}),
+    ...(originKey !== undefined ? { originKey } : {}),
     status: mapToolStatus(entry),
     ...(combinedOutput.length > 0 ? { output: combinedOutput } : {}),
     ...(entry.outputTotalLines !== undefined ? { totalLines: entry.outputTotalLines } : {}),
