@@ -8,7 +8,7 @@ Import every part from `@prismshadow/penguin-kit`. Each `##` is one component; i
 
 The window layout for a desktop app.
 
-- Exports: `AppShell`, `AppShellBody`, `AppShellHeader`
+- Exports: `AppShell`, `AppShellBody`, `AppShellHeader`, `AppShellSkipLink`
 - Full page, every example's source inline: `/docs/components/app-shell.md` on the kit site
 
 ### Usage
@@ -18,6 +18,7 @@ import {
   AppShell,
   AppShellBody,
   AppShellHeader,
+  AppShellSkipLink,
   Sidebar,
   SidebarContent,
   SidebarInset,
@@ -31,6 +32,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
   return (
     <SidebarProvider>
       <AppShell>
+        <AppShellSkipLink target="main" />
         <TitleBar platform="mac">
           <SidebarTrigger />
           <TitleBarTitle>PenguinHarness</TitleBarTitle>
@@ -39,7 +41,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
           <Sidebar collapsible="icon">
             <SidebarContent />
           </Sidebar>
-          <SidebarInset>
+          <SidebarInset id="main" tabIndex={-1}>
             <AppShellHeader>Sessions</AppShellHeader>
             {children}
           </SidebarInset>
@@ -57,11 +59,12 @@ export function Layout({ children }: { children: React.ReactNode }) {
 ```text
 SidebarProvider
 └── AppShell
+    ├── AppShellSkipLink
     ├── TitleBar
     └── AppShellBody
         ├── Sidebar
         │   └── SidebarResizeHandle
-        ├── SidebarInset
+        ├── SidebarInset (its main column: id, tabIndex={-1})
         │   ├── AppShellHeader
         │   └── page
         └── Dock

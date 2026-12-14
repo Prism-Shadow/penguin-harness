@@ -368,7 +368,7 @@ A form asks for a few facts and checks them once, when the person submits. Befor
 
 #### Components used
 
-- [Field](forms.md#field): `FieldLabel`, `FieldDescription` for the hint, `FieldError` under the control.
+- [Field](forms.md#field): `FieldLabel` (with `optional` on an optional field), `FieldDescription` for the hint, `FieldError` under the control.
 - [Input](forms.md#input), [Textarea](forms.md#textarea), [Select](forms.md#select) and the other form controls, each with `aria-invalid` when wrong.
 - [Alert](feedback.md#alert): the summary at the top when more than three fields are wrong.
 - [Button](actions.md#button): the submit button, never disabled for missing input.
@@ -388,7 +388,7 @@ A form asks for a few facts and checks them once, when the person submits. Befor
 #### Behaviour rules
 
 1. Put a field’s rule (format, range, unit, what happens when empty, whether it can change later) in a `FieldDescription` above or under the control, visible before the person types. Never only in a placeholder: it reads like a value and disappears on the first key.
-2. Mark the optional fields with “(optional)” after the label. Mark nothing as required. If most fields are optional, ask whether they belong in the form at all.
+2. Mark the optional fields with “(optional)” after the label: ``. Mark nothing as required. If most fields are optional, ask whether they belong in the form at all.
 3. Don’t check a field while the person is still typing in it for the first time, and don’t check on blur. Check the whole form on submit.
 4. After the first submit, recheck a field on every change, so its error goes away as soon as it is fixed.
 5. An error says what is wrong and how to fix it, in the person’s terms: “Enter a port from 1 to 65535”, not “Invalid value”. It never blames (“You entered…”) and never apologizes.

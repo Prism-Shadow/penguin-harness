@@ -101,7 +101,9 @@ A sticky bar at the top of the main column for a `SidebarTrigger`, a [Breadcrumb
 
 ### AppShellSkipLink
 
-The first stop for the keyboard: “Skip to content”, hidden until it takes focus, then shown at the top start corner. Pressing it moves focus past the title bar and the sidebar to the element whose id is `target`, so give the main column that id and `tabIndex={-1}`. Put it first inside `AppShell`. Takes the props of an `a`; `children` replaces the text.
+Place the skip link first inside `AppShell`. It stays hidden until keyboard focus reveals it at the top-start corner, and activating it skips past the title bar and sidebar to the main content.
+
+Give the main column an `id` matching `target` and set `tabIndex={-1}` so it can receive focus. The link accepts standard `<a>` props, and `children` replaces the default “Skip to content” text.
 
 | Prop     | Type        | Default             |
 | -------- | ----------- | ------------------- |
