@@ -133,7 +133,12 @@ export class UploadStaging {
     try {
       const reader = body.getReader();
       for (;;) {
-        const { done, value } = await reader.read();
+        // A connection that drops mid-upload (a phone losing signal, a stalled upload the
+        // composer gave up on) errors the body stream: that is the client leaving, not a server
+        // fault, so it is answered as a bad request instead of surfacing as an unhandled error.
+        const { done, value } = await reader.read().catch(() => {
+          throw badRequest("The upload was cut off before it finished.");
+        });
         if (done) break;
         size += value.byteLength;
         if (size > max) {

@@ -136,6 +136,42 @@ export function formatMoney(
   return `${symbol}${v.toFixed(moneyDigits(abs))}`;
 }
 
+/** More places than any money axis needs; a guard on the loop below, never reached by real ticks. */
+const MAX_AXIS_PLACES = 12;
+
+/**
+ * The labels of a money axis (the cost trend chart's y ticks), as a formatter for exactly these
+ * ticks (USD, converted like formatMoney). formatMoney would round the neighbouring ticks of a
+ * tiny range to one figure (`$0.002`, `$0.002`), so an axis takes as many decimal places as its
+ * tick step needs for every label to differ: `$0`, `$0.0005`, `$0.0010`, `$0.0015`, `$0.0020`. A
+ * tick keeps formatMoney's places where those already tell the ticks apart, so an axis from zero
+ * whose step is at least 0.001 is labelled exactly as formatMoney labels it. A nonzero tick below 0.001
+ * prints its figure, not `<$0.001`. Only the axis does this: the figures beside it (a point's
+ * bubble, the cards, the tables) keep formatMoney.
+ */
+export function formatMoneyAxis(
+  ticks: readonly number[],
+  currency: "USD" | "CNY" = "USD",
+): (usd: number) => string {
+  const symbol = currency === "CNY" ? "¥" : "$";
+  const rate = currency === "CNY" ? 7 : 1;
+  const label = (usd: number, places: number) => {
+    const v = usd * rate;
+    if (v === 0) return `${symbol}0`;
+    const abs = Math.abs(v);
+    return `${symbol}${v.toFixed(Math.max(abs < 0.001 ? 3 : moneyDigits(abs), places))}`;
+  };
+  // The places that resolve the smallest gap between two ticks; then more while rounding still
+  // lands two ticks on one label (a binary fraction can round either way at a tie).
+  const sorted = [...new Set(ticks.map((t) => t * rate))].sort((a, b) => a - b);
+  const gaps = sorted.slice(1).map((t, i) => t - sorted[i]!);
+  const step = Math.min(...gaps);
+  let places = Number.isFinite(step) ? Math.max(0, Math.ceil(-Math.log10(step))) : 0;
+  const distinct = () => new Set(ticks.map((t) => label(t, places))).size === sorted.length;
+  while (places < MAX_AXIS_PLACES && !distinct()) places++;
+  return (usd) => label(usd, places);
+}
+
 /** Decimal places for a money magnitude ≥ 0.001, picked from the rounded figure (see formatMoney). */
 function moneyDigits(abs: number): number {
   if (Number(abs.toFixed(2)) >= 100) return 0;

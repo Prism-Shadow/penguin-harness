@@ -14,6 +14,13 @@
  * - Given a machine's file reached through the proxy, a range request comes back 206 with the
  *   machine's `Content-Range`, `Content-Length` and bytes.
  *
+ * And a video or audio file played inline (no `download=1`), as a player asks for it:
+ * - Given a video past the whole-read cap, the inline answer streams it under its real type,
+ *   inline, with its length and `Accept-Ranges`; a seek's range comes back 206 with only those
+ *   bytes, inline still.
+ * - Given an audio file reached through the proxy, a seek's range comes back 206 inline.
+ * - Given a text file, the inline answer is still the whole read: no ranges, the range ignored.
+ *
  * The app is served on a port once (as a machine's server would be), and every case reads one
  * directory of its own through the directory-addressed route, as the admin.
  */
@@ -28,6 +35,8 @@ import { createTestApp, loginAdmin, makeTempRoot } from "./helpers.js";
 import type { TestApp } from "./helpers.js";
 
 const MACHINE = "QS7J4YVgSovi-Z2c";
+/** Past the 50 MB whole-read cap, which a video often is. */
+const LONG_VIDEO = 80 * 1024 * 1024;
 /** Past `fs.readFile`'s 2 GiB ceiling: a route that buffered the file could not answer at all. */
 const HUGE = 2 ** 31 + 64 * 1024;
 
@@ -212,5 +221,70 @@ describe("a Workspace file download", () => {
     expect(res!.headers.get("content-length")).toBe("6");
     expect(res!.headers.get("accept-ranges")).toBe("bytes");
     expect(await res!.text()).toBe("456789");
+  });
+});
+
+describe("a video or audio file played inline", () => {
+  it("streams a video past the read cap inline, and answers a seek with just its bytes", async () => {
+    const file = path.join(dir, "teaser.mp4");
+    const handle = await fs.open(file, "w");
+    try {
+      await handle.write(Buffer.from("ftyp"), 0, 4, 4);
+      await handle.write(Buffer.from("SEEK"), 0, 4, LONG_VIDEO - 1024);
+      await handle.truncate(LONG_VIDEO);
+    } finally {
+      await handle.close();
+    }
+
+    const start = await get(contentPath("teaser.mp4", false), { range: "bytes=0-" }, true);
+    expect(start.status).toBe(206);
+    expect(start.headers["content-type"]).toBe("video/mp4");
+    expect(start.headers["content-disposition"]).toContain("inline");
+    expect(start.headers["accept-ranges"]).toBe("bytes");
+    expect(start.headers["content-range"]).toBe(`bytes 0-${LONG_VIDEO - 1}/${LONG_VIDEO}`);
+    expect(start.body.subarray(4, 8).toString()).toBe("ftyp");
+
+    const whole = await get(contentPath("teaser.mp4", false), {}, true);
+    expect(whole.status).toBe(200);
+    expect(whole.headers["content-length"]).toBe(String(LONG_VIDEO));
+
+    const seek = await get(contentPath("teaser.mp4", false), {
+      range: `bytes=${LONG_VIDEO - 1024}-${LONG_VIDEO - 1021}`,
+    });
+    expect(seek.status).toBe(206);
+    expect(seek.headers["content-disposition"]).toContain("inline");
+    expect(seek.body.toString()).toBe("SEEK");
+  });
+
+  it("answers an audio seek on a machine's file through the proxy", async () => {
+    await fs.writeFile(path.join(dir, "voice.mp3"), "ID3-voice-memo");
+    const proxy = machinesProxy(async () => ({
+      agent: new http.Agent(),
+      port,
+      cookie,
+      adoptedAt: null,
+      session: 1,
+    }));
+
+    const res = await proxy(
+      new Request(
+        `http://hub.local${SERVER_PROXY_PREFIX}${MACHINE}${contentPath("voice.mp3", false)}`,
+        { headers: { range: "bytes=4-" } },
+      ),
+      { userId: "admin" },
+    );
+
+    expect(res?.status).toBe(206);
+    expect(res!.headers.get("content-type")).toBe("audio/mpeg");
+    expect(res!.headers.get("content-disposition")).toContain("inline");
+    expect(res!.headers.get("content-range")).toBe("bytes 4-13/14");
+    expect(await res!.text()).toBe("voice-memo");
+  });
+
+  it("still reads a text file whole inline, ignoring a range", async () => {
+    const inline = await get(contentPath("digits.txt", false), { range: "bytes=2-4" });
+    expect(inline.status).toBe(200);
+    expect(inline.headers["accept-ranges"]).toBeUndefined();
+    expect(inline.body.toString()).toBe("0123456789");
   });
 });

@@ -24,10 +24,12 @@ import type { Users, UserDraftsStore } from "@prismshadow/penguin-library-auth";
 import fs from "node:fs/promises";
 import {
   DEFAULT_PROJECT_ID,
+  linkProjectOldPlace,
   projectDir,
   projectRunDir,
   projectsDir,
   RESERVED_PROJECT_IDS,
+  unlinkProjectOldPlace,
 } from "@prismshadow/penguin-core";
 import { HttpError } from "@prismshadow/penguin-library-http/errors";
 import type { ProjectRow } from "./repos/projects.js";
@@ -202,6 +204,7 @@ export class ProjectService implements ProjectLifecycle {
     // <username>-default_project directory was left behind).
     try {
       await fs.mkdir(projectDir(this.root, projectId), { recursive: true });
+      await this.linkOldPlace(projectId);
       await this.projectConfig.writeInitialConfig(projectId, displayName);
       // The presets' promotions live in web.db, keyed to the row inserted above (and removed
       // with it by the rollback below).
@@ -212,6 +215,7 @@ export class ProjectService implements ProjectLifecycle {
       await fs
         .rm(projectDir(this.root, projectId), { recursive: true, force: true })
         .catch(() => {});
+      await unlinkProjectOldPlace(this.root, projectId).catch(() => {});
       throw err;
     }
     // Made by this build, so already in the Self-Evolution Workbench's shape: the startup migration
@@ -263,6 +267,7 @@ export class ProjectService implements ProjectLifecycle {
     // Initialize the built-in Agent (loaded without overwriting if it already exists); this also
     // ensures the directory exists.
     await this.provisionProjectDefaults(projectId);
+    await this.linkOldPlace(projectId);
     // A directory made just now is in the Self-Evolution Workbench's shape; an adopted one may be
     // older, and the startup migration looks at it.
     if (!adopted) this.dataMigrations.recordMigrated(projectId, new Date().toISOString());
@@ -366,6 +371,8 @@ export class ProjectService implements ProjectLifecycle {
     this.orgCache.deleteProject(projectId);
     this.traceIndex.removeProject(projectId);
     const skipped = await removeTree(projectDir(this.root, projectId));
+    // The link at its old place, from the migration or from linkOldPlace, now reaches nothing.
+    await unlinkProjectOldPlace(this.root, projectId).catch(() => {});
     // Its workbenches' runtime files (sockets, locks) sit apart, at a short path (core's runDir).
     // A link where a level belongs is left alone rather than followed; the deletion stands.
     await removeBelow(this.root, projectRunDir(this.root, projectId)).catch(() => undefined);
@@ -426,6 +433,16 @@ export class ProjectService implements ProjectLifecycle {
       throw new HttpError(404, "member_not_found", `This Project has no member: ${targetUserId}.`);
     }
     this.members.delete(projectId, targetUserId);
+  }
+
+  /**
+   * The link at the Project's old place, `<root>/<id>`, for a build from before the `projects/`
+   * level that opens it there (core's old-place-link.ts, until 1.0). Without it that build's first
+   * write makes a second folder for the Project, and this build's next start stops on the two
+   * (issue #2192). A compatibility aid only: when it cannot be made, the Project is still created.
+   */
+  private async linkOldPlace(projectId: string): Promise<void> {
+    await linkProjectOldPlace(this.root, projectId).catch(() => false);
   }
 
   /**

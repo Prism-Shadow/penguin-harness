@@ -244,6 +244,7 @@ import type {
   UsageGranularity,
   UsageGroupBy,
   UsageModelTotals,
+  UsageSessionResponse,
   UsageResponse,
   VaultResponse,
   VaultUpdateRequest,
@@ -1755,6 +1756,21 @@ export const clearUsageErrors = (
  */
 export const getUsageModelTotals = (projectId: string) =>
   apiFetch<UsageModelTotals>(`/api/projects/${encodeURIComponent(projectId)}/usage/model-totals`);
+
+/**
+ * One Session's lifetime usage row, priced by the server per tier (null before its first
+ * request): the chat header's cost and its details popover. `server` is the server that records
+ * the Session's usage — omitted or null for this one, a machine's id for a Session on it.
+ */
+export const getSessionUsage = (
+  projectId: string,
+  sessionId: string,
+  server: string | null = null,
+) =>
+  apiFetch<UsageSessionResponse>(
+    `/api/projects/${encodeURIComponent(projectId)}/usage/sessions/${encodeURIComponent(sessionId)}`,
+    { server },
+  );
 
 /**
  * Usage rows of the Project, priced by the server per tier. `server` is the server whose records

@@ -279,6 +279,12 @@ export interface ToolCallItem extends WorkStep {
   /** run_subagent: the bound sub-session stream (nested model). */
   subagent?: StreamModel;
   subagentSessionId?: string;
+  /**
+   * run_subagent: the child a history page named only by its `subagent` pointer — its records
+   * did not fit the page, so none of them are here. The card shows the child's chip all the
+   * same, and the subagents panel reads the child's own history when it is opened.
+   */
+  subagentPointer?: string;
   /** Tool execution start (the message time when the tool_call closed; same convention as Trace analysis). */
   callStartedAtMs?: number;
   /** Approval-granted moment (the approval_decision message time): execution timing starts from here, deducting the approval wait. */
@@ -1129,10 +1135,16 @@ export function seedHistoryWindow(
   target: StreamModel,
   page: MessagesPageInfo,
   sessionId: string,
+  nowMs: number = Date.now(),
 ): void {
   seedPriorStats(target.stats, page.prior);
   if (page.contextModel !== undefined) target.contextModel = { sessionId, ...page.contextModel };
   if (page.agentState !== undefined) target.agentState = page.agentState;
+  // A window that starts partway into a Task (the server split one too large for a page): the
+  // Task is open from its own start, so its elapsed time is the whole Task's.
+  if (page.taskStartedAt !== undefined && !target.taskOpen) {
+    startTask(target, page.taskStartedAt, nowMs);
+  }
 }
 
 /**
@@ -1821,6 +1833,7 @@ function handleComplete(
       card.outputComplete = true;
       // A result written before tool results carried a status reads as completed.
       card.outputStatus = p.status ?? "completed";
+      if (card.subagentPointer !== undefined) confirmSubagentPointer(model, card);
       settleToolDuration(card, tsOf(timestamp), model.stats);
       // This turn owes the model its results, so a compaction triggering now is mid-Task
       // and the round is not over (see turnToolOutputs).
@@ -2035,6 +2048,11 @@ function handleEvent(model: StreamModel, p: EventPayload, tsMs?: number, nowMs?:
     }
     case "token_usage":
       trackMainUsage(model.stats, p);
+      return;
+    case "subagent":
+      // Only a pointer the history page left unexpanded reaches here (an expanded one is
+      // replaced by the child's records).
+      bindSubagentPointer(model, p.session_id);
       return;
     case "mcp_connect_begin": {
       model.items.push({
@@ -2597,12 +2615,23 @@ function routeNested(model: StreamModel, msg: AmspRecord, nowMs: number): void {
  * run_subagent tool card that hasn't been bound to an origin yet; append a standalone SubagentItem if none is found.
  */
 function bindSubagent(model: StreamModel, sessionId: string, sub: StreamModel): void {
+  // A card its pointer already named the child on is the child's own.
+  const named = model.items.find(
+    (item): item is ToolCallItem =>
+      item.kind === "tool_call" && !item.subagent && item.subagentPointer === sessionId,
+  );
+  if (named !== undefined) {
+    named.subagent = sub;
+    named.subagentSessionId = sessionId;
+    return;
+  }
   for (let i = model.items.length - 1; i >= 0; i--) {
     const item = model.items[i]!;
     if (
       item.kind === "tool_call" &&
       item.name === "run_subagent" &&
       !item.subagent &&
+      item.subagentPointer === undefined &&
       !item.outputComplete &&
       item.decision === "allow"
     ) {
@@ -2612,6 +2641,50 @@ function bindSubagent(model: StreamModel, sessionId: string, sub: StreamModel): 
     }
   }
   model.items.push({ kind: "subagent", id: nextId(model), sessionId, model: sub });
+}
+
+/**
+ * A child named by a pointer without its records: bound to a card by the same position rule as
+ * a child whose records arrive (bindSubagent) — the latest allowed, unfinished run_subagent card
+ * holding no child — and moved by `confirmSubagentPointer` once a card's output names its
+ * Session. A child whose records are here keeps its own binding; with no card open, the
+ * pointer names nothing on screen.
+ */
+function bindSubagentPointer(model: StreamModel, sessionId: string): void {
+  if (model.subagents.has(sessionId)) return;
+  for (let i = model.items.length - 1; i >= 0; i--) {
+    const item = model.items[i]!;
+    if (
+      item.kind === "tool_call" &&
+      item.name === "run_subagent" &&
+      !item.subagent &&
+      item.subagentPointer === undefined &&
+      !item.outputComplete &&
+      item.decision === "allow"
+    ) {
+      item.subagentPointer = sessionId;
+      return;
+    }
+  }
+}
+
+/** The Session a run_subagent output names (`… Session ID: <id>]`), or null. */
+const SUBAGENT_OUTPUT_SESSION_RE = /Session ID: (session-[0-9A-Za-z-]+)\]/;
+
+/**
+ * A pointer-bound card's output names the child it spawned: when that is another pointer's
+ * child (calls running side by side bind by position), the two cards trade children.
+ */
+function confirmSubagentPointer(model: StreamModel, card: ToolCallItem): void {
+  const named = SUBAGENT_OUTPUT_SESSION_RE.exec(card.output)?.[1];
+  if (named === undefined || named === card.subagentPointer) return;
+  const other = model.items.find(
+    (item): item is ToolCallItem =>
+      item.kind === "tool_call" && !item.subagent && item.subagentPointer === named,
+  );
+  if (other === undefined) return;
+  other.subagentPointer = card.subagentPointer;
+  card.subagentPointer = named;
 }
 
 /**
@@ -2700,6 +2773,8 @@ function spawningCard(
     if (holder !== undefined && holder !== sessionId && !model.unconfirmedSubagents.has(holder)) {
       continue;
     }
+    // A card a pointer named another child on is that child's.
+    if (item.subagentPointer !== undefined && item.subagentPointer !== sessionId) continue;
     const args = callArguments(item.argumentsText);
     if (args === null || args.prompt !== prompt) continue;
     const expected = ["agent_id", "model_id", "provider"].map((field, i) =>

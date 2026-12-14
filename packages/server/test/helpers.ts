@@ -743,13 +743,21 @@ function clientWith(app: Hono<AppEnv>, credential: Record<string, string>) {
     put: call("PUT"),
     patch: call("PATCH"),
     delete: call("DELETE"),
-    /** POSTs `bytes` as the raw body, as a file upload is sent. */
-    upload: (apiPath: string, bytes: Uint8Array) =>
+    /**
+     * POSTs `bytes` as the raw body, as a file upload is sent. A stream body states its
+     * `length` as a browser's upload does (`content-length`), so it reaches the route unbuffered.
+     */
+    upload: (apiPath: string, bytes: Uint8Array | ReadableStream<Uint8Array>, length?: number) =>
       app.request(apiPath, {
         method: "POST",
-        headers: { ...credential, "content-type": "application/octet-stream" },
+        headers: {
+          ...credential,
+          "content-type": "application/octet-stream",
+          ...(length !== undefined ? { "content-length": String(length) } : {}),
+        },
         body: bytes,
-      }),
+        ...(bytes instanceof ReadableStream ? { duplex: "half" } : {}),
+      } as RequestInit),
   };
 }
 
