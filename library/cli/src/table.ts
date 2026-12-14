@@ -100,20 +100,18 @@ export function relativeTime(iso: string, now: Date = new Date()): string {
 }
 
 /**
- * A dollar amount with four decimals, except that a non-zero amount below a tenth of a cent keeps
- * four significant digits, as Web's formatMoney does. Four fixed decimals would round a real
- * charge (a search, a short audio clip) to `$0.0000`.
+ * A dollar amount, by the same rule as Web's formatMoney: at most three decimals — ≥100 rounds to
+ * an integer, ≥1 uses two places, otherwise three (`$0.123`, `$0.002`); zero is `$0`, and a
+ * nonzero amount below a tenth of a cent reads `<$0.001` (a negative one `>-$0.001`), so a real
+ * charge never prints as zero. The tier is chosen from the rounded figure, so `0.9996` carries
+ * into `$1.00` and `99.996` into `$100`.
  */
 export function formatUsd(cost: number): string {
+  if (cost === 0) return "$0";
   const abs = Math.abs(cost);
-  const figure =
-    abs > 0 && abs < 0.001
-      ? Number(cost.toPrecision(4)).toLocaleString("en-US", {
-          maximumSignificantDigits: 4,
-          useGrouping: false,
-        })
-      : cost.toFixed(4);
-  return `$${figure}`;
+  if (abs < 0.001) return cost > 0 ? "<$0.001" : ">-$0.001";
+  const digits = Number(abs.toFixed(2)) >= 100 ? 0 : Number(abs.toFixed(3)) >= 1 ? 2 : 3;
+  return `$${cost.toFixed(digits)}`;
 }
 
 /** Converts a token count to a human-readable abbreviation: 1234->1.2k, 1500000->1.5M, 2e9->2B, <1000 unchanged. */
