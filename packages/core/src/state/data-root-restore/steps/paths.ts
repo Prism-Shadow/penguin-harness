@@ -162,7 +162,13 @@ export async function rewriteRestoredPaths(input: PathsInput): Promise<PathsResu
       }
     }
     await rekeyWorkspaceMemory(staging, moves, input.log, undefined, mapPath);
-    await appendRestoredFrom(staging, { at: input.restoredAt, from: source, to: target, moves });
+    await appendRestoredFrom(staging, {
+      at: input.restoredAt,
+      from: source,
+      to: target,
+      root: input.moves[0] ?? { from: input.sourceRoot, to: input.root },
+      moves,
+    });
   }
   const unrestoredLinks = await rebuildLinks(input);
   return { machines, unrestoredLinks };
