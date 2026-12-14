@@ -40,8 +40,9 @@
  *   endpoint drift on a user-defined group, no write request is sent and `runModelSetup` returns
  *   `null`.
  * - Given server errors (401, 403, 500 echoing raw, URI-encoded, and JSON-escaped secrets) or
- *   network failures, `runModelSetup` never throws, redacts every secret variant from notices, and
- *   returns `null`; running with `locale: "zh"` renders Chinese copy throughout.
+ *   network failures, `runModelSetup` never throws, suppresses echoed server details after secret
+ *   entry behind a fixed localized HTTP error notice with zero leaked secret variants, and returns
+ *   `null`; running with `locale: "zh"` renders Chinese copy throughout.
  */
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { canonicalClientType, effectiveConnection } from "@prismshadow/penguin-core";
@@ -669,8 +670,9 @@ describe("runModelSetup /login built-in providers", () => {
     expect(server.providers.get("openai")?.apiKey).toBe(secret);
     expect(server.defaultModel).toEqual({ provider: "openai", modelId: "gpt-6-astra" });
 
-    // Narrow endpoints only: GET /models -> PUT /models/providers/openai -> PUT /models/default.
+    // Narrow endpoints only: initial GET -> fresh GET revalidation -> narrow provider PUT -> default PUT.
     expect(server.requests.map((r) => `${r.method} ${r.path}`)).toEqual([
+      "GET /api/projects/default_project/models",
       "GET /api/projects/default_project/models",
       "PUT /api/projects/default_project/models/providers/openai",
       "PUT /api/projects/default_project/models/default",
@@ -1488,7 +1490,7 @@ describe("runModelSetup safety guards, error ownership, secret redaction, and zh
     expect(screen.allVisibleText()).not.toContain(secret);
   });
 
-  it("owns HTTP and network errors safely and redacts raw, URI-encoded, and JSON-escaped secrets echoed by a server error", async () => {
+  it("owns HTTP and network errors safely with fixed localized HTTP errors after secret entry and zero secret leakage", async () => {
     const server = new FakeModelsServer();
     seedStandardProject(server);
     const secret = 'sk-leak+"test"/secret\\9999';
@@ -1517,10 +1519,38 @@ describe("runModelSetup safety guards, error ownership, secret redaction, and zh
     expect(res).toBeNull();
     expect(screen.notices).toHaveLength(1);
     expect(screen.notices[0]!.tone).toBe("error");
-    expect(screen.notices[0]!.text).toContain("[REDACTED]");
+    expect(screen.notices[0]!.text).toContain("could not save credentials (HTTP 500)");
+    expect(screen.notices[0]!.text).not.toContain("Upstream echoed");
     expect(screen.allVisibleText()).not.toContain(secret);
     expect(screen.allVisibleText()).not.toContain(encodeURIComponent(secret));
     expect(screen.allVisibleText()).not.toContain(jsonEscaped);
+
+    // Same post-secret HTTP error in zh locale uses fixed Chinese copy without echoing server details.
+    server.nextError = {
+      method: "PUT",
+      path: "/api/projects/default_project/models/providers/openai",
+      status: 500,
+      code: "internal_error",
+      message: `Upstream echoed ${secret} and ${encodeURIComponent(secret)} and ${jsonEscaped}`,
+    };
+    const zhErrScreen = new ScriptedScreen([promptWith(secret), pickById("confirm")]);
+    const zhErrRes = await runModelSetup({
+      screen: zhErrScreen.asScreen(),
+      client: makeClient(),
+      projectId: "default_project",
+      locale: "zh",
+      isCurrent: () => true,
+      mode: "login",
+      target: { provider: "openai", modelId: "gpt-6-astra" },
+    });
+    expect(zhErrRes).toBeNull();
+    expect(zhErrScreen.notices).toHaveLength(1);
+    expect(zhErrScreen.notices[0]!.tone).toBe("error");
+    expect(zhErrScreen.notices[0]!.text).toContain("服务端拒绝或未能保存凭证（HTTP 500）");
+    expect(zhErrScreen.notices[0]!.text).not.toContain("Upstream echoed");
+    expect(zhErrScreen.allVisibleText()).not.toContain(secret);
+    expect(zhErrScreen.allVisibleText()).not.toContain(encodeURIComponent(secret));
+    expect(zhErrScreen.allVisibleText()).not.toContain(jsonEscaped);
 
     // 401 unauthorized error on initial GET is owned and localized cleanly.
     server.nextError = {

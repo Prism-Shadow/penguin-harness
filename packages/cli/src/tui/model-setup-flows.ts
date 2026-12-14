@@ -12,7 +12,7 @@
  *   every HTTP write.
  * - Makes zero unprompted external calls (talks only to the live server's project models routes).
  */
-import { groupKeyReaches } from "@prismshadow/penguin-core";
+import { groupKeyReaches, sameClientType, sameEndpoint } from "@prismshadow/penguin-core";
 import type {
   ModelInfo,
   ModelRefDto,
@@ -24,11 +24,13 @@ import { catalogEntryFor, unaddableModel } from "@prismshadow/penguin-server/mod
 import { modelReadiness } from "../model-readiness.js";
 import {
   buildMergedModelsUpdate,
+  catalogGroupConnection,
   catalogMissingGroupPatch,
   checkNewModelAllowed,
   collectProviderCandidates,
   CUSTOM_PROTOCOL_CHOICES,
   describeModelKeyStatus,
+  extractUrlCredentialParts,
   fetchProjectModels,
   formatSafeSetupError,
   formatScopeLabel,
@@ -49,12 +51,14 @@ import {
   resolveModelEndpoint,
   resolveProviderEndpoint,
   sameModelRef,
-  sameUrlOrigin,
+  sameResolvedEndpoint,
   saveDefaultModel,
   saveProjectModels,
   saveProviderConnection,
   suggestGroupNameFromUrl,
+  targetScopeMatchesFresh,
   validateCustomGroupName,
+  validateEndpointUrl,
   validateModelId,
   type CredentialScopeKind,
   type CustomProtocolChoice,
@@ -227,6 +231,22 @@ async function promptApiKey(
   }
 }
 
+function unsafeEndpointUrlError(copy: ModelSetupCopy): string {
+  return copy.locale === "zh"
+    ? "Base URL 不能包含凭证、查询参数、片段标识或控制字符。"
+    : "Base URL cannot include credentials, query parameters, fragments, or control characters.";
+}
+
+function existingModelIdError(
+  modelId: string,
+  providerLabel: string,
+  copy: ModelSetupCopy,
+): string {
+  return copy.locale === "zh"
+    ? `${providerLabel} 中已存在模型「${modelId}」。请输入新模型 ID，或直接配置已有模型。`
+    : `Model "${modelId}" already exists in ${providerLabel}. Enter a new model ID or configure the existing model directly.`;
+}
+
 async function promptEndpointUrl(
   ctx: WizardContext,
   opts: { readonly ollama: boolean; readonly initialValue?: string },
@@ -235,7 +255,13 @@ async function promptEndpointUrl(
   const baseSubtitle = opts.ollama
     ? copy.prompts.ollamaUrlSubtitle(ctx.origin)
     : copy.prompts.baseUrlSubtitle(ctx.origin);
-  let current = opts.initialValue ?? (opts.ollama ? LOCAL_OLLAMA_BASE_URL : "");
+  let current =
+    opts.initialValue &&
+    (opts.ollama ? isLoopbackHttpUrl(opts.initialValue) : isValidHttpUrl(opts.initialValue))
+      ? opts.initialValue.trim()
+      : opts.ollama
+        ? LOCAL_OLLAMA_BASE_URL
+        : "";
   let errorText: string | undefined;
 
   for (;;) {
@@ -248,18 +274,28 @@ async function promptEndpointUrl(
       allowEmpty: false,
     });
     if (raw === null) return null;
-    const trimmed = raw.trim();
-    current = trimmed;
-    if (opts.ollama) {
-      if (!isLoopbackHttpUrl(trimmed)) {
-        errorText = copy.prompts.ollamaUrlLoopbackError;
-        continue;
+    const checked = validateEndpointUrl(raw);
+    if (!checked.ok) {
+      if (checked.reason === "unsafe_url") {
+        for (const part of extractUrlCredentialParts(raw)) {
+          ctx.registerSecret(part);
+        }
+        errorText = unsafeEndpointUrlError(copy);
+      } else {
+        errorText = opts.ollama
+          ? copy.prompts.ollamaUrlLoopbackError
+          : copy.prompts.baseUrlInvalidError;
       }
-    } else if (!isValidHttpUrl(trimmed)) {
-      errorText = copy.prompts.baseUrlInvalidError;
+      // Clear invalid input so rejected or credential-bearing URLs are never re-displayed.
+      current = "";
       continue;
     }
-    return trimmed;
+    if (opts.ollama && !isLoopbackHttpUrl(checked.url)) {
+      current = "";
+      errorText = copy.prompts.ollamaUrlLoopbackError;
+      continue;
+    }
+    return checked.url;
   }
 }
 
@@ -332,6 +368,7 @@ async function promptModelId(
     readonly effectiveClientType: string | undefined;
     readonly existingModelIds: ReadonlySet<string>;
     readonly isOllama?: boolean;
+    readonly disallowExisting?: boolean;
   },
 ): Promise<string | null> {
   const { copy } = ctx;
@@ -362,20 +399,21 @@ async function promptModelId(
             : copy.prompts.modelIdControlCharsError;
       continue;
     }
-    if (!opts.existingModelIds.has(parsed.modelId)) {
-      const allowed = checkNewModelAllowed(
-        opts.providerId,
-        parsed.modelId,
-        opts.effectiveClientType,
-      );
-      if (allowed === "unaddable") {
-        errorText = copy.prompts.modelIdUnaddableError(opts.providerLabel);
+    if (opts.existingModelIds.has(parsed.modelId)) {
+      if (opts.disallowExisting) {
+        errorText = existingModelIdError(parsed.modelId, opts.providerLabel, copy);
         continue;
       }
-      if (allowed === "unroutable") {
-        errorText = copy.prompts.modelIdUnroutableError(parsed.modelId);
-        continue;
-      }
+      return parsed.modelId;
+    }
+    const allowed = checkNewModelAllowed(opts.providerId, parsed.modelId, opts.effectiveClientType);
+    if (allowed === "unaddable") {
+      errorText = copy.prompts.modelIdUnaddableError(opts.providerLabel);
+      continue;
+    }
+    if (allowed === "unroutable") {
+      errorText = copy.prompts.modelIdUnroutableError(parsed.modelId);
+      continue;
     }
     return parsed.modelId;
   }
@@ -539,7 +577,12 @@ async function reloadAndSaveModelTable(
   opts: {
     readonly provider: string;
     readonly modelId: string;
-    readonly expectedGroupOrigin?: string;
+    readonly mode: "create" | "update";
+    /** `null` = expected group baseUrl absent; string = expected group endpoint; `undefined` = skip check. */
+    readonly expectedGroupBaseUrl?: string | null;
+    readonly requireExistingGroupKey?: boolean;
+    readonly disallowExistingGroupKey?: boolean;
+    readonly requireGroupKeyReachesUrl?: string;
     readonly rowPatch?: {
       readonly apiKey?: string;
       readonly baseUrl?: string;
@@ -554,23 +597,61 @@ async function reloadAndSaveModelTable(
   const fresh = await fetchProjectModels(ctx.client, ctx.projectId);
   if (!ctx.canContinue()) return null;
 
-  // Guard against concurrent endpoint drift on a user-defined group before sending credentials.
-  if (opts.expectedGroupOrigin !== undefined && opts.providerPatch !== undefined) {
-    const currentGroupBase = fresh.providers[opts.provider]?.baseUrl;
-    if (currentGroupBase && !sameUrlOrigin(currentGroupBase, opts.expectedGroupOrigin)) {
-      ctx.emitNotice(ctx.copy.notices.concurrentHostConflict(opts.provider), "error");
-      return null;
+  const conflictLabel =
+    opts.providerPatch === undefined
+      ? formatSetupModelLabel({ provider: opts.provider, modelId: opts.modelId })
+      : opts.provider;
+  const abortConflict = (): null => {
+    ctx.emitNotice(ctx.copy.notices.concurrentHostConflict(conflictLabel), "error");
+    return null;
+  };
+
+  const rowExists = fresh.models.some(
+    (m) => m.provider === opts.provider && m.modelId === opts.modelId,
+  );
+  if ((opts.mode === "create" && rowExists) || (opts.mode === "update" && !rowExists)) {
+    return abortConflict();
+  }
+
+  const freshGroup = fresh.providers[opts.provider];
+  if (opts.expectedGroupBaseUrl !== undefined) {
+    if (opts.expectedGroupBaseUrl === null) {
+      if (freshGroup?.baseUrl !== undefined) {
+        return abortConflict();
+      }
+    } else if (
+      !freshGroup?.baseUrl ||
+      !sameResolvedEndpoint(freshGroup.baseUrl, opts.expectedGroupBaseUrl)
+    ) {
+      return abortConflict();
     }
+  }
+  if (opts.requireExistingGroupKey && !freshGroup?.apiKeyMasked) {
+    return abortConflict();
+  }
+  if (opts.disallowExistingGroupKey && freshGroup?.apiKeyMasked) {
+    return abortConflict();
+  }
+  if (
+    opts.requireGroupKeyReachesUrl !== undefined &&
+    (!freshGroup?.apiKeyMasked ||
+      !groupKeyReaches(opts.requireGroupKeyReachesUrl, freshGroup.baseUrl))
+  ) {
+    return abortConflict();
   }
 
   const body = buildMergedModelsUpdate(fresh, {
     kind: "upsert-model",
+    mode: opts.mode,
     provider: opts.provider,
     modelId: opts.modelId,
     ...(opts.rowPatch !== undefined ? { rowPatch: opts.rowPatch } : {}),
     ...(opts.providerPatch !== undefined ? { providerPatch: opts.providerPatch } : {}),
   });
-  if (body === null || !ctx.canContinue()) return null;
+  if (body === null) {
+    return abortConflict();
+  }
+  if (!ctx.canContinue()) return null;
   return await saveProjectModels(ctx.client, ctx.projectId, body);
 }
 
@@ -668,6 +749,18 @@ export async function runLoginTargetFlow(
     });
     if (!confirmed || !ctx.canContinue()) return null;
 
+    // Re-read fresh server state right before writing confirmed credentials and re-verify
+    // that the target row still exists with the exact same scope and effective endpoint.
+    const fresh = await fetchProjectModels(ctx.client, ctx.projectId);
+    if (!ctx.canContinue()) return null;
+    if (!targetScopeMatchesFresh(models, fresh, target, scope, copy)) {
+      ctx.emitNotice(
+        copy.notices.concurrentHostConflict(scope.kind === "model" ? modelLabel : target.provider),
+        "error",
+      );
+      return null;
+    }
+
     let updated: ModelsResponse | null;
     if (scope.kind === "provider") {
       // Narrow endpoint: touches ONLY `[providers.<id>].api_key`, leaving every row untouched.
@@ -675,13 +768,20 @@ export async function runLoginTargetFlow(
         apiKey,
       });
     } else {
-      // Model-scoped key (row has its own different-origin endpoint or own key override):
-      // reload fresh table and update ONLY this row's apiKey.
-      updated = await reloadAndSaveModelTable(ctx, {
+      // Model-scoped key: merge directly onto the verified fresh table without a second GET.
+      const body = buildMergedModelsUpdate(fresh, {
+        kind: "upsert-model",
+        mode: "update",
         provider: target.provider,
         modelId: target.modelId,
         rowPatch: { apiKey },
       });
+      if (body === null) {
+        ctx.emitNotice(copy.notices.concurrentHostConflict(modelLabel), "error");
+        return null;
+      }
+      if (!ctx.canContinue()) return null;
+      updated = await saveProjectModels(ctx.client, ctx.projectId, body);
     }
     if (updated === null) return null;
     ctx.emitNotice(copy.notices.savedLogin(modelLabel, scopeLabel), "success");
@@ -727,25 +827,33 @@ async function addModelToProviderFlow(
     if (baseUrl === null) return null;
     const clientType = await pickProtocol(ctx, baseUrl);
     if (clientType === null) return null;
+    const groupCheck = validateCustomGroupName(providerId, models, baseUrl);
+    const scope: CredentialScopeKind =
+      providerId === "custom" || !groupCheck.ok ? "model" : groupCheck.scope;
     return await finishEndpointModelSetup(ctx, models, {
       providerId,
       modelId,
       baseUrl,
       clientType,
-      scope: providerId === "custom" ? "model" : "provider",
+      scope,
     });
   }
 
   // Built-in provider (catalog preset or addable gateway / vLLM) or user group with an endpoint.
-  const missingGroupPatch = catalogMissingGroupPatch(providerId, existingGroup);
+  const hasExistingRows = models.models.some((m) => m.provider === providerId);
+  const missingGroupPatch = catalogMissingGroupPatch(providerId, existingGroup, hasExistingRows);
   const effectiveGroup = {
     ...(existingGroup ?? {}),
     ...(missingGroupPatch.baseUrl ? { baseUrl: missingGroupPatch.baseUrl } : {}),
     ...(missingGroupPatch.clientType ? { clientType: missingGroupPatch.clientType } : {}),
   };
+  const catalogConn = catalogGroupConnection(providerId);
+  const desiredCatalogBaseUrl =
+    cat?.baseUrl ?? (cat !== undefined ? catalogConn?.base_url : undefined);
   const catOwnBaseUrl =
-    cat?.baseUrl && (!effectiveGroup.baseUrl || !sameUrlOrigin(cat.baseUrl, effectiveGroup.baseUrl))
-      ? cat.baseUrl
+    desiredCatalogBaseUrl &&
+    (!effectiveGroup.baseUrl || !sameEndpoint(desiredCatalogBaseUrl, effectiveGroup.baseUrl))
+      ? desiredCatalogBaseUrl
       : undefined;
   const scopeKind: CredentialScopeKind =
     catOwnBaseUrl !== undefined && !groupKeyReaches(catOwnBaseUrl, effectiveGroup.baseUrl)
@@ -873,14 +981,28 @@ async function addModelToProviderFlow(
   });
   if (!confirmed || !ctx.canContinue()) return null;
 
-  const providerPatch: ProviderConnectionUpdate = {
-    ...missingGroupPatch,
-    ...(scopeKind === "provider" && newApiKey ? { apiKey: newApiKey } : {}),
-  };
+  const providerPatch: ProviderConnectionUpdate =
+    scopeKind === "provider"
+      ? {
+          ...missingGroupPatch,
+          ...(newApiKey ? { apiKey: newApiKey } : {}),
+        }
+      : {};
   const updated = await reloadAndSaveModelTable(ctx, {
     provider: providerId,
     modelId,
-    ...(scopeKind === "model" && newApiKey ? { rowPatch: { apiKey: newApiKey } } : {}),
+    mode: "create",
+    ...(scopeKind === "provider"
+      ? {
+          expectedGroupBaseUrl: existingGroup?.baseUrl ?? null,
+          ...(groupAlreadyKeyed && !newApiKey ? { requireExistingGroupKey: true } : {}),
+        }
+      : {
+          rowPatch: {
+            ...(catOwnBaseUrl ? { baseUrl: catOwnBaseUrl } : {}),
+            ...(newApiKey ? { apiKey: newApiKey } : {}),
+          },
+        }),
     ...(Object.keys(providerPatch).length > 0 ? { providerPatch } : {}),
   });
   if (updated === null) return null;
@@ -919,10 +1041,12 @@ async function finishEndpointModelSetup(
     undefined,
   );
   const existingGroup = models.providers[opts.providerId];
+  // Never silently reuse a stored group key unless the group's baseUrl is bound to this endpoint/origin.
   const existingSameOriginGroup =
     existingGroup?.apiKeyMasked !== undefined &&
+    Boolean(existingGroup.baseUrl) &&
     (opts.scope === "provider"
-      ? !existingGroup.baseUrl || sameUrlOrigin(existingGroup.baseUrl, opts.baseUrl)
+      ? sameResolvedEndpoint(existingGroup.baseUrl, opts.baseUrl)
       : groupKeyReaches(opts.baseUrl, existingGroup.baseUrl))
       ? existingGroup
       : undefined;
@@ -955,26 +1079,42 @@ async function finishEndpointModelSetup(
   });
   if (!confirmed || !ctx.canContinue()) return null;
 
-  const updated = await reloadAndSaveModelTable(ctx, {
-    provider: opts.providerId,
-    modelId: opts.modelId,
-    ...(opts.scope === "provider"
-      ? {
-          expectedGroupOrigin: opts.baseUrl,
-          providerPatch: {
-            baseUrl: opts.baseUrl,
-            clientType: opts.clientType,
-            ...(newApiKey ? { apiKey: newApiKey } : {}),
-          },
-        }
-      : {
-          rowPatch: {
-            baseUrl: opts.baseUrl,
-            clientType: opts.clientType,
-            ...(newApiKey ? { apiKey: newApiKey } : {}),
-          },
-        }),
-  });
+  let updated: ModelsResponse | null;
+  if (opts.scope === "provider") {
+    const groupClientDiffers =
+      Boolean(existingGroup?.clientType) &&
+      !sameClientType(existingGroup!.clientType!, opts.clientType);
+    const providerPatch: ProviderConnectionUpdate = {
+      ...(!existingGroup?.baseUrl ? { baseUrl: opts.baseUrl } : {}),
+      ...(!existingGroup?.clientType && !groupClientDiffers ? { clientType: opts.clientType } : {}),
+      ...(newApiKey ? { apiKey: newApiKey } : {}),
+    };
+    updated = await reloadAndSaveModelTable(ctx, {
+      provider: opts.providerId,
+      modelId: opts.modelId,
+      mode: "create",
+      expectedGroupBaseUrl: existingGroup?.baseUrl ?? null,
+      ...(existingSameOriginGroup !== undefined && !newApiKey
+        ? { requireExistingGroupKey: true }
+        : {}),
+      ...(groupClientDiffers ? { rowPatch: { clientType: opts.clientType } } : {}),
+      ...(Object.keys(providerPatch).length > 0 ? { providerPatch } : {}),
+    });
+  } else {
+    updated = await reloadAndSaveModelTable(ctx, {
+      provider: opts.providerId,
+      modelId: opts.modelId,
+      mode: "create",
+      ...(existingSameOriginGroup !== undefined && !newApiKey
+        ? { requireGroupKeyReachesUrl: opts.baseUrl }
+        : {}),
+      rowPatch: {
+        baseUrl: opts.baseUrl,
+        clientType: opts.clientType,
+        ...(newApiKey ? { apiKey: newApiKey } : {}),
+      },
+    });
+  }
   if (updated === null) return null;
   ctx.emitNotice(copy.notices.savedLogin(modelLabel, scopeLabel), "success");
   await offerSetProjectDefault(ctx, updated, { provider: opts.providerId, modelId: opts.modelId });
@@ -1004,6 +1144,7 @@ async function runCustomEndpointFlow(
     endpoint: `${baseUrl} (${clientType})`,
     effectiveClientType: clientType,
     existingModelIds: existingIds,
+    disallowExisting: true,
   });
   if (modelId === null) return null;
 
@@ -1022,7 +1163,8 @@ async function runLocalOllamaFlow(
   models: ModelsResponse,
 ): Promise<ModelRefDto | null> {
   const { copy } = ctx;
-  const existingOllamaBase = models.providers[LOCAL_OLLAMA_GROUP]?.baseUrl;
+  const existingOllama = models.providers[LOCAL_OLLAMA_GROUP];
+  const existingOllamaBase = existingOllama?.baseUrl;
   const initialUrl =
     existingOllamaBase && isLoopbackHttpUrl(existingOllamaBase)
       ? existingOllamaBase
@@ -1031,9 +1173,8 @@ async function runLocalOllamaFlow(
   const baseUrl = await promptEndpointUrl(ctx, { ollama: true, initialValue: initialUrl });
   if (baseUrl === null) return null;
 
-  const existingIds = new Set(
-    models.models.filter((m) => m.provider === LOCAL_OLLAMA_GROUP).map((m) => m.modelId),
-  );
+  const existingOllamaRows = models.models.filter((m) => m.provider === LOCAL_OLLAMA_GROUP);
+  const existingIds = new Set(existingOllamaRows.map((m) => m.modelId));
   const modelId = await promptModelId(ctx, {
     providerId: LOCAL_OLLAMA_GROUP,
     providerLabel: LOCAL_OLLAMA_GROUP,
@@ -1041,14 +1182,23 @@ async function runLocalOllamaFlow(
     effectiveClientType: "openai-chat",
     existingModelIds: existingIds,
     isOllama: true,
+    disallowExisting: true,
   });
   if (modelId === null) return null;
 
-  // Isolate by host: if `providers.ollama` already points to a different origin, store the new
-  // endpoint/placeholder on the model row instead of redirecting existing `ollama` models.
-  const groupOriginConflict =
-    Boolean(existingOllamaBase) && !sameUrlOrigin(existingOllamaBase, baseUrl);
-  const scopeKind: CredentialScopeKind = groupOriginConflict ? "model" : "provider";
+  // Isolate by host/protocol/rows: only use provider scope when `providers.ollama` already
+  // matches this exact endpoint+protocol or is clean with no stored key or conflicting rows.
+  const canUseProviderScope = existingOllamaBase
+    ? sameResolvedEndpoint(existingOllamaBase, baseUrl) &&
+      (!existingOllama?.clientType || sameClientType(existingOllama.clientType, "openai-chat"))
+    : !existingOllama?.apiKeyMasked &&
+      (!existingOllama?.clientType || sameClientType(existingOllama.clientType, "openai-chat")) &&
+      existingOllamaRows.every(
+        (r) =>
+          Boolean(r.credential?.baseUrl) && sameResolvedEndpoint(r.credential?.baseUrl, baseUrl),
+      );
+  const scopeKind: CredentialScopeKind = canUseProviderScope ? "provider" : "model";
+  const keepExistingOllamaKey = scopeKind === "provider" && Boolean(existingOllama?.apiKeyMasked);
   const scopeLabel = formatScopeLabel(
     ctx.projectId,
     { kind: scopeKind, provider: LOCAL_OLLAMA_GROUP, modelId },
@@ -1061,21 +1211,32 @@ async function runLocalOllamaFlow(
     scopeLabel,
     endpoint: endpointLabel,
     modelLabel,
-    credentialSummary: copy.confirm.credentialOllamaPlaceholder,
+    credentialSummary: keepExistingOllamaKey
+      ? copy.confirm.credentialKeepExisting(existingOllama?.apiKeyMasked)
+      : copy.confirm.credentialOllamaPlaceholder,
   });
   if (!confirmed || !ctx.canContinue()) return null;
+
+  const providerPatch: ProviderConnectionUpdate | undefined =
+    scopeKind === "provider"
+      ? {
+          ...(!existingOllamaBase ? { baseUrl } : {}),
+          ...(!existingOllama?.clientType ? { clientType: "openai-chat" } : {}),
+          ...(!keepExistingOllamaKey ? { apiKey: LOCAL_OLLAMA_PLACEHOLDER_KEY } : {}),
+        }
+      : undefined;
 
   const updated = await reloadAndSaveModelTable(ctx, {
     provider: LOCAL_OLLAMA_GROUP,
     modelId,
+    mode: "create",
     ...(scopeKind === "provider"
       ? {
-          expectedGroupOrigin: baseUrl,
-          providerPatch: {
-            baseUrl,
-            clientType: "openai-chat",
-            apiKey: LOCAL_OLLAMA_PLACEHOLDER_KEY,
-          },
+          expectedGroupBaseUrl: existingOllamaBase ?? null,
+          ...(keepExistingOllamaKey
+            ? { requireExistingGroupKey: true }
+            : { disallowExistingGroupKey: true }),
+          ...(providerPatch && Object.keys(providerPatch).length > 0 ? { providerPatch } : {}),
         }
       : {
           rowPatch: {
@@ -1181,13 +1342,16 @@ async function runProviderSelectionFlow(
     if (baseUrl === null) return null;
     const clientType = await pickProtocol(ctx, baseUrl);
     if (clientType === null) return null;
-    const existingIds = new Set(candidate.chatModels.map((m) => m.modelId));
+    const existingIds = new Set(
+      models.models.filter((m) => m.provider === "custom").map((m) => m.modelId),
+    );
     const modelId = await promptModelId(ctx, {
       providerId: "custom",
       providerLabel: candidate.label,
       endpoint: `${baseUrl} (${clientType})`,
       effectiveClientType: clientType,
       existingModelIds: existingIds,
+      disallowExisting: true,
     });
     if (modelId === null) return null;
     return await finishEndpointModelSetup(ctx, models, {
@@ -1199,7 +1363,9 @@ async function runProviderSelectionFlow(
     });
   }
 
-  const existingIds = new Set(candidate.chatModels.map((m) => m.modelId));
+  const existingIds = new Set(
+    models.models.filter((m) => m.provider === candidate.id).map((m) => m.modelId),
+  );
   const modelId = await promptModelId(ctx, {
     providerId: candidate.id,
     providerLabel: candidate.label,

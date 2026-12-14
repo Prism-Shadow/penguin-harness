@@ -56,6 +56,16 @@ export const MAX_MODEL_ID_LENGTH = 200;
 /** C0 control characters and DEL forbidden in model IDs. */
 const CONTROL_CHARS_RE = /[\u0000-\u001f\u007f]/;
 
+/** C0, DEL, and C1 control characters forbidden in endpoint URLs and stripped before display. */
+const URL_CONTROL_CHARS_RE = /[\u0000-\u001f\u007f-\u009f]/;
+const URL_CONTROL_CHARS_GLOBAL_RE = /[\u0000-\u001f\u007f-\u009f]/g;
+
+/** Authority userinfo marker (`scheme://...@`) even when username/password parse empty. */
+const AUTHORITY_USERINFO_RE = /^https?:\/\/[^/?#]*@/i;
+
+/** URL token matcher for scrubbing credential-bearing URLs from untrusted error text. */
+const INLINE_HTTP_URL_RE = /https?:\/\/[^\s"'<>]+/gi;
+
 /** Context window written for newly added custom / user-group models (mirrors web custom-context.ts). */
 export const CUSTOM_CONTEXT_DEFAULT = 1_000_000;
 
@@ -155,26 +165,128 @@ export async function saveProjectModels(
   return normalizeModelsResponse(res);
 }
 
-/** Whether `value` is a valid absolute `http://` or `https://` URL with a hostname. */
-export function isValidHttpUrl(value: string): boolean {
+export type EndpointUrlIssue = "invalid" | "unsafe_url";
+
+/**
+ * Validates a user-supplied custom endpoint URL before displaying or persisting it.
+ * Rejects control characters (including CR/LF/TAB/ESC/DEL/C1), embedded whitespace, non-http(s)
+ * schemes, embedded URL userinfo (`username`/`password`/`@` in authority), query strings (`?`),
+ * and hash fragments (`#`).
+ */
+export function validateEndpointUrl(
+  value: string,
+):
+  | { readonly ok: true; readonly url: string }
+  | { readonly ok: false; readonly reason: EndpointUrlIssue } {
+  if (URL_CONTROL_CHARS_RE.test(value)) {
+    return { ok: false, reason: "unsafe_url" };
+  }
   const trimmed = value.trim();
-  if (trimmed.length === 0 || trimmed.length > 2000) return false;
+  if (trimmed.length === 0 || trimmed.length > 2000 || /\s/.test(trimmed)) {
+    return { ok: false, reason: "invalid" };
+  }
+  if (!/^https?:\/\//i.test(trimmed)) {
+    return { ok: false, reason: "invalid" };
+  }
   try {
     const parsed = new URL(trimmed);
-    return (parsed.protocol === "http:" || parsed.protocol === "https:") && parsed.host.length > 0;
+    if ((parsed.protocol !== "http:" && parsed.protocol !== "https:") || parsed.host.length === 0) {
+      return { ok: false, reason: "invalid" };
+    }
+    if (
+      parsed.username !== "" ||
+      parsed.password !== "" ||
+      AUTHORITY_USERINFO_RE.test(trimmed) ||
+      parsed.search !== "" ||
+      parsed.hash !== "" ||
+      trimmed.includes("?") ||
+      trimmed.includes("#")
+    ) {
+      return { ok: false, reason: "unsafe_url" };
+    }
+    return { ok: true, url: trimmed };
+  } catch {
+    return { ok: false, reason: "invalid" };
+  }
+}
+
+/** Whether `value` is a valid, credential-free absolute `http://` or `https://` endpoint URL. */
+export function isValidHttpUrl(value: string): boolean {
+  return validateEndpointUrl(value).ok;
+}
+
+/** Whether `value` is a valid, credential-free absolute http(s) URL pointing to a loopback host. */
+export function isLoopbackHttpUrl(value: string): boolean {
+  const checked = validateEndpointUrl(value);
+  if (!checked.ok) return false;
+  try {
+    return isLoopbackUrl(new URL(checked.url));
   } catch {
     return false;
   }
 }
 
-/** Whether `value` is a valid absolute http(s) URL pointing to a loopback host. */
-export function isLoopbackHttpUrl(value: string): boolean {
-  if (!isValidHttpUrl(value)) return false;
+/**
+ * Strips embedded userinfo (`user:pass@`), query strings (`?...`), hash fragments (`#...`),
+ * and control characters from a URL before displaying it in pickers, subtitles, or notices.
+ */
+export function redactUrlForDisplay(value: string): string {
+  const cleaned = value.replace(URL_CONTROL_CHARS_GLOBAL_RE, "").trim();
+  if (cleaned.length === 0) return "";
   try {
-    return isLoopbackUrl(new URL(value.trim()));
+    const parsed = new URL(cleaned);
+    if (parsed.protocol === "http:" || parsed.protocol === "https:") {
+      const hasAuthOrQuery =
+        parsed.username !== "" ||
+        parsed.password !== "" ||
+        AUTHORITY_USERINFO_RE.test(cleaned) ||
+        parsed.search !== "" ||
+        parsed.hash !== "" ||
+        cleaned.includes("?") ||
+        cleaned.includes("#");
+      if (!hasAuthOrQuery) {
+        return cleaned;
+      }
+      const path = parsed.pathname === "/" ? "" : parsed.pathname;
+      return `${parsed.protocol}//${parsed.host}${path}`;
+    }
   } catch {
-    return false;
+    // Fall through to string-level stripping for malformed stored URLs.
   }
+  const withoutQueryOrHash = cleaned.replace(/[?#].*$/, "");
+  return withoutQueryOrHash.replace(/^([a-zA-Z][a-zA-Z0-9+.-]*:\/\/)?[^/]*@/, "$1");
+}
+
+/** Extracts non-trivial credential-like parts from a rejected URL for defense-in-depth redaction. */
+export function extractUrlCredentialParts(raw: string): string[] {
+  const out = new Set<string>();
+  const trimmed = raw.trim();
+  if (trimmed.length >= 4) out.add(trimmed);
+  try {
+    const parsed = new URL(trimmed.replace(URL_CONTROL_CHARS_GLOBAL_RE, ""));
+    for (const part of [parsed.username, parsed.password]) {
+      if (part.length >= 4) out.add(part);
+      try {
+        const decoded = decodeURIComponent(part);
+        if (decoded.length >= 4) out.add(decoded);
+      } catch {
+        // Ignore malformed percent-encoding.
+      }
+    }
+    for (const [, val] of parsed.searchParams.entries()) {
+      if (val.length >= 4) out.add(val);
+    }
+    const hashBody = parsed.hash.replace(/^#/, "");
+    if (hashBody.length >= 4) out.add(hashBody);
+  } catch {
+    // Best-effort only; full trimmed input is already captured.
+  }
+  return [...out];
+}
+
+function redactUrlsInText(text: string): string {
+  if (!text) return text;
+  return text.replace(INLINE_HTTP_URL_RE, (match) => redactUrlForDisplay(match));
 }
 
 /** Returns `scheme://host[:port]` for a valid HTTP(S) URL, or undefined. */
@@ -197,10 +309,25 @@ export function sameUrlOrigin(a: string | undefined, b: string | undefined): boo
   return oa !== undefined && oa === ob;
 }
 
+/**
+ * Exact endpoint equality for concurrent drift detection: clean HTTP(S) URLs compare via
+ * `sameEndpoint` (case-insensitive origin + path without trailing slash), while any URL carrying
+ * preexisting query/auth/malformed text requires an exact trimmed string match.
+ */
+export function sameResolvedEndpoint(a: string | undefined, b: string | undefined): boolean {
+  const ta = a?.trim() || undefined;
+  const tb = b?.trim() || undefined;
+  if (ta === undefined && tb === undefined) return true;
+  if (ta === undefined || tb === undefined) return false;
+  if (ta === tb) return true;
+  if (!isValidHttpUrl(ta) || !isValidHttpUrl(tb)) return false;
+  return sameEndpoint(ta, tb);
+}
+
 /** Format server origin with local/remote indicator shown before secrets and saves. */
 export function formatServerOrigin(client: ServerClient, copy: ModelSetupCopy): string {
   const tag = client.conn.loopback ? copy.originLocal : copy.originRemote;
-  return `${client.conn.baseUrl} (${tag})`;
+  return `${redactUrlForDisplay(client.conn.baseUrl)} (${tag})`;
 }
 
 /** Human-readable provider display name, falling back to raw provider id. */
@@ -273,28 +400,39 @@ export function validateCustomGroupName(
     return { ok: false, reason: "builtin", groupName };
   }
   const existingGroup = models.providers[groupName];
-  if (existingGroup?.baseUrl && !sameUrlOrigin(existingGroup.baseUrl, endpointUrl)) {
+  if (existingGroup?.baseUrl && !sameEndpoint(existingGroup.baseUrl, endpointUrl)) {
     return {
       ok: false,
       reason: "origin_conflict",
       groupName,
-      existingUrl: existingGroup.baseUrl,
+      existingUrl: redactUrlForDisplay(existingGroup.baseUrl),
+    };
+  }
+  // A user group that already stores a key without a baseUrl cannot safely be bound to a new
+  // host (doing so would silently reuse or overwrite credentials issued for another endpoint).
+  if (existingGroup?.baseUrl === undefined && existingGroup?.apiKeyMasked) {
+    return {
+      ok: false,
+      reason: "origin_conflict",
+      groupName,
+      existingUrl: groupName,
     };
   }
   // If rows already exist in this user group without a group baseUrl, writing a group baseUrl/key
-  // would either redirect rows that had no own baseUrl or clash with rows on another origin.
+  // would either redirect rows that had no own baseUrl or clash with rows on another endpoint.
   const existingRows = models.models.filter((m) => m.provider === groupName);
   if (existingGroup?.baseUrl === undefined && existingRows.length > 0) {
     const conflictingRow = existingRows.find(
-      (r) => !r.credential?.baseUrl || !sameUrlOrigin(r.credential.baseUrl, endpointUrl),
+      (r) => !r.credential?.baseUrl || !sameEndpoint(r.credential.baseUrl, endpointUrl),
     );
     if (conflictingRow !== undefined) {
+      const rawExistingUrl =
+        conflictingRow.credential?.baseUrl ?? conflictingRow.effective?.baseUrl;
       return {
         ok: false,
         reason: "origin_conflict",
         groupName,
-        existingUrl:
-          conflictingRow.credential?.baseUrl ?? conflictingRow.effective?.baseUrl ?? groupName,
+        existingUrl: rawExistingUrl ? redactUrlForDisplay(rawExistingUrl) : groupName,
       };
     }
   }
@@ -333,12 +471,11 @@ export function suggestGroupNameFromUrl(endpointUrl: string, models: ModelsRespo
   return "custom";
 }
 
-/** Resolve the best displayable endpoint URL for a provider group as a whole. */
-export function resolveProviderEndpoint(
+/** Resolve the unredacted effective endpoint URL for a provider group (for drift checks only). */
+function resolveRawProviderEndpoint(
   providerId: string,
   group: ProviderConnectionDto | undefined,
-  copy: ModelSetupCopy,
-): string {
+): string | undefined {
   const stored = group?.baseUrl?.trim();
   if (stored) return stored;
   const info = providerInfo(providerId);
@@ -347,14 +484,23 @@ export function resolveProviderEndpoint(
   if (catalogConn?.base_url) return catalogConn.base_url;
   const pinnedClient = group?.clientType?.trim() || info?.clientType;
   const clientType = pinnedClient ?? vendorClientType(providerId);
-  const clientDefault = clientType
+  return clientType
     ? CLIENT_CREDENTIALS[clientType as keyof typeof CLIENT_CREDENTIALS]?.defaultBaseUrl
     : undefined;
-  return clientDefault ?? copy.endpointDefaultLabel;
 }
 
-/** Resolve the exact effective endpoint URL where requests for a model will be sent. */
-export function resolveModelEndpoint(
+/** Resolve the best displayable (redacted) endpoint URL for a provider group as a whole. */
+export function resolveProviderEndpoint(
+  providerId: string,
+  group: ProviderConnectionDto | undefined,
+  copy: ModelSetupCopy,
+): string {
+  const raw = resolveRawProviderEndpoint(providerId, group);
+  return raw ? redactUrlForDisplay(raw) : copy.endpointDefaultLabel;
+}
+
+/** Resolve the unredacted effective endpoint URL for a model row (for drift checks only). */
+function resolveRawModelEndpoint(
   entry: {
     readonly provider: string;
     readonly modelId: string;
@@ -362,8 +508,7 @@ export function resolveModelEndpoint(
     readonly baseUrl?: string;
   },
   group: ProviderConnectionDto | undefined,
-  copy: ModelSetupCopy,
-): string {
+): string | undefined {
   const eff = effectiveConnection(
     {
       provider: entry.provider,
@@ -390,7 +535,91 @@ export function resolveModelEndpoint(
   if (env.defaultBaseUrl) return env.defaultBaseUrl;
   const cat = catalogEntryFor(entry.provider, entry.modelId);
   if (cat?.baseUrl) return cat.baseUrl;
-  return resolveProviderEndpoint(entry.provider, group, copy);
+  return resolveRawProviderEndpoint(entry.provider, group);
+}
+
+/** Resolve the exact displayable (redacted) effective endpoint URL where requests for a model go. */
+export function resolveModelEndpoint(
+  entry: {
+    readonly provider: string;
+    readonly modelId: string;
+    readonly clientType?: string;
+    readonly baseUrl?: string;
+  },
+  group: ProviderConnectionDto | undefined,
+  copy: ModelSetupCopy,
+): string {
+  const raw = resolveRawModelEndpoint(entry, group);
+  return raw ? redactUrlForDisplay(raw) : copy.endpointDefaultLabel;
+}
+
+/**
+ * Re-resolves a target row's scope and effective endpoint against a freshly reloaded server table.
+ * Returns `true` only if the row still exists and its scope kind, own-endpoint isolation, raw
+ * endpoint, and (for provider-scoped writes) group endpoint are all unchanged.
+ */
+export function targetScopeMatchesFresh(
+  initial: ModelsResponse,
+  fresh: ModelsResponse,
+  target: ModelRefDto,
+  expectedScope: ResolvedCredentialScope,
+  copy: ModelSetupCopy,
+): boolean {
+  const initialRow = initial.models.find(
+    (m) => m.provider === target.provider && m.modelId === target.modelId,
+  );
+  const freshRow = fresh.models.find(
+    (m) => m.provider === target.provider && m.modelId === target.modelId,
+  );
+  if (initialRow === undefined || freshRow === undefined) return false;
+
+  const freshScope = resolveCredentialScopeForRow(fresh, freshRow, copy);
+  if (
+    freshScope.kind !== expectedScope.kind ||
+    freshScope.ownEndpoint !== expectedScope.ownEndpoint
+  ) {
+    return false;
+  }
+
+  const initialGroup = initial.providers[target.provider];
+  const freshGroup = fresh.providers[target.provider];
+  const initialEndpoint = resolveRawModelEndpoint(
+    {
+      provider: initialRow.provider,
+      modelId: initialRow.modelId,
+      clientType: initialRow.clientType,
+      baseUrl: initialRow.credential?.baseUrl,
+    },
+    initialGroup,
+  );
+  const freshEndpoint = resolveRawModelEndpoint(
+    {
+      provider: freshRow.provider,
+      modelId: freshRow.modelId,
+      clientType: freshRow.clientType,
+      baseUrl: freshRow.credential?.baseUrl,
+    },
+    freshGroup,
+  );
+  if (!sameResolvedEndpoint(initialEndpoint, freshEndpoint)) {
+    return false;
+  }
+  if (!sameResolvedEndpoint(initialRow.credential?.baseUrl, freshRow.credential?.baseUrl)) {
+    return false;
+  }
+
+  if (expectedScope.kind === "provider") {
+    if (!sameResolvedEndpoint(initialGroup?.baseUrl, freshGroup?.baseUrl)) {
+      return false;
+    }
+    const initialProviderEndpoint = resolveRawProviderEndpoint(target.provider, initialGroup);
+    const freshProviderEndpoint = resolveRawProviderEndpoint(target.provider, freshGroup);
+    if (!sameResolvedEndpoint(initialProviderEndpoint, freshProviderEndpoint)) {
+      return false;
+    }
+  }
+
+  return true;
 }
 
 /**
@@ -543,6 +772,13 @@ export interface UpsertModelMutation {
   readonly kind: "upsert-model";
   readonly provider: string;
   readonly modelId: string;
+  /**
+   * Controls whether an existing row may be modified or a missing row may be created:
+   * - `"create"` refuses if `(provider, modelId)` already exists in `fresh.models`.
+   * - `"update"` refuses if `(provider, modelId)` no longer exists in `fresh.models`.
+   * - `"upsert"` (default) allows either while still refusing cross-host overwrites.
+   */
+  readonly mode?: "create" | "update" | "upsert";
   readonly rowPatch?: {
     readonly apiKey?: string;
     readonly baseUrl?: string;
@@ -653,8 +889,78 @@ export function buildMergedModelsUpdate(
     return { models };
   }
 
-  let matched = false;
+  // Refuse to persist credential-bearing or malformed endpoint URLs.
+  if (mutation.rowPatch?.baseUrl !== undefined && !isValidHttpUrl(mutation.rowPatch.baseUrl)) {
+    return null;
+  }
+  if (
+    typeof mutation.providerPatch?.baseUrl === "string" &&
+    !isValidHttpUrl(mutation.providerPatch.baseUrl)
+  ) {
+    return null;
+  }
+
   const currentGroup = fresh.providers[mutation.provider];
+  const existingRow = fresh.models.find(
+    (row) => row.provider === mutation.provider && row.modelId === mutation.modelId,
+  );
+  if (mutation.mode === "create" && existingRow !== undefined) {
+    return null;
+  }
+  if (mutation.mode === "update" && existingRow === undefined) {
+    return null;
+  }
+
+  // Guard against silently redirecting an existing row (or reusing its stored key) onto another host.
+  if (existingRow !== undefined && mutation.rowPatch?.baseUrl !== undefined) {
+    const existingBase =
+      existingRow.credential?.baseUrl?.trim() || currentGroup?.baseUrl?.trim() || undefined;
+    if (existingBase !== undefined) {
+      if (!sameResolvedEndpoint(existingBase, mutation.rowPatch.baseUrl)) return null;
+    } else if (existingRow.credential?.apiKeyMasked || currentGroup?.apiKeyMasked) {
+      return null;
+    }
+  }
+
+  // Guard against provider patches that would redirect another host's credentials, overwrite an
+  // existing group's endpoint/protocol, or hijack existing rows without matching endpoints.
+  if (mutation.providerPatch !== undefined) {
+    const patch = mutation.providerPatch;
+    if (typeof patch.baseUrl === "string") {
+      const nextBaseUrl = patch.baseUrl;
+      if (currentGroup?.baseUrl !== undefined) {
+        if (!sameResolvedEndpoint(currentGroup.baseUrl, nextBaseUrl)) {
+          return null;
+        }
+      } else {
+        if (currentGroup?.apiKeyMasked) {
+          return null;
+        }
+        const conflictingRow = fresh.models.find(
+          (r) =>
+            r.provider === mutation.provider &&
+            r.modelId !== mutation.modelId &&
+            (!r.credential?.baseUrl || !sameResolvedEndpoint(r.credential.baseUrl, nextBaseUrl)),
+        );
+        if (conflictingRow !== undefined) {
+          return null;
+        }
+      }
+    } else if (patch.baseUrl === null) {
+      if (currentGroup?.apiKeyMasked && patch.clearApiKey !== true) {
+        return null;
+      }
+    }
+    if (
+      typeof patch.clientType === "string" &&
+      currentGroup?.clientType &&
+      !sameClientType(currentGroup.clientType, patch.clientType)
+    ) {
+      return null;
+    }
+  }
+
+  let matched = false;
   const groupAfter: ProviderConnectionDto | undefined =
     mutation.providerPatch === undefined
       ? currentGroup
@@ -838,18 +1144,38 @@ export function redactSecrets(text: string, secrets: readonly string[]): string 
   return safe;
 }
 
-/** Formats any thrown error into a concise, localized, secret-redacted notice string. */
+function formatSecretSubmitFailure(status: number | undefined, copy: ModelSetupCopy): string {
+  if (status !== undefined) {
+    return copy.locale === "zh"
+      ? `服务端拒绝或未能保存凭证（HTTP ${status}），请检查服务端状态后重试。`
+      : `server could not save credentials (HTTP ${status}). Check server logs and try again.`;
+  }
+  return copy.locale === "zh"
+    ? "保存凭证时发生错误，请检查服务端状态后重试。"
+    : "could not save credentials. Check server status and try again.";
+}
+
+/**
+ * Formats any thrown error into a concise, localized, secret-safe notice string.
+ * When a secret has been submitted (or `secrets` is non-empty), prefers a generic localizable
+ * failure over echoing raw server error text that might contain a full or partial submitted key.
+ */
 export function formatSafeSetupError(
   err: unknown,
   secrets: readonly string[],
   origin: string,
   copy: ModelSetupCopy,
+  opts?: { readonly secretSubmit?: boolean },
 ): string {
+  const hideRawDetail = opts?.secretSubmit === true || secrets.length > 0;
   if (err instanceof ApiError) {
     if (err.status === 401) return copy.notices.errorUnauthorized;
     if (err.status === 403) return copy.notices.errorForbiddenOwner;
+    if (hideRawDetail) {
+      return copy.notices.errorGeneric(formatSecretSubmitFailure(err.status, copy));
+    }
     const rawDetail = err.detail || err.message || `${err.status} ${err.code}`;
-    return copy.notices.errorGeneric(redactSecrets(rawDetail, secrets));
+    return copy.notices.errorGeneric(redactSecrets(redactUrlsInText(rawDetail), secrets));
   }
   if (
     err instanceof TypeError ||
@@ -857,8 +1183,11 @@ export function formatSafeSetupError(
   ) {
     return copy.notices.errorNetwork(origin);
   }
+  if (hideRawDetail) {
+    return copy.notices.errorGeneric(formatSecretSubmitFailure(undefined, copy));
+  }
   const raw = err instanceof Error ? err.message : String(err);
-  return copy.notices.errorGeneric(redactSecrets(raw, secrets));
+  return copy.notices.errorGeneric(redactSecrets(redactUrlsInText(raw), secrets));
 }
 
 /** Whether `a` and `b` refer to the same `(provider, modelId)` pair. */
@@ -866,11 +1195,18 @@ export function sameModelRef(a: ModelRefDto | undefined, b: ModelRefDto | undefi
   return a !== undefined && b !== undefined && a.provider === b.provider && a.modelId === b.modelId;
 }
 
-/** Build the catalog provider patch when seeding a built-in provider that has no `[providers.<id>]` table yet. */
+/**
+ * Build the catalog provider patch when seeding a built-in provider that has neither a
+ * `[providers.<id>]` table with credentials nor preexisting rows that would be redirected.
+ */
 export function catalogMissingGroupPatch(
   providerId: string,
   existingGroup: ProviderConnectionDto | undefined,
+  hasExistingRows = false,
 ): ProviderConnectionUpdate {
+  if (hasExistingRows || existingGroup?.apiKeyMasked) {
+    return {};
+  }
   const catalogConn = catalogGroupConnection(providerId);
   const patch: ProviderConnectionUpdate = {};
   if (!existingGroup?.baseUrl && catalogConn?.base_url) {
@@ -882,4 +1218,4 @@ export function catalogMissingGroupPatch(
   return patch;
 }
 
-export { isAddableGroup, providerInfo, fixedClientType };
+export { catalogGroupConnection, isAddableGroup, providerInfo, fixedClientType };
