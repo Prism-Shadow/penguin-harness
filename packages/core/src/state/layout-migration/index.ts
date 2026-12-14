@@ -53,6 +53,9 @@ export { movedPath } from "./rewrite.js";
 // once more and must leave the same kind of link. Removed with them at 1.0.
 export { isRealDir, lstatOrNull, moveDir } from "./move.js";
 export { linkDir } from "./link.js";
+// The link a Project the server creates leaves at its old place, for the builds before the
+// `projects/` level that still open it there (old-place-link.ts). Removed with them at 1.0.
+export { linkProjectOldPlace, unlinkProjectOldPlace } from "./old-place-link.js";
 
 export interface LayoutMigrationOptions {
   /** The host's stored copies of the paths; without one they are rewritten by the server later. */
