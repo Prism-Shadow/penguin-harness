@@ -125,14 +125,13 @@ export function renderMainSessionDetails(scope: MainChatView) {
           )}
           <StatChip icon={ClockIcon} value={hs.elapsedNode} label={S.chat.statElapsed} />
           {/* Only while the conversation still owns background work (processes past their
-              yield window, background subagents mid-round): their count, in the live-status
-              tone the session row's mark wears; the tooltip names it in words. */}
+              yield window, background subagents mid-round): their count, in the neutral
+              stat tone; the tooltip names it in words. */}
           {backgroundCount > 0 && (
             <StatChip
               icon={ActivityIcon}
               value={backgroundCount}
               label={S.chat.backgroundTasks(backgroundCount)}
-              className="text-success"
             />
           )}
         </span>

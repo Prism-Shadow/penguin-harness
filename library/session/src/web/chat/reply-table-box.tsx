@@ -1,8 +1,9 @@
 /**
  * The scroll box around a table in a reply, made reachable from the keyboard: while the table is
- * wider than the box, the box is a tab stop (so the arrow keys scroll it, WCAG 2.1.1), named as
- * a region, with the kit's inset ring for a scroll container. A box that fits stays out of the
- * tab order, as the kit Table's container does (packages/kit lib/scroll.ts).
+ * wider than the box, the box is a tab stop (so the arrow keys scroll it, WCAG 2.1.1), exposed
+ * as a named group, with the kit's inset ring for a scroll container. A box that fits stays out
+ * of the tab order with no group role or label, as the kit Table's container does (packages/kit
+ * lib/scroll.ts).
  *
  * p4: KG-2 — replies still render through the UI package's Markdown (message-item.tsx), which
  * draws the box (`div.md-table`, markdown-table.ts). This reaches it through the UI package's
@@ -18,26 +19,50 @@ function isTableBox(className: unknown): boolean {
   return typeof className === "string" && className.split(/\s+/).includes("md-table");
 }
 
+function tableLabel(el: HTMLElement): string {
+  const clean = (text: string | null | undefined) => text?.replace(/\s+/g, " ").trim() ?? "";
+  const caption = clean(el.querySelector("caption")?.textContent);
+  if (caption.length > 0) return caption;
+  const columnHeaders = el.querySelectorAll('thead th, th[scope="col"]');
+  const headerNodes =
+    columnHeaders.length > 0 ? columnHeaders : el.querySelectorAll("tr:first-child th");
+  const headers = Array.from(headerNodes, (node) => clean(node.textContent)).filter(
+    (text) => text.length > 0,
+  );
+  return headers.length > 0 ? headers.join(", ") : S.chat.replyTable;
+}
+
+function syncTableBox(el: HTMLDivElement): void {
+  if (el.scrollWidth > el.clientWidth + 1) {
+    el.tabIndex = 0;
+    el.setAttribute("role", "group");
+    el.setAttribute("aria-label", tableLabel(el));
+  } else {
+    el.removeAttribute("tabindex");
+    el.removeAttribute("role");
+    el.removeAttribute("aria-label");
+  }
+}
+
 function TableBox({ className, children, ...props }: ComponentProps<"div">) {
   const ref = useRef<HTMLDivElement>(null);
+
   useEffect(() => {
     const el = ref.current;
-    if (el === null || typeof ResizeObserver === "undefined") return;
-    const update = () => {
-      if (el.scrollWidth > el.clientWidth + 1) el.tabIndex = 0;
-      else el.removeAttribute("tabindex");
-    };
-    update();
-    const resize = new ResizeObserver(update);
+    if (el === null) return;
+    syncTableBox(el);
+    if (typeof ResizeObserver === "undefined") return;
+    const resize = new ResizeObserver(() => syncTableBox(el));
     resize.observe(el);
-    for (const child of Array.from(el.children)) resize.observe(child);
+    for (const child of Array.from(el.children)) {
+      resize.observe(child);
+    }
     return () => resize.disconnect();
-  }, []);
+  }, [children]);
+
   return (
     <div
       ref={ref}
-      role="region"
-      aria-label={S.chat.replyTable}
       className={cn(
         className,
         "outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-solid focus-visible:outline-ring",

@@ -97,7 +97,7 @@ const AVATAR_STACK = 3;
 function PersonDisc({ id, name, size }: { id: string; name: string; size: number }) {
   return (
     <Avatar className="shrink-0" style={{ width: size, height: size }}>
-      <AvatarFallback className="bg-foreground text-[0.7em] font-semibold text-background">
+      <AvatarFallback>
         {avatarInitial(name, id)}
       </AvatarFallback>
     </Avatar>

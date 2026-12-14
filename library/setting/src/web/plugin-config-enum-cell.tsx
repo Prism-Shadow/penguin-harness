@@ -41,7 +41,7 @@ export function EnumCell({
         aria-label={`${label}: ${current?.title ?? value}`}
         disabled={disabled}
         // Plain text that wraps; the hover wash and the focus ring say it can be pressed.
-        className="w-full rounded-md px-1.5 py-1 text-start text-xs leading-snug break-words transition-colors duration-150 outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-60 data-popup-open:bg-muted"
+        className="w-full rounded-md px-1.5 py-1 text-start text-xs leading-snug break-words transition-colors outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-60 data-popup-open:bg-muted"
       >
         {current?.title ?? value}
       </DropdownMenuTrigger>

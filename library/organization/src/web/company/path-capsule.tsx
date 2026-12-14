@@ -64,7 +64,7 @@ export function PathCapsule({ path, label }: { path: string; label?: string }) {
               onClick={() => void copy(path)}
               // Baseline-aligned on the label, so the capsule sits on the sentence's line; the glyph
               // centres itself instead of dragging the baseline down to its own bottom edge.
-              className="inline-flex max-w-full items-baseline gap-1 rounded-sm bg-muted px-1 text-foreground transition-colors duration-150 hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none"
+              className="inline-flex max-w-full items-baseline gap-1 rounded-sm bg-muted px-1 text-foreground transition-colors hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none"
             >
               <Glyph aria-hidden className="size-3 shrink-0 self-center text-muted-foreground" />
               <span className="min-w-0 truncate">{label ?? pathLabel(path)}</span>

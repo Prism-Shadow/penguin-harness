@@ -106,6 +106,7 @@ export function AppCenterWindow(props: WindowProps) {
   if (src === undefined) return <AgentWorkbenchWindow {...props} />;
   return (
     <section aria-label={props.title} className="relative h-full min-h-0">
+      <h1 className="sr-only">{props.title}</h1>
       {props.exitFullScreen && (
         <SystemFullScreenActions title={props.title} exit={props.exitFullScreen} />
       )}
@@ -147,6 +148,7 @@ function AgentWorkbenchWindow(props: WindowProps) {
   const { at, onLocation, onNavigate, place } = useWindowFrameAddress(props.appKey, shown?.key);
   return (
     <section aria-label={props.title} className="flex h-full min-h-0 flex-col">
+      <h1 className="sr-only">{props.title}</h1>
       {props.exitFullScreen && (
         <>
           <FullScreenActions

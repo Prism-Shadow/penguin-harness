@@ -295,7 +295,7 @@ export function PluginCover({
           onLoad={() => setLoaded(url)}
           onError={() => setFailed(url)}
           className={cn(
-            "absolute inset-0 size-full object-cover transition-opacity duration-150 ease-out motion-reduce:transition-none",
+            "absolute inset-0 size-full object-cover transition-opacity ease-out motion-reduce:transition-none",
             loaded === url ? "opacity-100" : "opacity-0",
           )}
         />

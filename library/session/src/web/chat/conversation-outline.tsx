@@ -350,7 +350,7 @@ export function ConversationOutline({
                     Only the colour eases; the length snaps, since tweening a width is layout
                     motion. */}
                 <span
-                  className={`h-[2px] rounded-full transition-colors duration-150 ${
+                  className={`h-[2px] rounded-full transition-colors ${
                     active
                       ? "w-5 bg-foreground"
                       : "w-3.5 bg-border group-hover/tick:bg-muted-foreground"

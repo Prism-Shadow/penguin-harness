@@ -94,7 +94,7 @@ function DropTarget(props: {
       data-active={active || undefined}
       className={cn(
         props.shape,
-        "rounded-xs border transition-colors duration-150",
+        "rounded-xs border transition-colors",
         active ? "border-primary bg-primary/60" : "border-muted-foreground/40 bg-muted",
       )}
     />
