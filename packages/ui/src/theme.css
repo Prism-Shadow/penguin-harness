@@ -114,6 +114,7 @@
   --color-fill-neutral: var(--wallpaper-neutral-fill, var(--ui-fill-neutral));
   --color-surface-inset: var(--ui-inset);
   --color-overlay: var(--ui-overlay);
+  --color-icon-plate: var(--ui-icon-plate);
 
   /* Controls share their normal fills; a wallpaper shell supplies lighter alternatives.
      Keep these separate from surfaces so editors and floating panels stay readable. */

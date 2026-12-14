@@ -62,6 +62,8 @@ import { ADMIN_USER_ID } from "../src/auth/service.js";
 import type { ServerConfig } from "../src/config.js";
 import type { UserInfo } from "@prismshadow/penguin-library-auth";
 import { wire } from "@prismshadow/penguin-core/kernel";
+import { AuthSessionsRepo } from "@prismshadow/penguin-library-auth/repos/auth-sessions";
+import { FakeLinkSocket } from "./helpers/fake-link-socket.js";
 import type { PluginHost } from "@prismshadow/penguin-library-plugin/host";
 import type { Replacements, ShellFrames } from "../src/hmr/capabilities.js";
 import { ConsoleLog, SystemClock } from "../src/hmr/capabilities.js";
@@ -633,26 +635,30 @@ function disposeApp(deps: TestDeps, configRoot: string): void {
   deps.db.close();
 }
 
-/** The desktop-mode fixture token (see createDesktopApp). */
-export const TEST_DESKTOP_TOKEN = "test-desktop-token";
-
-/** A test app running in desktop mode (desktop.test.ts, desktop-update.test.ts). */
-export function createDesktopApp(options: TestAppOptions = {}): Promise<TestApp> {
-  return createTestApp({
-    ...options,
-    config: { desktopToken: TEST_DESKTOP_TOKEN, ...options.config },
+/**
+ * A `sessionVia: "desktop"` cookie: a session minted into the data root the way the desktop
+ * shell mints one (packages/desktop desktop-session.ts), which any server accepts — there is
+ * no desktop mode. `now` matches a test app built with its own clock.
+ */
+export function desktopLoginCookie(t: TestApp, now: Date = new Date()): string {
+  const { token } = wire(AuthSessionsRepo, { db: t.deps.db }).issue({
+    userId: "admin",
+    via: "desktop",
+    now,
+    ttlMs: 30 * DAY_MS,
   });
+  return `penguin_session=${token}`;
 }
 
-/** Redeems the shell's one-shot token for a `sessionVia: "desktop"` cookie. */
-export async function desktopLoginCookie(app: Hono<AppEnv>): Promise<string> {
-  const res = await app.request(`/api/auth/claim?token=${TEST_DESKTOP_TOKEN}`);
-  if (res.status !== 302) {
-    throw new Error(`Desktop login failed: ${res.status} ${await res.text()}`);
-  }
-  const setCookie = res.headers.get("set-cookie");
-  if (!setCookie) throw new Error("Desktop login response is missing set-cookie");
-  return setCookie.split(";")[0]!;
+/**
+ * Links a (fake) desktop shell to the test app, as the desktop app does over
+ * `GET /api/desktop/link`: the returned socket records what the server sends the shell and
+ * emits what the shell sends. Linking another replaces it, as on a real server.
+ */
+export function linkDesktopShell(t: TestApp): FakeLinkSocket {
+  const socket = new FakeLinkSocket();
+  t.boot.desktopLink.attach(socket);
+  return socket;
 }
 
 /** Logs in and returns the session cookie (`penguin_session=...`). */

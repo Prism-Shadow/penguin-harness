@@ -43,7 +43,7 @@ What stays in each browser is that screen's own view: panel widths, the dock, si
 
 The Server pages are admin-only and server-global. A non-admin sees neither those entries nor any hint that they exist: they are left with the Personal pages alone, and the rail draws no group headings at all.
 
-In the desktop app the **Users** page is absent, because the server runs single-user. The desktop app's own window also has no **Account** page: it signs in through the shell's token and holds no password to change. A browser signed into the same server with a password keeps the page.
+The desktop app's own window has no **Account** page: the app signs it in with a session of its own and it holds no password to change. A browser signed into the same server with a password keeps the page.
 
 Rest the pointer on the "?" beside a row's title to see that row's explanation; a "?" beside a page heading explains the whole page. Select the "?" to keep the explanation open, or tap it on a touch screen.
 
@@ -227,7 +227,7 @@ Tick what to remove and select **Delete**; the confirmation names how many items
 
 The **Account** page holds the **Change password** action.
 
-The page exists only where a password exists to change. The desktop app's own window signs in through the shell's one-shot token and never sees a password, so it has no **Account** page. A browser signed into the same server with a password keeps the page.
+The page exists only where a password exists to change. The desktop app's own window is signed in by the app with a session of its own and never sees a password, so it has no **Account** page. A browser signed into the same server with a password keeps the page.
 
 > [!NOTE]
 > A session signed in through the first-login link can set a password without entering the current one, because that account has never had a password anyone saw.
@@ -242,7 +242,7 @@ The page exists only where a password exists to change. The desktop app's own wi
 
 ## Users
 
-The **Users** page lists the server's users. It is admin-only, and it is absent from the desktop app, where the server runs single-user.
+The **Users** page lists the server's users. It is admin-only.
 
 From the page you add users, reset passwords, and delete users.
 

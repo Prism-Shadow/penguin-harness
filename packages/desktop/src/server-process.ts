@@ -4,8 +4,11 @@
  * port from the PENGUIN_PORT_FILE announcement, probes HTTP readiness, and stops the
  * server gracefully — shutdown endpoint first (the only graceful path on Windows, where
  * kill() is a hard TerminateProcess), then SIGTERM-equivalent kill as fallback.
+ *
+ * The server it starts is an ordinary one: the same environment `penguin server` would give
+ * it, no credential of the shell's and no mode. The shell reaches it afterwards the way it
+ * reaches any server on its data root — a session minted into the root, and the desktop link.
  */
-import { randomBytes } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { app, utilityProcess } from "electron";
@@ -21,8 +24,6 @@ export interface EmbeddedServer {
   child: UtilityProcess;
   /** App origin, e.g. `http://localhost:53187` (always localhost — 127.0.0.1 is the preview host). */
   origin: string;
-  /** This launch's PENGUIN_DESKTOP_TOKEN: one-shot for the claim link, reusable for the shutdown endpoint. */
-  token: string;
 }
 
 /** How long the server gets to announce its port / answer HTTP before startup fails. */
@@ -112,8 +113,8 @@ async function waitForHttp(origin: string, exited: () => boolean): Promise<void>
 /**
  * Starts the embedded server on the given data root — preferring last launch's port so
  * the app origin (and the renderer's origin-scoped localStorage: theme, language, …)
- * stays stable across launches, with PORT=0 as the fallback allocator — and a fresh
- * one-shot token. Resolves once HTTP answers. The caller attaches its own
+ * stays stable across launches, with PORT=0 as the fallback allocator. Resolves once HTTP
+ * answers. The caller attaches its own
  * `child.on("exit", …)` restart policy after this resolves.
  */
 export async function startEmbeddedServer(opts: {
@@ -132,7 +133,6 @@ export async function startEmbeddedServer(opts: {
   /** One chunk of the server's output, as it arrived on `stream`. */
   log: (chunk: string, stream: "stdout" | "stderr") => void;
 }): Promise<EmbeddedServer> {
-  const token = randomBytes(32).toString("base64url");
   fs.rmSync(opts.portFile, { force: true });
   const requestedPort = await choosePort(readPreferredPort(opts.preferredPortFile));
   const child = utilityProcess.fork(serverEntryPath(), [], {
@@ -159,8 +159,11 @@ export async function startEmbeddedServer(opts: {
       // origin can set none of these headers on a cross-origin request (it would need a
       // preflight the server never grants) or on a WebSocket handshake.
       PENGUIN_TRUST_PROXY: "1",
+      // Penguin Remote's transition (05-ARCHITECTURE): a relay of the 0.2 line forwards the
+      // browser's Origin unchanged, which is the relay's host rather than this one; the server
+      // takes the request's own origin too while this is set. Goes with the transition at 0.3.0.
+      PENGUIN_ACCEPT_OWN_ORIGIN: "1",
       PORT: String(requestedPort),
-      PENGUIN_DESKTOP_TOKEN: token,
       PENGUIN_PORT_FILE: opts.portFile,
     },
   });
@@ -184,14 +187,43 @@ export async function startEmbeddedServer(opts: {
   rememberPreferredPort(opts.preferredPortFile, port);
   const origin = appOriginFor(port);
   await waitForHttp(origin, () => exited);
-  return { child, origin, token };
+  return { child, origin };
 }
 
 /**
- * Graceful stop: POST /api/desktop/shutdown with the shell's Bearer token, wait out the
- * server's wrap-up, then kill as a last resort. Safe to call when the child already died.
+ * Asks a server to stop: POST /api/desktop/shutdown with the shell's own credential (a cookie
+ * header from mintShellCredential). True when the server accepted (202); false when it could
+ * not be asked or refused. Used for the server the shell started and, before an update, for a
+ * server of this installation someone else started.
  */
-export async function stopEmbeddedServer(server: EmbeddedServer): Promise<void> {
+export async function requestServerShutdown(
+  origin: string,
+  credential: string | null,
+): Promise<boolean> {
+  if (credential === null) return false;
+  try {
+    const res = await fetch(`${origin}/api/desktop/shutdown`, {
+      method: "POST",
+      // The same-origin rule applies to every write; the shell's request is the App's own.
+      headers: { cookie: credential, origin, "content-type": "application/json" },
+      body: "{}",
+      signal: AbortSignal.timeout(3000),
+    });
+    void res.body?.cancel();
+    return res.status === 202;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Graceful stop: the shutdown endpoint (requestServerShutdown), wait out the server's wrap-up,
+ * then kill as a last resort. Safe to call when the child already died.
+ */
+export async function stopEmbeddedServer(
+  server: EmbeddedServer,
+  credential: () => string | null,
+): Promise<void> {
   let exited = false;
   const exit = new Promise<void>((resolve) =>
     server.child.once("exit", () => {
@@ -199,15 +231,8 @@ export async function stopEmbeddedServer(server: EmbeddedServer): Promise<void> 
       resolve();
     }),
   );
-  try {
-    await fetch(`${server.origin}/api/desktop/shutdown`, {
-      method: "POST",
-      headers: { authorization: `Bearer ${server.token}` },
-      signal: AbortSignal.timeout(3000),
-    });
-  } catch {
-    // Server unreachable (already dead or wedged): fall through to kill.
-  }
+  // Unreachable (already dead or wedged) or refused: the kill below is the fallback.
+  await requestServerShutdown(server.origin, credential());
   await Promise.race([exit, delay(SHUTDOWN_GRACE_MS)]);
   if (!exited) {
     server.child.kill();

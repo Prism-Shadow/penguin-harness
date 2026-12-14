@@ -183,6 +183,10 @@ export const TOKEN_GROUPS = [
       "--ui-inset",
       "--ui-overlay",
       "--ui-overlay-backdrop",
+      // The plate a picture made for a light page stands on, the same in both modes: a site's
+      // own icon on the browser's start page, where a dark mark (a code host's black logo) must
+      // read on a dark panel too, as a browser's new-tab page draws favicons.
+      "--ui-icon-plate",
     ],
   },
   {

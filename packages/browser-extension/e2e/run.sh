@@ -10,8 +10,9 @@
 # (packages/cli/dist); it builds any of the three that is missing (SKIP_BUILD=1 never builds).
 # The stub run needs neither.
 #
-# Needs xvfb-run, xwd (for the pictures) and Playwright's Chromium (pnpm exec playwright install
-# chromium). Node >= 24: the stub server imports src/wire.ts through type stripping.
+# Needs xvfb-run, xwd (for the pictures), xdotool (the stub run accepts Chrome's permission
+# prompt with it) and Playwright's Chromium (pnpm exec playwright install chromium). Node >= 24:
+# the stub server imports src/wire.ts through type stripping.
 set -euo pipefail
 
 MODE=real

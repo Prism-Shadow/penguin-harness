@@ -164,7 +164,7 @@ describe("getMessages", () => {
         "dev1/standup",
       );
       expect(m.org.ticketHead("2026-09-02-site", "review", false, "waiting")).toContain("waiting");
-      expect(m.org.financeTotal("2026-09", "$1.0000")).toContain("2026-09");
+      expect(m.org.financeTotal("2026-09", "$1.00")).toContain("2026-09");
       // The built-in browser family (its CLI module's own group): the error line keeps its code,
       // the hint names the app.
       const browser = (lang === "zh" ? browserZh : browserEn).browser;

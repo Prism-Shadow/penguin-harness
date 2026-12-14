@@ -144,9 +144,9 @@ function StartVersionLine() {
  * the App info row's own sentence, so the two surfaces say the same thing about a release.
  */
 function VersionBadge() {
-  const { mode, flow } = useUpdateFlow();
+  const { flow } = useUpdateFlow();
   const badge = versionBadgeFor(flow);
-  if (mode === "none" || badge === null) return null;
+  if (badge === null) return null;
   const text =
     badge === "available"
       ? S.update.newVersionBadge

@@ -34,6 +34,12 @@ type MessageListener = (e: { data: unknown }) => void;
 
 /** The port as this link uses it: Electron's ParentPort is an EventEmitter, so a listener can come off again. */
 export interface BrowserShellPort extends ShellPort {
+  /**
+   * Whether a desktop app is on the other end right now. The desktop link (a WebSocket the app
+   * opens to whichever server holds its data root) has it; Electron's ParentPort does not, and
+   * counts as always connected.
+   */
+  connected?(): boolean;
   off?(event: "message", listener: MessageListener): void;
   removeListener?(event: "message", listener: MessageListener): void;
 }

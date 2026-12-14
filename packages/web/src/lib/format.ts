@@ -115,36 +115,32 @@ export function formatAverage(total: number, count: number): string {
 
 /**
  * Cost display (converted to the selected currency; prices are stored in
- * USD): null/undefined → `—`; 1 USD ≈ 7 CNY; decimal places scale with
- * magnitude (≥100 rounds to an integer, ≥1 uses two places, otherwise four;
- * below 0.001, four significant digits, so a nonzero cost never reads as zero).
- * `compact` (narrow screens): sub-unit amounts keep 2 significant digits
- * instead of 4 fixed decimals (`$0.1234` → `$0.12`, `$0.0012` stays
- * `$0.0012`) — significant digits, not fixed decimals, so a nonzero cost is
- * never rounded down to zero; amounts ≥ 1 are already short and unchanged.
+ * USD): null/undefined → `—`; 1 USD ≈ 7 CNY; zero → `$0`. Decimal places
+ * scale with magnitude and never exceed three: ≥100 rounds to an integer, ≥1
+ * uses two places, otherwise three (`$0.123`, `$0.002`). A nonzero amount
+ * whose magnitude is below 0.001 after conversion reads `<$0.001` (a negative
+ * one `>-$0.001`), so a real charge never reads as zero and never carries
+ * more digits than the reader can use. The tier is chosen from the rounded
+ * figure, so `0.9996` carries into `$1.00` and `99.996` into `$100`.
  */
 export function formatMoney(
   usd: number | null | undefined,
   currency: "USD" | "CNY" = "USD",
-  opts?: { compact?: boolean },
 ): string {
   if (usd == null) return "—";
   const symbol = currency === "CNY" ? "¥" : "$";
   const v = currency === "CNY" ? usd * 7 : usd;
   if (v === 0) return `${symbol}0`;
   const abs = Math.abs(v);
-  if (opts?.compact && abs < 1) return `${symbol}${Number(v.toPrecision(2))}`;
-  // Below a tenth of a cent four fixed decimals would round a real charge (one search, a second of
-  // audio) to zero or to a tenth of a cent it is not: four significant digits instead.
-  if (abs < 0.001) {
-    const figure = Number(v.toPrecision(4)).toLocaleString("en-US", {
-      maximumSignificantDigits: 4,
-      useGrouping: false,
-    });
-    return `${symbol}${figure}`;
-  }
-  const digits = abs >= 100 ? 0 : abs >= 1 ? 2 : 4;
-  return `${symbol}${v.toFixed(digits)}`;
+  if (abs < 0.001) return v > 0 ? `<${symbol}0.001` : `>-${symbol}0.001`;
+  return `${symbol}${v.toFixed(moneyDigits(abs))}`;
+}
+
+/** Decimal places for a money magnitude ≥ 0.001, picked from the rounded figure (see formatMoney). */
+function moneyDigits(abs: number): number {
+  if (Number(abs.toFixed(2)) >= 100) return 0;
+  if (Number(abs.toFixed(3)) >= 1) return 2;
+  return 3;
 }
 
 /** True while the one-decimal rendering of `v` still fits under `limit`: 1023.9 does, 1023.99 does not. */

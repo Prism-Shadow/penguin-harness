@@ -85,6 +85,7 @@
   --ui-inset: #f0eeee;
   --ui-overlay: var(--ui-canvas);
   --ui-overlay-backdrop: rgb(19 16 16 / 0.28);
+  --ui-icon-plate: #ffffff;
 
   /* Colour — text. A link is the ink, underlined by the markup; it takes the accent on hover
      (under the black-and-white default that is the ink again — the underline is the link). */
