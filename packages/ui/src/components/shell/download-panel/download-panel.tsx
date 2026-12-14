@@ -3,13 +3,17 @@
  * progress, and the way back to it once it lands — the shape of a browser's download list, drawn
  * to fill the box its caller docks it in. The Web App docks it in the app window's dock column on
  * the right (`AppShell`'s `dock`), or, where a window is too narrow for a column, as a band across
- * the bottom of the main column (`placement="bottom"`), at most 40% of the window tall.
+ * the bottom of the main column (`placement="bottom"`), at most 40% of the window tall and about
+ * two rows (14rem), its list scrolling past that: on a phone the page above it holds a
+ * conversation, perhaps with a docked panel of its own, and the band must leave that room.
  *
  * The header is the dock header's shape (dock-frame.tsx): what the panel is, then how many are
  * under way in the muted ink, on one line (at a width dragged narrower than the counts need, the
- * counts are cut off with their whole text in the tooltip — never wrapped), then a borderless text
- * button that clears the finished rows (only when there are any) and the close cross. Under it, one row per download, the list scrolling
- * inside the panel while the header stays:
+ * counts are cut off with their whole text in the tooltip — never wrapped), then two flat icon
+ * buttons named by their tooltips: the one that clears the finished rows (only when there are any)
+ * and the close cross. The clear press is a glyph rather than words so the counts keep the room
+ * they need at the default width in either language. Under it, one row per download, the list
+ * scrolling inside the panel while the header stays:
  *
  * - a leading mark whose tone says where the download stands (in flight, waiting, landed,
  *   failed, stopped) — the words beside it say it too, so the tone is never the only carrier;
@@ -19,8 +23,10 @@
  *   the amount stay put while the speed's words change (the inline transfer line,
  *   `TransferProgress`, would move its bar with every new speed, and the rows' bars would not
  *   line up) — or one line of plain words for every other state: a failure's reason among
- *   them, in the muted ink like the rest (the mark carries the alarm);
- * - its actions at the end, flat glyphs named by their tooltips (`GlyphAction`).
+ *   them, in the muted ink like the rest (the mark carries the alarm). Both run under the
+ *   actions too, so a column held to its narrowest default still has the room for the speed,
+ *   the time left and the amount;
+ * - its actions at the end of the name's line, flat glyphs named by their tooltips (`GlyphAction`).
  *
  * `revealId` names the row the caller wants seen (the download that just started): when it
  * changes, the list scrolls that row into view. Only the list scrolls — never the page — and the
@@ -31,7 +37,6 @@
 import { useId, useLayoutEffect, useRef } from "react";
 import { ICON_GAP, ICON_SIZE } from "../../../icon-scale";
 import { GlyphAction } from "../../actions/glyph-action/glyph-action";
-import { Button } from "../../actions/button/button";
 import { ProgressBar } from "../../feedback/progress-bar/progress-bar";
 import { GlyphIcon } from "../../icons/glyph-icon/glyph-icon";
 import { ICONS } from "../../icons/icons";
@@ -104,9 +109,23 @@ function DownloadRow({ row }: { row: DownloadRowView }) {
           <GlyphIcon d={mark.glyph} size={ICON_SIZE.rowLead} />
         </span>
         <div className="min-w-0 flex-1">
-          <p className="truncate text-sm text-fg" data-tooltip={row.name}>
-            {row.name}
-          </p>
+          <div className="flex items-start gap-2">
+            <p className="min-w-0 flex-1 truncate text-sm text-fg" data-tooltip={row.name}>
+              {row.name}
+            </p>
+            {row.actions.length > 0 && (
+              <span className="flex h-[1lh] shrink-0 items-center gap-1.5 text-sm">
+                {row.actions.map((action) => (
+                  <GlyphAction
+                    key={action.id}
+                    glyph={action.glyph}
+                    label={action.label}
+                    onClick={action.onClick}
+                  />
+                ))}
+              </span>
+            )}
+          </div>
           {row.phase === "running" ? (
             <>
               <ProgressBar
@@ -131,18 +150,6 @@ function DownloadRow({ row }: { row: DownloadRowView }) {
             <p className="mt-0.5 break-words text-xs text-fg-muted tabular-nums">{row.status}</p>
           )}
         </div>
-        {row.actions.length > 0 && (
-          <span className="flex h-[1lh] shrink-0 items-center gap-1.5 text-sm">
-            {row.actions.map((action) => (
-              <GlyphAction
-                key={action.id}
-                glyph={action.glyph}
-                label={action.label}
-                onClick={action.onClick}
-              />
-            ))}
-          </span>
-        )}
       </div>
     </li>
   );
@@ -183,7 +190,7 @@ export function DownloadPanel({
       data-download-panel=""
       data-placement={placement}
       className={`flex min-h-0 w-full flex-col ${
-        placement === "bottom" ? "max-h-[40dvh] shrink-0 border-t border-line" : "h-full"
+        placement === "bottom" ? "max-h-[min(40dvh,14rem)] shrink-0 border-t border-line" : "h-full"
       }`}
     >
       <header className="flex min-h-10 shrink-0 items-center gap-2 border-b border-line py-1.5 pl-3 pr-2.5">
@@ -201,14 +208,16 @@ export function DownloadPanel({
             </>
           )}
         </h2>
-        {clear !== null && (
-          <Button variant="ghost" size="xs" onClick={clear.onClick} className="shrink-0">
-            {clear.label}
-          </Button>
-        )}
-        <DockHeaderButton label={closeLabel} onClick={onClose}>
-          <CloseIcon size={12} />
-        </DockHeaderButton>
+        <div className="flex shrink-0 items-center gap-1.5">
+          {clear !== null && (
+            <DockHeaderButton label={clear.label} onClick={clear.onClick}>
+              <GlyphIcon d={ICONS.trash} size={ICON_SIZE.rowLead} />
+            </DockHeaderButton>
+          )}
+          <DockHeaderButton label={closeLabel} onClick={onClose}>
+            <CloseIcon size={12} />
+          </DockHeaderButton>
+        </div>
       </header>
       {rows.length > 0 && (
         <ul
