@@ -55,7 +55,6 @@ import {
   ConfirmationTitle,
   Context,
   ContextTrigger,
-  Input,
   Message,
   MessageContent,
   MessageFooter,
@@ -88,8 +87,6 @@ import {
   Suggestions,
   Textarea,
   Tool,
-  ToolContent,
-  ToolDescription,
   ToolHeader,
   ToolOutput,
   ToolTitle,
@@ -105,6 +102,7 @@ import {
 
 import { AgentSays, Composer, UserSays } from "./pattern-art-agent/common"
 import { Pin } from "./pattern-art"
+import { FailedRunRow, ReadGroupRow, ReadRow, ToolRow } from "./pattern-art-agent/rows"
 import { testRun, tokenRefresh } from "../blocks/demo-data"
 import { usePrefs } from "./prefs"
 
@@ -171,12 +169,18 @@ function Switcher<T extends string>({
   )
 }
 
+/** The hint beside the meter. It gives way before the model's name does: below `sm` it is dropped. */
+function CompactsAt() {
+  const t = useT()
+  return <span className="text-muted-foreground text-xs whitespace-nowrap max-sm:hidden">{t("Compacts at 95%", "达到 95% 时压缩")}</span>
+}
+
 /** The kit composer (the shared picture of PromptInput), with the model in its tools and the
  *  context meter before the send button. */
 function ComposerStrip({ used, children }: { used: number; children?: React.ReactNode }) {
   return (
     <Composer
-      tools={<span className="text-muted-foreground truncate px-1 text-xs">Claude Opus 5.5</span>}
+      tools={<span className="text-muted-foreground shrink-0 px-1 text-xs whitespace-nowrap">Claude Opus 5.5</span>}
       end={
         <span className="flex items-center gap-2">
           {children}
@@ -246,14 +250,7 @@ function ContextHero() {
         <>
           {id === "filling" ? (
             <Trace>
-              <Tool state="output-error">
-                <ToolHeader>
-                  <ToolTitle>
-                    {t("Ran", "运行了")} <code className={mono}>{tokenRefresh.testCommand}</code>
-                  </ToolTitle>
-                  <ToolDescription>{t("1 failed", "1 个失败")}</ToolDescription>
-                </ToolHeader>
-              </Tool>
+              <FailedRunRow open={false} />
               <p className="text-sm">{t("One test still fails. I’ll read the token refresh code next.", "还有一个测试失败，接下来我看令牌刷新的代码。")}</p>
             </Trace>
           ) : id === "compacting" ? (
@@ -272,7 +269,7 @@ function ContextHero() {
           )}
           <ComposerStrip used={id === "filling" ? 171_000 : id === "compacting" ? 190_400 : 23_900}>
             {id === "filling" ? (
-              <span className="text-muted-foreground text-xs break-keep">{t("Compacts at 95%", "达到 95% 时压缩")}</span>
+              <CompactsAt />
             ) : null}
           </ComposerStrip>
         </>
@@ -286,7 +283,7 @@ const contextArt: Record<string, () => React.ReactNode> = {
     const t = useT()
     return (
       <ComposerStrip used={171_000}>
-        <span className="text-muted-foreground text-xs break-keep">{t("Compacts at 95%", "达到 95% 时压缩")}</span>
+        <CompactsAt />
       </ComposerStrip>
     )
   },
@@ -299,7 +296,7 @@ const contextArt: Record<string, () => React.ReactNode> = {
           <AlertTitle>{t("Context limit reached", "已达到上下文上限")}</AlertTitle>
           <AlertDescription>{t("Start a new session to continue.", "请新建会话后继续。")}</AlertDescription>
         </Alert>
-        <Composer tools={<span className="text-muted-foreground truncate px-1 text-xs">Claude Opus 5.5</span>} />
+        <Composer tools={<span className="text-muted-foreground shrink-0 px-1 text-xs whitespace-nowrap">Claude Opus 5.5</span>} />
       </div>
     )
   },
@@ -337,13 +334,7 @@ const contextArt: Record<string, () => React.ReactNode> = {
             </CompactionGroup>
           </CompactionContent>
         </Compaction>
-        <Tool state="output-available">
-          <ToolHeader>
-            <ToolTitle>
-              {t("Ran", "运行了")} <code className={mono}>{testRun.command}</code>
-            </ToolTitle>
-          </ToolHeader>
-        </Tool>
+        <ToolRow verb={["Ran", "运行了"]} target={testRun.command} ms={3200} />
       </Trace>
     )
   },
@@ -362,17 +353,7 @@ const contextArt: Record<string, () => React.ReactNode> = {
           </CompactionContent>
         </Compaction>
         {/* The cost shows in the next step: the summary lost the project's package manager. */}
-        <Tool state="output-error" defaultOpen>
-          <ToolHeader>
-            <ToolTitle>
-              {t("Ran", "运行了")} <code className={mono}>yarn test</code>
-            </ToolTitle>
-            <ToolDescription>{t("Failed", "失败")}</ToolDescription>
-          </ToolHeader>
-          <ToolContent>
-            <ToolOutput output={"$ yarn test\nzsh: command not found: yarn"} />
-          </ToolContent>
-        </Tool>
+        <FailedRunRow summary={false} command="yarn test" failure={"$ yarn test\nzsh: command not found: yarn"} />
       </Trace>
     )
   },
@@ -403,18 +384,18 @@ function AgentTree({
   const t = useT()
   const st = (s: React.ComponentProps<typeof SubagentTreeItem>["status"]) => (statuses ? s : "done")
   const lead = rollupSubagentStatus(["done", fixerStatus ?? "done"])
-  const cost = (v: string, pin?: boolean) =>
-    costs ? (
-      <SubagentTreeMeta className="relative">
-        {v}
-        {pin ? <Pin n={3} className="top-1/2 -left-7 -translate-y-1/2" /> : null}
-      </SubagentTreeMeta>
-    ) : null
+  const cost = (v: string) => (costs ? <SubagentTreeMeta>{v}</SubagentTreeMeta> : null)
   return (
     <SubagentTree
       defaultExpanded={["lead"]}
       defaultValue="lead"
-      className={cn("w-full", statuses && "sm:[&_[data-slot=subagent-tree-status]]:min-w-22", "max-sm:[&_[data-slot=subagent-chip-tag]]:hidden")}
+      // On a phone the row keeps what the picture is about (the name, the cost, the status and its
+      // word): the tag and the avatar go, and the status column takes the width of its longest word.
+      className={cn(
+        "w-full",
+        statuses && "sm:[&_[data-slot=subagent-tree-status]]:min-w-22 max-sm:[&_[data-slot=subagent-tree-status]]:w-20",
+        "max-sm:[&_[data-slot=subagent-chip-avatar]]:hidden max-sm:[&_[data-slot=subagent-chip-tag]]:hidden",
+      )}
       tabIndex={-1}
     >
       <SubagentTreeItem value="lead" status={st(lead)}>
@@ -434,7 +415,7 @@ function AgentTree({
               </SubagentChipAvatar>
               <SubagentChipName>{t("Researcher", "研究员")}</SubagentChipName>
               <SubagentChipTag>a3f9</SubagentChipTag>
-              {cost("$0.31", pins)}
+              {cost("$0.31")}
             </SubagentTreeRow>
           </SubagentTreeItem>
           <SubagentTreeItem value="fixer" status={st(fixerStatus)}>
@@ -456,7 +437,8 @@ function AgentTree({
             </TreeGroup>
           </SubagentTreeItem>
           <SubagentTreeItem value="tests" status={st("running")}>
-            <SubagentTreeRow>
+            <SubagentTreeRow className="relative">
+              {pins ? <Pin n={3} className="top-1/2 -left-8 -translate-y-1/2" /> : null}
               <SubagentChipAvatar>
                 <TestTubeIcon />
               </SubagentChipAvatar>
@@ -614,52 +596,6 @@ const subagentArt: Record<string, () => React.ReactNode> = {
 /* Tool results                                                                                  */
 /* -------------------------------------------------------------------------------------------- */
 
-const testFailure = tokenRefresh.failure
-
-function ReadGroup({ open = false }: { open?: boolean }) {
-  const t = useT()
-  const files = tokenRefresh.reads
-  return (
-    <TraceCollapsible defaultOpen={open}>
-      <TraceCollapsibleTrigger tabIndex={-1}>
-        <TraceLine>
-          <TraceIcon>
-            <FileTextIcon />
-          </TraceIcon>
-          <TraceTitle>{t(`Read ${tokenRefresh.reads.length} files`, `读取了 ${tokenRefresh.reads.length} 个文件`)}</TraceTitle>
-        </TraceLine>
-      </TraceCollapsibleTrigger>
-      <TraceCollapsibleContent>
-        <Trace>
-          {files.map((f) => (
-            <TraceLine key={f}>
-              <TraceTitle>
-                <code className={mono}>{f}</code>
-              </TraceTitle>
-            </TraceLine>
-          ))}
-        </Trace>
-      </TraceCollapsibleContent>
-    </TraceCollapsible>
-  )
-}
-
-function FailedTests({ open = true }: { open?: boolean }) {
-  const t = useT()
-  return (
-    <Tool state="output-error" defaultOpen={open}>
-      <ToolHeader>
-        <ToolTitle>
-          {t("Ran", "运行了")} <code className={mono}>{tokenRefresh.testCommand}</code>
-        </ToolTitle>
-        <ToolDescription>{t("1 failed", "1 个失败")}</ToolDescription>
-      </ToolHeader>
-      <ToolContent>
-        <ToolOutput output={testFailure} />
-      </ToolContent>
-    </Tool>
-  )
-}
 
 function EditedFiles() {
   const t = useT()
@@ -695,11 +631,11 @@ function ToolResultsHero() {
       <Trace>
         <div className="relative">
           <Pin n={1} className="top-0 -left-8" />
-          <ReadGroup />
+          <ReadGroupRow />
         </div>
         <div className="relative">
           <Pin n={2} className="top-0 -left-8" />
-          <FailedTests />
+          <FailedRunRow />
         </div>
       </Trace>
       <div className="relative">
@@ -715,7 +651,7 @@ const toolArt: Record<string, () => React.ReactNode> = {
     const t = useT()
     return (
       <Trace className="w-full">
-        <ReadGroup />
+        <ReadGroupRow />
         <p className="text-sm">{t(tokenRefresh.cause.en, tokenRefresh.cause.zh)}</p>
       </Trace>
     )
@@ -736,23 +672,16 @@ const toolArt: Record<string, () => React.ReactNode> = {
     return (
       <Trace className="max-h-80 w-full overflow-hidden [mask-image:linear-gradient(to_bottom,black_75%,transparent)]">
         {files.map(([f, line]) => (
-          <Tool key={f} state="output-available" defaultOpen>
-            <ToolHeader>
-              <ToolTitle>
-                {t("Read", "读取了")} <code className={mono}>{f}</code>
-              </ToolTitle>
-            </ToolHeader>
-            <ToolContent>
-              <ToolOutput output={line} />
-            </ToolContent>
-          </Tool>
+          <ReadRow key={f} path={f} open>
+            <ToolOutput output={line} />
+          </ReadRow>
         ))}
       </Trace>
     )
   },
   "tool-failure-open": () => (
     <Trace className="w-full">
-      <FailedTests />
+      <FailedRunRow />
     </Trace>
   ),
   // The failure folded away: the person has to ask what broke.
@@ -761,7 +690,7 @@ const toolArt: Record<string, () => React.ReactNode> = {
     return (
       <div className="flex w-full flex-col gap-4">
         <Trace className="w-full">
-          <FailedTests open={false} />
+          <FailedRunRow open={false} />
         </Trace>
         <UserSays>{t("Which test failed, and why?", "哪个测试失败了？为什么？")}</UserSays>
       </div>
@@ -912,14 +841,14 @@ function CitedAnswer({ markers = true, pin = false }: { markers?: boolean; pin?:
   const t = useT()
   return (
     <p className="relative text-sm leading-6 text-pretty">
+      {/* The anatomy pins of this page are letters, in the gutter: the picture's own digits are
+          the citation markers. */}
+      {pin ? <Pin n="A" className="top-0.5 -left-8" /> : null}
       {/* The marker stays on the line with the word before it and the punctuation after it. */}
       {t("A session expires after 15 ", "会话在 15 分钟后")}
       <span className="whitespace-nowrap">
         {t("minutes", "过期")}
-        <span className="relative">
-          {markers ? <Marker n={1} /> : null}
-          {pin ? <Pin n={1} className="-top-6 left-1/2 -translate-x-1/2" /> : null}
-        </span>
+        {markers ? <Marker n={1} /> : null}
         {t(",", "，")}
       </span>
       {t(" but the docs still say an ", "但文档里写的仍是一")}
@@ -935,7 +864,8 @@ function CitedAnswer({ markers = true, pin = false }: { markers?: boolean; pin?:
 function SourceList({ pins = false }: { pins?: boolean }) {
   const t = useT()
   return (
-    <TraceCollapsible defaultOpen>
+    // Open and still: nothing clips, so the rows' pins can sit in the hero's gutter.
+    <TraceCollapsible defaultOpen className="overflow-visible [&_[data-slot=trace-collapsible-content]]:overflow-visible">
       <TraceCollapsibleTrigger tabIndex={-1}>
         <TraceLine>
           <TraceIcon>
@@ -950,7 +880,7 @@ function SourceList({ pins = false }: { pins?: boolean }) {
             <Marker n={1} />
             <FileTextIcon aria-hidden="true" className="text-muted-foreground size-4 shrink-0" />
             <code className={cn(mono, "min-w-0 text-[13px] break-all")}>src/auth/token.ts:12</code>
-            {pins ? <Pin n={2} className="static shrink-0" /> : null}
+            {pins ? <Pin n="C" className="top-1/2 -left-14 -translate-y-1/2" /> : null}
           </li>
           <li className="relative flex min-w-0 items-center gap-2">
             <Marker n={2} />
@@ -959,7 +889,7 @@ function SourceList({ pins = false }: { pins?: boolean }) {
               {t("Session lifetime", "会话有效期")}
               <span className="text-muted-foreground"> · penguin.ooo</span>
             </span>
-            {pins ? <Pin n={3} className="static shrink-0" /> : null}
+            {pins ? <Pin n="D" className="top-1/2 -left-14 -translate-y-1/2" /> : null}
           </li>
         </ol>
       </TraceCollapsibleContent>
@@ -972,7 +902,7 @@ function CitationsHero() {
     <div className="flex w-full max-w-md flex-col gap-4 pl-8 sm:pl-0">
       <CitedAnswer pin />
       <div className="relative">
-        <Pin n={4} className="top-0 -left-8" />
+        <Pin n="B" className="top-0 -left-8" />
         <SourceList pins />
       </div>
     </div>

@@ -6,23 +6,18 @@ import {
   DiffContent,
   DiffHeader,
   DiffTitle,
-  ElapsedTime,
   LogView,
   LogViewContent,
   LogViewHeader,
   LogViewTitle,
   Markdown,
   Spinner,
-  Tool,
-  ToolContent,
-  ToolDescription,
-  ToolHeader,
-  ToolTitle,
 } from "@prismshadow/penguin-kit"
 
 import { Line } from "../pattern-art"
 import { tokenRefresh } from "../../blocks/demo-data"
 import { AgentSays, C, Pane, StateStage, UserSays, useT } from "./common"
+import { ToolRow } from "./rows"
 
 const ttl = tokenRefresh.ttlMinutes
 
@@ -40,13 +35,18 @@ function StreamingReply({ raw = false }: { raw?: boolean }) {
   return (
     <AgentSays>
       {raw ? (
-        <p className="font-sans text-base/7 whitespace-pre-wrap">{text}</p>
+        <p className={cn(prose, "font-sans whitespace-pre-wrap")}>{text}</p>
       ) : (
-        <Markdown streaming>{text}</Markdown>
+        <Markdown streaming className={prose}>
+          {text}
+        </Markdown>
       )}
     </AgentSays>
   )
 }
+
+/** The agent's prose is one size in every frame of the page: 14px on a 1.625 line. */
+const prose = "text-sm leading-relaxed"
 
 const code = "```ts\nfunction schedule(t: Token) {\n  const at = t.expiresAt - 30_000\n  return later(refre"
 
@@ -83,7 +83,9 @@ function Window({ at, jump = true }: { at: "end" | "earlier"; jump?: boolean }) 
             )}
           </p>
           <p>{t("Start it 30 seconds early:", "改成提前 30 秒开始：")}</p>
-          <Markdown streaming>{code}</Markdown>
+          <Markdown streaming className={prose}>
+            {code}
+          </Markdown>
         </AgentSays>
       </div>
       {at === "earlier" && jump ? (
@@ -113,10 +115,12 @@ const logLines = [
 ]
 
 /** The conversation around a running command, in a window of a fixed height. */
-function LogWindow({ children }: { children: React.ReactNode }) {
+function LogWindow({ children, at = "end" }: { children: React.ReactNode; at?: "start" | "end" }) {
   const t = useT()
   return (
-    <Pane className="flex h-80 flex-col justify-end gap-3 overflow-hidden p-3 text-sm">
+    // From the top the window grows with what is in it, so both frames of the pair start their
+    // first line at one height.
+    <Pane className={cn("flex flex-col gap-3 overflow-hidden p-3 text-sm", at === "end" ? "h-80 justify-end" : "min-h-80 justify-start")}>
       <AgentSays>
         <p>{t("Running them now.", "现在就跑。")}</p>
       </AgentSays>
@@ -144,16 +148,14 @@ const longLog = [
 function RunningLog() {
   const t = useT()
   return (
-    <Tool state="input-available" defaultOpen>
-      <ToolHeader>
-        <ToolTitle>
-          {t("Running", "正在运行")} <C>{tokenRefresh.testCommand}</C>
-        </ToolTitle>
-        <ToolDescription>
-          <ElapsedTime offset={14_000} running={false} />
-        </ToolDescription>
-      </ToolHeader>
-      <ToolContent>
+    <ToolRow
+      state="input-available"
+      verb={["Running", "正在运行"]}
+      verbOnPhone={false}
+      target={tokenRefresh.testCommand}
+      ms={14_000}
+      open
+    >
         <LogView className="text-xs" lang="en">
           <LogViewHeader>
             <LogViewTitle>{t("Output", "输出")}</LogViewTitle>
@@ -166,8 +168,7 @@ function RunningLog() {
             aria-label={t("Test output", "测试输出")}
           />
         </LogView>
-      </ToolContent>
-    </Tool>
+    </ToolRow>
   )
 }
 
@@ -175,7 +176,7 @@ function RunningLog() {
 function DumpedLog() {
   const t = useT()
   return (
-    <LogWindow>
+    <LogWindow at="start">
       <span className="text-muted-foreground flex items-center gap-1.5">
         <Spinner className="size-3.5" />
         {t("Running", "正在运行")} <C>{tokenRefresh.testCommand}</C>
@@ -255,7 +256,7 @@ export const streamingArt = {
     </Pane>
   ),
   "streaming-log-boxed": () => (
-    <LogWindow>
+    <LogWindow at="start">
       <RunningLog />
     </LogWindow>
   ),

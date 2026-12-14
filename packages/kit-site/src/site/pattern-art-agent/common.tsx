@@ -1,6 +1,6 @@
 import * as React from "react"
-import { BotIcon } from "lucide-react"
 import {
+  AgentAvatar,
   Bubble,
   BubbleContent,
   cn,
@@ -67,9 +67,7 @@ export function AgentSays({
 export function AgentByline({ className }: { className?: string }) {
   return (
     <MessageHeader className={cn("text-muted-foreground gap-1.5 text-xs", className)}>
-      <span className="bg-muted text-foreground flex size-5 items-center justify-center rounded-full">
-        <BotIcon aria-hidden="true" className="size-3" />
-      </span>
+      <AgentAvatar id="fixer" size={20} />
       <span className="text-foreground font-medium">Fixer</span>
       <span>Claude Opus 5.5</span>
     </MessageHeader>

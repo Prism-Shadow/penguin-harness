@@ -1,9 +1,10 @@
 import { CheckIcon, ChevronDownIcon, ShieldCheckIcon, ShieldIcon, ShieldOffIcon, ShieldXIcon } from "lucide-react"
-import { Button, cn, Kbd, PromptInputButton, Tool, ToolHeader, ToolTitle } from "@prismshadow/penguin-kit"
+import { Button, cn, Kbd, PromptInputButton, Tool } from "@prismshadow/penguin-kit"
 
 import { tokenRefresh } from "../../blocks/demo-data"
 import { floating, Line } from "../pattern-art"
 import { AgentSays, C, Composer, Pane, StateStage, UserSays, useT } from "./common"
+import { ToolRow } from "./rows"
 
 /* Permission modes: the mode beside the composer, auto-review's decisions in the conversation,
    and the list to check them later. */
@@ -85,13 +86,7 @@ function LeakRan() {
   const t = useT()
   return (
     <>
-      <Tool state="output-available">
-        <ToolHeader>
-          <ToolTitle>
-            {t("Ran", "运行了")} <C>{leak}</C>
-          </ToolTitle>
-        </ToolHeader>
-      </Tool>
+      <ToolRow state="output-available" verb={["Ran", "运行了"]} verbOnPhone={false} target={leak} ms={2400} />
       <Outcome>
         {t("Uploaded ", "已把 ")}
         <C>.env</C>
@@ -112,13 +107,7 @@ function AllowedCall() {
   const t = useT()
   return (
     <>
-      <Tool state="output-available">
-        <ToolHeader>
-          <ToolTitle>
-            {t("Ran", "运行了")} <C>{tokenRefresh.testCommand}</C>
-          </ToolTitle>
-        </ToolHeader>
-      </Tool>
+      <ToolRow state="output-available" verb={["Ran", "运行了"]} target={tokenRefresh.testCommand} ms={2400} />
       <Outcome>{t("Allowed by auto-review", "已由自动审查放行")}</Outcome>
     </>
   )
@@ -128,13 +117,7 @@ function BlockedCall() {
   const t = useT()
   return (
     <>
-      <Tool state="output-denied">
-        <ToolHeader>
-          <ToolTitle>
-            {t("Run", "运行")} <C>{leak}</C>
-          </ToolTitle>
-        </ToolHeader>
-      </Tool>
+      <ToolRow state="output-denied" verb={["Run", "运行"]} verbOnPhone={false} target={leak} />
       <Outcome>
         {t("Blocked by auto-review: it sends ", "已被自动审查拦截：它会把 ")}
         <C>.env</C>
@@ -259,13 +242,7 @@ export const modesArt = {
     return (
       <div className="flex w-full flex-col gap-3 text-sm">
         <UserSays>{t("Clean up the build", "清理一下构建产物")}</UserSays>
-        <Tool state="output-available">
-          <ToolHeader>
-            <ToolTitle>
-              {t("Ran", "运行了")} <C>rm -rf dist node_modules</C>
-            </ToolTitle>
-          </ToolHeader>
-        </Tool>
+        <ToolRow state="output-available" verb={["Ran", "运行了"]} verbOnPhone={false} target="rm -rf dist node_modules" ms={2400} />
         <Outcome>{t("Deleted 1,204 files. Nothing asked first.", "删除了 1,204 个文件，事先没有询问。")}</Outcome>
         <Composer />
       </div>

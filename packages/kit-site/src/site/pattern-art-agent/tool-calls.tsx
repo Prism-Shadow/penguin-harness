@@ -1,114 +1,51 @@
 import { CircleCheckIcon, CircleXIcon, Loader2Icon } from "lucide-react"
-import {
-  Button,
-  ElapsedTime,
-  Tool,
-  ToolAction,
-  ToolContent,
-  ToolDescription,
-  ToolHeader,
-  ToolOutput,
-  ToolTitle,
-  Trace,
-} from "@prismshadow/penguin-kit"
+import { Button, Tool, ToolAction, ToolHeader, ToolTarget, ToolTitle, Trace } from "@prismshadow/penguin-kit"
 
 import { e2eRun, tokenRefresh } from "../../blocks/demo-data"
 import { Line, Pin } from "../pattern-art"
 import { C, Pane, useT } from "./common"
+import { EditedRow, FailedRunRow, ReadGroupRow, ReadRow, ToolRow } from "./rows"
 
 /* Tool calls: one line per call, in the person's words; details a click away; errors open. */
 
-// demo-data's token-refresh run: its reads, and the test that fails before the fix.
-const { reads, failure } = tokenRefresh
+// demo-data's token-refresh run: its reads (rows.tsx draws them, the edit and the failing test).
+const { reads } = tokenRefresh
 
-function Done({ verb, path, note }: { verb: [string, string]; path: string; note?: string }) {
+function Slow() {
   const t = useT()
   return (
-    <Tool state="output-available">
-      <ToolHeader>
-        <ToolTitle>
-          {t(...verb)} <C>{path}</C>
-        </ToolTitle>
-        {note ? <ToolDescription>{note}</ToolDescription> : null}
-      </ToolHeader>
-    </Tool>
-  )
-}
-
-function ReadGroup() {
-  const t = useT()
-  return (
-    <Tool state="output-available">
-      <ToolHeader>
-        <ToolTitle>{t(`Read ${reads.length} files`, `读取了 ${reads.length} 个文件`)}</ToolTitle>
-      </ToolHeader>
-    </Tool>
-  )
-}
-
-function Failed({
-  open = true,
-  summary = true,
-  cmd = tokenRefresh.testCommand,
-}: {
-  open?: boolean
-  summary?: boolean
-  cmd?: string
-}) {
-  const t = useT()
-  return (
-    <Tool state="output-error" defaultOpen={open}>
-      <ToolHeader>
-        <ToolTitle>
-          {t("Ran", "运行了")} <C>{cmd}</C>
-        </ToolTitle>
-        {summary ? <ToolDescription>{t("1 failed", "1 个失败")}</ToolDescription> : null}
-      </ToolHeader>
-      <ToolContent>
-        <ToolOutput errorText={failure} />
-      </ToolContent>
-    </Tool>
-  )
-}
-
-function Slow({ cancel = true }: { cancel?: boolean }) {
-  const t = useT()
-  return (
-    <Tool state="input-available">
-      <ToolHeader>
-        <ToolTitle>
-          {t("Running", "正在运行")} <C>{e2eRun.command}</C>
-        </ToolTitle>
-        <ToolDescription>
-          <ElapsedTime offset={252_000} running={false} />
-        </ToolDescription>
-        {cancel ? (
-          <ToolAction>
-            <Button size="xs" variant="outline" tabIndex={-1}>
-              {t("Cancel", "取消")}
-            </Button>
-          </ToolAction>
-        ) : null}
-      </ToolHeader>
-    </Tool>
+    <ToolRow
+      state="input-available"
+      verb={["Running", "正在运行"]}
+      verbOnPhone={false}
+      target={e2eRun.command}
+      ms={252_000}
+      action={
+        <ToolAction>
+          <Button size="xs" variant="outline" tabIndex={-1}>
+            {t("Cancel", "取消")}
+          </Button>
+        </ToolAction>
+      }
+    />
   )
 }
 
 export function ToolCallsHero() {
   return (
     <div className="flex w-full max-w-md flex-col pl-8 text-sm sm:pl-0">
-      <Trace className="relative gap-1">
+      <Trace className="relative">
         <div className="relative">
-          <ReadGroup />
-          <Pin n={1} className="top-0.5 -left-8" />
+          <ReadGroupRow />
+          <Pin n={1} className="top-0 -left-8" />
         </div>
         <div className="relative">
-          <Done verb={["Edited", "编辑了"]} path="src/auth/refresh.ts" note="+2 −1" />
-          <Pin n={2} className="top-0.5 -left-8" />
+          <EditedRow column />
+          <Pin n={2} className="top-0 -left-8" />
         </div>
         <div className="relative">
-          <Failed />
-          <Pin n={3} className="top-0.5 -left-8" />
+          <FailedRunRow />
+          <Pin n={3} className="top-0 -left-8" />
         </div>
         <div className="relative">
           <Slow />
@@ -123,8 +60,8 @@ export const toolCallsArt = {
   "tools-title-words": () => (
     <Pane className="p-3">
       <Trace>
-        <Done verb={["Read", "读取了"]} path="src/auth/refresh.ts" />
-        <Done verb={["Edited", "编辑了"]} path="src/auth/refresh.ts" note="+2 −1" />
+        <ReadRow path="src/auth/refresh.ts" />
+        <EditedRow />
       </Trace>
     </Pane>
   ),
@@ -134,12 +71,10 @@ export const toolCallsArt = {
         {["read_file", "edit_file"].map((name) => (
           <Tool key={name} state="output-available">
             <ToolHeader>
-              <ToolTitle className="shrink-0">
+              <ToolTitle>
                 <C>{name}</C>
               </ToolTitle>
-              <ToolDescription className="min-w-0 truncate">
-                <C>{`{"path":"…"}`}</C>
-              </ToolDescription>
+              <ToolTarget code position="end">{`{"path":"src/auth/refresh.ts"}`}</ToolTarget>
             </ToolHeader>
           </Tool>
         ))}
@@ -149,8 +84,8 @@ export const toolCallsArt = {
   "tools-reads-grouped": () => (
     <Pane className="p-3">
       <Trace>
-        <ReadGroup />
-        <Done verb={["Edited", "编辑了"]} path="src/auth/refresh.ts" note="+2 −1" />
+        <ReadGroupRow />
+        <EditedRow column />
       </Trace>
     </Pane>
   ),
@@ -158,9 +93,9 @@ export const toolCallsArt = {
     <Pane className="p-3">
       <Trace>
         {reads.map((r) => (
-          <Done key={r} verb={["Read", "读取了"]} path={r} />
+          <ReadRow key={r} path={r} />
         ))}
-        <Done verb={["Edited", "编辑了"]} path="src/auth/refresh.ts" note="+2 −1" />
+        <EditedRow />
       </Trace>
     </Pane>
   ),

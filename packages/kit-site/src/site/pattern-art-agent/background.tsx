@@ -12,15 +12,13 @@ import {
   cn,
   Kbd,
   Status,
-  Tool,
-  ToolHeader,
-  ToolTitle,
   Trace,
 } from "@prismshadow/penguin-kit"
 
 import { floating, Line } from "../pattern-art"
 import { sessionAge, sessionClock, sessions, tokenRefresh } from "../../blocks/demo-data"
 import { C, Pane, StateStage, UserSays, useT } from "./common"
+import { ReadRow } from "./rows"
 
 /* Background tasks: leave a run, see that it needs you wherever you are, and come back to what
    changed. */
@@ -40,9 +38,10 @@ function Sessions({ rows }: { rows: Row[] }) {
       <div className="text-muted-foreground border-b px-3 py-2 text-xs">{t("Tasks", "任务")}</div>
       <ul>
         {rows.map((r) => (
-          <li key={r.en} className="flex items-center gap-2 border-b px-3 py-2 last:border-b-0">
-            <span className="min-w-0 flex-1 truncate">{t(r.en, r.zh)}</span>
-            <Status status={r.status} className="shrink-0 text-xs">
+          // The title is never cut for its status: when both do not fit, the status takes the next line.
+          <li key={r.en} className="flex flex-wrap items-center gap-x-2 gap-y-0.5 border-b px-3 py-2 last:border-b-0">
+            <span className="max-w-full min-w-0 truncate">{t(r.en, r.zh)}</span>
+            <Status status={r.status} className="ms-auto shrink-0 text-xs">
               {t(r.noteEn, r.noteZh)}
             </Status>
           </li>
@@ -126,11 +125,17 @@ function BrowserTab() {
           <span className="truncate">{t("(1) Needs you · Fix token refresh", "(1) 需要你处理 · 修复令牌刷新")}</span>
         </span>
       </div>
-      <div className="bg-card flex h-24 flex-col justify-end gap-1.5 p-3">
-        {/* The page the person is on: another session, where they are writing. */}
+      <div className="bg-card relative flex flex-col gap-3 px-4 pt-4 pb-16">
+        {/* The page the person is on: another session, mid-conversation. */}
         <UserSays>{t("Draft the release notes for 0.3.", "起草 0.3 的发布说明。")}</UserSays>
-        <div className={cn(floating, "ms-auto flex items-center gap-2 rounded-2xl px-3 py-2 text-xs")}>
-          <span className="font-medium">{t("“Fix token refresh” needs you", "「修复令牌刷新」需要你处理")}</span>
+        <span className="flex w-3/5 flex-col gap-2">
+          <Line className="w-full" />
+          <Line className="w-2/3" />
+        </span>
+        {/* The toast, as a toast: in the page's bottom corner, on the popup surface with the
+            card's radius and a shadow, clear of the conversation. */}
+        <div className={cn(floating, "absolute right-2 bottom-2 flex max-w-[calc(100%-1rem)] items-center gap-3 rounded-xl py-2 pr-2 pl-3 text-xs shadow-lg")}>
+          <span className="min-w-0 font-medium break-keep">{t("“Fix token refresh” needs you", "「修复令牌刷新」需要你处理")}</span>
           <Button size="xs" variant="outline" tabIndex={-1}>
             {t("Open", "打开")}
           </Button>
@@ -196,13 +201,7 @@ function FromTheTop() {
       </UserSays>
       <Trace>
         {["src/auth/refresh.ts", "src/auth/session.ts", "src/auth/token.ts", "src/api/client.ts"].map((p) => (
-          <Tool key={p} state="output-available">
-            <ToolHeader>
-              <ToolTitle>
-                {t("Read", "读取了")} <C>{p}</C>
-              </ToolTitle>
-            </ToolHeader>
-          </Tool>
+          <ReadRow key={p} path={p} />
         ))}
       </Trace>
     </Pane>
@@ -223,8 +222,9 @@ export function BackgroundHero() {
       render={{
         running: (
           <>
-            <Pane className="flex items-center justify-between gap-2 px-3 py-2 text-sm">
-              <span className="min-w-0 truncate font-medium">{t(fix.en, fix.zh)}</span>
+            {/* On a phone the title sits above its button, so neither is cut. */}
+            <Pane className="flex flex-col items-start gap-2 px-3 py-2 text-sm sm:flex-row sm:items-center sm:justify-between">
+              <span className="max-w-full min-w-0 truncate font-medium">{t(fix.en, fix.zh)}</span>
               <Button size="xs" variant="outline" tabIndex={-1}>
                 <PanelBottomIcon data-icon="inline-start" />
                 {t("Run in background", "转到后台")}

@@ -49,6 +49,8 @@ import {
   Input,
   Kbd,
   KbdGroup,
+  CodeBlock,
+  CodeBlockContent,
   LogView,
   LogViewContent,
   LogViewHeader,
@@ -401,8 +403,10 @@ function EmptyHero() {
           label: t("First use", "首次使用"),
           caption: t("The action that creates the first one.", "给出创建第一项的操作。"),
           node: (
-            <Panel title={t("Sessions", "会话")} className="min-h-60">
+            <Panel title={t("Sessions", "会话")} className="flex min-h-60 flex-col" bodyClassName="flex flex-1 flex-col">
+              {/* The body fills the card and centres the empty state, as "All done" does. */}
               <EmptyBlock
+                className="flex-1"
                 icon={<MessageSquarePlusIcon />}
                 title={t("No sessions yet", "还没有会话")}
                 action={
@@ -420,9 +424,10 @@ function EmptyHero() {
           label: t("No results", "无结果"),
           caption: t("What was searched, and a way back.", "说明搜了什么，并给出退路。"),
           node: (
-            <Panel title={t("Sessions", "会话")} className="min-h-60">
+            <Panel title={t("Sessions", "会话")} className="flex min-h-60 flex-col" bodyClassName="flex flex-1 flex-col">
               <SessionsSearch query="deploy" />
               <EmptyBlock
+                className="flex-1"
                 icon={<SearchXIcon />}
                 title={t("No sessions match “deploy”", "没有会话匹配「deploy」")}
                 action={
@@ -825,10 +830,11 @@ function ProviderSessions({ banner }: { banner: "named" | "vague" | "none" }) {
             )
           }
         >
-          <span className="flex min-w-0">
+          {/* The title is what people look for and the model is what the banner names: each has
+              its own line, so neither is cut for the other. */}
+          <span className="flex min-w-0 flex-col gap-0.5">
             <span className="truncate">{r.name}</span>
-            {/* The model is what the banner names, so the title gives way, not the model. */}
-            <span className="text-muted-foreground shrink-0 whitespace-nowrap">&nbsp;· {r.model}</span>
+            <span className="text-muted-foreground truncate">{r.model}</span>
           </span>
         </Row>
       ))}
@@ -1690,7 +1696,9 @@ function NewBadge() {
 function PlanTip({ className }: { className?: string }) {
   const t = useT()
   return (
-    <div className={cn(floating, "relative ml-8 flex w-60 max-w-[calc(100%-3rem)] flex-col gap-2 rounded-lg p-3 text-xs", className)}>
+    // Offset under the Plan mode chip and capped to what is left of the card, so its right edge
+    // never passes the card's padding.
+    <div className={cn(floating, "relative ml-8 flex w-60 max-w-[calc(100%-2rem)] flex-col gap-2 rounded-lg p-3 text-xs", className)}>
       <span aria-hidden="true" className="bg-popover ring-foreground/10 absolute -top-1 left-10 size-2 rotate-45 [clip-path:polygon(0_0,100%_0,0_100%)] ring-1" />
       <span className="text-pretty">
         {t("In plan mode the agent proposes a plan before it edits files.", "在计划模式下，Agent 会先提出计划，再修改文件。")}
@@ -1733,7 +1741,7 @@ function OnboardingHero() {
           <Pin n={2} className="bottom-2.5 -left-12" />
         </div>
         <div className="relative -mt-2.5 w-full">
-          <PlanTip className="max-w-64" />
+          <PlanTip />
           <Pin n={3} className="top-3 -left-12" />
           <Pin n={4} className="bottom-3.5 -left-12" />
         </div>
@@ -1845,22 +1853,29 @@ const logLines = [
   `    at scheduleRefresh (/home/runner/work/${tokenRefresh.project}/${tokenRefresh.project}/${tokenRefresh.files[0].path}:14:22)`,
 ]
 
+/** The log in the kit's code well, unwrapped: it scrolls sideways inside its own box. On the
+ *  card the dark code fill is the card's own, so the ring steps up to the hairline (CodeBlock does
+ *  the same inside a Card). */
+function Log({ className }: { className?: string }) {
+  return (
+    <CodeBlock size="sm" lang="en" className={cn("dark:ring-foreground/10", className)}>
+      <CodeBlockContent className="scroll-fade-x overflow-hidden">{logLines.join("\n")}</CodeBlockContent>
+    </CodeBlock>
+  )
+}
+
 function LogWell({ widen }: { widen?: boolean }) {
   if (widen)
     return (
       <div className="w-full overflow-hidden">
         <div className="bg-card w-[85%] rounded-xl border p-3 text-xs">
-          <div className="bg-code text-code-foreground ring-foreground/5 w-max rounded-lg p-2 ring-1" lang="en">
-            <pre className="font-mono text-[11px] leading-relaxed whitespace-pre">{logLines.join("\n")}</pre>
-          </div>
+          <Log className="w-max" />
         </div>
       </div>
     )
   return (
     <div className="bg-card w-full rounded-xl border p-3 text-xs">
-      <div className="bg-code text-code-foreground ring-foreground/5 scroll-fade-x overflow-hidden rounded-lg p-2 ring-1" lang="en">
-        <pre className="font-mono text-[11px] leading-relaxed whitespace-pre">{logLines.join("\n")}</pre>
-      </div>
+      <Log />
     </div>
   )
 }
@@ -1902,11 +1917,7 @@ function LongHero() {
           <Pin n={3} className="top-0.5 -left-12" />
         </div>
         <div className="relative">
-          <div className="bg-code text-code-foreground ring-foreground/5 scroll-fade-x overflow-hidden rounded-lg p-2 ring-1" lang="en">
-            <pre className="font-mono text-[11px] leading-relaxed whitespace-pre">
-              {logLines.join("\n")}
-            </pre>
-          </div>
+          <Log />
           <Pin n={4} className="top-2 -left-12" />
         </div>
       </div>

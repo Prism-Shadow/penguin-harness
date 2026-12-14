@@ -28,6 +28,7 @@ import {
   ItemContent,
   ItemDescription,
   ItemGroup,
+  ItemMedia,
   ItemSeparator,
   ItemTitle,
   Kbd,
@@ -43,9 +44,8 @@ import {
   PermissionRulePattern,
   Segmented,
   SegmentedItem,
-  Tool,
-  ToolHeader,
-  ToolTitle,
+  StatusIcon,
+  Trace,
 } from "@prismshadow/penguin-kit"
 
 import { generalArt, generalHeroes, generalThumbs } from "./pattern-art-general"
@@ -58,6 +58,7 @@ import { agentArt as agentArtB, agentHeroes as agentHeroesB, agentThumbs as agen
 const agentHeroes = { ...agentHeroesA, ...agentHeroesB }
 const agentThumbs = { ...agentThumbsA, ...agentThumbsB }
 const agentArt = { ...agentArtA, ...agentArtB }
+import { ToolRow } from "./pattern-art-agent/rows"
 import { usePrefs } from "./prefs"
 import { sessionAge, sessionClock, sessions, tokenRefresh, type SessionId, type SessionStatus } from "../blocks/demo-data"
 
@@ -112,7 +113,7 @@ export function useDemo() {
 }
 
 /** A numbered marker on a hero, matching the numbered list under it (`<Anatomy>`). */
-export function Pin({ n, className }: { n: number; className?: string }) {
+export function Pin({ n, className }: { n: number | string; className?: string }) {
   return (
     <span
       aria-hidden="true"
@@ -295,13 +296,9 @@ function SessionPage() {
           </Bubble>
         </MessageContent>
       </Message>
-      <Tool state="output-available">
-        <ToolHeader>
-          <ToolTitle>
-            {t("Ran", "运行了")} <code className="font-mono">pnpm test field</code>
-          </ToolTitle>
-        </ToolHeader>
-      </Tool>
+      <Trace>
+        <ToolRow verb={["Ran", "运行了"]} target="pnpm test field" ms={2400} />
+      </Trace>
       <p className="text-pretty">{t("The label isn’t linked to the input yet. I’ll pass the field’s id to both.", "标签还没有关联到输入框，我把 Field 的 id 传给两者。")}</p>
     </div>
   )
@@ -586,18 +583,19 @@ const ownArt: Record<string, () => React.ReactNode> = {
   "surface-details-dialog": function DetailsDialog() {
     const t = useT()
     return (
-      <div className="bg-card relative flex min-h-40 w-full flex-col overflow-hidden rounded-lg border p-3 text-xs">
-        <Alert variant="destructive">
+      // The dialog is in the flow, so the window grows with it and its bottom edge is always inside.
+      <div className="bg-card relative min-h-40 w-full overflow-hidden rounded-lg border text-xs">
+        <Alert variant="destructive" className="absolute inset-x-3 top-3 w-auto">
           <OctagonXIcon />
           <AlertTitle>{t("The run failed", "运行失败")}</AlertTitle>
         </Alert>
         <span className={scrim} />
-        <div className={cn(dialogSurface, "absolute inset-x-5 top-14 flex flex-col gap-1.5 rounded-xl p-3")}>
+        <div className={cn(dialogSurface, "relative mx-5 mt-14 mb-5 flex min-w-0 flex-col gap-1.5 rounded-xl p-3")}>
           <span className="flex items-center justify-between text-sm font-medium">
             {t("Log", "日志")}
             <XIcon aria-hidden="true" className="text-muted-foreground size-3.5" />
           </span>
-          <pre className="font-mono text-[11px] leading-relaxed whitespace-pre-wrap">
+          <pre className="scroll-fade-x overflow-hidden font-mono text-[11px] leading-relaxed whitespace-pre">
             {"FAIL packages/kit/test/field.test.tsx\n  ✕ links the label to the control (31 ms)"}
           </pre>
         </div>
@@ -829,13 +827,7 @@ function ApprovalHero() {
       <div className="grid w-full max-w-md grid-cols-[minmax(0,1fr)] pl-8 sm:pl-0">
         {stage("waiting", (
           <>
-            <Tool state="approval-requested">
-              <ToolHeader>
-                <ToolTitle>
-                  {t("Run", "运行")} <code className="font-mono">{command}</code>
-                </ToolTitle>
-              </ToolHeader>
-            </Tool>
+            <ToolRow state="approval-requested" verb={["Run", "运行"]} verbOnPhone={false} target={command} />
             <Confirmation state="approval-requested">
               <ConfirmationTitle>{t("Allow the agent to run this command?", "允许 Agent 运行这条命令吗？")}</ConfirmationTitle>
               <ConfirmationRequest className="relative">
@@ -890,13 +882,7 @@ function ApprovalHero() {
         {stage("allowed", (
           <>
             <p className="text-sm">{t("I’ll run the auth tests.", "我来运行认证相关的测试。")}</p>
-            <Tool state="output-available">
-              <ToolHeader>
-                <ToolTitle>
-                  {t("Ran", "运行了")} <code className="font-mono">{command}</code>
-                </ToolTitle>
-              </ToolHeader>
-            </Tool>
+            <ToolRow verb={["Ran", "运行了"]} target={command} ms={2400} />
             {/* The outcome belongs to the tool row above: no icon of its own, set under its text, as
                 the Blocked state's outcome is. */}
             <p className="text-muted-foreground pl-6 text-sm break-keep text-pretty">
@@ -926,13 +912,7 @@ function ApprovalHero() {
               </PermissionRule>
             </PermissionRuleList>
             <p className="text-sm">{t("I’ll force-push the fix to main.", "我把这个修复强制推送到 main。")}</p>
-            <Tool state="output-denied">
-              <ToolHeader>
-                <ToolTitle>
-                  {t("Run", "运行")} <code className="font-mono">git push --force origin main</code>
-                </ToolTitle>
-              </ToolHeader>
-            </Tool>
+            <ToolRow state="output-denied" verb={["Run", "运行"]} verbOnPhone={false} target="git push --force origin main" />
             <p className="text-muted-foreground pl-6 text-sm break-keep text-pretty">
               <span>
                 {t("Blocked by", "已被")} <code className="font-mono">Bash(git push --force *)</code>
@@ -962,7 +942,8 @@ function SavedRules() {
         <PermissionRule key={r.pattern} effect={r.effect}>
           <PermissionRuleEffect />
           <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-            <PermissionRulePattern>{r.pattern}</PermissionRulePattern>
+            {/* A rule is read whole (a cut one loses its `--force`): on a phone it takes a second line. */}
+            <PermissionRulePattern className="max-sm:overflow-visible max-sm:whitespace-normal max-sm:wrap-anywhere">{r.pattern}</PermissionRulePattern>
             <PermissionRuleMeta>{r.meta}</PermissionRuleMeta>
           </div>
           <PermissionRuleActions>
@@ -1034,7 +1015,106 @@ function NotificationsThumb() {
   )
 }
 
+/* -------------------------------------------------------------------------------------------- */
+/* Design principles (src/content/design/principles.mdx)                                         */
+/* -------------------------------------------------------------------------------------------- */
+
+/** One header row of an app window in one language: the logo, a title, and the view's one gold
+ *  button. */
+function BrandStrip({ zh }: { zh: boolean }) {
+  return (
+    <figure lang={zh ? "zh-CN" : "en"} className="bg-background overflow-hidden rounded-lg border">
+      <figcaption className="bg-muted text-muted-foreground flex h-7 items-center border-b px-3 text-xs">
+        {zh ? "中文" : "English"}
+      </figcaption>
+      <div className="flex items-center gap-2 p-3">
+        <img src="/penguin-logo.svg" alt="" className="size-5 shrink-0 rounded-[5px]" />
+        <span className="min-w-0 truncate text-sm font-medium">{zh ? "3 个 Agent 运行中" : "3 agents running"}</span>
+        <Button size="sm" tabIndex={-1} className="bg-brand text-brand-foreground hover:bg-brand/90 ms-auto shrink-0">
+          {zh ? "新建 Agent" : "New agent"}
+        </Button>
+      </div>
+    </figure>
+  )
+}
+
+/**
+ * The five principles on one picture, each pin in the left gutter beside what it marks, never on
+ * a logo or a control: 1 the one row that waits (the only colour in the list), 2 its 32px
+ * controls, 3 the card (its edge and radius, at its last row), 4 a view's one gold button beside
+ * the logo, 5 the same row in the other language. 4 and 5 keep their strips in both languages:
+ * the page's own language comes first.
+ */
+function PrinciplesHero() {
+  const t = useT()
+  const d = useDemo()
+  const zh = d.lang === "zh"
+  return (
+    <div className="flex w-full max-w-md flex-col gap-4 pl-8 text-sm">
+      <div className="bg-card rounded-xl border">
+        <Item size="sm">
+          <ItemContent>
+            <ItemTitle>{d.title("migrate")}</ItemTitle>
+            <ItemDescription>{d.meta("migrate")}</ItemDescription>
+          </ItemContent>
+        </Item>
+        <ItemSeparator />
+        <div className="flex flex-col gap-3 pb-3">
+          <div className="relative">
+            <Pin n={1} className="top-1/2 -left-8 -translate-y-1/2" />
+            <Item size="sm">
+              <ItemMedia variant="icon">
+                <StatusIcon status="pending" />
+              </ItemMedia>
+              <ItemContent>
+                <ItemTitle>{d.title("fixFlaky")}</ItemTitle>
+                <ItemDescription>{t("Wants to run a command", "想运行一条命令")}</ItemDescription>
+              </ItemContent>
+            </Item>
+          </div>
+          <div className="flex flex-col gap-3 px-3">
+            <CodeBlock size="sm" className="rounded-xl" lang="en">
+              <CodeBlockContent wrap>git push origin fix/flaky-e2e</CodeBlockContent>
+            </CodeBlock>
+            <div className="relative flex items-center justify-end gap-2">
+              <Pin n={2} className="top-1/2 -left-11 -translate-y-1/2" />
+              <Button variant="outline" tabIndex={-1}>
+                {t("Deny", "拒绝")}
+              </Button>
+              <Button tabIndex={-1}>{t("Allow once", "仅本次允许")}</Button>
+            </div>
+          </div>
+        </div>
+        <ItemSeparator />
+        <div className="relative">
+          <Pin n={3} className="top-1/2 -left-8 -translate-y-1/2" />
+          <Item size="sm">
+            <ItemMedia variant="icon">
+              <StatusIcon status="success" />
+            </ItemMedia>
+            <ItemContent>
+              <ItemTitle>{d.title("releaseNotes")}</ItemTitle>
+              <ItemDescription>{d.meta("releaseNotes")}</ItemDescription>
+            </ItemContent>
+          </Item>
+        </div>
+      </div>
+      {[zh, !zh].map((stripZh, i) => (
+        <div key={i} className="relative">
+          {/* Beside the strip's own row, under its language bar. */}
+          <Pin n={4 + i} className="top-[calc(50%+0.875rem)] -left-8 -translate-y-1/2" />
+          <BrandStrip zh={stripZh} />
+        </div>
+      ))}
+      <p className="text-muted-foreground text-center text-sm break-keep text-pretty">
+        {t("One gold button per view, whichever the language.", "每个视图只有一个金色按钮，中英文都一样。")}
+      </p>
+    </div>
+  )
+}
+
 const heroes: Record<string, () => React.ReactNode> = {
+  principles: PrinciplesHero,
   "tool-approval": ApprovalHero,
   "choosing-a-surface": SurfacesHero,
   "notification-hierarchy": NotificationsHero,

@@ -46,9 +46,19 @@ export function Hero({ name }: { name: string }) {
 
 /** The legend of the hero's numbered pins: a numbered list, under an optional title naming the
  *  state the pins are drawn in (a hero with a state switcher). */
-export function Anatomy({ title, children }: { title?: string; children?: React.ReactNode }) {
+export function Anatomy({
+  title,
+  letters,
+  children,
+}: {
+  title?: string
+  /** Letter the legend (A, B, C…) for a hero whose pins are letters, because the picture has
+   *  digits of its own (Citations: the markers). */
+  letters?: boolean
+  children?: React.ReactNode
+}) {
   return (
-    <div className="kit-anatomy -mt-2 mb-10">
+    <div className={cn("kit-anatomy -mt-2 mb-10", letters && "[&>ol>li]:before:content-[counter(pin,upper-alpha)]")}>
       {title ? <p className="text-muted-foreground mb-2 text-sm">{title}</p> : null}
       {children}
     </div>
@@ -60,8 +70,13 @@ export function Guidelines({ children }: { children?: React.ReactNode }) {
   return <div className="kit-guidelines my-4">{children}</div>
 }
 
+/**
+ * The pairs share the grid's rows: each example is a subgrid of three (its label, its frame, its
+ * caption), so the two frames of a pair are one height and their captions start on one line,
+ * however the captions wrap.
+ */
 export function DoDont({ children }: { children?: React.ReactNode }) {
-  return <div className="kit-dodont my-6 grid grid-cols-1 gap-x-4 gap-y-8 sm:grid-cols-2">{children}</div>
+  return <div className="kit-dodont mt-6 -mb-2 grid grid-cols-1 gap-x-4 sm:grid-cols-2">{children}</div>
 }
 
 function Example({
@@ -81,7 +96,7 @@ function Example({
   const t = strings[lang]
   const Icon = kind === "do" ? CircleCheckIcon : CircleXIcon
   return (
-    <figure className="kit-dodont-item flex min-w-0 flex-col" data-kind={kind}>
+    <figure className="kit-dodont-item row-span-3 mb-8 grid min-w-0 grid-rows-subgrid" data-kind={kind}>
       <div className="mb-2 flex items-center gap-1.5 text-sm font-medium">
         <Icon aria-hidden className={cn("size-4 shrink-0", kind === "do" ? "text-success" : "text-destructive")} />
         {kind === "do" ? t.patternDo : t.patternDont}
@@ -90,11 +105,13 @@ function Example({
         lang={htmlLang(lang)}
         // A picture, not a control: nothing in it takes the focus or a click.
         inert
-        className="bg-muted/40 flex flex-1 items-start justify-center sm:min-h-48 rounded-xl border p-4 sm:p-5"
+        className="bg-muted/40 flex min-w-0 items-start justify-center rounded-xl border p-4 sm:min-h-48 sm:p-5"
       >
         {art && hasArt(art) ? <ExampleArt name={art} /> : example ? <ExampleView name={example} /> : null}
       </div>
-      {children ? <figcaption className="kit-dodont-caption mt-2.5 text-sm text-pretty">{children}</figcaption> : null}
+      {/* Always rendered, so a pair with one caption keeps its three rows. Inline code keeps the
+          caption's line height: its own line box is shorter than the line's. */}
+      <figcaption className="kit-dodont-caption mt-2.5 text-sm/5 text-pretty [&_code]:leading-none">{children}</figcaption>
     </figure>
   )
 }

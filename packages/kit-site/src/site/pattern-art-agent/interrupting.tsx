@@ -7,52 +7,34 @@ import {
   Bubble,
   BubbleContent,
   Button,
-  ElapsedTime,
   Message,
   MessageContent,
   MessageFooter,
   Separator,
-  Status,
-  Tool,
   ToolAction,
-  ToolDescription,
-  ToolHeader,
-  ToolTitle,
   Trace,
 } from "@prismshadow/penguin-kit"
 
 import { e2eRun, tokenRefresh } from "../../blocks/demo-data"
 import { Line } from "../pattern-art"
 import { AgentSays, C, Composer, Pane, StateStage, UserSays, useT } from "./common"
+import { EditedRow, StatusRow, ToolRow } from "./rows"
 
 /* Interrupting: stop, steer, cancel one call, come back after a drop, retry. Each its own control,
    each saying what was kept. */
 
 /** demo-data's token-refresh run changes three files: refresh.ts, client.ts and refresh.test.ts. */
 const [refresh, client, refreshTest] = tokenRefresh.files
-const lines = (f: { added: number; removed: number }) => (f.removed ? `+${f.added} −${f.removed}` : `+${f.added}`)
 
-function Edited({ path = refresh.path, note = lines(refresh) }: { path?: string; note?: string }) {
-  const t = useT()
-  return (
-    <Tool state="output-available">
-      <ToolHeader>
-        <ToolTitle>
-          {t("Edited", "编辑了")} <C>{path}</C>
-        </ToolTitle>
-        <ToolDescription>{note}</ToolDescription>
-      </ToolHeader>
-    </Tool>
-  )
+function Edited({ file = refresh }: { file?: typeof refresh }) {
+  return <EditedRow file={file} />
 }
 
 function Stopped() {
   const t = useT()
   return (
     <div className="flex flex-col gap-2">
-      <Status status="stopped" className="text-sm break-keep">
-        {t("Stopped. The edit made so far is kept.", "已停止，已做的编辑保留。")}
-      </Status>
+      <StatusRow status="stopped">{t("Stopped. The edit made so far is kept.", "已停止，已做的编辑保留。")}</StatusRow>
       <div className="flex flex-wrap gap-2 pl-6">
         <Button size="sm" variant="outline" tabIndex={-1} className="rounded-full px-3">
           {t("Continue", "继续")}
@@ -68,29 +50,20 @@ function Stopped() {
 function StopScene() {
   const t = useT()
   return (
-    <div className="flex flex-col gap-3 text-sm">
+    <div className="flex w-full flex-col gap-3 text-sm">
       <AgentSays>
         <p>{t("I’ll move the refresh earlier, then update the client.", "我先把刷新提前，再改客户端。")}</p>
       </AgentSays>
       <Trace>
         <Edited />
+        <Stopped />
       </Trace>
-      <Stopped />
     </div>
   )
 }
 
 function Editing() {
-  const t = useT()
-  return (
-    <Tool state="input-available">
-      <ToolHeader>
-        <ToolTitle>
-          {t("Editing", "正在编辑")} <C>src/api/client.ts</C>
-        </ToolTitle>
-      </ToolHeader>
-    </Tool>
-  )
+  return <ToolRow state="input-available" verb={["Editing", "正在编辑"]} target={client.path} />
 }
 
 function Queued({ marked = true }: { marked?: boolean }) {
@@ -120,7 +93,7 @@ function Queued({ marked = true }: { marked?: boolean }) {
 
 function SteerScene({ marked = true }: { marked?: boolean }) {
   return (
-    <div className="flex flex-col gap-3 text-sm">
+    <div className="flex w-full flex-col gap-3 text-sm">
       <Trace>
         <Edited />
         <Editing />
@@ -133,28 +106,26 @@ function SteerScene({ marked = true }: { marked?: boolean }) {
 function SlowCall() {
   const t = useT()
   return (
-    <Tool state="input-available">
-      <ToolHeader>
-        <ToolTitle>
-          <span className="max-sm:sr-only">{t("Running", "正在运行")} </span>
-          <C>{e2eRun.command}</C>
-        </ToolTitle>
-        <ToolDescription>
-          <ElapsedTime offset={252_000} running={false} />
-        </ToolDescription>
+    <ToolRow
+      state="input-available"
+      verb={["Running", "正在运行"]}
+      verbOnPhone={false}
+      target={e2eRun.command}
+      ms={252_000}
+      action={
         <ToolAction>
           <Button size="xs" variant="outline" tabIndex={-1}>
             {t("Cancel", "取消")}
           </Button>
         </ToolAction>
-      </ToolHeader>
-    </Tool>
+      }
+    />
   )
 }
 
 function CancelScene() {
   return (
-    <div className="flex flex-col gap-3 text-sm">
+    <div className="flex w-full flex-col gap-3 text-sm">
       <Trace>
         <Edited />
         <SlowCall />
@@ -182,16 +153,15 @@ function ReconnectScene() {
           <Separator className="flex-1" />
         </div>
         <Trace>
-          <Edited path={client.path} note={lines(client)} />
-          <Edited path={refreshTest.path} note={lines(refreshTest)} />
-          <Tool state="output-available">
-            <ToolHeader>
-              <ToolTitle>
-                {t("Ran", "运行了")} <C>{tokenRefresh.testCommand}</C>
-              </ToolTitle>
-              <ToolDescription>{t(`${tokenRefresh.tests} passed`, `${tokenRefresh.tests} 个通过`)}</ToolDescription>
-            </ToolHeader>
-          </Tool>
+          <Edited file={client} />
+          <Edited file={refreshTest} />
+          <ToolRow
+            verb={["Ran", "运行了"]}
+            verbOnPhone={false}
+            target={tokenRefresh.testCommand}
+            note={t(`${tokenRefresh.tests} passed`, `${tokenRefresh.tests} 个通过`)}
+            ms={3200}
+          />
         </Trace>
       </div>
     </Pane>
@@ -201,10 +171,10 @@ function ReconnectScene() {
 function RetryScene() {
   const t = useT()
   return (
-    <div className="flex flex-col gap-3 text-sm">
+    <div className="flex w-full flex-col gap-3 text-sm">
       <Trace>
         <Edited />
-        <Edited path={client.path} note={lines(client)} />
+        <Edited file={client} />
       </Trace>
       <Alert variant="destructive">
         <OctagonXIcon />
@@ -226,14 +196,10 @@ function RetryScene() {
 function ContinuedScene() {
   const t = useT()
   return (
-    <div className="flex flex-col gap-3 text-sm">
+    <div className="flex w-full flex-col gap-3 text-sm">
       <Trace>
         <Edited />
-      </Trace>
-      <Status status="stopped" className="text-sm break-keep">
-        {t("Stopped. The edit made so far is kept.", "已停止，已做的编辑保留。")}
-      </Status>
-      <Trace>
+        <StatusRow status="stopped">{t("Stopped. The edit made so far is kept.", "已停止，已做的编辑保留。")}</StatusRow>
         <Editing />
       </Trace>
     </div>
@@ -245,13 +211,11 @@ function ContinuedScene() {
 function RedoneScene() {
   const t = useT()
   return (
-    <div className="flex flex-col gap-3 text-sm">
+    <div className="flex w-full flex-col gap-3 text-sm">
       <Trace>
         <Edited />
+        <StatusRow status="stopped">{t("Stopped", "已停止")}</StatusRow>
       </Trace>
-      <Status status="stopped" className="text-sm">
-        {t("Stopped", "已停止")}
-      </Status>
       <UserSays>{t("Move the refresh earlier again.", "再把刷新提前一次。")}</UserSays>
       <Trace>
         <Edited />
@@ -264,16 +228,10 @@ function RedoneScene() {
 function CancelledScene() {
   const t = useT()
   return (
-    <div className="flex flex-col gap-3 text-sm">
+    <div className="flex w-full flex-col gap-3 text-sm">
       <Trace>
         <Edited />
-        <Tool state="output-cancelled">
-          <ToolHeader>
-            <ToolTitle>
-              {t("Cancelled", "已取消")} <C>{e2eRun.command}</C>
-            </ToolTitle>
-          </ToolHeader>
-        </Tool>
+        <ToolRow state="output-cancelled" verb={["Cancelled", "已取消"]} target={e2eRun.command} ms={252_000} />
         <Editing />
       </Trace>
       <Composer status="streaming" />
@@ -285,20 +243,14 @@ function CancelledScene() {
 function StoppedAllScene() {
   const t = useT()
   return (
-    <div className="flex flex-col gap-3 text-sm">
+    <div className="flex w-full flex-col gap-3 text-sm">
       <Trace>
         <Edited />
-        <Tool state="output-cancelled">
-          <ToolHeader>
-            <ToolTitle>
-              {t("Stopped", "已停止")} <C>{e2eRun.command}</C>
-            </ToolTitle>
-          </ToolHeader>
-        </Tool>
+        <ToolRow state="output-cancelled" verb={["Stopped", "已停止"]} target={e2eRun.command} ms={252_000} />
+        <StatusRow status="stopped">
+          {t("Stopped. Updating the client never started.", "已停止，更新客户端这一步没有开始。")}
+        </StatusRow>
       </Trace>
-      <Status status="stopped" className="text-sm">
-        {t("Stopped. Updating the client never started.", "已停止，更新客户端这一步没有开始。")}
-      </Status>
       <Composer />
     </div>
   )

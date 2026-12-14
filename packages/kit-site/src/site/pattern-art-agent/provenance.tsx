@@ -1,8 +1,8 @@
-import { BotIcon, FileDiffIcon, FilePenIcon, FileXIcon, GitCommitHorizontalIcon, Undo2Icon } from "lucide-react"
+import { FileDiffIcon, FilePenIcon, FileXIcon, GitCommitHorizontalIcon, Undo2Icon } from "lucide-react"
 import {
+  AgentAvatar,
   Avatar,
   AvatarFallback,
-  AvatarGroup,
   CodeBlock,
   CodeBlockContent,
   CodeBlockHeader,
@@ -120,23 +120,19 @@ function CommitInHistory({ trailer = true }: { trailer?: boolean }) {
     <div className="flex w-full flex-col gap-3 text-sm">
       <Pane className="flex flex-col gap-1.5 px-3 py-2.5 text-sm">
         <span className="font-medium">Fix token refresh before expiry</span>
-        <span className="text-muted-foreground flex flex-wrap items-center gap-x-2 gap-y-1 text-xs">
-          <AvatarGroup>
+        {/* One line in both frames: who, then the hash. The person is the kit's default person
+            avatar and the agent its own generated one, side by side, never a letter. */}
+        <span className="text-muted-foreground flex min-w-0 items-center gap-2 text-xs">
+          <span className="flex shrink-0 items-center gap-1">
             <Avatar size="sm">
-              <AvatarFallback>M</AvatarFallback>
+              <AvatarFallback />
             </Avatar>
-            {trailer ? (
-              <Avatar size="sm">
-                <AvatarFallback>
-                  <BotIcon aria-hidden="true" className="size-3" />
-                </AvatarFallback>
-              </Avatar>
-            ) : null}
-          </AvatarGroup>
-          <span className="break-keep">
-            {trailer ? t("Mia and Fixer (Claude Opus 5.5) committed", "Mia 与 Fixer（Claude Opus 5.5）提交") : t("Mia committed", "Mia 提交")}
+            {trailer ? <AgentAvatar id="fixer" size="sm" /> : null}
           </span>
-          <code className="font-mono" lang="en">
+          <span className="min-w-0 truncate">
+            {trailer ? t("Mia and Fixer committed", "Mia 与 Fixer 提交") : t("Mia committed", "Mia 提交")}
+          </span>
+          <code className="shrink-0 font-mono text-xs" lang="en">
             a3f9c21
           </code>
         </span>
@@ -221,9 +217,7 @@ export function ProvenanceThumb() {
   return (
     <div className="bg-card ring-foreground/10 flex w-44 flex-col gap-2 rounded-lg p-2.5 ring-1">
       <span className="flex items-center gap-1.5">
-        <span className="bg-muted flex size-3.5 items-center justify-center rounded-full">
-          <BotIcon aria-hidden="true" className="size-2" />
-        </span>
+        <AgentAvatar id="fixer" size={14} />
         <Line className="w-1/3" />
       </span>
       <Line className="w-4/5" />

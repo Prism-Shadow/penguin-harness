@@ -5,10 +5,6 @@ import {
   AlertTitle,
   Button,
   cn,
-  Tool,
-  ToolDescription,
-  ToolHeader,
-  ToolTitle,
   Trace,
   UsageBar,
   UsageBarLegend,
@@ -17,6 +13,7 @@ import {
 
 import { dialogSurface, Line, scrim } from "../pattern-art"
 import { AgentSays, C, Composer, Pane, StateStage, UserSays, useT } from "./common"
+import { ToolRow } from "./rows"
 
 /* Cost and usage: the running cost beside the composer, a warning on the cost itself, a pause at
    the limit, and the cost by tool. */
@@ -65,14 +62,7 @@ function Edits() {
         ["src/api/client.ts", "+9 −2"],
         ["src/auth/refresh.test.ts", "+42"],
       ].map(([p, n]) => (
-        <Tool key={p} state="output-available">
-          <ToolHeader>
-            <ToolTitle>
-              {t("Edited", "编辑了")} <C>{p}</C>
-            </ToolTitle>
-            <ToolDescription>{n}</ToolDescription>
-          </ToolHeader>
-        </Tool>
+        <ToolRow key={p} state="output-available" verb={["Edited", "编辑了"]} target={p} note={n} />
       ))}
     </Trace>
   )
@@ -111,13 +101,7 @@ function KilledMidEdit() {
     <div className="flex w-full flex-col gap-3 text-sm">
       <Edits />
       <Trace>
-        <Tool state="output-error">
-          <ToolHeader>
-            <ToolTitle>
-              {t("Editing", "正在编辑")} <C>src/api/client.ts</C>
-            </ToolTitle>
-          </ToolHeader>
-        </Tool>
+        <ToolRow state="output-error" verb={["Editing", "正在编辑"]} target="src/api/client.ts" />
       </Trace>
       <Alert variant="destructive">
         <OctagonXIcon />
