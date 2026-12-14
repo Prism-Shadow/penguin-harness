@@ -429,7 +429,7 @@ export function ChannelView() {
     const { ticket, session, replyTo } = m.refs ?? {};
     if (ticket === undefined && session === undefined && replyTo === undefined) return null;
     return (
-      <span className="mt-1 flex flex-wrap items-center gap-1.5">
+      <span className="mt-1 flex max-w-full min-w-0 flex-wrap items-center gap-1.5 group-data-[slot=bubble-footer]/footer:contents">
         {ticket !== undefined && (
           <RefChip
             onClick={() => openTicket(ticket)}
@@ -746,8 +746,8 @@ export function ChannelView() {
  * them, and the inline-code chip one step deeper than the bubble's own fill (the Markdown prints
  * it in the same muted tint the bubble is drawn in).
  */
-const BUBBLE_BODY =
-  "[&_[data-slot=markdown]>:last-child]:after:inline-block [&_[data-slot=markdown]>:last-child]:after:w-12 [&_[data-slot=markdown]>:last-child]:after:content-[''] [&_:not(pre)>code]:bg-foreground/10";
+const BUBBLE_CODE = "[&_:not(pre)>code]:bg-foreground/10";
+const BUBBLE_BODY = `[&_[data-slot=markdown]>:last-child]:after:inline-block [&_[data-slot=markdown]>:last-child]:after:w-12 [&_[data-slot=markdown]>:last-child]:after:content-[''] ${BUBBLE_CODE}`;
 
 /**
  * One message of a run: the kit's Bubble — the muted fill for somebody else's, the accent's tint
@@ -793,36 +793,46 @@ function ChannelBubble({
 }) {
   const at = formatDateTime(time);
   const tail = last ? (own ? "rounded-br-sm" : "rounded-bl-sm") : "";
+  const hasFooter = footer != null && footer !== false;
+  const timestamp = (
+    <Tooltip>
+      <TooltipTrigger
+        render={
+          // On the reader's own, tinted bubble the muted ink falls under 4.5:1: the time
+          // takes the bubble's ink there, small enough to stay quiet.
+          <span
+            className={`whitespace-nowrap text-xs tabular-nums ${hasFooter ? "ms-auto shrink-0 self-end" : "absolute end-3 bottom-1.5"} ${own ? "" : "text-muted-foreground"}`}
+          >
+            <span className="sr-only">{S.company.channels.sentAt(at)}</span>
+            <span aria-hidden>{clockTime(time)}</span>
+          </span>
+        }
+      />
+      <TooltipContent>{at}</TooltipContent>
+    </Tooltip>
+  );
   return (
     <Bubble
       id={id}
       variant={own ? "tinted" : "muted"}
       align={own ? "end" : "start"}
-      className="max-w-[88%] sm:max-w-[75%]"
+      className="max-w-[88%] min-w-0 sm:max-w-[75%]"
     >
-      <BubbleContent className={`relative rounded-2xl px-3 py-1.5 ${tail} ${BUBBLE_BODY}`}>
+      <BubbleContent
+        className={`relative max-w-full min-w-0 rounded-2xl px-3 py-1.5 ${tail} ${hasFooter ? BUBBLE_CODE : BUBBLE_BODY}`}
+      >
         <div className="min-w-0">{children}</div>
-        {footer !== null && (
-          <div className="flex flex-wrap items-center gap-x-1.5">
+        {hasFooter ? (
+          <div
+            data-slot="bubble-footer"
+            className="group/footer mt-1 flex max-w-full min-w-0 flex-wrap items-center gap-1.5"
+          >
             {footer}
-            <span aria-hidden className="inline-block w-12" />
+            {timestamp}
           </div>
+        ) : (
+          timestamp
         )}
-        <Tooltip>
-          <TooltipTrigger
-            render={
-              // On the reader's own, tinted bubble the muted ink falls under 4.5:1: the time
-              // takes the bubble's ink there, small enough to stay quiet.
-              <span
-                className={`absolute end-3 bottom-1.5 text-xs tabular-nums ${own ? "" : "text-muted-foreground"}`}
-              >
-                <span className="sr-only">{S.company.channels.sentAt(at)}</span>
-                <span aria-hidden>{clockTime(time)}</span>
-              </span>
-            }
-          />
-          <TooltipContent>{at}</TooltipContent>
-        </Tooltip>
       </BubbleContent>
     </Bubble>
   );
@@ -853,10 +863,10 @@ function RefChip({
             variant="outline"
             size="xs"
             onClick={onClick}
-            className="h-6 rounded-full bg-background/60 px-2 font-normal"
+            className="h-auto min-h-6 max-w-full min-w-0 rounded-full bg-background/60 px-2 font-normal"
           >
-            {Icon !== undefined && <Icon />}
-            {children}
+            {Icon !== undefined && <Icon className="shrink-0" />}
+            <span className="min-w-0 wrap-anywhere whitespace-normal">{children}</span>
           </Button>
         }
       />

@@ -229,6 +229,17 @@ const card = (row: PluginRow, isAdmin: boolean, overrides: Partial<PluginCardPro
     ...overrides,
   });
 
+it("keeps a plugin's own mark in the kit status on both card layouts", () => {
+  for (const wordless of [true, false]) {
+    const html = inLocale(PluginStatusMark, { status: "awaiting", hint: "Waiting", wordless });
+    expect(html).toContain('data-slot="status-icon"');
+    expect(html).toContain("lucide-hand");
+    expect(html).toContain("pk-status-tone-warning");
+    expect(html.includes("sr-only")).toBe(wordless);
+    expect(text(html)).toContain(en.plugins.status.awaiting);
+  }
+});
+
 describe("a removable workbench plugin", () => {
   it("does not identify bundled or manually installed workbenches as built in", () => {
     for (const source of ["builtin", "installed"] as const) {

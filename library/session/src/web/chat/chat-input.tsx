@@ -119,6 +119,7 @@ import {
   XIcon,
 } from "lucide-react";
 import {
+  AgentAvatar,
   Alert,
   AlertAction,
   AlertDescription,
@@ -186,15 +187,8 @@ import {
   Truncate,
   cn,
 } from "@prismshadow/penguin-kit";
-// Kit gaps (an Agent's avatar, a provider's mark) and non-visual helpers (the app's toasts, the
-// shared Escape stack, focus across the machine cover).
-import {
-  AgentAvatar,
-  ProviderLogo,
-  toastError,
-  toastInfo,
-  useCoverFocus,
-} from "@prismshadow/penguin-ui";
+// Non-visual helpers (the app's toasts, focus across the machine cover).
+import { toastError, toastInfo, useCoverFocus } from "@prismshadow/penguin-ui";
 
 import {
   S,
@@ -216,6 +210,7 @@ import {
 import {
   ModelCatalogSelect,
   ModelPickerModal,
+  ProviderMark,
   SELECTABLE_THINKING_LEVELS,
   SkillIcon,
   SkillPickList,
@@ -2531,7 +2526,13 @@ export function ChatInput({
           {
             key: "model",
             label: modelLabel(pendingModel),
-            icon: <ProviderLogo provider={pendingModel.provider} className="size-3.5 shrink-0" />,
+            icon: (
+              <ProviderMark
+                id={pendingModel.provider}
+                label={pendingModel.provider}
+                className="size-3.5 shrink-0"
+              />
+            ),
             tooltip: S.chat.modelSwitchTargetTitle(modelLabel(pendingModel)),
             removeLabel: S.chat.modelSwitchRemove,
             onRemove: () => {
@@ -3237,8 +3238,9 @@ export function ChatInput({
                         <span className="flex h-8 max-w-44 min-w-0 shrink items-center gap-1.5 px-1 text-sm text-muted-foreground" />
                       }
                     >
-                      <ProviderLogo
-                        provider={modelRef?.provider ?? "custom"}
+                      <ProviderMark
+                        id={modelRef?.provider ?? "custom"}
+                        label={modelRef?.provider ?? "custom"}
                         className="size-4 shrink-0"
                       />
                       <span className="hidden min-w-0 truncate @md:block">{lockedModelLabel}</span>

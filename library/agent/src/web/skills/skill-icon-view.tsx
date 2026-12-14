@@ -16,21 +16,15 @@
  */
 import { useState, type CSSProperties, type ReactNode } from "react";
 import { cn } from "@prismshadow/penguin-kit";
-import { BookOpenIcon, PuzzleIcon, type LucideIcon } from "lucide-react";
+import { BookOpenIcon, type LucideIcon } from "lucide-react";
 import type { IconRef } from "@prismshadow/penguin-library-plugin/types";
 
 /** A generated cover's hue (the plugin cover's palette), named as the cover names it. */
 export type { CoverHue } from "./skill-tile-colors";
 export { skillTileColor, skillTileHue } from "./skill-tile-colors";
 
-/**
- * The kind's mark without an icon: a Lucide icon. A string is the UI package's path data a caller
- * not yet on the kit still passes (only ever the puzzle piece), drawn as the puzzle piece.
- */
-export type SkillFallback = LucideIcon | string;
-
-const fallbackIcon = (fallback: SkillFallback | undefined): LucideIcon =>
-  fallback === undefined ? BookOpenIcon : typeof fallback === "string" ? PuzzleIcon : fallback;
+/** The mark drawn when an image is unavailable. */
+export type SkillFallback = LucideIcon;
 
 /** A URL as a CSS `url()`: a quote, a backslash or a line break in it is escaped. */
 function cssUrl(url: string): string {
@@ -111,7 +105,7 @@ export function SkillIcon({
   size?: number;
   className?: string;
 }) {
-  const Fallback = fallbackIcon(fallback);
+  const Fallback = fallback ?? BookOpenIcon;
   return (
     <IconImage
       icon={icon}

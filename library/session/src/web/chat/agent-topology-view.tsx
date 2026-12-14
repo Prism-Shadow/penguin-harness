@@ -26,6 +26,7 @@ import {
 } from "react";
 import { MinusIcon, PlusIcon } from "lucide-react";
 import {
+  AgentAvatar,
   Button,
   ElapsedTime,
   Item,
@@ -35,8 +36,6 @@ import {
   TooltipTrigger,
   cn,
 } from "@prismshadow/penguin-kit";
-// The Agent's identity drawing (its default avatar) is not in the kit yet.
-import { AgentAvatar } from "@prismshadow/penguin-ui";
 import {
   S,
   ZOOM_MAX,

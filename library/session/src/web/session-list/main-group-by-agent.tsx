@@ -1,6 +1,5 @@
 import { PlusIcon, SettingsIcon } from "kubai-icons-react/line";
-import { Avatar, AvatarFallback, AvatarImage } from "@prismshadow/penguin-kit";
-import { avatarInitial } from "@prismshadow/penguin-ui";
+import { AgentAvatar } from "@prismshadow/penguin-kit";
 import { LineIcon, ListIconButton, S, agentDisplayName } from "@prismshadow/penguin-web/internal";
 import { employmentsOf } from "@prismshadow/penguin-web/internal-hub";
 
@@ -54,10 +53,7 @@ export function renderMainGroupByAgent(scope: MainSidebarState) {
             open={!collapsed}
             onToggle={() => toggleGroup(agent.agentId)}
             icon={
-              <Avatar className="size-4 rounded-sm">
-                <AvatarImage src={avatarSrc(agent.agentId)} alt="" />
-                <AvatarFallback className="rounded-sm text-xs">{avatarInitial(name)}</AvatarFallback>
-              </Avatar>
+              <AgentAvatar id={agent.agentId} src={avatarSrc(agent.agentId)} size={16} />
             }
             label={name}
             pinned={pinned}

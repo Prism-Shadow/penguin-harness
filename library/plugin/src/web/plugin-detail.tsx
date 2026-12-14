@@ -114,6 +114,7 @@ import {
   GitBranchIcon,
   GlobeIcon,
   PlugIcon,
+  PuzzleIcon,
   SearchIcon,
   SendIcon,
   TableOfContentsIcon,
@@ -127,7 +128,6 @@ import type {
   QuickStartItem,
 } from "@prismshadow/penguin-library-plugin/types";
 import {
-  NAV_ICONS,
   S,
   useReaderFind,
   localizedText,
@@ -453,7 +453,7 @@ export function PluginDetailSections({
           <SkillTile
             icon={marketIcon(row, art ?? null)}
             name={row.name}
-            fallback={NAV_ICONS.plugins}
+            fallback={PuzzleIcon}
             size={40}
             glyph={22}
           />

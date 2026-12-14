@@ -7,7 +7,7 @@
  * The sidebar's icons are Kubai line (`LineIcon`), as the kit site's session-list block draws
  * them. A contribution names its icon by the app's registry name (`RegistryIcon` maps the names
  * the list's contributions use) or hands over a registry drawing's path data (`GlyphPath`, for
- * surfaces outside the sidebar such as the dock), which keeps the registry's 24-unit grid.
+ * surfaces outside the sidebar), which keeps the registry's 24-unit grid.
  */
 import type { ComponentProps, ComponentType, ReactNode, SVGProps } from "react";
 import type { KubaiIconComponent, KubaiIconProps } from "kubai-icons-react";
@@ -60,7 +60,7 @@ export type IconComponent = ComponentType<SVGProps<SVGSVGElement>>;
 /**
  * A registry drawing by its path data, at the size the kit gives an icon in its slot (or
  * `size`): 24-unit grid, stroked in the current ink, like Lucide. For a glyph a contribution
- * hands over as path data (a dock panel's mark, a Session tool's).
+ * hands over as path data, such as a Session tool's mark.
  */
 export function GlyphPath({ d, size, className }: { d: string; size?: number; className?: string }) {
   return (

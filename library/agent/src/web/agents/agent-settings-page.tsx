@@ -42,6 +42,7 @@ import type {
 import type { AgentAuthor } from "@prismshadow/penguin-library-plugin/types";
 import type { ToolPermission } from "@prismshadow/penguin-core/interfaces";
 import {
+  AgentAvatar,
   Badge,
   Button,
   Field,
@@ -126,7 +127,7 @@ import {
   effectiveThinkingLevel,
 } from "@prismshadow/penguin-web/internal";
 import { AGENT_AVATAR_PREVIEW_SIZE, AgentAvatarField } from "./agent-avatar-field";
-import { AgentMark, ConfirmDialog, IconAction, Loading, PageColumn, Tip } from "./kit-parts";
+import { ConfirmDialog, IconAction, Loading, PageColumn, Tip } from "./kit-parts";
 import { normalizeRuntime, runtimeDraftOf, runtimeErrors, runtimeUpdateOf } from "./runtime-form";
 import type { RuntimeDraft, RuntimeNumberField } from "./runtime-form";
 import {
@@ -460,9 +461,8 @@ export function AgentSettingsPage() {
         {back}
         <PageHeader>
           <PageHeaderMedia>
-            <AgentMark
+            <AgentAvatar
               id={agentId}
-              name={system ? S.agent.systemName : (data.config.name ?? agentId)}
               size={AGENT_AVATAR_PREVIEW_SIZE}
               src={picture}
             />
@@ -826,7 +826,6 @@ function OverviewTab({
           <AgentAvatarField
             projectId={projectId}
             agentId={agentId}
-            name={data.config.name || agentId}
             machineId={machineId}
             picture={picture}
             onChanged={onAvatarChanged}

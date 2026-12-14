@@ -37,6 +37,7 @@ import { Link, useLocation, useNavigate } from "react-router";
 import type { AgentSummary } from "@prismshadow/penguin-server/api";
 import type { AgentAuthor } from "@prismshadow/penguin-library-plugin/types";
 import {
+  AgentAvatar,
   Alert,
   AlertAction,
   AlertTitle,
@@ -162,7 +163,7 @@ import { CreateAgentDialog, pluginPickItems } from "./create-agent-dialog";
 import { AgentExportDialog } from "./agent-export-dialog";
 import { AgentImportDialog } from "./agent-import-dialog";
 import type { PluginPickItem } from "./create-agent-dialog";
-import { AgentMark, ConfirmDialog, IconAction, Loading, PageColumn, Tip } from "./kit-parts";
+import { ConfirmDialog, IconAction, Loading, PageColumn, Tip } from "./kit-parts";
 import { FoldSection } from "./part-row";
 /**
  * The mark an Agent whose public API is on carries after its name: the plug the API wears
@@ -207,7 +208,7 @@ export function AgentCard({
       data-agent-card=""
       data-dimmed={dimmed || undefined}
       className={cn(
-        "flex-wrap rounded-none border-0 sm:flex-nowrap",
+        "flex-wrap rounded-none border-0",
         onOpen !== null && "cursor-pointer hover:bg-muted/50",
         dimmed && "opacity-60",
       )}
@@ -643,7 +644,7 @@ export function AgentsPage() {
     const updated = `${S.agent.updatedAt} ${a.updatedAt ? formatRelativeDays(a.updatedAt, locale) : "—"}`;
 
     const actions = (compact: boolean) => (
-      <ItemActions>
+      <ItemActions className="ms-auto">
         {!system && (
           <Tip
             label={offReason ?? (compact ? S.chat.newSessionMenu : null)}
@@ -774,7 +775,7 @@ export function AgentsPage() {
           size="xs"
         >
           <ItemContent className="min-w-0 flex-row flex-wrap items-center gap-x-3 gap-y-1 ps-12">
-            <ItemTitle className="gap-2 font-normal">
+            <ItemTitle className="max-w-full min-w-0 gap-2 font-normal">
               <AgentNameLink
                 agentId={a.agentId}
                 name={agentDisplayName(a)}
@@ -800,9 +801,9 @@ export function AgentsPage() {
         dimmed={!reachable}
       >
         <ItemMedia>
-          <AgentMark
+          <AgentAvatar
             id={a.agentId}
-            name={agentDisplayName(a)}
+            size="sm"
             src={avatarSrc(a.agentId, machineId)}
           />
         </ItemMedia>

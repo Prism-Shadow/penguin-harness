@@ -8,12 +8,9 @@
  * it takes, which rows it shows, where a keyboard-opened menu hangs, what an excerpt becomes)
  * are pure and live in lib/selection-menu.ts; this half reads the DOM and runs the rows.
  *
- * It is the Files panel preview's selection menu applied to the conversation, and it borrows
- * that menu's parts instead of copying them: `useRowContextMenu` for the anchored open state
- * and its dismissal, the `Dropdown` in `anchorRect` mode for the panel, the small Menu rows,
- * and `restoreSelection` for the highlight. It is also what gives the desktop app a
- * copy menu for conversation text, and a menu for its links, since Electron raises no context
- * menu of its own.
+ * The menu uses the clicked point or the selected text as a virtual anchor. The stream restores
+ * the selection when the menu takes focus. This gives the desktop app a copy menu for text and
+ * a menu for links, since Electron raises no context menu of its own.
  *
  * Whatever the rules decline is left to the browser untouched: `preventDefault` runs only once
  * the rules have taken the gesture, inside the stream's own handler, so a right-click with no
@@ -28,6 +25,7 @@
 import {
   useCallback,
   useEffect,
+  useMemo,
   useRef,
   useState,
   type KeyboardEvent as ReactKeyboardEvent,
@@ -41,7 +39,6 @@ import {
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuSeparator,
-  DropdownMenuTrigger,
   toast,
 } from "@prismshadow/penguin-kit";
 import { CopyIcon, ExternalLinkIcon, LinkIcon, MessageSquarePlusIcon } from "lucide-react";
@@ -413,9 +410,15 @@ export function useStreamSelectionMenu(
     if (selection !== null) restoreSelection(selection.range);
   };
 
-  // p4: KG-1 — the kit's DropdownMenuContent takes no virtual anchor, so the menu hangs from
-  // an empty trigger laid at the anchor's box. Escape hands focus back to what held it in the
-  // stream when the menu opened.
+  const virtualAnchor = useMemo(() => {
+    if (anchor === null) return null;
+    const width = Math.max(0, anchor.right - anchor.left);
+    const height = Math.max(0, anchor.bottom - anchor.top);
+    const rect = new DOMRect(anchor.left, anchor.top, width, height);
+    return { getBoundingClientRect: () => rect };
+  }, [anchor]);
+
+  // Escape hands focus back to what held it in the stream when the menu opened.
   const panel = (
     <DropdownMenu
       open={menu.open && captured !== null}
@@ -423,27 +426,8 @@ export function useStreamSelectionMenu(
         if (!open) menu.close();
       }}
     >
-      <DropdownMenuTrigger
-        nativeButton={false}
-        tabIndex={-1}
-        aria-hidden
-        render={
-          <span
-            className="pointer-events-none fixed"
-            style={
-              anchor === null
-                ? { display: "none" }
-                : {
-                    top: anchor.top,
-                    left: anchor.left,
-                    width: Math.max(0, anchor.right - anchor.left),
-                    height: Math.max(0, anchor.bottom - anchor.top),
-                  }
-            }
-          />
-        }
-      />
       <DropdownMenuContent
+        anchor={virtualAnchor}
         className="min-w-36 max-w-[calc(100vw-2rem)]"
         finalFocus={() => focusBefore.current ?? true}
       >

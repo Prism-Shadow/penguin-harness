@@ -18,8 +18,6 @@ import {
   AlertDialogHeader,
   AlertDialogMedia,
   AlertDialogTitle,
-  Avatar,
-  AvatarFallback,
   Button,
   Field,
   FieldContent,
@@ -37,7 +35,7 @@ import {
   cn,
 } from "@prismshadow/penguin-kit";
 import { ChevronDownIcon } from "lucide-react";
-import { avatarInitial, useUiStrings } from "@prismshadow/penguin-ui";
+import { useUiStrings } from "@prismshadow/penguin-ui";
 import { S } from "@prismshadow/penguin-web/internal";
 
 /** A Lucide icon (or any SVG component the kit sizes). */
@@ -394,47 +392,5 @@ export function SwitchRow({
       </FieldContent>
       <Switch id={id} checked={checked} disabled={disabled} onCheckedChange={onCheckedChange} />
     </Field>
-  );
-}
-
-/**
- * An Agent's picture on the kit's Avatar: its own picture, else (and once it fails to load) its
- * initial on the fallback disc. Decorative: the name beside it names the Agent. `size` is the
- * kit's rung (24, 32, 40px); a `className` with a `size-*` sets another edge. The picture is a
- * plain image rather than the Avatar's own, which shows only after it has loaded: the address is
- * on the page from the first paint.
- */
-export function AgentMark({
-  id,
-  name,
-  src,
-  size = "sm",
-  className,
-}: {
-  id: string;
-  /** The Agent's display name, for its initial; the id stands in without one. */
-  name?: string | undefined;
-  /** The Agent's own picture as a URL; undefined draws the initial. */
-  src?: string | undefined;
-  size?: "sm" | "default" | "lg";
-  className?: string;
-}) {
-  /** The picture that failed to load: a new `src` is tried afresh. */
-  const [failed, setFailed] = useState<string | null>(null);
-  const shown = src !== undefined && src !== failed;
-  return (
-    <Avatar size={size} aria-hidden data-agent-avatar="" className={cn("shrink-0", className)}>
-      {shown ? (
-        <img
-          src={src}
-          alt=""
-          draggable={false}
-          onError={() => setFailed(src)}
-          className="aspect-square size-full rounded-full object-cover"
-        />
-      ) : (
-        <AvatarFallback className="font-medium">{avatarInitial(name ?? id, id)}</AvatarFallback>
-      )}
-    </Avatar>
   );
 }

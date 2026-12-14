@@ -23,9 +23,7 @@ import {
   SendIcon,
 } from "kubai-icons-react/line";
 import {
-  Avatar,
-  AvatarFallback,
-  AvatarImage,
+  AgentAvatar,
   ContextMenu,
   ContextMenuContent,
   ContextMenuTrigger,
@@ -38,7 +36,6 @@ import {
   cn,
   toast,
 } from "@prismshadow/penguin-kit";
-import { avatarInitial } from "@prismshadow/penguin-ui";
 import { withEntries, MainRowExtensions } from "./index";
 import {
   CONTEXT_MENU_ACTIONS,
@@ -256,12 +253,11 @@ export function SidebarSessionRow({
           >
             {/* Workspace mode: the Agent's avatar leads, since the group no longer names it. */}
             {agentHint !== undefined ? (
-              <Avatar className="size-4 rounded-sm">
-                <AvatarImage src={avatarSrc(s.agentId, machineForSession(s.sessionId))} alt="" />
-                <AvatarFallback className="rounded-sm text-xs">
-                  {avatarInitial(agentHint)}
-                </AvatarFallback>
-              </Avatar>
+              <AgentAvatar
+                id={s.agentId}
+                src={avatarSrc(s.agentId, machineForSession(s.sessionId))}
+                size={16}
+              />
             ) : (
               live
             )}

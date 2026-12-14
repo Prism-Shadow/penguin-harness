@@ -41,14 +41,6 @@ import {
   DropdownMenuTrigger,
   SidebarMenuAction,
 } from "@prismshadow/penguin-kit";
-// p4: KG-7 — the two exports at the end of this file keep the company desk rows
-// (library/organization, slice 4) on the UI package until they move to the kit parts above them.
-import {
-  ICONS,
-  MenuItem,
-  RowHoverActions as UiRowHoverActions,
-  type AnchorRect,
-} from "@prismshadow/penguin-ui";
 
 import { S } from "../../lib/strings";
 import { LineIcon } from "./group-list";
@@ -218,83 +210,5 @@ export function RowActionsMenu({
         <RowMenuItems items={items} kind="dropdown" />
       </DropdownMenuContent>
     </DropdownMenu>
-  );
-}
-
-// ------------------------------------------------------------------------------------ legacy
-
-/** The UI package's glyph per action, for the legacy surfaces below. */
-const LEGACY_GLYPH: Record<SessionRowAction, string> = {
-  pin: ICONS.pin,
-  rename: ICONS.pencil,
-  copy: ICONS.copy,
-  messaging: ICONS.paperPlane,
-  archive: ICONS.archive,
-  delete: ICONS.trash,
-};
-
-/**
- * The context menu's body on the UI package's menu: one labelled row per action, in the given
- * order. Legacy: the company desk rows' menu until it moves to `RowMenuItems`.
- */
-export function SessionRowMenuRows({
-  actions,
-  state,
-  onRun,
-}: {
-  actions: readonly SessionRowAction[];
-  state: SessionRowState;
-  onRun: (action: SessionRowAction) => void;
-}) {
-  return (
-    <>
-      {actions.map((action) => {
-        const item = sessionRowMenuItem(action, state);
-        return (
-          <MenuItem
-            key={action}
-            density="sm"
-            glyph={LEGACY_GLYPH[action]}
-            label={item.label}
-            danger={item.danger}
-            onSelect={() => onRun(action)}
-          />
-        );
-      })}
-    </>
-  );
-}
-
-/**
- * The hover affordance on the UI package, for a company desk row. Legacy: until those rows move
- * to `RowHoverActions` above.
- */
-export function SessionRowHoverActions({
-  actions,
-  state,
-  onRun,
-  onMore,
-}: {
-  actions: readonly SessionRowAction[];
-  state: SessionRowState;
-  onRun: (action: SessionRowAction) => void;
-  /** Opens the row's context menu anchored at the ellipsis button's own box. */
-  onMore: (anchor: AnchorRect) => void;
-}) {
-  return (
-    <UiRowHoverActions
-      actions={actions.map((action) => {
-        const item = sessionRowMenuItem(action, state);
-        return {
-          id: action,
-          label: item.label,
-          glyph: LEGACY_GLYPH[action],
-          danger: item.danger,
-          onSelect: () => onRun(action),
-        };
-      })}
-      moreLabel={S.chat.moreActions}
-      onMore={onMore}
-    />
   );
 }

@@ -17,11 +17,10 @@
  */
 import { useState } from "react";
 
-import { FieldLegend, FieldSet } from "@prismshadow/penguin-kit";
+import { AgentAvatar, FieldLegend, FieldSet } from "@prismshadow/penguin-kit";
 import { toastError, toastSuccess } from "@prismshadow/penguin-ui";
 import * as api from "@prismshadow/penguin-web/internal";
 import { AvatarPicker, S, toastApiError } from "@prismshadow/penguin-web/internal";
-import { AgentMark } from "./kit-parts";
 /**
  * The avatar's rung, in the field and in the page's header: the kit's large avatar (40px), the
  * profile row's preview — the subject of what stands beside it, one step above it, not a hero.
@@ -31,15 +30,12 @@ export const AGENT_AVATAR_PREVIEW_SIZE = "lg" as const;
 export function AgentAvatarField({
   projectId,
   agentId,
-  name,
   machineId,
   picture,
   onChanged,
 }: {
   projectId: string;
   agentId: string;
-  /** The Agent's display name, for the initial its default avatar shows. */
-  name?: string;
   /** The machine the Agent lives on; null for this server. */
   machineId: string | null;
   /** The Agent's own picture as a URL; undefined draws the default, and holds Restore default. */
@@ -76,7 +72,7 @@ export function AgentAvatarField({
     <FieldSet className="min-w-0 gap-2">
       <FieldLegend variant="label">{S.profile.avatar}</FieldLegend>
       <div className="flex flex-wrap items-center gap-3">
-        <AgentMark id={agentId} name={name} size={AGENT_AVATAR_PREVIEW_SIZE} src={picture} />
+        <AgentAvatar id={agentId} size={AGENT_AVATAR_PREVIEW_SIZE} src={picture} />
         <div className="flex flex-wrap items-center gap-2">
           <AvatarPicker
             hasPicture={picture !== undefined}

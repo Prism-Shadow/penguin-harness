@@ -52,7 +52,7 @@ export function brandColor(icon: SimpleIcon): string | null {
 
 /** The Simple Icons mark of a group as an svg, or null when Simple Icons has none. */
 export function brandMark(providerId: string): React.ReactElement | null {
-  const icon = MARKS[providerId];
+  const icon = Object.hasOwn(MARKS, providerId) ? MARKS[providerId] : undefined;
   if (icon === undefined) return null;
   return (
     <svg viewBox="0 0 24 24" fill={brandColor(icon) ?? "currentColor"} aria-hidden>

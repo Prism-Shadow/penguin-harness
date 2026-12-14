@@ -8,6 +8,7 @@
 import { useState, type ReactNode } from "react";
 import type { AgentSummary } from "@prismshadow/penguin-server/api";
 import {
+  AgentAvatar,
   Button,
   Command,
   CommandDialog,
@@ -25,7 +26,7 @@ import {
   employeesLast,
   isEmployee,
 } from "@prismshadow/penguin-web/internal";
-import { AgentMark, Tip } from "./kit-parts";
+import { Tip } from "./kit-parts";
 
 /** One count on a row: its icon and number, named in full for screen readers and the hint. */
 function RowCount({
@@ -105,9 +106,8 @@ export function AgentSelect({
       data-checked={agent.agentId === selected?.agentId || undefined}
       onSelect={() => pick(agent)}
     >
-      <AgentMark
+      <AgentAvatar
         id={agent.agentId}
-        name={agentDisplayName(agent)}
         src={avatarSrc(agent.agentId, machineId)}
         size="sm"
       />
@@ -157,11 +157,10 @@ export function AgentSelect({
           }}
         >
           {selected && (
-            <AgentMark
+            <AgentAvatar
               id={selected.agentId}
-              name={agentDisplayName(selected)}
               src={avatarSrc(selected.agentId, machineId)}
-              className="size-4"
+              size={16}
             />
           )}
           <span className="min-w-0 truncate">

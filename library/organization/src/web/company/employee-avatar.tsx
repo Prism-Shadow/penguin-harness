@@ -8,10 +8,8 @@
  * message, a desk row and a ticket all name an employee by id only — and the Agent's own in the
  * Agent list, through the one lookup every surface uses (lib/agent-avatar.ts).
  */
+import { AgentAvatar } from "@prismshadow/penguin-kit";
 import { api, useAgentAvatarSrc } from "@prismshadow/penguin-web/internal";
-// p4: KG-3 — the kit's Avatar has no default Agent face (the mascot drawn in the Agent's
-// colour), so the employee's face stays on the UI package's AgentAvatar until the kit has one.
-import { AgentAvatar, CHANNEL_RUN_AVATAR_PX } from "@prismshadow/penguin-ui";
 
 import { useCompany } from "./company-state";
 
@@ -27,9 +25,8 @@ export const FACE_PX = {
   row: 22,
   /** The collapsed sidebar's rail, where the face is the whole row. */
   rail: 24,
-  /** The avatar that leads somebody's run of messages: the UI package's run tile, which a
-   * person's initial is drawn at too. */
-  message: CHANNEL_RUN_AVATAR_PX,
+  /** The size-9 tile that leads a run of channel messages. */
+  message: 36,
 } as const;
 
 /** The picture an employee is drawn with on a company surface; undefined draws the default. */

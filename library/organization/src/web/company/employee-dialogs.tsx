@@ -73,11 +73,8 @@ import {
   Textarea,
   toast,
 } from "@prismshadow/penguin-kit";
-import { ChevronDownIcon, TerminalIcon } from "lucide-react";
-// p4: KG-6 — ICONS stays for the puzzle path SkillPickList (library/agent, slice 5) takes as a row's
-// fallback glyph: its API is a path string until that list moves to the kit.
+import { ChevronDownIcon, PuzzleIcon, TerminalIcon } from "lucide-react";
 import {
-  ICONS,
   discardUnsaved,
   useFormDraft,
   useGuardedClose,
@@ -416,7 +413,7 @@ export function HireDialog({ open, ...props }: HireDialogProps) {
       .then((res) => {
         if (cancelled) return;
         setLibrary(
-          res.groups.flatMap((g) => g.plugins.map((p) => ({ ...p, fallbackIcon: ICONS.puzzle }))),
+          res.groups.flatMap((g) => g.plugins.map((p) => ({ ...p, fallbackIcon: PuzzleIcon }))),
         );
       })
       .catch(() => {

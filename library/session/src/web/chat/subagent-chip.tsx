@@ -6,9 +6,7 @@
  * subagents panel focused on the child through ctx.onOpenSubagent.
  */
 import {
-  Avatar,
-  AvatarFallback,
-  AvatarImage,
+  AgentAvatar,
   SubagentChip,
   SubagentChipAvatar,
   SubagentChipName,
@@ -17,7 +15,6 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from "@prismshadow/penguin-kit";
-import { avatarInitial } from "@prismshadow/penguin-ui";
 import {
   S,
   hasPendingWithinOrigin,
@@ -30,30 +27,6 @@ import type { StreamModel } from "@prismshadow/penguin-web/internal";
 
 import { resolveAgentLabel, shortSessionId } from "./agent-topology";
 import type { StreamRenderContext } from "./message-stream";
-
-/**
- * An agent's face: its picture when it has one, else its initial on the muted ground.
- * p4: KG-3 — the kit has no generated agent avatar (the UI package drew one from the id), so
- * an agent without a picture shows its initial meanwhile.
- */
-export function AgentFace({
-  label,
-  src,
-  size = "sm",
-  className,
-}: {
-  label: string;
-  src?: string | undefined;
-  size?: "sm" | "default" | "lg";
-  className?: string;
-}) {
-  return (
-    <Avatar size={size} {...(className !== undefined ? { className } : {})}>
-      {src !== undefined && <AvatarImage src={src} alt="" />}
-      <AvatarFallback>{avatarInitial(label)}</AvatarFallback>
-    </Avatar>
-  );
-}
 
 export function SessionSubagentChip({
   sessionId,
@@ -92,7 +65,7 @@ export function SessionSubagentChip({
         }
       >
         <SubagentChipAvatar>
-          <AgentFace label={label} src={src} className="size-4" />
+          <AgentAvatar id={resolvedAgentId ?? sessionId} src={src} size={16} />
         </SubagentChipAvatar>
         <SubagentChipName>{label}</SubagentChipName>
         {sessionId && <SubagentChipTag>{shortSessionId(sessionId)}</SubagentChipTag>}

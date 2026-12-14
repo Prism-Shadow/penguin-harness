@@ -10,9 +10,9 @@
  *
  * Status follows the house rule for status chrome: the glyph carries the tone, the word beside it
  * stays muted ink (never red text), and the hover sentence says what the status means for this
- * plugin — the failure reason, the machines it runs on, how many Agents are behind. The kit's
- * `Status` draws only a run's fixed glyphs, so a plugin's mark is composed here: a lucide glyph in
- * its tone, the word, and the kit's `Tooltip` for the sentence.
+ * plugin — the failure reason, the machines it runs on, how many Agents are behind. A plugin's
+ * mark composes the kit's `Status`, `StatusIcon` (with a lucide glyph override), `StatusLabel`,
+ * and `Tooltip` for the sentence.
  */
 import type { ComponentType, ReactNode, SVGProps } from "react";
 import {
@@ -27,7 +27,15 @@ import {
   UnplugIcon,
   UsersIcon,
 } from "lucide-react";
-import { Badge, Tooltip, TooltipContent, TooltipTrigger } from "@prismshadow/penguin-kit";
+import {
+  Badge,
+  Status,
+  StatusIcon,
+  StatusLabel,
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from "@prismshadow/penguin-kit";
 import type { IconRef } from "@prismshadow/penguin-library-plugin/types";
 import { S, localizedText } from "@prismshadow/penguin-web/internal";
 import type { PluginRow } from "./plugin-groups";
@@ -39,14 +47,7 @@ import type {
 } from "./plugin-status";
 
 type Glyph = ComponentType<SVGProps<SVGSVGElement>>;
-type Tone = "success" | "warning" | "destructive";
-
-/** The glyph's ink for each tone; none recedes. */
-const INK: Record<Tone, string> = {
-  success: "text-success",
-  warning: "text-warning",
-  destructive: "text-destructive",
-};
+type Tone = "success" | "warning" | "error";
 
 /** The glyph of each status: done, waiting, a fault, stopped, elsewhere, or not yet there. */
 const STATUS_GLYPH: Record<PluginStatus, Glyph> = {
@@ -67,7 +68,7 @@ const STATUS_TONE: Record<PluginStatus, Tone | undefined> = {
   update: "warning",
   awaiting: "warning",
   restart: "warning",
-  failed: "destructive",
+  failed: "error",
   incompatible: "warning",
   stopped: undefined,
   "not-here": undefined,
@@ -78,9 +79,8 @@ const STATUS_TONE: Record<PluginStatus, Tone | undefined> = {
  * A glyph, its word and the sentence on hover. `wordless` keeps the word for assistive technology
  * alone, and the hover then names the mark before it means it.
  */
-// p4: KG-4 — the kit's Status takes no custom glyph
 function GlyphMark({
-  glyph: Icon,
+  glyph,
   tone,
   label,
   hint,
@@ -96,13 +96,10 @@ function GlyphMark({
 }) {
   const tooltip = wordless ? (hint === undefined ? label : `${label} · ${hint}`) : hint;
   const mark = (
-    <span
-      data-testid={testId}
-      className="inline-flex shrink-0 items-center gap-1 [&>svg]:size-3.5 [&>svg]:shrink-0"
-    >
-      <Icon aria-hidden className={tone === undefined ? "text-muted-foreground" : INK[tone]} />
-      <span className={wordless ? "sr-only" : undefined}>{label}</span>
-    </span>
+    <Status status={tone ?? "idle"} data-testid={testId} className="shrink-0">
+      <StatusIcon glyph={glyph} />
+      <StatusLabel className={wordless ? "sr-only" : undefined}>{label}</StatusLabel>
+    </Status>
   );
   if (tooltip === undefined) return mark;
   return (
@@ -218,7 +215,7 @@ const MODULE_MARK: Record<AgentModuleMarkKind | "running", { glyph: Glyph; tone?
   off: { glyph: UnplugIcon },
   awaiting: { glyph: HandIcon, tone: "warning" },
   stopped: { glyph: CircleStopIcon },
-  failed: { glyph: CircleAlertIcon, tone: "destructive" },
+  failed: { glyph: CircleAlertIcon, tone: "error" },
   restart: { glyph: HourglassIcon, tone: "warning" },
 };
 

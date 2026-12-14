@@ -40,6 +40,7 @@ export {
 export {
   ModelCatalogSelect,
   ModelPickerModal,
+  ProviderMark,
   SELECTABLE_THINKING_LEVELS,
   ThinkingLevelSelect,
   compactionTally,

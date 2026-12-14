@@ -22,6 +22,7 @@ import type {
 } from "@prismshadow/penguin-server/api";
 import type { TaskInputPart } from "@prismshadow/penguin-library-plugin/types";
 import {
+  AgentAvatar,
   Button,
   CopyButton,
   Pagination,
@@ -280,6 +281,7 @@ export function SubagentsView({
     machine,
   );
   const activeModel = embedded ?? childRead?.model ?? null;
+  const activeAgentId = activeModel?.meta?.agentId ?? activeNode?.agentId;
   const activeLabel = activeNode
     ? labelFor(activeNode)
     : active
@@ -361,10 +363,10 @@ export function SubagentsView({
           {/* Slim identity strip for the conversation below. The spawning call's description
               belongs to its node in the graph above, not here — one line, one place. */}
           <div className="flex shrink-0 items-center gap-2 border-b px-3 py-1.5">
-            <AgentFace
-              label={activeLabel}
-              src={avatarSrc(activeModel?.meta?.agentId ?? activeNode?.agentId ?? "", machine) ?? undefined}
-              className="size-4"
+            <AgentAvatar
+              id={activeAgentId ?? active.sessionId}
+              src={activeAgentId ? avatarSrc(activeAgentId, machine) : undefined}
+              size={16}
             />
             <span className="min-w-0 truncate text-xs font-semibold">{activeLabel}</span>
             <Tooltip>
@@ -430,7 +432,6 @@ export function SubagentsView({
   );
 }
 
-import { AgentFace } from "./subagent-chip";
 import { PaneState } from "./body/transcript-parts";
 
 /** An icon press with its name as its tooltip. */
