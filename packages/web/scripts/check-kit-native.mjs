@@ -81,7 +81,7 @@ const RULES = [
   [/(?<![\w-])(bg|text|border)-(white|black)(?![\w-])/, "$1-$2: use a semantic token"],
   // A class variant (`dark:bg-…`), not a `dark: boolean` in a type or a parameter list.
   [/(?<![\w-])dark:(?=[\w[!-])/, "dark: variant: the kit's tokens already switch"],
-  [/(?<![\w-])text-\[\d+(\.\d+)?(px|rem)\]/, "arbitrary font size: use the kit's type scale"],
+  [/(?<![\w-])text-\[(\d+(\.\d+)?|\.\d+)(px|rem|em)\]/, "arbitrary font size: use the kit's type scale"],
 ];
 
 /** One file's problems: `[line number, message, line text]`. */

@@ -505,8 +505,7 @@ export function FindBar() {
       size="sm"
       data-find-skip
       onKeyDown={onPanelKeyDown}
-      // kit-native: the bar floats over the page without being a kit layer (an open layer would suspend the shortcuts it answers to)
-      className="fixed end-3 top-[calc(var(--window-band-height,0px)+0.75rem)] z-40 max-h-[70vh] w-[27rem] max-w-[calc(100vw-1.5rem)] gap-0 overflow-hidden py-0 shadow-lg"
+      className="fixed end-3 top-[calc(var(--window-band-height,0px)+0.75rem)] z-handle max-h-[70vh] w-[27rem] max-w-[calc(100vw-1.5rem)] gap-0 overflow-hidden py-0 shadow-lg"
     >
       {/* The current hit is the list's selected item, and the query field drives it: Enter and F3
           step (Shift backward), and ↓ ↑ too, as a browser's find bar does. The field sits inside

@@ -117,7 +117,7 @@ export function CoveredPane({
         onBlur={focus.onBlur}
         tabIndex={covered ? -1 : undefined}
         className={cn(
-          "absolute inset-0 flex items-center justify-center outline-none",
+          "absolute inset-0 flex items-center justify-center rounded-[inherit] outline-none",
           covered ? "overflow-y-auto bg-background px-4 py-6" : "pointer-events-none",
         )}
       >

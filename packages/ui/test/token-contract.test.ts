@@ -984,8 +984,14 @@ describe("token reads", () => {
     expect(unscannedRoots(scan)).toEqual([]);
     // A name pattern or a chunk reader that stopped matching would pass the check below over nothing.
     for (const root of Object.keys(roots)) {
-      const reads = scan.files.filter((file) => file.root === root).flatMap(spelled);
-      expect(reads.length, `${root} spells no --ui-* name`).toBeGreaterThan(0);
+      const files = scan.files.filter((file) => file.root === root);
+      const reads = files.flatMap(spelled);
+      if (root === "sessionWeb") {
+        expect(files.length, `${root} scanned no files`).toBeGreaterThan(0);
+        expect(reads, `${root} has migrated off --ui-* tokens`).toEqual([]);
+      } else {
+        expect(reads.length, `${root} spells no --ui-* name`).toBeGreaterThan(0);
+      }
     }
   });
 
