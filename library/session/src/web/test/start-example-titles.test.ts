@@ -86,8 +86,8 @@ it.each([
   (_locale, strings, idea, requirements) => {
     const lines = (text: string) => text.split("\n").map((line) => line.trim());
     expect(lines(strings.chat.exampleTasks.buildApp.prompt)).toContain(idea);
-    expect(
-      lines(strings.chat.exampleTasks.optimizeApp.promptFor("Desk", "a1", "desk")),
-    ).toContain(requirements);
+    expect(lines(strings.chat.exampleTasks.optimizeApp.promptFor("Desk", "a1", "desk"))).toContain(
+      requirements,
+    );
   },
 );
