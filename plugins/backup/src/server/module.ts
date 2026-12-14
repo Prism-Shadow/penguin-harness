@@ -18,7 +18,7 @@
  * platform's (core's data-root-restore, `penguin restore`, the desktop app). The page's restore
  * report and the data roots moved aside are the host's routes (`/api/admin/restore`).
  */
-import { VERSION } from "@prismshadow/penguin-core";
+import pkg from "../../package.json" with { type: "json" };
 import { Bind, Module, Use } from "@prismshadow/penguin-core/plugin";
 import type { ClassCtx } from "@prismshadow/penguin-core/plugin";
 import type { Hono } from "hono";
@@ -41,6 +41,13 @@ import { proposedFolder, rememberFolder } from "./folders.js";
 import { BackupJobs } from "./jobs.js";
 import { BackupMeasurer } from "./measure.js";
 import { backupRoutes } from "./routes.js";
+
+/**
+ * The app's version, written into a backup's manifest: the plugin's own, since a preinstalled
+ * plugin is released with the app at its version (release prep bumps both). Core's `VERSION`
+ * would bundle the whole of core into this module.
+ */
+const APP_VERSION = pkg.version;
 
 @Module({
   contributes: {
@@ -93,7 +100,7 @@ export class BackupModule {
       layout,
       dbPath: this.config.dbPath,
       pluginSecretFields,
-      appVersion: VERSION,
+      appVersion: APP_VERSION,
       installId: () => ensureInstallId(layout.root()),
       runningSessions: () => this.sessions.runningSessionIds(),
       projectName: async (projectId) => (await this.projectConfig.getName(projectId)) ?? null,

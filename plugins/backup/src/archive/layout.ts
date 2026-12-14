@@ -21,7 +21,7 @@ import {
   snapshotsDir,
   tracesDir,
   workspacesDir,
-} from "@prismshadow/penguin-core";
+} from "@prismshadow/penguin-core/backup";
 
 /** The part of the host's `DataLayout` the backup reads. */
 export interface BackupLayout {

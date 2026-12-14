@@ -25,7 +25,8 @@
  * migration at 1.0.
  */
 import type { DatabaseSync } from "node:sqlite";
-import { movedPath, type PathMove } from "@prismshadow/penguin-core";
+// Core's `./backup` subpath, not its barrel: a plugin that bundles this file takes a few modules.
+import { movedPath, type PathMove } from "@prismshadow/penguin-core/backup";
 
 function hasColumn(db: DatabaseSync, table: string, column: string): boolean {
   const rows = db.prepare(`PRAGMA table_info(${table})`).all() as { name: string }[];

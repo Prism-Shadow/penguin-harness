@@ -31,8 +31,9 @@ import {
   type BackupPlugin,
   type BackupRecipient,
   type SecretRecord,
+  projectPathFiles,
+  recordedWorkspaces,
 } from "@prismshadow/penguin-core/backup";
-import { projectPathFiles, recordedWorkspaces } from "@prismshadow/penguin-core";
 import type { BackupLayout } from "./layout.js";
 import { emptyParts, partsOf, type BackupParts } from "./parts.js";
 import type { PluginSecretFields } from "./secret-locations.js";
