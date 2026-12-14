@@ -3,6 +3,7 @@
 - **Date:** 2026-12-14
 - **Type:** feature
 - **Scope:** `backup`, `web`, `desktop`, `core`, `server`
+- **PR:** [#2219](https://github.com/Prism-Shadow/penguin-harness/pull/2219)
 - **Issue:** [#2195](https://github.com/Prism-Shadow/penguin-harness/issues/2195)
 
 [中文版](2026-12-14-backup-settings-page.zh.md)
