@@ -306,8 +306,7 @@ interface LocatedFile {
 /**
  * Per-request expansion context: `projectScanned` caps the miss-path force reconcile at
  * one per request; `ancestry` guards cycles; `raw` memoizes each child session's
- * concatenated shard messages so the window expansion and the subagent-token
- * aggregation never read the same child twice within one request.
+ * concatenated shard messages while the request still needs them (see releaseRaw).
  */
 interface ExpandCtx {
   projectScanned: boolean;
@@ -320,6 +319,20 @@ interface ExpandCtx {
   read?: { bytes: number; max: number };
   /** The subtree facts this request has checked, by SubtreeFacts.key (null: none to trust). */
   facts?: Map<string, SubtreeFact | null>;
+}
+
+/**
+ * Lets a child's records, and those of every descendant read with it, go from the request's
+ * memo: a child larger than a page is read once for its aggregate and once more to measure,
+ * and holding every such child at once would hold the whole subtree in memory.
+ */
+function releaseRaw(ctx: ExpandCtx, childSid: string): void {
+  const raw = ctx.raw.get(childSid);
+  ctx.raw.delete(childSid);
+  for (const msg of raw ?? []) {
+    const grandchild = subagentPointer(msg);
+    if (grandchild !== null && ctx.raw.has(grandchild)) releaseRaw(ctx, grandchild);
+  }
 }
 
 /** Counts files a capped read is about to read; past its cap, the read stops before reading them. */
@@ -837,6 +850,8 @@ export class TraceService implements Traces {
       ctx.ancestry.delete(childSid);
       agg = { requestTokens, maxTsMs };
     }
+    // The window expands the few children it holds and reads them again then.
+    releaseRaw(ctx, childSid);
     const fact: SubtreeFact = { files, children, agg, bytes: {} };
     const key = SubtreeFacts.key(ctx.depth, childSid);
     this.subtreeFacts.set(key, fact);
@@ -1177,6 +1192,7 @@ export class TraceService implements Traces {
           kept.push(childSid);
           // Let the copies go: a later step may give it more room, and re-expands then.
           subtrees.delete(msg);
+          releaseRaw(ctx, childSid);
           if (fact !== null && (measured === undefined || !measured.exact)) {
             fact.bytes[form] = { n: Math.max(childBytes, measured?.n ?? 0), exact: false };
           }
