@@ -6,9 +6,10 @@
  * fields so `BannerComponent`, `FooterBar`, and `QueueBar` retain their cached rendered lines.
  */
 import type { Messages, ModelsResponse } from "@prismshadow/penguin-server/cli";
-import { checkModelReadinessNotice } from "../interactive/bootstrap.js";
+import { formatNoModelLabel } from "../interactive/bootstrap.js";
 import type { InteractiveSession } from "../interactive/session.js";
-import type { ModelTarget } from "../switch-model-command.js";
+import { modelReadiness, type ModelReadiness } from "../model-readiness.js";
+import { formatModelLabel, type ModelTarget } from "../switch-model-command.js";
 import type { Transcript, TranscriptState } from "../transcript/index.js";
 import { buildTuiSlashCommands, type PluginModeDescriptor } from "./commands.js";
 import type { TuiCopy } from "./copy.js";
@@ -20,6 +21,7 @@ import {
   projectUsage,
   type LocalNotice,
 } from "./projection.js";
+import { isReadyChatModel } from "./scoped-models.js";
 import type {
   FooterState,
   ModelChoice,
@@ -37,15 +39,79 @@ export function activeWorkspace(session: InteractiveSession): string {
   return session.session?.workspace ?? session.pending?.workspace ?? session.banner.workspace;
 }
 
-/** Active model target for the live, pending, or project-default session. */
-export function activeModelTarget(session: InteractiveSession): ModelTarget | undefined {
+/** Active model target for the live, pending, or latest project-default session. */
+export function activeModelTarget(
+  session: InteractiveSession,
+  cachedModels?: ModelsResponse,
+): ModelTarget | undefined {
   if (session.session !== null) {
     return { provider: session.session.provider, modelId: session.session.modelId };
   }
   if (session.pending?.modelId !== undefined) {
     return { provider: session.pending.provider ?? "", modelId: session.pending.modelId };
   }
+  if (cachedModels !== undefined) {
+    return cachedModels.defaultModel ?? undefined;
+  }
   return session.projectDefault ?? undefined;
+}
+
+/** Active model display label reflecting live reloaded Project defaults when no Session exists yet. */
+export function activeModelLabel(
+  session: InteractiveSession,
+  cachedModels: ModelsResponse | undefined,
+  t: Messages,
+): string {
+  if (session.session !== null) {
+    return formatModelLabel(session.session.provider, session.session.modelId);
+  }
+  if (session.pending?.modelId !== undefined) {
+    return formatModelLabel(session.pending.provider ?? "", session.pending.modelId);
+  }
+  if (cachedModels !== undefined) {
+    return cachedModels.defaultModel
+      ? formatModelLabel(cachedModels.defaultModel.provider, cachedModels.defaultModel.modelId)
+      : formatNoModelLabel(null, t);
+  }
+  return session.modelLabel();
+}
+
+/** True when at least one chat-eligible Project model is ready to use right now. */
+export function hasReadyChatModel(
+  models: ModelsResponse | undefined,
+  current?: ModelTarget,
+): boolean {
+  if (!models || models.models.length === 0) return false;
+  return models.models.some((row) => isReadyChatModel(models, row, current));
+}
+
+/** Evaluates model readiness for the current live, pending, or Project-default model. */
+export function resolveSessionModelReadiness(
+  session: InteractiveSession,
+  cachedModels: ModelsResponse | undefined,
+): ModelReadiness | undefined {
+  if (cachedModels === undefined) return undefined;
+  const explicitTarget: ModelTarget | undefined =
+    session.session !== null
+      ? { provider: session.session.provider, modelId: session.session.modelId }
+      : session.pending?.modelId !== undefined
+        ? { provider: session.pending.provider ?? "", modelId: session.pending.modelId }
+        : undefined;
+  return modelReadiness(cachedModels, explicitTarget);
+}
+
+/** Maps `ModelReadiness` into `SessionBanner.setup` so the screen renders actionable startup guidance. */
+export function bannerSetupState(readiness: ModelReadiness | undefined): SessionBanner["setup"] {
+  if (readiness === undefined) return undefined;
+  switch (readiness.kind) {
+    case "ready":
+      return "ready";
+    case "no_key":
+      return "unavailable";
+    case "no_default_model":
+    case "not_configured":
+      return "missing";
+  }
 }
 
 /** Active approval mode for the live or pending session. */
@@ -64,6 +130,92 @@ export function activeThinkingDisplay(
   return session.pending?.thinkingLevel;
 }
 
+function bannerModelLabel(
+  session: InteractiveSession,
+  cachedModels: ModelsResponse | undefined,
+  t: Messages,
+): string | undefined {
+  if (session.session !== null) {
+    return formatModelLabel(session.session.provider, session.session.modelId);
+  }
+  if (session.pending?.modelId !== undefined) {
+    return formatModelLabel(session.pending.provider ?? "", session.pending.modelId);
+  }
+  if (cachedModels !== undefined) {
+    return cachedModels.defaultModel
+      ? formatModelLabel(cachedModels.defaultModel.provider, cachedModels.defaultModel.modelId)
+      : undefined;
+  }
+  if (session.projectDefault) {
+    return formatModelLabel(session.projectDefault.provider, session.projectDefault.modelId);
+  }
+  if (session.projectDefault === null) return undefined;
+  return formatNoModelLabel(undefined, t);
+}
+
+function footerModelLabel(
+  session: InteractiveSession,
+  cachedModels: ModelsResponse | undefined,
+  t: Messages,
+  locale: "en" | "zh",
+): string | undefined {
+  if (session.session !== null) {
+    return formatModelLabel(session.session.provider, session.session.modelId);
+  }
+  if (session.pending?.modelId !== undefined) {
+    return formatModelLabel(session.pending.provider ?? "", session.pending.modelId);
+  }
+  if (cachedModels !== undefined) {
+    if (cachedModels.defaultModel) {
+      return formatModelLabel(
+        cachedModels.defaultModel.provider,
+        cachedModels.defaultModel.modelId,
+      );
+    }
+    if (hasReadyChatModel(cachedModels)) {
+      return locale === "zh" ? "/model 选择模型" : "/model to choose";
+    }
+    return locale === "zh" ? "/login 配置模型" : "/login to connect";
+  }
+  if (session.projectDefault) {
+    return formatModelLabel(session.projectDefault.provider, session.projectDefault.modelId);
+  }
+  if (session.projectDefault === null) {
+    return locale === "zh" ? "/login 配置模型" : "/login to connect";
+  }
+  return formatNoModelLabel(undefined, t);
+}
+
+function buildBannerReadinessNotice(
+  readiness: ModelReadiness | undefined,
+  remoteUrl: string | undefined,
+  locale: "en" | "zh",
+): string | null {
+  if (readiness === undefined || readiness.kind === "ready") return null;
+  switch (readiness.kind) {
+    case "no_default_model":
+      return null;
+    case "not_configured": {
+      if (remoteUrl === undefined) return null;
+      const label = formatModelLabel(readiness.model.provider, readiness.model.modelId);
+      return locale === "zh"
+        ? `${remoteUrl} 上未配置模型 ${label}。`
+        : `${label} is not configured on ${remoteUrl}.`;
+    }
+    case "no_key": {
+      if (!readiness.envKey) return null;
+      if (remoteUrl !== undefined) {
+        return locale === "zh"
+          ? `或在 ${remoteUrl} 设置 ${readiness.envKey}。`
+          : `Or set ${readiness.envKey} on ${remoteUrl}.`;
+      }
+      return locale === "zh"
+        ? `或在服务端设置 ${readiness.envKey}。`
+        : `Or set ${readiness.envKey} in the server environment.`;
+    }
+  }
+}
+
 /** Builds the session banner shown at the top of scrollback. */
 export function buildSessionBanner(input: {
   readonly session: InteractiveSession;
@@ -73,30 +225,30 @@ export function buildSessionBanner(input: {
   readonly t: Messages;
 }): SessionBanner {
   const { session, cachedModels, version, remote, t } = input;
+  const locale = t.language === "zh" ? "zh" : "en";
   const notices: Array<{ readonly text: string; readonly tone?: NoticeTone }> = [];
-  const readinessNotice =
-    session.session === null
-      ? checkModelReadinessNotice(
-          cachedModels,
-          session.pending?.modelId !== undefined
-            ? { provider: session.pending.provider ?? "", modelId: session.pending.modelId }
-            : undefined,
-          session.projectId,
-          session.client,
-          t,
-        )
-      : null;
+  const readiness = resolveSessionModelReadiness(session, cachedModels);
+  const setup = bannerSetupState(readiness);
+  const hasReadyModels =
+    cachedModels !== undefined
+      ? hasReadyChatModel(cachedModels, activeModelTarget(session, cachedModels))
+      : undefined;
+  const model = bannerModelLabel(session, cachedModels, t);
+  const remoteUrl = session.client.conn.loopback ? undefined : session.client.conn.baseUrl;
+  const readinessNotice = buildBannerReadinessNotice(readiness, remoteUrl, locale);
   if (readinessNotice !== null) {
     notices.push({ text: readinessNotice, tone: "warning" });
   }
   return {
     version,
     agent: session.session?.agentId ?? session.agentId,
-    model: session.modelLabel(),
+    ...(model !== undefined ? { model } : {}),
     workspace: activeWorkspace(session),
     remote,
     connection: session.banner.connectionLabel,
     ...(session.session ? { sessionId: session.session.sessionId } : {}),
+    ...(setup !== undefined ? { setup } : {}),
+    ...(hasReadyModels !== undefined ? { hasReadyModels } : {}),
     ...(notices.length > 0 ? { notices } : {}),
   };
 }
@@ -106,22 +258,28 @@ export function buildFooterState(input: {
   readonly session: InteractiveSession;
   readonly transcript: Transcript;
   readonly state: TranscriptState;
+  readonly cachedModels?: ModelsResponse;
+  readonly t: Messages;
   readonly pluginModes: readonly PluginModeDescriptor[];
   readonly remote: boolean;
   readonly copy: TuiCopy;
 }): FooterState {
-  const { session, transcript, state, pluginModes, remote, copy } = input;
+  const { session, transcript, state, cachedModels, t, pluginModes, remote, copy } = input;
   const usage = projectUsage(state.usage);
   const activeModes = [...session.composerModes].map(
     (name) => pluginModes.find((m) => m.name === name)?.command ?? name,
   );
   const statusText =
     activeModes.length > 0 ? copy.notices.composerModesActive(activeModes) : undefined;
-  const thinkingLevel = activeThinkingDisplay(session, transcript);
+  const hasActiveModel =
+    activeModelTarget(session, cachedModels) !== undefined ||
+    (cachedModels === undefined && session.projectDefault !== null);
+  const model = footerModelLabel(session, cachedModels, t, copy.locale);
+  const thinkingLevel = hasActiveModel ? activeThinkingDisplay(session, transcript) : undefined;
   const approvalMode = activeApprovalMode(session);
   return {
     agent: session.session?.agentId ?? session.agentId,
-    model: session.modelLabel(),
+    ...(model !== undefined ? { model } : {}),
     ...(thinkingLevel ? { thinkingLevel } : {}),
     workspace: activeWorkspace(session),
     remote,
@@ -141,7 +299,9 @@ function sameBanner(a: SessionBanner | null, b: SessionBanner): boolean {
     a.workspace !== b.workspace ||
     a.remote !== b.remote ||
     a.connection !== b.connection ||
-    a.sessionId !== b.sessionId
+    a.sessionId !== b.sessionId ||
+    a.setup !== b.setup ||
+    a.hasReadyModels !== b.hasReadyModels
   ) {
     return false;
   }
@@ -254,7 +414,7 @@ export function createScreenSync(deps: ScreenSyncDeps): ScreenSyncController {
 
   const getModelChoices = (): ModelChoice[] => {
     const source = deps.getCachedModels();
-    const target = activeModelTarget(deps.getSession());
+    const target = activeModelTarget(deps.getSession(), source);
     const targetKey = target ? `${target.provider}\0${target.modelId}` : "";
     if (source !== lastModelsSource || targetKey !== lastModelTargetKey) {
       lastModelsSource = source;
@@ -269,9 +429,10 @@ export function createScreenSync(deps: ScreenSyncDeps): ScreenSyncController {
     const transcript = deps.getTranscript();
     const state = transcript.snapshot();
     const remote = deps.isRemote();
+    const cachedModels = deps.getCachedModels();
     const banner = buildSessionBanner({
       session,
-      cachedModels: deps.getCachedModels(),
+      cachedModels,
       version: deps.version,
       remote,
       t: deps.t,
@@ -280,6 +441,8 @@ export function createScreenSync(deps: ScreenSyncDeps): ScreenSyncController {
       session,
       transcript,
       state,
+      cachedModels,
+      t: deps.t,
       pluginModes: deps.getPluginModes(),
       remote,
       copy: deps.copy,
@@ -339,9 +502,10 @@ export function createScreenSync(deps: ScreenSyncDeps): ScreenSyncController {
     let models: ModelChoice[] | undefined;
     let editorPlaceholder: string | undefined;
 
+    const cachedModels = deps.getCachedModels();
     const nextBanner = buildSessionBanner({
       session,
-      cachedModels: deps.getCachedModels(),
+      cachedModels,
       version: deps.version,
       remote,
       t: deps.t,
@@ -395,6 +559,8 @@ export function createScreenSync(deps: ScreenSyncDeps): ScreenSyncController {
       session,
       transcript,
       state,
+      cachedModels,
+      t: deps.t,
       pluginModes: deps.getPluginModes(),
       remote,
       copy: deps.copy,

@@ -269,8 +269,12 @@ describe("runTui: lazy startup and clean exit", () => {
     await vi.waitFor(() => expect(tui.term.started).toBe(true));
 
     const startup = tui.term.plainOutput().replace(/\s+/g, " ");
-    expect(startup).toContain("penguin config model add --provider deepseek --api-key <key>");
+    expect(startup).toContain("Model unavailable");
+    expect(startup).toContain("deepseek-chat (deepseek)");
+    expect(startup).toContain("Run /login");
     expect(startup).toContain("DEEPSEEK_API_KEY");
+    expect(startup).not.toContain("penguin config model add");
+    expect(startup).not.toContain("--api-key");
     expect(startup).not.toContain(t.chatNewConversation());
 
     tui.term.pasteAndSubmit("/exit");
