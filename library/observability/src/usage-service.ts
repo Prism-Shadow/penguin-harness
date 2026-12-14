@@ -491,7 +491,7 @@ export class UsageService implements UsageQueries {
       projectId,
       "session",
       { sessionIds: [sessionId], withSession: true },
-      this.tiers(),
+      this.tiers(projectId),
     );
     const rates = new Map<string, TieredRates | undefined>();
     for (const r of rows) {

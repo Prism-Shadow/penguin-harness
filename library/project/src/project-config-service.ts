@@ -163,6 +163,7 @@ import {
 import { Component, Use } from "@prismshadow/penguin-core/kernel";
 import type { ProjectPaths } from "./ports.js";
 import { migrateMaxOutputTokensOnce } from "./max-output-tokens-migration.js";
+import { migratePenguinGoOffPeakOnce } from "./penguin-go-off-peak-migration.js";
 import type { ProjectDataMigrations } from "@prismshadow/penguin-library-setting";
 
 // Re-exported from library-http so project-config callers keep their import path.
@@ -972,7 +973,9 @@ export class ProjectConfigService implements ProjectConfigStore {
    *
    * Each file read is then given the output-limit migration, once per Project as the ledger
    * records it (max-output-tokens-migration.ts; kept until 1.0): an unparseable file is not, and
-   * is tried again at the next start, as is one whose write fails.
+   * is tried again at the next start, as is one whose write fails. A Project connected to
+   * Penguin Go is then given its DeepSeek rows' off-peak schedules, once as the ledger records
+   * it (penguin-go-off-peak-migration.ts; kept until 1.0).
    */
   async migrateStoredConfigs(): Promise<void> {
     for (const { id } of await listProjectDirs(this.root)) {
@@ -995,6 +998,20 @@ export class ProjectConfigService implements ProjectConfigStore {
       } catch (err) {
         console.error(
           `[max-output-tokens] ${id}: output limits not migrated yet, the next start tries again: ${err instanceof Error ? err.message : String(err)}`,
+        );
+      }
+      if (this.offPeakSchedules === undefined) continue;
+      try {
+        migratePenguinGoOffPeakOnce({
+          ledger: this.dataMigrations,
+          schedules: this.offPeakSchedules,
+          projectId: id,
+          table: await this.readTable(id),
+          now: () => new Date().toISOString(),
+        });
+      } catch (err) {
+        console.error(
+          `[penguin-go-off-peak] ${id}: off-peak schedules not migrated yet, the next start tries again: ${err instanceof Error ? err.message : String(err)}`,
         );
       }
     }

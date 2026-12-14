@@ -408,6 +408,8 @@ describe("usage-service (cost computed on the fly)", () => {
       "2026-12-15T00:00:00.000Z",
     );
     expect(sessions.bySession.get("s1")).toBeCloseTo(peakCost + peakCost / 2, 10);
+    // The chat header's own read of the Session prices it the same way.
+    expect((await svc.sessionUsage("p1", "s1"))?.cost).toBeCloseTo(peakCost + peakCost / 2, 10);
   });
 
   it("summary cards: today / last 7 days / cumulative; Models without pricing flag hasUncosted", async () => {
