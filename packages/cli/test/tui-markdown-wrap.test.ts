@@ -20,7 +20,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { TranscriptMarkdown } from "../src/tui/screen/markdown/renderer.js";
 import { createScreenTheme } from "../src/tui/screen/theme.js";
 
-function renderNoColor(source: string, width: number): string[] {
+function renderNoColor(source: string, width: number): readonly string[] {
   setCapabilityOverrides({ hyperlinks: true });
   const theme = createScreenTheme(true, { env: { NO_COLOR: "1", COLORTERM: "truecolor" } });
   return new TranscriptMarkdown(source, theme).render(width);
