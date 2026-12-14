@@ -157,6 +157,38 @@ describe("the cache hit-rate curve", () => {
     return container;
   }
 
+  it("links bars to the legend and dims every unrelated rate segment until leave", async () => {
+    const chart = await tokens();
+    const items = chart.querySelectorAll<HTMLElement>(".recharts-legend-wrapper [tabindex]");
+    const bars = chart.querySelectorAll(".recharts-bar");
+    const opacity = () =>
+      [...bars].map((bar) => bar.querySelector(".recharts-bar-rectangle path")?.getAttribute("fill-opacity"));
+    const rates = () =>
+      marks(chart, "series").map((line) => line.querySelector("path")?.getAttribute("stroke-opacity"));
+    const mouse = (node: Element, event: string) =>
+      run(() => node.dispatchEvent(new MouseEvent(event, { bubbles: true })));
+
+    expect(items).toHaveLength(4);
+    await mouse(items[0]!, "mouseover");
+    expect(opacity()).toEqual(["1", "0.25", "0.25"]);
+    expect(rates()).toEqual(["0.25", "0.25"]);
+    await mouse(items[0]!, "mouseout");
+    expect(opacity()).toEqual(["1", "1", "1"]);
+    expect(rates()).toEqual(["1", "1"]);
+
+    await mouse(bars[1]!.querySelector(".recharts-bar-rectangle path")!, "mouseover");
+    expect(items[1]!.hasAttribute("data-active")).toBe(true);
+    expect(opacity()).toEqual(["0.25", "1", "0.25"]);
+    await mouse(bars[1]!.querySelector(".recharts-bar-rectangle path")!, "mouseout");
+    expect(chart.querySelector("[data-dimmed]")).toBeNull();
+
+    await run(() => items[3]!.focus());
+    expect(opacity()).toEqual(["0.25", "0.25", "0.25"]);
+    expect(rates()).toEqual(["1", "1"]);
+    await run(() => items[3]!.blur());
+    expect(opacity()).toEqual(["1", "1", "1"]);
+  });
+
   it("breaks at a bucket with no cache traffic instead of crossing it at the top", async () => {
     const chart = await tokens();
     expect(marks(chart, "series")).toHaveLength(2);

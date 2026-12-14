@@ -116,7 +116,14 @@ export function rateLines({
         dot={
           lone ? { r: 3, fill: color, stroke: color, strokeWidth: 0, fillOpacity: opacity } : false
         }
-        activeDot={{ r: 3, fill: color, stroke: "var(--background)", strokeWidth: 1 }}
+        activeDot={{
+          r: 3,
+          fill: color,
+          stroke: "var(--background)",
+          strokeWidth: 1,
+          fillOpacity: opacity,
+          strokeOpacity: opacity,
+        }}
         legendType="none"
         // The tooltip names the rate beside its series' own row; a run has no row of its own.
         tooltipType="none"

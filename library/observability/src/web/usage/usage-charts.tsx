@@ -27,6 +27,7 @@
  *
  * The tooltip and legend are the kit's ChartTooltipContent and ChartLegendContent.
  */
+import { useCallback, useMemo, useState } from "react";
 import { Bar, CartesianGrid, ComposedChart, Line, XAxis, YAxis } from "recharts";
 import type { UsageGranularity, UsageSeriesPoint } from "@prismshadow/penguin-server/api";
 import {
@@ -87,6 +88,33 @@ const HIT_RATE_COLOR = "var(--foreground)";
 
 /** The folded tail of a requests chart, and the legend items that name a shape: the neutral. */
 const NEUTRAL_COLOR = "var(--muted-foreground)";
+
+/** Opacity for bars and rate lines outside the hovered or focused series. */
+const DIM_OPACITY = 0.25;
+
+/** Stable legend icons for the rate curves so rerenders on hover never remount them. */
+const RATE_LEGEND_ICON = dashIcon(NEUTRAL_COLOR);
+const HIT_RATE_ICON = dashIcon(HIT_RATE_COLOR);
+
+/** A bar and its legend entry share one highlight, local to their chart. */
+function useSeriesHighlight(config: ChartConfig) {
+  const [hovered, setHovered] = useState<string | null>(null);
+  const configKeys = useMemo(() => Object.keys(config), [config]);
+  const sortLegendItems = useCallback(
+    (item: { dataKey?: unknown }) => configKeys.indexOf(String(item.dataKey)),
+    [configKeys],
+  );
+  const handleEnter = useCallback((key: string) => setHovered(key), []);
+  const handleLeave = useCallback(
+    (key: string) => setHovered((curr) => (curr === key ? null : curr)),
+    [],
+  );
+  const clearHover = useCallback(() => setHovered(null), []);
+
+  const activeKey = hovered !== null && hovered in config ? hovered : null;
+  const barOpacity = (key: string) => (activeKey === null || activeKey === key ? 1 : DIM_OPACITY);
+  return { activeKey, barOpacity, handleEnter, handleLeave, clearHover, sortLegendItems };
+}
 
 /** The i-th drawn entity's colour: chart slot i, or the neutral for the folded tail. */
 function entityColor(s: EntitySeries, i: number): string {
@@ -153,35 +181,53 @@ export function RequestsChart({
   /** The entity labels are identifiers (Agent ids): set in the code face. */
   mono?: boolean;
 }) {
-  const drawn = foldEntitySeries(entities, S.usage.legendOther);
-  if (series.length === 0 || drawn.length === 0) return <Empty />;
+  const otherLabel = S.usage.legendOther;
+  const rateLegendLabel = S.usage.legendSuccessRate;
 
-  const totals = sumCounts(drawn);
-  const totalRate = rateSeries(totals);
-  const rates = drawn.map((e) => rateSeries(e));
-  const buckets = series.map((p) => p.bucket);
-  const rows: Record<string, unknown>[] = series.map((p, i) => {
-    const row: Record<string, unknown> = { bucket: p.bucket };
-    drawn.forEach((e, si) => {
-      row[`req${si}`] = e.requests[i] ?? 0;
+  const chartData = useMemo(() => {
+    const drawn = foldEntitySeries(entities, otherLabel);
+    if (series.length === 0 || drawn.length === 0) return null;
+
+    const totals = sumCounts(drawn);
+    const totalRate = rateSeries(totals);
+    const rates = drawn.map((e) => rateSeries(e));
+    const buckets = series.map((p) => p.bucket);
+    const rows: Record<string, unknown>[] = series.map((p, i) => {
+      const row: Record<string, unknown> = { bucket: p.bucket };
+      drawn.forEach((e, si) => {
+        row[`req${si}`] = e.requests[i] ?? 0;
+      });
+      return row;
     });
-    return row;
-  });
-  const runs = drawn.map((_, si) => writeRateRuns(rows, `rate${si}`, rates[si]!, breaks));
-  const config: ChartConfig = {
-    ...Object.fromEntries(
-      drawn.map((e, si) => [
-        `req${si}`,
-        {
-          label: mono && !e.other ? <span className="font-mono">{e.label}</span> : e.label,
-          color: entityColor(e, si),
-        },
-      ]),
-    ),
-    // The lines wear each entity's own colour, so their legend item is about shape: a neutral
-    // dash saying "the dashed lines are the success rate, on the right axis".
-    rateLegend: { label: S.usage.legendSuccessRate, icon: dashIcon(NEUTRAL_COLOR) },
-  };
+    const runs = drawn.map((_, si) => writeRateRuns(rows, `rate${si}`, rates[si]!, breaks));
+    return { drawn, totals, totalRate, rates, buckets, rows, runs };
+  }, [series, entities, breaks, otherLabel]);
+
+  const config: ChartConfig = useMemo(() => {
+    if (!chartData) return {};
+    return {
+      ...Object.fromEntries(
+        chartData.drawn.map((e, si) => [
+          `req${si}`,
+          {
+            label: mono && !e.other ? <span className="font-mono">{e.label}</span> : e.label,
+            color: entityColor(e, si),
+          },
+        ]),
+      ),
+      // The lines wear each entity's own colour, so their legend item is about shape: a neutral
+      // dash saying "the dashed lines are the success rate, on the right axis".
+      rateLegend: { label: rateLegendLabel, icon: RATE_LEGEND_ICON },
+    };
+  }, [chartData, mono, rateLegendLabel]);
+
+  const { activeKey, barOpacity, handleEnter, handleLeave, clearHover, sortLegendItems } =
+    useSeriesHighlight(config);
+  if (!chartData) return <Empty />;
+
+  const { drawn, totals, totalRate, rates, buckets, rows, runs } = chartData;
+  const rateOpacity = (si: number) =>
+    activeKey === null || activeKey === "rateLegend" || activeKey === `req${si}` ? 1 : DIM_OPACITY;
 
   return (
     <ChartContainer
@@ -190,6 +236,7 @@ export function RequestsChart({
       aria-label={label}
       role="group"
       onKeyDown={closeOnEscape}
+      onMouseLeave={clearHover}
     >
       <ComposedChart
         accessibilityLayer
@@ -247,23 +294,35 @@ export function RequestsChart({
           }
         />
         {/* Stacked request bars, bottom-up in list order; only the top of a stack rounds. */}
-        {drawn.map((e, si) => (
-          <Bar
-            key={`req${si}`}
-            dataKey={`req${si}`}
-            name={e.label}
-            stackId="requests"
-            fill={entityColor(e, si)}
-            maxBarSize={24}
-            radius={si === drawn.length - 1 ? [3, 3, 0, 0] : 0}
-            isAnimationActive={false}
-          />
-        ))}
+        {drawn.map((e, si) => {
+          const key = `req${si}`;
+          return (
+            <Bar
+              key={key}
+              dataKey={key}
+              name={e.label}
+              stackId="requests"
+              fill={entityColor(e, si)}
+              fillOpacity={barOpacity(key)}
+              maxBarSize={24}
+              radius={si === drawn.length - 1 ? [3, 3, 0, 0] : 0}
+              isAnimationActive={false}
+              onMouseEnter={() => handleEnter(key)}
+              onMouseLeave={() => handleLeave(key)}
+            />
+          );
+        })}
         {/* One success-rate line per entity on the right-hand scale, in that entity's colour,
             drawn after the bars so a tall segment never hides it. Dashed, like the Token chart's
             hit-rate curve: the dash says the stroke belongs to the right-hand percentage axis. */}
         {drawn.flatMap((e, si) =>
-          rateLines({ runs: runs[si]!, color: entityColor(e, si), dash: "4 3", name: e.label }),
+          rateLines({
+            runs: runs[si]!,
+            color: entityColor(e, si),
+            dash: "4 3",
+            opacity: rateOpacity(si),
+            name: e.label,
+          }),
         )}
         {/* The success rate's legend entry: a line with no data, so it draws nothing but its key. */}
         <Line
@@ -277,8 +336,15 @@ export function RequestsChart({
         />
         <ChartLegend
           // In the order the config lists them (the series, then the rate line), not by name.
-          itemSorter={(item) => Object.keys(config).indexOf(String(item.dataKey))}
-          content={<ChartLegendContent className="flex-wrap gap-x-4 gap-y-1" />}
+          itemSorter={sortLegendItems}
+          content={
+            <ChartLegendContent
+              className="flex-wrap gap-x-4 gap-y-1"
+              activeKey={activeKey}
+              onItemEnter={handleEnter}
+              onItemLeave={handleLeave}
+            />
+          }
         />
       </ComposedChart>
     </ChartContainer>
@@ -309,23 +375,43 @@ export function TokenBarChart({
   /** Indices after which the series skipped at least one empty bucket (see compactSeries). */
   breaks?: number[];
 }) {
-  if (series.length === 0 || series.every((p) => p.total === 0)) return <Empty />;
+  const outputLabel = bucketLabel("output");
+  const cacheWriteLabel = bucketLabel("cacheWrite");
+  const cacheReadLabel = bucketLabel("cacheRead");
+  const hitRateLegendLabel = S.usage.legendHitRate;
 
-  const buckets = series.map((p) => p.bucket);
-  const rates = hitRateValues(series);
-  const rows: Record<string, unknown>[] = series.map((p) => ({
-    bucket: p.bucket,
-    output: p.output,
-    cacheWrite: p.cacheWrite,
-    cacheRead: p.cacheRead,
-  }));
-  const runs = writeRateRuns(rows, "hitRate", rates, breaks);
-  const config: ChartConfig = {
-    ...Object.fromEntries(
-      TOKEN_KEYS.map((k) => [k, { label: bucketLabel(k), color: TOKEN_COLOR[k] }]),
-    ),
-    hitRateLegend: { label: S.usage.legendHitRate, icon: dashIcon(HIT_RATE_COLOR) },
-  };
+  const chartData = useMemo(() => {
+    if (series.length === 0 || series.every((p) => p.total === 0)) return null;
+
+    const buckets = series.map((p) => p.bucket);
+    const rates = hitRateValues(series);
+    const rows: Record<string, unknown>[] = series.map((p) => ({
+      bucket: p.bucket,
+      output: p.output,
+      cacheWrite: p.cacheWrite,
+      cacheRead: p.cacheRead,
+    }));
+    const runs = writeRateRuns(rows, "hitRate", rates, breaks);
+    return { buckets, rates, rows, runs };
+  }, [series, breaks]);
+
+  const config: ChartConfig = useMemo(
+    () => ({
+      output: { label: outputLabel, color: TOKEN_COLOR.output },
+      cacheWrite: { label: cacheWriteLabel, color: TOKEN_COLOR.cacheWrite },
+      cacheRead: { label: cacheReadLabel, color: TOKEN_COLOR.cacheRead },
+      hitRateLegend: { label: hitRateLegendLabel, icon: HIT_RATE_ICON },
+    }),
+    [outputLabel, cacheWriteLabel, cacheReadLabel, hitRateLegendLabel],
+  );
+
+  const { activeKey, barOpacity, handleEnter, handleLeave, clearHover, sortLegendItems } =
+    useSeriesHighlight(config);
+  if (!chartData) return <Empty />;
+
+  const { buckets, rates, rows, runs } = chartData;
+  const hitRateOpacity =
+    activeKey === null || activeKey === "hitRateLegend" ? 1 : DIM_OPACITY;
 
   return (
     <ChartContainer
@@ -334,6 +420,7 @@ export function TokenBarChart({
       aria-label={label}
       role="group"
       onKeyDown={closeOnEscape}
+      onMouseLeave={clearHover}
     >
       <ComposedChart
         accessibilityLayer
@@ -393,13 +480,22 @@ export function TokenBarChart({
             name={bucketLabel(k)}
             stackId="tokens"
             fill={TOKEN_COLOR[k]}
+            fillOpacity={barOpacity(k)}
             maxBarSize={25}
             radius={n === TOKEN_KEYS.length - 1 ? [3, 3, 0, 0] : 0}
             isAnimationActive={false}
+            onMouseEnter={() => handleEnter(k)}
+            onMouseLeave={() => handleLeave(k)}
           />
         ))}
         {/* Cache-hit-rate curve, dashed, in front of the bars on the right-hand 0–100% scale. */}
-        {rateLines({ runs, color: HIT_RATE_COLOR, dash: "5 4", name: S.usage.legendHitRate })}
+        {rateLines({
+          runs,
+          color: HIT_RATE_COLOR,
+          dash: "5 4",
+          opacity: hitRateOpacity,
+          name: hitRateLegendLabel,
+        })}
         {/* The hit rate's legend entry: a line with no data, so it draws nothing but its key. */}
         <Line
           dataKey="hitRateLegend"
@@ -412,8 +508,15 @@ export function TokenBarChart({
         />
         <ChartLegend
           // In the order the config lists them (the series, then the rate line), not by name.
-          itemSorter={(item) => Object.keys(config).indexOf(String(item.dataKey))}
-          content={<ChartLegendContent className="flex-wrap gap-x-4 gap-y-1" />}
+          itemSorter={sortLegendItems}
+          content={
+            <ChartLegendContent
+              className="flex-wrap gap-x-4 gap-y-1"
+              activeKey={activeKey}
+              onItemEnter={handleEnter}
+              onItemLeave={handleLeave}
+            />
+          }
         />
       </ComposedChart>
     </ChartContainer>
