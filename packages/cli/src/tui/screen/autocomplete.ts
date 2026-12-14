@@ -23,6 +23,100 @@ const MAX_WALK_ENTRIES = 600;
 const MAX_WALK_DEPTH = 6;
 const MAX_SUGGESTIONS = 30;
 
+/**
+ * Bare `/` priority order matching the Pi 1.10.0 command menu.
+ * Commands from this list that are registered appear first in this order;
+ * remaining commands follow in their original stable order.
+ */
+const BARE_SLASH_PRIORITY: ReadonlyMap<string, number> = new Map([
+  ["login", 0],
+  ["model", 1],
+  ["settings", 2],
+  ["resume", 3],
+  ["hotkeys", 4],
+]);
+
+interface SlashCandidate {
+  readonly name: string;
+  readonly nameLower: string;
+  readonly label: string;
+  readonly description: string | undefined;
+}
+
+function normalizeCommandName(name: string): string {
+  return sanitizeSingleLine(name).replace(/^\/+/, "").trim();
+}
+
+function bareSlashRank(nameLower: string): number {
+  return BARE_SLASH_PRIORITY.get(nameLower) ?? BARE_SLASH_PRIORITY.size;
+}
+
+function buildSlashCandidates(commands: readonly ScreenSlashCommand[]): SlashCandidate[] {
+  const candidates: SlashCandidate[] = [];
+  for (const cmd of commands) {
+    const cleanName = normalizeCommandName(cmd.name);
+    if (!cleanName) continue;
+    const cleanDesc = cmd.description ? sanitizeSingleLine(cmd.description) : "";
+    const cleanHint = cmd.argumentHint ? sanitizeSingleLine(cmd.argumentHint) : "";
+    // Display short `/name` in the primary column and plain description in the aligned
+    // secondary column (falling back to argumentHint only when description is absent).
+    const description = cleanDesc || cleanHint || undefined;
+    candidates.push({
+      name: cleanName,
+      nameLower: cleanName.toLowerCase(),
+      label: `/${cleanName}`,
+      description,
+    });
+  }
+  return candidates;
+}
+
+function orderBareSlashCandidates(candidates: readonly SlashCandidate[]): SlashCandidate[] {
+  return [...candidates].sort((a, b) => bareSlashRank(a.nameLower) - bareSlashRank(b.nameLower));
+}
+
+function filterSlashCandidates(
+  candidates: readonly SlashCandidate[],
+  query: string,
+): SlashCandidate[] {
+  const ordered = orderBareSlashCandidates(candidates);
+  if (query.length === 0) return ordered;
+
+  const queryLower = query.toLowerCase();
+  const exact: SlashCandidate[] = [];
+  const prefix: SlashCandidate[] = [];
+  const rest: SlashCandidate[] = [];
+
+  for (const candidate of ordered) {
+    if (candidate.nameLower === queryLower) {
+      exact.push(candidate);
+    } else if (candidate.nameLower.startsWith(queryLower)) {
+      prefix.push(candidate);
+    } else {
+      rest.push(candidate);
+    }
+  }
+
+  const hasFuzzyToken = query
+    .trim()
+    .split(/[\s/]+/)
+    .some((token) => token.length > 0);
+  if (!hasFuzzyToken || rest.length === 0) {
+    return [...exact, ...prefix];
+  }
+
+  const nameFuzzy = fuzzyFilter(rest, query, (c) => c.name);
+  const nameFuzzySet = new Set(nameFuzzy);
+  const descCandidates = rest.filter(
+    (c): c is SlashCandidate & { readonly description: string } =>
+      !nameFuzzySet.has(c) && c.description !== undefined,
+  );
+  const descFuzzy =
+    descCandidates.length > 0 ? fuzzyFilter(descCandidates, query, (c) => c.description) : [];
+
+  return [...exact, ...prefix, ...nameFuzzy, ...descFuzzy];
+}
+
 const TOKEN_DELIMITERS = new Set([" ", "\t", '"', "'", "="]);
 const CJK_PUNCT = /[，．：；！？（）［］｛｝“”‘’…—]/;
 
@@ -265,24 +359,13 @@ export class PenguinAutocompleteProvider implements AutocompleteProvider {
     const spaceIndex = trimmedLeft.indexOf(" ");
     if (spaceIndex === -1) {
       const query = trimmedLeft.slice(1);
-      const candidates = this.commands.map((cmd) => {
-        const cleanName = sanitizeSingleLine(cmd.name.replace(/^\/+/, ""));
-        const cleanHint = cmd.argumentHint ? ` ${sanitizeSingleLine(cmd.argumentHint)}` : "";
-        const cleanDesc = cmd.description ? sanitizeSingleLine(cmd.description) : undefined;
-        return {
-          name: cleanName,
-          label: `/${cleanName}${cleanHint}`,
-          ...(cleanDesc ? { description: cleanDesc } : {}),
-        };
-      });
-      const matched =
-        query.length === 0
-          ? candidates
-          : fuzzyFilter(candidates, query, (c) => `${c.name} ${c.description ?? ""}`);
+      if (query.includes("/")) return null;
+      const candidates = buildSlashCandidates(this.commands);
+      const matched = filterSlashCandidates(candidates, query);
       if (matched.length === 0) return null;
       return {
         prefix: trimmedLeft,
-        items: matched.slice(0, MAX_SUGGESTIONS).map((c) => ({
+        items: matched.map((c) => ({
           value: c.name,
           label: c.label,
           ...(c.description ? { description: c.description } : {}),
@@ -291,10 +374,9 @@ export class PenguinAutocompleteProvider implements AutocompleteProvider {
     }
 
     const commandName = trimmedLeft.slice(1, spaceIndex);
+    if (!commandName) return null;
     const argPrefix = trimmedLeft.slice(spaceIndex + 1);
-    const cmd = this.commands.find(
-      (entry) => sanitizeSingleLine(entry.name.replace(/^\/+/, "")) === commandName,
-    );
+    const cmd = this.commands.find((entry) => normalizeCommandName(entry.name) === commandName);
     if (!cmd?.getArgumentCompletions) return null;
     const rawItems = await cmd.getArgumentCompletions(argPrefix);
     if (signal.aborted || !rawItems || rawItems.length === 0) return null;
