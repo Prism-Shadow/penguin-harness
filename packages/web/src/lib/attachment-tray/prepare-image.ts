@@ -1,0 +1,81 @@
+/**
+ * Turns a picked image into what the composer needs: an object URL for the tile's thumbnail, an
+ * object URL for the lightbox, and the normalized copy to upload (image-plan.ts).
+ *
+ * The work runs on a worker created on first use and kept for the page's life (image-worker.ts).
+ * Where a worker cannot be had — none in the runtime, a construction that throws, a worker with
+ * no `OffscreenCanvas` — the same function runs here instead, still asynchronous end to end. At
+ * most two images are processed at once, whichever side does it.
+ */
+import { processImage } from "./image-process";
+import { Limiter } from "./limiter";
+import type { ImageRequest, ImageResponse } from "./image-worker";
+
+export interface PreparedImage {
+  /** The normalized copy: what is uploaded and sent. */
+  blob: Blob;
+  /** The tile's picture. */
+  thumbUrl: string;
+  /** The lightbox's picture (the normalized copy). */
+  fullUrl: string;
+}
+
+const limiter = new Limiter(2);
+
+/** undefined: not tried yet. null: unavailable here, process on this thread. */
+let worker: Worker | null | undefined;
+let nextId = 0;
+const pending = new Map<number, (response: ImageResponse) => void>();
+
+function getWorker(): Worker | null {
+  if (worker !== undefined) return worker;
+  try {
+    const created = new Worker(new URL("./image-worker.ts", import.meta.url), { type: "module" });
+    created.onmessage = (event: MessageEvent<ImageResponse>) => {
+      const resolve = pending.get(event.data.id);
+      if (resolve) {
+        pending.delete(event.data.id);
+        resolve(event.data);
+      }
+    };
+    // A worker that dies takes its requests with it: answer them as unsupported, which sends
+    // them (and everything after) to this thread instead of leaving them open forever.
+    created.onerror = () => {
+      worker = null;
+      for (const [id, resolve] of pending) resolve({ id, ok: false, unsupported: true });
+      pending.clear();
+    };
+    worker = created;
+  } catch {
+    worker = null;
+  }
+  return worker;
+}
+
+async function processAnywhere(source: Blob): Promise<{ blob: Blob; thumb: Blob }> {
+  const w = getWorker();
+  if (w !== null) {
+    const id = nextId++;
+    const response = await new Promise<ImageResponse>((resolve) => {
+      pending.set(id, resolve);
+      const request: ImageRequest = { id, source };
+      w.postMessage(request);
+    });
+    if (response.ok) return { blob: response.blob, thumb: response.thumb };
+    if (!response.unsupported) throw new Error("unreadable image");
+    worker = null;
+  }
+  return processImage(source);
+}
+
+/** Prepares one image; rejects when the browser cannot decode it. */
+export function prepareImage(source: Blob): Promise<PreparedImage> {
+  return limiter.run(async () => {
+    const { blob, thumb } = await processAnywhere(source);
+    return {
+      blob,
+      thumbUrl: URL.createObjectURL(thumb),
+      fullUrl: URL.createObjectURL(blob),
+    };
+  });
+}

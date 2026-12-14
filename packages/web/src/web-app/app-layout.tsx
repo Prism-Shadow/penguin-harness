@@ -64,7 +64,7 @@ function ShellLayout({ renderRoute }: LayoutProps) {
   const { openAiChat } = useAiBridge();
   useEffect(() => onAiChatRequested(openAiChat), [openAiChat]);
   const background = useBackground();
-  const { user, desktopMode, sessionVia } = useAuth();
+  const { user, sessionVia } = useAuth();
   const { sidebar, drafts } = webAppDeps.useDeps();
   // Desktop shell only (gated inside): system notification when a task finishes while
   // the window is unfocused.
@@ -85,7 +85,7 @@ function ShellLayout({ renderRoute }: LayoutProps) {
   // would show at all; unreachable prefs fail open (treated as not dismissed, banner shows).
   const [passwordBannerDismissed, setPasswordBannerDismissed] = useState<boolean | null>(null);
   const passwordBannerRelevant =
-    Boolean(user?.passwordIsInitial) && nagsAboutInitialPassword({ desktopMode, sessionVia });
+    Boolean(user?.passwordIsInitial) && nagsAboutInitialPassword({ sessionVia });
   useEffect(() => {
     if (!passwordBannerRelevant) return;
     let cancelled = false;
@@ -225,7 +225,7 @@ function ShellLayout({ renderRoute }: LayoutProps) {
       )}
 
       {/* Initial-password notice banner (seed/admin-set password): disappears once passwordIsInitial clears after a successful change.
-          Hidden in desktop mode — the seed password there is random and never shown, so "change it" is meaningless nagging.
+          Hidden in the desktop shell's own window — the seed password there is random and never shown, so "change it" is meaningless nagging.
           The shared notice's banner: the sentence and its "change it now" word centred, the
           close cross at the far edge. Permanently dismissible (per-user ui_prefs); only rendered
           once hydrated prefs confirm it was never dismissed, so it does not flash-then-vanish on

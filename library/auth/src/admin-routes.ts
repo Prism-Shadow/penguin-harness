@@ -1,20 +1,17 @@
 /**
- * Admin user-backend routes: only the built-in admin can use these (403 for non-admins),
- * and desktop mode rejects the whole surface (single-user; 403 `desktop_single_user`).
+ * Admin user-backend routes: only the built-in admin can use these (403 for non-admins), on
+ * every server — the desktop app's included; there is no single-user mode.
  * GET|POST /api/admin/users, POST /api/admin/users/:userId/password, DELETE /api/admin/users/:userId.
  *
- * The users group is this package's (it speaks only the auth service and the desktop-mode
- * guard); the @Component that composes the whole `/api/admin` surface stays with the server
+ * The users group is this package's (it speaks only the auth service); the @Component that composes the whole `/api/admin` surface stays with the server
  * (`http/routes/admin.ts` keeps it, beside the settings and plugin-config groups), because it
  * reaches capability handles a library cannot name.
  */
 import { Hono } from "hono";
 import { HttpError } from "@prismshadow/penguin-library-http/errors";
-import type { DesktopService } from "@prismshadow/penguin-library-setting/desktop-service";
 import type { AppEnv } from "@prismshadow/penguin-library-http/app-env";
 import { pathParam, readJson, requireString } from "@prismshadow/penguin-library-http/validate";
 import type { Admin, UserInfo } from "./auth.js";
-import type { RejectInDesktopMode } from "./ports.js";
 
 /** GET /api/admin/users. */
 export interface AdminUsersResponse {
@@ -40,19 +37,12 @@ export interface AdminPasswordResetRequest {
 
 /** What this route group reaches — bound by its module (the server's src/modules). */
 export interface AdminRouteDeps {
-  desktop: DesktopService | null;
   adminService: Admin;
-  /**
-   * The desktop-mode guard (see ports.ts): the setting domain's `rejectInDesktopMode`, passed
-   * in by the server's component so this package needs no dependency on the setting package.
-   */
-  rejectInDesktopMode: RejectInDesktopMode;
 }
 
 export function adminUsersRoutes(deps: AdminRouteDeps): Hono<AppEnv> {
   const app = new Hono<AppEnv>();
 
-  app.use("*", deps.rejectInDesktopMode(deps));
   app.use("*", async (c, next) => {
     if (!c.var.user.isAdmin) {
       throw new HttpError(403, "admin_required", "Only an admin can perform this operation.");

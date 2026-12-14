@@ -1549,6 +1549,12 @@ export const en: GalleryStrings = {
       newFolder: "New folder",
       editor: "Editor",
       editorLabel: (name: string) => `Editing ${name}`,
+      media: "Video and audio",
+      mediaHint:
+        "The browser's own player, fetching from the file's URL as it plays; an encoding the browser cannot decode says to download instead",
+      mediaAudio: "Audio",
+      mediaUnplayable: "A video the browser cannot decode",
+      unplayable: "The browser can't play this file; download instead",
       drop: "Drop feedback",
       dropAttach: "Drop files to attach",
       dropAttachHint: "Images and files are added to the message draft",
@@ -1663,6 +1669,23 @@ export const en: GalleryStrings = {
       patch: "From a patch",
       diffLabel: "Changes to src/config.ts",
       patchLabel: "Changes to src/limits.ts",
+      composer: "Markdown in the composer",
+      composerHint:
+        "The highlight is display only: markers stay visible and no style changes a glyph's width; what is sent, saved as a draft or recalled is the text as typed. The draft can be edited.",
+      composerDraft: [
+        "# Release notes",
+        "Some **bold**, *emphasis*, ***both*** and `inline code`, with a [link](https://example.test/docs).",
+        "> A quoted line with **bold** inside",
+        "- [ ] a task",
+        "- [x] done, see https://example.test/a_(b).",
+        "1. first",
+        "---",
+        "```ts",
+        "const x = 2 * 3; // *not* emphasis",
+        "```",
+        "Plain: C:\\temp\\*.txt, 2*3*4, snake_case, ~5 min",
+      ].join("\n"),
+      composerSent: "The bubble once sent: the text as typed",
       a2ui: "A2UI blocks",
       a2uiHint:
         "Components a model writes into its reply: weather, clock, countdown, metrics and system-resource widgets, a chart drawn from data, then a choice, a form, steps, a callout and a Mermaid diagram. The widgets are snapshots the model supplies; only the clock and the countdown move. A pick or a submit here shows, as a toast, the text the app would put in the composer.",
@@ -2596,7 +2619,7 @@ export const en: GalleryStrings = {
     attachments: {
       composer: "Composer",
       composerHint:
-        "Staged images and files share one row at the top of the composer: images at one height and their own ratio, files with their kind's glyph, name and size; the remove button always shows.",
+        "Staged images and files share one row at the top of the composer: images in one tile size, cropped to fill it (opened whole), files with their kind's glyph, name and size; the remove button always shows.",
       sent: "Sent message",
       sentHint:
         "The same tiles as the composer, above the text bubble: a row of images, a row of files, one time footer.",
@@ -2611,6 +2634,13 @@ export const en: GalleryStrings = {
       failed: "Failed to load",
       failedHint:
         "An image that cannot load keeps a square tile with the image glyph, and says why on hover.",
+      states: "Processing and uploading",
+      statesHint:
+        "A staged tile spins while it is processed, fills a ring as it uploads, and shows an alert mark when it fails, with the reason on hover; a retryable failure retries on click.",
+      processing: "Processing",
+      uploading: "Uploading 40%",
+      uploadFailed: "Upload failed; click to retry",
+      unreadable: "This image can't be read",
       reset: "Restore every attachment",
       imageAlt: "Image uploaded by user",
       removeImage: "Remove image",

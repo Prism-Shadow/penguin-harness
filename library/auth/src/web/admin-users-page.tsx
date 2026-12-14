@@ -34,7 +34,7 @@ import {
 } from "@prismshadow/penguin-web/internal";
 
 export function AdminUsersSection() {
-  const { user, desktopMode } = useAuth();
+  const { user } = useAuth();
   const [users, setUsers] = useState<UserInfo[] | null>(null);
   const [listError, setListError] = useState<ReactNode>(null);
   const [createOpen, setCreateOpen] = useState(false);
@@ -51,13 +51,12 @@ export function AdminUsersSection() {
   }, []);
 
   useEffect(() => {
-    if (user?.isAdmin && !desktopMode) void reload();
-  }, [user?.isAdmin, desktopMode, reload]);
+    if (user?.isAdmin) void reload();
+  }, [user?.isAdmin, reload]);
 
-  // Registry guard fallback: the settings dialog never offers this page to non-admins or
-  // in desktop mode (where the server rejects the admin-user routes, desktop_single_user);
-  // render nothing rather than half a surface if reached anyway.
-  if (user && (!user.isAdmin || desktopMode)) return null;
+  // Registry guard fallback: the settings dialog never offers this page to non-admins; render
+  // nothing rather than half a surface if reached anyway.
+  if (user && !user.isAdmin) return null;
 
   return (
     <div>

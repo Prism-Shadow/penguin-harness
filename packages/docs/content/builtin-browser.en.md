@@ -110,7 +110,7 @@ When [your own Chrome](#use-your-own-chrome) is connected, the import dialog als
 
 Chrome then opens a page that names the server asking for the cookies. Nothing is sent until you select **Allow** there. Select **Deny**, close the page, or leave it for two minutes, and nothing is sent. When an import from a profile skipped app-bound cookies and your Chrome is connected, **Import through the Chrome extension** in the result takes you straight to this option.
 
-The extension needs the `cookies` permission and access to all sites for this. Neither adds a warning to the ones Chrome showed when you installed it, so updating the extension does not ask again; the page above asks each time.
+Only this import needs the `cookies` permission and access to all sites, so the extension does not ask for them when you install it. When you select **Allow**, it asks Chrome for both; if Chrome asks you and you decline, nothing is sent. Chrome keeps them for later imports, which ask on the page above only.
 
 Import only reads: every file is copied to a temporary directory, read there and deleted, and nothing is written to the other browser. Imported history is kept together with the built-in browser's own, up to the newest 5,000 pages. Import is available to administrators only.
 

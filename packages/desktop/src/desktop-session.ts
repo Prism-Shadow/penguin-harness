@@ -1,13 +1,14 @@
 /**
- * Signing the shell's own window in, for a server the shell did not spawn.
+ * The desktop app's special credential: sessions it mints into its data root, for its window
+ * and for its link to the server.
  *
- * The one-shot PENGUIN_DESKTOP_TOKEN means something only to the server this shell started,
- * so a window pointed at any other instance — attach mode, where another server already
- * holds the data root's lock — landed on the App's sign-in page. That page is a dead end
- * here: the desktop seeds its admin with a random password that is hashed and discarded
- * unseen, so there is nothing to type and nothing to look up.
+ * The app is an ordinary client of whichever server holds its data root — the one it started,
+ * or one started by `penguin server|web` or a launchd job — and the server treats it the same
+ * either way. What sets the app apart is only this credential. The window's sign-in page is a
+ * dead end for it: the admin's password is random, hashed and discarded unseen, so there is
+ * nothing to type and nothing to look up.
  *
- * The way out is the authorization the shell already holds. Being able to read and write a
+ * The way in is the authorization the shell already holds. Being able to read and write a
  * data root is this product's authorization boundary — that directory holds every credential
  * a session could reach — so the shell mints a session row in the root's own web.db and hands
  * the window the cookie for it, the same move `penguin auth token` makes for a script. A root
@@ -39,7 +40,15 @@ export { SESSION_COOKIE };
  * as a browser session does; at anything shorter the window would drop back to the sign-in
  * page on a timer and be rescued again, leaving a dead row behind each time.
  */
-export const ATTACH_SESSION_TTL_MS = 30 * 24 * 60 * 60_000;
+export const WINDOW_SESSION_TTL_MS = 30 * 24 * 60 * 60_000;
+
+/**
+ * How long the shell's own credential lives — the one it opens the desktop link with and stops a
+ * server with, minted apart from the window's so a sign-out in the window cannot cut the shell
+ * off. Only a handshake or a single request reads it, and the shell mints a fresh one for each,
+ * so a short life costs nothing and leaves nothing useful behind.
+ */
+export const SHELL_CREDENTIAL_TTL_MS = 10 * 60_000;
 
 /** What this module needs of `mintApiToken`, so a test can be the minter. */
 export type SessionMinter = (
@@ -87,24 +96,9 @@ export function planSignIn(opts: {
   // the desktop shell's own window, which is what the App reads back to leave the current
   // password out of its change-password form — an account the shell created has a password
   // nobody has ever seen.
-  const minted = opts.mint(opts.root, { ttlMs: ATTACH_SESSION_TTL_MS, via: "desktop" });
-  if (minted.outcome === "no_server") {
-    return {
-      outcome: "failed",
-      failure: {
-        reason: "no_server",
-        detail:
-          `There is no web.db in ${opts.root}, so that data root holds no account to sign in ` +
-          `as. The server this window is talking to keeps its data elsewhere — PENGUIN_HOME ` +
-          `or PENGUIN_WEB_DB points it somewhere this app is not looking.`,
-      },
-    };
-  }
-  if (minted.outcome === "failed") {
-    // The minter's own explanation: a database owned by another OS account, or one an older
-    // release wrote. Passed through whole, because it already names the file and the fix.
-    return { outcome: "failed", failure: { reason: "failed", detail: minted.detail } };
-  }
+  const minted = opts.mint(opts.root, { ttlMs: WINDOW_SESSION_TTL_MS, via: "desktop" });
+  if (minted.outcome !== "minted")
+    return { outcome: "failed", failure: failureOf(opts.root, minted) };
   const expiresAt = Date.parse(minted.expiresAt);
   return {
     outcome: "cookie",
@@ -120,6 +114,38 @@ export function planSignIn(opts: {
       ...(Number.isFinite(expiresAt) ? { expirationDate: Math.floor(expiresAt / 1000) } : {}),
     },
   };
+}
+
+function failureOf(
+  root: string,
+  minted: Exclude<MintTokenResult, { outcome: "minted" }>,
+): SignInFailure {
+  if (minted.outcome === "no_server") {
+    return {
+      reason: "no_server",
+      detail:
+        `There is no web.db in ${root}, so that data root holds no account to sign in ` +
+        `as. The server this window is talking to keeps its data elsewhere — PENGUIN_HOME ` +
+        `or PENGUIN_WEB_DB points it somewhere this app is not looking.`,
+    };
+  }
+  // The minter's own explanation: a database owned by another OS account, or one an older
+  // release wrote. Passed through whole, because it already names the file and the fix.
+  return { reason: "failed", detail: minted.detail };
+}
+
+/**
+ * The shell's own credential (SHELL_CREDENTIAL_TTL_MS): a `desktop` session for the link's
+ * handshake or one shutdown request, sent as the session cookie. Its failures are the window's.
+ */
+export function mintShellCredential(opts: {
+  root: string;
+  mint: SessionMinter;
+}): { outcome: "minted"; cookie: string } | { outcome: "failed"; failure: SignInFailure } {
+  const minted = opts.mint(opts.root, { ttlMs: SHELL_CREDENTIAL_TTL_MS, via: "desktop" });
+  if (minted.outcome !== "minted")
+    return { outcome: "failed", failure: failureOf(opts.root, minted) };
+  return { outcome: "minted", cookie: `${SESSION_COOKIE}=${minted.token}` };
 }
 
 /** The server holding the data root, as its lock records it. */
@@ -144,13 +170,13 @@ export interface SignInDialog {
  */
 export function signInFailureDialog(opts: {
   dataRoot: string;
-  other: OtherServer | null;
+  server: OtherServer | null;
   failure: SignInFailure;
 }): SignInDialog {
   const lines = [
     `Data root: ${opts.dataRoot}`,
-    ...(opts.other !== null
-      ? [`Server using it: port ${opts.other.port}, process ${opts.other.pid}`]
+    ...(opts.server !== null
+      ? [`Server using it: port ${opts.server.port}, process ${opts.server.pid}`]
       : []),
     "",
     opts.failure.detail,
@@ -164,10 +190,7 @@ export function signInFailureDialog(opts: {
     "    penguin server reset-admin-password",
   ];
   return {
-    message:
-      opts.other !== null
-        ? "Another server is using this data root, and the window could not sign itself in."
-        : "The window could not sign itself in.",
+    message: "The window could not sign itself in.",
     detail: lines.join("\n"),
     buttons: ["Continue to the sign-in page"],
   };

@@ -39,8 +39,6 @@ import {
 /** What the file handlers reach. */
 export interface WorkspaceFileRouteDeps {
   workspaceFiles: WorkspaceFiles;
-  /** Whether this server was spawned by the desktop shell — half of the reveal route's gate. */
-  desktopMode: boolean;
   /** Opens a Workspace file's directory in the machine's file manager (the reveal route). */
   fileReveal: WorkspaceFileReveal;
 }
@@ -156,11 +154,11 @@ export function registerWorkspaceFileRoutes(
   /**
    * Shows a Workspace file in the machine's own file manager.
    *
-   * Gated on the same two fields the desktop routes use, and for the same reason: outside
-   * desktop mode there is no window on this machine to open anything beside, and inside it a
-   * browser session is refused because the server cannot tell one signed in from this machine
-   * from one signed in from another — a folder springing open on the server's machine means
-   * nothing to a user who is somewhere else.
+   * Gated as the desktop routes are, and for the same reason: only the desktop app's own window
+   * (a session the shell minted into this server's data root, so a window on this machine,
+   * whoever started the server). A browser session is refused because the server cannot tell
+   * one signed in from this machine from one signed in from another — a folder springing open
+   * on the server's machine means nothing to a user who is somewhere else.
    *
    * The path is resolved the way a read resolves it (`..` and symlink escapes refused, a
    * missing path a 404) before it is handed to the OS, and the answer comes back as soon as
@@ -169,7 +167,6 @@ export function registerWorkspaceFileRoutes(
   app.post(at("/reveal"), async (c) => {
     const workspace = await resolve(c);
     const rel = c.req.query("path") ?? "";
-    if (!deps.desktopMode) throw new HttpError(404, "not_found", "Desktop mode is not enabled.");
     if (c.var.sessionVia !== "desktop") {
       throw new HttpError(
         403,
