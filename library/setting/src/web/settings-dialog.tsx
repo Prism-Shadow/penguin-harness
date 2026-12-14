@@ -103,11 +103,14 @@ export function SettingsDialog({
     pages,
   );
   const contributedByKey = new Map(contributed.map((c) => [c.data.key, c]));
-  const [active, setActive] = useState<SettingsSectionKey | null>(null);
+  const [activeState, setActive] = useState<SettingsSectionKey | null>(section ?? null);
   /** The opening's card focus on the plugin management page, until the viewer picks a page. */
-  const [focus, setFocus] = useState<string | undefined>(undefined);
+  const [focusState, setFocus] = useState<string | undefined>(pluginFocus);
   /** Machine opened on Plugin Sources when routed from Sandbox recovery. */
-  const [sourcesMachine, setSourcesMachine] = useState<string | null | undefined>(pluginMachine);
+  const [sourcesMachineState, setSourcesMachine] = useState<string | null | undefined>(
+    pluginMachine,
+  );
+  const [synced, setSynced] = useState({ open, section, pluginFocus, pluginMachine });
   const requestClose = useGuardedClose(onClose, SETTINGS_SCOPE);
 
   // Each opening starts on the requested page, or the viewer's first: `current` below
@@ -115,12 +118,32 @@ export function SettingsDialog({
   // request) alone — re-running on every sections identity change would yank the user off a
   // page they navigated to.
   useEffect(() => {
+    setSynced((prev) =>
+      prev.open === open &&
+      prev.section === section &&
+      prev.pluginFocus === pluginFocus &&
+      prev.pluginMachine === pluginMachine
+        ? prev
+        : { open, section, pluginFocus, pluginMachine },
+    );
     if (open) {
       setActive(section ?? null);
       setFocus(pluginFocus);
       setSourcesMachine(pluginMachine);
     }
   }, [open, section, pluginFocus, pluginMachine]);
+
+  // Apply a fresh opening's target on the opening render itself so Dialog's initialFocus lands
+  // on the requested page rather than flashing the first section and unmounting its focus.
+  const freshOpening =
+    open &&
+    (synced.open !== open ||
+      synced.section !== section ||
+      synced.pluginFocus !== pluginFocus ||
+      synced.pluginMachine !== pluginMachine);
+  const active = freshOpening ? (section ?? null) : activeState;
+  const focus = freshOpening ? pluginFocus : focusState;
+  const sourcesMachine = freshOpening ? pluginMachine : sourcesMachineState;
 
   // A request naming a plugin page (or a part of one) lands there; one that may name a plugin
   // page waits for the pages rather than falling back to the first page.

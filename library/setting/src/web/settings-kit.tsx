@@ -358,31 +358,80 @@ export function PagedDialog<K extends string>({
   const showGroupHeadings = groups.length > 1;
   const activeItem = groups.flatMap((g) => g.items).find((item) => item.key === active);
   const activeLabel = activeItem?.label ?? title;
-  const railRef = useRef<HTMLElement>(null);
+  const [rail, setRail] = useState<HTMLElement | null>(null);
   const contentRef = useRef<HTMLDivElement>(null);
   const paneRef = useRef<HTMLDivElement>(null);
   const [actionsRow, setActionsRow] = useState<HTMLElement | null>(null);
 
-  // At phone width the rail is a strip: keep the active page's entry in view.
+  // At phone width the rail is a strip: keep the active page's entry in the visible safe area.
   useLayoutEffect(() => {
-    if (!open) return;
-    const rail = railRef.current;
-    const selected = rail?.querySelector<HTMLElement>('[aria-current="page"]');
-    if (!rail || !selected) return;
+    if (!open || !rail) return;
+    let expectedLeft = rail.scrollLeft;
+    let userScrolled = false;
+    let resizeObserver: ResizeObserver | null = null;
+    let mutationObserver: MutationObserver | null = null;
+    const onScroll = () => {
+      if (Math.abs(rail.scrollLeft - expectedLeft) > 1) {
+        userScrolled = true;
+        resizeObserver?.disconnect();
+        mutationObserver?.disconnect();
+      }
+    };
+    rail.addEventListener("scroll", onScroll, { passive: true });
     const reveal = () => {
-      if (rail.scrollWidth <= rail.clientWidth) return;
+      if (userScrolled || rail.scrollWidth <= rail.clientWidth) return;
+      const selected = rail.querySelector<HTMLElement>('[aria-current="page"]');
+      if (!selected) return;
       const strip = rail.getBoundingClientRect();
       const tab = selected.getBoundingClientRect();
-      if (tab.left < strip.left || tab.right > strip.right) {
-        rail.scrollLeft += (tab.left + tab.right - strip.left - strip.right) / 2;
+      const rem = Number.parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
+      const safeRight = Math.max(strip.left, strip.right - 4.5 * rem);
+      if (tab.left < strip.left || tab.right > safeRight) {
+        rail.scrollLeft += (tab.left + tab.right - strip.left - safeRight) / 2;
+        expectedLeft = rail.scrollLeft;
       }
     };
     reveal();
-    if (typeof ResizeObserver === "undefined") return;
-    const observer = new ResizeObserver(reveal);
-    observer.observe(rail);
-    observer.observe(selected);
-    return () => observer.disconnect();
+    const observeTargets = () => {
+      if (!resizeObserver) return;
+      resizeObserver.observe(rail);
+      const selected = rail.querySelector<HTMLElement>('[aria-current="page"]');
+      if (selected) resizeObserver.observe(selected);
+      for (const group of Array.from(rail.children)) resizeObserver.observe(group);
+    };
+    if (typeof ResizeObserver !== "undefined") {
+      resizeObserver = new ResizeObserver(reveal);
+      observeTargets();
+    }
+    if (typeof MutationObserver !== "undefined") {
+      mutationObserver = new MutationObserver(() => {
+        observeTargets();
+        reveal();
+      });
+      mutationObserver.observe(rail, { childList: true, subtree: true });
+    }
+    return () => {
+      rail.removeEventListener("scroll", onScroll);
+      resizeObserver?.disconnect();
+      mutationObserver?.disconnect();
+    };
+  }, [open, active, rail]);
+
+  // If a section swap unmounts the focused control (e.g. a lazy section replacing the fallback
+  // page), focus drops to the dialog root or body; move it to the new page's first control
+  // without touching focus that is already on the rail or any other control.
+  const prevPageRef = useRef({ open, active });
+  useLayoutEffect(() => {
+    const prev = prevPageRef.current;
+    prevPageRef.current = { open, active };
+    if (!open || !prev.open || prev.active === active) return;
+    const content = contentRef.current;
+    if (!content) return;
+    const focused = document.activeElement;
+    if (focused === content || focused === document.body) {
+      const target = firstPageControl(paneRef.current);
+      if (target instanceof HTMLElement) target.focus();
+    }
   }, [open, active]);
 
   return (
@@ -416,7 +465,7 @@ export function PagedDialog<K extends string>({
       >
         <DialogTitle className="sr-only">{title}</DialogTitle>
         <nav
-          ref={railRef}
+          ref={setRail}
           aria-label={title}
           className="flex shrink-0 gap-1 overflow-x-auto border-b bg-sidebar p-2 max-md:pe-12 max-md:[mask-image:linear-gradient(to_left,transparent_2.75rem,black_4.5rem)] md:w-56 md:flex-col md:gap-4 md:overflow-y-auto md:border-e md:border-b-0 md:p-3"
         >
