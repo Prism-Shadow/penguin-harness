@@ -2524,7 +2524,7 @@ export const en: Strings = {
     addGroup: "Add group",
     addGroupTitle: "Add group",
     addGroupDesc:
-      '"Import models" detects (or lets you pick) the endpoint\'s protocol and imports the models you tick from its list; when the endpoint cannot list its models, type the model IDs in the same dialog instead. Imported and typed models all follow the group\'s base URL, API key and protocol. "Create only" makes the group for you to add models one by one. A group appears once its first model is saved.',
+      '"Import models" detects or picks the endpoint\'s protocol and imports the models you tick; if it cannot list them, type their IDs instead. All follow the group\'s base URL, API key and protocol. "Create only" makes the group to add models one by one. A group appears once its first model is saved.',
     groupModeCreate: "Create only",
     groupModeImport: "Import models",
     groupImportFetch: "Fetch model list",

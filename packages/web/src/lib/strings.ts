@@ -2673,7 +2673,7 @@ export const zh = {
     addGroup: "新增分组",
     addGroupTitle: "新增分组",
     addGroupDesc:
-      "「导入模型」检测（或手选）端点协议，列出它提供的模型并导入你勾选的；端点列不出模型时，可在同一弹窗里直接填写模型 ID。导入或填写的模型都跟随分组的 base URL、API key 与协议。「仅新增分组」只建组，模型逐个添加。分组在保存首个模型后出现。",
+      "「导入模型」检测或手选端点协议，导入你勾选的模型；端点列不出模型时可直接填写模型 ID。这些模型都跟随分组的 base URL、API key 与协议。「仅新增分组」只建组，模型逐个添加。分组在保存首个模型后出现。",
     groupModeCreate: "仅新增分组",
     groupModeImport: "导入模型",
     /** The import's first action: list the endpoint's models into the pick list. */
