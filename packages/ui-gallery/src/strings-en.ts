@@ -1152,7 +1152,8 @@ export const en: GalleryStrings = {
       downloads: "Download panel",
       downloadsHint:
         "One row each for a running, a waiting, a finished and a failed download; docked on the right in a wide window, at the bottom in a narrow one",
-      downloadsTitle: "Downloads (1 in progress, 1 waiting)",
+      downloadsTitle: "Downloads",
+      downloadsCounts: "1 active, 1 waiting",
       downloadsList: "Downloads",
       downloadsClose: "Close the downloads panel",
       downloadsClear: "Clear finished",

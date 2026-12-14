@@ -3,9 +3,9 @@
  * rather than to a page, docked on the window's right edge beside the main column, and, where the
  * caller lets the reader size it, the handle on its start edge.
  *
- * Width. The column is the theme's own width until the reader drags the edge, and from then on
- * the dragged width in px, brought within the current window's bounds (dock-width.ts) as it is
- * drawn: a window that narrows shows the column at its ceiling without touching the width the
+ * Width. The column is the theme's own width (no wider than the window's bounds allow) until the
+ * reader drags the edge, and from then on the dragged width in px, brought within the current
+ * window's bounds (dock-width.ts) as it is drawn: a window that narrows shows the column at its ceiling without touching the width the
  * caller keeps. While a drag holds the handle the column follows the pointer, and the caller
  * hears of the width once, on the release; an arrow key, and a double click back to the theme's
  * width, reach the caller at once.
@@ -35,8 +35,11 @@ export interface DockResize {
   onChange: (width: number | null) => void;
 }
 
-/** The theme's own width, as a class, until the edge is dragged. */
-const THEME_WIDTH = " w-72";
+/**
+ * The theme's own width, as a class, until the edge is dragged: room for a file name, and for a
+ * transfer's speed and time left beside its amount on one line.
+ */
+const THEME_WIDTH = " w-80";
 
 export function DockColumn({ resize, children }: { resize?: DockResize; children: ReactNode }) {
   const windowWidth = useWindowWidth();
@@ -75,7 +78,13 @@ export function DockColumn({ resize, children }: { resize?: DockResize; children
     <div
       ref={columnRef}
       data-slot="dock"
-      style={width === null ? undefined : { width }}
+      style={
+        width !== null
+          ? { width }
+          : windowWidth > 0
+            ? { maxWidth: dockMaxWidth(windowWidth) }
+            : undefined
+      }
       className={`relative flex min-h-0 shrink-0 flex-col border-l border-line${width === null ? THEME_WIDTH : ""}`}
     >
       {children}

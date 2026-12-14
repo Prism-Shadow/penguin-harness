@@ -274,6 +274,7 @@ function DownloadSamples() {
     <DownloadPanel
       placement={placement}
       title={t.downloadsTitle}
+      counts={t.downloadsCounts}
       rows={rows}
       listLabel={t.downloadsList}
       onClose={noop}

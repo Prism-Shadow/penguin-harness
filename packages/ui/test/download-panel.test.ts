@@ -4,7 +4,8 @@
  * - It lists one row per download under the header: a running row draws its bar, its amount and
  *   its words (the bar with its value), every other row its words alone, and each row its
  *   actions as named buttons.
- * - The clear press is there only when the caller offers it; the close cross always is.
+ * - The header names the panel and, beside it, the counts the caller gives; the clear button is
+ *   there only when the caller offers it (plain words, no brackets), the close cross always.
  */
 import { createElement } from "react";
 import { describe, expect, it } from "vitest";
@@ -44,7 +45,8 @@ const ROWS: DownloadRowView[] = [
 const render = (over: Partial<DownloadPanelProps> = {}) =>
   renderStatic(
     createElement(DownloadPanel, {
-      title: "Downloads (1 in progress)",
+      title: "Downloads",
+      counts: "1 active",
       rows: ROWS,
       listLabel: "Downloads",
       onClose: noop,
@@ -56,7 +58,8 @@ const render = (over: Partial<DownloadPanelProps> = {}) =>
 describe("DownloadPanel", () => {
   it("lists each download with its transfer line or its words, and its actions as named buttons", () => {
     const html = render();
-    expect(html).toContain("Downloads (1 in progress)");
+    expect(html).toContain(">Downloads<");
+    expect(html).toContain(">1 active<");
     const running = html.slice(html.indexOf('data-download="running"'), html.indexOf("dump.sql"));
     expect(running).toContain("1.2MB/s, 8 s left");
     expect(running).toContain("3.2 / 9.6 MB");
@@ -73,8 +76,7 @@ describe("DownloadPanel", () => {
   it("offers the clear press only when the caller does, and the close cross always", () => {
     expect(render()).toContain('aria-label="Close downloads"');
     expect(render()).not.toContain("Clear finished");
-    expect(render({ clear: { label: "Clear finished", onClick: noop } })).toContain(
-      ">Clear finished<",
-    );
+    const offered = render({ clear: { label: "Clear finished", onClick: noop } });
+    expect(offered).toMatch(/<button[^>]*>Clear finished<\/button>/);
   });
 });

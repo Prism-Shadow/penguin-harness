@@ -1711,9 +1711,11 @@ export const zh = {
   /** The download panel (lib/downloads/): its header, each row's words and actions. */
   downloads: {
     title: "下载",
-    /** The header while some are moving or waiting: each count named only when it is not zero. */
-    titleCounts: (running: number, waiting: number): string =>
-      `下载（${[running > 0 ? `${running} 项进行中` : "", waiting > 0 ? `${waiting} 项等待` : ""].filter(Boolean).join("，")}）`,
+    /** Beside the title while some are moving or waiting: each count named only when it is not zero. */
+    counts: (running: number, waiting: number): string =>
+      [running > 0 ? `${running} 项进行中` : "", waiting > 0 ? `${waiting} 项等待` : ""]
+        .filter(Boolean)
+        .join("，"),
     list: "下载列表",
     close: "关闭下载面板",
     /** The dock column's edge handle. */

@@ -10,8 +10,8 @@
  * - Given the panel open, a reload opens the window with it open again.
  * - Given the panel closed with its cross, it stays closed across a reload; the next download
  *   opens it again.
- * - The header counts the running downloads and the waiting ones apart, naming each only when
- *   there are some.
+ * - The header names the panel and, beside it, counts the running downloads and the waiting ones
+ *   apart, naming each only when there are some, and nothing when none is under way.
  * - Signing out empties the list, takes the panel away and removes the stored list
  *   (`penguin.downloads`) and the panel's state, so the next person on a shared browser finds no
  *   file names behind.
@@ -125,9 +125,9 @@ async function signedIn(items: DownloadItem[]) {
 describe("the download panel's header and sign-out", () => {
   it("counts the running and the waiting downloads apart, naming each only when there are some", async () => {
     await signedIn([row("a", "running"), row("b", "running"), row("c", "waiting")]);
-    expect(header()).toBe("Downloads (2 in progress, 1 waiting)");
+    expect(header()).toBe("Downloads 2 active, 1 waiting");
     await run(() => downloadsStore.setState({ items: [row("c", "waiting"), row("d", "done")] }));
-    expect(header()).toBe("Downloads (1 waiting)");
+    expect(header()).toBe("Downloads 1 waiting");
     await run(() => downloadsStore.setState({ items: [row("d", "done")] }));
     expect(header()).toBe("Downloads");
   });
