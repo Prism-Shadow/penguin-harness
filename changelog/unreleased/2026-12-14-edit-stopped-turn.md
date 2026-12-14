@@ -3,6 +3,7 @@
 - **Date:** 2026-12-14
 - **Type:** feature
 - **Scope:** `web`, `library/session`, `ui-gallery`
+- **PR:** [#2201](https://github.com/Prism-Shadow/penguin-harness/pull/2201)
 
 [中文版](2026-12-14-edit-stopped-turn.zh.md)
 
