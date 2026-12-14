@@ -353,16 +353,21 @@ describe("attachment tray", () => {
     expect(fake.stages).toEqual([]);
   });
 
-  it("says a HEIC photo this browser cannot decode is one", async () => {
+  it("says HEIC photos this browser cannot decode are HEIC, on each tile and once for the batch", async () => {
     const fake = fakePorts();
     fake.ports.prepare = () => Promise.reject(new UnreadableImage(true));
     const tray = new AttachmentTray(fake.ports);
-    tray.addImages([photo("IMG_0001.HEIC")], context().ctx);
+    const { ctx, refusals } = context();
+    tray.addImages([photo("IMG_0001.HEIC"), photo("IMG_0002.HEIC")], ctx);
     await flush();
 
-    const [heic] = tray.getSnapshot().images;
-    expect(heic!.state).toBe("error");
-    expect(heic!.error?.reason).toBe("heic");
+    const images = tray.getSnapshot().images;
+    expect(images.map((i) => [i.state, i.error?.reason])).toEqual([
+      ["error", "heic"],
+      ["error", "heic"],
+    ]);
+    // A touch screen never shows a tile's hint: the reason is said once, out loud.
+    expect(refusals).toEqual([{ kind: "unreadable", heic: true }]);
     expect(fake.stages).toEqual([]);
   });
 

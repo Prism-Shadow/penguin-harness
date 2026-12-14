@@ -49,6 +49,12 @@ const HEARTBEAT_MS = 20_000;
 /** After the page comes back, how long the frames it held are given to arrive before the socket's silence is judged. */
 const RESUME_SETTLE_MS = 1_000;
 /**
+ * A live socket hears a beat every HEARTBEAT_MS: one silent past a beat and a half is not trusted
+ * with what is asked of it now (a page back from the background, a call about to go out). The
+ * watchdog's two beats still decide for a socket nothing is asked of.
+ */
+const STALE_MS = HEARTBEAT_MS * 1.5;
+/**
  * A handshake still not open after this is closed and tried again: the browser reports
  * nothing about a handshake that neither completes nor fails, and every call waits behind it.
  */
@@ -264,7 +270,7 @@ export class ApiSocket {
       this.#resumeCheck = null;
       if (this.#state !== "open") return;
       const silentMs = performance.now() - this.#lastFrameAt;
-      if (silentMs <= HEARTBEAT_MS * 1.5) return;
+      if (silentMs <= STALE_MS) return;
       console.warn(
         `[api-socket] back after ${Math.round(silentMs)} ms without a frame: closing the stale socket to reconnect`,
       );
@@ -470,8 +476,18 @@ export class ApiSocket {
         generation: this.#generation,
       };
       if (this.#state === "open" && this.#ws !== null && !this.#closingOnPurpose) {
-        this.#send(entry);
-        return;
+        const silentMs = performance.now() - this.#lastFrameAt;
+        if (silentMs <= STALE_MS) {
+          this.#send(entry);
+          return;
+        }
+        // A call put on a socket that has missed a beat may go into a dead link (a phone whose
+        // network changed, a link that went half-open) and be lost there with the reply it would
+        // have started: the socket is replaced first, and the call rides the next one.
+        console.warn(
+          `[api-socket] ${Math.round(silentMs)} ms without a frame: replacing the socket before ${method} ${path}`,
+        );
+        this.#closeOnPurpose(undefined, true);
       }
       if (this.#hostUpgradeRequired) {
         reject(new Error("host_upgrade_required"));

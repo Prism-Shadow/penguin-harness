@@ -447,6 +447,8 @@ function refusalText(refusal: IntakeRefusal): string {
       return S.chat.tooManyFiles(refusal.max, refusal.dropped);
     case "too_large":
       return S.chat.attachmentTooLarge(refusal.name, refusal.limitMb);
+    case "unreadable":
+      return refusal.heic ? S.chat.attachmentHeic : S.chat.attachmentUnreadable;
   }
 }
 

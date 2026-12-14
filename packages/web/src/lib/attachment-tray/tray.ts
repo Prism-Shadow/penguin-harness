@@ -91,7 +91,13 @@ export interface IntakeContext {
 export type IntakeRefusal =
   | { kind: "too_many_images"; max: number; dropped: number }
   | { kind: "too_many_files"; max: number; dropped: number }
-  | { kind: "too_large"; name: string; limitMb: number };
+  | { kind: "too_large"; name: string; limitMb: number }
+  /**
+   * Images of the batch the browser could not decode (`heic` when any was a HEIC photo). Their
+   * tiles say so too, but only as a hint, which a touch screen never shows: this is the words a
+   * phone gets. Said once per batch, when the first one fails.
+   */
+  | { kind: "unreadable"; heic: boolean };
 
 /** The parts of a message the tray contributes, in the shapes the task and steer routes take. */
 export type ImagePart = { uploadId: string } | { imageUrl: string };
@@ -245,7 +251,13 @@ export class AttachmentTray {
     }));
     this.#images = [...this.#images, ...added];
     this.#emit();
-    added.forEach((item, i) => void this.#prepareThenUpload(item.id, taken[i]!));
+    let said = false;
+    const unreadable = (heic: boolean) => {
+      if (said) return;
+      said = true;
+      ctx.refuse({ kind: "unreadable", heic });
+    };
+    added.forEach((item, i) => void this.#prepareThenUpload(item.id, taken[i]!, unreadable));
   }
 
   /**
@@ -387,13 +399,20 @@ export class AttachmentTray {
     }
   }
 
-  async #prepareThenUpload(id: string, source: File): Promise<void> {
+  async #prepareThenUpload(
+    id: string,
+    source: File,
+    unreadable?: (heic: boolean) => void,
+  ): Promise<void> {
     let prepared: PreparedImage;
     try {
       prepared = await this.ports.prepare(source);
     } catch (err) {
-      const reason = err instanceof UnreadableImage && err.heif ? "heic" : "unreadable";
-      if (this.#find(id)) this.#patch(id, { state: "error", error: { reason } });
+      const heic = err instanceof UnreadableImage && err.heif;
+      if (this.#find(id)) {
+        this.#patch(id, { state: "error", error: { reason: heic ? "heic" : "unreadable" } });
+        unreadable?.(heic);
+      }
       return;
     }
     if (!this.#find(id)) {

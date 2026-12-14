@@ -54,6 +54,7 @@ beforeEach(() => {
 afterEach(() => {
   vi.useRealTimers();
   vi.unstubAllGlobals();
+  vi.restoreAllMocks();
 });
 
 const last = () => FakeSocket.instances[FakeSocket.instances.length - 1]!;
@@ -743,6 +744,51 @@ describe("robustness", () => {
     vi.advanceTimersByTime(1_000);
     await settle();
     expect(FakeSocket.instances).toHaveLength(2);
+    clock.mockRestore();
+  });
+
+  it("replaces a socket that missed a beat before a call goes out on it", async () => {
+    // The link went half-open a while ago; the watchdog's two beats have not run out yet.
+    let now = 1_000;
+    const clock = vi.spyOn(performance, "now").mockImplementation(() => now);
+    const h = handlers();
+    socket.stream("/api/sessions/s1/stream", h);
+    await settle(2);
+    const stranded = last();
+    stranded.open();
+    stranded.close = () => {};
+    vi.advanceTimersByTime(35_000);
+    now += 35_000;
+
+    const call = socket.call("POST", "/api/sessions/s1/tasks", { body: { input: [] } });
+    expect(stranded.sent.some((f) => f.includes("/tasks"))).toBe(false);
+    vi.advanceTimersByTime(1_000); // the reconnect backoff
+    await settle();
+    expect(FakeSocket.instances).toHaveLength(2);
+    last().open();
+    const sent = last()
+      .frames()
+      .find((f) => (f.call as { path?: string } | undefined)?.path === "/api/sessions/s1/tasks")!;
+    expect(sent).toBeDefined();
+    last().receive({ id: sent.id, status: 202, headers: {}, body: { sessionId: "s1" } });
+    await expect(call).resolves.toMatchObject({ status: 202 });
+    clock.mockRestore();
+  });
+
+  it("puts a call straight on a socket that heard a beat", async () => {
+    let now = 1_000;
+    const clock = vi.spyOn(performance, "now").mockImplementation(() => now);
+    socket.stream("/api/sessions/s1/stream", handlers());
+    await settle(2);
+    last().open();
+    vi.advanceTimersByTime(25_000);
+    now += 25_000;
+    last().receive({ heartbeat: true });
+    vi.advanceTimersByTime(10_000);
+    now += 10_000;
+    void socket.call("POST", "/api/sessions/s1/tasks", { body: { input: [] } });
+    expect(FakeSocket.instances).toHaveLength(1);
+    expect(last().sent.some((f) => f.includes("/tasks"))).toBe(true);
     clock.mockRestore();
   });
 
