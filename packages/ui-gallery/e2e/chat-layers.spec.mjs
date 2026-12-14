@@ -98,7 +98,11 @@ test("Save explains an invalid goal budget and Escape preserves the previous bud
 test("both plugin filters show the full selection on narrow phones", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/app.html?route=/plugins&mode=light&lang=en");
-  const values = page.locator('main [data-slot="select-value"]');
+  const group = page.getByRole("combobox", { name: "Group by", exact: true });
+  const sort = page.getByRole("combobox", { name: "Sort", exact: true });
+  const values = group.or(sort).locator('[data-slot="select-value"]');
+  await expect(group).toBeVisible();
+  await expect(sort).toBeVisible();
   await expect(values).toHaveCount(2);
   const checkLabels = async () => {
     for (const width of [390, 360, 320]) {
@@ -115,8 +119,8 @@ test("both plugin filters show the full selection on narrow phones", async ({ pa
     }
   };
   await checkLabels();
-  await page.getByRole("combobox", { name: "Sort" }).click();
+  await sort.click();
   await page.getByRole("option", { name: "Most used in this Project" }).click();
-  await expect(values.last()).toHaveText("Most used in this Project");
+  await expect(sort).toContainText("Most used in this Project");
   await checkLabels();
 });
