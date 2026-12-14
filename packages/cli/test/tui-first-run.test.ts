@@ -166,6 +166,21 @@ function occurrences(haystack: string, needle: string): number {
   return haystack.split(needle).length - 1;
 }
 
+function splitComposerFrame(lines: readonly string[]): { welcomeTop: string; footer: string } {
+  let promptIdx = -1;
+  for (let i = lines.length - 1; i >= 0; i -= 1) {
+    if (lines[i]!.startsWith("› ")) {
+      promptIdx = i;
+      break;
+    }
+  }
+  expect(promptIdx).toBeGreaterThan(0);
+  return {
+    welcomeTop: lines.slice(0, promptIdx - 1).join("\n"),
+    footer: lines.slice(promptIdx + 2).join("\n"),
+  };
+}
+
 let server: FakeServer;
 let uninstall: () => void;
 const activeScreens: PenguinTuiScreen[] = [];
@@ -194,8 +209,7 @@ describe("TUI first-run and model readiness UX", () => {
 
     const enLines = en.term.renderedFrameLines();
     const enText = enLines.join("\n");
-    const enFooter = enLines[enLines.length - 1]!;
-    const enWelcomeTop = enLines.slice(0, 12).join("\n");
+    const { welcomeTop: enWelcomeTop, footer: enFooter } = splitComposerFrame(enLines);
 
     expect(enLines).toHaveLength(24);
     for (const line of enLines) {
@@ -210,9 +224,9 @@ describe("TUI first-run and model readiness UX", () => {
     expect(occurrences(enWelcomeTop, "/login")).toBe(1);
     expect(enWelcomeTop).not.toContain("penguin-harness-wt");
     expect(enWelcomeTop).not.toContain("Model setup required");
+    expect(enWelcomeTop).not.toContain("·");
     expect(enText).not.toContain("penguin config");
     expect(enText).not.toContain("none (the Project has no default model)");
-    expect(enText).not.toContain("·");
     // Footer carries concise /login hint and workspace directory once.
     expect(enFooter).toContain("/login");
     expect(enFooter).toContain("penguin-harness-wt/tui");
@@ -231,8 +245,7 @@ describe("TUI first-run and model readiness UX", () => {
 
     const zhLines = zh.term.renderedFrameLines();
     const zhText = zhLines.join("\n");
-    const zhFooter = zhLines[zhLines.length - 1]!;
-    const zhWelcomeTop = zhLines.slice(0, 10).join("\n");
+    const { welcomeTop: zhWelcomeTop, footer: zhFooter } = splitComposerFrame(zhLines);
 
     expect(zhLines).toHaveLength(18);
     for (const line of zhLines) {
@@ -246,9 +259,9 @@ describe("TUI first-run and model readiness UX", () => {
     expect(occurrences(zhWelcomeTop, "/login")).toBe(1);
     expect(zhWelcomeTop).not.toContain("penguin-harness-wt");
     expect(zhWelcomeTop).not.toContain("需要配置模型");
+    expect(zhWelcomeTop).not.toContain("·");
     expect(zhText).not.toContain("penguin config");
     expect(zhText).not.toContain("Project 没有默认模型");
-    expect(zhText).not.toContain("·");
     expect(zhFooter).toContain("/login");
     expect(zhFooter).not.toContain("Project 没有默认模型");
 
@@ -272,8 +285,7 @@ describe("TUI first-run and model readiness UX", () => {
     await vi.waitFor(() => expect(tui.term.started).toBe(true));
 
     const lines = tui.term.renderedFrameLines();
-    const welcomeTop = lines.slice(0, 12).join("\n");
-    const footer = lines[lines.length - 1]!;
+    const { welcomeTop, footer } = splitComposerFrame(lines);
 
     expect(welcomeTop).toContain("/login");
     expect(welcomeTop).not.toContain("/default");
@@ -299,8 +311,7 @@ describe("TUI first-run and model readiness UX", () => {
     await vi.waitFor(() => expect(en.term.started).toBe(true));
 
     const enLines = en.term.renderedFrameLines();
-    const enWelcomeTop = enLines.slice(0, 12).join("\n");
-    const enFooter = enLines[enLines.length - 1]!;
+    const { welcomeTop: enWelcomeTop, footer: enFooter } = splitComposerFrame(enLines);
 
     expect(enLines).toHaveLength(24);
     for (const line of enLines) expect(visibleWidth(line)).toBeLessThanOrEqual(80);
@@ -325,8 +336,7 @@ describe("TUI first-run and model readiness UX", () => {
     await vi.waitFor(() => expect(zh.term.started).toBe(true));
 
     const zhLines = zh.term.renderedFrameLines();
-    const zhWelcomeTop = zhLines.slice(0, 10).join("\n");
-    const zhFooter = zhLines[zhLines.length - 1]!;
+    const { welcomeTop: zhWelcomeTop, footer: zhFooter } = splitComposerFrame(zhLines);
 
     expect(zhLines).toHaveLength(18);
     for (const line of zhLines) expect(visibleWidth(line)).toBeLessThanOrEqual(60);

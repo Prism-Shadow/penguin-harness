@@ -746,14 +746,16 @@ describe("TUI screen input, focus, completion, overlays, and lifecycle", () => {
       ],
     });
     const headView = screen.getRenderedLines(90).join("\n");
+    expect(headView).toContain("Subagent: agent-a1b");
     expect(headView).toContain("payload-row-1");
-    expect(headView).toContain("Lines 1-15/28");
+    expect(headView).toMatch(/Lines 1-\d+\/28/);
     expect(headView).not.toContain("payload-row-28");
 
     term.send("\x1b[6~"); // PageDown reveals the tail of the long payload
     const tailView = screen.getRenderedLines(90).join("\n");
     expect(tailView).toContain("payload-row-28");
-    expect(tailView).toContain("Lines 14-28/28");
+    expect(tailView).toMatch(/Lines \d+-28\/28/);
+    expect(tailView).not.toMatch(/Lines 1-\d+\/28/);
 
     term.send("2"); // Digit selects "Allow session"
     expect(await first).toEqual({ id: "ap-custom", decision: "allow", optionId: "session" });

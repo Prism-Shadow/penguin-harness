@@ -19,9 +19,9 @@
  *   added (`+`), removed (`-`), and hunk (`@@`) lines receive distinct native ANSI colors.
  * - Given CJK Markdown, CJK tool output, CJK queued items, and CJK footer metadata at narrow and
  *   standard widths, every rendered line fits strictly within the viewport column budget.
- * - Given Agent, model, thinking level, workspace, remote flag, and usage metrics, the footer
- *   displays context (hiding redundant token/cost clutter) and optional whole F1 help without
- *   overflowing or using middle-dot separators.
+ * - Given Agent, model, thinking level, workspace, remote flag, and usage metrics, the adaptive
+ *   footer displays identity, permission/metrics (with cost coexisting alongside context while
+ *   omitting redundant total tokens), and optional timing/hints without overflowing columns.
  * - Given `locale: "zh"` (or switching via `setLocale("zh")`), banner, thinking, tool statuses,
  *   queued header, approval, footer hints, and help render in localized Chinese copy.
  * - Given untrusted OSC/CSI/C1/DCS/APC escape sequences, carriage-return overwrite payloads,
@@ -111,6 +111,16 @@ class FakeTerminal implements Terminal {
   lastOutputPlain(): string {
     return stripTerminalSequences(this.writes.join("").replace(/\x1b\[\?2026[hl]/g, ""));
   }
+}
+
+function extractFooterLines(rendered: readonly string[]): string[] {
+  const plain = rendered.map((line) => stripTerminalSequences(line));
+  for (let i = plain.length - 1; i >= 0; i -= 1) {
+    if (plain[i]!.startsWith("›")) {
+      return plain.slice(i + 2);
+    }
+  }
+  throw new Error("Expected composer prompt line before footer");
 }
 
 function captureOverlayFrame(term: FakeTerminal, screen: PenguinTuiScreen): string[] {
@@ -405,27 +415,35 @@ describe("TUI screen rendering, caching, toggles, CJK, diffs, bilingual copy, an
     }
 
     const plain = stripTerminalSequences(rendered.join("\n"));
-    const narrowFooter = stripTerminalSequences(rendered[rendered.length - 1]!);
+    const narrowFooterLines = extractFooterLines(rendered);
+    const narrowFooter = narrowFooterLines.join("\n");
     expect(plain).toContain("代码助手");
     expect(plain).toContain("待发送（1）");
     expect(plain).toContain("运行中……");
-    // Narrow footer hides redundant tokens/cost, displays context, and keeps F1 whole or omitted
+    // Adaptive footer shows identity + remote/cost/context (coexisting, omitting redundant total tokens) and whole F1 help.
+    expect(narrowFooterLines.length).toBeGreaterThanOrEqual(2);
+    expect(narrowFooterLines[0]).toContain("deepseek-v4-pro");
     expect(narrowFooter).toContain("上下文");
     expect(narrowFooter).toContain("6%");
+    expect(narrowFooter).toContain("$0.14");
     expect(narrowFooter).toContain("远程");
     expect(narrowFooter).not.toContain("tokens 18.5k");
-    expect(narrowFooter).not.toContain("$0.14");
     if (narrowFooter.includes("F1")) {
       expect(narrowFooter).toContain("F1 帮助");
     }
-    // Ensure no middle dots are introduced as UI separators
-    expect(plain).not.toContain("·");
 
-    const wideFooter = stripTerminalSequences(screen.getRenderedLines(100).at(-1)!);
+    const wideRendered = screen.getRenderedLines(100);
+    for (const line of wideRendered) {
+      expect(visibleWidth(line)).toBeLessThanOrEqual(100);
+    }
+    const wideFooterLines = extractFooterLines(wideRendered);
+    const wideFooter = wideFooterLines.join("\n");
+    expect(wideFooterLines[0]).toContain("deepseek-v4-pro");
     expect(wideFooter).toContain("上下文 12.4k/200k (6%)");
+    expect(wideFooter).toContain("$0.14");
+    expect(wideFooter).toContain("远程");
     expect(wideFooter).toContain("F1 帮助");
     expect(wideFooter).not.toContain("tokens 18.5k");
-    expect(wideFooter).not.toContain("$0.14");
   });
 
   it("switches bilingual copy dynamically between English and Chinese", () => {
@@ -637,27 +655,51 @@ describe("TUI screen rendering, caching, toggles, CJK, diffs, bilingual copy, an
         usage: { contextLabel: "8k", tokensLabel: "10k", costLabel: "$0.02", elapsed: "1.2s" },
       },
     });
-    const wideFooter = stripTerminalSequences(screen.getRenderedLines(110).at(-1)!);
-    expect(wideFooter).toContain("https://remote.example (remote)");
-    expect(wideFooter).toContain("read-only");
-    expect(wideFooter).toContain("ready");
-    expect(wideFooter).toContain("ctx 8k");
-    expect(wideFooter).toContain("F1 help");
+    const wideLines = screen.getRenderedLines(110);
+    for (const line of wideLines) {
+      expect(visibleWidth(line)).toBeLessThanOrEqual(110);
+    }
+    const wideFooterLines = extractFooterLines(wideLines);
+    const wideFooter = wideFooterLines.join("\n");
+    expect(wideFooterLines).toHaveLength(2);
+    expect(wideFooterLines[0]).toContain("https://remote.example");
+    expect(wideFooterLines[1]).toContain("Read-only");
+    expect(wideFooterLines[1]).toContain("remote");
+    expect(wideFooterLines[1]).toContain("ready");
+    expect(wideFooterLines[1]).toContain("$0.02");
+    expect(wideFooterLines[1]).toContain("ctx 8k");
+    expect(wideFooterLines[1]).toContain("F1 help");
+    expect(wideFooter).not.toContain("1.2s");
     expect(wideFooter).not.toContain("tokens 10k");
-    expect(wideFooter).not.toContain("$0.02");
 
-    const narrowFooterLines = screen.getRenderedLines(46);
-    const narrowFooter = stripTerminalSequences(narrowFooterLines.at(-1)!);
-    expect(visibleWidth(narrowFooterLines.at(-1)!)).toBeLessThanOrEqual(46);
+    const narrowLines = screen.getRenderedLines(46);
+    for (const line of narrowLines) {
+      expect(visibleWidth(line)).toBeLessThanOrEqual(46);
+    }
+    const narrowFooterLines = extractFooterLines(narrowLines);
+    const narrowFooter = narrowFooterLines.join("\n");
+    expect(narrowFooter).toContain("https://remote.example");
+    expect(narrowFooter).toContain("Read-only");
+    expect(narrowFooter).toContain("remote");
+    expect(narrowFooter).toContain("$0.02");
     expect(narrowFooter).toContain("ctx 8k");
+    expect(narrowFooter).not.toContain("1.2s");
     expect(narrowFooter).not.toContain("tokens 10k");
-    expect(narrowFooter).not.toContain("$0.02");
     if (narrowFooter.includes("F1")) {
       expect(narrowFooter).toContain("F1 help");
     }
     for (const line of screen.getRenderedLines(80)) {
       expect(visibleWidth(line)).toBeLessThanOrEqual(80);
     }
+
+    // Short terminal collapses footer to a single compact row while keeping key signals.
+    term.resize(80, 14);
+    const compactFooterLines = extractFooterLines(screen.getRenderedLines(80));
+    expect(compactFooterLines).toHaveLength(1);
+    expect(compactFooterLines[0]).toContain("Read-only");
+    expect(compactFooterLines[0]).toContain("remote");
+    expect(compactFooterLines[0]).toContain("ctx 8k");
+    expect(compactFooterLines[0]).toContain("F1 help");
   });
 
   it("budgets Help overlay height on an 80x24 and shorter terminal so horizontal rules, footer, hints, and final shortcuts stay accessible via Down", () => {

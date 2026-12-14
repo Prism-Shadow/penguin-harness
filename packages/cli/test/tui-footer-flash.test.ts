@@ -157,12 +157,13 @@ describe("TUI footer flash lifecycle, priority, and contextual hint wiring", () 
     screen.flashFooter!("Copied latest assistant response (42 chars).", { tone: "success" });
 
     const duringFlash = screen.getRenderedLines(100);
-    const [row1, row2] = duringFlash.slice(-2);
+    const [row1, row2, row3] = duringFlash.slice(-3);
     expect(stripTerminalSequences(row1!)).toContain("claude-opus-4 (anthropic)");
-    expect(stripTerminalSequences(row1!)).toContain("ctx 12k/200k (6%)");
-    expect(row2).toContain("\x1b[32mCopied latest assistant response (42 chars).\x1b[0m");
+    expect(stripTerminalSequences(row2!)).toContain("Read-only");
+    expect(stripTerminalSequences(row2!)).toContain("ctx 12k/200k (6%)");
+    expect(row3).toContain("\x1b[32mCopied latest assistant response (42 chars).\x1b[0m");
     // Transcript scrollback above the composer stays completely clean.
-    expect(stripTerminalSequences(duringFlash.slice(0, -5).join("\n"))).not.toContain("Copied");
+    expect(stripTerminalSequences(duringFlash.slice(0, -6).join("\n"))).not.toContain("Copied");
 
     // Still present right before the 3-second boundary, then clears cleanly at 3000ms.
     vi.advanceTimersByTime(2999);
@@ -175,7 +176,7 @@ describe("TUI footer flash lifecycle, priority, and contextual hint wiring", () 
     const [afterRow1, afterRow2] = afterExpiry.slice(-2);
     expect(stripTerminalSequences(afterRow1!)).toContain("claude-opus-4 (anthropic)");
     expect(stripTerminalSequences(afterRow2!)).not.toContain("Copied");
-    expect(stripTerminalSequences(afterRow2!)).toContain("Ctrl+L model");
+    expect(stripTerminalSequences(afterRow2!)).toContain("Read-only");
     expect(stripTerminalSequences(afterRow2!)).toContain("/ commands");
     expect(stripTerminalSequences(afterRow2!).endsWith("F1 help")).toBe(true);
 
@@ -183,7 +184,7 @@ describe("TUI footer flash lifecycle, priority, and contextual hint wiring", () 
     term.rows = FOOTER_TWO_ROW_MIN_ROWS - 1;
     screen.flashFooter!("Saved default model.", { tone: "success" });
     expect(stripTerminalSequences(screen.getRenderedLines(100).at(-1)!)).toBe(
-      "Saved default model.",
+      "  Saved default model.",
     );
     screen.clearFooterFlash!();
     expect(stripTerminalSequences(screen.getRenderedLines(100).at(-1)!)).toContain("claude-opus-4");
@@ -204,20 +205,20 @@ describe("TUI footer flash lifecycle, priority, and contextual hint wiring", () 
     screen.start();
 
     screen.flashFooter!("First flash");
-    expect(screen.getRenderedLines(100).at(-1)).toBe("First flash");
+    expect(screen.getRenderedLines(100).at(-1)).toBe("  First flash");
 
     // Whitespace-only flash never clobbers an active flash.
     screen.flashFooter!("   \t  ");
-    expect(screen.getRenderedLines(100).at(-1)).toBe("First flash");
+    expect(screen.getRenderedLines(100).at(-1)).toBe("  First flash");
 
     // Second flash at t=2000ms replaces immediately and resets the full 3000ms window (invalid durationMs falls back).
     vi.advanceTimersByTime(2000);
     screen.flashFooter!("Second flash wins", { durationMs: -50 });
-    expect(screen.getRenderedLines(100).at(-1)).toBe("Second flash wins");
+    expect(screen.getRenderedLines(100).at(-1)).toBe("  Second flash wins");
 
     // Passing t=3000ms (first timer's old deadline) must NOT expire the second flash.
     vi.advanceTimersByTime(1500);
-    expect(screen.getRenderedLines(100).at(-1)).toBe("Second flash wins");
+    expect(screen.getRenderedLines(100).at(-1)).toBe("  Second flash wins");
 
     // Expires cleanly at t=5000ms (3000ms after the second flash).
     vi.advanceTimersByTime(1500);
@@ -258,7 +259,7 @@ describe("TUI footer flash lifecycle, priority, and contextual hint wiring", () 
 
     // Active flash yields to Help overlay and returns when Help closes before expiry.
     screen.flashFooter!("Copied reply", { durationMs: 3000 });
-    expect(screen.getRenderedLines(100).at(-1)).toBe("Copied reply");
+    expect(screen.getRenderedLines(100).at(-1)).toBe("  Copied reply");
 
     screen.openHelp();
     const helpFooter = screen.getRenderedLines(100).at(-1)!;
@@ -266,7 +267,7 @@ describe("TUI footer flash lifecycle, priority, and contextual hint wiring", () 
     expect(helpFooter).toContain("F1 help");
     expect(helpFooter).not.toContain("Copied reply");
     screen.closeOverlay();
-    expect(screen.getRenderedLines(100).at(-1)).toBe("Copied reply");
+    expect(screen.getRenderedLines(100).at(-1)).toBe("  Copied reply");
 
     // Picker overlay also suppresses active or incoming flash.
     const pickerPromise = screen.openPicker({
@@ -283,9 +284,9 @@ describe("TUI footer flash lifecycle, priority, and contextual hint wiring", () 
     // Exit-confirm takes priority over active or incoming flash.
     screen.flashFooter!("Should yield to exit confirm");
     term.send("\x03"); // idle Ctrl+C arms exit-confirm
-    expect(screen.getRenderedLines(100).at(-1)).toBe("Press Ctrl+C again to leave");
+    expect(screen.getRenderedLines(100).at(-1)).toBe("  Press Ctrl+C again to leave");
     screen.flashFooter!("Still yields to exit confirm");
-    expect(screen.getRenderedLines(100).at(-1)).toBe("Press Ctrl+C again to leave");
+    expect(screen.getRenderedLines(100).at(-1)).toBe("  Press Ctrl+C again to leave");
     term.send("\x1b"); // Esc disarms exit-confirm
 
     // Inline approval replaces bottom chrome completely (no flash leakage).
@@ -323,7 +324,7 @@ describe("TUI footer flash lifecycle, priority, and contextual hint wiring", () 
       expect(visibleWidth(line)).toBeLessThanOrEqual(90);
     }
     const flashRow = lines.at(-1)!;
-    expect(flashRow).toBe("已复制内容 第二行");
+    expect(flashRow).toBe("  已复制内容 第二行");
     expect(flashRow).not.toContain("\x1b");
     expect(flashRow).not.toContain("\u202e");
 
