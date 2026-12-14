@@ -174,6 +174,7 @@ import {
   toastApiError,
   failureNode,
   useProjectIfAny,
+  startDownload,
 } from "@prismshadow/penguin-web/internal";
 import {
   MachineCover,
@@ -1729,6 +1730,11 @@ export function WorkspaceBrowser({
     }
   };
 
+  /** Downloads a file through the app's downloader, which lists it with its progress. */
+  const downloadFile = (filePath: string): void => {
+    void startDownload({ url: files.fileUrl(filePath, true), name: baseName(filePath) });
+  };
+
   // ------------------------------------------------------------------------ context menus
 
   const copyPath = (target: FileMenuTarget): void => {
@@ -2108,8 +2114,7 @@ export function WorkspaceBrowser({
               <WorkspaceFileMenuRows
                 target={treeMenuTarget}
                 labels={fileMenuLabels}
-                downloadHref={(path) => files.fileUrl(path, true)}
-                downloadName={baseName}
+                onDownload={downloadFile}
                 onCopyPath={(t) => {
                   closeTreeMenu();
                   copyPath(t);
@@ -2537,14 +2542,14 @@ export function WorkspaceBrowser({
         {richToggle}
         {canEdit && editButton}
         <Tooltip label={S.files.download} placement="bottom" className="shrink-0">
-          <a
-            href={files.fileUrl(preview.path, true)}
-            download={preview.name}
+          <button
+            type="button"
+            onClick={() => downloadFile(preview.path)}
             aria-label={S.files.download}
             className={iconActionClass}
           >
             <GlyphIcon d={ICONS.download} size={ICON_SIZE.iconButton} />
-          </a>
+          </button>
         </Tooltip>
         {isShellWindow && (
           <Tooltip label={S.files.revealInFolder} placement="bottom" className="shrink-0">
@@ -2655,8 +2660,7 @@ export function WorkspaceBrowser({
             <WorkspaceFileMenuRows
               target={{ path: shown.path, kind: "file" }}
               labels={fileMenuLabels}
-              downloadHref={(path) => files.fileUrl(path, true)}
-              downloadName={baseName}
+              onDownload={downloadFile}
               onCopyPath={(t) => {
                 previewMenu.close();
                 copyPath(t);
