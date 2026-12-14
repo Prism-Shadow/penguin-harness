@@ -79,12 +79,14 @@ export function DesignPage() {
 
   return (
     <div className="flex min-w-0 flex-1 items-stretch">
-      <div className="flex min-w-0 flex-1 flex-col">
+      {/* The page gutter and title line every page shares (app.css, --site-page-px / --site-page-pt). */}
+      <div className="flex min-w-0 flex-1 flex-col px-(--site-page-px)">
         <article
           className={cn(
-            "mx-auto w-full min-w-0 px-4 py-6 md:px-0 lg:pt-12 lg:pb-8",
-            // A React page brings its own type; the docs prose (15px, chip-styled code) is for MDX.
-            Custom ? "max-w-[72rem] md:px-6" : "kit-prose max-w-[40rem]"
+            "w-full min-w-0 pt-(--site-page-pt) pb-6 lg:pb-8",
+            // A React page brings its own type and is a wide page: left-aligned, up to 72rem. The
+            // docs prose (15px, chip-styled code) is for MDX, in the centred 40rem column.
+            Custom ? "max-w-[72rem]" : "kit-prose mx-auto max-w-[40rem]"
           )}
           data-page={`design-${slug}`}
         >

@@ -15,8 +15,9 @@ export function PatternsIndex() {
   const t = strings[lang]
   const groups = groupedPatterns(lang)
   return (
-    <div className="min-w-0 flex-1 px-4 py-8 md:px-0 lg:py-10" data-page="patterns">
-      <div className="mx-auto w-full max-w-[48rem] xl:mx-0 xl:max-w-[60rem]">
+    // A wide page: the shared gutter and title line (app.css), left-aligned, up to 72rem.
+    <div className="min-w-0 flex-1 px-(--site-page-px) pt-(--site-page-pt) pb-8 lg:pb-10" data-page="patterns">
+      <div className="w-full max-w-[72rem]">
         <h1 className="font-heading text-3xl font-semibold tracking-tight">{t.nav.patterns}</h1>
         {groups.map((g) => (
           <section key={g.id} aria-labelledby={`group-${g.id}`} className="mt-10 first-of-type:mt-8">
@@ -24,7 +25,9 @@ export function PatternsIndex() {
               {g.title}
             </h2>
             <p className="text-muted-foreground mt-1 text-sm text-pretty">{g.description}</p>
-            <ul className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            {/* Two columns until xl: beside the sidebar at 1024 a third would leave a card
+                narrower than its picture and the 16px round it. */}
+            <ul className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
               {g.pages.map((p) => {
                 const covers = lang === "zh" ? (p.coversZh ?? p.covers) : p.covers
                 return (
@@ -36,7 +39,9 @@ export function PatternsIndex() {
                       <span
                         aria-hidden="true"
                         inert
-                        className="bg-muted/40 flex aspect-[16/10] items-center justify-center overflow-hidden border-b p-4"
+                        // One picture recipe for every card (app.css, .kit-thumb): a 176 × 132 frame
+                        // with the drawing centred in it, 20px above and below at every card width.
+                        className="kit-thumb bg-muted/40 flex items-center justify-center overflow-hidden border-b px-4 py-5"
                       >
                         <ThumbArt name={p.slug} />
                       </span>

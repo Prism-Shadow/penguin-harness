@@ -4,6 +4,39 @@
 
 @source "./";
 
+/* The site's page gutters, one set for every page (S1-03 of the d1 review).
+     --site-gutter        24px: from the window edge to the content of any page with no sidebar beside
+                          it (every page below lg, and the hero pages at every width). It is the
+                          header's own gutter (px-6), so a page starts under the logo.
+     --site-wide-gutter   32px: from the sidebar column (x=296 at lg) to a wide page's content, so its
+                          title starts at x=328; the same on its right.
+     --site-page-px       What a page actually sets as its inline padding: `px-(--site-page-px)`. It is
+                          --site-gutter by default, and inside a sidebar layout (.site-shell, which
+                          keeps ui.shadcn.com's 8px edge) it is the rest of the way to 24px below lg and
+                          --site-wide-gutter from lg.
+     --site-page-pt       From the header to a page's h1: 24px, 48px from lg (the h1 sits at y=112).
+   A page under the header writes `px-(--site-page-px) pt-(--site-page-pt)` and nothing else for
+   its edge; a wide page is left-aligned in a 72rem box, a prose page centres its 40rem column. */
+:root {
+  --site-gutter: 1.5rem;
+  --site-wide-gutter: 2rem;
+  --site-page-px: var(--site-gutter);
+  --site-page-pt: 1.5rem;
+}
+.site-shell {
+  --site-shell-inset: 0.5rem;
+  --site-page-px: calc(var(--site-gutter) - var(--site-shell-inset));
+  padding-inline: var(--site-shell-inset);
+}
+@media (width >= 64rem) {
+  :root {
+    --site-page-pt: 3rem;
+  }
+  .site-shell {
+    --site-page-px: var(--site-wide-gutter);
+  }
+}
+
 /* Site-only styles: prose, code and the preview stage. Components never use these. */
 @layer components {
   /* ui.shadcn.com's docs type: 15px on a 1.75 line. */
@@ -390,6 +423,27 @@
     content: counter(pin);
     @apply bg-foreground text-background absolute top-0.5 left-0 flex size-5 items-center justify-center rounded-full text-[11px] font-medium tabular-nums;
   }
+  /* /patterns cards (src/pages/patterns-index.tsx): every thumbnail is the same frame, whatever its
+     drawing brings. The drawings (src/site/pattern-art*.tsx) come as a 176 × 132 window or as a card
+     that hugs its rows (40 to 120px tall); here each becomes the one 176 × 132 card frame, with its
+     rows centred in it. A window with a title bar (no padding of its own) keeps its bar at the top.
+     Important, because the drawings size themselves with utilities, which outrank this layer. */
+  .kit-thumb > * {
+    width: 11rem !important;
+    height: 8.25rem !important;
+    aspect-ratio: auto !important;
+    flex: none;
+    justify-content: center;
+  }
+  .kit-thumb > :is(.p-0, .overflow-hidden:not([class*="p-2"])) {
+    justify-content: flex-start;
+  }
+  /* A drawing with no card of its own (a bare stack of parts) gets the frame's; a wrapper round a
+     whole window (a div holding a div card) is left alone. */
+  .kit-thumb > :not(.bg-card, :has(> div.bg-card)) {
+    @apply bg-card ring-foreground/10 rounded-lg p-2.5 ring-1;
+  }
+
   /* Guidelines: at most five one-sentence rules. */
   .kit-guidelines > ul {
     @apply flex list-disc flex-col gap-2 pl-5;

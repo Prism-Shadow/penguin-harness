@@ -77,13 +77,15 @@ export function DocsPage({ kind }: { kind: Kind }) {
 
   return (
     // ui.shadcn.com's page: a 640px column centred in the space beside the sidebar, and a 288px
-    // table of contents at the right edge from xl.
+    // table of contents at the right edge from xl. The column's box carries the page gutter
+    // (app.css, --site-page-px) at every width, so an article wider than the space left for it
+    // (a pattern page at 1024) still stands clear of the sidebar and the window edge.
     <div className="flex min-w-0 flex-1 items-stretch">
-      <div className="flex min-w-0 flex-1 flex-col">
+      <div className="flex min-w-0 flex-1 flex-col px-(--site-page-px)">
       {/* A pattern page leads with a picture and sets its do and don't side by side: 48rem, not 40. */}
       <article
         className={cn(
-          "kit-prose mx-auto w-full min-w-0 px-4 py-6 md:px-0 lg:pt-12 lg:pb-8",
+          "kit-prose mx-auto w-full min-w-0 pt-(--site-page-pt) pb-6 lg:pb-8",
           kind === "pattern" ? "max-w-[48rem]" : "max-w-[40rem]"
         )}
         data-page={slug}

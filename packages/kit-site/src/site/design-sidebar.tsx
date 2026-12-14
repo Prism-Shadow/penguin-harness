@@ -1,29 +1,31 @@
-import { SideLink } from "./docs-sidebar"
+import { DocsSidebar, SideGroup, SideLink, SideNav } from "./docs-sidebar"
 import { designGroups, designPages, designRoute } from "./design-pages"
 import { usePrefs } from "./prefs"
 import { strings } from "./strings"
 
-/** The Design section's tree: the same rows and group labels as the docs sidebar. */
+/**
+ * The Design section's tree: the docs sidebar's groups. The first group (Overview, Principles) has
+ * no title of its own in design-pages.ts, so it takes the section's name, as the Patterns and
+ * Gallery trees open with theirs: every sidebar starts with a label on the same line.
+ */
 export function DesignNav() {
   const { lang } = usePrefs()
+  const t = strings[lang]
   return (
-    <nav aria-label={strings[lang].designNav} className="flex flex-col gap-6">
+    <SideNav label={t.designNav}>
       {designGroups.map((g) => (
-        <section key={g.id}>
-          {g.title ? <h2 className="text-muted-foreground flex h-8 items-center px-2 text-xs font-medium">{g.title[lang]}</h2> : null}
-          <div className="flex flex-col gap-0.5">
-            {g.slugs.map((slug) => {
-              const p = designPages.find((x) => x.slug === slug)
-              return p ? (
-                <SideLink key={slug} to={designRoute(slug)}>
-                  {p.title[lang]}
-                </SideLink>
-              ) : null
-            })}
-          </div>
-        </section>
+        <SideGroup key={g.id} title={g.title ? g.title[lang] : t.designGroup}>
+          {g.slugs.map((slug) => {
+            const p = designPages.find((x) => x.slug === slug)
+            return p ? (
+              <SideLink key={slug} to={designRoute(slug)}>
+                {p.title[lang]}
+              </SideLink>
+            ) : null
+          })}
+        </SideGroup>
       ))}
-    </nav>
+    </SideNav>
   )
 }
 
@@ -31,11 +33,8 @@ export function DesignNav() {
 export function DesignSidebar() {
   const { lang } = usePrefs()
   return (
-    <aside aria-label={strings[lang].designAside} className="sticky top-16 hidden h-[calc(100svh-4rem)] w-72 shrink-0 lg:block">
-      <div aria-hidden className="absolute top-12 right-2 bottom-0 w-px bg-[linear-gradient(to_bottom,transparent_0%,var(--border)_10%,var(--border)_90%,transparent_100%)]" />
-      <div className="scroll-fade-y h-full w-56 overflow-y-auto pt-12 pb-4 pl-4.5">
-        <DesignNav />
-      </div>
-    </aside>
+    <DocsSidebar label={strings[lang].designAside}>
+      <DesignNav />
+    </DocsSidebar>
   )
 }

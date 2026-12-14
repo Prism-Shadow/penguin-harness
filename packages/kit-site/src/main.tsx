@@ -37,58 +37,42 @@ function SiteLayout() {
   )
 }
 
-/** ui.shadcn.com's docs layout: full width with an 8px edge, a 288px sidebar column flush left, then
- *  the page (its own 640px column and the table of contents). */
-function DocsLayout() {
+/**
+ * ui.shadcn.com's docs layout, shared by Docs, Design, Patterns and the Gallery's surface pages: full
+ * width with an 8px edge (.site-shell, which also sets the page gutter: app.css), a 288px sidebar
+ * column flush left from lg, then the page.
+ */
+function SidebarLayout({ sidebar }: { sidebar: React.ReactNode }) {
   return (
-    <div className="flex flex-1 flex-col px-2">
+    <div className="site-shell flex flex-1 flex-col">
       <div className="flex w-full flex-1 items-start lg:grid lg:grid-cols-[18rem_minmax(0,1fr)]">
-        <DocsSidebar />
+        {sidebar}
         <Outlet />
       </div>
     </div>
   )
 }
 
-/** The Design section: the docs layout with the Design tree in the sidebar. */
-function DesignLayout() {
-  return (
-    <div className="flex flex-1 flex-col px-2">
-      <div className="flex w-full flex-1 items-start lg:grid lg:grid-cols-[18rem_minmax(0,1fr)]">
-        <DesignSidebar />
-        <Outlet />
-      </div>
-    </div>
-  )
-}
-
-/** The Patterns section: the docs layout with the patterns' own sidebar. */
-function PatternsLayout() {
-  return (
-    <div className="flex flex-1 flex-col px-2">
-      <div className="flex w-full flex-1 items-start lg:grid lg:grid-cols-[18rem_minmax(0,1fr)]">
-        <DocsSidebar>
-          <PatternsNav />
-        </DocsSidebar>
-        <Outlet />
-      </div>
-    </div>
-  )
-}
-
-/** The Gallery's surface pages: the docs layout with every surface in the sidebar. */
-function GalleryLayout() {
-  return (
-    <div className="flex flex-1 flex-col px-2">
-      <div className="flex w-full flex-1 items-start lg:grid lg:grid-cols-[18rem_minmax(0,1fr)]">
-        <DocsSidebar>
-          <GalleryNav />
-        </DocsSidebar>
-        <Outlet />
-      </div>
-    </div>
-  )
-}
+const DocsLayout = () => <SidebarLayout sidebar={<DocsSidebar />} />
+const DesignLayout = () => <SidebarLayout sidebar={<DesignSidebar />} />
+const PatternsLayout = () => (
+  <SidebarLayout
+    sidebar={
+      <DocsSidebar>
+        <PatternsNav />
+      </DocsSidebar>
+    }
+  />
+)
+const GalleryLayout = () => (
+  <SidebarLayout
+    sidebar={
+      <DocsSidebar>
+        <GalleryNav />
+      </DocsSidebar>
+    }
+  />
+)
 
 /** An old top-level page that moved into Design: keeps the query (?mode, ?lang) and the #hash. */
 function Moved({ to }: { to: string }) {

@@ -27,7 +27,7 @@ import { blocks, categoryTitles } from "./blocks"
 import { brandMark } from "./brand-mark"
 import { chartTypes } from "./chart-types"
 import { componentZh } from "./component-zh"
-import { DocsNav } from "./docs-sidebar"
+import { DocsNav, SideGroup } from "./docs-sidebar"
 import { designPages, designRoute } from "./design-pages"
 import { DesignNav } from "./design-sidebar"
 import { surfaceCopy, surfaceSequence } from "./gallery"
@@ -37,9 +37,14 @@ import { usePrefs } from "./prefs"
 import { components, docs, patterns } from "./registry"
 import { strings } from "./strings"
 
-/** The official PenguinHarness mark (the same file the app and the docs ship as public/penguin-logo.svg). */
+/**
+ * The official PenguinHarness mark (the same file the app and the docs ship as public/penguin-logo.svg):
+ * the penguin on a white rounded tile. On the light canvas the tile would vanish and leave a thin
+ * 12px penguin, so the tile always carries a hairline: the mark is the same 20px rounded square in
+ * both themes, and the wordmark starts the same distance from it.
+ */
 export function Logo({ className }: { className?: string }) {
-  return <img src="/penguin-logo.svg" alt="" aria-hidden className={cn("size-5 rounded-[5px]", className)} />
+  return <img src="/penguin-logo.svg" alt="" aria-hidden className={cn("ring-foreground/15 size-5 shrink-0 rounded-[5px] ring-1", className)} />
 }
 
 /**
@@ -84,12 +89,14 @@ function SearchCommand() {
   return (
     <>
       {/* ui.shadcn.com's search: a filled muted box with no edge, 32px tall and 256px wide. At
-          phone width it shrinks to a ghost icon like the header's other icons. */}
+          phone width it shrinks to a ghost icon like the header's other icons. From lg the nav
+          links share the row, so until xl the box is 192px: at 1024 the English links, the
+          wordmark and a 256px box do not fit on one line. */}
       <Button
         variant="ghost"
         size="icon"
         aria-keyshortcuts="Meta+K Control+K"
-        className="sm:bg-secondary sm:hover:bg-accent sm:text-foreground sm:w-64 sm:justify-start sm:gap-2 sm:px-3 sm:pr-1.5"
+        className="sm:bg-secondary sm:hover:bg-accent sm:text-foreground sm:w-64 sm:shrink sm:justify-start sm:gap-2 sm:px-3 sm:pr-1.5 lg:w-48 xl:w-64"
         onClick={() => setOpen(true)}
       >
         <SearchIcon className="sm:text-muted-foreground" />
@@ -238,30 +245,48 @@ export function SiteHeader() {
   // The phone menu closes when a link in it (header link or docs page) changes the route.
   const [menuOpen, setMenuOpen] = React.useState(false)
   React.useEffect(() => setMenuOpen(false), [pathname])
+  // Once the page has scrolled, content passes under the bar: it then shows its edge.
+  const [scrolled, setScrolled] = React.useState(false)
+  React.useEffect(() => {
+    const onScroll = () => setScrolled(window.scrollY > 0)
+    onScroll()
+    window.addEventListener("scroll", onScroll, { passive: true })
+    return () => window.removeEventListener("scroll", onScroll)
+  }, [])
 
   return (
-    // ui.shadcn.com's header: 64px (56px below md), full width with a 24px gutter, no rule under it.
-    <header className="bg-background sticky top-0 z-40">
+    // ui.shadcn.com's header: 64px (56px below md), full width with a 24px gutter. At the top of a
+    // page it has no rule, as there; once the page scrolls it draws a hairline just under itself
+    // (a pseudo-element, so the bar keeps its height and the sidebars' top-16 still meets it).
+    <header
+      data-scrolled={scrolled ? "" : undefined}
+      className="bg-background after:bg-border sticky top-0 z-40 after:pointer-events-none after:absolute after:inset-x-0 after:top-full after:h-px after:opacity-0 after:transition-opacity data-scrolled:after:opacity-100"
+    >
       <div className="flex h-14 items-center gap-2 px-6 md:h-16">
         <Sheet open={menuOpen} onOpenChange={setMenuOpen}>
           <SheetTrigger render={<Button variant="ghost" size="icon" className="-ml-2 lg:hidden" aria-label={t.menu} />}>
             <MenuIcon />
           </SheetTrigger>
-          <SheetContent side="left" className="w-72 overflow-y-auto p-4">
+          {/* The sheet is the scroller and its "more below" hint is the kit's (scroll-hint-b): the
+              hint is told the sheet's padding, so its fade spans the sheet and ends on the bottom
+              edge. gap-6 is the sidebar's own distance between groups. */}
+          <SheetContent side="left" className="w-72 gap-6 p-4 [--scroll-hint-gap:--spacing(6)] [--scroll-hint-pad:--spacing(4)]">
             <SheetTitle className="sr-only">{t.menu}</SheetTitle>
-            {/* As on ui.shadcn.com, the phone menu leads with the header's own links. */}
-            <nav aria-label={t.mainNav} className="mb-6 flex flex-col gap-px">
-              <h2 className="text-muted-foreground mb-1 px-2 text-xs font-medium">{t.menu}</h2>
-              {[{ to: "/", label: t.nav.home }, ...nav].map((n) => (
-                <Link
-                  key={n.to}
-                  to={n.to}
-                  onClick={() => setMenuOpen(false)}
-                  className="hover:bg-accent flex h-[30px] items-center rounded-md px-2 text-[13px] font-medium"
-                >
-                  {n.label}
-                </Link>
-              ))}
+            {/* As on ui.shadcn.com, the phone menu leads with the header's own links, as one more
+                group of the sidebar under them (same label row, same rows). */}
+            <nav aria-label={t.mainNav}>
+              <SideGroup title={t.menu}>
+                {[{ to: "/", label: t.nav.home }, ...nav].map((n) => (
+                  <Link
+                    key={n.to}
+                    to={n.to}
+                    onClick={() => setMenuOpen(false)}
+                    className="hover:bg-accent flex min-h-[30px] w-fit max-w-full items-center rounded-md px-2 py-1.5 text-[0.8rem] leading-[calc(20/14)] font-medium transition-colors"
+                  >
+                    {n.label}
+                  </Link>
+                ))}
+              </SideGroup>
             </nav>
             {pathname === "/design" || pathname.startsWith("/design/") ? (
               <DesignNav />
@@ -274,7 +299,8 @@ export function SiteHeader() {
             )}
           </SheetContent>
         </Sheet>
-        <Link to="/" className="mr-2 flex items-center gap-2">
+        {/* The wordmark never wraps or shrinks; the search box gives way instead. */}
+        <Link to="/" className="mr-2 flex shrink-0 items-center gap-2 whitespace-nowrap">
           <Logo />
           <span className="font-heading text-[15px] font-semibold tracking-tight">{t.siteName}</span>
         </Link>

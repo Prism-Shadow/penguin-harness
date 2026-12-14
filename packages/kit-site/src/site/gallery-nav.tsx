@@ -1,4 +1,4 @@
-import { SideLink } from "./docs-sidebar"
+import { SideGroup, SideLink, SideNav } from "./docs-sidebar"
 import { SURFACE_GROUPS, groupTitles, surfaceCopy } from "./gallery"
 import { usePrefs } from "./prefs"
 import { strings } from "./strings"
@@ -10,25 +10,19 @@ export function GalleryNav() {
   const { lang } = usePrefs()
   const t = strings[lang]
   return (
-    <nav aria-label={label[lang]} className="flex flex-col gap-4">
-      <section>
-        <h2 className="text-muted-foreground mb-1 px-2 text-xs font-medium">{t.nav.gallery}</h2>
-        <div className="flex flex-col gap-0.5">
-          <SideLink to="/gallery">{t.patternsOverview}</SideLink>
-        </div>
-      </section>
+    <SideNav label={label[lang]}>
+      <SideGroup title={t.nav.gallery}>
+        <SideLink to="/gallery">{t.patternsOverview}</SideLink>
+      </SideGroup>
       {SURFACE_GROUPS.map((g) => (
-        <section key={g.id}>
-          <h2 className="text-muted-foreground mb-1 px-2 text-xs font-medium">{groupTitles[g.id][lang]}</h2>
-          <div className="flex flex-col gap-0.5">
-            {g.surfaces.map((s) => (
-              <SideLink key={s.id} to={`/gallery/${s.id}`}>
-                {surfaceCopy[s.id].title[lang]}
-              </SideLink>
-            ))}
-          </div>
-        </section>
+        <SideGroup key={g.id} title={groupTitles[g.id][lang]}>
+          {g.surfaces.map((s) => (
+            <SideLink key={s.id} to={`/gallery/${s.id}`}>
+              {surfaceCopy[s.id].title[lang]}
+            </SideLink>
+          ))}
+        </SideGroup>
       ))}
-    </nav>
+    </SideNav>
   )
 }

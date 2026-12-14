@@ -1,4 +1,5 @@
-import type { KubaiIconComponent, KubaiIconProps } from "kubai-icons-react"
+import type { KubaiIconComponent, KubaiIconProps   KeyboardIcon,
+} from "kubai-icons-react"
 import {
   ActivityIcon,
   BellIcon,
@@ -42,6 +43,7 @@ export const navAccent = new Map<KubaiIconComponent, string>([
   [ChartBarIcon, "#6366F1"],
   [GridIcon, "#6366F1"],
   [BellIcon, "#F97316"],
+  [KeyboardIcon, "#6366F1"],
   [UserIcon, "#0EA5E9"],
   [PaletteIcon, "#EC4899"],
   [BrainIcon, "#EC4899"],
