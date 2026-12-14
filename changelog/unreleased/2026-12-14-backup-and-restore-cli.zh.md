@@ -3,6 +3,7 @@
 - **Date:** 2026-12-14
 - **Type:** feature
 - **Scope:** `core`, `server`, `cli`, `db`, `backup`
+- **PR:** [#2214](https://github.com/Prism-Shadow/penguin-harness/pull/2214)
 - **Issue:** [#2195](https://github.com/Prism-Shadow/penguin-harness/issues/2195)
 
 [English](2026-12-14-backup-and-restore-cli.md)
