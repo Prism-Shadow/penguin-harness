@@ -130,3 +130,20 @@ test("Host breakpoints override the Kit's default width", async ({ page }) => {
     )
     .toBe(true);
 });
+
+test("Collapsing the sidebar releases space for the conversation", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/app.html?route=/chat/s-hooks-index&mode=light&lang=en");
+  await page.locator("html[data-gallery-ready]").waitFor();
+  const drawer = page.locator('[data-slot="sidebar-container"]');
+  const gap = page.locator('[data-slot="sidebar-gap"]');
+  const expanded = await drawer.evaluate((node) => node.offsetWidth);
+  expect(expanded).toBeGreaterThan(200);
+  await page.getByRole("button", { name: "Collapse sidebar" }).click();
+  const rail = await page
+    .locator("html")
+    .evaluate((el) => parseFloat(getComputedStyle(el).fontSize) * 3);
+  for (const el of [drawer, gap]) await expect(el).toHaveCSS("width", rail + "px");
+  await page.getByRole("button", { name: "Expand sidebar" }).click();
+  for (const el of [drawer, gap]) await expect(el).toHaveCSS("width", expanded + "px");
+});
