@@ -128,7 +128,7 @@ function ThemePicker({
     <ChoiceSelect
       id="appearance-theme-select"
       aria-label={S.settings.theme}
-      className="w-full sm:w-56"
+      className="w-full @md/field-group:basis-56"
       value={value}
       options={options}
       onChange={onChange}
