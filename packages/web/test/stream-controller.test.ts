@@ -78,6 +78,8 @@ import {
   imageUrlMessage,
   partialText,
   partialToolCallOutput,
+  requestBegin,
+  requestEnd,
   sessionMeta,
   thinkingMessage,
   tokenUsage,
@@ -856,6 +858,53 @@ describe("windowed history: tail-first load + scroll-up backfill", () => {
     expect(h.controller.model.stats.sessionToolMs).toBe(20_000);
     const stats = h.controller.model.items.find((i) => i.kind === "task_stats") as TaskStatsItem;
     expect(stats.stats!.tokens).toBe(1000 + 500);
+  });
+
+  it("a Task split across two windows reads as one: the tail carries it on from its start, the window before draws no stats row", async () => {
+    const h = createHarness();
+    const p = h.controller.load();
+    h.controller.handleServer({ type: "task_state", state: "idle" });
+    // The tail starts partway into the Task, at the request carrying the tool's output.
+    h.resolveLoad(
+      [
+        at(requestBegin(), "2026-07-04T01:00:00.000Z"),
+        at(assistantText("all done"), "2026-07-04T01:00:01.000Z"),
+        at(requestEnd("completed"), "2026-07-04T01:00:02.000Z"),
+        at(tokenUsage(counts(900), counts(900)), "2026-07-04T01:00:02.000Z"),
+      ],
+      undefined,
+      null,
+      pageInfo({
+        before: "1:5",
+        earlierTurns: 1,
+        units: 0,
+        taskStartedAt: "2026-07-04T00:00:00.000Z",
+        prior: { ...pageInfo().prior, apiMs: 2_000 },
+      }),
+    );
+    await p;
+    // The Task's elapsed runs from when it began, the hour before the tail included.
+    expect(h.controller.model.stats.sessionElapsedMs).toBe(3_600_000 + 2_000);
+    // The window before ends partway into the same Task: it is left open, so no second row.
+    h.resolveOlder(
+      [
+        at(userText("go"), "2026-07-04T00:00:00.000Z"),
+        at(requestBegin(), "2026-07-04T00:00:01.000Z"),
+        at(
+          toolCall({ name: "exec_command", arguments: "{}", toolCallId: "c1" }),
+          "2026-07-04T00:00:02.000Z",
+        ),
+        at(requestEnd("completed"), "2026-07-04T00:00:03.000Z"),
+        at(
+          toolCallOutput({ output: "ok", toolCallId: "c1", status: "completed" }),
+          "2026-07-04T00:59:59.000Z",
+        ),
+      ],
+      pageInfo({ earlierTurns: 0, units: 1 }),
+    );
+    await flush();
+    expect(h.controller.prefixItems.map((i) => i.kind)).toEqual(["user_text", "tool_call"]);
+    expect(h.controller.model.items.filter((i) => i.kind === "task_stats")).toHaveLength(1);
   });
 
   it("an older window is prepended: frozen items ahead of the live model, unique ids, closed stats row", async () => {

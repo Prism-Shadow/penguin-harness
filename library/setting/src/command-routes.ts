@@ -1,9 +1,9 @@
 /**
  * Host commands: native actions the process hosting this server can run on the page's
  * behalf, under `/api/command`. Today they come from the desktop shell — install the bundled
- * `penguin` command, check for a desktop update — and reach it over the same utilityProcess
- * port the update relay uses. A plain server offers none, and says so with an empty list
- * rather than a 404, so the page needs no separate way of asking whether it is in a shell.
+ * `penguin` command, check for a desktop update — and reach it over the desktop link the
+ * update relay uses. With no shell linked the server offers none, and says so with an empty
+ * list rather than a 404, so the page needs no separate way of asking whether it is in a shell.
  *
  * GET  /            — what this host offers: `offers`, each with the words to show, plus
  *                     `commands` — the same list narrowed to ids this build has its own

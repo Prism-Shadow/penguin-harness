@@ -19,6 +19,8 @@
  *   directory would: zipped under one directory and posted to the zip route.
  * - A tarball with a path that climbs out of the package, or without package.json at its top, is
  *   reported, nothing is posted, and nothing lands beside the scratch directory.
+ * - A tarball of a few MB whose large text files come before small ones installs whole; one that
+ *   unpacks past the server's 50 MB is refused with the reason, a failing exit code and no post.
  * - `link` takes any kind of plugin, a package of workbenches alone included, and names the way
  *   onto an agent; a built package that carries nothing is refused before anything is sent.
  * - `build` writes the package's ifaces.json with the harness's own generator — the package needs
@@ -26,6 +28,7 @@
  *   beside a bundled CLI before core's bin.
  * - `list` shows a linked package of content once, as a link in the plugin library.
  */
+import { randomBytes } from "node:crypto";
 import { existsSync } from "node:fs";
 import fs from "node:fs/promises";
 import os from "node:os";
@@ -378,6 +381,53 @@ describe("penguin plugin install <file.tgz>", () => {
     const bare = await packed({ "package/README.md": "# Notes\n" }, "bare.tar.gz");
     expect(await cli(["plugin", "install", bare])).not.toBe(0);
     expect(stderr.join("")).toContain(t.plugin.tarballNoManifest(bare));
+    expect(server.requests.filter((r) => r.method === "POST")).toEqual([]);
+  });
+
+  it("installs a tarball of a few MB whose large text files come before small ones, as its directory would", async () => {
+    // A workbench carrying base64 previews, as npm packs it: a dozen files of ~220 KB of base64
+    // (random, so gzip shrinks them by a quarter only), then small files.
+    const previews = Object.fromEntries(
+      Array.from({ length: 12 }, (_, i) => [
+        `package/skills/notes/previews/style-${i}.b64`,
+        randomBytes(165 * 1024).toString("base64"),
+      ]),
+    );
+    const file = await packed({
+      ...NOTES,
+      ...previews,
+      "package/skills/notes/index.html": "<!doctype html><title>Notes</title>\n",
+    });
+    expect((await fs.stat(file)).size).toBeGreaterThan(1.5 * 1024 * 1024);
+
+    expect(await cli(["plugin", "install", file, "--project-id", "proj-1"])).toBe(0);
+    const post = server.requests.find((r) => r.method === "POST");
+    expect(post?.path).toBe("/api/projects/proj-1/plugins/installed/archive");
+    const zip = unzipSync(new Uint8Array(Buffer.from(String(post?.body?.dataBase64), "base64")));
+    expect(Object.keys(zip).sort()).toEqual(
+      [
+        "notes/ifaces.json",
+        "notes/package.json",
+        "notes/skills/notes/SKILL.md",
+        "notes/skills/notes/index.html",
+        ...Object.keys(previews).map((rel) => rel.replace(/^package\//, "notes/")),
+      ].sort(),
+    );
+    for (const [rel, text] of Object.entries(previews)) {
+      expect(strFromU8(zip[rel.replace(/^package\//, "notes/")]!)).toBe(text);
+    }
+    expect(out()).toContain(t.plugin.installed("@acme/notes", "1.0.0"));
+  });
+
+  it("refuses a tarball that unpacks past the server's 50 MB with the reason, fails, and posts nothing", async () => {
+    const file = await packed({
+      ...NOTES,
+      "package/assets/blank.txt": "\0".repeat(51 * 1024 * 1024),
+    });
+
+    expect(await cli(["plugin", "install", file])).not.toBe(0);
+    expect(stderr.join("")).toContain(`${file} cannot be unpacked, so nothing was sent`);
+    expect(stderr.join("")).toContain("unpacks to more than 50 MB");
     expect(server.requests.filter((r) => r.method === "POST")).toEqual([]);
   });
 });

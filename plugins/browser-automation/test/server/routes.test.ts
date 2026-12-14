@@ -12,6 +12,8 @@
  * module.test.ts covers the same routes assembled in the real platform tree.
  */
 import fs from "node:fs/promises";
+import http from "node:http";
+import type { AddressInfo } from "node:net";
 import os from "node:os";
 import path from "node:path";
 import { Hono } from "hono";
@@ -25,6 +27,7 @@ import type {
   BuiltinBrowserSettings,
   BuiltinBrowserStatus,
   BuiltinBrowserTab,
+  BuiltinBrowserWaitResult,
 } from "@prismshadow/penguin-server/api";
 import type { AppEnv } from "@prismshadow/penguin-server/plugin";
 import type { UserRow } from "@prismshadow/penguin-library-auth/repos/users";
@@ -33,17 +36,28 @@ import { ImportSourceNotFoundError } from "../../src/server/import/index.js";
 import { builtinBrowserRoutes } from "../../src/server/routes.js";
 import { BuiltinBrowser, MAX_TABS, browserUrl, homepageUrl } from "../../src/server/service.js";
 import type { Importer } from "../../src/server/service.js";
-import { FakeShell, evaluated, expressionOf, tab } from "./fake-shell.js";
+import {
+  FakeShell,
+  clickable,
+  evaluated,
+  expressionOf,
+  isFieldRead,
+  isFocus,
+  isLocate,
+  page,
+  tab,
+} from "./fake-shell.js";
+import type { StartPageSite } from "../../src/start-sites.js";
 import type { CdpHandler } from "./fake-shell.js";
 
 const FAST = {
   helloTimeoutMs: 50,
   helloRetryMs: 60_000,
-  settleMs: 0,
+  quietMs: 0,
+  inputPace: 0,
   reloadWaitMs: 200,
   loadWaitMs: 500,
   popupClaimMs: 200,
-  clickGapMs: 0,
   openClaimMs: 300,
   closeWaitMs: 200,
   publishDelayMs: 0,
@@ -84,6 +98,8 @@ function mount(
     log?: (line: string) => void;
     /** This server runs as another one's machine (PENGUIN_MACHINE=1). */
     machine?: boolean;
+    /** The start page's sites, for its icons. */
+    startSites?: StartPageSite[];
   } = {},
 ): Harness {
   const shell = opts.shell === undefined ? new FakeShell() : opts.shell;
@@ -110,6 +126,7 @@ function mount(
     ...(opts.importer ? { importer: opts.importer } : {}),
     ...(opts.now ? { now: opts.now } : {}),
     ...(opts.machine ? { machine: true } : {}),
+    ...(opts.startSites ? { startSites: opts.startSites } : {}),
   });
   browsers.push(browser);
   const app = new Hono<AppEnv>();
@@ -160,35 +177,6 @@ function openEvent(events: BuiltinBrowserServerEvent[]) {
   const open = events.find((e) => e.type === "builtin_browser_open");
   if (open?.type !== "builtin_browser_open") throw new Error("no open event");
   return open;
-}
-
-/**
- * A page for the fake shell: answers readyState, the monitor's begin and end, and hands the
- * exec script (and anything else) to `rest`.
- */
-function page(
-  rest: CdpHandler,
-  monitor: { transients?: string[]; changed?: number; topChange?: string; lost?: boolean } = {},
-): CdpHandler {
-  return (tabId, method, params) => {
-    const expression = expressionOf(params);
-    if (method === "Runtime.evaluate") {
-      if (expression.includes("return document.readyState;")) return evaluated("complete");
-      if (expression.includes("startStrMonitor(450);")) return evaluated(true);
-      if (expression.includes("findChangedElements(snap,")) {
-        return evaluated(
-          monitor.lost
-            ? { lost: true }
-            : {
-                transients: monitor.transients ?? [],
-                changed: monitor.changed ?? 0,
-                ...(monitor.topChange ? { topChange: monitor.topChange } : {}),
-              },
-        );
-      }
-    }
-    return rest(tabId, method, params);
-  };
 }
 
 /** Create an owned page through the same open/claim exchange as a real window. */
@@ -251,6 +239,8 @@ describe("availability", () => {
       backends: [{ backend: "builtin", available: true }],
       tabs: [tab(4), tab(7)],
       activeTabId: 7,
+      // No agent's turn holds the browser.
+      leases: [],
     });
   });
 
@@ -592,7 +582,11 @@ describe("agent actions", () => {
         tabId: 2,
         method: "Page.enable",
         params: {},
-        events: ["Page.javascriptDialogOpening"],
+        events: [
+          "Page.javascriptDialogOpening",
+          "Page.frameStartedLoading",
+          "Page.frameStoppedLoading",
+        ],
       },
       { op: "cdp", tabId: 2, method: "Page.disable", params: {}, events: [] },
     ]);
@@ -607,9 +601,8 @@ describe("agent actions", () => {
         answers.push(params);
         return {};
       }
-      if (expressionOf(params).includes("document.querySelectorAll(sel)")) {
-        return evaluated({ x: 10, y: 10, tag: "button", text: "Ask" });
-      }
+      const check = clickable(params, { x: 10, y: 10, tag: "button", text: "Ask" });
+      if (check !== undefined) return check;
       if (method === "Input.dispatchMouseEvent" && params?.type === "mouseReleased") {
         await openDialog(h, answers, { type: "prompt", message: "How many?", defaultPrompt: "3" });
       }
@@ -688,7 +681,7 @@ describe("agent actions", () => {
       status: "success",
       diff: { changed: 0 },
       transients: [],
-      suggestion: "No visible change on the page.",
+      suggestion: expect.stringMatching(/^No visible change on the page\./),
     });
     const bare = await json<BuiltinBrowserExecResult>(
       await h.call("POST", "/tabs/2/exec", { script: "document.title", noMonitor: true }),
@@ -763,20 +756,18 @@ describe("agent actions", () => {
     expect(result.suggestion).toMatch(/New tabs opened/);
   });
 
-  it("clicks with the full trusted mouse sequence at the element's centre", async () => {
+  it("clicks by moving the pointer onto the element, then pressing and releasing there", async () => {
     const h = mount();
     h.shell.show(tab(2));
-    const mouse: unknown[] = [];
+    const mouse: { type: string; x: number; y: number; button?: string }[] = [];
+    const pointer: unknown[] = [];
     h.shell.cdp = page(
       (_t, method, params) => {
         if (method === "Input.dispatchMouseEvent") {
-          mouse.push(params);
+          mouse.push(params as (typeof mouse)[number]);
           return {};
         }
-        if (expressionOf(params).includes("document.querySelectorAll(sel)")) {
-          return evaluated({ x: 120, y: 48, tag: "button", text: "Search" });
-        }
-        return {};
+        return clickable(params, { x: 120, y: 48, tag: "button", text: "Search" }) ?? {};
       },
       { changed: 3 },
     );
@@ -787,71 +778,304 @@ describe("agent actions", () => {
       clicked: { x: 120, y: 48, tag: "button", text: "Search" },
       diff: { changed: 3 },
     });
-    expect(mouse.map((p) => (p as { type: string }).type)).toEqual([
-      "mouseMoved",
-      "mousePressed",
-      "mouseReleased",
+    // A path of moves ending on the point, then the press and the release at it.
+    const types = mouse.map((p) => p.type);
+    expect(types.slice(-2)).toEqual(["mousePressed", "mouseReleased"]);
+    const moves = mouse.slice(0, -2);
+    expect(moves.length).toBeGreaterThanOrEqual(8);
+    expect(moves.every((p) => p.type === "mouseMoved")).toBe(true);
+    expect(moves.at(-1)).toMatchObject({ x: 120, y: 48 });
+    expect(mouse.at(-2)).toMatchObject({ x: 120, y: 48, button: "left", clickCount: 1 });
+    // The window hears the gestures, to draw the agent's cursor.
+    for (const event of h.events) {
+      if (event.type === "builtin_browser_activity" && event.pointer !== undefined)
+        pointer.push(event);
+    }
+    expect(pointer).toEqual([
+      expect.objectContaining({
+        tabId: 2,
+        busy: true,
+        action: "click",
+        pointer: expect.objectContaining({ kind: "move" }),
+      }),
+      expect.objectContaining({
+        tabId: 2,
+        busy: true,
+        action: "click",
+        pointer: { kind: "click", points: [{ x: 120, y: 48, at: 0 }] },
+      }),
     ]);
-    expect(mouse[1]).toMatchObject({ x: 120, y: 48, button: "left", clickCount: 1 });
   });
 
-  it("answers script_error when the element is not there", async () => {
+  /** The pointer gestures the window heard, in order. */
+  const gestures = (h: ReturnType<typeof mount>) =>
+    h.events.flatMap((event) =>
+      event.type === "builtin_browser_activity" && event.pointer !== undefined
+        ? [event.pointer]
+        : [],
+    );
+  /** A gesture's points come in their order, each after the one before, ending at `end`. */
+  const glides = (
+    points: { x: number; y: number; at: number }[],
+    end: { x: number; y: number },
+  ) => {
+    expect(points.length).toBeGreaterThanOrEqual(8);
+    for (let i = 1; i < points.length; i++)
+      expect(points[i]!.at).toBeGreaterThan(points[i - 1]!.at);
+    expect(points.at(-1)).toMatchObject(end);
+  };
+
+  it("tells the window the whole path a click's pointer takes, not only where it lands", async () => {
     const h = mount();
     h.shell.show(tab(2));
+    h.shell.cdp = page((_t, method, params) =>
+      method === "Input.dispatchMouseEvent"
+        ? {}
+        : (clickable(params, { x: 420, y: 300, tag: "a", text: "Orders" }) ?? {}),
+    );
+    await json<BuiltinBrowserExecResult>(
+      await h.call("POST", "/tabs/2/click", { selector: "a", index: 0 }),
+    );
+    const [move] = gestures(h);
+    expect(move?.kind).toBe("move");
+    glides(move!.points, { x: 420, y: 300 });
+  });
+
+  it("moves the pointer onto a field before typing into it, and the window sees it glide there", async () => {
+    const h = mount();
+    h.shell.show(tab(2));
+    const order: string[] = [];
+    let last: { x: number; y: number } | undefined;
+    h.shell.cdp = page((_t, method, params) => {
+      const expression = expressionOf(params);
+      if (isFocus(expression)) return evaluated({ ok: true, before: "", secret: false });
+      if (isFieldRead(expression)) return evaluated({ value: "cable", secret: false });
+      if (method === "Input.dispatchMouseEvent") {
+        if (order.at(-1) !== "move") order.push("move");
+        last = { x: Number(params?.x), y: Number(params?.y) };
+        return {};
+      }
+      if (method === "Input.dispatchKeyEvent") {
+        if (order.at(-1) !== "keys") order.push("keys");
+        return {};
+      }
+      return clickable(params, { x: 200, y: 120, tag: "input", text: "" }) ?? evaluated(true);
+    });
+    const res = await h.call("POST", "/tabs/2/type", { text: "cable", selector: "#search" });
+    expect((await json<BuiltinBrowserExecResult>(res)).status).toBe("success");
+    expect(order).toEqual(["move", "keys"]);
+    expect(last).toEqual({ x: 200, y: 120 });
+    const [move] = gestures(h);
+    expect(move?.kind).toBe("move");
+    glides(move!.points, { x: 200, y: 120 });
+  });
+
+  it("types into a field the pointer cannot reach all the same, without moving it", async () => {
+    const h = mount();
+    h.shell.show(tab(2));
+    const mouse: unknown[] = [];
+    h.shell.cdp = page((_t, method, params) => {
+      const expression = expressionOf(params);
+      if (isFocus(expression)) return evaluated({ ok: true, before: "", secret: false });
+      if (isFieldRead(expression)) return evaluated({ value: "cable", secret: false });
+      if (isLocate(expression))
+        return evaluated({ error: "target_covered", element: "label.cover" });
+      if (method === "Input.dispatchMouseEvent") mouse.push(params);
+      return evaluated(true);
+    });
+    const res = await h.call("POST", "/tabs/2/type", { text: "cable", selector: "#search" });
+    expect((await json<BuiltinBrowserExecResult>(res)).status).toBe("success");
+    expect(mouse).toEqual([]);
+  });
+
+  it("draws mouse input the agent sends itself over raw CDP, gliding to each new point", async () => {
+    const h = mount();
+    h.shell.show(tab(2));
+    h.shell.cdp = page(() => ({}));
+    const mouse = (type: string, x: number, y: number) =>
+      h.call("POST", "/tabs/2/cdp", {
+        method: "Input.dispatchMouseEvent",
+        params: { type, x, y, button: type === "mouseMoved" ? "none" : "left" },
+      });
+    await mouse("mouseMoved", 100, 100);
+    await mouse("mouseMoved", 600, 380);
+    await mouse("mousePressed", 600, 380);
+    await mouse("mouseReleased", 600, 380);
+    const told = gestures(h);
+    expect(told.map((g) => g.kind)).toEqual(["move", "move", "click"]);
+    glides(told[1]!.points, { x: 600, y: 380 });
+    expect(told[1]!.points[0]).toMatchObject({ x: 100, y: 100, at: 0 });
+    expect(told[2]!.points).toEqual([{ x: 600, y: 380, at: 0 }]);
+  });
+
+  it("presses nothing when something covers the element, and names what does", async () => {
+    const h = mount();
+    h.shell.show(tab(2));
+    const mouse: string[] = [];
+    h.shell.cdp = page((_t, method, params) => {
+      if (method === "Input.dispatchMouseEvent") {
+        mouse.push(String(params?.type));
+        return {};
+      }
+      if (isLocate(expressionOf(params))) {
+        return evaluated({
+          error: "target_covered",
+          element: 'button#go "Search"',
+          covering: 'div.cookie-banner "We use cookies"',
+          point: { x: 640, y: 400 },
+        });
+      }
+      return {};
+    });
+    const res = await h.call("POST", "/tabs/2/click", { selector: "#go" });
+    expect(res.status).toBe(422);
+    const { error } = await errorOf(res);
+    expect(error.code).toBe("target_covered");
+    expect(error.message).toContain('div.cookie-banner "We use cookies" at 640,400');
+    expect(mouse).toEqual([]);
+  });
+
+  it("answers target_missing when the element is not there, script_error when the page script throws", async () => {
+    const h = mount();
+    h.shell.show(tab(2));
+    h.shell.cdp = page(() =>
+      evaluated({ error: "target_missing", message: "No element matches #nope." }),
+    );
+    const res = await h.call("POST", "/tabs/2/click", { selector: "#nope" });
+    expect(res.status).toBe(422);
+    const missing = (await errorOf(res)).error;
+    expect(missing.code).toBe("target_missing");
+    expect(missing.message).toMatch(/^No element matches #nope\. .*penguin browser wait '#nope'/);
     h.shell.cdp = page(() => ({
       result: { type: "object" },
       exceptionDetails: {
         text: "Uncaught",
-        exception: { description: "Error: No element matches #nope" },
+        exception: { description: "Error: something broke" },
       },
     }));
-    const res = await h.call("POST", "/tabs/2/click", { selector: "#nope" });
-    expect(res.status).toBe(422);
-    expect((await errorOf(res)).error).toEqual({
+    const broken = await h.call("POST", "/tabs/2/click", { selector: "#nope" });
+    expect((await errorOf(broken)).error).toEqual({
       code: "script_error",
-      message: "Error: No element matches #nope",
+      message: "Error: something broke",
     });
     const bad = await h.call("POST", "/tabs/2/click", {});
     expect(bad.status).toBe(400);
   });
 
-  it("types by insertText, fires input and change, and submits with Enter", async () => {
+  it("refuses an element ref until refs are available, before touching the page", async () => {
+    const h = mount();
+    h.shell.show(tab(2));
+    const methods: string[] = [];
+    h.shell.cdp = page((_t, method) => {
+      methods.push(method);
+      return {};
+    });
+    for (const body of [{ selector: "@12" }, { ref: "12" }]) {
+      const res = await h.call("POST", "/tabs/2/click", body);
+      expect(res.status).toBe(422);
+      expect((await errorOf(res)).error.code).toBe("ref_unsupported");
+    }
+    expect(methods.filter((m) => m === "Runtime.evaluate" || m.startsWith("Input."))).toEqual([]);
+  });
+
+  it("types short plain text key by key, reads the field back, and submits with Enter", async () => {
+    const h = mount();
+    h.shell.show(tab(2));
+    const calls: string[] = [];
+    let typed = "";
+    h.shell.cdp = page((_t, method, params) => {
+      const expression = expressionOf(params);
+      if (isFocus(expression)) {
+        calls.push("focus");
+        return evaluated({ ok: true, tag: "input", before: "old", secret: false });
+      }
+      if (isFieldRead(expression)) {
+        calls.push("read");
+        return evaluated({ value: typed, secret: false });
+      }
+      if (expression.includes("new Event('input'")) calls.push("events");
+      else if (method === "Input.insertText") calls.push("insert");
+      else if (method === "Input.dispatchKeyEvent") {
+        if (params?.key === "Enter") calls.push(`enter:${String(params.type)}`);
+        else if (params?.type === "keyDown") typed += String(params.text);
+      }
+      return evaluated(true);
+    });
+    const res = await h.call("POST", "/tabs/2/type", {
+      text: "Head phones!",
+      selector: "#search",
+      submit: true,
+    });
+    const result = await json<BuiltinBrowserExecResult>(res);
+    expect(result).toMatchObject({
+      status: "success",
+      typed: { match: "exact", value: "Head phones!" },
+    });
+    expect(typed).toBe("Head phones!");
+    // No insertText and no synthetic events: the key events are the input.
+    expect(calls).toEqual(["focus", "read", "enter:keyDown", "enter:keyUp"]);
+  });
+
+  it("inserts long or non-keyboard text at once, with input and change events after it", async () => {
     const h = mount();
     h.shell.show(tab(2));
     const calls: string[] = [];
     h.shell.cdp = page((_t, method, params) => {
       const expression = expressionOf(params);
-      if (expression.includes("document.querySelector(sel)")) calls.push("focus");
-      else if (expression.includes("new Event('input'")) calls.push("events");
+      if (isFocus(expression)) return evaluated({ ok: true, before: "", secret: false });
+      if (isFieldRead(expression))
+        return evaluated({ value: String(params?.text ?? "耳机"), secret: false });
+      if (expression.includes("new Event('input'")) calls.push("events");
       else if (method === "Input.insertText") calls.push(`insert:${String(params?.text)}`);
-      else if (method === "Input.dispatchKeyEvent")
-        calls.push(`key:${String(params?.type)}:${String(params?.key)}`);
+      else if (method === "Input.dispatchKeyEvent") calls.push("key");
       return evaluated(true);
     });
-    const res = await h.call("POST", "/tabs/2/type", {
-      text: "headphones",
-      selector: "#search",
-      submit: true,
+    const res = await h.call("POST", "/tabs/2/type", { text: "耳机", selector: "#search" });
+    expect((await json<BuiltinBrowserExecResult>(res)).typed).toEqual({
+      match: "exact",
+      value: "耳机",
     });
-    expect((await json<BuiltinBrowserExecResult>(res)).status).toBe("success");
-    expect(calls).toEqual([
-      "focus",
-      "insert:headphones",
-      "events",
-      "key:keyDown:Enter",
-      "key:keyUp:Enter",
-    ]);
+    expect(calls).toEqual(["insert:耳机", "events"]);
+  });
+
+  it("fails a type the field did not take, says so when the page changed it, and never echoes a password", async () => {
+    const h = mount();
+    h.shell.show(tab(2));
+    let field = { before: "", after: "", secret: false };
+    h.shell.cdp = page((_t, _method, params) => {
+      const expression = expressionOf(params);
+      if (isFocus(expression))
+        return evaluated({ ok: true, before: field.before, secret: field.secret });
+      if (isFieldRead(expression)) return evaluated({ value: field.after, secret: field.secret });
+      return evaluated(true);
+    });
+    const type = async (text: string) =>
+      json<BuiltinBrowserExecResult>(
+        await h.call("POST", "/tabs/2/type", { text, selector: "#f" }),
+      );
+
+    field = { before: "", after: "", secret: false };
+    const refused = await type("abc");
+    expect(refused.status).toBe("failed");
+    expect(refused.error).toMatch(/did not take the text/);
+
+    field = { before: "", after: "(555) 010-2030", secret: false };
+    expect((await type("5550102030")).typed).toEqual({ match: "changed", value: "(555) 010-2030" });
+
+    field = { before: "", after: "hunter2", secret: true };
+    expect((await type("hunter2")).typed).toEqual({ match: "exact" });
   });
 
   it("stops typing when the shell cannot give the tab keyboard focus, and says so", async () => {
     const h = mount();
     h.shell.show(tab(2));
     const typing: string[] = [];
-    h.shell.cdp = page((_t, method) => {
+    h.shell.cdp = page((_t, method, params) => {
       if (method === "Input.insertText" || method === "Input.dispatchKeyEvent") {
         typing.push(method);
         throw new Error("keyboard_focus_failed");
       }
+      if (isFocus(expressionOf(params))) return evaluated({ ok: true, before: "", secret: false });
       return evaluated(true);
     });
     const res = await h.call("POST", "/tabs/2/type", {
@@ -862,8 +1086,8 @@ describe("agent actions", () => {
     const result = await json<BuiltinBrowserExecResult>(res);
     expect(result.status).toBe("failed");
     expect(result.error).toContain("could not take keyboard focus");
-    // The refused text is not followed by an Enter.
-    expect(typing).toEqual(["Input.insertText"]);
+    // The refused keystroke is not followed by more, nor by an Enter.
+    expect(typing).toEqual(["Input.dispatchKeyEvent"]);
 
     const raw = await h.call("POST", "/tabs/2/cdp", {
       method: "Input.dispatchKeyEvent",
@@ -871,6 +1095,42 @@ describe("agent actions", () => {
     });
     expect(raw.status).toBe(409);
     expect((await errorOf(raw)).error.code).toBe("keyboard_focus_failed");
+  });
+
+  it("waits for an element, a text or a disappearance, and fails in band when time runs out", async () => {
+    const h = mount();
+    h.shell.show(tab(2));
+    const conditions: unknown[] = [];
+    let met = true;
+    h.shell.cdp = page((_t, _method, params) => {
+      const expression = expressionOf(params);
+      const condition = /const condition = (.*);\n/.exec(expression)?.[1];
+      if (condition === undefined) return {};
+      conditions.push(JSON.parse(condition));
+      return evaluated(met ? { met: true, tag: "div", text: "Results" } : { met: false });
+    });
+    const shown = await json<BuiltinBrowserWaitResult>(
+      await h.call("POST", "/tabs/2/wait", { selector: ".results", index: 1 }),
+    );
+    expect(shown).toMatchObject({
+      status: "success",
+      tabId: 2,
+      matched: { tag: "div", text: "Results" },
+    });
+    await h.call("POST", "/tabs/2/wait", { text: "Order placed" });
+    await h.call("POST", "/tabs/2/wait", { selector: ".spinner", gone: true });
+    expect(conditions).toEqual([
+      { kind: "visible", target: { selector: ".results", index: 1 } },
+      { kind: "text", text: "Order placed" },
+      { kind: "gone", target: { selector: ".spinner" } },
+    ]);
+    met = false;
+    const late = await json<BuiltinBrowserWaitResult>(
+      await h.call("POST", "/tabs/2/wait", { selector: ".results", timeoutMs: 0 }),
+    );
+    expect(late).toMatchObject({ status: "failed", error: ".results did not appear within 0s." });
+    expect((await h.call("POST", "/tabs/2/wait", {})).status).toBe(400);
+    expect((await h.call("POST", "/tabs/2/wait", { text: "x", gone: true })).status).toBe(400);
   });
 
   it("takes a screenshot, of the viewport or the whole page", async () => {
@@ -1597,5 +1857,66 @@ describe("a Session on a machine", () => {
   it("is still for admins only", async () => {
     const h = mount({ shell: null, machine: true, admin: false });
     expect((await h.call("GET", "/status")).status).toBe(403);
+  });
+});
+
+describe("a start page site's icon", () => {
+  const PNG = Buffer.concat([
+    Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+    Buffer.from("site"),
+  ]);
+  let server: http.Server | null = null;
+  afterEach(async () => {
+    await new Promise((resolve) => (server ? server.close(resolve) : resolve(undefined)));
+    server = null;
+  });
+
+  /** A start page site on loopback, giving `favicon` (or nothing) as its /favicon.ico. */
+  async function startSite(favicon: Buffer | null): Promise<StartPageSite> {
+    server = http.createServer((req, res) => {
+      if (req.url === "/favicon.ico" && favicon !== null) {
+        res.writeHead(200, { "content-type": "image/png" }).end(favicon);
+      } else if (req.url === "/") {
+        res.writeHead(200, { "content-type": "text/html" }).end("<!doctype html><title>s</title>");
+      } else {
+        res.writeHead(404).end();
+      }
+    });
+    await new Promise<void>((resolve) => server!.listen(0, "127.0.0.1", resolve));
+    return { id: "fixture", url: `http://127.0.0.1:${(server.address() as AddressInfo).port}/` };
+  }
+
+  it("answers the image itself, kept by the page a day and never run as a page", async () => {
+    const h = mount({ shell: null, startSites: [await startSite(PNG)] });
+    const res = await h.call("GET", "/site-icons/fixture");
+    expect(res.status).toBe(200);
+    expect(res.headers.get("content-type")).toBe("image/png");
+    expect(res.headers.get("cache-control")).toBe("private, max-age=86400");
+    expect(res.headers.get("x-content-type-options")).toBe("nosniff");
+    expect(res.headers.get("content-security-policy")).toContain("sandbox");
+    expect(Buffer.from(await res.arrayBuffer())).toEqual(PNG);
+  });
+
+  it("answers 404 no_icon when the site gives no icon", async () => {
+    const h = mount({ shell: null, startSites: [await startSite(null)] });
+    const res = await h.call("GET", "/site-icons/fixture");
+    expect(res.status).toBe(404);
+    expect((await errorOf(res)).error.code).toBe("no_icon");
+  });
+
+  it("asks no site that is not on the start page", async () => {
+    const site = await startSite(PNG);
+    let asked = 0;
+    server!.on("request", () => (asked += 1));
+    const h = mount({ shell: null, startSites: [site] });
+    const res = await h.call("GET", "/site-icons/elsewhere");
+    expect(res.status).toBe(404);
+    expect((await errorOf(res)).error.code).toBe("not_found");
+    expect(asked).toBe(0);
+  });
+
+  it("is for admins only", async () => {
+    const h = mount({ shell: null, admin: false, startSites: [await startSite(PNG)] });
+    expect((await h.call("GET", "/site-icons/fixture")).status).toBe(403);
   });
 });

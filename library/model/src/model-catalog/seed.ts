@@ -149,6 +149,7 @@ function catalogModelEntry(
     provider: m.provider,
     model_id: m.modelId,
     ...(m.contextWindow !== undefined ? { context_window: m.contextWindow } : {}),
+    ...(m.maxOutputTokens !== undefined ? { max_output_tokens: m.maxOutputTokens } : {}),
     ...(ownClientType !== undefined ? { client_type: ownClientType } : {}),
     // A deep copy: the modality tables are objects too, and a row is the file's, not the catalog's.
     ...(m.pricing ? { pricing: structuredClone(m.pricing) } : {}),

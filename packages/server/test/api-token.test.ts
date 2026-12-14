@@ -45,7 +45,6 @@ import { sessionTokenHash } from "@prismshadow/penguin-library-auth/repos/auth-s
 import {
   apiClient,
   cookieFrom,
-  createDesktopApp,
   createTestApp,
   desktopLoginCookie,
   loginAdmin,
@@ -226,17 +225,12 @@ describe("local API token", () => {
       );
       expect(setupCookieRes.status).toBe(403);
 
-      const desktop = await createDesktopApp({ now: () => new Date(nowMs) });
-      try {
-        const desktopCookie = await desktopLoginCookie(desktop.app);
-        const desktopCookieRes = await apiClient(desktop.app, desktopCookie).post(
-          "/api/remote/session",
-          {},
-        );
-        expect(desktopCookieRes.status).toBe(403);
-      } finally {
-        await desktop.cleanup();
-      }
+      const desktopCookie = desktopLoginCookie(remote, new Date(nowMs));
+      const desktopCookieRes = await apiClient(remote.app, desktopCookie).post(
+        "/api/remote/session",
+        {},
+      );
+      expect(desktopCookieRes.status).toBe(403);
     } finally {
       await remote.cleanup();
     }
@@ -325,12 +319,11 @@ describe("local API token", () => {
     async (via) => {
       let nowMs = Date.now();
       const options = { now: () => new Date(nowMs) };
-      const remote =
-        via === "desktop" ? await createDesktopApp(options) : await createTestApp(options);
+      const remote = await createTestApp(options);
       try {
         let cookie: string;
         if (via === "desktop") {
-          cookie = await desktopLoginCookie(remote.app);
+          cookie = desktopLoginCookie(remote, new Date(nowMs));
         } else if (via === "setup") {
           const token = remote.deps.authService.mintFirstLogin();
           expect(token !== null).toBe(true);

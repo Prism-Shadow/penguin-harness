@@ -165,6 +165,8 @@ import {
 } from "./vision-detect.js";
 import { Component, Use } from "@prismshadow/penguin-core/kernel";
 import type { ProjectPaths } from "./ports.js";
+import { migrateMaxOutputTokensOnce } from "./max-output-tokens-migration.js";
+import type { ProjectDataMigrations } from "@prismshadow/penguin-library-setting";
 
 // Re-exported from library-http so project-config callers keep their import path.
 import { maskApiKey } from "@prismshadow/penguin-library-http/mask";
@@ -824,8 +826,9 @@ export class ProjectConfigService implements ProjectConfigStore {
   /** Optional for narrow service tests; OAuth refresh metadata lives in web.db, not TOML. */
   @Use() private readonly providerAuthTokens?: ModelProviderAuthTokens;
   /**
-   * The one-time migrations ledger, for the seeded-price migration migrateStoredConfigs runs
-   * (seeded-price-migration.ts). Optional for narrow service tests, which then run none.
+   * The one-time migrations ledger, for the migrations migrateStoredConfigs runs
+   * (seeded-price-migration.ts, max-output-tokens-migration.ts). Optional for narrow service
+   * tests, which then run none.
    */
   @Use() private readonly dataMigrations?: ProjectDataMigrations;
   private get root(): string {
@@ -904,32 +907,40 @@ export class ProjectConfigService implements ProjectConfigStore {
    * with them at the 0.3.0 release preparation
    * (changelog/0.2.17/2026-10-15-backward-compatibility.md).
    *
-   * Each file read is then given the seeded-price migration, once per Project as the ledger
-   * records it (seeded-price-migration.ts; kept until 1.0): an unparseable file is not, and is
-   * tried again at the next start, as is one whose write fails.
+   * Each file read is then given the seeded-price and output-limit migrations, each once per
+   * Project as the ledger records it (seeded-price-migration.ts, max-output-tokens-migration.ts;
+   * kept until 1.0): an unparseable file is not, and is tried again at the next start, as is one
+   * whose write fails. Each migration reads the file again, since the one before it may have
+   * rewritten it, and fails on its own.
    */
   async migrateStoredConfigs(): Promise<void> {
+    const migrations = [
+      { log: "seeded-prices", what: "prices", run: migrateSeededPricesOnce },
+      { log: "max-output-tokens", what: "output limits", run: migrateMaxOutputTokensOnce },
+    ];
     for (const { id } of await listProjectDirs(this.root)) {
-      let table: RawTable | null;
       try {
-        table = await this.readTable(id);
+        await this.readTable(id);
       } catch {
         // An unparseable file: the read that needs it reports it, with its own context.
         continue;
       }
       if (this.dataMigrations === undefined) continue;
-      try {
-        await migrateSeededPricesOnce({
-          ledger: this.dataMigrations,
-          projectId: id,
-          table,
-          write: (next) => this.writeRaw(id, next),
-          now: () => new Date().toISOString(),
-        });
-      } catch (err) {
-        console.error(
-          `[seeded-prices] ${id}: prices not migrated yet, the next start tries again: ${err instanceof Error ? err.message : String(err)}`,
-        );
+      for (const { log, what, run } of migrations) {
+        try {
+          await run({
+            ledger: this.dataMigrations,
+            projectId: id,
+            // Read again: the migration before this one may have rewritten the file.
+            table: await this.readTable(id),
+            write: (next) => this.writeRaw(id, next),
+            now: () => new Date().toISOString(),
+          });
+        } catch (err) {
+          console.error(
+            `[${log}] ${id}: ${what} not migrated yet, the next start tries again: ${err instanceof Error ? err.message : String(err)}`,
+          );
+        }
       }
     }
   }
@@ -2349,7 +2360,7 @@ export class ProjectConfigService implements ProjectConfigStore {
   /**
    * Penguin Go's catalog, merged into its group. A model the platform advertises and the group
    * lacks is added with the platform's list price, context
-   * window, vision flag, display name and routing, and its promotion is stored beside it
+   * window, output limit (when reported), vision flag, display name and routing, and its promotion is stored beside it
    * (web.db). Its protocol and endpoint are stored per field against the group's
    * `[providers.penguin-go]` table in the file (the built-in catalog is not consulted): a field
    * the table holds is followed, the row storing only where it differs from the platform's
@@ -2435,6 +2446,9 @@ export class ProjectConfigService implements ProjectConfigStore {
         model_id: model.modelId,
         display_name: model.displayName,
         context_window: model.contextWindow,
+        ...(model.maxOutputTokens !== undefined
+          ? { max_output_tokens: model.maxOutputTokens }
+          : {}),
         vision: model.supportsVision,
         pricing: platformPricingTable(model.pricing),
         ...(group?.client_type === undefined ||
