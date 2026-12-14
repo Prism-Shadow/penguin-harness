@@ -141,7 +141,9 @@ import {
   fitTextarea,
   formatBytes,
   humanizeTokens,
+  isImageFile,
   isLongPaste,
+  isPhotoFile,
   localizedShortText,
   longPasteFileName,
   skillSlashItems,
@@ -472,6 +474,7 @@ function trayStatus(
     case "error": {
       const reason = item.error?.reason;
       if (reason === "unreadable") return { state: "error", label: S.chat.attachmentUnreadable };
+      if (reason === "heic") return { state: "error", label: S.chat.attachmentHeic };
       if (reason === "too_large") {
         return { state: "error", label: S.chat.attachmentTooLarge(item.name, limitMb) };
       }
@@ -2087,7 +2090,7 @@ export function ChatInput({
     // upload happen off the main thread and one image at a time per slot, so a batch of photos
     // never stalls typing (lib/attachment-tray).
     const imageFiles: File[] = [];
-    for (const file of files) if (file.type.startsWith("image/")) imageFiles.push(file);
+    for (const file of files) if (isImageFile(file)) imageFiles.push(file);
     if (imageFiles.length > 0) tray.addImages(imageFiles, intake());
   };
 
@@ -2137,7 +2140,15 @@ export function ChatInput({
   };
 
   const onPickAttachments = (e: ChangeEvent<HTMLInputElement>) => {
-    if (e.target.files) addAttachments(e.target.files);
+    if (e.target.files) {
+      // A photo picked here (on a phone this entry opens the camera too) joins the images: it
+      // is normalized before it leaves the device, as a dropped one is (isPhotoFile).
+      const picked = [...e.target.files];
+      const photos = picked.filter((f) => isPhotoFile(f));
+      if (photos.length > 0) addFiles(photos);
+      const files = picked.filter((f) => !isPhotoFile(f));
+      if (files.length > 0) addAttachments(files);
+    }
     e.target.value = "";
   };
 
