@@ -2,7 +2,7 @@
 
 - **Date:** 2026-12-14
 - **Type:** fix
-- **Scope:** `web`, `session`
+- **Scope:** `web`, `session`, `server`
 - **Issue:** [#2198](https://github.com/Prism-Shadow/penguin-harness/issues/2198)
 
 [中文版](2026-12-14-mobile-upload-sync.zh.md)
@@ -14,3 +14,4 @@ On a phone, a camera photo picked through **Upload file** went up whole (9 MB on
 - **HEIC says what to do.** A HEIC photo the browser cannot decode gets its own message on the tile: set the camera to JPEG, or share the photo as a JPEG.
 - **Uploads ride out a bad link.** One upload at a time. An upload that loses its connection, or makes no progress for 30 seconds, is sent again by itself up to five times (1 s, doubling to 16 s, or at once when the network or the page comes back); the tile stays on "uploading" meanwhile, and only then stops on the error, where a tap retries it.
 - **The connection is checked when the page comes back.** When the page returns from the background, a socket that has heard nothing for 30 seconds is replaced at once. A socket closed for silence is dropped immediately rather than after the browser's close handshake, which on a dead link could take a minute while every call was sent into it.
+- **A cut-off upload is not a server error.** An upload whose connection drops midway is answered as a bad request and leaves nothing staged, instead of being logged as an unhandled server exception.
