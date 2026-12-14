@@ -42,6 +42,10 @@
  * - Given a non-scrolling picker (English and CJK/zh) or a scrolling picker filtered down until all
  *   matches fit, the header renders a single accurate position/filtered counter (`1/2`, `2/2`,
  *   `1/1`) with no duplicate counter, omits the counter on zero matches, and never overflows columns.
+ * - Given a full `createTuiScreen` with a user prompt and a streaming assistant Markdown reply
+ *   containing headings, syntax-highlighted code, and a table resized between wide and narrow
+ *   terminals, rendered output preserves regular-weight user text, borderless/fallback tables,
+ *   and zero stale or duplicate rows on resize.
  */
 import { stripTerminalSequences, visibleWidth, type Terminal } from "@earendil-works/pi-tui";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -957,5 +961,89 @@ describe("TUI screen rendering, caching, toggles, CJK, diffs, bilingual copy, an
     expect(shrunkSecond.join("\n").match(/\d+\/\d+/g)).toEqual(["2/4"]);
     term.send("\x1b");
     expect(await scrollToFitPromise).toBeNull();
+  });
+
+  it("renders regular-weight user prompts, semantic Markdown, and streaming tables without stale or duplicate rows across screen resizes", () => {
+    const term = new FakeTerminal(88, 28);
+    const screen = trackScreen(
+      createTuiScreen({
+        terminal: term,
+        color: true,
+        initialState: {
+          items: [
+            { id: "u1", kind: "user", text: "Summarize services.", timestamp: "15:20" },
+            {
+              id: "a1",
+              kind: "assistant",
+              streaming: true,
+              text: [
+                "## Services",
+                "",
+                "Use `start()` in TS:",
+                "",
+                "```ts",
+                "export const port = 4123;",
+                "```",
+                "",
+                "| Service | Region | Latency | Endpoint |",
+                "| --- | --- | --- | --- |",
+                "| `api` | us-east | 10ms | [API](https://penguin.ooo/api) |",
+              ].join("\n"),
+            },
+          ],
+        },
+      }),
+    );
+    screen.start();
+    screen.renderNow(true);
+
+    const wideRaw = screen.getRenderedLines(88).join("\n");
+    const widePlain = stripTerminalSequences(wideRaw);
+    expect(wideRaw).not.toContain("\x1b[1mSummarize services.");
+    expect(wideRaw).toContain("\x1b[33m\x1b[1mServices");
+    expect(wideRaw).toContain("\x1b[32mstart()\x1b[39m");
+    expect(wideRaw).toContain("\x1b[35mexport\x1b[39m");
+    expect(widePlain).not.toMatch(/[┌┐└┘│├┤┬┴┼]/);
+    expect(widePlain).toContain("15:20");
+
+    // Stream another row while resizing to a narrow terminal and back to wide.
+    screen.upsertItem({
+      id: "a1",
+      kind: "assistant",
+      streaming: false,
+      text: [
+        "## Services",
+        "",
+        "Use `start()` in TS:",
+        "",
+        "```ts",
+        "export const port = 4123;",
+        "```",
+        "",
+        "| Service | Region | Latency | Endpoint |",
+        "| --- | --- | --- | --- |",
+        "| `api` | us-east | 10ms | [API](https://penguin.ooo/api) |",
+        "| `gateway` | eu-west | 18ms | [Gateway](https://penguin.ooo/gw) |",
+      ].join("\n"),
+    });
+
+    term.resize(28, 28);
+    const narrowLines = screen.getRenderedLines(28);
+    const narrowPlain = stripTerminalSequences(narrowLines.join("\n"));
+    expect(narrowPlain).toContain("Service: api");
+    expect(narrowPlain).toContain("Service: gateway");
+    expect(narrowPlain.match(/Service: gateway/g)).toHaveLength(1);
+    for (const line of narrowLines) {
+      expect(visibleWidth(line)).toBeLessThanOrEqual(28);
+    }
+
+    term.resize(88, 28);
+    const backWideLines = screen.getRenderedLines(88);
+    const backWidePlain = stripTerminalSequences(backWideLines.join("\n"));
+    expect(backWidePlain).not.toContain("Service: gateway");
+    expect(backWidePlain.match(/gateway/g)).toHaveLength(1);
+    for (const line of backWideLines) {
+      expect(visibleWidth(line)).toBeLessThanOrEqual(88);
+    }
   });
 });

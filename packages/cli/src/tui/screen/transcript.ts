@@ -1,6 +1,5 @@
 import {
   Container,
-  Markdown,
   truncateToWidth,
   visibleWidth,
   wrapTextWithAnsi,
@@ -8,6 +7,7 @@ import {
 } from "@earendil-works/pi-tui";
 import type { ScreenCopy } from "./copy.js";
 import { styleDiffLine } from "./diff.js";
+import { TranscriptMarkdown } from "./markdown/renderer.js";
 import { sanitizeMultiline, sanitizeSingleLine } from "./sanitize.js";
 import { shadeSurfaceLine, type ScreenTheme } from "./theme.js";
 import {
@@ -231,7 +231,7 @@ class AssistantMessageComponent implements Component {
   private copy: ScreenCopy;
   private thinkingVisible: boolean;
   private trailingGap = true;
-  private markdown: Markdown;
+  private markdown: TranscriptMarkdown;
   private lastSanitizedText: string;
   private cachedWidth = -1;
   private cachedLines: readonly string[] | null = null;
@@ -247,7 +247,7 @@ class AssistantMessageComponent implements Component {
     this.copy = copy;
     this.thinkingVisible = thinkingVisible;
     this.lastSanitizedText = sanitizeMultiline(item.text).replace(/^(?:[ \t]*\n)+/, "");
-    this.markdown = new Markdown(this.lastSanitizedText, 0, 0, theme.markdown);
+    this.markdown = new TranscriptMarkdown(this.lastSanitizedText, theme, item.streaming === true);
   }
 
   isVisible(thinkingVisible: boolean): boolean {
@@ -286,8 +286,12 @@ class AssistantMessageComponent implements Component {
       const nextClean = sanitizeMultiline(item.text).replace(/^(?:[ \t]*\n)+/, "");
       if (nextClean !== this.lastSanitizedText) {
         this.lastSanitizedText = nextClean;
-        this.markdown.setText(nextClean);
+        this.markdown.setText(nextClean, item.streaming === true);
+      } else if (streamingChanged) {
+        this.markdown.setStreaming(item.streaming === true);
       }
+    } else if (streamingChanged) {
+      this.markdown.setStreaming(item.streaming === true);
     }
 
     // Streaming thinking updates do not alter rendered lines while thinking stays hidden.
