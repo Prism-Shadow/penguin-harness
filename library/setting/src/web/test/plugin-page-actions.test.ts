@@ -93,7 +93,6 @@ const posts = (fetch: FakeFetch) => fetch.requests.filter(isAction).map((r) => r
 const versionState = () =>
   document.querySelector<HTMLElement>("[data-version-state]")?.dataset.versionState;
 
-
 /**
  * Picks an entry of the open machine picker (a kit `Select` option) by its words, as a mouse
  * does: a press on it, then its click — the select takes a click only from a press that started
@@ -123,7 +122,12 @@ describe("a plugin's page", () => {
     await click(button("Retry"));
     expect(dialogs()).toHaveLength(1);
     expect(posts(fetch)).toEqual([]);
-    await click(button("Run"));
+    // The confirm names the action and its button repeats it.
+    const confirm = Array.from(
+      document.querySelectorAll<HTMLButtonElement>('[role="alertdialog"] button'),
+    ).find((b) => b.textContent?.trim() === "Retry");
+    expect(confirm).toBeDefined();
+    await click(confirm!);
     expect(posts(fetch)).toEqual([{ name: "acme-helper", action: "install" }]);
   });
 

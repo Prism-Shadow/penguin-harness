@@ -2,7 +2,9 @@
  * The Storage page's two breakdowns (Settings › Storage):
  *
  * - By Project: one row per Project — its name, a thin usage bar by category and its size —
- *   largest first, each a Fold opening onto its Agents in rows of the same shape. On a phone the
+ *   largest first, each opening onto its Agents in rows of the same shape and type, one step in
+ *   and muted. The chevron of a row that opens sits in a gutter every row keeps, so all the names
+ *   of a level start at one edge. On a phone the
  *   name and the size share the first line and the bar takes the second, so a name is never
  *   squeezed by the bar. Every bar in the
  *   section is drawn on one scale, the largest Project's, so the rows compare at a glance. An
@@ -12,14 +14,16 @@
  *   code face on one line, cut in the middle so its last folder always shows (the whole path is in
  *   the DOM and its title, and a copy button takes it), a copy button, the size, and in
  *   the desktop shell's own window a button that shows the folder in the file manager. An admin
- *   also gets a Fold over the data root's top-level entries that are not Projects, largest first.
+ *   also gets a row that opens onto the data root's top-level entries that are not Projects,
+ *   largest first.
  */
 import { useState } from "react";
+import type { ReactNode } from "react";
 import {
+  Collapsible,
+  CollapsibleContent,
+  CollapsibleTrigger,
   CopyButton,
-  Fold,
-  FoldContent,
-  FoldTrigger,
   Item,
   ItemActions,
   ItemContent,
@@ -35,7 +39,7 @@ import {
   Button,
   UsageBar,
 } from "@prismshadow/penguin-kit";
-import { FolderOpenIcon } from "lucide-react";
+import { ChevronRightIcon, FolderOpenIcon } from "lucide-react";
 import type { StorageRevealRequest, StorageServerEntry, StorageUsage } from "../types";
 import { categorySegments, formatSize } from "./storage-format";
 import { S } from "./strings";
@@ -45,10 +49,52 @@ import { S } from "./strings";
  * keeping a floor. Below it: the name and the size on the first line, the bar under them.
  */
 const ROW =
-  "grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1.5 py-1.5 text-sm sm:grid-cols-[minmax(8rem,1fr)_minmax(4rem,12rem)_4.5rem]";
+  "grid min-h-8 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1.5 text-sm max-sm:py-1.5 sm:grid-cols-[minmax(8rem,1fr)_minmax(4rem,12rem)_4.5rem]";
 /** The bar's cell: its own line on a phone, the middle column from `sm` up. */
 const BAR = "order-last col-span-2 sm:order-none sm:col-span-1";
 const SIZE = "text-end tabular-nums";
+/**
+ * A name's cell: the chevron's gutter, then the name. A row that does not open keeps the gutter
+ * empty, one pixel in: the width of the edge a row that opens has as a button.
+ */
+const NAME = "ms-px flex min-w-0 items-center gap-2";
+const GUTTER = "size-4 shrink-0";
+/** A row one level in: the gutter and the name move one step. */
+const CHILD = "ps-4";
+
+/** The name of a row that does not open, behind the empty gutter. */
+function RowName({ children, className }: { children: string; className?: string }) {
+  return (
+    <span className={className === undefined ? NAME : `${NAME} ${className}`}>
+      <span aria-hidden className={GUTTER} />
+      <Truncate className="min-w-0">{children}</Truncate>
+    </span>
+  );
+}
+
+/**
+ * The name of a row that opens: the kit's Collapsible trigger as a ghost Button in the row's own
+ * type (14px, regular, ink), its chevron in the gutter. The button's padding is pulled back, so
+ * its name starts where a plain row's does and its fill reaches past it on both sides.
+ */
+function RowTrigger({ children }: { children: ReactNode }) {
+  return (
+    <CollapsibleTrigger
+      render={
+        <Button
+          variant="ghost"
+          className="group/row -mx-2 max-w-[calc(100%+1rem)] min-w-0 justify-start gap-2 justify-self-start px-2 font-normal"
+        />
+      }
+    >
+      <ChevronRightIcon
+        aria-hidden
+        className="motion-chevron text-muted-foreground group-data-panel-open/row:rotate-90 rtl:-scale-x-100"
+      />
+      {children}
+    </CollapsibleTrigger>
+  );
+}
 
 /** Largest first, then by name, so rows of one size keep their place across reads. */
 const bySize = <T extends { bytes: number; name: string }>(a: T, b: T) =>
@@ -81,25 +127,25 @@ export function ProjectBreakdown({ usage }: { usage: StorageUsage }) {
           if (project.agents.length === 0) {
             return (
               <div key={project.projectId} className={ROW}>
-                <Truncate className="min-w-0 ps-6 font-medium">{project.name}</Truncate>
+                <RowName>{project.name}</RowName>
                 {bar}
                 {size}
               </div>
             );
           }
           return (
-            <Fold key={project.projectId}>
+            <Collapsible key={project.projectId}>
               <div className={ROW}>
-                <FoldTrigger className="min-w-0 justify-start">
+                <RowTrigger>
                   <Truncate className="min-w-0">{project.name}</Truncate>
-                </FoldTrigger>
+                </RowTrigger>
                 {bar}
                 {size}
               </div>
-              <FoldContent>
+              <CollapsibleContent>
                 {[...project.agents].sort(bySize).map((agent) => (
                   <div key={agent.agentId} className={`${ROW} text-muted-foreground`}>
-                    <Truncate className="min-w-0 ps-6">{agent.name}</Truncate>
+                    <RowName className={CHILD}>{agent.name}</RowName>
                     <UsageBar
                       items={categorySegments(agent.categories)}
                       size="sm"
@@ -110,13 +156,13 @@ export function ProjectBreakdown({ usage }: { usage: StorageUsage }) {
                     <span className={SIZE}>{formatSize(agent.bytes)}</span>
                   </div>
                 ))}
-              </FoldContent>
-            </Fold>
+              </CollapsibleContent>
+            </Collapsible>
           );
         })}
         {others !== undefined && others.count > 0 && (
-          <div className={`${ROW} text-muted-foreground`}>
-            <Truncate className="min-w-0 ps-6">{S.storage.otherProjects(others.count)}</Truncate>
+          <div className={ROW}>
+            <RowName>{S.storage.otherProjects(others.count)}</RowName>
             <span aria-hidden className={BAR} />
             <span className={SIZE}>{formatSize(others.bytes)}</span>
           </div>
@@ -194,27 +240,29 @@ export function FolderBreakdown({
   );
 }
 
-/** An admin's fold over the data root's top-level entries that are not Projects. */
+/** An admin's row that opens onto the data root's top-level entries that are not Projects. */
 function ServerFiles({ entries }: { entries: readonly StorageServerEntry[] }) {
   const sorted = [...entries].sort(bySize);
   return (
-    <Fold>
-      <FoldTrigger className="self-start">
-        {S.storage.serverFiles}
-        <span className="text-muted-foreground tabular-nums">{S.storage.count(sorted.length)}</span>
-      </FoldTrigger>
-      <FoldContent>
-        <ul className="flex flex-col">
+    <Collapsible>
+      <div className="flex min-h-8 items-center text-sm">
+        <RowTrigger>
+          {S.storage.serverFiles}
+          <span className="text-muted-foreground tabular-nums">
+            {S.storage.count(sorted.length)}
+          </span>
+        </RowTrigger>
+      </div>
+      <CollapsibleContent>
+        <ul className="flex flex-col text-sm text-muted-foreground">
           {sorted.map((entry) => (
-            <li key={entry.name} className="flex min-w-0 items-center gap-3 py-1 ps-6 text-sm">
-              <Truncate className="min-w-0 flex-1 font-mono">{entry.name}</Truncate>
-              <span className="shrink-0 text-muted-foreground tabular-nums">
-                {formatSize(entry.bytes)}
-              </span>
+            <li key={entry.name} className="flex min-h-8 min-w-0 items-center gap-3">
+              <RowName className={`${CHILD} flex-1 font-mono`}>{entry.name}</RowName>
+              <span className="shrink-0 tabular-nums">{formatSize(entry.bytes)}</span>
             </li>
           ))}
         </ul>
-      </FoldContent>
-    </Fold>
+      </CollapsibleContent>
+    </Collapsible>
   );
 }

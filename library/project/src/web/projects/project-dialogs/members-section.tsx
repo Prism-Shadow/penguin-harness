@@ -1,6 +1,7 @@
 /**
- * Project settings, Members: who can open the Project, as the kit's item list (initial, user id,
- * role badge, Remove), with the owner's add row above it. Adding writes at once; removing
+ * Project settings, Members: who can open the Project, as the kit's item list (the person glyph,
+ * user id, the role in the reader's language on one badge style, Remove), with the owner's add
+ * row above it. Adding writes at once; removing
  * revokes access at once, so it asks first.
  */
 import { useEffect, useState, type ReactNode } from "react";
@@ -22,7 +23,6 @@ import {
   ItemTitle,
   Skeleton,
 } from "@prismshadow/penguin-kit";
-import { avatarInitial } from "@prismshadow/penguin-ui";
 import {
   ConfirmDialog,
   SettingsSection,
@@ -109,8 +109,8 @@ export function MembersSection({ projectId, isOwner }: { projectId: string; isOw
               if (e.key === "Enter") void addMember();
             }}
           />
+          {/* Beside the input it submits, at the input's height. */}
           <Button
-            size="sm"
             variant="outline"
             className="shrink-0"
             disabled={!newMemberId.trim()}
@@ -125,14 +125,14 @@ export function MembersSection({ projectId, isOwner }: { projectId: string; isOw
           <Item key={m.userId} variant="outline" size="sm">
             <ItemMedia>
               <Avatar size="sm">
-                <AvatarFallback>{avatarInitial(m.userId)}</AvatarFallback>
+                <AvatarFallback />
               </Avatar>
             </ItemMedia>
             <ItemContent>
               <ItemTitle>{m.userId}</ItemTitle>
             </ItemContent>
             <ItemActions>
-              <Badge variant={m.role === "owner" ? "default" : "secondary"}>{m.role}</Badge>
+              <Badge variant="secondary">{S.project.roleName(m.role)}</Badge>
               {isOwner && m.role !== "owner" && m.userId !== user?.userId && (
                 <Button size="sm" variant="ghost" onClick={() => setRemoving(m.userId)}>
                   {S.project.removeMember}

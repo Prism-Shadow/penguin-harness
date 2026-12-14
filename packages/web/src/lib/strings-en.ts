@@ -6481,6 +6481,9 @@ Example: Optimize the current app's interface so complete beginners with no tech
       moreEvents: (n: number): string => `${n} more`,
       /** The month cell's "+N more" is a button: its accessible name, and the day panel it opens. */
       moreEventsExpand: (n: number): string => `${n} more, expand`,
+      /** A month cell on a phone: the day and how many events it holds; pressing it opens the day. */
+      dayEvents: (day: string, n: number): string =>
+        n === 0 ? `${day}, no events, open day` : `${day}, ${n} ${n === 1 ? "event" : "events"}, open day`,
       openDay: "Open the day",
       weekdays: ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"] as readonly string[],
       allDay: "All day",
@@ -6690,10 +6693,9 @@ Example: Optimize the current app's interface so complete beginners with no tech
       orgBudget: "Organization budget (CEO)",
       kpiEmployees: "Employees",
       budgetsSet: (n: number): string => `${n} with a budget`,
-      thresholds: "80% warns, 100% pauses",
       kpiAlerts: "Alerts and pauses",
       alertsSummary: (warned: number, paused: number): string =>
-        `${warned} warned · ${paused} budget paused`,
+        `${warned} warned · ${paused} paused`,
       /** Column header explanations, and the tree's root mark. */
       cumulativeInfo:
         "The employee's own spend plus every subordinate's; budget and ratio use this measure.",

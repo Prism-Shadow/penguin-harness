@@ -1,6 +1,6 @@
 /**
- * The review list both Storage dialogs show: what is about to be removed, laid out to be checked
- * before anything goes. The dialog acts on the choice and counts it in its footer; the list only
+ * The review list both Storage review flows show: what is about to be removed, laid out to be checked
+ * before anything goes. The flow acts on the choice and counts it in its foot; the list only
  * shows it and changes it.
  *
  * - A Section per group: its name, how many items and their size together under it, Select all
@@ -113,7 +113,7 @@ export function ReviewList({
               </SectionDescription>
               {choosable(group).length > 0 && (
                 <SectionAction>
-                  <Button size="xs" variant="ghost" onClick={() => toggleGroup(group)}>
+                  <Button size="sm" variant="outline" onClick={() => toggleGroup(group)}>
                     {groupChosen(group, selected) ? S.storage.deselectAll : S.storage.selectAll}
                   </Button>
                 </SectionAction>
@@ -160,7 +160,7 @@ function ReviewRow({
   );
   return (
     // The row is the box's label, so a press anywhere on it toggles the box.
-    <Item size="xs" render={<label />} className={disabled ? undefined : "cursor-pointer"}>
+    <Item size="xs" render={<label />} className={disabled ? "px-0" : "cursor-pointer px-0"}>
       <ItemMedia>
         {item.disabledReason !== undefined ? (
           <Tooltip>

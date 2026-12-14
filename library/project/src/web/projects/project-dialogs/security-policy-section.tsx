@@ -15,9 +15,6 @@ import {
   FieldError,
   FieldGroup,
   FieldLabel,
-  FieldLegend,
-  FieldSeparator,
-  FieldSet,
   Input,
   Segmented,
   SegmentedItem,
@@ -28,6 +25,7 @@ import { toastError, toastSuccess, useFormDraft, useSaving } from "@prismshadow/
 import {
   ConfirmDialog,
   SettingsSection,
+  SettingsGroup,
   SwitchField,
 } from "@prismshadow/penguin-library-setting/web/settings-kit";
 import {
@@ -111,7 +109,8 @@ export function RuleEditor({
   const nameError =
     submitted && name.trim() === "" ? S.project.commandPolicyRuleNameRequired : undefined;
   const patternError =
-    err ?? (submitted && pattern.trim() === "" ? S.project.commandPolicyRulePatternRequired : undefined);
+    err ??
+    (submitted && pattern.trim() === "" ? S.project.commandPolicyRulePatternRequired : undefined);
 
   const apply = () => {
     const n = name.trim();
@@ -368,17 +367,20 @@ export function SecurityPolicySection({
         onChange={(next) => void policySwitch.set(next)}
         disabled={!isOwner || busy || policySwitch.busy}
       />
-      <FieldSeparator />
       {/* The list is inert while the master switch is off: every control below disables on
           `!enabled`, and the list dims to say so. */}
-      <FieldSet className={enabled ? undefined : "opacity-60"}>
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <FieldLegend variant="label" className="mb-0">
-            {S.project.commandPolicyRules}{" "}
-            <span className="text-muted-foreground tabular-nums">{rules.length}</span>
-          </FieldLegend>
-          {isOwner && (
-            <div className="flex items-center gap-1">
+      <SettingsGroup
+        className={enabled ? undefined : "opacity-60"}
+        infoSubject={S.project.commandPolicyRules}
+        title={
+          <>
+            {S.project.commandPolicyRules}
+            <span className="font-normal text-muted-foreground tabular-nums">{rules.length}</span>
+          </>
+        }
+        action={
+          isOwner && (
+            <>
               <Button
                 size="sm"
                 variant="ghost"
@@ -395,70 +397,75 @@ export function SecurityPolicySection({
               >
                 {S.project.commandPolicyAddRule}
               </Button>
-            </div>
-          )}
-        </div>
-        {/* The add form opens above the list, right under the Add button, whichever page is
+            </>
+          )
+        }
+      >
+        <div className="flex flex-col gap-4">
+          {/* The add form opens above the list, right under the Add button, whichever page is
             showing; the rule it applies goes to the head of the list, so the list turns to the
             first page to show it there. The rules are order-independent — a deny match refuses
             wherever it sits, even past an ask match, and list order only picks which rule name
             a decision reports — so the head of the list is as good a home as the tail. */}
-        {editing === "new" && (
-          <RuleEditor
-            initial={null}
-            scope={PROJECT_SETTINGS_SCOPE}
-            onApply={(nr) => {
-              setRules([nr, ...rules]);
-              setPage(0);
-              setEditing(null);
-            }}
-            onCancel={() => setEditing(null)}
-          />
-        )}
-        {rules.length === 0 && editing !== "new" ? (
-          <Empty className="border">
-            <EmptyHeader>
-              <EmptyDescription>{S.project.commandPolicyEmpty}</EmptyDescription>
-            </EmptyHeader>
-          </Empty>
-        ) : (
-          <RuleTable
-            rules={rules}
-            page={shownPage}
-            isOwner={isOwner}
-            locked={busy || !enabled}
-            editing={editing}
-            rejected={rejected}
-            editor={(i) => (
-              <RuleEditor
-                initial={rules[i]!}
-                scope={PROJECT_SETTINGS_SCOPE}
-                onApply={(nr) => {
-                  setRules(rules.map((x, j) => (j === i ? nr : x)));
-                  setEditing(null);
-                }}
-                onCancel={() => setEditing(null)}
-              />
-            )}
-            onToggle={(i, v) => setRules(rules.map((x, j) => (j === i ? { ...x, enabled: v } : x)))}
-            onEdit={setEditing}
-            onDelete={(i) => {
-              setRules(rules.filter((_, j) => j !== i));
-              setPage(Math.min(shownPage, pageCountOf(rules.length - 1) - 1));
-            }}
-          />
-        )}
-        {/* The page steps rest while a rule editor is open: the editor belongs to a row of the
+          {editing === "new" && (
+            <RuleEditor
+              initial={null}
+              scope={PROJECT_SETTINGS_SCOPE}
+              onApply={(nr) => {
+                setRules([nr, ...rules]);
+                setPage(0);
+                setEditing(null);
+              }}
+              onCancel={() => setEditing(null)}
+            />
+          )}
+          {rules.length === 0 && editing !== "new" ? (
+            <Empty className="border">
+              <EmptyHeader>
+                <EmptyDescription>{S.project.commandPolicyEmpty}</EmptyDescription>
+              </EmptyHeader>
+            </Empty>
+          ) : (
+            <RuleTable
+              rules={rules}
+              page={shownPage}
+              isOwner={isOwner}
+              locked={busy || !enabled}
+              editing={editing}
+              rejected={rejected}
+              editor={(i) => (
+                <RuleEditor
+                  initial={rules[i]!}
+                  scope={PROJECT_SETTINGS_SCOPE}
+                  onApply={(nr) => {
+                    setRules(rules.map((x, j) => (j === i ? nr : x)));
+                    setEditing(null);
+                  }}
+                  onCancel={() => setEditing(null)}
+                />
+              )}
+              onToggle={(i, v) =>
+                setRules(rules.map((x, j) => (j === i ? { ...x, enabled: v } : x)))
+              }
+              onEdit={setEditing}
+              onDelete={(i) => {
+                setRules(rules.filter((_, j) => j !== i));
+                setPage(Math.min(shownPage, pageCountOf(rules.length - 1) - 1));
+              }}
+            />
+          )}
+          {/* The page steps rest while a rule editor is open: the editor belongs to a row of the
             page it was opened on. */}
-        {pageCount > 1 && (
-          <RulePager
-            page={shownPage}
-            pageCount={pageCount}
-            onChange={setPage}
-            disabled={editing !== null}
-          />
-        )}
-      </FieldSet>
+          {pageCount > 1 && (
+            <RulePager
+              page={shownPage}
+              pageCount={pageCount}
+              onChange={setPage}
+              disabled={editing !== null}
+            />
+          )}
+        </div>
+      </SettingsGroup>
       <ConfirmDialog
         open={confirmRestore}
         title={S.project.commandPolicyRestore}

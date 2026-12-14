@@ -8,13 +8,14 @@
  *   chosen, the batch bar: both stay put while the list scrolls in its own box below, so a batch
  *   chosen far down the list is still in reach. The list holds the groups, one per Workspace of
  *   a Project, newest first, each with its count and Select all, which chooses every Session of
- *   the group, loaded or not (Deselect all once all of it is chosen). A group shows ten rows a
- *   page, with a pager under them once it has more than one page; while the next page loads,
- *   the page shown stays and the pager waits.
- * - A row: a box to choose it (shown while the row is hovered or the box has keyboard focus,
- *   always on touch, and on every row while anything is chosen), the title and the time, the
- *   source as a word in a pill (on every row, a person's conversation included), a busy glyph
- *   while it runs, then a delete icon and Unarchive. Whatever is chosen, the one bar acts on it.
+ *   the group, loaded or not (Deselect all once all of it is chosen). A group's head stays at the
+ *   top of the list while its rows scroll under it, and the list fades out at the dialog's bottom
+ *   edge. A group shows ten rows a page, with a pager under them once it has more than one page;
+ *   while the next page loads, the page shown stays and the pager waits.
+ * - A row: a box to choose it, the title and the time, the source as a word in a pill (on every
+ *   row, a person's conversation included), a busy glyph while it runs, then a delete icon and
+ *   Unarchive; at phone width the two actions are one menu at the row's end, so a row stays one
+ *   line. Whatever is chosen, the one bar acts on it.
  * - An admin also sees the archived chats of the machines their Projects use: a machine's group
  *   names the machine after its Workspace (`[SSH: alias]`, as the sidebar's groups do), and a
  *   machine that could not be read is named in one muted line above the list.
@@ -31,6 +32,10 @@ import {
   Badge,
   Button,
   Checkbox,
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
   Empty,
   EmptyDescription,
   EmptyHeader,
@@ -57,7 +62,13 @@ import {
   TooltipTrigger,
   Truncate,
 } from "@prismshadow/penguin-kit";
-import { ArchiveIcon, FolderIcon, Trash2Icon } from "lucide-react";
+import {
+  ArchiveIcon,
+  ArchiveRestoreIcon,
+  EllipsisIcon,
+  FolderIcon,
+  Trash2Icon,
+} from "lucide-react";
 import { useStore } from "zustand/react";
 import {
   failureWords,
@@ -172,40 +183,48 @@ export function ArchivedSessionsSection() {
   };
 
   return (
-    // The page fills the dialog's pane and scrolls its list itself, below the controls; the
-    // list's 4px inset keeps the focus rings of its edge controls inside the box that clips it.
+    // The page fills the dialog's pane and scrolls its list itself, below the controls, so the
+    // search, the filters and the batch bar stay in reach; the list's 4px inset keeps the focus
+    // rings of its edge controls inside the box that clips it.
     <section className="flex h-full min-h-0 flex-col gap-4">
       <div className="flex shrink-0 flex-col gap-3">
+        {/* One toolbar size. The search takes the room the filters leave; when the row is too
+            narrow for all three, the two filters move to the next line together. */}
         <div className="flex flex-wrap items-center gap-2">
           <SearchInput
+            size="sm"
             value={q}
             onValueChange={setQ}
             placeholder={S.archivedSessions.search}
             aria-label={S.archivedSessions.search}
             autoFocus={autoFocus}
-            className="h-8 min-w-0 basis-full sm:min-w-40 sm:flex-1 sm:basis-0"
+            className="min-w-0 flex-[4_1_13rem]"
           />
-          {/* ALL stands for "every source" / "every Project" inside the pickers; the filters hold null. */}
-          <ChoiceSelect<typeof ALL | Source>
-            aria-label={S.archivedSessions.sourceFilter}
-            value={source ?? ALL}
-            options={[
-              { value: ALL, label: S.archivedSessions.allSources },
-              ...SOURCES.map((s) => ({ value: s, label: S.chat.sessionSource[s] })),
-            ]}
-            onChange={(next) => setSource(next === ALL ? null : next)}
-            className="flex-1 sm:w-36 sm:flex-none"
-          />
-          <ChoiceSelect
-            aria-label={S.archivedSessions.projectFilter}
-            value={projectId ?? ALL}
-            options={[
-              { value: ALL, label: S.archivedSessions.allProjects },
-              ...projects.map((p) => ({ value: p.projectId, label: projectDisplayName(p) })),
-            ]}
-            onChange={(next) => setProjectId(next === ALL ? null : next)}
-            className="flex-1 sm:w-44 sm:flex-none"
-          />
+          <div className="flex min-w-0 flex-[1_0_calc(var(--spacing)*78)] items-center gap-2 max-sm:flex-[1_1_100%]">
+            {/* ALL stands for "every source" / "every Project" inside the pickers; the filters hold null. */}
+            <ChoiceSelect<typeof ALL | Source>
+              aria-label={S.archivedSessions.sourceFilter}
+              value={source ?? ALL}
+              options={[
+                { value: ALL, label: S.archivedSessions.allSources },
+                ...SOURCES.map((s) => ({ value: s, label: S.chat.sessionSource[s] })),
+              ]}
+              onChange={(next) => setSource(next === ALL ? null : next)}
+              size="sm"
+              className="flex-1 basis-32"
+            />
+            <ChoiceSelect
+              aria-label={S.archivedSessions.projectFilter}
+              value={projectId ?? ALL}
+              options={[
+                { value: ALL, label: S.archivedSessions.allProjects },
+                ...projects.map((p) => ({ value: p.projectId, label: projectDisplayName(p) })),
+              ]}
+              onChange={(next) => setProjectId(next === ALL ? null : next)}
+              size="sm"
+              className="flex-1 basis-44"
+            />
+          </div>
         </div>
 
         {choosing && (
@@ -244,7 +263,12 @@ export function ArchivedSessionsSection() {
         )}
       </div>
 
-      <div className="-mx-1 min-h-0 flex-1 overflow-y-auto px-1 pb-1">
+      {/* The list runs to the pane's bottom edge and fades out there; its top edge is whichever
+          group head is stuck, so no row is cut through its text at either end. */}
+      <div
+        data-slot="archived-list"
+        className="scroll-fade-b -mx-1 -mb-5 min-h-0 flex-1 overflow-y-auto px-1 pb-5 [--scroll-fade-size:--spacing(8)] sm:-mb-6 sm:pb-6"
+      >
         {state.groups === null ? (
           <WaitingRows rows={4} />
         ) : state.groups.length === 0 ? (
@@ -254,16 +278,14 @@ export function ArchivedSessionsSection() {
                 <ArchiveIcon />
               </EmptyMedia>
               <EmptyDescription>
-                {state.error !== null ? (
-                  failureWords({
-                    ...state.error,
-                    text: S.archivedSessions.loadFailed(state.error.text),
-                  })
-                ) : filtered ? (
-                  S.archivedSessions.noMatches
-                ) : (
-                  S.archivedSessions.empty
-                )}
+                {state.error !== null
+                  ? failureWords({
+                      ...state.error,
+                      text: S.archivedSessions.loadFailed(state.error.text),
+                    })
+                  : filtered
+                    ? S.archivedSessions.noMatches
+                    : S.archivedSessions.empty}
               </EmptyDescription>
             </EmptyHeader>
           </Empty>
@@ -276,7 +298,6 @@ export function ArchivedSessionsSection() {
                 rows={state.rows.get(groupKey(group))}
                 allChosen={wholeGroupChosen(state, group)}
                 chosen={(id) => isChosen(state, groupKey(group), id)}
-                choosing={choosing}
                 busy={state.busy}
                 onPage={(page) => void store.getState().turnPage(groupKey(group), page)}
                 onToggle={(id) => store.getState().toggle(groupKey(group), id)}
@@ -328,7 +349,6 @@ function ArchiveGroup({
   rows,
   allChosen,
   chosen,
-  choosing,
   busy,
   onPage,
   onToggle,
@@ -342,7 +362,6 @@ function ArchiveGroup({
   allChosen: boolean;
   /** Whether one of the group's rows is chosen. */
   chosen: (sessionId: string) => boolean;
-  choosing: boolean;
   busy: boolean;
   onPage: (page: number) => void;
   onToggle: (sessionId: string) => void;
@@ -365,8 +384,8 @@ function ArchiveGroup({
   const pageCount = pageCountOf(group.count, page);
   const turning = rows?.turning === true;
   const heading = (
-    // At phone width the heading wraps: a cut there left only the project's first word.
-    <h3 className="min-w-0 flex-1 text-sm font-medium wrap-anywhere sm:truncate">
+    // One line at every width: the whole name is the tooltip's when it is cut.
+    <h3 className="min-w-0 flex-1 truncate text-sm font-medium">
       {group.projectName}
       <span className="px-1.5 text-muted-foreground">›</span>
       {workspace}
@@ -379,8 +398,15 @@ function ArchiveGroup({
   );
   return (
     <section>
-      <div className="flex items-center gap-2 pb-1.5">
-        <FolderIcon aria-hidden className="size-4 shrink-0 text-muted-foreground" />
+      {/* The head stays at the top of the list while its rows scroll: on the dialog's surface,
+          over the list's side insets, with the rule the rows pass under. */}
+      <div
+        data-slot="archived-group-head"
+        className="sticky top-0 z-sticky -mx-1 flex items-center gap-2 border-b bg-popover px-1 py-1.5"
+      >
+        <span className="flex w-4 shrink-0 justify-center">
+          <FolderIcon aria-hidden className="size-4 text-muted-foreground" />
+        </span>
         {temp ? (
           heading
         ) : (
@@ -397,7 +423,7 @@ function ArchiveGroup({
         <Button
           size="xs"
           variant="ghost"
-          className="shrink-0 text-muted-foreground"
+          className="-me-2 shrink-0 text-muted-foreground"
           disabled={busy}
           onClick={onToggleAll}
         >
@@ -414,7 +440,6 @@ function ArchiveGroup({
               <ArchiveRow
                 s={s}
                 selected={chosen(s.sessionId)}
-                choosing={choosing}
                 busy={busy}
                 onToggle={() => onToggle(s.sessionId)}
                 onUnarchive={() => onUnarchive(rowTarget(s.sessionId))}
@@ -469,18 +494,12 @@ function ArchiveGroup({
 }
 
 /**
- * A row's box at rest: hidden until the row is hovered or the box has KEYBOARD focus. Mouse focus
- * does not count — a box clicked, or a button whose confirm returned focus to it, would otherwise
- * keep its row's box painted beside the hovered row's after nothing is chosen any more.
+ * A row: the box, the title and the time with its marks, then delete and Unarchive. The row has no
+ * side padding, so its box sits under the group's folder and its actions end at the content edge.
  */
-const BOX_AT_REST =
-  "opacity-0 transition-opacity group-hover:opacity-100 focus-visible:opacity-100 [@media(hover:none)]:opacity-100";
-
-/** A row: the box, the title and the time with its marks, then delete and Unarchive. */
 function ArchiveRow({
   s,
   selected,
-  choosing,
   busy,
   onToggle,
   onUnarchive,
@@ -488,7 +507,6 @@ function ArchiveRow({
 }: {
   s: SessionInfo;
   selected: boolean;
-  choosing: boolean;
   busy: boolean;
   onToggle: () => void;
   onUnarchive: () => void;
@@ -498,19 +516,16 @@ function ArchiveRow({
   // Every row names where it came from: a program's source, or a person's conversation.
   const source = programSource(s) ?? "user";
   return (
-    // At phone width the row wraps: the title takes the whole line (the source badge follows it
-    // when it does not fit), and the actions go to a line of their own.
-    <Item size="xs" className="group max-sm:flex-wrap">
+    <Item size="xs" className="flex-nowrap border-x-0 px-0">
       <ItemMedia>
         <Checkbox
           checked={selected}
           onCheckedChange={onToggle}
           aria-label={S.archivedSessions.select(title)}
-          className={selected || choosing ? "" : BOX_AT_REST}
         />
       </ItemMedia>
       <ItemContent className="min-w-0">
-        <ItemTitle className="w-full min-w-0 max-sm:flex-wrap">
+        <ItemTitle className="w-full min-w-0">
           <Truncate className="min-w-0">{title}</Truncate>
           <Badge variant="secondary">{S.chat.sessionSource[source]}</Badge>
           {(s.status === "running" || s.status === "compacting") && (
@@ -527,7 +542,34 @@ function ArchiveRow({
         </ItemTitle>
         <ItemDescription>{formatDateTime(s.lastActiveAt)}</ItemDescription>
       </ItemContent>
-      <ItemActions className="max-sm:w-full max-sm:justify-end">
+      {/* At phone width: the two actions in one menu, so the title keeps the line. */}
+      <ItemActions className="sm:hidden">
+        <DropdownMenu>
+          <DropdownMenuTrigger
+            render={
+              <Button
+                size="icon-sm"
+                variant="ghost"
+                aria-label={S.archivedSessions.rowActions(title)}
+                disabled={busy}
+              />
+            }
+          >
+            <EllipsisIcon />
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end" aria-label={S.archivedSessions.rowActions(title)}>
+            <DropdownMenuItem onClick={onUnarchive}>
+              <ArchiveRestoreIcon />
+              {S.chat.unarchiveSession}
+            </DropdownMenuItem>
+            <DropdownMenuItem variant="destructive" onClick={onDelete}>
+              <Trash2Icon />
+              {S.common.delete}
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
+      </ItemActions>
+      <ItemActions className="max-sm:hidden">
         {/* Named with the row's title; the tooltip says the verb alone, which is what the icon is. */}
         <Tooltip>
           <TooltipTrigger

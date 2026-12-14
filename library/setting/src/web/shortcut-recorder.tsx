@@ -4,6 +4,11 @@
  * keyboard through a window capture listener that stops propagation — the portal-panel trick —
  * so Escape cancels the recording without also closing the settings dialog. The state machine
  * is lib/shortcuts/recorder.ts; this component only draws it and wires the DOM.
+ *
+ * The button keeps one width in every state, and what recording has to say (how to cancel or
+ * clear, or why a key was not taken) shows in the button's own tooltip, held open while it
+ * records: nothing is added under the row, so the list never moves. The same words are a polite
+ * status for a screen reader.
  */
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { Button, Tooltip, TooltipContent, TooltipTrigger, cn } from "@prismshadow/penguin-kit";
@@ -37,6 +42,8 @@ export function ShortcutRecorder({
   const stateRef = useRef<RecorderState>(state);
   const buttonRef = useRef<HTMLButtonElement | null>(null);
   const recording = state.phase === "recording";
+  /** The tooltip as the pointer or the keyboard asks for it; recording holds it open. */
+  const [hinted, setHinted] = useState(false);
 
   const update = useCallback((next: RecorderState): void => {
     stateRef.current = next;
@@ -84,9 +91,16 @@ export function ShortcutRecorder({
     content = <span className="text-muted-foreground">{S.shortcuts.unbound}</span>;
   }
 
+  const recordingHint =
+    state.phase !== "recording"
+      ? null
+      : state.notice === "needsModifier"
+        ? S.shortcuts.needsModifier
+        : S.shortcuts.recordHint;
+
   return (
-    <div className="flex flex-col items-end gap-1">
-      <Tooltip>
+    <>
+      <Tooltip open={recording || hinted} onOpenChange={setHinted}>
         <TooltipTrigger
           render={
             <Button
@@ -100,7 +114,7 @@ export function ShortcutRecorder({
               onBlur={() => update(RECORDER_IDLE)}
               // Recording, it wears the focused field's ring: the next keys pressed land here.
               className={cn(
-                "min-w-28 font-normal",
+                "min-w-32 font-normal",
                 recording && "border-ring text-muted-foreground ring-3 ring-ring/30",
               )}
             />
@@ -108,13 +122,11 @@ export function ShortcutRecorder({
         >
           {content}
         </TooltipTrigger>
-        <TooltipContent>{S.shortcuts.rebind}</TooltipContent>
+        <TooltipContent>{recordingHint ?? S.shortcuts.rebind}</TooltipContent>
       </Tooltip>
-      {state.phase === "recording" && (
-        <p className="text-xs text-muted-foreground">
-          {state.notice === "needsModifier" ? S.shortcuts.needsModifier : S.shortcuts.recordHint}
-        </p>
-      )}
-    </div>
+      <span role="status" className="sr-only">
+        {recordingHint}
+      </span>
+    </>
   );
 }

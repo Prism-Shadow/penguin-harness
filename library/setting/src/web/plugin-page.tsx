@@ -35,14 +35,24 @@ type Page = PluginPage<SettingsSectionCode>;
  */
 export function PluginPageIcon({ page, size }: { page: Page; size: number }) {
   const icon = page.library?.icon ?? page.icon;
-  // A contributed page's registry name the rail has a drawing for; else the puzzle.
-  const drawn =
-    page.glyph !== undefined && pageIcon(page.glyph) !== pageIcon(undefined)
-      ? page.glyph
-      : "puzzle";
-  const mark = <PageIconMark name={drawn} box={size} />;
+  const mark = <PageIconMark name={drawnName(page)} box={size} />;
   if (icon === undefined || icon === null) return mark;
   return <PluginImage icon={icon} size={size} fallback={mark} />;
+}
+
+/** A contributed page's registry name the rail has a drawing for; else the puzzle. */
+function drawnName(page: Page): string {
+  return page.glyph !== undefined && pageIcon(page.glyph) !== pageIcon(undefined)
+    ? page.glyph
+    : "puzzle";
+}
+
+/**
+ * The plugin's row on the settings rail: one of the rail's own colour drawings, never the
+ * plugin's picture, which may be a one-colour line mark among sixteen colour icons.
+ */
+export function PluginRailIcon({ page }: { page: Page }) {
+  return <PageIconMark name={drawnName(page)} />;
 }
 
 /** The pane heading: the icon before the name, the plugin's version after it. */

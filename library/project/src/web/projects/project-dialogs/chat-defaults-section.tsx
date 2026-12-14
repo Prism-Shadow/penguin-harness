@@ -17,9 +17,7 @@ import {
   FieldDescription,
   FieldGroup,
   FieldLabel,
-  FieldLegend,
   FieldSet,
-  InfoPopover,
   Skeleton,
   Spinner,
 } from "@prismshadow/penguin-kit";
@@ -218,14 +216,6 @@ export function ChatDefaultsSection({
     })),
   ];
 
-  /** The page's legend, with what the defaults are behind its "?". */
-  const legend = (
-    <FieldLegend className="flex items-center gap-1">
-      {S.project.chatDefaultsTitle}
-      <InfoPopover subject={S.project.chatDefaultsTitle}>{S.project.chatDefaultsHint}</InfoPopover>
-    </FieldLegend>
-  );
-
   if (loadError) {
     return (
       <Alert variant="destructive">
@@ -248,7 +238,6 @@ export function ChatDefaultsSection({
     // Member view: the effective defaults, read-only.
     return (
       <FieldSet>
-        {legend}
         <DescriptionList>
           {(
             [
@@ -296,7 +285,6 @@ export function ChatDefaultsSection({
       }
     >
       <FieldSet>
-        {legend}
         <FieldGroup>
           {/* Workspace and model are the chat draft's own pickers, so the defaults are set with
               the very controls a new chat shows. */}

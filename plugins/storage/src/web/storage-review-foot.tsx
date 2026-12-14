@@ -1,8 +1,9 @@
 /**
- * What both Storage review dialogs share at the bottom: the footer — how much is chosen, the count
+ * What both Storage review flows share at the bottom: the foot — how much is chosen, the count
  * and the size together, and the one destructive button, Delete, off while nothing is chosen or a
- * delete runs — and the confirmation it opens, whose sentence is each dialog's own, since each
- * says what goes.
+ * delete runs — and the confirmation it opens, whose sentence is each flow's own, since each
+ * says what goes. The foot is the pane's last row, ruled off and flush with the pane's edges (its
+ * margins take back the pane's padding), where the Settings dialog draws a page's Save.
  */
 import {
   AlertDialog,
@@ -13,7 +14,6 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
   Button,
-  DialogFooter,
   Spinner,
 } from "@prismshadow/penguin-kit";
 import { formatSize } from "./storage-format";
@@ -31,11 +31,11 @@ export function ReviewFoot({
   onDelete: () => void;
 }) {
   return (
-    <DialogFooter className="m-0 shrink-0 items-center rounded-none border-t px-6 py-3">
-      <p
-        aria-live="polite"
-        className="text-sm text-muted-foreground tabular-nums sm:me-auto"
-      >
+    <div
+      data-slot="storage-review-foot"
+      className="-mx-4 -mb-5 flex shrink-0 flex-wrap items-center justify-between gap-2 border-t px-4 py-3 sm:-mx-6 sm:-mb-6 sm:px-6"
+    >
+      <p aria-live="polite" className="text-sm text-muted-foreground tabular-nums">
         {S.storage.selected(count, formatSize(bytes))}
       </p>
       <Button
@@ -43,11 +43,10 @@ export function ReviewFoot({
         variant="destructive"
         disabled={count === 0 || busy}
         onClick={onDelete}
-        className="max-sm:w-full"
       >
         {S.storage.delete}
       </Button>
-    </DialogFooter>
+    </div>
   );
 }
 

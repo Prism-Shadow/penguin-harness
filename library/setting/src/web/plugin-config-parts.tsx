@@ -59,7 +59,8 @@ export function OptionSelect({
         if (typeof next === "string" && next !== value) onChange(next);
       }}
     >
-      <SelectTrigger size="sm" className={cn("w-full min-w-0", className)} {...control}>
+      {/* The field size: these selects stand in forms, beside inputs of the same height. */}
+      <SelectTrigger className={cn("w-full min-w-0", className)} {...control}>
         <SelectValue />
       </SelectTrigger>
       <SelectContent>

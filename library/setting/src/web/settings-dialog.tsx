@@ -61,7 +61,7 @@ import { PluginsSection } from "./plugins-section";
 import { ModuleRequestsPage, useModuleRequestsWaiting } from "./module-requests-page";
 import { shownSections } from "./contributed-sections";
 import { usePluginPagesIndex } from "./plugin-pages-index";
-import { PluginPageBody, PluginPageHeading, PluginPageIcon } from "./plugin-page";
+import { PluginPageBody, PluginPageHeading, PluginRailIcon } from "./plugin-page";
 import { SettingsNavigationProvider } from "./settings-navigation";
 import { SANDBOX_GROUP } from "./plugin-config-groups";
 import { PagedDialog, type PagedDialogGroup, type PagedDialogItem } from "./settings-kit";
@@ -82,8 +82,7 @@ export function SettingsDialog({
   /** On the Plugins and Sandbox pages: the machine they open on (null, the default: this server). */
   pluginMachine?: string | null;
 }) {
-  // uploadLimits feeds the Upload limits page's "?" (sectionInfo below); the rest pick pages.
-  const { user, desktopMode, sessionVia, uploadLimits } = useAuth();
+  const { user, desktopMode, sessionVia } = useAuth();
   // The language on screen, as the dictionary switch tells it (a remount follows every switch).
   const locale = webLocale();
   const isAdmin = user?.isAdmin === true;
@@ -188,7 +187,6 @@ export function SettingsDialog({
     archived: S.settings.archivedInfo,
     proxy: S.settings.proxyInfo,
     resourceLimits: S.settings.resourceLimits.info,
-    uploads: S.settings.uploadLimitsInfo(uploadLimits.attachmentMaxCount, uploadLimits.imageMaxMb),
     company: S.settings.companyModeServerInfo,
     agentApi: S.settings.agentApiHint,
     plugins: S.settings.pluginsInfo,
@@ -213,7 +211,9 @@ export function SettingsDialog({
             return {
               key: s.key,
               label: plugin.title,
-              icon: <PluginPageIcon page={plugin} size={16} />,
+              // On the rail a plugin's page is drawn like every other page, in the colour style;
+              // the plugin's own picture leads the page heading.
+              icon: <PluginRailIcon page={plugin} />,
               heading: <PluginPageHeading page={plugin} />,
               ...(about !== undefined ? { info: about } : {}),
             };
@@ -269,6 +269,7 @@ export function SettingsDialog({
         open={open}
         onClose={requestClose}
         title={S.settings.title}
+        aboutLabel={S.settings.aboutPage}
         groups={groups}
         active={current ?? active ?? ("" as SettingsSectionKey)}
         onSelect={goTo}

@@ -127,8 +127,9 @@ export function AvatarPicker({ hasPicture, busy, run, save, onError }: AvatarPic
             <AlertDialogDescription>{S.profile.avatarResetConfirm}</AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
-            <AlertDialogCancel>{S.common.cancel}</AlertDialogCancel>
+            <AlertDialogCancel size="sm">{S.common.cancel}</AlertDialogCancel>
             <AlertDialogAction
+              size="sm"
               onClick={() => {
                 setConfirming(false);
                 restore();

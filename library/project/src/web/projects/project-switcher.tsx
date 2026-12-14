@@ -47,7 +47,7 @@ export function ProjectSwitcher() {
               <DropdownMenuRadioItem key={p.projectId} value={p.projectId} closeOnClick>
                 <span className="min-w-0 flex-1 truncate">{projectDisplayName(p)}</span>
                 <Badge variant="secondary" className="ms-2">
-                  {p.role}
+                  {S.project.roleName(p.role)}
                 </Badge>
               </DropdownMenuRadioItem>
             ))}

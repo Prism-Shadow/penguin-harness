@@ -8,9 +8,6 @@ import {
   FieldContent,
   FieldDescription,
   FieldGroup,
-  FieldLegend,
-  FieldSeparator,
-  FieldSet,
   FieldTitle,
   Skeleton,
 } from "@prismshadow/penguin-kit";
@@ -22,6 +19,7 @@ import {
   modelLabel,
   useDefaultModelRows,
 } from "@prismshadow/penguin-web/internal";
+import { SettingsGroup } from "@prismshadow/penguin-library-setting/web/settings-kit";
 import { DictationPolishSettings } from "./dictation-polish-settings";
 import { PROJECT_SETTINGS_SCOPE } from "./shared";
 
@@ -83,14 +81,13 @@ export function MultimodalModelsSection({
     sections.tools,
   ].filter((section) => section.rows.length > 0);
   return (
-    <div className="flex flex-col gap-6">
+    <div className="flex flex-col gap-10">
       {loadError}
-      {shown.map((section, i) => (
-        <ModelRows key={section.key} section={section} separated={i > 0} />
+      {shown.map((section) => (
+        <ModelRows key={section.key} section={section} />
       ))}
       {dictation && (
         <>
-          <FieldSeparator />
           <DictationPolishSettings
             projectId={projectId}
             owner={owner}
@@ -111,44 +108,48 @@ export function MultimodalModelsSection({
  * or, when nothing can serve the row, the sentence that says why and the action that would make
  * a candidate appear.
  */
-function ModelRows({ section, separated }: { section: DefaultModelSection; separated: boolean }) {
+function ModelRows({ section }: { section: DefaultModelSection }) {
+  const rows = (
+    <FieldGroup>
+      {section.rows.map((row) => (
+        <Field key={row.key} orientation="responsive" data-default-row={row.key}>
+          <FieldContent>
+            <FieldTitle>{row.title}</FieldTitle>
+            {row.hint !== undefined && <FieldDescription>{row.hint}</FieldDescription>}
+          </FieldContent>
+          <div className="w-full min-w-0 sm:w-64 sm:shrink-0">
+            {row.control ??
+              (row.empty && (
+                <FieldDescription>
+                  {row.empty.text}
+                  {row.empty.action && (
+                    <>
+                      {" "}
+                      <Button
+                        variant="link"
+                        size="sm"
+                        className="h-auto p-0"
+                        onClick={row.empty.action.onClick}
+                      >
+                        {row.empty.action.label}
+                      </Button>
+                    </>
+                  )}
+                </FieldDescription>
+              ))}
+          </div>
+        </Field>
+      ))}
+    </FieldGroup>
+  );
+  // A titled section is a group under the page's one section heading; the first has no title.
   return (
-    <>
-      {separated && <FieldSeparator />}
-      <FieldSet data-default-section={section.key}>
-        {section.title !== undefined && <FieldLegend variant="label">{section.title}</FieldLegend>}
-        <FieldGroup>
-          {section.rows.map((row) => (
-            <Field key={row.key} orientation="responsive" data-default-row={row.key}>
-              <FieldContent>
-                <FieldTitle>{row.title}</FieldTitle>
-                {row.hint !== undefined && <FieldDescription>{row.hint}</FieldDescription>}
-              </FieldContent>
-              <div className="w-full min-w-0 sm:w-64 sm:shrink-0">
-                {row.control ??
-                  (row.empty && (
-                    <FieldDescription>
-                      {row.empty.text}
-                      {row.empty.action && (
-                        <>
-                          {" "}
-                          <Button
-                            variant="link"
-                            size="sm"
-                            className="h-auto p-0"
-                            onClick={row.empty.action.onClick}
-                          >
-                            {row.empty.action.label}
-                          </Button>
-                        </>
-                      )}
-                    </FieldDescription>
-                  ))}
-              </div>
-            </Field>
-          ))}
-        </FieldGroup>
-      </FieldSet>
-    </>
+    <div data-default-section={section.key}>
+      {section.title !== undefined ? (
+        <SettingsGroup title={section.title}>{rows}</SettingsGroup>
+      ) : (
+        rows
+      )}
+    </div>
   );
 }

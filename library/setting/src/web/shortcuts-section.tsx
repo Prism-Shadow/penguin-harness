@@ -3,24 +3,28 @@
  * recorder showing the current chord. Everything applies on the spot — the store writes the
  * browser mirror and the account's prefs — so there is no Save button; the trailing action row
  * only holds "Reset all", which asks first however many shortcuts it would put back: what it
- * undoes is the user's own setup, and nothing brings it back. Each group is a FieldSet whose
- * commands are kit Items: the command and its hint, then its reset and its recorder. A row's hint is a fact about its current state, kept on screen: a conflict with another
- * command first, then a claim on the chord from outside the page (a browser tab never receives
- * ⌘W; ⌘P takes over the browser's Print; the desktop menu also carries ⌘R).
+ * undoes is the user's own setup, and nothing brings it back. Each group is a SettingsGroup whose
+ * commands are kit Items: the command, then its reset and its recorder. What a row has to say
+ * about its current state comes in two forms. A conflict with another command names that
+ * command, so it is a line under the row. A claim on the chord from outside the page (a browser
+ * tab never receives ⌘W; ⌘P takes over the browser's Print; the desktop menu also carries ⌘R) is
+ * the same sentence on every row it applies to, so it is one small mark after the command, the
+ * sentence in its tooltip and its name, and the common one is said once at the top of the page.
  */
 import { useState } from "react";
 import {
   Button,
-  FieldLegend,
-  FieldSet,
   Item,
   ItemActions,
   ItemContent,
   ItemDescription,
   ItemGroup,
   ItemTitle,
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
 } from "@prismshadow/penguin-kit";
-import { RotateCcwIcon, TriangleAlertIcon } from "lucide-react";
+import { InfoIcon, RotateCcwIcon, TriangleAlertIcon } from "lucide-react";
 import {
   S,
   currentHost,
@@ -42,11 +46,16 @@ import {
 } from "@prismshadow/penguin-web/internal";
 import { conflictsOf, findConflicts, type Conflict } from "./lib/shortcuts/conflicts";
 import { ShortcutRecorder } from "./shortcut-recorder";
-import { ConfirmDialog, IconAction, SettingsSection } from "./settings-kit";
+import { ConfirmDialog, IconAction, SettingsGroup, SettingsSection } from "./settings-kit";
 
 interface RowHint {
   text: string;
   tone?: "attention";
+  /**
+   * A claim from outside the page, the same sentence on every row it applies to: drawn as a mark
+   * after the command instead of a line under it.
+   */
+  mark?: "browserCommon" | "reserved";
 }
 
 /**
@@ -81,13 +90,24 @@ function rowHint(
   const platform = currentPlatform();
   if (currentHost() === "desktop") {
     return desktopReserved(chord, platform) === "menu"
-      ? { text: S.shortcuts.desktopMenuReserved }
+      ? { text: S.shortcuts.desktopMenuReserved, mark: "reserved" }
       : null;
   }
   if (browserReserved(chord, platform)) {
-    return { text: S.shortcuts.browserReserved, tone: "attention" };
+    return { text: S.shortcuts.browserReserved, tone: "attention", mark: "reserved" };
   }
-  return browserCommon(chord, platform) ? { text: S.shortcuts.browserCommon } : null;
+  return browserCommon(chord, platform)
+    ? { text: S.shortcuts.browserCommon, mark: "browserCommon" }
+    : null;
+}
+
+/** The mark of a claim from outside the page: the warning triangle when the chord is dead here. */
+function ClaimGlyph({ attention }: { attention: boolean }) {
+  return attention ? (
+    <TriangleAlertIcon aria-hidden className="size-3.5 text-warning" />
+  ) : (
+    <InfoIcon aria-hidden className="size-3.5 text-muted-foreground" />
+  );
 }
 
 function ShortcutRow({
@@ -102,11 +122,32 @@ function ShortcutRow({
   const hint = rowHint(cmd, chord, conflicts);
   const overridden = isOverridden(cmd.id);
   return (
-    <Item size="xs" className="px-0">
+    // No side border or padding: the command starts and the keys end on the page's own edges.
+    <Item size="xs" className="border-x-0 px-0">
       <ItemContent>
-        <ItemTitle className="font-normal">{S.shortcuts.commands[cmd.id]}</ItemTitle>
-        {/* A conflict, or a chord the browser keeps, carries the warning mark. */}
-        {hint !== null && (
+        <ItemTitle className="font-normal">
+          {/* In its own element so a long command wraps on a phone instead of being cut. */}
+          <span className="min-w-0">{S.shortcuts.commands[cmd.id]}</span>
+          {hint?.mark !== undefined && (
+            <Tooltip>
+              <TooltipTrigger
+                render={
+                  <span
+                    role="img"
+                    aria-label={hint.text}
+                    tabIndex={0}
+                    className="inline-flex shrink-0 rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  />
+                }
+              >
+                <ClaimGlyph attention={hint.tone === "attention"} />
+              </TooltipTrigger>
+              <TooltipContent>{hint.text}</TooltipContent>
+            </Tooltip>
+          )}
+        </ItemTitle>
+        {/* A conflict names the other command, so it is said in full under the row. */}
+        {hint !== null && hint.mark === undefined && (
           <ItemDescription className="flex items-start gap-1.5">
             {hint.tone === "attention" && (
               <TriangleAlertIcon aria-hidden className="mt-0.5 size-3.5 shrink-0 text-warning" />
@@ -139,6 +180,13 @@ export function ShortcutsSection() {
     group,
     commands: SHORTCUT_COMMANDS.filter((cmd) => cmd.group === group),
   })).filter(({ commands }) => commands.length > 0);
+  // Said once, above the list, while some row carries the mark it explains.
+  const sharedWithBrowser =
+    currentHost() !== "desktop" &&
+    SHORTCUT_COMMANDS.some((cmd) => {
+      const chord = keymap.get(cmd.id) ?? null;
+      return rowHint(cmd, chord, conflicts)?.mark === "browserCommon";
+    });
 
   return (
     <SettingsSection
@@ -153,9 +201,16 @@ export function ShortcutsSection() {
         </Button>
       }
     >
+      {sharedWithBrowser && (
+        <p className="flex items-start gap-1.5 text-sm text-pretty text-muted-foreground">
+          <span className="mt-0.5 inline-flex shrink-0">
+            <ClaimGlyph attention={false} />
+          </span>
+          {S.shortcuts.browserCommonLegend}
+        </p>
+      )}
       {groups.map(({ group, commands }) => (
-        <FieldSet key={group}>
-          <FieldLegend variant="label">{S.shortcuts.groups[group]}</FieldLegend>
+        <SettingsGroup key={group} title={S.shortcuts.groups[group]}>
           <ItemGroup>
             {commands.map((cmd) => (
               <ShortcutRow
@@ -166,7 +221,7 @@ export function ShortcutsSection() {
               />
             ))}
           </ItemGroup>
-        </FieldSet>
+        </SettingsGroup>
       ))}
       {confirmReset && (
         <ConfirmDialog

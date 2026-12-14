@@ -10,6 +10,7 @@ import {
   AlertDescription,
   Button,
   Field,
+  FieldDescription,
   FieldError,
   FieldGroup,
   FieldLabel,
@@ -18,10 +19,12 @@ import {
   NumberInputGroup,
   NumberInputIncrement,
   NumberInputInput,
+  Spinner,
 } from "@prismshadow/penguin-kit";
 import { TriangleAlertIcon } from "lucide-react";
 // The app's toasts still render through the UI package's toaster (p4.md).
 import { toastSuccess, useFormDraft, useSaving } from "@prismshadow/penguin-ui";
+import { SettingsSection } from "@prismshadow/penguin-library-setting/web/settings-kit";
 import {
   S,
   SETTINGS_SCOPE,
@@ -110,6 +113,7 @@ export function ResourceLimitsSection() {
     try {
       const { settings } = await adminPutSettings(changes);
       adopt(settings);
+      setSubmitted(false);
       toastSuccess(S.common.saved);
     } catch (err) {
       toastApiError(err);
@@ -118,10 +122,45 @@ export function ResourceLimitsSection() {
     }
   }
   const words = S.settings.resourceLimits;
-  // A settings form: a FieldGroup of number fields, then the section's actions. A failed read
-  // is an Alert with its retry, not a stray button among the actions.
+  // A settings form like its neighbours: the number fields, each with the range it takes under
+  // it, and the actions in the dialog's fixed row: Restore defaults (the factory values, still
+  // to be saved) at the start, then Reset (the stored values back) and Save. A failed read is an
+  // Alert with its retry, not a stray button among the actions.
   return (
-    <div className="flex flex-col gap-6">
+    <SettingsSection
+      actions={
+        <>
+          <Button
+            size="sm"
+            variant="ghost"
+            className="me-auto"
+            disabled={
+              !stored ||
+              busy ||
+              fields.every((field) => positiveInteger(form.draft[field]) === defaults[field])
+            }
+            onClick={() => form.patch(asText(defaults))}
+          >
+            {words.restore}
+          </Button>
+          <Button
+            size="sm"
+            variant="outline"
+            disabled={!form.dirty || busy}
+            onClick={() => {
+              form.reset();
+              setSubmitted(false);
+            }}
+          >
+            {S.common.reset}
+          </Button>
+          <Button size="sm" disabled={!stored || !form.dirty || busy} onClick={() => void save()}>
+            {busy && <Spinner />}
+            {S.common.save}
+          </Button>
+        </>
+      }
+    >
       {failed && (
         <Alert variant="destructive">
           <TriangleAlertIcon />
@@ -145,38 +184,32 @@ export function ResourceLimitsSection() {
                   integers) is said under it rather than silently clamped. */}
               <NumberInput
                 value={draftNumber(form.draft[field])}
-                onValueChange={(value) => form.patch({ [field]: value === null ? "" : String(value) })}
+                onValueChange={(value) =>
+                  form.patch({ [field]: value === null ? "" : String(value) })
+                }
                 step={1}
                 disabled={!stored || busy}
                 required
               >
                 <NumberInputGroup>
                   <NumberInputDecrement />
-                  <NumberInputInput id={id} aria-invalid={invalid || undefined} />
+                  <NumberInputInput
+                    id={id}
+                    aria-invalid={invalid || undefined}
+                    aria-describedby={`${id}-under`}
+                  />
                   <NumberInputIncrement />
                 </NumberInputGroup>
               </NumberInput>
-              {invalid && <FieldError>{words.invalid}</FieldError>}
+              {invalid ? (
+                <FieldError id={`${id}-under`}>{words.invalid}</FieldError>
+              ) : (
+                <FieldDescription id={`${id}-under`}>{words.range}</FieldDescription>
+              )}
             </Field>
           );
         })}
       </FieldGroup>
-      <div className="flex flex-wrap justify-end gap-2">
-        <Button
-          variant="outline"
-          disabled={
-            !stored ||
-            busy ||
-            fields.every((field) => positiveInteger(form.draft[field]) === defaults[field])
-          }
-          onClick={() => form.patch(asText(defaults))}
-        >
-          {words.restore}
-        </Button>
-        <Button disabled={!stored || !form.dirty || busy} onClick={() => void save()}>
-          {S.common.save}
-        </Button>
-      </div>
-    </div>
+    </SettingsSection>
   );
 }

@@ -34,8 +34,6 @@ import {
   CollapsibleContent,
   CollapsibleTrigger,
   FieldGroup,
-  FieldLegend,
-  FieldSet,
   Item,
   ItemActions,
   ItemContent,
@@ -49,7 +47,6 @@ import {
   Tooltip,
   TooltipContent,
   TooltipTrigger,
-  InfoPopover,
   cn,
   type RunStatus,
 } from "@prismshadow/penguin-kit";
@@ -444,24 +441,22 @@ export function PluginGroupPage({
         </div>
       )}
       {basic.length > 0 && (
-        <FieldSet>
-          <FieldLegend className="flex items-center gap-1">
-            {words.options}
-            {description !== undefined && (
-              <InfoPopover subject={words.options}>{description}</InfoPopover>
-            )}
-          </FieldLegend>
+        <PagePart title={words.options} info={description}>
           <FieldGroup>{basic.map(([name, field]) => control(name, field))}</FieldGroup>
-        </FieldSet>
+        </PagePart>
       )}
       {security.length > 0 && (
-        <FieldSet>
-          <FieldLegend className="flex items-center gap-1.5">
-            <ShieldCheckIcon aria-hidden className="size-4" />
-            {words.security}
-          </FieldLegend>
+        <PagePart
+          infoSubject={words.security}
+          title={
+            <>
+              <ShieldCheckIcon aria-hidden className="size-4" />
+              {words.security}
+            </>
+          }
+        >
           <FieldGroup>{security.map(([name, field]) => control(name, field))}</FieldGroup>
-        </FieldSet>
+        </PagePart>
       )}
       {advanced.length > 0 && (
         <AdvancedFold>{advanced.map(([name, field]) => control(name, field))}</AdvancedFold>

@@ -65,10 +65,11 @@ import {
   Empty,
   EmptyDescription,
   EmptyHeader,
+  EmptyMedia,
   Field,
   FieldTitle,
 } from "@prismshadow/penguin-kit";
-import { TriangleAlertIcon } from "lucide-react";
+import { PackageIcon, TriangleAlertIcon } from "lucide-react";
 import { guardLeave, toastSuccess, toastError } from "@prismshadow/penguin-ui";
 import { ConfirmDialog, SettingsSection } from "./settings-kit";
 
@@ -174,6 +175,8 @@ export function PluginsSection({
     entry: PluginConfigEntry;
     id: string;
     title: string;
+    /** What the action does, in the plugin's own words, when it gave any. */
+    effect?: string;
   } | null>(null);
   // The Project's connected machines; none outside the app's providers (a test, the gallery).
   const sessions = useSessionsIfAny();
@@ -308,10 +311,15 @@ export function PluginsSection({
       return;
     }
     const action = entry.actions?.find((a) => a.id === id);
+    const effect =
+      action?.description === undefined
+        ? undefined
+        : (localized(action.description, action.descriptionZh) ?? action.description);
     setPendingAction({
       entry,
       id,
       title: (action && localized(action.title, action.titleZh)) ?? action?.title ?? id,
+      ...(effect !== undefined && effect !== "" ? { effect } : {}),
     });
   };
 
@@ -422,7 +430,9 @@ export function PluginsSection({
       />
     ) : null;
 
-  const partClass = "flex flex-col gap-6";
+  const partClass = "flex flex-col gap-10";
+  /** The host's plugin sources page, as opposed to the sandbox's or a plugin's own. */
+  const sourcesPage = plugin === undefined && host === "sources";
 
   if (entries === null) {
     return (
@@ -436,7 +446,7 @@ export function PluginsSection({
   const cards = cardsOn(page, entries);
   return (
     <SettingsSection>
-      {(picker !== null || loadError !== null || cards.length > 0) && (
+      {(picker !== null || loadError !== null || cards.length > 0 || sourcesPage) && (
         <div className={partClass}>
           {picker}
           {machine !== null && loadError !== null && (
@@ -469,6 +479,17 @@ export function PluginsSection({
                 </EmptyHeader>
               </Empty>
             )}
+          {/* A host page with no group to draw says so, where its cards would be. */}
+          {sourcesPage && loadError === null && cards.length === 0 && (
+            <Empty className="border">
+              <EmptyHeader>
+                <EmptyMedia variant="icon">
+                  <PackageIcon />
+                </EmptyMedia>
+                <EmptyDescription>{S.settings.pluginSourcesEmpty}</EmptyDescription>
+              </EmptyHeader>
+            </Empty>
+          )}
           {cards.map((card) => (
             <PluginCard
               key={card.name}
@@ -489,22 +510,29 @@ export function PluginsSection({
       )}
       <ConfirmDialog
         open={pendingAction !== null}
-        title={S.settings.pluginActionTitle}
+        // The question names the action and the machine; the button repeats the action.
+        title={
+          pendingAction !== null
+            ? S.settings.pluginActionTitle(
+                pendingAction.title,
+                machine === null ? null : nameOf(machine),
+              )
+            : ""
+        }
         tone="default"
         onClose={() => setPendingAction(null)}
         onConfirm={() => {
           if (pendingAction !== null) void runAction(pendingAction.entry, pendingAction.id);
           setPendingAction(null);
         }}
-        confirmLabel={S.settings.pluginActionRun}
+        confirmLabel={pendingAction?.title ?? ""}
         cancelLabel={S.common.cancel}
       >
-        {pendingAction !== null
-          ? S.settings.pluginActionConfirm(
-              pendingAction.title,
-              machine === null ? null : nameOf(machine),
-            )
-          : ""}
+        {pendingAction === null
+          ? ""
+          : pendingAction.effect !== undefined
+            ? `${pendingAction.effect} ${S.settings.pluginActionConfirm}`
+            : S.settings.pluginActionConfirm}
       </ConfirmDialog>
       <SandboxBackendPrompt
         jobId={offered?.jobId}

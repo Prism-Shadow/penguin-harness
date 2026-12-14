@@ -9,10 +9,12 @@
  * is written only by Save, which is live only while the address differs from the stored one,
  * and Reset puts the stored address back. Both switches act on the SAVED address, so while the
  * address has unsaved edits they are disabled with a hint to save it first — a flip must never
- * leave the user unsure which address it applied to. The server validates and normalizes the
- * address (bare "host:port" is stored as "http://host:port"); a rejected address renders inline
- * under the input, writes nothing, and the edit stays. Every write takes effect without a
- * restart.
+ * leave the user unsure which address it applied to. Save is pressable whenever the address has
+ * edits (the kit's Forms pattern): pressing it with an address that cannot be one (a space in it,
+ * no host) marks the box, says under it what an address looks like, moves the caret there and
+ * sends nothing. The server validates and normalizes what is sent (bare "host:port" is stored as
+ * "http://host:port"); an address it rejects is said in the same place, writes nothing, and the
+ * edit stays. Every write takes effect without a restart.
  *
  * Settings hydrate when the section mounts — which is every time it is navigated to — and the
  * controls and Save stay disabled until they arrive. A saved response is adopted as the new
@@ -45,16 +47,13 @@ import type {
   ProxyProbeTargetDto,
   ServerSettings,
 } from "@prismshadow/penguin-server/api";
-import { Fragment, useEffect, useId, useRef, useState } from "react";
+import { Fragment, useEffect, useId, useRef, useState, type ReactNode } from "react";
 import {
   Button,
   Field,
   FieldError,
   FieldGroup,
   FieldLabel,
-  FieldLegend,
-  FieldSeparator,
-  FieldSet,
   Input,
   Item,
   ItemActions,
@@ -75,7 +74,7 @@ import {
   toastApiError,
 } from "@prismshadow/penguin-web/internal";
 import { SETTINGS_SCOPE } from "./lib/unsaved/scopes";
-import { SettingsSection, SwitchField } from "./settings-kit";
+import { SettingsGroup, SettingsSection, SwitchField } from "./settings-kit";
 
 /** Brand names: identical in every locale, so they are keyed off the server's provider id rather than doubled into both dictionaries. */
 const PROVIDER_LABEL: Record<ProxyProbeProvider, string> = {
@@ -88,6 +87,33 @@ const PROVIDER_LABEL: Record<ProxyProbeProvider, string> = {
   zai: "Z.AI",
   bigmodel: "BigModel",
 };
+
+/**
+ * Whether typed text could be a proxy address at all: one token, and a host once a scheme is
+ * assumed for a bare "host:port". Which schemes are supported stays the server's call.
+ */
+export function proxyAddressShape(text: string): boolean {
+  const typed = text.trim();
+  if (typed === "") return true; // Blank clears the address: follow the system proxy.
+  if (/\s/.test(typed)) return false;
+  try {
+    return (
+      new URL(/^[a-z][a-z0-9+.-]*:\/\//i.test(typed) ? typed : `http://${typed}`).hostname !== ""
+    );
+  } catch {
+    return false;
+  }
+}
+
+/** A URL that wraps only after a "/" or a "." (never inside a word), so its host stays readable. */
+function breakableUrl(url: string): ReactNode {
+  return url.split(/(?<=[/.])/).map((part, i) => (
+    <Fragment key={i}>
+      {i > 0 && <wbr />}
+      {part}
+    </Fragment>
+  ));
+}
 
 export function ProxySection() {
   /** Stored settings as hydrated on mount (null until then): what the switches show, the address's baseline. */
@@ -163,6 +189,11 @@ export function ProxySection() {
   /** Writes the address alone; the stored (normalized) form comes back as the new baseline. */
   const save = async () => {
     if (settings === null || busy || !address.dirty) return;
+    if (!proxyAddressShape(address.draft)) {
+      setAddressError(S.errors.byCode.invalid_proxy_url);
+      document.getElementById(addressId)?.focus();
+      return;
+    }
     setBusy(true);
     setAddressError(null);
     try {
@@ -267,7 +298,6 @@ export function ProxySection() {
             <FieldError id={`${addressId}-error`}>{addressError}</FieldError>
           )}
         </Field>
-        <FieldSeparator />
         <SwitchField
           label={S.settings.proxyForApp}
           description={heldHint}
@@ -284,12 +314,10 @@ export function ProxySection() {
         />
       </FieldGroup>
 
-      <FieldSeparator />
-
       {/* The test measures the SAVED configuration, so it reads after the form and its Save. */}
-      <FieldSet>
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <FieldLegend className="mb-0">{S.settings.proxyProbe}</FieldLegend>
+      <SettingsGroup
+        title={S.settings.proxyProbe}
+        action={
           <Button
             size="sm"
             variant="outline"
@@ -300,7 +328,8 @@ export function ProxySection() {
             {probing && <Spinner />}
             {probing ? S.settings.proxyProbeRunning : S.settings.proxyProbeRun}
           </Button>
-        </div>
+        }
+      >
         <ItemGroup>
           {(targets ?? []).map((t, i) => {
             // This row's own answer, shown the moment it exists — the rows still waiting keep
@@ -319,11 +348,14 @@ export function ProxySection() {
             return (
               <Fragment key={t.provider}>
                 {i > 0 && <ItemSeparator />}
-                <Item size="xs">
+                <Item size="xs" className="px-0">
                   <ItemContent className="min-w-0">
                     <ItemTitle>{PROVIDER_LABEL[t.provider]}</ItemTitle>
-                    {/* The whole URL, wrapped where it must: it is what the probe requests. */}
-                    <ItemDescription className="font-mono break-all">{t.url}</ItemDescription>
+                    {/* The whole URL, since it is what the probe requests; on a narrow page it
+                        wraps after a slash or a dot, never inside a word. */}
+                    <ItemDescription className="font-mono wrap-break-word">
+                      {breakableUrl(t.url)}
+                    </ItemDescription>
                   </ItemContent>
                   <ItemActions>
                     <span
@@ -350,7 +382,7 @@ export function ProxySection() {
             );
           })}
         </ItemGroup>
-      </FieldSet>
+      </SettingsGroup>
     </SettingsSection>
   );
 }

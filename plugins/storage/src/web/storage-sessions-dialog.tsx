@@ -1,6 +1,7 @@
 /**
  * Clean up old chats and Manage chats (Settings › Storage): the conversations of the Projects
- * the user can open, by size or by last activity, to delete the ones chosen.
+ * the user can open, by size or by last activity, to delete the ones chosen. Like the temporary
+ * files review, it takes the Storage page's place in the pane (storage-review-body.tsx).
  *
  * - Filters on top: an Agent (every one, or one "Project › Agent"), archived or not, last active
  *   more than N days ago (blank for any time; applied once typing rests), and the order. Clean up
@@ -17,10 +18,6 @@
 import { useEffect, useRef, useState } from "react";
 import {
   Badge,
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
   Input,
   Select,
   SelectContent,
@@ -48,7 +45,7 @@ import { useStore } from "zustand/react";
 import { CLEANUP_MAX_DAYS, CLEANUP_MIN_DAYS } from "./storage-cleanup-state";
 import { formatSize } from "./storage-format";
 import { DeleteConfirm, ReviewFoot } from "./storage-review-foot";
-import { ReviewBody, ReviewEmpty, ReviewWaiting } from "./storage-review-body";
+import { ReviewEmpty, ReviewFlow, ReviewWaiting } from "./storage-review-body";
 import { ReviewList, type ReviewGroup, type ReviewItem } from "./storage-review-list";
 import {
   ALL_SESSIONS,
@@ -121,16 +118,17 @@ function rowOf(row: StorageSessionRow): ReviewItem {
   };
 }
 
-export function StorageSessionsDialog({
+export function StorageSessionsFlow({
   preset,
   usage,
   onClose,
   onDeleted,
 }: {
-  /** Clean up old chats (`old`) or Manage chats (`all`): what the dialog opens on. */
+  /** Clean up old chats (`old`) or Manage chats (`all`): what the flow opens on. */
   preset: "old" | "all";
   /** The page's usage: the Projects and Agents the Agent filter offers. */
   usage: StorageUsage;
+  /** Back to the Storage page. */
   onClose: () => void;
   /** Conversations were deleted: the page measures again. */
   onDeleted: () => void;
@@ -173,7 +171,6 @@ export function StorageSessionsDialog({
   const chosen = chosenSessions(state);
   const count = chosen.length;
   const bytes = chosen.reduce((n, row) => n + sessionBytes(row), 0);
-  const close = () => (state.busy ? undefined : onClose());
 
   const remove = async () => {
     const deleted = await store.getState().remove();
@@ -206,98 +203,95 @@ export function StorageSessionsDialog({
   ];
   return (
     <>
-      <Dialog
-        open
-        onOpenChange={(next) => {
-          if (!next) close();
-        }}
-      >
-        <DialogContent className="flex max-h-[calc(100dvh-2rem)] flex-col gap-0 overflow-hidden p-0 [--scroll-hint-gap:0px] [--scroll-hint-pad:0px] sm:max-w-2xl">
-          <DialogHeader className="border-b px-6 py-4">
-            <DialogTitle>{title}</DialogTitle>
-          </DialogHeader>
-          <ReviewBody label={title}>
-            <div className="flex flex-col gap-3">
-              <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:items-center">
-                <Choice
-                  label={S.storage.chats.agentFilter}
-                  value={agent}
-                  options={agentOptions}
-                  onChange={setAgent}
-                  className="col-span-2 w-full sm:w-56"
-                />
-                <Choice
-                  label={S.storage.chats.listingFilter}
-                  value={listing}
-                  options={LISTINGS.map((l) => ({ value: l, label: S.storage.chats.listing[l] }))}
-                  onChange={setListing}
-                  className="w-full sm:w-32"
-                />
-                <Choice
-                  label={S.storage.chats.sortFilter}
-                  value={sort}
-                  options={SORTS.map((o) => ({ value: o, label: S.storage.chats.sort[o] }))}
-                  onChange={setSort}
-                  className="w-full sm:w-36"
-                />
-              </div>
-              <div className="flex flex-wrap items-center gap-2 text-sm">
-                <span>{S.storage.chats.olderBefore}</span>
-                <Input
-                  type="number"
-                  inputMode="numeric"
-                  className="w-20"
-                  min={CLEANUP_MIN_DAYS}
-                  max={CLEANUP_MAX_DAYS}
-                  placeholder={S.storage.chats.olderAny}
-                  aria-label={S.storage.chats.olderDays}
-                  value={days}
-                  onChange={(e) => setDays(e.target.value)}
-                />
-                <span>{S.storage.chats.olderAfter}</span>
-                {state.loading && list !== null && (
-                  <Spinner aria-label={S.storage.loading} className="text-muted-foreground" />
-                )}
-              </div>
+      <ReviewFlow
+        title={title}
+        busy={state.busy}
+        onBack={onClose}
+        controls={
+          <div className="flex flex-col gap-3">
+            <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:items-center">
+              <Choice
+                label={S.storage.chats.agentFilter}
+                value={agent}
+                options={agentOptions}
+                onChange={setAgent}
+                className="col-span-2 w-full sm:w-56"
+              />
+              <Choice
+                label={S.storage.chats.listingFilter}
+                value={listing}
+                options={LISTINGS.map((l) => ({ value: l, label: S.storage.chats.listing[l] }))}
+                onChange={setListing}
+                className="w-full sm:w-32"
+              />
+              <Choice
+                label={S.storage.chats.sortFilter}
+                value={sort}
+                options={SORTS.map((o) => ({ value: o, label: S.storage.chats.sort[o] }))}
+                onChange={setSort}
+                className="w-full sm:w-36"
+              />
             </div>
-            {list === null ? (
-              state.error !== null ? (
-                <ReviewEmpty>{S.storage.chats.loadFailed(state.error)}</ReviewEmpty>
-              ) : (
-                <ReviewWaiting />
-              )
-            ) : (
-              <>
-                {state.error !== null && (
-                  <p className="text-sm text-muted-foreground">
-                    {S.storage.chats.loadFailed(state.error)}
-                  </p>
-                )}
-                {group === null ? (
-                  <ReviewEmpty>{S.storage.chats.empty}</ReviewEmpty>
-                ) : (
-                  <ReviewList
-                    groups={[group]}
-                    selected={state.selected}
-                    onChange={(next) => store.getState().setSelected(next)}
-                  />
-                )}
-                {list.truncated && (
-                  <p className="text-sm text-muted-foreground">
-                    {S.storage.chats.truncated(list.sessions.length)}
-                  </p>
-                )}
-              </>
-            )}
-          </ReviewBody>
+            <div className="flex flex-wrap items-center gap-2 text-sm">
+              <span>{S.storage.chats.olderBefore}</span>
+              <Input
+                type="number"
+                inputMode="numeric"
+                data-size="sm"
+                className="w-20"
+                min={CLEANUP_MIN_DAYS}
+                max={CLEANUP_MAX_DAYS}
+                placeholder={S.storage.chats.olderAny}
+                aria-label={S.storage.chats.olderDays}
+                value={days}
+                onChange={(e) => setDays(e.target.value)}
+              />
+              <span>{S.storage.chats.olderAfter}</span>
+              {state.loading && list !== null && (
+                <Spinner aria-label={S.storage.loading} className="text-muted-foreground" />
+              )}
+            </div>
+          </div>
+        }
+        foot={
           <ReviewFoot
             count={count}
             bytes={bytes}
             busy={state.busy}
             onDelete={() => setConfirming(true)}
           />
-        </DialogContent>
-      </Dialog>
+        }
+      >
+        {list === null ? (
+          state.error !== null ? (
+            <ReviewEmpty>{S.storage.chats.loadFailed(state.error)}</ReviewEmpty>
+          ) : (
+            <ReviewWaiting />
+          )
+        ) : (
+          <>
+            {state.error !== null && (
+              <p className="text-sm text-muted-foreground">
+                {S.storage.chats.loadFailed(state.error)}
+              </p>
+            )}
+            {group === null ? (
+              <ReviewEmpty>{S.storage.chats.empty}</ReviewEmpty>
+            ) : (
+              <ReviewList
+                groups={[group]}
+                selected={state.selected}
+                onChange={(next) => store.getState().setSelected(next)}
+              />
+            )}
+            {list.truncated && (
+              <p className="text-sm text-muted-foreground">
+                {S.storage.chats.truncated(list.sessions.length)}
+              </p>
+            )}
+          </>
+        )}
+      </ReviewFlow>
       <DeleteConfirm
         open={confirming}
         title={S.storage.chats.confirmTitle(count)}

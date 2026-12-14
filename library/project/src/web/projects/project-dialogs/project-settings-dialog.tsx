@@ -63,7 +63,7 @@ export function ProjectSettingsBody({
   const tabs: { key: SettingsTab; label: string; info?: string }[] = [
     { key: "general", label: S.project.settingsTabGeneral },
     ...(!desktopMode ? [{ key: "members" as const, label: S.project.settingsTabMembers }] : []),
-    { key: "defaults", label: S.project.settingsTabDefaults },
+    { key: "defaults", label: S.project.settingsTabDefaults, info: S.project.chatDefaultsHint },
     { key: "multimodal", label: S.voice.models, info: S.voice.modelHelp },
     {
       key: "security",
@@ -79,6 +79,7 @@ export function ProjectSettingsBody({
       open
       onClose={requestClose}
       title={S.project.settingsTitle}
+      aboutLabel={S.settings.aboutPage}
       groups={[
         {
           key: "project",

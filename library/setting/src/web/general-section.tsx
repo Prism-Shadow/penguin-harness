@@ -12,15 +12,7 @@
  * notifications and the platform granted them here.
  */
 import { useState, useSyncExternalStore } from "react";
-import {
-  Field,
-  FieldGroup,
-  FieldLabel,
-  FieldSeparator,
-  FieldSet,
-  Segmented,
-  SegmentedItem,
-} from "@prismshadow/penguin-kit";
+import { FieldGroup, Segmented, SegmentedItem } from "@prismshadow/penguin-kit";
 import { guardLeave } from "@prismshadow/penguin-ui";
 import {
   S,
@@ -41,7 +33,7 @@ import {
 } from "@prismshadow/penguin-web/internal";
 
 import { TraceImportRow } from "./trace-import-row";
-import { SettingsSection, SwitchField } from "./settings-kit";
+import { SettingRow, SettingsSection, SwitchField } from "./settings-kit";
 
 export function GeneralSection() {
   const { lang, locale, setLang } = useLocale();
@@ -89,45 +81,39 @@ export function GeneralSection() {
             : undefined;
 
   return (
+    // One run of rows, each a label with its control at the end edge; no group needs a title.
     <SettingsSection>
-      <FieldSet>
-        <FieldGroup>
-          <Field orientation="responsive">
-            <FieldLabel id="settings-language" info={S.settings.languageInfo}>
-              {S.settings.language}
-            </FieldLabel>
-            <Segmented
-              aria-labelledby="settings-language"
-              value={lang}
-              onValueChange={(next) => changeLang(next as LangPref)}
-            >
-              {langOptions.map((option) => (
-                <SegmentedItem key={option.value} value={option.value}>
-                  {option.label}
-                </SegmentedItem>
-              ))}
-            </Segmented>
-          </Field>
-          <Field orientation="responsive">
-            <FieldLabel id="settings-currency" info={S.settings.currencyInfo}>
-              {S.models.currency}
-            </FieldLabel>
-            <Segmented
-              aria-labelledby="settings-currency"
-              value={currency}
-              onValueChange={(next) => setCurrency(next as Currency)}
-            >
-              {currencyOptions.map((option) => (
-                <SegmentedItem key={option.value} value={option.value}>
-                  {option.label}
-                </SegmentedItem>
-              ))}
-            </Segmented>
-          </Field>
-        </FieldGroup>
-      </FieldSet>
-      <FieldSeparator />
       <FieldGroup>
+        <SettingRow label={S.settings.language} labelId="settings-language">
+          <Segmented
+            aria-labelledby="settings-language"
+            value={lang}
+            onValueChange={(next) => changeLang(next as LangPref)}
+          >
+            {langOptions.map((option) => (
+              <SegmentedItem key={option.value} value={option.value}>
+                {option.label}
+              </SegmentedItem>
+            ))}
+          </Segmented>
+        </SettingRow>
+        <SettingRow
+          label={S.models.currency}
+          labelId="settings-currency"
+          info={S.settings.currencyInfo}
+        >
+          <Segmented
+            aria-labelledby="settings-currency"
+            value={currency}
+            onValueChange={(next) => setCurrency(next as Currency)}
+          >
+            {currencyOptions.map((option) => (
+              <SegmentedItem key={option.value} value={option.value}>
+                {option.label}
+              </SegmentedItem>
+            ))}
+          </Segmented>
+        </SettingRow>
         <SwitchField
           label={S.settings.notifications}
           description={notificationHint}
@@ -158,9 +144,8 @@ export function GeneralSection() {
             onChange={setPersonalEnabled}
           />
         )}
+        <TraceImportRow />
       </FieldGroup>
-      <FieldSeparator />
-      <TraceImportRow />
     </SettingsSection>
   );
 }

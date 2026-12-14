@@ -11,14 +11,17 @@
  * - By Project and By folder (storage-breakdown.tsx).
  * - Clean up: an Item per action, its title, the line that says its scope or its consequence,
  *   and its button — Clean up
- *   temporary files (the review dialog, storage-cleanup-dialog.tsx), Clean up old chats and
- *   Manage chats (the chats dialog, storage-sessions-dialog.tsx, opened archived, idle for a month
+ *   temporary files (the review, storage-cleanup-dialog.tsx), Clean up old chats and
+ *   Manage chats (the chats list, storage-sessions-dialog.tsx, opened archived, idle for a month
  *   and all chosen, or with no filter and nothing chosen), and Archived chats, which switches the
  *   Settings dialog to that page (`openPage`, which the dialog hands its contributed pages).
  *
+ * A review takes the page's place in the pane and its trail leads back: the page comes back
+ * scrolled where it was left, with focus on the button that opened the review.
+ *
  * The usage and its polling live in storage-state.ts; this renders it.
  */
-import { useEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import {
   Button,
   Empty,
@@ -55,14 +58,23 @@ import {
 import { useStore } from "zustand/react";
 import type { StorageUsage } from "../types";
 import { FolderBreakdown, ProjectBreakdown } from "./storage-breakdown";
-import { StorageCleanupDialog } from "./storage-cleanup-dialog";
+import { StorageCleanupFlow } from "./storage-cleanup-dialog";
 import { categorySegments, formatSize } from "./storage-format";
-import { StorageSessionsDialog } from "./storage-sessions-dialog";
+import { StorageSessionsFlow } from "./storage-sessions-dialog";
 import { createStorageStore, type StorageStore } from "./storage-state";
 import { S } from "./strings";
 
-/** The dialog the page has open: the cleanup review, or the chats list in one of its two presets. */
-type StorageDialog = "temp" | "old" | "all";
+/** The review that has the pane: the cleanup review, or the chats list in one of its two presets. */
+type StorageFlow = "temp" | "old" | "all";
+
+/** The nearest box that scrolls an element: the Settings dialog's pane, where the page is in one. */
+function scrollerOf(el: HTMLElement | null): HTMLElement | null {
+  for (let node = el?.parentElement ?? null; node !== null; node = node.parentElement) {
+    const overflow = getComputedStyle(node).overflowY;
+    if (overflow === "auto" || overflow === "scroll") return node;
+  }
+  return null;
+}
 
 export function StorageSection({ openPage }: SettingsPageProps) {
   const [store] = useState<StorageStore>(() =>
@@ -71,7 +83,33 @@ export function StorageSection({ openPage }: SettingsPageProps) {
     ),
   );
   const state = useStore(store);
-  const [dialog, setDialog] = useState<StorageDialog | null>(null);
+  const [flow, setFlow] = useState<StorageFlow | null>(null);
+  /** The page's root, hidden while a review has the pane. */
+  const root = useRef<HTMLDivElement>(null);
+  /** Where the page was left for a review: its scroll offset, and the review it opened. */
+  const left = useRef<{ top: number; flow: StorageFlow } | null>(null);
+
+  /** Opens a review; the page's offset is read now, while the page is still what is laid out. */
+  const openFlow = (next: StorageFlow) => {
+    left.current = { top: scrollerOf(root.current)?.scrollTop ?? 0, flow: next };
+    setFlow(next);
+  };
+
+  // A review starts at its top; the page comes back where it was, focus on the button that left it.
+  useLayoutEffect(() => {
+    const scroller = scrollerOf(root.current);
+    if (flow !== null) {
+      if (scroller !== null) scroller.scrollTop = 0;
+      return;
+    }
+    const from = left.current;
+    left.current = null;
+    if (from === null) return;
+    if (scroller !== null) scroller.scrollTop = from.top;
+    root.current
+      ?.querySelector<HTMLElement>(`[data-storage-action="${from.flow}"]`)
+      ?.focus({ preventScroll: true });
+  }, [flow]);
 
   useEffect(() => {
     void store.getState().load();
@@ -102,21 +140,21 @@ export function StorageSection({ openPage }: SettingsPageProps) {
       title: S.storage.cleanTemp,
       hint: S.storage.cleanTempHint,
       label: S.storage.review,
-      run: () => setDialog("temp"),
+      run: () => openFlow("temp"),
     },
     {
       key: "old",
       title: S.storage.cleanOld,
       hint: S.storage.cleanOldHint,
       label: S.storage.review,
-      run: () => setDialog("old"),
+      run: () => openFlow("old"),
     },
     {
       key: "all",
       title: S.storage.manageSessions,
       hint: S.storage.manageSessionsHint,
       label: S.storage.review,
-      run: () => setDialog("all"),
+      run: () => openFlow("all"),
     },
     {
       key: "archived",
@@ -127,7 +165,28 @@ export function StorageSection({ openPage }: SettingsPageProps) {
   ];
 
   return (
-    <div className="flex flex-col gap-10">
+    <>
+      {flow !== null && (
+        <div className="h-full min-h-0">
+          {flow === "temp" ? (
+            <StorageCleanupFlow
+              onClose={() => setFlow(null)}
+              // The server measures again what the cleanup touched: read it, and follow the measuring.
+              onDone={() => void store.getState().load()}
+            />
+          ) : (
+            <StorageSessionsFlow
+              preset={flow}
+              usage={usage}
+              onClose={() => setFlow(null)}
+              // Deleting a chat does not move the measurement by itself: ask for a new one.
+              onDeleted={() => void store.getState().refresh()}
+            />
+          )}
+        </div>
+      )}
+      {/* The page stays mounted under a review, hidden, so what was opened on it is still open. */}
+      <div ref={root} hidden={flow !== null} className="flex flex-col gap-10">
       {usage.measuredAt === null ? (
         <FirstMeasurement
           error={
@@ -165,7 +224,12 @@ export function StorageSection({ openPage }: SettingsPageProps) {
                   {action.hint !== undefined && <ItemDescription>{action.hint}</ItemDescription>}
                 </ItemContent>
                 <ItemActions>
-                  <Button size="sm" variant="outline" onClick={action.run}>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    data-storage-action={action.key}
+                    onClick={action.run}
+                  >
                     {action.label}
                   </Button>
                 </ItemActions>
@@ -174,24 +238,8 @@ export function StorageSection({ openPage }: SettingsPageProps) {
           </ItemGroup>
         </SectionContent>
       </Section>
-
-      {dialog === "temp" && (
-        <StorageCleanupDialog
-          onClose={() => setDialog(null)}
-          // The server measures again what the cleanup touched: read it, and follow the measuring.
-          onDone={() => void store.getState().load()}
-        />
-      )}
-      {(dialog === "old" || dialog === "all") && (
-        <StorageSessionsDialog
-          preset={dialog}
-          usage={usage}
-          onClose={() => setDialog(null)}
-          // Deleting a chat does not move the measurement by itself: ask for a new one.
-          onDeleted={() => void store.getState().refresh()}
-        />
-      )}
-    </div>
+      </div>
+    </>
   );
 }
 

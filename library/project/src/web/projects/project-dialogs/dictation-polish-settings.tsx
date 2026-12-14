@@ -3,8 +3,6 @@ import type { ModelRefDto } from "@prismshadow/penguin-server/api";
 import {
   Button,
   FieldGroup,
-  FieldLegend,
-  FieldSet,
   Fold,
   FoldContent,
   FoldTrigger,
@@ -13,7 +11,7 @@ import {
   Textarea,
 } from "@prismshadow/penguin-kit";
 import { toastError, toastSuccess, useFormDraft, useSaving } from "@prismshadow/penguin-ui";
-import { SwitchField } from "@prismshadow/penguin-library-setting/web/settings-kit";
+import { SettingsGroup, SwitchField } from "@prismshadow/penguin-library-setting/web/settings-kit";
 import {
   getVoicePolish,
   patchVoicePolish,
@@ -99,8 +97,7 @@ function PolishForm({
     }
   };
   return (
-    <FieldSet>
-      <FieldLegend variant="label">{S.voice.dictation}</FieldLegend>
+    <SettingsGroup title={S.voice.dictation}>
       <FieldGroup>
         <SwitchField
           label={S.voice.polish}
@@ -144,6 +141,6 @@ function PolishForm({
           </FoldContent>
         </Fold>
       </FieldGroup>
-    </FieldSet>
+    </SettingsGroup>
   );
 }

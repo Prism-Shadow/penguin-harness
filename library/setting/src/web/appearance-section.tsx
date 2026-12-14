@@ -1,7 +1,9 @@
 /**
  * Appearance page: the look-and-feel preferences. Theme, light or dark, accent, text size and
  * font pairing come first, since each restyles the whole app. Everything applies on the spot
- * (the theme store persists per browser), so there is no Save button. The theme row offers the
+ * (the theme store persists per browser), so there is no Save button. Each group is a titled
+ * SettingsGroup, and each single-control setting a SettingRow: the label at the start, the
+ * control at the content's end edge. The theme row offers the
  * built-in packs and then the packs an admin imported on this server; the theme packs themselves
  * are listed, exported, imported and removed in their own group at the foot of the page
  * (theme-packs-section.tsx). The terminal keeps its
@@ -20,12 +22,8 @@ import {
   ColorSwatch,
   ColorSwatches,
   Field,
-  FieldError,
   FieldGroup,
   FieldLabel,
-  FieldLegend,
-  FieldSeparator,
-  FieldSet,
   Label,
   Segmented,
   SegmentedItem,
@@ -60,7 +58,13 @@ import {
 } from "@prismshadow/penguin-web/internal-hub";
 import { BackgroundControls } from "./background-controls";
 import { ThemePacksSection } from "./theme-packs-section";
-import { ChoiceSelect, SettingsSection, SwitchField } from "./settings-kit";
+import {
+  ChoiceSelect,
+  SettingRow,
+  SettingsGroup,
+  SettingsSection,
+  SwitchField,
+} from "./settings-kit";
 
 /** A Segmented over labelled choices: one chip per option, named by the row it sits in. */
 function Choices<T extends string>({
@@ -128,7 +132,7 @@ function ThemePicker({
     <ChoiceSelect
       id="appearance-theme-select"
       aria-label={S.settings.theme}
-      className="w-full @md/field-group:basis-56"
+      className="w-56 max-w-full"
       value={value}
       options={options}
       onChange={onChange}
@@ -256,6 +260,8 @@ export function AppearanceSection() {
     { value: "dark", label: S.settings.themeDark },
   ];
   const offered = themeEntries(packs).filter((entry) => entry.loadable);
+  /** Only the built-in themes are offered: the row is segments, which a label names by id. */
+  const builtinOnly = offered.every((entry) => entry.builtin);
   const themeIdOptions = offered.map((entry) => ({
     value: entry.id,
     label: themeName(entry, locale),
@@ -286,39 +292,38 @@ export function AppearanceSection() {
 
   return (
     <SettingsSection>
-      <FieldSet>
-        <FieldLegend>{groups.look}</FieldLegend>
+      <SettingsGroup title={groups.look}>
         <FieldGroup>
-          <Field orientation="responsive" data-invalid={failedHint !== undefined || undefined}>
-            <FieldLabel id="appearance-theme" info={S.settings.themeInfo}>
-              {S.settings.theme}
-            </FieldLabel>
+          <SettingRow
+            label={S.settings.theme}
+            labelId="appearance-theme"
+            {...(builtinOnly ? {} : { htmlFor: "appearance-theme-select" })}
+            info={S.settings.themeInfo}
+            error={failedHint}
+          >
             <ThemePicker
               options={themeIdOptions}
-              segments={offered.every((entry) => entry.builtin)}
+              segments={builtinOnly}
               value={themeId}
               onChange={setThemeId}
             />
-            {failedHint !== undefined && <FieldError>{failedHint}</FieldError>}
-          </Field>
-          <Field orientation="responsive">
-            <FieldLabel id="appearance-mode" info={S.settings.colorModeInfo}>
-              {S.settings.colorMode}
-            </FieldLabel>
+          </SettingRow>
+          <SettingRow label={S.settings.colorMode} labelId="appearance-mode">
             <Choices
               labelledBy="appearance-mode"
               options={themeOptions}
               value={mode}
               onChange={setMode}
             />
-          </Field>
+          </SettingRow>
           {/* The swatches are the active theme's own; a stored preset it does not list is shown
               as the theme's own accent, which is what the page paints, and comes back with the
               theme that lists it. */}
-          <Field orientation="responsive">
-            <FieldLabel id="appearance-accent" info={S.settings.accentInfo}>
-              {S.settings.accent}
-            </FieldLabel>
+          <SettingRow
+            label={S.settings.accent}
+            labelId="appearance-accent"
+            info={S.settings.accentInfo}
+          >
             <ColorSwatches
               aria-labelledby="appearance-accent"
               value={effectiveAccent(theme, accent)}
@@ -336,23 +341,21 @@ export function AppearanceSection() {
                 />
               ))}
             </ColorSwatches>
-          </Field>
+          </SettingRow>
           <BackgroundControls />
         </FieldGroup>
-      </FieldSet>
-      <FieldSeparator />
-      <FieldSet>
-        <FieldLegend>{groups.text}</FieldLegend>
+      </SettingsGroup>
+      <SettingsGroup title={groups.text}>
         <FieldGroup>
-          <Field orientation="responsive">
-            <FieldLabel id="appearance-size">{S.settings.fontSize}</FieldLabel>
+          <SettingRow label={S.settings.fontSize} labelId="appearance-size">
             <Choices
               labelledBy="appearance-size"
               options={textSizeOptions}
               value={textSize}
               onChange={setTextSize}
             />
-          </Field>
+          </SettingRow>
+          {/* Two selects under one name: a group of controls, so it stacks under its label. */}
           <Field>
             <FieldLabel info={S.settings.fontsInfo}>{S.settings.fonts}</FieldLabel>
             <div className="flex flex-col gap-3 sm:flex-row">
@@ -373,15 +376,14 @@ export function AppearanceSection() {
             </div>
           </Field>
         </FieldGroup>
-      </FieldSet>
-      <FieldSeparator />
-      <FieldSet>
-        <FieldLegend>{groups.chat}</FieldLegend>
+      </SettingsGroup>
+      <SettingsGroup title={groups.chat}>
         <FieldGroup>
-          <Field orientation="responsive">
-            <FieldLabel id="appearance-reasoning" info={S.settings.activityDisplayModeInfo}>
-              {S.settings.activityDisplayMode}
-            </FieldLabel>
+          <SettingRow
+            label={S.settings.activityDisplayMode}
+            labelId="appearance-reasoning"
+            info={S.settings.activityDisplayModeInfo}
+          >
             <Choices
               labelledBy="appearance-reasoning"
               options={[
@@ -393,18 +395,15 @@ export function AppearanceSection() {
               onChange={setActivityDisplayMode}
               longLabels
             />
-          </Field>
-          <Field orientation="responsive">
-            <FieldLabel id="appearance-terminal" info={S.settings.terminalThemeInfo}>
-              {S.settings.terminalTheme}
-            </FieldLabel>
+          </SettingRow>
+          <SettingRow label={S.settings.terminalTheme} labelId="appearance-terminal">
             <Choices
               labelledBy="appearance-terminal"
               options={terminalThemeOptions}
               value={terminalMode}
               onChange={setTerminalMode}
             />
-          </Field>
+          </SettingRow>
           <SwitchField
             label={S.settings.toolAliases}
             info={S.settings.toolAliasesInfo}
@@ -427,8 +426,7 @@ export function AppearanceSection() {
             />
           )}
         </FieldGroup>
-      </FieldSet>
-      <FieldSeparator />
+      </SettingsGroup>
       <ThemePacksSection />
     </SettingsSection>
   );

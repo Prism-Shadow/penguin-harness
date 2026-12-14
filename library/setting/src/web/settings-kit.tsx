@@ -5,16 +5,20 @@
  * - `PagedDialog`: a Dialog whose nav rail switches pages; the page heading (with its "?") stays
  *   put, the page scrolls in its own region, and a page with a typed form puts Reset and Save in
  *   the fixed row under it (`SettingsSection`'s `actions`).
- * - `SwitchField`: an on/off setting, a horizontal Field with the Switch at the end.
+ * - `SettingsGroup`: a titled part of a page, the kit Section (title, "?" and action over a rule).
+ *   It is the one section heading on every settings page; an untitled run of rows needs none.
+ * - `SettingRow`: one setting with one control: the label (and its line) at the start, the
+ *   control at the content's end edge. `SwitchField` is that row with a Switch. A full-width
+ *   input or a group of controls is a vertical Field instead.
  * - `ConfirmDialog`: the kit AlertDialog every consequential action goes through; the action runs
  *   only from its `onConfirm`.
  * - `ChoiceSelect`, `IconAction`: a kit Select over labelled choices, an icon Button with its name
  *   as its tooltip.
  *
- * Everything else a page needs it composes from the kit directly: FieldSet / FieldLegend for a
- * titled group, Field / FieldLabel (with `info` for the "?") / FieldDescription / FieldError for a
- * row, FieldSeparator between groups. An instant control commits on the spot and draws no Save; a
- * typed form saves explicitly. Buttons on these pages are the kit's small size.
+ * Everything else a page needs it composes from the kit directly: FieldGroup for a run of rows,
+ * Field / FieldLabel (with `info` for the "?") / FieldDescription / FieldError for a stacked
+ * field. An instant control commits on the spot and draws no Save; a typed form saves explicitly.
+ * Field controls are the kit's default size; buttons on these pages are its small size.
  */
 import {
   createContext,
@@ -43,8 +47,17 @@ import {
   Field,
   FieldContent,
   FieldDescription,
+  FieldError,
   FieldLabel,
+  Fold,
+  FoldContent,
+  FoldTrigger,
   InfoPopover,
+  Section,
+  SectionAction,
+  SectionContent,
+  SectionHeader,
+  SectionTitle,
   Select,
   SelectContent,
   SelectItem,
@@ -148,6 +161,105 @@ export function PageIconMark({ name, box = 16 }: { name: string | undefined; box
 // Rows
 
 /**
+ * A titled part of a settings page: the kit Section, its title an `h3` (the page's own title is
+ * the dialog's `h2`) with the "?" after it and an action at the rule's end.
+ */
+export function SettingsGroup({
+  title,
+  info,
+  infoSubject,
+  action,
+  className,
+  children,
+}: {
+  title: ReactNode;
+  /** What the group is, behind a "?" after its title. */
+  info?: ReactNode;
+  /** The "?"'s subject when the title is not plain text. */
+  infoSubject?: string;
+  /** A control at the rule's end (Run, Import…). */
+  action?: ReactNode;
+  className?: string;
+  children?: ReactNode;
+}) {
+  const subject = infoSubject ?? (typeof title === "string" ? title : undefined);
+  return (
+    <Section data-slot="settings-group" className={className}>
+      <SectionHeader>
+        <SectionTitle render={<h3 />} className="gap-1">
+          {title}
+          {info !== undefined && info !== null && info !== false && (
+            <InfoPopover {...(subject !== undefined ? { subject } : {})}>{info}</InfoPopover>
+          )}
+        </SectionTitle>
+        {action !== undefined && action !== null && action !== false && (
+          <SectionAction className="gap-2">{action}</SectionAction>
+        )}
+      </SectionHeader>
+      <SectionContent>{children}</SectionContent>
+    </Section>
+  );
+}
+
+/**
+ * One setting with one control: the label (with the "?" when `info` is given) and the line under
+ * it at the start, the control at the content's end edge, so every control on a page ends on one
+ * line. A control too wide to share the line with its label (a segmented control on a phone)
+ * moves under the label and keeps the end edge.
+ */
+export function SettingRow({
+  label,
+  labelId,
+  htmlFor,
+  info,
+  description,
+  error,
+  disabled,
+  children,
+}: {
+  label: ReactNode;
+  /** The label's id, for a control named by `aria-labelledby` (a segmented control, swatches). */
+  labelId?: string;
+  /** The control's id, for one a `<label>` can point at (a select, an input). */
+  htmlFor?: string;
+  info?: ReactNode;
+  /** A line that stays on screen: a consequence, a state or the format the value takes. */
+  description?: ReactNode;
+  /** What is wrong with the value, in the destructive ink under the label. */
+  error?: ReactNode;
+  disabled?: boolean | undefined;
+  children: ReactNode;
+}) {
+  const shown = (node: ReactNode) => node !== undefined && node !== null && node !== false;
+  return (
+    <Field
+      orientation="horizontal"
+      className="flex-wrap gap-x-4"
+      data-disabled={disabled || undefined}
+      data-invalid={shown(error) || undefined}
+    >
+      <FieldContent className="min-w-32">
+        <FieldLabel
+          {...(labelId !== undefined ? { id: labelId } : {})}
+          {...(htmlFor !== undefined ? { htmlFor } : {})}
+          info={info}
+        >
+          {label}
+        </FieldLabel>
+        {shown(description) && <FieldDescription>{description}</FieldDescription>}
+        {shown(error) && <FieldError>{error}</FieldError>}
+      </FieldContent>
+      <div
+        data-slot="setting-control"
+        className="ms-auto flex max-w-full min-w-0 items-center justify-end gap-2"
+      >
+        {children}
+      </div>
+    </Field>
+  );
+}
+
+/**
  * An on/off setting: its label (with the "?" when `info` is given) and the line under it on the
  * start side, the Switch on the end side. The switch commits when flipped.
  */
@@ -174,15 +286,13 @@ export function SwitchField({
   const fallbackId = useId();
   const switchId = id ?? fallbackId;
   return (
-    <Field orientation="horizontal" data-disabled={disabled || undefined}>
-      <FieldContent>
-        <FieldLabel htmlFor={switchId} info={info}>
-          {label}
-        </FieldLabel>
-        {description !== undefined && description !== null && description !== false && (
-          <FieldDescription>{description}</FieldDescription>
-        )}
-      </FieldContent>
+    <SettingRow
+      label={label}
+      htmlFor={switchId}
+      info={info}
+      description={description}
+      disabled={disabled}
+    >
       <Switch
         id={switchId}
         checked={checked}
@@ -190,7 +300,7 @@ export function SwitchField({
         disabled={disabled}
         aria-label={label}
       />
-    </Field>
+    </SettingRow>
   );
 }
 
@@ -223,7 +333,7 @@ export function SettingsSection({
       </div>
     );
   return (
-    <section className={cn("flex flex-col gap-6", className)}>
+    <section className={cn("flex flex-col gap-10", className)}>
       {children}
       {row !== null &&
         (slot !== null ? createPortal(row, slot) : <div className="border-t pt-4">{row}</div>)}
@@ -333,7 +443,9 @@ export interface PagedDialogGroup<K extends string> {
 /**
  * The settings dialog (the kit's Settings dialog block): the nav rail of pages, the page heading,
  * the page in its own scrolling region, and the fixed action row a typed form fills. At phone
- * width the rail is a scrolling strip above the page and its group headings drop. The caller owns
+ * width the rail is a scrolling strip above the page, faded at whichever edge it can scroll
+ * toward; its group headings drop, and so does the page heading the selected tab already says
+ * (the heading's "?" becomes a fold at the top of the page, named by `aboutLabel`). The caller owns
  * which pages exist and which is active; `onClose` is every way out (Esc, the ×, a press outside),
  * so a caller with forms passes its guarded close.
  */
@@ -344,12 +456,15 @@ export function PagedDialog<K extends string>({
   groups,
   active,
   onSelect,
+  aboutLabel,
   children,
 }: {
   open: boolean;
   onClose: () => void;
   /** The dialog's name; the visible heading is the active page's. */
   title: string;
+  /** Names the fold that holds a page's explanation at phone width ("About Proxy options"). */
+  aboutLabel?: (page: string) => string;
   groups: ReadonlyArray<PagedDialogGroup<K>>;
   active: K;
   onSelect: (key: K) => void;
@@ -388,10 +503,13 @@ export function PagedDialog<K extends string>({
       if (!selected) return;
       const strip = rail.getBoundingClientRect();
       const tab = selected.getBoundingClientRect();
+      // Clear of the fade at each edge the strip can scroll toward.
       const rem = Number.parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
-      const safeRight = Math.max(strip.left, strip.right - 4.5 * rem);
-      if (tab.left < strip.left || tab.right > safeRight) {
-        rail.scrollLeft += (tab.left + tab.right - strip.left - safeRight) / 2;
+      const fade = Math.min(2 * rem, strip.width / 4);
+      const safeLeft = strip.left + fade;
+      const safeRight = strip.right - fade;
+      if (tab.left < safeLeft || tab.right > safeRight) {
+        rail.scrollLeft += (tab.left + tab.right - safeLeft - safeRight) / 2;
         expectedLeft = rail.scrollLeft;
       }
     };
@@ -471,44 +589,69 @@ export function PagedDialog<K extends string>({
         // not on its own section list (Shift+Tab reaches the list); a page with no control yet
         // (still loading) starts on the page's scroll region.
         initialFocus={() => resolvePageFocus(paneRef.current, focusWatchRef)}
-        className="flex h-[calc(100svh-2rem)] flex-col gap-0 overflow-hidden p-0 [--scroll-hint-gap:0px] [--scroll-hint-pad:0px] sm:h-[min(40rem,calc(100svh-2rem))] sm:max-w-4xl md:flex-row"
+        className="flex h-[calc(100svh-2rem)] flex-col gap-0 overflow-hidden p-0 [--scroll-hint-gap:0px] [--scroll-hint-pad:0px] sm:h-[min(44rem,calc(100svh-2rem))] sm:max-w-4xl md:flex-row"
       >
         <DialogTitle className="sr-only">{title}</DialogTitle>
-        <nav
-          ref={setRail}
-          aria-label={title}
-          className="flex shrink-0 gap-1 overflow-x-auto border-b bg-sidebar p-2 max-md:pe-12 max-md:[mask-image:linear-gradient(to_left,transparent_2.75rem,black_4.5rem)] md:w-56 md:flex-col md:gap-4 md:overflow-y-auto md:border-e md:border-b-0 md:p-3"
+        {/* The rail's box: at phone width it ends short of the dialog's ×, so the strip inside it
+            fades at both of its own edges; from `md` up it is the column beside the page. */}
+        <div
+          data-slot="paged-dialog-rail"
+          className="flex min-h-0 shrink-0 border-b bg-sidebar max-md:pe-11 md:w-56 md:border-e md:border-b-0"
         >
-          {groups.map((group) => (
-            <div key={group.key} className="flex shrink-0 gap-1 md:flex-col md:gap-px">
-              {showGroupHeadings && group.label !== undefined && (
-                <p
-                  data-slot="paged-dialog-group-label"
-                  className="px-2 pb-1 text-xs font-medium text-muted-foreground max-md:hidden"
-                >
-                  {group.label}
-                </p>
-              )}
-              {group.items.map((item) => (
-                <RailEntry
-                  key={item.key}
-                  item={item}
-                  active={item.key === active}
-                  onSelect={() => onSelect(item.key)}
-                />
-              ))}
-            </div>
-          ))}
-        </nav>
+          <nav
+            ref={setRail}
+            aria-label={title}
+            className="flex min-w-0 flex-1 gap-1 overflow-x-auto p-2 [--scroll-fade-size:--spacing(8)] max-md:scroll-fade-x md:flex-col md:gap-4 md:overflow-x-hidden md:overflow-y-auto md:p-3 md:scroll-fade-y"
+          >
+            {groups.map((group) => (
+              <div key={group.key} className="flex shrink-0 gap-1 md:flex-col md:gap-px">
+                {showGroupHeadings && group.label !== undefined && (
+                  <p
+                    data-slot="paged-dialog-group-label"
+                    className="px-2 pb-1 text-xs font-medium text-muted-foreground max-md:hidden"
+                  >
+                    {group.label}
+                  </p>
+                )}
+                {group.items.map((item) => (
+                  <RailEntry
+                    key={item.key}
+                    item={item}
+                    active={item.key === active}
+                    onSelect={() => onSelect(item.key)}
+                  />
+                ))}
+              </div>
+            ))}
+          </nav>
+        </div>
         <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-          <header className="flex min-h-14 shrink-0 items-center border-b px-4 py-2 pe-14 sm:px-6 sm:pe-14">
-            <h2 className="flex min-w-0 items-center gap-2 font-heading text-base font-medium">
+          {/* The page's title. At phone width the selected tab right above already says it, so
+              the heading is drawn only when it says more (a plugin page's icon and version). */}
+          <header
+            className={cn(
+              "flex min-h-14 shrink-0 items-center border-b px-4 py-2 pe-14 sm:px-6 sm:pe-14 max-md:min-h-11 max-md:pe-4",
+              activeItem?.heading === undefined && "max-md:hidden",
+            )}
+          >
+            <h2 className="flex min-w-0 items-center gap-2 font-heading text-lg font-semibold">
               {activeItem?.heading ?? activeLabel}
               {activeItem?.info !== undefined && (
                 <InfoPopover subject={activeLabel}>{activeItem.info}</InfoPopover>
               )}
             </h2>
           </header>
+          {/* With the heading gone at phone width, its "?" has no title to stand beside: the
+              explanation is a fold that names itself, above the page's scroll region so a page
+              that fills the region keeps its full height. */}
+          {activeItem?.info !== undefined && activeItem.heading === undefined && (
+            <Fold className="shrink-0 px-4 pt-3 md:hidden">
+              <FoldTrigger size="sm">{aboutLabel?.(activeLabel) ?? activeLabel}</FoldTrigger>
+              <FoldContent>
+                <p className="pt-1 text-sm text-pretty text-muted-foreground">{activeItem.info}</p>
+              </FoldContent>
+            </Fold>
+          )}
           <div
             ref={paneRef}
             tabIndex={0}
@@ -611,9 +754,11 @@ function RailEntry<K extends string>({
       onClick={onSelect}
       className={cn(
         "shrink-0 justify-start gap-2 px-2 font-normal",
+        // Selected is the accent fill in ink at 500; hover is a half-step fill and leaves the
+        // text muted, so a hovered row never reads as a second selected one.
         active
           ? "bg-sidebar-accent font-medium text-foreground hover:bg-sidebar-accent"
-          : "text-muted-foreground hover:bg-sidebar-accent/60 hover:text-foreground",
+          : "text-muted-foreground hover:bg-sidebar-accent/50 hover:text-muted-foreground",
       )}
     >
       {icon}
@@ -651,14 +796,16 @@ export function PagedDialogFoot({
 
 /**
  * A select over a short list of labelled choices: the kit's Select with its items, so the trigger
- * shows the label rather than the value. `onChange` gets only values the list holds.
+ * shows the label rather than the value. `onChange` gets only values the list holds. It is the
+ * field size by default, the height of the inputs beside it; a toolbar of small controls passes
+ * `size="sm"`.
  */
 export function ChoiceSelect<T extends string>({
   value,
   options,
   onChange,
   "aria-label": ariaLabel,
-  size = "sm",
+  size = "default",
   disabled,
   className,
   id,
