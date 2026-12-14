@@ -3,6 +3,7 @@
 - **Date:** 2026-12-14
 - **Type:** feature
 - **Scope:** `browser-automation`, `web`, `session`, `cli`
+- **PR:** [#2211](https://github.com/Prism-Shadow/penguin-harness/pull/2211)
 
 [English](2026-12-14-links-in-app-browser.md)
 
