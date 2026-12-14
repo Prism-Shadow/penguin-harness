@@ -3,6 +3,7 @@
 - **Date:** 2026-12-14
 - **Type:** fix
 - **Scope:** `cli`, `session`
+- **PR:** [#2220](https://github.com/Prism-Shadow/penguin-harness/pull/2220)
 
 [English](2026-12-14-cli-approval-eof-and-json-stdout.md)
 
