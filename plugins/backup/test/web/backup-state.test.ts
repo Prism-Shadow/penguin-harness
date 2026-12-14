@@ -4,6 +4,8 @@
  *
  * - Given the page opening, it reads the backup's status and the restore's state; a host without
  *   the restore routes (404) leaves the restore empty and says nothing.
+ * - Given the desktop app's own window, the page may show files in the file manager; a browser's
+ *   may not.
  * - Given a backup's events, a newer one replaces the one on screen and an older one is dropped.
  * - Given «Enable all», the host is asked with an empty body and its answer replaces the state.
  */
@@ -30,7 +32,6 @@ const job = (id: string, startedAt: string, state: BackupJob["state"] = "running
 const STATUS: BackupStatus = {
   job: job("b2", "2026-12-14T10:00:00.000Z"),
   folder: "/home/ana/Documents",
-  reveal: false,
 };
 
 const RESTORE: RestoreState = {
@@ -48,6 +49,21 @@ describe("the Backup & move page's state", () => {
     expect(store.getState().status).toEqual(STATUS);
     expect(store.getState().restore).toBeNull();
     expect(errors).toEqual([]);
+  });
+
+  it("shows files in the file manager from the desktop app's window alone", async () => {
+    const opened = async (sessionVia: string) => {
+      stubFetch((r) => {
+        if (r.path === "/api/admin/backup") return json(STATUS);
+        if (r.path === "/api/me") return json({ sessionVia });
+        return json(RESTORE);
+      });
+      const store = createBackupPageStore();
+      await store.getState().load();
+      return store.getState().canReveal;
+    };
+    expect(await opened("desktop")).toBe(true);
+    expect(await opened("password")).toBe(false);
   });
 
   it("follows a newer backup's events and drops an older one's", async () => {

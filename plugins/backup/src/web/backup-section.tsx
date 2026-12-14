@@ -80,7 +80,7 @@ export function BackupSection() {
               {S.backup.lastDone(job.file)}
             </span>
             <CopyButton text={job.file} label={S.backup.copyPath} size="sm" className="shrink-0" />
-            {status.reveal ? (
+            {state.canReveal ? (
               <Button
                 size="sm"
                 variant="ghost"
@@ -144,7 +144,7 @@ export function BackupSection() {
       {state.restore !== null && (
         <RestoreAsideGroup
           aside={state.restore.aside}
-          reveal={status.reveal}
+          reveal={state.canReveal}
           busy={state.restoreBusy}
           onReveal={(name) => void store.getState().reveal({ target: "aside", name })}
           onDelete={(name) => store.getState().deleteAside(name)}

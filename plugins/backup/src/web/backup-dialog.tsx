@@ -123,7 +123,7 @@ export function BackupDialog({ store, onClose }: { store: BackupPageStore; onClo
     body = (
       <BackupEnded
         job={ended}
-        reveal={state.status?.reveal === true}
+        reveal={state.canReveal}
         onReveal={() => void store.getState().reveal({ target: "backup" })}
       />
     );

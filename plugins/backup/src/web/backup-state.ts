@@ -3,7 +3,8 @@
  * folder the dialog proposes), and the restore's side the host keeps — the last restore's report,
  * the schedules and bots waiting to be enabled, the data roots moved aside.
  *
- * - The page reads both when it opens. A backup's every change arrives as a `backup_job` event on
+ * - The page reads both when it opens, and whether this is the desktop app's window, which alone may
+ *   show a file in the file manager. A backup's every change arrives as a `backup_job` event on
  *   the user channel, so progress moves without polling, on every admin's page at once; an event
  *   for an older backup than the one on screen is dropped.
  * - The restore's side is the host's: a server without it (an older host) answers 404, and the
@@ -28,6 +29,8 @@ import * as api from "./api";
 export interface BackupPageState {
   status: BackupStatus | null;
   loadError: string | null;
+  /** This window may show a file in the file manager: the desktop app's own. */
+  canReveal: boolean;
   /** Null until read, and when the host has no restore routes. */
   restore: RestoreState | null;
   /** A restore write under way: its buttons wait. */
@@ -80,6 +83,7 @@ export function createBackupPageStore(
     return {
       status: null,
       loadError: null,
+      canReveal: false,
       restore: null,
       restoreBusy: false,
 
@@ -94,6 +98,10 @@ export function createBackupPageStore(
             },
           ),
           get().loadRestore(),
+          api.getSessionKind().then(
+            (kind) => set({ canReveal: kind === "desktop" }),
+            () => undefined,
+          ),
         ]);
         if (status !== null) {
           const shown = get().status?.job ?? null;

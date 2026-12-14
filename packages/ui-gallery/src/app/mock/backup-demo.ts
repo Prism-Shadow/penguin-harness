@@ -132,7 +132,7 @@ function stamp(d: Date): string {
 
 export function backupStatus(store: DemoStore): BackupStatus {
   const demo = demoOf(store);
-  return { job: advance(demo), folder: demo.folder, reveal: false };
+  return { job: advance(demo), folder: demo.folder };
 }
 
 export function backupMeasure(store: DemoStore): BackupMeasureResponse {

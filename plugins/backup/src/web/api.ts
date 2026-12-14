@@ -22,6 +22,14 @@ import type {
 /** The backup under way or the last one, and the folder the dialog proposes. */
 export const getBackupStatus = () => apiFetch<BackupStatus>("/api/admin/backup", { server: null });
 
+/**
+ * How this window signed in: the desktop app's own window (`desktop`) may show a file in the file
+ * manager. `/api/me` is answered over HTTP, which knows the session's kind; the API socket that
+ * carries the page's other reads cannot tell it.
+ */
+export const getSessionKind = () =>
+  apiFetch<{ sessionVia: string }>("/api/me", { server: null }).then((me) => me.sessionVia);
+
 /** What a backup would hold, measured now (the dialog opening). */
 export const measureBackup = () =>
   apiFetch<BackupMeasureResponse>("/api/admin/backup/measure", { server: null });

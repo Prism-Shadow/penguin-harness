@@ -67,8 +67,6 @@ export interface BackupStatus {
   job: BackupJob | null;
   /** Where the dialog proposes to save: the last folder used, else the person's Documents or home. */
   folder: string;
-  /** This window may show a file in the file manager (the desktop app's own). */
-  reveal: boolean;
 }
 
 /** One Workspace outside the data root that the install's data names. */

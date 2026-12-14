@@ -85,7 +85,6 @@ describe("Backup & move", () => {
     expect(Object.keys(m.secrets).sort()).toEqual(
       ["bots", "modelKeys", "modelSignIns", "pluginSettings", "sshPasswords", "vaults"].sort(),
     );
-    expect(m.reveal).toBe(false);
   });
 
   it("runs one backup at a time, writes the file, offers it for download and remembers the folder", async () => {
@@ -155,7 +154,6 @@ describe("Backup & move", () => {
   it("shows files from the desktop app's window alone, and only a backup or a moved-aside root", async () => {
     const browser = await admin();
     const window = apiClient(t.app, desktopLoginCookie(t));
-    expect((await json<BackupStatus>(window.get("/api/admin/backup"))).reveal).toBe(true);
     expect(await code(browser.post("/api/admin/backup/reveal", { target: "backup" }), 403)).toBe(
       "desktop_shell_only",
     );

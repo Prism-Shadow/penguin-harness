@@ -20,7 +20,8 @@ import { backupSettingsPage } from "./settings-page";
         key: "backup",
         group: "server",
         visibility: "admin",
-        icon: "archiveRestore",
+        // The data root as a whole; Archived chats has the archive box, Storage the hard drive.
+        icon: "database",
         // After Users (170): the last page of the group.
         order: 180,
       },

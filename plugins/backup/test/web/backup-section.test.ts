@@ -32,7 +32,7 @@ import {
 import { json, stubFetch, type FakeFetch } from "@prismshadow/penguin-web/test-helpers/fetch";
 
 const FOLDER = "/home/ana/Documents";
-const STATUS: BackupStatus = { job: null, folder: FOLDER, reveal: false };
+const STATUS: BackupStatus = { job: null, folder: FOLDER };
 const MEASURE: BackupMeasureResponse = {
   ...STATUS,
   parts: {

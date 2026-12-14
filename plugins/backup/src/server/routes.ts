@@ -95,19 +95,22 @@ export function backupRoutes(deps: BackupRouteDeps): Hono<AppEnv> {
     await next();
   });
 
-  /** Whether this window may show a file: the desktop app's own window, whoever started the server. */
+  /**
+   * Whether this window may show a file: the desktop app's own window, whoever started the server.
+   * Only the reveal itself asks: the Web App sends a `/reveal` call over HTTP, where the session's
+   * kind is known, and the page reads the kind from `/api/me` (the API socket cannot tell it).
+   */
   const reveals = (c: Context<AppEnv>) => c.var.sessionVia === "desktop";
 
-  const status = async (c: Context<AppEnv>): Promise<BackupStatus> => ({
+  const status = async (): Promise<BackupStatus> => ({
     job: deps.jobs.current(),
     folder: await deps.folder(),
-    reveal: reveals(c),
   });
 
-  app.get("/", async (c) => c.json(await status(c)));
+  app.get("/", async (c) => c.json(await status()));
 
   app.get("/measure", async (c) => {
-    const base = await status(c);
+    const base = await status();
     const measured = await deps.measurer.measure(base.folder);
     return c.json({ ...base, ...measured } satisfies BackupMeasureResponse);
   });
