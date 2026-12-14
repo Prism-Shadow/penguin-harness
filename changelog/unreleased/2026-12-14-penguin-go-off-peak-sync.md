@@ -3,7 +3,7 @@
 - **Date:** 2026-12-14
 - **Type:** fix
 - **Scope:** `server`, `web`, `library/model`, `library/project`, `library/observability`, `library/db`
-- **PR:** PR_LINK
+- **PR:** [#2205](https://github.com/Prism-Shadow/penguin-harness/pull/2205)
 - **Issue:** [#2195](https://github.com/Prism-Shadow/penguin-harness/issues/2195)
 
 [中文版](2026-12-14-penguin-go-off-peak-sync.zh.md)
