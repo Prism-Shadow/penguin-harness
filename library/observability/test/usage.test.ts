@@ -23,7 +23,7 @@
  *   flagged, and a price added later prices past records at once; only the references the
  *   response prices are looked up.
  * - Groups aggregate by date (newest first), Agent, model and Session, folded across models and
- *   narrowed by Agent and range.
+ *   narrowed by Agent and range; one Session's own row reads the same as its row in that list.
  * - Success counts completed requests over every non-aborted one: a user's Stop is not a model
  *   failure.
  * - Model totals sum every record a model ever wrote, per paired reference, per Project.
@@ -466,6 +466,29 @@ describe("usage-service (cost computed on the fly)", () => {
     // Not visible from another Project.
     const other = await svc.query("p-other", { groupBy: "date" });
     expect(other.groups).toEqual([]);
+  });
+
+  it("one Session's lifetime row is the row its Agent's per-Session list holds for it, and none before its first request", async () => {
+    pricing.m2 = { cacheRead: 1, cacheWrite: 1, output: 1 };
+    // s1 over two days and two models (a child Session's requests are stored under s1, with
+    // its own origin), a sibling Session of the same Agent, and another Project's s1.
+    insert("2026-06-01", { sessionId: "s1", modelId: "m1" });
+    insert("2026-07-05", {
+      sessionId: "s1",
+      modelId: "m2",
+      originSessionId: "s1-child",
+      total: 300,
+    });
+    insert("2026-07-06", { sessionId: "s2", modelId: "m1" });
+    insert("2026-07-06", { projectId: "p2", sessionId: "s1", modelId: "m1" });
+    const svc = service(new Date("2026-07-06T10:00:00"));
+
+    const listed = (await svc.query("p1", { groupBy: "session", agentId: "a1" })).groups;
+    const own = await svc.sessionUsage("p1", "s1");
+    expect(own).toEqual(listed.find((g) => g.key === "s1"));
+    expect(own).toMatchObject({ key: "s1", total: 400, requests: 2 });
+    expect(own!.cost).toBeCloseTo(ROW_COST + (10 + 1 + 5) / 1e6, 12);
+    expect(await svc.sessionUsage("p1", "s-new")).toBeNull();
   });
 
   it("pricing is looked up for every reference the response prices, and only those", async () => {

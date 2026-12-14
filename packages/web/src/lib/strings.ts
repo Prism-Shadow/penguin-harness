@@ -2673,7 +2673,7 @@ export const zh = {
     addGroup: "新增分组",
     addGroupTitle: "新增分组",
     addGroupDesc:
-      "「导入模型」检测（或手选）端点协议，列出它提供的模型并导入你勾选的；导入的模型都跟随分组的 base URL、API key 与协议。「仅新增分组」只建组，模型逐个添加。分组在保存首个模型后出现。",
+      "「导入模型」检测或手选端点协议，导入你勾选的模型；端点列不出模型时可直接填写模型 ID。这些模型都跟随分组的 base URL、API key 与协议。「仅新增分组」只建组，模型逐个添加。分组在保存首个模型后出现。",
     groupModeCreate: "仅新增分组",
     groupModeImport: "导入模型",
     /** The import's first action: list the endpoint's models into the pick list. */
@@ -2693,11 +2693,26 @@ export const zh = {
     groupImportKeyHint: "该端点的 API key（URL 不是厂商官方地址时必填）",
     groupImportListing: "正在获取模型列表…",
     groupImportSaving: (n: number): string => `正在导入 ${n} 个模型…`,
-    groupImportUnsupported: "该协议不支持列出模型，请手动添加",
-    groupImportFailed: "获取模型列表失败",
-    groupImportEmpty: "该端点没有可导入的模型",
+    /** The three ways a listing comes to nothing; each points at the model-ID box it opens below. */
+    groupImportUnsupported: "该协议不支持列出模型，请在下方填写模型 ID",
+    groupImportFailed: (reason: string | null): string =>
+      reason
+        ? `获取模型列表失败（${reason}），请在下方填写模型 ID`
+        : "获取模型列表失败，请在下方填写模型 ID",
+    groupImportEmpty: "该端点没有可导入的模型，请在下方填写模型 ID",
     groupImported: (added: number, skipped: number): string =>
       skipped > 0 ? `已导入 ${added} 个模型，跳过 ${skipped} 个条目` : `已导入 ${added} 个模型`,
+    /** The model-ID box a failed listing opens: its label, and the rule under it. */
+    groupManualIds: "模型 ID",
+    groupManualHint: "每行一个；都使用该分组的 base URL、API key 与协议",
+    /** The box's save action: add the typed models. */
+    groupManualAdd: (n: number): string => `添加 ${n} 个模型`,
+    groupManualSaving: (n: number): string => `正在添加 ${n} 个模型…`,
+    groupManualAdded: (added: number, skipped: number): string =>
+      skipped > 0 ? `已添加 ${added} 个模型，跳过 ${skipped} 个条目` : `已添加 ${added} 个模型`,
+    /** The box's connection test runs on its first ID and names it. */
+    groupManualTestOk: (modelId: string, ms: number): string => `${modelId}：连通正常（${ms} ms）`,
+    groupManualTestFailed: (modelId: string, msg: string): string => `${modelId}：连通失败：${msg}`,
     groupNameLabel: "分组名",
     groupNameHint: "小写字母 / 数字开头，可含 - 与 _",
     groupNameInvalid: "分组名只能用小写字母、数字、- 与 _（首字符为字母或数字），长度不超过 32",
@@ -5039,6 +5054,8 @@ export const zh = {
     },
     /** "Retry" on the line a run ended on (the error banner, a reconnect line that gave up, or the stop marker): sends the unfinished turn's input again, with no new message. */
     retryRun: "重试",
+    /** "Edit" beside Retry on a stopped run's marker: puts the message that opened the run back in the composer. */
+    editStopped: "修改",
     /** Toast when Retry finds nothing held: the unfinished turn's input already went out with a later message. */
     retryNothing: "没有可重试的内容：那一轮的输入已随后续消息发出。",
     imageAlt: "用户上传的图片",
