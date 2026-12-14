@@ -4,7 +4,7 @@ import type { ChatItem, ThinkingItem, ToolCallItem } from "@prismshadow/penguin-
 /** The union of observed thinking, argument generation and execution in this group. */
 export function summarizeWork(
   items: readonly ChatItem[],
-  isExecuting?: (item: ToolCallItem) => boolean,
+  isPendingApproval?: (item: ToolCallItem) => boolean,
 ): {
   steps: number;
   durationMs?: number;
@@ -48,7 +48,10 @@ export function summarizeWork(
       add(execution, execution + Math.max(0, item.durationMs - generation));
     } else if (
       !item.outputComplete &&
-      (item.decision === "allow" || item.outputStreaming || isExecuting?.(item))
+      (isPendingApproval !== undefined
+        ? !isPendingApproval(item) &&
+          (item.callComplete || item.decision === "allow" || item.outputStreaming)
+        : item.decision === "allow" || item.outputStreaming)
     ) {
       open(item, execution);
     }

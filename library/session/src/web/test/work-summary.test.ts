@@ -201,6 +201,14 @@ describe("summarizeWork", () => {
     expect(summarizeWork([pending])).toEqual({ steps: 1, durationMs: 1500 });
   });
 
+  it("times an executing call with no explicit decision only when no approval is pending", () => {
+    const read = tool({ start: 1000, durationMs: 400 });
+    const exec = { ...tool({ argStart: 2000, start: 2500 }), outputComplete: false };
+    expect(summarizeWork([read, exec], () => false)).toEqual({ steps: 2, startMs: 1600 });
+    expect(summarizeWork([read, exec], () => true)).toEqual({ steps: 2, durationMs: 900 });
+    expect(summarizeWork([read, exec])).toEqual({ steps: 2, durationMs: 900 });
+  });
+
   it("does not time an output-only fragment, an undated thought, or a pure answer", () => {
     const model = createStreamModel();
     pushMessage(model, assistantText("Answer only"));

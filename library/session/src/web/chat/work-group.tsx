@@ -46,16 +46,16 @@ function runHead(items: ChatItem[], ctx: StreamRenderContext, isLast: boolean): 
   // Last segment + Task running = the model might still call another tool → Running, even with
   // no active item right now.
   const running = (isLast && ctx.taskRunning) || stepRunning || hasWaitingRetry(items);
-  const { durationMs, startMs } = summarizeWork(
-    items,
-    (item) => ctx.taskRunning === true && item.callComplete && !stepNeedsAction(item, ctx),
-  );
   const last = items.at(-1);
   const work =
     last && (last.kind === "thinking" || last.kind === "tool_call" || last.kind === "reconnect")
       ? last
       : undefined;
   const outcome = work?.workOutcome;
+  const { durationMs, startMs } = summarizeWork(
+    items,
+    isLast && ctx.taskRunning && !outcome ? (item) => stepNeedsAction(item, ctx) : undefined,
+  );
   const title =
     outcome?.state === "failed"
       ? S.chat.workFailed
