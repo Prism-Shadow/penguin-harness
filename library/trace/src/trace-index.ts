@@ -45,6 +45,7 @@ import {
   normalizeSessionSource,
   parseTraceFileName,
   relocatedWorkspace,
+  restoredPath,
   tracesDir,
 } from "@prismshadow/penguin-core";
 import type { AmspRecord } from "@prismshadow/penguin-core";
@@ -111,7 +112,8 @@ function factsFromRecords(
         : normalizeSessionSource(meta.payload.source),
     workspace:
       meta && typeof meta.payload.workspace === "string"
-        ? relocatedWorkspace(root, meta.payload.workspace)
+        ? // Where a restore put it (PRFC-0049): the Trace keeps the old computer's path.
+          relocatedWorkspace(root, restoredPath(root, meta.payload.workspace))
         : "",
     title: firstPrompt !== null ? fallbackTitle(firstPrompt) : null,
     provider: meta && typeof meta.payload.provider === "string" ? meta.payload.provider : null,

@@ -1176,6 +1176,14 @@ export type {
 export type { TraceImportRequest } from "@prismshadow/penguin-library-trace";
 
 export type {
+  AdminRestoreEnableRequest,
+  AdminRestoreResponse,
+  RestoreAsideDto,
+  RestoreReportDto,
+  RestoreWaitingDto,
+} from "../restore/api-types.js";
+
+export type {
   AppCenterLayoutRequest,
   AppCenterLayoutResponse,
   AppCenterResponse,

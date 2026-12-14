@@ -62,6 +62,7 @@ import {
   parseTraceLines,
   parseUserSteeringText,
   readTraceTolerant,
+  restoredPath,
   resumeTrace,
   scratchpadDir,
   tracesDir,
@@ -165,10 +166,15 @@ function rewriteForkText(
   sourceScratchpad: string,
   forkScratchpad: string,
   sessions: { source: string; fork: string },
+  /** Where a path recorded before a restore is now (core's restoredPath over the data root). */
+  restored: (recorded: string) => string,
 ): string {
   const source = modelVisiblePath(sourceScratchpad).replace(/\/$/, "");
   const target = modelVisiblePath(forkScratchpad).replace(/\/$/, "");
-  const rewriteTarget = (value: string): string | null => {
+  const rewriteTarget = (recorded: string): string | null => {
+    // A line written before a restore names the old computer's scratchpad (PRFC-0049).
+    const now = restored(recorded);
+    const value = now === recorded ? recorded : modelVisiblePath(now);
     if (value === source) return target;
     if (value.startsWith(`${source}/`)) return `${target}${value.slice(source.length)}`;
     return null;
@@ -1236,6 +1242,7 @@ export class TraceService implements Traces {
     const scratchpadRoot = scratchpadDir(this.root, projectId, agentId);
     const sourceScratchpad = path.join(scratchpadRoot, sourceSessionId);
     const forkScratchpad = path.join(scratchpadRoot, newSessionId);
+    const restored = (recorded: string): string => restoredPath(this.root, recorded);
     const written: string[] = [];
 
     const rewrite = (msg: AmspRecord): AmspRecord => {
@@ -1268,7 +1275,7 @@ export class TraceService implements Traces {
           ...msg,
           payload: {
             ...msg.payload,
-            text: rewriteForkText(p.text, sourceScratchpad, forkScratchpad, sessions),
+            text: rewriteForkText(p.text, sourceScratchpad, forkScratchpad, sessions, restored),
           },
         } as AmspRecord;
       }
@@ -1282,7 +1289,13 @@ export class TraceService implements Traces {
           payload: {
             ...msg.payload,
             handoff: {
-              text: rewriteForkText(handoff.text, sourceScratchpad, forkScratchpad, sessions),
+              text: rewriteForkText(
+                handoff.text,
+                sourceScratchpad,
+                forkScratchpad,
+                sessions,
+                restored,
+              ),
               ...(handoff.trace_path !== undefined
                 ? { trace_path: forkTracePath(handoff.trace_path, sessions) }
                 : {}),
