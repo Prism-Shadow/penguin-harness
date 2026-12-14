@@ -142,6 +142,7 @@ describe("bootstrapInteractiveSession", () => {
     if (!boot.ok) return;
 
     expect(boot.bootstrap.session?.sessionId).toBe(latest.sessionId);
+    expect(boot.bootstrap.session?.approvalMode).toBe("read-only");
     expect(boot.bootstrap.session?.thinkingLevel).toBe("high");
     expect(latest.patches).toEqual([{ approvalMode: "read-only" }, { thinkingLevel: "high" }]);
   });

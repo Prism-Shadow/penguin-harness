@@ -4,7 +4,12 @@
  * caller-context inheritance, reads the Project's models, and computes model readiness and
  * banner metadata.
  */
-import type { Messages, ModelsResponse, SessionInfo } from "@prismshadow/penguin-server/cli";
+import type {
+  Messages,
+  ModelsResponse,
+  SessionInfo,
+  SessionResponse,
+} from "@prismshadow/penguin-server/cli";
 import {
   connectionLabel,
   listAgentSessions,
@@ -126,9 +131,16 @@ export async function bootstrapInteractiveSession(
 
     let loaded = await getSessionInfo(client, sessionId);
     if (opts.approve !== undefined) {
-      await client.request("PATCH", `/api/sessions/${loaded.sessionId}`, {
-        approvalMode: opts.approvalMode,
-      });
+      const patched = await client.request<Partial<SessionResponse> | undefined>(
+        "PATCH",
+        `/api/sessions/${loaded.sessionId}`,
+        { approvalMode: opts.approvalMode },
+      );
+      loaded = {
+        ...loaded,
+        approvalMode:
+          patched?.session?.approvalMode ?? (opts.approvalMode as SessionInfo["approvalMode"]),
+      };
     }
     // The thinking level is pinned on the Session (PATCH) and core applies it from the next
     // LLM request — `--thinking` under `--resume` pins the existing Session the same way.
