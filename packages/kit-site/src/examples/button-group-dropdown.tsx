@@ -11,9 +11,9 @@ import {
   TrashIcon,
 } from "lucide-react"
 
-import { Button } from "@prismshadow/penguin-kit"
-import { ButtonGroup } from "@prismshadow/penguin-kit"
 import {
+  Button,
+  ButtonGroup,
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuGroup,

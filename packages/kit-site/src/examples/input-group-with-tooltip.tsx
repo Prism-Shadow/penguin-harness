@@ -2,38 +2,27 @@
 
 import * as React from "react"
 import { ChevronDownIcon, CopyIcon, InfoIcon } from "lucide-react"
-import { toast } from "@prismshadow/penguin-kit"
-
 import {
   ButtonGroup,
   ButtonGroupText,
-} from "@prismshadow/penguin-kit"
-import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuTrigger,
-} from "@prismshadow/penguin-kit"
-import {
   Field,
   FieldGroup,
   FieldLabel,
-} from "@prismshadow/penguin-kit"
-import {
   InputGroup,
   InputGroupAddon,
   InputGroupButton,
   InputGroupInput,
-} from "@prismshadow/penguin-kit"
-import {
   Popover,
   PopoverContent,
   PopoverDescription,
   PopoverHeader,
   PopoverTitle,
   PopoverTrigger,
-} from "@prismshadow/penguin-kit"
-import {
+  toast,
   Tooltip,
   TooltipContent,
   TooltipTrigger,

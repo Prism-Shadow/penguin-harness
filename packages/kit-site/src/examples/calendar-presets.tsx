@@ -3,9 +3,7 @@
 import * as React from "react"
 import { addDays } from "date-fns"
 
-import { Button } from "@prismshadow/penguin-kit"
-import { Calendar } from "@prismshadow/penguin-kit"
-import { Card, CardContent, CardFooter } from "@prismshadow/penguin-kit"
+import { Button, Calendar, Card, CardContent, CardFooter } from "@prismshadow/penguin-kit"
 
 export function CalendarWithPresets() {
   const [date, setDate] = React.useState<Date | undefined>(

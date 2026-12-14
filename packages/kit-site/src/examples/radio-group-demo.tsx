@@ -1,5 +1,4 @@
-import { Label } from "@prismshadow/penguin-kit"
-import { RadioGroup, RadioGroupItem } from "@prismshadow/penguin-kit"
+import { Label, RadioGroup, RadioGroupItem } from "@prismshadow/penguin-kit"
 
 export function RadioGroupDemo() {
   return (

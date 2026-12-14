@@ -1,12 +1,12 @@
 "use client"
 
-import { useHighlightedCode } from "@prismshadow/penguin-kit"
 import {
   CodeBlock,
   CodeBlockContent,
   CodeBlockHeader,
   CodeBlockLine,
   CodeBlockTitle,
+  useHighlightedCode,
 } from "@prismshadow/penguin-kit"
 
 const code = `[

@@ -1,5 +1,6 @@
-import { Field, FieldLabel } from "@prismshadow/penguin-kit"
 import {
+  Field,
+  FieldLabel,
   InputOTP,
   InputOTPGroup,
   InputOTPSeparator,

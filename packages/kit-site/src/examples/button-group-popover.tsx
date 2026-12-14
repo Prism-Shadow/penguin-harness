@@ -1,21 +1,19 @@
 import { BotIcon, ChevronDownIcon } from "lucide-react"
 
-import { Button } from "@prismshadow/penguin-kit"
-import { ButtonGroup } from "@prismshadow/penguin-kit"
 import {
+  Button,
+  ButtonGroup,
   Field,
   FieldDescription,
   FieldLabel,
-} from "@prismshadow/penguin-kit"
-import {
   Popover,
   PopoverContent,
   PopoverDescription,
   PopoverHeader,
   PopoverTitle,
   PopoverTrigger,
+  Textarea,
 } from "@prismshadow/penguin-kit"
-import { Textarea } from "@prismshadow/penguin-kit"
 
 import { sessionModels } from "../blocks/demo-data"
 

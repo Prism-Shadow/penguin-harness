@@ -172,7 +172,7 @@ export function GalleryIndex() {
           </>
         }
       />
-      <div id="surfaces" className="mx-auto flex w-full max-w-[1400px] scroll-mt-20 flex-col gap-12 px-4 pb-20 md:px-6">
+      <div id="surfaces" className="mx-auto flex w-full max-w-[1400px] scroll-mt-20 flex-col gap-12 px-(--site-page-px) pb-20">
         {SURFACE_GROUPS.map((g) => (
           <section key={g.id} aria-labelledby={`group-${g.id}`}>
             <h2 id={`group-${g.id}`} className="font-heading mb-4 text-xl font-semibold tracking-tight">
@@ -241,10 +241,14 @@ export function GallerySurface() {
   const next = surfaceSequence[i + 1]
 
   return (
-    <div className="flex min-w-0 flex-1 flex-col">
-      <article className="mx-auto w-full max-w-[72rem] min-w-0 px-4 py-6 md:px-8 lg:pt-12 lg:pb-8" data-page="gallery-surface" data-surface={surface.id}>
-        <header className="mb-6">
-          <p className="text-muted-foreground mb-2 text-sm">{groupTitles[surface.group][lang]}</p>
+    // The page gutter and title line every page shares (app.css, --site-page-px / --site-page-pt);
+    // a wide page is left-aligned in a 72rem box, as the components index is.
+    <div className="flex min-w-0 flex-1 flex-col px-(--site-page-px) pt-(--site-page-pt)">
+      <article className="w-full max-w-[72rem] min-w-0 pb-6 lg:pb-8" data-page="gallery-surface" data-surface={surface.id}>
+        {/* The h1 is the first thing in the column, on the title line every page shares; from lg the
+            group's name sits over it in the padding (below lg the sidebar sheet names the group). */}
+        <header className="relative mb-6">
+          <p className="text-muted-foreground absolute bottom-full mb-2 text-sm max-lg:hidden">{groupTitles[surface.group][lang]}</p>
           <h1 className="font-heading scroll-m-24 text-3xl font-semibold tracking-tight">{c.title[lang]}</h1>
           <p className="text-muted-foreground mt-2 max-w-[40rem] text-base text-pretty">{c.description[lang]}</p>
         </header>

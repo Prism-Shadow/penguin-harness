@@ -1,10 +1,4 @@
-import {
-  Alert,
-  AlertAction,
-  AlertDescription,
-  AlertTitle,
-} from "@prismshadow/penguin-kit"
-import { Button } from "@prismshadow/penguin-kit"
+import { Alert, AlertAction, AlertDescription, AlertTitle, Button } from "@prismshadow/penguin-kit"
 
 // The one session waiting for approval (sessions.fixFlaky in the shared demo data).
 

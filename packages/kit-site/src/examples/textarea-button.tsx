@@ -1,5 +1,4 @@
-import { Button } from "@prismshadow/penguin-kit"
-import { Textarea } from "@prismshadow/penguin-kit"
+import { Button, Textarea } from "@prismshadow/penguin-kit"
 
 export function TextareaButton() {
   return (

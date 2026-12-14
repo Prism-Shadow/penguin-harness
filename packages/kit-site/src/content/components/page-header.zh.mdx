@@ -6,7 +6,7 @@ base: base
 component: true
 ---
 
-{/* en: sha256:f109e8df1b4d */}
+{/* en: sha256:f990a979b3f6 */}
 
 <ComponentPreview name="page-header-demo" />
 
@@ -109,7 +109,7 @@ PageFrame
 
 ### PageHeaderContent
 
-容纳标题和描述。它至少保留 15rem；空间不够时，操作会换行到它下方。
+容纳标题和描述。只有标题时，它只要标题本身的宽度，所以操作能留在短标题旁边。带描述时它至少保留 15rem；空间不够时，操作会换行到它下方。
 
 ### PageHeaderTitle
 
@@ -125,7 +125,7 @@ PageFrame
 
 ### PageHeaderActions
 
-页面的控件。在较窄的 `PageFrame` 里，其中的 `Input` 或 `InputGroup` 会伸展占满这一行。其他需要伸展的子元素加上 `data-grow`。
+页面的控件。在较窄的 `PageFrame` 里，其中的 `Input`、`InputGroup` 或 `SearchInput` 会伸展占满这一行。其他需要伸展的子元素加上 `data-grow`。
 
 ### PageHeaderSecondary
 

@@ -1,9 +1,11 @@
 import { CopyIcon, TrashIcon } from "lucide-react"
 
-import { Button } from "@prismshadow/penguin-kit"
-import { Field, FieldGroup, FieldLabel } from "@prismshadow/penguin-kit"
-import { Input } from "@prismshadow/penguin-kit"
 import {
+  Button,
+  Field,
+  FieldGroup,
+  FieldLabel,
+  Input,
   InputGroup,
   InputGroupAddon,
   InputGroupButton,

@@ -167,7 +167,7 @@ export function ChartsPage() {
           </>
         }
       />
-      <section id="charts" className="mx-auto w-full max-w-[1400px] scroll-mt-16 px-4 pb-20 md:px-6">
+      <section id="charts" className="mx-auto w-full max-w-[1400px] scroll-mt-16 px-(--site-page-px) pb-20">
         <nav aria-label={t.types} className="scroll-fade-x -mx-1 mb-6 flex gap-1 overflow-x-auto px-1 pb-1">
           {TYPES.map((x) => (
             <NavLink

@@ -61,6 +61,7 @@ const agentArt = { ...agentArtA, ...agentArtB }
 import { ToolRow } from "./pattern-art-agent/rows"
 import { usePrefs } from "./prefs"
 import { sessionAge, sessionClock, sessions, tokenRefresh, type SessionId, type SessionStatus } from "../blocks/demo-data"
+import { ThumbCard } from "./pattern-thumb"
 
 /**
  * The pictures of the pattern pages (src/content/patterns): each page's hero, the static pictures
@@ -963,7 +964,7 @@ function SavedRules() {
 
 function ApprovalThumb() {
   return (
-    <div className="bg-card ring-foreground/10 flex w-44 flex-col gap-2 rounded-lg p-2.5 ring-1">
+    <ThumbCard>
       <span className="flex items-center gap-1.5">
         <ShieldAlertIcon aria-hidden="true" className="text-warning size-3" />
         <Line className="w-3/4" />
@@ -983,7 +984,7 @@ function ApprovalThumb() {
         <span className="h-3 w-7 rounded-full border" />
         <span className="bg-primary h-3 w-7 rounded-full" />
       </span>
-    </div>
+    </ThumbCard>
   )
 }
 
@@ -995,7 +996,7 @@ function SurfacesThumb() {
 
 function NotificationsThumb() {
   return (
-    <div className="bg-card relative flex aspect-[4/3] w-44 flex-col overflow-hidden rounded-lg border">
+    <ThumbCard flush>
       <span className="bg-muted flex h-4 items-center gap-1 border-b px-2">
         <WifiOffIcon aria-hidden="true" className="text-warning size-2.5" />
         <Line className="w-1/2" />
@@ -1011,7 +1012,7 @@ function NotificationsThumb() {
       <span className={cn(floating, "absolute right-1.5 bottom-1.5 flex h-4 w-24 items-center gap-1 rounded-md px-1.5")}>
         <Line className="w-2/3" />
       </span>
-    </div>
+    </ThumbCard>
   )
 }
 

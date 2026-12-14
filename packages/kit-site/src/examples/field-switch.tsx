@@ -1,5 +1,4 @@
-import { Field, FieldLabel } from "@prismshadow/penguin-kit"
-import { Switch } from "@prismshadow/penguin-kit"
+import { Field, FieldLabel, Switch } from "@prismshadow/penguin-kit"
 
 export default function FieldSwitch() {
   return (

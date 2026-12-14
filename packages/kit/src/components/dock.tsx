@@ -268,13 +268,22 @@ function DockActions({ className, ...props }: React.ComponentProps<"div">) {
 /**
  * A panel's own bar under the dock's header (a file's breadcrumb, a terminal's tabs, a browser's
  * address row). It has the height of every pane header (`--pane-header-height`) and the same
- * hairline, so the bars of two panes side by side end on one line. Put it first in a DockContent
- * laid out as a column, or between the header and the content.
+ * hairline, so the bars of two panes side by side end on one line. `size="sm"` is a 36px strip,
+ * the height of a bottom dock's header, for a panel whose bar has no neighbour to line up with.
+ * Put it first in a DockContent laid out as a column, or between the header and the content.
  */
-function DockSubBar({ className, ...props }: React.ComponentProps<"div">) {
+function DockSubBar({
+  className,
+  size = "default",
+  ...props
+}: React.ComponentProps<"div"> & {
+  /** `sm` is a 36px strip instead of the pane-header height. */
+  size?: "default" | "sm"
+}) {
   return (
     <div
       data-slot="dock-sub-bar"
+      data-size={size}
       className={cn("pk-dock-sub-bar flex min-w-0 shrink-0 items-center", className)}
       {...props}
     />

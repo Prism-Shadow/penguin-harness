@@ -3,15 +3,17 @@
 import * as React from "react"
 import { ArrowUpIcon, PlusIcon } from "lucide-react"
 
-import { Bubble, BubbleContent } from "@prismshadow/penguin-kit"
-import { Button } from "@prismshadow/penguin-kit"
 import {
+  Bubble,
+  BubbleContent,
+  Button,
   InputGroup,
   InputGroupAddon,
   InputGroupButton,
   InputGroupTextarea,
+  Message,
+  MessageContent,
 } from "@prismshadow/penguin-kit"
-import { Message, MessageContent } from "@prismshadow/penguin-kit"
 
 import { sessionChanges, sessions, uploadStory, versions } from "../blocks/demo-data"
 

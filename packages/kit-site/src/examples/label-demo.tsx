@@ -1,5 +1,4 @@
-import { Checkbox } from "@prismshadow/penguin-kit"
-import { Label } from "@prismshadow/penguin-kit"
+import { Checkbox, Label } from "@prismshadow/penguin-kit"
 
 export default function LabelDemo() {
   return (

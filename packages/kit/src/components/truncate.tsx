@@ -20,6 +20,62 @@ function splitTail(text: string, tail: number | "segment" | undefined) {
   return [text.slice(0, at), text.slice(at)] as const
 }
 
+const ellipsisWidths = new Map<string, number>()
+
+/** The width of "…" in an element's font, measured once per font on a canvas. */
+function ellipsisWidth(style: CSSStyleDeclaration) {
+  const font = style.font
+  if (!font) return undefined
+  let width = ellipsisWidths.get(font)
+  if (width === undefined) {
+    const context = document.createElement("canvas").getContext?.("2d")
+    if (!context) return undefined
+    context.font = font
+    width = context.measureText("…").width
+    ellipsisWidths.set(font, width)
+  }
+  return width
+}
+
+/**
+ * A cut head is as wide as the room it is given, but its text ends at a whole character, so up to
+ * one character of space is left between the ellipsis and the tail. This narrows the head to the
+ * characters that show plus the ellipsis, so the tail starts right after it.
+ */
+function closeGap(head: HTMLElement) {
+  const text = head.firstChild
+  if (!(text instanceof Text) || head.scrollWidth <= head.clientWidth + 1) return
+  if (typeof document.createRange !== "function") return
+  const range = document.createRange()
+  if (typeof range.getBoundingClientRect !== "function") return
+  const style = getComputedStyle(head)
+  const dots = ellipsisWidth(style)
+  if (dots === undefined) return
+  const box = head.getBoundingClientRect()
+  const rtl = style.direction === "rtl"
+  const room = box.width - dots
+  /** How far the first `count` characters reach from the head's start. */
+  const reach = (count: number) => {
+    range.setStart(text, 0)
+    range.setEnd(text, count)
+    const rect = range.getBoundingClientRect()
+    return rtl ? box.right - rect.left : rect.right - box.left
+  }
+  // The most characters that fit before the ellipsis.
+  let low = 0
+  let high = text.length
+  while (low < high) {
+    const mid = Math.ceil((low + high) / 2)
+    if (reach(mid) <= room) low = mid
+    else high = mid - 1
+  }
+  if (low === 0) return
+  // A code point is never split, so the count the browser keeps is the same.
+  const shown = reach(low)
+  // Half a pixel of slack, so rounding never costs the last character.
+  if (shown > 0 && shown + dots + 0.5 < box.width) head.style.maxWidth = `${shown + dots + 0.5}px`
+}
+
 /**
  * One line of text that never wraps and is cut with an ellipsis when it does not fit. `position`
  * says where the cut goes:
@@ -53,8 +109,13 @@ function Truncate({
     const el = ref.current
     if (!el) return
     const update = () => {
-      const parts = el.querySelectorAll<HTMLElement>("[data-truncate-part]")
-      setCut(Array.from(parts).some((p) => p.scrollWidth > p.clientWidth + 1))
+      const parts = Array.from(el.querySelectorAll<HTMLElement>("[data-truncate-part]"))
+      const headPart = parts.find((p) => p.dataset.truncatePart === "head")
+      const tailPart = parts.find((p) => p.dataset.truncatePart === "tail")
+      // Measure the head at the width the row gives it, not at the width set below.
+      if (headPart) headPart.style.maxWidth = ""
+      setCut(parts.some((p) => p.scrollWidth > p.clientWidth + 1))
+      if (headPart && tailPart) closeGap(headPart)
     }
     update()
     const observer = new ResizeObserver(update)

@@ -493,11 +493,13 @@ A row that expands. It accepts the props of [`Collapsible`](/docs/components/col
 
 Inside a [Message Scroller](/docs/components/message-scroller), the head of an open row stays at the top of the scroller while its detail scrolls under it, and lets go when the detail ends. Two CSS variables adjust it.
 
-Set `--message-scroller-sticky-top` to the height of anything laid over the top of the scroller, such as a title bar; it defaults to `0`. A pinned head is filled with `--trace-sticky-background`, which defaults to `var(--background)`; set it when the transcript sits on another surface, such as a card.
+Set `--message-scroller-sticky-top` to the height of anything laid over the top of the scroller, such as a title bar; it defaults to `0`. A pinned head is filled with `--trace-sticky-background`, which defaults to `var(--background)`; set it when the transcript sits on another surface, such as a card. The fill and the hairline under it span the scroller's width, whatever the row's indent.
 
 ### TraceCollapsibleTrigger
 
 The button that opens and closes the row. Put a `TraceLine` inside it, and it adds a chevron at the row’s end. When the `TraceCollapsible` has no `TraceCollapsibleContent`, it renders a `div` with `data-static` instead: no chevron and no `aria-expanded`.
+
+It keeps the chevron's column empty, so its `TraceMeta` lines up with the rows that open.
 
 | Prop        | Type     | Default | Description                                 |
 | ----------- | -------- | ------- | ------------------------------------------- |

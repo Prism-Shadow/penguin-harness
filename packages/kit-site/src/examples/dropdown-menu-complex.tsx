@@ -29,8 +29,8 @@ import {
   UserIcon,
 } from "lucide-react"
 
-import { Button } from "@prismshadow/penguin-kit"
 import {
+  Button,
   DropdownMenu,
   DropdownMenuCheckboxItem,
   DropdownMenuContent,

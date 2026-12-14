@@ -2,14 +2,7 @@
 
 import * as React from "react"
 
-import {
-  Field,
-  FieldLabel,
-} from "@prismshadow/penguin-kit"
-import {
-  ToggleGroup,
-  ToggleGroupItem,
-} from "@prismshadow/penguin-kit"
+import { Field, FieldLabel, ToggleGroup, ToggleGroupItem } from "@prismshadow/penguin-kit"
 
 export function ToggleGroupFontWeightSelector() {
   const [fontWeight, setFontWeight] = React.useState("normal")

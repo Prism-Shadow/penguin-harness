@@ -19,6 +19,7 @@ import { floating, Line } from "../pattern-art"
 import { sessionAge, sessionClock, sessions, tokenRefresh } from "../../blocks/demo-data"
 import { C, Pane, StateStage, UserSays, useT } from "./common"
 import { ReadRow } from "./rows"
+import { ThumbCard } from "../pattern-thumb"
 
 /* Background tasks: leave a run, see that it needs you wherever you are, and come back to what
    changed. */
@@ -272,13 +273,13 @@ export const backgroundArt = {
 
 export function BackgroundThumb() {
   return (
-    <div className="bg-card ring-foreground/10 flex w-44 flex-col rounded-lg ring-1">
+    <ThumbCard flush className="justify-center">
       {[0, 1, 2].map((i) => (
         <span key={i} className="flex items-center gap-2 border-b px-2.5 py-2 last:border-b-0">
           <Line className="w-1/2" />
           <span className={cn("ms-auto size-2 rounded-full", i === 0 ? "bg-warning" : "bg-muted-foreground/30")} />
         </span>
       ))}
-    </div>
+    </ThumbCard>
   )
 }

@@ -73,6 +73,7 @@ import {
 import { dialogSurface, floating, Line, Pin, Rows, scrim, StaticToast, useDemo, useT } from "./pattern-art"
 import { machineName, machines, models, projects, sessionList, sessions, tokenRefresh, type SessionId } from "../blocks/demo-data"
 import { Composer as AgentComposer, UserSays } from "./pattern-art-agent/common"
+import { ThumbCard } from "./pattern-thumb"
 
 /**
  * The pictures of the General pattern pages written after the first three (forms, empty states,
@@ -1952,15 +1953,11 @@ const longArt: Record<string, () => React.ReactNode> = {
 /* Thumbnails                                                                                    */
 /* -------------------------------------------------------------------------------------------- */
 
-function ThumbCard({ children, className }: { children?: React.ReactNode; className?: string }) {
-  return <div className={cn("bg-card relative flex aspect-[4/3] w-44 flex-col gap-1.5 overflow-hidden rounded-lg border p-2.5", className)}>{children}</div>
-}
-
 const thumbField = "border-input h-3.5 rounded-[3px] border"
 
 export const generalThumbs: Record<string, () => React.ReactNode> = {
   forms: () => (
-    <ThumbCard>
+    <ThumbCard className="gap-1.5">
       <Line className="w-1/4" />
       <span className={thumbField} />
       <Line className="w-1/3" />
@@ -1972,7 +1969,7 @@ export const generalThumbs: Record<string, () => React.ReactNode> = {
     </ThumbCard>
   ),
   "empty-states": () => (
-    <ThumbCard className="items-center justify-center">
+    <ThumbCard className="items-center gap-1.5">
       <span className="bg-muted flex size-6 items-center justify-center rounded-md">
         <MessageSquarePlusIcon aria-hidden="true" className="text-muted-foreground size-3.5" />
       </span>
@@ -1981,7 +1978,7 @@ export const generalThumbs: Record<string, () => React.ReactNode> = {
     </ThumbCard>
   ),
   loading: () => (
-    <ThumbCard>
+    <ThumbCard className="gap-1.5">
       {[0, 1, 2].map((i) => (
         <span key={i} className="flex items-center gap-1.5">
           <span className="bg-muted size-2.5 rounded-full" />
@@ -1997,7 +1994,7 @@ export const generalThumbs: Record<string, () => React.ReactNode> = {
     </ThumbCard>
   ),
   "degraded-service": () => (
-    <ThumbCard className="gap-0 p-0">
+    <ThumbCard flush>
       <span className="bg-muted flex h-4 items-center gap-1 border-b px-2">
         <WifiOffIcon aria-hidden="true" className="text-warning size-2.5" />
         <Line className="w-1/2" />
@@ -2013,7 +2010,7 @@ export const generalThumbs: Record<string, () => React.ReactNode> = {
     </ThumbCard>
   ),
   "disabled-and-read-only": () => (
-    <ThumbCard>
+    <ThumbCard className="gap-1.5">
       <Line className="w-1/4" />
       <span className={cn(thumbField, "opacity-50")} />
       <Line className="w-3/5" />
@@ -2027,7 +2024,7 @@ export const generalThumbs: Record<string, () => React.ReactNode> = {
     </ThumbCard>
   ),
   "destructive-actions": () => (
-    <ThumbCard className="p-0">
+    <ThumbCard flush className="gap-1.5">
       <span className="flex flex-col gap-1.5 p-2.5">
         <Rows n={4} />
       </span>
@@ -2043,7 +2040,7 @@ export const generalThumbs: Record<string, () => React.ReactNode> = {
     </ThumbCard>
   ),
   status: () => (
-    <ThumbCard>
+    <ThumbCard className="gap-1.5">
       {(["running", "pending", "error", "success"] as const).map((s) => (
         <span key={s} className="flex items-center gap-1.5">
           <Line className="w-2/5" />
@@ -2056,7 +2053,7 @@ export const generalThumbs: Record<string, () => React.ReactNode> = {
     </ThumbCard>
   ),
   "search-and-filter": () => (
-    <ThumbCard>
+    <ThumbCard className="gap-1.5">
       <span className="border-input flex h-4 items-center gap-1 rounded-[3px] border px-1.5">
         <SearchIcon aria-hidden="true" className="text-muted-foreground size-2.5" />
         <Line className="w-1/4" />
@@ -2075,7 +2072,7 @@ export const generalThumbs: Record<string, () => React.ReactNode> = {
     </ThumbCard>
   ),
   "keyboard-shortcuts": () => (
-    <ThumbCard className="items-center justify-center">
+    <ThumbCard className="items-center gap-1.5">
       <span className={cn(floating, "flex w-28 flex-col gap-1.5 rounded-md p-1.5")}>
         {["⌥⌘N", "⌥⌘S", "Esc"].map((k) => (
           <span key={k} className="flex items-center justify-between">
@@ -2087,7 +2084,7 @@ export const generalThumbs: Record<string, () => React.ReactNode> = {
     </ThumbCard>
   ),
   onboarding: () => (
-    <ThumbCard className="justify-end">
+    <ThumbCard className="justify-end gap-1.5">
       <span className={cn(floating, "mb-1 flex w-24 flex-col gap-1 rounded-md p-1.5")}>
         <Line className="w-full" />
         <Line className="w-2/3" />
@@ -2100,7 +2097,7 @@ export const generalThumbs: Record<string, () => React.ReactNode> = {
     </ThumbCard>
   ),
   "long-content": () => (
-    <ThumbCard>
+    <ThumbCard className="gap-1.5">
       {["packages/kit/…/tool.tsx", "packages/kit/…/confirmation.tsx", "packages/kit/…/plan.tsx"].map((p) => (
         <span key={p} className="text-muted-foreground truncate font-mono text-[8px] leading-3">
           {p}

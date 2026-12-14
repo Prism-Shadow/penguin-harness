@@ -7,8 +7,6 @@ import {
   ComboboxInput,
   ComboboxItem,
   ComboboxList,
-} from "@prismshadow/penguin-kit"
-import {
   Item,
   ItemContent,
   ItemDescription,

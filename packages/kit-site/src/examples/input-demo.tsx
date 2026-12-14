@@ -1,9 +1,4 @@
-import {
-  Field,
-  FieldDescription,
-  FieldLabel,
-} from "@prismshadow/penguin-kit"
-import { Input } from "@prismshadow/penguin-kit"
+import { Field, FieldDescription, FieldLabel, Input } from "@prismshadow/penguin-kit"
 
 export function InputDemo() {
   return (

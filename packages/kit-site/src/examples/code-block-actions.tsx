@@ -3,8 +3,8 @@
 import * as React from "react"
 import { DownloadIcon, TerminalIcon, WrapTextIcon } from "lucide-react"
 
-import { Button } from "@prismshadow/penguin-kit"
 import {
+  Button,
   CodeBlock,
   CodeBlockActions,
   CodeBlockContent,

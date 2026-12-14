@@ -2,26 +2,29 @@
 
 import * as React from "react"
 
-import { Bubble, BubbleContent, Markdown } from "@prismshadow/penguin-kit"
-import { Button } from "@prismshadow/penguin-kit"
 import {
+  Bubble,
+  BubbleContent,
+  Button,
   Card,
   CardContent,
   CardFooter,
   CardHeader,
   CardTitle,
-} from "@prismshadow/penguin-kit"
-import { Message, MessageContent } from "@prismshadow/penguin-kit"
-import {
+  Markdown,
+  Message,
+  MessageContent,
   MessageScroller,
   MessageScrollerButton,
   MessageScrollerContent,
   MessageScrollerItem,
   MessageScrollerProvider,
   MessageScrollerViewport,
+  Tabs,
+  TabsList,
+  TabsTrigger,
   useMessageScroller,
 } from "@prismshadow/penguin-kit"
-import { Tabs, TabsList, TabsTrigger } from "@prismshadow/penguin-kit"
 
 import { backupStory } from "../blocks/demo-data"
 

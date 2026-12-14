@@ -6,8 +6,8 @@ import {
   InputGroupButton,
   InputGroupInput,
   InputGroupTextarea,
+  Spinner,
 } from "@prismshadow/penguin-kit"
-import { Spinner } from "@prismshadow/penguin-kit"
 
 export function SpinnerInputGroup() {
   return (

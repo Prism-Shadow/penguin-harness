@@ -1,8 +1,4 @@
-import { Button } from "@prismshadow/penguin-kit"
-import {
-  ButtonGroup,
-  ButtonGroupSeparator,
-} from "@prismshadow/penguin-kit"
+import { Button, ButtonGroup, ButtonGroupSeparator } from "@prismshadow/penguin-kit"
 
 export default function ButtonGroupSeparatorDemo() {
   return (

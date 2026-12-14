@@ -1,7 +1,8 @@
 import { InfoIcon } from "lucide-react"
 
-import { Field, FieldLabel } from "@prismshadow/penguin-kit"
 import {
+  Field,
+  FieldLabel,
   InputGroup,
   InputGroupAddon,
   InputGroupInput,

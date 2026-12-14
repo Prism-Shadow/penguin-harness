@@ -4,8 +4,7 @@ import * as React from "react"
 import { addDays } from "date-fns"
 import { type DateRange } from "react-day-picker"
 
-import { Calendar } from "@prismshadow/penguin-kit"
-import { Card, CardContent } from "@prismshadow/penguin-kit"
+import { Calendar, Card, CardContent } from "@prismshadow/penguin-kit"
 
 export function CalendarRange() {
   const [dateRange, setDateRange] = React.useState<DateRange | undefined>({

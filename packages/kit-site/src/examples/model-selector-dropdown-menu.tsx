@@ -12,8 +12,6 @@ import {
   DropdownMenuRadioItem,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
-} from "@prismshadow/penguin-kit"
-import {
   InputGroup,
   InputGroupAddon,
   InputGroupButton,

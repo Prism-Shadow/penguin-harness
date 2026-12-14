@@ -2,12 +2,7 @@
 
 import * as React from "react"
 
-import {
-  Field,
-  FieldDescription,
-  FieldTitle,
-} from "@prismshadow/penguin-kit"
-import { Slider } from "@prismshadow/penguin-kit"
+import { Field, FieldDescription, FieldTitle, Slider } from "@prismshadow/penguin-kit"
 
 import { monthlyBudget, monthlyBudgetRange } from "../blocks/demo-data"
 

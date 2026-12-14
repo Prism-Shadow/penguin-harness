@@ -5,14 +5,17 @@ import {
   TerminalIcon,
 } from "lucide-react"
 
-import { CodeBlock, CodeBlockContent, TraceMeta, TraceTarget } from "@prismshadow/penguin-kit"
 import {
+  CodeBlock,
+  CodeBlockContent,
   Trace,
   TraceCollapsible,
   TraceCollapsibleContent,
   TraceCollapsibleTrigger,
   TraceIcon,
   TraceLine,
+  TraceMeta,
+  TraceTarget,
   TraceTitle,
 } from "@prismshadow/penguin-kit"
 

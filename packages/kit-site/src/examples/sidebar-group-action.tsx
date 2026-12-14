@@ -1,8 +1,6 @@
 "use client"
 
 import { FrameIcon, MapIcon, PieChartIcon, PlusIcon } from "lucide-react"
-import { toast, Toaster } from "@prismshadow/penguin-kit"
-
 import {
   Sidebar,
   SidebarContent,
@@ -14,6 +12,8 @@ import {
   SidebarMenuButton,
   SidebarMenuItem,
   SidebarProvider,
+  toast,
+  Toaster,
 } from "@prismshadow/penguin-kit"
 
 export default function AppSidebar() {

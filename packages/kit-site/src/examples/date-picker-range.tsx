@@ -5,13 +5,15 @@ import { addDays } from "date-fns"
 import { CalendarIcon } from "lucide-react"
 import { type DateRange } from "react-day-picker"
 
-import { Button, useKitLocale } from "@prismshadow/penguin-kit"
-import { Calendar } from "@prismshadow/penguin-kit"
-import { Field, FieldLabel } from "@prismshadow/penguin-kit"
 import {
+  Button,
+  Calendar,
+  Field,
+  FieldLabel,
   Popover,
   PopoverContent,
   PopoverTrigger,
+  useKitLocale,
 } from "@prismshadow/penguin-kit"
 
 import { today } from "../blocks/demo-data"

@@ -196,7 +196,6 @@
 @source inline("auto-cols-[minmax(0,max-content)]");
 @source inline("auto-cols-[minmax(auto,1fr)]");
 @source inline("auto-rows-min");
-@source inline("basis-60");
 @source inline("basis-full");
 @source inline("bg-(--color-bg)");
 @source inline("bg-[Canvas]");

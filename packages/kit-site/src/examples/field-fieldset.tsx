@@ -4,8 +4,8 @@ import {
   FieldLabel,
   FieldLegend,
   FieldSet,
+  Input,
 } from "@prismshadow/penguin-kit"
-import { Input } from "@prismshadow/penguin-kit"
 
 import { newMachine } from "../blocks/demo-data"
 

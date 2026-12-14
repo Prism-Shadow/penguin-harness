@@ -3,8 +3,6 @@ import {
   AccordionContent,
   AccordionItem,
   AccordionTrigger,
-} from "@prismshadow/penguin-kit"
-import {
   Card,
   CardContent,
   CardHeader,

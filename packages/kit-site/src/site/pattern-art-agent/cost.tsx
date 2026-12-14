@@ -14,6 +14,7 @@ import {
 import { dialogSurface, Line, scrim } from "../pattern-art"
 import { AgentSays, C, Composer, Pane, StateStage, UserSays, useT } from "./common"
 import { ToolRow } from "./rows"
+import { ThumbCard } from "../pattern-thumb"
 
 /* Cost and usage: the running cost beside the composer, a warning on the cost itself, a pause at
    the limit, and the cost by tool. */
@@ -214,16 +215,14 @@ export const costArt = {
 
 export function CostThumb() {
   return (
-    <div className="flex w-44 flex-col gap-2">
-      <span className="bg-card ring-foreground/10 flex flex-col gap-1.5 rounded-lg p-2.5 ring-1">
-        <Line className="w-1/3" />
-        <span className="flex h-2 overflow-hidden rounded-full">
-          <span className="bg-chart-1 w-2/5" />
-          <span className="bg-chart-2 w-1/5" />
-          <span className="bg-chart-3 w-1/6" />
-          <span className="bg-muted flex-1" />
-        </span>
+    <ThumbCard className="gap-1.5">
+      <Line className="w-1/3" />
+      <span className="flex h-2 shrink-0 overflow-hidden rounded-full">
+        <span className="bg-chart-1 w-2/5" />
+        <span className="bg-chart-2 w-1/5" />
+        <span className="bg-chart-3 w-1/6" />
+        <span className="bg-muted flex-1" />
       </span>
-    </div>
+    </ThumbCard>
   )
 }

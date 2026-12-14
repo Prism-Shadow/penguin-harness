@@ -1,9 +1,9 @@
-import { Button } from "@prismshadow/penguin-kit"
 import {
+  Button,
   Dialog,
   DialogContent,
-  DialogHeader,
   DialogDescription,
+  DialogHeader,
   DialogTitle,
   DialogTrigger,
 } from "@prismshadow/penguin-kit"

@@ -6,13 +6,11 @@ import {
   EmptyDescription,
   EmptyHeader,
   EmptyTitle,
-} from "@prismshadow/penguin-kit"
-import {
   InputGroup,
   InputGroupAddon,
   InputGroupInput,
+  Kbd,
 } from "@prismshadow/penguin-kit"
-import { Kbd } from "@prismshadow/penguin-kit"
 
 export default function EmptyInputGroup() {
   return (

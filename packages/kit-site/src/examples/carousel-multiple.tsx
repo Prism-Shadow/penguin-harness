@@ -1,5 +1,6 @@
-import { Card, CardContent } from "@prismshadow/penguin-kit"
 import {
+  Card,
+  CardContent,
   Carousel,
   CarouselContent,
   CarouselItem,

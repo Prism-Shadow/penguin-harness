@@ -1,12 +1,10 @@
 import { PlusIcon, SearchIcon } from "lucide-react"
 
-import { Button } from "@prismshadow/penguin-kit"
 import {
+  Button,
   InputGroup,
   InputGroupAddon,
   InputGroupInput,
-} from "@prismshadow/penguin-kit"
-import {
   Select,
   SelectContent,
   SelectItem,

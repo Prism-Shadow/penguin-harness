@@ -12,16 +12,14 @@ import {
   FieldError,
   FieldGroup,
   FieldLabel,
-} from "@prismshadow/penguin-kit"
-import { Input } from "@prismshadow/penguin-kit"
-import {
+  Input,
   InputGroup,
   InputGroupAddon,
   InputGroupButton,
   InputGroupText,
   InputGroupTextarea,
+  Textarea,
 } from "@prismshadow/penguin-kit"
-import { Textarea } from "@prismshadow/penguin-kit"
 
 export function InputGroupTextareaExamples() {
   return (

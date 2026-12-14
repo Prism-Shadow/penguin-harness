@@ -3,13 +3,11 @@ import { Link2Icon } from "lucide-react"
 import {
   ButtonGroup,
   ButtonGroupText,
-} from "@prismshadow/penguin-kit"
-import {
   InputGroup,
   InputGroupAddon,
   InputGroupInput,
+  Label,
 } from "@prismshadow/penguin-kit"
-import { Label } from "@prismshadow/penguin-kit"
 
 export default function InputGroupButtonGroup() {
   return (

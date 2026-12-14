@@ -23,6 +23,7 @@ import {
 
 import { floating, Line, Pin } from "../pattern-art"
 import { AgentSays, C, Pane, useT } from "./common"
+import { ThumbCard } from "../pattern-thumb"
 
 /* Review and undo: the changed files first, keep or undo each, a checkpoint at every prompt, and
    what a rewind cannot take back. */
@@ -235,7 +236,7 @@ function Summary() {
 
 export function ReviewThumb() {
   return (
-    <div className="bg-card ring-foreground/10 flex w-44 flex-col overflow-hidden rounded-lg ring-1">
+    <ThumbCard flush>
       <span className="flex items-center gap-1.5 border-b px-2.5 py-1.5">
         <Line className="w-1/3" />
         <span className="ms-auto h-2.5 w-6 rounded-sm border" />
@@ -245,6 +246,6 @@ export function ReviewThumb() {
         <span className="bg-success/15 h-2 rounded-sm" />
         <span className="bg-success/15 h-2 w-4/5 rounded-sm" />
       </span>
-    </div>
+    </ThumbCard>
   )
 }

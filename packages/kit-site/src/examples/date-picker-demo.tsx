@@ -3,12 +3,13 @@
 import * as React from "react"
 import { CalendarIcon } from "lucide-react"
 
-import { Button, useKitLocale } from "@prismshadow/penguin-kit"
-import { Calendar } from "@prismshadow/penguin-kit"
 import {
+  Button,
+  Calendar,
   Popover,
   PopoverContent,
   PopoverTrigger,
+  useKitLocale,
 } from "@prismshadow/penguin-kit"
 
 /** The date in the page's language: "Dec 10, 2026" or 「2026年12月10日」. */

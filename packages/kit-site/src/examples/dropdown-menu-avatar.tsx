@@ -11,9 +11,7 @@ import {
   Avatar,
   AvatarFallback,
   AvatarImage,
-} from "@prismshadow/penguin-kit"
-import { Button } from "@prismshadow/penguin-kit"
-import {
+  Button,
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuGroup,

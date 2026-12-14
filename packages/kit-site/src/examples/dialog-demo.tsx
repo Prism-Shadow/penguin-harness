@@ -1,5 +1,5 @@
-import { Button } from "@prismshadow/penguin-kit"
 import {
+  Button,
   Dialog,
   DialogClose,
   DialogContent,
@@ -7,10 +7,11 @@ import {
   DialogHeader,
   DialogTitle,
   DialogTrigger,
+  Field,
+  FieldGroup,
+  Input,
+  Label,
 } from "@prismshadow/penguin-kit"
-import { Field, FieldGroup } from "@prismshadow/penguin-kit"
-import { Input } from "@prismshadow/penguin-kit"
-import { Label } from "@prismshadow/penguin-kit"
 
 import { agentList } from "../blocks/demo-data"
 

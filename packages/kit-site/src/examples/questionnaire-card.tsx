@@ -1,8 +1,6 @@
 "use client"
 
 import * as React from "react"
-import { toast } from "@prismshadow/penguin-kit"
-
 import {
   Card,
   CardAction,
@@ -10,8 +8,6 @@ import {
   CardFooter,
   CardHeader,
   CardTitle,
-} from "@prismshadow/penguin-kit"
-import {
   Questionnaire,
   QuestionnaireActions,
   QuestionnaireChoice,
@@ -23,6 +19,7 @@ import {
   QuestionnaireProgress,
   QuestionnaireSubmit,
   QuestionnaireTitle,
+  toast,
 } from "@prismshadow/penguin-kit"
 
 // The tasks are the titles of three sessions (demo-data `sessions.uploadTest`, `sessions.migrate`,

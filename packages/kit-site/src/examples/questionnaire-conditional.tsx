@@ -1,8 +1,6 @@
 "use client"
 
 import * as React from "react"
-import { toast } from "@prismshadow/penguin-kit"
-
 import {
   Questionnaire,
   QuestionnaireActions,
@@ -17,6 +15,7 @@ import {
   QuestionnaireProgress,
   QuestionnaireSubmit,
   QuestionnaireTitle,
+  toast,
 } from "@prismshadow/penguin-kit"
 
 import { machines } from "../blocks/demo-data"

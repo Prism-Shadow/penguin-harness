@@ -3,8 +3,6 @@ import { EyeOffIcon } from "lucide-react"
 import {
   Field,
   FieldLabel,
-} from "@prismshadow/penguin-kit"
-import {
   InputGroup,
   InputGroupAddon,
   InputGroupInput,

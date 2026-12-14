@@ -105,6 +105,7 @@ import { Pin } from "./pattern-art"
 import { FailedRunRow, ReadGroupRow, ReadRow, ToolRow } from "./pattern-art-agent/rows"
 import { testRun, tokenRefresh } from "../blocks/demo-data"
 import { usePrefs } from "./prefs"
+import { ThumbCard } from "./pattern-thumb"
 
 /**
  * The pictures of the agent pattern pages: context window, sub-agents, tool results, reasoning,
@@ -864,8 +865,8 @@ function CitedAnswer({ markers = true, pin = false }: { markers?: boolean; pin?:
 function SourceList({ pins = false }: { pins?: boolean }) {
   const t = useT()
   return (
-    // Open and still: nothing clips, so the rows' pins can sit in the hero's gutter.
-    <TraceCollapsible defaultOpen className="overflow-visible [&_[data-slot=trace-collapsible-content]]:overflow-visible">
+    // Open and still, the kit's row clips nothing, so the rows' pins can sit in the hero's gutter.
+    <TraceCollapsible defaultOpen>
       <TraceCollapsibleTrigger tabIndex={-1}>
         <TraceLine>
           <TraceIcon>
@@ -1402,10 +1403,6 @@ const feedbackArt: Record<string, () => React.ReactNode> = {
 /* -------------------------------------------------------------------------------------------- */
 /* Thumbnails for /patterns                                                                      */
 /* -------------------------------------------------------------------------------------------- */
-
-function ThumbCard({ children, className }: { children: React.ReactNode; className?: string }) {
-  return <div className={cn("bg-card ring-foreground/10 flex w-44 flex-col gap-2 rounded-lg p-2.5 ring-1", className)}>{children}</div>
-}
 
 function ContextThumb() {
   // The meter at its real size, beside the composer line: how full the window is, at a glance,

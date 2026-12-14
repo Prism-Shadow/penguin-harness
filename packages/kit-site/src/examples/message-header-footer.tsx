@@ -1,5 +1,6 @@
-import { Bubble, BubbleContent } from "@prismshadow/penguin-kit"
 import {
+  Bubble,
+  BubbleContent,
   Message,
   MessageContent,
   MessageFooter,

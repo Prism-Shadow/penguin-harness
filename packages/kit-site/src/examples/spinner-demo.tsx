@@ -1,10 +1,4 @@
-import {
-  Item,
-  ItemContent,
-  ItemMedia,
-  ItemTitle,
-} from "@prismshadow/penguin-kit"
-import { Spinner } from "@prismshadow/penguin-kit"
+import { Item, ItemContent, ItemMedia, ItemTitle, Spinner } from "@prismshadow/penguin-kit"
 
 import { updateDownloadPercent, versions } from "../blocks/demo-data"
 

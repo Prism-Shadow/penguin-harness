@@ -1,5 +1,4 @@
-import { Label } from "@prismshadow/penguin-kit"
-import { Switch } from "@prismshadow/penguin-kit"
+import { Label, Switch } from "@prismshadow/penguin-kit"
 
 export function SwitchDemo() {
   return (

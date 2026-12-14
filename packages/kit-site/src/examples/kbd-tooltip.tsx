@@ -1,7 +1,8 @@
-import { Button } from "@prismshadow/penguin-kit"
-import { ButtonGroup } from "@prismshadow/penguin-kit"
-import { Kbd, KbdGroup } from "@prismshadow/penguin-kit"
 import {
+  Button,
+  ButtonGroup,
+  Kbd,
+  KbdGroup,
   Tooltip,
   TooltipContent,
   TooltipTrigger,

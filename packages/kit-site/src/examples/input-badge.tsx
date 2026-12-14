@@ -1,6 +1,4 @@
-import { Badge } from "@prismshadow/penguin-kit"
-import { Field, FieldLabel } from "@prismshadow/penguin-kit"
-import { Input } from "@prismshadow/penguin-kit"
+import { Badge, Field, FieldLabel, Input } from "@prismshadow/penguin-kit"
 
 export function InputBadge() {
   return (

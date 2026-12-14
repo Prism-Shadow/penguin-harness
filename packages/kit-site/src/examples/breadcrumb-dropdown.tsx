@@ -7,8 +7,6 @@ import {
   BreadcrumbList,
   BreadcrumbPage,
   BreadcrumbSeparator,
-} from "@prismshadow/penguin-kit"
-import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuGroup,

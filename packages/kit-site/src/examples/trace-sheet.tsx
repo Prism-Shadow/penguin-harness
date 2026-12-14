@@ -7,8 +7,6 @@ import {
   SheetHeader,
   SheetTitle,
   SheetTrigger,
-} from "@prismshadow/penguin-kit"
-import {
   Trace,
   TraceIcon,
   TraceLine,

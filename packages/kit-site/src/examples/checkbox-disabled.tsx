@@ -1,5 +1,4 @@
-import { Checkbox } from "@prismshadow/penguin-kit"
-import { Field, FieldGroup, FieldLabel } from "@prismshadow/penguin-kit"
+import { Checkbox, Field, FieldGroup, FieldLabel } from "@prismshadow/penguin-kit"
 
 export function CheckboxDisabled() {
   return (

@@ -5,8 +5,8 @@ import {
   InputGroupAddon,
   InputGroupInput,
   InputGroupText,
+  Spinner,
 } from "@prismshadow/penguin-kit"
-import { Spinner } from "@prismshadow/penguin-kit"
 
 import { machines, models, repoFileCount } from "../blocks/demo-data"
 

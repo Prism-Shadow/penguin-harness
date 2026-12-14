@@ -1,5 +1,4 @@
-import { Marker, MarkerContent, MarkerIcon } from "@prismshadow/penguin-kit"
-import { Spinner } from "@prismshadow/penguin-kit"
+import { Marker, MarkerContent, MarkerIcon, Spinner } from "@prismshadow/penguin-kit"
 
 export function MarkerStatusDemo() {
   return (

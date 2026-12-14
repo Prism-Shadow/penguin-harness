@@ -10,8 +10,8 @@ import {
   ItemGroup,
   ItemMedia,
   ItemTitle,
+  Progress,
 } from "@prismshadow/penguin-kit"
-import { Progress } from "@prismshadow/penguin-kit"
 
 export function FileUploadList() {
   const files = React.useMemo(

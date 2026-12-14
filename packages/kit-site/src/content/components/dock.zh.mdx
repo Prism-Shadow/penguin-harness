@@ -6,7 +6,7 @@ base: base
 component: true
 ---
 
-{/* en: sha256:c98e918e0b18 */}
+{/* en: sha256:17583a2baef1 */}
 
 <ComponentPreview name="dock-demo" />
 
@@ -74,6 +74,12 @@ Dock
 
 <ComponentPreview name="dock-side" />
 
+### 紧凑的子栏 \{#compact-sub-bar\}
+
+子栏旁边没有窗格头部需要对齐时（比如在底部 Dock 里），给 `DockSubBar` 设置 `size="sm"`。这样头部和子栏就是两条 36px 的窄条。
+
+<ComponentPreview name="dock-sub-bar-sm" />
+
 ### 显示和隐藏 \{#show-and-hide\}
 
 用 [Toggle](/docs/components/toggle) 控制 `open`，显示或隐藏 Dock。关闭最后一个标签页不会隐藏 Dock；在那个标签页的 `onClose` 里把 `open` 设为 `false`。
@@ -136,7 +142,13 @@ export function Workbench() {
 
 ### DockSubBar \{#docksubbar\}
 
-头部下方属于面板自己的一栏，比如文件的面包屑或浏览器的地址栏。它的高度是窗格头部高度 `--pane-header-height`，下方带边框。把它放在 `DockHeader` 和 `DockContent` 之间，或放在按列布局的 `DockContent` 的最前面。
+| 属性   | 类型                | 默认值      |
+| ------ | ------------------- | ----------- |
+| `size` | `"default" \| "sm"` | `"default"` |
+
+头部下方属于面板自己的一栏，比如文件的面包屑或浏览器的地址栏。它的高度是窗格头部高度 `--pane-header-height`，下方带边框。`size="sm"` 让它变成 36px 的窄条，和底部 Dock 的头部一样高。
+
+把它放在 `DockHeader` 和 `DockContent` 之间，或放在按列布局的 `DockContent` 的最前面。
 
 ### DockClose \{#dockclose\}
 

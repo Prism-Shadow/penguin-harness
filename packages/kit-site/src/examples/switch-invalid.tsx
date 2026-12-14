@@ -1,10 +1,4 @@
-import {
-  Field,
-  FieldContent,
-  FieldDescription,
-  FieldLabel,
-} from "@prismshadow/penguin-kit"
-import { Switch } from "@prismshadow/penguin-kit"
+import { Field, FieldContent, FieldDescription, FieldLabel, Switch } from "@prismshadow/penguin-kit"
 
 import { monthlyBudget } from "../blocks/demo-data"
 

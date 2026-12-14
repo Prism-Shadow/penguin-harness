@@ -5,6 +5,7 @@ import { e2eRun, tokenRefresh } from "../../blocks/demo-data"
 import { Line, Pin } from "../pattern-art"
 import { C, Pane, useT } from "./common"
 import { EditedRow, FailedRunRow, ReadGroupRow, ReadRow, ToolRow } from "./rows"
+import { ThumbCard } from "../pattern-thumb"
 
 /* Tool calls: one line per call, in the person's words; details a click away; errors open. */
 
@@ -40,7 +41,7 @@ export function ToolCallsHero() {
           <Pin n={1} className="top-0 -left-8" />
         </div>
         <div className="relative">
-          <EditedRow column />
+          <EditedRow />
           <Pin n={2} className="top-0 -left-8" />
         </div>
         <div className="relative">
@@ -85,7 +86,7 @@ export const toolCallsArt = {
     <Pane className="p-3">
       <Trace>
         <ReadGroupRow />
-        <EditedRow column />
+        <EditedRow />
       </Trace>
     </Pane>
   ),
@@ -104,13 +105,13 @@ export const toolCallsArt = {
 export function ToolCallsThumb() {
   const rows = [CircleCheckIcon, CircleCheckIcon, CircleXIcon, Loader2Icon]
   return (
-    <div className="bg-card ring-foreground/10 flex w-44 flex-col gap-2 rounded-lg p-2.5 ring-1">
+    <ThumbCard>
       {rows.map((Icon, i) => (
         <span key={i} className="flex items-center gap-1.5">
           <Icon aria-hidden="true" className={i === 2 ? "text-destructive size-3" : "text-muted-foreground size-3"} />
           <Line className={i % 2 ? "w-1/2" : "w-3/4"} />
         </span>
       ))}
-    </div>
+    </ThumbCard>
   )
 }

@@ -1,14 +1,12 @@
 import { MoreHorizontalIcon } from "lucide-react"
 
-import { Button } from "@prismshadow/penguin-kit"
 import {
+  Button,
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
-} from "@prismshadow/penguin-kit"
-import {
   Table,
   TableBody,
   TableCell,

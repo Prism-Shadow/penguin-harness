@@ -3,10 +3,14 @@
 import * as React from "react"
 import { Clock2Icon } from "lucide-react"
 
-import { Calendar } from "@prismshadow/penguin-kit"
-import { Card, CardContent, CardFooter } from "@prismshadow/penguin-kit"
-import { Field, FieldGroup, FieldLabel } from "@prismshadow/penguin-kit"
 import {
+  Calendar,
+  Card,
+  CardContent,
+  CardFooter,
+  Field,
+  FieldGroup,
+  FieldLabel,
   InputGroup,
   InputGroupAddon,
   InputGroupInput,

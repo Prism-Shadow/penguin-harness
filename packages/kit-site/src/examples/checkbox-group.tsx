@@ -1,5 +1,5 @@
-import { Checkbox } from "@prismshadow/penguin-kit"
 import {
+  Checkbox,
   Field,
   FieldDescription,
   FieldGroup,

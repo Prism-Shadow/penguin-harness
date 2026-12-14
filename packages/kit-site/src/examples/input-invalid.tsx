@@ -1,9 +1,4 @@
-import {
-  Field,
-  FieldError,
-  FieldLabel,
-} from "@prismshadow/penguin-kit"
-import { Input } from "@prismshadow/penguin-kit"
+import { Field, FieldError, FieldLabel, Input } from "@prismshadow/penguin-kit"
 
 export function InputInvalid() {
   return (

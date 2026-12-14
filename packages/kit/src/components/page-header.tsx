@@ -80,7 +80,7 @@ function PageHeaderContent({ className, ...props }: React.ComponentProps<"div">)
   return (
     <div
       data-slot="page-header-content"
-      className={cn("pk-page-header-content flex min-w-0 flex-1 basis-60 flex-col", className)}
+      className={cn("pk-page-header-content flex min-w-0 grow flex-col", className)}
       {...props}
     />
   )

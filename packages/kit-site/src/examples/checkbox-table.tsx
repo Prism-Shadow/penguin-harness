@@ -2,8 +2,8 @@
 
 import * as React from "react"
 
-import { Checkbox } from "@prismshadow/penguin-kit"
 import {
+  Checkbox,
   Table,
   TableBody,
   TableCell,

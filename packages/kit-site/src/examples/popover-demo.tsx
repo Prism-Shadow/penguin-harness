@@ -1,7 +1,7 @@
-import { Button } from "@prismshadow/penguin-kit";
-import { Input } from "@prismshadow/penguin-kit";
-import { Label } from "@prismshadow/penguin-kit";
 import {
+  Button,
+  Input,
+  Label,
   Popover,
   PopoverContent,
   PopoverHeader,

@@ -3,18 +3,18 @@
 import * as React from "react"
 import { CalendarIcon } from "lucide-react"
 
-import { Calendar, useKitLocale } from "@prismshadow/penguin-kit"
-import { Field, FieldLabel } from "@prismshadow/penguin-kit"
 import {
+  Calendar,
+  Field,
+  FieldLabel,
   InputGroup,
   InputGroupAddon,
   InputGroupButton,
   InputGroupInput,
-} from "@prismshadow/penguin-kit"
-import {
   Popover,
   PopoverContent,
   PopoverTrigger,
+  useKitLocale,
 } from "@prismshadow/penguin-kit"
 
 import { today } from "../blocks/demo-data"

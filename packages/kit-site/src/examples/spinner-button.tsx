@@ -1,5 +1,4 @@
-import { Button } from "@prismshadow/penguin-kit"
-import { Spinner } from "@prismshadow/penguin-kit"
+import { Button, Spinner } from "@prismshadow/penguin-kit"
 
 export function SpinnerButton() {
   return (

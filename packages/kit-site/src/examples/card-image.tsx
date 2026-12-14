@@ -1,6 +1,6 @@
-import { Badge } from "@prismshadow/penguin-kit"
-import { Button } from "@prismshadow/penguin-kit"
 import {
+  Badge,
+  Button,
   Card,
   CardAction,
   CardDescription,

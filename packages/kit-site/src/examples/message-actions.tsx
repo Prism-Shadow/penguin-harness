@@ -5,9 +5,10 @@ import {
   ThumbsUpIcon,
 } from "lucide-react"
 
-import { Bubble, BubbleContent } from "@prismshadow/penguin-kit"
-import { Button } from "@prismshadow/penguin-kit"
 import {
+  Bubble,
+  BubbleContent,
+  Button,
   Message,
   MessageContent,
   MessageFooter,

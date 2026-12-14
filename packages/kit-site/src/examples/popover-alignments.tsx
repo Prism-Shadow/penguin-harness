@@ -1,9 +1,4 @@
-import { Button } from "@prismshadow/penguin-kit"
-import {
-  Popover,
-  PopoverContent,
-  PopoverTrigger,
-} from "@prismshadow/penguin-kit"
+import { Button, Popover, PopoverContent, PopoverTrigger } from "@prismshadow/penguin-kit"
 
 export function PopoverAlignments() {
   return (

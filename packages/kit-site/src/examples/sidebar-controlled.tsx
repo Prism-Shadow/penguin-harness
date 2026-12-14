@@ -11,8 +11,8 @@ import {
   SendIcon,
 } from "lucide-react"
 
-import { Button } from "@prismshadow/penguin-kit"
 import {
+  Button,
   Sidebar,
   SidebarContent,
   SidebarGroup,

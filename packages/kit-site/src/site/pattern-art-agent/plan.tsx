@@ -20,6 +20,7 @@ import {
 import { tokenRefresh } from "../../blocks/demo-data"
 import { Line, Pin } from "../pattern-art"
 import { AgentSays, C, Pane, StateStage, UserSays, useT } from "./common"
+import { ThumbCard } from "../pattern-thumb"
 
 /* Plan preview: the steps and files before any edit, approve buttons that name how it runs next,
    revisions marked, and the same steps ticked off while it runs. */
@@ -263,7 +264,7 @@ export const planArt = {
 
 export function PlanThumb() {
   return (
-    <div className="bg-card ring-foreground/10 flex w-44 flex-col gap-2 rounded-lg p-2.5 ring-1">
+    <ThumbCard>
       <Line className="w-2/3" />
       {[0, 1, 2].map((i) => (
         <span key={i} className="flex items-center gap-1.5">
@@ -275,6 +276,6 @@ export function PlanThumb() {
         <span className="h-3 w-8 rounded-full border" />
         <span className="bg-primary h-3 w-10 rounded-full" />
       </span>
-    </div>
+    </ThumbCard>
   )
 }

@@ -4,8 +4,8 @@ import {
   FieldGroup,
   FieldLabel,
   FieldSet,
+  Textarea,
 } from "@prismshadow/penguin-kit"
-import { Textarea } from "@prismshadow/penguin-kit"
 
 export default function FieldTextarea() {
   return (

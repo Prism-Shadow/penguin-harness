@@ -1,5 +1,5 @@
-import { Button, Status } from "@prismshadow/penguin-kit"
 import {
+  Button,
   Drawer,
   DrawerClose,
   DrawerContent,
@@ -8,6 +8,7 @@ import {
   DrawerHeader,
   DrawerTitle,
   DrawerTrigger,
+  Status,
 } from "@prismshadow/penguin-kit"
 
 import { sessionDay, sessions, type Session } from "../blocks/demo-data"

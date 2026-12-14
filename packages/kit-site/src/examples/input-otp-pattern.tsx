@@ -2,12 +2,7 @@
 
 import { REGEXP_ONLY_DIGITS } from "input-otp"
 
-import { Field, FieldLabel } from "@prismshadow/penguin-kit"
-import {
-  InputOTP,
-  InputOTPGroup,
-  InputOTPSlot,
-} from "@prismshadow/penguin-kit"
+import { Field, FieldLabel, InputOTP, InputOTPGroup, InputOTPSlot } from "@prismshadow/penguin-kit"
 
 export function InputOTPPattern() {
   return (

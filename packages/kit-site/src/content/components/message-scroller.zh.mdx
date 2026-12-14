@@ -6,7 +6,7 @@ base: base
 component: true
 ---
 
-{/* en: sha256:4a3a8e9dc265 */}
+{/* en: sha256:5b51c490dde0 */}
 
 <ComponentPreview
   name="message-scroller-demo"
@@ -340,7 +340,7 @@ const { start, end } = useMessageScrollerScrollable()
 
 在视口里，已展开的 [Trace](/docs/components/trace) 行的行头固定在顶部，细节在它下方滚动，细节滚完后行头随之离开。`TraceCollapsible` 以及基于它的部件都是这样，比如 [Tool](/docs/components/tool)、[Reasoning](/docs/components/reasoning) 和 [Plan](/docs/components/plan)。`variant="group"` 的行头先固定，组内已展开的行的行头紧贴在它下方固定。
 
-行头固定住时，视口会在它上面设置 `data-stuck`，它带上填充色和下方的一条细线。填充色是 `--trace-sticky-background`，默认为 `var(--background)`；滚动器位于其他表面（比如卡片）上时设置它。
+行头固定住时，视口会在它上面设置 `data-stuck`，它带上填充色和下方的一条细线。填充色是 `--trace-sticky-background`，默认为 `var(--background)`；滚动器位于其他表面（比如卡片）上时设置它。两者都横跨整个滚动器的宽度，与这一行的缩进无关。
 
 把 `--message-scroller-sticky-top` 设为盖在滚动器顶部的元素（比如标题栏）的高度。给某一行传 `sticky={false}`，它的行头就不会固定。
 

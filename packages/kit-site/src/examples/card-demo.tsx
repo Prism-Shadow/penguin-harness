@@ -1,5 +1,5 @@
-import { Button } from "@prismshadow/penguin-kit"
 import {
+  Button,
   Card,
   CardAction,
   CardContent,
@@ -7,9 +7,9 @@ import {
   CardFooter,
   CardHeader,
   CardTitle,
+  Input,
+  Label,
 } from "@prismshadow/penguin-kit"
-import { Input } from "@prismshadow/penguin-kit"
-import { Label } from "@prismshadow/penguin-kit"
 
 export default function CardDemo() {
   return (

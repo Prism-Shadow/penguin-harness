@@ -1,5 +1,4 @@
-import { Badge } from "@prismshadow/penguin-kit"
-import { Spinner } from "@prismshadow/penguin-kit"
+import { Badge, Spinner } from "@prismshadow/penguin-kit"
 
 export function SpinnerBadge() {
   return (

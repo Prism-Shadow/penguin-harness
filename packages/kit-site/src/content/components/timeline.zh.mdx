@@ -6,7 +6,7 @@ base: base
 component: true
 ---
 
-{/* en: sha256:c6c57104a104 */}
+{/* en: sha256:7f7b4946e6d4 */}
 
 
 <ComponentPreview name="timeline-demo" />
@@ -79,7 +79,9 @@ TimelineLanes
 
 每个 `TimelineLane` 有一个标签和一条轨道。用 `start` 和 `end`（从 0 到 1）把 `TimelineBar` 放到轨道上，并给每个条加 `aria-label` 和 `title`，比如「读取文件，1.2 秒」。标签为空、带 `TimelineTick` 的泳道就是时间轴。
 
-条的 `variant` 标明它的类型或结果；`live` 表示仍在进行的时间段。把 `--timeline-width` 设为比卡片更宽的值（比如 `60rem`），泳道就能在标签下方横向滚动。在卡片里，把 `--timeline-surface` 设为 `var(--card)`，让标签和卡片一致。
+条的 `variant` 标明它的类型或结果；`live` 表示仍在进行的时间段。把 `--timeline-width` 设为比卡片更宽的值（比如 `60rem`），泳道就能在标签下方横向滚动。条滑到标签列下方时会渐隐。
+
+在卡片里，把 `--timeline-surface` 设为 `var(--card)`，让标签和卡片一致。
 
 <ComponentPreview name="timeline-lanes" />
 

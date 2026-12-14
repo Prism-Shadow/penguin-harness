@@ -19,6 +19,7 @@ import { e2eRun, tokenRefresh } from "../../blocks/demo-data"
 import { Line } from "../pattern-art"
 import { AgentSays, C, Composer, Pane, StateStage, UserSays, useT } from "./common"
 import { EditedRow, StatusRow, ToolRow } from "./rows"
+import { ThumbCard } from "../pattern-thumb"
 
 /* Interrupting: stop, steer, cancel one call, come back after a drop, retry. Each its own control,
    each saying what was kept. */
@@ -304,7 +305,7 @@ export const interruptingArt = {
 
 export function InterruptingThumb() {
   return (
-    <div className="bg-card ring-foreground/10 flex w-44 flex-col gap-2 rounded-lg p-2.5 ring-1">
+    <ThumbCard>
       <Line className="w-3/4" />
       <Line className="w-1/2" />
       <span className="flex h-7 items-end justify-end rounded-md border p-1">
@@ -312,6 +313,6 @@ export function InterruptingThumb() {
           <span className="bg-primary-foreground size-1.5 rounded-[1px]" />
         </span>
       </span>
-    </div>
+    </ThumbCard>
   )
 }

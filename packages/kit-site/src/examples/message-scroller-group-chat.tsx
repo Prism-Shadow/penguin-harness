@@ -3,31 +3,27 @@
 import * as React from "react"
 import { RotateCwIcon } from "lucide-react"
 
-import { Bubble, BubbleContent } from "@prismshadow/penguin-kit"
-import { Button } from "@prismshadow/penguin-kit"
 import {
+  Bubble,
+  BubbleContent,
+  Button,
   Card,
   CardAction,
   CardContent,
   CardFooter,
   CardHeader,
   CardTitle,
-} from "@prismshadow/penguin-kit"
-import { Marker, MarkerContent } from "@prismshadow/penguin-kit"
-import {
+  Marker,
+  MarkerContent,
   Message,
   MessageContent,
   MessageHeader,
-} from "@prismshadow/penguin-kit"
-import {
   MessageScroller,
   MessageScrollerButton,
   MessageScrollerContent,
   MessageScrollerItem,
   MessageScrollerProvider,
   MessageScrollerViewport,
-} from "@prismshadow/penguin-kit"
-import {
   Tooltip,
   TooltipContent,
   TooltipTrigger,

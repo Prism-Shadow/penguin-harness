@@ -1,5 +1,4 @@
-import { Button } from "@prismshadow/penguin-kit"
-import { Kbd } from "@prismshadow/penguin-kit"
+import { Button, Kbd } from "@prismshadow/penguin-kit"
 
 export default function KbdButton() {
   return (

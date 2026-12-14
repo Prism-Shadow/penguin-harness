@@ -1,7 +1,6 @@
 import { MinusIcon, PlusIcon } from "lucide-react"
 
-import { Button } from "@prismshadow/penguin-kit"
-import { ButtonGroup } from "@prismshadow/penguin-kit"
+import { Button, ButtonGroup } from "@prismshadow/penguin-kit"
 
 export default function ButtonGroupOrientation() {
   return (

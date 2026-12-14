@@ -1,9 +1,8 @@
 import {
   Avatar,
   AvatarFallback,
-} from "@prismshadow/penguin-kit"
-import { Bubble, BubbleContent } from "@prismshadow/penguin-kit"
-import {
+  Bubble,
+  BubbleContent,
   Message,
   MessageAvatar,
   MessageContent,

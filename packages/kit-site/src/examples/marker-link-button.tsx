@@ -1,9 +1,7 @@
 "use client"
 
 import { GitBranchIcon, RotateCcwIcon } from "lucide-react"
-import { toast } from "@prismshadow/penguin-kit"
-
-import { Marker, MarkerContent, MarkerIcon } from "@prismshadow/penguin-kit"
+import { Marker, MarkerContent, MarkerIcon, toast } from "@prismshadow/penguin-kit"
 
 export function MarkerLinkButtonDemo() {
   return (

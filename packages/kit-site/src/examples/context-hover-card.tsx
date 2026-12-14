@@ -1,12 +1,13 @@
 "use client"
 
-import { Button } from "@prismshadow/penguin-kit"
 import {
+  Button,
+  formatTokenCount as formatTokens,
   HoverCard,
   HoverCardContent,
   HoverCardTrigger,
+  Progress,
 } from "@prismshadow/penguin-kit"
-import { Progress, formatTokenCount as formatTokens } from "@prismshadow/penguin-kit"
 
 import { contextWindowK, sessions } from "../blocks/demo-data"
 

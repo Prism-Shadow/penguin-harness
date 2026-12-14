@@ -1,7 +1,7 @@
 import { ArrowUpRightIcon, FolderIcon } from "lucide-react"
 
-import { Button } from "@prismshadow/penguin-kit"
 import {
+  Button,
   Empty,
   EmptyContent,
   EmptyHeader,

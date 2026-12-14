@@ -1,10 +1,7 @@
 "use client"
 
-import { useIsMobile } from "@prismshadow/penguin-kit"
-
-import { uploadStory } from "../blocks/demo-data"
-import { Button } from "@prismshadow/penguin-kit"
 import {
+  Button,
   Drawer,
   DrawerClose,
   DrawerContent,
@@ -13,7 +10,10 @@ import {
   DrawerHeader,
   DrawerTitle,
   DrawerTrigger,
+  useIsMobile,
 } from "@prismshadow/penguin-kit"
+
+import { uploadStory } from "../blocks/demo-data"
 
 // The upload-test story from the shared demo data: the check runs the spec 20 times, and before the
 // fix about one run in five failed.

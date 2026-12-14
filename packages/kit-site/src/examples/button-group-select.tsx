@@ -3,10 +3,10 @@
 import * as React from "react"
 import { ArrowRightIcon } from "lucide-react"
 
-import { Button } from "@prismshadow/penguin-kit"
-import { ButtonGroup } from "@prismshadow/penguin-kit"
-import { Input } from "@prismshadow/penguin-kit"
 import {
+  Button,
+  ButtonGroup,
+  Input,
   Select,
   SelectContent,
   SelectGroup,

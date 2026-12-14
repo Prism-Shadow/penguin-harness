@@ -2,14 +2,15 @@
 
 import * as React from "react"
 
-import { Card, CardContent } from "@prismshadow/penguin-kit"
 import {
+  Card,
+  CardContent,
   Carousel,
+  type CarouselApi,
   CarouselContent,
   CarouselItem,
   CarouselNext,
   CarouselPrevious,
-  type CarouselApi,
 } from "@prismshadow/penguin-kit"
 
 export default function CarouselDApiDemo() {

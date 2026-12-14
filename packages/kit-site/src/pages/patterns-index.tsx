@@ -39,9 +39,9 @@ export function PatternsIndex() {
                       <span
                         aria-hidden="true"
                         inert
-                        // One picture recipe for every card (app.css, .kit-thumb): a 176 × 132 frame
-                        // with the drawing centred in it, 20px above and below at every card width.
-                        className="kit-thumb bg-muted/40 flex items-center justify-center overflow-hidden border-b px-4 py-5"
+                        // Every drawing comes in the one 176 × 132 frame (src/site/pattern-thumb.tsx),
+                        // centred here with 20px above and below at every card width.
+                        className="bg-muted/40 flex items-center justify-center overflow-hidden border-b px-4 py-5"
                       >
                         <ThumbArt name={p.slug} />
                       </span>

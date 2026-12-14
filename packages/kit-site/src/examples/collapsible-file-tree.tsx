@@ -1,13 +1,17 @@
 import { ChevronRightIcon, FileIcon, FolderIcon } from "lucide-react"
 
-import { Button } from "@prismshadow/penguin-kit"
-import { Card, CardContent, CardHeader } from "@prismshadow/penguin-kit"
 import {
+  Button,
+  Card,
+  CardContent,
+  CardHeader,
   Collapsible,
   CollapsibleContent,
   CollapsibleTrigger,
+  Tabs,
+  TabsList,
+  TabsTrigger,
 } from "@prismshadow/penguin-kit"
-import { Tabs, TabsList, TabsTrigger } from "@prismshadow/penguin-kit"
 
 type FileTreeItem = { name: string } | { name: string; items: FileTreeItem[] }
 

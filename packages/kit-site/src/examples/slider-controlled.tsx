@@ -2,8 +2,7 @@
 
 import * as React from "react"
 
-import { Label } from "@prismshadow/penguin-kit"
-import { Slider } from "@prismshadow/penguin-kit"
+import { Label, Slider } from "@prismshadow/penguin-kit"
 
 export function SliderControlled() {
   const [value, setValue] = React.useState([0.3, 0.7])

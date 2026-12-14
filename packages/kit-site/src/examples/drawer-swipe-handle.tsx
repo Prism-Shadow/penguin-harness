@@ -6,8 +6,6 @@ import {
   DescriptionListDetails,
   DescriptionListItem,
   DescriptionListTerm,
-} from "@prismshadow/penguin-kit"
-import {
   Drawer,
   DrawerClose,
   DrawerContent,

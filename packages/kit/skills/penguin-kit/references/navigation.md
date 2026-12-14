@@ -169,7 +169,7 @@ Fold
 └── FoldContent
 ```
 
-It is a [Collapsible](navigation.md#collapsible) whose trigger is a ghost button with a turning chevron, lined up with the text above it.
+It is a [Collapsible](navigation.md#collapsible) whose trigger is a ghost button with a turning chevron, lined up with the text above it. The trigger takes no fill when hovered or open; its text darkens instead, so nothing sticks out past the text column.
 
 ## Breadcrumb
 

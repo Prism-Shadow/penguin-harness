@@ -5,6 +5,7 @@ import { tokenRefresh } from "../../blocks/demo-data"
 import { floating, Line } from "../pattern-art"
 import { AgentSays, C, Composer, Pane, StateStage, UserSays, useT } from "./common"
 import { ToolRow } from "./rows"
+import { ThumbCard } from "../pattern-thumb"
 
 /* Permission modes: the mode beside the composer, auto-review's decisions in the conversation,
    and the list to check them later. */
@@ -264,7 +265,7 @@ export const modesArt = {
 
 export function ModesThumb() {
   return (
-    <div className="flex w-44 flex-col gap-1.5">
+    <ThumbCard className="gap-1.5">
       <span className={cn(floating, "flex flex-col gap-1 rounded-md p-1")}>
         {[0, 1, 2].map((i) => (
           <span key={i} className={cn("flex items-center gap-1.5 rounded-sm px-1.5 py-1", i === 1 && "bg-accent")}>
@@ -279,6 +280,6 @@ export function ModesThumb() {
         </span>
         <span className="bg-primary size-3.5 rounded-full" />
       </span>
-    </div>
+    </ThumbCard>
   )
 }

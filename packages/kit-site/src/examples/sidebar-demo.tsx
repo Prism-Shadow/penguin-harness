@@ -31,22 +31,15 @@ import {
   Avatar,
   AvatarFallback,
   AvatarImage,
-} from "@prismshadow/penguin-kit"
-import {
   Breadcrumb,
   BreadcrumbItem,
   BreadcrumbLink,
   BreadcrumbList,
   BreadcrumbPage,
   BreadcrumbSeparator,
-} from "@prismshadow/penguin-kit"
-import { Separator } from "@prismshadow/penguin-kit"
-import {
   Collapsible,
   CollapsibleContent,
   CollapsibleTrigger,
-} from "@prismshadow/penguin-kit"
-import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuGroup,
@@ -55,8 +48,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuShortcut,
   DropdownMenuTrigger,
-} from "@prismshadow/penguin-kit"
-import {
+  Separator,
   Sidebar,
   SidebarContent,
   SidebarFooter,

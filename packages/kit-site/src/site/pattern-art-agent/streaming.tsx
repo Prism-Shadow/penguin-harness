@@ -18,6 +18,7 @@ import { Line } from "../pattern-art"
 import { tokenRefresh } from "../../blocks/demo-data"
 import { AgentSays, C, Pane, StateStage, UserSays, useT } from "./common"
 import { ToolRow } from "./rows"
+import { ThumbCard } from "../pattern-thumb"
 
 const ttl = tokenRefresh.ttlMinutes
 
@@ -266,7 +267,7 @@ export const streamingArt = {
 export function StreamingThumb() {
   // The caret at the end of the newest line, and the chip back to it: the two marks of the pattern.
   return (
-    <div className="bg-card ring-foreground/10 relative flex h-28 w-44 flex-col gap-1.5 overflow-hidden rounded-lg p-2.5 ring-1">
+    <ThumbCard className="gap-1.5">
       <Line className="w-full" />
       <Line className="w-4/5" />
       <Line className="w-full" />
@@ -278,6 +279,6 @@ export function StreamingThumb() {
         <ArrowDownIcon aria-hidden="true" className="size-2" />
         <span className="bg-muted-foreground/40 block h-1 w-8 rounded-full" />
       </span>
-    </div>
+    </ThumbCard>
   )
 }

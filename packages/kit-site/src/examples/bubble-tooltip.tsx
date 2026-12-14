@@ -4,9 +4,7 @@ import {
   Bubble,
   BubbleContent,
   BubbleReactions,
-} from "@prismshadow/penguin-kit"
-import { Button } from "@prismshadow/penguin-kit"
-import {
+  Button,
   Tooltip,
   TooltipContent,
   TooltipTrigger,

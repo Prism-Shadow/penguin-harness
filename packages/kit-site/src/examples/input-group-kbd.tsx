@@ -1,11 +1,6 @@
 import { SearchIcon } from "lucide-react"
 
-import {
-  InputGroup,
-  InputGroupAddon,
-  InputGroupInput,
-} from "@prismshadow/penguin-kit"
-import { Kbd } from "@prismshadow/penguin-kit"
+import { InputGroup, InputGroupAddon, InputGroupInput, Kbd } from "@prismshadow/penguin-kit"
 
 export function InputGroupKbd() {
   return (

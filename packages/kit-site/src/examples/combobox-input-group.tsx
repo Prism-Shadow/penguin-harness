@@ -12,8 +12,8 @@ import {
   ComboboxItem,
   ComboboxLabel,
   ComboboxList,
+  InputGroupAddon,
 } from "@prismshadow/penguin-kit"
-import { InputGroupAddon } from "@prismshadow/penguin-kit"
 
 const timezones = [
   {

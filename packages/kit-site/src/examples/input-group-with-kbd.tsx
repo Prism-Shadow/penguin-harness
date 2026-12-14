@@ -5,15 +5,14 @@ import {
   FieldDescription,
   FieldGroup,
   FieldLabel,
-} from "@prismshadow/penguin-kit"
-import { Input } from "@prismshadow/penguin-kit"
-import {
+  Input,
   InputGroup,
   InputGroupAddon,
   InputGroupInput,
+  Kbd,
+  KbdGroup,
+  Spinner,
 } from "@prismshadow/penguin-kit"
-import { Kbd, KbdGroup } from "@prismshadow/penguin-kit"
-import { Spinner } from "@prismshadow/penguin-kit"
 
 export function InputGroupWithKbd() {
   return (

@@ -48,7 +48,6 @@ export function ToolRow({
   note,
   ms,
   verbOnPhone = true,
-  column,
   open,
   action,
   children,
@@ -60,9 +59,6 @@ export function ToolRow({
   note?: React.ReactNode
   ms?: number
   verbOnPhone?: boolean
-  /** A row with nothing to open, in a list whose other rows open: keep its meta in their column
-   *  (the width of the chevron and its gap). */
-  column?: boolean
   open?: boolean
   /** A `ToolAction` beside the line. */
   action?: React.ReactNode
@@ -76,7 +72,7 @@ export function ToolRow({
         <ToolTitle className={verbOnPhone ? undefined : "max-sm:sr-only"}>{t(...verb)}</ToolTitle>
         {target ? <ToolTarget code={code}>{target}</ToolTarget> : null}
         {note != null || ms != null ? (
-          <ToolMeta className={column && !children ? "me-6" : undefined}>{note ?? <Took ms={ms!} />}</ToolMeta>
+          <ToolMeta>{note ?? <Took ms={ms!} />}</ToolMeta>
         ) : null}
         {action}
       </ToolHeader>
@@ -90,12 +86,10 @@ const stat = (f: { added: number; removed: number }) => (f.removed ? `+${f.added
 /** An edit: the file and its line counts. Defaults to the story's first file, refresh.ts. */
 export function EditedRow({
   file = tokenRefresh.files[0],
-  column,
 }: {
   file?: { path: string; added: number; removed: number }
-  column?: boolean
 }) {
-  return <ToolRow verb={["Edited", "编辑了"]} target={file.path} note={stat(file)} column={column} />
+  return <ToolRow verb={["Edited", "编辑了"]} target={file.path} note={stat(file)} />
 }
 
 /** One read. Its duration is made from the path, so a list of reads does not repeat one figure. */

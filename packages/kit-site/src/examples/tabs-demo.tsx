@@ -4,8 +4,6 @@ import {
   CardDescription,
   CardHeader,
   CardTitle,
-} from "@prismshadow/penguin-kit"
-import {
   Tabs,
   TabsContent,
   TabsList,

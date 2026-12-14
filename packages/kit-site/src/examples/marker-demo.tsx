@@ -1,7 +1,6 @@
 import { GitBranchIcon, SearchIcon } from "lucide-react"
 
-import { Marker, MarkerContent, MarkerIcon } from "@prismshadow/penguin-kit"
-import { Spinner } from "@prismshadow/penguin-kit"
+import { Marker, MarkerContent, MarkerIcon, Spinner } from "@prismshadow/penguin-kit"
 
 import { tokenRefresh } from "../blocks/demo-data"
 

@@ -1,20 +1,16 @@
 import { RefreshCwIcon } from "lucide-react"
 
-import { Button } from "@prismshadow/penguin-kit"
 import {
+  Button,
   Card,
   CardContent,
   CardDescription,
   CardFooter,
   CardHeader,
   CardTitle,
-} from "@prismshadow/penguin-kit"
-import {
   Field,
   FieldDescription,
   FieldLabel,
-} from "@prismshadow/penguin-kit"
-import {
   InputOTP,
   InputOTPGroup,
   InputOTPSeparator,

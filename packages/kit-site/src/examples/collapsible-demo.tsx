@@ -3,8 +3,8 @@
 import * as React from "react"
 import { ChevronsUpDownIcon } from "lucide-react"
 
-import { Button } from "@prismshadow/penguin-kit"
 import {
+  Button,
   Collapsible,
   CollapsibleContent,
   CollapsibleTrigger,

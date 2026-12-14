@@ -1,11 +1,6 @@
 import { CopyIcon } from "lucide-react"
 
-import { Button } from "@prismshadow/penguin-kit"
-import {
-  Tooltip,
-  TooltipContent,
-  TooltipTrigger,
-} from "@prismshadow/penguin-kit"
+import { Button, Tooltip, TooltipContent, TooltipTrigger } from "@prismshadow/penguin-kit"
 
 export function TooltipDemo() {
   return (

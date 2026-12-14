@@ -15,8 +15,8 @@ import {
   AttachmentDescription,
   AttachmentMedia,
   AttachmentTitle,
+  Spinner,
 } from "@prismshadow/penguin-kit"
-import { Spinner } from "@prismshadow/penguin-kit"
 
 import { sessions, uploadStory } from "../blocks/demo-data"
 

@@ -3,14 +3,16 @@
 import * as React from "react"
 import { TerminalIcon } from "lucide-react"
 
-import { Button, TraceTarget } from "@prismshadow/penguin-kit"
-import { CodeBlock, CodeBlockContent } from "@prismshadow/penguin-kit"
 import {
+  Button,
+  CodeBlock,
+  CodeBlockContent,
   TraceCollapsible,
   TraceCollapsibleContent,
   TraceCollapsibleTrigger,
   TraceIcon,
   TraceLine,
+  TraceTarget,
   TraceTitle,
 } from "@prismshadow/penguin-kit"
 

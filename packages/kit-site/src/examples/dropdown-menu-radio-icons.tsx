@@ -3,8 +3,8 @@
 import * as React from "react"
 import { FilePenIcon, ShieldOffIcon, ShieldQuestionIcon } from "lucide-react"
 
-import { Button } from "@prismshadow/penguin-kit"
 import {
+  Button,
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuGroup,

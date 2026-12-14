@@ -5,9 +5,7 @@ import {
   InputGroupAddon,
   InputGroupButton,
   InputGroupInput,
-} from "@prismshadow/penguin-kit"
-import { Label } from "@prismshadow/penguin-kit"
-import {
+  Label,
   Tooltip,
   TooltipContent,
   TooltipTrigger,

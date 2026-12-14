@@ -8,8 +8,8 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
   AlertDialogTrigger,
+  Button,
 } from "@prismshadow/penguin-kit"
-import { Button } from "@prismshadow/penguin-kit"
 
 export function AlertDialogSmall() {
   return (

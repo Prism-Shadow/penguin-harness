@@ -16,8 +16,6 @@ import {
   AttachmentContent,
   AttachmentMedia,
   AttachmentTitle,
-} from "@prismshadow/penguin-kit"
-import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuGroup,
@@ -26,8 +24,6 @@ import {
   DropdownMenuRadioItem,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
-} from "@prismshadow/penguin-kit"
-import {
   InputGroup,
   InputGroupAddon,
   InputGroupButton,

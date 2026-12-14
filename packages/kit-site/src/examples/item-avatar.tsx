@@ -5,9 +5,7 @@ import {
   AvatarFallback,
   AvatarGroup,
   AvatarImage,
-} from "@prismshadow/penguin-kit"
-import { Button } from "@prismshadow/penguin-kit"
-import {
+  Button,
   Item,
   ItemActions,
   ItemContent,

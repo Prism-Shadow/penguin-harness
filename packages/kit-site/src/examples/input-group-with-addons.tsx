@@ -9,19 +9,16 @@ import {
   SearchIcon,
   StarIcon,
 } from "lucide-react"
-import { toast } from "@prismshadow/penguin-kit"
-
 import {
   Field,
   FieldGroup,
   FieldLabel,
-} from "@prismshadow/penguin-kit"
-import {
   InputGroup,
   InputGroupAddon,
   InputGroupButton,
   InputGroupInput,
   InputGroupText,
+  toast,
 } from "@prismshadow/penguin-kit"
 
 export function InputGroupWithAddons() {

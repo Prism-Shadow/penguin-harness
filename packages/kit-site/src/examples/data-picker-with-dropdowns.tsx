@@ -4,10 +4,11 @@ import * as React from "react"
 import { format } from "date-fns"
 import { ChevronDownIcon } from "lucide-react"
 
-import { Button } from "@prismshadow/penguin-kit"
-import { Calendar } from "@prismshadow/penguin-kit"
-import { Field, FieldLabel } from "@prismshadow/penguin-kit"
 import {
+  Button,
+  Calendar,
+  Field,
+  FieldLabel,
   Popover,
   PopoverContent,
   PopoverTrigger,

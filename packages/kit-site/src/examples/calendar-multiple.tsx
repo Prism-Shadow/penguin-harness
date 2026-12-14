@@ -1,5 +1,4 @@
-import { Calendar } from "@prismshadow/penguin-kit"
-import { Card, CardContent } from "@prismshadow/penguin-kit"
+import { Calendar, Card, CardContent } from "@prismshadow/penguin-kit"
 
 export function CalendarMultiple() {
   return (

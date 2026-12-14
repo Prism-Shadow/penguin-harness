@@ -3,15 +3,12 @@ import {
   Avatar,
   AvatarFallback,
   AvatarImage,
-} from "@prismshadow/penguin-kit"
-import {
   Bubble,
   BubbleContent,
   BubbleGroup,
   BubbleReactions,
-} from "@prismshadow/penguin-kit"
-import { Marker, MarkerContent } from "@prismshadow/penguin-kit"
-import {
+  Marker,
+  MarkerContent,
   Message,
   MessageAvatar,
   MessageContent,

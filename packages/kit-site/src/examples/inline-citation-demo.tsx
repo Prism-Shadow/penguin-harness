@@ -1,11 +1,6 @@
 "use client"
 
-import { Button } from "@prismshadow/penguin-kit"
-import {
-  HoverCard,
-  HoverCardContent,
-  HoverCardTrigger,
-} from "@prismshadow/penguin-kit"
+import { Button, HoverCard, HoverCardContent, HoverCardTrigger } from "@prismshadow/penguin-kit"
 
 type Source = {
   url: string

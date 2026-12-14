@@ -72,6 +72,12 @@ A right dock’s header has the height of the [Chat Header](/docs/components/cha
 
 <ComponentPreview name="dock-side" />
 
+### Compact Sub-bar
+
+Use `size="sm"` on `DockSubBar` when the bar has no pane header beside it to line up with, as in a bottom dock. The header and the bar are then two 36px strips.
+
+<ComponentPreview name="dock-sub-bar-sm" />
+
 ### Show and Hide
 
 Control `open` with a [Toggle](/docs/components/toggle) to show and hide the dock. Closing the last tab doesn't hide the dock; set `open` to `false` in that tab's `onClose`.
@@ -134,7 +140,13 @@ Icon buttons at the end of the header, such as add and hide.
 
 ### DockSubBar
 
-A panel’s own bar under the dock’s header, such as a file’s breadcrumb or a browser’s address row. It has the pane-header height, `--pane-header-height`, and a border below. Put it between `DockHeader` and `DockContent`, or first in a `DockContent` laid out as a column.
+| Prop   | Type                | Default     |
+| ------ | ------------------- | ----------- |
+| `size` | `"default" \| "sm"` | `"default"` |
+
+A panel’s own bar under the dock’s header, such as a file’s breadcrumb or a browser’s address row. It has the pane-header height, `--pane-header-height`, and a border below. `size="sm"` makes it a 36px strip, the height of a bottom dock’s header.
+
+Put it between `DockHeader` and `DockContent`, or first in a `DockContent` laid out as a column.
 
 ### DockClose
 

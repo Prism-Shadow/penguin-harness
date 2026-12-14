@@ -1,7 +1,6 @@
 "use client"
 
-import { Button } from "@prismshadow/penguin-kit"
-import { toast } from "@prismshadow/penguin-kit"
+import { Button, toast } from "@prismshadow/penguin-kit"
 
 export function ToastDemo() {
   function showToast() {

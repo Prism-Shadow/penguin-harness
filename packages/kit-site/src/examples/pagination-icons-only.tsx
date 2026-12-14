@@ -1,12 +1,11 @@
-import { Field, FieldLabel } from "@prismshadow/penguin-kit"
 import {
+  Field,
+  FieldLabel,
   Pagination,
   PaginationContent,
   PaginationItem,
   PaginationNext,
   PaginationPrevious,
-} from "@prismshadow/penguin-kit"
-import {
   Select,
   SelectContent,
   SelectGroup,

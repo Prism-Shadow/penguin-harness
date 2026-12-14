@@ -8,8 +8,9 @@ import {
   FieldLegend,
   FieldSet,
   FieldTitle,
+  RadioGroup,
+  RadioGroupItem,
 } from "@prismshadow/penguin-kit"
-import { RadioGroup, RadioGroupItem } from "@prismshadow/penguin-kit"
 
 export function RadioFields() {
   return (

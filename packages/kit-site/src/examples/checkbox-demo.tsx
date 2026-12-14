@@ -1,15 +1,15 @@
 "use client"
 
-import { Checkbox } from "@prismshadow/penguin-kit"
 import {
+  Checkbox,
   Field,
   FieldContent,
   FieldDescription,
   FieldGroup,
   FieldLabel,
   FieldTitle,
+  Label,
 } from "@prismshadow/penguin-kit"
-import { Label } from "@prismshadow/penguin-kit"
 
 export default function CheckboxDemo() {
   return (

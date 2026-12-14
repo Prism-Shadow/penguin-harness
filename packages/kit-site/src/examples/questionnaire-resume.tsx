@@ -1,10 +1,8 @@
 "use client"
 
 import * as React from "react"
-import { toast } from "@prismshadow/penguin-kit"
-
-import { Button } from "@prismshadow/penguin-kit"
 import {
+  Button,
   Questionnaire,
   QuestionnaireActions,
   QuestionnaireChoice,
@@ -18,6 +16,7 @@ import {
   QuestionnaireProgress,
   QuestionnaireSubmit,
   QuestionnaireTitle,
+  toast,
 } from "@prismshadow/penguin-kit"
 
 const items = [

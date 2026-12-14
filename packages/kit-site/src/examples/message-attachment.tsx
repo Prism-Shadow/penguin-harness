@@ -10,9 +10,11 @@ import {
   AttachmentDescription,
   AttachmentMedia,
   AttachmentTitle,
+  Bubble,
+  BubbleContent,
+  Message,
+  MessageContent,
 } from "@prismshadow/penguin-kit"
-import { Bubble, BubbleContent } from "@prismshadow/penguin-kit"
-import { Message, MessageContent } from "@prismshadow/penguin-kit"
 
 import { loginFix } from "../blocks/demo-data"
 

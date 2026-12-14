@@ -1,5 +1,7 @@
-import { Field, FieldError, FieldLabel } from "@prismshadow/penguin-kit"
 import {
+  Field,
+  FieldError,
+  FieldLabel,
   Select,
   SelectContent,
   SelectGroup,

@@ -1,7 +1,6 @@
 import * as React from "react"
 
-import { ScrollArea } from "@prismshadow/penguin-kit"
-import { Separator } from "@prismshadow/penguin-kit"
+import { ScrollArea, Separator } from "@prismshadow/penguin-kit"
 
 // Every session, newest first, as in demo-data's sessionList (the Windows installer one is too long a title here).
 const sessions = [

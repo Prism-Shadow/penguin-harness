@@ -1,6 +1,6 @@
-import { Button } from "@prismshadow/penguin-kit"
-import { Checkbox } from "@prismshadow/penguin-kit"
 import {
+  Button,
+  Checkbox,
   Field,
   FieldDescription,
   FieldGroup,
@@ -8,17 +8,15 @@ import {
   FieldLegend,
   FieldSeparator,
   FieldSet,
-} from "@prismshadow/penguin-kit"
-import { Input } from "@prismshadow/penguin-kit"
-import {
+  Input,
   Select,
   SelectContent,
   SelectGroup,
   SelectItem,
   SelectTrigger,
   SelectValue,
+  Textarea,
 } from "@prismshadow/penguin-kit"
-import { Textarea } from "@prismshadow/penguin-kit"
 
 import { nameLimits, newMachine } from "../blocks/demo-data"
 

@@ -2,8 +2,6 @@
 
 import * as React from "react"
 import type { QuestionnaireItemStatus } from "@shadcn/react/questionnaire"
-import { toast } from "@prismshadow/penguin-kit"
-
 import {
   Questionnaire,
   QuestionnaireActions,
@@ -17,6 +15,7 @@ import {
   QuestionnaireProgress,
   QuestionnaireSubmit,
   QuestionnaireTitle,
+  toast,
 } from "@prismshadow/penguin-kit"
 
 const items = [

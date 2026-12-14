@@ -9,12 +9,10 @@ import {
   CardDescription,
   CardHeader,
   CardTitle,
-} from "@prismshadow/penguin-kit"
-import {
+  type ChartConfig,
   ChartContainer,
   ChartTooltip,
   ChartTooltipContent,
-  type ChartConfig,
 } from "@prismshadow/penguin-kit"
 
 import { dailyTokensK } from "../blocks/demo-data"

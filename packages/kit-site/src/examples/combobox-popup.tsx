@@ -1,7 +1,7 @@
 "use client"
 
-import { Button } from "@prismshadow/penguin-kit"
 import {
+  Button,
   Combobox,
   ComboboxContent,
   ComboboxEmpty,

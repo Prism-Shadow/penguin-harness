@@ -7,8 +7,6 @@ import {
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuTrigger,
-} from "@prismshadow/penguin-kit"
-import {
   Sidebar,
   SidebarHeader,
   SidebarInset,

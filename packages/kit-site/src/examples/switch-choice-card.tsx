@@ -5,8 +5,8 @@ import {
   FieldGroup,
   FieldLabel,
   FieldTitle,
+  Switch,
 } from "@prismshadow/penguin-kit"
-import { Switch } from "@prismshadow/penguin-kit"
 
 export function SwitchChoiceCard() {
   return (

@@ -8,17 +8,15 @@ import {
   FieldDescription,
   FieldGroup,
   FieldLabel,
-} from "@prismshadow/penguin-kit"
-import { Label } from "@prismshadow/penguin-kit"
-import {
+  Label,
   Select,
   SelectContent,
   SelectGroup,
   SelectItem,
   SelectTrigger,
   SelectValue,
+  Switch,
 } from "@prismshadow/penguin-kit"
-import { Switch } from "@prismshadow/penguin-kit"
 
 import { models, sessionModels } from "../blocks/demo-data"
 

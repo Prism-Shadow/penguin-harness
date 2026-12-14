@@ -1,11 +1,11 @@
-import { Button } from "@prismshadow/penguin-kit"
 import {
+  Button,
   Field,
   FieldDescription,
   FieldGroup,
   FieldLabel,
+  Input,
 } from "@prismshadow/penguin-kit"
-import { Input } from "@prismshadow/penguin-kit"
 
 import { person } from "../blocks/demo-data"
 

@@ -1,8 +1,4 @@
-import {
-  Field,
-  FieldLabel,
-} from "@prismshadow/penguin-kit"
-import { Textarea } from "@prismshadow/penguin-kit"
+import { Field, FieldLabel, Textarea } from "@prismshadow/penguin-kit"
 
 export function TextareaField() {
   return (

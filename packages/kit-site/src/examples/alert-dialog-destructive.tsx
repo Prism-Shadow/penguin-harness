@@ -11,8 +11,8 @@ import {
   AlertDialogMedia,
   AlertDialogTitle,
   AlertDialogTrigger,
+  Button,
 } from "@prismshadow/penguin-kit"
-import { Button } from "@prismshadow/penguin-kit"
 
 export function AlertDialogDestructive() {
   return (

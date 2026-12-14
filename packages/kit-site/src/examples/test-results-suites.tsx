@@ -6,8 +6,9 @@ import {
   XIcon,
 } from "lucide-react"
 
-import { CodeBlock, CodeBlockContent } from "@prismshadow/penguin-kit"
 import {
+  CodeBlock,
+  CodeBlockContent,
   Trace,
   TraceCollapsible,
   TraceCollapsibleContent,

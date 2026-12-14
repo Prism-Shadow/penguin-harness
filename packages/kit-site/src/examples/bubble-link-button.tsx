@@ -1,12 +1,6 @@
 "use client"
 
-import { toast } from "@prismshadow/penguin-kit"
-
-import {
-  Bubble,
-  BubbleContent,
-  BubbleGroup,
-} from "@prismshadow/penguin-kit"
+import { Bubble, BubbleContent, BubbleGroup, toast } from "@prismshadow/penguin-kit"
 
 export function BubbleLinkButtonDemo() {
   return (

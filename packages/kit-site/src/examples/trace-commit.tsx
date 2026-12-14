@@ -9,24 +9,20 @@ import {
   CodeBlock,
   CodeBlockContent,
   CodeBlockLine,
-  TraceMeta,
-  TraceTarget,
-} from "@prismshadow/penguin-kit"
-import {
   Sheet,
   SheetContent,
   SheetDescription,
   SheetHeader,
   SheetTitle,
   SheetTrigger,
-} from "@prismshadow/penguin-kit"
-import {
   Trace,
   TraceCollapsible,
   TraceCollapsibleContent,
   TraceCollapsibleTrigger,
   TraceIcon,
   TraceLine,
+  TraceMeta,
+  TraceTarget,
   TraceTitle,
 } from "@prismshadow/penguin-kit"
 

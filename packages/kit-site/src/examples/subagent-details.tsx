@@ -1,7 +1,7 @@
 import { CircleCheckIcon } from "lucide-react"
 
-import { Badge } from "@prismshadow/penguin-kit"
 import {
+  Badge,
   Trace,
   TraceCollapsible,
   TraceCollapsibleContent,

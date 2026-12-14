@@ -1,9 +1,4 @@
-import { Button } from "@prismshadow/penguin-kit"
-import {
-  HoverCard,
-  HoverCardContent,
-  HoverCardTrigger,
-} from "@prismshadow/penguin-kit"
+import { Button, HoverCard, HoverCardContent, HoverCardTrigger } from "@prismshadow/penguin-kit"
 
 import { kitComponentCount } from "../blocks/demo-data"
 

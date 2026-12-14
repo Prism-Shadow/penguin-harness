@@ -1,13 +1,13 @@
-import { Button } from "@prismshadow/penguin-kit"
 import {
+  Button,
   Empty,
   EmptyContent,
   EmptyDescription,
   EmptyHeader,
   EmptyMedia,
   EmptyTitle,
+  Spinner,
 } from "@prismshadow/penguin-kit"
-import { Spinner } from "@prismshadow/penguin-kit"
 
 export function SpinnerEmpty() {
   return (

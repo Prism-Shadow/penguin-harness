@@ -2,7 +2,6 @@
 
 import { TerminalIcon } from "lucide-react"
 
-import { useHighlightedCode } from "@prismshadow/penguin-kit"
 import {
   CodeBlock,
   CodeBlockActions,
@@ -11,6 +10,7 @@ import {
   CodeBlockHeader,
   CodeBlockLine,
   CodeBlockTitle,
+  useHighlightedCode,
 } from "@prismshadow/penguin-kit"
 
 const output = `$ pnpm test

@@ -423,27 +423,6 @@
     content: counter(pin);
     @apply bg-foreground text-background absolute top-0.5 left-0 flex size-5 items-center justify-center rounded-full text-[11px] font-medium tabular-nums;
   }
-  /* /patterns cards (src/pages/patterns-index.tsx): every thumbnail is the same frame, whatever its
-     drawing brings. The drawings (src/site/pattern-art*.tsx) come as a 176 × 132 window or as a card
-     that hugs its rows (40 to 120px tall); here each becomes the one 176 × 132 card frame, with its
-     rows centred in it. A window with a title bar (no padding of its own) keeps its bar at the top.
-     Important, because the drawings size themselves with utilities, which outrank this layer. */
-  .kit-thumb > * {
-    width: 11rem !important;
-    height: 8.25rem !important;
-    aspect-ratio: auto !important;
-    flex: none;
-    justify-content: center;
-  }
-  .kit-thumb > :is(.p-0, .overflow-hidden:not([class*="p-2"])) {
-    justify-content: flex-start;
-  }
-  /* A drawing with no card of its own (a bare stack of parts) gets the frame's; a wrapper round a
-     whole window (a div holding a div card) is left alone. */
-  .kit-thumb > :not(.bg-card, :has(> div.bg-card)) {
-    @apply bg-card ring-foreground/10 rounded-lg p-2.5 ring-1;
-  }
-
   /* Guidelines: at most five one-sentence rules. */
   .kit-guidelines > ul {
     @apply flex list-disc flex-col gap-2 pl-5;

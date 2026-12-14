@@ -7,8 +7,6 @@ import {
   DialogHeader,
   DialogTitle,
   DialogTrigger,
-} from "@prismshadow/penguin-kit"
-import {
   Trace,
   TraceIcon,
   TraceLine,

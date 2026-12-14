@@ -1,14 +1,14 @@
 "use client"
 
-import { Bubble, BubbleContent } from "@prismshadow/penguin-kit"
 import {
+  Bubble,
+  BubbleContent,
   Card,
   CardContent,
   CardHeader,
   CardTitle,
-} from "@prismshadow/penguin-kit"
-import { Message, MessageContent } from "@prismshadow/penguin-kit"
-import {
+  Message,
+  MessageContent,
   MessageScroller,
   MessageScrollerButton,
   MessageScrollerContent,

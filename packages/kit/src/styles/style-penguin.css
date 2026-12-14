@@ -535,9 +535,11 @@
   }
 
   /* MARK: Fold */
-  /* A ghost button lined up with the text above it; quiet until hovered or open. */
+  /* A ghost button lined up with the text above it; quiet until hovered or open. Its box
+     overhangs the text column by its padding, so it never takes a fill (hovered or open, the fill
+     would stick out past the column): the ink is what answers. */
   .pk-fold-trigger {
-    @apply -ms-2 text-muted-foreground hover:text-foreground data-panel-open:text-foreground;
+    @apply -ms-2 text-muted-foreground hover:bg-transparent hover:text-foreground aria-expanded:bg-transparent data-panel-open:text-foreground dark:hover:bg-transparent;
   }
 
   .pk-fold-chevron {
@@ -1997,8 +1999,9 @@
     @apply h-8 min-w-8 px-2.5 has-data-[icon=inline-end]:pr-2 has-data-[icon=inline-start]:pl-2;
   }
 
+  /* The sm contract (MARK: Button): 28px, radius min(radius-md, 10px), 13px text. */
   .pk-toggle-size-sm {
-    @apply h-7 min-w-7 rounded-[min(var(--radius-md),12px)] px-2.5 text-[0.8rem] has-data-[icon=inline-end]:pr-1.5 has-data-[icon=inline-start]:pl-1.5 [&_svg:not([class*='size-'])]:size-3.5;
+    @apply h-7 min-w-7 rounded-[min(var(--radius-md),10px)] px-2.5 text-[0.8125rem] has-data-[icon=inline-end]:pr-1.5 has-data-[icon=inline-start]:pl-1.5 [&_svg:not([class*='size-'])]:size-3.5;
   }
 
   .pk-toggle-size-lg {
@@ -2345,6 +2348,12 @@
     @apply gap-2 rounded-md text-sm focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-offset-background focus-visible:ring-ring;
   }
 
+  /* A row with nothing to open has no chevron but keeps the chevron's column (the mark and the
+     gap before it), so its figures sit in the column of the rows that open. */
+  .pk-trace-collapsible-trigger[data-static] {
+    @apply pe-6;
+  }
+
   /* One recipe for every row of a list: 14px/20px in the UI face, regular, muted. A failed row is
      told by its mark and its word, never by weight or ink. */
   .pk-trace-line {
@@ -2397,6 +2406,17 @@
     @apply mt-2 mb-1 ml-[calc(--spacing(2)-1px)] border-l pl-4 leading-relaxed;
   }
 
+  /* A row's body clips only while its height moves. Open and at rest it clips nothing, so a focus
+     ring, a menu placed inside it or a stuck head's fill (below) can reach past its box. The switch
+     is the last step of the height's own duration. */
+  .pk-trace-collapsible-content[data-open]:not([data-starting-style], [data-ending-style]) {
+    overflow: visible;
+    transition-property: height, opacity, overflow;
+    transition-duration: var(--duration-spring-spatial-default), var(--duration-spring-effects-default), var(--duration-spring-spatial-default);
+    transition-timing-function: var(--ease-spring-spatial-default), var(--ease-spring-effects-default), step-end;
+    transition-behavior: allow-discrete;
+  }
+
   /* The head of a group of rows (a turn's work) is the one medium line of the list, on one line. */
   .pk-trace-collapsible[data-variant=group] > :is(.pk-trace-collapsible-trigger, [data-sticky-head]) .pk-trace-title {
     @apply truncate font-medium whitespace-nowrap;
@@ -2421,17 +2441,20 @@
   }
 
   /* Pinned, the head takes the fill of the surface the transcript is on (the canvas, unless
-     `--trace-sticky-background` names another, as inside a card) and a hairline under it. At
-     rest it has no fill, so it never shows as a band on a surface of another colour. */
+     `--trace-sticky-background` names another, as inside a card) and a hairline under it. Both
+     run the scroller's whole width, whatever the head's own indent: they are painted as a border
+     image set out sideways, which the scroller clips at its edges and which adds nothing to
+     scroll. At rest it has no fill, so it never shows as a band on a surface of another colour. */
   .pk-message-scroller-viewport [data-sticky-head][data-stuck] {
+    --trace-sticky-fill: var(--trace-sticky-background, var(--background));
+    --trace-sticky-rule: var(--border);
     @apply rounded-none;
-    background: var(--trace-sticky-background, var(--background));
-    box-shadow: 0 1px 0 0 var(--border);
+    border-image: linear-gradient(var(--trace-sticky-fill) calc(100% - 1px), var(--trace-sticky-rule) calc(100% - 1px)) fill 0 / 0 / 2px 100vw 1px;
   }
 
   /* Two stuck heads share one hairline, under the lower one. */
   .pk-message-scroller-viewport .pk-trace-collapsible:has(> .pk-trace-collapsible-content [data-stuck]) > [data-sticky-head][data-stuck] {
-    box-shadow: none;
+    --trace-sticky-rule: var(--trace-sticky-fill);
   }
 
   /* MARK: Code Block */
@@ -2506,6 +2529,13 @@
      must stay readable there. */
   .pk-message-scroller-viewport:has([data-stuck]) {
     --scroll-fade-t-size: 0px;
+  }
+
+  /* A row off screen is skipped (content-visibility), which also clips each row's paint to its own
+     box. The row that holds a stuck head lets it out, so the head's fill and hairline reach the
+     scroller's edges through the content's padding. */
+  .pk-message-scroller-item:has([data-stuck]) {
+    overflow-clip-margin: 100vw;
   }
 
   /* MARK: Message */
@@ -3728,9 +3758,10 @@
     @apply h-9 gap-1 border-b px-1.5 in-data-[side=right]:h-(--pane-header-height) in-data-[side=right]:px-2;
   }
 
-  /* A panel's own bar: the same height and rule as the header over it. */
+  /* A panel's own bar: the same height and rule as the header over it. Compact, it is the 36px
+     strip of a bottom dock's header. */
   .pk-dock-sub-bar {
-    @apply h-(--pane-header-height) gap-1 border-b px-2;
+    @apply h-(--pane-header-height) gap-1 border-b px-2 data-[size=sm]:h-9;
   }
 
   /* The strip fades over 24px at the edge it can scroll toward, at full strength as soon as a
@@ -3780,6 +3811,13 @@
     @apply gap-x-4 gap-y-3;
   }
 
+  /* The title's column asks for the title's own width, so a full row of actions stays beside a
+     short title. With a description under it the column asks for 15rem: a sentence needs that
+     much to read, and the actions go under it sooner. */
+  .pk-page-header-content {
+    @apply basis-auto has-[>.pk-page-header-description]:basis-60;
+  }
+
   .pk-page-header-media {
     @apply group-data-[size=sm]/page-header:-me-1;
   }
@@ -3820,7 +3858,7 @@
         @apply basis-full;
       }
 
-      > .pk-page-header-actions > :is([data-slot="input"], [data-slot="input-group"], [data-grow]) {
+      > .pk-page-header-actions > :is([data-slot="input"], [data-slot="input-group"], [data-slot="search-input"], [data-grow]) {
         @apply min-w-24 flex-1;
       }
 
@@ -3840,7 +3878,7 @@
         @apply basis-full;
       }
 
-      > .pk-page-header-actions > :is([data-slot="input"], [data-slot="input-group"], [data-grow]) {
+      > .pk-page-header-actions > :is([data-slot="input"], [data-slot="input-group"], [data-slot="search-input"], [data-grow]) {
         @apply min-w-24 flex-1;
       }
 
@@ -3860,7 +3898,7 @@
         @apply basis-full;
       }
 
-      > .pk-page-header-actions > :is([data-slot="input"], [data-slot="input-group"], [data-grow]) {
+      > .pk-page-header-actions > :is([data-slot="input"], [data-slot="input-group"], [data-slot="search-input"], [data-grow]) {
         @apply min-w-24 flex-1;
       }
 
@@ -4279,12 +4317,42 @@
     @apply gap-1.5 text-xs;
   }
 
+  /* The labels stay put while the tracks scroll, so the start fade belongs at the labels' edge,
+     not the box's: the label column is whole, and a bar fades out over 24px as it slides under
+     it. The end fades as any sideways scroller does. (`black` is the mask's opaque stop, not a colour
+     that is drawn.) */
+  .pk-timeline-lanes:has(.pk-timeline-lane-label) {
+    --scroll-fade-s-size: --spacing(6);
+    --timeline-label-edge: var(--timeline-label, 6rem);
+    --scroll-fade-mask: linear-gradient(
+      to right,
+      black var(--timeline-label-edge),
+      transparent var(--timeline-label-edge),
+      black calc(var(--timeline-label-edge) + var(--scroll-fade-s, 0px)),
+      black calc(100% - var(--scroll-fade-e, 0px)),
+      transparent 100%
+    );
+  }
+
+  .pk-timeline-lanes:has(.pk-timeline-lane-label):where([dir="rtl"], [dir="rtl"] *) {
+    --scroll-fade-mask: linear-gradient(
+      to left,
+      black var(--timeline-label-edge),
+      transparent var(--timeline-label-edge),
+      black calc(var(--timeline-label-edge) + var(--scroll-fade-s, 0px)),
+      black calc(100% - var(--scroll-fade-e, 0px)),
+      transparent 100%
+    );
+  }
+
   .pk-timeline-lane {
     @apply h-5;
   }
 
+  /* The label is as tall as its lane (its text centred), so no edge of a bar shows over or under
+     it while the bar is behind it. */
   .pk-timeline-lane-label {
-    @apply text-muted-foreground bg-(--timeline-surface,var(--background)) pe-2 text-end;
+    @apply text-muted-foreground bg-(--timeline-surface,var(--background)) content-center self-stretch pe-2 text-end;
   }
 
   .pk-timeline-lane-track {

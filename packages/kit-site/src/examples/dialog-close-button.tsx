@@ -1,5 +1,5 @@
-import { Button } from "@prismshadow/penguin-kit"
 import {
+  Button,
   Dialog,
   DialogClose,
   DialogContent,
@@ -8,9 +8,9 @@ import {
   DialogHeader,
   DialogTitle,
   DialogTrigger,
+  Input,
+  Label,
 } from "@prismshadow/penguin-kit"
-import { Input } from "@prismshadow/penguin-kit"
-import { Label } from "@prismshadow/penguin-kit"
 
 import { sessions, shareUrl } from "../blocks/demo-data"
 

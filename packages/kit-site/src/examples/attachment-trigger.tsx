@@ -9,8 +9,6 @@ import {
   AttachmentMedia,
   AttachmentTitle,
   AttachmentTrigger,
-} from "@prismshadow/penguin-kit"
-import {
   Dialog,
   DialogContent,
   DialogDescription,

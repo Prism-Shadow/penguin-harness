@@ -4,8 +4,14 @@ import * as React from "react"
 import { addDays } from "date-fns"
 import { type DateRange } from "react-day-picker"
 
-import { Calendar, CalendarDayButton, calendarDayLabel, useKitLocale } from "@prismshadow/penguin-kit"
-import { Card, CardContent } from "@prismshadow/penguin-kit"
+import {
+  Calendar,
+  CalendarDayButton,
+  calendarDayLabel,
+  Card,
+  CardContent,
+  useKitLocale,
+} from "@prismshadow/penguin-kit"
 
 import { dailyTokensK, monthCost, today } from "../blocks/demo-data"
 

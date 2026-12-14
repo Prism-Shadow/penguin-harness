@@ -6,8 +6,6 @@ import {
   Collapsible,
   CollapsibleContent,
   CollapsibleTrigger,
-} from "@prismshadow/penguin-kit"
-import {
   Sidebar,
   SidebarContent,
   SidebarGroup,

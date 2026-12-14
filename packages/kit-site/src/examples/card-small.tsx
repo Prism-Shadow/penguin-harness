@@ -1,6 +1,6 @@
 
-import { Button } from "@prismshadow/penguin-kit"
 import {
+  Button,
   Card,
   CardDescription,
   CardFooter,

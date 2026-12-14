@@ -3,15 +3,13 @@
 import * as React from "react"
 import { AudioLinesIcon, PlusIcon } from "lucide-react"
 
-import { Button } from "@prismshadow/penguin-kit"
-import { ButtonGroup } from "@prismshadow/penguin-kit"
 import {
+  Button,
+  ButtonGroup,
   InputGroup,
   InputGroupAddon,
   InputGroupButton,
   InputGroupInput,
-} from "@prismshadow/penguin-kit"
-import {
   Tooltip,
   TooltipContent,
   TooltipTrigger,

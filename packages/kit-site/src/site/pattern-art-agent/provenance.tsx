@@ -27,6 +27,7 @@ import {
 import { tokenRefresh } from "../../blocks/demo-data"
 import { Line, Pin } from "../pattern-art"
 import { AgentSays, C, Pane, UserSays, useT } from "./common"
+import { ThumbCard } from "../pattern-thumb"
 
 /* Who did what: the agent's name on its reply, what it is doing now, who changed each file, and
    the commit trailer. */
@@ -215,7 +216,7 @@ export const provenanceArt = {
 
 export function ProvenanceThumb() {
   return (
-    <div className="bg-card ring-foreground/10 flex w-44 flex-col gap-2 rounded-lg p-2.5 ring-1">
+    <ThumbCard>
       <span className="flex items-center gap-1.5">
         <AgentAvatar id="fixer" size={14} />
         <Line className="w-1/3" />
@@ -230,6 +231,6 @@ export function ProvenanceThumb() {
           </span>
         ))}
       </span>
-    </div>
+    </ThumbCard>
   )
 }

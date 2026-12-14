@@ -4,8 +4,8 @@ import {
   FieldGroup,
   FieldLabel,
   FieldSet,
+  Input,
 } from "@prismshadow/penguin-kit"
-import { Input } from "@prismshadow/penguin-kit"
 
 import { nameLimits, passwordMinLength, person } from "../blocks/demo-data"
 

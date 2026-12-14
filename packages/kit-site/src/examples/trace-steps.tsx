@@ -1,8 +1,9 @@
 import { ChevronRightIcon, FileTextIcon, SearchIcon } from "lucide-react"
 
-import { Badge } from "@prismshadow/penguin-kit"
-import { CodeBlock, CodeBlockContent } from "@prismshadow/penguin-kit"
 import {
+  Badge,
+  CodeBlock,
+  CodeBlockContent,
   Trace,
   TraceCollapsible,
   TraceCollapsibleContent,

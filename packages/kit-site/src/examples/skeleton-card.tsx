@@ -1,5 +1,4 @@
-import { Card, CardContent, CardHeader } from "@prismshadow/penguin-kit"
-import { Skeleton } from "@prismshadow/penguin-kit"
+import { Card, CardContent, CardHeader, Skeleton } from "@prismshadow/penguin-kit"
 
 export function SkeletonCard() {
   return (

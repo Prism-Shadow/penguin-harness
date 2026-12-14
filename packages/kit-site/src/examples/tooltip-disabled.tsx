@@ -1,9 +1,4 @@
-import { Button } from "@prismshadow/penguin-kit"
-import {
-  Tooltip,
-  TooltipContent,
-  TooltipTrigger,
-} from "@prismshadow/penguin-kit"
+import { Button, Tooltip, TooltipContent, TooltipTrigger } from "@prismshadow/penguin-kit"
 
 export function TooltipDisabled() {
   return (

@@ -2,8 +2,8 @@
 
 import * as React from "react"
 
-import { Button } from "@prismshadow/penguin-kit"
 import {
+  Button,
   Card,
   CardAction,
   CardContent,
@@ -11,10 +11,8 @@ import {
   CardFooter,
   CardHeader,
   CardTitle,
-} from "@prismshadow/penguin-kit"
-import { Input } from "@prismshadow/penguin-kit"
-import { Label } from "@prismshadow/penguin-kit"
-import {
+  Input,
+  Label,
   ToggleGroup,
   ToggleGroupItem,
 } from "@prismshadow/penguin-kit"
