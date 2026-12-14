@@ -108,6 +108,27 @@ describe("work display modes", () => {
     expect(elapsed()).toBe("400ms");
   });
 
+  it("keeps an incomplete history record from restarting the group clock on a new turn", async () => {
+    const now = Date.now();
+    const previous = { ...call(1), callStartedAtMs: now - 90_000, durationMs: 400 };
+    const interrupted = {
+      ...call(2),
+      callStartedAtMs: now - 86_000,
+      output: "",
+      outputComplete: false,
+    };
+    const elapsed = () => shownText(header().querySelector("[data-step-elapsed]")!);
+    const items = [previous, interrupted];
+    const view = await mount(
+      h(ThemeProvider, null, h(SessionWorkGroup, { items, ctx: context, isLast: false })),
+    );
+    expect(elapsed()).toBe("400ms");
+    await view.rerender(group(items, { ...context, taskRunning: false }));
+    expect(elapsed()).toBe("400ms");
+    await view.rerender(group([previous, { ...interrupted, workOutcome: { state: "stopped" } }]));
+    expect(elapsed()).toBe("400ms");
+  });
+
   it("defaults to running groups whose closed tool rows keep their description", async () => {
     const view = await mount(group([think(1, "First decision"), call(2)]));
     expect(header().getAttribute("aria-expanded")).toBe("true");
