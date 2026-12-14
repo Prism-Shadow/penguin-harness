@@ -14,8 +14,14 @@
  * and raw `cdp Input.*` — goes through it, whoever sent it. Its own switch commands go to the link
  * underneath, keeping the order the link keeps. The switch is the gate's alone: raw CDP may not
  * send it (`reservedCdpMethod`), so an agent can neither lock the user out nor unlock itself.
+ *
+ * Once the user takes control of a tab, the gate refuses every further agent input to it
+ * (`user_in_control`), so an action already under way when they took it stops at its next input
+ * event instead of clicking or typing under the user's hand. A release (`mouseReleased`, `keyUp`)
+ * still goes through: a press the agent began is never left held down.
  */
 import type { DesktopBrowserCommand } from "@prismshadow/penguin-server/api";
+import { BrowserLinkError } from "./link.js";
 import type { BrowserLink } from "./link.js";
 
 /** The CDP switch that makes a page ignore input. */
@@ -39,6 +45,19 @@ export function droppedWhileIgnoring(method: string): boolean {
 function inputTab(command: DesktopBrowserCommand): number | null {
   if (command.op === "cdp" && droppedWhileIgnoring(command.method)) return command.tabId;
   return null;
+}
+
+/**
+ * The tab an agent input command would start something in — a move, a press, a key, a scroll,
+ * inserted text — or null: any other command, and the release that ends a press already made.
+ */
+function startedInputTab(command: DesktopBrowserCommand): number | null {
+  if (command.op !== "cdp" || !command.method.startsWith("Input.")) return null;
+  if (reservedCdpMethod(command.method)) return null;
+  const type = command.params?.type;
+  if (command.method === "Input.dispatchMouseEvent" && type === "mouseReleased") return null;
+  if (command.method === "Input.dispatchKeyEvent" && type === "keyUp") return null;
+  return command.tabId;
 }
 
 /** After the last agent input event, how long the switch stays off before it goes on again. */
@@ -186,9 +205,15 @@ export class InputGate {
 
 /**
  * `link` as the driver sees it: every agent input command for a blocked tab goes through the
- * gate (switch off around it); everything else, and every other member, is the link's own.
+ * gate (switch off around it), and one that would start input in a tab the user holds
+ * (`userHolds`) is refused with `user_in_control`; everything else, and every other member, is the
+ * link's own.
  */
-export function gatedLink(link: BrowserLink, gate: InputGate): BrowserLink {
+export function gatedLink(
+  link: BrowserLink,
+  gate: InputGate,
+  userHolds: (tabId: number) => boolean = () => false,
+): BrowserLink {
   return {
     get backend() {
       return link.backend;
@@ -203,6 +228,10 @@ export function gatedLink(link: BrowserLink, gate: InputGate): BrowserLink {
       return link.connected;
     },
     request(command, timeoutMs) {
+      const started = startedInputTab(command);
+      if (started !== null && userHolds(started)) {
+        return Promise.reject(new BrowserLinkError("refused", "user_in_control"));
+      }
       const tabId = inputTab(command);
       if (tabId === null || !gate.blocked(tabId)) return link.request(command, timeoutMs);
       return gate.through(tabId, () => link.request(command, timeoutMs));

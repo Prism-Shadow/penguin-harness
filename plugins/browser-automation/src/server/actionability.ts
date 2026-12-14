@@ -29,6 +29,9 @@ import type { TabPointers } from "./pointer.js";
 import { checkTarget, describeTarget, pageTargetError, targetError } from "./target.js";
 import type { BrowserTarget } from "./target.js";
 
+/** How long typing waits to reach its field with the pointer before it types without moving. */
+const APPROACH_WAIT_MS = 600;
+
 export interface ActionabilityTiming {
   /** The longest an action waits for its target to become actionable. */
   actionTimeoutMs: number;
@@ -75,10 +78,14 @@ export class Actionability {
    * Waits until `target` can be clicked and answers where, scrolling it into view on the way;
    * throws the 422 that says why it cannot (see the module doc).
    */
-  async locate(tabId: number, target: BrowserTarget): Promise<Located> {
+  async locate(
+    tabId: number,
+    target: BrowserTarget,
+    waitMs = this.deps.timing.actionTimeoutMs,
+  ): Promise<Located> {
     checkTarget(target);
     const { u, v } = landingFractions(this.deps.rng);
-    const deadline = this.deps.now() + this.deps.timing.actionTimeoutMs;
+    const deadline = this.deps.now() + waitMs;
     let wheelRounds = 0;
     let lastScrollBox: Box | null = null;
     for (;;) {
@@ -191,8 +198,8 @@ export class Actionability {
 
   /**
    * Before typing: waits, as for a click, for the target to be attached, visible and enabled,
-   * then focuses it and selects what it holds so the text replaces it. Answers what the field
-   * held and whether it is a password field.
+   * then focuses it and selects what it holds so the text replaces it, and moves the pointer onto
+   * it. Answers what the field held and whether it is a password field.
    */
   async focus(tabId: number, target: BrowserTarget): Promise<{ before: string; secret: boolean }> {
     checkTarget(target);
@@ -206,10 +213,28 @@ export class Actionability {
       if (answer.error !== undefined) throw this.failure(target, answer);
       throw new HttpError(422, "script_error", "The page gave no answer.");
     }
+    await this.approach(tabId, target);
     return {
       before: typeof answer.before === "string" ? answer.before : "",
       secret: answer.secret === true,
     };
+  }
+
+  /**
+   * Moves the pointer onto a field it just focused, as a hand goes to a field before typing, so
+   * the window's cursor shows where the text goes. A field the pointer cannot reach within a short
+   * wait (covered by a styled label, scrolled away again) is typed into all the same: only a
+   * refusal of the input itself (the user took control) or a lost tab stops the typing.
+   */
+  private async approach(tabId: number, target: BrowserTarget): Promise<void> {
+    let at: Located;
+    try {
+      at = await this.locate(tabId, target, APPROACH_WAIT_MS);
+    } catch (err) {
+      if (err instanceof HttpError && err.status === 422) return;
+      throw err;
+    }
+    await this.deps.pointers.moveTo(tabId, at.point, at.box.width, at.viewport);
   }
 
   private seconds(): number {
