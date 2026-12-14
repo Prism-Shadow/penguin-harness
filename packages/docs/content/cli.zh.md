@@ -141,7 +141,7 @@ Ctrl-C 的行为取决于 REPL 当时的状态：
 
 ## penguin tui
 
-启动原生终端界面 (TUI)，与 PenguinHarness 服务器上的 Agent 交互式对话。`penguin tui` 是主命令，`penguin cli` 是别名，`penguin chat --tui` 打开的是同一套界面。
+启动全屏原生终端界面 (TUI)，与 PenguinHarness 服务器上的 Agent 交互式对话。`penguin tui` 是主命令，`penguin cli` 是别名，`penguin chat --tui` 打开的是同一套全屏界面。
 
 该命令需要交互式终端 (TTY)。逐行交互式 REPL 继续由 [`penguin chat`](#penguin-chat) 提供，单次执行与脚本调用继续由 [`penguin run`](#penguin-run) 提供。
 
@@ -152,6 +152,8 @@ penguin chat --tui [options]
 ```
 
 `penguin tui` 沿用 [`penguin chat`](#penguin-chat) 的全部选项（含 `--verbose`），默认值与 `--resume` 规则一致。
+
+TUI 默认以全屏方式运行，输入框与底栏固定在底部，退出时恢复原来的终端屏幕。用鼠标滚轮或 `PageUp` / `PageDown` 只滚动对话记录；流式输出默认自动跟随底部，向上翻阅时不会把视图拉回底部，按 `Ctrl+Home` 跳到顶部，按 `Ctrl+End` 回到最新输出。
 
 默认情况下，Markdown 会随终端宽度自适应排版，思考过程保持折叠。标题、强调、行内代码、链接与表头以不同颜色区分，设置 `NO_COLOR` 可关闭着色。菜单与选择器将选中项的详情固定显示在列表下方，键盘切换选项时列表行不会上下跳动。
 
@@ -204,7 +206,8 @@ Task 运行期间要离开 TUI，可输入 `/exit`（或 `/quit`），或在草�
 | `Shift+Enter` | 插入换行（也支持 `Ctrl+J` 或行尾 `\`）。 |
 | `Alt+Up` | 撤回最新一条排队消息到草稿，或调回上一条历史输入。 |
 | `Escape` | 中断当前运行、取消补全或历史搜索、关闭弹层，或在审批时只拒绝这一次工具调用。 |
-| `PgUp` / `PgDn` | 审批内容较长时翻页查看末尾参数后再决定。 |
+| `PgUp` / `PgDn` | 滚动对话记录（也支持鼠标滚轮，输入框与底栏保持固定）；审批内容较长时翻页查看末尾参数后再决定。 |
+| `Ctrl+Home` / `Ctrl+End` | 跳到对话记录顶部（`Ctrl+Home`）或回到最新输出（`Ctrl+End`）。 |
 | `Ctrl+C` | 清空草稿、取消历史搜索、中断运行、拒绝审批、关闭弹层，或空闲时连按两次离开。 |
 | `Ctrl+D` | 草稿为空时退出并断开连接（审批期间忽略）。 |
 | `Ctrl+G` | 暂停 TUI 并在 `$VISUAL` 或 `$EDITOR` 中编辑当前草稿。 |

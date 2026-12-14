@@ -141,7 +141,7 @@ What Ctrl-C does depends on the REPL's state:
 
 ## penguin tui
 
-Opens the native terminal UI (TUI) for interactive conversations over the PenguinHarness server. `penguin tui` is the canonical command, `penguin cli` is an alias, and `penguin chat --tui` starts the same interface.
+Opens the fullscreen native terminal UI (TUI) for interactive conversations over the PenguinHarness server. `penguin tui` is the canonical command, `penguin cli` is an alias, and `penguin chat --tui` starts the same fullscreen interface.
 
 The TUI requires an interactive terminal (TTY). Plain [`penguin chat`](#penguin-chat) keeps the line-oriented REPL, and [`penguin run`](#penguin-run) stays available for single-shot and scripted runs.
 
@@ -152,6 +152,8 @@ penguin chat --tui [options]
 ```
 
 `penguin tui` accepts every option listed under [`penguin chat`](#penguin-chat) (including `--verbose`), with the same defaults and `--resume` rules.
+
+The TUI runs fullscreen by default with the editor and footer pinned at the bottom, and restores your original terminal screen on exit. Use the mouse wheel or `PageUp` / `PageDown` to scroll the transcript only. Streaming output follows the bottom automatically without pulling you away while you scroll up to read; press `Ctrl+Home` to jump to the top and `Ctrl+End` to return to the latest output.
 
 By default, Markdown renders to fit the terminal width and reasoning stays collapsed. Headings, emphasis, inline code, links, and table headers use distinct colors, and `NO_COLOR` disables color styling. Menus and pickers show the selected item's details in a fixed area below the list, so rows do not shift during keyboard navigation.
 
@@ -204,7 +206,8 @@ For long approval payloads, press `PgUp` or `PgDn` to page through the prompt an
 | `Shift+Enter` | Insert a newline (also `Ctrl+J` or a trailing `\`). |
 | `Alt+Up` | Withdraw the latest queued message into the draft, or recall the previous prompt. |
 | `Escape` | Interrupt the active run, cancel completion or history search, close an overlay, or deny just the pending tool call during approval. |
-| `PgUp` / `PgDn` | During approval, page through a long payload to review the last arguments before deciding. |
+| `PgUp` / `PgDn` | Scroll the transcript (or use the mouse wheel, leaving the editor and footer pinned); during approval, page through a long payload to review the last arguments before deciding. |
+| `Ctrl+Home` / `Ctrl+End` | Jump to the top of the transcript (`Ctrl+Home`) or return to the latest output (`Ctrl+End`). |
 | `Ctrl+C` | Clear a non-empty draft, cancel history search, interrupt an active run, deny approval, close an overlay, or press twice while idle to leave. |
 | `Ctrl+D` | Exit and detach when the draft is empty (ignored during approval). |
 | `Ctrl+G` | Edit the current draft in `$VISUAL` or `$EDITOR` while the TUI suspends. |
