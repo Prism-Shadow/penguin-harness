@@ -17,6 +17,7 @@ Usage and cost now tell text apart from images, video, audio and billed tool cal
 - **Plugins.** `ProjectModelRequestEnd`, how a plugin's ProjectModelRequest ends, keeps `usage` one number per bucket (the bucket's Tokens; a billed tool call is not one) and gains `usageByModality`, MMSP's usage split by modality, which the host records.
 - **Models page.** Cards show the text prices; a bucket whose text price is 0 while a modality has one shows that price with a short tag, and hovering the prices lists every modality price. The model dialog edits them under **Price by modality**, which opens on its own when the row has any.
 - **Live estimates.** The toolbar cost chip and the per-Task footer price the split the same way the server does.
+- **MMSP 0.6.0 clients.** MMSP's new `dashscope-video` client (DashScope video synthesis) gets its protocol path, and a model on it is offered for video generation only.
 
 ## Compatibility
 
