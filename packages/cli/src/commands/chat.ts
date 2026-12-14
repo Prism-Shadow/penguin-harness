@@ -72,6 +72,7 @@ import { composerModeCommand } from "../composer-mode-command.js";
 import { parseGoalCommand } from "../goal-command.js";
 import {
   appliedOnModel,
+  minimalNone,
   parseThinkingCommand,
   resolveThinkingLevel,
   thinkingChoices,
@@ -320,7 +321,10 @@ export function registerChatCommand(chat: Command, t: Messages): void {
       /** The line naming what a level applies as on the conversation's model, where it does not list it. */
       const appliedNote = (thinking: ModelThinkingFacts | undefined, level: string): string => {
         const applied = appliedOnModel(thinking, level);
-        return applied !== undefined ? `${t.thinkingApplied(level, applied)}\n` : "";
+        return (
+          (applied !== undefined ? `${t.thinkingApplied(level, applied)}\n` : "") +
+          (minimalNone(thinking, level) ? `${t.thinkingNoneMinimal}\n` : "")
+        );
       };
 
       // The chat follows runs it did not start, whose input nobody typed here: echo it.

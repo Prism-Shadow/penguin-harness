@@ -11,14 +11,20 @@ export {
   effectiveThinkingLevel,
   heldThinkingSwitch,
   isOnOffLadder,
+  modelDefaultLevel,
   needsThinkingSwitchConfirm,
   offersThinkingChoice,
   pickerLevelLabel,
   pickerLevels,
+  rowLevelNames,
   sessionThinkingLevel,
   thinkingLevelLabel,
   trailingCompaction,
 } from "./thinking-level";
 export type { StagedThinkingSwitch, ThinkingRow, ThinkingSwitchItem } from "./thinking-level";
 
-export { ThinkingLevelSelect, thinkingLevelName } from "./thinking-level-select";
+export {
+  ThinkingLevelSelect,
+  thinkingLevelName,
+  thinkingOnOffNames,
+} from "./thinking-level-select";

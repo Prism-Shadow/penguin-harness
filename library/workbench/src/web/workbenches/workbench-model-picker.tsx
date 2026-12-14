@@ -18,6 +18,8 @@ import {
   offersThinkingChoice,
   pickerLevelLabel,
   pickerLevels,
+  rowLevelNames,
+  thinkingOnOffNames,
 } from "@prismshadow/penguin-web/internal";
 
 type Choice = ModelRefDto & { label: string };
@@ -130,15 +132,13 @@ export function WorkbenchModelPicker({
           ([agent, defaults, models]) => {
             const row = model ? models?.models.find((m) => sameModelRef(m, model)) : undefined;
             const levels = pickerLevels(row);
-            const onOff = { off: S.chat.thinkingOff, on: S.chat.thinkingOn };
-            // An on/off model names its two levels Off / On wherever the page shows a level.
-            const names = isOnOffLadder(levels)
-              ? {
-                  ...S.chat.thinkingLevelNames,
-                  [levels[0]!]: onOff.off,
-                  [levels[1]!]: onOff.on,
-                }
-              : S.chat.thinkingLevelNames;
+            const onOff = thinkingOnOffNames();
+            // An on/off model names its two levels Off / On wherever the page shows a level, and
+            // a model whose `none` is its least effort names it Minimal.
+            const rowNames = rowLevelNames(S.chat.thinkingLevelNames, onOff.minimal, row);
+            const names = isOnOffLadder(levels, row)
+              ? { ...rowNames, [levels[0]!]: onOff.off, [levels[1]!]: onOff.on }
+              : rowNames;
             answer(id, {
               thinking: {
                 defaultLevel: appliedLevel(
@@ -154,8 +154,8 @@ export function WorkbenchModelPicker({
                 options: offersThinkingChoice(levels)
                   ? levels.map((value) => ({
                       value,
-                      label: isOnOffLadder(levels)
-                        ? (pickerLevelLabel(names, onOff, levels, value) ?? value)
+                      label: isOnOffLadder(levels, row)
+                        ? (pickerLevelLabel(names, onOff, levels, value, row) ?? value)
                         : S.chat.thinkingLevelMenuName(names[value] ?? value, value),
                     }))
                   : [],

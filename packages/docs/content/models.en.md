@@ -375,7 +375,7 @@ Both actions run on the server, as `POST /api/projects/:id/models/sync-presets` 
 
 The thinking level sets how much the model reasons before it answers. There are six levels: `none | low | medium | high | xhigh | max`. Each agent has a default, `model.thinking_level` in `system_config.yaml` (see [Agent config](/configuration#agent-config)). A new agent starts at `medium`.
 
-Each picker offers only the levels its model tells apart. MMSP derives them from what the model's client actually sends: levels that send the same thing upstream are listed once, and `none` appears only where the model can turn thinking off. A custom model gets its levels the same way, from its model id and protocol. A model that can only turn thinking off or on reads **Off** / **On**; a model with fewer than two levels shows no picker. The Agent settings page is not tied to a model, so it offers `low` through `max`.
+Each picker offers only the levels its model tells apart. MMSP derives them from what the model's client actually sends: levels that send the same thing upstream are listed once, and a model that cannot turn thinking off lists no `none`. Where `none` is the model's least effort rather than thinking off (Gemini's minimal, for example), it reads **Minimal**, never **Off**. A custom model gets its levels the same way, from its model id and protocol. A model that can only turn thinking off or on reads **Off** / **On**; a model with fewer than two levels shows no picker. A Penguin Go model lists the levels of the model it serves. The Agent settings page is not tied to a model, so it offers `low` through `max`.
 
 A stored level the model does not list displays as the level it applies as there, for example `medium` as `high` on DeepSeek V4. The request still carries the stored level, and nothing stored is rewritten.
 
@@ -393,6 +393,10 @@ Every level is labeled with the value it sends, so the label names exactly what 
 ### Narrow a model's levels
 
 In a model's settings dialog, **Thinking levels** under **Details** lists the levels derived for the saved model. Turn levels off to keep them out of every picker for that model; at least two stay on. With all of them on, nothing is stored. The choice narrows the pickers only, never a request, and is saved as `thinking_levels` on the model's entry. **Restore defaults** clears it. After changing the model id, group, protocol or base URL, save first: the levels follow the saved connection.
+
+### Chat Completions models
+
+Many Chat Completions endpoints reject a thinking parameter (`reasoning_effort`), so a model on the Chat Completions protocol sends one only once it is opted in. A preset row is opted in where MMSP has verified that its endpoint accepts the parameter. A model you add yourself starts with no thinking parameter and shows no picker: in its settings dialog, **Thinking levels** starts with nothing ticked, and ticking at least two levels opts it in. Until then no level goes out for that model, whatever an agent, a conversation or the Project default has stored.
 
 ### In a new chat
 

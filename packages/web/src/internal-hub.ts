@@ -48,14 +48,17 @@ export {
   effectiveThinkingLevel,
   heldThinkingSwitch,
   isOnOffLadder,
+  modelDefaultLevel,
   modelLabel,
   needsThinkingSwitchConfirm,
   offersThinkingChoice,
   pickerLevelLabel,
   pickerLevels,
+  rowLevelNames,
   sessionThinkingLevel,
   thinkingLevelLabel,
   thinkingLevelName,
+  thinkingOnOffNames,
   trailingCompaction,
 } from "@prismshadow/penguin-library-model/web";
 export {

@@ -160,12 +160,20 @@ export interface ModelInfo {
 
 /** A row's thinking levels, as the pickers use them. */
 export interface ModelThinkingDto {
-  /** MMSP's levels for the row: distinct effective levels low to high, `none` only where thinking can be turned off. Empty = no thinking parameter is sent. */
+  /** MMSP's levels for the row: distinct effective levels low to high. Empty = no thinking parameter is sent. On a `withheld` row, the levels its client could send — what the model editor offers to opt in with. */
   derived: ThinkingLevelName[];
-  /** The levels the pickers list: the override kept to `derived`, else `derived`. Fewer than two = no picker. */
+  /** The levels the pickers list: the override kept to `derived`, else `derived`; empty on a `withheld` row. Fewer than two (and no `optIn`) = no picker. */
   levels: ThinkingLevelName[];
   /** For each generic level, the listed level a request at it applies as (a stored level outside `levels` displays as this). */
   appliesAs: Partial<Record<ThinkingLevelName, ThinkingLevelName>>;
+  /** The model's own default level, one of `levels`; absent where MMSP names none or the override leaves it out. */
+  defaultLevel?: ThinkingLevelName;
+  /** `none` is listed but is the model's minimal effort, not thinking off: labelled Minimal, never Off. */
+  noneIsMinimal?: true;
+  /** The row's client sends a level only once opted in (Chat Completions): by MMSP's registry row for its endpoint ("registry"), or by the row's own `thinking_levels` override ("override" — the model editor's chips then start unticked, none ticked = not sent). */
+  optIn?: "registry" | "override";
+  /** An `optIn` row not opted in: no level is sent, whatever is stored; the pickers hide. */
+  withheld?: true;
 }
 
 /** Read-only credential display: masked key and creation time; plaintext is never sent. */

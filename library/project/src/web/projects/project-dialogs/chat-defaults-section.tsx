@@ -31,7 +31,9 @@ import {
   pickerLevelLabel,
   pickerLevels,
   sameModelRef,
+  thinkingOnOffNames,
 } from "@prismshadow/penguin-web/internal";
+import type { ThinkingRow } from "@prismshadow/penguin-web/internal";
 import {
   clearDraftChatDefaults,
   clearDraftModelRef,
@@ -188,9 +190,12 @@ export function ChatDefaultsSection({
   // The thinking default is listed by the default model the form names: that model's levels.
   const draftModelInfo = models?.models.find((m) => sameModelRef(m, modelRef));
   const thinkingLevels = pickerLevels(draftModelInfo);
-  const onOff = { off: S.chat.thinkingOff, on: S.chat.thinkingOn };
-  const levelName = (levels: readonly string[], level: string): string =>
-    pickerLevelLabel(S.chat.thinkingLevelNames, onOff, levels, level) ?? level;
+  const onOff = thinkingOnOffNames();
+  const levelName = (
+    levels: readonly string[],
+    level: string,
+    row: ThinkingRow | undefined = draftModelInfo,
+  ): string => pickerLevelLabel(S.chat.thinkingLevelNames, onOff, levels, level, row) ?? level;
 
   return (
     <div>
@@ -320,6 +325,7 @@ export function ChatDefaultsSection({
                   ? levelName(
                       pickerLevels(defaultModelInfo),
                       appliedLevel(defaultModelInfo, saved.thinkingLevel),
+                      defaultModelInfo,
                     )
                   : S.project.chatDefaultsThinkingNotSet,
               ],

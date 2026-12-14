@@ -61,11 +61,12 @@ import {
   failureNode,
   appliedLevel,
   effectiveThinkingLevel,
+  modelDefaultLevel,
   offersThinkingChoice,
-  pickerLevelLabel,
   pickerLevels,
   sameModelRef,
   thinkingLevelLabel,
+  thinkingLevelName,
 } from "@prismshadow/penguin-web/internal";
 import type { ThinkingRow } from "@prismshadow/penguin-web/internal";
 
@@ -505,26 +506,16 @@ interface ThinkingLevelReading {
 
 /**
  * A level as the reader sees it on the employee's model: the level it applies as there, by the
- * name the model's picker gives it (Off / On for an on/off model); the raw value for anything
- * unknown.
+ * name the model's picker gives it (thinkingLevelName).
  */
-const levelName = (row: ThinkingRow | undefined, level: string): string => {
-  const shown = appliedLevel(row, level);
-  return (
-    pickerLevelLabel(
-      S.chat.thinkingLevelNames,
-      { off: S.chat.thinkingOff, on: S.chat.thinkingOn },
-      pickerLevels(row),
-      shown,
-    ) ?? level
-  );
-};
+const levelName = (row: ThinkingRow | undefined, level: string): string =>
+  thinkingLevelName(row, level);
 
-/** Where the menu starts for a level in effect: the level it applies as, or the default tier for one the menu does not offer. */
+/** Where the menu starts for a level in effect: the level it applies as, or the model's default for one the menu does not offer. */
 const menuLevel = (row: ThinkingRow | undefined, effective: string): string => {
   const shown = appliedLevel(row, effective);
   const levels = pickerLevels(row);
-  return levels.includes(shown) ? shown : levels.includes("medium") ? "medium" : (levels[0] ?? "");
+  return levels.includes(shown) ? shown : modelDefaultLevel(row, levels);
 };
 
 /** The single-field edit's typing: what its close asks about. */

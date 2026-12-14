@@ -2667,6 +2667,10 @@ export const en: Strings = {
     thinkingLevelsInfo:
       "The thinking-level pickers in chat and settings list only the levels selected here. The choices are the levels this model actually tells apart on its current protocol; selecting all of them means no override. Stored levels are untouched and requests go out as before.",
     thinkingLevelsMin: "Keep at least two levels",
+    thinkingLevelsOptIn:
+      "Tick at least two levels to send a thinking level; with none ticked, requests carry no thinking parameter",
+    thinkingLevelsOptInInfo:
+      "Many Chat Completions endpoints reject a thinking parameter (reasoning_effort), so models like this one send none by default. Tick the levels the endpoint accepts: the pickers in chat and settings then list them, and requests carry the chosen level.",
     thinkingLevelsSaveFirst: "Save first to choose from this model's thinking levels",
     fastMode: "Fast mode",
     fastModeHint:
@@ -4292,7 +4296,8 @@ export const en: Strings = {
     thinkingLevel: "Thinking level",
     thinkingOff: "Off",
     thinkingOn: "On",
-    /** Tier names for the thinking-level controls: the wire value itself, so the label names the value actually sent (per maintainer request). `none` exists purely to display a stored legacy value — it is never offered as a choice (many models cannot disable thinking). */
+    thinkingMinimal: "Minimal",
+    /** Tier names for the thinking-level controls: the wire value itself, so the label names the value actually sent (per maintainer request). `none` is offered only on a model that lists it; where it is the least effort rather than thinking off it is named `thinkingMinimal` instead. */
     thinkingLevelNames: {
       none: "none",
       low: "low",

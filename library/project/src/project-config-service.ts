@@ -98,6 +98,7 @@ import {
   renderProjectConfigToml,
   resolveEntryCredential,
   userText,
+  withholdsThinking,
 } from "@prismshadow/penguin-core";
 import {
   MODELSCOPE_PROVIDER_ID,
@@ -407,6 +408,24 @@ function ownConnection(
  * and a `null` base URL its own endpoint: the draft then follows its group, as the saved row
  * would.
  */
+/**
+ * What a probe of a draft row sets beside its level: no level at all where the row is on an opt-in
+ * client and not opted in (the saved row's override decides, as chat's requests would), so a
+ * connection test does not fail on a parameter the endpoint was never going to be sent.
+ */
+function probeThinkingGate(
+  raw: RawTable,
+  req: { provider: string; modelId: string },
+  clientType: string | undefined,
+  baseUrl: string | undefined,
+): { withholdThinking?: true } {
+  const entry = asArray(raw.models).find((m) => entryMatches(m, req.provider, req.modelId));
+  const override = entry?.thinking_levels as unknown[] | undefined;
+  return withholdsThinking(req.modelId, override, clientType, baseUrl)
+    ? { withholdThinking: true }
+    : {};
+}
+
 function draftCredential(
   raw: RawTable,
   req: {
@@ -797,6 +816,14 @@ export function utilityCompletionConfig(
     ...(clientType ? { clientType } : {}),
     tools: [],
     thinkingLevel: "none",
+    ...(withholdsThinking(
+      modelId,
+      entry.thinking_levels as unknown[] | undefined,
+      clientType,
+      credential.baseUrl,
+    )
+      ? { withholdThinking: true }
+      : {}),
     maxTokens: metaMaxTokens(UTILITY_COMPLETION_BUDGET, optNum(entry.max_tokens)),
     requestTimeoutMs: UTILITY_COMPLETION_TIMEOUT_MS,
   };
@@ -1395,6 +1422,7 @@ export class ProjectConfigService implements ProjectConfigStore {
         // The lowest real level, not "none": several reasoning endpoints reject a request
         // that disables thinking outright, and a probe must not fail on the knob it sends.
         thinkingLevel: "low",
+        ...probeThinkingGate(raw, req, clientType, credential.baseUrl),
         maxTokens: VISION_PROBE_MAX_TOKENS,
         requestTimeoutMs: VISION_PROBE_TIMEOUT_MS,
       });
@@ -1521,6 +1549,7 @@ export class ProjectConfigService implements ProjectConfigStore {
         // The lowest real level, not "none": several reasoning endpoints reject a request
         // that disables thinking outright, and a probe must not fail on the knob it sends.
         thinkingLevel: "low",
+        ...probeThinkingGate(raw, req, clientType, credential.baseUrl),
         // Speed mode pairs a raised cap with a prompt that keeps generating (see
         // SPEED_PROBE_PROMPT), so the stream lasts long enough for TTFT/TPS to describe
         // decoding rather than one round trip; the plain connectivity test keeps the
@@ -1766,7 +1795,16 @@ export class ProjectConfigService implements ProjectConfigStore {
         // Thinking levels: MMSP's for the client and endpoint the row is actually used with, and
         // the row's own override narrowing what the pickers list (absent = the derived levels).
         const thinkingLevels = readThinkingOverride(m.thinking_levels);
-        const mmspLevels = modelThinkingLevels(modelId, eff.clientType, eff.baseUrl);
+        const mmspLevels = modelThinkingLevels(
+          modelId,
+          eff.clientType,
+          eff.baseUrl,
+          m.thinking_levels as unknown[] | undefined,
+        );
+        const offered =
+          mmspLevels === undefined || mmspLevels.withheld === true
+            ? []
+            : offeredThinkingLevels(mmspLevels.derived, thinkingLevels);
         // Display name: the explicit TOML field (user-edited) takes priority, then the built-in
         // catalog's label (a name, never sent anywhere). An empty string is not the same as an
         // absent field — absent means "inherit whatever the catalog calls this model", empty
@@ -1826,8 +1864,15 @@ export class ProjectConfigService implements ProjectConfigStore {
             ? {
                 thinking: {
                   derived: mmspLevels.derived,
-                  levels: offeredThinkingLevels(mmspLevels.derived, thinkingLevels),
+                  levels: offered,
                   appliesAs: mmspLevels.appliesAs,
+                  ...(mmspLevels.defaultLevel !== undefined &&
+                  offered.includes(mmspLevels.defaultLevel)
+                    ? { defaultLevel: mmspLevels.defaultLevel }
+                    : {}),
+                  ...(mmspLevels.noneIsMinimal ? { noneIsMinimal: true as const } : {}),
+                  ...(mmspLevels.optIn !== undefined ? { optIn: mmspLevels.optIn } : {}),
+                  ...(mmspLevels.withheld ? { withheld: true as const } : {}),
                 },
               }
             : {}),

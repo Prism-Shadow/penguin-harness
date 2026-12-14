@@ -4,39 +4,52 @@
  * routed to. The models routes attach them to every row (`ModelInfo.thinking`), so each picker in
  * the Web App and the CLI offers that model's levels without a copy of MMSP's mappings.
  *
- * Every MMSP read of this kind sits in this file: the registry row's `thinking_levels` where the
- * row's client and endpoint match one (a gateway may answer differently under the same client),
- * else `thinkingLevelsFor`, which answers for any model id, a custom one included; and
- * `appliedThinkingLevelFor` for the level each generic level runs as.
+ * Every MMSP read of this kind sits in this file and core's llm/thinking-registry.ts: the registry
+ * row's `thinking_levels` where the row's client and endpoint match one (a gateway may answer
+ * differently under the same client), else `thinkingLevelsFor`, which answers for any model id, a
+ * custom one included; `appliedThinkingLevelFor` for the level each generic level runs as;
+ * `defaultThinkingLevelFor` for the model's own default; and the can-disable signal for whether
+ * `none` turns thinking off or is the model's minimal effort.
  */
 import * as mmsp from "@prismshadow/mmsp";
-import { CLIENT_CREDENTIALS, routedClientType } from "@prismshadow/mmsp/credentials";
-import { THINKING_LEVEL_NAMES } from "@prismshadow/penguin-core";
+import {
+  OPT_IN_THINKING_CLIENTS,
+  THINKING_LEVEL_NAMES,
+  registryThinkingRow,
+  thinkingClientFor,
+  thinkingOptedIn,
+} from "@prismshadow/penguin-core";
 import type { ThinkingLevelName } from "@prismshadow/penguin-core";
-import { sameEndpoint } from "@prismshadow/penguin-core/model-connection";
 
 /** What MMSP says about one model's thinking levels on its routed client. */
 export interface ModelThinkingLevels {
-  /** Distinct effective levels, low to high; `none` only where thinking can be turned off. Empty = no thinking parameter is sent. */
+  /** Distinct effective levels, low to high. Empty = no thinking parameter is sent. On a row not opted in to its opt-in client, the levels the client could send (what the model editor offers). */
   derived: ThinkingLevelName[];
   /** For each generic level, the listed level a request at it applies as. Empty when `derived` is. */
   appliesAs: Partial<Record<ThinkingLevelName, ThinkingLevelName>>;
+  /** The model's own default level, one of `derived`; absent where MMSP names none. */
+  defaultLevel?: ThinkingLevelName;
+  /** True where `derived` lists `none` but `none` is the model's minimal effort, not thinking off. */
+  noneIsMinimal?: true;
+  /**
+   * The row's client sends a level only once the row is opted in (Chat Completions), and what opts
+   * it in: MMSP's registry row for its endpoint ("registry", a catalog row MMSP verified), or the
+   * row's own `thinking_levels` override ("override", a row MMSP does not list).
+   */
+  optIn?: "registry" | "override";
+  /** On an opt-in client and not opted in: no level is sent, whatever is stored. */
+  withheld?: true;
 }
 
-/** The MMSP surface read here: a registry row's levels, and the two per-model functions. */
+/** The MMSP surface read here; every member is absent on an MMSP that predates it. */
 interface MmspThinkingApi {
-  listSupportedModels(): Array<{
-    model: string;
-    client: string;
-    base_url: string;
-    thinking_levels?: string[];
-  }>;
   thinkingLevelsFor(model: string, clientType: string): string[];
   appliedThinkingLevelFor(model: string, clientType: string, level: string): string | undefined;
+  defaultThinkingLevelFor(model: string, clientType: string): string | undefined;
+  thinkingCanDisable(model: string, clientType: string): boolean | undefined;
 }
 
 const api = mmsp as unknown as Partial<MmspThinkingApi>;
-const registry = api.listSupportedModels?.() ?? [];
 
 const isLevel = (value: unknown): value is ThinkingLevelName =>
   typeof value === "string" && (THINKING_LEVEL_NAMES as readonly string[]).includes(value);
@@ -49,27 +62,20 @@ function ladder(levels: readonly unknown[]): ThinkingLevelName[] {
 /**
  * MMSP's thinking levels for a model on the client it is routed to. Undefined where nothing
  * routes the model, or where the installed MMSP predates per-model levels: the pickers then offer
- * the generic ladder, as they did before.
+ * the generic ladder, as they did before. `override` is the row's stored `thinking_levels`, read
+ * only for whether a row MMSP does not list is opted in to an opt-in client.
  */
 export function modelThinkingLevels(
   modelId: string,
   clientType?: string,
   baseUrl?: string,
+  override?: readonly unknown[],
 ): ModelThinkingLevels | undefined {
-  const client = routedClientType(modelId, clientType) ?? undefined;
+  const client = thinkingClientFor(modelId, clientType);
   const { thinkingLevelsFor, appliedThinkingLevelFor } = api;
   if (client === undefined || !thinkingLevelsFor || !appliedThinkingLevelFor) return undefined;
-  const credentials = CLIENT_CREDENTIALS[client];
-  const endpoint =
-    baseUrl || (credentials && process.env[credentials.baseUrlEnv]) || credentials?.defaultBaseUrl;
-  const row = registry.find(
-    (r) =>
-      r.model === modelId &&
-      r.client === client &&
-      endpoint !== undefined &&
-      sameEndpoint(r.base_url, endpoint),
-  );
-  // Both functions throw where routing fails; the client is already routed, so a throw here is
+  const row = registryThinkingRow(modelId, client, baseUrl);
+  // The functions throw where routing fails; the client is already routed, so a throw here is
   // MMSP declining this model, and the pickers fall back to the generic ladder.
   try {
     // A registry row omits `thinking_levels` when it has none (a never-reasoning gateway row
@@ -83,7 +89,21 @@ export function modelThinkingLevels(
       if (isLevel(applied) && derived.includes(applied)) appliesAs[level] = applied;
       else if (derived.includes(level)) appliesAs[level] = level;
     }
-    return { derived, appliesAs };
+    const named = row ? row.default_thinking_level : api.defaultThinkingLevelFor?.(modelId, client);
+    const defaultLevel = isLevel(named) && derived.includes(named) ? named : undefined;
+    // Absent signal (an MMSP that predates it) keeps `none` meaning thinking off.
+    const canDisable = row ? row.thinking_can_disable : api.thinkingCanDisable?.(modelId, client);
+    const optIn = OPT_IN_THINKING_CLIENTS.has(client);
+    return {
+      derived,
+      appliesAs,
+      ...(defaultLevel !== undefined ? { defaultLevel } : {}),
+      ...(derived.includes("none") && canDisable === false ? { noneIsMinimal: true as const } : {}),
+      ...(optIn ? { optIn: row ? ("registry" as const) : ("override" as const) } : {}),
+      ...(optIn && !thinkingOptedIn(modelId, client, override, baseUrl)
+        ? { withheld: true as const }
+        : {}),
+    };
   } catch {
     return undefined;
   }

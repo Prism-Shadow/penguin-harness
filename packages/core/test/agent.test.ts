@@ -476,6 +476,51 @@ describe("Agent.createSession thinking level (explicit option wins over the Agen
       builtin.dispose();
     }
   });
+  // A Chat Completions row sends no level until opted in: an existing stored level (Agent,
+  // Project default, Session pin) must not start going out as reasoning_effort. Wire-level
+  // half: thinking-opt-in.test.ts.
+  it("withholds every stored level on a custom Chat Completions row until its override opts it in", async () => {
+    await addModel(tmpRoot, DEFAULT_PROJECT_ID, {
+      provider: "custom",
+      model_id: "my-chat-model",
+      client_type: "openai-chat",
+      base_url: "http://127.0.0.1:9/v1",
+      api_key: "sk-local",
+    });
+    const cfg = await loadProjectConfig(tmpRoot, DEFAULT_PROJECT_ID);
+    cfg.default_chat = { thinking_level: "high" };
+    await saveProjectConfig(tmpRoot, DEFAULT_PROJECT_ID, cfg);
+    const agent = await createAgent();
+    const ws = path.join(tmpRoot, "ws-thinking-opt-in");
+    await fs.mkdir(ws, { recursive: true });
+    const llmOf = async (session: unknown) => {
+      await bootstrapped(session);
+      return (session as { engine: { deps: { llm: { withholdsThinking?: boolean } } } }).engine.deps
+        .llm;
+    };
+    const ref = { modelId: "my-chat-model", provider: "custom" };
+
+    const stored = await agent.createSession({ workspaceDir: ws, ...ref, thinkingLevel: "max" });
+    try {
+      expect((await llmOf(stored)).withholdsThinking).toBe(true);
+    } finally {
+      stored.dispose();
+    }
+
+    // Ticking two levels in the model editor opts the row in; a config write rebuilds the
+    // Project's runtimes, so the Agent is loaded again.
+    const optedIn = await loadProjectConfig(tmpRoot, DEFAULT_PROJECT_ID);
+    const entry = optedIn.models.find((m) => m.model_id === "my-chat-model")!;
+    entry.thinking_levels = ["low", "high"];
+    await saveProjectConfig(tmpRoot, DEFAULT_PROJECT_ID, optedIn);
+    const reloaded = await createAgent();
+    const sent = await reloaded.createSession({ workspaceDir: ws, ...ref, thinkingLevel: "max" });
+    try {
+      expect((await llmOf(sent)).withholdsThinking).toBe(false);
+    } finally {
+      sent.dispose();
+    }
+  });
 });
 
 describe("run_subagent spawning follows the PARENT session (never the Project default)", () => {

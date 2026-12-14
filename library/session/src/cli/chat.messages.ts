@@ -76,6 +76,9 @@ export interface ChatText {
   /** A level the conversation's model does not list: the level a request at it applies as there (the request itself is unchanged). */
   thinkingApplied(level: string, applied: string): string;
 
+  /** On a model whose `none` is its least effort (Gemini's minimal), `none` does not turn thinking off. */
+  thinkingNoneMinimal: string;
+
   /** `/thinking <level>` accepted: the Session is pinned to it, effective from the next request; the reply advises compacting first — a mid-context change invalidates the provider's cached context (never written to the Agent config). */
   thinkingSet(level: string): string;
 
@@ -176,6 +179,8 @@ export const chatEn: ChatText = {
   thinkingApplied: (level, applied) =>
     `[thinking] this model does not tell ${level} apart: it applies as ${applied}`,
 
+  thinkingNoneMinimal: "[thinking] on this model none is the least effort, not thinking off",
+
   thinkingSet: (level) =>
     `[thinking] level pinned to ${level} for this Session, effective from the next request — changing it invalidates the model's cached context, so /compact first is recommended (the Agent config is unchanged)`,
 
@@ -267,6 +272,8 @@ export const chatZh: ChatText = {
     `[思考] 当前等级：${level}（本 Session）——用 /thinking <${choices?.join("|") ?? LEVEL_CHOICES}> 修改`,
 
   thinkingApplied: (level, applied) => `[思考] 该模型不区分 ${level}，实际按 ${applied} 生效`,
+
+  thinkingNoneMinimal: "[思考] 该模型的 none 是最少思考，并不关闭思考",
 
   thinkingSet: (level) =>
     `[思考] 本 Session 的等级已钉为 ${level}，下一轮请求起生效——更换思考等级会使模型缓存失效，建议先 /compact 压缩上下文（不改动 Agent 配置）`,

@@ -64,6 +64,7 @@ import {
   effectiveMaxContextLength,
 } from "./llm/index.js";
 import { unreachableModel } from "./llm/unreachable-model.js";
+import { withholdsThinking } from "./llm/thinking-registry.js";
 import { Environment } from "./environment/index.js";
 import {
   Writer,
@@ -1213,6 +1214,21 @@ export class Agent {
       ),
       ...apiKeyResolverFor(entry),
     });
+    // A row on an opt-in client (Chat Completions) sends no level until it is opted in, so a
+    // level stored while the client ignored it — and the meta requests' fixed "none" — does not
+    // start going out (llm/thinking-registry.ts withholdsThinking).
+    const thinkingGate = (
+      entry: ModelEntry,
+      credentials: { clientType?: string; baseUrl?: string },
+    ): { withholdThinking?: true } =>
+      withholdsThinking(
+        entry.model_id,
+        entry.thinking_levels,
+        credentials.clientType,
+        credentials.baseUrl,
+      )
+        ? { withholdThinking: true }
+        : {};
     // Child-Agent runner: injected into the run_subagent tool so it doesn't need to
     // depend on Agent/Session (breaking a circular dependency). The model can
     // optionally choose agentId (omitted = call the current Agent), the child
@@ -1459,13 +1475,15 @@ export class Agent {
         // Resolved on each call rather than once here: the same credential rule as the
         // session model (a keyless entry pointed away from its vendor is refused), and a
         // refusal is a failed read_file, not a failed Session.
-        createLLM: () =>
-          new GenerativeModel({
+        createLLM: () => {
+          const credentials = entryCredential(visionEntry, this.projectConfig, {});
+          return new GenerativeModel({
             modelId: visionEntry.model_id,
-            ...entryCredential(visionEntry, this.projectConfig, {}),
+            ...credentials,
             ...apiKeyResolverFor(visionEntry),
             tools: [],
             thinkingLevel: "none",
+            ...thinkingGate(visionEntry, credentials),
             // The describing budget, tightened by the vision entry's own pinned cap when smaller.
             maxTokens: metaMaxTokens(2048, visionEntry.max_tokens),
             // Same window derivation as ordinary requests (a formality here: the meta
@@ -1478,7 +1496,8 @@ export class Agent {
               : {}),
             sessionId,
             requestTimeoutMs: 60_000,
-          }),
+          });
+        },
       };
     };
     const visionDescriber = visionDescriberFor(initial.modelEntry);
@@ -1545,10 +1564,11 @@ export class Agent {
     // model_id) pair as the primary key.
     const buildLLM = (context: AssembledContext, tools: ToolDefinition[]): GenerativeModel => {
       const entry = context.modelEntry;
+      const credentials = credentialsFor(entry);
       return new GenerativeModel({
         modelId: entry.model_id,
         toolCallIds,
-        ...credentialsFor(entry),
+        ...credentials,
         tools,
         systemPrompt: context.systemPrompt,
         ...(entry.context_window !== undefined ? { contextWindow: entry.context_window } : {}),
@@ -1565,6 +1585,7 @@ export class Agent {
         // model that rejects it.
         ...(entry.fast_mode === true ? { fastMode: true } : {}),
         ...(context.thinkingLevel !== undefined ? { thinkingLevel: context.thinkingLevel } : {}),
+        ...thinkingGate(entry, credentials),
         sessionId,
         ...(context.requestTimeoutMs !== undefined
           ? { requestTimeoutMs: context.requestTimeoutMs }
@@ -1668,12 +1689,14 @@ export class Agent {
     // Bare LLM for one-off out-of-band requests (meta requests like generateTitle): the
     // running context's Model/credentials (or the given entry's), no tools, no system prompt,
     // thinking disabled, a small output cap, and an independent timeout.
-    const createBareLLM = (entry: ModelEntry = current.modelEntry): GenerativeModel =>
-      new GenerativeModel({
+    const createBareLLM = (entry: ModelEntry = current.modelEntry): GenerativeModel => {
+      const credentials = credentialsFor(entry);
+      return new GenerativeModel({
         modelId: entry.model_id,
-        ...credentialsFor(entry),
+        ...credentials,
         tools: [],
         thinkingLevel: "none",
+        ...thinkingGate(entry, credentials),
         // The meta budget, tightened by the entry's pinned per-model cap when smaller.
         maxTokens: metaMaxTokens(300, entry.max_tokens),
         // Same window derivation as ordinary requests (a formality here: the meta budget
@@ -1685,6 +1708,7 @@ export class Agent {
         sessionId,
         requestTimeoutMs: 30_000,
       });
+    };
 
     // Credential validation stays at Session-creation time even though the session LLM is
     // built lazily now: provider SDKs throw at **client construction** when a credential

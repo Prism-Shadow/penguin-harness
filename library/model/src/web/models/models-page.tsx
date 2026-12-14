@@ -188,6 +188,7 @@ import {
 import { canonicalClientType, groupKeyReaches } from "@prismshadow/penguin-core/model-connection";
 import { protocolPathForModel } from "./protocol-path";
 import { ProtocolSuffixMenu } from "./protocol-suffix";
+import { thinkingLevelName } from "../model-picker/index";
 import {
   DEFAULT_CUSTOM_CLIENT_TYPE,
   detectableBaseUrl,
@@ -3193,8 +3194,15 @@ function ModelDialog({
     form.clientType.trim() === opening.clientType.trim() &&
     form.baseUrl.trim() === opening.baseUrl.trim();
   const derivedThinking = savedConnection ? (opening.thinking?.derived ?? []) : [];
-  const chosenThinking = derivedThinking.filter(
-    (level) => form.thinkingLevels === null || form.thinkingLevels.includes(level),
+  // A row its override opts in to its client's thinking parameter (a custom Chat Completions
+  // row): nothing ticked = no override = no level sent; ticking two or more levels opts it in.
+  const optInByOverride = opening.thinking?.optIn === "override";
+  // The chips name each level on the model's full list, so a narrowing never relabels them.
+  const chipRow = opening.thinking
+    ? { thinking: { ...opening.thinking, levels: derivedThinking } }
+    : undefined;
+  const chosenThinking = derivedThinking.filter((level) =>
+    form.thinkingLevels === null ? !optInByOverride : form.thinkingLevels.includes(level),
   );
   // An older server reports nothing, and a model with one level or none has nothing to narrow.
   const showThinking = savedConnection
@@ -4274,7 +4282,9 @@ function ModelDialog({
       <div>
         <span className="mb-1 flex items-center gap-1">
           <FieldLabel block={false}>{S.models.thinkingLevels}</FieldLabel>
-          <InfoPopover label={S.models.thinkingLevels}>{S.models.thinkingLevelsInfo}</InfoPopover>
+          <InfoPopover label={S.models.thinkingLevels}>
+            {optInByOverride ? S.models.thinkingLevelsOptInInfo : S.models.thinkingLevelsInfo}
+          </InfoPopover>
         </span>
         {savedConnection ? (
           <>
@@ -4286,18 +4296,24 @@ function ModelDialog({
               disabled={!canEdit}
               options={derivedThinking.map((level) => ({
                 value: level,
-                label: S.chat.thinkingLevelNames[level] ?? level,
-                disabled: chosenThinking.length <= 2 && chosenThinking.includes(level),
+                label: thinkingLevelName(chipRow, level),
+                disabled:
+                  !optInByOverride && chosenThinking.length <= 2 && chosenThinking.includes(level),
               }))}
               value={chosenThinking}
               onChange={(values) => {
-                if (values.length < 2) return;
                 const kept = derivedThinking.filter((level) => values.includes(level));
+                if (optInByOverride) {
+                  // One ticked level is a draft on the way to two; it saves as no override.
+                  set({ thinkingLevels: kept.length === 0 ? null : kept });
+                  return;
+                }
+                if (values.length < 2) return;
                 set({ thinkingLevels: kept.length === derivedThinking.length ? null : kept });
               }}
             />
             <p className="mt-1 text-xs text-gray-400 dark:text-gray-500">
-              {S.models.thinkingLevelsMin}
+              {optInByOverride ? S.models.thinkingLevelsOptIn : S.models.thinkingLevelsMin}
             </p>
           </>
         ) : (

@@ -54,3 +54,11 @@ export {
   effectiveMaxOutputTokens,
   effectiveMaxContextLength,
 } from "./context-limits.js";
+export {
+  OPT_IN_THINKING_CLIENTS,
+  registryThinkingRow,
+  thinkingClientFor,
+  thinkingOptedIn,
+  withholdsThinking,
+} from "./thinking-registry.js";
+export type { RegistryThinkingRow } from "./thinking-registry.js";

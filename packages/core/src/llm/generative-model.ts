@@ -709,6 +709,8 @@ export class GenerativeModel implements LLMInterface {
    * `requestConfig` still serves callers outside the engine (titles, the vision describer).
    */
   readonly defaultThinkingLevel: ThinkingLevelName | undefined;
+  /** No thinking level goes on the wire, whatever the default or a request names. */
+  readonly withholdsThinking: boolean;
   /** Streaming idle timeout (milliseconds); <= 0 disables it. A timeout is treated as needing reconnection. */
   private readonly requestTimeoutMs: number;
   /**
@@ -782,6 +784,7 @@ export class GenerativeModel implements LLMInterface {
 
     this.uniConfig = buildUniConfig(config);
     this.defaultThinkingLevel = config.thinkingLevel;
+    this.withholdsThinking = config.withholdThinking === true;
     this.requestTimeoutMs = config.requestTimeoutMs ?? 600000;
     this.toolCallIds = config.toolCallIds ?? new ToolCallIdAllocator();
     this.configuredMaxTokens = config.maxTokens;
@@ -819,7 +822,9 @@ export class GenerativeModel implements LLMInterface {
     override: ThinkingLevelName | undefined,
     newMessages: AmspRecord[],
   ): UniConfig {
-    const thinking = mapThinkingLevel(override ?? this.defaultThinkingLevel);
+    const thinking = this.withholdsThinking
+      ? undefined
+      : mapThinkingLevel(override ?? this.defaultThinkingLevel);
     const maxTokens = this.effectiveMaxTokens(newMessages);
     let cfg = this.uniConfig;
     if (thinking !== undefined) cfg = { ...cfg, thinking_level: thinking };

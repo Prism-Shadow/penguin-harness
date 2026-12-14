@@ -6,6 +6,8 @@
  * - A value that is not a list of level names is a 400.
  * - Every row MMSP routes carries `thinking`: the derived levels, the levels the pickers list (the
  *   override kept to the derived ones) and what each generic level applies as.
+ * - A custom Chat Completions row starts not sent (`withheld`, nothing listed); an override of two
+ *   levels opts it in.
  */
 import * as mmsp from "@prismshadow/mmsp";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
@@ -131,8 +133,36 @@ describe("models thinking levels", () => {
         "xhigh",
         "max",
       ]);
-      // A protocol that sends no thinking parameter: no levels, so no picker.
-      expect((await getRow("custom", "my-chat-model")).thinking?.levels).toEqual([]);
+      // Chat Completions sends a level only once the row is opted in: a custom row starts not
+      // sent, so its pickers list nothing.
+      const chat = (await getRow("custom", "my-chat-model")).thinking;
+      expect(chat?.levels).toEqual([]);
+      expect(chat?.optIn).toBe("override");
+      expect(chat?.withheld).toBe(true);
+    },
+  );
+
+  // Needs an MMSP that can send a level on Chat Completions.
+  const sendsOnChat =
+    ((
+      mmsp as unknown as { thinkingLevelsFor?: (m: string, c: string) => string[] }
+    ).thinkingLevelsFor?.("my-chat-model", "openai-chat").length ?? 0) >= 2;
+
+  it.skipIf(!sendsOnChat)(
+    "opts a custom Chat Completions row in when its override ticks two levels",
+    async () => {
+      const row = {
+        provider: "custom",
+        modelId: "my-chat-model",
+        clientType: "openai-chat",
+        baseUrl: "https://llm.example.test/v1",
+      };
+      await putModels([row]);
+      const offered = (await getRow("custom", "my-chat-model")).thinking!.derived;
+      await putModels([{ ...row, thinkingLevels: offered.slice(0, 2) }]);
+      const chat = (await getRow("custom", "my-chat-model")).thinking;
+      expect(chat?.withheld).toBeUndefined();
+      expect(chat?.levels).toEqual(offered.slice(0, 2));
     },
   );
 });
