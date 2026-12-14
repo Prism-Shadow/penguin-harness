@@ -38,7 +38,7 @@ import type { ThinkingSwitchItem } from "@prismshadow/penguin-library-model/web/
 
 /** Mirrors the shape of S.chat.thinkingLevelNames. */
 const NAMES: Readonly<Record<string, string>> = {
-  none: "none",
+  none: "off",
   low: "low",
   medium: "medium",
   high: "high",
@@ -348,7 +348,8 @@ describe("per-model levels (what a picker lists and shows for a model row)", () 
     expect(isOnOffLadder(pickerLevels(deepseek))).toBe(false);
     expect(pickerLevelLabel(NAMES, onOff, pickerLevels(kimi), "none")).toBe("Off");
     expect(pickerLevelLabel(NAMES, onOff, pickerLevels(kimi), "low")).toBe("On");
-    expect(pickerLevelLabel(NAMES, onOff, pickerLevels(deepseek), "none")).toBe("none");
+    // In a longer list `none` still reads as thinking off, by its tier name.
+    expect(pickerLevelLabel(NAMES, onOff, pickerLevels(deepseek), "none")).toBe("off");
   });
 
   it("shows a stored none on a model that cannot turn thinking off as the lowest level it runs as, never Off", () => {

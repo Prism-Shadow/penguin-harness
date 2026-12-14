@@ -204,16 +204,17 @@ describe("the Runtime tab", () => {
     const config = agentConfig();
     config.config.model = { ...config.config.model, thinkingLevel: "none" };
     const { server } = await openRuntime(config, "high");
-    expect(button(en.chat.thinkingLevel).textContent).toContain("none");
+    // The stored `none` reads by name: off.
+    expect(button(en.chat.thinkingLevel).textContent).toContain("off");
     await click(button(en.chat.thinkingLevel));
     await click(button("low"));
     await click(button(en.chat.thinkingLevel));
-    await click(button("none"));
+    await click(button("off"));
     expect(hasUnsaved()).toBe(false);
     await click(button(en.chat.thinkingLevel));
     await click(button("medium"));
     await click(reset());
-    expect(button(en.chat.thinkingLevel).textContent).toContain("none");
+    expect(button(en.chat.thinkingLevel).textContent).toContain("off");
     expect(server.writes()).toEqual([]);
   });
 

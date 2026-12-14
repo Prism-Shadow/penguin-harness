@@ -143,7 +143,8 @@ describe("API Session settings", () => {
   it.each([
     [undefined, "low", "low"],
     ["xhigh", "low", "xhigh"],
-    ["none", "low", "none"],
+    // A stored `none` displays by name: off.
+    ["none", "low", "off"],
   ] as const)(
     "resolves Agent %s and Project %s to %s without writing",
     async (agent, project, expected) => {

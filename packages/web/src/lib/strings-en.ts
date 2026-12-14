@@ -4296,9 +4296,9 @@ export const en: Strings = {
     thinkingLevel: "Thinking level",
     thinkingOff: "Off",
     thinkingOn: "On",
-    /** Tier names for the thinking-level controls: the wire value itself, so the label names the value actually sent (per maintainer request). `none` is offered only on a model that lists it, where it turns thinking off. */
+    /** Tier names for the thinking-level controls: the wire value itself, so the label names the value actually sent (per maintainer request). `none` is the one exception: it is offered only on a model that lists it, where it turns thinking off, so it reads as what it does (lowercase like the names around it; an on/off pair reads `thinkingOff` / `thinkingOn`). */
     thinkingLevelNames: {
-      none: "none",
+      none: "off",
       low: "low",
       medium: "medium",
       high: "high",

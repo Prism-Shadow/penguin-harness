@@ -4480,9 +4480,9 @@ export const zh = {
     /** The two rows of a picker for a model that can only turn thinking off or on. */
     thinkingOff: "关闭",
     thinkingOn: "开启",
-    /** Tier names for every surface that DISPLAYS an already-chosen level — the composer picker's trigger and tooltip, the mid-chat switch dialog and its toasts, the Project chat-defaults control and its read-only row. Chinese only, no wire value (per maintainer request): once the tier is picked, the English spelling is noise on a control this narrow, and it reads badly inside the 「…」 of the switch prose. `none` is offered only on a model that lists it, where it turns thinking off. */
+    /** Tier names for every surface that DISPLAYS an already-chosen level — the composer picker's trigger and tooltip, the mid-chat switch dialog and its toasts, the Project chat-defaults control and its read-only row. Chinese only, no wire value (per maintainer request): once the tier is picked, the English spelling is noise on a control this narrow, and it reads badly inside the 「…」 of the switch prose. `none` is offered only on a model that lists it, where it turns thinking off, so it reads 关闭. */
     thinkingLevelNames: {
-      none: "无",
+      none: "关闭",
       low: "低",
       medium: "中",
       high: "高",
