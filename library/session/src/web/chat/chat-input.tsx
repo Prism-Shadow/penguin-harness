@@ -1274,6 +1274,21 @@ export function ChatInput({
   // Cursor position (tracked via onChange/onSelect): the slash menu matches the token at the caret.
   const [caret, setCaret] = useState(0);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
+  const initialAutoFocusRef = useRef(autoFocus);
+  useLayoutEffect(() => {
+    if (!initialAutoFocusRef.current) return;
+    const el = textareaRef.current;
+    if (!el) return;
+    // Skip mount autofocus when an external dialog (e.g. Settings) is open so a late composer does not steal focus.
+    const hasOpenExternalDialog = Array.from(
+      el.ownerDocument.querySelectorAll(
+        // kit-native: this selector checks for existing kit dialogs before setting focus.
+        'dialog[open], [role="dialog"][data-open], [role="alertdialog"][data-open]',
+      ),
+    ).some((dialog) => !dialog.contains(el));
+    if (hasOpenExternalDialog) return;
+    el.focus();
+  }, []);
   // Shell-style ↑/↓ history recall state (null = not navigating); ended by the text-mismatch effect below.
   const historyNavRef = useRef<HistoryStep["nav"]>(null);
   // Short placeholder on narrow screens: a long hint would wrap and get clipped in a single-line textarea.
@@ -1300,10 +1315,20 @@ export function ChatInput({
   const [goalBudgetText, setGoalBudgetText] = useState("");
   const [goalBudgetOpen, setGoalBudgetOpen] = useState(false);
   const [goalBudgetDraft, setGoalBudgetDraft] = useState("");
+  const [goalBudgetShowError, setGoalBudgetShowError] = useState(false);
+  const goalBudgetInputRef = useRef<HTMLInputElement>(null);
+  const goalBudgetRefocusFrameRef = useRef<number | null>(null);
   /** The committed budget is always valid: the popover keeps invalid edits in its local draft. */
   const goalBudget = goalOn ? parseBudgetInput(goalBudgetText) : null;
   const goalBudgetDraftValue = parseBudgetInput(goalBudgetDraft);
   const goalBudgetDraftInvalid = goalBudgetDraftValue === null;
+
+  const cancelGoalBudgetRefocus = useCallback(() => {
+    if (goalBudgetRefocusFrameRef.current !== null) {
+      cancelAnimationFrame(goalBudgetRefocusFrameRef.current);
+      goalBudgetRefocusFrameRef.current = null;
+    }
+  }, []);
   const goalBudgetSummary =
     goalBudget !== null && goalBudget !== UNLIMITED_BUDGET
       ? S.chat.goalBudgetValue(humanizeTokens(goalBudget))
@@ -1367,44 +1392,60 @@ export function ChatInput({
       : draftHasContent);
 
   /**
-   * The budget editor is a fixed upward popover. Opening copies the committed value; closing
-   * commits a valid draft — so typing a budget and clicking straight onto Send keeps it (the
-   * Send mousedown closes the popover before the click lands). An INVALID draft refuses to
-   * close: silently reverting would let the very next click fire the goal with the stale
-   * committed budget — fix the draft or cancel with Escape (cancelGoalBudget below).
+   * Validate and commit the draft. Invalid drafts stay open until fixed or cancelled with Escape:
+   * explicit save refocuses synchronously, while outside dismiss uses one animation frame so focus
+   * returns after pointerdown. Valid outside dismiss leaves focus on the clicked target.
    */
+  const commitGoalBudget = useCallback(
+    (explicitSave: boolean) => {
+      cancelGoalBudgetRefocus();
+      if (parseBudgetInput(goalBudgetDraft) === null) {
+        setGoalBudgetShowError(true);
+        if (explicitSave) {
+          goalBudgetInputRef.current?.focus();
+        } else {
+          goalBudgetRefocusFrameRef.current = requestAnimationFrame(() => {
+            goalBudgetRefocusFrameRef.current = null;
+            const input = goalBudgetInputRef.current;
+            if (input?.isConnected) input.focus();
+          });
+        }
+        return;
+      }
+      setGoalBudgetText(goalBudgetDraft.trim());
+      setGoalBudgetShowError(false);
+      setGoalBudgetOpen(false);
+      if (explicitSave) textareaRef.current?.focus();
+    },
+    [goalBudgetDraft, cancelGoalBudgetRefocus],
+  );
+
   const setGoalBudgetEditorOpen = useCallback(
     (open: boolean) => {
       if (open) {
+        cancelGoalBudgetRefocus();
         setGoalBudgetDraft(goalBudgetText);
+        setGoalBudgetShowError(false);
         setGoalBudgetOpen(true);
         return;
       }
-      if (parseBudgetInput(goalBudgetDraft) === null) return;
-      setGoalBudgetText(goalBudgetDraft.trim());
-      setGoalBudgetOpen(false);
+      commitGoalBudget(false);
     },
-    [goalBudgetText, goalBudgetDraft],
+    [goalBudgetText, cancelGoalBudgetRefocus, commitGoalBudget],
   );
 
-  /**
-   * Cancel the budget editor: close WITHOUT committing (reopening re-copies the committed
-   * value). Wired to the Dropdown's window-level Escape, so it is genuinely
-   * focus-independent — including after an invalid draft refused an outside-click close and
-   * focus already left the chip (e.g. sits in the objective textarea).
-   */
+  /** Cancel without committing, keeping the last committed budget. */
   const cancelGoalBudget = useCallback(() => {
+    cancelGoalBudgetRefocus();
+    setGoalBudgetShowError(false);
     setGoalBudgetOpen(false);
     textareaRef.current?.focus();
-  }, []);
+  }, [cancelGoalBudgetRefocus]);
 
   /** Commit only valid input; Enter and the check button share this path. */
   const saveGoalBudget = useCallback(() => {
-    if (parseBudgetInput(goalBudgetDraft) === null) return;
-    setGoalBudgetText(goalBudgetDraft.trim());
-    setGoalBudgetOpen(false);
-    textareaRef.current?.focus();
-  }, [goalBudgetDraft]);
+    commitGoalBudget(true);
+  }, [commitGoalBudget]);
 
   /**
    * Engage/exit goal mode; engaging clears any staged switch chip and every file attachment
@@ -2545,14 +2586,19 @@ export function ChatInput({
         <ChevronDownIcon className="size-3" />
       </PopoverTrigger>
       <PopoverContent side="top" align="start" className="w-64">
-        <Field data-invalid={goalBudgetDraftInvalid || undefined}>
+        <Field data-invalid={goalBudgetShowError || undefined}>
           <FieldLabel htmlFor="goal-budget-input">{S.chat.goalBudgetLabel}</FieldLabel>
           <div className="flex items-center gap-1.5">
             <Input
+              ref={goalBudgetInputRef}
               id="goal-budget-input"
               autoFocus
               value={goalBudgetDraft}
-              onChange={(e) => setGoalBudgetDraft(e.target.value)}
+              onChange={(e) => {
+                const next = e.target.value;
+                setGoalBudgetDraft(next);
+                if (parseBudgetInput(next) !== null) setGoalBudgetShowError(false);
+              }}
               onFocus={(e) => e.currentTarget.select()}
               onKeyDown={(e) => {
                 if (e.key === "Enter") {
@@ -2562,7 +2608,7 @@ export function ChatInput({
                 }
               }}
               placeholder={S.chat.goalBudgetPlaceholder}
-              aria-invalid={goalBudgetDraftInvalid}
+              aria-invalid={goalBudgetShowError}
               aria-describedby="goal-budget-hint"
               autoComplete="off"
               spellCheck={false}
@@ -2574,7 +2620,6 @@ export function ChatInput({
                   <Button
                     size="icon-sm"
                     aria-label={S.chat.goalBudgetSave}
-                    disabled={goalBudgetDraftInvalid}
                     onClick={saveGoalBudget}
                   />
                 }
@@ -2584,7 +2629,7 @@ export function ChatInput({
               <TooltipContent>{S.chat.goalBudgetSave}</TooltipContent>
             </Tooltip>
           </div>
-          {goalBudgetDraftInvalid ? (
+          {goalBudgetShowError ? (
             <FieldError id="goal-budget-hint">{S.chat.goalBudgetInvalid}</FieldError>
           ) : (
             <FieldDescription id="goal-budget-hint">{S.chat.goalBudgetHint}</FieldDescription>
@@ -2972,7 +3017,6 @@ export function ChatInput({
               <PromptInputTextarea
                 ref={textareaRef}
                 value={text}
-                autoFocus={autoFocus}
                 placeholder={placeholder}
                 {...(resizableDraft
                   ? {

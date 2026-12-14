@@ -93,6 +93,8 @@ function FloatingLauncher({
     y: readLauncherRatio(),
     tucked: narrow,
   }));
+  const [prevNarrow, setPrevNarrow] = useState(narrow);
+  const [desktopTucked, setDesktopTucked] = useState(false);
   const onBallChange = useCallback((next: FloatingBallValue) => {
     setBall(next);
     writeLauncherRatio(next.y);
@@ -104,6 +106,19 @@ function FloatingLauncher({
   // The ball's name shows as a hint on hover and focus, but not over its own menu, nor while a
   // press may be dragging the ball.
   const [pressed, setPressed] = useState(false);
+
+  if (prevNarrow !== narrow) {
+    setPrevNarrow(narrow);
+    setOpen(false);
+    if (narrow) {
+      setDesktopTucked(ball.tucked);
+      setBall((prev) => (prev.tucked ? prev : { ...prev, tucked: true }));
+    } else {
+      setBall((prev) =>
+        prev.tucked === desktopTucked ? prev : { ...prev, tucked: desktopTucked },
+      );
+    }
+  }
 
   const opens = shortcuts.filter((entry) => entry.key !== "hide");
   const hide = shortcuts.find((entry) => entry.key === "hide");

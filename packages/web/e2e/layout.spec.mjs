@@ -126,7 +126,7 @@ test("layout: en draft + context gauge + mobile models", async ({ page }) => {
   // Goal mode keeps its chip compact: the committed budget is a value button, while editing
   // happens in a fixed upward popover (never inline and never covering the objective textarea).
   await page.getByRole("button", { name: "More input options" }).click();
-  await page.getByRole("button", { name: /Goal mode/ }).click();
+  await page.getByRole("menuitemcheckbox", { name: /Goal mode/ }).click();
   const budgetTrigger = page.getByRole("button", { name: "Budget unlimited" });
   await expect(budgetTrigger).toBeVisible();
   await expect(page.getByRole("textbox", { name: "Token budget" })).toHaveCount(0);
@@ -134,29 +134,30 @@ test("layout: en draft + context gauge + mobile models", async ({ page }) => {
   await budgetTrigger.click();
   const budget = page.getByRole("textbox", { name: "Token budget" });
   await expect(budget).toBeVisible();
-  const popoverPosition = await budget.evaluate((el) => {
-    const panel = el.closest(".absolute");
-    const trigger = panel.parentElement.querySelector('button[aria-expanded="true"]');
-    const p = panel.getBoundingClientRect();
-    const t = trigger.getBoundingClientRect();
-    return { panelBottom: p.bottom, triggerTop: t.top };
-  });
-  expect(
-    popoverPosition.panelBottom,
-    "goal budget popover stays above its trigger",
-  ).toBeLessThanOrEqual(popoverPosition.triggerTop);
+  const budgetPanel = page.locator('[data-slot="popover-content"]').filter({ has: budget });
+  await expect
+    .poll(
+      async () => {
+        const panel = await budgetPanel.boundingBox();
+        const trigger = await budgetTrigger.boundingBox();
+        return panel !== null && trigger !== null && panel.y + panel.height <= trigger.y;
+      },
+      { message: "goal budget popover stays above its trigger" },
+    )
+    .toBe(true);
 
   await budget.fill("500k");
   await budget.press("Enter");
   await expect(page.getByRole("button", { name: "Budget 500k" })).toBeVisible();
   await expect(budget).toHaveCount(0);
 
-  // Invalid edits stay local to the popover: save is disabled and Escape restores the
-  // previously committed value rather than poisoning the send state.
+  // Save explains an invalid draft. Escape restores the previously committed value.
   const committedBudget = page.getByRole("button", { name: "Budget 500k" });
   await committedBudget.click();
   await budget.fill("not-a-budget");
-  await expect(page.getByRole("button", { name: "Save budget" })).toBeDisabled();
+  await page.getByRole("button", { name: "Save budget" }).click();
+  await expect(budget).toHaveAttribute("aria-invalid", "true");
+  await expect(budget).toBeFocused();
   await budget.press("Escape");
   await expect(committedBudget).toBeVisible();
 
@@ -176,8 +177,7 @@ test("layout: en draft + context gauge + mobile models", async ({ page }) => {
   await expect(page.getByRole("button", { name: "Send", exact: true })).toBeDisabled();
   await page.getByPlaceholder(/Type a message/).click();
   await expect(budget).toBeVisible();
-  // Escape is focus-independent: after the refused outside click, focus sits in the
-  // objective textarea — Escape must still cancel the editor from there.
+  // After refusing an outside click, the editor still accepts Escape.
   await page.keyboard.press("Escape");
   await expect(recommittedBudget).toBeVisible();
 
@@ -197,8 +197,8 @@ test("layout: en draft + context gauge + mobile models", async ({ page }) => {
   expect(d.scrollWidth, "goal-mode draft @390 no horizontal overflow").toBeLessThanOrEqual(
     d.clientWidth,
   );
-  const budgetPopoverBounds = await budget.evaluate((el) => {
-    const rect = el.closest(".absolute").getBoundingClientRect();
+  const budgetPopoverBounds = await budgetPanel.evaluate((el) => {
+    const rect = el.getBoundingClientRect();
     return { left: rect.left, right: rect.right, viewport: window.innerWidth };
   });
   expect(
