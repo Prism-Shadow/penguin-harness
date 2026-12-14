@@ -442,9 +442,9 @@ describe("TranscriptMarkdown themed palette, depth fallbacks, and nested ANSI sa
     const refQuote = styleAt(renderMd("> ref", theme, 40), "ref");
     const refStrong = styleAt(renderMd("**ref**", theme, 40), "ref");
 
-    // Blockquote: > **A [test](https://a.cc) B** C across 12, 22, and 70 columns.
+    // Blockquote: > **A [test](https://a.cc) B** C across wrapped and wide widths (8/12/22/70).
     const quoteSource = "> **A [test](https://a.cc) B** C";
-    for (const width of [12, 22, 70]) {
+    for (const width of [8, 12, 22, 70]) {
       const lines = renderMd(quoteSource, theme, width);
       assertNoLineBleed(lines, width);
       expect(lines.join("\n")).toContain("\x1b]8;;https://a.cc\x1b\\");
