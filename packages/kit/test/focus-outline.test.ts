@@ -12,9 +12,14 @@ import { describe, expect, it } from "vitest"
 // per class list, not per pair.
 const roots = ["../src", "../../kit-site/src"].map((p) => fileURLToPath(new URL(p, import.meta.url)))
 
+// The manifest is a sorted set of individual tokens, not a list used by any element.
+// The source files that generate it are checked in their original class lists below.
+const generatedManifest = fileURLToPath(new URL("../src/styles/layout.css", import.meta.url))
+
 function files(dir: string): string[] {
   return readdirSync(dir).flatMap((name) => {
     const path = join(dir, name)
+    if (path === generatedManifest) return []
     if (statSync(path).isDirectory()) return name === "node_modules" ? [] : files(path)
     return /\.(tsx?|css|mdx)$/.test(name) ? [path] : []
   })
