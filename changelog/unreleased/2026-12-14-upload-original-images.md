@@ -3,6 +3,7 @@
 - **Date:** 2026-12-14
 - **Type:** feat
 - **Scope:** `web`, `session`, `server`, `docs`
+- **PR:** [#2228](https://github.com/Prism-Shadow/penguin-harness/pull/2228)
 
 [中文版](2026-12-14-upload-original-images.zh.md)
 
