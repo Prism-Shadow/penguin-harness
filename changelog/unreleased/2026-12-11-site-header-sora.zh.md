@@ -1,7 +1,7 @@
 # 站点导航栏：品牌名改用 Sora SemiBold，浅色为海军蓝
 
 - **Date:** 2026-12-11
-- **Type:** feat
+- **Type:** feature
 - **Scope:** `ui`, `landing`, `docs`
 - **PR:** [#2156](https://github.com/Prism-Shadow/penguin-harness/pull/2156)
 

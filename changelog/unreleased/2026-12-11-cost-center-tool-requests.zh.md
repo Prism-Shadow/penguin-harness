@@ -1,7 +1,7 @@
 # 成本中心：工具请求自带概览，工具名可读
 
 - **Date:** 2026-12-11
-- **Type:** feat
+- **Type:** feature
 - **Scope:** `web`
 - **PR:** [#2171](https://github.com/Prism-Shadow/penguin-harness/pull/2171)
 

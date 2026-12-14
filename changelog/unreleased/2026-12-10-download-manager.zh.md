@@ -1,7 +1,7 @@
 # 下载改为流式、可续传，进度统一显示在下载面板
 
 - **Date:** 2026-12-10
-- **Type:** feat
+- **Type:** feature
 - **Scope:** `web`, `ui`, `workspace`, `desktop`
 - **PR:** [#2140](https://github.com/Prism-Shadow/penguin-harness/pull/2140)
 - **Issue:** [#2106](https://github.com/Prism-Shadow/penguin-harness/issues/2106)

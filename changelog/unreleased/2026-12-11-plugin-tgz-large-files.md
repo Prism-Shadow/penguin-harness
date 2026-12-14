@@ -1,7 +1,7 @@
 # Regression tests: a plugin tarball with large files unpacks and installs whole
 
 - **Date:** 2026-12-11
-- **Type:** test
+- **Type:** process
 - **Scope:** `library/plugin`, `cli`
 - **PR:** [#2149](https://github.com/Prism-Shadow/penguin-harness/pull/2149)
 - **Issue:** [#2130](https://github.com/Prism-Shadow/penguin-harness/issues/2130)

@@ -1,7 +1,7 @@
 # `penguin chat` 一打开就说明模型为什么用不了，并给出修复命令
 
 - **Date:** 2026-12-11
-- **Type:** feat
+- **Type:** feature
 - **Scope:** `cli`
 - **PR:** [#2164](https://github.com/Prism-Shadow/penguin-harness/pull/2164)
 

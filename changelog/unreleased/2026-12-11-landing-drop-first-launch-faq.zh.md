@@ -1,8 +1,9 @@
 # 落地页：下载页移除首次启动常见问题
 
 - **Date:** 2026-12-11
-- **Type:** change
+- **Type:** fix
 - **Scope:** `landing`
+- **PR:** [#2165](https://github.com/Prism-Shadow/penguin-harness/pull/2165)
 
 [English](2026-12-11-landing-drop-first-launch-faq.md)
 

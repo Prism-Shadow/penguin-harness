@@ -1,6 +1,6 @@
 {
   "name": "@penguinharness/use-keenable",
-  "version": "0.2.22",
+  "version": "0.2.23",
   "description": "Search the web and read pages as markdown with Keenable: a keyless MCP server and a curl skill, with an optional vault-stored API key for higher rate limits.",
   "keywords": [
     "penguin-plugin",

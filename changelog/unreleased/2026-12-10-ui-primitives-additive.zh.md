@@ -1,7 +1,7 @@
 # 共享 UI 包新增 `/primitives` 与 `/icons` 入口
 
 - **Date:** 2026-12-10
-- **Type:** feat
+- **Type:** feature
 - **Scope:** `ui`
 - **PR:** [#2015](https://github.com/Prism-Shadow/penguin-harness/pull/2015)
 

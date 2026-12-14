@@ -1,8 +1,9 @@
 # Landing: the download page drops its first-launch FAQ
 
 - **Date:** 2026-12-11
-- **Type:** change
+- **Type:** fix
 - **Scope:** `landing`
+- **PR:** [#2165](https://github.com/Prism-Shadow/penguin-harness/pull/2165)
 
 [中文版](2026-12-11-landing-drop-first-launch-faq.zh.md)
 

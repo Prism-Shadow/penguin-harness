@@ -1,7 +1,7 @@
 # 更好看的默认应用图标
 
 - **Date:** 2026-12-10
-- **Type:** feat
+- **Type:** feature
 - **Scope:** `ui`
 - **PR:** [#2131](https://github.com/Prism-Shadow/penguin-harness/pull/2131)
 

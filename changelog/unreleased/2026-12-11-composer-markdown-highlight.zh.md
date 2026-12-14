@@ -1,7 +1,7 @@
 # 输入框高亮 Markdown，发送的仍是原样键入的文字
 
 - **Date:** 2026-12-11
-- **Type:** feat
+- **Type:** feature
 - **Scope:** `ui`, `web`
 - **PR:** [#2071](https://github.com/Prism-Shadow/penguin-harness/pull/2071)
 

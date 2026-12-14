@@ -3,6 +3,7 @@
 - **Date:** 2026-12-11
 - **Type:** fix
 - **Scope:** `install.sh`, `install.ps1`, `library/machine`
+- **PR:** [#2177](https://github.com/Prism-Shadow/penguin-harness/pull/2177)
 
 [中文版](2026-12-11-installer-resume.zh.md)
 

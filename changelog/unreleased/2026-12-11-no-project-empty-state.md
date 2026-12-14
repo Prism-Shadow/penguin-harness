@@ -3,6 +3,7 @@
 - **Date:** 2026-12-11
 - **Type:** fix
 - **Scope:** `web`, `project`, `session`
+- **PR:** [#2157](https://github.com/Prism-Shadow/penguin-harness/pull/2157)
 - **Issue:** [#2155](https://github.com/Prism-Shadow/penguin-harness/issues/2155)
 
 [中文版](2026-12-11-no-project-empty-state.zh.md)

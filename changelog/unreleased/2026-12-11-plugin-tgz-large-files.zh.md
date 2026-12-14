@@ -1,7 +1,7 @@
 # 回归测试：含大文件的插件 tarball 能完整解包并安装
 
 - **Date:** 2026-12-11
-- **Type:** test
+- **Type:** process
 - **Scope:** `library/plugin`, `cli`
 - **PR:** [#2149](https://github.com/Prism-Shadow/penguin-harness/pull/2149)
 - **Issue:** [#2130](https://github.com/Prism-Shadow/penguin-harness/issues/2130)

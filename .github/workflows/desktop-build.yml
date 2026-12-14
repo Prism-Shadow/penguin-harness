@@ -212,7 +212,12 @@ jobs:
           mingit="MinGit-$MINGIT_VERSION-64-bit.zip"
           curl -fsSL -o "$mingit" \
             "https://github.com/git-for-windows/git/releases/download/$MINGIT_TAG/$mingit"
-          unzip -q "$mingit" -d packages/desktop/build/minigit
+          # windows-latest's Git Bash stopped shipping unzip (nightly 2026-12-12 on), so the zip
+          # is read with Windows' own bsdtar. MinGit unzips flat, into its own destination.
+          mkdir -p packages/desktop/build/minigit
+          /c/Windows/System32/tar.exe -xf "$mingit" -C packages/desktop/build/minigit
+          # Fail here rather than ship an app whose bundled shell does not exist.
+          test -f packages/desktop/build/minigit/usr/bin/sh.exe
 
       - name: Prepare macOS signing credentials
         if: runner.os == 'macOS'

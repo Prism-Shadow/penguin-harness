@@ -1,7 +1,7 @@
 # Cost Center: tool requests get their own overview and readable names
 
 - **Date:** 2026-12-11
-- **Type:** feat
+- **Type:** feature
 - **Scope:** `web`
 - **PR:** [#2171](https://github.com/Prism-Shadow/penguin-harness/pull/2171)
 

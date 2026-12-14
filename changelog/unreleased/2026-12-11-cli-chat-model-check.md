@@ -1,7 +1,7 @@
 # `penguin chat` says at once when its model cannot run, with the command that fixes it
 
 - **Date:** 2026-12-11
-- **Type:** feat
+- **Type:** feature
 - **Scope:** `cli`
 - **PR:** [#2164](https://github.com/Prism-Shadow/penguin-harness/pull/2164)
 

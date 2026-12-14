@@ -1,7 +1,7 @@
 # 扩展的真实服务端 e2e 重新加载 browser-automation 插件
 
 - **Date:** 2026-12-13
-- **Type:** test
+- **Type:** process
 - **Scope:** `browser-extension`
 - **PR:** [#2188](https://github.com/Prism-Shadow/penguin-harness/pull/2188)
 

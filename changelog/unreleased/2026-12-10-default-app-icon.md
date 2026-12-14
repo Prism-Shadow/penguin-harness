@@ -1,7 +1,7 @@
 # A nicer default app icon
 
 - **Date:** 2026-12-10
-- **Type:** feat
+- **Type:** feature
 - **Scope:** `ui`
 - **PR:** [#2131](https://github.com/Prism-Shadow/penguin-harness/pull/2131)
 

@@ -1,7 +1,7 @@
 # 内置浏览器：起始页显示各网站自己的图标
 
 - **Date:** 2026-12-11
-- **Type:** feat
+- **Type:** feature
 - **Scope:** `browser`, `web`, `ui`, `docs`
 - **PR:** [#2159](https://github.com/Prism-Shadow/penguin-harness/pull/2159)
 

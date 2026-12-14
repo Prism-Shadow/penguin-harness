@@ -1,7 +1,7 @@
 # The extension's real-server e2e loads the browser-automation plugin again
 
 - **Date:** 2026-12-13
-- **Type:** test
+- **Type:** process
 - **Scope:** `browser-extension`
 - **PR:** [#2188](https://github.com/Prism-Shadow/penguin-harness/pull/2188)
 
