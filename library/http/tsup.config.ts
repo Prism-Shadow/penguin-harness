@@ -5,6 +5,7 @@ export default defineConfig({
     "src/app-env.ts",
     "src/attribution.ts",
     "src/avatar-limits.ts",
+    "src/contained-file.ts",
     "src/errors.ts",
     "src/heartbeat.ts",
     "src/data-dirs.ts",

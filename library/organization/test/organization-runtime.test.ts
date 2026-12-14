@@ -12,7 +12,8 @@
  * resume (a zero budget being over before anything is spent); a ticket session the runner
  * refuses leaves the ticket as it was; every desk and ticket session is opened as a company
  * Session (`source: "company"`) stamped with the `org` client; and every pass reports
- * available company-plugin updates without automatically updating an employee's plugins.
+ * available company-plugin updates without automatically updating an employee's plugins; and
+ * a link in the handbook is never read, written or deleted through, whatever it points at.
  */
 import { existsSync } from "node:fs";
 import fs from "node:fs/promises";
@@ -348,6 +349,49 @@ describe("organization runtime", () => {
       "conventions.md",
     ]);
   });
+
+  // skipIf(win32): creating a symlink there needs a privilege the CI user does not hold.
+  it.skipIf(process.platform === "win32")(
+    "never reads, writes or deletes through a link in the handbook, whatever it points at",
+    async () => {
+      await createOrg();
+      const handbook = path.join(orgDir(), "handbook");
+      const outside = path.join(orgDir(), "..", "outside-handbook");
+      await fs.mkdir(outside, { recursive: true });
+      await fs.writeFile(path.join(outside, "secret.md"), "secret");
+      await fs.symlink(path.join(outside, "secret.md"), path.join(handbook, "leak.md"));
+      await fs.symlink(outside, path.join(handbook, "linked"));
+
+      // A link is not a document: not read, not listed, not deleted.
+      for (const rel of ["leak.md", "linked/secret.md"]) {
+        await expect(service.handbookFile(P, ORG, rel), rel).rejects.toMatchObject({
+          status: 404,
+        });
+        await expect(service.deleteHandbookFile(P, ORG, rel), rel).rejects.toMatchObject({
+          status: 404,
+        });
+      }
+      expect((await service.handbookFiles(P, ORG)).files.map((f) => f.path)).toEqual(["README.md"]);
+      // Nor is it written through: the folder outside gains nothing, and keeps what it had.
+      await expect(service.writeHandbookFile(P, ORG, "linked/new.md", "x")).rejects.toMatchObject({
+        status: 400,
+      });
+      await expect(service.writeHandbookFile(P, ORG, "leak.md", "x")).rejects.toMatchObject({
+        status: 400,
+      });
+      expect((await fs.readdir(outside)).sort()).toEqual(["secret.md"]);
+      expect(await fs.readFile(path.join(outside, "secret.md"), "utf8")).toBe("secret");
+
+      // The index as a link reads as no index, and a write does not land outside either.
+      await fs.rm(path.join(handbook, "README.md"));
+      await fs.symlink(path.join(outside, "secret.md"), path.join(handbook, "README.md"));
+      expect(await service.handbook(P, ORG)).toBe("");
+      await expect(service.writeHandbook(P, ORG, "# Index\n")).rejects.toMatchObject({
+        status: 400,
+      });
+      expect(await fs.readFile(path.join(outside, "secret.md"), "utf8")).toBe("secret");
+    },
+  );
 
   it("creation writes the files, the CEO with its plugins and brief, and opens the desk with an init run", async () => {
     await createOrg();

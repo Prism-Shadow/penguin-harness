@@ -35,6 +35,10 @@
       "types": "./dist/avatar-limits.d.ts",
       "import": "./dist/avatar-limits.js"
     },
+    "./contained-file": {
+      "types": "./dist/contained-file.d.ts",
+      "import": "./dist/contained-file.js"
+    },
     "./data-dirs": {
       "types": "./dist/data-dirs.d.ts",
       "import": "./dist/data-dirs.js"

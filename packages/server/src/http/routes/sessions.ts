@@ -27,6 +27,7 @@ import type {
   ProjectEvents,
 } from "@prismshadow/penguin-library-project";
 import type { UserDraftsStore, Auth } from "@prismshadow/penguin-library-auth";
+import { containedFile } from "@prismshadow/penguin-library-http/contained-file";
 import fs from "node:fs/promises";
 import path from "node:path";
 import { Hono } from "hono";
@@ -1072,10 +1073,13 @@ export function sessionsRoutes(deps: SessionsRouteDeps): Hono<AppEnv> {
   app.get("/:sessionId/scratchpad/:fileName", async (c) => {
     const row = resolveSession(c);
     const fileName = c.req.param("fileName") ?? "";
-    const filePath = resolveScratchpadFile(
-      path.join(scratchpadDir(deps.config.root, row.projectId, row.agentId), row.sessionId),
-      fileName,
+    const dir = path.join(
+      scratchpadDir(deps.config.root, row.projectId, row.agentId),
+      row.sessionId,
     );
+    // The Agent writes this directory, so a name may be a link it planted: only a regular file
+    // reached through no link is served (containedFile), the same 404 otherwise.
+    const filePath = resolveScratchpadFile(dir, fileName) && (await containedFile(dir, fileName));
     if (!filePath) throw new HttpError(404, "file_not_found", "File does not exist.");
     let bytes: Buffer;
     try {
