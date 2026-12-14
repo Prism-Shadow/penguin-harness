@@ -50,14 +50,14 @@ The first launch asks for no administrator password: on a Mac that needs one to 
 ## Also in this release
 
 - **Models**: A new agent's output ceiling is 128000 tokens, clamped by the model's own output limit and the room left in the context window. When an endpoint's model list can't be fetched, you can type its model IDs.
-- **Chat**: A very long conversation with large subagents opens again, and opening a conversation reads only that conversation's usage, which made switching conversations on a large data root about five times faster.
-- **Costs**: Every cost carries at most three decimals, and a charge below a tenth of a cent reads `<$0.001`. The Cost Center gives tool requests their own overview, with each tool named in words.
+- **Chat**: A very long conversation with large subagents opens again, and opening a conversation reads only that conversation's usage, which made switching conversations on a large data root about five times faster. History loads by itself up to about 16 MB, then on **Load earlier**.
+- **Costs**: Every cost carries at most three decimals, and a charge below a tenth of a cent reads `<$0.001`. The Cost Center gives tool requests their own overview, with each tool named in words. Penguin Go's DeepSeek models are priced on the platform's off-peak schedule.
 - **Interface**: In the Task Manager, a click selects a row and an open button opens the conversation, with a **Refresh** button in the header. A terminal panel with no shell shows one **New terminal** button, and an app without artwork wears a new default icon.
-- **Browser**: The new-tab start page shows each site's own icon. Installing the Browser extension asks for no site access; a cookie import asks when you allow it.
+- **Browser**: The new-tab start page shows each site's own icon. Installing the Browser extension asks for no site access; a cookie import asks when you allow it. In the desktop app, a web link in a conversation opens in the built-in browser; **Open links in** switches it back to the system browser.
 - **Company mode**: A file a message cites opens in a preview beside the channel, and budget meters follow the organization's own warning and pause ratios.
 - **CLI**: `penguin chat` says at once when its model cannot run, with the command that fixes it, and commands wait for a server that is still starting.
 - **Installer**: Running the installer again after an interruption picks up where it stopped and resumes the download, and it keeps its working files out of a RAM-backed `/tmp`.
-- **Plugins**: Keenable Search joins the plugin library, with web search and page fetching that need no key.
+- **Plugins**: Keenable Search joins the plugin library, with web search and page fetching that need no key. Reinstalling a plugin writes only the files that changed.
 - **Hardening**: The Linux sandbox gives each command its own process and IPC namespaces, file routes read only inside their own folders, your own Chrome relays no network events, and dependencies moved to tar 8 and hono 4.13.24.
 - **Website**: The header sets "PenguinHarness" in Sora SemiBold, and the repository now holds the logo files with a usage guide.
 
