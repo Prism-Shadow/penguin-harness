@@ -289,6 +289,11 @@ export function createStreamController(deps: StreamControllerDeps): StreamContro
   let tailStartCursor: string | null = null;
   /** The live tail window's page as it was read: the seeds of a window cut at its start. */
   let tailPage: MessagesPageInfo | undefined;
+  /**
+   * The page of the oldest frozen window (undefined: none, the tail is the oldest). Whether the
+   * window prepended next must leave its last Task open depends on it (see freeze).
+   */
+  let prefixHeadPage: MessagesPageInfo | undefined;
   const older: OlderHistoryState = {
     hasMore: false,
     loading: false,
@@ -407,6 +412,7 @@ export function createStreamController(deps: StreamControllerDeps): StreamContro
     nextBefore = null;
     tailStartCursor = null;
     tailPage = undefined;
+    prefixHeadPage = undefined;
     older.hasMore = false;
     older.loading = false;
     older.error = null;
@@ -900,8 +906,9 @@ export function createStreamController(deps: StreamControllerDeps): StreamContro
         tailPage = res.page;
       } else if (bridged !== null) {
         // The tail moved on: the windows between join the earlier ones, after them.
-        for (const w of bridged) {
-          const m = freeze(w, w.page!);
+        prefixHeadPage ??= bridged[0]?.page;
+        for (const [i, w] of bridged.entries()) {
+          const m = freeze(w, w.page!, bridged[i + 1]?.page ?? res.page);
           takeOverLiveChildren(m, w.messages);
           prefixItems = [...prefixItems, ...m.items];
           // The server's count of the whole window, the part before the cut included: that part
@@ -970,14 +977,23 @@ export function createStreamController(deps: StreamControllerDeps): StreamContro
     }
   };
 
-  /** A window as a frozen model of its own: a fresh negative id base, priors seeded, its last Task closed. */
-  const freeze = (w: HistoryWindow, page: MessagesPageInfo): StreamModel => {
+  /**
+   * A window as a frozen model of its own: a fresh negative id base, priors seeded, its last
+   * Task closed — unless the window after it (`next`) starts partway into that Task (the server
+   * split a Task too large for one page): that window carries the Task on and closes it, so this
+   * one draws no stats row of its own for half of it.
+   */
+  const freeze = (
+    w: HistoryWindow,
+    page: MessagesPageInfo,
+    next: MessagesPageInfo | undefined,
+  ): StreamModel => {
     prependCount += 1;
     const m = createStreamModel(localDecisions);
     m.nextItemId = -prependCount * PREPEND_ID_SPAN;
     seedHistoryWindow(m, page, deps.sessionId);
     pushMessages(m, w.messages, now(), null);
-    finalizeHistory(m);
+    if (next?.taskStartedAt === undefined) finalizeHistory(m);
     return m;
   };
 
@@ -1012,7 +1028,8 @@ export function createStreamController(deps: StreamControllerDeps): StreamContro
       // A before-request against a server without windowing support would return the
       // full transcript with no envelope; prepending that would duplicate history.
       if (res.page === undefined) throw new Error("windowed history not supported");
-      const m = freeze(res, res.page);
+      const m = freeze(res, res.page, prefixHeadPage ?? tailPage);
+      prefixHeadPage = res.page;
       takeOverLiveChildren(m, res.messages);
       prefixItems = [...m.items, ...prefixItems];
       prefixUnits += res.page.units;

@@ -595,6 +595,20 @@ export const TOKEN_GROUPS = [
     names: ["--ui-app-tile-shadow", "--ui-app-tile-shadow-sm"],
   },
   {
+    id: "agent-cursor",
+    title: "Agent cursor",
+    // The Agent's pointer drawn over a web page it drives (`AgentCursor`): the ink of the arrow,
+    // its label and its click ring, the light edge round them, the label's shadow and the arrow's
+    // drop shadow. Fixed in every mode and the same in every pack, like a system pointer: the
+    // page under it is the site's, not the theme's.
+    names: [
+      "--ui-agent-cursor-ink",
+      "--ui-agent-cursor-edge",
+      "--ui-agent-cursor-shadow",
+      "--ui-agent-cursor-drop",
+    ],
+  },
+  {
     id: "focus",
     title: "Focus, selection and scrollbar",
     names: [

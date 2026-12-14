@@ -10,7 +10,7 @@ import { defineStrings } from "@prismshadow/penguin-web-plugin";
 const zh = {
   tasks: {
     title: "任务管理器",
-    info: "正在运行的任务与会话：支持平铺视图（默认，优先显示运行中会话与最近 5 个空闲会话）与按机器/用户/应用分组的树形视图。单击会话可直接进入对话，右键可打开操作菜单。",
+    info: "正在运行的任务与会话：支持平铺视图（默认，优先显示运行中会话与最近 5 个空闲会话）与按机器/用户/应用分组的树形视图。单击只选中一行；用行内的打开按钮或回车进入对话，右键可打开操作菜单。",
     /** Shown while the first answer is on its way. */
     loading: "正在读取任务树…",
     /** The first answer failed; `reason` is the server's words. */
@@ -19,6 +19,9 @@ const zh = {
     empty: "现在没有会话。",
     emptyHint: "开一个会话（应用的或对话的都行），它就会出现在这里。",
     retry: "重试",
+    /** The header's refresh button (its tooltip and name), and what its spinner announces. */
+    refresh: "刷新",
+    refreshing: "正在刷新…",
     /** View switcher in the page header. */
     viewFlat: "平铺",
     viewTree: "树形",
@@ -107,12 +110,14 @@ const zh = {
 const en: typeof zh = {
   tasks: {
     title: "Task Manager",
-    info: "Active tasks and sessions: switch between the default flat view (running sessions first, plus the 5 most recent idle sessions) and the hierarchical machine → user → app tree view. Click a session to open it, or right-click for actions.",
+    info: "Active tasks and sessions: switch between the default flat view (running sessions first, plus the 5 most recent idle sessions) and the hierarchical machine → user → app tree view. A click only selects a row; open a conversation with the row's open button or Enter, or right-click for actions.",
     loading: "Reading the task tree…",
     loadFailed: (reason: string): string => `Could not read the task tree: ${reason}`,
     empty: "No sessions right now.",
     emptyHint: "Start a session — an app's or a chat's — and it appears here.",
     retry: "Retry",
+    refresh: "Refresh",
+    refreshing: "Refreshing…",
     viewFlat: "Flat",
     viewTree: "Tree",
     machine: "Machine",

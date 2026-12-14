@@ -6,6 +6,8 @@
  * Given a screenshot already small in pixels and bytes, in a format every provider takes, it is
  *   sent byte for byte.
  * Given a format a provider would refuse (HEIC), it is re-encoded even when small.
+ * Given a small phone photo whose EXIF turns it, it is re-encoded, so the copy is upright for any
+ *   reader; the same photo stored upright is sent byte for byte.
  * Given a small picture, nothing is ever enlarged.
  * Given a source that may be transparent, PNG is tried before a flattened JPEG; a photo goes
  *   straight to JPEG.
@@ -40,6 +42,12 @@ describe("image plan", () => {
     expect(needsReencode({ type: "image/heic", size: 300 * 1024, width: 800, height: 600 })).toBe(
       true,
     );
+  });
+
+  it("re-encodes a small photo its EXIF orientation turns, and sends an upright one as is", () => {
+    const small = { type: "image/jpeg", size: 300 * 1024, width: 1600, height: 1200 };
+    expect(needsReencode({ ...small, orientation: 6 })).toBe(true);
+    expect(needsReencode({ ...small, orientation: 1 })).toBe(false);
   });
 
   it("never enlarges a small picture", () => {

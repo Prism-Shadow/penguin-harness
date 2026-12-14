@@ -58,6 +58,7 @@ import { createStreamFollow, followToBottom, stickToBottom } from "./stream-foll
 import type { StreamFollow } from "./stream-follow";
 import type { ForkTarget } from "./task-stats-line";
 import { useStreamSelectionMenu } from "./stream-selection-menu";
+import { stoppedTurnMessage, type StoppedMessage } from "./stopped-turn";
 
 /**
  * What a reply's rich blocks (```a2ui choices and forms) read from context: whether they take
@@ -108,6 +109,14 @@ export interface StreamRenderContext {
    * the route does not target. The button does not render if this isn't wired up.
    */
   onRetry?: () => Promise<void>;
+  /**
+   * "Edit" beside the stop marker's Retry: puts the message that opened the stopped run back in
+   * the composer for the person to change and send again (stopped-turn.ts says which message).
+   * Resolves true once it is there, false when the composer refused it. Offered where Retry is,
+   * and only when that message was one the person sent. The action does not render if this
+   * isn't wired up.
+   */
+  onEditStopped?: (message: StoppedMessage) => Promise<boolean>;
   /**
    * Opens a failed or retrying model request's details — 「[详情]」 on its line: a report to copy
    * or to file as a GitHub issue. On every level (a subagent's request fails the same way). The
@@ -218,6 +227,8 @@ export function MessageItems({ items, ctx }: { items: ChatItem[]; ctx: StreamRen
   let tailAt = items.length - 1;
   while (tailAt >= 0 && items[tailAt]!.kind === "task_stats") tailAt--;
   const tail = items[tailAt];
+  // A stop marker there may also offer Edit: the message the stopped run holds, if any.
+  const stopped = tail?.kind === "abort" ? stoppedTurnMessage(items, tailAt) : null;
 
   const renderSeg = (seg: Seg, i: number): ReactNode =>
     seg.type === "group" ? (
@@ -244,6 +255,7 @@ export function MessageItems({ items, ctx }: { items: ChatItem[]; ctx: StreamRen
         item={seg.item}
         ctx={ctx}
         last={seg.item === tail}
+        {...(seg.item === tail && stopped !== null ? { stopped } : {})}
         {...(seg.images !== undefined ? { images: seg.images } : {})}
       />
     );

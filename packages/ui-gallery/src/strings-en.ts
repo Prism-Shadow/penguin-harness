@@ -556,7 +556,7 @@ export const en: GalleryStrings = {
       loading: {
         title: "Loading",
         description:
-          "The spinner, the waiting state, the progress bar, the staged bar and the transfer row.",
+          "The spinner, the waiting state, the progress bar, the staged bar, the transfer row and the download panel.",
       },
       streaming: {
         title: "Streaming",
@@ -612,6 +612,11 @@ export const en: GalleryStrings = {
         title: "Status page",
         description:
           "A plugin settings page's parts: the version element in every state (installed, preparing, failed, not installed, not supported here), the checklist's four row states with a row's own action and folded details, and the status strip with its summary pill and primary action.",
+      },
+      driving: {
+        title: "Agent driving",
+        description:
+          "What the app draws over a page it does not own while an agent operates it: the agent's cursor with its label and click ring, the shield that holds back the user's input, and the bar above the page with Take control and Hand back to Agent.",
       },
       retry: {
         title: "Retry",
@@ -1149,6 +1154,24 @@ export const en: GalleryStrings = {
       transferFill: "Syncing earlier history",
       transferOlder: "Loading earlier messages…",
       transferBodyLabel: "Loading the full text",
+      downloads: "Download panel",
+      downloadsHint:
+        "One row each for a running, a waiting, a finished and a failed download; docked on the right in a wide window, at the bottom in a narrow one",
+      downloadsTitle: "Downloads",
+      downloadsCounts: "1 active, 1 waiting",
+      downloadsList: "Downloads",
+      downloadsClose: "Close the downloads panel",
+      downloadsClear: "Clear finished",
+      downloadsRunning: "1.2 MB/s, 8 s left",
+      downloadsWaiting: "Waiting",
+      downloadsFailed: "Error 413: The file is over the size limit",
+      downloadsCancel: "Cancel",
+      downloadsRetry: "Retry",
+      downloadsOpen: "Open",
+      downloadsShow: "Show in folder",
+      downloadsRemove: "Remove from list",
+      downloadsSide: "Docked on the right",
+      downloadsBottom: "Docked at the bottom (narrow windows)",
       transferTrying: (n: number) => `The machine is not answering, asking again (attempt ${n})`,
       transferRetryIn: (s: number, n: number) =>
         `The machine is not answering, asking again in ${s} s (attempt ${n})`,
@@ -1549,6 +1572,12 @@ export const en: GalleryStrings = {
       newFolder: "New folder",
       editor: "Editor",
       editorLabel: (name: string) => `Editing ${name}`,
+      media: "Video and audio",
+      mediaHint:
+        "The browser's own player, fetching from the file's URL as it plays; an encoding the browser cannot decode says to download instead",
+      mediaAudio: "Audio",
+      mediaUnplayable: "A video the browser cannot decode",
+      unplayable: "The browser can't play this file; download instead",
       drop: "Drop feedback",
       dropAttach: "Drop files to attach",
       dropAttachHint: "Images and files are added to the message draft",
@@ -1663,6 +1692,23 @@ export const en: GalleryStrings = {
       patch: "From a patch",
       diffLabel: "Changes to src/config.ts",
       patchLabel: "Changes to src/limits.ts",
+      composer: "Markdown in the composer",
+      composerHint:
+        "The highlight is display only: markers stay visible and no style changes a glyph's width; what is sent, saved as a draft or recalled is the text as typed. The draft can be edited.",
+      composerDraft: [
+        "# Release notes",
+        "Some **bold**, *emphasis*, ***both*** and `inline code`, with a [link](https://example.test/docs).",
+        "> A quoted line with **bold** inside",
+        "- [ ] a task",
+        "- [x] done, see https://example.test/a_(b).",
+        "1. first",
+        "---",
+        "```ts",
+        "const x = 2 * 3; // *not* emphasis",
+        "```",
+        "Plain: C:\\temp\\*.txt, 2*3*4, snake_case, ~5 min",
+      ].join("\n"),
+      composerSent: "The bubble once sent: the text as typed",
       a2ui: "A2UI blocks",
       a2uiHint:
         "Components a model writes into its reply: weather, clock, countdown, metrics and system-resource widgets, a chart drawn from data, then a choice, a form, steps, a callout and a Mermaid diagram. The widgets are snapshots the model supplies; only the clock and the countdown move. A pick or a submit here shows, as a toast, the text the app would put in the composer.",
@@ -2385,6 +2431,31 @@ export const en: GalleryStrings = {
       },
       checkState: { ok: "OK", action: "Needs action", unknown: "Unknown", na: "Not applicable" },
     },
+    driving: {
+      cursor: "Agent cursor",
+      cursorHint:
+        "A dark arrow shaped like the system pointer, with a label saying who, then what it is doing; fixed colours, so it reads on any web page. A click opens a ring from the tip; near the right edge the label moves to the arrow's left.",
+      resting: "Just started, no action yet",
+      acting: "At work",
+      pressed: "The moment of a click",
+      flipped: "Near the right edge",
+      shield: "While an agent drives",
+      shieldHint:
+        "A bar above the page the whole time, one line of one height: what Agent is doing with Take control, then Hand back to Agent once the user has control, and no button when the user may act too. The shield under it takes clicks, scrolling and the context menu off the page with a not-allowed pointer, and a press on the page brings the bar in again.",
+      watching: "The agent at work",
+      userHolds: "The user has control",
+      shared: "The user may act too: nothing to take",
+      name: "Agent",
+      click: "clicking",
+      type: "typing",
+      busy: "Agent is clicking",
+      takeControl: "Take control",
+      userHoldsText: "Agent is waiting for you",
+      handBack: "Hand back to Agent",
+      pageTitle: "Checkout",
+      pageLine: "3 items, total $38.00",
+      pageAction: "Place order",
+    },
     machines: {
       pills: "Status pills",
       pillsHint:
@@ -2500,7 +2571,7 @@ export const en: GalleryStrings = {
         "$ tail -f build.log\n[12:04:11] building packages/ui …\n[12:04:19] building packages/web …",
       inChat: "In a conversation",
       inChatHint:
-        'A model request being retried is a line of text in the conversation, the shape of "[Aborted]": a bracketed label, the attempt and the countdown, the cause in short with the HTTP status in parentheses, then bracketed text actions on the same line. Retry now and Stop retrying while it waits, Details on every state. A ladder that ran out, or was stopped during a wait, reads "[Failed]" and offers Retry as the last line; an error no retry can fix reads "[Error]". The provider\'s own words are in the details, not on the line. Earlier messages that failed to load get the same kind of line at the top.',
+        'A model request being retried is a line of text in the conversation, the shape of "[Aborted]": a bracketed label, the attempt and the countdown, the cause in short with the HTTP status in parentheses, then bracketed text actions on the same line. Retry now and Stop retrying while it waits, Details on every state. A ladder that ran out, or was stopped during a wait, reads "[Failed]" and offers Retry as the last line; an error no retry can fix reads "[Error]". A turn the user stopped reads "[Aborted]" and, as the last line, offers Retry and Edit — Edit puts the message that opened the turn back in the composer. The provider\'s own words are in the details, not on the line. Earlier messages that failed to load get the same kind of line at the top.',
       report: "Failure details",
       reportHint:
         "What Details opens: the report as it would be sent (English, mono, read-only), key-shaped strings taken out; Copy copies it as Markdown, and File an issue on GitHub opens the bug form prefilled.",
@@ -2528,6 +2599,7 @@ export const en: GalleryStrings = {
       retryNow: "Retry now",
       stop: "Stop retrying",
       retry: "Retry",
+      edit: "Edit",
       refused: (alias: string) =>
         `${alias} refused the connection: no ssh server listens at that address and port.`,
       hostKey:

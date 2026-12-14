@@ -24,11 +24,14 @@
  * it off from the column. The band drags the window; its controls do not.
  */
 import type { ReactNode } from "react";
+import { DockColumn } from "./dock-column";
+import type { DockResize } from "./dock-column";
 import { NavColumn } from "./nav-column";
 import type { NavResize } from "./nav-column";
 import { WallpaperContext, WallpaperLayer } from "./wallpaper";
 import type { WallpaperStyle } from "./wallpaper";
 
+export type { DockResize } from "./dock-column";
 export type { NavResize } from "./nav-column";
 
 export interface AppShellProps {
@@ -46,6 +49,8 @@ export interface AppShellProps {
   children: ReactNode;
   /** A column docked on the right, when the caller has one. */
   dock?: ReactNode;
+  /** Let the reader size the dock column by dragging its start edge. */
+  dockResize?: DockResize;
   /** Layers mounted beside the columns rather than in one: dialogs, the phone's drawer. */
   overlays?: ReactNode;
   /**
@@ -63,6 +68,7 @@ export function AppShell({
   navResize,
   children,
   dock,
+  dockResize,
   overlays,
   band,
 }: AppShellProps) {
@@ -89,11 +95,7 @@ export function AppShell({
         <div data-slot="main" className="flex min-w-0 flex-1 flex-col">
           {children}
         </div>
-        {dock !== undefined && (
-          <div data-slot="dock" className="flex shrink-0 flex-col border-l border-line">
-            {dock}
-          </div>
-        )}
+        {dock !== undefined && <DockColumn resize={dockResize}>{dock}</DockColumn>}
         {overlays}
       </div>
     </WallpaperContext.Provider>

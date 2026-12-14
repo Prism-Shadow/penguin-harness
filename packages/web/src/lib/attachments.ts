@@ -70,6 +70,14 @@ function resolveAttachment(value: string): string | null {
 }
 
 /**
+ * Where an attached file's bytes are read from: its Session's scratchpad endpoint, routed to the
+ * machine the Session lives on, or null for a path that is not in a scratchpad.
+ */
+export function attachedFileUrl(filePath: string): string | null {
+  return SCRATCHPAD_PATH.test(filePath) ? resolveAttachment(filePath) : null;
+}
+
+/**
  * Splits attachment lines out of user text into "body text + image addresses + file paths";
  * returns the input unchanged if there are no attachment lines at all (the trailing-blank-line
  * cleanup below must not touch an ordinary message).

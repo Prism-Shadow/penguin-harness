@@ -38,6 +38,8 @@ export * from "./lib/agent-plugin-install";
 export * from "./lib/api-error";
 export * from "./lib/app-center-path";
 export * from "./lib/archive-download";
+export { downloadsStore, startDownload } from "./lib/downloads";
+export type { DownloadRequest } from "./lib/downloads";
 export * from "./lib/builtin-agents";
 export * from "./lib/card-open";
 export * from "./lib/chat-session";
@@ -174,7 +176,7 @@ export {
   sessionElapsedBreakdown,
 } from "./lib/amsp/task-stats";
 export type { BucketPricing, TaskStats, TaskStatsTracker } from "./lib/amsp/task-stats";
-export { attachmentFileName, splitAttachments } from "./lib/attachments";
+export { attachedFileUrl, attachmentFileName, splitAttachments } from "./lib/attachments";
 export * from "./lib/brand-logo";
 export * from "./lib/category-colors";
 export * from "./lib/clipboard";
@@ -201,7 +203,13 @@ export {
 export type { DraftUploads } from "./lib/draft-uploads";
 export { AttachmentTray } from "./lib/attachment-tray";
 export type { IntakeRefusal, TrayFile, TrayImage, TraySnapshot } from "./lib/attachment-tray";
-export { dropRegionAction, isFileDrag, splitDroppedFiles } from "./lib/file-drop";
+export {
+  dropRegionAction,
+  isFileDrag,
+  isImageFile,
+  isPhotoFile,
+  splitDroppedFiles,
+} from "./lib/file-drop";
 export type { DragSignal, DropRegionAction } from "./lib/file-drop";
 export * from "./lib/file-path";
 export { FIND_LOAD_OLDER_EVENT, FIND_MORE_ATTR } from "./lib/find-dom";

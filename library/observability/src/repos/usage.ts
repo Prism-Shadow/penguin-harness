@@ -242,7 +242,11 @@ export class UsageRepo implements UsageStore {
     projectId: string,
     f: UsageFilter,
   ): { where: string; params: Record<string, string> } {
-    const conds = ["project_id = :pid"];
+    // Narrowed to named Sessions, the rows are found through idx_usage_session_ts; the unary `+`
+    // keeps the planner off idx_usage_project_date, which it otherwise prefers for the Project
+    // term and which walks every record the Project has ever written to find one Session's few.
+    const narrowedToSessions = f.sessionIds !== undefined && f.sessionIds.length > 0;
+    const conds = [narrowedToSessions ? "+project_id = :pid" : "project_id = :pid"];
     const params: Record<string, string> = { pid: projectId };
     if (f.from !== undefined) {
       conds.push("date >= :from");

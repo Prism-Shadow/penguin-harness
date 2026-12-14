@@ -113,8 +113,11 @@ export function CardHeader({
           <p className="mt-0.5 text-xs text-fg-subtle">{description}</p>
         )}
       </div>
+      {/* The actions keep their width beside the title, but never more than the row: once they
+          drop under the title they wrap inside it (a legend, a row of filters) rather than run
+          past the card. */}
       {actions !== undefined && (
-        <div className="flex shrink-0 flex-wrap items-center gap-2">{actions}</div>
+        <div className="flex max-w-full shrink-0 flex-wrap items-center gap-2">{actions}</div>
       )}
     </div>
   );
