@@ -63,12 +63,17 @@ export function tabList(
 }
 
 /**
- * `status: available · backend: chrome (Chrome 130 on macOS, extension 0.2.13)` and the tab list,
+ * `status: available · backend: chrome (Chrome 130 on macOS, extension 0.2.13)`, for an agent whose
+ * turn holds the browser `control: agent (you)` or `control: user: …`, and the tab list,
  * or `status: unavailable (<reason>) · backend: …` with a `note:` saying what to tell the user. The
  * backend is the one the user chose (the agent never picks it); a server older than the second
  * backend names none, and the line then ends at the status.
  */
-export function renderStatus(status: BuiltinBrowserStatus, t: BrowserMessages): string {
+export function renderStatus(
+  status: BuiltinBrowserStatus,
+  t: BrowserMessages,
+  sessionId?: string,
+): string {
   const { label, line } = t.browser;
   const backend = backendSuffix(status, t);
   if (!status.available) {
@@ -78,8 +83,12 @@ export function renderStatus(status: BuiltinBrowserStatus, t: BrowserMessages): 
       line(label.note, t.browser.unavailableHint(reason)),
     ]);
   }
+  // An agent's status names its Session's turn lease, if it holds one: who operates the pages now.
+  const lease =
+    sessionId === undefined ? undefined : status.leases?.find((l) => l.sessionId === sessionId);
   return lines([
     `${line(label.status, t.browser.available())}${backend}`,
+    ...(lease !== undefined ? [line(label.control, t.browser.controlValue(lease.control))] : []),
     tabList(status.tabs, status.activeTabId, t),
     ...loadLines(status, t),
   ]);

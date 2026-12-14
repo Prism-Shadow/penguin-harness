@@ -7,13 +7,16 @@
  *
  * Icon buttons are flat: no fill at rest or on hover, the glyph darkens instead, and each is
  * named by a tooltip below it. The agent mark and the load warning are icons with their tooltip,
- * never a text badge.
+ * never a text badge. The agent mark stays for the agent's whole turn (its lease), not only while
+ * a command runs; once the user takes control from the agent it gives its place to "Hand back to
+ * Agent", the one worded button, since it is the step the agent is waiting for.
  */
 import { useState, type ReactNode, type Ref } from "react";
 
 import type { BuiltinBrowserTab } from "@prismshadow/penguin-server/api";
 import {
   WallpaperSurface,
+  Button,
   CloseIcon,
   Dropdown,
   GlyphIcon,
@@ -73,6 +76,10 @@ export interface BrowserToolbarProps {
   address: string;
   /** An agent at work in the browser, if one is. */
   activity: BrowserActivity | null;
+  /** An agent's turn holds the tab on screen, whether or not a command runs this moment. */
+  leased?: boolean;
+  /** The user took control of the tab on screen from the agent: offers handing it back. */
+  onHandBack?: (() => void) | null;
   /** The load warning, worded (load.ts), while the server gives one. */
   loadWarning: string | null;
   /** Whether this window hosts the tab's page (DevTools opens on the element). */
@@ -96,13 +103,25 @@ export interface BrowserToolbarProps {
   pageSize?: ReactNode;
 }
 
-/** The mark of an agent at work in the browser: an icon in the busy tone, named by its tooltip. */
-export function AgentBusyMark({ activity }: { activity: BrowserActivity | null }) {
-  if (activity === null) return null;
+/**
+ * The mark of an agent at work in the browser: an icon in the busy tone, named by its tooltip.
+ * Shown while a command runs, and between commands while the agent's turn holds the tab.
+ */
+export function AgentBusyMark({
+  activity,
+  leased = false,
+}: {
+  activity: BrowserActivity | null;
+  leased?: boolean;
+}) {
+  if (activity === null && !leased) return null;
   // A server newer than this Web App may name an action the dictionary does not know yet;
   // the raw name still says more than nothing.
   const actions = S.builtinBrowser.actions as Record<string, string | undefined>;
-  const busyLabel = S.builtinBrowser.agentBusy(actions[activity.action] ?? activity.action);
+  const busyLabel =
+    activity === null
+      ? S.builtinBrowser.agentBusyTab
+      : S.builtinBrowser.agentBusy(actions[activity.action] ?? activity.action);
   return (
     <Tooltip label={busyLabel} placement="bottom">
       <span
@@ -117,6 +136,26 @@ export function AgentBusyMark({ activity }: { activity: BrowserActivity | null }
   );
 }
 
+/** "Hand back to Agent", while the user holds a tab an agent's turn is waiting on. */
+export function HandBackButton({ onClick }: { onClick: () => void }) {
+  // Named in a wide toolbar; a narrow one keeps the address readable and shows the glyph alone,
+  // named by its tooltip and accessible name.
+  return (
+    <Tooltip label={S.builtinBrowser.handBackHint} placement="bottom" className="shrink-0">
+      <Button
+        size="sm"
+        aria-label={S.builtinBrowser.handBack}
+        leading={<GlyphIcon d={ICONS.robot} size={ICON_SIZE.rowLead} className={toneInk.busy} />}
+        data-testid="builtin-browser-hand-back"
+        className="shrink-0 whitespace-nowrap"
+        onClick={onClick}
+      >
+        <span className="hidden @[26rem]:inline">{S.builtinBrowser.handBack}</span>
+      </Button>
+    </Tooltip>
+  );
+}
+
 export function BrowserToolbar(props: BrowserToolbarProps) {
   const { tab, activity } = props;
   const [menuOpen, setMenuOpen] = useState(false);
@@ -126,7 +165,7 @@ export function BrowserToolbar(props: BrowserToolbarProps) {
   };
 
   return (
-    <WallpaperSurface className="flex shrink-0 items-center gap-1 border-b border-line bg-canvas px-2 py-1">
+    <WallpaperSurface className="@container flex shrink-0 items-center gap-1 border-b border-line bg-canvas px-2 py-1">
       <ToolButton
         label={S.builtinBrowser.back}
         disabled={tab?.canGoBack !== true}
@@ -167,7 +206,11 @@ export function BrowserToolbar(props: BrowserToolbarProps) {
         inputRef={props.addressRef}
         disabled={props.addressPending ?? false}
       />
-      <AgentBusyMark activity={activity} />
+      {props.onHandBack != null ? (
+        <HandBackButton onClick={props.onHandBack} />
+      ) : (
+        <AgentBusyMark activity={activity} leased={props.leased === true} />
+      )}
       {props.loadWarning !== null && (
         <Tooltip label={props.loadWarning} placement="bottom">
           <span

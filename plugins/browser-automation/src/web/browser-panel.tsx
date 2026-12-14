@@ -34,6 +34,7 @@ import {
   closeBrowserTab,
   openBrowserTab,
   switchBrowserBackend,
+  switchTabControl,
 } from "./browser-actions";
 import {
   activeTab,
@@ -44,8 +45,10 @@ import {
   chromeInfo,
   currentActivity,
   guestForTab,
+  leaseOfTab,
   startPageShown,
   tabBusy,
+  userHolds,
   type BrowserState,
 } from "./browser-state";
 import { browserState, subscribeBrowser } from "./browser-store";
@@ -262,6 +265,12 @@ function BrowserSurface({
         address={address}
         addressPending={tab === null && !firstTabAvailable}
         activity={currentActivity(state)}
+        leased={tab !== null && leaseOfTab(state, tab.id)?.control === "agent"}
+        onHandBack={
+          tab !== null && userHolds(state, tab.id)
+            ? () => void switchTabControl(tab.id, "agent")
+            : null
+        }
         loadWarning={loadWarningText(state.metrics, state.tabs.length)}
         hostsPage={guestForTab(state, tabId) !== null}
         addressRef={addressRef}

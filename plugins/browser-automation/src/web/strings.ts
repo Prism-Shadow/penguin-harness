@@ -48,6 +48,15 @@ export const zh = {
     agentBusy: (action: string): string => `智能体正在使用浏览器：${action}`,
     /** A busy tab's tooltip in the strip, after its title. */
     agentBusyTab: "智能体正在使用此标签页",
+    /** Taking the page from the agent while its turn blocks the user's input (the shield's button), and its tooltip. */
+    takeControl: "接管",
+    takeControlHint: "暂停 Agent 的浏览器操作，由你来操作页面",
+    /** Handing the page back once the user holds it, and its tooltip. */
+    handBack: "交还给 Agent",
+    handBackHint: "让 Agent 继续操作浏览器",
+    /** The Chrome card's line while the user holds the tab. */
+    userHoldsTab: "由你操作此标签页，Agent 正在等待。",
+    controlFailed: (reason: string): string => `无法切换操作权：${reason}`,
     actions: {
       navigate: "打开网页",
       scan: "读取页面",
@@ -330,6 +339,11 @@ export const zh = {
     connectAnother: "连接另一个 Chrome",
     loadFailed: (reason: string): string => `无法读取已配对的 Chrome：${reason}`,
     disabledNote: "这台服务器的管理员关闭了 Chrome 扩展连接。",
+    /** Whether the user may use the browser while an agent drives it (personal, default off). */
+    allowWhileDriving: "Agent 操作浏览器时允许我操作",
+    allowWhileDrivingInfo:
+      "关闭时，Agent 操作期间页面暂不接受你的点击、滚动与按键，你可以随时点「接管」，操作完点「交还给 Agent」。打开时你和 Agent 可以同时操作，但 Agent 看到的页面变化里会混入你的操作。Agent 自己不能更改这一项。",
+    userInputFailed: (reason: string): string => `无法保存：${reason}`,
     /** Settings › Server › Chrome extension: the admin's switch, and the question before it goes off. */
     allow: "允许 Chrome 扩展连接",
     offTitle: "关闭 Chrome 扩展连接？",
@@ -400,6 +414,12 @@ export const en: BrowserStrings = {
     home: "Home",
     agentBusy: (action: string): string => `An agent is using the browser: ${action}`,
     agentBusyTab: "An agent is using this tab",
+    takeControl: "Take control",
+    takeControlHint: "Pause the agent's browsing and use the page yourself",
+    handBack: "Hand back to Agent",
+    handBackHint: "Let the agent carry on in the browser",
+    userHoldsTab: "You have control of this tab; the agent is waiting.",
+    controlFailed: (reason: string): string => `Could not switch control: ${reason}`,
     actions: {
       navigate: "opening a page",
       scan: "reading the page",
@@ -639,6 +659,10 @@ export const en: BrowserStrings = {
     connectAnother: "Connect another Chrome",
     loadFailed: (reason: string): string => `Could not read the paired Chromes: ${reason}`,
     disabledNote: "An admin of this server has turned off Chrome extension connections.",
+    allowWhileDriving: "Let me use the browser while the Agent drives",
+    allowWhileDrivingInfo:
+      "Off: while an agent works in the browser, the page ignores your clicks, scrolling and keys; click Take control at any time, and Hand back to Agent when you are done. On: you and the agent can both act, but what the agent sees change on the page will include what you did. Agents cannot change this themselves.",
+    userInputFailed: (reason: string): string => `Could not save it: ${reason}`,
     allow: "Allow Chrome extension connections",
     offTitle: "Turn off Chrome extension connections?",
     offBody:
