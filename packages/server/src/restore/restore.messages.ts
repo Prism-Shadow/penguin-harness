@@ -74,7 +74,7 @@ export const restoreEn: RestoreText = {
     yes: "do not ask before replacing the data root",
     summary: (p) =>
       `Backup of ${p.createdAt}, made on ${p.os} by PenguinHarness ${p.version} (${p.size})\n` +
-      `  ${p.projects} Projects, ${p.agents} Agents, ${p.sessions} conversations; ` +
+      `  ${p.projects} Project(s), ${p.agents} Agent(s), ${p.sessions} conversation(s); ` +
       (p.secrets ? "secrets included (encrypted)" : "no secrets"),
     versionDiffers: (backup, here) =>
       `  Made by version ${backup}; this is ${here}. It is restored and brought up to date at the next start.`,
@@ -104,7 +104,7 @@ export const restoreEn: RestoreText = {
     },
     done: (root) => `Restored into ${root}.`,
     restoredCounts: (projects, agents, sessions) =>
-      `  ${projects} Projects, ${agents} Agents, ${sessions} conversations`,
+      `  ${projects} Project(s), ${agents} Agent(s), ${sessions} conversation(s)`,
     keptAside: (aside) => `  What was here before is kept in ${aside}.`,
     todoHead: "Still to do:",
     secretsSkipped: (places) =>
@@ -127,7 +127,7 @@ export const restoreEn: RestoreText = {
     signInAgain:
       "  Everyone signs in again with the same name and password; websites in the built-in browser need signing in again too.",
     runningSessions: (count) =>
-      `  ${count} conversations were running when the backup was made: their last turn may be incomplete.`,
+      `  ${count} conversation(s) were running when the backup was made: their last turn may be incomplete.`,
     error: (code, message) => `error: ${code}: ${message}`,
     badMap: (value) => `--map takes <old path>=<new path>: ${value}`,
   },
