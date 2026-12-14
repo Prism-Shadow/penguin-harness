@@ -510,6 +510,13 @@ export class Transcript implements SessionRenderer {
     if (isEventMessage(msg) && msg.payload.type === "session_update") {
       const next = updatedModel(msg);
       if (next) {
+        const prev = this.scope.sessionMeta.nextModel ?? this.scope.sessionMeta.model;
+        if (
+          !this.scope.isNested &&
+          (prev === undefined || prev.provider !== next.provider || prev.modelId !== next.model_id)
+        ) {
+          this.scope.speed.reset();
+        }
         this.scope.sessionMeta = {
           ...this.scope.sessionMeta,
           nextModel: { provider: next.provider, modelId: next.model_id },
@@ -520,7 +527,15 @@ export class Transcript implements SessionRenderer {
 
     if (msg.type === "session_meta") {
       const meta = msg.payload as SessionMetaPayload;
-      this.scope.sessionMeta = {
+      const prev = this.scope.sessionMeta.nextModel ?? this.scope.sessionMeta.model;
+      if (
+        !this.scope.isNested &&
+        prev !== undefined &&
+        (prev.provider !== meta.provider || prev.modelId !== meta.model_id)
+      ) {
+        this.scope.speed.reset();
+      }
+      const nextMeta: TranscriptSessionMeta = {
         ...this.scope.sessionMeta,
         sessionId: meta.session_id,
         model: { provider: meta.provider, modelId: meta.model_id },
@@ -528,6 +543,8 @@ export class Transcript implements SessionRenderer {
         agentState: meta.agent_state,
         source: meta.source,
       };
+      delete nextMeta.nextModel;
+      this.scope.sessionMeta = nextMeta;
       this.scope.usage.setContextWindow(meta.model_context_window);
       this.scope.compactionSpans.onSessionMeta();
       return;

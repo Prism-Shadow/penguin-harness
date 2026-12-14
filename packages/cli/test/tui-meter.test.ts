@@ -16,8 +16,13 @@
  *   failed/aborted requests, excludes all of them from main speed and cache-hit metrics while
  *   preserving subagent token totals and reverting stale live estimates on failure.
  * - Given Trace replay via `loadHistory` (without streaming deltas), computes whole-request
- *   fallback TPS (`tpsEstimated: true`, `ttftMs` omitted) from server timestamps, discards
- *   unclosed stale requests on idle transitions, and keeps an active request open on `activeRun`.
+ *   fallback TPS (`tpsEstimated: true`, `ttftMs` omitted) as a single value only (excluded from
+ *   live decode `speedTrend`/`tpsMean`/`tpsP10`/`tpsP95`), discards unclosed stale requests on
+ *   idle transitions, and keeps an active request open on `activeRun`.
+ * - Given an active normal request after a settled completion, suppresses stale previous-request
+ *   TPS and TTFT while active, and restores the last valid completion after failures or aborts.
+ * - Given model or provider changes via `session_meta` or `session_update`, clears speed stats
+ *   without clearing cumulative token totals, while same-model updates keep speed stats intact.
  * - Given completed requests with missing timestamps, nonpositive/too-short durations,
  *   missing `token_usage`, or zero output, falls back to whole-request estimation on
  *   near-simultaneous first delta/end when whole elapsed is sufficient, and otherwise omits TPS.
@@ -39,6 +44,7 @@ import {
   requestBegin,
   requestEnd,
   sessionMeta,
+  sessionUpdate,
   taskBegin,
   taskEnd,
   tokenUsage,
@@ -404,9 +410,19 @@ describe("tui meter usage and speed projection", () => {
       at(32_300, compactionEnd({ reason: "turns", mode: "summarize", status: "completed" })),
     );
 
-    // Failed/retryable/aborted live request emits temporary live TPS, then reverts to request 1 stats.
+    // Active request must not show stale previous TPS/TTFT; failed/aborted requests restore request 1.
     t.handle(at(40_000, requestBegin()));
+    const pendingReq = projectUsage(t.usage);
+    expect("tps" in pendingReq!).toBe(false);
+    expect("ttftMs" in pendingReq!).toBe(false);
+    expect(pendingReq?.speedTrend).toEqual([50]);
+
     t.handle(at(40_500, partialText("delta", "retryable start")));
+    const firstChunk = projectUsage(t.usage);
+    expect(firstChunk?.ttftMs).toBe(500);
+    expect("tps" in firstChunk!).toBe(false);
+    expect("tpsEstimated" in firstChunk!).toBe(false);
+
     t.handle(at(41_000, partialText("delta", "more streaming words here")));
     expect(projectUsage(t.usage)?.tpsEstimated).toBe(true);
     t.handle(at(41_100, requestEnd("retryable", { retryInMs: 1000 })));
@@ -415,6 +431,11 @@ describe("tui meter usage and speed projection", () => {
     t.handle(at(42_100, partialText("delta", "fatal attempt")));
     t.handle(at(42_500, partialText("delta", "more words")));
     t.handle(at(42_600, requestEnd("fatal")));
+
+    t.handle(at(43_000, requestBegin()));
+    t.handle(at(43_150, partialText("delta", "aborted attempt")));
+    t.handle(at(43_600, partialText("delta", "more aborted words")));
+    t.handle(at(43_700, abortEvent("user_abort")));
 
     const afterMixed = projectUsage(t.usage);
     expect(afterMixed?.tps).toBeCloseTo(50, 6);
@@ -476,8 +497,10 @@ describe("tui meter usage and speed projection", () => {
     expect(replayed?.tps).toBeCloseTo(60, 6);
     expect(replayed?.tpsEstimated).toBe(true);
     expect("ttftMs" in replayed!).toBe(false);
-    expect(replayed?.speedTrend).toEqual([60]);
-    expect(replayed?.tpsMean).toBeCloseTo(60, 6);
+    expect("speedTrend" in replayed!).toBe(false);
+    expect("tpsMean" in replayed!).toBe(false);
+    expect("tpsP10" in replayed!).toBe(false);
+    expect("tpsP95" in replayed!).toBe(false);
     expect(replayed?.cacheHitPercent).toBe(60);
 
     // Mid-run reattach (`activeRun: true`) preserves open request so incoming live records settle it.
@@ -529,6 +552,10 @@ describe("tui meter usage and speed projection", () => {
     expect(bufUsage?.ttftMs).toBe(499);
     expect(bufUsage?.tps).toBeCloseTo(80, 6);
     expect(bufUsage?.tpsEstimated).toBe(true);
+    expect("speedTrend" in bufUsage!).toBe(false);
+    expect("tpsMean" in bufUsage!).toBe(false);
+    expect("tpsP10" in bufUsage!).toBe(false);
+    expect("tpsP95" in bufUsage!).toBe(false);
 
     // 2. Too-short whole duration (< 50ms) and inverted delta/end timestamps omit TPS.
     t.handle(at(1000, requestBegin()));
@@ -734,5 +761,128 @@ describe("tui meter usage and speed projection", () => {
     t.handle(at(13_000, requestEnd("completed")));
     expect("tps" in projectUsage(t.usage)!).toBe(false);
     expect("speedTrend" in projectUsage(t.usage)!).toBe(false);
+  });
+
+  it("keeps whole-request estimates out of live decode stats and omits stale TTFT on untimed active requests", () => {
+    const t = new Transcript({ sessionId: "s-est-single" });
+
+    // 1. Live exact completion seeds decode trend/quantiles at 100 tok/s, TTFT 200ms.
+    t.handle(at(1000, requestBegin()));
+    t.handle(at(1200, partialText("delta", "exact stream")));
+    t.handle(
+      at(
+        2150,
+        usageEvent(
+          { cache_read: 100, cache_write: 100, output: 100, total: 300 },
+          { cache_read: 100, cache_write: 100, output: 100, total: 300 },
+        ),
+      ),
+    );
+    t.handle(at(2200, requestEnd("completed")));
+
+    // 2. Active request with missing begin timestamp emits live TPS without previous request's stale TTFT.
+    t.handle({ ...requestBegin(), timestamp: "invalid" });
+    t.handle(at(3000, partialText("delta", "live without valid begin")));
+    t.handle(at(3500, partialText("delta", "more streaming bytes here")));
+    const untimedLive = projectUsage(t.usage);
+    expect(untimedLive?.tpsEstimated).toBe(true);
+    expect("ttftMs" in untimedLive!).toBe(false);
+    t.handle(at(3600, requestEnd("fatal")));
+
+    // 3. Whole-request estimated completion updates single TPS only without joining trend/mean/p10/p95.
+    t.handle(at(4000, requestBegin()));
+    t.handle(
+      at(
+        6000,
+        usageEvent(
+          { cache_read: 100, cache_write: 100, output: 40, total: 240 },
+          { cache_read: 200, cache_write: 200, output: 140, total: 540 },
+        ),
+      ),
+    );
+    t.handle(at(6000, requestEnd("completed")));
+
+    const afterEst = projectUsage(t.usage);
+    expect(afterEst?.tps).toBeCloseTo(20, 6);
+    expect(afterEst?.tpsEstimated).toBe(true);
+    expect("ttftMs" in afterEst!).toBe(false);
+    expect(afterEst?.speedTrend).toEqual([100]);
+    expect(afterEst?.tpsMean).toBeCloseTo(100, 6);
+    expect(afterEst?.tpsP10).toBeCloseTo(100, 6);
+    expect(afterEst?.tpsP95).toBeCloseTo(100, 6);
+  });
+
+  it("clears speed stats on model or provider changes without clearing tokens or resetting on same model", () => {
+    const t = new Transcript({ sessionId: "s-model-switch" });
+    const meta = (provider: string, model_id: string) =>
+      sessionMeta({
+        session_id: "s-model-switch",
+        provider,
+        model_id,
+        model_context_window: 100_000,
+        system_prompt: "sys",
+        agent_state: "/a",
+        workspace: "/w",
+        source: "cli",
+      });
+
+    let totalOut = 0;
+    const runReq = (startMs: number, output: number) => {
+      totalOut += output;
+      t.handle(at(startMs, requestBegin()));
+      t.handle(at(startMs + 200, partialText("delta", "hello")));
+      t.handle(
+        at(
+          startMs + 1150,
+          usageEvent(
+            { cache_read: 100, cache_write: 100, output, total: 200 + output },
+            { cache_read: 100, cache_write: 100, output: totalOut, total: 200 + totalOut },
+          ),
+        ),
+      );
+      t.handle(at(startMs + 1200, requestEnd("completed")));
+    };
+
+    t.handle(at(0, meta("openai", "gpt-5")));
+    runReq(1000, 100);
+    expect(projectUsage(t.usage)?.speedTrend).toEqual([100]);
+
+    // Repeating session_meta or session_update for the same provider + model keeps speed stats.
+    t.handle(at(3000, meta("openai", "gpt-5")));
+    t.handle(at(3100, sessionUpdate({ provider: "openai", model_id: "gpt-5" })));
+    expect(projectUsage(t.usage)?.speedTrend).toEqual([100]);
+    expect(projectUsage(t.usage)?.tps).toBeCloseTo(100, 6);
+
+    // Switching model via session_update clears speed stats while keeping cumulative tokens.
+    t.handle(at(4000, sessionUpdate({ provider: "anthropic", model_id: "claude-sonnet" })));
+    let u = projectUsage(t.usage);
+    expect("tps" in u!).toBe(false);
+    expect("ttftMs" in u!).toBe(false);
+    expect("speedTrend" in u!).toBe(false);
+    expect(u?.outputTokens).toBe(100);
+    expect(u?.totalTokens).toBe(300);
+
+    // Matching session_meta after session_update does not reset samples collected on the switched model.
+    runReq(5000, 60);
+    t.handle(at(7000, meta("anthropic", "claude-sonnet")));
+    expect(projectUsage(t.usage)?.speedTrend).toEqual([60]);
+
+    // Changing only provider via session_meta clears speed stats while preserving cumulative tokens.
+    t.handle(at(8000, meta("openrouter", "claude-sonnet")));
+    u = projectUsage(t.usage);
+    expect("tps" in u!).toBe(false);
+    expect("speedTrend" in u!).toBe(false);
+    expect(u?.outputTokens).toBe(160);
+    expect(u?.totalTokens).toBe(360);
+
+    // Switching model via session_meta also resets speed stats without clearing tokens.
+    runReq(9000, 80);
+    expect(projectUsage(t.usage)?.speedTrend).toEqual([80]);
+    t.handle(at(11_000, meta("openrouter", "claude-opus")));
+    u = projectUsage(t.usage);
+    expect("tps" in u!).toBe(false);
+    expect("speedTrend" in u!).toBe(false);
+    expect(u?.outputTokens).toBe(240);
+    expect(u?.totalTokens).toBe(440);
   });
 });

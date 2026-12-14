@@ -271,8 +271,10 @@ export class SpeedTracker {
       this.lastTps = tps;
       this.lastTpsEstimated = estimated;
       this.lastTtftMs = ttft;
-      this.recordSample(tps);
+      if (estimated === false) this.recordSample(tps);
     } else if (ttft !== undefined) {
+      this.lastTps = undefined;
+      this.lastTpsEstimated = undefined;
       this.lastTtftMs = ttft;
     }
   }
@@ -315,18 +317,21 @@ export class SpeedTracker {
 
   /** Returns current live or settled speed metrics, or undefined when nothing is known. */
   snapshot(): SpeedSnapshot | undefined {
-    let tps = this.lastTps;
-    let tpsEstimated = this.lastTpsEstimated;
-    let ttftMs = this.lastTtftMs;
+    let tps: number | undefined;
+    let tpsEstimated: boolean | undefined;
+    let ttftMs: number | undefined;
 
     if (this.active !== null) {
-      const activeTtft = activeTtftMs(this.active);
-      if (activeTtft !== undefined) ttftMs = activeTtft;
+      ttftMs = activeTtftMs(this.active);
       const liveTps = liveEstimatedTps(this.active);
       if (liveTps !== undefined) {
         tps = liveTps;
         tpsEstimated = true;
       }
+    } else {
+      tps = this.lastTps;
+      tpsEstimated = this.lastTpsEstimated;
+      ttftMs = this.lastTtftMs;
     }
 
     if (tps === undefined && ttftMs === undefined && this.trend.length === 0) {
