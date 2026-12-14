@@ -3,7 +3,7 @@
 - **Date:** 2026-12-14
 - **Type:** fix
 - **Scope:** `web`, `library`
-- **PR:** [#PRNUM](https://github.com/Prism-Shadow/penguin-harness/pull/PRNUM)
+- **PR:** [#2190](https://github.com/Prism-Shadow/penguin-harness/pull/2190)
 
 [English](2026-12-14-cost-chart-axis.md)
 
