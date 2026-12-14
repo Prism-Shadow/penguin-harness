@@ -3,7 +3,7 @@
 - **Date:** 2026-12-14
 - **Type:** feature
 - **Scope:** `backup`, `web`, `cli`
-- **PR:** [#PR4](https://github.com/Prism-Shadow/penguin-harness/pulls)
+- **PR:** [#2227](https://github.com/Prism-Shadow/penguin-harness/pull/2227)
 - **Issue:** [#2195](https://github.com/Prism-Shadow/penguin-harness/issues/2195)
 
 [中文版](2026-12-14-backup-automatic.zh.md)
