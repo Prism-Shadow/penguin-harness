@@ -42,7 +42,8 @@ export function rateAxis() {
       tickFormatter={(v: number) => `${v}%`}
       tickLine={false}
       axisLine={false}
-      width={36}
+      // Room for "100%" whole at the widest tick face, so the svg's edge never cuts its percent sign.
+      width={44}
     />
   );
 }
@@ -160,12 +161,13 @@ export function axisBreaks(buckets: readonly string[], breaks: readonly number[]
 
 /** A tooltip or legend swatch: a square for bars and areas, a short dash for a rate line. */
 export function Swatch({ color, dash = false }: { color: string; dash?: boolean }) {
+  // Two drawn dashes, as the line itself is dashed: a short dashed border broke into three ticks
+  // that read as typed hyphens. Spans, not an svg: the chart's own svg stays the only one in it.
   return dash ? (
-    <span
-      aria-hidden
-      className="inline-block h-0 w-3 shrink-0 border-t-[1.5px] border-dashed"
-      style={{ borderColor: color }}
-    />
+    <span aria-hidden data-swatch="dash" className="inline-flex shrink-0 items-center gap-1">
+      <span className="h-0.5 w-2 rounded-full" style={{ backgroundColor: color }} />
+      <span className="h-0.5 w-2 rounded-full" style={{ backgroundColor: color }} />
+    </span>
   ) : (
     <span
       aria-hidden

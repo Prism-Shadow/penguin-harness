@@ -10,7 +10,7 @@ import { defineStrings } from "@prismshadow/penguin-web-plugin";
 const zh = {
   tasks: {
     title: "任务管理器",
-    info: "正在运行的任务与会话：支持平铺视图（默认，优先显示运行中会话与最近 5 个空闲会话）与按机器/用户/应用分组的树形视图。单击会话可直接进入对话，右键可打开操作菜单。",
+    info: "空闲会话只显示最近 5 个，其余在列表末尾展开。",
     /** Shown while the first answer is on its way. */
     loading: "正在读取任务树…",
     /** The first answer failed; `reason` is the server's words. */
@@ -107,7 +107,7 @@ const zh = {
 const en: typeof zh = {
   tasks: {
     title: "Task Manager",
-    info: "Active tasks and sessions: switch between the default flat view (running sessions first, plus the 5 most recent idle sessions) and the hierarchical machine → user → app tree view. Click a session to open it, or right-click for actions.",
+    info: "Only the 5 most recent idle sessions are listed; the rest open from the end of the list.",
     loading: "Reading the task tree…",
     loadFailed: (reason: string): string => `Could not read the task tree: ${reason}`,
     empty: "No sessions right now.",

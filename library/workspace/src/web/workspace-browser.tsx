@@ -100,7 +100,6 @@ import {
   RefreshCwIcon,
   UploadIcon,
   WrapTextIcon,
-  XIcon,
 } from "lucide-react";
 import {
   languageForFileName,
@@ -437,9 +436,9 @@ export function WorkspaceBrowser({
   onAddReference,
   protectedPaths,
   workspacePath = null,
-  rootLabel = S.files.root,
+  rootLabel: rootLabelProp,
 }: {
-  /** What the path strip calls the top of the tree ("." for a Workspace; a host names its own, the handbook "Handbook"). */
+  /** What the path strip calls the top of the tree: the Workspace folder's own name unless a host names it (the handbook "Handbook"). */
   rootLabel?: string;
   /**
    * The Workspace on screen: a Session's (the chat page), or a directory named by its path (the
@@ -502,6 +501,14 @@ export function WorkspaceBrowser({
   const workspaceRoot = scope.kind === "workspace" ? scope.workspace : workspacePath;
   const privacyRef = useRef<{ privatePaths: readonly string[] }>({ privatePaths: [] });
   privacyRef.current = { privatePaths: workspaceRoot ? [workspaceRoot] : [] };
+  // The top of the tree is called what the folder is called; a bare "." names nothing.
+  const rootLabel =
+    rootLabelProp ??
+    (workspaceRoot
+      ?.replace(/[\\/]+$/, "")
+      .split(/[\\/]/)
+      .pop() ||
+      S.files.root);
   // Keyed by the scope's identity, not the object: the parent builds a fresh one every render.
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const files = useMemo(() => filesApi(scope), [scopeKey]);
@@ -1949,7 +1956,8 @@ export function WorkspaceBrowser({
         search={{
           value: query,
           onChange: setQuery,
-          placeholder: S.files.searchPlaceholder,
+          placeholder: S.files.searchShort,
+          label: S.files.searchPlaceholder,
         }}
         actions={
           <>
@@ -2082,7 +2090,7 @@ export function WorkspaceBrowser({
     </Segmented>
   );
 
-  /** Edit: floated over source text, in the header row over a rendered Markdown file. */
+  /** Edit, in the path row for every file that can be edited. */
   const editButton = (
     <FilesAction ref={editButtonRef} label={S.common.edit} onClick={() => void startEdit()}>
       <PenLineIcon />
@@ -2090,13 +2098,11 @@ export function WorkspaceBrowser({
   );
 
   /**
-   * PreviewPane puts text actions above the source and editor scroll boxes. The file row
-   * remains available for its path, view toggle, download, and the editor's save controls.
+   * What acts on the text on screen (wrap, copy, edit, open the page): the leading part of the
+   * path row's actions, for every kind of file and in the editor alike, so no control changes
+   * place when the view does and the text starts right under the row.
    */
-  const previewTextActions = preview !== null &&
-    (wrapToggle !== false ||
-      (canEdit && !markdownRendered) ||
-      copyableText !== undefined) && (
+  const textActions = preview !== null && (
       <>
         {/* Soft wrap is a property of the surface under the bar, and the editor lays its
             textarea over that same surface — so it rides here in both modes, which is also
@@ -2115,7 +2121,7 @@ export function WorkspaceBrowser({
             </span>
           </>
         )}
-        {canEdit && !markdownRendered && editButton}
+        {canEdit && editButton}
         {/* rel="noopener noreferrer" is load-bearing, not boilerplate: the preview must not
             keep a handle back to this window, which is the whole point of serving it from a
             separate origin.
@@ -2308,9 +2314,9 @@ export function WorkspaceBrowser({
 
   /**
    * What the path row offers for the file it names. A draft takes the row over: its two
-   * decisions, and the state behind them, are the whole of what the row is for while one is
-   * open, and a view toggle would be offering a view the draft is not in. Everything that
-   * acts on the text lives in the preview header.
+   * decisions and the state behind them stand where the file's own actions were, and a view
+   * toggle would be offering a view the draft is not in. What acts on the text (wrap, copy)
+   * keeps its place before them.
    */
   const fileRowActions =
     preview !== null &&
@@ -2328,26 +2334,21 @@ export function WorkspaceBrowser({
           </Tooltip>
         )}
         {dirty && <span className="shrink-0 text-xs text-warning">{S.files.unsaved}</span>}
-        {/* Icon buttons, not text ones, so the row is the same height whether or not a draft
-            is open. The two are one icon family at one size, a pair of answers: keep what was
-            typed, or drop it. */}
-        <FilesAction label={S.files.discardChanges} onClick={leaveEditor} disabled={saving}>
-          <XIcon />
-        </FilesAction>
-        {/* No shortcut in its hint: the save shortcut saves and stays, this one leaves. */}
-        <FilesAction
-          label={S.files.saveAndClose}
-          hint={saving ? S.common.saving : S.files.saveAndClose}
-          onClick={() => requestSave(true)}
-          disabled={saving}
-        >
-          {saving ? <Spinner /> : <CheckIcon />}
-        </FilesAction>
+        {textActions}
+        {/* The draft's two answers in words, at the row's own control height: drop what was
+            typed, or keep it. The save shortcut saves and stays; this button leaves. */}
+        <Button variant="ghost" size="sm" onClick={leaveEditor} disabled={saving}>
+          {S.files.discardChanges}
+        </Button>
+        <Button size="sm" onClick={() => requestSave(true)} disabled={saving}>
+          {saving && <Spinner />}
+          {S.files.saveAndClose}
+        </Button>
       </>
     ) : (
       <>
         {richToggle}
-        {canEdit && markdownRendered && editButton}
+        {textActions}
         <FilesAction
           label={S.files.download}
           nativeButton={false}
@@ -2397,7 +2398,6 @@ export function WorkspaceBrowser({
     >
       <PreviewPane
         view={previewView}
-        actions={previewTextActions}
         reader={reader}
         editor={
           editing !== null && (
@@ -2497,8 +2497,8 @@ export function WorkspaceBrowser({
         {/* The panel's one header row (files/frame.tsx): the way back or the tree toggle, the
           path of whatever is open, read out and not navigable, and what that file offers. It
           never wraps — the path absorbs all of the pressure while the actions keep their width;
-          an open find bar takes the path's place. Wrap and Copy sit in the preview header.
-          A rendered Markdown file has Edit and its reader's outline and find buttons in this row. The panel's own actions
+          an open find bar takes the path's place. Every file's actions sit in this row, in one
+          order, so nothing moves when the view or the file type changes. The panel's own actions
           (new, refresh, upload) sit in the tree pane's header beside its search box. */}
         {!treeAlone && (
           <FilesToolbar

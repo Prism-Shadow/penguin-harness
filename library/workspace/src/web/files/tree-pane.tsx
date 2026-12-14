@@ -1,5 +1,5 @@
 /**
- * The Files panel's tree column, in the kit's file-browser block shape: a search row on top (the
+ * The Files panel's tree column, in the kit's file-browser block shape: one search row on top (the
  * box, then the panel's own actions — they belong to the panel rather than to any one file), and
  * the tree under it in its own scroller.
  *
@@ -14,14 +14,16 @@
  * menu pastes into the box.
  */
 import type { ReactNode } from "react";
-import { SearchInput, Skeleton } from "@prismshadow/penguin-kit";
+import { DockSubBar, SearchInput, Skeleton } from "@prismshadow/penguin-kit";
 
 
 export interface TreePaneSearch {
   value: string;
   onChange: (value: string) => void;
-  /** The box's placeholder, which is also its accessible name. */
+  /** The box's placeholder: one word, since the box may be a few characters wide. */
   placeholder: string;
+  /** Its accessible name: what is searched. */
+  label: string;
 }
 
 export interface TreePaneProps {
@@ -82,16 +84,16 @@ export function TreePane({
 
   return (
     <div className="@container/file-tree flex h-full min-h-0 flex-1 flex-col">
-      {path && <div className="flex h-10 shrink-0 items-center border-b px-3">{path}</div>}
-      {/* The box keeps room for its placeholder; in a narrow pane the actions wrap under it,
-          together (one of them alone on a row read as stray). */}
-      <div className="flex shrink-0 flex-wrap items-center justify-end gap-1 border-b p-2">
+      {path && <DockSubBar className="px-3">{path}</DockSubBar>}
+      {/* One row at any width: the box gives way, the actions keep theirs. */}
+      <div className="flex shrink-0 items-center gap-1 border-b p-2">
         <SearchInput
-          className="h-8 min-w-0 flex-1 basis-32"
+          size="sm"
+          className="min-w-0 flex-1"
           value={search.value}
           onValueChange={search.onChange}
           placeholder={search.placeholder}
-          aria-label={search.placeholder}
+          aria-label={search.label}
         />
         <div className="flex shrink-0 items-center gap-1">{actions}</div>
       </div>

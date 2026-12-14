@@ -1,6 +1,7 @@
 /**
  * The terminal panel's body (「命令行终端」): the conversation's shells as the kit's closable tabs
- * (`Tabs` + `DockHeader` / `DockTabList` / `DockTab` / `DockActions`), a "+" for another shell
+ * (`Tabs` + `DockSubBar` / `DockTabList` / `DockTab` / `DockActions`: the panel's one bar under the
+ * dock's header), a "+" for another shell
  * among the actions, and the shown shell's screen below.
  *
  * The strip lists exactly the conversation's live shells as the server reports them, on its
@@ -25,7 +26,7 @@ import { PlusIcon, SquareTerminalIcon } from "lucide-react";
 import {
   Button,
   DockActions,
-  DockHeader,
+  DockSubBar,
   DockTab,
   DockTabList,
   Empty,
@@ -110,7 +111,7 @@ function TerminalScreen({ id, active }: { id: string; active: boolean }) {
       data-testid="dock-terminal-body"
       data-terminal-id={id}
       data-status={viewState.status}
-      className="flex min-h-0 flex-1 flex-col overflow-hidden bg-background px-2 py-1 text-foreground"
+      className="flex min-h-0 flex-1 flex-col overflow-hidden bg-background p-2 text-foreground"
     />
   );
 }
@@ -227,7 +228,7 @@ export function TerminalPanel({
       style={chrome.root.style}
     >
       {(items.length > 0 || (scope && checkedOwner === owner)) && (
-        <DockHeader>
+        <DockSubBar>
           <DockTabList aria-label={S.terminal.tabsLabel}>
             {items.map((item) => (
               <Tooltip key={item.key}>
@@ -252,7 +253,7 @@ export function TerminalPanel({
             ))}
           </DockTabList>
           <DockActions>{newShell}</DockActions>
-        </DockHeader>
+        </DockSubBar>
       )}
       {shown !== null ? (
         <TerminalScreen key={shown} id={shown} active={active} />

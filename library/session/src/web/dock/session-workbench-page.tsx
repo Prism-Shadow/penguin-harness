@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { useLocation, useParams } from "react-router";
+import { Link, useLocation, useParams } from "react-router";
+import { MessagesSquareIcon } from "lucide-react";
 import type { SessionInfo } from "@prismshadow/penguin-server/api";
 import {
   Alert,
@@ -18,8 +19,10 @@ import {
   Button,
   Checkbox,
   Empty,
+  EmptyContent,
   EmptyDescription,
   EmptyHeader,
+  EmptyMedia,
   EmptyTitle,
   Item,
   ItemActions,
@@ -43,7 +46,6 @@ import {
   machineLink,
   mixAgents,
   parseSessionWorkbenchPage,
-  sessionWorkbenchEntries,
   sessionWorkbenchPage,
   useMachineAgents,
   useMachines,
@@ -68,13 +70,8 @@ export function SessionWorkbenchPage() {
   const definition = useSessionWorkbenchPanels(address?.machineId === null).find(
     (p) => p.id === kind,
   );
-  if (!kind || !isSessionWorkbenchKind(kind) || !definition || !currentProject) {
-    return (
-      <p role="status" className="p-4">
-        {S.dock.toolUnavailable}
-      </p>
-    );
-  }
+  if (!kind || !isSessionWorkbenchKind(kind) || !definition || !currentProject)
+    return <ToolUnavailable />;
   if (address)
     return (
       <BoundSession
@@ -85,12 +82,11 @@ export function SessionWorkbenchPage() {
         project={currentProject.projectId}
       />
     );
-  if (location.search || !sessionWorkbenchEntries[kind])
-    return (
-      <p role="status" className="p-4">
-        {S.dock.toolUnavailable}
-      </p>
-    );
+  // An address that does not parse names no conversation: say so under the tool's own title,
+  // with the way to one that exists.
+  if (location.search) return <ToolUnavailable title={definition.label()} pick={location.pathname} />;
+  // With no conversation named, every tool lists the conversations it can open beside: a tool
+  // without a resource directory of its own (Trace, memory, schedules) picks from all of them.
   return (
     <SessionPicker
       key={JSON.stringify([kind, currentProject.projectId])}
@@ -98,6 +94,41 @@ export function SessionWorkbenchPage() {
       title={definition.label()}
       project={currentProject.projectId}
     />
+  );
+}
+
+/**
+ * A tool page that cannot be shown: the tool's title where it is known, the reason as the kit's
+ * empty state, and the one way on — the tool's list of conversations, or the conversations.
+ */
+function ToolUnavailable({ title, pick }: { title?: string; pick?: string }) {
+  return (
+    <section
+      aria-label={title ?? S.dock.toolUnavailableTitle}
+      className="mx-auto flex h-full w-full max-w-3xl min-w-0 flex-col gap-4 overflow-y-auto p-4 sm:p-6"
+    >
+      {title !== undefined && (
+        <PageHeader>
+          <PageHeaderContent>
+            <PageHeaderTitle>{title}</PageHeaderTitle>
+          </PageHeaderContent>
+        </PageHeader>
+      )}
+      <Empty role="status" className="flex-1 border border-dashed">
+        <EmptyHeader>
+          <EmptyMedia variant="icon">
+            <MessagesSquareIcon />
+          </EmptyMedia>
+          <EmptyTitle>{S.dock.toolUnavailableTitle}</EmptyTitle>
+          <EmptyDescription>{S.dock.toolUnavailableHint}</EmptyDescription>
+        </EmptyHeader>
+        <EmptyContent>
+          <Button size="sm" nativeButton={false} render={<Link to={pick ?? "/chat"} />}>
+            {pick !== undefined ? S.dock.chooseSession : S.dock.openConversation}
+          </Button>
+        </EmptyContent>
+      </Empty>
+    </section>
   );
 }
 

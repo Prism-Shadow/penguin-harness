@@ -122,7 +122,10 @@ export function WorkspaceSelect({
       machineId={machineId}
       chooseMachine={chooseMachine}
       agentId={agentId}
-      title={fieldName}
+      // A host that browses for something else names its own field; a Workspace's finder says
+      // what the folder becomes, in its title and on its button.
+      title={fieldLabel ?? S.files.workspaceFolderTitle}
+      chooseLabel={fieldLabel === undefined ? S.files.useAsWorkspace : undefined}
       clearLabel={clearLabel ?? S.chat.workspaceClear}
       clearTitle={clearLabel === undefined ? S.chat.workspaceTempRule : undefined}
     />

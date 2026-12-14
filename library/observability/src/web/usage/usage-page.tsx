@@ -30,7 +30,7 @@
  * of them is what keeps an entity's history from sliding onto the wrong
  * intervals. Each chart marks the skipped intervals on its own axis.
  */
-import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useId, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { useSearchParams } from "react-router";
 import type {
   ModelRefDto,
@@ -61,6 +61,7 @@ import {
   Skeleton,
   Stat,
   StatDescription,
+  StatGroup,
   StatLabel,
   StatUnit,
   StatValue,
@@ -132,7 +133,9 @@ function SummaryStat({
         {formatMoney(bucket.cost, currency)}
         {bucket.hasUncosted && <StatUnit>*</StatUnit>}
       </StatValue>
-      <StatDescription className="flex flex-col gap-1 tabular-nums">
+      {/* The period's other figures as one wrapping line of facts, so a tile is as tall as its
+          content and three of them read as a row of readings, not three cards. */}
+      <StatDescription className="flex flex-wrap gap-x-3 gap-y-1 tabular-nums">
         <span>
           {S.usage.tokens} {humanizeTokens(bucket.total)}
         </span>
@@ -586,7 +589,7 @@ export function UsagePage() {
 
       {/* The three periods: today, the last 7 days, all time. */}
       {data ? (
-        <div className="grid grid-cols-1 gap-4 @xl/main:grid-cols-3">
+        <StatGroup columns={3} style={{ "--stat-min": "14rem" } as CSSProperties}>
           <SummaryStat
             title={S.usage.today}
             bucket={data.summary.today}
@@ -605,13 +608,13 @@ export function UsagePage() {
             currency={currency}
             showTools={showTools}
           />
-        </div>
+        </StatGroup>
       ) : (
-        <div aria-busy className="grid grid-cols-1 gap-4 @xl/main:grid-cols-3">
+        <StatGroup aria-busy columns={3} style={{ "--stat-min": "14rem" } as CSSProperties}>
           <Skeleton className="h-28" />
           <Skeleton className="h-28" />
           <Skeleton className="h-28" />
-        </div>
+        </StatGroup>
       )}
 
       {/* Time-series charts over the shared range and precision: requests and success rate by

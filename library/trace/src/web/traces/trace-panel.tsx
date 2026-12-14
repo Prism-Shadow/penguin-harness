@@ -25,6 +25,8 @@ import {
   EmptyDescription,
   EmptyHeader,
   EmptyTitle,
+  MetaLine,
+  MetaLineItem,
   Select,
   SelectContent,
   SelectGroup,
@@ -194,12 +196,14 @@ export function TracePanel({
         </SelectContent>
       </Select>
     ) : (
-      <span className="flex min-w-0 items-center gap-1.5 px-2 text-sm text-muted-foreground">
-        <FileTextIcon aria-hidden className="size-4 shrink-0" />
-        <span className="min-w-0 truncate tabular-nums">
-          {fileName(activeFile)} · {formatBytes(activeFile.sizeBytes)}
-        </span>
-      </span>
+      // The file's three facts as the kit's meta line (ruled apart, not a chain of dots).
+      <MetaLine className="px-2 tabular-nums">
+        <MetaLineItem className="text-foreground">
+          <FileTextIcon aria-hidden />#{String(activeFile.index).padStart(3, "0")}
+        </MetaLineItem>
+        <MetaLineItem>{activeFile.date}</MetaLineItem>
+        <MetaLineItem>{formatBytes(activeFile.sizeBytes)}</MetaLineItem>
+      </MetaLine>
     );
   // Raw-file download for the selected Trace file: an icon button, named by its tooltip.
   const exportControl = (

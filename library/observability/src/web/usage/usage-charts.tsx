@@ -83,7 +83,11 @@ const TOKEN_COLOR: Record<TokenBucketKey, string> = {
   cacheRead: "var(--chart-5)",
 };
 
-/** The cache-hit-rate curve: the chart's ink, so it reads apart from the ramp under it. */
+/**
+ * Every rate line (success rates, the cache hit rate), its points and its legend dash: the
+ * chart's ink, so a line on the right-hand axis reads apart from the ramp under it and its
+ * points are never taken for a series' own data.
+ */
 const HIT_RATE_COLOR = "var(--foreground)";
 
 /** The folded tail of a requests chart, and the legend items that name a shape: the neutral. */
@@ -93,7 +97,7 @@ const NEUTRAL_COLOR = "var(--muted-foreground)";
 const DIM_OPACITY = 0.25;
 
 /** Stable legend icons for the rate curves so rerenders on hover never remount them. */
-const RATE_LEGEND_ICON = dashIcon(NEUTRAL_COLOR);
+const RATE_LEGEND_ICON = dashIcon(HIT_RATE_COLOR);
 const HIT_RATE_ICON = dashIcon(HIT_RATE_COLOR);
 
 /** A bar and its legend entry share one highlight, local to their chart. */
@@ -215,8 +219,8 @@ export function RequestsChart({
           },
         ]),
       ),
-      // The lines wear each entity's own colour, so their legend item is about shape: a neutral
-      // dash saying "the dashed lines are the success rate, on the right axis".
+      // Every success-rate line is the one ink, and this is its key: "the dashed lines are the
+      // success rate, on the right axis". Which entity a line is, its hover and the tooltip say.
       rateLegend: { label: rateLegendLabel, icon: RATE_LEGEND_ICON },
     };
   }, [chartData, mono, rateLegendLabel]);
@@ -242,7 +246,7 @@ export function RequestsChart({
         accessibilityLayer
         aria-label={label}
         data={rows}
-        margin={{ top: 4, right: 0, bottom: 0, left: 0 }}
+        margin={{ top: 8, right: 0, bottom: 0, left: 0 }}
       >
         <CartesianGrid vertical={false} />
         {bucketAxis(granularity)}
@@ -312,13 +316,13 @@ export function RequestsChart({
             />
           );
         })}
-        {/* One success-rate line per entity on the right-hand scale, in that entity's colour,
+        {/* One success-rate line per entity on the right-hand scale, all in the chart's ink,
             drawn after the bars so a tall segment never hides it. Dashed, like the Token chart's
             hit-rate curve: the dash says the stroke belongs to the right-hand percentage axis. */}
         {drawn.flatMap((e, si) =>
           rateLines({
             runs: runs[si]!,
-            color: entityColor(e, si),
+            color: HIT_RATE_COLOR,
             dash: "4 3",
             opacity: rateOpacity(si),
             name: e.label,
@@ -426,7 +430,7 @@ export function TokenBarChart({
         accessibilityLayer
         aria-label={label}
         data={rows}
-        margin={{ top: 4, right: 0, bottom: 0, left: 0 }}
+        margin={{ top: 8, right: 0, bottom: 0, left: 0 }}
       >
         <CartesianGrid vertical={false} />
         {bucketAxis(granularity)}

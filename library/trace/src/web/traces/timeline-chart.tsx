@@ -20,7 +20,7 @@
  * - Time-axis zoom: the kit's lanes, widened by `--timeline-width` to the zoom's multiple of the
  *   room they have, scroll sideways under their labels (the pan: a trackpad, Shift+wheel, the
  *   scrollbar, or the arrow keys on the focused lanes). Drag across the time ticks to frame
- *   a range in either direction. A button group under the legend zooms
+ *   a range in either direction. A button group in the chart's head row zooms
  *   out, in, and back to the whole round (its middle button, which reads the zoom). Scroll-wheel
  *   zoom is deliberately unsupported — to avoid changing zoom while scrolling the page.
  */
@@ -34,6 +34,7 @@ import {
   type CSSProperties,
   type PointerEvent as ReactPointerEvent,
   type ReactElement,
+  type ReactNode,
 } from "react";
 
 import type {
@@ -55,6 +56,7 @@ import {
   Tooltip,
   TooltipContent,
   TooltipTrigger,
+  cn,
 } from "@prismshadow/penguin-kit";
 import { MinusIcon, PlusIcon } from "lucide-react";
 import { S, humanizeDuration } from "@prismshadow/penguin-web/internal";
@@ -103,6 +105,19 @@ const ZOOM_MAX = 24;
 const ZOOM_STEP = 1.5;
 /** The lanes' label column (the kit's `--timeline-label` default), in px at the root's 16px. */
 const LABEL_PX = 96;
+/**
+ * A lane's label as the cover of its column: as tall as the lane, so a bar scrolling under the
+ * sticky column never shows above or below the words.
+ */
+const LABEL_COVER = "flex items-center justify-end self-stretch";
+/**
+ * The lanes' edge fade, on the tracks only: the label column is left whole (the kit's fade runs
+ * over the whole scroller, labels included), and the start fade begins where the column ends.
+ */
+const TRACK_FADE =
+  "linear-gradient(to right, #000 0, #000 var(--timeline-label, 6rem), transparent var(--timeline-label, 6rem), " +
+  "#000 calc(var(--timeline-label, 6rem) + var(--scroll-fade-s, 0px)), " +
+  "#000 calc(100% - var(--scroll-fade-e, 0px)), transparent 100%)";
 /** Minimum horizontal drag distance (px) on the time-axis track before range selection activates. */
 const DRAG_MIN_PX = 6;
 
@@ -331,16 +346,21 @@ function buildGroups(
  */
 function Ticks({
   total,
+  view,
   scrollRef,
   zoomRef,
   onRangeZoom,
 }: {
   total: number;
+  /** The stretch of the round in view, as fractions of it: the ticks are laid over that stretch. */
+  view: { start: number; end: number };
   scrollRef: { readonly current: HTMLDivElement | null };
   zoomRef: { readonly current: number };
   onRangeZoom: (range: TimelineRangeZoomResult) => void;
 }) {
-  const fracs = [0, 0.25, 0.5, 0.75, 1];
+  // Five ticks across what is in view, so the first always stands at the track's visible start
+  // and the last at its end, however far the lanes are zoomed and panned.
+  const fracs = [0, 0.25, 0.5, 0.75, 1].map((f) => view.start + (view.end - view.start) * f);
   const [drag, setDrag] = useState<{ pointerId: number; startX: number; el: HTMLDivElement } | null>(null);
   const [selection, setSelection] = useState<TimelineRangeZoomResult | null>(null);
 
@@ -397,7 +417,7 @@ function Ticks({
 
   return (
     <TimelineLane>
-      <TimelineLaneLabel />
+      <TimelineLaneLabel className={LABEL_COVER} />
       <TimelineLaneTrack
         className="cursor-crosshair select-none touch-pan-y"
         onPointerDown={onPointerDown}
@@ -414,11 +434,15 @@ function Ticks({
             className="pointer-events-none rounded-none border-x border-primary bg-primary/20"
           />
         )}
-        {fracs.map((f) => (
+        {fracs.map((f, i) => (
           <TimelineTick
-            key={f}
+            key={i}
             at={f}
-            className="pointer-events-none tabular-nums text-muted-foreground"
+            className={cn(
+              "pointer-events-none tabular-nums text-muted-foreground",
+              i === 0 && "translate-x-0",
+              i === fracs.length - 1 && "-translate-x-full",
+            )}
           >
             {humanizeDuration(f * total)}
           </TimelineTick>
@@ -498,7 +522,10 @@ export function TimelineChart({
   onHighlight,
   onJump,
   hideTaskLabel = false,
+  heading,
 }: {
+  /** The chart's title, drawn at the start of its head row; the zoom controls end that row. */
+  heading?: ReactNode;
   segments: TraceModelSegment[];
   toolSpans: TraceToolSpan[];
   /** Non-tool auxiliary phases (MCP connect): rendered in their own lanes under the "other" legend. */
@@ -554,6 +581,8 @@ export function TimelineChart({
   // Time-axis zoom multiplier, and the room the lanes' tracks have at zoom 1 (px).
   const [zoom, setZoom] = useState(1);
   const [room, setRoom] = useState(0);
+  // How far the lanes are panned (px): the ticks are laid over what is in view.
+  const [pan, setPan] = useState(0);
   const scrollRef = useRef<HTMLDivElement>(null);
   const zoomRef = useRef(zoom);
   zoomRef.current = zoom;
@@ -565,6 +594,7 @@ export function TimelineChart({
     if (!el || !pendingScroll.current) return;
     const max = el.scrollWidth - el.clientWidth;
     el.scrollLeft = clamp(pendingScroll.current(el), 0, Math.max(0, max));
+    setPan(el.scrollLeft);
     pendingScroll.current = null;
   }, [zoom, room]);
 
@@ -618,14 +648,37 @@ export function TimelineChart({
     return { start, end };
   };
 
-  const legendItems: { key: BarKind; label: string }[] = [
-    { key: "thinking", label: S.traces.kindThinking },
-    { key: "text", label: S.traces.kindModelReply },
-    { key: "toolgen", label: S.traces.kindToolGen },
-    { key: "approvalWait", label: S.traces.legendApprovalWait },
-    { key: "exec", label: S.traces.legendToolExec },
-    { key: "other", label: S.traces.legendOther },
-  ];
+  // The legend names the kinds this chart draws, and no other: a swatch with no bar to match
+  // reads as a bar the reader cannot find.
+  const drawn = new Set<BarKind>();
+  for (const g of groups) {
+    for (const s of g.segs) drawn.add(segmentKind(s.kind));
+    for (const row of g.toolRows) {
+      for (const s of row.spans) {
+        const pending = s.approvalMs === null && s.outputMs === null;
+        if (pending || (s.approvalMs !== null && s.approvalMs > s.callMs)) drawn.add("approvalWait");
+        if (!pending) drawn.add("exec");
+      }
+    }
+    if (g.others.length > 0) drawn.add("other");
+  }
+  const legendItems = (
+    [
+      { key: "thinking", label: S.traces.kindThinking },
+      { key: "text", label: S.traces.kindModelReply },
+      { key: "toolgen", label: S.traces.kindToolGen },
+      { key: "approvalWait", label: S.traces.legendApprovalWait },
+      { key: "exec", label: S.traces.legendToolExec },
+      { key: "other", label: S.traces.legendOther },
+    ] satisfies { key: BarKind; label: string }[]
+  ).filter((item) => drawn.has(item.key));
+
+  // What is in view, as fractions of the round.
+  const span = room > 0 ? room * zoom : 0;
+  const view =
+    span > 0
+      ? { start: clamp(pan / span, 0, 1), end: clamp((pan + room) / span, 0, 1) }
+      : { start: 0, end: 1 };
 
   const resetZoom = () => {
     pendingScroll.current = () => 0;
@@ -659,13 +712,28 @@ export function TimelineChart({
   };
 
   // The tracks' least width: the zoom's multiple of the room (unset at 1, where they fill it).
-  const lanesStyle =
-    zoom > 1 && room > 0
-      ? ({ "--timeline-width": `${Math.round(room * zoom)}px` } as CSSProperties)
-      : undefined;
+  const lanesStyle = {
+    "--scroll-fade-mask": TRACK_FADE,
+    ...(zoom > 1 && room > 0 ? { "--timeline-width": `${Math.round(room * zoom)}px` } : {}),
+  } as CSSProperties;
 
   return (
     <div className="space-y-3">
+      {/* The chart's head: its title where the caller gives one, and the zoom at the row's end. */}
+      <div className="flex items-center justify-between gap-3">
+        <div className="min-w-0">{heading}</div>
+        <ButtonGroup aria-label={S.traces.zoom} className="shrink-0">
+    <ZoomButton label={S.traces.zoomOut} disabled={zoom <= ZOOM_MIN} onClick={() => zoomStep(1 / ZOOM_STEP)}>
+      <MinusIcon />
+    </ZoomButton>
+    <ZoomButton label={S.traces.zoomReset} disabled={zoom <= ZOOM_MIN} onClick={resetZoom}>
+      <span className="tabular-nums">{zoom.toFixed(1)}×</span>
+    </ZoomButton>
+    <ZoomButton label={S.traces.zoomIn} disabled={zoom >= ZOOM_MAX} onClick={() => zoomStep(ZOOM_STEP)}>
+      <PlusIcon />
+    </ZoomButton>
+  </ButtonGroup>
+      </div>
       {/* The lanes scroll sideways under their labels once zoomed past the room they have. */}
       <TimelineLanes
         ref={scrollRef}
@@ -673,6 +741,7 @@ export function TimelineChart({
         aria-label={S.traces.timeline}
         className="overflow-y-hidden"
         style={lanesStyle}
+        onScroll={(event) => setPan(event.currentTarget.scrollLeft)}
       >
           {groups.map((g) => {
             return (
@@ -688,7 +757,9 @@ export function TimelineChart({
 
                 {/* Model lane: serial segments (thinking / model reply / tool-call generation) */}
                 <TimelineLane>
-                  <TimelineLaneLabel>{S.traces.laneLLM}</TimelineLaneLabel>
+                  <TimelineLaneLabel className={LABEL_COVER}>
+                    <span className="min-w-0 truncate">{S.traces.laneLLM}</span>
+                  </TimelineLaneLabel>
                   <TimelineLaneTrack>
                     {g.segs.map((s, i) => {
                       const lk = segmentLegendKey(s.kind);
@@ -714,7 +785,18 @@ export function TimelineChart({
                 {/* Tool rows: one per (name, lane) — non-overlapping same-name calls share the row, each rendered as approval wait → execution */}
                 {g.toolRows.map((row, rowIdx) => (
                   <TimelineLane key={`${rowIdx}-${row.name}`}>
-                    <TimelineLaneLabel>{row.name}</TimelineLaneLabel>
+                    {/* A tool's lanes are named once, on the first: calls that ran at the same
+                        time take further lanes under it, and a column of one repeated name said
+                        nothing about which was which. */}
+                    <TimelineLaneLabel className={LABEL_COVER} title={row.name}>
+                      <span
+                        className={
+                          g.toolRows[rowIdx - 1]?.name === row.name ? "sr-only" : "min-w-0 truncate"
+                        }
+                      >
+                        {row.name}
+                      </span>
+                    </TimelineLaneLabel>
                     <TimelineLaneTrack>
                       {row.spans.map((s) => {
                         const execStart = s.approvalMs ?? s.callMs;
@@ -804,7 +886,9 @@ export function TimelineChart({
                   );
                   return (
                     <TimelineLane key={o.key}>
-                      <TimelineLaneLabel>{o.name}</TimelineLaneLabel>
+                      <TimelineLaneLabel className={LABEL_COVER} title={o.name}>
+                        <span className="min-w-0 truncate">{o.name}</span>
+                      </TimelineLaneLabel>
                       <TimelineLaneTrack>
                         <Bar
                           hint={`${o.name} · ${S.traces.legendOther} · ${humanizeDuration(o.endMs - o.startMs)}`}
@@ -823,6 +907,7 @@ export function TimelineChart({
                 {/* Time-axis ticks */}
                 <Ticks
                   total={g.total}
+                  view={view}
                   scrollRef={scrollRef}
                   zoomRef={zoomRef}
                   onRangeZoom={applyRangeZoom}
@@ -832,35 +917,24 @@ export function TimelineChart({
           })}
       </TimelineLanes>
 
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        {/* Legend: hovering a kind fades the other kinds' bars, as a bar's hover does. */}
-        <ul className="flex flex-wrap gap-1.5">
+      {/* Legend: a swatch and a word per kind, as a chart's legend reads, on a row of its own so
+          it holds every kind at a dock's width; hovering a kind fades the other kinds' bars, as a
+          bar's hover does. */}
+      <div>
+        <ul className="flex min-w-0 flex-wrap gap-x-3 gap-y-1 text-xs text-muted-foreground">
           {legendItems.map((item) => (
             <li
               key={item.key}
               onMouseEnter={() => setLegendKey(item.key)}
               onMouseLeave={() => setLegendKey(null)}
-              className={`transition-opacity ${legendKey !== null && legendKey !== item.key ? "opacity-40" : ""}`}
+              className={`flex items-center gap-1.5 whitespace-nowrap transition-opacity ${legendKey !== null && legendKey !== item.key ? "opacity-40" : ""}`}
             >
-              <Badge variant="outline">
-                <span aria-hidden className={`size-2 shrink-0 rounded-full ${KIND_FILL[item.key]}`} />
-                {item.label}
-              </Badge>
+              <span aria-hidden className={`size-2 shrink-0 rounded-xs ${KIND_FILL[item.key]}`} />
+              {item.label}
             </li>
           ))}
         </ul>
 
-        <ButtonGroup aria-label={S.traces.zoom}>
-          <ZoomButton label={S.traces.zoomOut} disabled={zoom <= ZOOM_MIN} onClick={() => zoomStep(1 / ZOOM_STEP)}>
-            <MinusIcon />
-          </ZoomButton>
-          <ZoomButton label={S.traces.zoomReset} disabled={zoom <= ZOOM_MIN} onClick={resetZoom}>
-            <span className="tabular-nums">{zoom.toFixed(1)}×</span>
-          </ZoomButton>
-          <ZoomButton label={S.traces.zoomIn} disabled={zoom >= ZOOM_MAX} onClick={() => zoomStep(ZOOM_STEP)}>
-            <PlusIcon />
-          </ZoomButton>
-        </ButtonGroup>
       </div>
     </div>
   );

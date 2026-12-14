@@ -76,7 +76,6 @@ import {
   SectionTitle,
   Skeleton,
   Stat,
-  StatAction,
   StatDescription,
   StatGroup,
   StatLabel,
@@ -219,13 +218,12 @@ function SummaryStat({
 }) {
   return (
     <Stat>
-      <StatLabel>{label}</StatLabel>
+      {/* The "?" stands beside the label it explains, not in the tile's far corner. */}
+      <StatLabel>
+        {label}
+        {hint !== undefined && <StatHint label={label}>{hint}</StatHint>}
+      </StatLabel>
       <StatValue className="tabular-nums">{value}</StatValue>
-      {hint !== undefined && (
-        <StatAction>
-          <StatHint label={label}>{hint}</StatHint>
-        </StatAction>
-      )}
       {detail !== undefined && <StatDescription className="tabular-nums">{detail}</StatDescription>}
     </Stat>
   );
@@ -887,7 +885,7 @@ function RoundRow({
     // is the sticky toolbar's height, so the head lands under the toolbar rather than behind it.
     <TraceCollapsible
       data-round={st.taskIndex}
-      className="scroll-mt-12"
+      className="scroll-mt-(--pane-header-height)"
       open={open}
       onOpenChange={() => onToggle(st.taskIndex)}
     >
@@ -923,21 +921,21 @@ function RoundRow({
           (timeline.segments.length > 0 ||
             timeline.spans.length > 0 ||
             timeline.otherSpans.length > 0) && (
-            <div className="space-y-2">
-              <p className="flex items-center gap-1.5 text-sm font-medium">
-                {S.traces.timeline}
-                <InfoPopover subject={S.traces.timeline}>{S.traces.linkHint}</InfoPopover>
-              </p>
-              <TimelineChart
-                segments={timeline.segments}
-                toolSpans={timeline.spans}
-                otherSpans={timeline.otherSpans}
-                highlight={highlight}
-                onHighlight={onHighlight}
-                onJump={onJump}
-                hideTaskLabel
-              />
-            </div>
+            <TimelineChart
+              heading={
+                <p className="flex items-center gap-1.5 text-sm font-medium">
+                  {S.traces.timeline}
+                  <InfoPopover subject={S.traces.timeline}>{S.traces.linkHint}</InfoPopover>
+                </p>
+              }
+              segments={timeline.segments}
+              toolSpans={timeline.spans}
+              otherSpans={timeline.otherSpans}
+              highlight={highlight}
+              onHighlight={onHighlight}
+              onJump={onJump}
+              hideTaskLabel
+            />
           )}
 
         <RoundMessages

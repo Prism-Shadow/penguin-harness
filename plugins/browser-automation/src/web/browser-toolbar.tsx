@@ -26,6 +26,7 @@ import {
 import type { BuiltinBrowserTab } from "@prismshadow/penguin-server/api";
 import {
   Button,
+  DockSubBar,
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuGroup,
@@ -149,13 +150,9 @@ export function AgentBusyMark({ activity }: { activity: BrowserActivity | null }
   );
 }
 
-/** The toolbar's frame: one row under the tab strip, ruled off from the page. */
+/** The toolbar's frame: the kit's sub-bar under the tab strip, ruled off from the page. */
 export function ToolbarRow({ children }: { children: ReactNode }) {
-  return (
-    <div className="flex shrink-0 items-center gap-1 border-b bg-background px-2 py-1">
-      {children}
-    </div>
-  );
+  return <DockSubBar className="bg-background">{children}</DockSubBar>;
 }
 
 /** The overflow menu's trigger, named by its tooltip like the other tools. */

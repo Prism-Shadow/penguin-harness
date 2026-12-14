@@ -256,7 +256,7 @@ export function TerminalPage() {
         onStatus={onStatus}
         onInfo={setInfo}
         onCloseRequest={info ? () => setConfirmKill(true) : undefined}
-        className="min-h-0 flex-1 overflow-hidden px-2 py-1"
+        className="min-h-0 flex-1 overflow-hidden p-2"
       />
       <KillShellDialog
         shell={confirmKill && info ? info.name : null}

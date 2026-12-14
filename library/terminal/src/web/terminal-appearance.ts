@@ -12,7 +12,9 @@
  *   light values inline. Overlays portal to the body and follow the app, as every overlay does.
  *
  * What the terminal SCREEN uses is a separate concern: the sixteen ANSI colours live in
- * terminal-view.tsx.
+ * terminal-view.tsx. Its surface and ink are the chrome's (`screenSurface` reads them off the
+ * element the screen sits in), so the screen fills its pane on the pane's own colour under any
+ * theme pack, and its face is `TERMINAL_FONT_FAMILY` with a wide face cut to the grid.
  */
 import type { CSSProperties } from "react";
 import { useTheme } from "@prismshadow/penguin-web/internal";
@@ -57,4 +59,112 @@ export function useTerminalChrome(): TerminalChrome {
   if (terminalDark)
     return { dark: true, root: { className: dark ? "" : "dark", style: undefined } };
   return { dark: false, root: { className: "", style: dark ? LIGHT_TOKENS : undefined } };
+}
+
+/** The screen's face: the code faces, then whatever the system has. */
+const BASE_FONT_FAMILY =
+  '"JetBrains Mono", "Fira Code", Menlo, Monaco, "DejaVu Sans Mono", Consolas';
+
+/** The wide face's name: the system's CJK face, enlarged to span two cells. */
+const WIDE_FACE = "Penguin Terminal Wide";
+
+/**
+ * The system faces a wide glyph is taken from, in order. A CJK glyph is one em wide and the
+ * code faces advance 0.6em a cell, so the glyph is scaled by 1.2 to fill its two cells; left at
+ * one em, the renderer spreads the gap between the glyphs and the text reads as letter-spaced.
+ */
+const WIDE_SOURCES = [
+  "PingFang SC",
+  "Hiragino Sans GB",
+  "Microsoft YaHei",
+  "Noto Sans CJK SC",
+  "Noto Sans SC",
+  "Source Han Sans SC",
+  "WenQuanYi Micro Hei",
+]
+  .map((name) => `local("${name}")`)
+  .join(", ");
+
+/** The ranges a terminal lays out two cells wide: CJK, kana, Hangul and the fullwidth forms. */
+const WIDE_RANGE =
+  "U+1100-115F, U+2E80-303E, U+3041-33FF, U+3400-4DBF, U+4E00-9FFF, U+A000-A4CF, " +
+  "U+AC00-D7A3, U+F900-FAFF, U+FE30-FE6F, U+FF00-FF60, U+FFE0-FFE6, U+20000-3FFFD";
+
+export function terminalFontFamily(wide: boolean): string {
+  return wide
+    ? `${BASE_FONT_FAMILY}, "${WIDE_FACE}", monospace`
+    : `${BASE_FONT_FAMILY}, monospace`;
+}
+
+let wideFace: Promise<boolean> | null = null;
+
+/**
+ * Registers the wide face once for the document; resolves to whether a system face answered.
+ * Where none does (or the browser has no FontFace) the screen keeps the system's own fallback.
+ */
+export function loadTerminalWideFace(): Promise<boolean> {
+  if (wideFace !== null) return wideFace;
+  if (typeof FontFace === "undefined" || typeof document === "undefined" || !document.fonts) {
+    wideFace = Promise.resolve(false);
+    return wideFace;
+  }
+  try {
+    const face = new FontFace(WIDE_FACE, WIDE_SOURCES, {
+      sizeAdjust: "120%",
+      unicodeRange: WIDE_RANGE,
+    } as FontFaceDescriptors);
+    wideFace = face.load().then(
+      (loaded) => {
+        document.fonts.add(loaded);
+        return true;
+      },
+      () => false,
+    );
+  } catch {
+    wideFace = Promise.resolve(false);
+  }
+  return wideFace;
+}
+
+/** `rgb(r, g, b)` and `#rrggbb` as hex; any other colour syntax through a canvas pixel. */
+function toHex(color: string): string | null {
+  const value = color.trim();
+  if (/^#[0-9a-f]{6}$/i.test(value)) return value;
+  const rgb = /^rgba?\((\d+),\s*(\d+),\s*(\d+)(?:,\s*([\d.]+))?\)$/.exec(value);
+  const hex = (parts: ArrayLike<number>): string =>
+    `#${[parts[0], parts[1], parts[2]].map((n) => (n ?? 0).toString(16).padStart(2, "0")).join("")}`;
+  if (rgb) {
+    if (rgb[4] !== undefined && Number(rgb[4]) < 1) return null;
+    return hex([Number(rgb[1]), Number(rgb[2]), Number(rgb[3])]);
+  }
+  if (value === "" || value === "transparent") return null;
+  try {
+    const canvas = document.createElement("canvas");
+    canvas.width = 1;
+    canvas.height = 1;
+    const context = canvas.getContext("2d", { willReadFrequently: true });
+    if (!context) return null;
+    context.fillStyle = value;
+    context.fillRect(0, 0, 1, 1);
+    const pixel = context.getImageData(0, 0, 1, 1).data;
+    return pixel[3] === 255 ? hex(pixel) : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * The surface and ink of the pane the screen sits in, as the colours xterm takes: `element`
+ * carries `bg-background text-foreground`, so these are the kit's tokens as the terminal's own
+ * mode and the theme pack resolve them. Null while the element is off the page (a pooled view
+ * between two docks) or its fill is not opaque.
+ */
+export function screenSurface(
+  element: HTMLElement,
+): { background: string; foreground: string } | null {
+  if (!element.isConnected) return null;
+  const style = getComputedStyle(element);
+  const background = toHex(style.backgroundColor);
+  const foreground = toHex(style.color);
+  return background !== null && foreground !== null ? { background, foreground } : null;
 }

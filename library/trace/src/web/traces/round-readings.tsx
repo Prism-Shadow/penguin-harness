@@ -6,7 +6,7 @@
  * last request, against the window). The panel names the round, so its labels are the global
  * summary's own.
  *
- * No token figure is printed on the row itself. Hovering the ring gives the percentage; the
+ * No token figure is printed on the row itself: the ring and its percentage are, and the
  * figures are a click away. A pure compaction round has no snapshot: its ring is an empty track,
  * and its panel lists the throughput alone (its TPS is how fast the summary was
  * written, which is worth reading).
@@ -94,14 +94,9 @@ export function ContextRingButton({
   const used = ctx ? ctx.cacheRead + ctx.cacheWrite + ctx.output : undefined;
   return (
     <Context usedTokens={used} maxTokens={contextMax}>
-      <ContextTrigger
-        data-slot="ring"
-        aria-label={name}
-        className="size-7 shrink-0 rounded-full p-0 text-muted-foreground"
-      >
-        {/* The trigger draws the ring itself; an empty child keeps its percentage off the row. */}
-        <></>
-      </ContextTrigger>
+      {/* The kit's trigger as it comes: the ring with its percentage beside it. A ring alone at
+          1% is an empty circle, which reads as something still loading. */}
+      <ContextTrigger data-slot="ring" aria-label={name} className="shrink-0" />
       <ContextContent aria-label={S.traces.roundReadings} side="bottom" align="end" className="p-3">
         <DescriptionList className="text-xs">
           {readings.rows.map((r) => (

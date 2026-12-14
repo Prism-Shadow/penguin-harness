@@ -10,8 +10,8 @@
  * What the sidebar offers is the browsed machine's own answer, not this browser's: its
  * standard folders as it resolves them, and its locations — Windows' drives under This PC, a
  * Mac's volumes, a Linux root and its mounts under Locations — named the way that platform's
- * file manager names them. The same locations hang off a caret at the head of the address bar,
- * so another drive is one click away even where the sidebar is a drawer. They are asked for
+ * file manager names them. Where the sidebar is a drawer (a phone) the same locations hang off a
+ * caret at the head of the address bar, so another drive is still one click away. They are asked for
  * again on every open, beside the folder rather than ahead of it (a drive plugged in since
  * shows up; a slow drive never holds the list), and the previous answer stays up until the new
  * one lands. Keys follow the platform the user sits at, not the one being browsed: Explorer's
@@ -109,6 +109,7 @@ import {
   Dialog,
   DialogContent,
   DialogFooter,
+  DialogHeader,
   DialogTitle,
   DropdownMenu,
   DropdownMenuContent,
@@ -281,6 +282,7 @@ export function WorkspaceFinder({
   chooseMachine,
   agentId,
   title,
+  chooseLabel,
   clearLabel,
   clearTitle,
 }: {
@@ -299,7 +301,10 @@ export function WorkspaceFinder({
   chooseMachine?: boolean;
   /** The Agent a temporary Workspace would belong to: the footer button then shows the folder it would get. */
   agentId?: string;
+  /** The dialog's visible title: what the folder is being chosen for. */
   title: string;
+  /** The primary button, when the host says what choosing does ("Use as workspace"); "Choose" otherwise. */
+  chooseLabel?: string;
   /** The footer button that takes `onClear`. */
   clearLabel: string;
   /** That button's tooltip while the folder it stands for is not known here. */
@@ -309,6 +314,8 @@ export function WorkspaceFinder({
   const isMac = useMemo(isMacPlatform, []);
   const listRef = useRef<HTMLDivElement>(null);
   const filterRef = useRef<HTMLInputElement>(null);
+  /** The address bar's root menu: the machine's locations, from the caret before the path. */
+  const [rootMenuOpen, setRootMenuOpen] = useState(false);
   const addressRef = useRef<HTMLInputElement>(null);
 
   /**
@@ -343,8 +350,6 @@ export function WorkspaceFinder({
   /** The address bar is a path field (clicked, or ⌘⇧G) rather than breadcrumbs; the draft is what it holds. */
   const [addressEditing, setAddressEditing] = useState(false);
   const [addressDraft, setAddressDraft] = useState("");
-  /** The address bar's root menu: the machine's locations, from the caret before the path. */
-  const [rootMenuOpen, setRootMenuOpen] = useState(false);
   const [sidebarOpen, setSidebarOpen] = useState(false);
   /** Bumped to undo a selection the command made on its own (see the list's `value`). */
   const [commandResync, setCommandResync] = useState(0);
@@ -1417,15 +1422,22 @@ export function WorkspaceFinder({
           </TooltipTrigger>
           <TooltipContent>{`${f.editPath} (${editChord})`}</TooltipContent>
         </Tooltip>
-        {/* The machine's locations, one click from any folder, the way Explorer's address bar
-            drops its root list from the arrow at its head. */}
+        {/* The machine's locations from the bar itself, only where the sidebar that lists them is
+            a drawer (a phone): beside the sidebar the caret said nothing the column does not,
+            and stood between the folder mark and the path as a third glyph. */}
         {!addressEditing && locations.length > 0 && (
           <DropdownMenu open={rootMenuOpen} onOpenChange={setRootMenuOpen}>
             <Tooltip>
               <TooltipTrigger
                 render={
                   <DropdownMenuTrigger
-                    render={<InputGroupButton size="icon-xs" aria-label={f.switchLocation} />}
+                    render={
+                      <InputGroupButton
+                        size="icon-xs"
+                        aria-label={f.switchLocation}
+                        className="md:hidden"
+                      />
+                    }
                   />
                 }
               >
@@ -1952,7 +1964,11 @@ export function WorkspaceFinder({
         // inside the list instead of growing the dialog.
         className="flex h-dvh max-h-dvh max-w-full flex-col gap-0 overflow-hidden rounded-none p-0 after:hidden sm:h-[min(40rem,calc(100dvh-2rem))] sm:max-w-4xl sm:rounded-xl"
       >
-        <DialogTitle className="sr-only">{title}</DialogTitle>
+        {/* What the folder is being chosen for, in words: the toolbar under it is any file
+            manager's, and says nothing about what the choice does. */}
+        <DialogHeader className="shrink-0 border-b px-4 py-3">
+          <DialogTitle>{title}</DialogTitle>
+        </DialogHeader>
         <div onKeyDown={onKeyDown} className="flex min-h-0 flex-1 flex-col">
           {toolbar}
           <div className="flex min-h-0 flex-1">
@@ -1999,7 +2015,7 @@ export function WorkspaceFinder({
             {S.common.cancel}
           </Button>
           <Button disabled={chooseTarget === null || loading} onClick={choose}>
-            {f.choose}
+            {chooseLabel ?? f.choose}
           </Button>
         </DialogFooter>
       </DialogContent>

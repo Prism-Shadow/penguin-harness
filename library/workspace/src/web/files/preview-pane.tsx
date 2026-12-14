@@ -9,17 +9,14 @@
  * embedded page (the panel's sandboxed HTML preview) arrives as an `embed` node, because the
  * sandbox and the page's origin are the caller's security decision, not a drawing one.
  *
- * Two things travel with the body. `actions` sits in its own compact header row above it — the
- * controls that act on the text underneath (wrap, copy, edit) rather than on the file — always
- * drawn, never floating over the first line. `editor` replaces the body while the file is being
- * edited; the header row stays at the same height, because the editor lays its text over the same
- * surface and wraps by the same toggle.
+ * `editor` replaces the body while the file is being edited: it lays its text over the same
+ * surface, so the first line sits where the source's did. The pane draws no bar of its own; what
+ * acts on the file or its text is the host's, in its one title row.
  *
  * The body is the scroll box, and `bodyRef` reaches it: the caller's context menu returns focus to
  * it, and the editor's place is read off it. It is focusable only programmatically
  * (`tabIndex={-1}`), so Escape has somewhere to hand focus back to. A Markdown view is the reader's
- * own scroll box instead, with no bar above it: the host draws the reader's outline and find
- * buttons, and the actions it would have put in the bar, in its own title row.
+ * own scroll box instead; the host draws the reader's outline and find buttons in its title row.
  *
  * The kit renders source and reading views from the shared worker and outline controllers.
  */
@@ -28,17 +25,17 @@ import type { Components } from "react-markdown";
 import {
   Button,
   CodeBlock,
-  CodeBlockActions,
-  CodeBlockHeader,
   Empty,
   EmptyContent,
   EmptyHeader,
+  EmptyMedia,
   EmptyTitle,
   Image,
   ImageLightbox,
   ImageLightboxContent,
   ImageLightboxTrigger,
 } from "@prismshadow/penguin-kit";
+import { FileIcon } from "lucide-react";
 import { FileSource } from "./source";
 import { FileDocument } from "./reader-tools";
 import { type MarkdownReaderState } from "@prismshadow/penguin-ui";
@@ -80,8 +77,6 @@ export type PreviewView =
 
 export interface PreviewPaneProps {
   view: PreviewView;
-  /** The compact action row above the body; omitted, no bar. */
-  actions?: ReactNode;
   /** The editor, drawn in place of the body while the file is edited. */
   editor?: ReactNode;
   bodyRef?: Ref<HTMLDivElement>;
@@ -157,20 +152,12 @@ function viewBody(view: PreviewView): ReactNode {
 
 export function PreviewPane({
   view,
-  actions,
   editor,
   bodyRef,
   reader,
   wrapBody = (body) => body,
 }: PreviewPaneProps) {
-  // The file's text is a code block filling the pane flat (the kit's file-browser block): its
-  // actions sit in a compact header row above the scroll/editor surface so they never cover the
-  // first visible line or block cursor placement, at the same height across source and edit.
-  const bar = given(actions) && (
-    <CodeBlockHeader className="min-h-9 shrink-0 items-center px-3 py-1">
-      <CodeBlockActions className="my-0 me-0">{actions}</CodeBlockActions>
-    </CodeBlockHeader>
-  );
+  // The file's text is a code block filling the pane flat (the kit's file-browser block).
   const codeFrame = "min-h-0 flex-1 rounded-none bg-transparent ring-0";
 
   let content: ReactNode;
@@ -178,6 +165,9 @@ export function PreviewPane({
     content = (
       <Empty className="flex-1">
         <EmptyHeader>
+          <EmptyMedia variant="icon">
+            <FileIcon />
+          </EmptyMedia>
           <EmptyTitle>{view.title}</EmptyTitle>
         </EmptyHeader>
         {given(view.action) && <EmptyContent>{view.action}</EmptyContent>}
@@ -201,14 +191,12 @@ export function PreviewPane({
   } else if (given(editor)) {
     content = (
       <CodeBlock className={codeFrame}>
-        {bar}
         <div className="min-h-0 flex-1">{editor}</div>
       </CodeBlock>
     );
   } else {
     content = (
       <CodeBlock className={codeFrame}>
-        {bar}
         {/* A reserved gutter: an image's height follows its width, and a scrollbar that comes and
             goes with the content would shake it. The source view brings its own padding, shared
             with the editor's textarea, which lies on top of it. */}

@@ -37,6 +37,7 @@ import {
 import {
   BreadcrumbTrail,
   Button,
+  DockSubBar,
   ResizableHandle,
   ResizablePanel,
   ResizablePanelGroup,
@@ -46,7 +47,7 @@ import {
   TooltipTrigger,
   cn,
 } from "@prismshadow/penguin-kit";
-import { ChevronLeftIcon, PanelLeftIcon } from "lucide-react";
+import { ChevronLeftIcon, FolderIcon, PanelLeftIcon } from "lucide-react";
 import {
   TREE_MIN_WIDTH,
   clampTreeWidth,
@@ -212,6 +213,7 @@ export function FilesPath({
   title,
   className,
 }: {
+  /** Root first: the root is drawn with a folder mark, as the name of the place the tree shows. */
   crumbs: readonly string[];
   /** The whole path, for the strip's accessible description. */
   title?: string;
@@ -221,7 +223,17 @@ export function FilesPath({
     <BreadcrumbTrail
       aria-label={title}
       className={cn("min-w-0 flex-1", className)}
-      items={crumbs.map((label) => ({ label }))}
+      items={crumbs.map((label, index) => ({
+        label:
+          index === 0 ? (
+            <span className="inline-flex min-w-0 items-center gap-1.5 align-bottom">
+              <FolderIcon aria-hidden className="size-3.5 shrink-0" />
+              <span className="min-w-0 truncate">{label}</span>
+            </span>
+          ) : (
+            label
+          ),
+      }))}
     />
   );
 }
@@ -268,10 +280,14 @@ export function FilesToolbar({
   const hasActions = children !== undefined && children !== null && children !== false;
   return (
     <div className="shrink-0 border-b">
-      <div
+      {/* The kit's sub-bar: the pane-header height under the dock's own header. In one column
+          the file's actions take a second line, so there the height is a floor. */}
+      <DockSubBar
         className={cn(
-          "flex min-h-10 items-center gap-1 px-2 py-1",
-          narrowPreview ? "flex-wrap" : "flex-nowrap",
+          "border-b-0",
+          narrowPreview
+            ? "h-auto min-h-(--pane-header-height) flex-wrap py-1"
+            : "flex-nowrap",
         )}
       >
         <div
@@ -311,7 +327,7 @@ export function FilesToolbar({
             {children}
           </div>
         )}
-      </div>
+      </DockSubBar>
       {findOpen && layout.narrow && <div className="flex px-2 pb-1.5">{find}</div>}
     </div>
   );

@@ -75,8 +75,14 @@ function CopyValue({
   return (
     <div className="flex flex-col gap-1">
       <p className="text-xs text-muted-foreground">{label}</p>
-      <div className="flex items-center gap-1">
-        <code data-testid={testId} className="min-w-0 font-mono text-sm font-medium break-all">
+      {/* A well: the value breaks anywhere inside it, so a long code fills each line to the
+          well's edge (never one stray character on a line of its own), and Copy holds the first
+          line's end whatever the value's length. */}
+      <div className="flex items-start gap-1 rounded-md bg-muted/50 py-1 ps-2.5 pe-1">
+        <code
+          data-testid={testId}
+          className="min-w-0 flex-1 self-center font-mono text-sm font-medium break-all"
+        >
           {value}
         </code>
         <CopyButton value={value} aria-label={`${S.common.copy}: ${label}`} />

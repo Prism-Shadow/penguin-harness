@@ -1,5 +1,5 @@
 /**
- * The Trace panel's one row of chrome, stuck to the top of the panel's scroll box: the file (a
+ * The Trace panel's one row of chrome (the kit's sub-bar: the pane-header height), stuck to the top of the panel's scroll box: the file (a
  * select or a label) at the start, then the rounds button that opens the navigator, then the
  * export icon. Sticky so the navigator is one click away at any scroll position — a long Trace's
  * reader is always somewhere in the middle of it.
@@ -10,6 +10,7 @@
  * timeline's sticky lane labels, `z-10`, and its bars).
  */
 import type { ReactNode } from "react";
+import { DockSubBar } from "@prismshadow/penguin-kit";
 
 export function TraceToolbar({
   start,
@@ -24,14 +25,14 @@ export function TraceToolbar({
   end?: ReactNode;
 }) {
   return (
-    <div
+    <DockSubBar
       data-slot="toolbar"
       // kit-native: a sticky bar over the kit lanes' own sticky labels (z-10) needs the layer above.
-      className="sticky top-0 z-20 -mx-3 mb-4 flex items-center gap-2 border-b bg-background px-3 py-1.5"
+      className="sticky top-0 z-20 -mx-3 mb-4 gap-2 bg-background px-3"
     >
       <div className="flex min-w-0 flex-1 items-center">{start}</div>
       {nav}
       {end}
-    </div>
+    </DockSubBar>
   );
 }

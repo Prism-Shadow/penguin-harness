@@ -37,6 +37,8 @@ import {
   TraceCollapsibleContent,
   TraceCollapsibleTrigger,
   TraceDescription,
+  TraceMeta,
+  TraceTarget,
   TraceIcon,
   TraceLine,
   TraceTitle,
@@ -535,8 +537,13 @@ export function EventRow({
             </Badge>
           )}
           {msg.origin && msg.origin.length > 0 && <Badge className="font-mono">origin</Badge>}
-          <TraceTitle className="font-mono">{summary ?? summarizeEvent(msg)}</TraceTitle>
-          <TraceDescription>{formatTime(msg.timestamp)}</TraceDescription>
+          {/* The preview takes the row's free width and is what gives way, so the time and the
+              chevron after it are one column down the list, whatever each preview's length. */}
+          {/* One line: a preview's own line breaks would make the row as tall as its record. */}
+          <TraceTarget className="font-mono">
+            {(summary ?? summarizeEvent(msg)).replace(/\s+/g, " ").trim()}
+          </TraceTarget>
+          <TraceMeta>{formatTime(msg.timestamp)}</TraceMeta>
         </TraceLine>
       </TraceCollapsibleTrigger>
       {/* Built only while open: a rendered record (Markdown, a code block, a table) costs

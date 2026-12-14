@@ -15,8 +15,10 @@
  * - The admin switched Chrome connections off: that, and nothing to do about it here.
  *
  * The menu stays in every state and holds one row, how the user's Chrome stands, with pairing
- * or Settings › Browser behind it (chrome-status-row.tsx). Switching back to the built-in browser
- * is done in Settings › Browser.
+ * or Settings › Browser behind it (chrome-status-row.tsx). Connected, it ends the toolbar; in
+ * every other state there is no toolbar to draw (a bar holding one button is an empty bar), so
+ * it stands beside the pairing heading, or in the pane's corner over a state that has none.
+ * Switching back to the built-in browser is done in Settings › Browser.
  */
 import { useRef, useState, type ReactNode } from "react";
 import { MonitorSmartphoneIcon, PlugIcon, UnplugIcon } from "lucide-react";
@@ -71,6 +73,21 @@ export function ChromeSurface({ state, active }: { state: BrowserState; active: 
   };
   const ringShown = connected && tab !== null && state.activity[tab.id] !== undefined;
 
+  const menu = (
+    <DropdownMenu>
+      <MoreMenuTrigger />
+      <DropdownMenuContent align="end" className="w-72">
+        {info !== null && (
+          <ChromeStatusRow
+            info={info}
+            onConnect={connect}
+            onManage={() => requestSettings({ section: "browser" })}
+          />
+        )}
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+
   let body: ReactNode;
   if (connected) {
     body =
@@ -116,7 +133,10 @@ export function ChromeSurface({ state, active }: { state: BrowserState; active: 
         className="mx-auto flex max-w-md flex-col gap-4 px-4 py-6"
       >
         <div className="flex flex-col gap-1">
-          <h3 className="text-sm font-medium">{S.builtinBrowser.pairTitle}</h3>
+          <div className="flex items-center justify-between gap-2">
+            <h3 className="min-w-0 text-sm font-medium">{S.builtinBrowser.pairTitle}</h3>
+            {menu}
+          </div>
           <p className="text-sm text-muted-foreground">{S.builtinBrowser.chromeUnpairedIntro}</p>
         </div>
         {active && <PairingSteps origin={window.location.origin} />}
@@ -173,9 +193,9 @@ export function ChromeSurface({ state, active }: { state: BrowserState; active: 
           onNew={() => void openBrowserTab()}
         />
       )}
-      <ToolbarRow>
-        {connected ? (
-          // Keyed by tab: switching tabs drops a half-typed address instead of carrying it over.
+      {connected && (
+        <ToolbarRow>
+          {/* Keyed by tab: switching tabs drops a half-typed address instead of carrying it over. */}
           <AddressBar
             key={tab?.id ?? "none"}
             url={tab?.url ?? ""}
@@ -183,26 +203,16 @@ export function ChromeSurface({ state, active }: { state: BrowserState; active: 
             inputRef={addressRef}
             suggest={false}
           />
-        ) : (
-          <div className="min-w-0 flex-1" />
-        )}
-        <AgentBusyMark activity={connected ? currentActivity(state) : null} />
-        {/* The page is not drawn here: its size is its own Chrome window's, shown whole. */}
-        {connected && <PageSizeMenu tab={tab} slot={null} />}
-        <DropdownMenu>
-          <MoreMenuTrigger />
-          <DropdownMenuContent align="end" className="w-72">
-            {info !== null && (
-              <ChromeStatusRow
-                info={info}
-                onConnect={connect}
-                onManage={() => requestSettings({ section: "browser" })}
-              />
-            )}
-          </DropdownMenuContent>
-        </DropdownMenu>
-      </ToolbarRow>
+          <AgentBusyMark activity={currentActivity(state)} />
+          {/* The page is not drawn here: its size is its own Chrome window's, shown whole. */}
+          <PageSizeMenu tab={tab} slot={null} />
+          {menu}
+        </ToolbarRow>
+      )}
       <div className="relative min-h-0 flex-1 overflow-y-auto">
+        {!connected && standing !== "unpaired" && (
+          <div className="absolute end-2 top-2">{menu}</div>
+        )}
         {body}
         {ringShown && (
           <div
