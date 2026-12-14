@@ -38,10 +38,9 @@ import {
   cn,
 } from "@prismshadow/penguin-kit";
 import { TriangleAlertIcon } from "lucide-react";
-import { FailureText } from "@prismshadow/penguin-ui";
 import type { Failure } from "@prismshadow/penguin-ui";
 import type { InstallStage } from "@prismshadow/penguin-web/internal";
-import { S } from "@prismshadow/penguin-web/internal";
+import { S, failureWords } from "@prismshadow/penguin-web/internal";
 import { InstallProgress } from "./install-bar";
 import {
   installAmount,
@@ -267,7 +266,7 @@ export function InstallFlow(props: InstallFlowProps) {
                 <AlertTitle>{words.failedTitle(props.title)}</AlertTitle>
                 <AlertDescription className="flex flex-col gap-1.5">
                   <p className="break-words">
-                    <FailureText failure={props.failure!.failure} />
+                    {failureWords(props.failure!.failure)}
                   </p>
                   <p>{words.failedHelp}</p>
                   <span className="flex flex-wrap gap-x-3 gap-y-1">
@@ -484,7 +483,7 @@ export function InstallFailureNote({
       <span className="inline-flex min-w-0 items-baseline gap-1 text-warning">
         <TriangleAlertIcon aria-hidden className="size-3.5 shrink-0 self-center" />
         <span className="min-w-0 break-words">
-          <FailureText failure={{ ...failure, text: words.failedNote(failure.text) }} />
+          {failureWords({ ...failure, text: words.failedNote(failure.text) })}
         </span>
       </span>
       {onOpenSources !== undefined && (

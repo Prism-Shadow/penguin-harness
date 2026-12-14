@@ -29,8 +29,8 @@ import {
   PasswordInput,
   Spinner,
 } from "@prismshadow/penguin-kit";
-import { FailureText, useFormDraft, useGuardedClose, type Failure } from "@prismshadow/penguin-ui";
-import { S } from "@prismshadow/penguin-web/internal";
+import { useFormDraft, useGuardedClose, type Failure } from "@prismshadow/penguin-ui";
+import { S, failureWords } from "@prismshadow/penguin-web/internal";
 import { ConfirmDialog } from "./kit-parts";
 
 /** Vault key naming rule (consistent with core/server): shell environment variable name. */
@@ -89,7 +89,7 @@ function VaultAddForm({ existingKeys, onAdd, onClose }: VaultAddDialogProps) {
     try {
       const refusal = await onAdd(key, form.draft.value);
       if (refusal === null) onClose();
-      else setRefused(<FailureText failure={refusal} />);
+      else setRefused(failureWords(refusal));
     } finally {
       setBusy(false);
     }

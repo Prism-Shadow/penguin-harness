@@ -120,7 +120,7 @@ import {
   TriangleAlertIcon,
   type LucideIcon,
 } from "lucide-react";
-import { FailureText, type Failure } from "@prismshadow/penguin-ui";
+import type { Failure } from "@prismshadow/penguin-ui";
 import type {
   PluginArt,
   PluginItem,
@@ -137,6 +137,7 @@ import {
   getPluginReadme,
   ApiError,
   failureOf,
+  failureWords,
 } from "@prismshadow/penguin-web/internal";
 import { SkillTile } from "@prismshadow/penguin-web/internal-hub";
 import { linkSegments } from "./lib/link-segments";
@@ -1255,7 +1256,7 @@ function PluginFiles({ plugin, machineId }: { plugin: PluginItem; machineId: str
       {error !== null ? (
         <Empty className="h-full">
           <EmptyDescription>
-            <FailureText failure={error} />
+            {failureWords(error)}
           </EmptyDescription>
         </Empty>
       ) : files === null ? (

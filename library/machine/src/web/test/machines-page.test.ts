@@ -63,6 +63,7 @@ import type {
   MachinesResponse,
   SshHostResponse,
 } from "@prismshadow/penguin-library-machine/contract";
+import { ReportIssueAction } from "@prismshadow/penguin-ui";
 import * as kit from "@prismshadow/penguin-kit";
 import { Button } from "@prismshadow/penguin-kit";
 import {
@@ -252,15 +253,8 @@ type RetryProps = ReturnType<typeof retryStatus>;
 
 /** The kit's components: the browser renders them; here they stay as they are. */
 const KIT: ReadonlySet<unknown> = new Set(Object.values(kit));
-/** This package's components that hold state or time: read from static markup instead. */
-const STATEFUL: ReadonlySet<unknown> = new Set([LogFold, RetryRow]);
-/**
- * Whether a component reads context or holds state, so only a renderer can draw it: this
- * package's stateful ones, and the words a failure is said in (the app's `FailureText`, behind
- * `toldNode`), read from static markup too.
- */
-const stateful = (type: unknown) =>
-  STATEFUL.has(type) || (typeof type === "function" && type.name === "FailureText");
+/** These read state or context, so let React render them when reading static markup. */
+const STATEFUL: ReadonlySet<unknown> = new Set([LogFold, RetryRow, ReportIssueAction]);
 
 /** A node's children as one flat list: a component may hand on a list inside its own. */
 const nodes = (node: ReactNode): ReactNode[] =>
@@ -286,7 +280,7 @@ function drawn(node: ReactNode, seen = false): AnyElement[] {
       const own =
         typeof element.type === "function" &&
         !KIT.has(element.type) &&
-        !stateful(element.type);
+        !STATEFUL.has(element.type);
       const inside = own
         ? (element.type as (props: unknown) => ReactNode)(element.props)
         : element.props.children;

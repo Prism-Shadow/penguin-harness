@@ -49,7 +49,6 @@ import {
 } from "@prismshadow/penguin-kit";
 import { CircleAlertIcon, KeyRoundIcon, PlugIcon } from "lucide-react";
 import {
-  FailureText,
   toastSuccess,
   useFormDraft,
   useGuardedClose,
@@ -60,6 +59,7 @@ import * as api from "@prismshadow/penguin-web/internal";
 import {
   S,
   apiErrorText,
+  failureWords,
   useAgentLocation,
   toastApiError,
   toastFailure,
@@ -331,7 +331,7 @@ export function McpServerDialog({
     try {
       const refusal = await onSubmit(built.server);
       if (refusal === null) onClose();
-      else setRefused(<FailureText failure={refusal} />);
+      else setRefused(failureWords(refusal));
     } finally {
       setBusy(false);
     }

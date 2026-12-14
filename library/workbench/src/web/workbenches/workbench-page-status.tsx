@@ -22,9 +22,9 @@ import {
   EmptyTitle,
   Spinner,
 } from "@prismshadow/penguin-kit";
-import { FailureText } from "@prismshadow/penguin-ui";
 import { CircleAlertIcon, PowerOffIcon, RotateCwIcon } from "lucide-react";
 import {
+  failureWords,
   toldFailure,
   S,
   useWorkbenchActions,
@@ -80,7 +80,7 @@ export function WorkbenchPageStatus({
       (off ? (
         S.workbenches.offPage
       ) : loadFailure !== null ? (
-        <FailureText failure={loadFailure} />
+        failureWords(loadFailure)
       ) : (
         S.workbenches.noSuchPage
       )));

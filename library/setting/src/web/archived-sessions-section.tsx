@@ -58,11 +58,9 @@ import {
   Truncate,
 } from "@prismshadow/penguin-kit";
 import { ArchiveIcon, FolderIcon, Trash2Icon } from "lucide-react";
-// The failure's words with its report action after them: the renderer `failureNode` uses, for a
-// failure the store already holds as a `Failure` rather than as the error it came from.
-import { FailureText } from "@prismshadow/penguin-ui";
 import { useStore } from "zustand/react";
 import {
+  failureWords,
   formatDateTime,
   subscribeUserEvents,
   workspaceLabel,
@@ -257,12 +255,10 @@ export function ArchivedSessionsSection() {
               </EmptyMedia>
               <EmptyDescription>
                 {state.error !== null ? (
-                  <FailureText
-                    failure={{
-                      ...state.error,
-                      text: S.archivedSessions.loadFailed(state.error.text),
-                    }}
-                  />
+                  failureWords({
+                    ...state.error,
+                    text: S.archivedSessions.loadFailed(state.error.text),
+                  })
                 ) : filtered ? (
                   S.archivedSessions.noMatches
                 ) : (
@@ -478,7 +474,7 @@ function ArchiveGroup({
  * keep its row's box painted beside the hovered row's after nothing is chosen any more.
  */
 const BOX_AT_REST =
-  "opacity-0 transition-opacity duration-150 group-hover:opacity-100 focus-visible:opacity-100 [@media(hover:none)]:opacity-100";
+  "opacity-0 transition-opacity group-hover:opacity-100 focus-visible:opacity-100 [@media(hover:none)]:opacity-100";
 
 /** A row: the box, the title and the time with its marks, then delete and Unarchive. */
 function ArchiveRow({

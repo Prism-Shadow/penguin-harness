@@ -37,7 +37,6 @@ import {
 } from "@prismshadow/penguin-kit";
 import { UploadIcon } from "lucide-react";
 import {
-  ReportIssueAction,
   discardUnsaved,
   toastSuccess,
   useFormDraft,
@@ -47,7 +46,7 @@ import {
 } from "@prismshadow/penguin-ui";
 import * as api from "@prismshadow/penguin-web/internal";
 import { AiExamples, PromptFold, useAiBridge } from "@prismshadow/penguin-web/internal-hub";
-import { ApiError, S, failureOf } from "@prismshadow/penguin-web/internal";
+import { ApiError, S, failureOf, failureWords } from "@prismshadow/penguin-web/internal";
 import {
   buildPluginImportPrompt,
   isNpmPluginName,
@@ -137,19 +136,6 @@ export type PluginUploadResult =
   | { kind: "installed"; outcome: PluginInstallOutcome | null }
   | { kind: "replace"; question: ReplaceQuestion }
   | { kind: "refused"; failure: Failure };
-
-/**
- * A failure's words for the FieldError under its tab (the kit's Forms pattern puts an error
- * under its field), with 「[报告问题]」 after them when the app has a report to offer.
- */
-function failureWords(failure: Failure): ReactNode {
-  if (failure.report === null) return failure.text;
-  return (
-    <>
-      {failure.text} <ReportIssueAction report={failure.report} />
-    </>
-  );
-}
 
 /** Posts one zip to the import route and reads the answer (the 409's question from its message). */
 export async function uploadPluginArchive(
