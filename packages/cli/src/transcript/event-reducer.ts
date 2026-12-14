@@ -16,6 +16,15 @@ import {
   updateDescribedTools,
 } from "./shared.js";
 import { nextScopeEntryId, type TranscriptScope } from "./state.js";
+import {
+  advanceTurnServerTime,
+  beginCompactionTiming,
+  beginExplicitTurn,
+  endCompactionTiming,
+  endExplicitTurn,
+  noteTurnActivity,
+  noteTurnRequestEnd,
+} from "./turn-timing.js";
 import type { CompactionEntry, McpConnectEntry, ReconnectEntry } from "./types.js";
 
 /** Reduces one `event_msg` record into `scope`. */
@@ -27,11 +36,19 @@ export function reduceEventMessage(
 ): void {
   const p = msg.payload;
   const atMs = parseTimestampMs(msg.timestamp);
+  const nowMs = Date.now();
 
   switch (p.type) {
+    case "task_begin":
+      scope.compactionSpans.clearActive();
+      scope.openCompaction = null;
+      beginExplicitTurn(scope, atMs, nowMs);
+      return;
+
     case "compaction_begin": {
       scope.compactionSpans.onCompactionBegin();
       scope.usage.beginCompaction();
+      beginCompactionTiming(scope, atMs, nowMs);
       if (opts.visible) {
         const entry: CompactionEntry = {
           kind: "compaction",
@@ -87,14 +104,17 @@ export function reduceEventMessage(
         }
         scope.openCompaction = null;
       }
+      endCompactionTiming(scope, atMs, nowMs, p.status);
       return;
     }
 
     case "token_usage":
+      advanceTurnServerTime(scope.turn, atMs, nowMs);
       scope.usage.trackMainUsage(p);
       return;
 
     case "tool_list_ready":
+      advanceTurnServerTime(scope.turn, atMs, nowMs);
       updateDescribedTools(p.tools, scope.describedTools);
       return;
 
@@ -104,9 +124,11 @@ export function reduceEventMessage(
         scope.sessionMeta = { ...scope.sessionMeta, thinkingLevel: p.thinking_level };
       }
       if (scope.compactionSpans.isActive()) {
+        advanceTurnServerTime(scope.turn, atMs, nowMs);
         if (scope.openCompaction) delete scope.openCompaction.summaryText;
         return;
       }
+      noteTurnActivity(scope, atMs, nowMs);
       if (scope.pendingReconnect && !scope.pendingReconnect.gaveUp) {
         scope.pendingReconnect.retrying = true;
         scope.pendingReconnect = null;
@@ -114,7 +136,11 @@ export function reduceEventMessage(
       return;
 
     case "request_end": {
-      if (scope.compactionSpans.isActive()) return;
+      if (scope.compactionSpans.isActive()) {
+        advanceTurnServerTime(scope.turn, atMs, nowMs);
+        return;
+      }
+      noteTurnRequestEnd(scope, atMs, nowMs, p.status);
       scope.usage.noteRequestEnd(msg.timestamp);
       if (!opts.visible) return;
       const classified = classifyRequestEnd(p);
@@ -172,6 +198,7 @@ export function reduceEventMessage(
     }
 
     case "approval_decision":
+      advanceTurnServerTime(scope.turn, atMs, nowMs);
       if (scope.compactionSpans.isActive()) return;
       scope.pendingApprovals.delete(callKey(p.tool_call_id, scope.originPrefix));
       if (opts.visible) applyApprovalDecision(scope, p.tool_call_id, p.decision);
@@ -191,9 +218,13 @@ export function reduceEventMessage(
           }
         }
       }
+      endExplicitTurn(scope, atMs);
+      scope.compactionSpans.clearActive();
+      scope.openCompaction = null;
       return;
 
     case "abort":
+      advanceTurnServerTime(scope.turn, atMs, nowMs);
       if (!opts.visible) return;
       if (scope.pendingReconnect && !scope.pendingReconnect.retrying) {
         scope.pendingReconnect.gaveUp = true;
@@ -213,6 +244,7 @@ export function reduceEventMessage(
       return;
 
     case "mcp_connect_begin": {
+      noteTurnActivity(scope, atMs, nowMs);
       if (!opts.visible) return;
       const entry: McpConnectEntry = {
         kind: "mcp_connect",
@@ -228,6 +260,7 @@ export function reduceEventMessage(
     }
 
     case "mcp_connect_end": {
+      advanceTurnServerTime(scope.turn, atMs, nowMs);
       if (!opts.visible) return;
       let entry = scope.openMcpConnect;
       if (!entry) {
@@ -255,6 +288,7 @@ export function reduceEventMessage(
     }
 
     case "hook":
+      advanceTurnServerTime(scope.turn, atMs, nowMs);
       if (!opts.visible) return;
       if (p.name === "goal") {
         reduceGoalHook(scope, p, opts.history);

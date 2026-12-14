@@ -14,6 +14,7 @@ import {
   humanizeDuration,
   shortId,
   signedDelta,
+  type AssistantTextEntry,
   type PendingApproval,
   type ToolCallEntry,
   type Transcript,
@@ -22,6 +23,7 @@ import {
   type UsageSnapshot,
 } from "../transcript/index.js";
 import type { TuiCopy } from "./copy.js";
+import { formatElapsedSeconds } from "./elapsed.js";
 import type {
   ApprovalRequest,
   NoticeTone,
@@ -311,11 +313,29 @@ function appendNestedToolCalls(
   }
 }
 
+/** Minimum settled per-turn duration (ms) before emitting a subtle separator above the final answer. */
+export const LONG_TURN_THRESHOLD_MS = 10_000;
+
+function hasLongTurnDuration(entry: AssistantTextEntry): boolean {
+  return (
+    !entry.streaming &&
+    entry.displayText.trim().length > 0 &&
+    entry.turnDurationMs !== undefined &&
+    Number.isFinite(entry.turnDurationMs) &&
+    entry.turnDurationMs >= LONG_TURN_THRESHOLD_MS
+  );
+}
+
+function formatTurnDurationSeparator(durationMs: number, locale: "en" | "zh"): string {
+  const formatted = formatElapsedSeconds(Math.round(durationMs / 1000));
+  return locale === "zh" ? `── 耗时 ${formatted} ──` : `── Worked for ${formatted} ──`;
+}
+
 /**
  * Projects `TranscriptState.entries` interleaved with anchored `LocalNotice`s into `TranscriptItem[]`.
- * Adjacent `thinking` + `assistant_text` entries (with no local notice between them) merge into
- * one `AssistantTranscriptItem` keyed by the thinking entry's id so streaming updates reconcile
- * in place without layout flicker.
+ * Adjacent `thinking` + `assistant_text` entries (with no local notice or long-turn separator between
+ * them) merge into one `AssistantTranscriptItem` keyed by the thinking entry's id so streaming updates
+ * reconcile in place without layout flicker.
  */
 export function projectTranscriptItems(
   entries: readonly TranscriptEntry[],
@@ -351,7 +371,12 @@ export function projectTranscriptItems(
     const entry = entries[i]!;
     const next = entries[i + 1];
     const hasNoticeBetween = noticesByAnchor.has(i + 1);
-    if (entry.kind === "thinking" && next?.kind === "assistant_text" && !hasNoticeBetween) {
+    if (
+      entry.kind === "thinking" &&
+      next?.kind === "assistant_text" &&
+      !hasNoticeBetween &&
+      !hasLongTurnDuration(next)
+    ) {
       items.push({
         id: `t-${entry.id}`,
         kind: "assistant",
@@ -363,6 +388,15 @@ export function projectTranscriptItems(
       i += 1;
       flushNotices(i + 1);
       continue;
+    }
+
+    if (entry.kind === "assistant_text" && hasLongTurnDuration(entry)) {
+      items.push({
+        id: `turn-duration-${entry.id}`,
+        kind: "notice",
+        text: formatTurnDurationSeparator(entry.turnDurationMs!, copy.locale),
+        tone: "muted",
+      });
     }
 
     const mapped = mapSingleEntry(entry, t, copy);
@@ -409,8 +443,16 @@ export function projectActivity(
   override?: ScreenActivity | null,
 ): ScreenActivity {
   if (override) return override;
+  const startedAtMs =
+    state.activeTurnStartedAtMs !== null && Number.isFinite(state.activeTurnStartedAtMs)
+      ? state.activeTurnStartedAtMs
+      : undefined;
   if (state.status === "compacting") {
-    return { status: "compacting", interruptible: true };
+    return {
+      status: "compacting",
+      interruptible: true,
+      ...(startedAtMs !== undefined ? { startedAtMs } : {}),
+    };
   }
   if (state.status === "running") {
     const goal = state.goal;
@@ -421,9 +463,14 @@ export function projectActivity(
         status: "running",
         detail: copy.notices.goalActivityDetail(goal.round, used, budget),
         interruptible: true,
+        ...(startedAtMs !== undefined ? { startedAtMs } : {}),
       };
     }
-    return { status: "running", interruptible: true };
+    return {
+      status: "running",
+      interruptible: true,
+      ...(startedAtMs !== undefined ? { startedAtMs } : {}),
+    };
   }
   return { status: "idle" };
 }

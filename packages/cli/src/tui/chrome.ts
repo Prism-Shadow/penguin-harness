@@ -362,7 +362,8 @@ function sameActivity(a: ScreenActivity | null, b: ScreenActivity): boolean {
     a.status === b.status &&
     a.label === b.label &&
     a.detail === b.detail &&
-    a.interruptible === b.interruptible
+    a.interruptible === b.interruptible &&
+    a.startedAtMs === b.startedAtMs
   );
 }
 

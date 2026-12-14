@@ -35,13 +35,19 @@ import {
   seedApprovalToolCall,
 } from "./model-reducer.js";
 import type { ApprovalRequestEvent, SessionRenderer, TaskStateEvent } from "./port.js";
-import { callKey, callTag, normalizeOrigin } from "./shared.js";
+import { callKey, callTag, normalizeOrigin, parseTimestampMs } from "./shared.js";
 import {
   createTranscriptScope,
   nextScopeEntryId,
   resetTranscriptScope,
   type TranscriptScope,
 } from "./state.js";
+import {
+  advanceTurnServerTime,
+  finishHistoryTurnTiming,
+  finishIdleTurnTiming,
+  resetTurnTimingState,
+} from "./turn-timing.js";
 import type {
   GoalProgressState,
   PendingApproval,
@@ -187,6 +193,11 @@ export class Transcript implements SessionRenderer {
     return this.scope.lastTaskUsage;
   }
 
+  /** Local-clock anchor (epoch ms) for the active turn's live elapsed display; null when idle or untimed. */
+  get activeTurnStartedAtMs(): number | null {
+    return this.scope.sessionStatus === "idle" ? null : this.scope.turn.anchorLocalMs;
+  }
+
   /** Unresolved tool approvals (main and nested subagents), keyed by `callKey(toolCallId, origin)`. */
   get pendingApprovals(): ReadonlyMap<string, PendingApproval> {
     return this.scope.pendingApprovals;
@@ -231,6 +242,7 @@ export class Transcript implements SessionRenderer {
       entries: this.scope.entries,
       usage: this.scope.usage.snapshot(),
       lastTaskUsage: this.scope.lastTaskUsage,
+      activeTurnStartedAtMs: this.activeTurnStartedAtMs,
       pendingApprovals: this.scope.pendingApprovals,
       goal: this.scope.goal ? { ...this.scope.goal } : null,
       pendingSteering: this.scope.pendingSteering,
@@ -281,6 +293,7 @@ export class Transcript implements SessionRenderer {
       if (!opts.activeRun) {
         this.scope.usage.settleHistoryBaseline();
       }
+      finishHistoryTurnTiming(this.scope, opts.activeRun === true);
       this.markDirty();
     });
   }
@@ -321,6 +334,9 @@ export class Transcript implements SessionRenderer {
   onTaskState(event: TaskStateEvent): void {
     this.batch(() => {
       this.scope.sessionStatus = event.state;
+      if (event.state === "idle") {
+        finishIdleTurnTiming(this.scope);
+      }
       if (event.contextWindow !== undefined) {
         this.scope.usage.setContextWindow(event.contextWindow);
       }
@@ -436,6 +452,10 @@ export class Transcript implements SessionRenderer {
   /** Settles the active watched task (`SessionRenderer.endTask`). */
   endTask(elapsedMs = 0): void {
     this.batch(() => {
+      const hadIncompleteStream =
+        this.scope.openText !== null ||
+        this.scope.openThinking !== null ||
+        this.scope.pendingText !== null;
       closeOpenStreams(this.scope);
       for (const child of this.subagentMap.values()) closeOpenStreams(child.scope);
       this.clearPendingApprovals();
@@ -444,6 +464,7 @@ export class Transcript implements SessionRenderer {
       this.scope.pendingDecisions.clear();
 
       if (!this.scope.isNested) {
+        finishIdleTurnTiming(this.scope, { hadIncompleteStream });
         const summary = this.scope.usage.endTask(elapsedMs);
         if (summary !== null) {
           this.scope.lastTaskUsage = summary;
@@ -462,6 +483,9 @@ export class Transcript implements SessionRenderer {
   endCompact(elapsedMs = 0): void {
     this.batch(() => {
       this.scope.compactionSpans.clearActive();
+      if (this.scope.turn.compactionOnly) {
+        resetTurnTimingState(this.scope.turn);
+      }
       this.scope.usage.endCompact(elapsedMs);
       this.markDirty();
     });
@@ -521,6 +545,9 @@ export class Transcript implements SessionRenderer {
     origin: readonly MessageOrigin[],
     opts: { history: boolean; visible: boolean },
   ): void {
+    if (this.scope.turn.open) {
+      advanceTurnServerTime(this.scope.turn, parseTimestampMs(msg.timestamp), Date.now());
+    }
     if (isEventMessage(msg)) {
       if (msg.payload.type === "token_usage") {
         this.scope.usage.trackSubagentUsage(msg.payload as TokenUsagePayload);

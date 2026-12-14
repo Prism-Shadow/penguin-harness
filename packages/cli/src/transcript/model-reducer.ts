@@ -29,6 +29,7 @@ import { A2uiStreamFilter } from "../a2ui-stream.js";
 import { renderPartialToolCall } from "../tool-render.js";
 import { DIFF_OUTPUT_TOOLS, callTag, isContextSummaryOpening, parseTimestampMs } from "./shared.js";
 import { nextScopeEntryId, removeScopeEntry, type TranscriptScope } from "./state.js";
+import { advanceTurnServerTime, noteTurnActivity, noteUserTurnInput } from "./turn-timing.js";
 import {
   IMAGE_PLACEHOLDER,
   StreamingToolOutput,
@@ -74,20 +75,40 @@ export function reduceModelMessage(
 ): void {
   const p = msg.payload;
   const atMs = parseTimestampMs(msg.timestamp);
+  const nowMs = Date.now();
 
   // Compaction-internal model messages stay off the main timeline (draft text/thinking updates
   // the open CompactionEntry so TUI compaction banners can show live progress).
   if (scope.compactionSpans.isActive()) {
+    advanceTurnServerTime(scope.turn, atMs, nowMs);
     reduceCompactionModel(scope, p);
     return;
   }
 
   const opening = scope.compactionSpans.consumeOpening();
 
-  // Even before a `--tail` cutoff, remember tool names so outputs after the cutoff stay labeled.
+  // Even before a `--tail` cutoff, remember tool names and turn timing so post-cutoff entries stay accurate.
   if (!opts.visible) {
     if (p.type === "tool_call" && p.name) {
       scope.toolNames.set(p.tool_call_id, p.name);
+    }
+    if (p.type === "text" && p.role === "user") {
+      if (
+        (opening && isContextSummaryOpening(p.text)) ||
+        parseUserSteeringText(p.text) !== null ||
+        parseBackgroundTaskDoneMessage(p.text) !== null
+      ) {
+        advanceTurnServerTime(scope.turn, atMs, nowMs);
+      } else if (
+        scope.isNested ||
+        parseInPlaceModelSwitch(p.text, scope.sessionMeta.sessionId) === null
+      ) {
+        noteUserTurnInput(scope, atMs, nowMs, p.sender === "harness");
+      }
+    } else if (p.type === "image_url") {
+      noteUserTurnInput(scope, atMs, nowMs, false);
+    } else if (p.type !== "inline_data" && p.type !== "inline_thinking") {
+      noteTurnActivity(scope, atMs, nowMs);
     }
     return;
   }
@@ -97,30 +118,37 @@ export function reduceModelMessage(
 
   switch (p.type) {
     case "partial_text":
+      noteTurnActivity(scope, atMs, nowMs);
       handlePartialText(scope, p, atMs);
       return;
     case "partial_thinking":
+      noteTurnActivity(scope, atMs, nowMs);
       handlePartialThinking(scope, p, atMs);
       return;
     case "partial_tool_call":
+      noteTurnActivity(scope, atMs, nowMs);
       handlePartialToolCall(scope, p, atMs);
       return;
     case "partial_tool_call_output":
+      noteTurnActivity(scope, atMs, nowMs);
       handlePartialToolOutput(scope, p);
       return;
     case "text":
-      handleCompleteText(scope, p, opening, atMs);
+      handleCompleteText(scope, p, opening, atMs, nowMs);
       return;
     case "image_url":
-      handleImageUrl(scope, p, atMs);
+      handleImageUrl(scope, p, atMs, nowMs);
       return;
     case "thinking":
+      noteTurnActivity(scope, atMs, nowMs);
       handleCompleteThinking(scope, p, atMs);
       return;
     case "tool_call":
+      noteTurnActivity(scope, atMs, nowMs);
       handleCompleteToolCall(scope, p, atMs);
       return;
     case "tool_call_output":
+      noteTurnActivity(scope, atMs, nowMs);
       handleCompleteToolOutput(scope, p, atMs);
       return;
     default:
@@ -207,9 +235,13 @@ function handleCompleteText(
   p: TextPayload,
   opening: boolean,
   atMs: number | undefined,
+  nowMs: number,
 ): void {
   if (p.role === "user") {
-    if (opening && isContextSummaryOpening(p.text)) return;
+    if (opening && isContextSummaryOpening(p.text)) {
+      advanceTurnServerTime(scope.turn, atMs, nowMs);
+      return;
+    }
 
     if (!scope.isNested) {
       const handover = parseInPlaceModelSwitch(p.text, scope.sessionMeta.sessionId);
@@ -228,6 +260,7 @@ function handleCompleteText(
 
     const steering = parseUserSteeringText(p.text);
     if (steering !== null) {
+      advanceTurnServerTime(scope.turn, atMs, nowMs);
       const entry: UserSteeringEntry = {
         kind: "user_steering",
         id: nextScopeEntryId(scope),
@@ -242,6 +275,7 @@ function handleCompleteText(
 
     const bg = parseBackgroundTaskDoneMessage(p.text);
     if (bg !== null) {
+      advanceTurnServerTime(scope.turn, atMs, nowMs);
       scope.entries.push({
         kind: "background_notice",
         id: nextScopeEntryId(scope),
@@ -254,6 +288,7 @@ function handleCompleteText(
       return;
     }
 
+    noteUserTurnInput(scope, atMs, nowMs, p.sender === "harness");
     scope.entries.push({
       kind: "user_text",
       id: nextScopeEntryId(scope),
@@ -264,6 +299,8 @@ function handleCompleteText(
     });
     return;
   }
+
+  noteTurnActivity(scope, atMs, nowMs);
 
   // Assistant text: converge into open/pending streaming entry if present.
   const target = scope.pendingText ?? scope.openText;
@@ -302,13 +339,16 @@ function handleImageUrl(
   scope: TranscriptScope,
   p: ImageUrlPayload,
   atMs: number | undefined,
+  nowMs: number,
 ): void {
   if (scope.openSteering) {
+    advanceTurnServerTime(scope.turn, atMs, nowMs);
     const nextCount = (scope.openSteering.imageCount ?? 0) + 1;
     scope.openSteering.imageCount = nextCount;
     scope.openSteering.images = [...(scope.openSteering.images ?? []), IMAGE_PLACEHOLDER];
     return;
   }
+  noteUserTurnInput(scope, atMs, nowMs, false);
   scope.entries.push({
     kind: "user_image",
     id: nextScopeEntryId(scope),

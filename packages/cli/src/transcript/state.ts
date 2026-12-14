@@ -15,6 +15,11 @@ import type {
 import type { A2uiStreamFilter } from "../a2ui-stream.js";
 import { CompactionSpanTracker, normalizeOrigin } from "./shared.js";
 import { DEFAULT_MAX_TOOL_OUTPUT_CHARS, type StreamingToolOutput } from "./tool-output.js";
+import {
+  createTurnTimingState,
+  resetTurnTimingState,
+  type TurnTimingState,
+} from "./turn-timing.js";
 import type {
   AssistantTextEntry,
   CompactionEntry,
@@ -41,6 +46,7 @@ export interface TranscriptScope {
   sessionStatus: SessionStatus;
   entries: TranscriptEntry[];
   readonly usage: UsageTracker;
+  readonly turn: TurnTimingState;
   lastTaskUsage: TaskUsageSummary | null;
   readonly pendingApprovals: Map<string, PendingApproval>;
   goal: GoalProgressState | null;
@@ -89,6 +95,7 @@ export function createTranscriptScope(
     sessionStatus: "idle",
     entries: [],
     usage: new UsageTracker(),
+    turn: createTurnTimingState(),
     lastTaskUsage: null,
     pendingApprovals: new Map(),
     goal: null,
@@ -138,6 +145,7 @@ export function resetTranscriptScope(scope: TranscriptScope, sessionId?: string)
   scope.sessionStatus = "idle";
   scope.entries = [];
   scope.usage.reset();
+  resetTurnTimingState(scope.turn);
   scope.lastTaskUsage = null;
   scope.pendingApprovals.clear();
   scope.goal = null;

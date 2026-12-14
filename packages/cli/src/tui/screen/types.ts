@@ -93,6 +93,8 @@ export interface ScreenActivity {
   readonly detail?: string;
   /** Whether Esc can interrupt this activity (defaults to true while busy). */
   readonly interruptible?: boolean;
+  /** Local-clock anchor (epoch ms) for live per-turn elapsed display; omitted when timing is unknown. */
+  readonly startedAtMs?: number;
 }
 
 /** Token, context, cost, and timing summary shown in the footer. */

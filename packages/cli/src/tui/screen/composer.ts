@@ -7,6 +7,7 @@ import {
   type EditorOptions,
   type TUI,
 } from "@earendil-works/pi-tui";
+import { formatElapsedSeconds } from "../elapsed.js";
 import type { ScreenCopy } from "./copy.js";
 import { isAltEnter, isAltUp, isCtrlD } from "./keys.js";
 import { sanitizeMultiline, sanitizeSingleLine } from "./sanitize.js";
@@ -345,6 +346,12 @@ export class QueueBar implements Component {
   }
 }
 
+/** Formats whole-second live elapsed duration (`0s`, `12s`, `1m5s`, `1h2m3s`). */
+function formatActivityElapsed(startedAtMs: number | undefined): string {
+  if (startedAtMs === undefined || !Number.isFinite(startedAtMs)) return "";
+  return formatElapsedSeconds((Date.now() - startedAtMs) / 1000);
+}
+
 /** Live status line shown above the composer while the Session is busy. */
 export class ActivityBar implements Component {
   private activity: ScreenActivity = { status: "idle" };
@@ -401,6 +408,9 @@ export class ActivityBar implements Component {
         ? `${this.theme.accent(frame)} ${this.theme.bold(truncatePlain(label, safeWidth - 2))}`
         : truncatePlain(`${frame} ${label}`, safeWidth);
     const cleanDetail = this.activity.detail ? sanitizeSingleLine(this.activity.detail) : "";
+    const elapsedText = formatActivityElapsed(this.activity.startedAtMs);
+    const elapsed = elapsedText ? this.theme.dim(elapsedText) : "";
+    const elapsedCost = elapsed ? 2 + visibleWidth(elapsed) : 0;
     const hint =
       this.activity.interruptible !== false ? this.theme.dim(this.copy.activityInterruptHint) : "";
     const hintCost = hint ? 2 + visibleWidth(hint) : 0;
@@ -409,13 +419,24 @@ export class ActivityBar implements Component {
     let usedWidth = visibleWidth(base);
     const avail = safeWidth - usedWidth - 2;
     if (cleanDetail && avail >= 4) {
-      const detailBudget = avail - hintCost >= 6 ? avail - hintCost : avail;
+      let detailBudget = avail;
+      if (avail - elapsedCost - hintCost >= 6) {
+        detailBudget = avail - elapsedCost - hintCost;
+      } else if (hintCost > 0 && avail - hintCost >= 6) {
+        detailBudget = avail - hintCost;
+      } else if (elapsedCost > 0 && avail - elapsedCost >= 6) {
+        detailBudget = avail - elapsedCost;
+      }
       const clipped = this.theme.dim(truncatePlain(cleanDetail, detailBudget));
       parts.push(clipped);
       usedWidth += 2 + visibleWidth(clipped);
     }
-    if (hint && usedWidth + hintCost <= safeWidth) {
+    if (elapsed && hint && usedWidth + elapsedCost + hintCost <= safeWidth) {
+      parts.push(elapsed, hint);
+    } else if (hint && usedWidth + hintCost <= safeWidth) {
       parts.push(hint);
+    } else if (elapsed && usedWidth + elapsedCost <= safeWidth) {
+      parts.push(elapsed);
     }
 
     return [parts.join("  ")];

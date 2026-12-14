@@ -154,6 +154,8 @@ export interface AssistantTextEntry {
   streaming: boolean;
   origin?: readonly MessageOrigin[];
   atMs?: number;
+  /** Settled per-turn duration (ms) from server event timestamps, stamped on the turn's completed final answer. */
+  turnDurationMs?: number;
 }
 
 export interface ToolCallEntry {
@@ -372,6 +374,8 @@ export interface TranscriptState {
   readonly entries: readonly TranscriptEntry[];
   readonly usage: UsageSnapshot;
   readonly lastTaskUsage: TaskUsageSummary | null;
+  /** Local-clock anchor (epoch ms) for the active turn's live elapsed display; null when idle or untimed. */
+  readonly activeTurnStartedAtMs: number | null;
   readonly pendingApprovals: ReadonlyMap<string, PendingApproval>;
   readonly goal: GoalProgressState | null;
   readonly pendingSteering: readonly PendingSteeringInfo[];
