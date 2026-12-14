@@ -1,4 +1,5 @@
 import {
+  Container,
   ScrollView,
   TuiAltScreen,
   VStack,
@@ -34,6 +35,104 @@ function sameLines(a: readonly string[], b: readonly string[]): boolean {
   return true;
 }
 
+const MIN_SINGLE_HISTORY_ROWS = 4;
+const MIN_TEXT_HISTORY_ROWS = 6;
+
+function mapContainerScrollTop(
+  container: Container,
+  oldScrollTop: number,
+  oldWidth: number,
+  newWidth: number,
+): number {
+  let oldY = 0;
+  let newY = 0;
+  for (const child of container.children) {
+    const oldHeight = child.render(oldWidth).length;
+    const newHeight = child.render(newWidth).length;
+    if (oldScrollTop < oldY + oldHeight) {
+      const offset = oldScrollTop - oldY;
+      const mappedOffset =
+        offset <= 0 || oldHeight <= 1 || newHeight <= 1
+          ? 0
+          : Math.min(newHeight - 1, Math.floor((offset * newHeight) / oldHeight));
+      return newY + mappedOffset;
+    }
+    oldY += oldHeight;
+    newY += newHeight;
+  }
+  return newY;
+}
+
+class ReflowScrollView extends ScrollView {
+  private readonly transcript: Component;
+  private readonly getTerminalColumns: () => number;
+  private lastWidth: number | undefined;
+
+  constructor(transcript: Component, getTerminalColumns: () => number) {
+    super(transcript, {
+      primary: true,
+      follow: "end",
+      scrollbar: "hidden",
+    });
+    this.transcript = transcript;
+    this.getTerminalColumns = getTerminalColumns;
+  }
+
+  override updateLayout(
+    contentHeight: number,
+    viewportHeight: number,
+    requestRender: () => void,
+  ): void {
+    const width = this.getContentWidth(normalizeWidth(this.getTerminalColumns()));
+    const prevWidth = this.lastWidth;
+    this.lastWidth = width;
+
+    const safeContentHeight = Math.max(0, Math.floor(contentHeight));
+    const safeViewportHeight = Math.max(0, Math.floor(viewportHeight));
+    const oldScrollTop = this.scrollTop;
+
+    if (
+      prevWidth !== undefined &&
+      prevWidth !== width &&
+      !this.isFollowingEnd &&
+      oldScrollTop > 0 &&
+      safeContentHeight > safeViewportHeight &&
+      this.transcript instanceof Container &&
+      this.transcript.children.length > 0
+    ) {
+      const mapped = mapContainerScrollTop(this.transcript, oldScrollTop, prevWidth, width);
+      let suppressRender = true;
+      super.updateLayout(contentHeight, viewportHeight, () => {
+        if (!suppressRender) requestRender();
+      });
+      this.scrollTo(mapped, { disableFollow: true });
+      suppressRender = false;
+      return;
+    }
+
+    super.updateLayout(contentHeight, viewportHeight, requestRender);
+  }
+}
+
+class FullscreenStack extends VStack {
+  updateRowConstraints(terminalRows: number): void {
+    const rows = Math.max(1, resolveViewportRows(terminalRows));
+    const minHistoryRows =
+      rows >= MIN_TEXT_HISTORY_ROWS ? 2 : rows >= MIN_SINGLE_HISTORY_ROWS ? 1 : 0;
+    const maxFocusableRows = Math.max(1, rows - minHistoryRows);
+    const first = this.entries[0];
+    if (first !== undefined) {
+      first.minSize = minHistoryRows;
+    }
+    for (let i = 1; i < this.entries.length; i += 1) {
+      const entry = this.entries[i]!;
+      if (isFocusable(entry.component)) {
+        entry.maxSize = maxFocusableRows;
+      }
+    }
+  }
+}
+
 /**
  * Alternate-screen fullscreen TUI layout with a persistent primary transcript `ScrollView`
  * above fixed bottom dock siblings.
@@ -49,13 +148,14 @@ function sameLines(a: readonly string[], b: readonly string[]): boolean {
 export class FullscreenLayout extends TuiAltScreen {
   private cachedLayout: DockedLayoutCache | undefined;
   private transcriptComponent: Component | undefined;
-  private transcriptScrollView: ScrollView | undefined;
+  private transcriptScrollView: ReflowScrollView | undefined;
+  private layoutStack: FullscreenStack | undefined;
+  private lastFollowingEnd: boolean | undefined;
 
-  constructor(terminal: Terminal, showHardwareCursor = false, jumpLabel?: () => string) {
+  constructor(terminal: Terminal, showHardwareCursor = false) {
     super(terminal, showHardwareCursor, undefined, {
       mouse: true,
       wheelScrollLines: "auto",
-      ...(jumpLabel === undefined ? {} : { scrollToEndIndicator: jumpLabel }),
       copyOnSelect: false,
     });
   }
@@ -81,6 +181,15 @@ export class FullscreenLayout extends TuiAltScreen {
   override invalidate(): void {
     this.cachedLayout = undefined;
     super.invalidate();
+  }
+
+  /**
+   * Read follow state from the persistent transcript scroll view directly.
+   * `pi-tui`'s `resetRenderState()` clears `currentLayout` on forced redraws (`renderNow(true)`),
+   * which would otherwise fall back to `true` and hide the composer top label while scroll is parked.
+   */
+  public override get isFollowingOutput(): boolean {
+    return this.transcriptScrollView?.isFollowingEnd ?? super.isFollowingOutput;
   }
 
   /** Reset active text selection and re-enable follow-end on conversation replacement. */
@@ -146,31 +255,45 @@ export class FullscreenLayout extends TuiAltScreen {
     return lines;
   }
 
+  protected override doRender(): void {
+    this.layoutStack?.updateRowConstraints(this.terminal.rows);
+    const followingEnd = this.transcriptScrollView?.isFollowingEnd ?? true;
+    if (this.lastFollowingEnd !== undefined && followingEnd !== this.lastFollowingEnd) {
+      this.contentChanged = true;
+    }
+    this.lastFollowingEnd = followingEnd;
+    super.doRender();
+    if (
+      this.transcriptScrollView !== undefined &&
+      this.transcriptScrollView.isFollowingEnd !== followingEnd
+    ) {
+      this.requestRender();
+    }
+  }
+
   private syncLayoutRoot(): void {
     const transcript = this.children[0];
     if (transcript === undefined) {
+      this.layoutStack = undefined;
       this.setLayoutRoot(undefined);
       return;
     }
 
     if (this.transcriptComponent !== transcript || this.transcriptScrollView === undefined) {
       this.transcriptComponent = transcript;
-      this.transcriptScrollView = new ScrollView(transcript, {
-        primary: true,
-        follow: "end",
-        scrollbar: "hidden",
-      });
+      this.transcriptScrollView = new ReflowScrollView(transcript, () => this.terminal.columns);
     }
 
     const scroll = this.transcriptScrollView;
-    this.setLayoutRoot(
-      new VStack([
-        { component: scroll, basis: 0, grow: 1, minSize: 0 },
-        ...this.children.slice(1).map((component) => ({
-          component,
-          shrink: isFocusable(component) ? 0 : 1,
-        })),
-      ]),
-    );
+    const stack = new FullscreenStack([
+      { component: scroll, basis: 0, grow: 1, minSize: 0 },
+      ...this.children.slice(1).map((component) => ({
+        component,
+        shrink: isFocusable(component) ? 0 : 1,
+      })),
+    ]);
+    stack.updateRowConstraints(this.terminal.rows);
+    this.layoutStack = stack;
+    this.setLayoutRoot(stack);
   }
 }

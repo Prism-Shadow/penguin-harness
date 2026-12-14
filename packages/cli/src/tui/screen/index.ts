@@ -3,7 +3,6 @@ import {
   getKeybindings,
   isKeyRelease,
   matchesKey,
-  visibleWidth,
   type Component,
   type OverlayHandle,
   type OverlayOptions,
@@ -170,14 +169,7 @@ export function createTuiScreen(options: TuiScreenOptions = {}): PenguinTuiScree
     },
   });
 
-  const renderScrollToEndIndicator = (): string => {
-    const label = locale === "zh" ? "↓ 最新 · Ctrl+End" : "↓ Latest · Ctrl+End";
-    return theme.surfaceShadingEnabled
-      ? theme.shadeRow(theme.accent(label), visibleWidth(label))
-      : theme.accent(label);
-  };
-
-  const tui = new FullscreenLayout(guardedTerminal, showHardwareCursor, renderScrollToEndIndicator);
+  const tui = new FullscreenLayout(guardedTerminal, showHardwareCursor);
   let activeSessionId: string | undefined = options.initialState?.banner?.sessionId;
   let toolsExpanded = options.initialState?.toolsExpanded ?? false;
   let thinkingVisible = options.initialState?.thinkingVisible ?? false;

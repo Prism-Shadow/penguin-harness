@@ -46,11 +46,17 @@
  *   visible lines while away, and resumes following after Ctrl+End or `resetHistoryView()`.
  * - Given a running `FullscreenLayout`, when resized taller, shorter, narrower, or tall enough to
  *   fit all history, display dimensions, bottom docking, and scroll state adapt cleanly.
+ * - Given a real `createTuiScreen` with overflowing history and an active draft, when scrolled up
+ *   with PageUp and returned with Ctrl+End, the jump-to-latest marker renders on the composer top
+ *   row above the draft (never over transcript lines) while scrolled and clears at Ctrl+End,
+ *   keeping the draft and hardware cursor intact.
  */
 import {
+  Container,
   CURSOR_MARKER,
   stripTerminalSequences,
   visibleWidth,
+  wrapTextWithAnsi,
   type Component,
   type Terminal,
 } from "@earendil-works/pi-tui";
@@ -343,7 +349,7 @@ describe("TUI fullscreen bottom-docked layout", () => {
 
     // Exact-fit height (top + bottom === terminal.rows) also inserts zero spacer rows.
     const exactTerm = new FakeTerminal(60, 6);
-    const exactTui = new FullscreenLayout(exactTerm, false, () => "Latest");
+    const exactTui = new FullscreenLayout(exactTerm, false);
     exactTui.addChild(new StubComponent(["t1", "t2", "t3"]));
     exactTui.addChild(new StubComponent(["b1", "b2", "b3"]));
     expect(exactTui.render(60)).toEqual(["t1", "t2", "t3", "b1", "b2", "b3"]);
@@ -351,7 +357,7 @@ describe("TUI fullscreen bottom-docked layout", () => {
 
   it("renders each child once per frame, reuses unchanged layout cache, and handles child mutations", () => {
     const term = new FakeTerminal(60, 8);
-    const tui = trackLayout(new FullscreenLayout(term, false, () => "Latest"));
+    const tui = trackLayout(new FullscreenLayout(term, false));
     const top = new StubComponent(["top-1"], false);
     const bottom = new StubComponent(["bot-1", "bot-2"], true);
     tui.addChild(top);
@@ -616,7 +622,7 @@ describe("TUI fullscreen bottom-docked layout", () => {
 
     // Degenerate dimensions and empty bottom chrome never crash or emit bogus padding.
     const edgeTerm = new FakeTerminal(60, 0);
-    const edgeTui = new FullscreenLayout(edgeTerm, false, () => "Latest");
+    const edgeTui = new FullscreenLayout(edgeTerm, false);
     const top = new StubComponent(["t1"]);
     const emptyBottom = new StubComponent([]);
     const visibleBottom = new StubComponent(["b1"]);
@@ -1022,7 +1028,7 @@ describe("TUI fullscreen bottom-docked layout", () => {
     const term = new FakeTerminal(60, 12);
     let currentHistory = makeHistory(historyCount);
     const history = new StubComponent(currentHistory);
-    const tui = trackLayout(new FullscreenLayout(term, false, () => "Latest"));
+    const tui = trackLayout(new FullscreenLayout(term, false));
     tui.addChild(history);
     tui.addChild(new StubComponent(dockChrome.slice(0, 3)));
     tui.addChild(new StubComponent(dockChrome.slice(3)));
@@ -1043,8 +1049,6 @@ describe("TUI fullscreen bottom-docked layout", () => {
       expect(lines.slice(viewportRows)).toEqual(dockChrome);
       if (mode !== undefined) {
         expect(tui.isFollowingOutput).toBe(mode === "following");
-        if (mode === "scrolled") expect(lines[viewportRows - 1]).toContain("Latest");
-        else expect(lines.join("\n")).not.toContain("Latest");
       }
     };
     const send = (input: string) => {
@@ -1143,5 +1147,190 @@ describe("TUI fullscreen bottom-docked layout", () => {
 
     resize(60, 40);
     expectView(0, "following");
+  });
+
+  it("shows the jump-to-latest marker on the composer top row above the draft on PageUp and clears it on Ctrl+End", () => {
+    const term = new FakeTerminal(80, 14);
+    const screen = trackScreen(
+      createTuiScreen({
+        terminal: term,
+        color: false,
+        showHardwareCursor: true,
+        initialState: {
+          items: Array.from({ length: 16 }, (_, idx) => ({
+            id: `u${idx}`,
+            kind: "user" as const,
+            text: `history-entry-${String(idx + 1).padStart(2, "0")}`,
+          })),
+          footer: { agent: "default", model: "claude-opus-4" },
+        },
+      }),
+    );
+    screen.start();
+    term.type("draft text");
+
+    const captureFrame = () => {
+      term.clearWrites();
+      screen.renderNow(true);
+      const lines = fullscreenRows(term.rawOutput()).map((line) => stripTerminalSequences(line));
+      expect(lines).toHaveLength(14);
+      for (const line of lines) expect(visibleWidth(line)).toBeLessThanOrEqual(80);
+      return { lines, cursor: term.renderedHardwareCursor() };
+    };
+
+    const fullRule = "─".repeat(80);
+    const expectedCursorCol = visibleWidth("› draft text");
+
+    const atBottom = captureFrame();
+    const promptRow = atBottom.lines.findIndex((line) => line.trimEnd() === "› draft text");
+    expect(promptRow).toBeGreaterThan(0);
+    const composerTopRow = promptRow - 1;
+    expect(atBottom.lines[composerTopRow]).toBe(fullRule);
+    expect(atBottom.lines.join("\n")).not.toContain("↓ Latest · Ctrl+End");
+    expect(atBottom.lines.slice(0, composerTopRow).join("\n")).toContain("history-entry-16");
+    expect(atBottom.cursor).toEqual({ row: promptRow, col: expectedCursorCol });
+    expect(screen.getDraft()).toBe("draft text");
+
+    // PageUp scrolls history up and places the marker on the composer top row, never over transcript lines.
+    term.clearWrites();
+    term.send("\x1b[5~");
+    screen.renderNow();
+    expect(stripTerminalSequences(term.rawOutput())).toContain("↓ Latest · Ctrl+End");
+
+    const scrolled = captureFrame();
+    const scrolledTranscript = scrolled.lines.slice(0, composerTopRow).join("\n");
+    expect(scrolledTranscript).not.toContain("history-entry-16");
+    expect(scrolledTranscript).not.toContain("Latest");
+    expect(scrolled.lines[composerTopRow]).toContain("↓ Latest · Ctrl+End");
+    expect(scrolled.lines[promptRow]!.trimEnd()).toBe("› draft text");
+    expect(scrolled.cursor).toEqual({ row: promptRow, col: expectedCursorCol });
+    expect(screen.getDraft()).toBe("draft text");
+
+    // Ctrl+End returns to the latest transcript lines and clears the marker while preserving draft and cursor.
+    term.send("\x1b[1;5F");
+    screen.renderNow();
+    const backAtBottom = captureFrame();
+    expect(backAtBottom.lines[composerTopRow]).toBe(fullRule);
+    expect(backAtBottom.lines.join("\n")).not.toContain("↓ Latest · Ctrl+End");
+    expect(backAtBottom.lines.slice(0, composerTopRow).join("\n")).toContain("history-entry-16");
+    expect(backAtBottom.lines[promptRow]!.trimEnd()).toBe("› draft text");
+    expect(backAtBottom.cursor).toEqual({ row: promptRow, col: expectedCursorCol });
+    expect(screen.getDraft()).toBe("draft text");
+  });
+
+  it("preserves MSG28 anchor across wide-narrow-wide resizes and parked append", () => {
+    const term = new FakeTerminal(120, 24);
+    const items = Array.from({ length: 45 }, (_, i) => ({
+      id: `m-${i + 1}`,
+      kind: i % 2 === 0 ? ("user" as const) : ("assistant" as const),
+      text: `MSG${String(i + 1).padStart(2, "0")} ${"reflow-check ".repeat(7).trim()}`,
+    }));
+    const screen = trackScreen(
+      createTuiScreen({
+        terminal: term,
+        color: false,
+        initialState: { items, footer: { agent: "default", model: "claude-opus-4" } },
+      }),
+    );
+    screen.start();
+    const draw = (size?: readonly [number, number]) => {
+      term.clearWrites();
+      if (size) term.resize(size[0], size[1]);
+      screen.renderNow(!size);
+      return term.renderedFrameLines();
+    };
+    for (let i = 0; i < 80 && !draw()[0]?.includes("MSG28"); i += 1) term.send("\x1b[<64;10;3M");
+    for (const size of [undefined, [48, 24], [48, 18], [120, 24]] as const) {
+      const frame = draw(size);
+      expect(term.rawOutput().split("\x1b[?2026h").length - 1).toBe(1);
+      expect(frame[0]).toContain("MSG28");
+      expect(frame.join("\n")).toContain("Latest");
+      for (const l of frame) expect(visibleWidth(l)).toBeLessThanOrEqual(size?.[0] ?? 120);
+    }
+    draw([48, 24]);
+    term.send("\x1b[1;5F");
+    screen.renderNow();
+    term.send("\x1b[5~");
+    expect(draw().join("\n")).toContain("Latest");
+    expect(draw([120, 24]).join("\n")).toContain("Latest");
+    screen.upsertItem({ id: "m-46", kind: "assistant", text: "MSG46 appended while reading" });
+    expect(draw().join("\n")).not.toContain("MSG46");
+  });
+
+  it("preserves proportional offset, follow/fit, and avoids per-frame remeasurement", () => {
+    const term = new FakeTerminal(60, 12);
+    const container = new Container();
+    const blocks = Array.from({ length: 12 }, (_, i) => {
+      const tag = `B${String(i + 1).padStart(2, "0")}`;
+      const text = Array.from({ length: 12 }, (__, p) => `${tag}-P${p + 1}`).join(" ");
+      const b = {
+        renderCalls: 0,
+        invalidate() {},
+        render(w: number) {
+          b.renderCalls += 1;
+          return wrapTextWithAnsi(text, Math.max(1, w));
+        },
+      };
+      container.addChild(b);
+      return b;
+    });
+    const tui = trackLayout(new FullscreenLayout(term, false));
+    tui.addChild(container);
+    tui.addChild({ render: () => dockChrome, invalidate() {} });
+    tui.start();
+    tui.renderNow(true);
+    const span = (w: number) => blocks.slice(0, 5).reduce((s, b) => s + b.render(w).length, 0);
+    term.resize(30, 12);
+    tui.renderNow();
+    expect(tui.isFollowingOutput).toBe(true);
+    expect(tui.getScreenLines().slice(0, 8).join("\n")).toContain("B12-P12");
+    const [start30, len30] = [span(30), blocks[5]!.render(30).length];
+    const mid30 = Math.floor(len30 / 2);
+    tui.scrollToTop();
+    tui.scrollBy(start30 + mid30);
+    tui.renderNow();
+    expect([tui.isFollowingOutput, tui.viewportTop]).toEqual([false, start30 + mid30]);
+    for (const b of blocks) b.renderCalls = 0;
+    tui.renderNow(true);
+    expect(blocks.every((b) => b.renderCalls === 1)).toBe(true);
+    const [start60, len60] = [span(60), blocks[5]!.render(60).length];
+    term.resize(60, 12);
+    tui.renderNow();
+    const exp60 = start60 + Math.floor((mid30 * len60) / len30);
+    expect([tui.isFollowingOutput, tui.viewportTop]).toEqual([false, exp60]);
+    expect(stripTerminalSequences(tui.getScreenLines()[0] ?? "")).toContain("B06");
+    term.resize(60, 60);
+    tui.renderNow();
+    expect([tui.viewportTop, tui.isFollowingOutput]).toEqual([0, true]);
+  });
+
+  it("keeps history and cursor unclipped on short terminals and collapses on tiny windows", () => {
+    const term = new FakeTerminal(48, 8);
+    const items = Array.from({ length: 10 }, (_, i) => ({
+      id: `h-${i + 1}`,
+      kind: "user" as const,
+      text: `HISTORY-${i + 1}`,
+    }));
+    const screen = trackScreen(
+      createTuiScreen({
+        terminal: term,
+        color: false,
+        showHardwareCursor: true,
+        initialState: { items, footer: { agent: "default", model: "claude-opus-4" } },
+      }),
+    );
+    screen.start();
+    screen.setDraft("draft-1\ndraft-2\ndraft-3\ndraft-4\ndraft-5\ndraft-6\ndraft-7");
+    for (const rows of [8, 6, 3, 2, 1, 8]) {
+      term.resize(48, rows);
+      term.clearWrites();
+      screen.renderNow(true);
+      const lines = term.renderedFrameLines();
+      const cur = term.renderedHardwareCursor();
+      expect(lines).toHaveLength(rows);
+      expect(cur && cur.row >= (rows >= 4 ? 1 : 0) && cur.row < rows).toBe(true);
+      expect(lines[cur!.row]).toContain("draft-7");
+      if (rows >= 4) expect(lines[0]).toContain("HISTORY-");
+    }
   });
 });

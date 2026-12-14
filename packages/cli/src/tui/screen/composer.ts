@@ -2,6 +2,7 @@ import {
   CURSOR_MARKER,
   Editor,
   ProcessTerminal,
+  TuiAltScreen,
   matchesKey,
   sliceByColumn,
   visibleWidth,
@@ -324,11 +325,29 @@ export class PenguinEditor extends Editor {
 
   protected override renderTopBorder(width: number, hiddenLineCount: number): string {
     this.lastTopHiddenLines = hiddenLineCount;
-    if (this.activeSurfaceBg !== null) {
-      const indicator = hiddenLineCount > 0 ? `↑ ${hiddenLineCount} more` : undefined;
-      return renderShadedPaddingRow(width, this.activeSurfaceBg, indicator, this.screenTheme.dim);
+    const bg = this.activeSurfaceBg;
+    const hidden = hiddenLineCount > 0 ? `↑ ${hiddenLineCount} more` : undefined;
+    if (this.tui instanceof TuiAltScreen && !this.tui.isFollowingOutput) {
+      const safeWidth = Math.max(1, width);
+      const jumpLabel = this.locale === "zh" ? "↓ 最新 · Ctrl+End" : "↓ Latest · Ctrl+End";
+      const styledJump = this.screenTheme.accent(jumpLabel);
+      const left =
+        hidden === undefined
+          ? ""
+          : bg !== null
+            ? `  ${this.screenTheme.dim(hidden)}`
+            : this.borderColor(`── ${hidden} `);
+      const right = bg !== null ? `${styledJump}  ` : ` ${styledJump} ${this.borderColor("──")}`;
+      const gap = safeWidth - visibleWidth(left) - visibleWidth(right);
+      if (gap >= (hidden === undefined ? 1 : 2)) {
+        const fill = bg !== null ? " ".repeat(gap) : this.borderColor("─".repeat(gap));
+        const row = `${left}${fill}${right}`;
+        return bg !== null ? applyFullWidthBackground(row, safeWidth, bg) : row;
+      }
     }
-    return super.renderTopBorder(width, hiddenLineCount);
+    return bg !== null
+      ? renderShadedPaddingRow(width, bg, hidden, this.screenTheme.dim)
+      : super.renderTopBorder(width, hiddenLineCount);
   }
 
   protected override renderBottomBorder(width: number, hiddenLineCount: number): string {
