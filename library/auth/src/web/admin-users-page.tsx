@@ -382,16 +382,10 @@ function CreateUserForm({ onClose, onDone }: { onClose: () => void; onDone: () =
           </FieldGroup>
           {/* A submit button inside the form: Enter in a field creates, as Create does. */}
           <DialogFooter className="mt-6">
-            <Button
-              type="button"
-              size="sm"
-              variant="outline"
-              onClick={requestClose}
-              disabled={busy}
-            >
+            <Button type="button" variant="outline" onClick={requestClose} disabled={busy}>
               {S.common.cancel}
             </Button>
-            <Button type="submit" size="sm" disabled={busy}>
+            <Button type="submit" disabled={busy}>
               {busy && <Spinner />}
               {S.common.create}
             </Button>
@@ -481,16 +475,10 @@ function ResetPasswordForm({ user, onClose }: { user: UserInfo; onClose: () => v
             </FormField>
           </FieldGroup>
           <DialogFooter className="mt-6">
-            <Button
-              type="button"
-              size="sm"
-              variant="outline"
-              onClick={requestClose}
-              disabled={busy}
-            >
+            <Button type="button" variant="outline" onClick={requestClose} disabled={busy}>
               {S.common.cancel}
             </Button>
-            <Button type="submit" size="sm" disabled={busy}>
+            <Button type="submit" disabled={busy}>
               {busy && <Spinner />}
               {S.common.save}
             </Button>
@@ -554,16 +542,14 @@ function DeleteUserDialog({
         </AlertDialogHeader>
         {error && <ErrorNote>{error}</ErrorNote>}
         <AlertDialogFooter>
-          <AlertDialogCancel size="sm" disabled={busy}>
-            {S.common.cancel}
-          </AlertDialogCancel>
+          <AlertDialogCancel disabled={busy}>{S.common.cancel}</AlertDialogCancel>
           {confirmed ? (
-            <Button size="sm" variant="destructive" disabled={busy} onClick={() => void doDelete()}>
+            <Button variant="destructive" disabled={busy} onClick={() => void doDelete()}>
               {busy && <Spinner />}
               {S.common.confirm}
             </Button>
           ) : (
-            <Button size="sm" variant="destructive" onClick={() => setConfirmed(true)}>
+            <Button variant="destructive" onClick={() => setConfirmed(true)}>
               {S.common.delete}
             </Button>
           )}

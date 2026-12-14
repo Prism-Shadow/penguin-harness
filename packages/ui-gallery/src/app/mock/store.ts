@@ -469,7 +469,18 @@ export class DemoStore {
 
   /** Publishes a message on a Session's channel and records it as history, stamped now. */
   private emit(live: Live, msg: AmspRecord): void {
-    const stamped: AmspRecord = { ...msg, timestamp: new Date().toISOString() };
+    const now = Date.now();
+    let stamped: AmspRecord = { ...msg, timestamp: new Date(now).toISOString() };
+    // A streamed item's start moves with its close, so the row's duration stays what the
+    // script wrote rather than the distance to a fixture's clock.
+    const scripted = payloadOf(msg);
+    if (scripted !== null && "started_at" in scripted && typeof scripted.started_at === "string") {
+      const took = Date.parse(msg.timestamp) - Date.parse(scripted.started_at);
+      stamped = {
+        ...stamped,
+        payload: { ...scripted, started_at: new Date(now - Math.max(0, took)).toISOString() },
+      } as AmspRecord;
+    }
     live.channel.message(stamped);
     const payload = payloadOf(stamped);
     if (payload === null || !payload.type.startsWith("partial_"))

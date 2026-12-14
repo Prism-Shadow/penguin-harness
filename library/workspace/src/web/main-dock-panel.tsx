@@ -50,6 +50,7 @@ function WorkspacePanelBody({ active, scope }: DockPanelBodyProps) {
           machineId: draftWorkspace.machineId,
         }}
         active={active}
+        inDock
         onAddReference={addComposerReference}
       />
     ) : (
@@ -67,6 +68,7 @@ function WorkspacePanelBody({ active, scope }: DockPanelBodyProps) {
       workspacePath={selected.workspace}
       openRequest={fileOpenRequest}
       active={active}
+      inDock
       reloadSignal={settledTurnSignal}
       onAddReference={selected.archived ? undefined : addComposerReference}
     />

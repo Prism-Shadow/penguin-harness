@@ -7,9 +7,8 @@
  * `kubai-icons/runtime` alias, src/lib/kubai-runtime.js) an icon's motion listens on its control,
  * and an icon outside any control binds nothing at all.
  */
-import { createElement as h } from "react";
+import { act, createElement as h } from "react";
 import { createRoot } from "react-dom/client";
-import { act } from "react";
 import { afterEach, expect, it, vi } from "vitest";
 import { PencilIcon } from "kubai-icons-react/line";
 import { BotIcon } from "kubai-icons-react";

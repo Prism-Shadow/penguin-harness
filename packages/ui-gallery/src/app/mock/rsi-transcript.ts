@@ -454,7 +454,7 @@ export function rsiTestTranscript(
       meta(s(0), id, ref, rsiTestWorkspace(index), { source: "cli" }),
       userText(s(0), TEST_MESSAGE),
       requestBegin(s(300)),
-      toolCall(s(4_000), call, "read_file", { path: "README.md" }),
+      toolCall(s(4_000), call, "read_file", { file_path: "README.md" }),
       requestEnd(s(4_100)),
       toolOutput(s(4_300), call, `# ${c.question}\n`),
       requestBegin(s(4_600)),
@@ -592,7 +592,7 @@ export function rsiTranscript(lang: Lang, now: number, ref: ModelRef): Transcrip
       ),
       requestBegin(s(33.5)),
       toolCall(s(41), "call_rule", "edit_file", {
-        path: `${DOCS_DIR}/agent_state/AGENTS.md`,
+        file_path: `${DOCS_DIR}/agent_state/AGENTS.md`,
         old_string: agentsMd.reference,
         new_string: `${agentsMd.reference}\n\n${agentsMd.rule}`,
       }),
@@ -600,7 +600,7 @@ export function rsiTranscript(lang: Lang, now: number, ref: ModelRef): Transcrip
       toolOutput(s(41.3), "call_rule", `Edited ${DOCS_DIR}/agent_state/AGENTS.md (+2 -0).`),
       requestBegin(s(41.6)),
       toolCall(s(46), "call_version", "edit_file", {
-        path: `${DOCS_DIR}/agent_state/system_config.yaml`,
+        file_path: `${DOCS_DIR}/agent_state/system_config.yaml`,
         old_string: `version: ${RSI_ROUND.reference}`,
         new_string: `version: ${RSI_ROUND.candidate}`,
       }),

@@ -393,9 +393,9 @@ it("keeps remote and local pages with the same Agent and workbench ID distinct",
   await until(() => row(remote) !== null && frameOf("Board") !== null);
   expect(whereIs(router)).toBe("/apps?app=" + encodeURIComponent(remote));
   expect(frameOf("Board")!.getAttribute("src")).toContain("/server/m1/");
-  expect(row(remote)?.textContent).toContain("Board [SSH: box]");
-  expect(row(remote)?.getAttribute("aria-label")).toContain("Board [SSH: box]");
-  await pageAction("Board [SSH: box]", en.appCenter.windowMinimize);
+  expect(row(remote)?.textContent).toContain("Board on box");
+  expect(row(remote)?.getAttribute("aria-label")).toContain("Board on box");
+  await pageAction("Board on box", en.appCenter.windowMinimize);
   await launch(key("board"));
   await until(() => row(key("board")) !== null);
   await click(button("Switch"));

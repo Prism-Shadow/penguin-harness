@@ -112,8 +112,8 @@ describe("API Session settings", () => {
     await click(thinking());
     await pickTier("high");
     await click(button(`${en.chat.workspaceAuto}, ${en.chat.workspace}`));
-    await waitFor(() => !button(en.chat.finder.choose).disabled);
-    await click(button(en.chat.finder.choose));
+    await waitFor(() => !button(en.files.useAsWorkspace).disabled);
+    await click(button(en.files.useAsWorkspace));
     expect(server.writes("/api").map((r) => r.body)).toEqual([
       { model: { provider: model.provider, modelId: model.modelId } },
       { thinkingLevel: "high" },

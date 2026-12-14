@@ -48,8 +48,8 @@ const cards = () => [...document.querySelectorAll<HTMLElement>("[data-agent-card
 /** What a card is: its name, and the machine tag after it when it has one. */
 function describeCard(card: HTMLElement): string {
   const name = card.querySelector("[data-agent-name]")?.getAttribute("data-agent-name") ?? "";
-  const tag = [...card.querySelectorAll("span")].find((s) => s.textContent?.startsWith("[SSH:"));
-  return tag === undefined ? name : `${name} ${tag.textContent}`;
+  const machine = card.querySelector("[data-agent-machine]")?.getAttribute("data-agent-machine");
+  return machine === null || machine === undefined ? name : `${name} ${tagOf(machine)}`;
 }
 
 /** The card of `name`, on `alias` or (no alias) on this server. */

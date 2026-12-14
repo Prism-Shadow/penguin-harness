@@ -152,7 +152,11 @@ export function AgentBusyMark({ activity }: { activity: BrowserActivity | null }
 
 /** The toolbar's frame: the kit's sub-bar under the tab strip, ruled off from the page. */
 export function ToolbarRow({ children }: { children: ReactNode }) {
-  return <DockSubBar className="bg-background">{children}</DockSubBar>;
+  return (
+    <DockSubBar size="sm" className="bg-background">
+      {children}
+    </DockSubBar>
+  );
 }
 
 /** The overflow menu's trigger, named by its tooltip like the other tools. */

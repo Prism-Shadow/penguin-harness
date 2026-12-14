@@ -437,7 +437,10 @@ export function WorkspaceBrowser({
   protectedPaths,
   workspacePath = null,
   rootLabel: rootLabelProp,
+  inDock = false,
 }: {
+  /** Hosted by a dock panel, under the dock's own header: the bars are the kit's compact sub-bars. A page (the handbook) keeps the pane-header height. */
+  inDock?: boolean;
   /** What the path strip calls the top of the tree: the Workspace folder's own name unless a host names it (the handbook "Handbook"). */
   rootLabel?: string;
   /**
@@ -1952,6 +1955,7 @@ export function WorkspaceBrowser({
   const tree = (
     <ContextMenu open={treeMenuOpen} onOpenChange={onTreeMenuOpenChange}>
       <TreePane
+        compact={inDock}
         path={treeAlone ? <FilesPath crumbs={crumbSegments} title={crumbPath} /> : undefined}
         search={{
           value: query,
@@ -2502,6 +2506,7 @@ export function WorkspaceBrowser({
           (new, refresh, upload) sit in the tree pane's header beside its search box. */}
         {!treeAlone && (
           <FilesToolbar
+            compact={inDock}
             layout={layout}
             previewShown={!showTree}
             onBack={backToTree}

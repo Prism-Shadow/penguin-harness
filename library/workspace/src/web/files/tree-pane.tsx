@@ -16,7 +16,6 @@
 import type { ReactNode } from "react";
 import { DockSubBar, SearchInput, Skeleton } from "@prismshadow/penguin-kit";
 
-
 export interface TreePaneSearch {
   value: string;
   onChange: (value: string) => void;
@@ -30,6 +29,8 @@ export interface TreePaneProps {
   search: TreePaneSearch;
   /** The path when the tree is the only pane. */
   path?: ReactNode;
+  /** In a dock: the path strip is the kit's compact sub-bar. */
+  compact?: boolean;
   /** The header's actions, after the search box. */
   actions?: ReactNode;
   /** The listing failed: said in place of the tree. */
@@ -63,6 +64,7 @@ export function TreeSkeleton({ rows = 6 }: { rows?: number }) {
 export function TreePane({
   search,
   path,
+  compact = false,
   actions,
   error = null,
   loading = false,
@@ -84,7 +86,11 @@ export function TreePane({
 
   return (
     <div className="@container/file-tree flex h-full min-h-0 flex-1 flex-col">
-      {path && <DockSubBar className="px-3">{path}</DockSubBar>}
+      {path && (
+        <DockSubBar {...(compact ? { size: "sm" as const } : {})} className="px-3">
+          {path}
+        </DockSubBar>
+      )}
       {/* One row at any width: the box gives way, the actions keep theirs. */}
       <div className="flex shrink-0 items-center gap-1 border-b p-2">
         <SearchInput

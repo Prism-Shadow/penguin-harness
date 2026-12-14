@@ -1018,7 +1018,7 @@ export const en: Strings = {
     activityDisplayExpanded: "Expanded",
     activityDisplayCompact: "Compact",
     toolAliasesInfo:
-      "Only built-in tools take a short name (read_file reads as “read”); MCP tools and the Trace viewer keep the tool’s own name.",
+      "Only built-in tools take a short name (read_file shows as “Read”); MCP tools and the Trace viewer keep the tool’s own name.",
     notifications: "Task completion notifications",
     notificationsInfo:
       "Notifies you when a task finishes while the window is in the background. The system asks for permission once; after a refusal, change it in system settings.",
@@ -1584,8 +1584,8 @@ export const en: Strings = {
 
     // —— The page notice's own line and its bulk action (the UI package's TodoNotice) ——
 
-    /** The notice line on the trails whose objects are upgraded in place (Agents, Plugins). */
-    changesUpgradable: (updated: number): string => `Changes detected: ${updated} to upgrade`,
+    /** The notice line on the trails whose objects are updated in place (Agents, Plugins). */
+    changesUpgradable: (updated: number): string => `Changes detected: ${updated} to update`,
     /** Updates every object the notice counts, behind the page's own confirmation. */
     updateNow: "Update now",
     /** Heading of the confirmation's list of exactly what the batch would write to. */
@@ -4086,6 +4086,9 @@ export const en: Strings = {
     workbenchesEmpty: "No workbenches on this agent yet.",
     /** An import's upload given a file that is not a zip. */
     importNotZip: "Choose a .zip file.",
+    importWayChat: "In a chat (recommended)",
+    importWayZip: "Upload a zip",
+    importZipRequired: "Choose the zip file to import first.",
   },
 
   /** An agent's hook packages on its Plugins tab's Hooks sub-page (the agents feature's agent-hooks.tsx): the rows, the enable switch, the import modal (chat import / zip upload) and the export. The hook-point chips carry the bare point name (`stop`, `user_prompt`) and need no string. */
@@ -4436,8 +4439,8 @@ export const en: Strings = {
     deleteWorkspaceMachineOutdated: (machine: string) =>
       `PenguinHarness on ${machine} is too old to delete a workspace. Update it on the Machines page first.`,
     tempWorkspaces: "Temporary workspaces",
-    onMachine: (name: string, machine: string) => `${name} [SSH: ${machine}]`,
-    machineTag: (machine: string) => `[SSH: ${machine}]`,
+    onMachine: (name: string, machine: string) => `${name} on ${machine}`,
+    machineTag: (machine: string) => `on ${machine}`,
     newSessionInWorkspace: "New chat in this workspace",
     start: {
       examplesTitle: "Examples and shortcuts",
@@ -4546,7 +4549,7 @@ Example: Optimize the current app's interface so complete beginners with no tech
       advancedHint:
         "This Session also has masked paths or a read-only temp directory, set from the Sandbox card; picking a preset keeps them.",
       /** A preset row's one line: what it stops (or, unenforceable here, why). */
-      blocksLine: (effects: string[]): string => effects.join(" · "),
+      blocksLine: (effects: string[]): string => effects.join("; "),
       blocksNothing: "Nothing is blocked",
       effects: {
         "write-outside-workspace": "Writes outside the workspace are blocked",
@@ -4585,8 +4588,8 @@ Example: Optimize the current app's interface so complete beginners with no tech
     backgroundTasks: (n: number) => (n === 1 ? "1 background task" : `${n} background tasks`),
     /** The session row's alarm clock: at least one enabled scheduled task is bound to this conversation (a paused one draws no mark). */
     sessionScheduled: "Has a scheduled task still to fire",
-    /** The tool row's marker for the ONE call whose work went to the background — launched with `run_in_background`, or moved there by the user — rather than for a count. Bracketed, like the row's other outcome markers. */
-    backgroundCall: "[Background]",
+    /** The tool row's marker for the ONE call whose work went to the background — launched with `run_in_background`, or moved there by the user — rather than for a count. Plain words in the row's muted face: no brackets. */
+    backgroundCall: "Background",
     /** The tool row's inline text action, shown while the call is executing (also its accessible name). */
     sendToBackground: "Send to background",
     /** Its tooltip: what the click does to the call and to the conversation. */

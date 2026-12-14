@@ -177,8 +177,12 @@ function columnBottom(el: HTMLElement): number {
   return window.innerHeight;
 }
 
-/** The smallest scale the chart opens at with the whole tree in view; below it, it opens fitted to the width. */
-const READABLE_SCALE = 0.75;
+/**
+ * The smallest scale the chart opens at: a card's captions are 12px, and nothing on a page is
+ * drawn under 11px, so the opening never goes below 11 / 12. A tree that does not fit at that
+ * scale opens at it from its top, centred, and pans to the rest.
+ */
+const READABLE_SCALE = 0.92;
 
 export function OrgChartPage() {
   const { projectId, orgId, org } = useOrg();
@@ -252,12 +256,12 @@ export function OrgChartPage() {
   );
   const fit = useMemo(() => fitView(frame, drawing), [frame, drawing]);
   // The chart opens with the whole tree in the frame whenever that keeps it readable. When it
-  // would not (a phone, a wide tree), it opens fitted to the frame's WIDTH instead, from the
-  // tree's top: every card is whole and nothing is cut at the sides, and a tall tree pans down.
-  // The percent button still fits the whole.
+  // would not (a phone, a wide tree), it opens at the readable scale instead, from the tree's
+  // top with the root in the middle: the text keeps its size and the rest of the tree is a
+  // pan away, as on any canvas. The percent button still fits the whole, on request.
   const opening = useMemo<CanvasView>(() => {
     if (fit.scale >= READABLE_SCALE || !(drawing.width > 0) || !(frame.width > 0)) return fit;
-    const scale = Math.max(fit.scale, Math.min(1, frame.width / drawing.width));
+    const scale = READABLE_SCALE;
     return {
       scale,
       x: (frame.width - drawing.width * scale) / 2,

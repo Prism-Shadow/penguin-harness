@@ -113,11 +113,15 @@ export function ModelCatalogSelect({
         size={form ? "default" : "sm"}
         disabled={disabled || !canOpen}
         aria-label={`${label}, ${title}`}
-        className={form ? "w-full max-w-none justify-start" : undefined}
+        // A form field reads as the select beside it: the value in the regular weight and a
+        // full-strength chevron, not the composer pill's medium label and dimmed caret.
+        className={
+          form
+            ? "w-full max-w-none justify-start font-normal [&>[data-slot=model-selector-caret]]:opacity-100"
+            : undefined
+        }
       >
-        {!unset && (
-          <ProviderMark id={provider} label={providerInfo(provider)?.label ?? provider} />
-        )}
+        {!unset && <ProviderMark id={provider} label={providerInfo(provider)?.label ?? provider} />}
         <ModelSelectorName className={unset ? "text-muted-foreground" : undefined}>
           {label}
         </ModelSelectorName>

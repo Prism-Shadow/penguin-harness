@@ -8,14 +8,13 @@
  */
 import type { Contributed } from "@prismshadow/penguin-core/kernel";
 import type { SessionInfo } from "@prismshadow/penguin-server/api";
-import type { RowActionItem } from "@prismshadow/penguin-web/internal";
+import type { RowActionItem, RowAction } from "@prismshadow/penguin-web/internal";
 import { describe, expect, it } from "vitest";
 import {
   composeMarks,
   rowExtensionsOf,
   withEntries,
 } from "@prismshadow/penguin-library-session/web/session-list/row-actions";
-import type { RowAction } from "@prismshadow/penguin-web/internal";
 
 const contributed = (id: string, order: number, code: RowAction): Contributed =>
   ({ id, from: "Test", data: { order }, code }) as unknown as Contributed;

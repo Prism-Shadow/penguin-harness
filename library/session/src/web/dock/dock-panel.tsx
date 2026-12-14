@@ -106,9 +106,14 @@ import {
   type PanelBodyProps,
 } from "./dock-panel-bodies";
 import type { ComponentProps } from "react";
-import { DOCK_MIN_HEIGHT_PX } from "./bottom-dock-size";
-import { dockPanelDefinition, panelIcon, panelLabel, useDockPanels, type PanelId } from "./panel-registry";
-import { bottomDockHeight, bottomDockMaxHeight } from "./bottom-dock-size";
+import { DOCK_MIN_HEIGHT_PX, bottomDockHeight, bottomDockMaxHeight } from "./bottom-dock-size";
+import {
+  dockPanelDefinition,
+  panelIcon,
+  panelLabel,
+  useDockPanels,
+  type PanelId,
+} from "./panel-registry";
 import { composerHeight, useComposerHeight } from "./composer-height";
 
 import {
@@ -692,9 +697,7 @@ export function DockPanel({
             <tab.icon />
           </span>
           <span className="min-w-0 truncate">{tab.label}</span>
-          {tab.badge && (
-            <span aria-hidden className="size-1.5 shrink-0 rounded-full bg-warning" />
-          )}
+          {tab.badge && <span aria-hidden className="size-1.5 shrink-0 rounded-full bg-warning" />}
         </KitDockTab>
       ))}
     </DockTabList>

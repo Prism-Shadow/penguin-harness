@@ -4,7 +4,7 @@
  * Selecting an Agent commits once and closes; dismissal changes no selection.
  * A large list can be filtered and selected using the keyboard without scrolling the page.
  */
-import { createElement as h } from "react";
+import { act, createElement as h } from "react";
 import { afterEach, expect, it, vi } from "vitest";
 import type { AgentSummary } from "@prismshadow/penguin-server/api";
 import { AgentSelect } from "@prismshadow/penguin-library-agent/web/agents/agent-select";
@@ -19,7 +19,6 @@ import {
   unmountAll,
   run,
 } from "@prismshadow/penguin-web/test-helpers/dom";
-import { act } from "react";
 
 /** A press on the kit dialog's backdrop: the way out that commits nothing. */
 async function pressScrim() {

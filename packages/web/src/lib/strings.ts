@@ -1077,7 +1077,7 @@ export const zh = {
         foundation: "白领的取值只为它兜底，不用白领的钩子配方。",
       },
       newerApi: "需要更新的版本",
-      newerApiHint: "这个主题包是为更新版本的应用写的，升级之后才能选用。",
+      newerApiHint: "这个主题包是为较新版本的应用写的，更新应用之后才能选用。",
       export: "导出",
       exportLabel: (name: string) => `导出主题包「${name}」`,
       remove: "移除",
@@ -1697,10 +1697,10 @@ export const zh = {
 
     // —— The page notice's own line and its bulk action (the UI package's TodoNotice) ——
 
-    /** The notice line on the trails whose objects are upgraded in place (Agents, Plugins). */
-    changesUpgradable: (updated: number): string => `检测到变更：${updated} 个可升级`,
+    /** The notice line on the trails whose objects are updated in place (Agents, Plugins). */
+    changesUpgradable: (updated: number): string => `检测到变更：${updated} 个可更新`,
     /** Updates every object the notice counts, behind the page's own confirmation. */
-    updateNow: "现在升级",
+    updateNow: "现在更新",
     /** Heading of the confirmation's list of exactly what the batch would write to. */
     willTouch: "将影响以下对象：",
     /** Bulk kernel update confirmation; the body reuses agent.kernelUpdateConfirmBody verbatim. */
@@ -4269,6 +4269,10 @@ export const zh = {
     workbenchesEmpty: "这个 Agent 还没有工作台。",
     /** An import's upload given a file that is not a zip. */
     importNotZip: "请选择 .zip 文件。",
+    /** The import dialog's two ways (its segmented choice), and Import pressed with no zip picked. */
+    importWayChat: "在对话中导入（推荐）",
+    importWayZip: "上传 zip",
+    importZipRequired: "请先选择要导入的 zip 文件。",
   },
 
   /** An Agent's hook packages on its Plugins tab's Hooks sub-page (the agents feature's agent-hooks.tsx): the rows, the enable switch, the import modal (chat import / zip upload) and the export. The hook-point chips carry the bare point name (`stop`, `user_prompt`) and need no string. */
@@ -4640,9 +4644,9 @@ export const zh = {
       `${machine} 上的 PenguinHarness 版本较旧，还不能删除工作区。请先在「机器」页更新它。`,
     tempWorkspaces: "临时工作区",
     /** A name that only means something on another machine, written with the ssh alias that reaches it. */
-    onMachine: (name: string, machine: string) => `${name} [SSH: ${machine}]`,
+    onMachine: (name: string, machine: string) => `${name}（${machine}）`,
     /** The same mark on its own, for a row that is attributed to a machine rather than named after one. */
-    machineTag: (machine: string) => `[SSH: ${machine}]`,
+    machineTag: (machine: string) => `在 ${machine} 上`,
     newSessionInWorkspace: "在此工作区新建对话",
     /** The start page's dashboard (features/chat/start-dashboard.tsx): three counts beside the brand, and the examples block under the composer. */
     start: {
@@ -4786,8 +4790,8 @@ export const zh = {
     backgroundTasks: (n: number) => `${n} 个后台任务`,
     /** The session row's alarm clock: at least one enabled scheduled task is bound to this conversation (a paused one draws no mark). */
     sessionScheduled: "有待触发的定时任务",
-    /** The tool row's marker for the ONE call whose work went to the background — launched with `run_in_background`, or moved there by the user — rather than for a count. Bracketed, like the row's other outcome markers. */
-    backgroundCall: "[后台任务]",
+    /** The tool row's marker for the ONE call whose work went to the background — launched with `run_in_background`, or moved there by the user — rather than for a count. Plain words in the row's muted face: no brackets. */
+    backgroundCall: "后台任务",
     /** The tool row's inline text action, shown while the call is executing (also its accessible name). */
     sendToBackground: "转入后台执行",
     /** Its tooltip: what the click does to the call and to the conversation. */

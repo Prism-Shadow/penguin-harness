@@ -267,7 +267,7 @@ export function remoteTranscript(lang: Lang, now: number, ref: ModelRef): Transc
       userText(s(1100), write.prompt),
       requestBegin(s(1100.3)),
       toolCall(s(1104), "call_write", "write_file", {
-        path: "results/ft-1126.md",
+        file_path: "results/ft-1126.md",
         content: "# ft-1126 vs ft-1119\n",
       }),
       requestEnd(s(1104.1)),

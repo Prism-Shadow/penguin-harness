@@ -7,16 +7,16 @@
  * (components/ui/session-row-menu.tsx gives the built-in order).
  */
 import type { SessionInfo } from "@prismshadow/penguin-server/api";
-import type { RowActionItem } from "@prismshadow/penguin-web/internal";
-import type { Contributed } from "@prismshadow/penguin-core/kernel";
-import { contributionShown, useContributionShown } from "@prismshadow/penguin-web/internal";
 import type {
+  RowActionItem,
   RowAction,
   SessionRowEntry,
   SessionRowMark,
   SessionRowMarkKind,
   WorkspaceGroupEntry,
 } from "@prismshadow/penguin-web/internal";
+import type { Contributed } from "@prismshadow/penguin-core/kernel";
+import { contributionShown, useContributionShown } from "@prismshadow/penguin-web/internal";
 import type { RowActionData } from "./iface";
 
 /** What a row's marks say, by kind; an absent kind draws no mark. */

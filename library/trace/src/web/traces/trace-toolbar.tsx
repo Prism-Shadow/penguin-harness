@@ -26,6 +26,7 @@ export function TraceToolbar({
 }) {
   return (
     <DockSubBar
+      size="sm"
       data-slot="toolbar"
       // kit-native: a sticky bar over the kit lanes' own sticky labels (z-10) needs the layer above.
       className="sticky top-0 z-20 -mx-3 mb-4 gap-2 bg-background px-3"

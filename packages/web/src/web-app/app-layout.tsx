@@ -18,8 +18,7 @@ import { backgroundStyle, useBackground } from "../state/background";
  */
 import { useEffect, useState } from "react";
 import type { Location } from "react-router";
-import type { CSSProperties } from "react";
-import type { ReactNode } from "react";
+import type { CSSProperties, ReactNode } from "react";
 import { PageWorkspace } from "../lib/page-workspace";
 import { usePageWorkspace } from "../lib/page-workspace-context";
 import * as dock from "@prismshadow/penguin-library-session/web";

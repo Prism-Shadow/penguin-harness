@@ -228,7 +228,7 @@ export function TerminalPanel({
       style={chrome.root.style}
     >
       {(items.length > 0 || (scope && checkedOwner === owner)) && (
-        <DockSubBar>
+        <DockSubBar size="sm">
           <DockTabList aria-label={S.terminal.tabsLabel}>
             {items.map((item) => (
               <Tooltip key={item.key}>

@@ -1,8 +1,9 @@
 /**
  * The import dialog behind the Import of each kind sub-page of the Agent settings Plugins tab,
- * one for each kind — Skill, hook package, workbench: the recommended chat import on top, the zip
- * upload below, two `FieldSet`s ruled by a `FieldSeparator` (the kit's forms pattern), the upload a
- * `FileUpload` target a zip is picked or dropped on. Each kind's dialog (agent-skills.tsx, agent-hooks.tsx,
+ * one for each kind — Skill, hook package, workbench: two ways behind a `Segmented` choice, the
+ * recommended chat import first and the zip upload second, one shown at a time with its own
+ * footer (Cancel and the way's one action), as the Agent import dialog. The upload is a
+ * `FileUpload` target a zip is picked or dropped on; Import then sends it. Each kind's dialog (agent-skills.tsx, agent-hooks.tsx,
  * agent-workbenches.tsx) hands in what differs by kind — the title and the words, the prompt
  * builder, the upload call with the code of the 409 that asks before overwriting, and the file
  * type the picker accepts — and the rest is the same for every kind.
@@ -32,6 +33,7 @@ import {
   Dialog,
   DialogBody,
   DialogContent,
+  DialogFooter,
   DialogHeader,
   DialogTitle,
   Field,
@@ -39,23 +41,17 @@ import {
   FieldError,
   FieldGroup,
   FieldLabel,
-  FieldLegend,
-  FieldSeparator,
-  FieldSet,
   FileUpload,
   FileUploadDropzone,
   Input,
+  Segmented,
+  SegmentedItem,
   Spinner,
   Textarea,
 } from "@prismshadow/penguin-kit";
 import { CheckIcon, CopyIcon, UploadIcon } from "lucide-react";
 import { ConfirmDialog } from "./kit-parts";
-import {
-  ApiError,
-  useAgentLocation,
-  S,
-  failureNode,
-} from "@prismshadow/penguin-web/internal";
+import { ApiError, useAgentLocation, S, failureNode } from "@prismshadow/penguin-web/internal";
 import { useAiBridge } from "@prismshadow/penguin-web/internal-hub";
 
 /**
@@ -146,6 +142,13 @@ export function ChatOrZipImportDialog<T>({
   // Non-null shows the overwrite confirm (the archive POST answered 409 `conflictCode`).
   const [overwriting, setOverwriting] = useState<PendingOverwrite | null>(null);
   const requestClose = useGuardedClose(onClose, form.scope, { locked: uploading });
+  /** Which way is shown. What was typed or picked in the other stays as it was. */
+  const [way, setWay] = useState<"chat" | "zip">("chat");
+  /** The zip picked for the upload, sent by Import. */
+  const [file, setFile] = useState<File | null>(null);
+  /** Import was pressed with no zip picked; cleared as soon as one is. */
+  const [fileMissing, setFileMissing] = useState(false);
+  const pickId = useId();
 
   // The preview substitutes the placeholder token until something is entered.
   const trimmedSource = source.trim();
@@ -204,9 +207,21 @@ export function ChatOrZipImportDialog<T>({
     }
   };
 
-  /** A zip picked or dropped on the upload's target. */
-  const onPickFile = (file: File | undefined) => {
-    if (!file) return;
+  /** A zip picked or dropped on the upload's target: kept until Import sends it. */
+  const onPickFile = (picked: File | undefined) => {
+    if (!picked) return;
+    setUploadError(null);
+    setFileMissing(false);
+    setFile(picked);
+  };
+
+  /** Import: reads the picked zip and posts it; with none picked, says so at the target. */
+  const pressImport = () => {
+    if (file === null) {
+      setFileMissing(true);
+      document.getElementById(pickId)?.focus();
+      return;
+    }
     setUploadError(null);
     const fallbackName = file.name.toLowerCase().endsWith(accept.toLowerCase())
       ? file.name.slice(0, file.name.length - accept.length)
@@ -232,96 +247,130 @@ export function ChatOrZipImportDialog<T>({
           <DialogHeader>
             <DialogTitle>{title}</DialogTitle>
           </DialogHeader>
-          {/* The two ways are taller than a short window: the body scrolls under the title. */}
-          <DialogBody>
-          <FieldGroup>
-            <FieldSet>
-              <FieldLegend>{strings.importChatTitle}</FieldLegend>
-              <FieldDescription>{strings.importChatWhy}</FieldDescription>
-              <FieldGroup className="gap-4">
-                <Field data-invalid={sourceError || undefined}>
-                  <FieldLabel htmlFor={sourceId}>{strings.importSourceLabel}</FieldLabel>
-                  {multilineSource ? (
+          <DialogBody className="flex flex-col gap-4">
+            <Segmented
+              value={way}
+              onValueChange={(next) => setWay(next === "zip" ? "zip" : "chat")}
+              aria-label={S.agent.importWayLabel}
+              className="w-full"
+            >
+              <SegmentedItem value="chat">{S.agentPlugins.importWayChat}</SegmentedItem>
+              <SegmentedItem value="zip">{S.agentPlugins.importWayZip}</SegmentedItem>
+            </Segmented>
+            {way === "chat" ? (
+              <section aria-label={strings.importChatTitle} className="flex flex-col gap-4">
+                <p className="text-sm text-pretty text-muted-foreground">{strings.importChatWhy}</p>
+                <FieldGroup className="gap-4">
+                  <Field data-invalid={sourceError || undefined}>
+                    <FieldLabel htmlFor={sourceId}>{strings.importSourceLabel}</FieldLabel>
+                    {multilineSource ? (
+                      <Textarea
+                        id={sourceId}
+                        aria-invalid={sourceError || undefined}
+                        aria-describedby={sourceHintId}
+                        rows={3}
+                        value={source}
+                        onChange={(e) => form.setDraft(e.target.value)}
+                        placeholder={strings.importSourcePlaceholder}
+                      />
+                    ) : (
+                      <Input
+                        id={sourceId}
+                        aria-invalid={sourceError || undefined}
+                        aria-describedby={sourceHintId}
+                        value={source}
+                        onChange={(e) => form.setDraft(e.target.value)}
+                        placeholder={strings.importSourcePlaceholder}
+                        autoComplete="off"
+                      />
+                    )}
+                    <FieldDescription id={sourceHintId}>
+                      {strings.importSourceHint}
+                    </FieldDescription>
+                    {sourceError && <FieldError>{strings.importSourceRequired}</FieldError>}
+                  </Field>
+                  <Field>
+                    <FieldLabel htmlFor={promptId}>{strings.importPromptLabel}</FieldLabel>
                     <Textarea
-                      id={sourceId}
-                      aria-invalid={sourceError || undefined}
-                      aria-describedby={sourceHintId}
-                      rows={3}
-                      value={source}
-                      onChange={(e) => form.setDraft(e.target.value)}
-                      placeholder={strings.importSourcePlaceholder}
+                      id={promptId}
+                      rows={5}
+                      readOnly
+                      value={chatPrompt}
+                      className="max-h-48 font-mono text-xs"
                     />
-                  ) : (
-                    <Input
-                      id={sourceId}
-                      aria-invalid={sourceError || undefined}
-                      aria-describedby={sourceHintId}
-                      value={source}
-                      onChange={(e) => form.setDraft(e.target.value)}
-                      placeholder={strings.importSourcePlaceholder}
-                      autoComplete="off"
-                    />
-                  )}
-                  <FieldDescription id={sourceHintId}>{strings.importSourceHint}</FieldDescription>
-                  {sourceError && <FieldError>{strings.importSourceRequired}</FieldError>}
-                </Field>
-                <Field>
-                  <FieldLabel htmlFor={promptId}>{strings.importPromptLabel}</FieldLabel>
-                  <Textarea
-                    id={promptId}
-                    rows={5}
-                    readOnly
-                    value={chatPrompt}
-                    className="max-h-48 font-mono text-xs"
-                  />
-                </Field>
-                <div className="flex flex-wrap items-center justify-end gap-2">
-                  <Button
-                    variant="outline"
-                    disabled={trimmedSource === ""}
-                    onClick={() => promptCopy.flash(buildPrompt(trimmedSource))}
+                  </Field>
+                </FieldGroup>
+              </section>
+            ) : (
+              <section aria-label={strings.importUploadTitle} className="flex flex-col gap-3">
+                <p className="text-sm text-pretty text-muted-foreground">
+                  {strings.importUploadDesc}
+                </p>
+                <Field data-invalid={fileMissing || uploadError !== null || undefined}>
+                  {/* Picked or dropped: the kit's upload target, one zip at a time. */}
+                  <FileUpload
+                    accept={accept}
+                    value={[]}
+                    disabled={uploading}
+                    onValueChange={(files) => onPickFile(files[0])}
+                    onFileReject={() => setUploadError(S.agentPlugins.importNotZip)}
                   >
-                    {promptCopy.copied ? <CheckIcon aria-hidden /> : <CopyIcon aria-hidden />}
-                    {strings.importCopyPrompt}
-                  </Button>
-                  <span className="sr-only" aria-live="polite" aria-atomic="true">
-                    {promptCopy.copied ? uiStrings.copied : ""}
-                  </span>
-                  <Button onClick={openChat}>
-                    {strings.importOpenChat}
-                  </Button>
-                </div>
-              </FieldGroup>
-            </FieldSet>
-
-            <FieldSeparator />
-
-            <FieldSet>
-              <FieldLegend>{strings.importUploadTitle}</FieldLegend>
-              <FieldDescription>{strings.importUploadDesc}</FieldDescription>
-              {/* Picked or dropped: the kit's upload target, one zip at a time. */}
-              <FileUpload
-                accept={accept}
-                value={[]}
-                disabled={uploading}
-                onValueChange={(files) => onPickFile(files[0])}
-                onFileReject={() => setUploadError(S.agentPlugins.importNotZip)}
-              >
-                <FileUploadDropzone className="gap-2 rounded-lg border border-dashed p-6">
-                  {uploading ? (
-                    <Spinner />
-                  ) : (
-                    <UploadIcon aria-hidden className="size-5 text-muted-foreground" />
+                    <FileUploadDropzone
+                      id={pickId}
+                      className="gap-2 rounded-lg border border-dashed p-6"
+                    >
+                      {uploading ? (
+                        <Spinner />
+                      ) : (
+                        <UploadIcon aria-hidden className="size-5 text-muted-foreground" />
+                      )}
+                      <span className="text-sm font-medium">
+                        {uploading ? strings.importUploading : strings.importUploadAction}
+                      </span>
+                      {file !== null && (
+                        <span className="max-w-full truncate font-mono text-xs text-muted-foreground">
+                          {file.name}
+                        </span>
+                      )}
+                    </FileUploadDropzone>
+                  </FileUpload>
+                  {fileMissing && file === null && (
+                    <FieldError>{S.agentPlugins.importZipRequired}</FieldError>
                   )}
-                  <span className="text-sm font-medium">
-                    {uploading ? strings.importUploading : strings.importUploadAction}
-                  </span>
-                </FileUploadDropzone>
-              </FileUpload>
-              {uploadError && <FieldError>{uploadError}</FieldError>}
-            </FieldSet>
-          </FieldGroup>
+                  {uploadError && <FieldError>{uploadError}</FieldError>}
+                </Field>
+              </section>
+            )}
           </DialogBody>
+          <DialogFooter>
+            {way === "chat" && (
+              <>
+                <Button
+                  variant="outline"
+                  className="sm:me-auto"
+                  disabled={trimmedSource === ""}
+                  onClick={() => promptCopy.flash(buildPrompt(trimmedSource))}
+                >
+                  {promptCopy.copied ? <CheckIcon aria-hidden /> : <CopyIcon aria-hidden />}
+                  {strings.importCopyPrompt}
+                </Button>
+                <span className="sr-only" aria-live="polite" aria-atomic="true">
+                  {promptCopy.copied ? uiStrings.copied : ""}
+                </span>
+              </>
+            )}
+            <Button variant="outline" disabled={uploading} onClick={requestClose}>
+              {S.common.cancel}
+            </Button>
+            {way === "chat" ? (
+              <Button onClick={openChat}>{strings.importOpenChat}</Button>
+            ) : (
+              <Button disabled={uploading} onClick={pressImport}>
+                {uploading && <Spinner data-icon="inline-start" />}
+                {S.agent.importAction}
+              </Button>
+            )}
+          </DialogFooter>
         </DialogContent>
       </Dialog>
 

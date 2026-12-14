@@ -140,7 +140,7 @@ async function pickTodayAt(title: string, hour: number, minute: number): Promise
 
 const inForm = (title: string) => fieldIn(topDialog(), title);
 const verb = (name: string) => buttonIn(topDialog(), name);
-const enabledBox = () => topDialog().querySelector<HTMLElement>('[role="checkbox"]')!;
+const enabledBox = () => topDialog().querySelector<HTMLElement>('[role="switch"]')!;
 const promptOpen = () => hasButton(en.common.discard);
 
 async function fillRequired(): Promise<string> {

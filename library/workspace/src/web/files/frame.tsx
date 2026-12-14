@@ -261,6 +261,8 @@ export interface FilesToolbarProps {
   children?: ReactNode;
   /** An open find bar: drawn in the path's place, or under the row in one column. */
   find?: ReactNode;
+  /** In a dock, under the dock's own header: the kit's compact sub-bar, not a pane header. */
+  compact?: boolean;
 }
 
 export function FilesToolbar({
@@ -274,6 +276,7 @@ export function FilesToolbar({
   crumbTitle,
   children,
   find,
+  compact = false,
 }: FilesToolbarProps) {
   const findOpen = find !== undefined && find !== null && find !== false;
   const narrowPreview = layout.narrow && previewShown;
@@ -281,13 +284,20 @@ export function FilesToolbar({
   return (
     <div className="shrink-0 border-b">
       {/* The kit's sub-bar: the pane-header height under the dock's own header. In one column
-          the file's actions take a second line, so there the height is a floor. */}
+          the file's actions take a second line, so there the height is a floor. The rule is
+          this wrapper's (the find row sits above it), so a page's bar gives up the rule's pixel:
+          bar and rule together are one pane header, and the rule lands on the line of the
+          header beside it (a channel's, a chat's). */}
       <DockSubBar
+        {...(compact ? { size: "sm" as const } : {})}
         className={cn(
           "border-b-0",
           narrowPreview
-            ? "h-auto min-h-(--pane-header-height) flex-wrap py-1"
-            : "flex-nowrap",
+            ? cn(
+                "h-auto flex-wrap py-1",
+                compact ? "min-h-9" : "min-h-[calc(var(--pane-header-height)-1px)]",
+              )
+            : cn("flex-nowrap", !compact && "h-[calc(var(--pane-header-height)-1px)]"),
         )}
       >
         <div
@@ -449,7 +459,11 @@ function TreeSplit({
       >
         {tree}
       </ResizablePanel>
-      <ResizableHandle withHandle aria-label={dividerLabel} className={treeVisible ? "" : "hidden"} />
+      <ResizableHandle
+        withHandle
+        aria-label={dividerLabel}
+        className={treeVisible ? "" : "hidden"}
+      />
       <ResizablePanel id="files-preview" minSize={0} className="flex min-h-0 min-w-0 flex-col">
         {preview}
       </ResizablePanel>
