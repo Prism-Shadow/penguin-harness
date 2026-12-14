@@ -8,7 +8,8 @@
  * often do, draws narrower or wider italic glyphs, and slanting it would misplace the caret. So
  * the answer is measured, not assumed: a probe holding Latin, Greek and Cyrillic letters, digits
  * and punctuation, in the text body's own font, upright and then italic. It is measured again when
- * the page's fonts finish loading and whenever <html> changes its attributes (the theme, the mode,
+ * the page's fonts finish loading, when the sample's own width changes (a face swapped in), and
+ * whenever <html> changes its attributes (the theme, the mode,
  * the font pairing and the text size all live there).
  */
 import { useEffect, useRef, useState } from "react";
@@ -51,9 +52,14 @@ function useMeasuredFit(ref: RefObject<HTMLSpanElement | null>): boolean {
     fonts?.addEventListener("loadingdone", measure);
     const observer = new MutationObserver(measure);
     observer.observe(document.documentElement, { attributes: true });
+    // A face that finishes loading changes the sample's width. WebKit can swap a face in without a
+    // `loadingdone` the probe hears, which left the first, fallback-font answer standing.
+    const resized = typeof ResizeObserver === "undefined" ? undefined : new ResizeObserver(measure);
+    resized?.observe(probe);
     return () => {
       fonts?.removeEventListener("loadingdone", measure);
       observer.disconnect();
+      resized?.disconnect();
     };
   }, [ref]);
   return fits;

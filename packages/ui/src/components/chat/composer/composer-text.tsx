@@ -178,8 +178,9 @@ function LineBlock({
   const code = line.kind === "code";
   const corners = `${blockTop ? "rounded-t-sm" : ""} ${blockEnd ? "rounded-b-sm" : ""}`;
   // A code line's fill reaches into the text body's side padding: a negative margin paid back as
-  // padding leaves the text where it was.
-  const fill = code ? `-mx-1 bg-[var(--ui-code-bg)] px-1 ${corners}` : undefined;
+  // padding leaves the text where it was. The fill is the inline code's: the transcript's code
+  // background is the composer's own surface in Primer's dark mode, where it would not show.
+  const fill = code ? `-mx-1 bg-fill-neutral px-1 ${corners}` : undefined;
   return (
     <div data-line={line.kind} className={fill}>
       {inlineRuns(line.runs)}
