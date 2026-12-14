@@ -157,4 +157,28 @@ describe("loadPluginHost", () => {
       await rm(root, { recursive: true, force: true });
     }
   });
+
+  it("keeps the first module and records failed entries without replacing the published host", async () => {
+    const root = await rootAsking(["@acme/good", "@acme/clash", "@acme/not-installed"]);
+    try {
+      const resources = new HotResources();
+      const prior = new PluginHost();
+      prior.use(entry("@acme/prior", "Prior"));
+      resources.register(PLUGINS_RESOURCE_ID, prior);
+      const pkgs = path.join(root, "plugins", "node_modules", "@acme");
+      await writeClassPackage(path.join(pkgs, "good"), { name: "@acme/good", module: "Shared" });
+      await writeClassPackage(path.join(pkgs, "clash"), { name: "@acme/clash", module: "Shared" });
+
+      const mixed = await loadPluginHost(resources, root);
+      expect([...mixed.entries().keys()]).toEqual(["@acme/good"]);
+      expect(mixed.modules().map((m) => m.manifest.name)).toEqual(["Shared"]);
+      expect([...mixed.skipped().keys()].sort()).toEqual(["@acme/clash", "@acme/not-installed"]);
+      expect(mixed.skipped().get("@acme/clash")).toMatch(/Shared.*already loaded/);
+      expect(mixed.skipped().get("@acme/not-installed")).toBeTruthy();
+      expect(pluginHostFrom(resources)).toBe(prior);
+      expect([...prior.entries().keys()]).toEqual(["@acme/prior"]);
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
+  });
 });

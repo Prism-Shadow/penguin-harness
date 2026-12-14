@@ -35,8 +35,8 @@ import { ADMIN_USER_ID } from "./auth/service.js";
 import { resolveServerConfig, type ServerConfig } from "./config.js";
 import { clearInitialAdminPassword, renderFirstLoginNotice } from "./initial-password.js";
 import { applyProxySettings, installGlobalProxyDispatcher } from "./net/proxy.js";
-import { PluginHost } from "@prismshadow/penguin-library-plugin/host";
-import { loadPlugins } from "./plugin/loader.js";
+import type { PluginHost } from "@prismshadow/penguin-library-plugin/host";
+import { loadPluginHost } from "./plugin/loader.js";
 import { attachTerminalWebSocket } from "@prismshadow/penguin-library-terminal/ws";
 import { originRule } from "@prismshadow/penguin-library-http/public-origin";
 import { attachUpgradeSeam, platformUpgradeDeps } from "./hmr/upgrade-seam.js";
@@ -283,20 +283,7 @@ class PenguinServer {
    * recover from, whereas a server that refuses to boot serves nobody.
    */
   async loadPlugins(): Promise<void> {
-    this.plugins = new PluginHost();
-    const result = await loadPlugins(this.config.root);
-    for (const entry of result.loaded) {
-      // Only held here — the platform boots the modules inside its own tree, per App. A
-      // module name clash is a LOAD failure, isolated per entry like an import failure.
-      try {
-        this.plugins.use(entry);
-      } catch (err) {
-        result.failed.set(entry.specifier, err instanceof Error ? err.message : String(err));
-      }
-    }
-    for (const [specifier, reason] of result.failed) {
-      console.error(`[plugins] skipped ${specifier}: ${reason}`);
-    }
+    this.plugins = await loadPluginHost(this.host.resources, this.config.root);
   }
 
   /**
