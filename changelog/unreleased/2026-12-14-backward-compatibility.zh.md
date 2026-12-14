@@ -1,14 +1,24 @@
-# 本批次的向后兼容
+# 向后兼容
 
 - **Date:** 2026-12-14
-- **Type:** process
-- **Scope:** `core`, `server`
-- **PR:** [#2202](https://github.com/Prism-Shadow/penguin-harness/pull/2202)
-- **Issue:** [#2192](https://github.com/Prism-Shadow/penguin-harness/issues/2192)
+- **Type:** fix
+- **Scope:** `web`, `core`, `server`
+- **PR:** [#2207](https://github.com/Prism-Shadow/penguin-harness/pull/2207), [#2202](https://github.com/Prism-Shadow/penguin-harness/pull/2202)
+- **Issue:** [#2199](https://github.com/Prism-Shadow/penguin-harness/issues/2199), [#2192](https://github.com/Prism-Shadow/penguin-harness/issues/2192)
 
 [English](2026-12-14-backward-compatibility.md)
 
-本批次的兼容决定集中记录于此，功能条目只引用本文件，不重复叙述。两项均由产品负责人于 2026-12-14 选定。
+## 不支持逐 Session 用量读取的机器
+
+对话头部的成本改从 `usage/sessions/:sessionId` 读取（见[打开对话](2026-12-14-conversation-open-usage.zh.md)），请求发往运行该 Session 的服务端。已连接的机器若运行的是早于该路由的服务端，会返回 404；此时 Web App 照旧从该 Agent 的逐 Session 用量表中取出这一行，头部仍显示该机器计算的成本。本服务端自己返回的 404 不走这条退路。
+
+无需操作。机器的服务端更新后，这次额外请求随之消失。
+
+#### 保留期限
+
+保留到 1.0。准备 1.0 的人删除 `library/session/src/web/chat/session/session-usage-read.ts` 中的 404 分支及其后的 `getUsage` 调用，以及 `library/session/src/web/test/session-usage-read.test.ts` 中「predates the Session's own read」一例。
+
+以下两节均由产品负责人于 2026-12-14 选定（[#2192](https://github.com/Prism-Shadow/penguin-harness/issues/2192)）。
 
 ## 旧版本打开新版本建出的 Project
 

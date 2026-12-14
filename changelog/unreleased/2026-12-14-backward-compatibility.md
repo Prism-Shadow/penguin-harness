@@ -1,14 +1,24 @@
-# Backward compatibility in this batch
+# Backward compatibility
 
 - **Date:** 2026-12-14
-- **Type:** process
-- **Scope:** `core`, `server`
-- **PR:** [#2202](https://github.com/Prism-Shadow/penguin-harness/pull/2202)
-- **Issue:** [#2192](https://github.com/Prism-Shadow/penguin-harness/issues/2192)
+- **Type:** fix
+- **Scope:** `web`, `core`, `server`
+- **PR:** [#2207](https://github.com/Prism-Shadow/penguin-harness/pull/2207), [#2202](https://github.com/Prism-Shadow/penguin-harness/pull/2202)
+- **Issue:** [#2199](https://github.com/Prism-Shadow/penguin-harness/issues/2199), [#2192](https://github.com/Prism-Shadow/penguin-harness/issues/2192)
 
 [中文版](2026-12-14-backward-compatibility.zh.md)
 
-Every compatibility decision of this batch is recorded here once; the feature entries reference this file instead of re-telling it. The product owner chose both on 2026-12-14.
+## Machines on servers without the per-Session usage read
+
+The chat header reads a conversation's cost from `usage/sessions/:sessionId` ([opening a conversation](2026-12-14-conversation-open-usage.md)), asked of the server that runs the Session. A connected machine whose server predates that route answers it 404. The Web App then takes the row out of the Agent's per-Session usage list, as it did before, so the header still shows the machine's cost. A 404 from this server itself is not retried that way.
+
+Nothing to do. Updating the machine's server removes the extra request.
+
+#### Lifetime
+
+Kept until 1.0. Whoever prepares 1.0 removes the 404 branch and the `getUsage` call after it in `library/session/src/web/chat/session/session-usage-read.ts`, and the "predates the Session's own read" case in `library/session/src/web/test/session-usage-read.test.ts`.
+
+The product owner chose both sections below on 2026-12-14 ([#2192](https://github.com/Prism-Shadow/penguin-harness/issues/2192)).
 
 ## Builds from before `projects/` on a data root whose Projects this build created
 

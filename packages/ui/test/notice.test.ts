@@ -87,6 +87,21 @@ describe("Notice", () => {
     expect(buttons).not.toMatch(body);
   });
 
+  it("holds a single-line notice with no action at a button's height without adding a control", () => {
+    const html = renderStatic(
+      createElement(Notice, {
+        tone: "neutral",
+        variant: "strip",
+        singleLine: true,
+        children: "Busy",
+      }),
+    );
+    // The row keeps a button's height through a stand-in no pointer, key or reader reaches.
+    expect(html).toMatch(/<span aria-hidden="true" class="[^"]*\binvisible\b[^"]*"><span class="/);
+    expect(html).not.toContain("<button");
+    expect(html).not.toContain('data-slot="actions"');
+  });
+
   it("closes with a cross", () => {
     const html = renderStatic(
       createElement(Notice, {

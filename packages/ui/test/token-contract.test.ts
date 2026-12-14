@@ -490,8 +490,9 @@ describe("the theme-identities revision of the contract (2026-09-19)", () => {
     // plus the app tile's ink and two shadows, its palette's six two-stop tiles and the five
     // inks of a mark on a light tile (2026-12-08), less the ink, the tiles and the inks again
     // when an app icon's colours became its own rather than the theme's (2026-12-09), plus the
-    // plate a site's icon stands on in the browser's start page (2026-12-11).
-    expect(TOKEN_NAMES.length).toBe(257);
+    // plate a site's icon stands on in the browser's start page (2026-12-11), plus the Agent
+    // cursor's ink, edge and two shadows (2026-12-11).
+    expect(TOKEN_NAMES.length).toBe(261);
   });
 
   it("adds the structure group behind the tree and field hooks (round 2)", () => {

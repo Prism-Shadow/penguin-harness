@@ -33,6 +33,7 @@ import {
 
 import {
   formatMoney,
+  formatMoneyAxis,
   bucketAxisLabel,
   bucketFullLabel,
   type Currency,
@@ -70,8 +71,15 @@ export function TrendChart({
   if (series.length === 0) return <Empty />;
 
   const cost = series.map((p) => p.cost ?? 0);
-  const max = Math.max(1e-9, ...cost);
+  const peak = Math.max(0, ...cost);
+  const max = Math.max(1e-9, peak);
   const geom = makeGeom(series.length, max, width);
+  // The frame's own four equal intervals, stated here so the axis labels are made for them: their
+  // decimals follow the step, so a tiny range never prints one figure on two ticks. A range that
+  // cost nothing has no step to follow (its top is a placeholder): its axis is a single `$0`.
+  const ticks = peak > 0 ? [0, 0.25, 0.5, 0.75, 1].map((fraction) => max * fraction) : [0];
+  const fmtY =
+    peak > 0 ? formatMoneyAxis(ticks, currency) : (v: number) => formatMoney(v, currency);
   const buckets = series.map((p) => p.bucket);
   // Dots are drawn only where the cells are wide enough to hold them apart: a
   // 2.5px-radius dot needs roughly this much room or the row fuses into a rope
@@ -87,7 +95,8 @@ export function TrendChart({
           label={label}
           inspectable
           geom={geom}
-          fmtY={(v) => formatMoney(v, currency)}
+          yTicks={ticks}
+          fmtY={fmtY}
           dates={buckets}
           fmtX={(b) => bucketAxisLabel(granularity, b)}
           hover={hover}

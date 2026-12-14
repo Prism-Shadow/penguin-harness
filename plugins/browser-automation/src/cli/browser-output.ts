@@ -8,6 +8,7 @@
  *                the return value, how many elements changed (the most significant change
  *                indented beneath), transient messages, new tabs and a note — each line present
  *                only when it has something to say
+ *   wait         the status and tab, then what appeared and after how long, or the error
  *
  * A return value longer than {@link RETURN_LIMIT} is cut with a pointer at `--save`. Pure
  * functions over the API's DTOs; commands/browser.ts does the I/O. Docs: /docs/cli §
@@ -25,6 +26,7 @@ import type {
   BuiltinBrowserTab,
   BuiltinBrowserTabsResponse,
   BuiltinBrowserViewportResult,
+  BuiltinBrowserWaitResult,
 } from "@prismshadow/penguin-server/api";
 import { cutText, cutToWidth, displayWidth, renderTable } from "@prismshadow/penguin-library-cli";
 import type { BrowserMessages } from "./browser.messages.js";
@@ -61,12 +63,17 @@ export function tabList(
 }
 
 /**
- * `status: available · backend: chrome (Chrome 130 on macOS, extension 0.2.13)` and the tab list,
+ * `status: available · backend: chrome (Chrome 130 on macOS, extension 0.2.13)`, for an agent whose
+ * turn holds the browser `control: agent (you)` or `control: user: …`, and the tab list,
  * or `status: unavailable (<reason>) · backend: …` with a `note:` saying what to tell the user. The
  * backend is the one the user chose (the agent never picks it); a server older than the second
  * backend names none, and the line then ends at the status.
  */
-export function renderStatus(status: BuiltinBrowserStatus, t: BrowserMessages): string {
+export function renderStatus(
+  status: BuiltinBrowserStatus,
+  t: BrowserMessages,
+  sessionId?: string,
+): string {
   const { label, line } = t.browser;
   const backend = backendSuffix(status, t);
   if (!status.available) {
@@ -76,8 +83,12 @@ export function renderStatus(status: BuiltinBrowserStatus, t: BrowserMessages): 
       line(label.note, t.browser.unavailableHint(reason)),
     ]);
   }
+  // An agent's status names its Session's turn lease, if it holds one: who operates the pages now.
+  const lease =
+    sessionId === undefined ? undefined : status.leases?.find((l) => l.sessionId === sessionId);
   return lines([
     `${line(label.status, t.browser.available())}${backend}`,
+    ...(lease !== undefined ? [line(label.control, t.browser.controlValue(lease.control))] : []),
     tabList(status.tabs, status.activeTabId, t),
     ...loadLines(status, t),
   ]);
@@ -175,6 +186,11 @@ export function renderExec(
     const shown = text === undefined ? undefined : shorten(oneLine(text), LIST_TITLE);
     out.push(line(label.clicked, t.browser.clickedAt(tag, shown, Math.round(x), Math.round(y))));
   }
+  if (res.typed !== undefined && res.typed.match === "changed") {
+    const value =
+      res.typed.value === undefined ? undefined : shorten(oneLine(res.typed.value), LIST_TITLE * 2);
+    out.push(line(label.field, t.browser.fieldChanged(value)));
+  }
   for (const dialog of res.dialogs ?? []) {
     const message = shorten(oneLine(dialog.message), DIALOG_MESSAGE);
     out.push(line(label.dialog, t.browser.dialogAnswered(dialog.type, message, dialog.accepted)));
@@ -194,6 +210,27 @@ export function renderExec(
     out.push(line(label.newTabs, res.newTabs.map((tab) => `${tab.id} ${tab.url}`).join(" · ")));
   }
   if (res.suggestion) out.push(line(label.note, res.suggestion));
+  return lines(out);
+}
+
+/** `wait`: the status line, then what appeared (or the error). */
+export function renderWait(res: BuiltinBrowserWaitResult, t: BrowserMessages): string {
+  const { label, line } = t.browser;
+  const out = [
+    [
+      line(label.status, res.status),
+      line(label.tab, String(res.tabId)),
+      ...(res.reloaded ? [line(label.page, t.browser.reloaded())] : []),
+    ].join("   "),
+  ];
+  if (res.error !== undefined) out.push(line(label.error, oneLine(res.error)));
+  else {
+    const matched =
+      res.matched === undefined
+        ? undefined
+        : { tag: res.matched.tag, text: shorten(oneLine(res.matched.text), LIST_TITLE) };
+    out.push(line(label.waited, t.browser.waitedFor(matched, Math.round(res.waitedMs / 100) / 10)));
+  }
   return lines(out);
 }
 
