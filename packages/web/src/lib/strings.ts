@@ -2700,7 +2700,7 @@ export const zh = {
     deleteGroupConfirm: (label: string, n: number): string =>
       `确定删除分组「${label}」？组内 ${n} 个模型及其 API 密钥配置将一并移除。`,
     groupDeleted: (n: number): string => `已删除分组（${n} 个模型）`,
-    searchPlaceholder: "搜索模型：id / 名称 / Provider",
+    searchPlaceholder: "ID、名称、Provider",
     noSearchResults: "没有匹配的模型",
     /** The header action that adds the catalog's presets the Project lacks — and nothing else. */
     syncNewPresets: "同步新增模型",
@@ -4707,7 +4707,7 @@ export const zh = {
         "write-anywhere": "写任何文件",
         network: "全部网络",
         "network-beyond-localhost": "本机 localhost 之外的网络",
-        "unasked-calls": "不经询问的工具调用（每次调用先问）",
+        "unasked-calls": "未经批准的工具调用",
         "unasked-writes": "不经询问的写入（可能写入的调用先问）",
         "every-call": "每一次工具调用（全部拒绝）",
         "files-everywhere": "读写任何文件",
@@ -6216,7 +6216,7 @@ export const zh = {
     zoomOut: "缩小",
     zoomIn: "放大",
     linkHint:
-      "鼠标移到时间线段或消息行即可联动高亮，点击时间线段跳转到对应消息；图例可高亮同类。用下方按钮缩放，左右滚动平移。",
+      "悬停在时间线段或消息行上可高亮对应项，点击时间线段跳转到消息。在时间轴上拖选一段时间即可放大，也可用下方按钮缩放。左右滚动可平移。",
     /** The Trace file picker's panel: its title, and how many files it lists. */
     filesTitle: "Trace 文件",
     fileCount: (n: number) => `${n} 个文件`,

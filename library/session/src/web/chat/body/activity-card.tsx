@@ -135,7 +135,7 @@ function Detail({ text, full = text, mono = false }: { text: string; full?: stri
         render={
           <TraceDescription
             data-slot="detail"
-            className={cn("min-w-0 truncate", mono && "font-mono text-xs")}
+            className={cn("min-w-0 shrink truncate", mono && "font-mono text-xs")}
           />
         }
       >
@@ -263,12 +263,15 @@ export function ActivityGroup({
         key={caption}
         data-step-summary=""
         data-reveal={(currentRow !== undefined && captionArrived) || undefined}
-        className="flex min-w-0 items-center gap-2 overflow-hidden whitespace-nowrap data-reveal:animate-in data-reveal:fade-in-0"
+        className={cn(
+          "flex min-w-0 items-center gap-2 overflow-hidden whitespace-nowrap data-reveal:animate-in data-reveal:fade-in-0",
+          detail !== undefined && "max-w-1/2 shrink-0",
+        )}
       >
         <TraceTitle
           data-slot="label"
           className={cn(
-            "shrink-0 font-medium",
+            "font-medium",
             failed ? "text-destructive" : settled ? undefined : "text-foreground",
           )}
         >

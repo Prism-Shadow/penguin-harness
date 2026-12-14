@@ -130,7 +130,7 @@ async function changeActivityDisplay(page, userId, label) {
   await expect(dialog).toBeHidden();
 }
 
-const activityRoot = (page) => page.locator(".ui-frame[data-step-view]").first();
+const activityRoot = (page) => page.locator("[data-slot=activity-card][data-step-view]").first();
 const activityRows = (group) => group.locator(".ui-tree > [data-depth]");
 async function openSteps(group) {
   const toggle = group.locator("[data-group-header]");
@@ -201,7 +201,7 @@ test("compact activity follows two approvals while preserving the first reader's
   await expect(group.getByRole("button", { name: "拒绝", exact: true })).toBeVisible();
   await expect(rows.first()).not.toContainText("I will check");
 
-  const total = group.locator("[data-step-elapsed] .font-mono");
+  const total = group.locator("[data-step-elapsed] [data-slot=elapsed-time]");
   const waitingTime = await total.innerText();
   const reviewer = await context.newPage();
   await reviewer.goto(`/chat/${sessionId}`);
@@ -247,7 +247,7 @@ for (const mode of ["standard", "expanded", "compact"]) {
       await send(page, `activity clock fixture ${scenario}${reloadThinking ? " reload" : ""}`);
       const group = activityRoot(page);
       const header = group.locator("[data-group-header]");
-      const clock = header.locator("[data-step-elapsed] [data-slot=detail]");
+      const clock = header.locator("[data-step-elapsed] [data-slot=elapsed-time]");
       const count = header.locator("[data-step-count]");
       if (scenario !== "text") {
         await expect(header).toBeVisible();
@@ -263,7 +263,7 @@ for (const mode of ["standard", "expanded", "compact"]) {
         await expect(clock).toHaveText(/^[2-4]s$/, { timeout: 1500 });
       }
       const reply = page
-        .locator(".ui-stream.md-body")
+        .locator("[data-slot=markdown][data-reveal]")
         .filter({ hasText: /answer-part-1 / })
         .first();
       await expect(reply).toContainText("answer-part-2 ");
@@ -312,7 +312,7 @@ test("the live tool count and clock follow the caption in each display mode", as
         const geometry = await header.evaluate((el) => {
           const summary = el.querySelector("[data-step-summary]").getBoundingClientRect();
           const tally = el.querySelector("[data-step-count]");
-          const timer = el.querySelector("[data-step-elapsed] [data-slot=detail]");
+          const timer = el.querySelector("[data-step-elapsed] [data-slot=elapsed-time]");
           const styles = (node) => {
             const css = getComputedStyle(node);
             return [
@@ -382,8 +382,8 @@ test("reopened ten-step history keeps its compact header together on desktop and
       await expect(head).not.toContainText("read_file");
       await expect(count).toHaveText(n);
       await expect(rows).toHaveCount(activityDisplayMode === "expanded" ? 20 : 0);
-      time ??= await elapsed.locator(".font-mono").innerText();
-      await expect(elapsed.locator(".font-mono")).toHaveText(time);
+      time ??= await elapsed.locator("[data-slot=elapsed-time]").innerText();
+      await expect(elapsed.locator("[data-slot=elapsed-time]")).toHaveText(time);
       for (const width of [1280, 390, 320]) {
         await page.setViewportSize({ width, height: 800 });
         const [box, title, tally, clock, toggle] = await Promise.all(
@@ -417,7 +417,7 @@ test("reopened ten-step history keeps its compact header together on desktop and
       await expect(rows.first()).toContainText("Reviewing item 1.");
       await firstThinking.click();
     }
-    await expect(elapsed.locator(".font-mono")).toHaveText(time);
+    await expect(elapsed.locator("[data-slot=elapsed-time]")).toHaveText(time);
   }
 });
 

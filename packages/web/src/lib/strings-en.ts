@@ -2559,7 +2559,7 @@ export const en: Strings = {
     deleteGroupConfirm: (label: string, n: number): string =>
       `Delete the group “${label}”? ${n === 1 ? "Its 1 model and its" : `Its ${n} models and their`} API key configuration will be removed.`,
     groupDeleted: (n: number): string => `Group deleted (${n === 1 ? "1 model" : `${n} models`})`,
-    searchPlaceholder: "Search ID, name or provider",
+    searchPlaceholder: "ID, name, provider",
     noSearchResults: "No matching models",
     syncNewPresets: "Add new models",
     syncNewPresetsHint:
@@ -4527,7 +4527,7 @@ Example: Optimize the current app's interface so complete beginners with no tech
         "write-anywhere": "writing any file",
         network: "all network access",
         "network-beyond-localhost": "network beyond localhost",
-        "unasked-calls": "tool calls without asking (each one asks first)",
+        "unasked-calls": "tool calls without prior approval",
         "unasked-writes": "writes without asking (a call that may write asks first)",
         "every-call": "every tool call (all denied)",
         "files-everywhere": "reading and writing any file",
@@ -5961,7 +5961,7 @@ Example: Optimize the current app's interface so complete beginners with no tech
     zoomOut: "Zoom out",
     zoomIn: "Zoom in",
     linkHint:
-      "Hover a timeline segment or event row to cross-highlight, click a segment to jump to its message; the legend highlights its kind. Zoom with the buttons under it, and scroll sideways to pan.",
+      "Hover a segment or event to highlight its match. Click a segment to open the message. Drag across the time axis to zoom in, or use the zoom buttons. Scroll sideways to pan.",
     /** The Trace file picker's panel: its title, and how many files it lists. */
     filesTitle: "Trace files",
     fileCount: (n: number) => (n === 1 ? "1 file" : `${n} files`),

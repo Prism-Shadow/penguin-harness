@@ -77,7 +77,7 @@ import {
   PauseIcon,
 } from "lucide-react";
 import { openReport, type ErrorReport } from "@prismshadow/penguin-ui";
-import { S, humanizeDuration } from "@prismshadow/penguin-web/internal";
+import { S, humanizeDuration, humanizeDurationLive } from "@prismshadow/penguin-web/internal";
 
 // ---------------------------------------------------------------------------------------------
 // Clocks
@@ -146,7 +146,7 @@ export function DurationText({ duration }: { duration: RowDuration | undefined }
     <ElapsedTime
       {...(duration.sinceMs !== undefined ? { startTime: duration.sinceMs } : {})}
       offset={duration.offsetMs ?? 0}
-      format={humanizeDuration}
+      format={humanizeDurationLive}
     />
   );
 }

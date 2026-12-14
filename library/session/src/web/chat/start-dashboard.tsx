@@ -64,14 +64,20 @@ export function StartDashboard({
   return (
     <div className="ui-start flex min-h-0 flex-1 flex-col overflow-y-auto px-3 py-3 md:px-4">
       <div className="mx-auto my-auto w-full min-w-0 max-w-3xl shrink-0 py-4">
-        <div data-slot="brand" className="mb-5 flex flex-col items-center gap-1 text-center">
-          <div className="flex max-w-full items-center justify-center gap-3">
-            <div data-slot="brand-mark" className="size-12 shrink-0">
+        <div
+          data-slot="brand"
+          className="@container/brand mb-5 flex flex-col items-center gap-1 text-center"
+        >
+          <div className="flex max-w-full items-center justify-center gap-2 @xs/brand:gap-2.5 @sm/brand:gap-3">
+            <div
+              data-slot="brand-mark"
+              className="size-7 shrink-0 @3xs/brand:size-8 @xs/brand:size-10 @sm/brand:size-12"
+            >
               <PenguinLogo src={PENGUIN_LOGO_URL} className="h-full w-full rounded-[24%]" />
             </div>
             <h1
               data-slot="title"
-              className="min-w-0 text-4xl font-semibold leading-tight tracking-tight wrap-anywhere"
+              className="min-w-0 text-start text-xl font-semibold leading-tight tracking-tight wrap-anywhere @3xs/brand:text-2xl @xs/brand:text-3xl @sm/brand:text-4xl"
             >
               <AppName />
             </h1>
