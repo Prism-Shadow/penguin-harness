@@ -97,14 +97,37 @@ export interface ScreenActivity {
   readonly startedAtMs?: number;
 }
 
-/** Token, context, cost, and timing summary shown in the footer. */
+/** Active background subagent entry displayed in the footer live group. */
+export interface FooterAgent {
+  readonly id: string;
+  readonly label: string;
+  readonly detail?: string;
+  readonly toolCount?: number;
+  readonly tokens?: number;
+  readonly waiting?: boolean;
+}
+
+/** Token, context, cost, cache, and speed summary shown in the footer. */
 export interface UsageSummary {
   readonly contextTokens?: number;
   readonly contextWindow?: number;
   readonly contextPercent?: number;
+  readonly contextStale?: boolean;
   readonly totalTokens?: number;
+  readonly inputTokens?: number;
+  readonly outputTokens?: number;
+  readonly cacheRead?: number;
+  readonly cacheWrite?: number;
+  readonly cacheHitPercent?: number;
   readonly costUsd?: number;
   readonly elapsed?: string;
+  readonly tps?: number;
+  readonly tpsEstimated?: boolean;
+  readonly ttftMs?: number;
+  readonly speedTrend?: readonly number[];
+  readonly tpsMean?: number;
+  readonly tpsP10?: number;
+  readonly tpsP95?: number;
   readonly contextLabel?: string;
   readonly tokensLabel?: string;
   readonly costLabel?: string;
@@ -116,11 +139,14 @@ export interface FooterState {
   readonly model?: string;
   readonly thinkingLevel?: string;
   readonly workspace?: string;
+  readonly title?: string;
+  readonly branch?: string;
   readonly remote?: boolean;
   readonly connection?: string;
   readonly approvalMode?: string;
   readonly usage?: UsageSummary;
   readonly statusText?: string;
+  readonly agents?: readonly FooterAgent[];
 }
 
 /** Transient status message rendered in the footer for a short duration. */
