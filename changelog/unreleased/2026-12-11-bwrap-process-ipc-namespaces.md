@@ -3,6 +3,7 @@
 - **Date:** 2026-12-11
 - **Type:** fix
 - **Scope:** `sandbox-bwrap`
+- **PR:** [#2224](https://github.com/Prism-Shadow/penguin-harness/pull/2224)
 
 [中文版](2026-12-11-bwrap-process-ipc-namespaces.zh.md)
 
