@@ -29,8 +29,6 @@ import {
   AlertDialogFooter,
   AlertDialogHeader,
   AlertDialogTitle,
-  Avatar,
-  AvatarFallback,
   Button,
   ChatHeader,
   ChatHeaderActions,
@@ -76,11 +74,10 @@ import {
   TextIcon,
   UserPlusIcon,
 } from "lucide-react";
-import { avatarInitial } from "@prismshadow/penguin-ui";
 
 import { api, S, useProject, Truncated, toastApiError } from "@prismshadow/penguin-web/internal";
 
-import { EmployeeAvatar, FACE_PX } from "./employee-avatar";
+import { EmployeeAvatar, FACE_PX, PersonAvatar, personAvatarKind } from "./employee-avatar";
 import { ChannelTextDialog } from "./channel-dialogs";
 import { channelIcon } from "./shared";
 import { channelLabel, inviteCandidates, isAllHands, type InviteCandidate } from "./channel-list";
@@ -93,33 +90,16 @@ export const DESK_ICON = DoorOpenIcon;
 /** Members shown as avatars before the count takes over. */
 const AVATAR_STACK = 3;
 
-/** A person's initial disc, the kit's Avatar with the initial as its fallback. */
-function PersonDisc({ id, name, size }: { id: string; name: string; size: number }) {
-  return (
-    <Avatar className="shrink-0" style={{ width: size, height: size }}>
-      <AvatarFallback>
-        {avatarInitial(name, id)}
-      </AvatarFallback>
-    </Avatar>
-  );
-}
-
-/** One member's avatar: an employee's tile, a person's initial disc. */
+/** One member's avatar: an employee's tile, a person's default glyph. */
 function MemberAvatar({ member, size }: { member: OrgChannelMember; size: number }) {
   const parsed = parsePrincipal(member.principal);
   if (parsed.kind === "agent") {
     return <EmployeeAvatar id={parsed.id} size={size} className="shrink-0 rounded-md" />;
   }
-  return (
-    <PersonDisc
-      id={parsed.kind === "user" ? parsed.id : member.principal}
-      name={member.name}
-      size={size}
-    />
-  );
+  return <PersonAvatar kind={personAvatarKind(parsed.kind)} size={size} />;
 }
 
-/** The first few members as overlapping avatars: an employee's face, a person's initial. */
+/** The first few members as overlapping avatars: an employee's face, a person's glyph. */
 function MemberStack({ members }: { members: readonly OrgChannelMember[] }) {
   return (
     <span aria-hidden className="flex -space-x-1 *:ring-2 *:ring-background">
@@ -172,7 +152,7 @@ function MemberPopover({
       <PopoverContent
         align="end"
         aria-label={S.company.channels.memberList}
-        className="max-h-[60vh] w-80 overflow-y-auto"
+        className="max-h-[60vh] w-72 overflow-y-auto p-1.5"
       >
         {members.length === 0 ? (
           <Item size="sm">
@@ -181,9 +161,16 @@ function MemberPopover({
             </ItemContent>
           </Item>
         ) : (
-          <ItemGroup aria-label={S.company.channels.memberList}>
+          // One row shape for an employee and a person: 32px, no border, the avatar and the name.
+          // An employee's row carries the way to its desk at the trailing edge, shown while the
+          // row is pointed at or holds the focus (always on a touch screen, which has neither).
+          <ItemGroup aria-label={S.company.channels.memberList} className="gap-0">
             {members.map((m) => (
-              <Item key={m.principal} size="xs">
+              <Item
+                key={m.principal}
+                size="xs"
+                className="group/member min-h-8 flex-nowrap border-0 px-2 py-0 hover:bg-muted focus-within:bg-muted"
+              >
                 <ItemMedia>
                   <MemberAvatar member={m} size={FACE_PX.row} />
                 </ItemMedia>
@@ -193,16 +180,23 @@ function MemberPopover({
                   </ItemTitle>
                 </ItemContent>
                 {m.kind === "agent" && (
-                  <ItemActions>
-                    <Button
-                      variant="ghost"
-                      size="xs"
-                      disabled={openingDesk !== null}
-                      onClick={() => onOpenDesk(m.principal)}
-                    >
-                      {openingDesk === m.principal ? <Spinner /> : <DoorOpenIcon />}
-                      {S.company.openDesk}
-                    </Button>
+                  <ItemActions className="opacity-0 group-focus-within/member:opacity-100 group-hover/member:opacity-100 pointer-coarse:opacity-100">
+                    <Tooltip>
+                      <TooltipTrigger
+                        render={
+                          <Button
+                            variant="ghost"
+                            size="icon-xs"
+                            aria-label={`${S.company.openDesk}: ${m.name}`}
+                            disabled={openingDesk !== null}
+                            onClick={() => onOpenDesk(m.principal)}
+                          />
+                        }
+                      >
+                        {openingDesk === m.principal ? <Spinner /> : <DoorOpenIcon />}
+                      </TooltipTrigger>
+                      <TooltipContent>{S.company.openDesk}</TooltipContent>
+                    </Tooltip>
                   </ItemActions>
                 )}
               </Item>

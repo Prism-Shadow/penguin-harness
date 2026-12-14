@@ -243,7 +243,9 @@ function DeskRow({
   );
   const content = (
     <>
-      <EmployeeAvatar id={row.agentId} size={FACE_PX.row} className="shrink-0 rounded-md" />
+      {/* A 22px face centred on the 16px marks' axis: 3px out on both sides, so the name also
+          starts where a nav row's label does. */}
+      <EmployeeAvatar id={row.agentId} size={FACE_PX.row} className="-mx-[3px] shrink-0 rounded-md" />
       {/* Who, then the note that tells them apart (deskRowLabel); the note yields first when
           the row runs out of room. */}
       <span className="flex min-w-0 flex-1 items-baseline gap-1">
@@ -432,7 +434,7 @@ function FoldGroup({
 }) {
   return (
     <Collapsible open={open} onOpenChange={onOpenChange} className="group/collapsible">
-      <SidebarGroup>
+      <SidebarGroup className="px-0">
         <SidebarGroupLabel render={<CollapsibleTrigger />} className="w-full gap-1.5">
           {label}
           {count !== undefined && <span className="tabular-nums">{count}</span>}

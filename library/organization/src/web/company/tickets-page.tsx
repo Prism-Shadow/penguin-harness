@@ -42,6 +42,7 @@ import {
   Badge,
   Button,
   Dialog,
+  DialogBody,
   DialogContent,
   DialogFooter,
   DialogHeader,
@@ -114,9 +115,11 @@ import {
 import {
   DueField,
   MoveTicketConfirm,
+  NotifyField,
   PriorityField,
   TicketSelectField,
   TicketTextField,
+  useProjectMemberIds,
 } from "./ticket-dialog";
 import { dismissHint, hintKey, isHintDismissed } from "./page-hints";
 import { agentPrincipal, splitPrincipalList } from "./principals";
@@ -286,31 +289,47 @@ export function TicketsPage() {
             </ItemDescription>
           )}
         </ItemContent>
-        {/* min-w-0: a long owner name is cut inside the card, not carried across the next columns. */}
-        <ItemFooter className="min-w-0 flex-wrap justify-start gap-1.5">
-          <PriorityBadge priority={t.priority} />
-          {t.due !== undefined && (
-            <Badge variant={overdue ? "destructive" : "outline"} className="tabular-nums">
-              <ClockIcon aria-hidden />
-              {t.due}
-              {overdue && <span className="sr-only">{S.company.tickets.overdue}</span>}
-            </Badge>
-          )}
-          {isBlocked(t) && (
-            <BlockedBadge
-              reason={t.blocked ?? ""}
-              {...(t.blockedBy !== undefined ? { by: t.blockedBy } : {})}
-            />
-          )}
-          {t.invalid !== undefined && (
-            <Badge variant="destructive">
-              <InvalidIcon aria-hidden />
-              {S.company.tickets.invalid}
-            </Badge>
-          )}
-          <span className="ms-auto flex min-w-0 max-w-full overflow-hidden text-xs text-muted-foreground">
-            <PrincipalChip principal={t.owner} names={names} size={16} />
-          </span>
+        {/* One anatomy on every card: the title, one row of marks, the owner in one corner. In a
+            board column the owner has the row under the marks, at its start; on a card wide
+            enough to hold both (a phone's full-width column) it ends the marks' row. The switch
+            is the card's own width (a container query), never how many marks a ticket has. */}
+        <ItemFooter className="@container min-w-0">
+          <div className="flex w-full min-w-0 flex-col gap-1.5 @[18rem]:flex-row @[18rem]:items-center @[18rem]:justify-between">
+            <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+              <PriorityBadge priority={t.priority} />
+              {t.due !== undefined && (
+                <Badge variant={overdue ? "destructive" : "outline"} className="tabular-nums">
+                  <ClockIcon aria-hidden />
+                  {/* The year only when it is not this one: the mark stays short enough for a
+                      blocked ticket's row to hold all three. */}
+                  {t.due.startsWith(`${todayKey.slice(0, 4)}-`) ? (
+                    <>
+                      <span className="sr-only">{t.due.slice(0, 5)}</span>
+                      {t.due.slice(5)}
+                    </>
+                  ) : (
+                    t.due
+                  )}
+                  {overdue && <span className="sr-only">{S.company.tickets.overdue}</span>}
+                </Badge>
+              )}
+              {isBlocked(t) && (
+                <BlockedBadge
+                  reason={t.blocked ?? ""}
+                  {...(t.blockedBy !== undefined ? { by: t.blockedBy } : {})}
+                />
+              )}
+              {t.invalid !== undefined && (
+                <Badge variant="destructive">
+                  <InvalidIcon aria-hidden />
+                  {S.company.tickets.invalid}
+                </Badge>
+              )}
+            </div>
+            <span className="flex min-w-0 max-w-full shrink-0 overflow-hidden text-xs text-muted-foreground @[18rem]:max-w-[50%]">
+              <PrincipalChip principal={t.owner} names={names} size={16} />
+            </span>
+          </div>
         </ItemFooter>
       </>
     );
@@ -653,6 +672,7 @@ function CreateTicketForm({
   );
   const { title, slug, goal, acceptance, owner, parent, notify, priority, due } = form.draft;
   const [busy, setBusy] = useState(false);
+  const memberIds = useProjectMemberIds(projectId);
   const requestClose = useGuardedClose(onClose, form.scope, { locked: busy });
   // Checked on Create (the kit's Forms pattern); after the first press, as each field changes.
   const [submitted, setSubmitted] = useState(false);
@@ -704,26 +724,20 @@ function CreateTicketForm({
         if (!open) requestClose();
       }}
     >
-      {/* The scrolling-body dialog: the header and the footer stay, the fields scroll between
-          them, so Create is always on screen however tall the textareas grow. */}
-      <DialogContent className="max-h-[calc(100svh-2rem)] sm:max-w-lg">
+      {/* The kit's scrolling-body dialog: the header and the footer stay, the fields scroll
+          between them (DialogBody), so Create is always whole however tall the textareas grow. */}
+      <DialogContent className="sm:max-w-lg">
         <DialogHeader>
           <DialogTitle>{S.company.tickets.createTitle}</DialogTitle>
         </DialogHeader>
         <form
           noValidate
-          className="flex min-h-0 flex-1 flex-col"
           onSubmit={(e) => {
             e.preventDefault();
             void submit();
           }}
         >
-          <div
-            tabIndex={0}
-            role="region"
-            aria-label={S.company.tickets.createTitle}
-            className="scroll-fade-y -mx-1 min-h-0 flex-1 overflow-y-auto px-1 py-1 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring focus-visible:outline-solid"
-          >
+          <DialogBody>
             <FieldGroup className="gap-4">
               <TicketTextField
                 id={`${ids}-title`}
@@ -785,19 +799,16 @@ function CreateTicketForm({
                 />
                 <DueField value={due} onChange={(next) => form.patch({ due: next })} />
               </div>
-              <TicketTextField
-                label={S.company.tickets.notify}
-                optional
+              <NotifyField
                 value={notify}
-                description={S.company.tickets.notifyHint}
-                info={S.company.tickets.notifyInfo}
-                mono
+                employees={employees}
+                members={memberIds}
                 onChange={(v) => form.patch({ notify: v })}
               />
             </FieldGroup>
-          </div>
+          </DialogBody>
           {/* A submit button inside the form: Enter in a one-line field creates, as Create does. */}
-          <DialogFooter className="mt-4">
+          <DialogFooter>
             <Button type="button" variant="outline" onClick={requestClose} disabled={busy}>
               {S.common.cancel}
             </Button>

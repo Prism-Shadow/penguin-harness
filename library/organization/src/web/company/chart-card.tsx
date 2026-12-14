@@ -235,17 +235,19 @@ export function ChartCard({
             </Tooltip>
           </EntityCardContent>
           <EntityCardFooter className="mt-0 w-full">
-            <MetaLine className="w-full text-xs">
+            {/* One line, always: the card's box is fixed by the layout, so a line that wrapped
+                would hang below it. The state's word gives way before the figures do. */}
+            <MetaLine className="w-full flex-nowrap text-xs">
               {/* No Agent, no run state: a dot would claim one. */}
               {!missing && (
-                <MetaLineItem>
+                <MetaLineItem className="min-w-0 shrink [&_[data-slot=status-label]]:truncate [&_[data-slot=status]]:min-w-0">
                   <ChartStateDot state={state} />
                 </MetaLineItem>
               )}
               <Tooltip>
                 <TooltipTrigger
                   render={
-                    <MetaLineItem className={cn("tabular-nums", warned && "text-foreground")}>
+                    <MetaLineItem className={cn("shrink-0 tabular-nums last:shrink-0", warned && "text-foreground")}>
                       {warned && <StatusIcon status={tone === "danger" ? "error" : "warning"} />}
                       {spend}
                     </MetaLineItem>

@@ -21,7 +21,10 @@ import {
   Field,
   FieldError,
   FieldLabel,
-  Input,
+  InputGroup,
+  InputGroupAddon,
+  InputGroupInput,
+  InputGroupText,
   Link,
   StatusDot,
   Tooltip,
@@ -45,7 +48,7 @@ import type {
 import { S, formatPercent } from "@prismshadow/penguin-web/internal";
 import type { Currency } from "@prismshadow/penguin-web/internal";
 
-import { EmployeeAvatar } from "./employee-avatar";
+import { EmployeeAvatar, PersonAvatar, personAvatarKind } from "./employee-avatar";
 import { formatOrgMoney, toStoredUsd, unitLabel } from "./budget-input";
 
 import { parsePrincipal } from "./principals";
@@ -239,14 +242,6 @@ export function spendLabel(cost: number, currency: Currency, budget?: number, ra
 }
 
 /** The unit that follows a budget box: the currency the reader picked, and the period ("$ / month"). */
-function MoneyPerMonthUnit({ currency }: { currency: Currency }) {
-  return (
-    <span className="shrink-0 whitespace-nowrap text-xs text-muted-foreground">
-      {unitLabel(currency, S)}
-    </span>
-  );
-}
-
 /** What a budget typed in another currency will actually be stored as (budgets live in USD). */
 export function StoredUsdNote({ usd, currency }: { usd: number | null; currency: Currency }) {
   if (currency === "USD" || usd === null) return null;
@@ -300,6 +295,7 @@ export function MoneyPerMonthInput({
   disabled = false,
   autoFocus = false,
   optional = false,
+  trailing,
   onChange,
 }: {
   label: string;
@@ -312,6 +308,8 @@ export function MoneyPerMonthInput({
   autoFocus?: boolean;
   /** Left empty, there is no cap: the label says (optional). */
   optional?: boolean;
+  /** An action on the value (the edit's "No limit"), beside the box. */
+  trailing?: ReactNode;
   onChange: (text: string) => void;
 }) {
   const controlId = useId();
@@ -326,13 +324,14 @@ export function MoneyPerMonthInput({
         </FieldLabel>
       )}
       <div className="flex items-center gap-2">
-        <Input
+        {/* A text box with the decimal keypad, not `type="number"`: no browser spinner, and
+            what is typed is checked by isBudgetText like every other field. The unit is the
+            group's trailing addon. */}
+        <InputGroup className="min-w-0 flex-1">
+          <InputGroupInput
           id={controlId}
-          type="number"
           inputMode="decimal"
-          min={0}
-          step="any"
-          className="min-w-0 flex-1"
+          autoComplete="off"
           value={value}
           disabled={disabled}
           autoFocus={autoFocus}
@@ -340,8 +339,12 @@ export function MoneyPerMonthInput({
           {...(placeholder !== undefined ? { placeholder } : {})}
           {...(error !== undefined ? { "aria-describedby": errorId } : {})}
           onChange={(e) => onChange(e.target.value)}
-        />
-        <MoneyPerMonthUnit currency={currency} />
+          />
+          <InputGroupAddon align="inline-end">
+            <InputGroupText>{unitLabel(currency, S)}</InputGroupText>
+          </InputGroupAddon>
+        </InputGroup>
+        {trailing}
       </div>
       {error !== undefined && <FieldError id={errorId}>{error}</FieldError>}
       <StoredUsdNote usd={toStoredUsd(value, currency)} currency={currency} />
@@ -404,31 +407,7 @@ export function principalLabel(principal: string, names: ReadonlyMap<string, str
   }
 }
 
-/** A person's initial disc, the size of an employee's tile beside it. */
-function PersonInitial({
-  name,
-  size = 14,
-  className,
-}: {
-  name: string;
-  size?: number;
-  className?: string;
-}) {
-  return (
-    <span
-      aria-hidden
-      style={{ width: size, height: size, fontSize: Math.round(size * 0.6) }}
-      className={cn(
-        "flex shrink-0 items-center justify-center rounded-full bg-primary font-semibold text-primary-foreground",
-        className,
-      )}
-    >
-      {name.slice(0, 1).toUpperCase()}
-    </span>
-  );
-}
-
-/** A principal as an avatar plus its name (agents get their tile; people a plain initial disc). */
+/** A principal as an avatar plus its name (an employee gets its tile; a person, everyone and the system the default glyphs). */
 export function PrincipalChip({
   principal,
   names,
@@ -445,7 +424,7 @@ export function PrincipalChip({
       {p.kind === "agent" ? (
         <EmployeeAvatar id={p.id} size={size} className="shrink-0 rounded" />
       ) : (
-        <PersonInitial name={label} size={size} />
+        <PersonAvatar kind={personAvatarKind(p.kind)} size={size} />
       )}
       <span className="truncate">{label}</span>
     </span>

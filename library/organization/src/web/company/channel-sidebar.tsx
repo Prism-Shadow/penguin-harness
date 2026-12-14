@@ -264,9 +264,12 @@ export function ChannelSidebar({
     groups.others.length === 0 &&
     groups.archived.length === 0;
 
+  // Every group sits flush in the column (`px-0`): the shell's scroll area already insets its
+  // rows, so a channel or a desk row has the nav rows' x, width and selected fill, and the
+  // marks of all three share one axis.
   return (
     <>
-      <SidebarGroup>
+      <SidebarGroup className="px-0">
         <SidebarGroupLabel>{S.company.channels.listTitle}</SidebarGroupLabel>
         <NewChannelButton
           projectId={projectId}
@@ -305,7 +308,7 @@ export function ChannelSidebar({
         </SidebarGroupContent>
       </SidebarGroup>
       {groups.others.length > 0 && (
-        <SidebarGroup>
+        <SidebarGroup className="px-0">
           <SidebarGroupLabel className="gap-1.5">
             {S.company.channels.others}
             <span className="tabular-nums">{groups.others.length}</span>
@@ -317,7 +320,7 @@ export function ChannelSidebar({
       )}
       {groups.archived.length > 0 && (
         <Collapsible open={archivedOpen} onOpenChange={setArchivedOpen} className="group/collapsible">
-          <SidebarGroup>
+          <SidebarGroup className="px-0">
             <SidebarGroupLabel render={<CollapsibleTrigger />} className="w-full gap-1.5">
               {S.company.channels.archivedGroup}
               <span className="tabular-nums">{groups.archived.length}</span>

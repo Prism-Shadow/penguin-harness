@@ -54,6 +54,18 @@ import {
   AlertDialogTitle,
   Badge,
   Button,
+  Collapsible,
+  CollapsibleContent,
+  CollapsibleTrigger,
+  Combobox,
+  ComboboxChip,
+  ComboboxChips,
+  ComboboxChipsInput,
+  ComboboxContent,
+  ComboboxEmpty,
+  ComboboxItem,
+  ComboboxList,
+  ComboboxValue,
   CopyButton,
   DatePicker,
   DescriptionList,
@@ -65,9 +77,6 @@ import {
   FieldError,
   FieldGroup,
   FieldLabel,
-  Fold,
-  FoldContent,
-  FoldTrigger,
   Input,
   Item,
   ItemActions,
@@ -110,8 +119,15 @@ import {
   TooltipTrigger,
   cn,
   toast,
+  useComboboxAnchor,
 } from "@prismshadow/penguin-kit";
-import { ArrowLeftIcon, CircleAlertIcon, PencilIcon, TriangleAlertIcon } from "lucide-react";
+import {
+  ArrowLeftIcon,
+  ChevronDownIcon,
+  CircleAlertIcon,
+  PencilIcon,
+  TriangleAlertIcon,
+} from "lucide-react";
 import { guardLeave, useGuardedClose, useUnsavedChanges } from "@prismshadow/penguin-ui";
 import {
   api,
@@ -154,6 +170,17 @@ import { dayKey } from "./calendar-geom";
 import { chatPath } from "./temp-session";
 
 const PRIORITIES: readonly OrgTicketPriority[] = ["P0", "P1", "P2"];
+
+/**
+ * The sheet's section heads, all one shape whether or not a head has an action or folds: the
+ * title sits in a row as tall as the head's `sm` button, so it is centred on that button and a
+ * head without one is no shorter; the action keeps the title's row on a phone too (the sheet is
+ * the full width there, and the titles are one or two words).
+ */
+const SECTION_HEAD = "max-sm:has-data-[slot=section-action]:grid-cols-[minmax(0,1fr)_auto]";
+const SECTION_TITLE = "min-h-7";
+const SECTION_ACTION =
+  "row-span-1 flex-nowrap max-sm:col-start-2 max-sm:row-start-1 max-sm:mt-0 max-sm:justify-self-end";
 
 /** The sections that edit in place; one at a time, so a save always names what it rewrites. */
 type Section = "summary" | "goal" | "acceptance" | "result";
@@ -291,6 +318,7 @@ function TicketDialog({
   const [moveTarget, setMoveTarget] = useState("");
   const [pendingMove, setPendingMove] = useState<OrgTicketStatus | null>(null);
   const [busy, setBusy] = useState(false);
+  const memberIds = useProjectMemberIds(projectId);
   const names = new Map(employees.map((e) => [e.agentId, e.name]));
   const titles = new Map(tickets.map((t) => [t.ticketId, t.title]));
   /** Whether the board and roster on hand are this organization's, so the fields can read names. */
@@ -566,9 +594,11 @@ function TicketDialog({
   /** A section of the body: its title, its edit controls, what it holds. */
   const section = (title: string, actions: ReactNode, body: ReactNode) => (
     <Section>
-      <SectionHeader>
-        <SectionTitle render={<h3 />}>{title}</SectionTitle>
-        {actions !== null && <SectionAction>{actions}</SectionAction>}
+      <SectionHeader className={SECTION_HEAD}>
+        <SectionTitle render={<h3 />} className={SECTION_TITLE}>
+          {title}
+        </SectionTitle>
+        {actions !== null && <SectionAction className={SECTION_ACTION}>{actions}</SectionAction>}
       </SectionHeader>
       <SectionContent>{body}</SectionContent>
     </Section>
@@ -755,12 +785,10 @@ function TicketDialog({
                       onChange={(due) => setSummaryDraft({ ...summaryDraft, due })}
                     />
                     <div className="sm:col-span-2">
-                      <TicketTextField
-                        label={S.company.tickets.notify}
+                      <NotifyField
                         value={summaryDraft.notify}
-                        description={S.company.tickets.notifyHint}
-                        info={S.company.tickets.notifyInfo}
-                        mono
+                        employees={employees}
+                        members={memberIds}
                         onChange={(notify) => setSummaryDraft({ ...summaryDraft, notify })}
                       />
                     </div>
@@ -844,7 +872,8 @@ function TicketDialog({
                   {detail.progress.length === 0 ? (
                     <QuietLine>{S.company.tickets.progressEmpty}</QuietLine>
                   ) : (
-                    <ul className="flex list-disc flex-col gap-1 ps-5 marker:text-muted-foreground">
+                    // The Markdown body's own list metrics (indent, marker, item inset): one list style.
+                    <ul className="ms-6 flex list-disc flex-col gap-1 marker:text-muted-foreground *:ps-1">
                       {detail.progress.map((p, i) => (
                         <li key={`${i}-${p}`}>
                           <PathMarkdown text={p} scope={{ projectId }} />
@@ -881,7 +910,7 @@ function TicketDialog({
 
               {/* What hangs off the ticket, folded on every visit: each fold's label says how
                   much is inside, so a reader decides from the closed row whether to open it. */}
-              <div className="flex flex-col gap-2">
+              <>
                 <TicketFold
                   title={S.company.tickets.children}
                   summary={
@@ -1034,7 +1063,7 @@ function TicketDialog({
                     </Timeline>
                   )}
                 </TicketFold>
-              </div>
+              </>
             </>
           )}
         </div>
@@ -1194,6 +1223,109 @@ export function TicketTextField({
   );
 }
 
+/** The "" choice of a pick-one list, as the Select holds it. */
+const NO_VALUE = "\u0000none";
+
+/** Who can be told about a ticket: the organization's employees, then the Project's members. */
+interface NotifyOption {
+  value: string;
+  label: string;
+}
+
+/** The Project's members' user ids, for the pickers that name people; empty until read (or refused). */
+export function useProjectMemberIds(projectId: string): readonly string[] {
+  const [ids, setIds] = useState<readonly string[]>([]);
+  useEffect(() => {
+    let cancelled = false;
+    setIds([]);
+    api
+      .listMembers(projectId)
+      .then((res) => {
+        if (!cancelled) setIds(res.members.map((m) => m.userId));
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, [projectId]);
+  return ids;
+}
+
+/**
+ * Who hears about the ticket: a multi-select of employees and members (the kit's Combobox with
+ * chips), each drawn as on the rest of the board. The form keeps the comma-separated list the
+ * ticket file stores; a principal already on the ticket that is neither an employee nor a
+ * member stays on the list, so opening the form never drops it.
+ */
+export function NotifyField({
+  value,
+  onChange,
+  employees,
+  members,
+}: {
+  value: string;
+  onChange: (value: string) => void;
+  employees: ReadonlyArray<{ agentId: string; name: string }>;
+  members: readonly string[];
+}) {
+  const id = useId();
+  const anchor = useComboboxAnchor();
+  const names = new Map(employees.map((e) => [e.agentId, e.name]));
+  const picked = splitPrincipalList(value);
+  const known: NotifyOption[] = [
+    ...employees.map((e) => ({ value: agentPrincipal(e.agentId), label: e.name })),
+    ...members.map((m) => ({ value: `user:${m}`, label: m })),
+  ];
+  const options: NotifyOption[] = [
+    ...known,
+    ...picked
+      .filter((p) => !known.some((o) => o.value === p))
+      .map((p) => ({ value: p, label: principalLabel(p, names) })),
+  ];
+  return (
+    <Field>
+      <FieldLabel htmlFor={id} info={S.company.tickets.notifyInfo} optional>
+        {S.company.tickets.notify}
+      </FieldLabel>
+      <Combobox
+        multiple
+        autoHighlight
+        items={options}
+        value={options.filter((o) => picked.includes(o.value))}
+        onValueChange={(next: NotifyOption[]) => onChange(next.map((o) => o.value).join(", "))}
+        isItemEqualToValue={(a: NotifyOption, b: NotifyOption) => a.value === b.value}
+        itemToStringLabel={(o: NotifyOption) => o.label}
+      >
+        <ComboboxChips ref={anchor} className="w-full">
+          <ComboboxValue>
+            {(values: NotifyOption[]) => (
+              <>
+                {values.map((o) => (
+                  <ComboboxChip key={o.value}>{o.label}</ComboboxChip>
+                ))}
+                <ComboboxChipsInput
+                  id={id}
+                  placeholder={values.length === 0 ? S.company.tickets.notifySearch : ""}
+                />
+              </>
+            )}
+          </ComboboxValue>
+        </ComboboxChips>
+        <ComboboxContent anchor={anchor}>
+          <ComboboxEmpty>{S.company.tickets.notifyNoMatch}</ComboboxEmpty>
+          <ComboboxList>
+            {(o: NotifyOption) => (
+              <ComboboxItem key={o.value} value={o}>
+                <PrincipalChip principal={o.value} names={names} size={16} />
+              </ComboboxItem>
+            )}
+          </ComboboxList>
+        </ComboboxContent>
+      </Combobox>
+    </Field>
+  );
+}
+
 /** A ticket form's pick-one list (owner, parent). "" is a real choice here: yourself, no parent. */
 export function TicketSelectField({
   label,
@@ -1207,22 +1339,23 @@ export function TicketSelectField({
   onChange: (value: string) => void;
 }) {
   const id = useId();
-  // The kit's Select holds null for "nothing chosen"; "" is mapped to it and back.
-  const options = items.map((i) => ({ value: i.value === "" ? null : i.value, label: i.label }));
+  // "" is a choice like the others ("Yourself", "None"), so it is held as a value of its own:
+  // the kit's Select draws null, "nothing chosen", in the placeholder's colour.
+  const options = items.map((i) => ({ value: i.value === "" ? NO_VALUE : i.value, label: i.label }));
   return (
     <Field>
       <FieldLabel htmlFor={id}>{label}</FieldLabel>
       <Select
         items={options}
-        value={value === "" ? null : value}
-        onValueChange={(v) => onChange(typeof v === "string" ? v : "")}
+        value={value === "" ? NO_VALUE : value}
+        onValueChange={(v) => onChange(typeof v === "string" && v !== NO_VALUE ? v : "")}
       >
         <SelectTrigger id={id} className="w-full">
           <SelectValue />
         </SelectTrigger>
         <SelectContent>
           {options.map((o) => (
-            <SelectItem key={o.value ?? ""} value={o.value}>
+            <SelectItem key={o.value} value={o.value}>
               {o.label}
             </SelectItem>
           ))}
@@ -1377,8 +1510,9 @@ export function MoveTicketConfirm({
 }
 
 /**
- * What hangs off the ticket, folded on every visit: the kit's Fold, its label carrying how much
- * is inside. Nothing is persisted: what hangs off a ticket is looked up, not tracked.
+ * What hangs off the ticket, folded on every visit: a section like the ones above it (the same
+ * title style, rule and left edge) whose title is the fold's button, carrying how much is
+ * inside. Nothing is persisted: what hangs off a ticket is looked up, not tracked.
  */
 function TicketFold({
   title,
@@ -1391,12 +1525,24 @@ function TicketFold({
   children: ReactNode;
 }) {
   return (
-    <Fold>
-      <FoldTrigger>
-        {title}
-        <span className="font-normal text-muted-foreground">{summary}</span>
-      </FoldTrigger>
-      <FoldContent className="pt-2">{children}</FoldContent>
-    </Fold>
+    <Collapsible render={<Section />} className="group/fold not-data-open:gap-0">
+      <SectionHeader>
+        <SectionTitle render={<h3 />} className={SECTION_TITLE}>
+          <CollapsibleTrigger className="-mx-1 flex min-h-7 min-w-0 flex-1 cursor-pointer items-center gap-2 rounded-md px-1 text-start outline-none focus-visible:ring-2 focus-visible:ring-ring">
+            {title}
+            <span className="min-w-0 truncate text-sm font-normal text-muted-foreground">
+              {summary}
+            </span>
+            <ChevronDownIcon
+              aria-hidden
+              className="ms-auto size-4 shrink-0 text-muted-foreground motion-chevron group-data-open/fold:rotate-180"
+            />
+          </CollapsibleTrigger>
+        </SectionTitle>
+      </SectionHeader>
+      <CollapsibleContent>
+        <SectionContent>{children}</SectionContent>
+      </CollapsibleContent>
+    </Collapsible>
   );
 }

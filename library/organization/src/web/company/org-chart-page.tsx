@@ -21,9 +21,9 @@
  * The drawing is a canvas, not a page section: the frame fills what is left of the window and
  * clips, and the whole tree is one absolutely positioned layer placed by a single transform,
  * so panning and zooming never re-layout a card. It opens fitted — the whole tree visible and
- * centred — unless the fit would draw the cards below a readable size (a phone, a wide tree):
- * then it opens at 100%, the top of the tree in view, and the percent button still fits the
- * whole. From there the wheel zooms around the cursor, a drag anywhere that is not a
+ * centred — and when that would draw the cards below a readable size it opens fitted to the
+ * frame's width instead, from the top of the tree: no card is ever cut at the sides, and the
+ * percent button still fits the whole. From there the wheel zooms around the cursor, a drag anywhere that is not a
  * control pans, and the header's − / + step around the frame's centre while the percent
  * readout goes back to the fit. The fit is re-taken as the drawing or the frame changes size
  * (a hire widens the tree, a sidebar collapse widens the frame) until the reader moves the
@@ -165,16 +165,19 @@ function isInteractive(target: EventTarget | null): boolean {
  * finds no scroller, which only leaves the canvas one padding too tall.
  */
 function columnBottom(el: HTMLElement): number {
+  // The padding may be the scroller's own or its column's (the kit's PageFrame pads the column).
+  let padding = 0;
   for (let node = el.parentElement; node !== null; node = node.parentElement) {
     const style = getComputedStyle(node);
+    padding += parseFloat(style.paddingBottom) || 0;
     if (style.overflowY === "auto" || style.overflowY === "scroll") {
-      return node.getBoundingClientRect().bottom - (parseFloat(style.paddingBottom) || 0);
+      return node.getBoundingClientRect().bottom - padding;
     }
   }
   return window.innerHeight;
 }
 
-/** The smallest scale the chart opens at fitted; below it, it opens at 100% (a 12px caption stays at least 9px). */
+/** The smallest scale the chart opens at with the whole tree in view; below it, it opens fitted to the width. */
 const READABLE_SCALE = 0.75;
 
 export function OrgChartPage() {
@@ -248,15 +251,19 @@ export function OrgChartPage() {
     [layout],
   );
   const fit = useMemo(() => fitView(frame, drawing), [frame, drawing]);
-  // Below this scale a card's 12px caption draws under 9px: open at 100% instead, centred on
-  // the tree's top (the root) — panning finds the rest, the percent button fits the whole.
-  const opening = useMemo<CanvasView>(
-    () =>
-      fit.scale >= READABLE_SCALE
-        ? fit
-        : { scale: 1, x: (frame.width - drawing.width) / 2, y: 0 },
-    [fit, frame, drawing],
-  );
+  // The chart opens with the whole tree in the frame whenever that keeps it readable. When it
+  // would not (a phone, a wide tree), it opens fitted to the frame's WIDTH instead, from the
+  // tree's top: every card is whole and nothing is cut at the sides, and a tall tree pans down.
+  // The percent button still fits the whole.
+  const opening = useMemo<CanvasView>(() => {
+    if (fit.scale >= READABLE_SCALE || !(drawing.width > 0) || !(frame.width > 0)) return fit;
+    const scale = Math.max(fit.scale, Math.min(1, frame.width / drawing.width));
+    return {
+      scale,
+      x: (frame.width - drawing.width * scale) / 2,
+      y: Math.max(0, (frame.height - drawing.height * scale) / 2),
+    };
+  }, [fit, frame, drawing]);
   const current = view ?? opening;
   const percent = Math.round(current.scale * 100);
 
@@ -332,6 +339,9 @@ export function OrgChartPage() {
   // the frame (or the window) keeps panning and still ends cleanly.
   // Primary button only: a secondary click opens a card's menu instead.
   const panStart = useRef<{ id: number; x: number; y: number; view: CanvasView } | null>(null);
+  /** Set while a press focuses the canvas, so the ring is the keyboard's alone. */
+  const pointerFocus = useRef(false);
+  const [keyboardFocus, setKeyboardFocus] = useState(false);
   const endPan = (event: ReactPointerEvent<HTMLDivElement>) => {
     if (panStart.current?.id !== event.pointerId) return;
     panStart.current = null;
@@ -345,7 +355,10 @@ export function OrgChartPage() {
       if (event.button !== 0 || panStart.current !== null || isInteractive(event.target)) return;
       // The keyboard shortcuts act on the focused canvas, and a click is how a pointer user
       // gets there; Safari does not focus a tabindex'd div on its own.
+      // That focus is a pointer's: it draws no ring (DESIGN.md §Focus and state).
+      pointerFocus.current = true;
       event.currentTarget.focus();
+      pointerFocus.current = false;
       event.currentTarget.setPointerCapture?.(event.pointerId);
       panStart.current = {
         id: event.pointerId,
@@ -510,7 +523,7 @@ export function OrgChartPage() {
         <TooltipTrigger
           render={
             <Button
-              size="icon-sm"
+              size="icon"
               variant="outline"
               aria-label={S.company.chart.zoomOut}
               disabled={current.scale <= ZOOM_MIN}
@@ -526,7 +539,6 @@ export function OrgChartPage() {
         <TooltipTrigger
           render={
             <Button
-              size="sm"
               variant="outline"
               aria-label={`${S.company.chart.zoomFit} · ${percent}%`}
               onClick={() => {
@@ -545,7 +557,7 @@ export function OrgChartPage() {
         <TooltipTrigger
           render={
             <Button
-              size="icon-sm"
+              size="icon"
               variant="outline"
               aria-label={S.company.chart.zoomIn}
               disabled={current.scale >= ZOOM_MAX}
@@ -615,9 +627,21 @@ export function OrgChartPage() {
             aria-label={S.company.chart.canvas}
             tabIndex={0}
             onKeyDown={onCanvasKeyDown}
+            onFocus={(event) => {
+              if (event.target === event.currentTarget) {
+                setKeyboardFocus(
+                  !pointerFocus.current && event.currentTarget.matches(":focus-visible"),
+                );
+              }
+            }}
+            onBlur={(event) => {
+              if (event.target === event.currentTarget) setKeyboardFocus(false);
+            }}
             {...panDrag}
             style={{ height: frame.height, touchAction: "none" }}
-            className={`relative select-none overflow-hidden rounded-xl bg-muted/40 ring-1 ring-foreground/10 outline-none focus-visible:ring-2 focus-visible:ring-ring ${
+            className={`relative select-none overflow-hidden rounded-xl bg-muted/40 outline-none ${
+              keyboardFocus ? "ring-2 ring-ring" : "ring-1 ring-foreground/10"
+            } ${
               panning ? "cursor-grabbing" : "cursor-grab"
             }`}
           >

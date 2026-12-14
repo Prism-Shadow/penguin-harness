@@ -82,7 +82,6 @@ import {
   UserPlusIcon,
   type LucideIcon,
 } from "lucide-react";
-import { avatarInitial } from "@prismshadow/penguin-ui";
 
 import {
   api,
@@ -97,7 +96,7 @@ import {
 
 import { useCompany, useCompanyEvents } from "./company-state";
 
-import { EmployeeAvatar, FACE_PX } from "./employee-avatar";
+import { EmployeeAvatar, FACE_PX, PersonAvatar, personAvatarKind } from "./employee-avatar";
 import { useOrg } from "./org-layout";
 import { principalLabel } from "./shared";
 
@@ -537,22 +536,20 @@ export function ChannelView() {
     const p = parsePrincipal(item.sender);
     const own = isOwnRun(item.sender, me);
     const senderName = principalLabel(item.sender, names);
-    // An employee's face hashes its agent id, so a rename keeps the colour; every other sender
-    // is drawn as a person's initial tile.
-    const senderId = p.kind === "agent" || p.kind === "user" ? p.id : item.sender;
     return (
       <MessageScrollerItem key={first.id} messageId={first.id} className="py-1.5">
         <Message align={own ? "end" : "start"}>
           {!own && (
             // Top-aligned beside the name: who is speaking is one mark, and an avatar tied to the
             // run's last bubble would drift a screenful below its own name.
-            <MessageAvatar aria-hidden className="size-9 min-w-9 self-start rounded-lg">
+            <MessageAvatar
+              aria-hidden
+              className={`size-9 min-w-9 self-start ${p.kind === "agent" ? "rounded-lg" : "rounded-full"}`}
+            >
               {p.kind === "agent" ? (
                 <EmployeeAvatar id={p.id} size={FACE_PX.message} className="rounded-lg" />
               ) : (
-                <span className="flex size-9 items-center justify-center rounded-lg bg-foreground text-sm font-semibold text-background">
-                  {avatarInitial(senderName, senderId)}
-                </span>
+                <PersonAvatar kind={personAvatarKind(p.kind)} size={FACE_PX.message} />
               )}
             </MessageAvatar>
           )}

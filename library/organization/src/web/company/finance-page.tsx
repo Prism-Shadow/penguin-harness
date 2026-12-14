@@ -53,6 +53,7 @@ import {
   Segmented,
   SegmentedItem,
   Stat,
+  StatGroup,
   StatAction,
   StatDescription,
   StatLabel,
@@ -200,6 +201,13 @@ function FinanceCard({
   );
 }
 
+/**
+ * The budget column: the button's pencil ends flush with the cell (the button's own padding is
+ * pulled out), and the header ends one pencil and one gap before that, over the figures.
+ */
+const BUDGET_BUTTON = "-me-2.5 gap-1.5 px-2.5 tabular-nums [&_svg]:size-3.5";
+const BUDGET_HEAD = "me-5";
+
 /** An open budget editor's typing: what opening another row's editor asks about. */
 const BUDGET_EDIT_SCOPE = "finance-budget";
 
@@ -247,10 +255,8 @@ export function BudgetEditor({
       <InputGroup className="w-56">
         <InputGroupInput
           autoFocus
-          type="number"
+          // Text with the decimal keypad, not `type="number"`: no browser spinner in the box.
           inputMode="decimal"
-          min={0}
-          step="any"
           value={text}
           placeholder={S.company.finance.budgetPlaceholder}
           aria-label={S.company.finance.editBudgetOf(name)}
@@ -454,7 +460,6 @@ export function FinancePage() {
   const periodSwitch =
     previous !== null ? (
       <Segmented
-        size="sm"
         aria-label={S.nav.org.finance}
         value={target === previous ? previous : currentPeriod}
         onValueChange={setPeriod}
@@ -538,8 +543,10 @@ export function FinancePage() {
         aria-busy={stale || undefined}
         className={`@container/main flex flex-col gap-4 transition-opacity md:gap-6 ${stale ? "opacity-60" : ""}`}
       >
-        <div className="grid grid-cols-1 gap-4 @xl/main:grid-cols-3">
-          <Stat variant="outline">
+        <StatGroup columns={3}>
+          {/* The total carries a bar and two lines: in a narrow column it takes the whole row and
+              the two counts share the next one. */}
+          <Stat variant="outline" className="@max-xl/main:col-span-full">
             <StatLabel>{S.company.finance.kpiTotal}</StatLabel>
             <StatValue className="tabular-nums">
               {formatOrgMoney(kpis.total, currency, { compact: true })}
@@ -570,7 +577,6 @@ export function FinancePage() {
                     : formatOrgMoney(kpis.budget, currency)
                 }`}
               </span>
-              <span>{S.company.finance.thresholds}</span>
             </StatDescription>
           </Stat>
           <Stat variant="outline">
@@ -590,7 +596,7 @@ export function FinancePage() {
               {S.company.finance.alertsSummary(kpis.warned, kpis.paused)}
             </StatDescription>
           </Stat>
-        </div>
+        </StatGroup>
         {data.unpriced && (
           <p className="text-xs text-muted-foreground">{S.company.finance.unpriced}</p>
         )}
@@ -640,7 +646,8 @@ export function FinancePage() {
                     </span>
                   </TableHead>
                   <TableHead className="text-end @max-xl/main:w-32">
-                    {S.company.finance.budget}
+                    {/* Ends where the figures under it end: before the pencil's slot. */}
+                    <span className={BUDGET_HEAD}>{S.company.finance.budget}</span>
                   </TableHead>
                 </TableRow>
               </TableHeader>
@@ -662,15 +669,20 @@ export function FinancePage() {
                     (value) => formatOrgMoney(value, currency),
                   );
                   const spendCell = (
-                    <div className="flex min-w-0 items-center gap-2 @xl/main:min-w-40">
+                    // Three fixed tracks, the same in every row: the bar, the figure (end-aligned,
+                    // tabular) and the warning's own slot, which is kept when it is empty. So the
+                    // bars are one length and the figures one column, with or without a warning.
+                    <div className="grid min-w-0 grid-cols-[minmax(0,1fr)_minmax(8ch,auto)_--spacing(3.5)] items-center gap-2 @xl/main:min-w-40">
                       <SpendBar
                         label={spendLabel(employee.cumulative, employee.budget, employee.ratio)}
                         {...(employee.ratio !== undefined ? { ratio: employee.ratio } : {})}
                       />
-                      <span className="shrink-0 font-medium tabular-nums">
+                      <span className="text-end font-medium tabular-nums">
                         {formatOrgMoney(employee.cumulative, currency)}
                       </span>
-                      <BudgetMark tone={tone} />
+                      <span className="flex size-3.5 items-center justify-center">
+                        <BudgetMark tone={tone} />
+                      </span>
                     </div>
                   );
                   return (
@@ -765,7 +777,7 @@ export function FinancePage() {
                                       BUDGET_EDIT_SCOPE,
                                     )
                                   }
-                                  className="tabular-nums @max-xl/main:gap-1 @max-xl/main:px-1.5"
+                                  className={BUDGET_BUTTON}
                                 >
                                   <span
                                     className={

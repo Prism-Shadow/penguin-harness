@@ -56,12 +56,11 @@ import {
   ComboboxItem,
   ComboboxLabel,
   ComboboxList,
+  InputGroupAddon,
   PromptInput,
   PromptInputBody,
-  PromptInputFooter,
   PromptInputSubmit,
   PromptInputTextarea,
-  PromptInputTools,
 } from "@prismshadow/penguin-kit";
 import { S } from "@prismshadow/penguin-web/internal";
 
@@ -364,12 +363,14 @@ export function ChannelComposer({
 
   return (
     <PromptInput
-      className="shrink-0"
+      // The group is as tall as its text (one line at rest), not an input's fixed height: the
+      // kit's own `has-[>textarea]:h-auto` cannot see the box through the layer's frame.
+      className="shrink-0 *:data-[slot=prompt-input-group]:h-auto"
       onSubmit={() => send()}
     >
       <PromptInputBody>
         {/* The layer and the box share this frame; the list hangs off it. */}
-        <div ref={anchorRef} className="relative flex w-full">
+        <div ref={anchorRef} className="relative flex min-w-0 flex-1">
           <div
             ref={layerRef}
             aria-hidden
@@ -463,14 +464,17 @@ export function ChannelComposer({
             onBlur={() => {
               if (panelOpen) setDismissed(tokenKey);
             }}
-            className="relative"
+            rows={1}
+            className="relative min-h-0 py-3"
           />
         </div>
       </PromptInputBody>
-      <PromptInputFooter>
-        <PromptInputTools />
+      {/* The composer has no toolbar, so it has no footer row either: Send sits at the end of the
+          text's own row (pinned to its last line as the text grows), and the box rests one line
+          tall. */}
+      <InputGroupAddon align="inline-end" className="me-0 self-end py-1.75 pe-1.75">
         <PromptInputSubmit status={sending ? "submitted" : "ready"} />
-      </PromptInputFooter>
+      </InputGroupAddon>
       {/* The kit's Combobox list, opened and walked from the box: the box keeps the focus, its
           arrow keys move the highlight, and the list is anchored to the composer. */}
       <Combobox

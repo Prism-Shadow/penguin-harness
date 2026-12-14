@@ -3,8 +3,8 @@
  * (its status badge, the period under it, the CEO's desk as the page action), the mission in a
  * Card with ClampedText, a row of four Stat readings, each a value and one line — employees,
  * the open tickets (what is blocked opens the board filtered to it), today's schedule, and the
- * period's spend against its budget (a Progress, a warning word from 80%) — then the inbox (an ItemGroup whose rows open the
- * ticket or the channel they name, filtered with a ToggleGroup), today's Timeline and the
+ * period's spend against its budget (a warning word from 80%) — then the inbox (an ItemGroup whose rows open the
+ * ticket or the channel they name, filtered with a Segmented), today's Timeline and the
  * budget alerts.
  *
  * Every Stat carries the one named button to the page it summarizes, in its StatAction. A
@@ -49,18 +49,21 @@ import {
   ItemTitle,
   MetaLine,
   MetaLineItem,
+  PageFrame,
   PageHeader,
   PageHeaderActions,
   PageHeaderContent,
   PageHeaderDescription,
   PageHeaderTitle,
-  Progress,
   Section,
+  Segmented,
+  SegmentedItem,
   SectionAction,
   SectionContent,
   SectionHeader,
   SectionTitle,
   Stat,
+  StatGroup,
   StatAction,
   StatDescription,
   StatLabel,
@@ -82,8 +85,6 @@ import {
   TimelineItem,
   TimelineTime,
   TimelineTitle,
-  ToggleGroup,
-  ToggleGroupItem,
   Tooltip,
   TooltipContent,
   TooltipTrigger,
@@ -110,14 +111,13 @@ import {
 import { formatOrgMoney } from "./budget-input";
 import { useCompany } from "./company-state";
 
-import { OrgPage, OrgPageSkeleton, PageFrame, OrgEmptyLine, useOrg } from "./org-layout";
+import { OrgPage, OrgPageSkeleton, OrgEmptyLine, useOrg } from "./org-layout";
 import {
   ErrorLine,
   JumpButton,
   OrgStatusPill,
   PrincipalChip,
   principalLabel,
-  spendLabel,
 } from "./shared";
 import { EmployeeAvatar, FACE_PX } from "./employee-avatar";
 import { budgetTone } from "./finance-tree";
@@ -170,6 +170,11 @@ function markLabel(mark: TimelineMark): string {
 }
 
 /** A section of the page: its title with the count and the "?", and a control at the rule's end. */
+/** A warning caption in a stat tile: the tile's own caption size, not a status row's. */
+const CAPTION = "text-sm";
+/** The caption's row: one height whether it holds words or a warning with its icon, so the four share a baseline. */
+const CAPTION_ROW = "flex h-5 items-center";
+
 function OrgSection({
   title,
   info,
@@ -379,19 +384,13 @@ export function OverviewPage() {
       : spend.remaining !== null && spend.remaining < 0
         ? S.company.overview.overBudget(formatOrgMoney(-spend.remaining, currency))
         : S.company.overview.budgetLeft(formatOrgMoney(spend.remaining ?? 0, currency));
-  const spendStatement = spendLabel(
-    spend.cost,
-    currency,
-    spend.budget ?? undefined,
-    spend.ratio ?? undefined,
-  );
   const reviewCount = board.segments.find((seg) => seg.status === "review")?.count ?? 0;
 
   return (
     <PageFrame>
       {/* The organization is what this page is about: its name is the page's title, with its
           state; the period the spend counts is the line under it. */}
-      <PageHeader className="mb-6 gap-3">
+      <PageHeader>
         <PageHeaderContent>
           <PageHeaderTitle className="gap-2">
             {detail.name}
@@ -430,19 +429,23 @@ export function OverviewPage() {
           </Card>
         )}
 
-        {/* The dashboard block's stat row: each card is its value and one line, quiet unless
-            something waits on the reader (a paused budget, a blocked ticket, a run that did
-            not fire on time, a budget near or past its cap), which is a warning word. */}
-        <div className="grid grid-cols-1 gap-4 @xl:grid-cols-2 @5xl:grid-cols-4">
+        {/* The dashboard block's stat row: each tile is its value and ONE caption line, the same
+            size and on the same baseline in all four, quiet unless something waits on the
+            reader (a paused budget, a blocked ticket, a run that did not fire on time, a budget
+            near or past its cap), which is a warning word. The kit's StatGroup shares the row:
+            four across, two by two where a column would get too narrow (a phone). */}
+        <StatGroup columns={4}>
           <Stat variant="outline">
             <StatLabel>{S.company.overview.employees}</StatLabel>
             <StatAction>
               <JumpButton label={S.company.overview.openChart} onClick={() => page("chart")} />
             </StatAction>
             <StatValue className="tabular-nums">{counts.total}</StatValue>
-            <StatDescription>
+            <StatDescription className={CAPTION_ROW}>
               {counts.paused > 0 ? (
-                <Status status="warning">{S.company.overview.pausedCount(counts.paused)}</Status>
+                <Status status="warning" className={CAPTION}>
+                  {S.company.overview.pausedCount(counts.paused)}
+                </Status>
               ) : (
                 S.company.overview.employeesLine(counts.onDesk, counts.running)
               )}
@@ -458,16 +461,16 @@ export function OverviewPage() {
               {board.open}
               <StatUnit>{S.company.overview.boardTotal(board.total)}</StatUnit>
             </StatValue>
-            <StatDescription>
+            <StatDescription className={CAPTION_ROW}>
               {/* What is stuck opens the board filtered to it; otherwise what waits for review. */}
               {detail.blockedTickets > 0 ? (
                 <Button
                   variant="link"
                   size="xs"
-                  className="h-auto p-0"
+                  className="flex h-auto min-h-0 w-fit p-0 font-normal"
                   onClick={() => page("tickets", "?blocked=1")}
                 >
-                  <Status status="warning">
+                  <Status status="warning" className={CAPTION}>
                     {S.company.overview.blockedCount(detail.blockedTickets)}
                   </Status>
                 </Button>
@@ -486,19 +489,21 @@ export function OverviewPage() {
               />
             </StatAction>
             <StatValue className="tabular-nums">{today.total}</StatValue>
-            <StatDescription>
+            <StatDescription className={CAPTION_ROW}>
               {today.total === 0 ? (
                 S.company.overview.todayEmpty
               ) : today.failed > 0 ? (
-                <Status status="warning">{S.company.overview.failedCount(today.failed)}</Status>
+                <Status status="warning" className={CAPTION}>
+                  {S.company.overview.failedCount(today.failed)}
+                </Status>
               ) : (
                 S.company.overview.upcomingCount(today.upcoming)
               )}
             </StatDescription>
           </Stat>
 
-          {/* Spend against the budget: the amount, a Progress of the budget used, and what is
-              left, a warning word from 80% (at 100% the budget pauses its employees). */}
+          {/* Spend against the budget: the amount over the budget, and what is left, a warning
+              word from 80% (at 100% the budget pauses its employees). */}
           <Stat variant="outline">
             <StatLabel>{S.company.overview.spend}</StatLabel>
             <StatAction>
@@ -507,24 +512,26 @@ export function OverviewPage() {
             <StatValue className="tabular-nums">
               {formatOrgMoney(spend.cost, currency, { compact: true })}
               {spend.budget !== null && (
-                <StatUnit>/ {formatOrgMoney(spend.budget, currency, { compact: true })}</StatUnit>
+                // In a narrow tile (two across on a phone) the budget would wrap the value onto
+                // a second line; the caption's "left" carries it there.
+                <StatUnit className="@max-[12.5rem]/stat:hidden">
+                  / {formatOrgMoney(spend.budget, currency, { compact: true })}
+                </StatUnit>
               )}
             </StatValue>
-            <StatDescription className="flex flex-col gap-2">
-              {spend.budget !== null && (
-                <Progress
-                  value={Math.round(Math.min(1, Math.max(0, spend.ratio ?? 0)) * 100)}
-                  aria-label={spendStatement}
-                />
-              )}
+            {/* One line like its neighbours': what is left. The bar of the budget used is the
+                finance page's (one click away through the tile's arrow). */}
+            <StatDescription className={CAPTION_ROW}>
               {spendTone === "danger" || spendTone === "attention" ? (
-                <Status status="warning">{spendDetail}</Status>
+                <Status status="warning" className={CAPTION}>
+                  {spendDetail}
+                </Status>
               ) : (
-                <span>{spendDetail}</span>
+                spendDetail
               )}
             </StatDescription>
           </Stat>
-        </div>
+        </StatGroup>
 
         {steps.fresh ? (
           <OrgSection
@@ -559,24 +566,18 @@ export function OverviewPage() {
               info={S.company.overview.inboxInfo}
               count={inbox.length}
               action={
-                <ToggleGroup
-                  variant="outline"
-                  size="sm"
-                  spacing={0}
+                <Segmented
                   aria-label={S.company.overview.inbox}
-                  value={[inboxFilter]}
-                  onValueChange={(v: unknown[]) => {
-                    const next = v[0];
-                    if (typeof next === "string") setInboxFilter(next as InboxFilter);
-                  }}
+                  value={inboxFilter}
+                  onValueChange={(next) => setInboxFilter(next as InboxFilter)}
                 >
                   {INBOX_FILTERS.map((f) => (
-                    <ToggleGroupItem key={f} value={f}>
+                    <SegmentedItem key={f} value={f}>
                       {S.company.overview.inboxFilters[f]}
                       <span className="tabular-nums text-muted-foreground">{inboxTotals[f]}</span>
-                    </ToggleGroupItem>
+                    </SegmentedItem>
                   ))}
-                </ToggleGroup>
+                </Segmented>
               }
             >
               {visibleInbox.length === 0 ? (

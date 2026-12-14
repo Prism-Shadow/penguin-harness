@@ -45,6 +45,7 @@ import {
   ComboboxItem,
   ComboboxList,
   Dialog,
+  DialogBody,
   DialogContent,
   DialogDescription,
   DialogFooter,
@@ -123,6 +124,13 @@ function focusFirstInvalid() {
     document
       .querySelector<HTMLElement>('[data-slot="dialog-content"] [aria-invalid="true"]')
       ?.focus(),
+  );
+}
+
+/** The open dialog's first field: a text box, a pick-one list or a switch of two, never a label's "?". */
+function firstFormControl(): HTMLElement | null {
+  return document.querySelector<HTMLElement>(
+    '[data-slot="dialog-body"] :is(input, textarea, [data-slot="select-trigger"], [data-slot="segmented-item"][tabindex="0"]):not([disabled])',
   );
 }
 
@@ -351,12 +359,23 @@ function FormDialog({
         if (!next) onRequestClose();
       }}
     >
-      <DialogContent className={wide ? "sm:max-w-lg" : "sm:max-w-md"}>
+      <DialogContent
+        className={wide ? "sm:max-w-lg" : "sm:max-w-md"}
+        // The field the dialog is for takes the focus, not the "?" beside its label (which comes
+        // first in the tab order).
+        // While that field is still loading (and disabled) the dialog itself holds the focus.
+        initialFocus={() =>
+          firstFormControl() ??
+          document.querySelector<HTMLElement>('[data-slot="dialog-content"]') ??
+          true
+        }
+      >
         <DialogHeader>
           <DialogTitle>{title}</DialogTitle>
           {description !== undefined && <DialogDescription>{description}</DialogDescription>}
         </DialogHeader>
-        {children}
+        {/* The one scroller: the title and the actions stay whole however long the form is. */}
+        <DialogBody>{children}</DialogBody>
         <DialogFooter>
           <Button variant="outline" onClick={onRequestClose} disabled={busy}>
             {S.common.cancel}
@@ -883,6 +902,16 @@ export function EmployeeEditDialog({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [edit, employee, projectId]);
 
+  // The level has been read and its list is live: it takes the focus the dialog was holding.
+  useEffect(() => {
+    if (edit !== "thinkingLevel" || reading) return;
+    const frame = requestAnimationFrame(() => {
+      const popup = document.querySelector<HTMLElement>('[data-slot="dialog-content"]');
+      if (popup !== null && document.activeElement === popup) firstFormControl()?.focus();
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [edit, reading]);
+
   /** The field holds an edit; a closed dialog, or a level still being read, holds none. */
   const dirty = edit !== null && !reading && value.trim() !== opening.trim();
   useUnsavedChanges(dirty, { scope: EMPLOYEE_EDIT_SCOPE, discard: () => setValue(opening) });
@@ -963,29 +992,27 @@ export function EmployeeEditDialog({
       busy={busy}
     >
       {edit === "budget" && (
-        <FieldGroup className="gap-3">
-          <MoneyPerMonthInput
-            label={S.company.chart.budget}
-            currency={currency}
-            value={value}
-            placeholder={S.company.noBudget}
-            info={S.company.chart.budgetHint}
-            optional
-            {...(shownProblem !== undefined ? { error: shownProblem } : {})}
-            autoFocus
-            onChange={setValue}
-          />
-          <div className="flex justify-end">
+        <MoneyPerMonthInput
+          label={S.company.chart.budget}
+          currency={currency}
+          value={value}
+          placeholder={S.company.noBudget}
+          info={S.company.chart.budgetHint}
+          optional
+          {...(shownProblem !== undefined ? { error: shownProblem } : {})}
+          autoFocus
+          onChange={setValue}
+          // "No limit" empties the box: it sits beside the field it acts on.
+          trailing={
             <Button
-              size="sm"
-              variant="ghost"
+              variant="outline"
               disabled={busy || value.trim() === ""}
               onClick={() => setValue("")}
             >
               {S.company.chart.clearBudget}
             </Button>
-          </div>
-        </FieldGroup>
+          }
+        />
       )}
       {edit === "reportsTo" && (
         <SelectField

@@ -40,6 +40,7 @@ import {
   EntityCardDescription,
   EntityCardTitle,
   InfoPopover,
+  PageFrame,
   PageHeader,
   PageHeaderActions,
   PageHeaderContent,
@@ -60,30 +61,6 @@ import { useCompany } from "./company-state";
 import { CreateOrganizationDialog, useOrganizationCreated } from "./org-dialogs";
 import { ORG_EXAMPLES } from "./org-examples";
 import { TicketDialogHost } from "./ticket-dialog";
-
-/** How wide a page's column grows: a dashboard column, or the whole width for a board. */
-type PageWidth = "xl" | "full";
-const WIDTH: Record<PageWidth, string> = {
-  xl: "mx-auto w-full max-w-6xl",
-  full: "w-full min-w-0",
-};
-
-/** The page's scroller: it fills the main column, scrolls on its own, and centres the column. */
-export function PageFrame({
-  width = "xl",
-  contentClassName,
-  children,
-}: {
-  width?: PageWidth;
-  contentClassName?: string;
-  children: ReactNode;
-}) {
-  return (
-    <div className="h-full overflow-y-auto p-4 md:p-6">
-      <div className={cn(WIDTH[width], contentClassName)}>{children}</div>
-    </div>
-  );
-}
 
 export interface OrgContextValue {
   projectId: string;
@@ -126,7 +103,7 @@ export function OrgIndexRedirect() {
   // first load never reads as a broken route.
   if (!company.orgsLoaded) {
     return (
-      <PageFrame width="xl">
+      <PageFrame>
         <OrgPageSkeleton />
       </PageFrame>
     );
@@ -315,17 +292,22 @@ export function OrgLayout() {
 }
 
 /**
- * The page every organization page is: the page scroller at the organization pages' width, with
- * the kit's PageHeader — the page title, its "?" (the page's semantics, disclosed on
- * request) and the header actions on one row — and the content below. The organization's
- * name is not repeated in the title — the switcher above the sidebar already names it; the
- * overview's own hero is the one place it is.
+ * The page every organization page is: the kit's PageFrame (one scroller, one gutter, one top
+ * padding, so the title is at one place on every company page) with the kit's PageHeader — the
+ * page title, its "?" (the page's semantics, disclosed on request) and the header actions on
+ * the title's row, all at the control height — and the content below. The organization's name
+ * is not repeated in the title — the switcher above the sidebar already names it; the
+ * overview's own header is the one place it is.
+ *
+ * `fill` is for a page whose body is its own scroller (the calendar's grid): the frame stops
+ * scrolling and the body takes the height that is left, so the title and the toolbar stay put.
  */
 export function OrgPage({
   title,
   info,
   actions,
   wide = false,
+  fill = false,
   children,
 }: {
   title: string;
@@ -333,20 +315,25 @@ export function OrgPage({
   actions?: ReactNode;
   /** Board-shaped pages take the whole width; the rest read better in a column. */
   wide?: boolean;
+  fill?: boolean;
   children: ReactNode;
 }) {
   return (
-    <PageFrame width={wide ? "full" : "xl"}>
-      <PageHeader className="mb-6 gap-3">
+    <PageFrame
+      width={wide ? "full" : "default"}
+      {...(fill ? { className: "overflow-hidden", contentClassName: "h-full pb-4" } : {})}
+    >
+      <PageHeader>
         <PageHeaderContent>
-          <PageHeaderTitle className="gap-1.5 text-xl">
+          <PageHeaderTitle className="gap-1.5">
             {title}
             {info !== undefined && <InfoPopover subject={title}>{info}</InfoPopover>}
           </PageHeaderTitle>
         </PageHeaderContent>
-        {actions !== undefined && <PageHeaderActions className="gap-2">{actions}</PageHeaderActions>}
+        {actions !== undefined && <PageHeaderActions>{actions}</PageHeaderActions>}
       </PageHeader>
-      {children}
+      {/* One child of the frame's column: a page's own blocks keep their own spacing. */}
+      <div className={fill ? "flex min-h-0 min-w-0 flex-1 flex-col" : "min-w-0"}>{children}</div>
     </PageFrame>
   );
 }
