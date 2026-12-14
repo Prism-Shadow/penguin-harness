@@ -84,8 +84,14 @@ Plan, slices and rules: [p4.md](p4.md).
 - Round 2 covered 32 Gallery surfaces in English and Chinese, light and dark, at 1440 and 390 px. Reviewers also checked narrow layouts, keyboard navigation, long names and hover states. The motion check sampled the sidebar and scrim. Desktop results cover the Gallery window fixture only.
 - The round found a keyboard focus leak into the composer, clipped controls and table content, conflicting tooltips and inconsistent labels. The external Self-Evolution Workbench still needs its own mobile layout, copy and landmark fixes. No clean round yet.
 
+Round 2 follow-up at `fc8621822`:
+
+- All 22 focused browser cases passed against the built Gallery. This includes the first control on a lazy Storage page, switching to a phone width, keyboard navigation and invalid goal budgets. A separate delayed response check confirmed that moving focus manually during loading keeps it on the chosen control.
+- The Web suite passed 5,266 cases with two skips during the round. After the last focus and desk-label changes, the targeted suites passed 66 cases. The UI suite passed 1,881 cases. The Web and Gallery typechecks and the 452-file kit-native gate passed.
+- The Gallery now shows 256 new captures and 128 thumbnails from this revision. The original comparison set is unchanged. See [p4.md](p4.md) for kit gaps and [polish.md](polish.md) for remaining work.
+
 ## P5 CI on the fork — started
 
 - `.github/workflows/kit-site-preview.yml`: every push to `ui-rewrite` builds the docs site, deploys it to Cloudflare Pages (https://penguin-kit.kfcv50.today) and refreshes one preview comment on the draft PR Prism-Shadow/penguin-harness#2088.
-- `.github/workflows/kit-checks.yml` runs on the fork for `ui-rewrite` and `kit/**`. It checks the kit and site, the kit-native rules, Web and Gallery types, and the Web tests.
+- `.github/workflows/kit-checks.yml` runs on the fork for `ui-rewrite` and `kit/**`. It checks the kit and site, the kit-native rules, Web and Gallery types, Web tests and two Playwright suites against a Gallery build.
 - Automated axe checks and visual snapshots remain open.
