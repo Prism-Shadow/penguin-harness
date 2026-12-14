@@ -10,15 +10,22 @@
  * - Given an icon whose image does not load, then the kind's glyph is drawn in its place; given
  *   no icon, the glyph is drawn from the start.
  * - Given one of our plugins, when its tile is drawn, then it is our artwork on the app tile and
- *   its own image is never asked for; given a third party's plugin, a monochrome SVG is masked
- *   on the default app tile, and a PNG or an icon that does not load gives the default app icon.
+ *   its own image is never asked for; given a third party's plugin, a monochrome SVG is a white
+ *   mark on a saturated tile (the default app glyph there if it does not load), and a PNG gives
+ *   the default app icon.
  * - Given an icon whose SVG carries an `onload` script, when its tile is drawn, then the SVG is
  *   only ever a URL the page asks for: no element in the document carries the handler, and no SVG
  *   element is created from it, so there is nothing for the browser to run.
  */
 import { act, createElement as h } from "react";
 import { afterEach, describe, expect, it } from "vitest";
-import { DEFAULT_APP_ART, ICONS, pluginArtOf } from "@prismshadow/penguin-ui";
+import {
+  DEFAULT_APP_ART,
+  DEFAULT_APP_GLYPH,
+  ICONS,
+  MARK_TILES,
+  pluginArtOf,
+} from "@prismshadow/penguin-ui";
 import type { IconRef } from "@prismshadow/penguin-server/api";
 import { SkillIcon, SkillTile } from "@prismshadow/penguin-library-agent/web/skills";
 import { BOOK_ICON } from "@prismshadow/penguin-web/internal";
@@ -97,11 +104,12 @@ describe("an icon", () => {
     expect(container.querySelector("img")).toBeNull();
   });
 
-  it("draws a third party's monochrome plugin icon as a mask on the default app tile", async () => {
+  it("draws a third party's monochrome plugin icon as a white mark on a saturated tile", async () => {
     const { container } = await mount(
       h(SkillTile, { icon: LINE, name: "@acme/notes", fallback: ICONS.puzzle }),
     );
-    const tile = container.querySelector("[data-app-tile]")!;
+    const tile = container.querySelector<HTMLElement>("[data-app-tile]")!;
+    expect(MARK_TILES).toContain(tile.dataset.appHue);
     const masks = [...tile.querySelectorAll<HTMLElement>("span")].filter((el) =>
       maskOf(el).includes(LINE.url),
     );
@@ -109,15 +117,22 @@ describe("an icon", () => {
     expect([...container.querySelectorAll("img")].filter((img) => !img.hidden)).toEqual([]);
   });
 
-  it.each([
-    ["a coloured picture", PNG, false],
-    ["a monochrome SVG that does not load", LINE, true],
-  ])("gives a third party's plugin with %s the default app icon", async (_label, icon, fail) => {
+  it("gives a third party's monochrome SVG that does not load the default app glyph on its tile", async () => {
     const { container } = await mount(
-      h(SkillTile, { icon, name: "@acme/photo", fallback: ICONS.puzzle }),
+      h(SkillTile, { icon: LINE, name: "@acme/photo", fallback: ICONS.puzzle }),
     );
-    if (fail) await failToLoad(container);
-    const firstBody = DEFAULT_APP_ART.layers.find((layer) => layer.role === "body")!.d;
+    await failToLoad(container);
+    expect(
+      container.querySelector(`[data-app-tile] path[d="${DEFAULT_APP_GLYPH}"]`),
+    ).not.toBeNull();
+    expect([...container.querySelectorAll("img")].filter((img) => !img.hidden)).toEqual([]);
+  });
+
+  it("gives a third party's plugin with a coloured picture the default app icon", async () => {
+    const { container } = await mount(
+      h(SkillTile, { icon: PNG, name: "@acme/photo", fallback: ICONS.puzzle }),
+    );
+    const firstBody = DEFAULT_APP_ART.layers[0]!.d;
     expect(
       container.querySelector(`[data-app-tile] [data-app-art] path[d="${firstBody}"]`),
     ).not.toBeNull();

@@ -12,7 +12,7 @@
  * `SkillTile` is the tinted square the rows and cards lead with — except a plugin's (the kind the
  * puzzle fallback names), which is an app's tile like the App Center's (`AppTileIcon`): our
  * plugins wear their artwork from the UI package's registry (`pluginArtOf`), and any other
- * plugin its own monochrome SVG on the default tile, else the default app icon. A DTO icon is an image the
+ * plugin its own monochrome SVG in white on a saturated tile, else the default app icon. A DTO icon is an image the
  * server serves by URL, drawn by the UI package's `ImageIcon`: a monochrome SVG as a mask in the
  * text colour (so line icons follow the ink, as they always have), anything else as itself.
  * Nothing of the icon ever enters the page as markup.
@@ -88,7 +88,7 @@ export function SkillIcon({
  * The tinted square a row or card leads with: the icon at `glyph` px inside a `size` px box in
  * the name's palette color, or the kind's glyph (`fallback`) when there is none or it does not load.
  * A plugin's (`fallback` the puzzle piece) is the app tile instead, `size` px: the plugin's
- * artwork when we ship it, else its monochrome icon on the default tile, else the default app
+ * artwork when we ship it, else its monochrome icon in white on a saturated tile, else the default app
  * icon — so a plugin in the market and its app in the App Center read as one set.
  * Decorative — the name beside it is the carrier.
  */

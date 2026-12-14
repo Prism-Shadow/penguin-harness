@@ -4,9 +4,7 @@
  * moves or waits (checking / a release offered / downloading with its percentage / restart to
  * update / restarting), a status line under the label says so, in the same words the avatar's
  * badge uses, so the badge leads to its own sentence; idle, and for an install that cannot
- * update itself, the row says nothing more. A session that can update nothing (see
- * updateModeFor) still gets the row: the version, the release notes and the licences are for
- * everyone. A Menu row, like the menu's other entries.
+ * update itself, the row says nothing more. A Menu row, like the menu's other entries.
  */
 import { MenuItem, Spinner } from "@prismshadow/penguin-ui";
 import { S } from "../../lib/strings";

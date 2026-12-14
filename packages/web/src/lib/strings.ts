@@ -592,8 +592,7 @@ export const zh = {
     /** Pane body when creating/attaching a shell failed (the server message follows). */
     createFailed: "终端创建失败",
     /** A create that 404s: the server predates the terminal API (or the shell attached to an older one). */
-    noTerminalApi:
-      "该服务端没有终端接口：运行中的 runtime 早于该功能。热更新只替换平台与前端，终端接口属于 runtime，需更新 runtime 本身（重启无效）",
+    noTerminalApi: "该服务端的 runtime 早于终端功能。需更新 runtime 本身，重启或热更新都无效",
     status: {
       connecting: "连接中",
       ready: "已连接",
@@ -773,14 +772,14 @@ export const zh = {
     archivedTitle: "已归档对话",
     archivedInfo:
       "这里是不在左侧列表里的对话：你归档的，以及由程序开启、你还没有取消归档的（API、定时任务和 penguin run 开启的对话）。归档的对话只显示标题和时间；取消归档后它回到左侧列表，之后的运行也不会再把它移走。",
-    /** The Shortcuts page's "?": what follows the platform, where bindings live, and the browser's own claims. */
+    /** The Shortcuts page's "?": where bindings live, when a change reaches other browsers, and the browser's own claims. */
     shortcutsInfo:
-      "快捷键随平台：macOS 用 ⌘，其余平台用 Ctrl。改动即刻生效，本浏览器的其他标签页同步跟随；本账号的其他浏览器与桌面应用在下次加载时取得。按账号并按平台分别保存，Mac 与 Windows 各有一套。浏览器自身保留的组合（如 Ctrl+W / ⌘W）在浏览器标签页里收不到，只在桌面应用里生效；浏览器本身也用的组合（如打印的 Ctrl+P / ⌘P）在浏览器标签页里会取代它的那个功能。两者都在列表中标出。",
+      "按账号、按平台分别保存。改动在这里即刻生效，其他浏览器与桌面应用在下次加载时取得。浏览器保留的组合（如 Ctrl+W / ⌘W）只在桌面应用里生效；浏览器本身也用的组合（如 Ctrl+P / ⌘P）在浏览器标签页里会取代该功能。两者都在列表中标出。",
     accountTitle: "账户",
     /** Trace import: the two pickers' accessible names, the pick-a-file action, and its outcomes. */
     importTrace: "导入 Trace",
     importTraceInfo:
-      "上传从其他部署导出的 .jsonl 轨迹文件，它会成为所选 Agent 的一个会话。目的地的两个部分都在这里选择：导入接口按 Agent 划分——轨迹文件自带的 session_meta 无法指认本机的 Agent，其中的 agent_state 路径属于导出它的那台机器——而 Project 需要明确指定，因为本对话框不显示当前是哪一个，也因此可以导入到当前打开之外的 Project。导出在对话的 Trace 面板中进行。",
+      "上传从其他部署导出的 .jsonl 轨迹文件，它会成为这里所选 Project 与 Agent 的一个会话，不必是当前打开的 Project。导出在对话的 Trace 面板中进行。",
     importTraceProject: "导入到 Project",
     importTraceAgent: "导入到 Agent",
     importTracePick: "选择文件",
@@ -791,10 +790,8 @@ export const zh = {
     proxyTitle: "代理选项",
     proxyInfo:
       "服务器全局设置，保存后立即生效，无需重启。回环地址始终直连。" +
-      "「连通性测速」向下方列出的地址各发一次不带凭据的 GET，量的是本服务器出站这一跳：" +
-      "对方回了 HTTP 响应即算连通，401、403 同样算——它们说明域名解析、TCP 连接与 TLS 握手都已走通；" +
-      "连不通指的是传输本身失败。测的是已保存的设置——只有保存才会重建出站 dispatcher，" +
-      "所以测速排在「保存」下方，改过地址要先保存再测。结果先到先出，各自到达即显示。",
+      "「连通性测速」按已保存的设置向下方每个地址发一次不带凭据的 GET，改过地址要先保存再测。" +
+      "对方回了任何 HTTP 响应（包括 401、403）都算连通；连不通指连接本身失败。",
     /** The two switches: the server's own outbound traffic / agent command subprocess environments. */
     proxyForApp: "应用程序使用代理",
     proxyForAgent: "Agent 环境使用代理",
@@ -1178,7 +1175,7 @@ export const zh = {
   /** The rescue surface (src/rescue/): the panel a render error leaves, and safe mode. */
   rescue: {
     title: "界面出错了",
-    desc: "页面渲染时抛出错误，应用无法继续显示。可以重新加载，或跳过服务端贡献（插件提供的页面等）后重新加载；需要回退 harness 版本时，打开 Harness 历史。",
+    desc: "页面渲染出错。可以重新加载、跳过插件页面等服务端贡献后重新加载，或在 Harness 历史中回退。",
     reload: "重新加载",
     reloadSafe: "不加载贡献重新加载",
     /** In place of reloadSafe when safe mode is already on. */
@@ -1282,8 +1279,7 @@ export const zh = {
     removeNo: "取消",
     importTitle: "导入工作台",
     importChatTitle: "推荐：让 Agent 在对话中导入",
-    importChatWhy:
-      "Agent 会通读来源、审查页面与服务端代码，再把工作台装到该 Agent 上并重新加载，比直接上传更可靠。",
+    importChatWhy: "Agent 会通读来源、审查页面与服务端代码，再把工作台装到该 Agent 上并重新加载。",
     importSourceLabel: "工作台来源",
     importSourceHint: "支持网页 / GitHub 仓库或目录 / 本地路径 / 其他生态的安装命令 / 一段描述",
     importSourcePlaceholder: "https://…、git 仓库、/path/to/workbench 或一段描述",
@@ -1366,8 +1362,7 @@ export const zh = {
     title: "应用中心",
     loading: "加载中…",
     emptyTitle: "应用中心还是空的",
-    empty:
-      "Workbench 是由 Agent 托管、嵌在对话旁的页面，也可以整页打开。Agent 创建的 Workbench 加载后就会出现在这里；不想在这里看到的，可在 Agent 设置的工作台行关掉「展示到应用中心」。",
+    empty: "工作台是 Agent 托管、嵌在对话旁的页面。Agent 创建的工作台会出现在这里。",
     /** A tile whose current files failed to load: it still opens, and its menu shows the error. */
     broken: "加载失败",
     /** A tile whose app is still being built: it opens once the build is done. */
@@ -1602,6 +1597,8 @@ export const zh = {
     checkingBody: "正在检查更新…",
     /** Nothing is known yet: no check has answered since the page loaded. */
     notChecked: "尚未检查更新",
+    /** The desktop window, while the desktop app is not linked to the server it shows (it links within moments of opening). */
+    unlinked: "桌面应用尚未连上服务端",
     upToDate: "已是最新版本",
     checkFailed: "检查更新失败，请稍后重试",
     checkDisabled: "更新检查已关闭（PENGUIN_UPDATE_CHECK=off）",
@@ -1710,6 +1707,43 @@ export const zh = {
     taskCompleteTitle: "任务完成",
     /** `session` is the Session title (defaultSessionTitle when unnamed). */
     taskCompleteBody: (session: string): string => `「${session}」已完成，点击查看`,
+  },
+
+  /** The download panel (lib/downloads/): its header, each row's words and actions. */
+  downloads: {
+    title: "下载",
+    /** Beside the title while some are moving or waiting: each count named only when it is not zero. */
+    counts: (running: number, waiting: number): string =>
+      [running > 0 ? `${running} 项进行中` : "", waiting > 0 ? `${waiting} 项等待` : ""]
+        .filter(Boolean)
+        .join("，"),
+    list: "下载列表",
+    close: "关闭下载面板",
+    /** The dock column's edge handle. */
+    resize: "调整下载面板宽度",
+    clearFinished: "清除已完成",
+    waiting: "等待中",
+    starting: "正在开始…",
+    cancelled: "已取消",
+    interrupted: "已中断",
+    /** Speed in bytes per second, already formatted (`1.2MB`). */
+    speed: (perSecond: string): string => `${perSecond}/s`,
+    /** The speed and the time left, both already formatted (`1.2MB/s`, `8 秒`). */
+    speedAndLeft: (speed: string, left: string): string => `${speed}，剩余 ${left}`,
+    seconds: (n: number): string => `${n} 秒`,
+    minutes: (n: number): string => `${n} 分钟`,
+    hours: (n: number): string => `${n} 小时`,
+    networkDropped: "网络连接中断",
+    /** A failure the server explained: its status and its words. */
+    failedWith: (status: number, reason: string): string => `错误 ${status}：${reason}`,
+    saveFailed: "无法写入文件",
+    cancel: "取消",
+    retry: "重试",
+    open: "打开",
+    showInFolder: "在文件夹中显示",
+    remove: "从列表中移除",
+    /** The command palette's entry that brings the panel back. */
+    showPanel: "显示下载",
   },
 
   /**
@@ -1891,17 +1925,27 @@ export const zh = {
     logoutConfirmTitle: "登出？",
     logoutConfirmBody: "将退出当前账号并回到登录页；进行中的对话会在服务端继续运行。",
     admin: "管理员",
-    defaultAdminNote:
-      "首次使用请打开服务端启动输出中的首次登录链接，认领内置管理员 admin 并设置密码。这里没有可输入的初始密码",
-    /** Login footer line 2: the offline rescue for a forgotten admin password (other users ask the admin instead). */
-    forgotAdminNote:
-      "忘记管理员密码时，停止服务后执行 penguin server reset-admin-password；再次启动时会打印新的首次登录链接，打开它即可设置新密码",
+    /**
+     * Login footer: where the first-login link is. Split around the emphasized words so the page
+     * can set them in bold; read in order, the three parts are one sentence.
+     */
+    firstLoginNote: { before: "首次登录请查看", emphasis: "控制台窗口", after: "显示的登录链接。" },
+    /** The same footer in the desktop shell's window: it prints no link, and a relaunch signs the window in again. */
+    firstLoginDesktop: "重新启动 PenguinHarness 桌面应用即可自动登录。",
+    /** Login footer: the collapsed fold holding the password rescue. */
+    forgotPassword: "忘记密码怎么办？",
+    /** The fold's admin steps: the line above the reset command, and the line below it. */
+    forgotAdminSteps: {
+      before: "管理员：停止服务后执行",
+      after: "再次启动后，打开控制台窗口显示的新链接设置密码。",
+    },
+    /** The fold's second line: every other account is reset by the admin. */
+    forgotOtherAccounts: "其他账号请联系管理员重置密码。",
+    /** Accessible name and tooltip of the copy button beside the reset command. */
+    copyCommand: "复制命令",
     /** Dialog raised over the login form when the server refused a sign-in link (spent, expired, or never valid). */
     claimFailedTitle: "登录链接已失效",
-    /** Desktop deployment: the shell mints a fresh link every time it starts, so restarting it is the way back in. */
-    claimFailedDesktop:
-      "这个一次性登录链接已被使用或已失效。重启 PenguinHarness 桌面应用即可生成新的登录链接并自动登录；也可以在下方用账号密码登录。",
-    /** Everywhere else: nobody at this browser can mint a link, so the way in is the form below or whoever runs the server. */
+    /** Nobody at this browser can mint a link, so the way in is the form below or whoever runs the server. */
     claimFailedServer:
       "首次登录链接在服务端设置密码后即失效，重启服务端也会换发新的链接。请在下方用账号密码登录，或向管理员索取新的登录链接。",
   },
@@ -1972,6 +2016,9 @@ export const zh = {
     switcher: "Project",
     create: "新建 Project",
     createTitle: "新建 Project",
+    /** The user has no Project at all: the switcher's label and the empty state's title. */
+    none: "还没有 Project",
+    noneDesc: "新建一个 Project，即可开始与 Agent 对话。",
     id: "Project id",
     idHint: "2~64 位：小写字母开头，仅小写字母、数字与下划线；创建后不可修改",
     idPrefixHint: "id 固定以「用户名-」为前缀，后接小写字母、数字或下划线；创建后不可修改",
@@ -2008,7 +2055,7 @@ export const zh = {
     commandPolicyEnable: "启用策略",
     /** Off unless the Project's config turns it on, so the line says what off means. */
     commandPolicyEnableDesc:
-      "默认关闭。关闭时下面的规则都不起作用，命令只按审批模式处理；打开后，命中规则的命令会被拒绝，或等人同意后才运行。",
+      "开启后，命中下方规则的命令会被拒绝，或等人同意后才运行；关闭时只按审批模式处理。",
     commandPolicyRules: "规则",
     commandPolicyRestore: "恢复默认",
     /** Buffered like every edit (Save writes it), but it replaces the whole list in one click. */
@@ -2250,6 +2297,7 @@ export const zh = {
     maxTurns: "单次任务最大轮数",
     maxTurnsHint: "-1 表示不限制",
     maxTokens: "最大输出 Token 数",
+    maxTokensHint: "-1 表示不设上限；超出模型上限时自动收紧",
     timeoutMs: "模型响应超时（毫秒）",
     timeoutMsHint: "等待上游下一个事件的空闲上限，毫秒；不是整次请求的总时长上限",
     compaction: "上下文压缩",
@@ -2295,8 +2343,7 @@ export const zh = {
     toolTimeout: "执行超时（毫秒）",
     toolMaxOutput: "最大输出字符数",
     toolCallDescription: "调用说明",
-    callDescriptionHint:
-      "开启后，模型会为每次工具调用写一句说明，并在运行时显示。关闭后不再请求这段说明。仅支持带说明参数的工具。",
+    callDescriptionHint: "模型为每次工具调用写一句说明，在运行时显示。仅支持带说明参数的工具。",
     mcpServers: "MCP Server",
     mcpDesc:
       "连接外部 MCP Server：其工具以 mcp__<name>__<tool> 并入本 Agent 的工具列表。此区块的改动即时保存。",
@@ -2626,7 +2673,7 @@ export const zh = {
     addGroup: "新增分组",
     addGroupTitle: "新增分组",
     addGroupDesc:
-      "自建分组与 Custom 同语义。「导入模型」按端点检测或手选协议后获取其模型列表，只导入你勾选的模型，所填的 base URL、API key 与协议作为分组设置只写一次，导入的模型都跟随分组；「仅新增分组」建组后逐个添加。分组由模型条目承载，保存首个模型后即出现。",
+      "「导入模型」检测（或手选）端点协议，列出它提供的模型并导入你勾选的；导入的模型都跟随分组的 base URL、API key 与协议。「仅新增分组」只建组，模型逐个添加。分组在保存首个模型后出现。",
     groupModeCreate: "仅新增分组",
     groupModeImport: "导入模型",
     /** The import's first action: list the endpoint's models into the pick list. */
@@ -2688,7 +2735,7 @@ export const zh = {
      */
     aiAddTitle: "让 AI 添加模型分组",
     aiAddIntro:
-      "把模型列表页的链接或服务信息交给智能体，它会用 penguin config 命令把这些模型加为一个分组。能直接列出模型的 OpenAI 兼容端点，用「新增分组 → 导入模型」更快。",
+      "把模型列表页的链接或服务信息交给智能体，它会把这些模型加为一个分组。OpenAI 兼容端点用「新增分组 → 导入模型」更快。",
     aiAddPlaceholder: "粘贴模型列表页的 URL，或描述要接入的服务（网关地址、鉴权方式、模型 id）…",
     aiAddExamples: [
       {
@@ -2767,7 +2814,7 @@ export const zh = {
     /** Placeholders cannot scroll, so this must fit the half-width box; the full guidance is the input's title tooltip (the owner prefers no visible hint line — saves vertical space). */
     maxTokensHint: "留空沿用 Agent 设置",
     maxTokensTitle:
-      "按模型限制单次请求的最大输出 Token 数；留空沿用 Agent 设置，小上下文模型建议调低",
+      "按模型限制单次请求的最大输出 Token 数；留空沿用 Agent 设置。实际请求不会超过模型自身的输出上限与上下文窗口的剩余空间",
     maxTokensInvalid: "必须为正整数",
     clientTypeLocked: (t: string): string => `协议：${t}（沿用原配置，不可修改）`,
     /** Protocol selector (custom / user-defined groups): MMSP's generic protocol clients. Protocol names are proper nouns, identical in both locales. */
@@ -3502,29 +3549,98 @@ export const zh = {
     },
     /** The install guide: an installer's four steps. */
     guide: {
-      stepsLabel: "安装步骤",
-      steps: { about: "概览", location: "安装位置", installing: "安装", done: "完成" },
-      publisher: (who: string) => `发布者：${who}`,
-      addsTitle: "它会添加",
+      publisher: (who: string) => who,
       skills: (n: number) => `${n} 个 Skill`,
       apps: (n: number) => `${n} 个应用`,
       tools: (n: number) => `${n} 个工具（MCP）`,
       hooks: (n: number) => `${n} 个钩子`,
       module: "服务端模块",
-      addsUnknown: "下载后可见它提供的内容。",
-      next: "下一步",
       back: "上一步",
-      locationHelp: "选择要添加到的智能体，可多选。",
+      locationLabel: "安装到",
+      locationList: "安装位置",
+      change: "更改",
+      newAgentHint: (name: string) => `名为「${name}」，随安装一起创建`,
       alreadyInstalled: "已安装",
       noAgents: "当前项目还没有可用的智能体。",
       installingTitle: (name: string) => `正在安装 ${name}`,
-      server: "服务端",
-      agentWaiting: "等待",
-      agentRunning: "添加中…",
-      agentDone: "已添加",
       agentFailed: "失败",
-      partFailed: (agents: string) => `未能添加到 ${agents}。`,
       remoteQueued: "已交给那台机器，它会自行下载并安装。",
+    },
+    run: {
+      stepsLabel: "安装进度",
+      fetch: "下载插件包",
+      modules: "启动服务端模块",
+      enable: "启用服务端模块",
+      handoff: (machine: string) => cjk`交给 ${machine}`,
+      machineLibrary: (machine: string) => cjk`等待 ${machine} 的插件库`,
+      agent: (name: string) => `添加到「${name}」`,
+      newAgent: (name: string) => `新建智能体「${name}」并添加`,
+      apps: "准备应用",
+      retryHint: "重试会从失败的那一步接着做，已完成的步骤不再重做。",
+      showLog: "显示日志",
+      copyLog: "复制日志",
+      logLabel: "安装日志",
+      libraryTimeout: "服务端已装好，但插件库还没有读到它。请重试。",
+      machineTimeout:
+        "那台机器还没有报告它的插件库里有这款插件：它可能仍在下载，或连不上自己的插件源。可以稍后重试。",
+      nothingForAgents: "它不含给智能体的内容，所选的智能体不需要添加。",
+      blocked: "另一项安装正在进行，等它完成后再重试。",
+      log: {
+        start: (name: string, version: string | null, agents: string) =>
+          cjk`开始安装 ${name}${version !== null ? ` v${version}` : ""}${agents !== "" ? `，安装位置：${agents}` : ""}`,
+        serverFailed: (why: string) => `服务端安装失败：${why}`,
+        waitLibrary: "等待插件库读到它…",
+        libraryRead: "插件库已读到它。",
+        agentStart: (name: string) => `正在添加到「${name}」…`,
+        agentCreating: (name: string) => `正在新建智能体「${name}」…`,
+        agentCreated: (name: string) => `已新建智能体「${name}」，并装上了它。`,
+        agentDone: (name: string) => `已添加到「${name}」。`,
+        agentFailed: (name: string, why: string) => `添加到「${name}」失败：${why}`,
+        appReady: (app: string, agent: string) => cjk`应用 ${app}（${agent}）已就绪。`,
+        appFailed: (app: string, agent: string, why: string) =>
+          cjk`应用 ${app}（${agent}）加载失败：${why}`,
+        retry: (step: string) => `重试：${step}`,
+        done: "安装完成。",
+      },
+    },
+    uninstallRun: {
+      flowTitle: (name: string) => cjk`卸载 ${name}`,
+      confirmTitle: (name: string) => cjk`卸载 ${name}`,
+      runningTitle: (name: string) => cjk`正在卸载 ${name}`,
+      doneTitle: (name: string) => cjk`${name} 已卸载`,
+      failedTitle: (name: string) => cjk`${name} 未能卸载完`,
+      stepsLabel: "卸载进度",
+      logLabel: "卸载日志",
+      running: "正在卸载…",
+      agent: (name: string) => `从「${name}」移除`,
+      library: "从插件库移除",
+      machineList: (machine: string) => cjk`从 ${machine} 的插件列表移除`,
+      server: "从各智能体移除并从服务端删除",
+      alsoLibrary: "同时从插件库移除",
+      alsoLibraryHint: "没有其他智能体在用它。从插件库移除后，再装需要重新下载。",
+      log: {
+        start: (name: string) => cjk`开始卸载 ${name}`,
+        retry: (step: string) => `重试：${step}`,
+        failed: (step: string, why: string) => `「${step}」失败：${why}`,
+        done: "卸载完成。",
+        agentRemoved: (name: string) => `已从「${name}」移除。`,
+        nothingLeft: (name: string) => `「${name}」上已经没有它了。`,
+        partFailed: (part: string, why: string) => cjk`未能移除 ${part}：${why}`,
+        keptData: (path: string) => cjk`保留数据：${path}`,
+        deletedData: "应用数据已一并删除。",
+        listRemoved: (machine: string) => cjk`已从 ${machine} 的插件列表移除。`,
+        serverAgent: (agent: string, project: string) => `已从「${agent}」（${project}）移除。`,
+        libraryRemoved: (name: string) => cjk`已从插件库移除 ${name}。`,
+      },
+    },
+    source: {
+      link: (path: string) => cjk`本机链接 ${path}`,
+      builtin: "随本版本内置",
+      server: "管理员已装到这台服务器",
+      market: "插件市场",
+      official: "官方插件市场",
+      buildIndex: "随本版本附带的插件目录",
+      index: (host: string) => cjk`插件索引 ${host}`,
     },
     /** The detail's section of the Agents that carry the plugin. */
     installedOn: {
@@ -3561,12 +3677,8 @@ export const zh = {
       chooseAfterInstall: "插件已经装好。选一个智能体来使用它；添加之前，没有智能体会用到它。",
       chooseLater: "以后再选",
       addAnother: "添加给其他智能体",
-      prepareForAgents: "这台服务器上的所有项目共用一份插件。安装后，选择哪些智能体可以使用它。",
-      preparePackage: "这台服务器上的所有项目共用一份插件。安装后即可查看它提供的功能。",
-      prepareService: "这台服务器上的所有项目共用一份插件。这项服务无需添加给智能体。",
       projectServiceOff: "当前项目尚未启用这项服务。你仍可将插件添加给智能体。",
       projectReady: "当前项目已启用这款插件的服务。",
-      projectServiceHelp: "插件已随服务端提供，启用后当前项目就能使用这项服务。",
       add: "添加",
       addToAgent: (name: string) => cjk`添加给 ${name}`,
       addedToAgent: "已添加",
@@ -4016,13 +4128,8 @@ export const zh = {
     /** Top toast shown on successful install / uninstall. */
     installedToast: (plugin: string, agent: string): string => cjk`已将 ${plugin} 安装到 ${agent}`,
     uninstalledToast: (plugin: string, agent: string): string => cjk`已从 ${agent} 卸载 ${plugin}`,
-    /** The manage-installs dialog's first row: a new Agent for this plugin, made through the Create agent dialog. */
+    /** The install location's last choice: a new Agent for this plugin, created by the install. */
     blankAgent: "新建空白 Agent",
-    blankAgentCreate: "新建并安装",
-    /** The row button's hint: it opens a dialog rather than creating at once. */
-    blankAgentHint: "打开「创建 Agent」对话框，已勾选此插件",
-    /** Names the new Agent alone: its default name is the plugin's title, which the list's title already shows. */
-    blankAgentCreatedToast: (agent: string): string => cjk`已新建 ${agent}，并装上此插件`,
     updateOutdated: (n: number): string => cjk`有新版本：更新 ${n} 个 Agent 的安装`,
     updateConfirmTitle: (name: string): string => cjk`更新 ${name}`,
     updateConfirmWarning: (name: string): string =>
@@ -4109,7 +4216,7 @@ export const zh = {
       installed: "这个插件的部件都在。",
       update: "插件库里有更新的版本。点「更新」换成新版本。",
       ahead:
-        "这个 Agent 上的副本比插件库里的新：它在这个 Agent 上改动过，或装到这里之后插件库换成了旧版本。插件库的安装从不改动 Agent 上的副本。点「改用插件库版本」装上插件库里的版本。",
+        "这个 Agent 上的副本比插件库里的新：它在这里改动过，或插件库退回了旧版本。点「改用插件库版本」装上插件库里的版本。",
       incomplete: "这个插件少了一些部件。点「更新」把它们装回来。",
       "not-in-library": "管理员已把这个插件从插件库中删除，所以无法更新。",
       available: "这个 Agent 还没有装这个插件。",
@@ -4118,11 +4225,11 @@ export const zh = {
     statusHintVersion: {
       update: (version: string) => cjk`插件库里有更新的版本（${version}）。点「更新」换成新版本。`,
       ahead: (version: string) =>
-        cjk`插件库为 ${version}，这个 Agent 上的副本比它新：副本在这个 Agent 上改动过，或装到这里之后插件库换成了旧版本。插件库的安装从不改动 Agent 上的副本。点「改用插件库版本」装上 ${version}。`,
+        cjk`这个 Agent 上的副本比插件库的 ${version} 新：它在这里改动过，或插件库退回了旧版本。点「改用插件库版本」装上 ${version}。`,
     },
     /** A copy newer than the library's that recorded its own npm version: the move back, in plugin versions. */
     statusHintAheadOf: (installed: string, library: string) =>
-      cjk`这个 Agent 上的副本为 ${installed}，比插件库的 ${library} 新：装到这里之后插件库换成了旧版本。插件库的安装从不改动 Agent 上的副本。点「改用插件库版本」改用插件库的版本（${installed}\u00a0→\u00a0${library}）。`,
+      cjk`这个 Agent 上的副本为 ${installed}，比插件库的 ${library} 新：插件库退回了旧版本。点「改用插件库版本」改用插件库的版本（${installed}\u00a0→\u00a0${library}）。`,
     /** The action for a plugin whose copy is newer than the library's: reinstall the library's. */
     useLibraryVersion: "改用插件库版本",
     useLibraryConfirmTitle: (plugin: string) => cjk`改用插件库里的 ${plugin}`,
@@ -4696,6 +4803,13 @@ export const zh = {
       custom: "自定义",
       advancedActive: "高级设置生效中",
       advancedHint: "本会话另有屏蔽路径或只读的临时目录，来自沙盒卡片；选择预设会保留它们。",
+      readOnlyApprovalNote: "「放行只读」模式下运行命令需要批准",
+      readOnlyApprovalRule:
+        "「放行只读」仅自动放行只读工具，运行命令（exec_command）仍需手动批准。",
+      readOnlyPickPresetHint: (presetName: string, reopensNetwork: boolean) =>
+        `「放行只读」仅自动放行只读工具，运行命令（exec_command）仍需手动批准。改选「${presetName}」可由沙盒限制文件写入并自动放行工具调用${reopensNetwork ? "（同时会开放网络访问）" : ""}。`,
+      readOnlyAdminEnableHint: (presetName: string, reopensNetwork: boolean) =>
+        `「放行只读」仅自动放行只读工具，运行命令（exec_command）仍需手动批准。管理员可在「更多…」中启用「Agent 运行沙箱」并改选「${presetName}」，由沙盒限制文件写入并自动放行工具调用${reopensNetwork ? "（同时会开放网络访问）" : ""}。`,
       blocks: "封住",
       allows: "放开",
       nothing: "无",
@@ -4917,7 +5031,7 @@ export const zh = {
     failureReport: {
       open: "详情",
       title: "请求失败详情",
-      lead: "这类失败多数来自模型服务或网络。如果你认为问题出在 PenguinHarness，欢迎到 GitHub 提交 issue，帮助改进这个开源项目。",
+      lead: "这类失败多数来自模型服务或网络。如果问题出在 PenguinHarness，请到 GitHub 提交 issue。",
       check: "报告已去掉密钥一类的内容，发送前仍请检查有没有不想公开的信息。",
     },
     /** "Retry" on the line a run ended on (the error banner, a reconnect line that gave up, or the stop marker): sends the unfinished turn's input again, with no new message. */
@@ -5205,7 +5319,7 @@ export const zh = {
     contextThresholdSaved: (n: string): string => `压缩阈值已改为 ${n}，立即生效`,
     /** Composer notice: the model's window is below the Agent's configured compaction threshold; n = window, m = threshold. */
     contextWindowUnderThreshold: (n: string, m: string): string =>
-      `当前模型的上下文窗口 ${n} 小于本 Agent 的压缩阈值 ${m}，压缩实际会在窗口边缘触发。拖动上下文面板里的虚线或在 Agent 设置中把阈值调到窗口以下，立即生效。`,
+      `当前模型的上下文窗口（${n}）小于压缩阈值（${m}），压缩会在窗口边缘触发。拖动上下文面板里的虚线，或在 Agent 设置中调低阈值，立即生效。`,
     contextWindowUnderThresholdAction: "打开 Agent 设置",
     contextWindowUnderThresholdDismiss: "忽略",
     /**
@@ -5550,6 +5664,23 @@ export const zh = {
     dropFilesGoalHint: "目标模式仅支持附加图片，文件未添加。",
     /** A paste too long for the text box, attached as a text file instead. */
     longPasteAttached: (name: string): string => `粘贴的文本较长，已作为附件 ${name} 添加。`,
+    /** Toast: a picked batch went past the per-message image count; the rest were not added. */
+    tooManyImages: (max: number, dropped: number): string =>
+      `一条消息最多附 ${max} 张图片，另外 ${dropped} 张未添加。`,
+    /** Toast: a picked batch went past the per-message file count; the rest were not added. */
+    tooManyFiles: (max: number, dropped: number): string =>
+      `一条消息最多附 ${max} 个文件，另外 ${dropped} 个未添加。`,
+    /** Toast on send while an attachment is still being processed or uploaded. */
+    attachmentsPending: "附件还在处理或上传，完成后再发送。",
+    /** Toast on send while an attachment stopped on an error. */
+    attachmentsFailed: "有附件未能上传，重试或移除后再发送。",
+    /** A staged tile's state, for its hint and accessible name. */
+    attachmentProcessing: "正在处理",
+    attachmentUploading: (percent: number): string => `正在上传 ${percent}%`,
+    attachmentUnreadable: "无法读取这张图片",
+    attachmentUploadFailed: "上传失败，点击重试",
+    attachmentRefused: (reason: string): string => `上传被拒绝：${reason}`,
+    retryUpload: "重试上传",
     goalMode: "目标模式",
     goalModeDesc: "循环运行直至目标完成",
     goalBudgetLabel: "Token 预算",
@@ -5663,7 +5794,7 @@ export const zh = {
      * left for the user to infer from a reply that never arrives.
      */
     repliesOnly:
-      "QQ 只允许机器人回复你刚发出的消息，不允许主动发消息。因此：在网页端发起的对话不会同步到 QQ；距离你上一条 QQ 消息过去几分钟后，回复也发不出去。想继续对话，在 QQ 里再发一条消息即可。",
+      "QQ 只允许机器人在你上一条 QQ 消息后的几分钟内回复，所以在这里发起的对话不会同步到 QQ。想继续，在 QQ 里再发一条消息。",
     /** The passive-reply budget, in the terms a user experiences it. */
     replyBudget:
       "同一条 QQ 消息最多能收到 4 条回复（群聊 5 条）。一次运行产生的消息更多时，最后一条会把余下内容合并发出——内容不会丢失，只是合并成一条。",
@@ -6005,6 +6136,8 @@ export const zh = {
     root: ".",
     empty: "空目录",
     previewUnsupported: "该类型不支持预览，请下载查看",
+    /** A video or audio file whose encoding the browser cannot decode. */
+    previewUnplayable: "浏览器无法播放该文件，请下载查看",
     uploadedCount: (n: number): string => `已上传 ${n} 个文件`,
     uploading: (done: number, total: number): string => `正在上传 ${done}/${total}…`,
     /** Oversize picks are named and skipped before anything is read. */
@@ -6101,11 +6234,25 @@ export const zh = {
     total: "累计",
     tokens: "Token",
     requests: "请求数",
-    /** The summary row of the requests a plugin made for its tools (counted in the request count and the cost, not in Token). */
-    toolRequestsIncluded: "其中工具请求",
-    /** The card listing tool requests by what they were for. */
+    /** The section of the requests a plugin made for its tools: their count and cost in all, then one row per purpose. */
     toolRequests: "工具请求",
     toolColumn: "工具",
+    /**
+     * A tool request's name by its purpose (`<package>:<operation>`), as the multimodal-tools
+     * plugin names its operations in Settings; a purpose not listed shows its operation id.
+     */
+    toolPurposes: {
+      "@penguinharness/multimodal-tools:t2t": "文本生成",
+      "@penguinharness/multimodal-tools:i2t": "图片理解",
+      "@penguinharness/multimodal-tools:search": "网页搜索",
+      "@penguinharness/multimodal-tools:fetch": "读取网页",
+      "@penguinharness/multimodal-tools:t2i": "图像生成",
+      "@penguinharness/multimodal-tools:t2v": "视频生成",
+      "@penguinharness/multimodal-tools:t2s": "语音合成",
+      "@penguinharness/multimodal-tools:s2t": "语音识别",
+      "@penguinharness/multimodal-tools:polish": "润色语音输入",
+      "@penguinharness/multimodal-tools:read-aloud": "朗读回复",
+    } as Record<string, string | undefined>,
     /** The range picker's name: it has no visible title in the header's row of filters. */
     rangeDates: "起止日期",
     colCacheRead: "缓存命中",
@@ -6397,6 +6544,20 @@ export const zh = {
     pathCapsule: {
       hint: (path: string): string => `${path}\n点击复制完整路径`,
       copy: (path: string): string => `复制路径 ${path}`,
+      openHint: (path: string): string => `${path}\n点击预览`,
+      open: (path: string): string => `预览 ${path}`,
+    },
+    /** The preview a cited file opens in, beside a channel or in a conversation's dock. */
+    citedFile: {
+      panel: "文件预览",
+      empty: "点击消息里引用的文件，在这里预览。",
+      copyPath: "复制完整路径",
+      download: "下载",
+      close: "关闭预览",
+      refused: "这个文件不在组织的手册或工作区里，不能在这里打开。",
+      notFound: "文件不存在，可能已被移动或删除。",
+      unsupported: "这种文件不能预览，可以下载查看。",
+      failed: (detail: string): string => `文件没有打开：${detail}`,
     },
     /** Spend against a budget, and the unbounded case. */
     spendOfBudget: (spend: string, budget: string): string => `${spend} / ${budget}`,
@@ -6502,7 +6663,7 @@ export const zh = {
     } as Record<string, string>,
     chart: {
       title: "组织图",
-      info: "员工树即汇报线：CEO 为根，每个节点是一位员工 Agent。节点右上角的菜单里是「打开工位会话」和人事操作，每一项人事操作都会改写组织图文件。画布可滚轮缩放、拖拽平移；点右上角的百分比回到适应窗口。",
+      info: "员工树即汇报线：CEO 为根，每个节点是一位员工 Agent。节点右上角的菜单里是「打开工位会话」和人事操作，每一项人事操作都会改写组织图文件。点右上角的百分比回到适应窗口。",
       empty: "组织图为空",
       nodeMenu: "员工操作",
       hire: "招募下属",
@@ -6598,7 +6759,7 @@ export const zh = {
     },
     calendar: {
       title: "日历",
-      info: "全员日程项的月 / 周 / 日视图。每条日程属于一位员工，到点即向它的工位会话发送提示词；颜色按员工区分，已过去的实例标出触发结果。日程驱动员工的工位会话按时巡检看板、推进工单，点右上角「新建日程」为某位员工安排一条。",
+      info: "全员日程项的月 / 周 / 日视图。每条日程属于一位员工，到点即向它的工位会话发送提示词；颜色按员工区分，已过去的实例标出触发结果。点右上角「新建日程」为某位员工安排一条。",
       month: "月",
       week: "周",
       day: "日",
@@ -6664,7 +6825,7 @@ export const zh = {
     },
     tickets: {
       title: "工单",
-      info: "五列看板即工单的生命周期：提议 → 进行中 → 审核中 → 已完成 / 已拒绝。点卡片在原地弹出详情窗口，把卡片拖到另一列即可移列（触屏上先长按卡片再拖）；被阻塞的工单留在原列并带角标。工单是组织的工作单位：点右上角「新建工单」建一张并指定负责人，它的工位会话会为这张工单发起工单会话。",
+      info: "五列看板即工单的生命周期：提议 → 进行中 → 审核中 → 已完成 / 已拒绝。点卡片在原地弹出详情窗口，把卡片拖到另一列即可移列（触屏上先长按卡片再拖）；被阻塞的工单留在原列并带角标。点右上角「新建工单」建一张并指定负责人。",
       columns: {
         proposed: "提议",
         in_progress: "进行中",
@@ -6676,8 +6837,7 @@ export const zh = {
       create: "新建工单",
       createTitle: "新建工单",
       empty: "还没有工单",
-      emptyHint:
-        "工单是组织的工作单位：点右上角「新建工单」建一张并指定负责人，它的工位会话会为这张工单发起工单会话。",
+      emptyHint: "点右上角「新建工单」建一张并指定负责人，负责人的工位会话会接手处理。",
       /** The "×" that puts the empty-board note away for good (the same sentence stays in the page's "?"). */
       dismissHint: "知道了",
       columnEmpty: "空",
@@ -6768,7 +6928,7 @@ export const zh = {
     },
     finance: {
       title: "财务",
-      info: "预算按员工设置，口径是本人加全部下属的累计支出；周期为自然月（组织时区）。达到 80% 告警，达到 100% 暂停该员工的自动触发。",
+      info: "预算按员工设置，口径是本人加全部下属的累计支出；周期为自然月（组织时区）。达到组织的预警比例（未改动时为 80%）告警，达到暂停比例（未改动时为 100%）暂停该员工的自动触发。",
       period: "周期",
       thisPeriod: "本周期",
       prevPeriod: "上周期",
@@ -6799,7 +6959,7 @@ export const zh = {
       trend: "趋势",
       alerts: "告警与暂停",
       alertsEmpty: "本周期没有告警",
-      alertWarned: (name: string, at: string): string => `${name} 于 ${at} 达到预算 80%`,
+      alertWarned: (name: string, at: string): string => `${name} 于 ${at} 达到预算预警比例`,
       alertPaused: (name: string, at: string): string =>
         `${name} 于 ${at} 达到预算上限，已暂停自动触发`,
       alertsHint: "解除方式：调高该员工的预算，或清空预算；下一次巡检自动恢复。",
@@ -6808,7 +6968,7 @@ export const zh = {
       orgBudget: "组织预算（CEO）",
       kpiEmployees: "员工",
       budgetsSet: (n: number): string => `${n} 人设了预算`,
-      thresholds: "达到 80% 告警，达到 100% 暂停",
+      thresholds: (warn: string, pause: string): string => `达到 ${warn} 告警，达到 ${pause} 暂停`,
       kpiAlerts: "告警",
       alertsSummary: (warned: number, paused: number): string => `${warned} 告警 · ${paused} 暂停`,
       /** Column header explanations, and the tree's root mark. */
@@ -6825,11 +6985,11 @@ export const zh = {
       trendEmpty: "本周期还没有支出记录",
       /** The alert list. */
       alertsInfo:
-        "每次巡检核对累计支出与预算：达到 80% 记一次告警，达到 100% 暂停该员工及其下属的自动触发；解除后自动恢复。",
+        "每次巡检核对累计支出与预算：达到组织的预警比例记一次告警，达到暂停比例暂停该员工及其下属的自动触发；解除后自动恢复。",
       pausedGroup: "已暂停自动触发",
       warnedGroup: "已告警",
-      warnedAt: (at: string): string => `${at} 达到 80%`,
-      pausedAt: (at: string): string => `${at} 达到 100%`,
+      warnedAt: (at: string): string => `${at} 达到预警比例`,
+      pausedAt: (at: string): string => `${at} 达到暂停比例`,
       /** A refetch failed while the last good data is still on screen. */
       refreshFailed: "刷新失败，显示的是上次加载的数据",
     },
@@ -7001,7 +7161,7 @@ export const zh = {
   report: {
     action: "报告问题",
     title: "报告问题",
-    lead: "这可能是 PenguinHarness 的缺陷，也可能来自网络、模型服务或所连的机器。如果你认为问题出在 PenguinHarness，欢迎到 GitHub 提交 issue，帮助改进这个开源项目。",
+    lead: "这可能是 PenguinHarness 的缺陷，也可能来自网络、模型服务或所连的机器。如果问题出在 PenguinHarness，请到 GitHub 提交 issue。",
     check: "报告已去掉密钥、Token 与个人路径一类的内容，发送前仍请检查有没有不想公开的信息。",
     label: "报告",
     copy: "复制",
@@ -7045,7 +7205,6 @@ export const zh = {
       theme_builtin: "内置主题包不能移除。",
       theme_not_found: "该主题包已不存在。",
       themes_unavailable: "这个服务端的构建不含内置主题包的源文件，暂时无法导入或导出主题包。",
-      desktop_single_user: "桌面应用为单用户模式，用户管理不可用。",
       not_found: "资源不存在，或你没有访问权限。",
       trace_body_not_found: "这段内容已不在这个对话的 Trace 中。",
       machine_refused: "机器拒绝了这次读取。",

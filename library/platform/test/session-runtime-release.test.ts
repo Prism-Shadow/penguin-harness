@@ -1,0 +1,205 @@
+/**
+ * A runtime the active table lets go of without a deletion still owns an environment: MCP
+ * server processes, the sandbox helper. Whatever path drops it — idle eviction, a reload that
+ * replaces it, a switch that did not move it, a load a deletion overtook — disposes it, and a
+ * deletion that begins while that disposal runs waits for it.
+ */
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { wire } from "@prismshadow/penguin-core/kernel";
+import { openDatabase } from "@prismshadow/penguin-library-db";
+import { HttpError } from "@prismshadow/penguin-library-http/errors";
+import { SessionsRepo } from "@prismshadow/penguin-library-session/repos/sessions";
+import { ChannelHub } from "@prismshadow/penguin-library-session/runtime/channel";
+import { SessionSources } from "@prismshadow/penguin-library-session/runtime/session-sources";
+import { SessionManager, type SessionLoader } from "../src/session-manager.js";
+import { fakeSession, sessionRow, uniqueSessionId } from "./fixtures/session.js";
+
+const gate = () => {
+  let resolve!: () => void;
+  const promise = new Promise<void>((done) => {
+    resolve = done;
+  });
+  return { promise, resolve };
+};
+
+/** Lets the disposal a release starts in the background run to its end. */
+const settle = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
+
+describe("a runtime dropped from the active table", () => {
+  let db: ReturnType<typeof openDatabase>;
+  let sessions: SessionsRepo;
+  let channels: ChannelHub;
+  let manager: SessionManager;
+  let loader: SessionLoader;
+  /** Runtime ids in the order they were disposed. */
+  let disposed: string[];
+  let loads: number;
+
+  /** A runtime that records its disposal under `name`. */
+  const runtime = (sessionId: string, name: string) =>
+    fakeSession(sessionId, {
+      dispose: () => {
+        disposed.push(name);
+      },
+    });
+
+  beforeEach(() => {
+    db = openDatabase(":memory:");
+    sessions = wire(SessionsRepo, { db });
+    channels = new ChannelHub();
+    disposed = [];
+    loads = 0;
+    loader = {
+      load: async (row) => runtime(row.sessionId, `loaded-${++loads}`),
+    };
+    manager = new SessionManager({
+      sessions,
+      channels,
+      sources: new SessionSources(),
+      loader: { load: (row, opts) => loader.load(row, opts) },
+      recorder: { record: async () => {} },
+      log: () => {},
+    });
+  });
+
+  afterEach(async () => {
+    await manager.shutdown();
+    channels.dispose();
+    db.close();
+  });
+
+  const adopted = (name = "adopted") => {
+    const row = sessionRow(uniqueSessionId());
+    sessions.insert(row);
+    manager.adopt(row, runtime(row.sessionId, name));
+    return row;
+  };
+
+  it("is disposed when idle eviction drops it", async () => {
+    adopted();
+
+    manager.sweepIdle(Date.now() + 60 * 60 * 1000, 1);
+    await settle();
+
+    expect(disposed).toEqual(["adopted"]);
+  });
+
+  it("is disposed when a reload after a config change replaces it", async () => {
+    const row = adopted();
+
+    manager.invalidateProjectRuntimes(row.projectId);
+    await manager.preload(row.sessionId);
+    manager.invalidateProjectRuntimes(row.projectId);
+    await manager.preload(row.sessionId);
+    await settle();
+
+    expect(disposed).toEqual(["adopted", "loaded-1"]);
+  });
+
+  it("is kept while a background process it started still runs, when a reload replaces it", async () => {
+    const row = sessionRow(uniqueSessionId());
+    sessions.insert(row);
+    manager.adopt(
+      row,
+      fakeSession(row.sessionId, {
+        listBackgroundCommands: () => [
+          { processId: "p1", pid: 1, cmd: "serve", cwd: "/tmp/w", startedAt: 0, running: true },
+        ],
+        dispose: () => {
+          disposed.push("serving");
+        },
+      }),
+    );
+
+    manager.invalidateProjectRuntimes(row.projectId);
+    await manager.preload(row.sessionId);
+    await settle();
+
+    expect(disposed).toEqual([]);
+  });
+
+  it("is disposed when a deletion overtakes the load that produced it", async () => {
+    const row = sessionRow(uniqueSessionId());
+    sessions.insert(row);
+    const loading = gate();
+    const proceed = gate();
+    loader = {
+      load: async (loaded) => {
+        loading.resolve();
+        await proceed.promise;
+        return runtime(loaded.sessionId, "overtaken");
+      },
+    };
+
+    const preload = manager.preload(row.sessionId);
+    await loading.promise;
+    const removal = manager.beginSessionDeletion(row.sessionId);
+    proceed.resolve();
+    await preload;
+    await Promise.all(removal);
+    await settle();
+    manager.endSessionDeletion(row.sessionId);
+
+    expect(disposed).toEqual(["overtaken"]);
+  });
+
+  it("is disposed when a model switch that did not move it drops it", async () => {
+    const row = sessionRow(uniqueSessionId());
+    sessions.insert(row);
+    loader = {
+      load: async (loaded, opts) => {
+        if (!opts?.switchTo) {
+          throw new HttpError(409, "session_unrecoverable", "The Session's model is gone.");
+        }
+        return fakeSession(loaded.sessionId, {
+          async *switchModel() {
+            throw new Error("the target refused");
+          },
+          dispose: () => {
+            disposed.push("stranded");
+          },
+        });
+      },
+    };
+
+    await expect(
+      manager.startSwitch(row.sessionId, { provider: "custom", modelId: "m2" }),
+    ).rejects.toThrow("the target refused");
+    await settle();
+
+    expect(disposed).toEqual(["stranded"]);
+  });
+
+  it("holds back a deletion that begins while its disposal still runs", async () => {
+    const row = sessionRow(uniqueSessionId());
+    sessions.insert(row);
+    const disposing = gate();
+    const finish = gate();
+    manager.adopt(
+      row,
+      fakeSession(row.sessionId, {
+        async dispose() {
+          disposing.resolve();
+          await finish.promise;
+          disposed.push("slow");
+        },
+      }),
+    );
+
+    manager.sweepIdle(Date.now() + 60 * 60 * 1000, 1);
+    await disposing.promise;
+    let removed = false;
+    const removal = Promise.all(manager.beginSessionDeletion(row.sessionId)).then(() => {
+      removed = true;
+    });
+    await settle();
+
+    expect(removed).toBe(false);
+    expect(manager.sessionInUse(row.sessionId)).toBe(true);
+    finish.resolve();
+    await removal;
+    manager.endSessionDeletion(row.sessionId);
+    expect(disposed).toEqual(["slow"]);
+    expect(manager.sessionInUse(row.sessionId)).toBe(false);
+  });
+});

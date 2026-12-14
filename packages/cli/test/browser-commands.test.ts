@@ -320,6 +320,24 @@ describe("status and tabs", () => {
     expect(await cli(["browser", "tabs", "--json"])).toBe(0);
     expect(JSON.parse(out())).toEqual({ tabs: [ORDERS, GOOGLE], activeTabId: 15 });
   });
+
+  it("tabs cuts a zh title to the same 60 columns as an English one", async () => {
+    const zh = { ...ORDERS, id: 21, title: "我的订单".repeat(10) };
+    const en = { ...GOOGLE, id: 22, title: "y".repeat(70) };
+    routes["GET /tabs"] = () => ({ body: { tabs: [zh, en], activeTabId: null } });
+    expect(await cli(["browser", "tabs"])).toBe(0);
+    const [, zhRow, enRow] = out().split("\n");
+    // 29 zh characters (58 columns) and the ellipsis, padded to the 60-column title.
+    expect(zhRow).toBe(`21  ${"我的订单".repeat(7)}我…   ${ORDERS.url}`);
+    expect(enRow).toBe(`22  ${"y".repeat(59)}…  ${GOOGLE.url}`);
+
+    // A title of exactly 60 columns fits whole, with no ellipsis.
+    const exact = { ...ORDERS, id: 23, title: "我的订单".repeat(7) + "我的" };
+    routes["GET /tabs"] = () => ({ body: { tabs: [exact], activeTabId: null } });
+    stdout.length = 0;
+    expect(await cli(["browser", "tabs"])).toBe(0);
+    expect(out().split("\n")[1]).toBe(`23  ${exact.title}  ${ORDERS.url}`);
+  });
 });
 
 describe("open, switch, close", () => {

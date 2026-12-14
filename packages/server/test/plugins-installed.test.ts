@@ -581,9 +581,22 @@ describe("installed plugins", () => {
         { stage: "checking" },
         { stage: "installing", source: "channel" },
       ]);
-      expect(events.slice(1, -1).every((e) => e.event === "stage" || e.event === "download")).toBe(
-        true,
-      );
+      expect(
+        events
+          .slice(1, -1)
+          .every((e) => e.event === "stage" || e.event === "download" || e.event === "log"),
+      ).toBe(true);
+      // The log says the same steps in words, and what landed: the page shows it behind Show log.
+      const lines = events
+        .filter((e) => e.event === "log")
+        .map((e) => (JSON.parse(e.data) as { line: string }).line);
+      // The registry is named when this server has one configured: either way the line says it.
+      expect(lines[0]).toMatch(/^Asking the npm registry( \(.+\))? about @acme\/channels\.$/);
+      expect(lines.slice(1)).toEqual([
+        "The registry could not serve @acme/channels: downloading its release from the published plugin index.",
+        "Installed @acme/channels 1.0.0 into this server's plugin library.",
+        "It carries content for Agents; no server module to start.",
+      ]);
       const result = JSON.parse(events.at(-1)!.data) as InstalledPluginsResponse;
       // A Skills-only package joins the library, not the Project's table.
       expect(result.installed).toMatchObject({
@@ -615,8 +628,12 @@ describe("installed plugins", () => {
     const res = await postStream(cookie, "@acme/denied");
     expect(res.status).toBe(200); // the stream itself answers well
     const events = parseSSE(await res.text());
-    expect(events.map((e) => e.event)).toEqual(["npm", "stage", "stage", "error"]);
-    expect(JSON.parse(events[3]!.data)).toMatchObject({
+    // Each stage is followed by its line in the log; nothing says it landed.
+    expect(events.map((e) => e.event)).toEqual(["npm", "stage", "log", "stage", "log", "error"]);
+    expect((JSON.parse(events[4]!.data) as { line: string }).line).toMatch(
+      /^Installing @acme\/denied from the npm registry( \(.+\))?\.$/,
+    );
+    expect(JSON.parse(events[5]!.data)).toMatchObject({
       status: 400,
       code: "plugin_install_failed",
       message: expect.stringContaining("npm: npm error code EACCES"),

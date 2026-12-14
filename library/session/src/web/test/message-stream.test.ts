@@ -546,6 +546,13 @@ describe("MessageStream prompts with attachments", () => {
     expect(html.indexOf("BBBB")).toBeLessThan(html.indexOf("Why is this red?"));
   });
 
+  it("a prompt's Markdown is shown as typed, not rendered", () => {
+    const text = "# Plan\n* **not bold** and `not code`\n2*3*4 in C:\\temp\\*.txt";
+    const html = stream([{ kind: "user_text", id: 1, text }]);
+    expect(html).toContain("# Plan\n* **not bold** and `not code`\n2*3*4 in C:\\temp\\*.txt");
+    expect(html).not.toMatch(/<(h1|strong|code|em|li)\b/);
+  });
+
   it("a prompt with only images is one message", () => {
     const html = stream([
       image(1, "data:image/png;base64,AAAA"),

@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { hooksDir } from "@prismshadow/penguin-core";
 import type { LibraryPlugin } from "@prismshadow/penguin-core";
 import { PluginHost } from "@prismshadow/penguin-library-plugin/host";
-import { pluginSlugOf, syncHomeDocs } from "../src/index.js";
+import { docsSyncSettled, pluginSlugOf, syncHomeDocs } from "../src/index.js";
 
 const tmpDirs: string[] = [];
 const mkTmp = (p: string) => {
@@ -348,5 +348,85 @@ describe("syncHomeDocs (library/docs)", () => {
     await expect(
       syncHomeDocs({ root, bundleDir, host: new PluginHost(), library: { list: () => [] } }),
     ).rejects.toThrow(/symlink/i);
+  });
+});
+
+describe("a docs sync whose owner is disposed while it runs", () => {
+  const filesUnder = (dir: string): string[] =>
+    fs.existsSync(dir)
+      ? fs
+          .readdirSync(dir, { recursive: true, withFileTypes: true })
+          .filter((entry) => entry.isFile())
+          .map((entry) => path.relative(dir, path.join(entry.parentPath, entry.name)))
+      : [];
+
+  function bundleWithManyPages(): string {
+    const bundleDir = createBaseBundle();
+    for (let i = 0; i < 50; i++) {
+      write(path.join(bundleDir, "reference", "base", "interfaces", `iface-${i}.md`), `# ${i}\n`);
+    }
+    return bundleDir;
+  }
+
+  it("stops before its next file and leaves no marker, so the next sync writes the whole tree", async () => {
+    const bundleDir = bundleWithManyPages();
+    const root = mkTmp("penguin-home-disposed-");
+    // The owner goes away after the sync has started writing: a few checks pass, then every
+    // later one reports disposed.
+    let checks = 0;
+    const result = await syncHomeDocs({
+      root,
+      bundleDir,
+      host: new PluginHost(),
+      library: { list: () => [] },
+      isDisposed: () => ++checks > 5,
+    });
+
+    expect(result).toMatchObject({ updated: false, skippedReason: "disposed" });
+    const docsDir = path.join(root, "docs");
+    const landed = filesUnder(docsDir);
+    expect(landed.length).toBeGreaterThan(0);
+    expect(landed.length).toBeLessThan(50);
+    expect(landed).not.toContain(".penguin-docs-managed.json");
+
+    const next = await syncHomeDocs({
+      root,
+      bundleDir,
+      host: new PluginHost(),
+      library: { list: () => [] },
+    });
+    expect(next.updated).toBe(true);
+    expect(fs.existsSync(path.join(docsDir, ".penguin-docs-managed.json"))).toBe(true);
+    expect(fs.existsSync(path.join(docsDir, "reference", "interfaces", "iface-49.md"))).toBe(true);
+  });
+
+  it("is awaited by docsSyncSettled, after which nothing more is written and the root can be removed", async () => {
+    const bundleDir = bundleWithManyPages();
+    const root = mkTmp("penguin-home-settled-");
+    let checks = 0;
+    let finished = false;
+    const sync = syncHomeDocs({
+      root,
+      bundleDir,
+      host: new PluginHost(),
+      library: { list: () => [] },
+      isDisposed: () => ++checks > 5,
+    }).then((result) => {
+      finished = true;
+      return result;
+    });
+
+    await docsSyncSettled(root);
+    expect(finished).toBe(true);
+    await expect(sync).resolves.toMatchObject({ skippedReason: "disposed" });
+    const landed = filesUnder(path.join(root, "docs"));
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(filesUnder(path.join(root, "docs"))).toEqual(landed);
+    fs.rmSync(root, { recursive: true });
+    expect(fs.existsSync(root)).toBe(false);
+  });
+
+  it("resolves at once for a root no sync has touched", async () => {
+    await expect(docsSyncSettled(mkTmp("penguin-home-idle-"))).resolves.toBeUndefined();
   });
 });

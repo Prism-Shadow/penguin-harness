@@ -639,12 +639,18 @@ export type {
   DesktopOpenPrivacySettingsMessage,
   DesktopOpenWindowMessage,
   HostCommand,
+  HostCommandNotice,
   HostCommandOffer,
   HostCommandsMessage,
   HostCommandsResponse,
   HostCommandMessage,
 } from "@prismshadow/penguin-library-setting/types";
-export { HOST_COMMANDS, LEGACY_HOST_COMMANDS } from "@prismshadow/penguin-library-setting/types";
+export {
+  DESKTOP_LINK_PATH,
+  DESKTOP_LINK_REPLACED,
+  HOST_COMMANDS,
+  LEGACY_HOST_COMMANDS,
+} from "@prismshadow/penguin-library-setting/types";
 export type {
   AgentArchiveQuery,
   AgentCompactionConfigDto,

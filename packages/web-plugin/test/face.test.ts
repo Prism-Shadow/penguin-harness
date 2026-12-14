@@ -22,6 +22,7 @@ import {
   subscribeUserEvents,
   toastApiError,
   toneInk,
+  useFormatMoney,
   webLocale,
 } from "../src/index";
 import { contributedErrorText, provideWebHost, setWebLocale, type WebHost } from "../src/host";
@@ -65,6 +66,7 @@ function standInHost(calls: unknown[][]): WebHost {
     formatRelativeShort: (iso) => iso,
     formatRelativeLong: (iso) => iso,
     formatBytes: (bytes) => String(bytes),
+    useFormatMoney: () => (usd) => `money ${usd}`,
     subscribeUserEvents: (listener) => {
       calls.push(["subscribeUserEvents", typeof listener]);
       return () => undefined;
@@ -89,6 +91,7 @@ describe("the face's host abilities", () => {
     openPanel("board", "bottom");
     const unsubscribe = subscribeUserEvents(() => undefined);
     expect(typeof unsubscribe).toBe("function");
+    expect(useFormatMoney()(1.5)).toBe("money 1.5");
     expect(calls).toEqual([
       ["apiFetch", "/api/board", { method: "POST", body: { a: 1 } }],
       ["openPanel", "board", "bottom", undefined],

@@ -13,6 +13,7 @@
  * goes to the server as a `control` event, and the server's next `control` command confirms it.
  */
 import { ServerConnection } from "./connection.js";
+import { readAllCookies } from "./cookie-access.js";
 import { CookieExport } from "./cookie-export.js";
 import { Debuggee } from "./debuggee.js";
 import { currentPlatform, deviceName } from "./pairing.js";
@@ -85,7 +86,7 @@ const cookieExport = new CookieExport({
     return tab.id;
   },
   closePage: (tabId) => chrome.tabs.remove(tabId),
-  readAll: () => chrome.cookies.getAll({}),
+  readAll: readAllCookies,
 });
 
 const ready: Promise<void> = (async () => {

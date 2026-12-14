@@ -364,7 +364,7 @@ export const en: GalleryStrings = {
     iconMarks: "Marks drawn as components",
     appIcons: "App icons",
     appIconsAside:
-      "Each app is one drawing: three tones of one hue and at most one accent, lit from above. Most apps sit on a light neutral tile (white, silver), the machine room on graphite, a few on a saturated blue, green or amber tile; the sidebar draws the same drawing on a small disc, every other surface its line glyph. An app with no icon of its own wears the default app icon, never a letter",
+      "Each app is its own full-colour icon, as on a phone's home screen: one crafted object in two or three tones, lit from above and lifted off its tile by a soft shadow. About half sit on a saturated tile with a white object, half on the white tile with a vivid one, in fixed colours that do not change with the theme; the sidebar draws the same drawing on a small disc, every other surface its line glyph. An app with no icon of its own wears the default app icon, never a letter",
     appIconForm: { tile: "App Center", favicon: "Sidebar", bare: "Elsewhere" },
     appIconDefault: "Default app icon",
     appIconSheet: "App icon sheet",
@@ -556,7 +556,7 @@ export const en: GalleryStrings = {
       loading: {
         title: "Loading",
         description:
-          "The spinner, the waiting state, the progress bar, the staged bar and the transfer row.",
+          "The spinner, the waiting state, the progress bar, the staged bar, the transfer row and the download panel.",
       },
       streaming: {
         title: "Streaming",
@@ -1149,6 +1149,24 @@ export const en: GalleryStrings = {
       transferFill: "Syncing earlier history",
       transferOlder: "Loading earlier messages…",
       transferBodyLabel: "Loading the full text",
+      downloads: "Download panel",
+      downloadsHint:
+        "One row each for a running, a waiting, a finished and a failed download; docked on the right in a wide window, at the bottom in a narrow one",
+      downloadsTitle: "Downloads",
+      downloadsCounts: "1 active, 1 waiting",
+      downloadsList: "Downloads",
+      downloadsClose: "Close the downloads panel",
+      downloadsClear: "Clear finished",
+      downloadsRunning: "1.2 MB/s, 8 s left",
+      downloadsWaiting: "Waiting",
+      downloadsFailed: "Error 413: The file is over the size limit",
+      downloadsCancel: "Cancel",
+      downloadsRetry: "Retry",
+      downloadsOpen: "Open",
+      downloadsShow: "Show in folder",
+      downloadsRemove: "Remove from list",
+      downloadsSide: "Docked on the right",
+      downloadsBottom: "Docked at the bottom (narrow windows)",
       transferTrying: (n: number) => `The machine is not answering, asking again (attempt ${n})`,
       transferRetryIn: (s: number, n: number) =>
         `The machine is not answering, asking again in ${s} s (attempt ${n})`,
@@ -1549,6 +1567,12 @@ export const en: GalleryStrings = {
       newFolder: "New folder",
       editor: "Editor",
       editorLabel: (name: string) => `Editing ${name}`,
+      media: "Video and audio",
+      mediaHint:
+        "The browser's own player, fetching from the file's URL as it plays; an encoding the browser cannot decode says to download instead",
+      mediaAudio: "Audio",
+      mediaUnplayable: "A video the browser cannot decode",
+      unplayable: "The browser can't play this file; download instead",
       drop: "Drop feedback",
       dropAttach: "Drop files to attach",
       dropAttachHint: "Images and files are added to the message draft",
@@ -1663,6 +1687,23 @@ export const en: GalleryStrings = {
       patch: "From a patch",
       diffLabel: "Changes to src/config.ts",
       patchLabel: "Changes to src/limits.ts",
+      composer: "Markdown in the composer",
+      composerHint:
+        "The highlight is display only: markers stay visible and no style changes a glyph's width; what is sent, saved as a draft or recalled is the text as typed. The draft can be edited.",
+      composerDraft: [
+        "# Release notes",
+        "Some **bold**, *emphasis*, ***both*** and `inline code`, with a [link](https://example.test/docs).",
+        "> A quoted line with **bold** inside",
+        "- [ ] a task",
+        "- [x] done, see https://example.test/a_(b).",
+        "1. first",
+        "---",
+        "```ts",
+        "const x = 2 * 3; // *not* emphasis",
+        "```",
+        "Plain: C:\\temp\\*.txt, 2*3*4, snake_case, ~5 min",
+      ].join("\n"),
+      composerSent: "The bubble once sent: the text as typed",
       a2ui: "A2UI blocks",
       a2uiHint:
         "Components a model writes into its reply: weather, clock, countdown, metrics and system-resource widgets, a chart drawn from data, then a choice, a form, steps, a callout and a Mermaid diagram. The widgets are snapshots the model supplies; only the clock and the countdown move. A pick or a submit here shows, as a toast, the text the app would put in the composer.",
@@ -2202,6 +2243,18 @@ export const en: GalleryStrings = {
       log: "Log",
       logHint: "A job still running: its latest line in the body ink.",
       logLabel: "Update output",
+      steps: "Step line and log fold",
+      stepsHint:
+        "A run's steps, one per line: done, under way, failed, still to come; a step's name never changes while it runs. Under it, the log folded until asked, copied whole once open. Machine jobs and plugin installs share both.",
+      stepNames: [
+        "Download the package",
+        "Start its server module",
+        "Add to Writer",
+        "Prepare the app",
+      ],
+      stepFailed: "npm did not answer: registry.example.com could not be reached.",
+      showLog: "Show log",
+      copyLog: "Copy log",
       cards: "Entity cards",
       cardsHint:
         "The card's body is one button that opens the detail, with the controls outside it; once the card is wide enough the controls show their words, before that only their glyphs, the word as the tooltip. Below, the same cards in a 360 px column.",
@@ -2544,7 +2597,7 @@ export const en: GalleryStrings = {
       openDetails: "Details",
       reportTitle: "Request failure details",
       reportLead:
-        "Most of these failures come from the model provider or the network. If you think PenguinHarness is at fault, filing an issue on GitHub helps improve this open-source project.",
+        "Most of these failures come from the model provider or the network. If PenguinHarness is at fault, please file an issue on GitHub.",
       reportCheck:
         "Key-shaped strings are taken out of the report; still check it for anything private before you send it.",
       reportLabel: "Failure report",
@@ -2584,7 +2637,7 @@ export const en: GalleryStrings = {
     attachments: {
       composer: "Composer",
       composerHint:
-        "Staged images and files share one row at the top of the composer: images at one height and their own ratio, files with their kind's glyph, name and size; the remove button always shows.",
+        "Staged images and files share one row at the top of the composer: images in one tile size, cropped to fill it (opened whole), files with their kind's glyph, name and size; the remove button always shows.",
       sent: "Sent message",
       sentHint:
         "The same tiles as the composer, above the text bubble: a row of images, a row of files, one time footer.",
@@ -2599,6 +2652,13 @@ export const en: GalleryStrings = {
       failed: "Failed to load",
       failedHint:
         "An image that cannot load keeps a square tile with the image glyph, and says why on hover.",
+      states: "Processing and uploading",
+      statesHint:
+        "A staged tile spins while it is processed, fills a ring as it uploads, and shows an alert mark when it fails, with the reason on hover; a retryable failure retries on click.",
+      processing: "Processing",
+      uploading: "Uploading 40%",
+      uploadFailed: "Upload failed; click to retry",
+      unreadable: "This image can't be read",
       reset: "Restore every attachment",
       imageAlt: "Image uploaded by user",
       removeImage: "Remove image",
@@ -2612,18 +2672,18 @@ export const en: GalleryStrings = {
       placeholder: "Type a message…",
     },
     showcase: {
-      generated: "One cover",
+      generated: "Icon covers",
       generatedHint:
-        "Every plugin wears the same cover: the theme's one calm field with the plugin's own icon on a tile in the middle; no hue, no motif, no corner mark.",
-      logoOnly: "Three kinds of icon",
+        "A plugin without a screenshot wears its full-colour app icon, large in the middle of a field tinted with the icon's own hue; no motif, no corner mark.",
+      logoOnly: "A third party's icon",
       logoOnlyHint:
-        "A monochrome line icon sits in the middle of the tile in the ink around it; a picture icon fills the tile; without an icon, or once it fails to load, the plugin glyph.",
+        "A third party's monochrome line icon is drawn in white on a saturated tile its address picks; a picture icon fills the tile on the untinted field; without an icon, or once it fails to load, the default app icon.",
       lineIcon: "Line icon",
       pictureIcon: "Picture icon",
       noIcon: "No icon",
       screenshotCover: "Screenshot cover",
       screenshotCoverHint:
-        "A plugin whose UI is distinctive may wear a real screenshot of it: the screenshot fills the same frame, top-aligned under a hairline edge; if it fails to load, the icon tile stands.",
+        "A plugin whose UI is distinctive may wear a real screenshot of it: the screenshot fills the same frame, top-aligned under a hairline edge; if it fails to load, the icon cover stands.",
       screenshot: "Screenshot",
       screenshotBroken: "Screenshot fails to load",
       layoutLabel: "Layout",

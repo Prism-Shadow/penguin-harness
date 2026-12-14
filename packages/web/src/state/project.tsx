@@ -23,6 +23,7 @@ import { ApiError } from "../api/client";
 import { apiSocket } from "../api/socket";
 import { isCurrentProject, scoped, scopedValue, type Scoped } from "../lib/project-scope";
 import { isConversationAgent, isSystemAgent } from "../lib/builtin-agents";
+import { rereadWhileEmpty } from "../lib/empty-project-reread";
 import { S } from "../lib/strings";
 import { WORKBENCH_UPDATED_EVENT, type WorkbenchUpdatedDetail } from "../lib/workbench-tabs";
 
@@ -46,6 +47,12 @@ export function rememberProject(projectId: string): void {
 interface ProjectContextValue {
   projects: ProjectSummary[];
   projectsLoading: boolean;
+  /**
+   * The list was read and holds no Project: the user owns none and was granted none. Not a load
+   * that is still to finish — the Agent and Session lists settle as empty and the pages show the
+   * empty state, while the list is read again in the background (lib/empty-project-reread.ts).
+   */
+  noProjects: boolean;
   currentProject: ProjectSummary | null;
   setCurrentProjectId: (projectId: string) => void;
   reloadProjects: () => Promise<void>;
@@ -77,6 +84,7 @@ export function agentDisplayName(a: AgentSummary): string {
 interface ProjectStoreState {
   /** Null until a Project list has been applied; an empty list is still a successful read. */
   projects: ProjectSummary[] | null;
+  /** No list has been applied yet, and one is being read. */
   projectsLoading: boolean;
   currentProjectId: string | null;
 
@@ -97,7 +105,13 @@ interface ProjectStoreState {
  * and the Agent list are the previous Project's, and nothing may read them as the new one's.
  */
 function enteredProject(projectId: string | null): Partial<ProjectStoreState> {
-  return { currentProjectId: projectId, currentAgentId: null, agents: null, agentsLoading: true };
+  // No Project has no Agents to read: the flag says "a list is being read", and none ever is.
+  return {
+    currentProjectId: projectId,
+    currentAgentId: null,
+    agents: null,
+    agentsLoading: projectId !== null,
+  };
 }
 
 function createProjectStore(initialProjectId?: string) {
@@ -116,7 +130,10 @@ function createProjectStore(initialProjectId?: string) {
     reloadProjects: async () => {
       const ask = ++projectsAsked;
       const gen = apiSocket.generation;
-      set({ projectsLoading: true });
+      // Loading means no list yet, as for the Agents below. A re-read — after a create, or of an
+      // empty list (lib/empty-project-reread.ts) — keeps what is shown until its answer lands:
+      // raising the flag would swap the empty state for the skeleton and back on every read.
+      if (get().projects === null) set({ projectsLoading: true });
       try {
         const res = await api.listProjects();
         if (ask !== projectsAsked || apiSocket.generation !== gen) return;
@@ -128,6 +145,9 @@ function createProjectStore(initialProjectId?: string) {
         set({
           projects: res.projects,
           ...(next === get().currentProjectId ? {} : enteredProject(next)),
+          // No Project to enter, already none current: the first read of an empty list lands
+          // here, and the Agent list that starts out loading has nothing to wait for.
+          ...(next === null ? { agentsLoading: false } : {}),
         });
       } finally {
         if (ask === projectsAsked) set({ projectsLoading: false });
@@ -152,7 +172,12 @@ function createProjectStore(initialProjectId?: string) {
 
     reloadAgents: async () => {
       const projectId = get().currentProjectId;
-      if (!projectId) return;
+      // No Project, no Agents — settled, not pending, once the Project list says there is none:
+      // a flag left up here stays up for good. Before that list, the boot read decides.
+      if (!projectId) {
+        if (get().projects !== null && get().agentsLoading) set({ agentsLoading: false });
+        return;
+      }
       const ask = ++agentsAsked;
       const gen = apiSocket.generation;
       // The answer is applied only while it is the newest ask and its Project is still the
@@ -297,6 +322,15 @@ export function ProjectProvider({
     [store],
   );
 
+  // An empty list is an answer, not a failure, so the boot retries above stop at it. It is read
+  // again while it stays empty: the Project that appears later — the first start's
+  // default_project, one created in another window, a grant — opens without a reload.
+  const noProjects = state.projects !== null && state.projects.length === 0;
+  useEffect(
+    () => (noProjects ? rereadWhileEmpty(store.getState().reloadProjects) : undefined),
+    [store, noProjects],
+  );
+
   const { currentProjectId } = state;
   useEffect(() => {
     if (!currentProjectId) return;
@@ -325,6 +359,7 @@ export function ProjectProvider({
     return {
       projects: state.projects ?? NO_PROJECTS,
       projectsLoading: state.projectsLoading,
+      noProjects: state.projects !== null && state.projects.length === 0,
       currentProject,
       setCurrentProjectId: state.setCurrentProjectId,
       reloadProjects: state.reloadProjects,

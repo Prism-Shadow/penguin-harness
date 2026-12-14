@@ -518,7 +518,7 @@ export const en: Strings = {
     createFailed: "Could not start a terminal",
     /** A create that 404s: the server predates the terminal API (or the shell attached to an older one). */
     noTerminalApi:
-      "this server has no terminal API: the running runtime predates it. A hot push replaces the platform and Web App, but the terminal endpoints are runtime-owned — the runtime itself has to be updated (restarting will not help)",
+      "this server's runtime predates the terminal. Update the runtime itself; a restart or a hot push does not add it",
     status: {
       connecting: "connecting",
       ready: "ready",
@@ -659,14 +659,14 @@ export const en: Strings = {
     archivedTitle: "Archived chats",
     archivedInfo:
       "Chats that are not in the sidebar: the ones you archived, and the ones a program opened (the API, scheduled tasks, penguin run) until you unarchive them. An archived chat shows only its title and time; unarchived, it returns to the sidebar and later runs leave it there.",
-    /** The Shortcuts page's "?": what follows the platform, where bindings live, and the browser's own claims. */
+    /** The Shortcuts page's "?": where bindings live, when a change reaches other browsers, and the browser's own claims. */
     shortcutsInfo:
-      "Shortcuts follow the platform: ⌘ on macOS, Ctrl elsewhere. A change applies at once in every tab of this browser; the account's other browsers and the desktop app pick it up the next time they load. Bindings are stored per account and per platform, so a Mac and a Windows machine each keep their own. A browser tab cannot receive the chords the browser itself reserves (Ctrl+W / ⌘W, for example), so those work in the desktop app only; a chord the browser also uses (Ctrl+P / ⌘P prints) takes over that browser function in a browser tab. The list marks both.",
+      "Saved per account and per platform. A change applies here at once, and in your other browsers and the desktop app on their next load. Chords the browser reserves (Ctrl+W / ⌘W) work only in the desktop app; chords it also uses (Ctrl+P / ⌘P) replace its function in a browser tab. The list marks both.",
     accountTitle: "Account",
     /** Trace import: the two pickers' accessible names, the pick-a-file action, and its outcomes. */
     importTrace: "Import Trace",
     importTraceInfo:
-      "Upload a .jsonl Trace exported from another install and it becomes a conversation of the chosen Agent. Both halves of the destination are picked here: the endpoint is per-Agent — a Trace file's own session_meta cannot name a local Agent, since its agent_state path belongs to the machine that exported it — and the Project is asked for because this dialog does not show which one is open, which also means a Trace can go to a Project other than the open one. Exporting happens in a conversation's Trace panel.",
+      "Upload a .jsonl Trace exported from another install; it becomes a conversation of the Project and Agent picked here, which need not be the open Project. To export one, open a conversation's Trace panel.",
     importTraceProject: "Import into project",
     importTraceAgent: "Import into agent",
     importTracePick: "Choose file",
@@ -676,14 +676,10 @@ export const en: Strings = {
     /** Admin-only sub-page (server-global); its explanation is disclosed at the pane heading. */
     proxyTitle: "Proxy options",
     proxyInfo:
-      "Server-global, and in force the moment it is saved — nothing to restart. Loopback " +
-      "addresses always go direct. The reachability test sends one credential-free GET to each " +
-      "address listed below and measures this server's own outbound hop: any HTTP answer counts " +
-      "as reachable, 401 and 403 included — a refused credential still proves DNS, TCP and TLS " +
-      "all completed — while unreachable means the transport itself failed. It measures the " +
-      "saved settings, since only a save rebuilds the outbound dispatcher; that is why the test " +
-      "sits below Save, and why an edited address has to be saved before testing. Results " +
-      "appear one by one, each as soon as its own answer arrives.",
+      "Server-wide; applies on save, no restart. Loopback addresses always go direct. The " +
+      "reachability test sends each listed address one GET without credentials, over the saved " +
+      "settings (save edits first). Any HTTP answer, 401 and 403 included, means reachable; " +
+      "unreachable means the connection failed.",
     /** The two switches: the server's own outbound traffic / agent command subprocess environments. */
     proxyForApp: "Application uses the proxy",
     proxyForAgent: "Agent environment uses the proxy",
@@ -1074,7 +1070,7 @@ export const en: Strings = {
   },
   rescue: {
     title: "Something broke the page",
-    desc: "A page threw an error while rendering, and the app cannot go on drawing it. Reload, or reload without what the server contributes (pages from plugins and the like); to roll the harness version back, open the harness history.",
+    desc: "A page failed while rendering. Reload, reload without server contributions such as plugin pages, or roll back in the harness history.",
     reload: "Reload",
     reloadSafe: "Reload without contributions",
     safeNote:
@@ -1176,7 +1172,7 @@ export const en: Strings = {
     importTitle: "Import workbench",
     importChatTitle: "Recommended: import it by chatting with the agent",
     importChatWhy:
-      "The agent reads the source in full, reviews its pages and server code, then installs the workbench on this agent and reloads it — more reliable than a bare upload.",
+      "The agent reads the source, reviews its pages and server code, then installs the workbench on this agent and reloads it.",
     importSourceLabel: "Workbench source",
     importSourceHint:
       "A web page / GitHub repo or directory / local path / an install command from another ecosystem / a description",
@@ -1257,7 +1253,7 @@ export const en: Strings = {
     loading: "Loading…",
     emptyTitle: "The App Center is empty",
     empty:
-      "A workbench is a page an agent hosts beside the chat, and it can also open full page. A workbench an agent creates appears here once it loads; to keep one off, turn off “Show in the App Center” on its row in the agent's settings.",
+      "A workbench is a page an agent hosts beside the chat. The ones your agents create appear here.",
     /** A tile whose current files failed to load: it still opens, and its menu shows the error. */
     broken: "Failed to load",
     /** A tile whose app is still being built: it opens once the build is done. */
@@ -1492,6 +1488,8 @@ export const en: Strings = {
     checkingBody: "Checking for updates…",
     /** Nothing is known yet: no check has answered since the page loaded. */
     notChecked: "Not checked yet",
+    /** The desktop window, while the desktop app is not linked to the server it shows (it links within moments of opening). */
+    unlinked: "The desktop app is not connected to the server yet",
     upToDate: "You're on the latest version",
     checkFailed: "Update check failed — try again later",
     checkDisabled: "Update checks are disabled (PENGUIN_UPDATE_CHECK=off)",
@@ -1609,6 +1607,36 @@ export const en: Strings = {
     taskCompleteTitle: "Task completed",
     /** `session` is the Session title (defaultSessionTitle when unnamed). */
     taskCompleteBody: (session: string): string => `"${session}" has finished — click to view`,
+  },
+
+  downloads: {
+    title: "Downloads",
+    counts: (running: number, waiting: number): string =>
+      [running > 0 ? `${running} active` : "", waiting > 0 ? `${waiting} waiting` : ""]
+        .filter(Boolean)
+        .join(", "),
+    list: "Downloads",
+    close: "Close downloads panel",
+    resize: "Resize downloads panel",
+    clearFinished: "Clear finished",
+    waiting: "Waiting",
+    starting: "Starting…",
+    cancelled: "Cancelled",
+    interrupted: "Interrupted",
+    speed: (perSecond: string): string => `${perSecond}/s`,
+    speedAndLeft: (speed: string, left: string): string => `${speed}, ${left} left`,
+    seconds: (n: number): string => `${n} s`,
+    minutes: (n: number): string => `${n} min`,
+    hours: (n: number): string => `${n} h`,
+    networkDropped: "Network connection lost",
+    failedWith: (status: number, reason: string): string => `Error ${status}: ${reason}`,
+    saveFailed: "Could not write the file",
+    cancel: "Cancel",
+    retry: "Retry",
+    open: "Open",
+    showInFolder: "Show in folder",
+    remove: "Remove from list",
+    showPanel: "Show downloads",
   },
 
   find: {
@@ -1770,17 +1798,31 @@ export const en: Strings = {
     logoutConfirmBody:
       "This ends your session here and returns to the login page. Running conversations keep going on the server.",
     admin: "Admin",
-    defaultAdminNote:
-      "First run: the server prints a first-login link in its startup output — open it to claim the built-in admin “admin” and set a password. No initial password exists to type here",
-    /** Login footer line 2: the offline rescue for a forgotten admin password (other users ask the admin instead). */
-    forgotAdminNote:
-      "Forgot the admin password? Stop the server and run penguin server reset-admin-password; its next start prints a new first-login link — open it to set a new password",
+    /**
+     * Login footer: where the first-login link is. Split around the emphasized words so the page
+     * can set them in bold; read in order, the three parts are one sentence.
+     */
+    firstLoginNote: {
+      before: "To sign in for the first time, open the sign-in link shown in the ",
+      emphasis: "console window",
+      after: ".",
+    },
+    /** The same footer in the desktop shell's window: it prints no link, and a relaunch signs the window in again. */
+    firstLoginDesktop: "Restart the PenguinHarness desktop app to sign in automatically.",
+    /** Login footer: the collapsed fold holding the password rescue. */
+    forgotPassword: "Forgot your password?",
+    /** The fold's admin steps: the line above the reset command, and the line below it. */
+    forgotAdminSteps: {
+      before: "Admin: stop the server and run",
+      after: "Then start it again and open the new link shown in the console window.",
+    },
+    /** The fold's second line: every other account is reset by the admin. */
+    forgotOtherAccounts: "Other accounts: ask the admin to reset the password.",
+    /** Accessible name and tooltip of the copy button beside the reset command. */
+    copyCommand: "Copy command",
     /** Dialog raised over the login form when the server refused a sign-in link (spent, expired, or never valid). */
     claimFailedTitle: "Sign-in link no longer works",
-    /** Desktop deployment: the shell mints a fresh link every time it starts, so restarting it is the way back in. */
-    claimFailedDesktop:
-      "This one-time sign-in link has already been used or has expired. Restart the PenguinHarness desktop app to get a fresh link and be signed in automatically, or sign in with your username and password below.",
-    /** Everywhere else: nobody at this browser can mint a link, so the way in is the form below or whoever runs the server. */
+    /** Nobody at this browser can mint a link, so the way in is the form below or whoever runs the server. */
     claimFailedServer:
       "The first-login link stops working once the server has a password, and a restart replaces it with a new one. Sign in with your username and password below, or ask your administrator for a new sign-in link.",
   },
@@ -1854,6 +1896,8 @@ export const en: Strings = {
     switcher: "Project",
     create: "New Project",
     createTitle: "New Project",
+    none: "No Project yet",
+    noneDesc: "Create a Project to start a conversation with an Agent.",
     id: "Project id",
     idHint:
       "2–64 chars: starts with a lowercase letter; lowercase letters, digits and underscores only; cannot be changed later",
@@ -1893,7 +1937,7 @@ export const en: Strings = {
     commandPolicyEnable: "Enable policy",
     /** Off unless the Project's config turns it on, so the line says what off means. */
     commandPolicyEnableDesc:
-      "Off by default. While it is off, the rules below do nothing and commands follow the approval mode alone; turn it on and a matching command is refused, or waits for a person's go-ahead.",
+      "On: a command that matches a rule below is refused, or waits for a person's go-ahead. Off: only the approval mode applies.",
     commandPolicyRules: "Rules",
     commandPolicyRestore: "Restore defaults",
     /** Buffered like every edit (Save writes it), but it replaces the whole list in one click. */
@@ -2127,6 +2171,7 @@ export const en: Strings = {
     maxTurns: "Maximum turns per task",
     maxTurnsHint: "-1 means unlimited",
     maxTokens: "Maximum output tokens",
+    maxTokensHint: "-1 means no cap; lowered to fit the model",
     timeoutMs: "Model response timeout (ms)",
     timeoutMsHint: "Idle budget between upstream events, ms — not a cap on the whole request",
     compaction: "Context compaction",
@@ -2182,7 +2227,7 @@ export const en: Strings = {
     toolMaxOutput: "Maximum output characters",
     toolCallDescription: "Call description",
     callDescriptionHint:
-      "When enabled, the model writes a short description for each tool call, shown while it runs. Turning this off stops requesting that description. Available only for tools that accept a description.",
+      "The model writes a one-line description of each tool call, shown while it runs. Only tools that accept a description get one.",
     mcpServers: "MCP Servers",
     mcpDesc:
       "Connect external MCP Servers: their tools join this agent's toolset as mcp__<name>__<tool>. Changes in this block save immediately.",
@@ -2479,7 +2524,7 @@ export const en: Strings = {
     addGroup: "Add group",
     addGroupTitle: "Add group",
     addGroupDesc:
-      'User-defined groups share Custom semantics. "Import models" detects (or lets you pick) the endpoint\'s protocol, fetches the models it serves and imports the ones you tick — the base URL, API key and protocol you enter are saved once as the group\'s settings, and every imported model follows them; "Create only" adds models one by one after the group. Groups live on model entries — the group appears once its first model is saved.',
+      '"Import models" detects (or lets you pick) the endpoint\'s protocol and imports the models you tick from its list; they all follow the group\'s base URL, API key and protocol. "Create only" makes the group for you to add models one by one. A group appears once its first model is saved.',
     groupModeCreate: "Create only",
     groupModeImport: "Import models",
     groupImportFetch: "Fetch model list",
@@ -2529,7 +2574,7 @@ export const en: Strings = {
     restoredDefaults: "Model settings restored to defaults",
     aiAddTitle: "Add a model group with AI",
     aiAddIntro:
-      "Hand the agent a model listing page or a description of the service, and it adds the models as one group with penguin config commands. For an OpenAI-compatible endpoint that lists its own models, Add group → Import models is faster.",
+      "Give the agent a model listing page or a description of the service, and it adds the models as one group. For an OpenAI-compatible endpoint, Add group → Import models is faster.",
     aiAddPlaceholder:
       "Paste the URL of a model listing page, or describe the service to connect (gateway URL, authentication, model ids)…",
     aiAddExamples: [
@@ -2608,7 +2653,7 @@ export const en: Strings = {
     maxTokens: "Max output tokens",
     maxTokensHint: "Empty = inherit agent setting",
     maxTokensTitle:
-      "Caps output tokens per request; leave empty to inherit the agent setting — lower it for small-context models",
+      "Caps output tokens per request; leave empty to inherit the agent setting. Requests never exceed the model's own output limit or what its context window has left",
     maxTokensInvalid: "Must be a positive integer",
     clientTypeLocked: (t: string): string => `Protocol: ${t} (kept as configured; not editable)`,
     protocol: "Protocol",
@@ -3294,29 +3339,99 @@ export const en: Strings = {
       openChatWith: (agent: string) => `Use it in a new chat with ${agent}`,
     },
     guide: {
-      stepsLabel: "Installation steps",
-      steps: { about: "About", location: "Location", installing: "Install", done: "Done" },
-      publisher: (who: string) => `By ${who}`,
-      addsTitle: "What it adds",
+      publisher: (who: string) => who,
       skills: (n: number) => (n === 1 ? "1 Skill" : `${n} Skills`),
       apps: (n: number) => (n === 1 ? "1 app" : `${n} apps`),
       tools: (n: number) => (n === 1 ? "1 tool (MCP)" : `${n} tools (MCP)`),
       hooks: (n: number) => (n === 1 ? "1 hook" : `${n} hooks`),
       module: "A server module",
-      addsUnknown: "What it adds shows once it is downloaded.",
-      next: "Next",
       back: "Back",
-      locationHelp: "Choose the Agents to add it to. You can pick several.",
+      locationLabel: "Install to",
+      locationList: "Location",
+      change: "Change",
+      newAgentHint: (name: string) => `Named "${name}", created by the install`,
       alreadyInstalled: "Installed",
       noAgents: "This Project has no Agents to add it to yet.",
       installingTitle: (name: string) => `Installing ${name}`,
-      server: "Server",
-      agentWaiting: "Waiting",
-      agentRunning: "Adding…",
-      agentDone: "Added",
       agentFailed: "Failed",
-      partFailed: (agents: string) => `Could not add it to ${agents}.`,
       remoteQueued: "Handed to that machine, which downloads and installs it itself.",
+    },
+    run: {
+      stepsLabel: "Install progress",
+      fetch: "Download the package",
+      modules: "Start its server module",
+      enable: "Enable its server module",
+      handoff: (machine: string) => `Hand it to ${machine}`,
+      machineLibrary: (machine: string) => `Wait for ${machine}'s plugin library`,
+      agent: (name: string) => `Add to ${name}`,
+      newAgent: (name: string) => `Create the agent "${name}" with it`,
+      apps: "Prepare the app",
+      retryHint: "Retry picks up at the step that failed; steps already done are not redone.",
+      showLog: "Show log",
+      copyLog: "Copy log",
+      logLabel: "Install log",
+      libraryTimeout: "The server has it, but the plugin library has not read it yet. Try again.",
+      machineTimeout:
+        "That machine has not reported the plugin in its library yet: it may still be downloading, or cannot reach its own plugin sources. Try again later.",
+      nothingForAgents: "It carries nothing for Agents, so the chosen Agents need nothing added.",
+      blocked: "Another install is running. Try again once it has finished.",
+      log: {
+        start: (name: string, version: string | null, agents: string) =>
+          `Installing ${name}${version !== null ? ` v${version}` : ""}${agents !== "" ? ` on ${agents}` : ""}`,
+        serverFailed: (why: string) => `The server install failed: ${why}`,
+        waitLibrary: "Waiting for the plugin library to read it…",
+        libraryRead: "The plugin library has it.",
+        agentStart: (name: string) => `Adding it to ${name}…`,
+        agentCreating: (name: string) => `Creating the agent "${name}"…`,
+        agentCreated: (name: string) => `Created the agent "${name}" with it installed.`,
+        agentDone: (name: string) => `Added to ${name}.`,
+        agentFailed: (name: string, why: string) => `Could not add it to ${name}: ${why}`,
+        appReady: (app: string, agent: string) => `App ${app} (${agent}) is ready.`,
+        appFailed: (app: string, agent: string, why: string) =>
+          `App ${app} (${agent}) did not load: ${why}`,
+        retry: (step: string) => `Retrying: ${step}`,
+        done: "Installed.",
+      },
+    },
+    uninstallRun: {
+      flowTitle: (name: string) => `Uninstall ${name}`,
+      confirmTitle: (name: string) => `Uninstall ${name}`,
+      runningTitle: (name: string) => `Uninstalling ${name}`,
+      doneTitle: (name: string) => `${name} is uninstalled`,
+      failedTitle: (name: string) => `${name} was not fully uninstalled`,
+      stepsLabel: "Uninstall progress",
+      logLabel: "Uninstall log",
+      running: "Uninstalling…",
+      agent: (name: string) => `Remove from ${name}`,
+      library: "Remove from the plugin library",
+      machineList: (machine: string) => `Remove from ${machine}'s plugin list`,
+      server: "Remove from every Agent and from the server",
+      alsoLibrary: "Also remove it from the plugin library",
+      alsoLibraryHint:
+        "No other Agent uses it. Once it leaves the library, installing it again downloads it again.",
+      log: {
+        start: (name: string) => `Uninstalling ${name}`,
+        retry: (step: string) => `Retrying: ${step}`,
+        failed: (step: string, why: string) => `"${step}" failed: ${why}`,
+        done: "Uninstalled.",
+        agentRemoved: (name: string) => `Removed from ${name}.`,
+        nothingLeft: (name: string) => `${name} no longer had it.`,
+        partFailed: (part: string, why: string) => `Could not remove ${part}: ${why}`,
+        keptData: (path: string) => `Kept its data: ${path}`,
+        deletedData: "Its app data was deleted with it.",
+        listRemoved: (machine: string) => `Removed from ${machine}'s plugin list.`,
+        serverAgent: (agent: string, project: string) => `Removed from ${agent} (${project}).`,
+        libraryRemoved: (name: string) => `Removed ${name} from the plugin library.`,
+      },
+    },
+    source: {
+      link: (path: string) => `Linked from ${path}`,
+      builtin: "Built in to this release",
+      server: "Installed on this server by an admin",
+      market: "Plugin market",
+      official: "Official plugin market",
+      buildIndex: "The catalogue this release carries",
+      index: (host: string) => `Plugin index ${host}`,
     },
     installedOn: {
       title: "Installed on",
@@ -3348,16 +3463,8 @@ export const en: Strings = {
         "The plugin is installed. Choose an agent to use it; until you add it to one, no agent has it.",
       chooseLater: "Choose later",
       addAnother: "Add to another agent",
-      prepareForAgents:
-        "All projects on this server share one copy. After installation, choose which agents can use it.",
-      preparePackage:
-        "All projects on this server share one copy. Install the plugin to see what it provides.",
-      prepareService:
-        "All projects on this server share one copy. This service runs without an agent installation.",
       projectServiceOff: "This project’s service is off. You can still add the plugin to an agent.",
       projectReady: "The plugin’s service is enabled for this project.",
-      projectServiceHelp:
-        "The plugin is already on this server. Enable its service for this project.",
       add: "Add",
       addToAgent: (name: string) => `Add to ${name}`,
       addedToAgent: "Added",
@@ -3837,10 +3944,6 @@ export const en: Strings = {
     uninstalledToast: (plugin: string, agent: string): string =>
       `Uninstalled ${plugin} from ${agent}`,
     blankAgent: "New blank agent",
-    blankAgentCreate: "Create and install",
-    blankAgentHint: "Opens Create agent with this plugin picked",
-    blankAgentCreatedToast: (agent: string): string =>
-      `Created ${agent} with this plugin installed`,
     updateOutdated: (n: number): string => `Update available: update ${n} agent install(s)`,
     updateConfirmTitle: (name: string): string => `Update ${name}`,
     updateConfirmWarning: (name: string): string =>
@@ -3920,7 +4023,7 @@ export const en: Strings = {
       installed: "Every part of this plugin is here.",
       update: "The plugin library has a newer version. Select Update to get it.",
       ahead:
-        "This agent's copy is newer than the plugin library's: it was changed on this agent, or an older version went into the library after it was installed here. A library install never changes an agent's copy. Select Use library version to install the library's.",
+        "This agent's copy is newer than the plugin library's: it was changed here, or the library went back a version. Select Use library version to install the library's.",
       incomplete: "Some parts of this plugin are missing. Select Update to put them back.",
       "not-in-library":
         "An admin removed this plugin from the plugin library, so it cannot be updated.",
@@ -3931,11 +4034,11 @@ export const en: Strings = {
       update: (version: string) =>
         `The plugin library has a newer version (${version}). Select Update to get it.`,
       ahead: (version: string) =>
-        `Library has ${version}, and this agent's copy is newer: it was changed on this agent, or an older version went into the library after it was installed here. A library install never changes an agent's copy. Select Use library version to install ${version}.`,
+        `This agent's copy is newer than the plugin library's ${version}: it was changed here, or the library went back a version. Select Use library version to install ${version}.`,
     },
     /** A copy newer than the library's that recorded its own npm version: the move back, in plugin versions. */
     statusHintAheadOf: (installed: string, library: string) =>
-      `This agent's copy is ${installed}, newer than the plugin library's ${library}: an older version went into the library after it was installed here. A library install never changes an agent's copy. Select Use library version to go ${installed}\u00a0→\u00a0${library}.`,
+      `This agent's copy is ${installed}, newer than the plugin library's ${library}: the library went back a version. Select Use library version to go ${installed}\u00a0→\u00a0${library}.`,
     /** The action for a plugin whose copy is newer than the library's: reinstall the library's. */
     useLibraryVersion: "Use library version",
     useLibraryConfirmTitle: (plugin: string) => `Use the library's version of ${plugin}`,
@@ -4496,6 +4599,14 @@ Example: Optimize the current app's interface so complete beginners with no tech
       advancedActive: "Advanced settings in effect",
       advancedHint:
         "This Session also has masked paths or a read-only temp directory, set from the Sandbox card; picking a preset keeps them.",
+      /** Shown when `approvalMode === "read-only"`, where shell commands (`exec_command`) still require approval. */
+      readOnlyApprovalNote: "Shell commands require approval in Approve read-only",
+      readOnlyApprovalRule:
+        "Approve read-only auto-approves read-only tools only; shell commands (exec_command) still need approval.",
+      readOnlyPickPresetHint: (presetName: string, reopensNetwork: boolean) =>
+        `Approve read-only auto-approves read-only tools only; shell commands (exec_command) still need approval. Pick "${presetName}" to confine file writes in the sandbox and auto-approve tool calls${reopensNetwork ? " (also opens network access)" : ""}.`,
+      readOnlyAdminEnableHint: (presetName: string, reopensNetwork: boolean) =>
+        `Approve read-only auto-approves read-only tools only; shell commands (exec_command) still need approval. Admins can enable Agent Sandbox in More… and pick "${presetName}" to confine file writes and auto-approve tool calls${reopensNetwork ? " (also opens network access)" : ""}.`,
       /** A preset's hover text: what it blocks, what it allows, and whether this machine can enforce it. */
       blocks: "Blocks",
       allows: "Allows",
@@ -4696,7 +4807,7 @@ Example: Optimize the current app's interface so complete beginners with no tech
     failureReport: {
       open: "Details",
       title: "Request failure details",
-      lead: "Most of these failures come from the model provider or the network. If you think PenguinHarness is at fault, filing an issue on GitHub helps improve this open-source project.",
+      lead: "Most of these failures come from the model provider or the network. If PenguinHarness is at fault, please file an issue on GitHub.",
       check:
         "Key-shaped strings are taken out of the report; still check it for anything private before you send it.",
     },
@@ -4964,7 +5075,7 @@ Example: Optimize the current app's interface so complete beginners with no tech
     contextThresholdSaved: (n: string): string =>
       `Compaction threshold changed to ${n}; it applies immediately`,
     contextWindowUnderThreshold: (n: string, m: string): string =>
-      `This model's context window ${n} is smaller than this agent's compaction threshold ${m}, so compaction actually fires at the edge of the window. Drag the dashed mark in the context panel, or set the threshold below the window in the agent settings — it applies immediately.`,
+      `This model's context window (${n}) is smaller than the compaction threshold (${m}), so compaction fires at the window's edge. Drag the dashed mark in the context panel, or lower the threshold in the agent settings; it applies at once.`,
     contextWindowUnderThresholdAction: "Open agent settings",
     contextWindowUnderThresholdDismiss: "Dismiss",
     contextRefusedHandoff: {
@@ -5253,6 +5364,23 @@ Example: Optimize the current app's interface so complete beginners with no tech
     /** A paste too long for the text box, attached as a text file instead. */
     longPasteAttached: (name: string): string =>
       `The pasted text was long, so it was attached as ${name}.`,
+    /** Toast: a picked batch went past the per-message image count; the rest were not added. */
+    tooManyImages: (max: number, dropped: number): string =>
+      `A message can carry at most ${max} images; ${dropped} more were not attached.`,
+    /** Toast: a picked batch went past the per-message file count; the rest were not added. */
+    tooManyFiles: (max: number, dropped: number): string =>
+      `A message can carry at most ${max} files; ${dropped} more were not attached.`,
+    /** Toast on send while an attachment is still being processed or uploaded. */
+    attachmentsPending: "Attachments are still processing or uploading; send once they finish.",
+    /** Toast on send while an attachment stopped on an error. */
+    attachmentsFailed: "Some attachments did not upload; retry or remove them before sending.",
+    /** A staged tile's state, for its hint and accessible name. */
+    attachmentProcessing: "Processing",
+    attachmentUploading: (percent: number): string => `Uploading ${percent}%`,
+    attachmentUnreadable: "This image can't be read",
+    attachmentUploadFailed: "Upload failed; click to retry",
+    attachmentRefused: (reason: string): string => `Upload refused: ${reason}`,
+    retryUpload: "Retry upload",
     goalMode: "Goal mode",
     goalModeDesc: "Loop until the goal completes",
     goalBudgetLabel: "Token budget",
@@ -5362,7 +5490,7 @@ Example: Optimize the current app's interface so complete beginners with no tech
      * left for the user to infer from a reply that never arrives.
      */
     repliesOnly:
-      "QQ only lets a bot reply to a message you just sent it — it cannot start one. So a turn you begin in the web app is not mirrored to QQ, and once a few minutes have passed since your last QQ message, replies can no longer be delivered either. Send the bot another message in QQ to continue.",
+      "QQ lets a bot reply only within a few minutes of your last QQ message, so a turn started here is not mirrored to QQ. Send the bot another message in QQ to continue.",
     /** The passive-reply budget, in the terms a user experiences it. */
     replyBudget:
       "One QQ message can receive at most 4 replies (5 in a group). When a run produces more than that, the last one carries the rest combined — nothing is lost, it just arrives as a single message.",
@@ -5723,6 +5851,7 @@ Example: Optimize the current app's interface so complete beginners with no tech
     root: ".",
     empty: "Empty directory",
     previewUnsupported: "Preview not supported for this type; download instead",
+    previewUnplayable: "The browser can't play this file; download instead",
     uploadedCount: (n: number): string => (n === 1 ? "1 file uploaded" : `${n} files uploaded`),
     uploading: (done: number, total: number): string => `Uploading ${done}/${total}…`,
     /** Oversize picks are named and skipped before anything is read. */
@@ -5827,11 +5956,25 @@ Example: Optimize the current app's interface so complete beginners with no tech
     total: "Total",
     tokens: "Tokens",
     requests: "Requests",
-    /** The summary row of the requests a plugin made for its tools (counted in Requests and Cost, not in Tokens). */
-    toolRequestsIncluded: "Incl. tool requests",
-    /** The card listing tool requests by what they were for. */
+    /** The section of the requests a plugin made for its tools: their count and cost in all, then one row per purpose. */
     toolRequests: "Tool requests",
     toolColumn: "Tool",
+    /**
+     * A tool request's name by its purpose (`<package>:<operation>`), as the multimodal-tools
+     * plugin names its operations in Settings; a purpose not listed shows its operation id.
+     */
+    toolPurposes: {
+      "@penguinharness/multimodal-tools:t2t": "Text generation",
+      "@penguinharness/multimodal-tools:i2t": "Image understanding",
+      "@penguinharness/multimodal-tools:search": "Web search",
+      "@penguinharness/multimodal-tools:fetch": "Fetch a web page",
+      "@penguinharness/multimodal-tools:t2i": "Image generation",
+      "@penguinharness/multimodal-tools:t2v": "Video generation",
+      "@penguinharness/multimodal-tools:t2s": "Speech synthesis",
+      "@penguinharness/multimodal-tools:s2t": "Speech recognition",
+      "@penguinharness/multimodal-tools:polish": "Polish dictation",
+      "@penguinharness/multimodal-tools:read-aloud": "Read aloud",
+    } as Record<string, string | undefined>,
     rangeDates: "Start and end dates",
     colCacheRead: "cache_read",
     colCacheWrite: "cache_write",
@@ -6128,6 +6271,21 @@ Example: Optimize the current app's interface so complete beginners with no tech
     pathCapsule: {
       hint: (path: string): string => `${path}\nClick to copy the full path`,
       copy: (path: string): string => `Copy path ${path}`,
+      openHint: (path: string): string => `${path}\nClick to preview`,
+      open: (path: string): string => `Preview ${path}`,
+    },
+    /** The preview a cited file opens in, beside a channel or in a conversation's dock. */
+    citedFile: {
+      panel: "File preview",
+      empty: "Click a file cited in a message to preview it here.",
+      copyPath: "Copy full path",
+      download: "Download",
+      close: "Close preview",
+      refused:
+        "This file is not in the organization's handbook or workspaces, so it cannot be opened here.",
+      notFound: "The file is not there. It may have been moved or deleted.",
+      unsupported: "This kind of file has no preview. Download it to read it.",
+      failed: (detail: string): string => `The file did not open: ${detail}`,
     },
     /** Spend against a budget, and the unbounded case. */
     spendOfBudget: (spend: string, budget: string): string => `${spend} / ${budget}`,
@@ -6228,7 +6386,7 @@ Example: Optimize the current app's interface so complete beginners with no tech
     } as Record<string, string>,
     chart: {
       title: "Org Chart",
-      info: "The employee tree is the reporting line: the CEO at the root, every node an employee Agent. The menu in a node's top-right corner opens its desk session and holds the personnel actions, each of which rewrites the chart file. The canvas zooms with the wheel and pans by dragging; click the percentage to fit the whole chart in the window again.",
+      info: "The employee tree is the reporting line: the CEO at the root, every node an employee Agent. A node's top-right menu opens its desk session and holds the personnel actions, each of which rewrites the chart file. Click the percentage to fit the whole chart in the window.",
       empty: "The chart is empty",
       nodeMenu: "Employee actions",
       hire: "Hire a subordinate",
@@ -6327,7 +6485,7 @@ Example: Optimize the current app's interface so complete beginners with no tech
     },
     calendar: {
       title: "Calendar",
-      info: "Every employee's calendar events in a month / week / day view. Each event belongs to one employee and sends its prompt to that employee's desk session when due; colours tell employees apart, and past instances show what the trigger did. Calendar events drive employees' desk sessions to check the board and push tickets on time; use New event, top right, to schedule one for an employee.",
+      info: "Every employee's calendar events, by month, week or day. Each event belongs to one employee and sends its prompt to that employee's desk session when due; colours tell employees apart, and past instances show what the trigger did. Use New event, top right, to schedule one for an employee.",
       month: "Month",
       week: "Week",
       day: "Day",
@@ -6410,7 +6568,7 @@ Example: Optimize the current app's interface so complete beginners with no tech
     },
     tickets: {
       title: "Tickets",
-      info: "Five columns are a ticket's life: proposed → in progress → review → done / rejected. Click a card to open its detail in place, and drag it to another column to move it (on a touch screen, press and hold the card first); a blocked ticket stays in its column with a badge. A ticket is the organization's unit of work: use New ticket, top right, to create one and name an owner, and the owner's desk session starts a ticket session for it.",
+      info: "Five columns are a ticket's life: proposed → in progress → review → done / rejected. Click a card to open it and drag it to another column to move it (press and hold first on a touch screen); a blocked ticket keeps its column with a badge. Use New ticket, top right, to create one and name an owner.",
       columns: {
         proposed: "Proposed",
         in_progress: "In progress",
@@ -6423,7 +6581,7 @@ Example: Optimize the current app's interface so complete beginners with no tech
       createTitle: "New ticket",
       empty: "No tickets yet",
       emptyHint:
-        "A ticket is the organization's unit of work: use New ticket, top right, to create one and name an owner, and the owner's desk session starts a ticket session for it.",
+        "Use New ticket, top right, to create one and name an owner; the owner's desk session starts work on it.",
       /** The "×" that puts the empty-board note away for good (the same sentence stays in the page's "?"). */
       dismissHint: "Got it",
       columnEmpty: "Empty",
@@ -6513,7 +6671,7 @@ Example: Optimize the current app's interface so complete beginners with no tech
     },
     finance: {
       title: "Finance",
-      info: "Budgets are set per employee and count the employee plus every subordinate; a period is a calendar month in the organization's timezone. Reaching 80% warns, reaching 100% pauses that employee's automatic triggers.",
+      info: "Budgets are set per employee and count the employee plus every subordinate; a period is a calendar month in the organization's timezone. Reaching the organization's warning ratio (80% unless changed) warns, reaching its pause ratio (100% unless changed) pauses that employee's automatic triggers.",
       period: "Period",
       thisPeriod: "This period",
       prevPeriod: "Previous period",
@@ -6547,7 +6705,7 @@ Example: Optimize the current app's interface so complete beginners with no tech
       alerts: "Alerts and pauses",
       alertsEmpty: "No alerts this period",
       alertWarned: (name: string, at: string): string =>
-        `${name} reached 80% of its budget at ${at}`,
+        `${name} reached the warning ratio of its budget at ${at}`,
       alertPaused: (name: string, at: string): string =>
         `${name} reached its budget at ${at}; automatic triggers paused`,
       alertsHint:
@@ -6557,7 +6715,7 @@ Example: Optimize the current app's interface so complete beginners with no tech
       orgBudget: "Organization budget (CEO)",
       kpiEmployees: "Employees",
       budgetsSet: (n: number): string => `${n} with a budget`,
-      thresholds: "80% warns, 100% pauses",
+      thresholds: (warn: string, pause: string): string => `${warn} warns, ${pause} pauses`,
       kpiAlerts: "Alerts",
       alertsSummary: (warned: number, paused: number): string =>
         `${warned} warned · ${paused} paused`,
@@ -6577,11 +6735,11 @@ Example: Optimize the current app's interface so complete beginners with no tech
       trendEmpty: "No spend recorded this period yet",
       /** The alert list. */
       alertsInfo:
-        "Every check compares cumulative spend with the budget: reaching 80% records a warning, reaching 100% pauses the employee's and its subordinates' automatic triggers; lifting the pause resumes them.",
+        "Every check compares cumulative spend with the budget: reaching the organization's warning ratio records a warning, reaching its pause ratio pauses the employee's and its subordinates' automatic triggers; lifting the pause resumes them.",
       pausedGroup: "Automatic triggers paused",
       warnedGroup: "Warned",
-      warnedAt: (at: string): string => `reached 80% at ${at}`,
-      pausedAt: (at: string): string => `reached 100% at ${at}`,
+      warnedAt: (at: string): string => `reached the warning ratio at ${at}`,
+      pausedAt: (at: string): string => `reached the pause ratio at ${at}`,
       /** A refetch failed while the last good data is still on screen. */
       refreshFailed: "Refresh failed; showing the last loaded data",
     },
@@ -6727,7 +6885,7 @@ Example: Optimize the current app's interface so complete beginners with no tech
   report: {
     action: "Report",
     title: "Report a problem",
-    lead: "This may be a defect in PenguinHarness, or it may come from the network, a model provider or a connected machine. If you think PenguinHarness is at fault, filing an issue on GitHub helps improve this open-source project.",
+    lead: "This may be a defect in PenguinHarness, or it may come from the network, a model provider or a connected machine. If PenguinHarness is at fault, please file an issue on GitHub.",
     check:
       "Keys, tokens and personal paths are taken out of the report; still check it for anything private before you send it.",
     label: "Report",
@@ -6769,7 +6927,6 @@ Example: Optimize the current app's interface so complete beginners with no tech
       theme_not_found: "That theme pack no longer exists.",
       themes_unavailable:
         "This server's build carries no built-in theme pack sources, so theme packs cannot be imported or exported for now.",
-      desktop_single_user: "The desktop app is single-user; user management is unavailable.",
       not_found: "This resource does not exist, or you do not have access.",
       trace_body_not_found: "This part is no longer in the conversation's Trace.",
       machine_refused: "The machine refused this read.",

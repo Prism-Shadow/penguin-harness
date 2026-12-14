@@ -117,7 +117,7 @@ export function parseMarketDocument(data, source) {
     // Backward compatibility: a document may still carry `cover`; it is ignored without a word
     // (a cover is drawn by the page, or is a screenshot `coverShot` names). Remove this note once
     // the community document no longer carries `cover`, at the latest by 1.0
-    // (changelog/unreleased/2026-12-08-backward-compatibility.md).
+    // (changelog/0.2.22/2026-12-08-backward-compatibility.md).
     if (raw.icon !== undefined) entry.icon = picture(raw.icon, `${at}.icon`);
     if (raw.screenshots !== undefined) {
       if (!Array.isArray(raw.screenshots)) fail(`has ${at}.screenshots that is not a list`);

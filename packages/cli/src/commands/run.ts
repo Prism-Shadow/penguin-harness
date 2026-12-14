@@ -300,20 +300,23 @@ export function registerRunCommand(run: Command, t: Messages): void {
           }
           return;
         }
-        const status =
-          goalBudget !== null
-            ? (result.goal?.outcome ?? "aborted")
-            : result.aborted
-              ? "aborted"
-              : "completed";
+        // A run that failed (a fatal or exhausted Request, a failed compaction) is no completed
+        // one: `failed`, with what its record says, and exit 1 like an aborted run.
+        const { end } = result;
+        const status = goalBudget !== null ? (result.goal?.outcome ?? "aborted") : end.status;
         if (json) {
           out.write(
-            `${JSON.stringify({ sessionId: session.sessionId, status, text: texts.join("\n") })}\n`,
+            `${JSON.stringify({
+              sessionId: session.sessionId,
+              status,
+              text: texts.join("\n"),
+              ...(end.status === "failed" ? { error: end.error } : {}),
+            })}\n`,
           );
         }
         if (goalBudget !== null) {
           if (result.goal?.outcome !== "complete") process.exitCode = 1;
-        } else if (result.aborted) {
+        } else if (end.status !== "completed") {
           process.exitCode = 1;
         }
       } finally {
