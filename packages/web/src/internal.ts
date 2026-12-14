@@ -38,6 +38,8 @@ export * from "./lib/agent-plugin-install";
 export * from "./lib/api-error";
 export * from "./lib/app-center-path";
 export * from "./lib/archive-download";
+export { downloadsStore, startDownload } from "./lib/downloads";
+export type { DownloadRequest } from "./lib/downloads";
 export * from "./lib/builtin-agents";
 export * from "./lib/card-open";
 export * from "./lib/chat-session";

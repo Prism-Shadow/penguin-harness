@@ -112,7 +112,7 @@ describe("a media file in the Files panel", () => {
 
     expect(player()).toBeNull();
     expect(document.body.textContent).toContain(S.files.previewUnplayable);
-    expect(document.querySelector(`a[aria-label="${S.files.download}"]`)).not.toBeNull();
+    expect(document.querySelector(`button[aria-label="${S.files.download}"]`)).not.toBeNull();
   });
 
   it("still calls a type nothing previews unsupported", async () => {

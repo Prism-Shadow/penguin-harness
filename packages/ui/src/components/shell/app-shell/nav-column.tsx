@@ -26,11 +26,12 @@
  * handle.
  *
  */
-import { useRef, useState, useSyncExternalStore } from "react";
+import { useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { useMeasuredWidth } from "../../layout/measure/use-measured-width";
 import { ResizeHandle } from "../../layout/resize-handle/resize-handle";
 import { clampNavWidth, NAV_MIN_WIDTH, navMaxWidth } from "./nav-width";
+import { useWindowWidth } from "./use-window-width";
 import { NavigationBackdrop } from "./wallpaper";
 
 /** Lets the reader size the open column by dragging its end edge. */
@@ -50,20 +51,6 @@ export interface NavResize {
 /** The theme's own widths, as classes: folded to the rail, and open until the edge is dragged. */
 const RAIL_WIDTH = " w-12";
 const THEME_WIDTH = " w-64 lg:w-72";
-
-const subscribeToResize = (onChange: () => void): (() => void) => {
-  window.addEventListener("resize", onChange);
-  return () => window.removeEventListener("resize", onChange);
-};
-
-/** The window's width, followed as it resizes; 0 where there is no window (static markup). */
-function useWindowWidth(): number {
-  return useSyncExternalStore(
-    subscribeToResize,
-    () => window.innerWidth,
-    () => 0,
-  );
-}
 
 export function NavColumn({
   collapsed,
