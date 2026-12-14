@@ -58,23 +58,35 @@ Research: [research-content.md](research-content.md) (benchmarks, the term table
 - Redundant text: every line of secondary text must carry a fact the title, label, value or control does not (scope, state, unit, constraint, consequence or decision). Rules R1–R12 go into DESIGN.md §Voice and the ai-slop reference: no description that defines its title, no page subtitle without state, hints only for constraints and consequences, tooltips never repeat visible text, empty states are one line plus an action, how-it-works belongs in docs. Demos follow the same rules, since agents copy them. Checks: a tooltip equal to visible text and "This page…/Manage your…" openers fail the gate; title-echo, length budgets and description-on-every-card warn. A review-loop rubric item covers the rest.
 - Cleanup: the kit site's 271 CardDescription uses, the home cards, the 31 chart descriptions, block leads and shadcn's placeholder copy in demos. The original app's ~240 explanation points are P4 work.
 
-## P3.5 Fit PRFC-0010 "UI modules" (Prism-Shadow/penguin-harness#1245) — in progress
+## P3.5 Fit PRFC-0010 "UI modules" (Prism-Shadow/penguin-harness#1245) — implemented
 
 PRFC-0010 settles how UI enters the Web App: the kernel module tree and slots, plugin hosting through an import map, and the cascade `@layer theme, base, components, utilities, plugin, ui-base, ui-theme, ui-accent, ui-font`. The kit is the component layer inside that structure; P4 happens inside the module tree, not beside it. Our proposal is posted on #1245 (one styling dialect for host, plugins and kit; shared components chosen by recurring pattern, not by consumer count; a theme contract of semantic tokens plus `data-slot`; no Stack/Inline wrappers).
 
-Changes on the kit side:
+- Kit recipes live in `components`. A generated `@source inline` manifest feeds Kit utilities to the host's Tailwind build, so responsive overrides and base classes sort together. The Web entry imports the optional theme bridge after the Kit.
+- Settings offers the four built-ins and installed packs again. Browser tests exercise the imported Paper fixture, accent and font overrides, and every built-in in light and dark modes.
+- `pnpm --filter @prismshadow/penguin-kit build` regenerates the committed layout sheet and emits `dist/prebuilt.css` for consumers without Tailwind. Neither consumer path scans Kit source.
+- CI checks generated CSS, semantic colors and public imports. The Kit installation docs and skill describe plugin layers and supported imports. The requested review scope excludes accessibility.
+- `check:limits` caps the minified Kit entry at 256 KiB gzip with package dependencies external, the standalone CSS at 72 KiB gzip without optional fonts, and the generated declarations at 320 KiB uncompressed. Run `check:css` first to build the standalone sheet.
 
-- [ ] Kit CSS in `@layer components`, below `ui-base…ui-font`, so theme packs and user preferences always win.
-- [ ] Theme packs restyle the kit: the kit's tokens resolve from the pack's tokens, and the four shipped packs (geek, doodle, github, modern) are checked on the kit's pages and blocks.
-- [ ] A prebuilt stylesheet: the layout utilities left in component TSX move into the kit's CSS, so neither apps nor plugins need Tailwind to scan the kit. API unchanged; `className` still merges.
-- [ ] oxlint (jsx-a11y, `no-restricted-imports` for Base UI and deep imports) and stylelint (tokens only) as gates.
-- [ ] The agent skill teaches the plugin case: which layer a plugin's styles land in and which imports are allowed.
+## P4 Rewrite the PenguinHarness UI — host review complete
 
-Kept on purpose (argued on #1245): the shadcn/ui API, chat and app parts in the shared kit (under a subpath), utilities rather than per-plugin CSS Modules, no Stack/Inline components.
+[P4 implementation and migration notes](p4.md) cover the slices, contracts and review rules.
 
-## P4 Rewrite the PenguinHarness UI — in progress
+### Integration at `44e65ee8d`
 
-Plan, slices and rules: [p4.md](p4.md).
+- The Web App uses all ten Kit integrations, including the Markdown pipeline, reader and editor, progress and hint hosts, and prospective tree drop targets. Dock panel authors now supply an icon component. The host falls back to a puzzle piece for missing icons.
+- Restored Traces range zoom and Usage series highlighting. Fixed optional plugin fields, the theme picker and collapsed sidebar widths, long tool names, live group timing and code copying in older WebViews.
+- The Gallery shows 256 after images and 128 thumbnails from this build. The before set is unchanged. Each of 32 surfaces has English and Chinese desktop and phone captures in light and dark modes.
+- The local Kit gate checks 455 app and plugin files. Browser coverage includes 42 focused Gallery tests, four built-in themes, imported themes, the standalone stylesheet, and the actual macOS Electron runtime with the Gallery bridge. The desktop smoke test checks window sizing and title-bar layout.
+- The separately published Self-Evolution Workbench remains pinned to v0.2.1. The [upstream patch](../../patches/upstream/README.md) passed 88 UI tests, typechecking, a production build and phone-width browser checks. The published plugin requires a new release and a matching index change.
+
+### Two consecutive clean host reviews
+
+- Each round checked fresh screenshots of all 32 surfaces in eight configurations, 256 images per round. The second pass waited for the first paragraph of the streaming reply. Both rounds found zero P0–P2 issues in the host. The final review excludes accessibility and the internals of separately released plugins.
+- Reviewers reproduced open menus and drag states, scrolled across breakpoints, imported a theme with the Gallery service, and used 600- and 1,200-line drafts. The copy checks cover missing and denied clipboard access. The sidebar collapsed from 320 to 48 px, and the phone overlay unmounted after dismissal. The Electron smoke runs used the Modern and Primer themes.
+- [Follow-up notes](polish.md#p4-closing-checks) cover the narrow path field and an existing expired-session message.
+
+### Earlier review history
 
 - Foundation and kit gaps landed (InfoPopover, Fold, TitleBar controls, SidebarResizeHandle reset); `check-kit-native.mjs` is the mechanical gate for "native, not fitted".
 - Every slice is merged into `ui-rewrite`: shell (app-shell, sidebar-07, login blocks), composer, transcript, sessions and dock, company mode, Agents, models and machines, plugins and App Center, settings and projects, workspace/terminal/Traces/usage/Task Manager/messaging/sandbox. 306 kit files, 0 gate problems; web typecheck clean; web suite 5250 passed.
@@ -82,7 +94,7 @@ Plan, slices and rules: [p4.md](p4.md).
 - Parity pass done: 28 lost capabilities found (1 P0: phone composer could not send or stop), all fixed or logged to [polish.md](polish.md).
 - Round 1 fixes landed through the Forms pass at `e194b1b31`. The Web suite passed 5,266 cases with two skips. The kit-native check covered 452 files.
 - Round 2 covered 32 Gallery surfaces in English and Chinese, light and dark, at 1440 and 390 px. Reviewers also checked narrow layouts, keyboard navigation, long names and hover states. The motion check sampled the sidebar and scrim. Desktop results cover the Gallery window fixture only.
-- The round found a keyboard focus leak into the composer, clipped controls and table content, conflicting tooltips and inconsistent labels. The external Self-Evolution Workbench still needs its own mobile layout, copy and landmark fixes. No clean round yet.
+- The round found a keyboard focus leak into the composer, clipped controls and table content, conflicting tooltips and inconsistent labels. The external Self-Evolution Workbench also had its own mobile layout and copy issues. Those findings reset the clean-round count.
 
 Round 2 follow-up at `fc8621822`:
 
@@ -90,8 +102,7 @@ Round 2 follow-up at `fc8621822`:
 - The Web suite passed 5,266 cases with two skips during the round. After the last focus and desk-label changes, the targeted suites passed 66 cases. The UI suite passed 1,881 cases. The Web and Gallery typechecks and the 452-file kit-native gate passed.
 - The Gallery now shows 256 new captures and 128 thumbnails from this revision. The original comparison set is unchanged. See [p4.md](p4.md) for kit gaps and [polish.md](polish.md) for remaining work.
 
-## P5 CI on the fork — started
+## P5 CI on the fork
 
-- `.github/workflows/kit-site-preview.yml`: every push to `ui-rewrite` builds the docs site, deploys it to Cloudflare Pages (https://penguin-kit.kfcv50.today) and refreshes one preview comment on the draft PR Prism-Shadow/penguin-harness#2088.
-- `.github/workflows/kit-checks.yml` runs on the fork for `ui-rewrite` and `kit/**`. It checks the kit and site, the kit-native rules, Web and Gallery types, Web tests and two Playwright suites against a Gallery build.
-- Automated axe checks and visual snapshots remain open.
+- `.github/workflows/kit-site-preview.yml` builds the docs site, deploys to [Cloudflare Pages](https://penguin-kit.kfcv50.today) and refreshes the preview comment on [draft PR 2088](https://github.com/Prism-Shadow/penguin-harness/pull/2088).
+- `.github/workflows/kit-checks.yml` runs on the fork for `ui-rewrite` and `kit/**`. It separates Kit and docs, Gallery and three Web test shards. The Gallery job checks Web and Gallery types, UI compatibility, interactions, themes, standalone CSS and all 256 current Gallery frames. Failed comparisons retain both images and traces for diagnosis.

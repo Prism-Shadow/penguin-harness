@@ -343,14 +343,19 @@ Logged by the fixer of `.review/v3/r2/patterns-design` (screenshots in `.review/
 - **Outside this slice, found by the site-wide sweep for V3R8-cc-001:** code-block-languages' notes.txt line doesn't wrap at 1440 (last word cut), item-icon ellipsizes `git push origin fix/session-…` at 390 in en, and item-avatar's stack shows one avatar at 390 under "3 teammates not invited".
 - **V3R9-b-006, the Permission Rule Remove toast shows the pattern in the sans face.** Toast titles are plain strings by the kit's API; a code-face pattern needs a node title, which the kit's toast doesn't take yet.
 
-## P4 parity c (waiting)
+## P4 parity follow-up
 
-- **p4-parity-c-006, the Traces timeline has no range slider.** Zoom is the 1.5× button group, and you pan by scrolling, Shift+wheel or the arrow keys. To reach one exact window you now zoom several times and then scroll. The reviewer accepted this simplification. Bringing range zoom back means drag-to-select on the axis lane (zoom plus scroll from one gesture), which is new interaction work for the chart, not a contained fix.
-- **p4-parity-c-009, hovering a /usage legend item or bar no longer fades the other series.** No figure is lost: the tooltip and arrow-key inspection still give every value. The kit's `ChartLegendContent` does not pass the Legend's hover or focus handlers to its items, so a highlight needs a kit change (an active key on the legend items) before the usage charts can dim the other Bars and Lines.
+- **p4-parity-c-006** is closed. Drag along the Traces axis to zoom to that time range. The existing zoom buttons, track scrolling and keyboard controls remain available.
+- **p4-parity-c-009** is closed. Hovering a Usage bar, line or legend entry highlights its series. The legend also reports the active key on focus.
 
-## P4 review round 2
+## P4 review follow-up
 
-- The seven library transitions from p4-r1-motion-009 now use the kit's state timing. The Markdown table hover and stream veil remain with KG-2.
-- The goal budget popover now validates on Save, Enter and outside dismissal. Escape discards the draft. Model and Workspace form pickers now use the standard field height.
-- **Plugin config cards** still need a schema-by-schema decision on optional fields. Create Agent's Plugins field and the ticket's Due field now show the optional marker.
-- **Self-Evolution Workbench** ships separately. Its mobile evaluation layout, text overlap, terminology, card copy and missing main landmark are still open. The host heading covers the outer page only.
+- The seven library transitions use the Kit state timing. The reply table hover and streaming reveal now use Kit timings too.
+- The goal budget popover validates on Save, Enter and outside dismissal. Escape discards the draft. Model and Workspace form pickers use the standard field height.
+- Optional plugin settings now follow the schema's required flag and defaults for fields the user can leave empty.
+- The [Self-Evolution Workbench patch](../../patches/upstream/README.md) fixes the layout and copy in its source repository at v0.2.1. The host still consumes the published archive. Updating this dependency requires a release and a matching plugin index entry. Gallery stills show the actual pinned release.
+
+### P4 closing checks
+
+- At 320 px with XL text, a writable path shares a row with reorder and remove controls. Long paths scroll inside the input. Editing, reordering, saving and reading the value back work, but few characters are visible at once (P3).
+- With an expired server session, saving a rename before the next auth probe can show a generic network error. The write fails, and the next background 401 returns the browser to login. This also occurs with the transport code that predates the rewrite.
