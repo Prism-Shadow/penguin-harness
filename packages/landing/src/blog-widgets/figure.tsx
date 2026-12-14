@@ -11,6 +11,7 @@ import { SuperAgentArchitectureWidget } from "./super-agent-architecture";
 import { AgentTakeoverEvolutionWidget } from "./agent-takeover-evolution";
 import { SkillAdamWidget } from "./gdpevo-skilladam";
 import { GdpevoOrchestrationWidget } from "./gdpevo-orchestration";
+import { RouterLabThreshold } from "./router-lab-threshold";
 
 type MdFigureProps = ComponentPropsWithoutRef<"figure"> &
   ExtraProps & {
@@ -25,6 +26,7 @@ export function MdFigure({ node: _node, children, ...figureProps }: MdFigureProp
       {widget === "agent-takeover-evolution" && <AgentTakeoverEvolutionWidget />}
       {widget === "skilladam-loop" && <SkillAdamWidget />}
       {widget === "gdpevo-orchestration" && <GdpevoOrchestrationWidget />}
+      {widget === "router-lab-threshold" && <RouterLabThreshold />}
       {children}
     </figure>
   );
