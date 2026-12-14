@@ -6945,6 +6945,8 @@ Example: Optimize the current app's interface so complete beginners with no tech
         "This server's build carries no built-in theme pack sources, so theme packs cannot be imported or exported for now.",
       not_found: "This resource does not exist, or you do not have access.",
       trace_body_not_found: "This part is no longer in the conversation's Trace.",
+      history_too_large:
+        "This conversation's history is too large to read at once; read it page by page.",
       machine_refused: "The machine refused this read.",
       machine_no_answer: "The machine didn't answer.",
       not_connected: "This machine isn't connected right now; try again once it is.",

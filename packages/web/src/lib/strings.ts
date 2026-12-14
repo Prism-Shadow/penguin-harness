@@ -7224,6 +7224,7 @@ export const zh = {
       themes_unavailable: "这个服务端的构建不含内置主题包的源文件，暂时无法导入或导出主题包。",
       not_found: "资源不存在，或你没有访问权限。",
       trace_body_not_found: "这段内容已不在这个对话的 Trace 中。",
+      history_too_large: "这段对话的历史太大，无法一次读取；请分页读取。",
       machine_refused: "机器拒绝了这次读取。",
       machine_no_answer: "机器没有回应。",
       /** The hub holds no connection to the machine a call is addressed to. */
