@@ -8,7 +8,7 @@
  * - "Let me use the browser while the Agent drives" (off by default): off, the page ignores the
  *   user's clicks, scrolling and keys while an agent's turn holds it, until they take control. It
  *   applies on the click, to the turns already under way too; an agent's token cannot write it.
- * - Open links in: the in-app browser (the default) or the default browser — only in a desktop
+ * - Open links in: the in-app browser (the default) or the system browser — only in a desktop
  *   window that shows the built-in browser, the one place a link click can open in it. It too
  *   applies on the click, and a refusal puts the stored choice back.
  * - The Chromes paired to the account: the extension's name, its version, when it was last

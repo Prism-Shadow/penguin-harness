@@ -6,7 +6,7 @@
  * - In the desktop app, with the built-in browser running and the in-app choice kept, the click
  *   is taken: the Browser panel comes up in the conversation's dock and the link opens there in
  *   a new tab, asked for as the user's page, in the conversation on screen.
- * - With the default-browser choice, or where the built-in browser cannot show the page (a
+ * - With the system-browser choice, or where the built-in browser cannot show the page (a
  *   browser window, the agents on the user's Chrome), the click is not taken and nothing is
  *   asked of the server: the link keeps its own new tab.
  * - The choice applies at once and is stored; a refused write puts the stored choice back and
@@ -75,7 +75,7 @@ it("opens a clicked link as the user's page in this conversation's browser panel
   });
 });
 
-it("leaves the click to the link's own new tab when the user chose the default browser", () => {
+it("leaves the click to the link's own new tab when the user chose the system browser", () => {
   const fetch = stubFetch();
   dispatchBrowser({ type: "links", links: "system" });
   expect(openClickedLink(HREF)).toBe(false);
