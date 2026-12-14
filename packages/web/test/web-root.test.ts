@@ -1,3 +1,5 @@
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 import { mainPanelDefinition as mainAgents } from "@prismshadow/penguin-library-session/web/chat/main-agents-panel";
 import { mainPanelDefinition as mainMemory } from "@prismshadow/penguin-library-session/web/chat/main-memory-panel";
 import { mainPanelDefinition as mainWorkspace } from "@prismshadow/penguin-library-workspace/web/main-dock-panel";
@@ -421,7 +423,7 @@ describe("the booted dock slot", () => {
     for (const definition of expected) {
       expect(dockPanelDefinition(definition.id)).toBe(definition);
       expect(typeof definition.Body).toBe("function");
-      expect(definition.glyph).not.toBe("");
+      expect(renderToStaticMarkup(createElement(definition.icon))).toContain("<svg");
       expect(definition.label()).not.toBe("");
     }
     expect(Object.fromEntries(dockPanels.map((c) => [c.data.kind as string, c.from]))).toEqual({

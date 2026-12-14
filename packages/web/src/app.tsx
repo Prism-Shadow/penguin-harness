@@ -17,15 +17,12 @@
  */
 import { useEffect, useLayoutEffect, type ComponentType } from "react";
 
-import { Toaster as KitToaster, TooltipProvider } from "@prismshadow/penguin-kit";
+import { Toaster as KitToaster, TooltipHints, TooltipProvider } from "@prismshadow/penguin-kit";
 
 import {
   ClipboardWriterProvider,
   CodeHighlighterProvider,
-  CrashBoundary,
-  ProgressToasts,
   ReportHost,
-  TooltipLayer,
 } from "@prismshadow/penguin-ui";
 import { LocaleProvider, LocaleScope } from "./state/locale";
 import { ThemeProvider } from "./state/theme";
@@ -42,6 +39,8 @@ import { ReportEnvironmentSync } from "./lib/report-environment";
 import { guardWindowDragOver, guardWindowDrop } from "./lib/file-drop";
 import { highlightCode } from "./lib/highlight/code-highlight";
 import { WindowChrome } from "./web-app/window-chrome";
+import { contentHint } from "./lib/content-hint";
+import { AppCrashBoundary } from "./lib/app-crash-boundary";
 import { AppToasts } from "./lib/app-toasts";
 
 /**
@@ -86,13 +85,13 @@ export function App({
                     {/* What every problem report knows of where it ran. */}
                     <ReportEnvironmentSync />
                     {/* The rescue boundary renders the rescue panel (safe mode, reload) first;
-                      CrashBoundary is the last line against a blank window if even the rescue
+                      AppCrashBoundary is the last line against a blank window if even the rescue
                       panel crashes. */}
-                    <CrashBoundary className="h-dvh">
+                    <AppCrashBoundary className="h-dvh">
                       <ErrorBoundary fallback={(error) => <RescuePanel error={error} />}>
                         <Root {...(initialPath === undefined ? {} : { initialPath })} />
                       </ErrorBoundary>
-                    </CrashBoundary>
+                    </AppCrashBoundary>
                     <ErrorBoundary fallback={() => null}>
                       <SafeModeMarker />
                     </ErrorBoundary>
@@ -104,14 +103,11 @@ export function App({
                     </ErrorBoundary>
                     {/* The problem report opened from a toast, a notice or a crash: one dialog. */}
                     <ReportHost />
-                    {/* p4: KG-9 — long operations' progress cards, bottom right (an Agent's files being removed). */}
-                    <ProgressToasts />
                     {/* The one "discard unsaved changes?" prompt every leave asks through, and the
                     unload guard while a form is dirty. Inside LocaleScope, so it reads the
                     dictionary of the language on screen. */}
                     <UnsavedPrompt />
-                    {/* p4: KG-9 — the hover hints of every `data-tooltip` element: one listener set, one panel. */}
-                    <TooltipLayer />
+                    <TooltipHints resolve={contentHint} />
                     {/* The desktop window's buttons and its band's height; nothing in a browser. */}
                     <WindowChrome />
                     {/* The one toast stack: the kit's. The app's own toasts (`toastSuccess`,
