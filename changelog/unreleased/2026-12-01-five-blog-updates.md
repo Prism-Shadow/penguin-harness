@@ -3,7 +3,7 @@
 - **Date:** 2026-12-01
 - **Type:** process
 - **Scope:** `landing`
-- **PR:** [#1991](https://github.com/Prism-Shadow/penguin-harness/pull/1991)
+- **PR:** [#2138](https://github.com/Prism-Shadow/penguin-harness/pull/2138)
 
 [中文版](2026-12-01-five-blog-updates.zh.md)
 
