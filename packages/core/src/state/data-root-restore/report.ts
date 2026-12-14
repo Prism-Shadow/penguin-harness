@@ -6,7 +6,8 @@
  * schedules and messaging bots wait to be enabled.
  *
  * The server reads it at start for the plugins to reinstall (when the system or the architecture
- * changed) and keeps it as the page's record; it is replaced by the next restore.
+ * changed) and records the outcome in it (`plugins.done`, `plugins.failed`), and the Settings
+ * page records its dismissal (`dismissedAt`); it is replaced by the next restore.
  */
 import fs from "node:fs/promises";
 import path from "node:path";
@@ -51,6 +52,8 @@ export interface RestoreReport {
   paused: boolean;
   /** Sessions that were running when the backup was made: their last turn may be incomplete. */
   runningSessions: string[];
+  /** When the person dismissed the report on the Settings page (ISO); the file stays. */
+  dismissedAt?: string;
 }
 
 export function restoreReportPath(root: string): string {

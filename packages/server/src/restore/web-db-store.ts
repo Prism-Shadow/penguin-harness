@@ -26,9 +26,9 @@ import type {
   RestoreStore,
 } from "@prismshadow/penguin-core/restore";
 import type { DbSecretRecord } from "@prismshadow/penguin-core/backup";
+import { RESTORE_WAITING_KEY } from "./waiting.js";
 
-/** The `server_settings` key that holds schedules and bots off after a restore. */
-export const RESTORE_WAITING_KEY = "restore:waiting";
+export { RESTORE_WAITING_KEY };
 
 const IDENTIFIER = /^[A-Za-z_][A-Za-z0-9_]*$/;
 

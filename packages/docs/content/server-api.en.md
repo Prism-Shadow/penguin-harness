@@ -151,6 +151,17 @@ Sign-in, sign-out, account claiming, and the current user's password, profile, p
 
 Each row of the user list carries the account's nickname when it has one. Avatars are deliberately left out: the list is not paged, and one data URL per account would dwarf the rest of the response.
 
+## After a Restore (admin only)
+
+What the server knows of the last restore from a backup (`penguin restore`), for Settings › Backup & move. Every route answers `{report, waiting, aside}`: the restore report (`restore-report.json`, null when the data root was never restored), what is still held off (`{since, schedules, messaging}`, null when nothing is), and the data roots a restore moved aside beside this one (`[{name, path, bytes, modifiedAt}]`; `bytes` is null until measured in the background, so a later read has it). Every write takes a person's sign-in: the local API token gets `403` `human_required`.
+
+| Method | Path | Description |
+| --- | --- | --- |
+| GET | `/api/admin/restore` | The report, what is held off, and the data roots kept aside |
+| POST | `/api/admin/restore/enable` | `{schedules?, messaging?}`; a body naming neither enables both. Starts the schedulers or connects the bots at once |
+| POST | `/api/admin/restore/report/dismiss` | Marks the report dismissed (`dismissedAt`); the file stays. `404` `restore_report_not_found` when there is none |
+| DELETE | `/api/admin/restore/aside/:name` | Removes one data root kept aside. A name a restore does not give is `400` `invalid_aside_name`; no such folder beside the data root is `404` `aside_not_found` |
+
 ## Server Settings (admin only)
 
 Server-wide proxy, attachment, company-mode, Chrome extension and Agent API settings, and the settings groups plugins declare.

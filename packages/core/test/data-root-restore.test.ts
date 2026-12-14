@@ -32,7 +32,7 @@ import {
   type RestoreDatabaseWork,
   type RestoreStore,
 } from "../src/state/data-root-restore/index.js";
-import { readRestoredFrom, restoredPath } from "../src/index.js";
+import { readRestoredFrom, restoredPath, wasRestoredFrom } from "../src/index.js";
 import { manifestFor, writeArchive } from "./helpers/backup-archive.js";
 
 let base: string;
@@ -139,6 +139,7 @@ describe("restoring a backup made on another system", () => {
 
     // A path a Trace recorded there is found at its new place.
     expect((await readRestoredFrom(root)).map((r) => r.from)).toEqual(["win32"]);
+    expect(wasRestoredFrom(root, winRoot)).toBe(true);
     expect(await restoredPath(root, "C:\\Users\\alice\\code\\site")).toBe(
       path.join(home, "code", "site"),
     );
@@ -185,6 +186,31 @@ describe("restoring a backup made on another system", () => {
     expect(report.workspaces).toEqual([
       { from: "C:\\Users\\alice\\code\\site", to: elsewhere, found: false },
     ]);
+  });
+});
+
+describe("a restore into the same place", () => {
+  it("says the data root did not move, and still maps a Workspace that did", async () => {
+    await writeArchive(archive, {
+      manifest: manifestFor({ root, home, workspaces: ["/srv/old/site"] }),
+      data: {
+        "projects/default_project/.project_config.toml": "",
+        [`${agent}/traces/s.jsonl`]: "{}\n",
+      },
+    });
+    const site = path.join(base, "site");
+    await restoreDataRoot({
+      archive,
+      root,
+      store: fakeStore().store,
+      appVersion: "0.2.22",
+      home,
+      map: { "/srv/old/site": site },
+    });
+    expect(wasRestoredFrom(root, root)).toBe(false);
+    expect(await restoredPath(root, "/srv/old/site/index.html")).toBe(
+      path.join(site, "index.html"),
+    );
   });
 });
 
