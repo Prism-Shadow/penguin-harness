@@ -3,6 +3,7 @@
 - **Date:** 2026-12-11
 - **Type:** fix
 - **Scope:** `server`, `organization`, `workbench`
+- **PR:** [#2223](https://github.com/Prism-Shadow/penguin-harness/pull/2223)
 
 [中文版](2026-12-11-file-routes-no-links.zh.md)
 
