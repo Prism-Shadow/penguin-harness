@@ -95,6 +95,7 @@ import {
 } from "@prismshadow/penguin-library-organization/web/company/company-state";
 import { ShortcutRuntime } from "@prismshadow/penguin-library-setting/web/shortcut-runtime";
 import { BuiltinBrowserLayer } from "../../../plugins/browser-automation/src/web/browser-layer";
+import { RestoreLayer } from "../../../plugins/backup/src/web/restore-layer";
 import { builtinBrowserUserEvents } from "../../../plugins/browser-automation/src/web/browser-events";
 import { scheduleUserEvents } from "@prismshadow/penguin-library-session/web/schedules/schedule-store";
 import { SettingsLayer } from "@prismshadow/penguin-library-setting/web/settings-layer";
@@ -331,6 +332,7 @@ describe("the booted shell slots", () => {
       DefaultModelsLayer,
       ProjectCreateLayer,
       BuiltinBrowserLayer,
+      RestoreLayer,
       DockScope,
     ]);
   });

@@ -26,7 +26,7 @@ const zh = {
     /** Between the items of a list in a sentence. */
     listJoin: "、",
     counts: (projects: number, agents: number, sessions: number): string =>
-      `${projects} 个 Project · ${agents} 个 Agent · ${sessions} 个对话`,
+      `${projects} 个 Project、${agents} 个 Agent、${sessions} 个对话`,
 
     /** The Backup section. */
     section: "备份",
@@ -54,7 +54,8 @@ const zh = {
         logs: "日志",
         settings: "账号与设置",
       },
-      notBackedUp: "缓存不备份，可再生成。",
+      /** The counts, then what is left out. */
+      contents: (counts: string): string => `${counts}；缓存不备份，可再生成。`,
       includeLogs: "包含日志",
       total: "预计大小",
       outside: "数据根之外的 Workspace",
@@ -282,9 +283,9 @@ const en: typeof zh = {
     copyCommand: "Copy command",
     listJoin: ", ",
     counts: (projects: number, agents: number, sessions: number): string =>
-      `${projects === 1 ? "1 Project" : `${projects} Projects`} · ${
+      `${projects === 1 ? "1 Project" : `${projects} Projects`}, ${
         agents === 1 ? "1 Agent" : `${agents} Agents`
-      } · ${sessions === 1 ? "1 conversation" : `${sessions} conversations`}`,
+      }, ${sessions === 1 ? "1 conversation" : `${sessions} conversations`}`,
 
     section: "Backup",
     sectionHint: "The whole install in one file, to restore on another computer.",
@@ -309,7 +310,9 @@ const en: typeof zh = {
         logs: "Logs",
         settings: "Accounts and settings",
       },
-      notBackedUp: "Caches are not backed up: they are made again.",
+      /** The counts, then what is left out. */
+      contents: (counts: string): string =>
+        `${counts}. Caches are not backed up: they are made again.`,
       includeLogs: "Include logs",
       total: "Estimated size",
       outside: "Workspaces outside the data root",

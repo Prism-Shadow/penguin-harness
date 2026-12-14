@@ -36,6 +36,7 @@ let source: string;
 let target: string;
 let out: string;
 let prevHome: string | undefined;
+let prevProfile: string | undefined;
 
 const agentDir = (root: string) => path.join(root, "projects", "default_project", "agents", "a1");
 const TRACE = '{"type":"session_meta","session_id":"s1"}\n{"type":"user","text":"hi"}\n';
@@ -110,14 +111,19 @@ beforeEach(async () => {
   out = path.join(base, "backups");
   await fs.mkdir(bobHome, { recursive: true });
   prevHome = process.env.HOME;
-  // The backup records the home folder it was made under (os.homedir()).
+  prevProfile = process.env.USERPROFILE;
+  // The backup records the home folder it was made under (os.homedir(): HOME, or USERPROFILE on
+  // Windows).
   process.env.HOME = aliceHome;
+  process.env.USERPROFILE = aliceHome;
   await populate();
 });
 
 afterEach(async () => {
   if (prevHome === undefined) delete process.env.HOME;
   else process.env.HOME = prevHome;
+  if (prevProfile === undefined) delete process.env.USERPROFILE;
+  else process.env.USERPROFILE = prevProfile;
   await fs.rm(base, { recursive: true, force: true });
 });
 
