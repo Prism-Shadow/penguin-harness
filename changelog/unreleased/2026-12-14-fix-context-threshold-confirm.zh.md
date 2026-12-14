@@ -3,7 +3,7 @@
 - **Date:** 2026-12-14
 - **Type:** fix
 - **Scope:** `web`, `ui`
-- **PR:** PR_LINK
+- **PR:** [#2204](https://github.com/Prism-Shadow/penguin-harness/pull/2204)
 
 [English](2026-12-14-fix-context-threshold-confirm.md)
 
