@@ -576,7 +576,7 @@ export function pluginRegistryRoutes(options: PluginRoutesOptions = {}): Hono<Ap
   };
 
   app.get("/", async (c) => {
-    const { entries, failures, pending } = await listing();
+    const { entries, failures, pending, owners } = await listing();
     // Default `GET /` stays unfiltered so direct `?plugin=` detail views and installed-package
     // update checks never lose hidden `internal` / non-host-target rows. Callers performing
     // marketplace browsing opt into display filtering via `?browse=1` (or explicit
@@ -607,10 +607,13 @@ export function pluginRegistryRoutes(options: PluginRoutesOptions = {}): Hono<Ap
     const plugins = (await Promise.all(visibleEntries.map((entry) => described(entry, here)))).map(
       (d) => {
         const archive = archives.find((a) => a.name === d.entry.name);
+        // Which source listed it: the install guide says where the plugin comes from.
+        const listedBy = owners.get(d.entry.name)?.source;
+        const entry = listedBy !== undefined ? { ...d.entry, listedBy } : d.entry;
         return archive === undefined
-          ? d.entry
+          ? entry
           : {
-              ...d.entry,
+              ...entry,
               offline: {
                 version: archive.version,
                 library: archive.library,

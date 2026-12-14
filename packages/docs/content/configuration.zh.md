@@ -124,6 +124,7 @@ client_type = "openai-image"
 | `display_name` | 字符串 | 内置模型目录中的名称 | 显示名；与模型目录不同时才会持久化 |
 | `vision` | 布尔 | `true` | 模型是否接受图像输入 |
 | `max_tokens` | 数字 | Agent 的 `model.max_tokens` | 单个模型的最大输出 Token；设置后覆盖 Agent 的 `model.max_tokens` |
+| `max_output_tokens` | 数字 | — | 模型自身的输出上限，即供应商公布的数值。内置模型目录知道时由目录写入；任何请求都不会超过它 |
 | `fast_mode` | 布尔 | 关闭 | 单个模型的快速模式（供应商收取溢价的快速服务档位） |
 | `pricing` | 表 | — | 三档价格 `cache_read` / `cache_write` / `output`，以美元每百万 Token 计价（`unit = "usd_per_mtok"`）。这里记的始终是牌价 |
 | `api_key` | 字符串 | 分组密钥（以能借给该条目为限）；没有时，若解析不出 `base_url` 或解析出的是客户端缺省端点，为客户端自己的环境变量 | 该模型自己的内联凭证 |
@@ -355,7 +356,7 @@ enabled = false
 | `kernel_version` | 当前内核版本 | 配置基于哪一代内置默认值（日期字符串） |
 | `system_prompt` | 内置模板 | 必填；唯一支持占位符替换的模板 |
 | `max_turns` | `-1` | 每个 Task 的最大 LLM 轮数 |
-| `model.max_tokens` | `32000` | 每次 Request 的输出 Token 上限 |
+| `model.max_tokens` | `128000` | 每次 Request 的输出 Token 上限 |
 | `model.thinking_level` | `medium` | 每个模型上下文开启时使用的思考等级，除非 Session 钉住了等级 |
 | `model.timeoutMs` | `600000` | 每次 Request 的**空闲**时间预算，单位毫秒 |
 | `compaction.max_context_length` | `256000` | 触发压缩的上下文 Token 阈值 |
@@ -383,7 +384,7 @@ enabled = false
 - `author`：用户在 Web App 中创建的 Agent 为 `user`，由 Agent 创建的（**用 AI 创建**，或在对话中运行 `penguin agent create`）为 `agent`，由公司模式创建的为 `company`。值缺失或不认识时视为 `user`。可以在**概览**标签页修改，**智能体**页面可以按它分组。
 - `kernel_version`：在创建时、还原为默认配置时以及内核更新时打上标记。它与 `version` 无关，也不会因你的编辑而改变。值缺失说明配置早于这套机制，视为过时。
 - `max_turns`：`-1` 表示不限制；正整数则为单个 Task 的轮数上限。
-- `model.max_tokens`：`-1` 表示不设上限（使用供应商默认值）。每次请求都会把实际生效值限制在「模型 `context_window` − 估算输入」以内，因此不会向窗口小的模型要求放不下的输出量。
+- `model.max_tokens`：`-1` 表示不设上限（使用供应商默认值）。它是上限而非预留，没有生成的 Token 不计费。每次请求都会把实际生效值限制在模型自身的输出上限（`max_output_tokens`）与「模型 `context_window` − 估算输入」以内，因此不会向任何模型要求超出它能返回的输出量；没有 `context_window` 的条目按 128000 窗口处理。默认值从 32000 提高之前创建的 Agent 保留创建时的值，直到你修改它、还原为默认配置或执行内核更新。
 - `model.thinking_level`：可选 `none` / `low` / `medium` / `high` / `xhigh` / `max`。思考等级在一个模型上下文内固定，修改要等下一次压缩才生效。没有此字段时，采用 Project `[default_chat]` 中的 `thinking_level`；若仍未设置，则为 `medium`。
 - `model.timeoutMs`：等待下一个上游事件的最长时长，每收到一个事件就重新计时。它限制的不是请求总时长，而是两段等待：从建立连接到收到第一个事件，以及事件之间的空档。有的模型在思考阶段不向网络输出任何内容，整个思考期都落在第一段空档里；有的中转站会在上游消费掉思考内容，直到开始作答才发出数据，经由它访问的模型也是如此。默认值已为这两种情况留出余量。
 - `compaction.max_context_length`：实际阈值取此值与「模型 `context_window` − 预留」中较小的一个。预留为窗口的八分之一，至少 8192、至多 32768 Token，为压缩自己的请求和摘要留出空间。因此窗口小的模型会在自己的窗口内触发压缩（32k 窗口在 24,576 处，200k 窗口在 175,000 处）；窗口不小于 288,768 的模型则按此数值触发。没有 `context_window` 的模型条目按 128000 窗口处理，即 112,000。设为 `0` 或更小会关闭这一触发方式；请求被供应商拒绝时，上下文仍会交接（见[供应商拒绝请求时](#供应商拒绝请求时)）。
@@ -417,7 +418,7 @@ system_prompt: |
 max_turns: -1
 
 model:
-  max_tokens: 32000
+  max_tokens: 128000
   thinking_level: medium
   timeoutMs: 600000
 

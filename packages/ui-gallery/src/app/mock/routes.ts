@@ -3042,6 +3042,10 @@ router
   .put("/api/builtin-browser/settings", () => readOnly("change the built-in browser's settings"))
   .get("/api/builtin-browser/history", (): BuiltinBrowserHistoryResponse => ({ entries: [] }))
   .delete("/api/builtin-browser/history", () => empty())
+  // The demo reaches no site, so no start page icon: the page draws each site's glyph instead.
+  .get("/api/builtin-browser/site-icons/:site", () =>
+    fail(404, "no_icon", "The demo does not fetch site icons."),
+  )
   .post("/api/builtin-browser/clear-data", browserUnavailable);
 
 // ---------------------------------------------------------------------------------------------
@@ -3080,6 +3084,7 @@ router
   .post("/api/projects/:projectId/organizations/:orgId/employees/:agentId/desk", companyOff)
   .get("/api/projects/:projectId/organizations/:orgId/handbook", companyOff)
   .put("/api/projects/:projectId/organizations/:orgId/handbook", companyOff)
+  .get("/api/projects/:projectId/organizations/:orgId/file", companyOff)
   .get("/api/projects/:projectId/organizations/:orgId/handbook/files", companyOff)
   .get("/api/projects/:projectId/organizations/:orgId/handbook/files/*", companyOff)
   .put("/api/projects/:projectId/organizations/:orgId/handbook/files/*", companyOff)

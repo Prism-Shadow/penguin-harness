@@ -49,7 +49,7 @@ The panel follows the app's light or dark theme; the pages themselves keep their
 
 ## Set a homepage
 
-The homepage is the page every new tab opens: the one **+** opens, the one the panel opens when it has no tab, and a new tab an agent opens without an address. While it loads, the tab already shows the homepage's address. Without a homepage, a new tab shows a start page of common sites (Google, Bing, Baidu, GitHub, Stack Overflow and Wikipedia): select one to open it in that tab, or type into the address bar, which is ready for an address.
+The homepage is the page every new tab opens: the one **+** opens, the one the panel opens when it has no tab, and a new tab an agent opens without an address. While it loads, the tab already shows the homepage's address. Without a homepage, a new tab shows a start page of common sites (Google, Bing, Baidu, GitHub, Stack Overflow and Wikipedia): select one to open it in that tab, or type into the address bar, which is ready for an address. Each site shows its own icon. PenguinHarness reads the icon from that site and refreshes it once a week; it asks no other site and no icon service. A site it cannot reach shows a plain symbol instead.
 
 1. In the toolbar's menu, select **Set homepage…**.
 2. Enter an address. It is read as the address bar reads one: a bare domain such as `example.com` opens over `https://`, and the field shows the page it will open. To take the page on screen, select **Use current page**.
@@ -118,7 +118,7 @@ When [your own Chrome](#use-your-own-chrome) is connected, the import dialog als
 
 Chrome then opens a page that names the server asking for the cookies. Nothing is sent until you select **Allow** there. Select **Deny**, close the page, or leave it for two minutes, and nothing is sent. When an import from a profile skipped app-bound cookies and your Chrome is connected, **Import through the Chrome extension** in the result takes you straight to this option.
 
-The extension needs the `cookies` permission and access to all sites for this. Neither adds a warning to the ones Chrome showed when you installed it, so updating the extension does not ask again; the page above asks each time.
+Only this import needs the `cookies` permission and access to all sites, so the extension does not ask for them when you install it. When you select **Allow**, it asks Chrome for both; if Chrome asks you and you decline, nothing is sent. Chrome keeps them for later imports, which ask on the page above only.
 
 Import only reads: every file is copied to a temporary directory, read there and deleted, and nothing is written to the other browser. Imported history is kept together with the built-in browser's own, up to the newest 5,000 pages. Import is available to administrators only.
 

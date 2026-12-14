@@ -82,7 +82,7 @@ export interface TileDragProps {
  * The app's icon, on the one app tile every app shares in the App Center (the UI package's
  * `AppTileIcon`): the app's artwork from the shared registry (lib/app-marks.ts), the same drawing
  * the sidebar shows in its disc; for an app the registry does not draw, its own image when that is
- * a monochrome SVG, masked in the default tile's ink, else — a coloured or raster image, none, or
+ * a monochrome SVG, in white on a saturated tile its id picks, else — a coloured or raster image, none, or
  * one that fails to load — the default app icon. The tile is cut to the app icon shape at its
  * size, so a small icon is the same outline as a full one.
  */

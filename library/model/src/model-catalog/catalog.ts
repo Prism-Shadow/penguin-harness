@@ -264,6 +264,15 @@ export interface ModelCatalogEntry {
   /** Provider id (one of MODEL_PROVIDERS). */
   provider: string;
   contextWindow?: number;
+  /**
+   * The model's own output-token limit, as its provider publishes it. A new Project writes it
+   * onto the row as `max_output_tokens`, and every request's output cap is at most this, so a
+   * large per-Agent `max_tokens` is never sent to a model that would reject it. Set only where
+   * a source states the figure: an exact count where one is written, and a figure quoted in K
+   * taken in thousands ("64K" as 64000) — the lower reading, the safe direction for a ceiling.
+   * Absent = unknown, and the term takes no part.
+   */
+  maxOutputTokens?: number;
   pricing?: ModelPricing;
   imagePricing?: ImageToolPricing;
   /**
@@ -876,6 +885,7 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     displayName: "DeepSeek V4.1 Flash",
     provider: "deepseek",
     contextWindow: 1000000,
+    maxOutputTokens: 384000,
     pricing: cny(0.04, 2, 8),
     offPeakDiscount: DEEPSEEK_OFF_PEAK,
     supportsVision: true,
@@ -921,6 +931,7 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     displayName: "DeepSeek V4 Pro 0813",
     provider: "deepseek",
     contextWindow: 1000000,
+    maxOutputTokens: 384000,
     pricing: cny(0.3, 9, 27),
     offPeakDiscount: DEEPSEEK_OFF_PEAK,
     supportsVision: false,
@@ -1583,6 +1594,7 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     displayName: "Flint (free)",
     provider: "openrouter",
     contextWindow: 262144,
+    maxOutputTokens: 235929,
     pricing: usd(0, 0, 0),
     supportsVision: false,
     clientType: "openai-responses",
@@ -2118,6 +2130,7 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     displayName: "DeepSeek V4.1 Flash",
     provider: "atlascloud",
     contextWindow: 1048576,
+    maxOutputTokens: 393216,
     pricing: usd(0.03, 0.3, 1.2),
     supportsVision: true,
     clientType: "openai-chat",
@@ -2128,6 +2141,7 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     displayName: "DeepSeek V4 Pro 0813",
     provider: "atlascloud",
     contextWindow: 1048576,
+    maxOutputTokens: 393216,
     pricing: usd(0.132, 1.32, 3.96),
     supportsVision: false,
     clientType: "openai-chat",
@@ -2143,6 +2157,7 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     displayName: "Qwen 3.6 35B A3B",
     provider: "atlascloud",
     contextWindow: 262144,
+    maxOutputTokens: 65536,
     pricing: usd(0.248, 0.248, 1.485),
     discount: 0.25,
     supportsVision: true,
@@ -2239,7 +2254,7 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     // output / 0.1 cache hit list, billed at 2.4 / 7.2 / 0.08 in the peak windows and at half
     // the list, 1.5 / 4.5 / 0.05, at every other hour. It had been quoted on 2026-09-16 as a
     // flat CNY 1.5 / 4.5 / 0.15 list at 10% off. The gateway prices its Responses path the same,
-    // so the row pins MMSP's DeepSeek client there, which carries the thinking level.
+    // so the row pins it, through openai-responses like deepseek-v4.1-flash below.
     modelId: "deepseek-v4-flash-0731",
     displayName: "DeepSeek V4 Flash 0731",
     provider: "tokendance",
@@ -2247,7 +2262,7 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     pricing: cny(0.1, 3, 9),
     offPeakDiscount: DEEPSEEK_OFF_PEAK,
     supportsVision: false,
-    clientType: "deepseek-official",
+    clientType: "openai-responses",
     baseUrl: TOKENDANCE_BASE_URL,
   },
   {
@@ -2289,8 +2304,10 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     // that outside Beijing weekday 09:00-12:00 and 14:00-18:00. The row stores the peak tier
     // and declares DEEPSEEK_OFF_PEAK. The gateway also takes 20% off both tiers, declared in
     // `discount`: it bills 0.032 / 1.6 / 6.4 at peak and 0.016 / 0.8 / 3.2 off-peak (see the
-    // block comment). It pins MMSP's DeepSeek client on the gateway's Responses path, as MMSP's
-    // registry does: it carries the thinking level and forwards image parts.
+    // block comment). It takes the gateway's Responses path through openai-responses, as MMSP's
+    // registry does: that path is OpenAI-shaped, streaming the chain of thought on the summary
+    // channel with an encrypted_content, and the client carries the thinking level, keeps the
+    // thinking, replays it, and forwards image parts.
     modelId: "deepseek-v4.1-flash",
     displayName: "DeepSeek V4.1 Flash",
     provider: "tokendance",
@@ -2299,7 +2316,7 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     discount: 0.2,
     offPeakDiscount: DEEPSEEK_OFF_PEAK,
     supportsVision: true,
-    clientType: "deepseek-official",
+    clientType: "openai-responses",
     baseUrl: TOKENDANCE_BASE_URL,
   },
   {
@@ -3524,6 +3541,7 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     displayName: "Qwen 3.8 Flash",
     provider: "qwen-pay-as-you-go",
     contextWindow: 1000000,
+    maxOutputTokens: 131000,
     pricing: cny(0.1, 0.8, 2.7),
     supportsVision: true,
     clientType: "openai-chat",
@@ -3557,6 +3575,7 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     displayName: "GLM-5.3 Flash",
     provider: "qwen-pay-as-you-go",
     contextWindow: 1000000,
+    maxOutputTokens: 131000,
     pricing: cny(0.23, 0.8, 2.8),
     supportsVision: true,
     clientType: "openai-chat",
@@ -3596,6 +3615,7 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     displayName: "Step 5",
     provider: "qwen-pay-as-you-go",
     contextWindow: 1000000,
+    maxOutputTokens: 64000,
     pricing: cny(0.7, 7, 20),
     supportsVision: true,
     clientType: "openai-chat",
@@ -3910,6 +3930,7 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     displayName: "GPT-6.2 Astra",
     provider: "openai",
     contextWindow: 1050000,
+    maxOutputTokens: 128000,
     pricing: usd(0.4, 10, 40),
     supportsVision: true,
   },

@@ -284,13 +284,10 @@ test("the market writes a machine's server modules into this server's Project ta
   // Install: a package only the machine's index offers is listed for it, here.
   const tool = page.locator('[data-plugin="office-tool"]');
   await expect(tool).toContainText("Office");
-  // The row's Install opens the guide; a plugin with something for an Agent passes its location
-  // step first.
+  // The row's Install opens the guide, whose Install runs it.
   await tool.locator('[data-market-action="install"]').click();
   const guide = page.getByRole("dialog");
-  const next = guide.locator("[data-guide-next]");
-  if (await next.isVisible()) await next.click();
-  await guide.getByRole("button", { name: "Install", exact: true }).click();
+  await guide.locator("[data-guide-install]").click();
   await expect.poll(() => listedFor("@example/office-tool")).toEqual([office]);
   expect(writes()).toEqual(["DELETE " + tables, "POST " + tables]);
   expect(sent[1]?.body).toEqual({ specifier: "@example/office-tool@1.0.0", machineId: office });

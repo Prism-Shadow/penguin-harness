@@ -46,7 +46,6 @@ import type { ServerEvent, ThemePackImportResponse, ThemePacksResponse } from ".
 import { userChannelKey } from "@prismshadow/penguin-library-http/user-channel";
 import {
   apiClient,
-  createDesktopApp,
   createTestApp,
   desktopLoginCookie,
   loginAdmin,
@@ -539,11 +538,11 @@ describe("theme packs", () => {
   });
 });
 
-describe("theme packs on the desktop app", () => {
+describe("theme packs from the desktop app's window", () => {
   it("lets the person at the app import, as its admin", async () => {
-    const desktop = await createDesktopApp({ config: { webDist: await servedBuild() } });
+    const desktop = await createTestApp({ config: { webDist: await servedBuild() } });
     try {
-      const client = apiClient(desktop.app, await desktopLoginCookie(desktop.app));
+      const client = apiClient(desktop.app, desktopLoginCookie(desktop));
       expect((await client.upload("/api/themes", zipOf(packFiles("desk-paper")))).status).toBe(201);
     } finally {
       await desktop.cleanup();

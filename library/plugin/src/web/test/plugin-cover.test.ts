@@ -2,8 +2,9 @@
 /**
  * A plugin's cover (library/plugin/src/web/plugin-cover.tsx), rendered.
  *
- * - A plugin whose curation names no screenshot cover wears the unified cover: its icon on the
- *   tile, no screenshot.
+ * - A plugin whose curation names no screenshot cover wears its icon cover: a third party's own
+ *   picture icon on the tile; a plugin we ship its full-colour drawing on a field tinted with its
+ *   hue, by its full package name, so another scope's plugin of the same short name never takes it.
  * - A plugin whose curation opts into a screenshot cover wears it: a card the small rendition,
  *   loaded lazily; the detail's hero the full one, loaded at once. A screenshot cover without a
  *   small rendition is drawn full on a card too.
@@ -13,6 +14,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import type { PluginArt } from "@prismshadow/penguin-library-plugin/types";
 import type { PluginRow } from "@prismshadow/penguin-library-plugin/web/plugin-groups";
+import { pluginArtOf } from "@prismshadow/penguin-ui";
 import { PluginCover } from "../plugin-cover";
 
 const ROW: PluginRow = {
@@ -31,9 +33,25 @@ const ICON = "/api/plugins/market/asset?path=slides/icon.png&rev=1";
 const FULL = "/api/plugins/market/asset?path=slides/shot-1.webp&rev=1";
 const THUMB = "/api/plugins/market/asset?path=slides/shot-1-640.webp&rev=1";
 
+/** Our goal plugin, as the library lists it. */
+const OURS = {
+  key: "library:goal",
+  name: "goal",
+  category: "workflow",
+  library: { name: "goal", package: "@penguinharness/goal" },
+} as PluginRow;
+
+/** Another scope's plugin that shares our plugin's short name. */
+const NAMESAKE = {
+  ...ROW,
+  key: "module:@acme/goal",
+  name: "goal",
+  module: { ...ROW.module!, specifier: "@acme/goal" },
+} as PluginRow;
+
 const draw = (
   art: PluginArt | null,
-  more: { rendition?: "thumb" | "full"; eager?: boolean } = {},
+  more: { rendition?: "thumb" | "full"; eager?: boolean; row?: PluginRow } = {},
 ) => {
   const html = renderToStaticMarkup(createElement(PluginCover, { row: ROW, art, ...more }));
   const doc = new DOMParser().parseFromString(html, "text/html");
@@ -41,11 +59,23 @@ const draw = (
 };
 
 describe("a plugin's cover", () => {
-  it("is the unified cover around the icon when no screenshot cover is named", () => {
+  it("is the icon cover when no screenshot cover is named", () => {
     const cover = draw({ icon: { url: ICON }, screenshots: [{ url: FULL, thumbUrl: THUMB }] });
-    expect(cover.dataset.kind).toBeUndefined();
-    expect(cover.querySelector('[data-part="tile"]')).not.toBeNull();
+    expect(cover.dataset.kind).toBe("picture");
+    expect(cover.querySelector('[data-part="tile"] img')!.getAttribute("src")).toBe(ICON);
     expect(cover.querySelector('[data-part="shot"]')).toBeNull();
+  });
+
+  it("draws a plugin we ship in its full-colour icon, and no namesake of another scope", () => {
+    const ours = draw(null, { row: OURS });
+    expect(ours.dataset.kind).toBe("icon");
+    const paths = [...ours.querySelectorAll("[data-app-art] path")].map((p) => p.getAttribute("d"));
+    expect(paths).toEqual(pluginArtOf("goal")!.layers.map((layer) => layer.d));
+    const namesake = draw(null, { row: NAMESAKE });
+    const theirs = [...namesake.querySelectorAll("[data-app-art] path")].map((p) =>
+      p.getAttribute("d"),
+    );
+    expect(theirs).not.toEqual(paths);
   });
 
   it("wears the screenshot cover: small and lazy on a card, full and at once on the detail", () => {

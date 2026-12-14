@@ -29,6 +29,8 @@ export * from "./components/icons/app-tile-icon/app-glyph-icon";
 export * from "./components/icons/app-tile-icon/app-favicon-icon";
 export * from "./components/icons/app-tile-icon/default-app-icon";
 export * from "./components/icons/app-tile-icon/app-art";
+export * from "./components/icons/app-tile-icon/app-art-palette";
+export * from "./components/icons/app-tile-icon/mark-tile";
 export * from "./components/icons/app-tile-icon/app-art-svg";
 export * from "./components/icons/app-tile-icon/app-art-registry";
 export * from "./components/icons/logos/provider-logo";
@@ -181,6 +183,8 @@ export * from "./components/feedback/notice/notice";
 export * from "./components/feedback/todo-notice/todo-notice";
 export * from "./components/feedback/progress-bar/progress-bar";
 export * from "./components/feedback/staged-progress/staged-progress";
+// A run's steps one per line, each marked done, under way, failed or still to come.
+export * from "./components/feedback/step-line/step-line";
 export * from "./components/feedback/duration-slot/duration-slot";
 // Retry — the retry and reconnect status every surface shares (trying, waiting with its countdown,
 // gave up, blocked), its one-press buttons, and the second-ticking countdown under them.
@@ -208,6 +212,8 @@ export * from "./components/layout/entity-header/entity-header";
 export * from "./components/data/list-row/list-row";
 export * from "./components/data/key-value/key-value";
 export * from "./components/data/log-view/log-view";
+// The log well behind a fold, with a copy button for the whole of it.
+export * from "./components/data/log-fold/log-fold";
 export * from "./components/data/table/table";
 // The review before a removal: groups of one-line rows to choose from, with Select all.
 export * from "./components/data/review-list/review-list";
@@ -289,8 +295,8 @@ export * from "./components/chat/channel-bubble/channel-bubble";
 
 // W7-A — files: the pointer-drag machine with the resize handle and the split pane built on it,
 // the file tree and its row logic, the read-only file browser, the Files panel's tree and preview
-// panes, the drop overlay, the file menu's rows, the in-place editor, the breadcrumbs and their
-// fit, and the frontmatter helper the Markdown readers share.
+// panes, the media player, the drop overlay, the file menu's rows, the in-place editor, the
+// breadcrumbs and their fit, and the frontmatter helper the Markdown readers share.
 export * from "./components/layout/resize-handle/use-pointer-drag";
 export * from "./components/layout/resize-handle/resize-handle";
 export * from "./components/layout/resize-handle/split-pane";
@@ -298,6 +304,7 @@ export * from "./components/files/file-tree/tree-rows";
 export * from "./components/files/file-tree/file-tree";
 export * from "./components/files/file-browser/file-browser";
 export * from "./components/files/tree-pane/tree-pane";
+export * from "./components/files/media-preview/media-preview";
 export * from "./components/files/preview-pane/preview-pane";
 export * from "./components/files/drop-overlay/drop-overlay";
 export * from "./components/files/workspace-file-menu/workspace-file-menu";
@@ -312,6 +319,7 @@ export * from "./components/content/prose/frontmatter";
 export * from "./components/navigation/dock-tabs/dock-tabs";
 export * from "./components/navigation/panel-tabs/panel-tabs";
 export * from "./components/shell/dock-frame/dock-frame";
+export * from "./components/shell/download-panel/download-panel";
 export * from "./components/shell/dock-picker/dock-picker";
 export * from "./components/shell/launch-grid/launch-grid";
 export * from "./components/shell/panels-toolbar/panels-toolbar";

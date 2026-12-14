@@ -10,9 +10,9 @@
  *
  * Every gate here is written as "is there a control the user can reach": a badge over a path
  * with nothing actionable at the end of it is worse than no badge. That is why the software
- * gate reads the update flow, whose mode is the session's — a browser signed into a
- * desktop-mode server can update neither the server nor that machine's app, and its flow
- * never offers anything, so no dot leads it to a modal with nothing to do.
+ * gate reads the update flow, whose mode is the session's: the desktop window offers what the
+ * shell's updater found, every other session what the server's release lookup found, and a
+ * flow that offers nothing raises no dot.
  *
  * Pure decisions only (vitest runs node-only here, so nothing renders) — `use-update-badges.ts`
  * wires them to the live stores and turns a note into localized copy.
@@ -28,9 +28,7 @@ export type SoftwareUpdate =
 /**
  * The one software gate behind every dot on that trail, read off the update flow. A download
  * in flight is deliberately not one: the row shows its progress, but there is nothing for the
- * user to do until it lands, and a badge that cannot be cleared by acting on it is noise. The
- * mode gate is the flow's own: where this session can update nothing, the flow never leaves
- * `unknown`.
+ * user to do until it lands, and a badge that cannot be cleared by acting on it is noise.
  */
 export function softwareUpdate(flow: UpdateFlow): SoftwareUpdate | null {
   if (flow.kind === "available") return { kind: "available", version: flow.version };

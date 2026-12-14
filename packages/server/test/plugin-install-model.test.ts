@@ -187,12 +187,22 @@ describe("a plugin's server and Agent installs", () => {
       await boot();
       npm.registry.says404 = true;
       await carryOffline();
-      const events = parseSSE(await (await postStream(NOTES)).text());
+      const all = parseSSE(await (await postStream(NOTES)).text());
+      // The log's lines ride between the steps; the steps themselves come in order.
+      const events = all.filter((e) => e.event !== "log");
       expect(events.map((e) => e.event)).toEqual(["npm", "stage", "stage", "result"]);
       expect(events.slice(1, 3).map((e) => JSON.parse(e.data))).toEqual([
         { stage: "checking" },
         { stage: "installing", source: "offline" },
       ]);
+      // The log says why the offline archive was used: the registry could not serve the name.
+      expect(
+        all
+          .filter((e) => e.event === "log")
+          .map((e) => (JSON.parse(e.data) as { line: string }).line),
+      ).toContain(
+        `The registry could not serve ${NOTES}: installing the offline archive this build carries.`,
+      );
       const result = JSON.parse(events.at(-1)!.data) as InstalledPluginsResponse;
       expect(result.installed).toMatchObject({ name: NOTES, version: "1.0.0", from: "offline" });
       expect(npm.checks).toEqual([NOTES]);

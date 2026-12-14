@@ -237,7 +237,14 @@ function reannounceStatus(): void {
  * Web-driven steps report through the status the modal reads.
  */
 function reportUpdaterError(err: Error, step: "check" | "download" | "install"): void {
-  if (step === "install") downloadedVersion = null;
+  if (step === "install") {
+    downloadedVersion = null;
+    // The windows are closed and the servers stopped for a swap that is not coming.
+    if (installPrepared) {
+      installPrepared = false;
+      installGate?.restore();
+    }
+  }
   emitStatus({ kind: step === "install" ? "download-invalidated" : "error", message: err.message });
   const native =
     step === "check" ? manualCheckInFlight : step === "install" ? nativeInstall : nativeDownload;
@@ -262,6 +269,53 @@ function reportUpdaterError(err: Error, step: "check" | "download" | "install"):
     .then((r) => {
       if (r.response === 0) void shell.openExternal(RELEASES_URL);
     });
+}
+
+/**
+ * What has to happen before the files are replaced, and how to come back when they are not
+ * (main.ts): the update's "stop everything" step (update-drain.ts), which every install path
+ * goes through — the page's restart, the native dialog's — so that no process of this
+ * installation is left running for ShipIt or NSIS to trip over (#2126).
+ */
+export interface InstallGate {
+  /** Closes the windows and stops every process of the installation; false = the install is off (the gate told the user why). */
+  prepare(): Promise<boolean>;
+  /** prepare succeeded but the swap did not happen: reopen the window and reconnect. */
+  restore(): void;
+}
+
+let installGate: InstallGate | null = null;
+/** prepare has run and the swap is pending, so a failure from here has to call restore. */
+let installPrepared = false;
+let installInFlight = false;
+
+export function setInstallGate(gate: InstallGate): void {
+  installGate = gate;
+}
+
+/** The one way into quitAndInstall: the gate first, and only then the swap. */
+async function installDownloaded(): Promise<void> {
+  if (installInFlight) return;
+  installInFlight = true;
+  try {
+    if (installGate !== null && !(await installGate.prepare())) {
+      nativeInstall = false;
+      // The page's armed restart settles on what is, rather than waiting out its timeout.
+      reannounceStatus();
+      return;
+    }
+    installPrepared = installGate !== null;
+    autoUpdater.quitAndInstall();
+  } catch (err) {
+    log(`install could not start: ${String(err)}`);
+    if (installPrepared) {
+      installPrepared = false;
+      installGate?.restore();
+    }
+    reannounceStatus();
+  } finally {
+    installInFlight = false;
+  }
 }
 
 /** Current snapshot, for the initial push after a server (re)start. */
@@ -319,11 +373,10 @@ export function handleUpdaterCommand(action: DesktopUpdaterCommandMessage["actio
     log("install requested with nothing downloaded (stale row); ignoring");
     return;
   }
-  // Same path as the dialog's "Restart now": quitAndInstall goes through the normal
-  // quit sequence, so the shell's will-quit hook still stops the embedded server
-  // gracefully before the files are replaced.
+  // Same path as the dialog's "Restart now": the install gate stops every process of this
+  // installation first, then quitAndInstall runs the normal quit sequence.
   nativeInstall = false;
-  autoUpdater.quitAndInstall();
+  void installDownloaded();
 }
 
 /** Whether the "Check for Updates…" menu item should be enabled at all. */
@@ -653,8 +706,7 @@ async function promptRestart(version: string, parent: BrowserWindow | null): Pro
     ? await dialog.showMessageBox(parent, options)
     : await dialog.showMessageBox(options);
   if (result.response !== 0) return;
-  // quitAndInstall triggers the normal quit path first, so the shell's will-quit hook
-  // still stops the embedded server gracefully before the files are replaced.
+  // The install gate stops every process of this installation first (installDownloaded).
   nativeInstall = true;
-  autoUpdater.quitAndInstall();
+  void installDownloaded();
 }
