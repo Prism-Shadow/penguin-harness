@@ -3,6 +3,7 @@
 - **Date:** 2026-12-11
 - **Type:** fix
 - **Scope:** `browser-automation`, `browser-extension`
+- **PR:** [#2225](https://github.com/Prism-Shadow/penguin-harness/pull/2225)
 
 [English](2026-12-11-chrome-relay-no-network-events.md)
 
