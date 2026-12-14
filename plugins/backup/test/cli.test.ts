@@ -44,7 +44,7 @@ beforeEach(async () => {
   await fs.writeFile(path.join(project, "agents", "a1", "traces", "s1.jsonl"), "{}\n");
   await fs.writeFile(
     path.join(project, ".project_config.toml"),
-    `[defaults]\nworkspace = "${site}"\n\n[providers.openai]\napi_key = "sk-1"\n`,
+    `[defaults]\nworkspace = ${JSON.stringify(site)}\n\n[providers.openai]\napi_key = "sk-1"\n`,
   );
   await fs.mkdir(site, { recursive: true });
   await fs.writeFile(path.join(site, "index.html"), "<p>site</p>\n");

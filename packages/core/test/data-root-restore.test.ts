@@ -110,7 +110,8 @@ describe("restoring a backup made on another system", () => {
       path.join(root, "projects", "default_project", ".project_config.toml"),
       "utf8",
     );
-    expect(config).toContain(`workspace = "${path.join(home, "code", "site")}"`);
+    // A basic (double-quoted) TOML string escapes a backslash as JSON does.
+    expect(config).toContain(`workspace = ${JSON.stringify(path.join(home, "code", "site"))}`);
     expect(config).toContain(
       `scratch = '${path.join(root, "projects", "default_project", "agents", "a1", "workspaces", "tmp-1")}'`,
     );
@@ -181,7 +182,7 @@ describe("restoring a backup made on another system", () => {
       path.join(root, "projects", "default_project", ".project_config.toml"),
       "utf8",
     );
-    expect(config).toContain(`workspace = "${elsewhere}"`);
+    expect(config).toContain(`workspace = ${JSON.stringify(elsewhere)}`);
     expect(report.workspaces).toEqual([
       { from: "C:\\Users\\alice\\code\\site", to: elsewhere, found: false },
     ]);
@@ -190,8 +191,9 @@ describe("restoring a backup made on another system", () => {
 
 describe("a restore into the same place", () => {
   it("says the data root did not move, and still maps a Workspace that did", async () => {
+    const oldSite = path.join(base, "old-site");
     await writeArchive(archive, {
-      manifest: manifestFor({ root, home, workspaces: ["/srv/old/site"] }),
+      manifest: manifestFor({ os: process.platform, root, home, workspaces: [oldSite] }),
       data: {
         "projects/default_project/.project_config.toml": "",
         [`${agent}/traces/s.jsonl`]: "{}\n",
@@ -204,10 +206,10 @@ describe("a restore into the same place", () => {
       store: fakeStore().store,
       appVersion: "0.2.22",
       home,
-      map: { "/srv/old/site": site },
+      map: { [oldSite]: site },
     });
     expect(wasRestoredFrom(root, root)).toBe(false);
-    expect(await restoredPath(root, "/srv/old/site/index.html")).toBe(
+    expect(await restoredPath(root, path.join(oldSite, "index.html"))).toBe(
       path.join(site, "index.html"),
     );
   });
