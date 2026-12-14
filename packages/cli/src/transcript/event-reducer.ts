@@ -40,12 +40,14 @@ export function reduceEventMessage(
 
   switch (p.type) {
     case "task_begin":
+      if (!scope.isNested) scope.speed.discardActive();
       scope.compactionSpans.clearActive();
       scope.openCompaction = null;
       beginExplicitTurn(scope, atMs, nowMs);
       return;
 
     case "compaction_begin": {
+      if (!scope.isNested) scope.speed.discardActive();
       scope.compactionSpans.onCompactionBegin();
       scope.usage.beginCompaction();
       beginCompactionTiming(scope, atMs, nowMs);
@@ -111,6 +113,9 @@ export function reduceEventMessage(
     case "token_usage":
       advanceTurnServerTime(scope.turn, atMs, nowMs);
       scope.usage.trackMainUsage(p);
+      if (!scope.isNested && !scope.compactionSpans.isActive() && !scope.usage.isCompacting) {
+        scope.speed.onTokenUsage(p);
+      }
       return;
 
     case "tool_list_ready":
@@ -128,6 +133,7 @@ export function reduceEventMessage(
         if (scope.openCompaction) delete scope.openCompaction.summaryText;
         return;
       }
+      if (!scope.isNested) scope.speed.onRequestBegin(atMs);
       noteTurnActivity(scope, atMs, nowMs);
       if (scope.pendingReconnect && !scope.pendingReconnect.gaveUp) {
         scope.pendingReconnect.retrying = true;
@@ -140,6 +146,7 @@ export function reduceEventMessage(
         advanceTurnServerTime(scope.turn, atMs, nowMs);
         return;
       }
+      if (!scope.isNested) scope.speed.onRequestEnd(p.status, atMs);
       noteTurnRequestEnd(scope, atMs, nowMs, p.status);
       scope.usage.noteRequestEnd(msg.timestamp);
       if (!opts.visible) return;
@@ -200,11 +207,15 @@ export function reduceEventMessage(
     case "approval_decision":
       advanceTurnServerTime(scope.turn, atMs, nowMs);
       if (scope.compactionSpans.isActive()) return;
+      if (!scope.isNested && !scope.usage.isCompacting) {
+        scope.speed.onApprovalDecision(p.tool_call_id, atMs);
+      }
       scope.pendingApprovals.delete(callKey(p.tool_call_id, scope.originPrefix));
       if (opts.visible) applyApprovalDecision(scope, p.tool_call_id, p.decision);
       return;
 
     case "task_end":
+      if (!scope.isNested) scope.speed.discardActive();
       if (opts.history && !scope.isNested) {
         const summary = scope.usage.endTask(0);
         if (summary !== null) {
@@ -225,6 +236,7 @@ export function reduceEventMessage(
 
     case "abort":
       advanceTurnServerTime(scope.turn, atMs, nowMs);
+      if (!scope.isNested) scope.speed.discardActive();
       if (!opts.visible) return;
       if (scope.pendingReconnect && !scope.pendingReconnect.retrying) {
         scope.pendingReconnect.gaveUp = true;

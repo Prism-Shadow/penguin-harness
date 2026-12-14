@@ -17,6 +17,7 @@
  */
 import type { StopReason, TokenCounts, TokenUsagePayload } from "@prismshadow/penguin-core";
 import { parseContextWindow, parseTimestampMs } from "./shared.js";
+import type { SpeedSnapshot } from "./speed.js";
 
 /** Three-bucket + total token counts (mirrors AMSP `TokenCounts` in camelCase). */
 export interface TokenBuckets {
@@ -52,6 +53,12 @@ export interface UsageSnapshot {
   sessionElapsedMs: number;
   /** Whether any task usage has been recorded since the last reset. */
   hasUsage: boolean;
+  /** True once any main-session `token_usage` has been observed since reset. */
+  hasMainUsage?: true;
+  /** Latest normal main-session request cache hit percentage (`0..100`), omitted when unknown. */
+  cacheHitPercent?: number;
+  /** Main-session decode speed and TTFT snapshot, omitted when unavailable. */
+  speed?: SpeedSnapshot;
 }
 
 /** Settled stats produced at the end of a Task that observed token usage. */
@@ -106,6 +113,8 @@ export class UsageTracker {
 
   private taskTokens = 0;
   private hasUsage = false;
+  private hasMainUsage = false;
+  private cacheHitPercent: number | undefined;
   private compactionActive = false;
   private compactionTokens = 0;
   private pendingCompactionTokens = 0;
@@ -142,6 +151,7 @@ export class UsageTracker {
 
   /** Records main-session `token_usage`. */
   trackMainUsage(p: TokenUsagePayload): void {
+    this.hasMainUsage = true;
     this.sessionTotal = p.session.total;
     this.sessionBuckets = {
       cacheRead: p.session.cache_read,
@@ -160,6 +170,21 @@ export class UsageTracker {
     this.contextNow = p.request.total;
     this.contextStale = false;
     this.hasUsage = true;
+    const promptInput = p.request.cache_read + p.request.cache_write;
+    if (
+      Number.isFinite(p.request.cache_read) &&
+      Number.isFinite(p.request.cache_write) &&
+      p.request.cache_read >= 0 &&
+      p.request.cache_write >= 0 &&
+      promptInput > 0
+    ) {
+      this.cacheHitPercent = Math.min(
+        100,
+        Math.max(0, Math.round((p.request.cache_read / promptInput) * 100)),
+      );
+    } else {
+      this.cacheHitPercent = undefined;
+    }
   }
 
   /** Records nested subagent `token_usage` (counts toward task delta and session total, not main context). */
@@ -266,12 +291,14 @@ export class UsageTracker {
     this.sessionTotal = 0;
     this.subagentTotal = 0;
     this.sessionElapsedMs = 0;
+    this.hasMainUsage = false;
+    this.cacheHitPercent = undefined;
     this.sessionBuckets = emptyBuckets();
     this.resetTaskCounters();
   }
 
   /** Returns a read-only snapshot of the current cumulative and in-flight usage. */
-  snapshot(): UsageSnapshot {
+  snapshot(speed?: SpeedSnapshot): UsageSnapshot {
     const contextPercent =
       this.contextWindow === undefined
         ? undefined
@@ -289,6 +316,9 @@ export class UsageTracker {
       sessionBuckets: { ...this.sessionBuckets },
       sessionElapsedMs: this.sessionElapsedMs,
       hasUsage: this.hasUsage,
+      ...(this.hasMainUsage ? { hasMainUsage: true as const } : {}),
+      ...(this.cacheHitPercent !== undefined ? { cacheHitPercent: this.cacheHitPercent } : {}),
+      ...(speed !== undefined ? { speed } : {}),
     };
   }
 

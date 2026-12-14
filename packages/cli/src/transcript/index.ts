@@ -96,6 +96,7 @@ export {
   sanitizeImageUrl,
   type BoundedToolOutput,
 } from "./tool-output.js";
+export { MAX_SPEED_SAMPLES, SpeedTracker, type SpeedSnapshot } from "./speed.js";
 export {
   UsageTracker,
   type CompactionUsageSummary,
@@ -185,7 +186,7 @@ export class Transcript implements SessionRenderer {
 
   /** Live cumulative and in-flight token/context/elapsed usage snapshot. */
   get usage(): UsageSnapshot {
-    return this.scope.usage.snapshot();
+    return this.scope.usage.snapshot(this.scope.speed.snapshot());
   }
 
   /** Stats settled by the most recent `endTask` that observed usage; null if none yet. */
@@ -240,7 +241,7 @@ export class Transcript implements SessionRenderer {
       session: { ...this.scope.sessionMeta },
       status: this.scope.sessionStatus,
       entries: this.scope.entries,
-      usage: this.scope.usage.snapshot(),
+      usage: this.scope.usage.snapshot(this.scope.speed.snapshot()),
       lastTaskUsage: this.scope.lastTaskUsage,
       activeTurnStartedAtMs: this.activeTurnStartedAtMs,
       pendingApprovals: this.scope.pendingApprovals,
@@ -292,6 +293,7 @@ export class Transcript implements SessionRenderer {
       }
       if (!opts.activeRun) {
         this.scope.usage.settleHistoryBaseline();
+        this.scope.speed.discardActive();
       }
       finishHistoryTurnTiming(this.scope, opts.activeRun === true);
       this.markDirty();
@@ -336,6 +338,7 @@ export class Transcript implements SessionRenderer {
       this.scope.sessionStatus = event.state;
       if (event.state === "idle") {
         finishIdleTurnTiming(this.scope);
+        this.scope.speed.discardActive();
       }
       if (event.contextWindow !== undefined) {
         this.scope.usage.setContextWindow(event.contextWindow);
@@ -464,6 +467,7 @@ export class Transcript implements SessionRenderer {
       this.scope.pendingDecisions.clear();
 
       if (!this.scope.isNested) {
+        this.scope.speed.discardActive();
         finishIdleTurnTiming(this.scope, { hadIncompleteStream });
         const summary = this.scope.usage.endTask(elapsedMs);
         if (summary !== null) {
@@ -482,6 +486,7 @@ export class Transcript implements SessionRenderer {
   /** Cleans up after a manual `/compact` outside a Task boundary. */
   endCompact(elapsedMs = 0): void {
     this.batch(() => {
+      if (!this.scope.isNested) this.scope.speed.discardActive();
       this.scope.compactionSpans.clearActive();
       if (this.scope.turn.compactionOnly) {
         resetTurnTimingState(this.scope.turn);

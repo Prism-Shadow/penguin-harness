@@ -14,6 +14,7 @@ import type {
 
 import type { A2uiStreamFilter } from "../a2ui-stream.js";
 import { CompactionSpanTracker, normalizeOrigin } from "./shared.js";
+import { SpeedTracker } from "./speed.js";
 import { DEFAULT_MAX_TOOL_OUTPUT_CHARS, type StreamingToolOutput } from "./tool-output.js";
 import {
   createTurnTimingState,
@@ -46,6 +47,7 @@ export interface TranscriptScope {
   sessionStatus: SessionStatus;
   entries: TranscriptEntry[];
   readonly usage: UsageTracker;
+  readonly speed: SpeedTracker;
   readonly turn: TurnTimingState;
   lastTaskUsage: TaskUsageSummary | null;
   readonly pendingApprovals: Map<string, PendingApproval>;
@@ -95,6 +97,7 @@ export function createTranscriptScope(
     sessionStatus: "idle",
     entries: [],
     usage: new UsageTracker(),
+    speed: new SpeedTracker(),
     turn: createTurnTimingState(),
     lastTaskUsage: null,
     pendingApprovals: new Map(),
@@ -145,6 +148,7 @@ export function resetTranscriptScope(scope: TranscriptScope, sessionId?: string)
   scope.sessionStatus = "idle";
   scope.entries = [];
   scope.usage.reset();
+  scope.speed.reset();
   resetTurnTimingState(scope.turn);
   scope.lastTaskUsage = null;
   scope.pendingApprovals.clear();

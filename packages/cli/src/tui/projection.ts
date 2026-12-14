@@ -475,21 +475,57 @@ export function projectActivity(
   return { status: "idle" };
 }
 
-/** Projects `UsageSnapshot` into footer usage metrics; undefined until usage has been observed. */
+/** Projects `UsageSnapshot` into footer usage metrics; undefined until usage or speed has been observed. */
 export function projectUsage(usage: UsageSnapshot): UsageSummary | undefined {
+  const { sessionBuckets, speed } = usage;
+  const hasMain =
+    usage.hasMainUsage === true ||
+    usage.sessionTotal > 0 ||
+    sessionBuckets.total > 0 ||
+    sessionBuckets.cacheRead > 0 ||
+    sessionBuckets.cacheWrite > 0 ||
+    sessionBuckets.output > 0;
+  const hasContext = usage.contextNow > 0 || usage.hasUsage;
+
   if (
     !usage.hasUsage &&
+    !hasMain &&
+    speed === undefined &&
+    !usage.contextStale &&
+    usage.cacheHitPercent === undefined &&
     usage.totalTokens === 0 &&
     usage.contextNow === 0 &&
     usage.sessionElapsedMs === 0
   ) {
     return undefined;
   }
+
+  const cacheRead = sessionBuckets.cacheRead;
+  const cacheWrite = sessionBuckets.cacheWrite;
+  const inputTokens = cacheRead + cacheWrite;
+  const outputTokens = sessionBuckets.output;
+
   return {
     ...(usage.contextNow > 0 || usage.hasUsage ? { contextTokens: usage.contextNow } : {}),
     ...(usage.contextWindow !== undefined ? { contextWindow: usage.contextWindow } : {}),
-    ...(usage.contextPercent !== undefined ? { contextPercent: usage.contextPercent } : {}),
+    ...(hasContext && usage.contextPercent !== undefined
+      ? { contextPercent: usage.contextPercent }
+      : {}),
+    ...(usage.contextStale ? { contextStale: true } : {}),
     ...(usage.totalTokens > 0 || usage.hasUsage ? { totalTokens: usage.totalTokens } : {}),
+    ...(hasMain ? { inputTokens, outputTokens, cacheRead, cacheWrite } : {}),
+    ...(usage.cacheHitPercent !== undefined ? { cacheHitPercent: usage.cacheHitPercent } : {}),
+    ...(speed?.tps !== undefined ? { tps: speed.tps } : {}),
+    ...(speed?.tps !== undefined && speed.tpsEstimated !== undefined
+      ? { tpsEstimated: speed.tpsEstimated }
+      : {}),
+    ...(speed?.ttftMs !== undefined ? { ttftMs: speed.ttftMs } : {}),
+    ...(speed?.speedTrend !== undefined && speed.speedTrend.length > 0
+      ? { speedTrend: speed.speedTrend }
+      : {}),
+    ...(speed?.tpsMean !== undefined ? { tpsMean: speed.tpsMean } : {}),
+    ...(speed?.tpsP10 !== undefined ? { tpsP10: speed.tpsP10 } : {}),
+    ...(speed?.tpsP95 !== undefined ? { tpsP95: speed.tpsP95 } : {}),
     ...(usage.sessionElapsedMs > 0 ? { elapsed: humanizeDuration(usage.sessionElapsedMs) } : {}),
   };
 }

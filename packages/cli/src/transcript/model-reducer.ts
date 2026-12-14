@@ -85,6 +85,8 @@ export function reduceModelMessage(
     return;
   }
 
+  noteSpeedDelta(scope, p, atMs);
+
   const opening = scope.compactionSpans.consumeOpening();
 
   // Even before a `--tail` cutoff, remember tool names and turn timing so post-cutoff entries stay accurate.
@@ -154,6 +156,19 @@ export function reduceModelMessage(
     default:
       // inline_data / inline_thinking: not rendered as standalone entries.
       return;
+  }
+}
+
+function noteSpeedDelta(scope: TranscriptScope, p: ModelPayload, atMs: number | undefined): void {
+  if (scope.isNested || scope.usage.isCompacting) return;
+  if (p.type === "partial_text") {
+    if (p.event_type !== "stop" && p.text.length > 0) scope.speed.onDelta(atMs, p.text);
+  } else if (p.type === "partial_thinking") {
+    if (p.event_type !== "stop" && p.thinking.length > 0) scope.speed.onDelta(atMs, p.thinking);
+  } else if (p.type === "partial_tool_call") {
+    if (p.event_type !== "stop" && p.arguments.length > 0) scope.speed.onDelta(atMs, p.arguments);
+  } else if (p.type === "tool_call") {
+    scope.speed.onToolCall(p.tool_call_id, atMs);
   }
 }
 
@@ -654,6 +669,9 @@ export function seedApprovalToolCall(
   }
   if (reason !== undefined) entry.approvalReason = reason;
   if (entry.decision === undefined) entry.approvalPending = true;
+  if (!scope.isNested && !scope.compactionSpans.isActive() && !scope.usage.isCompacting) {
+    scope.speed.onToolCall(p.tool_call_id, parseTimestampMs(tc.timestamp));
+  }
   return entry;
 }
 
