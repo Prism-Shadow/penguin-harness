@@ -19,17 +19,20 @@
  * - Hovering a legend item highlights matching segments (fading out the rest);
  * - Time-axis zoom: the kit's lanes, widened by `--timeline-width` to the zoom's multiple of the
  *   room they have, scroll sideways under their labels (the pan: a trackpad, Shift+wheel, the
- *   scrollbar, or the arrow keys on the focused lanes). A button group under the legend zooms
+ *   scrollbar, or the arrow keys on the focused lanes). Drag across the time ticks to frame
+ *   a range in either direction. A button group under the legend zooms
  *   out, in, and back to the whole round (its middle button, which reads the zoom). Scroll-wheel
  *   zoom is deliberately unsupported — to avoid changing zoom while scrolling the page.
  */
 import {
   Fragment,
+  useEffect,
   useLayoutEffect,
   useMemo,
   useRef,
   useState,
   type CSSProperties,
+  type PointerEvent as ReactPointerEvent,
   type ReactElement,
 } from "react";
 
@@ -100,8 +103,68 @@ const ZOOM_MAX = 24;
 const ZOOM_STEP = 1.5;
 /** The lanes' label column (the kit's `--timeline-label` default), in px at the root's 16px. */
 const LABEL_PX = 96;
+/** Minimum horizontal drag distance (px) on the time-axis track before range selection activates. */
+const DRAG_MIN_PX = 6;
 
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
+
+/** Convert the visible drag to a fraction of the full, possibly panned time axis. */
+export function computeTimelineRangeZoom({
+  startX,
+  endX,
+  clientWidth,
+  scrollLeft,
+  currentZoom,
+  containerLeft,
+  labelWidth,
+}: {
+  startX: number;
+  endX: number;
+  clientWidth: number;
+  scrollLeft: number;
+  currentZoom: number;
+  containerLeft: number;
+  labelWidth: number;
+}) {
+  const room = clientWidth - labelWidth;
+  if (room <= 0) return null;
+  const trackStart = containerLeft + labelWidth;
+  const trackEnd = containerLeft + clientWidth;
+  const a = clamp(startX, trackStart, trackEnd);
+  const b = clamp(endX, trackStart, trackEnd);
+  const leftInView = Math.min(a, b) - trackStart;
+  const rightInView = Math.max(a, b) - trackStart;
+  const spanPx = rightInView - leftInView;
+  if (spanPx < DRAG_MIN_PX) return null;
+
+  const currentTrackWidth = room * currentZoom;
+  const safeScrollLeft = clamp(scrollLeft, 0, currentTrackWidth - room);
+  const startFrac = clamp((leftInView + safeScrollLeft) / currentTrackWidth, 0, 1);
+  const endFrac = clamp((rightInView + safeScrollLeft) / currentTrackWidth, startFrac, 1);
+  const spanFrac = endFrac - startFrac;
+  if (spanFrac <= 0) return null;
+
+  const zoom = clamp(1 / spanFrac, ZOOM_MIN, ZOOM_MAX);
+  const nextTrackWidth = room * zoom;
+  const nextMaxScroll = Math.max(0, nextTrackWidth - room);
+  const centerFrac = (startFrac + endFrac) / 2;
+  const nextScrollLeft = clamp(centerFrac * nextTrackWidth - room / 2, 0, nextMaxScroll);
+
+  return {
+    startFrac,
+    endFrac,
+    zoom,
+    scrollLeft: nextScrollLeft,
+  };
+}
+
+type TimelineRangeZoomResult = NonNullable<ReturnType<typeof computeTimelineRangeZoom>>;
+
+/** The sticky column uses rem units, so measure it at the current text size. */
+function measureLabelWidth(el: HTMLElement): number {
+  const label = el.querySelector<HTMLElement>('[data-slot="timeline-lane-label"]');
+  return label?.getBoundingClientRect().width || LABEL_PX;
+}
 
 /** Model-lane segment kind: thinking / text (model reply) / tool_call (tool-call generation). */
 function segmentKind(kind: TraceModelSegment["kind"]): BarKind {
@@ -263,17 +326,100 @@ function buildGroups(
 
 /**
  * Time-tick row: an axis lane (a track with no label beside it, past the labels' column) with
- * five ticks. The kit's ticks align their end labels inward, so the first and last stay inside the
- * track and the scroll container never clips the last one (`591ms` cut to `591`).
+ * five ticks and drag-to-select range zoom. The kit's ticks align their end labels inward, so
+ * the first and last stay inside the track and the scroll container never clips the last one.
  */
-function Ticks({ total }: { total: number }) {
+function Ticks({
+  total,
+  scrollRef,
+  zoomRef,
+  onRangeZoom,
+}: {
+  total: number;
+  scrollRef: { readonly current: HTMLDivElement | null };
+  zoomRef: { readonly current: number };
+  onRangeZoom: (range: TimelineRangeZoomResult) => void;
+}) {
   const fracs = [0, 0.25, 0.5, 0.75, 1];
+  const [drag, setDrag] = useState<{ pointerId: number; startX: number; el: HTMLDivElement } | null>(null);
+  const [selection, setSelection] = useState<TimelineRangeZoomResult | null>(null);
+
+  useEffect(() => {
+    if (!drag) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+      event.preventDefault();
+      event.stopPropagation();
+      if (drag.el.hasPointerCapture(drag.pointerId)) drag.el.releasePointerCapture(drag.pointerId);
+      setDrag(null);
+      setSelection(null);
+    };
+    window.addEventListener("keydown", onKeyDown, true);
+    return () => window.removeEventListener("keydown", onKeyDown, true);
+  }, [drag]);
+
+  const onPointerDown = (e: ReactPointerEvent<HTMLDivElement>) => {
+    if (e.button !== 0 || drag || !e.isPrimary) return;
+    e.currentTarget.setPointerCapture(e.pointerId);
+    setDrag({ pointerId: e.pointerId, startX: e.clientX, el: e.currentTarget });
+  };
+
+  const rangeAt = (endX: number) => {
+    const el = scrollRef.current;
+    if (!el || !drag) return null;
+    return computeTimelineRangeZoom({
+      startX: drag.startX,
+      endX,
+      clientWidth: el.clientWidth,
+      scrollLeft: el.scrollLeft,
+      currentZoom: zoomRef.current,
+      containerLeft: el.getBoundingClientRect().left + el.clientLeft,
+      labelWidth: measureLabelWidth(el),
+    });
+  };
+
+  const onPointerMove = (e: ReactPointerEvent<HTMLDivElement>) => {
+    if (drag?.pointerId === e.pointerId) setSelection(rangeAt(e.clientX));
+  };
+
+  const onPointerCancel = (e: ReactPointerEvent<HTMLDivElement>) => {
+    if (drag?.pointerId !== e.pointerId) return;
+    setDrag(null);
+    setSelection(null);
+  };
+
+  const onPointerUp = (e: ReactPointerEvent<HTMLDivElement>) => {
+    if (drag?.pointerId !== e.pointerId) return;
+    const range = rangeAt(e.clientX);
+    onPointerCancel(e);
+    if (range) onRangeZoom(range);
+  };
+
   return (
-    <TimelineLane className="h-4">
+    <TimelineLane>
       <TimelineLaneLabel />
-      <TimelineLaneTrack>
+      <TimelineLaneTrack
+        className="cursor-crosshair select-none touch-pan-y"
+        onPointerDown={onPointerDown}
+        onPointerMove={onPointerMove}
+        onPointerUp={onPointerUp}
+        onPointerCancel={onPointerCancel}
+        onLostPointerCapture={onPointerCancel}
+      >
+        {selection && (
+          <TimelineBar
+            start={selection.startFrac}
+            end={selection.endFrac}
+            aria-hidden
+            className="pointer-events-none rounded-none border-x border-primary bg-primary/20"
+          />
+        )}
         {fracs.map((f) => (
-          <TimelineTick key={f} at={f} className="tabular-nums text-muted-foreground">
+          <TimelineTick
+            key={f}
+            at={f}
+            className="pointer-events-none tabular-nums text-muted-foreground"
+          >
             {humanizeDuration(f * total)}
           </TimelineTick>
         ))}
@@ -426,7 +572,7 @@ export function TimelineChart({
   useLayoutEffect(() => {
     const el = scrollRef.current;
     if (!el) return;
-    const measure = () => setRoom(Math.max(0, el.clientWidth - LABEL_PX));
+    const measure = () => setRoom(Math.max(0, el.clientWidth - measureLabelWidth(el)));
     measure();
     if (typeof ResizeObserver === "undefined") return;
     const ro = new ResizeObserver(measure);
@@ -492,11 +638,24 @@ export function TimelineChart({
     const next = clamp(zoomRef.current * factor, ZOOM_MIN, ZOOM_MAX);
     if (next === zoomRef.current) return;
     if (el) {
-      const px = el.clientWidth / 2;
-      const contentFrac = (el.scrollLeft + px) / (el.scrollWidth || 1);
-      pendingScroll.current = (node) => contentFrac * node.scrollWidth - px;
+      const px = room / 2;
+      const contentFrac = (el.scrollLeft + px) / (room * zoomRef.current || 1);
+      pendingScroll.current = () => contentFrac * room * next - px;
     }
     setZoom(next);
+  };
+
+  /** Apply a drag-selected range on the time-axis lane. */
+  const applyRangeZoom = (range: TimelineRangeZoomResult) => {
+    const el = scrollRef.current;
+    if (!el) return;
+    // At the zoom limit, dragging a new range still pans without another layout pass.
+    if (range.zoom === zoomRef.current) {
+      el.scrollLeft = range.scrollLeft;
+      return;
+    }
+    pendingScroll.current = () => range.scrollLeft;
+    setZoom(range.zoom);
   };
 
   // The tracks' least width: the zoom's multiple of the room (unset at 1, where they fill it).
@@ -508,7 +667,13 @@ export function TimelineChart({
   return (
     <div className="space-y-3">
       {/* The lanes scroll sideways under their labels once zoomed past the room they have. */}
-      <TimelineLanes ref={scrollRef} tabIndex={0} aria-label={S.traces.timeline} style={lanesStyle}>
+      <TimelineLanes
+        ref={scrollRef}
+        tabIndex={0}
+        aria-label={S.traces.timeline}
+        className="overflow-y-hidden"
+        style={lanesStyle}
+      >
           {groups.map((g) => {
             return (
               <Fragment key={g.taskIndex}>
@@ -656,7 +821,12 @@ export function TimelineChart({
                 })}
 
                 {/* Time-axis ticks */}
-                <Ticks total={g.total} />
+                <Ticks
+                  total={g.total}
+                  scrollRef={scrollRef}
+                  zoomRef={zoomRef}
+                  onRangeZoom={applyRangeZoom}
+                />
               </Fragment>
             );
           })}
