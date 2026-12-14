@@ -543,6 +543,12 @@ export const KEY_RULES: readonly KeyRule[] = [
   },
   {
     kind: "exact",
+    key: "penguin.backup.firstRunDismissed",
+    scope: "browser",
+    why: "That the desktop app's offer to restore from a backup on a fresh install was closed in this browser (the backup plugin's restore-layer.tsx); it names nothing on the server, and a wipe is not a request to show it again.",
+  },
+  {
+    kind: "exact",
     key: "penguin.hostNoticeDismissed",
     scope: "browser",
     why: "The desktop shell's notices closed in this browser, keyed by host command and the notice's words; they describe the machine, not a data root, and a wipe is not a request to show them again.",

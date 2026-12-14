@@ -253,9 +253,9 @@ function BackupChoices({
           </span>
         </div>
         <p className="py-2 text-xs text-fg-subtle">
-          {S.backup.counts(measure.counts.projects, measure.counts.agents, measure.counts.sessions)}
-          {S.backup.listJoin}
-          {t.notBackedUp}
+          {t.contents(
+            S.backup.counts(measure.counts.projects, measure.counts.agents, measure.counts.sessions),
+          )}
         </p>
       </SettingsGroup>
 

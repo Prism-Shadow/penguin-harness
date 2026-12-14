@@ -13,7 +13,8 @@ import { backupSettingsPage } from "./settings-page";
 @Module({
   contributes: {
     "WebAppModule.serverModules": [{ id: "backup.server", module: "BackupModule" }],
-    "WebAppModule.layers": [{ id: "backup.restore", order: 60 }],
+    // Beside the other overlays (the built-in browser's is 30); the dock's scope (50) stays last.
+    "WebAppModule.layers": [{ id: "backup.restore", order: 35 }],
     "SettingsModule.sections": [
       {
         id: "backup.settings",
