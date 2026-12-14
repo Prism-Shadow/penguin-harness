@@ -153,7 +153,7 @@ penguin chat --tui [options]
 
 `penguin tui` accepts every option listed under [`penguin chat`](#penguin-chat) (including `--verbose`), with the same defaults and `--resume` rules.
 
-By default, tool calls show compact summaries and reasoning stays collapsed. Use `Ctrl+O` (or `--verbose`) for expanded tool outputs, `Ctrl+T` for reasoning, and `F1` (or `/hotkeys`) for keyboard shortcuts.
+By default, Markdown renders to fit the terminal width and reasoning stays collapsed. Tool calls show compact summaries, and only consecutive successful calls to recognized read, list, or search tools are grouped. Use `Ctrl+O` (or `--verbose`) to expand tool outputs and reveal each grouped call, `Ctrl+T` for reasoning, and `F1` (or `/hotkeys`) for keyboard shortcuts. Long-running tasks display elapsed time. Successful copies and model selections before starting a Session show a temporary notice.
 
 ### First launch and model setup
 
@@ -175,7 +175,7 @@ The TUI connects as a thin client using [Server connection](#server-connection).
 
 To leave while a Task keeps running on the server, run `/exit` (or `/quit`), or press `Ctrl+D` with an empty draft. When idle with an empty draft, pressing `Ctrl+C` twice also leaves. Leaving detaches without aborting the Task, so you can reattach with `penguin tui --resume` or follow progress with [`penguin session log`](#penguin-session-log).
 
-`Escape` never exits the TUI. It interrupts an active run, cancels completion, closes an open overlay, or denies just that tool call during approval. When a tool call asks for approval, the inline approval prompt temporarily replaces the composer and busy hints while preserving your draft.
+`Escape` never exits the TUI. It interrupts an active run, cancels completion or history search, closes an open overlay, or denies just that tool call during approval. When a tool call asks for approval, the inline approval prompt temporarily replaces the composer and busy hints while preserving your draft, labeling any model explanation separately from the actual full command and arguments.
 
 For long approval payloads, press `PgUp` or `PgDn` to page through the prompt and review the last arguments before deciding. Choose with arrow keys (`j`, `k`, or `Tab`) and confirm with `Enter` or `Space`, or press `y` to allow and `n`, `Escape`, or `Ctrl+C` to deny. `Ctrl+O` and `Ctrl+T` keep working during approval so you can inspect outputs first, while `Ctrl+D`, pickers, `/help`, and `Ctrl+G` stay blocked until you answer.
 
@@ -187,15 +187,16 @@ For long approval payloads, press `PgUp` or `PgDn` to page through the prompt an
 | `Alt+Enter` | Queue a follow-up message for after the active run. |
 | `Shift+Enter` | Insert a newline (also `Ctrl+J` or a trailing `\`). |
 | `Alt+Up` | Withdraw the latest queued message into the draft, or recall the previous prompt. |
-| `Escape` | Interrupt the active run, cancel completion, close an overlay, or deny just the pending tool call during approval. |
+| `Escape` | Interrupt the active run, cancel completion or history search, close an overlay, or deny just the pending tool call during approval. |
 | `PgUp` / `PgDn` | During approval, page through a long payload to review the last arguments before deciding. |
-| `Ctrl+C` | Clear a non-empty draft, interrupt an active run, deny approval, close an overlay, or press twice while idle to leave. |
+| `Ctrl+C` | Clear a non-empty draft, cancel history search, interrupt an active run, deny approval, close an overlay, or press twice while idle to leave. |
 | `Ctrl+D` | Exit and detach when the draft is empty (ignored during approval). |
 | `Ctrl+G` | Edit the current draft in `$VISUAL` or `$EDITOR` while the TUI suspends. |
 | `Ctrl+L` | Open the model picker (ready chat models plus setup entry). Press `Ctrl+S` on a ready model to save it as the Project default without switching this Session. |
 | `Ctrl+P` / `Shift+Ctrl+P` | Cycle forward or backward across ready chat models (or the current session's `/scoped-models` subset). |
 | `Shift+Tab` | Cycle the Session's thinking level (`low`, `medium`, `high`, `xhigh`, `max`). |
-| `Ctrl+O` | Toggle between compact tool summaries (default) and expanded tool outputs. |
+| `Ctrl+O` | Toggle between compact tool summaries (default) and expanded tool outputs, expanding grouped recognized read, list, or search calls into individual entries. |
+| `Ctrl+R` | Search prompts submitted during this run and restore a match into the draft. |
 | `Ctrl+T` | Show or hide reasoning (collapsed by default). |
 | `Ctrl+X` | Copy the latest visible assistant reply to the local clipboard when the draft is empty and no overlay, prompt, approval, or completion menu is open. |
 | `F1` | Toggle the keyboard shortcuts overlay. |
@@ -229,9 +230,9 @@ The TUI supports the shared commands under [In-REPL commands](#in-repl-commands)
 
 ### Queue recall and text-only limits
 
-When messages are queued on the server, `Alt+Up` withdraws the most recent one (latest follow-up first, else latest pending steering) and places it above any text already in your draft. If that item has already started running, the draft stays untouched. When nothing is queued on the server, `Alt+Up` recalls the previous submitted prompt from local history.
+When messages are queued on the server, `Alt+Up` withdraws the most recent one (latest follow-up first, else latest pending steering) and places it above any text already in your draft. If that item has already started running, the draft stays untouched. When nothing is queued on the server, `Alt+Up` recalls the previous submitted prompt from local history. Press `Ctrl+R` to search prompts submitted during this run (excluding `/login` with arguments). Select a match with arrow keys and press `Enter` to load it into the draft without sending, or press `Escape` or `Ctrl+C` to cancel and keep your draft and cursor intact.
 
-The TUI sends and edits plain text only, without image or file attachments. `@` completion inserts path text into the prompt and stays off on a remote `--server`. If the latest queued message carries images, file attachments, or a pending interrupt from another client such as the Web App, `Alt+Up` refuses to withdraw it rather than drop that metadata. Recall or edit it in the Web App, or let it run.
+The TUI sends and edits plain text only, without image or file attachments. `@` completion inserts path text into the prompt and stays off on a remote `--server`. If the latest queued message carries images, file attachments, or a pending interrupt from another client such as the Web App, `Alt+Up` refuses to withdraw it rather than drop that metadata. Recall or edit it in the Web App, or let it run. If the terminal does not mark pasted text, Penguin checks rapid input to reduce accidental sends. Set `PENGUIN_TUI_PASTE_GUARD=0` to disable this check.
 
 ```bash
 penguin tui                                       # open the TUI in the current directory
