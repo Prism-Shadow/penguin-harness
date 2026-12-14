@@ -17,10 +17,11 @@
  *   ASCII and CJK text or opening and closing autocomplete, `CURSOR_MARKER` stays on the docked
  *   prompt row, never leaks to terminal output, hardware cursor positioning matches CJK cell
  *   width, and dismissing autocomplete leaves zero stale rows.
- * - Given short content on an 80x24 terminal, when the model picker or help overlay opens and
+ * - Given short content on an 80x24 terminal, when the model picker or help panel opens and
  *   closes, the rendered frame remains `terminal.rows` lines tall with no blank rows below the
- *   footer, keeping the prompt and footer anchored at the bottom while restoring editor focus
- *   and hardware cursor on close.
+ *   footer, replacing the editor at the bottom with full-width horizontal rules (no side walls)
+ *   above the row-23 footer while restoring the docked prompt, editor focus, and hardware cursor
+ *   on Esc.
  * - Given vertical and horizontal terminal resizes as well as degenerate dimensions (`rows` <= 0,
  *   `NaN`, `Infinity`, fractional values, non-positive/NaN width, empty children, or empty bottom
  *   chrome), the layout re-docks or falls back safely without throwing or trailing padding.
@@ -414,7 +415,7 @@ describe("TUI main-screen bottom-docked layout", () => {
     expect(afterDismiss[23]).toContain("claude-opus-4");
   });
 
-  it("keeps the prompt and footer docked at the bottom while model picker or help overlay is shown", async () => {
+  it("replaces the editor at the bottom with picker or help panels above the row-23 footer and restores prompt and cursor on Esc", async () => {
     const term = new FakeTerminal(80, 24);
     const screen = trackScreen(
       createTuiScreen({
@@ -432,7 +433,10 @@ describe("TUI main-screen bottom-docked layout", () => {
     screen.start();
     screen.renderNow(true);
 
-    // Open a compact model picker overlay: centered in the spacer gap while prompt stays at row 21 and footer at row 23.
+    const fullRule = "─".repeat(80);
+
+    // Open a bottom-anchored model picker panel: replaces the editor with full-width horizontal
+    // rules (no centered box or side walls) while leaving the footer visible at row 23.
     const pickerPromise = screen.openModelPicker({
       items: [
         { provider: "anthropic", modelId: "claude-opus-4", current: true },
@@ -445,18 +449,24 @@ describe("TUI main-screen bottom-docked layout", () => {
     expect(pickerFrame).toHaveLength(24);
     expect(pickerFrame[0]).toContain("Penguin 0.2.22");
     expect(pickerFrame.some((line) => line.includes("Switch model"))).toBe(true);
-    expect(pickerFrame[21]!.trimEnd()).toBe("› / for commands");
+    expect(pickerFrame.some((line) => line.trimEnd() === "› / for commands")).toBe(false);
+    expect(pickerFrame[22]).toBe(fullRule);
+    expect(pickerFrame.filter((line) => line === fullRule)).toHaveLength(2);
+    expect(pickerFrame.join("\n")).not.toMatch(/[┌┐└┘├┤│]/);
     expect(pickerFrame[23]).toContain("claude-opus-4");
     for (const line of pickerFrame) {
       expect(visibleWidth(line)).toBeLessThanOrEqual(80);
     }
 
-    // Cancel picker with Esc: prompt remains on row 21 and regains focus + CURSOR_MARKER.
+    // Cancel picker with Esc: docked prompt returns on row 21 with focus + CURSOR_MARKER.
     term.send("\x1b");
     expect(await pickerPromise).toBeNull();
-    expect(screen.getRenderedLines(80)[21]).toContain(CURSOR_MARKER);
+    const afterPicker = screen.getRenderedLines(80);
+    expect(stripTerminalSequences(afterPicker[21]!).trimEnd()).toBe("› / for commands");
+    expect(afterPicker[21]).toContain(CURSOR_MARKER);
 
-    // Open Help overlay: frame stays 24 rows (no extra trailing blanks below footer), prompt stays on row 21, footer on row 23.
+    // Open Help panel: frame stays 24 rows, replaces the editor at the bottom with full-width
+    // horizontal rules (no side walls), and keeps the footer visible at row 23.
     screen.openHelp();
     term.clearWrites();
     screen.renderNow(true);
@@ -464,13 +474,21 @@ describe("TUI main-screen bottom-docked layout", () => {
     expect(helpFrame).toHaveLength(24);
     expect(helpFrame[0]).toContain("Penguin 0.2.22");
     expect(helpFrame.some((line) => line.includes("Keyboard shortcuts"))).toBe(true);
-    expect(helpFrame[21]!.trimEnd()).toBe("› / for commands");
+    expect(helpFrame.some((line) => line.trimEnd() === "› / for commands")).toBe(false);
+    expect(helpFrame[22]).toBe(fullRule);
+    expect(helpFrame.filter((line) => line === fullRule)).toHaveLength(2);
+    expect(helpFrame.join("\n")).not.toMatch(/[┌┐└┘├┤│]/);
     expect(helpFrame[23]).toContain("claude-opus-4");
+    for (const line of helpFrame) {
+      expect(visibleWidth(line)).toBeLessThanOrEqual(80);
+    }
 
-    // Close Help overlay with Esc: editor focus and hardware cursor return to bottom row 21.
+    // Close Help panel with Esc: docked prompt, editor focus, and hardware cursor return to row 21.
     term.send("\x1b");
     expect(screen.hasOverlay()).toBe(false);
-    expect(screen.getRenderedLines(80)[21]).toContain(CURSOR_MARKER);
+    const afterHelp = screen.getRenderedLines(80);
+    expect(stripTerminalSequences(afterHelp[21]!).trimEnd()).toBe("› / for commands");
+    expect(afterHelp[21]).toContain(CURSOR_MARKER);
     term.clearWrites();
     screen.renderNow(true);
     expect(term.rawOutput()).toContain("\x1b[2A\x1b[3G");

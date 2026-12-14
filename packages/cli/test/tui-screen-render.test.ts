@@ -31,12 +31,17 @@
  *   (hidden while non-empty and restored when cleared), queued overflow (> 4), activity spinner
  *   animation, and `NO_COLOR`/`FORCE_COLOR`/`TERM=dumb` env overrides, the screen reflects each
  *   transition cleanly without leaking timers or ANSI codes.
- * - Given a fake 80x24 terminal (and resizing shorter while open), when Help opens, it budgets body
- *   lines against the dynamic terminal height so its frame, close hint, and scroll indicator remain
- *   visible, and pressing Down reaches the final shortcuts without overshooting.
+ * - Given a fake 80x24 terminal (and resizing shorter while open), when Help opens, it renders a
+ *   footer-anchored horizontal-rule overlay budgeting body lines against the dynamic terminal
+ *   height so its rules, close hint, and scroll indicator stay visible, and pressing Down reaches
+ *   the final shortcuts without overshooting.
  * - Given a model picker with more items than fit on an 80x24 or shorter terminal (including item
  *   details), when opened, scrolled with PageDown/PageUp/Down, or resized shorter, the picker keeps
- *   its frame, hints, and selected item inside the viewport without clipping.
+ *   its footer-anchored horizontal rules, hints, arrow scroll indicator (omitting redundant header
+ *   counts), and selected item inside the viewport without clipping.
+ * - Given a non-scrolling picker (English and CJK/zh) or a scrolling picker filtered down until all
+ *   matches fit, the header renders a single accurate position/filtered counter (`1/2`, `2/2`,
+ *   `1/1`) with no duplicate counter, omits the counter on zero matches, and never overflows columns.
  */
 import { stripTerminalSequences, visibleWidth, type Terminal } from "@earendil-works/pi-tui";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -108,6 +113,21 @@ function captureOverlayFrame(term: FakeTerminal, screen: PenguinTuiScreen): stri
   term.clearWrites();
   screen.renderNow(true);
   return term.lastOutputPlain().split("\r\n");
+}
+
+function extractBottomOverlayPanel(frame: readonly string[], width: number): readonly string[] {
+  const fullRule = "─".repeat(width);
+  const ruleIndices = frame
+    .map((line, index) => (line === fullRule ? index : -1))
+    .filter((index) => index >= 0);
+  expect(ruleIndices).toHaveLength(2);
+  const [topRuleIdx, bottomRuleIdx] = ruleIndices as [number, number];
+  expect(bottomRuleIdx).toBe(frame.length - 2);
+  const panel = frame.slice(topRuleIdx, bottomRuleIdx + 1);
+  expect(panel[0]).toBe(fullRule);
+  expect(panel[panel.length - 1]).toBe(fullRule);
+  expect(panel.join("\n")).not.toMatch(/[┌┐└┘│├┤]/);
+  return panel;
 }
 
 const activeScreens: PenguinTuiScreen[] = [];
@@ -636,19 +656,19 @@ describe("TUI screen rendering, caching, toggles, CJK, diffs, bilingual copy, an
     }
   });
 
-  it("budgets Help overlay height on an 80x24 and shorter terminal so frame, hints, and final shortcuts stay accessible via Down", () => {
+  it("budgets Help overlay height on an 80x24 and shorter terminal so horizontal rules, footer, hints, and final shortcuts stay accessible via Down", () => {
     const term = new FakeTerminal(80, 24);
     const screen = trackScreen(createTuiScreen({ terminal: term, color: false }));
     screen.start();
 
     screen.openHelp();
     const initialFrame = captureOverlayFrame(term, screen);
-    const initialOverlay = initialFrame.filter((line) => /[┌│├└]/.test(line));
-    const initialPlain = initialFrame.join("\n");
+    const initialOverlay = extractBottomOverlayPanel(initialFrame, 80);
+    const initialPlain = initialOverlay.join("\n");
 
+    expect(initialFrame).toHaveLength(24);
     expect(initialOverlay.length).toBeLessThanOrEqual(19);
-    expect(initialOverlay[0]).toContain("┌");
-    expect(initialOverlay[initialOverlay.length - 1]).toContain("└");
+    expect(initialFrame[23]).toContain("F1 help");
     expect(initialPlain).toContain("Keyboard shortcuts");
     expect(initialPlain).toContain("Esc or F1 to close");
     expect(initialPlain).toContain("1-13/18");
@@ -662,11 +682,11 @@ describe("TUI screen rendering, caching, toggles, CJK, diffs, bilingual copy, an
       term.send("\x1b[B");
     }
     const bottomFrame = captureOverlayFrame(term, screen);
-    const bottomOverlay = bottomFrame.filter((line) => /[┌│├└]/.test(line));
-    const bottomPlain = bottomFrame.join("\n");
+    const bottomOverlay = extractBottomOverlayPanel(bottomFrame, 80);
+    const bottomPlain = bottomOverlay.join("\n");
 
     expect(bottomOverlay.length).toBeLessThanOrEqual(19);
-    expect(bottomOverlay[bottomOverlay.length - 1]).toContain("└");
+    expect(bottomFrame[23]).toContain("F1 help");
     expect(bottomPlain).toContain("Session control");
     expect(bottomPlain).toContain("Esc");
     expect(bottomPlain).toContain("Ctrl+C");
@@ -679,30 +699,36 @@ describe("TUI screen rendering, caching, toggles, CJK, diffs, bilingual copy, an
     term.send("\x1b[A");
     expect(captureOverlayFrame(term, screen).join("\n")).toContain("5-17/18");
 
-    // Resizing shorter dynamically re-budgets lines while keeping frame, hints, and Down access intact.
+    // Resizing shorter dynamically re-budgets lines while keeping rules, footer, hints, and Down access intact.
     term.resize(80, 12);
     const shortFrame = captureOverlayFrame(term, screen);
-    const shortOverlay = shortFrame.filter((line) => /[┌│├└]/.test(line));
+    const shortOverlay = extractBottomOverlayPanel(shortFrame, 80);
+    expect(shortFrame).toHaveLength(12);
     expect(shortOverlay.length).toBeLessThanOrEqual(9);
-    expect(shortOverlay[0]).toContain("┌");
-    expect(shortOverlay[shortOverlay.length - 1]).toContain("└");
-    expect(shortFrame.join("\n")).toContain("Esc or F1 to close");
+    expect(shortFrame[11]).toContain("F1 help");
+    expect(shortOverlay.join("\n")).toContain("Esc or F1 to close");
+    for (const line of shortFrame) {
+      expect(visibleWidth(line)).toBeLessThanOrEqual(80);
+    }
 
     for (let i = 0; i < 20; i += 1) {
       term.send("\x1b[B");
     }
     const shortBottomFrame = captureOverlayFrame(term, screen);
-    const shortBottomOverlay = shortBottomFrame.filter((line) => /[┌│├└]/.test(line));
-    const shortBottomPlain = shortBottomFrame.join("\n");
+    const shortBottomOverlay = extractBottomOverlayPanel(shortBottomFrame, 80);
+    const shortBottomPlain = shortBottomOverlay.join("\n");
     expect(shortBottomOverlay.length).toBeLessThanOrEqual(9);
-    expect(shortBottomOverlay[shortBottomOverlay.length - 1]).toContain("└");
+    expect(shortBottomFrame[11]).toContain("F1 help");
     expect(shortBottomPlain).toContain("Ctrl+D");
-    expect(shortBottomPlain).toContain("16-18/18");
+    expect(shortBottomPlain).toContain("14-18/18");
     expect(shortBottomPlain).toContain("Esc or F1 to close");
 
     // Resizing taller clamps the scroll offset back cleanly so all shortcuts and commands fit without scrolling.
     term.resize(80, 32);
-    const tallPlain = captureOverlayFrame(term, screen).join("\n");
+    const tallFrame = captureOverlayFrame(term, screen);
+    const tallOverlay = extractBottomOverlayPanel(tallFrame, 80);
+    const tallPlain = tallOverlay.join("\n");
+    expect(tallFrame[31]).toContain("F1 help");
     expect(tallPlain).toContain("Compose and send");
     expect(tallPlain).toContain("Ctrl+P");
     expect(tallPlain).toContain("Shift+Tab");
@@ -714,20 +740,26 @@ describe("TUI screen rendering, caching, toggles, CJK, diffs, bilingual copy, an
     expect(tallPlain).toContain("Esc or F1 to close");
     expect(tallPlain).not.toContain("/18");
 
-    // Switching to Chinese renders localized help with all new hotkeys and commands.
+    // Switching to Chinese renders localized help with all new hotkeys and commands within columns.
     screen.closeOverlay();
     screen.setLocale("zh");
     screen.openHelp();
-    const zhHelp = captureOverlayFrame(term, screen).join("\n");
+    const zhFrame = captureOverlayFrame(term, screen);
+    const zhOverlay = extractBottomOverlayPanel(zhFrame, 80);
+    const zhHelp = zhOverlay.join("\n");
+    expect(zhFrame[31]).toContain("F1 帮助");
     expect(zhHelp).toContain("快捷键");
     expect(zhHelp).toContain("Ctrl+P");
     expect(zhHelp).toContain("Shift+Tab");
     expect(zhHelp).toContain("/login");
     expect(zhHelp).toContain("/settings");
     expect(zhHelp).toContain("/resume");
+    for (const line of zhFrame) {
+      expect(visibleWidth(line)).toBeLessThanOrEqual(80);
+    }
   });
 
-  it("budgets Picker overlay list rows on an 80x24 and shorter terminal without clipping frame, hints, or selection", async () => {
+  it("budgets Picker overlay list rows on an 80x24 and shorter terminal without clipping rules, footer, hints, or duplicating counters", async () => {
     const term = new FakeTerminal(80, 24);
     const screen = trackScreen(createTuiScreen({ terminal: term, color: false }));
     screen.start();
@@ -740,45 +772,59 @@ describe("TUI screen rendering, caching, toggles, CJK, diffs, bilingual copy, an
     const pickedPromise = screen.openModelPicker({ items: models });
 
     const initialFrame = captureOverlayFrame(term, screen);
-    const initialOverlay = initialFrame.filter((line) => /[┌│├└]/.test(line));
-    const initialPlain = initialFrame.join("\n");
+    const initialOverlay = extractBottomOverlayPanel(initialFrame, 80);
+    const initialPlain = initialOverlay.join("\n");
+    expect(initialFrame).toHaveLength(24);
     expect(initialOverlay.length).toBeLessThanOrEqual(19);
-    expect(initialOverlay[0]).toContain("┌");
-    expect(initialOverlay[initialOverlay.length - 1]).toContain("└");
+    expect(initialFrame[23]).toContain("F1 help");
     expect(initialPlain).toContain("Switch model");
+    // Scrolling picker keeps a single position counter in the scroll indicator and omits redundant header count.
+    expect(initialOverlay[1]).not.toMatch(/\d+\/\d+/);
+    expect(initialPlain).not.toContain("15/15");
     expect(initialPlain).toContain("model-1");
     expect(initialPlain).toContain("Detail for model 1");
-    expect(initialPlain).toContain("1/15");
+    expect(initialPlain).toContain("1/15 ↓");
+    expect(initialPlain.match(/\d+\/\d+/g)).toEqual(["1/15"]);
     expect(initialPlain).toContain("Up/Down move");
     for (const line of initialFrame) {
       expect(visibleWidth(line)).toBeLessThanOrEqual(80);
     }
 
-    // PageDown advances by the budgeted visible page size (8 rows on 80x24) rather than hardcoded 10.
+    // PageDown advances by the budgeted visible page size (9 rows on 80x24) rather than hardcoded 10.
     term.send("\x1b[6~");
-    const page2Plain = captureOverlayFrame(term, screen).join("\n");
-    expect(page2Plain).toContain("model-9");
-    expect(page2Plain).toContain("9/15");
+    const page2Frame = captureOverlayFrame(term, screen);
+    const page2Overlay = extractBottomOverlayPanel(page2Frame, 80);
+    const page2Plain = page2Overlay.join("\n");
+    expect(page2Overlay[1]).not.toMatch(/\d+\/\d+/);
+    expect(page2Plain).toContain("model-10");
+    expect(page2Plain).toContain("↑ 10/15 ↓");
+    expect(page2Plain.match(/\d+\/\d+/g)).toEqual(["10/15"]);
     expect(page2Plain).toContain("Up/Down move");
-    expect(page2Plain).toContain("└");
 
-    // Another PageDown reaches the final model cleanly with frame and hints intact.
+    // Another PageDown reaches the final model cleanly with rules, footer, and hints intact.
     term.send("\x1b[6~");
     const lastFrame = captureOverlayFrame(term, screen);
-    const lastOverlay = lastFrame.filter((line) => /[┌│├└]/.test(line));
-    const lastPlain = lastFrame.join("\n");
+    const lastOverlay = extractBottomOverlayPanel(lastFrame, 80);
+    const lastPlain = lastOverlay.join("\n");
     expect(lastOverlay.length).toBeLessThanOrEqual(19);
-    expect(lastOverlay[lastOverlay.length - 1]).toContain("└");
+    expect(lastFrame[23]).toContain("F1 help");
+    expect(lastOverlay[1]).not.toMatch(/\d+\/\d+/);
     expect(lastPlain).toContain("model-15");
     expect(lastPlain).toContain("Detail for model 15");
-    expect(lastPlain).toContain("15/15");
+    expect(lastPlain).toContain("↑ 15/15");
+    expect(lastPlain).not.toContain("15/15 ↓");
+    expect(lastPlain.match(/\d+\/\d+/g)).toEqual(["15/15"]);
     expect(lastPlain).toContain("Up/Down move");
 
     // PageUp steps back by the visible page size.
     term.send("\x1b[5~");
-    expect(captureOverlayFrame(term, screen).join("\n")).toContain("7/15");
+    const pageBackPlain = extractBottomOverlayPanel(captureOverlayFrame(term, screen), 80).join(
+      "\n",
+    );
+    expect(pageBackPlain).toContain("↑ 6/15 ↓");
+    expect(pageBackPlain.match(/\d+\/\d+/g)).toEqual(["6/15"]);
 
-    // Short terminals progressively trim visible rows, scroll line, and detail before ever clipping frame/hints.
+    // Short terminals progressively trim visible rows, scroll line, and detail before ever clipping rules/hints.
     for (const [rows, maxOverlayRows] of [
       [16, 12],
       [14, 11],
@@ -786,18 +832,130 @@ describe("TUI screen rendering, caching, toggles, CJK, diffs, bilingual copy, an
     ] as const) {
       term.resize(80, rows);
       const resizedFrame = captureOverlayFrame(term, screen);
-      const resizedOverlay = resizedFrame.filter((line) => /[┌│├└]/.test(line));
-      const resizedPlain = resizedFrame.join("\n");
+      const resizedOverlay = extractBottomOverlayPanel(resizedFrame, 80);
+      const resizedPlain = resizedOverlay.join("\n");
+      expect(resizedFrame).toHaveLength(rows);
       expect(resizedOverlay.length).toBeLessThanOrEqual(maxOverlayRows);
-      expect(resizedOverlay[0]).toContain("┌");
-      expect(resizedOverlay[resizedOverlay.length - 1]).toContain("└");
-      expect(resizedPlain).toContain("model-7");
+      expect(resizedFrame[rows - 1]).toContain("F1 help");
+      expect(resizedPlain).toContain("model-6");
       expect(resizedPlain).toContain("Up/Down move");
+      for (const line of resizedFrame) {
+        expect(visibleWidth(line)).toBeLessThanOrEqual(80);
+      }
     }
 
     // Down + Enter still selects the next model accurately on a tight viewport.
     term.send("\x1b[B");
     term.send("\r");
-    expect((await pickedPromise)?.modelId).toBe("model-8");
+    expect((await pickedPromise)?.modelId).toBe("model-7");
+  });
+
+  it("shows a single accurate position/filtered header counter for non-scrolling pickers, updates across navigation/filtering, and stays unclipped in CJK", async () => {
+    const term = new FakeTerminal(64, 20);
+    const screen = trackScreen(createTuiScreen({ terminal: term, locale: "zh", color: false }));
+    screen.start();
+
+    const pickPromise = screen.openPicker({
+      title: "选择模型配置",
+      subtitle: "为当前工作区选择可用模型，支持中英文筛选",
+      items: [
+        { id: "m1", label: "深度求索 DeepSeek", value: "m1", description: "主力推理模型" },
+        { id: "m2", label: "通义千问 Qwen", value: "m2", description: "中文代码助手" },
+        { id: "m3", label: "智谱清言 GLM", value: "m3", description: "长上下文处理" },
+      ],
+    });
+
+    // Non-scrolling menu: first item selected -> header shows 1/3 (single counter, no scroll row).
+    const firstFrame = captureOverlayFrame(term, screen);
+    const firstOverlay = extractBottomOverlayPanel(firstFrame, 64);
+    const firstPlain = firstOverlay.join("\n");
+    expect(firstFrame[19]).toContain("F1 帮助");
+    expect(firstOverlay[1]).toContain("选择模型配置");
+    expect(firstOverlay[1]).toContain("1/3");
+    expect(firstPlain.match(/\d+\/\d+/g)).toEqual(["1/3"]);
+    expect(firstPlain).not.toContain("↑");
+    expect(firstPlain).not.toContain("↓");
+    for (const line of firstFrame) {
+      expect(visibleWidth(line)).toBeLessThanOrEqual(64);
+    }
+
+    // Pressing Down advances the single header counter from 1/3 to 2/3.
+    term.send("\x1b[B");
+    const secondOverlay = extractBottomOverlayPanel(captureOverlayFrame(term, screen), 64);
+    expect(secondOverlay[1]).toContain("2/3");
+    expect(secondOverlay.join("\n").match(/\d+\/\d+/g)).toEqual(["2/3"]);
+
+    // Filtering narrows the list and updates the header counter to position/filtered count (1/1).
+    for (const ch of "Qwen") {
+      term.send(ch);
+    }
+    const filteredFrame = captureOverlayFrame(term, screen);
+    const filteredOverlay = extractBottomOverlayPanel(filteredFrame, 64);
+    expect(filteredOverlay[1]).toContain("1/1");
+    expect(filteredOverlay.join("\n").match(/\d+\/\d+/g)).toEqual(["1/1"]);
+    expect(filteredOverlay.join("\n")).toContain("通义千问 Qwen");
+    for (const line of filteredFrame) {
+      expect(visibleWidth(line)).toBeLessThanOrEqual(64);
+    }
+
+    // Filtering to zero matches renders localized no-match copy with no stale counter.
+    term.send("Z");
+    const emptyOverlay = extractBottomOverlayPanel(captureOverlayFrame(term, screen), 64);
+    expect(emptyOverlay[1]).not.toMatch(/\d+\/\d+/);
+    expect(emptyOverlay.join("\n")).toContain("没有匹配项。");
+    expect(emptyOverlay.join("\n")).not.toMatch(/\d+\/\d+/);
+
+    // Backspace restores the matching item and Enter resolves it.
+    term.send("\x7f");
+    term.send("\r");
+    expect((await pickPromise)?.value).toBe("m2");
+
+    // Non-searchable 2-item confirmation menu starts at 1/2 and advances to 2/2.
+    const confirmPromise = screen.openPicker({
+      title: "确认保存设置",
+      searchable: false,
+      items: [
+        { id: "yes", label: "确认保存", value: true },
+        { id: "no", label: "取消", value: false },
+      ],
+    });
+    const confirm1 = extractBottomOverlayPanel(captureOverlayFrame(term, screen), 64);
+    expect(confirm1[1]).toContain("1/2");
+    expect(confirm1.join("\n").match(/\d+\/\d+/g)).toEqual(["1/2"]);
+
+    term.send("\x1b[B");
+    const confirm2 = extractBottomOverlayPanel(captureOverlayFrame(term, screen), 64);
+    expect(confirm2[1]).toContain("2/2");
+    expect(confirm2.join("\n").match(/\d+\/\d+/g)).toEqual(["2/2"]);
+    term.send("\r");
+    expect((await confirmPromise)?.value).toBe(false);
+
+    // Filtering a scrolling list until all matches fit moves the single counter from scroll row to header.
+    const scrollToFitPromise = screen.openPicker({
+      title: "切换模型",
+      items: Array.from({ length: 12 }, (_, idx) => ({
+        id: `m-${idx + 1}`,
+        label: `model-${idx + 1}`,
+        value: idx + 1,
+      })),
+    });
+    const scrollInitial = extractBottomOverlayPanel(captureOverlayFrame(term, screen), 64);
+    expect(scrollInitial[1]).not.toMatch(/\d+\/\d+/);
+    expect(scrollInitial.join("\n")).toContain("1/12 ↓");
+    expect(scrollInitial.join("\n").match(/\d+\/\d+/g)).toEqual(["1/12"]);
+
+    for (const ch of "model-1") {
+      term.send(ch);
+    }
+    const shrunk = extractBottomOverlayPanel(captureOverlayFrame(term, screen), 64);
+    expect(shrunk[1]).toContain("1/4");
+    expect(shrunk.join("\n").match(/\d+\/\d+/g)).toEqual(["1/4"]);
+    expect(shrunk.join("\n")).not.toContain("↓");
+    term.send("\x1b[B");
+    const shrunkSecond = extractBottomOverlayPanel(captureOverlayFrame(term, screen), 64);
+    expect(shrunkSecond[1]).toContain("2/4");
+    expect(shrunkSecond.join("\n").match(/\d+\/\d+/g)).toEqual(["2/4"]);
+    term.send("\x1b");
+    expect(await scrollToFitPromise).toBeNull();
   });
 });

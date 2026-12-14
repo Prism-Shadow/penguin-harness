@@ -751,8 +751,10 @@ describe("TUI picker disabled-entry navigation and Pi overlay polish", () => {
     term.send("\x1b");
     await promptPromise;
 
-    // 2. Picker renders thin cyan borders/dividers, bold title, cyan search prompt, aligned descriptions,
-    //    complete hints, and sanitizes pasted escape sequences in search.
+    const cyanFullRule = `\x1b[36m${"─".repeat(84)}\x1b[0m`;
+
+    // 2. Picker renders full-width cyan horizontal rules (no side walls), bold title, cyan search
+    //    prompt, aligned descriptions, complete hints, and sanitizes pasted escape sequences.
     const pickerPromise = screen.openPicker({
       title: "Select provider",
       subtitle: "Choose a provider to configure",
@@ -767,40 +769,61 @@ describe("TUI picker disabled-entry navigation and Pi overlay polish", () => {
         },
       ],
     });
-    const pickerColorFrame = captureOverlayFrame(term, screen, true).join("\n");
+    const pickerColorLines = captureOverlayFrame(term, screen, true);
+    const pickerColorFrame = pickerColorLines.join("\n");
     const pickerPlainFrame = stripTerminalSequences(pickerColorFrame);
-    expect(pickerColorFrame).toContain("\x1b[36m┌");
-    expect(pickerColorFrame).toContain("\x1b[36m├");
-    expect(pickerColorFrame).toContain("\x1b[36m└");
+    const pickerPlainRows = pickerPlainFrame.split("\n");
+    const pickerTitleRow = pickerPlainRows.find((l) => l.includes("Select provider"))!;
+    expect(pickerColorLines.filter((line) => line.includes(cyanFullRule))).toHaveLength(2);
+    expect(pickerPlainFrame).not.toMatch(/[┌┐└┘├┤│]/);
     expect(pickerColorFrame).toContain("\x1b[1mSelect provider\x1b[0m");
     expect(pickerColorFrame).toContain("\x1b[36m/ \x1b[0m");
-    expect(pickerPlainFrame).toContain("2/2");
+    expect(pickerTitleRow).toContain("1/2");
+    expect(pickerPlainFrame).not.toContain("2/2");
+    expect(pickerPlainFrame.match(/\b1\/2\b/g)).toHaveLength(1);
     expect(pickerPlainFrame).toContain("Type to filter");
     expect(pickerPlainFrame).not.toContain("·");
 
     // Aligned descriptions start at the same column on both rows
-    const pickerPlainRows = pickerPlainFrame.split("\n");
     const row1 = pickerPlainRows.find((l) => l.includes("GPT models"))!;
     const row2 = pickerPlainRows.find((l) => l.includes("Claude models"))!;
     expect(row1.indexOf("GPT models")).toBe(row2.indexOf("Claude models"));
 
+    // Moving selection updates the title position indicator without duplicating the count
+    term.send("\x1b[B");
+    const secondSelectedRows = captureOverlayFrame(term, screen);
+    const secondSelectedPlain = secondSelectedRows.join("\n");
+    const secondTitleRow = secondSelectedRows.find((l) => l.includes("Select provider"))!;
+    expect(secondTitleRow).toContain("2/2");
+    expect(secondSelectedPlain).not.toContain("1/2");
+    expect(secondSelectedPlain.match(/\b2\/2\b/g)).toHaveLength(1);
+    term.send("\x1b[A");
+    expect(captureOverlayFrame(term, screen).find((l) => l.includes("Select provider"))).toContain(
+      "1/2",
+    );
+
     // Pasting escape sequence into picker search strips escapes and filters cleanly
     term.send("\x1b[200~\x1b]0;PWN\x07anth\r\n\x1b[201~");
-    const filteredPlain = captureOverlayFrame(term, screen).join("\n");
+    const filteredRows = captureOverlayFrame(term, screen);
+    const filteredPlain = filteredRows.join("\n");
+    const filteredTitleRow = filteredRows.find((l) => l.includes("Select provider"))!;
     expect(filteredPlain).not.toContain("\x1b]0;");
-    expect(filteredPlain).toContain("1/2");
+    expect(filteredTitleRow).toContain("1/1");
+    expect(filteredPlain).not.toContain("1/2");
+    expect(filteredPlain).not.toContain("2/2");
+    expect(filteredPlain.match(/\b1\/1\b/g)).toHaveLength(1);
     expect(filteredPlain).toContain("anthropic-long-name");
     term.send("\r");
     expect((await pickerPromise)?.value).toBe("anthropic");
 
-    // 3. Help overlay renders thin cyan borders/dividers, bold title, grouped indented shortcuts,
-    //    scroll hints + PageDown/PageUp/Home/End navigation, and fits within columns.
+    // 3. Help panel renders full-width cyan horizontal rules (no side walls), bold title, grouped
+    //    indented shortcuts, scroll hints + PageDown/PageUp/Home/End navigation, within columns.
     screen.openHelp();
     const helpColorFrame = captureOverlayFrame(term, screen, true);
     const helpColor = helpColorFrame.join("\n");
     const helpPlain = stripTerminalSequences(helpColor);
-    expect(helpColor).toContain("\x1b[36m┌");
-    expect(helpColor).toContain("\x1b[36m└");
+    expect(helpColorFrame.filter((line) => line.includes(cyanFullRule))).toHaveLength(2);
+    expect(helpPlain).not.toMatch(/[┌┐└┘├┤│]/);
     expect(helpColor).toContain("\x1b[1mKeyboard shortcuts\x1b[0m");
     expect(helpPlain).toContain("Up/Down scroll");
     expect(helpPlain).toContain("Esc or F1 to close");

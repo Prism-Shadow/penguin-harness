@@ -615,14 +615,19 @@ describe("TUI screen input, focus, completion, overlays, and lifecycle", () => {
     term.send("\x1b");
     expect(await cancelPromise).toBeNull();
 
-    // F1 toggles Help overlay on and off, and renders custom shortcuts
+    // F1 toggles Help overlay on and off, and scrolls to render custom shortcuts
     term.send("\x1bOP"); // F1
     expect(screen.hasOverlay()).toBe(true);
     term.clearWrites();
     screen.renderNow(true);
     const helpOutput = term.lastOutputPlain();
     expect(helpOutput).toContain("Keyboard shortcuts");
-    expect(helpOutput).toContain("Custom command");
+    if (!helpOutput.includes("Custom command")) {
+      term.clearWrites();
+      term.send("\x1b[6~"); // PageDown reveals bottom sections including custom shortcuts
+      screen.renderNow(true);
+      expect(term.lastOutputPlain()).toContain("Custom command");
+    }
 
     term.send("\x1bOP"); // F1 again closes Help
     expect(screen.hasOverlay()).toBe(false);

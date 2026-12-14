@@ -4,6 +4,7 @@ import {
   matchesKey,
   truncateToWidth,
   visibleWidth,
+  wrapTextWithAnsi,
   type Component,
   type Focusable,
 } from "@earendil-works/pi-tui";
@@ -13,62 +14,80 @@ import { sanitizeSingleLine } from "./sanitize.js";
 import type { ScreenTheme } from "./theme.js";
 import type { HelpShortcut, PickerItem, PickerOptions } from "./types.js";
 
-const MODAL_MAX_HEIGHT_PERCENT = 80;
-const MODAL_VERTICAL_MARGIN = 2;
-const HELP_CHROME_LINES = 6;
-const PICKER_FOOTER_CHROME_LINES = 3;
+const PANEL_MAX_HEIGHT_PERCENT = 80;
+const PANEL_BOTTOM_MARGIN = 1;
+const HELP_CHROME_WITH_SPACERS = 6;
+const HELP_CHROME_COMPACT = 4;
+const HELP_SPACER_MIN_HEIGHT = 12;
+const PICKER_BASE_CHROME_NO_SEARCH = 4;
+const MAX_WRAPPED_DETAIL_LINES = 3;
 const PASTE_START = "\x1b[200~";
 const PASTE_END = "\x1b[201~";
 
 /**
- * Resolve the vertical line budget available to a centered modal overlay.
- * Mirrors `MODAL_OVERLAY_OPTIONS` (`maxHeight: "80%"`, `margin: 1`) in `screen/index.ts`.
+ * Resolve the vertical line budget available to a bottom-anchored full-width panel overlay.
+ * Mirrors `BOTTOM_PANEL_OVERLAY_OPTIONS` (`maxHeight: "80%"`, `margin: { bottom: 1 }`)
+ * in `screen/index.ts`, leaving one row below for the session footer.
  */
-function resolveModalMaxHeight(terminalRows: number): number {
+function resolvePanelMaxHeight(terminalRows: number): number {
   const rows = Math.max(1, Math.floor(terminalRows));
-  const availHeight = Math.max(1, rows - MODAL_VERTICAL_MARGIN);
-  const maxHeight = Math.floor((rows * MODAL_MAX_HEIGHT_PERCENT) / 100);
+  const availHeight = Math.max(1, rows - PANEL_BOTTOM_MARGIN);
+  const maxHeight = Math.floor((rows * PANEL_MAX_HEIGHT_PERCENT) / 100);
   return Math.max(1, Math.min(maxHeight, availHeight));
 }
 
-function frameLine(content: string, innerWidth: number, theme: ScreenTheme): string {
+function horizontalRule(width: number, theme: ScreenTheme): string {
+  return theme.borderActive("─".repeat(Math.max(1, width)));
+}
+
+function panelInset(width: number): { readonly inset: string; readonly innerWidth: number } {
+  const inset = width >= 8 ? "  " : "";
+  return { inset, innerWidth: Math.max(1, width - inset.length * 2) };
+}
+
+function panelLine(content: string, inset: string, innerWidth: number): string {
   const clipped = truncateToWidth(content, innerWidth, "…");
-  const pad = " ".repeat(Math.max(0, innerWidth - visibleWidth(clipped)));
-  return `${theme.borderActive("│")} ${clipped}${pad} ${theme.borderActive("│")}`;
+  return `${inset}${clipped}`;
 }
 
-function topBorder(width: number, theme: ScreenTheme): string {
-  const inner = Math.max(0, width - 2);
-  return theme.borderActive(`┌${"─".repeat(inner)}┐`);
+function wrapPlainLines(text: string, width: number): string[] {
+  if (text.length === 0) return [];
+  const safeWidth = Math.max(1, width);
+  return wrapTextWithAnsi(text, safeWidth).map((line) =>
+    visibleWidth(line) > safeWidth ? truncateToWidth(line, safeWidth, "") : line,
+  );
 }
 
-function midRule(width: number, theme: ScreenTheme): string {
-  const inner = Math.max(0, width - 2);
-  return theme.borderActive(`├${"─".repeat(inner)}┤`);
-}
-
-function bottomBorder(width: number, theme: ScreenTheme): string {
-  const inner = Math.max(0, width - 2);
-  return theme.borderActive(`└${"─".repeat(inner)}┘`);
+function capWrappedLines(lines: readonly string[], maxLines: number, width: number): string[] {
+  if (maxLines <= 0 || lines.length === 0) return [];
+  if (lines.length <= maxLines) return [...lines];
+  const kept = lines.slice(0, maxLines - 1);
+  const remainder = lines.slice(maxLines - 1).join(" ");
+  kept.push(truncateToWidth(remainder, Math.max(1, width), "…"));
+  return kept;
 }
 
 function splitLeftRight(leftStyled: string, rightStyled: string, innerWidth: number): string {
-  if (rightStyled.length === 0) return leftStyled;
-  const leftW = visibleWidth(leftStyled);
+  if (rightStyled.length === 0) return truncateToWidth(leftStyled, innerWidth, "…");
   const rightW = visibleWidth(rightStyled);
-  if (leftW + 2 + rightW <= innerWidth) {
-    return `${leftStyled}${" ".repeat(innerWidth - leftW - rightW)}${rightStyled}`;
-  }
-  return `${leftStyled}  ${rightStyled}`;
+  if (rightW >= innerWidth) return truncateToWidth(rightStyled, innerWidth, "…");
+  const maxLeftW = innerWidth - rightW - 2;
+  if (maxLeftW <= 0) return truncateToWidth(leftStyled, innerWidth, "…");
+  const leftClipped =
+    visibleWidth(leftStyled) > maxLeftW ? truncateToWidth(leftStyled, maxLeftW, "…") : leftStyled;
+  const leftW = visibleWidth(leftClipped);
+  return `${leftClipped}${" ".repeat(Math.max(2, innerWidth - leftW - rightW))}${rightStyled}`;
 }
 
 /**
- * Generic filterable picker overlay (used for Ctrl+L model switching and host pickers).
+ * Generic filterable bottom-anchored picker panel (used for Ctrl+L model switching and host pickers).
  *
- * Supports live fuzzy filtering (English + CJK), Up/Down/PageUp/PageDown navigation that skips
- * disabled entries whenever actionable entries exist (while still allowing inspection when every
- * entry is disabled), Enter to confirm, Esc/Ctrl+C to cancel, sanitized pastes into the search
- * field, and hardware cursor positioning.
+ * Renders full terminal width with simple top/bottom cyan dividers (no side walls or middle
+ * borders), wrapped CJK-safe subtitles, live fuzzy filtering (English + CJK), Up/Down/PageUp/
+ * PageDown navigation that skips disabled entries whenever actionable entries exist (while still
+ * allowing inspection when every entry is disabled), Enter to confirm, Ctrl+S save-default when
+ * enabled, Esc/Ctrl+C to cancel, sanitized pastes into the search field, and hardware cursor
+ * positioning.
  */
 export class PickerOverlay<T = string> implements Component, Focusable {
   private _focused = false;
@@ -84,6 +103,8 @@ export class PickerOverlay<T = string> implements Component, Focusable {
   private readonly onSelect: (item: PickerItem<T>) => void;
   private readonly onCancel: () => void;
   private readonly getTerminalRows: () => number;
+  private readonly getTerminalColumns: () => number;
+  private lastRenderWidth: number | null = null;
   private pasteSanitizing = false;
   private pendingPasteChunk = "";
 
@@ -96,6 +117,7 @@ export class PickerOverlay<T = string> implements Component, Focusable {
       readonly onCancel: () => void;
     },
     getTerminalRows: () => number,
+    getTerminalColumns: () => number = () => 80,
   ) {
     this.options = options;
     this.theme = theme;
@@ -106,6 +128,7 @@ export class PickerOverlay<T = string> implements Component, Focusable {
     this.onSelect = callbacks.onSelect;
     this.onCancel = callbacks.onCancel;
     this.getTerminalRows = getTerminalRows;
+    this.getTerminalColumns = getTerminalColumns;
     this.filteredItems = options.items;
     this.searchInput = this.searchable
       ? new Input({
@@ -189,58 +212,52 @@ export class PickerOverlay<T = string> implements Component, Focusable {
   }
 
   render(width: number): readonly string[] {
-    const safeWidth = Math.max(12, width);
-    const innerWidth = Math.max(1, safeWidth - 4);
+    const safeWidth = Math.max(1, Math.floor(width));
+    this.lastRenderWidth = safeWidth;
+    const { inset, innerWidth } = panelInset(safeWidth);
+    const budget = this.resolveLayoutBudget(safeWidth);
     const lines: string[] = [];
 
-    lines.push(topBorder(safeWidth, this.theme));
+    lines.push(horizontalRule(safeWidth, this.theme));
 
     const title = sanitizeSingleLine(this.options.title);
     const countText =
-      this.options.items.length > 0
-        ? this.theme.dim(`${this.filteredItems.length}/${this.options.items.length}`)
+      !budget.showScroll && this.filteredItems.length > 0
+        ? this.theme.dim(`${this.selectedIndex + 1}/${this.filteredItems.length}`)
         : "";
     lines.push(
-      frameLine(
-        splitLeftRight(this.theme.bold(title), countText, innerWidth),
-        innerWidth,
-        this.theme,
-      ),
+      panelLine(splitLeftRight(this.theme.bold(title), countText, innerWidth), inset, innerWidth),
     );
 
-    if (this.options.subtitle) {
-      lines.push(
-        frameLine(
-          this.theme.dim(sanitizeSingleLine(this.options.subtitle)),
-          innerWidth,
-          this.theme,
-        ),
-      );
+    for (const subLine of budget.subtitleLines) {
+      lines.push(panelLine(this.theme.dim(subLine), inset, innerWidth));
     }
 
     if (this.searchInput) {
-      lines.push(midRule(safeWidth, this.theme));
       const inputLines = this.searchInput.render(innerWidth);
       for (const inputLine of inputLines) {
-        lines.push(frameLine(inputLine, innerWidth, this.theme));
+        lines.push(
+          visibleWidth(inputLine) <= innerWidth
+            ? `${inset}${inputLine}`
+            : panelLine(inputLine, inset, innerWidth),
+        );
       }
     }
 
-    lines.push(midRule(safeWidth, this.theme));
+    if (budget.useSpacers) {
+      lines.push("");
+    }
 
     let listShowsScroll = false;
 
     if (this.options.items.length === 0) {
       const msg = sanitizeSingleLine(this.options.emptyMessage ?? this.copy.pickerEmpty);
-      lines.push(frameLine(this.theme.dim(msg), innerWidth, this.theme));
+      lines.push(panelLine(this.theme.dim(msg), inset, innerWidth));
     } else if (this.filteredItems.length === 0) {
-      lines.push(frameLine(this.theme.dim(this.copy.pickerNoMatch), innerWidth, this.theme));
+      lines.push(panelLine(this.theme.dim(this.copy.pickerNoMatch), inset, innerWidth));
     } else {
-      const { visibleCount, showDetail, showScroll } = this.resolveListBudget(
-        lines.length + PICKER_FOOTER_CHROME_LINES,
-      );
-      listShowsScroll = showScroll;
-      const { start, end } = this.visibleRange(visibleCount);
+      listShowsScroll = budget.showScroll;
+      const { start, end } = this.visibleRange(budget.visibleCount);
 
       // Prepare visible rows first so descriptions align cleanly in a shared secondary column.
       const prepared: Array<{
@@ -297,32 +314,29 @@ export class PickerOverlay<T = string> implements Component, Focusable {
           const gapWidth = alignedDescCol > 0 ? Math.max(2, alignedDescCol - row.leftWidth + 2) : 2;
           rowContent = `${row.leftStyled}${" ".repeat(gapWidth)}${this.theme.dim(row.descPlain)}`;
         }
-        lines.push(frameLine(rowContent, innerWidth, this.theme));
+        lines.push(panelLine(rowContent, inset, innerWidth));
 
-        if (row.selected && row.item.detail && showDetail) {
-          lines.push(
-            frameLine(
-              `    ${this.theme.dim(sanitizeSingleLine(row.item.detail))}`,
-              innerWidth,
-              this.theme,
-            ),
-          );
+        if (row.selected && budget.detailLines.length > 0) {
+          for (const detailLine of budget.detailLines) {
+            lines.push(panelLine(`    ${this.theme.dim(detailLine)}`, inset, innerWidth));
+          }
         }
       }
 
-      if (showScroll) {
+      if (budget.showScroll) {
         const upMark = start > 0 ? "↑ " : "";
         const downMark = end < this.filteredItems.length ? " ↓" : "";
-        const scrollText = `${upMark}${this.selectedIndex + 1}/${this.filteredItems.length}${downMark}`;
-        lines.push(frameLine(this.theme.dim(scrollText), innerWidth, this.theme));
+        const scrollText = `  ${upMark}${this.selectedIndex + 1}/${this.filteredItems.length}${downMark}`;
+        lines.push(panelLine(this.theme.dim(scrollText), inset, innerWidth));
       }
     }
 
-    lines.push(midRule(safeWidth, this.theme));
-    lines.push(
-      frameLine(this.renderFooterHints(innerWidth, listShowsScroll), innerWidth, this.theme),
-    );
-    lines.push(bottomBorder(safeWidth, this.theme));
+    if (budget.useSpacers) {
+      lines.push("");
+    }
+
+    lines.push(panelLine(this.renderFooterHints(innerWidth, listShowsScroll), inset, innerWidth));
+    lines.push(horizontalRule(safeWidth, this.theme));
     return lines;
   }
 
@@ -376,7 +390,11 @@ export class PickerOverlay<T = string> implements Component, Focusable {
     if (extra.length > 0 && visibleWidth(core) + 2 + visibleWidth(extra) <= innerWidth) {
       return splitLeftRight(this.theme.dim(core), this.theme.dim(extra), innerWidth);
     }
-    return this.theme.dim(core);
+    if (visibleWidth(core) <= innerWidth) {
+      return this.theme.dim(core);
+    }
+    const compact = this.copy.locale === "zh" ? "Enter 选择  Esc 取消" : "Enter select  Esc cancel";
+    return this.theme.dim(compact);
   }
 
   private handleSanitizedSearchPaste(data: string): void {
@@ -495,40 +513,99 @@ export class PickerOverlay<T = string> implements Component, Focusable {
     this.selectedIndex = this.pickInitialIndex();
   }
 
-  private pageStep(): number {
-    const headerLines = 3 + (this.options.subtitle ? 1 : 0) + (this.searchInput ? 2 : 0);
-    return this.resolveListBudget(headerLines + PICKER_FOOTER_CHROME_LINES).visibleCount;
+  private activeWidth(): number {
+    return Math.max(1, Math.floor(this.lastRenderWidth ?? this.getTerminalColumns()));
   }
 
-  private resolveListBudget(fixedChrome: number): {
-    readonly visibleCount: number;
-    readonly showDetail: boolean;
-    readonly showScroll: boolean;
-  } {
-    const count = this.filteredItems.length;
-    const hasDetail = Boolean(this.filteredItems[this.selectedIndex]?.detail);
-    const bodyBudget = resolveModalMaxHeight(this.getTerminalRows()) - fixedChrome;
-    const showDetail = hasDetail && bodyBudget >= 2;
-    const detailLines = showDetail ? 1 : 0;
+  private pageStep(): number {
+    return this.resolveLayoutBudget(this.activeWidth()).visibleCount;
+  }
 
-    if (count <= this.maxVisible && count + detailLines <= bodyBudget) {
+  private resolveLayoutBudget(width: number): {
+    readonly subtitleLines: readonly string[];
+    readonly detailLines: readonly string[];
+    readonly visibleCount: number;
+    readonly showScroll: boolean;
+    readonly useSpacers: boolean;
+  } {
+    const { innerWidth } = panelInset(width);
+    const maxHeight = resolvePanelMaxHeight(this.getTerminalRows());
+    const baseChrome = PICKER_BASE_CHROME_NO_SEARCH + (this.searchInput ? 1 : 0);
+
+    const cleanSubtitle = this.options.subtitle ? sanitizeSingleLine(this.options.subtitle) : "";
+    const wrappedSubtitle =
+      cleanSubtitle.length > 0 ? wrapPlainLines(cleanSubtitle, innerWidth) : [];
+    const maxSubtitleLines = Math.max(0, maxHeight - (baseChrome + 1));
+    const subtitleLines = capWrappedLines(wrappedSubtitle, maxSubtitleLines, innerWidth);
+
+    const rawBodyBudget = Math.max(1, maxHeight - baseChrome - subtitleLines.length);
+    const count = this.filteredItems.length;
+
+    if (this.options.items.length === 0 || count === 0) {
       return {
-        visibleCount: this.maxVisible,
-        showDetail,
+        subtitleLines,
+        detailLines: [],
+        visibleCount: 1,
         showScroll: false,
+        useSpacers: rawBodyBudget >= 3,
       };
     }
 
-    const showScroll = count > 1 && bodyBudget >= 2 + detailLines;
-    const scrollLines = showScroll ? 1 : 0;
+    const selectedDetail = this.filteredItems[this.selectedIndex]?.detail;
+    const cleanDetail = selectedDetail ? sanitizeSingleLine(selectedDetail) : "";
+    const detailWidth = Math.max(1, innerWidth - 4);
+    const wrappedDetail =
+      cleanDetail.length > 0
+        ? capWrappedLines(
+            wrapPlainLines(cleanDetail, detailWidth),
+            MAX_WRAPPED_DETAIL_LINES,
+            detailWidth,
+          )
+        : [];
+    const singleDetail =
+      cleanDetail.length > 0 ? [truncateToWidth(cleanDetail, detailWidth, "…")] : [];
+
+    // Prefer showing every option plus the full wrapped secondary line without scrolling.
+    if (count <= this.maxVisible && count + wrappedDetail.length <= rawBodyBudget) {
+      const useSpacers = count + wrappedDetail.length + 2 <= rawBodyBudget;
+      return {
+        subtitleLines,
+        detailLines: wrappedDetail,
+        visibleCount: this.maxVisible,
+        showScroll: false,
+        useSpacers,
+      };
+    }
+
+    if (count <= this.maxVisible && count + singleDetail.length <= rawBodyBudget) {
+      const useSpacers = count + singleDetail.length + 2 <= rawBodyBudget;
+      return {
+        subtitleLines,
+        detailLines: singleDetail,
+        visibleCount: this.maxVisible,
+        showScroll: false,
+        useSpacers,
+      };
+    }
+
+    // Scrollable or tight viewport: keep spacers only when at least 3 rows still remain visible.
+    const minWithSpacers = Math.min(count, 3) + singleDetail.length + (count > 1 ? 1 : 0) + 2;
+    const useSpacers = rawBodyBudget >= minWithSpacers;
+    const bodyBudget = rawBodyBudget - (useSpacers ? 2 : 0);
+    const showDetail = singleDetail.length > 0 && bodyBudget >= 2;
+    const detailCount = showDetail ? 1 : 0;
+    const showScroll = count > 1 && bodyBudget >= 2 + detailCount;
+    const scrollCount = showScroll ? 1 : 0;
     const visibleCount = Math.max(
       1,
-      Math.min(this.maxVisible, bodyBudget - detailLines - scrollLines),
+      Math.min(this.maxVisible, bodyBudget - detailCount - scrollCount),
     );
     return {
+      subtitleLines,
+      detailLines: showDetail ? singleDetail : [],
       visibleCount,
-      showDetail,
       showScroll: showScroll && count > visibleCount,
+      useSpacers,
     };
   }
 
@@ -541,7 +618,7 @@ export class PickerOverlay<T = string> implements Component, Focusable {
   }
 }
 
-/** Keyboard shortcut reference overlay opened by F1 or `screen.openHelp()`. */
+/** Keyboard shortcut reference bottom panel opened by F1 or `screen.openHelp()`. */
 export class HelpOverlay implements Component {
   private readonly theme: ScreenTheme;
   private readonly copy: ScreenCopy;
@@ -616,6 +693,7 @@ export class HelpOverlay implements Component {
     }[];
     readonly maxBodyLines: number;
     readonly useSeparators: boolean;
+    readonly useSpacers: boolean;
     readonly maxOffset: number;
   } {
     const sections =
@@ -625,10 +703,10 @@ export class HelpOverlay implements Component {
             { title: this.copy.helpExtraSection, items: this.extraShortcuts },
           ]
         : this.copy.helpSections;
-    const maxBodyLines = Math.max(
-      1,
-      resolveModalMaxHeight(this.getTerminalRows()) - HELP_CHROME_LINES,
-    );
+    const maxHeight = resolvePanelMaxHeight(this.getTerminalRows());
+    const useSpacers = maxHeight >= HELP_SPACER_MIN_HEIGHT;
+    const chromeLines = useSpacers ? HELP_CHROME_WITH_SPACERS : HELP_CHROME_COMPACT;
+    const maxBodyLines = Math.max(1, maxHeight - chromeLines);
     const compactLines = sections.reduce((sum, section) => sum + 1 + section.items.length, 0);
     const expandedLines = compactLines + Math.max(0, sections.length - 1);
     // Drop blank section separators only when doing so avoids scrolling altogether.
@@ -638,15 +716,16 @@ export class HelpOverlay implements Component {
       sections,
       maxBodyLines,
       useSeparators,
+      useSpacers,
       maxOffset: Math.max(0, totalBodyLines - maxBodyLines),
     };
   }
 
   render(width: number): readonly string[] {
-    const safeWidth = Math.max(20, width);
-    const innerWidth = Math.max(1, safeWidth - 4);
+    const safeWidth = Math.max(1, Math.floor(width));
+    const { inset, innerWidth } = panelInset(safeWidth);
     const body: string[] = [];
-    const { sections, maxBodyLines, useSeparators, maxOffset } = this.layoutMetrics();
+    const { sections, maxBodyLines, useSeparators, useSpacers, maxOffset } = this.layoutMetrics();
 
     let longestKeyWidth = 0;
     for (const section of sections) {
@@ -674,33 +753,38 @@ export class HelpOverlay implements Component {
     this.scrollOffset = Math.max(0, Math.min(this.scrollOffset, maxOffset));
     const visibleBody = body.slice(this.scrollOffset, this.scrollOffset + maxBodyLines);
 
+    const titlePlain = sanitizeSingleLine(this.copy.helpTitle);
+    const subtitlePlain = sanitizeSingleLine(this.copy.helpSubtitle);
+    const headerContent =
+      visibleWidth(titlePlain) + 2 + visibleWidth(subtitlePlain) <= innerWidth
+        ? splitLeftRight(this.theme.bold(titlePlain), this.theme.dim(subtitlePlain), innerWidth)
+        : this.theme.bold(titlePlain);
+
     const lines: string[] = [
-      topBorder(safeWidth, this.theme),
-      frameLine(
-        splitLeftRight(
-          this.theme.bold(this.copy.helpTitle),
-          this.theme.dim(this.copy.helpSubtitle),
-          innerWidth,
-        ),
-        innerWidth,
-        this.theme,
-      ),
-      midRule(safeWidth, this.theme),
+      horizontalRule(safeWidth, this.theme),
+      panelLine(headerContent, inset, innerWidth),
     ];
 
-    for (const row of visibleBody) {
-      lines.push(frameLine(row, innerWidth, this.theme));
+    if (useSpacers) {
+      lines.push("");
     }
 
-    lines.push(midRule(safeWidth, this.theme));
+    for (const row of visibleBody) {
+      lines.push(row.length === 0 ? "" : panelLine(row, inset, innerWidth));
+    }
+
+    if (useSpacers) {
+      lines.push("");
+    }
+
     lines.push(
-      frameLine(
+      panelLine(
         this.renderFooterHints(innerWidth, maxOffset > 0, visibleBody.length, body.length),
+        inset,
         innerWidth,
-        this.theme,
       ),
     );
-    lines.push(bottomBorder(safeWidth, this.theme));
+    lines.push(horizontalRule(safeWidth, this.theme));
     return lines;
   }
 

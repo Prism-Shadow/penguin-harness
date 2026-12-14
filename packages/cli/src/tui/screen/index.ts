@@ -66,12 +66,11 @@ interface ActiveOverlay {
 
 type InlineLayoutMode = "normal" | "approval" | "prompt";
 
-const MODAL_OVERLAY_OPTIONS: OverlayOptions = {
-  anchor: "center",
-  width: "88%",
-  minWidth: 44,
+const BOTTOM_PANEL_OVERLAY_OPTIONS: OverlayOptions = {
+  anchor: "bottom-center",
+  width: "100%",
   maxHeight: "80%",
-  margin: 1,
+  margin: { top: 0, right: 0, bottom: 1, left: 0 },
 };
 
 /**
@@ -433,9 +432,10 @@ export function createTuiScreen(options: TuiScreenOptions = {}): PenguinTuiScree
           },
         },
         () => terminal.rows,
+        () => terminal.columns,
       );
 
-      handle = tui.showOverlay(overlay, MODAL_OVERLAY_OPTIONS);
+      handle = tui.showOverlay(overlay, BOTTOM_PANEL_OVERLAY_OPTIONS);
       activeOverlay = {
         kind: "picker",
         handle,
@@ -512,7 +512,7 @@ export function createTuiScreen(options: TuiScreenOptions = {}): PenguinTuiScree
       },
       () => terminal.rows,
     );
-    handle = tui.showOverlay(overlay, MODAL_OVERLAY_OPTIONS);
+    handle = tui.showOverlay(overlay, BOTTOM_PANEL_OVERLAY_OPTIONS);
     activeOverlay = {
       kind: "help",
       handle,

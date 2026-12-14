@@ -6,6 +6,7 @@ import {
   sliceByColumn,
   truncateToWidth,
   visibleWidth,
+  wrapTextWithAnsi,
   type Component,
   type Focusable,
 } from "@earendil-works/pi-tui";
@@ -250,7 +251,7 @@ export class PromptInputPanel implements Component, Focusable {
     if (this.options === null) return [];
     const safeWidth = Math.max(1, width);
     const indent = safeWidth >= 8 ? "  " : "";
-    const contentWidth = Math.max(1, safeWidth - indent.length);
+    const contentWidth = Math.max(1, safeWidth - indent.length * 2);
 
     const cleanTitle = sanitizeSingleLine(this.options.title);
     const cleanSubtitle = this.options.subtitle ? sanitizeSingleLine(this.options.subtitle) : "";
@@ -261,7 +262,13 @@ export class PromptInputPanel implements Component, Focusable {
     const lines: string[] = [this.theme.borderActive("─".repeat(safeWidth))];
     lines.push(`${indent}${truncateToWidth(this.theme.bold(cleanTitle), contentWidth, "…")}`);
     if (cleanSubtitle.length > 0) {
-      lines.push(`${indent}${truncateToWidth(this.theme.dim(cleanSubtitle), contentWidth, "…")}`);
+      for (const wrapped of wrapTextWithAnsi(cleanSubtitle, contentWidth)) {
+        const fitted =
+          visibleWidth(wrapped) > contentWidth
+            ? truncateToWidth(wrapped, contentWidth, "")
+            : wrapped;
+        lines.push(`${indent}${this.theme.dim(fitted)}`);
+      }
     }
     lines.push(`${indent}${this.renderInputLine(contentWidth, cleanPlaceholder)}`);
     lines.push(
