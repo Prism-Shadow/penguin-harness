@@ -10,8 +10,9 @@
  * - A Project this server makes — the seeded `default_project` of a fresh root, one created
  *   later — gets the link at its old place the migration leaves, so a build from before
  *   `projects/` writing there reaches its folder rather than making a second one the next start
- *   stops on (issue #2192); a name already taken at the top level is left alone, and deleting
- *   the Project removes its link.
+ *   stops on (issue #2192); a name already taken at the top level is left alone, an id without
+ *   an underscore (which a server folder may take later) gets none, and deleting the Project
+ *   removes its link.
  */
 import fs from "node:fs/promises";
 import path from "node:path";
@@ -145,30 +146,42 @@ describe("a Project this server makes, and a build from before projects/ on the 
   it("links a created Project at its old place, and removes the link with the Project", async () => {
     t = await createTestApp();
     const admin = apiClient(t.app, (await loginAdmin(t.app)).cookie);
-    expect((await admin.post("/api/projects", { projectId: "acme", name: "Acme" })).status).toBe(
-      201,
-    );
-    const oldPlace = path.join(t.root, "acme");
+    expect(
+      (await admin.post("/api/projects", { projectId: "acme_corp", name: "Acme" })).status,
+    ).toBe(201);
+    const oldPlace = path.join(t.root, "acme_corp");
     expect((await fs.lstat(oldPlace)).isSymbolicLink()).toBe(true);
-    expect(await fs.realpath(oldPlace)).toBe(await fs.realpath(projectDir(t.root, "acme")));
+    expect(await fs.realpath(oldPlace)).toBe(await fs.realpath(projectDir(t.root, "acme_corp")));
 
-    expect((await admin.delete("/api/projects/acme")).status).toBe(204);
+    expect((await admin.delete("/api/projects/acme_corp")).status).toBe(204);
 
     await expect(fs.lstat(oldPlace)).rejects.toMatchObject({ code: "ENOENT" });
   });
 
   it("leaves a name already taken at the top level as it is", async () => {
     t = await createTestApp({
-      beforeSeed: async (root) => write(path.join(root, "notes", "readme.txt"), "mine"),
+      beforeSeed: async (root) => write(path.join(root, "my_notes", "readme.txt"), "mine"),
     });
     const admin = apiClient(t.app, (await loginAdmin(t.app)).cookie);
-    expect((await admin.post("/api/projects", { projectId: "notes", name: "Notes" })).status).toBe(
-      201,
-    );
+    expect(
+      (await admin.post("/api/projects", { projectId: "my_notes", name: "Notes" })).status,
+    ).toBe(201);
 
-    const oldPlace = path.join(t.root, "notes");
+    const oldPlace = path.join(t.root, "my_notes");
     expect((await fs.lstat(oldPlace)).isDirectory()).toBe(true);
     expect(await fs.readFile(path.join(oldPlace, "readme.txt"), "utf8")).toBe("mine");
-    expect((await listProjectDirs(t.root)).map((p) => p.id)).toContain("notes");
+    expect((await listProjectDirs(t.root)).map((p) => p.id)).toContain("my_notes");
+  });
+
+  it("links no Project whose id could be a folder the server makes later", async () => {
+    t = await createTestApp();
+    const admin = apiClient(t.app, (await loginAdmin(t.app)).cookie);
+    expect(
+      (await admin.post("/api/projects", { projectId: "reports", name: "Reports" })).status,
+    ).toBe(201);
+
+    await expect(fs.lstat(path.join(t.root, "reports"))).rejects.toMatchObject({
+      code: "ENOENT",
+    });
   });
 });

@@ -8,15 +8,17 @@
 
 [中文版](2026-12-14-backward-compatibility.zh.md)
 
-Every compatibility decision of this batch is recorded here once; the feature entries reference this file instead of re-telling it.
+Every compatibility decision of this batch is recorded here once; the feature entries reference this file instead of re-telling it. The product owner chose both on 2026-12-14.
 
 ## Builds from before `projects/` on a data root whose Projects this build created
 
-[Projects the server creates are linked at their old place](2026-12-14-fix-layout-conflict-default-project.md). The old shape still supported: a build from 0.2.18 or earlier that opens a Project at `<root>/<id>`. It now reaches the Project's folder under `projects/` through the link, as it already did for a Project the [2026-11-20 migration](../0.2.19/2026-11-20-backward-compatibility.md) moved.
+[Projects get a link at their old place](2026-12-14-fix-layout-conflict-default-project.md). The old shape still supported is a build from 0.2.18 or earlier, which opens a Project at `<root>/<id>`. It now reaches the Project's folder under `projects/` through the link, the same way it already reached a Project the [2026-11-20 migration](../0.2.19/2026-11-20-backward-compatibility.md) moved.
 
 ### Scope
 
-Projects created from this build on, and the `default_project` seeded on a fresh data root. Projects that 0.2.19 to 0.2.22 created get no link, and a data root that already has both `<root>/<id>` and `<root>/projects/<id>` still stops at start.
+- A Project created from this build on, and the `default_project` seeded on a fresh data root.
+- At every start, each Project under `projects/` that has no link yet, which includes those created by 0.2.19 to 0.2.22.
+- A link is made only when nothing is at that name and the id contains an underscore. Other Projects are covered by the next section.
 
 ### What you need to do
 
@@ -24,4 +26,26 @@ Nothing.
 
 ### Lifetime
 
-Until 1.0, removed with the layout migration by the owner of core's `state/layout-migration/`. Its cleanup step deletes these links together with the ones the migration left.
+Until 1.0. The owner of core's `state/layout-migration/` removes it together with the layout migration. The migration's cleanup step deletes these links along with the ones it left itself.
+
+## Data roots that already hold two folders for one Project
+
+The old shape still supported is a data root holding both `<root>/<id>` and `<root>/projects/<id>`. Until now this made the server refuse to start. Each start now checks for it before anything moves:
+
+- If the top-level folder is untouched, it is moved to `<root>/.layout-conflicts/<id>-<UTC time>/`. This also applies when both folders are untouched.
+- Otherwise, if the folder under `projects/` is untouched, that one is moved there, and the top-level folder moves into `projects/` the way the migration moves any old Project.
+- If both hold work, the start stops and nothing moves.
+
+A folder is untouched when it holds only the built-in Agents, and no conversation, Workspace, draft, non-empty memory file or organization. The `.project_config.toml` isn't compared: a renamed config or a saved key stays in the folder that was moved aside.
+
+### Scope
+
+Every data root a server of this build starts on. Nothing is deleted.
+
+### What you need to do
+
+Nothing, unless both folders hold work. The start message then says what each folder holds. Quit PenguinHarness, move the folder you don't want to keep into `<root>/.layout-conflicts/`, and start again. To get back anything from a folder that was moved aside, copy it back by hand.
+
+### Lifetime
+
+Until 1.0. The owner of core's `state/layout-migration/` removes the handling together with the layout migration. The folders in `.layout-conflicts/` are the user's data, and no build removes them.
