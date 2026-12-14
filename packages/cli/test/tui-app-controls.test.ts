@@ -7,8 +7,9 @@
  *   the queue bar, and `Alt+Up` withdraws the queued message via `DELETE /follow-ups/:id` (or
  *   `DELETE /steer/:id`), merging with any existing draft; a 409 already-started preserves the draft.
  * - Given configured Project models (with one missing a key), `Ctrl+L` and `/model` open the model
- *   picker, selecting a ready model runs `POST /switch-model`, and `/switch-model` before the first
- *   message holds the model without creating a Session.
+ *   picker hiding unavailable rows while offering `Add or connect model`, selecting a ready model
+ *   runs `POST /switch-model`, direct `/login provider/model` opens targeted setup for the unready
+ *   model, and `/switch-model` before the first message holds the model without creating a Session.
  * - Given `/thinking`, setting a level before the first message holds and pins it on create, bare
  *   `/thinking` opens the interactive thinking picker and PATCHes the live Session, and invalid
  *   levels display a localized error.
@@ -378,11 +379,17 @@ describe("runTui: /model, Ctrl+L, /switch-model, and /thinking controls", () => 
     expect(session!.provider).toBe("openrouter");
     expect(session!.modelId).toBe("claude-opus-5");
 
-    // Ctrl+L opens model picker showing unavailable model tag; filter to model-default and select.
+    // Ctrl+L opens model picker hiding unavailable rows while offering Add or connect model;
+    // filter to model-default and select.
     const markPicker = tui.term.mark();
     tui.term.send("\x0c");
     await vi.waitFor(() => expect(tui.term.outputSince(markPicker)).toContain("Switch model"));
-    expect(tui.term.outputSince(markPicker)).toContain("unavailable");
+    const pickerOut = tui.term.outputSince(markPicker);
+    expect(pickerOut).toContain("model-default");
+    expect(pickerOut).toContain("claude-opus-5");
+    expect(pickerOut).toContain("Add or connect model");
+    expect(pickerOut).not.toContain("deepseek-locked");
+    expect(pickerOut).not.toContain("unavailable");
     tui.term.type("model-default");
     tui.term.send("\r");
 
@@ -392,6 +399,24 @@ describe("runTui: /model, Ctrl+L, /switch-model, and /thinking controls", () => 
       ),
     );
     expect(session!.modelId).toBe("model-default");
+
+    // Direct `/login provider/model` reaches targeted setup for the hidden unready model without writing on Esc.
+    const modelWritesBefore = server.requests.filter(
+      (r) => r.method !== "GET" && r.path.includes("/models"),
+    ).length;
+    const markLogin = tui.term.mark();
+    tui.term.pasteAndSubmit("/login deepseek/deepseek-locked");
+    await vi.waitFor(() =>
+      expect(tui.term.outputSince(markLogin)).toContain("API key for DeepSeek"),
+    );
+    tui.term.send("\x1b"); // Cancel targeted setup
+    tui.term.type("after login cancel");
+    await vi.waitFor(() => expect(tui.term.plainOutput()).toContain("after login cancel"));
+    expect(
+      server.requests.filter((r) => r.method !== "GET" && r.path.includes("/models")).length,
+    ).toBe(modelWritesBefore);
+    expect(session!.modelId).toBe("model-default");
+    tui.term.send("\x03"); // Clear draft before exiting
 
     tui.term.pasteAndSubmit("/exit");
     await tui.done;

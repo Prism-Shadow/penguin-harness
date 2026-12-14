@@ -17,18 +17,12 @@ import {
   bootstrapInteractiveSession,
   type InteractiveBootstrap,
 } from "../interactive/bootstrap.js";
-import { describeInteractiveError, InteractiveSession } from "../interactive/session.js";
+import { InteractiveSession } from "../interactive/session.js";
 import type { BusySendMode, InteractiveLaunchOptions } from "../interactive/types.js";
 import { projectModels } from "../server-session.js";
 import { Transcript, type SessionRenderer } from "../transcript/index.js";
 import { createApprovalFlow } from "./approval-flow.js";
-import {
-  activeApprovalMode,
-  activeModelTarget,
-  activeThinkingDisplay,
-  activeWorkspace,
-  createScreenSync,
-} from "./chrome.js";
+import { activeApprovalMode, activeWorkspace, createScreenSync } from "./chrome.js";
 import {
   parseTuiSlashCommand,
   type PluginModeDescriptor,
@@ -42,15 +36,33 @@ import {
 } from "./external-editor.js";
 import { createLaunchController } from "./launch.js";
 import {
+  createLoginMethodController,
+  resolveLoginProviderRoute,
+  type ProviderLoginRunner,
+  type ProviderLoginRuntimeOptions,
+} from "./login-method.js";
+import { createModelActionsController, type ModelSetupRunner } from "./model-actions.js";
+import {
+  formatSafeCommandError,
+  redactSecretsInText,
+  reloadProjectResources,
+} from "./pi-commands.js";
+import {
   buildAgentPickerOptions,
   buildResumePickerOptions,
-  buildThinkingPickerOptions,
   loadPluginComposerModes,
 } from "./pickers.js";
 import type { LocalNotice } from "./projection.js";
 import { mergeRecalledDraft, recallLastQueuedMessage } from "./recall.js";
 import { createTuiScreen } from "./screen/index.js";
 import type { NoticeTone, PenguinTuiScreen, ScreenIntent, ScreenLocale } from "./screen/types.js";
+import {
+  runSessionAction,
+  type SessionActionCommand,
+  type SessionActionRuntime,
+} from "./session-actions.js";
+import { formatSessionDetails } from "./session-info.js";
+import { openSettingsMenu } from "./settings-menu.js";
 
 const RESUME_COMMAND = "penguin tui";
 const DETACHED_RENDERER: SessionRenderer = {
@@ -67,6 +79,10 @@ export interface TuiRuntimeOptions {
   readonly exitConfirmMs?: number;
   readonly processHooks?: boolean;
   readonly externalEditor?: (draft: string) => ExternalEditorResult;
+  readonly modelSetup?: ModelSetupRunner;
+  readonly providerLogin?: ProviderLoginRunner;
+  readonly providerLoginOptions?: ProviderLoginRuntimeOptions;
+  readonly sessionAction?: SessionActionRuntime;
 }
 
 /** Runs the interactive full-screen TUI backed by an existing PenguinHarness server session. */
@@ -152,7 +168,7 @@ export async function runTui(
   };
 
   const addErrorNotice = (err: unknown): void => {
-    const info = describeInteractiveError(err);
+    const info = formatSafeCommandError(err);
     addNotice(t.error(info.message), "error");
     if (info.serverTooOld) {
       addNotice(t.chatServerTooOld(), "warning");
@@ -250,17 +266,6 @@ export async function runTui(
     }
   };
 
-  const ensureModelsLoaded = async (gen: number): Promise<ModelsResponse | undefined> => {
-    const fresh = await projectModels(session.client, session.projectId);
-    if (gen !== sessionGeneration || leaving) return undefined;
-    if (fresh !== undefined) {
-      cachedModels = fresh;
-      chrome.refreshCommands();
-      chrome.sync();
-    }
-    return cachedModels;
-  };
-
   const attachResumedCurrent = async (gen: number): Promise<void> => {
     const targetSession = session;
     if (gen !== sessionGeneration || leaving || targetSession.session === null) return;
@@ -284,32 +289,6 @@ export async function runTui(
     targetSession.startView();
     if (joined.running && targetSession.busy) {
       launch.followExternalRun(gen);
-    }
-    chrome.sync();
-  };
-
-  const applyThinkingOutcome = async (
-    parsed: Parameters<InteractiveSession["applyThinkingCommand"]>[0],
-    gen: number,
-  ): Promise<void> => {
-    const outcome = await session.applyThinkingCommand(parsed);
-    if (gen !== sessionGeneration || leaving) return;
-    switch (outcome.kind) {
-      case "invalid":
-        addNotice(t.error(t.thinkingInvalid(outcome.value)), "error");
-        break;
-      case "current":
-        addNotice(t.thinkingCurrent(outcome.label), "info");
-        break;
-      case "held":
-        addNotice(t.thinkingHeld(outcome.level), "info");
-        break;
-      case "pinned":
-        addNotice(t.thinkingSet(outcome.level), "info");
-        break;
-      case "error":
-        addNotice(t.error(outcome.message), "error");
-        break;
     }
     chrome.sync();
   };
@@ -436,34 +415,47 @@ export async function runTui(
     return true;
   };
 
+  const isOverlayCurrent = (gen: number, token: number): boolean =>
+    !leaving && gen === sessionGeneration && token === overlayRequestId && !approvalFlow.isActive();
+
   const canPresentOverlay = (gen: number, token: number): boolean =>
     !leaving && gen === sessionGeneration && token === overlayRequestId && guardOverlayAllowed();
 
-  const openModelPickerFlow = async (): Promise<void> => {
-    if (!screen || !guardOverlayAllowed()) return;
-    if (session.session !== null && launch.isBusy()) {
-      addNotice(t.switchModelBusy(), "warning");
-      return;
-    }
-    const gen = sessionGeneration;
-    const token = ++overlayRequestId;
-    await ensureModelsLoaded(gen);
-    if (!canPresentOverlay(gen, token)) return;
-    const choices = chrome.getModelChoices();
-    if (choices.length === 0) {
-      addNotice(copy.pickers.modelNoConfigured, "muted");
-      return;
-    }
-    const current = activeModelTarget(session);
-    const chosen = await screen.openModelPicker({
-      items: choices,
-      ...(current ? { currentProvider: current.provider, currentModelId: current.modelId } : {}),
-    });
-    if (!chosen || leaving || gen !== sessionGeneration) return;
-    void launch.enqueue(() =>
-      launch.runSwitchModel({ provider: chosen.provider, modelId: chosen.modelId }, gen),
-    );
-  };
+  const loginMethod = createLoginMethodController({
+    ...(runtime.modelSetup !== undefined ? { apiKeySetup: runtime.modelSetup } : {}),
+    ...(runtime.providerLogin !== undefined ? { accountLogin: runtime.providerLogin } : {}),
+    ...(runtime.providerLoginOptions !== undefined
+      ? { accountLoginOptions: runtime.providerLoginOptions }
+      : {}),
+  });
+  const effectiveModelSetupRunner: ModelSetupRunner =
+    runtime.modelSetup !== undefined && runtime.providerLogin === undefined
+      ? runtime.modelSetup
+      : loginMethod.runner;
+
+  const modelActions = createModelActionsController({
+    locale,
+    t,
+    copy,
+    launch,
+    chrome,
+    getScreen: () => screen,
+    getSession: () => session,
+    getTranscript: () => transcript,
+    getCachedModels: () => cachedModels,
+    setCachedModels: (next) => {
+      cachedModels = next;
+    },
+    getGeneration: () => sessionGeneration,
+    isLeaving: () => leaving,
+    isApprovalActive: () => approvalFlow.isActive(),
+    guardOverlayAllowed,
+    nextOverlayToken: () => ++overlayRequestId,
+    isOverlayCurrent,
+    addNotice,
+    addErrorNotice,
+    modelSetupRunner: effectiveModelSetupRunner,
+  });
 
   const openAgentPickerFlow = async (): Promise<void> => {
     if (!screen || !guardOverlayAllowed()) return;
@@ -501,20 +493,6 @@ export async function runTui(
     );
     if (!picked || leaving || gen !== sessionGeneration) return;
     void launch.enqueue(() => switchToResumedSession(picked.value.sessionId));
-  };
-
-  const openThinkingPickerFlow = async (): Promise<void> => {
-    if (!screen || !guardOverlayAllowed()) return;
-    const gen = sessionGeneration;
-    overlayRequestId += 1;
-    const current = activeThinkingDisplay(session, transcript);
-    const picked = await screen.openPicker(buildThinkingPickerOptions(current, copy));
-    if (!picked || leaving || gen !== sessionGeneration) return;
-    if (picked.value === current) {
-      addNotice(t.thinkingCurrent(session.thinkingLevelLabel()), "info");
-      return;
-    }
-    await applyThinkingOutcome({ ok: true, level: picked.value }, gen);
   };
 
   const requestLeave = (): void => {
@@ -596,32 +574,77 @@ export async function runTui(
     }
   };
 
-  const handleSwitchModelCommand = (
-    result: Extract<TuiSlashCommand, { kind: "switch-model" }>["result"],
+  const handleSessionActionCommand = async (
+    command: SessionActionCommand,
+    arg: string,
     gen: number,
-  ): void => {
-    const outcome = session.prepareSwitchModelCommand(result);
-    switch (outcome.kind) {
-      case "usage_error":
-        addNotice(t.error(t.switchModelUsage()), "error");
-        return;
-      case "current":
-        addNotice(t.switchModelCurrent(outcome.label), "info");
-        return;
-      case "held":
-        addNotice(t.switchModelHeld(outcome.label), "info");
-        if (outcome.readinessNotice !== null) {
-          addNotice(outcome.readinessNotice, "warning");
+  ): Promise<void> => {
+    if (!screen || !guardOverlayAllowed()) return;
+    const token = ++overlayRequestId;
+    const isCurrent = (): boolean => isOverlayCurrent(gen, token);
+    const actionOpts = {
+      command,
+      arg,
+      screen,
+      session,
+      transcript,
+      locale,
+      isCurrent,
+      notice: (text: string, tone?: NoticeTone): void => {
+        if (isCurrent()) {
+          addNotice(redactSecretsInText(text), tone);
         }
-        chrome.sync();
-        return;
-      case "needs_turn":
-        void launch.enqueue(() => launch.runSwitchModel(outcome.target, gen));
-        return;
+      },
+      resume: async (id: string): Promise<void> => {
+        await launch.enqueue(async () => {
+          if (!isCurrent()) return;
+          await switchToResumedSession(id);
+        });
+      },
+    };
+    if (runtime.sessionAction !== undefined) {
+      await runSessionAction(actionOpts, runtime.sessionAction);
+    } else {
+      await runSessionAction(actionOpts);
+    }
+    if (!leaving && gen === sessionGeneration) {
+      chrome.sync();
     }
   };
 
-  const handleSlashCommand = async (
+  const handleReloadCommand = async (gen: number): Promise<void> => {
+    const agentId = session.session?.agentId ?? session.agentId;
+    const result = await reloadProjectResources(session.client, session.projectId, agentId);
+    if (leaving || gen !== sessionGeneration) return;
+
+    if (result.models !== undefined) {
+      cachedModels = result.models;
+    }
+    if (result.pluginModes !== undefined) {
+      pluginModes = result.pluginModes;
+    }
+    if (result.models !== undefined || result.pluginModes !== undefined) {
+      chrome.refreshCommands();
+      chrome.sync();
+    }
+
+    if (result.modelsError !== undefined) {
+      addErrorNotice(result.modelsError);
+    }
+    if (result.pluginsError !== undefined) {
+      addErrorNotice(result.pluginsError);
+    }
+    if (result.models !== undefined) {
+      const modelCount = result.models.models.length;
+      if (result.pluginsUnsupported || result.pluginsError !== undefined) {
+        addNotice(copy.notices.reloadModelsOnly(modelCount), "info");
+      } else {
+        addNotice(copy.notices.reloadDone(modelCount, result.pluginModes?.length ?? 0), "info");
+      }
+    }
+  };
+
+  const dispatchSlashCommand = async (
     command: TuiSlashCommand,
     rawText: string,
     gen: number,
@@ -645,20 +668,105 @@ export async function runTui(
       }
       case "thinking":
         if (command.result.ok && command.result.level === null) {
-          await openThinkingPickerFlow();
+          await modelActions.openThinkingPicker();
         } else {
-          await applyThinkingOutcome(command.result, gen);
+          await modelActions.applyThinking(command.result, gen);
         }
         return;
       case "model":
-        if (command.result.ok && command.result.target === null) {
-          await openModelPickerFlow();
+        await modelActions.handleModelCommand(command.result, gen);
+        return;
+      case "scoped-models":
+        await modelActions.handleScopedModelsCommand(command.action);
+        return;
+      case "login":
+        switch (command.result.kind) {
+          case "bare":
+            await modelActions.runSetup("login");
+            return;
+          case "target":
+            await modelActions.runSetup("login", command.result.target);
+            return;
+          case "secret_rejected":
+            addNotice(t.error(copy.notices.loginSecretRejected), "error");
+            return;
+          case "usage_error":
+            addNotice(t.error(copy.notices.loginUsage), "error");
+            return;
+          case "provider": {
+            const models = cachedModels ?? (await modelActions.refreshModels(gen));
+            if (leaving || gen !== sessionGeneration) return;
+            const route = resolveLoginProviderRoute(command.result.provider, models);
+            switch (route.kind) {
+              case "unknown":
+                addNotice(t.error(copy.notices.loginUsage), "error");
+                return;
+              case "account_or_key":
+                await loginMethod.withProviderSubtitle(route.provider, () =>
+                  modelActions.runSetup("login"),
+                );
+                return;
+              case "api_key_target":
+                await modelActions.runSetup("login", route.target);
+                return;
+              case "api_key_wizard":
+                await loginMethod.runDirectApiKey(() => modelActions.runSetup("login"));
+                return;
+            }
+          }
+        }
+      case "logout":
+        await modelActions.runSetup("logout");
+        return;
+      case "default":
+        if (!command.result.ok) {
+          addNotice(t.error(copy.notices.defaultUsage), "error");
           return;
         }
-        handleSwitchModelCommand(command.result, gen);
+        await modelActions.runSetup("default", command.result.target ?? undefined);
+        return;
+      case "settings":
+        await openSettingsMenu({
+          t,
+          copy,
+          getScreen: () => screen,
+          getSession: () => session,
+          getTranscript: () => transcript,
+          getGeneration: () => sessionGeneration,
+          guardOverlayAllowed,
+          nextOverlayToken: () => ++overlayRequestId,
+          isOverlayCurrent,
+          refreshModels: (g) => modelActions.refreshModels(g),
+          openModelPicker: () => modelActions.openModelPicker(),
+          runSetup: (mode) => modelActions.runSetup(mode),
+          openThinkingPicker: () => modelActions.openThinkingPicker(),
+          openResumePicker: openResumePickerFlow,
+          addNotice,
+        });
+        return;
+      case "session":
+        addNotice(
+          formatSessionDetails({
+            session,
+            transcript,
+            cachedModels,
+            pluginModes,
+            remote: isRemote(),
+            resumeCommand: RESUME_COMMAND,
+            t,
+            copy,
+          }),
+          "info",
+        );
+        return;
+      case "reload":
+        await handleReloadCommand(gen);
+        return;
+      case "session-action":
+        await handleSessionActionCommand(command.command, command.arg, gen);
         return;
       case "switch-model":
-        handleSwitchModelCommand(command.result, gen);
+        modelActions.handleSwitchModelCommand(command.result, gen);
         return;
       case "agent":
         if (command.agentId === null) {
@@ -701,11 +809,12 @@ export async function runTui(
       case "compact":
         void launch.enqueue(() => launch.runCompactTurn(gen));
         return;
-      case "clear":
+      case "clear": {
+        const commandLabel = rawText === "/new" ? "/new" : "/clear";
         void launch.enqueue(async () => {
           if (gen !== sessionGeneration || leaving) return;
           if (launch.isBusy()) {
-            addNotice(copy.notices.busyCannotRun("/clear"), "warning");
+            addNotice(copy.notices.busyCannotRun(commandLabel), "warning");
             return;
           }
           if (session.session === null) {
@@ -720,6 +829,7 @@ export async function runTui(
           chrome.sync();
         });
         return;
+      }
       case "goal": {
         const parsedGoal = command.result;
         if (!parsedGoal.ok) {
@@ -732,6 +842,20 @@ export async function runTui(
           launch.startGoalTurn(parsedGoal.objective, parsedGoal.budget, rawText, gen),
         );
         return;
+      }
+    }
+  };
+
+  const handleSlashCommand = async (
+    command: TuiSlashCommand,
+    rawText: string,
+    gen: number,
+  ): Promise<void> => {
+    try {
+      await dispatchSlashCommand(command, rawText, gen);
+    } catch (err) {
+      if (!leaving && gen === sessionGeneration) {
+        addErrorNotice(err);
       }
     }
   };
@@ -793,18 +917,32 @@ export async function runTui(
         requestLeave();
         return;
       case "open-model-picker":
-        void openModelPickerFlow();
+        void modelActions.openModelPicker();
         return;
       case "select-model": {
         const gen = sessionGeneration;
-        void launch.enqueue(() =>
-          launch.runSwitchModel({ provider: intent.provider, modelId: intent.modelId }, gen),
+        void modelActions.enqueueActivateModel(
+          { provider: intent.provider, modelId: intent.modelId },
+          gen,
         );
         return;
       }
+      case "cycle-model":
+        void modelActions.cycleModel(intent.direction);
+        return;
+      case "cycle-thinking":
+        void modelActions.cycleThinking();
+        return;
       case "open-external-editor":
         void handleExternalEditor(intent.draft);
         return;
+      case "copy-last": {
+        const copyCommand = parseTuiSlashCommand("/copy");
+        if (copyCommand !== null) {
+          void handleSlashCommand(copyCommand, "/copy", sessionGeneration);
+        }
+        return;
+      }
       case "open-help":
         overlayRequestId += 1;
         return;
