@@ -175,3 +175,27 @@ test("phone chat follows a reflow until the reader scrolls up", async ({ page })
   await expect.poll(gap).toBeLessThanOrEqual(1);
   await expect(stream).toHaveCSS("overflow-anchor", "none");
 });
+
+test("a taller chat viewport stays at the end when a late reply block lands", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto(chat);
+  const stream = page.locator('[data-slot="message-scroller-viewport"]').first();
+  await expect(stream.getByText("4 files", { exact: true })).toBeVisible();
+  await page.evaluate(() => document.fonts.ready.then(() => undefined));
+  const gap = () => stream.evaluate((el) => el.scrollHeight - el.scrollTop - el.clientHeight);
+  await expect.poll(gap).toBeLessThanOrEqual(1);
+  await stream.evaluate((el) => {
+    el.style.height = el.clientHeight - 53 + "px";
+  });
+  await expect.poll(gap).toBeLessThanOrEqual(1);
+  const jump = await stream.evaluate((el) => {
+    const before = el.scrollTop;
+    el.style.height = "";
+    // Force layout between the two changes without delivering a scroll event.
+    const offset = before - el.scrollTop;
+    el.firstElementChild.style.paddingBottom = "91px";
+    return offset;
+  });
+  expect(jump).toBeCloseTo(53, 0);
+  await expect.poll(gap).toBeLessThanOrEqual(1);
+});

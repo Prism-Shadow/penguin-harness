@@ -68,17 +68,30 @@ export function createStreamFollow(): StreamFollow {
   let stick = true;
   let held = false;
   let lastTop: number | null = null;
+  let lastHeight = 0;
+  let lastDist = 0;
   let touchY: number | null = null;
   const scrolled = (m: ScrollMetrics) => {
     const dist = m.scrollHeight - m.scrollTop - m.clientHeight;
     const prev = lastTop;
+    const prevHeight = lastHeight;
+    const prevDist = lastDist;
     lastTop = m.scrollTop;
+    lastHeight = m.clientHeight;
+    lastDist = dist;
     if (prev === null) {
       stick = dist < 80;
       return;
     }
     if (m.scrollTop < prev && dist > 1) {
-      stick = false;
+      // Viewport growth while following at bottom clamps scrollTop down with the same bottom edge;
+      // same-frame content growth can still leave dist > 1 even though the user did not scroll up.
+      const viewportClamp =
+        stick &&
+        prevDist <= 1 &&
+        m.clientHeight > prevHeight &&
+        Math.abs(m.scrollTop + m.clientHeight - (prev + prevHeight)) <= 1;
+      if (!viewportClamp) stick = false;
       return;
     }
     if (dist < 80 && m.scrollTop !== prev) stick = true;

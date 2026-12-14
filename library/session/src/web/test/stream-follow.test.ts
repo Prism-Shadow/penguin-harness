@@ -86,6 +86,25 @@ describe("createStreamFollow", () => {
     expect(f.stick).toBe(true);
   });
 
+  it("keeps the bottom edge when the viewport grows before a late block arrives", () => {
+    const f = createStreamFollow();
+    f.scrolled({ scrollHeight: 2198, clientHeight: 487, scrollTop: 1711 });
+    // The composer shrank by 53px. The browser clamped the scroll offset before
+    // the reply grew another 91px, all before it delivered a scroll event.
+    f.observed({ scrollHeight: 2289, clientHeight: 540, scrollTop: 1658 });
+    expect(f.snaps).toBe(true);
+  });
+
+  it("still honors upward motion beyond a resize and an explicit wheel pause", () => {
+    for (const wheel of [false, true]) {
+      const f = createStreamFollow();
+      f.scrolled({ scrollHeight: 2198, clientHeight: 487, scrollTop: 1711 });
+      if (wheel) f.wheel(-1);
+      f.scrolled({ scrollHeight: 2289, clientHeight: 540, scrollTop: wheel ? 1658 : 1650 });
+      expect(f.stick).toBe(false);
+    }
+  });
+
   it("the first scroll event already at a historical position (≥ 80px from bottom): initialized as not following by position", () => {
     const f = createStreamFollow();
     // The first event has no direction to judge from (e.g. a restored scroll position),
