@@ -24,6 +24,8 @@
  *   GET    /settings                   the browser's settings (its homepage); admins
  *   PUT    /settings                   replace them: {homepage: address | null}; admins
  *   GET    /history?q=&limit=          search the history (built-in)
+ *   GET    /site-icons/:site           a start page site's own icon, as the image itself; 404
+ *                                      `no_icon` when none can be had (site-icons.ts); admins
  *   DELETE /history                    forget it (built-in)
  *   POST   /clear-data                 clear the browser's cookies, cache or site storage (built-in)
  *   POST   /extension/pairings         a one-time pairing code for the signed-in user
@@ -702,6 +704,20 @@ export function builtinBrowserRoutes(
     }
     const entries = browser.searchHistory(queryActor(c), c.req.query("q") ?? "", limit);
     return c.json({ entries } satisfies BuiltinBrowserHistoryResponse);
+  });
+
+  app.get("/site-icons/:site", async (c) => {
+    if (!c.var.user.isAdmin) throw adminRequired();
+    const icon = await browser.siteIcon(c.req.param("site"));
+    if (icon === null) throw new HttpError(404, "no_icon", "No icon could be had from that site.");
+    return c.body(new Uint8Array(icon.bytes), 200, {
+      "content-type": icon.contentType,
+      // Kept by the page a day, so opening a new tab does not ask again.
+      "cache-control": "private, max-age=86400",
+      "x-content-type-options": "nosniff",
+      // A site's SVG opened as a page on the app's origin must not run its script.
+      "content-security-policy": "default-src 'none'; style-src 'unsafe-inline'; sandbox",
+    });
   });
 
   app.delete("/history", (c) => {

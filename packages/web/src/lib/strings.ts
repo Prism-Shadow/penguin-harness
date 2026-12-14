@@ -1175,7 +1175,7 @@ export const zh = {
   /** The rescue surface (src/rescue/): the panel a render error leaves, and safe mode. */
   rescue: {
     title: "界面出错了",
-    desc: "页面渲染时抛出错误，应用无法继续显示。可以重新加载，或跳过服务端贡献（插件提供的页面等）后重新加载；需要回退 harness 版本时，打开 Harness 历史。",
+    desc: "页面渲染出错。可以重新加载、跳过插件页面等服务端贡献后重新加载，或在 Harness 历史中回退。",
     reload: "重新加载",
     reloadSafe: "不加载贡献重新加载",
     /** In place of reloadSafe when safe mode is already on. */
@@ -1279,8 +1279,7 @@ export const zh = {
     removeNo: "取消",
     importTitle: "导入工作台",
     importChatTitle: "推荐：让 Agent 在对话中导入",
-    importChatWhy:
-      "Agent 会通读来源、审查页面与服务端代码，再把工作台装到该 Agent 上并重新加载，比直接上传更可靠。",
+    importChatWhy: "Agent 会通读来源、审查页面与服务端代码，再把工作台装到该 Agent 上并重新加载。",
     importSourceLabel: "工作台来源",
     importSourceHint: "支持网页 / GitHub 仓库或目录 / 本地路径 / 其他生态的安装命令 / 一段描述",
     importSourcePlaceholder: "https://…、git 仓库、/path/to/workbench 或一段描述",
@@ -1598,6 +1597,8 @@ export const zh = {
     checkingBody: "正在检查更新…",
     /** Nothing is known yet: no check has answered since the page loaded. */
     notChecked: "尚未检查更新",
+    /** The desktop window, while the desktop app is not linked to the server it shows (it links within moments of opening). */
+    unlinked: "桌面应用尚未连上服务端",
     upToDate: "已是最新版本",
     checkFailed: "检查更新失败，请稍后重试",
     checkDisabled: "更新检查已关闭（PENGUIN_UPDATE_CHECK=off）",
@@ -1944,10 +1945,7 @@ export const zh = {
     copyCommand: "复制命令",
     /** Dialog raised over the login form when the server refused a sign-in link (spent, expired, or never valid). */
     claimFailedTitle: "登录链接已失效",
-    /** Desktop deployment: the shell mints a fresh link every time it starts, so restarting it is the way back in. */
-    claimFailedDesktop:
-      "这个一次性登录链接已被使用或已失效。重启 PenguinHarness 桌面应用即可生成新的登录链接并自动登录；也可以在下方用账号密码登录。",
-    /** Everywhere else: nobody at this browser can mint a link, so the way in is the form below or whoever runs the server. */
+    /** Nobody at this browser can mint a link, so the way in is the form below or whoever runs the server. */
     claimFailedServer:
       "首次登录链接在服务端设置密码后即失效，重启服务端也会换发新的链接。请在下方用账号密码登录，或向管理员索取新的登录链接。",
   },
@@ -2737,7 +2735,7 @@ export const zh = {
      */
     aiAddTitle: "让 AI 添加模型分组",
     aiAddIntro:
-      "把模型列表页的链接或服务信息交给智能体，它会用 penguin config 命令把这些模型加为一个分组。能直接列出模型的 OpenAI 兼容端点，用「新增分组 → 导入模型」更快。",
+      "把模型列表页的链接或服务信息交给智能体，它会把这些模型加为一个分组。OpenAI 兼容端点用「新增分组 → 导入模型」更快。",
     aiAddPlaceholder: "粘贴模型列表页的 URL，或描述要接入的服务（网关地址、鉴权方式、模型 id）…",
     aiAddExamples: [
       {
@@ -4218,7 +4216,7 @@ export const zh = {
       installed: "这个插件的部件都在。",
       update: "插件库里有更新的版本。点「更新」换成新版本。",
       ahead:
-        "这个 Agent 上的副本比插件库里的新：它在这个 Agent 上改动过，或装到这里之后插件库换成了旧版本。插件库的安装从不改动 Agent 上的副本。点「改用插件库版本」装上插件库里的版本。",
+        "这个 Agent 上的副本比插件库里的新：它在这里改动过，或插件库退回了旧版本。点「改用插件库版本」装上插件库里的版本。",
       incomplete: "这个插件少了一些部件。点「更新」把它们装回来。",
       "not-in-library": "管理员已把这个插件从插件库中删除，所以无法更新。",
       available: "这个 Agent 还没有装这个插件。",
@@ -4227,11 +4225,11 @@ export const zh = {
     statusHintVersion: {
       update: (version: string) => cjk`插件库里有更新的版本（${version}）。点「更新」换成新版本。`,
       ahead: (version: string) =>
-        cjk`插件库为 ${version}，这个 Agent 上的副本比它新：副本在这个 Agent 上改动过，或装到这里之后插件库换成了旧版本。插件库的安装从不改动 Agent 上的副本。点「改用插件库版本」装上 ${version}。`,
+        cjk`这个 Agent 上的副本比插件库的 ${version} 新：它在这里改动过，或插件库退回了旧版本。点「改用插件库版本」装上 ${version}。`,
     },
     /** A copy newer than the library's that recorded its own npm version: the move back, in plugin versions. */
     statusHintAheadOf: (installed: string, library: string) =>
-      cjk`这个 Agent 上的副本为 ${installed}，比插件库的 ${library} 新：装到这里之后插件库换成了旧版本。插件库的安装从不改动 Agent 上的副本。点「改用插件库版本」改用插件库的版本（${installed}\u00a0→\u00a0${library}）。`,
+      cjk`这个 Agent 上的副本为 ${installed}，比插件库的 ${library} 新：插件库退回了旧版本。点「改用插件库版本」改用插件库的版本（${installed}\u00a0→\u00a0${library}）。`,
     /** The action for a plugin whose copy is newer than the library's: reinstall the library's. */
     useLibraryVersion: "改用插件库版本",
     useLibraryConfirmTitle: (plugin: string) => cjk`改用插件库里的 ${plugin}`,
@@ -5321,7 +5319,7 @@ export const zh = {
     contextThresholdSaved: (n: string): string => `压缩阈值已改为 ${n}，立即生效`,
     /** Composer notice: the model's window is below the Agent's configured compaction threshold; n = window, m = threshold. */
     contextWindowUnderThreshold: (n: string, m: string): string =>
-      `当前模型的上下文窗口 ${n} 小于本 Agent 的压缩阈值 ${m}，压缩实际会在窗口边缘触发。拖动上下文面板里的虚线或在 Agent 设置中把阈值调到窗口以下，立即生效。`,
+      `当前模型的上下文窗口（${n}）小于压缩阈值（${m}），压缩会在窗口边缘触发。拖动上下文面板里的虚线，或在 Agent 设置中调低阈值，立即生效。`,
     contextWindowUnderThresholdAction: "打开 Agent 设置",
     contextWindowUnderThresholdDismiss: "忽略",
     /**
@@ -5666,6 +5664,23 @@ export const zh = {
     dropFilesGoalHint: "目标模式仅支持附加图片，文件未添加。",
     /** A paste too long for the text box, attached as a text file instead. */
     longPasteAttached: (name: string): string => `粘贴的文本较长，已作为附件 ${name} 添加。`,
+    /** Toast: a picked batch went past the per-message image count; the rest were not added. */
+    tooManyImages: (max: number, dropped: number): string =>
+      `一条消息最多附 ${max} 张图片，另外 ${dropped} 张未添加。`,
+    /** Toast: a picked batch went past the per-message file count; the rest were not added. */
+    tooManyFiles: (max: number, dropped: number): string =>
+      `一条消息最多附 ${max} 个文件，另外 ${dropped} 个未添加。`,
+    /** Toast on send while an attachment is still being processed or uploaded. */
+    attachmentsPending: "附件还在处理或上传，完成后再发送。",
+    /** Toast on send while an attachment stopped on an error. */
+    attachmentsFailed: "有附件未能上传，重试或移除后再发送。",
+    /** A staged tile's state, for its hint and accessible name. */
+    attachmentProcessing: "正在处理",
+    attachmentUploading: (percent: number): string => `正在上传 ${percent}%`,
+    attachmentUnreadable: "无法读取这张图片",
+    attachmentUploadFailed: "上传失败，点击重试",
+    attachmentRefused: (reason: string): string => `上传被拒绝：${reason}`,
+    retryUpload: "重试上传",
     goalMode: "目标模式",
     goalModeDesc: "循环运行直至目标完成",
     goalBudgetLabel: "Token 预算",
@@ -5779,7 +5794,7 @@ export const zh = {
      * left for the user to infer from a reply that never arrives.
      */
     repliesOnly:
-      "QQ 只允许机器人回复你刚发出的消息，不允许主动发消息。因此：在网页端发起的对话不会同步到 QQ；距离你上一条 QQ 消息过去几分钟后，回复也发不出去。想继续对话，在 QQ 里再发一条消息即可。",
+      "QQ 只允许机器人在你上一条 QQ 消息后的几分钟内回复，所以在这里发起的对话不会同步到 QQ。想继续，在 QQ 里再发一条消息。",
     /** The passive-reply budget, in the terms a user experiences it. */
     replyBudget:
       "同一条 QQ 消息最多能收到 4 条回复（群聊 5 条）。一次运行产生的消息更多时，最后一条会把余下内容合并发出——内容不会丢失，只是合并成一条。",
@@ -6121,6 +6136,8 @@ export const zh = {
     root: ".",
     empty: "空目录",
     previewUnsupported: "该类型不支持预览，请下载查看",
+    /** A video or audio file whose encoding the browser cannot decode. */
+    previewUnplayable: "浏览器无法播放该文件，请下载查看",
     uploadedCount: (n: number): string => `已上传 ${n} 个文件`,
     uploading: (done: number, total: number): string => `正在上传 ${done}/${total}…`,
     /** Oversize picks are named and skipped before anything is read. */
@@ -6806,8 +6823,7 @@ export const zh = {
       create: "新建工单",
       createTitle: "新建工单",
       empty: "还没有工单",
-      emptyHint:
-        "工单是组织的工作单位：点右上角「新建工单」建一张并指定负责人，它的工位会话会为这张工单发起工单会话。",
+      emptyHint: "点右上角「新建工单」建一张并指定负责人，负责人的工位会话会接手处理。",
       /** The "×" that puts the empty-board note away for good (the same sentence stays in the page's "?"). */
       dismissHint: "知道了",
       columnEmpty: "空",
@@ -7175,7 +7191,6 @@ export const zh = {
       theme_builtin: "内置主题包不能移除。",
       theme_not_found: "该主题包已不存在。",
       themes_unavailable: "这个服务端的构建不含内置主题包的源文件，暂时无法导入或导出主题包。",
-      desktop_single_user: "桌面应用为单用户模式，用户管理不可用。",
       not_found: "资源不存在，或你没有访问权限。",
       trace_body_not_found: "这段内容已不在这个对话的 Trace 中。",
       machine_refused: "机器拒绝了这次读取。",

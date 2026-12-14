@@ -5,7 +5,8 @@
  *   its words (the bar with its value), every other row its words alone, and each row its
  *   actions as named buttons.
  * - The header names the panel and, beside it, the counts the caller gives; the clear button is
- *   there only when the caller offers it (plain words, no brackets), the close cross always.
+ *   there only when the caller offers it, the close cross always — both glyphs named by their
+ *   accessible names and tooltips, so the header holds no words but the title and the counts.
  */
 import { createElement } from "react";
 import { describe, expect, it } from "vitest";
@@ -77,6 +78,10 @@ describe("DownloadPanel", () => {
     expect(render()).toContain('aria-label="Close downloads"');
     expect(render()).not.toContain("Clear finished");
     const offered = render({ clear: { label: "Clear finished", onClick: noop } });
-    expect(offered).toMatch(/<button[^>]*>Clear finished<\/button>/);
+    const header = offered.slice(offered.indexOf("<header"), offered.indexOf("</header>"));
+    expect(header).toMatch(
+      /<button(?=[^>]*aria-label="Clear finished")(?=[^>]*data-tooltip="Clear finished")[^>]*>/,
+    );
+    expect(header).not.toContain(">Clear finished<");
   });
 });

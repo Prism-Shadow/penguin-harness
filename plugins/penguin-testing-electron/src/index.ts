@@ -16,7 +16,7 @@ import type { Plugin } from "@prismshadow/penguin-core/plugin";
         title: "Penguin Testing Electron",
         titleZh: "Penguin Electron 测试",
         descriptionZh:
-          "驱动真实的 harness 桌面壳（Electron）做端到端验证：起当前检出或指定版本的实例、从当前 harness 的配置与保险库完成 setup、装入被测插件、把测试单元（@Component 模块）跑在真实壳里、测完移除还原。",
+          "在真实的 harness 桌面壳（Electron）里测试插件：起当前检出或指定版本的实例，从当前 harness 的配置与保险库完成 setup，装入被测插件，跑它的测试单元模块，测完还原。",
         shortDescription:
           "Drive a real harness shell end to end: launch, set up, install the plugin under test, run its test-unit modules in the shell.",
         shortDescriptionZh: "起真实壳、装入被测插件、把测试单元模块跑在壳里、测完还原。",

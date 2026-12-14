@@ -210,7 +210,7 @@ export async function makeProjectHarness(): Promise<ProjectHarness> {
 
   const routeGroups: ExtraRouteGroup[] = [
     ["/api/projects", projectsRoutes({ projectService, machines })],
-    ["/api/projects/:projectId/members", membersRoutes({ projectService, desktopMode: false })],
+    ["/api/projects/:projectId/members", membersRoutes({ projectService })],
     [
       "/api/projects/:projectId/models",
       modelsRoutes({

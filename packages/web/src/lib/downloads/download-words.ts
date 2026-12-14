@@ -17,6 +17,24 @@ export function remainingWords(seconds: number): string {
   return S.downloads.hours(Math.ceil(seconds / 3600));
 }
 
+/**
+ * A speed in bytes per second, at three figures: whole from 100 of a unit up (`492KB`, not
+ * `491.7KB`), one decimal below it (`1.2MB`). The tenth of a jittery reading says nothing, and
+ * the line beside the amount keeps its room in a narrow column.
+ */
+export function speedFigure(bytesPerSecond: number): string {
+  const bytes = Math.round(bytesPerSecond);
+  if (bytes < 1024) return `${bytes}B`;
+  const units = ["KB", "MB", "GB"] as const;
+  let value = bytes / 1024;
+  for (let i = 0; ; i++) {
+    // Rounded first, then the unit is checked, so 1023.7 KB carries into 1MB.
+    const figure = value >= 100 ? String(Math.round(value)) : String(Number(value.toFixed(1)));
+    if (Number(figure) < 1024 || i === units.length - 1) return `${figure}${units[i]}`;
+    value /= 1024;
+  }
+}
+
 /** Why a row stopped short, in the reader's words. */
 export function failureWords(item: DownloadItem): string {
   const failure = item.failure;
@@ -58,7 +76,7 @@ export function statusWords(item: DownloadItem): string {
   switch (item.state) {
     case "running": {
       if (item.speed === null) return S.downloads.starting;
-      const speed = S.downloads.speed(formatBytes(Math.round(item.speed)));
+      const speed = S.downloads.speed(speedFigure(item.speed));
       return item.remaining === null
         ? speed
         : S.downloads.speedAndLeft(speed, remainingWords(item.remaining));

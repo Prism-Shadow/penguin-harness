@@ -39,8 +39,6 @@ export interface StorageRouteDeps {
   sessions: StorageSessionsService;
   access: Pick<Access, "requireProjectAccess">;
   layout: DataLayout;
-  /** Whether the server runs under the desktop shell (the reveal's first condition). */
-  desktopMode: boolean;
   fileReveal: FileReveal;
 }
 
@@ -98,11 +96,11 @@ export function storageRoutes(deps: StorageRouteDeps): Hono<AppEnv> {
   const app = new Hono<AppEnv>();
 
   /**
-   * Whether the caller may show a folder (the reveal below): outside desktop mode there is no
-   * window on this machine to open it beside, and a browser session is refused because the server
-   * cannot tell one signed in on this machine from one signed in from elsewhere.
+   * Whether the caller may show a folder (the reveal below): only the desktop app's own window,
+   * whoever started the server. A browser session is refused because the server cannot tell one
+   * signed in on this machine from one signed in from elsewhere.
    */
-  const reveals = (c: Context<AppEnv>) => deps.desktopMode && c.var.sessionVia === "desktop";
+  const reveals = (c: Context<AppEnv>) => c.var.sessionVia === "desktop";
 
   app.get("/", async (c) =>
     c.json({
@@ -158,7 +156,6 @@ export function storageRoutes(deps: StorageRouteDeps): Hono<AppEnv> {
    */
   app.post("/reveal", async (c) => {
     const body = await readJson(c);
-    if (!deps.desktopMode) throw new HttpError(404, "not_found", "Desktop mode is not enabled.");
     if (c.var.sessionVia !== "desktop") {
       throw new HttpError(
         403,

@@ -22,8 +22,11 @@
  *
  * A new chat creates its Session at the first message, never before: opening the chat and
  * leaving it writes nothing on the server (no Session row, no Trace, no sidebar entry). The
- * banner shows the agent, Workspace and model the Session will have; `/thinking` and
- * `/switch-model` typed before then change what it is created with, `/compact` and `/clear`
+ * banner shows the agent, Workspace and model the Session will have, and — read from the
+ * Project's models (model-readiness.ts) — a line under it when that model cannot run (no default
+ * model, a model the Project does not configure, no API key), naming the `penguin config` command
+ * that fixes it; `/thinking` and `/switch-model` typed before then change what it is created with
+ * (a model held that cannot run gets the same line), `/compact` and `/clear`
  * say there is no conversation yet. When creating it fails, the message is kept: the next
  * Enter sends it again. So it is when the server refuses that first message (a 4xx: no goal
  * plugin, no model credential), and the Session just created for it is deleted — it never ran,
@@ -82,9 +85,10 @@ import {
   createServerSession,
   getSessionInfo,
   pinThinkingLevel,
-  projectDefaultModel,
+  projectModels,
   resolveWorkspace,
 } from "../server-session.js";
+import { modelReadiness, modelReadinessNotice } from "../model-readiness.js";
 import { SessionView, type SessionViewOptions } from "../session-view.js";
 import { Bind, Component } from "@prismshadow/penguin-core/kernel";
 import type { CliCommandCode, CliCommandProgram } from "@prismshadow/penguin-core/cli";
@@ -249,12 +253,32 @@ export function registerChatCommand(chat: Command, t: Messages): void {
         };
       }
 
-      // A new chat that names no model gets the Project's default: read, not created, for the
-      // banner and a bare /switch-model.
+      // A new chat reads the Project's models: a chat that names no model gets the Project's
+      // default — read, not created, for the banner and a bare /switch-model — and whichever model
+      // the Session will be created on is checked, so a model that cannot run (no default, not
+      // configured, no API key) is said under the banner with the commands that fix it, before a
+      // message is typed. The server refuses the first message the same way either way.
+      const models = pending !== null ? await projectModels(client, projectId) : undefined;
       const projectDefault =
         pending !== null && pending.modelId === undefined
-          ? await projectDefaultModel(client, projectId)
+          ? models === undefined
+            ? undefined
+            : (models.defaultModel ?? null)
           : undefined;
+      const readinessNotice =
+        pending !== null && models !== undefined
+          ? modelReadinessNotice(
+              modelReadiness(
+                models,
+                pending.modelId !== undefined
+                  ? { provider: pending.provider ?? "", modelId: pending.modelId }
+                  : undefined,
+              ),
+              projectId,
+              t,
+              client.conn.loopback ? undefined : client.conn.baseUrl,
+            )
+          : null;
       /** What stands for the Project's default when it is not a model: none, or unread. */
       const noModelLabel = (): string =>
         projectDefault === null ? t.chatNoDefaultModel() : t.chatProjectDefaultModel();
@@ -307,6 +331,7 @@ export function registerChatCommand(chat: Command, t: Messages): void {
           session?.modelId ?? pending?.modelId ?? projectDefault?.modelId ?? noModelLabel(),
           connectionLabel(client.conn),
         )}\n` +
+          (readinessNotice !== null ? `${readinessNotice}\n` : "") +
           (session === null ? `${dim(t.chatNewConversation())}\n` : "") +
           `${t.chatHints()}\n`,
       );
@@ -994,6 +1019,17 @@ export function registerChatCommand(chat: Command, t: Messages): void {
               out.write(
                 `${t.switchModelHeld(formatModelLabel(parsed.target.provider, parsed.target.modelId))}\n`,
               );
+              // The model held is checked as the opening one was.
+              const heldNotice =
+                models === undefined
+                  ? null
+                  : modelReadinessNotice(
+                      modelReadiness(models, parsed.target),
+                      projectId,
+                      t,
+                      client.conn.loopback ? undefined : client.conn.baseUrl,
+                    );
+              if (heldNotice !== null) out.write(`${heldNotice}\n`);
               continue;
             }
             switchTarget = parsed.target;

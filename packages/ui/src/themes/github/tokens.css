@@ -60,6 +60,7 @@
   --ui-inset: var(--color-gray-50);
   --ui-overlay: #ffffff;
   --ui-overlay-backdrop: oklab(0% 0 0 / 0.45); /* = bg-black/45, alpha exactly .45 */
+  --ui-icon-plate: #ffffff;
 
   /* ---- Colour — text ---- */
   --ui-fg: var(--color-gray-900);

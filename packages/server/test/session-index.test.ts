@@ -112,7 +112,12 @@ describe("session-index", () => {
         defaultModel: { provider: "custom", modelId: "no-key-model" },
         models: [{ provider: "custom", modelId: "no-key-model", clientType: "openai" }],
       });
+      // Refused before anything is sent: no request to the provider, so no network timeout or
+      // retry stands between the first message and the error.
+      const outbound = vi.spyOn(globalThis, "fetch");
       const res = await api.post(base(), {});
+      expect(outbound).not.toHaveBeenCalled();
+      outbound.mockRestore();
       expect(res.status).toBe(400);
       const body = (await res.json()) as { error: { code: string; message: string } };
       expect(body.error.code).toBe("model_credential_missing");

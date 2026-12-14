@@ -367,7 +367,7 @@ are outside the family entirely.
 
 Sizes come from `ICON_SIZE` (`packages/ui/src/icon-scale.ts`), named by role, not by number —
 `rowMark` 12, `inlineGlyph` 13, `rowLead` 14, `iconButton` / `groupHeaderGlyph` 15,
-`navRow` / `groupHeaderAction` 16, `groupHeaderAvatar` / `sectionMark` 18, `launcherBall` 22 /
+`navRow` / `groupHeaderAction` 16, `groupHeaderAvatar` / `sectionMark` 18, `siteTile` 24, `launcherBall` 22 /
 `launcherEntry` 19 / `launcherDismiss` 10 / `launcherHandle` 12, `chevron` 14 / `chevronDense` 12,
 `caret` 12 / `caretDense` 10. Pick the rung whose role matches; if none does, the honest move is to
 add a rung with a sentence saying what it is for, not to type a bare number. An avatar sits one

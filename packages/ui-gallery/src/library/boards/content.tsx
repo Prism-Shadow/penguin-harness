@@ -7,7 +7,8 @@
  * behind its button; the find opens from the button or with Mod+F inside the reader, in the title
  * row's place), a code block, a bare code surface with its gutter and a long wrapped one in a
  * scroll box, the diff viewer unified, side by side and read from a patch, and a reply carrying
- * A2UI blocks — all from the package.
+ * A2UI blocks, and the composer with a Markdown draft in it (editable, so the highlight can be
+ * typed against) above the bubble the same draft makes once sent — all from the package.
  * Code is highlighted by the highlighter the frame provides, as in the app.
  *
  * The A2UI reply carries every block the catalog has, in each of its layouts: the four widgets
@@ -20,15 +21,18 @@
  * choices and the form a reader answered come once more as an older reply shows them: read-only,
  * their answers read back from the message the reader sent.
  */
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import {
   A2uiActionsProvider,
   CodeBlock,
   CodeSurface,
+  ComposerCard,
   DiffViewer,
   Heading,
   InlineCode,
   MarkdownReader,
+  MessageBubble,
+  MessageRow,
   Prose,
   ReaderFindBar,
   ReaderTools,
@@ -107,6 +111,28 @@ const PATCH = `diff --git a/src/limits.ts b/src/limits.ts
 
 /** The sample document's file name: data, the same in both languages. */
 const READER_FILE = "handbook/release-process.md";
+
+/**
+ * The composer holding a Markdown draft, highlighted as it is typed, and the bubble that draft
+ * makes once sent: plain text, exactly as typed. The draft resets when the language changes.
+ */
+function ComposerMarkdown({ draft, sentLabel }: { draft: string; sentLabel: string }) {
+  const [text, setText] = useState(draft);
+  const [shown, setShown] = useState(draft);
+  if (shown !== draft) {
+    setShown(draft);
+    setText(draft);
+  }
+  return (
+    <div className="lib-stack lib-stack-wide" style={{ maxWidth: "46rem" }}>
+      <ComposerCard textarea={{ value: text, onChange: (e) => setText(e.target.value) }} />
+      <span className="lib-caption">{sentLabel}</span>
+      <MessageRow>
+        <MessageBubble variant="user">{text}</MessageBubble>
+      </MessageRow>
+    </div>
+  );
+}
 
 /**
  * A reader as the app's hosts draw it: a title row naming the file, with the reader's outline and
@@ -274,6 +300,9 @@ export function ContentBoard() {
           <span className="lib-caption">{t.patch}</span>
           <DiffViewer patch={PATCH} language="ts" label={t.patchLabel} />
         </div>
+      </BoardGroup>
+      <BoardGroup title={t.composer} aside={t.composerHint}>
+        <ComposerMarkdown draft={t.composerDraft} sentLabel={t.composerSent} />
       </BoardGroup>
       <BoardGroup title={t.a2ui} aside={t.a2uiHint}>
         <div className="lib-stack lib-stack-wide">

@@ -1,14 +1,13 @@
 /**
- * Shell↔server message-port relay (desktop mode only): client updates, the tray icon, the
- * Workspace picker's macOS folder access, and the command palette's New Window.
+ * Shell↔server relay: client updates, the tray icon, the Workspace picker's macOS folder
+ * access, and the command palette's New Window.
  *
- * Under the desktop shell this server runs as an Electron utilityProcess, which injects
- * `process.parentPort` — an EventEmitter-ish port to the shell. The shell pushes its
- * updater snapshot and its tray state through it, and the routes forward the page's
- * check/download/install commands and its tray switch back. Folder access is the one
- * request that is answered: the shell reads the folder and replies under the request's id.
- * Under a plain `penguin server|web` run the port does not exist and this module wires
- * nothing; those routes then answer 503 `shell_unreachable`.
+ * The port is the desktop link (desktop-link.ts): the WebSocket a desktop shell opens to this
+ * server, whoever started it. The shell pushes its updater snapshot and its tray state through
+ * it, and the routes forward the page's check/download/install commands and its tray switch
+ * back. Folder access is the one request that is answered: the shell reads the folder and
+ * replies under the request's id. With no shell linked those routes answer 503
+ * `shell_unreachable`.
  *
  * The same port carries the host commands the page's command palette offers: one
  * `host-commands` push saying what this host can do, and `host-command` frames back.
@@ -57,7 +56,7 @@ export interface ShellPort {
 export interface ShellFrames {
   /** The last `host-commands` frame, exactly as the shell sent it. Unparsed on purpose. */
   hostCommands: unknown;
-  /** Sends one frame to the shell; null when this process has no shell port. */
+  /** Sends one frame to the shell; null when this process has no shell port (a layer older than the link, not under a shell). */
   post: ((frame: unknown) => void) | null;
 }
 
@@ -137,12 +136,23 @@ export function parseHostCommandsMessage(data: unknown): HostCommandOffer[] | nu
   return offers;
 }
 
-/** Reads Electron's injected port off `process`, absent under plain Node. */
+/**
+ * The port that reaches the desktop shell: the process's desktop link, which the layer
+ * publishes at startup (desktop-link.ts) — whatever started the server. A plugin bundles its own
+ * copy of this function, so the link is found through a registered symbol rather than a module
+ * variable. The fallback is Electron's `process.parentPort`, for a layer that predates the link
+ * (its server is a utilityProcess of an older shell); it goes when such layers are gone (1.0).
+ */
 export function shellPortOf(proc: NodeJS.Process): ShellPort | null {
-  const port = (proc as NodeJS.Process & { parentPort?: ShellPort }).parentPort;
-  return port && typeof port.on === "function" && typeof port.postMessage === "function"
-    ? port
-    : null;
+  const isPort = (port: unknown): port is ShellPort =>
+    typeof port === "object" &&
+    port !== null &&
+    typeof (port as ShellPort).on === "function" &&
+    typeof (port as ShellPort).postMessage === "function";
+  const linked = (globalThis as Record<symbol, unknown>)[Symbol.for("penguin.desktop.link")];
+  if (isPort(linked)) return linked;
+  const parent = (proc as NodeJS.Process & { parentPort?: unknown }).parentPort;
+  return isPort(parent) ? parent : null;
 }
 
 /** Validates one shell tray push. Same rule as the updater's: strict on the discriminator, strict on every field it carries. */

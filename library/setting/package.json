@@ -64,6 +64,10 @@
       "types": "./dist/desktop-routes.d.ts",
       "import": "./dist/desktop-routes.js"
     },
+    "./desktop-link": {
+      "types": "./dist/desktop-link.d.ts",
+      "import": "./dist/desktop-link.js"
+    },
     "./desktop-service": {
       "types": "./dist/desktop-service.d.ts",
       "import": "./dist/desktop-service.js"

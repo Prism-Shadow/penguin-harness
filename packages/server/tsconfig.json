@@ -106,7 +106,6 @@
       "@prismshadow/penguin-library-auth/me-routes": ["../../library/auth/src/me-routes.ts"],
       "@prismshadow/penguin-library-auth/middleware": ["../../library/auth/src/middleware.ts"],
       "@prismshadow/penguin-library-auth/password": ["../../library/auth/src/password.ts"],
-      "@prismshadow/penguin-library-auth/ports": ["../../library/auth/src/ports.ts"],
       "@prismshadow/penguin-library-auth/repos": ["../../library/auth/src/repos/index.ts"],
       "@prismshadow/penguin-library-auth/repos/auth-sessions": [
         "../../library/auth/src/repos/auth-sessions.ts"
@@ -983,6 +982,9 @@
       ],
       "@prismshadow/penguin-library-setting/desktop-update-port": [
         "../../library/setting/src/desktop-update-port.ts"
+      ],
+      "@prismshadow/penguin-library-setting/desktop-link": [
+        "../../library/setting/src/desktop-link.ts"
       ],
       "@prismshadow/penguin-library-setting/install-id": [
         "../../library/setting/src/install-id.ts"
