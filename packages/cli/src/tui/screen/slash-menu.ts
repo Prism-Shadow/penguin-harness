@@ -11,12 +11,121 @@ import type { ScreenTheme } from "./theme.js";
 
 const PRIMARY_COL_MIN = 12;
 const PRIMARY_COL_MAX = 32;
+const PRIMARY_COL_RATIO = 0.38;
 const PRIMARY_COL_GAP = 2;
 const MIN_SIDE_BY_SIDE_CONTENT_WIDTH = 41;
 const MIN_SIDE_BY_SIDE_DESC_WIDTH = 14;
 const MAX_WRAPPED_DESC_LINES = 3;
 const SCROLL_INDICATOR_RE = /^\s*\((\d+)\/(\d+)\)\s*$/;
 const graphemeSegmenter = new Intl.Segmenter(undefined, { granularity: "grapheme" });
+
+interface SlashMenuItemMeasure {
+  readonly labelWidth: number;
+  readonly description: string;
+  readonly descWidth: number;
+}
+
+interface SlashMenuItemsCache {
+  readonly length: number;
+  readonly measures: readonly SlashMenuItemMeasure[];
+  lastContentWidth: number;
+  lastDetailBudget: number;
+}
+
+const slashMenuCache = new WeakMap<readonly AutocompleteItem[], SlashMenuItemsCache>();
+
+function getSlashMenuCache(items: readonly AutocompleteItem[]): SlashMenuItemsCache {
+  const existing = slashMenuCache.get(items);
+  if (existing && existing.length === items.length) {
+    return existing;
+  }
+  const measures: SlashMenuItemMeasure[] = [];
+  for (const item of items) {
+    const rawLabel = item.label || item.value;
+    const description = item.description ? sanitizeSingleLine(item.description) : "";
+    measures.push({
+      labelWidth: visibleWidth(rawLabel),
+      description,
+      descWidth: description.length > 0 ? visibleWidth(description) : 0,
+    });
+  }
+  const cache: SlashMenuItemsCache = {
+    length: items.length,
+    measures,
+    lastContentWidth: -1,
+    lastDetailBudget: 0,
+  };
+  slashMenuCache.set(items, cache);
+  return cache;
+}
+
+function resolveSlashDetailBudget(
+  cache: SlashMenuItemsCache,
+  params: {
+    readonly contentWidth: number;
+    readonly useSideBySide: boolean;
+    readonly maxLabelWidth: number;
+    readonly fullLabelWidth: number;
+    readonly sideBySideDescWidth: number;
+    readonly wrapWidth: number;
+    readonly canShowNarrowDetail: boolean;
+  },
+): number {
+  const {
+    contentWidth,
+    useSideBySide,
+    maxLabelWidth,
+    fullLabelWidth,
+    sideBySideDescWidth,
+    wrapWidth,
+    canShowNarrowDetail,
+  } = params;
+  if (cache.lastContentWidth === contentWidth) {
+    return cache.lastDetailBudget;
+  }
+
+  let reserved = 0;
+  if (!useSideBySide) {
+    if (canShowNarrowDetail) {
+      for (const measure of cache.measures) {
+        if (measure.descWidth === 0) continue;
+        if (measure.descWidth <= wrapWidth) {
+          if (reserved < 1) reserved = 1;
+          continue;
+        }
+        const wrappedCount = Math.max(1, wrapTextWithAnsi(measure.description, wrapWidth).length);
+        if (wrappedCount > reserved) {
+          reserved = Math.min(MAX_WRAPPED_DESC_LINES, wrappedCount);
+          if (reserved >= MAX_WRAPPED_DESC_LINES) break;
+        }
+      }
+    }
+  } else {
+    for (const measure of cache.measures) {
+      const labelLimit = measure.descWidth > 0 ? maxLabelWidth : fullLabelWidth;
+      const labelExtra = measure.labelWidth > labelLimit ? 1 : 0;
+      if (measure.descWidth <= sideBySideDescWidth) {
+        if (labelExtra > reserved) reserved = labelExtra;
+        continue;
+      }
+      if (measure.descWidth <= wrapWidth) {
+        const total = labelExtra + 1;
+        if (total > reserved) reserved = total;
+        continue;
+      }
+      const wrappedCount = Math.max(1, wrapTextWithAnsi(measure.description, wrapWidth).length);
+      const total = Math.min(MAX_WRAPPED_DESC_LINES, labelExtra + wrappedCount);
+      if (total > reserved) {
+        reserved = total;
+        if (reserved >= MAX_WRAPPED_DESC_LINES) break;
+      }
+    }
+  }
+
+  cache.lastContentWidth = contentWidth;
+  cache.lastDetailBudget = reserved;
+  return reserved;
+}
 
 export interface MatchSpan {
   readonly start: number;
@@ -363,8 +472,9 @@ export function resolveSelectedSlashIndex(
 /**
  * Render the slash command suggestion menu with:
  * - Accent match highlighting on matched characters (command name first, else description)
- * - Aligned plain descriptions at standard/wide widths
- * - Clean CJK-safe wrapped description beneath the selected item at narrow widths
+ * - Stable width-derived primary/description columns that do not jitter on selection or filtering
+ * - Reserved detail rows after options (never inserted inline) for overflowing labels/descriptions
+ *   or narrow-width descriptions, keeping row positions and total height stable across selection
  * - Zero ANSI codes when `theme.colorEnabled === false`
  * - Exact row-to-visible-item mapping for mouse selection
  */
@@ -383,30 +493,60 @@ export function renderSlashSuggestionMenu(options: SlashMenuRenderOptions): Rend
   const endIndex = Math.min(startIndex + maxVisible, items.length);
 
   const query = prefix.startsWith("/") ? prefix.slice(1) : prefix;
-  const widestPrimary = items.reduce(
-    (widest, item) => Math.max(widest, visibleWidth(item.label || item.value) + PRIMARY_COL_GAP),
-    0,
-  );
-  const primaryColWidth = clamp(widestPrimary, PRIMARY_COL_MIN, PRIMARY_COL_MAX);
   const prefixWidth = 2;
-  const effectivePrimaryWidth = Math.max(
-    1,
-    Math.min(primaryColWidth, contentWidth - prefixWidth - 4),
+  const useSideBySide = contentWidth >= MIN_SIDE_BY_SIDE_CONTENT_WIDTH;
+  const maxAllowedPrimary = Math.max(
+    PRIMARY_COL_MIN,
+    Math.min(PRIMARY_COL_MAX, contentWidth - prefixWidth - MIN_SIDE_BY_SIDE_DESC_WIDTH),
   );
-  const sideBySideDescWidth = contentWidth - prefixWidth - effectivePrimaryWidth;
-  const useSideBySide =
-    contentWidth >= MIN_SIDE_BY_SIDE_CONTENT_WIDTH &&
-    sideBySideDescWidth >= MIN_SIDE_BY_SIDE_DESC_WIDTH;
+  const effectivePrimaryWidth = useSideBySide
+    ? clamp(Math.floor(contentWidth * PRIMARY_COL_RATIO), PRIMARY_COL_MIN, maxAllowedPrimary)
+    : Math.max(1, contentWidth - prefixWidth);
+  const maxLabelWidth = useSideBySide
+    ? Math.max(1, effectivePrimaryWidth - PRIMARY_COL_GAP)
+    : Math.max(1, contentWidth - prefixWidth);
+  const fullLabelWidth = Math.max(1, contentWidth - prefixWidth);
+  const sideBySideDescWidth = useSideBySide
+    ? Math.max(1, contentWidth - prefixWidth - effectivePrimaryWidth)
+    : 0;
+
+  const wrapIndent = useSideBySide
+    ? "  "
+    : contentWidth >= 14
+      ? "    "
+      : contentWidth >= 8
+        ? "  "
+        : "";
+  const wrapWidth = Math.max(1, contentWidth - wrapIndent.length);
+  const cache = getSlashMenuCache(items);
+  const reservedDetailLines = resolveSlashDetailBudget(cache, {
+    contentWidth,
+    useSideBySide,
+    maxLabelWidth,
+    fullLabelWidth,
+    sideBySideDescWidth,
+    wrapWidth,
+    canShowNarrowDetail: contentWidth >= 4,
+  });
 
   const lines: string[] = [];
   const rowToVisibleOffset: Array<number | undefined> = [];
+  let selectedDetail: {
+    readonly rawLabel: string;
+    readonly labelSpans: readonly MatchSpan[];
+    readonly description: string;
+    readonly descSpans: readonly MatchSpan[];
+    readonly labelWidth: number;
+    readonly descWidth: number;
+  } | null = null;
 
   for (let i = startIndex; i < endIndex; i += 1) {
     const item = items[i]!;
+    const measure = cache.measures[i]!;
     const isSelected = i === clampedSelected;
     const visibleOffset = i - startIndex;
     const rawLabel = item.label || item.value;
-    const description = item.description ? sanitizeSingleLine(item.description) : "";
+    const description = measure.description;
 
     let labelSpans: readonly MatchSpan[] = [];
     if (query.length > 0) {
@@ -424,6 +564,17 @@ export function renderSlashSuggestionMenu(options: SlashMenuRenderOptions): Rend
         ? findMatchSpans(description, query)
         : [];
 
+    if (isSelected) {
+      selectedDetail = {
+        rawLabel,
+        labelSpans,
+        description,
+        descSpans,
+        labelWidth: measure.labelWidth,
+        descWidth: measure.descWidth,
+      };
+    }
+
     const rowPrefix = isSelected ? theme.accentBold("→ ") : "  ";
     const labelBaseStyle = isSelected ? theme.bold : (s: string) => s;
     const labelMatchStyle = theme.accentBold;
@@ -431,11 +582,7 @@ export function renderSlashSuggestionMenu(options: SlashMenuRenderOptions): Rend
     const descMatchStyle = isSelected ? theme.accentBold : theme.accent;
 
     if (useSideBySide) {
-      const maxLabelWidth = Math.max(1, effectivePrimaryWidth - PRIMARY_COL_GAP);
-      const fullLabelWidth = Math.max(1, contentWidth - prefixWidth);
-      const expandSelectedLabel = isSelected && visibleWidth(rawLabel) > maxLabelWidth;
-      const effectiveLabelMax =
-        description.length === 0 || expandSelectedLabel ? fullLabelWidth : maxLabelWidth;
+      const effectiveLabelMax = description.length === 0 ? fullLabelWidth : maxLabelWidth;
       const clippedLabel = clipMiddleWithSpans(rawLabel, labelSpans, effectiveLabelMax, "…");
       const styledLabel = applyHighlightSpans(
         clippedLabel.text,
@@ -451,71 +598,24 @@ export function renderSlashSuggestionMenu(options: SlashMenuRenderOptions): Rend
         continue;
       }
 
-      if (expandSelectedLabel) {
-        lines.push(padRowToWidth(`${leftPad}${rowPrefix}${styledLabel}`, safeWidth));
-        rowToVisibleOffset.push(visibleOffset);
-        const wrapIndent = "    ";
-        const wrapWidth = Math.max(1, contentWidth - wrapIndent.length);
-        const wrappedDesc = wrapStyledDescription(
-          description,
-          descSpans,
-          wrapWidth,
-          MAX_WRAPPED_DESC_LINES,
-          theme.dim,
-          theme.accentBold,
-          theme.colorEnabled,
-        );
-        for (const descLine of wrappedDesc) {
-          lines.push(padRowToWidth(`${leftPad}${wrapIndent}${descLine}`, safeWidth));
-          rowToVisibleOffset.push(visibleOffset);
-        }
-        continue;
-      }
-
       const gap = " ".repeat(
         Math.max(PRIMARY_COL_GAP, effectivePrimaryWidth - visibleWidth(clippedLabel.text)),
       );
-      if (!isSelected || visibleWidth(description) <= sideBySideDescWidth) {
-        const clippedDesc = clipPlainWithSpans(description, descSpans, sideBySideDescWidth, "…");
-        const styledDesc = applyHighlightSpans(
-          clippedDesc.text,
-          clippedDesc.spans,
-          descBaseStyle,
-          descMatchStyle,
-          theme.colorEnabled,
-        );
-        lines.push(
-          padRowToWidth(`${leftPad}${rowPrefix}${styledLabel}${gap}${styledDesc}`, safeWidth),
-        );
-        rowToVisibleOffset.push(visibleOffset);
-      } else {
-        const wrappedDesc = wrapStyledDescription(
-          description,
-          descSpans,
-          sideBySideDescWidth,
-          MAX_WRAPPED_DESC_LINES,
-          descBaseStyle,
-          descMatchStyle,
-          theme.colorEnabled,
-        );
-        lines.push(
-          padRowToWidth(
-            `${leftPad}${rowPrefix}${styledLabel}${gap}${wrappedDesc[0] ?? ""}`,
-            safeWidth,
-          ),
-        );
-        rowToVisibleOffset.push(visibleOffset);
-        const contIndent = " ".repeat(prefixWidth + effectivePrimaryWidth);
-        for (let k = 1; k < wrappedDesc.length; k += 1) {
-          lines.push(padRowToWidth(`${leftPad}${contIndent}${wrappedDesc[k]!}`, safeWidth));
-          rowToVisibleOffset.push(visibleOffset);
-        }
-      }
+      const clippedDesc = clipPlainWithSpans(description, descSpans, sideBySideDescWidth, "…");
+      const styledDesc = applyHighlightSpans(
+        clippedDesc.text,
+        clippedDesc.spans,
+        descBaseStyle,
+        descMatchStyle,
+        theme.colorEnabled,
+      );
+      lines.push(
+        padRowToWidth(`${leftPad}${rowPrefix}${styledLabel}${gap}${styledDesc}`, safeWidth),
+      );
+      rowToVisibleOffset.push(visibleOffset);
       continue;
     }
 
-    // Narrow layout: compact single-line commands, plus wrapped description for the selected item.
-    const maxLabelWidth = Math.max(1, contentWidth - prefixWidth);
     const clippedLabel = clipMiddleWithSpans(rawLabel, labelSpans, maxLabelWidth, "…");
     const styledLabel = applyHighlightSpans(
       clippedLabel.text,
@@ -526,23 +626,66 @@ export function renderSlashSuggestionMenu(options: SlashMenuRenderOptions): Rend
     );
     lines.push(padRowToWidth(`${leftPad}${rowPrefix}${styledLabel}`, safeWidth));
     rowToVisibleOffset.push(visibleOffset);
+  }
 
-    if (isSelected && description.length > 0 && contentWidth >= 4) {
-      const wrapIndent = contentWidth >= 14 ? "    " : contentWidth >= 8 ? "  " : "";
-      const wrapWidth = Math.max(1, contentWidth - wrapIndent.length);
-      const wrappedDesc = wrapStyledDescription(
-        description,
-        descSpans,
-        wrapWidth,
-        MAX_WRAPPED_DESC_LINES,
-        theme.dim,
-        theme.accentBold,
-        theme.colorEnabled,
-      );
-      for (const descLine of wrappedDesc) {
-        lines.push(padRowToWidth(`${leftPad}${wrapIndent}${descLine}`, safeWidth));
-        rowToVisibleOffset.push(visibleOffset);
+  if (reservedDetailLines > 0) {
+    const detailLines: string[] = [];
+    if (selectedDetail !== null) {
+      if (!useSideBySide) {
+        if (selectedDetail.description.length > 0) {
+          const wrapped = wrapStyledDescription(
+            selectedDetail.description,
+            selectedDetail.descSpans,
+            wrapWidth,
+            reservedDetailLines,
+            theme.dim,
+            theme.accentBold,
+            theme.colorEnabled,
+          );
+          for (const line of wrapped) {
+            detailLines.push(`${leftPad}${wrapIndent}${line}`);
+          }
+        }
+      } else {
+        const labelLimit = selectedDetail.descWidth > 0 ? maxLabelWidth : fullLabelWidth;
+        const labelOverflow = selectedDetail.labelWidth > labelLimit;
+        const descOverflow = selectedDetail.descWidth > sideBySideDescWidth;
+        if (labelOverflow) {
+          const clippedFull = clipMiddleWithSpans(
+            selectedDetail.rawLabel,
+            selectedDetail.labelSpans,
+            wrapWidth,
+            "…",
+          );
+          const styledFull = applyHighlightSpans(
+            clippedFull.text,
+            clippedFull.spans,
+            theme.bold,
+            theme.accentBold,
+            theme.colorEnabled,
+          );
+          detailLines.push(`${leftPad}${wrapIndent}${styledFull}`);
+        }
+        if (descOverflow && detailLines.length < reservedDetailLines) {
+          const wrapped = wrapStyledDescription(
+            selectedDetail.description,
+            selectedDetail.descSpans,
+            wrapWidth,
+            reservedDetailLines - detailLines.length,
+            theme.dim,
+            theme.accentBold,
+            theme.colorEnabled,
+          );
+          for (const line of wrapped) {
+            detailLines.push(`${leftPad}${wrapIndent}${line}`);
+          }
+        }
       }
+    }
+
+    for (let k = 0; k < reservedDetailLines; k += 1) {
+      lines.push(padRowToWidth(detailLines[k] ?? "", safeWidth));
+      rowToVisibleOffset.push(undefined);
     }
   }
 

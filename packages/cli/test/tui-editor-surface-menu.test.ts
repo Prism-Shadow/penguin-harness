@@ -16,9 +16,9 @@
  *   preserves aligned plain descriptions at wide widths, never invents commands, and emits zero
  *   ANSI SGR codes under `NO_COLOR`.
  * - Given narrow terminal widths (24–40 cols) with English and Chinese slash descriptions, the
- *   rendered menu keeps unselected rows compact on one line while wrapping the selected item's
- *   description across bounded CJK-safe lines as selection moves, stays strictly within width,
- *   and maps mouse clicks on wrapped and subsequent rows to the right command.
+ *   rendered menu keeps option rows compact and stationary while wrapping the selected item's
+ *   description in a reserved CJK-safe detail block below all options as selection moves, stays
+ *   strictly within width, ignores clicks on detail/footer rows, and maps option clicks accurately.
  * - Given `@` workspace file completion and slash argument completion alongside shaded composer
  *   rendering, Pi editor completion confirmation (Tab/Enter) and popup geometry remain intact
  *   without composer shading bleeding into the popup rows.
@@ -378,41 +378,58 @@ describe("PenguinEditor enhanced slash suggestion menu", () => {
     sendChars(editor, "/");
     await flushMicrotasks();
 
-    // At width 34, `/model` is selected: its description wraps onto continuation lines below it,
-    // while unselected `/settings` and `/compact` stay compact on single lines.
+    // At width 34, all options stay compact on contiguous single lines while `/model`'s wrapped
+    // description appears in the reserved detail block below all options (not interleaved).
     const narrowFirst = editor.render(34);
     for (const line of narrowFirst) {
       expect(visibleWidth(line)).toBeLessThanOrEqual(34);
     }
     const plainFirst = narrowFirst.map((l) => stripTerminalSequences(l).trimEnd());
     const menuFirst = plainFirst.slice(3);
-    expect(menuFirst[0]).toBe("  → /model");
-    expect(menuFirst[1]).toContain("Pick or switch");
-    expect(menuFirst.some((l) => l.includes("session"))).toBe(true);
+    expect(menuFirst.slice(0, 3)).toEqual(["  → /model", "    /settings", "    /compact"]);
+    const detailFirst = menuFirst.slice(3);
+    expect(detailFirst[0]).toContain("Pick or switch");
+    expect(
+      detailFirst
+        .map((l) => l.trim())
+        .filter(Boolean)
+        .join(" "),
+    ).toBe("Pick or switch the active model for this session cleanly");
     // Unselected item descriptions stay hidden on narrow widths until selected.
     expect(menuFirst.join("\n")).not.toContain("打开快捷设置菜单");
 
-    // Moving Down selects `/settings`: wraps its Chinese CJK description safely within width 34.
+    // Moving Down selects `/settings`: option rows and total height stay stationary while the
+    // detail block below all options wraps its Chinese CJK description safely within width 34.
     editor.handleInput("\x1b[B");
     const narrowSecond = editor.render(34);
+    expect(narrowSecond).toHaveLength(narrowFirst.length);
     for (const line of narrowSecond) {
       expect(visibleWidth(line)).toBeLessThanOrEqual(34);
     }
     const menuSecond = narrowSecond.slice(3).map((l) => stripTerminalSequences(l).trimEnd());
-    expect(menuSecond[0]).toBe("    /model");
-    expect(menuSecond[1]).toBe("  → /settings");
-    expect(menuSecond.join("\n")).toContain("打开快捷设置菜单");
+    expect(menuSecond.slice(0, 3)).toEqual(["    /model", "  → /settings", "    /compact"]);
+    const detailSecond = menuSecond.slice(3);
+    expect(detailSecond.map((l) => l.trim()).join("")).toBe(
+      "打开快捷设置菜单并管理模型、凭证与思考等级",
+    );
     expect(menuSecond.join("\n")).not.toContain("Pick or switch");
 
-    // Clicking the `/compact` row BELOW the wrapped Chinese description selects `/compact`, not an off-by-N item!
+    // Detail rows sit below all options and ignore clicks; clicking `/compact` selects `/compact`.
     const compactRowIdx = narrowSecond.findIndex((line) =>
       stripTerminalSequences(line).includes("/compact"),
     );
-    expect(compactRowIdx).toBeGreaterThan(5);
+    const detailRowIdx = narrowSecond.findIndex((line) =>
+      stripTerminalSequences(line).includes("打开快捷设置菜单"),
+    );
+    expect(compactRowIdx).toBe(5);
+    expect(detailRowIdx).toBeGreaterThan(compactRowIdx);
+    editor.handleMouse(leftClick(6, detailRowIdx, 34, narrowSecond.length));
+    expect(editor.getText()).toBe("/");
     editor.handleMouse(leftClick(6, compactRowIdx, 34, narrowSecond.length));
     expect(editor.getText()).toBe("/compact ");
 
-    // Scrolling > 5 commands renders scroll counter and side-by-side long descriptions wrap cleanly (zero ANSI on NO_COLOR).
+    // Scrolling > 5 commands renders scroll counter and side-by-side long descriptions wrap cleanly
+    // in the detail block below options (zero ANSI on NO_COLOR).
     const manyCommands: readonly ScreenSlashCommand[] = [
       {
         name: "model",
@@ -442,9 +459,16 @@ describe("PenguinEditor enhanced slash suggestion menu", () => {
     expect(scrolledPlain).toContain("(1/8)");
     expect(scrolledPlain).toContain("/plan");
     expect(scrolledPlain).toContain("…");
-    // Clicking the scroll footer row is handled safely without selecting a bogus item.
+    const extra3Idx = scrolledMenu.findIndex((line) => line.includes("/extra-3"));
+    const wrappedDetailIdx = scrolledMenu.findIndex((line) => line.includes("bounded lines"));
+    expect(wrappedDetailIdx).toBeGreaterThan(extra3Idx);
+    // Clicking the scroll footer or detail row is handled safely; clicking an option selects it.
     scrollEditor.handleMouse(leftClick(4, scrolledMenu.length - 1, 52, scrolledMenu.length));
+    scrollEditor.handleMouse(leftClick(4, wrappedDetailIdx, 52, scrolledMenu.length));
     expect(scrollEditor.getText()).toBe("/");
+    const extra2Idx = scrolledMenu.findIndex((line) => line.includes("/extra-2"));
+    scrollEditor.handleMouse(leftClick(6, extra2Idx, 52, scrolledMenu.length));
+    expect(scrollEditor.getText()).toBe("/extra-2 ");
   });
 
   it("shows full selected long command name at 80 cols and preserves recognizable suffixes via CJK-safe middle-ellipsis", async () => {
@@ -486,35 +510,59 @@ describe("PenguinEditor enhanced slash suggestion menu", () => {
       expect(visibleWidth(line)).toBeLessThanOrEqual(80);
     }
     const plain80 = lines80.map((l) => stripTerminalSequences(l).trimEnd());
-    // Selected command shows its full name unclipped at 80 cols with description below,
-    // while unselected shared-prefix siblings keep distinct middle-ellipsized suffixes.
-    expect(plain80.some((l) => l.includes("→ /penguin-harness-shared-prefix-command-alpha"))).toBe(
-      true,
-    );
-    expect(plain80.some((l) => l.includes("Run alpha workflow"))).toBe(true);
-    expect(plain80.some((l) => l.includes("…") && l.includes("command-beta"))).toBe(true);
-    expect(plain80.some((l) => l.includes("…") && l.includes("columns-gamma"))).toBe(true);
-    expect(plain80.some((l) => l.includes("…") && l.includes("前端构建验证"))).toBe(true);
-    expect(plain80.some((l) => l.includes("…") && l.includes("后端服务部署"))).toBe(true);
+    const menu80 = plain80.slice(3);
+    const optionRows80 = menu80.slice(0, longCommands.length);
+    const detailRows80 = menu80.slice(longCommands.length);
+    // Option rows use a fixed-width label column with recognizable middle-ellipsized suffixes and
+    // aligned side-by-side descriptions, while the full selected command name appears below options.
+    expect(optionRows80[0]).toContain("→ ");
+    expect(optionRows80[0]).toContain("…");
+    expect(optionRows80[0]).toContain("command-alpha");
+    expect(optionRows80[0]).toContain("Run alpha workflow");
+    expect(optionRows80[1]).toContain("…");
+    expect(optionRows80[1]).toContain("command-beta");
+    expect(optionRows80[1]).toContain("Run beta workflow");
+    expect(optionRows80[2]).toContain("…");
+    expect(optionRows80[2]).toContain("columns-gamma");
+    expect(optionRows80[2]).toContain("Run gamma workflow");
+    expect(optionRows80[3]).toContain("…");
+    expect(optionRows80[3]).toContain("前端构建验证");
+    expect(optionRows80[3]).toContain("检查前端构建");
+    expect(optionRows80[4]).toContain("…");
+    expect(optionRows80[4]).toContain("后端服务部署");
+    expect(optionRows80[4]).toContain("检查后端部署");
+    expect(
+      visibleWidth(optionRows80[0]!.slice(0, optionRows80[0]!.indexOf("Run alpha workflow"))),
+    ).toBe(visibleWidth(optionRows80[1]!.slice(0, optionRows80[1]!.indexOf("Run beta workflow"))));
+    expect(detailRows80).toHaveLength(1);
+    expect(detailRows80[0]!.trim()).toBe("/penguin-harness-shared-prefix-command-alpha");
 
-    // Moving down to the >80-col command middle-ellipsizes it within 80 cols while keeping suffix.
+    // Moving down to the >80-col command keeps menu height stationary and shows a wider
+    // middle-ellipsized command name in the detail row below options while preserving its suffix.
     editor.handleInput("\x1b[B");
     editor.handleInput("\x1b[B");
     const gammaLines = editor.render(80);
+    expect(gammaLines).toHaveLength(lines80.length);
     for (const line of gammaLines) {
       expect(visibleWidth(line)).toBeLessThanOrEqual(80);
     }
-    const gammaSelected = stripTerminalSequences(
-      gammaLines.find((l) => stripTerminalSequences(l).includes("→ "))!,
-    );
+    const gammaMenu = gammaLines.slice(3).map((l) => stripTerminalSequences(l).trimEnd());
+    const gammaSelected = gammaMenu[2]!;
+    expect(gammaSelected).toContain("→ ");
     expect(gammaSelected).toContain("…");
     expect(gammaSelected).toContain("columns-gamma");
+    expect(gammaSelected).toContain("Run gamma workflow");
+    const gammaDetail = gammaMenu[longCommands.length]!;
+    expect(gammaDetail).toContain("…");
+    expect(gammaDetail).toContain("exceeds-eighty-columns-gamma");
 
-    // Clicking the CJK row below the expanded selected command selects the exact target item.
+    // Clicking the detail row below options does nothing; clicking the CJK option row selects it.
+    editor.handleMouse(leftClick(6, gammaLines.length - 1, 80, gammaLines.length));
+    expect(editor.getText()).toBe("/");
     const cjkRowIdx = gammaLines.findIndex((l) =>
       stripTerminalSequences(l).includes("前端构建验证"),
     );
-    expect(cjkRowIdx).toBeGreaterThan(3);
+    expect(cjkRowIdx).toBe(6);
     editor.handleMouse(leftClick(6, cjkRowIdx, 80, gammaLines.length));
     expect(editor.getText()).toBe("/工作区自动化检查流水线-前端构建验证 ");
 
