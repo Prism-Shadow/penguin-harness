@@ -23,6 +23,28 @@ export interface ScreenThemeOptions {
   readonly colorDepth?: TerminalColorDepth;
 }
 
+/** Semantic text styles for the dense text-first status footer. */
+export interface FooterTheme {
+  readonly model: (text: string) => string;
+  readonly provider: (text: string) => string;
+  readonly path: (text: string) => string;
+  readonly title: (text: string) => string;
+  readonly branch: (text: string) => string;
+  readonly separator: (text: string) => string;
+  readonly hint: (text: string) => string;
+  readonly metric: (text: string) => string;
+  readonly metricStrong: (text: string) => string;
+  readonly sparkline: (text: string) => string;
+  readonly permissionAllowAll: (text: string) => string;
+  readonly permissionReadOnly: (text: string) => string;
+  readonly permissionAlwaysAsk: (text: string) => string;
+  readonly permissionDenyAll: (text: string) => string;
+  readonly permissionOther: (text: string) => string;
+  readonly agentHeader: (text: string) => string;
+  readonly agentLabel: (text: string) => string;
+  readonly agentWaiting: (text: string) => string;
+}
+
 /**
  * Crisp Codex-inspired terminal theme using native ANSI SGR foreground colors,
  * semantic Markdown roles, and subtle adaptive surface shading on 256/truecolor terminals.
@@ -59,6 +81,7 @@ export interface ScreenTheme {
   readonly borderActive: (text: string) => string;
   readonly placeholder: (text: string) => string;
   readonly tone: (tone: NoticeTone, text: string) => string;
+  readonly footer: FooterTheme;
   readonly editor: EditorTheme;
   readonly selectList: SelectListTheme;
   readonly markdown: MarkdownTheme;
@@ -319,6 +342,140 @@ export function shadeSurfaceLines(
   return lines.map((line) => theme.shadeRow(line, width));
 }
 
+interface FooterSgrPalette {
+  readonly model: string;
+  readonly path: string;
+  readonly title: string;
+  readonly branch: string;
+  readonly sparkline: string;
+  readonly permissionAllowAll: string;
+  readonly permissionReadOnly: string;
+  readonly permissionAlwaysAsk: string;
+  readonly permissionDenyAll: string;
+  readonly agentHeader: string;
+  readonly agentLabel: string;
+  readonly agentWaiting: string;
+}
+
+const FOOTER_PALETTE_TRUECOLOR_DARK: FooterSgrPalette = {
+  model: "\x1b[1;38;2;242;201;107m",
+  path: "\x1b[38;2;134;210;142m",
+  title: "\x1b[38;2;244;169;124m",
+  branch: "\x1b[38;2;196;167;231m",
+  sparkline: "\x1b[38;2;116;199;212m",
+  permissionAllowAll: "\x1b[1;38;2;243;108;108m",
+  permissionReadOnly: "\x1b[1;38;2;126;214;148m",
+  permissionAlwaysAsk: "\x1b[1;38;2;118;196;240m",
+  permissionDenyAll: "\x1b[1;38;2;245;174;98m",
+  agentHeader: "\x1b[1;38;2;116;199;212m",
+  agentLabel: "\x1b[38;2;196;167;231m",
+  agentWaiting: "\x1b[1;38;2;245;174;98m",
+};
+
+const FOOTER_PALETTE_TRUECOLOR_LIGHT: FooterSgrPalette = {
+  model: "\x1b[1;38;2;154;103;0m",
+  path: "\x1b[38;2;26;127;55m",
+  title: "\x1b[38;2;188;76;0m",
+  branch: "\x1b[38;2;111;66;193m",
+  sparkline: "\x1b[38;2;14;116;144m",
+  permissionAllowAll: "\x1b[1;38;2;207;34;46m",
+  permissionReadOnly: "\x1b[1;38;2;26;127;55m",
+  permissionAlwaysAsk: "\x1b[1;38;2;9;105;218m",
+  permissionDenyAll: "\x1b[1;38;2;154;82;0m",
+  agentHeader: "\x1b[1;38;2;14;116;144m",
+  agentLabel: "\x1b[38;2;111;66;193m",
+  agentWaiting: "\x1b[1;38;2;154;82;0m",
+};
+
+const FOOTER_PALETTE_256_DARK: FooterSgrPalette = {
+  model: "\x1b[1;38;5;221m",
+  path: "\x1b[38;5;114m",
+  title: "\x1b[38;5;216m",
+  branch: "\x1b[38;5;183m",
+  sparkline: "\x1b[38;5;80m",
+  permissionAllowAll: "\x1b[1;38;5;203m",
+  permissionReadOnly: "\x1b[1;38;5;78m",
+  permissionAlwaysAsk: "\x1b[1;38;5;117m",
+  permissionDenyAll: "\x1b[1;38;5;215m",
+  agentHeader: "\x1b[1;38;5;80m",
+  agentLabel: "\x1b[38;5;183m",
+  agentWaiting: "\x1b[1;38;5;215m",
+};
+
+const FOOTER_PALETTE_256_LIGHT: FooterSgrPalette = {
+  model: "\x1b[1;38;5;136m",
+  path: "\x1b[38;5;28m",
+  title: "\x1b[38;5;166m",
+  branch: "\x1b[38;5;98m",
+  sparkline: "\x1b[38;5;30m",
+  permissionAllowAll: "\x1b[1;38;5;160m",
+  permissionReadOnly: "\x1b[1;38;5;28m",
+  permissionAlwaysAsk: "\x1b[1;38;5;25m",
+  permissionDenyAll: "\x1b[1;38;5;130m",
+  agentHeader: "\x1b[1;38;5;30m",
+  agentLabel: "\x1b[38;5;98m",
+  agentWaiting: "\x1b[1;38;5;130m",
+};
+
+const FOOTER_PALETTE_BASIC: FooterSgrPalette = {
+  model: "\x1b[1;33m",
+  path: "\x1b[32m",
+  title: "\x1b[33m",
+  branch: "\x1b[35m",
+  sparkline: "\x1b[36m",
+  permissionAllowAll: "\x1b[1;31m",
+  permissionReadOnly: "\x1b[1;32m",
+  permissionAlwaysAsk: "\x1b[1;36m",
+  permissionDenyAll: "\x1b[1;35m",
+  agentHeader: "\x1b[1;36m",
+  agentLabel: "\x1b[35m",
+  agentWaiting: "\x1b[1;33m",
+};
+
+function resolveFooterPalette(
+  colorDepth: TerminalColorDepth,
+  appearance: TerminalAppearance,
+): FooterSgrPalette {
+  if (colorDepth === "truecolor") {
+    return appearance === "light" ? FOOTER_PALETTE_TRUECOLOR_LIGHT : FOOTER_PALETTE_TRUECOLOR_DARK;
+  }
+  if (colorDepth === "256") {
+    return appearance === "light" ? FOOTER_PALETTE_256_LIGHT : FOOTER_PALETTE_256_DARK;
+  }
+  return FOOTER_PALETTE_BASIC;
+}
+
+function buildFooterTheme(
+  colorEnabled: boolean,
+  colorDepth: TerminalColorDepth,
+  appearance: TerminalAppearance,
+  dim: (text: string) => string,
+  accentBold: (text: string) => string,
+): FooterTheme {
+  const palette = resolveFooterPalette(colorDepth, appearance);
+  const plain = (text: string): string => text;
+  return {
+    model: wrapSgr(colorEnabled, palette.model),
+    provider: dim,
+    path: wrapSgr(colorEnabled, palette.path),
+    title: wrapSgr(colorEnabled, palette.title),
+    branch: wrapSgr(colorEnabled, palette.branch),
+    separator: dim,
+    hint: dim,
+    metric: dim,
+    metricStrong: plain,
+    sparkline: wrapSgr(colorEnabled, palette.sparkline),
+    permissionAllowAll: wrapSgr(colorEnabled, palette.permissionAllowAll),
+    permissionReadOnly: wrapSgr(colorEnabled, palette.permissionReadOnly),
+    permissionAlwaysAsk: wrapSgr(colorEnabled, palette.permissionAlwaysAsk),
+    permissionDenyAll: wrapSgr(colorEnabled, palette.permissionDenyAll),
+    permissionOther: accentBold,
+    agentHeader: wrapSgr(colorEnabled, palette.agentHeader),
+    agentLabel: wrapSgr(colorEnabled, palette.agentLabel),
+    agentWaiting: wrapSgr(colorEnabled, palette.agentWaiting),
+  };
+}
+
 /** Build the Codex-inspired adaptive terminal theme for the TUI screen. */
 export function createScreenTheme(
   colorEnabled: boolean,
@@ -431,6 +588,8 @@ export function createScreenTheme(
     }
   };
 
+  const footer = buildFooterTheme(colorEnabled, colorDepth, appearance, dim, accentBold);
+
   return {
     colorEnabled,
     appearance,
@@ -459,6 +618,7 @@ export function createScreenTheme(
     borderActive,
     placeholder,
     tone,
+    footer,
     editor,
     selectList,
     markdown,
