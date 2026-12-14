@@ -42,7 +42,6 @@ import {
   addressOf,
   builtinUsable,
   chromeInfo,
-  currentActivity,
   guestForTab,
   startPageShown,
   tabBusy,
@@ -54,6 +53,7 @@ import { BrowserToolbar } from "./browser-toolbar";
 import { chromeStanding } from "./chrome-status-row";
 import { ChromeSurface } from "./chrome-surface";
 import { ClearDataDialog } from "./clear-data-dialog";
+import { DrivingBar } from "./driving-bar";
 import { HomepageDialog } from "./homepage-dialog";
 import { ImportDialog } from "./import-dialog";
 import { heavyTabMemory, loadWarningText } from "./load";
@@ -261,7 +261,6 @@ function BrowserSurface({
         tab={tab}
         address={address}
         addressPending={tab === null && !firstTabAvailable}
-        activity={currentActivity(state)}
         loadWarning={loadWarningText(state.metrics, state.tabs.length)}
         hostsPage={guestForTab(state, tabId) !== null}
         addressRef={addressRef}
@@ -278,6 +277,7 @@ function BrowserSurface({
         onDevTools={() => drive(tabId, (view) => view.openDevTools())}
         pageSize={<PageSizeMenu tab={tab} slot={slotSize} />}
       />
+      {tab !== null && <DrivingBar state={state} tabId={tab.id} />}
       {/* A page with a fixed size is drawn scaled down inside the slot: the muted ground around
           it shows where the page ends, whatever the page's own background. */}
       <div

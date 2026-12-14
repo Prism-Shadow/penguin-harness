@@ -41,7 +41,8 @@ import { handleError } from "./host.js";
 import { FakeShell, evaluated, expressionOf, tab } from "./fake-shell.js";
 
 const FAST = {
-  settleMs: 0,
+  quietMs: 0,
+  inputPace: 0,
   reloadWaitMs: 200,
   loadWaitMs: 500,
   openClaimMs: 1_000,

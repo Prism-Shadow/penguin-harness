@@ -17,6 +17,8 @@ import type { StreamRenderContext } from "../message-stream";
 import type { ForkTarget } from "../task-stats-line";
 import type { RequestFailure } from "../request-failure-report";
 import { prepareNewChatDraft } from "../new-chat";
+import type { StoppedMessage } from "../stopped-turn";
+import { readStoppedMessage } from "../stopped-turn-content";
 import { DRAFT_SESSION_ID } from "../draft-sessions";
 
 import { openPanel } from "../../dock";
@@ -44,6 +46,7 @@ export function useMainChatActions(scope: ReturnType<typeof useMainChatControls>
     statFiles,
     onStop,
     onRetry,
+    composerRef,
     a2uiActions,
     onApprove,
     onSendToBackground,
@@ -58,6 +61,17 @@ export function useMainChatActions(scope: ReturnType<typeof useMainChatControls>
     if (user && projectId) prepareNewChatDraft(user.userId, projectId);
     navigate(`/chat/${DRAFT_SESSION_ID}`);
   }, [user, projectId, navigate]);
+
+  // "Edit" on a stopped run's marker: the message that opened the run goes back to the
+  // composer, its images and files read back first. The stopped turn stays as it is — still
+  // held, like Retry's — and the edited message goes out as a new one when the user sends it.
+  const onEditStopped = useCallback(
+    async (message: StoppedMessage): Promise<boolean> => {
+      const restored = await readStoppedMessage(message);
+      return composerRef.current?.restoreMessage(restored) ?? false;
+    },
+    [composerRef],
+  );
 
   // Auth-dead notice primary CTA: the Models page is where the credential is actually fixed.
 
@@ -133,9 +147,10 @@ export function useMainChatActions(scope: ReturnType<typeof useMainChatControls>
     onGiveUp: () => {
       void onStop();
     },
-    // Retry after a failed run: offered only while the composer could send — a Session on
-    // screen with nothing running or compacting, the same state its Send requires.
-    ...(selected && stream.taskState === "idle" ? { onRetry } : {}),
+    // Retry after a failed run, and Edit beside it after a stopped one: offered only while the
+    // composer could send — a Session on screen with nothing running or compacting, the same
+    // state its Send requires.
+    ...(selected && stream.taskState === "idle" ? { onRetry, onEditStopped } : {}),
     onShowFailure: setFailureShown,
     onOpenFile: openWorkspaceFile,
     onOpenSubagent: (sessionId, origin) => {

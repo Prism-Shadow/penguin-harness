@@ -1488,6 +1488,8 @@ export const en: Strings = {
     checkingBody: "Checking for updates…",
     /** Nothing is known yet: no check has answered since the page loaded. */
     notChecked: "Not checked yet",
+    /** The desktop window, while the desktop app is not linked to the server it shows (it links within moments of opening). */
+    unlinked: "The desktop app is not connected to the server yet",
     upToDate: "You're on the latest version",
     checkFailed: "Update check failed — try again later",
     checkDisabled: "Update checks are disabled (PENGUIN_UPDATE_CHECK=off)",
@@ -1605,6 +1607,36 @@ export const en: Strings = {
     taskCompleteTitle: "Task completed",
     /** `session` is the Session title (defaultSessionTitle when unnamed). */
     taskCompleteBody: (session: string): string => `"${session}" has finished — click to view`,
+  },
+
+  downloads: {
+    title: "Downloads",
+    counts: (running: number, waiting: number): string =>
+      [running > 0 ? `${running} active` : "", waiting > 0 ? `${waiting} waiting` : ""]
+        .filter(Boolean)
+        .join(", "),
+    list: "Downloads",
+    close: "Close downloads panel",
+    resize: "Resize downloads panel",
+    clearFinished: "Clear finished",
+    waiting: "Waiting",
+    starting: "Starting…",
+    cancelled: "Cancelled",
+    interrupted: "Interrupted",
+    speed: (perSecond: string): string => `${perSecond}/s`,
+    speedAndLeft: (speed: string, left: string): string => `${speed}, ${left} left`,
+    seconds: (n: number): string => `${n} s`,
+    minutes: (n: number): string => `${n} min`,
+    hours: (n: number): string => `${n} h`,
+    networkDropped: "Network connection lost",
+    failedWith: (status: number, reason: string): string => `Error ${status}: ${reason}`,
+    saveFailed: "Could not write the file",
+    cancel: "Cancel",
+    retry: "Retry",
+    open: "Open",
+    showInFolder: "Show in folder",
+    remove: "Remove from list",
+    showPanel: "Show downloads",
   },
 
   find: {
@@ -1790,10 +1822,7 @@ export const en: Strings = {
     copyCommand: "Copy command",
     /** Dialog raised over the login form when the server refused a sign-in link (spent, expired, or never valid). */
     claimFailedTitle: "Sign-in link no longer works",
-    /** Desktop deployment: the shell mints a fresh link every time it starts, so restarting it is the way back in. */
-    claimFailedDesktop:
-      "This one-time sign-in link has already been used or has expired. Restart the PenguinHarness desktop app to get a fresh link and be signed in automatically, or sign in with your username and password below.",
-    /** Everywhere else: nobody at this browser can mint a link, so the way in is the form below or whoever runs the server. */
+    /** Nobody at this browser can mint a link, so the way in is the form below or whoever runs the server. */
     claimFailedServer:
       "The first-login link stops working once the server has a password, and a restart replaces it with a new one. Sign in with your username and password below, or ask your administrator for a new sign-in link.",
   },
@@ -2495,7 +2524,7 @@ export const en: Strings = {
     addGroup: "Add group",
     addGroupTitle: "Add group",
     addGroupDesc:
-      '"Import models" detects (or lets you pick) the endpoint\'s protocol and imports the models you tick from its list; they all follow the group\'s base URL, API key and protocol. "Create only" makes the group for you to add models one by one. A group appears once its first model is saved.',
+      '"Import models" detects or picks the endpoint\'s protocol and imports the models you tick; if it cannot list them, type their IDs instead. All follow the group\'s base URL, API key and protocol. "Create only" makes the group to add models one by one. A group appears once its first model is saved.',
     groupModeCreate: "Create only",
     groupModeImport: "Import models",
     groupImportFetch: "Fetch model list",
@@ -2511,14 +2540,28 @@ export const en: Strings = {
     groupImportListing: "Fetching model list…",
     groupImportSaving: (n: number): string =>
       n === 1 ? "Importing 1 model…" : `Importing ${n} models…`,
-    groupImportUnsupported: "This protocol cannot list models — add them manually",
-    groupImportFailed: "Fetching the model list failed",
-    groupImportEmpty: "No models to import from this endpoint",
+    groupImportUnsupported: "This protocol cannot list models — type the model IDs below",
+    groupImportFailed: (reason: string | null): string =>
+      reason
+        ? `Fetching the model list failed (${reason}) — type the model IDs below`
+        : "Fetching the model list failed — type the model IDs below",
+    groupImportEmpty: "No models to import from this endpoint — type the model IDs below",
     groupImported: (added: number, skipped: number): string => {
       const models = added === 1 ? "1 model" : `${added} models`;
       if (skipped === 0) return `Imported ${models}`;
       return `Imported ${models}, skipped ${skipped === 1 ? "1 entry" : `${skipped} entries`}`;
     },
+    groupManualIds: "Model IDs",
+    groupManualHint: "One per line; each uses this group's base URL, API key and protocol",
+    groupManualAdd: (n: number): string => (n === 1 ? "Add 1 model" : `Add ${n} models`),
+    groupManualSaving: (n: number): string => (n === 1 ? "Adding 1 model…" : `Adding ${n} models…`),
+    groupManualAdded: (added: number, skipped: number): string => {
+      const models = added === 1 ? "1 model" : `${added} models`;
+      if (skipped === 0) return `Added ${models}`;
+      return `Added ${models}, skipped ${skipped === 1 ? "1 entry" : `${skipped} entries`}`;
+    },
+    groupManualTestOk: (modelId: string, ms: number): string => `${modelId}: Connected (${ms} ms)`,
+    groupManualTestFailed: (modelId: string, msg: string): string => `${modelId}: Failed: ${msg}`,
     groupNameLabel: "Group name",
     groupNameHint: "Starts with a lowercase letter / digit; may contain - and _",
     groupNameInvalid:
@@ -4785,6 +4828,8 @@ Example: Optimize the current app's interface so complete beginners with no tech
     },
     /** "Retry" on the line a run ended on (the error banner, a reconnect line that gave up, or the stop marker): sends the unfinished turn's input again, with no new message. */
     retryRun: "Retry",
+    /** "Edit" beside Retry on a stopped run's marker: puts the message that opened the run back in the composer. */
+    editStopped: "Edit",
     /** Toast when Retry finds nothing held: the unfinished turn's input already went out with a later message. */
     retryNothing: "Nothing to retry: that turn's input has already been sent.",
     imageAlt: "Image uploaded by user",
@@ -5324,7 +5369,8 @@ Example: Optimize the current app's interface so complete beginners with no tech
     uploadImage: "Upload image",
     uploadImageDesc: "Attach images to this message",
     uploadFile: "Upload file",
-    uploadFileDesc: "Saved to the session scratchpad; the model reads them by path",
+    uploadFileDesc:
+      "Saved to the session scratchpad; the model reads them by path. Photos join the images",
     removeFile: "Remove file",
     attachmentTooLarge: (name: string, limitMb: number): string =>
       `${name} exceeds the ${limitMb}MB limit and was not attached.`,
@@ -5336,6 +5382,25 @@ Example: Optimize the current app's interface so complete beginners with no tech
     /** A paste too long for the text box, attached as a text file instead. */
     longPasteAttached: (name: string): string =>
       `The pasted text was long, so it was attached as ${name}.`,
+    /** Toast: a picked batch went past the per-message image count; the rest were not added. */
+    tooManyImages: (max: number, dropped: number): string =>
+      `A message can carry at most ${max} images; ${dropped} more were not attached.`,
+    /** Toast: a picked batch went past the per-message file count; the rest were not added. */
+    tooManyFiles: (max: number, dropped: number): string =>
+      `A message can carry at most ${max} files; ${dropped} more were not attached.`,
+    /** Toast on send while an attachment is still being processed or uploaded. */
+    attachmentsPending: "Attachments are still processing or uploading; send once they finish.",
+    /** Toast on send while an attachment stopped on an error. */
+    attachmentsFailed: "Some attachments did not upload; retry or remove them before sending.",
+    /** A staged tile's state, for its hint and accessible name. */
+    attachmentProcessing: "Processing",
+    attachmentUploading: (percent: number): string => `Uploading ${percent}%`,
+    attachmentUnreadable: "This image can't be read",
+    attachmentHeic:
+      "This browser can't read HEIC photos. Set the camera to save JPEG (Most Compatible), or share the photo as a JPEG.",
+    attachmentUploadFailed: "Upload failed; click to retry",
+    attachmentRefused: (reason: string): string => `Upload refused: ${reason}`,
+    retryUpload: "Retry upload",
     goalMode: "Goal mode",
     goalModeDesc: "Loop until the goal completes",
     goalBudgetLabel: "Token budget",
@@ -5806,6 +5871,7 @@ Example: Optimize the current app's interface so complete beginners with no tech
     root: ".",
     empty: "Empty directory",
     previewUnsupported: "Preview not supported for this type; download instead",
+    previewUnplayable: "The browser can't play this file; download instead",
     uploadedCount: (n: number): string => (n === 1 ? "1 file uploaded" : `${n} files uploaded`),
     uploading: (done: number, total: number): string => `Uploading ${done}/${total}…`,
     /** Oversize picks are named and skipped before anything is read. */
@@ -5910,11 +5976,25 @@ Example: Optimize the current app's interface so complete beginners with no tech
     total: "Total",
     tokens: "Tokens",
     requests: "Requests",
-    /** The summary row of the requests a plugin made for its tools (counted in Requests and Cost, not in Tokens). */
-    toolRequestsIncluded: "Incl. tool requests",
-    /** The card listing tool requests by what they were for. */
+    /** The section of the requests a plugin made for its tools: their count and cost in all, then one row per purpose. */
     toolRequests: "Tool requests",
     toolColumn: "Tool",
+    /**
+     * A tool request's name by its purpose (`<package>:<operation>`), as the multimodal-tools
+     * plugin names its operations in Settings; a purpose not listed shows its operation id.
+     */
+    toolPurposes: {
+      "@penguinharness/multimodal-tools:t2t": "Text generation",
+      "@penguinharness/multimodal-tools:i2t": "Image understanding",
+      "@penguinharness/multimodal-tools:search": "Web search",
+      "@penguinharness/multimodal-tools:fetch": "Fetch a web page",
+      "@penguinharness/multimodal-tools:t2i": "Image generation",
+      "@penguinharness/multimodal-tools:t2v": "Video generation",
+      "@penguinharness/multimodal-tools:t2s": "Speech synthesis",
+      "@penguinharness/multimodal-tools:s2t": "Speech recognition",
+      "@penguinharness/multimodal-tools:polish": "Polish dictation",
+      "@penguinharness/multimodal-tools:read-aloud": "Read aloud",
+    } as Record<string, string | undefined>,
     rangeDates: "Start and end dates",
     colCacheRead: "cache_read",
     colCacheWrite: "cache_write",
@@ -6867,9 +6947,10 @@ Example: Optimize the current app's interface so complete beginners with no tech
       theme_not_found: "That theme pack no longer exists.",
       themes_unavailable:
         "This server's build carries no built-in theme pack sources, so theme packs cannot be imported or exported for now.",
-      desktop_single_user: "The desktop app is single-user; user management is unavailable.",
       not_found: "This resource does not exist, or you do not have access.",
       trace_body_not_found: "This part is no longer in the conversation's Trace.",
+      history_too_large:
+        "This conversation's history is too large to read at once; read it page by page.",
       machine_refused: "The machine refused this read.",
       machine_no_answer: "The machine didn't answer.",
       not_connected: "This machine isn't connected right now; try again once it is.",

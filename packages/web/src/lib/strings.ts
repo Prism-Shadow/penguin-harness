@@ -1597,6 +1597,8 @@ export const zh = {
     checkingBody: "正在检查更新…",
     /** Nothing is known yet: no check has answered since the page loaded. */
     notChecked: "尚未检查更新",
+    /** The desktop window, while the desktop app is not linked to the server it shows (it links within moments of opening). */
+    unlinked: "桌面应用尚未连上服务端",
     upToDate: "已是最新版本",
     checkFailed: "检查更新失败，请稍后重试",
     checkDisabled: "更新检查已关闭（PENGUIN_UPDATE_CHECK=off）",
@@ -1705,6 +1707,43 @@ export const zh = {
     taskCompleteTitle: "任务完成",
     /** `session` is the Session title (defaultSessionTitle when unnamed). */
     taskCompleteBody: (session: string): string => `「${session}」已完成，点击查看`,
+  },
+
+  /** The download panel (lib/downloads/): its header, each row's words and actions. */
+  downloads: {
+    title: "下载",
+    /** Beside the title while some are moving or waiting: each count named only when it is not zero. */
+    counts: (running: number, waiting: number): string =>
+      [running > 0 ? `${running} 项进行中` : "", waiting > 0 ? `${waiting} 项等待` : ""]
+        .filter(Boolean)
+        .join("，"),
+    list: "下载列表",
+    close: "关闭下载面板",
+    /** The dock column's edge handle. */
+    resize: "调整下载面板宽度",
+    clearFinished: "清除已完成",
+    waiting: "等待中",
+    starting: "正在开始…",
+    cancelled: "已取消",
+    interrupted: "已中断",
+    /** Speed in bytes per second, already formatted (`1.2MB`). */
+    speed: (perSecond: string): string => `${perSecond}/s`,
+    /** The speed and the time left, both already formatted (`1.2MB/s`, `8 秒`). */
+    speedAndLeft: (speed: string, left: string): string => `${speed}，剩余 ${left}`,
+    seconds: (n: number): string => `${n} 秒`,
+    minutes: (n: number): string => `${n} 分钟`,
+    hours: (n: number): string => `${n} 小时`,
+    networkDropped: "网络连接中断",
+    /** A failure the server explained: its status and its words. */
+    failedWith: (status: number, reason: string): string => `错误 ${status}：${reason}`,
+    saveFailed: "无法写入文件",
+    cancel: "取消",
+    retry: "重试",
+    open: "打开",
+    showInFolder: "在文件夹中显示",
+    remove: "从列表中移除",
+    /** The command palette's entry that brings the panel back. */
+    showPanel: "显示下载",
   },
 
   /**
@@ -1906,10 +1945,7 @@ export const zh = {
     copyCommand: "复制命令",
     /** Dialog raised over the login form when the server refused a sign-in link (spent, expired, or never valid). */
     claimFailedTitle: "登录链接已失效",
-    /** Desktop deployment: the shell mints a fresh link every time it starts, so restarting it is the way back in. */
-    claimFailedDesktop:
-      "这个一次性登录链接已被使用或已失效。重启 PenguinHarness 桌面应用即可生成新的登录链接并自动登录；也可以在下方用账号密码登录。",
-    /** Everywhere else: nobody at this browser can mint a link, so the way in is the form below or whoever runs the server. */
+    /** Nobody at this browser can mint a link, so the way in is the form below or whoever runs the server. */
     claimFailedServer:
       "首次登录链接在服务端设置密码后即失效，重启服务端也会换发新的链接。请在下方用账号密码登录，或向管理员索取新的登录链接。",
   },
@@ -2637,7 +2673,7 @@ export const zh = {
     addGroup: "新增分组",
     addGroupTitle: "新增分组",
     addGroupDesc:
-      "「导入模型」检测（或手选）端点协议，列出它提供的模型并导入你勾选的；导入的模型都跟随分组的 base URL、API key 与协议。「仅新增分组」只建组，模型逐个添加。分组在保存首个模型后出现。",
+      "「导入模型」检测或手选端点协议，导入你勾选的模型；端点列不出模型时可直接填写模型 ID。这些模型都跟随分组的 base URL、API key 与协议。「仅新增分组」只建组，模型逐个添加。分组在保存首个模型后出现。",
     groupModeCreate: "仅新增分组",
     groupModeImport: "导入模型",
     /** The import's first action: list the endpoint's models into the pick list. */
@@ -2657,11 +2693,26 @@ export const zh = {
     groupImportKeyHint: "该端点的 API key（URL 不是厂商官方地址时必填）",
     groupImportListing: "正在获取模型列表…",
     groupImportSaving: (n: number): string => `正在导入 ${n} 个模型…`,
-    groupImportUnsupported: "该协议不支持列出模型，请手动添加",
-    groupImportFailed: "获取模型列表失败",
-    groupImportEmpty: "该端点没有可导入的模型",
+    /** The three ways a listing comes to nothing; each points at the model-ID box it opens below. */
+    groupImportUnsupported: "该协议不支持列出模型，请在下方填写模型 ID",
+    groupImportFailed: (reason: string | null): string =>
+      reason
+        ? `获取模型列表失败（${reason}），请在下方填写模型 ID`
+        : "获取模型列表失败，请在下方填写模型 ID",
+    groupImportEmpty: "该端点没有可导入的模型，请在下方填写模型 ID",
     groupImported: (added: number, skipped: number): string =>
       skipped > 0 ? `已导入 ${added} 个模型，跳过 ${skipped} 个条目` : `已导入 ${added} 个模型`,
+    /** The model-ID box a failed listing opens: its label, and the rule under it. */
+    groupManualIds: "模型 ID",
+    groupManualHint: "每行一个；都使用该分组的 base URL、API key 与协议",
+    /** The box's save action: add the typed models. */
+    groupManualAdd: (n: number): string => `添加 ${n} 个模型`,
+    groupManualSaving: (n: number): string => `正在添加 ${n} 个模型…`,
+    groupManualAdded: (added: number, skipped: number): string =>
+      skipped > 0 ? `已添加 ${added} 个模型，跳过 ${skipped} 个条目` : `已添加 ${added} 个模型`,
+    /** The box's connection test runs on its first ID and names it. */
+    groupManualTestOk: (modelId: string, ms: number): string => `${modelId}：连通正常（${ms} ms）`,
+    groupManualTestFailed: (modelId: string, msg: string): string => `${modelId}：连通失败：${msg}`,
     groupNameLabel: "分组名",
     groupNameHint: "小写字母 / 数字开头，可含 - 与 _",
     groupNameInvalid: "分组名只能用小写字母、数字、- 与 _（首字符为字母或数字），长度不超过 32",
@@ -5001,6 +5052,8 @@ export const zh = {
     },
     /** "Retry" on the line a run ended on (the error banner, a reconnect line that gave up, or the stop marker): sends the unfinished turn's input again, with no new message. */
     retryRun: "重试",
+    /** "Edit" beside Retry on a stopped run's marker: puts the message that opened the run back in the composer. */
+    editStopped: "修改",
     /** Toast when Retry finds nothing held: the unfinished turn's input already went out with a later message. */
     retryNothing: "没有可重试的内容：那一轮的输入已随后续消息发出。",
     imageAlt: "用户上传的图片",
@@ -5614,7 +5667,7 @@ export const zh = {
     uploadImage: "上传图片",
     uploadImageDesc: "为本条消息附加图片",
     uploadFile: "上传文件",
-    uploadFileDesc: "文件存入会话临时目录，模型按路径读取",
+    uploadFileDesc: "文件存入会话临时目录，模型按路径读取；照片随图片发送",
     removeFile: "移除文件",
     /**
      * Toast for a picked file rejected before reading. The limit is admin-settable and differs
@@ -5629,6 +5682,25 @@ export const zh = {
     dropFilesGoalHint: "目标模式仅支持附加图片，文件未添加。",
     /** A paste too long for the text box, attached as a text file instead. */
     longPasteAttached: (name: string): string => `粘贴的文本较长，已作为附件 ${name} 添加。`,
+    /** Toast: a picked batch went past the per-message image count; the rest were not added. */
+    tooManyImages: (max: number, dropped: number): string =>
+      `一条消息最多附 ${max} 张图片，另外 ${dropped} 张未添加。`,
+    /** Toast: a picked batch went past the per-message file count; the rest were not added. */
+    tooManyFiles: (max: number, dropped: number): string =>
+      `一条消息最多附 ${max} 个文件，另外 ${dropped} 个未添加。`,
+    /** Toast on send while an attachment is still being processed or uploaded. */
+    attachmentsPending: "附件还在处理或上传，完成后再发送。",
+    /** Toast on send while an attachment stopped on an error. */
+    attachmentsFailed: "有附件未能上传，重试或移除后再发送。",
+    /** A staged tile's state, for its hint and accessible name. */
+    attachmentProcessing: "正在处理",
+    attachmentUploading: (percent: number): string => `正在上传 ${percent}%`,
+    attachmentUnreadable: "无法读取这张图片",
+    attachmentHeic:
+      "此浏览器无法读取 HEIC 照片。请把相机格式设为 JPEG（兼容性优先），或将照片以 JPEG 分享后再添加。",
+    attachmentUploadFailed: "上传失败，点击重试",
+    attachmentRefused: (reason: string): string => `上传被拒绝：${reason}`,
+    retryUpload: "重试上传",
     goalMode: "目标模式",
     goalModeDesc: "循环运行直至目标完成",
     goalBudgetLabel: "Token 预算",
@@ -6084,6 +6156,8 @@ export const zh = {
     root: ".",
     empty: "空目录",
     previewUnsupported: "该类型不支持预览，请下载查看",
+    /** A video or audio file whose encoding the browser cannot decode. */
+    previewUnplayable: "浏览器无法播放该文件，请下载查看",
     uploadedCount: (n: number): string => `已上传 ${n} 个文件`,
     uploading: (done: number, total: number): string => `正在上传 ${done}/${total}…`,
     /** Oversize picks are named and skipped before anything is read. */
@@ -6180,11 +6254,25 @@ export const zh = {
     total: "累计",
     tokens: "Token",
     requests: "请求数",
-    /** The summary row of the requests a plugin made for its tools (counted in the request count and the cost, not in Token). */
-    toolRequestsIncluded: "其中工具请求",
-    /** The card listing tool requests by what they were for. */
+    /** The section of the requests a plugin made for its tools: their count and cost in all, then one row per purpose. */
     toolRequests: "工具请求",
     toolColumn: "工具",
+    /**
+     * A tool request's name by its purpose (`<package>:<operation>`), as the multimodal-tools
+     * plugin names its operations in Settings; a purpose not listed shows its operation id.
+     */
+    toolPurposes: {
+      "@penguinharness/multimodal-tools:t2t": "文本生成",
+      "@penguinharness/multimodal-tools:i2t": "图片理解",
+      "@penguinharness/multimodal-tools:search": "网页搜索",
+      "@penguinharness/multimodal-tools:fetch": "读取网页",
+      "@penguinharness/multimodal-tools:t2i": "图像生成",
+      "@penguinharness/multimodal-tools:t2v": "视频生成",
+      "@penguinharness/multimodal-tools:t2s": "语音合成",
+      "@penguinharness/multimodal-tools:s2t": "语音识别",
+      "@penguinharness/multimodal-tools:polish": "润色语音输入",
+      "@penguinharness/multimodal-tools:read-aloud": "朗读回复",
+    } as Record<string, string | undefined>,
     /** The range picker's name: it has no visible title in the header's row of filters. */
     rangeDates: "起止日期",
     colCacheRead: "缓存命中",
@@ -7137,9 +7225,9 @@ export const zh = {
       theme_builtin: "内置主题包不能移除。",
       theme_not_found: "该主题包已不存在。",
       themes_unavailable: "这个服务端的构建不含内置主题包的源文件，暂时无法导入或导出主题包。",
-      desktop_single_user: "桌面应用为单用户模式，用户管理不可用。",
       not_found: "资源不存在，或你没有访问权限。",
       trace_body_not_found: "这段内容已不在这个对话的 Trace 中。",
+      history_too_large: "这段对话的历史太大，无法一次读取；请分页读取。",
       machine_refused: "机器拒绝了这次读取。",
       machine_no_answer: "机器没有回应。",
       /** The hub holds no connection to the machine a call is addressed to. */

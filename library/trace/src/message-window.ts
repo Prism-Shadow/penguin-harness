@@ -176,6 +176,20 @@ export interface UnitBoundary {
 }
 
 /**
+ * A cut point inside a Task (a **step** boundary), offered for splitting a single Task that
+ * alone passes a page's byte budget: a main-session `request_begin` that carries the previous
+ * request's tool outputs (every call of that request has its output before it), outside any
+ * compaction span. A retried request is never one — its request_begin follows another in the
+ * same step, which already took the outputs. `stats` is the cumulative prior AT the cut, the
+ * open Task's model-API and tool time so far included (they accrued before the cut);
+ * `taskStartMs` is when that Task opened, from which a client times it whole.
+ */
+export interface StepCut {
+  stats: WindowPriorStats;
+  taskStartMs: number;
+}
+
+/**
  * Aggregate a subagent pointer's child subtree without materializing its messages:
  * the token sum feeds `subagentTokens`, the max timestamp advances the open Task's
  * lastTs exactly as routeNested's touchTask would for every expanded child message.
@@ -279,7 +293,9 @@ function outlineEligible(text: string, sender: string | undefined, isNotice: boo
  * Scan one shard's raw messages, mutating `state` in place and reporting every unit
  * boundary through `onBoundary` (with the cumulative priors AT the cut). `expandChild`
  * resolves a subagent pointer's aggregate (may hit a per-request memo); pass null to
- * skip child reads when the caller does not need subagent totals for this span.
+ * skip child reads when the caller does not need subagent totals for this span. `onStep`
+ * reports the step cut points inside Tasks (see StepCut); it changes no rule, so cached
+ * prefix records stay valid.
  */
 export async function scanMessages(
   state: ScanState,
@@ -288,6 +304,7 @@ export async function scanMessages(
   expandChild: ((sessionId: string) => Promise<ChildAggregate | null>) | null,
   fromOrdinal = 0,
   toOrdinal = messages.length,
+  onStep?: (ordinal: number, cut: StepCut) => void,
 ): Promise<void> {
   // The Session the shard belongs to, as its head names it (an in-session switch's handoff
   // names the Session itself).
@@ -496,6 +513,24 @@ export async function scanMessages(
         continue;
       }
       if (t === "request_begin") {
+        // A step boundary: the request that carries the previous one's tool outputs, every
+        // call of the open Task answered, outside a compaction span.
+        if (
+          onStep !== undefined &&
+          !state.compactionActive &&
+          state.task.open &&
+          state.task.turnToolOutputs &&
+          Object.keys(state.task.openTools).length === 0
+        ) {
+          onStep(i, {
+            stats: {
+              ...state.totals,
+              apiMs: state.totals.apiMs + state.task.apiMs,
+              toolMs: state.totals.toolMs + mergedIntervalMs(state.task.toolIntervals),
+            },
+            taskStartMs: state.task.firstTsMs,
+          });
+        }
         // No item, no run change — but a new request means the previous turn's tool
         // outputs have been sent with it (mirrors stream-model's request_begin reset;
         // compaction requests don't consume the pending turn state).

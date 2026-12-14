@@ -85,12 +85,20 @@ export interface ServerConfig {
    */
   authSessionRenewMs: number;
   /**
-   * Desktop mode (PENGUIN_DESKTOP_TOKEN): the per-launch token minted by the desktop
-   * shell. Non-null enables the one-shot claim link and the Bearer-token shutdown
-   * endpoints and requires a loopback HOST — desktop mode passes the token through a
-   * URL, which must never leave the machine.
+   * Always null. There is no desktop mode any more — the server behaves the same whoever
+   * started it — and PENGUIN_DESKTOP_TOKEN is no longer read. The member stays, null, only
+   * because platforms pushed before its removal name it in the handshake (hmr/capabilities.ts
+   * HMR_INTERFACES) and read null as "no desktop shell"; remove it at 1.0. Typed as a layer
+   * older than this one may publish it (a platform pushed onto such a layer reads its value).
    */
   desktopToken: string | null;
+  /**
+   * PENGUIN_ACCEPT_OWN_ORIGIN=1: the origin check also takes the request's own origin
+   * (OriginRule.acceptOwnOrigin) — the Penguin Remote transition the desktop app sets when it
+   * starts a server; deleted with that transition in 0.3.0. Optional: a layer that predates it
+   * publishes no value, and the platform falls back to `desktopToken` (public-origin.ts).
+   */
+  acceptOwnOrigin?: boolean;
   /**
    * Port announcement file (PENGUIN_PORT_FILE): once the App is up, the actual
    * bound port is written here — the supervising process's way to learn the port when
@@ -235,11 +243,6 @@ export function resolveServerConfig(env: NodeJS.ProcessEnv = process.env): Serve
     throw new Error(`Invalid port configuration PENGUIN_DEV_APP_PORT=${env.PENGUIN_DEV_APP_PORT}`);
   }
   const host = env.HOST ?? "127.0.0.1";
-  const desktopToken = env.PENGUIN_DESKTOP_TOKEN?.trim() || null;
-  // Desktop mode redeems its token through a URL: never allow it off loopback.
-  if (desktopToken !== null && host !== "127.0.0.1" && host !== "localhost") {
-    throw new Error(`Desktop mode requires a loopback HOST (got HOST=${host})`);
-  }
   const cli = cliLaunchFor(env);
   return {
     root,
@@ -255,7 +258,8 @@ export function resolveServerConfig(env: NodeJS.ProcessEnv = process.env): Serve
     seedAdminPassword: env.PENGUIN_SEED_ADMIN_PASSWORD?.trim() || null,
     authSessionTtlMs: 30 * DAY_MS,
     authSessionRenewMs: 29 * DAY_MS,
-    desktopToken,
+    desktopToken: null,
+    acceptOwnOrigin: env.PENGUIN_ACCEPT_OWN_ORIGIN === "1",
     portFile: env.PENGUIN_PORT_FILE?.trim() || null,
     trustProxy: env.PENGUIN_TRUST_PROXY === "1",
     pluginMarketUrl: resolvePluginMarketUrl(env.PENGUIN_PLUGIN_MARKET),
