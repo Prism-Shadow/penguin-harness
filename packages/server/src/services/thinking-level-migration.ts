@@ -11,7 +11,7 @@
  *    (each request applies it per model, as before). The system Agent runs no Sessions and is left.
  * 2. **The Project's new-chat default**: an absent `default_chat.thinking_level` becomes `medium`
  *    as it applies on the default model (the level `medium` runs as where that model does not list
- *    it, MMSP's `appliedThinkingLevelFor`), `medium` when no default model resolves. Written after
+ *    it, MMSP's `appliesAs`), `medium` when no default model resolves. Written after
  *    the Agents, which read the old value.
  * 3. **Sessions** (desk Sessions included): an index row without a level gets its Agent's level as
  *    it applies on the row's model, the level its requests already went out at.

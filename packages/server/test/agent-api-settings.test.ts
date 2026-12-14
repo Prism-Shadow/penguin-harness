@@ -184,7 +184,7 @@ describe("Agent API settings", () => {
 
   // The level stored is the one API runs send: a level the API's model does not list is stored
   // as the level it runs as, on a write that names it and on one that changes the model.
-  it.skipIf(!("thinkingLevelsFor" in mmsp))(
+  it.skipIf(!("thinkingInfo" in mmsp))(
     "stores the thinking level as it applies on the API's model",
     async () => {
       expect(

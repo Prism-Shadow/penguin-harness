@@ -112,8 +112,10 @@ it("sends and records no thinking level on a row that is not opted in, whatever 
 // MMSP before per-row Chat Completions levels sends nothing on this client at all.
 const sendsOnChat =
   ((
-    mmsp as unknown as { thinkingLevelsFor?: (m: string, c: string) => string[] }
-  ).thinkingLevelsFor?.("my-chat-model", "openai-chat").length ?? 0) > 0;
+    mmsp as unknown as {
+      thinkingInfo?: (m: string, c: string) => { levels: string[] } | undefined;
+    }
+  ).thinkingInfo?.("my-chat-model", "openai-chat")?.levels.length ?? 0) > 0;
 
 it.skipIf(!sendsOnChat)("sends the level once the row is opted in", async () => {
   const recorded = await runOnce(false);

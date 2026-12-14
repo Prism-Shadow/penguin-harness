@@ -179,7 +179,7 @@ describe("thinking-level migration", () => {
     expect(s.raw()).toEqual({ default_chat: { thinking_level: "xhigh" } });
   });
 
-  it.skipIf(!("thinkingLevelsFor" in mmsp))(
+  it.skipIf(!("thinkingInfo" in mmsp))(
     "a model that does not list medium gets the level medium runs as there",
     async () => {
       const unset = await writeAgent("helper", "name: Helper\n");

@@ -895,7 +895,7 @@ describe("session-index", () => {
 
   // Every stored level is explicit: a Session created without one stores the Agent's level as
   // it applies on the Session's model, and a later Agent edit leaves it where it is.
-  it.skipIf(!("thinkingLevelsFor" in mmsp))(
+  it.skipIf(!("thinkingInfo" in mmsp))(
     "a new Session stores the Agent's level as it applies on its model",
     async () => {
       const model = { provider: "deepseek", modelId: "deepseek-v4-pro" };

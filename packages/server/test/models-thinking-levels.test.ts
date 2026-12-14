@@ -75,7 +75,7 @@ describe("models thinking levels", () => {
   });
 
   // Needs an MMSP with per-model levels. Drop the guard with the dependency bump that brings it.
-  it.skipIf(!("thinkingLevelsFor" in mmsp))(
+  it.skipIf(!("thinkingInfo" in mmsp))(
     "reports what MMSP derives for a row, narrowed by its override",
     async () => {
       await putModels([
@@ -96,7 +96,7 @@ describe("models thinking levels", () => {
     },
   );
 
-  it.skipIf(!("thinkingLevelsFor" in mmsp))(
+  it.skipIf(!("thinkingInfo" in mmsp))(
     "lists DeepSeek's distinct levels and the level a collapsed one applies as",
     async () => {
       await putModels([{ provider: "deepseek", modelId: "deepseek-v4-pro" }]);
@@ -108,7 +108,7 @@ describe("models thinking levels", () => {
     },
   );
 
-  it.skipIf(!("thinkingLevelsFor" in mmsp))(
+  it.skipIf(!("thinkingInfo" in mmsp))(
     "derives a custom model's levels from its id and protocol",
     async () => {
       await putModels([
@@ -145,8 +145,10 @@ describe("models thinking levels", () => {
   // Needs an MMSP that can send a level on Chat Completions.
   const sendsOnChat =
     ((
-      mmsp as unknown as { thinkingLevelsFor?: (m: string, c: string) => string[] }
-    ).thinkingLevelsFor?.("my-chat-model", "openai-chat").length ?? 0) >= 2;
+      mmsp as unknown as {
+        thinkingInfo?: (m: string, c: string) => { levels: string[] } | undefined;
+      }
+    ).thinkingInfo?.("my-chat-model", "openai-chat")?.levels.length ?? 0) >= 2;
 
   it.skipIf(!sendsOnChat)(
     "opts a custom Chat Completions row in when its override ticks two levels",

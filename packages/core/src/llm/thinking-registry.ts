@@ -18,19 +18,35 @@ import { sameEndpoint } from "../state/model-connection.js";
 /** Clients whose rows send a thinking level only once opted in. */
 export const OPT_IN_THINKING_CLIENTS: ReadonlySet<string> = new Set(["openai-chat"]);
 
-/** The registry fields read here; `thinking_levels` is absent on an MMSP that predates them. */
+/** MMSP's thinking facts for one model on one client: what `thinkingInfo` and a registry row's `thinking` carry. */
+export interface MmspThinkingInfo {
+  /** Distinct levels, low to high; `none` only where it turns thinking off. */
+  levels: string[];
+  /** The model's own default level, one of `levels`. */
+  default?: string;
+  /** For each generic level, the listed level a request at it applies as. */
+  appliesAs?: Partial<Record<string, string>>;
+}
+
+/** The registry fields read here; `thinking` is absent on a row with no levels and on an MMSP that predates it. */
 export interface RegistryThinkingRow {
   model: string;
   client: string;
   base_url: string;
-  thinking_levels?: string[];
-  default_thinking_level?: string;
+  thinking?: MmspThinkingInfo;
 }
 
 const registry: RegistryThinkingRow[] =
   (
     mmsp as unknown as { listSupportedModels?: () => RegistryThinkingRow[] }
   ).listSupportedModels?.() ?? [];
+
+/** MMSP's one thinking function; absent on an MMSP that predates per-model levels. */
+const thinkingInfo = (
+  mmsp as unknown as {
+    thinkingInfo?: (model: string, clientType?: string) => MmspThinkingInfo | undefined;
+  }
+).thinkingInfo;
 
 /** The client a request to this model goes through, or undefined where nothing routes it. */
 export function thinkingClientFor(modelId: string, clientType?: string): string | undefined {
@@ -72,7 +88,7 @@ export function thinkingOptedIn(
   baseUrl?: string,
 ): boolean {
   const row = registryThinkingRow(modelId, client, baseUrl);
-  if (row !== undefined) return (row.thinking_levels?.length ?? 0) > 0;
+  if (row !== undefined) return (row.thinking?.levels.length ?? 0) > 0;
   return namesAChoice(override);
 }
 
@@ -101,26 +117,60 @@ export function withholdsThinking(
   return !thinkingOptedIn(modelId, client, override, baseUrl);
 }
 
-/** The MMSP functions read for one model's default and applied level; absent on an older MMSP. */
-interface MmspLevelFunctions {
-  thinkingLevelsFor(model: string, clientType: string): string[];
-  appliedThinkingLevelFor(model: string, clientType: string, level: string): string | undefined;
-  defaultThinkingLevelFor(model: string, clientType: string): string | undefined;
-}
-const levelFunctions = mmsp as unknown as Partial<MmspLevelFunctions>;
-
 const isLevel = (value: unknown): value is ThinkingLevelName =>
   typeof value === "string" && (THINKING_LEVEL_NAMES as readonly string[]).includes(value);
 
-/** The levels MMSP lists for a model on its client and endpoint; empty where it lists none or cannot say. */
-function listedLevels(modelId: string, client: string, baseUrl?: string): string[] {
+/** A model's thinking levels on its routed client and endpoint, checked against the six names. */
+export interface ModelThinkingInfo {
+  /** The client a request to the model goes through. */
+  client: string;
+  /** Whether MMSP's registry has a row for this model, client and endpoint (it answered alone). */
+  registryRow: boolean;
+  /** Distinct levels, low to high. Empty = no thinking parameter is sent. */
+  levels: ThinkingLevelName[];
+  /** The model's own default, one of `levels`; absent where MMSP names none. */
+  default?: ThinkingLevelName;
+  /** For each of the six generic levels, the listed level a request at it applies as (empty when `levels` is). */
+  appliesAs: Partial<Record<ThinkingLevelName, ThinkingLevelName>>;
+}
+
+/**
+ * MMSP's thinking levels for a model: the registry row's `thinking` where the row's client and
+ * endpoint match one (a gateway may answer differently under the same client; a matched row
+ * without `thinking` has no levels), else `thinkingInfo`, which answers for any model id, a custom
+ * one included. Undefined where nothing routes the model or the installed MMSP predates per-model
+ * levels: callers then fall back as they did before.
+ */
+export function modelThinkingInfo(
+  modelId: string,
+  clientType?: string,
+  baseUrl?: string,
+): ModelThinkingInfo | undefined {
+  const client = thinkingClientFor(modelId, clientType);
+  if (client === undefined || thinkingInfo === undefined) return undefined;
   const row = registryThinkingRow(modelId, client, baseUrl);
-  if (row) return row.thinking_levels ?? [];
+  let info: MmspThinkingInfo | undefined;
   try {
-    return levelFunctions.thinkingLevelsFor?.(modelId, client) ?? [];
+    info = row ? row.thinking : thinkingInfo(modelId, client);
   } catch {
-    return [];
+    // MMSP declining a model it cannot route: no answer rather than a guess.
+    return undefined;
   }
+  const levels = THINKING_LEVEL_NAMES.filter((level) => info?.levels.includes(level) ?? false);
+  const appliesAs: ModelThinkingInfo["appliesAs"] = {};
+  for (const level of levels.length > 0 ? THINKING_LEVEL_NAMES : []) {
+    const applied = info?.appliesAs?.[level];
+    if (isLevel(applied) && levels.includes(applied)) appliesAs[level] = applied;
+    else if (levels.includes(level)) appliesAs[level] = level;
+  }
+  const named = info?.default;
+  return {
+    client,
+    registryRow: row !== undefined,
+    levels,
+    ...(isLevel(named) && levels.includes(named) ? { default: named } : {}),
+    appliesAs,
+  };
 }
 
 /**
@@ -132,20 +182,7 @@ export function modelDefaultThinkingLevel(
   clientType?: string,
   baseUrl?: string,
 ): ThinkingLevelName | undefined {
-  const client = thinkingClientFor(modelId, clientType);
-  if (client === undefined) return undefined;
-  const row = registryThinkingRow(modelId, client, baseUrl);
-  let named: unknown;
-  try {
-    named = row
-      ? row.default_thinking_level
-      : levelFunctions.defaultThinkingLevelFor?.(modelId, client);
-  } catch {
-    return undefined;
-  }
-  return isLevel(named) && listedLevels(modelId, client, baseUrl).includes(named)
-    ? named
-    : undefined;
+  return modelThinkingInfo(modelId, clientType, baseUrl)?.default;
 }
 
 /**
@@ -159,14 +196,5 @@ export function thinkingLevelOnModel(
   clientType?: string,
   baseUrl?: string,
 ): ThinkingLevelName {
-  const client = thinkingClientFor(modelId, clientType);
-  if (client === undefined) return level;
-  const listed = listedLevels(modelId, client, baseUrl);
-  if (listed.length === 0 || listed.includes(level)) return level;
-  try {
-    const applied = levelFunctions.appliedThinkingLevelFor?.(modelId, client, level);
-    return isLevel(applied) && listed.includes(applied) ? applied : level;
-  } catch {
-    return level;
-  }
+  return modelThinkingInfo(modelId, clientType, baseUrl)?.appliesAs[level] ?? level;
 }

@@ -490,7 +490,7 @@ describe("Agent.createSession thinking level (explicit option wins over the Agen
   // the config's level as it applies on its model, and a new Agent is written with the level a
   // new chat in its Project sends. DeepSeek V4 Pro lists none / low / high / max.
   const v4Pro = { provider: "deepseek", modelId: "deepseek-v4-pro" };
-  it.skipIf(!("thinkingLevelsFor" in mmsp))(
+  it.skipIf(!("thinkingInfo" in mmsp))(
     "pins a new Session's level as the config's level applies on its model",
     async () => {
       const agent = await createAgent();
@@ -520,7 +520,7 @@ describe("Agent.createSession thinking level (explicit option wins over the Agen
     },
   );
 
-  it.skipIf(!("thinkingLevelsFor" in mmsp))(
+  it.skipIf(!("thinkingInfo" in mmsp))(
     "writes a new Agent's level as the Project's new-chat level on its default model",
     async () => {
       const cfg = await loadProjectConfig(tmpRoot, DEFAULT_PROJECT_ID);
@@ -531,7 +531,7 @@ describe("Agent.createSession thinking level (explicit option wins over the Agen
     },
   );
 
-  it.skipIf(!("thinkingLevelsFor" in mmsp))(
+  it.skipIf(!("thinkingInfo" in mmsp))(
     "writes a new Agent's level as the default model's own level when the Project names none",
     async () => {
       const cfg = await loadProjectConfig(tmpRoot, DEFAULT_PROJECT_ID);

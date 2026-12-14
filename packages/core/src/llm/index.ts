@@ -57,13 +57,18 @@ export {
 export {
   OPT_IN_THINKING_CLIENTS,
   modelDefaultThinkingLevel,
+  modelThinkingInfo,
   registryThinkingRow,
   thinkingClientFor,
   thinkingLevelOnModel,
   thinkingOptedIn,
   withholdsThinking,
 } from "./thinking-registry.js";
-export type { RegistryThinkingRow } from "./thinking-registry.js";
+export type {
+  MmspThinkingInfo,
+  ModelThinkingInfo,
+  RegistryThinkingRow,
+} from "./thinking-registry.js";
 export {
   entryDefaultThinkingLevel,
   entryThinkingLevel,
