@@ -26,7 +26,12 @@ import {
   type RestoreProgress,
   type RestoreReport,
 } from "@prismshadow/penguin-server/restore";
-import { promptPassword, resolveRootOption, terminalInput } from "@prismshadow/penguin-server/cli";
+import {
+  PromptInputEndedError,
+  promptPassword,
+  resolveRootOption,
+  terminalInput,
+} from "@prismshadow/penguin-server/cli";
 import { createInterface } from "node:readline";
 import { VERSION } from "@prismshadow/penguin-core";
 import type { Command } from "commander";
@@ -191,6 +196,12 @@ async function run(file: string, opts: RestoreOpts, t: CliMessages): Promise<voi
       const input = terminalInput();
       try {
         passphrase = await promptPassword(t.restore.passphrasePrompt, input.stream);
+      } catch (err) {
+        if (err instanceof PromptInputEndedError) {
+          process.stderr.write("\n");
+          throw new RestoreUsageError(t.restore.passphraseNeeded);
+        }
+        throw err;
       } finally {
         input.release();
       }
