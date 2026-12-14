@@ -12,9 +12,6 @@ import type { SessionBanner } from "./types.js";
 const GIT_DESCRIBE_SUFFIX_RE = /(?:-\d+-g[0-9a-f]{4,})?(?:-dirty)?$/i;
 const TRAILING_PROVIDER_RE = /^(.*\S)\s+(\([^()]+\))$/;
 const ACTION_TOKEN_RE = /(\/(?:login|model|default)\b|\bCtrl\+L\b)/g;
-const PENGUIN_ART_WIDTH = 9;
-const SIDE_BY_SIDE_MIN_WIDTH = 38;
-const WIDE_ART_GAP_WIDTH = 52;
 
 interface ShortcutHint {
   readonly keys: string;
@@ -49,22 +46,6 @@ export function renderBannerTitle(
     return `${theme.accentBold(baseTitle)} ${theme.dim(suffix)}`;
   }
   return theme.accentBold(title);
-}
-
-/**
- * Compact 4-row original pixel-art Penguin mark (9 cells wide, strictly single-column glyphs,
- * zero emoji, native ANSI foreground colors only so light/dark terminals and NO_COLOR stay crisp).
- */
-function renderPenguinArt(theme: ScreenTheme): readonly string[] {
-  const coat = theme.accentBold;
-  const eye = theme.bold;
-  const beak = theme.warning;
-  return [
-    `  ${coat("▄▄▄▄▄")}  `,
-    ` ${coat("█")} ${eye("▀")}${beak("▾")}${eye("▀")} ${coat("█")} `,
-    `${coat("▄█▌")}   ${coat("▐█▄")}`,
-    `  ${beak("▀▀")} ${beak("▀▀")}  `,
-  ];
 }
 
 function styleModelLabel(rawModel: string, theme: ScreenTheme): string {
@@ -138,12 +119,9 @@ function buildShortcutItems(
 function renderShortcutGrid(
   items: readonly ShortcutHint[],
   safeWidth: number,
-  indent: string,
   theme: ScreenTheme,
 ): string[] {
   if (items.length === 0) return [];
-  const indentW = visibleWidth(indent);
-  const available = Math.max(1, safeWidth - indentW);
   const formatted = items.map((item) => {
     const sep = item.keys.endsWith("）") ? "" : " ";
     const plain = `${item.keys}${sep}${item.desc}`;
@@ -171,7 +149,7 @@ function renderShortcutGrid(
     }
     const sumCols = colWidths.reduce((acc, w) => acc + w, 0);
     for (const gap of [3, 2]) {
-      if (sumCols + gap * (cols - 1) <= available) {
+      if (sumCols + gap * (cols - 1) <= safeWidth) {
         chosenCols = cols;
         chosenGap = gap;
         chosenColWidths = colWidths;
@@ -184,7 +162,7 @@ function renderShortcutGrid(
   const rows: string[] = [];
   for (let start = 0; start < formatted.length; start += chosenCols) {
     const slice = formatted.slice(start, start + chosenCols);
-    let line = indent;
+    let line = "";
     for (let col = 0; col < slice.length; col += 1) {
       const cell = slice[col]!;
       if (col > 0) line += gapStr;
@@ -209,15 +187,11 @@ function pushWrapped(
   lines: string[],
   styledText: string,
   safeWidth: number,
-  indent: string,
   colorEnabled: boolean,
 ): void {
-  const indentW = visibleWidth(indent);
-  const innerWidth = Math.max(1, safeWidth - indentW);
-  for (const wrapped of wrapTextWithAnsi(styledText, innerWidth)) {
+  for (const wrapped of wrapTextWithAnsi(styledText, safeWidth)) {
     const cleanWrapped = colorEnabled ? wrapped : stripTerminalSequences(wrapped);
-    const row = `${indent}${cleanWrapped}`;
-    lines.push(clipToWidth(row, safeWidth, colorEnabled));
+    lines.push(clipToWidth(cleanWrapped, safeWidth, colorEnabled));
   }
 }
 
@@ -225,7 +199,6 @@ function pushNotices(
   lines: string[],
   notices: SessionBanner["notices"],
   safeWidth: number,
-  indent: string,
   theme: ScreenTheme,
 ): void {
   if (!notices || notices.length === 0) return;
@@ -233,13 +206,8 @@ function pushNotices(
     const clean = sanitizeMultiline(notice.text);
     if (!clean) continue;
     const styled = theme.tone(notice.tone ?? "warning", clean);
-    pushWrapped(lines, styled, safeWidth, indent, theme.colorEnabled);
+    pushWrapped(lines, styled, safeWidth, theme.colorEnabled);
   }
-}
-
-function hasVisibleNotices(notices: SessionBanner["notices"]): boolean {
-  if (!notices || notices.length === 0) return false;
-  return notices.some((notice) => sanitizeMultiline(notice.text).length > 0);
 }
 
 /**
@@ -285,15 +253,15 @@ export function renderCompactBanner(
   }
 
   lines.push(clipToWidth(segments.join("  "), safeWidth, theme.colorEnabled));
-  pushNotices(lines, banner.notices, safeWidth, "", theme);
+  pushNotices(lines, banner.notices, safeWidth, theme);
   lines.push("");
   return lines;
 }
 
 /**
- * Empty-state Penguin onboarding header with compact pixel-art mark, single actionable setup
- * highlight when credentials or defaults are missing, and a compact discoverable shortcut grid
- * without heavy box borders or duplicated workspace/setup walls.
+ * Compact text-only empty-state Penguin welcome header with plain identity/version, concise
+ * actionable setup hints when credentials or defaults are missing, and an aligned shortcut grid
+ * without logos, box frames, or duplicated workspace/setup walls.
  */
 export function renderWelcomeBanner(
   banner: SessionBanner,
@@ -320,30 +288,30 @@ export function renderWelcomeBanner(
   if (hasCustomAgent) {
     titleParts.push(`${theme.dim(copy.bannerAgent)} ${theme.bold(cleanAgent)}`);
   }
-  const titleRow = titleParts.join("  ");
+  lines.push(clipToWidth(titleParts.join("  "), safeWidth, theme.colorEnabled));
 
-  // Rows 1..3: model or single concise actionable setup hint (no redundant warning headings).
-  const metaRows: string[] = [titleRow];
+  // Status / model / actionable setup hints (no redundant headings or filler copy).
+  const bodyRows: string[] = [];
   if (banner.setup === "missing") {
     if (!cleanModel && hasReady) {
-      metaRows.push(theme.warningBold(zh ? "未设置默认模型" : "No default model"));
-      metaRows.push(
+      bodyRows.push(theme.warningBold(zh ? "未设置默认模型" : "No default model"));
+      bodyRows.push(
         highlightActionTokens(
           zh ? "使用 /model（Ctrl+L）选择模型" : "Use /model (Ctrl+L) to choose a model",
           theme,
         ),
       );
-      metaRows.push(
+      bodyRows.push(
         highlightActionTokens(
           zh ? "使用 /default 设置 Project 默认模型" : "Use /default to set the Project default",
           theme,
         ),
       );
     } else if (cleanModel) {
-      metaRows.push(
+      bodyRows.push(
         `${theme.warningBold(zh ? "模型未配置" : "Model not configured")}  ${theme.dim(cleanModel)}`,
       );
-      metaRows.push(
+      bodyRows.push(
         highlightActionTokens(
           hasReady
             ? zh
@@ -356,8 +324,8 @@ export function renderWelcomeBanner(
         ),
       );
     } else {
-      metaRows.push(theme.warningBold(copy.welcomeModelUnset));
-      metaRows.push(
+      bodyRows.push(theme.warningBold(copy.welcomeModelUnset));
+      bodyRows.push(
         highlightActionTokens(
           zh ? "运行 /login 连接模型提供商" : "Run /login to connect a provider",
           theme,
@@ -365,12 +333,12 @@ export function renderWelcomeBanner(
       );
     }
   } else if (banner.setup === "unavailable") {
-    metaRows.push(
+    bodyRows.push(
       cleanModel
         ? `${theme.warningBold(copy.welcomeModelUnavailable)}  ${theme.dim(cleanModel)}`
         : theme.warningBold(copy.welcomeModelUnavailable),
     );
-    metaRows.push(
+    bodyRows.push(
       highlightActionTokens(
         hasReady
           ? zh
@@ -383,52 +351,25 @@ export function renderWelcomeBanner(
       ),
     );
   } else if (cleanModel) {
-    metaRows.push(styleModelLabel(cleanModel, theme));
-    metaRows.push(theme.dim(copy.welcomeReadyHint));
+    bodyRows.push(styleModelLabel(cleanModel, theme));
   } else {
-    metaRows.push(theme.dim(copy.welcomeModelUnset));
-    metaRows.push(theme.dim(copy.welcomeReadyHint));
+    bodyRows.push(theme.dim(copy.welcomeModelUnset));
   }
 
   if (remoteConnection) {
-    metaRows.push(theme.warning(remoteConnection));
+    bodyRows.push(theme.warning(remoteConnection));
   }
 
-  const bodyIndent = safeWidth >= 20 ? "  " : "";
-  if (safeWidth >= SIDE_BY_SIDE_MIN_WIDTH) {
-    const art = renderPenguinArt(theme);
-    const gap = safeWidth >= WIDE_ART_GAP_WIDTH ? 3 : 2;
-    const gapStr = " ".repeat(gap);
-    const rightBudget = Math.max(1, safeWidth - PENGUIN_ART_WIDTH - gap);
-    for (let i = 0; i < art.length; i += 1) {
-      const right = metaRows[i];
-      if (right && right.length > 0) {
-        const clipped = clipToWidth(right, rightBudget, theme.colorEnabled);
-        lines.push(`${art[i]!}${gapStr}${clipped}`);
-      } else {
-        lines.push(art[i]!.trimEnd());
-      }
-    }
-    for (let i = art.length; i < metaRows.length; i += 1) {
-      pushWrapped(lines, metaRows[i]!, safeWidth, bodyIndent, theme.colorEnabled);
-    }
-  } else {
-    lines.push(clipToWidth(metaRows[0]!, safeWidth, theme.colorEnabled));
-    for (let i = 1; i < metaRows.length; i += 1) {
-      pushWrapped(lines, metaRows[i]!, safeWidth, "", theme.colorEnabled);
-    }
+  for (const row of bodyRows) {
+    pushWrapped(lines, row, safeWidth, theme.colorEnabled);
   }
+  pushNotices(lines, banner.notices, safeWidth, theme);
 
-  if (hasVisibleNotices(banner.notices)) {
-    pushNotices(lines, banner.notices, safeWidth, bodyIndent, theme);
-  }
-
-  // Compact essential shortcuts in 1-2 balanced rows (ruled by space, zero middle dots).
+  // Compact essential shortcuts in 1-2 aligned rows (ruled by space, zero middle dots).
   const shortcutItems = buildShortcutItems(banner, cleanModel, copy);
   if (shortcutItems.length > 0) {
     lines.push("");
-    const guideIndent = safeWidth >= 30 ? "  " : "";
-    lines.push(...renderShortcutGrid(shortcutItems, safeWidth, guideIndent, theme));
+    lines.push(...renderShortcutGrid(shortcutItems, safeWidth, theme));
   }
 
   lines.push("");

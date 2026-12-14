@@ -6,11 +6,11 @@
  *   everything fits within 24x80 with reads compressed to path + line count (no source comments),
  *   tests to concise command + one pass count (no repeated description or Ctrl+O rows), and no
  *   truncation; Ctrl+O reveals original Vitest and read_file details.
- * - Given an empty (or notice-only) transcript with a SessionBanner, onboarding displays the
- *   compact 4-row pixel-art Penguin mark (zero emoji, zero box chrome), version, model, setup
- *   guidance for `missing` / `unavailable` states (with and without ready models), and startup
- *   shortcuts in EN/ZH and NO_COLOR; starting a conversation shrinks it to one line, and clearing
- *   restores onboarding cleanly.
+ * - Given an empty (or notice-only) transcript with a SessionBanner, onboarding displays a
+ *   compact text-only Penguin header (zero pixel-art logo, emoji, or box chrome), version, model,
+ *   setup guidance for `missing` / `unavailable` states (with and without ready models), and
+ *   startup shortcuts in EN/ZH and NO_COLOR; starting a conversation shrinks it to one line, and
+ *   clearing restores onboarding cleanly.
  * - Given local default vs remote custom compact banners, user/steering prompts (with timestamps
  *   and trailing-blank cleanup), streaming placeholders, and Markdown blockquotes with leading
  *   blank lines, compact banners stay one line, rhythm stays tight without double blank gaps,
@@ -162,7 +162,7 @@ describe("TUI transcript layout, theme, and tool summaries", () => {
     expect(expTranscript.split("Ctrl+O to collapse").length - 1).toBe(1);
   });
 
-  it("shows pixel-art onboarding and setup guidance on empty state, shrinks to one line on conversation, and restores on clear", () => {
+  it("shows text-only onboarding and setup guidance on empty state, shrinks to one line on conversation, and restores on clear", () => {
     const view = new TranscriptView(
       {
         version: "0.2.22-3-gabcdef1-dirty",
@@ -184,12 +184,8 @@ describe("TUI transcript layout, theme, and tool summaries", () => {
 
     const welcomeColored = view.render(80);
     const welcomePlain = stripTerminalSequences(welcomeColored.join("\n"));
-    expect(welcomeColored.length).toBeLessThanOrEqual(12);
+    expect(welcomeColored.length).toBeLessThanOrEqual(8);
     expectAll(welcomePlain, [
-      "▄▄▄▄▄",
-      "█ ▀▾▀ █",
-      "▄█▌   ▐█▄",
-      "▀▀ ▀▀",
       "Penguin 0.2.22",
       "claude-opus-4 (anthropic)",
       "/model (Ctrl+L)",
@@ -198,24 +194,25 @@ describe("TUI transcript layout, theme, and tool summaries", () => {
       "/resume",
       "F1",
     ]);
-    // No emoji, no middle dots, no giant frame boxes around onboarding.
-    expect(welcomePlain).not.toMatch(/\p{Extended_Pictographic}|·|[┌┐└┘]/u);
+    // No pixel-art logo, no emoji, no middle dots, no frame boxes around onboarding.
+    expect(welcomePlain).not.toMatch(/\p{Extended_Pictographic}|·|[▄▀█▌▐▾┌┐└┘]/u);
     for (const line of welcomeColored) expect(visibleWidth(line)).toBeLessThanOrEqual(80);
 
     // Notice-only transcript still counts as empty state (no actual conversation yet).
     view.upsertItem({ id: "n0", kind: "notice", text: "Thinking set to high.", tone: "info" });
-    expect(renderPlain(view, 80)).toContain("▄▄▄▄▄");
+    expectAll(renderPlain(view, 80), ["claude-opus-4 (anthropic)", "/settings"]);
 
-    // Once an actual conversation turn arrives, onboarding shrinks elegantly to one line.
+    // Once an actual conversation turn arrives, onboarding shrinks cleanly to one line.
     view.upsertItem({ id: "u1", kind: "user", text: "Hello Penguin" });
     const afterTurn = renderPlain(view, 80);
     expect(afterTurn).toContain("Penguin 0.2.22");
-    expect(afterTurn).not.toContain("▄▄▄▄▄");
+    expect(afterTurn).not.toContain("claude-opus-4 (anthropic)");
     expect(afterTurn).not.toContain("/settings");
+    expect(afterTurn).not.toMatch(/[▄▀█▌▐▾┌┐└┘]/);
 
     // Clearing the transcript restores onboarding cleanly.
     view.clearItems();
-    expect(renderPlain(view, 80)).toContain("▄▄▄▄▄");
+    expectAll(renderPlain(view, 80), ["claude-opus-4 (anthropic)", "/settings"]);
 
     // Setup missing (no ready models) highlights /login action; with ready models highlights /model & /default.
     view.setBanner({ version: "0.2.22", agent: "default", setup: "missing" });

@@ -3,11 +3,12 @@
  *
  * Scenarios:
  * - Given an empty Project with no configured models on an 80x24 English or 60x18 Chinese
- *   terminal, when `runTui` starts, then the welcome screen renders the 4-row penguin mark,
- *   brand/version, a single concise `/login` hint (no `penguin config` CLI wall, no repeated
- *   warning heading, no duplicated `/login` or workspace directory), all discoverable shortcuts
- *   (`/login`, `/model`, `Ctrl+L`, `/settings`, `/resume`, `F1`) in at most two compact rows,
- *   and a concise footer `/login` hint with zero `"none (the Project has no default model)"`.
+ *   terminal, when `runTui` starts, then the welcome screen renders a text-only brand/version
+ *   header (no pixel-art logo or frame), a single concise `/login` hint (no `penguin config` CLI
+ *   wall, no repeated warning heading, no duplicated `/login` or workspace directory), all
+ *   discoverable shortcuts (`/login`, `/model`, `Ctrl+L`, `/settings`, `/resume`, `F1`) in at
+ *   most two compact rows, and a concise footer `/login` hint with zero
+ *   `"none (the Project has no default model)"`.
  * - Given a Project with no default model and only non-chat tool models (`chatEligible: false`)
  *   keyed, when `runTui` starts, then it still guides the user to `/login` rather than offering
  *   the non-chat model as ready.
@@ -48,7 +49,7 @@ import { renderCompactBanner, renderWelcomeBanner } from "../src/tui/screen/welc
 import { FakeServer } from "./fake-server.js";
 
 const ANSI_SGR_RE = /\x1b\[[0-9;]*m/;
-const PENGUIN_ART_SNIPPETS = ["▄▄▄▄▄", "▀▾▀", "▄█▌", "▀▀ ▀▀"];
+const LOGO_OR_FRAME_RE = /[▄▀█▌▐▾┌┐└┘]/;
 
 class FakeTerminal implements Terminal {
   columns: number;
@@ -94,6 +95,12 @@ class FakeTerminal implements Terminal {
 
   send(data: string): void {
     this.onInput?.(data);
+  }
+
+  resize(columns: number, rows = this.rows): void {
+    this.columns = columns;
+    this.rows = rows;
+    this.onResize?.();
   }
 
   pasteAndSubmit(text: string): void {
@@ -194,10 +201,8 @@ describe("TUI first-run and model readiness UX", () => {
     for (const line of enLines) {
       expect(visibleWidth(line)).toBeLessThanOrEqual(80);
     }
-    for (const artPart of PENGUIN_ART_SNIPPETS) {
-      expect(enWelcomeTop).toContain(artPart);
-    }
     expect(enWelcomeTop).toContain("Penguin");
+    expect(enWelcomeTop).not.toMatch(LOGO_OR_FRAME_RE);
     for (const token of ["/login", "/model", "Ctrl+L", "/settings", "/resume", "F1"]) {
       expect(enWelcomeTop).toContain(token);
     }
@@ -233,9 +238,8 @@ describe("TUI first-run and model readiness UX", () => {
     for (const line of zhLines) {
       expect(visibleWidth(line)).toBeLessThanOrEqual(60);
     }
-    for (const artPart of PENGUIN_ART_SNIPPETS) {
-      expect(zhWelcomeTop).toContain(artPart);
-    }
+    expect(zhWelcomeTop).toContain("Penguin");
+    expect(zhWelcomeTop).not.toMatch(LOGO_OR_FRAME_RE);
     for (const token of ["/login", "/model", "Ctrl+L", "/settings", "/resume", "F1"]) {
       expect(zhWelcomeTop).toContain(token);
     }
@@ -550,17 +554,23 @@ describe("TUI first-run and model readiness UX", () => {
     const tui = launchTui({ columns: 80, rows: 24, lang: "en", color: false });
     await vi.waitFor(() => expect(tui.term.started).toBe(true));
 
-    // Before first message: welcome header with penguin art and ready model.
+    // Before first message: clean text-only welcome with ready model and shortcuts (no pixel art).
     const beforeLines = tui.term.renderedFrameLines();
-    expect(beforeLines.join("\n")).toContain("▄▄▄▄▄");
-    expect(beforeLines.join("\n")).toContain("model-default (prov-default)");
+    const beforeText = beforeLines.join("\n");
+    expect(beforeText).toContain("Penguin");
+    expect(beforeText).toContain("model-default (prov-default)");
+    expect(beforeText).toContain("/resume sessions");
+    expect(beforeText).not.toMatch(LOGO_OR_FRAME_RE);
 
-    // After task: compact one-line header preserved (no penguin art or startup guide).
+    // After task: compact one-line header preserved (row 0 stays "Penguin ..." in place; resize forces full redraw).
     tui.term.pasteAndSubmit("hello");
     await vi.waitFor(() => expect(tui.term.renderedFrameLines().join("\n")).toContain("All set."));
+    tui.term.resize(79);
+    await vi.waitFor(() => expect(tui.term.renderedFrameLines()).toHaveLength(24));
     const afterLines = tui.term.renderedFrameLines();
     expect(afterLines[0]).toContain("Penguin");
-    expect(afterLines.join("\n")).not.toContain("▄▄▄▄▄");
+    expect(afterLines[1]).toBe("");
+    expect(afterLines.join("\n")).not.toMatch(LOGO_OR_FRAME_RE);
     expect(afterLines.join("\n")).not.toContain("/resume sessions");
 
     tui.term.pasteAndSubmit("/exit");
