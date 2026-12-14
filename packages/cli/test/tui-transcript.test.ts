@@ -27,7 +27,7 @@ import { stripTerminalSequences, visibleWidth, type Terminal } from "@earendil-w
 import { afterEach, describe, expect, it } from "vitest";
 import { getScreenCopy } from "../src/tui/screen/copy.js";
 import { createTuiScreen, type PenguinTuiScreen } from "../src/tui/screen/index.js";
-import { createScreenTheme } from "../src/tui/screen/theme.js";
+import { createScreenTheme, type ScreenThemeOptions } from "../src/tui/screen/theme.js";
 import { BannerComponent, TranscriptView } from "../src/tui/screen/transcript.js";
 import type { ToolRunStatus, TranscriptItem } from "../src/tui/screen/types.js";
 
@@ -57,9 +57,14 @@ const tool = (
   output?: string,
 ): TranscriptItem => ({ id, kind: "tool", name, summary, status, ...(output ? { output } : {}) });
 
-const makeTranscript = (color = false, locale: "en" | "zh" = "en", maxLines = 2000) =>
+const makeTranscript = (
+  color = false,
+  locale: "en" | "zh" = "en",
+  maxLines = 2000,
+  themeOptions?: ScreenThemeOptions,
+) =>
   new TranscriptView(null, {
-    theme: createScreenTheme(color),
+    theme: createScreenTheme(color, themeOptions),
     copy: getScreenCopy(locale),
     toolsExpanded: false,
     thinkingVisible: false,
@@ -331,23 +336,46 @@ describe("TUI transcript layout, theme, and tool summaries", () => {
       { id: "a1", kind: "assistant", text: "\n\n> Quoted.\n\nUse `View`.\n\n" },
       { id: "a2", kind: "assistant", text: "", streaming: true },
     ];
-    const colored = makeTranscript(true);
+    const colored = makeTranscript(true, "en", 2000, {
+      env: { COLORTERM: "truecolor", COLORFGBG: "15;0" },
+    });
     colored.setItems(items);
     const cLines = colored.render(80);
     const cOut = cLines.join("\n");
     const cPlain = stripTerminalSequences(cOut);
+    const darkSurfaceBg = "\x1b[48;2;48;52;60m";
     expectAll(cOut, [
-      "\x1b[1;36m›\x1b[0m \x1b[1mExplain caching.\x1b[0m",
+      `\x1b[1;36m›\x1b[0m${darkSurfaceBg} Explain caching.`,
       "\x1b[2m14:05\x1b[0m",
-      "\x1b[1;36m»\x1b[0m \x1b[36mSteer:\x1b[0m \x1b[1mfocus\x1b[0m",
-      "\x1b[36mView\x1b[0m",
+      `\x1b[1;36m»\x1b[0m${darkSurfaceBg} \x1b[36mSteer:\x1b[0m${darkSurfaceBg} focus`,
+      "\x1b[32mView\x1b[39m",
       "\x1b[36m◦\x1b[0m \x1b[2mstreaming\x1b[0m",
     ]);
+    expect(cOut).not.toContain("\x1b[1mExplain caching.");
+    expect(cOut).not.toContain("\x1b[1mfocus");
     expect(cOut).not.toContain("\x1b[2mQuoted.");
     // Trimmed trailing/leading blanks prevent double-blank rhythm gaps between blocks.
     expect(cPlain).not.toContain("\n\n\n");
-    expect(stripTerminalSequences(cLines[0]!)).toMatch(/^› Explain caching\.\s+14:05$/);
+    expect(stripTerminalSequences(cLines[0]!)).toMatch(/^ › Explain caching\.\s+14:05 $/);
     expect(visibleWidth(cLines[0]!)).toBe(80);
+
+    // Low-color terminal omits surface background shading while keeping non-bold user rows and accents.
+    const lowColor = makeTranscript(true, "en", 2000, { env: { TERM: "vt100" } });
+    lowColor.setItems(items);
+    const lowLines = lowColor.render(80);
+    const lowOut = lowLines.join("\n");
+    expectAll(lowOut, [
+      "\x1b[1;36m›\x1b[0m Explain caching.",
+      "\x1b[2m14:05\x1b[0m",
+      "\x1b[1;36m»\x1b[0m \x1b[36mSteer:\x1b[0m focus",
+      "\x1b[32mView\x1b[39m",
+      "\x1b[36m◦\x1b[0m \x1b[2mstreaming\x1b[0m",
+    ]);
+    expect(lowOut).not.toMatch(/\x1b\[(?:4[0-8]|10[0-7])(?:;|m)/);
+    expect(lowOut).not.toContain("\x1b[1mExplain caching.");
+    expect(lowOut).not.toContain("\x1b[1mfocus");
+    expect(stripTerminalSequences(lowLines[0]!)).toMatch(/^ › Explain caching\.\s+14:05$/);
+    expect(visibleWidth(lowLines[0]!)).toBeLessThanOrEqual(80);
 
     const plain = makeTranscript();
     plain.setItems(items);

@@ -9,7 +9,7 @@ import {
 import type { ScreenCopy } from "./copy.js";
 import { styleDiffLine } from "./diff.js";
 import { sanitizeMultiline, sanitizeSingleLine } from "./sanitize.js";
-import type { ScreenTheme } from "./theme.js";
+import { shadeSurfaceLine, type ScreenTheme } from "./theme.js";
 import {
   boundToolLines,
   formatToolHeader,
@@ -195,23 +195,27 @@ class UserMessageComponent implements Component {
     }
     this.cachedWidth = width;
     const safeWidth = Math.max(1, width);
+    const gutterX = safeWidth >= 6 ? 1 : 0;
+    const leftGutter = gutterX > 0 ? " ".repeat(gutterX) : "";
+    const contentWidth = Math.max(1, safeWidth - gutterX);
     const clean = sanitizeMultiline(this.item.text).replace(/(?:\n[ \t]*)+$/, "");
     const prefix = this.item.steering
-      ? `${this.theme.userMarker("»")} ${this.theme.accent(`${this.copy.steerLabel}:`)} `
-      : `${this.theme.userMarker("›")} `;
-    const cont = "  ";
-    const lines = padPrefixWrapStyled(clean, safeWidth, prefix, cont, (line) =>
+      ? `${leftGutter}${this.theme.userMarker("»")} ${this.theme.accent(`${this.copy.steerLabel}:`)} `
+      : `${leftGutter}${this.theme.userMarker("›")} `;
+    const cont = `${leftGutter}  `;
+    const bodyLines = padPrefixWrapStyled(clean, contentWidth, prefix, cont, (line) =>
       this.theme.userText(line),
     );
     const cleanTimestamp = this.item.timestamp ? sanitizeSingleLine(this.item.timestamp) : "";
-    if (cleanTimestamp && lines.length > 0) {
-      const firstLine = lines[0]!;
+    if (cleanTimestamp && bodyLines.length > 0) {
+      const firstLine = bodyLines[0]!;
       const usedW = visibleWidth(firstLine);
       const tsW = visibleWidth(cleanTimestamp);
-      if (usedW + 2 + tsW <= safeWidth) {
-        lines[0] = `${firstLine}${" ".repeat(safeWidth - usedW - tsW)}${this.theme.dim(cleanTimestamp)}`;
+      if (usedW + 2 + tsW <= contentWidth) {
+        bodyLines[0] = `${firstLine}${" ".repeat(contentWidth - usedW - tsW)}${this.theme.dim(cleanTimestamp)}`;
       }
     }
+    const lines = bodyLines.map((row) => shadeSurfaceLine(row, safeWidth, this.theme));
     if (this.trailingGap) {
       lines.push("");
     }
@@ -220,7 +224,7 @@ class UserMessageComponent implements Component {
   }
 }
 
-/** Cached assistant message item with high-contrast Markdown and hidden-by-default Ctrl+T thinking. */
+/** Cached assistant message item with semantic Markdown and hidden-by-default Ctrl+T thinking. */
 class AssistantMessageComponent implements Component {
   private item: AssistantTranscriptItem;
   private theme: ScreenTheme;
