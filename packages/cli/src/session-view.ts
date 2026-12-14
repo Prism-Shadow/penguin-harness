@@ -14,14 +14,34 @@
  * returns to it. While idle, records are not shown (a background subagent's output, say):
  * the prompt owns the screen then.
  */
-import type { AmspRecord, ApprovalDecision, ToolCallPayload } from "@prismshadow/penguin-core";
-import { isPartialPayload } from "@prismshadow/penguin-core";
+import type {
+  AmspRecord,
+  ApprovalDecision,
+  MessageOrigin,
+  ToolCallPayload,
+} from "@prismshadow/penguin-core";
+import { isEventMessage, isPartialPayload } from "@prismshadow/penguin-core";
 
-import type { MessagesResponse, SessionStatus } from "@prismshadow/penguin-server/api";
+import type {
+  ApprovalReason,
+  MessagesResponse,
+  SessionStatus,
+} from "@prismshadow/penguin-server/api";
 import type { ServerClient, Messages } from "@prismshadow/penguin-server/cli";
 
-import { SessionStream, watchTask } from "./server-task.js";
+import {
+  ApprovalResponder,
+  SessionStream,
+  effectiveApprovalOrigin,
+  normalizeApprovalEvent,
+  watchTask,
+} from "./server-task.js";
 import type { SessionRenderer, TaskStateEvent } from "./transcript/port.js";
+import { normalizeOrigin } from "./transcript/shared.js";
+
+function supportsIdleOriginForwarding(renderer: SessionRenderer): boolean {
+  return renderer.acceptsIdleOriginFrames ?? typeof renderer.onApprovalRequest === "function";
+}
 
 export type { SessionRenderer } from "./transcript/port.js";
 
@@ -95,12 +115,20 @@ export class SessionView {
   private joinedRun: AmspRecord[] = [];
   /** Reconciled `task_state` snapshot held for `start()` and refined by pre-cursor updates. */
   private initialTaskState: TaskStateEvent | null = null;
+  /** Serialized approval responder shared across idle background-subagent frames and active runs. */
+  private readonly approvals: ApprovalResponder;
 
   private constructor(
     private readonly opts: SessionViewOptions,
     private readonly stream: SessionStream,
   ) {
     this.sessionId = opts.sessionId;
+    this.approvals = new ApprovalResponder({
+      client: opts.client,
+      sessionId: opts.sessionId,
+      ...(opts.approvalPrompt !== undefined ? { approvalPrompt: opts.approvalPrompt } : {}),
+      getRenderer: () => this.opts.renderer(),
+    });
   }
 
   /**
@@ -124,8 +152,17 @@ export class SessionView {
       // The read is later than the snapshot, so its word on the state wins.
       view.state = live?.status ?? (live !== undefined ? "running" : "idle");
       view.initialTaskState = reconcileJoinTaskState(stream.readyTaskState, view.state);
+      view.approvals.syncTaskState(view.initialTaskState);
       if (live !== undefined) {
-        stream.skipThrough(live.cursor, (covered) => view.applyCoveredTaskState(covered));
+        const coveredOriginMode =
+          view.state !== "idle"
+            ? "none"
+            : stream.readyTaskState?.state === "idle"
+              ? "all"
+              : "decisions";
+        stream.skipThrough(live.cursor, (covered) => view.applyCoveredTaskState(covered), {
+          coveredOriginMode,
+        });
       }
       view.joinedRun = (legacy ? live?.fragments : live?.records) ?? [];
       // MessagesResponse messages are records plus an optional tracePosition tag the renderer
@@ -154,6 +191,7 @@ export class SessionView {
     const renderer = this.opts.renderer();
     renderer.followSession?.(this.sessionId);
     const initial = this.initialTaskState ?? { type: "task_state", state: this.state };
+    this.approvals.syncTaskState(initial);
     if (initial.contextWindow !== undefined) {
       renderer.setContextWindow?.(initial.contextWindow);
     }
@@ -199,6 +237,7 @@ export class SessionView {
   /** Ends the subscription; a run under way goes on on the server. */
   close(): void {
     this.closed = true;
+    this.approvals.close();
     this.stream.close();
     this.settleWaiters();
   }
@@ -231,6 +270,7 @@ export class SessionView {
       return;
     }
     this.initialTaskState = covered;
+    this.approvals.syncTaskState(covered);
     if (!this.started) return;
     const renderer = this.opts.renderer();
     if (covered.contextWindow !== undefined) renderer.setContextWindow?.(covered.contextWindow);
@@ -247,6 +287,7 @@ export class SessionView {
           if (startEvent === null) return;
           this.sawPostCursorTaskState = true;
           this.state = startEvent.state;
+          this.approvals.syncTaskState(startEvent);
           this.opts.onBusy?.();
         }
         const renderer = this.opts.renderer();
@@ -258,12 +299,15 @@ export class SessionView {
         }
         const goal = this.goalNext;
         this.goalNext = false;
+        const structuredIdle = supportsIdleOriginForwarding(renderer);
         await watchTask(this.stream, {
           client,
           sessionId,
           t,
           renderer,
           ...(approvalPrompt !== undefined ? { approvalPrompt } : {}),
+          approvals: this.approvals,
+          drainApprovalsOnEnd: !structuredIdle,
           ...(goal ? { goal: { ...(out !== undefined ? { out } : {}) } } : {}),
         });
         this.sawPostCursorTaskState = true;
@@ -284,29 +328,62 @@ export class SessionView {
     for (;;) {
       const frame = await this.stream.next();
       if (frame === null) return null;
-      if (frame.event !== "server_event") continue;
-      const ev = JSON.parse(frame.data) as {
-        type?: string;
-        state?: SessionStatus;
-        contextWindow?: number | string;
-      };
-      if (ev.type === "resync_required") {
-        this.opts.renderer().onResync?.();
-        continue;
-      }
-      if (ev.type === "task_state" && ev.state !== undefined) {
-        this.sawPostCursorTaskState = true;
-        const taskState = ev as TaskStateEvent;
-        if (taskState.state === "idle") {
-          const renderer = this.opts.renderer();
-          if (taskState.contextWindow !== undefined) {
-            renderer.setContextWindow?.(taskState.contextWindow);
-          }
-          renderer.onTaskState?.(taskState);
+      if (frame.event === "server_event") {
+        const ev = JSON.parse(frame.data) as {
+          type?: string;
+          state?: SessionStatus;
+          contextWindow?: number | string;
+          toolCall?: AmspRecord<ToolCallPayload>;
+          origin?: MessageOrigin[];
+          reason?: ApprovalReason;
+        };
+        if (ev.type === "resync_required") {
+          this.opts.renderer().onResync?.();
           continue;
         }
-        return taskState;
+        if (ev.type === "task_state" && ev.state !== undefined) {
+          this.sawPostCursorTaskState = true;
+          const taskState = ev as TaskStateEvent;
+          if (taskState.state === "idle") {
+            this.approvals.syncTaskState(taskState);
+            const renderer = this.opts.renderer();
+            if (taskState.contextWindow !== undefined) {
+              renderer.setContextWindow?.(taskState.contextWindow);
+            }
+            renderer.onTaskState?.(taskState);
+            continue;
+          }
+          return taskState;
+        }
+        if (ev.type === "approval_request" && ev.toolCall !== undefined) {
+          const renderer = this.opts.renderer();
+          if (!supportsIdleOriginForwarding(renderer)) continue;
+          const normalized = normalizeApprovalEvent({
+            toolCall: ev.toolCall,
+            ...(ev.origin !== undefined ? { origin: ev.origin } : {}),
+            ...(ev.reason !== undefined ? { reason: ev.reason } : {}),
+          });
+          const origin = effectiveApprovalOrigin(normalized);
+          if (origin === undefined || !this.approvals.isOriginLive(origin)) continue;
+          renderer.onApprovalRequest?.(normalized);
+          this.approvals.enqueue(normalized);
+        }
+        continue;
       }
+      if (frame.event !== undefined) continue;
+      const renderer = this.opts.renderer();
+      if (!supportsIdleOriginForwarding(renderer)) continue;
+      const msg = JSON.parse(frame.data) as AmspRecord;
+      const origin = normalizeOrigin(msg.origin);
+      if (origin === undefined) continue;
+      if (isEventMessage(msg)) {
+        if (msg.payload.type === "approval_decision") {
+          this.approvals.noteDecision(msg.payload.tool_call_id, origin);
+        } else if (msg.payload.type === "abort") {
+          this.approvals.noteAbort(origin);
+        }
+      }
+      renderer.handle(msg);
     }
   }
 }

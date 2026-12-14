@@ -6,13 +6,25 @@
  * completion/abort, detach, session switching, or exit always settle with `undefined` instead of
  * letting `screen.clearApproval()`'s synthetic `"deny"` trigger a bogus `POST /approvals/:id`.
  */
-import type { AmspRecord, ApprovalDecision, ToolCallPayload } from "@prismshadow/penguin-core";
-import { callKey, type PendingApproval, type Transcript } from "../transcript/index.js";
+import type {
+  AmspRecord,
+  ApprovalDecision,
+  MessageOrigin,
+  ToolCallPayload,
+} from "@prismshadow/penguin-core";
+import { isApprovalOriginLive } from "../approval-liveness.js";
+import {
+  callKey,
+  normalizeOrigin,
+  type PendingApproval,
+  type Transcript,
+} from "../transcript/index.js";
 import { projectApprovalRequest } from "./projection.js";
 import type { PenguinTuiScreen } from "./screen/types.js";
 
 interface ActiveApprovalState {
   readonly key: string;
+  readonly origin: readonly MessageOrigin[] | undefined;
   readonly tc: AmspRecord<ToolCallPayload>;
   readonly transcript: Transcript;
   readonly settleExternal: () => void;
@@ -35,15 +47,30 @@ export interface ApprovalFlow {
   clear(): void;
 }
 
+function isApprovalLive(
+  transcript: Transcript,
+  origin: readonly MessageOrigin[] | undefined,
+): boolean {
+  return isApprovalOriginLive(transcript.status, transcript.subagentRuntime, origin);
+}
+
 function findPendingApproval(
   transcript: Transcript,
   tc: AmspRecord<ToolCallPayload>,
 ): { readonly key: string; readonly pending: PendingApproval } | null {
-  const key = callKey(tc.payload.tool_call_id, tc.origin);
+  const origin = normalizeOrigin(tc.origin);
+  const key = callKey(tc.payload.tool_call_id, origin);
   const direct = transcript.pendingApprovals.get(key);
   if (direct !== undefined) return { key, pending: direct };
   for (const pending of transcript.pendingApprovals.values()) {
     if (pending.toolCall === tc) return { key: pending.key, pending };
+  }
+  if (origin === undefined) {
+    for (const pending of transcript.pendingApprovals.values()) {
+      if (pending.toolCallId === tc.payload.tool_call_id) {
+        return { key: pending.key, pending };
+      }
+    }
   }
   return null;
 }
@@ -74,10 +101,10 @@ export function createApprovalFlow(deps: ApprovalFlowDeps): ApprovalFlow {
       current.settleExternal();
       return;
     }
-    const entry = transcript.findToolCall(current.tc.payload.tool_call_id, current.tc.origin);
+    const entry = transcript.findToolCall(current.tc.payload.tool_call_id, current.origin);
     if (
       entry?.decision !== undefined ||
-      transcript.status === "idle" ||
+      !isApprovalLive(transcript, current.origin) ||
       !transcript.pendingApprovals.has(current.key)
     ) {
       current.settleExternal();
@@ -92,15 +119,24 @@ export function createApprovalFlow(deps: ApprovalFlowDeps): ApprovalFlow {
     if (!screen || deps.isLeaving() || isStale()) return undefined;
 
     const transcript = deps.getTranscript();
-    const existing = transcript.findToolCall(tc.payload.tool_call_id, tc.origin)?.decision;
-    if (existing !== undefined || transcript.status === "idle") {
-      return undefined;
-    }
-
     const match = findPendingApproval(transcript, tc);
     if (match === null) {
       return undefined;
     }
+
+    const origin = normalizeOrigin(match.pending.origin) ?? normalizeOrigin(tc.origin);
+    const existing = transcript.findToolCall(tc.payload.tool_call_id, origin)?.decision;
+    if (existing !== undefined || !isApprovalLive(transcript, origin)) {
+      return undefined;
+    }
+
+    const effectiveTc: AmspRecord<ToolCallPayload> =
+      origin !== undefined &&
+      (tc.origin === undefined ||
+        tc.origin.length !== origin.length ||
+        !tc.origin.every((hop, i) => hop === origin[i]))
+        ? { ...tc, origin: [...origin] }
+        : tc;
 
     // Approvals take precedence over non-blocking overlays (Help / Pickers) without touching draft.
     deps.onBeforePrompt?.();
@@ -108,7 +144,7 @@ export function createApprovalFlow(deps: ApprovalFlowDeps): ApprovalFlow {
       screen.closeOverlay();
     }
 
-    const req = projectApprovalRequest(tc, match.pending);
+    const req = projectApprovalRequest(effectiveTc, match.pending);
     let resolveDecision!: (decision: ApprovalDecision | undefined) => void;
     const decisionPromise = new Promise<ApprovalDecision | undefined>((res) => {
       resolveDecision = res;
@@ -131,7 +167,8 @@ export function createApprovalFlow(deps: ApprovalFlowDeps): ApprovalFlow {
 
     active = {
       key: match.key,
-      tc,
+      origin,
+      tc: effectiveTc,
       transcript,
       settleExternal: () => settle(undefined, true),
     };
@@ -139,7 +176,16 @@ export function createApprovalFlow(deps: ApprovalFlowDeps): ApprovalFlow {
     void screen.requestApproval(req).then(
       (res) => {
         if (settled) return;
-        settle(deps.isLeaving() || isStale() ? undefined : res.decision, false);
+        const currentTranscript = deps.getTranscript();
+        const stillValid =
+          !deps.isLeaving() &&
+          !isStale() &&
+          currentTranscript === transcript &&
+          currentTranscript.findToolCall(effectiveTc.payload.tool_call_id, origin)?.decision ===
+            undefined &&
+          currentTranscript.pendingApprovals.has(match.key) &&
+          isApprovalLive(currentTranscript, origin);
+        settle(stillValid ? res.decision : undefined, false);
       },
       () => {
         if (settled) return;

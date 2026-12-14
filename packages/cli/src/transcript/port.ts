@@ -23,6 +23,12 @@ export type ApprovalRequestEvent = Extract<ServerEvent, { type: "approval_reques
  * `handle`, `followSession`, `setContextWindow`, `noteApprovalDecision`, and `endTask`.
  */
 export interface SessionRenderer {
+  /**
+   * Opt-in for structured TUI renderers that observe nested background-subagent origin frames
+   * (`approval_request` and origin-tagged AMSP records) while the parent Session is idle.
+   * Plain readline renderers omit this (and `onApprovalRequest`) so idle prompts keep stdin.
+   */
+  readonly acceptsIdleOriginFrames?: boolean;
   /** Consume one AMSP record from a joined run or live SSE stream. */
   handle(msg: AmspRecord): void;
   /** Name the active Session id ahead of any `session_meta` record. */

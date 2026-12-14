@@ -141,6 +141,7 @@ export type {
  * Sessions). Directly implements `SessionRenderer`.
  */
 export class Transcript implements SessionRenderer {
+  readonly acceptsIdleOriginFrames = true;
   private readonly scope: TranscriptScope;
   private readonly listeners = new Set<TranscriptListener>();
   private readonly subagentMap = new Map<string, Transcript>();
@@ -335,6 +336,7 @@ export class Transcript implements SessionRenderer {
   /** Applies a `task_state` control frame (`SessionRenderer.onTaskState`). */
   onTaskState(event: TaskStateEvent): void {
     this.batch(() => {
+      const prevSubagentRuntime = this.scope.subagentRuntime;
       this.scope.sessionStatus = event.state;
       if (event.state === "idle") {
         finishIdleTurnTiming(this.scope);
@@ -348,6 +350,8 @@ export class Transcript implements SessionRenderer {
       this.scope.returnedSteering = event.returnedSteering ?? [];
       this.scope.pendingFollowUps = event.pendingFollowUps ?? [];
       this.scope.subagentRuntime = event.subagents ?? [];
+      this.prunePendingApprovalsForState(prevSubagentRuntime);
+      this.closeStoppedSubagents(event.state === "idle", prevSubagentRuntime);
       this.markDirty();
     });
   }
@@ -356,19 +360,38 @@ export class Transcript implements SessionRenderer {
   onApprovalRequest(event: ApprovalRequestEvent): void {
     this.batch(() => {
       const tc = event.toolCall;
-      const origin = normalizeOrigin(event.origin ?? tc.origin);
-      const key = callKey(tc.payload.tool_call_id, origin);
+      const origin = normalizeOrigin(event.origin) ?? normalizeOrigin(tc.origin);
+      const normalizedTc: AmspRecord<ToolCallPayload> =
+        origin !== undefined &&
+        (tc.origin === undefined ||
+          tc.origin.length !== origin.length ||
+          !tc.origin.every((hop, i) => hop === origin[i]))
+          ? { ...tc, origin: [...origin] }
+          : tc;
+      const key = callKey(normalizedTc.payload.tool_call_id, origin);
       const target = origin ? this.ensureSubagentPath(origin) : this;
-      const entry = seedApprovalToolCall(target.scope, tc, event.reason);
+      const entry = seedApprovalToolCall(target.scope, normalizedTc, event.reason);
       if (entry.decision === undefined) {
+        for (const [existingKey, existing] of this.scope.pendingApprovals) {
+          if (existingKey !== key && existing.toolCallId === normalizedTc.payload.tool_call_id) {
+            const oldEntry = this.findToolCall(existing.toolCallId, existing.origin);
+            if (oldEntry) oldEntry.approvalPending = false;
+            this.scope.pendingApprovals.delete(existingKey);
+          }
+        }
         this.scope.pendingApprovals.set(key, {
           key,
-          toolCallId: tc.payload.tool_call_id,
-          tag: callTag(tc.payload.tool_call_id, origin),
+          toolCallId: normalizedTc.payload.tool_call_id,
+          tag: callTag(normalizedTc.payload.tool_call_id, origin),
           ...(origin !== undefined ? { origin } : {}),
-          toolCall: tc,
-          preview: entry.preview ?? finalToolPreview(tc.payload.name, tc.payload.arguments),
-          filePayload: renderFileToolApprovalPayload(tc.payload.name, tc.payload.arguments),
+          toolCall: normalizedTc,
+          preview:
+            entry.preview ??
+            finalToolPreview(normalizedTc.payload.name, normalizedTc.payload.arguments),
+          filePayload: renderFileToolApprovalPayload(
+            normalizedTc.payload.name,
+            normalizedTc.payload.arguments,
+          ),
           ...(event.reason !== undefined ? { reason: event.reason } : {}),
         });
       }
@@ -459,12 +482,9 @@ export class Transcript implements SessionRenderer {
         this.scope.openText !== null ||
         this.scope.openThinking !== null ||
         this.scope.pendingText !== null;
-      closeOpenStreams(this.scope);
-      for (const child of this.subagentMap.values()) closeOpenStreams(child.scope);
-      this.clearPendingApprovals();
-      this.scope.compactionSpans.clearActive();
-      this.scope.seededByApproval.clear();
-      this.scope.pendingDecisions.clear();
+      this.closeScopeActivity();
+      this.closeStoppedSubagents(true);
+      this.clearPendingApprovalsForTaskEnd();
 
       if (!this.scope.isNested) {
         this.scope.speed.discardActive();
@@ -553,7 +573,7 @@ export class Transcript implements SessionRenderer {
     this.scope.usage.noteTaskTimestamp(msg.timestamp);
 
     if (isEventMessage(msg)) {
-      reduceEventMessage(this.scope, msg, opts, () => this.clearPendingApprovals());
+      reduceEventMessage(this.scope, msg, opts, () => this.clearMainPendingApprovals());
       return;
     }
 
@@ -579,6 +599,11 @@ export class Transcript implements SessionRenderer {
           ? [...this.scope.originPrefix, ...origin]
           : origin;
         this.scope.pendingApprovals.delete(callKey(p.tool_call_id, fullOrigin));
+      } else if (msg.payload.type === "abort") {
+        const fullOrigin = this.scope.originPrefix
+          ? [...this.scope.originPrefix, ...origin]
+          : origin;
+        this.clearPendingApprovalsForOrigin(fullOrigin);
       }
     }
 
@@ -646,12 +671,113 @@ export class Transcript implements SessionRenderer {
     return undefined;
   }
 
-  private clearPendingApprovals(): void {
-    for (const pending of this.scope.pendingApprovals.values()) {
-      const entry = this.findToolCall(pending.toolCallId, pending.origin);
-      if (entry) entry.approvalPending = false;
+  private isSubagentRunning(childSessionId: string): boolean {
+    return this.scope.subagentRuntime.some((s) => s.running && s.sessionId === childSessionId);
+  }
+
+  private isSubagentStopped(
+    childSessionId: string,
+    parentStopped: boolean,
+    prevRuntime?: readonly SubagentRuntimeInfo[],
+  ): boolean {
+    if (this.isSubagentRunning(childSessionId)) return false;
+    return (
+      parentStopped ||
+      this.scope.subagentRuntime.some((s) => !s.running && s.sessionId === childSessionId) ||
+      (prevRuntime?.some((s) => s.running && s.sessionId === childSessionId) ?? false)
+    );
+  }
+
+  private isOriginStopped(
+    origin: readonly MessageOrigin[] | undefined,
+    parentStopped: boolean,
+    prevRuntime?: readonly SubagentRuntimeInfo[],
+  ): boolean {
+    if (origin === undefined || origin.length === 0) return parentStopped;
+    let stopped = parentStopped;
+    for (const hop of origin) {
+      stopped = this.isSubagentStopped(hop, stopped, prevRuntime);
     }
-    this.scope.pendingApprovals.clear();
+    return stopped;
+  }
+
+  private closeScopeActivity(): void {
+    closeOpenStreams(this.scope);
+    this.scope.compactionSpans.clearActive();
+    if (this.scope.openCompaction) {
+      this.scope.openCompaction.running = false;
+      this.scope.openCompaction = null;
+    }
+    if (this.scope.openMcpConnect) {
+      this.scope.openMcpConnect.running = false;
+      this.scope.openMcpConnect = null;
+    }
+    if (this.scope.pendingReconnect && !this.scope.pendingReconnect.retrying) {
+      this.scope.pendingReconnect.gaveUp = true;
+    }
+    this.scope.pendingReconnect = null;
+    this.scope.openSteering = null;
+    this.scope.seededByApproval.clear();
+    this.scope.pendingDecisions.clear();
+    for (const entry of this.scope.toolCalls.values()) {
+      if (entry.approvalPending) entry.approvalPending = false;
+    }
+  }
+
+  private closeStoppedSubagents(
+    parentStopped: boolean,
+    prevRuntime?: readonly SubagentRuntimeInfo[],
+  ): void {
+    const walk = (parent: Transcript, ancestorStopped: boolean): void => {
+      for (const [childId, child] of parent.subagentMap) {
+        const stopped = this.isSubagentStopped(childId, ancestorStopped, prevRuntime);
+        if (stopped) child.closeScopeActivity();
+        walk(child, stopped);
+      }
+    };
+    walk(this, parentStopped);
+  }
+
+  private deletePendingApproval(key: string, pending: PendingApproval): void {
+    const entry = this.findToolCall(pending.toolCallId, pending.origin);
+    if (entry) entry.approvalPending = false;
+    this.scope.pendingApprovals.delete(key);
+  }
+
+  private prunePendingApprovalsForState(prevRuntime?: readonly SubagentRuntimeInfo[]): void {
+    const idle = this.scope.sessionStatus === "idle";
+    for (const [key, pending] of this.scope.pendingApprovals) {
+      if (this.isOriginStopped(pending.origin, idle, prevRuntime)) {
+        this.deletePendingApproval(key, pending);
+      }
+    }
+  }
+
+  private clearPendingApprovalsForTaskEnd(): void {
+    for (const [key, pending] of this.scope.pendingApprovals) {
+      if (this.isOriginStopped(pending.origin, true)) {
+        this.deletePendingApproval(key, pending);
+      }
+    }
+  }
+
+  private clearMainPendingApprovals(): void {
+    for (const [key, pending] of this.scope.pendingApprovals) {
+      if (pending.origin !== undefined && pending.origin.length > 0) continue;
+      this.deletePendingApproval(key, pending);
+    }
+  }
+
+  private clearPendingApprovalsForOrigin(prefix: readonly MessageOrigin[]): void {
+    for (const [key, pending] of this.scope.pendingApprovals) {
+      if (
+        pending.origin !== undefined &&
+        pending.origin.length >= prefix.length &&
+        prefix.every((hop, i) => pending.origin![i] === hop)
+      ) {
+        this.deletePendingApproval(key, pending);
+      }
+    }
   }
 
   private clearState(sessionId?: string): void {

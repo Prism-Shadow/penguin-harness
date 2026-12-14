@@ -14,8 +14,18 @@
  * with it on a dropped connection; `resync_required` (buffer evicted) notifies the renderer —
  * the messages endpoint still holds the full history for `penguin session log`.
  */
-import type { ApprovalDecision, AmspRecord, ToolCallPayload } from "@prismshadow/penguin-core";
-import { isHookContinue, isHookInput, isModelMessage } from "@prismshadow/penguin-core";
+import type {
+  ApprovalDecision,
+  AmspRecord,
+  MessageOrigin,
+  ToolCallPayload,
+} from "@prismshadow/penguin-core";
+import {
+  isEventMessage,
+  isHookContinue,
+  isHookInput,
+  isModelMessage,
+} from "@prismshadow/penguin-core";
 
 import type {
   ApprovalReason,
@@ -25,13 +35,235 @@ import type {
   SubagentRuntimeInfo,
 } from "@prismshadow/penguin-server/api";
 import type { GoalServerEvent, SseFrame, Messages } from "@prismshadow/penguin-server/cli";
-import { ServerClient, humanizeTokens } from "@prismshadow/penguin-server/cli";
+import { ApiError, ServerClient, humanizeTokens } from "@prismshadow/penguin-server/cli";
+
+import { isApprovalOriginLive } from "./approval-liveness.js";
 
 import { dim } from "./render.js";
 import { TaskOutcome, type TaskEnd } from "./task-outcome.js";
 import type { ApprovalRequestEvent, SessionRenderer, TaskStateEvent } from "./transcript/port.js";
+import { normalizeOrigin } from "./transcript/shared.js";
 
 export type { ApprovalRequestEvent, SessionRenderer, TaskStateEvent } from "./transcript/port.js";
+
+/** Controls which covered nested origin records `SessionStream.skipThrough` lets through. */
+export type CoveredOriginMode = "none" | "decisions" | "all";
+
+function sameOrigin(
+  a: readonly MessageOrigin[] | undefined,
+  b: readonly MessageOrigin[] | undefined,
+): boolean {
+  const na = normalizeOrigin(a);
+  const nb = normalizeOrigin(b);
+  if (na === undefined || nb === undefined) return na === nb;
+  return na.length === nb.length && na.every((hop, i) => hop === nb[i]);
+}
+
+function hasOriginPrefix(
+  origin: readonly MessageOrigin[],
+  prefix: readonly MessageOrigin[],
+): boolean {
+  return origin.length >= prefix.length && prefix.every((hop, i) => origin[i] === hop);
+}
+
+/** Resolves the full origin chain from an `approval_request` event (`ev.origin ?? ev.toolCall.origin`). */
+export function effectiveApprovalOrigin(ev: {
+  readonly origin?: readonly MessageOrigin[];
+  readonly toolCall: AmspRecord<ToolCallPayload>;
+}): readonly MessageOrigin[] | undefined {
+  return normalizeOrigin(ev.origin) ?? normalizeOrigin(ev.toolCall.origin);
+}
+
+/** Ensures both `event.origin` and `event.toolCall.origin` carry the full effective origin chain. */
+export function normalizeApprovalEvent(ev: {
+  readonly toolCall: AmspRecord<ToolCallPayload>;
+  readonly origin?: readonly MessageOrigin[];
+  readonly reason?: ApprovalReason;
+}): ApprovalRequestEvent {
+  const origin = effectiveApprovalOrigin(ev);
+  const toolCall =
+    origin !== undefined && !sameOrigin(ev.toolCall.origin, origin)
+      ? { ...ev.toolCall, origin: [...origin] }
+      : ev.toolCall;
+  return {
+    type: "approval_request",
+    toolCall,
+    ...(origin !== undefined ? { origin: [...origin] } : {}),
+    ...(ev.reason !== undefined ? { reason: ev.reason } : {}),
+  };
+}
+
+interface QueuedApproval {
+  readonly toolCallId: string;
+  readonly origin: readonly MessageOrigin[] | undefined;
+  readonly tc: AmspRecord<ToolCallPayload>;
+  state: "queued" | "active" | "submitting" | "decided" | "cancelled";
+  replayedEvent?: ApprovalRequestEvent;
+}
+
+function isNotFoundError(err: unknown): boolean {
+  return err instanceof ApiError
+    ? err.status === 404
+    : typeof err === "object" && err !== null && (err as { status?: unknown }).status === 404;
+}
+
+/**
+ * Serialized approval responder shared across idle background-subagent frames and active runs.
+ * Keys in-flight entries by the server's approval key (`tool_call_id`) so replays deduplicate
+ * and external decisions, stopped children, or detach never emit stale or duplicate POSTs.
+ */
+export class ApprovalResponder {
+  private chain: Promise<unknown> = Promise.resolve();
+  private readonly pending = new Map<string, QueuedApproval>();
+  private closed = false;
+  private status: SessionStatus = "running";
+  private subagents: readonly SubagentRuntimeInfo[] = [];
+
+  constructor(
+    private readonly opts: {
+      readonly client: ServerClient;
+      readonly sessionId: string;
+      readonly approvalPrompt?: (
+        tc: AmspRecord<ToolCallPayload>,
+      ) => Promise<ApprovalDecision | undefined>;
+      readonly getRenderer: () => SessionRenderer | undefined;
+    },
+  ) {}
+
+  /** Whether an approval for `origin` (undefined = main session) is currently live. */
+  isOriginLive(origin: readonly MessageOrigin[] | undefined): boolean {
+    return isApprovalOriginLive(this.status, this.subagents, origin);
+  }
+
+  /** Updates session/subagent liveness from `task_state` and cancels invalidated prompts. */
+  syncTaskState(event: TaskStateEvent): void {
+    this.status = event.state;
+    this.subagents = event.subagents ?? [];
+    for (const [id, item] of this.pending) {
+      if (item.state === "decided") continue;
+      if (!this.isOriginLive(item.origin)) {
+        item.state = "cancelled";
+        this.pending.delete(id);
+      }
+    }
+  }
+
+  /** Cancels a queued or active approval once an external `approval_decision` arrives. */
+  noteDecision(toolCallId: string, origin?: readonly MessageOrigin[]): void {
+    const item = this.pending.get(toolCallId);
+    if (item !== undefined && sameOrigin(item.origin, origin)) {
+      if (item.state !== "decided") item.state = "cancelled";
+      this.pending.delete(toolCallId);
+    }
+  }
+
+  /** Cancels pending approvals affected by a main (`denyMain`) or nested-subagent `abort`. */
+  noteAbort(origin?: readonly MessageOrigin[]): void {
+    const chain = normalizeOrigin(origin);
+    for (const [id, item] of this.pending) {
+      if (item.state === "decided") continue;
+      if (chain === undefined) {
+        if (item.origin === undefined) {
+          item.state = "cancelled";
+          this.pending.delete(id);
+        }
+      } else if (item.origin !== undefined && hasOriginPrefix(item.origin, chain)) {
+        item.state = "cancelled";
+        this.pending.delete(id);
+      }
+    }
+  }
+
+  /** Stops accepting prompts and suppresses any in-flight POST on detach/close. */
+  close(): void {
+    this.closed = true;
+    for (const item of this.pending.values()) {
+      item.state = "cancelled";
+    }
+    this.pending.clear();
+  }
+
+  /** Enqueues one serialized approval prompt without blocking stream consumption. */
+  enqueue(event: ApprovalRequestEvent): void {
+    const prompt = this.opts.approvalPrompt;
+    if (prompt === undefined || this.closed) return;
+    const normalized = normalizeApprovalEvent(event);
+    const tc = normalized.toolCall;
+    const origin = normalized.origin;
+    if (!this.isOriginLive(origin)) return;
+    const toolCallId = tc.payload.tool_call_id;
+    const existing = this.pending.get(toolCallId);
+    if (existing !== undefined && existing.state !== "cancelled") {
+      if (sameOrigin(existing.origin, origin)) {
+        if (existing.state === "submitting") existing.replayedEvent = normalized;
+        return;
+      }
+      existing.state = "cancelled";
+    }
+    const item: QueuedApproval = { toolCallId, origin, tc, state: "queued" };
+    this.pending.set(toolCallId, item);
+    const run = async (): Promise<void> => {
+      if (item.state !== "queued" || this.closed || !this.isOriginLive(item.origin)) {
+        if (this.pending.get(toolCallId) === item) this.pending.delete(toolCallId);
+        return;
+      }
+      item.state = "active";
+      const renderer = this.opts.getRenderer();
+      let decision: ApprovalDecision | undefined;
+      let replay: ApprovalRequestEvent | undefined;
+      renderer?.beginUserPrompt?.(tc);
+      try {
+        try {
+          decision = await prompt(tc);
+        } catch {
+          return;
+        }
+        if (
+          decision === undefined ||
+          item.state !== "active" ||
+          this.closed ||
+          !this.isOriginLive(item.origin)
+        ) {
+          return;
+        }
+        item.state = "submitting";
+        try {
+          await this.opts.client.request(
+            "POST",
+            `/api/sessions/${encodeURIComponent(this.opts.sessionId)}/approvals/${encodeURIComponent(toolCallId)}`,
+            { decision },
+          );
+        } catch (err) {
+          if (
+            !isNotFoundError(err) &&
+            !this.closed &&
+            item.state === "submitting" &&
+            this.isOriginLive(item.origin)
+          ) {
+            const detail = err instanceof Error && err.message ? err.message : String(err);
+            renderer?.printLine?.(`Failed to send approval decision: ${detail}`);
+            replay = item.replayedEvent;
+          }
+          return;
+        }
+        item.state = "decided";
+        if (!this.closed) {
+          renderer?.noteApprovalDecision?.(tc, decision);
+        }
+      } finally {
+        renderer?.endUserPrompt?.();
+        if (this.pending.get(toolCallId) === item) this.pending.delete(toolCallId);
+        if (replay !== undefined) this.enqueue(replay);
+      }
+    };
+    this.chain = this.chain.then(run, run);
+  }
+
+  /** Waits for currently queued prompts to settle. */
+  async drain(): Promise<void> {
+    await this.chain.catch(() => undefined);
+  }
+}
 
 /** Server events the watcher understands (structural subset of the server's ServerEvent union). */
 interface ServerEventFrame {
@@ -84,6 +316,8 @@ export class SessionStream {
   private through: { epoch: string; seq: number } | null = null;
   /** Optional observer for covered `task_state` frames skipped up to `through`. */
   private onCoveredTaskState: ((event: TaskStateEvent) => void) | null = null;
+  /** Whether covered nested origin records (or their decisions/aborts) pass through while idle. */
+  private coveredOriginMode: CoveredOriginMode = "none";
   /** The ids of the follow-ups queued when `waitReady` returned (its snapshot's). */
   queuedAtReady: ReadonlySet<string> = new Set();
   /** Full initial `task_state` snapshot received by `waitReady`, when available. */
@@ -115,9 +349,14 @@ export class SessionStream {
    * server that restarted holds no run from before. A frame passed over still moves the
    * reconnect position.
    */
-  skipThrough(cursor: string, onCoveredTaskState?: (event: TaskStateEvent) => void): void {
+  skipThrough(
+    cursor: string,
+    onCoveredTaskState?: (event: TaskStateEvent) => void,
+    opts?: { coveredOriginMode?: CoveredOriginMode },
+  ): void {
     this.through = parseEventId(cursor);
     this.onCoveredTaskState = this.through !== null ? (onCoveredTaskState ?? null) : null;
+    this.coveredOriginMode = this.through !== null ? (opts?.coveredOriginMode ?? "none") : "none";
   }
 
   private covered(frame: SseFrame): boolean {
@@ -127,9 +366,24 @@ export class SessionStream {
     if (id.seq > this.through.seq) {
       this.through = null; // ids only grow: nothing later is covered
       this.onCoveredTaskState = null;
+      this.coveredOriginMode = "none";
       return false;
     }
-    if (frame.event === undefined) return true;
+    if (frame.event === undefined) {
+      if (this.coveredOriginMode !== "none") {
+        const msg = JSON.parse(frame.data) as AmspRecord;
+        if (normalizeOrigin(msg.origin) !== undefined) {
+          if (this.coveredOriginMode === "all") return false;
+          if (
+            isEventMessage(msg) &&
+            (msg.payload.type === "approval_decision" || msg.payload.type === "abort")
+          ) {
+            return false;
+          }
+        }
+      }
+      return true;
+    }
     if (frame.event !== "server_event") return false;
     const ev = JSON.parse(frame.data) as ServerEventFrame;
     if (ev.type !== "task_state") return false;
@@ -212,6 +466,10 @@ export interface WatchTaskOptions {
    * unlocks). Absent = passive watcher that never decides another surface's approvals.
    */
   approvalPrompt?: (tc: AmspRecord<ToolCallPayload>) => Promise<ApprovalDecision | undefined>;
+  /** Shared serialized approval responder owned by `SessionView` across idle/run transitions. */
+  approvals?: ApprovalResponder;
+  /** Whether to wait for in-flight approval prompts before returning on `idle` (default: `true`). */
+  drainApprovalsOnEnd?: boolean;
   /** Goal mode: receives the dim round/summary lines (same rhythm as the core-direct loop had); `out` is optional for renderers consuming `onGoalEvent`. */
   goal?: { out?: { write(text: string): unknown } };
   /** Collects main-session assistant text (complete messages) for `--json` output. */
@@ -301,45 +559,17 @@ export async function watchTask(
   // Set by a stop hook's `continue` event, spent by the input that follows it.
   let continued = false;
   let segmentStartedAt = Date.now();
-  // Approval prompts serialize on a promise chain: concurrent requests (parent +
-  // subagent) must not interleave their Q&A on one stdin.
-  let promptChain: Promise<unknown> = Promise.resolve();
-
-  const answerApproval = (ev: ServerEventFrame): void => {
-    const tc = ev.toolCall;
-    if (tc === undefined || opts.approvalPrompt === undefined) return;
-    const prompt = opts.approvalPrompt;
-    const run = async (): Promise<void> => {
-      let decision: ApprovalDecision | undefined;
-      let threw = false;
-      renderer?.beginUserPrompt?.(tc);
-      try {
-        decision = await prompt(tc);
-      } catch {
-        threw = true;
-        decision = "deny";
-      } finally {
-        // The decision line renders before the screen unlocks, keeping
-        // call → prompt → result adjacent (same contract as the core-direct loop).
-        // `undefined` signals detached/external resolution: unlock without stamping a decision.
-        if (decision !== undefined) {
-          renderer?.noteApprovalDecision?.(tc, decision);
-        }
-        renderer?.endUserPrompt?.();
-      }
-      if (threw || decision === undefined) return;
-      try {
-        await opts.client.request(
-          "POST",
-          `/api/sessions/${opts.sessionId}/approvals/${encodeURIComponent(tc.payload.tool_call_id)}`,
-          { decision },
-        );
-      } catch {
-        // Already decided (abort converged it) or the run ended: nothing to do.
-      }
-    };
-    promptChain = promptChain.then(run, run);
-  };
+  // Approval prompts serialize on a shared chain: concurrent requests (parent +
+  // subagent) must not interleave their Q&A on one stdin or across idle/run transitions.
+  const approvals =
+    opts.approvals ??
+    new ApprovalResponder({
+      client: opts.client,
+      sessionId: opts.sessionId,
+      ...(opts.approvalPrompt !== undefined ? { approvalPrompt: opts.approvalPrompt } : {}),
+      getRenderer: () => renderer,
+    });
+  const drainApprovalsOnEnd = opts.drainApprovalsOnEnd ?? true;
 
   for (;;) {
     const frame = await nextFrameOrDeadline(stream, opts.deadlineMs);
@@ -375,21 +605,26 @@ export async function watchTask(
         }
         waiting = false;
         tally = new TaskOutcome();
+        if (ev.state !== undefined) approvals.syncTaskState(ev as TaskStateEvent);
         if (ev.contextWindow !== undefined) renderer?.setContextWindow?.(ev.contextWindow);
         if (ev.state !== undefined) renderer?.onTaskState?.(ev as TaskStateEvent);
         continue;
       }
       if (ev.type === "task_state") {
+        const taskState = ev as TaskStateEvent;
+        if (ev.state !== undefined) approvals.syncTaskState(taskState);
         if (ev.contextWindow !== undefined) renderer?.setContextWindow?.(ev.contextWindow);
-        if (ev.state !== undefined) renderer?.onTaskState?.(ev as TaskStateEvent);
+        if (ev.state !== undefined) renderer?.onTaskState?.(taskState);
         if (ev.state === "idle") break;
       }
       if (waiting) continue;
-      if (ev.type === "approval_request") {
-        if (ev.toolCall !== undefined) {
-          renderer?.onApprovalRequest?.(ev as ApprovalRequestEvent);
-        }
-        answerApproval(ev);
+      if (ev.type === "approval_request" && ev.toolCall !== undefined) {
+        const normalized = normalizeApprovalEvent(
+          ev as ServerEventFrame & { toolCall: AmspRecord<ToolCallPayload> },
+        );
+        if (!approvals.isOriginLive(normalized.origin)) continue;
+        renderer?.onApprovalRequest?.(normalized);
+        approvals.enqueue(normalized);
       }
       if (ev.type === "goal_started" || ev.type === "goal_round" || ev.type === "goal_finished") {
         renderer?.onGoalEvent?.(ev as unknown as GoalServerEvent);
@@ -407,6 +642,14 @@ export async function watchTask(
     if (frame.event !== undefined) continue; // unknown named events: skip
     if (waiting) continue;
     const msg = JSON.parse(frame.data) as AmspRecord;
+    if (isEventMessage(msg)) {
+      const origin = normalizeOrigin(msg.origin);
+      if (msg.payload.type === "approval_decision") {
+        approvals.noteDecision(msg.payload.tool_call_id, origin);
+      } else if (msg.payload.type === "abort") {
+        approvals.noteAbort(origin);
+      }
+    }
     tally.add(msg);
     if (opts.goal) {
       // A hook's input is a round boundary: round 1's protocol message (sent right behind
@@ -438,8 +681,11 @@ export async function watchTask(
     }
     renderer?.handle(msg);
   }
-  // Settle any prompt still in flight (the run ended while a question was open).
-  await promptChain.catch(() => undefined);
+  // Settle any prompt still in flight when ending a plain/standalone watch; structured TUI
+  // sessions keep consuming the stream across parent->idle while running child approvals stay open.
+  if (drainApprovalsOnEnd) {
+    await approvals.drain();
+  }
   renderer?.endTask?.(Date.now() - segmentStartedAt);
   if (opts.goal?.out && outcome && !renderer?.onGoalEvent) {
     opts.goal.out.write(
