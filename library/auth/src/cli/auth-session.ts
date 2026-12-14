@@ -162,6 +162,14 @@ export function promptLine(
  * prompt, had it been written first — and reading the prompt is what tells the person (or a
  * test) to type. Keys typed in that window were echoed by the terminal, password included.
  */
+/** {@link promptPassword}'s input ended before it gave a password. */
+export class PromptInputEndedError extends Error {
+  constructor() {
+    super("The input ended before a password was given.");
+    this.name = "PromptInputEndedError";
+  }
+}
+
 export function promptPassword(
   prompt: string,
   stdin: NodeJS.ReadStream = process.stdin,
@@ -176,7 +184,14 @@ export function promptPassword(
       }
       stdin.pause();
       stdin.removeListener("data", onData);
+      stdin.removeListener("end", onEnd);
       resolve(out);
+    };
+    // Input that ends before a line (stdin from /dev/null, an empty pipe) gives no password:
+    // without this, nothing is left for the process to wait on and it exits as if it succeeded.
+    const onEnd = () => {
+      stdin.removeListener("data", onData);
+      reject(new PromptInputEndedError());
     };
     const onData = (chunk: Buffer) => {
       const text = chunk.toString("utf8");
@@ -191,6 +206,7 @@ export function promptPassword(
           stdin.setRawMode(false);
           stdin.pause();
           stdin.removeListener("data", onData);
+          stdin.removeListener("end", onEnd);
           reject(new Error("cancelled"));
           return;
         }
@@ -202,5 +218,6 @@ export function promptPassword(
     process.stderr.write(prompt);
     stdin.resume();
     stdin.on("data", onData);
+    stdin.once("end", onEnd);
   });
 }
