@@ -86,6 +86,7 @@ import {
   type AgentPreset,
 } from "./builtin-agents.js";
 import { isSystemAgentConfig } from "./system-agent.js";
+import { folderHoldsExactly } from "./same-files.js";
 import { ensureUserMemoryDir, type SessionMemory } from "./memory.js";
 import {
   agentDir,
@@ -567,7 +568,8 @@ export async function installSkill(
  * — the loader's only completeness criterion is that `<name>/SKILL.md` exists, which a directory
  * written file-by-file satisfies long before it is complete. The staging name is dot-prefixed
  * (never a valid Skill name, so it is skipped by the listings) and is cleared first, so a
- * leftover from an earlier crash is never merged into this install.
+ * leftover from an earlier crash is never merged into this install. A directory that already holds
+ * exactly `files` is left as it is, so reinstalling an unchanged Skill writes nothing.
  *
  * Shared with the server's archive-import route, which installs the same directory from a zip.
  */
@@ -580,12 +582,15 @@ export async function replaceSkillDirectory(
   if (isWindowsReservedName(name) && (await fs.lstat(dir).catch(() => null)) === null) {
     throw new Error(`Invalid name ${JSON.stringify(name)}: ${WINDOWS_RESERVED_RULE}.`);
   }
+  const entries = [...files];
+  // A reinstall of what is already there writes nothing: the folder already is the result.
+  if (await folderHoldsExactly(dir, entries)) return;
   const staging = `${path.join(path.dirname(dir), `.${path.basename(dir)}`)}.incoming`;
   await fs.rm(staging, { recursive: true, force: true });
   await fs.mkdir(staging, { recursive: true });
   try {
     await Promise.all(
-      [...files].map(async ([rel, data]) => {
+      entries.map(async ([rel, data]) => {
         const file = path.join(staging, rel);
         await fs.mkdir(path.dirname(file), { recursive: true });
         await fs.writeFile(file, data);
