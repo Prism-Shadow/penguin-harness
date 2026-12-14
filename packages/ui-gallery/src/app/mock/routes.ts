@@ -99,6 +99,7 @@ import type {
   UsageGranularity,
   UsageGroupBy,
   UsageModelTotals,
+  UsageSessionResponse,
   UsageResponse,
   UserInfo,
   VersionHistoryResponse,
@@ -2129,6 +2130,33 @@ router
     }
     return { totals: [...totals.values()] };
   })
+  .get(
+    "/api/projects/:projectId/usage/sessions/:sessionId",
+    ({ store, params }): UsageSessionResponse => {
+      const sessionId = params.sessionId ?? "";
+      const days = store.f.usage.filter((day) => day.sessionId === sessionId);
+      if (days.length === 0) return { usage: null };
+      const usage: NonNullable<UsageSessionResponse["usage"]> = {
+        key: sessionId,
+        cacheRead: 0,
+        cacheWrite: 0,
+        output: 0,
+        total: 0,
+        requests: 0,
+        cost: 0,
+        hasUncosted: false,
+      };
+      for (const d of days) {
+        usage.cacheRead += d.cacheRead;
+        usage.cacheWrite += d.cacheWrite;
+        usage.output += d.output;
+        usage.total += d.cacheRead + d.cacheWrite + d.output;
+        usage.requests += d.requests;
+        usage.cost = (usage.cost ?? 0) + costOf(d);
+      }
+      return { usage };
+    },
+  )
   .get("/api/projects/:projectId/usage", ({ store, query }): UsageResponse => {
     const groupBy = (query.get("groupBy") ?? "date") as UsageGroupBy;
     const granularity = (query.get("granularity") ?? "day") as UsageGranularity;

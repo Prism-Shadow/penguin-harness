@@ -61,6 +61,12 @@
  * repair stay with the release profile: both touch the one installation the two
  * instances share.
  *
+ * Start window: a server this shell starts at launch is waited for as long as it is alive and
+ * making progress (start-watch.ts), with a small window showing the step it reports; a start
+ * that fails is explained in that window, with Retry, rather than in an error box (#2194; see
+ * start-window.ts). It lives here because it has to: until the server answers there is no page
+ * a push could deliver.
+ *
  * Smoke hook (PENGUIN_DESKTOP_SMOKE=1): after the first load settles, print a
  * `DESKTOP-SMOKE-RESULT {json}` line (+ screenshot when PENGUIN_DESKTOP_SMOKE_SHOT is
  * set) and quit through the regular quit path, exercising the graceful server stop.
@@ -101,7 +107,7 @@ import type { LinkWebSocket, ServerLink } from "./server-link.js";
 import { drainFailureText, drainInstall } from "./update-drain.js";
 import { embeddedCliEntry } from "./launcher.js";
 import { webDistEntry, webDistFor } from "./web-dist.js";
-import { resolveTrayIcon, resolveWindowIcon } from "./app-icon.js";
+import { resolveTrayIcon, resolveWindowIcon, WINDOW_ICON_RELPATH } from "./app-icon.js";
 import { openAppWindow, parseOpenWindowRequest } from "./app-window.js";
 import { createBuiltinBrowserShell } from "./builtin-browser.js";
 import {
@@ -111,7 +117,13 @@ import {
   installCliCommand,
   onCliCommandRecorded,
 } from "./cli-install.js";
-import { logLine, logServerOutput, startDesktopLog, stopDesktopLog } from "./desktop-log.js";
+import {
+  desktopLogFile,
+  logLine,
+  logServerOutput,
+  startDesktopLog,
+  stopDesktopLog,
+} from "./desktop-log.js";
 import { editMenuItems, runEditAction } from "./edit-menu.js";
 import { handleFolderAccessFrame } from "./folder-access.js";
 import type { FolderAccessFrameDeps } from "./folder-access.js";
@@ -124,6 +136,9 @@ import {
   stopEmbeddedServer,
 } from "./server-process.js";
 import type { EmbeddedServer } from "./server-process.js";
+import { ServerStartFailure } from "./start-failure.js";
+import { openStartWindow } from "./start-window.js";
+import type { StartWindow } from "./start-window.js";
 import { titleBarWindowOptions } from "./title-bar.js";
 import { resolveTrayLocale } from "./tray-menu.js";
 import { afterUnloadAnswer, unloadPrompt } from "./unload-prompt.js";
@@ -188,6 +203,11 @@ app.setName(identity.name);
 if (process.platform === "win32") app.setAppUserModelId(identity.appUserModelId);
 
 let win: BrowserWindow | null = null;
+/**
+ * The start window (start-window.ts), while a start of the shell's own server is in progress or
+ * has failed and waits for Retry; it goes once the main window is on screen.
+ */
+let startWindow: StartWindow | null = null;
 let tray: TrayHandle | null = null;
 /** The Appearance switch's value; the tray exists exactly while this is true and one could be created. */
 let showTrayIcon = true;
@@ -342,7 +362,10 @@ function createWindow(url: string): void {
   });
   builtinBrowser.host(win);
   reportMaximized(win);
-  win.once("ready-to-show", () => win?.show());
+  win.once("ready-to-show", () => {
+    win?.show();
+    closeStartWindow();
+  });
   // The automatic update schedule reaches the network: it starts once a window is on screen.
   win.once("show", noteMainWindowShown);
   // Close-to-tray: the window goes away, the app and its embedded server stay, and the tray
@@ -885,7 +908,7 @@ function reResolve(root: string, opts: { graceForReturn: boolean }): Promise<voi
           return;
         }
       }
-      await ensureServer(root);
+      await ensureServerOrAsk(root);
     } catch (err) {
       fatal("The server could not be reached or started.", err);
     } finally {
@@ -904,6 +927,9 @@ function useServer(holder: OtherServer, origin: string): void {
   appOrigin = origin;
   currentServer = holder;
   linkTo(origin);
+  // A window already up shows the server from here; a new one closes the start window once it
+  // is on screen (createWindow).
+  if (win !== null) closeStartWindow();
   void signInFromDataRoot().then(() => {
     // Either way the window opens on the app root: signed in it goes straight into the App, and
     // otherwise the App sends it to the sign-in page the dialog has just explained. The attempt
@@ -991,6 +1017,61 @@ async function ensureServer(dataRoot: string): Promise<void> {
   await startOwnServer(dataRoot);
 }
 
+/** How long a start may take before the start window shows: an ordinary start never flashes it. */
+const START_WINDOW_DELAY_MS = 800;
+
+/** The start window, opened if there is none (start-window.ts). */
+function startWindowFor(): StartWindow {
+  startWindow ??= openStartWindow({
+    appName: app.name,
+    locale: trayLocale,
+    iconPath: resolveWindowIcon(app.getAppPath(), process.platform),
+    pageIconPath: path.join(app.getAppPath(), ...WINDOW_ICON_RELPATH),
+    logFile: desktopLogFile(),
+    openLog: () => {
+      const file = desktopLogFile();
+      if (file === null) return;
+      void shell.openPath(file).then((error) => {
+        if (error !== "") shell.showItemInFolder(file);
+      });
+    },
+    quit: () => app.quit(),
+    showAfterMs: START_WINDOW_DELAY_MS,
+  });
+  return startWindow;
+}
+
+function closeStartWindow(): void {
+  startWindow?.close();
+  startWindow = null;
+}
+
+/**
+ * ensureServer, with a failed start of the shell's own server answered in the start window
+ * rather than ended in an error box (#2194): the failure is logged and shown — what happened,
+ * the step, the server's last lines, the log's path — and Retry chooses a server again (the
+ * process that failed is already stopped, so the data root is free). False when the answer was
+ * Quit. Anything other than a failed start propagates.
+ */
+async function ensureServerOrAsk(dataRoot: string): Promise<boolean> {
+  for (;;) {
+    try {
+      await ensureServer(dataRoot);
+      return true;
+    } catch (err) {
+      if (!(err instanceof ServerStartFailure) || quitting || draining) throw err;
+      logLine(`[shell] ${err.message}`);
+      const answer = await startWindowFor().fail(err);
+      if (answer === "quit") {
+        closeStartWindow();
+        app.quit();
+        return false;
+      }
+      logLine("[shell] starting the server again, as asked");
+    }
+  }
+}
+
 /** Starts (or restarts) the server this shell owns, and points the window at it. */
 async function startOwnServer(dataRoot: string): Promise<void> {
   const webDist = webDistFor({
@@ -1006,6 +1087,9 @@ async function startOwnServer(dataRoot: string): Promise<void> {
         `This build was packed without the web assets, or PENGUIN_WEB_DIST points elsewhere.`,
     );
   }
+  // A launch, with nothing on screen yet: the start window stands in until the main window
+  // shows. A restart later on gets one only if it fails (ensureServerOrAsk).
+  if (win === null && appOrigin === null) startWindowFor();
   const started = await startEmbeddedServer({
     dataRoot,
     webDist,
@@ -1018,6 +1102,7 @@ async function startOwnServer(dataRoot: string): Promise<void> {
     portFile: path.join(app.getPath("userData"), "server-port"),
     preferredPortFile: path.join(app.getPath("userData"), "preferred-port"),
     log: (chunk, stream) => logServerOutput(stream, chunk),
+    onStep: (step) => startWindow?.step(step),
   });
   server = started;
   // A run that stays up for a minute is healthy: reset the restart budget so a crash
@@ -1057,7 +1142,8 @@ async function handleServerExit(
   await reResolve(dataRoot, { graceForReturn: false });
 }
 
-async function boot(): Promise<void> {
+/** False when a failed start was answered with Quit: the app is leaving. */
+async function boot(): Promise<boolean> {
   // Explicit PENGUIN_HOME wins; otherwise the release profile shares the CLI's data root
   // and the dev profile takes the repo's dev root (the rule, and why, live in app-identity.ts).
   const dataRoot = desktopDataRoot({
@@ -1070,7 +1156,7 @@ async function boot(): Promise<void> {
   if (profile === "dev") {
     logLine(`[shell] dev instance '${app.name}' on data root ${dataRoot}`);
   }
-  await ensureServer(dataRoot);
+  return ensureServerOrAsk(dataRoot);
 }
 
 // --- updating ----------------------------------------------------------------
@@ -1222,6 +1308,8 @@ if (!useInstalledProfile() || !app.requestSingleInstanceLock()) {
   // server someone else started keeps running: the app is only one of its clients.
   onLeaving(app, electronUpdater, () => {
     quitting = true;
+    // Its close would ask to quit again: it goes outright.
+    closeStartWindow();
   });
   app.on("will-quit", (event) => {
     // Nulling the tray keeps the second pass (after the stop) from destroying it twice.
@@ -1289,7 +1377,7 @@ if (!useInstalledProfile() || !app.requestSingleInstanceLock()) {
       // Every updater fold goes to whichever server is linked; a link that comes up later gets
       // the current status pushed with the rest of the shell's state (pushShellState).
       onUpdaterStatus((status) => link?.send(updaterStatusMessage(status)));
-      await boot();
+      if (!(await boot())) return;
       // Install or repair the bundled 'penguin' command. Runs every launch: that is what
       // carries it across an update and repairs a link a moved app left dangling. Only the
       // release profile does it — a `--dev` instance of the same install has nothing of

@@ -33,6 +33,7 @@ import type { PlatformApi, ServerHmrHost } from "./hmr/platform.js";
 import type { ServerBoot } from "./app.js";
 import { ADMIN_USER_ID } from "./auth/service.js";
 import { resolveServerConfig, type ServerConfig } from "./config.js";
+import { startProgress, type StartProgress } from "./start-progress.js";
 import { clearInitialAdminPassword, renderFirstLoginNotice } from "./initial-password.js";
 import { applyProxySettings, installGlobalProxyDispatcher } from "./net/proxy.js";
 import { PluginHost } from "@prismshadow/penguin-library-plugin/host";
@@ -117,6 +118,11 @@ class PenguinServer {
 
   /** Assigned by readConfig(); every later step reads it. */
   private config!: ServerConfig;
+  /**
+   * Assigned by readConfig(): the start-progress lines for whoever waits on the port
+   * announcement (start-progress.ts). Each step below that can take time names itself first.
+   */
+  private progress!: StartProgress;
   /** Assigned by loadPlugins(); published to the platform tree by buildDeps(). */
   private plugins!: PluginHost;
   /** Assigned by createHost(): the store and the swap, built over the packaged platform. */
@@ -193,6 +199,7 @@ class PenguinServer {
   /** Resolves the process configuration, which comes from the environment only (config.ts). */
   readConfig(): void {
     this.config = resolveServerConfig();
+    this.progress = startProgress({ enabled: this.config.portFile !== null });
   }
 
   /**
@@ -207,6 +214,7 @@ class PenguinServer {
    * server's push — the losing start never reaches this line.
    */
   async syncCarriedImage(): Promise<void> {
+    this.progress.step("sync-harness-image");
     const outcome = await syncCarriedImage(this.config.root, carriedBody());
     switch (outcome.kind) {
       case "copied":
@@ -230,6 +238,7 @@ class PenguinServer {
    * path (open / attach to the existing instance); this is the in-process backstop.
    */
   async ensureSoleInstance(): Promise<void> {
+    this.progress.step("check-lock");
     const existing = await liveServerLock(this.config.root);
     if (existing === null) return;
     console.error(
@@ -249,11 +258,12 @@ class PenguinServer {
    * which finds nothing left to do here (layout/migrate-data-root.ts).
    *
    * A migration that stops ends the start: its sentence (a Project called `projects`, a folder
-   * that cannot be moved) is printed as an `Error:` line, which the desktop app's start dialog
+   * that cannot be moved) is printed as an `Error:` line, which the desktop app's start window
    * and a machine's start failure show, and the process exits without serving.
    */
   async migrateDataRoot(): Promise<void> {
     await this.bound;
+    this.progress.step("migrate-data-root");
     let failure: unknown = null;
     const db = openDatabase(this.config.dbPath);
     try {
@@ -283,6 +293,7 @@ class PenguinServer {
    * recover from, whereas a server that refuses to boot serves nobody.
    */
   async loadPlugins(): Promise<void> {
+    this.progress.step("load-plugins");
     this.plugins = new PluginHost();
     const result = await loadPlugins(this.config.root);
     for (const entry of result.loaded) {
@@ -315,6 +326,7 @@ class PenguinServer {
   }
 
   async buildDeps(hmr: Hmr<PlatformApi>): Promise<void> {
+    this.progress.step("build-platform");
     this.deps = await bootAppDeps(this.config, [], this.plugins, undefined, this.host, hmr);
     this.auth = liveNode<Auth>(this.deps, "IdentityModule", "Auth");
   }
@@ -356,6 +368,7 @@ class PenguinServer {
    * in that window met a tree with no modules in it.
    */
   buildApp(): void {
+    this.progress.step("build-app");
     this.app = createApp(this.deps);
     attachTerminalWebSocket(this.httpServer as unknown as HttpServer, this.terminalWebSocketDeps());
     attachUpgradeSeam(this.httpServer as unknown as HttpServer, this.upgradeSeamDeps());
@@ -390,6 +403,7 @@ class PenguinServer {
    * the App — the running tree is disposed before its successor is built.
    */
   async seedAdmin(): Promise<void> {
+    this.progress.step("seed-admin");
     await this.auth().seedAdmin();
     clearInitialAdminPassword(this.config.root);
     if (!this.auth().adminPasswordIsInitial()) return;
@@ -435,6 +449,7 @@ class PenguinServer {
    * starting response instead.
    */
   async announce(): Promise<void> {
+    this.progress.done();
     if (this.config.portFile === null) return;
     writePortFile(this.config.portFile, await this.bound);
   }

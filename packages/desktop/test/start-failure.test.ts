@@ -1,5 +1,5 @@
 /**
- * Why the embedded server stopped while starting (src/start-failure.ts): the start dialog shows the
+ * Why the embedded server stopped while starting (src/start-failure.ts): the start window shows the
  * server's own reason — the `Error:` lines it printed last — and nothing when it printed none.
  */
 import { describe, expect, it } from "vitest";

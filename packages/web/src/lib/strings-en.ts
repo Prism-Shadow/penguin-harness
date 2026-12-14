@@ -2524,7 +2524,7 @@ export const en: Strings = {
     addGroup: "Add group",
     addGroupTitle: "Add group",
     addGroupDesc:
-      '"Import models" detects (or lets you pick) the endpoint\'s protocol and imports the models you tick from its list; they all follow the group\'s base URL, API key and protocol. "Create only" makes the group for you to add models one by one. A group appears once its first model is saved.',
+      '"Import models" detects or picks the endpoint\'s protocol and imports the models you tick; if it cannot list them, type their IDs instead. All follow the group\'s base URL, API key and protocol. "Create only" makes the group to add models one by one. A group appears once its first model is saved.',
     groupModeCreate: "Create only",
     groupModeImport: "Import models",
     groupImportFetch: "Fetch model list",
@@ -2540,14 +2540,28 @@ export const en: Strings = {
     groupImportListing: "Fetching model list…",
     groupImportSaving: (n: number): string =>
       n === 1 ? "Importing 1 model…" : `Importing ${n} models…`,
-    groupImportUnsupported: "This protocol cannot list models — add them manually",
-    groupImportFailed: "Fetching the model list failed",
-    groupImportEmpty: "No models to import from this endpoint",
+    groupImportUnsupported: "This protocol cannot list models — type the model IDs below",
+    groupImportFailed: (reason: string | null): string =>
+      reason
+        ? `Fetching the model list failed (${reason}) — type the model IDs below`
+        : "Fetching the model list failed — type the model IDs below",
+    groupImportEmpty: "No models to import from this endpoint — type the model IDs below",
     groupImported: (added: number, skipped: number): string => {
       const models = added === 1 ? "1 model" : `${added} models`;
       if (skipped === 0) return `Imported ${models}`;
       return `Imported ${models}, skipped ${skipped === 1 ? "1 entry" : `${skipped} entries`}`;
     },
+    groupManualIds: "Model IDs",
+    groupManualHint: "One per line; each uses this group's base URL, API key and protocol",
+    groupManualAdd: (n: number): string => (n === 1 ? "Add 1 model" : `Add ${n} models`),
+    groupManualSaving: (n: number): string => (n === 1 ? "Adding 1 model…" : `Adding ${n} models…`),
+    groupManualAdded: (added: number, skipped: number): string => {
+      const models = added === 1 ? "1 model" : `${added} models`;
+      if (skipped === 0) return `Added ${models}`;
+      return `Added ${models}, skipped ${skipped === 1 ? "1 entry" : `${skipped} entries`}`;
+    },
+    groupManualTestOk: (modelId: string, ms: number): string => `${modelId}: Connected (${ms} ms)`,
+    groupManualTestFailed: (modelId: string, msg: string): string => `${modelId}: Failed: ${msg}`,
     groupNameLabel: "Group name",
     groupNameHint: "Starts with a lowercase letter / digit; may contain - and _",
     groupNameInvalid:
@@ -4813,6 +4827,8 @@ Example: Optimize the current app's interface so complete beginners with no tech
     },
     /** "Retry" on the line a run ended on (the error banner, a reconnect line that gave up, or the stop marker): sends the unfinished turn's input again, with no new message. */
     retryRun: "Retry",
+    /** "Edit" beside Retry on a stopped run's marker: puts the message that opened the run back in the composer. */
+    editStopped: "Edit",
     /** Toast when Retry finds nothing held: the unfinished turn's input already went out with a later message. */
     retryNothing: "Nothing to retry: that turn's input has already been sent.",
     imageAlt: "Image uploaded by user",
