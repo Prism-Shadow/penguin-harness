@@ -56,20 +56,28 @@ function runHead(items: ChatItem[], ctx: StreamRenderContext, isLast: boolean): 
     items,
     isLast && ctx.taskRunning && !outcome ? (item) => stepNeedsAction(item, ctx) : undefined,
   );
+  // A group of thinking alone names what it is: "Thinking" while it may still go on, "Thought"
+  // once the reply has moved past it. "Done" would be read as the run's state, and the run may
+  // still be writing its reply under this very group.
+  const thinkingOnly = items.every((it) => it.kind === "thinking");
   const title =
     outcome?.state === "failed"
       ? S.chat.workFailed
       : outcome?.state === "stopped"
         ? S.chat.workStopped
         : !outcome && running
-          ? S.chat.workRunning
-          : S.chat.workDone;
+          ? thinkingOnly
+            ? S.chat.workThinking
+            : S.chat.workRunning
+          : thinkingOnly
+            ? S.chat.workThought
+            : S.chat.workDone;
   return {
     terminal: outcome && { ...outcome, label: title },
     state: outcome?.state ?? (running ? "running" : "done"),
     stepRunning,
     // A group of thinking only is thinking; anything with a tool call in it is tool work.
-    kind: items.some((it) => it.kind === "tool_call") ? "tool" : "thinking",
+    kind: thinkingOnly ? "thinking" : "tool",
     // The title doubles as status: "Running" while in progress, "Done" when finished.
     title,
     ...(startMs !== undefined ? { startMs } : {}),

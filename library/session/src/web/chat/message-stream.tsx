@@ -752,8 +752,10 @@ export function MessageStream({
       }}
       data-find-region={findRegion}
       {...(older?.hasMore ? { [FIND_MORE_ATTR]: "true" } : {})}
-      className="px-4 py-4 md:px-6"
-      contentClassName="mx-auto max-w-3xl"
+      // The vertical padding is the content's, not the scrollport's: a work group's head sticks
+      // to the scrollport's own top edge, with nothing of the transcript showing above it.
+      className="px-4 md:px-6"
+      contentClassName="mx-auto max-w-3xl py-4"
       // A native anchor adjustment during reflow looks like the reader scrolling up.
       // Let the browser anchor history only while automatic follow is paused.
       style={{ overflowAnchor: showJump || menuOpen ? "auto" : "none" }}

@@ -1,7 +1,7 @@
 /**
  * What a model request that failed says in the conversation (features/chat/request-notice.ts):
- * one notice line per retry ladder, and the fatal error's line, in each language. The words are
- * the line's whole text, so they are pinned as the reader sees them. The attempt counts every
+ * one notice per retry ladder, and the fatal error's notice, in each language: a title that says
+ * where it stands over one sentence. The words are pinned as the reader sees them. The attempt counts every
  * request of the turn, the first one included, of the engine's ceiling.
  *
  * - Given a live countdown, the line counts down to the next attempt and, once due, says it is
@@ -11,8 +11,8 @@
  * - Given the ladder ended the run, it says how many attempts failed — or, after one, only why.
  * - Why is the cause in words and the HTTP status the provider's message names, never the
  *   provider's message itself; a cause with no words still reads as one.
- * - Given a fatal error, its line says why in short when the code or the message says, and
- *   nothing more when neither does; a provider that will not serve the account or model reads
+ * - Given a fatal error, its sentence says why in short when the code or the message says, and
+ *   that the reason is in the details when neither does; a provider that will not serve the account or model reads
  *   apart from one that refused the request.
  */
 import { describe, expect, it, vi } from "vitest";
@@ -63,6 +63,7 @@ const lineIn = (
     const notice = requestNotice(item, countdownTo, presses);
     return {
       phase: notice.phase,
+      title: notice.title,
       line: notice.countdown === null ? notice.text : notice.countdown(23),
       due: notice.text,
       presses: [notice.retryNow?.label, notice.stop?.label].filter((label) => label !== undefined),
@@ -77,8 +78,9 @@ describe("a retry ladder's line", () => {
     const zhLine = lineIn("zh", ladder(), NEXT_AT, { onRetryNow, onStop });
     expect(zhLine).toMatchObject({
       phase: "waiting",
-      line: "[重试中]：23 秒后发起第 3/10 次请求（网络或服务暂时不可用，HTTP 503）",
-      due: "[重试中]：正在发起第 3/10 次请求（网络或服务暂时不可用，HTTP 503）",
+      title: "正在重试",
+      line: "23 秒后发起第 3/10 次请求。上次失败：网络或服务暂时不可用（HTTP 503）",
+      due: "正在发起第 3/10 次请求。上次失败：网络或服务暂时不可用（HTTP 503）",
       presses: ["立即重试", "放弃重试"],
     });
     expect(zhLine.notice.nextAt).toBe(NEXT_AT);
@@ -87,8 +89,9 @@ describe("a retry ladder's line", () => {
     expect(onRetryNow).toHaveBeenCalledOnce();
     expect(onStop).toHaveBeenCalledOnce();
     expect(lineIn("en", ladder(), NEXT_AT, { onRetryNow, onStop })).toMatchObject({
-      line: "[Retrying]: attempt 3/10 in 23 s (network or service temporarily unavailable, HTTP 503)",
-      due: "[Retrying]: sending attempt 3/10 (network or service temporarily unavailable, HTTP 503)",
+      title: "Retrying",
+      line: "Attempt 3/10 in 23 s. Last failure: network or service temporarily unavailable (HTTP 503)",
+      due: "Sending attempt 3/10. Last failure: network or service temporarily unavailable (HTTP 503)",
       presses: ["Retry now", "Stop retrying"],
     });
   });
@@ -96,7 +99,8 @@ describe("a retry ladder's line", () => {
   it("without a countdown says the attempt is going out, and offers nothing", () => {
     expect(lineIn("zh", ladder(), null, { onRetryNow: vi.fn(), onStop: vi.fn() })).toMatchObject({
       phase: "trying",
-      line: "[重试中]：正在发起第 3/10 次请求（网络或服务暂时不可用，HTTP 503）",
+      title: "正在重试",
+      line: "正在发起第 3/10 次请求。上次失败：网络或服务暂时不可用（HTTP 503）",
       presses: [],
     });
   });
@@ -104,11 +108,12 @@ describe("a retry ladder's line", () => {
   it("records the attempt sent once the retry went out, and offers nothing", () => {
     expect(lineIn("zh", ladder({ retrying: true }))).toMatchObject({
       phase: "retried",
-      line: "[已重试]：已发起第 3/10 次请求（网络或服务暂时不可用，HTTP 503）",
+      title: "已重试",
+      line: "已发起第 3/10 次请求。上次失败：网络或服务暂时不可用（HTTP 503）",
       presses: [],
     });
     expect(lineIn("en", ladder({ retrying: true })).line).toBe(
-      "[Retried]: attempt 3/10 sent (network or service temporarily unavailable, HTTP 503)",
+      "Attempt 3/10 sent. Last failure: network or service temporarily unavailable (HTTP 503)",
     );
   });
 
@@ -121,17 +126,19 @@ describe("a retry ladder's line", () => {
     });
     expect(lineIn("zh", gaveUp)).toMatchObject({
       phase: "gaveUp",
-      line: "[请求失败]：6 次请求均失败（连接超时或网络中断）",
+      title: "请求失败",
+      line: "6 次请求均失败：连接超时或网络中断",
       presses: [],
     });
-    expect(lineIn("en", gaveUp).line).toBe(
-      "[Failed]: all 6 requests failed (connection timed out)",
-    );
+    expect(lineIn("en", gaveUp)).toMatchObject({
+      title: "Request failed",
+      line: "All 6 requests failed: connection timed out",
+    });
     expect(lineIn("en", ladder({ attempt: 2, gaveUp: true })).line).toBe(
-      "[Failed]: both requests failed (network or service temporarily unavailable, HTTP 503)",
+      "Both requests failed: network or service temporarily unavailable (HTTP 503)",
     );
     expect(lineIn("en", ladder({ attempt: 1, gaveUp: true })).line).toBe(
-      "[Failed]: network or service temporarily unavailable, HTTP 503",
+      "Network or service temporarily unavailable (HTTP 503)",
     );
   });
 
@@ -140,12 +147,12 @@ describe("a retry ladder's line", () => {
     expect(line).not.toContain("upstream exploded");
     const unknown = { errorCode: "something_new", errorMessage: undefined };
     expect(lineIn("en", ladder(unknown)).line).toBe(
-      "[Retrying]: sending attempt 3/10 (cause unknown)",
+      "Sending attempt 3/10. Last failure: cause unknown",
     );
   });
 });
 
-describe("a fatal error's line", () => {
+describe("a fatal error's notice", () => {
   const fatal = (over: Partial<LlmErrorItem> = {}): LlmErrorItem => ({
     kind: "llm_error",
     id: 1,
@@ -154,33 +161,37 @@ describe("a fatal error's line", () => {
     ...over,
   });
 
-  it("says why in short, never the provider's words, and nothing more when nothing says why", () => {
-    expect(inLang("zh", () => llmErrorNotice(fatal()))).toBe(
-      "[错误]：模型请求错误（凭据被拒绝，HTTP 401）",
+  it("says why in short, never the provider's words, and where the reason is when nothing says why", () => {
+    expect(inLang("zh", () => llmErrorNotice(fatal()))).toEqual({
+      title: "模型请求失败",
+      text: "凭据被拒绝（HTTP 401）",
+    });
+    expect(inLang("en", () => llmErrorNotice(fatal()))).toEqual({
+      title: "Model request failed",
+      text: "Credentials rejected (HTTP 401)",
+    });
+    expect(inLang("en", () => llmErrorNotice(fatal({ errorCode: undefined }))).text).toBe(
+      "HTTP 401",
     );
-    expect(inLang("en", () => llmErrorNotice(fatal()))).toBe(
-      "[Error]: the model request failed (credentials rejected, HTTP 401)",
+    const unknown = inLang("en", () =>
+      llmErrorNotice(fatal({ errorCode: undefined, errorMessage: "boom" })),
     );
-    expect(inLang("en", () => llmErrorNotice(fatal({ errorCode: undefined })))).toBe(
-      "[Error]: the model request failed (HTTP 401)",
-    );
-    expect(
-      inLang("en", () => llmErrorNotice(fatal({ errorCode: undefined, errorMessage: "boom" }))),
-    ).toBe("[Error]: the model request failed");
+    expect(unknown.text).toBe("The provider gave no reason. The full record is in Details.");
+    expect(unknown.text).not.toContain("boom");
   });
 
   it("tells a provider that will not serve the account or model from one that refused the request", () => {
     const denied = fatal({ errorCode: "denied", errorMessage: "402 Insufficient Balance" });
-    expect(inLang("zh", () => llmErrorNotice(denied))).toBe(
-      "[错误]：模型请求错误（Provider 不为该账号或模型提供服务（余额、权限或模型不存在），HTTP 402）",
+    expect(inLang("zh", () => llmErrorNotice(denied)).text).toBe(
+      "Provider 不为该账号或模型提供服务：余额不足、没有权限或模型不存在（HTTP 402）",
     );
-    expect(inLang("en", () => llmErrorNotice(denied))).toBe(
-      "[Error]: the model request failed (the provider will not serve this account or model (balance, permission, or no such model), HTTP 402)",
+    expect(inLang("en", () => llmErrorNotice(denied)).text).toBe(
+      "The provider will not serve this account or model: no balance, no permission, or no such model (HTTP 402)",
     );
     expect(
       inLang("en", () =>
-        llmErrorNotice(fatal({ errorCode: "rejected", errorMessage: "400 Bad Request" })),
+        llmErrorNotice(fatal({ errorCode: "rejected", errorMessage: "400 Bad Request" })).text,
       ),
-    ).toBe("[Error]: the model request failed (the provider rejected the request, HTTP 400)");
+    ).toBe("The provider rejected the request (HTTP 400)");
   });
 });

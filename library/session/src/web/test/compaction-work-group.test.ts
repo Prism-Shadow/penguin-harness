@@ -148,7 +148,7 @@ function groups() {
       return {
         card: group,
         head,
-        title: head.querySelector("[data-slot='label']")?.textContent,
+        title: head.querySelector("[data-slot='trace-title']")?.textContent,
         count: head.querySelector("[data-step-count]")?.textContent,
         open: head.getAttribute("aria-expanded"),
         rows: () =>

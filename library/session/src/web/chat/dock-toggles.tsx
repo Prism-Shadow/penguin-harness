@@ -14,7 +14,7 @@
  * Workspace pill.
  */
 import { useSyncExternalStore, type ComponentType, type SVGProps } from "react";
-import { FolderOpenIcon, PanelBottomIcon, PanelRightIcon } from "lucide-react";
+import { PanelBottomIcon, PanelRightIcon, PanelRightOpenIcon } from "lucide-react";
 import { Toggle, Tooltip, TooltipContent, TooltipTrigger } from "@prismshadow/penguin-kit";
 
 import { S, useShortcutTitle } from "@prismshadow/penguin-web/internal";
@@ -136,19 +136,34 @@ export function FilesPanelToggle({ available }: { available: boolean }) {
   useSyncExternalStore(subscribeDock, dockVersion);
   const label = panelLabel("workspace");
   const shown = available && isTabShown("workspace");
-  return (
-    <PanelToggle
-      testId="dock-toggle-files"
-      label={label}
-      tooltip={available ? label : S.files.draftTemporary}
-      icon={FolderOpenIcon}
-      active={shown}
-      unavailable={!available}
-      onToggle={() => {
-        const home = panelDock("workspace");
-        if (shown && home !== null) toggleDock(home);
-        else openPanel("workspace");
+  const toggle = () => {
+    const home = panelDock("workspace");
+    if (shown && home !== null) toggleDock(home);
+    else openPanel("workspace");
+  };
+  // A pill with its words, as the Agent and Workspace pills beside it: the panel mark, not a
+  // second folder, tells it from the Workspace pill's folder.
+  const pill = (
+    <Toggle
+      variant="outline"
+      size="sm"
+      data-testid="dock-toggle-files"
+      pressed={shown}
+      aria-disabled={!available || undefined}
+      onPressedChange={() => {
+        if (available) toggle();
       }}
-    />
+      className={`shrink-0 rounded-full px-3 ${available ? "" : "opacity-50"}`}
+    >
+      <PanelRightOpenIcon aria-hidden />
+      {label}
+    </Toggle>
+  );
+  if (available) return pill;
+  return (
+    <Tooltip>
+      <TooltipTrigger render={pill} />
+      <TooltipContent>{S.files.draftTemporary}</TooltipContent>
+    </Tooltip>
   );
 }

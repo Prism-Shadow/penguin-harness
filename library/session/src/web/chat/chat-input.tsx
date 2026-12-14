@@ -254,7 +254,7 @@ import {
 
 import { isStopAction, midRunAction } from "./composer-send";
 import { composerNotice } from "./composer-notice";
-import { RefusedHandoffNotice } from "./refused-handoff-notice";
+import { RefusedHandoffDetails, RefusedHandoffNotice } from "./refused-handoff-notice";
 import { FileDropZone } from "./drop-zone";
 import { ContextGauge } from "./context-gauge";
 
@@ -2706,7 +2706,7 @@ export function ChatInput({
           </AlertTitle>
           <AlertDescription className="break-keep">
             {attention.kind === "refused" ? (
-              <RefusedHandoffNotice message={attention.message} onDetails={onShowRefusal} />
+              <RefusedHandoffNotice />
             ) : (
               S.chat.contextWindowUnderThreshold(
                 humanizeTokens(attention.window),
@@ -2714,12 +2714,15 @@ export function ChatInput({
               )
             )}
           </AlertDescription>
-          <AlertAction className="flex flex-wrap gap-2">
+          {/* One row of presses: the fix, then (after a refusal) the provider's own words behind
+              Details, then the way down. */}
+          <AlertAction className="flex flex-wrap justify-end gap-2">
             {onOpenAgentSettings && (
               <Button size="sm" variant="outline" onClick={onOpenAgentSettings}>
                 {S.chat.contextWindowUnderThresholdAction}
               </Button>
             )}
+            {attention.kind === "refused" && <RefusedHandoffDetails onDetails={onShowRefusal} />}
             <Button
               size="sm"
               variant="ghost"
@@ -3060,10 +3063,10 @@ export function ChatInput({
                 onPaste={onPaste}
               />
             </PromptInputBody>
-            {/* Every control is drawn whole: the tools never scroll or clip, the model pill
-                truncates first, and a composer too narrow for both groups puts the right group
-                on a second line. */}
-            <PromptInputFooter className="flex-wrap">
+            {/* One row at every width: every control is drawn whole, the model pill truncates
+                first, then the kit shows the selects as icons, and the context meter is the
+                first to leave a composer too narrow for all of them. */}
+            <PromptInputFooter>
               {/* While a dictation runs, its strip (cancel, time, level) stands in for the tools
                   and the hint; the right group keeps every control, so Send stays where it was. */}
               <PromptInputTools className="flex-none overflow-x-visible">
@@ -3170,10 +3173,13 @@ export function ChatInput({
               {/* Never wider than the row: on a narrow composer the kit shows the selects and the
                   gauge as icons, and the model pill truncates, so Send/Stop always stays on
                   screen, at the row's end. */}
-              <div className="ms-auto flex min-w-0 items-center gap-1.5">
+              <div className="ms-auto flex min-w-0 items-center gap-2">
                 {/* Draft state (model still changeable = no session created yet) has no context
                     usage to speak of: the ring shows once the session exists. */}
                 {!onChangeModel && (
+                  // The first to leave a composer too narrow for the row (a chat pane beside a
+                  // wide dock): the header's statistics still open the same figures.
+                  <span className="flex shrink-0 @max-[22rem]/prompt-input:hidden">
                   <ContextGauge
                     now={contextNow}
                     unknown={contextStale}
@@ -3183,6 +3189,7 @@ export function ChatInput({
                     agentName={currentAgentName}
                     {...(onChangeCompactionLimit ? { onChangeCompactionLimit } : {})}
                   />
+                  </span>
                 )}
                 {/* Draft state: conversation-time thinking level (backed by Agent settings),
                     docked left of the model selector. */}

@@ -168,8 +168,10 @@ function compactionHead(item: CompactionItem): StepGroupHead {
     };
   }
   const ok = item.status === "completed";
-  // A completion without a full summary is still a completion: only the head's mark changes, to
-  // the attention ink, its tooltip and accessible name saying why first — the cause in the retry
+  // A completion without a full summary is still a completion: the head keeps the neutral done
+  // mark every compaction row has (a check in the warning ink would say done and not done at
+  // once; the hand-over row in the body says what stood in for the summary), and the mark's
+  // tooltip and accessible name say why first — the cause in the retry
   // line's words, with the HTTP status, and the error's own words, or that a switch asked the model
   // it left for nothing — then what was done, and, short of room, what to correct.
   const degradedHint = compactionDegraded(item) ? compactionDegradedText(item) : undefined;
@@ -192,7 +194,7 @@ function compactionHead(item: CompactionItem): StepGroupHead {
                   <span
                     role="img"
                     aria-label={degradedHint}
-                    className="flex shrink-0 items-center text-warning"
+                    className="flex shrink-0 items-center"
                   />
                 }
               >

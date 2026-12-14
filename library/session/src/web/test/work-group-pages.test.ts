@@ -257,10 +257,11 @@ describe("work display modes", () => {
       expect(header().textContent).not.toContain("资");
       item.argumentsText = JSON.stringify({ description: "核对会议记录", file_path: path });
       await view.rerender(group([item]));
-      const details = () => header().querySelectorAll('[data-step-summary] [data-slot="detail"]');
+      const details = () => header().querySelectorAll('[data-slot="trace-target"]');
       expect(details()).toHaveLength(2);
-      expect(header().textContent).toContain("…/每周 计划/项目  记录.md");
-      // The path is the monospaced detail; its whole text is the tooltip a hover mounts.
+      // The path is whole in the row (the kit's target cuts it in the middle, keeping the file
+      // name, when the row is too narrow), in the code face.
+      expect(header().textContent).toContain(path);
       expect(details()[1]!.classList.contains("font-mono")).toBe(true);
       item.argumentsText = JSON.stringify({ description: path, file_path: path });
       await view.rerender(group([item]));
@@ -333,7 +334,7 @@ describe("work display modes", () => {
     await click(header());
     const standard = rowHeads();
     expect(standard.join(" ")).toContain("Details for command 2");
-    expect(standard.join(" ")).toContain("…/weekly/plan.md");
+    expect(standard.join(" ")).toContain("notes/weekly/plan.md");
     await unmountAll();
     mode("compact");
     await mount(group(items, settled));

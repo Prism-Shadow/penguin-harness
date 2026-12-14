@@ -6,9 +6,11 @@
  * labels); the reply timestamp and a copy button sit at the end (copies this turn's assistant
  * text, falling back to the stats themselves when there's no text), with the fork action to the
  * right of copy — forking asks for confirmation first (it duplicates the conversation into a new
- * Session up to this reply), while copy stays a plain immediate click. Below sm the row is slimmed
- * to fit the width: the TPS chip is dropped and cost/elapsed lose excess decimals (compact
- * formatter variants); desktop shows all five, formatted as always.
+ * Session up to this reply), while copy stays a plain immediate click. The line never wraps: it
+ * is a size container, and as it narrows the readings leave in order of use (the TPS first, then
+ * the cost, then the token counts), the time it took staying; whatever left is one press away
+ * behind the "…" at the line's end, which lists all five by name. Below sm cost/elapsed also
+ * lose excess decimals (compact formatter variants).
  * At ≥sm the whole line is invisible but takes up space by default, surfacing only on hovering
  * the reply or the line itself — matching the same convention, font size, and color as the user
  * message footer: the AI's footer sits bottom-left, the user's sits bottom-right, symmetric on
@@ -40,6 +42,9 @@ import {
   Button,
   MessageFooter,
   CopyButton,
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
   Spinner,
   Tooltip,
   TooltipContent,
@@ -51,6 +56,7 @@ import {
   ArrowUpFromLineIcon,
   CircleDollarSignIcon,
   ClockIcon,
+  EllipsisIcon,
   GaugeIcon,
   GitBranchIcon,
 } from "lucide-react";
@@ -71,20 +77,27 @@ import { ReadReply } from "./voice/voice-scope";
 
 /**
  * One reading of the line: its mark and its value, named by its tooltip and to a screen reader;
- * `compactValue` below `sm`, and a `wideOnly` reading only from `sm` up.
+ * `compactValue` below `sm`. `from` is the footer width from which the reading has room.
  */
+const FROM = {
+  always: "inline-flex",
+  sm: "hidden @sm/reply-footer:inline-flex",
+  lg: "hidden @lg/reply-footer:inline-flex",
+  xl: "hidden @xl/reply-footer:inline-flex",
+} as const;
+
 function Stat({
   icon,
   value,
   compactValue,
   label,
-  wideOnly = false,
+  from = "always",
 }: {
   icon: ReactNode;
   value: string;
   compactValue?: string;
   label: string;
-  wideOnly?: boolean;
+  from?: keyof typeof FROM;
 }) {
   return (
     <Tooltip>
@@ -94,7 +107,7 @@ function Stat({
             aria-label={label}
             className={cn(
               "shrink-0 items-center gap-1 tabular-nums [&_svg]:size-3.5 [&_svg]:shrink-0",
-              wideOnly ? "hidden sm:inline-flex" : "inline-flex",
+              FROM[from],
             )}
           />
         }
@@ -167,14 +180,30 @@ export function TaskStatsLine({
           parenClose: S.chat.statParenClose,
         });
 
+  // Every reading by name, for the "…" popover: what a narrow footer dropped is still one press away.
+  const readings: [label: string, value: string][] =
+    stats && b
+      ? [
+          [S.chat.statInput, humanizeTokens(input)],
+          [S.chat.statOutput, humanizeTokens(b.output)],
+          [S.chat.statTps, formatTps(stats.outputTps)],
+          ...(cost != null
+            ? [[`${S.common.cost}（${currency}）`, formatMoney(cost, currency)] as [string, string]]
+            : []),
+          [S.chat.statElapsed, humanizeDuration(stats.elapsedDeltaMs)],
+        ]
+      : [];
+
   // The reply's footer, as the kit's MessageFooter lays one out: its icon-only actions (copy,
-  // read aloud, fork), then its metadata in the muted ink — when it was said, and what the turn
-  // took. One line; below sm the least useful figure (TPS) goes and the rest compact, and the
-  // figures scroll sideways rather than wrap over the next message.
+  // read aloud, fork) starting at the reply's own text edge, then its metadata in the muted ink —
+  // when it was said, and what the turn took. One line at every width (see the file's note).
   return (
-    <MessageFooter className="-mt-2 gap-1 text-xs whitespace-nowrap text-muted-foreground">
-      {readAloudText && <ReadReply text={readAloudText} />}
-      <CopyButton value={copyText} aria-label={S.chat.copyReply} size="icon-xs" className="shrink-0" />
+    <MessageFooter className="@container/reply-footer -mt-2 gap-1 px-0 text-xs whitespace-nowrap text-muted-foreground">
+      {/* Pulled back by the buttons' own inset, so the first glyph stands on the text edge. */}
+      <span className="-ms-1.5 flex shrink-0 items-center gap-1">
+        {readAloudText && <ReadReply text={readAloudText} />}
+        <CopyButton value={copyText} aria-label={S.chat.copyReply} size="icon-xs" className="shrink-0" />
+      </span>
       {/* Fork follows copy; the press only opens the confirmation, the fork runs on Confirm. */}
       {onFork && assistantText?.trim() && (
         <>
@@ -223,9 +252,7 @@ export function TaskStatsLine({
           </AlertDialog>
         </>
       )}
-      {/* Wraps onto a second line where the footer is narrow, so the cost and the time stay in
-          view: a sideways scroller here hid them with no sign it scrolled. */}
-      <span className="ms-1 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 sm:gap-x-3">
+      <span className="ms-1 flex min-w-0 items-center gap-x-2 sm:gap-x-3">
         {atMs !== undefined && <span>{formatMessageTime(atMs, locale)}</span>}
         {stats && b && (
           <>
@@ -233,17 +260,19 @@ export function TaskStatsLine({
               icon={<ArrowUpFromLineIcon aria-hidden />}
               value={humanizeTokens(input)}
               label={S.chat.statInput}
+              from="sm"
             />
             <Stat
               icon={<ArrowDownToLineIcon aria-hidden />}
               value={humanizeTokens(b.output)}
               label={S.chat.statOutput}
+              from="sm"
             />
             <Stat
               icon={<GaugeIcon aria-hidden />}
               value={formatTps(stats.outputTps)}
               label={S.chat.statTps}
-              wideOnly
+              from="xl"
             />
             {cost != null && (
               <Stat
@@ -251,6 +280,7 @@ export function TaskStatsLine({
                 value={formatMoney(cost, currency)}
                 compactValue={formatMoney(cost, currency, { compact: true })}
                 label={`${S.common.cost}（${currency}）`}
+                from="lg"
               />
             )}
             <Stat
@@ -262,6 +292,40 @@ export function TaskStatsLine({
           </>
         )}
       </span>
+      {readings.length > 0 && (
+        <Popover>
+          <Tooltip>
+            <TooltipTrigger
+              render={
+                <PopoverTrigger
+                  render={
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="icon-xs"
+                      aria-label={S.chat.statsMore}
+                      className="shrink-0 @xl/reply-footer:hidden"
+                    />
+                  }
+                />
+              }
+            >
+              <EllipsisIcon />
+            </TooltipTrigger>
+            <TooltipContent>{S.chat.statsMore}</TooltipContent>
+          </Tooltip>
+          <PopoverContent align="start" className="w-auto min-w-44 p-3 text-xs">
+            <dl className="grid grid-cols-[auto_auto] gap-x-4 gap-y-1.5">
+              {readings.map(([label, value]) => (
+                <div key={label} className="col-span-2 grid grid-cols-subgrid">
+                  <dt className="text-muted-foreground">{label}</dt>
+                  <dd className="text-end tabular-nums">{value}</dd>
+                </div>
+              ))}
+            </dl>
+          </PopoverContent>
+        </Popover>
+      )}
     </MessageFooter>
   );
 }

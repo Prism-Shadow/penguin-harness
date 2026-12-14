@@ -17,6 +17,11 @@ import {
 } from "lucide-react";
 import {
   Button,
+  CopyButton,
+  DescriptionList,
+  DescriptionListDetails,
+  DescriptionListItem,
+  DescriptionListTerm,
   Popover,
   PopoverContent,
   PopoverTrigger,
@@ -29,12 +34,13 @@ import {
   S,
   Truncated,
   formatDateTime,
+  formatMessageTime,
   nameOnMachine,
   providerInfo,
+  useLocale,
 } from "@prismshadow/penguin-web/internal";
 
 import { SessionStatsList } from "../session-stats";
-import { SessionIdRow } from "../session/main-chat-helpers";
 import type { MainChatView } from "../body/main-chat-view";
 
 /** One reading in the trigger's chip row: its icon and value, named by its tooltip. */
@@ -67,13 +73,46 @@ function StatChip({
   );
 }
 
-/** A labelled fact in the card: the muted label over its value. */
+/** A labelled fact in the card: one row of its definition list. */
 function Fact({ label, children }: { label: string; children: ReactNode }) {
   return (
-    <div>
-      <p className="text-xs font-medium text-muted-foreground">{label}</p>
-      {children}
-    </div>
+    <DescriptionListItem>
+      <DescriptionListTerm>{label}</DescriptionListTerm>
+      <DescriptionListDetails>{children}</DescriptionListDetails>
+    </DescriptionListItem>
+  );
+}
+
+/** A thing with a name and an id: the name, then the id muted in the code face (alone when there is no other name). */
+function Named({ name, id }: { name: string | null; id: string }) {
+  if (name === null || name === id) return <span className="font-mono">{id}</span>;
+  return (
+    <>
+      {name}
+      <span className="ms-1.5 font-mono text-muted-foreground">{id}</span>
+    </>
+  );
+}
+
+/** When the conversation was created, in the words its messages use ("12月14日 21:21"); the year is the hint's. */
+function CreatedAt({ iso }: { iso: string }) {
+  const { locale } = useLocale();
+  const ms = Date.parse(iso);
+  if (Number.isNaN(ms)) return <>{iso}</>;
+  const sameYear = new Date(ms).getFullYear() === new Date().getFullYear();
+  const said = formatMessageTime(ms, locale);
+  return (
+    <time dateTime={iso}>
+      {sameYear
+        ? said
+        : new Date(ms).toLocaleString(locale === "en" ? "en-US" : "zh-CN", {
+            year: "numeric",
+            month: "short",
+            day: "numeric",
+            hour: "numeric",
+            minute: "2-digit",
+          })}
+    </time>
   );
 }
 
@@ -146,36 +185,48 @@ export function renderMainSessionDetails(scope: MainChatView) {
         <span className="sr-only"> {S.chat.infoPanel}</span>
       </PopoverTrigger>
       <PopoverContent align="end" className="w-96 max-w-[calc(100vw-1.5rem)] gap-3 text-sm">
-        {/* Agent, above the Model: a conversation belongs to an Agent first. The id the API
-            speaks, then the display name, dropped when it would only repeat the id. */}
-        <Fact label={S.chat.agent}>
-          <p className="truncate text-xs">
-            <span className="font-mono">{selected.agentId}</span>
-            {sessionAgentName !== null && (
-              <span className="ml-1.5 text-muted-foreground">{sessionAgentName}</span>
-            )}
-          </p>
-        </Fact>
-        <Fact label={S.chat.model}>
-          {/* Paired display: upstream model_id + provider name. */}
-          <p className="truncate text-xs">
-            <span className="font-mono">{selected.modelId}</span>
-            <span className="ml-1.5 text-muted-foreground">
-              {providerInfo(selected.provider)?.label ?? selected.provider}
+        {/* One definition list: every fact is a row, its label in the first column. A name
+            comes first, in the UI face; the id the API speaks follows it, muted, in the code
+            face, and is dropped when the name would only repeat it. */}
+        <DescriptionList size="sm">
+          {/* Agent, above the Model: a conversation belongs to an Agent first. */}
+          <Fact label={S.chat.agent}>
+            <Named name={sessionAgentName} id={selected.agentId} />
+          </Fact>
+          <Fact label={S.chat.model}>
+            <Named
+              name={providerInfo(selected.provider)?.label ?? selected.provider}
+              id={selected.modelId}
+            />
+          </Fact>
+          <Fact label={S.chat.sessionIdLabel}>
+            {/* The copy button hangs in the line: negative margins keep the row a line high. */}
+            <span className="flex min-w-0 items-center gap-1.5">
+              <span className="min-w-0 font-mono break-all">{selected.sessionId}</span>
+              <Tooltip>
+                <TooltipTrigger
+                  render={
+                    <CopyButton
+                      value={selected.sessionId}
+                      aria-label={S.chat.copySessionId}
+                      size="icon-xs"
+                      className="-my-2 shrink-0"
+                    />
+                  }
+                />
+                <TooltipContent>{S.chat.copySessionId}</TooltipContent>
+              </Tooltip>
             </span>
-          </p>
-        </Fact>
-        <SessionIdRow sessionId={selected.sessionId} />
-        <Fact label={S.chat.workspace}>
-          {/* The machine too: a path names a directory only together with its filesystem. */}
-          <p className="break-all font-mono text-xs leading-5">
-            {nameOnMachine(selected.workspace, machineNameOf(selected.sessionId))}
-          </p>
-        </Fact>
-        <Fact label={S.common.created}>
-          <p className="text-xs">{formatDateTime(selected.createdAt)}</p>
-        </Fact>
-        <Fact label={S.chat.sessionStats}>
+          </Fact>
+          <Fact label={S.chat.workspace}>
+            {/* The machine too: a path names a directory only together with its filesystem. */}
+            <span className="font-mono break-all">
+              {nameOnMachine(selected.workspace, machineNameOf(selected.sessionId))}
+            </span>
+          </Fact>
+          <Fact label={S.common.created}>
+            <CreatedAt iso={selected.createdAt} />
+          </Fact>
           <SessionStatsList
             tokens={hs.tokensText}
             usage={usageBuckets}
@@ -188,7 +239,7 @@ export function renderMainSessionDetails(scope: MainChatView) {
             elapsed={hs.elapsedNode}
             elapsedSplit={hs.elapsedSplit}
           />
-        </Fact>
+        </DescriptionList>
         {/* Background processes the conversation started (a dev server on localhost:3000):
             live rows carry Stop — the kill signals the whole process group; exited rows keep
             their "exited" word and carry Remove, which drops the entry and its captured output

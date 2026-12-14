@@ -3,8 +3,10 @@
  * transcript as work rather than as words. The agent's run (a run of thinking and tool steps
  * between two pieces of its reply, its title doubling as the state: "Running", "Done") and a
  * harness event (an MCP connection, a compaction, a background task settling, a message the
- * harness wrote) are one line with a mark, a title, the facts after it (a count, one line of
- * detail, the duration) and, when there is more, a chevron that opens an indented body.
+ * harness wrote) are one line in the kit's row anatomy: a mark, a title, what it is about (the
+ * part that gives way), its figures at the row's end (a count, the duration) and, when there is
+ * more, a chevron that opens an indented body. A group of steps is the kit's group head: the one
+ * medium line of its list, which stays at the top of the transcript while its body scrolls.
  *
  * The body is one of two shapes, or none: `rows`, the activity's own steps (each its own Trace
  * line one level in), or `children`, one piece the caller styles. With neither the line is still.
@@ -27,13 +29,10 @@ import {
   TraceCollapsible,
   TraceCollapsibleContent,
   TraceCollapsibleTrigger,
-  TraceDescription,
   TraceLine,
+  TraceMeta,
+  TraceTarget,
   TraceTitle,
-  Tooltip,
-  TooltipContent,
-  TooltipTrigger,
-  cn,
 } from "@prismshadow/penguin-kit";
 
 import { DurationText, HeldRow, RunMark, type RunState } from "./transcript-parts";
@@ -48,8 +47,10 @@ export interface ActivityStepSummary {
   label: string;
   state: RunState;
   stateLabel?: string | undefined;
+  /** The model's line about the step. */
   description?: string | undefined;
-  path?: { short: string; full: string } | undefined;
+  /** What the step acts on (a path, a command, a query), whole: the row cuts it. */
+  target?: { text: string; code: boolean } | undefined;
 }
 
 /** One of the activity's steps under the line, keyed for React. */
@@ -84,8 +85,13 @@ export interface ActivityGroupProps {
   attention?: boolean;
   /** A count as words ("3 steps"), hidden below `sm`. */
   count?: string | undefined;
-  /** One line of status or result, where names go; truncating, its full text a hover away. */
-  detail?: string | undefined;
+  /**
+   * One line of status or result after the title, in the UI face; it is the part of the line
+   * that is cut. A name inside it (a server, a file) is the caller's `<code>`.
+   */
+  detail?: ReactNode;
+  /** The detail whole, as its hover text, when it is not a plain string. */
+  detailTitle?: string | undefined;
   startMs?: number | undefined;
   durationMs?: number | undefined;
   pending?: boolean;
@@ -127,25 +133,6 @@ const initialReading = (mode: ActivityDisplayMode): ReadingState => ({
   disclosures: new Map(),
 });
 
-/** A detail that truncates, with its whole text one hover away. */
-function Detail({ text, full = text, mono = false }: { text: string; full?: string; mono?: boolean }) {
-  return (
-    <Tooltip>
-      <TooltipTrigger
-        render={
-          <TraceDescription
-            data-slot="detail"
-            className={cn("min-w-0 shrink truncate", mono && "font-mono text-xs")}
-          />
-        }
-      >
-        {text}
-      </TooltipTrigger>
-      <TooltipContent className={cn("max-w-md wrap-anywhere", mono && "font-mono")}>{full}</TooltipContent>
-    </Tooltip>
-  );
-}
-
 export function ActivityGroup({
   kind,
   state,
@@ -156,6 +143,7 @@ export function ActivityGroup({
   attention = false,
   count,
   detail,
+  detailTitle,
   startMs,
   durationMs,
   pending = false,
@@ -231,11 +219,11 @@ export function ActivityGroup({
 
   const caption =
     currentRow !== undefined
-      ? JSON.stringify([summary.label, summary.description, summary.path?.short])
+      ? JSON.stringify([summary.label, summary.description, summary.target?.text])
       : undefined;
   const captionArrived = useArrived(caption);
-  const settled = summary.state !== "running";
   const failed = summary.state === "failed";
+  const hasDetail = detail !== undefined && detail !== null && detail !== false;
   const shownDuration = terminal?.durationMs ?? durationMs;
   // The clock runs from the work's own start while a step is in flight; otherwise (or with no
   // start known) the settled total shows.
@@ -249,52 +237,52 @@ export function ActivityGroup({
     "data-step-terminal": terminal ? "" : undefined,
   };
 
+  // The Compact line's words arrive under `data-reveal` when the current step changes.
+  const reveal = {
+    "data-reveal": (currentRow !== undefined && captionArrived) || undefined,
+    className: "data-reveal:animate-in data-reveal:fade-in-0",
+  };
   const line = (
     <TraceLine
       {...(inFlight && !terminal ? { status: "running" as const } : failed ? { status: "error" as const } : {})}
-      className="min-w-0"
     >
       {currentRow === undefined && mark !== undefined ? (
         mark
       ) : (
         <RunMark state={summary.state} label={summary.stateLabel ?? stateLabel} />
       )}
-      <span
-        key={caption}
-        data-step-summary=""
-        data-reveal={(currentRow !== undefined && captionArrived) || undefined}
-        className={cn(
-          "flex min-w-0 items-center gap-2 overflow-hidden whitespace-nowrap data-reveal:animate-in data-reveal:fade-in-0",
-          detail !== undefined && "max-w-1/2 shrink-0",
-        )}
-      >
-        <TraceTitle
-          data-slot="label"
-          className={cn(
-            "font-medium",
-            failed ? "text-destructive" : settled ? undefined : "text-foreground",
-          )}
+      <TraceTitle key={caption} data-step-summary="" {...reveal}>
+        {summary.label}
+      </TraceTitle>
+      {summary.description !== undefined && (
+        <TraceTarget
+          key={`description:${caption}`}
+          data-reveal={reveal["data-reveal"]}
+          // Beside a path the description takes its own width at most, and the path the rest.
+          className={`${reveal.className}${summary.target !== undefined ? " max-w-1/2 flex-initial" : ""}`}
         >
-          {summary.label}
-        </TraceTitle>
-        {summary.description !== undefined && <Detail text={summary.description} />}
-        {summary.path !== undefined && (
-          <Detail text={summary.path.short} full={summary.path.full} mono />
-        )}
-      </span>
+          {summary.description}
+        </TraceTarget>
+      )}
+      {summary.target !== undefined && (
+        <TraceTarget key={`target:${caption}`} code={summary.target.code} {...reveal}>
+          {summary.target.text}
+        </TraceTarget>
+      )}
+      {hasDetail && (
+        <TraceTarget data-step-detail="" title={detailTitle}>
+          {detail}
+        </TraceTarget>
+      )}
       {(count !== undefined || showDuration) && (
-        <span data-step-metrics="" className="inline-flex shrink-0 items-baseline gap-2 whitespace-nowrap">
+        <TraceMeta data-step-metrics="">
           {count !== undefined && (
-            <TraceDescription
-              data-slot="detail"
-              data-step-count=""
-              className="hidden shrink-0 tabular-nums sm:inline"
-            >
+            <span data-step-count="" className="hidden sm:inline">
               {count}
-            </TraceDescription>
+            </span>
           )}
           {showDuration && (
-            <TraceDescription data-step-elapsed="" className="shrink-0 tabular-nums">
+            <span data-step-elapsed="">
               {stepNavigation && <span className="sr-only">{stepNavigation.elapsed}</span>}
               <DurationText
                 duration={
@@ -303,11 +291,10 @@ export function ActivityGroup({
                     : { live: false, ms: shownDuration ?? 0 }
                 }
               />
-            </TraceDescription>
+            </span>
           )}
-        </span>
+        </TraceMeta>
       )}
-      {detail !== undefined && <Detail text={detail} mono />}
     </TraceLine>
   );
 
@@ -319,7 +306,7 @@ export function ActivityGroup({
         data-kind={kind}
         className="my-2 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1"
       >
-        <div data-slot="head" {...hooks} className="min-w-0">
+        <div data-slot="head" {...hooks} className="flex min-w-0 flex-1 text-sm">
           {line}
         </div>
         {hasActions && (
@@ -339,18 +326,21 @@ export function ActivityGroup({
       data-step-view={stepNavigation ? (finding ? "find" : displayMode) : undefined}
       className="my-2 min-w-0"
     >
-      <TraceCollapsible open={shown} onOpenChange={() => toggle()}>
-        <div className="py-0.5">
-          <TraceCollapsibleTrigger
-            data-group-header=""
-            data-slot="head"
-            {...hooks}
-            // The dock launcher rides the transcript's edge on a phone: the line ends short of it.
-            className="max-w-full max-sm:pe-(--activity-head-reserve,0px)"
-          >
-            {line}
-          </TraceCollapsibleTrigger>
-        </div>
+      {/* A list of steps is the kit's group: its head is the medium line, and sticks to the top
+          of the transcript while the body scrolls under it. The trigger is the collapsible's own
+          child: a box around it would be all the room it had to stick in. */}
+      <TraceCollapsible
+        variant={rows !== undefined ? "group" : "default"}
+        open={shown}
+        onOpenChange={() => toggle()}
+      >
+        <TraceCollapsibleTrigger
+          data-group-header=""
+          data-slot="head"
+          {...hooks}
+        >
+          {line}
+        </TraceCollapsibleTrigger>
         <TraceCollapsibleContent data-slot="body">
           <div data-slot="rows" className="flex min-w-0 flex-col gap-2">
             {rows !== undefined
@@ -362,9 +352,7 @@ export function ActivityGroup({
               : children}
             {hasActions && (
               <div data-slot="foot" className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs">
-                {detail !== undefined && (
-                  <span className="min-w-0 font-mono wrap-anywhere">{detail}</span>
-                )}
+                {hasDetail && <span className="min-w-0 wrap-anywhere">{detail}</span>}
                 <span data-slot="actions" className="flex shrink-0 flex-wrap items-center gap-1.5">
                   {actions}
                 </span>

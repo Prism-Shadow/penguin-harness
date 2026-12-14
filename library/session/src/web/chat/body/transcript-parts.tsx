@@ -27,6 +27,7 @@ import {
   Alert,
   AlertAction,
   AlertDescription,
+  AlertTitle,
   Attachment,
   AttachmentContent,
   AttachmentDescription,
@@ -61,9 +62,10 @@ import {
   TraceCollapsible,
   TraceCollapsibleContent,
   TraceCollapsibleTrigger,
-  TraceDescription,
   TraceIcon,
   TraceLine,
+  TraceMeta,
+  TraceTarget,
   TraceTitle,
   cn,
 } from "@prismshadow/penguin-kit";
@@ -323,16 +325,20 @@ export function RetryPresses({
  * What the run leaves between turns when it did not end as asked. A stop the reader made is a
  * Marker, the kit's one-line note between messages. A failure (a model request that failed or is
  * retrying, a part of the conversation that could not be read) is an Alert in its own place, as
- * Degraded service has it: what failed, and Retry beside it. A long sentence is clamped at three
- * lines with Show more.
+ * Degraded service has it: the mark and `title` (what failed, in a word or two) on one line with
+ * the presses at its end, and one plain sentence under it. Without a title the sentence takes the
+ * title's place beside the presses. A long sentence is clamped at three lines with Show more.
  */
 export function NoticeLine({
   children,
+  title,
   actions,
   tone = "error",
   className,
 }: {
   children: ReactNode;
+  /** What failed, in a word or two, beside the mark; the sentence then goes under it. */
+  title?: ReactNode;
   actions?: ReactNode;
   /** `neutral` for a stop the reader made; `warning` while it retries; `error` once it failed. */
   tone?: "neutral" | "warning" | "error";
@@ -369,8 +375,18 @@ export function NoticeLine({
       className={className}
     >
       {tone === "warning" ? <Spinner /> : <CircleAlertIcon />}
-      <AlertDescription className="wrap-break-word">{words}</AlertDescription>
-      {hasActions && <AlertAction className="flex flex-wrap gap-2">{actions}</AlertAction>}
+      {title !== undefined ? (
+        <>
+          <AlertTitle>{title}</AlertTitle>
+          <AlertDescription className="wrap-break-word">{words}</AlertDescription>
+        </>
+      ) : (
+        // No title: the sentence stands on the mark's line, in the title's column.
+        <AlertTitle className="font-normal text-muted-foreground">{words}</AlertTitle>
+      )}
+      {hasActions && (
+        <AlertAction className="flex flex-wrap justify-end gap-2">{actions}</AlertAction>
+      )}
     </Alert>
   );
 }
@@ -523,22 +539,33 @@ export function TransferLine({
 /**
  * Something the harness did or injected, folded into one line between messages (a schedule, a
  * skill, a trigger, a handoff): a fixed phrase, the names it is about after it in the ink, any
- * trailing facts muted. With `action` the line is a button that leads somewhere.
+ * trailing facts muted. `facts` stand a wider space apart, each kept whole when the line wraps;
+ * `trailing` is a value at the line's end, under the facts when they fill the line. With `labelHidden` the phrase
+ * is the mark's accessible name only, for a note whose facts already say what it is. With
+ * `action` the line is a button that leads somewhere.
  */
 export function HarnessNote({
   icon,
   label,
+  labelHidden = false,
   subject,
   truncate = false,
   tag,
   code,
+  facts = [],
   meta = [],
+  trailing,
   end,
   action,
   className,
 }: {
   icon?: ReactNode;
+  /** A value of its own at the line's trailing edge (a budget); under the facts when they fill the line. */
+  trailing?: ReactNode;
   label: string;
+  labelHidden?: boolean;
+  /** Facts after the subject, a wider space apart and each kept whole. */
+  facts?: readonly (string | null | undefined)[];
   subject?: string | undefined;
   truncate?: boolean;
   tag?: ReactNode;
@@ -548,13 +575,22 @@ export function HarnessNote({
   action?: { onClick: () => void; hint?: string; name?: string };
   className?: string;
 }) {
+  const said = facts.filter((fact): fact is string => !!fact);
+  // A note with facts may wrap (a phone): its mark then stays on the first line.
   const parts = (
     <>
-      {icon !== undefined && <MarkerIcon>{icon}</MarkerIcon>}
+      {icon !== undefined && (
+        <MarkerIcon className={said.length > 0 ? "mt-0.5 self-start" : undefined}>{icon}</MarkerIcon>
+      )}
       {/* A truncated subject starts at 6rem and grows into the line; where the facts after it
           would squeeze it below that (a phone), they wrap to a line of their own. */}
-      <MarkerContent className="flex min-w-0 flex-1 flex-wrap items-center gap-x-1.5">
-        <span className="shrink-0">{label}</span>
+      <MarkerContent
+        className={cn(
+          "flex min-w-0 flex-1 flex-wrap items-center",
+          said.length > 0 ? "gap-x-3" : "gap-x-1.5",
+        )}
+      >
+        <span className={labelHidden ? "sr-only" : "shrink-0"}>{label}</span>
         {subject !== undefined &&
           (truncate ? (
             <Tooltip>
@@ -570,12 +606,20 @@ export function HarnessNote({
           ))}
         {tag}
         {code !== undefined && <code className="font-mono text-xs text-foreground">{code}</code>}
+        {said.map((fact, i) => (
+          <span key={`fact-${i}`} className="whitespace-nowrap">
+            {fact}
+          </span>
+        ))}
         {meta.map((fact, i) =>
           fact ? (
             <span key={i} className="shrink-0 whitespace-nowrap">
               {fact}
             </span>
           ) : null,
+        )}
+        {trailing !== undefined && trailing !== null && (
+          <span className="ms-auto shrink-0 ps-2 whitespace-nowrap tabular-nums">{trailing}</span>
         )}
       </MarkerContent>
       {end}
@@ -647,14 +691,16 @@ function useRowOpen(defaultOpen: boolean) {
 
 /**
  * One line of the agent's work or of a harness event (a thinking step, an MCP server, a
- * compaction's hand-over): its mark, its words, a fact after them, opening to an indented body.
- * With no body it is the same line, held still.
+ * compaction's hand-over) in the kit's row anatomy: its mark, its words, what it is about after
+ * them (`description`, the part that gives way) and its figures at the row's end (`meta`: a
+ * duration, a count), opening to an indented body. With no body it is the same line, held still.
  */
 export function ActivityRow({
   mark,
   title,
   titleClassName,
   description,
+  meta,
   status,
   defaultOpen = false,
   children,
@@ -662,8 +708,11 @@ export function ActivityRow({
   mark: ReactNode;
   title: ReactNode;
   titleClassName?: string;
+  /** What the row is about, after its title: words that may be cut. */
   description?: ReactNode;
-  /** The line's state for the kit: `running` shimmers the title, `error` sets it in the ink. */
+  /** The row's figures (its duration, a count): at the row's end, in the list's one column. */
+  meta?: ReactNode;
+  /** The line's state for the kit: `running` shimmers the title, `error` turns the mark. */
   status?: "running" | "error";
   defaultOpen?: boolean;
   children?: ReactNode;
@@ -673,9 +722,10 @@ export function ActivityRow({
     <TraceLine {...(status !== undefined ? { status } : {})}>
       {mark}
       <TraceTitle className={titleClassName}>{title}</TraceTitle>
-      {description !== undefined && description !== null && (
-        <TraceDescription className="min-w-0 truncate">{description}</TraceDescription>
+      {description !== undefined && description !== null && description !== false && (
+        <TraceTarget>{description}</TraceTarget>
       )}
+      {meta !== undefined && meta !== null && meta !== false && <TraceMeta>{meta}</TraceMeta>}
     </TraceLine>
   );
   if (children === undefined || children === null) {

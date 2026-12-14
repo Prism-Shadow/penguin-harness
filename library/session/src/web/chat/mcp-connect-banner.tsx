@@ -18,6 +18,8 @@
 import { Tooltip, TooltipContent, TooltipTrigger } from "@prismshadow/penguin-kit";
 import { S, humanizeDuration, toldNode } from "@prismshadow/penguin-web/internal";
 
+import type { ReactNode } from "react";
+
 import { ActivityGroup } from "./body/activity-card";
 import { ActivityRow, RunMark } from "./body/transcript-parts";
 import type {
@@ -96,7 +98,7 @@ function ServerGroup({ outcome, tools }: { outcome: McpServerOutcome; tools: Mcp
     <ActivityRow
       mark={<RunMark state={skipped ? "waiting" : failed ? "failed" : "done"} />}
       title={outcome.server}
-      titleClassName="font-mono text-xs text-foreground"
+      titleClassName="font-mono"
       {...(failed && !skipped ? { status: "error" as const } : {})}
       description={
         <>
@@ -110,6 +112,43 @@ function ServerGroup({ outcome, tools }: { outcome: McpServerOutcome; tools: Mcp
   );
 }
 
+/** Server names in the code face, the words between them in the line's own face. */
+function namesInCode(names: readonly string[]): ReactNode {
+  return names.map((name, i) => (
+    <span key={name}>
+      {i > 0 && S.chat.mcpConnectParts.nameSeparator}
+      <code className="font-mono">{name}</code>
+    </span>
+  ));
+}
+
+/** `S.chat.mcpConnectResult` as a line: the same words, only the server names in the code face. */
+function connectResult(toolCount: number, failed: readonly string[], waiting: readonly string[]) {
+  const t = S.chat.mcpConnectParts;
+  const parts: ReactNode[] = [];
+  if (toolCount > 0 || (failed.length === 0 && waiting.length === 0)) parts.push(t.found(toolCount));
+  if (failed.length > 0)
+    parts.push(
+      <>
+        {t.failed}
+        {namesInCode(failed)}
+      </>,
+    );
+  if (waiting.length > 0)
+    parts.push(
+      <>
+        {t.waiting}
+        {namesInCode(waiting)}
+      </>,
+    );
+  return parts.map((part, i) => (
+    <span key={i}>
+      {i > 0 && t.partSeparator}
+      {part}
+    </span>
+  ));
+}
+
 export function McpConnectBanner({ item }: { item: McpConnectItem }) {
   if (item.running) {
     return (
@@ -117,16 +156,20 @@ export function McpConnectBanner({ item }: { item: McpConnectItem }) {
         kind="event"
         state="running"
         title={S.chat.mcpConnectTitle}
-        detail={S.chat.mcpServerList(item.servers)}
+        detail={namesInCode(item.servers)}
+        detailTitle={S.chat.mcpServerList(item.servers)}
         {...(item.beginTsMs !== undefined ? { startMs: item.beginTsMs } : {})}
       />
     );
   }
   // A server waiting on the user is named in the detail, not counted as a failure.
   const failed = item.aborted || (item.failed?.length ?? 0) > 0;
-  const detail = item.aborted
+  const detailTitle = item.aborted
     ? S.chat.mcpConnectAborted
     : S.chat.mcpConnectResult(item.toolCount ?? 0, item.failed ?? [], item.waiting ?? []);
+  const detail = item.aborted
+    ? S.chat.mcpConnectAborted
+    : connectResult(item.toolCount ?? 0, item.failed ?? [], item.waiting ?? []);
   const results = item.results ?? [];
   const tools = item.tools ?? [];
   const serverNames = results.map((r) => r.server);
@@ -136,6 +179,7 @@ export function McpConnectBanner({ item }: { item: McpConnectItem }) {
       state={failed ? "failed" : "done"}
       title={S.chat.mcpConnectTitle}
       detail={detail}
+      detailTitle={detailTitle}
       {...(item.durationMs !== undefined ? { durationMs: item.durationMs } : {})}
       {...(results.length > 0
         ? {

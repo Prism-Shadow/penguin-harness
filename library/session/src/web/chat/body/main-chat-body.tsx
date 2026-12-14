@@ -189,11 +189,9 @@ export function renderMainChatBody(scope: MainChatView, toolbar: ReactNode) {
                            area + bottom input area). The first message leaves the composer in place. */}
                         {/* `relative`: the floating dock launcher below anchors to this body —
                             the region between the toolbar and the composer — so clamping to
-                            it keeps the launcher off both. On a phone the ball rides over the
-                            transcript's right edge, so a Compact work group's head
-                            (ActivityGroup) ends its pager short of it through
-                            --activity-head-reserve. */}
-                        <div className="relative min-h-0 flex-1 max-sm:[--activity-head-reserve:62px]">
+                            it keeps the launcher off both. On a phone it is tucked to a
+                            tab in the transcript's own side padding, clear of every row. */}
+                        <div className="relative min-h-0 flex-1">
                           {showCopy && copy.length === 0 ? (
                             <OfflineHistoryNote copy={{ items: copy }} />
                           ) : emptyChat ? (

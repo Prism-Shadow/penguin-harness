@@ -87,8 +87,11 @@ import {
   AlertBanner,
   AlertDescription,
   Button,
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
 } from "@prismshadow/penguin-kit";
-import { TriangleAlertIcon } from "lucide-react";
+import { ChevronDownIcon, FolderIcon, TriangleAlertIcon } from "lucide-react";
 import type {
   AgentSummary,
   ApprovalMode,
@@ -1008,8 +1011,9 @@ export function DraftView({
       </AlertBanner>
     );
 
-  // The composer and the ownership pills under it, which the dashboard sets between its brand
-  // and its examples.
+  // The composer and the ownership pills under it (the Agent, the Workspace, its files: one
+  // height, one pill shape, one type), which the dashboard sets between its brand and its
+  // examples.
   const composer = (
     <>
       {models && chatModels.length === 0 && (
@@ -1081,6 +1085,9 @@ export function DraftView({
           onChange={changeWorkspace}
           chooseMachine
           {...(agentId ? { agentId } : {})}
+          trigger={(open, toggle) => (
+            <WorkspacePill workspace={workspace} open={open} onToggle={toggle} />
+          )}
         />
         {/* The dock's Files panel on the folder picked beside it; a temporary Workspace has
             none yet (see FilesPanelToggle). */}
@@ -1099,5 +1106,48 @@ export function DraftView({
       projectId={projectId}
       machineId={workspaceMachine}
     />
+  );
+}
+
+/**
+ * The draft's Workspace pill, the Agent pill's twin: the folder's name in the UI face (its last
+ * segment; the whole path is the tooltip, in the code face) or "Temporary workspace", opening
+ * the finder.
+ */
+function WorkspacePill({
+  workspace,
+  open,
+  onToggle,
+}: {
+  workspace: string;
+  open: boolean;
+  onToggle: () => void;
+}) {
+  const path = workspace.trim();
+  const name = path === "" ? S.chat.workspaceAuto : (path.split(/[\\/]/).filter(Boolean).at(-1) ?? path);
+  const pill = (
+    <Button
+      type="button"
+      variant="outline"
+      size="sm"
+      // The name starts with the words on the pill, so saying them reaches it (WCAG 2.5.3).
+      aria-label={`${name}, ${S.chat.workspace}`}
+      aria-haspopup="dialog"
+      aria-expanded={open}
+      onClick={onToggle}
+      className="max-w-64 min-w-0 rounded-full"
+    >
+      <FolderIcon className="text-muted-foreground" />
+      <span className="min-w-0 truncate">{name}</span>
+      <ChevronDownIcon className="text-muted-foreground" />
+    </Button>
+  );
+  return (
+    <Tooltip>
+      <TooltipTrigger render={pill} />
+      <TooltipContent className={path !== "" && path !== name ? "max-w-96 font-mono wrap-anywhere" : undefined}>
+        {path !== "" && path !== name ? path : S.chat.workspace}
+      </TooltipContent>
+    </Tooltip>
   );
 }

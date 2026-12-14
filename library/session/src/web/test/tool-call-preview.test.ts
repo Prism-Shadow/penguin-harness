@@ -14,6 +14,9 @@
  * - A pending file-tool approval decodes the rewrite, the content or the read window.
  * - A call launched with the background flag is marked; one moved to the background later is
  *   marked from the note its output carries.
+ * - The row says what the call acts on after its name: a file tool's whole path (the row cuts
+ *   it), a command's description (else the command), a URL or a query, and for an unknown tool
+ *   its first string argument.
  * - "Move to background" is offered only while exec_command or run_subagent executes on a
  *   main-session card past the delay, and never for a call already in the background.
  */
@@ -26,6 +29,7 @@ import {
   previewArguments,
   shortenPath,
   showsBackgroundAction,
+  toolRowDetails,
 } from "@prismshadow/penguin-library-session/web/chat/tool-call-card";
 
 const headerSubtitle = (...args: Parameters<typeof toolHeaderDetails>) =>
@@ -298,5 +302,58 @@ describe("showsBackgroundAction", () => {
         PAST,
       ),
     ).toBe(false);
+  });
+});
+
+describe("toolRowDetails", () => {
+  const shown = (...args: Parameters<typeof toolRowDetails>) => toolRowDetails(...args).shown;
+
+  it("shows a file tool's whole path as code, under either argument name", () => {
+    const whole = "packages/core/src/state/default-config.ts";
+    expect(shown("read_file", JSON.stringify({ file_path: whole })).target).toEqual({
+      key: "file_path",
+      text: whole,
+      code: true,
+    });
+    expect(shown("read_file", '{"path":"src/rag.ts"}').target?.text).toBe("src/rag.ts");
+    // A file name keeps its own spaces.
+    expect(shown("edit_file", '{"file_path":"notes/a  b.md"}').target?.text).toBe("notes/a  b.md");
+  });
+
+  it("shows a command's description alone, and the command when there is none", () => {
+    const described = shown("exec_command", '{"cmd":"pnpm test","description":"Run the tests"}');
+    expect(described.description).toBe("Run the tests");
+    expect(described.target).toBeUndefined();
+    expect(shown("exec_command", '{"cmd":"pnpm  test"}').target).toEqual({
+      key: "cmd",
+      text: "pnpm test",
+      code: true,
+    });
+  });
+
+  it("shows a file tool's description beside its path", () => {
+    const both = shown("read_file", '{"description":"Check the config","file_path":"/a/b/c.ts"}');
+    expect(both.description).toBe("Check the config");
+    expect(both.target?.text).toBe("/a/b/c.ts");
+  });
+
+  it("reads a URL, a query or the first string argument of a tool it does not know", () => {
+    expect(shown("fetch", '{"url":"https://example.com/a"}').target).toMatchObject({ code: true });
+    expect(shown("search", '{"limit":5,"query":"hooks"}').target).toEqual({
+      key: "query",
+      text: "hooks",
+      code: false,
+    });
+    expect(shown("mcp__notes__add", '{"count":2,"title":"Weekly notes"}').target).toEqual({
+      key: "title",
+      text: "Weekly notes",
+      code: false,
+    });
+    expect(shown("mcp__notes__clear", "{}").target).toBeUndefined();
+  });
+
+  it("holds a field back until its closing quote arrives", () => {
+    expect(shown("read_file", '{"file_path":"/home/us', false).target).toBeUndefined();
+    expect(shown("read_file", '{"file_path":"/home/us', true).target?.text).toBe("/home/us");
   });
 });

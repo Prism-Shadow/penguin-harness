@@ -263,7 +263,7 @@ export function ContextGauge({
         <Tooltip>
           <TooltipTrigger
             render={
-              <ContextTrigger openOnHover={false} aria-label={usageText} className="size-7 p-0" />
+              <ContextTrigger openOnHover={false} aria-label={usageText} />
             }
           >
             {null}

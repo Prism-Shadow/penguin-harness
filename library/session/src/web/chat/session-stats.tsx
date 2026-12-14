@@ -12,6 +12,11 @@ import { useEffect, useState } from "react";
 import type { ReactNode } from "react";
 import type { CostParts } from "@prismshadow/penguin-server/api";
 import {
+  DescriptionListDetails,
+  DescriptionListItem,
+  DescriptionListTerm,
+} from "@prismshadow/penguin-kit";
+import {
   CostPartsRows,
   ElapsedSplitRows,
   S,
@@ -86,7 +91,7 @@ export function sessionElapsedSplit(source: ElapsedSource): ReactNode | null {
   return <SessionElapsedSplit {...source} />;
 }
 
-/** The details card's statistics, one total per bullet. */
+/** The details card's statistics, one total per row of the card's DescriptionList (render it inside one). */
 export function SessionStatsList({
   tokens,
   usage,
@@ -114,38 +119,48 @@ export function SessionStatsList({
   const hitRate = usage !== null ? cacheHitRate(usage.cacheRead, usage.cacheWrite) : null;
   const tokenParts =
     usage !== null && usage.cacheRead + usage.cacheWrite + usage.output > 0 ? usage : null;
-  // Each bullet stays inline content (no flex), which is what keeps its marker.
+  // Rows of the details card's definition list, like the facts above them: the label, then the
+  // total with its "?" closing the line.
   return (
-    <ul className="list-inside list-disc space-y-1 text-xs">
-      <li>
-        {S.chat.statTotalTokens} {tokens}
-        {hitRate !== null &&
-          `${S.chat.statParenOpen}${S.chat.statCacheHit(formatPercent(hitRate))}${S.chat.statParenClose}`}
-        {tokenParts !== null && (
-          <StatHint label={S.chat.statTotalTokens} className="ml-1 align-middle">
-            <TokenPartsRows parts={tokenParts} />
-          </StatHint>
-        )}
-      </li>
-      {cost !== null && (
-        <li>
-          {S.common.cost} {cost.text}
-          {cost.uncosted ? " *" : ""}
-          {cost.parts !== null && (
-            <StatHint label={S.common.cost} className="ml-1 align-middle">
-              <CostPartsRows parts={cost.parts} currency={currency} uncosted={cost.uncosted} />
+    <>
+      <DescriptionListItem>
+        <DescriptionListTerm>{S.chat.statTotalTokens}</DescriptionListTerm>
+        <DescriptionListDetails>
+          {tokens}
+          {hitRate !== null &&
+            `${S.chat.statParenOpen}${S.chat.statCacheHit(formatPercent(hitRate))}${S.chat.statParenClose}`}
+          {tokenParts !== null && (
+            <StatHint label={S.chat.statTotalTokens} className="ml-1 align-middle">
+              <TokenPartsRows parts={tokenParts} />
             </StatHint>
           )}
-        </li>
+        </DescriptionListDetails>
+      </DescriptionListItem>
+      {cost !== null && (
+        <DescriptionListItem>
+          <DescriptionListTerm>{S.common.cost}</DescriptionListTerm>
+          <DescriptionListDetails>
+            {cost.text}
+            {cost.uncosted ? " *" : ""}
+            {cost.parts !== null && (
+              <StatHint label={S.common.cost} className="ml-1 align-middle">
+                <CostPartsRows parts={cost.parts} currency={currency} uncosted={cost.uncosted} />
+              </StatHint>
+            )}
+          </DescriptionListDetails>
+        </DescriptionListItem>
       )}
-      <li>
-        {S.chat.statElapsed} {elapsed}
-        {elapsedSplit !== null && (
-          <StatHint label={S.chat.statElapsed} className="ml-1 align-middle">
-            {elapsedSplit}
-          </StatHint>
-        )}
-      </li>
-    </ul>
+      <DescriptionListItem>
+        <DescriptionListTerm>{S.chat.statElapsed}</DescriptionListTerm>
+        <DescriptionListDetails>
+          {elapsed}
+          {elapsedSplit !== null && (
+            <StatHint label={S.chat.statElapsed} className="ml-1 align-middle">
+              {elapsedSplit}
+            </StatHint>
+          )}
+        </DescriptionListDetails>
+      </DescriptionListItem>
+    </>
   );
 }

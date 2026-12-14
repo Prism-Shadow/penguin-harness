@@ -4258,16 +4258,16 @@ export const en: Strings = {
     agentPillName: (agent: string): string => `${agent}, choose agent`,
     chooseModel: "Choose model",
     thinkingLevel: "Thinking level",
-    /** Tier names for the thinking-level controls, as plain words on every surface. `none` exists purely to display a stored legacy value — it is never offered as a choice (many models cannot disable thinking). */
+    /** Tier names for the thinking-level controls: the wire value itself, so the label names the value actually sent (per maintainer request). `none` exists purely to display a stored legacy value — it is never offered as a choice (many models cannot disable thinking). */
     thinkingLevelNames: {
-      none: "None",
-      low: "Low",
-      medium: "Medium",
-      high: "High",
-      xhigh: "Extra high",
-      max: "Max",
+      none: "none",
+      low: "low",
+      medium: "medium",
+      high: "high",
+      xhigh: "xhigh",
+      max: "max",
     } satisfies Record<ThinkingLevelName, string>,
-    /** A dropdown row's name: the tier's plain word, as on the trigger (the second parameter, the wire value, is dropped). */
+    /** English has no trigger/menu split to make: the name above already IS the wire value, so a menu row annotating it would only repeat itself. Taking just the name (the second parameter is dropped) is how this locale says "same text on every surface". */
     thinkingLevelMenuName: (name: string): string => name,
     thinkingSwitchTitle: "Switch thinking level",
     thinkingSwitchBody: (to: string): string =>
@@ -4690,32 +4690,35 @@ Example: Optimize the current app's interface so complete beginners with no tech
      * code renders its English `reason` prose as-is.
      */
     aborted: (item?: { errorCode?: string; errorMessage?: string; reason?: string }) => {
-      if (item?.errorCode === "max_turns") return "[Stopped]: reached the maximum turns per task";
+      if (item?.errorCode === "max_turns") return "Stopped: reached the maximum turns per task";
       const cause =
         item?.errorCode === "user_abort"
-          ? "aborted by user"
+          ? "you stopped this run"
           : item?.errorCode === "backoff_interrupted"
-            ? "aborted during reconnect backoff"
+            ? "stopped while waiting to retry"
             : item?.errorCode === "compaction_interrupted"
-              ? "aborted during compaction"
+              ? "stopped during compaction"
               : (item?.errorCode ?? item?.reason ?? "");
       const text = cause ? `${cause}${item?.errorMessage ? `: ${item.errorMessage}` : ""}` : "";
-      return `[Aborted]${text ? `: ${text}` : ""}`;
+      return `Interrupted${text ? `: ${text}` : ""}`;
     },
     requestRetry: {
-      waiting: (seconds: number, n: number, m: number) => `attempt ${n}/${m} in ${seconds} s`,
-      sending: (n: number, m: number) => `sending attempt ${n}/${m}`,
-      sent: (n: number, m: number) => `attempt ${n}/${m} sent`,
-      retrying: (sentence: string, why: string) => `[Retrying]: ${sentence} (${why})`,
-      retried: (sentence: string, why: string) => `[Retried]: ${sentence} (${why})`,
+      waiting: (seconds: number, n: number, m: number) => `Attempt ${n}/${m} in ${seconds} s`,
+      sending: (n: number, m: number) => `Sending attempt ${n}/${m}`,
+      sent: (n: number, m: number) => `Attempt ${n}/${m} sent`,
+      retrying: (sentence: string, why: string) => `${sentence}. Last failure: ${why}`,
+      retried: (sentence: string, why: string) => `${sentence}. Last failure: ${why}`,
+      titleRetrying: "Retrying",
+      titleRetried: "Retried",
+      titleFailed: "Request failed",
       failed: (attempts: number, why: string) =>
         attempts > 2
-          ? `[Failed]: all ${attempts} requests failed (${why})`
+          ? `All ${attempts} requests failed: ${why}`
           : attempts === 2
-            ? `[Failed]: both requests failed (${why})`
-            : `[Failed]: ${why}`,
+            ? `Both requests failed: ${why}`
+            : `${why.charAt(0).toUpperCase()}${why.slice(1)}`,
       why: (cause: string, status: number | null) =>
-        status === null ? cause : `${cause}, HTTP ${status}`,
+        status === null ? cause : `${cause} (HTTP ${status})`,
       cause: (kind: string | undefined): string | null =>
         kind === "timeout"
           ? "connection timed out"
@@ -4740,15 +4743,15 @@ Example: Optimize the current app's interface so complete beginners with no tech
                             : kind === "failed"
                               ? "the provider returned an error"
                               : kind === "denied"
-                                ? "the provider will not serve this account or model (balance, permission, or no such model)"
+                                ? "the provider will not serve this account or model: no balance, no permission, or no such model"
                                 : null,
       unknownCause: "cause unknown",
       retryNow: "Retry now",
       stop: "Stop retrying",
     },
     /** Run-ending LLM failure line (request_end status fatal): why in short when it is known; the provider's own words are in the failure details. */
-    llmError: (why: string | null) =>
-      `[Error]: the model request failed${why === null ? "" : ` (${why})`}`,
+    llmErrorTitle: "Model request failed",
+    llmErrorUnknown: "The provider gave no reason. The full record is in Details.",
     failureReport: {
       open: "Details",
       title: "Request failure details",
@@ -5030,10 +5033,8 @@ Example: Optimize the current app's interface so complete beginners with no tech
     contextRefusedHandoff: {
       /** The notice's title: the cause, ahead of the provider's words and the advice. */
       title: "The conversation outgrew the model's context window",
-      reason: (said: boolean): string =>
-        said ? "The provider refused the last request:" : "The provider refused the last request.",
       advice:
-        "Continued from a Trace note. Check the model's context window or lower the Agent's compaction threshold.",
+        "The provider refused the last request, so the conversation continued from a Trace note. Check the model's context window or lower the Agent's compaction threshold.",
     },
     slashHint: "Type / for commands",
     switchAgent: "Hand off to another agent — opens a new session on send",
@@ -5102,6 +5103,14 @@ Example: Optimize the current app's interface so complete beginners with no tech
       if (failed.length > 0) parts.push(`unavailable: ${failed.join(", ")}`);
       if (waiting.length > 0) parts.push(`waiting for setup: ${waiting.join(", ")}`);
       return parts.join("; ");
+    },
+    mcpConnectParts: {
+      found: (toolCount: number): string =>
+        `${toolCount} tool${toolCount === 1 ? "" : "s"} discovered`,
+      failed: "unavailable: ",
+      waiting: "waiting for setup: ",
+      nameSeparator: ", ",
+      partSeparator: "; ",
     },
     /** Per-server group row meta inside the expanded connect row. */
     mcpToolsCount: (n: number): string => `${n} tool${n === 1 ? "" : "s"}`,

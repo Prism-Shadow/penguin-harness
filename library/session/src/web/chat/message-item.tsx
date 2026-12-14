@@ -255,6 +255,7 @@ function ReconnectLine({
     <div data-retry-phase={notice.phase}>
       <NoticeLine
         tone={notice.phase === "gaveUp" ? "error" : "warning"}
+        title={notice.title}
         actions={lineActions(
           own,
           show === undefined ? undefined : () => show(ladderFailure(item, notice.phase)),
@@ -490,7 +491,13 @@ export function MessageItem({
       // the same Retry.
       const retry = retryOffer(ctx, last);
       return (
-        <NoticeLine tone="neutral" actions={retry ? <RetryRunButton onRetry={retry} /> : undefined}>
+        // Its own line between the reply and the reply's footer, which tucks up under prose: the
+        // margins keep the marker clear of both.
+        <NoticeLine
+          tone="neutral"
+          className="mt-3 mb-4"
+          actions={retry ? <RetryRunButton onRetry={retry} /> : undefined}
+        >
           {S.chat.aborted(item)}
         </NoticeLine>
       );
@@ -498,14 +505,16 @@ export function MessageItem({
     case "llm_error": {
       const retry = retryOffer(ctx, last);
       const show = ctx.onShowFailure;
+      const notice = llmErrorNotice(item);
       return (
         <NoticeLine
+          title={notice.title}
           actions={lineActions(
             retry ? <RetryRunButton onRetry={retry} /> : null,
             show === undefined ? undefined : () => show(fatalFailure(item)),
           )}
         >
-          {llmErrorNotice(item)}
+          {notice.text}
         </NoticeLine>
       );
     }

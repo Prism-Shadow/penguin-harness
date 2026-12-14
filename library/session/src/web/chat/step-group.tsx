@@ -31,7 +31,7 @@ import {
 } from "@prismshadow/penguin-web/internal";
 import type { ChatItem } from "@prismshadow/penguin-web/internal";
 
-import { toolHeaderDetails } from "./tool-call-card";
+import { toolRowDetails } from "./tool-call-card";
 import { toolActivity } from "./tool-activity";
 import type { StreamRenderContext } from "./message-stream";
 import { summarizeWork } from "./work-summary";
@@ -70,16 +70,16 @@ function stepSummary(
   }
   if (item.kind === "tool_call") {
     const { state, stateLabel } = toolActivity(item, stepNeedsAction(item, ctx));
-    const { description, path } = toolHeaderDetails(
+    const { description, target } = toolRowDetails(
       item.name,
       item.argumentsText,
       !item.callStreaming,
-    );
+    ).shown;
     return {
       kind: "tool",
       label: toolDisplayName(item.name, toolAliases) || S.chat.unknownTool,
       description,
-      path,
+      target,
       state,
       stateLabel,
     };

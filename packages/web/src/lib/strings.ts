@@ -4885,17 +4885,17 @@ export const zh = {
      * code renders its English `reason` prose as-is.
      */
     aborted: (item?: { errorCode?: string; errorMessage?: string; reason?: string }) => {
-      if (item?.errorCode === "max_turns") return "[已停止]：已达到单次任务最大轮数";
+      if (item?.errorCode === "max_turns") return "已停止：已达到单次任务最大轮数";
       const cause =
         item?.errorCode === "user_abort"
-          ? "用户中断"
+          ? "你停止了这次运行"
           : item?.errorCode === "backoff_interrupted"
-            ? "重试等待中被中断"
+            ? "在等待重试时停止"
             : item?.errorCode === "compaction_interrupted"
-              ? "压缩过程中被中断"
+              ? "在压缩过程中停止"
               : (item?.errorCode ?? item?.reason ?? "");
       const text = cause ? `${cause}${item?.errorMessage ? `：${item.errorMessage}` : ""}` : "";
-      return `[已中断]${text ? `：${text}` : ""}`;
+      return `已中断${text ? `：${text}` : ""}`;
     },
     /**
      * A model request's retry ladder, one line per ladder, in the shape of the stop marker
@@ -4910,21 +4910,25 @@ export const zh = {
       /** The request went out; the line now only records it. */
       sent: (n: number, m: number) => `已发起第 ${n}/${m} 次请求`,
       /** The line while it waits, or while the attempt goes out. */
-      retrying: (sentence: string, why: string) => `[重试中]：${sentence}（${why}）`,
+      retrying: (sentence: string, why: string) => `${sentence}。上次失败：${why}`,
       /** The line once the attempt went out: it stays as the record of a ladder that recovered. */
-      retried: (sentence: string, why: string) => `[已重试]：${sentence}（${why}）`,
+      retried: (sentence: string, why: string) => `${sentence}。上次失败：${why}`,
+      /** The line's title, over its sentence: where the ladder stands, in a word or two. */
+      titleRetrying: "正在重试",
+      titleRetried: "已重试",
+      titleFailed: "请求失败",
       /**
        * The ladder ended the run — it gave up, or a stop came during a wait — said as the line a
        * run ended on is, beside 「[已中断]」 and 「[错误]」: how many attempts failed, and why.
        */
       failed: (attempts: number, why: string) =>
-        attempts > 1 ? `[请求失败]：${attempts} 次请求均失败（${why}）` : `[请求失败]：${why}`,
+        attempts > 1 ? `${attempts} 次请求均失败：${why}` : why,
       /**
        * Why, in short: the cause in words, and the HTTP status when the provider's message names
        * one. The provider's own words are the failure details' (「[详情]」), never the line's.
        */
       why: (cause: string, status: number | null) =>
-        status === null ? cause : `${cause}，HTTP ${status}`,
+        status === null ? cause : `${cause}（HTTP ${status}）`,
       /**
        * The cause in words, from `error_code` (the legacy status spellings failed/timeout/malformed
        * say the same thing for pre-convergence Traces); null for a code it has no words for.
@@ -4953,7 +4957,7 @@ export const zh = {
                             : kind === "failed"
                               ? "模型服务返回错误"
                               : kind === "denied"
-                                ? "Provider 不为该账号或模型提供服务（余额、权限或模型不存在）"
+                                ? "Provider 不为该账号或模型提供服务：余额不足、没有权限或模型不存在"
                                 : null,
       /** A retry whose cause has no words (an unknown code). */
       unknownCause: "原因未知",
@@ -4966,7 +4970,9 @@ export const zh = {
      * Run-ending LLM failure line (request_end status fatal): why in short when it is known; the
      * provider's own words are in the failure details.
      */
-    llmError: (why: string | null) => `[错误]：模型请求错误${why === null ? "" : `（${why}）`}`,
+    llmErrorTitle: "模型请求失败",
+    /** The sentence under the title when neither the code nor the provider's message says why. */
+    llmErrorUnknown: "模型服务没有说明原因，完整记录在详情里。",
     /**
      * The details of a failed or retrying model request: 「[详情]」 on its line opens a dialog
      * with a report to copy or to file as a GitHub issue.
@@ -5278,9 +5284,8 @@ export const zh = {
     contextRefusedHandoff: {
       /** The notice's title: the cause, ahead of the provider's words and the advice. */
       title: "对话超出了模型的上下文窗口",
-      reason: (said: boolean): string =>
-        said ? "Provider 拒绝了上一次请求：" : "Provider 拒绝了上一次请求。",
-      advice: "已从 Trace 交接说明继续。请核对模型的上下文窗口，或调低 Agent 的压缩阈值。",
+      advice:
+        "Provider 拒绝了上一次请求，对话已从 Trace 交接说明继续。请核对模型的上下文窗口，或调低 Agent 的压缩阈值。",
     },
     slashHint: "输入 / 使用命令",
     /** `/agent` handoff: command description, picker title, search box, no-match hint, and the staged target's description and remove button. */
@@ -5321,7 +5326,7 @@ export const zh = {
     /** First message body auto-sent when `/model` is staged and the composer is empty (same convention as skillsAutoMessage). */
     modelSwitchAutoMessage: "换用新模型继续这段对话",
     /** The scheduled-task note's fixed phrase; the task's name follows it as the note's subject. */
-    scheduledLabel: "定时任务触发",
+    scheduledLabel: "定时任务",
     /** `[org_trigger]` banner: what the organization scheduler sent this desk or ticket session, folded into one line — this fixed phrase, then the organization's name. */
     orgTriggerLabel: "组织触发",
     orgTriggerKinds: {
@@ -5354,6 +5359,14 @@ export const zh = {
       if (failed.length > 0) parts.push(`不可用：${failed.join("、")}`);
       if (waiting.length > 0) parts.push(`待设置：${waiting.join("、")}`);
       return parts.join("；");
+    },
+    /** `mcpConnectResult` in parts, for a line that sets only the server names in the code face. */
+    mcpConnectParts: {
+      found: (toolCount: number): string => `发现 ${toolCount} 个工具`,
+      failed: "不可用：",
+      waiting: "待设置：",
+      nameSeparator: "、",
+      partSeparator: "；",
     },
     /** Per-server group row meta inside the expanded connect row. */
     mcpToolsCount: (n: number): string => `${n} 个工具`,

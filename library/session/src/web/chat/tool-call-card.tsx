@@ -1,7 +1,9 @@
 /**
- * A tool call of the session's stream, as the kit's Tool (a Trace line: status mark, name, the
- * call's description or path, its duration; opening to the arguments and the output) with the
- * kit's Confirmation under it while the call waits on the reader: this binds the stream item,
+ * A tool call of the session's stream, as the kit's Tool (a Trace line: status mark, the tool's
+ * name as a word, what the call acts on — its description, its path, its command — and its
+ * duration at the row's end; opening to the parameters the row does not already say and the
+ * output) with the kit's Confirmation under it while the call waits on the reader: this binds
+ * the stream item,
  * the pending-approval map and the session's callbacks to them, and
  * holds the tool-specific reading of the call's arguments (the previews below), which is the
  * app's knowledge of its tools, not the card's.
@@ -28,9 +30,12 @@ import {
   Confirmation,
   ConfirmationAction,
   ConfirmationActions,
+  ConfirmationCaption,
   ConfirmationDescription,
   ConfirmationRequest,
   ConfirmationTitle,
+  Diff,
+  DiffContent,
   Image,
   ImageLightbox,
   ImageLightboxContent,
@@ -38,17 +43,19 @@ import {
   Tool,
   ToolAction,
   ToolContent,
-  ToolDescription,
   ToolHeader,
   ToolInput,
+  ToolMeta,
   ToolOutput,
+  ToolParameter,
+  ToolTarget,
   ToolTitle,
   Tooltip,
   TooltipContent,
   TooltipTrigger,
   type ToolState,
 } from "@prismshadow/penguin-kit";
-import { ArrowUpRightIcon, ShieldAlertIcon } from "lucide-react";
+import { ArrowUpRightIcon, SendToBackIcon, ShieldAlertIcon } from "lucide-react";
 import { DETACHED_TOOL_NOTE_PREFIX } from "@prismshadow/penguin-core/interfaces";
 
 import {
@@ -174,6 +181,81 @@ export function toolHeaderDetails(name: string, argsJson: string, settled = true
     path,
     subtitle: description ?? path?.short ?? null,
     subtitleFull: !description && path && path.short !== full ? full : null,
+  };
+}
+
+/**
+ * The argument that says what a call acts on, in the order tools most often name it, and whether
+ * it is code (a path, a command, a URL, a pattern) or words (a query).
+ */
+const TARGET_KEYS: readonly (readonly [key: string, code: boolean])[] = [
+  ["file_path", true],
+  ["path", true],
+  ["source", true],
+  ["cmd", true],
+  ["command", true],
+  ["url", true],
+  ["query", false],
+  ["q", false],
+  ["pattern", true],
+];
+
+/** The arguments that name a file. */
+const PATH_KEYS = new Set(["file_path", "path", "source"]);
+
+/** What a row's target is: its text whole (the row cuts it), the argument it came from, and its face. */
+export interface ToolRowTarget {
+  key: string;
+  text: string;
+  code: boolean;
+}
+
+/**
+ * What a call's row says after the tool's name: the model-written description (the tools that
+ * declare one) and the target, read from the arguments as they stream — a file tool's path, a
+ * command, a URL, a query, and for a tool this app does not know the first of those its
+ * arguments name, else its first string argument. A field shows once its closing quote has
+ * arrived, or the call has settled.
+ *
+ * `shown` is what the row draws: the description alone when it stands for a command (the command
+ * itself is one click away, in the parameters), the path beside it for a file tool, otherwise
+ * the target.
+ */
+export function toolRowDetails(name: string, argsJson: string, settled = true) {
+  const { description } = toolHeaderDetails(name, argsJson, settled);
+  const read = (key: string): string | null => {
+    const field = extractStringField(argsJson, key);
+    if (field === null || !(field.complete || settled)) return null;
+    // A path keeps its own spaces (a file name may hold two in a row); anything else is one line.
+    const text = PATH_KEYS.has(key) ? field.value.trim() : field.value.replace(/\s+/g, " ").trim();
+    return text === "" ? null : text;
+  };
+  let target: ToolRowTarget | undefined;
+  for (const [key, code] of TARGET_KEYS) {
+    const text = read(key);
+    if (text !== null) {
+      target = { key, text, code };
+      break;
+    }
+  }
+  if (target === undefined) {
+    // An unknown tool: its first string argument, as words.
+    for (const match of argsJson.matchAll(/"([^"\\]+)"\s*:\s*"/g)) {
+      const key = match[1]!;
+      if (key === "description" && description !== undefined) continue;
+      const text = read(key);
+      if (text !== null && text !== description) target = { key, text, code: false };
+      break;
+    }
+  }
+  const path = target !== undefined && PATH_KEYS.has(target.key);
+  return {
+    description,
+    target,
+    shown: {
+      description,
+      target: description === undefined || path ? target : undefined,
+    },
   };
 }
 
@@ -382,18 +464,84 @@ function Hinted({ text, full, children }: { text: string; full?: string | null |
   );
 }
 
-/** The output as it streams: kept scrolled to its end while it grows, left where the reader put it once settled. */
-function OutputBlock({ text, streaming }: { text: string; streaming: boolean }) {
-  const ref = useRef<HTMLPreElement>(null);
+/**
+ * The output in the tool's own code well (its label, a copy button, capped with a fade): kept
+ * scrolled to its end while it streams, left where the reader put it once settled. A failed
+ * call's output is the well's "Failed" form.
+ */
+function OutputBlock({ text, streaming, failed }: { text: string; streaming: boolean; failed: boolean }) {
+  const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    if (streaming && ref.current) ref.current.scrollTop = ref.current.scrollHeight;
+    if (!streaming) return;
+    const well = ref.current?.querySelector('[data-slot="code-block-content"]');
+    if (well) well.scrollTop = well.scrollHeight;
   }, [text, streaming]);
+  return failed && text !== "" ? (
+    <ToolOutput ref={ref} errorText={text} />
+  ) : (
+    <ToolOutput ref={ref} output={text} />
+  );
+}
+
+/** One value of a call's arguments as a parameter row shows it: a line, or a well for many. */
+function ParameterValue({ value }: { value: unknown }) {
+  const text = typeof value === "string" ? value : JSON.stringify(value, null, 2);
+  if (!text.includes("\n")) return text;
   return (
     <CodeBlock size="sm">
-      <CodeBlockContent ref={ref} wrap className="max-h-72">
-        {text}
-      </CodeBlockContent>
+      <CodeBlockContent wrap>{text}</CodeBlockContent>
     </CodeBlock>
+  );
+}
+
+/**
+ * A call's parameters under its row: one row per argument the row above does not already say
+ * (its description, its path), a command as a shell line, an edit as a diff, a file's content
+ * in a code well. Arguments that do not parse (still streaming, or folded by a history window)
+ * show as they are in the tool's code well.
+ */
+function ToolArguments({ name, text, said }: { name: string; text: string; said: ReadonlySet<string> }) {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(text);
+  } catch {
+    parsed = null;
+  }
+  if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed)) {
+    return <ToolInput input={text} />;
+  }
+  const args = parsed as Record<string, unknown>;
+  const edit =
+    name === "edit_file" &&
+    typeof args["old_string"] === "string" &&
+    typeof args["new_string"] === "string"
+      ? { before: args["old_string"], after: args["new_string"] }
+      : null;
+  const rows = Object.entries(args).filter(
+    ([key]) => !said.has(key) && !(edit !== null && (key === "old_string" || key === "new_string")),
+  );
+  if (rows.length === 0 && edit === null) return null;
+  const label = (key: string) =>
+    key === "cmd" || key === "command"
+      ? S.chat.toolParamCommand
+      : key === "content" && name === "write_file"
+        ? S.chat.toolParamContent
+        : key;
+  return (
+    <ToolInput>
+      {edit !== null && (
+        <ToolParameter label={S.chat.toolParamChange} code={false}>
+          <Diff before={edit.before} after={edit.after}>
+            <DiffContent wrap />
+          </Diff>
+        </ToolParameter>
+      )}
+      {rows.map(([key, value]) => (
+        <ToolParameter key={key} label={label(key)} code>
+          <ParameterValue value={value} />
+        </ToolParameter>
+      ))}
+    </ToolInput>
   );
 }
 
@@ -407,11 +555,7 @@ export function SessionToolCall({ item, ctx }: { item: ToolCallItem; ctx: Stream
   // the app (the tools config table, permission rules, the Trace viewer) keeps reading
   // `item.name`, so an alias can never change what a call means.
   const displayName = toolDisplayName(item.name, toolAliases);
-  const { subtitle, subtitleFull } = toolHeaderDetails(
-    item.name,
-    item.argumentsText,
-    !item.callStreaming,
-  );
+  const { shown } = toolRowDetails(item.name, item.argumentsText, !item.callStreaming);
   // What is approved is what the approval itself carries: the whole call, never a history
   // window's folded copy of it.
   const approvalArguments = pending?.toolCall.payload.arguments ?? item.argumentsText;
@@ -457,37 +601,54 @@ export function SessionToolCall({ item, ctx }: { item: ToolCallItem; ctx: Stream
     showsBackgroundAction(item.name, item.argumentsText, executing, ctx.origin, executedPastDelay);
   const argumentsShown = elidedArgumentsPreview(item.argumentsText, item.elidedCall, "\n…\n");
   const preview = pending ? previewArguments(item.name, approvalArguments) : "";
+  // What is being approved, in the model's words when it gave them: the card's title. The
+  // tool's name is then the caption over it, and the real arguments are in the request below.
+  const approvalTitle = pending ? toolRowDetails(item.name, approvalArguments).description : undefined;
+  // The arguments the row already says are not repeated under it; a command stays, since the
+  // row may cut it and its description is the model's summary, not the command.
+  const said = new Set<string>();
+  if (shown.description !== undefined) said.add("description");
+  if (shown.target !== undefined && shown.target.key !== "cmd" && shown.target.key !== "command")
+    said.add(shown.target.key);
   const payload = pending ? pendingFilePayload(item.name, approvalArguments) : null;
 
   return (
-    <div data-slot="tool-call" className="flex min-w-0 flex-col gap-2">
+    // A size container: the row's own width decides whether "Send to background" keeps its words.
+    <div data-slot="tool-call" className="@container/tool-call flex min-w-0 flex-col gap-2">
       <Tool state={kitState} open={row.open} onOpenChange={(open) => row.setOpen(open)}>
         <ToolHeader>
           {/* The tool's own name stays one hover away when an alias shows (for matching a Trace
               or writing a permission rule); the decision wording is the mark's, to a screen
               reader. */}
           <Hinted text={shownName} full={displayName === item.name ? undefined : item.name}>
-            <ToolTitle data-slot="label" className="shrink-0 font-mono text-xs font-semibold">
-              {shownName}
-            </ToolTitle>
+            <ToolTitle>{shownName}</ToolTitle>
           </Hinted>
           {stateLabel !== undefined && <span className="sr-only">{stateLabel}</span>}
-          {subtitle && (
-            <Hinted text={subtitle} full={subtitleFull}>
-              {/* The summary is what gives way on a narrow row (the kit's description does not
-                  shrink), so the elapsed time and the action beside it stay readable. */}
-              <ToolDescription data-slot="detail" className="min-w-0 shrink truncate">
-                {subtitle}
-              </ToolDescription>
-            </Hinted>
+          {/* What the call acts on, the part of the row that gives way: the model's line about
+              it, then the path (cut in the middle, so the file name stays), whole on hover. */}
+          {shown.description !== undefined && (
+            <ToolTarget
+              data-detail="description"
+              // Beside a path the description takes its own width at most, and the path the rest.
+              className={shown.target !== undefined ? "max-w-1/2 flex-initial" : undefined}
+            >
+              {shown.description}
+            </ToolTarget>
+          )}
+          {shown.target !== undefined && (
+            <ToolTarget data-detail={shown.target.key} code={shown.target.code}>
+              {shown.target.text}
+            </ToolTarget>
           )}
           {duration !== undefined && (
-            <ToolDescription data-slot="detail" className="shrink-0">
+            <ToolMeta>
               <DurationText duration={duration} />
-            </ToolDescription>
+            </ToolMeta>
           )}
           {(background || action) && (
-            <ToolAction>
+            // In a narrow row the action leaves the line for one of its own under it (below),
+            // so the description keeps its room and the chevron stays in the list's column.
+            <ToolAction className={action ? "@max-md/tool-call:hidden" : undefined}>
               {/* A call made with run_in_background, or moved there: the line says where its
                   work went. */}
               {background && (
@@ -518,19 +679,17 @@ export function SessionToolCall({ item, ctx }: { item: ToolCallItem; ctx: Stream
         </ToolHeader>
         <ToolContent>
           <RequestedScope requested={row.requested}>
-            {argumentsShown && (
-              <ToolInput>
-                <CodeBlock size="sm">
-                  <CodeBlockContent wrap className="max-h-48">
-                    {argumentsShown}
-                  </CodeBlockContent>
-                </CodeBlock>
-              </ToolInput>
+            {/* While the call waits on the reader the approval block under the row shows what
+                is asked, whole: the parameters are not said twice. */}
+            {argumentsShown && !pending && (
+              <ToolArguments name={item.name} text={argumentsShown} said={said} />
             )}
             {(output || item.outputStreaming) && (
-              <ToolOutput>
-                <OutputBlock text={output} streaming={item.outputStreaming} />
-              </ToolOutput>
+              <OutputBlock
+                text={output}
+                streaming={item.outputStreaming}
+                failed={kitState === "output-error"}
+              />
             )}
             {images.length > 0 && (
               <div className="flex flex-wrap gap-2">
@@ -557,13 +716,25 @@ export function SessionToolCall({ item, ctx }: { item: ToolCallItem; ctx: Stream
           </RequestedScope>
         </ToolContent>
       </Tool>
+      {action && (
+        <div className="flex ps-6 @md/tool-call:hidden">
+          <Button
+            type="button"
+            size="xs"
+            variant="outline"
+            onClick={() => void sendToBackground?.(item.toolCallId)}
+          >
+            <SendToBackIcon data-icon="inline-start" />
+            {S.chat.sendToBackground}
+          </Button>
+        </div>
+      )}
       {pending && (
         // What is approved is what the approval itself carries: the whole call. Y and N answer
         // it while the focus is in the block.
         <Confirmation state="approval-requested" className="ms-6">
-          <ConfirmationTitle>
-            <span className="font-mono">{shownName}</span>
-          </ConfirmationTitle>
+          {approvalTitle !== undefined && <ConfirmationCaption>{shownName}</ConfirmationCaption>}
+          <ConfirmationTitle>{approvalTitle ?? shownName}</ConfirmationTitle>
           <ConfirmationRequest className="flex flex-col gap-2">
             <CodeBlock size="sm">
               <CodeBlockContent wrap className="max-h-24">

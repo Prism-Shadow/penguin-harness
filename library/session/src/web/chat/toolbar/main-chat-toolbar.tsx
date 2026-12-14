@@ -28,9 +28,10 @@ function ToolbarTitle({ title }: { title: string | null | undefined }) {
   );
 }
 
-// Transparent, so a wallpaper shows through the bar as it does through the page under it.
-const BAR =
-  "@container/session-toolbar bg-transparent h-auto min-h-10 shrink-0 px-3 py-1.5 md:px-4";
+// The kit's bar as it is: the pane-header height and the canvas fill, so its rule is one line
+// with the dock header's and the sidebar header's beside it.
+// Marked as the canvas surface, so the shell's wallpaper rules clear it with the page under it.
+const BAR = "@container/session-toolbar shrink-0";
 
 export function renderMainChatToolbar(scope: MainChatView) {
   const {
@@ -46,14 +47,14 @@ export function renderMainChatToolbar(scope: MainChatView) {
   return (
     <>
       {archivedRow && (
-        <ChatHeader data-session-toolbar className={BAR}>
+        <ChatHeader data-session-toolbar data-wallpaper-surface="canvas" className={BAR}>
           <ChatHeaderContent>
             <ToolbarTitle title={archivedRow.title} />
           </ChatHeaderContent>
         </ChatHeader>
       )}
       {selected && (
-        <ChatHeader data-session-toolbar className={BAR}>
+        <ChatHeader data-session-toolbar data-wallpaper-surface="canvas" className={BAR}>
           <ChatHeaderContent className="flex-row items-center gap-3">
             <ToolbarTitle title={selected.title} />
             {/* Session-level state: the run indicator (run-status.tsx). */}
