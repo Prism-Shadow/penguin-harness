@@ -25,7 +25,7 @@ export interface MmspThinkingInfo {
   /** The model's own default level, one of `levels`. */
   default?: string;
   /** For each generic level, the listed level a request at it applies as. */
-  appliesAs?: Partial<Record<string, string>>;
+  applies_as?: Partial<Record<string, string>>;
 }
 
 /** The registry fields read here; `thinking` is absent on a row with no levels and on an MMSP that predates it. */
@@ -159,7 +159,7 @@ export function modelThinkingInfo(
   const levels = THINKING_LEVEL_NAMES.filter((level) => info?.levels.includes(level) ?? false);
   const appliesAs: ModelThinkingInfo["appliesAs"] = {};
   for (const level of levels.length > 0 ? THINKING_LEVEL_NAMES : []) {
-    const applied = info?.appliesAs?.[level];
+    const applied = info?.applies_as?.[level];
     if (isLevel(applied) && levels.includes(applied)) appliesAs[level] = applied;
     else if (levels.includes(level)) appliesAs[level] = level;
   }
