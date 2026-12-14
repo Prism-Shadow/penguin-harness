@@ -13,7 +13,9 @@
  *
  * It is checked at every start, not once behind a flag: whatever real Project folder is still at
  * the top level moves, one an older build made after a downgrade included, so a downgrade and an
- * upgrade again are safe. The journal (journal.ts) finishes a run that was cut short; a step that
+ * upgrade again are safe. A Project with a folder both there and under `projects/` keeps the one
+ * in use and has the untouched one set aside in `.layout-conflicts/` (conflict.ts), and every
+ * Project under `projects/` gets the link at its old place it lacks (old-place-link.ts). The journal (journal.ts) finishes a run that was cut short; a step that
  * finished is never run again. Old places keep a link to the new ones (link.ts).
  *
  * Compatibility owner: core's `state/layout-migration/`. The migration, its callers, the
@@ -27,7 +29,9 @@ import { listProjectDirs } from "../project-dirs.js";
 import { StepContext, type LayoutStore } from "./context.js";
 import { LayoutMigrationError } from "./error.js";
 import { journalPath, readJournal, withMigrationLock, type PathMove } from "./journal.js";
+import { settleFolderConflicts } from "./conflict.js";
 import { lstatOrNull } from "./move.js";
+import { linkProjectsOldPlaces } from "./old-place-link.js";
 import { rekeyWorkspaceMemory } from "./rekey-memory.js";
 import { serverHoldingRoot } from "./server-lock.js";
 import {
@@ -53,6 +57,10 @@ export { movedPath } from "./rewrite.js";
 // once more and must leave the same kind of link. Removed with them at 1.0.
 export { isRealDir, lstatOrNull, moveDir } from "./move.js";
 export { linkDir } from "./link.js";
+// The link a Project the server creates leaves at its old place, for the builds before the
+// `projects/` level that still open it there (old-place-link.ts). Removed with them at 1.0.
+export { linkProjectOldPlace, unlinkProjectOldPlace } from "./old-place-link.js";
+export { LAYOUT_CONFLICTS_DIR_NAME } from "./conflict.js";
 
 export interface LayoutMigrationOptions {
   /** The host's stored copies of the paths; without one they are rewritten by the server later. */
@@ -89,11 +97,15 @@ export async function migrateDataRootLayout(
   // listing of the top level and one `lstat` per Project. The lock is taken only for work.
   await checkProjectsLevel(root, []);
   if (!(await layoutHasWork(root))) {
+    await linkProjectsOldPlaces(root, log);
     current.set(path.resolve(root), Promise.resolve());
     return { movedProjects: [] };
   }
   const result = await withMigrationLock(root, async () => {
     const ctx = new StepContext(root, await readJournal(root), opts.store ?? null, log);
+    // A Project with a folder both at its old place and under `projects/` keeps the one in use
+    // and has the untouched one set aside, or stops the run (conflict.ts).
+    await settleFolderConflicts(root, await legacyProjects(root), log);
     const legacy = await legacyProjects(root);
     await checkProjectsLevel(root, legacy);
 
@@ -124,6 +136,7 @@ export async function migrateDataRootLayout(
     for (const id of new Set([...ctx.unfinished(BENCHMARKS_TO_APP_DATA), ...projects])) {
       await moveBenchmarks(ctx, id);
     }
+    await linkProjectsOldPlaces(root, log);
     return { movedProjects };
   });
   current.set(path.resolve(root), Promise.resolve());

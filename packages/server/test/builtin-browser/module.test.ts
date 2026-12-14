@@ -36,6 +36,7 @@ describe("the built-in browser in the platform tree", () => {
         backends: [{ backend: "chrome", available: false, reason: "extension_not_paired" }],
         tabs: [],
         activeTabId: null,
+        links: "builtin",
       };
       const admin = await loginAdmin(t.app);
       const res = await apiClient(t.app, admin.cookie).get("/api/builtin-browser/status");
@@ -71,6 +72,9 @@ describe("the built-in browser in the platform tree", () => {
         ],
         tabs: [tab(3)],
         activeTabId: 3,
+        // No agent's turn holds the browser.
+        leases: [],
+        links: "builtin",
       });
       shell.show(tab(3, { title: "Renamed" }));
       await until(

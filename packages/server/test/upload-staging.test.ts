@@ -8,13 +8,15 @@
  * - A refused message keeps its staged uploads, so sending the same draft again works.
  * - A steering message names staged images and files the same way.
  * - An image over the image ceiling is refused while it uploads, with nothing left staged.
+ * - An upload whose connection drops midway is answered as a bad request, with nothing left
+ *   staged and no unhandled server error.
  * - More images than one message may carry are refused before anything runs.
  * - An upload that is gone (removed, expired) or belongs to someone else is "upload_missing",
  *   never another user's bytes.
  */
 import fs from "node:fs/promises";
 import path from "node:path";
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { assistantText, scratchpadDir } from "@prismshadow/penguin-core";
 import type { AmspRecord } from "@prismshadow/penguin-core";
 import type { RuntimeSession } from "@prismshadow/penguin-library-platform/session-manager";
@@ -225,6 +227,31 @@ describe("staged uploads", () => {
     );
     expect(res.status).toBe(413);
     expect(((await res.json()) as { error: { code: string } }).error.code).toBe("image_too_large");
+    expect(await stagedFiles()).toEqual([]);
+  });
+
+  it("answers an upload cut off midway as a bad request, leaving nothing staged", async () => {
+    const q = new URLSearchParams({ kind: "image", name: "cut.jpg", type: "image/jpeg" });
+    let sent = false;
+    const cut = new ReadableStream<Uint8Array>({
+      pull(controller) {
+        if (!sent) {
+          sent = true;
+          controller.enqueue(PNG);
+          return;
+        }
+        controller.error(new Error("aborted"));
+      },
+    });
+    const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      const res = await api.upload(`/api/me/uploads?${q}`, cut, 64 * 1024);
+      expect(res.status).toBe(400);
+      expect(((await res.json()) as { error: { code: string } }).error.code).toBe("bad_request");
+      expect(logged.mock.calls.flat().join(" ")).not.toContain("Unhandled exception");
+    } finally {
+      logged.mockRestore();
+    }
     expect(await stagedFiles()).toEqual([]);
   });
 

@@ -103,6 +103,17 @@ export interface UiPrefs {
    * everywhere else.
    */
   browserBackend?: "builtin" | "chrome";
+  /**
+   * "Let me use the browser while the Agent drives" (default off). Written only through PUT
+   * /api/builtin-browser/user-input (PUT /api/me/prefs refuses it).
+   */
+  browserAllowWhileDriving?: boolean;
+  /**
+   * Where a plain click on a web link in a conversation opens in the desktop app: the built-in
+   * browser (absent, the default) or the system's default browser. Written only through PUT
+   * /api/builtin-browser/links (PUT /api/me/prefs refuses it).
+   */
+  browserLinks?: "builtin" | "system";
   // ----- The Settings pages' preferences, which follow the account to every browser. Each is
   // the value the Web App keeps in that browser's cache (see its lib/account-sync), validated on
   // write by account-settings.ts for shape only: the Web App decides what a value means and

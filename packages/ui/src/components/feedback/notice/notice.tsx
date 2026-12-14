@@ -28,7 +28,7 @@
  */
 import type { ReactNode } from "react";
 import { useUiStrings } from "../../../strings";
-import { Button } from "../../actions/button/button";
+import { Button, buttonClass } from "../../actions/button/button";
 import { CloseButton } from "../../actions/close-button/close-button";
 import { GlyphIcon } from "../../icons/glyph-icon/glyph-icon";
 import { ICON_GAP } from "../../../icon-scale";
@@ -63,18 +63,36 @@ export interface NoticeDismiss {
  * wraps: the action buttons keep their labels whole, so where the body and the actions do not
  * fit one line the actions take a row of their own rather than squeezing the body. A lone close
  * cross is the exception: it stays at the end of the body's line and the body wraps beside it,
- * since a cross on a row of its own reads as detached from the notice it closes.
+ * since a cross on a row of its own reads as detached from the notice it closes. A `singleLine`
+ * notice is the other exception (see {@link SINGLE_LINE}). The row's wrap is added at render.
  */
 const VARIANT: Readonly<Record<NoticeVariant, string>> = {
-  strip: "flex flex-wrap items-center justify-between gap-x-3 gap-y-2 border-b px-3 py-1.5 text-xs",
-  callout:
-    "flex flex-wrap items-center justify-between gap-x-4 gap-y-2 rounded-lg border px-4 py-3 text-xs",
-  inline:
-    "flex flex-wrap items-center justify-between gap-x-3 gap-y-2 rounded-md border px-3 py-2 text-xs",
+  strip: "flex items-center justify-between gap-x-3 gap-y-2 border-b px-3 py-1.5 text-xs",
+  callout: "flex items-center justify-between gap-x-4 gap-y-2 rounded-lg border px-4 py-3 text-xs",
+  inline: "flex items-center justify-between gap-x-3 gap-y-2 rounded-md border px-3 py-2 text-xs",
   // Symmetric room for the cross at the far edge keeps the centred sentence clear of it.
   banner:
     "relative flex shrink-0 flex-wrap items-center justify-center gap-x-3 gap-y-1 border-b px-8 py-1.5 text-xs",
 };
+
+/**
+ * A `singleLine` notice: a status row whose height must not change while its words and its
+ * button do (the browser's driving bar, which sits between a toolbar and a page and would move
+ * the page each time it grew). The body and the actions stay on one row, the actions keep their
+ * labels whole, and the body keeps one line, showing an ellipsis only where the row is narrower
+ * than its sentence and buttons together. With no button the row holds a button's height anyway:
+ * a zero-width, invisible strut wears a `sm` primary Button's look (`buttonClass`; no `<button>`,
+ * so nothing to focus or announce), so the height is the button's own rather than a sum kept in
+ * step with it,
+ * and adding, swapping or dropping the action never changes the row's height. It takes no title.
+ */
+const SINGLE_LINE = {
+  row: "flex-nowrap",
+  lead: "flex-1",
+  body: "truncate",
+  actions: "shrink-0 flex-nowrap",
+  strut: "invisible flex w-0 shrink-0 overflow-hidden",
+} as const;
 
 export function Notice({
   tone,
@@ -85,6 +103,7 @@ export function Notice({
   retry,
   action,
   role,
+  singleLine = false,
   className = "",
   children,
 }: {
@@ -100,6 +119,8 @@ export function Notice({
   action?: NoticeAction;
   /** `alert` for a failure the reader must hear at once, `status` for news that can wait. */
   role?: "alert" | "status";
+  /** One row of one fixed height, whatever its words and actions ({@link SINGLE_LINE}); not for a banner. */
+  singleLine?: boolean;
   /** Layout only (a margin); the variant owns the box. */
   className?: string;
   /** The body. */
@@ -157,11 +178,11 @@ export function Notice({
     <NoticeStrip
       tone={tone}
       {...(role !== undefined ? { role } : {})}
-      className={`${VARIANT[variant]} ${className}`}
+      className={`${VARIANT[variant]} ${singleLine ? SINGLE_LINE.row : "flex-wrap"} ${className}`}
     >
       <div
         data-slot="lead"
-        className={`flex min-w-0 items-start ${ICON_GAP.menu}${crossOnly ? " flex-1" : ""}`}
+        className={`flex min-w-0 items-start ${ICON_GAP.menu}${crossOnly || singleLine ? ` ${SINGLE_LINE.lead}` : ""}`}
       >
         {glyph !== undefined && (
           // One line tall (`1lh` is this span's own inherited line height), the mark centred in it:
@@ -177,11 +198,16 @@ export function Notice({
               {title}
             </p>
           )}
-          <div data-slot="body">{children}</div>
+          <div data-slot="body" {...(singleLine ? { className: SINGLE_LINE.body } : {})}>
+            {children}
+          </div>
         </div>
       </div>
       {hasActions && (
-        <div data-slot="actions" className="flex flex-wrap items-center gap-2">
+        <div
+          data-slot="actions"
+          className={`flex items-center gap-2 ${singleLine ? SINGLE_LINE.actions : "flex-wrap"}`}
+        >
           {labelledDismiss && (
             <Button
               size="sm"
@@ -196,6 +222,11 @@ export function Notice({
           {action !== undefined && <NoticeButton {...action} primary />}
           {cross}
         </div>
+      )}
+      {singleLine && !hasActions && (
+        <span aria-hidden className={SINGLE_LINE.strut}>
+          <span className={buttonClass("primary", "sm")}>{"\u00a0"}</span>
+        </span>
       )}
     </NoticeStrip>
   );

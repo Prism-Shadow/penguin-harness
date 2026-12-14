@@ -639,17 +639,21 @@ export function useMainChatLifecycle(scope: ReturnType<typeof useMainChatTranscr
   // popover mid-run re-fetches once, so its token breakdown isn't a whole Task stale
   // (applyUsageFetch is designed for mid-run reconciles — see header-stats.ts). The row is read
   // from the server that records the Session's usage: its machine, for a Session on one
-  // (session-usage-read.ts).
+  // (session-usage-read.ts). Keyed on the Session's identity, not on the row object: the row is
+  // replaced whenever the list reloads or any of its fields moves (title, activity), and none of
+  // that changes what the Session has spent — each replacement used to read the row again.
+  const usageSessionId = selected?.sessionId ?? null;
+  const usageAgentId = selected?.agentId ?? null;
   useEffect(() => {
-    if (!projectId || !selected) return;
-    if (usageAppliedRef.current === selected.sessionId && stream.taskState !== "idle" && !infoOpen)
+    if (!projectId || usageSessionId === null || usageAgentId === null) return;
+    if (usageAppliedRef.current === usageSessionId && stream.taskState !== "idle" && !infoOpen)
       return;
     let cancelled = false;
-    readSessionUsage(projectId, selected)
+    readSessionUsage(projectId, { sessionId: usageSessionId, agentId: usageAgentId })
       .then((row) => {
         if (cancelled) return;
-        usageAppliedRef.current = selected.sessionId;
-        applyUsageFetch(costHoldRef.current, selected.sessionId, row);
+        usageAppliedRef.current = usageSessionId;
+        applyUsageFetch(costHoldRef.current, usageSessionId, row);
         setUsageBuckets(
           row ? { cacheRead: row.cacheRead, cacheWrite: row.cacheWrite, output: row.output } : null,
         );
@@ -660,7 +664,7 @@ export function useMainChatLifecycle(scope: ReturnType<typeof useMainChatTranscr
     return () => {
       cancelled = true;
     };
-  }, [projectId, selected, stream.taskState, infoOpen]);
+  }, [projectId, usageSessionId, usageAgentId, stream.taskState, infoOpen]);
 
   // The currently selected Session, readable from an async callback that captured an older
   // one (the process actions below): a state value read through a closure would be the value

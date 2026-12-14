@@ -8,7 +8,8 @@
  * images, and every earlier image of a conversation rides each request); 1.5MB keeps each image a
  * small share of a request and of the Trace that records it. An image already inside both bounds,
  * in a format every provider takes, is sent byte for byte — a screenshot is not re-compressed for
- * nothing, and an animated GIF keeps its frames.
+ * nothing, and an animated GIF keeps its frames — unless it is a JPEG whose EXIF turns it (a phone
+ * photo): the decoder draws it upright, and the re-encoded copy keeps it so for every reader.
  */
 
 /** Long-edge ceiling of a sent image, in pixels. */
@@ -42,6 +43,8 @@ export interface SourceImage {
   size: number;
   width: number;
   height: number;
+  /** EXIF Orientation (1–8, image-header.ts); absent or 1 means stored as shown. */
+  orientation?: number;
 }
 
 /** One way to encode the normalized copy. */
@@ -68,12 +71,16 @@ export function fitWithin(
   };
 }
 
-/** Whether a source has to be re-encoded: an unsupported format, too many pixels, or too many bytes. */
+/**
+ * Whether a source has to be re-encoded: an unsupported format, too many pixels, too many bytes,
+ * or an EXIF orientation that turns it.
+ */
 export function needsReencode(source: SourceImage): boolean {
   return (
     !PASSTHROUGH_TYPES.has(source.type.toLowerCase()) ||
     Math.max(source.width, source.height) > IMAGE_MAX_EDGE ||
-    source.size > IMAGE_TARGET_BYTES
+    source.size > IMAGE_TARGET_BYTES ||
+    (source.orientation ?? 1) !== 1
   );
 }
 

@@ -33,6 +33,9 @@ import type {
   BrowserBackend,
   BrowserBackendInfo,
   BrowserBackendResponse,
+  BrowserLinks,
+  BrowserLinksResponse,
+  BrowserUserInputResponse,
   BuiltinBrowserExecResult,
   BuiltinBrowserHistoryEntry,
   BuiltinBrowserImportNote,
@@ -40,6 +43,7 @@ import type {
   BuiltinBrowserImportResult,
   BuiltinBrowserImportSource,
   BuiltinBrowserImportSourcesResponse,
+  BuiltinBrowserLease,
   BuiltinBrowserScanResult,
   BuiltinBrowserScreenshot,
   BuiltinBrowserServerEvent,
@@ -48,6 +52,7 @@ import type {
   BuiltinBrowserTab,
   BuiltinBrowserTabsResponse,
   BuiltinBrowserViewportResult,
+  BuiltinBrowserWaitResult,
 } from "@prismshadow/penguin-server/api";
 import type { BrowserExtensionStore } from "@prismshadow/penguin-library-machine/browser-extensions";
 import { HttpError } from "@prismshadow/penguin-server/plugin";
@@ -77,6 +82,8 @@ import type { StartPageSite } from "../start-sites.js";
 import { ShellLink } from "./shell-link.js";
 import type { BrowserShellPort } from "./shell-link.js";
 import { TabRegistry } from "./tabs.js";
+import type { BrowserTarget } from "./target.js";
+import type { WaitCondition } from "./wait.js";
 
 export { BrowserUnavailableError } from "./link.js";
 export { MAX_TABS } from "./backend-runtime.js";
@@ -93,12 +100,29 @@ export interface Importer {
 export interface Actor {
   userId: string;
   isAdmin: boolean;
+  /**
+   * The call is an agent's (the API token naming its Session), not the person's: what it opens,
+   * switches to or closes holds the Session's turn lease, and is refused while the user holds it.
+   */
+  agent?: boolean;
+}
+
+/** The users' "Let me use the browser while the Agent drives" (ui_prefs.browserAllowWhileDriving). */
+export interface UserInputPrefs {
+  get(userId: string): boolean;
+  set(userId: string, allow: boolean): void;
 }
 
 /** The users' backend choice (ui_prefs.browserBackend). */
 export interface BackendPrefs {
   get(userId: string): BrowserBackend | null;
   set(userId: string, backend: BrowserBackend): void;
+}
+
+/** Where the users' link clicks open (ui_prefs.browserLinks). */
+export interface LinkPrefs {
+  get(userId: string): BrowserLinks | null;
+  set(userId: string, links: BrowserLinks): void;
 }
 
 /** No such profile on this machine, as the import routes answer it. */
@@ -222,6 +246,14 @@ export interface BuiltinBrowserDeps {
   };
   /** The users' backend choice; absent, nobody can switch. */
   prefs?: BackendPrefs;
+  /** The users' "Let me use the browser while the Agent drives"; absent, it is off for everyone. */
+  userInput?: UserInputPrefs;
+  /** The human a Session acts for (runtime/session-drivers.ts): whose setting its lease follows. */
+  driverOf?(sessionId: string): string | null;
+  /** Whether a Session's turn is still running on this server (its lease ends when not). */
+  sessionRunning?(sessionId: string): boolean | undefined;
+  /** Where the users' link clicks open; absent, they open in the built-in browser. */
+  linkPrefs?: LinkPrefs;
   /**
    * This server runs as another server's machine (it was started with PENGUIN_MACHINE=1). It
    * counts only without a shell: a desktop app is never anyone's machine.
@@ -280,6 +312,7 @@ export class BuiltinBrowser {
       homepage: async () => (await this.settings.read()).homepage,
       url: browserUrl,
       now,
+      ...(deps.sessionRunning ? { sessionRunning: deps.sessionRunning } : {}),
       ...(deps.sleep ? { sleep: deps.sleep } : {}),
       ...(deps.timing ? { timing: deps.timing } : {}),
     };
@@ -293,6 +326,10 @@ export class BuiltinBrowser {
             history: this.history,
             ...(deps.maxOpen ? { maxOpen: deps.maxOpen } : {}),
             partition: (sessionId, projectId) => this.partition(sessionId, projectId),
+            // The built-in browser is the admins': a Session's lease follows the admin it acts for
+            // (a machine's Session, unknown here, the built-in admin's).
+            allowWhileDriving: (sessionId) =>
+              deps.userInput?.get(deps.driverOf?.(sessionId) ?? "admin") ?? false,
             ...(deps.systemMemory ? { systemMemory: deps.systemMemory } : {}),
             ...(deps.platform !== undefined ? { platform: deps.platform } : {}),
           });
@@ -317,6 +354,7 @@ export class BuiltinBrowser {
             enabled: () => chrome.enabled(),
             publish: (userId, event) => chrome.publishTo(userId, event),
             runtime: shared,
+            allowWhileDriving: (userId) => deps.userInput?.get(userId) ?? false,
             ...(chrome.linkTiming ? { linkTiming: chrome.linkTiming } : {}),
             log: deps.log,
             now,
@@ -431,6 +469,20 @@ export class BuiltinBrowser {
     return this.backendChoice(actor);
   }
 
+  /** Where the actor's link clicks open: their choice, else the built-in browser. */
+  linksOf(actor: Actor): BrowserLinks {
+    return this.deps.linkPrefs?.get(actor.userId) ?? "builtin";
+  }
+
+  /** PUT /links: the actor's choice, stored; their windows read it with the status. */
+  setLinks(actor: Actor, links: BrowserLinks): BrowserLinksResponse {
+    if (this.deps.linkPrefs === undefined) {
+      throw new HttpError(405, "not_supported", "This server keeps no link preference.");
+    }
+    this.deps.linkPrefs.set(actor.userId, links);
+    return { links: this.linksOf(actor) };
+  }
+
   /** GET /status: never 503 — an unavailable backend says why. Retries a failed shell handshake. */
   async status(actor: Actor, sessionId?: string): Promise<BuiltinBrowserStatus> {
     const relayed = this.viaHub(actor);
@@ -463,6 +515,12 @@ export class BuiltinBrowser {
       tabs: runtime?.tabs.list(backend === "builtin" ? sessionId : undefined) ?? [],
       activeTabId: runtime?.tabs.activeFor(backend === "builtin" ? sessionId : undefined) ?? null,
       ...(metrics !== null ? { metrics } : {}),
+      // The turn leases of a browser there is: who operates its pages now.
+      ...(runtime !== null && runtime !== undefined
+        ? { leases: runtime.leaseList(sessionId) }
+        : {}),
+      // Reported only where it is kept (every server the app runs; a test may mount none).
+      ...(this.deps.linkPrefs === undefined ? {} : { links: this.linksOf(actor) }),
     };
   }
 
@@ -482,6 +540,7 @@ export class BuiltinBrowser {
       backends: [info],
       tabs: hub.tabs.list(sessionId),
       activeTabId: hub.tabs.activeFor(sessionId),
+      leases: hub.leaseList(sessionId),
     };
   }
 
@@ -531,9 +590,14 @@ export class BuiltinBrowser {
       /** The machine `sessionId` runs on (the panel of a machine's conversation, or its relay). */
       machineId?: string;
       activate?: boolean;
+      /** A link the user opened from the conversation (backend-runtime.ts `openTab`). */
+      userPage?: boolean;
     },
   ): Promise<BuiltinBrowserTab> {
-    return this.runtime(actor).openTab(opts);
+    return this.runtime(actor).openTab({
+      ...opts,
+      ...(actor.agent === true ? { agent: true } : {}),
+    });
   }
 
   /**
@@ -557,7 +621,7 @@ export class BuiltinBrowser {
 
   /** POST /tabs/:tab/activate. */
   activate(actor: Actor, tab: string, sessionId?: string): Promise<BuiltinBrowserTab> {
-    return this.runtime(actor).activate(tab, sessionId);
+    return this.runtime(actor).activate(tab, sessionId, actor.agent === true);
   }
 
   adoptSession(actor: Actor, fromSessionId: string, sessionId: string, machineId?: string): void {
@@ -571,7 +635,33 @@ export class BuiltinBrowser {
 
   /** DELETE /tabs/:tab. */
   close(actor: Actor, tab: string, sessionId?: string): Promise<void> {
-    return this.runtime(actor).close(tab, sessionId);
+    return this.runtime(actor).close(tab, sessionId, actor.agent === true);
+  }
+
+  // --- take control --------------------------------------------------------------
+
+  /** GET /user-input: the actor's "Let me use the browser while the Agent drives" (off by default). */
+  userInput(actor: Actor): BrowserUserInputResponse {
+    return { allowWhileDriving: this.deps.userInput?.get(actor.userId) ?? false };
+  }
+
+  /**
+   * PUT /user-input, the person's own gesture (the route refuses the API token): stored, and the
+   * leases of the browsers the user's agents drive follow at once.
+   */
+  setUserInput(actor: Actor, allow: boolean): BrowserUserInputResponse {
+    if (this.deps.userInput === undefined) {
+      throw new HttpError(405, "not_supported", "This server keeps no browser settings per user.");
+    }
+    this.deps.userInput.set(actor.userId, allow);
+    if (actor.isAdmin) this.builtin?.refreshUserInput();
+    this.extensions?.runtimeFor(actor.userId)?.refreshUserInput();
+    return this.userInput(actor);
+  }
+
+  /** POST /tabs/:tab/control, the person's own: take control of a leased tab, or hand it back. */
+  control(actor: Actor, tab: string, to: "user" | "agent"): Promise<BuiltinBrowserLease> {
+    return this.runtime(actor).control(tab, to);
   }
 
   navigate(
@@ -605,7 +695,7 @@ export class BuiltinBrowser {
   click(
     actor: Actor,
     tab: string,
-    target: { selector: string; index?: number } | { x: number; y: number },
+    target: BrowserTarget,
     opts: { acceptDialogs?: boolean },
     sessionId?: string,
   ): Promise<BuiltinBrowserExecResult> {
@@ -615,10 +705,20 @@ export class BuiltinBrowser {
   type(
     actor: Actor,
     tab: string,
-    opts: { text: string; selector?: string; submit?: boolean; acceptDialogs?: boolean },
+    opts: { text: string; target?: BrowserTarget; submit?: boolean; acceptDialogs?: boolean },
     sessionId?: string,
   ): Promise<BuiltinBrowserExecResult> {
     return this.runtime(actor).type(tab, opts, sessionId);
+  }
+
+  wait(
+    actor: Actor,
+    tab: string,
+    condition: WaitCondition,
+    timeoutMs: number | undefined,
+    sessionId?: string,
+  ): Promise<BuiltinBrowserWaitResult> {
+    return this.runtime(actor).wait(tab, condition, timeoutMs, sessionId);
   }
 
   screenshot(

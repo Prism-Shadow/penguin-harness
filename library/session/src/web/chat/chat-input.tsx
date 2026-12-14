@@ -141,7 +141,9 @@ import {
   fitTextarea,
   formatBytes,
   humanizeTokens,
+  isImageFile,
   isLongPaste,
+  isPhotoFile,
   localizedShortText,
   longPasteFileName,
   skillSlashItems,
@@ -187,7 +189,8 @@ import { GOAL_ICON, UNLIMITED_BUDGET, parseBudgetInput } from "./goal-use";
 import { useGoalPluginGate } from "./goal-plugin-gate";
 import type { GoalPluginGate } from "./goal-plugin-gate";
 import { toggled, type ComposerSwitches } from "./prompt-modes";
-import { mergeRecalledDraft } from "./recall-draft";
+import { mergeRecalledDraft, mergeRestoredSkills } from "./recall-draft";
+import type { RestoredMessage } from "./stopped-turn-content";
 import { buildExampleFill } from "./example-fill";
 import {
   caretOnFirstLine,
@@ -445,6 +448,8 @@ function refusalText(refusal: IntakeRefusal): string {
       return S.chat.tooManyFiles(refusal.max, refusal.dropped);
     case "too_large":
       return S.chat.attachmentTooLarge(refusal.name, refusal.limitMb);
+    case "unreadable":
+      return refusal.heic ? S.chat.attachmentHeic : S.chat.attachmentUnreadable;
   }
 }
 
@@ -472,6 +477,7 @@ function trayStatus(
     case "error": {
       const reason = item.error?.reason;
       if (reason === "unreadable") return { state: "error", label: S.chat.attachmentUnreadable };
+      if (reason === "heic") return { state: "error", label: S.chat.attachmentHeic };
       if (reason === "too_large") {
         return { state: "error", label: S.chat.attachmentTooLarge(item.name, limitMb) };
       }
@@ -607,6 +613,14 @@ export interface ComposerControl {
    * text rides the message when it is sent; what the composer shows is the thing it points at.
    */
   addReference: (reference: ComposerReference) => void;
+  /**
+   * Put a message that was already sent back in the draft for editing — 「[修改]」 on a stopped
+   * run's marker. It merges as a recalled queued message does: its text in front of whatever
+   * is typed, its images and files ahead of the staged ones; its Skills join the selection
+   * (those the Agent still has). Nothing typed is lost and nothing is asked. False, with
+   * nothing changed, while a send is in flight: that send is about to clear the draft.
+   */
+  restoreMessage: (message: RestoredMessage) => boolean;
 }
 
 /**
@@ -1333,6 +1347,28 @@ export function ChatInput({
   };
 
   /**
+   * A sent message put back for editing (ComposerControl.restoreMessage): the recall's own
+   * merge, plus its Skills. Read through a ref so the handle stays stable while the merge reads
+   * this render's draft and selection.
+   */
+  const restoreRef = useRef<(message: RestoredMessage) => boolean>(() => false);
+  restoreRef.current = (message) => {
+    if (busy) return false;
+    applyRecalled(message);
+    const next = mergeRestoredSkills({
+      selected: selectedSkills,
+      restored: message.skills,
+      installed: skills.map((s) => s.name),
+    });
+    if (next.length !== selectedSkills.length) {
+      setSelectedSkills(next);
+      onSkillsChange?.(next, steeringSkills);
+    }
+    return true;
+  };
+  const restoreMessage = useCallback((message: RestoredMessage) => restoreRef.current(message), []);
+
+  /**
    * The Interrupt link on a queued line: the server stops the run and sends that message as
    * soon as the run settles. Shares the recall's one-at-a-time flag, since both act on the
    * same queue.
@@ -1455,11 +1491,11 @@ export function ChatInput({
     requestAnimationFrame(() => textareaRef.current?.focus());
   }, []);
   const focusBody = useCallback(() => textareaRef.current?.focus(), []);
-  useImperativeHandle(controlRef, () => ({ fillPrompt, addReference, focus: focusBody }), [
-    fillPrompt,
-    addReference,
-    focusBody,
-  ]);
+  useImperativeHandle(
+    controlRef,
+    () => ({ fillPrompt, addReference, focus: focusBody, restoreMessage }),
+    [fillPrompt, addReference, focusBody, restoreMessage],
+  );
 
   /** The slash token currently under the caret (kept in a ref so command run() closures always remove the live token). */
   const slashMatchRef = useRef<ReturnType<typeof matchSlash>>(null);
@@ -2087,7 +2123,7 @@ export function ChatInput({
     // upload happen off the main thread and one image at a time per slot, so a batch of photos
     // never stalls typing (lib/attachment-tray).
     const imageFiles: File[] = [];
-    for (const file of files) if (file.type.startsWith("image/")) imageFiles.push(file);
+    for (const file of files) if (isImageFile(file)) imageFiles.push(file);
     if (imageFiles.length > 0) tray.addImages(imageFiles, intake());
   };
 
@@ -2137,7 +2173,15 @@ export function ChatInput({
   };
 
   const onPickAttachments = (e: ChangeEvent<HTMLInputElement>) => {
-    if (e.target.files) addAttachments(e.target.files);
+    if (e.target.files) {
+      // A photo picked here (on a phone this entry opens the camera too) joins the images: it
+      // is normalized before it leaves the device, as a dropped one is (isPhotoFile).
+      const picked = [...e.target.files];
+      const photos = picked.filter((f) => isPhotoFile(f));
+      if (photos.length > 0) addFiles(photos);
+      const files = picked.filter((f) => !isPhotoFile(f));
+      if (files.length > 0) addAttachments(files);
+    }
     e.target.value = "";
   };
 
