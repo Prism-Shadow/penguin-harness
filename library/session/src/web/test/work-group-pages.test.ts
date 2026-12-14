@@ -95,6 +95,19 @@ function mode(value: "compact" | "expanded" | "standard") {
 }
 
 describe("work display modes", () => {
+  it("counts a running tool before its first output but pauses the group during approval", async () => {
+    const now = Date.now();
+    const previous = { ...call(1), callStartedAtMs: now - 90_000, durationMs: 400 };
+    const active = { ...call(2), callStartedAtMs: now - 86_000, output: "", outputComplete: false };
+    const elapsed = () => shownText(header().querySelector("[data-step-elapsed]")!);
+    const view = await mount(group([previous, active]));
+    expect(elapsed()).toMatch(/^1m\d+s$/);
+    await view.rerender(
+      group([previous, active], { ...context, pendingApprovals: waitingOn([active]) }),
+    );
+    expect(elapsed()).toBe("400ms");
+  });
+
   it("defaults to running groups whose closed tool rows keep their description", async () => {
     const view = await mount(group([think(1, "First decision"), call(2)]));
     expect(header().getAttribute("aria-expanded")).toBe("true");

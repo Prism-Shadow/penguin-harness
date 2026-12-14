@@ -18,7 +18,7 @@ import type { ChatItem } from "@prismshadow/penguin-web/internal";
 
 import { MessageItem } from "./message-item";
 import type { StreamRenderContext } from "./message-stream";
-import { SessionStepGroup, stepActive, type StepGroupHead } from "./step-group";
+import { SessionStepGroup, stepActive, stepNeedsAction, type StepGroupHead } from "./step-group";
 import { summarizeWork } from "./work-summary";
 
 /**
@@ -46,7 +46,10 @@ function runHead(items: ChatItem[], ctx: StreamRenderContext, isLast: boolean): 
   // Last segment + Task running = the model might still call another tool → Running, even with
   // no active item right now.
   const running = (isLast && ctx.taskRunning) || stepRunning || hasWaitingRetry(items);
-  const { durationMs, startMs } = summarizeWork(items);
+  const { durationMs, startMs } = summarizeWork(
+    items,
+    (item) => ctx.taskRunning === true && item.callComplete && !stepNeedsAction(item, ctx),
+  );
   const last = items.at(-1);
   const work =
     last && (last.kind === "thinking" || last.kind === "tool_call" || last.kind === "reconnect")

@@ -2,7 +2,10 @@ import { localWorkTime, mergedIntervalMs } from "@prismshadow/penguin-web/intern
 import type { ChatItem, ThinkingItem, ToolCallItem } from "@prismshadow/penguin-web/internal";
 
 /** The union of observed thinking, argument generation and execution in this group. */
-export function summarizeWork(items: readonly ChatItem[]): {
+export function summarizeWork(
+  items: readonly ChatItem[],
+  isExecuting?: (item: ToolCallItem) => boolean,
+): {
   steps: number;
   durationMs?: number;
   startMs?: number;
@@ -43,7 +46,10 @@ export function summarizeWork(items: readonly ChatItem[]): {
           ? Math.max(0, callStartedAtMs - argStartedAtMs)
           : 0;
       add(execution, execution + Math.max(0, item.durationMs - generation));
-    } else if (!item.outputComplete && (item.decision === "allow" || item.outputStreaming)) {
+    } else if (
+      !item.outputComplete &&
+      (item.decision === "allow" || item.outputStreaming || isExecuting?.(item))
+    ) {
       open(item, execution);
     }
   }
