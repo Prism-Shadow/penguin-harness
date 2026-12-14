@@ -46,7 +46,8 @@ export function ThinkingLevelSelect({
 }: {
   /** The resolved level; null while its defaults are loading. */
   value: string | null;
-  onChange: (level: string) => void;
+  /** `sameUpstream`: the pick is the level a stored one the model does not list is shown as — written as picked, though the request sends what it sent before. */
+  onChange: (level: string, sameUpstream?: boolean) => void;
   disabled: boolean;
   direction?: "down" | "up";
   variant?: "pill" | "form";
@@ -65,11 +66,11 @@ export function ThinkingLevelSelect({
   // A stored level the model does not list is shown as the one it applies as; the menu checks it.
   const shown = value === null ? null : appliedLevel(row, value);
   const label = shown === null ? "…" : (pickerLevelLabel(names, onOff, levels, shown) ?? "—");
-  // Picking the level shown for a stored level the model does not list changes nothing upstream
-  // (that is what "applies as" means), so it writes nothing — and asks no mid-chat confirm.
+  // Every pick is written as picked, so what is shown is what is stored. Picking the level a
+  // stored one the model does not list is shown as sends what was sent before ("applies as"),
+  // which the parent may use to skip its mid-chat confirm.
   const pick = (level: string) => {
-    if (level === shown && shown !== value) return;
-    onChange(level);
+    onChange(level, level === shown && shown !== value);
   };
   const options: MenuSelectOption<string>[] = levels.map((level) => ({
     value: level,

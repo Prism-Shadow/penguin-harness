@@ -69,8 +69,7 @@ function EffortControl({
         value={shown}
         onPick={(level) => {
           setOpen(false);
-          // The level shown for a stored one the model does not list changes nothing upstream.
-          if (level === shown && shown !== value) return;
+          // Written as picked, even the level a stored one the model does not list is shown as.
           pick(level);
         }}
       />

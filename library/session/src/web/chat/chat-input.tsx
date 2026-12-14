@@ -823,7 +823,7 @@ export function ChatInput({
    */
   turnThinkingLevel?: string;
   /** Session state: pins the thinking level on this session (effective from its next LLM request); also enables the editable picker. */
-  onChangeTurnThinkingLevel?: (level: string) => void;
+  onChangeTurnThinkingLevel?: (level: string, sameUpstream?: boolean) => void;
   /** Model's context window (from models config; when not configured, the ring's cap falls back to 128000 via resolveContextWindow). */
   contextWindow?: number;
   /**
