@@ -199,3 +199,43 @@ test("a taller chat viewport stays at the end when a late reply block lands", as
   expect(jump).toBeCloseTo(53, 0);
   await expect.poll(gap).toBeLessThanOrEqual(1);
 });
+
+test("phone chat tolerates a transient layout clamp only before the reader interacts", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(chat);
+  const stream = page.locator('[data-slot="message-scroller-viewport"]').first();
+  await expect(stream.getByText("4 files", { exact: true })).toBeVisible();
+  await page.evaluate(() => document.fonts.ready.then(() => undefined));
+  const gap = () => stream.evaluate((el) => el.scrollHeight - el.scrollTop - el.clientHeight);
+  await expect.poll(gap).toBeLessThanOrEqual(1);
+
+  // The browser sees the shorter layout, but a scroll event only arrives
+  // after more content has landed. The viewport's own height stays the same.
+  await stream.evaluate((el) => {
+    const block = document.createElement("div");
+    block.style.height = "21px";
+    el.firstElementChild.append(block);
+  });
+  await expect.poll(gap).toBeLessThanOrEqual(1);
+  const clamp = await stream.evaluate((el) => {
+    const before = el.scrollTop;
+    el.firstElementChild.lastElementChild.style.height = "0px";
+    const offset = before - el.scrollTop;
+    el.firstElementChild.lastElementChild.style.height = "91px";
+    return offset;
+  });
+  expect(clamp).toBeCloseTo(21, 0);
+  await expect.poll(gap).toBeLessThanOrEqual(1);
+
+  await stream.focus();
+  await page.keyboard.press("Shift");
+  await stream.evaluate(async (el) => {
+    el.scrollTop -= 21;
+    el.firstElementChild.lastElementChild.style.height = "161px";
+    await new Promise(requestAnimationFrame);
+    await new Promise(requestAnimationFrame);
+  });
+  await expect.poll(gap).toBeCloseTo(91, 0);
+});

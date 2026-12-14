@@ -64,18 +64,21 @@ export interface StreamFollow {
   resume(): void;
 }
 
-export function createStreamFollow(): StreamFollow {
+export function createStreamFollow(beforeInput?: () => boolean): StreamFollow {
   let stick = true;
   let held = false;
   let lastTop: number | null = null;
   let lastHeight = 0;
   let lastDist = 0;
+  let lastContentHeight = 0;
   let touchY: number | null = null;
   const scrolled = (m: ScrollMetrics) => {
     const dist = m.scrollHeight - m.scrollTop - m.clientHeight;
     const prev = lastTop;
     const prevHeight = lastHeight;
     const prevDist = lastDist;
+    const resized = prevHeight !== m.clientHeight || lastContentHeight !== m.scrollHeight;
+    lastContentHeight = m.scrollHeight;
     lastTop = m.scrollTop;
     lastHeight = m.clientHeight;
     lastDist = dist;
@@ -84,6 +87,10 @@ export function createStreamFollow(): StreamFollow {
       return;
     }
     if (m.scrollTop < prev && dist > 1) {
+      // During initial layout, fonts, the composer and Markdown may all reflow
+      // between scroll events. The browser can clamp against an intermediate
+      // height we never observed. Once the reader acts, respect their position.
+      if (stick && !held && resized && beforeInput?.()) return;
       // Viewport growth while following at bottom clamps scrollTop down with the same bottom edge;
       // same-frame content growth can still leave dist > 1 even though the user did not scroll up.
       const viewportClamp =

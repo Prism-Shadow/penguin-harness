@@ -467,7 +467,25 @@ export function MessageStream({
   );
   // An upward-swipe intent immediately exits auto-follow; scrolling back near the bottom resumes it — see stream-follow.ts (#75) for the exact rule.
   const followRef = useRef<StreamFollow | null>(null);
-  const follow = (followRef.current ??= createStreamFollow());
+  const untouched = useRef(true);
+  const follow = (followRef.current ??= createStreamFollow(() => untouched.current));
+  useLayoutEffect(() => {
+    if (!untouched.current) return;
+    const controller = new AbortController();
+    const onInput = () => {
+      untouched.current = false;
+      controller.abort();
+    };
+    // A keyboard shortcut or a click in the outline can also move the transcript.
+    for (const type of ["pointerdown", "keydown", "wheel", "touchstart"]) {
+      document.addEventListener(type, onInput, {
+        capture: true,
+        passive: true,
+        signal: controller.signal,
+      });
+    }
+    return () => controller.abort();
+  }, []);
   // Back-to-bottom button visibility (React state — the follow object mutates outside React):
   // shown only when follow is off AND there is actually content below the fold. The second
   // condition matters: a wheel-up flick over a list that already fits the viewport exits follow
