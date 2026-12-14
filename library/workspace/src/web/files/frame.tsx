@@ -264,30 +264,53 @@ export function FilesToolbar({
   find,
 }: FilesToolbarProps) {
   const findOpen = find !== undefined && find !== null && find !== false;
+  const narrowPreview = layout.narrow && previewShown;
+  const hasActions = children !== undefined && children !== null && children !== false;
   return (
     <div className="shrink-0 border-b">
-      <div className="flex min-h-10 flex-nowrap items-center gap-1 px-2 py-1">
-        {layout.narrow && previewShown && (
-          <FilesAction label={labels.back} onClick={onBack}>
-            <ChevronLeftIcon />
-          </FilesAction>
+      <div
+        className={cn(
+          "flex min-h-10 items-center gap-1 px-2 py-1",
+          narrowPreview ? "flex-wrap" : "flex-nowrap",
         )}
-        {!layout.narrow && (
-          <FilesToggle
-            label={labels.showTree}
-            hint={treeVisible ? labels.hideTree : labels.showTree}
-            pressed={treeVisible}
-            onPressedChange={onTreeVisibleChange}
+      >
+        <div
+          className={cn(
+            "flex min-w-0 flex-nowrap items-center gap-1",
+            narrowPreview ? "w-full" : "flex-1",
+          )}
+        >
+          {narrowPreview && (
+            <FilesAction label={labels.back} onClick={onBack}>
+              <ChevronLeftIcon />
+            </FilesAction>
+          )}
+          {!layout.narrow && (
+            <FilesToggle
+              label={labels.showTree}
+              hint={treeVisible ? labels.hideTree : labels.showTree}
+              pressed={treeVisible}
+              onPressedChange={onTreeVisibleChange}
+            >
+              <PanelLeftIcon />
+            </FilesToggle>
+          )}
+          {findOpen && !layout.narrow ? (
+            <div className="flex min-w-0 flex-1">{find}</div>
+          ) : (
+            <FilesPath crumbs={crumbs} title={crumbTitle} className="px-1 text-sm" />
+          )}
+        </div>
+        {hasActions && (
+          <div
+            className={cn(
+              "flex items-center gap-1 empty:hidden",
+              narrowPreview ? "w-full flex-wrap pb-0.5" : "shrink-0 flex-nowrap",
+            )}
           >
-            <PanelLeftIcon />
-          </FilesToggle>
+            {children}
+          </div>
         )}
-        {findOpen && !layout.narrow ? (
-          <div className="flex min-w-0 flex-1">{find}</div>
-        ) : (
-          <FilesPath crumbs={crumbs} title={crumbTitle} className="px-1 text-sm" />
-        )}
-        {children}
       </div>
       {findOpen && layout.narrow && <div className="flex px-2 pb-1.5">{find}</div>}
     </div>

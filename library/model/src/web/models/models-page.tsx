@@ -1854,51 +1854,51 @@ export function ModelsPage() {
                 />
               )}
               {isOwner && (
-                <AiCreateButtons
-                  size="sm"
-                  // Only the form needs the table: AddGroupDialog is mounted behind `rows`, so
-                  // without it the manual button would be a dead click. The AI path is left live
-                  // precisely because a failed load is one of the things it can repair.
-                  manualDisabled={rows === null}
-                  // The manual path is the group form, and says so: the page's one Add group.
-                  manualLabel={S.models.addGroup}
-                  onAi={() => setAiAddOpen(true)}
-                  onManual={() => setAddGroupOpen(true)}
-                />
-              )}
-              {/* Restore defaults resets the whole model configuration but the API keys: a rare
-                  action, so it waits in the overflow menu, and behind a confirmation that says
-                  what it resets. */}
-              {isOwner && (
-                <DropdownMenu>
-                  <Tooltip>
-                    <TooltipTrigger
-                      render={
-                        <DropdownMenuTrigger
-                          render={
-                            <Button
-                              variant="ghost"
-                              size="icon-sm"
-                              aria-label={S.models.moreActions}
-                            />
-                          }
-                        />
-                      }
-                    >
-                      <EllipsisIcon />
-                    </TooltipTrigger>
-                    <TooltipContent>{S.models.moreActions}</TooltipContent>
-                  </Tooltip>
-                  <DropdownMenuContent align="end">
-                    <DropdownMenuItem
-                      disabled={busy || rows === null}
-                      onClick={() => setRestoreOpen(true)}
-                    >
-                      <RotateCcwIcon />
-                      {S.models.restoreDefaults}
-                    </DropdownMenuItem>
-                  </DropdownMenuContent>
-                </DropdownMenu>
+                <div className="flex flex-nowrap items-center gap-2">
+                  <AiCreateButtons
+                    size="sm"
+                    // Only the form needs the table: AddGroupDialog is mounted behind `rows`, so
+                    // without it the manual button would be a dead click. The AI path is left live
+                    // precisely because a failed load is one of the things it can repair.
+                    manualDisabled={rows === null}
+                    // The manual path is the group form, and says so: the page's one Add group.
+                    manualLabel={S.models.addGroup}
+                    onAi={() => setAiAddOpen(true)}
+                    onManual={() => setAddGroupOpen(true)}
+                  />
+                  {/* Restore defaults resets the whole model configuration but the API keys: a rare
+                      action, so it waits in the overflow menu, and behind a confirmation that says
+                      what it resets. */}
+                  <DropdownMenu>
+                    <Tooltip>
+                      <TooltipTrigger
+                        render={
+                          <DropdownMenuTrigger
+                            render={
+                              <Button
+                                variant="ghost"
+                                size="icon-sm"
+                                aria-label={S.models.moreActions}
+                              />
+                            }
+                          />
+                        }
+                      >
+                        <EllipsisIcon />
+                      </TooltipTrigger>
+                      <TooltipContent>{S.models.moreActions}</TooltipContent>
+                    </Tooltip>
+                    <DropdownMenuContent align="end">
+                      <DropdownMenuItem
+                        disabled={busy || rows === null}
+                        onClick={() => setRestoreOpen(true)}
+                      >
+                        <RotateCcwIcon />
+                        {S.models.restoreDefaults}
+                      </DropdownMenuItem>
+                    </DropdownMenuContent>
+                  </DropdownMenu>
+                </div>
               )}
             </PageHeaderActions>
           </PageHeader>

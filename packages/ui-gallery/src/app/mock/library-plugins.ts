@@ -285,8 +285,8 @@ const CARDS: Record<string, Card> = {
   "use-bento-slides": {
     title: "Bento Slides",
     titleZh: "Bento 幻灯片",
-    shortDescription: "Author Bento slide decks.",
-    shortDescriptionZh: "制作 Bento 幻灯片。",
+    shortDescription: "Create and save an editable slide deck in one HTML file.",
+    shortDescriptionZh: "制作可编辑幻灯片，并保存为单个 HTML 文件。",
     quickStart: {
       prompt:
         "Make a three-slide Bento deck in this Workspace introducing PenguinHarness: a title slide, what it does, and how to get started.",

@@ -2559,7 +2559,7 @@ export const en: Strings = {
     deleteGroupConfirm: (label: string, n: number): string =>
       `Delete the group “${label}”? ${n === 1 ? "Its 1 model and its" : `Its ${n} models and their`} API key configuration will be removed.`,
     groupDeleted: (n: number): string => `Group deleted (${n === 1 ? "1 model" : `${n} models`})`,
-    searchPlaceholder: "Search models: id / name / provider",
+    searchPlaceholder: "Search ID, name or provider",
     noSearchResults: "No matching models",
     syncNewPresets: "Add new models",
     syncNewPresetsHint:
@@ -4414,7 +4414,6 @@ export const en: Strings = {
     machineTag: (machine: string) => `[SSH: ${machine}]`,
     newSessionInWorkspace: "New chat in this workspace",
     start: {
-      tagline: "Create your first self-evolving Harness OS.",
       examplesTitle: "Examples and shortcuts",
       appsSearchPlaceholder: "Search apps…",
       appsEmptyHint: "No apps yet. Click Build New App to make one.",
@@ -5006,7 +5005,7 @@ Example: Optimize the current app's interface so complete beginners with no tech
       reason: (said: boolean): string =>
         said ? "The provider refused the last request:" : "The provider refused the last request.",
       advice:
-        "This conversation continued from a Trace hand-off note. Most likely too little room was left for compaction: correct this model's context window in the model settings, or lower this agent's compaction threshold (drag the dashed mark in the context panel).",
+        "Continued from a Trace note. Check the model's context window or lower the Agent's compaction threshold.",
     },
     slashHint: "Type / for commands",
     switchAgent: "Hand off to another agent — opens a new session on send",

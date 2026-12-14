@@ -86,7 +86,7 @@ export function TokenDanceBanner({ onConnect }: { onConnect: () => void }) {
         </p>
       </AlertDescription>
       <AlertAction className="flex items-center gap-1">
-        <Button size="xs" onClick={onConnect}>
+        <Button size="xs" variant="outline" onClick={onConnect}>
           {S.models.oauthKey}
         </Button>
         <Tooltip>

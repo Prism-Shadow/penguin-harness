@@ -76,7 +76,6 @@ export function StartDashboard({
               <AppName />
             </h1>
           </div>
-          <p className="text-sm text-muted-foreground">{S.chat.start.tagline}</p>
         </div>
         {composer}
         <ExamplesSection

@@ -27,7 +27,7 @@ const zh = {
     /** The single-line machine summary strip at the top of the page. */
     machine: "机器",
     machineSummary: (users: number, apps: number): string => `${users} 位用户，${apps} 个应用`,
-    totalTokens: "Tokens",
+    totalTokens: "Token",
     requestCount: (n: number): string => `${n} 次请求`,
     totalCost: "费用",
     sessionCount: "会话",
@@ -95,7 +95,7 @@ const zh = {
     /** A figure nobody could take (a pending call, a non-Linux host, an exited process). */
     unmeasured: "—",
     /** A Session's, or a level's, Tokens as one line. */
-    tokens: (total: string, requests: number): string => `${total} tokens，${requests} 次请求`,
+    tokens: (total: string, requests: number): string => `${total} Token，${requests} 次请求`,
     /** Inline CPU and memory readings on a session or process row. */
     cpuUsage: (cpu: string): string => `CPU ${cpu}`,
     memoryUsage: (memory: string): string => `内存 ${memory}`,

@@ -2217,7 +2217,7 @@ export const zh = {
     /** The list's call to action while the Project has no agent beyond the built-in default. */
     firstAgentTitle: "还没有自己的 Agent",
     firstAgentDesc: "描述你想要的 Agent，让 AI 帮你创建；也可以手动配置。",
-    sessionCount: (n: number): string => `${n} 个 Session`,
+    sessionCount: (n: number): string => `${n} 个会话`,
     toolCount: (n: number): string => `${n} 个工具`,
     vaultKeyCount: (n: number): string => `${n} 个密钥`,
     scheduleCount: (n: number): string => `${n} 个定时任务`,
@@ -2225,7 +2225,7 @@ export const zh = {
     updatedAt: "最后修改",
     activity: (days: number): string => `近 ${days} 天 Session 活跃度`,
     settings: "Agent 设置",
-    backToList: "返回 Agents",
+    backToList: "返回 Agent 列表",
     /** The settings page of an Agent it could not read: the title over the failure. */
     notFoundTitle: "找不到这个 Agent",
     openFailedTitle: "无法打开这个 Agent",
@@ -4600,7 +4600,6 @@ export const zh = {
     newSessionInWorkspace: "在此工作区新建对话",
     /** The start page's dashboard (features/chat/start-dashboard.tsx): three counts beside the brand, and the examples block under the composer. */
     start: {
-      tagline: "创建你的第一个自进化 Harness OS",
       examplesTitle: "示例与快捷指令",
       appsSearchPlaceholder: "搜索应用…",
       appsEmptyHint: "还没有应用，先点「构建新应用」做一个",
@@ -5233,8 +5232,7 @@ export const zh = {
       title: "对话超出了模型的上下文窗口",
       reason: (said: boolean): string =>
         said ? "Provider 拒绝了上一次请求：" : "Provider 拒绝了上一次请求。",
-      advice:
-        "本对话已改由 Trace 交接说明接续。多半是因为留给压缩的空间不足：请在模型配置中更正该模型的上下文窗口，或调低本 Agent 的压缩阈值（可拖动上下文面板里的虚线）。",
+      advice: "已从 Trace 交接说明继续。请核对模型的上下文窗口，或调低 Agent 的压缩阈值。",
     },
     slashHint: "输入 / 使用命令",
     /** `/agent` handoff: command description, picker title, search box, no-match hint, and the staged target's description and remove button. */
