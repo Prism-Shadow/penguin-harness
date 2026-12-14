@@ -2638,6 +2638,10 @@ export const en: Strings = {
       return `Added ${models(added)}, updated ${models(updated)}`;
     },
     platformUpToDate: "Already up to date",
+    platformUnlisted: (n: number): string =>
+      n === 1
+        ? "1 built-in model isn't in Penguin Go's catalog, so Sync models can't add it. Add new models adds it"
+        : `${n} built-in models aren't in Penguin Go's catalog, so Sync models can't add them. Add new models adds them`,
     homepage: "Model page",
     speedTest: "Speed test",
     /** The same icon button while its group's run is going: stops after the probe in flight. */

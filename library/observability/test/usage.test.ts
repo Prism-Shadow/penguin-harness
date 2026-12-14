@@ -16,7 +16,9 @@
  *
  * Querying:
  * - A scheduled model is priced per record by the tier its request ran in, each seller by its
- *   own windows, so a finished period's total never moves with the clock.
+ *   own windows, so a finished period's total never moves with the clock; a row a platform
+ *   prices on its own schedule (Penguin Go's sync stores it) is split by that schedule, the
+ *   catalog's or none notwithstanding.
  * - The summary cards cover today, the last 7 days and everything; a model without pricing is
  *   flagged, and a price added later prices past records at once; only the references the
  *   response prices are looked up.
@@ -359,6 +361,55 @@ describe("usage-service (cost computed on the fly)", () => {
     const peakCost = (10 * 1 + 1 * 2 + 5 * 4) / 1e6;
     expect(costOf(QWEN)).toBeCloseTo(peakCost + peakCost / 2, 10);
     expect(costOf(DEEPSEEK)).toBeCloseTo(peakCost / 2, 10);
+  });
+
+  it("a row the platform schedules is split by the platform's windows, whatever the catalog says", async () => {
+    // Penguin Go sends a schedule with its catalog and the sync stores it per row. The id below
+    // is one the built-in catalog schedules nowhere, so only the stored schedule can split it.
+    // 2026-12-14 is a Monday: 08:00Z is 16:00 in Beijing (peak), 11:00Z is 19:00 (off-peak).
+    const REF = { provider: "penguin-go", modelId: "deepseek-future" };
+    insert("2026-12-14", { ...REF, ts: "2026-12-14T08:00:00.000Z" });
+    insert("2026-12-14", { ...REF, ts: "2026-12-14T11:00:00.000Z" });
+    const svc = wire(UsageService, {
+      usage: repo,
+      errors: wire(ErrorsRepo, { db: db }),
+      lookupPricing: async () => ({
+        peak: { cacheRead: 1, cacheWrite: 2, output: 4 },
+        offPeak: { cacheRead: 0.5, cacheWrite: 1, output: 2 },
+      }),
+      offPeakSchedules: {
+        get: () => undefined,
+        list: () => [
+          {
+            ...REF,
+            schedule: {
+              rate: 0.5,
+              utcOffsetMinutes: 480,
+              peakDays: [1, 2, 3, 4, 5],
+              peakHours: [
+                [9, 12],
+                [14, 18],
+              ] as const,
+            },
+          },
+        ],
+        replaceAll: () => {},
+        replaceProvider: () => {},
+      },
+      clock: { now: () => new Date("2026-12-14T12:00:00Z") },
+    });
+    const res = await svc.query("p1", { groupBy: "date", from: "2026-12-14", to: "2026-12-14" });
+    const peakCost = (10 * 1 + 1 * 2 + 5 * 4) / 1e6;
+    expect(res.summary.total.cost).toBeCloseTo(peakCost + peakCost / 2, 10);
+    const sessions = await svc.costBySession(
+      "p1",
+      ["s1"],
+      "2026-12-14T00:00:00.000Z",
+      "2026-12-15T00:00:00.000Z",
+    );
+    expect(sessions.bySession.get("s1")).toBeCloseTo(peakCost + peakCost / 2, 10);
+    // The chat header's own read of the Session prices it the same way.
+    expect((await svc.sessionUsage("p1", "s1"))?.cost).toBeCloseTo(peakCost + peakCost / 2, 10);
   });
 
   it("summary cards: today / last 7 days / cumulative; Models without pricing flag hasUncosted", async () => {

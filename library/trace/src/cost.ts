@@ -66,10 +66,11 @@ export function sumCostParts(a: CostParts, b: CostParts): CostParts {
 
 /**
  * The rates one usage record is billed at, decided from the record's own timestamp: the
- * off-peak tier when the reference carries a catalog schedule and `at` falls outside its peak
- * windows, the peak tier otherwise. For a reference with no schedule, or whose stored price is
- * no longer the catalog's, the two tiers are the same figure (see project-config-service's
- * `tieredRates`), so the decision changes nothing there. `peakExpr` in the usage repo is this
+ * off-peak tier when `at` falls outside the peak windows of the schedule the rates came with
+ * (`tiered.schedule`: the platform's stored one, else the catalog's — see project-config-service's
+ * `tieredRates`), the peak tier otherwise. Rates without a schedule of their own fall back to the
+ * reference's catalog schedule; for a reference with none, or whose stored price is no longer
+ * the catalog's, the two tiers are the same figure, so the decision changes nothing there. `peakExpr` in the usage repo is this
  * rule written in SQL for the aggregations; the two must agree record for record, which is why
  * an unreadable timestamp — which the repo never stores — takes the peak tier rather than
  * inventing a discount.
@@ -80,7 +81,7 @@ export function ratesAt(
   modelId: string,
   at: Date,
 ): PricingRates {
-  const schedule = catalogEntryFor(provider, modelId)?.offPeakDiscount;
+  const schedule = tiered.schedule ?? catalogEntryFor(provider, modelId)?.offPeakDiscount;
   if (schedule === undefined || Number.isNaN(at.getTime())) return tiered.peak;
   return offPeakAt(schedule, at) ? tiered.offPeak : tiered.peak;
 }

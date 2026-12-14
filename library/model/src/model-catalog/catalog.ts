@@ -2724,13 +2724,14 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     baseUrl: PENGUIN_GO_BASE_URL,
   },
   {
-    // Owner-confirmed relay list prices (2026-10-14), matching Google's introductory
-    // rates. Any further Penguin Go promotion comes from authorization or model sync.
+    // Penguin Go's list prices as its catalog sends them (2026-12-14; owner decision): Google's
+    // standard rates, the introductory half price having ended on 2026-11-30. Any Penguin Go
+    // promotion comes from authorization or model sync.
     modelId: "gemini-4-argon",
     displayName: "Gemini 4 Argon",
     provider: PENGUIN_GO_PROVIDER_ID,
     contextWindow: 1048576,
-    pricing: usd(0.1, 2, 10),
+    pricing: usd(0.2, 4, 20),
     supportsVision: true,
     clientType: "mmsp",
     baseUrl: PENGUIN_GO_BASE_URL,

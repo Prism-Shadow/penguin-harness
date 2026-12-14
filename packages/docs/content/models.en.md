@@ -357,7 +357,7 @@ PenguinHarness updates can add preset models to the built-in catalog. While the 
 - a notice on the page, "{n} new preset models to add", with **Update now** and **Dismiss**;
 - **Add new models** in the page header, which appears only while there are models to add.
 
-**Update now** and **Add new models** both open the same confirmation, which lists the models it will add; confirm to add them. **Dismiss** hides the notice until a later catalog change.
+**Update now** and **Add new models** both open the same confirmation, which lists the models it will add; confirm to add them. **Dismiss** hides the notice and the red dot until a later catalog change; **Add new models** stays in the header while there are models to add.
 
 Adding:
 
@@ -551,10 +551,11 @@ The group's protocol is fixed to MMSP. Neither the group settings nor a model's 
 The group's key comes from its header; see [Connect an account](#connect-an-account). It is the only key the group uses: `PENGUIN_GO_API_KEY` and `PENGUIN_GO_BASE_URL` are no longer read, so if you set only those, reconnect from the group header or paste the key in its group settings. Connecting, and **Sync models** in the **Connected** menu, also read the platform's own model catalog:
 
 - Models the platform offers and the Project does not have are added, with their protocol, display name, context window, vision flag, list price and promotion. While the group's settings hold a base URL, an added model stores an endpoint only where it differs from the platform's relay URL, so a group you pointed at a proxy takes it along; with no base URL there, the model stores the platform's in full. They carry no key and use the group key. Pure embedding models are left out.
-- Existing models listed by the platform receive its latest list prices and promotions, replacing any you edited by hand; a promotion the platform has ended is cleared. Their ids, display names, context and vision settings, keys and current selections stay as they are. Go-managed routing is refreshed; user-redirected endpoints stay as configured. Models absent from the response keep their prices and promotions, and nothing is deleted. The detailed catalog remains `/api/client/models`, because `/api/v1/models` contains only the basic model list.
-- As in every other group, `.project_config.toml` holds the list price and the promotion lives in the server's database. **Restore defaults** resets this group like any other and clears its promotions; **Sync models** brings the platform's models and promotions back. If that record is lost, usage is priced at the list price.
+- Existing models listed by the platform receive its latest list prices, promotions and off-peak schedules, replacing any you edited by hand; a promotion the platform has ended, or a schedule it no longer sends, is cleared. Their ids, display names, context and vision settings, keys and current selections stay as they are. Go-managed routing is refreshed; user-redirected endpoints stay as configured. Models absent from the response keep their prices and promotions, and nothing is deleted. The detailed catalog remains `/api/client/models`, because `/api/v1/models` contains only the basic model list.
+- Built-in models of this group that the Project lacks and the platform's catalog does not list, such as Nano Banana 2.1, are not added: **Sync models** says how many there are, and **Add new models** adds them.
+- As in every other group, `.project_config.toml` holds the list price, and the promotion and the off-peak schedule live in the server's database. **Restore defaults** resets this group like any other and clears its promotions and schedules; **Sync models** brings the platform's models, promotions and schedules back. If that record is lost, usage is priced at the list price.
 
-The platform quotes peak rates in USD per million Tokens. The group's DeepSeek rows follow DeepSeek's current line-up, `deepseek-flash` and `deepseek-v4-pro`, and declare the same off-peak schedule as the direct DeepSeek group, so their cards and cost records use half price outside Beijing weekday 9:00–12:00 and 14:00–18:00.
+The platform quotes peak rates in USD per million Tokens. The group's DeepSeek rows follow DeepSeek's current line-up, `deepseek-flash` and `deepseek-v4-pro`, and the platform sends their off-peak schedule with its catalog: once you connect or sync, their cards and cost records use half price outside Beijing weekday 9:00–12:00 and 14:00–18:00, on top of any promotion. Saving a new price for one of these models drops its schedule along with its promotion, until the next sync. A Project connected before schedules were stored gets them once, as the App starts.
 
 ### The OpenCode Go group
 
@@ -636,7 +637,7 @@ Gemini Nano Banana 3 is an image model, preset in Google as `gemini-nano-banana-
   - `glm-5.2` at 20%
   - `glm-5.3`, `glm-5.3-flash` and `qwen3.8-max` at 10%
 
-  Gemini 4 Argon is 50% off in Google and OpenRouter through 2026-11-30: list prices of $4 input, $20 output and $0.20 cached input become $2, $10 and $0.10 per million tokens. Penguin Go records $2, $10 and $0.10 as its own list prices, with any further promotion supplied by the platform on connection or **Sync models**.
+  Gemini 4 Argon is 50% off in Google and OpenRouter through 2026-11-30: list prices of $4 input, $20 output and $0.20 cached input become $2, $10 and $0.10 per million tokens. Penguin Go records Google's standard $4, $20 and $0.20 as its list prices, as the platform's catalog does, with any promotion supplied by the platform on connection or **Sync models**.
 
   Gemini 3.8 Flash and 3.6 Flash are also 50% off, both in the google group and on OpenRouter (`google/gemini-3.8-flash`, `google/gemini-3.6-flash`), because Google halves them through 2026-12-31. Atlas Cloud's `qwen/qwen3.6-35b-a3b` is 25% off. A Project is preset with the **list** price: the server keeps the promotion beside it, in its own database rather than in `.project_config.toml`, and takes it off when usage is priced, so the cost center charges what the seller charges. The model card shows the rate being billed right now as a tag, and the model dialog says **These are list prices. A running promotion takes N% off them; changing a price cancels it**.
 - **Your own prices.** Editing a row's price cancels its promotion and takes the discount tag off the card: the figure is then yours, not the seller's.
