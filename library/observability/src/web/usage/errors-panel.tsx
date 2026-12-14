@@ -289,19 +289,23 @@ export function ErrorsPanel({
         <div className="mt-2.5 overflow-x-auto overflow-y-clip border-t border-gray-200 dark:border-gray-800">
           {/* The three leading columns are fixed-width and the message column takes the rest, so
               the table has a minimum below which `table-fixed` starves the message column down to
-              zero width and pushes the other three past the edge. `min-w` states that floor, and
-              this box scrolls it sideways when the viewport is narrower — the page itself must
-              never scroll sideways (styles.css). `overflow-y-clip` keeps browsers from reserving
-              a vertical scrollbar gutter beside the horizontal one. */}
-          <table className="w-full min-w-[720px] table-fixed text-xs">
+              zero width and pushes the other three past the edge. `min-w` states that floor (the
+              three columns plus about 120px of message, so the table fits the full-width card
+              beside the sidebar at 1024px), and this box scrolls it sideways when the card is
+              narrower still: the page itself must never scroll sideways (styles.css).
+              `overflow-y-clip` keeps browsers from reserving a vertical scrollbar gutter beside
+              the horizontal one. */}
+          <table className="w-full min-w-[37.5rem] table-fixed text-xs">
             <thead className="text-left text-gray-400 dark:text-gray-500">
               <tr>
                 <Th className="w-32">{S.common.time}</Th>
-                {/* Wide enough to fully fit the longest error code: a tool
-                    failure's code carries the tool name (e.g. [env]
-                    tool_failed:exec_command), and truncating it would hide which tool failed. */}
-                <Th className="w-72">{S.usage.errorsColCode}</Th>
-                <Th className="w-20">{S.usage.errorsColKind}</Th>
+                {/* Wide enough for a tool failure's code on one line ([env]
+                    tool_failed:exec_command); a longer one wraps rather than truncates, since
+                    the code carries the tool name and cutting it would hide which tool failed. */}
+                <Th className="w-60">{S.usage.errorsColCode}</Th>
+                {/* Room for the widest kind badge ("Unexpected") and the cell's gap after it, with
+                    slack for a wider fallback face (CI's Linux runners set it wider than 88px). */}
+                <Th className="w-28">{S.usage.errorsColKind}</Th>
                 <Th>{S.usage.errorsColMessage}</Th>
               </tr>
             </thead>

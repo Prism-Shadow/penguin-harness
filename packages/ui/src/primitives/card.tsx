@@ -57,7 +57,8 @@ export function CardDescription({
   );
 }
 
-const ACTION = "flex shrink-0 flex-wrap items-center gap-2";
+/** As the prop-based header's actions: never wider than the row, so they wrap rather than overflow. */
+const ACTION = "flex max-w-full shrink-0 flex-wrap items-center gap-2";
 
 /** The controls at the end of the header row: a filter, a range switch, an add button. */
 export function CardAction({ children, className, ...rest }: HTMLAttributes<HTMLDivElement>) {
