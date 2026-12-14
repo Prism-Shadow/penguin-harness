@@ -8,6 +8,7 @@ import { cn } from "../lib/utils"
 import { useKitStrings } from "./kit-provider"
 
 import { Button } from "./button"
+import { useCopyToClipboard } from "./copy-button"
 
 const codeBlockVariants = cva(
   "pk-code-block group/code-block relative flex w-full min-w-0 flex-col overflow-hidden",
@@ -96,16 +97,7 @@ function CodeBlockCopyButton({
   ...props
 }: React.ComponentProps<typeof Button> & { value: string }) {
   const t = useKitStrings()
-  const [copied, setCopied] = React.useState(false)
-
-  React.useEffect(() => {
-    if (!copied) {
-      return
-    }
-
-    const timeout = setTimeout(() => setCopied(false), 2000)
-    return () => clearTimeout(timeout)
-  }, [copied])
+  const { copied, copy } = useCopyToClipboard({ timeout: 2000 })
 
   return (
     <>
@@ -118,10 +110,10 @@ function CodeBlockCopyButton({
         className={cn("pk-code-block-copy-button", className)}
         onClick={(event) => {
           onClick?.(event)
-          navigator.clipboard
-            .writeText(value)
-            .then(() => setCopied(true))
-            .catch(() => {})
+          if (event.defaultPrevented) {
+            return
+          }
+          void copy(value)
         }}
         {...props}
       >

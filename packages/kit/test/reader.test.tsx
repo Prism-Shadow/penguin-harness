@@ -161,3 +161,35 @@ it("lets the user close a live progress toast without another update reopening i
   act(() => job.finish({ failed: true }))
   expect(update).not.toHaveBeenCalled()
 })
+
+it("copies a fenced block on ordinary HTTP and shows success only when the fallback writes", async () => {
+  vi.useFakeTimers()
+  vi.stubGlobal("navigator", Object.create(navigator, { clipboard: { value: undefined } }))
+  const descriptor = Object.getOwnPropertyDescriptor(document, "execCommand")
+  const writes: string[] = []
+  const command = vi.fn((action: string) => {
+    const area = document.querySelector("textarea")!
+    if (action !== "copy" || !area) return false
+    writes.push(area.value.slice(area.selectionStart, area.selectionEnd))
+    return true
+  })
+  Object.defineProperty(document, "execCommand", { configurable: true, value: command })
+  try {
+    const code = "first line\nsecond line"
+    await act(async () => root.render(<Markdown>{"~~~\n" + code + "\n~~~"}</Markdown>))
+    const copy = host.querySelector<HTMLButtonElement>('[data-slot="code-block-copy-button"]')!
+    command.mockReturnValueOnce(false)
+    await act(async () => copy.click())
+    expect(command).toHaveBeenCalledWith("copy")
+    expect(copy.hasAttribute("data-copied")).toBe(false)
+    await act(async () => copy.click())
+    expect(writes).toEqual([code])
+    expect(copy.getAttribute("data-copied")).toBe("true")
+    expect(document.querySelector("textarea")).toBeNull()
+    act(() => vi.advanceTimersByTime(2000))
+    expect(copy.hasAttribute("data-copied")).toBe(false)
+  } finally {
+    if (descriptor) Object.defineProperty(document, "execCommand", descriptor)
+    else Reflect.deleteProperty(document, "execCommand")
+  }
+})
