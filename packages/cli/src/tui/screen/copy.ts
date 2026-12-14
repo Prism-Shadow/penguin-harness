@@ -119,7 +119,10 @@ const EN_COPY: ScreenCopy = {
         { keys: "Enter", description: "Send message (or steer while running)" },
         { keys: "Alt+Enter", description: "Queue follow-up message for after the current run" },
         { keys: "Shift+Enter", description: "Insert newline (also Ctrl+J or trailing \\)" },
-        { keys: "Alt+Up", description: "Recall queued message or previous prompt into draft" },
+        {
+          keys: "Alt+Up  Ctrl+R",
+          description: "Recall queued or previous prompt; Ctrl+R search history",
+        },
         {
           keys: "/  @  Ctrl+G",
           description: "Complete commands or Workspace paths; Ctrl+G editor",
@@ -221,7 +224,7 @@ const ZH_COPY: ScreenCopy = {
         { keys: "Enter", description: "发送消息（运行中则插话引导）" },
         { keys: "Alt+Enter", description: "将后续消息排入队列，在当前运行结束后发送" },
         { keys: "Shift+Enter", description: "插入换行（也支持 Ctrl+J 或行尾 \\）" },
-        { keys: "Alt+Up", description: "将队列中的消息或上一条输入撤回草稿" },
+        { keys: "Alt+Up  Ctrl+R", description: "撤回队列消息或上条输入；Ctrl+R 搜索历史" },
         { keys: "/  @  Ctrl+G", description: "补全斜杠命令或本地路径；Ctrl+G 外部编辑器" },
       ],
     },

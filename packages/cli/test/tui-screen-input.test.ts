@@ -38,6 +38,14 @@
  *   the terminal before running the callback and restores/redraws it even if the callback throws.
  * - Given a running screen with active approval and overlay, `dispose()` drains input, resolves
  *   pending prompts cleanly without emitting user intents, stops the terminal, and is idempotent.
+ * - Given prompt history containing normal and sensitive entries, pressing Ctrl+R searches
+ *   incrementally, navigates matches, excludes secrets, and puts the selected match into the draft
+ *   on Enter without accidentally submitting.
+ * - Given unbracketed multiline paste chunks, the screen inserts sanitized multiline text without
+ *   submitting while preserving IME commits and normal Enter, and respects `PENGUIN_TUI_PASTE_GUARD=0`.
+ * - Given a capable terminal (`TERM=xterm-256color`, `COLORTERM=truecolor`), the screen renders a
+ *   full-width shaded composer replacing cyan borders (falling back natively on `NO_COLOR`) and
+ *   highlights matched slash command characters while wrapping selected descriptions at narrow width.
  */
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
@@ -146,6 +154,7 @@ function trackScreen(screen: PenguinTuiScreen): PenguinTuiScreen {
 
 afterEach(async () => {
   vi.useRealTimers();
+  vi.unstubAllEnvs();
   while (activeScreens.length > 0) {
     await activeScreens.pop()!.dispose();
   }
@@ -820,5 +829,131 @@ describe("TUI screen input, focus, completion, overlays, and lifecycle", () => {
     term.send("\x1b[200~part1 \x1b]0;bad");
     term.send("\x07part2\x1b[201~!");
     expect(screen.getDraft()).toBe("part1 part2!");
+  });
+
+  it("supports Ctrl+R incremental history search through the screen, excludes secrets, and loads into editor without submitting", () => {
+    const term = new FakeTerminal(90, 24);
+    const intents: ScreenIntent[] = [];
+    const screen = trackScreen(
+      createTuiScreen({
+        terminal: term,
+        color: false,
+        onIntent: (intent) => intents.push(intent),
+      }),
+    );
+    screen.start();
+
+    screen.addHistory("deploy staging cluster");
+    screen.addHistory("export OPENAI_API_KEY=sk-proj-secretvalue1234567890");
+    screen.addHistory("/login sk-live-secret999");
+    screen.addHistory("deploy preview service");
+
+    // Open Ctrl+R, filter by "deploy", cycle to older match, and press Enter -> draft only, zero submit.
+    term.send("\x12");
+    term.type("deploy");
+    expect(screen.getRenderedLines(90).join("\n")).toContain("→ deploy preview service");
+
+    term.send("\x12"); // next older match
+    expect(screen.getRenderedLines(90).join("\n")).toContain("→ deploy staging cluster");
+
+    term.send("\r");
+    expect(intents).toEqual([]);
+    expect(screen.getDraft()).toBe("deploy staging cluster");
+
+    // Excluded secret entries never surface in Ctrl+R search.
+    term.send("\x12");
+    term.type("secret");
+    expect(screen.getRenderedLines(90).join("\n")).toContain("No matching history.");
+    term.send("\r");
+    expect(intents).toEqual([]);
+  });
+
+  it("guards unbracketed multiline paste chunks while preserving IME and env opt-out", () => {
+    const term = new FakeTerminal(90, 24);
+    const intents: ScreenIntent[] = [];
+    const screen = trackScreen(
+      createTuiScreen({
+        terminal: term,
+        color: false,
+        onIntent: (intent) => intents.push(intent),
+      }),
+    );
+    screen.start();
+
+    // Unbracketed multiline paste with embedded escape sequence does not submit.
+    term.send("echo alpha\x1b]0;spoof\x07\recho beta\r");
+    expect(intents).toEqual([]);
+    expect(screen.getDraft()).toBe("echo alpha\necho beta\n");
+
+    // IME multi-char commit (no CR/LF) passes through and submits on Enter.
+    screen.setDraft("");
+    term.send("你好世界");
+    expect(screen.getDraft()).toBe("你好世界");
+    term.send("\r");
+    expect(intents).toEqual([{ type: "submit", text: "你好世界" }]);
+
+    // Opt-out via PENGUIN_TUI_PASTE_GUARD=0 disables the unbracketed paste guard.
+    vi.stubEnv("PENGUIN_TUI_PASTE_GUARD", "0");
+    term.send("raw\nchunk");
+    expect(intents).toHaveLength(1);
+    expect(screen.getDraft()).toContain("raw");
+  });
+
+  it("shades the composer in capable terminals, falls back on NO_COLOR, and enhances slash suggestions", async () => {
+    vi.stubEnv("TERM", "xterm-256color");
+    vi.stubEnv("COLORTERM", "truecolor");
+
+    const term = new FakeTerminal(40, 24);
+    const screen = trackScreen(
+      createTuiScreen({
+        terminal: term,
+        color: true,
+        initialState: {
+          editorPlaceholder: "/ for commands",
+          commands: [
+            { name: "model", description: "Pick or switch the active model for this session" },
+            { name: "settings", description: "Open quick settings menu" },
+          ],
+        },
+      }),
+    );
+    screen.start();
+
+    const shaded = screen.getRenderedLines(40);
+    const promptIdx = shaded.findIndex((line) =>
+      stripTerminalSequences(line).includes("/ for commands"),
+    );
+    expect(promptIdx).toBeGreaterThan(0);
+    expect(shaded[promptIdx - 1]).toMatch(/\x1b\[48;2;/);
+    expect(shaded[promptIdx]).toMatch(/\x1b\[48;2;/);
+    expect(shaded[promptIdx + 1]).toMatch(/\x1b\[48;2;/);
+    expect(stripTerminalSequences(shaded[promptIdx - 1]!)).not.toContain("─");
+
+    // Narrow slash menu highlights `mo` and wraps the selected item's description cleanly.
+    term.type("/mo");
+    await flushMicrotasks();
+    const withMenu = screen.getRenderedLines(40);
+    const modelLine = withMenu.find((line) => stripTerminalSequences(line).includes("/model"))!;
+    expect(modelLine).toContain("\x1b[1;36mmo\x1b[0m");
+    const menuPlain = stripTerminalSequences(withMenu.join("\n"));
+    expect(menuPlain).toContain("Pick or switch");
+    expect(menuPlain).toContain("session");
+
+    // NO_COLOR falls back to plain borders with zero ANSI SGR codes.
+    const noColorTerm = new FakeTerminal(40, 24);
+    const noColorScreen = trackScreen(
+      createTuiScreen({
+        terminal: noColorTerm,
+        color: false,
+        env: { NO_COLOR: "1" },
+        initialState: { editorPlaceholder: "/ for commands" },
+      }),
+    );
+    noColorScreen.start();
+    const plainLines = noColorScreen.getRenderedLines(40);
+    expect(plainLines.some((line) => line === "─".repeat(40))).toBe(true);
+    for (const line of plainLines) {
+      expect(line).not.toMatch(/\x1b\[[0-9;]*m/);
+    }
   });
 });

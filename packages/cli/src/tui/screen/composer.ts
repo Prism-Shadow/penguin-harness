@@ -1,18 +1,32 @@
 import {
   CURSOR_MARKER,
   Editor,
+  ProcessTerminal,
+  matchesKey,
   sliceByColumn,
   visibleWidth,
+  type AutocompleteItem,
+  type AutocompleteProvider,
   type Component,
   type EditorOptions,
   type TUI,
+  type TuiMouseEvent,
+  type TuiMouseEventResult,
 } from "@earendil-works/pi-tui";
 import { formatElapsedSeconds } from "../elapsed.js";
+import {
+  applyFullWidthBackground,
+  renderShadedPaddingRow,
+  resolveComposerSurfaceBg,
+} from "./composer-surface.js";
 import type { ScreenCopy } from "./copy.js";
+import { HistorySearchController, isSensitiveHistoryEntry } from "./history-search.js";
 import { isAltEnter, isAltUp, isCtrlD } from "./keys.js";
+import { UnbracketedPasteGuard } from "./paste-guard.js";
 import { sanitizeMultiline, sanitizeSingleLine } from "./sanitize.js";
+import { renderSlashSuggestionMenu, resolveSelectedSlashIndex } from "./slash-menu.js";
 import type { ScreenTheme } from "./theme.js";
-import type { QueuedMessage, ScreenActivity } from "./types.js";
+import type { QueuedMessage, ScreenActivity, ScreenLocale } from "./types.js";
 
 const PASTE_START = "\x1b[200~";
 const PASTE_END = "\x1b[201~";
@@ -21,7 +35,6 @@ const PROMPT_GUTTER_WIDTH = 2;
 const MIN_INNER_WIDTH_FOR_PLACEHOLDER = 4;
 const PLACEHOLDER_BOUNDARY_RE = /[\s,，;；]/;
 const PLACEHOLDER_TRAILING_SEP_RE = /[\s,，;；/]+$/;
-const LOGIN_WITH_ARGS_RE = /^\/login[\s:=]/i;
 
 function truncatePlain(text: string, maxWidth: number): string {
   if (maxWidth <= 0) return "";
@@ -63,39 +76,138 @@ export interface PenguinEditorCallbacks {
   readonly onLeave?: () => void;
 }
 
+export interface PenguinEditorOptions extends EditorOptions {
+  /** UI language for editor-owned prompts such as Ctrl+R history search (defaults to `"en"`). */
+  readonly locale?: ScreenLocale;
+  /** Environment used for surface capability detection and paste-guard opt-out. */
+  readonly env?: NodeJS.ProcessEnv;
+  /** Override timing-based unbracketed paste burst detection (defaults to true on ProcessTerminal). */
+  readonly unbracketedPasteBurst?: boolean;
+  /** Clock source for deterministic paste-burst timing tests. */
+  readonly now?: () => number;
+}
+
+interface SlashSuggestionSnapshot {
+  readonly prefix: string;
+  readonly items: readonly AutocompleteItem[];
+}
+
+interface PendingDeferredEnter {
+  readonly inHistorySearch: boolean;
+  readonly mounted: boolean;
+  readonly text: string;
+  readonly cursorLine: number;
+  readonly cursorCol: number;
+  readonly searchQuery: string;
+  readonly searchSelectedIndex: number;
+}
+
+function isTuiStopped(tui: TUI): boolean {
+  return (tui as { stopped?: boolean }).stopped === true;
+}
+
 /**
  * Penguin multi-line composer built on pi-tui's `Editor`.
  *
  * Adds:
  * - Inline `› ` prompt gutter on the top content row (using pi-tui's native `paddingX: 2`
  *   so continuation lines, borders, autocomplete alignment, mouse hits, and IME stay native)
+ * - Full-width quiet neutral composer shading with 1-row top/bottom padding in capable
+ *   terminals, falling back to native horizontal rules on `NO_COLOR` / low-color terminals
  * - Inline dim placeholder on empty input reusing the editor's cursor marker
+ * - `Ctrl+R` Codex-inspired incremental history search (preserving draft + cursor on cancel)
  * - `Alt+Enter` -> follow-up submit (instead of newline)
  * - `Alt+Up` -> recall queued message or previous prompt
  * - `Ctrl+D` on empty buffer -> leave session
- * - Control-character sanitization on bracketed pastes
+ * - Control-character sanitization on bracketed pastes and unbracketed multiline paste protection
+ * - Slash suggestion match highlighting and narrow-width selected description wrapping
  */
 export class PenguinEditor extends Editor {
   private readonly screenTheme: ScreenTheme;
   private readonly callbacks: PenguinEditorCallbacks;
+  private readonly envOverride: NodeJS.ProcessEnv | undefined;
   private readonly promptHistory: string[] = [];
+  private readonly historySearch = new HistorySearchController();
+  private readonly pasteGuard: UnbracketedPasteGuard;
+  private locale: ScreenLocale;
   private recallCursor = -1;
   private savedDraftBeforeRecall: string | null = null;
   private placeholderText = "";
   private pasteSanitizing = false;
   private pendingPasteChunk = "";
+  private activeSurfaceBg: string | null = null;
+  private lastTopHiddenLines = 0;
+  private lastBottomBorderLine = "";
+  private lastSlashSuggestions: SlashSuggestionSnapshot | null = null;
+  private slashMenuStartRow = 0;
+  private slashMenuRowMap: readonly (number | undefined)[] | null = null;
+  private pendingDeferredEnter: PendingDeferredEnter | null = null;
 
   constructor(
     tui: TUI,
     theme: ScreenTheme,
     callbacks: PenguinEditorCallbacks,
-    options?: EditorOptions,
+    options?: PenguinEditorOptions,
   ) {
     // Use `paddingX: 2` so pi-tui natively aligns continuation rows, autocomplete, borders,
     // and mouse clicks across the 2-column `› ` prompt gutter.
     super(tui, theme.editor, { ...options, paddingX: PROMPT_GUTTER_WIDTH });
     this.screenTheme = theme;
     this.callbacks = callbacks;
+    this.locale = options?.locale ?? "en";
+    this.envOverride = options?.env;
+    this.pasteGuard = new UnbracketedPasteGuard({
+      env: options?.env,
+      burstEnabled: options?.unbracketedPasteBurst ?? tui.terminal instanceof ProcessTerminal,
+      now: options?.now,
+      onDeferredEnter: () => this.flushDeferredEnter(),
+    });
+    // Cancel any pending deferred-Enter timer immediately when TUI blurs the editor.
+    let focused = this.focused;
+    Object.defineProperty(this, "focused", {
+      configurable: true,
+      enumerable: true,
+      get: () => focused,
+      set: (next: boolean) => {
+        if (!next) {
+          this.resetPasteGuard();
+        }
+        focused = next;
+      },
+    });
+  }
+
+  override get capturesViewportInput(): boolean {
+    return this.historySearch.isActive() || super.capturesViewportInput;
+  }
+
+  setLocale(locale: ScreenLocale): void {
+    if (this.locale === locale) return;
+    this.locale = locale;
+    this.invalidate();
+  }
+
+  isHistorySearchActive(): boolean {
+    return this.historySearch.isActive();
+  }
+
+  /** Cancel an active Ctrl+R history search while keeping draft and cursor untouched. */
+  cancelHistorySearch(): boolean {
+    if (!this.historySearch.isActive()) return false;
+    this.resetPasteGuard();
+    this.historySearch.close();
+    this.invalidate();
+    return true;
+  }
+
+  isPasteBurstActive(): boolean {
+    return this.pasteGuard.isActive();
+  }
+
+  /** Release any pending paste-burst timer and transient search state. */
+  dispose(): void {
+    this.resetPasteGuard();
+    this.historySearch.close();
   }
 
   setPlaceholder(text: string): void {
@@ -105,10 +217,47 @@ export class PenguinEditor extends Editor {
     this.invalidate();
   }
 
+  override setAutocompleteProvider(provider: AutocompleteProvider): void {
+    const observed: AutocompleteProvider = {
+      ...(provider.triggerCharacters !== undefined
+        ? { triggerCharacters: provider.triggerCharacters }
+        : {}),
+      ...(provider.shouldTriggerFileCompletion
+        ? {
+            shouldTriggerFileCompletion: (lines, cursorLine, cursorCol) =>
+              provider.shouldTriggerFileCompletion!(lines, cursorLine, cursorCol),
+          }
+        : {}),
+      getSuggestions: async (lines, cursorLine, cursorCol, options) => {
+        const result = await provider.getSuggestions(lines, cursorLine, cursorCol, options);
+        if (!options.signal.aborted) {
+          if (
+            result &&
+            result.items.length > 0 &&
+            result.prefix.startsWith("/") &&
+            !result.prefix.includes(" ")
+          ) {
+            this.lastSlashSuggestions = {
+              prefix: result.prefix,
+              items: [...result.items],
+            };
+          } else {
+            this.lastSlashSuggestions = null;
+          }
+        }
+        return result;
+      },
+      applyCompletion: (lines, cursorLine, cursorCol, item, prefix) =>
+        provider.applyCompletion(lines, cursorLine, cursorCol, item, prefix),
+    };
+    this.lastSlashSuggestions = null;
+    super.setAutocompleteProvider(observed);
+  }
+
   override addToHistory(text: string): void {
     const trimmed = text.trim();
     this.resetRecall();
-    if (trimmed.length === 0 || LOGIN_WITH_ARGS_RE.test(sanitizeSingleLine(trimmed))) return;
+    if (trimmed.length === 0 || isSensitiveHistoryEntry(trimmed)) return;
     const existing = this.promptHistory.indexOf(trimmed);
     if (existing !== -1) this.promptHistory.splice(existing, 1);
     this.promptHistory.push(trimmed);
@@ -129,6 +278,7 @@ export class PenguinEditor extends Editor {
     }
     const entry = this.promptHistory[this.recallCursor];
     if (entry === undefined) return false;
+    this.resetPasteGuard();
     super.setText(entry);
     return true;
   }
@@ -144,64 +294,337 @@ export class PenguinEditor extends Editor {
     if (this.isShowingAutocomplete()) {
       super.handleInput("\x1b");
     }
+    this.lastSlashSuggestions = null;
+    this.slashMenuRowMap = null;
   }
 
   override setText(text: string): void {
+    this.resetPasteGuard();
+    this.historySearch.close();
     this.resetRecall();
     super.setText(sanitizeMultiline(text));
   }
 
   override insertTextAtCursor(text: string): void {
+    this.resetPasteGuard();
+    this.historySearch.close();
     this.resetRecall();
     super.insertTextAtCursor(sanitizeMultiline(text));
   }
 
+  protected override renderTopBorder(width: number, hiddenLineCount: number): string {
+    this.lastTopHiddenLines = hiddenLineCount;
+    if (this.activeSurfaceBg !== null) {
+      const indicator = hiddenLineCount > 0 ? `↑ ${hiddenLineCount} more` : undefined;
+      return renderShadedPaddingRow(width, this.activeSurfaceBg, indicator, this.screenTheme.dim);
+    }
+    return super.renderTopBorder(width, hiddenLineCount);
+  }
+
+  protected override renderBottomBorder(width: number, hiddenLineCount: number): string {
+    const rendered =
+      this.activeSurfaceBg !== null
+        ? renderShadedPaddingRow(
+            width,
+            this.activeSurfaceBg,
+            hiddenLineCount > 0 ? `↓ ${hiddenLineCount} more` : undefined,
+            this.screenTheme.dim,
+          )
+        : super.renderBottomBorder(width, hiddenLineCount);
+    this.lastBottomBorderLine = rendered;
+    return rendered;
+  }
+
   override render(width: number): string[] {
     const safeWidth = Math.max(1, width);
-    // Consciously style active composer dividers in the single brand accent when focused,
-    // receding quietly to dim when an overlay or secondary control owns focus.
+    const surfaceBg = resolveComposerSurfaceBg(
+      this.screenTheme.colorEnabled,
+      this.focused,
+      this.envOverride ?? process.env,
+    );
+    this.activeSurfaceBg = surfaceBg;
+    this.slashMenuRowMap = null;
+    this.slashMenuStartRow = 0;
+
+    if (this.historySearch.isActive()) {
+      return this.historySearch.render(safeWidth, {
+        theme: this.screenTheme,
+        locale: this.locale,
+        focused: this.focused,
+        maxVisible: this.getAutocompleteMaxVisible(),
+        paddingX: this.getPaddingX(),
+        surfaceBg,
+      });
+    }
+
+    // Native fallback borders stay in the single brand accent when focused, dim when unfocused.
     const activeBorder = this.focused ? this.screenTheme.borderActive : this.screenTheme.border;
     this.borderColor = activeBorder;
+    this.lastTopHiddenLines = 0;
+    this.lastBottomBorderLine = "";
+
     const lines = super.render(safeWidth);
     const effectivePaddingX = Math.min(
       this.getPaddingX(),
       Math.max(0, Math.floor((safeWidth - 1) / 2)),
     );
-    if (
-      effectivePaddingX < PROMPT_GUTTER_WIDTH ||
-      lines.length < 3 ||
-      lines[0] !== activeBorder("─".repeat(safeWidth)) ||
-      !lines[1]!.startsWith("  ")
-    ) {
+    if (lines.length < 3) {
       return lines;
     }
 
-    const promptPrefix = `${this.focused ? this.screenTheme.accentBold("›") : this.screenTheme.dim("›")} `;
-    const contentLine = lines[1]!;
-    const contentWidth = Math.max(1, safeWidth - effectivePaddingX * 2);
-    const showPlaceholder =
-      this.getText().length === 0 &&
-      this.placeholderText.length > 0 &&
-      !this.isShowingAutocomplete() &&
-      lines.length === 3 &&
-      contentWidth >= MIN_INNER_WIDTH_FOR_PLACEHOLDER;
-
-    if (showPlaceholder) {
-      const clipped = truncatePlaceholder(this.placeholderText, contentWidth);
-      const marker = contentLine.includes(CURSOR_MARKER) ? CURSOR_MARKER : "";
-      const pad = " ".repeat(Math.max(0, safeWidth - PROMPT_GUTTER_WIDTH - visibleWidth(clipped)));
-      lines[1] = `${promptPrefix}${marker}${this.screenTheme.placeholder(clipped)}${pad}`;
-    } else {
-      lines[1] = `${promptPrefix}${contentLine.slice(PROMPT_GUTTER_WIDTH)}`;
+    const showingAutocomplete = this.isShowingAutocomplete();
+    let bottomBorderIdx = lines.length - 1;
+    if (showingAutocomplete && this.lastBottomBorderLine.length > 0) {
+      const found = lines.indexOf(this.lastBottomBorderLine, 1);
+      if (found !== -1) {
+        bottomBorderIdx = found;
+      }
     }
+
+    if (
+      effectivePaddingX >= PROMPT_GUTTER_WIDTH &&
+      this.lastTopHiddenLines === 0 &&
+      lines[1]!.startsWith("  ")
+    ) {
+      const promptPrefix = `${this.focused ? this.screenTheme.accentBold("›") : this.screenTheme.dim("›")} `;
+      const contentLine = lines[1]!;
+      const contentWidth = Math.max(1, safeWidth - effectivePaddingX * 2);
+      const showPlaceholder =
+        this.getText().length === 0 &&
+        this.placeholderText.length > 0 &&
+        !showingAutocomplete &&
+        bottomBorderIdx === 2 &&
+        contentWidth >= MIN_INNER_WIDTH_FOR_PLACEHOLDER;
+
+      if (showPlaceholder) {
+        const clipped = truncatePlaceholder(this.placeholderText, contentWidth);
+        const marker = contentLine.includes(CURSOR_MARKER) ? CURSOR_MARKER : "";
+        const pad = " ".repeat(
+          Math.max(0, safeWidth - PROMPT_GUTTER_WIDTH - visibleWidth(clipped)),
+        );
+        lines[1] = `${promptPrefix}${marker}${this.screenTheme.placeholder(clipped)}${pad}`;
+      } else {
+        lines[1] = `${promptPrefix}${contentLine.slice(PROMPT_GUTTER_WIDTH)}`;
+      }
+    }
+
+    if (surfaceBg !== null) {
+      for (let i = 1; i < bottomBorderIdx; i += 1) {
+        lines[i] = applyFullWidthBackground(lines[i]!, safeWidth, surfaceBg);
+      }
+    }
+
+    if (
+      showingAutocomplete &&
+      this.lastSlashSuggestions !== null &&
+      bottomBorderIdx + 1 < lines.length
+    ) {
+      const rawMenuLines = lines.slice(bottomBorderIdx + 1);
+      const selectedIndex = resolveSelectedSlashIndex(
+        rawMenuLines,
+        this.lastSlashSuggestions.items,
+        this.getAutocompleteMaxVisible(),
+        effectivePaddingX,
+      );
+      if (selectedIndex !== null) {
+        const enhanced = renderSlashSuggestionMenu({
+          items: this.lastSlashSuggestions.items,
+          prefix: this.lastSlashSuggestions.prefix,
+          selectedIndex,
+          maxVisible: this.getAutocompleteMaxVisible(),
+          width: safeWidth,
+          paddingX: effectivePaddingX,
+          theme: this.screenTheme,
+        });
+        lines.splice(bottomBorderIdx + 1, rawMenuLines.length, ...enhanced.lines);
+        this.slashMenuStartRow = bottomBorderIdx + 1;
+        this.slashMenuRowMap = enhanced.rowToVisibleOffset;
+      }
+    }
+
     return lines;
   }
 
+  override handleMouse(event: TuiMouseEvent): TuiMouseEventResult | undefined {
+    if (this.historySearch.isActive()) {
+      return { handled: true, focus: true };
+    }
+    if (
+      this.slashMenuRowMap !== null &&
+      event.y >= this.slashMenuStartRow &&
+      event.y < this.slashMenuStartRow + this.slashMenuRowMap.length
+    ) {
+      const offset = this.slashMenuRowMap[event.y - this.slashMenuStartRow];
+      if (offset === undefined) {
+        return { handled: true, focus: true };
+      }
+      return super.handleMouse({
+        ...event,
+        y: this.slashMenuStartRow + offset,
+      });
+    }
+    return super.handleMouse(event);
+  }
+
   override handleInput(data: string): void {
-    // Sanitize bracketed pastes before forwarding to Editor so untrusted escape codes
-    // pasted from a clipboard cannot enter the draft or terminal.
-    if (this.pasteSanitizing || data.includes(PASTE_START)) {
+    // Sanitize bracketed pastes directly (search owns its own bracketed paste buffer).
+    if (this.historySearch.isActive()) {
+      if (this.historySearch.isBracketedPasting() || data.includes(PASTE_START)) {
+        this.resetPasteGuard();
+        this.applyHistorySearchInput(data);
+        return;
+      }
+    } else if (this.pasteSanitizing || data.includes(PASTE_START)) {
+      this.resetPasteGuard();
       this.handleSanitizedPasteInput(data);
+      return;
+    }
+
+    const inHistorySearch = this.historySearch.isActive();
+
+    // Guard against unbracketed multiline/tabbed pastes triggering accidental accept or submit.
+    const guard = this.pasteGuard.process(data);
+    if (guard.kind === "defer") {
+      this.capturePendingDeferredEnter();
+      return;
+    }
+    this.pendingDeferredEnter = null;
+
+    if (inHistorySearch) {
+      switch (guard.kind) {
+        case "ignore":
+          return;
+        case "newline":
+        case "tab":
+          this.historySearch.insertFoldedSpace();
+          return;
+        case "paste": {
+          if (/^[\r\n\t ]/.test(guard.text)) {
+            this.historySearch.insertFoldedSpace();
+          }
+          const clean = sanitizeSingleLine(guard.text);
+          if (clean.length > 0) this.applyHistorySearchInput(clean);
+          return;
+        }
+        case "newline-then-input":
+          this.historySearch.insertFoldedSpace();
+          if (guard.data !== "\n" && guard.data !== "\t") {
+            this.applyHistorySearchInput(guard.data);
+          }
+          return;
+        case "passthrough":
+          this.applyHistorySearchInput(data);
+          return;
+      }
+    }
+
+    switch (guard.kind) {
+      case "ignore":
+        return;
+      case "paste":
+        this.resetRecall();
+        super.handleInput(`${PASTE_START}${guard.text}${PASTE_END}`);
+        return;
+      case "newline":
+        this.dismissAutocomplete();
+        this.resetRecall();
+        super.handleInput("\n");
+        return;
+      case "tab":
+        this.dismissAutocomplete();
+        this.resetRecall();
+        super.handleInput(`${PASTE_START}  ${PASTE_END}`);
+        return;
+      case "newline-then-input":
+        this.dismissAutocomplete();
+        this.resetRecall();
+        super.handleInput("\n");
+        if (guard.data === "\t") {
+          super.handleInput(`${PASTE_START}  ${PASTE_END}`);
+        } else {
+          this.handleNormalInput(guard.data);
+        }
+        return;
+      case "passthrough":
+        this.handleNormalInput(data);
+        return;
+    }
+  }
+
+  /** Restore draft saved before Alt+Up recall, if any. */
+  getSavedDraftBeforeRecall(): string | null {
+    return this.savedDraftBeforeRecall;
+  }
+
+  private resetPasteGuard(): void {
+    this.pendingDeferredEnter = null;
+    this.pasteGuard.reset();
+  }
+
+  private capturePendingDeferredEnter(): void {
+    const cursor = this.getCursor();
+    this.pendingDeferredEnter = {
+      inHistorySearch: this.historySearch.isActive(),
+      mounted: this.tui.children.includes(this),
+      text: this.getText(),
+      cursorLine: cursor.line,
+      cursorCol: cursor.col,
+      searchQuery: this.historySearch.getQuery(),
+      searchSelectedIndex: this.historySearch.getSelectedIndex(),
+    };
+  }
+
+  private flushDeferredEnter(): void {
+    const pending = this.pendingDeferredEnter;
+    this.pendingDeferredEnter = null;
+    if (pending === null || !this.focused || isTuiStopped(this.tui)) return;
+    if (pending.mounted && !this.tui.children.includes(this)) return;
+    if (this.historySearch.isActive() !== pending.inHistorySearch) return;
+    if (pending.inHistorySearch) {
+      if (
+        this.historySearch.getQuery() !== pending.searchQuery ||
+        this.historySearch.getSelectedIndex() !== pending.searchSelectedIndex
+      ) {
+        return;
+      }
+      this.applyHistorySearchInput("\r");
+      this.tui.requestRender();
+      return;
+    }
+    if (this.disableSubmit) return;
+    const cursor = this.getCursor();
+    if (
+      this.getText() !== pending.text ||
+      cursor.line !== pending.cursorLine ||
+      cursor.col !== pending.cursorCol
+    ) {
+      return;
+    }
+    if (this.recallCursor !== -1) {
+      this.savedDraftBeforeRecall = null;
+      this.recallCursor = -1;
+    }
+    super.handleInput("\r");
+    this.tui.requestRender();
+  }
+
+  private applyHistorySearchInput(data: string): void {
+    const action = this.historySearch.handleInput(data);
+    if (action.kind === "accept") {
+      this.resetPasteGuard();
+      this.resetRecall();
+      super.setText(sanitizeMultiline(action.entry));
+    } else if (action.kind === "cancel") {
+      this.resetPasteGuard();
+    }
+  }
+
+  private handleNormalInput(data: string): void {
+    // Ctrl+R -> Codex-inspired reverse incremental history search.
+    if (matchesKey(data, "ctrl+r")) {
+      this.resetPasteGuard();
+      this.dismissAutocomplete();
+      this.historySearch.open(this.promptHistory, false);
       return;
     }
 
@@ -241,11 +664,6 @@ export class PenguinEditor extends Editor {
     }
 
     super.handleInput(data);
-  }
-
-  /** Restore draft saved before Alt+Up recall, if any. */
-  getSavedDraftBeforeRecall(): string | null {
-    return this.savedDraftBeforeRecall;
   }
 
   private handleSanitizedPasteInput(data: string): void {

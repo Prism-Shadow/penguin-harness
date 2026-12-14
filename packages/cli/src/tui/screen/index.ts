@@ -27,6 +27,7 @@ import {
 import { BottomDockedTuiMainScreen } from "./layout.js";
 import { createTerminalLifecycleGuard, type LifecycleRestoreReason } from "./lifecycle.js";
 import { HelpOverlay, PickerOverlay } from "./overlays.js";
+import { isUnbracketedMultilineChunk } from "./paste-guard.js";
 import { PromptInputPanel } from "./prompt-input.js";
 import { sanitizeSingleLine } from "./sanitize.js";
 import { createScreenTheme, detectColorSupport, type ScreenTheme } from "./theme.js";
@@ -61,6 +62,8 @@ const DEFAULT_TOOL_HEAD = 4;
 const DEFAULT_TOOL_TAIL = 4;
 const DEFAULT_MAX_EXPANDED_TOOL_LINES = 400;
 const DEFAULT_MAX_STORED_TOOL_LINES = 2000;
+const PASTE_START = "\x1b[200~";
+const PASTE_END = "\x1b[201~";
 
 interface ActiveOverlay {
   readonly kind: "picker" | "help";
@@ -128,6 +131,8 @@ export function createTuiScreen(options: TuiScreenOptions = {}): PenguinTuiScree
   let pendingApprovalResolver: ((result: ApprovalResult) => void) | null = null;
   let pendingPromptResolver: ((value: string | null) => void) | null = null;
   let layoutMode: InlineLayoutMode | null = null;
+  let inBracketedPaste = false;
+  let bracketedPasteTail = "";
 
   const intentListeners = new Set<(intent: ScreenIntent) => void>();
   if (options.onIntent) intentListeners.add(options.onIntent);
@@ -257,18 +262,33 @@ export function createTuiScreen(options: TuiScreenOptions = {}): PenguinTuiScree
       },
       onLeave: () => {
         if (!running || suspended || disposed) return;
+        cancelEditorPendingInput();
         disarmExitConfirm();
         emitIntent({ type: "leave", reason: "ctrl-d" });
       },
     },
-    { paddingX: 1, autocompleteMaxVisible: 5 },
+    {
+      paddingX: 1,
+      autocompleteMaxVisible: 5,
+      locale,
+      ...(options.env !== undefined ? { env: options.env } : {}),
+    },
   );
   editor.setAutocompleteProvider(autocomplete);
   if (options.initialState?.editorPlaceholder) {
     editor.setPlaceholder(options.initialState.editorPlaceholder);
   }
   editor.onSubmit = (rawText) => {
-    if (!running || suspended || disposed) return;
+    if (
+      !running ||
+      suspended ||
+      disposed ||
+      activeOverlay !== null ||
+      approvalPanel.isActive() ||
+      promptPanel.isActive()
+    ) {
+      return;
+    }
     disarmExitConfirm();
     const text = rawText.trim();
     if (text.length === 0) return;
@@ -375,16 +395,53 @@ export function createTuiScreen(options: TuiScreenOptions = {}): PenguinTuiScree
     requestRender();
   }
 
+  function cancelEditorPendingInput(): void {
+    editor.cancelHistorySearch();
+    editor.dispose();
+    inBracketedPaste = false;
+    bracketedPasteTail = "";
+  }
+
+  function trackBracketedPasteChunk(data: string): boolean {
+    if (!inBracketedPaste && !data.includes(PASTE_START)) {
+      return false;
+    }
+    let remaining = data;
+    while (remaining.length > 0) {
+      if (!inBracketedPaste) {
+        const startIdx = remaining.indexOf(PASTE_START);
+        if (startIdx === -1) break;
+        inBracketedPaste = true;
+        bracketedPasteTail = "";
+        remaining = remaining.slice(startIdx + PASTE_START.length);
+      } else {
+        const combined = bracketedPasteTail + remaining;
+        const endIdx = combined.indexOf(PASTE_END);
+        if (endIdx === -1) {
+          bracketedPasteTail = combined.slice(-(PASTE_END.length - 1));
+          break;
+        }
+        inBracketedPaste = false;
+        bracketedPasteTail = "";
+        remaining = combined.slice(endIdx + PASTE_END.length);
+      }
+    }
+    return true;
+  }
+
   function syncFocus(): void {
     if (activeOverlay !== null) {
+      cancelEditorPendingInput();
       activeOverlay.handle.focus();
       return;
     }
     if (approvalPanel.isActive()) {
+      cancelEditorPendingInput();
       tui.setFocus(approvalPanel);
       return;
     }
     if (promptPanel.isActive()) {
+      cancelEditorPendingInput();
       tui.setFocus(promptPanel);
       return;
     }
@@ -451,6 +508,7 @@ export function createTuiScreen(options: TuiScreenOptions = {}): PenguinTuiScree
     closeOverlayInternal();
     clearPendingPrompt();
     disarmExitConfirm();
+    cancelEditorPendingInput();
     editor.dismissAutocomplete();
     promptPanel.open(promptOpts);
     syncLayout();
@@ -472,6 +530,7 @@ export function createTuiScreen(options: TuiScreenOptions = {}): PenguinTuiScree
     }
     closeOverlayInternal();
     disarmExitConfirm();
+    cancelEditorPendingInput();
 
     return new Promise<PickerItem<T> | null>((resolve) => {
       let settled = false;
@@ -572,6 +631,7 @@ export function createTuiScreen(options: TuiScreenOptions = {}): PenguinTuiScree
     }
     closeOverlayInternal();
     disarmExitConfirm();
+    cancelEditorPendingInput();
 
     let handle: OverlayHandle | null = null;
     const overlay = new HelpOverlay(
@@ -634,7 +694,23 @@ export function createTuiScreen(options: TuiScreenOptions = {}): PenguinTuiScree
 
     if (isKeyRelease(data)) return undefined;
 
-    // 4. Normal editor mode global shortcuts.
+    // 4. Focused editor modal search and paste input take precedence over global shortcuts.
+    if (tui.getFocusedComponent() === editor) {
+      const isBracketedPaste = trackBracketedPasteChunk(data);
+      if (
+        isBracketedPaste ||
+        editor.isHistorySearchActive() ||
+        editor.isPasteBurstActive() ||
+        isUnbracketedMultilineChunk(data)
+      ) {
+        if (exitConfirmArmed) {
+          disarmExitConfirm();
+        }
+        return undefined;
+      }
+    }
+
+    // 5. Normal editor mode global shortcuts.
     if (isCtrlO(data)) {
       disarmExitConfirm();
       toggleTools();
@@ -741,6 +817,7 @@ export function createTuiScreen(options: TuiScreenOptions = {}): PenguinTuiScree
         return { consume: true };
       }
       if (exitConfirmArmed) {
+        cancelEditorPendingInput();
         disarmExitConfirm();
         emitIntent({ type: "leave", reason: "ctrl-c" });
         return { consume: true };
@@ -798,6 +875,7 @@ export function createTuiScreen(options: TuiScreenOptions = {}): PenguinTuiScree
     if (!running || suspended || disposed) return false;
     running = false;
     clearPendingPrompt();
+    cancelEditorPendingInput();
     disarmExitConfirm();
     clearFooterFlashInternal(false);
     activityBar.setScreenRunning(false);
@@ -883,6 +961,7 @@ export function createTuiScreen(options: TuiScreenOptions = {}): PenguinTuiScree
   function stopInternal(stopOptions?: { readonly preserveScreen?: boolean }): void {
     lifecycleGuard.uninstall();
     resolveActivePrompt(null, false);
+    cancelEditorPendingInput();
     disarmExitConfirm();
     clearFooterFlashInternal(false);
     activityBar.setScreenRunning(false);
@@ -905,6 +984,7 @@ export function createTuiScreen(options: TuiScreenOptions = {}): PenguinTuiScree
     disposed = true;
     suspended = false;
     lifecycleGuard.uninstall();
+    cancelEditorPendingInput();
     disarmExitConfirm();
     clearFooterFlashInternal(false);
     activityBar.setScreenRunning(false);
@@ -982,6 +1062,7 @@ export function createTuiScreen(options: TuiScreenOptions = {}): PenguinTuiScree
     queueBar.update(queued, copy);
     approvalPanel.setCopy(copy);
     promptPanel.setLocale(locale);
+    editor.setLocale(locale);
     syncFooter();
     requestRender();
   }
@@ -1021,6 +1102,7 @@ export function createTuiScreen(options: TuiScreenOptions = {}): PenguinTuiScree
     }
     clearPendingPrompt();
     disarmExitConfirm();
+    cancelEditorPendingInput();
     editor.dismissAutocomplete();
     approvalPanel.setRequest(request);
     syncLayout();
@@ -1177,10 +1259,12 @@ export function createTuiScreen(options: TuiScreenOptions = {}): PenguinTuiScree
     getDraft: () => editor.getText(),
     getExpandedDraft: () => editor.getExpandedText(),
     setDraft: (text: string) => {
+      cancelEditorPendingInput();
       editor.setText(text);
       requestRender();
     },
     insertDraftText: (text: string) => {
+      cancelEditorPendingInput();
       editor.insertTextAtCursor(text);
       requestRender();
     },

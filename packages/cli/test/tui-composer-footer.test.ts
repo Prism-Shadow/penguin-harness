@@ -43,9 +43,10 @@ import {
   type Terminal,
   type TuiMouseEvent,
 } from "@earendil-works/pi-tui";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { getTuiCopy } from "../src/tui/copy.js";
 import { ActivityBar, PenguinEditor, QueueBar } from "../src/tui/screen/composer.js";
+import { resolveComposerSurfaceBg } from "../src/tui/screen/composer-surface.js";
 import { getScreenCopy } from "../src/tui/screen/copy.js";
 import {
   FOOTER_TWO_ROW_MIN_ROWS,
@@ -162,13 +163,20 @@ function trackScreen(screen: PenguinTuiScreen): PenguinTuiScreen {
 }
 
 afterEach(async () => {
+  vi.unstubAllEnvs();
   while (activeScreens.length > 0) {
     await activeScreens.pop()!.dispose();
   }
 });
 
 describe("TUI composer inline prompt, placeholder, multiline paste, and CJK layout", () => {
-  it("renders active-styled › prompt, cyan focused dividers, and inline placeholder preserving CURSOR_MARKER", () => {
+  it("renders active-styled › prompt, truecolor shaded surface with low-color divider fallback, and inline placeholder preserving CURSOR_MARKER", () => {
+    vi.stubEnv("FORCE_COLOR", "");
+    vi.stubEnv("NO_COLOR", "");
+    vi.stubEnv("TERM", "xterm-256color");
+    vi.stubEnv("COLORTERM", "truecolor");
+    vi.stubEnv("COLORFGBG", "15;0");
+
     const term = new FakeTerminal(80, 24);
     const placeholder = getTuiCopy("en").placeholders.idle;
     const screen = trackScreen(
@@ -187,14 +195,21 @@ describe("TUI composer inline prompt, placeholder, multiline paste, and CJK layo
     );
     screen.start();
 
+    const focusedBg = resolveComposerSurfaceBg(true, true)!;
+    const unfocusedBg = resolveComposerSurfaceBg(true, false)!;
+    expect(focusedBg).toBe("\x1b[48;2;38;38;42m");
+    expect(unfocusedBg).toBe("\x1b[48;2;30;30;33m");
+
     const lines = screen.getRenderedLines(80);
     expect(lines.length).toBe(24);
     const bottom = lines.slice(-4);
-    // Focused composer uses active cyan dividers; never puts placeholder text on dividers.
-    expect(bottom[0]).toBe(`\x1b[36m${"─".repeat(80)}\x1b[0m`);
-    expect(bottom[2]).toBe(`\x1b[36m${"─".repeat(80)}\x1b[0m`);
+    // Truecolor composer replaces cyan dividers with full-width shaded padding rows.
+    expect(bottom[0]).toBe(`${focusedBg}${" ".repeat(80)}\x1b[0m`);
+    expect(bottom[2]).toBe(`${focusedBg}${" ".repeat(80)}\x1b[0m`);
+    expect(stripTerminalSequences(bottom[0]!)).not.toContain("─");
 
     const promptLine = bottom[1]!;
+    expect(promptLine.startsWith(focusedBg)).toBe(true);
     expect(stripTerminalSequences(promptLine).trimEnd()).toBe(`› ${placeholder}`);
     const markerIdx = promptLine.indexOf(CURSOR_MARKER);
     expect(markerIdx).toBeGreaterThan(-1);
@@ -206,29 +221,63 @@ describe("TUI composer inline prompt, placeholder, multiline paste, and CJK layo
 
     term.type("hello");
     const typedLine = screen.getRenderedLines(80).at(-3)!;
+    expect(typedLine.startsWith(focusedBg)).toBe(true);
     expect(stripTerminalSequences(typedLine).trimEnd()).toBe("› hello");
     const typedMarkerIdx = typedLine.indexOf(CURSOR_MARKER);
     expect(typedMarkerIdx).toBeGreaterThan(-1);
     expect(visibleWidth(typedLine.slice(0, typedMarkerIdx))).toBe(7);
 
-    // Losing focus (e.g. Help overlay open) dims dividers and drops CURSOR_MARKER from the composer.
+    // Losing focus (e.g. Help overlay open) shifts surface to quieter shade and drops CURSOR_MARKER.
     screen.setDraft("");
     screen.openHelp();
     const unfocusedBottom = screen.getRenderedLines(80).slice(-4);
-    expect(unfocusedBottom[0]).toBe(`\x1b[2m${"─".repeat(80)}\x1b[0m`);
-    expect(unfocusedBottom[2]).toBe(`\x1b[2m${"─".repeat(80)}\x1b[0m`);
+    expect(unfocusedBottom[0]).toBe(`${unfocusedBg}${" ".repeat(80)}\x1b[0m`);
+    expect(unfocusedBottom[2]).toBe(`${unfocusedBg}${" ".repeat(80)}\x1b[0m`);
     const unfocusedPrompt = unfocusedBottom[1]!;
+    expect(unfocusedPrompt.startsWith(unfocusedBg)).toBe(true);
     expect(stripTerminalSequences(unfocusedPrompt).trimEnd()).toBe(`› ${placeholder}`);
     expect(unfocusedPrompt).not.toContain(CURSOR_MARKER);
+
+    // Low-color terminal falls back cleanly to cyan focused / dim unfocused horizontal dividers.
+    vi.stubEnv("TERM", "vt100");
+    vi.stubEnv("COLORTERM", "");
+    const lowTerm = new FakeTerminal(80, 24);
+    const lowScreen = trackScreen(
+      createTuiScreen({
+        terminal: lowTerm,
+        color: true,
+        initialState: {
+          editorPlaceholder: placeholder,
+          footer: {
+            agent: "default",
+            model: "claude-opus-4",
+            workspace: "/Users/dev/wt/tui",
+          },
+        },
+      }),
+    );
+    lowScreen.start();
+    const lowBottom = lowScreen.getRenderedLines(80).slice(-4);
+    expect(lowBottom[0]).toBe(`\x1b[36m${"─".repeat(80)}\x1b[0m`);
+    expect(lowBottom[2]).toBe(`\x1b[36m${"─".repeat(80)}\x1b[0m`);
+    expect(lowBottom[1]).not.toMatch(/\x1b\[48;/);
+    expect(lowBottom[1]).toContain(CURSOR_MARKER);
+
+    lowScreen.openHelp();
+    const lowUnfocused = lowScreen.getRenderedLines(80).slice(-4);
+    expect(lowUnfocused[0]).toBe(`\x1b[2m${"─".repeat(80)}\x1b[0m`);
+    expect(lowUnfocused[2]).toBe(`\x1b[2m${"─".repeat(80)}\x1b[0m`);
+    expect(lowUnfocused[1]).not.toContain(CURSOR_MARKER);
   });
 
   it("preserves multiline editing, sanitized multiline paste, scrolling borders, autocomplete alignment, mouse clicks, and CJK widths", async () => {
     const term = new FakeTerminal(44, 18);
+    const truecolorEnv = { TERM: "xterm-256color", COLORTERM: "truecolor", COLORFGBG: "15;0" };
     const editor = new PenguinEditor(
       new TuiMainScreen(term, true),
-      createScreenTheme(true),
+      createScreenTheme(true, { env: truecolorEnv }),
       {},
-      { paddingX: 1, autocompleteMaxVisible: 6 },
+      { paddingX: 1, autocompleteMaxVisible: 6, env: truecolorEnv },
     );
     editor.focused = true;
     editor.setPlaceholder("/ for commands");
@@ -238,13 +287,38 @@ describe("TUI composer inline prompt, placeholder, multiline paste, and CJK layo
 
     const pastedLines = editor.render(44);
     expect(pastedLines.map((l) => stripTerminalSequences(l).trimEnd())).toEqual([
+      "",
+      "› first line",
+      "  second line",
+      "  中文第三行",
+      "",
+    ]);
+    for (const line of pastedLines) {
+      expect(line).toContain("\x1b[48;2;38;38;42m");
+    }
+    expectWithinWidth(pastedLines, 44);
+
+    // Low-color fallback restores native horizontal dividers around the same multiline paste.
+    const lowColorEditor = new PenguinEditor(
+      new TuiMainScreen(term, true),
+      createScreenTheme(true, { env: { TERM: "vt100" } }),
+      {},
+      { paddingX: 1, autocompleteMaxVisible: 6, env: { TERM: "vt100" } },
+    );
+    lowColorEditor.focused = true;
+    lowColorEditor.setText("first line\nsecond line\n中文第三行");
+    const lowPastedLines = lowColorEditor.render(44);
+    expect(lowPastedLines.map((l) => stripTerminalSequences(l).trimEnd())).toEqual([
       "─".repeat(44),
       "› first line",
       "  second line",
       "  中文第三行",
       "─".repeat(44),
     ]);
-    expectWithinWidth(pastedLines, 44);
+    for (const line of lowPastedLines) {
+      expect(line).not.toMatch(/\x1b\[48;/);
+    }
+    expectWithinWidth(lowPastedLines, 44);
 
     // Large multiline paste (> 10 lines) keeps expanded text intact within width.
     editor.setText("");
