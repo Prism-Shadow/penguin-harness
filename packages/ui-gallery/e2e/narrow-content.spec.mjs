@@ -1,0 +1,64 @@
+/** Check what actually fits once the gallery's bundled fonts have loaded. */
+import { expect, test } from "@playwright/test";
+
+async function open(page, route, width, size, lang = "en") {
+  await page.setViewportSize({ width, height: 844 });
+  await page.goto(`/app.html?route=${route}&theme=modern&lang=${lang}&size=${size}`);
+  await page.locator("html[data-gallery-ready]").waitFor();
+  await page.evaluate(() => document.fonts.ready);
+}
+
+test("the new chat wordmark fits one line at the largest text size", async ({ page }) => {
+  await open(page, "/chat/new", 320, "xl", "zh");
+  const title = page.locator('[data-slot="brand"] h1');
+  await expect(title).toBeVisible();
+  expect(
+    await title.evaluate((el) => {
+      const line = parseFloat(getComputedStyle(el).lineHeight);
+      return el.clientHeight <= line + 1 && el.scrollWidth <= el.clientWidth + 1;
+    }),
+  ).toBe(true);
+});
+
+test("a long MCP result leaves the event name and disclosure in the row", async ({ page }) => {
+  await open(page, "/chat/s-harness-rows", 390, "l");
+  const name = page.getByText("MCP connect", { exact: true });
+  const row = page.getByRole("button", { name: /MCP connect/ });
+  await expect(name).toBeVisible();
+  expect(
+    await name.evaluate((el) => {
+      const summary = el.closest("[data-step-summary]");
+      return el.scrollWidth <= summary.clientWidth + 1;
+    }),
+  ).toBe(true);
+  expect(await row.evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
+});
+
+test("the default Files pane leaves room for README.md", async ({ page }) => {
+  await open(page, "/chat/s-hooks-index", 1280, "m");
+  await page.getByTestId("dock-launcher-ball").click();
+  await page.getByText("Files", { exact: true }).last().click();
+  const file = page.locator('[data-tree-path="README.md"]').getByText("README.md", { exact: true });
+  await expect(file).toBeVisible();
+  // The tree occupies the full dock until the split preview mounts.
+  await expect(page.getByText("Select a file to preview", { exact: true })).toBeVisible();
+  await page.evaluate(() => document.fonts.ready);
+  expect(await file.evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
+});
+
+for (const lang of ["en", "zh"]) {
+  test(`the model search scope fits at the largest text size in ${lang}`, async ({ page }) => {
+    await open(page, "/models", 320, "xl", lang);
+    const input = page.locator('input[type="search"]:visible').first();
+    await expect(input).toBeVisible();
+    expect(
+      await input.evaluate((el) => {
+        const font = getComputedStyle(el, "::placeholder");
+        const ctx = document.createElement("canvas").getContext("2d");
+        ctx.font = font.font;
+        const width = ctx.measureText(el.placeholder).width;
+        return width > 0 && width <= el.clientWidth;
+      }),
+    ).toBe(true);
+  });
+}
