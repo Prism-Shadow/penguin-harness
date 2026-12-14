@@ -30,7 +30,7 @@
  * - Given an empty draft in `runTui`, pressing `Ctrl+X` dispatches cleanly without leaking `/copy`
  *   as a chat message before `/copy` is registered.
  */
-import { stripTerminalSequences, type Terminal } from "@earendil-works/pi-tui";
+import type { Terminal } from "@earendil-works/pi-tui";
 import {
   assistantText,
   compactionBegin,
@@ -51,6 +51,7 @@ import type { ModelSetupRunner } from "../src/tui/model-actions.js";
 import { buildModelChoices, buildModelPickerOptions } from "../src/tui/pickers.js";
 import { createScopedModelsStore } from "../src/tui/scoped-models.js";
 import { FakeServer } from "./fake-server.js";
+import { fullscreenPlainText } from "./tui-frame.js";
 
 const tEn = getMessages("en");
 const tZh = getMessages("zh");
@@ -117,11 +118,11 @@ class FakeTerminal implements Terminal {
   }
 
   plainOutput(): string {
-    return stripTerminalSequences(this.writes.join(""));
+    return this.outputSince(0);
   }
 
   outputSince(offset: number): string {
-    return stripTerminalSequences(this.writes.slice(offset).join(""));
+    return fullscreenPlainText(this.writes.slice(offset).join(""));
   }
 
   normalizedSince(offset: number): string {

@@ -1,5 +1,5 @@
 /**
- * End-to-end behavior tests for the PenguinHarness main-screen TUI (`runTui`):
+ * End-to-end behavior tests for the PenguinHarness full-screen TUI (`runTui`):
  * core session lifecycle, draft recovery, serialized turn starts, streaming, approvals,
  * resume without duplicate history, Web-launched turns, Esc abort vs exit detach, and cleanup.
  *
@@ -42,7 +42,7 @@
  *   calls, then each lifecycle record projects cleanly without `[stats]` noise after the task ends
  *   while harness-injected inputs stay hidden.
  */
-import { stripTerminalSequences, type Terminal } from "@earendil-works/pi-tui";
+import type { Terminal } from "@earendil-works/pi-tui";
 import {
   abortEvent,
   approvalDecision,
@@ -70,6 +70,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { InteractiveLaunchOptions } from "../src/interactive/types.js";
 import { runTui, type TuiRuntimeOptions } from "../src/tui/app.js";
 import { FakeServer, type FakeSessionState } from "./fake-server.js";
+import { fullscreenPlainText } from "./tui-frame.js";
 
 const t = getMessages("en");
 const SESSION_ID = "session-2026-11-06-13-09-04-cec67b17";
@@ -137,12 +138,12 @@ class FakeTerminal implements Terminal {
   }
 
   plainOutput(): string {
-    return stripTerminalSequences(this.writes.join(""));
+    return this.outputSince(0);
   }
 
   /** Returns the latest rendered frame slice (or full output if not yet redrawn). */
   outputSince(offset: number): string {
-    return stripTerminalSequences(this.writes.slice(offset).join(""));
+    return fullscreenPlainText(this.writes.slice(offset).join(""));
   }
 
   mark(): number {

@@ -37,7 +37,7 @@
  *   keyless models (handling 0 and 1 ready models cleanly), thinking levels cycle through the
  *   selectable ladder on pending and live Sessions, and open overlays suppress cycling.
  */
-import { stripTerminalSequences, type Terminal } from "@earendil-works/pi-tui";
+import type { Terminal } from "@earendil-works/pi-tui";
 import {
   assistantText,
   compactionBegin,
@@ -57,6 +57,7 @@ import type { InteractiveLaunchOptions } from "../src/interactive/types.js";
 import { runTui, type TuiRuntimeOptions } from "../src/tui/app.js";
 import type { ModelSetupRunner } from "../src/tui/model-actions.js";
 import { FakeServer, type FakeSessionState } from "./fake-server.js";
+import { fullscreenPlainText } from "./tui-frame.js";
 
 const t = getMessages("en");
 
@@ -113,7 +114,7 @@ class FakeTerminal implements Terminal {
   }
 
   plainOutput(): string {
-    return stripTerminalSequences(this.writes.join(""));
+    return this.outputSince(0);
   }
 
   plainNormalized(): string {
@@ -121,7 +122,7 @@ class FakeTerminal implements Terminal {
   }
 
   outputSince(offset: number): string {
-    return stripTerminalSequences(this.writes.slice(offset).join(""));
+    return fullscreenPlainText(this.writes.slice(offset).join(""));
   }
 
   normalizedSince(offset: number): string {
