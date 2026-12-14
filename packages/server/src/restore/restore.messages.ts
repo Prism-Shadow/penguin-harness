@@ -39,6 +39,7 @@ export interface RestoreText {
     needsYes: string;
     cancelled: string;
     passphrasePrompt: string;
+    passphraseNeeded: string;
     wrongPassphraseRetry: string;
     progress(step: string, percent: number | null): string;
     steps: Record<"unpack" | "secrets" | "paths" | "external" | "report" | "replace", string>;
@@ -92,6 +93,8 @@ export const restoreEn: RestoreText = {
       "The data root holds conversations; confirm on a terminal, or pass --yes to replace it.",
     cancelled: "Nothing was changed.",
     passphrasePrompt: "Passphrase of the backup's secrets: ",
+    passphraseNeeded:
+      "The backup's secrets need their passphrase and none was given: pass --passphrase-file, set PENGUIN_BACKUP_PASSPHRASE, or pass --no-secrets to restore without them. Nothing was changed.",
     wrongPassphraseRetry: "That passphrase does not open the secrets. Try again.",
     progress: (step, percent) => `${step}${percent === null ? "" : ` ${percent}%`}`,
     steps: {
@@ -161,6 +164,8 @@ export const restoreZh: RestoreText = {
     needsYes: "数据根目录中已有对话：请在终端上确认，或加 --yes 直接替换。",
     cancelled: "没有做任何改动。",
     passphrasePrompt: "备份密钥段的口令：",
+    passphraseNeeded:
+      "备份的密钥段需要口令，但未提供：请用 --passphrase-file、设置 PENGUIN_BACKUP_PASSPHRASE，或加 --no-secrets 不带密钥恢复。未做任何改动。",
     wrongPassphraseRetry: "口令打不开密钥段，请重试。",
     progress: (step, percent) => `${step}${percent === null ? "" : ` ${percent}%`}`,
     steps: {

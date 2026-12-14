@@ -7,11 +7,14 @@
  *   to ask in; without it the command fails with one error line and nothing changes.
  * - With `--yes` the backup's data is in place and the old data root is kept beside it.
  * - A live server on the data root refuses the restore.
+ * - Encrypted secrets with no passphrase and an input that gives none (stdin from /dev/null)
+ *   fail with one error line, changing nothing, rather than ending as if they succeeded.
  */
 import fs from "node:fs";
 import net from "node:net";
 import os from "node:os";
 import path from "node:path";
+import { PassThrough } from "node:stream";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cli } from "../src/index.js";
 
@@ -136,6 +139,34 @@ describe("penguin restore", () => {
       expect(refused.err).toMatch(/^error: server_holds_root: /);
     } finally {
       server.close();
+    }
+  });
+
+  it("fails with one error line when the secrets need a passphrase and the input gives none", async () => {
+    const passFile = path.join(base, "pass.txt");
+    fs.writeFileSync(passFile, "correct horse battery staple\n");
+    const made = await run([
+      "backup",
+      "--root",
+      source,
+      "--out",
+      backups,
+      "--passphrase-file",
+      passFile,
+    ]);
+    expect(made.code).toBe(0);
+    const file = path.join(backups, fs.readdirSync(backups)[0]!);
+    const empty = new PassThrough();
+    empty.end();
+    const realStdin = Object.getOwnPropertyDescriptor(process, "stdin")!;
+    Object.defineProperty(process, "stdin", { value: empty, configurable: true });
+    try {
+      const refused = await run(["restore", file, "--root", target, "--yes"]);
+      expect(refused.code).toBe(1);
+      expect(refused.err).toMatch(/^error: usage: .*--passphrase-file/m);
+      expect(fs.existsSync(target)).toBe(false);
+    } finally {
+      Object.defineProperty(process, "stdin", realStdin);
     }
   });
 });
