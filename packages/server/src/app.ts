@@ -234,7 +234,7 @@ function liveTree(boot: Omit<ServerBoot, "tree">, initial: ModuleTree): ServerBo
  * `plugins` is what index.ts's loadPlugins shim imported — handed in rather than registered
  * by the caller because the platform boots inside this function, and everything it claims has
  * to be in the registry first. The platform builds its own host from the Projects' closure
- * either way (plugin/loader.ts); this only lets it reuse objects already imported, and lets a
+ * either way (loadPluginHost); this only lets it reuse objects already imported, and lets a
  * platform older than that move find a host at all.
  *
  * `testPlugins` is the other half of that: entries a TEST stands up in process, which no

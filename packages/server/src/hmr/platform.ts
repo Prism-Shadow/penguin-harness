@@ -84,7 +84,8 @@ import type { Interfaces, MembersOf, ReassemblyChange } from "./capabilities.js"
 import { PLUGINS_RESOURCE_ID, pluginHostFrom } from "@prismshadow/penguin-library-plugin/host";
 import type { DocsSync } from "../services/docs-sync.js";
 import type { PluginHost } from "@prismshadow/penguin-library-plugin/host";
-import { loadPluginHost, pluginBases } from "../plugin/loader.js";
+import { loadPluginHost, pluginBases } from "@prismshadow/penguin-library-plugin/loader";
+import { ensurePluginPlatformPorts } from "../plugin/platform-ports.js";
 import { listPreinstalledOnce } from "../services/preinstall-once.js";
 import { relistSystemAppModules } from "@prismshadow/penguin-library-plugin/system-app-relist";
 import { PluginModulePreinstallsRepo } from "@prismshadow/penguin-library-setting/repos/plugin-module-preinstalls";
@@ -803,6 +804,8 @@ async function resumeStopped(
  */
 export const platformImpl: Impl<PlatformApi, PlatformCtx> = {
   async create(ctx, context) {
+    // A pushed platform has its own copy of the plugin library.
+    ensurePluginPlatformPorts();
     // Taken HERE, once: this create() is what a push boots, and only its first inner boot is
     // the push's. A re-assembly later boots the same inner impl with nobody waiting on it.
     let push = takePushSlip(ctx.resources);

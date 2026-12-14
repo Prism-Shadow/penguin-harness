@@ -2,7 +2,7 @@
  * The server's platform facts the plugin library package reads through ports, bound once here:
  * where a pushed bundle's assets are unpacked (hmr/asset-archives.ts), the platform's own
  * interface table (ifaces.json), and whether this process runs from a development checkout.
- * The server's plugin import paths call {@link ensurePluginPlatformPorts} before anything loads.
+ * The startup fallback and each platform bundle call {@link ensurePluginPlatformPorts} before anything loads.
  */
 import {
   bindPluginPlatformPorts,

@@ -36,7 +36,8 @@ import { resolveServerConfig, type ServerConfig } from "./config.js";
 import { clearInitialAdminPassword, renderFirstLoginNotice } from "./initial-password.js";
 import { applyProxySettings, installGlobalProxyDispatcher } from "./net/proxy.js";
 import type { PluginHost } from "@prismshadow/penguin-library-plugin/host";
-import { loadPluginHost } from "./plugin/loader.js";
+import { loadPluginHost } from "@prismshadow/penguin-library-plugin/loader";
+import { ensurePluginPlatformPorts } from "./plugin/platform-ports.js";
 import { attachTerminalWebSocket } from "@prismshadow/penguin-library-terminal/ws";
 import { originRule } from "@prismshadow/penguin-library-http/public-origin";
 import { attachUpgradeSeam, platformUpgradeDeps } from "./hmr/upgrade-seam.js";
@@ -271,18 +272,11 @@ class PenguinServer {
   }
 
   /**
-   * A SHIM, since the platform loads its own (plugin/loader.ts's loadPluginHost, called from
-   * the platform's create()). Which plugins a deployment runs, and how that list is read, is
-   * policy — it ships by push, and a machine whose program predates a new rule must still
-   * learn it. What this keeps working is one case: a platform OLDER than that move, pushed
-   * onto this runtime, which claims the host and never builds one. It goes when no such
-   * platform is worth rolling back to.
-   *
-   * A plugin that fails to load is skipped with a warning instead of taking the server
-   * down: the capability it would have provided stays unavailable, which a deployment can
-   * recover from, whereas a server that refuses to boot serves nobody.
+   * Older platforms claim a preloaded host instead of building their own. Keep this
+   * fallback for rollback; the current platform selects plugins from its own assets.
    */
   async loadPlugins(): Promise<void> {
+    ensurePluginPlatformPorts();
     this.plugins = await loadPluginHost(this.host.resources, this.config.root);
   }
 

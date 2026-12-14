@@ -15,7 +15,7 @@ import type { AgentConfig } from "@prismshadow/penguin-library-agent/contract";
 import type { PluginPackages } from "@prismshadow/penguin-library-plugin/mechanisms";
 import type { Workbenches } from "@prismshadow/penguin-library-workbench";
 import type { PluginLibrary } from "@prismshadow/penguin-library-plugin/library-module";
-import { pluginBases, readPluginClosure } from "../../plugin/loader.js";
+import { pluginBases, readPluginClosure } from "@prismshadow/penguin-library-plugin/loader";
 import type { Sessions as ManagerIface } from "@prismshadow/penguin-library-platform/session-manager";
 import { pluginUninstallWorkbenches } from "../../plugin/platform-ports.js";
 import { PluginServerUninstall } from "@prismshadow/penguin-library-plugin/plugin-server-uninstall";

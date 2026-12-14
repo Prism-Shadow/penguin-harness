@@ -9,7 +9,7 @@ import { Hono } from "hono";
 import { Bind, Component, Use } from "@prismshadow/penguin-core/kernel";
 import type { AppEnv } from "@prismshadow/penguin-library-auth/middleware";
 import type { Config, Db, Hmr, Reassembly } from "../../hmr/capabilities.js";
-import { pluginBases } from "../../plugin/loader.js";
+import { pluginBases } from "@prismshadow/penguin-library-plugin/loader";
 import type { Machines } from "../../machines/service.js";
 import { MachinesRepo } from "@prismshadow/penguin-library-machine/machine";
 import type { PluginModules, PluginPackages } from "@prismshadow/penguin-library-plugin/mechanisms";
