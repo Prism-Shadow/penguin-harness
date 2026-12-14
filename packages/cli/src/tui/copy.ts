@@ -16,6 +16,8 @@ export interface TuiCopy {
     readonly logoutDesc: string;
     readonly defaultDesc: string;
     readonly settingsDesc: string;
+    readonly permissionsDesc: string;
+    readonly tasksDesc: string;
     readonly sessionDesc: string;
     readonly switchModelDesc: string;
     readonly thinkingDesc: string;
@@ -87,6 +89,9 @@ export interface TuiCopy {
     readonly settingsSessionsLabel: string;
     readonly settingsSessionsDetail: string;
     readonly settingsSessionLazy: string;
+    readonly settingsPermissionsLabel: string;
+    readonly settingsPermissionsDetail: string;
+    readonly settingsPermissionsDefault: string;
     readonly agentTitle: string;
     readonly agentSubtitle: string;
     readonly agentEmpty: string;
@@ -183,6 +188,8 @@ const EN_TUI_COPY: TuiCopy = {
     logoutDesc: "Remove a stored API key or model",
     defaultDesc: "Set the Project default model",
     settingsDesc: "Open quick settings menu",
+    permissionsDesc: "View or change tool approval mode",
+    tasksDesc: "Inspect subagent tasks (read-only)",
     sessionDesc: "Show current Session, Workspace, and usage details",
     switchModelDesc: "Switch model (<provider> <model_id>, compacts first)",
     thinkingDesc: "Show or set the thinking level",
@@ -261,6 +268,9 @@ const EN_TUI_COPY: TuiCopy = {
     settingsSessionsLabel: "Sessions",
     settingsSessionsDetail: "Resume another Session for this Agent (/resume)",
     settingsSessionLazy: "new conversation",
+    settingsPermissionsLabel: "Permissions",
+    settingsPermissionsDetail: "Change tool approval mode (/permissions)",
+    settingsPermissionsDefault: "server default",
     agentTitle: "Switch Agent",
     agentSubtitle: "Starts a fresh conversation on the selected Agent",
     agentEmpty: "No Agents found in this Project.",
@@ -371,6 +381,8 @@ const ZH_TUI_COPY: TuiCopy = {
     logoutDesc: "移除已保存的 API Key 或模型",
     defaultDesc: "设置当前 Project 的默认模型",
     settingsDesc: "打开快捷设置菜单",
+    permissionsDesc: "查看或切换工具审批模式",
+    tasksDesc: "查看子 Agent 任务状态（只读）",
     sessionDesc: "查看当前 Session、Workspace 与用量详情",
     switchModelDesc: "切换模型（<provider> <model_id>，先压缩上下文）",
     thinkingDesc: "查看或设置思考等级",
@@ -446,6 +458,9 @@ const ZH_TUI_COPY: TuiCopy = {
     settingsSessionsLabel: "会话",
     settingsSessionsDetail: "恢复当前 Agent 的其他 Session（/resume）",
     settingsSessionLazy: "新对话",
+    settingsPermissionsLabel: "权限与审批",
+    settingsPermissionsDetail: "切换工具审批模式（/permissions）",
+    settingsPermissionsDefault: "服务端默认",
     agentTitle: "切换 Agent",
     agentSubtitle: "在所选 Agent 下开启新对话",
     agentEmpty: "当前 Project 下没有 Agent。",

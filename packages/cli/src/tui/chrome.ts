@@ -13,6 +13,13 @@ import { formatModelLabel, type ModelTarget } from "../switch-model-command.js";
 import type { Transcript, TranscriptState } from "../transcript/index.js";
 import { buildTuiSlashCommands, type PluginModeDescriptor } from "./commands.js";
 import type { TuiCopy } from "./copy.js";
+import { projectFooterAgents } from "./footer-agents.js";
+import {
+  createFooterDataController,
+  mergeFooterUsageCost,
+  normalizeFooterText,
+  type FooterDataSnapshot,
+} from "./footer-data.js";
 import { buildModelChoices } from "./pickers.js";
 import {
   projectActivity,
@@ -23,6 +30,7 @@ import {
 } from "./projection.js";
 import { isReadyChatModel } from "./scoped-models.js";
 import type {
+  FooterAgent,
   FooterState,
   ModelChoice,
   NoticeTone,
@@ -116,7 +124,7 @@ export function bannerSetupState(readiness: ModelReadiness | undefined): Session
 
 /** Active approval mode for the live or pending session. */
 export function activeApprovalMode(session: InteractiveSession): string | undefined {
-  return session.session?.approvalMode ?? session.pending?.approvalMode;
+  return normalizeFooterText(session.session?.approvalMode ?? session.pending?.approvalMode);
 }
 
 /** Active thinking level display value for the live or pending session. */
@@ -263,9 +271,14 @@ export function buildFooterState(input: {
   readonly pluginModes: readonly PluginModeDescriptor[];
   readonly remote: boolean;
   readonly copy: TuiCopy;
+  readonly footerData?: FooterDataSnapshot;
 }): FooterState {
-  const { session, transcript, state, cachedModels, t, pluginModes, remote, copy } = input;
-  const usage = projectUsage(state.usage);
+  const { session, transcript, state, cachedModels, t, pluginModes, remote, copy, footerData } =
+    input;
+  const usage = mergeFooterUsageCost(projectUsage(state.usage), {
+    ...(footerData?.costUsd !== undefined ? { costUsd: footerData.costUsd } : {}),
+    ...(footerData?.costLabel !== undefined ? { costLabel: footerData.costLabel } : {}),
+  });
   const activeModes = [...session.composerModes].map(
     (name) => pluginModes.find((m) => m.name === name)?.command ?? name,
   );
@@ -276,17 +289,26 @@ export function buildFooterState(input: {
     (cachedModels === undefined && session.projectDefault !== null);
   const model = footerModelLabel(session, cachedModels, t, copy.locale);
   const thinkingLevel = hasActiveModel ? activeThinkingDisplay(session, transcript) : undefined;
-  const approvalMode = activeApprovalMode(session);
+  const approvalMode =
+    activeApprovalMode(session) ??
+    (session.session === null ? copy.pickers.settingsPermissionsDefault : undefined);
+  const title =
+    normalizeFooterText(session.session?.title) ?? normalizeFooterText(footerData?.title);
+  const branch = normalizeFooterText(footerData?.branch);
+  const agents = projectFooterAgents(transcript, copy.locale);
   return {
     agent: session.session?.agentId ?? session.agentId,
     ...(model !== undefined ? { model } : {}),
     ...(thinkingLevel ? { thinkingLevel } : {}),
     workspace: activeWorkspace(session),
+    ...(title !== undefined ? { title } : {}),
+    ...(branch !== undefined ? { branch } : {}),
     remote,
     connection: session.banner.connectionLabel,
     ...(approvalMode ? { approvalMode } : {}),
     ...(usage !== undefined ? { usage } : {}),
     ...(statusText !== undefined ? { statusText } : {}),
+    agents,
   };
 }
 
@@ -315,6 +337,43 @@ function sameBanner(a: SessionBanner | null, b: SessionBanner): boolean {
   return true;
 }
 
+function sameNumberArray(
+  a: readonly number[] | undefined,
+  b: readonly number[] | undefined,
+): boolean {
+  if (a === b) return true;
+  if (!a || !b || a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i += 1) {
+    if (a[i] !== b[i]) return false;
+  }
+  return true;
+}
+
+function sameFooterAgents(
+  a: readonly FooterAgent[] | undefined,
+  b: readonly FooterAgent[] | undefined,
+): boolean {
+  if (a === b) return true;
+  const left = a ?? [];
+  const right = b ?? [];
+  if (left.length !== right.length) return false;
+  for (let i = 0; i < left.length; i += 1) {
+    const la = left[i]!;
+    const rb = right[i]!;
+    if (
+      la.id !== rb.id ||
+      la.label !== rb.label ||
+      la.detail !== rb.detail ||
+      la.toolCount !== rb.toolCount ||
+      la.tokens !== rb.tokens ||
+      la.waiting !== rb.waiting
+    ) {
+      return false;
+    }
+  }
+  return true;
+}
+
 function sameUsage(a: UsageSummary | undefined, b: UsageSummary | undefined): boolean {
   if (a === b) return true;
   if (!a || !b) return false;
@@ -322,12 +381,25 @@ function sameUsage(a: UsageSummary | undefined, b: UsageSummary | undefined): bo
     a.contextTokens === b.contextTokens &&
     a.contextWindow === b.contextWindow &&
     a.contextPercent === b.contextPercent &&
+    a.contextStale === b.contextStale &&
     a.totalTokens === b.totalTokens &&
+    a.inputTokens === b.inputTokens &&
+    a.outputTokens === b.outputTokens &&
+    a.cacheRead === b.cacheRead &&
+    a.cacheWrite === b.cacheWrite &&
+    a.cacheHitPercent === b.cacheHitPercent &&
     a.costUsd === b.costUsd &&
     a.elapsed === b.elapsed &&
+    a.tps === b.tps &&
+    a.tpsEstimated === b.tpsEstimated &&
+    a.ttftMs === b.ttftMs &&
+    a.tpsMean === b.tpsMean &&
+    a.tpsP10 === b.tpsP10 &&
+    a.tpsP95 === b.tpsP95 &&
     a.contextLabel === b.contextLabel &&
     a.tokensLabel === b.tokensLabel &&
-    a.costLabel === b.costLabel
+    a.costLabel === b.costLabel &&
+    sameNumberArray(a.speedTrend, b.speedTrend)
   );
 }
 
@@ -338,11 +410,14 @@ function sameFooter(a: FooterState | null, b: FooterState): boolean {
     a.model === b.model &&
     a.thinkingLevel === b.thinkingLevel &&
     a.workspace === b.workspace &&
+    a.title === b.title &&
+    a.branch === b.branch &&
     a.remote === b.remote &&
     a.connection === b.connection &&
     a.approvalMode === b.approvalMode &&
     a.statusText === b.statusText &&
-    sameUsage(a.usage, b.usage)
+    sameUsage(a.usage, b.usage) &&
+    sameFooterAgents(a.agents, b.agents)
   );
 }
 
@@ -413,6 +488,13 @@ export function createScreenSync(deps: ScreenSyncDeps): ScreenSyncController {
   let lastLocalNotices: readonly LocalNotice[] | null = null;
   let syncScheduled = false;
 
+  const footerData = createFooterDataController({
+    onChange: () => {
+      scheduleSync();
+    },
+    isDisposed: () => deps.isLeaving(),
+  });
+
   const getModelChoices = (): ModelChoice[] => {
     const source = deps.getCachedModels();
     const target = activeModelTarget(deps.getSession(), source);
@@ -438,6 +520,13 @@ export function createScreenSync(deps: ScreenSyncDeps): ScreenSyncController {
       remote,
       t: deps.t,
     });
+    const footerDataSnapshot = footerData.observe({
+      session,
+      state,
+      workspace: activeWorkspace(session),
+      remote,
+      locale: deps.copy.locale,
+    });
     const footer = buildFooterState({
       session,
       transcript,
@@ -447,6 +536,7 @@ export function createScreenSync(deps: ScreenSyncDeps): ScreenSyncController {
       pluginModes: deps.getPluginModes(),
       remote,
       copy: deps.copy,
+      footerData: footerDataSnapshot,
     });
     const models = getModelChoices();
     const activity: ScreenActivity = { status: "idle" };
@@ -556,6 +646,13 @@ export function createScreenSync(deps: ScreenSyncDeps): ScreenSyncController {
       changed = true;
     }
 
+    const footerDataSnapshot = footerData.observe({
+      session,
+      state,
+      workspace: activeWorkspace(session),
+      remote,
+      locale: deps.copy.locale,
+    });
     const nextFooter = buildFooterState({
       session,
       transcript,
@@ -565,6 +662,7 @@ export function createScreenSync(deps: ScreenSyncDeps): ScreenSyncController {
       pluginModes: deps.getPluginModes(),
       remote,
       copy: deps.copy,
+      footerData: footerDataSnapshot,
     });
     if (!sameFooter(lastFooter, nextFooter)) {
       lastFooter = nextFooter;
@@ -623,6 +721,7 @@ export function createScreenSync(deps: ScreenSyncDeps): ScreenSyncController {
 
   const cancelPending = (): void => {
     syncScheduled = false;
+    footerData.dispose();
   };
 
   return {
