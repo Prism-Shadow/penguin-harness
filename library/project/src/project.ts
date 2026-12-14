@@ -13,6 +13,7 @@ import type {
   ThinkingLevelName,
 } from "@prismshadow/penguin-core";
 import { Interface } from "@prismshadow/penguin-core/kernel";
+import type { SkippedPath } from "@prismshadow/penguin-library-http/remove-tree";
 import type { AccessibleProjectRow, ProjectRow } from "./repos/projects.js";
 import type { MemberRow } from "./repos/members.js";
 import type { AgentRow } from "./repos/agents.js";
@@ -415,8 +416,9 @@ export abstract class ProjectLifecycle {
   abstract takenProjectIds(): Promise<string[]>;
   abstract provisionInitialProject(user: UserRow, isAdmin: boolean): Promise<void>;
   abstract renameProject(userId: string, projectId: string, name: string): Promise<ProjectSummary>;
-  abstract deleteProject(userId: string, projectId: string): Promise<void>;
-  abstract destroyProject(projectId: string): Promise<void>;
+  /** Resolves with the entries of the Project's folder the OS refused to remove. */
+  abstract deleteProject(userId: string, projectId: string): Promise<SkippedPath[]>;
+  abstract destroyProject(projectId: string): Promise<SkippedPath[]>;
   abstract listMembers(userId: string, projectId: string): MemberInfo[];
   abstract addMember(userId: string, projectId: string, targetUserId: string): MemberInfo;
   abstract removeMember(userId: string, projectId: string, targetUserId: string): void;

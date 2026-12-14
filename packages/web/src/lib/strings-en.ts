@@ -6896,6 +6896,23 @@ Example: Optimize the current app's interface so complete beginners with no tech
     crashed: "[Error]: this part of the page could not be shown",
     reload: "Reload",
   },
+  leftovers: {
+    title: { session: "Chat deleted", project: "Project deleted" },
+    permission: (n: number) =>
+      n === 1
+        ? "1 file could not be removed: the server lacks permission. You can remove it by hand:"
+        : `${n} files could not be removed: the server lacks permission. You can remove them by hand:`,
+    mixed: (n: number) =>
+      n === 1
+        ? "1 file could not be removed: the server lacks permission, or it is in use. You can remove it by hand:"
+        : `${n} files could not be removed: the server lacks permission, or they are in use. You can remove them by hand:`,
+    more: (n: number) => `${n} more not listed.`,
+    label: "Files not removed",
+    copy: "Copy paths",
+    copied: "Paths copied",
+    copyFailed: "Could not copy; select the paths and copy them by hand",
+    close: "OK",
+  },
   errors: {
     networkError: "Network error, please check your connection",
     notTheServer: {

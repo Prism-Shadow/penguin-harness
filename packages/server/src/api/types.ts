@@ -1055,6 +1055,7 @@ export type {
   SessionContextResponse,
   SessionCreateRequest,
   SessionCreateResponse,
+  SessionDeleteResponse,
   SessionForkRequest,
   SessionForkResponse,
   SessionPatchRequest,
@@ -1094,6 +1095,7 @@ export type {
 export type {
   ProjectCreateRequest,
   ProjectCreateResponse,
+  ProjectDeleteResponse,
   ProjectUpdateRequest,
   ProjectUpdateResponse,
   ProjectsResponse,
@@ -1115,6 +1117,9 @@ export type {
 } from "@prismshadow/penguin-library-session/archived-sessions-service";
 
 export type { SessionResponse } from "@prismshadow/penguin-library-session/session";
+
+export type { SkippedCode, SkippedPath } from "@prismshadow/penguin-library-http/remove-tree";
+export type { SkippedPaths } from "@prismshadow/penguin-library-http/skipped-paths";
 
 export type { InstallResponse } from "@prismshadow/penguin-library-setting/install-routes";
 
