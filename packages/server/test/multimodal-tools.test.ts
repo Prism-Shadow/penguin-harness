@@ -43,7 +43,14 @@ const BASE = `/api/projects/${PROJECT}`;
 const IMAGE = { provider: "custom", modelId: "gpt-image-2.5-flare" };
 const CHAT = { provider: "custom", modelId: "deepseek-v4-pro" };
 const PNG = Buffer.from("89504e470d0a1a0a0000000d49484452", "hex");
-const USAGE = { cached_tokens: 0, prompt_tokens: 12, thoughts_tokens: 0, response_tokens: 4096 };
+/** One MMSP usage bucket of `n` text Tokens (MMSP 0.6.0 splits every bucket by modality). */
+const text = (n: number) => ({ text: n, image: 0, video: 0, audio: 0, tool: 0 });
+const USAGE = {
+  cached_tokens: text(0),
+  prompt_tokens: text(12),
+  thoughts_tokens: text(0),
+  response_tokens: text(4096),
+};
 
 /** The plugin as the loader hands it to the host: its classes paired with their generated manifests. */
 async function shippedPlugin(): Promise<PluginHost> {

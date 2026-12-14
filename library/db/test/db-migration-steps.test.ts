@@ -314,6 +314,7 @@ describe("2026-09-23-machines-columns → current: 2026-10-04-browser-extensions
         "2026-11-19-plugin-module-requests",
         "2026-11-19-plugin-module-preinstalls",
         "2026-11-26-project-data-migrations",
+        "2026-12-09-usage-records-modalities",
       ]);
       db.exec("PRAGMA foreign_keys = ON");
       db.exec(
@@ -382,6 +383,7 @@ describe("a sessions table from before the sidebar mark: 2026-10-12-sessions-kep
         "2026-11-19-plugin-module-requests",
         "2026-11-19-plugin-module-preinstalls",
         "2026-11-26-project-data-migrations",
+        "2026-12-09-usage-records-modalities",
       ]);
       expect(db.prepare("SELECT session_id, kept_at FROM sessions").all()).toEqual([
         { session_id: "s1", kept_at: null },
@@ -444,6 +446,7 @@ describe("an agent_api table from before the session settings: 2026-10-14-agent-
         "2026-11-19-plugin-module-requests",
         "2026-11-19-plugin-module-preinstalls",
         "2026-11-26-project-data-migrations",
+        "2026-12-09-usage-records-modalities",
       ]);
       expect(db.prepare("SELECT * FROM agent_api").get()).toMatchObject({
         enabled: 1,
@@ -509,6 +512,7 @@ describe("an agent_api table from before the concurrency limit: 2026-10-14-agent
         "2026-11-19-plugin-module-requests",
         "2026-11-19-plugin-module-preinstalls",
         "2026-11-26-project-data-migrations",
+        "2026-12-09-usage-records-modalities",
       ]);
       expect(db.prepare("SELECT * FROM agent_api").get()).toMatchObject({
         enabled: 1,
@@ -562,6 +566,7 @@ describe("a machines table from before the adoption times: 2026-10-16-machines-a
         "2026-11-19-plugin-module-requests",
         "2026-11-19-plugin-module-preinstalls",
         "2026-11-26-project-data-migrations",
+        "2026-12-09-usage-records-modalities",
       ]);
       expect(db.prepare("SELECT address, adopted_at FROM machines").all()).toEqual([
         { address: "ssh:nas", adopted_at: null },
@@ -612,6 +617,7 @@ describe("a database from before the account's drafts: 2026-10-26-user-drafts", 
         "2026-11-19-plugin-module-requests",
         "2026-11-19-plugin-module-preinstalls",
         "2026-11-26-project-data-migrations",
+        "2026-12-09-usage-records-modalities",
       ]);
       db.exec("PRAGMA foreign_keys = ON");
       db.exec(
@@ -679,6 +685,7 @@ describe("a usage table from before the purpose column: 2026-11-19-usage-records
         "2026-11-19-plugin-module-requests",
         "2026-11-19-plugin-module-preinstalls",
         "2026-11-26-project-data-migrations",
+        "2026-12-09-usage-records-modalities",
       ]);
       expect(db.prepare("SELECT session_id, purpose FROM usage_records").all()).toEqual([
         { session_id: "s1", purpose: null },
@@ -704,6 +711,55 @@ describe("a usage table from before the purpose column: 2026-11-19-usage-records
   });
 });
 
+// Given a usage table from before the modality split, the upgrade adds the column while a pushed
+// platform boots, every existing row stays all text (NULL), and down keeps the splits recorded since.
+describe("a usage table from before the modality split: 2026-12-09-usage-records-modalities", () => {
+  /** A root through 2026-11-26-project-data-migrations whose usage_records table has no `modalities` column. */
+  function openPreModalities(): DatabaseSync {
+    const db = openFresh();
+    db.exec("ALTER TABLE usage_records DROP COLUMN modalities");
+    stampThrough(db, "2026-11-26-project-data-migrations");
+    return db;
+  }
+
+  const insertUsage = (db: DatabaseSync) =>
+    db.exec(
+      "INSERT INTO usage_records (ts, date, project_id, agent_id, session_id, provider, model_id," +
+        " cache_read, cache_write, output, total)" +
+        " VALUES ('2026-12-09T00:00:00.000Z', '2026-12-09', 'p1', 'coder', 's1', 'openai', 'gpt', 1, 2, 3, 6)",
+    );
+
+  it("adds the column while a pushed platform boots, leaving every existing row all text", () => {
+    const db = openPreModalities();
+    try {
+      insertUsage(db);
+      expect(migrate(db, { swapPath: true }).applied).toEqual([
+        "2026-12-09-usage-records-modalities",
+      ]);
+      expect(db.prepare("SELECT session_id, modalities FROM usage_records").all()).toEqual([
+        { session_id: "s1", modalities: null },
+      ]);
+    } finally {
+      db.close();
+    }
+  });
+
+  it("down keeps the column and the splits in it", () => {
+    const db = openPreModalities();
+    try {
+      insertUsage(db);
+      migrate(db);
+      db.exec(`UPDATE usage_records SET modalities = '{"output":{"image":3}}'`);
+      rollbackTo(db, "2026-11-26-project-data-migrations");
+      expect(db.prepare("SELECT modalities FROM usage_records").get()).toEqual({
+        modalities: '{"output":{"image":3}}',
+      });
+    } finally {
+      db.close();
+    }
+  });
+});
+
 // Given a database from before the module requests, the upgrade adds their table on the swap
 // path, a request outlives its Project with no Project named, and down takes the table away.
 describe("a database from before the module requests: 2026-11-19-plugin-module-requests", () => {
@@ -722,6 +778,7 @@ describe("a database from before the module requests: 2026-11-19-plugin-module-r
         "2026-11-19-plugin-module-requests",
         "2026-11-19-plugin-module-preinstalls",
         "2026-11-26-project-data-migrations",
+        "2026-12-09-usage-records-modalities",
       ]);
       db.exec("PRAGMA foreign_keys = ON");
       db.exec(
@@ -776,6 +833,7 @@ describe("a database from before the preinstall record: 2026-11-19-plugin-module
       expect(migrate(db, { swapPath: true }).applied).toEqual([
         "2026-11-19-plugin-module-preinstalls",
         "2026-11-26-project-data-migrations",
+        "2026-12-09-usage-records-modalities",
       ]);
       const record = db.prepare(
         "INSERT OR IGNORE INTO plugin_module_preinstalls (package, project_id, listed_at) VALUES (?, ?, ?)",
@@ -826,6 +884,7 @@ describe("a database from before the project data migrations record: 2026-11-26-
     try {
       expect(migrate(db, { swapPath: true }).applied).toEqual([
         "2026-11-26-project-data-migrations",
+        "2026-12-09-usage-records-modalities",
       ]);
       const begin = db.prepare(
         "INSERT OR IGNORE INTO project_data_migrations (name, project_id, begun_at) VALUES (?, ?, ?)",

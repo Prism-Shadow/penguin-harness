@@ -104,7 +104,7 @@ export {
  * reader could have seen.
  */
 
-/** Cost formula: sum of the three buckets at the tier these Tokens ran in, USD per million. */
+/** Cost formula: the buckets at the tier these Tokens ran in, modality by modality (core usageCostUsd). */
 function costOf(sums: UsageModelSums, tiered: TieredRates): number {
   return requestCostUsd(sums, sums.peak ? tiered.peak : tiered.offPeak);
 }

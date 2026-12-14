@@ -9,6 +9,11 @@ import {
   offPeakAt,
 } from "@prismshadow/penguin-library-model/model-catalog/catalog";
 import type { PricingRates, TieredRates } from "@prismshadow/penguin-library-model";
+import {
+  usageCostParts,
+  usageCostUsd,
+  type UsageCounts,
+} from "@prismshadow/penguin-core/usage-cost";
 
 export type { PricingRates, TieredRates };
 import type { CostParts } from "./trace.js";
@@ -24,35 +29,24 @@ export type PricingLookup = (
   modelId: string,
 ) => Promise<TieredRates | undefined>;
 
-/** The "model price" formula: the three buckets at the given rates (USD per million Tokens), in USD. */
-export function requestCostUsd(
-  counts: { cacheRead: number; cacheWrite: number; output: number },
-  rates: PricingRates,
-): number {
-  return (
-    (counts.cacheRead * rates.cacheRead +
-      counts.cacheWrite * rates.cacheWrite +
-      counts.output * rates.output) /
-    1e6
-  );
+/**
+ * The "model price" formula (core's usageCostUsd): each bucket's Tokens at their modality's rate
+ * (USD per million Tokens, a modality without its own price at the text price) plus each billed
+ * tool call at the per-call price, in USD. A count without a breakdown is all text.
+ */
+export function requestCostUsd(counts: UsageCounts, rates: PricingRates): number {
+  return usageCostUsd(counts, rates);
 }
 
 /** A cost split with nothing in any bucket: where a running sum of splits starts. */
 export const ZERO_COST_PARTS: CostParts = { cacheRead: 0, cacheWrite: 0, output: 0 };
 
 /**
- * {@link requestCostUsd} kept bucket by bucket: each bucket's Tokens at its own rate, in USD.
- * Given the rates a cost was priced at, the parts add up to that cost.
+ * {@link requestCostUsd} kept bucket by bucket: each bucket's Tokens at their rates, in USD, a
+ * tool call's cost in `output`. Given the rates a cost was priced at, the parts add up to that cost.
  */
-export function requestCostParts(
-  counts: { cacheRead: number; cacheWrite: number; output: number },
-  rates: PricingRates,
-): CostParts {
-  return {
-    cacheRead: (counts.cacheRead * rates.cacheRead) / 1e6,
-    cacheWrite: (counts.cacheWrite * rates.cacheWrite) / 1e6,
-    output: (counts.output * rates.output) / 1e6,
-  };
+export function requestCostParts(counts: UsageCounts, rates: PricingRates): CostParts {
+  return usageCostParts(counts, rates);
 }
 
 /** Two cost splits added bucket by bucket. */

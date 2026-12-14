@@ -174,12 +174,9 @@ describe("model-catalog", () => {
     for (const model of penguinGoModels) {
       expect(model.baseUrl, model.modelId).toBe(PENGUIN_GO_BASE_URL);
       expect(model.clientType, model.modelId).toBeDefined();
-      if (model.capability === "image") {
-        expect(model.imagePricing?.unit, model.modelId).toBe("usd_per_mtok");
-      } else if (model.modelId === "gemini-3.1-flash-image") {
-        // This preset has no list estimate for its separate text and image output rates.
+      if (model.modelId === "gemini-3.1-flash-image") {
+        // MMSP lists no Penguin Go price for this preset.
         expect(model.pricing, model.modelId).toBeUndefined();
-        expect(model.imagePricing, model.modelId).toBeUndefined();
       } else {
         expect(model.pricing?.unit, model.modelId).toBe("usd_per_mtok");
       }
@@ -506,14 +503,9 @@ describe("model-catalog", () => {
       "Qwen/Qwen3.8-27B",
       "Qwen/Qwen3.8-Flash-Next",
     ]);
-    // Tool models MMSP's registry prices nowhere: Google publishes per-image and per-audio rates
-    // MMSP does not fold into its buckets yet.
-    const UNPRICED_TOOLS = new Set([
-      "gemini-3.1-flash-lite-image",
-      "gemini-3.1-flash-image",
-      "gemini-3.8-flash-tts",
-      "gemini-3.8-flash-lite-tts",
-    ]);
+    // Tool models priced nowhere yet: Penguin Go's Gemini 3.1 Flash Image (its text and image
+    // rates are not recorded here).
+    const UNPRICED_TOOLS = new Set(["gemini-3.1-flash-image"]);
     for (const m of MODEL_CATALOG) {
       // A tool model (image generation) is priced and sized by the model-tool work, not by
       // these chat-row rules.
@@ -534,7 +526,18 @@ describe("model-catalog", () => {
           expect(rate, ref).toBeGreaterThanOrEqual(MIN_RATE_USD_PER_MTOK);
           expect(rate, ref).toBeLessThanOrEqual(MAX_RATE_USD_PER_MTOK);
         }
-        expect(Math.max(cache_write, output), ref).toBeGreaterThan(0);
+        // Per-million prices by modality share the text range; a per-call price is in USD per
+        // call and has none. Something must be billed: a text price, a modality's or a call's.
+        const media = (["image", "video", "audio"] as const).flatMap((k) =>
+          Object.values(m.pricing![k] ?? {}).filter((v): v is number => typeof v === "number"),
+        );
+        for (const rate of media) {
+          if (rate === 0) continue;
+          expect(rate, ref).toBeGreaterThanOrEqual(MIN_RATE_USD_PER_MTOK);
+          expect(rate, ref).toBeLessThanOrEqual(MAX_RATE_USD_PER_MTOK);
+        }
+        const call = m.pricing.tool?.output ?? 0;
+        expect(Math.max(cache_write, output, call, ...media), ref).toBeGreaterThan(0);
         continue;
       }
       if (m.pricing === undefined) {

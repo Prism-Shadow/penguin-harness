@@ -99,6 +99,10 @@ import {
   resolveEntryCredential,
   userText,
   withholdsThinking,
+  mapRates,
+  pricingRatesOf,
+  pricingTableOf,
+  sameRates,
 } from "@prismshadow/penguin-core";
 import {
   MODELSCOPE_PROVIDER_ID,
@@ -154,6 +158,9 @@ import {
   storedThinkingOverride,
 } from "@prismshadow/penguin-library-model/model-thinking-levels";
 import { migratePenguinGoRoutes } from "./project-config-migrations.js";
+import { migrateSeededPricesOnce } from "./seeded-price-migration.js";
+import { platformStatesModalityPrices, withLocalModalityTables } from "./platform-price-guard.js";
+import type { ProjectDataMigrations } from "@prismshadow/penguin-library-setting";
 import { presetProjectConfig } from "./project-config-seed.js";
 import {
   VISION_PROBE_IMAGE,
@@ -166,7 +173,6 @@ import {
 import { Component, Use } from "@prismshadow/penguin-core/kernel";
 import type { ProjectPaths } from "./ports.js";
 import { migrateMaxOutputTokensOnce } from "./max-output-tokens-migration.js";
-import type { ProjectDataMigrations } from "@prismshadow/penguin-library-setting";
 
 // Re-exported from library-http so project-config callers keep their import path.
 import { maskApiKey } from "@prismshadow/penguin-library-http/mask";
@@ -185,54 +191,37 @@ function optNum(v: unknown): number | undefined {
   return typeof v === "number" && Number.isFinite(v) ? v : undefined;
 }
 
-function platformPricingTable(pricing: PlatformCatalogPricing): RawTable {
-  return {
-    unit: pricing.unit,
-    cache_read: pricing.cacheRead,
-    cache_write: pricing.cacheWrite,
-    output: pricing.output,
-  };
-}
-
-function platformPricingMatches(value: unknown, pricing: PlatformCatalogPricing): boolean {
-  const stored = asTable(value);
-  return (
-    stored.unit === pricing.unit &&
-    stored.cache_read === pricing.cacheRead &&
-    stored.cache_write === pricing.cacheWrite &&
-    stored.output === pricing.output
-  );
-}
-
 /**
- * A stored `pricing` table as the three buckets, or undefined when it holds none: one present
- * bucket is a price, and a missing one reads as 0.
+ * The platform's whole price table as a row stores it: the three text prices and every modality
+ * table and per-call price it states. Penguin Go's prices are the platform's, so a table it lists
+ * replaces the row's entirely — a modality table the platform does not state goes. TEMPORARY
+ * (platform-price-guard.ts): while the platform states no modality price for the model at all,
+ * only the text prices are replaced and the row's own (`stored`) modality tables stay.
  */
-function pricingDtoOf(value: unknown): ModelPricingDto | undefined {
-  const pricing = asTable(value);
-  const cacheRead = optNum(pricing.cache_read);
-  const cacheWrite = optNum(pricing.cache_write);
-  const output = optNum(pricing.output);
-  if (cacheRead === undefined && cacheWrite === undefined && output === undefined) {
-    return undefined;
-  }
-  return { cacheRead: cacheRead ?? 0, cacheWrite: cacheWrite ?? 0, output: output ?? 0 };
+function platformPricingTable(pricing: PlatformCatalogPricing, stored?: unknown): RawTable {
+  const table = pricingTableOf(pricing);
+  return platformStatesModalityPrices(pricing) ? table : withLocalModalityTables(table, stored);
 }
 
-/** The same three numbers, or both absent. */
+/** Whether a stored table is already exactly the one the platform's prices make for it. */
+function platformPricingMatches(value: unknown, pricing: PlatformCatalogPricing): boolean {
+  return sameValue(value, platformPricingTable(pricing, value));
+}
+
+/** A stored `pricing` table as prices (see pricing-table.ts), or undefined when it holds none. */
+function pricingDtoOf(value: unknown): ModelPricingDto | undefined {
+  return pricingRatesOf(value);
+}
+
+/** The same prices, or both absent. */
 function samePricing(a: ModelPricingDto | undefined, b: ModelPricingDto | undefined): boolean {
   if (a === undefined || b === undefined) return a === b;
-  return a.cacheRead === b.cacheRead && a.cacheWrite === b.cacheWrite && a.output === b.output;
+  return sameRates(a, b);
 }
 
-/** A promotion's fraction off every bucket, rounded to six decimals the way `tieredRates` rounds. */
+/** A promotion's fraction off every price, rounded to six decimals the way `tieredRates` rounds. */
 function promotedRates(rates: PricingRates, discount: number): PricingRates {
-  const off = (v: number): number => Math.round(v * (1 - discount) * 1e6) / 1e6;
-  return {
-    cacheRead: off(rates.cacheRead),
-    cacheWrite: off(rates.cacheWrite),
-    output: off(rates.output),
-  };
+  return mapRates(rates, (v) => Math.round(v * (1 - discount) * 1e6) / 1e6);
 }
 
 /**
@@ -255,20 +244,12 @@ function tieredRates(provider: string, modelId: string, rates: PricingRates): Ti
   const schedule = entry?.offPeakDiscount;
   if (schedule === undefined || entry?.pricing === undefined)
     return { peak: rates, offPeak: rates };
-  const peak = entry.pricing;
-  const untouched =
-    rates.cacheRead === peak.cache_read &&
-    rates.cacheWrite === peak.cache_write &&
-    rates.output === peak.output;
-  if (!untouched) return { peak: rates, offPeak: rates };
-  const off = (v: number): number => Math.round(v * (1 - schedule.rate) * 1e6) / 1e6;
+  // "Untouched" compares the whole table: an edited modality price is an edited price.
+  const peak = pricingRatesOf(entry.pricing);
+  if (peak === undefined || !sameRates(rates, peak)) return { peak: rates, offPeak: rates };
   return {
     peak: rates,
-    offPeak: {
-      cacheRead: off(rates.cacheRead),
-      cacheWrite: off(rates.cacheWrite),
-      output: off(rates.output),
-    },
+    offPeak: mapRates(rates, (v) => Math.round(v * (1 - schedule.rate) * 1e6) / 1e6),
   };
 }
 
@@ -877,8 +858,9 @@ export class ProjectConfigService implements ProjectConfigStore {
   /** Optional for narrow service tests; OAuth refresh metadata lives in web.db, not TOML. */
   @Use() private readonly providerAuthTokens?: ModelProviderAuthTokens;
   /**
-   * The one-time migrations ledger, for the output-limit migration migrateStoredConfigs runs
-   * (max-output-tokens-migration.ts). Optional for narrow service tests, which then run none.
+   * The one-time migrations ledger, for the migrations migrateStoredConfigs runs
+   * (seeded-price-migration.ts, max-output-tokens-migration.ts). Optional for narrow service
+   * tests, which then run none.
    */
   @Use() private readonly dataMigrations?: ProjectDataMigrations;
   private get root(): string {
@@ -957,32 +939,40 @@ export class ProjectConfigService implements ProjectConfigStore {
    * with them at the 0.3.0 release preparation
    * (changelog/0.2.17/2026-10-15-backward-compatibility.md).
    *
-   * Each file read is then given the output-limit migration, once per Project as the ledger
-   * records it (max-output-tokens-migration.ts; kept until 1.0): an unparseable file is not, and
-   * is tried again at the next start, as is one whose write fails.
+   * Each file read is then given the seeded-price and output-limit migrations, each once per
+   * Project as the ledger records it (seeded-price-migration.ts, max-output-tokens-migration.ts;
+   * kept until 1.0): an unparseable file is not, and is tried again at the next start, as is one
+   * whose write fails. Each migration reads the file again, since the one before it may have
+   * rewritten it, and fails on its own.
    */
   async migrateStoredConfigs(): Promise<void> {
+    const migrations = [
+      { log: "seeded-prices", what: "prices", run: migrateSeededPricesOnce },
+      { log: "max-output-tokens", what: "output limits", run: migrateMaxOutputTokensOnce },
+    ];
     for (const { id } of await listProjectDirs(this.root)) {
-      let table: RawTable | null;
       try {
-        table = await this.readTable(id);
+        await this.readTable(id);
       } catch {
         // An unparseable file: the read that needs it reports it, with its own context.
         continue;
       }
       if (this.dataMigrations === undefined) continue;
-      try {
-        await migrateMaxOutputTokensOnce({
-          ledger: this.dataMigrations,
-          projectId: id,
-          table,
-          write: (next) => this.writeRaw(id, next),
-          now: () => new Date().toISOString(),
-        });
-      } catch (err) {
-        console.error(
-          `[max-output-tokens] ${id}: output limits not migrated yet, the next start tries again: ${err instanceof Error ? err.message : String(err)}`,
-        );
+      for (const { log, what, run } of migrations) {
+        try {
+          await run({
+            ledger: this.dataMigrations,
+            projectId: id,
+            // Read again: the migration before this one may have rewritten the file.
+            table: await this.readTable(id),
+            write: (next) => this.writeRaw(id, next),
+            now: () => new Date().toISOString(),
+          });
+        } catch (err) {
+          console.error(
+            `[${log}] ${id}: ${what} not migrated yet, the next start tries again: ${err instanceof Error ? err.message : String(err)}`,
+          );
+        }
       }
     }
   }
@@ -2157,14 +2147,7 @@ export class ProjectConfigService implements ProjectConfigStore {
       // The pickers' override: written only where it names two levels or more (omitted clears it).
       const thinkingOverride = storedThinkingOverride(entry.thinkingLevels);
       if (thinkingOverride !== undefined) next.thinking_levels = thinkingOverride;
-      if (entry.pricing !== undefined) {
-        next.pricing = {
-          unit: "usd_per_mtok",
-          cache_read: entry.pricing.cacheRead,
-          cache_write: entry.pricing.cacheWrite,
-          output: entry.pricing.output,
-        };
-      }
+      if (entry.pricing !== undefined) next.pricing = pricingTableOf(entry.pricing);
       // The row's own credential — an override of its group's — added/removed on top of the
       // old value per the request (migrates automatically with the base entry when the key
       // changes). It never touches the group's key, nor the ModelScope group's authorization,
@@ -2449,8 +2432,9 @@ export class ProjectConfigService implements ProjectConfigStore {
    * `[providers.penguin-go]` table in the file (the built-in catalog is not consulted): a field
    * the table holds is followed, the row storing only where it differs from the platform's
    * group value (the relay URL every model shares); a field the table lacks is written on the
-   * row in full. Existing advertised rows receive the platform's list price and promotion (an
-   * ended promotion is cleared); all other metadata and rows absent from the response are kept. Go-managed routes switch to
+   * row in full. Existing advertised rows receive the platform's list price — its whole table,
+   * modality tables and per-call price included, replacing the row's — and promotion (an ended
+   * promotion is cleared); all other metadata and rows absent from the response are kept. Go-managed routes switch to
    * MMSP, including model overrides; user-redirected endpoints retain their configuration.
    *
    * Authorization (`applyKeyToExisting`) also writes the delivered key once, as the group's
@@ -2498,7 +2482,7 @@ export class ProjectConfigService implements ProjectConfigStore {
       if (priceChanged || promotionChanged) changedIds.add(model.model_id);
       if (!priceChanged) return model;
       pricesChanged = true;
-      return { ...model, pricing: platformPricingTable(remote.pricing) };
+      return { ...model, pricing: platformPricingTable(remote.pricing, model.pricing) };
     });
     const known = new Set(
       current.flatMap((model) =>

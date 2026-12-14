@@ -14,6 +14,12 @@ export default defineConfig({
       "@prismshadow/penguin-core/plugin-index": fileURLToPath(
         new URL("../../packages/core/src/plugin/index-document.ts", import.meta.url),
       ),
+      "@prismshadow/penguin-core/usage-cost": fileURLToPath(
+        new URL("../../packages/core/src/state/usage-cost.ts", import.meta.url),
+      ),
+      "@prismshadow/penguin-core/pricing-table": fileURLToPath(
+        new URL("../../packages/core/src/state/pricing-table.ts", import.meta.url),
+      ),
       "@prismshadow/penguin-core/model-connection": fileURLToPath(
         new URL("../../packages/core/src/state/model-connection.ts", import.meta.url),
       ),
