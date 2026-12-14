@@ -589,13 +589,18 @@ export function EmployeeEditDialog({
       api.getChatDefaults(projectId, null).catch(() => null),
       deskId === undefined ? null : api.getSession(deskId).catch(() => null),
       api.getModels(projectId, null).catch(() => null),
+      api.getOrganization(projectId, orgId).catch(() => null),
     ]).then(
-      ([config, defaults, desk, models]) => {
+      ([config, defaults, desk, models, org]) => {
         if (cancelled) return;
         const own = config.config.model?.thinkingLevel ?? "";
         const effective = effectiveThinkingLevel(own, defaults?.thinkingLevel);
         const pin = desk?.session.thinkingLevel ?? "";
-        const ref = employee.model ?? models?.defaultModel;
+        // The model the level applies to: the desk Session's, else the one a new desk would
+        // take — the employee's own, the organization's, the Project default.
+        const ref = desk
+          ? { provider: desk.session.provider, modelId: desk.session.modelId }
+          : (employee.model ?? org?.settings.model ?? models?.defaultModel);
         const row = ref ? models?.models.find((m) => sameModelRef(m, ref)) : undefined;
         setLevels({
           own,

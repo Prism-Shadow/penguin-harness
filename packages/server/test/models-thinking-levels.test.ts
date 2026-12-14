@@ -93,4 +93,46 @@ describe("models thinking levels", () => {
       );
     },
   );
+
+  it.skipIf(!("thinkingLevelsFor" in mmsp))(
+    "lists DeepSeek's distinct levels and the level a collapsed one applies as",
+    async () => {
+      await putModels([{ provider: "deepseek", modelId: "deepseek-v4-pro" }]);
+      const { thinking } = await getRow("deepseek", "deepseek-v4-pro");
+      // DeepSeek sends the same effort for medium/high and for xhigh/high.
+      expect(thinking?.derived).toEqual(["none", "low", "high", "max"]);
+      expect(thinking?.appliesAs.medium).toBe("high");
+      expect(thinking?.appliesAs.xhigh).toBe("high");
+    },
+  );
+
+  it.skipIf(!("thinkingLevelsFor" in mmsp))(
+    "derives a custom model's levels from its id and protocol",
+    async () => {
+      await putModels([
+        {
+          provider: "custom",
+          modelId: "my-model",
+          clientType: "openai-responses",
+          baseUrl: "https://llm.example.test/v1",
+        },
+        {
+          provider: "custom",
+          modelId: "my-chat-model",
+          clientType: "openai-chat",
+          baseUrl: "https://llm.example.test/v1",
+        },
+      ]);
+      expect((await getRow("custom", "my-model")).thinking?.derived).toEqual([
+        "none",
+        "low",
+        "medium",
+        "high",
+        "xhigh",
+        "max",
+      ]);
+      // A protocol that sends no thinking parameter: no levels, so no picker.
+      expect((await getRow("custom", "my-chat-model")).thinking?.levels).toEqual([]);
+    },
+  );
 });

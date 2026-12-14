@@ -6,7 +6,8 @@
  *
  * Every MMSP read of this kind sits in this file: the registry row's `thinking_levels` where the
  * row's client and endpoint match one (a gateway may answer differently under the same client),
- * else `thinkingLevelsFor`, which answers for any model id, a custom one included.
+ * else `thinkingLevelsFor`, which answers for any model id, a custom one included; and
+ * `appliedThinkingLevelFor` for the level each generic level runs as.
  */
 import * as mmsp from "@prismshadow/mmsp";
 import { CLIENT_CREDENTIALS, routedClientType } from "@prismshadow/mmsp/credentials";
@@ -71,7 +72,9 @@ export function modelThinkingLevels(
   // Both functions throw where routing fails; the client is already routed, so a throw here is
   // MMSP declining this model, and the pickers fall back to the generic ladder.
   try {
-    const derived = ladder(row?.thinking_levels ?? thinkingLevelsFor(modelId, client));
+    // A registry row omits `thinking_levels` when it has none (a never-reasoning gateway row
+    // whose client would send a level): a matched row answers alone, absent field = no levels.
+    const derived = ladder(row ? (row.thinking_levels ?? []) : thinkingLevelsFor(modelId, client));
     const appliesAs: ModelThinkingLevels["appliesAs"] = {};
     for (const level of derived.length > 0 ? THINKING_LEVEL_NAMES : []) {
       const applied = appliedThinkingLevelFor(modelId, client, level);
