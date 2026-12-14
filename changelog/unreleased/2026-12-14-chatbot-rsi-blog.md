@@ -3,6 +3,7 @@
 - **Date:** 2026-12-14
 - **Type:** feature
 - **Scope:** `packages/landing`
+- **PR:** [#2232](https://github.com/Prism-Shadow/penguin-harness/pull/2232)
 
 [中文版](2026-12-14-chatbot-rsi-blog.zh.md)
 
