@@ -3,7 +3,7 @@
 - **Date:** 2026-12-14
 - **Type:** fix
 - **Scope:** `desktop`, `server`
-- **PR:** [#PRNUM](https://github.com/Prism-Shadow/penguin-harness/pull/PRNUM)
+- **PR:** [#2208](https://github.com/Prism-Shadow/penguin-harness/pull/2208)
 - **Issue:** [#2194](https://github.com/Prism-Shadow/penguin-harness/issues/2194)
 
 [English](2026-12-14-desktop-start-timeout.md)
