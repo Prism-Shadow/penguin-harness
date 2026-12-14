@@ -2,25 +2,25 @@
  * A plugin's cover, wherever one is drawn: a market card, the selected carousel (its slide and
  * its rail), the detail's hero. The picture the market's curation names for the plugin's
  * package (`PluginMarketResponse.art`) when there is one; otherwise — no curation answer yet, no
- * picture for this package, or a picture that does not load — the generated cover, in the
- * plugin's tile hue (slate for a server module with no library part, which has no tile colour of
- * its own), with the plugin's icon on its tile (plugin-market.ts `marketIcon`; the product logo
- * there for a plugin with none) and the product logo in the corner.
+ * picture for this package, or a picture that does not load — the generated cover: the neutral
+ * muted inset, a faint motif, and the plugin's icon on a centred tile in the plugin's tile hue
+ * (plugin-market.ts `marketIcon`; the puzzle piece for a plugin with none; slate for a server
+ * module with no library part, which has no tile colour of its own). One recipe wherever a
+ * plugin has no artwork, and one icon: the same one its row and its detail header draw.
  *
  * While an authored picture is on its way the box holds a flat field — the picture's own `tone`
  * when the curation knows it, else the hue's — and the picture fades in over it; the generated
  * drawing is never shown first and then replaced. The box keeps its 16:9 ratio in every state,
  * so nothing around it moves. The generated cover measures itself (container units), so its tile
- * and mark keep their proportions from a rail thumbnail to a hero.
+ * keeps its proportions from a rail thumbnail to a hero.
  *
- * The hues are content colour, as a plugin's own icon is: the generated field stands in for a
- * picture, so it is drawn in the plugin's hue rather than in the interface's tokens.
+ * The hues are content colour, as a plugin's own icon is: they tint the icon, and the flat field
+ * that waits for an authored picture.
  */
 import { useState, type CSSProperties, type ReactNode } from "react";
 import { PuzzleIcon } from "lucide-react";
 import { cn, useColorMode } from "@prismshadow/penguin-kit";
 import type { IconRef, PluginArt } from "@prismshadow/penguin-library-plugin/types";
-import { PENGUIN_LOGO_URL } from "@prismshadow/penguin-web/internal";
 import { SkillTile, skillTileHue } from "@prismshadow/penguin-web/internal-hub";
 import type { PluginRow } from "./plugin-groups";
 import { marketIcon } from "./plugin-market";
@@ -103,7 +103,7 @@ function hash(seed: string): number {
 
 const motifOf = (seed: string): Motif => MOTIFS[Math.floor(hash(seed) / 8) % MOTIFS.length]!;
 
-/** The motifs, on a 160 × 90 field; the tiles keep the lower-left corner clear for the mark. */
+/** The motifs, on a 160 × 90 field. */
 const MOTIF: Record<Motif, ReactNode> = {
   rings: (
     <g fill="none">
@@ -196,13 +196,16 @@ export function PluginIconImage({
   );
 }
 
-/** The generated cover's drawing: the motif, the icon on its tile, the logo's mark. */
+/**
+ * The generated cover's drawing: the motif, faint, and the plugin's icon on a centred tile (the
+ * puzzle piece for a plugin without one, as its row's tile draws it). Nothing else: no second mark.
+ */
 function GeneratedArt({ seed, icon }: { seed: string; icon: IconRef | null }) {
   const puzzle = <PuzzleIcon className="size-full" strokeWidth={1.7} />;
   return (
     <div aria-hidden className="absolute inset-0 grid place-items-center">
       <svg
-        className="absolute inset-0 size-full opacity-30"
+        className="absolute inset-0 size-full text-muted-foreground opacity-20"
         viewBox="0 0 160 90"
         preserveAspectRatio="xMidYMid slice"
         stroke="currentColor"
@@ -210,23 +213,11 @@ function GeneratedArt({ seed, icon }: { seed: string; icon: IconRef | null }) {
       >
         {MOTIF[motifOf(seed)]}
       </svg>
-      <span className="relative grid aspect-square w-[23cqw] place-items-center overflow-hidden rounded-[24%] border border-[color-mix(in_oklab,var(--cover-hue)_30%,transparent)] bg-card">
-        {icon !== null ? (
-          <span className="block aspect-square w-[52%]">
-            <PluginIconImage icon={icon} fallback={puzzle} />
-          </span>
-        ) : (
-          <img src={PENGUIN_LOGO_URL} alt="" draggable={false} className="size-full object-cover" />
-        )}
+      <span className="relative grid aspect-square w-[23cqw] place-items-center overflow-hidden rounded-[24%] bg-card ring-1 ring-foreground/10">
+        <span className="block aspect-square w-[52%]">
+          {icon !== null ? <PluginIconImage icon={icon} fallback={puzzle} /> : puzzle}
+        </span>
       </span>
-      {icon !== null && (
-        <img
-          src={PENGUIN_LOGO_URL}
-          alt=""
-          draggable={false}
-          className="absolute bottom-[4.5cqw] left-[4.5cqw] aspect-square w-[7.5cqw] rounded-[24%]"
-        />
-      )}
     </div>
   );
 }
@@ -260,13 +251,13 @@ export function PluginCover({
   const [onLight, onDark] = HUES[hue] ?? HUES.slate!;
   const ink = dark ? onDark : onLight;
   const style = {
-    "--cover-hue": ink,
     color: ink,
-    background:
-      pending && image?.tone !== undefined
-        ? image.tone
-        : `color-mix(in oklab, ${ink} ${dark ? 22 : 14}%, var(--card))`,
-  } as CSSProperties;
+    // Awaiting a picture: its own tone, else the hue's wash. The generated cover is the neutral
+    // inset; the hue stays on its icon.
+    background: !pending
+      ? "var(--muted)"
+      : (image?.tone ?? `color-mix(in oklab, ${ink} ${dark ? 22 : 14}%, var(--card))`),
+  } satisfies CSSProperties;
   return (
     <div
       data-slot="plugin-cover"

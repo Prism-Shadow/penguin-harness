@@ -22,6 +22,7 @@ import {
   AlertTitle,
   Button,
   Dialog,
+  DialogBody,
   DialogContent,
   DialogDescription,
   DialogFooter,
@@ -187,7 +188,10 @@ export function InstallFlow(props: InstallFlowProps) {
         if (!open) props.onClose();
       }}
     >
-      <DialogContent className="sm:max-w-md" aria-label={words.flowTitle(props.title)}>
+      <DialogContent
+        className="sm:max-h-[min(70dvh,44rem)] sm:max-w-md"
+        aria-label={words.flowTitle(props.title)}
+      >
         <DialogHeader className="flex-row items-center gap-3 pe-8">
           <InstallIcon icon={props.icon} size={props.iconSize} mark={mark} />
           <div className="flex min-w-0 flex-col gap-1">
@@ -198,7 +202,7 @@ export function InstallFlow(props: InstallFlowProps) {
                   <MetaLineItem className="font-mono">v{props.version}</MetaLineItem>
                 )}
                 <MetaLineItem>
-                  {props.machineLabel ? S.chat.machineTag(props.machineLabel) : words.thisServer}
+                  {props.machineLabel ?? words.thisServer}
                 </MetaLineItem>
               </MetaLine>
             </DialogDescription>
@@ -403,12 +407,15 @@ export function InstallFlow(props: InstallFlowProps) {
             {!serverDone && props.moduleStatus && (
               <p className="text-xs text-muted-foreground">{props.moduleStatus}</p>
             )}
-            {props.agents ?? (
-              <div className="flex flex-col gap-2" aria-busy>
-                <Skeleton className="h-12 w-full" />
-                <Skeleton className="h-12 w-full" />
-              </div>
-            )}
+            {/* The one scroller: the plugin's header and the buttons stay where they are. */}
+            <DialogBody>
+              {props.agents ?? (
+                <div className="flex flex-col gap-2" aria-busy>
+                  <Skeleton className="h-12 w-full" />
+                  <Skeleton className="h-12 w-full" />
+                </div>
+              )}
+            </DialogBody>
             <DialogFooter>
               <Button variant="ghost" className="sm:me-auto" onClick={() => setStep(1)}>
                 {words.backToServer}

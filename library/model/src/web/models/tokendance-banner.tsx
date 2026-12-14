@@ -13,7 +13,7 @@ import { providerInfo } from "../../model-catalog/index";
 import {
   Alert,
   AlertAction,
-  AlertDescription,
+  AlertTitle,
   Button,
   Tooltip,
   TooltipContent,
@@ -71,8 +71,8 @@ export function TokenDanceBanner({ onConnect }: { onConnect: () => void }) {
   return (
     <Alert data-banner="tokendance">
       <WalletIcon />
-      {/* On the first row beside its buttons, as the page's other notices sit. */}
-      <AlertDescription className="text-foreground col-[2/3] row-start-1 self-center">
+      {/* The sentence in the body weight, so the brand's name alone carries the emphasis. */}
+      <AlertTitle className="font-normal">
         <p>
           {parts === null ? (
             S.models.tokenDanceBanner
@@ -84,15 +84,15 @@ export function TokenDanceBanner({ onConnect }: { onConnect: () => void }) {
             </>
           )}
         </p>
-      </AlertDescription>
+      </AlertTitle>
       <AlertAction className="flex items-center gap-1">
-        <Button size="xs" variant="outline" onClick={onConnect}>
+        <Button size="sm" variant="outline" onClick={onConnect}>
           {S.models.oauthKey}
         </Button>
         <Tooltip>
           <TooltipTrigger
             render={
-              <Button size="icon-xs" variant="ghost" aria-label={S.common.close} onClick={dismiss} />
+              <Button size="icon-sm" variant="ghost" aria-label={S.common.close} onClick={dismiss} />
             }
           >
             <XIcon />

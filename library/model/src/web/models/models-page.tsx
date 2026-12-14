@@ -97,10 +97,12 @@ import {
   ClockIcon,
   EllipsisIcon,
   ExternalLinkIcon,
+  HandIcon,
   PlusIcon,
   RefreshCwIcon,
   RotateCcwIcon,
   SearchIcon,
+  SlidersHorizontalIcon,
   StarIcon,
   TriangleAlertIcon,
   XIcon,
@@ -110,6 +112,7 @@ import {
   Alert,
   AlertAction,
   AlertDescription,
+  AlertTitle,
   AlertDialog,
   AlertDialogAction,
   AlertDialogCancel,
@@ -164,9 +167,12 @@ import {
   Link,
   MetaLine,
   MetaLineItem,
+  PageFrame,
   PageHeader,
   PageHeaderActions,
   PageHeaderContent,
+  PageHeaderMore,
+  PageHeaderSecondary,
   PageHeaderTitle,
   PasswordInput,
   InfoPopover,
@@ -186,11 +192,11 @@ import {
   Skeleton,
   Spinner,
   Switch,
-  Toggle,
   Tooltip,
   TooltipContent,
   TooltipTrigger,
   Truncate,
+  formatTokenCount,
 } from "@prismshadow/penguin-kit";
 import * as api from "@prismshadow/penguin-web/internal";
 import {
@@ -205,7 +211,6 @@ import {
   useTheme,
   Currency,
   formatDateTime,
-  humanizeTokens,
   allGroupKeys,
   discountedPrice,
   fractionOff,
@@ -1027,6 +1032,23 @@ export function ModelsPage() {
   /** Target group (provider id) for adding a model: taken from the group header entry point, falling back to custom when empty. */
   const [addingTo, setAddingTo] = useState<string | null>(null);
   const [query, setQuery] = useState("");
+  /** The header is stuck (something has scrolled under it): it draws its hairline. */
+  // The sentinel as state: the page mounts its frame only once it has a Project to show.
+  const [headerSentinel, setHeaderSentinel] = useState<HTMLDivElement | null>(null);
+  const [headerStuck, setHeaderStuck] = useState(false);
+  useEffect(() => {
+    const sentinel = headerSentinel;
+    if (sentinel === null || typeof IntersectionObserver === "undefined") return;
+    const observer = new IntersectionObserver(
+      ([entry]) => setHeaderStuck(entry !== undefined && !entry.isIntersecting),
+      { root: sentinel.closest('[data-slot="page-frame"]'), threshold: 0 },
+    );
+    observer.observe(sentinel);
+    return () => observer.disconnect();
+  }, [headerSentinel]);
+  /** The header's secondary actions are folded away (a narrow frame): its menu offers them. */
+  const secondaryProbe = useRef<HTMLButtonElement>(null);
+  const [secondaryFolded, setSecondaryFolded] = useState(false);
   // Only group-header toggles are persisted. Searching temporarily reveals matching groups.
   const [expanded, setExpanded] = useState<Set<string>>(() => loadExpandedProviders(projectId));
   // Project resolved on first load / switched: swap in that Project's persisted expansion set.
@@ -1579,6 +1601,7 @@ export function ModelsPage() {
     group: (typeof groups)[number],
     actions: readonly GroupHeaderAction[],
     keyStored: boolean,
+    pin: { pinned: boolean; onToggle: () => void },
   ): ReactNode => {
     const { provider } = group;
     const id = provider.id;
@@ -1615,6 +1638,7 @@ export function ModelsPage() {
           sort={modelGroupSortOf(groupSorts, id)}
           onSort={(sort) => chooseSort(id, sort)}
           onSettings={isOwner ? () => setSettingsFor(id) : undefined}
+          pin={pin}
           busy={busy}
           actions={{
             // Only the groups that take hand-added models: custom, vLLM, the gateways that list
@@ -1644,8 +1668,10 @@ export function ModelsPage() {
 
   /**
    * One group, a kit `Section` that folds (`Collapsible`): its header — the fold trigger (the
-   * group's mark, name, count and chevron), the recommended badge, the pin `Toggle` that moves it
-   * between the favourites and the folded area, and its actions — and its model cards.
+   * group's mark, name, count and chevron), the recommended badge, the favourite star that moves
+   * it between the favourites and the folded area, and its actions — and its model cards. The
+   * trigger's fill stays inside the page's column, and the star keeps its slot whether it shows
+   * or not, so the header has one width at rest and under the pointer.
    */
   const renderGroup = (group: (typeof groups)[number]) => {
     const open = isGroupExpanded(expanded, group.provider.id, searching);
@@ -1659,6 +1685,8 @@ export function ModelsPage() {
       balancePinned: isPinned(pinnedBalance, projectId, group.provider.id),
     });
     const pinVerb = pinned ? S.models.unpinGroup : S.models.pinGroup;
+    const togglePin = () =>
+      savePins(withModelGroupPinned(groupPins, group.provider.id, !pinned));
     return (
       // The section is a size container: the header's words give way to its own width, which
       // the sidebar narrows while the viewport stays wide.
@@ -1693,7 +1721,7 @@ export function ModelsPage() {
           >
             <SectionTitle className="min-w-0 flex-auto flex-nowrap gap-1">
               <CollapsibleTrigger
-                render={<Button variant="ghost" size="sm" className="-ms-2 min-w-0 shrink" />}
+                render={<Button variant="ghost" size="sm" className="min-w-0 shrink" />}
               >
                 <ProviderMark id={group.provider.id} label={group.provider.label} />
                 <Truncate className="min-w-0">{group.provider.label}</Truncate>
@@ -1713,14 +1741,14 @@ export function ModelsPage() {
                   {S.models.recommendedGroup}
                 </Badge>
               )}
-              {/* The favourite star, pressed while the group is a favourite. Where the group stands
-                  already says which it is, so the star shows on the header's hover or its own
-                  focus — always where nothing hovers, since it is then the only way to move a
-                  group. A view preference, so members have it too. */}
+              {/* The favourite star: a quiet ghost icon in a slot of its own. A favourite shows it
+                  filled at rest; any other group shows it on the header's hover or the star's
+                  focus. On a narrow header it leaves the row for the group's menu, which carries
+                  the same action for touch. A view preference, so members have it too. */}
               <Tooltip>
                 <TooltipTrigger
                   render={
-                    <Toggle
+                    <Button
                       ref={(el: HTMLButtonElement | null) => {
                         if (el === null || lockFocusRef.current !== group.provider.id) return;
                         lockFocusRef.current = null;
@@ -1731,17 +1759,23 @@ export function ModelsPage() {
                           queueMicrotask(() => foldBarRef.current?.focus());
                         }
                       }}
-                      size="sm"
-                      pressed={pinned}
+                      variant="ghost"
+                      size="icon-sm"
+                      data-pin=""
+                      aria-pressed={pinned}
                       aria-label={`${S.models.pinGroup} ${group.provider.label}`}
                       onClick={(e) => {
                         // A keyboard toggle follows its group into the other area (lockFocusRef).
                         if (e.currentTarget.matches(":focus-visible")) {
                           lockFocusRef.current = group.provider.id;
                         }
-                        savePins(withModelGroupPinned(groupPins, group.provider.id, !pinned));
+                        togglePin();
                       }}
-                      className="opacity-0 group-hover/provider:opacity-100 focus-visible:opacity-100 [@media(hover:none)]:opacity-100"
+                      className={`text-muted-foreground @max-lg/provider:hidden ${
+                        pinned
+                          ? ""
+                          : "opacity-0 group-hover/provider:opacity-100 focus-visible:opacity-100"
+                      }`}
                     />
                   }
                 >
@@ -1751,11 +1785,11 @@ export function ModelsPage() {
               </Tooltip>
             </SectionTitle>
             <SectionAction className="ms-auto gap-1">
-              {renderGroupActions(group, actions, keyStored)}
+              {renderGroupActions(group, actions, keyStored, { pinned, onToggle: togglePin })}
             </SectionAction>
           </SectionHeader>
           <CollapsibleContent>
-            <SectionContent className="grid grid-cols-1 gap-3 p-1 sm:grid-cols-2 lg:grid-cols-3">
+            <SectionContent className="grid grid-cols-1 gap-3 p-1 @2xl/provider:grid-cols-2">
               {group.rows.length === 0 ? (
                 // An empty group only ever occurs for custom (always shown when there's no search
                 // query, to host the add entry point).
@@ -1816,15 +1850,24 @@ export function ModelsPage() {
   });
 
   return (
-    <div className="h-full overflow-y-auto">
-      <div className="mx-auto flex max-w-6xl flex-col gap-6 p-4 md:p-6">
+    <PageFrame>
         {/* The header holds search, Default model settings, "Add new models" while presets are
-            waiting, the create pair (the AI path and the group form) and, for the owner, a menu
-            with Restore defaults. A member reads why nothing here is editable behind the
-            title's "?". The notices belong to the header and sit under it. */}
-        <div className="flex flex-col gap-4">
-          <PageHeader>
-            <PageHeaderContent>
+            waiting, the create pair (the group form and the AI path, the one primary) and, for the
+            owner, a menu with Restore defaults. In a narrow frame search and the one primary stay, and the rest
+            fold into the menu. A member reads why nothing here is editable behind the title's
+            "?". From a tablet's width up the header sticks to the top of the page while the
+            groups scroll under it, with a hairline once something is under it; on a phone its
+            two rows would take too much of the screen. The notices sit under it. */}
+          {/* Where the header's top edge rests: once it scrolls out, the header is stuck. */}
+          <div ref={setHeaderSentinel} aria-hidden className="-mt-px -mb-6 h-px" />
+          <PageHeader
+            data-stuck={headerStuck ? "" : undefined}
+            className={`bg-background z-sticky -my-3 border-b py-3 @min-[40rem]/page-frame:sticky @min-[40rem]/page-frame:top-0 ${
+              headerStuck ? "border-border" : "border-transparent"
+            }`}
+          >
+            {/* The title takes its own width, so the actions stay on its row in both languages. */}
+            <PageHeaderContent className="basis-auto">
               <PageHeaderTitle>
                 {S.models.title}
                 {!isOwner && (
@@ -1834,42 +1877,60 @@ export function ModelsPage() {
             </PageHeaderContent>
             <PageHeaderActions>
               <SearchInput
-                className="w-64 max-sm:w-full"
+                size="sm"
+                // Full width of the actions' row in a narrow frame, as the kit grows an InputGroup.
+                className="w-48 @max-[40rem]/page-frame:min-w-24 @max-[40rem]/page-frame:flex-1"
                 value={query}
                 onValueChange={setQuery}
                 placeholder={S.models.searchPlaceholder}
                 aria-label={S.models.searchPlaceholder}
               />
-              {/* Every default at once: chat, the multimodal operations and the tools. */}
-              <Button size="sm" variant="outline" onClick={requestDefaultModels}>
-                {S.defaultModels.title}
-              </Button>
-              {/* "Add new models" appears only while new presets are actually waiting; its
-                  accessible name carries what is waiting. Owner-only. */}
-              {isOwner && todo && presetHost && (
-                <AddNewModelsButton
-                  onOpen={() => setSyncConfirmOpen(true)}
-                  disabled={busy || rows === null}
-                  note={syncNote}
-                />
-              )}
-              {isOwner && (
-                <div className="flex flex-nowrap items-center gap-2">
-                  <AiCreateButtons
-                    size="sm"
-                    // Only the form needs the table: AddGroupDialog is mounted behind `rows`, so
-                    // without it the manual button would be a dead click. The AI path is left live
-                    // precisely because a failed load is one of the things it can repair.
-                    manualDisabled={rows === null}
-                    // The manual path is the group form, and says so: the page's one Add group.
-                    manualLabel={S.models.addGroup}
-                    onAi={() => setAiAddOpen(true)}
-                    onManual={() => setAddGroupOpen(true)}
+              <PageHeaderSecondary>
+                {/* Every default at once: chat, the multimodal operations and the tools. */}
+                <Button
+                  ref={secondaryProbe}
+                  size="sm"
+                  variant="outline"
+                  onClick={requestDefaultModels}
+                >
+                  {S.defaultModels.title}
+                </Button>
+                {/* "Add new models" appears only while new presets are actually waiting; its
+                    accessible name carries what is waiting. Owner-only. */}
+                {isOwner && todo && presetHost && (
+                  <AddNewModelsButton
+                    onOpen={() => setSyncConfirmOpen(true)}
+                    disabled={busy || rows === null}
+                    note={syncNote}
                   />
-                  {/* Restore defaults resets the whole model configuration but the API keys: a rare
-                      action, so it waits in the overflow menu, and behind a confirmation that says
-                      what it resets. */}
-                  <DropdownMenu>
+                )}
+                {/* The manual path is the group form, and says so: the page's one Add group. Only
+                    the form needs the table: AddGroupDialog is mounted behind `rows`. */}
+                {isOwner && (
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    disabled={rows === null}
+                    onClick={() => setAddGroupOpen(true)}
+                  >
+                    <HandIcon aria-hidden />
+                    {S.models.addGroup}
+                  </Button>
+                )}
+              </PageHeaderSecondary>
+              {/* The AI path is left live without the table precisely because a failed load is
+                  one of the things it can repair. */}
+              {isOwner && <AiCreateButtons size="sm" onAi={() => setAiAddOpen(true)} />}
+              {/* The menu: Restore defaults (it resets the whole model configuration but the API
+                  keys, so it waits here behind a confirmation), and, in a narrow frame, the
+                  actions folded out of the row. A member has it only while it holds those. */}
+              {(() => {
+                const menu = (
+                  <DropdownMenu
+                    onOpenChange={(open) => {
+                      if (open) setSecondaryFolded(secondaryProbe.current?.offsetWidth === 0);
+                    }}
+                  >
                     <Tooltip>
                       <TooltipTrigger
                         render={
@@ -1889,20 +1950,50 @@ export function ModelsPage() {
                       <TooltipContent>{S.models.moreActions}</TooltipContent>
                     </Tooltip>
                     <DropdownMenuContent align="end">
-                      <DropdownMenuItem
-                        disabled={busy || rows === null}
-                        onClick={() => setRestoreOpen(true)}
-                      >
-                        <RotateCcwIcon />
-                        {S.models.restoreDefaults}
-                      </DropdownMenuItem>
+                      {secondaryFolded && (
+                        <>
+                          <DropdownMenuItem onClick={requestDefaultModels}>
+                            <SlidersHorizontalIcon />
+                            {S.defaultModels.title}
+                          </DropdownMenuItem>
+                          {isOwner && todo && presetHost && (
+                            <DropdownMenuItem
+                              disabled={busy || rows === null}
+                              onClick={() => setSyncConfirmOpen(true)}
+                            >
+                              <RefreshCwIcon />
+                              {S.models.syncNewPresets}
+                            </DropdownMenuItem>
+                          )}
+                          {isOwner && (
+                            <DropdownMenuItem
+                              disabled={rows === null}
+                              onClick={() => setAddGroupOpen(true)}
+                            >
+                              <HandIcon />
+                              {S.models.addGroup}
+                            </DropdownMenuItem>
+                          )}
+                        </>
+                      )}
+                      {isOwner && (
+                        <DropdownMenuItem
+                          disabled={busy || rows === null}
+                          onClick={() => setRestoreOpen(true)}
+                        >
+                          <RotateCcwIcon />
+                          {S.models.restoreDefaults}
+                        </DropdownMenuItem>
+                      )}
                     </DropdownMenuContent>
                   </DropdownMenu>
-                </div>
-              )}
+                );
+                return isOwner ? menu : <PageHeaderMore>{menu}</PageHeaderMore>;
+              })()}
             </PageHeaderActions>
           </PageHeader>
 
+        <div className="flex flex-col gap-4 empty:hidden">
           {loadError && (
             <Alert variant="destructive">
               <CircleAlertIcon />
@@ -1916,12 +2007,10 @@ export function ModelsPage() {
           {isOwner && todo && (
             <Alert data-todo-notice="">
               <RefreshCwIcon />
-              <AlertDescription className="col-[2/3] row-start-1 self-center">
-                {syncNote}
-              </AlertDescription>
+              <AlertTitle>{syncNote}</AlertTitle>
               <AlertAction className="flex items-center gap-1">
                 <Button
-                  size="xs"
+                  size="sm"
                   variant="outline"
                   disabled={syncing}
                   onClick={() => setSyncConfirmOpen(true)}
@@ -1933,7 +2022,7 @@ export function ModelsPage() {
                   <TooltipTrigger
                     render={
                       <Button
-                        size="icon-xs"
+                        size="icon-sm"
                         variant="ghost"
                         aria-label={S.todo.dismiss}
                         onClick={() => dismissTodo(projectId, "models", todo.signature)}
@@ -2037,7 +2126,6 @@ export function ModelsPage() {
             )}
           </div>
         )}
-      </div>
 
       {disconnectFor !== null && (
         <DisconnectConfirm
@@ -2284,7 +2372,7 @@ export function ModelsPage() {
           }}
         />
       )}
-    </div>
+    </PageFrame>
   );
 }
 
@@ -2772,7 +2860,10 @@ function AddGroupDialog({
  * Card: a kit `EntityCard`. The title is the card's button — it stretches over the whole card
  * and opens the config dialog (the model homepage link lives in there) — with the lifetime Token
  * spend on its right; the standing marks as `Badge`s; context, pricing and key status on one
- * `MetaLine`, the group speed-test readings (TTFT / TPS, tone-coloured) at its end. A row whose
+ * `MetaLine` pinned to the card's bottom edge, so a row of cards reads its facts on one line
+ * whatever marks each carries: the context window first on every card (or that it is unknown),
+ * then the input and output price by name (all three buckets and the unit are the item's hover),
+ * then the key; the group speed-test readings (TTFT / TPS, tone-coloured) at its end. A row whose
  * model id its group cannot route adds a warning with its own action, which sits above the
  * stretched title so a press is its alone.
  */
@@ -2877,8 +2968,6 @@ export function ModelCard({
     </Tooltip>
   );
 
-  const priceLine = (a: string, b: string, c: string): string =>
-    `${displayPrice(a, currency)} / ${displayPrice(b, currency)} / ${displayPrice(c, currency)}`;
 
   const speedReadings =
     speed === "pending" ? (
@@ -2932,7 +3021,7 @@ export function ModelCard({
 
   return (
     <EntityCard data-model={`${row.provider}/${row.modelId}`}>
-      <EntityCardContent className="gap-1">
+      <EntityCardContent className="gap-1 self-stretch">
         <div className="flex min-w-0 items-baseline gap-2">
           <EntityCardTitle
             className="min-w-0 flex-1 text-left"
@@ -2948,7 +3037,7 @@ export function ModelCard({
             usedTokens > 0 &&
             reading(
               S.models.usedTokensTitle,
-              S.models.usedTokens(humanizeTokens(usedTokens)),
+              S.models.usedTokens(formatTokenCount(usedTokens)),
               "text-muted-foreground tabular-nums",
             )}
         </div>
@@ -2974,14 +3063,30 @@ export function ModelCard({
             so the numbers never wrap or get pushed out. */}
         <div className="mt-auto flex min-w-0 items-center gap-2 pt-1">
           <MetaLine className="min-w-0 flex-1">
-            {row.contextWindow && (
-              <MetaLineItem>{humanizeTokens(Number(row.contextWindow))}</MetaLineItem>
-            )}
-            {/* One price, the one billed right now: cache read / cache write / output. The units
-                are explained in the config dialog, not repeated on the card. */}
+            <MetaLineItem data-fact="context">
+              {row.contextWindow
+                ? S.models.cardContext(formatTokenCount(Number(row.contextWindow)))
+                : S.models.cardContextUnknown}
+            </MetaLineItem>
+            {/* One price, the one billed right now: input (a cache miss) and output by name; the
+                cache-hit price and the unit are the item's hover. */}
             {priced && (
               <MetaLineItem data-fact="price">
-                {priceLine(shownPrice.cacheRead, shownPrice.cacheWrite, shownPrice.output)}
+                <Tooltip>
+                  <TooltipTrigger render={<span />}>
+                    {S.models.cardPrice(
+                      displayPrice(shownPrice.cacheWrite, currency),
+                      displayPrice(shownPrice.output, currency),
+                    )}
+                  </TooltipTrigger>
+                  <TooltipContent>
+                    {S.models.cardPriceTitle(
+                      displayPrice(shownPrice.cacheRead, currency),
+                      displayPrice(shownPrice.cacheWrite, currency),
+                      displayPrice(shownPrice.output, currency),
+                    )}
+                  </TooltipContent>
+                </Tooltip>
               </MetaLineItem>
             )}
             {/* The mask of the key the model is used with — its own, its group's or a detected

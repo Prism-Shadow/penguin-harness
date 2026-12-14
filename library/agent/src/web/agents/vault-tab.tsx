@@ -217,7 +217,7 @@ export function VaultTab({
                           <KeyRoundIcon aria-hidden />
                         </ItemMedia>
                         <ItemContent className="min-w-0">
-                          <ItemTitle className="font-mono text-xs break-all">{entry.key}</ItemTitle>
+                          <ItemTitle className="font-mono break-all">{entry.key}</ItemTitle>
                           <ItemDescription className="font-mono text-xs">
                             <span className="sr-only">{S.vault.valueMasked}: </span>
                             {entry.valueMasked}

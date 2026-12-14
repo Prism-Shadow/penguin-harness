@@ -2,8 +2,10 @@
  * A searchable Agent chooser: a pill naming the chosen Agent, opening a command list of the
  * Agents — searched by name, id and description, an organization's employees grouped last —
  * where a click or Enter on a row commits the pick and closes it. Escape clears the search first,
- * then closes it without a pick, as a press outside does. Hovering a row's text shows its whole
- * description and employment lines, which the row cuts to one line each.
+ * then closes it without a pick, as a press outside does. A row is the avatar, the name, up to
+ * two lines of the description, and one muted line of what the Agent holds, in words and only
+ * where there is something to count. Hovering a row's text shows its whole description and
+ * employment lines.
  */
 import { useState, type ReactNode } from "react";
 import type { AgentSummary } from "@prismshadow/penguin-server/api";
@@ -18,7 +20,6 @@ import {
   CommandItem,
   CommandList,
 } from "@prismshadow/penguin-kit";
-import { AnvilIcon, BookOpenIcon } from "lucide-react";
 import {
   useAgentAvatarSrc,
   S,
@@ -28,27 +29,13 @@ import {
 } from "@prismshadow/penguin-web/internal";
 import { Tip } from "./kit-parts";
 
-/** One count on a row: its icon and number, named in full for screen readers and the hint. */
-function RowCount({
-  icon: Icon,
-  count,
-  label,
-}: {
-  icon: typeof BookOpenIcon;
-  count: number;
-  label: string;
-}) {
-  return (
-    <Tip label={label}>
-      <span
-        aria-label={label}
-        className="flex shrink-0 items-center gap-1 text-xs text-muted-foreground tabular-nums"
-      >
-        <Icon aria-hidden className="size-3.5" />
-        <span aria-hidden>{count}</span>
-      </span>
-    </Tip>
-  );
+/** What an Agent holds, in words, leaving out what it has none of. */
+function holdings(agent: AgentSummary): string[] {
+  const parts: string[] = [];
+  if (agent.skillCount > 0) parts.push(S.skills.skillCount(agent.skillCount));
+  const workbenches = agent.workbenchCount ?? 0;
+  if (workbenches > 0) parts.push(S.workbenches.count(workbenches));
+  return parts;
 }
 
 /**
@@ -99,7 +86,9 @@ export function AgentSelect({
     onSelect(agent);
     setOpen(false);
   };
-  const row = (agent: AgentSummary) => (
+  const row = (agent: AgentSummary) => {
+    const held = holdings(agent);
+    return (
     <CommandItem
       key={agent.agentId}
       value={agent.agentId}
@@ -111,34 +100,32 @@ export function AgentSelect({
         src={avatarSrc(agent.agentId, machineId)}
         size="sm"
       />
-      {/* Each line is cut to the row; hovering the text shows all of it. */}
+      {/* The description takes the row's width, two lines at most; hovering shows all of it. */}
       <Tip label={rowHint(agent)}>
-        <span className="min-w-0 flex-1">
+        <span className="flex min-w-0 flex-1 flex-col gap-1">
           <span className="block truncate">{agentDisplayName(agent)}</span>
           {agent.description ? (
-            <span className="block truncate text-xs text-muted-foreground">
-              {agent.description}
-            </span>
+            <span className="line-clamp-2 text-xs text-muted-foreground">{agent.description}</span>
           ) : null}
           {(agent.employments ?? []).map((job) => (
             <span key={job.orgId} className="block truncate text-xs text-muted-foreground">
               {S.agent.employmentLine(job.orgName, job.title)}
             </span>
           ))}
+          {held.length > 0 && (
+            <span className="flex flex-wrap gap-x-3 text-xs text-muted-foreground">
+              {held.map((words) => (
+                <span key={words} data-agent-holding="">
+                  {words}
+                </span>
+              ))}
+            </span>
+          )}
         </span>
       </Tip>
-      <RowCount
-        icon={BookOpenIcon}
-        count={agent.skillCount}
-        label={S.skills.skillCount(agent.skillCount)}
-      />
-      <RowCount
-        icon={AnvilIcon}
-        count={agent.workbenchCount ?? 0}
-        label={S.workbenches.count(agent.workbenchCount ?? 0)}
-      />
     </CommandItem>
-  );
+    );
+  };
   return (
     <>
       <Tip label={S.chat.chooseAgent}>

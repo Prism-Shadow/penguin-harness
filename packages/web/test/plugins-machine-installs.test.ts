@@ -5,7 +5,7 @@
  * everything done to one happens on that machine (lib/agent-location.ts).
  *
  * - Given this server's `helper` and a connected machine with a `helper` of its own, the dialog
- *   lists both — this server's first, the machine's named `[SSH: gpu-box]` after its name.
+ *   lists both — this server's first, the machine's under a heading that names it.
  * - Install on the machine's row installs from that machine's library onto that machine's Agent,
  *   and the row reads Installed from the machine's answer; this server's `helper` gets nothing.
  * - A plugin the machine's library does not have is refused there, and the row goes back to
@@ -76,7 +76,7 @@ async function openInstalls(machines: FakeMachine[]) {
 }
 
 /** The machine's `helper`, as the dialog's buttons name it. */
-const MACHINE_HELPER = `${AGENT_ID} ${en.chat.machineTag("gpu-box")}`;
+const MACHINE_HELPER = en.plugins.onMachine(AGENT_ID, "gpu-box");
 
 const remoteKey = `gpu1/${AGENT_ID}`;
 const rows = () =>
@@ -99,11 +99,14 @@ describe("installing a library plugin on a machine's Agent", () => {
     localStorage.clear();
   });
 
-  it("lists the machine's Agents after this server's, each named with its machine", async () => {
+  it("lists the machine's Agents after this server's, under a heading naming the machine", async () => {
     await openInstalls([GPU]);
     await waitFor(() => rows().length === 2);
     expect(rows()).toEqual([AGENT_ID, remoteKey]);
-    expect(topDialog().textContent).toContain(`${AGENT_ID}${en.chat.machineTag("gpu-box")}`);
+    // A section per machine: the machine is the section's heading, never bracket text in a row.
+    const headings = [...topDialog().querySelectorAll("h4")].map((h) => h.textContent);
+    expect(headings).toEqual([en.plugins.installModel.thisServer, "gpu-box"]);
+    expect(topDialog().textContent).not.toContain(en.chat.machineTag("gpu-box"));
   });
 
   it("installs on the machine's Agent from its library, and nothing on this server's", async () => {

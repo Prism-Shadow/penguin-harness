@@ -3,9 +3,11 @@
  * (system-tiles.ts: Models, Plugins, Machines for an administrator, and the Cost Center), then one tile per workbench of the Project's Agents whose manifest asks to
  * be shown (`penguin.appCenter.show`), each the app's icon and name; the server reads them from
  * the files without loading anything, so opening this page starts no build. An administrator
- * sees the apps of the Project's machines too, after this server's, each with its machine's name
- * under its own (use-app-center.ts); a machine out of reach keeps the tiles it last showed, which
- * do not open, and a note under the grid names it.
+ * sees the apps of the Project's machines too, each machine's in a section of its own under this
+ * server's grid, headed by the machine's name (use-app-center.ts); a machine out of reach keeps
+ * the tiles it last showed, which do not open, and a note under the grid names it. A folder sits
+ * with this server's apps whatever it holds, and an app inside one names its machine under its
+ * own name.
  *
  * - The arrangement is the viewer's own: they drag tiles to reorder them and onto one another to
  *   make folders, or make one from the "New folder" dialog (the header's button, the grid's
@@ -70,15 +72,19 @@ import {
   EmptyHeader,
   EmptyMedia,
   EmptyTitle,
+  PageFrame,
   PageHeader,
   PageHeaderActions,
   PageHeaderContent,
+  PageHeaderSecondary,
   PageHeaderTitle,
+  Section,
+  SectionHeader,
+  SectionTitle,
   Skeleton,
   Tooltip,
   TooltipContent,
   TooltipTrigger,
-  cn,
 } from "@prismshadow/penguin-kit";
 import {
   CircleAlertIcon,
@@ -87,6 +93,7 @@ import {
   FolderPlusIcon,
   LayoutGridIcon,
   RotateCcwIcon,
+  ServerIcon,
   SparklesIcon,
   TriangleAlertIcon,
 } from "lucide-react";
@@ -196,7 +203,7 @@ export function AppCenterPage() {
   const workspace = usePageWorkspace();
   const docked = workspace != null && sessionAppPair(workspace.layout)?.app.kind === "catalog";
   const gridClass = docked
-    ? "grid grid-cols-[repeat(auto-fill,minmax(min(100%,5.5rem),1fr))] gap-1 @md/catalog:gap-2"
+    ? "grid grid-cols-[repeat(auto-fill,minmax(min(100%,5.5rem),1fr))] gap-1 @md/page-frame:gap-2"
     : GRID;
   const [params, setParams] = useSearchParams();
   /** The Agent list as a value: a new array with the same Agents does not read again. */
@@ -297,6 +304,30 @@ export function AppCenterPage() {
     next.delete(FOLDER_PARAM);
     setParams(next, { replace: true });
   }, [openFolderId, shortcuts, error, layout, params, setParams]);
+  /**
+   * The grid in sections: this server's apps and every folder first, then one section per machine
+   * in the order its first app has in the arrangement. A drag reorders within the arrangement as
+   * before; an app never leaves its machine's section.
+   */
+  const sections = useMemo(() => {
+    const out: { machineId: string | null; label: string; items: GridItem[] }[] = [
+      { machineId: null, label: "", items: [] },
+    ];
+    for (const item of grid ?? []) {
+      const machineId = item.type === "app" ? (item.shortcut.machineId ?? null) : null;
+      let section = out.find((s) => s.machineId === machineId);
+      if (section === undefined) {
+        const label = item.type === "app" ? item.shortcut.machineLabel : undefined;
+        section = { machineId, label: label ?? machineId ?? "", items: [] };
+        out.push(section);
+      }
+      section.items.push(item);
+    }
+    return out.filter((section) => section.machineId === null || section.items.length > 0);
+  }, [grid]);
+  /** The header's "New group" button is folded away (a narrow page): the menu offers it instead. */
+  const newFolderButton = useRef<HTMLButtonElement>(null);
+  const [newFolderFolded, setNewFolderFolded] = useState(false);
   /** Some Agent has an app here: the AI button sits in the header rather than under the grid. */
   const hasWorkbench = shortcuts !== null && shortcuts.length > 0;
   const titleOf = (shortcut: AppCenterShortcut) =>
@@ -458,6 +489,7 @@ export function AppCenterPage() {
       app={app}
       owner={ownerOf(app)}
       inFolder={from !== null}
+      showMachine={from !== null}
       title={titleOf(app.shortcut)}
       drag={drag.tileProps({ id: app.id, folder: false, from, canTakeInto: from === null })}
       mark={markOf(drag.pending, app.id)}
@@ -478,15 +510,17 @@ export function AppCenterPage() {
   /** The header's actions: a new folder, a menu for the rarer ones, and the one primary action. */
   const headerActions = (
     <>
-      <Button
-        variant="outline"
-        className={cn(docked && "hidden @lg/catalog:inline-flex")}
-        onClick={() => setNewFolderPicked([])}
+      <PageHeaderSecondary>
+        <Button ref={newFolderButton} variant="outline" onClick={() => setNewFolderPicked([])}>
+          <FolderPlusIcon />
+          {S.appCenter.newFolderAction}
+        </Button>
+      </PageHeaderSecondary>
+      <DropdownMenu
+        onOpenChange={(open) => {
+          if (open) setNewFolderFolded(newFolderButton.current?.offsetWidth === 0);
+        }}
       >
-        <FolderPlusIcon />
-        {S.appCenter.newFolderAction}
-      </Button>
-      <DropdownMenu>
         <Tooltip>
           <TooltipTrigger
             render={
@@ -500,8 +534,8 @@ export function AppCenterPage() {
           <TooltipContent>{S.chat.moreActions}</TooltipContent>
         </Tooltip>
         <DropdownMenuContent align="end" className="w-60">
-          {docked && (
-            <DropdownMenuItem className="@lg/catalog:hidden" onClick={() => setNewFolderPicked([])}>
+          {newFolderFolded && (
+            <DropdownMenuItem onClick={() => setNewFolderPicked([])}>
               <FolderPlusIcon />
               {S.appCenter.newFolderAction}
             </DropdownMenuItem>
@@ -537,13 +571,7 @@ export function AppCenterPage() {
   return (
     <WindowStack className="h-full">
       <AppWindow shown={!windowShown}>
-        <div data-app-center-scroll className="@container/catalog h-full overflow-y-auto">
-          <div
-            className={cn(
-              "mx-auto flex min-h-full max-w-5xl flex-col gap-6",
-              docked ? "p-3 @md/catalog:p-6" : "p-4 md:p-6",
-            )}
-          >
+        <PageFrame data-app-center-scroll contentClassName="min-h-full">
             <PageHeader>
               <PageHeaderContent>
                 <PageHeaderTitle>{S.appCenter.title}</PageHeaderTitle>
@@ -584,45 +612,67 @@ export function AppCenterPage() {
                   render={<div {...drag.areaProps({ kind: "end" }, () => true)} />}
                   className="relative flex flex-1 flex-col gap-6 pb-6"
                 >
-                  <ul className={gridClass} aria-label={S.appCenter.title}>
-                    {grid.map((item) =>
-                      item.type === "app" ? (
-                        appTile(item, null)
-                      ) : (
-                        <FolderTile
-                          key={item.id}
-                          folder={item}
-                          expanded={openFolderId === item.id}
-                          onExpandedChange={(open) => {
-                            if (open) setOpenFolderId(item.id);
-                            else if (openFolderId === item.id) setOpenFolderId(null);
-                          }}
-                          titleOf={titleOf}
-                          ownerOf={ownerOf}
-                          drag={drag.tileProps({
-                            id: item.id,
-                            folder: true,
-                            from: null,
-                            canTakeInto: true,
-                          })}
-                          mark={markOf(drag.pending, item.id)}
-                          lifted={drag.dragged?.id === item.id}
-                          running={item.apps.filter((app) => runningIds.has(app.id)).length}
-                          menuItems={actions && <FolderMenu folder={item} actions={actions} />}
-                          notes={item.apps.flatMap((app) => noteOf(app) ?? [])}
-                          panel={
-                            <FolderPanel
+                  {sections.map((section) => {
+                    const tiles = (
+                      <ul
+                        className={gridClass}
+                        aria-label={section.machineId === null ? S.appCenter.title : section.label}
+                      >
+                        {section.items.map((item) =>
+                          item.type === "app" ? (
+                            appTile(item, null)
+                          ) : (
+                            <FolderTile
+                              key={item.id}
                               folder={item}
-                              draggingOut={drag.dragged?.from === item.id}
-                              onTakeOut={() => drag.dropNow({ kind: "outOfFolder" })}
-                            >
-                              {item.apps.map((app) => appTile(app, item.id))}
-                            </FolderPanel>
-                          }
-                        />
-                      ),
-                    )}
-                  </ul>
+                              expanded={openFolderId === item.id}
+                              onExpandedChange={(open) => {
+                                if (open) setOpenFolderId(item.id);
+                                else if (openFolderId === item.id) setOpenFolderId(null);
+                              }}
+                              titleOf={titleOf}
+                              ownerOf={ownerOf}
+                              drag={drag.tileProps({
+                                id: item.id,
+                                folder: true,
+                                from: null,
+                                canTakeInto: true,
+                              })}
+                              mark={markOf(drag.pending, item.id)}
+                              lifted={drag.dragged?.id === item.id}
+                              running={item.apps.filter((app) => runningIds.has(app.id)).length}
+                              menuItems={actions && <FolderMenu folder={item} actions={actions} />}
+                              notes={item.apps.flatMap((app) => noteOf(app) ?? [])}
+                              panel={
+                                <FolderPanel
+                                  folder={item}
+                                  draggingOut={drag.dragged?.from === item.id}
+                                  onTakeOut={() => drag.dropNow({ kind: "outOfFolder" })}
+                                >
+                                  {item.apps.map((app) => appTile(app, item.id))}
+                                </FolderPanel>
+                              }
+                            />
+                          ),
+                        )}
+                      </ul>
+                    );
+                    return section.machineId === null ? (
+                      <div key="" className="contents">
+                        {tiles}
+                      </div>
+                    ) : (
+                      <Section key={section.machineId} data-machine={section.machineId}>
+                        <SectionHeader>
+                          <SectionTitle className="gap-2">
+                            <ServerIcon className="size-4 text-muted-foreground" />
+                            {section.label}
+                          </SectionTitle>
+                        </SectionHeader>
+                        {tiles}
+                      </Section>
+                    );
+                  })}
                   {!hasWorkbench && error === null && emptyState(S.appCenter.workbenchesEmptyTitle)}
                 </ContextMenuTrigger>
                 <ContextMenuContent className="w-60">
@@ -645,8 +695,7 @@ export function AppCenterPage() {
                 )}
               </Alert>
             )}
-          </div>
-        </div>
+        </PageFrame>
       </AppWindow>
       {showHidden && projectId && (
         <HiddenWorkbenchesDialog

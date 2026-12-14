@@ -128,7 +128,14 @@ import {
 } from "@prismshadow/penguin-web/internal";
 import { AGENT_AVATAR_PREVIEW_SIZE, AgentAvatarField } from "./agent-avatar-field";
 import { ConfirmDialog, IconAction, Loading, PageColumn, Tip } from "./kit-parts";
-import { normalizeRuntime, runtimeDraftOf, runtimeErrors, runtimeUpdateOf } from "./runtime-form";
+import {
+  HANDOFF_NOTE_PLACEHOLDERS,
+  REMINDER_PLACEHOLDERS,
+  normalizeRuntime,
+  runtimeDraftOf,
+  runtimeErrors,
+  runtimeUpdateOf,
+} from "./runtime-form";
 import type { RuntimeDraft, RuntimeNumberField } from "./runtime-form";
 import {
   hasDescriptionProperty,
@@ -136,13 +143,18 @@ import {
   toolsDraftOf,
   toolsErrors,
   toolsUpdateOf,
+  TOOL_NUMBER_DEFAULTS,
   withCallDescription,
   type ToolNumberField,
   type ToolRowDraft,
 } from "./tools-form";
 
 import { PluginsTab } from "./plugins-tab";
-import { AgentStateSection } from "./agent-overview-fields";
+import {
+  AgentStateSection,
+  CARD_ACTION_UNDER_TITLE,
+  CARD_HEADER_STACKED,
+} from "./agent-overview-fields";
 import { SystemAgentOverview } from "./system-agent-settings";
 import {
   PLUGIN_PARAM,
@@ -634,7 +646,7 @@ function TextField({
         aria-invalid={invalid || undefined}
         {...(invalid || hint !== undefined ? { "aria-describedby": under } : {})}
         {...(numeric ? { inputMode: "numeric" as const } : {})}
-        className={cn(mono && "font-mono")}
+        className={cn(mono && "font-mono", numeric && "tabular-nums")}
         onChange={(e) => onChange(e.target.value)}
       />
       {invalid ? (
@@ -883,7 +895,7 @@ function OverviewTab({
           actions — update (a smart merge, live only when behind) and restore defaults
           (destructive). Both confirm first, below. */}
       <Card>
-        <CardHeader>
+        <CardHeader className={CARD_HEADER_STACKED}>
           <CardTitle className="flex flex-wrap items-center gap-2">
             {S.agent.kernelTitle}
             {data.config.kernelOutdated && (
@@ -909,7 +921,7 @@ function OverviewTab({
               )}
             </MetaLine>
           </CardDescription>
-          <CardAction className="flex flex-wrap justify-end gap-2">
+          <CardAction className={cn("flex flex-wrap justify-end gap-2", CARD_ACTION_UNDER_TITLE)}>
             <Button
               variant="outline"
               size="sm"
@@ -1184,7 +1196,6 @@ function RuntimeTab({ data, onSave, projectId }: FormTabProps & { projectId: str
           value={form.draft.maxTurns}
           error={errorOf("maxTurns")}
           onChange={(v) => setNumber("maxTurns", v)}
-          mono
           numeric
         />
         <TextField
@@ -1192,7 +1203,6 @@ function RuntimeTab({ data, onSave, projectId }: FormTabProps & { projectId: str
           value={form.draft.maxTokens}
           error={errorOf("maxTokens")}
           onChange={(v) => setNumber("maxTokens", v)}
-          mono
           numeric
         />
         <Field className="min-w-0">
@@ -1213,7 +1223,6 @@ function RuntimeTab({ data, onSave, projectId }: FormTabProps & { projectId: str
           value={form.draft.timeoutMs}
           error={errorOf("timeoutMs")}
           onChange={(v) => setNumber("timeoutMs", v)}
-          mono
           numeric
         />
       </FieldGroup>
@@ -1229,7 +1238,6 @@ function RuntimeTab({ data, onSave, projectId }: FormTabProps & { projectId: str
               value={form.draft.maxContextLength}
               error={errorOf("maxContextLength")}
               onChange={(v) => setNumber("maxContextLength", v)}
-              mono
               numeric
             />
             <TextField
@@ -1238,7 +1246,6 @@ function RuntimeTab({ data, onSave, projectId }: FormTabProps & { projectId: str
               value={form.draft.maxSessionTurns}
               error={errorOf("maxSessionTurns")}
               onChange={(v) => setNumber("maxSessionTurns", v)}
-              mono
               numeric
             />
             <Field>
@@ -1260,7 +1267,6 @@ function RuntimeTab({ data, onSave, projectId }: FormTabProps & { projectId: str
                 value={form.draft.maxRounds}
                 error={errorOf("maxRounds")}
                 onChange={(v) => setNumber("maxRounds", v)}
-                mono
                 numeric
               />
             )}
@@ -1276,6 +1282,7 @@ function RuntimeTab({ data, onSave, projectId }: FormTabProps & { projectId: str
               label={S.agent.compactionReminder}
               info={S.agent.compactionReminderInfo}
               hint={S.agent.compactionReminderHint}
+              tokens={REMINDER_PLACEHOLDERS}
               rows={2}
               value={form.draft.reminder}
               onChange={(reminder) => form.patch({ reminder })}
@@ -1286,6 +1293,7 @@ function RuntimeTab({ data, onSave, projectId }: FormTabProps & { projectId: str
               label={S.agent.compactionHandoffNote}
               info={S.agent.compactionHandoffNoteInfo}
               hint={S.agent.compactionHandoffNoteHint}
+              tokens={HANDOFF_NOTE_PLACEHOLDERS}
               rows={4}
               value={form.draft.handoffNote}
               onChange={(handoffNote) => form.patch({ handoffNote })}
@@ -1307,11 +1315,15 @@ function RuntimeTab({ data, onSave, projectId }: FormTabProps & { projectId: str
   );
 }
 
-/** A prompt text of the Runtime tab: its label (and "?"), a mono box, and its hint under it. */
+/**
+ * A prompt text of the Runtime tab: its label (and "?"), a mono box, under it the placeholders
+ * it may hold as chips that insert at the caret (the Prompt tab's chips), and its hint.
+ */
 function PromptArea({
   label,
   info,
   hint,
+  tokens,
   rows,
   value,
   onChange,
@@ -1319,17 +1331,37 @@ function PromptArea({
   label: string;
   info?: string;
   hint?: string;
+  tokens?: readonly string[];
   rows: number;
   value: string;
   onChange: (value: string) => void;
 }) {
   const id = useId();
+  const box = useRef<HTMLTextAreaElement>(null);
+  /** At the caret (the end when the box never had one), undoable where the browser allows. */
+  const insert = (token: string) => {
+    const el = box.current;
+    if (el) {
+      el.focus();
+      // execCommand is deprecated but still the only way to keep the textarea's native undo stack.
+      if (document.execCommand?.("insertText", false, token)) return;
+    }
+    const start = el ? el.selectionStart : value.length;
+    const end = el ? el.selectionEnd : value.length;
+    onChange(value.slice(0, start) + token + value.slice(end));
+    requestAnimationFrame(() => {
+      if (!el) return;
+      el.focus();
+      el.setSelectionRange(start + token.length, start + token.length);
+    });
+  };
   return (
     <Field>
       <FieldLabel htmlFor={id} info={info}>
         {label}
       </FieldLabel>
       <Textarea
+        ref={box}
         id={id}
         rows={rows}
         className="font-mono text-xs"
@@ -1337,6 +1369,26 @@ function PromptArea({
         {...(hint !== undefined ? { "aria-describedby": `${id}-hint` } : {})}
         onChange={(e) => onChange(e.target.value)}
       />
+      {tokens !== undefined && (
+        <div
+          role="group"
+          aria-label={`${label} ${S.agent.placeholderChips}`}
+          className="flex flex-wrap gap-1.5"
+        >
+          {tokens.map((token) => (
+            <Tip key={token} label={S.agent.insertPlaceholderHere}>
+              <Button
+                variant="outline"
+                size="xs"
+                className="font-mono"
+                onClick={() => insert(token)}
+              >
+                {token}
+              </Button>
+            </Tip>
+          ))}
+        </div>
+      )}
       {hint !== undefined && <FieldDescription id={`${id}-hint`}>{hint}</FieldDescription>}
     </Field>
   );
@@ -1437,14 +1489,15 @@ function ToolsTab({ data, onSave }: FormTabProps) {
   const numberCell = (row: ToolRowDraft, field: ToolNumberField, label: string) => {
     const error = cellError(row, field);
     return (
-      <div className="flex min-w-28 flex-col gap-1">
+      <div className="flex min-w-0 flex-col gap-1">
         <Input
           disabled={writing}
           aria-label={`${row.name} ${label}`}
           aria-invalid={error !== undefined || undefined}
           value={row[field]}
+          placeholder={S.agent.toolDefaultValue(TOOL_NUMBER_DEFAULTS[field])}
           inputMode="numeric"
-          className="font-mono"
+          className="tabular-nums"
           onChange={(e) => setRow(row.name, { [field]: e.target.value })}
         />
         {error !== undefined && (
@@ -1456,16 +1509,31 @@ function ToolsTab({ data, onSave }: FormTabProps) {
     );
   };
 
+  // A cell's one line: as tall as the row's controls and centred on them, so a name, a switch
+  // and the delete button share the inputs' centre line, also when an error grows the row.
+  const cellRow = "flex h-8 min-w-0 items-center";
+  const headClass = "font-normal text-muted-foreground";
+
   return (
     <div ref={root} className="flex flex-col gap-4">
-      <Table className="min-w-[640px]">
+      {/* Fixed columns: the table fits the settings column in both languages, the delete
+          column included; in a narrower column it scrolls sideways in the Table's own container. */}
+      <Table className="min-w-3xl table-fixed">
+        <colgroup>
+          <col />
+          <col className="w-36" />
+          <col className="w-33" />
+          <col className="w-32" />
+          <col className="w-31" />
+          <col className="w-11" />
+        </colgroup>
         <TableHeader>
           <TableRow>
-            <TableHead>{S.common.name}</TableHead>
-            <TableHead>{S.agent.toolPermission}</TableHead>
-            <TableHead>{S.agent.toolTimeout}</TableHead>
-            <TableHead>{S.agent.toolMaxOutput}</TableHead>
-            <TableHead>
+            <TableHead className={headClass}>{S.common.name}</TableHead>
+            <TableHead className={headClass}>{S.agent.toolPermission}</TableHead>
+            <TableHead className={headClass}>{S.agent.toolTimeout}</TableHead>
+            <TableHead className={headClass}>{S.agent.toolMaxOutput}</TableHead>
+            <TableHead className={headClass}>
               <span className="flex items-center gap-1">
                 {S.agent.toolCallDescription}
                 <InfoPopover subject={S.agent.toolCallDescription}>
@@ -1473,7 +1541,7 @@ function ToolsTab({ data, onSave }: FormTabProps) {
                 </InfoPopover>
               </span>
             </TableHead>
-            <TableHead>
+            <TableHead className={headClass}>
               <span className="sr-only">{S.common.actions}</span>
             </TableHead>
           </TableRow>
@@ -1483,7 +1551,11 @@ function ToolsTab({ data, onSave }: FormTabProps) {
             const tool = stored.find((t) => t.name === row.name);
             return (
               <TableRow key={row.name}>
-                <TableCell className="align-top font-mono text-xs leading-8">{row.name}</TableCell>
+                <TableCell className="align-top">
+                  <span className={cn(cellRow, "font-mono")}>
+                    <span className="truncate">{row.name}</span>
+                  </span>
+                </TableCell>
                 <TableCell className="align-top">
                   <MenuSelect<ToolPermission>
                     ariaLabel={`${row.name} ${S.agent.toolPermission}`}
@@ -1491,7 +1563,6 @@ function ToolsTab({ data, onSave }: FormTabProps) {
                     disabled={writing}
                     value={row.permission ?? "rw"}
                     onChange={(permission) => setRow(row.name, { permission })}
-                    className="min-w-32"
                   />
                 </TableCell>
                 <TableCell className="align-top">
@@ -1500,7 +1571,8 @@ function ToolsTab({ data, onSave }: FormTabProps) {
                 <TableCell className="align-top">
                   {numberCell(row, "maxOutputLength", S.agent.toolMaxOutput)}
                 </TableCell>
-                <TableCell className="align-top leading-8">
+                <TableCell className="align-top">
+                  <span className={cellRow}>
                   {/* Per-tool call_description switch (missing = on): shown only for tools whose
                       config schema actually declares the description argument. */}
                   {tool !== undefined && hasDescriptionProperty(tool) ? (
@@ -1509,20 +1581,31 @@ function ToolsTab({ data, onSave }: FormTabProps) {
                       disabled={writing}
                       onCheckedChange={(on) => void flipCallDescription(row.name, on)}
                       aria-label={`${row.name} ${S.agent.toolCallDescription}`}
-                      className="align-middle"
                     />
                   ) : (
-                    <span className="text-muted-foreground">—</span>
+                    /* No description argument to ask for: the same control, off and not
+                       pressable, with the reason as its hint. */
+                    <Tip label={S.agent.toolCallDescriptionUnsupported} wrap>
+                      <Switch
+                        checked={false}
+                        disabled
+                        aria-label={`${row.name} ${S.agent.toolCallDescription}`}
+                        aria-description={S.agent.toolCallDescriptionUnsupported}
+                      />
+                    </Tip>
                   )}
+                  </span>
                 </TableCell>
                 <TableCell className="align-top">
-                  <IconAction
-                    icon={Trash2Icon}
-                    label={S.agent.deleteToolNamed(row.name)}
-                    disabled={writing}
-                    destructive
-                    onClick={() => setDeleting(row.name)}
-                  />
+                  <span className={cn(cellRow, "justify-end")}>
+                    <IconAction
+                      icon={Trash2Icon}
+                      label={S.agent.deleteToolNamed(row.name)}
+                      disabled={writing}
+                      destructive
+                      onClick={() => setDeleting(row.name)}
+                    />
+                  </span>
                 </TableCell>
               </TableRow>
             );

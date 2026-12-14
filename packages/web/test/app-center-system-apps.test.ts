@@ -95,9 +95,14 @@ async function open(
 
 /** The grid. */
 const grid = () => document.querySelector<HTMLElement>(`ul[aria-label="${en.appCenter.title}"]`);
-/** The grid's items in order: an app by its key, a folder as `folder`. */
+/**
+ * The page's items in order, this server's grid and then each machine's section: an app by its
+ * key, a folder as `folder`.
+ */
 const order = () =>
-  [...(grid()?.children ?? [])].map((li) => (li as HTMLElement).dataset["app"] ?? "folder");
+  [...document.querySelectorAll<HTMLElement>("[data-app-center-scroll] ul > li")].map(
+    (li) => li.dataset["app"] ?? "folder",
+  );
 const tile = (key: string) =>
   document.querySelector<HTMLButtonElement>(`li[data-app="${key}"] > button`)!;
 

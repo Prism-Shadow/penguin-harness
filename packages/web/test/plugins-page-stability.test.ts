@@ -92,7 +92,7 @@ const GPU_HELPER = {
 } as AgentSummary;
 
 /** The machine's `helper`, as the dialog's buttons name it. */
-const MACHINE_HELPER = `${AGENT_ID} ${en.chat.machineTag("gpu-box")}`;
+const MACHINE_HELPER = en.plugins.onMachine(AGENT_ID, "gpu-box");
 
 // Installed counts now appear on the first text action. Detailed status is in the plugin details.
 /** The card's first action, install (or the count of Agents that have it): cards and rows alike. */

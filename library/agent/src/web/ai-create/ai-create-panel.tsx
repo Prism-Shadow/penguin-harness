@@ -201,7 +201,9 @@ export function AiExamples({
   return (
     <div>
       <div className="mb-1.5 text-sm font-medium">{S.aiCreate.examplesTitle}</div>
-      <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+      {/* Two columns from the dialog's width; an odd last card takes the whole row, so none is
+          left alone beside a gap. */}
+      <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 sm:[&>:last-child:nth-child(odd)]:col-span-2">
         {examples.map((ex) => {
           // Selected while the draft still IS the example; the first edit unselects it.
           const selected = value === ex.prompt;
@@ -226,7 +228,7 @@ export function AiExamples({
             >
               <ItemTitle className="block truncate">{ex.label}</ItemTitle>
               {ex.description !== undefined && (
-                <ItemDescription className="truncate">{ex.description}</ItemDescription>
+                <ItemDescription className="line-clamp-2">{ex.description}</ItemDescription>
               )}
             </Item>
           );

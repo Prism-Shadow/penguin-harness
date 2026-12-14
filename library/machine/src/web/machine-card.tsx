@@ -5,11 +5,13 @@
  * - `ItemMedia`: the server icon. `ItemTitle`: the alias, this server's "local" tag, the state as
  *   a kit `Status` (a dot and a word, the Status pattern's list form): running quiet, colour only
  *   where the machine needs someone; and an "Update needed" badge while it carries another build.
+ *   The order is the same on every row: name, state, badges.
  * - `ItemDescription`: the facts on a kit `MetaLine` — how this server reaches the machine, the
- *   build it carries, the port its server answers on, when it was last checked, its data directory.
+ *   build it carries, the port its server answers on — and its data directory under them.
  * - `ItemActions`: Use (start a conversation there), Settings (the Machine sheet), and a "More
  *   actions" menu with Sync config and Delete when the machine has them. This server's own row
- *   has no menu: it is never deleted, and syncs nothing to itself.
+ *   has no menu (it is never deleted, and syncs nothing to itself) and keeps the menu's slot
+ *   empty, so the buttons share one column down the list.
  * - `ItemFooter`, when there is something to say: the job's `StagedProgress` while one is queued
  *   or running; else the retry status while the server brings the machine back (retry-row.tsx);
  *   else what stands behind the state, and why Use waits, as muted lines.
@@ -57,7 +59,7 @@ import {
   Trash2Icon,
   UploadIcon,
 } from "lucide-react";
-import { S, cardBodyClick, formatRelativeShort } from "@prismshadow/penguin-web/internal";
+import { S, cardBodyClick } from "@prismshadow/penguin-web/internal";
 import type { Tone } from "@prismshadow/penguin-web/internal";
 import {
   canSyncConfig,
@@ -333,17 +335,16 @@ export interface MachineCardProps {
 }
 
 /**
- * The row's facts: how the machine is reached, its build, its server's port, the last check, and
- * its data directory.
+ * The row's facts: how the machine is reached, its build and its server's port. The state is said
+ * once, beside the name, and the time of the last check is in the Machine sheet.
  */
-function rowFacts(machine: MachineInfo, locale: "zh" | "en"): string[] {
+function rowFacts(machine: MachineInfo): string[] {
   const card = S.machines.card;
   const status = machine.status;
   const port = status?.state === "running" ? (status.port ?? null) : null;
   const facts = [machine.local ? card.local : card.ssh];
   if (machine.installed !== null) facts.push(`v${machine.installed.version}`);
-  if (port !== null) facts.push(S.machines.detail.fact.running(port));
-  if (status !== null) facts.push(formatRelativeShort(status.checkedAt, locale));
+  if (port !== null) facts.push(card.port(port));
   return facts;
 }
 
@@ -351,7 +352,6 @@ export function MachineCard({
   machine,
   job,
   imageVersion,
-  locale,
   busy,
   onOpen,
   onUse,
@@ -367,8 +367,7 @@ export function MachineCard({
   const waits = useWaitsBecause(machine, job, reading);
   const card = S.machines.card;
   const sync = canSyncConfig(machine, imageVersion);
-  const updateNeeded =
-    !moving && reading?.kind !== "behind" && outOfDate(machine, imageVersion);
+  const updateNeeded = !moving && reading?.kind !== "behind" && outOfDate(machine, imageVersion);
   const footer: "progress" | "retry" | "notes" | null =
     moving && job !== null
       ? "progress"
@@ -385,8 +384,9 @@ export function MachineCard({
       <ItemContent className="min-w-48">
         <ItemTitle className="flex-wrap">
           <span className="break-all">{machine.alias}</span>
-          {machine.local && <Badge variant="outline">{S.machines.localTitle}</Badge>}
+          {/* One order on every row: the name, the state, then what else is true of it. */}
           <MachineStatus state={mark.state} word={mark.word} />
+          {machine.local && <Badge variant="outline">{S.machines.localTitle}</Badge>}
           {/* A connected machine on another build than this server's still reads as running; the
               badge names that it is behind (a stopped one already says "Update available"). The
               update itself is in the sheet, which a click on the row opens. */}
@@ -397,7 +397,7 @@ export function MachineCard({
           )}
         </ItemTitle>
         <MetaLine className="text-xs text-muted-foreground">
-          {rowFacts(machine, locale).map((fact) => (
+          {rowFacts(machine).map((fact) => (
             <MetaLineItem key={fact}>{fact}</MetaLineItem>
           ))}
         </MetaLine>
@@ -413,7 +413,9 @@ export function MachineCard({
           <CopyButton value={machine.root} size="icon-xs" aria-label={card.copyRoot} />
         </div>
       </ItemContent>
-      <ItemActions className="flex-wrap max-sm:w-full max-sm:pl-6">
+      {/* On a phone the actions take their own line, starting at the text column (the media's
+          width and the row's gap: 4 + 2.5 units). */}
+      <ItemActions className="flex-wrap max-sm:w-full max-sm:pl-6.5">
         <Button
           variant="outline"
           size="sm"
@@ -434,7 +436,15 @@ export function MachineCard({
           <SettingsIcon />
           {card.settings}
         </Button>
-        {!machine.local && (
+        {/* This server's row keeps the menu's slot empty, so Use and Settings stand in one column
+            down the list. */}
+        {machine.local ? (
+          <span
+            aria-hidden="true"
+            data-slot="more-slot"
+            className="size-7 shrink-0 max-sm:hidden"
+          />
+        ) : (
           <DropdownMenu>
             <Tooltip>
               <TooltipTrigger
@@ -476,7 +486,7 @@ export function MachineCard({
         )}
       </ItemActions>
       {footer !== null && (
-        <ItemFooter className="flex-col items-stretch pl-6">
+        <ItemFooter className="flex-col items-stretch pl-6.5">
           {footer === "progress" && job !== null ? (
             <JobBar job={job} className="max-w-md" />
           ) : footer === "retry" && retry !== null ? (
@@ -490,7 +500,10 @@ export function MachineCard({
                 </ClampedText>
               )}
               {waits !== null && (
-                <p data-use-waits="" className="flex items-center gap-1.5 text-xs text-muted-foreground">
+                <p
+                  data-use-waits=""
+                  className="flex items-center gap-1.5 text-xs text-muted-foreground"
+                >
                   <InfoIcon aria-hidden="true" className="size-3.5 shrink-0" />
                   {waits}
                 </p>

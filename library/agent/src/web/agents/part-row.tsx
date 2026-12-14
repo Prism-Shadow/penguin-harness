@@ -250,7 +250,8 @@ export function FoldSection({
       onOpenChange={onOpenChange}
       render={<section aria-label={title} className="flex flex-col gap-2" />}
     >
-      <FoldTrigger className="self-start">
+      {/* The trigger fills while open, so its edge sits on the column line, not outside it. */}
+      <FoldTrigger className="ms-0 self-start">
         <span>{title}</span>
         {meta !== undefined && meta !== null && (
           <Badge variant="secondary" className="font-normal">

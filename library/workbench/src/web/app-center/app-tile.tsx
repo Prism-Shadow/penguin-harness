@@ -22,8 +22,15 @@
  *   long press on touch. A long press that opened the menu does not also open the tile.
  *
  * Icons are images from the URL the server serves them at under a sandboxing policy, never markup
- * put into the page; one that fails to load falls back to the letter tile. A system app draws its
- * page's destination icon (the sidebar's Kubai drawing).
+ * put into the page. Every icon sits in the kit's app tile (`EntityIcon`: a rounded square, no
+ * border): an app's own image fills it, a monochrome one and a system app's destination icon (the
+ * sidebar's Kubai drawing) are a glyph at the tile's glyph scale, and an app with no image, or
+ * one whose image fails to load, gets the kit's default drawing for its id. No tile draws a
+ * character of the app's name.
+ * - What a tile has to say about its app sits in one puck on the icon's top-right corner: the
+ *   warning mark of a failed load, else the turning mark of a build, else the update dot. The
+ *   Agent that owns the app, shown only where two Agents have an app of one id, is a small Agent
+ *   avatar on the bottom-right corner.
  */
 import {
   useRef,
@@ -34,12 +41,11 @@ import {
 } from "react";
 import type { AppCenterShortcut } from "@prismshadow/penguin-library-workbench";
 import {
-  Avatar,
-  AvatarFallback,
-  AvatarImage,
+  AgentAvatar,
   ContextMenu,
   ContextMenuContent,
   ContextMenuTrigger,
+  EntityIcon,
   Popover,
   PopoverContent,
   PopoverHeader,
@@ -51,10 +57,8 @@ import {
   TooltipTrigger,
   cn,
 } from "@prismshadow/penguin-kit";
-import { avatarInitial } from "@prismshadow/penguin-ui";
 import { TriangleAlertIcon } from "lucide-react";
 import { DestinationIcon, S, useSystemApps } from "@prismshadow/penguin-web/internal";
-import { skillTileColor } from "@prismshadow/penguin-library-agent/web/skills";
 
 import type { GridApp, GridFolder, LocatedShortcut, Side } from "./arrangement";
 
@@ -79,108 +83,77 @@ interface TileOwner {
   src: string | undefined;
 }
 
-/** The app's own image: an `<img>`, or a mask in the text colour for a monochrome SVG. */
-function AppImage({
-  icon,
-  size,
-  fallback,
-}: {
-  icon: { url: string; tint: boolean } | null | undefined;
-  size: number;
-  fallback: ReactNode;
-}) {
-  // Keyed by URL: a new icon (a new revision) is tried afresh.
-  const [failed, setFailed] = useState<string | null>(null);
-  if (icon == null || failed === icon.url) return <>{fallback}</>;
-  if (!icon.tint)
-    return (
-      <img
-        src={icon.url}
-        alt=""
-        aria-hidden
-        width={size}
-        height={size}
-        draggable={false}
-        decoding="async"
-        onError={() => setFailed(icon.url)}
-        className="block size-full object-contain"
-      />
-    );
-  const mask = `url("${icon.url.replace(/["\\\n\r\f]/g, (c) => `\\${c.charCodeAt(0).toString(16)} `)}")`;
-  return (
-    <span
-      aria-hidden
-      className="block size-full bg-current mask-contain mask-center mask-no-repeat"
-      style={{ maskImage: mask, WebkitMaskImage: mask }}
-    />
-  );
-}
+/** A stylesheet `url()` of an icon address. */
+const cssUrl = (url: string) =>
+  `url("${url.replace(/["\\\n\r\f]/g, (c) => `\\${c.charCodeAt(0).toString(16)} `)}")`;
 
 /**
- * The app's icon on the launcher square: its own image, else a square in the id's colour with the
- * title's first letter; a system app draws its page's destination icon. `size` is the square's
- * edge, so a folder's previews are the same drawing small.
+ * The app's icon on the kit's app tile. `size` is the tile's edge, so a folder's previews and a
+ * dialog's rows are the same drawing small.
  */
 export function TileIcon({
   shortcut,
   owner,
-  title,
   size = ICON_PX,
 }: {
   shortcut: Pick<LocatedShortcut, "workbenchId" | "icon" | "system">;
-  title: string;
+  /** Accepted for the callers that still pass it; the icon never draws the name. */
+  title?: string;
   size?: number;
   owner?: TileOwner | undefined;
 }) {
   const systemApps = useSystemApps();
-  const large = size >= ICON_PX;
-  const square = cn(
-    "flex shrink-0 items-center justify-center overflow-hidden border border-border bg-card",
-    large ? "rounded-xl" : "rounded-sm",
-  );
+  // Keyed by URL: a new icon (a new revision) is tried afresh.
+  const [failed, setFailed] = useState<string | null>(null);
+  const box = { width: size, height: size };
+  const icon = shortcut.icon != null && failed !== shortcut.icon.url ? shortcut.icon : null;
   let body: ReactNode;
   if (shortcut.system !== undefined) {
     const name = systemApps.find((app) => app.key === shortcut.workbenchId)?.icon;
     body = (
-      <span aria-hidden className={square} style={{ width: size, height: size }}>
-        <DestinationIcon name={name} box={Math.round(size * 0.55)} />
-      </span>
+      <EntityIcon style={box}>
+        <DestinationIcon name={name} box={Math.max(10, Math.round((size * 0.55) / 2) * 2)} />
+      </EntityIcon>
+    );
+  } else if (icon === null) {
+    body = <EntityIcon seed={shortcut.workbenchId} style={box} />;
+  } else if (icon.tint) {
+    // A monochrome drawing is a glyph: the tile's tint and glyph scale, as the default drawing.
+    const mask = cssUrl(icon.url);
+    body = (
+      <EntityIcon seed={shortcut.workbenchId} style={box}>
+        <span
+          className="block size-[55%] bg-current mask-contain mask-center mask-no-repeat"
+          style={{ maskImage: mask, WebkitMaskImage: mask }}
+        />
+      </EntityIcon>
     );
   } else {
-    const letter = (
-      <span
-        aria-hidden
-        className={cn(
-          "flex size-full items-center justify-center font-semibold",
-          large ? "text-xl" : "text-xs",
-          skillTileColor(shortcut.workbenchId),
-        )}
-      >
-        {[...title][0]?.toUpperCase() ?? "?"}
-      </span>
-    );
     body = (
-      <span aria-hidden className={square} style={{ width: size, height: size }}>
-        <AppImage icon={shortcut.icon ?? null} size={size} fallback={letter} />
-      </span>
+      <EntityIcon style={box}>
+        <img
+          src={icon.url}
+          alt=""
+          width={size}
+          height={size}
+          draggable={false}
+          decoding="async"
+          onError={() => setFailed(icon.url)}
+          className="block size-full object-cover"
+        />
+      </EntityIcon>
     );
   }
   if (!owner) return body;
   return (
-    <span className="relative block" style={{ width: size, height: size }}>
+    <span className="relative block" style={box}>
       {body}
-      <Avatar
-        aria-hidden
+      <span
         data-workbench-owner={owner.id}
-        size="sm"
-        className={cn(
-          "pointer-events-none absolute -top-1 -left-1 ring-2 ring-background",
-          large ? "size-5" : "size-2.5",
-        )}
+        className="pointer-events-none absolute -right-1 -bottom-1 flex rounded-md ring-2 ring-background"
       >
-        {owner.src !== undefined && <AvatarImage src={owner.src} alt="" />}
-        <AvatarFallback className="text-xs">{avatarInitial(owner.id)}</AvatarFallback>
-      </Avatar>
+        <AgentAvatar id={owner.id} src={owner.src} size={Math.max(10, Math.round(size * 0.4))} />
+      </span>
     </span>
   );
 }
@@ -198,14 +171,25 @@ function DropLine({ side }: { side: Side }) {
   );
 }
 
-/** The update dot on an icon's top-right corner (the sidebar's dot). */
-function TileDot() {
+/**
+ * The one mark on an icon's top-right corner: a puck on the page's fill holding what the tile has
+ * to say. A failed load outranks a build, and a build the update dot (the sidebar's dot).
+ */
+function TileBadge({ kind }: { kind: "failed" | "building" | "update" }) {
   return (
     <span
       aria-hidden
-      data-update-dot
-      className="absolute -top-1 -right-1 size-2.5 rounded-full bg-info ring-2 ring-background"
-    />
+      data-tile-badge={kind}
+      className="pointer-events-none absolute -top-1.5 -right-1.5 flex size-4.5 items-center justify-center rounded-full bg-background [&_svg]:size-3.5"
+    >
+      {kind === "failed" ? (
+        <TriangleAlertIcon className="text-warning" />
+      ) : kind === "building" ? (
+        <StatusIcon status="running" />
+      ) : (
+        <span data-update-dot className="size-2.5 rounded-full bg-info" />
+      )}
+    </span>
   );
 }
 
@@ -271,6 +255,7 @@ function useMenuGuard() {
 export function AppTile({
   app,
   inFolder,
+  showMachine = false,
   owner: tileOwner,
   title,
   drag,
@@ -285,6 +270,8 @@ export function AppTile({
   owner?: TileOwner | undefined;
   /** In an open folder. */
   inFolder: boolean;
+  /** Names the app's machine under its name: where no section heading does (in a folder). */
+  showMachine?: boolean;
   /** The title in the reader's language. */
   title: string;
   /** What is waiting on the app's page (a system app's trail), for its dot; null for none. */
@@ -371,7 +358,7 @@ export function AppTile({
           >
             <span
               className={cn(
-                "relative rounded-xl",
+                "relative rounded-[22%]",
                 mark === "into" && "outline-2 outline-offset-4 outline-ring",
               )}
             >
@@ -384,27 +371,18 @@ export function AppTile({
                   (failed || shortcut.unavailable) && "opacity-60",
                 )}
               >
-                <TileIcon shortcut={shortcut} title={title} owner={tileOwner} />
+                <TileIcon shortcut={shortcut} owner={tileOwner} />
               </span>
-              {/* Building: a turning mark on the tile's corner, apart from the dimmed icon, as
-                  the failed mark sits on the opposite one. */}
-              {building && (
-                <span className="pointer-events-none absolute -right-1.5 -bottom-1.5 flex rounded-full bg-background p-px shadow-sm">
-                  <StatusIcon status="running" />
-                </span>
+              {failed ? (
+                <TileBadge kind="failed" />
+              ) : building ? (
+                <TileBadge kind="building" />
+              ) : (
+                note !== null && <TileBadge kind="update" />
               )}
-              {failed && (
-                <span
-                  aria-hidden
-                  className="absolute -top-1.5 -left-1.5 flex rounded-full bg-background text-warning [&_svg]:size-4"
-                >
-                  <TriangleAlertIcon />
-                </span>
-              )}
-              {note !== null && <TileDot />}
             </span>
             <span className="line-clamp-2 w-full text-sm leading-snug break-words">{title}</span>
-            {shortcut.machineLabel && (
+            {showMachine && shortcut.machineLabel && (
               <span className="max-w-full truncate text-xs text-muted-foreground">
                 {shortcut.machineLabel}
               </span>
@@ -516,7 +494,7 @@ export function FolderTile({
               <span className="relative">
                 <span
                   className={cn(
-                    "grid grid-cols-2 content-start gap-1 rounded-xl border border-border bg-muted p-1.5",
+                    "grid grid-cols-2 content-start gap-1 rounded-[22%] border border-border p-1.5",
                     mark === "into" && "outline-2 outline-offset-4 outline-ring",
                   )}
                   style={{ width: ICON_PX, height: ICON_PX }}
@@ -525,14 +503,13 @@ export function FolderTile({
                     <span key={app.id} className="flex">
                       <TileIcon
                         shortcut={app.shortcut}
-                        title={titleOf(app.shortcut)}
                         size={MINI_PX}
                         owner={ownerOf?.(app)}
                       />
                     </span>
                   ))}
                 </span>
-                {notes.length > 0 && <TileDot />}
+                {notes.length > 0 && <TileBadge kind="update" />}
               </span>
               <span className="line-clamp-2 w-full text-sm leading-snug break-words">
                 {folder.name}

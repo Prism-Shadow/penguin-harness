@@ -55,8 +55,11 @@ export function blankAgentDraft(
 export function BlankAgentRow({ disabled, onOpen }: { disabled: boolean; onOpen: () => void }) {
   return (
     <Item size="sm">
-      <ItemMedia variant="icon">
-        <BotIcon />
+      {/* The Agent rows' media column: a tile the size of their avatars, so the titles share an edge. */}
+      <ItemMedia>
+        <span className="grid size-6 place-items-center rounded-md bg-muted text-muted-foreground">
+          <BotIcon aria-hidden className="size-3.5" />
+        </span>
       </ItemMedia>
       <ItemContent>
         <ItemTitle>{S.plugins.blankAgent}</ItemTitle>

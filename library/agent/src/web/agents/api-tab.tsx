@@ -608,7 +608,7 @@ export function ApiTabView(p: ApiTabViewProps) {
                     if (mode !== undefined) p.onApprovalMode(mode);
                   }}
                 >
-                  <SelectTrigger id={approvalId} className="w-full sm:w-64">
+                  <SelectTrigger id={approvalId} className="w-full sm:max-w-sm">
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>

@@ -110,6 +110,7 @@ import {
   ItemGroup,
   ItemMedia,
   ItemTitle,
+  PageFrame,
   PageHeader,
   PageHeaderActions,
   PageHeaderContent,
@@ -1007,7 +1008,7 @@ export function PluginsPage() {
         ? agentId
         : target.machine === null
           ? agentDisplayName(target.agent)
-          : `${agentDisplayName(target.agent)} ${S.chat.machineTag(target.machine.label)}`;
+          : S.plugins.onMachine(agentDisplayName(target.agent), target.machine.label);
     try {
       if (on) {
         const done = await installOnAgent(where, [plugin.name]);
@@ -1450,17 +1451,30 @@ export function PluginsPage() {
       {...cardProps(row)}
     />
   );
+  // The filter bar sticks to the top of the page's scroller; it takes its hairline only while
+  // content is under it, which is while the sentinel above it has scrolled out.
+  const barSentinel = useRef<HTMLDivElement>(null);
+  const [barStuck, setBarStuck] = useState(false);
+  useEffect(() => {
+    const sentinel = barSentinel.current;
+    if (sentinel === null || typeof IntersectionObserver === "undefined") return;
+    const observer = new IntersectionObserver(
+      ([entry]) => setBarStuck(entry !== undefined && !entry.isIntersecting),
+      { root: sentinel.closest('[data-slot="page-frame"]'), threshold: 0 },
+    );
+    observer.observe(sentinel);
+    return () => observer.disconnect();
+  }, []);
   const tabs = [
     { key: ALL_TAB, label: S.plugins.tabAll },
     ...sections.map((s) => ({ key: s.id, label: s.title })),
   ];
 
-  // The scrollbar gutter stays reserved: a search that shortens the page below the viewport
-  // would otherwise take the scrollbar with it and shift everything sideways as it is typed.
+  // The kit's page frame: the scroller with its gutter reserved (a search that shortens the page
+  // moves nothing sideways), and the one column every top-level page shares.
   return (
-    <div className="h-full overflow-y-auto [scrollbar-gutter:stable]">
-      {/* A div, not a main: the page area around every page is the main landmark already. */}
-      <div className="mx-auto flex w-full max-w-5xl flex-col gap-6 p-4 sm:p-6">
+    <PageFrame>
+      <>
         {/* The options loaded plugins declare live on the Settings dialog's Plugins page, an
           admin's page; the header's Settings button opens the dialog there rather than sending
           anyone through the user menu to find it. */}
@@ -1516,7 +1530,7 @@ export function PluginsPage() {
           the way to take just one. */}
           {todo && (
             <TodoNotice
-              text={S.todo.changesUpgradable(noticeCounts(todo).updated)}
+              text={S.plugins.changesUpdatable(noticeCounts(todo).updated)}
               busy={bulkRunning}
               onAction={() => setPendingBulk(pluginUpdatePlan(agents))}
               onDismiss={() => dismissTodo(projectId, "plugins", todo.signature)}
@@ -1587,11 +1601,22 @@ export function PluginsPage() {
           />
         )}
 
-        <div className="flex flex-col gap-3">
+        {/* Where the bar's top edge rests: once it scrolls out, the bar below is stuck. */}
+        <div ref={barSentinel} aria-hidden className="-mb-6 h-px" />
+        <div
+          data-testid="plugins-filter-bar"
+          data-stuck={barStuck ? "" : undefined}
+          className={cn(
+            // A phone keeps the bar in the flow: stuck, its three lines would take a sixth of the screen.
+            "z-sticky -mx-1 -mt-2 flex flex-col gap-3 border-b border-transparent bg-background px-1 pt-2 sm:sticky sm:top-0",
+            barStuck && "sm:border-border sm:pb-2",
+          )}
+        >
           {/* The bar: search and layout toggle first, then how the results are grouped and sorted;
               on a phone the grouping and sort selects wrap to a full line underneath. */}
           <div className="flex flex-wrap items-center gap-2">
             <SearchInput
+              size="sm"
               className="min-w-0 flex-1 sm:basis-56"
               value={query}
               placeholder={S.plugins.searchPlaceholder}
@@ -2034,8 +2059,8 @@ export function PluginsPage() {
             </div>
           </ConfirmDialog>
         )}
-      </div>
-    </div>
+      </>
+    </PageFrame>
   );
 }
 
@@ -2350,11 +2375,11 @@ function TodoNotice({
           size="sm"
           variant="outline"
           disabled={busy}
-          aria-label={`${S.todo.updateNow} · ${text}`}
+          aria-label={`${S.plugins.updateNow} · ${text}`}
           onClick={onAction}
         >
           {busy && <Spinner />}
-          {S.todo.updateNow}
+          {S.plugins.updateNow}
         </Button>
         <Tooltip>
           <TooltipTrigger
@@ -2538,11 +2563,13 @@ function useMarketLayout(storageKey: string) {
 
 /**
  * The market's results. Cards: a grid of `EntityCard`s, as many columns of at least 15 rem as
- * fit. List: one bordered `ItemGroup` of rows, as the kit's sub-page-bar block lists plugins.
+ * fit. List: one bordered, ruled `ItemGroup` (no gap; the rows' padding spaces them).
  */
 function MarketGrid({ layout, children }: { layout: MarketLayout; children: ReactNode }) {
   if (layout === "list") {
-    return <ItemGroup className="divide-y rounded-xl border">{children}</ItemGroup>;
+    return (
+      <ItemGroup className="gap-0 overflow-hidden rounded-xl border *:not-first:border-t-border">{children}</ItemGroup>
+    );
   }
   return (
     <div className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,15rem),1fr))] gap-4">

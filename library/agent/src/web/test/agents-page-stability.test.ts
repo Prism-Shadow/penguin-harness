@@ -45,14 +45,14 @@ const AGENTS_PATH = `/api/projects/${PROJECT_ID}/agents`;
 const cards = () => [...document.querySelectorAll<HTMLElement>("[data-agent-card]")];
 
 
-/** What a card is: its name, and the machine tag after it when it has one. */
+/** What a card is: its name, and the machine it names after it when it has one. */
 function describeCard(card: HTMLElement): string {
   const name = card.querySelector("[data-agent-name]")?.getAttribute("data-agent-name") ?? "";
-  const tag = [...card.querySelectorAll("span")].find((s) => s.textContent?.startsWith("[SSH:"));
-  return tag === undefined ? name : `${name} ${tag.textContent}`;
+  const machine = card.querySelector("[data-agent-machine]")?.getAttribute("data-agent-machine");
+  return machine == null ? name : `${name} on ${machine}`;
 }
 
-const onGpu = (name: string) => `${name} ${en.chat.machineTag("gpu-box")}`;
+const onGpu = (name: string) => `${name} on gpu-box`;
 // gpu-box's `helper` shares this server's Helper's id: it sits under it, before gpu-box's own.
 const ALL_CARDS = ["Helper", onGpu("helper"), onGpu("default_agent")];
 

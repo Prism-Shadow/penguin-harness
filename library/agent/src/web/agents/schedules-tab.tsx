@@ -252,7 +252,7 @@ export function SchedulesTab({
                       <Item size="sm">
                         <ItemContent className="min-w-0">
                           <ItemTitle className="flex-wrap">
-                            <span className="font-mono text-xs break-all">{item.name}</span>
+                            <span className="font-mono break-all">{item.name}</span>
                             {/* A task that runs as set needs nothing from anyone, so it carries
                                 no badge; any other state is named (the invalid reason as the
                                 badge's hint). */}

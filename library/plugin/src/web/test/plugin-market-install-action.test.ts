@@ -100,7 +100,7 @@ describe("the market card's install action", () => {
       // Each Agent's row carries its own actions: the machine's copy is removed from its row.
       expect(topDialog().querySelector(`[data-target="gpu1/${AGENT_ID}"]`)).not.toBeNull();
       expect(
-        button(`${en.skills.uninstall} ${AGENT_ID} ${en.chat.machineTag("gpu-box")}`),
+        button(`${en.skills.uninstall} ${en.plugins.onMachine(AGENT_ID, "gpu-box")}`),
       ).toBeDefined();
     });
   }

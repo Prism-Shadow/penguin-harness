@@ -5,8 +5,8 @@
  *   opener, stretched over it), a two-line description, the version (and the machine it came
  *   from) on a `MetaLine`, and the two actions, install and quick start, as the card's actions.
  * - `row`: an `Item` for the market's list (an `ItemGroup`, plugins-page.tsx `MarketResults`):
- *   the plugin's tile, its title and one line of description, the version as a `Badge`, the two
- *   actions at the row's end.
+ *   the plugin's tile, its title with the version as quiet meta on the same line, one line of
+ *   description, the two actions at the row's end. The list is ruled, so a row has no gap.
  *
  * Each action is named `<label> · <title>` so several cards' "Install" are told apart; a hint
  * says on hover (and as the button's description) what the word does not. While the server
@@ -14,7 +14,6 @@
  */
 import type { ReactNode } from "react";
 import {
-  Badge,
   Button,
   EntityCard,
   EntityCardActions,
@@ -120,24 +119,30 @@ export function MarketPluginCard({
 
   if (layout === "row") {
     return (
-      <Item data-plugin={name} aria-label={title}>
+      <Item size="sm" data-plugin={name} aria-label={title} className="rounded-none py-1.5">
         <ItemMedia>{icon}</ItemMedia>
-        <ItemContent>
-          <ItemTitle className="flex-wrap">
+        <ItemContent className="gap-0">
+          {/* One line: the name, then the version (and the machine) as quiet meta beside it. */}
+          <ItemTitle className="w-full items-baseline">
             <Button
               variant="link"
-              className="h-auto min-w-0 shrink justify-start p-0 text-start whitespace-normal text-foreground"
+              className="h-auto min-h-0 min-w-0 shrink justify-start truncate p-0 text-start text-foreground"
               onClick={onOpen}
               {...titleHint}
             >
-              {title}
+              <span className="truncate">{title}</span>
             </Button>
             {version ? (
-              <Badge variant="outline" data-testid="plugin-version" className="font-mono">
+              <span
+                data-testid="plugin-version"
+                className="shrink-0 font-mono text-xs font-normal text-muted-foreground"
+              >
                 {`v${version}`}
-              </Badge>
+              </span>
             ) : null}
-            {origin !== undefined && <Badge variant="secondary">{origin}</Badge>}
+            {origin !== undefined && (
+              <span className="shrink-0 text-xs font-normal text-muted-foreground">{origin}</span>
+            )}
           </ItemTitle>
           <ItemDescription className="line-clamp-1">{description}</ItemDescription>
           {progress}

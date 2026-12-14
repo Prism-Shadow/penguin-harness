@@ -409,7 +409,12 @@ it("lists the running apps outside the App Center and brings one back over the p
   await click([...document.querySelectorAll("a")].find((a) => a.textContent === "Sidebar chat")!);
   expect(listed()).toEqual(["Board"]);
 
-  await click(button("Board"));
+  // The running list's entry: a tile's text is its name alone too, now that no icon draws a letter.
+  await click(
+    [...document.querySelectorAll('ul[aria-label="Running apps"] button')].find(
+      (b) => b.textContent === "Board",
+    )!,
+  );
   expect(whereIs(router)).toBe(`/apps?app=${encodeURIComponent(key("board"))}`);
   expect(frameOf("Board")).toBe(frame);
   expect(reachable(frame)).toBe(true);

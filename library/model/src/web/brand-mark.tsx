@@ -1,14 +1,15 @@
 /**
  * A model group's mark, the way the kit site draws vendor marks (packages/kit-site/src/site/brand-mark.tsx):
  * Simple Icons (CC0) in the brand's own colour, a near-black or near-white brand following the
- * text colour so it reads on both themes. Simple Icons has no mark for OpenAI, Zhipu, Fireworks,
- * SiliconFlow, Atlas Cloud, Runcrate, TokenDance or Jina; those, and every user-defined group,
- * get the kit's initial tile (`ModelSelectorLogo` with no children). The custom group is a box.
+ * text colour so it reads on both themes. PenguinHarness's own group, Penguin Go, wears the
+ * product's logo. Simple Icons has no mark for OpenAI, Zhipu, Fireworks, SiliconFlow, Atlas Cloud,
+ * Runcrate, TokenDance or Jina, and a brand mark is never drawn by hand; those, the custom group
+ * and every user-defined group get the kit's one provider glyph (`ModelSelectorLogo` with no
+ * logo: a box). No group is drawn as a letter of its name.
  *
  * `ProviderMark` is the one way a group's logo is drawn in this library and the picker.
  */
 import type * as React from "react";
-import { BoxIcon } from "lucide-react";
 import {
   siAnthropic,
   siDeepseek,
@@ -22,6 +23,10 @@ import {
   type SimpleIcon,
 } from "simple-icons";
 import { ModelSelectorLogo, cn } from "@prismshadow/penguin-kit";
+import { PENGUIN_LOGO_URL } from "@prismshadow/penguin-web/internal";
+
+/** The groups PenguinHarness runs itself: they wear the product's own logo. */
+const OWN_GROUPS = new Set(["penguin-go"]);
 
 const MARKS: Record<string, SimpleIcon> = {
   anthropic: siAnthropic,
@@ -62,8 +67,8 @@ export function brandMark(providerId: string): React.ReactElement | null {
 }
 
 /**
- * A group's mark in the kit's logo slot: its brand mark, a box for the custom group, or the
- * initial of its name.
+ * A group's mark in the kit's logo slot: its brand mark, the product's logo for its own group, or
+ * the kit's provider glyph.
  */
 export function ProviderMark({
   id,
@@ -72,14 +77,22 @@ export function ProviderMark({
 }: {
   /** The group id (`anthropic`, `custom`, a user-defined id). */
   id: string;
-  /** The group's name: its initial stands in when there is no mark. */
+  /** The group's name, for the slot's `data-provider`; it is never drawn. */
   label: string;
   className?: string;
 }) {
-  const mark = id === "custom" ? <BoxIcon /> : brandMark(id);
+  const mark = brandMark(id);
+  if (mark !== null)
+    return (
+      <ModelSelectorLogo provider={label} className={cn(className)}>
+        {mark}
+      </ModelSelectorLogo>
+    );
   return (
-    <ModelSelectorLogo provider={label} className={cn(className)}>
-      {mark ?? undefined}
-    </ModelSelectorLogo>
+    <ModelSelectorLogo
+      provider={label}
+      className={cn(OWN_GROUPS.has(id) && "rounded-[22%]", className)}
+      {...(OWN_GROUPS.has(id) && { src: PENGUIN_LOGO_URL })}
+    />
   );
 }

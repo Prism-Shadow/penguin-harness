@@ -25,6 +25,7 @@ import {
   AlertDescription,
   Button,
   Dialog,
+  DialogBody,
   DialogContent,
   DialogDescription,
   DialogFooter,
@@ -113,7 +114,8 @@ function TextField({
     required,
     autoComplete: "off",
     spellCheck: false,
-    className: `font-mono ${className ?? ""}`,
+    // A number is set in the UI face; a name, a command, a URL or a header is code.
+    className: `${control.inputMode === "numeric" ? "tabular-nums" : "font-mono"} ${className ?? ""}`,
     "aria-invalid": error ? true : undefined,
     ...(described !== "" ? { "aria-describedby": described } : {}),
   } as const;
@@ -174,6 +176,9 @@ function normalizeMcp(form: McpServerFormState): unknown {
   const built = formToServer(form);
   return built.ok ? built.server : { invalid: trimmed(form) };
 }
+
+/** Where the docs say how each approval mode reads a server's permission level. */
+const MCP_PERMISSION_DOCS_URL = "https://penguin.ooo/docs/agents#add-an-mcp-server";
 
 export interface McpServerDialogProps {
   /** The entry being edited; null adds a new one. */
@@ -356,7 +361,7 @@ export function McpServerDialog({
             <DialogDescription>{S.agent.mcpFromPlugin(pluginTitle(draft.plugin))}</DialogDescription>
           )}
         </DialogHeader>
-        <div className="-mx-1 max-h-[70vh] overflow-y-auto px-1">
+        <DialogBody>
           <FieldGroup>
             {/* Transport first — the choice decides every field below. A field of the entry,
                 so it saves with it. */}
@@ -475,7 +480,17 @@ export function McpServerDialog({
                   ))}
                 </SelectContent>
               </Select>
-              <FieldDescription>{S.agent.mcpPermissionHint}</FieldDescription>
+              <FieldDescription>
+                {S.agent.mcpPermissionHint}{" "}
+                <a
+                  href={MCP_PERMISSION_DOCS_URL}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="underline underline-offset-3 hover:text-foreground"
+                >
+                  {S.agent.mcpPermissionDocs}
+                </a>
+              </FieldDescription>
             </Field>
             <div className="flex flex-col gap-2">
               <div className="grid grid-cols-1 items-start gap-3 sm:grid-cols-3">
@@ -518,7 +533,7 @@ export function McpServerDialog({
               </Alert>
             )}
           </FieldGroup>
-        </div>
+        </DialogBody>
         <DialogFooter>
           {/* The entry-level action, live once the target (command / url) is filled in; its
               result pops as a toast. */}

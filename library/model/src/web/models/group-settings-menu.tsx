@@ -14,7 +14,14 @@
  * to its trigger when it closes, so a dialog opened from it returns focus there too.
  */
 import type { ReactNode } from "react";
-import { CircleStopIcon, EllipsisIcon, GaugeIcon, PlusIcon, Trash2Icon } from "lucide-react";
+import {
+  CircleStopIcon,
+  EllipsisIcon,
+  GaugeIcon,
+  PlusIcon,
+  StarIcon,
+  Trash2Icon,
+} from "lucide-react";
 import type { ModelProviderInfo } from "../../model-catalog/index";
 import {
   Button,
@@ -57,8 +64,11 @@ export function GroupSettingsMenu({
   sort,
   onSort,
   settings,
+  pin,
   actions = {},
 }: {
+  /** The group's favourite state and its toggle: the header's star, for a row too narrow for it. */
+  pin?: { pinned: boolean; onToggle: () => void } | undefined;
   /** The group's current sort: its row is the checked one. */
   sort: ModelGroupSort;
   onSort: (sort: ModelGroupSort) => void;
@@ -76,6 +86,15 @@ export function GroupSettingsMenu({
   );
   return (
     <DropdownMenuContent align="end" className="w-52">
+      {pin !== undefined && (
+        <>
+          <DropdownMenuItem data-action="pin" onClick={pin.onToggle}>
+            <StarIcon className={pin.pinned ? "fill-current" : undefined} />
+            {pin.pinned ? S.models.unpinGroup : S.models.pinGroup}
+          </DropdownMenuItem>
+          <DropdownMenuSeparator />
+        </>
+      )}
       {(addModel !== undefined || speedTest !== undefined) && (
         <>
           <DropdownMenuGroup>
@@ -136,9 +155,12 @@ export function GroupSettingsControl({
   sort,
   onSort,
   onSettings,
+  pin,
   actions,
   busy,
 }: {
+  /** The favourite toggle (GroupSettingsMenu). */
+  pin?: { pinned: boolean; onToggle: () => void } | undefined;
   provider: ModelProviderInfo;
   sort: ModelGroupSort;
   onSort: (sort: ModelGroupSort) => void;
@@ -167,6 +189,7 @@ export function GroupSettingsControl({
         sort={sort}
         onSort={onSort}
         settings={onSettings === undefined ? undefined : { disabled: busy, onOpen: onSettings }}
+        pin={pin}
         {...(actions !== undefined ? { actions } : {})}
       />
     </DropdownMenu>

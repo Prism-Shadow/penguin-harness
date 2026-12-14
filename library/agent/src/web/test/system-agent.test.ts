@@ -185,7 +185,7 @@ describe("the system Agent on the Agents page", () => {
     agentServer(undefined, { machines: [GPU] });
     await mountAgentApp(h(AgentsPage), { route: "/list", at: "/list" });
     await waitFor(() =>
-      cards().some((c) => c.textContent?.includes(en.chat.machineTag("gpu-box"))),
+      cards().some((c) => c.querySelector('[data-agent-machine="gpu-box"]') !== null),
     );
     expect(cards()).toHaveLength(2);
     expect(document.body.textContent).not.toContain("system_agent");

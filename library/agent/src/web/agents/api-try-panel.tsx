@@ -378,31 +378,29 @@ export function ApiTryView(p: ApiTryViewProps) {
               it is whole in its copy button and in the raw view's hello. */}
           <LogViewHeader className="gap-2">
             {p.sessionId !== null ? (
-              <LogViewTitle className="font-mono" title={p.sessionId}>
-                <span className="text-muted-foreground">session_id </span>
-                {p.sessionId}
-              </LogViewTitle>
-            ) : (
-              <LogViewTitle>{S.agent.apiTryOutput}</LogViewTitle>
-            )}
-            <LogViewActions className="gap-1">
-              {p.sessionId !== null && (
+              // The id and its own copy button, side by side: the header's other copy is the output's.
+              <span className="flex min-w-0 items-center gap-1">
+                <LogViewTitle className="font-mono" title={p.sessionId}>
+                  <span className="text-muted-foreground">session_id </span>
+                  {p.sessionId}
+                </LogViewTitle>
                 <Tip label={S.agent.apiCopy("session_id")}>
                   <CopyButton
                     value={p.sessionId}
                     size="icon-xs"
+                    className="shrink-0"
                     aria-label={S.agent.apiCopy("session_id")}
                   />
                 </Tip>
-              )}
+              </span>
+            ) : (
+              <LogViewTitle>{S.agent.apiTryOutput}</LogViewTitle>
+            )}
+            <LogViewActions className="gap-1">
               {p.lines.length > 0 && (
-                <Tip label={S.agent.apiTryCopyRaw}>
-                  <CopyButton
-                    value={p.lines.join("\n")}
-                    size="icon-xs"
-                    aria-label={S.agent.apiTryCopyRaw}
-                  />
-                </Tip>
+                <CopyButton value={p.lines.join("\n")} size="xs" variant="ghost">
+                  {S.agent.apiTryCopyRaw}
+                </CopyButton>
               )}
               <Segmented
                 size="sm"

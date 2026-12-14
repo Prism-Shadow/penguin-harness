@@ -30,6 +30,7 @@ import {
 import {
   Button,
   Dialog,
+  DialogBody,
   DialogContent,
   DialogHeader,
   DialogTitle,
@@ -231,6 +232,8 @@ export function ChatOrZipImportDialog<T>({
           <DialogHeader>
             <DialogTitle>{title}</DialogTitle>
           </DialogHeader>
+          {/* The two ways are taller than a short window: the body scrolls under the title. */}
+          <DialogBody>
           <FieldGroup>
             <FieldSet>
               <FieldLegend>{strings.importChatTitle}</FieldLegend>
@@ -318,6 +321,7 @@ export function ChatOrZipImportDialog<T>({
               {uploadError && <FieldError>{uploadError}</FieldError>}
             </FieldSet>
           </FieldGroup>
+          </DialogBody>
         </DialogContent>
       </Dialog>
 

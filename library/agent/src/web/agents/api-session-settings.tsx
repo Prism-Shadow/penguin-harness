@@ -103,13 +103,15 @@ export function ApiConcurrencySettings({
         <FieldLabel htmlFor={id} info={S.agent.apiConcurrencyHint}>
           {S.agent.apiConcurrency}
         </FieldLabel>
+        {/* The field's own Save: it writes this number alone (the pickers above write at once),
+            so it stays on the field's row, on the grid the pickers use, in the form's size. */}
         <div className="flex flex-wrap items-center gap-2">
           <Input
             id={id}
             type="number"
             min={1}
             step={1}
-            className="w-28 tabular-nums"
+            className="min-w-0 flex-1 tabular-nums sm:max-w-sm"
             value={form.draft.limit}
             disabled={disabled || busy}
             aria-invalid={error ? true : undefined}
@@ -120,8 +122,7 @@ export function ApiConcurrencySettings({
             }}
           />
           <Button
-            size="sm"
-            variant="ghost"
+            variant="outline"
             disabled={disabled || busy || !form.dirty}
             onClick={() => {
               form.reset();
@@ -131,7 +132,7 @@ export function ApiConcurrencySettings({
           >
             {S.common.reset}
           </Button>
-          <Button size="sm" type="submit" disabled={disabled || busy || !form.dirty}>
+          <Button type="submit" disabled={disabled || busy || !form.dirty}>
             {busy && <Spinner data-icon="inline-start" />}
             {S.common.save}
           </Button>
@@ -219,7 +220,6 @@ export function ApiSessionSettings({
             </div>
             {value.model !== null && (
               <Button
-                size="sm"
                 variant="ghost"
                 disabled={locked}
                 onClick={() => void write.set({ model: null })}
@@ -250,7 +250,6 @@ export function ApiSessionSettings({
             </div>
             {value.thinkingLevel !== null && (
               <Button
-                size="sm"
                 variant="ghost"
                 disabled={locked}
                 onClick={() => void write.set({ thinkingLevel: null })}
@@ -262,6 +261,7 @@ export function ApiSessionSettings({
         </Field>
         <Field>
           <FieldTitle>{S.chat.workspace}</FieldTitle>
+          <div className="min-w-0 sm:max-w-sm">
           <WorkspaceSelect
             projectId={projectId}
             agentId={agentId}
@@ -272,6 +272,7 @@ export function ApiSessionSettings({
             variant="form"
             disabled={locked}
           />
+          </div>
         </Field>
       </FieldGroup>
     </FieldSet>

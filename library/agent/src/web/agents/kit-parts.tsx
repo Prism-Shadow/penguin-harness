@@ -297,7 +297,13 @@ export function HelpFold({
     title === undefined && label !== undefined ? strings.moreInfoAbout(label) : undefined;
   return (
     <Fold defaultOpen={defaultOpen} className={className}>
-      <FoldTrigger size="xs" {...(name !== undefined ? { "aria-label": name } : {})}>
+      {/* The trigger fills while it is open, so its box starts on the column line (the kit's
+          own negative margin would hang that fill outside the cards under it). */}
+      <FoldTrigger
+        size="xs"
+        className="ms-0"
+        {...(name !== undefined ? { "aria-label": name } : {})}
+      >
         {title ?? strings.moreInfo}
       </FoldTrigger>
       <FoldContent keepMounted className="pt-1 text-sm text-pretty text-muted-foreground">

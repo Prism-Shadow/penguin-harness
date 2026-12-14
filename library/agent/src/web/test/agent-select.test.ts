@@ -69,7 +69,7 @@ it("finds an Agent by description, shows its workbenches and commits only on sel
   await click(button(S.chat.agentPillName("General")));
   await type(field(S.workbenches.searchAgents), "documentation");
   const dialog = document.querySelector('[role="dialog"]')!;
-  expect(dialog.querySelector(`[aria-label="${S.workbenches.count(2)}"]`)).not.toBeNull();
+  expect(dialog.textContent).toContain(S.workbenches.count(2));
   expect(dialog.textContent).not.toContain("Everyday help");
   await pressScrim();
   expect(onSelect).not.toHaveBeenCalled();

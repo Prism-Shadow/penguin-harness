@@ -9,6 +9,7 @@ import { useState } from "react";
 import {
   Button,
   Dialog,
+  DialogBody,
   DialogContent,
   DialogDescription,
   DialogFooter,
@@ -68,7 +69,7 @@ function AiCreateDialog({
   // An explicit pick wins, then the caller's choice, then the Project's default agent — resolved
   // on every render, so an agent list that loads after the dialog opened still yields one.
   const agentId = picked ?? initialAgentId ?? pickDefaultAgent(agents)?.agentId ?? null;
-  // Edit in chat checks the prompt when pressed (the kit's Forms pattern); with no Agent at all
+  // The exit checks the prompt when pressed (the kit's Forms pattern); with no Agent at all
   // there is nothing the form can fix, and the panel's lead line says so.
   const [tried, setTried] = useState(false);
   const promptError = tried && value.trim() === "" ? S.aiCreate.promptRequired : undefined;
@@ -104,6 +105,7 @@ function AiCreateDialog({
           <DialogTitle>{title}</DialogTitle>
           {description !== undefined && <DialogDescription>{description}</DialogDescription>}
         </DialogHeader>
+        <DialogBody>
         <AiCreatePanel
           {...panel}
           agents={agents}
@@ -114,6 +116,7 @@ function AiCreateDialog({
           {...(tail !== undefined ? { tail } : {})}
           {...(promptError !== undefined ? { error: promptError } : {})}
         />
+        </DialogBody>
         <DialogFooter>
           <Button variant="outline" onClick={onClose}>
             {S.common.cancel}

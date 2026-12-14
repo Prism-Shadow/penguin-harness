@@ -12,9 +12,10 @@
  *
  * A machine's Agents are that machine's own (lib/agent-location.ts), and they sit in the same
  * list as this server's, the way the sidebar mixes machine Workspaces with local ones: one order
- * for all (lib/machine-agent-lists.ts `mixAgents`), each machine row named `[SSH: alias]` after
- * the Agent's name as a machine's Workspace group is; a machine's copy of an Agent already listed
- * (the same id) sits under it as a compact row named by its machine. Every control on such a card acts on that
+ * for all (lib/machine-agent-lists.ts `mixAgents`), each machine row carrying the machine (the
+ * server icon and its name, muted) after the Agent's name; a machine's copy of an Agent already
+ * listed (the same id) sits under it as a compact row that is the machine alone, its icon and
+ * name under the Agent's name. Every control on such a card acts on that
  * machine — its settings page there, a new chat in its temporary workspace, its delete. A machine
  * out of reach keeps what it was last seen holding on the list, greyed, every control off, with
  * the reason beside the tag and on each control. A connected machine's cards show what it last
@@ -64,9 +65,12 @@ import {
   EmptyDescription,
   EmptyHeader,
   EmptyTitle,
+  PageFrame,
   PageHeader,
   PageHeaderActions,
   PageHeaderContent,
+  PageHeaderMore,
+  PageHeaderSecondary,
   PageHeaderTitle,
   SearchInput,
   Section,
@@ -93,12 +97,14 @@ import {
   DownloadIcon,
   EllipsisIcon,
   FishingHookIcon,
+  HandIcon,
   KeyRoundIcon,
   LayoutGridIcon,
   PlugIcon,
   PlusIcon,
   PuzzleIcon,
   RefreshCwIcon,
+  ServerIcon,
   SettingsIcon,
   Trash2Icon,
   TriangleAlertIcon,
@@ -163,7 +169,7 @@ import { CreateAgentDialog, pluginPickItems } from "./create-agent-dialog";
 import { AgentExportDialog } from "./agent-export-dialog";
 import { AgentImportDialog } from "./agent-import-dialog";
 import type { PluginPickItem } from "./create-agent-dialog";
-import { ConfirmDialog, IconAction, Loading, PageColumn, Tip } from "./kit-parts";
+import { ConfirmDialog, IconAction, Loading, Tip } from "./kit-parts";
 import { FoldSection } from "./part-row";
 /**
  * The mark an Agent whose public API is on carries after its name: the plug the API wears
@@ -179,6 +185,22 @@ export function AgentApiMark({ enabled }: { enabled: boolean }) {
         <span className="sr-only">{S.agent.apiOn}</span>
       </span>
     </Tip>
+  );
+}
+
+/**
+ * The machine an Agent lives on: the server icon and the machine's name, muted. Never the
+ * bracketed `[SSH: …]` id, which is how a Workspace path is written, not how a row is named.
+ */
+export function AgentMachineMark({ label }: { label: string }) {
+  return (
+    <span
+      data-agent-machine={label}
+      className="inline-flex min-w-0 items-center gap-1.5 text-sm font-normal text-muted-foreground"
+    >
+      <ServerIcon aria-hidden className="size-3.5 shrink-0" />
+      <span className="min-w-0 truncate">{label}</span>
+    </span>
   );
 }
 
@@ -233,7 +255,7 @@ export function AgentNameLink({
 }: {
   agentId: string;
   name: string;
-  /** What the link shows instead of the name (a machine's copy shows its machine); the name stays its accessible name. */
+  /** The machine the link shows instead of the name (a machine's copy); the name stays in its accessible name. */
   label?: string;
   /** The machine the Agent lives on; null for this server. */
   machineId?: string | null;
@@ -243,7 +265,7 @@ export function AgentNameLink({
   if (onFollow === null)
     return (
       <span data-agent-name={name} className="min-w-0 truncate">
-        {label === undefined ? name : <span>{label}</span>}
+        {label === undefined ? name : <AgentMachineMark label={label} />}
       </span>
     );
   return (
@@ -254,7 +276,7 @@ export function AgentNameLink({
       {...(label === undefined ? {} : { "aria-label": `${name} ${label}` })}
       className="min-w-0 truncate rounded-sm outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring"
     >
-      {label === undefined ? name : <span>{label}</span>}
+      {label === undefined ? name : <AgentMachineMark label={label} />}
     </Link>
   );
 }
@@ -631,7 +653,6 @@ export function AgentsPage() {
       if (machineId === null) setCurrentAgentId(a.agentId);
     };
     const deletable = !builtin && reachable && employedTitle === null;
-    const machineTag = on === null ? null : S.chat.machineTag(on.machine.label);
     /** The lifted plug of a machine out of reach, its reason in the hint and its name. */
     const plug =
       outOfReach && offReason !== null ? (
@@ -774,13 +795,17 @@ export function AgentsPage() {
           dimmed={!reachable}
           size="xs"
         >
-          <ItemContent className="min-w-0 flex-row flex-wrap items-center gap-x-3 gap-y-1 ps-12">
+          {/* The avatar column, empty, so the machine sits under the Agent's name. */}
+          <ItemMedia aria-hidden className="invisible ms-1 h-0">
+            <AgentAvatar id={a.agentId} size="sm" />
+          </ItemMedia>
+          <ItemContent className="min-w-0 flex-row flex-wrap items-center gap-x-3 gap-y-1">
             <ItemTitle className="max-w-full min-w-0 gap-2 font-normal">
               <AgentNameLink
                 agentId={a.agentId}
                 name={agentDisplayName(a)}
                 machineId={machineId}
-                label={machineTag ?? undefined}
+                label={on.machine.label}
                 onFollow={reachable ? () => {} : null}
               />
               {plug}
@@ -815,10 +840,10 @@ export function AgentsPage() {
               machineId={machineId}
               onFollow={!reachable ? null : machineId === null ? follow : () => {}}
             />
-            {/* The machine the Agent lives on, as a machine's Workspace group writes it. */}
+            {/* The machine the Agent lives on: its icon and name, muted. */}
             {on !== null && (
               <Tip label={S.agent.onMachineHint(on.machine.label)}>
-                <span className="text-sm font-normal text-muted-foreground">{machineTag}</span>
+                <AgentMachineMark label={on.machine.label} />
               </Tip>
             )}
             {plug}
@@ -841,7 +866,7 @@ export function AgentsPage() {
               </Badge>
             )}
           </ItemTitle>
-          <ItemDescription className="line-clamp-1">
+          <ItemDescription className="line-clamp-2">
             {system ? S.agent.systemDescription : (a.description ?? "")}
           </ItemDescription>
           {/* An employee's organizations, one line each: `<organization> · <title>`. */}
@@ -926,52 +951,84 @@ export function AgentsPage() {
   );
 
   return (
-    <PageColumn width="lg">
+    <PageFrame>
       {/* The title row and the notices under it share one header block, so the gap below it (to
-          the list) is the same whether or not a notice is showing. Search, the grouping and the
-          create pair sit at the end of the title row: on a narrow screen they wrap onto their own
-          line and the box shrinks with it. */}
+          the list) is the same whether or not a notice is showing. Every control is the toolbar
+          size. Wide, search, the grouping and the three ways to add an Agent share the title's
+          row. Narrow, they are one row under the title: the search takes what is left, the manual
+          and import paths fold into the more menu, and the AI path stays. On a phone the search
+          has the line to itself, so its placeholder is never cut. */}
       <div className="flex flex-col gap-3">
-        <PageHeader>
-          <PageHeaderContent>
+        <PageHeader collapseBelow="lg">
+          {/* The title keeps its own width, so the actions fit beside it in both languages. */}
+          <PageHeaderContent className="basis-auto">
             <PageHeaderTitle>{S.agent.listTitle}</PageHeaderTitle>
           </PageHeaderContent>
-          <PageHeaderActions className="gap-2">
-            {/* On a phone the search box has the line to itself, so its placeholder is never cut
-                (p4-r1-edge-A016), and the grouping select starts the next; from sm they share
-                the title row. */}
-            <div className="flex min-w-0 basis-full flex-wrap items-center gap-2 sm:basis-auto sm:flex-nowrap">
-              <SearchInput
-                className="min-w-0 basis-full sm:w-56 sm:basis-auto"
-                value={query}
-                onValueChange={setQuery}
-                placeholder={S.agent.searchPlaceholder}
-                aria-label={S.agent.searchPlaceholder}
-              />
-              <Select
-                items={AGENT_GROUP_BYS.map((by) => ({ value: by, label: S.agent.groupBy[by] }))}
-                value={groupBy}
-                onValueChange={(next) => {
-                  if (next !== null) chooseGroupBy(next as AgentGroupBy);
-                }}
+          <PageHeaderActions>
+            <SearchInput
+              size="sm"
+              className="w-48 @max-4xl/page-frame:min-w-24 @max-4xl/page-frame:flex-1 @max-lg/page-frame:basis-full"
+              value={query}
+              onValueChange={setQuery}
+              placeholder={S.agent.searchPlaceholder}
+              aria-label={S.agent.searchPlaceholder}
+            />
+            <Select
+              items={AGENT_GROUP_BYS.map((by) => ({ value: by, label: S.agent.groupBy[by] }))}
+              value={groupBy}
+              onValueChange={(next) => {
+                if (next !== null) chooseGroupBy(next as AgentGroupBy);
+              }}
+            >
+              <SelectTrigger
+                size="sm"
+                aria-label={S.agent.groupByLabel}
+                className="w-40 shrink-0 @max-lg/page-frame:flex-1"
               >
-                <SelectTrigger aria-label={S.agent.groupByLabel} className="w-40 shrink-0">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  {AGENT_GROUP_BYS.map((by) => (
-                    <SelectItem key={by} value={by}>
-                      {S.agent.groupBy[by]}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-            <AiCreateButtons size="md" onAi={() => setAiOpen(true)} onManual={openCreate} />
-            <Button variant="outline" onClick={() => setImportOpen(true)}>
-              <UploadIcon aria-hidden />
-              {S.agent.importAgent}
-            </Button>
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {AGENT_GROUP_BYS.map((by) => (
+                  <SelectItem key={by} value={by}>
+                    {S.agent.groupBy[by]}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            <PageHeaderSecondary>
+              <Button size="sm" variant="outline" onClick={openCreate}>
+                <HandIcon aria-hidden />
+                {S.aiCreate.manual}
+              </Button>
+              <Button size="sm" variant="outline" onClick={() => setImportOpen(true)}>
+                <UploadIcon aria-hidden />
+                {S.agent.importAgent}
+              </Button>
+            </PageHeaderSecondary>
+            <PageHeaderMore>
+              <DropdownMenu>
+                <Tip label={S.agent.moreWaysToAdd}>
+                  <DropdownMenuTrigger
+                    render={
+                      <Button variant="outline" size="icon-sm" aria-label={S.agent.moreWaysToAdd} />
+                    }
+                  >
+                    <EllipsisIcon aria-hidden />
+                  </DropdownMenuTrigger>
+                </Tip>
+                <DropdownMenuContent align="end">
+                  <DropdownMenuItem onClick={openCreate}>
+                    <HandIcon aria-hidden />
+                    {S.aiCreate.manual}
+                  </DropdownMenuItem>
+                  <DropdownMenuItem onClick={() => setImportOpen(true)}>
+                    <UploadIcon aria-hidden />
+                    {S.agent.importAgent}
+                  </DropdownMenuItem>
+                </DropdownMenuContent>
+              </DropdownMenu>
+            </PageHeaderMore>
+            <AiCreateButtons size="sm" onAi={() => setAiOpen(true)} />
           </PageHeaderActions>
         </PageHeader>
         {/* An Agent's kernel is never NEW — the Agent exists and its config is behind the
@@ -1179,6 +1236,6 @@ export function AgentsPage() {
         </p>
         {deleteError && <p className="mt-2 text-destructive">{deleteError}</p>}
       </ConfirmDialog>
-    </PageColumn>
+    </PageFrame>
   );
 }

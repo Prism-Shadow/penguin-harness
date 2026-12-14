@@ -80,6 +80,17 @@ async function openImport() {
   await waitFor(() => dialogs().length === 1);
 }
 
+/** Opens the import dialog on its migration way: the second segment of its choice. */
+async function openMigration() {
+  await openImport();
+  const segment = [...topDialog().querySelectorAll<HTMLElement>('[role="radio"]')].find(
+    (item) => item.textContent === en.agent.importWayFramework,
+  );
+  if (segment === undefined) throw new Error("no migration segment in the import dialog");
+  await click(segment);
+  await waitFor(() => hasButton(en.skills.importOpenChat));
+}
+
 const pick = (name: string) =>
   pickFile(
     topDialog().querySelector<HTMLInputElement>('input[type="file"]')!,
@@ -233,7 +244,7 @@ describe("the Agent export and import dialogs", () => {
 
   it("opens a chat with the default agent holding the prompt it shows, installing the Skill's plugin only where it is missing", async () => {
     const { server, router } = await openList({ library: [PORTING] });
-    await openImport();
+    await openMigration();
     const shown = topDialog().querySelector("pre")!.textContent;
     await click(buttonIn(topDialog(), en.skills.importOpenChat));
     await waitFor(() => whereIs(router) === "/chat/new");
@@ -245,7 +256,7 @@ describe("the Agent export and import dialogs", () => {
 
     await run(() => router.navigate("/list"));
     await waitFor(() => hasButton(en.agent.importAgent));
-    await openImport();
+    await openMigration();
     await click(buttonIn(topDialog(), en.skills.importOpenChat));
     await waitFor(() => whereIs(router) === "/chat/new");
     expect(server.writes(PLUGINS)).toHaveLength(1);
@@ -254,7 +265,7 @@ describe("the Agent export and import dialogs", () => {
   it("asks before updating the plugin over the default agent's own copies of its Skills", async () => {
     const skills = ["plugin-porting", "skill-porting"];
     const { server, router } = await openList({ library: [PORTING], skills });
-    await openImport();
+    await openMigration();
     await click(buttonIn(topDialog(), en.skills.importOpenChat));
     await waitFor(() => dialogs().length === 2);
     await click(buttonIn(topDialog(), en.common.cancel));

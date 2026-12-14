@@ -1,9 +1,11 @@
 /**
- * "Import agent" (the Agents page) and, in replace mode, "Replace from file…" (the settings page):
- * migrate another framework's agent through a chat with the default agent (giving it the
- * agent-porting Skill first; an update over Skills it already has asks), or upload an exported
- * file as it is. A taken id offers another id and, to the owner, an overwrite behind one danger
- * confirmation. What was typed or picked is a draft: closing with it asks first.
+ * "Import agent" (the Agents page) and, in replace mode, "Replace from file…" (the settings page).
+ * Importing is one of two ways, chosen at the top of the dialog: upload an exported file as it
+ * is, or migrate another framework's agent through a chat with the default agent (giving it the
+ * agent-porting Skill first; an update over Skills it already has asks). Each way has the
+ * dialog's one footer: Cancel and its own action. Replace mode has the file alone. A taken id
+ * offers another id and, to the owner, an overwrite behind one danger confirmation. What was
+ * typed or picked is a draft: closing with it asks first, and switching ways keeps it.
  */
 import { useId, useRef, useState } from "react";
 import {
@@ -15,7 +17,9 @@ import {
 import {
   Button,
   Dialog,
+  DialogBody,
   DialogContent,
+  DialogFooter,
   DialogHeader,
   DialogTitle,
   Field,
@@ -25,14 +29,14 @@ import {
   FileUpload,
   FileUploadTrigger,
   Input,
+  Segmented,
+  SegmentedItem,
   Select,
   SelectContent,
   SelectItem,
   SelectTrigger,
   SelectValue,
-  Separator,
   Spinner,
-  InfoPopover,
 } from "@prismshadow/penguin-kit";
 import { RefreshCwIcon, TriangleAlertIcon, UploadIcon } from "lucide-react";
 import { ConfirmDialog } from "./kit-parts";
@@ -97,6 +101,8 @@ export function AgentImportDialog(props: AgentImportDialogProps) {
     { normalize },
   );
   const { framework, path, file, agentId } = form.draft;
+  /** Which way in: the file (the only one in replace mode) or a migration through a chat. */
+  const [way, setWay] = useState<"file" | "framework">("file");
   const [busy, setBusy] = useState(false);
   /** The id a 409 `agent_exists` named; cleared by the next edit of the id or the file. */
   const [taken, setTaken] = useState<string | null>(null);
@@ -227,146 +233,158 @@ export function AgentImportDialog(props: AgentImportDialogProps) {
               {replace ? S.agent.replaceTitle(replace.name) : S.agent.importAgent}
             </DialogTitle>
           </DialogHeader>
-          {!replace && (
-            <section className="flex flex-col gap-3">
-              <h3 className="flex items-center gap-1 text-sm font-medium">
-                {S.agent.migrateTitle}
-                <InfoPopover subject={S.agent.migrateTitle}>{S.agent.migrateInfo}</InfoPopover>
-              </h3>
-              <Field>
-                <FieldLabel htmlFor={frameworkId}>{S.agent.migrateFramework}</FieldLabel>
-                <Select
-                  items={frameworks}
-                  value={framework}
-                  onValueChange={(next) => {
-                    if (next !== null) form.patch({ framework: next as MigrationSource });
-                  }}
-                >
-                  <SelectTrigger id={frameworkId} className="w-full">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {frameworks.map((f) => (
-                      <SelectItem key={f.value} value={f.value}>
-                        {f.label}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </Field>
-              <Field data-invalid={pathError !== undefined || undefined}>
-                <FieldLabel htmlFor={pathId} optional={home !== undefined}>
-                  {home ? S.agent.migratePath : S.agent.migratePathOther}
-                </FieldLabel>
-                <Input
-                  ref={pathRef}
-                  id={pathId}
-                  required={!home}
-                  value={path}
-                  placeholder={home ?? ""}
-                  className="font-mono"
-                  aria-invalid={pathError !== undefined || undefined}
-                  onChange={(e) => form.patch({ path: e.target.value })}
-                />
-                {pathError !== undefined && <FieldError>{pathError}</FieldError>}
-              </Field>
-              <PromptFold text={prompt ?? S.agent.migratePrompt(null, "…", projectId)} />
-              <Button
-                className="self-start"
-                disabled={chatAgent === null || busy}
-                onClick={pressChat}
+          <DialogBody className="flex flex-col gap-4">
+            {!replace && (
+              <Segmented
+                value={way}
+                onValueChange={(next) => setWay(next === "framework" ? "framework" : "file")}
+                aria-label={S.agent.importWayLabel}
+                className="w-full"
               >
+                <SegmentedItem value="file">{S.agent.importWayFile}</SegmentedItem>
+                <SegmentedItem value="framework">{S.agent.importWayFramework}</SegmentedItem>
+              </Segmented>
+            )}
+            {way === "framework" && !replace ? (
+              <section aria-label={S.agent.migrateTitle} className="flex flex-col gap-3">
+                <p className="text-sm text-pretty text-muted-foreground">{S.agent.migrateInfo}</p>
+                <Field>
+                  <FieldLabel htmlFor={frameworkId}>{S.agent.migrateFramework}</FieldLabel>
+                  <Select
+                    items={frameworks}
+                    value={framework}
+                    onValueChange={(next) => {
+                      if (next !== null) form.patch({ framework: next as MigrationSource });
+                    }}
+                  >
+                    <SelectTrigger id={frameworkId} className="w-full">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {frameworks.map((f) => (
+                        <SelectItem key={f.value} value={f.value}>
+                          {f.label}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </Field>
+                <Field data-invalid={pathError !== undefined || undefined}>
+                  <FieldLabel htmlFor={pathId} optional={home !== undefined}>
+                    {home ? S.agent.migratePath : S.agent.migratePathOther}
+                  </FieldLabel>
+                  <Input
+                    ref={pathRef}
+                    id={pathId}
+                    required={!home}
+                    value={path}
+                    placeholder={home ?? ""}
+                    className="font-mono"
+                    aria-invalid={pathError !== undefined || undefined}
+                    onChange={(e) => form.patch({ path: e.target.value })}
+                  />
+                  {pathError !== undefined && <FieldError>{pathError}</FieldError>}
+                </Field>
+                <PromptFold text={prompt ?? S.agent.migratePrompt(null, "…", projectId)} />
+              </section>
+            ) : (
+              <section
+                aria-label={replace ? S.agent.importFileTitle : S.agent.importWayFile}
+                className="flex flex-col gap-3"
+              >
+                <Field data-invalid={fileError !== undefined || undefined}>
+                  {/* The picker, and a drop target for a package dragged onto it. */}
+                  <FileUpload
+                    className="flex-row items-center gap-2"
+                    accept={ARCHIVE_ACCEPT}
+                    disabled={busy}
+                    value={NO_FILES}
+                    onValueChange={(files) => onPickFile(files[0])}
+                    onFileReject={() => setWrongType(true)}
+                  >
+                    <FileUploadTrigger
+                      id={pickId}
+                      aria-describedby={fileHintId}
+                      render={<Button variant="outline" className="shrink-0" />}
+                    >
+                      <UploadIcon aria-hidden />
+                      {S.agent.importPick}
+                    </FileUploadTrigger>
+                    <span className="min-w-0 truncate font-mono text-xs">{file?.name}</span>
+                  </FileUpload>
+                  <FieldDescription id={fileHintId}>{S.agent.importFileHint}</FieldDescription>
+                  {fileError !== undefined && <FieldError>{fileError}</FieldError>}
+                </Field>
+                {!replace && file !== null && (
+                  <Field data-invalid={idError !== undefined || undefined}>
+                    <FieldLabel htmlFor={idFieldId}>{S.agent.id}</FieldLabel>
+                    <Input
+                      id={idFieldId}
+                      required
+                      value={agentId}
+                      className="font-mono"
+                      aria-invalid={idError !== undefined || undefined}
+                      aria-describedby={idUnder}
+                      onChange={(e) => {
+                        form.patch({ agentId: e.target.value });
+                        setTaken(null);
+                      }}
+                    />
+                    {idError === undefined ? (
+                      <FieldDescription id={idUnder}>{S.agent.idHint}</FieldDescription>
+                    ) : (
+                      <FieldError id={idUnder}>{idError}</FieldError>
+                    )}
+                    {taken !== null && (
+                      <div
+                        role="alert"
+                        className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm"
+                      >
+                        <span className="flex items-center gap-1.5">
+                          <TriangleAlertIcon aria-hidden className="size-4 shrink-0 text-warning" />
+                          {S.agent.importExists(taken)}
+                        </span>
+                        <Button
+                          size="sm"
+                          variant="link"
+                          className="h-auto px-0"
+                          onClick={() => document.getElementById(idFieldId)?.focus()}
+                        >
+                          {S.agent.importRename}
+                        </Button>
+                        {currentProject?.role === "owner" && (
+                          <Button
+                            size="sm"
+                            variant="link"
+                            className="h-auto px-0"
+                            onClick={() => setConfirming(true)}
+                          >
+                            {S.agent.importOverwrite}
+                          </Button>
+                        )}
+                      </div>
+                    )}
+                  </Field>
+                )}
+              </section>
+            )}
+          </DialogBody>
+          <DialogFooter>
+            <Button variant="outline" disabled={busy} onClick={requestClose}>
+              {S.common.cancel}
+            </Button>
+            {way === "framework" && !replace ? (
+              <Button disabled={chatAgent === null || busy} onClick={pressChat}>
+                {busy && <Spinner />}
                 {S.skills.importOpenChat}
               </Button>
-            </section>
-          )}
-          {!replace && <Separator />}
-          <section className="flex flex-col gap-3">
-            <h3 className="text-sm font-medium">{S.agent.importFileTitle}</h3>
-            <Field data-invalid={fileError !== undefined || undefined}>
-              {/* The picker, and a drop target for a package dragged onto it. */}
-              <FileUpload
-                className="flex-row items-center gap-2"
-                accept={ARCHIVE_ACCEPT}
-                disabled={busy}
-                value={NO_FILES}
-                onValueChange={(files) => onPickFile(files[0])}
-                onFileReject={() => setWrongType(true)}
-              >
-                <FileUploadTrigger
-                  id={pickId}
-                  aria-describedby={fileHintId}
-                  render={<Button variant="outline" size="sm" className="shrink-0" />}
-                >
-                  <UploadIcon aria-hidden />
-                  {S.agent.importPick}
-                </FileUploadTrigger>
-                <span className="min-w-0 truncate font-mono text-xs">{file?.name}</span>
-              </FileUpload>
-              <FieldDescription id={fileHintId}>{S.agent.importFileHint}</FieldDescription>
-              {fileError !== undefined && <FieldError>{fileError}</FieldError>}
-            </Field>
-            {!replace && file !== null && (
-              <Field data-invalid={idError !== undefined || undefined}>
-                <FieldLabel htmlFor={idFieldId}>{S.agent.id}</FieldLabel>
-                <Input
-                  id={idFieldId}
-                  required
-                  value={agentId}
-                  className="font-mono"
-                  aria-invalid={idError !== undefined || undefined}
-                  aria-describedby={idUnder}
-                  onChange={(e) => {
-                    form.patch({ agentId: e.target.value });
-                    setTaken(null);
-                  }}
-                />
-                {idError === undefined ? (
-                  <FieldDescription id={idUnder}>{S.agent.idHint}</FieldDescription>
-                ) : (
-                  <FieldError id={idUnder}>{idError}</FieldError>
-                )}
-                {taken !== null && (
-                  <div
-                    role="alert"
-                    className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm"
-                  >
-                    <span className="flex items-center gap-1.5">
-                      <TriangleAlertIcon aria-hidden className="size-4 shrink-0 text-warning" />
-                      {S.agent.importExists(taken)}
-                    </span>
-                    <Button
-                      size="sm"
-                      variant="link"
-                      className="h-auto px-0"
-                      onClick={() => document.getElementById(idFieldId)?.focus()}
-                    >
-                      {S.agent.importRename}
-                    </Button>
-                    {currentProject?.role === "owner" && (
-                      <Button
-                        size="sm"
-                        variant="link"
-                        className="h-auto px-0"
-                        onClick={() => setConfirming(true)}
-                      >
-                        {S.agent.importOverwrite}
-                      </Button>
-                    )}
-                  </div>
-                )}
-              </Field>
+            ) : (
+              <Button disabled={busy} onClick={pressImport}>
+                {busy && <Spinner />}
+                {busy ? S.agent.importing : replace ? S.agent.replaceAction : S.agent.importAction}
+              </Button>
             )}
-            <Button
-              className="self-start"
-              variant={replace ? "default" : "outline"}
-              disabled={busy}
-              onClick={pressImport}
-            >
-              {busy && <Spinner />}
-              {busy ? S.agent.importing : replace ? S.agent.replaceAction : S.agent.importAction}
-            </Button>
-          </section>
+          </DialogFooter>
         </DialogContent>
       </Dialog>
       <ConfirmDialog

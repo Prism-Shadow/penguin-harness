@@ -87,9 +87,7 @@ import {
   AlertDialogHeader,
   AlertDialogMedia,
   AlertDialogTitle,
-  Avatar,
-  AvatarFallback,
-  AvatarImage,
+  AgentAvatar,
   Badge,
   Button,
   EntityCard,
@@ -115,7 +113,6 @@ import {
   TooltipTrigger,
   cn,
 } from "@prismshadow/penguin-kit";
-import { avatarInitial } from "@prismshadow/penguin-ui";
 import * as api from "@prismshadow/penguin-web/internal";
 import {
   useAgentAvatarSrc,
@@ -169,7 +166,31 @@ import { BlankAgentDialog, BlankAgentRow, type BlankAgentSource } from "./blank-
 /** The same target names the selected action and its confirmation. */
 function installTargetLabel(name: string, id: string | null, machine: string | null): string {
   const label = id === null ? name : `${name} (${id})`;
-  return machine === null ? label : `${label} ${S.chat.machineTag(machine)}`;
+  return machine === null ? label : S.plugins.onMachine(label, machine);
+}
+
+/** An Agent's name within its machine's section of the list: what two rows may not share. */
+function sectionName(target: InstallTarget): string {
+  return `${target.machine?.machineId ?? ""}\u0000${agentDisplayName(target.agent)}`;
+}
+
+/** The install list's sections: this server's Agents first, then each machine's, in list order. */
+function machineSections(
+  targets: readonly InstallTarget[],
+): { machine: InstallMachine | null; targets: InstallTarget[] }[] {
+  const sections: { machine: InstallMachine | null; targets: InstallTarget[] }[] = [
+    { machine: null, targets: [] },
+  ];
+  for (const target of targets) {
+    const id = target.machine?.machineId ?? null;
+    let section = sections.find((s) => (s.machine?.machineId ?? null) === id);
+    if (section === undefined) {
+      section = { machine: target.machine, targets: [] };
+      sections.push(section);
+    }
+    section.targets.push(target);
+  }
+  return sections;
 }
 
 /** The install control's icon: the arrow landing in its tray. */
@@ -457,9 +478,10 @@ export function PluginCard(props: PluginCardProps) {
   // Count names only for an open chooser or confirmation, not for every card in the market.
   const duplicateNames = new Set<string>();
   if (installOpen || pendingUpdate !== null) {
+    // Within one machine: the list is a section per machine, and a name says its machine.
     const seen = new Set<string>();
-    for (const { agent } of targets) {
-      const name = agentDisplayName(agent);
+    for (const target of targets) {
+      const name = sectionName(target);
       if (seen.has(name)) duplicateNames.add(name);
       seen.add(name);
     }
@@ -472,7 +494,7 @@ export function PluginCard(props: PluginCardProps) {
     const name = agentDisplayName(target.agent);
     return installTargetLabel(
       name,
-      duplicateNames.has(name) ? target.agent.agentId : null,
+      duplicateNames.has(sectionName(target)) ? target.agent.agentId : null,
       target.machine?.label ?? null,
     );
   };
@@ -916,57 +938,72 @@ export function PluginCard(props: PluginCardProps) {
           onAsk={() => props.onAskAdmin?.() ?? Promise.resolve()}
           agents={
             plugin === undefined ? null : (
-              <>
-                <ItemGroup
-                  aria-label={S.plugins.installModel.chooseAgent}
-                  className="rounded-lg border"
-                >
-                  {/* The list's first row: a new blank Agent, created with the plugin on it. */}
-                  {props.blankAgent != null && (
-                    <BlankAgentRow
-                      disabled={props.projectId === null}
-                      onOpen={() => setBlankOpen(true)}
-                    />
-                  )}
-                  {targets.length === 0 && (
-                    <Item size="sm">
-                      <ItemContent>
-                        <ItemDescription className="flex items-center gap-2">
-                          <Spinner />
-                          {S.common.loading}
-                        </ItemDescription>
-                      </ItemContent>
-                    </Item>
-                  )}
-                  {targets.map((t) => (
-                    <InstallRow
-                      key={t.key}
-                      agentId={t.agent.agentId}
-                      targetKey={t.key}
-                      name={agentDisplayName(t.agent)}
-                      showId={duplicateNames.has(agentDisplayName(t.agent))}
-                      avatarSrc={avatarSrc(t.agent.agentId, t.machine?.machineId ?? null)}
-                      machine={t.machine?.label ?? null}
-                      installed={usage?.usedBy.includes(t.key) ?? false}
-                      outdated={behind.includes(t.key)}
-                      mcp={pluginMcpState(plugin, installed.get(t.key))}
-                      held={heldRow(t, props.unknown, props.failed)}
-                      isOwner={props.isOwner}
-                      onToggle={(on) => {
-                        // Install runs directly, unless it brings a stdio server: that runs a
-                        // command on the Agent's server, so it confirms first. Uninstall deletes
-                        // the installed files, so it confirms too.
-                        if (!on) setPendingUninstall(t.key);
-                        else if (installNeedsConfirm(plugin, installed.get(t.key))) {
-                          setPendingStdio(t.key);
-                        } else void addTo(t.key, plugin);
-                      }}
-                      onUpdate={() => setPendingUpdate([t.key])}
-                      onSetUp={() => setSetUpAgent(t.key)}
-                    />
-                  ))}
-                </ItemGroup>
-              </>
+              <div className="flex flex-col gap-4">
+                {machineSections(targets).map((section, index) => {
+                  const headingId = `${sharedId}-machine-${index}`;
+                  const blank = section.machine === null && props.blankAgent != null;
+                  const waiting = section.machine === null && targets.length === 0;
+                  if (section.targets.length === 0 && !blank && !waiting) return null;
+                  return (
+                    <section key={section.machine?.machineId ?? ""} className="flex flex-col gap-2">
+                      {/* The machine, said once over its Agents: never after each name. */}
+                      <h4
+                        id={headingId}
+                        className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground"
+                      >
+                        <ServerIcon aria-hidden className="size-3.5" />
+                        {section.machine?.label ?? S.plugins.installModel.thisServer}
+                      </h4>
+                      <ItemGroup aria-labelledby={headingId} className="gap-0 rounded-lg border">
+                        {/* This server's first row: a new blank Agent, created with the plugin on it. */}
+                        {blank && (
+                          <BlankAgentRow
+                            disabled={props.projectId === null}
+                            onOpen={() => setBlankOpen(true)}
+                          />
+                        )}
+                        {waiting && (
+                          <Item size="sm">
+                            <ItemContent>
+                              <ItemDescription className="flex items-center gap-2">
+                                <Spinner />
+                                {S.common.loading}
+                              </ItemDescription>
+                            </ItemContent>
+                          </Item>
+                        )}
+                        {section.targets.map((t) => (
+                      <InstallRow
+                        key={t.key}
+                        agentId={t.agent.agentId}
+                        targetKey={t.key}
+                        name={agentDisplayName(t.agent)}
+                        showId={duplicateNames.has(sectionName(t))}
+                        avatarSrc={avatarSrc(t.agent.agentId, t.machine?.machineId ?? null)}
+                        machine={t.machine?.label ?? null}
+                        installed={usage?.usedBy.includes(t.key) ?? false}
+                        outdated={behind.includes(t.key)}
+                        mcp={pluginMcpState(plugin, installed.get(t.key))}
+                        held={heldRow(t, props.unknown, props.failed)}
+                        isOwner={props.isOwner}
+                        onToggle={(on) => {
+                          // Install runs directly, unless it brings a stdio server: that runs a
+                          // command on the Agent's server, so it confirms first. Uninstall deletes
+                          // the installed files, so it confirms too.
+                          if (!on) setPendingUninstall(t.key);
+                          else if (installNeedsConfirm(plugin, installed.get(t.key))) {
+                            setPendingStdio(t.key);
+                          } else void addTo(t.key, plugin);
+                        }}
+                        onUpdate={() => setPendingUpdate([t.key])}
+                        onSetUp={() => setSetUpAgent(t.key)}
+                      />
+                        ))}
+                      </ItemGroup>
+                    </section>
+                  );
+                })}
+              </div>
             )
           }
           onClose={closeInstall}
@@ -1305,8 +1342,9 @@ export interface RowHold {
 }
 
 /**
- * One Agent row in the install flow's Agent step, an `Item`: the Agent's avatar, its name (its id
- * under it when two share a name, its machine after it), "Added" once it carries the plugin, and
+ * One Agent row in the install flow's Agent step, an `Item`: the Agent's avatar (its picture, else
+ * its generated penguin), its name (its id under it when two on one machine share a name; the
+ * machine is the section's heading, not part of the row), "Added" once it carries the plugin, and
  * at its end what can be done there — Add for an Agent without the plugin; Update while its copy
  * is behind (reinstall = update); Uninstall for the Project owner; Set up where the plugin's MCP
  * servers wait for vault values. Install and uninstall go through the page's optimistic updates,
@@ -1353,7 +1391,7 @@ export function InstallRow({
   onSetUp: () => void;
 }) {
   /** Who the row's buttons act on, for their names: two machines' Agents can share an id. */
-  const who = machine === null ? agentId : `${agentId} ${S.chat.machineTag(machine)}`;
+  const who = machine === null ? agentId : S.plugins.onMachine(agentId, machine);
   /** A held row's buttons: held, the reason as their hint. */
   const hold = held === null ? {} : { disabled: true, hint: held.reason };
   return (
@@ -1364,17 +1402,11 @@ export function InstallRow({
       className={cn(held?.off && "opacity-60")}
     >
       <ItemMedia>
-        <Avatar size="sm">
-          {avatarSrc !== undefined && <AvatarImage src={avatarSrc} alt="" />}
-          <AvatarFallback>{avatarInitial(name, agentId)}</AvatarFallback>
-        </Avatar>
+        <AgentAvatar id={agentId} size="sm" src={avatarSrc} />
       </ItemMedia>
       <ItemContent>
         <ItemTitle className="flex-wrap">
           {name}
-          {machine !== null && (
-            <span className="font-normal text-muted-foreground">{S.chat.machineTag(machine)}</span>
-          )}
           {installed && <Badge variant="secondary">{S.plugins.installModel.addedToAgent}</Badge>}
         </ItemTitle>
         {(showId || held !== null) && (

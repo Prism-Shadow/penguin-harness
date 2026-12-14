@@ -5,8 +5,8 @@
  * activity first) — whose title folds it (Collapsible), whose header action is Add with a menu
  * of Export and Import, and whose content is an ItemGroup of memories: each Item its title,
  * description and a MetaLine of facts, with View beside a row DropdownMenu (Edit, Delete). The
- * prompts close the tab as a FieldSet. A memory or a kept file opens in a Sheet (a bottom Drawer
- * on a phone): its facts as a MetaLine, the Markdown or the CodeBlock, and the files it keeps.
+ * prompts close the tab as a FieldSet. A memory or a kept file opens in a Dialog sized to what it
+ * shows: its facts as a MetaLine, the Markdown or the CodeBlock, and the files it keeps.
  *
  * A memory's content is the model's document, so per-file editing stays out of the tab: both
  * "edit" and each scope header's "add" open a bridge modal first — a text field and a live
@@ -68,16 +68,12 @@ import {
   CollapsibleTrigger,
   CopyButton,
   Dialog,
+  DialogBody,
   DialogContent,
   DialogDescription,
   DialogFooter,
   DialogHeader,
   DialogTitle,
-  Drawer,
-  DrawerContent,
-  DrawerFooter,
-  DrawerHeader,
-  DrawerTitle,
   DropdownMenuItem,
   Empty,
   EmptyDescription,
@@ -112,11 +108,6 @@ import {
   SectionHeader,
   SectionTitle,
   Separator,
-  Sheet,
-  SheetContent,
-  SheetFooter,
-  SheetHeader,
-  SheetTitle,
   Textarea,
   cn,
   useFileUpload,
@@ -200,13 +191,6 @@ function KeptFileCode({ path, code }: { path: string; code: string }) {
     </CodeBlock>
   );
 }
-
-/** The bottom sheet's two heights on a phone: browsing (half), reading (full). */
-const SNAP_POINTS = [0.5, 1] as const;
-type SheetSnap = (typeof SNAP_POINTS)[number];
-
-/** Same breakpoint as the chat page's panels: \u22651024px the view opens as a side Drawer, below it as a bottom Sheet. */
-const DESKTOP_QUERY = "(min-width: 1024px)";
 
 /**
  * Collapsed scope keys, persisted per user \u00d7 Project \u00d7 Agent (localStorage, same conventions as
@@ -310,7 +294,7 @@ export function MemoryTab({
   const workspacePromptRef = useRef<HTMLTextAreaElement>(null);
   // Chip clicks steal focus, so track the last-focused prompt field instead of the current one.
   const [lastPromptField, setLastPromptField] = useState<"main" | "workspace">("main");
-  // Open flag and content are separate: the Sheet animates out on close, and nulling the
+  // Open flag and content are separate: the dialog animates out on close, and nulling the
   // content with it would empty the panel mid-exit. The stale content is simply kept.
   const [viewOpen, setViewOpen] = useState(false);
   const [viewing, setViewing] = useState<(Target & { content: string }) | null>(null);
@@ -330,18 +314,6 @@ export function MemoryTab({
   const [importPlan, setImportPlan] = useState<MemoryImportPlan | null>(null);
   const [importBusy, setImportBusy] = useState(false);
   const [removing, setRemoving] = useState<Target | null>(null);
-  // ≥1024px the view opens as a right Drawer, below as a bottom Sheet — same live-updating
-  // breakpoint as the chat page's panels; the two are mounted mutually exclusively.
-  const [isDesktop, setIsDesktop] = useState(() => window.matchMedia(DESKTOP_QUERY).matches);
-  const [sheetSnap, setSheetSnap] = useState<SheetSnap>(0.5);
-
-  useEffect(() => {
-    const mq = window.matchMedia(DESKTOP_QUERY);
-    const onChange = (e: MediaQueryListEvent) => setIsDesktop(e.matches);
-    mq.addEventListener("change", onChange);
-    return () => mq.removeEventListener("change", onChange);
-  }, []);
-
   // The collapse state follows its storage slot (login/project switches swap the key in place).
   useEffect(() => {
     setCollapsed(readCollapsedScopes(collapseKey));
@@ -501,7 +473,6 @@ export function MemoryTab({
     if (!projectId) return;
     try {
       const res = await api.getMemoryFile(projectId, agentId, scope.scopeKey, file.name, machineId);
-      setSheetSnap(0.5); // Every mobile open starts at the browsing height, like the chat panels.
       setViewing({ kind: "topic", scope, file: res.file, content: res.content });
       setViewOpen(true);
     } catch (e) {
@@ -519,7 +490,6 @@ export function MemoryTab({
     try {
       // The one file route answers a kept file's path as well as a topic's name.
       const res = await api.getMemoryFile(projectId, agentId, scope.scopeKey, file.path, machineId);
-      if (!viewOpen) setSheetSnap(0.5);
       const read = { path: file.path, size: res.file.size, modifiedAt: res.file.modifiedAt };
       setViewing({ kind: "file", scope, file: read, topic, content: res.content });
       setViewOpen(true);
@@ -708,13 +678,13 @@ export function MemoryTab({
     </ItemGroup>
   );
 
-  // A memory's title is its file's identifier, so it keeps the code face. Its facts — when it
+  // A memory's title is a sentence a person reads, in the UI face. Its facts — when it
   // changed, and how many files it keeps — are one MetaLine under the description. View is the
   // row's own action; Edit and Delete wait in its menu.
   const fileRow = (scope: MemoryScopeInfo, file: MemoryFileInfo) => (
     <Item key={file.name} size="sm">
       <ItemContent className="min-w-0">
-        <ItemTitle className="font-mono text-xs break-all">{file.title}</ItemTitle>
+        <ItemTitle>{file.title}</ItemTitle>
         {file.description ? <ItemDescription>{file.description}</ItemDescription> : null}
         <MetaLine className="text-xs text-muted-foreground">
           <MetaLineItem className="tabular-nums">
@@ -762,7 +732,7 @@ export function MemoryTab({
         <FileCodeIcon aria-hidden />
       </ItemMedia>
       <ItemContent className="min-w-0">
-        <ItemTitle className="font-mono text-xs break-all">{file.path}</ItemTitle>
+        <ItemTitle className="font-mono">{file.path}</ItemTitle>
         <MetaLine className="text-xs text-muted-foreground tabular-nums">
           <MetaLineItem>{formatBytes(file.size)}</MetaLineItem>
           <MetaLineItem>{formatRelativeDate(file.modifiedAt, locale)}</MetaLineItem>
@@ -825,7 +795,7 @@ export function MemoryTab({
             {/* The title folds the group; the group's own actions sit beside it, outside the
                 toggle, since a button cannot hold another. */}
             <CollapsibleTrigger
-              render={<Button variant="ghost" size="sm" className="-ms-2 min-w-0 max-w-full" />}
+              render={<Button variant="ghost" size="sm" className="min-w-0 max-w-full" />}
             >
               <ChevronRightIcon
                 aria-hidden
@@ -917,7 +887,7 @@ export function MemoryTab({
   };
 
   /**
-   * Metadata + body of what is in view, shared by the side sheet and the bottom drawer: a
+   * Metadata + body of what is in view: a
    * memory's facts and Markdown with its frontmatter stripped, then the files it keeps; or one
    * kept file's facts, its absolute path, and its code with line numbers.
    */
@@ -1081,47 +1051,19 @@ export function MemoryTab({
         </>
       )}
 
-      {/* The view: a right sheet on desktop, a bottom drawer below the breakpoint (the same split
-          as the chat page's panels — the drawer brings the swipe handle, two snap heights and
-          swipe-down). Mounted mutually exclusively; the metadata and body are shared. */}
-      {isDesktop ? (
-        <Sheet open={viewOpen} onOpenChange={(open) => !open && setViewOpen(false)}>
-          <SheetContent side="right" className="w-full sm:max-w-lg">
-            <SheetHeader>
-              <SheetTitle className="font-mono text-sm break-all">{viewTitle}</SheetTitle>
-            </SheetHeader>
-            {viewing && (
-              <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-4 py-1">
-                {viewMeta}
-              </div>
-            )}
-            {viewing && <SheetFooter className="sm:flex-row sm:justify-end">{viewActions}</SheetFooter>}
-          </SheetContent>
-        </Sheet>
-      ) : (
-        <Drawer
-          open={viewOpen}
-          onOpenChange={(open) => !open && setViewOpen(false)}
-          snapPoints={[...SNAP_POINTS]}
-          snapPoint={sheetSnap}
-          onSnapPointChange={(snap) => {
-            if (snap === 0.5 || snap === 1) setSheetSnap(snap);
-          }}
-          showSwipeHandle
-        >
-          <DrawerContent>
-            <DrawerHeader>
-              <DrawerTitle className="font-mono text-sm break-all">{viewTitle}</DrawerTitle>
-            </DrawerHeader>
-            {viewing && (
-              <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-4 py-1">
-                {viewMeta}
-              </div>
-            )}
-            {viewing && <DrawerFooter>{viewActions}</DrawerFooter>}
-          </DrawerContent>
-        </Drawer>
-      )}
+      {/* The view: a dialog as tall as what it shows (one sentence stays one sentence), with the
+          body scrolling under a fixed title and footer when a memory or a kept file runs long. */}
+      <Dialog open={viewOpen} onOpenChange={(open) => !open && setViewOpen(false)}>
+        <DialogContent className={viewing?.kind === "file" ? "sm:max-w-2xl" : "sm:max-w-lg"}>
+          <DialogHeader>
+            <DialogTitle className={cn("wrap-break-word", viewing?.kind === "file" && "font-mono")}>
+              {viewTitle}
+            </DialogTitle>
+          </DialogHeader>
+          {viewing && <DialogBody className="flex flex-col gap-3">{viewMeta}</DialogBody>}
+          {viewing && <DialogFooter>{viewActions}</DialogFooter>}
+        </DialogContent>
+      </Dialog>
 
       <Dialog open={editing !== null} onOpenChange={(open) => !open && setEditing(null)}>
         <DialogContent className="sm:max-w-lg">
@@ -1131,9 +1073,7 @@ export function MemoryTab({
           </DialogHeader>
           {editing && (
             <div className="flex flex-col gap-3">
-              <p className="font-mono text-xs break-all text-muted-foreground">
-                {memoryFilePath(editing.scope, editing.file.name)}
-              </p>
+              <p className="text-sm font-medium wrap-break-word">{editing.file.title}</p>
               <Field>
                 <FieldLabel htmlFor={`${formId}-edit`}>{S.memory.editRequirementLabel}</FieldLabel>
                 <Textarea
@@ -1175,9 +1115,6 @@ export function MemoryTab({
           </DialogHeader>
           {adding && (
             <div className="flex flex-col gap-3">
-              <p className="font-mono text-xs break-all text-muted-foreground">
-                {`${memoryDir}/${adding.scopeKey}`}
-              </p>
               <Field data-invalid={addError || undefined}>
                 <FieldLabel htmlFor={`${formId}-add`}>{S.memory.addContentLabel}</FieldLabel>
                 <Textarea
