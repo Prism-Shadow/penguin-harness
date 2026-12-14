@@ -299,7 +299,8 @@ describe("projectFooterAgents", () => {
       tokens: 650,
     });
 
-    // Nested (and grandchild) approval sets `waiting: true` and localized approval detail.
+    // Grandchild approval belongs strictly to the owning leaf (even when missing in runtime);
+    // ancestor `sess-a1` stays active and not waiting.
     const nestedCall = toolCall({
       name: "exec_command",
       arguments: JSON.stringify({ cmd: "rm -rf tmp" }),
@@ -313,25 +314,39 @@ describe("projectFooterAgents", () => {
     });
 
     const waitingEn = projectFooterAgents(transcript, "en");
-    expect(waitingEn).toHaveLength(2);
+    expect(waitingEn).toHaveLength(3);
     expect(waitingEn[0]).toEqual({
       id: "sess-a1",
       label: "sub-a1",
+      detail: "exec_command Run vitest ($ vitest run)",
+      toolCount: 1,
+      tokens: 650,
+    });
+    expect(waitingEn[2]).toEqual({
+      id: "sess-grand-9",
+      label: "Subagent d-9",
       detail: "waiting approval: exec_command",
       toolCount: 1,
-      tokens: 650,
       waiting: true,
     });
-    expect(projectFooterAgents(transcript, "zh")[0]).toEqual({
+    const waitingZh = projectFooterAgents(transcript, "zh");
+    expect(waitingZh).toHaveLength(3);
+    expect(waitingZh[0]).toEqual({
       id: "sess-a1",
       label: "sub-a1",
-      detail: "等待审批：exec_command",
+      detail: "exec_command Run vitest ($ vitest run)",
       toolCount: 1,
       tokens: 650,
+    });
+    expect(waitingZh[2]).toEqual({
+      id: "sess-grand-9",
+      label: "子 Agent d-9",
+      detail: "等待审批：exec_command",
+      toolCount: 1,
       waiting: true,
     });
 
-    // After approval is resolved and tool finishes, `waiting` clears while `toolCount` persists.
+    // After grandchild approval resolves and `sess-a1`'s tool finishes, the grandchild clears while `toolCount` persists.
     transcript.handle(
       withOrigin(withOrigin(approvalDecision("allow", "gc-1"), "sess-grand-9"), "sess-a1"),
     );

@@ -7,7 +7,6 @@
  * bindings, and maintains per-child incremental scan cursors so frames never re-scan history.
  */
 import type { SubagentRuntimeInfo } from "@prismshadow/penguin-server/api";
-import { findSubagentRuntime } from "../approval-liveness.js";
 import {
   shortId,
   type PendingApproval,
@@ -216,13 +215,12 @@ function hasAnyLiveSubagent(
 
 function indexApprovalsBySession(
   pendingApprovals: ReadonlyMap<string, PendingApproval>,
-  runtime: readonly SubagentRuntimeInfo[],
 ): Map<string, PendingApproval[]> {
   const bySession = new Map<string, PendingApproval[]>();
   for (const approval of pendingApprovals.values()) {
     const origin = approval.origin;
     if (!origin || origin.length === 0) continue;
-    const sessionId = findSubagentRuntime(runtime, origin)?.sessionId ?? origin[origin.length - 1]!;
+    const sessionId = origin[origin.length - 1]!;
     const bucket = bySession.get(sessionId);
     if (bucket) {
       bucket.push(approval);
@@ -261,7 +259,7 @@ export function collectSubagentSnapshots(
   for (const rt of runtime) {
     runtimeById.set(rt.sessionId, rt);
   }
-  const approvalsById = indexApprovalsBySession(pendingApprovals, runtime);
+  const approvalsById = indexApprovalsBySession(pendingApprovals);
   const tree = liveOnly ? undefined : indexSubagentTree(transcript);
 
   const orderedIds: string[] = [];
