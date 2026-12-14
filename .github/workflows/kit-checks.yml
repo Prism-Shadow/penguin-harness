@@ -60,3 +60,14 @@ jobs:
 
       - name: Test penguin-web
         run: pnpm --filter @prismshadow/penguin-web test
+
+      - name: Build penguin-ui-gallery
+        run: pnpm --filter @prismshadow/penguin-ui-gallery build
+
+      - name: Install Playwright Chromium
+        run: pnpm --filter @prismshadow/penguin-ui-gallery exec playwright install chromium --with-deps
+
+      - name: Test penguin-ui-gallery e2e
+        env:
+          GALLERY_SERVE: build
+        run: pnpm --filter @prismshadow/penguin-ui-gallery test:e2e chat-layers.spec.mjs composer-phone.spec.mjs --workers=1
