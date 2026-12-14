@@ -1,12 +1,16 @@
 /**
  * Settings › Server › Backup & move's state: the backup under way or the last one (with the
- * folder the dialog proposes), and the restore's side the host keeps — the last restore's report,
- * the schedules and bots waiting to be enabled, the data roots moved aside.
+ * folder the dialog proposes), automatic backups' settings and runs, and the restore's side the
+ * host keeps — the last restore's report, the schedules and bots waiting to be enabled, the data
+ * roots moved aside.
  *
  * - The page reads both when it opens, and whether this is the desktop app's window, which alone may
  *   show a file in the file manager. A backup's every change arrives as a `backup_job` event on
  *   the user channel, so progress moves without polling, on every admin's page at once; an event
  *   for an older backup than the one on screen is dropped.
+ * - Automatic backups' every change (a save, a run starting or ending) arrives as a
+ *   `backup_schedule` event the same way. A backup made by hand that finishes reads them again:
+ *   it may be the first, which the page answers by suggesting them.
  * - The restore's side is the host's: a server without it (an older host) answers 404, and the
  *   page then simply has no restore report to show.
  * - Each write answers the restore's new state, which replaces the old one.
@@ -19,6 +23,9 @@ import type {
   BackupJob,
   BackupJobEvent,
   BackupRevealRequest,
+  BackupScheduleEvent,
+  BackupScheduleRequest,
+  BackupScheduleStatus,
   BackupStartRequest,
   BackupStatus,
   RestoreEnableRequest,
@@ -35,6 +42,10 @@ export interface BackupPageState {
   restore: RestoreState | null;
   /** A restore write under way: its buttons wait. */
   restoreBusy: boolean;
+  /** Automatic backups; null until read. */
+  schedule: BackupScheduleStatus | null;
+  /** Counts the suggestion's «Turn on» presses: the section turns its switch on at each. */
+  scheduleTurnOn: number;
 }
 
 export interface BackupPageActions {
@@ -50,6 +61,14 @@ export interface BackupPageActions {
   enable: (body: RestoreEnableRequest) => Promise<void>;
   dismissReport: () => Promise<void>;
   deleteAside: (name: string) => Promise<boolean>;
+  loadSchedule: () => Promise<void>;
+  /** Takes automatic backups' new state (an event, or an answer). */
+  applySchedule: (status: BackupScheduleStatus) => void;
+  /** Saves automatic backups' settings; the error is thrown for the form to show. */
+  saveSchedule: (body: BackupScheduleRequest) => Promise<BackupScheduleStatus>;
+  dismissSuggestion: () => Promise<void>;
+  /** The suggestion's «Turn on»: the section's switch goes on, to be saved. */
+  turnOnSchedule: () => void;
 }
 
 export type BackupPageStore = ReturnType<typeof createBackupPageStore>;
@@ -57,6 +76,13 @@ export type BackupPageStore = ReturnType<typeof createBackupPageStore>;
 /** Whether `ev` is a backup's change on the user channel. */
 export function isBackupJobEvent(ev: { type: string }): ev is BackupJobEvent {
   return ev.type === "backup_job" && typeof (ev as Partial<BackupJobEvent>).job === "object";
+}
+
+/** Whether `ev` is automatic backups' change on the user channel. */
+export function isBackupScheduleEvent(ev: { type: string }): ev is BackupScheduleEvent {
+  return (
+    ev.type === "backup_schedule" && typeof (ev as Partial<BackupScheduleEvent>).status === "object"
+  );
 }
 
 /** Whether `next` is the backup on screen, or a newer one. */
@@ -86,6 +112,8 @@ export function createBackupPageStore(
       canReveal: false,
       restore: null,
       restoreBusy: false,
+      schedule: null,
+      scheduleTurnOn: 0,
 
       load: async () => {
         set({ loadError: null });
@@ -98,6 +126,7 @@ export function createBackupPageStore(
             },
           ),
           get().loadRestore(),
+          get().loadSchedule(),
           api.getSessionKind().then(
             (kind) => set({ canReveal: kind === "desktop" }),
             () => undefined,
@@ -126,7 +155,11 @@ export function createBackupPageStore(
         const status = get().status;
         if (status === null) return;
         if (!supersedes(job, status.job)) return;
+        const was = status.job;
         set({ status: { ...status, job } });
+        if (job.state === "done" && !(was?.id === job.id && was.state === "done")) {
+          void get().loadSchedule();
+        }
       },
 
       start: async (body) => {
@@ -155,6 +188,33 @@ export function createBackupPageStore(
       enable: (body) => restoreWrite(() => api.enableRestored(body)),
 
       dismissReport: () => restoreWrite(() => api.dismissRestoreReport()),
+
+      loadSchedule: async () => {
+        try {
+          set({ schedule: await api.getBackupSchedule() });
+        } catch (err) {
+          // A server without automatic backups (an older plugin) has no section to show.
+          if (!(err instanceof ApiError && err.status === 404)) fail(err);
+        }
+      },
+
+      applySchedule: (schedule) => set({ schedule }),
+
+      saveSchedule: async (body) => {
+        const schedule = await api.saveBackupSchedule(body);
+        set({ schedule });
+        return schedule;
+      },
+
+      dismissSuggestion: async () => {
+        try {
+          set({ schedule: await api.dismissBackupSuggestion() });
+        } catch (err) {
+          fail(err);
+        }
+      },
+
+      turnOnSchedule: () => set({ scheduleTurnOn: get().scheduleTurnOn + 1 }),
 
       deleteAside: async (name) => {
         set({ restoreBusy: true });

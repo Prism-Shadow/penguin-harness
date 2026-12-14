@@ -756,12 +756,15 @@ A backup of the whole data root in one file — every Project, agent, conversati
 penguin backup [--out <folder or file>] [--secrets] [--passphrase-file <file>]
                [--include-workspace <path>]… [--include-logs] [--root <data root>]
 penguin backup verify <file>                                 # check the summary and every file's checksum
+penguin backup schedule status | off                         # automatic backups: their settings, last and next run; turn them off
+penguin backup schedule set --folder <folder> --every daily|weekly [--at HH:MM] [--keep N] [--secrets]
 ```
 
 - It reads the data root directly and asks no server, so it works whether a server runs or not; what lets you run it is access to the data root's files. A server that runs meanwhile keeps working: each file is read as it is at that moment, and `web.db` as one consistent copy.
 - `--out` is a folder, where the file gets a dated name (`PenguinHarness-backup-2026-12-14-0930.tar.gz`), or a file ending `.tar.gz`; the current folder by default. Before writing, it checks that the disk has room for the data it will read.
 - Secrets — model API keys, agents' vaults, messaging bots' credentials, SSH passwords — are left out unless `--secrets`, which encrypts them under a passphrase: from `--passphrase-file`, `PENGUIN_BACKUP_PASSPHRASE`, or asked twice without echo. It is never an argument, which other users of the computer could read. Without it the command says how many secrets it left out.
 - Workspaces outside the data root are listed with their sizes but not packed unless named with `--include-workspace`. Their conversations are in the backup either way. Dependency folders (`node_modules`, `.venv`, `__pycache__`), the agents' tool environments, caches and logs are left out; `--include-logs` packs the logs.
+- `schedule` sets up automatic backups, which the server makes (off until set; the same as Settings › Backup & move › Automatic backups), so unlike the rest it goes through the server and takes `--json` and `--server`. `set` turns them on: every day, or every week on the weekday it is run, at `--at` on the server's clock, into `--folder` — a folder on the server's computer that must exist when each backup runs (a removable drive not connected is a failure, never a folder made in its place). After each one the folder keeps the newest `--keep` (1–100) of this install's backups; only files named like a backup and made from this data root are ever deleted. `--at` and `--keep` default to what is saved, 12:00 and 7 at first. `--secrets` asks for a passphrase as above; the server keeps only a key sealed under it, so restoring these backups asks for the passphrase. A backup missed while the server was off runs once after its next start. `status` prints the settings, the last backup, the last failure and the next run. The changes take a person's sign-in (`human_required` for the local API token): run [`penguin auth login`](#penguin-auth-login) first.
 
 ## penguin restore
 

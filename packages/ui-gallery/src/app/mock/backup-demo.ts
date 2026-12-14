@@ -1,16 +1,19 @@
 /**
  * Backup & move's demo (`/api/admin/backup*`, and the host's `/api/admin/restore*`): what a backup
- * of the demo's data root would hold, a backup that runs for a few seconds, and the state a restore
- * left — a report with schedules and bots still held off, and two data roots moved aside — built
- * once per demo store, on first use, and kept beside it.
+ * of the demo's data root would hold, a backup that runs for a few seconds, automatic backups
+ * turned on with yesterday's backup written and today's next, and the state a restore left — a
+ * report with schedules and bots still held off, and two data roots moved aside — built once per
+ * demo store, on first use, and kept beside it.
  *
  * The demo is not the desktop shell: a file manager cannot show anything, and there is no backup
  * file to download. A backup's progress is read from the clock (the page reads the status when it
  * opens; the demo sends no events), and it ends written into the folder asked for.
  */
 import type {
+  BackupEvery,
   BackupJob,
   BackupMeasureResponse,
+  BackupScheduleStatus,
   BackupStatus,
   RestoreState,
 } from "@penguinharness/backup/types";
@@ -26,6 +29,7 @@ const RUN_MS = 6000;
 interface BackupDemo {
   folder: string;
   job: BackupJob | null;
+  schedule: BackupScheduleStatus;
   restore: RestoreState;
 }
 
@@ -35,9 +39,37 @@ function build(store: DemoStore): BackupDemo {
   const now = store.f.now;
   const iso = (ms: number) => new Date(ms).toISOString();
   const root = "/home/demo/.penguin/data";
+  const drive = "/media/demo/backup-drive/PenguinHarness";
+  const yesterday = `${drive}/PenguinHarness-backup-${new Date(now - DAY).toISOString().slice(0, 10)}-1200.tar.gz`;
   return {
     folder: "/home/demo/Documents",
     job: null,
+    schedule: {
+      schedule: {
+        enabled: true,
+        folder: drive,
+        every: "daily",
+        at: "12:00",
+        keep: 7,
+        secrets: true,
+      },
+      lastRun: {
+        at: iso(now - DAY),
+        outcome: "done",
+        file: yesterday,
+        bytes: 1.94 * GB,
+      },
+      lastSuccess: {
+        at: iso(now - DAY),
+        outcome: "done",
+        file: yesterday,
+        bytes: 1.94 * GB,
+      },
+      failures: 0,
+      nextRun: iso(now + 4 * 3_600_000),
+      running: false,
+      suggest: false,
+    },
     restore: {
       report: {
         restoredAt: iso(now - 2 * 3_600_000),
@@ -198,6 +230,38 @@ export function cancelBackup(store: DemoStore): BackupJob | null {
   if (job === null || job.state !== "running") return null;
   demo.job = { ...job, state: "cancelled", endedAt: new Date().toISOString() };
   return demo.job;
+}
+
+export function scheduleStatus(store: DemoStore): BackupScheduleStatus {
+  return demoOf(store).schedule;
+}
+
+/** Saves the demo's automatic backups; the demo has no folder to check and runs none of them. */
+export function saveSchedule(store: DemoStore, body: Record<string, unknown>): BackupScheduleStatus {
+  const demo = demoOf(store);
+  const old = demo.schedule.schedule;
+  const enabled = body.enabled === true;
+  const every: BackupEvery = body.every === "weekly" ? "weekly" : "daily";
+  demo.schedule = {
+    ...demo.schedule,
+    schedule: {
+      enabled,
+      folder: typeof body.folder === "string" && body.folder !== "" ? body.folder : old.folder,
+      every,
+      at: typeof body.at === "string" && body.at !== "" ? body.at : old.at,
+      keep: typeof body.keep === "number" ? body.keep : old.keep,
+      secrets: body.secrets === true,
+    },
+    nextRun: enabled ? new Date(Date.now() + (every === "daily" ? 1 : 7) * DAY).toISOString() : null,
+    suggest: false,
+  };
+  return demo.schedule;
+}
+
+export function dismissScheduleSuggestion(store: DemoStore): BackupScheduleStatus {
+  const demo = demoOf(store);
+  demo.schedule = { ...demo.schedule, suggest: false };
+  return demo.schedule;
 }
 
 export function restoreState(store: DemoStore): RestoreState {

@@ -10,7 +10,12 @@
  *   page opened later shows its notice, and its file is what "Show in folder" and the download
  *   serve.
  * - A finished backup's folder is remembered as the next one's proposal.
+ * - Automatic backups (./scheduler.ts) run as the same job, under the same one-at-a-time rule:
+ *   the page follows and can cancel one like any other. One encrypts the secrets to the
+ *   schedule's public key instead of a passphrase, and its folder is not remembered as the
+ *   dialog's proposal.
  */
+import type { BackupRecipient } from "@prismshadow/penguin-core/backup";
 import {
   BackupError,
   writeBackup,
@@ -45,9 +50,24 @@ export class BackupBusyError extends Error {
   override readonly name = "BackupBusyError";
 }
 
+/** An automatic backup: its folder, and the key its secrets are encrypted to, if it carries them. */
+export interface AutomaticBackupRequest {
+  folder: string;
+  recipient?: BackupRecipient;
+}
+
+/** How one backup is written, beyond what the dialog asks for. */
+interface RunOptions {
+  recipient?: BackupRecipient;
+  /** Its folder becomes the dialog's next proposal. */
+  remember: boolean;
+}
+
 export class BackupJobs {
   private job: BackupJob | null = null;
   private controller: AbortController | null = null;
+  /** The backup under way's end. */
+  private ending: Promise<BackupJob> | null = null;
   private seq = 0;
 
   constructor(private readonly deps: BackupJobsDeps) {}
@@ -63,6 +83,29 @@ export class BackupJobs {
 
   /** Starts a backup; throws {@link BackupBusyError} while one runs. */
   start(req: BackupStartRequest): BackupJob {
+    return this.begin(req, { remember: true }).job;
+  }
+
+  /**
+   * Starts an automatic backup: no Workspace outside the data root, no logs. Throws
+   * {@link BackupBusyError} while one runs; `ended` settles with the job as it ended.
+   */
+  startAutomatic(req: AutomaticBackupRequest): { job: BackupJob; ended: Promise<BackupJob> } {
+    return this.begin(
+      { folder: req.folder, includeWorkspaces: [], includeLogs: false },
+      { ...(req.recipient !== undefined ? { recipient: req.recipient } : {}), remember: false },
+    );
+  }
+
+  /** Settles once no backup runs. */
+  async idle(): Promise<void> {
+    while (this.ending !== null) await this.ending;
+  }
+
+  private begin(
+    req: BackupStartRequest,
+    opts: RunOptions,
+  ): { job: BackupJob; ended: Promise<BackupJob> } {
     if (this.running()) throw new BackupBusyError("A backup is already running.");
     const now = this.deps.now ?? (() => new Date());
     const running = this.deps.runningSessions();
@@ -74,7 +117,7 @@ export class BackupJobs {
       state: "running",
       startedAt: now().toISOString(),
       folder: req.folder,
-      secrets: req.passphrase !== undefined,
+      secrets: req.passphrase !== undefined || opts.recipient !== undefined,
       bytesRead: 0,
       estimatedBytes: 0,
       projectId: null,
@@ -82,8 +125,12 @@ export class BackupJobs {
       runningSessions: running.length,
     };
     this.set(job);
-    void this.run(job, req, running, controller.signal);
-    return job;
+    const ended = this.run(job, req, opts, running, controller.signal);
+    this.ending = ended;
+    void ended.finally(() => {
+      if (this.ending === ended) this.ending = null;
+    });
+    return { job, ended };
   }
 
   /** Cancels the backup under way; false when none runs. */
@@ -106,9 +153,10 @@ export class BackupJobs {
   private async run(
     job: BackupJob,
     req: BackupStartRequest,
+    opts: RunOptions,
     running: readonly string[],
     signal: AbortSignal,
-  ): Promise<void> {
+  ): Promise<BackupJob> {
     const deps = this.deps;
     const now = deps.now ?? (() => new Date());
     const names = new Map<string, string | null>();
@@ -135,6 +183,7 @@ export class BackupJobs {
         dbPath: deps.dbPath,
         out: req.folder,
         ...(req.passphrase !== undefined ? { passphrase: req.passphrase } : {}),
+        ...(opts.recipient !== undefined ? { recipient: opts.recipient } : {}),
         includeWorkspaces: req.includeWorkspaces,
         includeLogs: req.includeLogs,
         runningSessions: running,
@@ -145,7 +194,7 @@ export class BackupJobs {
         onProgress,
         now,
       });
-      deps.remember(req.folder);
+      if (opts.remember) deps.remember(req.folder);
       deps.log(`[backup] wrote ${result.file} (${result.bytes} bytes in ${result.ms} ms)`);
       this.set({
         ...this.job!,
@@ -179,5 +228,6 @@ export class BackupJobs {
     } finally {
       if (this.controller?.signal === signal) this.controller = null;
     }
+    return this.job!;
   }
 }

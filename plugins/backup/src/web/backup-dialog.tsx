@@ -14,13 +14,16 @@
  *   Closing the dialog leaves it running; the page shows it too.
  * - At the end: the file's path, its size and how long it took — with "Show in folder" in the
  *   desktop app and a download link in a browser — and, when conversations were running, that
- *   their last turn may be incomplete. A failure says why; a cancel that nothing was left.
+ *   their last turn may be incomplete. After the first backup made by hand, a line suggests
+ *   automatic backups: «Turn on» closes the dialog with the page's switch on, ready to save.
+ *   A failure says why; a cancel that nothing was left.
  */
 import { useEffect, useState } from "react";
 import { useStore } from "zustand/react";
 import {
   Button,
   Checkbox,
+  CloseButton,
   CopyButton,
   ICONS,
   ICON_GAP,
@@ -120,11 +123,26 @@ export function BackupDialog({ store, onClose }: { store: BackupPageStore; onClo
       </>
     );
   } else if (ended !== null) {
+    const suggest =
+      ended.state === "done" &&
+      state.schedule?.suggest === true &&
+      !state.schedule.schedule.enabled;
     body = (
       <BackupEnded
         job={ended}
         reveal={state.canReveal}
         onReveal={() => void store.getState().reveal({ target: "backup" })}
+        {...(suggest
+          ? {
+              suggestion: {
+                onTurnOn: () => {
+                  store.getState().turnOnSchedule();
+                  onClose();
+                },
+                onDismiss: () => void store.getState().dismissSuggestion(),
+              },
+            }
+          : {})}
       />
     );
     footer = (
@@ -371,10 +389,13 @@ export function BackupEnded({
   job,
   reveal,
   onReveal,
+  suggestion,
 }: {
   job: BackupJob;
   reveal: boolean;
   onReveal: () => void;
+  /** Suggests automatic backups (after the first backup made by hand). */
+  suggestion?: { onTurnOn: () => void; onDismiss: () => void };
 }) {
   const t = S.backup.dialog;
   if (job.state === "cancelled") return <p className="text-sm text-fg-muted">{t.cancelled}</p>;
@@ -423,6 +444,15 @@ export function BackupEnded({
       </p>
       {job.runningSessions > 0 && (
         <p className="text-xs text-fg-subtle">{t.runningNote(job.runningSessions)}</p>
+      )}
+      {suggestion !== undefined && (
+        <div className="flex min-w-0 items-center gap-2 border-t border-line-muted pt-3">
+          <p className="min-w-0 flex-1 text-xs text-fg-muted">{S.backup.schedule.suggest}</p>
+          <Button size="sm" variant="secondary" onClick={suggestion.onTurnOn}>
+            {S.backup.schedule.turnOn}
+          </Button>
+          <CloseButton label={S.backup.schedule.dismiss} onClose={suggestion.onDismiss} />
+        </div>
       )}
     </div>
   );

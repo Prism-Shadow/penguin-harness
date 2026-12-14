@@ -10,9 +10,12 @@
  * - the plugins' settings declarations (`PluginConfig`), which say which plugin settings are
  *   secrets the backup must take out and encrypt;
  * - the running Sessions (`Sessions`), recorded in the backup as possibly incomplete;
- * - the server's settings (`Settings`), which remember the folder the last backup went into;
+ * - the server's settings (`Settings`), which remember the folder the last backup went into, and
+ *   hold automatic backups' settings and record (./schedule-store.ts);
  * - the user channel (`Channels`), on which every admin's page follows a backup;
  * - the Projects' names, and the file manager (`FileReveal`).
+ *
+ * Automatic backups run here too (./scheduler.ts), as jobs of the same one-at-a-time queue.
  *
  * Restoring is not here: it replaces the whole data root while no server runs, which is the
  * platform's (core's data-root-restore, `penguin restore`, the desktop app). The page's restore
@@ -36,11 +39,12 @@ import type {
   Settings,
   Users,
 } from "@prismshadow/penguin-server/plugin";
-import type { BackupJobEvent } from "../types.js";
-import { proposedFolder, rememberFolder } from "./folders.js";
+import type { BackupJobEvent, BackupScheduleEvent } from "../types.js";
+import { LAST_FOLDER_KEY, proposedFolder, rememberFolder } from "./folders.js";
 import { BackupJobs } from "./jobs.js";
 import { BackupMeasurer } from "./measure.js";
 import { backupRoutes } from "./routes.js";
+import { BackupScheduler } from "./scheduler.js";
 
 /**
  * The app's version, written into a backup's manifest: the plugin's own, since a preinstalled
@@ -85,7 +89,7 @@ export class BackupModule {
     const channels = this.channels;
     const users = this.users;
     // Runs in the backup's own progress as well as in requests, so it never throws.
-    const publish: (event: BackupJobEvent) => void = (event) => {
+    const publish: (event: BackupJobEvent | BackupScheduleEvent) => void = (event) => {
       try {
         for (const user of users.list()) {
           if (user.isAdmin)
@@ -109,6 +113,17 @@ export class BackupModule {
       log,
     });
     ctx.effect(() => jobs.dispose());
+    const scheduler = new BackupScheduler({
+      settings,
+      jobs,
+      installId: () => ensureInstallId(layout.root()),
+      proposedFolder: () => proposedFolder(settings),
+      madeByHand: () => (settings.get(LAST_FOLDER_KEY) ?? "") !== "",
+      publish: (status) => publish({ type: "backup_schedule", status }),
+      log,
+    });
+    scheduler.start();
+    ctx.effect(() => scheduler.dispose());
     const measurer = new BackupMeasurer({
       layout,
       dbPath: this.config.dbPath,
@@ -117,6 +132,7 @@ export class BackupModule {
     this.routes = backupRoutes({
       jobs,
       measurer,
+      scheduler,
       folder: () => proposedFolder(settings),
       root: () => layout.root(),
       fileReveal: this.fileReveal,

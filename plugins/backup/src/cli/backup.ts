@@ -8,6 +8,7 @@
  *   penguin backup [--out <folder or file>] [--secrets] [--passphrase-file <file>]
  *                  [--include-workspace <path>]… [--include-logs] [--root <data root>]
  *   penguin backup verify <file>
+ *   penguin backup schedule status | set … | off      (./schedule.ts, through the server)
  *
  * The passphrase of `--secrets` comes from `--passphrase-file`, PENGUIN_BACKUP_PASSPHRASE, or a
  * prompt that does not echo (asked twice); never from an argument, which other users of the
@@ -20,8 +21,6 @@ import path from "node:path";
 import type { Command } from "commander";
 import { VERSION } from "@prismshadow/penguin-core";
 import { BackupFormatError, verifyBackup } from "@prismshadow/penguin-core/backup";
-import { promptPassword } from "@prismshadow/penguin-library-auth/cli";
-import { terminalInput } from "@prismshadow/penguin-library-cli/console-input";
 import { resolveRootOption } from "@prismshadow/penguin-library-cli/root-option";
 import { readInstallId } from "@prismshadow/penguin-library-setting/install-id";
 import {
@@ -35,6 +34,8 @@ import {
 } from "../archive/index.js";
 import { formatSize } from "./format-size.js";
 import type { BackupMessages } from "./backup.messages.js";
+import { BackupUsageError, passphraseFor } from "./passphrase.js";
+import { registerScheduleCommand } from "./schedule.js";
 
 interface BackupOpts {
   out?: string;
@@ -43,49 +44,6 @@ interface BackupOpts {
   includeWorkspace: string[];
   includeLogs?: boolean;
   root?: string;
-}
-
-/** A problem with what was typed, reported like any other error. */
-class BackupUsageError extends Error {
-  constructor(
-    readonly code: string,
-    message: string,
-  ) {
-    super(message);
-  }
-}
-
-async function ask(prompt: string): Promise<string> {
-  const input = terminalInput();
-  try {
-    return await promptPassword(prompt, input.stream);
-  } finally {
-    input.release();
-  }
-}
-
-/** The passphrase `--secrets` encrypts under: from the file, the environment, or asked twice. */
-async function passphraseFor(opts: BackupOpts, t: BackupMessages): Promise<string> {
-  let value: string | undefined;
-  if (opts.passphraseFile !== undefined) {
-    value = fs.readFileSync(opts.passphraseFile, "utf8").replace(/\r?\n$/, "");
-  } else if ((process.env.PENGUIN_BACKUP_PASSPHRASE ?? "") !== "") {
-    value = process.env.PENGUIN_BACKUP_PASSPHRASE;
-  } else {
-    if (process.stdin.isTTY !== true) {
-      throw new BackupUsageError("passphrase_required", t.backup.passphraseNeeded);
-    }
-    const first = await ask(t.backup.passphrasePrompt);
-    if (first === "") throw new BackupUsageError("passphrase_required", t.backup.passphraseEmpty);
-    const again = await ask(t.backup.passphraseAgain);
-    if (again !== first)
-      throw new BackupUsageError("passphrase_mismatch", t.backup.passphraseMismatch);
-    return first;
-  }
-  if (value === undefined || value === "") {
-    throw new BackupUsageError("passphrase_required", t.backup.passphraseEmpty);
-  }
-  return value;
 }
 
 function dbPathOf(root: string): string {
@@ -133,7 +91,7 @@ async function runBackup(opts: BackupOpts, t: BackupMessages): Promise<void> {
   if (!withSecrets) lines.push(t.backup.noSecrets(measure.secretPlaces.length));
   process.stdout.write(`${lines.join("\n")}\n`);
 
-  const passphrase = withSecrets ? await passphraseFor(opts, t) : undefined;
+  const passphrase = withSecrets ? await passphraseFor(opts.passphraseFile, t) : undefined;
   let last = "";
   const onProgress = (p: BackupProgress) => {
     if (process.stderr.isTTY !== true) return;
@@ -197,7 +155,10 @@ function report(err: unknown, t: BackupMessages): void {
   process.exitCode = 1;
 }
 
-/** Fills in `penguin backup` and `penguin backup verify`, on the node the host located. */
+/**
+ * Fills in `penguin backup`, `penguin backup verify` and `penguin backup schedule`, on the node the
+ * host located.
+ */
 export function registerBackupCommand(backup: Command, t: BackupMessages): void {
   backup
     .description(t.backup.desc)
@@ -230,4 +191,5 @@ export function registerBackupCommand(backup: Command, t: BackupMessages): void 
         report(err, t);
       }
     });
+  registerScheduleCommand(backup.command("schedule"), t);
 }

@@ -756,12 +756,15 @@ penguin storage clean [--older-than <天数>] [--all] [--yes]  # 审阅现在可
 penguin backup [--out <文件夹或文件>] [--secrets] [--passphrase-file <文件>]
                [--include-workspace <路径>]… [--include-logs] [--root <数据根>]
 penguin backup verify <文件>                                 # 核对摘要与每个文件的校验和
+penguin backup schedule status | off                         # 自动备份：查看设置、上一次与下一次；关闭
+penguin backup schedule set --folder <文件夹> --every daily|weekly [--at HH:MM] [--keep N] [--secrets]
 ```
 
 - 它直接读数据根，不经服务端：服务端运行与否都能用，授权即对数据根文件的访问。备份期间运行着的服务端照常工作：每个文件按读取那一刻的内容打包，`web.db` 是一份一致的副本。
 - `--out` 是文件夹（文件名带日期，如 `PenguinHarness-backup-2026-12-14-0930.tar.gz`）或以 `.tar.gz` 结尾的文件，缺省为当前文件夹。写入前先检查磁盘空间是否够放要读的数据。
 - 密钥——模型 API key、Agent 的 vault、消息机器人凭据、SSH 密码——不加 `--secrets` 时不随备份；加了则以口令加密，口令来自 `--passphrase-file`、`PENGUIN_BACKUP_PASSPHRASE`，或无回显地询问两次。口令从不经命令行参数传入（本机其他用户可见）。不带密钥时命令会说明排除了几项。
 - 数据根之外的 Workspace 会列出大小，但只有用 `--include-workspace` 指明的才打包；它们的对话无论如何都在备份中。依赖目录（`node_modules`、`.venv`、`__pycache__`）、Agent 的工具环境、缓存与日志不打包；`--include-logs` 打包日志。
+- `schedule` 设置由服务端进行的自动备份（设置之前不开启；与 设置 › 备份与迁移 › 自动备份 相同），因此与其余子命令不同，它经服务端，并接受 `--json` 与 `--server`。`set` 开启自动备份：每天，或每周在运行命令的那一天（星期几），于服务端时钟的 `--at` 时刻备份到 `--folder`——服务端所在电脑上的文件夹，每次备份时须已存在（移动硬盘没有接上即记为失败，不会在原处新建文件夹）。每次备份之后，文件夹只保留本安装最新的 `--keep`（1–100）份；只会删除名称符合备份格式、且由本数据根生成的文件。`--at` 与 `--keep` 缺省为已保存的值，首次为 12:00 与 7。`--secrets` 按上文的方式询问口令；服务端只保存以口令加密的一把密钥，恢复这些备份时需要这个口令。服务端没有运行而错过的一次，在下次启动后补做一次。`status` 打印设置、上次备份、最近一次失败与下次时间。修改需要本人登录（本地 API 令牌得到 `human_required`）：先运行 [`penguin auth login`](#penguin-auth-login)。
 
 ## penguin restore
 

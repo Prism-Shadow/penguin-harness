@@ -5,6 +5,7 @@
  *   its progress line sits under it, on every admin's page; after one, the file it wrote, with
  *   «Show in folder» in the desktop app and a download link in a browser — or why it did not
  *   finish.
+ * - Automatic backups (schedule-section.tsx): their form, the last and next run, the last failure.
  * - The last restore (restore-report.tsx), while it has something to say.
  * - Restore from a backup: one sentence and «Restore from a backup…», which opens the steps in the
  *   desktop app (restore-layer.tsx); a browser shows the command that restores on the server's
@@ -19,11 +20,17 @@ import { Button, CopyButton, SettingRow, SettingsGroup, Waiting } from "@prismsh
 import { subscribeUserEvents, toastApiError } from "@prismshadow/penguin-web-plugin";
 import { BackupDialog, BackupProgress } from "./backup-dialog";
 import { baseName } from "./backup-format";
-import { createBackupPageStore, isBackupJobEvent, type BackupPageStore } from "./backup-state";
+import {
+  createBackupPageStore,
+  isBackupJobEvent,
+  isBackupScheduleEvent,
+  type BackupPageStore,
+} from "./backup-state";
 import * as api from "./api";
 import { restoreBridge } from "./restore-bridge";
 import { openRestore, restoreOpener } from "./restore-opener";
 import { RestoreAsideGroup, RestoreReportGroup } from "./restore-report";
+import { ScheduleSection } from "./schedule-section";
 import { S } from "./strings";
 
 /** The command that restores on the server's computer, for a browser. */
@@ -43,6 +50,7 @@ export function BackupSection() {
   useEffect(() => {
     const off = subscribeUserEvents((ev) => {
       if (isBackupJobEvent(ev)) store.getState().applyJob(ev.job);
+      else if (isBackupScheduleEvent(ev)) store.getState().applySchedule(ev.status);
     });
     void store.getState().load();
     return off;
@@ -105,6 +113,8 @@ export function BackupSection() {
           </p>
         )}
       </SettingsGroup>
+
+      <ScheduleSection store={store} />
 
       {state.restore !== null && (
         <RestoreReportGroup

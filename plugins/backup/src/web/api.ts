@@ -13,6 +13,8 @@ import type {
   BackupJob,
   BackupMeasureResponse,
   BackupRevealRequest,
+  BackupScheduleRequest,
+  BackupScheduleStatus,
   BackupStartRequest,
   BackupStatus,
   RestoreEnableRequest,
@@ -48,6 +50,26 @@ export const cancelBackup = () =>
 /** Shows the last backup's file, or a data root moved aside, in the desktop's file manager. */
 export const revealBackup = (body: BackupRevealRequest) =>
   apiFetch<void>("/api/admin/backup/reveal", { method: "POST", body, server: null });
+
+/** Automatic backups: their settings, the last run and success, the next run. */
+export const getBackupSchedule = () =>
+  apiFetch<BackupScheduleStatus>("/api/admin/backup/schedule", { server: null });
+
+/** Saves automatic backups' settings (a passphrase, when given, makes a new key pair). */
+export const saveBackupSchedule = (body: BackupScheduleRequest) =>
+  apiFetch<BackupScheduleStatus>("/api/admin/backup/schedule", {
+    method: "PUT",
+    body,
+    server: null,
+  });
+
+/** Stops suggesting automatic backups after the first one made by hand. */
+export const dismissBackupSuggestion = () =>
+  apiFetch<BackupScheduleStatus>("/api/admin/backup/schedule/suggestion/dismiss", {
+    method: "POST",
+    body: {},
+    server: null,
+  });
 
 /** Where a browser downloads the last finished backup (a link, not a fetch: the file is large). */
 export const backupDownloadUrl = () => "/api/admin/backup/download";

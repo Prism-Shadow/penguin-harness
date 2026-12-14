@@ -15,7 +15,13 @@ import "@prismshadow/penguin-web/test/plugin-host";
 import { afterEach, describe, expect, it } from "vitest";
 import { createElement as h } from "react";
 import { LocaleProvider } from "@prismshadow/penguin-web/internal";
-import type { BackupJob, BackupMeasureResponse, BackupStatus, RestoreState } from "../../src/types";
+import type {
+  BackupJob,
+  BackupMeasureResponse,
+  BackupScheduleStatus,
+  BackupStatus,
+  RestoreState,
+} from "../../src/types";
 import { BackupSection, RESTORE_COMMAND } from "../../src/web/backup-section";
 import { S } from "../../src/web/strings";
 import {
@@ -71,6 +77,23 @@ const RESTORE: RestoreState = {
   ],
 };
 
+const SCHEDULE: BackupScheduleStatus = {
+  schedule: {
+    enabled: false,
+    folder: FOLDER,
+    every: "daily",
+    at: "12:00",
+    keep: 7,
+    secrets: false,
+  },
+  lastRun: null,
+  lastSuccess: null,
+  failures: 0,
+  nextRun: null,
+  running: false,
+  suggest: false,
+};
+
 let fetch: FakeFetch;
 let current: BackupJob | null = null;
 
@@ -80,6 +103,7 @@ function serve() {
     if (r.path === "/api/admin/backup" && r.method === "GET")
       return json({ ...STATUS, job: current });
     if (r.path === "/api/admin/backup/measure") return json(MEASURE);
+    if (r.path === "/api/admin/backup/schedule") return json(SCHEDULE);
     if (r.path === "/api/admin/backup" && r.method === "POST") {
       current = {
         id: "b1",

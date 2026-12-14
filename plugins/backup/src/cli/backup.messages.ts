@@ -39,6 +39,30 @@ export interface BackupText {
     verifySummary(createdAt: string, os: string, version: string, secrets: boolean): string;
     verifyProblems(problems: readonly string[]): string;
     error(code: string, message: string): string;
+    /** `penguin backup schedule`. */
+    schedule: {
+      desc: string;
+      statusDesc: string;
+      setDesc: string;
+      offDesc: string;
+      folderOpt: string;
+      everyOpt: string;
+      atOpt: string;
+      keepOpt: string;
+      secretsOpt: string;
+      everyInvalid(raw: string): string;
+      atInvalid(raw: string): string;
+      keepInvalid(raw: string): string;
+      off: string;
+      on(every: "daily" | "weekly", at: string, keep: number, secrets: boolean): string;
+      folder(dir: string): string;
+      lastSuccess(when: string, file: string, size: string): string;
+      lastFailed(failures: number, reason: string): string;
+      running: string;
+      next(when: string): string;
+      humanRequired: string;
+      unavailable: string;
+    };
   };
 }
 
@@ -90,6 +114,33 @@ export const backupEn: BackupText = {
     verifyProblems: (problems) =>
       `The backup is damaged:\n${listed(problems, (n) => `…and ${n} more`)}`,
     error: (code, message) => `error: ${code}: ${message}`,
+    schedule: {
+      desc: "Automatic backups, which the server makes on a schedule (off until set)",
+      statusDesc: "Show automatic backups' settings, the last one and the next",
+      setDesc: "Turn automatic backups on, with these settings",
+      offDesc: "Turn automatic backups off (their settings are kept)",
+      folderOpt: "the folder on the server's computer to save them in; it must exist",
+      everyOpt: "how often: daily or weekly (weekly runs on today's weekday)",
+      atOpt: "the time of day on the server's clock (default: as saved, 12:00 at first)",
+      keepOpt: "how many of this install's backups the folder keeps, 1–100 (default: as saved, 7 at first)",
+      secretsOpt:
+        "carry the secrets, encrypted to a key a passphrase you type opens; the passphrase is not stored",
+      everyInvalid: (raw) => `--every must be daily or weekly, got "${raw}".`,
+      atInvalid: (raw) => `--at must be a time of day, HH:MM, got "${raw}".`,
+      keepInvalid: (raw) => `--keep must be a whole number between 1 and 100, got "${raw}".`,
+      off: "Automatic backups are off.",
+      on: (every, at, keep, secrets) =>
+        `Automatic backups are on: ${every === "daily" ? "every day" : "every week"} at ${at}, keeping ${keep}, ${secrets ? "with the secrets, encrypted" : "without the secrets"}.`,
+      folder: (dir) => `Folder: ${dir}`,
+      lastSuccess: (when, file, size) => `Last backup: ${when}, ${file} (${size})`,
+      lastFailed: (failures, reason) =>
+        `The last one failed${failures > 1 ? ` (${failures} in a row)` : ""}: ${reason}`,
+      running: "One is running now.",
+      next: (when) => `Next: ${when}`,
+      humanRequired:
+        "Changing automatic backups takes a person's sign-in: run `penguin auth login` first, or change them in Settings › Backup & move.",
+      unavailable: "This server does not run the backup plugin's module.",
+    },
   },
 };
 
@@ -129,5 +180,31 @@ export const backupZh: BackupText = {
       `${createdAt} 在 ${os} 上由 PenguinHarness ${version} 生成；密钥${secrets ? "已加密包含" : "未包含"}。`,
     verifyProblems: (problems) => `备份已损坏：\n${listed(problems, (n) => `…另有 ${n} 项`)}`,
     error: (code, message) => `error: ${code}: ${message}`,
+    schedule: {
+      desc: "自动备份：由服务端按计划进行（设置之前不开启）",
+      statusDesc: "查看自动备份的设置、上一次与下一次",
+      setDesc: "按这些设置开启自动备份",
+      offDesc: "关闭自动备份（保留其设置）",
+      folderOpt: "服务端所在电脑上保存备份的文件夹，须已存在",
+      everyOpt: "频率：daily（每天）或 weekly（每周，在今天这个星期几）",
+      atOpt: "服务端时钟上的时刻（默认：已保存的值，首次为 12:00）",
+      keepOpt: "文件夹中保留本安装的备份份数，1–100（默认：已保存的值，首次为 7）",
+      secretsOpt: "带上密钥，以你输入的口令能打开的密钥加密；口令不保存",
+      everyInvalid: (raw) => `--every 应为 daily 或 weekly，收到的是「${raw}」。`,
+      atInvalid: (raw) => `--at 应为 HH:MM 格式的时刻，收到的是「${raw}」。`,
+      keepInvalid: (raw) => `--keep 应为 1 到 100 之间的整数，收到的是「${raw}」。`,
+      off: "自动备份已关闭。",
+      on: (every, at, keep, secrets) =>
+        `自动备份已开启：${every === "daily" ? "每天" : "每周"} ${at}，保留 ${keep} 份，${secrets ? "密钥加密随包" : "不带密钥"}。`,
+      folder: (dir) => `文件夹：${dir}`,
+      lastSuccess: (when, file, size) => `上次备份：${when}，${file}（${size}）`,
+      lastFailed: (failures, reason) =>
+        `最近一次失败${failures > 1 ? `（连续 ${failures} 次）` : ""}：${reason}`,
+      running: "正在进行一次自动备份。",
+      next: (when) => `下次：${when}`,
+      humanRequired:
+        "修改自动备份需要本人登录：先运行 `penguin auth login`，或者在 设置 › 备份与迁移 中修改。",
+      unavailable: "本服务器没有运行 backup 插件的模块。",
+    },
   },
 };

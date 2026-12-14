@@ -99,6 +99,51 @@ const zh = {
       cancelled: "备份已取消，没有留下文件。",
     },
 
+    /** The automatic backups section. */
+    schedule: {
+      section: "自动备份",
+      enabled: "定时自动备份",
+      enabledInfo: "服务端按时把整个安装备份到一个文件夹，只保留最近几份。",
+      suggest: "第一份备份已完成。要定期自动备份吗？",
+      turnOn: "开启",
+      dismiss: "不再提示",
+      folder: "文件夹",
+      folderHint: "服务端所在电脑上已存在的文件夹，如移动硬盘或网盘同步文件夹。",
+      every: "频率",
+      daily: "每天",
+      weekly: "每周",
+      everyInfo: "每天在设定的时刻进行；每周则在保存设置的那一天（星期几）的设定时刻进行。服务端没有运行而错过的一次，在下次启动后补做。",
+      at: "时刻",
+      keep: "保留份数",
+      keepInfo:
+        "每次自动备份之后，只删除这个文件夹里本安装的较早备份（按文件名与备份记录的来源判断，手动存到这里的也算），其他文件都不受影响。",
+      keepInvalid: "1 到 100 之间的整数",
+      secrets: "包含密钥",
+      secretsInfo:
+        "口令不保存：服务端只保存一把以口令加密的密钥，用它加密每份备份中的密钥。恢复这些备份时需要这个口令；忘记口令就无法取回密钥，但其余内容照常可以恢复。修改口令会换一把新的密钥。",
+      passphrase: "口令",
+      passphraseAgain: "确认口令",
+      passphraseKeep: "留空则沿用现有口令",
+      passphraseNeeded: "输入并确认一个口令",
+      save: "保存",
+      reset: "重置",
+      saved: "已保存",
+      lastSuccess: (when: string): string => `上次备份 ${when}`,
+      never: "还没有备份过",
+      next: (when: string): string => `下次 ${when}`,
+      nextNow: "下一次即将开始",
+      running: "正在自动备份…",
+      failed: (reason: string): string => `最近一次自动备份失败：${reason}`,
+      failedInRow: (n: number, reason: string): string =>
+        `最近 ${n} 次自动备份都失败了：${reason}`,
+      cancelled: "最近一次自动备份被取消，没有留下文件。",
+      reasons: {
+        folder_missing: "找不到文件夹，移动硬盘可能没有接上，或者网盘没有挂载。",
+        no_space: "文件夹所在的磁盘空间不足。",
+        not_a_folder: "这个路径是文件，不是文件夹。",
+      } as Record<string, string>,
+    },
+
     /** The restore section. */
     restore: {
       section: "从备份恢复",
@@ -215,6 +260,8 @@ const zh = {
     desktop_shell_only: "这个操作只能在桌面应用自身的窗口中进行。",
     backup_running: "已经有一个备份正在进行。",
     no_backup_running: "没有正在进行的备份。",
+    folder_not_found: "服务端所在的电脑上没有这个文件夹。",
+    passphrase_required: "包含密钥需要一个口令。",
     human_required: "这个操作需要本人登录，Agent 的 API 令牌不能执行。",
   },
 };
@@ -311,6 +358,54 @@ const en: typeof zh = {
           : `${n} conversations were running: their last turn may be incomplete.`,
       failed: "The backup did not finish",
       cancelled: "The backup was cancelled; no file was left.",
+    },
+
+    schedule: {
+      section: "Automatic backups",
+      enabled: "Back up automatically",
+      enabledInfo:
+        "The server backs the whole install up into a folder on a schedule, keeping the latest few.",
+      suggest: "Your first backup is done. Back up automatically from now on?",
+      turnOn: "Turn on",
+      dismiss: "Don't suggest again",
+      folder: "Folder",
+      folderHint:
+        "A folder that exists on the computer the server runs on, such as a removable drive or a synced cloud folder.",
+      every: "Frequency",
+      daily: "Daily",
+      weekly: "Weekly",
+      everyInfo:
+        "Daily runs every day at the time set; weekly runs at that time on the weekday the settings are saved. One missed while the server was not running runs after its next start.",
+      at: "Time",
+      keep: "Backups to keep",
+      keepInfo:
+        "After each automatic backup, only this install's older backups in the folder are deleted — told by their name and the install each says it came from, those saved there by hand included. Nothing else in the folder is touched.",
+      keepInvalid: "A whole number, 1–100",
+      secrets: "Include secrets",
+      secretsInfo:
+        "The passphrase is not stored: the server keeps only a key sealed under it, which encrypts the secrets in each backup. Restoring one of these backups asks for the passphrase; a forgotten passphrase cannot be recovered, and then the secrets are lost — everything else still restores. A new passphrase makes a new key.",
+      passphrase: "Passphrase",
+      passphraseAgain: "Confirm passphrase",
+      passphraseKeep: "Leave empty to keep the current passphrase",
+      passphraseNeeded: "Type a passphrase and confirm it",
+      save: "Save",
+      reset: "Reset",
+      saved: "Saved",
+      lastSuccess: (when: string): string => `Last backup ${when}`,
+      never: "No backup yet",
+      next: (when: string): string => `next ${when}`,
+      nextNow: "the next one starts shortly",
+      running: "Backing up automatically…",
+      failed: (reason: string): string => `The last automatic backup failed: ${reason}`,
+      failedInRow: (n: number, reason: string): string =>
+        `The last ${n} automatic backups failed: ${reason}`,
+      cancelled: "The last automatic backup was cancelled; no file was left.",
+      reasons: {
+        folder_missing:
+          "The folder is not there: a removable drive may not be connected, or a network folder not mounted.",
+        no_space: "The folder's disk does not have enough free space.",
+        not_a_folder: "The path is a file, not a folder.",
+      } as Record<string, string>,
     },
 
     restore: {
@@ -441,6 +536,8 @@ const en: typeof zh = {
     desktop_shell_only: "This is available from the desktop app's own window.",
     backup_running: "A backup is already running.",
     no_backup_running: "No backup is running.",
+    folder_not_found: "There is no such folder on the computer the server runs on.",
+    passphrase_required: "Including the secrets needs a passphrase.",
     human_required: "This needs a person's sign-in; an Agent's API token cannot do it.",
   },
 };

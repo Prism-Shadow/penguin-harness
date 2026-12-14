@@ -10,6 +10,7 @@
  *   POST   /reveal     show the last backup's file, or a data root a restore moved aside, in the
  *                      file manager (the desktop app's own window only)
  *   GET    /download   the last backup's file, for a browser on another computer
+ *   …      /schedule   automatic backups (./schedule-routes.ts)
  *
  * A backup is the whole data root — every Project's conversations and files — so every write, and
  * the download, needs a person's sign-in: the local API token every Agent's shell holds is refused
@@ -32,11 +33,14 @@ import type {
 } from "../types.js";
 import { BackupBusyError, type BackupJobs } from "./jobs.js";
 import type { BackupMeasurer } from "./measure.js";
+import { scheduleRoutes } from "./schedule-routes.js";
+import type { BackupScheduler } from "./scheduler.js";
 
 /** What the route group reaches. */
 export interface BackupRouteDeps {
   jobs: BackupJobs;
   measurer: BackupMeasurer;
+  scheduler: BackupScheduler;
   /** The folder the dialog proposes. */
   folder: () => Promise<string>;
   /** The data root (a restore moves the one it replaces beside it). */
@@ -187,6 +191,8 @@ export function backupRoutes(deps: BackupRouteDeps): Hono<AppEnv> {
       "Cache-Control": "no-store",
     });
   });
+
+  app.route("/schedule", scheduleRoutes(deps.scheduler));
 
   return app;
 }

@@ -202,8 +202,11 @@ import {
   cancelBackup,
   deleteRestoreAside,
   dismissRestoreReport,
+  dismissScheduleSuggestion,
   enableRestored,
   restoreState,
+  saveSchedule,
+  scheduleStatus,
   startBackup,
 } from "./backup-demo";
 import type {
@@ -223,6 +226,7 @@ import type {
 } from "@penguinharness/storage/types";
 import type {
   BackupMeasureResponse,
+  BackupScheduleStatus,
   BackupStatus,
   RestoreState,
 } from "@penguinharness/backup/types";
@@ -1573,6 +1577,14 @@ router
     fail(403, "desktop_shell_only", "Only the desktop shell can show a file."),
   )
   .get("/api/admin/backup/download", () => notFound("Backup file"))
+  .get("/api/admin/backup/schedule", ({ store }): BackupScheduleStatus => scheduleStatus(store))
+  .put("/api/admin/backup/schedule", ({ store, body }): BackupScheduleStatus =>
+    saveSchedule(store, record(body)),
+  )
+  .post(
+    "/api/admin/backup/schedule/suggestion/dismiss",
+    ({ store }): BackupScheduleStatus => dismissScheduleSuggestion(store),
+  )
   .get("/api/admin/restore", ({ store }): RestoreState => restoreState(store))
   .post("/api/admin/restore/enable", ({ store, body }): RestoreState =>
     enableRestored(store, record(body)),

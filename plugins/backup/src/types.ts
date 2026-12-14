@@ -1,7 +1,8 @@
 /**
  * The wire shapes of Settings › Server › Backup & move: the backup plugin's own routes
- * (`/api/admin/backup*`, src/server/routes.ts) and its event on the user channel, read by its web
- * half (src/web/). Types only, so the web half imports them without any server code.
+ * (`/api/admin/backup*`, src/server/routes.ts and schedule-routes.ts) and its events on the user
+ * channel, read by its web half (src/web/) and its CLI half. Types only, so the web half imports
+ * them without any server code.
  *
  * The restore's state the same page shows (the last restore's report, the paused schedules and
  * bots, the data roots moved aside) comes from the host's `/api/admin/restore*` routes: restoring
@@ -110,6 +111,70 @@ export type BackupRevealRequest =
 export interface BackupJobEvent {
   type: "backup_job";
   job: BackupJob;
+}
+
+// ------------------------------------------------------------------------- automatic backups
+
+/** How often automatic backups run. */
+export type BackupEvery = "daily" | "weekly";
+
+/** Automatic backups' settings, as the page edits them (the server's, one for the whole install). */
+export interface BackupSchedule {
+  enabled: boolean;
+  /** A folder on the server's computer; it must exist when a backup runs. */
+  folder: string;
+  every: BackupEvery;
+  /** The time of day, `HH:MM`, on the server's clock. */
+  at: string;
+  /** How many of its own backups the folder keeps, 1–100. */
+  keep: number;
+  /** The backups carry the secrets, encrypted to a key the passphrase opens. */
+  secrets: boolean;
+}
+
+/** One automatic backup that ended. */
+export interface BackupScheduleRun {
+  /** When it began. */
+  at: string;
+  outcome: "done" | "failed" | "cancelled";
+  /** Done: the file written and its size. */
+  file?: string;
+  bytes?: number;
+  /** Failed: why. */
+  error?: { code: string; message: string };
+}
+
+/** GET /api/admin/backup/schedule, and the answer of each of its writes. */
+export interface BackupScheduleStatus {
+  /** The settings; off, with the proposed folder, until they are first saved. */
+  schedule: BackupSchedule;
+  /** The last automatic backup of this install, whatever its outcome. */
+  lastRun: BackupScheduleRun | null;
+  /** The last one that wrote its file. */
+  lastSuccess: BackupScheduleRun | null;
+  /** Automatic backups that failed in a row since the last one that did not. */
+  failures: number;
+  /** When the next one runs; null while they are off. */
+  nextRun: string | null;
+  /** One is running now. */
+  running: boolean;
+  /** The page suggests turning them on: a backup was made by hand, they were never on, not dismissed. */
+  suggest: boolean;
+}
+
+/** PUT /api/admin/backup/schedule. */
+export interface BackupScheduleRequest extends BackupSchedule {
+  /**
+   * With `secrets`: a new passphrase, which makes a new key pair. Left out, the key the secrets
+   * are encrypted to stays; turning secrets on needs one.
+   */
+  passphrase?: string;
+}
+
+/** The user-channel event an admin's page follows automatic backups by. */
+export interface BackupScheduleEvent {
+  type: "backup_schedule";
+  status: BackupScheduleStatus;
 }
 
 // ---------------------------------------------------------------------------------- restore
