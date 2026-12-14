@@ -9,6 +9,7 @@
  * profile's cookies for an import, waits for the user's Allow on the consent page.
  */
 import { ServerConnection } from "./connection.js";
+import { readAllCookies } from "./cookie-access.js";
 import { CookieExport } from "./cookie-export.js";
 import { Debuggee } from "./debuggee.js";
 import { currentPlatform, deviceName } from "./pairing.js";
@@ -77,7 +78,7 @@ const cookieExport = new CookieExport({
     return tab.id;
   },
   closePage: (tabId) => chrome.tabs.remove(tabId),
-  readAll: () => chrome.cookies.getAll({}),
+  readAll: readAllCookies,
 });
 
 const ready: Promise<void> = (async () => {
