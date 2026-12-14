@@ -3,6 +3,7 @@
 - **Date:** 2026-12-14
 - **Type:** fix
 - **Scope:** `web`, `session`, `server`
+- **PR:** [#2213](https://github.com/Prism-Shadow/penguin-harness/pull/2213)
 - **Issue:** [#2198](https://github.com/Prism-Shadow/penguin-harness/issues/2198)
 
 [中文版](2026-12-14-mobile-upload-sync.zh.md)
