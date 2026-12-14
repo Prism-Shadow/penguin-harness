@@ -201,18 +201,18 @@ function DeskRow({
   const messagingChannel = row.messagingChannel;
   const activity = orgRowActivity(row.status);
   const shown = deskRowLabel(row);
-  const deskName = S.company.sessionList.deskOf(
-    shown.note !== "" ? `${shown.primary} ${shown.note}` : shown.primary,
-  );
   const missing = row.agentMissing === true;
-  const baseLabel = missing
-    ? `${deskName} · ${S.company.sessionList.agentMissing}`
+  const baseLabel = [
+    shown.primary,
+    shown.note,
+    messagingChannel !== undefined ? S.messaging.enabledIndicator[messagingChannel] : "",
+  ]
+    .filter((part) => part !== "")
+    .join(" ");
+  const label = missing
+    ? `${baseLabel} · ${S.company.sessionList.agentMissing}`
     : activity === "running"
-      ? `${deskName} · ${S.company.sessionList.running}`
-      : deskName;
-  const label =
-    messagingChannel !== undefined
-      ? `${baseLabel} · ${S.messaging.enabledIndicator[messagingChannel]}`
+      ? `${baseLabel} · ${S.company.sessionList.running}`
       : baseLabel;
 
   const run = (action: DeskAction) => {

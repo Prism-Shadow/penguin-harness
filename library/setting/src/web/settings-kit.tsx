@@ -417,6 +417,12 @@ export function PagedDialog<K extends string>({
     };
   }, [open, active, rail]);
 
+  const focusWatchRef = useRef<(() => void) | null>(null);
+  useLayoutEffect(() => {
+    if (!open) stopPageFocusWatch(focusWatchRef);
+    return () => stopPageFocusWatch(focusWatchRef);
+  }, [open]);
+
   // If a section swap unmounts the focused control (e.g. a lazy section replacing the fallback
   // page), focus drops to the dialog root or body; move it to the new page's first control
   // without touching focus that is already on the rail or any other control.
@@ -429,7 +435,7 @@ export function PagedDialog<K extends string>({
     if (!content) return;
     const focused = document.activeElement;
     if (focused === content || focused === document.body) {
-      const target = firstPageControl(paneRef.current);
+      const target = resolvePageFocus(paneRef.current, focusWatchRef);
       if (target instanceof HTMLElement) target.focus();
     }
   }, [open, active]);
@@ -460,7 +466,7 @@ export function PagedDialog<K extends string>({
         // DESIGN.md §Focus and state: a settings dialog opens on the first control of its page,
         // not on its own section list (Shift+Tab reaches the list); a page with no control yet
         // (still loading) starts on the page's scroll region.
-        initialFocus={() => firstPageControl(paneRef.current)}
+        initialFocus={() => resolvePageFocus(paneRef.current, focusWatchRef)}
         className="flex h-[calc(100svh-2rem)] flex-col gap-0 overflow-hidden p-0 [--scroll-hint-gap:0px] [--scroll-hint-pad:0px] sm:h-[min(40rem,calc(100svh-2rem))] sm:max-w-4xl md:flex-row"
       >
         <DialogTitle className="sr-only">{title}</DialogTitle>
@@ -539,6 +545,41 @@ function firstPageControl(pane: HTMLElement | null): HTMLElement | true {
   return (
     visible.find((el) => !el.matches('[data-slot="info-popover-trigger"]')) ?? visible[0] ?? pane
   );
+}
+
+function stopPageFocusWatch(watchRef: { current: (() => void) | null }): void {
+  watchRef.current?.();
+  watchRef.current = null;
+}
+
+/**
+ * Resolves a PagedDialog page's initial focus target via `firstPageControl`. When the page is
+ * still loading and falls back to the scroll region, watches `pane` until the first control
+ * arrives and moves focus there only if focus is still on `pane`; disconnects on arrival or blur.
+ */
+function resolvePageFocus(
+  pane: HTMLElement | null,
+  watchRef: { current: (() => void) | null },
+): HTMLElement | true {
+  stopPageFocusWatch(watchRef);
+  const target = firstPageControl(pane);
+  if (!pane || target !== pane) return target;
+
+  const observer = new MutationObserver(() => {
+    const next = firstPageControl(pane);
+    if (!(next instanceof HTMLElement) || next === pane) return;
+    stop();
+    if (document.activeElement === pane) next.focus();
+  });
+  const stop = () => {
+    observer.disconnect();
+    pane.removeEventListener("blur", stop);
+    if (watchRef.current === stop) watchRef.current = null;
+  };
+  watchRef.current = stop;
+  pane.addEventListener("blur", stop);
+  observer.observe(pane, { childList: true, subtree: true, attributes: true });
+  return pane;
 }
 
 /** One page on the rail: its drawing, its name and its count; the active page takes the accent fill. */
