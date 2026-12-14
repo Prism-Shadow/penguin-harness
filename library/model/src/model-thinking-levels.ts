@@ -46,7 +46,7 @@ interface MmspThinkingApi {
   thinkingLevelsFor(model: string, clientType: string): string[];
   appliedThinkingLevelFor(model: string, clientType: string, level: string): string | undefined;
   defaultThinkingLevelFor(model: string, clientType: string): string | undefined;
-  thinkingCanDisable(model: string, clientType: string): boolean | undefined;
+  thinkingCanDisableFor(model: string, clientType: string): boolean | undefined;
 }
 
 const api = mmsp as unknown as Partial<MmspThinkingApi>;
@@ -92,7 +92,9 @@ export function modelThinkingLevels(
     const named = row ? row.default_thinking_level : api.defaultThinkingLevelFor?.(modelId, client);
     const defaultLevel = isLevel(named) && derived.includes(named) ? named : undefined;
     // Absent signal (an MMSP that predates it) keeps `none` meaning thinking off.
-    const canDisable = row ? row.thinking_can_disable : api.thinkingCanDisable?.(modelId, client);
+    const canDisable = row
+      ? row.thinking_can_disable
+      : api.thinkingCanDisableFor?.(modelId, client);
     const optIn = OPT_IN_THINKING_CLIENTS.has(client);
     return {
       derived,

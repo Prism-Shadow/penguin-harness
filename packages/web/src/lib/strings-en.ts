@@ -4296,7 +4296,8 @@ export const en: Strings = {
     thinkingLevel: "Thinking level",
     thinkingOff: "Off",
     thinkingOn: "On",
-    thinkingMinimal: "Minimal",
+    /** Lowercase like the tier names it sits among (they are the wire values). */
+    thinkingMinimal: "minimal",
     /** Tier names for the thinking-level controls: the wire value itself, so the label names the value actually sent (per maintainer request). `none` is offered only on a model that lists it; where it is the least effort rather than thinking off it is named `thinkingMinimal` instead. */
     thinkingLevelNames: {
       none: "none",
