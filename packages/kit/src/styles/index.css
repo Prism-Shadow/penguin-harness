@@ -9,6 +9,8 @@
 @import "tw-animate-css";
 @import "./base.css";
 @import "./tokens.css";
-@import "./style-penguin.css" layer(base);
+@import "./style-penguin.css" layer(components.recipes);
+@import "./reader.css" layer(components.recipes);
+@import "./marks.css" layer(components.recipes);
 
-@source "../components";
+@import "./layout.css";

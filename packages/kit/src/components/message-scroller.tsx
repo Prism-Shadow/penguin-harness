@@ -234,3 +234,52 @@ export {
   useMessageScrollerScrollable,
   useMessageScrollerVisibility,
 }
+
+interface MessageScrollerFrameProps extends React.ComponentProps<"div"> {
+  /** Classes for the inner message log. Native div props go to the viewport. */
+  contentClassName?: string
+  /** Jump controls, outline or selection UI placed outside the scroll box. */
+  overlay?: React.ReactNode
+}
+
+/** A controlled transcript. The host owns follow and anchoring without a second scroll driver. */
+function MessageScrollerFrame({
+  children,
+  className,
+  contentClassName,
+  overlay,
+  "aria-label": label,
+  ...viewportProps
+}: MessageScrollerFrameProps) {
+  const t = useKitStrings()
+  return (
+    <div
+      data-slot="message-scroller"
+      className="pk-message-scroller group/message-scroller relative flex size-full min-h-0 flex-col overflow-hidden"
+    >
+      <div
+        data-slot="message-scroller-viewport"
+        role="region"
+        aria-label={label ?? t.messages}
+        tabIndex={0}
+        className={cn(
+          "pk-message-scroller-viewport size-full min-h-0 min-w-0 scrollbar-thin scrollbar-gutter-stable overflow-y-auto overscroll-contain outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-solid focus-visible:outline-ring",
+          className
+        )}
+        {...viewportProps}
+      >
+        <div
+          data-slot="message-scroller-content"
+          role="log"
+          aria-relevant="additions"
+          className={cn("pk-message-scroller-content", contentClassName)}
+        >
+          {children}
+        </div>
+      </div>
+      {overlay}
+    </div>
+  )
+}
+
+export { MessageScrollerFrame, type MessageScrollerFrameProps }

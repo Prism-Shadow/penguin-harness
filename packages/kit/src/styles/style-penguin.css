@@ -1572,7 +1572,7 @@
   }
 
   .pk-slider-thumb {
-    @apply border-control-edge relative size-3 rounded-full border bg-white after:absolute after:-inset-2 has-focus-visible:ring-ring has-focus-visible:ring-2 has-focus-visible:ring-offset-2 has-focus-visible:ring-offset-background focus-visible:outline-hidden;
+    @apply border-control-edge relative size-3 rounded-full border bg-control-thumb after:absolute after:-inset-2 has-focus-visible:ring-ring has-focus-visible:ring-2 has-focus-visible:ring-offset-2 has-focus-visible:ring-offset-background focus-visible:outline-hidden;
   }
 
   /* MARK: Toast */
@@ -2429,7 +2429,7 @@
   }
 
   .pk-color-picker-area-thumb {
-    @apply size-4 rounded-full border-2 border-white shadow-[0_0_0_1px_oklch(0_0_0/0.3),0_1px_3px_oklch(0_0_0/0.3)] focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background;
+    @apply size-4 rounded-full border-2 border-picker-handle shadow-[0_0_0_1px_var(--picker-handle-shadow),0_1px_3px_var(--picker-handle-shadow)] focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background;
   }
 
   .pk-color-picker-hue-control {
@@ -2437,11 +2437,11 @@
   }
 
   .pk-color-picker-hue-track {
-    @apply h-3 rounded-full bg-[linear-gradient(to_right,#f00,#ff0,#0f0,#0ff,#00f,#f0f,#f00)] shadow-[inset_0_0_0_1px_var(--border)];
+    @apply h-3 rounded-full bg-[image:var(--picker-hue-gradient)] shadow-[inset_0_0_0_1px_var(--border)];
   }
 
   .pk-color-picker-hue-thumb {
-    @apply size-4 rounded-full border-2 border-white shadow-[0_0_0_1px_oklch(0_0_0/0.3),0_1px_3px_oklch(0_0_0/0.3)] has-focus-visible:ring-2 has-focus-visible:ring-ring has-focus-visible:ring-offset-2 has-focus-visible:ring-offset-background;
+    @apply size-4 rounded-full border-2 border-picker-handle shadow-[0_0_0_1px_var(--picker-handle-shadow),0_1px_3px_var(--picker-handle-shadow)] has-focus-visible:ring-2 has-focus-visible:ring-ring has-focus-visible:ring-offset-2 has-focus-visible:ring-offset-background;
   }
 
   .pk-color-picker-input {
@@ -3138,7 +3138,7 @@
   }
 
   [data-platform="windows"] > .pk-title-bar-control-action-close {
-    @apply hover:bg-destructive hover:text-white active:bg-destructive/85;
+    @apply hover:bg-destructive hover:text-destructive-foreground active:bg-destructive/85;
   }
 
   /* Linux (and a frameless macOS window): GNOME's round buttons on a quiet fill. */
@@ -3828,7 +3828,7 @@
 
   /* A dark scrim in both modes: a picture reads best on near-black. */
   .pk-image-lightbox-overlay {
-    @apply bg-[oklch(0.12_0.012_258/0.92)] motion-scrim;
+    @apply bg-lightbox-scrim motion-scrim;
   }
 
   .pk-image-lightbox-content {
@@ -3858,7 +3858,7 @@
   }
 
   .pk-image-lightbox-caption {
-    @apply max-w-prose text-center text-sm text-[oklch(0.9_0.006_250)];
+    @apply max-w-prose text-center text-sm text-lightbox-ink;
   }
 
   .pk-image-lightbox-close {
@@ -4556,11 +4556,11 @@
 
   /* MARK: QR Code */
   .pk-qr-code {
-    @apply rounded-xl border bg-white p-3 text-[oklch(0.215_0.022_258)];
+    @apply rounded-xl border bg-qr-surface p-3 text-qr-ink;
   }
 
   .pk-qr-code-icon {
-    @apply size-[22%] rounded-md bg-white p-1 text-[oklch(0.215_0.022_258)] ring-4 ring-white;
+    @apply size-[22%] rounded-md bg-qr-surface p-1 text-qr-ink ring-4 ring-qr-surface;
   }
 
   .pk-qr-code-overlay {
@@ -4571,27 +4571,27 @@
   /* The control bar sits on the picture, so it carries its own ink: snow on a polar-night scrim,
      in both modes. It shows while paused, on hover and while a control has focus. */
   .pk-video {
-    @apply rounded-xl bg-black text-white;
+    @apply rounded-xl bg-media-surface text-media-ink;
   }
 
   .pk-video-controls {
-    @apply gap-1 bg-linear-to-t from-black/70 to-transparent px-2 pt-6 pb-1.5 text-xs text-white opacity-0 transition-opacity group-hover/video:opacity-100 group-focus-within/video:opacity-100 group-data-paused/video:opacity-100 pointer-coarse:opacity-100 group-data-[status=error]/video:hidden;
+    @apply gap-1 bg-linear-to-t from-media-surface/70 to-transparent px-2 pt-6 pb-1.5 text-xs text-media-ink opacity-0 transition-opacity group-hover/video:opacity-100 group-focus-within/video:opacity-100 group-data-paused/video:opacity-100 pointer-coarse:opacity-100 group-data-[status=error]/video:hidden;
   }
 
   .pk-video-button {
-    @apply text-white hover:bg-white/15 hover:text-white aria-expanded:bg-white/15;
+    @apply text-media-ink hover:bg-media-ink/15 hover:text-media-ink aria-expanded:bg-media-ink/15;
   }
 
   .pk-video-time {
-    @apply px-1 text-white/90;
+    @apply px-1 text-media-ink/90;
   }
 
   .pk-video-seek {
-    @apply mx-1 **:data-[slot=slider-track]:bg-white/25 **:data-[slot=slider-range]:bg-white **:data-[slot=slider-thumb]:border-white **:data-[slot=slider-thumb]:bg-white;
+    @apply mx-1 **:data-[slot=slider-track]:bg-media-ink/25 **:data-[slot=slider-range]:bg-media-ink **:data-[slot=slider-thumb]:border-media-ink **:data-[slot=slider-thumb]:bg-media-ink;
   }
 
   .pk-video-error {
-    @apply gap-2 bg-black/80 p-4 text-sm text-white [&_svg]:size-5;
+    @apply gap-2 bg-media-surface/80 p-4 text-sm text-media-ink [&_svg]:size-5;
   }
 
   .pk-video-embed {

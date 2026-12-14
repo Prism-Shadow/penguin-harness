@@ -17,7 +17,9 @@
     "./fonts.css": {
       "style": "./src/styles/fonts.css",
       "default": "./src/styles/fonts.css"
-    }
+    },
+    "./prebuilt.css": "./dist/prebuilt.css",
+    "./theme-pack.css": "./src/styles/theme-pack.css"
   },
   "scripts": {
     "typecheck": "tsc --noEmit -p tsconfig.json",
@@ -25,7 +27,11 @@
     "gen:index": "node scripts/gen-index.mjs",
     "check:index": "node scripts/gen-index.mjs --check",
     "gen:motion": "node scripts/gen-motion-tokens.mjs",
-    "check:motion": "node scripts/gen-motion-tokens.mjs --check && node scripts/check-motion-literals.mjs"
+    "check:motion": "node scripts/gen-motion-tokens.mjs --check && node scripts/check-motion-literals.mjs",
+    "build": "node scripts/build-css.mjs",
+    "check:css": "node scripts/build-css.mjs --check",
+    "check:limits": "node scripts/check-limits.mjs",
+    "lint:styles": "stylelint \"src/styles/{style-penguin,reader,marks,theme-pack}.css\""
   },
   "peerDependencies": {
     "react": "^19.1.0",
@@ -64,12 +70,16 @@
     "uqr": "^0.1.3"
   },
   "devDependencies": {
+    "@tailwindcss/node": "4.3.2",
+    "@tailwindcss/oxide": "4.3.2",
     "@types/node": "^24.0.0",
     "@types/react": "^19.1.0",
     "@types/react-dom": "^19.1.0",
+    "esbuild": "^0.28.1",
     "jsdom": "^30.1.2",
     "react": "^19.1.0",
     "react-dom": "^19.1.0",
+    "stylelint": "^16.26.1",
     "tailwindcss": "^4.1.0",
     "typescript": "^5.6.0",
     "vitest": "^4.1.12"

@@ -125,7 +125,7 @@ function TimelineLaneTrack({ className, ...props }: React.ComponentProps<"div">)
   return (
     <div
       data-slot="timeline-lane-track"
-      className={cn("pk-timeline-lane-track relative min-w-(--timeline-width,0px) flex-1 self-stretch", className)}
+      className={cn("pk-timeline-lane-track relative min-w-(--timeline-width,0px) flex-1 self-stretch transition-none", className)}
       {...props}
     />
   )

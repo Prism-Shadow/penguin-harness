@@ -19,18 +19,36 @@ function FieldSet({ className, ...props }: React.ComponentProps<"fieldset">) {
   )
 }
 
+function FieldOptional() {
+  const t = useKitStrings()
+  return (
+    <span data-slot="field-optional" className="pk-field-optional">
+      {t.optional}
+    </span>
+  )
+}
+
 function FieldLegend({
   className,
   variant = "legend",
+  optional = false,
+  children,
   ...props
-}: React.ComponentProps<"legend"> & { variant?: "legend" | "label" }) {
+}: React.ComponentProps<"legend"> & {
+  variant?: "legend" | "label"
+  /** Marks the field optional: "(optional)" after the legend, in the muted ink. */
+  optional?: boolean
+}) {
   return (
     <legend
       data-slot="field-legend"
       data-variant={variant}
-      className={cn("pk-field-legend", className)}
+      className={cn("pk-field-legend", optional && "flex items-center gap-2", className)}
       {...props}
-    />
+    >
+      {children}
+      {optional && <FieldOptional />}
+    </legend>
   )
 }
 
@@ -116,7 +134,6 @@ function FieldLabel({
   /** Marks the field optional: "(optional)" after the label, in the muted ink. */
   optional?: boolean
 }) {
-  const t = useKitStrings()
   const label = (
     <Label
       data-slot="field-label"
@@ -128,11 +145,7 @@ function FieldLabel({
       {...props}
     >
       {children}
-      {optional && (
-        <span data-slot="field-optional" className="pk-field-optional">
-          {t.optional}
-        </span>
-      )}
+      {optional && <FieldOptional />}
     </Label>
   )
   if (info === undefined || info === null || info === false) return label

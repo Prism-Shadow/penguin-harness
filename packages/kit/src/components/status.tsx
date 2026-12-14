@@ -60,16 +60,21 @@ function a11y(props: { "aria-label"?: string; "aria-labelledby"?: string }) {
 /**
  * A run's state as one icon. Beside words that already say the state it is decoration, hidden
  * from assistive technology; pass `aria-label` to make it an image that names itself, for an icon
- * that stands alone. Inside a `Status` it takes the status from there.
+ * that stands alone. Inside a `Status` it takes the status from there. Pass `glyph` to swap the
+ * shape while keeping the status tone.
  */
 function StatusIcon({
   status,
+  glyph,
   className,
   ...props
-}: React.ComponentProps<"svg"> & { status?: RunStatus }) {
+}: React.ComponentProps<"svg"> & {
+  status?: RunStatus
+  glyph?: React.ComponentType<React.ComponentProps<"svg">>
+}) {
   const inherited = React.useContext(StatusContext)
   const value = status ?? inherited ?? "idle"
-  const Icon = ICONS[value]
+  const Icon = glyph ?? ICONS[value]
   return (
     <Icon
       data-slot="status-icon"

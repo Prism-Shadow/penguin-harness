@@ -15,6 +15,8 @@ To install the skill for an agent outside this repo, copy `skills/penguin-kit/` 
 | `src/components/<name>.tsx` | One component family; parts exported flat |
 | `src/styles/style-penguin.css` | The look of every component (`.pk-<component>` blocks) |
 | `src/styles/tokens.css` | Design tokens |
+| `src/styles/theme-pack.css` | Optional host theme mappings |
+| `src/styles/layout.css` | Generated class rules. Run the Kit build after changing component classes and commit the refreshed sheet. |
 | `DESIGN.md` | The design language; reviewers check screenshots against it |
 | `../kit-site/src/content/components/<name>.mdx`, `../kit-site/src/examples/<name>-<example>.tsx` | The component's page and demos |
 | `skills/penguin-kit/` | The agent skill, generated from the pages: do not edit `references/` or the `generated` blocks of `SKILL.md` by hand |
@@ -22,6 +24,9 @@ To install the skill for an agent outside this repo, copy `skills/penguin-kit/` 
 The API contract is `docs/ui-rewrite/api-spec.md` at the repo root. After changing a component, its page or DESIGN.md:
 
 ```bash
+pnpm --filter @prismshadow/penguin-kit build             # emits dist/prebuilt.css too
+pnpm --filter @prismshadow/penguin-kit lint:styles
+pnpm --filter @prismshadow/penguin-kit check:limits
 pnpm --filter @prismshadow/penguin-kit typecheck
 pnpm --filter @prismshadow/penguin-kit test
 pnpm --filter @prismshadow/penguin-kit-site gen:skill        # regenerate the skill

@@ -274,15 +274,25 @@ function ChartLegendContent({
   payload,
   verticalAlign = "bottom",
   nameKey,
+  activeKey,
+  onItemEnter,
+  onItemLeave,
 }: React.ComponentProps<"div"> & {
   hideIcon?: boolean
   nameKey?: string
+  /** The chart series highlighted by a mark or a legend item. */
+  activeKey?: string | null
+  /** Item callbacks use the same key as the chart config, including a custom nameKey. */
+  onItemEnter?: (key: string) => void
+  onItemLeave?: (key: string) => void
 } & RechartsPrimitive.DefaultLegendContentProps) {
   const { config } = useChart()
 
   if (!payload?.length) {
     return null
   }
+
+  const interactive = Boolean(onItemEnter || onItemLeave)
 
   return (
     <div
@@ -296,13 +306,25 @@ function ChartLegendContent({
         .filter((item) => item.type !== "none")
         .map((item, index) => {
           const key = `${nameKey ?? item.dataKey ?? "value"}`
-          const itemConfig = getPayloadConfigFromPayload(config, item, key)
+          const itemKey = getPayloadConfigKey(config, item, key)
+          const itemConfig = config[itemKey]
+          const isActive = activeKey != null && activeKey === itemKey
+          const isDimmed = activeKey != null && activeKey !== itemKey
 
           return (
             <div
               key={index}
+              data-active={isActive || undefined}
+              data-dimmed={isDimmed || undefined}
+              tabIndex={interactive ? 0 : undefined}
+              onMouseEnter={onItemEnter && (() => onItemEnter(itemKey))}
+              onMouseLeave={onItemLeave && (() => onItemLeave(itemKey))}
+              onFocus={onItemEnter && (() => onItemEnter(itemKey))}
+              onBlur={onItemLeave && (() => onItemLeave(itemKey))}
               className={cn(
-                "flex items-center gap-1.5 [&>svg]:h-3 [&>svg]:w-3 [&>svg]:text-muted-foreground"
+                "flex items-center gap-1.5 [&>svg]:h-3 [&>svg]:w-3 [&>svg]:text-muted-foreground",
+                interactive && "rounded-sm transition-opacity focus-visible:ring-2 focus-visible:ring-ring",
+                isDimmed && "opacity-30"
               )}
             >
               {itemConfig?.icon && !hideIcon ? (
@@ -323,13 +345,13 @@ function ChartLegendContent({
   )
 }
 
-function getPayloadConfigFromPayload(
+function getPayloadConfigKey(
   config: ChartConfig,
   payload: unknown,
   key: string
 ) {
   if (typeof payload !== "object" || payload === null) {
-    return undefined
+    return key
   }
 
   const payloadPayload =
@@ -356,7 +378,19 @@ function getPayloadConfigFromPayload(
     ] as string
   }
 
-  return configLabelKey in config ? config[configLabelKey] : config[key]
+  return configLabelKey in config ? configLabelKey : key
+}
+
+function getPayloadConfigFromPayload(
+  config: ChartConfig,
+  payload: unknown,
+  key: string
+) {
+  if (typeof payload !== "object" || payload === null) {
+    return undefined
+  }
+
+  return config[getPayloadConfigKey(config, payload, key)]
 }
 
 export {

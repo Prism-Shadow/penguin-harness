@@ -281,13 +281,21 @@ function TreeItem({
  * The item's row: what is drawn and clicked. A click selects the item and opens or closes a
  * branch. A branch draws a chevron at its start; a leaf keeps the same space, so names line up.
  */
-function TreeItemLabel({ className, children, onClick, style, ...props }: React.ComponentProps<"div">) {
+function TreeItemLabel({
+  dropTarget,
+  className,
+  children,
+  onClick,
+  style,
+  ...props
+}: React.ComponentProps<"div"> & { dropTarget?: boolean }) {
   const tree = useTree()
   const item = React.useContext(TreeItemContext)
   if (!item) throw new Error("TreeItemLabel must be used inside <TreeItem>.")
   return (
     <div
       data-slot="tree-item-label"
+      data-drop-target={dropTarget ? "" : undefined}
       className={cn("pk-tree-item-label flex min-w-0 items-center", className)}
       style={{ "--tree-depth": item.depth, ...style } as React.CSSProperties}
       onClick={(event) => {

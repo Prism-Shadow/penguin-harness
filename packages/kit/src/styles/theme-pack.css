@@ -1,0 +1,104 @@
+/* Optional bridge (P3.5): maps kit semantic tokens onto the active UI theme pack's `--ui-*`
+   tokens. Imported by the web app after kit styles under `layer(components)` so standalone kit
+   consumers keep stock tokens, and scoped to `:root[data-theme]` so packs only take effect when
+   loaded alongside `@prismshadow/penguin-ui`. */
+:root[data-theme] {
+  /* Surfaces and text */
+  --background: var(--ui-canvas);
+  --foreground: var(--ui-fg);
+  --surface: var(--ui-surface-muted);
+  --card: var(--ui-surface);
+  --card-foreground: var(--ui-fg);
+  --popover: var(--ui-overlay);
+  --popover-foreground: var(--ui-fg);
+  --overlay: var(--ui-overlay-backdrop);
+
+  /* Buttons, muted fills, and hover/highlight */
+  --primary: var(--ui-accent);
+  --primary-foreground: var(--ui-accent-fg);
+  --secondary: var(--ui-surface-muted);
+  --secondary-foreground: var(--ui-fg);
+  --muted: var(--ui-surface-muted);
+  --muted-foreground: var(--ui-fg-muted);
+  --accent: var(--ui-accent-muted);
+  --accent-foreground: var(--ui-fg);
+  --highlight: var(--accent);
+
+  /* Hairlines, field edges, and focus ring */
+  --border: var(--ui-line);
+  --input: var(--ui-line-emphasis);
+  --input-fill: var(--ui-line-emphasis);
+  --control-edge: var(--ui-fg-muted);
+  --ring: var(--ui-accent);
+
+  /* Status */
+  --destructive: var(--ui-tone-danger-emphasis);
+  --destructive-foreground: var(--ui-tone-danger-emphasis-fg);
+  --success: var(--ui-tone-success-emphasis);
+  --success-foreground: var(--ui-tone-success-emphasis-fg);
+  --warning: var(--ui-tone-attention-emphasis);
+  --warning-foreground: var(--ui-tone-attention-emphasis-fg);
+  --info: var(--ui-tone-info-emphasis, var(--ui-tone-info-fg));
+  --info-foreground: var(--ui-tone-info-emphasis-fg, var(--ui-accent-fg));
+
+  /* Sidebar */
+  --sidebar: var(--ui-surface-muted);
+  --sidebar-foreground: var(--ui-fg);
+  --sidebar-primary: var(--ui-accent);
+  --sidebar-primary-foreground: var(--ui-accent-fg);
+  --sidebar-accent: var(--ui-accent-muted);
+  --sidebar-accent-foreground: var(--ui-fg);
+  --sidebar-border: var(--ui-line);
+  --sidebar-ring: var(--ui-accent);
+
+  /* Charts */
+  --chart-1: var(--ui-chart-1, var(--ui-accent));
+  --chart-2: var(--ui-chart-2);
+  --chart-3: var(--ui-chart-3);
+  --chart-4: var(--ui-chart-4);
+  --chart-5: var(--ui-chart-5);
+
+  /* Code and selection */
+  --code-highlight: var(--ui-accent-muted);
+  --code-string: var(--ui-tone-info-fg);
+  --code-comment: var(--ui-fg-muted);
+  --code-tag: var(--ui-tone-info-fg);
+  --code-constant: var(--ui-tone-done-fg);
+  --code-inserted: var(--ui-tone-success-fg);
+  --code-deleted: var(--ui-tone-danger-fg);
+  --code-warning: var(--ui-tone-attention-fg);
+  --selection: color-mix(in srgb, var(--ui-accent) 22%, transparent);
+  --selection-foreground: var(--ui-fg);
+
+  /* Radius scale derived from --ui-radius-md (never the pill --ui-radius-control), so square
+     themes (0px) stay square across every rung while rounded themes scale smoothly. */
+  --radius: var(--ui-radius-md);
+  --radius-xs: calc(var(--ui-radius-md) * 0.4);
+  --radius-sm: calc(var(--ui-radius-md) * 0.6);
+  --radius-md: calc(var(--ui-radius-md) * 0.8);
+  --radius-lg: var(--ui-radius-md);
+  --radius-xl: calc(var(--ui-radius-md) * 1.4);
+  --radius-2xl: calc(var(--ui-radius-md) * 1.8);
+  --radius-3xl: calc(var(--ui-radius-md) * 2.2);
+  --radius-4xl: calc(var(--ui-radius-md) * 2.6);
+
+  /* Elevation */
+  --shadow-2xs: var(--ui-shadow-raised);
+  --shadow-xs: var(--ui-shadow-raised);
+  --shadow-sm: var(--ui-shadow-raised);
+  --shadow-md: var(--ui-shadow-overlay);
+  --shadow-lg: var(--ui-shadow-modal);
+  --shadow-xl: var(--ui-shadow-modal);
+  --shadow-2xl: var(--ui-shadow-drawer, var(--ui-shadow-modal));
+
+  /* Typography: map --font-sans-latin rather than --font-sans so kit's :root:lang(zh)
+     "PK CJK Punctuation" stack stays intact, and user font overrides in @layer ui-font flow
+     through --ui-font-* automatically. */
+  --font-sans-latin: var(--ui-font-sans);
+  --font-heading: var(--ui-font-display, var(--font-sans));
+  --font-mono: var(--ui-font-mono);
+}
+
+:root[data-theme]:lang(zh) {
+  --font-heading: "PK CJK Punctuation", var(--ui-font-display, var(--font-sans-latin));
+}

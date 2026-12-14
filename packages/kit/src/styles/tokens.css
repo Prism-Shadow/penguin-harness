@@ -17,7 +17,7 @@
  * otherwise drops theme variables that no class references. `inline` keeps the utilities
  * reading --radius where they are used. The radius scale is shadcn/ui's (with --radius 0.625rem:
  * sm 6, md 8, lg 10, xl 14, 2xl 18, 4xl 26); the shadows are Tailwind's defaults, untinted, in
- * both modes. Floating surfaces add a 1px foreground/10 ring of their own (DESIGN.md §Elevation).
+ * both modes by default. Floating surfaces add a 1px foreground/10 ring of their own (DESIGN.md §Elevation).
  */
 @theme inline static {
   --radius-xs: calc(var(--radius) * 0.4);
@@ -28,7 +28,10 @@
   --radius-2xl: calc(var(--radius) * 1.8);
   --radius-3xl: calc(var(--radius) * 2.2);
   --radius-4xl: calc(var(--radius) * 2.6);
+}
 
+/* Resolve shadows on the themed root so utilities follow the active pack. */
+@theme static {
   --shadow-2xs: 0 1px rgb(0 0 0 / 0.05);
   --shadow-xs: 0 1px 2px 0 rgb(0 0 0 / 0.05);
   --shadow-sm: 0 1px 3px 0 rgb(0 0 0 / 0.1), 0 1px 2px -1px rgb(0 0 0 / 0.1);
@@ -41,6 +44,15 @@
   --font-sans: var(--font-sans);
   --font-heading: var(--font-heading);
   --font-mono: var(--font-mono);
+
+  --color-control-thumb: var(--control-thumb);
+  --color-picker-handle: var(--picker-handle);
+  --color-lightbox-scrim: var(--lightbox-scrim);
+  --color-lightbox-ink: var(--lightbox-ink);
+  --color-qr-surface: var(--qr-surface);
+  --color-qr-ink: var(--qr-ink);
+  --color-media-surface: var(--media-surface);
+  --color-media-ink: var(--media-ink);
 
   --color-background: var(--background);
   --color-foreground: var(--foreground);
@@ -115,6 +127,7 @@
  * the motion-* overlay utilities after it). A drawer dismissed by a swipe leaves on its own curve,
  * and the two loops have a fixed time each.
  */
+@layer components {
 :root {
   --duration-state: 150ms;
   --duration-press: 100ms;
@@ -160,6 +173,7 @@
   --duration-spring-expressive-slow: 600ms;
 }
 /* motion:springs:end */
+}
 
 /*
  * Keyframe timing on the tap curve for tw-animate's enter/exit keyframes and Tailwind's
@@ -309,6 +323,7 @@
   unicode-range: U+2014, U+2018-201D, U+2026, U+3000-303F, U+FF00-FFEF;
 }
 
+@layer components {
 :root:lang(zh) {
   /* Built on --font-sans-latin, so an app that sets its own Latin face there gets it in Chinese
      pages too (see DESIGN.md, Typography). */
@@ -317,6 +332,7 @@
      tighten Latin headings set no letter-spacing in Chinese text. */
   --tracking-tighter: 0em;
   --tracking-tight: 0em;
+}
 }
 
 /* An element marked lang="en" inside a Chinese page inherits the computed CJK-led stack above, so
@@ -331,7 +347,19 @@
   }
 }
 
+@layer components {
 :root {
+  --control-thumb: oklch(1 0 0);
+  --picker-handle: oklch(1 0 0);
+  --picker-handle-shadow: oklch(0 0 0 / 0.3);
+  --picker-hue-gradient: linear-gradient(to right, #f00, #ff0, #0f0, #0ff, #00f, #f0f, #f00);
+  --lightbox-scrim: oklch(0.12 0.012 258 / 0.92);
+  --lightbox-ink: oklch(0.9 0.006 250);
+  --qr-surface: oklch(1 0 0);
+  --qr-ink: oklch(0.215 0.022 258);
+  --media-surface: oklch(0 0 0);
+  --media-ink: oklch(1 0 0);
+
   --font-sans-latin: "Geist Variable", "Geist", ui-sans-serif, system-ui, -apple-system,
     "PingFang SC", "HarmonyOS Sans SC", "MiSans", "Microsoft YaHei UI", "Noto Sans SC",
     "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif;
@@ -496,6 +524,7 @@
   --overlay: oklch(0 0 0 / 0.1);
 
   --shadow-soft: oklch(0 0 0 / 0.45);
+}
 }
 
 @layer base {

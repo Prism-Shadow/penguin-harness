@@ -38,7 +38,22 @@ type RehypePluginList = NonNullable<Options["rehypePlugins"]>
 /** What to show after a paragraph or list item, given the hrefs of the links in it; null for nothing. */
 type MarkdownBlockTrailer = (hrefs: string[]) => React.ReactNode
 
+/** Use a host grammar when offsets and references must address the complete document. */
+interface MarkdownPipeline {
+  /** Default host elements, overridden by a provider or a particular document. */
+  components?: Components
+  remarkPlugins: PluginList
+  rehypePlugins: RehypePluginList
+  streamingRehypePlugins: RehypePluginList
+}
+
+type MarkdownFence = (language: string, code: string, streaming: boolean) => React.ReactNode
+
 interface MarkdownOptions {
+  /** Replaces the base grammar. Provider plugins still extend it. */
+  pipeline?: MarkdownPipeline
+  /** Return undefined to use the kit's renderer for a fenced block. */
+  renderFence?: MarkdownFence
   /** Element overrides, merged over the kit's (`pre`, `code`, `a`, `table`…). Keep the object stable. */
   components?: Components
   /** Remark plugins added after the kit's (GFM, CJK-friendly emphasis, `$$` math). */
@@ -59,17 +74,19 @@ const MarkdownOptionsContext = React.createContext<MarkdownOptions>({})
 /** Hands Markdown options to every `Markdown` below it, for Markdown drawn deep inside other parts. */
 function MarkdownProvider({ children, ...options }: MarkdownOptions & { children?: React.ReactNode }) {
   const parent = React.useContext(MarkdownOptionsContext)
-  const { components, remarkPlugins, rehypePlugins, citations, blockTrailer } = options
+  const { components, remarkPlugins, rehypePlugins, citations, blockTrailer, pipeline, renderFence } = options
   const value = React.useMemo(
     () => ({
       ...parent,
+      ...(pipeline && { pipeline }),
+      ...(renderFence && { renderFence }),
       ...(components && { components: { ...parent.components, ...components } }),
       ...(remarkPlugins && { remarkPlugins: [...(parent.remarkPlugins ?? []), ...remarkPlugins] }),
       ...(rehypePlugins && { rehypePlugins: [...(parent.rehypePlugins ?? []), ...rehypePlugins] }),
       ...(citations && { citations }),
       ...(blockTrailer && { blockTrailer }),
     }),
-    [parent, components, remarkPlugins, rehypePlugins, citations, blockTrailer]
+    [parent, components, remarkPlugins, rehypePlugins, citations, blockTrailer, pipeline, renderFence]
   )
   return <MarkdownOptionsContext.Provider value={value}>{children}</MarkdownOptionsContext.Provider>
 }
@@ -190,6 +207,7 @@ const BASE_REMARK_PLUGINS: PluginList = [
 ]
 
 interface BlockState {
+  renderFence?: MarkdownFence
   /** This block is the end of a message that is still arriving. */
   streaming: boolean
   citations?: CitationItem[]
@@ -237,11 +255,13 @@ function MarkdownCode({
 
 /** Fenced code: a CodeBlock, a Mermaid diagram, or a display formula. */
 function MarkdownPre({ children }: React.ComponentProps<"pre"> & ExtraProps) {
-  const { streaming } = React.useContext(BlockContext)
+  const { streaming, renderFence } = React.useContext(BlockContext)
   if (!React.isValidElement(children)) return <pre>{children}</pre>
   const props = children.props as { className?: string; children?: unknown }
   const language = /language-([\w+#.-]+)/.exec(props.className ?? "")?.[1] ?? ""
   const code = textOf(props.children).replace(/\n$/, "")
+  const custom = renderFence?.(language, code, streaming)
+  if (custom !== undefined) return <>{custom}</>
   if (language === "math") {
     return streaming ? (
       <MarkdownCode code={code} language="" complete={false} />
@@ -255,7 +275,8 @@ function MarkdownPre({ children }: React.ComponentProps<"pre"> & ExtraProps) {
 }
 
 function MarkdownInlineCode({ className, children, node: _node, ...props }: React.ComponentProps<"code"> & ExtraProps) {
-  if (className?.includes("math-inline")) return <MathFormula>{textOf(children)}</MathFormula>
+  const { streaming } = React.useContext(BlockContext)
+  if (!streaming && className?.includes("math-inline")) return <MathFormula>{textOf(children)}</MathFormula>
   return (
     <code className={className} {...props}>
       {children}
@@ -482,7 +503,9 @@ const MarkdownBlock = React.memo(function MarkdownBlock({
   rehypePlugins,
   citations,
   blockTrailer,
+  renderFence,
 }: {
+  renderFence?: MarkdownFence
   source: string
   streaming: boolean
   components: Components
@@ -492,8 +515,8 @@ const MarkdownBlock = React.memo(function MarkdownBlock({
   blockTrailer?: MarkdownBlockTrailer
 }) {
   const state = React.useMemo(
-    () => ({ streaming, citations, blockTrailer }),
-    [streaming, citations, blockTrailer]
+    () => ({ streaming, citations, blockTrailer, renderFence }),
+    [streaming, citations, blockTrailer, renderFence]
   )
   return (
     <BlockContext.Provider value={state}>
@@ -527,45 +550,51 @@ function Markdown({
   rehypePlugins,
   citations,
   blockTrailer,
+  pipeline: grammar,
+  renderFence,
+  after,
   ...props
 }: Omit<React.ComponentProps<typeof Typography>, "children"> &
   VariantProps<typeof typographyVariants> &
   MarkdownOptions & {
+    /** A trailing caret or settled message actions in the same reading surface. */
+    after?: React.ReactNode
     /** The Markdown source. */
     children?: string | null
     /** The text is still arriving: the last block is repaired as it grows, and drawn as code until it settles. */
     streaming?: boolean
   }) {
   const inherited = React.useContext(MarkdownOptionsContext)
-  const userComponents = components ?? inherited.components
+  const pipeline = grammar ?? inherited.pipeline
   const merged = React.useMemo(
     () =>
-      inherited.components && components
-        ? { ...KIT_COMPONENTS, ...inherited.components, ...components }
-        : userComponents
-          ? { ...KIT_COMPONENTS, ...userComponents }
-          : KIT_COMPONENTS,
-    [inherited.components, components, userComponents]
+      pipeline?.components || inherited.components || components
+        ? { ...KIT_COMPONENTS, ...pipeline?.components, ...inherited.components, ...components }
+        : KIT_COMPONENTS,
+    [pipeline?.components, inherited.components, components]
   )
   const cited = citations ?? inherited.citations
   const remark = React.useMemo(
     () => [
-      ...BASE_REMARK_PLUGINS,
+      ...(pipeline?.remarkPlugins ?? BASE_REMARK_PLUGINS),
       ...(cited?.length ? [remarkCitationMarkers] : []),
       ...(inherited.remarkPlugins ?? []),
       ...(remarkPlugins ?? []),
     ],
-    [cited?.length, inherited.remarkPlugins, remarkPlugins]
+    [cited?.length, inherited.remarkPlugins, remarkPlugins, pipeline]
   )
+  const baseRehype = pipeline
+    ? streaming ? pipeline.streamingRehypePlugins : pipeline.rehypePlugins
+    : BASE_REHYPE_PLUGINS
   const rehype = React.useMemo(
     () =>
       inherited.rehypePlugins || rehypePlugins
-        ? [...BASE_REHYPE_PLUGINS, ...(inherited.rehypePlugins ?? []), ...(rehypePlugins ?? [])]
-        : BASE_REHYPE_PLUGINS,
-    [inherited.rehypePlugins, rehypePlugins]
+        ? [...baseRehype, ...(inherited.rehypePlugins ?? []), ...(rehypePlugins ?? [])]
+        : baseRehype,
+    [baseRehype, inherited.rehypePlugins, rehypePlugins]
   )
   const source = children ?? ""
-  const blocks = React.useMemo(() => splitBlocks(source), [source])
+  const blocks = React.useMemo(() => pipeline ? [source] : splitBlocks(source), [source, pipeline])
 
   return (
     <Typography
@@ -580,7 +609,8 @@ function Markdown({
         return (
           <MarkdownBlock
             key={index}
-            source={tail ? repairTail(block) : block}
+            source={tail && !pipeline ? repairTail(block) : block}
+            renderFence={renderFence ?? inherited.renderFence}
             streaming={tail}
             components={merged}
             remarkPlugins={remark}
@@ -590,8 +620,9 @@ function Markdown({
           />
         )
       })}
+      {after}
     </Typography>
   )
 }
 
-export { Markdown, MarkdownProvider, type CitationItem, type MarkdownBlockTrailer, type MarkdownOptions }
+export { Markdown, MarkdownProvider, type CitationItem, type MarkdownBlockTrailer, type MarkdownOptions, type MarkdownPipeline, type MarkdownFence }

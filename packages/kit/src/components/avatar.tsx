@@ -2,6 +2,7 @@
 
 import * as React from "react"
 import { Avatar as AvatarPrimitive } from "@base-ui/react/avatar"
+import { AgentMascot } from "../lib/agent-mascot"
 import { cn } from "../lib/utils"
 
 function Avatar({
@@ -53,6 +54,53 @@ function AvatarFallback({
   )
 }
 
+const AGENT_AVATAR_PX = { sm: 24, default: 32, lg: 40 } as const
+
+/** A stable Agent identity, with a generated penguin when the picture is missing or fails. */
+function AgentAvatar({
+  id,
+  src,
+  size = "default",
+  className,
+  children,
+}: {
+  id: string
+  src?: string | undefined
+  size?: "sm" | "default" | "lg" | number
+  className?: string
+  children?: React.ReactNode
+}) {
+  const [failed, setFailed] = React.useState<string>()
+  const px = typeof size === "number" ? size : AGENT_AVATAR_PX[size]
+  return (
+    <Avatar
+      aria-hidden
+      data-agent-avatar=""
+      size={typeof size === "number" ? "default" : size}
+      className={cn("pk-agent-avatar", className)}
+      style={typeof size === "number" ? { width: size, height: size } : undefined}
+    >
+      {src && src !== failed ? (
+        <img
+          key={src}
+          data-slot="avatar-image"
+          className="pk-avatar-image aspect-square size-full object-cover"
+          src={src}
+          alt=""
+          draggable={false}
+          onError={() => setFailed(src)}
+          onLoad={() => setFailed(undefined)}
+        />
+      ) : (
+        <AvatarFallback>
+          <AgentMascot id={id} size={px} />
+        </AvatarFallback>
+      )}
+      {children}
+    </Avatar>
+  )
+}
+
 function AvatarBadge({ className, ...props }: React.ComponentProps<"span">) {
   return (
     <span
@@ -100,6 +148,7 @@ function AvatarGroupCount({
 }
 
 export {
+  AgentAvatar,
   Avatar,
   AvatarImage,
   AvatarFallback,

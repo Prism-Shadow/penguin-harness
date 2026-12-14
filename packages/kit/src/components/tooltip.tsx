@@ -1,5 +1,6 @@
 "use client"
 
+import * as React from "react"
 import { Tooltip as TooltipPrimitive } from "@base-ui/react/tooltip"
 import { cn } from "../lib/utils"
 
@@ -69,16 +70,18 @@ function TooltipContent({
   sideOffset = 4,
   align = "center",
   alignOffset = 0,
+  anchor,
   children,
   ...props
 }: TooltipPrimitive.Popup.Props &
   Pick<
     TooltipPrimitive.Positioner.Props,
-    "align" | "alignOffset" | "side" | "sideOffset"
+    "align" | "alignOffset" | "side" | "sideOffset" | "anchor"
   >) {
   return (
     <TooltipPrimitive.Portal>
       <TooltipPrimitive.Positioner
+        anchor={anchor}
         align={align}
         alignOffset={alignOffset}
         side={side}
@@ -102,3 +105,82 @@ function TooltipContent({
 }
 
 export { Tooltip, TooltipTrigger, TooltipContent, TooltipProvider }
+
+interface TooltipHint {
+  anchor: Element
+  label: string
+  side?: TooltipPrimitive.Positioner.Props["side"]
+  code?: boolean
+}
+
+/**
+ * A single delayed hint for clipped labels and content generated outside React. Ordinary
+ * TooltipTrigger elements own their own popup. Measuring after the delay avoids layout work
+ * for every line the pointer crosses.
+ */
+function TooltipHints({ resolve, delay = 500 }: {
+  resolve: (target: Element) => TooltipHint | null
+  delay?: number
+}) {
+  const [hint, setHint] = React.useState<TooltipHint | null>(null)
+  React.useEffect(() => {
+    let timer: ReturnType<typeof setTimeout> | undefined
+    let target: Element | null = null
+    const close = () => {
+      clearTimeout(timer)
+      target = null
+      setHint(null)
+    }
+    const show = (event: PointerEvent | FocusEvent) => {
+      const el = event.target
+      if (!(el instanceof Element) || el === target) return
+      close()
+      if ("pointerType" in event && event.pointerType === "touch") return
+      if (el.closest('[data-slot="tooltip-trigger"],[data-slot="tooltip-content"],[title],[data-tooltip-owned]')) return
+      target = el
+      timer = setTimeout(() => {
+        if (el.isConnected) setHint(resolve(el))
+      }, delay)
+    }
+    const leave = (event: PointerEvent) => {
+      if (event.relatedTarget instanceof Node && target?.contains(event.relatedTarget)) return
+      close()
+    }
+    const escape = (event: KeyboardEvent) => {
+      if (event.key === "Escape") close()
+    }
+    document.addEventListener("pointerover", show)
+    document.addEventListener("pointerout", leave)
+    document.addEventListener("pointerdown", close, true)
+    document.addEventListener("focusin", show)
+    document.addEventListener("focusout", close)
+    window.addEventListener("keydown", escape, true)
+    window.addEventListener("resize", close)
+    window.addEventListener("scroll", close, true)
+    return () => {
+      clearTimeout(timer)
+      document.removeEventListener("pointerover", show)
+      document.removeEventListener("pointerout", leave)
+      document.removeEventListener("pointerdown", close, true)
+      document.removeEventListener("focusin", show)
+      document.removeEventListener("focusout", close)
+      window.removeEventListener("keydown", escape, true)
+      window.removeEventListener("resize", close)
+      window.removeEventListener("scroll", close, true)
+    }
+  }, [resolve, delay])
+  if (!hint) return null
+  return (
+    <Tooltip open>
+      <TooltipContent
+        anchor={hint.anchor}
+        side={hint.side ?? "bottom"}
+        className={cn("pointer-events-none whitespace-pre-wrap wrap-anywhere", hint.code && "font-mono")}
+      >
+        {hint.label}
+      </TooltipContent>
+    </Tooltip>
+  )
+}
+
+export { TooltipHints, type TooltipHint }

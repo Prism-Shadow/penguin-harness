@@ -1,0 +1,14 @@
+.style-penguin {
+  .pk-agent-avatar {
+    @apply rounded-[20%] after:rounded-[inherit];
+  }
+
+  .pk-agent-avatar > :is(.pk-avatar-image, .pk-avatar-fallback) {
+    @apply rounded-[inherit];
+  }
+
+  /* Dragging names a prospective destination, independently of the selected tree row. */
+  .pk-tree-item > .pk-tree-item-label[data-drop-target] {
+    @apply bg-accent text-accent-foreground ring-2 ring-ring ring-inset;
+  }
+}

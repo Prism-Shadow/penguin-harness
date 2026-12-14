@@ -4,9 +4,12 @@ import * as React from "react"
 import { useScrollFocusable } from "../lib/scroll"
 import { cn } from "../lib/utils"
 
-function Table({ className, ...props }: React.ComponentProps<"table">) {
+function Table({ className, getScrollLabel, ...props }: React.ComponentProps<"table"> & {
+  /** A name for the focusable scroll box, read only when columns overflow. */
+  getScrollLabel?: (container: HTMLDivElement) => string
+}) {
   // The container scrolls sideways when the table is wider; it is then a tab stop.
-  const containerRef = useScrollFocusable<HTMLDivElement>()
+  const containerRef = useScrollFocusable<HTMLDivElement>(undefined, getScrollLabel)
   return (
     <div ref={containerRef} data-slot="table-container" className="pk-table-container">
       <table

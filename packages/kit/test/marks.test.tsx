@@ -1,0 +1,110 @@
+// @vitest-environment jsdom
+import { act, type ReactNode } from "react"
+import { createRoot, type Root } from "react-dom/client"
+import { HandIcon } from "lucide-react"
+import { afterEach, beforeAll, beforeEach, expect, it, vi } from "vitest"
+import { AgentAvatar, AvatarBadge } from "../src/components/avatar"
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem } from "../src/components/dropdown-menu"
+import { Status, StatusIcon, StatusLabel } from "../src/components/status"
+import { Tree, TreeItem, TreeItemLabel } from "../src/components/tree"
+
+let host: HTMLDivElement
+let root: Root
+
+beforeAll(() => {
+  globalThis.IS_REACT_ACT_ENVIRONMENT = true
+  Element.prototype.scrollIntoView ??= () => {}
+  globalThis.ResizeObserver ??= class {
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+  } as unknown as typeof ResizeObserver
+})
+
+beforeEach(() => {
+  host = document.createElement("div")
+  document.body.append(host)
+  root = createRoot(host)
+})
+
+afterEach(() => {
+  act(() => root.unmount())
+  host.remove()
+})
+
+function show(node: ReactNode) {
+  act(() => root.render(node))
+}
+
+it("keeps an Agent's color on image failure, then tries the next revision", () => {
+  const face = (src?: string) => (
+    <AgentAvatar id="reviewer" src={src} size={18}>
+      <AvatarBadge />
+    </AgentAvatar>
+  )
+  const mascot = () => host.querySelector('[data-slot="agent-mascot"]')
+  show(face())
+  const identity = mascot()!.outerHTML
+  expect(host.querySelector<HTMLElement>("[data-agent-avatar]")!.style.width).toBe("18px")
+  show(face("broken.png"))
+  expect(mascot()).toBeNull()
+  act(() => { host.querySelector("img")!.dispatchEvent(new Event("error")) })
+  expect(mascot()!.outerHTML).toBe(identity)
+  expect(host.querySelector('[data-slot="avatar-badge"]')).toBeTruthy()
+  show(face("new.png"))
+  expect(host.querySelector("img")!.getAttribute("src")).toBe("new.png")
+  show(<AgentAvatar id="planner" size={18} />)
+  expect(mascot()!.outerHTML).not.toBe(identity)
+})
+
+it("keeps a custom status glyph in the surrounding status tone", () => {
+  show(
+    <Status status="warning">
+      <StatusIcon glyph={HandIcon} />
+      <StatusLabel>Awaiting consent</StatusLabel>
+    </Status>
+  )
+  const icon = host.querySelector('[data-slot="status-icon"]')!
+  expect(icon.classList.contains("lucide-hand")).toBe(true)
+  expect(icon.classList.contains("pk-status-tone-warning")).toBe(true)
+  expect(host.textContent).toBe("Awaiting consent")
+})
+
+it("moves the drop target without changing the selected row or opening a branch", () => {
+  const tree = (target: string | null) => (
+    <Tree defaultValue="a">
+      {["a", "b"].map((item) => (
+        <TreeItem key={item} value={item} branch>
+          <TreeItemLabel dropTarget={target === item}>{item}</TreeItemLabel>
+        </TreeItem>
+      ))}
+    </Tree>
+  )
+  show(tree("a"))
+  expect(host.querySelector("[data-drop-target]")?.textContent).toBe("a")
+  show(tree("b"))
+  expect(host.querySelectorAll("[data-drop-target]")).toHaveLength(1)
+  expect(host.querySelector("[data-drop-target]")?.textContent).toBe("b")
+  expect(host.querySelector("[data-selected]")?.textContent).toBe("a")
+  expect(host.querySelector('[aria-expanded="true"]')).toBeNull()
+  show(tree(null))
+  expect(host.querySelector("[data-drop-target]")).toBeNull()
+})
+
+it("positions an open menu from a virtual anchor without a trigger", async () => {
+  const getBoundingClientRect = vi.fn(() => new DOMRect(74, 96, 18, 16))
+  const onPick = vi.fn()
+  await act(async () => {
+    root.render(
+      <DropdownMenu open>
+        <DropdownMenuContent anchor={{ getBoundingClientRect }}>
+          <DropdownMenuItem onClick={onPick}>Copy</DropdownMenuItem>
+        </DropdownMenuContent>
+      </DropdownMenu>
+    )
+  })
+  expect(getBoundingClientRect).toHaveBeenCalled()
+  expect(host.querySelector('[data-slot="dropdown-menu-trigger"]')).toBeNull()
+  await act(async () => document.querySelector<HTMLElement>('[role="menuitem"]')!.click())
+  expect(onPick).toHaveBeenCalledOnce()
+})

@@ -46,7 +46,8 @@ const CUSTOM = Symbol.for("penguin-kit.toast.custom")
 type CustomToastData = { [CUSTOM]: (id: string) => React.ReactNode }
 /** A progress toast's amount, 0–100, or `null` while there is none yet (a spinner shows instead). */
 const PROGRESS = Symbol.for("penguin-kit.toast.progress")
-type ProgressToastData = { [PROGRESS]?: number | null }
+const OPERATION = Symbol.for("penguin-kit.toast.operation")
+type ProgressToastData = { [PROGRESS]?: number | null; [OPERATION]?: boolean }
 /** Marks the error state of a `toast.promise` called without `error`; ToastList shows a generic message. */
 const GENERIC_ERROR = Symbol.for("penguin-kit.toast.generic-error")
 
@@ -172,7 +173,7 @@ function ToastViewport({
       aria-label={t.notifications}
       data-position={position}
       className={cn(
-        "group/toast-viewport pointer-events-none fixed inset-x-4 z-50 mx-auto w-auto max-w-sm outline-none sm:mx-0 sm:w-full",
+        "group/toast-viewport pointer-events-none fixed inset-x-4 z-60 mx-auto w-auto max-w-sm outline-none sm:mx-0 sm:w-full",
         // The stack grows away from its edge: --toast-sign is -1 at the bottom, 1 at the top.
         "data-[position^=bottom]:bottom-4 data-[position^=bottom]:[--toast-sign:-1] data-[position^=top]:top-4 data-[position^=top]:[--toast-sign:1]",
         "data-[position$=right]:sm:right-4 data-[position$=right]:sm:left-auto data-[position$=left]:sm:right-auto data-[position$=left]:sm:left-4 data-[position$=center]:sm:inset-x-0 data-[position$=center]:sm:mx-auto",
@@ -367,7 +368,7 @@ function ToastList({
       | (Partial<CustomToastData> & ProgressToastData & { [GENERIC_ERROR]?: boolean })
       | undefined
     const custom = data?.[CUSTOM]
-    const progress = toastItem.type === "loading" ? data?.[PROGRESS] : undefined
+    const progress = toastItem.type === "loading" || data?.[OPERATION] ? data?.[PROGRESS] : undefined
     const bar = typeof progress === "number"
     return (
       <Toast key={toastItem.id} toast={toastItem} swipeDirection={swipeDirection}>
@@ -375,7 +376,7 @@ function ToastList({
           <ToastContent>{custom(toastItem.id)}</ToastContent>
         ) : (
           <ToastContent>
-            {bar ? null : <ToastIcon type={toastItem.type} />}
+            {bar && toastItem.type === "loading" ? null : <ToastIcon type={toastItem.type} />}
             <ToastText
               title={
                 data?.[GENERIC_ERROR] === true && toastItem.type === "error"
@@ -454,4 +455,111 @@ export {
   type ToastPromiseOptions,
   toast,
   useToastManager,
+}
+
+/** What `update` and `finish` change. */
+export interface ProgressPatch {
+  title?: string
+  detail?: string
+  value?: number
+  max?: number
+}
+
+export interface ProgressHandle {
+  update(patch: ProgressPatch): void
+  /** The work is over: `failed` keeps the toast until it is closed. */
+  finish(patch?: ProgressPatch & { failed?: boolean }): void
+  /** Takes the toast away now. */
+  close(): void
+  /** True once the toast is gone — closed by the user, by `close`, or after finishing. */
+  readonly closed: boolean
+}
+
+/** How long an operation runs before its toast appears, ms. */
+export const PROGRESS_REVEAL_MS = 600
+/** How long a toast that finished well stays, ms. */
+export const PROGRESS_DONE_STAY_MS = 4000
+
+type LifecycleState = "pending" | "running" | "done" | "failed" | "closed"
+
+function toPercent(value: number | undefined, max: number | undefined): number | null {
+  if (value === undefined || !Number.isFinite(value)) return null
+  const limit = max ?? 100
+  if (!Number.isFinite(limit) || limit <= 0) return 0
+  return Math.min(100, Math.max(0, (value / limit) * 100))
+}
+
+/**
+ * Starts a long-running operation's progress toast. It stays hidden until the operation has run
+ * for `PROGRESS_REVEAL_MS` (unless it fails sooner, in which case the error toast appears right
+ * away). Closing the toast stops tracking through `closed` without stopping the work itself.
+ */
+export function startProgress(init: ProgressPatch & { title: string }): ProgressHandle {
+  let state: LifecycleState = "pending"
+  let reading = init
+  let toastId: string | undefined
+  let doneTimer: ReturnType<typeof setTimeout> | undefined
+
+  const handleToastClose = () => {
+    state = "closed"
+    toastId = undefined
+    clearTimeout(revealTimer)
+    clearTimeout(doneTimer)
+  }
+
+  const close = () => {
+    const id = toastId
+    handleToastClose()
+    if (id !== undefined) toast.close(id)
+  }
+
+  const revealTimer = setTimeout(() => {
+    if (state !== "pending") return
+    state = "running"
+    toastId = toast.progress(reading.title, {
+      progress: toPercent(reading.value, reading.max),
+      description: reading.detail,
+      timeout: 0,
+      onClose: handleToastClose,
+    })
+  }, PROGRESS_REVEAL_MS)
+
+  return {
+    update(patch) {
+      if (state !== "pending" && state !== "running") return
+      reading = { ...reading, ...patch }
+      if (toastId !== undefined) {
+        toast.update(toastId, {
+          title: reading.title,
+          description: reading.detail,
+          data: { [PROGRESS]: toPercent(reading.value, reading.max) },
+        })
+      }
+    },
+    finish({ failed = false, ...patch } = {}) {
+      if (state !== "pending" && state !== "running") return
+      clearTimeout(revealTimer)
+      if (state === "pending" && !failed) {
+        handleToastClose()
+        return
+      }
+      reading = { ...reading, ...patch }
+      state = failed ? "failed" : "done"
+      const final = {
+        title: reading.title,
+        description: reading.detail,
+        type: failed ? "error" : "success",
+        timeout: 0,
+        data: { [OPERATION]: true, [PROGRESS]: failed ? toPercent(reading.value, reading.max) : 100 },
+        onClose: handleToastClose,
+      }
+      if (toastId === undefined) toastId = toast.add(final)
+      else toast.update(toastId, final)
+      if (!failed) doneTimer = setTimeout(close, PROGRESS_DONE_STAY_MS)
+    },
+    close,
+    get closed() {
+      return state === "closed"
+    },
+  }
 }
