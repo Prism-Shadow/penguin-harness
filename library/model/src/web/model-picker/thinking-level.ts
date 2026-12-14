@@ -16,9 +16,8 @@
  * Per review: the menus list the levels with short names only (no descriptions, no
  * "default" row) under a title bar naming the control. Each picker lists the levels of the model
  * it applies to (`pickerLevels`): what MMSP derives for that model's client, narrowed by the
- * row's own override — "none" among them only where the model lists it (named Minimal where it is
- * the least effort rather than thinking off, `noneIsMinimal`). A picker
- * with no model to ask offers the generic ladder, which leaves "none" out (many models cannot
+ * row's own override — "none" among them only where the model lists it, which is exactly where it
+ * turns thinking off. A picker with no model to ask offers the generic ladder, which leaves "none" out (many models cannot
  * disable thinking); a stored "none" still displays via the label table below.
  *
  * The name comes in two variants, split by surface: `S.chat.thinkingLevelNames` is the plain
@@ -51,8 +50,6 @@ export interface ThinkingRow {
     appliesAs: Readonly<Partial<Record<string, string>>>;
     /** The model's own default level, one of `levels`. */
     defaultLevel?: string;
-    /** `none` is the model's least effort, not thinking off: named Minimal, never Off. */
-    noneIsMinimal?: boolean;
   };
 }
 
@@ -70,24 +67,9 @@ export function offersThinkingChoice(levels: readonly string[]): boolean {
   return levels.length >= 2;
 }
 
-/**
- * A model that can only turn thinking off or on: the picker reads Off / On. Not where `none` is
- * the model's least effort (`noneIsMinimal`): that pair reads Minimal and the tier name.
- */
-export function isOnOffLadder(
-  levels: readonly string[],
-  row?: ThinkingRow | null | undefined,
-): boolean {
-  return levels.length === 2 && levels[0] === "none" && row?.thinking?.noneIsMinimal !== true;
-}
-
-/** The tier-name table for a model row: `none` renamed Minimal where it does not turn thinking off. */
-export function rowLevelNames(
-  names: Readonly<Record<string, string>>,
-  minimal: string,
-  row: ThinkingRow | null | undefined,
-): Readonly<Record<string, string>> {
-  return row?.thinking?.noneIsMinimal === true ? { ...names, none: minimal } : names;
+/** A model that can only turn thinking off or on (`[none, one level]`): the picker reads Off / On. */
+export function isOnOffLadder(levels: readonly string[]): boolean {
+  return levels.length === 2 && levels[0] === "none";
 }
 
 /**
@@ -115,20 +97,18 @@ export function appliedLevel(row: ThinkingRow | null | undefined, level: string)
 
 /**
  * The display name of a level on a picker listing `levels`: Off / On for an on/off pair, else
- * the plain tier name, `none` as `onOff.minimal` where the row says it is the least effort (null
- * for anything that is not a level, as thinkingLevelLabel).
+ * the plain tier name (null for anything that is not a level, as thinkingLevelLabel).
  */
 export function pickerLevelLabel(
   names: Readonly<Record<string, string>>,
-  onOff: { off: string; on: string; minimal: string },
+  onOff: { off: string; on: string },
   levels: readonly string[],
   level: string | null | undefined,
-  row?: ThinkingRow | null | undefined,
 ): string | null {
-  if (level && isOnOffLadder(levels, row) && levels.includes(level)) {
+  if (level && isOnOffLadder(levels) && levels.includes(level)) {
     return level === "none" ? onOff.off : onOff.on;
   }
-  return thinkingLevelLabel(rowLevelNames(names, onOff.minimal, row), level);
+  return thinkingLevelLabel(names, level);
 }
 
 /**

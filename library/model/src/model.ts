@@ -168,8 +168,6 @@ export interface ModelThinkingDto {
   appliesAs: Partial<Record<ThinkingLevelName, ThinkingLevelName>>;
   /** The model's own default level, one of `levels`; absent where MMSP names none or the override leaves it out. */
   defaultLevel?: ThinkingLevelName;
-  /** `none` is listed but is the model's minimal effort, not thinking off: labelled Minimal, never Off. */
-  noneIsMinimal?: true;
   /** The row's client sends a level only once opted in (Chat Completions): by MMSP's registry row for its endpoint ("registry"), or by the row's own `thinking_levels` override ("override" — the model editor's chips then start unticked, none ticked = not sent). */
   optIn?: "registry" | "override";
   /** An `optIn` row not opted in: no level is sent, whatever is stored; the pickers hide. */

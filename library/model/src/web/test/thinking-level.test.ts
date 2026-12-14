@@ -26,7 +26,6 @@ import {
   heldThinkingSwitch,
   isOnOffLadder,
   modelDefaultLevel,
-  rowLevelNames,
   needsThinkingSwitchConfirm,
   offersThinkingChoice,
   pickerLevelLabel,
@@ -315,23 +314,22 @@ describe("per-model levels (what a picker lists and shows for a model row)", () 
     },
   };
   const silent = { thinking: { levels: [], appliesAs: {} } };
-  // Gemini's shape: `none` is listed but is the least effort (minimal), not thinking off.
+  // Gemini's shape: thinking cannot be turned off, so `none` is not listed and runs as the lowest level.
   const gemini = {
     thinking: {
-      levels: ["none", "high"],
+      levels: ["low", "high"],
       appliesAs: {
-        none: "none",
-        low: "high",
+        none: "low",
+        low: "low",
         medium: "high",
         high: "high",
         xhigh: "high",
         max: "high",
       },
       defaultLevel: "high",
-      noneIsMinimal: true,
     },
   };
-  const onOff = { off: "Off", on: "On", minimal: "Minimal" };
+  const onOff = { off: "Off", on: "On" };
 
   it("lists the row's own levels, and the generic ladder with no row or no report", () => {
     expect(pickerLevels(deepseek)).toEqual(["none", "low", "high", "max"]);
@@ -353,12 +351,11 @@ describe("per-model levels (what a picker lists and shows for a model row)", () 
     expect(pickerLevelLabel(NAMES, onOff, pickerLevels(deepseek), "none")).toBe("none");
   });
 
-  it("names a none that does not turn thinking off Minimal, never Off, and keeps tier names beside it", () => {
-    expect(isOnOffLadder(pickerLevels(gemini), gemini)).toBe(false);
-    expect(pickerLevelLabel(NAMES, onOff, pickerLevels(gemini), "none", gemini)).toBe("Minimal");
-    expect(pickerLevelLabel(NAMES, onOff, pickerLevels(gemini), "high", gemini)).toBe("high");
-    expect(rowLevelNames(NAMES, "Minimal", gemini).none).toBe("Minimal");
-    expect(rowLevelNames(NAMES, "Minimal", kimi).none).toBe("none");
+  it("shows a stored none on a model that cannot turn thinking off as the lowest level it runs as, never Off", () => {
+    expect(isOnOffLadder(pickerLevels(gemini))).toBe(false);
+    const shown = appliedLevel(gemini, "none");
+    expect(shown).toBe("low");
+    expect(pickerLevelLabel(NAMES, onOff, pickerLevels(gemini), shown)).toBe("low");
   });
 
   it("starts a menu with nothing in effect at the model's own default, else medium, else the lowest level", () => {
@@ -366,7 +363,7 @@ describe("per-model levels (what a picker lists and shows for a model row)", () 
     expect(modelDefaultLevel(undefined, ["low", "medium", "high"])).toBe("medium");
     expect(modelDefaultLevel(kimi, pickerLevels(kimi))).toBe("none");
     // A default the override left out of the list is not offered as a start.
-    expect(modelDefaultLevel(gemini, ["none"])).toBe("none");
+    expect(modelDefaultLevel(gemini, ["low"])).toBe("low");
   });
 
   it("shows a stored level the model does not list as the level it applies as", () => {

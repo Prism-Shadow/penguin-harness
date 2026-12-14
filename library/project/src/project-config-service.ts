@@ -1870,7 +1870,6 @@ export class ProjectConfigService implements ProjectConfigStore {
                   offered.includes(mmspLevels.defaultLevel)
                     ? { defaultLevel: mmspLevels.defaultLevel }
                     : {}),
-                  ...(mmspLevels.noneIsMinimal ? { noneIsMinimal: true as const } : {}),
                   ...(mmspLevels.optIn !== undefined ? { optIn: mmspLevels.optIn } : {}),
                   ...(mmspLevels.withheld ? { withheld: true as const } : {}),
                 },

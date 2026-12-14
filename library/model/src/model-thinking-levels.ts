@@ -8,8 +8,8 @@
  * row's `thinking_levels` where the row's client and endpoint match one (a gateway may answer
  * differently under the same client), else `thinkingLevelsFor`, which answers for any model id, a
  * custom one included; `appliedThinkingLevelFor` for the level each generic level runs as;
- * `defaultThinkingLevelFor` for the model's own default; and the can-disable signal for whether
- * `none` turns thinking off or is the model's minimal effort.
+ * `defaultThinkingLevelFor` for the model's own default. `none` is listed exactly where it turns
+ * thinking off.
  */
 import * as mmsp from "@prismshadow/mmsp";
 import {
@@ -29,8 +29,6 @@ export interface ModelThinkingLevels {
   appliesAs: Partial<Record<ThinkingLevelName, ThinkingLevelName>>;
   /** The model's own default level, one of `derived`; absent where MMSP names none. */
   defaultLevel?: ThinkingLevelName;
-  /** True where `derived` lists `none` but `none` is the model's minimal effort, not thinking off. */
-  noneIsMinimal?: true;
   /**
    * The row's client sends a level only once the row is opted in (Chat Completions), and what opts
    * it in: MMSP's registry row for its endpoint ("registry", a catalog row MMSP verified), or the
@@ -46,7 +44,6 @@ interface MmspThinkingApi {
   thinkingLevelsFor(model: string, clientType: string): string[];
   appliedThinkingLevelFor(model: string, clientType: string, level: string): string | undefined;
   defaultThinkingLevelFor(model: string, clientType: string): string | undefined;
-  thinkingCanDisableFor(model: string, clientType: string): boolean | undefined;
 }
 
 const api = mmsp as unknown as Partial<MmspThinkingApi>;
@@ -91,16 +88,11 @@ export function modelThinkingLevels(
     }
     const named = row ? row.default_thinking_level : api.defaultThinkingLevelFor?.(modelId, client);
     const defaultLevel = isLevel(named) && derived.includes(named) ? named : undefined;
-    // Absent signal (an MMSP that predates it) keeps `none` meaning thinking off.
-    const canDisable = row
-      ? row.thinking_can_disable
-      : api.thinkingCanDisableFor?.(modelId, client);
     const optIn = OPT_IN_THINKING_CLIENTS.has(client);
     return {
       derived,
       appliesAs,
       ...(defaultLevel !== undefined ? { defaultLevel } : {}),
-      ...(derived.includes("none") && canDisable === false ? { noneIsMinimal: true as const } : {}),
       ...(optIn ? { optIn: row ? ("registry" as const) : ("override" as const) } : {}),
       ...(optIn && !thinkingOptedIn(modelId, client, override, baseUrl)
         ? { withheld: true as const }

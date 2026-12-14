@@ -61,17 +61,6 @@ export function resolveThinkingLevel(
 export interface ModelThinkingFacts {
   levels: readonly string[];
   appliesAs: Readonly<Partial<Record<string, string>>>;
-  /** `none` is the model's least effort, not thinking off. */
-  noneIsMinimal?: boolean;
-}
-
-/** Whether `level` on this model is a `none` that does not turn thinking off. */
-export function minimalNone(thinking: ModelThinkingFacts | undefined, level: string): boolean {
-  return (
-    thinking?.noneIsMinimal === true &&
-    (thinking.appliesAs[level] ?? level) === "none" &&
-    thinking.levels.includes("none")
-  );
 }
 
 /** The levels `/thinking` offers on a model: its own where it has two or more, else undefined (every level). */

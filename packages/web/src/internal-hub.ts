@@ -54,7 +54,6 @@ export {
   offersThinkingChoice,
   pickerLevelLabel,
   pickerLevels,
-  rowLevelNames,
   sessionThinkingLevel,
   thinkingLevelLabel,
   thinkingLevelName,

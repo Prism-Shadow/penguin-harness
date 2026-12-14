@@ -25,7 +25,6 @@ export interface RegistryThinkingRow {
   base_url: string;
   thinking_levels?: string[];
   default_thinking_level?: string;
-  thinking_can_disable?: boolean;
 }
 
 const registry: RegistryThinkingRow[] =
