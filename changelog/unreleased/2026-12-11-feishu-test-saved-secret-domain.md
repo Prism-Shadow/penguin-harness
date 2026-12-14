@@ -3,6 +3,7 @@
 - **Date:** 2026-12-11
 - **Type:** fix
 - **Scope:** `messaging`
+- **PR:** [#2221](https://github.com/Prism-Shadow/penguin-harness/pull/2221)
 
 [中文版](2026-12-11-feishu-test-saved-secret-domain.zh.md)
 
