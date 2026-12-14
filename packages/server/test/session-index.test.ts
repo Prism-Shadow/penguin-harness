@@ -32,7 +32,6 @@
  * - Given a goal, a malformed budget, an image-only objective or a file attachment is a 400.
  */
 import fs from "node:fs/promises";
-import * as mmsp from "@prismshadow/mmsp";
 import path from "node:path";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { sessionMeta, userText } from "@prismshadow/penguin-core";
@@ -895,36 +894,33 @@ describe("session-index", () => {
 
   // Every stored level is explicit: a Session created without one stores the Agent's level as
   // it applies on the Session's model, and a later Agent edit leaves it where it is.
-  it.skipIf(!("thinkingInfo" in mmsp))(
-    "a new Session stores the Agent's level as it applies on its model",
-    async () => {
-      const model = { provider: "deepseek", modelId: "deepseek-v4-pro" };
-      expect(
-        (
-          await api.put(`/api/projects/${projectId}/models`, {
-            defaultModel: model,
-            models: [{ ...model, apiKey: "sk-test" }],
-          })
-        ).status,
-      ).toBe(200);
-      const agentConfig = `/api/projects/${projectId}/agents/${agentId}/config`;
-      const setAgentLevel = async (thinkingLevel: string) =>
-        expect((await api.put(agentConfig, { config: { model: { thinkingLevel } } })).status).toBe(
-          200,
-        );
-      await setAgentLevel("medium");
-      const created = await api.post(base(), {});
-      expect(created.status, await created.clone().text()).toBe(201);
-      const { session } = (await created.json()) as SessionCreateResponse;
-      // DeepSeek V4 Pro lists none / low / high / max: a request at medium runs at high.
-      expect(session.thinkingLevel).toBe("high");
-      await setAgentLevel("low");
-      const got = (await (
-        await api.get(`/api/sessions/${session.sessionId}`)
-      ).json()) as SessionResponse;
-      expect(got.session.thinkingLevel).toBe("high");
-    },
-  );
+  it("a new Session stores the Agent's level as it applies on its model", async () => {
+    const model = { provider: "deepseek", modelId: "deepseek-v4-pro" };
+    expect(
+      (
+        await api.put(`/api/projects/${projectId}/models`, {
+          defaultModel: model,
+          models: [{ ...model, apiKey: "sk-test" }],
+        })
+      ).status,
+    ).toBe(200);
+    const agentConfig = `/api/projects/${projectId}/agents/${agentId}/config`;
+    const setAgentLevel = async (thinkingLevel: string) =>
+      expect((await api.put(agentConfig, { config: { model: { thinkingLevel } } })).status).toBe(
+        200,
+      );
+    await setAgentLevel("medium");
+    const created = await api.post(base(), {});
+    expect(created.status, await created.clone().text()).toBe(201);
+    const { session } = (await created.json()) as SessionCreateResponse;
+    // DeepSeek V4 Pro lists none / low / high / max: a request at medium runs at high.
+    expect(session.thinkingLevel).toBe("high");
+    await setAgentLevel("low");
+    const got = (await (
+      await api.get(`/api/sessions/${session.sessionId}`)
+    ).json()) as SessionResponse;
+    expect(got.session.thinkingLevel).toBe("high");
+  });
 
   it("PATCH thinking level pins it on the Session and reads back (survives a reload)", async () => {
     await configureModels();

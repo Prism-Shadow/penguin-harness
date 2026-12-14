@@ -19,7 +19,6 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, expect, it } from "vitest";
-import * as mmsp from "@prismshadow/mmsp";
 import {
   ContextEngine,
   Environment,
@@ -109,15 +108,7 @@ it("sends and records no thinking level on a row that is not opted in, whatever 
   expect(recorded).toEqual([null]);
 });
 
-// MMSP before per-row Chat Completions levels sends nothing on this client at all.
-const sendsOnChat =
-  ((
-    mmsp as unknown as {
-      thinkingInfo?: (m: string, c: string) => { levels: string[] } | undefined;
-    }
-  ).thinkingInfo?.("my-chat-model", "openai-chat")?.levels.length ?? 0) > 0;
-
-it.skipIf(!sendsOnChat)("sends the level once the row is opted in", async () => {
+it("sends the level once the row is opted in", async () => {
   const recorded = await runOnce(false);
   expect(THINKING_KEYS.filter((key) => key in bodies[0]!)).not.toEqual([]);
   expect(recorded).toEqual(["max"]);

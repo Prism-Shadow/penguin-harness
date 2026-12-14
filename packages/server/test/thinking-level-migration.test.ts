@@ -13,7 +13,6 @@
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import * as mmsp from "@prismshadow/mmsp";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { systemConfigPath } from "@prismshadow/penguin-core";
 import type { ModelEntry, ProjectConfig, ThinkingLevelName } from "@prismshadow/penguin-core";
@@ -179,22 +178,19 @@ describe("thinking-level migration", () => {
     expect(s.raw()).toEqual({ default_chat: { thinking_level: "xhigh" } });
   });
 
-  it.skipIf(!("thinkingInfo" in mmsp))(
-    "a model that does not list medium gets the level medium runs as there",
-    async () => {
-      const unset = await writeAgent("helper", "name: Helper\n");
-      const config: ProjectConfig = { models: [V4_PRO, LOCAL], default_model: V4_PRO };
-      const sessions = [session("on-v4", "helper", V4_PRO), session("on-local", "helper", LOCAL)];
-      const api = [apiRow("helper", null)];
-      const s = stores(config, sessions, api);
+  it("a model that does not list medium gets the level medium runs as there", async () => {
+    const unset = await writeAgent("helper", "name: Helper\n");
+    const config: ProjectConfig = { models: [V4_PRO, LOCAL], default_model: V4_PRO };
+    const sessions = [session("on-v4", "helper", V4_PRO), session("on-local", "helper", LOCAL)];
+    const api = [apiRow("helper", null)];
+    const s = stores(config, sessions, api);
 
-      await migrateThinkingLevelsOnce(s.deps);
+    await migrateThinkingLevelsOnce(s.deps);
 
-      // The Agent runs on any model: written as named, applied per model as before.
-      expect(await fs.readFile(unset, "utf8")).toMatch(/thinking_level: medium/);
-      expect(sessions.map((r) => r.thinkingLevel)).toEqual(["high", "medium"]);
-      expect(api[0]!.thinkingLevel).toBe("high");
-      expect(s.raw()).toEqual({ default_chat: { thinking_level: "high" } });
-    },
-  );
+    // The Agent runs on any model: written as named, applied per model as before.
+    expect(await fs.readFile(unset, "utf8")).toMatch(/thinking_level: medium/);
+    expect(sessions.map((r) => r.thinkingLevel)).toEqual(["high", "medium"]);
+    expect(api[0]!.thinkingLevel).toBe("high");
+    expect(s.raw()).toEqual({ default_chat: { thinking_level: "high" } });
+  });
 });

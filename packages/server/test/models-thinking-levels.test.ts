@@ -9,7 +9,6 @@
  * - A custom Chat Completions row starts not sent (`withheld`, nothing listed); an override of two
  *   levels opts it in.
  */
-import * as mmsp from "@prismshadow/mmsp";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import type { ModelsResponse, ProjectCreateResponse } from "../src/api/types.js";
 import { apiClient, createTestApp, provisionUser } from "./helpers.js";
@@ -74,97 +73,76 @@ describe("models thinking levels", () => {
     ).toBe(400);
   });
 
-  // Needs an MMSP with per-model levels. Drop the guard with the dependency bump that brings it.
-  it.skipIf(!("thinkingInfo" in mmsp))(
-    "reports what MMSP derives for a row, narrowed by its override",
-    async () => {
-      await putModels([
-        { provider: "deepseek", modelId: "deepseek-v4-pro" },
-        { provider: "deepseek", modelId: "deepseek-v4-flash", thinkingLevels: ["none", "max"] },
-      ]);
-      const plain = await getRow("deepseek", "deepseek-v4-pro");
-      expect(plain.thinking?.levels).toEqual(plain.thinking?.derived);
-      expect(plain.thinking?.derived.length).toBeGreaterThanOrEqual(2);
-      // Every generic level applies as one the row lists.
-      for (const applied of Object.values(plain.thinking!.appliesAs)) {
-        expect(plain.thinking!.derived).toContain(applied);
-      }
-      const narrowed = await getRow("deepseek", "deepseek-v4-flash");
-      expect(narrowed.thinking?.levels).toEqual(
-        narrowed.thinking!.derived.filter((l) => l === "none" || l === "max"),
-      );
-    },
-  );
+  it("reports what MMSP derives for a row, narrowed by its override", async () => {
+    await putModels([
+      { provider: "deepseek", modelId: "deepseek-v4-pro" },
+      { provider: "deepseek", modelId: "deepseek-v4-flash", thinkingLevels: ["none", "max"] },
+    ]);
+    const plain = await getRow("deepseek", "deepseek-v4-pro");
+    expect(plain.thinking?.levels).toEqual(plain.thinking?.derived);
+    expect(plain.thinking?.derived.length).toBeGreaterThanOrEqual(2);
+    // Every generic level applies as one the row lists.
+    for (const applied of Object.values(plain.thinking!.appliesAs)) {
+      expect(plain.thinking!.derived).toContain(applied);
+    }
+    const narrowed = await getRow("deepseek", "deepseek-v4-flash");
+    expect(narrowed.thinking?.levels).toEqual(
+      narrowed.thinking!.derived.filter((l) => l === "none" || l === "max"),
+    );
+  });
 
-  it.skipIf(!("thinkingInfo" in mmsp))(
-    "lists DeepSeek's distinct levels and the level a collapsed one applies as",
-    async () => {
-      await putModels([{ provider: "deepseek", modelId: "deepseek-v4-pro" }]);
-      const { thinking } = await getRow("deepseek", "deepseek-v4-pro");
-      // DeepSeek sends the same effort for medium/high and for xhigh/high.
-      expect(thinking?.derived).toEqual(["none", "low", "high", "max"]);
-      expect(thinking?.appliesAs.medium).toBe("high");
-      expect(thinking?.appliesAs.xhigh).toBe("high");
-    },
-  );
+  it("lists DeepSeek's distinct levels and the level a collapsed one applies as", async () => {
+    await putModels([{ provider: "deepseek", modelId: "deepseek-v4-pro" }]);
+    const { thinking } = await getRow("deepseek", "deepseek-v4-pro");
+    // DeepSeek sends the same effort for medium/high and for xhigh/high.
+    expect(thinking?.derived).toEqual(["none", "low", "high", "max"]);
+    expect(thinking?.appliesAs.medium).toBe("high");
+    expect(thinking?.appliesAs.xhigh).toBe("high");
+  });
 
-  it.skipIf(!("thinkingInfo" in mmsp))(
-    "derives a custom model's levels from its id and protocol",
-    async () => {
-      await putModels([
-        {
-          provider: "custom",
-          modelId: "my-model",
-          clientType: "openai-responses",
-          baseUrl: "https://llm.example.test/v1",
-        },
-        {
-          provider: "custom",
-          modelId: "my-chat-model",
-          clientType: "openai-chat",
-          baseUrl: "https://llm.example.test/v1",
-        },
-      ]);
-      expect((await getRow("custom", "my-model")).thinking?.derived).toEqual([
-        "none",
-        "low",
-        "medium",
-        "high",
-        "xhigh",
-        "max",
-      ]);
-      // Chat Completions sends a level only once the row is opted in: a custom row starts not
-      // sent, so its pickers list nothing.
-      const chat = (await getRow("custom", "my-chat-model")).thinking;
-      expect(chat?.levels).toEqual([]);
-      expect(chat?.optIn).toBe("override");
-      expect(chat?.withheld).toBe(true);
-    },
-  );
-
-  // Needs an MMSP that can send a level on Chat Completions.
-  const sendsOnChat =
-    ((
-      mmsp as unknown as {
-        thinkingInfo?: (m: string, c: string) => { levels: string[] } | undefined;
-      }
-    ).thinkingInfo?.("my-chat-model", "openai-chat")?.levels.length ?? 0) >= 2;
-
-  it.skipIf(!sendsOnChat)(
-    "opts a custom Chat Completions row in when its override ticks two levels",
-    async () => {
-      const row = {
+  it("derives a custom model's levels from its id and protocol", async () => {
+    await putModels([
+      {
+        provider: "custom",
+        modelId: "my-model",
+        clientType: "openai-responses",
+        baseUrl: "https://llm.example.test/v1",
+      },
+      {
         provider: "custom",
         modelId: "my-chat-model",
         clientType: "openai-chat",
         baseUrl: "https://llm.example.test/v1",
-      };
-      await putModels([row]);
-      const offered = (await getRow("custom", "my-chat-model")).thinking!.derived;
-      await putModels([{ ...row, thinkingLevels: offered.slice(0, 2) }]);
-      const chat = (await getRow("custom", "my-chat-model")).thinking;
-      expect(chat?.withheld).toBeUndefined();
-      expect(chat?.levels).toEqual(offered.slice(0, 2));
-    },
-  );
+      },
+    ]);
+    expect((await getRow("custom", "my-model")).thinking?.derived).toEqual([
+      "none",
+      "low",
+      "medium",
+      "high",
+      "xhigh",
+      "max",
+    ]);
+    // Chat Completions sends a level only once the row is opted in: a custom row starts not
+    // sent, so its pickers list nothing.
+    const chat = (await getRow("custom", "my-chat-model")).thinking;
+    expect(chat?.levels).toEqual([]);
+    expect(chat?.optIn).toBe("override");
+    expect(chat?.withheld).toBe(true);
+  });
+
+  it("opts a custom Chat Completions row in when its override ticks two levels", async () => {
+    const row = {
+      provider: "custom",
+      modelId: "my-chat-model",
+      clientType: "openai-chat",
+      baseUrl: "https://llm.example.test/v1",
+    };
+    await putModels([row]);
+    const offered = (await getRow("custom", "my-chat-model")).thinking!.derived;
+    await putModels([{ ...row, thinkingLevels: offered.slice(0, 2) }]);
+    const chat = (await getRow("custom", "my-chat-model")).thinking;
+    expect(chat?.withheld).toBeUndefined();
+    expect(chat?.levels).toEqual(offered.slice(0, 2));
+  });
 });

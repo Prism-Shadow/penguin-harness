@@ -17,7 +17,6 @@
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import * as mmsp from "@prismshadow/mmsp";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { parse as parseYaml, stringify as stringifyYaml } from "yaml";
 import type { AmspRecord } from "@prismshadow/amsp/records";
@@ -490,60 +489,51 @@ describe("Agent.createSession thinking level (explicit option wins over the Agen
   // the config's level as it applies on its model, and a new Agent is written with the level a
   // new chat in its Project sends. DeepSeek V4 Pro lists none / low / high / max.
   const v4Pro = { provider: "deepseek", modelId: "deepseek-v4-pro" };
-  it.skipIf(!("thinkingInfo" in mmsp))(
-    "pins a new Session's level as the config's level applies on its model",
-    async () => {
-      const agent = await createAgent();
-      await patchSystemConfig((cfg) => {
-        cfg.model = { ...cfg.model, thinking_level: "medium" };
-      });
-      const ws = path.join(tmpRoot, "ws-thinking-pin");
-      await fs.mkdir(ws, { recursive: true });
-      const session = await agent.createSession({ workspaceDir: ws, ...v4Pro });
-      try {
-        expect(session.thinkingLevel).toBe("high");
-        expect(await defaultLevelOf(session)).toBe("high");
-      } finally {
-        session.dispose();
-      }
-      const asked = await agent.createSession({
-        workspaceDir: ws,
-        ...v4Pro,
-        thinkingLevel: "xhigh",
-      });
-      try {
-        // DeepSeek runs xhigh as high.
-        expect(asked.thinkingLevel).toBe("high");
-      } finally {
-        asked.dispose();
-      }
-    },
-  );
+  it("pins a new Session's level as the config's level applies on its model", async () => {
+    const agent = await createAgent();
+    await patchSystemConfig((cfg) => {
+      cfg.model = { ...cfg.model, thinking_level: "medium" };
+    });
+    const ws = path.join(tmpRoot, "ws-thinking-pin");
+    await fs.mkdir(ws, { recursive: true });
+    const session = await agent.createSession({ workspaceDir: ws, ...v4Pro });
+    try {
+      expect(session.thinkingLevel).toBe("high");
+      expect(await defaultLevelOf(session)).toBe("high");
+    } finally {
+      session.dispose();
+    }
+    const asked = await agent.createSession({
+      workspaceDir: ws,
+      ...v4Pro,
+      thinkingLevel: "xhigh",
+    });
+    try {
+      // DeepSeek runs xhigh as high.
+      expect(asked.thinkingLevel).toBe("high");
+    } finally {
+      asked.dispose();
+    }
+  });
 
-  it.skipIf(!("thinkingInfo" in mmsp))(
-    "writes a new Agent's level as the Project's new-chat level on its default model",
-    async () => {
-      const cfg = await loadProjectConfig(tmpRoot, DEFAULT_PROJECT_ID);
-      cfg.default_model = { provider: v4Pro.provider, model_id: v4Pro.modelId };
-      cfg.default_chat = { thinking_level: "medium" };
-      await saveProjectConfig(tmpRoot, DEFAULT_PROJECT_ID, cfg);
-      expect((await createAgent()).state.systemConfig.model?.thinking_level).toBe("high");
-    },
-  );
+  it("writes a new Agent's level as the Project's new-chat level on its default model", async () => {
+    const cfg = await loadProjectConfig(tmpRoot, DEFAULT_PROJECT_ID);
+    cfg.default_model = { provider: v4Pro.provider, model_id: v4Pro.modelId };
+    cfg.default_chat = { thinking_level: "medium" };
+    await saveProjectConfig(tmpRoot, DEFAULT_PROJECT_ID, cfg);
+    expect((await createAgent()).state.systemConfig.model?.thinking_level).toBe("high");
+  });
 
-  it.skipIf(!("thinkingInfo" in mmsp))(
-    "writes a new Agent's level as the default model's own level when the Project names none",
-    async () => {
-      const cfg = await loadProjectConfig(tmpRoot, DEFAULT_PROJECT_ID);
-      cfg.default_model = { provider: v4Pro.provider, model_id: v4Pro.modelId };
-      delete cfg.default_chat;
-      await saveProjectConfig(tmpRoot, DEFAULT_PROJECT_ID, cfg);
-      // One the model lists: never the "medium" it does not.
-      expect(["none", "low", "high", "max"]).toContain(
-        (await createAgent()).state.systemConfig.model?.thinking_level,
-      );
-    },
-  );
+  it("writes a new Agent's level as the default model's own level when the Project names none", async () => {
+    const cfg = await loadProjectConfig(tmpRoot, DEFAULT_PROJECT_ID);
+    cfg.default_model = { provider: v4Pro.provider, model_id: v4Pro.modelId };
+    delete cfg.default_chat;
+    await saveProjectConfig(tmpRoot, DEFAULT_PROJECT_ID, cfg);
+    // One the model lists: never the "medium" it does not.
+    expect(["none", "low", "high", "max"]).toContain(
+      (await createAgent()).state.systemConfig.model?.thinking_level,
+    );
+  });
 
   // A Chat Completions row sends no level until opted in: an existing stored level (Agent,
   // Project default, Session pin) must not start going out as reasoning_effort. Wire-level

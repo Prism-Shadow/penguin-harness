@@ -34,7 +34,6 @@
  * - Given a Penguin Remote session exchanged from that token: it is the person's sign-in, and
  *   turns an Agent's API on and the admin switch off.
  */
-import * as mmsp from "@prismshadow/mmsp";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type {
   AgentApiKeyCreateResponse,
@@ -184,42 +183,39 @@ describe("Agent API settings", () => {
 
   // The level stored is the one API runs send: a level the API's model does not list is stored
   // as the level it runs as, on a write that names it and on one that changes the model.
-  it.skipIf(!("thinkingInfo" in mmsp))(
-    "stores the thinking level as it applies on the API's model",
-    async () => {
-      expect(
-        (await owner.post(`/api/projects/${projectId}/agents`, { agentId: "level_agent" })).status,
-      ).toBe(201);
-      const path = tab("level_agent");
-      const custom = { provider: "custom", modelId: "api-test-model" };
-      const deepseek = { provider: "deepseek", modelId: "deepseek-v4-pro" };
-      expect(
-        (
-          await owner.put(`/api/projects/${projectId}/models`, {
-            models: [
-              {
-                ...custom,
-                apiKey: "test-key",
-                baseUrl: "http://localhost:1",
-                contextWindow: 32000,
-              },
-              deepseek,
-            ],
-          })
-        ).status,
-      ).toBe(200);
-      await owner.put(path, { model: custom, thinkingLevel: "medium" });
-      expect(await read(owner, "level_agent")).toMatchObject({ thinkingLevel: "medium" });
-      // DeepSeek V4 Pro lists none / low / high / max: medium runs as high there.
-      await owner.put(path, { model: deepseek });
-      expect(await read(owner, "level_agent")).toMatchObject({
-        model: deepseek,
-        thinkingLevel: "high",
-      });
-      await owner.put(path, { thinkingLevel: "medium" });
-      expect(await read(owner, "level_agent")).toMatchObject({ thinkingLevel: "high" });
-    },
-  );
+  it("stores the thinking level as it applies on the API's model", async () => {
+    expect(
+      (await owner.post(`/api/projects/${projectId}/agents`, { agentId: "level_agent" })).status,
+    ).toBe(201);
+    const path = tab("level_agent");
+    const custom = { provider: "custom", modelId: "api-test-model" };
+    const deepseek = { provider: "deepseek", modelId: "deepseek-v4-pro" };
+    expect(
+      (
+        await owner.put(`/api/projects/${projectId}/models`, {
+          models: [
+            {
+              ...custom,
+              apiKey: "test-key",
+              baseUrl: "http://localhost:1",
+              contextWindow: 32000,
+            },
+            deepseek,
+          ],
+        })
+      ).status,
+    ).toBe(200);
+    await owner.put(path, { model: custom, thinkingLevel: "medium" });
+    expect(await read(owner, "level_agent")).toMatchObject({ thinkingLevel: "medium" });
+    // DeepSeek V4 Pro lists none / low / high / max: medium runs as high there.
+    await owner.put(path, { model: deepseek });
+    expect(await read(owner, "level_agent")).toMatchObject({
+      model: deepseek,
+      thinkingLevel: "high",
+    });
+    await owner.put(path, { thinkingLevel: "medium" });
+    expect(await read(owner, "level_agent")).toMatchObject({ thinkingLevel: "high" });
+  });
 
   it("saves the owner's concurrency limit without changing other fields, and refuses invalid or member writes", async () => {
     const path = tab("concurrency_agent");

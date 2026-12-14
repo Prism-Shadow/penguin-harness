@@ -9,7 +9,8 @@
  * a custom row where its `thinking_levels` override names some. Every other row sends its level
  * as it always has.
  */
-import * as mmsp from "@prismshadow/mmsp";
+import { listSupportedModels, thinkingInfo } from "@prismshadow/mmsp";
+import type { SupportedModel, ThinkingInfo } from "@prismshadow/mmsp";
 import { CLIENT_CREDENTIALS, routedClientType } from "@prismshadow/mmsp/credentials";
 import { THINKING_LEVEL_NAMES } from "../interfaces/environment.js";
 import type { ThinkingLevelName } from "../interfaces/shared.js";
@@ -19,34 +20,12 @@ import { sameEndpoint } from "../state/model-connection.js";
 export const OPT_IN_THINKING_CLIENTS: ReadonlySet<string> = new Set(["openai-chat"]);
 
 /** MMSP's thinking facts for one model on one client: what `thinkingInfo` and a registry row's `thinking` carry. */
-export interface MmspThinkingInfo {
-  /** Distinct levels, low to high; `none` only where it turns thinking off. */
-  levels: string[];
-  /** The model's own default level, one of `levels`. */
-  default?: string;
-  /** For each generic level, the listed level a request at it applies as. */
-  applies_as?: Partial<Record<string, string>>;
-}
+export type MmspThinkingInfo = ThinkingInfo;
 
-/** The registry fields read here; `thinking` is absent on a row with no levels and on an MMSP that predates it. */
-export interface RegistryThinkingRow {
-  model: string;
-  client: string;
-  base_url: string;
-  thinking?: MmspThinkingInfo;
-}
+/** A registry row of MMSP's; `thinking` is absent on a row with no levels. */
+export type RegistryThinkingRow = SupportedModel;
 
-const registry: RegistryThinkingRow[] =
-  (
-    mmsp as unknown as { listSupportedModels?: () => RegistryThinkingRow[] }
-  ).listSupportedModels?.() ?? [];
-
-/** MMSP's one thinking function; absent on an MMSP that predates per-model levels. */
-const thinkingInfo = (
-  mmsp as unknown as {
-    thinkingInfo?: (model: string, clientType?: string) => MmspThinkingInfo | undefined;
-  }
-).thinkingInfo;
+const registry: RegistryThinkingRow[] = listSupportedModels();
 
 /** The client a request to this model goes through, or undefined where nothing routes it. */
 export function thinkingClientFor(modelId: string, clientType?: string): string | undefined {
@@ -138,8 +117,7 @@ export interface ModelThinkingInfo {
  * MMSP's thinking levels for a model: the registry row's `thinking` where the row's client and
  * endpoint match one (a gateway may answer differently under the same client; a matched row
  * without `thinking` has no levels), else `thinkingInfo`, which answers for any model id, a custom
- * one included. Undefined where nothing routes the model or the installed MMSP predates per-model
- * levels: callers then fall back as they did before.
+ * one included. Undefined where nothing routes the model: callers then fall back as they did before.
  */
 export function modelThinkingInfo(
   modelId: string,
@@ -147,7 +125,7 @@ export function modelThinkingInfo(
   baseUrl?: string,
 ): ModelThinkingInfo | undefined {
   const client = thinkingClientFor(modelId, clientType);
-  if (client === undefined || thinkingInfo === undefined) return undefined;
+  if (client === undefined) return undefined;
   const row = registryThinkingRow(modelId, client, baseUrl);
   let info: MmspThinkingInfo | undefined;
   try {
@@ -156,10 +134,13 @@ export function modelThinkingInfo(
     // MMSP declining a model it cannot route: no answer rather than a guess.
     return undefined;
   }
-  const levels = THINKING_LEVEL_NAMES.filter((level) => info?.levels.includes(level) ?? false);
+  // MMSP's levels are its `ThinkingLevel` enum, whose values are the six names: read them as strings.
+  const listed: readonly string[] = info?.levels ?? [];
+  const listedAppliesAs: Partial<Record<string, string>> = info?.applies_as ?? {};
+  const levels = THINKING_LEVEL_NAMES.filter((level) => listed.includes(level));
   const appliesAs: ModelThinkingInfo["appliesAs"] = {};
   for (const level of levels.length > 0 ? THINKING_LEVEL_NAMES : []) {
-    const applied = info?.applies_as?.[level];
+    const applied = listedAppliesAs[level];
     if (isLevel(applied) && levels.includes(applied)) appliesAs[level] = applied;
     else if (levels.includes(level)) appliesAs[level] = level;
   }

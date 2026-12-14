@@ -41,8 +41,7 @@ function ladder(levels: readonly unknown[]): ThinkingLevelName[] {
 
 /**
  * MMSP's thinking levels for a model on the client it is routed to. Undefined where nothing
- * routes the model, or where the installed MMSP predates per-model levels: the pickers then offer
- * the generic ladder, as they did before. `override` is the row's stored `thinking_levels`, read
+ * routes the model: the pickers then offer the generic ladder, as they did before. `override` is the row's stored `thinking_levels`, read
  * only for whether a row MMSP does not list is opted in to an opt-in client.
  */
 export function modelThinkingLevels(
