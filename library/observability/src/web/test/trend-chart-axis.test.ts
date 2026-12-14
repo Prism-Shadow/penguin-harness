@@ -8,7 +8,7 @@
  *   different figure, its decimals following the tick step, in dollars and in yuan.
  * - Given an ordinary range, the ticks read as every other amount does (at most three decimals).
  * - Given the keyboard on a tiny range, a point's bubble keeps the amounts' format, not the axis's.
- * - Given a range that cost nothing, the axis still starts at a plain zero.
+ * - Given a range that cost nothing, the axis is a single plain zero, in dollars and in yuan.
  */
 import { createElement } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -109,7 +109,8 @@ describe("the cost trend chart's y axis", () => {
     expect(bubble()).not.toContain("$0.0020");
   });
 
-  it("starts a range that cost nothing at a plain zero", async () => {
-    expect(yLabels(await chart([0, 0]))[0]).toBe("$0");
+  it("labels a range that cost nothing with a single zero", async () => {
+    expect(yLabels(await chart([0, 0]))).toEqual(["$0"]);
+    expect(yLabels(await chart([0, 0, 0], "CNY"))).toEqual(["¥0"]);
   });
 });

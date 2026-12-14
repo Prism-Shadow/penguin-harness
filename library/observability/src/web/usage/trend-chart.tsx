@@ -76,8 +76,8 @@ export function TrendChart({
   const geom = makeGeom(series.length, max, width);
   // The frame's own four equal intervals, stated here so the axis labels are made for them: their
   // decimals follow the step, so a tiny range never prints one figure on two ticks. A range that
-  // cost nothing has no step to follow (its top is a placeholder) and keeps the amounts' format.
-  const ticks = [0, 0.25, 0.5, 0.75, 1].map((fraction) => max * fraction);
+  // cost nothing has no step to follow (its top is a placeholder): its axis is a single `$0`.
+  const ticks = peak > 0 ? [0, 0.25, 0.5, 0.75, 1].map((fraction) => max * fraction) : [0];
   const fmtY =
     peak > 0 ? formatMoneyAxis(ticks, currency) : (v: number) => formatMoney(v, currency);
   const buckets = series.map((p) => p.bucket);
