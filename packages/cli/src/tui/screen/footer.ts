@@ -995,6 +995,9 @@ export class FooterBar implements Component {
     const { prefix, innerWidth } = gutterFor(safeWidth);
     const isStandard = safeWidth >= STANDARD_MIN_COLS;
     const isStable = safeWidth >= STABLE_MIN_COLS;
+    // Reserve room for busy actions and tool toggles before admitting percentile slots.
+    const percentileMinCols =
+      this.hintMode === "busy" ? 124 : this.context.hasToolOutput ? 112 : PERCENTILES_MIN_COLS;
     const sparkCap = isStandard ? MAX_SPARKLINE_SAMPLES : COMPACT_SPARKLINE_SAMPLES;
     const sparkText = formatSparkline(usage.speedTrend, sparkCap);
     const sparkRaw = sparkText ? makeChunk(sparkText, this.theme.footer.sparkline) : undefined;
@@ -1011,11 +1014,11 @@ export class FooterBar implements Component {
         const ttftBox = usage.ttft ? padRightChunk(usage.ttft, TTFT_SLOT_W) : undefined;
         const meanBox = usage.tpsMean ? padRightChunk(usage.tpsMean, MEAN_SLOT_W) : undefined;
         const p10Box =
-          safeWidth >= PERCENTILES_MIN_COLS && usage.tpsP10
+          safeWidth >= percentileMinCols && usage.tpsP10
             ? padRightChunk(usage.tpsP10, PCTL_SLOT_W)
             : undefined;
         const p95Box =
-          safeWidth >= PERCENTILES_MIN_COLS && usage.tpsP95
+          safeWidth >= percentileMinCols && usage.tpsP95
             ? padRightChunk(usage.tpsP95, PCTL_SLOT_W)
             : undefined;
         const hasStats = Boolean(meanBox || (p10Box && p95Box));
@@ -1086,13 +1089,29 @@ export class FooterBar implements Component {
     const leftList = collectSlots(slots, SPEED_ORDER);
     const leftWidth = measureList(leftList, UNIT_GAP_WIDTH);
     const leftStyled = leftList.map((c) => c.styled).join(UNIT_GAP);
-    const hints = buildHintChunks(
-      this.hintMode,
-      this.context,
-      this.copy,
-      this.theme,
-      leftWidth > 0 ? innerWidth - leftWidth - RIGHT_GAP_WIDTH : innerWidth,
-    );
+    let hintBudget = leftWidth > 0 ? innerWidth - leftWidth - RIGHT_GAP_WIDTH : innerWidth;
+    if (isStable && extractIdentity(this.state).hasActiveModel) {
+      const anchorPlain =
+        this.hintMode === "idle" ? this.copy.footerHintsIdle : this.copy.footerHintsBusy;
+      const anchorWidth = anchorPlain ? visibleWidth(anchorPlain) : 0;
+      let reservedLeft = TPS_SLOT_W + 1 + sparkCap + UNIT_GAP_WIDTH + TTFT_SLOT_W;
+      const anchorReserve =
+        anchorWidth > 0 && reservedLeft + RIGHT_GAP_WIDTH + anchorWidth <= innerWidth
+          ? RIGHT_GAP_WIDTH + anchorWidth
+          : 0;
+      const maxLeft = innerWidth - anchorReserve;
+      if (reservedLeft + UNIT_GAP_WIDTH + MEAN_SLOT_W <= maxLeft) {
+        reservedLeft += UNIT_GAP_WIDTH + MEAN_SLOT_W;
+      }
+      if (
+        safeWidth >= percentileMinCols &&
+        reservedLeft + 2 * (UNIT_GAP_WIDTH + PCTL_SLOT_W) <= maxLeft
+      ) {
+        reservedLeft += 2 * (UNIT_GAP_WIDTH + PCTL_SLOT_W);
+      }
+      hintBudget = innerWidth - Math.max(leftWidth, reservedLeft) - RIGHT_GAP_WIDTH;
+    }
+    const hints = buildHintChunks(this.hintMode, this.context, this.copy, this.theme, hintBudget);
     if (leftWidth === 0 && !hints) return "";
     return alignLeftRight(
       prefix,
