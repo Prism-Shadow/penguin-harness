@@ -146,7 +146,7 @@ function ConvertTo-Mb([double]$Bytes) {
 }
 
 function Fail-DiskFull([double]$NeedBytes, [double]$FreeBytes, [string]$ResumeHint) {
-  $Hint = if ($ResumeHint) { $ResumeHint } else { "it starts where this run stopped." }
+  $Hint = if ($ResumeHint) { $ResumeHint } else { "this run downloaded nothing yet." }
   Fail "not enough disk space on $(Get-VolumeName $InstallDir) that holds ${InstallDir}: the install needs about $(ConvertTo-Mb $NeedBytes) MB free there, and $(ConvertTo-Mb $FreeBytes) MB is free. Free up space, then run the installer again; $Hint"
 }
 

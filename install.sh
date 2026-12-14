@@ -536,7 +536,7 @@ mount_point_of() {
 disk_full_fail() {
   dff_mount="$(mount_point_of "$INSTALL_DIR")"
   RESUME_SAID=1
-  fail "not enough disk space on ${dff_mount:-the filesystem} that holds $INSTALL_DIR: the install needs about $(kb_to_mb "$1") MB free there, and $(kb_to_mb "$2") MB is free. Free up space, then run the installer again; ${RESUME_HINT:-it starts where this run stopped.}"
+  fail "not enough disk space on ${dff_mount:-the filesystem} that holds $INSTALL_DIR: the install needs about $(kb_to_mb "$1") MB free there, and $(kb_to_mb "$2") MB is free. Free up space, then run the installer again; ${RESUME_HINT:-this run downloaded nothing yet.}"
 }
 
 # Fails, with both figures, when the install directory's filesystem has less than $1 KiB free.
