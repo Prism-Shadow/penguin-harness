@@ -166,7 +166,6 @@ import {
 import { Component, Use } from "@prismshadow/penguin-core/kernel";
 import type { ProjectPaths } from "./ports.js";
 import { migrateMaxOutputTokensOnce } from "./max-output-tokens-migration.js";
-import type { ProjectDataMigrations } from "@prismshadow/penguin-library-setting";
 
 // Re-exported from library-http so project-config callers keep their import path.
 import { maskApiKey } from "@prismshadow/penguin-library-http/mask";
