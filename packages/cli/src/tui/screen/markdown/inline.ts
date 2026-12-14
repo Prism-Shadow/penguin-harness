@@ -9,7 +9,9 @@ import { closeOpenAnsiAtLineEnd, type ScreenTheme } from "../theme.js";
 
 const HTML_BR_RE = /^<br\s*\/?>$/i;
 const OSC8_HYPERLINK_RE =
-  /\x1b\]8;;([^\x1b\x07]*)(?:\x1b\\|\x07)([\s\S]*?)\x1b\]8;;(?:\x1b\\|\x07)/g;
+  /\x1b\]8;[^;\x1b\x07]*;([^\x1b\x07]+)(?:\x1b\\|\x07)([\s\S]*?)\x1b\]8;;(?:\x1b\\|\x07)/g;
+const CONTINUATION_PREFIX_RE = /^[ │]*$/;
+const WRAP_PREFIX_RE = /^(?:(?: *│ )+ *| +)/;
 // Private-use sentinel plus 4 spaces keeps Pi's block lexer in paragraph/inline mode
 // (4 leading spaces after index 0 prevent `^ {0,3}(?:\$\$|\\\[)` block-math interrupts).
 const INLINE_SENTINEL = "\uE000    ";
@@ -27,50 +29,129 @@ function trimOuterBlankLines(lines: readonly string[]): string[] {
   return out;
 }
 
+interface Osc8Span {
+  readonly start: number;
+  readonly end: number;
+  readonly url: string;
+  readonly cleanInner: string;
+  appendUrl: boolean;
+}
+
+function extractOsc8Spans(line: string): Osc8Span[] {
+  if (!line.includes("\x1b]8;")) return [];
+  const spans: Osc8Span[] = [];
+  OSC8_HYPERLINK_RE.lastIndex = 0;
+  let match: RegExpExecArray | null;
+  while ((match = OSC8_HYPERLINK_RE.exec(line)) !== null) {
+    spans.push({
+      start: match.index,
+      end: match.index + match[0].length,
+      url: match[1]!,
+      cleanInner: stripTerminalSequences(match[2]!),
+      appendUrl: false,
+    });
+  }
+  return spans;
+}
+
+function shouldAppendLinkUrl(url: string, fullLabel: string): boolean {
+  const trimmed = fullLabel.trim();
+  const hrefCompare = url.startsWith("mailto:") ? url.slice(7) : url;
+  return trimmed !== url && trimmed !== hrefCompare && !fullLabel.includes(url);
+}
+
+function pushWrappedNoColorLine(out: string[], plain: string, safeWidth: number): void {
+  if (visibleWidth(plain) <= safeWidth) {
+    out.push(plain);
+    return;
+  }
+  const prefix = plain.match(WRAP_PREFIX_RE)?.[0] ?? "";
+  const prefixWidth = prefix ? visibleWidth(prefix) : 0;
+  if (prefixWidth > 0 && safeWidth - prefixWidth >= 2) {
+    for (const wrapped of wrapTextWithAnsi(plain.slice(prefix.length), safeWidth - prefixWidth)) {
+      out.push(`${prefix}${wrapped}`.replace(/ +$/, ""));
+    }
+    return;
+  }
+  for (const wrapped of wrapTextWithAnsi(plain, safeWidth)) {
+    out.push(wrapped);
+  }
+}
+
 /**
  * Normalize lines rendered by pi-tui's Markdown under NO_COLOR so OSC 8 hyperlink escapes
  * emitted on hyperlink-capable terminals are converted into readable plain `label (url)` text
- * with zero remaining escape sequences and strictly bounded within `width`.
+ * (appending `(url)` after the last wrapped fragment of a link) with zero remaining escape
+ * sequences and strictly bounded within `width`.
  */
 function stripOsc8ForNoColor(lines: readonly string[], width: number): string[] {
-  const hasEsc = lines.some((line) => line.includes("\x1b"));
-  if (!hasEsc) return [...lines];
+  if (!lines.some((line) => line.includes("\x1b"))) return [...lines];
 
   const safeWidth = Math.max(1, width);
-  const appendedUrls = new Set<string>();
-  const out: string[] = [];
+  const lineSpans = lines.map(extractOsc8Spans);
 
-  for (const line of lines) {
+  let activeUrl = "";
+  let activeLabel = "";
+  let activeLast: Osc8Span | null = null;
+  const flushActive = (): void => {
+    if (!activeLast) return;
+    activeLast.appendUrl = shouldAppendLinkUrl(activeUrl, activeLabel);
+    activeUrl = "";
+    activeLabel = "";
+    activeLast = null;
+  };
+
+  for (let i = 0; i < lines.length; i += 1) {
+    const line = lines[i]!;
+    const spans = lineSpans[i]!;
+    if (spans.length === 0) {
+      flushActive();
+      continue;
+    }
+    for (let j = 0; j < spans.length; j += 1) {
+      const span = spans[j]!;
+      const continuesPrev =
+        j === 0 &&
+        activeLast !== null &&
+        span.url === activeUrl &&
+        CONTINUATION_PREFIX_RE.test(stripTerminalSequences(line.slice(0, span.start)));
+      if (continuesPrev) {
+        activeLabel += span.cleanInner;
+        activeLast = span;
+      } else {
+        flushActive();
+        activeUrl = span.url;
+        activeLabel = span.cleanInner;
+        activeLast = span;
+      }
+      if (j < spans.length - 1 || stripTerminalSequences(line.slice(span.end)).trim() !== "") {
+        flushActive();
+      }
+    }
+  }
+  flushActive();
+
+  const out: string[] = [];
+  for (let i = 0; i < lines.length; i += 1) {
+    const line = lines[i]!;
     if (!line.includes("\x1b")) {
       out.push(line);
       continue;
     }
-    const unwrapped = line.replace(
-      OSC8_HYPERLINK_RE,
-      (_match, url: string, inner: string): string => {
-        const cleanInner = stripTerminalSequences(inner);
-        const hrefCompare = url.startsWith("mailto:") ? url.slice(7) : url;
-        if (
-          !url ||
-          cleanInner === url ||
-          cleanInner === hrefCompare ||
-          cleanInner.includes(url) ||
-          appendedUrls.has(url)
-        ) {
-          return cleanInner;
-        }
-        appendedUrls.add(url);
-        return `${cleanInner} (${url})`;
-      },
-    );
-    const plain = stripTerminalSequences(unwrapped).replace(/ +$/, "");
-    if (visibleWidth(plain) <= safeWidth) {
-      out.push(plain);
-    } else {
-      for (const wrapped of wrapTextWithAnsi(plain, safeWidth)) {
-        out.push(stripTerminalSequences(wrapped));
+    const spans = lineSpans[i]!;
+    let rewritten = line;
+    if (spans.length > 0) {
+      rewritten = "";
+      let cursor = 0;
+      for (const span of spans) {
+        rewritten += line.slice(cursor, span.start);
+        rewritten += span.appendUrl ? `${span.cleanInner} (${span.url})` : span.cleanInner;
+        cursor = span.end;
       }
+      rewritten += line.slice(cursor);
     }
+    const plain = stripTerminalSequences(rewritten).replace(/ +$/, "");
+    pushWrappedNoColorLine(out, plain, safeWidth);
   }
 
   return out;
