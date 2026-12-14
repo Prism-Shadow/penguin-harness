@@ -197,10 +197,15 @@ function ShellLayout({ renderRoute }: LayoutProps) {
       keyboardShortcut={false}
       // The width the reader dragged it to, else the app's own: wider than the kit's 16rem, so a
       // conversation's title in the Session list keeps its words beside its marks and its age.
+      // The rail's width is its button (8 units) between the group's padding (2 each side), in
+      // the theme pack's spacing unit like both of them, so every rail item sits on the rail's
+      // centre line whatever the unit; it is also the pane headers' height, so the rail's top
+      // cell is square.
       style={
         {
           "--sidebar-width":
             sidebarWidth.width === null ? DEFAULT_SIDEBAR_WIDTH : `${sidebarWidth.width}px`,
+          "--sidebar-width-icon": "calc(var(--spacing) * 12)",
         } as CSSProperties
       }
     >

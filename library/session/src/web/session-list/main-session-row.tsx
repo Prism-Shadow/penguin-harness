@@ -1,16 +1,26 @@
 /**
  * A conversation's row in the sidebar's list, as the kit's session-list block draws it: a
- * `SidebarMenuItem` whose `SidebarMenuButton` carries the live state, the title, the marks and
- * the last-activity time; the time gives way on hover or focus to the row's "more" menu
- * (`SidebarMenuAction`). The same menu opens at the pointer on a right-click, from the keyboard
- * with Shift+F10, and on touch with a long press (the kit's `ContextMenu`).
+ * `SidebarMenuItem` whose `SidebarMenuButton` carries the title, the marks, the state and the
+ * last-activity time. The same menu opens from the row's "more" button, at the pointer on a
+ * right-click, from the keyboard with Shift+F10, and on touch with a long press (the kit's
+ * `ContextMenu`).
  *
- * Every mark after the title names itself, in a tooltip and in visually hidden text, so the
- * standing ones stay quiet: the program that opened it, pinned, relayed to a messaging channel,
- * scheduled to run on its own, and work still running in the background. The live state has one
- * reserved box, kept empty when there is nothing to show, so the title never re-flows as a run
- * starts, finishes and is read. Running is quiet (a spinner in the text ink); approvals waiting
- * take the warning ink and their count; an unread reply is a dot.
+ * The row reads in columns from its end, so a glance down the list answers "what is running, what
+ * waits for me, how old is it":
+ *
+ * - the time, in a box of one width at the row's edge, its figures tabular and end-aligned. On
+ *   hover or focus the "more" button (`SidebarMenuAction`) shows in that same box and the time
+ *   fades, so nothing in the row moves and no gutter is kept for the button;
+ * - the state, in one box left of the time: running is quiet (a spinner in the text ink),
+ *   compacting a mark, an unread reply a dot. Approvals waiting on the person stand left of it, in
+ *   the warning ink with their count;
+ * - the standing marks before those, always in one order: the program that opened it, pinned,
+ *   relayed to a messaging channel, scheduled to run on its own, work still running in the
+ *   background. Each names itself in a tooltip and in visually hidden text.
+ *
+ * A row with nothing to mark keeps no box for one: the title takes the width, and a title that is
+ * still cut ends in an ellipsis and says itself whole in the button's title (the kit's
+ * `SidebarMenuButton` sets it while the label is cut). Nothing scrolls on hover.
  */
 import { useContext, useState, type DragEvent as ReactDragEvent, type ReactNode } from "react";
 import {
@@ -45,7 +55,6 @@ import {
   RowActionsMenu,
   RowMenuItems,
   S,
-  Truncated,
   backgroundSourceMark,
   machineForSession,
   sessionActivityLabel,
@@ -63,41 +72,62 @@ import type {
 
 import type { SessionInfo } from "@prismshadow/penguin-server/api";
 
-/** A mark after the title: its icon, its tooltip, and its words for a screen reader. */
+/**
+ * A mark after the title: its icon, its tooltip, and its words for a screen reader. The words are
+ * the mark's own name (`role="img"`), not hidden text: the row's button says its cut title whole
+ * from the first span that overflows, and a visually hidden span always does.
+ */
 function RowMark({ label, children }: { label: string; children: ReactNode }) {
   return (
     <Tooltip>
       <TooltipTrigger
-        render={<span className="flex shrink-0 items-center text-muted-foreground" />}
+        render={
+          <span
+            role="img"
+            aria-label={label}
+            data-row-part="mark"
+            className="flex shrink-0 items-center text-muted-foreground"
+          />
+        }
       >
         {children}
-        <span className="sr-only">{label}</span>
       </TooltipTrigger>
       <TooltipContent>{label}</TooltipContent>
     </Tooltip>
   );
 }
 
-/** The live state's box: always reserved, so the title does not move when a run starts or ends. */
+/**
+ * The state's box, the column left of the time: one width whatever it holds, and not rendered at
+ * all while there is nothing to say.
+ */
 function LiveMark({ activity }: { activity: SessionActivity }) {
+  if (activity === null) return null;
   return (
-    <span className="flex size-4 shrink-0 items-center justify-center">
+    <span
+      data-row-part="state"
+      data-activity={activity}
+      {...(activity === "running"
+        ? {}
+        : { role: "img", "aria-label": sessionActivityLabel(activity) })}
+      className="flex size-4 shrink-0 items-center justify-center"
+    >
       {activity === "running" ? (
         <Spinner aria-label={sessionActivityLabel(activity)} className="size-3.5" />
       ) : activity === "compacting" ? (
-        <>
-          <LineIcon icon={ChevronsDownUpIcon} box={14} className="text-muted-foreground" />
-          <span className="sr-only">{sessionActivityLabel(activity)}</span>
-        </>
-      ) : activity === "completedUnread" ? (
-        <>
-          <span aria-hidden className="size-2 rounded-full bg-info" />
-          <span className="sr-only">{sessionActivityLabel(activity)}</span>
-        </>
-      ) : null}
+        <LineIcon icon={ChevronsDownUpIcon} box={14} className="text-muted-foreground" />
+      ) : (
+        <span aria-hidden className="size-2 rounded-full bg-info" />
+      )}
     </span>
   );
 }
+
+/**
+ * The time column's width, in the time's own em so it follows the text size: the longest age each
+ * language writes (`formatRelativeShort`: "59 分钟前", "12月31日"; "59m", "Dec 31") and no more.
+ */
+const TIME_COLUMN: Record<"zh" | "en", string> = { zh: "w-[4.75em]", en: "w-[3.5em]" };
 
 export function SidebarSessionRow({
   s,
@@ -106,6 +136,7 @@ export function SidebarSessionRow({
   background,
   pinned,
   lastActive,
+  locale,
   agentHint,
   draggable = false,
   dropEdge = null,
@@ -132,6 +163,8 @@ export function SidebarSessionRow({
   pinned: boolean;
   /** Compact last-active time in the interface language. */
   lastActive: string;
+  /** The interface language: it sets how wide the time's column is. */
+  locale: "zh" | "en";
   /** Agent display name; when set (workspace mode) a small avatar keeps the Agent visible on the row. */
   agentHint?: string;
   /** Manual sort: the row can be drag-reordered (the sidebar wires the handlers below). */
@@ -207,11 +240,14 @@ export function SidebarSessionRow({
     });
   }
   const title = s.title ?? S.chat.defaultSessionTitle;
+  const timeColumn = TIME_COLUMN[locale];
   const source = backgroundSourceMark(s);
   const approvals = s.pendingApprovalCount;
-  const live = <LiveMark activity={activity} />;
-  // Any mark after the title: on a phone the time then gives up its room to the title.
+  // Any mark or state after the title: on a phone, where the "more" button is always shown and
+  // keeps its own gutter, the time then gives up its room to the title, and the states of every
+  // row still stand in one column, at the gutter's edge.
   const marked =
+    activity !== null ||
     source !== null ||
     pinned ||
     Boolean(contributedMarks.relay) ||
@@ -244,27 +280,28 @@ export function SidebarSessionRow({
                 isActive={active}
                 data-testid="session-row"
                 data-session-id={s.sessionId}
-                data-title-reveal
                 aria-current={active ? "page" : undefined}
                 onClick={() => onOpen(s)}
-                className="max-md:pe-8"
+                // No gutter for the "more" button where it shows on hover: it takes the time's box.
+                className="md:pe-2"
               />
             }
           >
             {/* Workspace mode: the Agent's avatar leads, since the group no longer names it. */}
-            {agentHint !== undefined ? (
-              <AgentAvatar
-                id={s.agentId}
-                src={avatarSrc(s.agentId, machineForSession(s.sessionId))}
-                size={16}
-              />
-            ) : (
-              live
+            {agentHint !== undefined && (
+              <span role="img" aria-label={agentHint} className="flex shrink-0">
+                <AgentAvatar
+                  id={s.agentId}
+                  src={avatarSrc(s.agentId, machineForSession(s.sessionId))}
+                  size={16}
+                />
+              </span>
             )}
             {/* A floor for the title: the marks, the time and the phone's always-shown ⋯ would
                 otherwise squeeze it to a character or two. */}
-            <Truncated scrollReveal text={title} className="min-w-16 flex-1" />
-            {agentHint !== undefined && live}
+            <span data-row-part="title" className="min-w-16 flex-1 truncate">
+              {title}
+            </span>
             {source !== null && (
               <RowMark label={source.sourceLabel}>
                 <GlyphPath d={source.sourceGlyph} size={14} />
@@ -295,23 +332,31 @@ export function SidebarSessionRow({
               <Tooltip>
                 <TooltipTrigger
                   render={
-                    <span className="flex shrink-0 items-center gap-1 text-xs font-medium text-warning tabular-nums" />
+                    <span
+                      role="img"
+                      aria-label={S.chat.pendingApprovals(approvals)}
+                      data-row-part="approvals"
+                      className="flex shrink-0 items-center gap-1 text-xs font-medium text-warning tabular-nums"
+                    />
                   }
                 >
                   <LineIcon icon={HourglassIcon} box={14} />
                   <span aria-hidden>{approvals}</span>
-                  <span className="sr-only">{S.chat.pendingApprovals(approvals)}</span>
                 </TooltipTrigger>
                 <TooltipContent>{S.chat.pendingApprovals(approvals)}</TooltipContent>
               </Tooltip>
             )}
-            {agentHint !== undefined && <span className="sr-only">{agentHint}</span>}
-            {/* The time stands at the row's end; on hover or focus the menu button takes its place.
-                On a phone a marked row drops it, so the title keeps its room. */}
+            <LiveMark activity={activity} />
+            {/* The time's column: one width for every row (the longest age the language writes),
+                end-aligned at the row's edge, so the states left of it line up too. On hover or
+                focus the menu button shows in this box and the time fades. On a phone a marked
+                row drops it, so the title keeps its room. */}
             {lastActive && (
               <span
+                data-row-part="time"
                 className={cn(
-                  "shrink-0 text-xs text-muted-foreground tabular-nums transition-opacity md:group-focus-within/menu-item:opacity-0 md:group-hover/menu-item:opacity-0 md:group-has-aria-expanded/menu-item:opacity-0",
+                  "shrink-0 text-end text-xs whitespace-nowrap text-muted-foreground tabular-nums transition-opacity md:group-focus-within/menu-item:opacity-0 md:group-hover/menu-item:opacity-0 md:group-has-aria-expanded/menu-item:opacity-0",
+                  timeColumn,
                   marked && "max-md:hidden",
                 )}
               >

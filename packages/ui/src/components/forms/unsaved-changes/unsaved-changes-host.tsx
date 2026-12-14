@@ -11,6 +11,9 @@
  *
  * The four strings are the app's copy (the package owns no app words); read them from the
  * dictionary at render time.
+ *
+ * A host that draws the card with its own parts (the Web App draws the kit's `AlertDialog`) takes
+ * the same wiring from `useUnsavedPrompt` and renders nothing of this package.
  */
 import { useEffect } from "react";
 import { useStore } from "zustand/react";
@@ -28,15 +31,26 @@ export interface UnsavedChangesHostProps {
   keepLabel: string;
 }
 
+/**
+ * The host's wiring without its card: registers the caller as the one that can ask, keeps the
+ * unload guard while a form is dirty, and hands back whether the question is up and how to answer
+ * it (`true` discards and leaves, `false` keeps editing). Call it from exactly one mounted
+ * component, which draws the prompt.
+ */
+export function useUnsavedPrompt(): { asking: boolean; answer: (discard: boolean) => void } {
+  const asking = useStore(unsavedStore, (s) => s.asking);
+  useEffect(() => registerUnsavedHost(), []);
+  useEffect(() => watchUnload(window), []);
+  return { asking, answer: answerDiscard };
+}
+
 export function UnsavedChangesHost({
   title,
   body,
   discardLabel,
   keepLabel,
 }: UnsavedChangesHostProps) {
-  const asking = useStore(unsavedStore, (s) => s.asking);
-  useEffect(() => registerUnsavedHost(), []);
-  useEffect(() => watchUnload(window), []);
+  const { asking, answer } = useUnsavedPrompt();
   return (
     <ConfirmModal
       open={asking}
@@ -44,8 +58,8 @@ export function UnsavedChangesHost({
       tone="danger"
       confirmLabel={discardLabel}
       cancelLabel={keepLabel}
-      onConfirm={() => answerDiscard(true)}
-      onClose={() => answerDiscard(false)}
+      onConfirm={() => answer(true)}
+      onClose={() => answer(false)}
     >
       <p className="text-sm text-fg-muted">{body}</p>
     </ConfirmModal>

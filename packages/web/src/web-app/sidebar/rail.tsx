@@ -33,6 +33,13 @@ import { ControlIcon, DestinationIcon } from "./nav-icon";
 import { DRAFT_SESSION_ID, useNewChat } from "@prismshadow/penguin-library-session/web";
 
 /**
+ * Every rail item centres what it holds in its button, so the icons and the avatar stand on one
+ * axis, the rail's centre line (the rail is its button's width plus the group's padding on both
+ * sides, app-layout.tsx).
+ */
+const RAIL_ITEM = "justify-center";
+
+/**
  * The folded navigation column: the unfold button on top (in the desktop window it is the title
  * band's sidebar toggle instead, and the rail has none); below it, in product-specified order,
  * last conversation / new chat / Agents / App Center (the system apps are the App Center's tiles,
@@ -138,7 +145,7 @@ export function CollapsedRail({ onExpand }: { onExpand?: () => void }) {
    * The avatar's accessible name names the signed-in account — its nickname once there is one,
    * since that is the name the account chose to be called. The trigger itself is nothing but an
    * avatar, so without this the collapsed rail offers a control with no name at all; the visible
-   * tooltip says what the control does instead, because neither an initial in a circle nor a
+   * tooltip says what the control does instead, because neither the default person glyph nor a
    * photograph is a name a reader needs read back. Both carry what the update trail is waiting
    * on, which from this rail is the only route left to the App info row.
    */
@@ -160,6 +167,7 @@ export function CollapsedRail({ onExpand }: { onExpand?: () => void }) {
             <SidebarMenuItem>
               <SidebarMenuButton
                 aria-label={S.nav.expandSidebar}
+                className={RAIL_ITEM}
                 tooltip={{
                   children: (
                     <>
@@ -199,7 +207,7 @@ export function CollapsedRail({ onExpand }: { onExpand?: () => void }) {
                     tooltip={S.nav.lastConversation}
                     isActive={onConversation}
                     aria-disabled={!lastSession && !loading ? true : undefined}
-                    className="aria-disabled:opacity-50"
+                    className={`${RAIL_ITEM} aria-disabled:opacity-50`}
                     onClick={() => {
                       if (lastSession || loading) openLastSession();
                     }}
@@ -223,6 +231,7 @@ export function CollapsedRail({ onExpand }: { onExpand?: () => void }) {
                       ),
                     }}
                     isActive={activeSessionId === DRAFT_SESSION_ID}
+                    className={RAIL_ITEM}
                     onClick={newChat}
                   >
                     <ControlIcon icon={SquarePenIcon} />
@@ -257,7 +266,7 @@ export function CollapsedRail({ onExpand }: { onExpand?: () => void }) {
                             ),
                           }
                         : {})}
-                      className="relative"
+                      className={`relative ${RAIL_ITEM}`}
                     >
                       <DestinationIcon name={item.icon} />
                       {item.note !== null && <UpdateDot className="absolute end-1 top-1" />}
@@ -287,7 +296,12 @@ export function CollapsedRail({ onExpand }: { onExpand?: () => void }) {
             <UserMenu
               tooltip={avatarTooltip}
               trigger={({ open }) => (
-                <SidebarMenuButton size="lg" aria-label={avatarName} isActive={open} />
+                <SidebarMenuButton
+                  size="lg"
+                  aria-label={avatarName}
+                  isActive={open}
+                  className={RAIL_ITEM}
+                />
               )}
             >
               <AccountAvatar user={user} dot={badges.software !== null} />

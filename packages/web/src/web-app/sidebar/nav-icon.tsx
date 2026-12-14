@@ -9,8 +9,9 @@
  * - Controls (new chat, the last conversation, the sidebar toggle, back and forward) use Kubai's
  *   line style, in the text colour.
  *
- * A line icon is drawn 18/16 larger with its stroke scaled down by as much: Kubai keeps more inner
- * margin than Lucide, and this matches the two by eye, as the kit site does.
+ * Both styles are drawn 18/16 larger than their layout box (a line icon with its stroke scaled
+ * down by as much): Kubai keeps more inner margin than Lucide, and this matches the two by eye.
+ * One factor for both styles, so a destination and a control side by side are one size.
  */
 import type { CSSProperties } from "react";
 import type { KubaiIconComponent } from "kubai-icons-react";
@@ -82,16 +83,27 @@ export function destinationIcon(name: string | undefined): Destination {
   );
 }
 
-/** A destination icon: the page's registry name, drawn in Kubai's colour style. */
-export function DestinationIcon({ name, box = 16 }: { name: string | undefined; box?: number }) {
-  const { icon: Icon, color } = destinationIcon(name);
-  return (
-    <Icon aria-hidden size={box} color={color} style={{ width: box, height: box, flexShrink: 0 }} />
-  );
-}
-
 const SCALE = 18 / 16;
 const STROKE = 1.75 / SCALE;
+
+/**
+ * A destination icon: the page's registry name, drawn in Kubai's colour style. Drawn at the
+ * control icons' size (the same 18/16 on the same grid and inner margin, in a layout box of
+ * `box`), so a column that mixes the two styles, as the rail does, holds one icon size.
+ */
+export function DestinationIcon({ name, box = 16 }: { name: string | undefined; box?: number }) {
+  const { icon: Icon, color } = destinationIcon(name);
+  const size = box * SCALE;
+  const inset = (box - size) / 2;
+  return (
+    <Icon
+      aria-hidden
+      size={size}
+      color={color}
+      style={{ width: size, height: size, margin: inset, flexShrink: 0 }}
+    />
+  );
+}
 
 /** A control icon: a Kubai line drawing (`kubai-icons-react/line`) in the text colour. */
 export function ControlIcon({

@@ -4,7 +4,7 @@
  */
 import { TrashIcon } from "kubai-icons-react/line";
 import { SidebarMenuAction, SidebarMenuButton, SidebarMenuItem } from "@prismshadow/penguin-kit";
-import { LineIcon, S, Truncated } from "@prismshadow/penguin-web/internal";
+import { LineIcon, S } from "@prismshadow/penguin-web/internal";
 
 import { draftSessionTitle, type DraftSessionEntry } from "../chat";
 
@@ -24,12 +24,11 @@ export function DraftRow({
     <SidebarMenuItem>
       <SidebarMenuButton
         isActive={active}
-        // Same truncated-title scroll reveal as the session rows (#309).
-        data-title-reveal
         aria-current={active ? "page" : undefined}
         onClick={onOpen}
       >
-        <Truncated scrollReveal text={title} className="min-w-0 flex-1" />
+        {/* A cut title ends in an ellipsis; the kit's button carries it whole as its title. */}
+        <span className="min-w-0 flex-1 truncate">{title}</span>
       </SidebarMenuButton>
       <SidebarMenuAction showOnHover aria-label={S.chat.deleteDraft} onClick={onDelete}>
         <LineIcon icon={TrashIcon} />

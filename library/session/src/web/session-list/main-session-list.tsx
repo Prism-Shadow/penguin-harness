@@ -3,6 +3,7 @@ import { S } from "@prismshadow/penguin-web/internal";
 
 import type { MainSidebarState } from "./main-sidebar-controller";
 import { renderMainListHeader } from "./main-list-header";
+import { StickyHeads } from "./sticky-heads";
 import { renderMainListDrafts } from "./main-list-drafts";
 import { renderMainGroupByAgent } from "./main-group-by-agent";
 import { renderMainGroupByWorkspace } from "./main-group-by-workspace";
@@ -18,6 +19,7 @@ export function renderMainSessionList(scope: MainSidebarState) {
               options (grouping + sort radios), and the mode-dependent create button. The label
               names the grouping and is the whole list's fold. */}
       {renderMainListHeader(scope)}
+      <StickyHeads />
       <CollapsibleContent>
         {/* Parked draft conversations (unsent new chats, newest first): pinned above both
           grouping modes — they belong to no Agent or Workspace until sent. Hidden

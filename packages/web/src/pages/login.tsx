@@ -142,7 +142,11 @@ export function LoginPage() {
   ];
 
   return (
-    <main className="flex min-h-full flex-col items-center justify-center gap-6 bg-muted p-6 pt-[calc(var(--window-band-height,0px)+1.5rem)] md:p-10">
+    // The page is the canvas and the card the surface raised on it, in both modes: the card is the
+    // lighter of the two, with its ring. The column is anchored from the top, at the offset that
+    // centres it while the form is at rest (about 110 spacing units tall): an error under a field
+    // then grows the card downward, and no field above it moves.
+    <main className="flex min-h-full flex-col items-center gap-6 bg-background p-6 pt-[max(calc(var(--window-band-height,0px)_+_1.5rem),calc(50svh_-_var(--spacing)_*_55))] md:px-10 md:pb-10">
       <div className="flex w-full max-w-sm flex-col gap-6">
         <div className="flex items-center gap-2 self-center font-medium">
           <PenguinLogo src={PENGUIN_LOGO_URL} className="size-6 rounded-md" />

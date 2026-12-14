@@ -6,6 +6,9 @@
  * it — shown on hover and focus, and always on a touch screen — and its rows in the
  * `CollapsibleContent`, rendered only while open.
  *
+ * The header sticks under the list's own head while its rows scroll past (sticky-heads.tsx), so
+ * the rows on screen always say which group they belong to.
+ *
  * The header doubles as the drag handle when the caller makes it draggable (a manual group
  * order): the header itself, not an added grip, so the row costs no width.
  */
@@ -24,6 +27,8 @@ import {
   cn,
 } from "@prismshadow/penguin-kit";
 import { LineIcon, S } from "@prismshadow/penguin-web/internal";
+
+import { GROUP_HEAD_STICKY } from "./sticky-heads";
 
 /** The drag wiring `groupDragProps` hands a group's header. */
 export interface GroupHeaderDrag {
@@ -110,7 +115,12 @@ export function GroupBlock({
           />
         )}
         <div
-          className={cn("group/header flex min-w-0 items-center gap-1", draggable && "cursor-grab")}
+          data-session-group-head
+          className={cn(
+            "group/header flex min-w-0 items-center gap-1",
+            GROUP_HEAD_STICKY,
+            draggable && "cursor-grab",
+          )}
           {...(draggable ? header : {})}
         >
           {title !== undefined ? (

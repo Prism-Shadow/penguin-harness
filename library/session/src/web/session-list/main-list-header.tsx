@@ -7,6 +7,10 @@
  * Escape and the clear button close it and drop the filter: in a box with text the kit's own
  * Escape empties it (and its `onClear` closes), in an empty box Escape closes, and leaving an
  * empty box closes it too.
+ *
+ * The header sticks to the top of the sidebar's scroller, on the sidebar's fill, so the search,
+ * the options and the create button stay in reach however far the list has scrolled
+ * (sticky-heads.tsx).
  */
 import {
   ChevronDownIcon,
@@ -41,6 +45,7 @@ import type { GroupMode } from "@prismshadow/penguin-web/internal";
 import { WorkspaceSelect } from "@prismshadow/penguin-web/internal-hub";
 
 import type { MainSidebarState } from "./main-sidebar-controller";
+import { LIST_HEAD_STICKY } from "./sticky-heads";
 
 export function renderMainListHeader(scope: MainSidebarState) {
   const {
@@ -108,7 +113,7 @@ export function renderMainListHeader(scope: MainSidebarState) {
       />
     );
   return (
-    <div className="flex h-8 min-w-0 items-center gap-1 px-2">
+    <div data-session-list-head className={cn("flex h-8 min-w-0 items-center gap-1", LIST_HEAD_STICKY)}>
       {searchOpen ? (
         <SearchInput
           ref={searchInputRef}
