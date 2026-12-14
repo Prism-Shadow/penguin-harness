@@ -6,7 +6,8 @@
  * groupImportConnection), and every imported row is bare but for the custom-model context
  * default: it stores nothing but its id (and that default window) and follows the group. The
  * listing arrives in the endpoint's own order and is kept in it; entries that produce no row are
- * counted for the toast (see pickableModelIds and buildImportedRows).
+ * counted for the toast (see pickableModelIds and buildImportedRows). When the listing comes to
+ * nothing, the ids the user types take its place (typedModelIds) and become the same bare rows.
  */
 import type { ProviderConnectionUpdate } from "@prismshadow/penguin-server/api";
 import type { RowState } from "./models-page";
@@ -100,6 +101,17 @@ export function pickableModelIds(listing: readonly string[]): { ids: string[]; d
     ids.push(modelId);
   }
   return { ids, dropped };
+}
+
+/**
+ * The model ids typed into the add-group dialog's model-ID box, the manual path a listing that
+ * came to nothing opens (issue #2193): one per line, and a comma or a space separates ids too,
+ * so a pasted list in any of those shapes reads the same. Blank pieces are separators, not
+ * entries; every other piece goes through the same checks as a listing entry (see
+ * pickableModelIds), so `dropped` counts the unusable ids and the repeats.
+ */
+export function typedModelIds(text: string): { ids: string[]; dropped: number } {
+  return pickableModelIds(text.split(/[\s,]+/).filter((piece) => piece !== ""));
 }
 
 /**

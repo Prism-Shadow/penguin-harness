@@ -88,9 +88,19 @@ The base URL, the protocol and the key you entered are saved once, as the group'
 
 Some ids are never offered in the list, and the result says how many: "Imported {added} models, skipped {skipped} entries". An id is skipped when it is empty, longer than 200 characters, contains control characters, or repeats an id already listed. Models you untick are not counted as skipped.
 
-If the protocol cannot list models ("This protocol cannot list models — add them manually") or the list is empty, nothing is saved and the dialog stays open. A failed detection only turns the protocol suffix amber; you can still pick the protocol by hand or switch back to **Create only**.
+A failed detection only turns the protocol suffix amber; you can still pick the protocol by hand or switch back to **Create only**.
 
 The listing uses `POST /api/projects/:id/models/list` (owner only), which calls MMSP's `listModels()` on that protocol's client with a 20-second limit.
+
+### Type model IDs when the endpoint cannot list them
+
+Many OpenAI-compatible gateways and private deployments do not serve `/models`, or need a different key for it, yet serve completions fine. When fetching the model list comes to nothing — the protocol cannot list models, the request fails, or the list holds no usable id — the dialog says why under the fields and asks you to type the model IDs below (for example "Fetching the model list failed (404 Not Found) — type the model IDs below"), and a **Model IDs** box appears. Nothing is saved yet.
+
+1. In **Model IDs**, type one model id per line (commas or spaces also separate them). Each uses this group's base URL, API key and protocol.
+2. Optionally, select **Test connection** at the box's top-right. It sends one request for the first id with the base URL, key and protocol as typed, says the result in a toast, and saves nothing.
+3. Select **Add {n} models**. They are saved the way an import saves: the connection once, as the group's settings, and the models carry none of it and follow the group. A repeated or unusable id is not added and is counted as skipped ("Added {added} models, skipped {skipped} entries").
+
+**Fetch model list** stays beside that button, so you can fetch again after changing the key or the URL; a list that lands is shown instead of the box, and what you typed stays until the dialog closes. Models added this way can be edited, tested and deleted like imported ones.
 
 ### Delete a group
 
