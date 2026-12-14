@@ -1,0 +1,62 @@
+name: Kit Checks
+
+on:
+  push:
+    branches:
+      - ui-rewrite
+      - "kit/**"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  kit-checks:
+    if: github.repository == 'mizorewww/penguin-harness'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v6
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Typecheck penguin-kit
+        run: pnpm --filter @prismshadow/penguin-kit typecheck
+
+      - name: Test penguin-kit
+        run: pnpm --filter @prismshadow/penguin-kit test
+
+      - name: Typecheck penguin-kit-site
+        run: pnpm --filter @prismshadow/penguin-kit-site typecheck
+
+      - name: Test penguin-kit-site
+        run: pnpm --filter @prismshadow/penguin-kit-site test
+
+      - name: Check kit-native usage
+        run: node packages/web/scripts/check-kit-native.mjs --all
+
+      - name: Build server and plugins
+        run: pnpm --filter "@prismshadow/penguin-server..." --filter "./plugins/**" build
+
+      - name: Typecheck penguin-web
+        run: pnpm --filter @prismshadow/penguin-web typecheck
+
+      - name: Typecheck penguin-ui-gallery
+        run: pnpm --filter @prismshadow/penguin-ui-gallery typecheck
+
+      - name: Test penguin-web
+        run: pnpm --filter @prismshadow/penguin-web test
