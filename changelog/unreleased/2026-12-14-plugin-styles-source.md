@@ -3,6 +3,7 @@
 - **Date:** 2026-12-14
 - **Type:** fix
 - **Scope:** `web`, `task-manager`, `storage`, `browser-automation`
+- **PR:** [#2191](https://github.com/Prism-Shadow/penguin-harness/pull/2191)
 
 [中文版](2026-12-14-plugin-styles-source.zh.md)
 
