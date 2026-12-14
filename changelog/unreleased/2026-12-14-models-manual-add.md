@@ -3,6 +3,7 @@
 - **Date:** 2026-12-14
 - **Type:** fix
 - **Scope:** `web`
+- **PR:** [#2203](https://github.com/Prism-Shadow/penguin-harness/pull/2203)
 - **Issue:** [#2193](https://github.com/Prism-Shadow/penguin-harness/issues/2193)
 
 [中文版](2026-12-14-models-manual-add.zh.md)
