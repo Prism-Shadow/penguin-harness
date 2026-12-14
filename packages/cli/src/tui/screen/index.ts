@@ -1,6 +1,5 @@
 import {
   ProcessTerminal,
-  TuiMainScreen,
   isKeyRelease,
   type OverlayHandle,
   type OverlayOptions,
@@ -25,6 +24,7 @@ import { createTerminalLifecycleGuard, type LifecycleRestoreReason } from "./lif
 import { HelpOverlay, PickerOverlay } from "./overlays.js";
 import { createScreenTheme, detectColorSupport, type ScreenTheme } from "./theme.js";
 import { TranscriptView } from "./transcript.js";
+import { BottomDockedTuiMainScreen } from "./layout.js";
 import type {
   ApprovalRequest,
   ApprovalResult,
@@ -86,7 +86,7 @@ export function createTuiScreen(options: TuiScreenOptions = {}): PenguinTuiScree
   const customShortcuts: readonly HelpShortcut[] = options.customShortcuts ?? [];
   const enableProcessHooks = options.processHooks ?? ownsProcessTerminal;
 
-  const tui = new TuiMainScreen(terminal, showHardwareCursor);
+  const tui = new BottomDockedTuiMainScreen(terminal, showHardwareCursor);
 
   let locale: ScreenLocale = options.locale ?? "en";
   let copy: ScreenCopy = getScreenCopy(locale);
