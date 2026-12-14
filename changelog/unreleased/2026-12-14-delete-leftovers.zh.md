@@ -3,7 +3,7 @@
 - **Date:** 2026-12-14
 - **Type:** fix
 - **Scope:** `server`, `web`, `session`, `project`, `trace`
-- **PR:** [#PRNUM](https://github.com/Prism-Shadow/penguin-harness/pull/PRNUM)
+- **PR:** [#2206](https://github.com/Prism-Shadow/penguin-harness/pull/2206)
 - **Issue:** [#2196](https://github.com/Prism-Shadow/penguin-harness/issues/2196)
 
 [English](2026-12-14-delete-leftovers.md)
