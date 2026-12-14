@@ -3,6 +3,7 @@
 - **Date:** 2026-12-15
 - **Type:** fix
 - **Scope:** `browser-automation`
+- **PR:** [#2233](https://github.com/Prism-Shadow/penguin-harness/pull/2233)
 - **Issue:** [#2040](https://github.com/Prism-Shadow/penguin-harness/issues/2040)
 
 [中文版](2026-12-15-chrome-workbench-tab-scope.zh.md)
