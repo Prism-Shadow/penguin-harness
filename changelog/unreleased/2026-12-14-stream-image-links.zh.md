@@ -3,6 +3,7 @@
 - **Date:** 2026-12-14
 - **Type:** fix
 - **Scope:** `server`, `session`, `trace`, `web`, `docs`
+- **PR:** [#2230](https://github.com/Prism-Shadow/penguin-harness/pull/2230)
 - **Issue:** [#2198](https://github.com/Prism-Shadow/penguin-harness/issues/2198)
 
 [English](2026-12-14-stream-image-links.md)
