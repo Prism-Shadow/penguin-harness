@@ -152,7 +152,7 @@ While the error line, or the "[Aborted]" line left when you press **Stop**, is t
 
 ## Change the thinking level
 
-The composer's thinking level picker offers low, medium, high, xhigh and max.
+The composer's thinking level picker offers the levels the conversation's model tells apart (see [Thinking levels](/models#thinking-levels)): `none` only where the model can turn thinking off, and **Off** / **On** for a model that can only do that.
 
 In a started conversation, the picker shows the agent's configured level (or "—" when the agent sets none) and follows it until you pick one yourself. Until then, your sends carry no level, so changes to the agent's settings keep taking effect. A level you pick is stored on the Session:
 

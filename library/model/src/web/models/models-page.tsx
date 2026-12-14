@@ -77,6 +77,7 @@ import type {
   ModelsUpdateRequest,
   ModelTestRequest,
   ModelUpdateEntry,
+  ModelThinkingDto,
   ModelVisionDetectRequest,
   ProviderConnectionDto,
   ProviderConnectionUpdate,
@@ -87,6 +88,7 @@ import {
   Card,
   Checkbox,
   Chevron,
+  ChoiceGroup,
   ChevronFlip,
   ConfirmModal,
   EmptyState,
@@ -96,6 +98,7 @@ import {
   ICONS,
   ICON_GAP,
   ICON_SIZE,
+  InfoPopover,
   Input,
   Link,
   Modal,
@@ -459,6 +462,13 @@ export interface RowState {
    */
   fastMode: boolean;
   /**
+   * The row's own thinking-level override: the levels the thinking pickers list, a subset of
+   * `thinking.derived` (at least two). Null = no override, the pickers list the derived levels.
+   */
+  thinkingLevels: ModelThinkingDto["derived"] | null;
+  /** What the server derived for the row as saved (read-only); absent from an older server. */
+  thinking?: ModelThinkingDto;
+  /**
    * The row's OWN MMSP client type — an override of its group's. Empty means the row follows its
    * group (connection.ts): a gateway preset follows its group's protocol, a vendor preset is
    * routed by the vendor family its id begins with, and a NEW custom model starts with nothing
@@ -698,6 +708,7 @@ export function toRow(m: ModelsResponse["models"][number]): RowState {
     contextWindow: m.contextWindow !== undefined ? String(m.contextWindow) : "",
     maxTokens: m.maxTokens !== undefined ? String(m.maxTokens) : "",
     fastMode: m.fastMode === true,
+    thinkingLevels: m.thinkingLevels ?? null,
     clientType: m.clientType ?? "",
     cacheRead: m.pricing ? String(m.pricing.cacheRead) : "",
     cacheWrite: m.pricing ? String(m.pricing.cacheWrite) : "",
@@ -712,6 +723,7 @@ export function toRow(m: ModelsResponse["models"][number]): RowState {
   if (m.envKeyMasked !== undefined) row.envKeyMasked = m.envKeyMasked;
   if (m.credential) row.credential = m.credential;
   if (m.discount !== undefined) row.discount = m.discount;
+  if (m.thinking !== undefined) row.thinking = m.thinking;
   return row;
 }
 
@@ -875,6 +887,8 @@ export function rowToEntry(row: RowState, group?: ProviderConnectionDto): ModelU
   if (row.maxTokens.trim() && Number.isFinite(mt) && mt > 0) entry.maxTokens = mt;
   // Off by default: submitted only when enabled (omitting clears the stored annotation; the server never persists false).
   if (row.fastMode) entry.fastMode = true;
+  // No override travels as nothing (omitting clears the stored one).
+  if (row.thinkingLevels !== null) entry.thinkingLevels = row.thinkingLevels;
   const cr = Number(row.cacheRead.trim());
   const cwr = Number(row.cacheWrite.trim());
   const out = Number(row.output.trim());
@@ -3088,6 +3102,7 @@ function ModelDialog({
       contextWindow: "",
       maxTokens: "",
       fastMode: false,
+      thinkingLevels: null,
       clientType: "",
       cacheRead: "",
       cacheWrite: "",
@@ -3167,6 +3182,24 @@ function ModelDialog({
   });
 
   const set = (patch: Partial<RowState>) => draft.patch(patch);
+
+  // The thinking levels the pickers list come from the connection the row is SAVED with: the
+  // server derived them for it. While the id, group, protocol or base URL differ from that (a new
+  // model, or an unsaved edit) there is nothing to choose from yet, and the field says to save.
+  const savedConnection =
+    !isNew &&
+    form.provider === opening.provider &&
+    form.modelId.trim() === opening.modelId.trim() &&
+    form.clientType.trim() === opening.clientType.trim() &&
+    form.baseUrl.trim() === opening.baseUrl.trim();
+  const derivedThinking = savedConnection ? (opening.thinking?.derived ?? []) : [];
+  const chosenThinking = derivedThinking.filter(
+    (level) => form.thinkingLevels === null || form.thinkingLevels.includes(level),
+  );
+  // An older server reports nothing, and a model with one level or none has nothing to narrow.
+  const showThinking = savedConnection
+    ? derivedThinking.length >= 2
+    : isNew || opening.thinking !== undefined;
 
   /**
    * What a failed probe says. An entry its group cannot place fails upstream with MMSP's own
@@ -4232,6 +4265,45 @@ function ModelDialog({
               <p className={`mt-1 text-xs ${toneInk.attention}`}>{S.models.fastModeUnsupported}</p>
             )}
           </div>
+        )}
+      </div>
+    ),
+    // The levels the thinking pickers list: the derived ones, narrowed here. Every level on is no
+    // override (nothing stored); the last two cannot be turned off, since one is no choice.
+    thinking: showThinking && (
+      <div>
+        <span className="mb-1 flex items-center gap-1">
+          <FieldLabel block={false}>{S.models.thinkingLevels}</FieldLabel>
+          <InfoPopover label={S.models.thinkingLevels}>{S.models.thinkingLevelsInfo}</InfoPopover>
+        </span>
+        {savedConnection ? (
+          <>
+            <ChoiceGroup
+              multiple
+              shape="chip"
+              size="sm"
+              aria-label={S.models.thinkingLevels}
+              disabled={!canEdit}
+              options={derivedThinking.map((level) => ({
+                value: level,
+                label: S.chat.thinkingLevelNames[level] ?? level,
+                disabled: chosenThinking.length <= 2 && chosenThinking.includes(level),
+              }))}
+              value={chosenThinking}
+              onChange={(values) => {
+                if (values.length < 2) return;
+                const kept = derivedThinking.filter((level) => values.includes(level));
+                set({ thinkingLevels: kept.length === derivedThinking.length ? null : kept });
+              }}
+            />
+            <p className="mt-1 text-xs text-gray-400 dark:text-gray-500">
+              {S.models.thinkingLevelsMin}
+            </p>
+          </>
+        ) : (
+          <p className="text-xs text-gray-400 dark:text-gray-500">
+            {S.models.thinkingLevelsSaveFirst}
+          </p>
         )}
       </div>
     ),

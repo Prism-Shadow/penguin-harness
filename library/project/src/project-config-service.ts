@@ -146,6 +146,12 @@ import type {
 } from "@prismshadow/penguin-library-model/platform-auth-flow";
 import { detectModelProtocol } from "./protocol-detect.js";
 import { testToolModel } from "@prismshadow/penguin-library-model/tool-model-test";
+import {
+  modelThinkingLevels,
+  offeredThinkingLevels,
+  readThinkingOverride,
+  storedThinkingOverride,
+} from "@prismshadow/penguin-library-model/model-thinking-levels";
 import { migratePenguinGoRoutes } from "./project-config-migrations.js";
 import { presetProjectConfig } from "./project-config-seed.js";
 import {
@@ -1757,6 +1763,10 @@ export class ProjectConfigService implements ProjectConfigStore {
         const maxTokens = optNum(m.max_tokens);
         // Fast mode: TOML annotation only (user-owned); only `true` is reported — absent = off.
         const fastMode = m.fast_mode === true ? true : undefined;
+        // Thinking levels: MMSP's for the client and endpoint the row is actually used with, and
+        // the row's own override narrowing what the pickers list (absent = the derived levels).
+        const thinkingLevels = readThinkingOverride(m.thinking_levels);
+        const mmspLevels = modelThinkingLevels(modelId, eff.clientType, eff.baseUrl);
         // Display name: the explicit TOML field (user-edited) takes priority, then the built-in
         // catalog's label (a name, never sent anywhere). An empty string is not the same as an
         // absent field — absent means "inherit whatever the catalog calls this model", empty
@@ -1811,6 +1821,16 @@ export class ProjectConfigService implements ProjectConfigStore {
           ...(vision !== undefined ? { vision } : {}),
           ...(maxTokens !== undefined ? { maxTokens } : {}),
           ...(fastMode !== undefined ? { fastMode } : {}),
+          ...(thinkingLevels !== undefined ? { thinkingLevels } : {}),
+          ...(mmspLevels !== undefined
+            ? {
+                thinking: {
+                  derived: mmspLevels.derived,
+                  levels: offeredThinkingLevels(mmspLevels.derived, thinkingLevels),
+                  appliesAs: mmspLevels.appliesAs,
+                },
+              }
+            : {}),
           ...(envKey ? { envKey } : {}),
           ...(envKeyMasked !== undefined ? { envKeyMasked } : {}),
           ...(pricingDto ? { pricing: pricingDto } : {}),
@@ -2055,6 +2075,7 @@ export class ProjectConfigService implements ProjectConfigStore {
       delete next.vision;
       delete next.max_tokens;
       delete next.fast_mode;
+      delete next.thinking_levels;
       delete next.pricing;
       delete next.display_name;
       // Leftover key from the old concatenated format (request_model_id): defensively stripped, never written to disk again.
@@ -2089,6 +2110,9 @@ export class ProjectConfigService implements ProjectConfigStore {
       if (entry.maxTokens !== undefined) next.max_tokens = entry.maxTokens;
       // Off by default: only `true` is written to disk (absent = off); omitted or false clears the annotation.
       if (entry.fastMode === true) next.fast_mode = true;
+      // The pickers' override: written only where it names two levels or more (omitted clears it).
+      const thinkingOverride = storedThinkingOverride(entry.thinkingLevels);
+      if (thinkingOverride !== undefined) next.thinking_levels = thinkingOverride;
       if (entry.pricing !== undefined) {
         next.pricing = {
           unit: "usd_per_mtok",

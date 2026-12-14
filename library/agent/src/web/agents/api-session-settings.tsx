@@ -23,6 +23,9 @@ import {
   failureNode,
   ModelCatalogSelect,
   effectiveThinkingLevel,
+  offersThinkingChoice,
+  pickerLevels,
+  sameModelRef,
   ThinkingLevelSelect,
 } from "@prismshadow/penguin-web/internal";
 import { WorkspaceSelect } from "@prismshadow/penguin-web/internal-hub";
@@ -175,6 +178,11 @@ export function ApiSessionSettings({
   });
   const value = { ...settings, ...write.value };
   const locked = disabled || write.busy;
+  /** The model the level applies to: the one set here, else the Project default. */
+  const thinkingRef = value.model ?? models?.defaultModel;
+  const thinkingRow = thinkingRef
+    ? models?.models.find((m) => sameModelRef(m, thinkingRef))
+    : undefined;
   return (
     <RuledSection title={S.agent.apiSessionSettings} info={S.agent.apiSessionSettingsHint}>
       <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
@@ -201,30 +209,35 @@ export function ApiSessionSettings({
             </Button>
           )}
         </div>
-        <div className="min-w-0">
-          <FieldLabel>{S.chat.thinkingLevel}</FieldLabel>
-          <ThinkingLevelSelect
-            variant="form"
-            value={value.thinkingLevel ?? defaultThinking}
-            disabled={locked}
-            {...(settings.thinkingLevel !== null ? { storedLevel: settings.thinkingLevel } : {})}
-            onChange={(level) =>
-              void write.set({
-                thinkingLevel: level as NonNullable<AgentApiSettings["thinkingLevel"]>,
-              })
-            }
-          />
-          {value.thinkingLevel !== null && (
-            <Button
-              size="sm"
-              variant="ghost"
+        {/* The level applies to the model above (the Project default when none is set): that
+            model's levels, and no field at all for a model with nothing to choose. */}
+        {offersThinkingChoice(pickerLevels(thinkingRow)) && (
+          <div className="min-w-0">
+            <FieldLabel>{S.chat.thinkingLevel}</FieldLabel>
+            <ThinkingLevelSelect
+              variant="form"
+              value={value.thinkingLevel ?? defaultThinking}
               disabled={locked}
-              onClick={() => void write.set({ thinkingLevel: null })}
-            >
-              {S.common.reset}
-            </Button>
-          )}
-        </div>
+              row={thinkingRow}
+              {...(settings.thinkingLevel !== null ? { storedLevel: settings.thinkingLevel } : {})}
+              onChange={(level) =>
+                void write.set({
+                  thinkingLevel: level as NonNullable<AgentApiSettings["thinkingLevel"]>,
+                })
+              }
+            />
+            {value.thinkingLevel !== null && (
+              <Button
+                size="sm"
+                variant="ghost"
+                disabled={locked}
+                onClick={() => void write.set({ thinkingLevel: null })}
+              >
+                {S.common.reset}
+              </Button>
+            )}
+          </div>
+        )}
         <div className="min-w-0 md:col-span-2">
           <FieldLabel>{S.chat.workspace}</FieldLabel>
           <WorkspaceSelect

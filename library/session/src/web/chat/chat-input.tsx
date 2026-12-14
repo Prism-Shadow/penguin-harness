@@ -1239,10 +1239,8 @@ export function ChatInput({
   const stopAction = isStopAction(status, midRun);
   // Display-only model badge text (see the badge below): the catalog's display name when the
   // model is known, the raw id otherwise.
-  const lockedModelLabel = (() => {
-    const m = models?.find((x) => sameModelRef(x, modelRef));
-    return m ? modelLabel(m) : (modelRef?.modelId ?? "…");
-  })();
+  const modelRow = models?.find((x) => sameModelRef(x, modelRef));
+  const lockedModelLabel = modelRow ? modelLabel(modelRow) : (modelRef?.modelId ?? "…");
   // Read from the module set at every render, so a dismissal survives a trip away and back and
   // never suppresses another Session's or model's notice; a dismissal bumps the counter to render.
   const [, setDismissals] = useState(0);
@@ -2867,6 +2865,7 @@ export function ChatInput({
                 value={thinkingLevel ?? null}
                 onChange={onChangeThinkingLevel}
                 disabled={busy}
+                row={modelRow}
               />
             )}
             {/* Session state: the Session's pinned thinking level (editable) — displays the
@@ -2881,6 +2880,7 @@ export function ChatInput({
                 onChange={onChangeTurnThinkingLevel}
                 disabled={busy}
                 direction="up"
+                row={modelRow}
               />
             )}
             {/* Left of the send button: the model selector. In draft state it picks the model the

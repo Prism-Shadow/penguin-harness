@@ -2,9 +2,10 @@
  * Thinking-level control (pure logic, shared by chat's `/thinking`, the `--thinking`
  * startup flag on run/chat, and unit tests).
  *
- * The selectable levels are core's DEFAULT_CHAT_THINKING_LEVELS (low/medium/high/xhigh/max),
- * mirroring the web pickers: "none" stays a valid stored config value but is never offered
- * for selection (many models cannot disable thinking).
+ * The accepted levels are core's DEFAULT_CHAT_THINKING_LEVELS, all six ("none" included). A
+ * model distinguishes only some of them: bare `/thinking` lists the conversation's model's own
+ * levels where the server reports them, and a level the model does not list is accepted as it
+ * is (the request carries it unchanged) with a line naming the level it applies as there.
  *
  * Semantics (aligned with the web active-session picker; the thinking level is the
  * SOFT-limited runtime parameter):
@@ -54,6 +55,29 @@ export function resolveThinkingLevel(
   if (level !== null) return level;
   process.stderr.write(`${t.thinkingInvalid(thinking)}\n`);
   process.exit(1);
+}
+
+/** A model row's thinking levels as GET models reports them (`ModelInfo.thinking`, a structural subset). */
+export interface ModelThinkingFacts {
+  levels: readonly string[];
+  appliesAs: Readonly<Partial<Record<string, string>>>;
+}
+
+/** The levels `/thinking` offers on a model: its own where it has two or more, else undefined (every level). */
+export function thinkingChoices(
+  thinking: ModelThinkingFacts | undefined,
+): readonly string[] | undefined {
+  return thinking !== undefined && thinking.levels.length >= 2 ? thinking.levels : undefined;
+}
+
+/** The level `level` applies as on a model that does not list it; undefined where it lists it, or says nothing. */
+export function appliedOnModel(
+  thinking: ModelThinkingFacts | undefined,
+  level: string,
+): string | undefined {
+  if (thinking === undefined || thinking.levels.includes(level)) return undefined;
+  const applied = thinking.appliesAs[level];
+  return applied !== undefined && applied !== level ? applied : undefined;
 }
 
 /** The slices of Agent the fallback chain reads (structurally satisfied by core's Agent; keeps test doubles small). */

@@ -135,6 +135,7 @@ function fromLocal(entry: ModelEntry): ModelUpdateEntry {
     ...(entry.vision !== undefined ? { vision: entry.vision } : {}),
     ...(entry.max_tokens !== undefined ? { maxTokens: entry.max_tokens } : {}),
     ...(entry.fast_mode === true ? { fastMode: true } : {}),
+    ...(entry.thinking_levels !== undefined ? { thinkingLevels: entry.thinking_levels } : {}),
     ...(entry.pricing !== undefined
       ? {
           pricing: {
@@ -171,6 +172,7 @@ function fromRemote(info: ModelInfo): ModelUpdateEntry {
     ...(info.vision !== undefined ? { vision: info.vision } : {}),
     ...(info.maxTokens !== undefined ? { maxTokens: info.maxTokens } : {}),
     ...(info.fastMode === true ? { fastMode: true } : {}),
+    ...(info.thinkingLevels !== undefined ? { thinkingLevels: info.thinkingLevels } : {}),
     ...(info.pricing !== undefined ? { pricing: info.pricing } : {}),
     ...(info.credential?.baseUrl !== undefined ? { baseUrl: info.credential.baseUrl } : {}),
   };

@@ -4,6 +4,7 @@
  * the pricing/balance types. Declared apart from what implements them — the server's
  * ProjectConfigStore and model services implement the reads and writes these name.
  */
+import type { ThinkingLevelName } from "@prismshadow/penguin-core";
 import type { ModelRefDto } from "@prismshadow/penguin-library-agent-api";
 
 // ---------------------------------------------------------------------------
@@ -120,6 +121,17 @@ export interface ModelInfo {
    * unset = off. Models without a fast tier reject requests carrying it.
    */
   fastMode?: boolean;
+  /**
+   * The row's own `thinking_levels` override as stored: the levels its pickers offer, a subset of
+   * `thinking.derived`. Absent = no override (the pickers offer the derived levels).
+   */
+  thinkingLevels?: ThinkingLevelName[];
+  /**
+   * What the row's thinking-level pickers offer, from MMSP for the row's effective client and
+   * endpoint. Absent from a server that predates per-model levels, and where MMSP routes nothing:
+   * the pickers then offer the generic ladder.
+   */
+  thinking?: ModelThinkingDto;
   pricing?: ModelPricingDto;
   /** Running promotion for this row — a fraction in (0, 1) off `pricing`, which is the list price — read from web.db. Absent when the row has none. */
   discount?: number;
@@ -144,6 +156,16 @@ export interface ModelInfo {
   /** The connection the row is actually used with, and where each value comes from. */
   effective: ModelEffectiveConnection;
   isDefault: boolean;
+}
+
+/** A row's thinking levels, as the pickers use them. */
+export interface ModelThinkingDto {
+  /** MMSP's levels for the row: distinct effective levels low to high, `none` only where thinking can be turned off. Empty = no thinking parameter is sent. */
+  derived: ThinkingLevelName[];
+  /** The levels the pickers list: the override kept to `derived`, else `derived`. Fewer than two = no picker. */
+  levels: ThinkingLevelName[];
+  /** For each generic level, the listed level a request at it applies as (a stored level outside `levels` displays as this). */
+  appliesAs: Partial<Record<ThinkingLevelName, ThinkingLevelName>>;
 }
 
 /** Read-only credential display: masked key and creation time; plaintext is never sent. */
@@ -228,6 +250,11 @@ export interface ModelUpdateEntry {
   maxTokens?: number;
   /** Per-model fast mode: only `true` is persisted; omitted or `false` clears the annotation (absent = off). */
   fastMode?: boolean;
+  /**
+   * The pickers' thinking levels for this row: kept to the levels derived for the row's
+   * connection, at least two; omitted, or every derived level, clears the override.
+   */
+  thinkingLevels?: ThinkingLevelName[];
   pricing?: ModelPricingDto;
   /**
    * Promotion to store for this row, a fraction in (0, 1) off `pricing`; `null` clears it. Omitted

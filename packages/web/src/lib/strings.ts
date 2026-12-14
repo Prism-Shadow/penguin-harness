@@ -2823,6 +2823,15 @@ export const zh = {
     detectVisionNo: "该模型不接受图片输入，视觉保持关闭",
     /** Shown only while the vision switch is OFF: images are then read via the configured vision proxy model (read_file hands them to it). */
     visionOffProxyHint: "使用视觉代理模型读图",
+    /** Field label for the per-model thinking-level override in the dialog's details: which of the model's levels the thinking pickers list. */
+    thinkingLevels: "思考等级",
+    /** The override's meaning, behind the label's "?": it narrows the pickers and nothing else. */
+    thinkingLevelsInfo:
+      "对话与设置里的思考等级选择器只列出这里选中的等级。这里列出的等级来自该模型在当前协议下真正区分得开的档位；全部选中即不覆盖。已存的等级不受影响，请求照旧发出。",
+    /** Format rule under the chips, kept visible: the pickers need two levels to choose between. */
+    thinkingLevelsMin: "至少保留两档",
+    /** Shown instead of the chips on a new model, or while the draft's id, group, protocol or base URL differ from what is saved: the levels are derived for the saved connection. */
+    thinkingLevelsSaveFirst: "保存后即可从该模型的思考等级中选择",
     /** Switch label for the per-model fast mode (the provider's premium faster serving tier); the switch is only rendered for models whose MMSP client can carry the parameter. */
     fastMode: "快速模式",
     /** Shown while the fast-mode switch is ON (and as the label's hover title): what it buys, and that the recorded prices do not follow the premium rate. */
@@ -4463,6 +4472,9 @@ export const zh = {
     chooseAgent: "选择 Agent",
     chooseModel: "选择模型",
     thinkingLevel: "思考等级",
+    /** The two rows of a picker for a model that can only turn thinking off or on. */
+    thinkingOff: "关闭",
+    thinkingOn: "开启",
     /** Tier names for every surface that DISPLAYS an already-chosen level — the composer picker's trigger and tooltip, the mid-chat switch dialog and its toasts, the Project chat-defaults control and its read-only row. Chinese only, no wire value (per maintainer request): once the tier is picked, the English spelling is noise on a control this narrow, and it reads badly inside the 「…」 of the switch prose. `none` exists purely to display a stored legacy value — it is never offered as a choice (many models cannot disable thinking). */
     thinkingLevelNames: {
       none: "无",
@@ -6703,6 +6715,8 @@ export const zh = {
       thinkingLevelDefault: (level: string): string => `Project 默认（${level}）`,
       thinkingLevelPinned: (level: string): string =>
         `当前工位会话已单独固定为「${level}」，此设置自下次换工位起对工位生效。`,
+      /** In place of the select when the employee's model has fewer than two levels to choose between. */
+      thinkingLevelNoChoice: "该员工所用的模型没有可调的思考等级。",
     },
     calendar: {
       title: "日历",

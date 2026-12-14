@@ -13,14 +13,22 @@
  *   (completed, failed or still running), and the pick is applied once it settles, even when
  *   the compaction failed or never started.
  * - The in-session picker follows the Agent config until a level is pinned on the Session.
+ * - A picker lists its model's own levels (the generic ladder where no model, or an older
+ *   server, says), hides with fewer than two, reads Off / On for "none" plus one level, and shows
+ *   a stored level the model does not list as the level it applies as there.
  */
 import { describe, expect, it } from "vitest";
 import {
+  appliedLevel,
   compactionSettledSince,
   compactionTally,
   effectiveThinkingLevel,
   heldThinkingSwitch,
+  isOnOffLadder,
   needsThinkingSwitchConfirm,
+  offersThinkingChoice,
+  pickerLevelLabel,
+  pickerLevels,
   prefixCacheAtRisk,
   sessionThinkingLevel,
   thinkingLevelLabel,
@@ -277,5 +285,61 @@ describe("sessionThinkingLevel (what the in-session picker shows and sends)", ()
 
   it("nothing pinned and no config yet (still loading): no level to display", () => {
     expect(sessionThinkingLevel("", "")).toBe("");
+  });
+});
+
+describe("per-model levels (what a picker lists and shows for a model row)", () => {
+  // DeepSeek's shape: medium and xhigh go out as high upstream, so they are not listed.
+  const deepseek = {
+    thinking: {
+      levels: ["none", "low", "high", "max"],
+      appliesAs: {
+        none: "none",
+        low: "low",
+        medium: "high",
+        high: "high",
+        xhigh: "high",
+        max: "max",
+      },
+    },
+  };
+  // Kimi's shape: thinking is off or on, every "on" level sends the same thing.
+  const kimi = {
+    thinking: {
+      levels: ["none", "low"],
+      appliesAs: { none: "none", low: "low", medium: "low", high: "low", xhigh: "low", max: "low" },
+    },
+  };
+  const silent = { thinking: { levels: [], appliesAs: {} } };
+  const onOff = { off: "Off", on: "On" };
+
+  it("lists the row's own levels, and the generic ladder with no row or no report", () => {
+    expect(pickerLevels(deepseek)).toEqual(["none", "low", "high", "max"]);
+    expect(pickerLevels(undefined)).toEqual(["low", "medium", "high", "xhigh", "max"]);
+    expect(pickerLevels({})).toEqual(["low", "medium", "high", "xhigh", "max"]);
+  });
+
+  it("offers a choice only with two levels or more", () => {
+    expect(offersThinkingChoice(pickerLevels(silent))).toBe(false);
+    expect(offersThinkingChoice(["high"])).toBe(false);
+    expect(offersThinkingChoice(pickerLevels(kimi))).toBe(true);
+  });
+
+  it("reads none plus one level as Off / On, and anything else by tier name", () => {
+    expect(isOnOffLadder(pickerLevels(kimi))).toBe(true);
+    expect(isOnOffLadder(pickerLevels(deepseek))).toBe(false);
+    expect(pickerLevelLabel(NAMES, onOff, pickerLevels(kimi), "none")).toBe("Off");
+    expect(pickerLevelLabel(NAMES, onOff, pickerLevels(kimi), "low")).toBe("On");
+    expect(pickerLevelLabel(NAMES, onOff, pickerLevels(deepseek), "none")).toBe("none");
+  });
+
+  it("shows a stored level the model does not list as the level it applies as", () => {
+    expect(appliedLevel(deepseek, "medium")).toBe("high");
+    expect(appliedLevel(deepseek, "xhigh")).toBe("high");
+    expect(appliedLevel(kimi, "max")).toBe("low");
+    // A listed level, nothing stored, or nothing reported: shown as it is.
+    expect(appliedLevel(deepseek, "max")).toBe("max");
+    expect(appliedLevel(deepseek, "")).toBe("");
+    expect(appliedLevel(undefined, "medium")).toBe("medium");
   });
 });

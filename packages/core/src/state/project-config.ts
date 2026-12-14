@@ -34,7 +34,7 @@ import type {
   CommandPolicyRule,
   ThinkingLevelName,
 } from "../interfaces/index.js";
-import { SUBAGENT_THINKING_LEVELS } from "../interfaces/index.js";
+import { THINKING_LEVEL_NAMES } from "../interfaces/index.js";
 import { atomicWriteFile } from "../internal/atomic-write.js";
 import { NPM_PACKAGE_NAME } from "../plugin/package-json.js";
 import { isValidFeatureIdent } from "../plugin/table.js";
@@ -137,6 +137,13 @@ export interface ModelEntry {
    * builtin catalog.
    */
   fast_mode?: boolean;
+  /**
+   * The thinking levels the Harness's selectors offer for this model: a subset of the levels the
+   * server derives from MMSP for the row's client, at least two. Narrows the pickers only — a
+   * request still carries whatever level is stored. Absent = the derived list. Core never reads
+   * it; it is kept here so an upsert does not drop it.
+   */
+  thinking_levels?: ThinkingLevelName[];
   /** Pricing info; absent means this Model's cost isn't counted. */
   pricing?: ModelPricing;
   /**
@@ -163,15 +170,14 @@ export const CHAT_APPROVAL_MODES = ["allow-all", "deny-all", "read-only", "alway
 export type ChatApprovalMode = (typeof CHAT_APPROVAL_MODES)[number];
 
 /**
- * Thinking levels storable in `[default_chat]`: the selectable tiers only — never
- * `"none"` (the project default is a fallback for Agents without an explicit level, and
- * "no thinking" is not offered as a default; see the web picker's SELECTABLE_THINKING_LEVELS).
- * One ladder with the levels `run_subagent` takes (SUBAGENT_THINKING_LEVELS), so the two cannot
- * disagree.
+ * Thinking levels storable in `[default_chat]`: all six. The pickers offer each model's own
+ * levels, and `"none"` is one of them for a model that can turn thinking off, so the default
+ * may be `"none"` too; a model that cannot applies it as its lowest level, as with any level it
+ * does not distinguish. The CLI's `--thinking` and `/thinking` take the same set.
  */
-export type DefaultChatThinkingLevel = Exclude<ThinkingLevelName, "none">;
+export type DefaultChatThinkingLevel = ThinkingLevelName;
 export const DEFAULT_CHAT_THINKING_LEVELS: readonly DefaultChatThinkingLevel[] =
-  SUBAGENT_THINKING_LEVELS;
+  THINKING_LEVEL_NAMES;
 
 /**
  * New-chat defaults (`[default_chat]`): per-Project prefill for newly created chats.
@@ -1180,6 +1186,10 @@ export async function addModel(
   const fastMode = entry.fast_mode ?? existing?.fast_mode;
   if (fastMode === true) {
     modelEntry.fast_mode = true;
+  }
+  // The selectors' override: no caller of this function sets it, so it is kept as-is.
+  if (existing?.thinking_levels !== undefined) {
+    modelEntry.thinking_levels = existing.thinking_levels;
   }
   // The three price buckets are merged field by field: an unspecified bucket keeps its existing
   // value (the same policy as context_window/credential); the unit is fixed to usd_per_mtok, and

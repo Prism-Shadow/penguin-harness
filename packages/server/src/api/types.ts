@@ -173,6 +173,7 @@ import type {
   ProviderConnectionResponse,
   ProviderConnectionUpdate,
   ModelEffectiveConnection,
+  ModelThinkingDto,
   CredentialInfo,
 } from "@prismshadow/penguin-library-model";
 import type {
@@ -809,6 +810,7 @@ export type {
   ProviderConnectionResponse,
   ProviderConnectionUpdate,
   ModelEffectiveConnection,
+  ModelThinkingDto,
   CredentialInfo,
 };
 

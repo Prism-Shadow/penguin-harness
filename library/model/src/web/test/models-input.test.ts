@@ -52,6 +52,7 @@ import {
   keyStatusText,
   nextPointers,
   rowRef,
+  rowToEntry,
   toRow,
   type RowState,
 } from "@prismshadow/penguin-library-model/web/models/models-page";
@@ -341,6 +342,15 @@ describe("toRow (DTO → row edit state)", () => {
     expect(fast.fastMode).toBe(true);
     const plain = toRow(dto({ provider: "custom", modelId: "local-qwen" }));
     expect(plain.fastMode).toBe(false);
+  });
+
+  it("sends a row's thinking-level override back on save, and nothing for a row without one", () => {
+    const narrowed = toRow(
+      dto({ provider: "deepseek", modelId: "deepseek-v4-pro", thinkingLevels: ["none", "max"] }),
+    );
+    expect(rowToEntry(narrowed).thinkingLevels).toEqual(["none", "max"]);
+    const plain = toRow(dto({ provider: "deepseek", modelId: "deepseek-v4-pro" }));
+    expect(rowToEntry(plain)).not.toHaveProperty("thinkingLevels");
   });
 });
 
@@ -716,7 +726,7 @@ describe("the model dialogs' Details fold", () => {
   it("leaves only the model's id, name and group in view when adding", () => {
     // Every block below the identity fields is folded: a new model follows its group.
     expect([...foldedSlots(true)].sort()).toEqual(
-      ["actions", "apiKey", "baseUrl", "capabilities", "limits", "pricing"].sort(),
+      ["actions", "apiKey", "baseUrl", "capabilities", "limits", "pricing", "thinking"].sort(),
     );
   });
 
@@ -724,7 +734,7 @@ describe("the model dialogs' Details fold", () => {
     const folded = foldedSlots(false);
     for (const slot of ["actions", "apiKey", "baseUrl"] as const)
       expect(folded.has(slot)).toBe(false);
-    for (const slot of ["limits", "pricing", "capabilities"] as const) {
+    for (const slot of ["limits", "pricing", "capabilities", "thinking"] as const) {
       expect(folded.has(slot)).toBe(true);
     }
   });

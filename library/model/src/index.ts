@@ -25,6 +25,7 @@ export type {
   CredentialInfo,
   ConnectionSourceDto,
   ModelEffectiveConnection,
+  ModelThinkingDto,
   ModelsResponse,
   ModelUpdateEntry,
   ModelsUpdateRequest,
