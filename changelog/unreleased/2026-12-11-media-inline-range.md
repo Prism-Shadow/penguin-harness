@@ -3,6 +3,7 @@
 - **Date:** 2026-12-11
 - **Type:** feature
 - **Scope:** `workspace`, `server`
+- **PR:** [#2186](https://github.com/Prism-Shadow/penguin-harness/pull/2186)
 
 [中文版](2026-12-11-media-inline-range.zh.md)
 
