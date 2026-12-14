@@ -290,7 +290,7 @@ export function ErrorsPanel({
           {/* The three leading columns are fixed-width and the message column takes the rest, so
               the table has a minimum below which `table-fixed` starves the message column down to
               zero width and pushes the other three past the edge. `min-w` states that floor (the
-              three columns plus about 150px of message, so the table fits the full-width card
+              three columns plus about 130px of message, so the table fits the full-width card
               beside the sidebar at 1024px), and this box scrolls it sideways when the card is
               narrower still: the page itself must never scroll sideways (styles.css).
               `overflow-y-clip` keeps browsers from reserving a vertical scrollbar gutter beside
@@ -303,7 +303,8 @@ export function ErrorsPanel({
                     tool_failed:exec_command); a longer one wraps rather than truncates, since
                     the code carries the tool name and cutting it would hide which tool failed. */}
                 <Th className="w-60">{S.usage.errorsColCode}</Th>
-                <Th className="w-20">{S.usage.errorsColKind}</Th>
+                {/* Room for the widest kind badge ("Unexpected") and the cell's gap after it. */}
+                <Th className="w-24">{S.usage.errorsColKind}</Th>
                 <Th>{S.usage.errorsColMessage}</Th>
               </tr>
             </thead>
