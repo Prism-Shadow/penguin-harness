@@ -5,6 +5,8 @@ import type { ScreenLocale } from "./types.js";
 export interface ApprovalCopy {
   readonly locale: ScreenLocale;
   readonly promptTitle: (toolName: string) => string;
+  readonly requestingSubagent: (origin: string) => string;
+  readonly policyReason: (rule: string) => string;
   readonly modelExplanation: (text: string) => string;
   readonly commandLabel: string;
   readonly allowLabel: string;
@@ -38,6 +40,8 @@ const EN_APPROVAL_COPY: ApprovalCopy = {
         return `Allow ${clean}?`;
     }
   },
+  requestingSubagent: (origin) => `Subagent: ${origin}`,
+  policyReason: (rule) => (rule ? `Policy rule: ${rule}` : "Policy rule requires approval"),
   modelExplanation: (text) => `Model explanation: ${text}`,
   commandLabel: "Command:",
   allowLabel: "Allow",
@@ -71,6 +75,8 @@ const ZH_APPROVAL_COPY: ApprovalCopy = {
         return `允许调用 ${clean}？`;
     }
   },
+  requestingSubagent: (origin) => `子 Agent：${origin}`,
+  policyReason: (rule) => (rule ? `命令策略规则：${rule}` : "命令策略规则要求确认"),
   modelExplanation: (text) => `模型说明：${text}`,
   commandLabel: "命令：",
   allowLabel: "允许",

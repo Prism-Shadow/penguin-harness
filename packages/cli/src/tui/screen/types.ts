@@ -207,6 +207,8 @@ export interface ApprovalRequest {
   readonly explanation?: string;
   readonly summary?: string;
   readonly origin?: string;
+  /** Command-policy reason when a policy `ask` rule triggered approval; absent for normal approval mode. */
+  readonly reason?: { readonly kind: "policy"; readonly rule: string };
   readonly payload?: string;
   readonly isDiff?: boolean;
   readonly options?: readonly ApprovalOption[];

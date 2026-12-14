@@ -23,8 +23,12 @@ export interface TerminalViewportSize {
 const DEFAULT_VIEWPORT_SIZE: TerminalViewportSize = { columns: 80, rows: 24 };
 const MAX_APPROVAL_PANEL_ROWS = 22;
 
-// Additional invisible/bidi formatting marks stripped from untrusted model explanation prose.
-const EXTRA_EXPLANATION_INVISIBLES = /[\u061c\u200b\u200e\u200f\u2060\ufeff]/g;
+// Additional invisible/bidi formatting marks stripped from untrusted single-line metadata/prose.
+const EXTRA_INVISIBLES = /[\u061c\u200b\u200e\u200f\u2060\ufeff]/g;
+
+function sanitizeMetadata(text: string): string {
+  return sanitizeSingleLine(text.replace(EXTRA_INVISIBLES, ""));
+}
 
 function resolveApprovalMaxHeight(terminalRows: number): number {
   const rows = Math.max(1, Math.floor(terminalRows));
@@ -47,6 +51,7 @@ interface CachedBodyLines {
 }
 
 interface ApprovalLayout {
+  readonly metaLines: readonly string[];
   readonly bodyLines: readonly string[];
   readonly needsPaging: boolean;
   readonly viewportLines: number;
@@ -236,10 +241,16 @@ export class ApprovalPanel implements Component, Focusable {
     lines.push(this.theme.border("─".repeat(safeWidth)));
 
     const titleText = this.approvalCopy.promptTitle(this.request.toolName);
-    const originPart = this.request.origin
-      ? `  ${this.theme.dim(`[${sanitizeSingleLine(this.request.origin)}]`)}`
-      : "";
-    lines.push(truncateToWidth(`${this.theme.bold(titleText)}${originPart}`, safeWidth, "…"));
+    const cleanOrigin = this.request.origin ? sanitizeMetadata(this.request.origin) : "";
+    const inlineOrigin =
+      cleanOrigin.length > 0 && layout.metaLines.length === 0
+        ? `  ${this.theme.dim(`[${cleanOrigin}]`)}`
+        : "";
+    lines.push(truncateToWidth(`${this.theme.bold(titleText)}${inlineOrigin}`, safeWidth, "…"));
+
+    for (const metaRow of layout.metaLines) {
+      lines.push(metaRow);
+    }
 
     if (layout.bodyLines.length > 0) {
       this.scrollOffset = Math.max(0, Math.min(this.scrollOffset, layout.maxScrollOffset));
@@ -301,24 +312,67 @@ export class ApprovalPanel implements Component, Focusable {
     this.scrollOffset = Math.max(0, Math.min(layout.maxScrollOffset, current + delta));
   }
 
+  private buildMetaLines(width: number): readonly string[] {
+    const req = this.request;
+    if (req === null) return [];
+    const safeWidth = Math.max(1, width);
+    const indent = safeWidth >= 4 ? "  " : "";
+    const lineWidth = Math.max(1, safeWidth - indent.length);
+    const meta: string[] = [];
+
+    const cleanOrigin = req.origin ? sanitizeMetadata(req.origin) : "";
+    if (cleanOrigin.length > 0) {
+      const labeled = stripTerminalSequences(
+        truncateToWidth(this.approvalCopy.requestingSubagent(cleanOrigin), lineWidth, "…"),
+      );
+      meta.push(`${indent}${this.theme.accent(labeled)}`);
+    }
+
+    if (req.reason?.kind === "policy") {
+      const cleanRule = sanitizeMetadata(req.reason.rule);
+      const labeled = stripTerminalSequences(
+        truncateToWidth(this.approvalCopy.policyReason(cleanRule), lineWidth, "…"),
+      );
+      meta.push(`${indent}${this.theme.warning(labeled)}`);
+    }
+
+    return meta;
+  }
+
   private resolveLayout(width: number): ApprovalLayout {
     const maxPanelLines = resolveApprovalMaxHeight(this.getTerminalSize().rows);
-    const fixedChrome = 3 + this.options.length; // top rule + heading + options + 1 hints row
-    const unpagedCapacity = Math.max(1, maxPanelLines - fixedChrome);
-    const pagedCapacity = Math.max(1, maxPanelLines - fixedChrome - 1);
+    const baseChrome = 3 + this.options.length; // top rule + heading + options + 1 hints row
+    const allMetaLines = this.buildMetaLines(width);
+    const maxUnpagedMeta = Math.max(0, maxPanelLines - baseChrome - 1);
+    const maxPagedMeta = Math.max(0, maxPanelLines - baseChrome - 2);
+    let metaLines = allMetaLines.slice(0, maxUnpagedMeta);
+    let fixedChrome = baseChrome + metaLines.length;
+    let unpagedCapacity = Math.max(1, maxPanelLines - fixedChrome);
     const initialBudget = Math.min(2, unpagedCapacity - 1);
     let bodyLines = this.getBodyLines(width, initialBudget);
     let needsPaging = bodyLines.length > unpagedCapacity;
     if (needsPaging) {
-      const pagedBudget = Math.min(2, pagedCapacity - 1);
-      if (pagedBudget < initialBudget) {
-        bodyLines = this.getBodyLines(width, pagedBudget);
+      if (metaLines.length > maxPagedMeta) {
+        metaLines = allMetaLines.slice(0, maxPagedMeta);
+        fixedChrome = baseChrome + metaLines.length;
+        unpagedCapacity = Math.max(1, maxPanelLines - fixedChrome);
         needsPaging = bodyLines.length > unpagedCapacity;
       }
+      if (needsPaging) {
+        const pagedCapacity = Math.max(1, maxPanelLines - fixedChrome - 1);
+        const pagedBudget = Math.min(2, pagedCapacity - 1);
+        if (pagedBudget !== initialBudget) {
+          bodyLines = this.getBodyLines(width, pagedBudget);
+          needsPaging = bodyLines.length > unpagedCapacity;
+        }
+      }
     }
-    const viewportLines = needsPaging ? pagedCapacity : unpagedCapacity;
+    const viewportLines = needsPaging
+      ? Math.max(1, maxPanelLines - fixedChrome - 1)
+      : unpagedCapacity;
     const maxScrollOffset = needsPaging ? Math.max(0, bodyLines.length - viewportLines) : 0;
     return {
+      metaLines,
       bodyLines,
       needsPaging,
       viewportLines,
@@ -367,9 +421,7 @@ export class ApprovalPanel implements Component, Focusable {
       }
     };
 
-    const cleanExplanation = req.explanation
-      ? sanitizeSingleLine(req.explanation.replace(EXTRA_EXPLANATION_INVISIBLES, ""))
-      : "";
+    const cleanExplanation = req.explanation ? sanitizeMetadata(req.explanation) : "";
     const hasExplanation = cleanExplanation.length > 0;
     const hasPayload = req.payload !== undefined && req.payload.length > 0;
     const cleanSummary = req.summary ? sanitizeMultiline(req.summary).trim() : "";

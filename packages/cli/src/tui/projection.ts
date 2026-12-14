@@ -596,23 +596,46 @@ function extractApprovalContent(
   return summary !== undefined ? { summary } : {};
 }
 
+function resolveApprovalOrigin(
+  tc: AmspRecord<ToolCallPayload>,
+  pending?: PendingApproval,
+): readonly string[] | undefined {
+  if (pending?.origin && pending.origin.length > 0) return pending.origin;
+  if (tc.origin && tc.origin.length > 0) return tc.origin;
+  if (pending?.toolCall.origin && pending.toolCall.origin.length > 0) {
+    return pending.toolCall.origin;
+  }
+  return undefined;
+}
+
+function formatApprovalOrigin(origin: readonly string[]): string {
+  return origin.map((hop) => `agent-${shortId(hop)}`).join(" › ");
+}
+
 /** Builds an inline `ApprovalRequest` for `ApprovalPanel` from an AMSP tool call record. */
 export function projectApprovalRequest(
   tc: AmspRecord<ToolCallPayload>,
   pending?: PendingApproval,
 ): ApprovalRequest {
-  const origin =
-    tc.origin && tc.origin.length > 0
-      ? `agent-${shortId(tc.origin[tc.origin.length - 1]!)}`
+  const originChain = resolveApprovalOrigin(tc, pending);
+  const origin = originChain !== undefined ? formatApprovalOrigin(originChain) : undefined;
+  const id =
+    pending?.key !== undefined && pending.key.length > 0
+      ? pending.key
+      : callKey(tc.payload.tool_call_id, originChain);
+  const reason =
+    pending?.reason !== undefined
+      ? { kind: pending.reason.kind, rule: pending.reason.rule }
       : undefined;
   const content = extractApprovalContent(tc.payload.name, tc.payload.arguments, pending);
 
   return {
-    id: callKey(tc.payload.tool_call_id, tc.origin),
+    id,
     toolName: tc.payload.name,
     ...(content.explanation !== undefined ? { explanation: content.explanation } : {}),
     ...(content.summary !== undefined ? { summary: content.summary } : {}),
     ...(origin !== undefined ? { origin } : {}),
+    ...(reason !== undefined ? { reason } : {}),
     ...(content.payload !== undefined ? { payload: content.payload } : {}),
   };
 }
