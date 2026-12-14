@@ -468,7 +468,7 @@ const KNOWN_FILE_TOOL_KEYS: Readonly<Record<string, ReadonlySet<string>>> = {
 };
 
 function formatInlineArgValue(value: unknown): string {
-  if (typeof value === "string" && !value.includes("\n")) return value;
+  if (typeof value === "string" && !/[\r\n]/.test(value)) return value;
   return JSON.stringify(value);
 }
 
@@ -476,7 +476,7 @@ function extractApprovalContent(
   name: string,
   argsJson: string,
   pending?: PendingApproval,
-): { readonly summary?: string; readonly payload?: string } {
+): { readonly explanation?: string; readonly summary?: string; readonly payload?: string } {
   const parsed = parseJsonArgs(argsJson);
   const args = asRecord(parsed);
 
@@ -515,18 +515,25 @@ function extractApprovalContent(
           : undefined;
     if (cmdKey !== undefined) {
       const cmd = args[cmdKey] as string;
+      const explanation =
+        typeof args.description === "string" && args.description.trim().length > 0
+          ? args.description
+          : undefined;
+      let workdirLine: string | undefined;
       const meta: string[] = [];
       for (const [key, value] of Object.entries(args)) {
         if (key === cmdKey || key === "description" || value === undefined) continue;
         if (key === "workdir" && typeof value === "string") {
           const trimmed = value.trim();
-          if (trimmed.length > 0) meta.push(`workdir: ${trimmed}`);
+          if (trimmed.length > 0) workdirLine = `workdir: ${formatInlineArgValue(trimmed)}`;
           continue;
         }
         meta.push(`${key}: ${formatInlineArgValue(value)}`);
       }
+      const argsLines = workdirLine !== undefined ? [workdirLine, ...meta] : meta;
       return {
-        ...(meta.length > 0 ? { summary: meta.join("\n") } : {}),
+        ...(explanation !== undefined ? { explanation } : {}),
+        ...(argsLines.length > 0 ? { summary: argsLines.join("\n") } : {}),
         payload: cmd,
       };
     }
@@ -556,6 +563,7 @@ export function projectApprovalRequest(
   return {
     id: callKey(tc.payload.tool_call_id, tc.origin),
     toolName: tc.payload.name,
+    ...(content.explanation !== undefined ? { explanation: content.explanation } : {}),
     ...(content.summary !== undefined ? { summary: content.summary } : {}),
     ...(origin !== undefined ? { origin } : {}),
     ...(content.payload !== undefined ? { payload: content.payload } : {}),

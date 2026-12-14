@@ -1,5 +1,6 @@
 import {
   matchesKey,
+  stripTerminalSequences,
   truncateToWidth,
   wrapTextWithAnsi,
   type Component,
@@ -22,6 +23,9 @@ export interface TerminalViewportSize {
 const DEFAULT_VIEWPORT_SIZE: TerminalViewportSize = { columns: 80, rows: 24 };
 const MAX_APPROVAL_PANEL_ROWS = 22;
 
+// Additional invisible/bidi formatting marks stripped from untrusted model explanation prose.
+const EXTRA_EXPLANATION_INVISIBLES = /[\u061c\u200b\u200e\u200f\u2060\ufeff]/g;
+
 function resolveApprovalMaxHeight(terminalRows: number): number {
   const rows = Math.max(1, Math.floor(terminalRows));
   if (rows <= 8) return rows;
@@ -38,6 +42,7 @@ function isDuplicateSummary(summary: string, payload: string): boolean {
 interface CachedBodyLines {
   readonly request: ApprovalRequest;
   readonly width: number;
+  readonly preambleBudget: number;
   readonly lines: readonly string[];
 }
 
@@ -297,14 +302,21 @@ export class ApprovalPanel implements Component, Focusable {
   }
 
   private resolveLayout(width: number): ApprovalLayout {
-    const bodyLines = this.getBodyLines(width);
     const maxPanelLines = resolveApprovalMaxHeight(this.getTerminalSize().rows);
     const fixedChrome = 3 + this.options.length; // top rule + heading + options + 1 hints row
     const unpagedCapacity = Math.max(1, maxPanelLines - fixedChrome);
-    const needsPaging = bodyLines.length > unpagedCapacity;
-    const viewportLines = needsPaging
-      ? Math.max(1, maxPanelLines - fixedChrome - 1)
-      : unpagedCapacity;
+    const pagedCapacity = Math.max(1, maxPanelLines - fixedChrome - 1);
+    const initialBudget = Math.min(2, unpagedCapacity - 1);
+    let bodyLines = this.getBodyLines(width, initialBudget);
+    let needsPaging = bodyLines.length > unpagedCapacity;
+    if (needsPaging) {
+      const pagedBudget = Math.min(2, pagedCapacity - 1);
+      if (pagedBudget < initialBudget) {
+        bodyLines = this.getBodyLines(width, pagedBudget);
+        needsPaging = bodyLines.length > unpagedCapacity;
+      }
+    }
+    const viewportLines = needsPaging ? pagedCapacity : unpagedCapacity;
     const maxScrollOffset = needsPaging ? Math.max(0, bodyLines.length - viewportLines) : 0;
     return {
       bodyLines,
@@ -314,54 +326,99 @@ export class ApprovalPanel implements Component, Focusable {
     };
   }
 
-  private getBodyLines(width: number): readonly string[] {
+  private getBodyLines(width: number, preambleBudget: number): readonly string[] {
     const req = this.request;
     if (req === null) return [];
-    if (this.cachedBody && this.cachedBody.request === req && this.cachedBody.width === width) {
+    if (
+      this.cachedBody &&
+      this.cachedBody.request === req &&
+      this.cachedBody.width === width &&
+      this.cachedBody.preambleBudget === preambleBudget
+    ) {
       return this.cachedBody.lines;
     }
 
     const safeWidth = Math.max(1, width);
     const indent = safeWidth >= 4 ? "  " : "";
+    const subIndent = safeWidth >= 12 ? "    " : indent;
     const bodyWidth = Math.max(1, safeWidth - indent.length);
     const out: string[] = [];
 
-    const appendWrapped = (rawLines: readonly string[], style: (line: string) => string): void => {
+    const appendWrapped = (
+      rawLines: readonly string[],
+      style: (line: string) => string,
+      lineIndent = indent,
+    ): void => {
+      const lineWidth = Math.max(1, safeWidth - lineIndent.length);
       for (const line of rawLines) {
         if (line.length === 0) {
           out.push("");
           continue;
         }
         const styled = style(line);
-        const wrapped = wrapTextWithAnsi(styled, bodyWidth);
+        const wrapped = wrapTextWithAnsi(styled, lineWidth);
         if (wrapped.length === 0) {
           out.push("");
         } else {
           for (const part of wrapped) {
-            out.push(`${indent}${part}`);
+            out.push(`${lineIndent}${part}`);
           }
         }
       }
     };
 
+    const cleanExplanation = req.explanation
+      ? sanitizeSingleLine(req.explanation.replace(EXTRA_EXPLANATION_INVISIBLES, ""))
+      : "";
+    const hasExplanation = cleanExplanation.length > 0;
     const hasPayload = req.payload !== undefined && req.payload.length > 0;
     const cleanSummary = req.summary ? sanitizeMultiline(req.summary).trim() : "";
+    const hasDistinctSummary =
+      cleanSummary.length > 0 && (!hasPayload || !isDuplicateSummary(cleanSummary, req.payload!));
+    const commandFirst =
+      hasPayload && (sanitizeSingleLine(req.toolName) === "exec_command" || hasExplanation);
 
-    if (hasPayload) {
-      if (cleanSummary.length > 0 && !isDuplicateSummary(cleanSummary, req.payload!)) {
+    const minExplanationBudget = hasPayload ? 2 : cleanSummary.length > 0 ? 1 : 0;
+    const showExplanation = hasExplanation && preambleBudget >= minExplanationBudget;
+    const showCommandHeader =
+      commandFirst && (showExplanation || hasDistinctSummary) && preambleBudget >= 1;
+
+    if (showExplanation) {
+      const labeled = stripTerminalSequences(
+        truncateToWidth(this.approvalCopy.modelExplanation(cleanExplanation), bodyWidth, "…"),
+      );
+      out.push(`${indent}${this.theme.dim(labeled)}`);
+    }
+
+    const appendSummary = (): void => {
+      if (hasDistinctSummary) {
         appendWrapped(sanitizeLines(cleanSummary.split("\n")), (line) => this.theme.dim(line));
       }
+    };
+
+    if (hasPayload) {
       const rawPayload = sanitizeLines(req.payload!.split("\n"));
       const diffMode = isDiffContent(rawPayload, {
         toolName: req.toolName,
         explicit: req.isDiff,
       });
-      appendWrapped(rawPayload, (line) => (diffMode ? styleDiffLine(line, this.theme) : line));
+      const stylePayload = (line: string): string =>
+        diffMode ? styleDiffLine(line, this.theme) : line;
+
+      if (!commandFirst) appendSummary();
+      if (showCommandHeader) {
+        const cmdHeader = stripTerminalSequences(
+          truncateToWidth(this.approvalCopy.commandLabel, bodyWidth, "…"),
+        );
+        out.push(`${indent}${this.theme.bold(cmdHeader)}`);
+      }
+      appendWrapped(rawPayload, stylePayload, showCommandHeader ? subIndent : indent);
+      if (commandFirst) appendSummary();
     } else if (cleanSummary.length > 0) {
       appendWrapped(sanitizeLines(cleanSummary.split("\n")), (line) => line);
     }
 
-    this.cachedBody = { request: req, width, lines: out };
+    this.cachedBody = { request: req, width, preambleBudget, lines: out };
     return out;
   }
 

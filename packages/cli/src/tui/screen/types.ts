@@ -162,6 +162,7 @@ export interface ApprovalOption {
 export interface ApprovalRequest {
   readonly id: string;
   readonly toolName: string;
+  readonly explanation?: string;
   readonly summary?: string;
   readonly origin?: string;
   readonly payload?: string;

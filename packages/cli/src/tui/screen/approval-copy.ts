@@ -5,6 +5,8 @@ import type { ScreenLocale } from "./types.js";
 export interface ApprovalCopy {
   readonly locale: ScreenLocale;
   readonly promptTitle: (toolName: string) => string;
+  readonly modelExplanation: (text: string) => string;
+  readonly commandLabel: string;
   readonly allowLabel: string;
   readonly denyLabel: string;
   readonly decisionHints: string;
@@ -36,6 +38,8 @@ const EN_APPROVAL_COPY: ApprovalCopy = {
         return `Allow ${clean}?`;
     }
   },
+  modelExplanation: (text) => `Model explanation: ${text}`,
+  commandLabel: "Command:",
   allowLabel: "Allow",
   denyLabel: "Deny",
   decisionHints: "Up/Down choose  Enter confirm  y allow  n/Esc deny",
@@ -67,6 +71,8 @@ const ZH_APPROVAL_COPY: ApprovalCopy = {
         return `允许调用 ${clean}？`;
     }
   },
+  modelExplanation: (text) => `模型说明：${text}`,
+  commandLabel: "命令：",
   allowLabel: "允许",
   denyLabel: "拒绝",
   decisionHints: "上下选择  Enter 确认  y 允许  n/Esc 拒绝",
