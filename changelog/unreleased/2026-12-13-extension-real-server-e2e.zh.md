@@ -3,6 +3,7 @@
 - **Date:** 2026-12-13
 - **Type:** test
 - **Scope:** `browser-extension`
+- **PR:** [#2188](https://github.com/Prism-Shadow/penguin-harness/pull/2188)
 
 [English](2026-12-13-extension-real-server-e2e.md)
 
