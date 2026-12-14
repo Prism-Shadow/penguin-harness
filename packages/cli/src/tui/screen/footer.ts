@@ -856,13 +856,92 @@ export class FooterBar implements Component {
     const { prefix, innerWidth } = gutterFor(safeWidth);
     const sep = this.theme.footer.separator(SEP_PLAIN);
     const { perm, remote, status } = extractSignals(this.state, this.copy, this.theme);
-    const ioUnit = pairChunks(usage.input, usage.output);
-    const rwUnit =
-      safeWidth >= WIDE_MIN_COLS ? pairChunks(usage.cacheRead, usage.cacheWrite) : undefined;
     const permCompact =
       perm && perm.compact.width > innerWidth
         ? makeChunk(truncateIdentity(perm.compact.plain, innerWidth), perm.style)
         : perm?.compact;
+
+    if (inlineSpeed) {
+      const isStable = safeWidth >= STABLE_MIN_COLS;
+      const isStandard = safeWidth >= STANDARD_MIN_COLS;
+      const isWide = safeWidth >= WIDE_MIN_COLS;
+      const isZh = this.copy.locale === "zh";
+      const ctxCompactW = isStandard
+        ? isZh
+          ? CTX_COMPACT_SLOT_ZH_W
+          : CTX_COMPACT_SLOT_EN_W
+        : isZh
+          ? 11
+          : 8;
+      const ctxFullW = isStandard
+        ? isZh
+          ? CTX_FULL_SLOT_ZH_W
+          : CTX_FULL_SLOT_EN_W
+        : isZh
+          ? 21
+          : 18;
+      const padStable = (c: StyledChunk | undefined, w: number): StyledChunk | undefined =>
+        c && isStable ? padRightChunk(c, w) : c;
+      const chCompact = padStable(usage.cacheHit?.compact, CH_COMPACT_SLOT_W);
+      const costChunk = padStable(usage.cost, COST_SLOT_W);
+      const ctxCompact = padStable(usage.context?.compact, ctxCompactW);
+      const ctxFull =
+        isStandard || (!usage.cacheHit && !usage.cost)
+          ? padStable(usage.context?.full, ctxFullW)
+          : undefined;
+      const tpsChunk = usage.tps && isStable ? padLeftChunk(usage.tps, TPS_SLOT_W) : usage.tps;
+
+      const formatShort = (cur: Partial<Record<InlineMetricSlot, StyledChunk>>) =>
+        formatCluster(
+          isStandard && cur.ch && cur.ctx && !cur.cost
+            ? { ...cur, cost: blankChunk(COST_SLOT_W) }
+            : cur,
+          SIGNAL_ORDER,
+          INLINE_METRIC_ORDER,
+          sep,
+        );
+      const measureShort = (cur: Partial<Record<InlineMetricSlot, StyledChunk>>): number =>
+        formatShort(cur).width;
+
+      const anchorPlain =
+        this.hintMode === "idle" ? this.copy.footerHintsIdle : this.copy.footerHintsBusy;
+      const anchor = anchorPlain ? makeChunk(anchorPlain, this.theme.footer.hint) : null;
+      const anchorReserve = isStandard && anchor ? RIGHT_GAP_WIDTH + anchor.width : 0;
+
+      const slots: Partial<Record<InlineMetricSlot, StyledChunk>> = {};
+      applySteps(slots, measureShort, innerWidth - anchorReserve, [
+        [["perm", permCompact]],
+        [["remote", remote]],
+        [["ctx", ctxCompact]],
+        [["tokens", usage.tokensFallback]],
+        [["ch", chCompact]],
+        [["tps", tpsChunk]],
+        [["cost", costChunk]],
+        [["status", status]],
+        ...(isWide ? [[["perm", perm?.full] as const]] : []),
+        [["ctx", ctxFull]],
+      ]);
+
+      const built = formatShort(slots);
+      const hintBudget = built.width > 0 ? innerWidth - built.width - RIGHT_GAP_WIDTH : innerWidth;
+      if (anchor && anchor.width > 0 && anchor.width <= hintBudget) {
+        return [
+          alignLeftRight(
+            prefix,
+            innerWidth,
+            built.styled,
+            built.width,
+            anchor.styled,
+            anchor.width,
+          ),
+        ];
+      }
+      return built.width > 0 ? [`${prefix}${built.styled}`] : [];
+    }
+
+    const ioUnit = pairChunks(usage.input, usage.output);
+    const rwUnit =
+      safeWidth >= WIDE_MIN_COLS ? pairChunks(usage.cacheRead, usage.cacheWrite) : undefined;
 
     const slots: Partial<Record<InlineMetricSlot, StyledChunk>> = {};
     const measure = (cur: Partial<Record<InlineMetricSlot, StyledChunk>>): number =>
@@ -872,7 +951,6 @@ export class FooterBar implements Component {
       [["perm", permCompact]],
       [["remote", remote]],
       [["ctx", usage.context?.compact]],
-      ...(inlineSpeed ? [[["tps", usage.tps] as const]] : []),
       [["cost", usage.cost]],
       [["status", status]],
       [["ch", usage.cacheHit?.compact]],
