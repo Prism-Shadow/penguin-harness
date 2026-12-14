@@ -736,6 +736,9 @@ export function MessageStream({
       {...(older?.hasMore ? { [FIND_MORE_ATTR]: "true" } : {})}
       className="px-4 py-4 md:px-6"
       contentClassName="mx-auto max-w-3xl"
+      // A native anchor adjustment during reflow looks like the reader scrolling up.
+      // Let the browser anchor history only while automatic follow is paused.
+      style={{ overflowAnchor: showJump || menuOpen ? "auto" : "none" }}
       // A selection inside the stream answers a secondary click with the app's own menu;
       // everything else keeps the browser's (see stream-selection-menu.tsx).
       onPointerDown={selectionMenu.hostProps.onPointerDown}

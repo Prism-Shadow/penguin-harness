@@ -130,3 +130,48 @@ test("both plugin filters show the full selection on narrow phones", async ({ pa
   await expect(sort).toContainText("Most used in this Project");
   await checkLabels();
 });
+
+test("phone chat follows a reflow until the reader scrolls up", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(chat);
+  const stream = page.locator('[data-slot="message-scroller-viewport"]').first();
+  const content = stream.locator('[data-slot="message-scroller-content"]').first();
+  await expect(content.getByText("4 files", { exact: true })).toBeVisible();
+  await page.evaluate(() => document.fonts.ready.then(() => undefined));
+  const gap = () => stream.evaluate((el) => el.scrollHeight - el.scrollTop - el.clientHeight);
+  await expect.poll(gap).toBeLessThanOrEqual(1);
+
+  // A font can shrink a row above the viewport in the same frame a late
+  // Markdown block grows below it. Native anchoring can look like a swipe up.
+  await content.evaluate((el) => {
+    const first = document.createElement("div");
+    first.style.height = "28px";
+    first.dataset.fixture = "header";
+    el.prepend(first);
+  });
+  await expect.poll(gap).toBeLessThanOrEqual(1);
+  await content.evaluate(async (el) => {
+    await new Promise(requestAnimationFrame);
+    el.querySelector('[data-fixture="header"]').style.height = "0px";
+    const last = document.createElement("div");
+    last.style.height = "228px";
+    el.append(last);
+  });
+  await expect.poll(gap).toBeLessThanOrEqual(1);
+
+  await stream.hover();
+  await page.mouse.wheel(0, -300);
+  await expect.poll(gap).toBeGreaterThan(200);
+  await expect(stream).toHaveCSS("overflow-anchor", "auto");
+  const before = await gap();
+  await content.evaluate(async (el) => {
+    el.querySelector('[data-fixture="header"]').style.height = "52px";
+    await new Promise(requestAnimationFrame);
+    await new Promise(requestAnimationFrame);
+  });
+  await expect.poll(gap).toBeCloseTo(before, 0);
+
+  await page.getByRole("button", { name: "Jump to latest" }).click();
+  await expect.poll(gap).toBeLessThanOrEqual(1);
+  await expect(stream).toHaveCSS("overflow-anchor", "none");
+});
