@@ -275,45 +275,41 @@ describe("automatic backups", () => {
     expect(await fs.readFile(path.join(folder, "notes.txt"), "utf8")).toBe("mine\n");
   });
 
-  it(
-    "carry the secrets encrypted to the schedule's key, which the passphrase opens",
-    async () => {
-      const { scheduler } = server();
-      const saved = await scheduler.save(daily({ secrets: true, passphrase: PASSPHRASE }));
-      expect(saved.schedule.secrets).toBe(true);
-      expect(JSON.stringify(saved)).not.toContain("privateKey");
-      for (const value of table.values()) expect(value).not.toContain(PASSPHRASE);
+  it("carry the secrets encrypted to the schedule's key, which the passphrase opens", async () => {
+    const { scheduler } = server();
+    const saved = await scheduler.save(daily({ secrets: true, passphrase: PASSPHRASE }));
+    expect(saved.schedule.secrets).toBe(true);
+    expect(JSON.stringify(saved)).not.toContain("privateKey");
+    for (const value of table.values()) expect(value).not.toContain(PASSPHRASE);
 
-      clock = at(14, 10);
-      await scheduler.check();
-      const file = (await scheduler.status()).lastSuccess!.file!;
+    clock = at(14, 10);
+    await scheduler.check();
+    const file = (await scheduler.status()).lastSuccess!.file!;
 
-      await expect(
-        restoreBackup({
-          archive: file,
-          root: path.join(base, "wrong"),
-          passphrase: "not it",
-          home: base,
-        }),
-      ).rejects.toMatchObject({ code: "wrong_passphrase" });
-
-      const target = path.join(base, "restored");
-      const report = await restoreBackup({
+    await expect(
+      restoreBackup({
         archive: file,
-        root: target,
-        passphrase: PASSPHRASE,
+        root: path.join(base, "wrong"),
+        passphrase: "not it",
         home: base,
-      });
-      expect(report.secrets).toBe("restored");
-      expect(
-        await fs.readFile(
-          path.join(target, "projects", "default_project", ".project_config.toml"),
-          "utf8",
-        ),
-      ).toContain('api_key = "sk-live-1"');
-    },
-    30_000,
-  );
+      }),
+    ).rejects.toMatchObject({ code: "wrong_passphrase" });
+
+    const target = path.join(base, "restored");
+    const report = await restoreBackup({
+      archive: file,
+      root: target,
+      passphrase: PASSPHRASE,
+      home: base,
+    });
+    expect(report.secrets).toBe("restored");
+    expect(
+      await fs.readFile(
+        path.join(target, "projects", "default_project", ".project_config.toml"),
+        "utf8",
+      ),
+    ).toContain('api_key = "sk-live-1"');
+  }, 30_000);
 
   it("fail plainly while the folder is gone, count the failures, and clear them on success", async () => {
     const { scheduler } = server();

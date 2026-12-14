@@ -173,7 +173,14 @@ describe("penguin backup schedule", () => {
     const { err, code } = await run(["set", "--folder", "/mnt/drive", "--every", "weekly"]);
     expect(code, err).toBe(0);
     expect(saves()).toEqual([
-      { enabled: true, folder: "/mnt/drive", every: "weekly", at: "03:30", keep: 5, secrets: false },
+      {
+        enabled: true,
+        folder: "/mnt/drive",
+        every: "weekly",
+        at: "03:30",
+        keep: 5,
+        secrets: false,
+      },
     ]);
   });
 

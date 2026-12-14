@@ -1581,9 +1581,8 @@ router
   .put("/api/admin/backup/schedule", ({ store, body }): BackupScheduleStatus =>
     saveSchedule(store, record(body)),
   )
-  .post(
-    "/api/admin/backup/schedule/suggestion/dismiss",
-    ({ store }): BackupScheduleStatus => dismissScheduleSuggestion(store),
+  .post("/api/admin/backup/schedule/suggestion/dismiss", ({ store }): BackupScheduleStatus =>
+    dismissScheduleSuggestion(store),
   )
   .get("/api/admin/restore", ({ store }): RestoreState => restoreState(store))
   .post("/api/admin/restore/enable", ({ store, body }): RestoreState =>

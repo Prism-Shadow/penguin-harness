@@ -122,7 +122,8 @@ export const backupEn: BackupText = {
       folderOpt: "the folder on the server's computer to save them in; it must exist",
       everyOpt: "how often: daily or weekly (weekly runs on today's weekday)",
       atOpt: "the time of day on the server's clock (default: as saved, 12:00 at first)",
-      keepOpt: "how many of this install's backups the folder keeps, 1–100 (default: as saved, 7 at first)",
+      keepOpt:
+        "how many of this install's backups the folder keeps, 1–100 (default: as saved, 7 at first)",
       secretsOpt:
         "carry the secrets, encrypted to a key a passphrase you type opens; the passphrase is not stored",
       everyInvalid: (raw) => `--every must be daily or weekly, got "${raw}".`,

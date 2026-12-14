@@ -237,7 +237,10 @@ export function scheduleStatus(store: DemoStore): BackupScheduleStatus {
 }
 
 /** Saves the demo's automatic backups; the demo has no folder to check and runs none of them. */
-export function saveSchedule(store: DemoStore, body: Record<string, unknown>): BackupScheduleStatus {
+export function saveSchedule(
+  store: DemoStore,
+  body: Record<string, unknown>,
+): BackupScheduleStatus {
   const demo = demoOf(store);
   const old = demo.schedule.schedule;
   const enabled = body.enabled === true;
@@ -252,7 +255,9 @@ export function saveSchedule(store: DemoStore, body: Record<string, unknown>): B
       keep: typeof body.keep === "number" ? body.keep : old.keep,
       secrets: body.secrets === true,
     },
-    nextRun: enabled ? new Date(Date.now() + (every === "daily" ? 1 : 7) * DAY).toISOString() : null,
+    nextRun: enabled
+      ? new Date(Date.now() + (every === "daily" ? 1 : 7) * DAY).toISOString()
+      : null,
     suggest: false,
   };
   return demo.schedule;

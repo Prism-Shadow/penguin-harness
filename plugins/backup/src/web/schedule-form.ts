@@ -69,7 +69,10 @@ export function canSave(draft: ScheduleDraft, saved: BackupSchedule): boolean {
 }
 
 /** The request the form saves. */
-export function scheduleRequest(draft: ScheduleDraft, saved: BackupSchedule): BackupScheduleRequest {
+export function scheduleRequest(
+  draft: ScheduleDraft,
+  saved: BackupSchedule,
+): BackupScheduleRequest {
   if (!draft.enabled) return { ...saved, enabled: false };
   return {
     enabled: true,

@@ -59,7 +59,7 @@ async function open(status: BackupScheduleStatus) {
       const { passphrase: _secret, ...schedule } = r.body as Record<string, unknown>;
       current = {
         ...current,
-        schedule: schedule as BackupScheduleStatus["schedule"],
+        schedule: schedule as unknown as BackupScheduleStatus["schedule"],
         nextRun: "2026-12-15T12:00:00.000Z",
       };
       return json(current);

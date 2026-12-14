@@ -195,7 +195,10 @@ export class BackupScheduler {
     const settings = this.deps.settings;
     const old = readSchedule(settings);
     if (req.enabled && !(await isFolder(req.folder))) {
-      throw new ScheduleError("folder_not_found", `${req.folder} is not a folder on this computer.`);
+      throw new ScheduleError(
+        "folder_not_found",
+        `${req.folder} is not a folder on this computer.`,
+      );
     }
     let recipient: BackupRecipient | undefined;
     if (req.secrets) {

@@ -102,9 +102,9 @@ describe("Automatic backups", () => {
 
   it("turns the secrets on with a passphrase, and never answers with the key", async () => {
     const client = await admin();
-    expect(
-      await code(client.put("/api/admin/backup/schedule", on({ secrets: true })), 400),
-    ).toBe("passphrase_required");
+    expect(await code(client.put("/api/admin/backup/schedule", on({ secrets: true })), 400)).toBe(
+      "passphrase_required",
+    );
 
     const saved = await json<BackupScheduleStatus>(
       client.put("/api/admin/backup/schedule", on({ secrets: true, passphrase: PASSPHRASE })),
@@ -145,8 +145,7 @@ describe("Automatic backups", () => {
     expect((await client.put("/api/admin/backup/schedule", on({ at: "25:00" }))).status).toBe(400);
     await expect(fs.access(path.join(out, "missing"))).rejects.toThrow();
     expect(
-      (await json<BackupScheduleStatus>(client.get("/api/admin/backup/schedule"))).schedule
-        .enabled,
+      (await json<BackupScheduleStatus>(client.get("/api/admin/backup/schedule"))).schedule.enabled,
     ).toBe(false);
   });
 
@@ -161,8 +160,6 @@ describe("Automatic backups", () => {
 
     const member = apiClient(t.app, (await provisionUser(t.app, "mia")).cookie);
     expect(await code(member.get("/api/admin/backup/schedule"), 403)).toBe("admin_required");
-    expect(await code(member.put("/api/admin/backup/schedule", on()), 403)).toBe(
-      "admin_required",
-    );
+    expect(await code(member.put("/api/admin/backup/schedule", on()), 403)).toBe("admin_required");
   });
 });

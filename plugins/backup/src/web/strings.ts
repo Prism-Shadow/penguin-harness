@@ -112,7 +112,8 @@ const zh = {
       every: "频率",
       daily: "每天",
       weekly: "每周",
-      everyInfo: "每天在设定的时刻进行；每周则在保存设置的那一天（星期几）的设定时刻进行。服务端没有运行而错过的一次，在下次启动后补做。",
+      everyInfo:
+        "每天在设定的时刻进行；每周则在保存设置的那一天（星期几）的设定时刻进行。服务端没有运行而错过的一次，在下次启动后补做。",
       at: "时刻",
       keep: "保留份数",
       keepInfo:
@@ -134,8 +135,7 @@ const zh = {
       nextNow: "下一次即将开始",
       running: "正在自动备份…",
       failed: (reason: string): string => `最近一次自动备份失败：${reason}`,
-      failedInRow: (n: number, reason: string): string =>
-        `最近 ${n} 次自动备份都失败了：${reason}`,
+      failedInRow: (n: number, reason: string): string => `最近 ${n} 次自动备份都失败了：${reason}`,
       cancelled: "最近一次自动备份被取消，没有留下文件。",
       reasons: {
         folder_missing: "找不到文件夹，移动硬盘可能没有接上，或者网盘没有挂载。",
@@ -386,7 +386,7 @@ const en: typeof zh = {
         "The passphrase is not stored: the server keeps only a key sealed under it, which encrypts the secrets in each backup. Restoring one of these backups asks for the passphrase; a forgotten passphrase cannot be recovered, and then the secrets are lost — everything else still restores. A new passphrase makes a new key.",
       passphrase: "Passphrase",
       passphraseAgain: "Confirm passphrase",
-      passphraseKeep: "Leave empty to keep the current passphrase",
+      passphraseKeep: "Leave empty to keep the current one",
       passphraseNeeded: "Type a passphrase and confirm it",
       save: "Save",
       reset: "Reset",
@@ -396,9 +396,9 @@ const en: typeof zh = {
       next: (when: string): string => `next ${when}`,
       nextNow: "the next one starts shortly",
       running: "Backing up automatically…",
-      failed: (reason: string): string => `The last automatic backup failed: ${reason}`,
+      failed: (reason: string): string => `The last automatic backup failed. ${reason}`,
       failedInRow: (n: number, reason: string): string =>
-        `The last ${n} automatic backups failed: ${reason}`,
+        `The last ${n} automatic backups failed. ${reason}`,
       cancelled: "The last automatic backup was cancelled; no file was left.",
       reasons: {
         folder_missing:
