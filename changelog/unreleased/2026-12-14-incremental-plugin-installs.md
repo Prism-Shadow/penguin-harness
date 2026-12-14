@@ -3,7 +3,7 @@
 - **Date:** 2026-12-14
 - **Type:** fix
 - **Scope:** `core`
-- **PR:** [#PRNUM](https://github.com/Prism-Shadow/penguin-harness/pull/PRNUM)
+- **PR:** [#2216](https://github.com/Prism-Shadow/penguin-harness/pull/2216)
 - **Issue:** [#2210](https://github.com/Prism-Shadow/penguin-harness/issues/2210)
 
 [中文版](2026-12-14-incremental-plugin-installs.zh.md)
