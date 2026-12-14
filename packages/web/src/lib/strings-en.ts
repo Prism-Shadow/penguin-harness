@@ -5368,7 +5368,8 @@ Example: Optimize the current app's interface so complete beginners with no tech
     uploadImage: "Upload image",
     uploadImageDesc: "Attach images to this message",
     uploadFile: "Upload file",
-    uploadFileDesc: "Saved to the session scratchpad; the model reads them by path",
+    uploadFileDesc:
+      "Saved to the session scratchpad; the model reads them by path. Photos join the images",
     removeFile: "Remove file",
     attachmentTooLarge: (name: string, limitMb: number): string =>
       `${name} exceeds the ${limitMb}MB limit and was not attached.`,
@@ -5394,6 +5395,8 @@ Example: Optimize the current app's interface so complete beginners with no tech
     attachmentProcessing: "Processing",
     attachmentUploading: (percent: number): string => `Uploading ${percent}%`,
     attachmentUnreadable: "This image can't be read",
+    attachmentHeic:
+      "This browser can't read HEIC photos. Set the camera to save JPEG (Most Compatible), or share the photo as a JPEG.",
     attachmentUploadFailed: "Upload failed; click to retry",
     attachmentRefused: (reason: string): string => `Upload refused: ${reason}`,
     retryUpload: "Retry upload",

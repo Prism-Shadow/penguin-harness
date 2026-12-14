@@ -4,8 +4,9 @@
  *
  * The work runs on a worker created on first use and kept for the page's life (image-worker.ts).
  * Where a worker cannot be had — none in the runtime, a construction that throws, a worker with
- * no `OffscreenCanvas` — the same function runs here instead, still asynchronous end to end. At
- * most two images are processed at once, whichever side does it.
+ * no `OffscreenCanvas` — the same function runs here instead, still asynchronous end to end; an
+ * image the worker could not decode is tried once more here. At most two images are processed at
+ * once, whichever side does it.
  */
 import { processImage } from "./image-process";
 import { Limiter } from "./limiter";
@@ -62,13 +63,15 @@ async function processAnywhere(source: Blob): Promise<{ blob: Blob; thumb: Blob 
       w.postMessage(request);
     });
     if (response.ok) return { blob: response.blob, thumb: response.thumb };
-    if (!response.unsupported) throw new Error("unreadable image");
+    // The worker could not decode this one: the page tries it once more, with the `<img>`
+    // element a worker lacks (it reads what the browser can show — Safari's HEIC among it).
+    if (!response.unsupported) return processImage(source);
     worker = null;
   }
   return processImage(source);
 }
 
-/** Prepares one image; rejects when the browser cannot decode it. */
+/** Prepares one image; rejects (image-process.ts UnreadableImage) when the browser cannot decode it. */
 export function prepareImage(source: Blob): Promise<PreparedImage> {
   return limiter.run(async () => {
     const { blob, thumb } = await processAnywhere(source);

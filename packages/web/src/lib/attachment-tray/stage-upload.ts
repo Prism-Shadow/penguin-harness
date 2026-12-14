@@ -3,8 +3,13 @@
  * HTTP — never the API socket, whose frames are JSON and whose one connection every other call of
  * the page shares. XMLHttpRequest rather than fetch, for the upload progress the tile draws.
  *
- * At most two uploads run at once, which leaves the browser's other connections to this origin
- * for the page itself.
+ * One upload runs at a time. On a slow link two at once only halve each one's share, so the
+ * first image is ready later and every tile sits half done; one at a time, each finishes as soon
+ * as the link allows and the rest wait their turn in order.
+ *
+ * A connection that stops moving without failing (a phone that changed networks under a request
+ * still open) is given up after UPLOAD_STALL_MS without progress, as a lost connection, which the
+ * tray retries (upload-retry.ts).
  */
 import { apiFetch } from "../../api/client";
 import { apiUrl } from "../server-context";
@@ -29,7 +34,10 @@ export class StageError extends Error {
   }
 }
 
-const limiter = new Limiter(2);
+const limiter = new Limiter(1);
+
+/** An upload whose bytes have not moved, nor its answer come, for this long is a lost connection. */
+export const UPLOAD_STALL_MS = 30_000;
 
 /**
  * Uploads `blob` to the staging of `server` (null: this server), reporting progress as a 0..1
@@ -58,12 +66,25 @@ export function stageUpload(
         const xhr = new XMLHttpRequest();
         xhr.open("POST", `${apiUrl("/api/me/uploads", server)}?${query}`);
         xhr.setRequestHeader("Content-Type", "application/octet-stream");
+        let stalled = false;
+        let stall: ReturnType<typeof setTimeout> | undefined;
+        const watch = () => {
+          clearTimeout(stall);
+          stall = setTimeout(() => {
+            stalled = true;
+            xhr.abort();
+          }, UPLOAD_STALL_MS);
+        };
         xhr.upload.onprogress = (e) => {
+          watch();
           if (e.lengthComputable && e.total > 0) onProgress(e.loaded / e.total);
         };
         const onAbort = () => xhr.abort();
         signal.addEventListener("abort", onAbort, { once: true });
-        const done = () => signal.removeEventListener("abort", onAbort);
+        const done = () => {
+          clearTimeout(stall);
+          signal.removeEventListener("abort", onAbort);
+        };
         xhr.onload = () => {
           done();
           const body = parseAnswer(xhr.responseText);
@@ -90,8 +111,10 @@ export function stageUpload(
         };
         xhr.onabort = () => {
           done();
-          reject(new DOMException("aborted", "AbortError"));
+          if (stalled) reject(new StageError("network", "upload stalled"));
+          else reject(new DOMException("aborted", "AbortError"));
         };
+        watch();
         xhr.send(blob);
       }),
   );
