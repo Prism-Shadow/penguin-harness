@@ -185,11 +185,14 @@ describe("TUI autocomplete", () => {
     const noPriority = await noPriorityProvider.getSuggestions(["/"], 0, 1, { signal });
     expect(noPriority!.items.map((i) => i.value)).toEqual(["zeta", "alpha"]);
 
-    // Catalog containing only malformed empty names produces null.
+    // Catalog containing only malformed empty names or zero commands produces null.
     const emptyOnlyProvider = new PenguinAutocompleteProvider({
       commands: [{ name: "/" }],
     });
     expect(await emptyOnlyProvider.getSuggestions(["/"], 0, 1, { signal })).toBeNull();
+
+    const emptyCatalogProvider = new PenguinAutocompleteProvider({ commands: [] });
+    expect(await emptyCatalogProvider.getSuggestions(["/"], 0, 1, { signal })).toBeNull();
   });
 
   it("displays short /name without syntax when description is present and aligns plain descriptions in the rendered menu", async () => {
@@ -357,6 +360,15 @@ describe("TUI autocomplete", () => {
     expect(await provider.getSuggestions(["/\t"], 0, 2, { signal })).toBeNull();
     expect(await provider.getSuggestions(["/ "], 0, 2, { signal })).toBeNull();
     expect(await provider.getSuggestions(["/zzzz"], 0, 5, { signal })).toBeNull();
+
+    // Commands without descriptions still fuzzy-match by name and handle empty description fallback cleanly.
+    const noDescProvider = new PenguinAutocompleteProvider({
+      commands: [{ name: "scoped-models" }, { name: "plan" }],
+    });
+    const noDescFuzzy = await noDescProvider.getSuggestions(["/sm"], 0, 3, { signal });
+    expect(noDescFuzzy!.items.map((i) => i.value)).toEqual(["scoped-models"]);
+    const allMatched = await noDescProvider.getSuggestions(["/plan"], 0, 5, { signal });
+    expect(allMatched!.items.map((i) => i.value)).toEqual(["plan"]);
   });
 
   it("keeps command aliases, plugin commands, argument completions, and `@` workspace completions intact", async () => {
@@ -375,9 +387,16 @@ describe("TUI autocomplete", () => {
         description: "Pick or switch the model",
         argumentHint: "[provider/model_id]",
         getArgumentCompletions: (prefix) =>
-          ["anthropic/claude-sonnet-4", "openai/gpt-5"]
-            .filter((entry) => entry.includes(prefix))
-            .map((value) => ({ value, label: value })),
+          [
+            { value: "anthropic/claude-sonnet-4", description: "current" },
+            { value: "openai/gpt-5" },
+          ]
+            .filter((entry) => entry.value.includes(prefix))
+            .map((entry) => ({
+              value: entry.value,
+              label: entry.value,
+              ...(entry.description ? { description: entry.description } : {}),
+            })),
       },
       {
         name: "switch-model",
@@ -415,7 +434,13 @@ describe("TUI autocomplete", () => {
     const modelArgs = await provider.getSuggestions(["/model anth"], 0, 11, { signal });
     expect(modelArgs).toEqual({
       prefix: "anth",
-      items: [{ value: "anthropic/claude-sonnet-4", label: "anthropic/claude-sonnet-4" }],
+      items: [
+        {
+          value: "anthropic/claude-sonnet-4",
+          label: "anthropic/claude-sonnet-4",
+          description: "current",
+        },
+      ],
     });
     const appliedModelArg = provider.applyCompletion(
       ["/model anth"],
@@ -435,6 +460,8 @@ describe("TUI autocomplete", () => {
 
     const pluginArgs = await provider.getSuggestions(["/plan st"], 0, 8, { signal });
     expect(pluginArgs!.items).toEqual([{ value: "strict", label: "strict" }]);
+    expect(await provider.getSuggestions(["/plan zzz"], 0, 9, { signal })).toBeNull();
+    expect(await provider.getSuggestions(["/quit extra"], 0, 11, { signal })).toBeNull();
 
     // Local `@` workspace completion skips `.git`, quotes spaces, and keeps directories open.
     const localFiles = await provider.getSuggestions(["read @guide"], 0, 11, { signal });
