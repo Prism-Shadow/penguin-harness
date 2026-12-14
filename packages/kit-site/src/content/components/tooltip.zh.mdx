@@ -9,7 +9,7 @@ links:
   api: https://base-ui.com/react/components/tooltip#api-reference
 ---
 
-{/* en: sha256:03749e07c560 */}
+{/* en: sha256:99287c212a66 */}
 
 
 <ComponentPreview name="tooltip-demo" />
@@ -87,3 +87,9 @@ export function Providers({ children }: { children: React.ReactNode }) {
 ## API 参考 \{#api-reference\}
 
 见 [Base UI Tooltip](https://base-ui.com/react/components/tooltip#api-reference) 文档。
+
+### TooltipHints
+
+文字被截断或内容由 React 以外的程序绘制时，挂载一次 `TooltipHints` 即可。经过 `delay`（默认 500 毫秒）后，`resolve(element)` 返回定位元素和提示文字，返回 `null` 则不显示提示。
+
+`side` 控制位置，`code` 启用等宽字体。自带 `TooltipTrigger` 或标题的元素继续使用自己的提示。

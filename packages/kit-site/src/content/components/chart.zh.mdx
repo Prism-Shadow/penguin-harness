@@ -6,7 +6,7 @@ base: base
 component: true
 ---
 
-{/* en: sha256:7053687ee478 */}
+{/* en: sha256:88b3ad014bbb */}
 
 <ComponentPreview
   name="chart-demo"
@@ -466,6 +466,10 @@ import { ChartLegend, ChartLegendContent } from "@prismshadow/penguin-kit"
 ```tsx title="components/example-chart.tsx" fragment
 <ChartLegend content={<ChartLegendContent />} />
 ```
+
+要突出某个系列，把它的配置键传给 `ChartLegendContent` 的 `activeKey`。悬停或聚焦图例项时，用 `onItemEnter` 和 `onItemLeave` 更新选中项。
+
+两个回调都会收到系列的配置键。图中的其他柱形和折线可按同一状态淡化。
 
 ### 颜色 \{#colors-1\}
 

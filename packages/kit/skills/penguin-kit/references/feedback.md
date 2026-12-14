@@ -154,8 +154,8 @@ import { Spinner } from "@prismshadow/penguin-kit"
 
 A short message about something that just happened, which goes away on its own.
 
-- Exports: `Toaster`, `Toast`, `ToastAction`, `ToastClose`, `ToastContent`, `ToastDescription`, `ToastPortal`, `ToastProvider`, `ToastTitle`, `ToastViewport`, `createToastManager`, `toast`, `useToastManager`
-- Types: `ToastCallOptions`, `ToastPosition`, `ToastPromiseOptions`
+- Exports: `Toaster`, `Toast`, `ToastAction`, `ToastClose`, `ToastContent`, `ToastDescription`, `ToastPortal`, `ToastProvider`, `ToastTitle`, `ToastViewport`, `createToastManager`, `toast`, `useToastManager`, `PROGRESS_REVEAL_MS`, `PROGRESS_DONE_STAY_MS`, `startProgress`
+- Types: `ToastCallOptions`, `ToastPosition`, `ToastPromiseOptions`, `ProgressPatch`, `ProgressHandle`
 - Base UI: https://base-ui.com/react/components/toast
 - Full page, every example's source inline: `/docs/components/toast.md` on the kit site
 

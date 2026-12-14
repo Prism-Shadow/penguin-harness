@@ -84,3 +84,9 @@ Show a tooltip on a disabled button by wrapping it with a span.
 ## API Reference
 
 See the [Base UI Tooltip](https://base-ui.com/react/components/tooltip#api-reference) documentation.
+
+### TooltipHints
+
+Mount `TooltipHints` once for clipped labels or content drawn outside React. After `delay` (500 ms by default), `resolve(element)` returns an anchor and label, or `null` to stay closed.
+
+Set `side` to place the hint and `code` for monospace text. Elements with their own `TooltipTrigger` or title keep their own hint.

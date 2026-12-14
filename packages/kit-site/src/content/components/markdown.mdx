@@ -131,3 +131,17 @@ Accepts the props of [Typography](/docs/components/typography). Built on [react-
 ### MarkdownProvider
 
 Takes `components`, `remarkPlugins`, `rehypePlugins`, `citations` and `blockTrailer`. A `Markdown` inside adds its own on top.
+
+### MarkdownPipeline
+
+Use `pipeline` on `Markdown` or `MarkdownProvider` when a grammar needs the whole source, for example to preserve absolute offsets during a stream. Supply `remarkPlugins`, `rehypePlugins` and `streamingRehypePlugins`.
+
+They replace the base grammar. Extra plugins from the provider and component still run afterward.
+
+`renderFence(language, code, streaming)` can render a trusted block. Return `undefined` to use the built-in code, math or diagram renderer. Pass a caret or settled actions as `after` on `Markdown`.
+
+### DocumentReader
+
+Use `DocumentReader` when the document shares find and outline controls with the host toolbar. Pass the controller as `reader`, the outline heading as `outlineLabel` and the source as `text`.
+
+It accepts the same Markdown options. Use `bodyRef` to reach the scroll box and `footer` to place a note after the document.

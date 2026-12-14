@@ -1,11 +1,11 @@
 ---
 title: 安装
-description: "在使用 Tailwind CSS v4 的 React 应用中接入组件库。"
+description: "在 React 应用中通过 Tailwind CSS v4 或预构建样式表接入组件库。"
 ---
 
-{/* en: sha256:9ace38d8deec */}
+{/* en: sha256:041d6e31db37 */}
 
-组件库以包的形式直接导入，不需要运行 CLI。环境要求：React 19、Tailwind CSS v4，以及能编译 `node_modules` 里 TypeScript 的打包工具（Vite 开箱即用）。
+组件库以包的形式直接导入，不需要运行 CLI。环境要求：React 19 和能编译 `node_modules` 里 TypeScript 的打包工具（Vite 开箱即用）。
 
 <Callout title="尚未发布到 npm">
 
@@ -76,6 +76,36 @@ pnpm approve @prismshadow/penguin-kit
   --font-sans-latin: "Inter Variable", ui-sans-serif, system-ui, "PingFang SC", "Microsoft YaHei UI", sans-serif;
 }
 ```
+
+### 使用预构建样式表 \{#use-a-prebuilt-style-sheet\}
+
+如果应用不运行 Tailwind，先在仓库中执行 `pnpm --filter @prismshadow/penguin-kit build`。将上面导入 Tailwind 和组件库的两行换成下面这一行。样式表已包含基础重置、组件样式和组件使用的工具类。
+
+```css title="src/app.css"
+@import "@prismshadow/penguin-kit/prebuilt.css";
+```
+
+仍可传入 `className`，在应用的样式表里定义自己的类。两种接入方式都无需扫描组件库的 TypeScript。
+
+### 为插件编写样式 \{#style-a-plugin\}
+
+PenguinHarness 已经加载了组件库。插件从 `@prismshadow/penguin-kit` 导入组件，把自己的样式写在 `plugin` 层。将选择器限定在插件根节点下，避免影响其他页面。
+
+```css title="plugin.css"
+@layer plugin {
+  [data-plugin="notes"] .note-summary {
+    color: var(--muted-foreground);
+  }
+}
+```
+
+宿主按以下顺序声明各层，普通规则的优先级从低到高排列。
+
+```css
+@layer theme, base, components, utilities, plugin, ui-base, ui-theme, ui-accent, ui-font;
+```
+
+组件使用当前主题包的颜色和用户选定的强调色、字体。使用 `--background`、`--primary` 等语义变量，需要单独调整某个部件时，选择文档标明的 `data-slot`。插件只从组件库的公共入口导入组件，避免直接依赖 Base UI 或组件库内部路径。
 
 ### 在祖先元素上加 `style-penguin` \{#put-style-penguin-on-an-ancestor\}
 

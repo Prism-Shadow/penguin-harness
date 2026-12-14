@@ -2,9 +2,9 @@
 
 # Installation
 
-Add the kit to a React app with Tailwind CSS v4.
+Add the kit to a React app with Tailwind CSS v4 or a prebuilt style sheet.
 
-The kit is a package you import, so there is no CLI step. You need React 19, Tailwind CSS v4 and a bundler that compiles TypeScript in `node_modules`. Vite does this out of the box.
+The kit is a package you import, so there is no CLI step. You need React 19 and a bundler that compiles TypeScript in `node_modules`. Vite does this out of the box.
 
 > **Not on npm yet**
 >
@@ -69,6 +69,36 @@ For another font, set `--font-sans-latin` (not `--font-sans`) after the import; 
   --font-sans-latin: "Inter Variable", ui-sans-serif, system-ui, "PingFang SC", "Microsoft YaHei UI", sans-serif;
 }
 ```
+
+### Use a prebuilt style sheet
+
+If your app does not run Tailwind, run `pnpm --filter @prismshadow/penguin-kit build` in the checkout first. Then use this import in place of the two imports for Tailwind and the kit. The sheet includes the reset, the component styles and the utilities used by the kit.
+
+```css title="src/app.css"
+@import "@prismshadow/penguin-kit/prebuilt.css";
+```
+
+You can still pass `className`. Define your own classes in the app’s style sheet. Neither setup needs to scan the kit’s TypeScript.
+
+### Style a plugin
+
+Inside PenguinHarness, the host already loads the kit once. Import components from `@prismshadow/penguin-kit` and put your own rules in the `plugin` layer. Scope each rule to your plugin’s root so it leaves other pages alone.
+
+```css title="plugin.css"
+@layer plugin {
+  [data-plugin="notes"] .note-summary {
+    color: var(--muted-foreground);
+  }
+}
+```
+
+The host declares the layers in this order, from lowest to highest priority for normal rules.
+
+```css
+@layer theme, base, components, utilities, plugin, ui-base, ui-theme, ui-accent, ui-font;
+```
+
+The host’s theme bridge reads the active pack, including the user’s accent and font choices. Use semantic tokens such as `--background` and `--primary` and target a documented `data-slot` when styling a part. Leave Base UI imports and the kit’s internal paths to the kit.
 
 ### Put `style-penguin` on an ancestor
 

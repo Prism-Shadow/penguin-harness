@@ -6,7 +6,7 @@ base: base
 component: true
 ---
 
-{/* en: sha256:c6427288891b */}
+{/* en: sha256:33437afdc164 */}
 
 <ComponentPreview
   name="markdown-demo"
@@ -133,3 +133,15 @@ import { Markdown } from "@prismshadow/penguin-kit"
 ### MarkdownProvider
 
 接受 `components`、`remarkPlugins`、`rehypePlugins`、`citations` 和 `blockTrailer`。其中的 `Markdown` 可以在此基础上再加自己的设置。
+
+### MarkdownPipeline
+
+语法处理需要完整源文时，例如流式输出时要保留绝对偏移量，可在 `Markdown` 或 `MarkdownProvider` 上设置 `pipeline`。提供 `remarkPlugins`、`rehypePlugins` 和 `streamingRehypePlugins` 替换基础语法。提供方和组件另加的插件仍在其后运行。
+
+`renderFence(language, code, streaming)` 可以绘制可信的代码块。返回 `undefined` 时，使用内置的代码、公式或图表渲染器。在 `Markdown` 上用 `after` 放置光标或回复完成后的操作。
+
+### DocumentReader
+
+文档与应用工具栏共用查找和大纲控件时，使用 `DocumentReader`。把控制器传给 `reader`，大纲标题传给 `outlineLabel`，源文传给 `text`。
+
+它接受同样的 Markdown 选项。通过 `bodyRef` 获取滚动容器，用 `footer` 在文档末尾放置说明。

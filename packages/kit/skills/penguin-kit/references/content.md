@@ -63,7 +63,7 @@ CodeBlock
 Renders Markdown with code, diagrams, math and citations, while it streams.
 
 - Exports: `Markdown`, `MarkdownProvider`
-- Types: `CitationItem`, `MarkdownBlockTrailer`, `MarkdownOptions`
+- Types: `CitationItem`, `MarkdownBlockTrailer`, `MarkdownOptions`, `MarkdownPipeline`, `MarkdownFence`
 - Full page, every example's source inline: `/docs/components/markdown.md` on the kit site
 
 ### Usage

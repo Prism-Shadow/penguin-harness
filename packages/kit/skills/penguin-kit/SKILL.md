@@ -24,13 +24,17 @@ It is a **package**, not a copy-paste registry. Import every part from `@prismsh
 
 ## Install and set up
 
-Full steps: [references/installation.md](references/installation.md). In short, the kit needs React 19, Tailwind CSS v4 and a bundler that compiles TypeScript from `node_modules` (Vite does). Inside the PenguinHarness repo, depend on `"@prismshadow/penguin-kit": "workspace:*"` and `lucide-react`.
+Full steps: [references/installation.md](references/installation.md). In short, the kit needs React 19 and a bundler that compiles TypeScript from `node_modules` (Vite does). Inside the PenguinHarness repo, depend on `"@prismshadow/penguin-kit": "workspace:*"` and `lucide-react`.
 
 ```css title="app.css"
 @import "tailwindcss";
 @import "@prismshadow/penguin-kit/styles.css";
 @import "@prismshadow/penguin-kit/fonts.css";
 ```
+
+Applications that do not run Tailwind can build the kit first and import `@prismshadow/penguin-kit/prebuilt.css` instead of the Tailwind and Kit CSS entries. Both setups include the kit’s layout utilities.
+
+For a plugin in the host, import components only from `@prismshadow/penguin-kit`. The host supplies styles. Scope plugin CSS to the plugin root inside `@layer plugin`, after utilities and before `ui-base`, `ui-theme`, `ui-accent` and `ui-font`. Use semantic tokens and documented `data-slot` hooks. Keep Base UI and internal file imports inside the kit.
 
 Put `class="style-penguin"` on `<body>` (or any ancestor of the kit). Without it every component renders unstyled and nothing reports an error. Dark mode is a `dark` class on an ancestor, usually `<html>`.
 
@@ -246,7 +250,7 @@ Reference: [references/data-display.md](references/data-display.md)
 - **Table** ([table](references/data-display.md#table)): Rows and columns of data, with an optional caption and footer.
 - **Data Table** ([data-table](references/data-display.md#data-table)): Sortable, filterable tables built with TanStack Table.
 - **Badge** ([badge](references/data-display.md#badge)): A small label for a status, a count or a tag.
-- **Avatar** ([avatar](references/data-display.md#avatar)): A person’s or an agent’s picture, with their initials until it loads.
+- **Avatar** ([avatar](references/data-display.md#avatar)): A photo that falls back to initials for a person or a penguin for an Agent.
 - **Typography** ([typography](references/data-display.md#typography)): Styles for headings, body text, lists, quotes, tables and code.
 - **Empty** ([empty](references/data-display.md#empty)): What a list or panel shows when there’s nothing in it yet.
 - **Skeleton** ([skeleton](references/data-display.md#skeleton)): Shapes that hold the layout while content loads, so nothing jumps when it arrives.

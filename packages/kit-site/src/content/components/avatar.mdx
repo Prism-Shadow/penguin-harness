@@ -1,7 +1,7 @@
 ---
 title: Avatar
-description: A person’s or an agent’s picture, with their initials until it loads.
-descriptionZh: "人或 Agent 的头像，图片加载出来之前显示姓名缩写。"
+description: A photo that falls back to initials for a person or a penguin for an Agent.
+descriptionZh: "没有头像图片时，用户显示姓名缩写，Agent 显示企鹅。"
 base: base
 component: true
 links:
@@ -120,7 +120,9 @@ An `Avatar` can open a dropdown menu, such as an account menu.
 
 ## Agent Avatar
 
-Give an agent a square avatar so it stands apart from people: add `rounded-md after:rounded-md` to the avatar and `rounded-md` to its image and fallback. Without a picture, show the agent's emoji on a color picked from its id, so the color survives a rename. An `AvatarBadge` with `bg-success` marks a running agent.
+`AgentAvatar` uses a rounded square to distinguish an Agent from a person. Pass a stable `id` and an optional image URL in `src`. A missing or failed image shows a penguin whose color and outfit follow the id through renames.
+
+Set `size` to `"sm"`, `"default"` (the default), `"lg"` or a number of pixels. Nest an `AvatarBadge` with `bg-success` to mark a running Agent.
 
 <ComponentPreview name="avatar-agent" />
 

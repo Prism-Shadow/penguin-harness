@@ -93,3 +93,17 @@ Turn on `wrap` for long lines, such as a YAML value or a long command; `placehol
 | `autoFocus`     | `boolean`                 | `false` | Focus the editor once it loads.                                |
 | `aria-label`    | `string`                  | `"Code editor"` | The editable area's name.                              |
 | `className`     | `string`                  | -       | Classes for the frame, such as a height.                       |
+
+### SourceCode
+
+Use `SourceCode` to preview a numbered file from a worker. Pass a `SourceLayout` to `layout`. It contains the gutter, the row chunks and the measurement refs.
+
+Only a trusted highlighter may supply row HTML. Use plain text for all other rows. Set `wrap` to let long lines continue under their first row.
+
+### SourceEditor
+
+`SourceEditor` places a controlled text area over the same numbered source. Pass `layout`, `positioning`, `value`, `label` and `onChange`.
+
+Keep `wrap` and the line metrics consistent with the preview. The positioning callbacks read and restore the first visible line, find a line start and preserve the selection when an outside edit changes the file.
+
+Pass the preview position as `initialScroll` and track the editor’s scroll box with `hostRef` to return to the same line. Connect `onSave` to the save action. The shortcut defaults to Control+S or Command+S and can be changed with `isSaveKey`.

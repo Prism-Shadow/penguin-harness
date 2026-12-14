@@ -465,6 +465,10 @@ import { ChartLegend, ChartLegendContent } from "@prismshadow/penguin-kit"
 <ChartLegend content={<ChartLegendContent />} />
 ```
 
+To highlight a series, pass its config key as `activeKey` to `ChartLegendContent`. Use `onItemEnter` and `onItemLeave` to update the key on hover or focus.
+
+Both callbacks receive the series key. Use the same state to dim unrelated bars and lines in the plot.
+
 ### Colors
 
 Colors are automatically referenced from the chart config.

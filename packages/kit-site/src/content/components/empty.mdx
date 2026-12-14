@@ -207,3 +207,11 @@ Use the `EmptyContent` component to display the content of the empty state such 
   <Button>Create project</Button>
 </EmptyContent>
 ```
+
+### CrashBoundary
+
+Wrap a panel in `CrashBoundary` to show an Empty state when a child throws during rendering. Set `title` and `reloadLabel` in the current language.
+
+A change to `resetKey` retries the panel. The reload button calls `onReload` or reloads the page.
+
+To let people report a failure, pass `report` with a `label` and an `onOpen(error, componentStack)` callback. The callback runs when the person presses the report button. Remove private information in the host before sending a report.

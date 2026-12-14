@@ -247,6 +247,7 @@ Legend element for a `FieldSet`. Switch to the `label` variant to align with lab
 | Prop        | Type                  | Default    |
 | ----------- | --------------------- | ---------- |
 | `variant`   | `"legend" \| "label"` | `"legend"` |
+| `optional`  | `boolean`             | `false`    |
 | `className` | `string`              | -          |
 
 ```tsx
@@ -254,6 +255,8 @@ Legend element for a `FieldSet`. Switch to the `label` variant to align with lab
 ```
 
 The `FieldLegend` has two variants: `legend` and `label`. The `label` variant applies label sizing and alignment. Handy if you have nested `FieldSet`.
+
+Use `optional` when the whole group can be left blank. The marker follows the legend once for the group.
 
 ### FieldGroup
 

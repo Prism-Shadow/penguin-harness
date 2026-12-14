@@ -302,9 +302,9 @@ import { Badge } from "@prismshadow/penguin-kit"
 
 ## Avatar
 
-A person’s or an agent’s picture, with their initials until it loads.
+A photo that falls back to initials for a person or a penguin for an Agent.
 
-- Exports: `Avatar`, `AvatarImage`, `AvatarFallback`, `AvatarGroup`, `AvatarGroupCount`, `AvatarBadge`
+- Exports: `AgentAvatar`, `Avatar`, `AvatarImage`, `AvatarFallback`, `AvatarGroup`, `AvatarGroupCount`, `AvatarBadge`
 - Base UI: https://base-ui.com/react/components/avatar
 - Full page, every example's source inline: `/docs/components/avatar.md` on the kit site
 

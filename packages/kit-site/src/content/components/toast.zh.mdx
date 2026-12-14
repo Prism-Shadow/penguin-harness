@@ -9,7 +9,7 @@ links:
   api: https://base-ui.com/react/components/toast#api-reference
 ---
 
-{/* en: sha256:4db497f83efc */}
+{/* en: sha256:1757b3cde636 */}
 
 
 <ComponentPreview name="toast-demo" />
@@ -126,3 +126,11 @@ Promise 被拒绝且没有传 `error` 时，显示「出错了」。
 ## API 参考 \{#api-reference\}
 
 见 [Base UI Toast](https://base-ui.com/react/components/toast) 文档。
+
+### startProgress
+
+对耗时操作调用 `startProgress({ title })`。600 毫秒后会显示提示。任务推进时，在返回的对象上调用 `update({ value, max, detail })`。
+
+统计总量时可以省略进度数值。`finish()` 会保留完成提示四秒。`finish({ failed: true })` 会立即显示失败原因，直到用户关闭提示。
+
+轮询时可读取 `closed` 来决定是否停止。调用 `close()` 会收起提示，操作仍继续执行。

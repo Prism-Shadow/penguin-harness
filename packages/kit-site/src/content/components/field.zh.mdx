@@ -6,7 +6,7 @@ base: base
 component: true
 ---
 
-{/* en: sha256:dfaae3395b6b */}
+{/* en: sha256:3136d8b08a57 */}
 
 <ComponentPreview
   name="field-demo"
@@ -249,6 +249,7 @@ FieldSet
 | 属性 | 类型 | 默认值 |
 | ----------- | --------------------- | ---------- |
 | `variant`   | `"legend" \| "label"` | `"legend"` |
+| `optional`  | `boolean`             | `false`    |
 | `className` | `string`              | -          |
 
 ```tsx
@@ -256,6 +257,8 @@ FieldSet
 ```
 
 `FieldLegend` 有两个变体：`legend` 和 `label`。`label` 变体使用标签的尺寸和对齐方式，适合嵌套的 `FieldSet`。
+
+整组字段都可以留空时，给 `FieldLegend` 加上 `optional`。组名后只显示一次“（可选）”。
 
 ### FieldGroup
 

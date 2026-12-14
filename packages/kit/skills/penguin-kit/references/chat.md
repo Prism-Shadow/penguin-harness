@@ -8,7 +8,8 @@ Import every part from `@prismshadow/penguin-kit`. Each `##` is one component; i
 
 A chat scroll container that keeps the reader’s place while replies stream.
 
-- Exports: `MessageScrollerProvider`, `MessageScroller`, `MessageScrollerViewport`, `MessageScrollerContent`, `MessageScrollerItem`, `MessageScrollerButton`, `useMessageScroller`, `useMessageScrollerScrollable`, `useMessageScrollerVisibility`
+- Exports: `MessageScrollerProvider`, `MessageScroller`, `MessageScrollerViewport`, `MessageScrollerContent`, `MessageScrollerItem`, `MessageScrollerButton`, `useMessageScroller`, `useMessageScrollerScrollable`, `useMessageScrollerVisibility`, `MessageScrollerFrame`
+- Types: `MessageScrollerFrameProps`
 - Full page, every example's source inline: `/docs/components/message-scroller.md` on the kit site
 
 ### Usage

@@ -6,7 +6,7 @@ base: base
 component: true
 ---
 
-{/* en: sha256:ff14ee5c2a36 */}
+{/* en: sha256:8634f649f4b1 */}
 
 <ComponentPreview
   name="empty-demo"
@@ -209,3 +209,11 @@ Empty
   <Button>Create project</Button>
 </EmptyContent>
 ```
+
+### CrashBoundary
+
+用 `CrashBoundary` 包住面板，子组件渲染出错时会显示空状态。用当前语言设置 `title` 和 `reloadLabel`。
+
+`resetKey` 改变后，面板会重新渲染。点击重新加载会调用 `onReload`，省略时会刷新页面。
+
+要让用户报告问题，在 `report` 里提供 `label` 和 `onOpen(error, componentStack)`。点击报告按钮时才会调用回调。发送报告前，由应用移除隐私信息。

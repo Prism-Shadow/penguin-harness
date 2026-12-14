@@ -123,3 +123,11 @@ A rejected promise with no `error` shows "Something went wrong".
 ## API Reference
 
 See the [Base UI Toast](https://base-ui.com/react/components/toast) documentation.
+
+### startProgress
+
+Call `startProgress({ title })` for a long operation. The toast appears after 600 ms. Call `update({ value, max, detail })` on the handle as work advances.
+
+Omit the amount while counting. `finish()` leaves a completed toast for four seconds. `finish({ failed: true })` shows the failure immediately and keeps it visible until closed.
+
+The handle’s `closed` flag tells a polling loop when to stop. Calling `close()` dismisses the toast and leaves the operation running.

@@ -6,7 +6,7 @@ base: base
 component: true
 ---
 
-{/* en: sha256:eb4fb3ee76e6 */}
+{/* en: sha256:4051e151bf1b */}
 
 <ComponentPreview
   name="code-editor-demo"
@@ -95,3 +95,17 @@ const [value, setValue] = React.useState(source)
 | `autoFocus` | `boolean` | `false` | 加载后让编辑器获得焦点。 |
 | `aria-label` | `string` | 「代码编辑器」（跟随 KitProvider 的语言） | 可编辑区域的名称。 |
 | `className` | `string` | - | 加到外框上的类名，比如高度。 |
+
+### SourceCode
+
+用 `SourceCode` 预览由 Worker 高亮并显示行号的源文件。给 `layout` 传入 `SourceLayout`，其中包含行号栏、分块的代码行和测量位置用的引用。
+
+只有可信的高亮器可以提供行内 HTML，其他行使用纯文本。开启 `wrap` 后，长行会在同一行号下换行。
+
+### SourceEditor
+
+`SourceEditor` 把受控文本框叠放在同一份带行号的代码上。传入 `layout`、`positioning`、`value`、`label` 和 `onChange`。
+
+`wrap` 和行高等排版参数应与预览一致。定位回调负责读取和恢复首个可见行、找到行首，并在外部修改文件时保留选区。
+
+把预览位置传给 `initialScroll`，用 `hostRef` 获取编辑器的滚动容器，便能回到同一行。用 `onSave` 绑定保存操作。快捷键默认为 Control+S 或 Command+S，可用 `isSaveKey` 更改。
