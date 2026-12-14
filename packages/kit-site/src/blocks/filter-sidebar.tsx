@@ -1,5 +1,5 @@
 import * as React from "react"
-import { BrainIcon, EyeIcon, LayersIcon, ListFilterIcon, SearchIcon } from "lucide-react"
+import { BrainIcon, EyeIcon, LayersIcon, ListFilterIcon, MonitorIcon, SearchIcon } from "lucide-react"
 
 import {
   Badge,
@@ -266,10 +266,11 @@ export default function FilterSidebarBlock() {
               <React.Fragment key={m.id}>
                 {i > 0 ? <ItemSeparator /> : null}
                 <Item>
-                  {/* The provider's Simple Icons mark, or its initial when there is none (OpenAI). */}
+                  {/* The provider's Simple Icons mark; the kit's provider glyph when there is none
+                      (OpenAI); a computer for a model that runs on this machine. Never a letter. */}
                   <ItemMedia>
-                    <ModelSelectorLogo provider={m.provider} className="size-8 rounded-md text-sm [&_svg]:size-4">
-                      {brandMark(m.provider)}
+                    <ModelSelectorLogo provider={m.provider} className="size-8 rounded-md [&_svg]:size-4">
+                      {m.provider === "Local" ? <MonitorIcon /> : brandMark(m.provider)}
                     </ModelSelectorLogo>
                   </ItemMedia>
                   <ItemContent>

@@ -56,12 +56,25 @@ const copy = {
     divider: "Original and rewrite divider",
     noStill: "Not captured yet.",
     frame: (title: string) => `The app: ${title}`,
+    pan: (title: string) => `The app at desktop width, scrolls sideways: ${title}`,
   },
   zh: {
     // The hero sets keep-all, so Chinese breaks only at spaces: a phone gets “用 kit 重写的 /
     // PenguinHarness 应用”.
     title: "用 kit 重写的 PenguinHarness 应用",
-    lead: "应用的每个界面，接上演示接口实时运行，旁边是原版。",
+    // The lead breaks at its phrases, never inside a word (接口): keep-all plus a <wbr> where a
+    // line may end.
+    lead: (
+      <span className="[word-break:keep-all]">
+        应用的每个界面，
+        <wbr />
+        接上演示接口
+        <wbr />
+        实时运行，
+        <wbr />
+        旁边是原版。
+      </span>
+    ),
     browse: "浏览界面",
     openApp: "打开应用",
     live: "实时",
@@ -79,6 +92,7 @@ const copy = {
     divider: "原版与新版的分界",
     noStill: "还没有截图。",
     frame: (title: string) => `应用：${title}`,
+    pan: (title: string) => `桌面宽度的应用，可左右滚动：${title}`,
   },
 }
 
@@ -121,6 +135,13 @@ function useWidth<T extends HTMLElement>(): [React.RefObject<T | null>, number] 
   }, [])
   return [ref, width]
 }
+
+/**
+ * The smallest scale the 1440px desktop window is shown at. Under it the app's 13px text is below
+ * 8px and nothing can be read or clicked, so a column too narrow for it (under 864px) opens on the
+ * phone view; asked for the desktop anyway, the window keeps this scale and scrolls sideways.
+ */
+const DESKTOP_SCALE_FLOOR = 0.6
 
 const shortCommit = (set: CaptureSet) => captureInfo[set]?.commit?.slice(0, 7)
 
@@ -208,9 +229,12 @@ export function GallerySurface() {
   const [view, setView] = React.useState<View | null>(null)
   const [layout, setLayout] = React.useState<"side" | "slider">("side")
   const [reload, setReload] = React.useState(0)
+  const [columnRef, column] = useWidth<HTMLDivElement>()
   if (!surface) return <NotFound />
-  // A phone sees the phone layout until it asks for the desktop one.
-  const shownView: View = view ?? (narrow ? "phone" : "desktop")
+  // A phone, and any column too narrow to show the desktop window legibly, sees the phone layout
+  // until it asks for the desktop one.
+  const cramped = column ? column / VIEWS.desktop.width < DESKTOP_SCALE_FLOOR : narrow
+  const shownView: View = view ?? (cramped ? "phone" : "desktop")
   const c = surfaceCopy[surface.id]
   const src = appSrc(surface, mode, lang)
   const prev = surfaceSequence[i - 1]
@@ -225,7 +249,7 @@ export function GallerySurface() {
           <p className="text-muted-foreground mt-2 max-w-[40rem] text-base text-pretty">{c.description[lang]}</p>
         </header>
 
-        <div className="mb-3 flex flex-wrap items-center gap-x-3 gap-y-2">
+        <div ref={columnRef} className="mb-3 flex flex-wrap items-center gap-x-3 gap-y-2">
           <Tabs value={tab} onValueChange={(v) => setTab(v as "live" | "compare")}>
             <TabsList>
               <TabsTrigger value="live">{t.live}</TabsTrigger>
@@ -273,7 +297,7 @@ export function GallerySurface() {
         </div>
 
         {tab === "live" ? (
-          <LiveFrame key={`${src}#${reload}#${shownView}`} src={src} view={shownView} title={t.frame(c.title[lang])} />
+          <LiveFrame key={`${src}#${reload}#${shownView}`} src={src} view={shownView} title={t.frame(c.title[lang])} panLabel={t.pan(c.title[lang])} />
         ) : layout === "side" ? (
           <SideBySide surface={surface} view={shownView} mode={mode} />
         ) : (
@@ -303,17 +327,33 @@ export function GallerySurface() {
 
 /**
  * The real app in a frame at the view’s window size. The desktop window (1440 × 900) is scaled
- * down to the column, so the app lays out exactly as it does at that size; the phone (390 × 844)
- * is shown at its own size.
+ * down to the column, so the app lays out exactly as it does at that size, but never under
+ * DESKTOP_SCALE_FLOOR: in a narrower column it keeps that scale and the stage scrolls sideways.
+ * The phone (390 × 844) is shown at its own size.
  */
-function LiveFrame({ src, view, title }: { src: string; view: View; title: string }) {
+function LiveFrame({ src, view, title, panLabel }: { src: string; view: View; title: string; panLabel: string }) {
   const { lang } = usePrefs()
   const size = VIEWS[view]
   const [ref, width] = useWidth<HTMLDivElement>()
-  const scale = view === "desktop" ? (width ? width / size.width : 0) : Math.min(1, width ? width / size.width : 1)
+  const fit = width ? width / size.width : 0
+  const pans = view === "desktop" && fit > 0 && fit < DESKTOP_SCALE_FLOOR
+  const scale = view === "desktop" ? (pans ? DESKTOP_SCALE_FLOOR : fit) : Math.min(1, fit || 1)
   return (
     // On a wide column the phone sits on a tinted stage; on a phone it is the column itself.
-    <div ref={ref} className={cn("w-full", view === "phone" && "flex justify-center", view === "phone" && width >= 32 * 16 && "bg-muted/40 rounded-xl border py-6")}>
+    <div
+      ref={ref}
+      // A stage that scrolls is reachable from the keyboard (arrow keys scroll it).
+      tabIndex={pans ? 0 : undefined}
+      role={pans ? "group" : undefined}
+      aria-label={pans ? panLabel : undefined}
+      data-gallery-stage={pans ? "pan" : "fit"}
+      className={cn(
+        "w-full",
+        pans && "focus-visible:ring-ring/50 overflow-x-auto rounded-xl outline-none focus-visible:ring-3",
+        view === "phone" && "flex justify-center",
+        view === "phone" && width >= 32 * 16 && "bg-muted/40 rounded-xl border py-6"
+      )}
+    >
       <div
         className="bg-background overflow-hidden rounded-xl border"
         style={{ width: size.width * scale || undefined, height: size.height * scale || size.height * 0.5 }}

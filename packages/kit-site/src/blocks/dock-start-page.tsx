@@ -13,6 +13,8 @@ import {
 
 import {
   Button,
+  ChatHeader,
+  ChatHeaderActions,
   Dock,
   DockActions,
   DockClose,
@@ -160,15 +162,19 @@ export default function DockStartPage() {
     <main className="flex h-svh flex-col p-3 sm:p-6">
       <div className={cn("bg-card flex min-h-0 flex-1 overflow-hidden rounded-xl border shadow-sm", side === "bottom" ? "flex-col" : "flex-row")}>
         <div className="flex min-w-0 flex-1 flex-col">
-          <div className="flex h-11 shrink-0 items-center justify-between gap-2 border-b px-3">
-            <h1 className="min-w-0 truncate text-sm font-medium">{t.session}</h1>
-            <Tooltip>
-              <TooltipTrigger render={<Toggle size="sm" aria-label={t.dock} pressed={open} onPressedChange={setOpen} />}>
-                <PanelRightIcon />
-              </TooltipTrigger>
-              <TooltipContent>{t.dock}</TooltipContent>
-            </Tooltip>
-          </div>
+          {/* ChatHeader is as tall as the dock's header (--pane-header-height), so the two rules
+              meet on one line at the seam. It sits on the card here, not on the canvas. */}
+          <ChatHeader className="bg-transparent px-3">
+            <h1 className="min-w-0 flex-1 truncate text-sm font-medium">{t.session}</h1>
+            <ChatHeaderActions>
+              <Tooltip>
+                <TooltipTrigger render={<Toggle size="sm" aria-label={t.dock} pressed={open} onPressedChange={setOpen} />}>
+                  <PanelRightIcon />
+                </TooltipTrigger>
+                <TooltipContent>{t.dock}</TooltipContent>
+              </Tooltip>
+            </ChatHeaderActions>
+          </ChatHeader>
           <p className="text-muted-foreground flex-1 p-4 text-sm text-pretty">{t.body}</p>
         </div>
         <Dock

@@ -46,9 +46,9 @@ const normal = {
     ],
     counts: [3, 12, 128],
     people: [
-      { name: "Lena Park", initials: "LP", online: true },
-      { name: "Wei Chen", initials: "WC", online: false },
-      { name: "Sam Ortiz", initials: "SO", online: true },
+      { name: "Lena Park", online: true },
+      { name: "Wei Chen", online: false },
+      { name: "Sam Ortiz", online: true },
     ],
     more: 4,
     roleLine: "3 people in this workspace",
@@ -81,9 +81,9 @@ const normal = {
     ],
     counts: [3, 12, 128],
     people: [
-      { name: "林晓", initials: "林", online: true },
-      { name: "陈伟", initials: "陈", online: false },
-      { name: "Sam Ortiz", initials: "SO", online: true },
+      { name: "林晓", online: true },
+      { name: "陈伟", online: false },
+      { name: "Sam Ortiz", online: true },
     ],
     more: 4,
     roleLine: "此工作区有 3 位成员",
@@ -121,9 +121,9 @@ const worst: Record<"en" | "zh", Copy> = {
     ],
     counts: [0, 1, 1234567],
     people: [
-      { name: "Aleksandra Wiśniewska-Kowalczyk", initials: "AW", online: true },
-      { name: "Jo", initials: "J", online: false },
-      { name: "🐧 Penguin Bot", initials: "🐧", online: true },
+      { name: "Aleksandra Wiśniewska-Kowalczyk", online: true },
+      { name: "Jo", online: false },
+      { name: "🐧 Penguin Bot", online: true },
     ],
     more: 1234564,
     roleLine: "1,234,567 people in Northwind Industries Holdings (EMEA, APAC and Americas)",
@@ -152,9 +152,9 @@ const worst: Record<"en" | "zh", Copy> = {
     ],
     counts: [0, 1, 1234567],
     people: [
-      { name: "欧阳娜娜·Wiśniewska-Kowalczyk", initials: "欧", online: true },
-      { name: "乔", initials: "乔", online: false },
-      { name: "🐧 企鹅助手", initials: "🐧", online: true },
+      { name: "欧阳娜娜·Wiśniewska-Kowalczyk", online: true },
+      { name: "乔", online: false },
+      { name: "🐧 企鹅助手", online: true },
     ],
     more: 1234564,
     roleLine: "Northwind Industries Holdings（欧洲、亚太和美洲区）共有 1,234,567 位成员",
@@ -275,7 +275,7 @@ export default function ActionsStress() {
               <div key={i} className="flex max-w-64 min-w-0 items-center gap-2">
                 <Avatar>
                   <AvatarImage src={i === 0 ? "/missing-avatar.png" : undefined} alt={p.name} />
-                  <AvatarFallback>{p.initials}</AvatarFallback>
+                  <AvatarFallback />
                   <AvatarBadge className={p.online ? "bg-success" : "bg-muted-foreground"} />
                 </Avatar>
                 <span className="min-w-0 text-sm">{p.name}</span>
@@ -284,20 +284,20 @@ export default function ActionsStress() {
           </Row>
           <Row>
             <Avatar size="sm">
-              <AvatarFallback>{c.people[0].initials}</AvatarFallback>
+              <AvatarFallback />
             </Avatar>
             <Avatar>
-              <AvatarFallback>{c.people[1].initials}</AvatarFallback>
+              <AvatarFallback />
             </Avatar>
             <Avatar size="lg">
-              <AvatarFallback>{c.people[2].initials}</AvatarFallback>
+              <AvatarFallback />
             </Avatar>
           </Row>
           <div className="flex flex-col gap-2">
             <AvatarGroup>
               {c.people.map((p, i) => (
                 <Avatar key={i}>
-                  <AvatarFallback>{p.initials}</AvatarFallback>
+                  <AvatarFallback />
                 </Avatar>
               ))}
               <AvatarGroupCount>+{fmt(c.more)}</AvatarGroupCount>

@@ -331,7 +331,7 @@ function AppSidebar() {
           <SidebarMenuItem>
             <SidebarMenuButton size="lg">
               <Avatar className="size-8 rounded-lg">
-                <AvatarFallback className="rounded-lg">{person.initials}</AvatarFallback>
+                <AvatarFallback className="rounded-lg" />
               </Avatar>
               <div className="grid flex-1 text-start text-sm leading-tight">
                 <span className="truncate font-medium">{person.name}</span>

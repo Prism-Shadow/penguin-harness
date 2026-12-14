@@ -16,6 +16,8 @@ import {
   AccordionContent,
   AccordionItem,
   AccordionTrigger,
+  Avatar,
+  AvatarFallback,
   Breadcrumb,
   BreadcrumbEllipsis,
   BreadcrumbItem,
@@ -436,9 +438,9 @@ export default function NavigationStress() {
                   </SidebarMenuItem>
                   <SidebarMenuItem>
                     <SidebarMenuButton size="lg">
-                      <span className="bg-muted flex size-8 shrink-0 items-center justify-center rounded-full text-xs">
-                        {[...s.user][0]}
-                      </span>
+                      <Avatar>
+                        <AvatarFallback />
+                      </Avatar>
                       <span>{s.user}</span>
                     </SidebarMenuButton>
                   </SidebarMenuItem>

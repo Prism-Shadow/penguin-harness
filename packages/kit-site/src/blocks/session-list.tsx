@@ -198,7 +198,10 @@ function SessionRow({
     // A row that is archived or deleted fades out while the rows below close up; a pinned row
     // travels to the Pinned group (DESIGN.md §Motion).
     <MotionItem layoutId={session.id} render={<SidebarMenuItem />}>
-      <SidebarMenuButton isActive={active} onClick={onSelect} className="max-md:pe-8">
+      {/* With a pointer the row keeps no column for the menu button: the time ends at the row's
+          own inset, and the button takes that same place on hover or focus. On touch the button
+          is always shown, so the row keeps its column. */}
+      <SidebarMenuButton isActive={active} onClick={onSelect} className="md:pe-2!">
         <LiveMark live={session.live} t={t} />
         <span className="min-w-0 flex-1 truncate">{title}</span>
         {session.channel ? (
@@ -219,7 +222,7 @@ function SessionRow({
         </span>
       </SidebarMenuButton>
       <DropdownMenu>
-        <DropdownMenuTrigger render={<SidebarMenuAction showOnHover aria-label={t.more} />}>
+        <DropdownMenuTrigger render={<SidebarMenuAction showOnHover aria-label={t.more} className="md:right-2" />}>
           <NavIcon icon={MoreHorizontalIcon} />
         </DropdownMenuTrigger>
         <DropdownMenuContent side="right" align="start">
@@ -365,7 +368,7 @@ export default function SessionList() {
       <main className="flex min-w-0 flex-1 flex-col max-md:hidden">
         {current ? (
           <>
-            <header className="flex h-12 shrink-0 items-center border-b px-4">
+            <header className="flex h-(--pane-header-height) shrink-0 items-center border-b px-4">
               <h2 className="truncate text-sm font-medium" title={current.title[lang]}>
                 {current.title[lang]}
               </h2>

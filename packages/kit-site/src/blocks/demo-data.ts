@@ -8,18 +8,18 @@
 export type Lang = "en" | "zh"
 
 /** The person signed in. */
-export const person = { name: "Mia Lin", initials: "ML", email: "mia@example.com", username: "mia_lin", avatar: "avatars/02.png" }
+export const person = { name: "Mia Lin", email: "mia@example.com", username: "mia_lin", avatar: "avatars/02.png" }
 
 /**
  * Her teammates. None of them is in a Project yet (the invite rows say "3 teammates"); Leo and Ada
- * have pictures and Mira shows her initials. `handle` is how a chat mentions them.
+ * have pictures and Mira shows the kit's person glyph. `handle` is how a chat mentions them.
  */
-export type Teammate = { name: string; initials: string; email: string; handle: string; avatar?: string; lastActive?: Record<Lang, string> }
+export type Teammate = { name: string; email: string; handle: string; avatar?: string; lastActive?: Record<Lang, string> }
 export const teammates = {
-  mira: { name: "Mira Chen", initials: "MC", email: "mira@example.com", handle: "mira" },
-  leo: { name: "Leo Park", initials: "LP", email: "leo@example.com", handle: "leo", avatar: "avatars/03.png" },
+  mira: { name: "Mira Chen", email: "mira@example.com", handle: "mira" },
+  leo: { name: "Leo Park", email: "leo@example.com", handle: "leo", avatar: "avatars/03.png" },
   ada: {
-    name: "Ada Wu", initials: "AW", email: "ada@example.com", handle: "ada", avatar: "avatars/10.png",
+    name: "Ada Wu", email: "ada@example.com", handle: "ada", avatar: "avatars/10.png",
     lastActive: { en: "5 months ago", zh: "5 个月前" },
   },
 } satisfies Record<string, Teammate>

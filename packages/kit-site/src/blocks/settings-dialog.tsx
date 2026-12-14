@@ -1,18 +1,17 @@
 import * as React from "react"
 import { SettingsIcon } from "lucide-react"
-// The page nav is PenguinHarness's own settings sidebar: Kubai icons through NavIcon,
-// destinations in colour and controls in line. The button that opens the dialog keeps Lucide.
+// The page nav is PenguinHarness's own settings sidebar: every page is a destination, so all seven
+// draw a Kubai colour icon through NavIcon (DESIGN.md §Iconography). The button that opens the
+// dialog keeps Lucide.
 import {
   BellIcon,
   BotIcon,
+  KeyboardIcon,
   PaletteIcon,
   ServerIcon,
   SettingsIcon as GeneralIcon,
-} from "kubai-icons-react"
-import {
-  KeyboardIcon,
   ShieldCheckIcon,
-} from "kubai-icons-react/line"
+} from "kubai-icons-react"
 import { NavIcon } from "../site/nav-icon"
 
 import {
@@ -56,12 +55,13 @@ export const meta = {
 
 type PageId = "general" | "appearance" | "notifications" | "shortcuts" | "models" | "machines" | "permissions"
 
-const pages: { group: "app" | "agents"; items: { id: PageId; icon: typeof GeneralIcon; count?: number }[] }[] = [
+// `color` is for a destination NavIcon's accent map does not list yet.
+const pages: { group: "app" | "agents"; items: { id: PageId; icon: typeof GeneralIcon; color?: string; count?: number }[] }[] = [
   { group: "app", items: [
     { id: "general", icon: GeneralIcon },
     { id: "appearance", icon: PaletteIcon },
     { id: "notifications", icon: BellIcon },
-    { id: "shortcuts", icon: KeyboardIcon },
+    { id: "shortcuts", icon: KeyboardIcon, color: "#6366F1" },
   ] },
   { group: "agents", items: [
     { id: "models", icon: BotIcon },
@@ -180,7 +180,7 @@ export default function SettingsDialog() {
                         : "text-muted-foreground hover:bg-sidebar-accent/60 hover:text-foreground"
                     )}
                   >
-                    <NavIcon icon={p.icon} />
+                    <NavIcon icon={p.icon} color={p.color} />
                     <span className="flex-1">{t.pages[p.id]}</span>
                     {p.count ? (
                       <Badge variant="secondary" className="ml-1">

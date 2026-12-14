@@ -28,8 +28,7 @@ import {
   AppShell,
   AppShellBody,
   AppShellHeader,
-  Avatar,
-  AvatarFallback,
+  AgentAvatar,
   Badge,
   Breadcrumb,
   BreadcrumbItem,
@@ -408,11 +407,7 @@ export default function ShellStress() {
           </PageHeader>
           <PageHeader>
             <PageHeaderMedia>
-              <Avatar size="lg">
-                <AvatarFallback>
-                  <BotIcon />
-                </AvatarFallback>
-              </Avatar>
+              <AgentAvatar id="agent_release_notes_writer" size="lg" />
             </PageHeaderMedia>
             <PageHeaderContent>
               <PageHeaderTitle>
