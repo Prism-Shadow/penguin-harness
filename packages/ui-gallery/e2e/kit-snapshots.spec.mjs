@@ -4,7 +4,7 @@
  * On failure the full-resolution pair goes to the test report for inspection.
  */
 import { test, expect } from "@playwright/test";
-import { readFile } from "node:fs/promises";
+import { readFile, writeFile } from "node:fs/promises";
 import { SURFACES } from "../src/app/surfaces.ts";
 
 const views = { desktop: { width: 1440, height: 900 }, phone: { width: 390, height: 844 } };
@@ -72,6 +72,12 @@ for (const [view, viewport] of Object.entries(views)) {
               ],
             );
             if (delta.mean > 7 || delta.changed > 0.06) {
+              // The list reporter embeds byte attachments only in the trace.
+              // Keep the originals directly inspectable in the uploaded job artifact.
+              await Promise.all([
+                writeFile(testInfo.outputPath("reference.webp"), expected),
+                writeFile(testInfo.outputPath("actual.png"), actual),
+              ]);
               await testInfo.attach("reference", { body: expected, contentType: "image/webp" });
               await testInfo.attach("actual", { body: actual, contentType: "image/png" });
               throw new Error(`Gallery changed on ${surface.id}: ${JSON.stringify(delta)}`);
