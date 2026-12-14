@@ -54,7 +54,7 @@ async function populate(): Promise<void> {
     path.join(source, "projects", "default_project", ".project_config.toml"),
     [
       "[defaults]",
-      `workspace = "${site}"`,
+      `workspace = ${JSON.stringify(site)}`,
       "",
       "[providers.openai]",
       `base_url = "https://api.example.com/v1"`,
@@ -189,7 +189,7 @@ describe("a whole data root moved to another computer", () => {
       "utf8",
     );
     expect(config).toContain('api_key = "sk-live-1"');
-    expect(config).toContain(`workspace = "${newSite}"`);
+    expect(config).toContain(`workspace = ${JSON.stringify(newSite)}`);
 
     const db = new sqlite.DatabaseSync(path.join(target, "web.db"));
     try {
