@@ -266,7 +266,7 @@ describe("SessionView idle background-subagent approvals and origin forwarding",
       await vi.waitFor(() => expect(screen.hasActiveApproval()).toBe(true));
       const rendered = screen.getRenderedLines(90).join("\n");
       expect(rendered).toContain("rm -rf build");
-      expect(rendered).toContain(`agent-${GRANDCHILD_ID.slice(-3)}`);
+      expect(rendered).toContain(`agent-${GRANDCHILD_ID.slice(-8)}`);
       expect(
         transcript.pendingApprovals.has(callKey("call_deep_1", [CHILD_ID, GRANDCHILD_ID])),
       ).toBe(true);

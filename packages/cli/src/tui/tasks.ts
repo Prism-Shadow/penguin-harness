@@ -8,13 +8,13 @@ import { humanizeTokens } from "@prismshadow/penguin-server/cli";
 import { formatModelLabel } from "../switch-model-command.js";
 import {
   humanizeDuration,
-  shortId,
   type PendingApproval,
   type ToolCallEntry,
   type Transcript,
   type TranscriptEntry,
   type UsageSnapshot,
 } from "../transcript/index.js";
+import { childDisplayId } from "./child-label.js";
 import {
   clipSingleLine,
   collectSubagentSnapshots,
@@ -369,18 +369,20 @@ export function collectSubagentTasks(
 function buildShortIdCounts(tasks: readonly SubagentTaskInfo[]): Map<string, number> {
   const counts = new Map<string, number>();
   for (const task of tasks) {
-    const key = shortId(task.sessionId);
+    const key = childDisplayId(task.sessionId);
     counts.set(key, (counts.get(key) ?? 0) + 1);
   }
   return counts;
 }
 
 function formatTaskLabel(task: SubagentTaskInfo, disambiguateId: boolean, tc: TasksCopy): string {
-  const rawId = disambiguateId ? task.sessionId : shortId(task.sessionId);
+  const rawId = disambiguateId ? task.sessionId : childDisplayId(task.sessionId);
   const idDisplay = sanitizeSingleLine(rawId) || rawId;
   const indent = task.depth > 0 ? "  ".repeat(Math.min(task.depth, 3)) : "";
   if (task.subagentId && task.subagentId !== task.sessionId) {
-    return `${indent}${task.subagentId} (${idDisplay})`;
+    return task.subagentId === idDisplay
+      ? `${indent}${task.subagentId}`
+      : `${indent}${task.subagentId} (${idDisplay})`;
   }
   return `${indent}${tc.subagentPrefix(idDisplay)}`;
 }
@@ -396,7 +398,7 @@ export function buildTasksPickerOptions(
   const activeCount = tasks.filter((task) => task.status !== "idle").length;
 
   const items: PickerItem<SubagentTaskInfo>[] = tasks.map((task) => {
-    const short = shortId(task.sessionId);
+    const short = childDisplayId(task.sessionId);
     const disambiguate = (shortCounts.get(short) ?? 0) > 1;
     const label = formatTaskLabel(task, disambiguate, tc);
     const badge = statusLabel(task.status, tc);

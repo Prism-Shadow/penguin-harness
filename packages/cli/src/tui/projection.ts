@@ -12,7 +12,6 @@ import { renderFileToolApprovalPayload, renderPartialToolCall } from "../tool-re
 import {
   callKey,
   humanizeDuration,
-  shortId,
   signedDelta,
   type AssistantTextEntry,
   type PendingApproval,
@@ -22,6 +21,7 @@ import {
   type TranscriptState,
   type UsageSnapshot,
 } from "../transcript/index.js";
+import { childDisplayId } from "./child-label.js";
 import type { TuiCopy } from "./copy.js";
 import { formatElapsedSeconds } from "./elapsed.js";
 import type {
@@ -97,7 +97,9 @@ function mapToolEntry(entry: ToolCallEntry, copy: TuiCopy): TranscriptItem {
       : entry.output || imageLines;
   const summary = formatToolSummary(entry.name, entry.preview);
   const rawOrigin = entry.origin && entry.origin.length > 0 ? entry.origin : undefined;
-  const origin = rawOrigin ? `agent-${shortId(rawOrigin[rawOrigin.length - 1]!)}` : undefined;
+  const origin = rawOrigin
+    ? `agent-${childDisplayId(rawOrigin[rawOrigin.length - 1]!)}`
+    : undefined;
   const originKey = rawOrigin ? JSON.stringify(rawOrigin) : undefined;
 
   return {
@@ -176,7 +178,7 @@ function mapSingleEntry(entry: TranscriptEntry, t: Messages, copy: TuiCopy): Tra
       return {
         id: `t-${entry.id}`,
         kind: "notice",
-        text: copy.subagentLabel(shortId(entry.sessionId)),
+        text: copy.subagentLabel(childDisplayId(entry.sessionId)),
         tone: "muted",
       };
     case "compaction": {
@@ -645,7 +647,7 @@ function resolveApprovalOrigin(
 }
 
 function formatApprovalOrigin(origin: readonly string[]): string {
-  return origin.map((hop) => `agent-${shortId(hop)}`).join(" › ");
+  return origin.map((hop) => `agent-${childDisplayId(hop)}`).join(" › ");
 }
 
 /** Builds an inline `ApprovalRequest` for `ApprovalPanel` from an AMSP tool call record. */

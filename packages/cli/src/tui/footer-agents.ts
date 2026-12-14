@@ -14,8 +14,9 @@ import {
   type Transcript,
   type TranscriptEntry,
 } from "../transcript/index.js";
+import { stripCallerAgentPreamble } from "./child-label.js";
 import { formatToolSummary } from "./projection.js";
-import { sanitizeSingleLine } from "./screen/sanitize.js";
+import { sanitizeMultiline, sanitizeSingleLine } from "./screen/sanitize.js";
 import type { FooterAgent, ScreenLocale } from "./screen/types.js";
 
 /** Truthful subagent run status (never infers success from idle). */
@@ -138,8 +139,8 @@ function scanChild(child: Transcript): ChildScanCache {
       entry.kind === "user_text" &&
       entry.sender !== "harness"
     ) {
-      const clean = sanitizeSingleLine(entry.text);
-      if (clean.length > 0) cache.firstUserText = clean;
+      const clean = sanitizeMultiline(entry.text).trim();
+      if (sanitizeSingleLine(clean).length > 0) cache.firstUserText = clean;
     }
   }
 
@@ -379,8 +380,10 @@ export function projectFooterAgents(
             : ((snap.activeTool
                 ? formatToolDescriptor(snap.activeTool.name, snap.activeTool.preview)
                 : undefined) ??
-              (snap.firstUserText !== undefined ? clipSingleLine(snap.firstUserText) : undefined) ??
-              (snap.transcript ? formatLiveTailDetail(snap.transcript, locale) : undefined));
+              (snap.transcript ? formatLiveTailDetail(snap.transcript, locale) : undefined) ??
+              (snap.firstUserText !== undefined
+                ? clipSingleLine(stripCallerAgentPreamble(snap.firstUserText) ?? "") || undefined
+                : undefined));
 
           const rawTokens = snap.transcript
             ? snap.transcript.usage.totalTokens > 0

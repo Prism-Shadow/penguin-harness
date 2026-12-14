@@ -245,9 +245,9 @@ describe("projectFooterAgents", () => {
       subagents: [{ sessionId: "sess-a1", subagentId: "sub-a1", running: true }],
     });
 
-    // Child's own user text takes precedence over generic streaming label when no tool is active.
+    // Active streaming text takes precedence over the child's user text when no tool is active.
     expect(projectFooterAgents(transcript, "en")).toEqual([
-      { id: "sess-a1", label: "sub-a1", detail: "Verify build" },
+      { id: "sess-a1", label: "sub-a1", detail: "responding" },
     ]);
 
     // Streaming child without a spawn description shows localized live status.
