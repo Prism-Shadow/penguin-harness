@@ -100,7 +100,7 @@ class FakeTerminal implements Terminal {
   }
 
   lastOutputPlain(): string {
-    return stripTerminalSequences(this.writes.join(""));
+    return stripTerminalSequences(this.writes.join("").replace(/\x1b\[\?2026[hl]/g, ""));
   }
 }
 
@@ -196,7 +196,7 @@ describe("TUI screen rendering, caching, toggles, CJK, diffs, bilingual copy, an
     expect(collapsed).not.toContain("exec_command");
     expect(collapsed).not.toContain("output-line-3");
     expect(collapsed).not.toContain("output-line-15");
-    expect(collapsedLines.length).toBeLessThanOrEqual(8);
+    expect(collapsedLines.filter((line) => line.length > 0).length).toBeLessThanOrEqual(8);
 
     // Ctrl+O expands original tool output (still bounded by maxExpandedToolLines / maxStoredToolLines)
     term.send("\x0f");
@@ -700,13 +700,31 @@ describe("TUI screen rendering, caching, toggles, CJK, diffs, bilingual copy, an
     expect(shortBottomPlain).toContain("16-18/18");
     expect(shortBottomPlain).toContain("Esc or F1 to close");
 
-    // Resizing taller clamps the scroll offset back cleanly so all shortcuts fit without scrolling.
+    // Resizing taller clamps the scroll offset back cleanly so all shortcuts and commands fit without scrolling.
     term.resize(80, 32);
     const tallPlain = captureOverlayFrame(term, screen).join("\n");
     expect(tallPlain).toContain("Compose and send");
+    expect(tallPlain).toContain("Ctrl+P");
+    expect(tallPlain).toContain("Shift+Tab");
+    expect(tallPlain).toContain("/login");
+    expect(tallPlain).toContain("/logout");
+    expect(tallPlain).toContain("/settings");
+    expect(tallPlain).toContain("/resume");
     expect(tallPlain).toContain("Ctrl+D");
     expect(tallPlain).toContain("Esc or F1 to close");
     expect(tallPlain).not.toContain("/18");
+
+    // Switching to Chinese renders localized help with all new hotkeys and commands.
+    screen.closeOverlay();
+    screen.setLocale("zh");
+    screen.openHelp();
+    const zhHelp = captureOverlayFrame(term, screen).join("\n");
+    expect(zhHelp).toContain("快捷键");
+    expect(zhHelp).toContain("Ctrl+P");
+    expect(zhHelp).toContain("Shift+Tab");
+    expect(zhHelp).toContain("/login");
+    expect(zhHelp).toContain("/settings");
+    expect(zhHelp).toContain("/resume");
   });
 
   it("budgets Picker overlay list rows on an 80x24 and shorter terminal without clipping frame, hints, or selection", async () => {

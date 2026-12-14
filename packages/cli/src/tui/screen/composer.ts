@@ -18,12 +18,37 @@ const PASTE_END = "\x1b[201~";
 const SPINNER_FRAMES = ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"];
 const PROMPT_GUTTER_WIDTH = 2;
 const MIN_INNER_WIDTH_FOR_PLACEHOLDER = 4;
+const PLACEHOLDER_BOUNDARY_RE = /[\s,，;；]/;
+const PLACEHOLDER_TRAILING_SEP_RE = /[\s,，;；/]+$/;
 
 function truncatePlain(text: string, maxWidth: number): string {
   if (maxWidth <= 0) return "";
   if (visibleWidth(text) <= maxWidth) return text;
   if (maxWidth === 1) return "…";
   return `${sliceByColumn(text, 0, maxWidth - 1, true)}…`;
+}
+
+/** Clip an inline prompt placeholder cleanly, preferring word boundaries when space allows. */
+function truncatePlaceholder(text: string, maxWidth: number): string {
+  if (maxWidth <= 0) return "";
+  if (visibleWidth(text) <= maxWidth) return text;
+  if (maxWidth === 1) return "…";
+  const sliced = sliceByColumn(text, 0, maxWidth - 1, true);
+  const nextChar = text.slice(sliced.length, sliced.length + 1);
+  let cut = sliced;
+  if (nextChar.length > 0 && !PLACEHOLDER_BOUNDARY_RE.test(nextChar)) {
+    for (let i = cut.length - 1; i >= 0; i -= 1) {
+      if (PLACEHOLDER_BOUNDARY_RE.test(cut[i]!)) {
+        const candidate = cut.slice(0, i).replace(PLACEHOLDER_TRAILING_SEP_RE, "");
+        if (visibleWidth(candidate) >= Math.ceil(maxWidth * 0.5)) {
+          cut = candidate;
+        }
+        break;
+      }
+    }
+  }
+  cut = cut.replace(PLACEHOLDER_TRAILING_SEP_RE, "");
+  return cut.length > 0 ? `${cut}…` : truncatePlain(text, maxWidth);
 }
 
 export interface PenguinEditorCallbacks {
@@ -132,6 +157,10 @@ export class PenguinEditor extends Editor {
 
   override render(width: number): string[] {
     const safeWidth = Math.max(1, width);
+    // Consciously style active composer dividers in the single brand accent when focused,
+    // receding quietly to dim when an overlay or secondary control owns focus.
+    const activeBorder = this.focused ? this.screenTheme.borderActive : this.screenTheme.border;
+    this.borderColor = activeBorder;
     const lines = super.render(safeWidth);
     const effectivePaddingX = Math.min(
       this.getPaddingX(),
@@ -140,7 +169,7 @@ export class PenguinEditor extends Editor {
     if (
       effectivePaddingX < PROMPT_GUTTER_WIDTH ||
       lines.length < 3 ||
-      lines[0] !== this.borderColor("─".repeat(safeWidth)) ||
+      lines[0] !== activeBorder("─".repeat(safeWidth)) ||
       !lines[1]!.startsWith("  ")
     ) {
       return lines;
@@ -157,10 +186,10 @@ export class PenguinEditor extends Editor {
       contentWidth >= MIN_INNER_WIDTH_FOR_PLACEHOLDER;
 
     if (showPlaceholder) {
-      const clipped = truncatePlain(this.placeholderText, contentWidth);
+      const clipped = truncatePlaceholder(this.placeholderText, contentWidth);
       const marker = contentLine.includes(CURSOR_MARKER) ? CURSOR_MARKER : "";
       const pad = " ".repeat(Math.max(0, safeWidth - PROMPT_GUTTER_WIDTH - visibleWidth(clipped)));
-      lines[1] = `${promptPrefix}${marker}${this.screenTheme.dim(clipped)}${pad}`;
+      lines[1] = `${promptPrefix}${marker}${this.screenTheme.placeholder(clipped)}${pad}`;
     } else {
       lines[1] = `${promptPrefix}${contentLine.slice(PROMPT_GUTTER_WIDTH)}`;
     }
@@ -369,7 +398,7 @@ export class ActivityBar implements Component {
     const label = this.activity.label ? sanitizeSingleLine(this.activity.label) : defaultLabel;
     const base =
       safeWidth > 2
-        ? `${this.theme.accent(frame)} ${truncatePlain(label, safeWidth - 2)}`
+        ? `${this.theme.accent(frame)} ${this.theme.bold(truncatePlain(label, safeWidth - 2))}`
         : truncatePlain(`${frame} ${label}`, safeWidth);
     const cleanDetail = this.activity.detail ? sanitizeSingleLine(this.activity.detail) : "";
     const hint =

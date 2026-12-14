@@ -4,19 +4,21 @@
  *
  * Scenarios:
  * - Given a focused empty composer with an inline placeholder, when rendered, the top and bottom
- *   dividers stay plain rules (never carrying the placeholder), the prompt line starts with `› `
- *   followed by the placeholder with `CURSOR_MARKER` at column 2, typing clears the placeholder
- *   and advances the cursor marker, and losing focus drops `CURSOR_MARKER` from the composer.
+ *   dividers stay plain rules styled in the active cyan accent (never carrying the placeholder),
+ *   the prompt line starts with `› ` followed by the placeholder with `CURSOR_MARKER` at column 2,
+ *   typing clears the placeholder and advances the cursor marker, and losing focus dims both
+ *   dividers and drops `CURSOR_MARKER` from the composer.
  * - Given multiline edits, bracketed multiline pastes (with escape sequences stripped), scrolled
- *   long drafts, CJK text, slash-command autocomplete, and mouse clicks across standard and tiny
- *   widths, the composer keeps `› ` / continuation alignment, respects every column budget, aligns
- *   autocomplete under column 2, and maps mouse clicks cleanly across the prompt gutter.
+ *   long drafts, narrow word-boundary placeholder clipping, CJK text, slash-command autocomplete,
+ *   and mouse clicks across standard and tiny widths, the composer keeps `› ` / continuation
+ *   alignment, respects every column budget, aligns autocomplete under column 2, and maps mouse
+ *   clicks cleanly across the prompt gutter.
  * - Given queued messages and busy activity lines at standard and tight widths (including
  *   non-interruptible runs), `QueueBar` and `ActivityBar` keep secondary hints whole or drop them
  *   cleanly without cutting hints mid-word.
  * - Given full footer metadata across widths from 120 down to 8 columns, `FooterBar` always renders
- *   exactly one line with no shortcut wall and no middle dots, hiding lower-priority fields whole
- *   without cutting off `F1 help`, while retaining remote and permission signals.
+ *   exactly one line with no shortcut wall and no middle dots, upgrading to `Ctrl+L model  F1 help`
+ *   when idle room remains and dropping `Ctrl+L model` whole before losing `F1 help` or metadata.
  * - Given long model IDs and long provider names, `FooterBar` drops trailing `(provider)` and
  *   compacts context to `ctx 9%` rather than losing `F1 help` at 80 columns, protects `remote` and
  *   approval signals, restores full detail when room permits, and never emits partial words or
@@ -157,14 +159,15 @@ afterEach(async () => {
 });
 
 describe("TUI composer inline prompt, placeholder, multiline paste, and CJK layout", () => {
-  it("renders inline › prompt and placeholder on empty input, never on the divider, preserving CURSOR_MARKER", () => {
+  it("renders active-styled › prompt, cyan focused dividers, and inline placeholder preserving CURSOR_MARKER", () => {
     const term = new FakeTerminal(80, 24);
+    const placeholder = getTuiCopy("en").placeholders.idle;
     const screen = trackScreen(
       createTuiScreen({
         terminal: term,
         color: true,
         initialState: {
-          editorPlaceholder: getTuiCopy("en").placeholders.idle,
+          editorPlaceholder: placeholder,
           footer: {
             agent: "default",
             model: "claude-opus-4",
@@ -176,12 +179,14 @@ describe("TUI composer inline prompt, placeholder, multiline paste, and CJK layo
     screen.start();
 
     const lines = screen.getRenderedLines(80);
-    expect(lines.length).toBe(4);
-    expect(stripTerminalSequences(lines[0]!)).toBe("─".repeat(80));
-    expect(stripTerminalSequences(lines[2]!)).toBe("─".repeat(80));
+    expect(lines.length).toBe(24);
+    const bottom = lines.slice(-4);
+    // Focused composer uses active cyan dividers; never puts placeholder text on dividers.
+    expect(bottom[0]).toBe(`\x1b[36m${"─".repeat(80)}\x1b[0m`);
+    expect(bottom[2]).toBe(`\x1b[36m${"─".repeat(80)}\x1b[0m`);
 
-    const promptLine = lines[1]!;
-    expect(stripTerminalSequences(promptLine).trimEnd()).toBe("› / for commands");
+    const promptLine = bottom[1]!;
+    expect(stripTerminalSequences(promptLine).trimEnd()).toBe(`› ${placeholder}`);
     const markerIdx = promptLine.indexOf(CURSOR_MARKER);
     expect(markerIdx).toBeGreaterThan(-1);
     expect(visibleWidth(promptLine.slice(0, markerIdx))).toBe(2);
@@ -191,18 +196,20 @@ describe("TUI composer inline prompt, placeholder, multiline paste, and CJK layo
     expect(term.writes.join("")).not.toContain(CURSOR_MARKER);
 
     term.type("hello");
-    const typedLine = screen.getRenderedLines(80)[1]!;
+    const typedLine = screen.getRenderedLines(80).at(-3)!;
     expect(stripTerminalSequences(typedLine).trimEnd()).toBe("› hello");
     const typedMarkerIdx = typedLine.indexOf(CURSOR_MARKER);
     expect(typedMarkerIdx).toBeGreaterThan(-1);
     expect(visibleWidth(typedLine.slice(0, typedMarkerIdx))).toBe(7);
 
+    // Losing focus (e.g. Help overlay open) dims dividers and drops CURSOR_MARKER from the composer.
     screen.setDraft("");
     screen.openHelp();
-    const unfocusedPrompt = screen
-      .getRenderedLines(80)
-      .find((l) => stripTerminalSequences(l).startsWith("› / for commands"));
-    expect(unfocusedPrompt).toBeDefined();
+    const unfocusedBottom = screen.getRenderedLines(80).slice(-4);
+    expect(unfocusedBottom[0]).toBe(`\x1b[2m${"─".repeat(80)}\x1b[0m`);
+    expect(unfocusedBottom[2]).toBe(`\x1b[2m${"─".repeat(80)}\x1b[0m`);
+    const unfocusedPrompt = unfocusedBottom[1]!;
+    expect(stripTerminalSequences(unfocusedPrompt).trimEnd()).toBe(`› ${placeholder}`);
     expect(unfocusedPrompt).not.toContain(CURSOR_MARKER);
   });
 
@@ -254,8 +261,11 @@ describe("TUI composer inline prompt, placeholder, multiline paste, and CJK layo
     expect(stripTerminalSequences(scrolled[1]!).startsWith("  ")).toBe(true);
     expectWithinWidth(scrolled, 32);
 
-    // Narrow and tiny widths (with and without placeholder) never overflow.
+    // Narrow and tiny widths (with word-boundary ASCII and CJK placeholders) never overflow.
     editor.setText("");
+    editor.setPlaceholder("Ask anything, / for commands, @ for files");
+    const clippedPrompt = stripTerminalSequences(editor.render(22)[1]!).trimEnd();
+    expect(clippedPrompt).toBe("› Ask anything…");
     editor.setPlaceholder("输入中文指令提示");
     for (const w of [14, 8, 6, 5, 4, 3, 2, 1]) {
       expectWithinWidth(editor.render(w), w);
@@ -360,7 +370,7 @@ describe("TUI single-line adaptive footer", () => {
     },
   };
 
-  it("renders exactly one calm line with no shortcut wall or middle dots and hides fields whole by priority", () => {
+  it("renders one calm line with Ctrl+L model when room, no shortcut wall or middle dots, and drops fields whole by priority", () => {
     const footer = new FooterBar(fullState, createScreenTheme(true), getScreenCopy("en"));
 
     const wide = footer.render(120);
@@ -374,8 +384,8 @@ describe("TUI single-line adaptive footer", () => {
       "/plan",
       "ctx 12.4k/200k (6%)",
     ]);
-    expect(widePlain.endsWith("F1 help")).toBe(true);
-    for (const forbidden of ["Enter send", "Shift+Enter", "Ctrl+L", "tokens 25k", "$0.14", "·"]) {
+    expect(widePlain.endsWith("Ctrl+L model  F1 help")).toBe(true);
+    for (const forbidden of ["Enter send", "Shift+Enter", "tokens 25k", "$0.14", "·"]) {
       expect(widePlain).not.toContain(forbidden);
     }
 
@@ -383,12 +393,14 @@ describe("TUI single-line adaptive footer", () => {
     expect(visibleWidth(standardPlain)).toBeLessThanOrEqual(80);
     expect(standardPlain).not.toContain("penguin-harness-wt");
     expectContainsAll(standardPlain, [
-      "claude-opus-4",
+      "claude-opus-4 (high)",
       "remote",
       "read-only",
       "/plan",
       "ctx 12.4k/200k (6%)",
     ]);
+    // Tight 80-col fullState drops `Ctrl+L model` whole cleanly while preserving `F1 help`.
+    expect(standardPlain).not.toContain("Ctrl+L");
     expect(standardPlain.endsWith("F1 help")).toBe(true);
 
     for (const w of [68, 60, 52, 42, 32, 24, 16, 8]) {
@@ -397,6 +409,7 @@ describe("TUI single-line adaptive footer", () => {
       expect(visibleWidth(rendered[0]!)).toBeLessThanOrEqual(w);
       const plain = stripTerminalSequences(rendered[0]!);
       if (plain.includes("F1")) expect(plain).toContain("F1 help");
+      if (plain.includes("Ctrl+L")) expect(plain).toContain("Ctrl+L model");
       expect(hasBalancedParens(plain)).toBe(true);
     }
 
@@ -518,6 +531,8 @@ describe("TUI single-line adaptive footer", () => {
       "always-ask",
       "tokens 4.2k",
     ]);
+    // Busy mode never advertises unavailable Ctrl+L model switching.
+    expect(busyWide).not.toContain("Ctrl+L");
     expect(busyWide.endsWith("F1 help")).toBe(true);
 
     const busyNarrow = footer.render(32)[0]!;
@@ -551,6 +566,7 @@ describe("TUI single-line adaptive footer", () => {
     const approvalLine = footer.render(80)[0]!;
     expectContainsAll(approvalLine, ["gpt-5", "read-only"]);
     expect(approvalLine).not.toContain("F1");
+    expect(approvalLine).not.toContain("Ctrl+L");
 
     footer.update(
       { agent: "default", model: "gpt-5", approvalMode: "read-only" },
@@ -597,7 +613,7 @@ describe("TUI composer and footer NO_COLOR and bilingual support", () => {
     }
     const plain = stripTerminalSequences(screen.getRenderedLines(80).join("\n"));
     expectContainsAll(plain, [
-      "› / for commands",
+      `› ${getTuiCopy("en").placeholders.idle}`,
       "claude-opus-4",
       "…/wt/tui (remote)",
       "read-only",
@@ -631,10 +647,11 @@ describe("TUI composer and footer NO_COLOR and bilingual support", () => {
     screen.start();
 
     const wideLines = screen.getRenderedLines(100);
-    expect(wideLines).toHaveLength(4);
-    expect(wideLines[0]).toBe("─".repeat(100));
-    expect(stripTerminalSequences(wideLines[1]!).trimEnd()).toBe("› / 查看命令");
-    const wideFooter = stripTerminalSequences(wideLines[3]!);
+    expect(wideLines).toHaveLength(24);
+    const wideBottom = wideLines.slice(-4);
+    expect(wideBottom[0]).toBe("─".repeat(100));
+    expect(stripTerminalSequences(wideBottom[1]!).trimEnd()).toBe(`› ${zhTui.placeholders.idle}`);
+    const wideFooter = stripTerminalSequences(wideBottom[3]!);
     expectContainsAll(wideFooter, [
       "deepseek-v4-pro",
       "…/我的项目/penguin-harness (远程)",
@@ -644,6 +661,11 @@ describe("TUI composer and footer NO_COLOR and bilingual support", () => {
     expect(wideFooter.endsWith("F1 帮助")).toBe(true);
     expect(wideFooter).not.toContain("·");
 
+    // Wide idle Chinese footer upgrades cleanly to include thinking level and `Ctrl+L 模型`.
+    const extraWideFooter = stripTerminalSequences(screen.getRenderedLines(120).at(-1)!);
+    expect(extraWideFooter).toContain("deepseek-v4-pro (high)");
+    expect(extraWideFooter.endsWith("Ctrl+L 模型  F1 帮助")).toBe(true);
+
     screen.update({
       activity: { status: "running" },
       editorPlaceholder: zhTui.placeholders.busy,
@@ -651,13 +673,15 @@ describe("TUI composer and footer NO_COLOR and bilingual support", () => {
     const busyPrompt = screen
       .getRenderedLines(80)
       .find((line) => stripTerminalSequences(line).startsWith("› "));
-    expect(stripTerminalSequences(busyPrompt!).trimEnd()).toBe("› Enter 插话，Alt+Enter 续发");
+    expect(stripTerminalSequences(busyPrompt!).trimEnd()).toBe(`› ${zhTui.placeholders.busy}`);
+    expect(stripTerminalSequences(screen.getRenderedLines(120).at(-1)!)).not.toContain("Ctrl+L");
 
     for (const w of [60, 48, 36, 24]) {
       const rendered = screen.getRenderedLines(w);
       expectWithinWidth(rendered, w);
       const footerLine = stripTerminalSequences(rendered[rendered.length - 1]!);
       if (footerLine.includes("F1")) expect(footerLine).toContain("F1 帮助");
+      if (footerLine.includes("Ctrl+L")) expect(footerLine).toContain("Ctrl+L 模型");
       expect(hasBalancedParens(footerLine)).toBe(true);
     }
     const narrow48Footer = stripTerminalSequences(screen.getRenderedLines(48).at(-1)!);

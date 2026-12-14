@@ -27,6 +27,7 @@ import type {
   TranscriptItem,
   UserTranscriptItem,
 } from "./types.js";
+import { renderCompactBanner, renderWelcomeBanner } from "./welcome.js";
 
 export interface TranscriptRenderOptions {
   readonly theme: ScreenTheme;
@@ -37,35 +38,6 @@ export interface TranscriptRenderOptions {
   readonly toolCollapseTail: number;
   readonly maxExpandedToolLines: number;
   readonly maxStoredToolLines: number;
-}
-
-function isDefaultAgent(agent: string): boolean {
-  const normalized = agent.trim().toLowerCase();
-  return normalized.length === 0 || normalized === "default" || normalized === "default_agent";
-}
-
-const GIT_DESCRIBE_SUFFIX_RE = /(?:-\d+-g[0-9a-f]{4,})?(?:-dirty)?$/i;
-
-function shortenBannerVersion(version: string | undefined): string {
-  if (version === undefined) return "";
-  const clean = sanitizeSingleLine(version);
-  if (!clean) return "";
-  return clean.replace(GIT_DESCRIBE_SUFFIX_RE, "") || clean;
-}
-
-function renderBannerTitle(
-  version: string | undefined,
-  theme: ScreenTheme,
-  copy: ScreenCopy,
-): string {
-  const cleanVersion = shortenBannerVersion(version);
-  const title = copy.bannerTitle(cleanVersion || undefined);
-  const baseTitle = copy.bannerTitle(undefined);
-  if (cleanVersion && title.startsWith(`${baseTitle} `)) {
-    const suffix = title.slice(baseTitle.length + 1);
-    return `${theme.accentBold(baseTitle)} ${theme.dim(suffix)}`;
-  }
-  return theme.accentBold(title);
 }
 
 function padPrefixWrapStyled(
@@ -122,29 +94,37 @@ function padPrefixWrapAnsi(
 }
 
 /**
- * Compact one-line Penguin identity banner at the top of main-screen scrollback.
+ * Penguin identity banner at the top of main-screen scrollback.
  *
- * Omits default agent, session id, local server URL, model, workspace, and divider chrome
- * (model and workspace live in the footer). Retains remote warning, custom agent names,
- * and explicit startup notices (such as missing-key warnings).
+ * Shows the full pixel-art welcome and discoverable startup guide while the transcript has no
+ * conversation turns yet (`compact === false`), then shrinks cleanly to a one-line identity
+ * banner (`compact === true`) once an actual conversation starts, preserving tight 80x24 layout.
  */
 export class BannerComponent implements Component {
   private banner: SessionBanner | null;
   private theme: ScreenTheme;
   private copy: ScreenCopy;
+  private compact: boolean;
   private cachedWidth = -1;
   private cachedLines: readonly string[] | null = null;
 
-  constructor(banner: SessionBanner | null, theme: ScreenTheme, copy: ScreenCopy) {
+  constructor(banner: SessionBanner | null, theme: ScreenTheme, copy: ScreenCopy, compact = false) {
     this.banner = banner;
     this.theme = theme;
     this.copy = copy;
+    this.compact = compact;
   }
 
   update(banner: SessionBanner | null, copy: ScreenCopy): void {
     if (this.banner === banner && this.copy === copy) return;
     this.banner = banner;
     this.copy = copy;
+    this.cachedLines = null;
+  }
+
+  setCompact(compact: boolean): void {
+    if (this.compact === compact) return;
+    this.compact = compact;
     this.cachedLines = null;
   }
 
@@ -162,48 +142,9 @@ export class BannerComponent implements Component {
       return this.cachedLines;
     }
 
-    const safeWidth = Math.max(1, width);
-    const b = this.banner;
-    const lines: string[] = [];
-
-    const segments: string[] = [renderBannerTitle(b.version, this.theme, this.copy)];
-    const cleanAgent = sanitizeSingleLine(b.agent);
-    const hasCustomAgent = !isDefaultAgent(cleanAgent);
-    const remoteConnection = b.remote && b.connection ? sanitizeSingleLine(b.connection) : "";
-
-    if (b.remote) {
-      if (hasCustomAgent) {
-        segments.push(this.theme.warning(this.copy.bannerRemoteTag));
-        segments.push(`${this.theme.dim(this.copy.bannerAgent)} ${cleanAgent}`);
-        if (remoteConnection) {
-          segments.push(this.theme.warning(remoteConnection));
-        }
-      } else {
-        const remoteLabel = remoteConnection
-          ? `${this.copy.bannerRemoteTag} ${remoteConnection}`
-          : this.copy.bannerRemoteTag;
-        segments.push(this.theme.warning(remoteLabel));
-      }
-    } else if (hasCustomAgent) {
-      segments.push(`${this.theme.dim(this.copy.bannerAgent)} ${cleanAgent}`);
-    }
-
-    lines.push(truncateToWidth(segments.join("  "), safeWidth, "…"));
-
-    if (b.notices && b.notices.length > 0) {
-      for (const notice of b.notices) {
-        const clean = sanitizeMultiline(notice.text);
-        if (!clean) continue;
-        const styled = this.theme.tone(notice.tone ?? "warning", clean);
-        for (const wrapped of wrapTextWithAnsi(styled, safeWidth)) {
-          lines.push(
-            visibleWidth(wrapped) <= safeWidth ? wrapped : truncateToWidth(wrapped, safeWidth, "…"),
-          );
-        }
-      }
-    }
-
-    lines.push("");
+    const lines = this.compact
+      ? renderCompactBanner(this.banner, width, this.theme, this.copy)
+      : renderWelcomeBanner(this.banner, width, this.theme, this.copy);
     this.cachedLines = lines;
     return lines;
   }
@@ -254,7 +195,7 @@ class UserMessageComponent implements Component {
     }
     this.cachedWidth = width;
     const safeWidth = Math.max(1, width);
-    const clean = sanitizeMultiline(this.item.text);
+    const clean = sanitizeMultiline(this.item.text).replace(/(?:\n[ \t]*)+$/, "");
     const prefix = this.item.steering
       ? `${this.theme.userMarker("»")} ${this.theme.accent(`${this.copy.steerLabel}:`)} `
       : `${this.theme.userMarker("›")} `;
@@ -262,6 +203,15 @@ class UserMessageComponent implements Component {
     const lines = padPrefixWrapStyled(clean, safeWidth, prefix, cont, (line) =>
       this.theme.userText(line),
     );
+    const cleanTimestamp = this.item.timestamp ? sanitizeSingleLine(this.item.timestamp) : "";
+    if (cleanTimestamp && lines.length > 0) {
+      const firstLine = lines[0]!;
+      const usedW = visibleWidth(firstLine);
+      const tsW = visibleWidth(cleanTimestamp);
+      if (usedW + 2 + tsW <= safeWidth) {
+        lines[0] = `${firstLine}${" ".repeat(safeWidth - usedW - tsW)}${this.theme.dim(cleanTimestamp)}`;
+      }
+    }
     if (this.trailingGap) {
       lines.push("");
     }
@@ -292,7 +242,7 @@ class AssistantMessageComponent implements Component {
     this.theme = theme;
     this.copy = copy;
     this.thinkingVisible = thinkingVisible;
-    this.lastSanitizedText = sanitizeMultiline(item.text);
+    this.lastSanitizedText = sanitizeMultiline(item.text).replace(/^(?:[ \t]*\n)+/, "");
     this.markdown = new Markdown(this.lastSanitizedText, 0, 0, theme.markdown);
   }
 
@@ -329,7 +279,7 @@ class AssistantMessageComponent implements Component {
     this.thinkingVisible = thinkingVisible;
 
     if (textChanged) {
-      const nextClean = sanitizeMultiline(item.text);
+      const nextClean = sanitizeMultiline(item.text).replace(/^(?:[ \t]*\n)+/, "");
       if (nextClean !== this.lastSanitizedText) {
         this.lastSanitizedText = nextClean;
         this.markdown.setText(nextClean);
@@ -365,7 +315,7 @@ class AssistantMessageComponent implements Component {
     if (this.thinkingVisible) {
       const rawThinking = this.item.thinking ? sanitizeMultiline(this.item.thinking).trimEnd() : "";
       if (rawThinking.length > 0 || this.item.thinkingStreaming) {
-        const header = `${this.theme.dim(this.copy.thinkingTitle)}  ${this.theme.dim(this.copy.thinkingHideHint)}`;
+        const header = `${this.theme.thinking(this.copy.thinkingTitle)}  ${this.theme.dim(this.copy.thinkingHideHint)}`;
         lines.push(truncateToWidth(header, safeWidth, "…"));
         const thinkingLines = rawThinking.length > 0 ? rawThinking.split("\n") : [];
         const bodyWidth = Math.max(1, safeWidth - 2);
@@ -389,9 +339,14 @@ class AssistantMessageComponent implements Component {
 
     if (this.lastSanitizedText.trim().length > 0) {
       const mdLines = this.markdown.render(safeWidth);
-      for (const line of mdLines) lines.push(line);
+      let start = 0;
+      let end = mdLines.length;
+      while (start < end && mdLines[start]!.trimEnd() === "") start += 1;
+      while (end > start && mdLines[end - 1]!.trimEnd() === "") end -= 1;
+      for (let i = start; i < end; i += 1) lines.push(mdLines[i]!);
     } else if (this.item.streaming && lines.length === 0) {
-      lines.push(truncateToWidth(this.theme.dim(this.copy.assistantStreaming), safeWidth, "…"));
+      const streamingLine = `${this.theme.accent("◦")} ${this.theme.dim(this.copy.assistantStreaming)}`;
+      lines.push(truncateToWidth(streamingLine, safeWidth, "…"));
     }
 
     if (this.trailingGap && lines.length > 0 && lines[lines.length - 1]!.trimEnd() !== "") {
@@ -943,7 +898,17 @@ export class TranscriptView extends Container {
     }
   }
 
+  private hasConversation(): boolean {
+    for (const entry of this.entries.values()) {
+      if (entry.kind === "user" || entry.kind === "assistant" || entry.kind === "tool") {
+        return true;
+      }
+    }
+    return false;
+  }
+
   private syncChildren(): void {
+    this.bannerComponent.setCompact(this.hasConversation());
     this.syncSpacing();
     const next: Component[] = [this.bannerComponent];
     for (const id of this.order) {

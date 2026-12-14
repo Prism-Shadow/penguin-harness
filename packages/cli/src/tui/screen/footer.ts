@@ -7,7 +7,7 @@ import type { FooterState, UsageSummary } from "./types.js";
 const FIELD_GAP = "  ";
 const FIELD_GAP_WIDTH = 2;
 const MIN_IDENTITY_WIDTH = 12;
-const TRAILING_PROVIDER_RE = /^(.*\S)\s+\([^()]*\)$/;
+const TRAILING_PROVIDER_RE = /^(.*\S)\s+(\([^()]*\))$/;
 const WORD_BOUNDARY_RE = /[\s/_\-:.()（）]/;
 const TRAILING_SEP_RE = /[\s/_\-:.(（]+$/;
 
@@ -39,9 +39,15 @@ export function shortenWorkspacePath(raw: string): string {
   return `…${sep}${parts[parts.length - 2]}${sep}${parts[parts.length - 1]}`;
 }
 
-function splitModelProvider(rawModel: string): { readonly id: string; readonly full: string } {
+function splitModelProvider(rawModel: string): {
+  readonly id: string;
+  readonly provider: string;
+  readonly full: string;
+} {
   const match = TRAILING_PROVIDER_RE.exec(rawModel);
-  return match ? { id: match[1]!, full: rawModel } : { id: rawModel, full: rawModel };
+  return match
+    ? { id: match[1]!, provider: match[2]!, full: rawModel }
+    : { id: rawModel, provider: "", full: rawModel };
 }
 
 function stripUnclosedParens(text: string): string {
@@ -152,8 +158,8 @@ export type FooterHintMode = "idle" | "busy" | "approval" | "exit-confirm";
  *
  * Fits whole fields in priority order into fixed display slots: model ID (or agent fallback),
  * remote/approval/mode signals, compact context usage, and right-anchored F1 help, then
- * upgrades location, full context, provider suffix, and thinking level in place when space
- * remains. Strictly CJK-width-safe and NO_COLOR-safe.
+ * upgrades location, full context, thinking level, provider suffix, and the idle Ctrl+L model
+ * shortcut in place when space remains. Strictly CJK-width-safe and NO_COLOR-safe.
  */
 export class FooterBar implements Component {
   private state: FooterState | null;
@@ -284,17 +290,27 @@ export class FooterBar implements Component {
     if (context.full !== context.compact) {
       tryPlace(SLOT_CONTEXT, context.full, this.theme.dim(context.full));
     }
-    if (!identityTruncated && modelParts && modelParts.full !== modelParts.id) {
-      if (tryPlace(SLOT_IDENTITY, modelParts.full)) {
-        currentIdentity = modelParts.full;
-      }
+
+    let showingThinking = false;
+    const placeIdentityVariant = (withProvider: boolean, withThinking: boolean): boolean => {
+      if (identityTruncated || !currentIdentity) return false;
+      const providerPart =
+        withProvider && modelParts && modelParts.provider ? ` ${modelParts.provider}` : "";
+      const thinkingPart = withThinking ? thinkingSuffix : "";
+      const plain = `${currentIdentity}${providerPart}${thinkingPart}`;
+      const styled = `${currentIdentity}${providerPart ? this.theme.dim(providerPart) : ""}${thinkingPart ? this.theme.dim(thinkingPart) : ""}`;
+      return tryPlace(SLOT_IDENTITY, plain, styled);
+    };
+
+    if (thinkingSuffix && placeIdentityVariant(false, true)) {
+      showingThinking = true;
     }
-    if (!identityTruncated && thinkingSuffix && currentIdentity) {
-      tryPlace(
-        SLOT_IDENTITY,
-        `${currentIdentity}${thinkingSuffix}`,
-        `${currentIdentity}${this.theme.dim(thinkingSuffix)}`,
-      );
+    if (modelParts && modelParts.provider) {
+      placeIdentityVariant(true, showingThinking);
+    }
+    if (this.hintMode === "idle" && slots[SLOT_HELP] !== null) {
+      const upgradedHint = this.copy.footerHintsIdleWithModel;
+      tryPlace(SLOT_HELP, upgradedHint, this.theme.dim(upgradedHint));
     }
 
     const leftText = slots

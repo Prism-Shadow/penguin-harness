@@ -21,11 +21,14 @@ export interface ScreenTheme {
   readonly thinking: (text: string) => string;
   readonly success: (text: string) => string;
   readonly warning: (text: string) => string;
+  readonly warningBold: (text: string) => string;
   readonly danger: (text: string) => string;
   readonly diffAdd: (text: string) => string;
   readonly diffRemove: (text: string) => string;
   readonly diffHunk: (text: string) => string;
   readonly border: (text: string) => string;
+  readonly borderActive: (text: string) => string;
+  readonly placeholder: (text: string) => string;
   readonly tone: (tone: NoticeTone, text: string) => string;
   readonly editor: EditorTheme;
   readonly selectList: SelectListTheme;
@@ -78,11 +81,14 @@ export function createScreenTheme(colorEnabled: boolean): ScreenTheme {
   const thinking = wrapSgr(colorEnabled, "\x1b[2;3m");
   const success = wrapSgr(colorEnabled, "\x1b[32m");
   const warning = wrapSgr(colorEnabled, "\x1b[33m");
+  const warningBold = wrapSgr(colorEnabled, "\x1b[1;33m");
   const danger = wrapSgr(colorEnabled, "\x1b[31m");
   const diffAdd = success;
   const diffRemove = danger;
   const diffHunk = accent;
   const border = dim;
+  const borderActive = accent;
+  const placeholder = dim;
 
   const selectList: SelectListTheme = {
     selectedPrefix: (text) => accentBold(text),
@@ -157,11 +163,14 @@ export function createScreenTheme(colorEnabled: boolean): ScreenTheme {
     thinking,
     success,
     warning,
+    warningBold,
     danger,
     diffAdd,
     diffRemove,
     diffHunk,
     border,
+    borderActive,
+    placeholder,
     tone,
     editor,
     selectList,

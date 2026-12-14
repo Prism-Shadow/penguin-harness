@@ -6,6 +6,10 @@ export interface ScreenCopy {
   readonly bannerTitle: (version?: string) => string;
   readonly bannerAgent: string;
   readonly bannerRemoteTag: string;
+  readonly bannerSetupTag: string;
+  readonly welcomeModelUnset: string;
+  readonly welcomeModelUnavailable: string;
+  readonly welcomeReadyHint: string;
   readonly steerLabel: string;
   readonly assistantStreaming: string;
   readonly thinkingTitle: string;
@@ -26,6 +30,7 @@ export interface ScreenCopy {
   readonly footerRemote: string;
   readonly footerExitConfirm: string;
   readonly footerHintsIdle: string;
+  readonly footerHintsIdleWithModel: string;
   readonly footerHintsBusy: string;
   readonly pickerSearchPlaceholder: string;
   readonly pickerEmpty: string;
@@ -51,6 +56,10 @@ const EN_COPY: ScreenCopy = {
   bannerTitle: (version) => (version ? `Penguin ${version}` : "Penguin"),
   bannerAgent: "Agent",
   bannerRemoteTag: "remote",
+  bannerSetupTag: "/login to connect model",
+  welcomeModelUnset: "No model configured",
+  welcomeModelUnavailable: "Model unavailable",
+  welcomeReadyHint: "Type a prompt below, or / for commands",
   steerLabel: "Steer",
   assistantStreaming: "streaming",
   thinkingTitle: "Thinking",
@@ -89,6 +98,7 @@ const EN_COPY: ScreenCopy = {
   footerRemote: "remote",
   footerExitConfirm: "Press Ctrl+C again to leave",
   footerHintsIdle: "F1 help",
+  footerHintsIdleWithModel: "Ctrl+L model  F1 help",
   footerHintsBusy: "F1 help",
   pickerSearchPlaceholder: "Filter...",
   pickerEmpty: "No options available.",
@@ -98,7 +108,7 @@ const EN_COPY: ScreenCopy = {
   pickerHints: "Up/Down move   Enter select   Esc cancel",
   modelPickerTitle: "Switch model",
   modelPickerSubtitle: "Select a configured model for this Session",
-  modelPickerEmpty: "No configured models.",
+  modelPickerEmpty: "No configured models. Run /login to connect a provider.",
   helpTitle: "Keyboard shortcuts",
   helpSubtitle: "Main-screen terminal controls",
   helpCloseHint: "Esc or F1 to close",
@@ -110,17 +120,23 @@ const EN_COPY: ScreenCopy = {
         { keys: "Alt+Enter", description: "Queue follow-up message for after the current run" },
         { keys: "Shift+Enter", description: "Insert newline (also Ctrl+J or trailing \\)" },
         { keys: "Alt+Up", description: "Recall queued message or previous prompt into draft" },
-        { keys: "/ or @", description: "Complete slash commands or local Workspace paths" },
-        { keys: "Ctrl+G", description: "Edit current draft in external editor" },
+        {
+          keys: "/  @  Ctrl+G",
+          description: "Complete commands or Workspace paths; Ctrl+G editor",
+        },
       ],
     },
     {
-      title: "Transcript and pickers",
+      title: "Models, commands, and view",
       items: [
-        { keys: "Ctrl+O", description: "Expand or collapse tool outputs" },
-        { keys: "Ctrl+T", description: "Show or hide assistant thinking" },
-        { keys: "Ctrl+L", description: "Open model picker" },
-        { keys: "F1", description: "Show or close this help" },
+        { keys: "Ctrl+L  /model", description: "Switch model (Ctrl+P / Shift+Ctrl+P to cycle)" },
+        { keys: "Shift+Tab", description: "Cycle thinking level (or /thinking)" },
+        {
+          keys: "/login  /logout",
+          description: "Connect provider & API key, or clear credentials",
+        },
+        { keys: "/settings", description: "Preferences (/default, /resume, /agent, /clear)" },
+        { keys: "Ctrl+O  Ctrl+T", description: "Toggle tool output (Ctrl+O) or thinking (Ctrl+T)" },
       ],
     },
     {
@@ -131,7 +147,7 @@ const EN_COPY: ScreenCopy = {
           keys: "Ctrl+C",
           description: "Clear draft, interrupt when busy, or press twice to leave",
         },
-        { keys: "Ctrl+D", description: "Leave session when input is empty" },
+        { keys: "Ctrl+D  F1", description: "Leave session when input is empty; F1 toggles help" },
       ],
     },
   ],
@@ -143,6 +159,10 @@ const ZH_COPY: ScreenCopy = {
   bannerTitle: (version) => (version ? `Penguin ${version}` : "Penguin"),
   bannerAgent: "Agent",
   bannerRemoteTag: "远程",
+  bannerSetupTag: "/login 配置模型",
+  welcomeModelUnset: "尚未配置模型",
+  welcomeModelUnavailable: "当前模型不可用",
+  welcomeReadyHint: "在下方输入消息，或输入 / 查看命令",
   steerLabel: "插话",
   assistantStreaming: "生成中",
   thinkingTitle: "思考过程",
@@ -180,6 +200,7 @@ const ZH_COPY: ScreenCopy = {
   footerRemote: "远程",
   footerExitConfirm: "再按一次 Ctrl+C 离开",
   footerHintsIdle: "F1 帮助",
+  footerHintsIdleWithModel: "Ctrl+L 模型  F1 帮助",
   footerHintsBusy: "F1 帮助",
   pickerSearchPlaceholder: "筛选……",
   pickerEmpty: "没有可选项。",
@@ -189,7 +210,7 @@ const ZH_COPY: ScreenCopy = {
   pickerHints: "上下移动   Enter 选择   Esc 取消",
   modelPickerTitle: "切换模型",
   modelPickerSubtitle: "为当前 Session 选择已配置的模型",
-  modelPickerEmpty: "没有已配置的模型。",
+  modelPickerEmpty: "尚无已配置的模型。输入 /login 连接提供商。",
   helpTitle: "快捷键",
   helpSubtitle: "终端主屏控制",
   helpCloseHint: "按 Esc 或 F1 关闭",
@@ -201,17 +222,17 @@ const ZH_COPY: ScreenCopy = {
         { keys: "Alt+Enter", description: "将后续消息排入队列，在当前运行结束后发送" },
         { keys: "Shift+Enter", description: "插入换行（也支持 Ctrl+J 或行尾 \\）" },
         { keys: "Alt+Up", description: "将队列中的消息或上一条输入撤回草稿" },
-        { keys: "/ 或 @", description: "补全斜杠命令或本地 Workspace 路径" },
-        { keys: "Ctrl+G", description: "使用外部编辑器编辑当前草稿" },
+        { keys: "/  @  Ctrl+G", description: "补全斜杠命令或本地路径；Ctrl+G 外部编辑器" },
       ],
     },
     {
-      title: "对话与选择器",
+      title: "模型、命令与视图",
       items: [
-        { keys: "Ctrl+O", description: "展开或折叠工具输出" },
-        { keys: "Ctrl+T", description: "显示或隐藏思考过程" },
-        { keys: "Ctrl+L", description: "打开模型选择器" },
-        { keys: "F1", description: "打开或关闭此帮助" },
+        { keys: "Ctrl+L  /model", description: "切换模型（Ctrl+P / Shift+Ctrl+P 轮换）" },
+        { keys: "Shift+Tab", description: "循环切换思考等级（或 /thinking）" },
+        { keys: "/login  /logout", description: "连接模型提供商与 API Key，或清除凭据" },
+        { keys: "/settings", description: "偏好设置（/default、/resume、/agent、/clear）" },
+        { keys: "Ctrl+O  Ctrl+T", description: "展开折叠工具输出（Ctrl+O）或思考过程（Ctrl+T）" },
       ],
     },
     {
@@ -219,7 +240,7 @@ const ZH_COPY: ScreenCopy = {
       items: [
         { keys: "Esc", description: "中断运行、关闭选择器或拒绝确认" },
         { keys: "Ctrl+C", description: "清空草稿、运行中中断，空闲时连按两次离开" },
-        { keys: "Ctrl+D", description: "输入框为空时离开会话" },
+        { keys: "Ctrl+D  F1", description: "输入框为空时离开会话；F1 打开或关闭帮助" },
       ],
     },
   ],

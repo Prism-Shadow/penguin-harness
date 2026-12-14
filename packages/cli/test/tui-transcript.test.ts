@@ -6,8 +6,15 @@
  *   everything fits within 24x80 with reads compressed to path + line count (no source comments),
  *   tests to concise command + one pass count (no repeated description or Ctrl+O rows), and no
  *   truncation; Ctrl+O reveals original Vitest and read_file details.
- * - Given local default vs remote custom banners, user/steering prompts, and Markdown blockquotes,
- *   default banners stay one line, color mode keeps high contrast, and NO_COLOR emits zero ANSI.
+ * - Given an empty (or notice-only) transcript with a SessionBanner, onboarding displays the
+ *   compact 4-row pixel-art Penguin mark (zero emoji, zero box chrome), version, model, setup
+ *   guidance for `missing` / `unavailable` states (with and without ready models), and startup
+ *   shortcuts in EN/ZH and NO_COLOR; starting a conversation shrinks it to one line, and clearing
+ *   restores onboarding cleanly.
+ * - Given local default vs remote custom compact banners, user/steering prompts (with timestamps
+ *   and trailing-blank cleanup), streaming placeholders, and Markdown blockquotes with leading
+ *   blank lines, compact banners stay one line, rhythm stays tight without double blank gaps,
+ *   color mode keeps high contrast, and NO_COLOR emits zero ANSI.
  * - Given hidden thinking items, collapsed mode leaves zero blank gaps and preserves cached line
  *   identity across hidden thinking streams; enabling visibility reveals dim-italic thinking.
  * - Given failed commands with `[exit code: 2]` or signal markers, denied/error statuses, and a
@@ -138,12 +145,160 @@ describe("TUI transcript layout, theme, and tool summaries", () => {
     ]);
   });
 
-  it("renders one-line banners, high-contrast user/Markdown styling, and zero ANSI under NO_COLOR", () => {
+  it("shows pixel-art onboarding and setup guidance on empty state, shrinks to one line on conversation, and restores on clear", () => {
+    const view = new TranscriptView(
+      {
+        version: "0.2.22-3-gabcdef1-dirty",
+        agent: "default_agent",
+        model: "claude-opus-4 (anthropic)",
+        workspace: "/repo/app",
+      },
+      {
+        theme: createScreenTheme(true),
+        copy: getScreenCopy("en"),
+        toolsExpanded: false,
+        thinkingVisible: false,
+        toolCollapseHead: 4,
+        toolCollapseTail: 4,
+        maxExpandedToolLines: 400,
+        maxStoredToolLines: 2000,
+      },
+    );
+
+    const welcomeColored = view.render(80);
+    const welcomePlain = stripTerminalSequences(welcomeColored.join("\n"));
+    expect(welcomeColored.length).toBeLessThanOrEqual(12);
+    expectAll(welcomePlain, [
+      "▄▄▄▄▄",
+      "█ ▀▾▀ █",
+      "▄█▌   ▐█▄",
+      "▀▀ ▀▀",
+      "Penguin 0.2.22",
+      "claude-opus-4 (anthropic)",
+      "/model (Ctrl+L)",
+      "/login",
+      "/settings",
+      "/resume",
+      "F1",
+    ]);
+    // No emoji, no middle dots, no giant frame boxes around onboarding.
+    expect(welcomePlain).not.toMatch(/\p{Extended_Pictographic}|·|[┌┐└┘]/u);
+    for (const line of welcomeColored) expect(visibleWidth(line)).toBeLessThanOrEqual(80);
+
+    // Notice-only transcript still counts as empty state (no actual conversation yet).
+    view.upsertItem({ id: "n0", kind: "notice", text: "Thinking set to high.", tone: "info" });
+    expect(renderPlain(view, 80)).toContain("▄▄▄▄▄");
+
+    // Once an actual conversation turn arrives, onboarding shrinks elegantly to one line.
+    view.upsertItem({ id: "u1", kind: "user", text: "Hello Penguin" });
+    const afterTurn = renderPlain(view, 80);
+    expect(afterTurn).toContain("Penguin 0.2.22");
+    expect(afterTurn).not.toContain("▄▄▄▄▄");
+    expect(afterTurn).not.toContain("/settings");
+
+    // Clearing the transcript restores onboarding cleanly.
+    view.clearItems();
+    expect(renderPlain(view, 80)).toContain("▄▄▄▄▄");
+
+    // Setup missing (no ready models) highlights /login action; with ready models highlights /model & /default.
+    view.setBanner({ version: "0.2.22", agent: "default", setup: "missing" });
+    const missingPlain = renderPlain(view, 80);
+    expectAll(missingPlain, [
+      "No model configured",
+      "Run /login to connect a provider",
+      "/model (Ctrl+L)",
+      "F1",
+    ]);
+
+    view.setBanner({
+      version: "0.2.22",
+      agent: "default",
+      setup: "missing",
+      hasReadyModels: true,
+    });
+    const missingDefaultPlain = renderPlain(view, 80);
+    expectAll(missingDefaultPlain, [
+      "No default model",
+      "Use /model (Ctrl+L) to choose a model",
+      "Use /default to set the Project default",
+    ]);
+
+    view.setBanner({
+      version: "0.2.22",
+      agent: "default",
+      model: "deepseek-chat (deepseek)",
+      setup: "missing",
+      hasReadyModels: true,
+    });
+    expectAll(renderPlain(view, 80), [
+      "Model not configured",
+      "deepseek-chat (deepseek)",
+      "/model (Ctrl+L)",
+    ]);
+
+    // Setup unavailable highlights credentials action, preserves notices, and stays compact after conversation.
+    view.setBanner({
+      version: "0.2.22",
+      agent: "reviewer",
+      model: "deepseek-chat (deepseek)",
+      remote: true,
+      connection: "https://remote.example",
+      setup: "unavailable",
+      notices: [{ text: "Or set DEEPSEEK_API_KEY in the server environment.", tone: "warning" }],
+    });
+    const unavailPlain = renderPlain(view, 80);
+    expectAll(unavailPlain, [
+      "Model unavailable",
+      "deepseek-chat (deepseek)",
+      "Run /login to add a key, or /model (Ctrl+L)",
+      "DEEPSEEK_API_KEY",
+      "remote",
+      "Agent reviewer",
+      "https://remote.example",
+    ]);
+    // Narrow stacked widths and Chinese NO_COLOR stay within columns with zero ANSI escapes.
+    for (const width of [50, 36, 24]) {
+      for (const line of view.render(width)) expect(visibleWidth(line)).toBeLessThanOrEqual(width);
+    }
+
+    const zhNoColor = new BannerComponent(
+      {
+        version: "0.2.22",
+        agent: "代码助手",
+        model: "deepseek-chat (deepseek)",
+        setup: "unavailable",
+        hasReadyModels: true,
+      },
+      createScreenTheme(false),
+      getScreenCopy("zh"),
+      false,
+    );
+    const zhWide = zhNoColor.render(80);
+    expect(zhWide.join("\n")).not.toContain("\x1b[");
+    expectAll(zhWide.join("\n"), [
+      "当前模型不可用",
+      "/model（Ctrl+L）",
+      "/login",
+      "/settings",
+      "/resume",
+      "F1",
+    ]);
+    for (const width of [40, 26]) {
+      const narrow = zhNoColor.render(width);
+      expect(narrow.join("\n")).not.toContain("\x1b[");
+      for (const line of narrow) expect(visibleWidth(line)).toBeLessThanOrEqual(width);
+    }
+    zhNoColor.setCompact(true);
+    expect(zhNoColor.render(80)[0]).toContain("/login 配置模型");
+  });
+
+  it("renders compact one-line banners, crisp user/assistant rhythm, timestamps, and zero ANSI under NO_COLOR", () => {
     const en = getScreenCopy("en");
     const banner = new BannerComponent(
       { version: "0.2.22", agent: "default_agent", connection: "http://127.0.0.1:4123" },
       createScreenTheme(true),
       en,
+      true,
     );
     const local = banner.render(80);
     expect(local).toHaveLength(2);
@@ -162,6 +317,7 @@ describe("TUI transcript layout, theme, and tool summaries", () => {
       },
       createScreenTheme(false),
       getScreenCopy("zh"),
+      true,
     ).render(80);
     expect(remoteZh).toEqual([
       "Penguin 0.2.22  远程  Agent 代码助手  https://remote.example",
@@ -170,25 +326,34 @@ describe("TUI transcript layout, theme, and tool summaries", () => {
     ]);
 
     const items: TranscriptItem[] = [
-      { id: "u1", kind: "user", text: "Explain caching.\n\nBrief." },
+      { id: "u1", kind: "user", text: "Explain caching.\n\nBrief.\n\n", timestamp: "14:05" },
       { id: "u2", kind: "user", text: "focus", steering: true },
-      { id: "a1", kind: "assistant", text: "> Quoted.\n\nUse `View`." },
+      { id: "a1", kind: "assistant", text: "\n\n> Quoted.\n\nUse `View`.\n\n" },
+      { id: "a2", kind: "assistant", text: "", streaming: true },
     ];
     const colored = makeTranscript(true);
     colored.setItems(items);
-    const cOut = colored.render(80).join("\n");
+    const cLines = colored.render(80);
+    const cOut = cLines.join("\n");
+    const cPlain = stripTerminalSequences(cOut);
     expectAll(cOut, [
       "\x1b[1;36m›\x1b[0m \x1b[1mExplain caching.\x1b[0m",
+      "\x1b[2m14:05\x1b[0m",
       "\x1b[1;36m»\x1b[0m \x1b[36mSteer:\x1b[0m \x1b[1mfocus\x1b[0m",
       "\x1b[36mView\x1b[0m",
+      "\x1b[36m◦\x1b[0m \x1b[2mstreaming\x1b[0m",
     ]);
     expect(cOut).not.toContain("\x1b[2mQuoted.");
+    // Trimmed trailing/leading blanks prevent double-blank rhythm gaps between blocks.
+    expect(cPlain).not.toContain("\n\n\n");
+    expect(stripTerminalSequences(cLines[0]!)).toMatch(/^› Explain caching\.\s+14:05$/);
+    expect(visibleWidth(cLines[0]!)).toBe(80);
 
     const plain = makeTranscript();
     plain.setItems(items);
     const pOut = plain.render(80).join("\n");
     expect(pOut).not.toContain("\x1b[");
-    expectAll(pOut, ["› Explain caching.", "» Steer: focus"]);
+    expectAll(pOut, ["› Explain caching.", "» Steer: focus", "◦ streaming"]);
   });
 
   it("hides thinking with zero blank gap, keeps cached line refs while hidden, and reveals dim-italic body", () => {

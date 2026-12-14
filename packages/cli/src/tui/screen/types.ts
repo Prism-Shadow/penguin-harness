@@ -20,6 +20,8 @@ export interface SessionBanner {
   readonly connection?: string;
   readonly sessionId?: string;
   readonly setup?: "missing" | "unavailable" | "ready";
+  /** Whether at least one chat-eligible Project model is ready to use right now. */
+  readonly hasReadyModels?: boolean;
   readonly notices?: readonly {
     readonly text: string;
     readonly tone?: NoticeTone;
