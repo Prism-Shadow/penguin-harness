@@ -3,6 +3,7 @@
 - **Date:** 2026-12-14
 - **Type:** feature
 - **Scope:** `core`, `server`, `setting`, `trace`, `organization`
+- **PR:** [#2217](https://github.com/Prism-Shadow/penguin-harness/pull/2217)
 - **Issue:** [#2195](https://github.com/Prism-Shadow/penguin-harness/issues/2195)
 
 [中文版](2026-12-14-backup-restore-runtime.zh.md)
