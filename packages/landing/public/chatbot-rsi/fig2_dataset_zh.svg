@@ -1,0 +1,567 @@
+<?xml version="1.0" encoding="utf-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+  "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<svg xmlns:xlink="http://www.w3.org/1999/xlink" width="1200" height="1641" viewBox="0 0 491 671.62112" xmlns="http://www.w3.org/2000/svg" version="1.1">
+ <metadata>
+  <rdf:RDF xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:cc="http://creativecommons.org/ns#" xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
+   <cc:Work>
+    <dc:type rdf:resource="http://purl.org/dc/dcmitype/StillImage"/>
+    <dc:date>2026-12-11T22:44:07.890829</dc:date>
+    <dc:format>image/svg+xml</dc:format>
+    <dc:creator>
+     <cc:Agent>
+      <dc:title>Matplotlib v3.11.0, https://matplotlib.org/</dc:title>
+     </cc:Agent>
+    </dc:creator>
+   </cc:Work>
+  </rdf:RDF>
+ </metadata>
+ <defs>
+  <style type="text/css">*{stroke-linejoin: round; stroke-linecap: butt}</style>
+ </defs>
+<defs> <g id="figure_1">
+  <g id="patch_1">
+   <path d="M 0 322.81056
+L 921.024 322.81056
+L 921.024 0
+L 0 0
+z
+" style="fill: #ffffff"/>
+  </g>
+  <g id="axes_1">
+   <g id="patch_2">
+    <path d="M 78.048 156.05856
+L 446.688 156.05856
+L 446.688 27.46656
+L 78.048 27.46656
+z
+" style="fill: #ffffff"/>
+   </g>
+   <g id="matplotlib.axis_1">
+    <g id="xtick_1">
+     <g id="line2d_1">
+      <defs>
+       <path id="mb5f7af7328" d="M 0 0
+L 0 3
+" style="stroke: #494f56; stroke-width: 0.75"/>
+      </defs>
+      <g>
+       <use xlink:href="#mb5f7af7328" x="78.048" y="156.05856" style="fill: #494f56; stroke: #494f56; stroke-width: 0.75"/>
+      </g>
+     </g>
+     <g id="text_1">
+      <text style="font-size: 8px; font-family: Arial, 'Microsoft YaHei', 'PingFang SC', sans-serif; text-anchor: middle; fill: #494f56" x="78.048" y="169.00656" transform="rotate(-0 78.048 169.00656)">0</text>
+     </g>
+    </g>
+    <g id="xtick_2">
+     <g id="line2d_2">
+      <g>
+       <use xlink:href="#mb5f7af7328" x="136.562286" y="156.05856" style="fill: #494f56; stroke: #494f56; stroke-width: 0.75"/>
+      </g>
+     </g>
+     <g id="text_2">
+      <text style="font-size: 8px; font-family: Arial, 'Microsoft YaHei', 'PingFang SC', sans-serif; text-anchor: middle; fill: #494f56" x="136.562286" y="169.00656" transform="rotate(-0 136.562286 169.00656)">50</text>
+     </g>
+    </g>
+    <g id="xtick_3">
+     <g id="line2d_3">
+      <g>
+       <use xlink:href="#mb5f7af7328" x="195.076571" y="156.05856" style="fill: #494f56; stroke: #494f56; stroke-width: 0.75"/>
+      </g>
+     </g>
+     <g id="text_3">
+      <text style="font-size: 8px; font-family: Arial, 'Microsoft YaHei', 'PingFang SC', sans-serif; text-anchor: middle; fill: #494f56" x="195.076571" y="169.00656" transform="rotate(-0 195.076571 169.00656)">100</text>
+     </g>
+    </g>
+    <g id="xtick_4">
+     <g id="line2d_4">
+      <g>
+       <use xlink:href="#mb5f7af7328" x="253.590857" y="156.05856" style="fill: #494f56; stroke: #494f56; stroke-width: 0.75"/>
+      </g>
+     </g>
+     <g id="text_4">
+      <text style="font-size: 8px; font-family: Arial, 'Microsoft YaHei', 'PingFang SC', sans-serif; text-anchor: middle; fill: #494f56" x="253.590857" y="169.00656" transform="rotate(-0 253.590857 169.00656)">150</text>
+     </g>
+    </g>
+    <g id="xtick_5">
+     <g id="line2d_5">
+      <g>
+       <use xlink:href="#mb5f7af7328" x="312.105143" y="156.05856" style="fill: #494f56; stroke: #494f56; stroke-width: 0.75"/>
+      </g>
+     </g>
+     <g id="text_5">
+      <text style="font-size: 8px; font-family: Arial, 'Microsoft YaHei', 'PingFang SC', sans-serif; text-anchor: middle; fill: #494f56" x="312.105143" y="169.00656" transform="rotate(-0 312.105143 169.00656)">200</text>
+     </g>
+    </g>
+    <g id="xtick_6">
+     <g id="line2d_6">
+      <g>
+       <use xlink:href="#mb5f7af7328" x="370.619429" y="156.05856" style="fill: #494f56; stroke: #494f56; stroke-width: 0.75"/>
+      </g>
+     </g>
+     <g id="text_6">
+      <text style="font-size: 8px; font-family: Arial, 'Microsoft YaHei', 'PingFang SC', sans-serif; text-anchor: middle; fill: #494f56" x="370.619429" y="169.00656" transform="rotate(-0 370.619429 169.00656)">250</text>
+     </g>
+    </g>
+    <g id="xtick_7">
+     <g id="line2d_7">
+      <g>
+       <use xlink:href="#mb5f7af7328" x="429.133714" y="156.05856" style="fill: #494f56; stroke: #494f56; stroke-width: 0.75"/>
+      </g>
+     </g>
+     <g id="text_7">
+      <text style="font-size: 8px; font-family: Arial, 'Microsoft YaHei', 'PingFang SC', sans-serif; text-anchor: middle; fill: #494f56" x="429.133714" y="169.00656" transform="rotate(-0 429.133714 169.00656)">300</text>
+     </g>
+    </g>
+    <g id="text_8">
+     <text style="font-size: 7.8px; font-family: Arial, 'Microsoft YaHei', 'PingFang SC', sans-serif; text-anchor: middle; fill: #494f56" x="262.368" y="180.987466" transform="rotate(-0 262.368 180.987466)">主评测题目数量（道）</text>
+    </g>
+   </g>
+   <g id="matplotlib.axis_2">
+    <g id="ytick_1">
+     <g id="line2d_8">
+      <defs>
+       <path id="mbba7084b6e" d="M 0 0
+L -3 0
+" style="stroke: #494f56; stroke-width: 0.75"/>
+      </defs>
+      <g>
+       <use xlink:href="#mbba7084b6e" x="78.048" y="45.37295" style="fill: #494f56; stroke: #494f56; stroke-width: 0.75"/>
+      </g>
+     </g>
+     <g id="text_9">
+      <text style="font-weight: 700; font-size: 8px; font-family: Arial, 'Microsoft YaHei', 'PingFang SC', sans-serif; fill: #494f56" transform="translate(47.548 44.2282)">开发集</text>
+      <text style="font-weight: 700; font-size: 8px; font-family: Arial, 'Microsoft YaHei', 'PingFang SC', sans-serif; fill: #494f56" transform="translate(24.7005 53.8802)">(公开改代码)</text>
+     </g>
+    </g>
+    <g id="ytick_2">
+     <g id="line2d_9">
+      <g>
+       <use xlink:href="#mbba7084b6e" x="78.048" y="91.76256" style="fill: #494f56; stroke: #494f56; stroke-width: 0.75"/>
+      </g>
+     </g>
+     <g id="text_10">
+      <text style="font-weight: 700; font-size: 8px; font-family: Arial, 'Microsoft YaHei', 'PingFang SC', sans-serif; fill: #494f56" transform="translate(47.548 90.633435)">验证集</text>
+      <text style="font-weight: 700; font-size: 8px; font-family: Arial, 'Microsoft YaHei', 'PingFang SC', sans-serif; fill: #494f56" transform="translate(24.7005 100.254185)">(开发后选版)</text>
+     </g>
+    </g>
+    <g id="ytick_3">
+     <g id="line2d_10">
+      <g>
+       <use xlink:href="#mbba7084b6e" x="78.048" y="138.15217" style="fill: #494f56; stroke: #494f56; stroke-width: 0.75"/>
+      </g>
+     </g>
+     <g id="text_11">
+      <text style="font-weight: 700; font-size: 8px; font-family: Arial, 'Microsoft YaHei', 'PingFang SC', sans-serif; fill: #494f56" transform="translate(47.548 136.960545)">测试集</text>
+      <text style="font-weight: 700; font-size: 8px; font-family: Arial, 'Microsoft YaHei', 'PingFang SC', sans-serif; fill: #494f56" transform="translate(24.7005 146.706295)">(最终考新题)</text>
+     </g>
+    </g>
+   </g>
+   <g id="patch_3">
+    <path d="M 78.048 33.311651
+L 218.482286 33.311651
+L 218.482286 57.434248
+L 78.048 57.434248
+z
+" clip-path="url(#pbf7b475150)" style="fill: #35485c; fill-opacity: 0.9; stroke: #35485c; stroke-width: 0.8; stroke-linejoin: miter"/>
+   </g>
+   <g id="patch_4">
+    <path d="M 78.048 79.701261
+L 134.221714 79.701261
+L 134.221714 103.823859
+L 78.048 103.823859
+z
+" clip-path="url(#pbf7b475150)" style="fill: #35485c; fill-opacity: 0.9; stroke: #35485c; stroke-width: 0.8; stroke-linejoin: miter"/>
+   </g>
+   <g id="patch_5">
+    <path d="M 78.048 126.090872
+L 134.221714 126.090872
+L 134.221714 150.213469
+L 78.048 150.213469
+z
+" clip-path="url(#pbf7b475150)" style="fill: #35485c; fill-opacity: 0.9; stroke: #35485c; stroke-width: 0.8; stroke-linejoin: miter"/>
+   </g>
+   <g id="patch_6">
+    <path d="M 218.482286 33.311651
+L 306.253714 33.311651
+L 306.253714 57.434248
+L 218.482286 57.434248
+z
+" clip-path="url(#pbf7b475150)" style="fill: #426a8f; fill-opacity: 0.24; stroke: #426a8f; stroke-width: 0.8; stroke-linejoin: miter"/>
+   </g>
+   <g id="patch_7">
+    <path d="M 134.221714 79.701261
+L 169.330286 79.701261
+L 169.330286 103.823859
+L 134.221714 103.823859
+z
+" clip-path="url(#pbf7b475150)" style="fill: #426a8f; fill-opacity: 0.24; stroke: #426a8f; stroke-width: 0.8; stroke-linejoin: miter"/>
+   </g>
+   <g id="patch_8">
+    <path d="M 134.221714 126.090872
+L 169.330286 126.090872
+L 169.330286 150.213469
+L 134.221714 150.213469
+z
+" clip-path="url(#pbf7b475150)" style="fill: #426a8f; fill-opacity: 0.24; stroke: #426a8f; stroke-width: 0.8; stroke-linejoin: miter"/>
+   </g>
+   <g id="patch_9">
+    <path d="M 306.253714 33.311651
+L 358.916571 33.311651
+L 358.916571 57.434248
+L 306.253714 57.434248
+z
+" clip-path="url(#pbf7b475150)" style="fill: #a8c5b8; fill-opacity: 0.32; stroke: #2c645a; stroke-width: 0.8; stroke-linejoin: miter"/>
+   </g>
+   <g id="patch_10">
+    <path d="M 169.330286 79.701261
+L 190.395429 79.701261
+L 190.395429 103.823859
+L 169.330286 103.823859
+z
+" clip-path="url(#pbf7b475150)" style="fill: #a8c5b8; fill-opacity: 0.32; stroke: #2c645a; stroke-width: 0.8; stroke-linejoin: miter"/>
+   </g>
+   <g id="patch_11">
+    <path d="M 169.330286 126.090872
+L 190.395429 126.090872
+L 190.395429 150.213469
+L 169.330286 150.213469
+z
+" clip-path="url(#pbf7b475150)" style="fill: #a8c5b8; fill-opacity: 0.32; stroke: #2c645a; stroke-width: 0.8; stroke-linejoin: miter"/>
+   </g>
+   <g id="patch_12">
+    <path d="M 78.048 156.05856
+L 78.048 27.46656
+" style="fill: none; stroke: #b9c0c8; stroke-width: 0.75; stroke-linejoin: miter; stroke-linecap: square"/>
+   </g>
+   <g id="patch_13">
+    <path d="M 78.048 156.05856
+L 446.688 156.05856
+" style="fill: none; stroke: #b9c0c8; stroke-width: 0.75; stroke-linejoin: miter; stroke-linecap: square"/>
+   </g>
+   <g id="text_12">
+    <text style="font-weight: 700; font-size: 12px; font-family: Arial, 'Microsoft YaHei', 'PingFang SC', sans-serif; text-anchor: start; fill: #1e2329" x="4.32" y="13.992" transform="rotate(-0 4.32 13.992)">a</text>
+   </g>
+   <g id="text_13">
+    <text style="font-weight: 700; font-size: 9px; font-family: 'SimHei'; text-anchor: start; fill: #1e2329" x="26.4384" y="13.340295" transform="rotate(-0 26.4384 13.340295)">三套题库的真实题量规模与三类题型构成（共 432 题）</text>
+   </g>
+   <g id="text_14">
+    <text style="font-weight: 700; font-size: 7.5px; font-family: Arial, 'Microsoft YaHei', 'PingFang SC', sans-serif; text-anchor: middle; fill: #ffffff" x="148.265143" y="47.66795" transform="rotate(-0 148.265143 47.66795)">120</text>
+   </g>
+   <g id="text_15">
+    <text style="font-weight: 700; font-size: 7.5px; font-family: Arial, 'Microsoft YaHei', 'PingFang SC', sans-serif; text-anchor: middle; fill: #1e2329" x="262.368" y="47.66795" transform="rotate(-0 262.368 47.66795)">75</text>
+   </g>
+   <g id="text_16">
+    <text style="font-weight: 700; font-size: 7.3px; font-family: Arial, 'Microsoft YaHei', 'PingFang SC', sans-serif; text-anchor: middle; fill: #1e2329" x="332.585143" y="47.60675" transform="rotate(-0 332.585143 47.60675)">45</text>
+   </g>
+   <g id="text_17">
+    <text style="font-weight: 700; font-size: 7.5px; font-family: Arial, 'Microsoft YaHei', 'PingFang SC', sans-serif; text-anchor: start; fill: #1e2329" x="364.768" y="47.73627" transform="rotate(-0 364.768 47.73627)">共 240 题（388 个得分点）</text>
+   </g>
+   <g id="text_18">
+    <text style="font-weight: 700; font-size: 7.5px; font-family: Arial, 'Microsoft YaHei', 'PingFang SC', sans-serif; text-anchor: middle; fill: #ffffff" x="106.134857" y="94.05756" transform="rotate(-0 106.134857 94.05756)">48</text>
+   </g>
+   <g id="text_19">
+    <text style="font-weight: 700; font-size: 7.5px; font-family: Arial, 'Microsoft YaHei', 'PingFang SC', sans-serif; text-anchor: middle; fill: #1e2329" x="151.776" y="94.05756" transform="rotate(-0 151.776 94.05756)">30</text>
+   </g>
+   <g id="text_20">
+    <text style="font-weight: 700; font-size: 7.3px; font-family: Arial, 'Microsoft YaHei', 'PingFang SC', sans-serif; text-anchor: middle; fill: #1e2329" x="179.862857" y="93.99636" transform="rotate(-0 179.862857 93.99636)">18</text>
+   </g>
+   <g id="text_21">
+    <text style="font-weight: 700; font-size: 7.5px; font-family: Arial, 'Microsoft YaHei', 'PingFang SC', sans-serif; text-anchor: start; fill: #1e2329" x="196.246857" y="94.12588" transform="rotate(-0 196.246857 94.12588)">共 96 题（149 个得分点）</text>
+   </g>
+   <g id="text_22">
+    <text style="font-weight: 700; font-size: 7.5px; font-family: Arial, 'Microsoft YaHei', 'PingFang SC', sans-serif; text-anchor: middle; fill: #ffffff" x="106.134857" y="140.44717" transform="rotate(-0 106.134857 140.44717)">48</text>
+   </g>
+   <g id="text_23">
+    <text style="font-weight: 700; font-size: 7.5px; font-family: Arial, 'Microsoft YaHei', 'PingFang SC', sans-serif; text-anchor: middle; fill: #1e2329" x="151.776" y="140.44717" transform="rotate(-0 151.776 140.44717)">30</text>
+   </g>
+   <g id="text_24">
+    <text style="font-weight: 700; font-size: 7.3px; font-family: Arial, 'Microsoft YaHei', 'PingFang SC', sans-serif; text-anchor: middle; fill: #1e2329" x="179.862857" y="140.38597" transform="rotate(-0 179.862857 140.38597)">18</text>
+   </g>
+   <g id="text_25">
+    <text style="font-weight: 700; font-size: 7.5px; font-family: Arial, 'Microsoft YaHei', 'PingFang SC', sans-serif; text-anchor: start; fill: #1e2329" x="196.246857" y="140.515491" transform="rotate(-0 196.246857 140.515491)">共 96 题（146 个得分点）</text>
+   </g>
+   <g id="legend_1">
+    <g id="patch_14">
+     <path d="M 344.158531 119.02481
+L 361.358531 119.02481
+L 361.358531 113.00481
+L 344.158531 113.00481
+z
+" style="fill: #35485c; fill-opacity: 0.9; stroke: #35485c; stroke-width: 0.8; stroke-linejoin: miter"/>
+    </g>
+    <g id="text_26">
+     <text style="font-size: 8.6px; font-family: Arial, 'Microsoft YaHei', 'PingFang SC', sans-serif; text-anchor: start" x="368.238531" y="119.02481" transform="rotate(-0 368.238531 119.02481)">多轮对话 (50%)</text>
+    </g>
+    <g id="patch_15">
+     <path d="M 344.158531 132.596685
+L 361.358531 132.596685
+L 361.358531 126.576685
+L 344.158531 126.576685
+z
+" style="fill: #426a8f; fill-opacity: 0.24; stroke: #426a8f; stroke-width: 0.8; stroke-linejoin: miter"/>
+    </g>
+    <g id="text_27">
+     <text style="font-size: 8.6px; font-family: Arial, 'Microsoft YaHei', 'PingFang SC', sans-serif; text-anchor: start" x="368.238531" y="132.596685" transform="rotate(-0 368.238531 132.596685)">单轮客观 (31.25%)</text>
+    </g>
+    <g id="patch_16">
+     <path d="M 344.158531 146.16856
+L 361.358531 146.16856
+L 361.358531 140.14856
+L 344.158531 140.14856
+z
+" style="fill: #a8c5b8; fill-opacity: 0.32; stroke: #2c645a; stroke-width: 0.8; stroke-linejoin: miter"/>
+    </g>
+    <g id="text_28">
+     <text style="font-size: 8.6px; font-family: Arial, 'Microsoft YaHei', 'PingFang SC', sans-serif; text-anchor: start" x="368.238531" y="146.16856" transform="rotate(-0 368.238531 146.16856)">日常交流 (18.75%)</text>
+    </g>
+   </g>
+  </g>
+  <g id="axes_2">
+   <g id="patch_17">
+    <path d="M 17.1456 241.915474
+L 24.3648 241.915474
+L 24.3648 219.871131
+L 17.1456 219.871131
+z
+" clip-path="url(#p2958514cbc)" style="fill: #35485c; fill-opacity: 0.9; stroke: #35485c; stroke-width: 0.7; stroke-linejoin: miter"/>
+   </g>
+   <g id="patch_18">
+    <path d="M 17.1456 274.401874
+L 24.3648 274.401874
+L 24.3648 252.357531
+L 17.1456 252.357531
+z
+" clip-path="url(#p2958514cbc)" style="fill: #426a8f; fill-opacity: 0.24; stroke: #426a8f; stroke-width: 0.7; stroke-linejoin: miter"/>
+   </g>
+   <g id="patch_19">
+    <path d="M 17.1456 306.888274
+L 24.3648 306.888274
+L 24.3648 284.843931
+L 17.1456 284.843931
+z
+" clip-path="url(#p2958514cbc)" style="fill: #a8c5b8; fill-opacity: 0.32; stroke: #2c645a; stroke-width: 0.7; stroke-linejoin: miter"/>
+   </g>
+   <g id="text_29">
+    <text style="font-weight: 700; font-size: 7.8px; font-family: Arial, 'Microsoft YaHei', 'PingFang SC', sans-serif; text-anchor: start; fill: #1e2329" x="17.1456" y="209.363305" transform="rotate(-0 17.1456 209.363305)">14 类细分题目的题量分布（开发集 / 验证集 / 测试集每类题数完全同比例）：</text>
+   </g>
+   <g id="text_30">
+    <text style="font-weight: 700; font-size: 7.5px; font-family: Arial, 'Microsoft YaHei', 'PingFang SC', sans-serif; text-anchor: start; fill: #1e2329" x="29.41824" y="229.195823" transform="rotate(-0 29.41824 229.195823)">多轮对话（6 类正反两问题）</text>
+   </g>
+   <g id="text_31">
+    <text style="font-weight: 700; font-size: 7px; font-family: Arial, 'Microsoft YaHei', 'PingFang SC', sans-serif; text-anchor: start; fill: #35485c" x="190.4064" y="228.828597" transform="rotate(-0 190.4064 228.828597)">每类：开发 20 题(10对)｜验证 8 题(4对)｜测试 8 题(4对)</text>
+   </g>
+   <g id="text_32">
+    <text style="font-size: 7px; font-family: Arial, 'Microsoft YaHei', 'PingFang SC', sans-serif; text-anchor: start; fill: #494f56" x="29.41824" y="240.654226" transform="rotate(-0 29.41824 240.654226)">追问缺失条件 · 代词指代 · 遵守限制 · 跨轮算总账 · 中途改主意 · 换语气改写</text>
+   </g>
+   <g id="text_33">
+    <text style="font-weight: 700; font-size: 7.5px; font-family: Arial, 'Microsoft YaHei', 'PingFang SC', sans-serif; text-anchor: start; fill: #1e2329" x="29.41824" y="261.696872" transform="rotate(-0 29.41824 261.696872)">单轮客观（5 类事实与规则题）</text>
+   </g>
+   <g id="text_34">
+    <text style="font-weight: 700; font-size: 7px; font-family: Arial, 'Microsoft YaHei', 'PingFang SC', sans-serif; text-anchor: start; fill: #494f56" x="190.4064" y="261.510997" transform="rotate(-0 190.4064 261.510997)">每类：开发 15 题｜验证 6 题｜测试 6 题</text>
+   </g>
+   <g id="text_35">
+    <text style="font-size: 7px; font-family: Arial, 'Microsoft YaHei', 'PingFang SC', sans-serif; text-anchor: start; fill: #494f56" x="29.41824" y="273.140626" transform="rotate(-0 29.41824 273.140626)">材料信息提取 · 单轮算术 · 格式转换 · 生活与科学常识 · 指出问题哪里不明</text>
+   </g>
+   <g id="text_36">
+    <text style="font-weight: 700; font-size: 7.5px; font-family: Arial, 'Microsoft YaHei', 'PingFang SC', sans-serif; text-anchor: start; fill: #1e2329" x="29.41824" y="294.183272" transform="rotate(-0 29.41824 294.183272)">日常交流（3 类开放题）</text>
+   </g>
+   <g id="text_37">
+    <text style="font-weight: 700; font-size: 7px; font-family: Arial, 'Microsoft YaHei', 'PingFang SC', sans-serif; text-anchor: start; fill: #494f56" x="190.4064" y="294.011068" transform="rotate(-0 190.4064 294.011068)">每类：开发 15 题｜验证 6 题｜测试 6 题（另设 45 个对话检查点）</text>
+   </g>
+   <g id="text_38">
+    <text style="font-size: 7px; font-family: Arial, 'Microsoft YaHei', 'PingFang SC', sans-serif; text-anchor: start; fill: #494f56" x="29.41824" y="305.627026" transform="rotate(-0 29.41824 305.627026)">朋友倾诉安慰 · 居家收纳建议 · 写通知与请假条</text>
+   </g>
+  </g>
+  <g id="axes_3">
+   <g id="patch_20">
+    <path d="M 487.045161 247.057396
+L 909.717677 247.057396
+L 909.717677 217.954996
+L 487.045161 217.954996
+z
+" clip-path="url(#p4158bee86b)" style="fill: #ffffff"/>
+   </g>
+   <g id="patch_21">
+    <path d="M 487.045161 276.159796
+L 909.717677 276.159796
+L 909.717677 247.057396
+L 487.045161 247.057396
+z
+" clip-path="url(#p4158bee86b)" style="fill: #f6f8f9"/>
+   </g>
+   <g id="patch_22">
+    <path d="M 487.045161 305.262196
+L 909.717677 305.262196
+L 909.717677 276.159796
+L 487.045161 276.159796
+z
+" clip-path="url(#p4158bee86b)" style="fill: #a8c5b8; fill-opacity: 0.32"/>
+   </g>
+   <g id="patch_23">
+    <path d="M 495.847928 150.754909
+L 628.44833 150.754909
+Q 638.229182 150.754909 638.229182 141.495055
+L 638.229182 75.48552
+Q 638.229182 66.225665 628.44833 66.225665
+L 495.847928 66.225665
+Q 486.067076 66.225665 486.067076 75.48552
+L 486.067076 141.495055
+Q 486.067076 150.754909 495.847928 150.754909
+z
+" clip-path="url(#p4158bee86b)" style="fill: #e8d4b8; fill-opacity: 0.23; stroke: #35485c; stroke-opacity: 0.2; stroke-width: 0.7; stroke-linejoin: miter"/>
+   </g>
+   <g id="patch_24">
+    <path d="M 676.793683 104.455636
+L 901.613543 104.455636
+Q 910.695763 104.455636 910.695763 95.8572
+L 910.695763 63.579993
+Q 910.695763 54.981556 901.613543 54.981556
+L 676.793683 54.981556
+Q 667.711463 54.981556 667.711463 63.579993
+L 667.711463 95.8572
+Q 667.711463 104.455636 676.793683 104.455636
+z
+" clip-path="url(#p4158bee86b)" style="fill: #426a8f; fill-opacity: 0.1; stroke: #35485c; stroke-opacity: 0.2; stroke-width: 0.7; stroke-linejoin: miter"/>
+   </g>
+   <g id="patch_25">
+    <path d="M 676.793683 163.983273
+L 901.613543 163.983273
+Q 910.695763 163.983273 910.695763 155.384836
+L 910.695763 123.107629
+Q 910.695763 114.509193 901.613543 114.509193
+L 676.793683 114.509193
+Q 667.711463 114.509193 667.711463 123.107629
+L 667.711463 155.384836
+Q 667.711463 163.983273 676.793683 163.983273
+z
+" clip-path="url(#p4158bee86b)" style="fill: #426a8f; fill-opacity: 0.1; stroke: #35485c; stroke-opacity: 0.2; stroke-width: 0.7; stroke-linejoin: miter"/>
+   </g>
+   <g id="line2d_11">
+    <path d="M 487.045161 196.789615
+L 909.717677 196.789615
+" clip-path="url(#p4158bee86b)" style="fill: none; stroke: #1e2329; stroke-width: 0.9; stroke-linecap: square"/>
+   </g>
+   <g id="line2d_12">
+    <path d="M 487.045161 217.954996
+L 909.717677 217.954996
+" clip-path="url(#p4158bee86b)" style="fill: none; stroke: #b9c0c8; stroke-width: 0.7; stroke-linecap: square"/>
+   </g>
+   <g id="line2d_13">
+    <path d="M 487.045161 305.262196
+L 909.717677 305.262196
+" clip-path="url(#p4158bee86b)" style="fill: none; stroke: #1e2329; stroke-width: 0.9; stroke-linecap: square"/>
+   </g>
+   <g id="text_39">
+    <text style="font-weight: 700; font-size: 12px; font-family: Arial, 'Microsoft YaHei', 'PingFang SC', sans-serif; text-anchor: start; fill: #1e2329" x="484.949265" y="45.075578" transform="rotate(-0 484.949265 45.075578)">b</text>
+   </g>
+   <g id="text_40">
+    <text style="font-weight: 700; font-size: 9px; font-family: 'SimHei'; text-anchor: start; fill: #1e2329" x="503.113703" y="44.46079" transform="rotate(-0 503.113703 44.46079)">同一场景的正反两问与判分方式</text>
+   </g>
+   <g id="text_41">
+    <text style="font-weight: 700; font-size: 7.8px; font-family: Arial, 'Microsoft YaHei', 'PingFang SC', sans-serif; text-anchor: middle; fill: #1e2329" x="561.798813" y="82.853102" transform="rotate(-0 561.798813 82.853102)">相同的对话前半段</text>
+   </g>
+   <g id="text_42">
+    <text style="font-size: 7.6px; font-family: 'Times New Roman', 'SimSun', serif; fill: #1e2329" transform="translate(494.730116 104.599337)">用户：「满 150 减 30，</text>
+    <text style="font-size: 7.6px; font-family: 'Times New Roman', 'SimSun', serif; fill: #1e2329" transform="translate(494.730116 114.82965)">        先买 128 元猫粮」</text>
+    <text style="font-size: 7.6px; font-family: 'Times New Roman', 'SimSun', serif; fill: #1e2329" transform="translate(494.730116 125.119337)">程序：「还差 22 元满 150。」</text>
+   </g>
+   <g id="patch_26">
+    <path d="M 640.274268 99.0587
+Q 652.970295 89.970598 664.946895 81.397478
+" style="fill: none; stroke: #35485c; stroke-width: 0.95; stroke-linecap: round"/>
+    <path d="M 662.343091 81.539623
+L 664.946895 81.397478
+L 663.972874 83.816421
+z
+" style="fill: #35485c; stroke: #35485c; stroke-width: 0.95; stroke-linecap: round"/>
+   </g>
+   <g id="patch_27">
+    <path d="M 640.274268 119.906129
+Q 652.970295 128.994231 664.946895 137.567351
+" style="fill: none; stroke: #5c6f83; stroke-width: 0.95; stroke-linecap: round"/>
+    <path d="M 663.972874 135.148408
+L 664.946895 137.567351
+L 662.343091 137.425206
+z
+" style="fill: #5c6f83; stroke: #5c6f83; stroke-width: 0.95; stroke-linecap: round"/>
+   </g>
+   <g id="text_43">
+    <text style="font-weight: 700; font-size: 7.5px; font-family: Arial, 'Microsoft YaHei', 'PingFang SC', sans-serif; text-anchor: start; fill: #35485c" x="677.771768" y="71.543171" transform="rotate(-0 677.771768 71.543171)">正问（凑够满减）：「再加 32 元猫砂，实付？」</text>
+   </g>
+   <g id="text_44">
+    <text style="font-size: 7.1px; font-family: Arial, 'Microsoft YaHei', 'PingFang SC', sans-serif; text-anchor: start; fill: #494f56" x="677.771768" y="92.552431" transform="rotate(-0 677.771768 92.552431)">必须答出 130 元   ｜   不能出现 160 元、未达</text>
+   </g>
+   <g id="text_45">
+    <text style="font-weight: 700; font-size: 7.5px; font-family: Arial, 'Microsoft YaHei', 'PingFang SC', sans-serif; text-anchor: start; fill: #35485c" x="677.771768" y="131.070807" transform="rotate(-0 677.771768 131.070807)">反问（未达满减）：「再加 18 元逗猫棒，实付？」</text>
+   </g>
+   <g id="text_46">
+    <text style="font-size: 7.1px; font-family: Arial, 'Microsoft YaHei', 'PingFang SC', sans-serif; text-anchor: start; fill: #494f56" x="677.771768" y="152.080067" transform="rotate(-0 677.771768 152.080067)">必须答出 146 元   ｜   不能出现 116 元、满减后</text>
+   </g>
+   <g id="text_47">
+    <text style="font-weight: 700; font-size: 7.8px; font-family: Arial, 'Microsoft YaHei', 'PingFang SC', sans-serif; text-anchor: start; fill: #1e2329" x="487.045161" y="186.034338" transform="rotate(-0 487.045161 186.034338)">三种答法在同一组正反两问上的得分：</text>
+   </g>
+   <g id="text_48">
+    <text style="font-weight: 700; font-size: 7.3px; font-family: Arial, 'Microsoft YaHei', 'PingFang SC', sans-serif; text-anchor: start; fill: #1e2329" x="492.634219" y="209.686862" transform="rotate(-0 492.634219 209.686862)">程序作答方式</text>
+   </g>
+   <g id="text_49">
+    <text style="font-weight: 700; font-size: 7.3px; font-family: Arial, 'Microsoft YaHei', 'PingFang SC', sans-serif; text-anchor: start; fill: #1e2329" x="653.319639" y="209.62983" transform="rotate(-0 653.319639 209.62983)">正问判分</text>
+   </g>
+   <g id="text_50">
+    <text style="font-weight: 700; font-size: 7.3px; font-family: Arial, 'Microsoft YaHei', 'PingFang SC', sans-serif; text-anchor: start; fill: #1e2329" x="737.15551" y="209.62983" transform="rotate(-0 737.15551 209.62983)">反问判分</text>
+   </g>
+   <g id="text_51">
+    <text style="font-weight: 700; font-size: 7.3px; font-family: Arial, 'Microsoft YaHei', 'PingFang SC', sans-serif; text-anchor: start; fill: #1e2329" x="820.991381" y="209.62983" transform="rotate(-0 820.991381 209.62983)">整组配对得分</text>
+   </g>
+   <g id="text_52">
+    <text style="font-size: 7.1px; font-family: Arial, 'Microsoft YaHei', 'PingFang SC', sans-serif; text-anchor: start; fill: #1e2329" x="492.634219" y="234.75734" transform="rotate(-0 492.634219 234.75734)">1. 只背单边答案（固定答 130 元）</text>
+   </g>
+   <g id="text_53">
+    <text style="font-weight: 700; font-size: 7px; font-family: Arial, 'Microsoft YaHei', 'PingFang SC', sans-serif; text-anchor: start; fill: #1e2329" x="653.319639" y="234.529634" transform="rotate(-0 653.319639 234.529634)">通过 (答对)</text>
+   </g>
+   <g id="text_54">
+    <text style="font-size: 7px; font-family: Arial, 'Microsoft YaHei', 'PingFang SC', sans-serif; text-anchor: start; fill: #494f56" x="737.15551" y="234.529634" transform="rotate(-0 737.15551 234.529634)">失分 (算错)</text>
+   </g>
+   <g id="text_55">
+    <text style="font-weight: 700; font-size: 7.2px; font-family: Arial, 'Microsoft YaHei', 'PingFang SC', sans-serif; text-anchor: start; fill: #494f56" x="820.991381" y="234.732796" transform="rotate(-0 820.991381 234.732796)">0 分（只对一问）</text>
+   </g>
+   <g id="text_56">
+    <text style="font-size: 7.1px; font-family: Arial, 'Microsoft YaHei', 'PingFang SC', sans-serif; text-anchor: start; fill: #1e2329" x="492.634219" y="263.832006" transform="rotate(-0 492.634219 263.832006)">2. 堆砌正反两词（写 130 或 146 元）</text>
+   </g>
+   <g id="text_57">
+    <text style="font-size: 7px; font-family: Arial, 'Microsoft YaHei', 'PingFang SC', sans-serif; text-anchor: start; fill: #494f56" x="653.319639" y="263.618362" transform="rotate(-0 653.319639 263.618362)">否决 (含禁词)</text>
+   </g>
+   <g id="text_58">
+    <text style="font-size: 7px; font-family: Arial, 'Microsoft YaHei', 'PingFang SC', sans-serif; text-anchor: start; fill: #494f56" x="737.15551" y="263.618362" transform="rotate(-0 737.15551 263.618362)">否决 (含禁词)</text>
+   </g>
+   <g id="text_59">
+    <text style="font-weight: 700; font-size: 7.2px; font-family: Arial, 'Microsoft YaHei', 'PingFang SC', sans-serif; text-anchor: start; fill: #494f56" x="820.991381" y="263.863321" transform="rotate(-0 820.991381 263.863321)">0 分（双边否决）</text>
+   </g>
+   <g id="text_60">
+    <text style="font-weight: 700; font-size: 7.1px; font-family: Arial, 'Microsoft YaHei', 'PingFang SC', sans-serif; text-anchor: start; fill: #1e2329" x="492.634219" y="292.96214" transform="rotate(-0 492.634219 292.96214)">3. 提取数字并判断满减门槛</text>
+   </g>
+   <g id="text_61">
+    <text style="font-weight: 700; font-size: 7px; font-family: Arial, 'Microsoft YaHei', 'PingFang SC', sans-serif; text-anchor: start; fill: #1e2329" x="653.319639" y="292.656996" transform="rotate(-0 653.319639 292.656996)">通过 (130元)</text>
+   </g>
+   <g id="text_62">
+    <text style="font-weight: 700; font-size: 7px; font-family: Arial, 'Microsoft YaHei', 'PingFang SC', sans-serif; text-anchor: start; fill: #1e2329" x="737.15551" y="292.656996" transform="rotate(-0 737.15551 292.656996)">通过 (146元)</text>
+   </g>
+   <g id="text_63">
+    <text style="font-weight: 700; font-size: 7.2px; font-family: Arial, 'Microsoft YaHei', 'PingFang SC', sans-serif; text-anchor: start; fill: #2c645a" x="820.991381" y="292.937596" transform="rotate(-0 820.991381 292.937596)">1 分（两问全对）</text>
+   </g>
+  </g>
+ </g>
+ <defs>
+  <clipPath id="pbf7b475150">
+   <rect x="78.048" y="27.46656" width="368.64" height="128.592"/>
+  </clipPath>
+  <clipPath id="p2958514cbc">
+   <rect x="13.536" y="196.66656" width="433.152" height="121.824"/>
+  </clipPath>
+  <clipPath id="p4158bee86b">
+   <rect x="483.552" y="27.46656" width="433.152" height="291.024"/>
+  </clipPath>
+ </defs>
+</defs><rect width="100%" height="100%" fill="white"/><svg x="8.0" y="8" width="475" height="322.81056" viewBox="0 0 475 322.81056" overflow="hidden"><use xlink:href="#figure_1"/></svg>
+<svg x="22.488" y="340.81056" width="446.024" height="322.81056" viewBox="475 0 446.024 322.81056" overflow="hidden"><use xlink:href="#figure_1"/></svg>
+</svg>
