@@ -9,6 +9,24 @@ import type { ReleaseNote } from "./release-notes";
 
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
+    version: "0.2.23",
+    date: "2026-12-15",
+    zh: [
+      "Agent 使用浏览器时，页面上会画出它的鼠标，上方的横条写明它在做什么。你可以随时「接管」，用完再「交还给 Agent」。",
+      "下载改为边下边存，断线后可以续传，所有下载的进度都显示在同一个下载面板里。",
+      "视频和音频可以直接在「文件浏览」面板里播放；输入框会在你输入时高亮 Markdown，发出去的仍是你输入的原文。",
+      "桌面应用改为服务端的普通客户端：更新前会先停止它安装目录下的所有进程，首次启动不再要求管理员密码。",
+      "任务管理器默认不再采集 CPU 与内存；需要时由管理员在任务管理器页面点「开启采集」。",
+    ],
+    en: [
+      "When an agent uses the browser, its mouse is drawn on the page and a bar above it says what the agent is doing. Take control at any time, and Hand back to Agent when you are done.",
+      "Downloads stream to disk, resume after a dropped connection, and all show their progress in one download panel.",
+      "Video and audio play right in the Files panel, and the composer highlights Markdown as you type while sending exactly what you typed.",
+      "The desktop app is now an ordinary client of its server: updating it first stops every process of its installation, and the first launch asks for no administrator password.",
+      "The Task Manager no longer collects CPU and memory by default; an administrator turns it on with Turn on on the Task Manager page.",
+    ],
+  },
+  {
     version: "0.2.22",
     date: "2026-12-10",
     zh: [
