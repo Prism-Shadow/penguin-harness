@@ -74,13 +74,16 @@ describe("TUI footer balanced anchors, steady transitions, anti-jitter, and sepa
     };
     const footer = new FooterBar(state, createScreenTheme(false), getScreenCopy("en"), () => 24);
 
+    const ctxOffsetsFromRight: number[] = [];
     for (const width of [184, 120] as const) {
       const lines = footer.render(width);
       expect(lines).toHaveLength(3);
       for (const line of lines) {
         expect(line.startsWith("  ")).toBe(true);
-        expect(visibleWidth(line)).toBe(width - 2);
+        expect(visibleWidth(line)).toBeLessThanOrEqual(width - 2);
       }
+      expect(visibleWidth(lines[0]!)).toBe(width - 2);
+      expect(visibleWidth(lines[2]!)).toBe(width - 2);
       expect(
         lines[0]!.startsWith("  deepseek-flash high (deepseek) · ~/Developer/penguin-harness"),
       ).toBe(true);
@@ -89,6 +92,9 @@ describe("TUI footer balanced anchors, steady transitions, anti-jitter, and sepa
       expect(lines[1]).toContain("R16k");
       expect(lines[1]).toContain("last CH 83.1%");
       expect(lines[1]!.endsWith("ctx 19k/1M (2%)")).toBe(true);
+      ctxOffsetsFromRight.push(width - 2 - leftEdgeOf(lines[1]!, "ctx 19k/1M (2%)"));
+      expect(lines[2]).toMatch(/62\.4 tok\/s [▁▂▃▄▅▆▇█]{8}/);
+      expect(leftEdgeOf(lines[2]!, "62.4 tok/s")).toBeLessThan(leftEdgeOf(lines[2]!, "TTFT 420ms"));
       expect(leftEdgeOf(lines[2]!, "TTFT 420ms")).toBeLessThan(leftEdgeOf(lines[2]!, "μ58"));
       expect(lines[2]!.endsWith("F1 help")).toBe(true);
     }
@@ -97,15 +103,20 @@ describe("TUI footer balanced anchors, steady transitions, anti-jitter, and sepa
     expect(at80).toHaveLength(3);
     for (const line of at80) {
       expect(line.startsWith("  ")).toBe(true);
-      expect(visibleWidth(line)).toBe(78);
+      expect(visibleWidth(line)).toBeLessThanOrEqual(78);
     }
+    expect(visibleWidth(at80[0]!)).toBe(78);
+    expect(visibleWidth(at80[2]!)).toBe(78);
     expect(at80[0]!.startsWith("  deepseek-flash high · ")).toBe(true);
     expect(at80[0]!.endsWith("阅读代码并讲解项目 · ui-rewrite")).toBe(true);
     expect(at80[1]).toContain("Read-only");
     expect(at80[1]).toContain("CH 83.1%");
     expect(at80[1]).toContain("$0.14");
     expect(at80[1]!.endsWith("ctx 19k/1M (2%)")).toBe(true);
-    expect(at80[2]).toContain("62.4 tok/s");
+    expect(78 - leftEdgeOf(at80[1]!, "ctx 19k/1M (2%)")).toBe(ctxOffsetsFromRight[0]);
+    expect(ctxOffsetsFromRight[1]).toBe(ctxOffsetsFromRight[0]);
+    expect(at80[2]).toMatch(/62\.4 tok\/s [▁▂▃▄▅▆▇█]{5,8}/);
+    expect(leftEdgeOf(at80[2]!, "62.4 tok/s")).toBeLessThan(leftEdgeOf(at80[2]!, "TTFT 420ms"));
     expect(at80[2]).toContain("TTFT 420ms");
     expect(at80[2]!.endsWith("F1 help")).toBe(true);
   });
@@ -276,24 +287,27 @@ describe("TUI footer balanced anchors, steady transitions, anti-jitter, and sepa
       expect(f1[2]).not.toContain("tok/s");
       expect(f1[2]).not.toMatch(/[▁▂▃▄▅▆▇█]/);
 
-      // L2: token counters, CH (across price absent -> known), cost, and ctx keep identical right edges.
-      expect(rightEdgeOf(f1[1]!, "↑850")).toBe(rightEdgeOf(f3[1]!, "↑19.5k"));
-      expect(rightEdgeOf(f1[1]!, "↓50")).toBe(rightEdgeOf(f3[1]!, "↓12.3k"));
+      // L2: prefix-labeled token counters, CH (across price absent -> known), cost, and ctx keep fixed left edges.
+      expect(leftEdgeOf(f1[1]!, "↑850")).toBe(leftEdgeOf(f3[1]!, "↑19.5k"));
+      expect(leftEdgeOf(f1[1]!, "↓50")).toBe(leftEdgeOf(f3[1]!, "↓12.3k"));
       if (width >= 112) {
-        expect(rightEdgeOf(f1[1]!, "R0")).toBe(rightEdgeOf(f3[1]!, "R16.4k"));
-        expect(rightEdgeOf(f1[1]!, "W500")).toBe(rightEdgeOf(f3[1]!, "W3.2k"));
+        expect(leftEdgeOf(f1[1]!, "R0")).toBe(leftEdgeOf(f3[1]!, "R16.4k"));
+        expect(leftEdgeOf(f1[1]!, "W500")).toBe(leftEdgeOf(f3[1]!, "W3.2k"));
       }
       const ch1 = width >= 112 ? "last CH 8.5%" : "CH 8.5%";
       const ch3 = width >= 112 ? "last CH 100%" : "CH 100%";
-      expect(rightEdgeOf(f1[1]!, ch1)).toBe(rightEdgeOf(f2[1]!, ch1));
-      expect(rightEdgeOf(f1[1]!, ch1)).toBe(rightEdgeOf(f3[1]!, ch3));
-      expect(rightEdgeOf(f2[1]!, "$0.14")).toBe(rightEdgeOf(f3[1]!, "$12.34"));
-      expect(rightEdgeOf(f1[1]!, "ctx 850/1M (0%)")).toBe(rightEdgeOf(f3[1]!, "ctx 125k/1M (13%)"));
+      expect(leftEdgeOf(f1[1]!, ch1)).toBe(leftEdgeOf(f2[1]!, ch1));
+      expect(leftEdgeOf(f1[1]!, ch1)).toBe(leftEdgeOf(f3[1]!, ch3));
+      expect(leftEdgeOf(f2[1]!, "$0.14")).toBe(leftEdgeOf(f3[1]!, "$12.34"));
+      expect(leftEdgeOf(f1[1]!, "ctx 850/1M (0%)")).toBe(leftEdgeOf(f3[1]!, "ctx 125k/1M (13%)"));
 
-      // L3: TTFT stays fixed from first TTFT through trend growth & stats unlock; tok/s right edge stays fixed.
-      expect(rightEdgeOf(f1[2]!, "TTFT 80ms")).toBe(rightEdgeOf(f2[2]!, "TTFT 80ms"));
-      expect(rightEdgeOf(f1[2]!, "TTFT 80ms")).toBe(rightEdgeOf(f3[2]!, "TTFT 1.2s"));
+      // L3: tok/s sits before sparkline with fixed right edge; TTFT keeps a fixed left edge through trend growth & stats unlock.
       expect(rightEdgeOf(f2[2]!, "9.2 tok/s")).toBe(rightEdgeOf(f3[2]!, "~128 tok/s"));
+      expect(f2[2]).toMatch(/9\.2 tok\/s [▁▂▃▄▅▆▇█]/);
+      expect(f3[2]).toMatch(/~128 tok\/s [▁▂▃▄▅▆▇█]{8}/);
+      expect(leftEdgeOf(f1[2]!, "TTFT 80ms")).toBe(leftEdgeOf(f2[2]!, "TTFT 80ms"));
+      expect(leftEdgeOf(f1[2]!, "TTFT 80ms")).toBe(leftEdgeOf(f3[2]!, "TTFT 1.2s"));
+      expect(rightEdgeOf(f3[2]!, "~128 tok/s")).toBeLessThan(leftEdgeOf(f3[2]!, "TTFT 1.2s"));
       expect(leftEdgeOf(f3[2]!, "TTFT 1.2s")).toBeLessThan(leftEdgeOf(f3[2]!, "μ91.5"));
     }
   });

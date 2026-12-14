@@ -40,19 +40,25 @@ const UNIT_GAP_WIDTH = 2;
 const RIGHT_GAP_WIDTH = 2;
 const MIN_IDENTITY_WIDTH = 12;
 const MAX_VISIBLE_AGENT_ROWS = 2;
+const STABLE_MIN_COLS = 48;
 const STANDARD_MIN_COLS = 80;
 const PERCENTILES_MIN_COLS = 96;
 const WIDE_MIN_COLS = 112;
+const COMPACT_SPARKLINE_SAMPLES = 5;
 const TASKS_CMD = "/tasks";
 const PERMISSIONS_CMD = "/permissions";
 
-// Fixed bounded numeric slot widths at >= 80 cols so live updates never twitch neighbors.
+// Fixed bounded numeric slot widths at >= 48 cols so live updates never twitch neighbors:
+// prefix-labeled fields pad right (fixed label start), while TPS pads left
+// (digits right-aligned to the `tok/s` suffix).
 const TOKEN_SLOT_W = 6;
 const CH_FULL_SLOT_W = 13;
 const CH_COMPACT_SLOT_W = 8;
 const COST_SLOT_W = 8;
+const CTX_COMPACT_SLOT_EN_W = 9;
+const CTX_COMPACT_SLOT_ZH_W = 12;
 const CTX_FULL_SLOT_EN_W = 20;
-const CTX_FULL_SLOT_ZH_W = 21;
+const CTX_FULL_SLOT_ZH_W = 23;
 const TPS_SLOT_W = 11;
 const TTFT_SLOT_W = 10;
 const MEAN_SLOT_W = 5;
@@ -201,11 +207,15 @@ function pairChunks(a?: StyledChunk, b?: StyledChunk): StyledChunk | undefined {
     : (a ?? b);
 }
 
-function padTokenPair(a?: StyledChunk, b?: StyledChunk): StyledChunk | undefined {
-  const pa = a ? padLeftChunk(a, TOKEN_SLOT_W) : undefined;
-  const pb = b ? padLeftChunk(b, TOKEN_SLOT_W) : undefined;
+function padTokenPair(
+  a?: StyledChunk,
+  b?: StyledChunk,
+  reserveSecond = false,
+): StyledChunk | undefined {
+  const pa = a ? padRightChunk(a, TOKEN_SLOT_W) : undefined;
+  const pb = b ? padRightChunk(b, TOKEN_SLOT_W) : undefined;
   if (pa && pb) return pairChunks(pa, pb);
-  if (pa) return pa;
+  if (pa) return reserveSecond ? pairChunks(pa, blankChunk(TOKEN_SLOT_W)) : pa;
   if (pb) return pairChunks(blankChunk(TOKEN_SLOT_W), pb);
   return undefined;
 }
@@ -274,11 +284,19 @@ function alignLeftRight(
   rightStyled: string,
   rightWidth: number,
 ): string {
-  if (rightWidth === 0) return leftWidth > 0 ? `${prefix}${leftStyled}` : "";
-  if (leftWidth === 0) {
-    return `${prefix}${" ".repeat(Math.max(0, innerWidth - rightWidth))}${rightStyled}`;
+  if (rightWidth === 0) {
+    return leftWidth > 0 ? `${prefix}${leftStyled}`.replace(/ +$/, "") : "";
   }
-  return `${prefix}${leftStyled}${" ".repeat(Math.max(RIGHT_GAP_WIDTH, innerWidth - leftWidth - rightWidth))}${rightStyled}`;
+  if (leftWidth === 0) {
+    return `${prefix}${" ".repeat(Math.max(0, innerWidth - rightWidth))}${rightStyled}`.replace(
+      / +$/,
+      "",
+    );
+  }
+  return `${prefix}${leftStyled}${" ".repeat(Math.max(RIGHT_GAP_WIDTH, innerWidth - leftWidth - rightWidth))}${rightStyled}`.replace(
+    / +$/,
+    "",
+  );
 }
 
 function buildHintChunks(
@@ -770,31 +788,32 @@ export class FooterBar implements Component {
     const sep = this.theme.footer.separator(SEP_PLAIN);
     const { perm, remote, status } = extractSignals(this.state, this.copy, this.theme);
     const isWide = safeWidth >= WIDE_MIN_COLS;
-    const isStandard = safeWidth >= STANDARD_MIN_COLS;
-    const ctxSlotW = this.copy.locale === "zh" ? CTX_FULL_SLOT_ZH_W : CTX_FULL_SLOT_EN_W;
+    const isStable = safeWidth >= STABLE_MIN_COLS;
+    const ctxCompactSlotW =
+      this.copy.locale === "zh" ? CTX_COMPACT_SLOT_ZH_W : CTX_COMPACT_SLOT_EN_W;
+    const ctxFullSlotW = this.copy.locale === "zh" ? CTX_FULL_SLOT_ZH_W : CTX_FULL_SLOT_EN_W;
 
     const permCompact =
       perm && perm.compact.width > innerWidth
         ? makeChunk(truncateIdentity(perm.compact.plain, innerWidth), perm.style)
         : perm?.compact;
-    const padStd = (c: StyledChunk | undefined, w: number): StyledChunk | undefined =>
-      c && isStandard ? padLeftChunk(c, w) : c;
-    const ioUnit = isStandard
-      ? padTokenPair(usage.input, usage.output)
-      : pairChunks(usage.input, usage.output);
+    const padStable = (c: StyledChunk | undefined, w: number): StyledChunk | undefined =>
+      c && isStable ? padRightChunk(c, w) : c;
     const rwUnit = isWide ? padTokenPair(usage.cacheRead, usage.cacheWrite) : undefined;
-    const chCompact = padStd(usage.cacheHit?.compact, CH_COMPACT_SLOT_W);
-    const chFull = isWide ? padStd(usage.cacheHit?.full, CH_FULL_SLOT_W) : undefined;
-    const costChunk = padStd(usage.cost, COST_SLOT_W);
-    const ctxFull = padStd(usage.context?.full, ctxSlotW);
+    const ioUnit = isStable
+      ? padTokenPair(usage.input, usage.output, Boolean(rwUnit))
+      : pairChunks(usage.input, usage.output);
+    const chCompact = padStable(usage.cacheHit?.compact, CH_COMPACT_SLOT_W);
+    const chFull = isWide ? padStable(usage.cacheHit?.full, CH_FULL_SLOT_W) : undefined;
+    const costChunk = padStable(usage.cost, COST_SLOT_W);
+    const ctxCompact = padStable(usage.context?.compact, ctxCompactSlotW);
+    const ctxFull = padStable(usage.context?.full, ctxFullSlotW);
 
     const formatLeft = (cur: Partial<Record<BalancedMetricSlot, StyledChunk>>) =>
       formatCluster(cur, SIGNAL_ORDER, LEFT_METRIC_ORDER, sep);
     const formatRight = (cur: Partial<Record<BalancedMetricSlot, StyledChunk>>) => {
       const effective: Partial<Record<BalancedMetricSlot, StyledChunk>> =
-        isStandard && cur.ch && cur.ctx && !cur.cost
-          ? { ...cur, cost: blankChunk(COST_SLOT_W) }
-          : cur;
+        isStable && cur.ch && !cur.cost ? { ...cur, cost: blankChunk(COST_SLOT_W) } : cur;
       const list = collectSlots(effective, RIGHT_METRIC_ORDER);
       return {
         styled: list.map((c) => c.styled).join(UNIT_GAP),
@@ -811,7 +830,7 @@ export class FooterBar implements Component {
     applySteps(slots, measure, innerWidth, [
       [["perm", permCompact]],
       [["remote", remote]],
-      [["ctx", usage.context?.compact]],
+      [["ctx", ctxCompact]],
       [["tokens", usage.tokensFallback]],
       [["cost", costChunk]],
       [["status", status]],
@@ -897,7 +916,8 @@ export class FooterBar implements Component {
   private renderSpeedHintsRow(safeWidth: number, usage: FormattedUsage): string {
     const { prefix, innerWidth } = gutterFor(safeWidth);
     const isStandard = safeWidth >= STANDARD_MIN_COLS;
-    const sparkCap = isStandard ? MAX_SPARKLINE_SAMPLES : 5;
+    const isStable = safeWidth >= STABLE_MIN_COLS;
+    const sparkCap = isStandard ? MAX_SPARKLINE_SAMPLES : COMPACT_SPARKLINE_SAMPLES;
     const sparkText = formatSparkline(usage.speedTrend, sparkCap);
     const sparkRaw = sparkText ? makeChunk(sparkText, this.theme.footer.sparkline) : undefined;
 
@@ -907,50 +927,70 @@ export class FooterBar implements Component {
 
     if (usage.hasSpeedOrTiming) {
       const optionalSteps: SlotStep<SpeedSlot>[] = [];
-      if (isStandard) {
-        const sparkBox = sparkRaw ? padRightChunk(sparkRaw, sparkCap) : undefined;
+      if (isStable) {
         const tpsBox = usage.tps ? padLeftChunk(usage.tps, TPS_SLOT_W) : undefined;
-        const ttftBox = usage.ttft ? padLeftChunk(usage.ttft, TTFT_SLOT_W) : undefined;
-        const meanBox = usage.tpsMean ? padLeftChunk(usage.tpsMean, MEAN_SLOT_W) : undefined;
+        const sparkBox = sparkRaw ? padRightChunk(sparkRaw, sparkCap) : undefined;
+        const ttftBox = usage.ttft ? padRightChunk(usage.ttft, TTFT_SLOT_W) : undefined;
+        const meanBox = usage.tpsMean ? padRightChunk(usage.tpsMean, MEAN_SLOT_W) : undefined;
         const p10Box =
           safeWidth >= PERCENTILES_MIN_COLS && usage.tpsP10
-            ? padLeftChunk(usage.tpsP10, PCTL_SLOT_W)
+            ? padRightChunk(usage.tpsP10, PCTL_SLOT_W)
             : undefined;
         const p95Box =
           safeWidth >= PERCENTILES_MIN_COLS && usage.tpsP95
-            ? padLeftChunk(usage.tpsP95, PCTL_SLOT_W)
+            ? padRightChunk(usage.tpsP95, PCTL_SLOT_W)
             : undefined;
         const hasStats = Boolean(meanBox || (p10Box && p95Box));
-        const hasAfterTps = Boolean(ttftBox || hasStats);
+        const hasAfterSpeed = Boolean(ttftBox || hasStats);
 
-        // Fixed positions: spark(8) + gap(1) + tps(11) + gap(2) + ttft(10) BEFORE optional stats.
+        // Fixed positions: tps(11, right-aligned to tok/s) + gap(1) + spark(5|8, padded right)
+        // + gap(2) + ttft(10, padded right) BEFORE optional distribution stats (padded right).
+        // Speed reading sits first so there is no blank sparkline hole before a trend exists.
         const speedSlot =
-          sparkBox && tpsBox
-            ? pairChunks(sparkBox, tpsBox)
-            : sparkBox
-              ? hasAfterTps
-                ? pairChunks(sparkBox, blankChunk(TPS_SLOT_W))
-                : sparkBox
-              : tpsBox
-                ? pairChunks(blankChunk(sparkCap), tpsBox)
-                : hasAfterTps
-                  ? blankChunk(sparkCap + 1 + TPS_SLOT_W)
+          tpsBox && sparkBox
+            ? pairChunks(tpsBox, sparkBox)
+            : tpsBox
+              ? hasAfterSpeed
+                ? pairChunks(tpsBox, blankChunk(sparkCap))
+                : tpsBox
+              : sparkBox
+                ? pairChunks(blankChunk(TPS_SLOT_W), sparkBox)
+                : hasAfterSpeed
+                  ? blankChunk(TPS_SLOT_W + 1 + sparkCap)
                   : undefined;
 
-        applySteps(slots, measure, innerWidth, [
-          [["speed", speedSlot]],
-          [["ttft", ttftBox ?? (hasStats ? blankChunk(TTFT_SLOT_W) : undefined)]],
-        ]);
-        optionalSteps.push([["mean", meanBox]]);
-        if (p10Box && p95Box)
+        if (!tpsBox && !sparkBox && ttftBox) {
+          applySteps(slots, measure, innerWidth, [
+            [
+              ["speed", speedSlot],
+              ["ttft", ttftBox],
+            ],
+          ]);
+        } else {
+          applySteps(slots, measure, innerWidth, [[["speed", speedSlot]], [["ttft", ttftBox]]]);
+        }
+        if (meanBox) {
+          optionalSteps.push(
+            ttftBox
+              ? [["mean", meanBox]]
+              : [
+                  ["ttft", blankChunk(TTFT_SLOT_W)],
+                  ["mean", meanBox],
+                ],
+          );
+        }
+        if (p10Box && p95Box) {
           optionalSteps.push([
+            ...(ttftBox || meanBox ? [] : ([["ttft", blankChunk(TTFT_SLOT_W)]] as const)),
+            ...(meanBox ? [] : ([["mean", blankChunk(MEAN_SLOT_W)]] as const)),
             ["p10", p10Box],
             ["p95", p95Box],
           ]);
+        }
       } else {
         applySteps(slots, measure, innerWidth, [
           [["speed", usage.tps]],
-          [["speed", pairChunks(sparkRaw, usage.tps)]],
+          [["speed", pairChunks(usage.tps, sparkRaw)]],
           [["ttft", usage.ttft]],
         ]);
         optionalSteps.push([["mean", usage.tpsMean]]);

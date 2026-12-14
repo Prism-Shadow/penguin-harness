@@ -282,7 +282,8 @@ const formatSpeed = (v: number): string =>
   v >= 100 ? String(Math.round(v)) : v.toFixed(1).replace(/\.0$/, "");
 
 function formatTtftMs(ms: number): string {
-  if (ms < 1000) return `${Math.round(ms)}ms`;
+  const rounded = Math.round(ms);
+  if (rounded < 1000) return `${rounded}ms`;
   const s = ms / 1000;
   return `${s >= 10 ? Math.round(s) : s.toFixed(1).replace(/\.0$/, "")}s`;
 }

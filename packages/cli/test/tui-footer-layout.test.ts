@@ -9,8 +9,8 @@
  *   Pi token/cache/cost/context metrics, and TPS sparkline/speed/timing) at 80x24, 96x24, and
  *   120x30, FooterBar renders 3 aligned lines with a 2-col left gutter and dim `·` separators,
  *   retaining all four L1 identity segments at 80 cols with readable branch, differentiating
- *   `last CH` (`最近 CH`) from cumulative `R/W` on L2, and showing sparkline + tok/s (`~` when
- *   estimated) + muted `μ` + `TTFT` + hints on L3 (omitting bare elapsed and gating `p10`/`p95`
+ *   `last CH` (`最近 CH`) from cumulative `R/W` on L2, and showing tok/s (`~` when estimated) +
+ *   sparkline + muted `TTFT` + `μ` + hints on L3 (omitting bare elapsed and gating `p10`/`p95`
  *   to `>= 96` cols).
  * - Given no speed/timing data or fewer than 3 positive speed samples, FooterBar omits empty
  *   sparklines/meters and gates `μ`/`p10`/`p95` behind `>= 3` samples while keeping `tok/s` and
@@ -101,12 +101,13 @@ describe("TUI dense text-first footer layout, telemetry, agents, themes, and cac
     expect(at80[1]).not.toContain("R16k");
     expect(at80[1]).toContain("CH 83.1%");
     expect(at80[1]).toContain("$0.14");
-    expect(at80[1]).toContain("ctx 19k/1M (2%)");
-    expect(visibleWidth(at80[1]!)).toBe(78);
+    expect(at80[1]!.endsWith("ctx 19k/1M (2%)")).toBe(true);
+    expect(visibleWidth(at80[1]!)).toBeLessThanOrEqual(78);
 
-    expect(at80[2]).toMatch(/[▁▂▃▄▅▆▇█]{5,8} ~62\.4 tok\/s/);
+    expect(at80[2]).toMatch(/~62\.4 tok\/s [▁▂▃▄▅▆▇█]{5,8}/);
     expect(at80[2]).toContain("TTFT 420ms");
     expect(at80[2]).toContain("μ58");
+    expect(at80[2]!.indexOf("~62.4 tok/s")).toBeLessThan(at80[2]!.indexOf("TTFT 420ms"));
     expect(at80[2]!.indexOf("TTFT 420ms")).toBeLessThan(at80[2]!.indexOf("μ58"));
     expect(at80[2]).not.toContain("p10");
     expect(at80[2]).not.toContain("p95");
@@ -132,7 +133,9 @@ describe("TUI dense text-first footer layout, telemetry, agents, themes, and cac
     const at120 = footer.render(120);
     expect(at120).toHaveLength(3);
     expectWithinWidth(at120, 120);
-    for (const line of at120) expect(visibleWidth(line)).toBe(118);
+    for (const line of at120) expect(visibleWidth(line)).toBeLessThanOrEqual(118);
+    expect(visibleWidth(at120[0]!)).toBe(118);
+    expect(visibleWidth(at120[2]!)).toBe(118);
     expect(at120[0]).toContain("claude-opus-4 high · ~/Developer/penguin-harness-wt/tui");
     expect(at120[0]!.endsWith("Redesign footer telemetry and live agents · feat/tui-footer")).toBe(
       true,
@@ -142,10 +145,12 @@ describe("TUI dense text-first footer layout, telemetry, agents, themes, and cac
     expect(at120[1]).toContain("W3k");
     expect(at120[1]).toContain("last CH 83.1%");
     expect(at120[1]!.endsWith("ctx 19k/1M (2%)")).toBe(true);
+    expect(at120[2]).toMatch(/~62\.4 tok\/s [▁▂▃▄▅▆▇█]{8}/);
     expect(at120[2]).toContain("TTFT 420ms");
     expect(at120[2]).toContain("μ58");
     expect(at120[2]).toContain("p10 38");
     expect(at120[2]).toContain("p95 81");
+    expect(at120[2]!.indexOf("~62.4 tok/s")).toBeLessThan(at120[2]!.indexOf("TTFT 420ms"));
     expect(at120[2]!.indexOf("TTFT 420ms")).toBeLessThan(at120[2]!.indexOf("μ58"));
     expect(at120[2]).toContain("/ commands");
     expect(at120[2]).toContain("/permissions");
@@ -162,7 +167,10 @@ describe("TUI dense text-first footer layout, telemetry, agents, themes, and cac
     expect(colored120[1]).toContain("\x1b[2mR16k\x1b[0m");
     expect(colored120[1]).toContain("\x1b[2mW3k\x1b[0m");
     expect(colored120[1]).toContain("last CH 83.1%");
-    expect(colored120[2]).toContain("~62.4 tok/s  \x1b[2mTTFT 420ms\x1b[0m");
+    expect(colored120[2]).toContain("\x1b[2mTTFT 420ms\x1b[0m");
+    expect(stripTerminalSequences(colored120[2]!)).toMatch(
+      /~62\.4 tok\/s [▁▂▃▄▅▆▇█]{8}  TTFT 420ms/,
+    );
     expect(colored120[2]).toContain("\x1b[2mμ58\x1b[0m");
     expect(colored120[2]).not.toContain("\x1b[2m~62.4 tok/s");
     const zh120 = new FooterBar(
@@ -180,7 +188,7 @@ describe("TUI dense text-first footer layout, telemetry, agents, themes, and cac
     expectWithinWidth(at140, 140);
     expect(at140[0]).toContain("claude-opus-4 high (anthropic)");
 
-    // 48 cols preserves actionable context (compact CH/cost/ctx) and speed (sparkline + ~tok/s) over verbose hints.
+    // 48 cols preserves actionable context (compact CH/cost/ctx) and speed (~tok/s + sparkline) over verbose hints.
     const at48 = footer.render(48);
     expect(at48).toHaveLength(3);
     expectWithinWidth(at48, 48);
@@ -191,8 +199,8 @@ describe("TUI dense text-first footer layout, telemetry, agents, themes, and cac
     expect(at48[1]).not.toContain("R16k");
     expect(at48[1]).not.toContain("last CH");
     expect(at48[1]).toContain("$0.14");
-    expect(at48[1]).toContain("ctx 19k/1M (2%)");
-    expect(at48[2]).toMatch(/[▁▂▃▄▅▆▇█]+ ~62\.4 tok\/s/);
+    expect(at48[1]).toContain("ctx 2%");
+    expect(at48[2]).toMatch(/~62\.4 tok\/s [▁▂▃▄▅▆▇█]+/);
     expect(at48[2]).not.toContain("/permissions");
     expect(at48[2]).not.toContain("p10");
     expect(at48[2]).not.toContain("p95");
