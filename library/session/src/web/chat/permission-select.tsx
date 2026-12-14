@@ -27,7 +27,7 @@
  * Popup direction depends on context: the draft card has room below and opens downward; the
  * chat input docked at the bottom of the screen opens upward.
  */
-import { useState } from "react";
+import { useId, useState } from "react";
 import type {
   ApprovalMode,
   SessionSandbox,
@@ -58,6 +58,7 @@ import {
   presetEffects,
   presetPick,
   presetsOf,
+  readOnlyApprovalGuidance,
   sandboxSwitchOff,
   toneInk,
   useAuth,
@@ -68,6 +69,7 @@ import type {
   PermissionLevel,
   PermissionPick,
   PresetBlock,
+  ReadOnlyApprovalGuidance,
 } from "@prismshadow/penguin-web/internal";
 
 /**
@@ -97,6 +99,7 @@ function Choice({
   hint,
   unavailable,
   note,
+  describedBy,
 }: {
   label: string;
   level: PermissionLevel;
@@ -105,6 +108,7 @@ function Choice({
   hint: string;
   unavailable: boolean;
   note?: string;
+  describedBy?: string;
 }) {
   return (
     <MenuRadioItem
@@ -114,6 +118,7 @@ function Choice({
       disabled={unavailable}
       data-tooltip={hint}
       data-tooltip-extra
+      {...(describedBy !== undefined ? { "aria-describedby": describedBy } : {})}
       trailing={unavailable ? (note ?? S.chat.permission.unsupported) : undefined}
       onSelect={onPick}
     />
@@ -183,18 +188,48 @@ export function PermissionSelect({
                     ? P.maskUnsupported(inUse)
                     : P.noNetworkUnsupported(inUse),
             };
+  const formatReadOnlyHint = (g: ReadOnlyApprovalGuidance | null): string | null => {
+    if (g === null) return null;
+    if (g.kind === "pick-preset") {
+      return P.readOnlyPickPresetHint(nameOf(g.preset), g.reopensNetwork);
+    }
+    if (g.kind === "admin-enable-sandbox") {
+      return P.readOnlyAdminEnableHint(nameOf(g.preset), g.reopensNetwork);
+    }
+    return P.readOnlyApprovalRule;
+  };
   const hintOf = (p: SessionSandboxPreset, block: PresetBlock | null) => {
     const { blocks, allows } = presetEffects(p);
     const list = (effects: string[]) =>
       effects.length === 0 ? P.nothing : effects.map((e) => P.effects[e] ?? e).join(", ");
     const confines = p.mode !== "danger-full-access" || p.network !== "open";
+    const presetGuidance = readOnlyApprovalGuidance(
+      p.approvalMode,
+      { ...sandbox, mode: p.mode, network: p.network },
+      { approvalModes, isAdmin, current: p },
+    );
+    const presetReadOnlyHint = formatReadOnlyHint(presetGuidance);
     return [
       `${P.blocks}: ${list(blocks)}`,
       `${P.allows}: ${list(allows)}`,
-      block !== null ? blockText(block).reason : confines ? P.enforceable : P.needsNoBackend,
+      block !== null
+        ? blockText(block).reason
+        : presetReadOnlyHint !== null
+          ? presetReadOnlyHint
+          : confines
+            ? P.enforceable
+            : P.needsNoBackend,
     ].join("\n");
   };
+  const baseId = useId();
+  const triggerHintId = `${baseId}-ro-trigger`;
   const level = approvalMode === null ? null : permissionLevel(approvalMode, sandbox);
+  const readOnlyGuidance = readOnlyApprovalGuidance(approvalMode, sandbox, {
+    approvalModes,
+    isAdmin,
+    current,
+  });
+  const readOnlyHint = formatReadOnlyHint(readOnlyGuidance);
   // The swap animation plays only for a CHANGE of level, never on the first paint (nor on the
   // first level after an unknown one) — React's "adjust state while rendering" pattern for
   // information from the previous render.
@@ -258,7 +293,10 @@ export function PermissionSelect({
           <button
             type="button"
             aria-label={`${P.label}: ${levelName}`}
-            data-tooltip={`${P.label}：${levelName}${summary === null ? "" : `\n${summary}`}`}
+            {...(readOnlyHint !== null ? { "aria-describedby": triggerHintId } : {})}
+            data-tooltip={[`${P.label}：${levelName}`, summary, readOnlyHint]
+              .filter((line) => line !== null)
+              .join("\n")}
             {...(level !== null ? { "data-level": level } : {})}
             disabled={disabled || level === null}
             onClick={() => setOpen((v) => !v)}
@@ -295,35 +333,72 @@ export function PermissionSelect({
               {P.advancedActive}
             </div>
           )}
-          {permissionMenu(sandbox, approvalModes, current).map((row) => {
+          {readOnlyHint !== null && (
+            <div
+              role="presentation"
+              data-tooltip={readOnlyHint}
+              data-tooltip-extra
+              className="px-3 pt-1 pb-1.5 text-xs font-medium text-fg-subtle"
+            >
+              {P.readOnlyApprovalNote}
+            </div>
+          )}
+          {permissionMenu(sandbox, approvalModes, current).map((row, idx) => {
+            const rowDescId = `${baseId}-row-${idx}`;
             if (row.kind === "approval") {
+              const rowHint = formatReadOnlyHint(
+                readOnlyApprovalGuidance(row.mode, sandbox, {
+                  approvalModes,
+                  isAdmin,
+                  current,
+                }),
+              );
               return (
-                <MenuRadioItem
-                  key={row.mode}
-                  glyph={
-                    <LevelGlyph level={menuRowLevel(row, sandbox)} size={ICON_SIZE.inlineGlyph} />
-                  }
-                  label={S.chat.approvalModeNames[row.mode] ?? row.mode}
-                  checked={row.mode === approvalMode}
-                  onSelect={() => pickMode(row.mode)}
-                />
+                <div key={row.mode} role="presentation" className="contents">
+                  {rowHint !== null && (
+                    <span id={rowDescId} role="presentation" className="sr-only">
+                      {rowHint}
+                    </span>
+                  )}
+                  <MenuRadioItem
+                    glyph={
+                      <LevelGlyph level={menuRowLevel(row, sandbox)} size={ICON_SIZE.inlineGlyph} />
+                    }
+                    label={S.chat.approvalModeNames[row.mode] ?? row.mode}
+                    checked={row.mode === approvalMode}
+                    {...(rowHint !== null
+                      ? {
+                          "data-tooltip": rowHint,
+                          "data-tooltip-extra": true,
+                          "aria-describedby": rowDescId,
+                        }
+                      : {})}
+                    onSelect={() => pickMode(row.mode)}
+                  />
+                </div>
               );
             }
             const p = row.preset;
             const block = presetBlock(sandbox, p, { isAdmin, current });
+            const computedHint = hintOf(p, block);
             return (
-              <Choice
-                key={p.id}
-                label={nameOf(p)}
-                level={menuRowLevel(row, sandbox)}
-                selected={current?.id === p.id}
-                hint={hintOf(p, block)}
-                unavailable={block !== null}
-                {...(block !== null && blockText(block).note !== undefined
-                  ? { note: blockText(block).note }
-                  : {})}
-                onPick={() => pick(p)}
-              />
+              <div key={p.id} role="presentation" className="contents">
+                <span id={rowDescId} role="presentation" className="sr-only">
+                  {computedHint}
+                </span>
+                <Choice
+                  label={nameOf(p)}
+                  level={menuRowLevel(row, sandbox)}
+                  selected={current?.id === p.id}
+                  hint={computedHint}
+                  unavailable={block !== null}
+                  describedBy={rowDescId}
+                  {...(block !== null && blockText(block).note !== undefined
+                    ? { note: blockText(block).note }
+                    : {})}
+                  onPick={() => pick(p)}
+                />
+              </div>
             );
           })}
           {isAdmin && (
@@ -352,6 +427,11 @@ export function PermissionSelect({
           )}
         </Menu>
       </Dropdown>
+      {readOnlyHint !== null && (
+        <span id={triggerHintId} className="sr-only">
+          {readOnlyHint}
+        </span>
+      )}
       {isAdmin && (
         <SettingsDialog
           open={settingsOpen}

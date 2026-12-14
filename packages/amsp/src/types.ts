@@ -126,6 +126,8 @@ export interface MessagesResponse {
     earlierTurns: number;
     /** The Tasks the window holds, counted as the window was cut; absent from a server older than it. */
     units?: number;
+    /** Set when the window starts partway into a Task too large for one page: when that Task began (ISO 8601). */
+    taskStartedAt?: string;
     prior: Record<string, number>;
     /** The model of the context the window starts in. */
     contextModel?: { provider: string; modelId: string };

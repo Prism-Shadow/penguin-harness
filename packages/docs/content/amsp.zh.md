@@ -150,7 +150,7 @@ data: [DONE]
 - 带 `tailLimit=n` 时，返回最新的 n 个 Task；
 - 带 `before=<cursor>&limit=n` 时，返回游标之前的 n 个 Task，游标形如 `<file>:<ordinal>`，取自上一页的 `page.before`。`limit` 默认为 200，n 在 1 到 1000 之间。
 
-窗口从不切开 Task，大小不超过 4 MiB，且至少包含一个 Task。不属于任何 Task 的记录（例如手动压缩、模型切换）归入它之前的那个 Task。
+窗口在 Task 之间切分，大小不超过 4 MiB，窗口内展开的子会话记录一并计入。单独一个 Task 就超过 4 MiB 时改在步与步之间切分，切点是带着上一次请求的工具输出发出的请求，因此工具调用与其输出从不分开；这样的窗口带 `taskStartedAt`，即它所在的那个 Task 开始的时刻。子会话的记录会使窗口超过 4 MiB 时不展开：保留其 `subagent` 指针记录，其历史从它自己的 Session 读取。不属于任何 Task 的记录（例如手动压缩、模型切换）归入它之前的那个 Task。完整读取超过 256 MiB 时应答 `413` `history_too_large`，这样的历史请分窗读取。
 
 响应就是 Web App 自己的历史读取，两个入口共用，所以响应自身的字段为 camelCase，每条记录仍为 snake_case：
 
@@ -162,6 +162,7 @@ interface MessagesResponse {
     before?: string; // pass back as `before`; absent at the beginning
     earlierTurns: number;
     units: number; // 窗口按切分时的口径所含的 Task 数
+    taskStartedAt?: string; // 窗口从某个 Task 中途开始时出现
     prior: Record<string, number>;
     contextModel?: { provider: string; modelId: string };
     agentState?: string;

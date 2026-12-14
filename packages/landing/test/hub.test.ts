@@ -53,6 +53,8 @@
  *   then its score is the mean of their summaries, its std the sample std of the per-attempt
  *   composites, and its cost, time and tokens the sums of one run; when the attempts do not line
  *   up, the std is composed from each experiment's score_std instead.
+ * - When two boards name the same experiment and phase, each reads its own folder. A missing
+ *   experiment still fails the build when a preceding board holds one with that id.
  * - Given a value mixing two algorithms, when it is read, then the build fails.
  * - Given a waffle, when it is read, then tasks come in benchmark and task order with each
  *   entry's attempts per task, and a task an entry never ran is empty.
@@ -763,6 +765,36 @@ describe("the hub readers", () => {
       ["exp-1", 80],
       ["exp-2", 50],
     ]);
+  });
+
+  it("reads a shared experiment id from each leaderboard's own folder", () => {
+    const values = "  - { experiment_id: exp-1, phase: test }\n";
+    const source = repo({
+      ...board(values),
+      ...board(values, "board-b"),
+      ...experiment(
+        "experiments/board-b",
+        "exp-1",
+        "toolkit",
+        [{ t1: 10 }, { t1: 20 }, { t1: 30 }],
+        20,
+        1,
+      ),
+    });
+    const boards = load({ repo: source, pluginsDir: tree({}) }).details.leaderboard;
+    expect(boards["board-a"]!.entries[0]!.value).toBe(80);
+    const second = boards["board-b"]!;
+    expect(second.entries[0]!.value).toBe(20);
+    expect(second.entries[0]!.parts[0]!.url).toMatch(/\/experiments\/board-b\/exp-1$/);
+    expect(second.waffle.rows[0]!.scores).toEqual([[10, 20, 30]]);
+  });
+
+  it("rejects an experiment reference that exists only on another leaderboard", () => {
+    const values = "  - { experiment_id: exp-1, phase: test }\n";
+    const source = repo({ ...board(values), ...board(values, "board-b") });
+    expect(() => load({ repo: source, pluginsDir: tree({}) })).toThrow(
+      /board-b.*experiment "exp-1" not found/,
+    );
   });
 
   it("composes the std from each experiment's score_std when the attempts do not line up", () => {

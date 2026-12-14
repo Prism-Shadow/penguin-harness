@@ -138,7 +138,10 @@ jobs:
             scripts/test/build-plugins.test.mjs
             scripts/test/check-native-glibc.test.mjs
             scripts/test/stage-linux-pty.test.mjs
+            scripts/test/ripgrep-payload.test.mjs
             scripts/test/nightly-report.test.mjs
+            scripts/test/automated-pr-guard.test.mjs
+            scripts/test/automated-pr-guard-run.test.mjs
           )
           if [ -n "${{ inputs.ref }}" ]; then
             present=()
@@ -608,8 +611,11 @@ jobs:
           # copies in the UI package's Workbench runtime, so that package builds first.
           build: "@prismshadow/penguin-desktop...,@prismshadow/penguin-ui,@prismshadow/penguin-web"
 
+      - name: Stage desktop ripgrep targets
+        run: node scripts/ripgrep-payload.mjs --stage-desktop-pack packages/desktop/dist/node_modules
+
       - name: Preflight the packed tree's inputs
-        run: node packages/desktop/scripts/preflight.mjs
+        run: node packages/desktop/scripts/preflight.mjs --desktop-pack
 
       # What the packed app installs on other machines, packed the way desktop-build.yml packs
       # it; verify-packed-cli.mjs below checks the packed tree carries it.
@@ -653,7 +659,7 @@ jobs:
         run: ./packages/desktop/test/windows-data-location.ps1
 
       - name: Bundled CLI runs from the packed app
-        run: node packages/desktop/scripts/verify-packed-cli.mjs
+        run: node packages/desktop/scripts/verify-packed-cli.mjs --host-pack
 
       - name: Upload runtime artifact
         if: github.event_name == 'workflow_dispatch'

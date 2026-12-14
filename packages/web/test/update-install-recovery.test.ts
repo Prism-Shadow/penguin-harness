@@ -34,7 +34,7 @@ async function fixture(withSeq = true) {
   }> = [];
   const fetch = stubFetch((request) => {
     if (request.path === "/api/me") {
-      return json({ ...ADMIN_ME, desktopMode: true, sessionVia: "desktop" });
+      return json({ ...ADMIN_ME, sessionVia: "desktop" });
     }
     if (request.path === "/api/desktop/update") return json({ status });
     if (request.path === "/api/desktop/update/install") {

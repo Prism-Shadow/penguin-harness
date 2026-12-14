@@ -21,9 +21,10 @@
  *   is `reset` and sent from scratch.
  * - Given a file that vanished, it is absent from the window's files.
  * - Given `body=<ref>`, exactly that line is sent; a ref into no line of the Session is a 404.
- * - Given `budget=`, the window holds the newest whole Tasks whose folded records fit (at least
- *   one, more than the bodies whole would allow) and carries `before`; the `before` windows
- *   continue exactly where each stopped, down to the full transcript.
+ * - Given `budget=`, the window holds the newest whole Tasks whose folded records fit (more than
+ *   the bodies whole would allow) and carries `before` — or, when the newest Task alone does not
+ *   fit, its newest step; the `before` windows continue exactly where each stopped, down to the
+ *   full transcript.
  */
 import fs from "node:fs/promises";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -703,9 +704,12 @@ describe("history-lines, the machine leg", () => {
       copies.receive(events, sizesOf(window));
       return { window, records: (await assembleWindow(window.layout, copies.read, window.stubs))! };
     }
+    // Nothing fits one byte: the newest step of the newest Task comes, partway into it.
     const tiny = await windowAt("tailLimit=20&budget=1");
-    expect(prompts(tiny.records)).toEqual(["q8"]);
-    expect(tiny.window.envelope.page?.units).toBe(1);
+    expect(prompts(tiny.records)).toEqual([]);
+    expect(tiny.records.map((m) => (m.payload as { text?: string }).text)).toContain("a8");
+    expect(tiny.window.envelope.page?.units).toBe(0);
+    expect(tiny.window.envelope.page?.taskStartedAt).toBeDefined();
     expect(tiny.window.envelope.page?.before).toBeDefined();
 
     // 10 KiB holds a few folded Tasks; any one of them whole is four times that.

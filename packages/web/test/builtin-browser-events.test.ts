@@ -25,6 +25,12 @@ const EVENTS: BuiltinBrowserServerEvent[] = [
   },
   { type: "builtin_browser_backend", backend: "chrome" },
   { type: "builtin_browser_extension", state: "disconnected" },
+  {
+    type: "builtin_browser_control",
+    backend: "builtin",
+    sessionId: "s1",
+    lease: { sessionId: "s1", tabIds: [1], control: "agent", allowWhileDriving: false },
+  },
 ];
 
 function listStore() {
@@ -35,7 +41,7 @@ function listStore() {
 }
 
 describe("agent browser events on the user channel", () => {
-  it("recognises exactly the seven browser events", () => {
+  it("recognises exactly the eight browser events", () => {
     for (const ev of EVENTS) expect(isBuiltinBrowserEvent(ev)).toBe(true);
     const other: ServerEvent = { type: "resync_required" };
     expect(isBuiltinBrowserEvent(other)).toBe(false);

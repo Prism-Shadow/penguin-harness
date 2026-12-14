@@ -9,8 +9,8 @@
  *
  * - Identity: the logo, the product name, the running version with its build date, and the two
  *   ways out — the homepage and the GitHub repository, each shown as the address it opens.
- * - Software Update, only where this session can update (see `updateModeFor`), for both backends
- *   (the server release, and the desktop shell's own updater in its window). It walks the flow
+ * - Software Update, in every session, for both backends (see `updateModeFor`): the server
+ *   release, and the desktop shell's own updater in its window. It walks the flow
  *   the way an app updater does: a release offered with its notes and a confirmation before
  *   anything is fetched, a progress bar while it downloads (closing never cancels; the row keeps
  *   reporting and the outcome toasts), then "restart and update" once the release is ready.
@@ -39,6 +39,7 @@ import {
   ProgressBar,
   RuledSection,
   Spinner,
+  TextAction,
 } from "@prismshadow/penguin-ui";
 import { PENGUIN_LOGO_URL } from "../../lib/brand-logo";
 import { S } from "../../lib/strings";
@@ -48,8 +49,10 @@ import type { UpdateFlow, UpdateMode } from "../../lib/update-flow";
 import {
   checkForUpdates,
   closeAppInfo,
+  desktopLinkRetrying,
   downloadUpdate,
   installUpdate,
+  retryDesktopLink,
   useUpdateFlow,
   useUpdateFlowOwner,
 } from "../../lib/use-update-flow";
@@ -144,12 +147,10 @@ export function AppInfoBody(props: AppInfoBodyProps) {
   return (
     <div className="space-y-6">
       <Identity currentVersion={currentVersion} buildDate={props.buildDate} locale={props.locale} />
-      {mode !== "none" && (
-        <RuledSection level={3} title={S.update.title}>
-          <UpdateStatus mode={mode} flow={flow} />
-          <p className="mt-3 text-xs text-fg-muted">{S.update.unresponsiveHint}</p>
-        </RuledSection>
-      )}
+      <RuledSection level={3} title={S.update.title}>
+        <UpdateStatus mode={mode} flow={flow} />
+        <p className="mt-3 text-xs text-fg-muted">{S.update.unresponsiveHint}</p>
+      </RuledSection>
       <ReleaseNotesList
         currentVersion={currentVersion}
         locale={props.locale}
@@ -232,6 +233,20 @@ function Body({ mode, flow }: { mode: UpdateMode; flow: UpdateFlow }): ReactNode
   switch (flow.kind) {
     case "unknown":
       return <p className="text-sm text-fg-muted">{S.update.notChecked}</p>;
+    case "unlinked":
+      // One notice line: the fact, then Retry as text — there is nothing to check until the app links.
+      return (
+        <p className="flex flex-wrap items-baseline gap-x-2 text-sm text-fg-muted">
+          <span>{S.update.unlinked}</span>
+          <TextAction
+            busy={desktopLinkRetrying()}
+            busyLabel={S.common.loading}
+            onClick={retryDesktopLink}
+          >
+            {S.update.retry}
+          </TextAction>
+        </p>
+      );
     case "checking":
       return <Line spinner>{S.update.checkingBody}</Line>;
     case "disabled":
@@ -366,6 +381,7 @@ function UpdateStatus({ mode, flow }: { mode: UpdateMode; flow: UpdateFlow }) {
 function isOneLine(flow: UpdateFlow): boolean {
   switch (flow.kind) {
     case "unknown":
+    case "unlinked":
     case "checking":
     case "up-to-date":
     case "restarting":
@@ -420,6 +436,7 @@ function nextStep(mode: UpdateMode, flow: UpdateFlow): ReactNode {
       // shell's refusal (a dev run, a package-managed Linux install) is the same whatever a
       // check would say.
       return mode === "release" ? check : null;
+    case "unlinked":
     case "checking":
     case "downloading":
     case "restarting":

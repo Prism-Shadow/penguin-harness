@@ -242,6 +242,7 @@ import type {
   UsageGranularity,
   UsageGroupBy,
   UsageModelTotals,
+  UsageSessionResponse,
   UsageResponse,
   VaultResponse,
   VaultUpdateRequest,
@@ -1742,6 +1743,21 @@ export const getUsageModelTotals = (projectId: string) =>
   apiFetch<UsageModelTotals>(`/api/projects/${encodeURIComponent(projectId)}/usage/model-totals`);
 
 /**
+ * One Session's lifetime usage row, priced by the server per tier (null before its first
+ * request): the chat header's cost and its details popover. `server` is the server that records
+ * the Session's usage — omitted or null for this one, a machine's id for a Session on it.
+ */
+export const getSessionUsage = (
+  projectId: string,
+  sessionId: string,
+  server: string | null = null,
+) =>
+  apiFetch<UsageSessionResponse>(
+    `/api/projects/${encodeURIComponent(projectId)}/usage/sessions/${encodeURIComponent(sessionId)}`,
+    { server },
+  );
+
+/**
  * Usage rows of the Project, priced by the server per tier. `server` is the server whose records
  * to read: omitted or null for this one, a machine's id for that machine's — a Session on a
  * machine records its usage there, so its row is the machine's to answer.
@@ -2807,6 +2823,18 @@ export const putOrgHandbook = (projectId: string, orgId: string, content: string
 /** A handbook file's URL: the path is relative to `handbook/`, so each segment is encoded and the `/` between them kept. */
 const handbookFileUrl = (projectId: string, orgId: string, path: string) =>
   `${orgBase(projectId, orgId)}/handbook/files/${path.split("/").map(encodeURIComponent).join("/")}`;
+
+/**
+ * A file cited in the organization's messages, by the path as written: the server serves it only
+ * from the organization's handbook and workspaces. An `<img>`, a PDF frame and a fetch can use it.
+ */
+export const orgCitedFileUrl = (
+  projectId: string,
+  orgId: string,
+  path: string,
+  download = false,
+): string =>
+  `${orgBase(projectId, orgId)}/file?path=${encodeURIComponent(path)}${download ? "&download=1" : ""}`;
 
 export const listOrgHandbookFiles = (projectId: string, orgId: string) =>
   apiFetch<OrgHandbookFilesResponse>(`${orgBase(projectId, orgId)}/handbook/files`);

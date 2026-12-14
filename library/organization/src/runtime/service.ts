@@ -1,4 +1,5 @@
 import fs from "node:fs/promises";
+import os from "node:os";
 import path from "node:path";
 /**
  * The organization service: what the routes (and through them the CLI and the Web App)
@@ -50,6 +51,7 @@ import type {
   OrgHandbookFilesResponse,
 } from "../types.js";
 import type { ScheduleStatus } from "@prismshadow/penguin-library-session/schedules";
+import { projectDir } from "@prismshadow/penguin-core";
 import { Interface } from "@prismshadow/penguin-core/kernel";
 import { HttpError } from "@prismshadow/penguin-library-http/errors";
 import type { OrgCache } from "../organization.js";
@@ -85,6 +87,8 @@ import {
 } from "../paths.js";
 import { agentPrincipal, parsePrincipal, principalAgentId, userPrincipal } from "../principal.js";
 import { isValidTimeZone, zonedDate, zonedDayRange } from "../zoned.js";
+import { locateCitedFile } from "../cited-file.js";
+import type { CitedFileLocation } from "../cited-file.js";
 import {
   latestSlotAt,
   nextSlotAfter,
@@ -768,7 +772,12 @@ export class OrganizationService {
     const org = await this.requireOrg(projectId, orgId);
     const { tickets } = await listTickets(this.deps, org);
     const spend = await computeSpend(this.deps, org, tickets);
-    return { ceoAgentId: ceoAgentId(orgId), employees: await this.employeeItems(org, spend) };
+    return {
+      ceoAgentId: ceoAgentId(orgId),
+      employees: await this.employeeItems(org, spend),
+      budgetWarnRatio: org.config.budgetWarnRatio,
+      budgetPauseRatio: org.config.budgetPauseRatio,
+    };
   }
 
   private async employeeItems(org: LoadedOrg, spend: OrgSpend): Promise<OrgEmployeeItem[]> {
@@ -1234,6 +1243,24 @@ export class OrganizationService {
     if (content === null)
       throw new HttpError(404, "handbook_file_not_found", `${rel} is not in the handbook.`);
     return { path: rel, content };
+  }
+
+  /**
+   * A file cited in the organization's messages, as the root it lies under and its path there —
+   * see cited-file.ts for what may be opened. The roots are read from the chart on every call,
+   * so a workspace re-pointed elsewhere stops serving the old one at once.
+   */
+  async citedFile(projectId: string, orgId: string, cited: string): Promise<CitedFileLocation> {
+    const org = await this.requireOrg(projectId, orgId);
+    const shared = sharedWorkspace(org);
+    const employees = org.chart.employees.map((e) =>
+      this.deps.store.workspaceTarget(shared, e.workspace),
+    );
+    return await locateCitedFile(cited, {
+      appDataDir: projectDir(this.deps.root, projectId),
+      home: os.homedir(),
+      roots: [handbookDir(org.dir), shared, ...employees.filter((w) => w !== null)],
+    });
   }
 
   async writeHandbookFile(
@@ -2615,6 +2642,8 @@ export class OrganizationService {
       alerts: this.alerts(org, spend.period),
       total: spend.cumulative.get(ceoAgentId(orgId)) ?? 0,
       unpriced: spend.unpriced,
+      budgetWarnRatio: org.config.budgetWarnRatio,
+      budgetPauseRatio: org.config.budgetPauseRatio,
     };
   }
 
@@ -3167,6 +3196,9 @@ export abstract class OrgService {
     orgId: string,
     rel: string,
   ): Promise<OrgHandbookFileResponse>;
+
+  /** A cited file's root and path under it; see OrganizationService.citedFile. */
+  abstract citedFile(projectId: string, orgId: string, cited: string): Promise<CitedFileLocation>;
 
   abstract writeHandbookFile(
     projectId: string,

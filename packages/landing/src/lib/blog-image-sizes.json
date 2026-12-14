@@ -1,4 +1,6 @@
 {
+  "/blog-assets/a2app-starter-templates-en.png": [1608, 616],
+  "/blog-assets/a2app-starter-templates-zh.png": [1608, 616],
   "/blog-assets/agent-api-tab-en.png": [1628, 1204],
   "/blog-assets/agent-api-tab-zh.png": [1628, 1164],
   "/blog-assets/agent-api-try-en.png": [1600, 1522],
@@ -240,6 +242,7 @@
   "/blog-assets/penguinharness-0-2-5-subagent-steering-zh.png": [1152, 2636],
   "/blog-assets/penguinharness-0-2-5-tokendance-group-en.png": [2124, 686],
   "/blog-assets/penguinharness-0-2-5-tokendance-group-zh.png": [2124, 686],
+  "/blog-assets/personal-agent-machines.jpg": [2560, 716],
   "/blog-assets/rag-app-en-light.webp": [1920, 1140],
   "/blog-assets/rag-app-zh-light.webp": [1920, 1140],
   "/blog-assets/remote-control-chat-en.png": [2880, 1800],

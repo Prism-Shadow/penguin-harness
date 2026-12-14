@@ -151,6 +151,7 @@ describe("Add to conversation", () => {
       addReference: (reference) => {
         staged.push(reference);
       },
+      restoreMessage: () => false,
     };
     const onDone = vi.fn();
     const add = rows({ selection: SELECTION, onAddExcerpt: control.addReference, onDone }).find(
