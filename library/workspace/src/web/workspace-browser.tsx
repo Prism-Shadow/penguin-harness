@@ -2400,6 +2400,7 @@ export function WorkspaceBrowser({
         reader={reader}
         editor={
           editing !== null && (
+            // p4: KG-8 — preview and edit share caret and scroll position.
             <WorkspaceFileEditor
               path={editing.path}
               value={editing.draft}

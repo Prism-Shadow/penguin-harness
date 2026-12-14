@@ -348,12 +348,9 @@ Logged by the fixer of `.review/v3/r2/patterns-design` (screenshots in `.review/
 - **p4-parity-c-006, the Traces timeline has no range slider.** Zoom is the 1.5× button group, and you pan by scrolling, Shift+wheel or the arrow keys. To reach one exact window you now zoom several times and then scroll. The reviewer accepted this simplification. Bringing range zoom back means drag-to-select on the axis lane (zoom plus scroll from one gesture), which is new interaction work for the chart, not a contained fix.
 - **p4-parity-c-009, hovering a /usage legend item or bar no longer fades the other series.** No figure is lost: the tooltip and arrow-key inspection still give every value. The kit's `ChartLegendContent` does not pass the Legend's hover or focus handlers to its items, so a highlight needs a kit change (an active key on the legend items) before the usage charts can dim the other Bars and Lines.
 
-## P4 review round 1 (a)
+## P4 review round 2
 
-- **p4-r1-motion-009, literal `duration-150` left in library files.** path-capsule.tsx (organization), conversation-outline.tsx and dock-drag.tsx (session), plugin-cover.tsx (plugin), plugin-config-enum-cell.tsx and archived-sessions-section.tsx (setting), workbench-frame.tsx (workbench): `transition-colors` alone already runs on `--duration-state`. The shell's one case and the dead `icon-swap` / `banner-shimmer` keyframes are gone; the `md-body` row hover (120ms) and stream veil (360ms) go with the AssistantText kit gap (p4.md KG-2).
-
-## P4 review round 1 (e): the Forms pattern
-
-- **The composer's goal budget box still holds its save button while the value is not a budget.** It is an inline popover field beside the composer, not a form dialog, and it already names the rule live under the box (`chat.goalBudgetInvalid`). Converting it to check on press is contained (library/session chat-input.tsx, `goalBudgetDraftInvalid`) but changes a composer interaction, so it waits for the session slice's owner.
-- **Plugin config cards mark no optional field.** Most plugin settings have defaults, so nearly every field would say "(optional)"; the Forms pattern says that many optional fields is a reason to look at the form, not to mark them all. Left for the settings owner with the plugin schemas in hand.
-- **Pickers beside 36px fields are 30px tall** in Create agent (the Skills directory picker) and the schedule form (Model, Workspace): `ModelCatalogSelect` / `WorkspaceSelect` `variant="form"` and the directory picker size themselves as `sm`. One control height per form (DESIGN.md Density) wants them at the field size.
+- The seven library transitions from p4-r1-motion-009 now use the kit's state timing. The Markdown table hover and stream veil remain with KG-2.
+- The goal budget popover now validates on Save, Enter and outside dismissal. Escape discards the draft. Model and Workspace form pickers now use the standard field height.
+- **Plugin config cards** still need a schema-by-schema decision on optional fields. Create Agent's Plugins field and the ticket's Due field now show the optional marker.
+- **Self-Evolution Workbench** ships separately. Its mobile evaluation layout, text overlap, terminology, card copy and missing main landmark are still open. The host heading covers the outer page only.

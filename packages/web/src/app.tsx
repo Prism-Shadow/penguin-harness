@@ -104,13 +104,13 @@ export function App({
                     </ErrorBoundary>
                     {/* The problem report opened from a toast, a notice or a crash: one dialog. */}
                     <ReportHost />
-                    {/* Long operations' progress cards, bottom right (an Agent's files being removed). */}
+                    {/* p4: KG-9 — long operations' progress cards, bottom right (an Agent's files being removed). */}
                     <ProgressToasts />
                     {/* The one "discard unsaved changes?" prompt every leave asks through, and the
                     unload guard while a form is dirty. Inside LocaleScope, so it reads the
                     dictionary of the language on screen. */}
                     <UnsavedPrompt />
-                    {/* The hover hints of every `data-tooltip` element: one listener set, one panel. */}
+                    {/* p4: KG-9 — the hover hints of every `data-tooltip` element: one listener set, one panel. */}
                     <TooltipLayer />
                     {/* The desktop window's buttons and its band's height; nothing in a browser. */}
                     <WindowChrome />

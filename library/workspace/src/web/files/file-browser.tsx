@@ -275,6 +275,7 @@ export function FileBrowser<Row extends FileTreeRow>({
           />
         </div>
         {readable !== null ? (
+          // p4: KG-8 — the same reader and find controls as the Workspace preview.
           <MarkdownReader
             key={readable.path}
             reader={reader}

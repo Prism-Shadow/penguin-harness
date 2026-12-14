@@ -142,6 +142,7 @@ function viewBody(view: PreviewView): ReactNode {
     case "source":
       return (
         <>
+          {/* p4: KG-8 — source preview shares line numbers and find with the editor. */}
           <CodeSurface
             language={view.language}
             code={view.code}
@@ -187,6 +188,7 @@ export function PreviewPane({
     content = <TreeSkeleton />;
   } else if (view.kind === "markdown" && !given(editor)) {
     content = wrapBody(
+      // p4: KG-8 — preserve the reader’s search state across preview modes.
       <MarkdownReader
         key={view.docKey}
         reader={reader}

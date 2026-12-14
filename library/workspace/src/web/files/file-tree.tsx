@@ -129,6 +129,7 @@ export function FileTree<Row extends FileTreeRow>({
         aria-busy={loading || undefined}
         className={cn(
           row.path === markedPath && "bg-muted",
+          // p4: KG-10 — the kit tree has no drop target state yet.
           dropHere && "bg-accent ring-2 ring-ring ring-inset",
           loading && "opacity-60",
         )}

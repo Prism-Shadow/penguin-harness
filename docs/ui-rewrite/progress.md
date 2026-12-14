@@ -13,7 +13,7 @@ Updated as each step lands. Newest notes at the top of each phase.
 - packages/kit/DESIGN.md: "shadcn/ui craft, our brand". The quality bar is ui.shadcn.com, measured side by side; the brand is the logo plus at most one accent per view. Neutrals at chroma 0, a white light canvas, hairline inputs, a flat primary, shadcn's radius scale, no decorative colored lines, status colors mixed in oklab. (The first language, "Emperor", with ice neutrals and a gold marker, was dropped after the v1 benchmark.)
 - Tokens in packages/kit/src/styles/tokens.css use shadcn/ui's names plus brand, success, warning, info, the code colors and the shadow scale.
 
-## P2 Component kit and site — built, under review
+## P2 Component kit and site — built
 
 - packages/kit: 126 component files (the shadcn/ui Base UI families ported by scripts/port-shadcn.mjs, plus the LobeHub-only and PenguinHarness-only rows of inventory.md), exported flat from src/index.ts, which scripts/gen-index.mjs writes (`check:index` fails when it is stale). `KitProvider` holds every default string in en and zh. AGENTS.md and the agent skill (skills/penguin-kit, generated from the docs) ship with it.
 - packages/kit-site: Vite + MDX site organized like ui.shadcn.com: 125 component pages, the Get Started pages (installation, i18n, coming from Radix, skills, llms.txt), about 700 demos, 9 blocks, 37 chart recipes, colors and tokens pages, 13 stress pages. Machine-readable docs: llms.txt, llms-full.txt, a `.md` variant of every docs page and of /charts, /blocks and /colors, and the skill at /skills.md. `?mode=`, `?lang=`, `?worst=1` and `/view/<demo>` exist for review.
@@ -21,24 +21,23 @@ Updated as each step lands. Newest notes at the top of each phase.
 - f1 coverage: PasswordInput, PaginationPageField, BreadcrumbTrail, AlertBanner, `toast.progress`, UsageBar, LoadingDots, GlideHighlight; the session list, sub-page bar, settings page, filter sidebar, dock start page and four landing blocks; the existing blocks use the real components.
 - Not started: the tier-3 `a2ui` subpath.
 
-## P3 Review loop on the kit — in progress
+## P3 Review loop on the kit — complete
 
-- Rounds r1 to r5, then f1: visual, API, a11y and edge, and motion reviewers on the rendered site, fixed by file area between rounds. f1 is being fixed.
+- Rounds r1 to r5, then f1: visual, API, a11y and edge, and motion reviewers on the rendered site, fixed by file area between rounds. The fixes landed with f1.
 - r1: 77 findings from four reviewers on 496 screenshots. P0s: home overflow at 390px (fixed), sidebar demo escaping its preview.
 - f1: fixed and merged.
 - v1 (visual benchmark against ui.shadcn.com): three reviewers (chrome, components, app), 78 findings; the design foundation was rewritten, then layout, components and blocks fixed; all demos and blocks follow `?lang=zh` (`check:demo-zh`). Merged.
-- v2: fresh reviewers re-benchmark against ui.shadcn.com. In progress.
+- v2 revisited the visual benchmark against ui.shadcn.com.
+- v3 closed after 17 rounds. The site, components A–C, patterns and design each passed two consecutive clean reviews. The Web App has its own count under P4.
 
-## P3.2 Motion system — planned, after v2
-
-The kit's motion is CSS only (one curve, four durations, Base UI starting/ending styles), which is all shadcn has. Agent UI needs more: list items that leave, reorder and insert; layout and shared-element transitions; streamed messages that grow; drawers and panels that follow a finger and settle with momentum; motion that can be interrupted without a jump.
+## P3.2 Motion system — built
 
 - Spec: Material 3's motion physics as the benchmark. Spring tokens in two families, spatial (position, size) and effects (opacity, color), each fast, default and slow. Carbon's productive vs expressive split: product UI is productive, landing pages may be expressive. Emil Kowalski's rules in DESIGN.md stay (exit faster than enter, no motion on frequent keyboard actions, transform and opacity only).
 - Implementation: CSS for most of it, with the spring tokens expressed as CSS `linear()` easings. `motion` (motion.dev) only where CSS cannot: presence (exit), `layout`/`layoutId`, drag and gestures, streamed messages; loaded through `LazyMotion` and kept out of the primitives. The kit exports the presets (`spring.spatial.default` and so on) so agents use tokens, and a lint rule rejects literal durations and curves. View Transitions API for route changes and the theme switch on the site.
-- Site: a Motion page under Foundations with interactive side-by-side demos of each token and pattern.
+- Site: the Motion page in the Design section shows the tokens and patterns.
 - Review: motion is judged from recordings (Playwright video and frame sampling), not screenshots, with the review-animations and animation-performance skills; dropped frames and interrupted transitions are findings.
 
-## P3.3 Patterns layer — planned
+## P3.3 Patterns layer — built
 
 Guidance between components and blocks: when to use which component, and how a flow behaves. Research and sources: [research-patterns.md](research-patterns.md).
 
@@ -50,7 +49,7 @@ Guidance between components and blocks: when to use which component, and how a f
 - Original ground, where no reference is good enough: approval scopes; approvals made by a classifier; sub-agent presentation; context pressure; background tasks across desktop and web; live cost budgets; the agent keyboard system; interruption semantics; streaming developer output.
 - Review: every page goes through the loop like a component page (rendered screenshots, en and zh, light and dark, 1440 and 390).
 
-## P3.4 Content and terminology — in progress
+## P3.4 Content and terminology — built
 
 Research: [research-content.md](research-content.md) (benchmarks, the term table) and [research-redundant-text.md](research-redundant-text.md) (over-explaining UI text).
 
@@ -81,9 +80,12 @@ Plan, slices and rules: [p4.md](p4.md).
 - Every slice is merged into `ui-rewrite`: shell (app-shell, sidebar-07, login blocks), composer, transcript, sessions and dock, company mode, Agents, models and machines, plugins and App Center, settings and projects, workspace/terminal/Traces/usage/Task Manager/messaging/sandbox. 306 kit files, 0 gate problems; web typecheck clean; web suite 5250 passed.
 - The Gallery (`/gallery`) compares every surface with the original: "after" stills from the integrated app, "before" from `b4fde291a` (company surfaces from the baseline plus the demo organization).
 - Parity pass done: 28 lost capabilities found (1 P0: phone composer could not send or stop), all fixed or logged to [polish.md](polish.md).
-- Review loop: round 1 running (visual and content, accessibility, edge cases, motion and API).
+- Round 1 fixes landed through the Forms pass at `e194b1b31`. The Web suite passed 5,266 cases with two skips. The kit-native check covered 452 files.
+- Round 2 covered 32 Gallery surfaces in English and Chinese, light and dark, at 1440 and 390 px. Reviewers also checked narrow layouts, keyboard navigation, long names and hover states. The motion check sampled the sidebar and scrim. Desktop results cover the Gallery window fixture only.
+- The round found a keyboard focus leak into the composer, clipped controls and table content, conflicting tooltips and inconsistent labels. The external Self-Evolution Workbench still needs its own mobile layout, copy and landmark fixes. No clean round yet.
 
 ## P5 CI on the fork — started
 
 - `.github/workflows/kit-site-preview.yml`: every push to `ui-rewrite` builds the docs site, deploys it to Cloudflare Pages (https://penguin-kit.kfcv50.today) and refreshes one preview comment on the draft PR Prism-Shadow/penguin-harness#2088.
-- Still to wire: the gates above, Playwright, axe and visual snapshots.
+- `.github/workflows/kit-checks.yml` runs on the fork for `ui-rewrite` and `kit/**`. It checks the kit and site, the kit-native rules, Web and Gallery types, and the Web tests.
+- Automated axe checks and visual snapshots remain open.
