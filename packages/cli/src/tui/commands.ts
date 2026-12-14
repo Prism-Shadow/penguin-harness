@@ -12,6 +12,11 @@ import { parseSlashCommand, type ParsedSlashCommand } from "../interactive/slash
 import type { SwitchModelCommandResult } from "../switch-model-command.js";
 import type { TuiCopy } from "./copy.js";
 import {
+  APPROVAL_MODES,
+  parsePermissionsCommand,
+  type PermissionsCommandResult,
+} from "./permissions.js";
+import {
   parseLoginCommand,
   parseReloadCommand,
   parseSessionActionCommand,
@@ -19,6 +24,7 @@ import {
   type ParsedSessionActionCommand,
 } from "./pi-commands.js";
 import type { CompletionOption, ModelChoice, ScreenSlashCommand } from "./screen/types.js";
+import { parseTasksCommand } from "./tasks.js";
 
 export type TuiSlashCommand =
   | ParsedSlashCommand
@@ -29,6 +35,8 @@ export type TuiSlashCommand =
   | { readonly kind: "logout" }
   | { readonly kind: "default"; readonly result: SwitchModelCommandResult }
   | { readonly kind: "settings" }
+  | { readonly kind: "permissions"; readonly result: PermissionsCommandResult }
+  | { readonly kind: "tasks" }
   | { readonly kind: "session" }
   | { readonly kind: "reload" }
   | { readonly kind: "agent"; readonly agentId: string | null }
@@ -93,6 +101,10 @@ export function parseTuiSlashCommand(text: string): TuiSlashCommand | null {
   if (trimmed === "/settings") {
     return { kind: "settings" };
   }
+  const permissions = parsePermissionsCommand(trimmed);
+  if (permissions !== null) return permissions;
+  const tasks = parseTasksCommand(trimmed);
+  if (tasks !== null) return tasks;
   if (trimmed === "/session") {
     return { kind: "session" };
   }
@@ -202,6 +214,15 @@ export function buildTuiSlashCommands(opts: BuildTuiCommandsOptions): ScreenSlas
     return matched.length > 0 ? matched.map((level) => ({ value: level, label: level })) : null;
   };
 
+  const permissionsCompletions = (prefix: string): CompletionOption[] | null => {
+    const trimmed = prefix.trim();
+    const query = trimmed.toLowerCase();
+    const matched = APPROVAL_MODES.filter((mode) => (query ? mode.startsWith(query) : true));
+    if (matched.length === 0) return null;
+    if (matched.length === 1 && matched[0] === trimmed) return null;
+    return matched.map((mode) => ({ value: mode, label: mode }));
+  };
+
   const builtins: ScreenSlashCommand[] = [
     {
       name: "model",
@@ -234,6 +255,16 @@ export function buildTuiSlashCommands(opts: BuildTuiCommandsOptions): ScreenSlas
     {
       name: "settings",
       description: copy.commands.settingsDesc,
+    },
+    {
+      name: "permissions",
+      description: copy.commands.permissionsDesc,
+      argumentHint: `[${APPROVAL_MODES.join("|")}]`,
+      getArgumentCompletions: permissionsCompletions,
+    },
+    {
+      name: "tasks",
+      description: copy.commands.tasksDesc,
     },
     {
       name: "session",

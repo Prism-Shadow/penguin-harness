@@ -42,6 +42,7 @@ import {
   type ProviderLoginRuntimeOptions,
 } from "./login-method.js";
 import { createModelActionsController, type ModelSetupRunner } from "./model-actions.js";
+import { createPermissionsController } from "./permissions.js";
 import {
   formatSafeCommandError,
   redactSecretsInText,
@@ -63,6 +64,7 @@ import {
 } from "./session-actions.js";
 import { formatSessionDetails } from "./session-info.js";
 import { openSettingsMenu } from "./settings-menu.js";
+import { openTasksView } from "./tasks.js";
 
 const RESUME_COMMAND = "penguin tui";
 const DETACHED_RENDERER: SessionRenderer = {
@@ -470,6 +472,26 @@ export async function runTui(
     modelSetupRunner: effectiveModelSetupRunner,
   });
 
+  const permissions = createPermissionsController({
+    locale,
+    t,
+    copy,
+    launch,
+    chrome,
+    getScreen: () => screen,
+    getSession: () => session,
+    getTranscript: () => transcript,
+    getGeneration: () => sessionGeneration,
+    isLeaving: () => leaving,
+    isApprovalActive: () => approvalFlow.isActive(),
+    guardOverlayAllowed,
+    nextOverlayToken: () => ++overlayRequestId,
+    isOverlayCurrent,
+    addNotice,
+    flashNotice: flashFooter,
+    addErrorNotice,
+  });
+
   const openAgentPickerFlow = async (): Promise<void> => {
     if (!screen || !guardOverlayAllowed()) return;
     const gen = sessionGeneration;
@@ -760,7 +782,22 @@ export async function runTui(
           runSetup: (mode) => modelActions.runSetup(mode),
           openThinkingPicker: () => modelActions.openThinkingPicker(),
           openResumePicker: openResumePickerFlow,
+          openPermissionsPicker: () => permissions.openPicker(),
           addNotice,
+        });
+        return;
+      case "permissions":
+        await permissions.handleCommand(command.result, gen);
+        return;
+      case "tasks":
+        await openTasksView({
+          locale,
+          getScreen: () => screen,
+          getTranscript: () => transcript,
+          getGeneration: () => sessionGeneration,
+          guardOverlayAllowed,
+          nextOverlayToken: () => ++overlayRequestId,
+          isOverlayCurrent,
         });
         return;
       case "session":
@@ -912,7 +949,19 @@ export async function runTui(
       }
     }
 
-    void launch.enqueue(() => launch.startMessageTurn(messageText, busyMode, gen));
+    const tightenFailureSeq = permissions.getTightenFailureSeq();
+    void launch.enqueue(async () => {
+      if (gen !== sessionGeneration || leaving) return;
+      if (permissions.getTightenFailureSeq() !== tightenFailureSeq) {
+        const restored = restoreDraftIfEmpty(messageText);
+        addNotice(
+          restored ? copy.notices.messageKeptInDraft : copy.notices.messageKeptPreservedDraft,
+          "warning",
+        );
+        return;
+      }
+      await launch.startMessageTurn(messageText, busyMode, gen);
+    });
   };
 
   const handleIntent = (intent: ScreenIntent): void => {
