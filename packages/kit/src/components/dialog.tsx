@@ -95,6 +95,57 @@ function DialogHeader({ className, ...props }: React.ComponentProps<"div">) {
   )
 }
 
+/**
+ * The part of a long dialog that scrolls: put everything between DialogHeader and DialogFooter in
+ * it, and the header and the footer stay where they are while this scrolls between them, so the
+ * actions are always whole. It fades the edge it can scroll toward, and while it overflows it is a
+ * tab stop (a region named by the dialog's title, or by your `aria-label`), so the keyboard can
+ * scroll it. A dialog that fits its viewport looks the same with or without it.
+ */
+function DialogBody({ className, ref, ...props }: React.ComponentProps<"div">) {
+  const bodyRef = React.useRef<HTMLDivElement>(null)
+  const composedRef = useComposedRefs(bodyRef, ref)
+  const [overflows, setOverflows] = React.useState(false)
+  const [titleId, setTitleId] = React.useState<string>()
+  React.useLayoutEffect(() => {
+    const body = bodyRef.current
+    if (!body) return
+    const measure = () => {
+      setOverflows(body.scrollHeight > body.clientHeight + 1)
+      setTitleId(
+        body.closest('[role="dialog"], [role="alertdialog"]')?.getAttribute("aria-labelledby") ?? undefined
+      )
+    }
+    measure()
+    if (typeof ResizeObserver === "undefined") return
+    const resize = new ResizeObserver(measure)
+    resize.observe(body)
+    for (const child of Array.from(body.children)) resize.observe(child)
+    const mutation = new MutationObserver(() => {
+      for (const child of Array.from(body.children)) resize.observe(child)
+      measure()
+    })
+    mutation.observe(body, { childList: true, subtree: true, characterData: true })
+    return () => {
+      resize.disconnect()
+      mutation.disconnect()
+    }
+  }, [])
+  const labelled = props["aria-label"] != null || props["aria-labelledby"] != null
+  return (
+    <div
+      ref={composedRef}
+      data-slot="dialog-body"
+      data-overflowing={overflows ? "" : undefined}
+      role={overflows ? "region" : undefined}
+      tabIndex={overflows ? 0 : undefined}
+      aria-labelledby={overflows && !labelled ? titleId : undefined}
+      className={cn("pk-dialog-body", className)}
+      {...props}
+    />
+  )
+}
+
 function DialogFooter({
   className,
   showCloseButton = false,
@@ -148,6 +199,7 @@ function DialogDescription({
 
 export {
   Dialog,
+  DialogBody,
   DialogClose,
   DialogContent,
   DialogDescription,

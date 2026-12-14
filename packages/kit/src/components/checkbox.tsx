@@ -1,6 +1,6 @@
 "use client"
 
-import { CheckIcon } from "lucide-react"
+import { CheckIcon, MinusIcon } from "lucide-react"
 import { Checkbox as CheckboxPrimitive } from "@base-ui/react/checkbox"
 import { cn } from "../lib/utils"
 
@@ -19,7 +19,10 @@ function Checkbox({ className, ...props }: CheckboxPrimitive.Root.Props) {
         data-slot="checkbox-indicator"
         className="pk-checkbox-indicator grid place-content-center text-current"
       >
-        <CheckIcon />
+        {/* Both glyphs are in the indicator; the recipe shows the dash while the box is
+            indeterminate (some of a set selected) and the check otherwise. */}
+        <CheckIcon data-slot="checkbox-check" />
+        <MinusIcon data-slot="checkbox-dash" />
       </CheckboxPrimitive.Indicator>
     </CheckboxPrimitive.Root>
   )

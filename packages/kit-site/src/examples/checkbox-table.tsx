@@ -27,6 +27,8 @@ export function CheckboxInTable() {
   )
 
   const selectAll = selectedRows.size === tableData.length
+  // Some rows, not all: the header box shows a dash, and a click on it selects every row.
+  const selectSome = selectedRows.size > 0 && !selectAll
 
   const handleSelectAll = (checked: boolean) => {
     if (checked) {
@@ -56,6 +58,7 @@ export function CheckboxInTable() {
               id="select-all-checkbox"
               name="select-all-checkbox"
               checked={selectAll}
+              indeterminate={selectSome}
               onCheckedChange={handleSelectAll}
             />
           </TableHead>

@@ -23,7 +23,7 @@ export function StagedProgressStatus() {
       </div>
       <div className="flex flex-col gap-2">
         {`Download to ${machines.gpuRunner.name} failed at ${gpuRunnerDownloadPercent}%`}
-        <StagedProgress value={1} stageValue={gpuRunnerDownloadPercent / 100} status="stopped" aria-label="Install" aria-valuetext="Download failed">
+        <StagedProgress value={1} stageValue={gpuRunnerDownloadPercent / 100} status="failed" aria-label="Install" aria-valuetext="Download failed">
           <StagedProgressStage />
           <StagedProgressStage />
           <StagedProgressStage />

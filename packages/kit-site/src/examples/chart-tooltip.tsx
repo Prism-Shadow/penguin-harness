@@ -157,7 +157,7 @@ function TooltipDemo({
   return (
     <div
       className={cn(
-        "grid min-w-[8rem] items-start gap-1.5 rounded-lg border border-border/50 bg-background px-2.5 py-1.5 text-xs shadow-xl",
+        "pk-chart-tooltip grid min-w-[8rem] items-start",
         className
       )}
     >
@@ -205,7 +205,7 @@ function TooltipDemo({
                     {nestLabel ? tooltipLabel : null}
                     <span className="text-muted-foreground">{item.name}</span>
                   </div>
-                  <span className="font-mono font-medium text-foreground tabular-nums">
+                  <span className="pk-chart-tooltip-value">
                     {item.value.toLocaleString()}
                   </span>
                 </div>

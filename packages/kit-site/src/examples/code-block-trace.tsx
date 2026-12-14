@@ -1,6 +1,6 @@
 import { TerminalIcon } from "lucide-react"
 
-import { CodeBlock, CodeBlockContent } from "@prismshadow/penguin-kit"
+import { CodeBlock, CodeBlockContent, TraceTarget } from "@prismshadow/penguin-kit"
 import {
   Trace,
   TraceCollapsible,
@@ -28,12 +28,13 @@ export function CodeBlockTrace() {
               <TraceIcon>
                 <TerminalIcon />
               </TraceIcon>
-              <TraceTitle>Ran node --version</TraceTitle>
+              <TraceTitle>Ran</TraceTitle>
+              <TraceTarget code>node --version</TraceTarget>
             </TraceLine>
           </TraceCollapsibleTrigger>
           <TraceCollapsibleContent>
             <CodeBlock size="sm">
-              <CodeBlockContent wrap className="max-h-64">
+              <CodeBlockContent wrap>
                 {output}
               </CodeBlockContent>
             </CodeBlock>
@@ -45,12 +46,13 @@ export function CodeBlockTrace() {
               <TraceIcon>
                 <TerminalIcon />
               </TraceIcon>
-              <TraceTitle>Failed to run pnpm dev</TraceTitle>
+              <TraceTitle>Failed to run</TraceTitle>
+              <TraceTarget code>pnpm dev</TraceTarget>
             </TraceLine>
           </TraceCollapsibleTrigger>
           <TraceCollapsibleContent>
             <CodeBlock size="sm" variant="destructive">
-              <CodeBlockContent wrap className="max-h-64">
+              <CodeBlockContent wrap>
                 {error}
               </CodeBlockContent>
             </CodeBlock>

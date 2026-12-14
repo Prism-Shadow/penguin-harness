@@ -1,7 +1,7 @@
 "use client"
 
 import * as React from "react"
-import { ChevronDownIcon } from "lucide-react"
+import { CalendarIcon } from "lucide-react"
 
 import { Button, useKitLocale } from "@prismshadow/penguin-kit"
 import { Calendar } from "@prismshadow/penguin-kit"
@@ -27,12 +27,12 @@ export function DatePickerDemo() {
           <Button
             variant={"outline"}
             data-empty={!date}
-            className="w-[212px] justify-between text-left font-normal data-[empty=true]:text-muted-foreground"
+            className="w-[212px] justify-start text-left font-normal data-[empty=true]:text-muted-foreground"
           />
         }
       >
+        <CalendarIcon data-icon="inline-start" />
         {date ? formatDate(date, locale) : <span>Pick a date</span>}
-        <ChevronDownIcon data-icon="inline-end" />
       </PopoverTrigger>
       <PopoverContent aria-label="Choose a date" className="w-auto p-0" align="start">
         <Calendar

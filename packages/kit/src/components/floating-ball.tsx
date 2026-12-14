@@ -1,6 +1,6 @@
 "use client"
 
-import { XIcon } from "lucide-react"
+import { ChevronLeftIcon, ChevronRightIcon, XIcon } from "lucide-react"
 import * as React from "react"
 import { cn } from "../lib/utils"
 import { useKitStrings } from "./kit-provider"
@@ -14,6 +14,11 @@ import { useKitStrings } from "./kit-provider"
  * inset-0`) and lets every press it does not need through to the page. `FloatingBallTrigger` is the
  * ball. Where it rests is `value` / `defaultValue` (`{ side, y, tucked }`, `y` from 0 at the top
  * of the area to 1 at the bottom); each drop, tuck and untuck calls `onValueChange` once.
+ *
+ * At rest the ball is whole inside its area at every width: 16px in from the edge, and in an area
+ * too narrow for that, as far in as fits, never past the opposite edge. `hideBelow` takes the ball
+ * and its handle away while the area is narrower than that many pixels, for a pane where a
+ * floating control would sit on the text.
  */
 type FloatingBallValue = {
   side: "left" | "right"
@@ -24,6 +29,8 @@ type FloatingBallValue = {
 
 const BALL = 48
 const INSET = 16
+/** The least the resting ball keeps from either side edge, however narrow its area. */
+const MIN_INSET = 8
 const TUCK_ZONE = 24
 const DRAG_THRESHOLD = 4
 
@@ -50,12 +57,15 @@ function FloatingBall({
   value: valueProp,
   defaultValue = { side: "right", y: 0.75, tucked: false },
   onValueChange,
+  hideBelow,
   children,
   ...props
 }: Omit<React.ComponentProps<"div">, "defaultValue"> & {
   value?: FloatingBallValue
   defaultValue?: FloatingBallValue
   onValueChange?: (value: FloatingBallValue) => void
+  /** Area width in px under which neither the ball nor its handle is rendered. */
+  hideBelow?: number
 }) {
   const t = useKitStrings()
   const [valueState, setValueState] = React.useState(defaultValue)
@@ -88,7 +98,11 @@ function FloatingBall({
   const width = area?.clientWidth ?? 0
   const height = area?.clientHeight ?? 0
   const top = INSET + value.y * Math.max(0, height - BALL - INSET * 2)
-  const left = value.side === "left" ? INSET : width - BALL - INSET
+  // Whole inside the area at every width: the usual inset where it fits, else centred between the
+  // minimum insets, never past an edge.
+  const inset = Math.max(MIN_INSET, Math.min(INSET, (width - BALL) / 2))
+  const left = value.side === "left" ? inset : Math.max(inset, width - BALL - inset)
+  const shown = width > 0 && (hideBelow == null || width >= hideBelow)
   // Tucked, the ball waits just past its edge, so tucking and restoring slide it in and out.
   const away = value.side === "left" ? -BALL - INSET : width + INSET
   const position = drag ?? { x: value.tucked ? away : left, y: top }
@@ -111,7 +125,7 @@ function FloatingBall({
         className={cn("pk-floating-ball pointer-events-none absolute inset-0 z-40 overflow-hidden", className)}
         {...props}
       >
-        {width > 0 && (
+        {shown && (
           <div
             ref={ballRef}
             data-slot="floating-ball-wrapper"
@@ -136,7 +150,7 @@ function FloatingBall({
             </button>
           </div>
         )}
-        {value.tucked && (
+        {shown && value.tucked && (
           <button
             ref={handleRef}
             type="button"
@@ -152,9 +166,11 @@ function FloatingBall({
                 )
               }
             }}
-            className="pk-floating-ball-handle pointer-events-auto absolute data-[side=left]:left-0 data-[side=right]:right-0"
+            className="pk-floating-ball-handle pointer-events-auto absolute flex items-center justify-center data-[side=left]:left-0 data-[side=right]:right-0"
             style={{ top, height: BALL }}
-          />
+          >
+            {value.side === "left" ? <ChevronRightIcon /> : <ChevronLeftIcon />}
+          </button>
         )}
       </div>
     </FloatingBallContext.Provider>

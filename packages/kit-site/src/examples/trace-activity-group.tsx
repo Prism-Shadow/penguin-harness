@@ -6,17 +6,19 @@ import {
   ReasoningTrigger,
   Tool,
   ToolContent,
-  ToolDescription,
   ToolHeader,
+  ToolMeta,
   ToolOutput,
+  ToolTarget,
   ToolTitle,
   Trace,
   TraceCollapsible,
   TraceCollapsibleContent,
   TraceCollapsibleTrigger,
-  TraceDescription,
   TraceIcon,
   TraceLine,
+  TraceMeta,
+  TraceTarget,
   TraceTitle,
 } from "@prismshadow/penguin-kit"
 
@@ -31,14 +33,14 @@ export function TraceActivityGroup() {
   return (
     <Trace className="max-w-md">
       {/* A settled run of steps folds under one head: what happened and how long it took. */}
-      <TraceCollapsible>
+      <TraceCollapsible variant="group">
         <TraceCollapsibleTrigger>
           <TraceLine>
             <TraceIcon>
               <CircleCheckIcon />
             </TraceIcon>
             <TraceTitle>Worked for 1m 12s</TraceTitle>
-            <TraceDescription>3 steps</TraceDescription>
+            <TraceMeta>3 steps</TraceMeta>
           </TraceLine>
         </TraceCollapsibleTrigger>
         <TraceCollapsibleContent keepMounted>
@@ -49,51 +51,58 @@ export function TraceActivityGroup() {
             </Reasoning>
             <Tool>
               <ToolHeader>
-                <ToolTitle>Read <code className="font-mono">{settingsPage.path}</code></ToolTitle>
+                <ToolTitle>Read</ToolTitle>
+                <ToolTarget code>{settingsPage.path}</ToolTarget>
               </ToolHeader>
             </Tool>
             <Tool>
               <ToolHeader>
-                <ToolTitle>Edited <code className="font-mono">{settingsPage.path}</code></ToolTitle>
-                <ToolDescription>
+                <ToolTitle>Edited</ToolTitle>
+                <ToolTarget code>{settingsPage.path}</ToolTarget>
+                <ToolMeta>
                   +{settingsPage.added} −{settingsPage.removed}
-                </ToolDescription>
+                </ToolMeta>
               </ToolHeader>
             </Tool>
           </Trace>
         </TraceCollapsibleContent>
       </TraceCollapsible>
       {/* While it runs, the head names the current step: the compact form of a work group. */}
-      <TraceCollapsible>
+      <TraceCollapsible variant="group">
         <TraceCollapsibleTrigger>
           <TraceLine status="running">
             <TraceIcon>
               <LoaderCircleIcon className="animate-spin" />
             </TraceIcon>
-            <TraceTitle>Running <code className="font-mono">{test}</code></TraceTitle>
-            <TraceDescription>step 4, 12s</TraceDescription>
+            <TraceTitle>Running</TraceTitle>
+            <TraceTarget code>{test}</TraceTarget>
+            <TraceMeta>step 4, 12s</TraceMeta>
           </TraceLine>
         </TraceCollapsibleTrigger>
         <TraceCollapsibleContent>
           <Trace>
             <Tool>
               <ToolHeader>
-                <ToolTitle>Ran <code className="font-mono">{install}</code></ToolTitle>
+                <ToolTitle>Ran</ToolTitle>
+                <ToolTarget code>{install}</ToolTarget>
               </ToolHeader>
             </Tool>
             <Tool state="output-error">
               <ToolHeader>
-                <ToolTitle>Failed to run <code className="font-mono">{lint}</code></ToolTitle>
+                <ToolTitle>Failed to run</ToolTitle>
+                <ToolTarget code>{lint}</ToolTarget>
               </ToolHeader>
             </Tool>
             <Tool>
               <ToolHeader>
-                <ToolTitle>Ran <code className="font-mono">{build}</code></ToolTitle>
+                <ToolTitle>Ran</ToolTitle>
+                <ToolTarget code>{build}</ToolTarget>
               </ToolHeader>
             </Tool>
             <Tool state="input-available">
               <ToolHeader>
-                <ToolTitle>Running <code className="font-mono">{test}</code></ToolTitle>
+                <ToolTitle>Running</ToolTitle>
+                <ToolTarget code>{test}</ToolTarget>
               </ToolHeader>
               <ToolContent>
                 <ToolOutput output={`✓ ${fieldTest} (${migrateRun.fieldTests.length} tests)`} />

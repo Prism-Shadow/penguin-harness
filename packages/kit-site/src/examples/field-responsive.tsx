@@ -24,11 +24,11 @@ export function FieldResponsive() {
               </FieldContent>
               <Input id="name" placeholder={person.name} required />
             </Field>
-            <Field orientation="responsive">
-              <Button type="submit">Submit</Button>
+            <Field orientation="horizontal" className="justify-end">
               <Button type="button" variant="outline">
                 Cancel
               </Button>
+              <Button type="submit">Submit</Button>
             </Field>
           </FieldGroup>
         </FieldSet>

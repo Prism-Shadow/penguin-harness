@@ -47,7 +47,7 @@ export function TerminalError() {
         </TraceCollapsibleTrigger>
         <TraceCollapsibleContent>
           <CodeBlock size="sm">
-            <CodeBlockContent wrap className="max-h-64">
+            <CodeBlockContent wrap>
               {LINT_OUTPUT}
             </CodeBlockContent>
           </CodeBlock>

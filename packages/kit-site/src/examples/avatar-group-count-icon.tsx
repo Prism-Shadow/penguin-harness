@@ -18,18 +18,18 @@ export function AvatarGroupCountIconExample() {
     <AvatarGroup className="grayscale">
       <Avatar>
         <AvatarImage src={`${import.meta.env.BASE_URL}avatars/02.png`} alt={person.name} />
-        <AvatarFallback>{person.initials}</AvatarFallback>
+        <AvatarFallback />
       </Avatar>
       <Avatar>
         <AvatarImage src={`${import.meta.env.BASE_URL}avatars/03.png`} alt={first.name} />
-        <AvatarFallback>{first.initials}</AvatarFallback>
+        <AvatarFallback />
       </Avatar>
       <Avatar>
         <AvatarImage
           src={`${import.meta.env.BASE_URL}avatars/10.png`}
           alt={second.name}
         />
-        <AvatarFallback>{second.initials}</AvatarFallback>
+        <AvatarFallback />
       </Avatar>
       <AvatarGroupCount>
         <PlusIcon />

@@ -27,7 +27,7 @@ export function MessageGroupDemo() {
         <Message>
           <MessageAvatar>
             <Avatar>
-              <AvatarFallback>{teammates.mira.initials}</AvatarFallback>
+              <AvatarFallback />
             </Avatar>
           </MessageAvatar>
           <MessageContent>

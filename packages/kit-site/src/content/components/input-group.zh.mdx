@@ -6,7 +6,7 @@ base: base
 component: true
 ---
 
-{/* en: sha256:b59c6a07d7c4 */}
+{/* en: sha256:33790aa43e22 */}
 
 import { InfoIcon as IconInfoCircle } from "lucide-react"
 
@@ -155,6 +155,15 @@ InputGroup
   previewClassName="h-56"
 />
 
+## 工具栏 \{#toolbar\}
+
+设 `size="sm"`，与其他小尺寸控件对齐。工具栏的一行只用一种尺寸：`sm` 下，`Button`、`SelectTrigger`、`InputGroup` 和 `Segmented` 都是 28px 高、13px 文字。
+
+<ComponentPreview
+  name="input-group-toolbar"
+  previewClassName="h-48"
+/>
+
 ## API 参考 \{#api-reference\}
 
 ### InputGroup
@@ -162,8 +171,9 @@ InputGroup
 包裹输入框和附加内容的主组件。
 
 | 属性 | 类型 | 默认值 |
-| ----------- | -------- | ------- |
-| `className` | `string` | -       |
+| ----------- | ------------------- | ----------- |
+| `size`      | `"sm" \| "default"` | `"default"` |
+| `className` | `string`            | -           |
 
 ```tsx
 <InputGroup>

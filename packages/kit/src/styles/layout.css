@@ -17,18 +17,16 @@
 @source inline("*:focus-visible:z-10");
 @source inline("*:has-[>[data-slot=code-block-title]]:min-w-0");
 @source inline("*:has-[>[data-slot=trace-line]]:flex");
-@source inline("*:has-[>[data-slot=trace-line]]:max-w-full");
 @source inline("*:has-[>[data-slot=trace-line]]:min-w-0");
 @source inline("*:has-[>[data-slot=trace-line]]:outline-none");
 @source inline("*:has-[>[data-slot=trace-line]]:text-left");
-@source inline("*:has-[>[data-slot=trace-line]]:w-fit");
+@source inline("*:has-[>[data-slot=trace-line]]:w-full");
 @source inline("*:min-h-0");
 @source inline("*:min-w-0");
 @source inline("*:w-full");
 @source inline("-bottom-12");
 @source inline("-left-12");
 @source inline("-ml-4");
-@source inline("-mt-1.5");
 @source inline("-mt-4");
 @source inline("-mx-1");
 @source inline("-right-12");
@@ -53,8 +51,6 @@
 @source inline("@md/field-group:*:w-auto");
 @source inline("@md/field-group:flex-row");
 @source inline("@md/field-group:has-[>[data-slot=field-content]]:[&>[role=checkbox],[role=radio]]:mt-px");
-@source inline("@md/field-group:has-[>[data-slot=field-content]]:items-start");
-@source inline("@md/field-group:items-center");
 @source inline("[&+[data-slot=item-content]]:flex-none");
 @source inline("[&::-webkit-search-cancel-button]:appearance-none");
 @source inline("[&::-webkit-search-decoration]:appearance-none");
@@ -228,6 +224,8 @@
 @source inline("border-transparent");
 @source inline("bottom-0");
 @source inline("bottom-3");
+@source inline("box-border");
+@source inline("col-span-2");
 @source inline("col-span-3");
 @source inline("col-span-full");
 @source inline("col-start-1");
@@ -317,8 +315,6 @@
 @source inline("data-[state=closed]:data-[side=right]:w-0");
 @source inline("data-[state=idle]:border-dashed");
 @source inline("data-[status=error]:*:data-[slot=trace-icon]:text-destructive");
-@source inline("data-[status=error]:font-medium");
-@source inline("data-[status=error]:text-foreground");
 @source inline("data-[status=pending]:*:data-[slot=trace-icon]:opacity-60");
 @source inline("data-[status=running]:*:data-[slot=trace-title]:shimmer");
 @source inline("data-[swipe-axis=x]:[--drawer-content-width:75%]");
@@ -413,6 +409,7 @@
 @source inline("data-swipe-dismiss:data-ending-style:ease-(--ease-drawer)");
 @source inline("data-swiping:duration-0");
 @source inline("data-vertical:flex-col");
+@source inline("data-vertical:h-4");
 @source inline("data-vertical:h-auto");
 @source inline("data-vertical:h-full");
 @source inline("data-vertical:items-stretch");
@@ -487,7 +484,6 @@
 @source inline("grid-cols-[fit-content(40%)_minmax(0,1fr)]");
 @source inline("grid-cols-[minmax(0,1fr)]");
 @source inline("grid-cols-[minmax(0,1fr)_auto_auto]");
-@source inline("grid-cols-[repeat(auto-fill,minmax(min(var(--stat-min,12rem),100%),1fr))]");
 @source inline("grid-cols-subgrid");
 @source inline("grid-flow-col");
 @source inline("group-aria-expanded/accordion-trigger:rotate-180");
@@ -578,9 +574,11 @@
 @source inline("h-1.5");
 @source inline("h-2");
 @source inline("h-2.5");
+@source inline("h-4");
 @source inline("h-40");
 @source inline("h-80");
 @source inline("h-9");
+@source inline("h-[18px]");
 @source inline("h-[28rem]");
 @source inline("h-[calc(100%-1px)]");
 @source inline("h-auto");
@@ -589,13 +587,11 @@
 @source inline("h-px");
 @source inline("h-svh");
 @source inline("has-[>[data-slot=field-content]]:[&>[role=checkbox],[role=radio]]:mt-px");
-@source inline("has-[>[data-slot=field-content]]:items-start");
 @source inline("has-[>[data-slot=field]]:flex-col");
 @source inline("has-[>[data-slot=field]]:w-full");
 @source inline("has-[>[data-slot=select-group]]:p-0");
 @source inline("has-[>a,>button]:hover:bg-muted/50");
 @source inline("has-[>textarea]:h-auto");
-@source inline("has-[[data-status=error]]:text-foreground");
 @source inline("has-[select:disabled]:opacity-50");
 @source inline("has-aria-expanded:bg-muted/50");
 @source inline("has-data-[slot=card-action]:grid-cols-[minmax(0,1fr)_auto]");
@@ -690,7 +686,6 @@
 @source inline("max-[38rem]:in-data-[side=right]:max-w-[100vw]");
 @source inline("max-h-(--available-height)");
 @source inline("max-h-(--drawer-content-max-height,none)");
-@source inline("max-h-64");
 @source inline("max-h-72");
 @source inline("max-sm:col-start-1");
 @source inline("max-sm:has-data-[slot=section-action]:grid-cols-[minmax(0,1fr)]");
@@ -735,8 +730,6 @@
 @source inline("min-w-24");
 @source inline("min-w-32");
 @source inline("min-w-[14ch]");
-@source inline("min-w-[calc(var(--anchor-width)+--spacing(7))]");
-@source inline("min-w-[max(var(--anchor-width),--spacing(32))]");
 @source inline("min-w-[max(var(--anchor-width),--spacing(36))]");
 @source inline("min-w-full");
 @source inline("min-w-max");
@@ -873,7 +866,6 @@
 @source inline("sm:flex");
 @source inline("sm:flex-row");
 @source inline("sm:flex-wrap");
-@source inline("sm:grow-0");
 @source inline("sm:hidden");
 @source inline("sm:justify-end");
 @source inline("sm:min-h-0");

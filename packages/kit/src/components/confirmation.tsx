@@ -138,7 +138,24 @@ function Confirmation({
   )
 }
 
-/** The question, with a shield mark while it waits. */
+/**
+ * A small line over the title naming the tool that asks ("Run command", "Push"). The title then
+ * says what is being approved in the person's terms, not the tool's name a second time.
+ */
+function ConfirmationCaption({ className, ...props }: React.ComponentProps<"div">) {
+  return (
+    <div
+      data-slot="confirmation-caption"
+      className={cn("pk-confirmation-caption min-w-0 wrap-break-word", className)}
+      {...props}
+    />
+  )
+}
+
+/**
+ * The question, with a shield mark while it waits: what is being approved ("Publish to npm"),
+ * not the name of the tool (that is the `ConfirmationCaption`, or the row above).
+ */
 function ConfirmationTitle({ className, children, ...props }: React.ComponentProps<"div">) {
   const { state, titleId } = useConfirmation()
   return (
@@ -462,6 +479,7 @@ function ConfirmationQueueNext({
 
 export {
   Confirmation,
+  ConfirmationCaption,
   ConfirmationTitle,
   ConfirmationDescription,
   ConfirmationRequest,

@@ -1,12 +1,15 @@
 import { renderToStaticMarkup } from "react-dom/server"
 import { describe, expect, it } from "vitest"
 
+import { Checkbox } from "../src/components/checkbox"
 import { hexToHsv, hsvToHex, normalizeHex } from "../src/components/color-picker"
 import { DatePicker } from "../src/components/date-picker"
 import { acceptsFile, FileUpload, FileUploadOverlay } from "../src/components/file-upload"
 import { formatHotkey } from "../src/components/hotkey-input"
+import { InputGroup } from "../src/components/input-group"
 import { KitProvider } from "../src/components/kit-provider"
 import { Segmented, SegmentedItem } from "../src/components/segmented"
+import { Separator } from "../src/components/separator"
 import { TagInput } from "../src/components/tag-input"
 import { clampValue, dateValue, parseDate, parseDateTime, parseTime } from "../src/lib/date-time"
 
@@ -97,5 +100,31 @@ describe("FileUploadOverlay", () => {
     )
     expect(open).toContain('data-slot="file-upload-overlay"')
     expect(open).toContain("Attach to message")
+  })
+})
+
+describe("d1 K5 control contracts", () => {
+  it("marks a vertical Separator that carries its own height, so it centres on its row", () => {
+    const sized = (className?: string, style?: React.CSSProperties) =>
+      renderToStaticMarkup(<Separator orientation="vertical" className={className} style={style} />).includes("data-sized")
+    expect(sized("h-4")).toBe(true)
+    expect(sized("data-[orientation=vertical]:h-4")).toBe(true)
+    expect(sized("mx-2 h-[18px]")).toBe(true)
+    expect(sized("size-4")).toBe(true)
+    expect(sized(undefined, { height: 12 })).toBe(true)
+    expect(sized()).toBe(false)
+    expect(sized("h-full")).toBe(false)
+    expect(sized("mx-2 shrink-0")).toBe(false)
+    expect(renderToStaticMarkup(<Separator className="h-4" />)).not.toContain("data-sized")
+  })
+  it("draws a dash, not a check, in an indeterminate Checkbox", () => {
+    const html = renderToStaticMarkup(<Checkbox indeterminate aria-label="Select all" />)
+    expect(html).toContain('aria-checked="mixed"')
+    expect(html).toContain("data-indeterminate")
+    expect(html).toContain('data-slot="checkbox-dash"')
+  })
+  it("passes the InputGroup size to the recipe", () => {
+    expect(renderToStaticMarkup(<InputGroup size="sm" />)).toContain('data-size="sm"')
+    expect(renderToStaticMarkup(<InputGroup />)).toContain('data-size="default"')
   })
 })

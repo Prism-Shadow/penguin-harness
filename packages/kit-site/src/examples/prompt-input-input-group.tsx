@@ -166,7 +166,7 @@ export function PromptInputInputGroup() {
                   <InputGroupButton
                     size="sm"
                     variant="outline"
-                    className="ml-auto"
+                    className="ml-auto rounded-full px-3"
                   />
                 }
               >
@@ -206,6 +206,7 @@ export function PromptInputInputGroup() {
                   <InputGroupButton
                     size="sm"
                     variant="outline"
+                    className="rounded-full px-3"
                   />
                 }
               >

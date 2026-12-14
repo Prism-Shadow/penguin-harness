@@ -35,7 +35,7 @@ export function TerminalBasic() {
         </TraceCollapsibleTrigger>
         <TraceCollapsibleContent>
           <CodeBlock size="sm">
-            <CodeBlockContent wrap className="max-h-64">
+            <CodeBlockContent wrap>
               {BUILD_OUTPUT}
             </CodeBlockContent>
           </CodeBlock>

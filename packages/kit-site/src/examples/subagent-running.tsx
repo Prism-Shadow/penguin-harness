@@ -7,6 +7,7 @@ import {
   TraceCollapsibleTrigger,
   TraceIcon,
   TraceLine,
+  TraceTarget,
   TraceTitle,
 } from "@prismshadow/penguin-kit"
 
@@ -28,13 +29,15 @@ export function SubagentRunning() {
               <TraceIcon>
                 <CircleCheckIcon />
               </TraceIcon>
-              <TraceTitle title="grep -rn refresh packages/web/test">Searched for <code className="font-mono">refresh</code></TraceTitle>
+              <TraceTitle>Searched for</TraceTitle>
+              <TraceTarget code title="grep -rn refresh packages/web/test">refresh</TraceTarget>
             </TraceLine>
             <TraceLine status="running">
               <TraceIcon>
                 <LoaderCircleIcon className="animate-spin" />
               </TraceIcon>
-              <TraceTitle title="packages/web/test/session-list.spec.ts">Reading <code className="font-mono">session-list.spec.ts</code></TraceTitle>
+              <TraceTitle>Reading</TraceTitle>
+              <TraceTarget code>packages/web/test/session-list.spec.ts</TraceTarget>
             </TraceLine>
           </Trace>
         </TraceCollapsibleContent>

@@ -4,11 +4,12 @@ import {
   SubagentChip,
   SubagentChipAvatar,
   SubagentChipDescription,
+  SubagentChipMeta,
   SubagentChipName,
   SubagentChipTag,
 } from "@prismshadow/penguin-kit"
 
-import { fixFlakyAgents as agents, sessions } from "../blocks/demo-data"
+import { fixFlakyAgents as agents, sessions, usd } from "../blocks/demo-data"
 
 // The spec the Reviewer reads, by its file name so the line has room for it.
 const spec = sessions.fixFlaky.files![1].path.split("/").pop()
@@ -41,6 +42,7 @@ export function SubagentChipDemo() {
         </SubagentChipAvatar>
         <SubagentChipName>Planner</SubagentChipName>
         <SubagentChipTag>{agents.planner.tag}</SubagentChipTag>
+        <SubagentChipMeta>{usd(agents.planner.cost)}</SubagentChipMeta>
       </SubagentChip>
       <SubagentChip status="error">
         <SubagentChipAvatar>

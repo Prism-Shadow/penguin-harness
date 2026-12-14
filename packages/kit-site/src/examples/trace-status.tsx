@@ -9,6 +9,7 @@ import {
   Trace,
   TraceIcon,
   TraceLine,
+  TraceTarget,
   TraceTitle,
 } from "@prismshadow/penguin-kit"
 
@@ -20,25 +21,29 @@ export function TraceStatus() {
         <TraceIcon>
           <CircleCheckIcon />
         </TraceIcon>
-        <TraceTitle>Ran <code className="font-mono">pnpm install</code></TraceTitle>
+        <TraceTitle>Ran</TraceTitle>
+        <TraceTarget code>pnpm install</TraceTarget>
       </TraceLine>
       <TraceLine status="error">
         <TraceIcon>
           <CircleXIcon />
         </TraceIcon>
-        <TraceTitle>Failed to run <code className="font-mono">pnpm lint</code></TraceTitle>
+        <TraceTitle>Failed to run</TraceTitle>
+        <TraceTarget code>pnpm lint</TraceTarget>
       </TraceLine>
       <TraceLine status="running">
         <TraceIcon>
           <LoaderCircleIcon className="animate-spin" />
         </TraceIcon>
-        <TraceTitle>Running <code className="font-mono">pnpm build</code></TraceTitle>
+        <TraceTitle>Running</TraceTitle>
+        <TraceTarget code>pnpm build</TraceTarget>
       </TraceLine>
       <TraceLine status="pending">
         <TraceIcon>
           <CircleIcon />
         </TraceIcon>
-        <TraceTitle>Run <code className="font-mono">pnpm test</code></TraceTitle>
+        <TraceTitle>Run</TraceTitle>
+        <TraceTarget code>pnpm test</TraceTarget>
       </TraceLine>
     </Trace>
   )

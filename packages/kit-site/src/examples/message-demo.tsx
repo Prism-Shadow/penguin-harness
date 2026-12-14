@@ -1,4 +1,5 @@
 import {
+  AgentAvatar,
   Avatar,
   AvatarFallback,
   AvatarImage,
@@ -26,7 +27,7 @@ export function MessageDemo() {
         <MessageAvatar>
           <Avatar>
             <AvatarImage src={`${import.meta.env.BASE_URL}${person.avatar}`} alt={person.name} />
-            <AvatarFallback>{person.initials}</AvatarFallback>
+            <AvatarFallback />
           </Avatar>
         </MessageAvatar>
         <MessageContent>
@@ -40,9 +41,7 @@ export function MessageDemo() {
       </Message>
       <Message>
         <MessageAvatar>
-          <Avatar>
-            <AvatarFallback>A</AvatarFallback>
-          </Avatar>
+          <AgentAvatar id="agent_coder" />
         </MessageAvatar>
         <MessageContent>
           <Bubble variant="muted">
@@ -54,7 +53,7 @@ export function MessageDemo() {
         <MessageAvatar>
           <Avatar>
             <AvatarImage src={`${import.meta.env.BASE_URL}${person.avatar}`} alt={person.name} />
-            <AvatarFallback>{person.initials}</AvatarFallback>
+            <AvatarFallback />
           </Avatar>
         </MessageAvatar>
         <MessageContent>
@@ -66,9 +65,7 @@ export function MessageDemo() {
       </Message>
       <Message>
         <MessageAvatar>
-          <Avatar>
-            <AvatarFallback>A</AvatarFallback>
-          </Avatar>
+          <AgentAvatar id="agent_coder" />
         </MessageAvatar>
         <MessageContent>
           <BubbleGroup>

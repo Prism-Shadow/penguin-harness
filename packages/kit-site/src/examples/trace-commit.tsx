@@ -9,6 +9,8 @@ import {
   CodeBlock,
   CodeBlockContent,
   CodeBlockLine,
+  TraceMeta,
+  TraceTarget,
 } from "@prismshadow/penguin-kit"
 import {
   Sheet,
@@ -23,7 +25,6 @@ import {
   TraceCollapsible,
   TraceCollapsibleContent,
   TraceCollapsibleTrigger,
-  TraceDescription,
   TraceIcon,
   TraceLine,
   TraceTitle,
@@ -111,10 +112,9 @@ export function TraceCommit() {
             <TraceIcon>
               <GitCommitHorizontalIcon />
             </TraceIcon>
-            <TraceTitle>
-              Committed <code className="font-mono">{fixFlakyCommit.hash}</code>
-              {": Wait for the session list before checking the selection"}
-            </TraceTitle>
+            <TraceTitle>Committed</TraceTitle>
+            <TraceTarget>Wait for the session list before checking the selection</TraceTarget>
+            <TraceMeta className="font-mono">{fixFlakyCommit.hash}</TraceMeta>
           </TraceLine>
         </TraceCollapsibleTrigger>
         <TraceCollapsibleContent>
@@ -126,13 +126,11 @@ export function TraceCommit() {
                     <TraceIcon>
                       {file.created ? <FilePlusIcon /> : <FilePenIcon />}
                     </TraceIcon>
-                    <TraceTitle>
-                      {file.created ? "Added" : "Edited"}{" "}
-                      <code className="font-mono">{file.path}</code>
-                    </TraceTitle>
-                    <TraceDescription className="font-mono">
+                    <TraceTitle>{file.created ? "Added" : "Edited"}</TraceTitle>
+                    <TraceTarget code>{file.path}</TraceTarget>
+                    <TraceMeta>
                       +{file.added} −{file.removed}
-                    </TraceDescription>
+                    </TraceMeta>
                     <TraceIcon>
                       <ChevronRightIcon />
                     </TraceIcon>

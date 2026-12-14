@@ -9,6 +9,7 @@ import {
   ConfirmationAccepted,
   ConfirmationAction,
   ConfirmationActions,
+  ConfirmationCaption,
   ConfirmationRejected,
   ConfirmationRequest,
   ConfirmationTitle,
@@ -17,8 +18,9 @@ import {
   ToolHeader,
   ToolInput,
   ToolOutput,
-  ToolTitle,
   type ToolState,
+  ToolTarget,
+  ToolTitle,
 } from "@prismshadow/penguin-kit"
 
 const command = "git push origin fix/session-list"
@@ -46,9 +48,8 @@ export function ToolApproval() {
     <div className="flex w-full max-w-md flex-col gap-3">
       <Tool state={state}>
         <ToolHeader>
-          <ToolTitle>
-            Run <code className="font-mono">{command}</code>
-          </ToolTitle>
+          <ToolTitle>Run</ToolTitle>
+          <ToolTarget code>{command}</ToolTarget>
         </ToolHeader>
         <ToolContent>
           <ToolInput input={{ command }} />
@@ -56,7 +57,8 @@ export function ToolApproval() {
         </ToolContent>
       </Tool>
       <Confirmation state={state} approval={{ approved }}>
-        <ConfirmationTitle>Allow the agent to run this command?</ConfirmationTitle>
+        <ConfirmationCaption>Run command</ConfirmationCaption>
+        <ConfirmationTitle>Push the fix branch to origin</ConfirmationTitle>
         <ConfirmationRequest>
           <CodeBlock size="sm">
             <CodeBlockContent wrap>{command}</CodeBlockContent>

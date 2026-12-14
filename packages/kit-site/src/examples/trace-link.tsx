@@ -9,6 +9,7 @@ import {
   Trace,
   TraceIcon,
   TraceLine,
+  TraceTarget,
   TraceTitle,
 } from "@prismshadow/penguin-kit"
 
@@ -25,7 +26,8 @@ export function TraceLink() {
           <TraceIcon>
             <FileTextIcon />
           </TraceIcon>
-          <TraceTitle>Read <code className="font-mono">{fieldFile}</code></TraceTitle>
+          <TraceTitle>Read</TraceTitle>
+          <TraceTarget code>{fieldFile}</TraceTarget>
           <TraceIcon>
             <ChevronRightIcon />
           </TraceIcon>

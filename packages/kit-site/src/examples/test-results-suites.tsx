@@ -86,7 +86,7 @@ function TestRow({ test }: { test: Test }) {
         </TraceCollapsibleTrigger>
         <TraceCollapsibleContent>
           <CodeBlock size="sm">
-            <CodeBlockContent wrap className="max-h-64">
+            <CodeBlockContent wrap>
               {test.error}
             </CodeBlockContent>
           </CodeBlock>

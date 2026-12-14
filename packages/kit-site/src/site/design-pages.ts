@@ -37,7 +37,7 @@ export const designPages: DesignPage[] = [
   page("color", "Color", "颜色", "Neutral surfaces. Color is for status, brand marks and sidebar destinations.", "中性色的表面，颜色只给状态、品牌标志和侧边栏入口。", ["Color"]),
   page("typography", "Typography", "排版", "Geist and Geist Mono, 13–14px in product UI.", "Geist 与 Geist Mono，产品界面用 13–14px。", ["Typography"]),
   page("shape", "Shape and elevation", "形状与层级", "Radius and shadow show how deep a surface sits.", "圆角和阴影表示表面所处的深度。", ["Shape", "Elevation"]),
-  page("density", "Density and spacing", "密度与间距", "32px controls on a 4px grid.", "32px 的控件，4px 的网格。", ["Density and spacing"]),
+  page("density", "Density and spacing", "密度与间距", "32px controls on a 4px grid.", "32px 的控件，4px 的网格。", ["Density and spacing", "Theme packs"]),
   page("long-content", "Long content", "长内容", "Long names, paths and numbers never widen the page.", "长名称、路径和数字绝不撑宽页面。", ["Long content"]),
   page("focus", "Focus and state", "焦点与状态", "Keyboard focus is always visible.", "键盘焦点始终可见。", ["Focus and state"]),
   page("motion", "Motion", "动效", "Quick and quiet. What moves runs on a spring.", "快而安静。会移动的东西都用弹簧。", ["Motion"]),

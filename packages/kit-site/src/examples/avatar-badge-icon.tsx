@@ -15,7 +15,7 @@ export function AvatarBadgeIconExample() {
   return (
     <Avatar className="grayscale">
       <AvatarImage src={`${import.meta.env.BASE_URL}avatars/03.png`} alt={teammate.name} />
-      <AvatarFallback>{teammate.initials}</AvatarFallback>
+      <AvatarFallback />
       <AvatarBadge>
         <PlusIcon />
       </AvatarBadge>

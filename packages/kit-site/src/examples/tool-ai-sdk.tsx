@@ -16,7 +16,7 @@ const part = {
 export function ToolAiSdk() {
   return (
     <Tool defaultOpen className="max-w-md">
-      <ToolHeader type={part.type} state={part.state} />
+      <ToolHeader type={part.type} state={part.state} input={part.input} />
       <ToolContent>
         <ToolInput input={part.input} />
         <ToolOutput

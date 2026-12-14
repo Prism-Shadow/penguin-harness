@@ -1,6 +1,9 @@
 import { CircleXIcon, FileCodeIcon, LayersIcon } from "lucide-react"
 
 import {
+  CodeBlock,
+  CodeBlockContent,
+  CodeBlockLine,
   Trace,
   TraceCollapsible,
   TraceCollapsibleContent,
@@ -83,13 +86,13 @@ export function StackTraceFrames() {
                 </TraceLine>
               </TraceCollapsibleTrigger>
               <TraceCollapsibleContent>
-                <ol tabIndex={0} className="flex flex-col gap-1 overflow-x-auto rounded-md bg-muted p-3 font-mono text-xs outline-none focus-visible:outline-2 focus-visible:outline-solid focus-visible:-outline-offset-2 focus-visible:outline-ring">
-                  {internalFrames.map((frame) => (
-                    <li key={frame.line} className="whitespace-nowrap">
-                      {frame.line}
-                    </li>
-                  ))}
-                </ol>
+                <CodeBlock size="sm">
+                  <CodeBlockContent>
+                    {internalFrames.map((frame) => (
+                      <CodeBlockLine key={frame.line}>{frame.line}</CodeBlockLine>
+                    ))}
+                  </CodeBlockContent>
+                </CodeBlock>
               </TraceCollapsibleContent>
             </TraceCollapsible>
           </Trace>

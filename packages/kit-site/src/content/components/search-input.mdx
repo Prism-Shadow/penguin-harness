@@ -36,7 +36,7 @@ For other addons, such as a result count, build your own search box from an [`In
 
 ### SearchInput
 
-Accepts the props of an `<input>` (other than `type`); they reach the input.
+Accepts the props of an `<input>` (other than `type` and `size`); they reach the input.
 
 | Prop | Type | Default | Description |
 | --- | --- | --- | --- |
@@ -44,3 +44,4 @@ Accepts the props of an `<input>` (other than `type`); they reach the input.
 | `defaultValue` | `string` | `""` | The text, uncontrolled. |
 | `onValueChange` | `(value: string) => void` | - | Called on every change, and with `""` on clear. |
 | `onClear` | `() => void` | - | Called when the clear button or Escape empties the box. |
+| `size` | `"sm" \| "default"` | `"default"` | The size of its `InputGroup`. `"sm"` is the 28px toolbar size. |

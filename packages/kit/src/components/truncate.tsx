@@ -73,12 +73,12 @@ function Truncate({
       {...props}
     >
       {head ? (
-        <span data-truncate-part="head" className="min-w-0 truncate">
+        <span data-truncate-part="head" className="min-w-0 truncate whitespace-pre">
           {head}
         </span>
       ) : null}
       {end ? (
-        <span data-truncate-part="tail" className="max-w-full min-w-0 shrink-0 truncate">
+        <span data-truncate-part="tail" className="max-w-full min-w-0 shrink-0 truncate whitespace-pre">
           {end}
         </span>
       ) : null}

@@ -8,13 +8,14 @@ import {
   CollapsibleContent,
   CollapsibleTrigger,
 } from "./collapsible"
+import { Truncate } from "./truncate"
 
 function Trace({ className, ...props }: React.ComponentProps<"div">) {
   return (
     <div
       data-slot="trace"
       className={cn(
-        "pk-trace flex w-full min-w-0 flex-col *:has-[>[data-slot=trace-line]]:flex *:has-[>[data-slot=trace-line]]:w-fit *:has-[>[data-slot=trace-line]]:max-w-full *:has-[>[data-slot=trace-line]]:min-w-0 *:has-[>[data-slot=trace-line]]:text-left *:has-[>[data-slot=trace-line]]:outline-none",
+        "pk-trace flex w-full min-w-0 flex-col *:has-[>[data-slot=trace-line]]:flex *:has-[>[data-slot=trace-line]]:w-full *:has-[>[data-slot=trace-line]]:min-w-0 *:has-[>[data-slot=trace-line]]:text-left *:has-[>[data-slot=trace-line]]:outline-none",
         className
       )}
       {...props}
@@ -22,6 +23,13 @@ function Trace({ className, ...props }: React.ComponentProps<"div">) {
   )
 }
 
+/**
+ * One row of work, the full width of its list, with a fixed anatomy:
+ * `TraceIcon`, `TraceTitle` (what was done, a word or two), `TraceTarget` (what it was done to: a
+ * path, a command, a query; it takes the free space and is the part that truncates) and
+ * `TraceMeta` (a duration, a count, `+12 −3`; at the row's end, never cut). Every row of a list
+ * is set alike (14px, regular, muted): a failed row is told by its mark and its word.
+ */
 function TraceLine({
   className,
   status,
@@ -34,7 +42,7 @@ function TraceLine({
       data-slot="trace-line"
       data-status={status}
       className={cn(
-        "pk-trace-line flex w-fit max-w-full min-w-0 items-center text-muted-foreground transition-colors in-[a]:cursor-pointer in-[a:hover,button:hover]:text-foreground data-[status=error]:font-medium data-[status=error]:text-foreground data-[status=error]:*:data-[slot=trace-icon]:text-destructive data-[status=pending]:*:data-[slot=trace-icon]:opacity-60 data-[status=running]:*:data-[slot=trace-title]:shimmer",
+        "pk-trace-line flex w-full min-w-0 items-center text-muted-foreground transition-colors in-[a]:cursor-pointer in-[a:hover,button:hover]:text-foreground data-[status=error]:*:data-[slot=trace-icon]:text-destructive data-[status=pending]:*:data-[slot=trace-icon]:opacity-60 data-[status=running]:*:data-[slot=trace-title]:shimmer",
         className
       )}
       {...props}
@@ -64,7 +72,7 @@ function TraceTitle({ className, ref, ...props }: React.ComponentProps<"span">) 
       ref={composedRef}
       data-slot="trace-title"
       className={cn(
-        "pk-trace-title min-w-0 truncate motion-reduce:shimmer-none",
+        "pk-trace-title min-w-0 motion-reduce:shimmer-none",
         className
       )}
       {...props}
@@ -72,6 +80,70 @@ function TraceTitle({ className, ref, ...props }: React.ComponentProps<"span">) 
   )
 }
 
+/**
+ * What the row acted on, after the title: a path, a command, a query, or a short description.
+ * It takes the row's free space and is the part that gives way. `code` sets it in the code face
+ * (a path, a command, an ID) and cuts it in the middle, so the file name at its end survives;
+ * otherwise it is cut at the end. `position` overrides where the cut goes. The full text is the
+ * title while it is cut. Pass a plain string to get the cut; other children are cut at the end.
+ */
+/**
+ * How many characters a middle cut keeps at the end of a target: the last path segment
+ * (`…/field.tsx`), or for a command with no path its last word (`… --frozen-lockfile`).
+ */
+function targetTail(text: string) {
+  const slash = Math.max(text.lastIndexOf("/", text.length - 2), text.lastIndexOf("\\", text.length - 2))
+  const space = text.lastIndexOf(" ", text.length - 2)
+  const at = slash > 0 ? slash : space
+  return at > 0 ? text.length - at : undefined
+}
+
+function TraceTarget({
+  className,
+  children,
+  code = false,
+  position,
+  title,
+  ...props
+}: React.ComponentProps<"span"> & {
+  code?: boolean
+  position?: "end" | "middle"
+}) {
+  return (
+    <span
+      data-slot="trace-target"
+      data-code={code || undefined}
+      className={cn("pk-trace-target flex min-w-0 flex-1", code && "font-mono", className)}
+      {...props}
+    >
+      {typeof children === "string" ? (
+        <Truncate position={position ?? (code ? "middle" : "end")} tail={targetTail(children)} title={title}>
+          {children}
+        </Truncate>
+      ) : (
+        <span className="min-w-0 truncate" title={title}>
+          {children}
+        </span>
+      )}
+    </span>
+  )
+}
+
+/**
+ * The row's trailing figures: a duration, a count, `+12 −3`, "1 failed". It sits at the row's end
+ * in tabular figures and never shrinks, so the figures of a list form one column.
+ */
+function TraceMeta({ className, ...props }: React.ComponentProps<"span">) {
+  return (
+    <span
+      data-slot="trace-meta"
+      className={cn("pk-trace-meta ms-auto flex shrink-0 items-center whitespace-nowrap tabular-nums", className)}
+      {...props}
+    />
+  )
+}
+
+/** A short muted fact right after the title. Figures that should line up go in `TraceMeta`. */
 function TraceDescription({
   className,
   ...props
@@ -88,11 +160,47 @@ function TraceDescription({
   )
 }
 
+type TraceCollapsibleContextValue = {
+  sticky: boolean
+  /** False once the collapsible has mounted with no content part: its line is then not a button. */
+  disclosing: boolean
+  registerContent: () => () => void
+}
+
+const TraceCollapsibleContext = React.createContext<TraceCollapsibleContextValue>({
+  sticky: false,
+  disclosing: true,
+  registerContent: () => () => {},
+})
+
+/** True inside a row that wraps the trigger (a header with actions): the row is the sticky head. */
+const TraceHeadRowContext = React.createContext(false)
+
+/**
+ * The props of the element that sticks: the trigger, or the row a header puts around it. Inside a
+ * MessageScroller an open collapsible's head stays at the top of the scroller while its body
+ * scrolls under it, and lets go when the body ends.
+ */
+function useTraceStickyHead() {
+  const { sticky } = React.useContext(TraceCollapsibleContext)
+  return sticky ? { "data-sticky-head": "" } : {}
+}
+
+/**
+ * A row that opens. `variant="group"` marks the head of a group of rows (a turn's work): its
+ * title is medium, and the open rows under it stick beneath it. `sticky={false}` keeps the head
+ * from sticking inside a MessageScroller. With no content part inside, the line is plain text:
+ * no chevron, not a button.
+ */
 function TraceCollapsible({
   className,
+  variant = "default",
+  sticky = true,
   ...props
-}: Omit<React.ComponentProps<typeof Collapsible>, "open"> &
-  (
+}: Omit<React.ComponentProps<typeof Collapsible>, "open"> & {
+  variant?: "default" | "group"
+  sticky?: boolean
+} & (
     | { open?: undefined }
     | {
         open: boolean
@@ -101,15 +209,32 @@ function TraceCollapsible({
         >
       }
   )) {
+  const [contents, setContents] = React.useState(0)
+  const [settled, setSettled] = React.useState(false)
+  const registerContent = React.useCallback(() => {
+    setContents((n) => n + 1)
+    return () => setContents((n) => n - 1)
+  }, [])
+  // Children's layout effects run first, so by now every content part has registered.
+  React.useLayoutEffect(() => setSettled(true), [])
+  const disclosing = !settled || contents > 0
+  const context = React.useMemo(
+    () => ({ sticky, disclosing, registerContent }),
+    [sticky, disclosing, registerContent]
+  )
   return (
-    <Collapsible
-      data-slot="trace-collapsible"
-      className={cn(
-        "pk-trace-collapsible flex w-full min-w-0 flex-col",
-        className
-      )}
-      {...props}
-    />
+    <TraceCollapsibleContext.Provider value={context}>
+      <Collapsible
+        data-slot="trace-collapsible"
+        data-variant={variant}
+        data-sticky={sticky || undefined}
+        className={cn(
+          "pk-trace-collapsible flex w-full min-w-0 flex-col",
+          className
+        )}
+        {...props}
+      />
+    </TraceCollapsibleContext.Provider>
   )
 }
 
@@ -118,17 +243,37 @@ function TraceCollapsibleTrigger({
   children,
   ...props
 }: React.ComponentProps<typeof CollapsibleTrigger>) {
+  const { disclosing } = React.useContext(TraceCollapsibleContext)
+  const inRow = React.useContext(TraceHeadRowContext)
+  const head = useTraceStickyHead()
+  const classes = cn(
+    "pk-trace-collapsible-trigger group/trace-collapsible-trigger flex w-full min-w-0 items-center text-left text-muted-foreground transition-colors outline-none",
+    disclosing && "hover:text-foreground",
+    className
+  )
+  if (!disclosing) {
+    // Nothing to open: the line is text, with no chevron and no button semantics.
+    const { render: _render, nativeButton: _nativeButton, disabled: _disabled, ...rest } = props
+    return (
+      <div
+        data-slot="trace-collapsible-trigger"
+        data-static=""
+        className={classes}
+        {...(rest as React.ComponentProps<"div">)}
+      >
+        {children}
+      </div>
+    )
+  }
   return (
     <CollapsibleTrigger
       data-slot="trace-collapsible-trigger"
-      className={cn(
-        "pk-trace-collapsible-trigger group/trace-collapsible-trigger flex w-fit max-w-full min-w-0 items-center text-left text-muted-foreground transition-colors outline-none hover:text-foreground has-[[data-status=error]]:text-foreground",
-        className
-      )}
+      className={classes}
+      {...(inRow ? {} : head)}
       {...props}
     >
       {children}
-      <TraceIcon className="motion-chevron group-aria-expanded/trace-collapsible-trigger:rotate-90">
+      <TraceIcon data-slot="trace-chevron" className="motion-chevron group-aria-expanded/trace-collapsible-trigger:rotate-90">
         <ChevronRightIcon />
       </TraceIcon>
     </CollapsibleTrigger>
@@ -140,10 +285,12 @@ function TraceCollapsibleContent({
   children,
   ...props
 }: React.ComponentProps<typeof CollapsibleContent>) {
+  const { registerContent } = React.useContext(TraceCollapsibleContext)
+  React.useLayoutEffect(() => registerContent(), [registerContent])
   return (
     <CollapsibleContent
       data-slot="trace-collapsible-content"
-      className="pk-trace-collapsible-content min-w-0 overflow-hidden"
+      className="pk-trace-collapsible-content min-w-0"
       {...props}
     >
       <div
@@ -164,8 +311,12 @@ export {
   TraceLine,
   TraceIcon,
   TraceTitle,
+  TraceTarget,
+  TraceMeta,
   TraceDescription,
   TraceCollapsible,
   TraceCollapsibleTrigger,
   TraceCollapsibleContent,
+  TraceHeadRowContext,
+  useTraceStickyHead,
 }

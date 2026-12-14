@@ -26,7 +26,7 @@ export default function EmptyAvatarGroup() {
             {teammateList.map((t) => (
               <Avatar key={t.email}>
                 {t.avatar ? <AvatarImage src={`${import.meta.env.BASE_URL}${t.avatar}`} alt={t.name} /> : null}
-                <AvatarFallback>{t.initials}</AvatarFallback>
+                <AvatarFallback />
               </Avatar>
             ))}
           </div>

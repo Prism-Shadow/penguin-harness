@@ -1,6 +1,9 @@
 import { CircleXIcon } from "lucide-react"
 
 import {
+  CodeBlock,
+  CodeBlockContent,
+  CodeBlockLine,
   Trace,
   TraceCollapsible,
   TraceCollapsibleContent,
@@ -38,25 +41,20 @@ export function StackTraceBasic() {
           </TraceLine>
         </TraceCollapsibleTrigger>
         <TraceCollapsibleContent>
-          <div tabIndex={0} className="flex flex-col gap-2 overflow-x-auto rounded-md bg-muted p-3 font-mono text-xs outline-none focus-visible:outline-2 focus-visible:outline-solid focus-visible:-outline-offset-2 focus-visible:outline-ring">
-            <p className="font-medium whitespace-pre-wrap text-destructive">
-              {error}
-            </p>
-            <ol className="flex flex-col gap-1">
+          <CodeBlock size="sm">
+            <CodeBlockContent>
+              <CodeBlockLine className="font-medium text-destructive">{error}</CodeBlockLine>
               {frames.map((frame, index) => (
-                <li
+                <CodeBlockLine
                   key={index}
-                  className={
-                    frame.includes("node_modules")
-                      ? "whitespace-nowrap"
-                      : "whitespace-nowrap text-foreground"
-                  }
+                  className={frame.includes("node_modules") ? "text-muted-foreground" : undefined}
                 >
+                  {"    "}
                   {frame}
-                </li>
+                </CodeBlockLine>
               ))}
-            </ol>
-          </div>
+            </CodeBlockContent>
+          </CodeBlock>
         </TraceCollapsibleContent>
       </TraceCollapsible>
     </Trace>

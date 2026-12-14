@@ -16,10 +16,10 @@ export default function AlertBannerDemo() {
           <KeyRoundIcon />
           <AlertDescription>You are still signed in with the password your admin set.</AlertDescription>
           <AlertAction className="flex items-center gap-1">
-            <Button size="xs" variant="outline">
+            <Button size="sm" variant="outline">
               Change it now
             </Button>
-            <Button size="icon-xs" variant="ghost" aria-label="Dismiss" onClick={() => setOpen(false)}>
+            <Button size="icon-sm" variant="ghost" aria-label="Dismiss" onClick={() => setOpen(false)}>
               <XIcon />
             </Button>
           </AlertAction>
@@ -32,7 +32,7 @@ export default function AlertBannerDemo() {
           days ago.
         </AlertDescription>
         <AlertAction>
-          <Button size="xs" variant="outline">
+          <Button size="sm" variant="outline">
             Reconnect
           </Button>
         </AlertAction>

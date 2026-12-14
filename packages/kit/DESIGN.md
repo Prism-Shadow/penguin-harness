@@ -13,7 +13,7 @@ The interface has one job: **let a person see at a glance what their agents are 
 ## Principles
 
 1. **Calm by default, loud only when it needs the person.** Running work is quiet. A pending approval, a failure or a finished task is where color goes, and then only on an icon, a dot or a word.
-2. **Dense, not cramped.** Desktop-first density (32px controls, 13–14px UI text), with whitespace used to group, never to fill.
+2. **Dense, not cramped.** Desktop-first density (32px controls at the stock spacing unit, 13–14px UI text), with whitespace used to group, never to fill.
 3. **Hierarchy through structure, not decoration.** Radius, elevation and weight follow how deep a surface sits. No gradients, no glow, no ornamental borders, no colored rules.
 4. **The brand is the logo.** The brand color appears in the PenguinHarness logo. It may appear on one primary call to action per view (the home hero's, for example), and even that is optional. It never appears as a bar, stripe, underline, marker or outline.
 5. **Bilingual by construction.** Every layout holds Chinese and English. CJK text is never squeezed by tracking, never set in all caps, and never truncated without a tooltip.
@@ -44,6 +44,7 @@ The palette is shadcn/ui's neutral scale: every neutral is achromatic (chroma 0)
 | `code` / `code-foreground` / `code-highlight` / `code-number` | `oklch(0.975 0 0)` / foreground / `oklch(0.94 0 0)` / muted | `oklch(0.205 0 0)` / foreground / `oklch(0.269 0 0)` / muted | A code block's well, its text, a highlighted line, line numbers |
 | Syntax `code-keyword` `code-string` `code-comment` `code-tag` `code-constant` `code-inserted` `code-deleted` `code-warning` | ink, glacier 248, muted, teal 200, violet 292, green 162, destructive, orange 60 | the same roles, lighter (`code-string` is `info`, `code-inserted` `success`) | Syntax colors. Each is at least 4.5:1 on `code` and on `code-highlight`; red appears only on a diff's deleted lines |
 | `overlay` | black at 10% | black at 10% | Modal scrim, with a light backdrop blur |
+| `lightbox-scrim` / `lightbox-ink` | black at 96% / `oklch(0.87 0 0)` | the same | The image lightbox's scrim and caption. The one scrim that hides the page: a full-screen picture is read alone, so no word behind it stays legible. Achromatic, like every neutral |
 
 Rules:
 
@@ -70,11 +71,12 @@ Rules:
 | Component heading: empty state | Geist, `tracking-tight` | 14 / 1.43 | 500 |
 | Body | Geist | 15–16 / 1.65 | 400 |
 | UI | Geist | 14 / 1.45 | 400 / 500 |
-| Dense UI (lists, menus, tables) | Geist | 13 / 1.4 | 400 / 500 |
+| Dense UI (lists, menus, tables) | Geist | 13 / 1.4 (see the note under the table) | 400 / 500 |
 | Caption | Geist | 12 / 1.35 | 400 |
 | Code | Geist Mono | 12.5–13 / 1.6 | 400 |
 
-- A command, path or rule inside UI text (a tool title, a hint, a status line) is set in the code face: Run `npm test`, not Run npm test.
+- The Dense UI row is the target, not yet what ships: menu items, select and combobox options and table cells render at 14 / 20 today, and a `sm` button at 12.8px. Whether dense rows move to 13px or the table moves to 14px is an open decision (review d1, D9, with the owner); until it is ruled, a dense row at 14 / 20 is not a defect.
+- A command, path or rule inside UI text (a tool title, a hint, a status line) is set in the code face: Run `npm test`, not Run npm test. In a tool row that is the target only (the path, command or query); the tool's name is a word and stays in the UI face.
 - The faces are Geist and Geist Mono, the pair ui.shadcn.com uses, so the kit reads like the shadcn/ui it stands in for. A page heading is told apart by weight, size and tracking, as there: semibold, and from 20px up `tracking-tight` (`tracking-tighter` on a 48px display line). Component headings (card, dialog, sheet, empty state, alert) are medium (500), not semibold, as in shadcn/ui. Body text is never tracked.
 - Chinese falls back to the platform UI face (PingFang SC, HarmonyOS Sans, MiSans, Microsoft YaHei UI). Type one half-width space between Chinese and Latin letters or digits (see the glossary); `text-autospace` only covers text that arrives at runtime without it. On a Chinese page the ellipsis, em dash and curly quotes also come from that face (a `unicode-range` alias that leads the stack under `:lang(zh)`): Geist would draw "……" as six small Latin dots. Under `:lang(zh)` the `--tracking-tight`/`--tracking-tighter` values are 0, so a tracked heading class never squeezes Chinese; an element marked `lang="en"` inside a Chinese page gets the Latin stack and the Latin tracking back.
 - The font is set in one place: `--font-sans-latin` holds the Latin stack (with the CJK faces behind it), `--font-sans` is that stack on an English page and `"PK CJK Punctuation", var(--font-sans-latin)` on a Chinese one, and `--font-mono` is the code face. An app changes its face by overriding `--font-sans-latin`, which carries to both languages; overriding `--font-sans` alone does not reach Chinese pages (`:root:lang(zh)` outranks `:root`).
@@ -94,11 +96,14 @@ Rules:
 | Popover, menu, select list, combobox list | `radius-lg` (10px) |
 | Card, dialog, alert dialog | `radius-xl` (14px) |
 | Toast | `radius-2xl` (18px, as shadcn/ui's) |
-| Side drawer, which floats 8px in from the edge | 24px (`--radius` × 2.4, as shadcn/ui's) |
+| Sheet (a panel docked to an edge) | none: flush with its edge and square, a hairline on the side that meets the page |
+| Drawer swiped in from the side, which floats 8px in from the edge | 24px (`--radius` × 2.4, as shadcn/ui's) |
+| Drawer from the bottom or the top | `radius-xl` on the two corners that face the page |
 | Docs demo stage (a hero, a preview) | `radius-2xl` |
 | Do/don’t frame on a docs page | `radius-xl` |
 | Code well (CodeBlock; the docs site's code) | `radius-2xl` (18px); `radius-xl` nested in a tool or an approval |
-| Badge, avatar, switch, slider thumb | full (pill) |
+| Badge, a person's avatar, switch, slider thumb | full (pill) |
+| Agent avatar, app icon tile (`EntityIcon`), provider logo tile | a rounded square (22% of the tile for an app icon), never a disc: the shape tells an Agent or an app from a person |
 | Chips and actions inside a conversation: suggestion, approval, replay, a question's Skip and Continue; the composer toolbar's controls | full (pill), 14px/500, padded 0 12px |
 
 A group of joined controls (ButtonGroup, a spacing-0 ToggleGroup) takes one radius at both ends, the radius of its controls.
@@ -114,20 +119,50 @@ Elevation is Tailwind's default shadow scale (black at 5–10%) plus, on floatin
 | 2 | `shadow-sm` | Tabs' active pill, a switch thumb |
 | 3 | `shadow-md` + `ring-1 ring-foreground/10` | Popovers, menus, select and combobox lists, hover cards |
 | 4 | `ring-1 ring-foreground/10` | Dialogs and alert dialogs (shadcn/ui gives them the ring alone, the scrim does the separating) |
-| 4 | `shadow-lg` | Sheets, drawers, toasts |
+| 4 | `shadow-lg` | Sheets, drawers, toasts. A sheet is docked, full height or width, so its two shadow layers are turned toward the page (a shadow that falls downward shows nothing beside a full-height panel), and in dark they take the elevation shadow colour (`--shadow-soft`, black at 45%), since black at 10% cannot be seen there |
 
 In dark mode, elevation is mostly the ring; the shadow only separates.
 
 A submenu sits one level above its menu, so in dark its surface steps 5% further toward white than the menu it opens from.
 
-Modal scrims (dialog, alert dialog, sheet, drawer) use the `overlay` token, black at 10% in both modes, with `backdrop-blur-xs` where the browser supports it: the page behind stays legible but out of focus, as on ui.shadcn.com. A scaled-down picture of a modal on a docs or pattern page (no blur, a few hundred pixels wide) darkens its scrim to black at 25% in light and 65% in dark (a sheet’s picture, whose point is the page beside it, keeps the token in light and darkens to 45% in dark), or the veil vanishes and the picture stops showing that the page is blocked; a live demo keeps the token. Such a picture keeps every other token role (a code well has the `code` fill and its ring, a sheet floats in from the edge, a control keeps its radius role) and only scales sizes, radii and type in proportion. Menus and popovers are opaque; frosted glass is not used on them.
+Modal scrims (dialog, alert dialog, sheet, drawer) use the `overlay` token, black at 10% in both modes, with `backdrop-blur-xs` where the browser supports it: the page behind stays legible but out of focus, as on ui.shadcn.com. A scaled-down picture of a modal on a docs or pattern page (no blur, a few hundred pixels wide) darkens its scrim to black at 25% in light and 65% in dark (a sheet’s picture, whose point is the page beside it, keeps the token in light and darkens to 45% in dark), or the veil vanishes and the picture stops showing that the page is blocked; a live demo keeps the token. Such a picture keeps every other token role (a code well has the `code` fill and its ring, a sheet is docked to its edge, a control keeps its radius role) and only scales sizes, radii and type in proportion. Menus and popovers are opaque; frosted glass is not used on them. The image lightbox is the exception to the 10%: its scrim (`lightbox-scrim`) hides the page.
+
+A dialog opened from a dialog (or from a sheet) draws no second scrim. The parent steps back instead: it dims to the tone of the scrimmed page (brightness 0.9 in light, 0.55 in dark, fading with the child's entrance), so only the child reads as active. A flow that needs more than one dialog over a dialog moves into the pane.
 
 ## Density and spacing
 
 - Spacing scale is Tailwind's 4px grid. Card padding is 16px (12px for `size="sm"`); a dialog's padding is 16px; the gap between related controls is 8px.
-- Control heights are 24 (`xs`), 28 (`sm`), 32 (default) and 36 (`lg`).
+- Control heights are 24 (`xs`), 28 (`sm`), 32 (default) and 36 (`lg`): 6, 7, 8 and 9 spacing units, so they follow the unit a theme pack sets (see Theme packs).
+- Pane headers share one height, `--pane-header-height` (3rem at the stock unit): the chat header, the dock header where it sits beside a page header, the sidebar header and a dock's sub-bar. They share one fill too (the canvas, with the hairline below), so the rule under them runs straight across the seam between panes. A header holds that height whatever it contains; its height never comes from its padding.
 - List rows are 32–40px. Menus use 28px items. Sidebar menu rows sit 4px apart. An Item is padded 10px by 12px, with a 10px gap.
+- A work row (a tool call, a trace line, a plan step, a sub-agent) is one full-width line with a fixed anatomy: icon, name, then the target or description (muted, takes the free width, truncates in the middle when it is a path), then a trailing meta column (duration, counts, +/−; right-aligned, `tabular-nums`) and the chevron at the row's right edge. Down a group, the durations and the chevrons each form one column, and the target always sits left of the time (`ToolTarget` / `ToolMeta`, `TraceTarget` / `TraceMeta`).
+- Sibling rows of one work group share one type recipe: 14 / 20 in the UI face, weight 400, one colour. Only the group's head is medium (500). A failed row differs by its icon and its word, not by weight, and a row with no description leaves no empty slot.
+- Inside a message scroller, the head of an open work group sticks to the top of the scroller while its body scrolls under it (below a title bar laid over the scroller: `--message-scroller-sticky-top`), on the canvas fill, with a hairline once content is under it; an open row's header sticks directly beneath the group head. Both let go when their body ends.
 - A docs stage with a state switcher keeps the height of its tallest state and centres the state it shows in it, as shadcn/ui’s previews do. The switcher sits at the top of the stage, so a switch moves nothing on the page.
+
+## Theme packs
+
+The kit's own tokens are the stock theme. A host may load a theme pack over them: the Web App always runs one (`data-theme` on the root, `modern` by default; Settings offers the built-in packs and installed ones), bridged to the kit's tokens by `src/styles/theme-pack.css`. A screenshot of the app is therefore checked against this section first, and against the stock numbers elsewhere in this document only for what a pack may not change.
+
+A pack may set:
+
+- **The spacing unit** (`--spacing`). Stock is 0.25rem; `modern` is 0.28rem, so its controls are 35.84 / 31.36 / 26.88px tall where this document says 32 / 28 / 24, and every gap and padding grows by the same 12%. Fractional heights under a pack are expected.
+- **The radius** (`--radius` and the scale derived from it). `modern` is 0.75rem: 12 / 9.6 / 16.8px where this document says 10 / 8 / 14. A square pack (0) is square on every rung.
+- **The neutrals**: canvas, card, popover, sidebar, muted and accent fills, text and hairlines, and `primary`. A pack's neutrals may be tinted and may order the surfaces its own way (`modern` dark: canvas `#1b1c1e`, card `#232426`, sidebar and muted `#2a2b2e`); the rule that neutrals are achromatic binds the stock theme.
+- **The faces** (`modern`: MiSans and JetBrains Mono for Geist and Geist Mono) and **the shadows**.
+- **Its own tone of each status** (destructive, success, warning, info), in the same hue family and with the same meaning. The bridge takes the pack's text-grade tone, because the kit draws status as text, an icon or an edge: it must reach 4.5:1 on the pack's canvas and card in both modes.
+
+A pack may not change, and the bridge never maps:
+
+- **The focus ring** (`ring`, `sidebar-ring`): glacier under every pack. A pack's accent is also its primary fill, so a ring in that colour disappears on a checked switch or a primary button.
+- **The modal scrim** (`overlay`): black at 10% with the light blur.
+- **The chart ramp** (`chart-1`…`chart-5`): the one glacier hue.
+- **What a status hue means**, or where status colour may appear.
+
+Two rules follow for the kit itself:
+
+- **Every recipe holds at any spacing unit.** A part sized in fixed pixels never sits beside a part sized from the spacing scale where the two must fit: a switch's thumb and track, a control and its inset, a sticky offset and the header it clears all derive from one unit. A fixed 1–2px border or inset is the one constant that may be added to a scaled length.
+- **Pixel sizes quoted in this document are at the stock 0.25rem unit.** Under a pack, read them as multiples of the unit.
 
 ## Long content
 
@@ -142,7 +177,7 @@ Every part holds Chinese and English, unbreakable paths and emails, one-letter n
 - **A badge does not shrink** (`shrink-0`, up to `max-w-full`, then an ellipsis), so in a row a `flex-1 truncate` label beside a long badge needs a floor: `min-w-16 flex-1 truncate`, or the label is squeezed to nothing. A percentage cap on the badge cannot do this: inside a shrink-to-fit parent (ItemActions, a button) it would truncate even short badges. An empty Badge still renders, as in shadcn/ui: the status dot `<Badge className="size-2 rounded-full p-0" />` has no text. Where a badge's text can be missing, render the Badge only when it has some. `test/badge.test.tsx` fails if the kit hides an empty badge again.
 - **Corner actions get their own space.** AlertAction takes a column beside the alert title, at most half the alert, instead of shadcn's absolute corner; in an alert narrower than 28rem it moves to its own row under the description. CardAction takes at most half the card header; a dialog or sheet header leaves room for the close button.
 - **Dialog content is a flex column.** DialogContent and AlertDialogContent are `flex flex-col` with `gap-4` where shadcn's are grids: the scroll hint's negative margin (`scroll-hint-b`) needs a flex container. Children still stretch to the width and the default layouts look the same; what does not carry over is a grid class on the content itself (`grid-cols-2`, `col-span-2` on a child), so a grid layout wraps the children in `<div className="grid grid-cols-2 gap-4">`.
-- **Overlays scroll, not clip.** SheetContent, DialogContent and AlertDialogContent scroll when their content is taller than the viewport (dialogs stop 1rem from each edge), so the footer stays reachable. A dialog whose body scrolls inside a fixed header and footer (shadcn's `-mx-4 max-h-[50vh] overflow-y-auto px-4` pattern; there is no DialogBody part, in shadcn or here) makes that scroller reachable by keyboard: `tabIndex={0}`, `role="region"` with an `aria-label`, the inset focus outline, and a 32px mask fade at its edges (`scroll-fade-y [--scroll-fade-size:--spacing(8)]`; the region neither animates nor casts a shadow, so the mask is safe, and a line cut at the edge fades out instead of being sliced under a hard edge) (Safari never focuses a scroller on its own, and Base UI's focus trap skips it). Every scrolling popup (those three, menus and submenus, the command list, the combobox list) shows a hint at its bottom edge while more is below: a short fade into the surface with a soft shadow along the edge (`scroll-hint-b`), so a cut that lands on a separator or blank padding still reads as "more below". The shadow is the elevation shadow color (`--shadow-soft`), near-black in dark mode, so it reads as depth and not as a light band. The hint is at full strength at rest however little is hidden, and fades over the last 3rem of scroll. The select list scrolls with arrows instead (Base UI's scroll buttons).
+- **Overlays scroll, not clip.** SheetContent, DialogContent and AlertDialogContent scroll when their content is taller than the viewport (dialogs stop 1rem from each edge), so the footer stays reachable. A dialog whose body scrolls inside a fixed header and footer (shadcn's `-mx-4 max-h-[50vh] overflow-y-auto px-4` pattern; there is no DialogBody part, in shadcn or here) makes that scroller reachable by keyboard: `tabIndex={0}`, `role="region"` with an `aria-label`, the inset focus outline, and a 32px mask fade at its edges (`scroll-fade-y [--scroll-fade-size:--spacing(8)]`; the region neither animates nor casts a shadow, so the mask is safe, and a line cut at the edge fades out instead of being sliced under a hard edge) (Safari never focuses a scroller on its own, and Base UI's focus trap skips it). Every scrolling popup (those three, menus and submenus, the command list, the combobox list) shows a hint at its bottom edge while more is below: the last 6 spacing units of the scrollport fade into the container's own surface colour (`scroll-hint-b`; `--scroll-hint-surface` names that colour where it is not `popover`). It is a fade and nothing else: no shadow band and no hairline, so where no content lies under it, it cannot be seen, and it never reads as a bar or a disabled footer. It runs the full width of the scroller, ends flush with its bottom edge and is clipped by its corners, whatever padding the scroller has: the hint covers the padding below and beside itself with the surface colour, so no row reappears under the fade. The hint is at full strength at rest however little is hidden, and fades over the last 3rem of scroll. The select list scrolls with arrows instead (Base UI's scroll buttons).
 - **A toast is a summary.** Its title stops at three lines and its description at four, ending in an ellipsis with the full text as a title (screen readers read all of it). Detail worth reading goes behind the toast's action, not into a scrolling toast. The icon, the text, the action and the close button sit on one row, as in shadcn/ui: the action stays inline at the trailing edge, lined up with the title's first line. Only on a phone-width toast (narrower than 20rem) does it move under the text. The clipped rest of a long title is in its `title` attribute and read by screen readers; a sighted keyboard or touch user reaches it through the action, which is why an error toast with detail should carry one ("Details").
 - **Navigation stays on one row.** A horizontal TabsList scrolls sideways without a scrollbar, and fades at the edge it can scroll toward. Breadcrumb stays on one row: each crumb keeps its full width while there is room, and the longest crumbs shorten first (shadcn's list wraps, which strands separators at line ends).
 - **A label that fits has no tooltip.** The ellipsis title appears only while the text is actually cut, and a caller's own `title` always wins.
@@ -163,6 +198,7 @@ Every part holds Chinese and English, unbreakable paths and emails, one-letter n
 - Hover changes the fill one step. It never moves anything.
 - Controls (buttons, tabs, menu items, options, rows) keep the arrow cursor; only a link that navigates takes the hand. The hover fill is the signal, so `cursor-pointer` is not added to a control.
 - A pressed Toggle or ToggleGroup item takes the `accent` fill with ink text; hovering an unpressed one takes the `muted` fill with `muted-foreground` text, so on and hovered differ by their text in both modes. A slider thumb is white in both modes (shadcn/ui) with a `control-edge` edge at rest; glacier appears on it only as the focus ring.
+- A switch's knob is light in both states and both modes; only the track changes. Off is the `input` fill inside the `control-edge` edge, and in dark the knob dims to `muted-foreground`. On is a solid track with no edge: `primary` in light, a mid-strong neutral in dark (`foreground` mixed 58% into `background`), bright enough to read as on and dark enough for the light knob to stand on it. The dark track is never `primary` with a dark knob: under a theme pack `primary` is near white, and a white track reads as off. The knob sits 2px inside the track on every side in both states; the track is sized from the knob (twice its width plus the inset, its height plus the inset), so the two stay in step at any spacing unit.
 - Press scales the control to 0.98 over 100ms, for a pointer press only. Keyboard activation does not animate.
 - Selected navigation (sidebar and docs rows, tree rows, settings sections) takes the `accent` fill and medium weight (500). No leading bar, stripe, underline or marker of any color. A table of contents marks its current link with `foreground` text and medium weight, the others `muted-foreground`, with no rail. A header nav marks the current page with `foreground` text only. A tab bar marks its active item with `foreground` icon and label.
 - The highlighted item of a menu, select, combobox or command list takes the `accent` fill, the same as a selected row.
@@ -272,7 +308,8 @@ CSS runs on the compositor and costs no JavaScript. Base UI already gives every 
 - Icons accompany labels. An icon-only control has a tooltip and an accessible name.
 - **One component, one icon set.** Every icon inside one complete component (a sidebar with its header, footer and collapse button; a toolbar; a menu) comes from the same set. Never mix sets inside one.
 - **PenguinHarness's own sidebar uses [Kubai Icons](https://icons.kubai.design/icons/)** (`kubai-icons-react`, MIT), in two of its styles. Destinations (Sessions, Agents, Machines, Settings …) use Kubai's layered colour style, each in its own accent, so places read apart at a glance. Controls (chevrons, more, add, the sidebar toggle, loaders) use Kubai's line style in the text colour, at Lucide's size and stroke: a layered icon in one ink reads as a blob. `NavIcon` picks the style and the accent. By the rule above, every icon in that sidebar is Kubai.
-- **Vendor and brand marks come from [Simple Icons](https://simpleicons.org)** (`simple-icons`, CC0): model providers, GitHub, operating systems. Never draw a brand mark by hand or take it from another set. When Simple Icons has no mark for a brand (OpenAI, for one), show its initial, as `ModelSelectorLogo` does with no logo. A mark keeps its brand colour from Simple Icons; a brand whose colour is near black or near white (Anthropic, GitHub, Apple, Ollama) follows the text colour instead, so it shows on both themes. A brand mark is content, like an avatar, not a UI icon, so it doesn't count against the one-set rule.
+- **Vendor and brand marks come from [Simple Icons](https://simpleicons.org)** (`simple-icons`, CC0): model providers, GitHub, operating systems. Never draw a brand mark by hand or take it from another set. PenguinHarness's own marks may ship with the product. A mark keeps its brand colour from Simple Icons; a brand whose colour is near black or near white (Anthropic, GitHub, Apple, Ollama) follows the text colour instead, so it shows on both themes. A brand mark is content, like an avatar, not a UI icon, so it doesn't count against the one-set rule.
+- **Nothing without an image is drawn as a letter from its name.** No component draws an initial, a first character or a monogram as an icon or an avatar. Each kind has one designed default: a person is the person glyph on the muted disc (`AvatarFallback` with no children), a group or "everyone" the people glyph (`AvatarFallback kind="group"`), an Agent its generated penguin (`AgentAvatar`), a provider or model without a Simple Icons mark (OpenAI, for one) the box glyph (`ModelSelectorLogo` with no logo), an app or workbench an `EntityIcon` with its id as `seed` (one of a small set of drawings on a tinted tile, chosen by a stable hash of the id, so neighbours differ), and a website its Simple Icons mark or the globe (`EntityIcon kind="site"`). The default glyph is half of an avatar and 55% of an app tile. A count (`AvatarGroupCount`, "+3") is a number, not a fallback, and stays.
 
 ## Voice
 
@@ -314,5 +351,8 @@ Budgets: a card or section description and a lead, one sentence and 90 character
 - One radius on everything, or pills on rectangular controls (badges, and the chips and actions of a conversation, are the exceptions).
 - All-caps labels, middle-dot meta chains with three or more parts, "→" appended to buttons.
 - Colored dots that mean nothing.
+- An initial, a first character or a monogram used as an icon or an avatar.
+- A focus ring in the primary colour, a scrim that hides the page behind a dialog, a chart series in another hue because a theme pack said so.
+- A scroll hint that shows as a band, a bar or a slab.
 - A description under every card, a hint that restates its label, a tooltip that repeats visible text, a page subtitle that says what the page is.
 - A docs or pattern page that reads as a spec: a wall of numbered rules, a copy table, a paragraph of more than three sentences, a title that wraps in the sidebar.

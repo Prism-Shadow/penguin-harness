@@ -1,7 +1,9 @@
 "use client"
 
+import * as React from "react"
 import { Tabs as TabsPrimitive } from "@base-ui/react/tabs"
 import { cva, type VariantProps } from "class-variance-authority"
+import { useComposedRefs } from "../lib/text"
 import { cn } from "../lib/utils"
 
 function Tabs({
@@ -37,14 +39,51 @@ const tabsListVariants = cva(
   }
 )
 
+/** Room kept between the revealed tab and the list's edge, so the edge fade does not cover it. */
+const REVEAL_MARGIN = 32
+
+/**
+ * Keeps the active tab in view in a list that scrolls sideways: at once on mount, and with a
+ * glide when the selection changes (a click on a half-hidden tab, an arrow key, a route change).
+ * Only the list scrolls, never the page, and a tab already in view stays where it is.
+ */
+function useRevealActiveTab(ref: React.RefObject<HTMLDivElement | null>) {
+  React.useEffect(() => {
+    const list = ref.current
+    if (!list || typeof MutationObserver === "undefined") return
+    const reveal = (glide: boolean) => {
+      if (list.scrollWidth <= list.clientWidth + 1) return
+      const tab = list.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]')
+      if (!tab) return
+      const box = list.getBoundingClientRect()
+      const at = tab.getBoundingClientRect()
+      const margin = Math.min(REVEAL_MARGIN, Math.max(0, (box.width - at.width) / 2))
+      const before = at.left - (box.left + margin)
+      const after = at.right - (box.right - margin)
+      const delta = before < 0 ? before : after > 0 ? Math.min(after, before) : 0
+      if (Math.abs(delta) < 1) return
+      const reduced = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches
+      list.scrollTo({ left: list.scrollLeft + delta, behavior: glide && !reduced ? "smooth" : "instant" })
+    }
+    reveal(false)
+    const observer = new MutationObserver(() => reveal(true))
+    observer.observe(list, { attributes: true, attributeFilter: ["aria-selected"], subtree: true })
+    return () => observer.disconnect()
+  }, [ref])
+}
+
 function TabsList({
   className,
   variant = "default",
   children,
+  ref,
   ...props
 }: TabsPrimitive.List.Props & VariantProps<typeof tabsListVariants>) {
+  const listRef = React.useRef<HTMLDivElement | null>(null)
+  useRevealActiveTab(listRef)
   return (
     <TabsPrimitive.List
+      ref={useComposedRefs(ref, listRef)}
       data-slot="tabs-list"
       data-variant={variant}
       className={cn(tabsListVariants({ variant }), className)}

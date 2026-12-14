@@ -1,6 +1,7 @@
 import { Button } from "@prismshadow/penguin-kit"
 import {
   Dialog,
+  DialogBody,
   DialogClose,
   DialogContent,
   DialogFooter,
@@ -18,6 +19,12 @@ const notes = [
   "A machine that goes offline keeps its sessions; they continue when it is back.",
   "Search finds sessions by file name as well as by title.",
   "Every shortcut is listed under Help > Keyboard shortcuts.",
+  "Budgets can be set per session as well as per project.",
+  "A failed tool call shows its exit code and the last lines of its output.",
+  "Archived sessions keep their files and can be restored from the sidebar.",
+  "The terminal in the Dock follows the session’s working directory.",
+  "Pinned sessions stay at the top of the list across restarts.",
+  "Notifications group by session, so one busy run no longer floods the list.",
 ]
 
 export function DialogStickyFooter() {
@@ -26,22 +33,17 @@ export function DialogStickyFooter() {
       <DialogTrigger render={<Button variant="outline" />}>
         What’s new
       </DialogTrigger>
-      <DialogContent>
+      <DialogContent className="max-h-[min(30rem,calc(100dvh-2rem))]">
         <DialogHeader>
           <DialogTitle>What’s new in 0.3</DialogTitle>
         </DialogHeader>
-        <div
-          tabIndex={0}
-          role="region"
-          aria-label="What’s new in 0.3"
-          className="-mx-4 no-scrollbar max-h-[50vh] overflow-y-auto rounded-md px-4 outline-none scroll-hint-b [--scroll-hint-pad-x:--spacing(4)] focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
-        >
+        <DialogBody>
           {notes.map((note) => (
-            <p key={note} className="mb-4 leading-normal">
+            <p key={note} className="mb-4 leading-normal last:mb-0">
               {note}
             </p>
           ))}
-        </div>
+        </DialogBody>
         <DialogFooter>
           <DialogClose render={<Button variant="outline" />}>Close</DialogClose>
         </DialogFooter>

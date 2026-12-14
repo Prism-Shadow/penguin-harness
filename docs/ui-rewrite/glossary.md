@@ -30,8 +30,8 @@ Status:
 <!-- glossary:terms -->
 | en | zh | Context | Forbidden zh | Notes | Status |
 |---|---|---|---|---|---|
-| session | **会话** | noun: the container with state (model, workspace, history) | 对话 / 聊天 for a session | A session holds a conversation. Kit and app UI say 会话; the original Web App's English “Session” (33 of 108) is drift. The penguin.ooo docs prose keeps its own rule (Session in English). | approved (D8) |
-| conversation / chat | **对话** | noun: the message thread inside a session | 聊天 | Not 聊天 in a work tool. | approved |
+| session | **会话** | noun: the technical container with state (model, workspace, history): its id, its API and log wording, a per-session scope. The chat people open and read is a conversation (对话) | 对话 / 聊天 for a session | A session holds a conversation. 会话 is for the technical session; what people see as a chat (sidebar, shortcuts, search, titles) is a conversation, 对话: 「搜索对话」, not 「搜索会话」 (d1 review, D7). Where the English says “session”, the Chinese is 会话, never 对话; English “Session” left in Chinese copy is drift. The penguin.ooo docs prose keeps its own rule (Session in English). | approved (D8) |
+| conversation / chat | **对话** | noun: a chat with an Agent as people see it (sidebar, shortcuts, search, titles); the message thread inside a session | 聊天 | Not 聊天 in a work tool, and not 会话: that is the technical session (its id, API, logs). | approved |
 | agent | **Agent** | noun, including navigation and page titles; keep English, capital A, spaced from Chinese | 智能体 (anywhere); 代理 for an agent (代理 is also “proxy”); 助手 / 助理 | One word everywhere, nav and page titles included. 代理 is only forbidden where the English says agent, because 代理 is also “proxy”. PenguinHarness's own nav label 智能体 changes to Agent in P4. | approved (D1) |
 | sub-agent | **子 Agent** | noun | 子智能体 (anywhere); 子代理 (anywhere) | Follows agent. | approved (D1) |
 | workspace | **工作区** | noun | 工作空间 (anywhere) | Kit and app UI say 工作区. The penguin.ooo docs prose keeps its own rule (Workspace in English). | approved (D8) |
@@ -326,7 +326,7 @@ PenguinHarness's own terms. The rule behind them: if no Chinese term is settled,
 
 ### D8. session and workspace
 
-- **Decision:** 会话 and 工作区 in the kit and app UI. The penguin.ooo docs prose may keep its own rule (English in prose); this checker does not read it.
+- **Decision:** 会话 (never the English “Session”) for a session and 工作区 for a workspace in the kit and app UI. The d1 review narrowed which thing is a session: the technical container (its id, API, logs, a per-session scope) is a session, 会话; the chat people open and read is a conversation, 对话. The penguin.ooo docs prose may keep its own rule (English in prose); this checker does not read it.
 - **Reason:** The original UI already uses 会话 and 工作区 most of the time; the English forms there are drift.
 - **Original product:** The Web App's UI mostly agrees: for “session” 会话 73, English “Session” 33 and 对话 6 of 108; for “workspace” 工作区 36 and Workspace 7 of 45. Docs and blog prose follow the writing skill, which keeps the English: Session 780× vs 会话 500×, Workspace 184× vs 工作区 41×. The Web App also renders “conversation” as 会话 in 38 of 169 strings.
 - **Terms:** session, workspace
@@ -337,6 +337,24 @@ PenguinHarness's own terms. The rule behind them: if no Chinese term is settled,
 - **Reason:** The same rule: where the original and the field agree, the Chinese stays; where they do not, the English does.
 - **Terms:** workbench, machine, dock, harness, plugin, theme pack, safe mode (rescue), skill, project, task, trace, provider, server (PenguinHarness), memory
 <!-- /glossary:decisions -->
+
+### Web App rulings from the d1 review (D7)
+
+Ruled by the lead on 2026-12-14 for the Web App's own copy. They are written here by hand: the
+checker reads the kit site's Chinese, not the Web App's dictionaries, so it does not enforce them
+there. The one that narrows rows of the table above (conversation and session) is in
+`glossary.json`: where the English says “conversation” or “chat” the Chinese is 对话, where it
+says “session” it is 会话.
+
+| Thing | en | zh | Not |
+|---|---|---|---|
+| Bringing an app, plugin or the product to a newer version | Update | 更新 | 升级 / Upgrade |
+| An entry of the App Center | app | 应用 | 工作台 / workbench on the App Center page (工作台 stays the name of the surface an Agent hosts) |
+| A set of apps on the App Center | group | 分组 | 文件夹 / folder |
+| A chat with an Agent, as people see it (sidebar, shortcuts, search, titles) | conversation | 对话 | 会话 for a chat (「搜索对话」, not 「搜索会话」) |
+| The technical session: its id, API and log wording | session | 会话 | 对话 for the session id |
+| A budget that has stopped work | Budget paused | 预算已暂停 | 预算暂停 / 已暂停 alone |
+| The tabbed side or bottom panel | Dock | Dock | A second name for it on the same surface. 右侧栏 / 下侧栏 only name its two positions (the toggles), never the thing |
 
 ## Needs the user
 

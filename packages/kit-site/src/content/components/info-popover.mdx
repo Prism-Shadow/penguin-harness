@@ -63,7 +63,7 @@ import { Field, FieldLabel, Input } from "@prismshadow/penguin-kit"
 | --- | --- | --- | --- |
 | `subject` | `string` | - | What it explains, folded into the accessible name: "More info: Vault". |
 | `children` | `ReactNode` | - | The explanation. |
-| `side` | `"top" \| "bottom" \| "left" \| "right"` | `"bottom"` | Which side of the "?" the panel opens on. |
+| `side` | `"top" \| "bottom" \| "left" \| "right"` | `"top"` | Which side of the "?" the panel opens on. Above keeps the value it explains in view; it flips when there is no room. |
 | `align` | `"start" \| "center" \| "end"` | `"center"` | `"end"` for a "?" near the right edge, as in a numeric column. |
 | `delay` | `number` | `500` | How long a resting mouse waits before the panel opens, in ms. |
 | `closeDelay` | `number` | `200` | How long the panel stays after the pointer leaves it, in ms. |

@@ -19,7 +19,8 @@ type SubagentChipStatus = "running" | "waiting" | "done" | "error"
  * at the row's end as a mark and a word (nothing once it is done). While an approval waits
  * anywhere under the child, `status="waiting"` shows Status's hourglass and "Waiting", so the
  * approval stays findable with the child closed. In a chip under 22rem the description takes its own
- * line under the name, so what the child is doing is never cut to a stub.
+ * line under the name, so what the child is doing is never cut to a stub. A `SubagentChipMeta`
+ * child (a duration, a cost) is drawn at the row's end, just before the status.
  */
 function SubagentChip({
   status = "done",
@@ -29,6 +30,12 @@ function SubagentChip({
   ...props
 }: useRender.ComponentProps<"button"> & { status?: SubagentChipStatus }) {
   const t = useKitStrings()
+  const body: React.ReactNode[] = []
+  const meta: React.ReactNode[] = []
+  React.Children.forEach(children, (child) => {
+    if (React.isValidElement(child) && child.type === SubagentChipMeta) meta.push(child)
+    else body.push(child)
+  })
   const label =
     status === "running"
       ? t.statusRunning
@@ -49,8 +56,9 @@ function SubagentChip({
         ),
         children: (
           <span data-slot="subagent-chip-body" className="pk-subagent-chip-body flex w-full min-w-0 items-center">
-            {children}
+            {body}
             <span className="min-w-0 flex-1" />
+            {meta}
             {label && (
               <span data-slot="subagent-chip-status" className="pk-subagent-chip-status flex shrink-0 items-center">
                 {status === "running" && <Loader2Icon aria-hidden="true" className="animate-spin" />}
@@ -122,11 +130,26 @@ function SubagentChipDescription({ className, ref, ...props }: React.ComponentPr
   )
 }
 
+/**
+ * Figures at the chip's end, before the status: how long the child ran, what it cost. Tabular and
+ * never cut; put it anywhere among the chip's children.
+ */
+function SubagentChipMeta({ className, ...props }: React.ComponentProps<"span">) {
+  return (
+    <span
+      data-slot="subagent-chip-meta"
+      className={cn("pk-subagent-chip-meta shrink-0 whitespace-nowrap tabular-nums", className)}
+      {...props}
+    />
+  )
+}
+
 export {
   SubagentChip,
   SubagentChipAvatar,
   SubagentChipName,
   SubagentChipTag,
   SubagentChipDescription,
+  SubagentChipMeta,
   type SubagentChipStatus,
 }

@@ -8,10 +8,21 @@ import { Button } from "./button"
 import { Input } from "./input"
 import { Textarea } from "./textarea"
 
-function InputGroup({ className, ...props }: React.ComponentProps<"div">) {
+/**
+ * `size="sm"` is the toolbar size: the height, radius and 13px text of a sm Button and a sm
+ * SelectTrigger, so a row of the three sits on one line.
+ */
+function InputGroup({
+  className,
+  size = "default",
+  ...props
+}: React.ComponentProps<"div"> & {
+  size?: "sm" | "default"
+}) {
   return (
     <div
       data-slot="input-group"
+      data-size={size}
       role="group"
       className={cn(
         "group/input-group pk-input-group relative flex w-full min-w-0 items-center outline-none has-[>textarea]:h-auto",

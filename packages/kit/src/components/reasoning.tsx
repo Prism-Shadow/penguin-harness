@@ -10,9 +10,9 @@ import {
   TraceCollapsible,
   TraceCollapsibleContent,
   TraceCollapsibleTrigger,
-  TraceDescription,
   TraceIcon,
   TraceLine,
+  TraceMeta,
   TraceTitle,
 } from "./trace"
 
@@ -117,8 +117,9 @@ function Reasoning({
 }
 
 /**
- * The line: a brain mark, "Thinking" with a live clock while it streams, "Thought for 12s" after.
- * Children replace the title.
+ * The line: a brain mark and "Thinking" while it streams, "Thought" after, with the time at the
+ * row's end (a live clock, then the total), in the column the durations of the rows around it
+ * share. Children replace the title.
  */
 function ReasoningTrigger({
   className,
@@ -129,11 +130,7 @@ function ReasoningTrigger({
   const locale = useKitLocale()
   const { isStreaming, duration, startedAt } = useReasoning()
   const elapsed = useElapsed(startedAt, isStreaming)
-  const title = isStreaming
-    ? t.thinking
-    : duration !== undefined
-      ? fill(t.thoughtFor, { duration: formatDuration(duration, locale) })
-      : t.thought
+  const title = isStreaming ? t.thinking : t.thought
   return (
     <TraceCollapsibleTrigger
       data-slot="reasoning-trigger"
@@ -144,13 +141,18 @@ function ReasoningTrigger({
         <TraceIcon>
           <BrainIcon />
         </TraceIcon>
-        <TraceTitle>{children ?? title}</TraceTitle>
-        {isStreaming && elapsed !== undefined && (
-          <TraceDescription>
+        {/* The sentence ("Thought for 12s") is the title's tooltip; the row shows the time at its end. */}
+        <TraceTitle title={!isStreaming && duration !== undefined ? fill(t.thoughtFor, { duration: formatDuration(duration, locale) }) : undefined}>
+          {children ?? title}
+        </TraceTitle>
+        {isStreaming && elapsed !== undefined ? (
+          <TraceMeta data-slot="reasoning-duration">
             {/* A live clock counts whole seconds from 0s; it never shows "0ms" before its first tick. */}
             {elapsed < 1000 ? (locale === "zh" ? "0 秒" : "0s") : formatDuration(Math.floor(elapsed / 1000) * 1000, locale)}
-          </TraceDescription>
-        )}
+          </TraceMeta>
+        ) : !isStreaming && duration !== undefined ? (
+          <TraceMeta data-slot="reasoning-duration">{formatDuration(duration, locale)}</TraceMeta>
+        ) : null}
       </TraceLine>
     </TraceCollapsibleTrigger>
   )

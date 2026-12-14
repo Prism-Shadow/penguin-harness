@@ -4,6 +4,7 @@ import {
   Trace,
   TraceIcon,
   TraceLine,
+  TraceTarget,
   TraceTitle,
 } from "@prismshadow/penguin-kit"
 
@@ -15,19 +16,22 @@ export function TraceGroupDemo() {
         <TraceIcon>
           <SearchIcon />
         </TraceIcon>
-        <TraceTitle>Searched for minimumReleaseAge</TraceTitle>
+        <TraceTitle>Searched for</TraceTitle>
+        <TraceTarget code>minimumReleaseAge</TraceTarget>
       </TraceLine>
       <TraceLine>
         <TraceIcon>
           <FileTextIcon />
         </TraceIcon>
-        <TraceTitle>Read <code className="font-mono">pnpm-workspace.yaml</code></TraceTitle>
+        <TraceTitle>Read</TraceTitle>
+        <TraceTarget code>pnpm-workspace.yaml</TraceTarget>
       </TraceLine>
       <TraceLine>
         <TraceIcon>
           <TerminalIcon />
         </TraceIcon>
-        <TraceTitle>Ran <code className="font-mono">pnpm install</code></TraceTitle>
+        <TraceTitle>Ran</TraceTitle>
+        <TraceTarget code>pnpm install</TraceTarget>
       </TraceLine>
     </Trace>
   )

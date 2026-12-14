@@ -7,13 +7,14 @@ import { cn } from "../lib/utils"
 /**
  * The bar over a conversation: what it is (an avatar, a title, a line under it) on the start
  * side, its actions on the end. The title side gives way first, so the actions never leave the
- * bar on a phone.
+ * bar on a phone. Its height is the pane-header height (`--pane-header-height`, 48px), whatever it
+ * holds, so its rule meets the rule of the header of the pane beside it (a dock, a sidebar).
  */
 function ChatHeader({ className, ...props }: React.ComponentProps<"header">) {
   return (
     <header
       data-slot="chat-header"
-      className={cn("pk-chat-header flex w-full min-w-0 items-center", className)}
+      className={cn("pk-chat-header box-border flex w-full min-w-0 shrink-0 items-center", className)}
       {...props}
     />
   )

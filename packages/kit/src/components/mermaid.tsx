@@ -54,6 +54,9 @@ const THEME_CSS = [
 
 type MermaidApi = (typeof import("mermaid"))["default"]
 
+/** The label size every diagram type is drawn with, in px. */
+const LABEL_SIZE = 14
+
 let loading: Promise<MermaidApi> | undefined
 
 /** Mermaid, imported and configured on first use; a failed import is retried next time. */
@@ -67,8 +70,26 @@ function loadMermaid() {
         theme: "base",
         suppressErrorRendering: true,
         fontFamily: "var(--font-sans)",
+        // Labels are the UI text size in every diagram type (Mermaid's own default is 16px).
+        fontSize: LABEL_SIZE,
+        // Mermaid's spacing is sized for its 16px labels: tightened to suit 14px, so a diagram
+        // of a few nodes fits a reading column at its natural size instead of scrolling.
+        flowchart: { nodeSpacing: 28, rankSpacing: 26, padding: 10, diagramPadding: 1 },
+        state: { nodeSpacing: 28, rankSpacing: 30, padding: 6 },
+        sequence: {
+          actorFontSize: LABEL_SIZE,
+          messageFontSize: LABEL_SIZE,
+          noteFontSize: LABEL_SIZE,
+          width: 120,
+          height: 44,
+          actorMargin: 32,
+          messageMargin: 30,
+          diagramMarginX: 8,
+          diagramMarginY: 8,
+        },
         themeVariables: {
           fontFamily: "var(--font-sans)",
+          fontSize: `${LABEL_SIZE}px`,
           pie1: "var(--chart-1)",
           pie2: "var(--chart-2)",
           pie3: "var(--chart-3)",
@@ -184,12 +205,16 @@ function Mermaid({
   )
 }
 
-/** Smallest scale a diagram is drawn at to fit its column; below it, the diagram scrolls instead. */
-const MIN_SCALE = 0.7
+/**
+ * Smallest scale a diagram is drawn at to fit its column; below it, the diagram scrolls instead.
+ * 13 / 14: a 14px label never drops under 13px, so every diagram on a page reads at one size.
+ */
+const MIN_SCALE = 13 / LABEL_SIZE
 
 /**
- * The drawn SVG. It shrinks to fit a narrow column, but never below MIN_SCALE of its own size, so
- * its labels stay readable: past that it scrolls sideways, and is a tab stop while it does.
+ * The drawn SVG, at its natural size: Mermaid caps its width at the drawing's own (never
+ * upscaled). It shrinks to fit a narrow column, but never below MIN_SCALE, so its labels stay
+ * 13–14px: past that it scrolls sideways, and is a tab stop while it does.
  */
 function MermaidDiagram({ html, label }: { html: { __html: string }; label: string }) {
   const ref = useScrollFocusable<HTMLDivElement>()

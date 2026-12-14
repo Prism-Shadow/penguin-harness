@@ -1,7 +1,7 @@
 ---
 title: Avatar
-description: A photo that falls back to initials for a person or a penguin for an Agent.
-descriptionZh: "没有头像图片时，用户显示姓名缩写，Agent 显示企鹅。"
+description: A photo that falls back to a person glyph, or to a penguin for an Agent.
+descriptionZh: "没有头像图片时，用户显示人形图标，Agent 显示企鹅。"
 base: base
 component: true
 links:
@@ -32,7 +32,7 @@ import {
 ```tsx showLineNumbers
 <Avatar>
   <AvatarImage src="/avatars/02.png" />
-  <AvatarFallback>ML</AvatarFallback>
+  <AvatarFallback />
 </Avatar>
 ```
 
@@ -77,7 +77,7 @@ Use `className` to recolor the badge, such as `bg-success` for online.
 ```tsx showLineNumbers
 <Avatar>
   <AvatarImage src="/avatars/02.png" alt="Mia Lin" />
-  <AvatarFallback>ML</AvatarFallback>
+  <AvatarFallback />
   <AvatarBadge className="bg-success" />
 </Avatar>
 ```
@@ -118,6 +118,12 @@ An `Avatar` can open a dropdown menu, such as an account menu.
 
 <ComponentPreview name="avatar-dropdown" />
 
+## Fallback
+
+An `AvatarFallback` with no children draws the default: a person glyph at half the avatar's size. Set `kind="group"` for a group or "everyone". Don't pass a letter from the name; two people who share an initial would look the same.
+
+<ComponentPreview name="avatar-fallback" />
+
 ## Agent Avatar
 
 `AgentAvatar` uses a rounded square to distinguish an Agent from a person. Pass a stable `id` and an optional image URL in `src`. A missing or failed image shows a penguin whose color and outfit follow the id through renames.
@@ -125,6 +131,14 @@ An `Avatar` can open a dropdown menu, such as an account menu.
 Set `size` to `"sm"`, `"default"` (the default), `"lg"` or a number of pixels. Nest an `AvatarBadge` with `bg-success` to mark a running Agent.
 
 <ComponentPreview name="avatar-agent" />
+
+## Entity Icon
+
+`EntityIcon` is the default icon of a thing that isn't a person or an Agent and has no image of its own. An app gets one of eight drawings on a tinted tile; pass its id as `seed`, and the same id always gets the same icon.
+
+`kind="provider"` is the mark of a model provider without a logo, and `kind="site"` is a website without one. The tile is 32 pixels; size it with a `size-*` class, and the glyph follows.
+
+<ComponentPreview name="avatar-entity-icon" />
 
 ## API Reference
 
@@ -151,9 +165,11 @@ Takes every Base UI Avatar Image prop.
 
 Shows when the image fails to load. Takes every Base UI Avatar Fallback prop.
 
-| Prop        | Type     | Default |
-| ----------- | -------- | ------- |
-| `className` | `string` | -       |
+| Prop        | Type                    | Default    | Description                                             |
+| ----------- | ----------------------- | ---------- | ------------------------------------------------------- |
+| `kind`      | `"person" \| "group"`   | `"person"` | The default glyph, drawn when there are no children.    |
+| `children`  | `ReactNode`             | -          | Replaces the default glyph, such as an icon.            |
+| `className` | `string`                | -          |                                                         |
 
 ### AvatarBadge
 
@@ -180,3 +196,14 @@ The avatars not shown, such as +3.
 | `className` | `string` | -       |
 
 For more information about Base UI Avatar props, see the [Base UI documentation](https://base-ui.com/react/components/avatar#api-reference).
+
+### EntityIcon
+
+Takes every `span` prop.
+
+| Prop        | Type                            | Default | Description                                                        |
+| ----------- | ------------------------------- | ------- | ------------------------------------------------------------------ |
+| `kind`      | `"app" \| "provider" \| "site"` | `"app"` | Which default to draw.                                             |
+| `seed`      | `string`                        | -       | An app's stable id. Picks its drawing and tint.                    |
+| `children`  | `ReactNode`                     | -       | Replaces the glyph.                                                |
+| `className` | `string`                        | -       | A `size-*` class sets the tile's size.                             |

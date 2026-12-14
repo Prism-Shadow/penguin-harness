@@ -119,11 +119,11 @@ export default function FieldDemo() {
               </Field>
             </FieldGroup>
           </FieldSet>
-          <Field orientation="horizontal">
-            <Button type="submit">Add machine</Button>
+          <Field orientation="horizontal" className="justify-end">
             <Button variant="outline" type="button">
               Cancel
             </Button>
+            <Button type="submit">Add machine</Button>
           </Field>
         </FieldGroup>
       </form>

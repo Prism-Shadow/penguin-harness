@@ -249,7 +249,7 @@ function ChartTooltipContent({
                         </span>
                       </div>
                       {item.value != null && (
-                        <span className="font-mono font-medium text-foreground tabular-nums">
+                        <span data-slot="chart-tooltip-value" className="pk-chart-tooltip-value">
                           {typeof item.value === "number"
                             ? item.value.toLocaleString()
                             : String(item.value)}

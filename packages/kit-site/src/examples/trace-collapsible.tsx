@@ -1,6 +1,6 @@
 import { TerminalIcon } from "lucide-react"
 
-import { CodeBlock, CodeBlockContent } from "@prismshadow/penguin-kit"
+import { CodeBlock, CodeBlockContent, TraceTarget } from "@prismshadow/penguin-kit"
 import {
   TraceCollapsible,
   TraceCollapsibleContent,
@@ -21,12 +21,13 @@ export function TraceCollapsibleDemo() {
             <TraceIcon>
               <TerminalIcon />
             </TraceIcon>
-            <TraceTitle>Ran <code className="font-mono">node --version</code></TraceTitle>
+            <TraceTitle>Ran</TraceTitle>
+            <TraceTarget code>node --version</TraceTarget>
           </TraceLine>
         </TraceCollapsibleTrigger>
         <TraceCollapsibleContent>
           <CodeBlock size="sm">
-            <CodeBlockContent wrap className="max-h-64">
+            <CodeBlockContent wrap>
               {`$ node --version\nv${nodeVersion}`}
             </CodeBlockContent>
           </CodeBlock>

@@ -49,3 +49,49 @@ describe("description wrapping", () => {
     expect(list.split(/,\s*/)).toContain(selector)
   })
 })
+
+const style = (name: string) => readFileSync(fileURLToPath(new URL(`../src/styles/${name}`, import.meta.url)), "utf8")
+
+// DESIGN.md §Theme packs: a pack restyles surfaces, text, radius, shadows and fonts, never the
+// focus ring, the modal scrim or the chart ramp. The bridge once mapped all three onto the pack
+// (d1 K1-01): the ring became the primary colour, the scrim hid the page, charts drew in gold.
+describe("theme-pack bridge", () => {
+  const declared = [...style("theme-pack.css").matchAll(/^\s*(--[\w-]+)\s*:/gm)].map((m) => m[1])
+
+  it.each(["--ring", "--sidebar-ring", "--overlay", "--chart-1", "--chart-2", "--chart-3", "--chart-4", "--chart-5"])(
+    "does not map %s",
+    (token) => {
+      expect(declared).not.toContain(token)
+    }
+  )
+
+  // Status is drawn as text, an icon or an edge: the text-grade tone, not the fill-grade one,
+  // which in a dark pack is 2.9:1 on the card (d1 K1-03).
+  it("takes the pack's text-grade tone for destructive", () => {
+    expect(style("theme-pack.css")).toMatch(/--destructive:\s*var\(--ui-tone-danger-fg\)/)
+  })
+})
+
+// DESIGN.md §Long content: the scroll hint is a fade into the surface and nothing else. Its ink
+// band read as a grey bar in light and a black slab in dark (d1 K1-02).
+describe("scroll hint", () => {
+  const block = style("base.css").match(/@utility scroll-hint-b \{[\s\S]*?\n\}/)?.[0] ?? ""
+
+  it("draws no ink band", () => {
+    expect(block).not.toBe("")
+    expect(block).not.toMatch(/shadow-soft|scroll-hint-ink/)
+  })
+
+  it("covers the padding beyond the sticky box with the surface colour", () => {
+    expect(block).toMatch(/box-shadow:\s*0 var\(--pk-sh-cover\) 0 var\(--pk-sh-cover\) var\(--pk-sh-surface\)/)
+  })
+})
+
+// DESIGN.md §Color: neutrals are achromatic. The lightbox scrim and caption carried a navy cast
+// and let the page read through (d1 K1-04).
+describe("lightbox tokens", () => {
+  it.each(["--lightbox-scrim", "--lightbox-ink"])("%s has no chroma", (token) => {
+    const value = style("tokens.css").match(new RegExp(`${token}:\\s*oklch\\(([^)]+)\\)`))?.[1] ?? ""
+    expect(value.split(/\s+/)[1]).toBe("0")
+  })
+})

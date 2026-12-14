@@ -21,9 +21,7 @@ component: true
 
 ```tsx showLineNumbers
 import {
-  Avatar,
-  AvatarFallback,
-  AvatarImage,
+  AgentAvatar,
   Bubble,
   BubbleContent,
   Button,
@@ -41,9 +39,7 @@ import {
 ```tsx showLineNumbers
 <Message>
   <MessageAvatar>
-    <Avatar>
-      <AvatarFallback>A</AvatarFallback>
-    </Avatar>
+    <AgentAvatar id="agent_coder" />
   </MessageAvatar>
   <MessageContent>
     <Bubble>

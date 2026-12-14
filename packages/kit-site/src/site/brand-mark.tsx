@@ -22,8 +22,8 @@ import {
 /**
  * Vendor and brand marks: model providers, GitHub, operating systems (DESIGN.md §Iconography).
  * Every mark comes from Simple Icons (CC0); none is drawn by hand. Simple Icons has no mark for
- * OpenAI, xAI, Moonshot, Zhipu or Windows, so those return null and the caller shows the brand's
- * initial, as `ModelSelectorLogo` does with no children.
+ * OpenAI, xAI, Moonshot, Zhipu or Windows, so those return null and the caller shows the generic
+ * provider glyph, as `ModelSelectorLogo` does with no children. A brand is never drawn as a letter.
  */
 const marks: Record<string, SimpleIcon> = {
   anthropic: siAnthropic,
@@ -70,7 +70,7 @@ export function brandColor(icon: SimpleIcon): string | null {
  * A brand's mark in the brand's colour (or the text colour, see `brandColor`), sized by its slot (`ModelSelectorLogo` and menu items size
  * their svg), or null when Simple Icons has none. Call it rather than render it, so the null reaches
  * the slot: `<ModelSelectorLogo provider={p}>{brandMark(p)}</ModelSelectorLogo>` then shows the
- * initial.
+ * box glyph.
  */
 export function brandMark(name: string, props?: React.ComponentProps<"svg">): React.ReactElement | null {
   const icon = brandIcon(name)

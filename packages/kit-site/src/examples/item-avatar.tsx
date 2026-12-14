@@ -3,6 +3,7 @@ import { Plus } from "lucide-react"
 import {
   Avatar,
   AvatarFallback,
+  AvatarGroup,
   AvatarImage,
 } from "@prismshadow/penguin-kit"
 import { Button } from "@prismshadow/penguin-kit"
@@ -17,7 +18,7 @@ import {
 
 import { teammateList, teammates } from "../blocks/demo-data"
 
-const { mira, leo, ada } = teammates
+const { leo, ada } = teammates
 const picture = (src: string) => `${import.meta.env.BASE_URL}${src}`
 
 export function ItemAvatar() {
@@ -27,7 +28,7 @@ export function ItemAvatar() {
         <ItemMedia>
           <Avatar className="size-10">
             <AvatarImage src={picture(ada.avatar)} alt="" />
-            <AvatarFallback>{ada.initials}</AvatarFallback>
+            <AvatarFallback />
           </Avatar>
         </ItemMedia>
         <ItemContent>
@@ -47,19 +48,20 @@ export function ItemAvatar() {
       </Item>
       <Item variant="outline">
         <ItemMedia>
-          <div className="flex -space-x-2 *:data-[slot=avatar]:ring-2 *:data-[slot=avatar]:ring-background *:data-[slot=avatar]:grayscale">
+          {/* One avatar on a phone, where the group's overlap would pull the text under it. */}
+          <AvatarGroup className="max-sm:space-x-0 *:data-[slot=avatar]:grayscale">
             <Avatar>
-              <AvatarFallback>{mira.initials}</AvatarFallback>
-            </Avatar>
-            <Avatar className="hidden sm:flex">
               <AvatarImage src={picture(leo.avatar)} alt={leo.name} />
-              <AvatarFallback>{leo.initials}</AvatarFallback>
+              <AvatarFallback />
             </Avatar>
             <Avatar className="hidden sm:flex">
               <AvatarImage src={picture(ada.avatar)} alt={ada.name} />
-              <AvatarFallback>{ada.initials}</AvatarFallback>
+              <AvatarFallback />
             </Avatar>
-          </div>
+            <Avatar className="hidden sm:flex">
+              <AvatarFallback />
+            </Avatar>
+          </AvatarGroup>
         </ItemMedia>
         <ItemContent className="basis-56">
           <ItemTitle>{`${teammateList.length} teammates not invited`}</ItemTitle>

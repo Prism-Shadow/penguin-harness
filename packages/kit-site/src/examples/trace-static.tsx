@@ -4,6 +4,7 @@ import {
   Trace,
   TraceIcon,
   TraceLine,
+  TraceTarget,
   TraceTitle,
 } from "@prismshadow/penguin-kit"
 
@@ -14,7 +15,8 @@ export function TraceStatic() {
         <TraceIcon>
           <GitBranchIcon />
         </TraceIcon>
-        <TraceTitle>Created branch <code className="font-mono">fix/session-list</code></TraceTitle>
+        <TraceTitle>Created branch</TraceTitle>
+        <TraceTarget code>fix/session-list</TraceTarget>
       </TraceLine>
     </Trace>
   )

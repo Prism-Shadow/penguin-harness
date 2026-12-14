@@ -2,10 +2,11 @@
 
 import * as React from "react"
 import { fill } from "../lib/duration"
+import { formatTokenCount } from "../lib/format"
 import { cn } from "../lib/utils"
 
 import { Button } from "./button"
-import { useKitLocale, useKitStrings, type KitStrings } from "./kit-provider"
+import { useKitStrings, type KitStrings } from "./kit-provider"
 import { Popover, PopoverContent, PopoverTrigger } from "./popover"
 import { Progress } from "./progress"
 
@@ -73,17 +74,10 @@ function Context({
   /** Kept for AI SDK Elements parity; the kit computes no cost from it. */
   modelId?: string
 }) {
-  const locale = useKitLocale()
   const ratio =
     usedTokens === undefined || !(maxTokens > 0) ? 0 : Math.min(1, Math.max(0, usedTokens / maxTokens))
-  const format = React.useCallback(
-    (n: number) =>
-      new Intl.NumberFormat(locale === "zh" ? "zh-CN" : "en", {
-        notation: "compact",
-        maximumFractionDigits: 1,
-      }).format(n),
-    [locale]
-  )
+  // One convention in both languages (182K, 1.8K, 1M), as Compaction writes the same quantity.
+  const format = formatTokenCount
   const value = React.useMemo(
     () => ({
       usedTokens,

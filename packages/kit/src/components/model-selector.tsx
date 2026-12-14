@@ -1,7 +1,7 @@
 "use client"
 
 import * as React from "react"
-import { ChevronDownIcon } from "lucide-react"
+import { BoxIcon, ChevronDownIcon } from "lucide-react"
 import { useComposedRefs, useOverflowTitle } from "../lib/text"
 import { cn } from "../lib/utils"
 
@@ -284,7 +284,8 @@ function ModelSelectorShortcut(props: React.ComponentProps<typeof CommandShortcu
 
 /**
  * A provider's mark. Pass the logo as `src` or as children (an SVG of your brand set); with
- * neither it draws the provider's initial, so a missing logo never leaves a hole.
+ * neither it draws one generic provider glyph (a box), the same for every provider without a
+ * mark, and never a letter from the name.
  */
 function ModelSelectorLogo({
   provider,
@@ -301,7 +302,12 @@ function ModelSelectorLogo({
       className={cn("pk-model-selector-logo flex shrink-0 items-center justify-center overflow-hidden", className)}
       {...props}
     >
-      {children ?? (src ? <img src={src} alt="" className="size-full object-contain" /> : provider.slice(0, 1).toUpperCase())}
+      {children ??
+        (src ? (
+          <img src={src} alt="" className="size-full object-contain" />
+        ) : (
+          <BoxIcon data-slot="model-selector-logo-glyph" />
+        ))}
     </span>
   )
 }

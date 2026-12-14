@@ -23,7 +23,7 @@ export function AvatarDropdown() {
       >
         <Avatar>
           <AvatarImage src={`${import.meta.env.BASE_URL}avatars/02.png`} alt="Mia Lin" />
-          <AvatarFallback>ML</AvatarFallback>
+          <AvatarFallback />
         </Avatar>
       </DropdownMenuTrigger>
       <DropdownMenuContent className="w-32">

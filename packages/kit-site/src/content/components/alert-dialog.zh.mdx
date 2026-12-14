@@ -79,6 +79,8 @@ AlertDialog
 
 在较宽的屏幕上，放不下的底部按钮会换到第二行。给 `AlertDialogFooter` 加 `sm:flex-nowrap` 可以让它们留在一行。
 
+从对话框里打开警示对话框时，不会叠加第二层遮罩层。下面的对话框会变暗（`--dialog-nested-dim`），只有警示对话框看起来处于活动状态。从警示对话框里再打开对话框时，它也同样变暗。
+
 ## 基础 \{#basic\}
 
 <ComponentPreview

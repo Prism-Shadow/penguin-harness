@@ -16,7 +16,7 @@ export default function AlertActionExample() {
         It pauses until someone allows or denies the push.
       </AlertDescription>
       <AlertAction>
-        <Button size="xs" variant="default">
+        <Button size="sm" variant="default">
           Review
         </Button>
       </AlertAction>

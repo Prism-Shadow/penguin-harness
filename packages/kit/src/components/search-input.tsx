@@ -25,15 +25,18 @@ function SearchInput({
   onChange,
   onKeyDown,
   disabled,
+  size,
   ref,
   "aria-label": ariaLabel,
   ...props
-}: Omit<React.ComponentProps<"input">, "value" | "defaultValue" | "type"> & {
+}: Omit<React.ComponentProps<"input">, "value" | "defaultValue" | "type" | "size"> & {
   value?: string
   defaultValue?: string
   onValueChange?: (value: string) => void
   /** Called after the clear button or Escape emptied the box. */
   onClear?: () => void
+  /** The InputGroup's size: `sm` is the 28px toolbar control. */
+  size?: "sm" | "default"
 }) {
   const t = useKitStrings()
   const [inner, setInner] = React.useState(defaultValue ?? "")
@@ -60,6 +63,7 @@ function SearchInput({
     <InputGroup
       data-slot="search-input"
       data-disabled={disabled || undefined}
+      size={size}
       className={cn("pk-search-input", className)}
     >
       <InputGroupAddon>

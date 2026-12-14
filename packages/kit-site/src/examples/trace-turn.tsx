@@ -5,7 +5,7 @@ import {
   TerminalIcon,
 } from "lucide-react"
 
-import { CodeBlock, CodeBlockContent } from "@prismshadow/penguin-kit"
+import { CodeBlock, CodeBlockContent, TraceMeta, TraceTarget } from "@prismshadow/penguin-kit"
 import {
   Trace,
   TraceCollapsible,
@@ -31,10 +31,11 @@ Exceeded timeout of ${fixFlakyFailure.timeoutMs} ms for a test.`
 export function TraceTurn() {
   return (
     <div className="w-full max-w-sm">
-      <TraceCollapsible defaultOpen>
+      <TraceCollapsible variant="group" defaultOpen>
         <TraceCollapsibleTrigger>
-          <TraceLine status="error">
-            <TraceTitle>Worked for 2m 4s, 1 command failed</TraceTitle>
+          <TraceLine>
+            <TraceTitle>Worked for 2m 4s</TraceTitle>
+            <TraceMeta>1 command failed</TraceMeta>
           </TraceLine>
         </TraceCollapsibleTrigger>
         <TraceCollapsibleContent keepMounted className="flex flex-col gap-2">
@@ -45,7 +46,8 @@ export function TraceTurn() {
                   <TraceIcon>
                     <BrainIcon />
                   </TraceIcon>
-                  <TraceTitle>Thought for 12s</TraceTitle>
+                  <TraceTitle>Thought</TraceTitle>
+                  <TraceMeta>12s</TraceMeta>
                 </TraceLine>
               </TraceCollapsibleTrigger>
               <TraceCollapsibleContent className="whitespace-pre-wrap">
@@ -58,7 +60,8 @@ export function TraceTurn() {
                   <TraceIcon>
                     <TerminalIcon />
                   </TraceIcon>
-                  <TraceTitle>Ran 2 commands, 1 failed</TraceTitle>
+                  <TraceTitle>Ran 2 commands</TraceTitle>
+                  <TraceMeta>1 failed</TraceMeta>
                 </TraceLine>
               </TraceCollapsibleTrigger>
               <TraceCollapsibleContent keepMounted>
@@ -67,7 +70,8 @@ export function TraceTurn() {
                     <TraceIcon>
                       <TerminalIcon />
                     </TraceIcon>
-                    <TraceTitle>Ran <code className="font-mono">{install}</code></TraceTitle>
+                    <TraceTitle>Ran</TraceTitle>
+                    <TraceTarget code>{install}</TraceTarget>
                   </TraceLine>
                   <TraceCollapsible>
                     <TraceCollapsibleTrigger>
@@ -75,12 +79,13 @@ export function TraceTurn() {
                         <TraceIcon>
                           <TerminalIcon />
                         </TraceIcon>
-                        <TraceTitle>Failed to run <code className="font-mono">{runSpec}</code></TraceTitle>
+                        <TraceTitle>Failed to run</TraceTitle>
+                        <TraceTarget code>{runSpec}</TraceTarget>
                       </TraceLine>
                     </TraceCollapsibleTrigger>
                     <TraceCollapsibleContent>
                       <CodeBlock size="sm" variant="destructive">
-                        <CodeBlockContent wrap className="max-h-64">
+                        <CodeBlockContent wrap>
                           {TEST_OUTPUT}
                         </CodeBlockContent>
                       </CodeBlock>
@@ -97,7 +102,8 @@ export function TraceTurn() {
                 <TraceIcon>
                   <FileTextIcon />
                 </TraceIcon>
-                <TraceTitle>Read <code className="font-mono">{listFile}</code></TraceTitle>
+                <TraceTitle>Read</TraceTitle>
+                <TraceTarget code>{listFile}</TraceTarget>
                 <TraceIcon>
                   <ChevronRightIcon />
                 </TraceIcon>

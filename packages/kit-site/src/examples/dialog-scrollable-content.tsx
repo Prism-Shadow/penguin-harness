@@ -1,6 +1,7 @@
 import { Button } from "@prismshadow/penguin-kit"
 import {
   Dialog,
+  DialogBody,
   DialogContent,
   DialogHeader,
   DialogTitle,
@@ -30,22 +31,17 @@ export function DialogScrollableContent() {
       <DialogTrigger render={<Button variant="outline" />}>
         Read the release notes
       </DialogTrigger>
-      <DialogContent>
+      <DialogContent className="max-h-[min(30rem,calc(100dvh-2rem))]">
         <DialogHeader>
           <DialogTitle>Release notes</DialogTitle>
         </DialogHeader>
-        <div
-          tabIndex={0}
-          role="region"
-          aria-label="Release notes"
-          className="-mx-4 no-scrollbar max-h-[50vh] overflow-y-auto rounded-md px-4 outline-none scroll-hint-b [--scroll-hint-pad-x:--spacing(4)] focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
-        >
+        <DialogBody>
           {notes.map((note) => (
-            <p key={note} className="mb-4 leading-normal">
+            <p key={note} className="mb-4 leading-normal last:mb-0">
               {note}
             </p>
           ))}
-        </div>
+        </DialogBody>
       </DialogContent>
     </Dialog>
   )

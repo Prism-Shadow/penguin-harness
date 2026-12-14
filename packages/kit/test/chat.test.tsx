@@ -36,7 +36,17 @@ import {
   PromptInputSubmit,
   PromptInputTextarea,
 } from "../src/components/prompt-input"
-import { Tool, ToolAction, ToolHeader, ToolOutput, ToolTitle } from "../src/components/tool"
+import {
+  Tool,
+  ToolAction,
+  ToolContent,
+  ToolHeader,
+  ToolInput,
+  ToolMeta,
+  ToolOutput,
+  ToolTarget,
+  ToolTitle,
+} from "../src/components/tool"
 
 // review round f1: the chat parts take AI SDK Elements' anatomy (F1-api-001/002/004/005/006/007/018)
 // and name, focus and announce what they show (F1-a11y-006/008/011/021).
@@ -128,11 +138,119 @@ describe("Tool (F1-api-004, F1-api-005)", () => {
     const el = render(
       <Tool>
         <ToolHeader type="tool-web_search" state="output-error" />
+        <ToolContent>
+          <ToolOutput errorText="offline" />
+        </ToolContent>
       </Tool>
     )
-    expect(el.querySelector('[data-slot="tool-title"]')!.textContent).toBe("web_search")
+    // The tool id reads as words, not as code (d1 K3-01).
+    expect(el.querySelector('[data-slot="tool-title"]')!.textContent).toBe("Web search")
     expect(el.querySelector('[data-slot="tool"]')!.getAttribute("data-state")).toBe("output-error")
     expect(el.querySelector('[data-slot="tool-header"]')!.getAttribute("type")).toBe("button")
+  })
+
+  it("shows what the call acts on, read from `input` (d1 K3-01)", () => {
+    const el = render(
+      <Tool>
+        <ToolHeader type="tool-read_file" input={{ path: "packages/kit/src/components/field.tsx" }} />
+      </Tool>
+    )
+    const target = el.querySelector('[data-slot="tool-target"]')!
+    expect(target.textContent).toBe("packages/kit/src/components/field.tsx")
+    expect(target.hasAttribute("data-code")).toBe(true)
+    // Cut in the middle: the file name is the part that always shows.
+    expect(target.querySelector('[data-truncate-part="tail"]')!.textContent).toBe("/field.tsx")
+    act(() =>
+      root!.render(
+        <Tool>
+          <ToolHeader type="tool-web_search" input={{ query: "base ui field" }} />
+        </Tool>
+      )
+    )
+    expect(el.querySelector('[data-slot="tool-target"]')!.hasAttribute("data-code")).toBe(false)
+  })
+
+  it("keeps the target and the trailing meta in slots of their own (d1 K3-01)", () => {
+    const el = render(
+      <Tool>
+        <ToolHeader>
+          <ToolTitle>Ran</ToolTitle>
+          <ToolTarget code>pnpm install --frozen-lockfile</ToolTarget>
+          <ToolMeta>12s</ToolMeta>
+        </ToolHeader>
+      </Tool>
+    )
+    const line = el.querySelector('[data-slot="trace-line"]')!
+    expect(Array.from(line.children).map((c) => c.getAttribute("data-slot")).filter(Boolean)).toEqual([
+      "tool-status-icon",
+      "tool-title",
+      "tool-target",
+      "tool-meta",
+    ])
+    expect(el.querySelector('[data-slot="tool-meta"]')!.className).toContain("ms-auto")
+    expect(el.querySelector('[data-truncate-part="tail"]')!.textContent).toBe(" --frozen-lockfile")
+  })
+
+  it("is plain text, with no chevron, when there is nothing to open (d1 K3-09)", () => {
+    const el = render(
+      <Tool>
+        <ToolHeader title="Read" />
+      </Tool>
+    )
+    const header = el.querySelector('[data-slot="tool-header"]')!
+    expect(header.tagName).toBe("DIV")
+    expect(header.hasAttribute("aria-expanded")).toBe(false)
+    expect(el.querySelector('[data-slot="trace-chevron"]')).toBeNull()
+  })
+
+  it("marks the head that sticks in a MessageScroller, unless `sticky` is off (d1 K3-03)", () => {
+    const el = render(
+      <Tool>
+        <ToolHeader title="Read" />
+        <ToolContent>
+          <ToolOutput output="ok" />
+        </ToolContent>
+      </Tool>
+    )
+    expect(el.querySelector('[data-slot="tool-header"]')!.hasAttribute("data-sticky-head")).toBe(true)
+    act(() =>
+      root!.render(
+        <Tool sticky={false}>
+          <ToolHeader title="Read" />
+          <ToolContent>
+            <ToolOutput output="ok" />
+          </ToolContent>
+        </Tool>
+      )
+    )
+    expect(el.querySelector("[data-sticky-head]")).toBeNull()
+  })
+
+  it("shows an input of plain values as rows, and anything deeper as JSON in the well (d1 K3-07)", () => {
+    const el = render(
+      <Tool defaultOpen>
+        <ToolHeader title="Run" />
+        <ToolContent>
+          <ToolInput input={{ command: "pnpm test", timeout: 120 }} />
+        </ToolContent>
+      </Tool>
+    )
+    const rows = Array.from(el.querySelectorAll('[data-slot="tool-parameter"]'))
+    expect(rows.map((r) => r.textContent)).toEqual(["commandpnpm test", "timeout120"])
+    expect(el.querySelector('[data-slot="tool-input"] [data-slot="code-block"]')).toBeNull()
+    act(() =>
+      root!.render(
+        <Tool defaultOpen>
+          <ToolHeader title="Run" />
+          <ToolContent>
+            <ToolInput input={{ edits: [{ old: "a", new: "b" }] }} />
+          </ToolContent>
+        </Tool>
+      )
+    )
+    const well = el.querySelector('[data-slot="tool-input"] [data-slot="code-block"]')!
+    expect(well.querySelector('[data-slot="code-block-title"]')!.textContent).toBe("Parameters")
+    expect(well.querySelector('[data-slot="code-block-copy-button"]')).not.toBeNull()
   })
 
   it("prefers `title`, and the root's state over the header's", () => {

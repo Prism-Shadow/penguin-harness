@@ -6,7 +6,7 @@ import {
   HoverCardContent,
   HoverCardTrigger,
 } from "@prismshadow/penguin-kit"
-import { Progress, useKitLocale } from "@prismshadow/penguin-kit"
+import { Progress, formatTokenCount as formatTokens } from "@prismshadow/penguin-kit"
 
 import { contextWindowK, sessions } from "../blocks/demo-data"
 
@@ -24,12 +24,6 @@ const rows = [
 ]
 
 export function ContextHoverCard() {
-  // Compact counts in the KitProvider locale, as Context shows them: 82.5K in en, 8.3万 in zh.
-  const locale = useKitLocale()
-  const { format: formatTokens } = new Intl.NumberFormat(locale === "zh" ? "zh-CN" : "en", {
-    notation: "compact",
-    maximumFractionDigits: 1,
-  })
   return (
     <div className="flex justify-center py-12">
       <HoverCard>

@@ -48,7 +48,8 @@ export function DatePickerWithRange() {
             <Button
               variant="outline"
               id="date-picker-range"
-              className="justify-start px-2.5 font-normal"
+              data-empty={!date?.from}
+              className="justify-start px-2.5 font-normal data-[empty=true]:text-muted-foreground"
             />
           }
         >

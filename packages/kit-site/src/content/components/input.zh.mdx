@@ -6,7 +6,7 @@ base: base
 component: true
 ---
 
-{/* en: sha256:106e1644c745 */}
+{/* en: sha256:c2cb62777b94 */}
 
 <ComponentPreview
   name="input-demo"
@@ -26,6 +26,8 @@ import { Input } from "@prismshadow/penguin-kit"
 ```tsx
 <Input />
 ```
+
+设 `data-size="sm"` 得到工具栏用的 28px 高度和 13px 文字；在 `md` 断点以下文字保持 16px，避免 iOS 在聚焦时缩放页面。它是一个 HTML 属性而不是 prop，因为 `<input>` 上的 `size` 是原生的数字属性。
 
 ## 基础 \{#basic\}
 
@@ -72,7 +74,7 @@ import { Input } from "@prismshadow/penguin-kit"
 
 ## 文件 \{#file\}
 
-用 `type="file"` 属性做出文件输入框。
+`type="file"` 显示浏览器自带的文件按钮，文字随浏览器的语言。想要组件库的按钮并在旁边显示文件名，就用 [File Upload](/docs/components/file-upload) 的 `FileUploadTrigger`，如下面的示例。
 
 <ComponentPreview
   name="input-file"

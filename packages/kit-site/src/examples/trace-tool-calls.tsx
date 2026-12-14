@@ -17,6 +17,7 @@ import {
   TraceCollapsibleTrigger,
   TraceIcon,
   TraceLine,
+  TraceTarget,
   TraceTitle,
 } from "@prismshadow/penguin-kit"
 
@@ -89,9 +90,8 @@ function ToolTrace({ call, state }: { call: ToolCall; state: ToolState }) {
         <TraceIcon>
           <TerminalIcon />
         </TraceIcon>
-        <TraceTitle>
-          Running <code className="font-mono">{call.command}</code>
-        </TraceTitle>
+        <TraceTitle>Running</TraceTitle>
+        <TraceTarget code>{call.command}</TraceTarget>
       </TraceLine>
     )
   }
@@ -105,14 +105,13 @@ function ToolTrace({ call, state }: { call: ToolCall; state: ToolState }) {
           <TraceIcon>
             <TerminalIcon />
           </TraceIcon>
-          <TraceTitle>
-            {failed ? "Failed to run" : "Ran"} <code className="font-mono">{call.command}</code>
-          </TraceTitle>
+          <TraceTitle>{failed ? "Failed to run" : "Ran"}</TraceTitle>
+          <TraceTarget code>{call.command}</TraceTarget>
         </TraceLine>
       </TraceCollapsibleTrigger>
       <TraceCollapsibleContent>
         <CodeBlock size="sm">
-          <CodeBlockContent wrap className="max-h-64">
+          <CodeBlockContent wrap>
             {failed ? call.error : call.output}
           </CodeBlockContent>
         </CodeBlock>

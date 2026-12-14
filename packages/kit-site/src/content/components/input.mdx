@@ -25,6 +25,8 @@ import { Input } from "@prismshadow/penguin-kit"
 <Input />
 ```
 
+Set `data-size="sm"` for the 28px toolbar size with 13px text; below the `md` breakpoint the text stays 16px so iOS doesn’t zoom on focus. It is an attribute and not a prop, because `size` on an `<input>` is the native numeric attribute.
+
 ## Basic
 
 <ComponentPreview
@@ -71,7 +73,7 @@ Use the `aria-invalid` prop to mark the input as invalid. To style the invalid s
 
 ## File
 
-Use the `type="file"` prop to create a file input.
+`type="file"` gives the browser’s own file button, labeled in the browser’s language. For a kit button with the file name beside it, use `FileUploadTrigger` from [File Upload](/docs/components/file-upload), as this example does.
 
 <ComponentPreview
   name="input-file"

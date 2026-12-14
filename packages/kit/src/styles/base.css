@@ -680,19 +680,26 @@
 /*
  * scroll-hint-b: on a scroll container that also animates or casts a shadow (a menu, a dialog, a
  * sheet), a mask-based scroll-fade would replace its enter/exit animation and clip its shadow.
- * This draws the hint as a sticky pseudo-element instead: a short gradient into the surface
- * colour with a soft ink shadow along the bottom edge, shown only while there is more to scroll (a scroll-driven opacity
- * on the pseudo, so the host's own animation is untouched). Without overflow, or without scroll
- * timelines, it stays invisible.
+ * This draws the hint as a sticky pseudo-element instead: the last lines of the scrollport fade
+ * into the container's own surface colour, shown only while there is more to scroll (a
+ * scroll-driven opacity on the pseudo, so the host's own animation is untouched). Without
+ * overflow, or without scroll timelines, it stays invisible.
+ *
+ * It is a fade and nothing else: no shadow band, no hairline, so where no content is under it,
+ * it cannot be seen (DESIGN.md §Long content). A sticky box stops at the scroller's content edge,
+ * inside its padding. The hint covers that padding too, below and beside itself, with a solid
+ * spread of the surface colour that the scroller's own overflow clips to its edge and corners:
+ * nothing shows under the fade, whatever padding the scroller has and whether or not it was
+ * declared.
  *   --scroll-hint-surface  the container's background (default: --popover)
  *   --scroll-hint-gap      the container's flex/grid gap, which the pseudo would otherwise add
- *   --scroll-hint-pad      the container's bottom padding, so the hint sits on the bottom edge
- *   --scroll-hint-pad-x    the container's side padding (default: --scroll-hint-pad), so the hint
- *                          spans the full width with the container's bottom corners
- *   --scroll-hint-ink      the edge shadow (default: --shadow-soft, the elevation shadow colour:
- *                          ink in light, near-black in dark, so it reads as depth in both modes
- *                          rather than as a light band)
- * The first four describe this container only, so they do not inherit: a hinted scroller inside a
+ *   --scroll-hint-pad      the container's bottom padding: the fade then ends on the bottom edge
+ *                          itself instead of at the content edge (optional; the cover above
+ *                          hides the padding either way)
+ *   --scroll-hint-pad-x    the container's side padding (default: --scroll-hint-pad), so the
+ *                          fade, not only the cover, spans the full width (full-bleed
+ *                          separators fade with their rows)
+ * These describe this container only, so they do not inherit: a hinted scroller inside a
  * hinted dialog would otherwise take the dialog's padding and gap, sit its hint below its own
  * scrollport and shrink its height into a fake overflow. The host copies them into private
  * inherited variables, which its ::after reads.
@@ -719,24 +726,31 @@
   --pk-sh-gap: var(--scroll-hint-gap, 0px);
   --pk-sh-pad: var(--scroll-hint-pad, 0px);
   --pk-sh-pad-x: var(--scroll-hint-pad-x, var(--pk-sh-pad));
+  /* Every length is a multiple of the spacing unit, so the hint keeps its proportions under a
+     theme pack that changes the unit (DESIGN.md §Theme packs). */
+  --pk-sh-size: calc(var(--spacing) * 6);
+  --pk-sh-cover: calc(var(--spacing) * 16);
   &::after {
     content: "";
     display: block;
     position: sticky;
     bottom: calc(var(--pk-sh-pad) * -1);
-    height: calc(var(--spacing) * 6);
-    margin-top: calc(var(--spacing) * -6 - var(--pk-sh-gap));
-    /* Edge to edge: across the container's side padding, with its bottom corners. */
+    height: var(--pk-sh-size);
+    margin-top: calc(var(--pk-sh-size) * -1 - var(--pk-sh-gap));
+    /* Edge to edge: across the container's declared side padding. */
     margin-inline: calc(var(--pk-sh-pad-x) * -1);
-    border-bottom-left-radius: inherit;
-    border-bottom-right-radius: inherit;
     flex-shrink: 0;
     pointer-events: none;
-    /* A soft ink shadow at the edge (visible even over empty space or a separator) on top of a
-       fade into the surface (which softens a line of text cut mid-glyph). */
-    background:
-      linear-gradient(to top, var(--scroll-hint-ink, var(--shadow-soft)), transparent),
-      linear-gradient(to bottom, transparent, var(--pk-sh-surface) 85%);
+    /* The fade: content dissolves into the surface, reaching it at the bottom edge. */
+    background: linear-gradient(
+      to bottom,
+      transparent,
+      color-mix(in oklab, var(--pk-sh-surface) 70%, transparent) 55%,
+      var(--pk-sh-surface)
+    );
+    /* The cover: solid surface from the fade's top edge downward and sideways (offset = spread,
+       so nothing is added above), over whatever padding lies beyond the sticky box. */
+    box-shadow: 0 var(--pk-sh-cover) 0 var(--pk-sh-cover) var(--pk-sh-surface);
     opacity: 0;
   }
   @supports (animation-timeline: scroll()) {

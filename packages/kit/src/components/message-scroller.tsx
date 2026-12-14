@@ -36,14 +36,65 @@ function MessageScroller({
   )
 }
 
+const STICKY_OPEN = '[data-sticky-head][aria-expanded="true"], [data-sticky-head]:has([aria-expanded="true"])'
+
+/**
+ * Marks the sticky heads inside the scroller (an open Trace row's head, see `TraceCollapsible`)
+ * with `data-stuck` while they are pinned at the top, so they can draw a hairline over what
+ * scrolls under them. The sticking itself is CSS; this only reads positions, once per frame.
+ */
+function useStuckHeads<T extends HTMLElement>() {
+  const ref = React.useRef<T | null>(null)
+  React.useEffect(() => {
+    const viewport = ref.current
+    if (!viewport || typeof ResizeObserver === "undefined") return
+    let frame = 0
+    const update = () => {
+      frame = 0
+      const open = new Set(viewport.querySelectorAll<HTMLElement>(STICKY_OPEN))
+      for (const head of viewport.querySelectorAll<HTMLElement>("[data-stuck]")) {
+        if (!open.has(head)) head.removeAttribute("data-stuck")
+      }
+      const edge = viewport.getBoundingClientRect().top
+      for (const head of open) {
+        // Pinned, the head sits exactly at its `top` offset from the scroller's edge, with the
+        // scroller scrolled; anywhere else it is in the flow.
+        const style = getComputedStyle(head)
+        const offset = style.position === "sticky" ? parseFloat(style.top) : NaN
+        const stuck =
+          viewport.scrollTop > 0 && Math.abs(head.getBoundingClientRect().top - edge - offset) < 1
+        head.toggleAttribute("data-stuck", stuck)
+      }
+    }
+    const schedule = () => {
+      if (!frame) frame = requestAnimationFrame(update)
+    }
+    viewport.addEventListener("scroll", schedule, { passive: true })
+    const observer = new ResizeObserver(schedule)
+    observer.observe(viewport)
+    if (viewport.firstElementChild) observer.observe(viewport.firstElementChild)
+    schedule()
+    return () => {
+      cancelAnimationFrame(frame)
+      viewport.removeEventListener("scroll", schedule)
+      observer.disconnect()
+    }
+  }, [])
+  return ref
+}
+
 function MessageScrollerViewport({
   className,
   "aria-label": ariaLabel,
+  ref,
   ...props
 }: React.ComponentProps<typeof MessageScrollerPrimitive.Viewport>) {
   const t = useKitStrings()
+  const stuckRef = useStuckHeads<HTMLDivElement>()
+  const composedRef = useComposedRefs(ref, stuckRef)
   return (
     <MessageScrollerPrimitive.Viewport
+      ref={composedRef}
       data-slot="message-scroller-viewport"
       aria-label={ariaLabel ?? t.messages}
       className={cn(
@@ -249,15 +300,19 @@ function MessageScrollerFrame({
   contentClassName,
   overlay,
   "aria-label": label,
+  ref,
   ...viewportProps
 }: MessageScrollerFrameProps) {
   const t = useKitStrings()
+  const stuckRef = useStuckHeads<HTMLDivElement>()
+  const composedRef = useComposedRefs(ref, stuckRef)
   return (
     <div
       data-slot="message-scroller"
       className="pk-message-scroller group/message-scroller relative flex size-full min-h-0 flex-col overflow-hidden"
     >
       <div
+        ref={composedRef}
         data-slot="message-scroller-viewport"
         role="region"
         aria-label={label ?? t.messages}

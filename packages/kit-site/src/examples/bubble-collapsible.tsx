@@ -1,13 +1,9 @@
-"use client"
-
-import * as React from "react"
-import { ChevronDownIcon } from "lucide-react"
-
-import { Bubble, BubbleContent } from "@prismshadow/penguin-kit"
-import { Button } from "@prismshadow/penguin-kit"
 import {
-  Collapsible,
-  CollapsibleTrigger,
+  Bubble,
+  BubbleContent,
+  ClampedText,
+  ClampedTextContent,
+  ClampedTextTrigger,
 } from "@prismshadow/penguin-kit"
 
 import { sessions, uploadStory } from "../blocks/demo-data"
@@ -22,14 +18,7 @@ I added a wait for the input and ran the test ${runs} times on This Mac. All ${r
 
 The change touches ${changed} files, all test code: the spec, its fixtures and the Playwright config. The app itself doesn’t change.`
 
-// Short enough that the Chinese reply, about 120 characters, folds too.
-const previewLength = 100
-
 export function BubbleCollapsible() {
-  const [open, setOpen] = React.useState(false)
-  const isLong = text.length > previewLength
-  const preview = `${text.slice(0, previewLength)}…`
-
   return (
     <div className="flex w-full max-w-sm flex-col gap-8 py-12">
       <Bubble align="end">
@@ -37,26 +26,16 @@ export function BubbleCollapsible() {
       </Bubble>
 
       <Bubble variant="muted">
-        <BubbleContent className="whitespace-pre-line">
-          <Collapsible open={open} onOpenChange={setOpen}>
-            <div>{open || !isLong ? text : preview}</div>
-            {isLong ? (
-              <CollapsibleTrigger
-                render={
-                  <Button
-                    variant="link"
-                    className="gap-1 p-0 text-muted-foreground"
-                  />
-                }
-              >
-                {open ? "Show less" : "Show more"}
-                <ChevronDownIcon
-                  data-icon="inline-end"
-                  className="group-data-panel-open/button:rotate-180"
-                />
-              </CollapsibleTrigger>
-            ) : null}
-          </Collapsible>
+        <BubbleContent>
+          {/* Cut by lines, not characters: every language folds to the same three lines. */}
+          <ClampedText lines={3}>
+            <ClampedTextContent className="*:[p+p]:mt-2">
+              {text.split("\n\n").map((paragraph) => (
+                <p key={paragraph}>{paragraph}</p>
+              ))}
+            </ClampedTextContent>
+            <ClampedTextTrigger />
+          </ClampedText>
         </BubbleContent>
       </Bubble>
     </div>

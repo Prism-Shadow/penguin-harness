@@ -12,10 +12,12 @@ import {
   TraceCollapsible,
   TraceCollapsibleContent,
   TraceCollapsibleTrigger,
-  TraceDescription,
+  TraceHeadRowContext,
   TraceIcon,
   TraceLine,
+  TraceMeta,
   TraceTitle,
+  useTraceStickyHead,
 } from "./trace"
 
 const PlanContext = React.createContext<{ isStreaming: boolean }>({ isStreaming: false })
@@ -83,17 +85,21 @@ function PlanHeader({
     if (React.isValidElement(child) && child.type === PlanAction) actions.push(child)
     else line.push(child)
   })
+  const head = useTraceStickyHead()
   return (
     <PlanHeaderContext.Provider value={true}>
-      <div
-        data-slot="plan-header"
-        className={cn("pk-plan-header flex min-w-0 items-center", className)}
-      >
-        <PlanLine data-slot="plan-header-trigger" className="min-w-0" {...props}>
-          {line}
-        </PlanLine>
-        {actions}
-      </div>
+      <TraceHeadRowContext.Provider value={true}>
+        <div
+          data-slot="plan-header"
+          className={cn("pk-plan-header flex min-w-0 items-center", className)}
+          {...head}
+        >
+          <PlanLine data-slot="plan-header-trigger" className="min-w-0" {...props}>
+            {line}
+          </PlanLine>
+          {actions}
+        </div>
+      </TraceHeadRowContext.Provider>
     </PlanHeaderContext.Provider>
   )
 }
@@ -132,18 +138,21 @@ function PlanTitle(props: React.ComponentProps<typeof TraceTitle>) {
   return <TraceTitle data-slot="plan-title" {...props} />
 }
 
-/** "2 of 5 done", from the kit string `planProgress`. Children replace it. */
+/**
+ * "2 of 5 done", from the kit string `planProgress`, at the row's end (the line's trailing meta,
+ * as `TraceMeta`). Children replace it.
+ */
 function PlanProgress({
   done,
   total,
   children,
   ...props
-}: React.ComponentProps<typeof TraceDescription> & { done: number; total: number }) {
+}: React.ComponentProps<typeof TraceMeta> & { done: number; total: number }) {
   const t = useKitStrings()
   return (
-    <TraceDescription data-slot="plan-progress" {...props}>
+    <TraceMeta data-slot="plan-progress" {...props}>
       {children ?? fill(t.planProgress, { done, total })}
-    </TraceDescription>
+    </TraceMeta>
   )
 }
 
@@ -162,13 +171,13 @@ function PlanContent({
 }
 
 /**
- * A lead paragraph above the steps, inside PlanContent. Inside PlanHeader it is the short fact
- * after the title instead ("2 of 4 done"), as in AI SDK Elements.
+ * A lead paragraph above the steps, inside PlanContent. Inside PlanHeader it is the short fact at
+ * the row's end instead ("2 of 4 done"), the line's trailing meta.
  */
 function PlanDescription({ className, ...props }: React.ComponentProps<"p">) {
   const inHeader = React.useContext(PlanHeaderContext)
   if (inHeader) {
-    return <TraceDescription data-slot="plan-description" className={className} {...(props as React.ComponentProps<"span">)} />
+    return <TraceMeta data-slot="plan-description" className={className} {...(props as React.ComponentProps<"span">)} />
   }
   return (
     <p data-slot="plan-description" className={cn("pk-plan-description", className)} {...props} />

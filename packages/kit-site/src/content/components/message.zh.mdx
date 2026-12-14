@@ -6,7 +6,7 @@ base: base
 component: true
 ---
 
-{/* en: sha256:a0e9fda3269a */}
+{/* en: sha256:769368b0bce4 */}
 
 <ComponentPreview
   name="message-demo"
@@ -23,9 +23,7 @@ component: true
 
 ```tsx showLineNumbers
 import {
-  Avatar,
-  AvatarFallback,
-  AvatarImage,
+  AgentAvatar,
   Bubble,
   BubbleContent,
   Button,
@@ -43,9 +41,7 @@ import {
 ```tsx showLineNumbers
 <Message>
   <MessageAvatar>
-    <Avatar>
-      <AvatarFallback>A</AvatarFallback>
-    </Avatar>
+    <AgentAvatar id="agent_coder" />
   </MessageAvatar>
   <MessageContent>
     <Bubble>

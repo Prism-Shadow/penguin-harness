@@ -3,7 +3,9 @@ import { act, type ReactNode } from "react"
 import { createRoot, type Root } from "react-dom/client"
 import { HandIcon } from "lucide-react"
 import { afterEach, beforeAll, beforeEach, expect, it, vi } from "vitest"
-import { AgentAvatar, AvatarBadge } from "../src/components/avatar"
+import { AgentAvatar, Avatar, AvatarBadge, AvatarFallback } from "../src/components/avatar"
+import { EntityIcon } from "../src/components/entity-icon"
+import { ModelSelectorLogo } from "../src/components/model-selector"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem } from "../src/components/dropdown-menu"
 import { Status, StatusIcon, StatusLabel } from "../src/components/status"
 import { Tree, TreeItem, TreeItemLabel } from "../src/components/tree"
@@ -55,6 +57,38 @@ it("keeps an Agent's color on image failure, then tries the next revision", () =
   expect(host.querySelector("img")!.getAttribute("src")).toBe("new.png")
   show(<AgentAvatar id="planner" size={18} />)
   expect(mascot()!.outerHTML).not.toBe(identity)
+})
+
+it("draws a glyph, never a letter, for a person, a group, a provider and an app with no image", () => {
+  show(
+    <>
+      <Avatar><AvatarFallback /></Avatar>
+      <Avatar><AvatarFallback kind="group" /></Avatar>
+      <Avatar><AvatarFallback><HandIcon /></AvatarFallback></Avatar>
+      <ModelSelectorLogo provider="OpenAI" />
+      <ModelSelectorLogo provider="Acme"><svg data-own="" /></ModelSelectorLogo>
+      <EntityIcon seed="wb_corpus" />
+      <EntityIcon seed="wb_corpus" />
+      <EntityIcon />
+      <EntityIcon kind="provider" />
+    </>
+  )
+  expect(host.textContent).toBe("")
+  const fallbacks = [...host.querySelectorAll('[data-slot="avatar-fallback"]')]
+  expect(fallbacks.map((f) => f.getAttribute("data-kind"))).toEqual(["person", "group", "person"])
+  expect(fallbacks[0]!.querySelector('[data-slot="avatar-glyph"]')!.classList.contains("lucide-user-round")).toBe(true)
+  expect(fallbacks[1]!.querySelector('[data-slot="avatar-glyph"]')!.classList.contains("lucide-users-round")).toBe(true)
+  expect(fallbacks[2]!.querySelector('[data-slot="avatar-glyph"]')).toBeNull()
+  const logos = [...host.querySelectorAll('[data-slot="model-selector-logo"]')]
+  expect(logos[0]!.querySelector('[data-slot="model-selector-logo-glyph"]')).toBeTruthy()
+  expect(logos[1]!.querySelector('[data-slot="model-selector-logo-glyph"]')).toBeNull()
+  expect(logos[1]!.querySelector("[data-own]")).toBeTruthy()
+  const icons = [...host.querySelectorAll<HTMLElement>('[data-slot="entity-icon"]')]
+  expect(icons[0]!.outerHTML).toBe(icons[1]!.outerHTML)
+  expect(icons[0]!.hasAttribute("data-tinted")).toBe(true)
+  expect(icons[0]!.style.getPropertyValue("--pk-entity-hue")).not.toBe("")
+  expect(icons[2]!.hasAttribute("data-tinted")).toBe(false)
+  expect(icons[3]!.querySelector("svg")!.classList.contains("lucide-box")).toBe(true)
 })
 
 it("keeps a custom status glyph in the surrounding status tone", () => {

@@ -353,8 +353,11 @@
   --picker-handle: oklch(1 0 0);
   --picker-handle-shadow: oklch(0 0 0 / 0.3);
   --picker-hue-gradient: linear-gradient(to right, #f00, #ff0, #0f0, #0ff, #00f, #f0f, #f00);
-  --lightbox-scrim: oklch(0.12 0.012 258 / 0.92);
-  --lightbox-ink: oklch(0.9 0.006 250);
+  /* The lightbox shows one picture and nothing else: an achromatic scrim dark enough that no
+     word of the page behind can be read (black at 96%: black text on a white page is left at
+     1.1:1), the same in light and dark, with a neutral caption (over 12:1 on the scrim). */
+  --lightbox-scrim: oklch(0 0 0 / 0.96);
+  --lightbox-ink: oklch(0.87 0 0);
   --qr-surface: oklch(1 0 0);
   --qr-ink: oklch(0.215 0.022 258);
   --media-surface: oklch(0 0 0);
@@ -460,7 +463,9 @@
   /* Scrim behind modal surfaces: black at 10% with a light backdrop blur (shadcn's dialog). */
   --overlay: oklch(0 0 0 / 0.1);
 
-  /* The scroll hint's edge shadow (base.css, scroll-hint-b). */
+  /* The elevation shadow colour where a recipe needs it as a colour and not as a shadow-* step
+     (a docked sheet's shadow toward the page): black at 8% in light, at 45% in dark, where a 10%
+     shadow cannot be seen. */
   --shadow-soft: oklch(0 0 0 / 0.08);
 }
 

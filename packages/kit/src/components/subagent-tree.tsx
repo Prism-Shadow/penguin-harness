@@ -60,7 +60,8 @@ function SubagentTreeItem({
  * The agent's row: SubagentChip's parts (avatar, name, tag, description), then `SubagentTreeMeta`,
  * then the status at the end, as a mark and a word: a spinner and "Running", Status's hourglass
  * and "Waiting" while an approval waits, a mark and a word when it failed or was stopped, nothing
- * when it is done (the slot stays, so a `min-w-*` on it lines the figures up in a column).
+ * when it is done. The status is a column of one width on every row (empty when done), so the
+ * figures before it share one right edge at any width; the name is what gives way.
  * `statusLabel` replaces the word, for a parent that says how many wait under it
  * ("1 waiting").
  */
@@ -91,7 +92,7 @@ function SubagentTreeRow({
         {status === "done" ? (
           <span className="sr-only">{t.statusSuccess}</span>
         ) : (
-          <span data-slot="subagent-tree-status-label">{statusLabel ?? word}</span>
+          <span data-slot="subagent-tree-status-label" className="min-w-0 truncate">{statusLabel ?? word}</span>
         )}
       </span>
     </TreeItemLabel>

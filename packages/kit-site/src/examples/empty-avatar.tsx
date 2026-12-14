@@ -27,7 +27,7 @@ export default function EmptyAvatar() {
               src={`${import.meta.env.BASE_URL}${leo.avatar}`}
               className="grayscale"
             />
-            <AvatarFallback>{leo.initials}</AvatarFallback>
+            <AvatarFallback />
           </Avatar>
         </EmptyMedia>
         <EmptyTitle>{`${leo.name} is offline`}</EmptyTitle>

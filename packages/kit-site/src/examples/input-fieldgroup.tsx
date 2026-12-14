@@ -25,7 +25,7 @@ export function InputFieldgroup() {
         />
         <FieldDescription>Run reports go here.</FieldDescription>
       </Field>
-      <Field orientation="horizontal">
+      <Field orientation="horizontal" className="justify-end">
         <Button type="reset" variant="outline">
           Reset
         </Button>

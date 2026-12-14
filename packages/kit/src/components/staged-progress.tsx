@@ -3,7 +3,7 @@
 import * as React from "react"
 import { cn } from "../lib/utils"
 
-type StagedProgressStatus = "running" | "waiting" | "stopped"
+type StagedProgressStatus = "running" | "waiting" | "stopped" | "failed"
 
 const StageContext = React.createContext<{ state: "done" | "pending" | StagedProgressStatus; amount?: number }>({
   state: "pending",
@@ -16,8 +16,9 @@ const clamp01 = (n: number) => Math.min(1, Math.max(0, n))
  * bar is cut into one segment per `StagedProgressStage`, so the stage boundaries show without a
  * label on each. Stages before `value` are full and stages after it empty; the current one is
  * filled to `stageValue` (0 to 1), or pulses while its amount is unknown. `status="waiting"`
- * leaves it still and empty (the person's turn), `status="stopped"` keeps its fill in the warning
- * color (it failed there). `value` equal to the number of stages is the finished bar.
+ * leaves it still and empty (the person's turn). `status="stopped"` keeps its fill in the warning
+ * color (someone paused or stopped it there) and `status="failed"` in the destructive color (it
+ * failed there). `value` equal to the number of stages is the finished bar.
  *
  * It is one `progressbar`: name it with `aria-label` and say the stage in words with
  * `aria-valuetext`.
@@ -80,7 +81,7 @@ function StagedProgressStage({
 }: React.ComponentProps<"div"> & { weight?: number }) {
   const { state, amount } = React.useContext(StageContext)
   const fill =
-    state === "done" ? 1 : state === "running" ? amount : state === "stopped" ? (amount ?? 1 / 3) : 0
+    state === "done" ? 1 : state === "running" ? amount : state === "stopped" || state === "failed" ? (amount ?? 1 / 3) : 0
   const live = state === "running" && amount === undefined
   return (
     <div

@@ -24,6 +24,7 @@ import {
   TraceCollapsibleTrigger,
   TraceIcon,
   TraceLine,
+  TraceTarget,
   TraceTitle,
 } from "@prismshadow/penguin-kit"
 
@@ -166,9 +167,8 @@ function ToolRow({
         <TraceIcon>
           <LoaderCircleIcon className="animate-spin" />
         </TraceIcon>
-        <TraceTitle>
-          Running <code className="font-mono">{part.command}</code>
-        </TraceTitle>
+        <TraceTitle>Running</TraceTitle>
+        <TraceTarget code>{part.command}</TraceTarget>
       </TraceLine>
     )
   }
@@ -180,15 +180,13 @@ function ToolRow({
       <TraceCollapsibleTrigger>
         <TraceLine status={failed ? "error" : undefined}>
           <TraceIcon>{failed ? <CircleXIcon /> : <CircleCheckIcon />}</TraceIcon>
-          <TraceTitle>
-            {failed ? "Failed to run" : "Ran"}{" "}
-            <code className="font-mono">{part.command}</code>
-          </TraceTitle>
+          <TraceTitle>{failed ? "Failed to run" : "Ran"}</TraceTitle>
+          <TraceTarget code>{part.command}</TraceTarget>
         </TraceLine>
       </TraceCollapsibleTrigger>
       <TraceCollapsibleContent>
         <CodeBlock size="sm" variant={failed ? "destructive" : "default"}>
-          <CodeBlockContent wrap className="max-h-64">
+          <CodeBlockContent wrap>
             {part.output}
           </CodeBlockContent>
         </CodeBlock>

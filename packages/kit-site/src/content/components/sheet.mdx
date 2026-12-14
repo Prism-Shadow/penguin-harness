@@ -56,6 +56,10 @@ Sheet
     └── SheetFooter
 ```
 
+A sheet is docked to its edge: flush with it, square, with a hairline on the side that meets the page and a shadow that falls toward the page.
+
+A dialog opened from inside a sheet draws no second scrim. The sheet dims instead (`--dialog-nested-dim`), so only the dialog reads as active.
+
 ## Initial Focus
 
 **This differs from shadcn/ui.** A sheet opens with focus on its first control outside the footer, or on its close button, so pressing Enter right away never confirms. To focus something else, pass `initialFocus` a ref; pass `false` to keep focus on the trigger.

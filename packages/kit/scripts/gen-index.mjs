@@ -20,6 +20,7 @@ const lines = [
   'export { useHighlightedCode } from "./hooks/use-highlighted-code"',
   'export { highlightCode, loadHighlighter, penguinCodeTheme } from "./lib/highlighter"',
   'export { spring, type SpringPreset } from "./lib/spring"',
+  'export { formatTokenCount } from "./lib/format"',
   ...files.map((f) => `export * from "./components/${f.replace(/\.tsx$/, "")}"`),
   "",
 ];

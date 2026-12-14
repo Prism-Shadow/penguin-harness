@@ -12,7 +12,7 @@ import {
   SubagentTreeMeta,
   SubagentTreeRow,
 } from "../src/components/subagent-tree"
-import { SubagentChip } from "../src/components/subagent-chip"
+import { SubagentChip, SubagentChipMeta } from "../src/components/subagent-chip"
 import { Status, StatusIcon } from "../src/components/status"
 import { TreeGroup } from "../src/components/tree"
 
@@ -178,6 +178,20 @@ describe("Status stopped", () => {
   })
 })
 
+describe("SubagentChip meta (d1 K3-01)", () => {
+  it("draws the meta at the row's end, before the status, wherever it is written", () => {
+    const el = render(
+      <SubagentChip status="running">
+        <SubagentChipMeta>$0.12</SubagentChipMeta>
+        Reviewer
+      </SubagentChip>
+    )
+    const body = el.querySelector("[data-slot=subagent-chip-body]")!
+    const slots = Array.from(body.children).map((c) => c.getAttribute("data-slot"))
+    expect(slots.slice(-2)).toEqual(["subagent-chip-meta", "subagent-chip-status"])
+  })
+})
+
 describe("Compaction", () => {
   it("says what happened, with the figures once it is done", () => {
     const el = render(
@@ -202,6 +216,35 @@ describe("Compaction", () => {
     expect(wide.textContent).toBe("182K → 24K tokens")
     expect(narrow.className).toContain("sm:hidden")
     expect(narrow.textContent).toBe("182K → 24K")
+  })
+
+  it("is plain text with no chevron when it has no content, and gives the reason it failed (d1 K3-09)", () => {
+    const el = render(
+      <Compaction status="error" errorText="The summary model timed out">
+        <CompactionTrigger />
+      </Compaction>
+    )
+    const line = el.querySelector("[data-slot=compaction-trigger]")!
+    expect(line.tagName).toBe("DIV")
+    expect(line.hasAttribute("aria-expanded")).toBe(false)
+    expect(el.querySelector("[data-slot=trace-chevron]")).toBeNull()
+    expect(el.querySelector("[data-slot=compaction-error]")!.textContent).toBe("The summary model timed out")
+  })
+
+  it("keeps the chevron and the button when there is content to open", () => {
+    const el = render(
+      <Compaction before={182_000} after={24_000}>
+        <CompactionTrigger />
+        <CompactionContent>
+          <CompactionGroup kind="pinned">
+            <CompactionItem>AGENTS.md</CompactionItem>
+          </CompactionGroup>
+        </CompactionContent>
+      </Compaction>
+    )
+    const line = el.querySelector("[data-slot=compaction-trigger]")!
+    expect(line.tagName).toBe("BUTTON")
+    expect(el.querySelector("[data-slot=trace-chevron]")).not.toBeNull()
   })
 
   it("shows no figures while it runs, and says when it failed", () => {

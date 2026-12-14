@@ -73,7 +73,7 @@ export function DatePickerInput() {
             }
           }}
         />
-        <InputGroupAddon align="inline-end">
+        <InputGroupAddon align="inline-start">
           <Popover open={open} onOpenChange={setOpen}>
             <PopoverTrigger
               render={
@@ -90,7 +90,7 @@ export function DatePickerInput() {
             </PopoverTrigger>
             <PopoverContent aria-label="Choose a date"
               className="w-auto overflow-hidden p-0"
-              align="end"
+              align="start"
               alignOffset={-8}
               sideOffset={10}
             >

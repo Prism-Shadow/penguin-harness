@@ -1,4 +1,5 @@
 import {
+  AgentAvatar,
   Avatar,
   AvatarFallback,
   AvatarImage,
@@ -21,9 +22,7 @@ export function MessageAvatarDemo() {
     <div className="flex w-full max-w-sm flex-col gap-6 py-12">
       <Message>
         <MessageAvatar>
-          <Avatar>
-            <AvatarFallback>A</AvatarFallback>
-          </Avatar>
+          <AgentAvatar id="agent_coder" />
         </MessageAvatar>
         <MessageContent>
           <Bubble variant="muted">
@@ -37,7 +36,7 @@ export function MessageAvatarDemo() {
         <MessageAvatar>
           <Avatar>
             <AvatarImage src={`${import.meta.env.BASE_URL}${person.avatar}`} alt={person.name} />
-            <AvatarFallback>{person.initials}</AvatarFallback>
+            <AvatarFallback />
           </Avatar>
         </MessageAvatar>
         <MessageContent>
@@ -48,9 +47,7 @@ export function MessageAvatarDemo() {
       </Message>
       <Message>
         <MessageAvatar>
-          <Avatar>
-            <AvatarFallback>A</AvatarFallback>
-          </Avatar>
+          <AgentAvatar id="agent_coder" />
         </MessageAvatar>
         <MessageContent>
           <BubbleGroup>

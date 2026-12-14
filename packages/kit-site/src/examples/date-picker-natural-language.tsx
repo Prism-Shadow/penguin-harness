@@ -45,6 +45,19 @@ function parseDate(input: string, now = new Date()): Date | undefined {
   const text = input.trim().toLowerCase()
   const today = new Date(now.getFullYear(), now.getMonth(), now.getDate())
   if (!text) return undefined
+
+  // The same phrases in Chinese: 今天, 明天, 后天, 两天后, 3 周后, 下周.
+  const zhDays: Record<string, number> = { 今天: 0, 明天: 1, 后天: 2, 下周: 7 }
+  if (text in zhDays) return addDays(today, zhDays[text])
+  const zh = /^(\d+|[一二两三四五六七八九十])\s*(天|周|个月)后$/.exec(text)
+  if (zh) {
+    const count = "一二三四五六七八九十".indexOf(zh[1]) + 1 || (zh[1] === "两" ? 2 : Number(zh[1]))
+    if (zh[2] === "天") return addDays(today, count)
+    if (zh[2] === "周") return addDays(today, count * 7)
+    const month = new Date(today)
+    month.setMonth(month.getMonth() + count)
+    return month
+  }
   if (text === "today") return today
   if (text === "tomorrow") return addDays(today, 1)
   if (text === "next week") return addDays(today, 7)
@@ -106,7 +119,7 @@ export function DatePickerNaturalLanguage() {
             }
           }}
         />
-        <InputGroupAddon align="inline-end">
+        <InputGroupAddon align="inline-start">
           <Popover open={open} onOpenChange={setOpen}>
             <PopoverTrigger
               render={
@@ -121,7 +134,7 @@ export function DatePickerNaturalLanguage() {
             </PopoverTrigger>
             <PopoverContent aria-label="Choose a date"
               className="w-auto overflow-hidden p-0"
-              align="end"
+              align="start"
               sideOffset={8}
             >
               <Calendar

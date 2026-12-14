@@ -52,9 +52,10 @@ function CitationTrigger({ className, children, ...props }: PopoverPrimitive.Tri
   // open the next line. Chromium allows a break on either side of an inline-flex button whatever
   // text sits next to it, so the button goes inside a no-wrap span with a word joiner at each end:
   // the span forbids the breaks around the button, and the joiners, being text, forbid the breaks
-  // between the span and the words on either side.
+  // between the span and the words on either side. The joiners must take no room: see
+  // .pk-citation-marker.
   return (
-    <span data-slot="citation-marker" className="whitespace-nowrap">
+    <span data-slot="citation-marker" className="pk-citation-marker whitespace-nowrap">
       {"\u2060"}
       <PopoverPrimitive.Trigger
         data-slot="citation-trigger"

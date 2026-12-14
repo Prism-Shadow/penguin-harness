@@ -1,6 +1,6 @@
 import { TerminalIcon } from "lucide-react"
 
-import { CodeBlock, CodeBlockContent } from "@prismshadow/penguin-kit"
+import { CodeBlock, CodeBlockContent, TraceTarget } from "@prismshadow/penguin-kit"
 import {
   Trace,
   TraceCollapsible,
@@ -23,12 +23,13 @@ export function ToolStates() {
             <TraceIcon>
               <TerminalIcon />
             </TraceIcon>
-            <TraceTitle>Ran <code className="font-mono">git status --short</code></TraceTitle>
+            <TraceTitle>Ran</TraceTitle>
+            <TraceTarget code>git status --short</TraceTarget>
           </TraceLine>
         </TraceCollapsibleTrigger>
         <TraceCollapsibleContent>
           <CodeBlock size="sm">
-            <CodeBlockContent wrap className="max-h-64">
+            <CodeBlockContent wrap>
               {` M packages/kit/src/components/field.tsx
  M packages/web/src/settings/page.tsx
 ?? packages/kit/test/field.test.tsx`}
@@ -42,12 +43,13 @@ export function ToolStates() {
             <TraceIcon>
               <TerminalIcon />
             </TraceIcon>
-            <TraceTitle>Failed to run <code className="font-mono">{migrateRun.timedOut}</code></TraceTitle>
+            <TraceTitle>Failed to run</TraceTitle>
+            <TraceTarget code>{migrateRun.timedOut}</TraceTarget>
           </TraceLine>
         </TraceCollapsibleTrigger>
         <TraceCollapsibleContent>
           <CodeBlock size="sm">
-            <CodeBlockContent wrap className="max-h-64">
+            <CodeBlockContent wrap>
               {`Command timed out after ${toolTimes.timeoutSeconds} seconds.`}
             </CodeBlockContent>
           </CodeBlock>
@@ -57,13 +59,15 @@ export function ToolStates() {
         <TraceIcon>
           <TerminalIcon />
         </TraceIcon>
-        <TraceTitle>Denied <code className="font-mono">{migrateRun.denied}</code></TraceTitle>
+        <TraceTitle>Denied</TraceTitle>
+        <TraceTarget code>{migrateRun.denied}</TraceTarget>
       </TraceLine>
       <TraceLine status="running">
         <TraceIcon>
           <TerminalIcon />
         </TraceIcon>
-        <TraceTitle>Running <code className="font-mono">pnpm test</code></TraceTitle>
+        <TraceTitle>Running</TraceTitle>
+        <TraceTarget code>pnpm test</TraceTarget>
       </TraceLine>
     </Trace>
   )

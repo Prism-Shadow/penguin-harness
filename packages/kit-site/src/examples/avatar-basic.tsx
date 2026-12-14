@@ -12,7 +12,7 @@ export default function AvatarDemo() {
         alt="Mia Lin"
         className="grayscale"
       />
-      <AvatarFallback>ML</AvatarFallback>
+      <AvatarFallback />
     </Avatar>
   )
 }

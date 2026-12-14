@@ -28,6 +28,9 @@ import {
  *   of "?"s does not spray panels.
  * - **Touch and pen** do not hover: a tap is the click.
  *
+ * The panel opens above the "?" so the value it explains, which sits beside or under the "?",
+ * stays in view; with no room above it flips below (Base UI's collision handling).
+ *
  * The decisions are the pure `reduceInfoPopover` (lib/info-popover-state); the component owns the
  * timer.
  */
@@ -37,7 +40,7 @@ function InfoPopover({
   children,
   className,
   contentClassName,
-  side = "bottom",
+  side = "top",
   align = "center",
   sideOffset = 4,
   delay = 500,

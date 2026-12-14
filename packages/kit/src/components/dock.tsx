@@ -3,7 +3,7 @@
 import { XIcon } from "lucide-react"
 import * as React from "react"
 import { Tabs as TabsPrimitive } from "@base-ui/react/tabs"
-import { textOf } from "../lib/text"
+import { textOf, useComposedRefs } from "../lib/text"
 import { cn } from "../lib/utils"
 import { Button } from "./button"
 import { useKitStrings } from "./kit-provider"
@@ -99,13 +99,60 @@ function DockHeader({ className, ...props }: React.ComponentProps<"div">) {
   )
 }
 
-/** The tabs: scrolls sideways once they outgrow the header. */
-function DockTabList({ className, ...props }: TabsPrimitive.List.Props) {
+/** Scrolls `list` sideways, and nothing else, until `tab` is inside it with a little room to spare. */
+function revealTab(list: HTMLElement, tab: HTMLElement, smooth: boolean) {
+  const box = list.getBoundingClientRect()
+  const item = tab.getBoundingClientRect()
+  // Room for the edge fade, so the shown tab is never under it.
+  const pad = Math.min(32, box.width / 6)
+  let delta = 0
+  if (item.left < box.left + pad) delta = item.left - box.left - pad
+  else if (item.right > box.right - pad) delta = item.right - box.right + pad
+  if (Math.abs(delta) < 1) return
+  const reduced = typeof window.matchMedia === "function" && window.matchMedia("(prefers-reduced-motion: reduce)").matches
+  if (typeof list.scrollBy === "function") list.scrollBy({ left: delta, behavior: smooth && !reduced ? "smooth" : "auto" })
+  else list.scrollLeft += delta
+}
+
+/**
+ * The tabs, on one row: they scroll sideways once they outgrow the header, and fade at the edge
+ * they can scroll toward. The shown tab is always scrolled into view: on mount, when another tab
+ * is selected or added, and when the dock is resized.
+ */
+function DockTabList({ className, ref, ...props }: TabsPrimitive.List.Props) {
+  const local = React.useRef<HTMLDivElement | null>(null)
+  const composedRef = useComposedRefs(ref, local)
+  React.useEffect(() => {
+    const list = local.current
+    if (!list || typeof MutationObserver === "undefined") return
+    let frame = 0
+    let first = true
+    const reveal = () => {
+      cancelAnimationFrame(frame)
+      frame = requestAnimationFrame(() => {
+        const active = list.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]')
+        const tab = active?.closest<HTMLElement>('[data-slot="dock-tab"]') ?? active
+        if (tab) revealTab(list, tab, !first)
+        first = false
+      })
+    }
+    reveal()
+    const mutations = new MutationObserver(reveal)
+    mutations.observe(list, { subtree: true, childList: true, attributes: true, attributeFilter: ["aria-selected"] })
+    const resize = typeof ResizeObserver === "undefined" ? undefined : new ResizeObserver(reveal)
+    resize?.observe(list)
+    return () => {
+      cancelAnimationFrame(frame)
+      mutations.disconnect()
+      resize?.disconnect()
+    }
+  }, [])
   return (
     <TabsPrimitive.List
+      ref={composedRef}
       data-slot="dock-tab-list"
       className={cn(
-        "pk-dock-tab-list no-scrollbar flex min-w-0 flex-1 items-center overflow-x-auto",
+        "pk-dock-tab-list no-scrollbar flex min-w-0 flex-1 items-center overflow-x-auto scroll-fade-x",
         className
       )}
       {...props}
@@ -213,6 +260,22 @@ function DockActions({ className, ...props }: React.ComponentProps<"div">) {
     <div
       data-slot="dock-actions"
       className={cn("pk-dock-actions ms-auto flex shrink-0 items-center", className)}
+      {...props}
+    />
+  )
+}
+
+/**
+ * A panel's own bar under the dock's header (a file's breadcrumb, a terminal's tabs, a browser's
+ * address row). It has the height of every pane header (`--pane-header-height`) and the same
+ * hairline, so the bars of two panes side by side end on one line. Put it first in a DockContent
+ * laid out as a column, or between the header and the content.
+ */
+function DockSubBar({ className, ...props }: React.ComponentProps<"div">) {
+  return (
+    <div
+      data-slot="dock-sub-bar"
+      className={cn("pk-dock-sub-bar flex min-w-0 shrink-0 items-center", className)}
       {...props}
     />
   )
@@ -384,6 +447,7 @@ export {
   DockTabList,
   DockTab,
   DockActions,
+  DockSubBar,
   DockContent,
   DockClose,
   DockResizeHandle,

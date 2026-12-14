@@ -14,7 +14,7 @@ component: true
   previewClassName="h-auto"
 />
 
-`Trace` 是由若干行组成的列表。每行有图标、标题，以及可选的描述和状态。一行可以展开显示更多细节、链接到某个页面，或打开对话框或侧边面板。
+`Trace` 是由若干行组成的列表。每行有图标、标题，以及可选的目标、行尾数字和状态。一行可以展开显示更多细节、链接到某个页面，或打开对话框或侧边面板。
 
 每一行的形态都相同，所以用 `Trace` 搭建的思考过程、工具调用、来源和计划，外观和行为都一致。
 
@@ -94,7 +94,8 @@ Trace
 └── TraceLine
     ├── TraceIcon
     ├── TraceTitle
-    ├── TraceDescription
+    ├── TraceTarget
+    ├── TraceMeta
     └── TraceIcon
 ```
 
@@ -145,7 +146,9 @@ Trace
 
 ## 描述 \{#description\}
 
-diff 统计、耗时或数量等次要文字，放在 `TraceTitle` 后面的 `TraceDescription` 里。它不会截断。
+`TraceTitle` 只写一两个词，说明做了什么。操作的对象，比如路径、命令或查询，放在标题后面的 `TraceTarget` 里。目标占用这一行的剩余空间，放不下时截断的是它；加上 `code` 后用代码字体显示，并从中间截断，末尾的文件名始终可见。
+
+diff 统计、耗时或数量等数字放在 `TraceMeta` 里。它位于行尾，使用等宽数字，不会被截断，所以一个列表里的数字排成一列。`TraceDescription` 用于需要紧跟在标题后面的简短说明。
 
 <ComponentPreview
   name="trace-description"
@@ -154,7 +157,7 @@ diff 统计、耗时或数量等次要文字，放在 `TraceTitle` 后面的 `Tr
 
 ## 折叠面板 \{#collapsible\}
 
-把 `TraceLine` 放进 `TraceCollapsibleTrigger`，细节放进 `TraceCollapsibleContent`。
+把 `TraceLine` 放进 `TraceCollapsibleTrigger`，细节放进 `TraceCollapsibleContent`。这一行占满列表的宽度，箭头在行尾。`TraceCollapsible` 里没有 `TraceCollapsibleContent` 时没有可展开的内容，它的触发器渲染为普通文字，不带箭头。
 
 <ComponentPreview
   name="trace-collapsible"
@@ -283,7 +286,7 @@ export function StreamingStep({ running, text }: { running: boolean; text: strin
 
 ## 提交 \{#commit\}
 
-一次提交是一个可折叠的行，每个改动的文件占一行。在标题里写明改动（新增、编辑或删除），行数写在描述里。每个文件在[侧边面板](/docs/components/trace#sheet)中打开它的 diff。
+一次提交是一个可折叠的行，每个改动的文件占一行。在标题里写明改动（新增、编辑或删除），行数写在 `TraceMeta` 里。每个文件在[侧边面板](/docs/components/trace#sheet)中打开它的 diff。
 
 <ComponentPreview
   name="trace-commit"
@@ -320,6 +323,8 @@ export function StreamingStep({ running, text }: { running: boolean; text: strin
 ## 活动分组 \{#activity-group\}
 
 把回复中两段内容之间的步骤收进一行。运行时，这一行显示当前步骤；完成后，说明做了什么、用了多久。这些步骤是 [Reasoning](/docs/components/reasoning) 和 [Tool](/docs/components/tool) 行。
+
+在包住这些步骤的 `TraceCollapsible` 上设置 `variant="group"`。它的标题用中等字重；在 [Message Scroller](/docs/components/message-scroller) 里，步骤滚动时它的行头固定在顶部，已展开步骤的行头紧贴在它下方。
 
 <ComponentPreview
   name="trace-activity-group"
@@ -426,7 +431,7 @@ Agent 运行的命令，以及流式输出的结果。
 
 ### TraceLine
 
-一行：一个图标和一个标题。它是 span，所以既不是按钮，也不是 Tab 停留点。要让它能做点什么，用触发器或链接包住它。
+一行，占满所在列表的宽度：一个图标、一个标题，然后是可选的目标和行尾数字。它是 span，所以既不是按钮，也不是 Tab 停留点。要让它能做点什么，用触发器或链接包住它。
 
 | 属性        | 类型                                | 默认值 | 说明                              |
 | ----------- | ----------------------------------- | ------- | ---------------------------------------- |
@@ -443,15 +448,34 @@ Agent 运行的命令，以及流式输出的结果。
 
 ### TraceTitle
 
-一行一句话。过长时截断；这一行运行中时会闪烁。
+做了什么，占一行。这一行运行中时会闪烁。单独使用时过长会截断；旁边有 `TraceTarget` 时它保持完整，截断的是目标。
 
 | 属性        | 类型     | 默认值 | 说明                               |
 | ----------- | -------- | ------- | ----------------------------------------- |
 | `className` | `string` | -       | 加在标题上的额外 class。 |
 
+### TraceTarget
+
+这一行操作的对象，位于标题之后：路径、命令或查询。它占用这一行的剩余空间，放不下时截断。字符串 children 按 `position` 指定的位置截断，截断时悬停提示显示完整文字；其他 children 从末尾截断。
+
+| 属性        | 类型                  | 默认值                             | 说明                                                                                   |
+| ----------- | --------------------- | ----------------------------------- | --------------------------------------------------------------------------------------------- |
+| `code`      | `boolean`             | `false`                             | 用代码字体显示目标，并从中间截断。用于路径、命令或 ID。 |
+| `position`  | `"end" \| "middle"`   | 有 `code` 时为 `"middle"`，否则为 `"end"` | 字符串 children 的截断位置。从中间截断时保留路径的最后一段，或命令的最后一个词。 |
+| `title`     | `string`              | -                                   | 悬停提示，代替完整文字。                                                        |
+| `className` | `string`              | -                                   | 加在目标上的额外 class。                                                    |
+
+### TraceMeta
+
+这一行的行尾数字，比如耗时、数量或 `+12 −3`。它位于行尾，使用等宽数字，不会收缩。
+
+| 属性        | 类型     | 默认值 | 说明                                 |
+| ----------- | -------- | ------- | ------------------------------------------- |
+| `className` | `string` | -       | 加在行尾数字上的额外 class。 |
+
 ### TraceDescription
 
-标题后的次要文字，比如数量或耗时。它不会截断。
+紧跟在标题后的简短弱化说明。它不会截断。需要在列表里上下对齐的数字放进 `TraceMeta`。
 
 | 属性        | 类型     | 默认值 | 说明                                     |
 | ----------- | -------- | ------- | ----------------------------------------------- |
@@ -466,11 +490,15 @@ Agent 运行的命令，以及流式输出的结果。
 | `open`         | `boolean`                 | -       | 受控的展开状态。与 `onOpenChange` 一起传入。 |
 | `defaultOpen`  | `boolean`                 | `false` | 这一行是否默认展开。                            |
 | `onOpenChange` | `(open: boolean) => void` | -       | 展开状态变化时调用。                     |
+| `variant`      | `"default" \| "group"`    | `"default"` | `"group"` 表示一组行的行头：标题用中等字重，组内已展开的行固定在它的行头下方。 |
+| `sticky`       | `boolean`                 | `true`  | 这一行展开时，行头是否固定在 `MessageScroller` 的顶部。 |
 | `className`    | `string`                  | -       | 加在这一行上的额外 class。                 |
+
+在 [Message Scroller](/docs/components/message-scroller) 里，已展开的行的行头固定在滚动区域顶部，细节在它下方滚动，细节滚完后行头随之离开。有两个 CSS 变量可以调整它。把 `--message-scroller-sticky-top` 设为盖在滚动区域顶部的元素（比如标题栏）的高度，默认为 `0`。固定住的行头用 `--trace-sticky-background` 填充，默认为 `var(--background)`；对话记录位于其他表面（比如卡片）上时设置它。
 
 ### TraceCollapsibleTrigger
 
-展开和收起这一行的按钮。在里面放一个 `TraceLine`。它会在这一行后面加一个箭头。
+展开和收起这一行的按钮。在里面放一个 `TraceLine`。它会在行尾加一个箭头。`TraceCollapsible` 里没有 `TraceCollapsibleContent` 时，它改为渲染一个带 `data-static` 的 `div`：没有箭头，也没有 `aria-expanded`。
 
 | 属性        | 类型     | 默认值 | 说明                                 |
 | ----------- | -------- | ------- | ------------------------------------------- |
@@ -484,3 +512,7 @@ Agent 运行的命令，以及流式输出的结果。
 | ------------- | --------- | ------- | --------------------------------------------------------------------------- |
 | `keepMounted` | `boolean` | `false` | 收起时仍保持细节挂载，让嵌套的行保留展开状态。 |
 | `className`   | `string`  | -       | 加在内容上的额外 class。                                 |
+
+### useTraceStickyHead
+
+用于你自己写的行头：把触发器和其他控件一起包在一行里。把它返回的 props 展开到这一行上，并用 `<TraceHeadRowContext.Provider value={true}>` 包住这一行，这样固定的是这一行，而不是触发器。这一行必须是 `TraceCollapsible` 的直接子元素。

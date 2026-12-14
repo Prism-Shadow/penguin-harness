@@ -56,7 +56,7 @@ export function InputForm() {
           </Field>
         </div>
         <FieldDescription>Runs pause when the month’s spend reaches the budget.</FieldDescription>
-        <Field orientation="horizontal">
+        <Field orientation="horizontal" className="justify-end">
           <Button type="button" variant="outline">
             Cancel
           </Button>

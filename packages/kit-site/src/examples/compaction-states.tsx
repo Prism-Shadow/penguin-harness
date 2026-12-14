@@ -9,14 +9,14 @@ const { before, after } = sessions.migrate.compaction!
 
 export function CompactionStates() {
   return (
-    <div className="flex flex-col gap-3">
+    <div className="flex w-full max-w-md flex-col gap-3">
       <Compaction status="running" before={before}>
         <CompactionTrigger />
       </Compaction>
       <Compaction before={before} after={after}>
         <CompactionTrigger />
       </Compaction>
-      <Compaction status="error" before={before}>
+      <Compaction status="error" errorText="The summary model timed out" before={before}>
         <CompactionTrigger />
       </Compaction>
     </div>

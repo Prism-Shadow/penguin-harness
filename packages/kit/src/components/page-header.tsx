@@ -4,21 +4,57 @@ import { useRender } from "@base-ui/react/use-render"
 import { cn } from "../lib/utils"
 
 /**
+ * The frame of a top-level page: the page's scroller and, inside it, one centred column. Every
+ * page that uses it has the same gutter, the same top padding and the same width, so a title keeps
+ * its place when the reader moves between pages; the scrollbar's room is always reserved, so a page
+ * that scrolls and one that does not line up too. Put the PageHeader first, then the page's
+ * sections. `width="full"` drops the maximum width for a page that is a canvas or a wide table.
+ * The frame is also what a PageHeader measures to know it is narrow (see PageHeaderActions).
+ * `className` styles the scroller; `contentClassName` the column (its gap, for one).
+ */
+function PageFrame({
+  className,
+  contentClassName,
+  width = "default",
+  children,
+  ...props
+}: React.ComponentProps<"div"> & {
+  width?: "default" | "full"
+  contentClassName?: string
+}) {
+  return (
+    <div data-slot="page-frame" data-width={width} className={cn("pk-page-frame", className)} {...props}>
+      <div data-slot="page-frame-content" className={cn("pk-page-frame-content", contentClassName)}>
+        {children}
+      </div>
+    </div>
+  )
+}
+
+/**
  * The head of a page: its title (the page's one `h1`), a line under it, the page's own actions at
  * the end, and, for a page about one thing (an agent, a model, a plugin), that thing's mark before
- * the title. The actions wrap under the title on a narrow screen and take the line there, so a
- * search box among them can grow into it. `size="sm"` is the same anatomy one step down, for the
- * head of a dialog or a panel about one thing; give its title `render={<h2 />}`.
+ * the title. The title sits on a row of the control height and the actions share that row, with
+ * or without a description under the title. Inside a PageFrame narrower than `collapseBelow`
+ * (`md`, 40rem; `sm` is 32rem, `lg` 56rem) the actions take their own row under the title, from
+ * the leading edge. `size="sm"` is the same anatomy one step down, for the head of a dialog or a
+ * panel about one thing; give its title `render={<h2 />}`.
  */
 function PageHeader({
   className,
   size = "default",
+  collapseBelow = "md",
   ...props
-}: React.ComponentProps<"header"> & { size?: "default" | "sm" }) {
+}: React.ComponentProps<"header"> & {
+  size?: "default" | "sm"
+  /** The PageFrame width under which the actions move to their own row and the secondary ones fold. */
+  collapseBelow?: "sm" | "md" | "lg"
+}) {
   return (
     <header
       data-slot="page-header"
       data-size={size}
+      data-collapse-below={collapseBelow}
       className={cn(
         "pk-page-header group/page-header flex min-w-0 flex-wrap items-center",
         className
@@ -82,25 +118,44 @@ function PageHeaderDescription({ className, ...props }: React.ComponentProps<"p"
   )
 }
 
-/** The page's own controls (search, filters, create), at the end of the title row. */
+/**
+ * The page's own controls (search, filters, create), at the end of the title row. In a narrow
+ * PageFrame they are one row under the title, starting at its leading edge: a search field among
+ * them (an Input, an InputGroup, or anything marked `data-grow`) takes the width that is left, the
+ * actions inside `PageHeaderSecondary` go away, and `PageHeaderMore` (a menu of those same
+ * actions) takes their place, so one primary action and one more button are what stay.
+ */
 function PageHeaderActions({ className, ...props }: React.ComponentProps<"div">) {
   return (
     <div
       data-slot="page-header-actions"
-      className={cn(
-        "pk-page-header-actions flex max-w-full min-w-0 grow flex-wrap items-center justify-end sm:grow-0",
-        className
-      )}
+      className={cn("pk-page-header-actions flex max-w-full min-w-0 items-center", className)}
       {...props}
     />
   )
 }
 
+/** Actions shown beside the title on a wide page and folded away on a narrow one. */
+function PageHeaderSecondary({ className, ...props }: React.ComponentProps<"div">) {
+  return <div data-slot="page-header-secondary" className={cn("pk-page-header-secondary", className)} {...props} />
+}
+
+/**
+ * Shown only where PageHeaderSecondary is folded: hold a "more" menu here (a DropdownMenu on an
+ * icon button) that lists the same actions.
+ */
+function PageHeaderMore({ className, ...props }: React.ComponentProps<"div">) {
+  return <div data-slot="page-header-more" className={cn("pk-page-header-more", className)} {...props} />
+}
+
 export {
+  PageFrame,
   PageHeader,
   PageHeaderMedia,
   PageHeaderContent,
   PageHeaderTitle,
   PageHeaderDescription,
   PageHeaderActions,
+  PageHeaderSecondary,
+  PageHeaderMore,
 }

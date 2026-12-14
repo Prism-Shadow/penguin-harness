@@ -1,7 +1,14 @@
 /* Optional bridge (P3.5): maps kit semantic tokens onto the active UI theme pack's `--ui-*`
    tokens. Imported by the web app after kit styles under `layer(components)` so standalone kit
    consumers keep stock tokens, and scoped to `:root[data-theme]` so packs only take effect when
-   loaded alongside `@prismshadow/penguin-ui`. */
+   loaded alongside `@prismshadow/penguin-ui`.
+
+   A pack restyles surfaces, text, the hairlines, radius, shadows, fonts and (through the host's
+   --spacing) density. It does not restyle the roles DESIGN.md fixes (§Theme packs), so this file
+   must never map them: the focus ring (--ring, --sidebar-ring: glacier, the one colour that has
+   to be found, and never the pack's accent, which is also the primary fill), the modal scrim
+   (--overlay: black at 10%, the page stays legible), the chart ramp (--chart-1..5: one glacier
+   hue) and the status hues' meaning. The kit's own values in tokens.css hold under every pack. */
 :root[data-theme] {
   /* Surfaces and text */
   --background: var(--ui-canvas);
@@ -11,7 +18,6 @@
   --card-foreground: var(--ui-fg);
   --popover: var(--ui-overlay);
   --popover-foreground: var(--ui-fg);
-  --overlay: var(--ui-overlay-backdrop);
 
   /* Buttons, muted fills, and hover/highlight */
   --primary: var(--ui-accent);
@@ -24,22 +30,27 @@
   --accent-foreground: var(--ui-fg);
   --highlight: var(--accent);
 
-  /* Hairlines, field edges, and focus ring */
+  /* Hairlines and field edges */
   --border: var(--ui-line);
   --input: var(--ui-line-emphasis);
   --input-fill: var(--ui-line-emphasis);
   --control-edge: var(--ui-fg-muted);
-  --ring: var(--ui-accent);
 
-  /* Status */
-  --destructive: var(--ui-tone-danger-emphasis);
-  --destructive-foreground: var(--ui-tone-danger-emphasis-fg);
-  --success: var(--ui-tone-success-emphasis);
-  --success-foreground: var(--ui-tone-success-emphasis-fg);
+  /* Status. The kit draws status as text, an icon or an edge far more often than as a fill
+     (FieldError, an invalid border, a status word), so destructive, success and info take the
+     pack's text-grade tone (`-fg`, readable on the canvas and the card in both modes), not its
+     fill-grade `-emphasis`, which in a dark pack is a deep colour made to sit under white text
+     (modern dark: #c23a1c, 2.9:1 on the card). Where the kit does fill with one, the label is the
+     canvas colour: a tone that reads on the canvas is read on by it. Warning keeps the pack's
+     bright attention tone and its own label, as the kit's warning is a mid tone in both modes. */
+  --destructive: var(--ui-tone-danger-fg);
+  --destructive-foreground: var(--ui-canvas);
+  --success: var(--ui-tone-success-fg);
+  --success-foreground: var(--ui-canvas);
   --warning: var(--ui-tone-attention-emphasis);
   --warning-foreground: var(--ui-tone-attention-emphasis-fg);
-  --info: var(--ui-tone-info-emphasis, var(--ui-tone-info-fg));
-  --info-foreground: var(--ui-tone-info-emphasis-fg, var(--ui-accent-fg));
+  --info: var(--ui-tone-info-fg);
+  --info-foreground: var(--ui-canvas);
 
   /* Sidebar */
   --sidebar: var(--ui-surface-muted);
@@ -49,14 +60,6 @@
   --sidebar-accent: var(--ui-accent-muted);
   --sidebar-accent-foreground: var(--ui-fg);
   --sidebar-border: var(--ui-line);
-  --sidebar-ring: var(--ui-accent);
-
-  /* Charts */
-  --chart-1: var(--ui-chart-1, var(--ui-accent));
-  --chart-2: var(--ui-chart-2);
-  --chart-3: var(--ui-chart-3);
-  --chart-4: var(--ui-chart-4);
-  --chart-5: var(--ui-chart-5);
 
   /* Code and selection */
   --code-highlight: var(--ui-accent-muted);

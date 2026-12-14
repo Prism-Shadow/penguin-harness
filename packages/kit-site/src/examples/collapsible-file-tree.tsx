@@ -66,11 +66,11 @@ export function CollapsibleFileTree() {
               <Button
                 variant="ghost"
                 size="sm"
-                className="group w-full justify-start transition-none hover:bg-accent hover:text-accent-foreground"
+                className="group w-full justify-start gap-2 transition-none hover:bg-accent hover:text-accent-foreground"
               />
             }
           >
-            <ChevronRightIcon className="motion-chevron group-data-[state=open]:rotate-90" />
+            <ChevronRightIcon className="motion-chevron group-data-panel-open:rotate-90" />
             <FolderIcon />
             {fileItem.name}
           </CollapsibleTrigger>
@@ -89,6 +89,8 @@ export function CollapsibleFileTree() {
         size="sm"
         className="w-full justify-start gap-2 text-foreground"
       >
+        {/* An empty chevron slot, so file icons sit under folder icons. */}
+        <span aria-hidden className="size-3.5 shrink-0" />
         <FileIcon />
         <span>{fileItem.name}</span>
       </Button>

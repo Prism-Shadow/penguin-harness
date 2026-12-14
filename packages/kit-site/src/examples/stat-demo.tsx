@@ -15,7 +15,7 @@ const change = week.sessions - week.previous.sessions
 
 export function StatDemo() {
   return (
-    <StatGroup className="w-full max-w-2xl [--stat-min:10rem]">
+    <StatGroup columns={3} className="w-full max-w-2xl [--stat-min:6.5rem]">
       <Stat variant="outline">
         <StatLabel>
           <MessageSquareIcon />

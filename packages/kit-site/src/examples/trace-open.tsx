@@ -3,7 +3,7 @@
 import * as React from "react"
 import { TerminalIcon } from "lucide-react"
 
-import { Button } from "@prismshadow/penguin-kit"
+import { Button, TraceTarget } from "@prismshadow/penguin-kit"
 import { CodeBlock, CodeBlockContent } from "@prismshadow/penguin-kit"
 import {
   TraceCollapsible,
@@ -27,12 +27,13 @@ export function TraceOpen() {
             <TraceIcon>
               <TerminalIcon />
             </TraceIcon>
-            <TraceTitle>Ran <code className="font-mono">node --version</code></TraceTitle>
+            <TraceTitle>Ran</TraceTitle>
+            <TraceTarget code>node --version</TraceTarget>
           </TraceLine>
         </TraceCollapsibleTrigger>
         <TraceCollapsibleContent>
           <CodeBlock size="sm">
-            <CodeBlockContent wrap className="max-h-64">
+            <CodeBlockContent wrap>
               {`$ node --version\nv${nodeVersion}`}
             </CodeBlockContent>
           </CodeBlock>
@@ -44,12 +45,13 @@ export function TraceOpen() {
             <TraceIcon>
               <TerminalIcon />
             </TraceIcon>
-            <TraceTitle>Ran <code className="font-mono">pnpm --version</code></TraceTitle>
+            <TraceTitle>Ran</TraceTitle>
+            <TraceTarget code>pnpm --version</TraceTarget>
           </TraceLine>
         </TraceCollapsibleTrigger>
         <TraceCollapsibleContent>
           <CodeBlock size="sm">
-            <CodeBlockContent wrap className="max-h-64">
+            <CodeBlockContent wrap>
               {`$ pnpm --version\n${versions.pnpm}`}
             </CodeBlockContent>
           </CodeBlock>

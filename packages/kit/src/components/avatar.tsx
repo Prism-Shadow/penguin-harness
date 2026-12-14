@@ -2,6 +2,7 @@
 
 import * as React from "react"
 import { Avatar as AvatarPrimitive } from "@base-ui/react/avatar"
+import { UserRoundIcon, UsersRoundIcon } from "lucide-react"
 import { AgentMascot } from "../lib/agent-mascot"
 import { cn } from "../lib/utils"
 
@@ -38,19 +39,32 @@ function AvatarImage({ className, ...props }: AvatarPrimitive.Image.Props) {
   )
 }
 
+/**
+ * What an avatar shows without a picture. With no children it draws the default for its `kind`:
+ * a person glyph, or a people glyph for a group or "everyone". It is half the avatar at every
+ * size. Children replace it (an icon, a brand mark); never pass a letter taken from the name.
+ */
 function AvatarFallback({
   className,
+  kind = "person",
+  children,
   ...props
-}: AvatarPrimitive.Fallback.Props) {
+}: AvatarPrimitive.Fallback.Props & {
+  kind?: "person" | "group"
+}) {
+  const Glyph = kind === "group" ? UsersRoundIcon : UserRoundIcon
   return (
     <AvatarPrimitive.Fallback
       data-slot="avatar-fallback"
+      data-kind={kind}
       className={cn(
         "pk-avatar-fallback flex size-full items-center justify-center text-sm group-data-[size=sm]/avatar:text-xs",
         className
       )}
       {...props}
-    />
+    >
+      {children ?? <Glyph data-slot="avatar-glyph" aria-hidden className="pk-avatar-glyph shrink-0" />}
+    </AvatarPrimitive.Fallback>
   )
 }
 

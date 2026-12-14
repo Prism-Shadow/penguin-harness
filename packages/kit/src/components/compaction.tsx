@@ -3,6 +3,7 @@
 import * as React from "react"
 import { FoldVerticalIcon } from "lucide-react"
 import { fill } from "../lib/duration"
+import { formatTokenCount } from "../lib/format"
 import { cn } from "../lib/utils"
 
 import { useKitStrings } from "./kit-provider"
@@ -10,9 +11,10 @@ import {
   TraceCollapsible,
   TraceCollapsibleContent,
   TraceCollapsibleTrigger,
-  TraceDescription,
   TraceIcon,
   TraceLine,
+  TraceMeta,
+  TraceTarget,
   TraceTitle,
 } from "./trace"
 
@@ -20,6 +22,7 @@ type CompactionStatus = "running" | "done" | "error"
 
 type CompactionContextValue = {
   status: CompactionStatus
+  errorText: string | undefined
   before: number | undefined
   after: number | undefined
   format: (n: number) => string
@@ -37,16 +40,20 @@ function useCompaction() {
  * The line a compaction leaves in the transcript: the context was replaced by a summary, from
  * `before` to `after` tokens. It expands to what happened to each part of the context
  * (`CompactionGroup`: pinned, kept, summarized, dropped), so the person can tell what the agent
- * no longer sees. Closed by default; the line itself is the notice.
+ * no longer sees. Closed by default; the line itself is the notice. With no `CompactionContent`
+ * inside (while it runs, or when it failed) the line is plain text: no chevron, nothing to open.
  */
 function Compaction({
   status = "done",
+  errorText,
   before,
   after,
   className,
   ...props
 }: React.ComponentProps<typeof TraceCollapsible> & {
   status?: CompactionStatus
+  /** Why it failed, shown on the line after the title when `status` is `error`. */
+  errorText?: string
   /** Tokens in the context before the compaction. */
   before?: number
   /** Tokens after it, once known. */
@@ -54,11 +61,11 @@ function Compaction({
 }) {
   // Token counts read as 182K in both languages, as model limits are written (200K context);
   // Chinese compact notation would mix 1200 and 6.1万 in one list.
-  const format = React.useCallback(
-    (n: number) => new Intl.NumberFormat("en", { notation: "compact", maximumFractionDigits: n < 10_000 ? 1 : 0 }).format(n),
-    []
+  const format = formatTokenCount
+  const value = React.useMemo(
+    () => ({ status, errorText, before, after, format }),
+    [status, errorText, before, after, format]
   )
-  const value = React.useMemo(() => ({ status, before, after, format }), [status, before, after, format])
   return (
     <CompactionContext.Provider value={value}>
       <TraceCollapsible
@@ -73,7 +80,8 @@ function Compaction({
 
 /**
  * The line: "Compacting the context" while it runs, "Compacted the context" with `182K → 24K`
- * after, "Couldn't compact the context" when it failed. Children replace the title.
+ * at the row's end after, "Couldn't compact the context" and the reason (`errorText` on the
+ * root) when it failed. Children replace the title.
  */
 function CompactionTrigger({
   className,
@@ -81,7 +89,7 @@ function CompactionTrigger({
   ...props
 }: React.ComponentProps<typeof TraceCollapsibleTrigger>) {
   const t = useKitStrings()
-  const { status, before, after, format } = useCompaction()
+  const { status, errorText, before, after, format } = useCompaction()
   const title = status === "running" ? t.compacting : status === "error" ? t.compactionFailed : t.compacted
   const done = status === "done" && before !== undefined && after !== undefined
   const figures = done ? fill(t.compactionFigures, { before: format(before), after: format(after) }) : undefined
@@ -97,13 +105,15 @@ function CompactionTrigger({
         <TraceIcon>
           <FoldVerticalIcon />
         </TraceIcon>
-        {/* What happened stays whole; the figures give way first. */}
-        <TraceTitle className="shrink-0">{children ?? title}</TraceTitle>
+        <TraceTitle>{children ?? title}</TraceTitle>
+        {status === "error" && errorText ? (
+          <TraceTarget data-slot="compaction-error">{errorText}</TraceTarget>
+        ) : null}
         {figures && (
-          <TraceDescription data-slot="compaction-figures" className="min-w-0 shrink truncate" title={figures}>
+          <TraceMeta data-slot="compaction-figures" title={figures}>
             <span className="max-sm:hidden">{figures}</span>
             <span className="sm:hidden">{shortFigures}</span>
-          </TraceDescription>
+          </TraceMeta>
         )}
       </TraceLine>
     </TraceCollapsibleTrigger>

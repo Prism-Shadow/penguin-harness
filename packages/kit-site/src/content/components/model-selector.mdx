@@ -100,7 +100,7 @@ For a few models and no search, use a [Dropdown Menu](/docs/components/dropdown-
 
 ## Logos
 
-The kit ships no brand logos. Pass one as `src` or as children of `ModelSelectorLogo`; without one it shows the provider's initial. For a model from several providers, use `ModelSelectorLogoGroup`.
+The kit ships no brand logos. Pass one as `src` or as children of `ModelSelectorLogo`; without one it draws a generic provider glyph (a box), the same for every provider, never a letter. For a model from several providers, use `ModelSelectorLogoGroup`.
 
 ## Accessibility
 
@@ -151,7 +151,7 @@ A `CommandItem`. `value` is required and is passed to `onValueChange`. Add `keyw
 
 | Prop | Type | Default | Description |
 | --- | --- | --- | --- |
-| `provider` | `string` | - | The provider's name. Its initial is the fallback. |
+| `provider` | `string` | - | The provider's name, set as `data-provider`. It is never drawn. |
 | `src` | `string` | - | An image URL for the logo. |
 
 ### ModelSelectorLogoGroup

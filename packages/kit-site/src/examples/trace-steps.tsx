@@ -59,7 +59,7 @@ export function TraceSteps() {
               </TraceCollapsibleTrigger>
               <TraceCollapsibleContent>
                 <CodeBlock size="sm">
-                  <CodeBlockContent wrap className="max-h-64">
+                  <CodeBlockContent wrap>
                     base ui 1.6 breaking changes
                   </CodeBlockContent>
                 </CodeBlock>

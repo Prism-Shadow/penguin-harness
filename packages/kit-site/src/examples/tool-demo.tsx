@@ -1,10 +1,11 @@
 import {
   Tool,
   ToolContent,
-  ToolDescription,
   ToolHeader,
   ToolInput,
+  ToolMeta,
   ToolOutput,
+  ToolTarget,
   ToolTitle,
   Trace,
 } from "@prismshadow/penguin-kit"
@@ -17,8 +18,9 @@ export function ToolDemo() {
     <Trace className="max-w-md">
       <Tool state="output-available" defaultOpen>
         <ToolHeader>
-          <ToolTitle>Ran <code className="font-mono">git status --short</code></ToolTitle>
-          <ToolDescription>0.4s</ToolDescription>
+          <ToolTitle>Ran</ToolTitle>
+          <ToolTarget code>git status --short</ToolTarget>
+          <ToolMeta>0.4s</ToolMeta>
         </ToolHeader>
         <ToolContent>
           <ToolInput input={{ command: "git status --short" }} />
@@ -27,8 +29,9 @@ export function ToolDemo() {
       </Tool>
       <Tool state="input-available">
         <ToolHeader>
-          <ToolTitle>Running <code className="font-mono">pnpm test</code></ToolTitle>
-          <ToolDescription>12s</ToolDescription>
+          <ToolTitle>Running</ToolTitle>
+          <ToolTarget code>pnpm test</ToolTarget>
+          <ToolMeta>12s</ToolMeta>
         </ToolHeader>
         <ToolContent>
           <ToolInput input={{ command: "pnpm test" }} />
@@ -36,7 +39,8 @@ export function ToolDemo() {
       </Tool>
       <Tool state="output-error">
         <ToolHeader>
-          <ToolTitle>Failed to read <code className="font-mono">{migrateRun.misreadPath}</code></ToolTitle>
+          <ToolTitle>Failed to read</ToolTitle>
+          <ToolTarget code>{migrateRun.misreadPath}</ToolTarget>
         </ToolHeader>
         <ToolContent>
           <ToolInput input={{ path: migrateRun.misreadPath }} />
@@ -45,7 +49,8 @@ export function ToolDemo() {
       </Tool>
       <Tool state="output-denied">
         <ToolHeader>
-          <ToolTitle>Denied <code className="font-mono">{migrateRun.denied}</code></ToolTitle>
+          <ToolTitle>Denied</ToolTitle>
+          <ToolTarget code>{migrateRun.denied}</ToolTarget>
         </ToolHeader>
         <ToolContent>
           <ToolInput input={{ command: migrateRun.denied }} />

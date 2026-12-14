@@ -38,15 +38,28 @@ function Stat({
   )
 }
 
-/** A row of stats that wraps to as many columns as fit, each at least `--stat-min` (12rem) wide. */
-function StatGroup({ className, ...props }: React.ComponentProps<"div">) {
+/**
+ * A row of stats. By default it fits as many columns as it can, each at least `--stat-min` (12rem)
+ * wide, and leaves the rest of the row empty. With `columns` the stats share the row instead: that
+ * many equal columns at most, fewer once a column would be narrower than `--stat-min` (9rem here),
+ * so four tiles become a 2 by 2 grid on a phone, not four full-width blocks. The gap is
+ * `--stat-gap` (16px); set the variable, not a `gap-*` class, so the column maths follows it.
+ */
+function StatGroup({
+  className,
+  columns,
+  style,
+  ...props
+}: React.ComponentProps<"div"> & {
+  /** The most columns the row takes; the stats stretch to fill it. */
+  columns?: 2 | 3 | 4 | 5 | 6
+}) {
   return (
     <div
       data-slot="stat-group"
-      className={cn(
-        "pk-stat-group grid grid-cols-[repeat(auto-fill,minmax(min(var(--stat-min,12rem),100%),1fr))]",
-        className
-      )}
+      data-columns={columns}
+      style={columns ? ({ "--stat-columns": columns, ...style } as React.CSSProperties) : style}
+      className={cn("pk-stat-group grid", className)}
       {...props}
     />
   )
