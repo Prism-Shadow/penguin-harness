@@ -106,7 +106,8 @@ const TREE_ROW_CLASS =
   "flex flex-wrap items-center justify-between gap-x-3 gap-y-1 px-3 py-2 text-xs";
 
 const METRIC_ROW_CLASS = "ml-auto flex shrink-0 items-center gap-1.5 sm:gap-2 tabular-nums";
-const COL_STATUS = "w-14 sm:w-16";
+/** One width at every size: it holds the longest status word ("Compacting", in either language) whole. */
+const COL_STATUS = "w-20";
 const COL_TOKENS = "w-14 sm:w-20";
 const COL_CPU = "w-11 sm:w-14";
 const COL_MEMORY = "w-14 sm:w-16";
