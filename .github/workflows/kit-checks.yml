@@ -87,7 +87,7 @@ jobs:
           GALLERY_SERVE: build
         run: |
           pnpm --filter @prismshadow/penguin-ui-gallery test:e2e chat-layers.spec.mjs composer-phone.spec.mjs kit-prebuilt.spec.mjs kit-themes.spec.mjs narrow-content.spec.mjs --workers=1
-          pnpm --filter @prismshadow/penguin-ui-gallery test:e2e kit-snapshots.spec.mjs --workers=2 --max-failures=10
+          pnpm --filter @prismshadow/penguin-ui-gallery test:e2e kit-snapshots.spec.mjs --fully-parallel --workers=2 --max-failures=10
 
       - name: Preserve failed comparisons and traces
         if: failure() && matrix.suite == 'Gallery'
