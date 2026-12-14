@@ -90,6 +90,7 @@ import {
   requestEnd,
   sessionMeta,
   sessionUpdate,
+  subagentEvent,
   taskBegin,
   taskEnd,
   thinkingMessage,
@@ -2365,6 +2366,65 @@ describe("approvals and events", () => {
     pushMessage(m, requestEnd("retryable"));
     pushMessage(m, compactionEnd({ reason: "context", mode: "summarize", status: "completed" }));
     expect(items(m).filter((i) => i.kind === "reconnect")).toHaveLength(0);
+  });
+});
+
+describe("a subagent the history page named only by its pointer", () => {
+  const spawned = (id: string, child: string) =>
+    `[subagent idle with subagent_id sa_${id}; Session ID: ${child}]`;
+
+  it("puts the child on its run_subagent card, so the card opens the child", () => {
+    const m = createStreamModel();
+    pushMessage(m, toolCall({ name: "run_subagent", arguments: "{}", toolCallId: "t1" }));
+    pushMessage(m, approvalDecision("allow", "t1"));
+    pushMessage(m, subagentEvent("session-a"));
+    pushMessage(
+      m,
+      toolCallOutput({ output: spawned("1", "session-a"), toolCallId: "t1", status: "completed" }),
+    );
+    const card = items(m)[0] as ToolCallItem;
+    expect(card.subagentPointer).toBe("session-a");
+    expect(card.subagent).toBeUndefined();
+    expect(m.subagents.size).toBe(0);
+  });
+
+  it("calls running side by side trade children once each output names its own", () => {
+    const m = createStreamModel();
+    for (const id of ["t1", "t2"]) {
+      pushMessage(m, toolCall({ name: "run_subagent", arguments: "{}", toolCallId: id }));
+      pushMessage(m, approvalDecision("allow", id));
+    }
+    // By position both pointers bind newest-first, the wrong way round for t1 and t2.
+    pushMessage(m, subagentEvent("session-a"));
+    pushMessage(m, subagentEvent("session-b"));
+    pushMessage(
+      m,
+      toolCallOutput({ output: spawned("1", "session-a"), toolCallId: "t1", status: "completed" }),
+    );
+    pushMessage(
+      m,
+      toolCallOutput({ output: spawned("2", "session-b"), toolCallId: "t2", status: "completed" }),
+    );
+    const [first, second] = items(m) as ToolCallItem[];
+    expect(first!.subagentPointer).toBe("session-a");
+    expect(second!.subagentPointer).toBe("session-b");
+  });
+
+  it("a child whose records arrive after its pointer lands on the card the pointer named", () => {
+    const m = createStreamModel();
+    for (const id of ["t1", "t2"]) {
+      pushMessage(m, toolCall({ name: "run_subagent", arguments: "{}", toolCallId: id }));
+      pushMessage(m, approvalDecision("allow", id));
+    }
+    pushMessage(m, subagentEvent("session-a"));
+    pushMessage(m, withOrigin(meta("session-a"), "session-a"));
+    const named = (items(m) as ToolCallItem[]).find((c) => c.subagentPointer === "session-a")!;
+    expect(named.subagentSessionId).toBe("session-a");
+    expect(named.subagent).toBe(m.subagents.get("session-a"));
+    // The other card stays free for its own child.
+    pushMessage(m, withOrigin(meta("session-b"), "session-b"));
+    const other = (items(m) as ToolCallItem[]).find((c) => c !== named)!;
+    expect(other.subagentSessionId).toBe("session-b");
   });
 });
 
