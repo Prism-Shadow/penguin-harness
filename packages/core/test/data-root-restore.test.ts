@@ -571,6 +571,33 @@ describe("Workspaces the backup carried", () => {
     const kept = report.external.find((e) => e.from === "/home/alice/code/blog")!;
     expect(kept.keptInside).toBe(true);
     expect(kept.to.startsWith(root)).toBe(true);
+    // Its folder keeps the name it had, so the sidebar shows "blog" and not a number.
+    expect(path.basename(kept.to)).toBe("blog");
     expect(await fs.readFile(path.join(kept.to, "post.md"), "utf8")).toBe("# post");
+  });
+
+  it("keeps a Windows Workspace that has no place here under its own folder name", async () => {
+    await writeArchive(archive, {
+      manifest: manifestFor({
+        os: "win32",
+        root: "C:\\Users\\alice\\.penguin\\data",
+        home: "C:\\Users\\alice",
+        workspaces: ["D:\\Projects\\Shop App"],
+        external: [{ n: 0, path: "D:\\Projects\\Shop App" }],
+      }),
+      data: { [`${agent}/traces/s.jsonl`]: "{}\n" },
+      external: { 0: { "README.md": "# shop" } },
+    });
+    const report = await restoreDataRoot({
+      archive,
+      root,
+      store: fakeStore().store,
+      appVersion: "0.2.22",
+      home,
+    });
+    const [kept] = report.external;
+    expect(kept!.keptInside).toBe(true);
+    expect(path.basename(kept!.to)).toBe("Shop App");
+    expect(await fs.readFile(path.join(kept!.to, "README.md"), "utf8")).toBe("# shop");
   });
 });
