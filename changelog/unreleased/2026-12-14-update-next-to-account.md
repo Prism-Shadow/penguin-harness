@@ -3,7 +3,7 @@
 - **Date:** 2026-12-14
 - **Type:** feature
 - **Scope:** `web`, `ui`, `desktop`
-- **PR:** PR_URL
+- **PR:** [#2237](https://github.com/Prism-Shadow/penguin-harness/pull/2237)
 
 [中文版](2026-12-14-update-next-to-account.zh.md)
 
