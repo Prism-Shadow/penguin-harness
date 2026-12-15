@@ -118,7 +118,7 @@ export function CoveredPane({
         tabIndex={covered ? -1 : undefined}
         className={cn(
           "absolute inset-0 flex items-center justify-center rounded-[inherit] outline-none",
-          covered ? "overflow-y-auto bg-background px-4 py-6" : "pointer-events-none",
+          covered ? "overflow-y-auto bg-background px-(--dock-gutter) py-6" : "pointer-events-none",
         )}
       >
         {covered && <div className="m-auto w-full max-w-xl">{cover}</div>}

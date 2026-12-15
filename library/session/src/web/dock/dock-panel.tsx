@@ -487,7 +487,8 @@ export function DockPanel({
           choose: () => openNativePanel(definition.id, position, definition.defaultPosition),
         }));
 
-  const headerButtonSize = coarsePointer ? "icon-sm" : "icon-xs";
+  // Every bar action in a dock is the kit's ghost icon-sm (DockClose's default) with its 16px glyph.
+  const headerButtonSize = "icon-sm";
   const addMenu = (
     <DropdownMenu>
       <DropdownMenuTrigger

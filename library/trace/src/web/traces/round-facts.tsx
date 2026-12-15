@@ -1,8 +1,8 @@
 /**
  * A round's four readings, always in this order: tool calls, cache hit rate, cost, duration.
  * They are all a round's line shows, as the kit's stat chips (an icon and a value, named by its
- * tooltip and for a screen reader); the navigator's rows repeat them bare, and name all four in
- * one sentence.
+ * tooltip and for a screen reader); the navigator's rows show the elapsed time alone, and name
+ * all four in one sentence.
  */
 import { StatChip } from "@prismshadow/penguin-kit";
 import { CircleDollarSignIcon, ClockIcon, TargetIcon, WrenchIcon } from "lucide-react";
@@ -63,19 +63,6 @@ export function roundFactsText(f: RoundFactValues, currency: Currency): string {
     `${S.traces.hitRate} ${formatPercent(f.hitRate)}`,
     `${S.common.cost} ${formatMoney(f.cost ?? null, currency)}`,
     `${S.chat.statElapsed} ${humanizeDuration(f.durationMs)}`,
-  ].join(" · ");
-}
-
-/**
- * The four readings bare (`3 · 88% · $0.0031 · 14.2s`): a navigator row's. Formatted as the head
- * formats them, so a row and the card it opens show the same figures.
- */
-export function roundFactsShort(f: RoundFactValues, currency: Currency): string {
-  return [
-    String(f.toolCalls),
-    formatPercent(f.hitRate),
-    formatMoney(f.cost ?? null, currency),
-    humanizeDuration(f.durationMs),
   ].join(" · ");
 }
 

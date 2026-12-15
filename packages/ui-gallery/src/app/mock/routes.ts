@@ -189,6 +189,8 @@ import { isThemeId } from "@prismshadow/penguin-ui";
 import { catalogEntryFor, providerInfo } from "../../../../server/dist/model-catalog.js";
 import { agentPluginGroups } from "@prismshadow/penguin-library-plugin/web/agent-plugin-groups";
 import { declaredServerModules } from "../../../../web/src/lib/module-gate";
+// The server's own round label (pure: it reads the marker spellings from amsp).
+import { promptLabel } from "../../../../../library/trace/src/trace-prompt-label";
 import { benchmarkWorkbenchRoutes } from "./benchmark-workbench";
 import { MESSAGING_CHANNELS } from "@prismshadow/penguin-library-messaging/web/channels/channel-ids";
 import { READ_ONLY } from "./errors";
@@ -1817,20 +1819,6 @@ router
 // ---------------------------------------------------------------------------------------------
 
 /** What the server derives from a Trace file, derived here from the transcript the same way. */
-/**
- * A round's navigator label, as the server derives it: the first non-empty line of the text that
- * started it, whitespace collapsed, at most 120 characters (the demo's prompts carry no markers).
- */
-function promptLabel(text: string): string | undefined {
-  const line = text
-    .split("\n")
-    .map((l) => l.trim())
-    .find((l) => l !== "");
-  return line === undefined
-    ? undefined
-    : Array.from(line.replace(/\s+/g, " ")).slice(0, 120).join("");
-}
-
 function analyze(history: readonly AmspRecord[]): TraceAnalysisResponse {
   const ms = (m: AmspRecord) => Date.parse(m.timestamp);
   const requests: TraceAnalysisResponse["requests"] = [];
@@ -1865,7 +1853,9 @@ function analyze(history: readonly AmspRecord[]): TraceAnalysisResponse {
     }
     if (p.type === "text" && p.role === "user") {
       taskIndex += 1;
-      const prompt = promptLabel(p.text);
+      // A round's navigator label, as the server derives it (marker blocks, attachment lines and
+      // a subagent prompt's caller line skipped).
+      const prompt = promptLabel(p.text) ?? undefined;
       tasks.push({
         taskIndex,
         messageFrom: heldTaskBegin ?? i,
@@ -2245,7 +2235,22 @@ router
       model.denominator[index]! += d.requests - d.aborted;
       perModel.set(modelKey, model);
     }
-    const unexpected = store.f.usageErrors.filter((e) => e.kind === "unexpected").length;
+    // Counted like the server's error repo (repos/errors.ts): records, not table rows — a row
+    // folds `count` records — and the top code is the source · code · kind with the most.
+    const unexpected = store.f.usageErrors
+      .filter((e) => e.kind === "unexpected")
+      .reduce((n, e) => n + e.count, 0);
+    const codeCounts = new Map<string, { source: string; code: string; kind: string; count: number }>();
+    for (const e of store.f.usageErrors) {
+      const key = `${e.source}\u0000${e.code}\u0000${e.kind}`;
+      const entry = codeCounts.get(key) ?? { source: e.source, code: e.code, kind: e.kind, count: 0 };
+      entry.count += e.count;
+      codeCounts.set(key, entry);
+    }
+    const topCode =
+      [...codeCounts.values()].sort(
+        (a, b) => b.count - a.count || (a.code < b.code ? -1 : a.code > b.code ? 1 : 0),
+      )[0] ?? null;
     return {
       summary: {
         today: bucket(store.f.usage.filter((d) => d.date === today)),
@@ -2263,14 +2268,7 @@ router
         total: store.f.usageErrors.reduce((n, e) => n + e.count, 0),
         rows: store.f.usageErrors.length,
         unexpected,
-        topCode: store.f.usageErrors[0]
-          ? {
-              source: store.f.usageErrors[0].source,
-              code: store.f.usageErrors[0].code,
-              kind: store.f.usageErrors[0].kind,
-              count: 1,
-            }
-          : null,
+        topCode,
         recent: store.f.usageErrors,
       },
       agentIds: [...new Set(store.f.usage.map((d) => d.agentId))],

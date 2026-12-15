@@ -166,12 +166,12 @@ export const zh = {
       /**
        * Each field's placeholder: what applies when it is left empty — what ssh does with the
        * option the server then leaves out of the host block — or, for a field that must be
-       * filled, what goes in it.
+       * filled, an example value (what goes in it is the hint under the field).
        */
-      namePlaceholder: "这台机器的名称",
+      namePlaceholder: "build-box",
       hostName: "主机地址",
       hostNameHint: "IP 或域名。",
-      hostNamePlaceholder: "要连接的机器的地址",
+      hostNamePlaceholder: "build.local",
       user: "用户名",
       userPlaceholder: "默认：本服务端账户的用户名",
       port: "端口",
@@ -184,7 +184,7 @@ export const zh = {
       signInKey: "密钥",
       signInPassword: "密码",
       password: "密码",
-      passwordPlaceholder: "这个用户在那台机器上的密码",
+      passwordHint: "这个用户在那台机器上的密码，由本服务端保存。",
       /** A password is stored: the field starts empty, and empty keeps it. */
       passwordSavedPlaceholder: "已保存，留空保持不变",
       /** Key sign-in chosen for a host that has a stored password: what Save does to it. */
@@ -327,7 +327,10 @@ export const zh = {
     updateNow: "现在更新",
     /** A machine's card (machine-card.tsx): the stats line and the quick buttons beside it. */
     card: {
-      /** How this server reaches the machine; the dialog says it in full. */
+      /**
+       * The name of this server's own row while its alias is the default entry id; a remote row's
+       * meta says "ssh" (how this server reaches it), and the dialog says it in full.
+       */
       local: "本机",
       ssh: "ssh",
       /** The port the machine's server answers on; the state itself is the word beside the name. */
@@ -653,7 +656,7 @@ export const zh = {
     toolUnavailableHint: "这个地址没有指向可用的对话。",
     toolUnavailableTitle: "这个工具现在打不开",
     openConversation: "打开对话",
-    chooseSession: "选择会话",
+    chooseSession: "选择对话",
     searchSessions: "搜索全部会话",
     searchActiveSessions: "搜索有运行中终端的会话",
     searchBrowserSessions: "搜索打开了浏览器页面的会话",
@@ -745,8 +748,8 @@ export const zh = {
     clearSelection: "清除选择",
     /** The reveal row under the groups shown: how many groups are still hidden. */
     moreGroups: (n: number): string => `更多分组（${n}）`,
-    empty: "没有已归档的对话",
-    noMatches: "没有匹配的对话",
+    empty: "没有已归档的对话。",
+    noMatches: "没有匹配的已归档对话。",
     /** The busy glyph's tooltip on a row whose Session is running. */
     running: "运行中",
     loadFailed: (reason: string): string => `无法读取已归档对话：${reason}`,
@@ -905,7 +908,7 @@ export const zh = {
       title: "模块请求",
       info:
         "成员为本服务端未运行的插件服务端模块提交的请求。启用会重新装载服务端插件，正在运行的 Agent 不受影响。",
-      empty: "没有等待处理的请求",
+      empty: "没有等待处理的请求。",
       /** The rail row's accessible name while requests wait: its name and the count beside it. */
       waitingCount: (n: number) => `模块请求，${n} 个待处理`,
       /** In place of the list when the server on screen cannot answer (null: this server). */
@@ -972,7 +975,7 @@ export const zh = {
       terminalMaxOpen: "每位用户运行的终端数上限",
       browserMaxOpen: "每个内置浏览器后端的页数上限",
       restore: "恢复默认",
-      invalid: "请输入大于零的安全整数。",
+      invalid: "须为 1 或更大的整数。",
       /** Under each box: the values it takes. */
       range: "1 或更大的整数",
     },
@@ -1222,8 +1225,12 @@ export const zh = {
       palette === null ? "命令面板仍可使用。" : `按 ${palette} 仍可打开命令面板。`,
     marker: "安全模式：未加载服务端贡献",
     leave: "离开安全模式",
-    enterAction: "进入安全模式（不加载服务端贡献）",
-    leaveAction: "离开安全模式（重新加载服务端贡献）",
+    enterAction: "进入安全模式",
+    /** Muted after enterAction in the command palette. */
+    enterActionDetail: "不加载服务端贡献",
+    leaveAction: "离开安全模式",
+    /** Muted after leaveAction in the command palette. */
+    leaveActionDetail: "重新加载服务端贡献",
   },
   modelPicker: {
     clearAssignment: "取消指定",
@@ -2713,6 +2720,10 @@ export const zh = {
     /** The filter box over a long pick list: its placeholder and its accessible name. */
     groupImportFilter: "按模型 id 筛选",
     groupImportNeedUrl: "请先填写有效的 base URL（http/https）",
+    /** Under the import's base URL until Fetch is pressed: what goes there and what follows. */
+    groupImportUrlHint: "端点的 base URL。填好后点「检测协议」，或在字段末尾手选协议。",
+    /** Fetch pressed with a base URL but no protocol detected or picked yet. */
+    groupImportProtocolRequired: "请点「检测协议」，或在字段末尾选择接口协议。",
     groupImportKeyHint: "该端点的 API 密钥（URL 不是厂商官方地址时必填）",
     groupImportListing: "正在获取模型列表…",
     groupImportSaving: (n: number): string => `正在导入 ${n} 个模型…`,
@@ -3010,8 +3021,8 @@ export const zh = {
     clearGroupKey: "清除分组密钥",
     /** The base URL placeholder where no group setting fills a blank field and none is required; it names no URL. */
     baseUrlDefault: "留空使用默认 base URL",
-    /** The base URL placeholder where the field is required and empty: a blank one cannot be saved. */
-    baseUrlEnterHint: "请填写 base URL",
+    /** The base URL placeholder where the field is required and empty: an example of the form, since a blank one cannot be saved. */
+    baseUrlExample: "https://api.example.com/v1",
     /** The group settings' Detect while neither the field nor the group holds a base URL. */
     detectNeedsBaseUrl: "先填写 base URL",
     /** The protocol menu's first row in the group settings: the group sets none. */
@@ -3391,7 +3402,8 @@ export const zh = {
       ].join("\n"),
     /** Prompt-injection controls (toggle card / template alert / prompt editor), mirroring the memory tab's set. */
     injection: {
-      enable: "启用密钥保险柜",
+      enable: "让 Agent 看到保险柜键名",
+      enableHint: "关闭后不再向提示词注入保险柜说明和键名；值照常注入本 Agent 的 shell 命令。",
       templateMissing: "提示词模板中没有 {{VAULT}} 占位符，保险柜小节不会进入上下文。",
       legacyTemplate:
         "模板仍是旧版硬编码的 # Vault 段落：一键迁移会将该段落原位替换为 {{VAULT}} 占位符，措辞不变，此后可在下方编辑。",
@@ -3407,7 +3419,7 @@ export const zh = {
   },
 
   schedule: {
-    desc: "每个任务到点把提示词发到它的目标会话。修改立即生效。",
+    desc: "每个任务到点把提示词发到它的目标对话。修改立即生效。",
     readOnlyHint: "member 只读；定时任务修改仅 owner 可执行",
     colStatus: "状态",
     colPeriod: "周期",
@@ -3424,10 +3436,10 @@ export const zh = {
     } as Record<string, string>,
     queued: "排队中",
     once: "一次性",
-    newSession: "新建会话",
+    newSession: "新建对话",
     /** A task row's labelled facts on the Agent's Schedule tab: its repeat period and the Session it posts into. */
     periodFact: (period: string): string => `每 ${period}`,
-    targetFact: (sessionId: string): string => `发往 ${sessionId}`,
+    targetFact: (chatTitle: string): string => `发往对话「${chatTitle}」`,
     invalidFiles: "解析失败的文件（已跳过调度）",
     empty: "尚未配置定时任务",
     enable: "启用",
@@ -3441,7 +3453,7 @@ export const zh = {
     nameRequired: "请填写任务名称，例如 daily_report。",
     promptRequired: "请填写每次运行时发给 Agent 的提示词。",
     startRequired: "请选择第一次运行的时间。",
-    sessionRequired: "请选择要绑定的 Session。",
+    sessionRequired: "请选择要绑定的对话。",
     prompt: "提示词",
     enabled: "启用",
     startAt: "开始时间",
@@ -3449,14 +3461,16 @@ export const zh = {
     period: "周期",
     periodPlaceholder: "30m / 12h / 7d，留空为一次性",
     target: "目标",
-    targetNew: "每次新建会话",
-    targetSession: "绑定 Session",
-    sessionId: "Session",
+    targetNew: "每次新建对话",
+    targetSession: "绑定已有对话",
+    sessionId: "对话",
     /** Bind-Session picker (searchable dropdown): trigger placeholder, search box, and empty states. */
-    chooseSession: "选择要绑定的 Session",
-    sessionSearch: "搜索标题或 Session id…",
-    sessionNoMatch: "无匹配的 Session",
-    sessionEmpty: "该 Agent 暂无 Session",
+    chooseSession: "请选择要绑定的对话",
+    sessionSearch: "搜索标题或 id…",
+    sessionNoMatch: "无匹配的对话",
+    sessionEmpty: "该 Agent 暂无对话",
+    /** The picker's value when the bound id names no chat of this Agent any more (shown with the id's last 6 characters). */
+    sessionMissing: "已不存在的对话",
     workspace: "工作区",
     model: "模型",
     modelDefault: "Project 默认",
@@ -3566,7 +3580,8 @@ export const zh = {
     },
     /** Prompt-injection controls (toggle card / template alert / prompt editor), mirroring the memory tab's set. */
     injection: {
-      enable: "启用定时任务",
+      enable: "让 Agent 自己管理定时任务",
+      enableHint: "关闭后不再向提示词注入定时任务说明；已配置的任务照常运行。",
       templateMissing: "提示词模板中没有 {{SCHEDULES}} 占位符，定时任务小节不会进入上下文。",
       insertPlaceholder: "插入 {{SCHEDULES}} 占位符",
       promptSection: "定时任务提示词",
@@ -3625,7 +3640,7 @@ export const zh = {
       installAgent: "安装到 Agent",
       /** The install flow: the server first, then the Agents. */
       flowTitle: (name: string) => `安装 ${name}`,
-      backToServer: "返回服务端步骤",
+      backToServer: "返回服务端安装",
       toAgents: "继续选择 Agent",
       ready: "服务端已准备好",
       /** Where the plugin installs, under its name, when no machine is selected. */
@@ -4080,6 +4095,23 @@ export const zh = {
     usedByAgents: (n: number): string => (n === 0 ? "未被使用" : `${n} 个 Agent 在用`),
     marketAgentInstalls: (n: number): string => `${n} 个 Agent 已装`,
     marketServerInstalled: "服务端已装",
+    /** The install action of a plugin installed somewhere: it opens the install flow to change where. */
+    manageInstall: "管理安装",
+    /** The Files tab of a plugin whose listing came back empty. */
+    detailFilesEmpty: "这个插件没有可查看的文件",
+    /** The preview of a listed file whose text did not come back. */
+    filePreviewUnavailable: "无法预览这个文件",
+    /** Why this build cannot (fully) run a server module, in words; the loader's own text sits under `reasonDetails`. */
+    reason: {
+      needsModule: (module: string) => `需要 ${module} 模块，本次构建没有`,
+      needsInterface: (iface: string) => `需要 ${iface} 接口，本次构建没有`,
+      noSlot: (slot: string) => `它要接入的 ${slot} 在本次构建中不存在`,
+      other: "它依赖的部分与本次构建不匹配",
+      separator: "；",
+      disabled: (why: string) => `此构建无法运行它：${why}。`,
+      partly: (why: string) => `此构建上有一部分未生效：${why}。`,
+    },
+    reasonDetails: "详情",
     quickAction: "快速开始",
     noQuickAction: "这个插件没有快速开始示例。",
     packageUpdateBody: (name: string, from: string, to: string) =>
@@ -4417,7 +4449,8 @@ export const zh = {
     importOverwriteAction: "覆盖安装",
     /** Prompt-injection controls (toggle card / template alert / prompt editor), mirroring the memory tab's set. */
     injection: {
-      enable: "启用技能",
+      enable: "让 Agent 看到已装技能",
+      enableHint: "关闭后不再向提示词列出已装技能；在对话中选中的技能仍然生效。",
       templateMissing: "提示词模板中没有 {{SKILLS}} 占位符，技能小节不会进入上下文。",
       legacyTemplate:
         "模板仍是旧版硬编码的 # Skills 段落：一键迁移会将该段落原位替换为 {{SKILLS}} 占位符，措辞不变，此后可在下方编辑。",
@@ -4603,9 +4636,9 @@ export const zh = {
       loadFailed: "无法打开此文件夹",
     },
     /** Grouping toggle of the sidebar conversation list (workspace grouping is the default) and the workspace groups. */
-    groupByWorkspace: "按工作区分组",
-    groupByAgent: "按 Agent 分组",
-    groupByTime: "按时间分组",
+    groupByWorkspace: "工作区",
+    groupByAgent: "Agent",
+    groupByTime: "时间",
     /** Time-mode bucket names (last day / last month / older), by last activity. */
     timeGroups: {
       day: "近一天",
@@ -4613,11 +4646,11 @@ export const zh = {
       earlier: "更早",
     },
     /** Session-list section header controls: search / list settings / mode-dependent create (具体新建的对象按分组方式决定). */
-    searchSessions: "搜索会话",
-    searchSessionsPlaceholder: "搜索会话…",
+    searchSessions: "搜索对话",
+    searchSessionsPlaceholder: "搜索对话…",
     searchClear: "清除搜索",
     /** Zero hits: the filter only sees already-loaded conversations, so the copy says so rather than claiming none exist. */
-    searchNoMatches: "已加载的会话中无匹配",
+    searchNoMatches: "已加载的对话中无匹配",
     listSettings: "列表选项",
     groupModeSection: "分组方式",
     sortModeSection: "排序方式",
@@ -4701,9 +4734,9 @@ export const zh = {
           `把应用「${appTitle}」（Agent \`${agentId}\` 下的工作台 \`${workbenchId}\`）打包成插件公开发布。按各仓库自己的贡献说明提交两个 Pull Request：一个提交到应用仓库 https://github.com/Prism-Shadow/penguin-harness-apps 加入该应用，一个提交到插件索引 https://github.com/Prism-Shadow/penguin-harness-plugins 登记它。索引条目要指向已经发布、可以下载的安装包；如果应用仓库还没有发布它，就把索引的 Pull Request 开成草稿，并写明它在等什么。公开的内容里不要带个人数据或密钥；拿不准能不能公开的内容，以及许可证这类要由我决定的事，先问我。完成后把两个 Pull Request 的链接发给我。`,
       },
     },
-    sessionList: "Session",
+    sessionList: "对话",
     /** The Session list's heading, named for how the list is grouped. */
-    sessionListByMode: { workspace: "工作区", agent: "Agent", time: "最近" },
+    sessionListByMode: { workspace: "工作区", agent: "对话", time: "最近" },
     defaultSessionTitle: "新对话",
     agent: "Agent",
     model: "模型",
@@ -5047,7 +5080,7 @@ export const zh = {
     /** Copied-stats-line parenthesis wrappers around the cached amount (fullwidth for zh typography). */
     statParenOpen: "（",
     statParenClose: "）",
-    noSessions: "还没有 Session",
+    noSessions: "还没有对话",
     /**
      * The routed conversation is on a machine with no connection held: what stands in the
      * transcript's place when the hub's copy of it has nothing to show. The machine's own state is
@@ -6068,7 +6101,7 @@ export const zh = {
     zoomOut: "缩小",
     zoomFit: "适应窗口",
     mainSessionNote: "主会话请在对话区查看",
-    empty: "这个会话还没有子 Agent",
+    empty: "这个对话还没有子 Agent",
     nodeRunning: "运行中",
     nodeDone: "已完成",
     /** Identity-strip jump: opens the selected subagent's own Session in the chat area. */
@@ -6177,6 +6210,8 @@ export const zh = {
     overwriteAnyway: "仍然覆盖",
     /** The tree header's New menu, a folder's menu and the blank space under the tree. */
     newMenu: "新建",
+    /** The tree header's one menu while its column is too narrow for each action: refresh, new, upload. */
+    treeActions: "更多操作",
     newTextFile: "新建文本文件",
     newFolder: "新建文件夹",
     newFileName: "文件名",
@@ -6228,6 +6263,8 @@ export const zh = {
     bucketTotal: "合计",
     legendHitRate: "缓存命中率",
     empty: "暂无用量记录",
+    emptyRangeTitle: "这段时间没有用量",
+    emptyRangeBody: "所选时间与筛选条件下没有请求。换一个时间范围，或清除 Agent、模型筛选。",
     errors: "异常",
     errorsTotal: "总数",
     errorsUnexpected: "未预期",
@@ -6291,7 +6328,7 @@ export const zh = {
     zoomOut: "缩小",
     zoomIn: "放大",
     linkHint:
-      "悬停在时间线段或消息行上可高亮对应项，点击时间线段跳转到消息。在时间轴上拖选一段时间即可放大，也可用下方按钮缩放。左右滚动可平移。",
+      "在时间轴上拖选可放大，点击时间线段跳到对应消息。",
     /** The Trace file picker's panel: its title, and how many files it lists. */
     filesTitle: "Trace 文件",
     fileCount: (n: number) => `${n} 个文件`,

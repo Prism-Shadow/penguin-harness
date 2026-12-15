@@ -388,7 +388,7 @@ export function DockFrame({
       data-open={open}
       data-fullscreen={lifted ? phase : undefined}
       style={rootStyle}
-      className={cn("bg-background", !animate && "transition-none")}
+      className={cn(!animate && "transition-none")}
       // The kit's dock opens and closes by its own size; what lays content over a panel by
       // coordinates (a session app's page) re-measures on the content box's transition end, so
       // the box hears of the dock's arriving too.

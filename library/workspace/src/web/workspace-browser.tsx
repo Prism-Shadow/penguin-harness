@@ -87,6 +87,7 @@ import {
   Tooltip,
   TooltipContent,
   TooltipTrigger,
+  cn,
   useCopyToClipboard,
 } from "@prismshadow/penguin-kit";
 import {
@@ -95,6 +96,7 @@ import {
   DownloadIcon,
   ExternalLinkIcon,
   FolderOpenIcon,
+  MoreHorizontalIcon,
   PenLineIcon,
   PlusIcon,
   RefreshCwIcon,
@@ -198,7 +200,7 @@ import {
 } from "./files/frame";
 import { PreviewPane, type PreviewView } from "./files/preview-pane";
 import { FileEditor } from "./files/source";
-import { ReaderFindBar, ReaderTools } from "./files/reader-tools";
+import { ReaderFind, ReaderFindBar, ReaderOutline } from "./files/reader-tools";
 import { TreePane } from "./files/tree-pane";
 
 /**
@@ -1997,6 +1999,38 @@ export function WorkspaceBrowser({
             </DropdownMenu>
           </>
         }
+        compactActions={
+          // The same three in one menu, for a tree column too narrow for the box beside them.
+          <DropdownMenu>
+            <FilesMenuAction
+              label={uploading !== null ? uploadLabel : S.files.treeActions}
+              trigger={DropdownMenuTrigger}
+            >
+              {uploading !== null ? <Spinner /> : <MoreHorizontalIcon />}
+            </FilesMenuAction>
+            <DropdownMenuContent align="end" className="w-max min-w-40">
+              <DropdownMenuItem onSelect={refreshAll}>
+                <RefreshCwIcon />
+                {S.files.refresh}
+              </DropdownMenuItem>
+              <DropdownMenuSeparator />
+              <NewMenuItems
+                Item={DropdownMenuItem}
+                labels={fileMenuLabels}
+                onNewFile={() => beginCreate("file", currentDirRef.current)}
+                onNewFolder={() => beginCreate("dir", currentDirRef.current)}
+              />
+              <DropdownMenuSeparator />
+              <DropdownMenuItem
+                disabled={uploading !== null}
+                onSelect={() => toolbarUploadRef.current?.click()}
+              >
+                <UploadIcon />
+                {uploadLabel}
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
+        }
         error={rootError ?? (rootListing === undefined ? null : searchError)}
         loading={rootError === null && rootListing === undefined}
         pending={filter !== "" && searchResult === null ? S.files.searching : null}
@@ -2081,30 +2115,47 @@ export function WorkspaceBrowser({
     </FilesToggle>
   );
 
+  /** The file on screen is open in the editor. */
+  const editingShown = preview !== null && editor !== null && editor.path === preview.path;
+  /**
+   * A slot the bar keeps while the editor is open (disabled where its control has nothing to do
+   * there), so nothing beside it moves — until the bar is too narrow for the draft's own words,
+   * where these slots give their room up first.
+   */
+  const reservedSlot = "@max-[48rem]/files-bar:hidden";
+
+  /** The view switch: in the editor it stays where it was, on Source (what the editor edits), disabled. */
   const richToggle = preview !== null && (preview.kind === "html" || preview.kind === "md") && (
     <Segmented
       size="sm"
       aria-label={S.files.viewLabel}
-      value={richView}
+      value={editingShown ? "source" : richView}
       onValueChange={(value) => setRichView(value === "source" ? "source" : "rendered")}
-      className="shrink-0"
+      disabled={editingShown}
+      className={cn("shrink-0", editingShown && reservedSlot)}
     >
       <SegmentedItem value="rendered">{S.files.htmlRendered}</SegmentedItem>
       <SegmentedItem value="source">{S.files.htmlSource}</SegmentedItem>
     </Segmented>
   );
 
-  /** Edit, in the path row for every file that can be edited. */
-  const editButton = (
-    <FilesAction ref={editButtonRef} label={S.common.edit} onClick={() => void startEdit()}>
+  /** Edit, in the path row for every file that can be edited; disabled, in its place, while the editor is open. */
+  const editButton = preview !== null && canEditPreview(preview) && (
+    <FilesAction
+      ref={editButtonRef}
+      label={S.common.edit}
+      onClick={() => void startEdit()}
+      disabled={!canEdit}
+      className={editingShown ? reservedSlot : undefined}
+    >
       <PenLineIcon />
     </FilesAction>
   );
 
   /**
-   * What acts on the text on screen (wrap, copy, edit, open the page): the leading part of the
-   * path row's actions, for every kind of file and in the editor alike, so no control changes
-   * place when the view does and the text starts right under the row.
+   * What acts on the text on screen (wrap, copy, open the page): the leading part of the path
+   * row's actions, inboard of the view switch, so what comes and goes with the view never moves
+   * the switch or the actions every view shares.
    */
   const textActions = preview !== null && (
       <>
@@ -2125,7 +2176,6 @@ export function WorkspaceBrowser({
             </span>
           </>
         )}
-        {canEdit && editButton}
         {/* rel="noopener noreferrer" is load-bearing, not boilerplate: the preview must not
             keep a handle back to this window, which is the whole point of serving it from a
             separate origin.
@@ -2317,46 +2367,58 @@ export function WorkspaceBrowser({
   };
 
   /**
-   * What the path row offers for the file it names. A draft takes the row over: its two
-   * decisions and the state behind them stand where the file's own actions were, and a view
-   * toggle would be offering a view the draft is not in. What acts on the text (wrap, copy)
-   * keeps its place before them.
+   * What the path row offers for the file it names, in fixed slots. From the row's end: find
+   * (Markdown), reveal (desktop), download, edit, the view switch — the actions every view of the
+   * file shares, each in its place in the preview, the source, with the find open and in the
+   * editor alike (a slot with nothing to do there stays, disabled). Inboard of the switch, what
+   * comes and goes with the view: the draft's state in words and its two answers, wrap, copy, the
+   * outline, the page in a new tab.
    */
   const fileRowActions =
     preview !== null &&
-    preview.path === selectedPath &&
-    (editor !== null && editor.path === preview.path ? (
+    preview.path === selectedPath && (
       <>
-        {editor.changedOnDisk === true && (
-          <Tooltip>
-            <TooltipTrigger
-              render={<span tabIndex={0} className="shrink-0 text-xs text-warning" />}
-            >
-              {S.files.changedOnDisk}
-            </TooltipTrigger>
-            <TooltipContent className="max-w-xs">{S.files.changedOnDiskHint}</TooltipContent>
-          </Tooltip>
+        {editingShown && (editor?.changedOnDisk === true || dirty) && (
+          // The draft's state in words, a clear step (gap-3) away from the controls after it.
+          <span className="me-2 flex shrink-0 items-center gap-3">
+            {editor?.changedOnDisk === true && (
+              <Tooltip>
+                <TooltipTrigger
+                  render={<span tabIndex={0} className="shrink-0 text-xs text-warning" />}
+                >
+                  {S.files.changedOnDisk}
+                </TooltipTrigger>
+                <TooltipContent className="max-w-xs">{S.files.changedOnDiskHint}</TooltipContent>
+              </Tooltip>
+            )}
+            {dirty && <span className="shrink-0 text-xs text-warning">{S.files.unsaved}</span>}
+          </span>
         )}
-        {dirty && <span className="shrink-0 text-xs text-warning">{S.files.unsaved}</span>}
         {textActions}
-        {/* The draft's two answers in words, at the row's own control height: drop what was
-            typed, or keep it. The save shortcut saves and stays; this button leaves. */}
-        <Button variant="ghost" size="sm" onClick={leaveEditor} disabled={saving}>
-          {S.files.discardChanges}
-        </Button>
-        <Button size="sm" onClick={() => requestSave(true)} disabled={saving}>
-          {saving && <Spinner />}
-          {S.files.saveAndClose}
-        </Button>
-      </>
-    ) : (
-      <>
+        {/* The Markdown reader's outline, while a rendered file has one folded away. */}
+        <ReaderOutline reader={reader} />
+        {editingShown && (
+          <>
+            {/* The draft's two answers in words, at the row's own control height: drop what was
+                typed, or keep it. The save shortcut saves and stays; this button leaves. */}
+            <Button variant="ghost" size="sm" onClick={leaveEditor} disabled={saving}>
+              {S.files.discardChanges}
+            </Button>
+            <Button size="sm" onClick={() => requestSave(true)} disabled={saving}>
+              {saving && <Spinner />}
+              {S.files.saveAndClose}
+            </Button>
+          </>
+        )}
         {richToggle}
-        {textActions}
+        {editButton}
         <FilesAction
           label={S.files.download}
           nativeButton={false}
           render={<a href={files.fileUrl(preview.path, true)} download={preview.name} />}
+          // In the editor it would fetch the file on disk, not the draft: a slot like the others
+          // there, which a narrow bar gives up to the draft's words.
+          className={editingShown ? reservedSlot : undefined}
         >
           <DownloadIcon />
         </FilesAction>
@@ -2368,11 +2430,11 @@ export function WorkspaceBrowser({
             <FolderOpenIcon />
           </FilesAction>
         )}
-        {/* The Markdown reader's outline and find, at the row's end; nothing while no Markdown
-            file is being read. */}
-        <ReaderTools reader={reader} />
+        {preview.kind === "md" && (
+          <ReaderFind reader={reader} className={editingShown ? reservedSlot : undefined} />
+        )}
       </>
-    ));
+    );
 
   /** The preview on screen: the loaded file, once it is the one the tree has selected. */
   const shown = preview !== null && preview.path === selectedPath ? preview : null;
@@ -2512,11 +2574,7 @@ export function WorkspaceBrowser({
             onBack={backToTree}
             treeVisible={treeVisible}
             onTreeVisibleChange={setTree}
-            labels={{
-              back: S.files.backToList,
-              showTree: S.files.showTree,
-              hideTree: S.files.hideTree,
-            }}
+            labels={{ back: S.files.backToList, tree: S.files.treeLabel }}
             crumbs={crumbSegments}
             crumbTitle={crumbPath}
             find={reader.findShown && <ReaderFindBar reader={reader} className="flex-1" />}

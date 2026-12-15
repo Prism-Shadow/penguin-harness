@@ -893,7 +893,7 @@ function RoundRow({
       <div data-slot="head" className="flex items-center justify-between gap-2">
         <TraceCollapsibleTrigger data-round-toggle="" className="min-w-0">
           <TraceLine className="flex-wrap gap-y-1">
-            <TraceTitle className="font-medium text-foreground">{S.traces.task(st.taskIndex + 1)}</TraceTitle>
+            <TraceTitle className="font-medium text-foreground tabular-nums">{S.traces.task(st.taskIndex + 1)}</TraceTitle>
             {/* A compaction round is flagged: its tokens, cost and time count toward the summary
                 like any round's, and the badge says it is housekeeping, not an answer to the
                 user — and which housekeeping, since a discard clears the context instead. */}

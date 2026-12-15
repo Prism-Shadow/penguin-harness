@@ -2,7 +2,9 @@
  * The Markdown reader's controls, drawn by the host in its own title row on the kit: the outline
  * button (a menu of the file's headings) while the outline is folded, the find button while the
  * find is closed (`ReaderTools`), and the open find bar that takes the path's place
- * (`ReaderFindBar`). The state behind them is the reader's (`useMarkdownReader`); nothing here
+ * (`ReaderFindBar`). A bar whose controls keep fixed places takes the two apart instead: the
+ * outline among what comes and goes with the view (`ReaderOutline`), the find in a slot that is
+ * always there (`ReaderFind`). The state behind them is the reader's (`useMarkdownReader`); nothing here
  * keeps any of its own.
  */
 import { useMemo, type KeyboardEvent as ReactKeyboardEvent } from "react";
@@ -26,7 +28,7 @@ import { ListTreeIcon, SearchIcon } from "lucide-react";
 import { useUiStrings, type MarkdownReaderState } from "@prismshadow/penguin-ui";
 
 import { documentGrammar, renderDocumentFence } from "@prismshadow/penguin-web/internal";
-import { FilesAction, FilesMenuAction } from "./frame";
+import { FilesAction, FilesMenuAction, FilesToggle } from "./frame";
 
 /** An outline row's indent, by heading depth. */
 const INDENT: Record<number, string> = { 0: "", 1: "ps-3", 2: "ps-6", 3: "ps-9" };
@@ -67,6 +69,63 @@ export function ReaderTools({ reader }: { reader: MarkdownReaderState }) {
         </FilesAction>
       )}
     </span>
+  );
+}
+
+/**
+ * The outline menu alone, for a bar that keeps its find in a fixed slot of its own
+ * (`ReaderFind`): it is there only while a rendered Markdown file has an outline folded away, so
+ * the host puts it among the actions that come and go with the view.
+ */
+export function ReaderOutline({ reader }: { reader: MarkdownReaderState }) {
+  const t = useUiStrings().reader;
+  if (!reader.attached || !reader.hasOutline || reader.rail) return null;
+  return (
+    <DropdownMenu open={reader.outlineOpen} onOpenChange={reader.setOutlineOpen}>
+      <FilesMenuAction label={t.outline} trigger={DropdownMenuTrigger}>
+        <ListTreeIcon />
+      </FilesMenuAction>
+      <DropdownMenuContent align="end" className="max-h-[60vh] w-64">
+        {reader.outline.map((entry, index) => (
+          <DropdownMenuItem
+            key={index}
+            aria-current={index === reader.active ? "location" : undefined}
+            onSelect={() => reader.goTo(index)}
+            className={cn(index === reader.active && "font-medium")}
+          >
+            <span className={cn("min-w-0 truncate", INDENT[entry.depth])}>{entry.text}</span>
+          </DropdownMenuItem>
+        ))}
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}
+
+/**
+ * The find as a fixed slot of the bar: one toggle that stays where it is whatever the view. It is
+ * pressed while the find bar is open (pressing it again closes it), and disabled where there is no
+ * rendered text to search (the source view, the editor), so the controls beside it never move.
+ */
+export function ReaderFind({
+  reader,
+  className,
+}: {
+  reader: MarkdownReaderState;
+  className?: string;
+}) {
+  const t = useUiStrings().reader;
+  const open = reader.attached && reader.findOpen;
+  return (
+    <FilesToggle
+      label={t.find}
+      hint={reader.findShortcut === null ? t.find : `${t.find} (${reader.findShortcut})`}
+      pressed={open}
+      disabled={!reader.attached}
+      className={className}
+      onPressedChange={(next) => (next ? reader.openFind() : reader.closeFind())}
+    >
+      <SearchIcon />
+    </FilesToggle>
   );
 }
 

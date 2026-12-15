@@ -4,8 +4,9 @@
  * anywhere in it without paging through the rows. The list's field finds a round: digits match
  * a round's number from its start (so `12` then Enter lands on round 12, which leads the
  * matches), anything else the first line of the prompt that started it. An item is the round's
- * number, its compaction badge, that prompt line and its four readings in short form, named in
- * full for a screen reader; the round in view is the selected item. A pick closes the list, then
+ * number, its compaction badge, that prompt line and its elapsed time — the one reading that
+ * tells rounds apart at a glance; the four readings with their icons are on the round's own row —
+ * named with all four for a screen reader; the round in view is the selected item. A pick closes the list, then
  * draws, opens and scrolls to that round and focuses its head.
  *
  * It lists all rounds (the rows below are drawn a page at a time, this list is not), so an item
@@ -25,8 +26,8 @@ import {
   ComboboxTrigger,
 } from "@prismshadow/penguin-kit";
 import { ListIcon } from "lucide-react";
-import { S, type Currency } from "@prismshadow/penguin-web/internal";
-import { roundFactsOf, roundFactsShort, roundFactsText } from "./round-facts";
+import { S, humanizeDuration, type Currency } from "@prismshadow/penguin-web/internal";
+import { roundFactsOf, roundFactsText } from "./round-facts";
 
 /** A file needs a navigator once it has this many rounds; below it every round is in reach. */
 export const ROUND_NAV_MIN_ROUNDS = 2;
@@ -111,7 +112,7 @@ export function RoundNavButton({
                 {badge !== null && <Badge variant="secondary">{badge}</Badge>}
                 <span className="min-w-0 flex-1 truncate">{st.prompt ?? ""}</span>
                 <span className="shrink-0 text-xs text-muted-foreground tabular-nums">
-                  {roundFactsShort(facts, currency)}
+                  {humanizeDuration(facts.durationMs)}
                 </span>
               </ComboboxItem>
             );

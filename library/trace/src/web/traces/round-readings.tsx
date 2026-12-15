@@ -94,9 +94,15 @@ export function ContextRingButton({
   const used = ctx ? ctx.cacheRead + ctx.cacheWrite + ctx.output : undefined;
   return (
     <Context usedTokens={used} maxTokens={contextMax}>
-      {/* The kit's trigger as it comes: the ring with its percentage beside it. A ring alone at
-          1% is an empty circle, which reads as something still loading. */}
-      <ContextTrigger data-slot="ring" aria-label={name} className="shrink-0" />
+      {/* The kit's trigger: the ring with its percentage beside it. A ring alone at 1% is an
+          empty circle, which reads as something still loading. In a round's head the percentage
+          has the room '100%' takes, so the ring and the chevron before it stand in one column
+          down the rounds whatever each round reads ('–', '2%', '100%'). */}
+      <ContextTrigger
+        data-slot="ring"
+        aria-label={name}
+        className="shrink-0 [&_.pk-context-trigger-percent]:min-w-[4.5ch] [&_.pk-context-trigger-percent]:text-start"
+      />
       <ContextContent aria-label={S.traces.roundReadings} side="bottom" align="end" className="p-3">
         <DescriptionList className="text-xs">
           {readings.rows.map((r) => (

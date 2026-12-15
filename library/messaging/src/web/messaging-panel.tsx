@@ -49,7 +49,7 @@ export function MessagingPanel({ sessionId, active }: { sessionId: string; activ
   // fixed row under it, so it is in reach however far down the form has been read.
   if (b.form === null) {
     return (
-      <div className="h-full overflow-y-auto p-4">
+      <div className="h-full overflow-y-auto px-(--dock-gutter) py-4">
         {b.access.reason !== null ? (
           <MessagingBindingBody b={b} />
         ) : (
@@ -70,13 +70,13 @@ export function MessagingPanel({ sessionId, active }: { sessionId: string; activ
         role="region"
         aria-label={S.messaging.dialogTitle}
         tabIndex={0}
-        className="flex min-h-0 flex-1 flex-col gap-6 overflow-y-auto p-4 scroll-fade-y"
+        className="flex min-h-0 flex-1 flex-col gap-6 overflow-y-auto px-(--dock-gutter) py-4 scroll-fade-y"
       >
         <MessagingBindingBody b={b} />
         {/* Below the form: the collapsed setup/what/troubleshooting help. */}
         <MessagingBindingHelp channel={b.form.channel} machineAlias={b.location?.alias ?? null} />
       </div>
-      <div className="flex shrink-0 justify-end gap-2 border-t px-4 py-3">
+      <div className="flex shrink-0 justify-end gap-2 border-t px-(--dock-gutter) py-3">
         <Button
           id={b.saveButtonId}
           disabled={b.busy || !b.dirty || !b.access.live}

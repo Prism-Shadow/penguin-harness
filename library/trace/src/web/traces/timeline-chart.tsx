@@ -111,13 +111,14 @@ const LABEL_PX = 96;
  */
 const LABEL_COVER = "flex items-center justify-end self-stretch";
 /**
- * The lanes' edge fade, on the tracks only: the label column is left whole (the kit's fade runs
- * over the whole scroller, labels included), and the start fade begins where the column ends.
+ * The lanes' edge fades at full strength: the start one in spacing units (the kit's TimelineLanes
+ * `--scroll-fade-s-size`), the end one the kit's scroll-fade default, 12% of the box up to 10 units.
  */
-const TRACK_FADE =
-  "linear-gradient(to right, #000 0, #000 var(--timeline-label, 6rem), transparent var(--timeline-label, 6rem), " +
-  "#000 calc(var(--timeline-label, 6rem) + var(--scroll-fade-s, 0px)), " +
-  "#000 calc(100% - var(--scroll-fade-e, 0px)), transparent 100%)";
+const FADE_START_UNITS = 6;
+const FADE_END_UNITS = 10;
+const FADE_END_SHARE = 0.12;
+/** The least room per axis label: '1m57s' at 12px with the air two labels need between them. */
+const TICK_PITCH_PX = 72;
 /** Minimum horizontal drag distance (px) on the time-axis track before range selection activates. */
 const DRAG_MIN_PX = 6;
 
@@ -174,6 +175,16 @@ export function computeTimelineRangeZoom({
 }
 
 type TimelineRangeZoomResult = NonNullable<ReturnType<typeof computeTimelineRangeZoom>>;
+
+/** The spacing unit in px where `el` is drawn (the theme may set it in rem). */
+function measureSpacing(el: HTMLElement): number {
+  const probe = document.createElement("div");
+  probe.style.cssText = "position:absolute;visibility:hidden;width:var(--spacing)";
+  el.appendChild(probe);
+  const px = probe.getBoundingClientRect().width;
+  probe.remove();
+  return px > 0 ? px : 4;
+}
 
 /** The sticky column uses rem units, so measure it at the current text size. */
 function measureLabelWidth(el: HTMLElement): number {
@@ -341,7 +352,7 @@ function buildGroups(
 
 /**
  * Time-tick row: an axis lane (a track with no label beside it, past the labels' column) with
- * five ticks and drag-to-select range zoom. The kit's ticks align their end labels inward, so
+ * up to five ticks and drag-to-select range zoom. The kit's ticks align their end labels inward, so
  * the first and last stay inside the track and the scroll container never clips the last one.
  */
 function Ticks({
@@ -352,15 +363,23 @@ function Ticks({
   onRangeZoom,
 }: {
   total: number;
-  /** The stretch of the round in view, as fractions of it: the ticks are laid over that stretch. */
-  view: { start: number; end: number };
+  /**
+   * The stretch of the round the ticks are laid over, as fractions of it, and its width (px):
+   * what is in view less the edge fades a panned track shows, so no tick label is faded.
+   */
+  view: { start: number; end: number; room: number };
   scrollRef: { readonly current: HTMLDivElement | null };
   zoomRef: { readonly current: number };
   onRangeZoom: (range: TimelineRangeZoomResult) => void;
 }) {
-  // Five ticks across what is in view, so the first always stands at the track's visible start
-  // and the last at its end, however far the lanes are zoomed and panned.
-  const fracs = [0, 0.25, 0.5, 0.75, 1].map((f) => view.start + (view.end - view.start) * f);
+  // Up to five ticks across what is in view, so the first always stands at the track's visible
+  // start and the last at its end, however far the lanes are zoomed and panned; a narrow track
+  // gets as many as fit with room for their labels.
+  const count = clamp(Math.floor(view.room / TICK_PITCH_PX) + 1, 2, 5);
+  const fracs = Array.from(
+    { length: count },
+    (_, i) => view.start + ((view.end - view.start) * i) / (count - 1),
+  );
   const [drag, setDrag] = useState<{ pointerId: number; startX: number; el: HTMLDivElement } | null>(null);
   const [selection, setSelection] = useState<TimelineRangeZoomResult | null>(null);
 
@@ -581,6 +600,8 @@ export function TimelineChart({
   // Time-axis zoom multiplier, and the room the lanes' tracks have at zoom 1 (px).
   const [zoom, setZoom] = useState(1);
   const [room, setRoom] = useState(0);
+  // The lanes' edge fades at full strength (px): they scale with the spacing unit and the box.
+  const [fades, setFades] = useState({ start: 0, end: 0 });
   // How far the lanes are panned (px): the ticks are laid over what is in view.
   const [pan, setPan] = useState(0);
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -602,7 +623,14 @@ export function TimelineChart({
   useLayoutEffect(() => {
     const el = scrollRef.current;
     if (!el) return;
-    const measure = () => setRoom(Math.max(0, el.clientWidth - measureLabelWidth(el)));
+    const measure = () => {
+      setRoom(Math.max(0, el.clientWidth - measureLabelWidth(el)));
+      const unit = measureSpacing(el);
+      setFades({
+        start: FADE_START_UNITS * unit,
+        end: Math.min(FADE_END_SHARE * el.clientWidth, FADE_END_UNITS * unit),
+      });
+    };
     measure();
     if (typeof ResizeObserver === "undefined") return;
     const ro = new ResizeObserver(measure);
@@ -673,12 +701,19 @@ export function TimelineChart({
     ] satisfies { key: BarKind; label: string }[]
   ).filter((item) => drawn.has(item.key));
 
-  // What is in view, as fractions of the round.
+  // What is in view, as fractions of the round, less the fades a panned track shows at either
+  // edge: the fade grows with the scroll up to its full size, and the ticks start past it.
   const span = room > 0 ? room * zoom : 0;
+  const fadeStart = Math.min(fades.start, Math.max(0, pan));
+  const fadeEnd = Math.min(fades.end, Math.max(0, span - room - pan));
   const view =
     span > 0
-      ? { start: clamp(pan / span, 0, 1), end: clamp((pan + room) / span, 0, 1) }
-      : { start: 0, end: 1 };
+      ? {
+          start: clamp((pan + fadeStart) / span, 0, 1),
+          end: clamp((pan + room - fadeEnd) / span, 0, 1),
+          room: Math.max(0, room - fadeStart - fadeEnd),
+        }
+      : { start: 0, end: 1, room };
 
   const resetZoom = () => {
     pendingScroll.current = () => 0;
@@ -713,7 +748,6 @@ export function TimelineChart({
 
   // The tracks' least width: the zoom's multiple of the room (unset at 1, where they fill it).
   const lanesStyle = {
-    "--scroll-fade-mask": TRACK_FADE,
     ...(zoom > 1 && room > 0 ? { "--timeline-width": `${Math.round(room * zoom)}px` } : {}),
   } as CSSProperties;
 

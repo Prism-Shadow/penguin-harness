@@ -11,13 +11,17 @@
  *   navigable (the tree beside it is what navigates), folding its leading crumbs into a "…" so the
  *   row never wraps; then whatever the open file offers. An open find bar takes the path's place;
  *   in one column it takes a second line under the row instead, and the path stays. The toggle
- *   keeps a static accessible name with its state on `aria-pressed` alone; the tooltip swaps.
+ *   (a file-tree glyph, unlike the app's sidebar toggle that can sit beside it) keeps one name,
+ *   "file tree", with its state on `aria-pressed` alone.
  * - `FilesPanes` lays the two out: wide, the tree and the preview share a kit `Resizable` group
  *   whose divider sets the tree's width in px and whose tree panel collapses to nothing (still
  *   mounted) while the tree is hidden; narrow, one column holds the tree or the preview. Anything
  *   the caller draws over both (drop feedback) is its children.
- * - `FilesAction` / `FilesToggle` are the icon controls every header of the panel uses: one size,
- *   the name in `aria-label` and in the tooltip, as an icon-only control needs it twice.
+ * - `FilesAction` / `FilesToggle` are the icon controls every header of the panel uses: one size
+ *   (the dock's bar action, a ghost `icon-sm` with the default glyph), the name in `aria-label` and
+ *   in the tooltip, as an icon-only control needs it twice.
+ * - `FILES_GUTTER` is the panel's one inset: the dock's `--dock-gutter` inside a dock, and the same
+ *   12-unit inset on a page (the handbook), where no dock defines the token.
  *
  * The caller keeps the state — whether the tree is shown, the width the divider was dragged to,
  * and their persistence — and the words; the frame draws them.
@@ -41,13 +45,12 @@ import {
   ResizableHandle,
   ResizablePanel,
   ResizablePanelGroup,
-  Toggle,
   Tooltip,
   TooltipContent,
   TooltipTrigger,
   cn,
 } from "@prismshadow/penguin-kit";
-import { ChevronLeftIcon, FolderIcon, PanelLeftIcon } from "lucide-react";
+import { ChevronLeftIcon, FolderIcon, FolderTreeIcon } from "lucide-react";
 import {
   TREE_MIN_WIDTH,
   clampTreeWidth,
@@ -55,6 +58,12 @@ import {
   isNarrowLayout,
   maxTreeWidth,
 } from "@prismshadow/penguin-web/internal";
+
+/**
+ * The panel's inset at both ends of every row (bars, the tree's search row, captions): the dock's
+ * gutter in a dock; a page has no `.pk-dock` to define it, so it falls back to the same step.
+ */
+export const FILES_GUTTER = "px-[var(--dock-gutter,calc(var(--spacing)*3))]";
 
 /** The width of `ref`, kept current by a ResizeObserver; 0 until the first measurement. */
 export function useMeasuredWidth(ref: RefObject<HTMLElement | null>): number {
@@ -173,30 +182,43 @@ export function FilesMenuAction({
   );
 }
 
-/** An icon toggle of the panel: pressed is a resting fill; the name stays, the tooltip may swap. */
+/**
+ * An icon toggle of the panel: the same ghost `icon-sm` button as `FilesAction` (the kit's Toggle
+ * has no icon size), its state on `aria-pressed`, pressed drawn as a resting fill the way the kit's
+ * find-bar toggles draw it. The name stays; the tooltip may swap.
+ */
 export function FilesToggle({
   label,
   hint,
   pressed,
   onPressedChange,
+  disabled,
+  className,
   children,
 }: {
   label: string;
   hint?: string;
   pressed: boolean;
   onPressedChange: (pressed: boolean) => void;
+  disabled?: boolean;
+  className?: string;
   children: ReactNode;
 }) {
   return (
     <Tooltip>
       <TooltipTrigger
         render={
-          <Toggle
-            size="sm"
+          <Button
+            variant="ghost"
+            size="icon-sm"
             aria-label={label}
-            pressed={pressed}
-            onPressedChange={onPressedChange}
-            className="shrink-0"
+            aria-pressed={pressed}
+            disabled={disabled}
+            onClick={() => onPressedChange(!pressed)}
+            className={cn(
+              "shrink-0 text-muted-foreground hover:text-foreground aria-pressed:bg-accent aria-pressed:text-foreground",
+              className,
+            )}
           />
         }
       >
@@ -248,10 +270,8 @@ export interface FilesToolbarProps {
   labels: {
     /** The way back to the tree in one column. */
     back: string;
-    /** The tree toggle's name, and its tooltip while the tree is hidden. */
-    showTree: string;
-    /** The toggle's tooltip while the tree is shown. */
-    hideTree: string;
+    /** The tree toggle's name and tooltip; whether the tree is shown is its `aria-pressed`. */
+    tree: string;
   };
   /** The path of what is open, root first. */
   crumbs: readonly string[];
@@ -282,7 +302,7 @@ export function FilesToolbar({
   const narrowPreview = layout.narrow && previewShown;
   const hasActions = children !== undefined && children !== null && children !== false;
   return (
-    <div className="shrink-0 border-b">
+    <div className="@container/files-bar shrink-0 border-b">
       {/* The kit's sub-bar: the pane-header height under the dock's own header. In one column
           the file's actions take a second line, so there the height is a floor. The rule is
           this wrapper's (the find row sits above it), so a page's bar gives up the rule's pixel:
@@ -292,6 +312,7 @@ export function FilesToolbar({
         {...(compact ? { size: "sm" as const } : {})}
         className={cn(
           "border-b-0",
+          FILES_GUTTER,
           narrowPreview
             ? cn(
                 "h-auto flex-wrap py-1",
@@ -313,12 +334,11 @@ export function FilesToolbar({
           )}
           {!layout.narrow && (
             <FilesToggle
-              label={labels.showTree}
-              hint={treeVisible ? labels.hideTree : labels.showTree}
+              label={labels.tree}
               pressed={treeVisible}
               onPressedChange={onTreeVisibleChange}
             >
-              <PanelLeftIcon />
+              <FolderTreeIcon />
             </FilesToggle>
           )}
           {findOpen && !layout.narrow ? (
@@ -331,14 +351,16 @@ export function FilesToolbar({
           <div
             className={cn(
               "flex items-center gap-1 empty:hidden",
-              narrowPreview ? "w-full flex-wrap pb-0.5" : "shrink-0 flex-nowrap",
+              // On its own line in one column, still end-aligned: the shared actions keep their
+              // places at the row's end whatever comes and goes before them.
+              narrowPreview ? "w-full flex-wrap justify-end pb-0.5" : "shrink-0 flex-nowrap",
             )}
           >
             {children}
           </div>
         )}
       </DockSubBar>
-      {findOpen && layout.narrow && <div className="flex px-2 pb-1.5">{find}</div>}
+      {findOpen && layout.narrow && <div className={cn("flex pb-1.5", FILES_GUTTER)}>{find}</div>}
     </div>
   );
 }

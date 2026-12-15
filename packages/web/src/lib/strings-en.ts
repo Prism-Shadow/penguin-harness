@@ -90,7 +90,7 @@ export const en: Strings = {
     agents: "Agents",
     plugins: "Plugins",
     usage: "Cost Center",
-    traces: "Trajectories",
+    traces: "Trace",
     /** The work-mode switch above the switcher row, and its default option (the other options are the contributed modes' own). */
     workMode: "Work mode",
     modeDev: "Development",
@@ -136,17 +136,17 @@ export const en: Strings = {
       "This server has no install image to push. A packaged or tarball install carries one, and a source checkout builds one for each install; this server is neither.",
     checkoutImageFailed:
       "This server runs from a source checkout and could not build the install image it puts on machines. The build said:",
-    localTitle: "this server",
+    localTitle: "This server",
     noneInUse: "No machine in use yet",
     sshHint: "Add machine picks one from the ssh config, or fills in a new one.",
     host: {
       configureVerb: "Configure",
       name: "Name",
       nameHint: "One word. This page and `ssh <name>` both call the machine by it.",
-      namePlaceholder: "A name for this machine",
+      namePlaceholder: "build-box",
       hostName: "Host",
       hostNameHint: "An IP or a domain name.",
-      hostNamePlaceholder: "The address of the machine to connect to",
+      hostNamePlaceholder: "build.local",
       user: "User name",
       userPlaceholder: "Default: this server account's user name",
       port: "Port",
@@ -158,7 +158,7 @@ export const en: Strings = {
       signInKey: "Key",
       signInPassword: "Password",
       password: "Password",
-      passwordPlaceholder: "This user's password on that machine",
+      passwordHint: "This user's password on that machine. This server stores it.",
       passwordSavedPlaceholder: "Saved; leave empty to keep it",
       passwordDropped: "Saving deletes the saved password.",
       passwordOneLine: "A password is one line of at most 1024 characters.",
@@ -276,9 +276,9 @@ export const en: Strings = {
         : `${aliases.length} machines to update: ${aliases.join(", ")}`,
     updateNow: "Update now",
     card: {
-      local: "local",
+      local: "This machine",
       ssh: "ssh",
-      port: (port: number) => `port ${port}`,
+      port: (port: number) => `Port ${port}`,
       use: "Use",
       settings: "Settings",
       copyRoot: "Copy data directory",
@@ -571,7 +571,7 @@ export const en: Strings = {
     toolUnavailableHint: "This address does not lead to a conversation you can open.",
     toolUnavailableTitle: "This tool can't open right now",
     openConversation: "Open a conversation",
-    chooseSession: "Choose a Session",
+    chooseSession: "Choose a conversation",
     searchSessions: "Search all Sessions",
     searchActiveSessions: "Search Sessions with open terminals",
     searchBrowserSessions: "Search Sessions with open browser pages",
@@ -636,8 +636,8 @@ export const en: Strings = {
     selected: (n: number): string => `${n} selected`,
     clearSelection: "Clear selection",
     moreGroups: (n: number): string => `More groups (${n})`,
-    empty: "No archived chats",
-    noMatches: "No matching chats",
+    empty: "No archived chats.",
+    noMatches: "No archived chats match.",
     running: "Running",
     loadFailed: (reason: string): string => `Could not read the archived chats: ${reason}`,
     actionFailed: (reason: string): string => `That did not finish: ${reason}`,
@@ -797,7 +797,7 @@ export const en: Strings = {
       title: "Module requests",
       info:
         "Requests from members for a plugin’s server module that this server does not run. Enabling reloads the server’s plugins; running Agents are not affected.",
-      empty: "No requests waiting",
+      empty: "No requests are waiting.",
       /** The rail row's accessible name while requests wait: its name and the count beside it. */
       waitingCount: (n: number) => `Module requests, ${n} waiting`,
       /** In place of the list when the server on screen cannot answer (null: this server). */
@@ -855,7 +855,7 @@ export const en: Strings = {
       terminalMaxOpen: "Maximum active terminals per user",
       browserMaxOpen: "Maximum pages per built-in browser backend",
       restore: "Restore defaults",
-      invalid: "Enter a positive whole number within the safe integer range.",
+      invalid: "Must be a whole number, 1 or more.",
       range: "A whole number, 1 or more",
     },
     uploadLimitsTitle: "Upload limits",
@@ -1104,8 +1104,10 @@ export const en: Strings = {
         : `Press ${palette} to open the command palette.`,
     marker: "Safe mode: server contributions are off",
     leave: "Leave safe mode",
-    enterAction: "Enter safe mode (skip server contributions)",
-    leaveAction: "Leave safe mode (load server contributions)",
+    enterAction: "Enter safe mode",
+    enterActionDetail: "Skips server contributions",
+    leaveAction: "Leave safe mode",
+    leaveActionDetail: "Loads server contributions again",
   },
   modelPicker: {
     clearAssignment: "Clear assignment",
@@ -2547,6 +2549,8 @@ export const en: Strings = {
     groupImportSelectNone: "Select none",
     groupImportFilter: "Filter by model id",
     groupImportNeedUrl: "Fill in a valid base URL first (http/https)",
+    groupImportUrlHint: "The endpoint's base URL. Then press Detect, or pick the protocol at the end of the field.",
+    groupImportProtocolRequired: "Press Detect, or pick the protocol at the end of the field.",
     groupImportKeyHint: "The endpoint's API key (required unless the URL is the vendor's own)",
     groupImportListing: "Fetching model list…",
     groupImportSaving: (n: number): string =>
@@ -2756,7 +2760,7 @@ export const en: Strings = {
     /** A model card's meta line: the context window, then the price billed now, each labelled. */
     cardContext: (v: string) => `${v} context`,
     cardContextUnknown: "Context unknown",
-    cardPrice: (input: string, output: string) => `In ${input} / out ${output}`,
+    cardPrice: (input: string, output: string) => `in ${input} / out ${output}`,
     cardPriceTitle: (hit: string, miss: string, output: string) =>
       `Per 1M tokens: cache hit ${hit}, cache miss ${miss}, output ${output}`,
     usedTokensTitle: "Tokens this model has used, all time",
@@ -2807,7 +2811,7 @@ export const en: Strings = {
     groupSettingsTitle: (label: string): string => `${label} group settings`,
     clearGroupKey: "Clear the group key",
     baseUrlDefault: "Leave blank to use the default base URL",
-    baseUrlEnterHint: "Enter a base URL",
+    baseUrlExample: "https://api.example.com/v1",
     detectNeedsBaseUrl: "Enter a base URL first",
     protocolNone: "Not set",
     protocolRoutedById: "Routed by model ID",
@@ -3153,7 +3157,9 @@ export const en: Strings = {
       ].join("\n"),
     /** Prompt-injection controls (toggle card / template alert / prompt editor), mirroring the memory tab's set. */
     injection: {
-      enable: "Enable vault",
+      enable: "Show vault key names to the Agent",
+      enableHint:
+        "When off, the prompt no longer carries the vault section or its key names. Values still reach this Agent's shell commands.",
       templateMissing:
         "The prompt template has no {{VAULT}} placeholder, so the vault section never enters the context.",
       legacyTemplate:
@@ -3174,7 +3180,7 @@ export const en: Strings = {
   },
 
   schedule: {
-    desc: "Each task sends its prompt to its target session on schedule. Changes apply at once.",
+    desc: "Each task sends its prompt to its target chat on schedule. Changes apply at once.",
     readOnlyHint: "Members are read-only; only the owner can modify schedules",
     colStatus: "Status",
     colPeriod: "Period",
@@ -3191,10 +3197,10 @@ export const en: Strings = {
     } as Record<string, string>,
     queued: "Queued",
     once: "One-off",
-    newSession: "New session",
+    newSession: "New chat",
     /** A task row's labelled facts on the Agent's Schedule tab: its repeat period and the Session it posts into. */
     periodFact: (period: string): string => `Every ${period}`,
-    targetFact: (sessionId: string): string => `Into ${sessionId}`,
+    targetFact: (chatTitle: string): string => `Into the chat “${chatTitle}”`,
     invalidFiles: "Files that failed to parse (skipped by the scheduler)",
     empty: "No scheduled tasks yet",
     enable: "Enable",
@@ -3208,7 +3214,7 @@ export const en: Strings = {
     nameRequired: "Enter a name for the task, such as daily_report.",
     promptRequired: "Enter the prompt the Agent gets on each run.",
     startRequired: "Choose when the task first runs.",
-    sessionRequired: "Choose the Session to bind the task to.",
+    sessionRequired: "Choose the chat to bind the task to.",
     prompt: "Prompt",
     enabled: "Enabled",
     startAt: "Start at",
@@ -3216,14 +3222,16 @@ export const en: Strings = {
     period: "Period",
     periodPlaceholder: "30m / 12h / 7d; leave empty for a one-off task",
     target: "Target",
-    targetNew: "New session each time",
-    targetSession: "Bound Session",
-    sessionId: "Session",
+    targetNew: "New chat each time",
+    targetSession: "An existing chat",
+    sessionId: "Chat",
     /** Bind-Session picker (searchable dropdown): trigger placeholder, search box, and empty states. */
-    chooseSession: "Choose a Session to bind",
-    sessionSearch: "Search title or Session id…",
-    sessionNoMatch: "No matching Session",
-    sessionEmpty: "This agent has no Sessions yet",
+    chooseSession: "Choose the chat to bind",
+    sessionSearch: "Search title or id…",
+    sessionNoMatch: "No matching chat",
+    sessionEmpty: "This Agent has no chats yet",
+    /** The picker's value when the bound id names no chat of this Agent any more (shown with the id's last 6 characters). */
+    sessionMissing: "Chat no longer exists",
     workspace: "Workspace",
     model: "Model",
     modelDefault: "Project default",
@@ -3235,7 +3243,7 @@ export const en: Strings = {
     toastEnabled: "Scheduled task enabled",
     toastDisabled: "Scheduled task disabled",
     /** The form's target line when it is pinned to one Session (the chat dock panel). */
-    targetThisSession: "This conversation",
+    targetThisSession: "This chat",
     /** The chat dock's scheduled-tasks panel (library/session/src/web/schedules/schedule-panel.tsx): the current Session's tasks. */
     panelTitle: "Scheduled tasks",
     panelSubtitle:
@@ -3244,7 +3252,7 @@ export const en: Strings = {
     filterAll: "All",
     filterActive: "Active",
     filterPaused: "Paused",
-    panelEmpty: "No scheduled tasks in this conversation yet",
+    panelEmpty: "No scheduled tasks in this chat yet",
     panelNoMatch: "No matching scheduled tasks",
     /** The panel's "n of total" line while a search or a filter narrows the list. */
     panelMatchCount: (n: number, total: number): string => `${n} of ${total} scheduled tasks`,
@@ -3258,7 +3266,7 @@ export const en: Strings = {
     /** A suggestion row's button: opens the AI dialog with that suggestion's prompt. */
     useSuggestion: "Use",
     /** The panel's body on the draft page, where no Session exists yet. */
-    panelDraftEmpty: "Send the first message, then schedule tasks for this conversation",
+    panelDraftEmpty: "Send the first message, then schedule tasks for this chat",
     /** Accessible name of a row's overflow menu (edit / delete). */
     rowActions: "More actions",
     /** The human schedule line under a task's name (schedule-describe.ts). */
@@ -3282,13 +3290,13 @@ export const en: Strings = {
     /** The "Create with AI" surfaces: the dock panel prefills this conversation's composer, the settings tab a new conversation's. */
     aiCreateTitle: "Create a scheduled task with AI",
     aiCreateInSessionDesc:
-      "Describe what to schedule; the agent creates it in this conversation and confirms the time it set.",
+      "Describe what to schedule; the Agent creates it in this chat and confirms the time it set.",
     aiCreateDesc:
-      "Describe what to schedule; the agent creates it for this agent in a new conversation and confirms the time it set.",
+      "Describe what to schedule; the Agent creates it for this Agent in a new chat and confirms the time it set.",
     /** The in-Session dialog's lead line (replaces the kit's "in a new conversation" wording). */
-    byAgentInSession: (name: string): string => `Done by "${name}" in this conversation`,
+    byAgentInSession: (name: string): string => `Done by "${name}" in this chat`,
     /** The in-Session dialog's one exit (the kit's aiCreate.editInChat opens a NEW conversation; this one fills the composer already on screen). */
-    editInSession: "Edit in this conversation",
+    editInSession: "Edit in this chat",
     /** Instruction tail appended to the in-Session dialog's draft (composeAiPrompt); the model binds the task to this Session. */
     aiCreateInSessionTail:
       "Create the request above as a scheduled task bound to this Session: write a TOML file under agent_state/schedule/ with `session_id` set to this Session's id (see the Environment section), a semantic file name and `start_at`; add `period` when it repeats and `end_at` when the request has a natural end. Then confirm the schedule you set in one line.",
@@ -3338,7 +3346,9 @@ export const en: Strings = {
     },
     /** Prompt-injection controls (toggle card / template alert / prompt editor), mirroring the memory tab's set. */
     injection: {
-      enable: "Enable schedules",
+      enable: "Let the Agent manage schedules",
+      enableHint:
+        "When off, the prompt no longer teaches the Agent about scheduled tasks. Configured tasks still run.",
       templateMissing:
         "The prompt template has no {{SCHEDULES}} placeholder, so the scheduled-tasks section never enters the context.",
       insertPlaceholder: "Insert the {{SCHEDULES}} placeholder",
@@ -3362,13 +3372,13 @@ export const en: Strings = {
     /** The page banner over installed plugins that are behind, and its action. */
     changesUpdatable: (updated: number): string => `Changes detected: ${updated} to update`,
     updateNow: "Update now",
-    builtin: "built in",
+    builtin: "Built in",
     builtinHint:
       "Ships with this build and cannot be uninstalled from the server: enabling it downloads nothing, and it loads only once you enable it.",
-    installedRestart: "restart to load",
-    stateFailed: "failed to load",
+    installedRestart: "Restart to load",
+    stateFailed: "Failed to load",
     /** A module plugin the running build cannot run at all: it needs a module or interface this build lacks. */
-    stateDisabled: "disabled on this build",
+    stateDisabled: "Disabled on this build",
     /** Under a running row: this build has no slot for part of what the plugin contributes. */
     runsPartly: (reason: string) => `Part of it is not in use on this build: ${reason}`,
     /** Page notice while this build cannot fully run a listed plugin. */
@@ -3406,25 +3416,25 @@ export const en: Strings = {
       adminOnly: "Only an admin can change the server",
       installAgent: "Install on Agent",
       flowTitle: (name: string) => `Install ${name}`,
-      backToServer: "Back to server",
+      backToServer: "Back to server install",
       toAgents: "Continue to Agents",
       ready: "Ready on this server",
       thisServer: "This server",
       enableNow: "Enable",
       installDetails: "How this affects the server",
-      chooseAgent: "Choose an agent",
-      chooseAgentHelp: "Choose who will use this plugin. You can add it to more than one agent.",
+      chooseAgent: "Choose an Agent",
+      chooseAgentHelp: "Choose who will use this plugin. You can add it to more than one Agent.",
       chooseAfterInstall:
-        "The plugin is installed. Choose an agent to use it; until you add it to one, no agent has it.",
+        "The plugin is installed. Choose an Agent to use it; until you add it to one, no Agent has it.",
       chooseLater: "Choose later",
-      addAnother: "Add to another agent",
+      addAnother: "Add to another Agent",
       prepareForAgents:
-        "All projects on this server share one copy. After installation, choose which agents can use it.",
+        "All projects on this server share one copy. After installation, choose which Agents can use it.",
       preparePackage:
         "All projects on this server share one copy. Install the plugin to see what it provides.",
       prepareService:
-        "All projects on this server share one copy. This service runs without an agent installation.",
-      projectServiceOff: "This project’s service is off. You can still add the plugin to an agent.",
+        "All projects on this server share one copy. This service runs without an Agent installation.",
+      projectServiceOff: "This project’s service is off. You can still add the plugin to an Agent.",
       projectReady: "The plugin’s service is enabled for this project.",
       projectServiceHelp:
         "The plugin is already on this server. Enable its service for this project.",
@@ -3434,10 +3444,10 @@ export const en: Strings = {
       serverDone: (name: string) => `${name} is on the server, shared by every Project.`,
       askTitle: "An admin needs to install this",
       askBody:
-        "This plugin is not on this server yet, and only an admin can install it. Use the button below to let an admin know, then come back to choose an agent once it is installed.",
+        "This plugin is not on this server yet, and only an admin can install it. Use the button below to let an admin know, then come back to choose an Agent once it is installed.",
       askAdmin: "Ask an admin to install",
       askedTitle: "The admin has been told",
-      asked: "Once the admin has installed it, come back here to choose the agent that uses it.",
+      asked: "Once the admin has installed it, come back here to choose the Agent that uses it.",
       finish: "Done",
       starting: "Getting ready…",
       checking: "Looking up the plugin…",
@@ -3464,7 +3474,7 @@ export const en: Strings = {
         "Try configuring plugin download sources or mirrors (such as npmmirror or gh-proxy.com) manually, ask an Agent to help configure it, or import from a file.",
       configureWithAi: "Configure with AI",
       configureWithAiNoAgent:
-        "No agent is available in this project to help configure downloads. Open Plugin sources to configure it manually.",
+        "No Agent is available in this project to help configure downloads. Open Plugin sources to configure it manually.",
       configureWithAiPrompt: (failed: ReadonlyArray<{ specifier: string; error: string }>) =>
         [
           "The following plugin download(s) failed. Please help diagnose connectivity and configure appropriate plugin download sources / mirrors (for example setting npm registry to npmmirror, or enabling gh-proxy.com / npm-registry / github-raw in Plugin mirrors), then let me know when to retry:",
@@ -3630,7 +3640,7 @@ export const en: Strings = {
     applyConfirmRemoveBody: (name: string) =>
       `Removes ${name} from the server; it stays while another Project still uses it.`,
     applyConfirmWarning: (install: boolean) =>
-      `${install ? "Installing" : "Removing"} reloads the server's plugins; running agents are not affected.`,
+      `${install ? "Installing" : "Removing"} reloads the server's plugins; running Agents are not affected.`,
     pageTitle: "Plugins",
     /** The header's machine picker: which machine's plugins the page shows and edits. */
     viewMachine: "Machine",
@@ -3653,7 +3663,7 @@ export const en: Strings = {
     /** The header's "⋯" menu: plugin settings and batch download. */
     moreActions: "More",
     pageDesc:
-      "Every plugin, by category. Plugins of skills and/or a hook package ship with this build and are installed on agents; server-module plugins, such as the Agent Sandbox backends, are installed on the whole server by an admin.",
+      "Every plugin, by category. Plugins of skills and/or a hook package ship with this build and are installed on Agents; server-module plugins, such as the Agent Sandbox backends, are installed on the whole server by an admin.",
     /** The grouping select: its accessible name, and its options, each a phrase that says what it does. */
     groupByLabel: "Group by",
     groupBy: {
@@ -3687,12 +3697,12 @@ export const en: Strings = {
     },
     /** What a status means for this plugin, on hover over its glyph. */
     statusHint: {
-      libraryInstalled: "An agent in this Project has it",
-      libraryAvailable: "No agent in this Project has it yet",
+      libraryInstalled: "An Agent in this Project has it",
+      libraryAvailable: "No Agent in this Project has it yet",
       update: (n: number) =>
         n === 1
-          ? "1 agent's copy is behind the library"
-          : `${n} agents' copies are behind the library`,
+          ? "1 Agent's copy is behind the library"
+          : `${n} Agents' copies are behind the library`,
       moduleInstalled: "Installed on the server and loaded",
       moduleAvailable: "Not installed on the server",
       restart: "Installed; loads after a server restart",
@@ -3704,8 +3714,8 @@ export const en: Strings = {
       /** Appended to a library status counted with Agents on a machine out of reach. */
       lastSeenOn: (n: number) =>
         n === 1
-          ? " (incl. 1 agent on a machine out of reach, as last seen)"
-          : ` (incl. ${n} agents on machines out of reach, as last seen)`,
+          ? " (incl. 1 Agent on a machine out of reach, as last seen)"
+          : ` (incl. ${n} Agents on machines out of reach, as last seen)`,
     },
     noMatch: "No plugin matches that.",
     /** The search matched nothing in the tab on show, but matches plugins in other tabs. */
@@ -3770,7 +3780,7 @@ export const en: Strings = {
     noDescription: "No description",
     /** The "built in" tag on a library plugin: it ships with the build and needs no download. */
     libraryBuiltinHint:
-      "Ships with this build and cannot be uninstalled from the server; install it on an agent to use it there.",
+      "Ships with this build and cannot be uninstalled from the server; install it on an Agent to use it there.",
     pluginCount: (n: number): string => (n === 1 ? "1 plugin" : `${n} plugins`),
     searchPlaceholder: "Search plugins",
     /** Sections of the plugin detail dialog: the description (and the package's README), then the files it installs. */
@@ -3790,14 +3800,14 @@ export const en: Strings = {
     /** In place of the README of a package that is not on this server. */
     readmeAfterInstall: "The README shows once the plugin is installed",
     /** The tag of a plugin an admin installed on this server (not shipped with the build). */
-    installedOnServer: "installed on server",
+    installedOnServer: "Installed on server",
     installedOnServerHint: "Installed on this server by an admin; it does not ship with the build.",
     /** The tag of a plugin linked in from a local directory (penguin plugin link). */
-    linkedTag: "link",
+    linkedTag: "Link",
     linkedHint: (dir: string) =>
       `Linked from a local directory: ${dir}. Edits apply on the next load.`,
     /** The detail line naming the directory a link points at. */
-    linkedDirectory: "linked directory",
+    linkedDirectory: "Linked directory",
     /** The detail dialog's export (any member) and delete (admin, a package installed on the server). */
     exportPlugin: "Export",
     exportPluginHint:
@@ -3805,7 +3815,7 @@ export const en: Strings = {
     deletePlugin: "Delete",
     deleteConfirmTitle: (name: string) => `Delete ${name} from the server`,
     deleteConfirmBody: (name: string) =>
-      `${name} leaves the server and the plugin library; the copies of its skills and hooks installed on agents stay.`,
+      `${name} leaves the server and the plugin library; the copies of its skills and hooks installed on Agents stay.`,
     deletedToast: (name: string) => `Deleted ${name} from the server`,
     /** The import dialog (admin): a tab for each way in — npm, a link, a zip, or an Agent in a chat. */
     importDestination: "Server plugin library",
@@ -3835,13 +3845,13 @@ export const en: Strings = {
       "Enter a repository or tarball link. Use npm for package names or Agent for other sources.",
     /** A folder or a file inside a repository on the link tab, and the action that hands it to the agent tab. */
     importLinkSubpath: "Use Agent for a folder or file inside a repository.",
-    importLinkAskAgent: "Ask an agent",
+    importLinkAskAgent: "Ask an Agent",
     importCost:
-      "Plugins with server modules reload server plugins; running agents are not affected.",
+      "Plugins with server modules reload server plugins; running Agents are not affected.",
     /** On the npm, link and zip tabs: what installing runs, said plainly. */
     importScriptsRun: "Install scripts run on the server. Use a trusted source.",
     importAgentWhy:
-      "The agent reviews the source, converts it if needed, and installs it with penguin plugin install. Codex and Claude Code plugins are supported.",
+      "The Agent reviews the source, converts it if needed, and installs it with penguin plugin install. Codex and Claude Code plugins are supported.",
     importSourceLabel: "Plugin source",
     /** Under an empty source, after Open chat. */
     importSourceRequired: "Enter where the plugin comes from: a link, a local path or a description.",
@@ -3896,9 +3906,27 @@ export const en: Strings = {
       `${name} ${installed} is installed on the server; the zip holds ${incoming}. Replacing it moves every Project to the zip's version.`,
     replaceAction: "Replace",
     usedByAgents: (n: number): string =>
-      n === 0 ? "not used yet" : n === 1 ? "used by 1 agent" : `used by ${n} agents`,
+      n === 0 ? "Not used yet" : n === 1 ? "Used by 1 Agent" : `Used by ${n} Agents`,
     marketAgentInstalls: (n: number): string => `Installed on ${n} ${n === 1 ? "Agent" : "Agents"}`,
     marketServerInstalled: "Installed on server",
+    /** The install action of a plugin installed somewhere: it opens the install flow to change where. */
+    manageInstall: "Manage install",
+    /** The Files tab of a plugin whose listing came back empty. */
+    detailFilesEmpty: "This plugin has no files to show",
+    /** The preview of a listed file whose text did not come back. */
+    filePreviewUnavailable: "This file cannot be previewed",
+    /** Why this build cannot (fully) run a server module, in words; the loader's own text sits under `reasonDetails`. */
+    reason: {
+      needsModule: (module: string) => `needs the ${module} module, which this build does not have`,
+      needsInterface: (iface: string) =>
+        `needs the ${iface} interface, which this build does not have`,
+      noSlot: (slot: string) => `it plugs into ${slot}, which this build does not have`,
+      other: "something it depends on does not match this build",
+      separator: "; ",
+      disabled: (why: string) => `This build cannot run it: ${why}.`,
+      partly: (why: string) => `Part of it is not in use on this build: ${why}.`,
+    },
+    reasonDetails: "Details",
     quickAction: "Quick start",
     noQuickAction: "This plugin has no quick-start example.",
     packageUpdateBody: (name: string, from: string, to: string) =>
@@ -3911,17 +3939,17 @@ export const en: Strings = {
     installedToast: (plugin: string, agent: string): string => `Installed ${plugin} to ${agent}`,
     uninstalledToast: (plugin: string, agent: string): string =>
       `Uninstalled ${plugin} from ${agent}`,
-    blankAgent: "New blank agent",
+    blankAgent: "New blank Agent",
     blankAgentCreate: "Create and install",
-    blankAgentHint: "Opens Create agent with this plugin picked",
+    blankAgentHint: "Opens Create Agent with this plugin picked",
     blankAgentCreatedToast: (agent: string): string =>
       `Created ${agent} with this plugin installed`,
-    updateOutdated: (n: number): string => `Update available: update ${n} agent install(s)`,
+    updateOutdated: (n: number): string => `Update available: update ${n} Agent install(s)`,
     updateConfirmTitle: (name: string): string => `Update ${name}`,
     updateConfirmWarning: (name: string): string =>
-      `Updating ${name} reinstalls the library copy over each agent's installed skill and hook files — any local edits are lost. Export a backup first if you need them.`,
+      `Updating ${name} reinstalls the library copy over each Agent's installed skill and hook files — any local edits are lost. Export a backup first if you need them.`,
     updatedToast: (plugin: string, n: number): string =>
-      `Updated ${plugin} to the latest version (${n} agent(s))`,
+      `Updated ${plugin} to the latest version (${n} Agent(s))`,
     /** Uninstall confirmation: removing the installed copy deletes its files (local edits included). */
     uninstallConfirmTitle: (name: string): string => `Uninstall ${name}`,
     uninstallConfirmBody: (plugin: string, agent: string, withMcp: boolean): string =>
@@ -3931,20 +3959,20 @@ export const en: Strings = {
     mcpSetUpByOwner: "the Project owner sets it",
     mcpSignIn: "Sign-in (OAuth) required — not available in this version",
     mcpRunsCommand: (command: string): string =>
-      `Runs ${command} on this server when an agent session starts`,
+      `Runs ${command} on this server when an Agent session starts`,
     installStdioTitle: (plugin: string, agent: string): string => `Install ${plugin} on ${agent}?`,
     installStdioBody: (server: string, command: string, machine?: string): string =>
-      `Its MCP server ${server} runs ${command} on ${machine ?? "this server"} whenever a session of the agent starts.`,
+      `Its MCP server ${server} runs ${command} on ${machine ?? "this server"} whenever a session of the Agent starts.`,
     setUp: "Set up",
     setUpTitle: (plugin: string, agent: string): string => `Set up ${plugin} on ${agent}`,
-    setUpDesc: "The values go into the agent's vault; its MCP servers read them when they connect.",
-    setUpKeySet: "set",
+    setUpDesc: "The values go into the Agent's vault; its MCP servers read them when they connect.",
+    setUpKeySet: "Set",
     setUpKeySetHint: "Already in the vault: the MCP server receives this value",
     setUpHelpLink: "Where to get it",
     updatePartMcp: "MCP server",
-    updatePartReplaced: "replaced",
+    updatePartReplaced: "Replaced",
     importMcpNote:
-      "A plugin may carry MCP servers: a stdio server is a command that runs on this server when an agent session starts, and a remote one is an address this server connects to.",
+      "A plugin may carry MCP servers: a stdio server is a command that runs on this server when an Agent session starts, and a remote one is an address this server connects to.",
   },
 
   /** The Agent settings "Plugins" tab (the agents feature's plugins-tab.tsx): the agent's plugins and the parts each brought, the agent's own parts last. */
@@ -3980,8 +4008,8 @@ export const en: Strings = {
     /** The Plugins sub-page's two sections. */
     installedSection: "Installed",
     availableSection: "Available",
-    installedEmpty: "No plugins on this agent yet.",
-    libraryEmpty: "The plugin library has nothing an agent can take yet.",
+    installedEmpty: "No plugins on this Agent yet.",
+    libraryEmpty: "The plugin library has nothing an Agent can take yet.",
     /** A plugin's status on this agent, and what it means on hover. */
     status: {
       installed: "Installed",
@@ -3996,7 +4024,7 @@ export const en: Strings = {
       incomplete: "Some parts of this plugin are missing. Select Update to put them back.",
       "not-in-library":
         "An admin removed this plugin from the plugin library, so it cannot be updated.",
-      available: "This agent does not have this plugin yet.",
+      available: "This Agent does not have this plugin yet.",
     },
     /** The parts the uninstall confirmation lists, one per line. */
     partSkill: (name: string) => `Skill: ${name}`,
@@ -4057,7 +4085,7 @@ export const en: Strings = {
       },
     },
     /** A plugin's detail: what of it is on this agent, by kind, and where each kind is managed. */
-    onAgentTitle: "On this agent",
+    onAgentTitle: "On this Agent",
     partKinds: {
       skills: "Skills",
       hooks: "Hook package",
@@ -4073,7 +4101,7 @@ export const en: Strings = {
     /** A part the library ships and the agent lacks. */
     missingPart: "Missing",
     missingPartHint:
-      "The library ships this part and the agent does not have it. Select Update to put it back.",
+      "The library ships this part and the Agent does not have it. Select Update to put it back.",
     /** The removal of a part a plugin installed: where it can be put back. */
     partFromPluginNote: (plugin: string) =>
       `The ${plugin} plugin installed it; Update on the Plugins sub-page puts it back.`,
@@ -4081,9 +4109,9 @@ export const en: Strings = {
     partSource: (plugin: string) =>
       `Installed by plugin ${plugin}. Click to locate it on the Plugins sub-page.`,
     /** Each kind sub-page's list with no row. */
-    skillsEmpty: "No skills on this agent yet.",
-    hooksEmpty: "No hook packages on this agent yet.",
-    workbenchesEmpty: "No workbenches on this agent yet.",
+    skillsEmpty: "No skills on this Agent yet.",
+    hooksEmpty: "No hook packages on this Agent yet.",
+    workbenchesEmpty: "No workbenches on this Agent yet.",
     /** An import's upload given a file that is not a zip. */
     importNotZip: "Choose a .zip file.",
     importWayChat: "In a chat (recommended)",
@@ -4097,9 +4125,9 @@ export const en: Strings = {
     hookCount: (n: number): string => (n === 1 ? "1 hook package" : `${n} hook packages`),
     exportHook: "Export",
     importHook: "Import hook",
-    importChatTitle: "Recommended: import it by chatting with the agent",
+    importChatTitle: "Recommended: import it by chatting with the Agent",
     importChatWhy:
-      "The agent reads the source in full, reviews every script and installs the package on this agent — more reliable than a bare upload.",
+      "The Agent reads the source in full, reviews every script and installs the package on this Agent — more reliable than a bare upload.",
     importSourceLabel: "Hook source",
     importSourceHint:
       "A URL, a GitHub repository, a local path, a description, or another tool's hook config (such as the hooks block of a Claude Code settings.json)",
@@ -4109,14 +4137,14 @@ export const en: Strings = {
       'https://…, /path/to/hooks, or "write a stop hook that runs after every task…"',
     /** Preview placeholder shown in the generated prompt before a source is entered. */
     importSourceToken: "<source>",
-    importPromptLabel: "Prompt to send to the agent (preview)",
+    importPromptLabel: "Prompt to send to the Agent (preview)",
     /** Lead sentence for a URL / repo / path source; free text (a description, a pasted hooks config) is used verbatim as the lead instead. Composed with importPromptTail by buildHookImportPrompt (the agents feature's hook-import.ts). */
     importPromptLead: (s: string): string => `Import ${s} as a hook package.`,
     importCopyPrompt: "Copy prompt",
     importOpenChat: "Open a new chat",
     importUploadTitle: "Upload a hook package zip",
     importUploadDesc:
-      "hooks.json and the scripts at the zip root, or exactly one top-level directory containing them. An import takes effect at once: while this agent has hooks on, its scripts run on this machine at every hook point, so import only what you trust.",
+      "hooks.json and the scripts at the zip root, or exactly one top-level directory containing them. An import takes effect at once: while this Agent has hooks on, its scripts run on this machine at every hook point, so import only what you trust.",
     importUploadAction: "Choose zip file",
     importUploading: "Uploading…",
     importDoneToast: "Hook package installed",
@@ -4130,7 +4158,7 @@ export const en: Strings = {
         "Read the source in full first and review every script for malicious behavior (exfiltrating data, touching files outside its source, running unknown commands); continue only once it is safe.",
         'Then produce a PenguinHarness hook package: a hooks.json (name, description, description_zh, version in the YYYY.MM.DD.N format, and one command list per hook point — stop / pre_tool_use / user_prompt — each entry { "command": "<script path relative to the package>", "timeout": <seconds> }) plus plain Node .mjs scripts using builtin modules only. A hook point the package does not use may be left out or []; a user_prompt entry may add "trigger": "prompt" (every prompt the user submits, the default) or "host" (only when the host starts the package\'s flow by name).',
         'Script contract: stdin carries one JSON object — at the stop point { "hook": "stop", "session_id", "trace_path" } (trace_path is the Trace file the Session is writing, absent without a Trace); the pre_tool_use point adds tool_name, tool_call_id and arguments (the raw argument JSON string); the user_prompt point carries trace_path, scratchpad_dir and prompt (the user\'s message text). Empty stdout means no opinion; otherwise stdout is one JSON answer — stop: { "decision": "continue" | "stop", "input", "reason", "output", "subagent"? }, pre_tool_use: { "decision": "allow" | "deny", "reason", "output" }, user_prompt: { "context" }, which is sent right behind the user\'s message on every prompt. A non-zero exit, non-JSON stdout or a timeout is recorded as a failure and ignored.',
-        `Install it into agent_state/hooks/<name>/ of agent "${agentId}" in Project "${projectId}" (the directory name is the package name and must match ^[A-Za-z0-9_-]+$), then tell me what it does and at which hook point it fires.`,
+        `Install it into agent_state/hooks/<name>/ of Agent "${agentId}" in Project "${projectId}" (the directory name is the package name and must match ^[A-Za-z0-9_-]+$), then tell me what it does and at which hook point it fires.`,
       ].join("\n"),
     uninstallConfirmTitle: (name: string): string => `Uninstall ${name}`,
     uninstallConfirmBody: (name: string, agent: string): string =>
@@ -4141,7 +4169,7 @@ export const en: Strings = {
     injection: {
       enable: "Enable hooks",
       enableHint:
-        "With it on, every Session this agent starts runs all installed hook packages at the loop's hook points. With it off, a new Session runs no hooks at all and the installed packages stay on disk. A Task already running keeps the setting it started with until its context is compacted.",
+        "With it on, every Session this Agent starts runs all installed hook packages at the loop's hook points. With it off, a new Session runs no hooks at all and the installed packages stay on disk. A Task already running keeps the setting it started with until its context is compacted.",
       savedToast: "Saved — takes effect from the next turn",
     },
   },
@@ -4189,9 +4217,9 @@ export const en: Strings = {
     /** An agent's Skills on its Plugins tab's Skills sub-page (rows + import modal). */
     exportSkill: "Export",
     importSkill: "Import skill",
-    importChatTitle: "Recommended: install by chatting with the agent",
+    importChatTitle: "Recommended: install by chatting with the Agent",
     importChatWhy:
-      "The agent can read, review and adapt the skill content in full — more reliable than a raw upload.",
+      "The Agent can read, review and adapt the skill content in full — more reliable than a raw upload.",
     importSourceLabel: "Skill source",
     importSourceHint:
       "A web page / GitHub repo or directory / local path / an install command from another ecosystem",
@@ -4200,7 +4228,7 @@ export const en: Strings = {
     importSourcePlaceholder: "https://…, a git repo, /path/to/skill, or npx skills add <name>",
     /** Preview placeholder shown in the generated prompt before a source is entered. */
     importSourceToken: "<source>",
-    importPromptLabel: "Prompt to send to the agent (preview)",
+    importPromptLabel: "Prompt to send to the Agent (preview)",
     /** Per-source lead sentence of the generated install prompt; composed with importPromptTail by buildImportPrompt (the agents feature's skill-import-source.ts). */
     importPromptLead: {
       webUrl: (s: string): string =>
@@ -4231,7 +4259,9 @@ export const en: Strings = {
     importOverwriteAction: "Overwrite",
     /** Prompt-injection controls (toggle card / template alert / prompt editor), mirroring the memory tab's set. */
     injection: {
-      enable: "Enable skills",
+      enable: "Show installed skills to the Agent",
+      enableHint:
+        "When off, the prompt no longer lists the installed skills. Skills you select in a chat still work.",
       templateMissing:
         "The prompt template has no {{SKILLS}} placeholder, so the skills section never enters the context.",
       legacyTemplate:
@@ -4401,9 +4431,9 @@ export const en: Strings = {
       loadFailed: "Can't open this folder",
     },
     /** Sidebar conversation-list grouping toggle (workspace is the default) + workspace groups. */
-    groupByWorkspace: "Group by workspace",
-    groupByAgent: "Group by agent",
-    groupByTime: "Group by time",
+    groupByWorkspace: "Workspace",
+    groupByAgent: "Agent",
+    groupByTime: "Time",
     /** Time-mode bucket names (last day / last month / older), by last activity. */
     timeGroups: {
       day: "Past day",
@@ -4445,7 +4475,7 @@ export const en: Strings = {
     start: {
       examplesTitle: "Examples and shortcuts",
       appsSearchPlaceholder: "Search apps…",
-      appsEmptyHint: "No apps yet. Click Build New App to make one.",
+      appsEmptyHint: "No apps yet. Click Build new app to make one.",
       appsNoMatch: "No matching apps",
     },
     shortcuts: {
@@ -4471,7 +4501,7 @@ export const en: Strings = {
     },
     exampleTasks: {
       buildApp: {
-        label: "Build New App",
+        label: "Build new app",
         desc: "Build a workbench app on the current agent and publish it to the App Center",
         prompt: `Build a new workbench app for me on the current Agent and publish it to the App Center (set penguin.appCenter.show to true in package.json). Use a modern design with commercial-product quality, and verify that the app loads and runs cleanly when done:
 <Enter your idea>
@@ -4479,7 +4509,7 @@ export const en: Strings = {
 Example: Build a PenguinHarness support app, similar to a ticket system, that answers PenguinHarness usage questions and cites the source for each answer.`,
       },
       optimizeApp: {
-        label: "Optimize App",
+        label: "Optimize app",
         desc: "Pick an existing workbench app to improve its design, usability or features",
         promptFor: (appTitle: string, agentId: string, workbenchId: string): string =>
           `Optimize <enter your requirements> of the current app "${appTitle}" (workbench \`${workbenchId}\` on Agent \`${agentId}\`). If there is no benchmark, read the existing workbench code and start the optimization directly, then reload and verify the result.
@@ -4487,14 +4517,14 @@ Example: Build a PenguinHarness support app, similar to a ticket system, that an
 Example: Optimize the current app's interface so complete beginners with no technical background can learn to use it right away, adding a tutorial when helpful.`,
       },
       publishApp: {
-        label: "Publish App",
+        label: "Publish app",
         desc: "Pick an existing workbench app and have the agent submit it to the public apps repository and plugin index so others can install it",
         promptFor: (appTitle: string, agentId: string, workbenchId: string): string =>
           `Package the app "${appTitle}" (workbench \`${workbenchId}\` on agent \`${agentId}\`) as a plugin and publish it. Following each repository's own contribution guide, open two pull requests: one to the apps repository https://github.com/Prism-Shadow/penguin-harness-apps that adds the app, and one to the plugin index https://github.com/Prism-Shadow/penguin-harness-plugins that registers it. An index entry must point at a package that is already published and can be downloaded; if the apps repository has not released it yet, open the index pull request as a draft and say what it is waiting for. Keep personal data and secrets out of what you publish, and ask me first about anything that may be private and about decisions that are mine to make, such as the license. When you are done, send me the links to both pull requests.`,
       },
     },
-    sessionList: "Sessions",
-    sessionListByMode: { workspace: "Workspaces", agent: "Agents", time: "Recent" },
+    sessionList: "Chats",
+    sessionListByMode: { workspace: "Workspaces", agent: "Chats", time: "Recent" },
     defaultSessionTitle: "New chat",
     agent: "Agent",
     model: "Model",
@@ -4776,7 +4806,7 @@ Example: Optimize the current app's interface so complete beginners with no tech
     sessionStats: "Stats",
     /** Info-dropdown Session id row: the id itself is a click-to-copy button. */
     sessionIdLabel: "Session ID",
-    copySessionId: "Copy Session ID",
+    copySessionId: "Copy session ID",
     /** Info-dropdown list of background processes the conversation started, and its per-row actions (Stop on running rows, Remove on exited ones). */
     processList: "Processes",
     processStop: "Stop",
@@ -4819,7 +4849,7 @@ Example: Optimize the current app's interface so complete beginners with no tech
     /** Copied-stats-line parenthesis wrappers around the cached amount (ASCII with a leading space for en). */
     statParenOpen: " (",
     statParenClose: ")",
-    noSessions: "No Sessions yet",
+    noSessions: "No chats yet",
     /** The routed conversation is on a machine with no connection held: not gone, just out of reach from here. */
     offlineHistory: {
       miss: "No cached history is available. The conversation will open when the machine reconnects.",
@@ -5086,7 +5116,7 @@ Example: Optimize the current app's interface so complete beginners with no tech
       ticket_notice: "Ticket notice",
       ticket_work: "Ticket work",
     } as Record<string, string>,
-    orgTriggerBudget: (budget: string): string => `budget ${budget}`,
+    orgTriggerBudget: (budget: string): string => `Budget ${budget}`,
     /** One-line notice of a `[background_task_done]` harness message (run_in_background completion): the collapsed row's whole label. */
     backgroundDone: (kind: "command" | "subagent", status: "completed" | "failed" | "stopped") => {
       const what = kind === "command" ? "Background command" : "Background task";
@@ -5351,13 +5381,13 @@ Example: Optimize the current app's interface so complete beginners with no tech
     harnessInjected: "Injected by the harness",
     /** The goal line's fixed phrase; the objective follows it as the line's subject. */
     goalLabel: "Goal",
-    goalProgress: (rounds: number, tokens: string): string => `round ${rounds} · tokens ${tokens}`,
+    goalProgress: (rounds: number, tokens: string): string => `Round ${rounds} · ${tokens} tokens`,
     goalStatus: {
-      active: "running",
-      complete: "complete",
-      blocked: "blocked",
-      budget_limited: "budget exhausted",
-      aborted: "interrupted",
+      active: "Running",
+      complete: "Complete",
+      blocked: "Blocked",
+      budget_limited: "Budget exhausted",
+      aborted: "Interrupted",
     } as Record<string, string>,
     linkMenu: {
       openExternal: "Open in system browser",
@@ -5894,6 +5924,8 @@ Example: Optimize the current app's interface so complete beginners with no tech
     overwriteAnyway: "Overwrite",
     /** The tree header's New menu, a folder's menu and the blank space under the tree. */
     newMenu: "New",
+    /** The tree header's one menu while its column is too narrow for each action: refresh, new, upload. */
+    treeActions: "More actions",
     newTextFile: "New text file",
     newFolder: "New folder",
     newFileName: "File name",
@@ -5946,6 +5978,8 @@ Example: Optimize the current app's interface so complete beginners with no tech
     bucketTotal: "Total",
     legendHitRate: "Cache hit rate",
     empty: "No usage records",
+    emptyRangeTitle: "No usage in this range",
+    emptyRangeBody: "No requests match this range and these filters. Pick another range, or clear the agent and model filters.",
     errors: "Errors",
     errorsTotal: "Total",
     errorsUnexpected: "Unexpected",
@@ -6009,7 +6043,7 @@ Example: Optimize the current app's interface so complete beginners with no tech
     zoomOut: "Zoom out",
     zoomIn: "Zoom in",
     linkHint:
-      "Hover a segment or event to highlight its match. Click a segment to open the message. Drag across the time axis to zoom in, or use the zoom buttons. Scroll sideways to pan.",
+      "Drag across the time axis to zoom in; click a segment to open its message.",
     /** The Trace file picker's panel: its title, and how many files it lists. */
     filesTitle: "Trace files",
     fileCount: (n: number) => (n === 1 ? "1 file" : `${n} files`),

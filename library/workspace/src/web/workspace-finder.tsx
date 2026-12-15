@@ -72,12 +72,12 @@ import {
   FolderIcon,
   FolderOpenIcon,
   FolderPlusIcon,
+  FolderTreeIcon,
   HardDriveIcon,
   HouseIcon,
   ImageIcon,
   MonitorIcon,
   NetworkIcon,
-  PanelLeftIcon,
   PinIcon,
   PinOffIcon,
   PlugIcon,
@@ -1514,7 +1514,7 @@ export function WorkspaceFinder({
     >
       {toolButton({
         label: sidebarOpen ? f.hideSidebar : f.showSidebar,
-        icon: <PanelLeftIcon />,
+        icon: <FolderTreeIcon />,
         onClick: () => setSidebarOpen((v) => !v),
         className: "md:hidden",
       })}

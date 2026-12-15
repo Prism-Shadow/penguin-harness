@@ -77,8 +77,8 @@ export function DockStartPage({
         className={cn(
           "m-auto grid w-full gap-1",
           horizontal
-            ? "grid-cols-2 p-3 sm:grid-cols-3"
-            : "max-w-80 grid-cols-[repeat(auto-fill,minmax(5.5rem,1fr))] px-3 py-6",
+            ? "grid-cols-2 px-(--dock-gutter) py-3 sm:grid-cols-3"
+            : "max-w-80 grid-cols-[repeat(auto-fill,minmax(5.5rem,1fr))] px-(--dock-gutter) py-6",
           reveal && "motion-safe:animate-in motion-safe:fade-in-0",
         )}
       >

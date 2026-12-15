@@ -144,7 +144,7 @@ export function TracePanel({
   if (files === null) {
     if (error !== null) return <PanelEmpty title={S.tracePanel.loadFailed} description={error} />;
     return (
-      <div className="space-y-3 p-4">
+      <div className="space-y-3 px-(--dock-gutter) py-4">
         <Skeleton className="h-5 w-2/3" />
         <Skeleton className="h-5 w-1/2" />
       </div>
@@ -197,12 +197,14 @@ export function TracePanel({
       </Select>
     ) : (
       // The file's three facts as the kit's meta line (ruled apart, not a chain of dots).
-      <MetaLine className="px-2 tabular-nums">
+      // The date goes last: the kit's meta line shrinks only its last item, and a cut date
+      // still says the day while a cut size says nothing.
+      <MetaLine className="tabular-nums">
         <MetaLineItem className="text-foreground">
           <FileTextIcon aria-hidden />#{String(activeFile.index).padStart(3, "0")}
         </MetaLineItem>
-        <MetaLineItem>{activeFile.date}</MetaLineItem>
         <MetaLineItem>{formatBytes(activeFile.sizeBytes)}</MetaLineItem>
+        <MetaLineItem>{activeFile.date}</MetaLineItem>
       </MetaLine>
     );
   // Raw-file download for the selected Trace file: an icon button, named by its tooltip.
@@ -240,7 +242,7 @@ export function TracePanel({
   // It paints the canvas itself, the surface the sticky toolbar and the timeline's sticky lane
   // labels paint too, so neither shows as a patch on whatever the dock is drawn on.
   return (
-    <div data-scroll-box className="min-h-0 flex-1 overflow-y-auto bg-background px-3 pb-3">
+    <div data-scroll-box className="min-h-0 flex-1 overflow-y-auto bg-background px-(--dock-gutter) pb-3">
       {/* A re-list that failed keeps everything below it and says so here; the listing on
           screen is the last one that arrived, so it may be a turn or two behind. */}
       {error !== null && (

@@ -80,6 +80,7 @@ export function SessionWorkbenchPage() {
         title={definition.label()}
         address={address}
         project={currentProject.projectId}
+        pick={location.pathname}
       />
     );
   // An address that does not parse names no conversation: say so under the tool's own title,
@@ -137,16 +138,21 @@ function BoundSession({
   title,
   address,
   project,
+  pick,
 }: {
   kind: SessionWorkbenchKind;
   title: string;
   address: { sessionId: string; machineId: string | null; projectId: string };
   project: string;
+  /** The tool's own list of conversations: where a conversation that cannot be opened leads. */
+  pick: string;
 }) {
   const workspace = usePageWorkspace();
   const open = useRef(workspace?.openBesideSession);
   open.current = workspace?.openBesideSession;
-  const [error, setError] = useState("");
+  // Whether the named conversation could not be opened (not found, another project, no dock).
+  // The server's words stay out of the page: every reason reads as the tool's empty state.
+  const [failed, setFailed] = useState(false);
   const { sessionId, machineId, projectId } = address;
   // A Session on a machine the machines account reads as out of reach is not asked for: the page
   // says where the machine stands, by its alias, and asks once the account reads it back.
@@ -171,16 +177,16 @@ function BoundSession({
   useEffect(() => {
     let active = true;
     if (projectId !== project || !open.current) {
-      setError(S.dock.toolUnavailable);
+      setFailed(true);
       return;
     }
     if (held) return;
-    setError("");
+    setFailed(false);
     void getSession(sessionId, machineId).then(
       ({ session }) => {
         if (!active) return;
         if (session.projectId !== projectId || session.sessionId !== sessionId) {
-          setError(S.dock.toolUnavailable);
+          setFailed(true);
           return;
         }
         open.current?.(
@@ -189,17 +195,18 @@ function BoundSession({
           { projectId, machineId, session },
         );
       },
-      (e) => {
-        if (active) setError(messageOf(e));
+      () => {
+        if (active) setFailed(true);
       },
     );
     return () => {
       active = false;
     };
   }, [project, projectId, sessionId, machineId, kind, title, held]);
+  if (awayHeadline === null && failed) return <ToolUnavailable title={title} pick={pick} />;
   return (
     <p className="p-4" role="status">
-      {awayHeadline ?? (error || S.common.loading)}
+      {awayHeadline ?? S.common.loading}
     </p>
   );
 }

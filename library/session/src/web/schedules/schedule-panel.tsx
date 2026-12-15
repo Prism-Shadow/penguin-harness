@@ -260,7 +260,7 @@ export function SchedulePanel({
   const narrowed = searching || filter !== "all";
 
   return (
-    <div className="flex h-full flex-col gap-4 overflow-y-auto p-4">
+    <div className="flex h-full flex-col gap-4 overflow-y-auto px-(--dock-gutter) py-4">
       {/* The dock tab already names the panel, so the header is what it is for and the two ways
           to add a task. Asking the agent is a message, open to every member; the form writes
           files and stays with the owner. */}

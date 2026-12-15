@@ -111,7 +111,7 @@ function TerminalScreen({ id, active }: { id: string; active: boolean }) {
       data-testid="dock-terminal-body"
       data-terminal-id={id}
       data-status={viewState.status}
-      className="flex min-h-0 flex-1 flex-col overflow-hidden bg-background p-2 text-foreground"
+      className="flex min-h-0 flex-1 flex-col overflow-hidden bg-background px-(--dock-gutter) py-2 text-foreground"
     />
   );
 }
