@@ -1,9 +1,18 @@
+import path from "node:path";
 import { configDefaults, defineConfig } from "vitest/config";
 
 // The web half's tests run in the web app's suite (packages/web/vitest.config.ts includes
 // library/*/src/web/test and owns the app's test aliases); this package's own run covers the
 // tests in test/ and skips the web half.
 export default defineConfig({
+  resolve: {
+    alias: {
+      "@prismshadow/penguin-library-scope": path.resolve(
+        import.meta.dirname,
+        "../scope/src/index.ts",
+      ),
+    },
+  },
   test: {
     environment: "node",
     testTimeout: process.platform === "win32" ? 60_000 : 5_000,

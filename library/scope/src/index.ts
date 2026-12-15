@@ -10,6 +10,7 @@
 export * from "./data-root.js";
 export * from "./server-id.js";
 export * from "./server-identity.js";
+export * from "./resource-id.js";
 export * from "./legacy-machine-id.js";
 export * from "./scope.js";
 export * from "./nodes.js";

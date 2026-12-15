@@ -3,6 +3,7 @@ import { StorageModule } from "./l1/storage.js";
 import { DbModule } from "@prismshadow/penguin-library-db";
 import {
   DataRootModule,
+  ScopeIds,
   ScopeLifecycle,
   ScopeNodes,
   ScopeRegistry,
@@ -360,6 +361,7 @@ export class Startup {
     Config,
     Db,
     ServerIdentity,
+    ScopeIds,
     ScopeRegistry,
     ScopeNodes,
     ScopeLifecycle,

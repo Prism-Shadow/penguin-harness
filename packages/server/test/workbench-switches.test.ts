@@ -204,11 +204,10 @@ describe("workbench switches", { timeout: 30_000 }, () => {
     expect(res.status, await res.clone().text()).toBe(200);
     return res.json();
   };
-  /** What a workbench that does not run is listed as. */
-  const idle = (id: string, enabled: boolean) => ({
+  /** What a workbench that does not run is listed as (a never-loaded descriptor carries no pageId). */
+  const idle = (id: string, enabled: boolean, { live = false } = {}) => ({
     id,
-    // The page id the server assigns in memory for the workbench.
-    pageId: expect.stringMatching(/^page-/),
+    ...(live ? { pageId: expect.stringMatching(/^page-/) } : {}),
     revision: expect.stringMatching(/^[0-9a-f]{12}$/),
     tabs: [],
     hints: [],
@@ -503,7 +502,7 @@ describe("workbench switches", { timeout: 30_000 }, () => {
         const { workbench } = (await turn(`${base}/live/enabled`, false)) as {
           workbench: WorkbenchInfo;
         };
-        expect(workbench).toMatchObject(idle("live", false));
+        expect(workbench).toMatchObject(idle("live", false, { live: true }));
         expect(channel.subscriberCount).toBe(0);
         expect(await errorCode(owner.post(`${base}/live/api/hello`, {}))).toEqual([
           409,
@@ -577,9 +576,10 @@ describe("workbench switches", { timeout: 30_000 }, () => {
       const off = (await turn(`${base}/enabled`, false)) as WorkbenchesResponse;
       expect(off.enabled).toBe(false);
       expect(off.workbenches).toEqual([
-        expect.objectContaining(idle("live", true)),
+        expect.objectContaining(idle("live", true, { live: true })),
         expect.objectContaining(idle("spare", false)),
       ]);
+      expect(off.workbenches[1]?.pageId).toBeUndefined();
       expect(await errorCode(owner.post(`${base}/live/api/hello`, {}))).toEqual([
         409,
         "workbench_disabled",
@@ -591,7 +591,7 @@ describe("workbench switches", { timeout: 30_000 }, () => {
       const rolled = await owner.post(`${base}/live/rollback`, { revision: loaded });
       expect(rolled.status, await rolled.clone().text()).toBe(200);
       expect(((await rolled.json()) as { workbench: WorkbenchInfo }).workbench).toMatchObject({
-        ...idle("live", true),
+        ...idle("live", true, { live: true }),
         revision: loaded,
       });
       expect(await fs.readFile(path.join(dir, "index.ts"), "utf8")).toBe(source("on"));

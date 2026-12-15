@@ -43,7 +43,6 @@ import type {
 } from "@prismshadow/penguin-core/kernel";
 import {
   agentDir,
-  formatPageId,
   installedPlugin,
   listInstalledWorkbenches,
   PLUGIN_NAME_PATTERN,
@@ -54,6 +53,7 @@ import {
   workbenchStateDir,
 } from "@prismshadow/penguin-core";
 import type { IconImage, PageSource } from "@prismshadow/penguin-core";
+import type { ScopeIds } from "@prismshadow/penguin-library-scope";
 import { HttpError } from "@prismshadow/penguin-library-http/errors";
 import type {
   Channels,
@@ -384,6 +384,7 @@ export class WorkbenchService implements Workbenches {
   @Use() private readonly sessions!: WorkbenchSessionCreator;
   @Use() private readonly platformTable!: WorkbenchPlatformTable;
   @Use() private readonly engines!: AgentStateEngines;
+  @Use() private readonly scopeIds!: ScopeIds;
 
   private readonly loaded = new Map<string, Loaded>();
   /** The in-memory page id of each workbench (`projectId/agentId/workbenchId` → `PageSource`). */
@@ -465,11 +466,17 @@ export class WorkbenchService implements Workbenches {
       if (unloaded) this.notify(projectId, agentId, info);
       out.push(info);
     }
-    // Folders that went away drop their instances.
+    // Folders that went away drop their live instances and any cached page binding.
+    const prefix = `${projectId}/${agentId}/`;
     const alive = new Set(folders.map((f) => key(projectId, agentId, f.id)));
     for (const [k, l] of this.loaded) {
-      if (k.startsWith(`${projectId}/${agentId}/`) && !alive.has(k)) {
+      if (k.startsWith(prefix) && !alive.has(k)) {
         this.forget(projectId, agentId, l.folder.id);
+      }
+    }
+    for (const k of this.pageIds.keys()) {
+      if (k.startsWith(prefix) && !alive.has(k)) {
+        this.pageIds.delete(k);
       }
     }
     return out;
@@ -485,7 +492,12 @@ export class WorkbenchService implements Workbenches {
     this.watch(projectId, agentId);
     const base = workbenchesDir(this.paths.root, projectId, agentId);
     const folder = await readFolder(path.join(base, workbenchId), workbenchId);
-    if (folder === null) return null;
+    if (folder === null) {
+      const k = key(projectId, agentId, workbenchId);
+      if (this.loaded.has(k)) this.forget(projectId, agentId, workbenchId);
+      else this.pageIds.delete(k);
+      return null;
+    }
     const { info, unloaded } = await this.settle(
       projectId,
       agentId,
@@ -1048,11 +1060,12 @@ export class WorkbenchService implements Workbenches {
     l: Loaded,
   ): Promise<WorkbenchInfo> {
     const { icon } = l.appCenter;
+    const pageId = this.pageIds.get(key(projectId, agentId, id));
     return {
       id,
       name: l.folder.pkg.name,
       version: l.folder.pkg.version,
-      pageId: this.pageIdOf(projectId, agentId, id),
+      ...(pageId !== undefined ? { pageId } : {}),
       revision: l.folder.revision,
       uiRev: l.folder.uiRev,
       tabs: l.tabs,
@@ -1075,11 +1088,12 @@ export class WorkbenchService implements Workbenches {
     declared: AppCenterManifest,
   ): Promise<WorkbenchInfo> {
     const { appCenter, icon } = declared;
+    const pageId = this.pageIds.get(key(projectId, agentId, folder.id));
     return {
       id: folder.id,
       name: folder.pkg.name,
       version: folder.pkg.version,
-      pageId: this.pageIdOf(projectId, agentId, folder.id),
+      ...(pageId !== undefined ? { pageId } : {}),
       revision: folder.revision,
       uiRev: folder.uiRev,
       tabs: [],
@@ -1096,16 +1110,19 @@ export class WorkbenchService implements Workbenches {
   }
 
   /**
-   * The workbench's page id in this server process, minted the first time the workbench is
-   * seen and kept across reloads until it is removed or its Agent is released: the id
-   * `ctx.pageId` and `host.pageId` read, and the `source` (`PageSource`) every Session
-   * `host.createSession` opens records.
+   * The workbench's page id in this server process, reserved when the workbench first boots as a
+   * live Page and kept across reloads until it is removed, externally deleted, or its Agent is
+   * released: the id `ctx.pageId` and `host.pageId` read, and the `source` (`PageSource`) every
+   * Session `host.createSession` opens records.
    */
   private pageIdOf(projectId: string, agentId: string, workbenchId: string): PageSource {
     const k = key(projectId, agentId, workbenchId);
     let existing = this.pageIds.get(k);
     if (existing === undefined) {
-      existing = formatPageId(this.clock.now());
+      const now = this.clock.now();
+      const localDate = `${String(now.getFullYear()).padStart(4, "0")}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+      const suffix = this.scopeIds.allocateSuffix("page", localDate);
+      existing = `page-${localDate}-${suffix}`;
       this.pageIds.set(k, existing);
     }
     return existing;
@@ -1263,6 +1280,7 @@ export class WorkbenchService implements Workbenches {
     let subscriptions: WorkbenchSubscriptions | null = null;
     /** Its compiled pages, emitted aside until the load has succeeded. */
     let pages: UiBuild | null = null;
+    let mintedPageId = false;
     // Read whether or not the load succeeds: what the files declare is not the serving instance's.
     const appCenter = await readAppCenterManifest(folder.dir, folder.id);
     try {
@@ -1300,6 +1318,7 @@ export class WorkbenchService implements Workbenches {
         ...fit.problems,
       ];
       if (misfits.length > 0) throw new Error(misfits.join("\n"));
+      mintedPageId = !this.pageIds.has(k);
       const pageId = this.pageIdOf(projectId, agentId, folder.id);
       const root = await loadDefs(manifests, entry, pageId);
       const own = new WorkbenchSubscriptions({
@@ -1389,6 +1408,9 @@ export class WorkbenchService implements Workbenches {
       // disposed, because that only happens once the new one is in place.
       booted?.dispose();
       subscriptions?.close();
+      if (mintedPageId && !previous?.tree) {
+        this.pageIds.delete(k);
+      }
       try {
         pages?.discard();
       } catch {

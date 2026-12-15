@@ -4,6 +4,8 @@ import { Db, DbModule } from "@prismshadow/penguin-library-db";
 import {
   DataRoot,
   DataRootModule,
+  ScopeIds,
+  ScopeIdsRepo,
   ScopeLifecycle,
   ScopeModule,
   ScopeNodes,
@@ -20,9 +22,10 @@ import {
     DbModule,
     DataRootModule,
     ServerIdentityModule,
+    ScopeIdsRepo,
     ScopeNodesRepo,
     ScopeModule,
   ],
-  exports: [Db, DataRoot, ServerIdentity, ScopeNodes, ScopeRegistry, ScopeLifecycle],
+  exports: [Db, DataRoot, ServerIdentity, ScopeIds, ScopeNodes, ScopeRegistry, ScopeLifecycle],
 })
 export class StorageModule {}

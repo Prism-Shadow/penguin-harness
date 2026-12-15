@@ -68,7 +68,7 @@ export abstract class WorkbenchMain {
 @Interface("@prismshadow/penguin-server#WorkbenchHost")
 export abstract class WorkbenchHost {
   /**
-   * This workbench's page id (`page-YYYY-MM-DD-HH-mm-ss-<8 hex>`), which its Sessions record as
+   * This workbench's page id (`page-YYYY-MM-DD-<14-char Base58>`), which its Sessions record as
    * their `source` (`PageSource`).
    */
   abstract readonly pageId: string;

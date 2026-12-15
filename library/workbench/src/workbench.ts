@@ -19,8 +19,9 @@ export interface WorkbenchInfo {
   version: string | null;
   /**
    * The page id this workbench's Sessions record as their source (`PageSource`):
-   * `page-YYYY-MM-DD-HH-mm-ss-<8 hex>`, assigned by the server in memory and exposed on the
-   * workbench's module `ctx` and `WorkbenchHost`. Absent only from a server that predates page ids.
+   * `page-YYYY-MM-DD-<14-char Base58>`, assigned by the server via `ScopeIds` when the workbench
+   * boots as a live Page and exposed on the workbench's module `ctx` and `WorkbenchHost`. Absent
+   * on disabled or never-loaded descriptors (and on servers predating page ids).
    */
   pageId?: string;
   /** git's tree id (12 hex) of the folder's source: what history records. */
