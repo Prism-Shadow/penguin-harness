@@ -1,8 +1,8 @@
 /**
  * The App info dialog: the app's identity and links, its software update, the release notes of
  * every version, and the credits for the fonts and icons it ships. Opened from the account-menu
- * row and the version line's badge; mounted once by the app layout so it outlives the menu and
- * the page the badge sits on.
+ * row, and at the release notes from the one-time notice after an update; mounted once by the app
+ * layout so it outlives the menu that opens it.
  *
  * One column of ruled sections in the standard dialog body, which scrolls as a whole (and docks
  * as a bottom sheet on a phone), so no scroller sits inside another:
@@ -12,8 +12,8 @@
  * - Software Update, in every session, for both backends (see `updateModeFor`): the server
  *   release, and the desktop shell's own updater in its window. It walks the flow
  *   the way an app updater does: a release offered with its notes and a confirmation before
- *   anything is fetched, a progress bar while it downloads (closing never cancels; the row keeps
- *   reporting and the outcome toasts), then "restart and update" once the release is ready.
+ *   anything is fetched, a progress bar while it downloads (closing never cancels; the update
+ *   button beside the account keeps reporting), then the restart step once the release is ready.
  *   Opening the dialog checks nothing — the section shows what is already known, and its "check
  *   for updates" asks again. Failures show the backend's own text — the update command's output
  *   tail, the shell's updater message — and offer a retry; an install form that cannot update
@@ -26,7 +26,7 @@
  *
  * The flow and the actions live in `use-update-flow.ts`; this file only renders.
  */
-import { useId, useState, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type ReactNode, type Ref } from "react";
 
 import {
   Button,
@@ -46,6 +46,7 @@ import { S } from "../../lib/strings";
 import { stripAnsi } from "../../lib/strip-ansi";
 import { toneInk } from "../../lib/tone";
 import type { UpdateFlow, UpdateMode } from "../../lib/update-flow";
+import type { AppInfoSection } from "../../lib/use-update-flow";
 import {
   checkForUpdates,
   closeAppInfo,
@@ -69,7 +70,7 @@ const RELEASES_URL = "https://github.com/Prism-Shadow/penguin-harness/releases";
 
 export function AppInfoDialog() {
   useUpdateFlowOwner();
-  const { mode, flow, modalOpen, currentVersion } = useUpdateFlow();
+  const { mode, flow, modalOpen, appInfoSection, currentVersion } = useUpdateFlow();
   return (
     <Modal
       open={modalOpen}
@@ -77,24 +78,37 @@ export function AppInfoDialog() {
       onClose={closeAppInfo}
       widthClass="sm:max-w-2xl"
     >
-      <AppInfoContent mode={mode} flow={flow} currentVersion={currentVersion} />
+      <AppInfoContent
+        mode={mode}
+        flow={flow}
+        currentVersion={currentVersion}
+        section={appInfoSection}
+      />
     </Modal>
   );
 }
 
 /**
  * The dialog's body while it is open: it reads the locale and the build date, and owns both folds.
- * The Modal mounts it on every opening, so both folds start closed each time.
+ * The Modal mounts it on every opening, so both folds start closed each time, and an opening at
+ * the release notes scrolls them into view once.
  */
 function AppInfoContent({
   mode,
   flow,
   currentVersion,
+  section,
 }: {
   mode: UpdateMode;
   flow: UpdateFlow;
   currentVersion: string | null;
+  section: AppInfoSection;
 }) {
+  const notesRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    // The Modal remounts this body on every opening, so this runs once per opening.
+    if (section === "notes") notesRef.current?.scrollIntoView({ block: "start" });
+  }, [section]);
   const { locale } = useLocale();
   const { version } = useVersionInfo(false);
   const [notesExpanded, setNotesExpanded] = useState(false);
@@ -118,6 +132,7 @@ function AppInfoContent({
       licensesExpanded={licensesExpanded}
       onToggleLicenses={() => setLicensesExpanded((v) => !v)}
       licensesPanelId={licensesPanelId}
+      notesRef={notesRef}
     />
   );
 }
@@ -135,6 +150,8 @@ export interface AppInfoBodyProps {
   licensesExpanded: boolean;
   onToggleLicenses: () => void;
   licensesPanelId: string;
+  /** The release notes' wrapper, for an opening that scrolls to them. */
+  notesRef?: Ref<HTMLDivElement>;
 }
 
 /**
@@ -151,13 +168,15 @@ export function AppInfoBody(props: AppInfoBodyProps) {
         <UpdateStatus mode={mode} flow={flow} />
         <p className="mt-3 text-xs text-fg-muted">{S.update.unresponsiveHint}</p>
       </RuledSection>
-      <ReleaseNotesList
-        currentVersion={currentVersion}
-        locale={props.locale}
-        expanded={props.notesExpanded}
-        onToggle={props.onToggleNotes}
-        panelId={props.notesPanelId}
-      />
+      <div ref={props.notesRef} className="scroll-mt-4">
+        <ReleaseNotesList
+          currentVersion={currentVersion}
+          locale={props.locale}
+          expanded={props.notesExpanded}
+          onToggle={props.onToggleNotes}
+          panelId={props.notesPanelId}
+        />
+      </div>
       <Credits
         expanded={props.licensesExpanded}
         onToggle={props.onToggleLicenses}
@@ -419,7 +438,7 @@ function nextStep(mode: UpdateMode, flow: UpdateFlow): ReactNode {
       // always be asked again — a restart it did not make leaves the button for another try.
       return flow.restart === "auto" || mode === "client" ? (
         <Button size="sm" variant="primary" onClick={() => void installUpdate()}>
-          {S.update.restartNow}
+          {mode === "client" ? S.update.installAndRestart : S.update.restartNow}
         </Button>
       ) : null;
     case "error":

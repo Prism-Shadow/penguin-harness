@@ -43,6 +43,10 @@
       "types": "./dist/data-dirs.d.ts",
       "import": "./dist/data-dirs.js"
     },
+    "./declaration-files": {
+      "types": "./dist/declaration-files.d.ts",
+      "import": "./dist/declaration-files.js"
+    },
     "./errors": {
       "types": "./dist/errors.d.ts",
       "import": "./dist/errors.js"
@@ -96,6 +100,10 @@
       "import": "./dist/observability-ports.js"
     },
     "./package.json": "./package.json",
+    "./page-audio": {
+      "types": "./dist/page-audio.d.ts",
+      "import": "./dist/page-audio.js"
+    },
     "./page-csp": {
       "types": "./dist/page-csp.d.ts",
       "import": "./dist/page-csp.js"

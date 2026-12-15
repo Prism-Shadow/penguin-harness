@@ -2094,6 +2094,16 @@ export const en: GalleryStrings = {
       shellFold: "Collapse sidebar",
       shellUnfold: "Expand sidebar",
       shellBody: "The page sits here, and gives way as the sidebar widens.",
+      updateButton: "Update button beside the account",
+      updateButtonHint:
+        "The software update's one prompt: shown only while there is something to do or something moving, in plain text, with the full sentence and the version as its accessible name and no tooltip (the dialog names the version); the name truncates first. On the folded rail it is the icon button above the avatar, whose tooltip carries that sentence. A click opens the update dialog.",
+      updateBusy: "In progress",
+      updateStates: {
+        available: { text: "New version", sentence: "New version v0.3.1 available" },
+        downloading: { text: "Downloading 42%", sentence: "Downloading v0.3.1 42%" },
+        ready: { text: "Restart to update", sentence: "Restart to update to v0.3.1" },
+        restarting: { text: "Restarting…", sentence: "Restarting…" },
+      },
       nav: "Navigation list",
       navHint:
         "The current row takes the solid fill and is the current page; a glyph is decoration beside a label that already says it. A dialog's rail scrolls sideways on a phone.",
@@ -2123,7 +2133,7 @@ export const en: GalleryStrings = {
       windowPageNames: ["Today", "This week", "Archive"],
       apps: "Sidebar app list",
       appsHint:
-        "An agent's apps in the sidebar: the app's icon and name, with the App Center tile's marks — a turning ring while it builds (it does not open then), a warning mark when its load failed (it still opens). The row is selected while its window is in front; the caller gives its menu.",
+        "An agent's apps in the sidebar: the app's icon and name, with the App Center tile's marks — a turning ring while it builds (it does not open then), a warning mark when its load failed (it still opens). The row is selected while its window is in front; the caller gives its menu. While the app sounds a speaker stands before the ×, and a click mutes it; a muted app shows a crossed speaker, silent or not, until a click unmutes it. An app's tab in a dock does the same.",
       appsGroup: "Apps",
       appsManage: "Manage apps",
       appsMore: "More actions",
@@ -2139,6 +2149,9 @@ export const en: GalleryStrings = {
       appsFullScreen: "Full screen",
       appsReload: "Reload",
       appsClose: "Close",
+      appsMute: "Mute app",
+      appsUnmute: "Unmute app",
+      appsDockTabs: "An app's tab in a dock",
       launch: "Launch tiles",
       launchHint:
         "What things are opened with: the app's icon over its name, two lines at most, shared by the dock's start page and the App Center. On the start page every tile is the theme glyph on the neutral tile, as in the \"+\" menu; an app's own icon appears only in the App Center. The grid takes its columns from its own width and fills its rows as evenly as it can; a short bottom dock sets icon and name side by side in rows. The arrow keys move the focus across the grid, and Enter opens.",

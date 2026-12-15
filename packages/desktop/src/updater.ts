@@ -3,15 +3,15 @@
  *
  * electron-updater against the GitHub Releases feed the build publishes
  * (`latest*.yml` + `.blockmap` ship as Release assets). Updates surface in two places:
- * the native app-menu item with its dialogs, and the account menu of the shell's own
- * window — fed over the utilityProcess port to the embedded server (main.ts pushes each
+ * the native app-menu item with its dialogs, and the update button beside the account in
+ * the shell's own window — fed over the utilityProcess port to the embedded server (main.ts pushes each
  * status fold, GET /api/desktop/update serves it). The window itself stays a plain
  * browser: the relay adds server HTTP surface, never a renderer IPC bridge.
  *
  * A check only looks: it ends in `available`, and nothing is fetched until the user says
- * so — from the Web App's update modal (the relayed `download` command) or from the native
+ * so — from the Web App's update dialogs (the relayed `download` command) or from the native
  * dialog a menu-driven check ends in. Automatic checks are quiet: they run on a timer and
- * surface an offer only as the page's badge. A manual check reports every outcome (already
+ * surface an offer only as the page's update button. A manual check reports every outcome (already
  * up to date / a release offered / failed), the same rule the Web App's update entry
  * follows — a manual action that answers with silence reads as broken. A web-initiated
  * check or download is manual too, but its outcomes render in the modal that asked, not
@@ -209,7 +209,7 @@ export function noteMainWindowShown(): void {
   releaseSchedule();
 }
 
-// --- status relay (the account-menu row's data source) -----------------------
+// --- status relay (the update button's data source) ---------------------------
 
 let status: DesktopUpdateStatus = initialUpdateStatus(app.getVersion());
 let statusSeq = 0;

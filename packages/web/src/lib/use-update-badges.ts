@@ -1,7 +1,6 @@
 /**
  * The live badges, read by every anchor on the five trails: the mobile menu button, the
- * sidebar avatar and its collapsed-rail twin, the Agents and App Center nav entries in both the
- * pinned sidebar and the rail, the system apps' App Center tiles (system-app-notes.ts carries the
+ * Agents and App Center nav entries in both the pinned sidebar and the rail, the system apps' App Center tiles (system-app-notes.ts carries the
  * Plugins, Models and Cost Center trails there), and the pages that clear each trail.
  *
  * One owner activates the fetches. The sidebar badges' module (the models feature's
@@ -16,8 +15,9 @@
  * The gates themselves are pure and unit tested in `update-badges.ts` and `todo-badges.ts`;
  * this file only wires them to the stores and turns each into localized copy. Two rules it
  * enforces on the way, both of them the same rule: a badge only appears where the user can
- * reach a control. The desktop shell hides the server-release row, so a newer release raises
- * nothing there; syncing presets is owner-only, so a member never sees the Models trail (and
+ * reach a control. The desktop window updates through the shell, so a newer server release
+ * raises nothing there, and a member on a server cannot fetch a release, so it raises nothing
+ * for them either; syncing presets is owner-only, so a member never sees the Models trail (and
  * `use-project-todos.ts` does not even make that request).
  */
 import { useMemo } from "react";
@@ -56,10 +56,8 @@ import { useProject } from "../state/project";
 export type BadgedRoute = "/agents" | "/plugins" | "/models" | "/usage";
 
 export interface UpdateBadges {
-  /** A software update this mode can act on, or null. */
+  /** A software update this mode can act on, or null. It has no anchor of its own (the update button beside the account is that); it counts toward `any` and `note`. */
   software: SoftwareUpdate | null;
-  /** What the software anchors (the avatars) say — the App info row's own wording; null with no update. */
-  softwareNote: string | null;
   /** What each trail's route says (see {@link BadgedRoute}); a route absent from the map carries no dot. */
   navNotes: Partial<Record<BadgedRoute, string>>;
   /** The raised to-do of each dismissible trail, for the page that clears it; absent when down. */
@@ -141,7 +139,6 @@ export function useUpdateBadges(eager = false, admin = false): UpdateBadges {
 
   return {
     software,
-    softwareNote: software === null ? null : noteText(software),
     navNotes,
     todos: {
       ...(kernelTodo !== null ? { agents: kernelTodo } : {}),
