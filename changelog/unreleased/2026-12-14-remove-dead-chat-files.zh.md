@@ -3,6 +3,7 @@
 - **Date:** 2026-12-14
 - **Type:** refactor
 - **Scope:** `session`
+- **PR:** [#2246](https://github.com/Prism-Shadow/penguin-harness/pull/2246)
 
 [English](2026-12-14-remove-dead-chat-files.md)
 
