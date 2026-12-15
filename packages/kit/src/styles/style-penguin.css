@@ -1898,10 +1898,14 @@
     min-height: calc(var(--spacing) * 16);
   }
 
-  /* The list has no scrollbar, so its bottom edge fades while it can scroll down; the top never
-     fades, so stuck heads stay solid. */
+  /* The list has no scrollbar, so both edges fade while the list can scroll that way; a list with
+     sticky heads keeps its top solid, so a stuck head is never dimmed. */
   .pk-sidebar-content {
-    @apply no-scrollbar gap-0 scroll-fade-y [--scroll-fade-t-size:0px];
+    @apply no-scrollbar gap-0 scroll-fade-y;
+  }
+
+  .pk-sidebar-content:has(.sticky) {
+    --scroll-fade-t-size: 0px;
   }
 
   .pk-sidebar-footer {
