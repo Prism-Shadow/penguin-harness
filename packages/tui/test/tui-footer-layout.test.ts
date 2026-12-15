@@ -1,29 +1,29 @@
 /**
- * Behavior tests for the dense text-first multi-line TUI status footer:
- * L1 identity/path/title/branch truncation, L2 localized permissions + Pi metrics,
- * L3 TPS sparkline/speed/timing + compact hints, live running agents group,
- * accessible light/dark/basic/NO_COLOR theme palettes, and full-field cache/resize reactivity.
+ * Behavior tests for the 3-row semantic TUI status footer:
+ * Row 1 identity/path/title/branch (narrow prioritizes model & path),
+ * Row 2 localized permissions/waiting-approval/status + contextual shortcuts (Esc interrupt while busy),
+ * Row 3 single-row global telemetry (`↑/↓ R/W | CH | tok/s spark μ p10 p95 n20 | TTFT | ctx | $`)
+ * with width-tiered collapse at 48/80/120/160/220, real n20 quantile gating, unified `~`/`+`/`—`
+ * vs true `0` markers, semantic dark/light/256/basic/NO_COLOR palettes, live agents group, and
+ * full-field cache/resize reactivity.
  *
  * Scenarios:
- * - Given full metadata (model + effort, home-abbreviated workspace, session title, git branch,
- *   Pi token/cache/cost/context metrics, and TPS sparkline/speed/timing) at 80x24, 96x24, and
- *   120x30, FooterBar renders 3 aligned lines with a 2-col left gutter and dim `·` separators,
- *   retaining all four L1 identity segments at 80 cols with readable branch, differentiating
- *   `last CH` (`最近 CH`) from cumulative `R/W` on L2, and showing tok/s (`~` when estimated) +
- *   sparkline + muted `TTFT` + `μ` + hints on L3 (omitting bare elapsed and gating `p10`/`p95`
- *   to `>= 96` cols).
- * - Given no speed/timing data or fewer than 3 positive speed samples, FooterBar omits empty
- *   sparklines/meters and gates `μ`/`p10`/`p95` behind `>= 3` samples while keeping `tok/s` and
- *   `TTFT`; at 48 cols, actionable `CH`/cost/ctx/TPS take priority over verbose hints without
- *   overflowing columns or unbalancing parens.
+ * - Given full telemetry with 20 real speed samples at 48, 80, 120, 160, and 220 cols, Row 1 keeps
+ *   identity colors and prioritizes model + path on narrow screens, Row 2 keeps permissions and
+ *   shortcuts, and Row 3 collapses cleanly by width tier (160+/220 full stats with n20, 120 drops
+ *   μ/p10/p95/n20, 80 drops R/W and sparkline, 48 keeps tok/s | CH | ctx% | $).
+ * - Given empty usage, true zero values, stale context, partial `+` billing, and 0/2/12/20 speed
+ *   samples, Row 3 strictly distinguishes unknown `—` from true `0`, marks estimates with `~`,
+ *   hides `μ`/`n` below 3 samples, shows `μ n<k>` while hiding percentiles below 20 samples, and
+ *   unlocks `p10`/`p95`/`n20` only at 20 real samples.
  * - Given all four approval modes (`allow-all`, `always-ask`, `read-only`, `deny-all`) in `en` and
- *   `zh`, FooterBar renders readable localized labels with explicit danger wording for `allow-all`
- *   and distinct high-contrast theme styling across dark/light/256/basic and zero ANSI under NO_COLOR.
- * - Given active background agents (including parent idle and agents awaiting approval), FooterBar
- *   renders a Claude-like live group (`N running agents · /tasks` + up to 2 indented rows with
- *   waiting agents prioritized), capping rows on short terminals and collapsing cleanly on overlays.
- * - Given updates to any FooterState, UsageSummary, or FooterAgent field (or terminal width/height
- *   resize), FooterBar invalidates its render cache and reflects every change immediately.
+ *   `zh`, plus semantic metric colors (mint green CH, cyan speed/sparkline, lavender ctx, gold cost),
+ *   FooterBar renders distinct accessible dark/light/256/basic palettes and zero ANSI under NO_COLOR.
+ * - Given active background agents (including parent idle and waiting approvals), FooterBar renders
+ *   the live agents group above and preserves waiting-approval badges on Row 2 and short Row 1,
+ *   capping detail rows on short terminals and collapsing cleanly on overlays.
+ * - Given mutations to any FooterState, UsageSummary, or FooterAgent field (or terminal resize),
+ *   FooterBar invalidates its render cache and reflects every change immediately.
  */
 import { stripTerminalSequences, visibleWidth } from "@earendil-works/pi-tui";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -38,6 +38,7 @@ import { createScreenTheme } from "../src/screen/theme.js";
 import type { FooterAgent, FooterState, UsageSummary } from "../src/screen/types.js";
 
 const ANSI_SGR_RE = /\x1b\[[0-9;]*m/;
+const TREND_20 = Array.from({ length: 20 }, (_, i) => 220 + i * 10);
 
 afterEach(() => {
   vi.unstubAllEnvs();
@@ -49,7 +50,7 @@ function expectWithinWidth(lines: readonly string[], width: number): void {
   }
 }
 
-describe("TUI dense text-first footer layout, telemetry, agents, themes, and cache", () => {
+describe("TUI semantic 3-row footer layout, telemetry, agents, themes, and cache", () => {
   const fullTelemetryState: FooterState = {
     agent: "default",
     model: "claude-opus-4 (anthropic)",
@@ -59,154 +60,130 @@ describe("TUI dense text-first footer layout, telemetry, agents, themes, and cac
     branch: "feat/tui-footer",
     approvalMode: "read-only",
     usage: {
-      inputTokens: 19_000,
-      outputTokens: 1_200,
-      cacheRead: 16_000,
-      cacheWrite: 3_000,
-      cacheHitPercent: 83.1,
-      costUsd: 0.14,
-      contextTokens: 19_000,
+      inputTokens: 785_000,
+      outputTokens: 15_300,
+      cacheRead: 737_000,
+      cacheWrite: 48_300,
+      cacheHitPercent: 100,
+      costUsd: 0.018,
+      contextTokens: 66_600,
       contextWindow: 1_000_000,
-      tps: 62.4,
+      tps: 261,
       tpsEstimated: true,
-      ttftMs: 420,
-      speedTrend: [22, 38, 49, 55, 61, 58, 64, 62],
-      tpsMean: 58,
-      tpsP10: 38,
-      tpsP95: 81,
+      ttftMs: 339,
+      speedTrend: TREND_20,
+      tpsMean: 331,
+      tpsP10: 267,
+      tpsP95: 410,
       elapsed: "18s",
     },
   };
 
-  it("renders L1/L2/L3 at 80x24 and 120x30 with all four L1 fields, simultaneous Pi metrics, and sparkline speed stats", () => {
+  it("renders Row 1 identity, Row 2 controls/shortcuts, and width-tiered Row 3 telemetry across 48/80/120/160/220", () => {
     vi.stubEnv("HOME", "/Users/dev");
     const copy = getScreenCopy("en");
     const footer = new FooterBar(fullTelemetryState, createScreenTheme(false), copy, () => 24);
 
-    // 80x24: all 4 L1 segments show cleanly via intelligent truncation with readable branch.
-    const at80 = footer.render(80);
-    expect(at80).toHaveLength(3);
-    expectWithinWidth(at80, 80);
-    for (const line of at80) expect(line.startsWith("  ")).toBe(true);
+    // 160 & 220 cols: full metrics including R/W split, sparkline, μ/p10/p95/n20, TTFT, ctx, $.
+    for (const width of [160, 220] as const) {
+      const lines = footer.render(width);
+      expect(lines).toHaveLength(3);
+      expectWithinWidth(lines, width);
+      for (const line of lines) {
+        expect(line.startsWith("  ")).toBe(true);
+        expect(visibleWidth(line)).toBeLessThanOrEqual(width - 2);
+      }
+      expect(lines[0]).toContain(
+        "claude-opus-4 high (anthropic) · ~/Developer/penguin-harness-wt/tui",
+      );
+      expect(
+        lines[0]!.endsWith("Redesign footer telemetry and live agents · feat/tui-footer"),
+      ).toBe(true);
+      expect(lines[1]).toContain("Read-only");
+      expect(lines[1]).toContain("Ctrl+L model");
+      expect(lines[1]).toContain("/ commands");
+      expect(lines[1]).toContain("/permissions");
+      expect(lines[1]!.endsWith("F1 help")).toBe(true);
+      expect(lines[2]).toContain("↑785k");
+      expect(lines[2]).toContain("↓15.3k");
+      expect(lines[2]).toContain("R737k");
+      expect(lines[2]).toContain("W48.3k");
+      expect(lines[2]).toContain("CH 100%");
+      expect(lines[2]).toMatch(/~261 tok\/s [▁▂▃▄▅▆▇█]{8}/);
+      expect(lines[2]).toContain("μ331");
+      expect(lines[2]).toContain("p10 267");
+      expect(lines[2]).toContain("p95 410");
+      expect(lines[2]).toContain("n20");
+      expect(lines[2]).toContain("TTFT 339ms");
+      expect(lines[2]).toContain("ctx66.6k/1M 7%");
+      expect(lines[2]).toContain("$0.018");
+      expect(lines[2]).not.toContain("18s");
+    }
 
-    expect(at80[0]).toContain("claude-opus-4 high");
-    expect(at80[0]).toContain("~/…/tui");
-    expect(at80[0]).toContain("Redesign footer");
-    expect(at80[0]).toContain("feat/tui-footer");
-    expect(at80[0]).toContain(" · ");
-
-    expect(at80[1]).toContain("Read-only");
-    expect(at80[1]).toContain("↑19k");
-    expect(at80[1]).toContain("↓1.2k");
-    expect(at80[1]).not.toContain("R16k");
-    expect(at80[1]).toContain("CH 83.1%");
-    expect(at80[1]).toContain("$0.14");
-    expect(at80[1]!.endsWith("ctx 19k/1M (2%)")).toBe(true);
-    expect(visibleWidth(at80[1]!)).toBeLessThanOrEqual(78);
-
-    expect(at80[2]).toMatch(/~62\.4 tok\/s [▁▂▃▄▅▆▇█]{5,8}/);
-    expect(at80[2]).toContain("TTFT 420ms");
-    expect(at80[2]).toContain("μ58");
-    expect(at80[2]!.indexOf("~62.4 tok/s")).toBeLessThan(at80[2]!.indexOf("TTFT 420ms"));
-    expect(at80[2]!.indexOf("TTFT 420ms")).toBeLessThan(at80[2]!.indexOf("μ58"));
-    expect(at80[2]).not.toContain("p10");
-    expect(at80[2]).not.toContain("p95");
-    expect(at80[2]).not.toContain("18s");
-    expect(at80[2]!.endsWith("F1 help")).toBe(true);
-    expect(visibleWidth(at80[2]!)).toBe(78);
-
-    // Percentiles stay omitted at 95 cols and appear starting at 96 cols.
-    const at95 = footer.render(95);
-    expectWithinWidth(at95, 95);
-    expect(at95[2]).toContain("μ58");
-    expect(at95[2]).not.toContain("p10");
-    expect(at95[2]).not.toContain("p95");
-
-    const at96 = footer.render(96);
-    expectWithinWidth(at96, 96);
-    expect(at96[2]).toContain("μ58");
-    expect(at96[2]).toContain("p10 38");
-    expect(at96[2]).toContain("p95 81");
-    expect(at96[2]).toContain("TTFT 420ms");
-
-    // 120 cols uses balanced left/right anchors with 2-col gutters both edges and full Pi telemetry.
+    // 120 cols: collapses speed distribution stats (μ/p10/p95/n20) while keeping R/W and sparkline.
     const at120 = footer.render(120);
     expect(at120).toHaveLength(3);
     expectWithinWidth(at120, 120);
-    for (const line of at120) expect(visibleWidth(line)).toBeLessThanOrEqual(118);
-    expect(visibleWidth(at120[0]!)).toBe(118);
-    expect(visibleWidth(at120[2]!)).toBe(118);
     expect(at120[0]).toContain("claude-opus-4 high · ~/Developer/penguin-harness-wt/tui");
-    expect(at120[0]!.endsWith("Redesign footer telemetry and live agents · feat/tui-footer")).toBe(
-      true,
-    );
-    expect(at120[1]).toContain("Read-only");
-    expect(at120[1]).toContain("R16k");
-    expect(at120[1]).toContain("W3k");
-    expect(at120[1]).toContain("last CH 83.1%");
-    expect(at120[1]!.endsWith("ctx 19k/1M (2%)")).toBe(true);
-    expect(at120[2]).toMatch(/~62\.4 tok\/s [▁▂▃▄▅▆▇█]{8}/);
-    expect(at120[2]).toContain("TTFT 420ms");
-    expect(at120[2]).toContain("μ58");
-    expect(at120[2]).toContain("p10 38");
-    expect(at120[2]).toContain("p95 81");
-    expect(at120[2]!.indexOf("~62.4 tok/s")).toBeLessThan(at120[2]!.indexOf("TTFT 420ms"));
-    expect(at120[2]!.indexOf("TTFT 420ms")).toBeLessThan(at120[2]!.indexOf("μ58"));
-    expect(at120[2]).toContain("/ commands");
-    expect(at120[2]).toContain("/permissions");
-    expect(at120[2]).not.toContain("18s");
-    expect(at120[2]!.endsWith("F1 help")).toBe(true);
+    expect(at120[1]!.endsWith("F1 help")).toBe(true);
+    expect(at120[2]).toContain("↑785k");
+    expect(at120[2]).toContain("R737k");
+    expect(at120[2]).toContain("W48.3k");
+    expect(at120[2]).toContain("CH 100%");
+    expect(at120[2]).toMatch(/~261 tok\/s [▁▂▃▄▅▆▇█]{8}/);
+    expect(at120[2]).toContain("TTFT 339ms");
+    expect(at120[2]).toContain("ctx66.6k/1M 7%");
+    expect(at120[2]).toContain("$0.018");
+    expect(at120[2]).not.toContain("μ");
+    expect(at120[2]).not.toContain("p10");
+    expect(at120[2]).not.toContain("p95");
+    expect(at120[2]).not.toContain("n20");
 
-    // Colored L2/L3 keeps R/W, TTFT, and μ muted while last CH and tok/s stay strong; zh labels `最近 CH` at wide.
-    const colored120 = new FooterBar(
-      fullTelemetryState,
-      createScreenTheme(true, { colorDepth: "truecolor", appearance: "dark" }),
-      copy,
-      () => 24,
-    ).render(120);
-    expect(colored120[1]).toContain("\x1b[2mR16k\x1b[0m");
-    expect(colored120[1]).toContain("\x1b[2mW3k\x1b[0m");
-    expect(colored120[1]).toContain("last CH 83.1%");
-    expect(colored120[2]).toContain("\x1b[2mTTFT 420ms\x1b[0m");
-    expect(stripTerminalSequences(colored120[2]!)).toMatch(
-      /~62\.4 tok\/s [▁▂▃▄▅▆▇█]{8}  TTFT 420ms/,
-    );
-    expect(colored120[2]).toContain("\x1b[2mμ58\x1b[0m");
-    expect(colored120[2]).not.toContain("\x1b[2m~62.4 tok/s");
-    const zh120 = new FooterBar(
-      fullTelemetryState,
-      createScreenTheme(false),
-      getScreenCopy("zh"),
-      () => 24,
-    ).render(120);
-    expectWithinWidth(zh120, 120);
-    expect(zh120[1]).toContain("R16k");
-    expect(zh120[1]).toContain("最近 CH 83.1%");
+    // 80 cols: collapses R/W split and sparkline, retaining ↑/↓, CH, speed, TTFT, ctx, $.
+    const at80 = footer.render(80);
+    expect(at80).toHaveLength(3);
+    expectWithinWidth(at80, 80);
+    expect(at80[0]).toContain("claude-opus-4 high");
+    expect(at80[0]).toContain("~/…/tui");
+    expect(at80[0]).toContain("feat/tui-footer");
+    expect(at80[1]).toContain("Read-only");
+    expect(at80[1]!.endsWith("F1 help")).toBe(true);
+    expect(at80[2]).toContain("↑785k");
+    expect(at80[2]).toContain("↓15.3k");
+    expect(at80[2]).not.toContain("R737k");
+    expect(at80[2]).not.toContain("W48.3k");
+    expect(at80[2]).not.toMatch(/[▁▂▃▄▅▆▇█]/);
+    expect(at80[2]).toContain("CH 100%");
+    expect(at80[2]).toContain("~261 tok/s");
+    expect(at80[2]).toContain("TTFT 339ms");
+    expect(at80[2]).toContain("ctx66.6k/1M 7%");
+    expect(at80[2]).toContain("$0.018");
 
-    // 140 cols also restores muted (provider) alongside full path, title, and branch.
-    const at140 = footer.render(140);
-    expectWithinWidth(at140, 140);
-    expect(at140[0]).toContain("claude-opus-4 high (anthropic)");
-
-    // 48 cols preserves actionable context (compact CH/cost/ctx) and speed (~tok/s + sparkline) over verbose hints.
+    // 48 cols: retains tok/s | CH | ctx% | $ on Row 3, and prioritizes model + path on Row 1.
     const at48 = footer.render(48);
     expect(at48).toHaveLength(3);
     expectWithinWidth(at48, 48);
     expect(at48[0]).toContain("claude-opus-4 high");
-    expect(at48[0]).toContain("feat/tui-footer");
+    expect(at48[0]).toContain("~/…/tui");
     expect(at48[1]).toContain("Read-only");
-    expect(at48[1]).toContain("CH 83.1%");
-    expect(at48[1]).not.toContain("R16k");
-    expect(at48[1]).not.toContain("last CH");
-    expect(at48[1]).toContain("$0.14");
-    expect(at48[1]).toContain("ctx 2%");
-    expect(at48[2]).toMatch(/~62\.4 tok\/s [▁▂▃▄▅▆▇█]+/);
-    expect(at48[2]).not.toContain("/permissions");
-    expect(at48[2]).not.toContain("p10");
-    expect(at48[2]).not.toContain("p95");
+    expect(at48[1]!.endsWith("F1 help")).toBe(true);
+    expect(at48[2]).toContain("~261 tok/s");
+    expect(at48[2]).toContain("CH 100%");
+    expect(at48[2]).toContain("ctx7%");
+    expect(at48[2]).toContain("$0.018");
+    expect(at48[2]).not.toContain("↑");
+    expect(at48[2]).not.toContain("TTFT");
+    expect(at48[2]).not.toMatch(/[▁▂▃▄▅▆▇█]/);
+
+    // Extra-narrow Row 1 drops title and branch before path, keeping model + path visible.
+    const narrow34 = footer.render(34);
+    expectWithinWidth(narrow34, 34);
+    expect(narrow34[0]).toContain("claude-opus-4");
+    expect(narrow34[0]).toContain("tui");
+    expect(narrow34[0]).not.toContain("feat/tui-footer");
   });
 
-  it("omits speed meters before data, marks stale context with ~, and avoids double token counters", () => {
+  it("distinguishes unknown — from true 0, marks estimates with ~ and partial billing with +, and gates quantiles behind real n20", () => {
     vi.stubEnv("HOME", "/Users/dev");
     const copy = getScreenCopy("en");
     const footer = new FooterBar(
@@ -216,35 +193,104 @@ describe("TUI dense text-first footer layout, telemetry, agents, themes, and cac
         workspace: "/Users/dev/wt/tui",
         branch: "main",
         approvalMode: "read-only",
-        usage: {
-          contextTokens: 12_000,
-          contextWindow: 200_000,
-          contextStale: true,
-          totalTokens: 50_000,
-          costLabel: "~$0.03+",
-          speedTrend: [],
-        },
       },
       createScreenTheme(false),
       copy,
       () => 24,
     );
 
-    const lines = footer.render(80);
-    expect(lines).toHaveLength(3);
-    expectWithinWidth(lines, 80);
-    expect(lines[0]).toContain("~/wt/tui");
-    expect(lines[1]).toContain("~$0.03+");
-    expect(lines[1]).toContain("ctx ~12k/200k (6%)");
-    expect(lines[1]).not.toContain("tokens 50k");
-    expect(lines.join("\n")).not.toMatch(/[▁▂▃▄▅▆▇█]/);
-    expect(lines.join("\n")).not.toContain("tok/s");
-    expect(lines[2]!.endsWith("F1 help")).toBe(true);
+    // Unknown state renders clean right-anchored `ctx—  $—` without dash clutter or fake ctx0% / $0.00.
+    const emptyRow = footer.render(160)[2]!;
+    expect(emptyRow).toContain("ctx—");
+    expect(emptyRow).toContain("$—");
+    expect(emptyRow).not.toContain("↑—");
+    expect(emptyRow).not.toContain("— tok/s");
+    expect(emptyRow).not.toContain("ctx0%");
+    expect(emptyRow).not.toContain("$0.00");
+    expect(emptyRow).not.toMatch(/[▁▂▃▄▅▆▇█]/);
     expect(shortenWorkspacePath("/Users/dev")).toBe("~");
 
-    // Mean and percentiles stay hidden until at least 3 positive speed samples exist.
+    // Partial usage with unknown R/W, cache hit, and cost marks missing fields explicitly with `—`.
+    footer.update(
+      {
+        agent: "default",
+        model: "gpt-5",
+        usage: {
+          inputTokens: 850,
+          outputTokens: 50,
+          contextTokens: 850,
+          contextWindow: 1_000_000,
+        },
+      },
+      "idle",
+      copy,
+    );
+    const partialRow = footer.render(160)[2]!;
+    expect(partialRow).toContain("↑850");
+    expect(partialRow).toContain("↓50");
+    expect(partialRow).toContain("R—");
+    expect(partialRow).toContain("W—");
+    expect(partialRow).toContain("last CH —");
+    expect(partialRow).toContain("ctx850/1M 0%");
+    expect(partialRow).toContain("$—");
+
+    // Genuine zero values render explicitly as 0 / 0% / 0ms / $0.00, distinct from `—`.
+    footer.update(
+      {
+        agent: "default",
+        model: "gpt-5",
+        usage: {
+          inputTokens: 0,
+          outputTokens: 0,
+          cacheRead: 0,
+          cacheWrite: 0,
+          cacheHitPercent: 0,
+          costUsd: 0,
+          contextTokens: 0,
+          contextWindow: 1_000_000,
+          ttftMs: 0,
+        },
+      },
+      "idle",
+      copy,
+    );
+    const zeroRow = footer.render(160)[2]!;
+    expect(zeroRow).toContain("↑0");
+    expect(zeroRow).toContain("↓0");
+    expect(zeroRow).toContain("R0");
+    expect(zeroRow).toContain("W0");
+    expect(zeroRow).toContain("last CH 0%");
+    expect(zeroRow).toContain("TTFT 0ms");
+    expect(zeroRow).toContain("ctx0/1M 0%");
+    expect(zeroRow).toContain("$0.00");
+    expect(zeroRow).not.toContain("tok/s");
+
+    // Stale context uses `~`, partial billing preserves `+`, and redundant totalTokens stays omitted.
+    footer.update(
+      {
+        agent: "default",
+        model: "gpt-5",
+        usage: {
+          contextTokens: 12_000,
+          contextWindow: 200_000,
+          contextStale: true,
+          totalTokens: 50_000,
+          costLabel: "$0.018+",
+          speedTrend: [],
+        },
+      },
+      "idle",
+      copy,
+    );
+    const staleRow = footer.render(80)[2]!;
+    expect(staleRow).toContain("ctx~12k/200k 6%");
+    expect(staleRow).toContain("$0.018+");
+    expect(staleRow).not.toContain("tokens 50k");
+
+    // Sample count gating: <3 hides μ/p10/p95/n; 3..19 shows μ + real n<k> without p10/p95; 20 unlocks p10/p95/n20.
     const statsBase: UsageSummary = {
       tps: 52,
+      tpsEstimated: false,
       ttftMs: 350,
       tpsMean: 46,
       tpsP10: 40,
@@ -252,25 +298,44 @@ describe("TUI dense text-first footer layout, telemetry, agents, themes, and cac
       speedTrend: [0, 40, 52],
     };
     footer.update({ agent: "default", model: "gpt-5", usage: statsBase }, "idle", copy);
-    const twoSamples = footer.render(120).at(-1)!;
+    const twoSamples = footer.render(160)[2]!;
     expect(twoSamples).toContain("52 tok/s");
+    expect(twoSamples).not.toContain("~52 tok/s");
     expect(twoSamples).toContain("TTFT 350ms");
     expect(twoSamples).not.toContain("μ46");
     expect(twoSamples).not.toContain("p10");
     expect(twoSamples).not.toContain("p95");
+    expect(twoSamples).not.toContain("n2");
 
     footer.update(
-      { agent: "default", model: "gpt-5", usage: { ...statsBase, speedTrend: [40, 52, 60] } },
+      {
+        agent: "default",
+        model: "gpt-5",
+        usage: { ...statsBase, speedTrend: TREND_20.slice(0, 12) },
+      },
       "idle",
       copy,
     );
-    const threeSamples = footer.render(120).at(-1)!;
-    expect(threeSamples).toContain("μ46");
-    expect(threeSamples).toContain("p10 40");
-    expect(threeSamples).toContain("p95 58");
+    const twelveSamples = footer.render(160)[2]!;
+    expect(twelveSamples).toContain("μ46");
+    expect(twelveSamples).toContain("n12");
+    expect(twelveSamples).not.toContain("p10");
+    expect(twelveSamples).not.toContain("p95");
+    expect(twelveSamples).not.toContain("n20");
+
+    footer.update(
+      { agent: "default", model: "gpt-5", usage: { ...statsBase, speedTrend: TREND_20 } },
+      "idle",
+      copy,
+    );
+    const twentySamples = footer.render(160)[2]!;
+    expect(twentySamples).toContain("μ46");
+    expect(twentySamples).toContain("p10 40");
+    expect(twentySamples).toContain("p95 58");
+    expect(twentySamples).toContain("n20");
   });
 
-  it("renders all four localized permission modes with explicit unsafe allow-all and distinct dark/light/basic/NO_COLOR palettes", () => {
+  it("renders localized permission modes and semantic Row 1/Row 3 color palettes across dark, light, basic, and NO_COLOR", () => {
     const en = getScreenCopy("en");
     const zh = getScreenCopy("zh");
     const modeExpectations: ReadonlyArray<readonly [string, string, string]> = [
@@ -307,7 +372,6 @@ describe("TUI dense text-first footer layout, telemetry, agents, themes, and cac
       expect(stripTerminalSequences(enDark[1]!)).toContain(enLabel);
       expect(zhPlain[1]).toContain(zhLabel);
 
-      // Extract SGR sequence before each mode label to verify distinct per-mode & light/dark colors.
       const darkMatch = new RegExp(`(\x1b\\[[0-9;]+m)${enLabel.replace(/[()]/g, "\\$&")}`).exec(
         enDark[1]!,
       );
@@ -330,17 +394,43 @@ describe("TUI dense text-first footer layout, telemetry, agents, themes, and cac
     expect(darkPermStyles.size).toBe(4);
     expect(lightPermStyles.size).toBe(4);
 
-    // Verify L1 fields receive four distinct theme colors (model, path, title, branch) on dark & light.
-    const l1Dark = new FooterBar(fullTelemetryState, darkTheme, en, () => 120).render(120)[0]!;
-    const l1Light = new FooterBar(fullTelemetryState, lightTheme, en, () => 120).render(120)[0]!;
-    const darkCodes = new Set(l1Dark.match(/\x1b\[[0-9;]*38;2;[0-9;]+m/g) ?? []);
-    const lightCodes = new Set(l1Light.match(/\x1b\[[0-9;]*38;2;[0-9;]+m/g) ?? []);
-    expect(darkCodes.size).toBe(4);
-    expect(lightCodes.size).toBe(4);
-    for (const code of darkCodes) expect(lightCodes.has(code)).toBe(false);
+    // Row 1 has 4 distinct identity colors (gold model, green path, peach title, lavender branch).
+    const dark160 = new FooterBar(fullTelemetryState, darkTheme, en, () => 24).render(160);
+    const light160 = new FooterBar(fullTelemetryState, lightTheme, en, () => 24).render(160);
+    const darkL1Codes = new Set(dark160[0]!.match(/\x1b\[[0-9;]*38;2;[0-9;]+m/g) ?? []);
+    const lightL1Codes = new Set(light160[0]!.match(/\x1b\[[0-9;]*38;2;[0-9;]+m/g) ?? []);
+    expect(darkL1Codes.size).toBe(4);
+    expect(lightL1Codes.size).toBe(4);
+    for (const code of darkL1Codes) expect(lightL1Codes.has(code)).toBe(false);
+
+    // Row 3 has 4 distinct metric colors (mint green CH, cyan speed/spark/stats, lavender ctx, gold $)
+    // while tokens and TTFT stay default foreground.
+    const darkL3Codes = new Set(dark160[2]!.match(/\x1b\[[0-9;]*38;2;[0-9;]+m/g) ?? []);
+    const lightL3Codes = new Set(light160[2]!.match(/\x1b\[[0-9;]*38;2;[0-9;]+m/g) ?? []);
+    expect(darkL3Codes.size).toBe(4);
+    expect(lightL3Codes.size).toBe(4);
+    for (const code of darkL3Codes) expect(lightL3Codes.has(code)).toBe(false);
+    expect(dark160[2]).toContain(darkTheme.footer.cacheHit("CH 100%"));
+    expect(dark160[2]).toContain(darkTheme.footer.speed("~261 tok/s"));
+    expect(dark160[2]).toContain(darkTheme.footer.context("ctx66.6k/1M 7%"));
+    expect(dark160[2]).toContain(darkTheme.footer.cost("$0.018"));
+    expect(dark160[2]).not.toContain("\x1b[2mTTFT 339ms");
+
+    // zh locale uses localized `上次 CH` and settled `上次` speed labels at 160 cols.
+    const zhSettled = new FooterBar(
+      {
+        ...fullTelemetryState,
+        usage: { ...fullTelemetryState.usage!, tpsEstimated: false, tpsLast: true },
+      },
+      noColorTheme,
+      zh,
+      () => 24,
+    ).render(160);
+    expect(zhSettled[2]).toContain("上次 CH 100%");
+    expect(zhSettled[2]).toContain("上次 261/s");
   });
 
-  it("renders a Claude-like live agents group (supporting parent idle and awaiting approval) and caps rows on short terminals", () => {
+  it("renders the live agents group, keeps waiting-approval signals on Row 2 and short Row 1, and caps rows on short/overlay modes", () => {
     const copy = getScreenCopy("en");
     const agents: readonly FooterAgent[] = [
       {
@@ -361,7 +451,6 @@ describe("TUI dense text-first footer layout, telemetry, agents, themes, and cac
       () => rows,
     );
 
-    // Parent idle still renders the live group header + up to 2 indented rows, prioritizing awaiting approval.
     const idleFull = footer.render(80);
     expectWithinWidth(idleFull, 80);
     expect(idleFull[0]).toBe("  3 running agents · /tasks");
@@ -372,20 +461,24 @@ describe("TUI dense text-first footer layout, telemetry, agents, themes, and cac
     expect(idleFull[2]).toContain("researcher");
     expect(idleFull[2]).toContain("4 tools");
     expect(idleFull[2]).toContain("12.4k tok");
-    // 3rd agent capped cleanly (header + 2 indented rows + steady 3-line footer = 6 total rows).
     expect(idleFull.join("\n")).not.toContain("reviewer");
     expect(idleFull).toHaveLength(6);
+    // Row 2 retains waiting approval count alongside permission mode.
+    expect(idleFull[4]).toContain("Read-only");
+    expect(idleFull[4]).toContain("1 awaiting approval");
 
-    // Short terminal (18..21 rows) caps agent group to 1 summary header row with waiting count.
+    // Short terminal (16..20 rows) caps agent group to 1 summary row + 2-row merged footer.
     rows = FOOTER_FULL_MIN_ROWS - 1;
     const shortLines = footer.render(80);
     expectWithinWidth(shortLines, 80);
     expect(shortLines[0]).toContain("3 running agents");
     expect(shortLines[0]).toContain("1 awaiting approval");
     expect(shortLines[0]).toContain("/tasks");
-    expect(shortLines.length).toBeLessThanOrEqual(3);
+    expect(shortLines).toHaveLength(3);
+    expect(shortLines[1]).toContain("claude-opus-4");
+    expect(shortLines[1]).toContain("Read-only");
 
-    // Short 48x17 terminal with an active child keeps /tasks, permission, ctx, and inline speed.
+    // Short 48x17 terminal with an active child keeps /tasks, merged header, and Row 2 metrics.
     rows = 17;
     footer.update(
       {
@@ -402,9 +495,10 @@ describe("TUI dense text-first footer layout, telemetry, agents, themes, and cac
     expectWithinWidth(shortNarrow, 48);
     expect(shortNarrow).toHaveLength(3);
     expect(shortNarrow[0]).toContain("/tasks");
-    expect(shortNarrow[2]).toContain("Read-only");
-    expect(shortNarrow[2]).toContain("ctx 19k/1M (2%)");
+    expect(shortNarrow[1]).toContain("claude-opus-4");
+    expect(shortNarrow[1]).toContain("Read-only");
     expect(shortNarrow[2]).toContain("~62.4 tok/s");
+    expect(shortNarrow[2]).toContain("ctx2%");
 
     // Compact terminal (< 16 rows) collapses to 1 line with compact agent count signal.
     rows = FOOTER_TWO_ROW_MIN_ROWS - 1;
@@ -463,20 +557,20 @@ describe("TUI dense text-first footer layout, telemetry, agents, themes, and cac
     };
 
     const footer = new FooterBar(base, createScreenTheme(false), copy, () => rows);
-    const initial = footer.render(120);
-    // Identical state + size hits render cache (same array reference).
-    expect(footer.render(120)).toBe(initial);
+    const initial = footer.render(160);
+    expect(footer.render(160)).toBe(initial);
 
     const mutations: readonly FooterState[] = [
       { ...base, title: "Updated title" },
       { ...base, branch: "feat/cache-check" },
       { ...base, approvalMode: "allow-all" },
-      { ...base, usage: { ...baseUsage, cacheHitPercent: 91.2 } },
+      { ...base, usage: { ...baseUsage, cacheHitPercent: 91 } },
       { ...base, usage: { ...baseUsage, tps: 75, tpsEstimated: true } },
       { ...base, usage: { ...baseUsage, speedTrend: [20, 40, 80] } },
+      { ...base, usage: { ...baseUsage, speedTrend: TREND_20 } },
       { ...base, usage: { ...baseUsage, ttftMs: 1200 } },
       { ...base, usage: { ...baseUsage, contextStale: true } },
-      { ...base, usage: { ...baseUsage, costLabel: "unpriced" } },
+      { ...base, usage: { ...baseUsage, costLabel: "$0.02+" } },
       {
         ...base,
         agents: [
@@ -488,13 +582,12 @@ describe("TUI dense text-first footer layout, telemetry, agents, themes, and cac
     let prev = initial;
     for (const next of mutations) {
       footer.update(next, "idle", copy);
-      const rendered = footer.render(120);
+      const rendered = footer.render(160);
       expect(rendered).not.toBe(prev);
       expect(rendered.join("\n")).not.toBe(prev.join("\n"));
       prev = rendered;
     }
 
-    // Width and height resize both invalidate and adapt without explicit invalidate().
     const resizedW = footer.render(80);
     expect(resizedW).not.toBe(prev);
     expectWithinWidth(resizedW, 80);

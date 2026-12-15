@@ -1,26 +1,28 @@
 /**
- * Focused behavior tests for contextual two-row footer wiring, transient ~3s last-wins footer
- * flashes, priority over/under overlays/approvals/exit-confirm, timer cleanup, and end-to-end
+ * Focused behavior tests for transient ~3s last-wins footer flashes that replace ONLY Row 2
+ * right-side shortcuts (never displacing Row 3 telemetry stats, `allow-all` danger, or pending
+ * approvals), priority over/under overlays/approvals/exit-confirm, timer cleanup, and end-to-end
  * transient-vs-persistent notices in `runTui`.
  *
  * Scenarios:
- * - Given a screen at two-row height (`>= FOOTER_TWO_ROW_MIN_ROWS`) or compact height (`<= 24`),
- *   when `flashFooter` runs, row 1 metadata stays stable while row 2 (or the compact line) displays
- *   the transient flash, no transcript item is inserted, and the footer reverts to normal hints
- *   after the 3-second default timeout (or immediately on `clearFooterFlash`).
+ * - Given a screen at full height (>= 21 rows), short height (16–20 rows), or compact height
+ *   (< 16 rows), when `flashFooter` runs, Row 1 identity, Row 2 left signals (including waiting
+ *   approvals and `allow-all` danger), and the bottom Row 3 stats remain undisplaced while Row 2
+ *   right shows the transient flash, no transcript item is inserted, and shortcuts return after 3s
+ *   (or immediately on `clearFooterFlash`).
  * - Given back-to-back flashes, last-wins replaces the message immediately and resets the 3-second
  *   timer so the latest flash stays visible past the earlier deadline; invalid durations fall back
  *   to the default and whitespace-only flashes are ignored.
  * - Given focused overlays (Help / Picker), inline approval, or `exit-confirm`, each takes visual
  *   priority over active or incoming flashes; adding/removing tool items and pressing `Ctrl+O`
- *   dynamically toggle the `Ctrl+O expand`/`collapse` hint on row 2.
+ *   dynamically toggle the `Ctrl+O expand`/`collapse` shortcut on Row 2.
  * - Given pending flash timers, `stop()`, `suspend()`, and `dispose()` cancel timers cleanly so
  *   nothing fires after teardown; untrusted ANSI/OSC/bidi payloads are sanitized, `NO_COLOR` emits
- *   zero ANSI SGR, and `zh` renders CJK-safe flashes and hints.
+ *   zero ANSI SGR, and `zh` renders CJK-safe flashes and shortcuts without displacing stats.
  * - Given `runTui` backed by `FakeServer`, successful `/copy` / `Ctrl+X`, pre-session model
  *   switches (`/switch-model`, `Ctrl+P`), pre-session `/thinking`, `Ctrl+S` project default save,
- *   and `/verbose` render as transient ~3s footer flashes that clear after expiry without leaving
- *   permanent transcript clutter, while warnings and errors remain persistent in the transcript.
+ *   and `/verbose` render as transient ~3s flashes on Row 2 right while keeping Row 3 stats
+ *   undisplaced and keeping warnings and errors persistent in the transcript.
  */
 import { stripTerminalSequences, visibleWidth, type Terminal } from "@earendil-works/pi-tui";
 import { assistantText, taskBegin, taskEnd, userText } from "@prismshadow/penguin-core";
@@ -128,7 +130,7 @@ afterEach(async () => {
 });
 
 describe("TUI footer flash lifecycle, priority, and contextual hint wiring", () => {
-  it("shows a ~3s transient flash on row 2 (or compact row 1) without adding transcript entries and reverts automatically", () => {
+  it("shows a ~3s transient flash on Row 2 right without displacing Row 3 stats, danger mode, or waiting approvals and reverts automatically", () => {
     vi.useFakeTimers();
     const term = new FakeTerminal(100, FOOTER_TWO_ROW_MIN_ROWS + 5);
     const screen = trackScreen(
@@ -140,28 +142,45 @@ describe("TUI footer flash lifecycle, priority, and contextual hint wiring", () 
             agent: "default",
             model: "claude-opus-4 (anthropic)",
             workspace: "/Users/dev/wt/tui",
-            approvalMode: "read-only",
-            usage: { contextTokens: 12_000, contextWindow: 200_000 },
+            approvalMode: "allow-all",
+            agents: [{ id: "a1", label: "worker", waiting: true }],
+            usage: {
+              contextTokens: 12_000,
+              contextWindow: 200_000,
+              cacheHitPercent: 92,
+              costUsd: 0.018,
+              tps: 140,
+              ttftMs: 280,
+            },
           },
         },
       }),
     );
     screen.start();
+    const beforeStatsRow = screen.getRenderedLines(100).at(-1)!;
 
     screen.flashFooter!("Copied latest assistant response (42 chars).", { tone: "success" });
 
     const duringFlash = screen.getRenderedLines(100);
     const [row1, row2, row3] = duringFlash.slice(-3);
     expect(stripTerminalSequences(row1!)).toContain("claude-opus-4 (anthropic)");
-    expect(stripTerminalSequences(row2!)).toContain("Read-only");
-    expect(stripTerminalSequences(row2!)).toContain("ctx 12k/200k (6%)");
-    expect(row3).toContain("\x1b[32mCopied latest assistant response (42 chars).\x1b[0m");
+    // Row 2 keeps danger permission & waiting approval on left while flash replaces right shortcuts.
+    expect(stripTerminalSequences(row2!)).toContain("Allow all (unsafe)");
+    expect(stripTerminalSequences(row2!)).toMatch(/1 (waiting|awaiting approval)/);
+    expect(row2).toContain("\x1b[32mCopied latest assistant response (42 chars).\x1b[0m");
+    expect(stripTerminalSequences(row2!)).not.toContain("F1 help");
+    // Row 3 global telemetry stats are completely undisplaced during the flash.
+    expect(row3).toBe(beforeStatsRow);
+    expect(stripTerminalSequences(row3!)).toContain("ctx12k/200k 6%");
+    expect(stripTerminalSequences(row3!)).toContain("CH 92%");
+    expect(stripTerminalSequences(row3!)).toContain("140 tok/s");
+    expect(stripTerminalSequences(row3!)).toContain("$0.018");
     // Transcript scrollback above the composer stays completely clean.
     expect(stripTerminalSequences(duringFlash.slice(0, -6).join("\n"))).not.toContain("Copied");
 
     // Still present right before the 3-second boundary, then clears cleanly at 3000ms.
     vi.advanceTimersByTime(2999);
-    expect(stripTerminalSequences(screen.getRenderedLines(100).at(-1)!)).toContain(
+    expect(stripTerminalSequences(screen.getRenderedLines(100).at(-2)!)).toContain(
       "Copied latest assistant response (42 chars).",
     );
 
@@ -169,20 +188,23 @@ describe("TUI footer flash lifecycle, priority, and contextual hint wiring", () 
     const afterExpiry = screen.getRenderedLines(100);
     const [afterRow1, afterRow2, afterRow3] = afterExpiry.slice(-3);
     expect(stripTerminalSequences(afterRow1!)).toContain("claude-opus-4 (anthropic)");
-    expect(stripTerminalSequences(afterRow2!)).toContain("Read-only");
-    expect(stripTerminalSequences(afterRow2!)).toContain("ctx 12k/200k (6%)");
-    expect(stripTerminalSequences(afterRow3!)).not.toContain("Copied");
-    expect(stripTerminalSequences(afterRow3!)).toContain("/ commands");
-    expect(stripTerminalSequences(afterRow3!).endsWith("F1 help")).toBe(true);
+    expect(stripTerminalSequences(afterRow2!)).toContain("Allow all (unsafe)");
+    expect(stripTerminalSequences(afterRow2!)).not.toContain("Copied");
+    expect(stripTerminalSequences(afterRow2!)).toContain("/ commands");
+    expect(stripTerminalSequences(afterRow2!).endsWith("F1 help")).toBe(true);
+    expect(afterRow3).toBe(beforeStatsRow);
 
-    // Compact height replaces the single footer line and reverts on clearFooterFlash.
+    // Compact height keeps danger/waiting/ctx on the left and flashes on the right, reverting on clearFooterFlash.
     term.rows = FOOTER_TWO_ROW_MIN_ROWS - 1;
     screen.flashFooter!("Saved default model.", { tone: "success" });
-    expect(stripTerminalSequences(screen.getRenderedLines(100).at(-1)!)).toBe(
-      "  Saved default model.",
-    );
+    const compactFlash = stripTerminalSequences(screen.getRenderedLines(100).at(-1)!);
+    expect(compactFlash).toContain("Allow all!");
+    expect(compactFlash).toContain("ctx6%");
+    expect(compactFlash).toContain("Saved default model.");
     screen.clearFooterFlash!();
-    expect(stripTerminalSequences(screen.getRenderedLines(100).at(-1)!)).toContain("claude-opus-4");
+    const compactAfter = stripTerminalSequences(screen.getRenderedLines(100).at(-1)!);
+    expect(compactAfter).toContain("claude-opus-4");
+    expect(compactAfter).toContain("F1 help");
   });
 
   it("applies last-wins replacement with timer reset and ignores blank flashes or invalid durations", () => {
@@ -198,27 +220,30 @@ describe("TUI footer flash lifecycle, priority, and contextual hint wiring", () 
       }),
     );
     screen.start();
+    const statsRow = screen.getRenderedLines(100).at(-1)!;
 
     screen.flashFooter!("First flash");
-    expect(screen.getRenderedLines(100).at(-1)).toBe("  First flash");
+    expect(screen.getRenderedLines(100).at(-2)!.trim()).toBe("First flash");
+    expect(screen.getRenderedLines(100).at(-1)).toBe(statsRow);
 
     // Whitespace-only flash never clobbers an active flash.
     screen.flashFooter!("   \t  ");
-    expect(screen.getRenderedLines(100).at(-1)).toBe("  First flash");
+    expect(screen.getRenderedLines(100).at(-2)!.trim()).toBe("First flash");
 
     // Second flash at t=2000ms replaces immediately and resets the full 3000ms window (invalid durationMs falls back).
     vi.advanceTimersByTime(2000);
     screen.flashFooter!("Second flash wins", { durationMs: -50 });
-    expect(screen.getRenderedLines(100).at(-1)).toBe("  Second flash wins");
+    expect(screen.getRenderedLines(100).at(-2)!.trim()).toBe("Second flash wins");
 
     // Passing t=3000ms (first timer's old deadline) must NOT expire the second flash.
     vi.advanceTimersByTime(1500);
-    expect(screen.getRenderedLines(100).at(-1)).toBe("  Second flash wins");
+    expect(screen.getRenderedLines(100).at(-2)!.trim()).toBe("Second flash wins");
 
     // Expires cleanly at t=5000ms (3000ms after the second flash).
     vi.advanceTimersByTime(1500);
-    expect(screen.getRenderedLines(100).at(-1)).not.toContain("Second flash");
-    expect(screen.getRenderedLines(100).at(-1)!.endsWith("F1 help")).toBe(true);
+    expect(screen.getRenderedLines(100).at(-2)).not.toContain("Second flash");
+    expect(screen.getRenderedLines(100).at(-2)!.endsWith("F1 help")).toBe(true);
+    expect(screen.getRenderedLines(100).at(-1)).toBe(statsRow);
   });
 
   it("prioritizes overlays, inline approvals, and exit-confirm over flashes and wires Ctrl+O/Esc hints dynamically", async () => {
@@ -235,8 +260,8 @@ describe("TUI footer flash lifecycle, priority, and contextual hint wiring", () 
     );
     screen.start();
 
-    // Initially no tool output -> row 2 omits Ctrl+O.
-    expect(screen.getRenderedLines(100).at(-1)).not.toContain("Ctrl+O");
+    // Initially no tool output -> Row 2 omits Ctrl+O.
+    expect(screen.getRenderedLines(100).at(-2)).not.toContain("Ctrl+O");
 
     // Adding a tool item surfaces Ctrl+O expand; Ctrl+O toggles to Ctrl+O collapse; removing hides it again.
     screen.upsertItem({
@@ -246,15 +271,16 @@ describe("TUI footer flash lifecycle, priority, and contextual hint wiring", () 
       status: "done",
       output: "abc",
     });
-    expect(screen.getRenderedLines(100).at(-1)).toContain("Ctrl+O expand");
+    expect(screen.getRenderedLines(100).at(-2)).toContain("Ctrl+O expand");
     term.send("\x0f"); // Ctrl+O
-    expect(screen.getRenderedLines(100).at(-1)).toContain("Ctrl+O collapse");
+    expect(screen.getRenderedLines(100).at(-2)).toContain("Ctrl+O collapse");
     screen.removeItem("tool-1");
-    expect(screen.getRenderedLines(100).at(-1)).not.toContain("Ctrl+O");
+    expect(screen.getRenderedLines(100).at(-2)).not.toContain("Ctrl+O");
 
-    // Active flash yields to Help overlay and returns when Help closes before expiry.
+    // Active flash yields to Help overlay and returns on Row 2 when Help closes before expiry.
     screen.flashFooter!("Copied reply", { durationMs: 3000 });
-    expect(screen.getRenderedLines(100).at(-1)).toBe("  Copied reply");
+    expect(screen.getRenderedLines(100).at(-2)).toContain("Read-only");
+    expect(screen.getRenderedLines(100).at(-2)).toContain("Copied reply");
 
     screen.openHelp();
     const helpFooter = screen.getRenderedLines(100).at(-1)!;
@@ -262,7 +288,7 @@ describe("TUI footer flash lifecycle, priority, and contextual hint wiring", () 
     expect(helpFooter).toContain("F1 help");
     expect(helpFooter).not.toContain("Copied reply");
     screen.closeOverlay();
-    expect(screen.getRenderedLines(100).at(-1)).toBe("  Copied reply");
+    expect(screen.getRenderedLines(100).at(-2)).toContain("Copied reply");
 
     // Picker overlay also suppresses active or incoming flash.
     const pickerPromise = screen.openPicker({
@@ -318,10 +344,13 @@ describe("TUI footer flash lifecycle, priority, and contextual hint wiring", () 
       expect(line).not.toMatch(ANSI_SGR_PATTERN);
       expect(visibleWidth(line)).toBeLessThanOrEqual(90);
     }
-    const flashRow = lines.at(-1)!;
-    expect(flashRow).toBe("  已复制内容 第二行");
+    const flashRow = lines.at(-2)!;
+    expect(flashRow.trim()).toBe("已复制内容 第二行");
     expect(flashRow).not.toContain("\x1b");
     expect(flashRow).not.toContain("\u202e");
+    // Row 3 telemetry stays present underneath.
+    expect(lines.at(-1)).toContain("ctx—");
+    expect(lines.at(-1)).toContain("$—");
 
     // suspend() clears pending flash timer; advancing past 3s produces zero terminal writes while suspended.
     screen.suspend();
@@ -329,7 +358,7 @@ describe("TUI footer flash lifecycle, priority, and contextual hint wiring", () 
     vi.advanceTimersByTime(5000);
     expect(term.writes.length).toBe(writesWhileSuspended);
     screen.resume();
-    expect(screen.getRenderedLines(90).at(-1)!).toContain("F1 帮助");
+    expect(screen.getRenderedLines(90).at(-2)!).toContain("F1 帮助");
 
     // stop() and dispose() also clear pending flash timers cleanly without post-teardown writes.
     screen.flashFooter!("临时提示");
@@ -458,39 +487,54 @@ describe("runTui end-to-end transient footer flashes vs persistent warnings and 
       await settle();
       expect(term.started).toBe(true);
 
-      // 1. Pre-session model switches via Ctrl+P use last-wins ~3s footer flash (no permanent transcript notice).
+      const footerRows = async (): Promise<readonly string[]> => {
+        const lines = (await fullScreenText()).split("\n");
+        return lines.slice(-3);
+      };
+
+      // 1. Pre-session model switches via Ctrl+P use last-wins ~3s flash on Row 2 right (Row 3 stats stay intact).
       term.send("\x10"); // Ctrl+P -> model-b
       await settle(100);
-      expect(term.lastFrameLines().at(-1)).toContain(tEn.switchModelHeld("model-b (prov-b)"));
+      expect(term.lastFrameLines().join("\n")).toContain(tEn.switchModelHeld("model-b (prov-b)"));
+      const [, modelBRow2, modelBRow3] = await footerRows();
+      expect(modelBRow2).toContain(tEn.switchModelHeld("model-b (prov-b)"));
+      expect(modelBRow3).toContain("ctx—");
+      expect(modelBRow3).toContain("$—");
 
       await settle(1500);
       term.send("\x10"); // Ctrl+P -> model-c (resets timer, replaces model-b flash)
       await settle(100);
-      expect(term.lastFrameLines().at(-1)).toContain(tEn.switchModelHeld("model-c (prov-c)"));
-      expect(await fullScreenText()).not.toContain("model-b (prov-b)");
+      expect(term.lastFrameLines().join("\n")).toContain(tEn.switchModelHeld("model-c (prov-c)"));
+      const modelCScreen = await fullScreenText();
+      expect(modelCScreen).not.toContain("model-b (prov-b)");
+      expect(modelCScreen.split("\n").at(-2)).toContain(tEn.switchModelHeld("model-c (prov-c)"));
 
-      // After 3s, the pre-session model flash vanishes and normal row-2 hints return.
+      // After 3s, the pre-session model flash vanishes and normal Row 2 shortcuts return.
       await settle(3100);
       const afterModelScreen = await fullScreenText();
       expect(afterModelScreen).not.toContain(tEn.switchModelHeld("model-c (prov-c)"));
-      expect(term.lastFrameLines().at(-1)).toContain("Ctrl+L model");
-      expect(term.lastFrameLines().at(-1)).toContain("F1 help");
+      expect(afterModelScreen.split("\n").at(-2)).toContain("Ctrl+L model");
+      expect(afterModelScreen.split("\n").at(-2)).toContain("F1 help");
 
       // 2. Invalid /thinking error persists in the transcript even after a later flash expires.
       term.pasteAndSubmit("/thinking bogus");
       await settle(100);
       expect(await fullScreenText()).toContain(tEn.thinkingInvalid("bogus"));
 
-      // Pre-session /thinking high flashes transiently while keeping the earlier error persistent.
+      // Pre-session /thinking high flashes transiently on Row 2 right while keeping left mode & stats intact.
       term.pasteAndSubmit("/thinking high");
       await settle(100);
-      expect(term.lastFrameLines().at(-1)).toContain(tEn.thinkingHeld("high"));
+      const [, thinkingRow2, thinkingRow3] = await footerRows();
+      expect(thinkingRow2).toContain("server default");
+      expect(thinkingRow2).toContain("[thinking]");
+      expect(thinkingRow3).toContain("ctx—");
+      expect(thinkingRow3).toContain("$—");
       await settle(3100);
       const afterThinkingScreen = await fullScreenText();
       expect(afterThinkingScreen).not.toContain(tEn.thinkingHeld("high"));
       expect(afterThinkingScreen).toContain(tEn.thinkingInvalid("bogus"));
 
-      // 3. Ctrl+S save project default flashes transiently and disappears after ~3s.
+      // 3. Ctrl+S save project default flashes transiently on Row 2 right and disappears after ~3s.
       term.send("\x0c"); // Ctrl+L (opens focused on active model-c)
       await settle(100);
       term.send("\x1b[A"); // Up -> model-b
@@ -498,9 +542,9 @@ describe("runTui end-to-end transient footer flashes vs persistent warnings and 
       await settle(100);
       term.send("\r"); // confirm
       await settle(100);
-      expect(term.lastFrameLines().at(-1)).toContain(
-        "Project default model set to prov-b/model-b.",
-      );
+      const [, defaultRow2, defaultRow3] = await footerRows();
+      expect(defaultRow2).toContain("Project default model set to prov-b/model-b.");
+      expect(defaultRow3).toContain("ctx—");
       await settle(3100);
       expect(await fullScreenText()).not.toContain("Project default model set to prov-b/model-b.");
 
@@ -512,7 +556,9 @@ describe("runTui end-to-end transient footer flashes vs persistent warnings and 
       term.pasteAndSubmit("/copy");
       await settle(100);
       expect(copied).toEqual(["Everything looks clean."]);
-      expect(term.lastFrameLines().at(-1)).toContain("Copied latest assistant response");
+      const [, copyRow2, copyRow3] = await footerRows();
+      expect(copyRow2).toContain("Copied latest assistant response");
+      expect(copyRow3).toContain("ctx—");
       await settle(3100);
       expect(await fullScreenText()).not.toContain("Copied latest assistant response");
 
@@ -524,10 +570,12 @@ describe("runTui end-to-end transient footer flashes vs persistent warnings and 
       await settle(3500);
       expect(await fullScreenText()).toContain("No local clipboard command found");
 
-      // /verbose flashes transiently and clears after ~3s.
+      // /verbose flashes transiently on Row 2 right and clears after ~3s.
       term.pasteAndSubmit("/verbose");
       await settle(100);
-      expect(term.lastFrameLines().at(-1)).toContain(tEn.verboseOn());
+      const [, verboseRow2, verboseRow3] = await footerRows();
+      expect(verboseRow2).toContain(tEn.verboseOn());
+      expect(verboseRow3).toContain("ctx—");
       await settle(3100);
       expect(await fullScreenText()).not.toContain(tEn.verboseOn());
 

@@ -467,33 +467,41 @@ describe("TUI contextual multi-row and compact adaptive footer", () => {
     const row3Plain = stripTerminalSequences(wide[2]!);
     expect(row1Plain.startsWith("  ")).toBe(true);
     expectContainsAll(row1Plain, ["claude-opus-4 high (anthropic)", "…/penguin-harness-wt/tui"]);
-    expectContainsAll(row2Plain, ["Read-only", "remote", "/plan", "$0.14", "ctx 12.4k/200k (6%)"]);
-    expectContainsAll(row3Plain, ["Ctrl+L model", "/ commands", "/permissions"]);
+    expectContainsAll(row2Plain, [
+      "Read-only",
+      "remote",
+      "/plan",
+      "Ctrl+L model",
+      "/ commands",
+      "/permissions",
+    ]);
+    expect(row2Plain.endsWith("F1 help")).toBe(true);
+    expectContainsAll(row3Plain, ["ctx12.4k/200k 6%", "$0.14"]);
     expect(row2Plain).not.toContain("18s");
-    expect(row3Plain).not.toContain("Ctrl+O");
-    expect(row3Plain.endsWith("F1 help")).toBe(true);
+    expect(row2Plain).not.toContain("Ctrl+O");
+    expect(row3Plain).not.toContain("18s");
     for (const forbidden of ["Enter send", "Shift+Enter", "tokens 25k", "│", "┌"]) {
       expect(row1Plain).not.toContain(forbidden);
       expect(row2Plain).not.toContain(forbidden);
       expect(row3Plain).not.toContain(forbidden);
     }
 
-    // Relevant Ctrl+O hint appears when transcript has tool output and tracks expand vs collapse.
+    // Relevant Ctrl+O hint appears on Row 2 when transcript has tool output and tracks expand vs collapse.
     footer.update(fullState, "idle", copy, { hasToolOutput: true, toolsExpanded: false });
-    const withCollapsedTools = stripTerminalSequences(footer.render(100).at(-1)!);
+    const withCollapsedTools = stripTerminalSequences(footer.render(100)[1]!);
     expectContainsAll(withCollapsedTools, ["/ commands", "Ctrl+O expand"]);
     expect(withCollapsedTools.endsWith("F1 help")).toBe(true);
 
     footer.update(fullState, "idle", copy, { hasToolOutput: true, toolsExpanded: true });
-    expect(stripTerminalSequences(footer.render(100).at(-1)!)).toContain("Ctrl+O collapse");
+    expect(stripTerminalSequences(footer.render(100)[1]!)).toContain("Ctrl+O collapse");
 
-    // Busy mode swaps hints to Esc interrupt + Alt+Enter queue + Ctrl+O, never advertising Ctrl+L or /.
+    // Busy mode swaps Row 2 shortcuts to Esc interrupt + Alt+Enter queue + Ctrl+O, never advertising Ctrl+L or /.
     footer.update(fullState, "busy", copy, {
       interruptible: true,
       hasToolOutput: true,
       toolsExpanded: false,
     });
-    const busyHints = stripTerminalSequences(footer.render(120).at(-1)!);
+    const busyHints = stripTerminalSequences(footer.render(120)[1]!);
     expectContainsAll(busyHints, ["Esc interrupt", "Alt+Enter queue", "Ctrl+O expand"]);
     expect(busyHints.endsWith("F1 help")).toBe(true);
     expect(busyHints).not.toContain("Ctrl+L");
@@ -502,7 +510,7 @@ describe("TUI contextual multi-row and compact adaptive footer", () => {
 
     // Non-interruptible busy turn omits Esc interrupt while keeping Alt+Enter queue and F1 help.
     footer.update(fullState, "busy", copy, { interruptible: false, hasToolOutput: false });
-    const nonIntHints = stripTerminalSequences(footer.render(100).at(-1)!);
+    const nonIntHints = stripTerminalSequences(footer.render(100)[1]!);
     expect(nonIntHints).not.toContain("Esc interrupt");
     expect(nonIntHints).toContain("Alt+Enter queue");
     expect(nonIntHints.endsWith("F1 help")).toBe(true);
@@ -535,7 +543,7 @@ describe("TUI contextual multi-row and compact adaptive footer", () => {
       "Read-only",
       "remote",
       "/plan",
-      "ctx 12.4k/200k (6%)",
+      "ctx12.4k/200k 6%",
     ]);
     expect(compactWidePlain.endsWith("F1 help")).toBe(true);
 
@@ -546,7 +554,7 @@ describe("TUI contextual multi-row and compact adaptive footer", () => {
       "Read-only",
       "remote",
       "/plan",
-      "ctx 12.4k/200k (6%)",
+      "ctx12.4k/200k 6%",
     ]);
     expect(standardPlain.endsWith("F1 help")).toBe(true);
 
@@ -587,7 +595,7 @@ describe("TUI contextual multi-row and compact adaptive footer", () => {
       "Read-only",
       "remote",
       "/plan",
-      "ctx 9%",
+      "ctx9%",
     ]);
     expect(at80).not.toContain("openrouter");
     // Actionable context takes precedence over F1 help when 80 cols is full; F1 never clips mid-word.
@@ -599,7 +607,7 @@ describe("TUI contextual multi-row and compact adaptive footer", () => {
       "anthropic/claude-sonnet-4-5-20250929",
       "Read-only",
       "remote",
-      "ctx 18k/200k (9%)",
+      "ctx18k/200k 9%",
     ]);
     expect(at100.endsWith("F1 help")).toBe(true);
 
@@ -608,7 +616,7 @@ describe("TUI contextual multi-row and compact adaptive footer", () => {
       "anthropic/claude-sonnet-4-5-20250929",
       "Read-only",
       "remote",
-      "ctx 18k/200k (9%)",
+      "ctx18k/200k 9%",
     ]);
     expect(at160.endsWith("F1 help")).toBe(true);
 
@@ -681,23 +689,27 @@ describe("TUI contextual multi-row and compact adaptive footer", () => {
       copy,
     );
     const busyWide = footer.render(90)[0]!;
-    expectContainsAll(busyWide, ["reviewer", "Ask every tool", "remote", "tokens 4.2k"]);
+    expectContainsAll(busyWide, ["reviewer", "remote", "tokens 4.2k", "Esc interrupt"]);
+    expect(busyWide).toMatch(/Ask (every tool|tools)/);
     // Busy mode never advertises unavailable Ctrl+L model switching.
     expect(busyWide).not.toContain("Ctrl+L");
     expect(busyWide.endsWith("F1 help")).toBe(true);
 
     const busyNarrow = footer.render(34)[0]!;
-    expectContainsAll(busyNarrow, ["reviewer", "remote"]);
+    expect(busyNarrow).toContain("Esc interrupt");
     expect(busyNarrow).toMatch(/Ask (every tool|tools)/);
+    const busyMedium = footer.render(48)[0]!;
+    expectContainsAll(busyMedium, ["reviewer", "remote", "Esc interrupt"]);
+    expect(busyMedium).toMatch(/Ask (every tool|tools)/);
 
     const usageCases: ReadonlyArray<readonly [UsageSummary, string | null]> = [
       [{ tokensLabel: "9.1k" }, "tokens 9.1k"],
       [{ totalTokens: 1_500_000 }, "tokens 1.5M"],
       [{ costLabel: "$0.05" }, "$0.05"],
       [{ costUsd: 0.0042 }, "$0.0042"],
-      [{ contextLabel: "8k" }, "ctx 8k"],
-      [{ contextPercent: 42.4 }, "ctx 42%"],
-      [{ contextTokens: 5000, contextPercent: 25.4 }, "ctx 5k (25%)"],
+      [{ contextLabel: "8k" }, "ctx8k"],
+      [{ contextPercent: 42.4 }, "ctx42%"],
+      [{ contextTokens: 5000, contextPercent: 25.4 }, "ctx5k 25%"],
       [{}, null],
     ];
     for (const [usage, expected] of usageCases) {
@@ -709,17 +721,17 @@ describe("TUI contextual multi-row and compact adaptive footer", () => {
     footer.invalidate();
     expect(footer.render(60)).toHaveLength(1);
 
-    // High context pressure (>= 85%) uses warning semantics when color is enabled.
+    // High context pressure (>= 85%) uses warning semantics on Row 3 when color is enabled.
     const coloredFooter = new FooterBar(
       { agent: "default", model: "gpt-5", usage: { contextPercent: 90 } },
       createScreenTheme(true),
       copy,
       () => 24,
     );
-    expect(coloredFooter.render(80)[1]).toContain("\x1b[33mctx 90%\x1b[0m");
+    expect(coloredFooter.render(80)[2]).toContain("\x1b[33mctx90%\x1b[0m");
 
-    // Transient flash appears on the bottom row in multi-row mode (preserving L1 & L2) and replaces the
-    // single line in compact mode, stripping untrusted escapes and yielding to overlay/approval/exit-confirm.
+    // Transient flash replaces ONLY Row 2 right shortcuts (preserving Row 1, Row 2 left, and Row 3 stats),
+    // strips untrusted escapes, and yields to overlay/approval/exit-confirm.
     rows = 24;
     const baseState: FooterState = { agent: "default", model: "gpt-5", approvalMode: "read-only" };
     footer.update(
@@ -733,16 +745,21 @@ describe("TUI contextual multi-row and compact adaptive footer", () => {
     expect(multiRowFlash).toHaveLength(3);
     expect(multiRowFlash[0]).toContain("gpt-5");
     expect(multiRowFlash[1]).toContain("Read-only");
-    expect(multiRowFlash[2]).toBe("  Copied ok");
+    expect(multiRowFlash[1]!.endsWith("Copied ok")).toBe(true);
+    expect(multiRowFlash[2]).toContain("ctx—");
+    expect(multiRowFlash[2]).toContain("$—");
 
-    // Whitespace-only flash is ignored and normal hints stay rendered.
+    // Whitespace-only flash is ignored and normal shortcuts stay rendered on Row 2.
     footer.update(baseState, "idle", copy, {}, { text: "   ", tone: "success" });
-    expect(footer.render(80).at(-1)!.endsWith("F1 help")).toBe(true);
+    expect(footer.render(80)[1]!.endsWith("F1 help")).toBe(true);
 
-    // Compact height replaces the single line with flash.
+    // Compact height keeps identity & permission on left while placing flash on right.
     rows = FOOTER_TWO_ROW_MIN_ROWS - 1;
     footer.update(baseState, "idle", copy, {}, { text: "Saved default", tone: "success" });
-    expect(footer.render(80)).toEqual(["  Saved default"]);
+    const compactFlashRow = footer.render(80)[0]!;
+    expect(compactFlashRow).toContain("gpt-5");
+    expect(compactFlashRow).toContain("Read-only");
+    expect(compactFlashRow.endsWith("Saved default")).toBe(true);
 
     // Overlay, approval, and exit-confirm always suppress flash and stay 1 line even at tall height.
     rows = 28;
@@ -807,7 +824,7 @@ describe("TUI composer and footer NO_COLOR and bilingual support", () => {
       "…/wt/tui",
       "Read-only",
       "remote",
-      "ctx 6.4k/128k (5%)",
+      "ctx6.4k/128k 5%",
       "F1 help",
     ]);
   });
@@ -846,12 +863,13 @@ describe("TUI composer and footer NO_COLOR and bilingual support", () => {
     const wideFooter2 = stripTerminalSequences(wideBottom[4]!);
     const wideFooter3 = stripTerminalSequences(wideBottom[5]!);
     expectContainsAll(wideFooter1, ["deepseek-v4-pro high", "…/我的项目/penguin-harness"]);
-    expectContainsAll(wideFooter2, ["只读放行", "远程", "上下文 12.4k/200k (6%)"]);
-    expect(wideFooter3.endsWith("F1 帮助")).toBe(true);
+    expectContainsAll(wideFooter2, ["只读放行", "远程"]);
+    expect(wideFooter2.endsWith("F1 帮助")).toBe(true);
+    expectContainsAll(wideFooter3, ["ctx12.4k/200k 6%"]);
 
-    // Wide idle Chinese footer upgrades cleanly to include `Ctrl+L 模型` and `/ 命令`.
-    const extraWideFooter = stripTerminalSequences(screen.getRenderedLines(120).at(-1)!);
-    expectContainsAll(extraWideFooter, ["Ctrl+L 模型", "/ 命令", "F1 帮助"]);
+    // Wide idle Chinese footer upgrades cleanly to include `Ctrl+L 模型` and `/ 命令` on Row 2.
+    const extraWideRow2 = stripTerminalSequences(screen.getRenderedLines(120).at(-2)!);
+    expectContainsAll(extraWideRow2, ["Ctrl+L 模型", "/ 命令", "F1 帮助"]);
 
     screen.update({
       activity: { status: "running" },
@@ -861,7 +879,8 @@ describe("TUI composer and footer NO_COLOR and bilingual support", () => {
       .getRenderedLines(80)
       .find((line) => stripTerminalSequences(line).startsWith("› "));
     expect(stripTerminalSequences(busyPrompt!).trimEnd()).toBe(`› ${zhTui.placeholders.busy}`);
-    expect(stripTerminalSequences(screen.getRenderedLines(120).at(-1)!)).not.toContain("Ctrl+L");
+    expect(stripTerminalSequences(screen.getRenderedLines(120).at(-2)!)).not.toContain("Ctrl+L");
+    expect(stripTerminalSequences(screen.getRenderedLines(120).at(-2)!)).toContain("Esc 中断");
 
     for (const w of [60, 48, 36, 24]) {
       const rendered = screen.getRenderedLines(w);
@@ -874,7 +893,7 @@ describe("TUI composer and footer NO_COLOR and bilingual support", () => {
       }
     }
     const narrow48Footer = stripTerminalSequences(screen.getRenderedLines(48).slice(-3).join("\n"));
-    expectContainsAll(narrow48Footer, ["只读放行", "远程", "上下文 12.4k/200k (6%)"]);
+    expectContainsAll(narrow48Footer, ["只读放行", "远程", "ctx6%"]);
 
     screen.update({ activity: { status: "idle" } });
     term.send("\x03");
@@ -882,7 +901,7 @@ describe("TUI composer and footer NO_COLOR and bilingual support", () => {
       "  再按一次 Ctrl+C 离开",
     );
 
-    // Tall terminal renders localized Chinese status + contextual hints with zero ANSI under NO_COLOR.
+    // Tall terminal renders localized Chinese controls + contextual shortcuts on Row 2 and metrics on Row 3 with zero ANSI.
     const tallTerm = new FakeTerminal(112, 30);
     const tallZh = trackScreen(
       createTuiScreen({
@@ -911,9 +930,9 @@ describe("TUI composer and footer NO_COLOR and bilingual support", () => {
     }
     const [zhRow1, zhRow2, zhRow3] = tallIdleLines.slice(-3);
     expectContainsAll(zhRow1!, ["deepseek-v4-pro high (deepseek)", "…/我的项目/penguin-harness"]);
-    expectContainsAll(zhRow2!, ["只读放行", "远程", "上下文 12.4k/200k (6%)"]);
-    expectContainsAll(zhRow3!, ["/ 命令", "Ctrl+O 展开"]);
-    expect(zhRow3!.endsWith("F1 帮助")).toBe(true);
+    expectContainsAll(zhRow2!, ["只读放行", "远程", "/ 命令", "Ctrl+O 展开"]);
+    expect(zhRow2!.endsWith("F1 帮助")).toBe(true);
+    expectContainsAll(zhRow3!, ["ctx12.4k/200k 6%"]);
 
     tallZh.setActivity({ status: "running", interruptible: true });
     const zhBusyBottom = tallZh.getRenderedLines(112).slice(-3).join("\n");

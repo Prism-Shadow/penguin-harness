@@ -1,11 +1,12 @@
 /**
- * Regression test for stable L3 footer hint budgeting across live streaming metric arrivals.
+ * Regression test for stable Row 2 footer shortcuts across live streaming metric arrivals on Row 3.
  *
- * - Given an active model at full height across 80, 120, and 184 cols in en and zh (idle with
- *   and without tool output, plus interruptible busy), when usage progresses from empty through
- *   TPS, TTFT, sparkline, μ, and p10/p95, then the rendered L3 hint cluster keeps identical text
- *   and starting column without shifting or dropping Ctrl+L, /permissions (where space allows),
- *   or busy Esc interrupt, while setup without an active model preserves full hints.
+ * - Given an active model at full height across 48, 80, 120, 160, and 220 cols in en and zh
+ *   (idle with/without tool output and interruptible busy), when Row 3 usage progresses from
+ *   empty through TTFT, live `~tok/s`, settled `tok/s`, sparkline, and n20 quantiles, then Row 2
+ *   keeps identical shortcut text and starting column without shifting or dropping `Esc interrupt`
+ *   (busy), `Ctrl+L` / `/permissions` (where width allows), or `F1 help`, while setup without an
+ *   active model preserves full shortcuts.
  */
 import { stripTerminalSequences, visibleWidth } from "@earendil-works/pi-tui";
 import { describe, expect, it } from "vitest";
@@ -14,22 +15,33 @@ import { FooterBar, type FooterContext, type FooterHintMode } from "../src/scree
 import { createScreenTheme } from "../src/screen/theme.js";
 import type { FooterState, ScreenLocale, UsageSummary } from "../src/screen/types.js";
 
+const TREND_20 = Array.from({ length: 20 }, (_, i) => 40 + i * 2);
+
 const STREAM_PHASES: readonly (UsageSummary | undefined)[] = [
   undefined,
-  { tps: 62.4 },
-  { tps: 62.4, ttftMs: 420 },
+  { ttftMs: 420 },
+  { tps: 62.4, tpsEstimated: true, ttftMs: 420 },
   {
+    inputTokens: 785_000,
+    outputTokens: 15_300,
+    cacheRead: 737_000,
+    cacheWrite: 48_300,
+    cacheHitPercent: 100,
+    costUsd: 0.018,
+    contextTokens: 66_600,
+    contextWindow: 1_000_000,
     tps: 62.4,
+    tpsEstimated: false,
     ttftMs: 420,
-    speedTrend: [22, 38, 49, 55, 61, 58, 64, 62],
-    tpsMean: 58,
-    tpsP10: 38,
-    tpsP95: 81,
+    speedTrend: TREND_20,
+    tpsMean: 59,
+    tpsP10: 44,
+    tpsP95: 76,
   },
 ];
 
-describe("footer L3 hint stability", () => {
-  it("keeps hint text and column fixed across streaming arrivals at 80/120/184 (en/zh) and preserves setup hints", () => {
+describe("footer Row 2 shortcut stability", () => {
+  it("keeps Row 2 shortcut text and columns frozen across Row 3 streaming arrivals at 48/80/120/160/220 (en/zh)", () => {
     const theme = createScreenTheme(false);
     const base: FooterState = {
       agent: "default",
@@ -48,41 +60,37 @@ describe("footer L3 hint stability", () => {
       const anchor = locale === "en" ? "F1 help" : "F1 帮助";
       const interrupt = locale === "en" ? "Esc interrupt" : "Esc 中断";
 
-      for (const width of [80, 120, 184] as const) {
+      for (const width of [48, 80, 120, 160, 220] as const) {
         for (const { mode, ctx } of modes) {
           const bar = new FooterBar(base, theme, copy, () => 24);
-          let expectedHints = "";
-          let expectedCol = -1;
+          let expectedRow2 = "";
 
           for (const usage of STREAM_PHASES) {
             bar.update(usage ? { ...base, usage } : base, mode, copy, ctx);
             const lines = bar.render(width);
             expect(lines).toHaveLength(3);
-            const row3 = stripTerminalSequences(lines[2]!);
-            expect(visibleWidth(row3)).toBeLessThanOrEqual(width);
+            const row2 = stripTerminalSequences(lines[1]!);
+            expect(visibleWidth(row2)).toBeLessThanOrEqual(width);
 
-            if (expectedCol < 0) {
-              expectedHints = row3.trim();
-              expectedCol = visibleWidth(row3.slice(0, row3.indexOf(expectedHints)));
-              expect(expectedHints.endsWith(anchor)).toBe(true);
-              if (mode === "busy") expect(expectedHints).toContain(interrupt);
-              if (mode === "idle" && width === 80 && locale === "en" && ctx.hasToolOutput) {
-                expect(expectedHints).toContain("Ctrl+L model");
+            if (!expectedRow2) {
+              expectedRow2 = row2;
+              expect(row2.endsWith(anchor)).toBe(true);
+              if (mode === "busy") expect(row2).toContain(interrupt);
+              if (mode === "idle" && width >= 80 && locale === "en") {
+                expect(row2).toContain("Ctrl+L model");
               }
-              if (mode === "idle" && (width === 184 || (width === 120 && !ctx.hasToolOutput))) {
-                expect(expectedHints).toContain("/permissions");
+              if (mode === "idle" && width >= 120) {
+                expect(row2).toContain("/permissions");
               }
             } else {
-              expect(row3.endsWith(expectedHints)).toBe(true);
-              expect(visibleWidth(row3.slice(0, row3.lastIndexOf(expectedHints)))).toBe(
-                expectedCol,
-              );
+              // Row 2 is completely isolated from Row 3 metrics -> byte-for-byte identical.
+              expect(row2).toBe(expectedRow2);
             }
           }
         }
       }
 
-      // Setup (no active model) keeps the full hint bar at 80 cols.
+      // Setup (no active model) keeps the full shortcut bar at 80 cols.
       const setupBar = new FooterBar(
         { agent: "default", workspace: "/repo/penguin-harness" },
         theme,
@@ -93,11 +101,11 @@ describe("footer L3 hint stability", () => {
         hasToolOutput: true,
         toolsExpanded: false,
       });
-      const setupBottom = stripTerminalSequences(setupBar.render(80).at(-1)!);
-      expect(setupBottom).toContain("Ctrl+L");
-      expect(setupBottom).toContain("Ctrl+O");
-      expect(setupBottom).toContain("/permissions");
-      expect(setupBottom.endsWith(anchor)).toBe(true);
+      const setupRow2 = stripTerminalSequences(setupBar.render(80)[1]!);
+      expect(setupRow2).toContain("Ctrl+L");
+      expect(setupRow2).toContain("Ctrl+O");
+      expect(setupRow2).toContain("/permissions");
+      expect(setupRow2.endsWith(anchor)).toBe(true);
     }
   });
 });

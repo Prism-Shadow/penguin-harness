@@ -1,18 +1,20 @@
 /**
  * Behavior tests for balanced left/right footer anchors, zero horizontal/vertical jitter
- * across live frame transitions at 184/120/80 cols, and separated agent-group rendering.
+ * across live frame transitions at 48/80/120/160/220 cols, flash never displacing stats,
+ * and separated agent-group rendering.
  *
  * Scenarios:
- * - Given wide (184/120) and standard (80) viewports with bilingual metadata matching a real
- *   session, L1/L2/L3 use balanced left/right anchors with symmetric 2-col gutters on both edges.
- * - Given normal height (>= 22) once an active model is present, FooterBar keeps a steady 3-line
- *   height (with hints filling L3 rather than leaving it blank) across pending ready model (no
- *   usage), idle, flash, busy, first TTFT, streaming, and repeated request gaps, while setup
- *   (no active model), short, narrow, and overlays stay compact and usable.
- * - Given live metric transitions at 184, 120, and 80 cols (changing token/cost/ctx/tps/TTFT
- *   lengths, price absent -> known, sparkline growing 0 -> 8 bars, and μ/p10/p95 appearing at
- *   sample 3), every stable field keeps its column position without twitching or fake placeholders.
- * - Given `separateAgents = true`, `render()` omits agent rows below the composer while
+ * - Given widths 48, 80, 120, 160, and 220 with bilingual metadata, Row 1 and Row 2 use
+ *   balanced left/right anchors with symmetric 2-col gutters, while Row 3 keeps fixed-slot
+ *   telemetry strictly within width.
+ * - Given normal height (>= 21) once an active model is present, FooterBar keeps a steady 3-line
+ *   height across pending ready model (no usage), idle, flash (without displacing Row 3 stats),
+ *   busy, first TTFT, live streaming `~tok/s`, settled `tok/s`, repeated request gaps, and n20
+ *   quantiles, while setup (no active model), short (<= 20), compact (< 16), and overlays adapt.
+ * - Given live metric transitions at 48, 80, 120, 160, and 220 cols (unknown `—` -> true `0` ->
+ *   small -> large, price absent -> known -> `+`, sparkline 0 -> 8, n3..n19 -> n20), every
+ *   stable field and separator stays motionless with zero horizontal twitch or overlap.
+ * - Given `separateAgents = true`, `render()` omits agent detail rows below the composer while
  *   `renderAgents()` returns the agent group only when applicable (full/short idle/busy) and
  *   returns `[]` on compact, overlay, approval, exit-confirm, or empty agents (preserving compact
  *   inline agent counts in `render()`).
@@ -24,24 +26,26 @@ import { FOOTER_FULL_MIN_ROWS, FOOTER_TWO_ROW_MIN_ROWS, FooterBar } from "../src
 import { createScreenTheme } from "../src/screen/theme.js";
 import type { FooterAgent, FooterState, UsageSummary } from "../src/screen/types.js";
 
+const TREND_20 = Array.from({ length: 20 }, (_, i) => 60 + i * 10);
+
 afterEach(() => {
   vi.unstubAllEnvs();
 });
 
-function rightEdgeOf(line: string, needle: string): number {
-  const idx = line.indexOf(needle);
-  expect(idx, `expected "${needle}" in "${line}"`).toBeGreaterThanOrEqual(0);
-  return visibleWidth(line.slice(0, idx + needle.length));
+function rightEdgeOf(line: string, pattern: RegExp): number {
+  const m = pattern.exec(line);
+  expect(m, `expected ${pattern} in "${line}"`).not.toBeNull();
+  return visibleWidth(line.slice(0, m!.index + m![0].length));
 }
 
-function leftEdgeOf(line: string, needle: string): number {
-  const idx = line.indexOf(needle);
-  expect(idx, `expected "${needle}" in "${line}"`).toBeGreaterThanOrEqual(0);
-  return visibleWidth(line.slice(0, idx));
+function leftEdgeOf(line: string, pattern: RegExp): number {
+  const m = pattern.exec(line);
+  expect(m, `expected ${pattern} in "${line}"`).not.toBeNull();
+  return visibleWidth(line.slice(0, m!.index));
 }
 
 describe("TUI footer balanced anchors, steady transitions, anti-jitter, and separateAgents", () => {
-  it("anchors L1/L2/L3 left and right with symmetric 2-col gutters at 184, 120, and 80 cols", () => {
+  it("anchors Row 1 and Row 2 with symmetric 2-col gutters and renders Row 3 metrics across 48/80/120/160/220", () => {
     vi.stubEnv("HOME", "/Users/dev");
     const state: FooterState = {
       agent: "default",
@@ -56,68 +60,72 @@ describe("TUI footer balanced anchors, steady transitions, anti-jitter, and sepa
         outputTokens: 1_200,
         cacheRead: 16_000,
         cacheWrite: 3_000,
-        cacheHitPercent: 83.1,
+        cacheHitPercent: 83,
         costUsd: 0.14,
         contextTokens: 19_000,
         contextWindow: 1_000_000,
         tps: 62.4,
+        tpsEstimated: false,
         ttftMs: 420,
-        speedTrend: [22, 38, 49, 55, 61, 58, 64, 62],
-        tpsMean: 58,
-        tpsP10: 38,
-        tpsP95: 81,
+        speedTrend: TREND_20,
+        tpsMean: 155,
+        tpsP10: 79,
+        tpsP95: 241,
       },
     };
     const footer = new FooterBar(state, createScreenTheme(false), getScreenCopy("en"), () => 24);
 
-    const ctxOffsetsFromRight: number[] = [];
-    for (const width of [184, 120] as const) {
+    for (const width of [48, 80, 120, 160, 220] as const) {
       const lines = footer.render(width);
       expect(lines).toHaveLength(3);
       for (const line of lines) {
         expect(line.startsWith("  ")).toBe(true);
         expect(visibleWidth(line)).toBeLessThanOrEqual(width - 2);
       }
-      expect(visibleWidth(lines[0]!)).toBe(width - 2);
-      expect(visibleWidth(lines[2]!)).toBe(width - 2);
-      expect(
-        lines[0]!.startsWith("  deepseek-flash high (deepseek) · ~/Developer/penguin-harness"),
-      ).toBe(true);
-      expect(lines[0]!.endsWith("阅读代码并讲解项目 · ui-rewrite")).toBe(true);
-      expect(lines[1]!.startsWith("  Read-only · ")).toBe(true);
-      expect(lines[1]).toContain("R16k");
-      expect(lines[1]).toContain("last CH 83.1%");
-      expect(lines[1]!.endsWith("ctx 19k/1M (2%)")).toBe(true);
-      ctxOffsetsFromRight.push(width - 2 - leftEdgeOf(lines[1]!, "ctx 19k/1M (2%)"));
-      expect(lines[2]).toMatch(/62\.4 tok\/s [▁▂▃▄▅▆▇█]{8}/);
-      expect(leftEdgeOf(lines[2]!, "62.4 tok/s")).toBeLessThan(leftEdgeOf(lines[2]!, "TTFT 420ms"));
-      expect(leftEdgeOf(lines[2]!, "TTFT 420ms")).toBeLessThan(leftEdgeOf(lines[2]!, "μ58"));
-      expect(lines[2]!.endsWith("F1 help")).toBe(true);
-    }
+      if (width >= 80) {
+        expect(visibleWidth(lines[0]!)).toBe(width - 2);
+      } else {
+        // Narrow Row 1 drops title/branch first so model and path stay clear.
+        expect(lines[0]).toContain("deepseek-flash high");
+        expect(lines[0]).toContain("penguin-harness");
+      }
+      expect(visibleWidth(lines[1]!)).toBe(width - 2);
+      expect(lines[1]!.startsWith("  Read-only")).toBe(true);
+      expect(lines[1]!.endsWith("F1 help")).toBe(true);
+      expect(lines[2]).toContain("CH 83%");
+      expect(lines[2]).toContain("62.4 tok/s");
+      expect(lines[2]).toContain("$0.14");
 
-    const at80 = footer.render(80);
-    expect(at80).toHaveLength(3);
-    for (const line of at80) {
-      expect(line.startsWith("  ")).toBe(true);
-      expect(visibleWidth(line)).toBeLessThanOrEqual(78);
+      if (width >= 80) {
+        expect(lines[2]).toContain("↑19k");
+        expect(lines[2]).toContain("↓1.2k");
+        expect(lines[2]).toContain("TTFT 420ms");
+        expect(lines[2]).toContain("ctx19k/1M 2%");
+      } else {
+        expect(lines[2]).toContain("ctx2%");
+        expect(lines[2]).not.toContain("TTFT");
+      }
+      if (width >= 120) {
+        expect(lines[2]).toContain("R16k");
+        expect(lines[2]).toContain("W3k");
+        expect(lines[2]).toMatch(/62\.4 tok\/s [▁▂▃▄▅▆▇█]{8}/);
+      }
+      if (width >= 160) {
+        expect(
+          lines[0]!.startsWith("  deepseek-flash high (deepseek) · ~/Developer/penguin-harness"),
+        ).toBe(true);
+        expect(lines[0]!.endsWith("阅读代码并讲解项目 · ui-rewrite")).toBe(true);
+        expect(lines[2]).toContain("μ155");
+        expect(lines[2]).toContain("p10 79");
+        expect(lines[2]).toContain("p95 241");
+        expect(lines[2]).toContain("n20");
+      } else {
+        expect(lines[2]).not.toContain("n20");
+      }
     }
-    expect(visibleWidth(at80[0]!)).toBe(78);
-    expect(visibleWidth(at80[2]!)).toBe(78);
-    expect(at80[0]!.startsWith("  deepseek-flash high · ")).toBe(true);
-    expect(at80[0]!.endsWith("阅读代码并讲解项目 · ui-rewrite")).toBe(true);
-    expect(at80[1]).toContain("Read-only");
-    expect(at80[1]).toContain("CH 83.1%");
-    expect(at80[1]).toContain("$0.14");
-    expect(at80[1]!.endsWith("ctx 19k/1M (2%)")).toBe(true);
-    expect(78 - leftEdgeOf(at80[1]!, "ctx 19k/1M (2%)")).toBe(ctxOffsetsFromRight[0]);
-    expect(ctxOffsetsFromRight[1]).toBe(ctxOffsetsFromRight[0]);
-    expect(at80[2]).toMatch(/62\.4 tok\/s [▁▂▃▄▅▆▇█]{5,8}/);
-    expect(leftEdgeOf(at80[2]!, "62.4 tok/s")).toBeLessThan(leftEdgeOf(at80[2]!, "TTFT 420ms"));
-    expect(at80[2]).toContain("TTFT 420ms");
-    expect(at80[2]!.endsWith("F1 help")).toBe(true);
   });
 
-  it("keeps a steady 3-line height across pending/idle/flash/busy/TTFT/stream/gap transitions without blank L3", () => {
+  it("keeps steady 3-line height across pending/idle/flash/busy/live/settled/gap transitions and never displaces stats on flash", () => {
     const copy = getScreenCopy("en");
     let rows = 22;
     const footer = new FooterBar(
@@ -136,6 +144,24 @@ describe("TUI footer balanced anchors, steady transitions, anti-jitter, and sepa
       thinkingLevel: "high",
       workspace: "/Users/dev/repo",
       approvalMode: "read-only",
+    };
+
+    const settledUsage: UsageSummary = {
+      inputTokens: 19_000,
+      outputTokens: 1_200,
+      cacheRead: 16_000,
+      cacheWrite: 3_000,
+      contextTokens: 19_000,
+      contextWindow: 1_000_000,
+      cacheHitPercent: 83,
+      costUsd: 0.14,
+      ttftMs: 420,
+      tps: 62.4,
+      tpsEstimated: false,
+      speedTrend: TREND_20,
+      tpsMean: 155,
+      tpsP10: 79,
+      tpsP95: 241,
     };
 
     const frames: ReadonlyArray<{
@@ -158,30 +184,16 @@ describe("TUI footer balanced anchors, steady transitions, anti-jitter, and sepa
             contextWindow: 1_000_000,
             ttftMs: 420,
             tps: 24,
-            speedTrend: [24],
+            tpsEstimated: true,
           },
         },
         mode: "busy",
       },
+      { state: { ...ready, usage: settledUsage }, mode: "idle" },
       {
-        state: {
-          ...ready,
-          usage: {
-            inputTokens: 19_000,
-            outputTokens: 1_200,
-            contextTokens: 19_000,
-            contextWindow: 1_000_000,
-            cacheHitPercent: 83.1,
-            costUsd: 0.14,
-            ttftMs: 420,
-            tps: 62.4,
-            speedTrend: [24, 48, 62],
-            tpsMean: 44.7,
-            tpsP10: 24,
-            tpsP95: 62,
-          },
-        },
+        state: { ...ready, usage: settledUsage },
         mode: "idle",
+        flash: { text: "Copied response." },
       },
       // Repeated request gap: next request busy with cleared live TTFT/tps.
       {
@@ -190,23 +202,39 @@ describe("TUI footer balanced anchors, steady transitions, anti-jitter, and sepa
           usage: {
             inputTokens: 19_000,
             outputTokens: 1_200,
+            cacheRead: 16_000,
+            cacheWrite: 3_000,
             contextTokens: 19_000,
             contextWindow: 1_000_000,
-            cacheHitPercent: 83.1,
+            cacheHitPercent: 83,
             costUsd: 0.14,
+            speedTrend: TREND_20,
+            tpsMean: 155,
+            tpsP10: 79,
+            tpsP95: 241,
           },
         },
         mode: "busy",
       },
     ];
 
-    for (const width of [184, 120, 80] as const) {
+    for (const width of [48, 80, 120, 160, 220] as const) {
+      let settledStatsRow = "";
       for (const frame of frames) {
         footer.update(frame.state, frame.mode, copy, {}, frame.flash ?? null);
         const lines = footer.render(width);
         expect(lines).toHaveLength(3);
         expect(lines[2]!.trim().length).toBeGreaterThan(0);
         for (const line of lines) expect(visibleWidth(line)).toBeLessThanOrEqual(width);
+
+        if (frame.state.usage === settledUsage && !frame.flash) {
+          settledStatsRow = lines[2]!;
+        } else if (frame.state.usage === settledUsage && frame.flash) {
+          // Flash sits on Row 2 right and leaves Row 3 stats byte-for-byte identical.
+          expect(lines[1]).toContain(frame.flash.text);
+          expect(lines[1]).toContain("Read-only");
+          expect(lines[2]).toBe(settledStatsRow);
+        }
       }
     }
 
@@ -219,7 +247,7 @@ describe("TUI footer balanced anchors, steady transitions, anti-jitter, and sepa
     expect(footer.render(80)).toHaveLength(1);
   });
 
-  it("prevents horizontal twitch when values change length, price appears, trend grows, or stats unlock at 184/120/80 cols", () => {
+  it("prevents horizontal twitch when values change length, price appears, trend grows, or n20 unlocks at 48/80/120/160/220", () => {
     const copy = getScreenCopy("en");
     const base: FooterState = {
       agent: "default",
@@ -236,7 +264,7 @@ describe("TUI footer balanced anchors, steady transitions, anti-jitter, and sepa
       outputTokens: 50,
       cacheRead: 0,
       cacheWrite: 500,
-      cacheHitPercent: 8.5,
+      cacheHitPercent: 9,
       contextTokens: 850,
       contextWindow: 1_000_000,
       ttftMs: 80,
@@ -245,6 +273,7 @@ describe("TUI footer balanced anchors, steady transitions, anti-jitter, and sepa
       ...u1,
       costUsd: 0.14,
       tps: 9.2,
+      tpsEstimated: true,
       speedTrend: [9.2],
     };
     const u3: UsageSummary = {
@@ -253,19 +282,19 @@ describe("TUI footer balanced anchors, steady transitions, anti-jitter, and sepa
       cacheRead: 16_400,
       cacheWrite: 3_200,
       cacheHitPercent: 100,
-      costUsd: 12.34,
+      costLabel: "$12.34+",
       contextTokens: 125_000,
       contextWindow: 1_000_000,
       ttftMs: 1200,
       tps: 128,
-      tpsEstimated: true,
-      speedTrend: [9.2, 48, 86, 102, 114, 120, 125, 128],
-      tpsMean: 91.5,
-      tpsP10: 20,
-      tpsP95: 128,
+      tpsEstimated: false,
+      speedTrend: TREND_20,
+      tpsMean: 155,
+      tpsP10: 79,
+      tpsP95: 241,
     };
 
-    for (const width of [184, 120, 80] as const) {
+    for (const width of [48, 80, 120, 160, 220] as const) {
       const footer = new FooterBar(
         { ...base, usage: u1 },
         createScreenTheme(false),
@@ -275,36 +304,36 @@ describe("TUI footer balanced anchors, steady transitions, anti-jitter, and sepa
       const f1 = footer.render(width);
       footer.update({ ...base, usage: u2 }, "busy", copy);
       const f2 = footer.render(width);
-      footer.update({ ...base, usage: u3 }, "busy", copy);
+      footer.update({ ...base, usage: u3 }, "idle", copy);
       const f3 = footer.render(width);
 
-      // No fake placeholders when cost, tps, or sparkline are absent on frame 1.
-      expect(f1[1]).not.toContain("$0.00");
+      // Frame 1 distinguishes unknown cost (`$—`) without faking `$0.00`, speed, or sparklines.
+      expect(f1[2]).not.toContain("$0.00");
+      expect(f1[2]).toContain("$—");
       expect(f1[2]).not.toContain("tok/s");
       expect(f1[2]).not.toMatch(/[▁▂▃▄▅▆▇█]/);
 
-      // L2: prefix-labeled token counters, CH (across price absent -> known), cost, and ctx keep fixed left edges.
-      expect(leftEdgeOf(f1[1]!, "↑850")).toBe(leftEdgeOf(f3[1]!, "↑19.5k"));
-      expect(leftEdgeOf(f1[1]!, "↓50")).toBe(leftEdgeOf(f3[1]!, "↓12.3k"));
-      if (width >= 112) {
-        expect(leftEdgeOf(f1[1]!, "R0")).toBe(leftEdgeOf(f3[1]!, "R16.4k"));
-        expect(leftEdgeOf(f1[1]!, "W500")).toBe(leftEdgeOf(f3[1]!, "W3.2k"));
-      }
-      const ch1 = width >= 112 ? "last CH 8.5%" : "CH 8.5%";
-      const ch3 = width >= 112 ? "last CH 100%" : "CH 100%";
-      expect(leftEdgeOf(f1[1]!, ch1)).toBe(leftEdgeOf(f2[1]!, ch1));
-      expect(leftEdgeOf(f1[1]!, ch1)).toBe(leftEdgeOf(f3[1]!, ch3));
-      expect(leftEdgeOf(f2[1]!, "$0.14")).toBe(leftEdgeOf(f3[1]!, "$12.34"));
-      expect(leftEdgeOf(f1[1]!, "ctx 850/1M (0%)")).toBe(leftEdgeOf(f3[1]!, "ctx 125k/1M (13%)"));
+      // Every cluster anchor stays frozen across all 3 frames.
+      expect(visibleWidth(f1[2]!)).toBe(visibleWidth(f2[2]!));
+      expect(visibleWidth(f2[2]!)).toBe(visibleWidth(f3[2]!));
+      expect(leftEdgeOf(f1[2]!, /(?:last )?CH 9%/)).toBe(leftEdgeOf(f3[2]!, /(?:last )?CH 100%/));
 
-      // L3: tok/s sits before sparkline with fixed right edge; TTFT keeps a fixed left edge through trend growth & stats unlock.
-      expect(rightEdgeOf(f2[2]!, "9.2 tok/s")).toBe(rightEdgeOf(f3[2]!, "~128 tok/s"));
-      expect(f2[2]).toMatch(/9\.2 tok\/s [▁▂▃▄▅▆▇█]/);
-      expect(f3[2]).toMatch(/~128 tok\/s [▁▂▃▄▅▆▇█]{8}/);
-      expect(leftEdgeOf(f1[2]!, "TTFT 80ms")).toBe(leftEdgeOf(f2[2]!, "TTFT 80ms"));
-      expect(leftEdgeOf(f1[2]!, "TTFT 80ms")).toBe(leftEdgeOf(f3[2]!, "TTFT 1.2s"));
-      expect(rightEdgeOf(f3[2]!, "~128 tok/s")).toBeLessThan(leftEdgeOf(f3[2]!, "TTFT 1.2s"));
-      expect(leftEdgeOf(f3[2]!, "TTFT 1.2s")).toBeLessThan(leftEdgeOf(f3[2]!, "μ91.5"));
+      if (width < 80) {
+        expect(rightEdgeOf(f1[2]!, /TTFT 80ms/)).toBe(rightEdgeOf(f2[2]!, /tok\/s/));
+        expect(rightEdgeOf(f2[2]!, /tok\/s/)).toBe(rightEdgeOf(f3[2]!, /tok\/s/));
+        expect(rightEdgeOf(f1[2]!, /ctx0%/)).toBe(rightEdgeOf(f3[2]!, /ctx13%/));
+      } else {
+        expect(rightEdgeOf(f2[2]!, /tok\/s/)).toBe(rightEdgeOf(f3[2]!, /tok\/s/));
+        expect(leftEdgeOf(f1[2]!, /↑850/)).toBe(leftEdgeOf(f3[2]!, /↑19\.5k/));
+        expect(leftEdgeOf(f1[2]!, /↓50/)).toBe(leftEdgeOf(f3[2]!, /↓12\.3k/));
+        expect(leftEdgeOf(f1[2]!, /TTFT 80ms/)).toBe(leftEdgeOf(f3[2]!, /TTFT 1\.2s/));
+        expect(rightEdgeOf(f1[2]!, /ctx850\/1M 0%/)).toBe(rightEdgeOf(f3[2]!, /ctx125k\/1M 13%/));
+      }
+      if (width >= 120) {
+        expect(leftEdgeOf(f1[2]!, /R0/)).toBe(leftEdgeOf(f3[2]!, /R16\.4k/));
+        expect(leftEdgeOf(f1[2]!, /W500/)).toBe(leftEdgeOf(f3[2]!, /W3\.2k/));
+        expect(leftEdgeOf(f1[2]!, / · /)).toBe(leftEdgeOf(f3[2]!, / · /));
+      }
     }
   });
 
@@ -323,17 +352,20 @@ describe("TUI footer balanced anchors, steady transitions, anti-jitter, and sepa
     };
     const separated = new FooterBar(state, createScreenTheme(false), copy, () => rows, true);
 
-    // Full height: render() omits agent rows below composer; renderAgents() returns header + detail rows (cached).
+    // Full height: render() omits agent list rows; renderAgents() returns header + detail rows (cached).
     const body = separated.render(100);
     expect(body).toHaveLength(3);
     expect(body.join("\n")).not.toContain("running agents");
+    expect(body.join("\n")).not.toContain("/tasks");
+    // Row 2 still retains waiting-approval signal so high-priority approvals stay visible.
+    expect(body[1]).toContain("1 awaiting approval");
     const agentLines = separated.renderAgents(100);
     expect(agentLines).toHaveLength(3);
     expect(separated.renderAgents(100)).toBe(agentLines);
     expect(agentLines[0]).toBe("  2 running agents · /tasks");
     expect(agentLines[1]).toContain("tester");
 
-    // Short height: renderAgents() collapses to 1 summary row; render() stays 2 lines without agents.
+    // Short height: renderAgents() collapses to 1 summary row; render() stays 2 lines without /tasks.
     rows = FOOTER_FULL_MIN_ROWS - 1;
     expect(separated.renderAgents(100)).toHaveLength(1);
     expect(separated.renderAgents(100)[0]).toContain("1 awaiting approval");

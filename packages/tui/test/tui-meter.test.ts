@@ -29,6 +29,13 @@
  * - Given in-request `tool_call` -> `approval_decision` waits (single, overlapping, or reversed),
  *   subtracts the unioned human wait interval without double counting, suppresses false speed
  *   during pending approvals, and omits TPS when approval timing is unresolved or uncertain.
+ * - Given subagent-only usage or pre-main-context compaction with a known context window, never
+ *   fabricates `contextTokens: 0` or `contextPercent: 0` (so the footer renders `ctx—` instead of
+ *   `ctx0%`), preserves the last known main context while subagents run, and distinguishes genuine
+ *   zero main context from never-received context.
+ * - Given a live-to-settled multi-request stream piped through `Transcript` -> `projectUsage` ->
+ *   `FooterBar`, shows live `~tok/s` vs settled `tok/s`, hides percentiles below 20 real measured
+ *   samples, and unlocks `p10`/`p95`/`n20` once 20 real decode samples complete.
  */
 import { describe, expect, it } from "vitest";
 import {
@@ -56,6 +63,9 @@ import {
 
 import { MAX_SPEED_SAMPLES, Transcript } from "@prismshadow/penguin-cli-runtime/transcript";
 import { projectUsage } from "../src/projection.js";
+import { getScreenCopy } from "../src/screen/copy.js";
+import { FooterBar } from "../src/screen/footer.js";
+import { createScreenTheme } from "../src/screen/theme.js";
 
 const BASE_MS = Date.parse("2026-12-14T00:00:00.000Z");
 
@@ -884,5 +894,243 @@ describe("tui meter usage and speed projection", () => {
     expect("speedTrend" in u!).toBe(false);
     expect(u?.outputTokens).toBe(240);
     expect(u?.totalTokens).toBe(440);
+  });
+
+  it("never fabricates ctx0% for subagent-only or pre-main compaction usage and preserves last known main ctx while subagents run", () => {
+    const copy = getScreenCopy("en");
+    const theme = createScreenTheme(false);
+
+    // 1. Subagent-only usage with a known context window must omit contextTokens & contextPercent -> footer renders `ctx—`.
+    const subOnly = new Transcript({ sessionId: "s-sub-ctx-guard" });
+    subOnly.setContextWindow(1_000_000);
+    subOnly.handle(
+      at(
+        1000,
+        withOrigin(
+          usageEvent(
+            { cache_read: 400, cache_write: 100, output: 80, total: 580 },
+            { cache_read: 400, cache_write: 100, output: 80, total: 580 },
+          ),
+          "sub-1",
+        ),
+      ),
+    );
+    const subUsage = projectUsage(subOnly.usage);
+    expect(subUsage?.totalTokens).toBe(580);
+    expect("contextTokens" in subUsage!).toBe(false);
+    expect("contextPercent" in subUsage!).toBe(false);
+    const subRow3 = new FooterBar(
+      { agent: "default", model: "claude-opus-4", usage: subUsage },
+      theme,
+      copy,
+      () => 24,
+    ).render(160)[2]!;
+    expect(subRow3).toContain("ctx—");
+    expect(subRow3).not.toContain("ctx0%");
+
+    // 2. Pre-main-context compaction with a known context window must not fabricate ctx0% or contextStale.
+    const compOnly = new Transcript({ sessionId: "s-comp-ctx-guard" });
+    compOnly.setContextWindow(200_000);
+    compOnly.handle(
+      at(1000, compactionBegin({ reason: "manual", mode: "summarize", context: 0, turns: 0 })),
+    );
+    compOnly.handle(
+      at(
+        1500,
+        usageEvent(
+          { cache_read: 0, cache_write: 500, output: 50, total: 550 },
+          { cache_read: 0, cache_write: 500, output: 50, total: 550 },
+        ),
+      ),
+    );
+    compOnly.handle(
+      at(2000, compactionEnd({ reason: "manual", mode: "summarize", status: "completed" })),
+    );
+    const compUsage = projectUsage(compOnly.usage);
+    expect("contextTokens" in compUsage!).toBe(false);
+    expect("contextPercent" in compUsage!).toBe(false);
+    expect("contextStale" in compUsage!).toBe(false);
+
+    // 3. After a main normal request establishes ctx, subsequent subagent activity preserves that exact main ctx.
+    const mainAndSub = new Transcript({ sessionId: "s-main-then-sub" });
+    mainAndSub.setContextWindow(1_000_000);
+    mainAndSub.handle(at(1000, requestBegin()));
+    mainAndSub.handle(
+      at(
+        2000,
+        usageEvent(
+          { cache_read: 60_000, cache_write: 6_000, output: 600, total: 66_600 },
+          { cache_read: 60_000, cache_write: 6_000, output: 600, total: 66_600 },
+        ),
+      ),
+    );
+    mainAndSub.handle(at(2000, requestEnd("completed")));
+    mainAndSub.handle(
+      at(
+        3000,
+        withOrigin(
+          usageEvent(
+            { cache_read: 100_000, cache_write: 50_000, output: 2000, total: 152_000 },
+            { cache_read: 100_000, cache_write: 50_000, output: 2000, total: 152_000 },
+          ),
+          "sub-2",
+        ),
+      ),
+    );
+    const preserved = projectUsage(mainAndSub.usage);
+    expect(preserved?.contextTokens).toBe(66_600);
+    expect(preserved?.contextPercent).toBe(7);
+    const preservedRow3 = new FooterBar(
+      { agent: "default", model: "claude-opus-4", usage: preserved },
+      theme,
+      copy,
+      () => 24,
+    ).render(160)[2]!;
+    expect(preservedRow3).toContain("ctx66.6k/1M 7%");
+
+    // 4. Genuine zero reported by a non-compaction main request is retained and distinct from `ctx—`.
+    const trueZero = new Transcript({ sessionId: "s-true-zero" });
+    trueZero.setContextWindow(1_000_000);
+    trueZero.handle(at(1000, requestBegin()));
+    trueZero.handle(
+      at(
+        1500,
+        usageEvent(
+          { cache_read: 0, cache_write: 0, output: 0, total: 0 },
+          { cache_read: 0, cache_write: 0, output: 0, total: 0 },
+        ),
+      ),
+    );
+    trueZero.handle(at(1500, requestEnd("completed")));
+    const zeroUsage = projectUsage(trueZero.usage);
+    expect(zeroUsage?.contextTokens).toBe(0);
+    expect(zeroUsage?.contextPercent).toBe(0);
+    const zeroRow3 = new FooterBar(
+      { agent: "default", model: "claude-opus-4", usage: zeroUsage },
+      theme,
+      copy,
+      () => 24,
+    ).render(160)[2]!;
+    expect(zeroRow3).toContain("ctx0/1M 0%");
+    expect(zeroRow3).not.toContain("ctx—");
+  });
+
+  it("renders live ~tok/s vs settled tok/s and gates p10/p95 behind 20 real measured decode samples end-to-end", () => {
+    const t = new Transcript({ sessionId: "s-e2e-n20" });
+    t.setContextWindow(1_000_000);
+    const copy = getScreenCopy("en");
+    const theme = createScreenTheme(false);
+    const renderRow3 = () =>
+      new FooterBar(
+        { agent: "default", model: "claude-opus-4", usage: projectUsage(t.usage) },
+        theme,
+        copy,
+        () => 24,
+      ).render(160)[2]!;
+
+    // Replay-only request (whole-request estimate) must never count toward the real n20 sample window.
+    t.handle(at(1000, requestBegin()));
+    t.handle(
+      at(
+        2000,
+        usageEvent(
+          { cache_read: 100, cache_write: 100, output: 50, total: 250 },
+          { cache_read: 100, cache_write: 100, output: 50, total: 250 },
+        ),
+      ),
+    );
+    t.handle(at(2000, requestEnd("completed")));
+    const replaySettled = renderRow3();
+    expect(replaySettled).toContain("last ~50/s");
+    expect(replaySettled).not.toContain("TTFT");
+    expect(replaySettled).not.toContain("μ");
+    expect(replaySettled).not.toContain("n1");
+
+    // Complete 19 real streamed requests -> shows μ and n19, keeps p10/p95 hidden.
+    let cursor = 5000;
+    let totalOut = 50;
+    for (let i = 1; i <= 19; i += 1) {
+      const speed = 100 + i * 10;
+      totalOut += speed;
+      t.handle(at(cursor, requestBegin()));
+      t.handle(at(cursor + 200, partialText("delta", "first chunk")));
+      t.handle(
+        at(
+          cursor + 1150,
+          usageEvent(
+            { cache_read: 500, cache_write: 500, output: speed, total: 1000 + speed },
+            {
+              cache_read: 500 * i,
+              cache_write: 500 * i,
+              output: totalOut,
+              total: 1000 * i + totalOut,
+            },
+          ),
+        ),
+      );
+      t.handle(at(cursor + 1200, requestEnd("completed")));
+      cursor += 3000;
+    }
+
+    const at19 = renderRow3();
+    expect(at19).toContain("last 290/s");
+    expect(at19).not.toContain("last ~290/s");
+    expect(at19).toContain("TTFT 200ms");
+    expect(at19).toContain("μ200");
+    expect(at19).toContain("n19");
+    expect(at19).not.toContain("p10");
+    expect(at19).not.toContain("p95");
+
+    // Start request 20 live: before first delta -> live speed/TTFT cleared; while streaming -> live `~tok/s`, still n19.
+    t.handle(at(cursor, requestBegin()));
+    const waitingLive = renderRow3();
+    expect(waitingLive).not.toContain("tok/s");
+    expect(waitingLive).not.toContain("last 290/s");
+    expect(waitingLive).not.toContain("TTFT");
+    expect(waitingLive).toContain("μ200");
+    expect(waitingLive).toContain("n19");
+    expect(waitingLive).not.toContain("p10");
+
+    t.handle(at(cursor + 250, partialText("delta", "live start")));
+    t.handle(at(cursor + 750, partialText("delta", "more live streaming bytes for rate estimate")));
+    const activeLive = renderRow3();
+    expect(activeLive).toMatch(/~\d+(?:\.\d+)? tok\/s/);
+    expect(activeLive).not.toContain("last ~");
+    expect(activeLive).toContain("TTFT 250ms");
+    expect(activeLive).toContain("μ200");
+    expect(activeLive).toContain("n19");
+    expect(activeLive).not.toContain("p10");
+
+    // Settle request 20 -> exact settled `last 300/s` (no `~`) and unlocks p10, p95, and n20.
+    totalOut += 300;
+    t.handle(
+      at(
+        cursor + 1200,
+        usageEvent(
+          { cache_read: 900, cache_write: 100, output: 300, total: 1300 },
+          { cache_read: 10_400, cache_write: 9_600, output: totalOut, total: 20_000 + totalOut },
+        ),
+      ),
+    );
+    t.handle(at(cursor + 1250, requestEnd("completed")));
+
+    const at20 = renderRow3();
+    expect(at20).toContain("last 300/s");
+    expect(at20).not.toContain("last ~300/s");
+    expect(at20).toContain("TTFT 250ms");
+    expect(at20).toContain("last CH 90%");
+    expect(at20).toContain("μ205");
+    expect(at20).toContain("p10");
+    expect(at20).toContain("p95");
+    expect(at20).toContain("n20");
+
+    const at20Zh = new FooterBar(
+      { agent: "default", model: "claude-opus-4", usage: projectUsage(t.usage) },
+      theme,
+      getScreenCopy("zh"),
+      () => 24,
+    ).render(160)[2]!;
+    expect(at20Zh).toContain("上次 CH 90%");
+    expect(at20Zh).toContain("上次 300/s");
   });
 });
