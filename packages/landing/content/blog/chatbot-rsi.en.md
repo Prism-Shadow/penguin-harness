@@ -246,7 +246,30 @@ for item in ("三脚架", "收音麦"):
 
 ### A.2 Rerun development in PenguinHarness
 
-Follow the [reproduction guide](https://github.com/Prism-Shadow/penguin-harness-chatbot-rsi/blob/main/docs/reproduction-guide.md) on Linux or WSL. Configure separate development and evaluation accounts, start PenguinHarness, and configure `deepseek-flash`. The repository now includes all splits. Isolate validation, test, and their probes in the evaluator account and verify that coding agents cannot read them.
+Run the full experiment on Linux or WSL. Follow the [reproduction guide](https://github.com/Prism-Shadow/penguin-harness-chatbot-rsi/blob/main/docs/reproduction-guide.md) to set up separate development and evaluation accounts. The public repository includes every split. Move the validation and test sets and their probes into the evaluator’s isolated directory. Verify that the development account cannot read them, then start PenguinHarness under that account.
+
+**Check the model configuration**
+
+The screenshots below come from the [Chinese lab manual](https://github.com/Prism-Shadow/penguin-harness-chatbot-rsi/blob/main/docs/Chatbot-RSI-Lab-Manual.pdf). On first launch, select **Set default model** (设置默认模型) above the message box to open the model library.
+
+<img class="my-4 rounded-lg border border-gray-200 dark:border-gray-800" src="/blog-assets/chatbot-rsi-workbench-zh.webp" width="1282" height="863" loading="lazy" alt="The Chinese workbench shows the Set default model button above the message box" />
+
+Select a model, enter your provider’s settings and choose **Test connection** (测试连通性). The loopback URL shown here is a placeholder. This checks the desktop chat model. The coding agents use `penguin-go/deepseek-flash`, so also authorize Penguin Go on the development service and verify that the model is available there.
+
+<img class="my-4 rounded-lg border border-gray-200 dark:border-gray-800" src="/blog-assets/chatbot-rsi-model-settings-zh.webp" width="789" height="412" loading="lazy" alt="Model settings showing Test connection, a masked example key and the deepseek-flash model ID" />
+
+**Check the evaluation workflow with synthetic questions**
+
+From the project root, check the environment and run the controller on synthetic questions. The preflight verifies that the controller rejects regressions on previously solved questions and blocks a second opening of the test set.
+
+```bash
+python3 -B controller/setup_repro_env.py
+python3 -B controller/preflight_chain.py --out /tmp/rsi-preflight.json
+```
+
+<img class="my-4 rounded-lg border border-gray-200 dark:border-gray-800" src="/blog-assets/chatbot-rsi-preflight.webp" width="655" height="333" loading="lazy" alt="The environment is ready and both the regression and test reopening checks returned true" />
+
+The `test_pair_counts` shown here refer to the synthetic pairs. Section 4 reports the experiment scores.
 
 After preflight and role registration, verify isolation and scheduling with `controller/launch_wsl.py --check-only` and the environment arguments in the guide. For a real run, replace that flag with `--start-real`. The recorded run allowed four concurrent tasks and eight requests per task. Use the frozen `handoff.json` for [independent selection and testing](https://github.com/Prism-Shadow/penguin-harness-chatbot-rsi/blob/main/docs/controller-operations.md). A new run incurs model costs and may yield different code and scores.
 
