@@ -14,14 +14,14 @@
  * - Given the keyboard, the Token chart opens a whole bucket's bubble, which prints a dash for a
  *   bucket with nothing to rate, and Esc closes it.
  */
-import { createElement } from "react";
+import { createElement, type ComponentType } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { UsageSeriesPoint } from "@prismshadow/penguin-server/api";
 import {
   RequestsChart,
   TokenBarChart,
 } from "@prismshadow/penguin-library-observability/web/usage/usage-charts";
-import { S } from "@prismshadow/penguin-web/internal";
+import { bucketFullLabel, LocaleProvider, S } from "@prismshadow/penguin-web/internal";
 import { mount, run, unmountAll } from "@prismshadow/penguin-web/test-helpers/dom";
 
 const CARD = { width: 480, height: 240 };
@@ -29,6 +29,8 @@ const LABEL = { width: 24, height: 12 };
 const LEGEND = { width: 480, height: 20 };
 
 beforeEach(() => {
+  // The provider reads the language from here; the bubble's head is asserted in English.
+  localStorage.setItem("penguin.lang", "en");
   vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) {
     // Recharts measures a tick label in a span and the legend under the plot; everything else
     // is the card.
@@ -60,7 +62,13 @@ afterEach(async () => {
   await unmountAll();
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
+  localStorage.clear();
 });
+
+/** The charts write their dates in the UI language (useLocale), so they mount inside the provider. */
+function inLocale<P extends object>(chart: ComponentType<P>, props: P) {
+  return createElement(LocaleProvider, null, createElement(chart, props));
+}
 
 function point(i: number, over: Partial<UsageSeriesPoint> = {}): UsageSeriesPoint {
   return {
@@ -81,7 +89,7 @@ function point(i: number, over: Partial<UsageSeriesPoint> = {}): UsageSeriesPoin
 async function requests(completed: number[], denominator: number[], breaks: number[] = []) {
   const series = completed.map((_, i) => point(i));
   const { container } = await mount(
-    createElement(RequestsChart, {
+    inLocale(RequestsChart, {
       label: "Requests by model",
       series,
       entities: [
@@ -154,7 +162,7 @@ describe("the cache hit-rate curve", () => {
 
   async function tokens() {
     const { container } = await mount(
-      createElement(TokenBarChart, { label: "Token trend", series, granularity: "day" }),
+      inLocale(TokenBarChart, { label: "Token trend", series, granularity: "day" }),
     );
     return container;
   }
@@ -210,7 +218,8 @@ describe("the cache hit-rate curve", () => {
     await run(() => svg.focus());
     await press("ArrowRight");
     await press("ArrowRight");
-    expect(bubble()).toContain(series[2]!.bucket);
+    // The head names the bucket in the UI language (bucketFullLabel), never as an ISO date.
+    expect(bubble()).toContain(bucketFullLabel("day", series[2]!.bucket, "en"));
     expect(bubble()).toContain(`${S.usage.legendHitRate}—`);
 
     await press("Escape");

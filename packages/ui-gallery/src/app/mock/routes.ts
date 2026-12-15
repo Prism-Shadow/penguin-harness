@@ -195,10 +195,9 @@ import { distinctPromptLabels } from "../../../../../library/trace/src/trace-pro
 import { benchmarkWorkbenchRoutes } from "./benchmark-workbench";
 import { MESSAGING_CHANNELS } from "@prismshadow/penguin-library-messaging/web/channels/channel-ids";
 import { READ_ONLY } from "./errors";
-import { amspTryStream, dayKey, effectiveOf, type UsageErrorFixture } from "./fixtures";
+import { amspTryStream, dayKey, effectiveOf, type UsageDay, type UsageErrorFixture } from "./fixtures";
 // The AMSP wire types, by path: the gallery reads them as types only and takes no dependency.
 import type { ApprovalsResponse } from "../../../../amsp/src/types";
-import type { UsageDay } from "./fixtures";
 import { IDS } from "./ids";
 import { landInstall } from "./install-stream";
 import { empty, fail, json, raw, Router } from "./router";
