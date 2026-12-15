@@ -1567,26 +1567,27 @@ export const zh = {
   },
   /**
    * The software-update flow (lib/update-flow.ts): the App info dialog's update section for
-   * both the server release and the desktop client, the account-menu row's status line, the
-   * version-line badge, and the toasts for outcomes that land while the dialog is closed. Null
-   * version = the backend named none.
+   * both the server release and the desktop client, the update button beside the account and
+   * its dialog, the one-time notice after an update, and the toasts for outcomes that land while
+   * the App info dialog is closed. Null version = the backend named none.
    */
   update: {
     /** Version-line date label (owner-specified wording); `date` is formatMonthDay output. */
     lastUpdated: (date: string) => `最近更新日期 ${date}`,
-    /** The version line's superscript (owner-specified wording), a button into the App info dialog; the other two follow the flow. */
-    newVersionBadge: "有新版本可用",
-    badgeDownloading: "正在下载更新",
-    badgeReady: "重启以更新",
-    /** A release offered: the row's status line and the avatar badges' sentence. */
+    // —— the update button beside the account: short state text (the sentence below is its tooltip) ——
+    buttonAvailable: "新版本",
+    buttonDownloading: (percent: number | null) =>
+      percent !== null ? `下载中 ${percent}%` : "下载中…",
+    buttonReady: "重启以更新",
+    /** A release offered: the update button's sentence and the update dialog's title. */
     newVersion: (v: string) => `新版本 v${v} 可用`,
-    /** A release downloaded / installed and waiting for the restart: the row's status line and the badges' sentence. */
+    /** A release downloaded / installed and waiting for the restart: the update button's sentence. */
     restartToUpdate: (v: string | null) => (v !== null ? `重启以更新到 v${v}` : "重启以完成更新"),
     /** The combined wording for an anchor covering several update trails at once. */
     updatesAvailable: "有可用更新",
     /** The update section's button that forces a fresh check. */
     checkNow: "检查更新",
-    // —— the account-menu row's status line ——
+    // —— the update button's sentences while something moves ——
     checking: "检查中…",
     rowDownloading: (v: string | null, percent: number | null) =>
       `正在下载${v !== null ? ` v${v}` : "更新"}${percent !== null ? ` ${percent}%` : "…"}`,
@@ -1622,7 +1623,7 @@ export const zh = {
     ready: (v: string | null) => (v !== null ? `v${v} 已就绪` : "更新已就绪"),
     readyBodyRelease: "重启服务即可运行新版本，正在运行的任务会被打断；服务回来后页面会自动刷新。",
     /** Mirrors the shell's native restart prompt: the interruption warning must not disappear on the web path. */
-    readyBodyClient: "PenguinHarness 将重启以完成更新，正在运行的任务会被打断。",
+    readyBodyClient: "更新期间应用将暂时关闭，完成后会自动打开。正在运行的任务会被打断。",
     /** Nothing supervises the server process (not started through penguin web / penguin server), so the restart is the user's. */
     readyBodyManual:
       "新版本已安装。当前服务不是由 penguin web 或 penguin server 托管，无法从这里重启：请在终端重新运行 penguin web（或 penguin server）。",
@@ -1630,6 +1631,15 @@ export const zh = {
     readyBodyManualClient:
       "PenguinHarness 没有重启，更新尚未完成。请重试，或退出 PenguinHarness 后重新打开。",
     restartNow: "重启并更新",
+    /** The desktop window's restart step: the shell installs the downloaded build, then reopens. */
+    installAndRestart: "安装并重启",
+    /** The update dialog's title once a release waits for its restart. */
+    readyTitle: (v: string | null) => (v !== null ? `新版本 v${v} 已准备就绪` : "新版本已准备就绪"),
+    // —— the one-time notice after the app runs a newer version ——
+    noticeTitle: (v: string) => `已更新到 v${v}`,
+    noticeBody: "新版本已安装完成。",
+    noticeNotes: "查看更新说明",
+    noticeDismiss: "知道了",
     restarting: "正在重启…",
     restartingBodyRelease: "服务回来后页面会自动刷新。",
     restartingBodyClient: "应用即将重启。",

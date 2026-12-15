@@ -105,12 +105,11 @@ export function UserMenu({
               }}
             />
             {/* App info entry: version, links, release notes, licences, and the update flow —
-                directly under the settings entry rather than on a page inside it. One row for
-                both backends (the server release here, the shell's own updater in the desktop
-                window); while the update flow moves or waits, its status line says where it
-                stands. It opens the App info dialog, where the flow is explained and acted on;
-                the dialog is mounted by the app layout, so it outlives this menu. Shown to
-                every session. */}
+                directly under the settings entry rather than on a page inside it. It says
+                nothing about a pending update: the update button beside the account is the one
+                prompt. It opens the App info dialog, where the flow is explained and a check
+                can be asked for; the dialog is mounted by the app layout, so it outlives this
+                menu. Shown to every session. */}
             <AppInfoRow
               onOpen={() => {
                 setOpen(false);

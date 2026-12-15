@@ -491,6 +491,11 @@ export interface UiPrefs {
    */
   noticesDismissed?: Record<string, string>;
   /**
+   * The version this account last ran, which the Web App's one-time "updated to" notice compares
+   * the running version against. Absent = no record (nothing is announced; the version is recorded).
+   */
+  lastSeenVersion?: string;
+  /**
    * The draft screen's user-defined shortcuts, in display order. Replaced whole on every write
    * (the merge is shallow, so the array is one field like any other) and bounded on write by
    * services/draft-shortcuts.ts — count, title length and prompt length — because this is the one

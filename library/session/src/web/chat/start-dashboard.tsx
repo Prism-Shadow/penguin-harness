@@ -18,12 +18,9 @@ import {
   S,
   VersionStamp,
   appGlyphOf,
-  openAppInfo,
   useLocale,
   useProject,
-  useUpdateFlow,
   useVersionInfo,
-  versionBadgeFor,
 } from "@prismshadow/penguin-web/internal";
 
 import { EXAMPLE_TASKS, type ExampleTaskId } from "./example-tasks";
@@ -108,17 +105,7 @@ function AppName() {
   ));
 }
 
-/**
- * Superscript "new version" hint after the version: plain small text raised via align-super, in
- * the version's own ink — deliberately not a pill, which read as a button. A button into the App
- * info dialog, the one the sidebar's App info row opens. Its label never wraps; it is set off by
- * an en space rather than a margin, so where it has to start the next line it starts at the
- * line's left edge (a space at the end of a line hangs, a margin would indent it).
- */
-const versionBadgeClass =
-  "inline-block whitespace-nowrap align-super text-xs leading-4 text-fg-subtle hover:underline";
-
-/** The release footer uses the same build date and update action as the account menu. */
+/** The release footer: the running version and its build date, as the App info dialog shows them. */
 function StartVersionLine() {
   const { locale } = useLocale();
   const { version } = useVersionInfo(true);
@@ -130,51 +117,9 @@ function StartVersionLine() {
       {version === null ? (
         "\u00a0"
       ) : (
-        <>
-          <VersionStamp version={version.version} buildDate={version.buildDate} locale={locale} />
-          <VersionBadge />
-        </>
+        <VersionStamp version={version.version} buildDate={version.buildDate} locale={locale} />
       )}
     </p>
-  );
-}
-
-/**
- * The version's superscript, worded by where the update flow stands. Its tooltip and name carry
- * the App info row's own sentence, so the two surfaces say the same thing about a release.
- */
-function VersionBadge() {
-  const { flow } = useUpdateFlow();
-  const badge = versionBadgeFor(flow);
-  if (badge === null) return null;
-  const text =
-    badge === "available"
-      ? S.update.newVersionBadge
-      : badge === "downloading"
-        ? S.update.badgeDownloading
-        : S.update.badgeReady;
-  const note =
-    flow.kind === "available"
-      ? S.update.newVersion(flow.version)
-      : flow.kind === "downloading"
-        ? S.update.rowDownloading(flow.version, flow.percent)
-        : flow.kind === "ready"
-          ? S.update.restartToUpdate(flow.version)
-          : text;
-  return (
-    <>
-      {"\u2002"}
-      <button
-        type="button"
-        onClick={openAppInfo}
-        data-tooltip={note}
-        data-tooltip-extra
-        aria-label={note}
-        className={versionBadgeClass}
-      >
-        {text}
-      </button>
-    </>
   );
 }
 
