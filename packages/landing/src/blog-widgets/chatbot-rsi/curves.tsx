@@ -15,12 +15,11 @@ import {
 } from "./common";
 import { useReplay } from "./replay";
 
-type Metric = "passes" | "points" | "pairs" | "gap" | "error" | "gain";
+type Metric = "passes" | "points" | "pairs" | "gap" | "error";
 export function value(metric: Metric, i: number, k: number): number {
   const r = rounds[i]!;
   if (metric === "gap") return value("passes", i, 0) - value("passes", i, 2);
   if (metric === "error") return 100 - value("passes", i, k);
-  if (metric === "gain") return r.passes[k]! - previous(i).passes[k]!;
   return (100 * r[metric][k]!) / totals[metric][k]!;
 }
 const limits = {
@@ -29,22 +28,22 @@ const limits = {
   pairs: [0, 50, 10],
   gap: [-5, 25, 5],
   error: [0, 100, 20],
-  gain: [0, 12, 2],
 } as const;
 const metrics: Metric[] = ["passes", "points", "pairs"];
-const comparison: Metric[] = ["gap", "error", "gain"];
-const seriesFor = (m: Metric) =>
-  m === "gap" ? [0] : m === "error" || m === "gain" ? [0, 2] : [0, 1, 2];
+const comparison: Metric[] = ["gap", "error"];
+const seriesFor = (m: Metric) => (m === "gap" ? [0] : m === "error" ? [0, 2] : [0, 1, 2]);
 function format(m: Metric, v: number) {
-  if (m === "gain") return delta(v);
   if (m === "gap") return v.toFixed(1) + txt(" 个百分点", " pp");
   return percent(v);
 }
 function count(r: Round, m: Metric, k: number) {
   if (m === "passes" || m === "points" || m === "pairs") return r[m][k] + " / " + totals[m][k];
   if (m === "error") return totals.passes[k]! - r.passes[k]! + " / " + totals.passes[k];
-  if (m === "gap") return percent(r.passes[0]! / 2.4) + " − " + percent((100 * r.passes[2]!) / 96);
-  return r.passes[k] + " / " + totals.passes[k];
+  return (
+    percent((100 * r.passes[0]!) / totals.passes[0]!) +
+    " − " +
+    percent((100 * r.passes[2]!) / totals.passes[2]!)
+  );
 }
 
 export function Curves({ compare = false }: { compare?: boolean }) {
@@ -71,7 +70,7 @@ export function Curves({ compare = false }: { compare?: boolean }) {
   const seen = running ? index : (hover ?? index);
   const date = rounds[seen]!;
   const tabs = compare
-    ? [txt("通过率差距", "Gap"), txt("错误率", "Error"), txt("单轮新增", "New passes")]
+    ? [txt("通过率差距", "Gap"), txt("错误率", "Error")]
     : [
         txt("整题通过率", "Pass rate"),
         txt("得分点命中率", "Keypoints"),
@@ -79,7 +78,7 @@ export function Curves({ compare = false }: { compare?: boolean }) {
       ];
   const all = seriesFor(m);
   const shown = all.filter((k) => !hidden.includes(k));
-  const left = m === "gain" ? 25 : 40,
+  const left = 40,
     right = width - 16,
     top = 30,
     bottom = width < 460 ? 227 : 270;
@@ -92,7 +91,11 @@ export function Curves({ compare = false }: { compare?: boolean }) {
   const points = (k: number, end = last) =>
     rounds
       .slice(0, end + 1)
-      .map((_, i) => x(i) + "," + y(value(m, i, k)))
+      .map((_, i) => {
+        const at = x(i) + ",";
+        const point = at + y(value(m, i, k));
+        return i ? at + y(value(m, i - 1, k)) + " " + point : point;
+      })
       .join(" ");
   const pick = (ev: PointerEvent<SVGSVGElement>) => {
     const rect = ev.currentTarget.getBoundingClientRect();
@@ -140,6 +143,15 @@ export function Curves({ compare = false }: { compare?: boolean }) {
         </span>
         <b>{format(m, value(m, seen, k))}</b>
         <span>{count(date, m, k)}</span>
+        {m === "passes" && (
+          <small>
+            {seen === 0
+              ? txt("初始版", "Baseline")
+              : txt("较上轮 ", "Change ") +
+                delta(date.passes[k]! - previous(seen).passes[k]!) +
+                txt(" 题", "")}
+          </small>
+        )}
       </button>
     );
   }
@@ -215,7 +227,7 @@ export function Curves({ compare = false }: { compare?: boolean }) {
             />
             <text x={left - 7} y={y(t) + 4} textAnchor="end">
               {t}
-              {m === "gap" || m === "gain" ? "" : "%"}
+              {m === "gap" ? "" : "%"}
             </text>
           </g>
         ))}
@@ -242,61 +254,41 @@ export function Curves({ compare = false }: { compare?: boolean }) {
             R22
           </text>
         )}
-        {shown.map((k, j) => (
+        {shown.map((k) => (
           <g key={k} stroke={colors[k]} fill={colors[k]}>
-            {m === "gain" ? (
-              rounds.map((_, i) => {
-                const h = bottom - y(value(m, i, k)),
-                  w = Math.max(1, (right - left) / last / (shown.length + 1));
-                return (
-                  <rect
-                    key={i}
-                    x={x(i) + (j - shown.length / 2) * w}
-                    width={w - 0.4}
-                    y={bottom - h}
-                    height={h}
-                    opacity={seen === i ? 1 : running && i > seen ? 0.15 : 0.64}
-                    stroke="none"
-                  />
-                );
-              })
-            ) : (
-              <>
-                {m === "gap" && (
-                  <polygon
-                    points={
-                      left +
-                      "," +
-                      y(0) +
-                      " " +
-                      points(k, running ? index : last) +
-                      " " +
-                      (running ? x(index) : right) +
-                      "," +
-                      y(0)
-                    }
-                    fill={"url(#" + gradient + ")"}
-                    stroke="none"
-                  />
-                )}
-                <polyline
-                  strokeWidth={k === 0 ? 2.5 : 2}
-                  strokeLinejoin="round"
-                  fill="none"
-                  strokeDasharray={k === 1 ? "6 4" : undefined}
-                  opacity={running ? 0.18 : 1}
-                  points={points(k)}
-                />
-                {running && (
-                  <polyline
-                    strokeWidth={2.5}
-                    strokeLinejoin="round"
-                    strokeDasharray={k === 1 ? "6 4" : undefined}
-                    fill="none"
-                    points={points(k, index)}
-                  />
-                )}
-              </>
+            {m === "gap" && (
+              <polygon
+                points={
+                  left +
+                  "," +
+                  y(0) +
+                  " " +
+                  points(k, running ? index : last) +
+                  " " +
+                  (running ? x(index) : right) +
+                  "," +
+                  y(0)
+                }
+                fill={"url(#" + gradient + ")"}
+                stroke="none"
+              />
+            )}
+            <polyline
+              strokeWidth={k === 0 ? 2.5 : 2}
+              strokeLinejoin="round"
+              fill="none"
+              strokeDasharray={k === 1 ? "6 4" : undefined}
+              opacity={running ? 0.18 : 1}
+              points={points(k)}
+            />
+            {running && (
+              <polyline
+                strokeWidth={2.5}
+                strokeLinejoin="round"
+                strokeDasharray={k === 1 ? "6 4" : undefined}
+                fill="none"
+                points={points(k, index)}
+              />
             )}
           </g>
         ))}
@@ -308,22 +300,21 @@ export function Curves({ compare = false }: { compare?: boolean }) {
           stroke="var(--blue)"
           opacity=".48"
         />
-        {m !== "gain" &&
-          shown.map((k) => (
-            <g
-              key={k}
-              transform={"translate(" + x(seen) + " " + y(value(m, seen, k)) + ")"}
-              fill={colors[k]}
-              stroke="var(--paper)"
-              strokeWidth={1.6}
-            >
-              {k === 0 ? (
-                <circle r="5" />
-              ) : (
-                <path d={k === 1 ? "M0 -6L6 5H-6Z" : "M0 -6L6 0 0 6 -6 0Z"} />
-              )}
-            </g>
-          ))}
+        {shown.map((k) => (
+          <g
+            key={k}
+            transform={"translate(" + x(seen) + " " + y(value(m, seen, k)) + ")"}
+            fill={colors[k]}
+            stroke="var(--paper)"
+            strokeWidth={1.6}
+          >
+            {k === 0 ? (
+              <circle r="5" />
+            ) : (
+              <path d={k === 1 ? "M0 -6L6 5H-6Z" : "M0 -6L6 0 0 6 -6 0Z"} />
+            )}
+          </g>
+        ))}
         <g transform={"translate(" + Math.max(left, Math.min(right - 10, x(seen))) + " 13)"}>
           <text textAnchor="middle" y="4" style={{ fill: "var(--blue)", fontWeight: 600 }}>
             {date.id}
