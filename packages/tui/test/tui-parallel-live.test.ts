@@ -122,7 +122,7 @@ describe("TUI live tool polling when spinner is not ticking", () => {
     expect(frame0).toContain("rm -rf dist");
     expect(frame0).not.toContain("Running...");
     expect(frame0).toContain("$ pnpm test");
-    expect(frame0).toContain("running ·  0.0s · 2.0 KiB/s · last  0s ago");
+    expect(frame0).toContain("running   0.0s | 2.0 KiB/s | last  0s ago");
     // Spinner stopped, replaced by single live-tool polling timer.
     expect(vi.getTimerCount()).toBe(1);
 
@@ -134,7 +134,7 @@ describe("TUI live tool polling when spinner is not ticking", () => {
     expect(written1).toContain("0.4s");
     const frame1 = stripTerminalSequences(screen.getRenderedLines(90).join("\n"));
     expect(frame1).toContain("Run this command?");
-    expect(frame1).toContain("running ·  0.4s · 2.0 KiB/s · last  0s ago");
+    expect(frame1).toContain("running   0.4s | 2.0 KiB/s | last  0s ago");
 
     // Advance past 1s rate window and 5s quiet threshold while approval B is still open.
     term.writes.length = 0;
@@ -145,7 +145,7 @@ describe("TUI live tool polling when spinner is not ticking", () => {
     expect(written2).toContain("5.6s");
     const frame2 = stripTerminalSequences(screen.getRenderedLines(90).join("\n"));
     expect(frame2).toContain("Run this command?");
-    expect(frame2).toContain("quiet ·  5.6s ·     0 B/s · last  5s ago");
+    expect(frame2).toContain("quiet   5.6s |     0 B/s | last  5s ago");
 
     // Resolving approval B restores spinner and stops fallback live-tool polling (still 1 timer).
     screen.clearApproval();
@@ -261,7 +261,7 @@ describe("TUI live tool polling when spinner is not ticking", () => {
     elapsedMs = 1_200;
     await vi.advanceTimersByTimeAsync(220);
     expect(stripTerminalSequences(screen.getRenderedLines(90).join("\n"))).toContain(
-      "exit 0 · 1.2s",
+      "exit 0  1.2s",
     );
     expect(vi.getTimerCount()).toBe(0);
 

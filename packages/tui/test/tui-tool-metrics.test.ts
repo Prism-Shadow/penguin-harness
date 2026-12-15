@@ -162,10 +162,11 @@ describe("TUI live per-tool metrics wiring", () => {
 
     const frame0 = stripTerminalSequences(screen.getRenderedLines(90).join("\n"));
     expect(frame0).toContain("$ echo ok");
-    expect(frame0).toContain("exit 0 · 50ms");
+    expect(frame0).toContain("exit 0  50ms | 3 B");
     expect(frame0).toContain("$ pnpm build");
     expect(frame0).not.toContain("pnpm build  running");
-    expect(frame0).toContain("running ·  0.0s · 2.0 KiB/s · last  0s ago");
+    expect(frame0).toContain("running   0.0s | 2.0 KiB/s | last  0s ago");
+    expect(frame0).toMatch(/running   0\.0s \| 2\.0 KiB\/s \| last  0s ago\s+ctx\s+~512 tok/);
 
     // Advance monotonic clock + spinner WITHOUT any new transcript events or screen.update().
     term.writes.length = 0;
@@ -174,7 +175,7 @@ describe("TUI live per-tool metrics wiring", () => {
     const written1 = stripTerminalSequences(term.writes.join(""));
     expect(written1).toContain("0.4s");
     const frame1 = stripTerminalSequences(screen.getRenderedLines(90).join("\n"));
-    expect(frame1).toContain("running ·  0.4s · 2.0 KiB/s · last  0s ago");
+    expect(frame1).toContain("running   0.4s | 2.0 KiB/s | last  0s ago");
 
     // Advance past 1s rate window and 5s quiet threshold with still zero new output.
     term.writes.length = 0;
@@ -184,7 +185,7 @@ describe("TUI live per-tool metrics wiring", () => {
     expect(written2).toContain("quiet");
     expect(written2).toContain("5.6s");
     const frame2 = stripTerminalSequences(screen.getRenderedLines(90).join("\n"));
-    expect(frame2).toContain("quiet ·  5.6s ·     0 B/s · last  5s ago");
+    expect(frame2).toContain("quiet   5.6s |     0 B/s | last  5s ago");
 
     // Verify TranscriptView sticky layout index bumps on live ticks and preserves settled rows.
     const view = makeView(false);
@@ -201,7 +202,7 @@ describe("TUI live per-tool metrics wiring", () => {
     const layoutB = view.getStickyPromptLayout(90);
     expect(layoutB.version).toBeGreaterThan(layoutA.version);
     expect(snapB[0]).toBe(settledHeaderRef);
-    expect(stripTerminalSequences(snapB.join("\n"))).toContain("quiet ·  6.2s");
+    expect(stripTerminalSequences(snapB.join("\n"))).toContain("quiet   6.2s");
 
     // Settle the live tool and verify polling stops completely.
     tr.handle(
@@ -218,8 +219,8 @@ describe("TUI live per-tool metrics wiring", () => {
     screen.update({ items: settledItems, activity: { status: "idle" } });
     const settledFrame = stripTerminalSequences(screen.getRenderedLines(90).join("\n"));
     expect(settledFrame).toContain("$ pnpm build");
-    expect(settledFrame).toContain("exit 0 · 6.2s · 2 KiB");
-    expect(settledFrame).not.toMatch(/running ·|quiet ·|KiB\/s|B\/s/);
+    expect(settledFrame).toMatch(/exit 0  6\.2s \| 2 KiB\s+ctx ~512 tok/);
+    expect(settledFrame).not.toMatch(/running\s+\d|quiet\s+\d|KiB\/s|B\/s/);
 
     pollSpy.mockClear();
     view.setItems(settledItems);
@@ -279,9 +280,9 @@ describe("TUI live per-tool metrics wiring", () => {
     nowMono = 1_800;
     const livePlain = stripTerminalSequences(view.render(100).join("\n"));
     expect(livePlain).toContain("$ echo parent");
-    expect(livePlain).toContain("exit 0 · 100ms");
+    expect(livePlain).toContain("exit 0  100ms");
     expect(livePlain).toContain("1 active tool");
-    expect(livePlain).toContain("running ·  0.3s · 1.0 KiB/s");
+    expect(livePlain).toContain("running   0.3s | 1.0 KiB/s");
 
     // Settle child with exit 2; parent must remain green exit 0.
     tr.handle(
@@ -299,9 +300,9 @@ describe("TUI live per-tool metrics wiring", () => {
     view.setItems(settledItems);
     const settledPlain = stripTerminalSequences(view.render(100).join("\n"));
     expect(settledPlain).toContain("$ echo parent");
-    expect(settledPlain).toContain("exit 0 · 100ms");
+    expect(settledPlain).toContain("exit 0  100ms");
     expect(settledPlain).toMatch(/\$ pnpm child-test\n\s*\[agent-pha\]/);
-    expect(settledPlain).toContain("exit 2 · 300ms");
+    expect(settledPlain).toContain("exit 2  300ms");
   });
 
   it("treats structured outcomes as authoritative over spoofed stdout and keeps rg exit 1 non-failing", () => {
@@ -369,19 +370,20 @@ describe("TUI live per-tool metrics wiring", () => {
     const plain = stripTerminalSequences(raw);
 
     expect(plain).toContain('$ echo "[exit code: 2]"');
-    expect(plain).toContain("exit 0 · 15ms");
+    expect(plain).toContain("exit 0  15ms");
     expect(plain).toContain("$ echo hi");
     expect(plain).not.toMatch(/\$ echo hi[\s\S]*?failed[\s\S]*?\$ rg needle src\//);
     expect(plain).toContain("$ rg needle src/");
-    expect(plain).toContain("exit 1 · 20ms · 0 matches");
+    const rgSection = plain.slice(plain.indexOf("$ rg needle src/"), plain.indexOf("$ tsc"));
+    expect(rgSection).toContain("exit 1  20ms | 0 matches");
     expect(raw).not.toContain(fail("exit 1"));
     const tscSection = plain.slice(plain.indexOf("$ tsc"), plain.indexOf("$ sleep 99"));
-    expect(tscSection).toContain("exit 2 · 100ms");
+    expect(tscSection).toContain("exit 2  100ms");
     expect(tscSection).toContain("error TS2322: bad");
     expect(tscSection).not.toContain("[exit code: 2]");
     expect(raw).toContain(fail("exit 2"));
     expect(plain).toContain("$ sleep 99");
-    expect(plain).toContain("signal SIGTERM · 100ms");
+    expect(plain).toContain("signal SIGTERM  100ms");
     expect(raw).toContain(fail("signal SIGTERM"));
   });
 
@@ -417,9 +419,9 @@ describe("TUI live per-tool metrics wiring", () => {
     const collapsedPlain = collapsed.join("\n");
     expect(collapsedPlain).toContain("Read src/cfg.ts");
     expect(collapsedPlain).not.toContain("(6 lines)");
-    expect(collapsedPlain).toContain("12ms · 6 lines");
+    expect(collapsedPlain).toMatch(/12ms \| 6 lines\s+ctx ~\d+ tok/);
     expect(collapsedPlain).toContain("$ rg foo src/");
-    expect(collapsedPlain).toContain("exit 0 · 25ms · 4 matches (2 files)");
+    expect(collapsedPlain).toMatch(/exit 0  25ms \| 4 matches \(2 files\)/);
     expect(collapsedPlain).not.toContain("4 matches in 2 files");
 
     // Re-projecting after an unrelated trailing item preserves settled tool cached line refs.
@@ -430,13 +432,16 @@ describe("TUI live per-tool metrics wiring", () => {
     expect(rerendered[0]).toBe(collapsed[0]);
     expect(rerendered[1]).toBe(collapsed[1]);
 
-    // Ctrl+O reveals verbatim read_file and rg output while keeping stats lines.
+    // Ctrl+O reveals verbatim read_file and rg output while keeping stats + collapse hint inline on one line.
     view.updateRenderOptions({ toolsExpanded: true });
-    const expandedPlain = view.render(100).join("\n");
-    expect(expandedPlain).toContain("12ms · 6 lines");
+    const expandedLines = view.render(120);
+    const expandedPlain = expandedLines.join("\n");
+    expect(expandedPlain).toContain("12ms | 6 lines");
     expect(expandedPlain).toContain("const v0 = 0;");
     expect(expandedPlain).toContain("src/b.ts:8:foo");
-    expect(expandedPlain).toContain("Ctrl+O to collapse");
+    const collapseFooter = expandedLines.find((line) => line.includes("Ctrl+O to collapse"));
+    expect(collapseFooter).toBeDefined();
+    expect(collapseFooter!).toMatch(/12ms \| 6 lines \| Ctrl\+O to collapse\s+ctx ~\d+ tok/);
   });
 
   it("never fabricates legacy search counts when metrics exist and fails unconfirmed search exit 1", () => {
@@ -503,7 +508,7 @@ describe("TUI live per-tool metrics wiring", () => {
     const plain = stripTerminalSequences(raw);
 
     expect(plain).toContain(`$ ${printfCmd}`);
-    expect(plain).toContain("exit 0 · 15ms");
+    expect(plain).toContain("exit 0  15ms");
     expect(plain).not.toContain("3 files");
     expect(plain).toContain("alpha");
     expect(plain).toContain("gamma");

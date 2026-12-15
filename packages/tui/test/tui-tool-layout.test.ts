@@ -2,14 +2,19 @@
  * Integration tests for Pi-style tool call block layout in the TUI transcript.
  *
  * Scenarios:
- * - Command-first rendering (`$ <shell>` across pending, running, done, and failed states) with no
- *   explanation on the command row, omission hint above output, last up to 5 contiguous output
- *   lines, and separated telemetry/metrics last (exit/bytes for settled, elapsed/rate for live).
- * - Long collapsed command wrapping (capped at 3 rows), subtle tinted backgrounds in color mode,
- *   and visual blank-line separation between consecutive tool blocks.
- * - Narrow CJK rendering within strict column bounds, zero-ANSI `NO_COLOR` mode, diagnostic focus
- *   for errors/diffs without synthetic test-summary shortcuts, and `Ctrl+O` expansion showing the
- *   explanation separately alongside full output.
+ * - Given pending, live, settled, and failed shell commands, when rendered, then `$ <shell>` leads
+ *   without explanation, omission hint precedes up to 5 output lines, and a single pipe-separated
+ *   bottom stats row aligns status/outcome+elapsed left and positive context estimates right.
+ * - Given long collapsed commands and consecutive tool blocks, when rendered, then commands cap at
+ *   3 rows with visual blank-line separation between blocks.
+ * - Given narrow CJK tools with `estimatedOutputTokens`, when rendered, then lower-priority bytes
+ *   omit before context while status/exit stays paramount within strict column bounds.
+ * - Given `NO_COLOR` mode, when rendered, then zero ANSI escapes are emitted while preserving
+ *   pipe-separated footer ordering and right-aligned context estimates.
+ * - Given expanded (`Ctrl+O`) tools with `estimatedOutputTokens`, when rendered at 120 cols vs
+ *   narrow widths, then `Ctrl+O to collapse` shares the single bottom row before right-aligned
+ *   context when all fit and falls back cleanly on narrow widths; grouped reads reveal individual
+ *   estimates on `Ctrl+O`.
  */
 import { stripTerminalSequences, visibleWidth, type Terminal } from "@earendil-works/pi-tui";
 import {
@@ -112,6 +117,7 @@ function settledCommandMetrics(
   id: string,
   elapsedMs: number,
   rawOutputBytes: number,
+  estimatedOutputTokens?: number,
 ): ToolCallMetrics {
   return {
     key: `m:${id}`,
@@ -128,6 +134,7 @@ function settledCommandMetrics(
     lastOutputAgeMs: null,
     rateBytesPerSec: null,
     receivedOutputBytes: rawOutputBytes,
+    ...(estimatedOutputTokens !== undefined ? { estimatedOutputTokens } : {}),
     approvalPending: false,
     command: { exitCode: 0, signal: null, background: false, rawOutputBytes },
   };
@@ -246,34 +253,39 @@ describe("Pi-style tool layout integration", () => {
     expect(rows[liveIdx]).not.toContain("Stream build output");
     expect(rows[failIdx]).not.toContain("Run broken script");
 
-    // Settled block order: `$ command` -> omission hint -> last up to 5 contiguous lines -> separated metrics (exit/bytes).
+    // Settled block order: `$ command` -> omission hint -> last up to 5 contiguous lines -> separated metrics (exit/bytes + right-aligned ctx).
     const doneBlock = rows.slice(doneIdx, liveIdx);
     const doneFirstOutIdx = doneBlock.findIndex((r) => r.includes("out-06"));
     const doneLastOutIdx = doneBlock.findIndex((r) => r.includes("out-10"));
     const doneOmitIdx = doneBlock.findIndex((r) => /\b5\b.*(?:line|omitted|earlier|more)/i.test(r));
-    const doneMetricsIdx = doneBlock.findIndex((r) => r.includes("exit 0") && r.includes("2 KiB"));
+    const doneMetricsIdx = doneBlock.findIndex(
+      (r) => r.includes("exit 0  110ms | 2 KiB") && /ctx ~\d+ tok/.test(r),
+    );
     expect(doneBlock.join("\n")).not.toContain("out-01");
     expect(doneBlock.join("\n")).not.toContain("out-05");
     expect(doneOmitIdx).toBeGreaterThan(0);
     expect(doneFirstOutIdx).toBeGreaterThan(doneOmitIdx);
     expect(doneLastOutIdx).toBeGreaterThan(doneFirstOutIdx);
     expect(doneMetricsIdx).toBeGreaterThan(doneLastOutIdx);
+    expect(doneBlock[doneMetricsIdx]).not.toContain("·");
 
-    // Live block order: `$ command` -> output -> separated live rate metrics last.
+    // Live block order: `$ command` -> output -> separated live rate metrics + right-aligned ctx last.
     const liveBlock = rows.slice(liveIdx, failIdx);
     const liveLastOutIdx = liveBlock.findIndex((r) => r.includes("live-7"));
     const liveMetricsIdx = liveBlock.findIndex(
-      (r) => r.includes("running") && /(?:B\/s|KiB\/s)/.test(r),
+      (r) => r.includes("running") && /(?:B\/s|KiB\/s)/.test(r) && /ctx\s+~\d+ tok/.test(r),
     );
     expect(liveLastOutIdx).toBeGreaterThan(0);
     expect(liveMetricsIdx).toBeGreaterThan(liveLastOutIdx);
+    expect(liveBlock[liveMetricsIdx]).not.toContain("·");
 
     // Failed block order: `$ command` -> diagnostic output -> exit 2 metrics last.
     const failBlock = rows.slice(failIdx);
     const failDiagIdx = failBlock.findIndex((r) => r.includes("TypeError: invalid payload"));
-    const failMetricsIdx = failBlock.findIndex((r) => r.includes("exit 2"));
+    const failMetricsIdx = failBlock.findIndex((r) => r.includes("exit 2  70ms | 64 B"));
     expect(failDiagIdx).toBeGreaterThan(0);
     expect(failMetricsIdx).toBeGreaterThan(failDiagIdx);
+    expect(failBlock[failMetricsIdx]).not.toContain("·");
   });
 
   it("wraps long collapsed commands up to 3 rows and separates consecutive tool blocks", () => {
@@ -321,7 +333,10 @@ describe("Pi-style tool layout integration", () => {
     expect(rows.slice(firstOutIdx + 1, secondCmdIdx).some((r) => r.trim() === "")).toBe(true);
   });
 
-  it("keeps narrow CJK commands, output, and metrics within column bounds", () => {
+  it("keeps narrow CJK commands, output, and metrics within column bounds while preserving context", () => {
+    // Given a narrow 36-col Chinese tool call with exit 0, elapsed, bytes, and positive estimatedOutputTokens
+    // When rendered
+    // Then lower-priority bytes omit before context, status stays left, context aligns right, and no line exceeds 36 cols
     const view = makeView({ color: false, locale: "zh" });
     view.setItems([
       {
@@ -334,7 +349,7 @@ describe("Pi-style tool layout integration", () => {
           { length: 7 },
           (_, i) => `第${i + 1}行：中文日志内容测试窄屏折行宽度`,
         ).join("\n"),
-        metrics: settledCommandMetrics("t-cjk", 140, 512),
+        metrics: settledCommandMetrics("t-cjk", 140, 512, 1_200),
       },
     ]);
 
@@ -345,13 +360,14 @@ describe("Pi-style tool layout integration", () => {
 
     const cmdIdx = rows.findIndex((r) => r.includes("$ echo"));
     const tailIdx = rows.findIndex((r) => r.includes("第7行"));
-    const metricsIdx = rows.findIndex(
-      (r) => r.includes("512 B") || r.includes("exit 0") || r.includes("退出 0"),
-    );
+    const metricsIdx = rows.findIndex((r) => r.includes("退出 0") && r.includes("ctx ~1.2k tok"));
     expect(cmdIdx).toBeGreaterThanOrEqual(0);
     expect(rows[cmdIdx]).not.toContain("检查中文日志输出");
     expect(tailIdx).toBeGreaterThan(cmdIdx);
     expect(metricsIdx).toBeGreaterThan(tailIdx);
+    expect(rows[metricsIdx]!.trim()).toMatch(/^退出 0\s+140ms\s+ctx ~1\.2k tok$/);
+    expect(rows[metricsIdx]).not.toContain("512 B");
+    expect(rows[metricsIdx]).not.toContain("|");
   });
 
   it("emits zero ANSI escapes in NO_COLOR mode while preserving ordering and separation", () => {
@@ -369,7 +385,7 @@ describe("Pi-style tool layout integration", () => {
             summary: "Check status ($ git status --short)",
             status: "done",
             output: "M a.ts\nM b.ts\n",
-            metrics: settledCommandMetrics("nc-1", 42, 14),
+            metrics: settledCommandMetrics("nc-1", 42, 14, 1_200),
           },
           {
             id: "nc-2",
@@ -392,12 +408,16 @@ describe("Pi-style tool layout integration", () => {
 
     const cmd1Idx = lines.findIndex((l) => l.includes("$ git status --short"));
     const out1Idx = lines.findIndex((l) => l.includes("M b.ts"));
-    const met1Idx = lines.findIndex((l) => l.includes("exit 0") && l.includes("14 B"));
+    const met1Idx = lines.findIndex(
+      (l) => l.includes("exit 0  42ms | 14 B") && l.includes("ctx ~1.2k tok"),
+    );
     const cmd2Idx = lines.findIndex((l) => l.includes("$ git rev-parse --short HEAD"));
     expect(cmd1Idx).toBeGreaterThanOrEqual(0);
     expect(lines[cmd1Idx]).not.toContain("Check status");
     expect(out1Idx).toBeGreaterThan(cmd1Idx);
     expect(met1Idx).toBeGreaterThan(out1Idx);
+    expect(lines[met1Idx]).not.toContain("·");
+    expect(lines[met1Idx]!.trimEnd().endsWith("ctx ~1.2k tok")).toBe(true);
     expect(cmd2Idx).toBeGreaterThan(met1Idx);
     expect(lines.slice(met1Idx + 1, cmd2Idx).some((l) => l.trim() === "")).toBe(true);
   });
@@ -485,5 +505,72 @@ describe("Pi-style tool layout integration", () => {
     const recollapsed = plainRows(screen.getRenderedLines(90)).join("\n");
     expect(recollapsed).not.toContain("step-01 setup");
     expect(recollapsed).toContain("tail-marker-last-line");
+  });
+
+  it("keeps Ctrl+O collapse hint on the same bottom line before right-aligned ctx at 120 cols and falls back on narrow", () => {
+    // Given an expanded tool with metrics + estimatedOutputTokens and grouped read tools
+    // When rendered at 120 cols (wide) and 50 cols (narrow), and toggled with Ctrl+O
+    // Then wide keeps stats | Ctrl+O to collapse ... ctx ~1.2k tok on ONE line, narrow falls back to two lines,
+    // and grouped reads omit per-tool ctx until Ctrl+O expands individual read blocks
+    const view = makeView({ color: true, toolsExpanded: true });
+    view.setItems([
+      {
+        id: "exp-1",
+        kind: "tool",
+        name: "exec_command",
+        summary: "Run suite ($ vitest run)",
+        status: "done",
+        output: Array.from({ length: 8 }, (_, i) => `line-${i + 1}`).join("\n"),
+        metrics: settledCommandMetrics("exp-1", 1_240, 4_300, 1_200),
+      },
+    ]);
+
+    const wideRaw = view.render(120);
+    const wideRows = plainRows(wideRaw);
+    for (const line of wideRaw) expect(visibleWidth(line)).toBeLessThanOrEqual(120);
+    const wideFooterRows = wideRows.filter(
+      (r) =>
+        r.includes("exit 0") || r.includes("Ctrl+O to collapse") || r.includes("ctx ~1.2k tok"),
+    );
+    expect(wideFooterRows).toHaveLength(1);
+    const singleFooter = wideFooterRows[0]!;
+    expect(singleFooter.trim()).toMatch(
+      /^exit 0  1\.2s \| 4\.2 KiB \| Ctrl\+O to collapse\s{2,}ctx ~1\.2k tok$/,
+    );
+    expect(singleFooter).not.toContain("·");
+
+    // Narrow 50-col expanded render cannot fit all left fields + hint + ctx on one row, so it falls back cleanly.
+    const narrowRaw = view.render(50);
+    const narrowRows = plainRows(narrowRaw);
+    for (const line of narrowRaw) expect(visibleWidth(line)).toBeLessThanOrEqual(50);
+    const hintIdx = narrowRows.findIndex((r) => r.includes("Ctrl+O to collapse"));
+    const statsIdx = narrowRows.findIndex(
+      (r) => r.includes("exit 0") && r.includes("ctx ~1.2k tok"),
+    );
+    expect(hintIdx).toBeGreaterThan(0);
+    expect(statsIdx).toBe(hintIdx + 1);
+
+    // Grouped read summaries stay compact collapsed and reveal individual ctx estimates on Ctrl+O.
+    const tr = new Transcript({ now: () => 1_000 });
+    const t = getMessages("en");
+    const copy = getTuiCopy("en");
+    tr.handle(callRec("rd-1", "read_file", { file_path: "src/a.ts" }, 0));
+    tr.handle(partialOut("rd-1", "start", "", 0));
+    tr.handle(doneOut("rd-1", `1\t${"a".repeat(400)}\n`, "completed", 10));
+    tr.handle(callRec("rd-2", "read_file", { file_path: "src/b.ts" }, 20));
+    tr.handle(partialOut("rd-2", "start", "", 20));
+    tr.handle(doneOut("rd-2", `1\t${"b".repeat(800)}\n`, "completed", 35));
+
+    const groupedView = makeView({ color: false, toolsExpanded: false });
+    groupedView.setItems(projectTranscriptItems(tr.entries, [], t, copy, tr.subagents, tr));
+    const collapsedGroup = plainRows(groupedView.render(100)).join("\n");
+    expect(collapsedGroup).toContain("Read src/a.ts, src/b.ts");
+    expect(collapsedGroup).not.toContain("ctx ~");
+
+    groupedView.updateRenderOptions({ toolsExpanded: true });
+    const expandedReads = plainRows(groupedView.render(100));
+    const readFooterRows = expandedReads.filter((r) => /ctx ~\d+ tok/.test(r));
+    expect(readFooterRows).toHaveLength(2);
+    expect(readFooterRows[1]).toContain("Ctrl+O to collapse");
   });
 });

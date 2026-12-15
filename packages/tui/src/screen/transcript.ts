@@ -44,7 +44,7 @@ import {
   type ToolOutputHighlightContext,
 } from "./tool-highlight.js";
 import { sanitizeAndRedactSingleLine } from "./tool-redact.js";
-import { renderToolStats } from "./tool-stats.js";
+import { renderToolStats, renderToolStatsWithHint } from "./tool-stats.js";
 import {
   ACTIVE_METRIC_PHASES,
   COLLAPSED_COMMAND_MAX_ROWS,
@@ -1382,12 +1382,27 @@ class ToolCallComponent implements Component {
     const footerTarget: string[] = [];
     if (footerRow.length > 0 && collapseHint.length > 0) {
       if (hasOutputSection) footerTarget.push("");
-      const combined = `${footerRow}${theme.dim(" · ")}${collapseHint}`;
-      if (visibleWidth(combined) <= innerWidth) {
-        footerTarget.push(combined);
+      const inlineWithHint =
+        this.metrics !== undefined && statsRow.length > 0
+          ? renderToolStatsWithHint(
+              this.metrics,
+              copy.toolOutputCollapseHint,
+              innerWidth + 2,
+              theme,
+              copy.locale,
+            )
+          : null;
+      if (inlineWithHint !== null) {
+        footerTarget.push(normalizeStatsRow(inlineWithHint));
       } else {
-        footerTarget.push(truncateToWidth(collapseHint, innerWidth, "…"));
-        footerTarget.push(footerRow);
+        const combined =
+          statsRow.length === 0 ? `${footerRow}${theme.dim(" | ")}${collapseHint}` : "";
+        if (combined.length > 0 && visibleWidth(combined) <= innerWidth) {
+          footerTarget.push(combined);
+        } else {
+          footerTarget.push(truncateToWidth(collapseHint, innerWidth, "…"));
+          footerTarget.push(footerRow);
+        }
       }
     } else if (footerRow.length > 0) {
       if (hasOutputSection) footerTarget.push("");
