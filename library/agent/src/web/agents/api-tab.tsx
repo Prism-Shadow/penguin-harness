@@ -627,7 +627,7 @@ export function ApiTabView(p: ApiTabViewProps) {
           <Card>
             <CardHeader>
               <CardTitle>{S.agent.apiExamples}</CardTitle>
-              <CardAction className="flex flex-wrap gap-2">
+              <CardAction>
                 <Button
                   variant="outline"
                   size="sm"

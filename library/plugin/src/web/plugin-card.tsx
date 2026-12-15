@@ -506,6 +506,15 @@ export function PluginCard(props: PluginCardProps) {
   };
 
   const hint = statusHint(row, status, usage);
+  // One rule for the card and the sheet: a plugin installed anywhere (a server module in any state
+  // but none, or on an Agent) is managed, incompatible or not, since the flow is where it is
+  // removed; one this build cannot run and installed nowhere holds its install on both, with the
+  // same reason on hover.
+  const installedAnywhere =
+    (row.module !== undefined && row.module.state !== "none") ||
+    (props.pending !== true && (usage?.usedBy.length ?? 0) > 0);
+  const incompatibleHeld = status === "incompatible" && !installedAnywhere;
+  const incompatibleHint = rowNote(row) ?? hint;
   const version = rowVersion(row);
   const description = rowShortDescription(row, locale);
   // What the dialogs below call the plugin: what its card does.
@@ -679,8 +688,12 @@ export function PluginCard(props: PluginCardProps) {
         // Under way, the step is said in words at every width: a spinner alone says nothing.
         words={props.busy ? "always" : words}
         busy={props.busy}
-        disabled={props.blocked || held}
-        {...(held ? { hint: S.plugins.installModel.adminOnly } : {})}
+        disabled={props.blocked || held || incompatibleHeld}
+        {...(held
+          ? { hint: S.plugins.installModel.adminOnly }
+          : incompatibleHeld
+            ? { hint: incompatibleHint }
+            : {})}
         onClick={() => setInstallOpen(true)}
       />
     );
@@ -1198,10 +1211,11 @@ export function PluginCard(props: PluginCardProps) {
     // once it is on an Agent or the server (the flow, where the Agents still without it are one
     // click away and the server copy is removed), Update when copies are behind. Where it stands
     // is the state badge's (`stateBadge`), beside the version. Incompatible, or not on that
-    // machine, the action is held and says why on hover. Until this server has said what its own
-    // Agents hold, it is Install, held.
+    // machine, the action is held and says why on hover; incompatible but installed somewhere, it
+    // is Manage install, as in the sheet (`incompatibleHeld`). Until this server has said what its
+    // own Agents hold, it is Install, held.
     const badgeVersion = local?.version ?? version;
-    const stateHeld = status === "incompatible" || status === "not-here";
+    const stateHeld = status === "not-here" || incompatibleHeld;
     const installLabel = () => {
       if (props.busy) return installStepWords(props.progress, props.stage, true);
       // The badge keeps the local version. Name the destination only when it differs.

@@ -131,12 +131,19 @@ export function MembersSection({ projectId, isOwner }: { projectId: string; isOw
             <ItemContent>
               <ItemTitle>{m.userId}</ItemTitle>
             </ItemContent>
-            <ItemActions>
+            {/* Every row is a button's height, with or without Remove; while the viewer can
+                remove members, Remove has a slot of its own on every row (empty on the owner's
+                and the viewer's own), so the role badges end on one x. */}
+            <ItemActions className="min-h-7">
               <Badge variant="secondary">{S.project.roleName(m.role)}</Badge>
-              {isOwner && m.role !== "owner" && m.userId !== user?.userId && (
-                <Button size="sm" variant="ghost" onClick={() => setRemoving(m.userId)}>
-                  {S.project.removeMember}
-                </Button>
+              {isOwner && (
+                <span className="flex w-18 justify-end">
+                  {m.role !== "owner" && m.userId !== user?.userId && (
+                    <Button size="sm" variant="ghost" onClick={() => setRemoving(m.userId)}>
+                      {S.project.removeMember}
+                    </Button>
+                  )}
+                </span>
               )}
             </ItemActions>
           </Item>

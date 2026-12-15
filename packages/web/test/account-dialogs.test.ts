@@ -134,6 +134,47 @@ describe("changing one's password", () => {
   });
 });
 
+/**
+ * d4 W3-01 (regression of d2-004 meeting d3 K3-04): the Users table never scrolls sideways by a
+ * hair. The last ghost label ends on the Actions head's text edge (d2-004) because the head's end
+ * padding is the small ghost button's inset and the actions cell has none — not because the
+ * buttons are pulled past the cell, which overflowed the TableContainer by 4px and armed its full
+ * end fade over 'Delete'. The phone's ⋯ cell keeps the kit's cell padding.
+ */
+describe("the users table's actions column", () => {
+  beforeAll(() => setActiveStrings(en));
+  afterAll(() => setActiveStrings(zh));
+  afterEach(async () => {
+    await unmountAll();
+  });
+
+  it("ends the last label on the head's edge inside the cell, with nothing pulled past it", async () => {
+    stubFetch((request) => {
+      if (request.path === "/api/me") return json(ADMIN_ME);
+      if (request.path === "/api/admin/users") {
+        return json({
+          users: [
+            { userId: "admin", isAdmin: true, createdAt: "2026-08-17T06:06:00Z" },
+            { userId: "alice", isAdmin: false, createdAt: "2026-11-15T06:06:00Z" },
+          ],
+        });
+      }
+      return apiError(404, "not_found");
+    });
+    await mount(h(AuthProvider, null, h(AdminUsersSection), h(UnsavedPrompt)));
+    await waitFor(() => document.querySelectorAll("tbody tr").length === 2);
+    const inset = "pe-[calc(var(--spacing)*2.5+1px)]";
+    const head = [...document.querySelectorAll("th")].at(-1)!;
+    expect(head.className).toContain(`sm:${inset}`);
+    for (const row of document.querySelectorAll("tbody tr")) {
+      const cell = row.querySelector("td:last-child")!;
+      expect(cell.className).toContain("sm:pe-0");
+      // No descendant is pulled out of the cell by a negative end margin.
+      expect(cell.innerHTML).not.toMatch(/-me-\[/);
+    }
+  });
+});
+
 describe("adding a user", () => {
   beforeAll(() => setActiveStrings(en));
   afterAll(() => setActiveStrings(zh));

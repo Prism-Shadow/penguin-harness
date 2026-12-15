@@ -206,9 +206,12 @@ export function ChartCard({
       <ContextMenu open={contextOpen} onOpenChange={setContextOpen}>
         <ContextMenuTrigger
           render={
+            // The box is the layout's fixed node: name, role and the footer line fit it inside
+            // its padding (py-2.5, a 1-unit gap) and the footer settles on the bottom padding;
+            // with p-3 and gap-y-2 the footer hung 6px into the bottom padding.
             <EntityCard
               aria-label={employee.name}
-              className="absolute inset-0 gap-x-3 gap-y-2 p-3"
+              className="absolute inset-0 gap-x-3 gap-y-1 px-3 py-2.5"
             />
           }
         >

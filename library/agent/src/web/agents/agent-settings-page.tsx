@@ -1477,21 +1477,24 @@ function ToolsTab({ data, onSave }: FormTabProps) {
     }
   };
 
-  // The stacked form (a column under 40rem): each row wraps as a flex line, reordered so the
+  // The stacked form (a column under 44rem): each row wraps as a flex line, reordered so the
   // name, the switch and delete share the first line, the permission takes the second and the
   // two numbers split the third.
   // Half the kit's cell gutter between columns (the table's outer edges keep it), so every
-  // control shows its whole value and placeholder in a 40rem column in both languages.
+  // control shows its whole value and placeholder in a 44rem column in both languages.
+  // Every breakpoint below is the one width, 44rem (written out each time, since the class
+  // scanner reads literal names): from 44rem the name column keeps at least 150px, a 14ch mono
+  // name and its gutters; at 40rem it fell to ~103px and cut 'exec_command' to 'exec_comm…'.
   const tightCells = "*:px-1 *:first:ps-2 *:last:pe-2";
-  const stackedOnly = "hidden @max-[40rem]/tools:block";
+  const stackedOnly = "hidden @max-[44rem]/tools:block";
   const stackedRow =
-    "@max-[40rem]/tools:flex @max-[40rem]/tools:flex-wrap @max-[40rem]/tools:items-start @max-[40rem]/tools:gap-x-2 @max-[40rem]/tools:gap-y-3 @max-[40rem]/tools:py-3 @max-[40rem]/tools:*:p-0 @max-[40rem]/tools:*:shadow-none @max-[40rem]/tools:not-last:border-b";
+    "@max-[44rem]/tools:flex @max-[44rem]/tools:flex-wrap @max-[44rem]/tools:items-start @max-[44rem]/tools:gap-x-2 @max-[44rem]/tools:gap-y-3 @max-[44rem]/tools:py-3 @max-[44rem]/tools:*:p-0 @max-[44rem]/tools:*:shadow-none @max-[44rem]/tools:not-last:border-b";
   const stacked = {
-    name: "@max-[40rem]/tools:order-1 @max-[40rem]/tools:min-w-0 @max-[40rem]/tools:flex-1",
-    permission: "@max-[40rem]/tools:order-4 @max-[40rem]/tools:basis-full",
-    number: "@max-[40rem]/tools:order-5 @max-[40rem]/tools:min-w-0 @max-[40rem]/tools:flex-1",
-    callDescription: "@max-[40rem]/tools:order-2",
-    remove: "@max-[40rem]/tools:order-3",
+    name: "@max-[44rem]/tools:order-1 @max-[44rem]/tools:min-w-0 @max-[44rem]/tools:flex-1",
+    permission: "@max-[44rem]/tools:order-4 @max-[44rem]/tools:basis-full",
+    number: "@max-[44rem]/tools:order-5 @max-[44rem]/tools:min-w-0 @max-[44rem]/tools:flex-1",
+    callDescription: "@max-[44rem]/tools:order-2",
+    remove: "@max-[44rem]/tools:order-3",
   };
 
   const cellError = (row: ToolRowDraft, field: ToolNumberField): string | undefined =>
@@ -1538,11 +1541,12 @@ function ToolsTab({ data, onSave }: FormTabProps) {
 
   return (
     <div ref={root} className="@container/tools flex flex-col gap-4">
-      {/* Fixed columns that fit a 40rem (640px) column in both languages, the delete column included.
+      {/* Fixed columns that fit a 44rem (704px) column in both languages, the delete column included,
+          with the name column left at least 150px wide so no built-in tool name is cut.
           Below that (measured on the tab's column, not the viewport) each tool is a stacked row:
           the name with its switch and delete, the permission across, then the two numbers side
           by side; the head row hides and each control carries its column's name. */}
-      <Table className="table-fixed @max-[40rem]/tools:block">
+      <Table className="table-fixed @max-[44rem]/tools:block">
         <colgroup>
           <col />
           <col className="w-31" />
@@ -1551,7 +1555,7 @@ function ToolsTab({ data, onSave }: FormTabProps) {
           <col className="w-22" />
           <col className="w-10" />
         </colgroup>
-        <TableHeader className="@max-[40rem]/tools:hidden">
+        <TableHeader className="@max-[44rem]/tools:hidden">
           <TableRow className={tightCells}>
             <TableHead className={headClass}>{S.common.name}</TableHead>
             <TableHead className={headClass}>{S.agent.toolPermission}</TableHead>
@@ -1570,7 +1574,7 @@ function ToolsTab({ data, onSave }: FormTabProps) {
             </TableHead>
           </TableRow>
         </TableHeader>
-        <TableBody className="@max-[40rem]/tools:block">
+        <TableBody className="@max-[44rem]/tools:block">
           {form.draft.map((row) => {
             const tool = stored.find((t) => t.name === row.name);
             return (

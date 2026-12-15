@@ -155,21 +155,21 @@ export function WorkspaceSelect({
     );
 
   // Form: a full-width trigger with a select's look (its label goes mono once a real path is set):
-  // the same recipe as the Select and the Model trigger beside it in a form — the select's
-  // insets (pl-2.5 pr-2), the value in ink at the field type size, a muted 16px caret at the end.
+  // the kit's field button, the same surface, edge, insets and type as the Select and the Model
+  // trigger beside it in a form, with a muted 16px caret at the end.
   if (variant === "form") {
     return (
       <>
         {withPath(
           <Button
-            variant="outline"
+            variant="field"
             size="default"
             disabled={disabled}
             aria-label={label && label !== fieldName ? `${label}, ${fieldName}` : fieldName}
             aria-haspopup="dialog"
             aria-expanded={open}
             onClick={() => setOpen(!open)}
-            className="w-full justify-start gap-1.5 pr-2 pl-2.5 text-base/5 font-normal text-foreground md:text-sm"
+            className="w-full justify-start gap-1.5"
           >
             <FolderIcon className="text-muted-foreground" />
             <span className={cn("min-w-0 flex-1 truncate text-start", trimmed && "font-mono")}>

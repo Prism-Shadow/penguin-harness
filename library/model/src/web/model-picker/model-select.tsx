@@ -125,7 +125,10 @@ export function ModelCatalogSelect({
       <ModelSelectorContent
         title={title}
         side={form ? "bottom" : "top"}
-        className="w-96"
+        // In the composer below sm the kit gives the popup the composer's width and edges (one
+        // footprint for every footer popup), so the call site sets a width only from sm; a form
+        // field's popup keeps its width everywhere (the kit caps it at the viewport less 2rem).
+        className={form ? "w-96" : "sm:w-96"}
         commandProps={picker.commandProps}
       >
         <ModelPickerBody

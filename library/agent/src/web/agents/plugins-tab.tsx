@@ -507,7 +507,8 @@ export function PluginsTab({
     <div className="flex flex-col gap-4">
       {/* The bar (the kit's sub-page-bar block): the switch spans the row on a phone and holds a
           fixed width from sm up, so its labels never move; the sub-page's own controls wrap under
-          it on a narrow screen. */}
+          it on a narrow screen. Wide enough that the longest label ('Workbenches') fits its quarter,
+          so the four segments are equal. */}
       <div className="flex flex-wrap items-center justify-between gap-2">
         <Segmented
           aria-label={S.agentPlugins.subNav}
@@ -515,7 +516,7 @@ export function PluginsTab({
           onValueChange={(next) => {
             if (next !== subPage) onSubPage(next as PluginsSubPage);
           }}
-          className={system ? "w-full sm:w-72" : "w-full sm:w-96"}
+          className={system ? "w-full sm:w-72" : "w-full sm:w-108"}
         >
           {PLUGINS_SUBPAGES.filter((key) => !system || key !== "hooks").map((key) => (
             <SegmentedItem key={key} value={key}>

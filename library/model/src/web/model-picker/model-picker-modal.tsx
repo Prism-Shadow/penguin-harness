@@ -51,8 +51,11 @@ import {
   ModelSelectorEmpty,
   ModelSelectorGroup,
   ModelSelectorInput,
+  ModelSelectorBadges,
   ModelSelectorItem,
+  ModelSelectorItemId,
   ModelSelectorList,
+  ModelSelectorName,
   ModelSelectorSeparator,
   Tooltip,
   TooltipContent,
@@ -407,41 +410,34 @@ function ModelRow({
   return (
     <ModelSelectorItem value={modelKey(model)} data-checked={current}>
       <ProviderMark id={group.id} label={group.provider.label} />
-      {/* The marks follow the name rather than the row's far edge, so each reads as part of the
-          model it describes. A long name wraps rather than truncating (two models that share a
-          prefix must stay apart); the marks follow it on its line while they fit and go under it
-          when they do not. kit-gap: the kit's ModelSelectorName truncates, so the row's name is a
-          plain span. */}
-      <span className="flex min-w-0 flex-1 flex-wrap items-center gap-x-1.5 gap-y-1">
-        <span
-          data-slot="model-selector-name"
-          className={`min-w-0 break-words${current ? " font-medium" : ""}`}
-        >
-          {modelLabel(model)}
-          {/* The upstream id, when the name is not it: the one place a picker shows it. */}
-          {modelLabel(model) !== model.modelId && (
-            <span className="ms-1.5 font-mono text-xs font-normal text-muted-foreground">
-              {model.modelId}
-            </span>
-          )}
-        </span>
-        <span className="flex flex-wrap items-center gap-1">
-        {tags.map((tag) =>
-          tag.title !== undefined ? (
-            <Tooltip key={tag.key}>
-              <TooltipTrigger render={<Badge variant={tagVariant(tag.tone)} />}>
+      {/* One line per model: the name stays whole (it wraps only when wider than the row by
+          itself: two models that share a prefix must stay apart), the upstream id after it takes
+          what is left and gives way first, and the marks follow on the same line, never wrapping. */}
+      <ModelSelectorName wrap className={current ? "font-medium" : undefined}>
+        {modelLabel(model)}
+      </ModelSelectorName>
+      {/* The upstream id, when the name is not it: the one place a picker shows it. */}
+      {modelLabel(model) !== model.modelId && (
+        <ModelSelectorItemId>{model.modelId}</ModelSelectorItemId>
+      )}
+      {tags.length > 0 && (
+        <ModelSelectorBadges>
+          {tags.map((tag) =>
+            tag.title !== undefined ? (
+              <Tooltip key={tag.key}>
+                <TooltipTrigger render={<Badge variant={tagVariant(tag.tone)} />}>
+                  {tag.label}
+                </TooltipTrigger>
+                <TooltipContent>{tag.title}</TooltipContent>
+              </Tooltip>
+            ) : (
+              <Badge key={tag.key} variant={tagVariant(tag.tone)}>
                 {tag.label}
-              </TooltipTrigger>
-              <TooltipContent>{tag.title}</TooltipContent>
-            </Tooltip>
-          ) : (
-            <Badge key={tag.key} variant={tagVariant(tag.tone)}>
-              {tag.label}
-            </Badge>
-          ),
-        )}
-        </span>
-      </span>
+              </Badge>
+            ),
+          )}
+        </ModelSelectorBadges>
+      )}
       {!hasConfiguredKey(model) && (
         <>
           <KeyRoundIcon aria-hidden="true" className="text-muted-foreground" />

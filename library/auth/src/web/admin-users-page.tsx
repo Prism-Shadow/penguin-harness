@@ -122,7 +122,11 @@ export function AdminUsersSection() {
             <TableRow>
               <TableHead className="w-full">{S.common.username}</TableHead>
               <TableHead className="w-px">{S.common.role}</TableHead>
-              <TableHead className="w-px text-right">
+              {/* The head's end padding is the small ghost button's own inset (its padding and
+                  its 1px border), and the actions cell has none: the last label then ends on
+                  the head text's end edge with nothing passing the cell, so the table never
+                  scrolls sideways by a hair (which armed the container's end fade). */}
+              <TableHead className="w-px text-right sm:pe-[calc(var(--spacing)*2.5+1px)]">
                 <span className="max-sm:sr-only">{S.common.actions}</span>
               </TableHead>
             </TableRow>
@@ -154,7 +158,7 @@ export function AdminUsersSection() {
                     {u.isAdmin ? S.admin.roleAdmin : S.admin.roleUser}
                   </Badge>
                 </TableCell>
-                <TableCell className="text-right">
+                <TableCell className="text-right sm:pe-0">
                   {/* At phone width the two actions fold into the row's menu. */}
                   <DropdownMenu>
                     <DropdownMenuTrigger
@@ -180,9 +184,7 @@ export function AdminUsersSection() {
                       )}
                     </DropdownMenuContent>
                   </DropdownMenu>
-                  {/* Pulled out by the small ghost button's own inset (its padding and its 1px
-                      border), so the last label ends on the head's right edge. */}
-                  <div className="-me-[calc(var(--spacing)*2.5+1px)] flex min-w-max justify-end gap-1 max-sm:hidden">
+                  <div className="flex min-w-max justify-end gap-1 max-sm:hidden">
                     <Button size="sm" variant="ghost" onClick={() => setResetting(u)}>
                       {S.admin.resetPassword}
                     </Button>

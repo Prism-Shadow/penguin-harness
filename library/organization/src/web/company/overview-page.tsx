@@ -220,10 +220,18 @@ function OverviewRow({
   );
 }
 
-/** A warning caption in a stat tile: the tile's own caption size, not a status row's. */
-const CAPTION = "text-sm";
-/** The caption's row: one height whether it holds words or a warning with its icon, so the four share a baseline. */
-const CAPTION_ROW = "flex h-5 items-center";
+/**
+ * A warning caption in a stat tile: the tile's own caption size, not a status row's. It is never
+ * cut: where the tile is too narrow for it (two across on a phone) the words wrap onto a second
+ * line, the icon staying on the first line's centre.
+ */
+const CAPTION =
+  "text-sm items-start [&_[data-slot=status-label]]:whitespace-normal [&_[data-slot=status-icon]]:h-[1lh]";
+/**
+ * The caption's row: at least one line, the same whether it holds words or a warning with its icon,
+ * so the four share a baseline; a wrapped warning grows it rather than being cut.
+ */
+const CAPTION_ROW = "flex min-h-5 items-center";
 
 function OrgSection({
   title,
