@@ -748,6 +748,21 @@ penguin storage clean [--older-than <days>] [--all] [--yes]  # review what can b
 - With `--yes` each item is checked again as it is removed, as on the page, and the last line says how many went, how much space they freed, and how many were skipped because they were in use or gone. A removal takes a person's sign-in: the local API token an agent's shell holds is refused with `human_required`, so sign in with [`penguin auth login`](#penguin-auth-login) first, or clean up on the page.
 - `--json` prints the response as one line of JSON (with `clean`'s dry run, the review plus `chosen`, the ids `--yes` would remove), and `--server` works as everywhere. When no Project on the server runs the plugin's module, both fail with `storage_unavailable`.
 
+## penguin backup
+
+[Settings › Backup & move](/settings) in the shell, a thin client over the server's `/api/admin/backup` routes: an admin's, and a person's. The preinstalled `backup` plugin carries the command with the page.
+
+```bash
+penguin backup projects|plugins|agent-state|traces|all [--out <folder or file>]  # download one part's backup, or all four in one file
+penguin backup restore <part>|all <file> [--replace] [--yes]                     # print what a restore would do; --yes restores
+```
+
+- A backup is saved under the server's name for it (`PenguinHarness-<part>-<date>-<time>.tar.gz`) in the current folder, or in `--out`'s folder, or as `--out`'s file, readable by you alone. The command reads it back once saved: it prints the counts, and the Agents left out because their package exceeds the caps or cannot be read. A file that does not read back whole is removed, with `backup_incomplete`.
+- No backup holds accounts and sign-ins, API keys and vault values, messaging bots, Workspace folders or usage history. A backup file holds conversations: keep it as private as they are.
+- `restore` reads the whole file first, and refuses one that is not a backup, is damaged or cut short, was made by a newer format, or lacks the part. It prints who made the backup and when, one line per part, and the skipped items by name with why, then stops: it is a dry run unless `--yes`. `restore all` restores every part the file holds; a part's name restores that part of any file that holds it.
+- What is already here is kept unless `--replace`: a Project's models and settings are then replaced, keeping the API keys entered here, and an Agent's State is replaced after a snapshot. Restored conversations go to Archived chats, scheduled tasks arrive switched off, and the last lines say what is left to do: keys to enter, vault values, tasks to turn on. Ctrl-C stops after the item under way; what was restored stays, and running the restore again skips it. A failure or a stop exits 1.
+- Both take a person's sign-in: the local API token is refused with `human_required`, so sign in with [`penguin auth login`](#penguin-auth-login) first. `--server` works as everywhere; a server that runs no backup module fails with `backup_unavailable`.
+
 ## Approval modes (--approve)
 
 | Mode | Behavior |

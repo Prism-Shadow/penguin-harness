@@ -232,6 +232,24 @@ PUT 按如下规则校验：
 
 PUT 时，请求省略的字段保持原值，`null` 或 `""` 清除该字段，密钥按掩码原样送回即保持存储值。被拒的字段返回 `400` `plugin_config_invalid` 并点名该字段；没有分组叫这个名字时返回 `404` `plugin_config_unknown`。声明它的模块自己经 watch 或下次读取拿到改动，无需重启。
 
+## 备份与迁移（仅管理员）
+
+即[设置 › 备份与迁移](/settings)与 [`penguin backup`](/cli#penguin-backup)。这些路由由预装的 `backup` 插件的服务端模块提供，服务器上没有任何 Project 运行该模块时一律回答 `404`。所有路由都要求管理员，并要求本人登录：本地 API 令牌会被拒绝（`403` `human_required`），下载也一样。
+
+| 方法 | 路径 | 说明 |
+| --- | --- | --- |
+| GET | `/api/admin/backup/:part` | 某一部分的备份，以 `.tar.gz` 流式下载：`projects`、`plugins`、`agent-state`、`traces`，或 `all`（四部分放在一个文件中） |
+| POST | `/api/admin/backup/restore/plan` | 备份中的每一项在本机会怎样处理：`{projects?, plugins?, agents?, traces?}` → 相同的键，每项带 `action`（`add`、`replace` 或 `skip`），跳过时带 `reason` |
+| POST | `/api/admin/backup/restore/projects` | 写入一个 Project 的配置：`{project, config}` → `{result, reason?, todo}` |
+| POST | `/api/admin/backup/restore/agent-state` | 从 Agent 包添加一个 Agent，或替换它的 State：`{agent, dataBase64, replace}` → `{result, reason?, todo}` |
+| POST | `/api/admin/backup/restore/traces` | 导入一个 Agent 的对话，放入已归档：`{projectId, agentId, sessions}` → `{imported, skipped}` |
+
+- 备份文件是 gzip 压缩的 tar：最前面是 `backup.json`（格式、所含部分、制作它的版本与系统），中间按恢复顺序放各部分，最后是 `summary.json`；缺少它即说明文件不完整。文件中不含任何秘密：Project 配置中的 API key 全部去掉，`[plugins]` 表不带；Agent 包不含 Vault 的值；账号、登录、消息机器人、Workspace 文件夹与用量一概不含。Agent 包超出上限或无法读取的 Agent 不会被包含，并在 summary 中列出。
+- 恢复由客户端回放：读取文件、请求计划，然后按文件顺序每项发一个请求——缺少的 Project 先经 `POST /api/projects` 创建，插件经 `POST /api/projects/:projectId/plugins/installed` 安装到使用它的 Project。服务器不保留上传内容，也不保留恢复状态。
+- `restore/projects` 按宿主读取配置文件的方式读取配置，读不了时以 `400` `invalid_config` 拒绝，不写入任何内容。替换时，备份中也有的供应商与模型保留本机已填的 API key，本机自己的 `[plugins]` 表也保留；不在这台电脑上的默认 Workspace 文件夹会被去掉。`todo` 列出仍没有 key 的位置与被去掉的 Workspace。
+- `restore/agent-state` 在 id 未被占用时添加 Agent；本机已有时跳过（`present`），除非 `replace`。替换会保留该 Agent 的对话、Vault 与 Workspace，并先为它的 State 保存一个快照；系统 Agent 从不被替换。Agent 的定时任务恢复后处于关闭状态。`todo` 列出它的 Vault key 与被关闭的定时任务。
+- `restore/traces` 导入本机没有的 Session 并放入已归档，跳过已有的；所属 Agent 必须在本机（`404` `agent_not_found`）。
+
 ## 机器（仅管理员）
 
 通过 ssh 在其他主机上安装本服务器的构建，并管理与这些主机的连接。
