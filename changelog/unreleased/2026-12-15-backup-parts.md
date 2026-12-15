@@ -3,6 +3,7 @@
 - **Date:** 2026-12-15
 - **Type:** feature
 - **Scope:** `plugins`, `server`, `web`, `cli`, `docs`
+- **PR:** [#2253](https://github.com/Prism-Shadow/penguin-harness/pull/2253)
 - **Issue:** [#2195](https://github.com/Prism-Shadow/penguin-harness/issues/2195)
 
 [中文版](2026-12-15-backup-parts.zh.md)
