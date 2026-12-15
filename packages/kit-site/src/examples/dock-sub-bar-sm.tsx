@@ -44,15 +44,15 @@ export default function DockSubBarSm() {
         </DockHeader>
         <DockContent value="field" className="flex flex-col overflow-hidden">
           <DockSubBar size="sm">
-            <span className="text-muted-foreground px-1 font-mono text-xs">packages/kit/src/components/field.tsx</span>
+            <span className="text-muted-foreground font-mono text-xs">packages/kit/src/components/field.tsx</span>
           </DockSubBar>
-          <pre className="min-h-0 flex-1 overflow-auto p-3 font-mono text-xs leading-relaxed">{`export function Field() {}`}</pre>
+          <pre className="min-h-0 flex-1 overflow-auto px-(--dock-gutter) py-3 font-mono text-xs leading-relaxed">{`export function Field() {}`}</pre>
         </DockContent>
         <DockContent value="terminal" className="flex flex-col overflow-hidden">
           <DockSubBar size="sm">
-            <span className="text-muted-foreground px-1 font-mono text-xs">zsh</span>
+            <span className="text-muted-foreground font-mono text-xs">zsh</span>
           </DockSubBar>
-          <pre className="min-h-0 flex-1 overflow-auto p-3 font-mono text-xs leading-relaxed">{`$ ${testRun.command}`}</pre>
+          <pre className="min-h-0 flex-1 overflow-auto px-(--dock-gutter) py-3 font-mono text-xs leading-relaxed">{`$ ${testRun.command}`}</pre>
         </DockContent>
       </Dock>
     </div>

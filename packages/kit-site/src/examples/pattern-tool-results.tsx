@@ -1,6 +1,6 @@
 "use client"
 
-import { FileDiffIcon, FilePenIcon, FileTextIcon } from "lucide-react"
+import { FileDiffIcon, FilePenIcon } from "lucide-react"
 
 import {
   Button,
@@ -13,19 +13,17 @@ import {
   ChangesPath,
   ChangesStat,
   ChangesTitle,
+  ElapsedTime,
   Tool,
   ToolContent,
-  ToolDescription,
   ToolHeader,
+  ToolMeta,
   ToolOutput,
+  ToolTarget,
   ToolTitle,
   Trace,
-  TraceCollapsible,
-  TraceCollapsibleContent,
-  TraceCollapsibleTrigger,
-  TraceIcon,
   TraceLine,
-  TraceTitle,
+  TraceTarget,
 } from "@prismshadow/penguin-kit"
 
 import { tokenRefresh } from "../blocks/demo-data"
@@ -37,38 +35,33 @@ export function PatternToolResults() {
   return (
     <div className="flex w-full max-w-md flex-col gap-4">
       <Trace>
-        {/* A run of reads folds into one line. */}
-        <TraceCollapsible>
-          <TraceCollapsibleTrigger>
-            <TraceLine>
-              <TraceIcon>
-                <FileTextIcon />
-              </TraceIcon>
-              <TraceTitle>{`Read ${reads.length} files`}</TraceTitle>
-            </TraceLine>
-          </TraceCollapsibleTrigger>
-          <TraceCollapsibleContent>
+        {/* A run of reads folds into one line, with how long the reads took. */}
+        <Tool state="output-available">
+          <ToolHeader>
+            <ToolTitle>{`Read ${reads.length} files`}</ToolTitle>
+            <ToolMeta>
+              <ElapsedTime offset={520} running={false} />
+            </ToolMeta>
+          </ToolHeader>
+          <ToolContent>
             <Trace>
               {reads.map((path) => (
                 <TraceLine key={path}>
-                  <TraceTitle>
-                    <code className="font-mono">{path}</code>
-                  </TraceTitle>
+                  <TraceTarget code>{path}</TraceTarget>
                 </TraceLine>
               ))}
             </Trace>
-          </TraceCollapsibleContent>
-        </TraceCollapsible>
-        {/* A failure stays open, with the output as the tool printed it. */}
+          </ToolContent>
+        </Tool>
+        {/* A failure stays open, with the output as the tool printed it under the Failed label. */}
         <Tool state="output-error" defaultOpen>
           <ToolHeader>
-            <ToolTitle>
-              Ran <code className="font-mono">{tokenRefresh.testCommand}</code>
-            </ToolTitle>
-            <ToolDescription>1 failed</ToolDescription>
+            <ToolTitle className="max-sm:sr-only">Ran</ToolTitle>
+            <ToolTarget code>{tokenRefresh.testCommand}</ToolTarget>
+            <ToolMeta>1 failed</ToolMeta>
           </ToolHeader>
           <ToolContent>
-            <ToolOutput output={tokenRefresh.failure} />
+            <ToolOutput errorText={tokenRefresh.failure} />
           </ToolContent>
         </Tool>
       </Trace>

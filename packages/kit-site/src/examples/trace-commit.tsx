@@ -10,6 +10,7 @@ import {
   CodeBlockContent,
   CodeBlockLine,
   Sheet,
+  SheetBody,
   SheetContent,
   SheetDescription,
   SheetHeader,
@@ -24,6 +25,7 @@ import {
   TraceMeta,
   TraceTarget,
   TraceTitle,
+  Truncate,
 } from "@prismshadow/penguin-kit"
 
 import { fixFlakyCommit, sessions } from "../blocks/demo-data"
@@ -134,16 +136,22 @@ export function TraceCommit() {
                 </SheetTrigger>
                 <SheetContent>
                   <SheetHeader>
-                    <SheetTitle className="font-mono">{file.path}</SheetTitle>
+                    <SheetTitle className="font-mono text-[0.8125rem]">
+                      <Truncate position="middle" title={file.path}>
+                        {file.path}
+                      </Truncate>
+                    </SheetTitle>
                     <SheetDescription>
                       {`${file.added} additions, ${file.removed} deletions`}
                     </SheetDescription>
                   </SheetHeader>
-                  <CodeBlock className="mx-6 mb-6 w-auto">
-                    <CodeBlockContent>
-                      <DiffLines diff={file.diff} />
-                    </CodeBlockContent>
-                  </CodeBlock>
+                  <SheetBody className="pb-4">
+                    <CodeBlock>
+                      <CodeBlockContent>
+                        <DiffLines diff={file.diff} />
+                      </CodeBlockContent>
+                    </CodeBlock>
+                  </SheetBody>
                 </SheetContent>
               </Sheet>
             ))}

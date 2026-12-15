@@ -130,6 +130,12 @@ import { DatePicker } from "@prismshadow/penguin-kit"
 
 Times show as 2:30 PM or 14:30 depending on the language; set `hourCycle` to choose. `minuteStep` sets the minutes between choices. `min` and `max` use the mode's format and are inclusive; days outside them are disabled.
 
+## In a toolbar
+
+Set `size="sm"` when the picker sits in a filter bar beside other small controls: the trigger takes the small button's height and type, so the row lines up.
+
+<ComponentPreview name="date-picker-toolbar" />
+
 ## Time wheels
 
 Use `TimeWheels` on its own to show a time picker inline. Use the arrow keys, or type digits, to set each wheel.
@@ -156,6 +162,7 @@ Use `TimeWheels` on its own to show a time picker inline. Use the arrow keys, or
 | `name` | `string` | - | Posts the value in a form (a range as `from..to`). |
 | `open`, `defaultOpen`, `onOpenChange` | - | - | The popover's state, as on `Popover`. |
 | `align` | `"start" \| "center" \| "end"` | `"start"` | Where the popover opens against the trigger. |
+| `size` | `"default" \| "sm"` | `"default"` | The trigger's size. `sm` matches small buttons, selects and inputs in a toolbar. |
 | `id`, `disabled`, `required`, `aria-*` | - | - | Passed to the trigger, so `FieldLabel htmlFor` works. |
 
 ### TimeWheels

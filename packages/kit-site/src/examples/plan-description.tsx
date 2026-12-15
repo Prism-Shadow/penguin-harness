@@ -1,13 +1,14 @@
 import { CircleCheckIcon, CircleIcon, RouteIcon } from "lucide-react"
 
 import {
+  PlanDescription as PlanLead,
   Trace,
   TraceCollapsible,
   TraceCollapsibleContent,
   TraceCollapsibleTrigger,
-  TraceDescription,
   TraceIcon,
   TraceLine,
+  TraceMeta,
   TraceTitle,
 } from "@prismshadow/penguin-kit"
 
@@ -33,14 +34,14 @@ export function PlanDescription() {
               <RouteIcon />
             </TraceIcon>
             <TraceTitle>Plan: bump Vite and fix the build</TraceTitle>
-            <TraceDescription>{`${done} of ${steps.length} done`}</TraceDescription>
+            <TraceMeta>{`${done} of ${steps.length} done`}</TraceMeta>
           </TraceLine>
         </TraceCollapsibleTrigger>
         <TraceCollapsibleContent className="flex flex-col gap-3">
-          <p>
+          <PlanLead>
             Bump Vite on its own, so a broken build points at this one
             change.
-          </p>
+          </PlanLead>
           <Trace>
             {steps.map((step, index) => (
               <TraceLine key={step} status={index >= done ? "pending" : undefined}>

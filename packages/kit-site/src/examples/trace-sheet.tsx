@@ -2,6 +2,7 @@ import { ChevronRightIcon, FolderSearchIcon } from "lucide-react"
 
 import {
   Sheet,
+  SheetBody,
   SheetContent,
   SheetDescription,
   SheetHeader,
@@ -40,11 +41,13 @@ export function TraceSheet() {
               Files read while preparing the response.
             </SheetDescription>
           </SheetHeader>
-          <ul className="flex flex-col gap-2 px-6 font-mono text-xs">
-            {files.map((file) => (
-              <li key={file}>{file}</li>
-            ))}
-          </ul>
+          <SheetBody className="pb-4">
+            <ul className="flex flex-col gap-2 font-mono text-xs">
+              {files.map((file) => (
+                <li key={file}>{file}</li>
+              ))}
+            </ul>
+          </SheetBody>
         </SheetContent>
       </Sheet>
     </Trace>

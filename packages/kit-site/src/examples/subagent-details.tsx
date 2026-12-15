@@ -6,9 +6,10 @@ import {
   TraceCollapsible,
   TraceCollapsibleContent,
   TraceCollapsibleTrigger,
-  TraceDescription,
   TraceIcon,
   TraceLine,
+  TraceMeta,
+  TraceTarget,
   TraceTitle,
 } from "@prismshadow/penguin-kit"
 
@@ -22,7 +23,7 @@ export function SubagentDetails() {
               <CircleCheckIcon />
             </TraceIcon>
             <TraceTitle>Ran the Planner agent</TraceTitle>
-            <TraceDescription>48s</TraceDescription>
+            <TraceMeta>48s</TraceMeta>
           </TraceLine>
         </TraceCollapsibleTrigger>
         <TraceCollapsibleContent keepMounted className="flex flex-col gap-3">
@@ -38,13 +39,15 @@ export function SubagentDetails() {
               <TraceIcon>
                 <CircleCheckIcon />
               </TraceIcon>
-              <TraceTitle title="grep -rn refresh packages/web/test">Searched for <code className="font-mono">refresh</code></TraceTitle>
+              <TraceTitle>Searched for</TraceTitle>
+              <TraceTarget code title="grep -rn refresh packages/web/test">refresh</TraceTarget>
             </TraceLine>
             <TraceLine>
               <TraceIcon>
                 <CircleCheckIcon />
               </TraceIcon>
-              <TraceTitle title="packages/web/test/session-list.spec.ts">Read <code className="font-mono">session-list.spec.ts</code></TraceTitle>
+              <TraceTitle>Read</TraceTitle>
+              <TraceTarget code>packages/web/test/session-list.spec.ts</TraceTarget>
             </TraceLine>
           </Trace>
           <p>The test fails when a refresh lands between the click and the selection.</p>

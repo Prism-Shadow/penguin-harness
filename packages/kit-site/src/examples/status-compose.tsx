@@ -9,8 +9,8 @@ export function StatusCompose() {
   return (
     <Status status="error" className="text-sm">
       <StatusIcon className="size-4" />
-      <StatusLabel className="text-foreground font-medium">Bump Base UI to 1.6</StatusLabel>
-      <span>{`failed yesterday at ${failedAt}`}</span>
+      <StatusLabel className="text-foreground max-w-full shrink-0 font-medium">Bump Base UI to 1.6</StatusLabel>
+      <span className="min-w-0 truncate">{`failed yesterday at ${failedAt}`}</span>
     </Status>
   )
 }

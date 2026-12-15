@@ -7,6 +7,7 @@ import {
   TraceCollapsibleTrigger,
   TraceIcon,
   TraceLine,
+  TraceTarget,
   TraceTitle,
 } from "@prismshadow/penguin-kit"
 
@@ -34,13 +35,15 @@ export function ChainOfThoughtBasic() {
               <TraceIcon>
                 <CircleCheckIcon />
               </TraceIcon>
-              <TraceTitle>Searched the web for prompt caching</TraceTitle>
+              <TraceTitle>Searched the web for</TraceTitle>
+              <TraceTarget>prompt caching</TraceTarget>
             </TraceLine>
             <TraceLine>
               <TraceIcon>
                 <CircleCheckIcon />
               </TraceIcon>
-              <TraceTitle>Searched the code for <code className="font-mono">cache_control</code></TraceTitle>
+              <TraceTitle>Searched the code for</TraceTitle>
+              <TraceTarget code>cache_control</TraceTarget>
             </TraceLine>
           </Trace>
         </TraceCollapsibleContent>

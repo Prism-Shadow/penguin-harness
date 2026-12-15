@@ -93,7 +93,7 @@ export function ModelSelectorDropdownMenu() {
                   <InputGroupButton
                     size="sm"
                     variant="outline"
-                    className="ml-auto min-w-0"
+                    className="ml-auto min-w-0 rounded-full px-3 text-sm"
                   />
                 }
               >
@@ -129,6 +129,7 @@ export function ModelSelectorDropdownMenu() {
                   <InputGroupButton
                     size="sm"
                     variant="outline"
+                    className="rounded-full px-3 text-sm"
                   />
                 }
               >

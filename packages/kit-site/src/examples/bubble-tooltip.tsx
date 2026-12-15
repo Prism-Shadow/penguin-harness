@@ -25,7 +25,7 @@ export function BubbleTooltipDemo() {
             <TooltipTrigger render={<Button variant="ghost" size="icon-xs" aria-label="Read" />}>
               <CheckIcon />
             </TooltipTrigger>
-            <TooltipContent>{`Read today at ${sessionClock(sessions.migrate, "en")}`}</TooltipContent>
+            <TooltipContent side="bottom">{`Read today at ${sessionClock(sessions.migrate, "en")}`}</TooltipContent>
           </Tooltip>
         </BubbleReactions>
       </Bubble>

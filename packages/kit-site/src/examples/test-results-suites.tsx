@@ -15,6 +15,8 @@ import {
   TraceCollapsibleTrigger,
   TraceIcon,
   TraceLine,
+  TraceMeta,
+  TraceTarget,
   TraceTitle,
 } from "@prismshadow/penguin-kit"
 
@@ -36,7 +38,7 @@ const suites: { path: string; tests: Test[] }[] = [
     tests: [
       { name: "links the label to its control", status: "passed" },
       { name: "shows the error under the control", status: "passed" },
-      { name: "marks a required field", status: "passed" },
+      { name: "marks a required field", status: "skipped" },
     ],
   },
   {
@@ -50,7 +52,7 @@ const suites: { path: string; tests: Test[] }[] = [
 
   at Object.<anonymous> (${listSpec}:45:12)`,
       },
-      { name: "groups sessions by day", status: "skipped" },
+      { name: "groups sessions by day", status: "passed" },
     ],
   },
 ]
@@ -63,11 +65,11 @@ function countTests(tests: Test[]) {
   }
 }
 
-/** "8 tests, 2 failed, 1 skipped"; with `after`, it follows a file name: ", 3 tests, …". */
-function formatCounts({ total, failed, skipped }: ReturnType<typeof countTests>, after = false) {
+/** "8 tests, 2 failed, 1 skipped": the row's trailing meta. */
+function formatCounts({ total, failed, skipped }: ReturnType<typeof countTests>) {
   // Each part carries its own comma, so the Chinese can carry 「，」.
   return (
-    (after ? `, ${total} tests` : `${total} tests`) +
+    `${total} tests` +
     (failed > 0 ? `, ${failed} failed` : "") +
     (skipped > 0 ? `, ${skipped} skipped` : "")
   )
@@ -112,14 +114,16 @@ export function TestResultsSuites() {
   const summary = countTests(suites.flatMap((suite) => suite.tests))
 
   return (
-    <Trace className="max-w-sm">
+    <Trace className="max-w-md">
       <TraceCollapsible defaultOpen>
         <TraceCollapsibleTrigger>
           <TraceLine status={summary.failed > 0 ? "error" : undefined}>
             <TraceIcon>
               <FlaskConicalIcon />
             </TraceIcon>
-            <TraceTitle>Ran {formatCounts(summary)}</TraceTitle>
+            <TraceTitle>Ran the tests</TraceTitle>
+            {/* The run's line says what failed; a skip is told on its suite's line. */}
+            <TraceMeta>{formatCounts({ ...summary, skipped: 0 })}</TraceMeta>
           </TraceLine>
         </TraceCollapsibleTrigger>
         <TraceCollapsibleContent keepMounted>
@@ -137,10 +141,8 @@ export function TestResultsSuites() {
                       <TraceIcon>
                         <FileCodeIcon />
                       </TraceIcon>
-                      <TraceTitle>
-                        <code className="font-mono">{suite.path.split("/").pop()}</code>
-                        {formatCounts(counts, true)}
-                      </TraceTitle>
+                      <TraceTarget code>{suite.path}</TraceTarget>
+                      <TraceMeta>{formatCounts(counts)}</TraceMeta>
                     </TraceLine>
                   </TraceCollapsibleTrigger>
                   <TraceCollapsibleContent keepMounted>

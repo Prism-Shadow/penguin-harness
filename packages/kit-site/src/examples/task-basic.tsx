@@ -7,6 +7,7 @@ import {
   TraceCollapsibleTrigger,
   TraceIcon,
   TraceLine,
+  TraceTarget,
   TraceTitle,
 } from "@prismshadow/penguin-kit"
 
@@ -30,36 +31,32 @@ export function TaskBasic() {
               <TraceIcon>
                 <SearchIcon />
               </TraceIcon>
-              <TraceTitle>
-                Searched for <code className="font-mono">htmlFor</code>
-              </TraceTitle>
+              <TraceTitle>Searched for</TraceTitle>
+              <TraceTarget code>htmlFor</TraceTarget>
             </TraceLine>
             <a href="#task">
               <TraceLine>
                 <TraceIcon>
                   <FileTextIcon />
                 </TraceIcon>
-                <TraceTitle>
-                  Read <code className="font-mono">{settingsPage}</code>
-                </TraceTitle>
+                <TraceTitle>Read</TraceTitle>
+                <TraceTarget code>{settingsPage}</TraceTarget>
               </TraceLine>
             </a>
             <TraceLine>
               <TraceIcon>
                 <FileSearchIcon />
               </TraceIcon>
-              <TraceTitle>
-                Searched for <code className="font-mono">FieldError</code>
-              </TraceTitle>
+              <TraceTitle>Searched for</TraceTitle>
+              <TraceTarget code>FieldError</TraceTarget>
             </TraceLine>
             <a href="#task">
               <TraceLine>
                 <TraceIcon>
                   <FileTextIcon />
                 </TraceIcon>
-                <TraceTitle>
-                  Read <code className="font-mono">{fieldFile}</code>
-                </TraceTitle>
+                <TraceTitle>Read</TraceTitle>
+                <TraceTarget code>{fieldFile}</TraceTarget>
               </TraceLine>
             </a>
           </Trace>

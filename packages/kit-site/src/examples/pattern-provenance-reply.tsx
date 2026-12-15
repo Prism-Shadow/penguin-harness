@@ -1,6 +1,7 @@
-import { BotIcon, FileDiffIcon, FilePenIcon } from "lucide-react"
+import { FileDiffIcon, FilePenIcon } from "lucide-react"
 
 import {
+  AgentAvatar,
   Badge,
   Bubble,
   BubbleContent,
@@ -33,9 +34,8 @@ export function PatternProvenanceReply() {
       <Message>
         <MessageContent>
           <MessageHeader className="text-muted-foreground gap-1.5 text-xs">
-            <span className="bg-muted text-foreground flex size-5 items-center justify-center rounded-full">
-              <BotIcon aria-hidden="true" className="size-3" />
-            </span>
+            {/* The agent's own generated avatar, from its id: never a letter of its name. */}
+            <AgentAvatar id="fixer" size={20} />
             <span className="text-foreground font-medium">Fixer</span>
             <span>Claude Opus 5.5</span>
           </MessageHeader>
@@ -47,7 +47,7 @@ export function PatternProvenanceReply() {
       <Changes>
         <ChangesHeader>
           <FileDiffIcon />
-          <ChangesTitle>3 files changed</ChangesTitle>
+          <ChangesTitle>{`${files.length} files changed`}</ChangesTitle>
         </ChangesHeader>
         <ChangesList>
           {files.map((file) => (
@@ -60,7 +60,7 @@ export function PatternProvenanceReply() {
                 {file.by.includes("agent") ? <Badge variant="secondary">Agent</Badge> : null}
                 {file.by.includes("you") ? <Badge variant="outline">You</Badge> : null}
               </span>
-              <ChangesStat additions={file.additions} deletions={file.deletions} />
+              <ChangesStat additions={file.additions} deletions={file.deletions} className="max-sm:hidden" />
             </ChangesItem>
           ))}
         </ChangesList>

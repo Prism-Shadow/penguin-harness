@@ -6,7 +6,7 @@ base: base
 component: true
 ---
 
-{/* en: sha256:7267bba915d4 */}
+{/* en: sha256:461316c70f1b */}
 
 <ComponentPreview name="date-picker-demo" />
 
@@ -132,6 +132,12 @@ import { DatePicker } from "@prismshadow/penguin-kit"
 
 时间按语言显示为 2:30 PM 或 14:30；用 `hourCycle` 指定。`minuteStep` 设置可选分钟之间的间隔。`min` 和 `max` 使用当前模式的格式，且包含边界值；范围外的日期会被禁用。
 
+## 放在工具栏里 \{#in-a-toolbar\}
+
+日期选择器和其他小号控件一起放在筛选栏里时，设置 `size="sm"`：触发按钮用小号按钮的高度和字号，整行对齐。
+
+<ComponentPreview name="date-picker-toolbar" />
+
 ## 时间滚轮 \{#time-wheels\}
 
 单独使用 `TimeWheels`，就能在页面内显示时间选择器。用方向键或输入数字设置每个滚轮。
@@ -158,6 +164,7 @@ import { DatePicker } from "@prismshadow/penguin-kit"
 | `name` | `string` | - | 在表单中提交这个值（范围提交为 `from..to`）。 |
 | `open`、`defaultOpen`、`onOpenChange` | - | - | 弹出层的状态，与 `Popover` 上的相同。 |
 | `align` | `"start" \| "center" \| "end"` | `"start"` | 弹出层相对触发按钮的打开位置。 |
+| `size` | `"default" \| "sm"` | `"default"` | 触发按钮的尺寸。`sm` 与工具栏里的小号按钮、选择框和输入框一致。 |
 | `id`、`disabled`、`required`、`aria-*` | - | - | 传给触发按钮，所以 `FieldLabel htmlFor` 可以生效。 |
 
 ### TimeWheels \{#timewheels\}

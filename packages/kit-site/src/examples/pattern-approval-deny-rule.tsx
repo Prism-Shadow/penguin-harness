@@ -5,9 +5,8 @@ import {
   PermissionRuleList,
   PermissionRulePattern,
   Tool,
-  ToolContent,
   ToolHeader,
-  ToolInput,
+  ToolTarget,
   ToolTitle,
 } from "@prismshadow/penguin-kit"
 
@@ -24,15 +23,12 @@ export function PatternApprovalDenyRule() {
           <PermissionRulePattern>Bash(git push *)</PermissionRulePattern>
         </PermissionRule>
       </PermissionRuleList>
+      {/* The blocked call: the verb and the command, nothing to open. */}
       <Tool state="output-denied">
         <ToolHeader>
-          <ToolTitle>
-            Run <code className="font-mono">git push --force origin main</code>
-          </ToolTitle>
+          <ToolTitle className="max-sm:sr-only">Run</ToolTitle>
+          <ToolTarget code>git push --force origin main</ToolTarget>
         </ToolHeader>
-        <ToolContent>
-          <ToolInput input={{ command: "git push --force origin main" }} />
-        </ToolContent>
       </Tool>
       <p className="text-muted-foreground pl-6 text-sm break-keep text-pretty">
         <span>

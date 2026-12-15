@@ -33,16 +33,17 @@ const messages = Array.from({ length: 12 }, (_, index) => ({
 
 export function MessageScrollerState() {
   return (
-    <Card className="mx-auto h-112 w-full max-w-md gap-0 rounded-3xl shadow-sm ring-foreground/5 [--card-spacing:--spacing(5)]">
-      <CardHeader className="border-b">
-        <CardTitle>Scroll state</CardTitle>
-      </CardHeader>
-      <CardContent className="min-h-0 flex-1 p-0">
-        <MessageScrollerProvider defaultScrollPosition="start">
+    <MessageScrollerProvider defaultScrollPosition="start">
+      <Card className="mx-auto h-112 w-full max-w-md gap-0 rounded-3xl shadow-sm ring-foreground/5 [--card-spacing:--spacing(5)]">
+        {/* The state reads in the header, outside the scrollport, so nothing lies over the messages. */}
+        <CardHeader className="gap-2 border-b">
+          <CardTitle>Scroll state</CardTitle>
+          <StatusBar />
+        </CardHeader>
+        <CardContent className="min-h-0 flex-1 p-0">
           <MessageScroller>
-            <StatusBar />
             <MessageScrollerViewport aria-label="Messages, state example">
-              <MessageScrollerContent className="gap-4 p-4 pt-20 sm:pt-12">
+              <MessageScrollerContent className="gap-4 p-4">
                 {messages.map((message) => (
                   <MessageScrollerItem
                     key={message.id}
@@ -66,9 +67,9 @@ export function MessageScrollerState() {
             </MessageScrollerViewport>
             <MessageScrollerButton />
           </MessageScroller>
-        </MessageScrollerProvider>
-      </CardContent>
-    </Card>
+        </CardContent>
+      </Card>
+    </MessageScrollerProvider>
   )
 }
 
@@ -82,7 +83,7 @@ function StatusBar() {
   ]
 
   return (
-    <div className="pointer-events-none absolute inset-x-3 top-3 z-10 flex flex-wrap gap-1.5">
+    <div className="flex flex-wrap gap-1.5">
       {states.map((state) => (
         <span
           key={state.label}

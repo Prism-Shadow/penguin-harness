@@ -17,11 +17,12 @@ const machines = [
   { label: "build-box-02", value: "build-box-02" },
 ]
 
-// One size per row: search, select and button share a height, a radius and a text size.
+// One size per row: search, select and button share a height, a radius and a text size. In a
+// narrow row the search takes a line of its own, so it never shrinks below what it needs to show.
 function Toolbar({ size }: { size: "sm" | "default" }) {
   return (
-    <div className="flex w-full items-center gap-2">
-      <InputGroup size={size} className="min-w-0 flex-1">
+    <div className="@container flex w-full flex-wrap items-center gap-2">
+      <InputGroup size={size} className="min-w-40 flex-1 basis-full @md:basis-40">
         <InputGroupAddon>
           <SearchIcon />
         </InputGroupAddon>

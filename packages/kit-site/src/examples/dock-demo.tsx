@@ -67,19 +67,19 @@ export default function DockDemo() {
             ))}
           </DockTabList>
           <DockActions>
-            <Button variant="ghost" size="icon-xs" aria-label="New terminal">
+            <Button variant="ghost" size="icon-sm" aria-label="New terminal">
               <PlusIcon />
             </Button>
             <DockClose />
           </DockActions>
         </DockHeader>
-        <DockContent value="terminal" className="p-3 font-mono text-xs leading-relaxed">
+        <DockContent value="terminal" className="px-(--dock-gutter) py-3 font-mono text-xs leading-relaxed">
           <pre>{`$ ${testRun.command}\n✓ ${testRun.passed} passed\n✓ ${testRun.skipped} skipped\nDone in ${testRun.seconds}s`}</pre>
         </DockContent>
-        <DockContent value="readme" className="p-3 text-sm">
+        <DockContent value="readme" className="px-(--dock-gutter) py-3 text-sm">
           # penguin-harness
         </DockContent>
-        <DockContent value="preview" className="text-muted-foreground p-3 text-sm">
+        <DockContent value="preview" className="text-muted-foreground px-(--dock-gutter) py-3 text-sm">
           The dev server is running on port 5173.
         </DockContent>
       </Dock>

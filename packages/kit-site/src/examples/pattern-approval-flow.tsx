@@ -14,13 +14,13 @@ import {
   ConfirmationScope,
   ConfirmationScopeItem,
   ConfirmationTitle,
+  ElapsedTime,
   PermissionRuleExample,
   PermissionRuleExamples,
   Tool,
-  ToolContent,
   ToolHeader,
-  ToolInput,
-  ToolOutput,
+  ToolMeta,
+  ToolTarget,
   ToolTitle,
   type ToolState,
 } from "@prismshadow/penguin-kit"
@@ -39,7 +39,7 @@ export function PatternApprovalFlow() {
       ? "Allowed for this session"
       : scope === "project"
         ? `Allowed in this project, and saved ${rule}`
-        : "Allowed once"
+        : "Allowed only this time"
 
   function allow() {
     setState("approval-responded")
@@ -53,14 +53,17 @@ export function PatternApprovalFlow() {
 
   return (
     <div className="flex w-full max-w-md flex-col gap-3">
+      {/* The call's line: the verb, the command in the code face, and once it ran, how long it took. */}
       <Tool state={state}>
         <ToolHeader>
-          <ToolTitle>Run {command}</ToolTitle>
+          <ToolTitle className="max-sm:sr-only">{state === "output-available" ? "Ran" : "Run"}</ToolTitle>
+          <ToolTarget code>{command}</ToolTarget>
+          {state === "output-available" ? (
+            <ToolMeta>
+              <ElapsedTime offset={2400} running={false} />
+            </ToolMeta>
+          ) : null}
         </ToolHeader>
-        <ToolContent>
-          <ToolInput input={{ command }} />
-          {state === "output-available" && <ToolOutput output={`${tokenRefresh.tests} passed in 3.1s`} />}
-        </ToolContent>
       </Tool>
       <Confirmation state={state} approval={{ approved: state === "output-denied" ? false : undefined }}>
         <ConfirmationTitle>Allow the agent to run this command?</ConfirmationTitle>
