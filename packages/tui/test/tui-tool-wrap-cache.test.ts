@@ -148,7 +148,9 @@ describe("ToolCallComponent expanded wrapped-line incremental memo", () => {
         id: `t-w-${color ? "c" : "p"}`,
         kind: "tool",
         name: "exec_command",
-        summary: "$ vitest run",
+        // Include a short description so width-aware collapse-hint probing short-circuits and
+        // wrapCalls isolates the expanded body line memoization across width changes.
+        summary: "Run vitest ($ vitest run)",
         status: "done",
         output: lines.join("\n"),
       };
@@ -195,12 +197,13 @@ describe("ToolCallComponent expanded wrapped-line incremental memo", () => {
     };
     view.setItems([item]);
 
-    // Frame 1: line-a highlighted, line-c degraded plain text.
+    // Frame 1: line-a highlighted, line-c degraded to plain foreground text (surface bg tint preserved).
     const frame1 = view.render(80);
     const f1A = frame1.find((l) => stripTerminalSequences(l).includes("line-a"))!;
     const f1C = frame1.find((l) => stripTerminalSequences(l).includes("line-c"))!;
     expect(f1A).toContain("\x1b[38;2;");
-    expect(f1C).not.toContain("\x1b[");
+    expect(f1C).not.toMatch(/\x1b\[38;2;/);
+    expect(f1C).toMatch(/\x1b\[48;2;/);
     expect(wrapCalls).toHaveLength(3);
 
     // Frame 2 (fresh budget retry): already-highlighted line-a hits memo; upgraded lines re-wrap with ANSI.

@@ -70,7 +70,7 @@ describe("read-only tool group summaries", () => {
       return (cut === -1 ? p : p.slice(0, cut)).join("\n");
     };
     const collapsed = body();
-    expect(collapsed).toMatch(/✓ Read src\/a\.ts, src\/b\.ts  Ctrl\+O\n  Search render \(src\)/);
+    expect(collapsed).toMatch(/ Read src\/a\.ts, src\/b\.ts  Ctrl\+O\n Search render \(src\)/);
     expect(count(collapsed, "src/a.ts")).toBe(1);
     expect(count(collapsed, "Ctrl+O")).toBe(1);
     expect(collapsed).not.toContain("alpha-body");
@@ -111,7 +111,7 @@ describe("read-only tool group summaries", () => {
     ]);
     const out = plain(v, 140);
     expect(out).toMatch(
-      /✓ List packages\/cli\/src, \*\.test\.ts  Ctrl\+O\n  Search a\\, say "hi"\n  Read src\/x\.ts, src\/y\.ts/,
+      / List packages\/cli\/src, \*\.test\.ts  Ctrl\+O\n Search a\\, say "hi"\n Read src\/x\.ts, src\/y\.ts/,
     );
     expect(out).not.toMatch(/wrong|inner/);
     v.setItems([t("e1", "list_dir", ""), t("e2", "list_dir", "({})")]);
@@ -128,7 +128,7 @@ describe("read-only tool group summaries", () => {
       t("s4", "grep", '{"query":"needle"}'),
     ]);
     const scoped = plain(v, 140);
-    expect(scoped).toContain("✓ Search needle (src/cli), needle (src/server), needle  Ctrl+O");
+    expect(scoped).toContain("Search needle (src/cli), needle (src/server), needle  Ctrl+O");
     expect(count(scoped, "needle (src/cli)")).toBe(1);
 
     v.setItems([
@@ -137,7 +137,7 @@ describe("read-only tool group summaries", () => {
       t("p3", "grep", '{"query":"solo"}'),
       t("p4", "grep", "plain-term"),
     ]);
-    expect(plain(v, 140)).toContain("✓ Search src/only, solo, plain-term  Ctrl+O");
+    expect(plain(v, 140)).toContain("Search src/only, solo, plain-term  Ctrl+O");
   });
 
   it("respects origin, non-read, status, diff, shell/MCP, and thinking boundaries", () => {
@@ -157,49 +157,49 @@ describe("read-only tool group summaries", () => {
     ]);
     const out = plain(v, 100);
     for (const s of [
-      "✓ [agent-1] Read src/sa.ts, src/sb.ts",
-      "✓ Read src/main.ts (1 line)",
-      "✓ [agent-2] Read src/sc.ts (1 line)",
-      "✓ cat src/a.ts",
-      "✓ mcp__fs__read_file src/m.ts",
-      "✗ Read src/err.ts  error",
-      "▸ Read src/live.ts  running",
-      "✓ Read src/p.diff (2 lines)",
+      "[agent-1] Read src/sa.ts, src/sb.ts",
+      "Read src/main.ts (1 line)",
+      "[agent-2] Read src/sc.ts (1 line)",
+      "$ cat src/a.ts",
+      "mcp__fs__read_file src/m.ts",
+      "Read src/p.diff (2 lines)",
     ])
       expect(out).toContain(s);
+    expect(out).toMatch(/Read src\/err\.ts\n\s*error/);
+    expect(out).toMatch(/Read src\/live\.ts\n\s*running/);
 
     v.setItems([
       t("t1", "read_file", "src/1.ts", { output: "a" }),
       { id: "th", kind: "assistant", text: "", thinking: "Checking." },
       t("t2", "read_file", "src/2.ts", { output: "b" }),
     ]);
-    expect(plain(v)).toContain("✓ Read src/1.ts, src/2.ts  Ctrl+O");
+    expect(plain(v)).toContain("Read src/1.ts, src/2.ts  Ctrl+O");
     v.updateRenderOptions({ thinkingVisible: true });
-    expect(plain(v)).toMatch(/✓ Read src\/1\.ts \(1 line\)[\s\S]*Checking\./);
+    expect(plain(v)).toMatch(/Read src\/1\.ts \(1 line\)[\s\S]*Checking\./);
   });
 
   it("handles live upsertItem, removeItem, setItems, clearItems, and cached line identity", () => {
     const v = makeView();
     v.upsertItem(t("t1", "read_file", "src/a.ts", { output: "1" }));
     v.upsertItem(t("t2", "read_file", "src/b.ts", { status: "running" }));
-    expect(plain(v)).toContain("▸ Read src/b.ts  running");
+    expect(plain(v)).toMatch(/Read src\/b\.ts\n\s*running/);
     v.upsertItem(t("t2", "read_file", "src/b.ts", { output: "2" }));
     v.upsertItem(t("t3", "grep", "foo"));
-    expect(plain(v)).toMatch(/✓ Read src\/a\.ts, src\/b\.ts  Ctrl\+O\n  Search foo/);
+    expect(plain(v)).toMatch(/ Read src\/a\.ts, src\/b\.ts  Ctrl\+O\n Search foo/);
     v.upsertItem({ id: "a1", kind: "assistant", text: "Part 1", streaming: true });
     const f1 = v.render(80);
     v.upsertItem({ id: "a1", kind: "assistant", text: "Part 1 and 2", streaming: false });
     expect(v.render(80)[0]).toBe(f1[0]);
     v.upsertItem(t("t2", "read_file", "src/b.ts", { status: "error" }));
-    expect(plain(v)).toContain("✗ Read src/b.ts  error");
+    expect(plain(v)).toMatch(/Read src\/b\.ts\n\s*error/);
     v.removeItem("t2");
-    expect(plain(v)).toContain("✓ Read src/a.ts  Ctrl+O");
+    expect(plain(v)).toContain("Read src/a.ts  Ctrl+O");
     v.setItems([
       t("x1", "list_dir", "src"),
       t("x1", "list_dir", "src"),
       t("x2", "list_dir", "test"),
     ]);
-    expect(plain(v)).toContain("✓ List src, test  Ctrl+O");
+    expect(plain(v)).toContain("List src, test  Ctrl+O");
     v.clearItems();
     expect(plain(v)).toBe("");
   });
@@ -220,7 +220,7 @@ describe("read-only tool group summaries", () => {
       }
     }
     expect(v.render(80).join("\n")).toMatch(
-      /✓ 读取 [\s\S]*  搜索 配置加载逻辑 \(packages\/cli\/src\)/,
+      / 读取 [\s\S]* 搜索 配置加载逻辑 \(packages\/cli\/src\)/,
     );
 
     const colored = makeView(true, "en");
@@ -232,10 +232,10 @@ describe("read-only tool group summaries", () => {
     const coloredLines = colored.render(80);
     const coloredRaw = coloredLines.join("\n");
     const coloredPlain = stripTerminalSequences(coloredRaw);
-    expect(coloredPlain).toContain("✓ Read a.ts, b.ts  Ctrl+O");
-    expect(coloredPlain).toContain("  Search render (src)");
+    expect(coloredPlain).toContain("Read a.ts, b.ts  Ctrl+O");
+    expect(coloredPlain).toContain(" Search render (src)");
     expect(coloredRaw).toMatch(
-      /\x1b\[32m✓\x1b\[0m Read \x1b\[[0-9;]+ma\.ts\x1b\[39m, \x1b\[[0-9;]+mb\.ts\x1b\[39m/,
+      /\x1b\[1mRead\x1b\[0m(?:\x1b\[48;[0-9;]+m)? \x1b\[[0-9;]+ma\.ts\x1b\[39m, \x1b\[[0-9;]+mb\.ts\x1b\[39m/,
     );
     for (const w of [4, 12, 24, 48, 80]) {
       for (const line of colored.render(w)) {
@@ -265,8 +265,6 @@ describe("read-only tool group summaries", () => {
     ]);
     const raw = v.render(100).join("\n");
     expect(raw).not.toMatch(/[\x1b\x07\x9b\u202e]/);
-    expect(raw).toMatch(
-      /\[agent-1\] Read src\/safe\.ts[\s\S]*  Search findme[\s\S]*  List src\/dir/,
-    );
+    expect(raw).toMatch(/\[agent-1\] Read src\/safe\.ts[\s\S]* Search findme[\s\S]* List src\/dir/);
   });
 });

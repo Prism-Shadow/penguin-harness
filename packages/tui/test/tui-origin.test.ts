@@ -207,9 +207,9 @@ describe("TUI originKey grouping, narrow Ctrl+O placement, and one-line group co
     expect(renderLines(view, 90).filter((l) => l.length > 0)).toHaveLength(1);
   });
 
-  it("shows Ctrl+O once per run on the first tool that fits at 40 columns and adjusts on width change", () => {
+  it("shows Ctrl+O once per run on the first expandable tool at 40 columns and transfers on live upsert", () => {
     const view = makeTranscript();
-    const longOutput = "line 1\nline 2\nline 3\nline 4\nline 5";
+    const longOutput = "line 1\nline 2\nline 3\nline 4\nline 5\nline 6\nline 7";
     const items: TranscriptItem[] = [
       makeToolItem("c1", "exec_command", {
         summary: "npm run very-long-integration-test-command --verbose",
@@ -229,37 +229,41 @@ describe("TUI originKey grouping, narrow Ctrl+O placement, and one-line group co
     const lines40 = renderLines(view, 40);
     for (const line of lines40) expect(visibleWidth(line)).toBeLessThanOrEqual(40);
     const plain40 = lines40.join("\n");
-    // Run 1: c1 is too wide for Ctrl+O at 40 cols, so r1 gets it and r2 stays clean.
-    // Run 2: c2 is too wide at 40 cols, so r3 gets it.
+    // One Ctrl+O omission hint per contiguous tool run (c1 in run 1, c2 in run 2); r2 suppresses it.
     expect(countOccurrences(plain40, "Ctrl+O")).toBe(2);
-    expect(lines40.find((l) => l.includes("a.ts"))).toContain("Ctrl+O");
-    expect(lines40.find((l) => l.includes("✓ ls"))).not.toContain("Ctrl+O");
-    expect(lines40.find((l) => l.includes("b.ts"))).toContain("Ctrl+O");
+    const r2Idx40 = lines40.findIndex((l) => l.includes("$ ls"));
+    const sepIdx40 = lines40.findIndex((l) => l.includes("Separator between runs."));
+    expect(lines40.slice(0, r2Idx40).join("\n")).toContain("Ctrl+O");
+    expect(lines40.slice(r2Idx40, sepIdx40).join("\n")).not.toContain("Ctrl+O");
+    expect(lines40.slice(sepIdx40).join("\n")).toContain("Ctrl+O");
 
-    // At 80 cols, the first tool in each run fits Ctrl+O so later tools in the run suppress it.
+    // At 80 cols, the first expandable tool in each run keeps Ctrl+O and later tools suppress it.
     const lines80 = renderLines(view, 80);
     const plain80 = lines80.join("\n");
     expect(countOccurrences(plain80, "Ctrl+O")).toBe(2);
-    expect(lines80.find((l) => l.includes("very-long-integration"))).toContain("Ctrl+O");
-    expect(lines80.find((l) => l.includes("a.ts"))).not.toContain("Ctrl+O");
-    expect(lines80.find((l) => l.includes("cargo test"))).toContain("Ctrl+O");
-    expect(lines80.find((l) => l.includes("b.ts"))).not.toContain("Ctrl+O");
+    const r2Idx80 = lines80.findIndex((l) => l.includes("$ ls"));
+    const sepIdx80 = lines80.findIndex((l) => l.includes("Separator between runs."));
+    expect(lines80.slice(0, r2Idx80).join("\n")).toContain("Ctrl+O");
+    expect(lines80.slice(r2Idx80, sepIdx80).join("\n")).not.toContain("Ctrl+O");
+    expect(lines80.slice(sepIdx80).join("\n")).toContain("Ctrl+O");
 
-    // Shrinking back to 40 cols restores Ctrl+O on the fitting items.
+    // Shrinking back to 40 cols preserves per-run placement within width bounds.
     const lines40Again = renderLines(view, 40);
     expect(countOccurrences(lines40Again.join("\n"), "Ctrl+O")).toBe(2);
-    expect(lines40Again.find((l) => l.includes("a.ts"))).toContain("Ctrl+O");
 
-    // Live upsert shrinking c1 so it now fits at 40 cols moves Ctrl+O from r1 back to c1.
-    view.upsertItem(makeToolItem("c1", "exec_command", { summary: "echo ok", output: longOutput }));
+    // Live upsert shortening c1 so it has no omitted output moves Ctrl+O from c1 to r2.
+    view.upsertItem(makeToolItem("c1", "exec_command", { summary: "echo ok", output: "ok" }));
     const lines40Updated = renderLines(view, 40);
     expect(countOccurrences(lines40Updated.join("\n"), "Ctrl+O")).toBe(2);
-    expect(lines40Updated.find((l) => l.includes("echo ok"))).toContain("Ctrl+O");
-    expect(lines40Updated.find((l) => l.includes("a.ts"))).not.toContain("Ctrl+O");
+    const r2IdxUpd = lines40Updated.findIndex((l) => l.includes("$ ls"));
+    const sepIdxUpd = lines40Updated.findIndex((l) => l.includes("Separator between runs."));
+    expect(lines40Updated.slice(0, r2IdxUpd).join("\n")).not.toContain("Ctrl+O");
+    expect(lines40Updated.slice(r2IdxUpd, sepIdxUpd).join("\n")).toContain("Ctrl+O");
   });
 
   it("falls through to a later fitting tool when a leading tool-group cannot fit Ctrl+O at 40 columns", () => {
     const view = makeTranscript();
+    const longOutput = "line 1\nline 2\nline 3\nline 4\nline 5\nline 6\nline 7";
     view.setItems([
       makeToolItem("g1", "read_file", {
         summary: "packages/cli/src/tui/screen/transcript.ts",
@@ -273,9 +277,9 @@ describe("TUI originKey grouping, narrow Ctrl+O placement, and one-line group co
         originKey: '["agent-very-long-origin"]',
         output: "1\n2",
       }),
-      makeToolItem("r1", "read_file", {
-        summary: "a.ts",
-        output: "1\n2",
+      makeToolItem("c1", "exec_command", {
+        summary: "echo fallthrough",
+        output: longOutput,
       }),
     ]);
 
@@ -283,13 +287,15 @@ describe("TUI originKey grouping, narrow Ctrl+O placement, and one-line group co
     for (const line of lines40) expect(visibleWidth(line)).toBeLessThanOrEqual(40);
     expect(countOccurrences(lines40.join("\n"), "Ctrl+O")).toBe(1);
     expect(lines40.find((l) => l.includes("[agent-very-long-origin]"))).not.toContain("Ctrl+O");
-    expect(lines40.find((l) => l.includes("a.ts"))).toContain("Ctrl+O");
+    const c1Idx40 = lines40.findIndex((l) => l.includes("$ echo fallthrough"));
+    expect(lines40.slice(c1Idx40).join("\n")).toContain("Ctrl+O");
 
-    // At 90 columns the group itself fits Ctrl+O and the trailing read suppresses it.
+    // At 90 columns the group itself fits Ctrl+O and the trailing command suppresses it.
     const lines90 = renderLines(view, 90);
     expect(countOccurrences(lines90.join("\n"), "Ctrl+O")).toBe(1);
     expect(lines90.find((l) => l.includes("[agent-very-long-origin]"))).toContain("Ctrl+O");
-    expect(lines90.find((l) => l.includes("a.ts"))).not.toContain("Ctrl+O");
+    const c1Idx90 = lines90.findIndex((l) => l.includes("$ echo fallthrough"));
+    expect(lines90.slice(c1Idx90).join("\n")).not.toContain("Ctrl+O");
   });
 
   it("shows collapse hint when expanding grouped tools whose individual calls have one-line or empty results", () => {

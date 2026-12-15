@@ -1,6 +1,5 @@
 import {
   Container,
-  stripTerminalSequences,
   truncateToWidth,
   visibleWidth,
   wrapTextWithAnsi,
@@ -40,6 +39,23 @@ import {
 } from "./tool-highlight.js";
 import { sanitizeAndRedactSingleLine } from "./tool-redact.js";
 import { renderToolStats } from "./tool-stats.js";
+import {
+  ACTIVE_METRIC_PHASES,
+  FAILED_METRIC_PHASES,
+  extractCommandDescription,
+  extractCommandText,
+  formatCollapsedPreview,
+  formatCommandExpandHint,
+  formatFallbackToolStatus,
+  formatOmissionLine,
+  hasCollapsedPreviewOverflow,
+  isCommandHeaderTruncated,
+  normalizeStatsRow,
+  resolveToolSurfaceTone,
+  shadeToolSurfaceBlock,
+  toolSurfaceInnerWidth,
+  wrapCommandHeader,
+} from "./tool-surface.js";
 import {
   boundToolLines,
   formatToolHeader,
@@ -437,15 +453,19 @@ function sameStringArray(
   return true;
 }
 
-const COMMAND_TOOL_NAMES = new Set(["exec_command", "bash", "shell", "run_command"]);
-const INLINE_EXPAND_HINT = "Ctrl+O";
-const INLINE_EXPAND_HINT_SUFFIX = `  ${INLINE_EXPAND_HINT}`;
+const NON_SHELL_VERB_RE =
+  /^(Read|Edit|Write|List|Search|Input|Subagent|Run command|读取|编辑|写入|列出|搜索|输入|子 Agent|运行命令)(?=\s|$)/;
 
-function conciseCommand(header: ToolHeaderParts): string {
-  const raw = header.command ?? header.secondary;
-  if (!raw) return "";
-  const normalized = raw.replace(/\s+/g, " ").trim();
-  return normalized.startsWith("$ ") ? normalized.slice(2).trim() : normalized;
+function boldNonShellVerb(primary: string, theme: ScreenTheme): string {
+  if (!theme.colorEnabled || primary.length === 0 || primary.startsWith("\x1b[")) return primary;
+  const verbMatch = NON_SHELL_VERB_RE.exec(primary);
+  if (verbMatch) {
+    const verb = verbMatch[1]!;
+    return `${theme.bold(verb)}${primary.slice(verb.length)}`;
+  }
+  const splitIdx = primary.search(/[\s(]/);
+  if (splitIdx <= 0) return theme.bold(primary);
+  return `${theme.bold(primary.slice(0, splitIdx))}${primary.slice(splitIdx)}`;
 }
 
 function formatReadLineCount(count: number, locale: ScreenLocale, theme: ScreenTheme): string {
@@ -457,21 +477,6 @@ interface ToolHighlightFrameHost {
   readonly pool: ToolHighlightCachePool;
   run<T>(fn: (budget: HighlightBudget) => T): T;
 }
-
-const ACTIVE_METRIC_PHASES = new Set<ToolCallMetrics["phase"]>([
-  "preparing",
-  "awaiting_approval",
-  "approved",
-  "running",
-  "quiet",
-  "waiting_remote",
-]);
-const FAILED_METRIC_PHASES = new Set<ToolCallMetrics["phase"]>([
-  "failed",
-  "aborted",
-  "denied",
-  "forbidden",
-]);
 
 function sameMetricsValue(a: unknown, b: unknown): boolean {
   if (a === b) return true;
@@ -490,6 +495,9 @@ function sameToolOutcome(a: ToolCallMetrics | undefined, b: ToolCallMetrics | un
   return (
     FAILED_METRIC_PHASES.has(a.phase) === FAILED_METRIC_PHASES.has(b.phase) &&
     ACTIVE_METRIC_PHASES.has(a.phase) === ACTIVE_METRIC_PHASES.has(b.phase) &&
+    Boolean(a.approvalPending) === Boolean(b.approvalPending) &&
+    Boolean(a.isLive) === Boolean(b.isLive) &&
+    Boolean(a.subagent?.running) === Boolean(b.subagent?.running) &&
     a.category === b.category &&
     a.command?.exitCode === b.command?.exitCode &&
     a.command?.signal === b.command?.signal &&
@@ -499,12 +507,12 @@ function sameToolOutcome(a: ToolCallMetrics | undefined, b: ToolCallMetrics | un
 }
 
 /**
- * Cached tool call component.
+ * Cached Pi-style tool call surface component.
  *
- * Collapsed view keeps successful calls ultra-compact (`✓ Read <path> (<N> lines)` with no
- * source previews, concise actual command without duplicated description, single high-contrast
- * test result row, and inline `Ctrl+O` affordance only when room — never separate hint rows).
- * Pressing Ctrl+O reveals the original bounded output verbatim.
+ * Renders full-width soft status-tinted cards (pending / ok / error) with 1-space inset,
+ * prominent `$ command` headers for shell calls, clear bold verb + target for non-shell tools,
+ * Pi-style blank line before left-aligned output (capped to 5 visual rows collapsed with
+ * localized omission + Ctrl+O hint above the preview), and aligned metrics/status on the last row.
  */
 class ToolCallComponent implements Component {
   private item: ToolTranscriptItem;
@@ -688,7 +696,10 @@ class ToolCallComponent implements Component {
     const next = sampler();
     if (next === undefined) return false;
     const safeWidth = Math.max(1, width);
-    const nextStats = renderToolStats(next, safeWidth, this.opts.theme, this.opts.copy.locale);
+    const innerWidth = toolSurfaceInnerWidth(safeWidth);
+    const nextStats = normalizeStatsRow(
+      renderToolStats(next, innerWidth + 2, this.opts.theme, this.opts.copy.locale),
+    );
     const outcomeChanged = this.metrics === undefined || !sameToolOutcome(this.metrics, next);
     const statsChanged = this.cachedStatsWidth !== safeWidth || this.cachedStatsLine !== nextStats;
     this.metrics = next;
@@ -721,20 +732,9 @@ class ToolCallComponent implements Component {
   }
 
   getExpandHintHeaderKey(): string {
-    const toolName = normalizeToolName(this.item.name);
-    const readCount =
-      this.metrics === undefined &&
-      this.item.status === "done" &&
-      !this.collapsed.failed &&
-      toolName === "read_file"
-        ? this.bounded.totalLines
-        : 0;
-    const emptyErr =
-      this.metrics === undefined && this.item.status === "error" && this.collapsed.rows.length === 0
-        ? 1
-        : 0;
-    const hasMetrics = this.metrics !== undefined ? 1 : 0;
-    return `${this.item.status}|${this.collapsed.failed ? 1 : 0}|${hasMetrics}|${this.item.origin ?? ""}|${this.header.primary}|${this.header.secondary ?? ""}|${this.header.command ?? ""}|${readCount}|${emptyErr}`;
+    const command = extractCommandText(this.header);
+    const rowsShape = this.collapsed.rows.map((r) => r.text.length).join(",");
+    return `${this.item.status}|${this.collapsed.failed ? 1 : 0}|${this.collapsed.hiddenLines > 0 ? 1 : 0}|${rowsShape}|${command?.length ?? 0}`;
   }
 
   getReadOnlyClassification(): ReadOnlyToolClassification | null {
@@ -751,19 +751,38 @@ class ToolCallComponent implements Component {
     return `o:${displayOrigin}`;
   }
 
-  hasExpandableDetail(): boolean {
-    return this.collapsed.hiddenLines > 0;
+  hasExpandableDetail(width?: number): boolean {
+    if (this.collapsed.hiddenLines > 0) return true;
+    if (extractCommandDescription(this.header).length > 0) return true;
+    if (width !== undefined) {
+      const innerWidth = toolSurfaceInnerWidth(Math.max(1, width));
+      const command = extractCommandText(this.header);
+      if (command !== undefined && isCommandHeaderTruncated(command, innerWidth)) return true;
+      if (hasCollapsedPreviewOverflow(this.collapsed.rows, innerWidth)) return true;
+    }
+    return false;
   }
 
   hasExpandedOutput(): boolean {
-    return this.collapsed.hiddenLines > 0 && this.bounded.lines.length > 0;
+    if (this.collapsed.hiddenLines > 0 && this.bounded.lines.length > 0) return true;
+    if (extractCommandDescription(this.header).length > 0) return true;
+    const command = extractCommandText(this.header);
+    if (command !== undefined && command.length > 100) return true;
+    if (this.collapsed.rows.some((r) => r.text.length > 100)) return true;
+    return false;
   }
 
-  fitsExpandHint(width: number): boolean {
-    if (this.opts.toolsExpanded || this.collapsed.hiddenLines <= 0) return false;
-    const safeWidth = Math.max(1, width);
-    const { base } = this.buildHeaderParts(false);
-    return visibleWidth(`${base}  ${this.opts.theme.dim(INLINE_EXPAND_HINT)}`) <= safeWidth;
+  willRenderExpandHint(width: number): boolean {
+    if (this.opts.toolsExpanded) return false;
+    const innerWidth = toolSurfaceInnerWidth(Math.max(1, width));
+    if (this.collapsed.rows.length > 0) {
+      return (
+        this.collapsed.hiddenLines > 0 ||
+        hasCollapsedPreviewOverflow(this.collapsed.rows, innerWidth)
+      );
+    }
+    const command = extractCommandText(this.header);
+    return command !== undefined && isCommandHeaderTruncated(command, innerWidth);
   }
 
   setTrailingGap(gap: boolean): void {
@@ -795,110 +814,93 @@ class ToolCallComponent implements Component {
     this.lastBudgetDegradedCount = 0;
   }
 
-  private renderHeaderPrefix(theme: ScreenTheme): string {
-    if (this.collapsed.failed) return theme.danger("✗");
-    if (this.metrics && !this.metrics.isLive && !ACTIVE_METRIC_PHASES.has(this.metrics.phase)) {
-      return theme.success("✓");
+  private renderCommandHeader(
+    command: string,
+    innerWidth: number,
+  ): {
+    readonly rows: readonly string[];
+    readonly truncated: boolean;
+    readonly budgetDegraded: boolean;
+  } {
+    const { theme } = this.opts;
+    let styledCommand = command;
+    let budgetDegraded = false;
+    if (this.palette.colorEnabled) {
+      const res = this.highlightHost.run((budget) =>
+        highlightBashCommand(command, this.palette, { budget, preSanitized: true }),
+      );
+      styledCommand = res.line;
+      budgetDegraded = res.budgetDegraded;
     }
-    switch (this.item.status) {
-      case "done":
-        return theme.success("✓");
-      case "running":
-        return theme.accent("▸");
-      case "approved":
-        return theme.success("▸");
-      case "pending":
-      default:
-        return theme.dim("◦");
+
+    const wrapped = wrapCommandHeader(
+      styledCommand,
+      `${theme.bold("$")} `,
+      innerWidth,
+      !this.opts.toolsExpanded,
+    );
+    const rows = [...wrapped.lines];
+
+    const origin = this.item.origin ? sanitizeAndRedactSingleLine(this.item.origin) : "";
+    const desc = this.opts.toolsExpanded ? extractCommandDescription(this.header) : "";
+    const metaText = origin && desc ? `[${origin}]  ${desc}` : origin ? `[${origin}]` : desc;
+    if (metaText) {
+      if (this.opts.toolsExpanded && visibleWidth(metaText) > innerWidth) {
+        const metaWrapped = wrapTextWithAnsi(metaText, innerWidth);
+        for (const part of metaWrapped) {
+          rows.push(truncateToWidth(theme.dim(part), innerWidth, "…"));
+        }
+      } else {
+        rows.push(truncateToWidth(theme.dim(metaText), innerWidth, "…"));
+      }
     }
+
+    return { rows, truncated: wrapped.truncated, budgetDegraded };
   }
 
-  private renderHeaderStatusSuffix(copy: ScreenCopy, theme: ScreenTheme): string {
-    if (this.metrics !== undefined) return "";
-    const status = this.item.status;
-    if (status === "denied" || status === "forbidden") {
-      return `  ${theme.danger(copy.toolStatus(status))}`;
-    }
-    if (status === "error") {
-      return this.collapsed.rows.length === 0 ? `  ${theme.danger(copy.toolStatus(status))}` : "";
-    }
-    if (status === "done") return "";
-    if (status === "running") return `  ${theme.accent(copy.toolStatus(status))}`;
-    if (status === "approved") return `  ${theme.success(copy.toolStatus(status))}`;
-    return `  ${theme.dim(copy.toolStatus(status))}`;
-  }
-
-  private buildHeaderParts(styled: boolean): {
-    readonly glyph: string;
-    readonly body: string;
-    readonly base: string;
+  private renderNonShellHeader(innerWidth: number): {
+    readonly rows: readonly string[];
     readonly budgetDegraded: boolean;
   } {
     const { theme, copy } = this.opts;
     const toolName = normalizeToolName(this.item.name);
     const isSuccessful = this.item.status === "done" && !this.collapsed.failed;
     const isSuccessfulReadFile = isSuccessful && toolName === "read_file";
-    const isSuccessfulCommand = isSuccessful && COMMAND_TOOL_NAMES.has(toolName);
-    const useConciseCommand = !this.opts.toolsExpanded && isSuccessfulCommand;
-    const concise = useConciseCommand ? conciseCommand(this.header) : "";
 
-    const glyph = this.renderHeaderPrefix(theme);
+    let primaryText = this.header.primary;
+    let secondaryPart = this.header.secondary ? `  ${theme.dim(this.header.secondary)}` : "";
+    let budgetDegraded = false;
+    if (this.palette.colorEnabled) {
+      const styled = this.highlightHost.run((budget) =>
+        highlightToolHeaderParts(this.header, this.item, this.palette, {
+          budget,
+          preSanitized: true,
+        }),
+      );
+      primaryText = styled.primary;
+      secondaryPart = styled.secondary ? `  ${styled.secondary}` : "";
+      budgetDegraded = styled.budgetDegraded;
+    }
+
     const originPrefix = this.item.origin
       ? `${theme.dim(`[${sanitizeAndRedactSingleLine(this.item.origin)}]`)} `
       : "";
-
-    let primaryText = concise || this.header.primary;
-    let secondaryPart =
-      !useConciseCommand && this.header.secondary ? `  ${theme.dim(this.header.secondary)}` : "";
-    let budgetDegraded = false;
-    if (styled && this.palette.colorEnabled) {
-      const bareOffset =
-        COMMAND_TOOL_NAMES.has(toolName) &&
-        this.header.command === undefined &&
-        this.header.secondary === undefined &&
-        toolName.length > 0 &&
-        this.header.primary.length > toolName.length + 1 &&
-        this.header.primary.slice(0, toolName.length).toLowerCase() === toolName &&
-        this.header.primary[toolName.length] === " "
-          ? toolName.length + 1
-          : 0;
-      const styledHeader = this.highlightHost.run((budget) => {
-        const hlOpts = { budget, preSanitized: true };
-        if (concise.length > 0) {
-          const r = highlightBashCommand(concise, this.palette, hlOpts);
-          return { primary: r.line, secondary: "", degraded: r.budgetDegraded };
-        }
-        if (bareOffset > 0) {
-          const r = highlightBashCommand(
-            this.header.primary.slice(bareOffset),
-            this.palette,
-            hlOpts,
-          );
-          return {
-            primary: `${this.header.primary.slice(0, bareOffset)}${r.line}`,
-            secondary: "",
-            degraded: r.budgetDegraded,
-          };
-        }
-        const p = highlightToolHeaderParts(this.header, this.item, this.palette, hlOpts);
-        return {
-          primary: p.primary,
-          secondary: !useConciseCommand && p.secondary ? `  ${p.secondary}` : "",
-          degraded: p.budgetDegraded,
-        };
-      });
-      primaryText = styledHeader.primary;
-      secondaryPart = styledHeader.secondary;
-      budgetDegraded = styledHeader.degraded;
-    }
-
     const readCountPart =
       this.metrics === undefined && isSuccessfulReadFile && this.bounded.totalLines > 0
         ? formatReadLineCount(this.bounded.totalLines, copy.locale, theme)
         : "";
-    const statusSuffix = this.renderHeaderStatusSuffix(copy, theme);
-    const body = `${originPrefix}${primaryText}${secondaryPart}${readCountPart}${statusSuffix}`;
-    return { glyph, body, base: `${glyph} ${body}`, budgetDegraded };
+    const headerLine = `${originPrefix}${boldNonShellVerb(primaryText, theme)}${secondaryPart}${readCountPart}`;
+
+    if (this.opts.toolsExpanded && visibleWidth(headerLine) > innerWidth) {
+      return {
+        rows: padPrefixWrapAnsi(headerLine, innerWidth, "", "  "),
+        budgetDegraded,
+      };
+    }
+    return {
+      rows: [truncateToWidth(headerLine, innerWidth, "…")],
+      budgetDegraded,
+    };
   }
 
   render(width: number): readonly string[] {
@@ -907,57 +909,71 @@ class ToolCallComponent implements Component {
     }
     this.cachedWidth = width;
     const safeWidth = Math.max(1, width);
+    const innerWidth = toolSurfaceInnerWidth(safeWidth);
     const { theme, copy } = this.opts;
-    const lines: string[] = [];
+    const innerRows: string[] = [];
 
-    const {
-      glyph,
-      body: headerBody,
-      base: baseHeader,
-      budgetDegraded: headerDegraded,
-    } = this.buildHeaderParts(true);
-    let budgetDegradedCount = headerDegraded ? 1 : 0;
+    const command = extractCommandText(this.header);
+    let commandTruncated = false;
+    let budgetDegradedCount = 0;
 
-    if (this.opts.toolsExpanded && visibleWidth(baseHeader) > safeWidth) {
-      lines.push(...padPrefixWrapAnsi(headerBody, safeWidth, `${glyph} `, "  "));
-    } else if (!this.opts.toolsExpanded && this.showExpandHint && this.collapsed.hiddenLines > 0) {
-      const headerWithHint = `${baseHeader}  ${theme.dim(INLINE_EXPAND_HINT)}`;
-      lines.push(
-        visibleWidth(headerWithHint) <= safeWidth
-          ? headerWithHint
-          : truncateToWidth(baseHeader, safeWidth, "…"),
-      );
+    if (command !== undefined) {
+      const cmdHeader = this.renderCommandHeader(command, innerWidth);
+      innerRows.push(...cmdHeader.rows);
+      commandTruncated = cmdHeader.truncated;
+      if (cmdHeader.budgetDegraded) budgetDegradedCount += 1;
     } else {
-      lines.push(truncateToWidth(baseHeader, safeWidth, "…"));
-    }
-
-    const statsLine = this.renderStatsLine(safeWidth);
-    if (statsLine.length > 0) {
-      lines.push(statsLine);
+      const nonShell = this.renderNonShellHeader(innerWidth);
+      innerRows.push(...nonShell.rows);
+      if (nonShell.budgetDegraded) budgetDegradedCount += 1;
     }
 
     const retained = this.bounded.lines;
+    let hasOutputSection = false;
+
     if (!this.opts.toolsExpanded) {
       if (this.wrappedLineMemo.size > 0) {
         this.clearWrappedMemo();
       }
       if (this.collapsed.rows.length > 0) {
-        const styledRows = this.palette.colorEnabled
+        const preview = this.palette.colorEnabled
           ? this.highlightHost.run((budget) =>
-              this.collapsed.rows.map((row) =>
-                highlightCollapsedToolRow(row, this.palette, this.highlightContext, {
-                  budget,
-                  preSanitized: true,
-                }),
+              formatCollapsedPreview(
+                this.collapsed.rows,
+                (row, boundedText) => {
+                  const res = highlightCollapsedToolRow(
+                    boundedText === row.text ? row : { ...row, text: boundedText },
+                    this.palette,
+                    this.highlightContext,
+                    { budget, preSanitized: true },
+                  );
+                  if (res.budgetDegraded) budgetDegradedCount += 1;
+                  return res.line;
+                },
+                innerWidth,
+                this.collapsed.failed,
               ),
             )
-          : null;
-        for (let i = 0; i < this.collapsed.rows.length; i += 1) {
-          const styled = styledRows ? styledRows[i]! : null;
-          if (styled?.budgetDegraded) budgetDegradedCount += 1;
-          const text = styled ? styled.line : this.collapsed.rows[i]!.text;
-          lines.push(truncateToWidth(`  ${text}`, safeWidth, "…"));
+          : formatCollapsedPreview(
+              this.collapsed.rows,
+              (_row, boundedText) => boundedText,
+              innerWidth,
+              this.collapsed.failed,
+            );
+
+        if (preview.lines.length > 0) {
+          innerRows.push("");
+          const omittedCount = this.collapsed.hiddenLines + preview.droppedVisualLines;
+          if (omittedCount > 0) {
+            innerRows.push(
+              formatOmissionLine(omittedCount, this.showExpandHint, copy.locale, innerWidth, theme),
+            );
+          }
+          innerRows.push(...preview.lines);
+          hasOutputSection = true;
         }
+      } else if (commandTruncated && this.showExpandHint) {
+        innerRows.push(formatCommandExpandHint(copy.locale, innerWidth, theme));
       }
     } else {
       if (retained.length === 0) {
@@ -965,13 +981,15 @@ class ToolCallComponent implements Component {
           this.clearWrappedMemo();
         }
       } else {
-        const bodyWidth = Math.max(1, safeWidth - 2);
+        innerRows.push("");
+        hasOutputSection = true;
+        const bodyWidth = innerWidth;
         const head = this.opts.toolCollapseHead;
         const tail = this.opts.toolCollapseTail;
         const total = this.bounded.totalLines;
         const maxExp = Math.max(head + tail + 2, this.opts.maxExpandedToolLines);
         const maxMemoEntries = Math.min(2_048, Math.max(64, maxExp + tail));
-        const prevMemo = this.wrappedMemoWidth === safeWidth ? this.wrappedLineMemo : null;
+        const prevMemo = this.wrappedMemoWidth === innerWidth ? this.wrappedLineMemo : null;
         const nextMemo = new Map<string, readonly string[]>();
         const cache = this.highlightHost.pool.get(this.item.id);
         const pushWindow = (start: number, end: number): void => {
@@ -999,9 +1017,9 @@ class ToolCallComponent implements Component {
                 } else {
                   const built = new Array<string>(wrapped.length);
                   for (let i = 0; i < wrapped.length; i += 1) {
-                    const row = `  ${wrapped[i]!}`;
+                    const row = wrapped[i]!;
                     built[i] =
-                      visibleWidth(row) <= safeWidth ? row : truncateToWidth(row, safeWidth, "…");
+                      visibleWidth(row) <= bodyWidth ? row : truncateToWidth(row, bodyWidth, "…");
                   }
                   rows = built;
                 }
@@ -1011,7 +1029,7 @@ class ToolCallComponent implements Component {
               nextMemo.set(styled, rows);
             }
             for (let i = 0; i < rows.length; i += 1) {
-              lines.push(rows[i]!);
+              innerRows.push(rows[i]!);
             }
           }
         };
@@ -1021,10 +1039,10 @@ class ToolCallComponent implements Component {
         } else if (this.bounded.droppedMiddle > 0 && retained.length <= maxExp) {
           const splitAt = this.bounded.headCount;
           pushWindow(0, splitAt);
-          lines.push(
+          innerRows.push(
             truncateToWidth(
-              `  ${theme.dim(copy.toolOutputTruncated(this.bounded.droppedMiddle))}`,
-              safeWidth,
+              theme.dim(copy.toolOutputTruncated(this.bounded.droppedMiddle)),
+              innerWidth,
               "…",
             ),
           );
@@ -1035,20 +1053,52 @@ class ToolCallComponent implements Component {
           const tailStart = retained.length - shownTail;
           const omitted = Math.max(1, total - shownHead - shownTail);
           pushWindow(0, shownHead);
-          lines.push(
-            truncateToWidth(`  ${theme.dim(copy.toolOutputTruncated(omitted))}`, safeWidth, "…"),
+          innerRows.push(
+            truncateToWidth(theme.dim(copy.toolOutputTruncated(omitted)), innerWidth, "…"),
           );
           pushWindow(tailStart, retained.length);
         }
 
-        this.wrappedMemoWidth = safeWidth;
+        this.wrappedMemoWidth = innerWidth;
         this.wrappedLineMemo = nextMemo;
-      }
-      if (this.showCollapseHint) {
-        lines.push(truncateToWidth(`  ${theme.dim(copy.toolOutputCollapseHint)}`, safeWidth, "…"));
       }
     }
 
+    const statsRow = this.renderStatsLine(safeWidth);
+    const fallbackStatus =
+      statsRow.length === 0
+        ? formatFallbackToolStatus(this.item.status, this.collapsed.failed, copy, theme)
+        : "";
+    const footerRow =
+      statsRow.length > 0
+        ? statsRow
+        : fallbackStatus.length > 0
+          ? truncateToWidth(fallbackStatus, innerWidth, "…")
+          : "";
+    const collapseHint =
+      this.opts.toolsExpanded && this.showCollapseHint
+        ? theme.dim(copy.toolOutputCollapseHint)
+        : "";
+
+    if (footerRow.length > 0 && collapseHint.length > 0) {
+      if (hasOutputSection) innerRows.push("");
+      const combined = `${footerRow}${theme.dim(" · ")}${collapseHint}`;
+      if (visibleWidth(combined) <= innerWidth) {
+        innerRows.push(combined);
+      } else {
+        innerRows.push(truncateToWidth(collapseHint, innerWidth, "…"));
+        innerRows.push(footerRow);
+      }
+    } else if (footerRow.length > 0) {
+      if (hasOutputSection) innerRows.push("");
+      innerRows.push(footerRow);
+    } else if (collapseHint.length > 0) {
+      if (hasOutputSection) innerRows.push("");
+      innerRows.push(truncateToWidth(collapseHint, innerWidth, "…"));
+    }
+
+    const tone = resolveToolSurfaceTone(this.item, this.metrics, this.collapsed.failed);
+    const lines = shadeToolSurfaceBlock(innerRows, safeWidth, tone, theme);
     if (this.trailingGap) {
       lines.push("");
     }
@@ -1061,9 +1111,12 @@ class ToolCallComponent implements Component {
     if (this.cachedStatsLine !== null && this.cachedStatsWidth === safeWidth) {
       return this.cachedStatsLine;
     }
+    const innerWidth = toolSurfaceInnerWidth(safeWidth);
     const line =
       this.metrics !== undefined
-        ? renderToolStats(this.metrics, safeWidth, this.opts.theme, this.opts.copy.locale)
+        ? normalizeStatsRow(
+            renderToolStats(this.metrics, innerWidth + 2, this.opts.theme, this.opts.copy.locale),
+          )
         : "";
     this.cachedStatsWidth = safeWidth;
     this.cachedStatsLine = line;
@@ -1162,10 +1215,6 @@ interface TranscriptRenderSnapshot {
   readonly degradedChildIndices: readonly number[];
   readonly retryExhausted: boolean;
   renderedOnce: boolean;
-}
-
-function isToolRenderNode(node: RenderedTranscriptNode): boolean {
-  return node.kind === "tool" || node.kind === "tool-group";
 }
 
 /**
@@ -1397,7 +1446,7 @@ export class TranscriptView extends Container implements StickyPromptSource {
         prevToolExpandedOut === nowExpandedOut
       ) {
         const headerChanged = next.component.getExpandHintHeaderKey() !== prevToolHeaderKey;
-        if (!this.opts.toolsExpanded && headerChanged && (prevToolExpandable || nowExpandable)) {
+        if (!this.opts.toolsExpanded && headerChanged) {
           this.expandHintsDirty = true;
           this.markAllDirty();
           return;
@@ -1566,7 +1615,7 @@ export class TranscriptView extends Container implements StickyPromptSource {
     let structureChanged = false;
     for (const tool of [...this.liveTools]) {
       const prevClass = tool.getReadOnlyClassification();
-      const prevExpandable = tool.hasExpandableDetail();
+      const prevExpandable = tool.hasExpandableDetail(width);
       const prevHeaderKey = tool.getExpandHintHeaderKey();
       const changed = tool.refreshLive(width);
       if (!tool.isLive()) this.liveTools.delete(tool);
@@ -1575,10 +1624,8 @@ export class TranscriptView extends Container implements StickyPromptSource {
       singleChanged = tool;
       if (
         prevClass !== tool.getReadOnlyClassification() ||
-        prevExpandable !== tool.hasExpandableDetail() ||
-        (!this.opts.toolsExpanded &&
-          prevExpandable &&
-          prevHeaderKey !== tool.getExpandHintHeaderKey())
+        prevExpandable !== tool.hasExpandableDetail(width) ||
+        (!this.opts.toolsExpanded && prevHeaderKey !== tool.getExpandHintHeaderKey())
       ) {
         structureChanged = true;
       }
@@ -2025,15 +2072,6 @@ export class TranscriptView extends Container implements StickyPromptSource {
     };
   }
 
-  private toolGroupRenderedHint(lines: readonly string[]): boolean {
-    for (const line of lines) {
-      if (stripTerminalSequences(line).endsWith(INLINE_EXPAND_HINT_SUFFIX)) {
-        return true;
-      }
-    }
-    return false;
-  }
-
   private syncExpandHints(width: number): void {
     let expandHintShownInRun = false;
     for (const node of this.renderNodes) {
@@ -2042,12 +2080,12 @@ export class TranscriptView extends Container implements StickyPromptSource {
           node.component.setShowExpandHint(false);
         } else {
           node.component.setShowExpandHint(true);
-          if (this.toolGroupRenderedHint(node.component.render(width))) {
+          if (node.component.didRenderExpandHint(width)) {
             expandHintShownInRun = true;
           }
         }
       } else if (node.kind === "tool") {
-        if (!expandHintShownInRun && node.component.fitsExpandHint(width)) {
+        if (!expandHintShownInRun && node.component.willRenderExpandHint(width)) {
           node.component.setShowExpandHint(true);
           expandHintShownInRun = true;
         } else {
@@ -2222,10 +2260,7 @@ export class TranscriptView extends Container implements StickyPromptSource {
     for (let i = 0; i < renderNodes.length; i += 1) {
       const current = renderNodes[i]!;
       const next = renderNodes[i + 1];
-      const compactNext =
-        next !== undefined &&
-        ((isToolRenderNode(current) && isToolRenderNode(next)) ||
-          (current.kind === "notice" && next.kind === "notice"));
+      const compactNext = next !== undefined && current.kind === "notice" && next.kind === "notice";
       current.component.setTrailingGap(!compactNext);
       nextChildren.push(current.component);
     }

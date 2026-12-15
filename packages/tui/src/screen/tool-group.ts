@@ -14,6 +14,7 @@ import {
   type ToolHighlightPalette,
 } from "./tool-highlight.js";
 import { sanitizeAndRedactSingleLine } from "./tool-redact.js";
+import { shadeToolSurfaceBlock, toolSurfaceInnerWidth } from "./tool-surface.js";
 import { normalizeToolName, stripToolPrefix } from "./tool-summary.js";
 import type { ScreenLocale, ToolTranscriptItem } from "./types.js";
 
@@ -184,7 +185,7 @@ export function classifyReadOnlyTool(
   const rawName = sanitizeSingleLine(item.name);
   const kind = KINDS.find(([, set]) => set.has(normalizeToolName(rawName)))?.[0];
   if (!kind) return null;
-  const origin = item.origin ? sanitizeSingleLine(item.origin) : "";
+  const origin = item.origin ? sanitizeAndRedactSingleLine(item.origin) : "";
   return { kind, origin, targets: extractTargets(kind, rawName, item.summary) };
 }
 
@@ -198,6 +199,7 @@ export class ToolGroupComponent implements Component {
   private buckets = new Map<ReadOnlyToolKind, KindBucket>();
   private trailingGap = true;
   private showExpandHint = true;
+  private renderedExpandHint = false;
   private cachedWidth = -1;
   private cachedLines: readonly string[] | null = null;
 
@@ -266,27 +268,39 @@ export class ToolGroupComponent implements Component {
     this.cachedLines = null;
   }
 
+  didRenderExpandHint(width: number): boolean {
+    this.render(width);
+    return this.renderedExpandHint;
+  }
+
   render(width: number): readonly string[] {
     if (this.cachedLines && this.cachedWidth === width) return this.cachedLines;
     this.cachedWidth = width;
     const w = Math.max(1, width);
+    const innerW = toolSurfaceInnerWidth(w);
     const copy = getToolGroupCopy(this.locale);
     const orig = this.members[0]?.classification.origin ?? "";
-    const check = `${this.theme.success("✓")} ${orig ? `${this.theme.dim(`[${orig}]`)} ` : ""}`;
+    const origPrefix = orig ? `${this.theme.dim(`[${orig}]`)} ` : "";
     const hint = this.showExpandHint ? `  ${this.theme.dim(HINT)}` : "";
     const entries = [...this.buckets];
     const c = this.theme.colorEnabled;
     const budget = createHighlightBudget();
-    const textRow = (text: string, h: string) =>
-      h && visibleWidth(`${text}${h}`) <= w ? `${text}${h}` : clip(text, w, c);
+    let showedHint = false;
+    const textRow = (text: string, h: string) => {
+      if (h && visibleWidth(`${text}${h}`) <= innerW) {
+        showedHint = true;
+        return `${text}${h}`;
+      }
+      return clip(text, innerW, c);
+    };
     const targetRow = (
       kind: ReadOnlyToolKind,
       prefix: string,
       b: KindBucket,
       rowHint: string,
     ): string => {
-      const avail = w - visibleWidth(prefix);
-      if (avail <= 0) return clip(prefix.trimEnd(), w, c);
+      const avail = innerW - visibleWidth(prefix);
+      if (avail <= 0) return clip(prefix.trimEnd(), innerW, c);
       const fmtPlain = (items: readonly string[], more: number) =>
         more > 0
           ? `${items.join(copy.targetSeparator)}${copy.moreSuffix(more)}`
@@ -310,6 +324,7 @@ export class ToolGroupComponent implements Component {
         return room < minClip ? null : { items: [clip(b.head[0]!, room)], more: b.seen.size - 1 };
       };
       const fittedWithHint = rowHint ? fit(avail - visibleWidth(rowHint), 6) : null;
+      if (fittedWithHint) showedHint = true;
       const body = fittedWithHint
         ? `${fmtStyled(fittedWithHint.items, fittedWithHint.more)}${rowHint}`
         : (() => {
@@ -318,24 +333,34 @@ export class ToolGroupComponent implements Component {
               ? fmtStyled(fitted.items, fitted.more)
               : this.styleTarget(kind, clip(b.head[0]!, avail), budget);
           })();
-      return clip(`${prefix}${body}`, w, c);
+      return clip(`${prefix}${body}`, innerW, c);
     };
 
     const counts = entries.map(([k, b]) => copy.countLabel(k, b.calls)).join(copy.countSeparator);
-    const lines = entries.some(([, b]) => b.head.length > 0)
+    const innerLines = entries.some(([, b]) => b.head.length > 0)
       ? entries.map(([kind, b], i) => {
-          const lead = i === 0 ? check : "  ";
+          const lead = i === 0 ? origPrefix : "";
           const rowHint = i === 0 ? hint : "";
           if (b.head.length > 0) {
-            const verb = i === 0 ? copy.rowVerb(kind) : this.theme.dim(copy.rowVerb(kind));
+            const verb =
+              i === 0 ? this.theme.bold(copy.rowVerb(kind)) : this.theme.dim(copy.rowVerb(kind));
             return targetRow(kind, `${lead}${verb} `, b, rowHint);
           }
           const label = copy.countLabel(kind, b.calls);
           const text =
-            i === 0 ? `${lead}${copy.headerPrefix} ${label}` : `${lead}${this.theme.dim(label)}`;
+            i === 0
+              ? `${lead}${this.theme.bold(copy.headerPrefix)} ${label}`
+              : this.theme.dim(label);
           return textRow(text, rowHint);
         })
-      : [textRow(`${check}${copy.headerPrefix}${counts ? ` ${counts}` : ""}`, hint)];
+      : [
+          textRow(
+            `${origPrefix}${this.theme.bold(copy.headerPrefix)}${counts ? ` ${counts}` : ""}`,
+            hint,
+          ),
+        ];
+    this.renderedExpandHint = showedHint;
+    const lines = shadeToolSurfaceBlock(innerLines, w, "ok", this.theme);
     if (this.trailingGap) lines.push("");
     return (this.cachedLines = lines);
   }

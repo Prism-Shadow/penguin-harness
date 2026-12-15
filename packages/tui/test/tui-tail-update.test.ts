@@ -379,7 +379,7 @@ describe("TranscriptView.setItems tail snapshot optimization", () => {
         status: "running",
       },
     ]);
-    expect(plain(view)).toContain("▸ Read src/b.ts  running");
+    expect(plain(view)).toMatch(/Read src\/b\.ts\n\s*running/);
 
     view.setItems([
       { id: "n1", kind: "user", text: "Read files" },
@@ -400,7 +400,7 @@ describe("TranscriptView.setItems tail snapshot optimization", () => {
         output: "b",
       },
     ]);
-    expect(plain(view)).toContain("✓ Read src/a.ts, src/b.ts");
+    expect(plain(view)).toContain("Read src/a.ts, src/b.ts");
 
     // Failing the last grouped read_file must ungroup it.
     view.setItems([
@@ -421,7 +421,7 @@ describe("TranscriptView.setItems tail snapshot optimization", () => {
         status: "error",
       },
     ]);
-    expect(plain(view)).toContain("✗ Read src/b.ts  error");
+    expect(plain(view)).toMatch(/Read src\/b\.ts\n\s*error/);
 
     // Clearing restores the full welcome banner.
     view.setItems([]);

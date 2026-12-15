@@ -361,15 +361,23 @@ describe("Bash and tool execution syntax/output highlighting", () => {
     expect(styleAt(tsOut, "export").fg).toBeTruthy();
     expect(styleAt(tsOut, "3").fg).toBeTruthy();
 
-    // Collapsed summary rows cover diff, danger, plain (test counts), and dim tones.
+    // Collapsed summary rows cover diff, danger, plain, and dim (contiguous command preview) tones.
     const testBounded = boundToolLines(["Tests  2 failed | 26 passed (28)"], 20, 4);
     const testSummary = summarizeToolOutput(
       { name: "exec_command", summary: "$ pnpm test", status: "done" },
       testBounded,
       "en",
     );
-    expect(testSummary.rows[0]?.tone).toBe("plain");
-    const collapsedPlain = highlightCollapsedToolRow(testSummary.rows[0]!, palette);
+    expect(testSummary.rows[0]?.tone).toBe("dim");
+    const collapsedPreview = highlightCollapsedToolRow(testSummary.rows[0]!, palette);
+    expect(stripTerminalSequences(collapsedPreview.line)).toBe("Tests  2 failed | 26 passed (28)");
+    expect(styleAt(collapsedPreview.line, "failed").fg).toBe(styleAt(failLine, "FAIL").fg);
+    expect(styleAt(collapsedPreview.line, "passed").fg).toBe(styleAt(passLine, "PASS").fg);
+
+    const collapsedPlain = highlightCollapsedToolRow(
+      { text: "Tests 2 failed | 26 passed (28)", tone: "plain" },
+      palette,
+    );
     expect(stripTerminalSequences(collapsedPlain.line)).toBe("Tests 2 failed | 26 passed (28)");
     expect(styleAt(collapsedPlain.line, "failed").fg).toBe(styleAt(failLine, "FAIL").fg);
     expect(styleAt(collapsedPlain.line, "passed").fg).toBe(styleAt(passLine, "PASS").fg);

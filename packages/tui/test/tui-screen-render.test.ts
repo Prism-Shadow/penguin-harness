@@ -155,6 +155,7 @@ function trackScreen(screen: PenguinTuiScreen): PenguinTuiScreen {
 
 afterEach(async () => {
   vi.useRealTimers();
+  vi.restoreAllMocks();
   vi.unstubAllEnvs();
   while (activeScreens.length > 0) {
     await activeScreens.pop()!.dispose();
@@ -226,14 +227,14 @@ describe("TUI screen rendering, caching, toggles, CJK, diffs, bilingual copy, an
     );
     screen.start();
 
-    // Collapsed by default: concise ✓ header (no exec_command) and elided middle lines
+    // Collapsed by default: Pi-style `$ ` command header (no exec_command) and elided earlier lines
     const collapsedLines = screen.getRenderedLines(90);
     const collapsed = stripTerminalSequences(collapsedLines.join("\n"));
-    expect(collapsed).toContain("✓ pnpm test");
+    expect(collapsed).toContain("$ pnpm test");
     expect(collapsed).not.toContain("exec_command");
-    expect(collapsed).not.toContain("output-line-3");
+    expect(collapsed).not.toMatch(/\boutput-line-3\b/);
     expect(collapsed).not.toContain("output-line-15");
-    expect(collapsedLines.filter((line) => line.length > 0).length).toBeLessThanOrEqual(8);
+    expect(collapsedLines.filter((line) => line.length > 0).length).toBeLessThanOrEqual(12);
 
     // Ctrl+O expands original tool output (still bounded by maxExpandedToolLines / maxStoredToolLines)
     term.send("\x0f");
@@ -255,7 +256,7 @@ describe("TUI screen rendering, caching, toggles, CJK, diffs, bilingual copy, an
     ]);
     const recollapsed = stripTerminalSequences(screen.getRenderedLines(90).join("\n"));
     expect(recollapsed).toBe(collapsed);
-    expect(recollapsed).not.toContain("output-line-3");
+    expect(recollapsed).not.toMatch(/\boutput-line-3\b/);
   });
 
   it("hides thinking body by default and toggles it cleanly on Ctrl+T", () => {
@@ -304,6 +305,8 @@ describe("TUI screen rendering, caching, toggles, CJK, diffs, bilingual copy, an
   });
 
   it("applies semantic theme-aware diff colors to file tools and fenced diff Markdown blocks, and native ANSI diff colors to approvals", () => {
+    // Isolate non-timing semantic styling assertions from cold-start JIT / CPU pressure.
+    vi.spyOn(performance, "now").mockReturnValue(1_000);
     const diffInitialState = {
       items: [
         {
@@ -341,7 +344,9 @@ describe("TUI screen rendering, caching, toggles, CJK, diffs, bilingual copy, an
 
     const raw = screen.getRenderedLines(90).join("\n");
     // File tools and fenced diff blocks use dark truecolor semantic highlighting; approvals keep native ANSI diff colors.
-    expect(raw).toContain("Edit \x1b[38;2;118;224;196msrc/app.ts\x1b[39m");
+    expect(raw).toMatch(
+      /\x1b\[1mEdit\x1b\[0m(?:\x1b\[48;[0-9;]+m)? \x1b\[38;2;118;224;196msrc\/app\.ts\x1b\[39m/,
+    );
     expect(raw).toContain("\x1b[38;2;243;139;168m-const oldVal = 1;\x1b[39m");
     expect(raw).toContain("\x1b[38;2;166;227;161m+const newVal = 2;\x1b[39m");
     expect(raw).toContain("\x1b[38;2;243;139;168m-removed line\x1b[39m");
@@ -368,7 +373,9 @@ describe("TUI screen rendering, caching, toggles, CJK, diffs, bilingual copy, an
     );
     lightScreen.start();
     const lightRaw = lightScreen.getRenderedLines(90).join("\n");
-    expect(lightRaw).toContain("Edit \x1b[38;2;12;128;106msrc/app.ts\x1b[39m");
+    expect(lightRaw).toMatch(
+      /\x1b\[1mEdit\x1b\[0m(?:\x1b\[48;[0-9;]+m)? \x1b\[38;2;12;128;106msrc\/app\.ts\x1b\[39m/,
+    );
     expect(lightRaw).toContain("\x1b[38;2;207;34;46m-const oldVal = 1;\x1b[39m");
     expect(lightRaw).toContain("\x1b[38;2;26;127;55m+const newVal = 2;\x1b[39m");
     expect(lightRaw).toContain("\x1b[38;2;207;34;46m-removed line\x1b[39m");
@@ -387,7 +394,7 @@ describe("TUI screen rendering, caching, toggles, CJK, diffs, bilingual copy, an
     );
     basicScreen.start();
     const basicRaw = basicScreen.getRenderedLines(90).join("\n");
-    expect(basicRaw).toContain("Edit \x1b[36msrc/app.ts\x1b[39m");
+    expect(basicRaw).toContain("\x1b[1mEdit\x1b[0m \x1b[36msrc/app.ts\x1b[39m");
     expect(basicRaw).toContain("\x1b[31m-const oldVal = 1;\x1b[39m");
     expect(basicRaw).toContain("\x1b[32m+const newVal = 2;\x1b[39m");
     expect(basicRaw).toContain("\x1b[31m-removed line\x1b[39m");

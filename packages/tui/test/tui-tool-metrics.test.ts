@@ -32,7 +32,8 @@ import { getTuiCopy } from "../src/copy.js";
 import { projectTranscriptItems } from "../src/projection.js";
 import { getScreenCopy } from "../src/screen/copy.js";
 import { createTuiScreen, type PenguinTuiScreen } from "../src/screen/index.js";
-import { createScreenTheme } from "../src/screen/theme.js";
+import { createScreenTheme, type ScreenTheme } from "../src/screen/theme.js";
+import { createToolHighlightPalette } from "../src/screen/tool-highlight.js";
 import { TranscriptView } from "../src/screen/transcript.js";
 import type { ToolTranscriptItem } from "../src/screen/types.js";
 
@@ -89,9 +90,21 @@ function createStubTerminal(columns = 90, rows = 24): Terminal & { readonly writ
   };
 }
 
-function makeView(color = false): TranscriptView {
+function makeColorTheme(): ScreenTheme {
+  const detected = createScreenTheme(true);
+  return detected.colorEnabled ? detected : createScreenTheme(true, { colorDepth: "truecolor" });
+}
+
+function statsFail(theme: ScreenTheme): (text: string) => string {
+  return theme.colorDepth === "truecolor" || theme.colorDepth === "256"
+    ? createToolHighlightPalette(theme).fail
+    : theme.danger;
+}
+
+function makeView(colorOrTheme: boolean | ScreenTheme = false): TranscriptView {
+  const theme = typeof colorOrTheme === "boolean" ? createScreenTheme(colorOrTheme) : colorOrTheme;
   return new TranscriptView(null, {
-    theme: createScreenTheme(color),
+    theme,
     copy: getScreenCopy("en"),
     toolsExpanded: false,
     thinkingVisible: false,
@@ -148,9 +161,9 @@ describe("TUI live per-tool metrics wiring", () => {
     screen.start();
 
     const frame0 = stripTerminalSequences(screen.getRenderedLines(90).join("\n"));
-    expect(frame0).toContain("✓ echo ok");
+    expect(frame0).toContain("$ echo ok");
     expect(frame0).toContain("exit 0 · 50ms");
-    expect(frame0).toContain("▸ pnpm build");
+    expect(frame0).toContain("$ pnpm build");
     expect(frame0).not.toContain("pnpm build  running");
     expect(frame0).toContain("running ·  0.0s · 2.0 KiB/s · last  0s ago");
 
@@ -204,7 +217,7 @@ describe("TUI live per-tool metrics wiring", () => {
 
     screen.update({ items: settledItems, activity: { status: "idle" } });
     const settledFrame = stripTerminalSequences(screen.getRenderedLines(90).join("\n"));
-    expect(settledFrame).toContain("✓ pnpm build");
+    expect(settledFrame).toContain("$ pnpm build");
     expect(settledFrame).toContain("exit 0 · 6.2s · 2 KiB");
     expect(settledFrame).not.toMatch(/running ·|quiet ·|KiB\/s|B\/s/);
 
@@ -265,7 +278,7 @@ describe("TUI live per-tool metrics wiring", () => {
     view.setItems(items);
     nowMono = 1_800;
     const livePlain = stripTerminalSequences(view.render(100).join("\n"));
-    expect(livePlain).toContain("✓ echo parent");
+    expect(livePlain).toContain("$ echo parent");
     expect(livePlain).toContain("exit 0 · 100ms");
     expect(livePlain).toContain("1 active tool");
     expect(livePlain).toContain("running ·  0.3s · 1.0 KiB/s");
@@ -285,9 +298,9 @@ describe("TUI live per-tool metrics wiring", () => {
     const settledItems = projectTranscriptItems(tr.entries, [], t, copy, tr.subagents, tr);
     view.setItems(settledItems);
     const settledPlain = stripTerminalSequences(view.render(100).join("\n"));
-    expect(settledPlain).toContain("✓ echo parent");
+    expect(settledPlain).toContain("$ echo parent");
     expect(settledPlain).toContain("exit 0 · 100ms");
-    expect(settledPlain).toContain("✗ [agent-pha] pnpm child-test");
+    expect(settledPlain).toMatch(/\$ pnpm child-test\n\s*\[agent-pha\]/);
     expect(settledPlain).toContain("exit 2 · 300ms");
   });
 
@@ -348,24 +361,28 @@ describe("TUI live per-tool metrics wiring", () => {
       }),
     );
 
-    const view = makeView(true);
+    const theme = makeColorTheme();
+    const fail = statsFail(theme);
+    const view = makeView(theme);
     view.setItems(projectTranscriptItems(tr.entries, [], t, copy, tr.subagents, tr));
     const raw = view.render(100).join("\n");
     const plain = stripTerminalSequences(raw);
 
-    expect(plain).toContain('✓ echo "[exit code: 2]"');
+    expect(plain).toContain('$ echo "[exit code: 2]"');
     expect(plain).toContain("exit 0 · 15ms");
-    expect(plain).toContain("✓ echo hi");
-    expect(plain).not.toContain("✗ echo hi");
-    expect(plain).toContain("✓ rg needle src/");
+    expect(plain).toContain("$ echo hi");
+    expect(plain).not.toMatch(/\$ echo hi[\s\S]*?failed[\s\S]*?\$ rg needle src\//);
+    expect(plain).toContain("$ rg needle src/");
     expect(plain).toContain("exit 1 · 20ms · 0 matches");
-    expect(raw).not.toContain("\x1b[31mexit 1\x1b[0m");
-    const tscSection = plain.slice(plain.indexOf("✗ tsc"));
+    expect(raw).not.toContain(fail("exit 1"));
+    const tscSection = plain.slice(plain.indexOf("$ tsc"), plain.indexOf("$ sleep 99"));
     expect(tscSection).toContain("exit 2 · 100ms");
     expect(tscSection).toContain("error TS2322: bad");
     expect(tscSection).not.toContain("[exit code: 2]");
-    expect(plain).toContain("✗ sleep 99");
+    expect(raw).toContain(fail("exit 2"));
+    expect(plain).toContain("$ sleep 99");
     expect(plain).toContain("signal SIGTERM · 100ms");
+    expect(raw).toContain(fail("signal SIGTERM"));
   });
 
   it("omits duplicate old read/search counts, shows Ctrl+O expand/collapse, and preserves cache for unchanged tools", () => {
@@ -398,10 +415,10 @@ describe("TUI live per-tool metrics wiring", () => {
 
     const collapsed = view.render(100);
     const collapsedPlain = collapsed.join("\n");
-    expect(collapsedPlain).toContain("✓ Read src/cfg.ts  Ctrl+O");
+    expect(collapsedPlain).toContain("Read src/cfg.ts");
     expect(collapsedPlain).not.toContain("(6 lines)");
     expect(collapsedPlain).toContain("12ms · 6 lines");
-    expect(collapsedPlain).toContain("✓ rg foo src/");
+    expect(collapsedPlain).toContain("$ rg foo src/");
     expect(collapsedPlain).toContain("exit 0 · 25ms · 4 matches (2 files)");
     expect(collapsedPlain).not.toContain("4 matches in 2 files");
 
@@ -478,21 +495,23 @@ describe("TUI live per-tool metrics wiring", () => {
     expect(tools[2]!.metrics?.category).toBe("search");
     expect(tools[2]!.metrics?.result).toBeUndefined();
 
-    const view = makeView(true);
+    const theme = makeColorTheme();
+    const fail = statsFail(theme);
+    const view = makeView(theme);
     view.setItems(items);
     const raw = view.render(100).join("\n");
     const plain = stripTerminalSequences(raw);
 
-    expect(plain).toContain(`✓ ${printfCmd}`);
+    expect(plain).toContain(`$ ${printfCmd}`);
     expect(plain).toContain("exit 0 · 15ms");
     expect(plain).not.toContain("3 files");
     expect(plain).toContain("alpha");
     expect(plain).toContain("gamma");
 
-    expect(plain).toContain("✗ find . -type f");
+    expect(plain).toContain("$ find . -type f");
     expect(plain).toContain("Permission denied");
-    expect(plain).toContain("✗ rg needle src/");
+    expect(plain).toContain("$ rg needle src/");
     expect(plain).toContain("rg: unreadable file");
-    expect(raw.match(/\x1b\[31mexit 1\x1b\[0m/g)).toHaveLength(2);
+    expect(raw.split(fail("exit 1")).length - 1).toBe(2);
   });
 });

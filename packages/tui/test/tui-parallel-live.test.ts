@@ -121,7 +121,7 @@ describe("TUI live tool polling when spinner is not ticking", () => {
     expect(frame0).toContain("Run this command?");
     expect(frame0).toContain("rm -rf dist");
     expect(frame0).not.toContain("Running...");
-    expect(frame0).toContain("▸ pnpm test");
+    expect(frame0).toContain("$ pnpm test");
     expect(frame0).toContain("running ·  0.0s · 2.0 KiB/s · last  0s ago");
     // Spinner stopped, replaced by single live-tool polling timer.
     expect(vi.getTimerCount()).toBe(1);

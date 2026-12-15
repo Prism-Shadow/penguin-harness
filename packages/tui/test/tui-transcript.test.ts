@@ -138,14 +138,17 @@ describe("TUI transcript layout, theme, and tool summaries", () => {
     expectAll(plain, [
       "Penguin 0.2.22",
       "› Run the CLI tests and inspect config.",
-      "✓ pnpm --filter @prismshadow/penguin-cli test",
-      "Tests 28 passed (28)",
-      "✓ Read src/config.ts (5 lines)",
+      "$ pnpm --filter @prismshadow/penguin-cli test",
+      "... (3 earlier lines, Ctrl+O to expand)",
+      "Test Files  1 passed (1)",
+      "Tests  28 passed (28)",
+      "Duration  414ms",
+      "Read src/config.ts (5 lines)",
       "All 28 CLI tests passed after reading src/config.ts.",
       "› / for commands",
     ]);
     expect(plain).not.toMatch(
-      /Run CLI tests|Test Files 1 passed|Ctrl\+O to expand|Internal file header comment|PORT = 4123|Issue while reading|RUN {2}v4\.1\.12|Let me run vitest|Thinking|127\.0\.0\.1|default_agent|…/,
+      /Run CLI tests|Internal file header comment|PORT = 4123|Issue while reading|RUN {2}v4\.1\.12|Let me run vitest|Thinking|127\.0\.0\.1|default_agent|…/,
     );
     const plainLines = lines.map(stripTerminalSequences);
     const dividerIdx = plainLines.findIndex((line) => line.startsWith("─"));
@@ -452,29 +455,39 @@ describe("TUI transcript layout, theme, and tool summaries", () => {
     const raw = view.render(95).join("\n");
     const plain = stripTerminalSequences(raw);
     expectAll(raw, [
-      "\x1b[31m✗\x1b[0m \x1b[38;2;122;186;255mpnpm\x1b[39m typecheck",
+      "\x1b[48;2;56;38;42m",
       "\x1b[38;2;118;224;196msrc/app.ts\x1b[39m",
       "\x1b[1;38;2;243;139;168merror TS2322\x1b[22;39m",
       "\x1b[1;38;2;243;139;168m[exit code: 2]\x1b[22;39m",
-      "\x1b[32m✓\x1b[0m Read \x1b[38;2;118;224;196msrc/session.ts\x1b[39m",
+      "\x1b[31mfailed\x1b[0m",
+      "\x1b[48;2;34;48;42m",
     ]);
+    expect(raw).toMatch(
+      /\x1b\[1m\$\x1b\[0m(?:\x1b\[48;[0-9;]+m)? \x1b\[38;2;122;186;255mpnpm\x1b\[39m typecheck/,
+    );
+    expect(raw).toMatch(
+      /\x1b\[1mRead\x1b\[0m(?:\x1b\[48;[0-9;]+m)? \x1b\[38;2;118;224;196msrc\/session\.ts\x1b\[39m/,
+    );
     expectAll(plain, [
+      "$ pnpm typecheck",
       "error TS2322",
-      "✗ sleep 99",
+      "$ sleep 99",
       "[terminated by signal SIGKILL]",
-      "✗ rm -rf /  denied",
-      "✗ Read src/missing.ts  error",
-      "✓ Read src/session.ts (2 lines)",
-      "✓ pnpm test",
+      "$ rm -rf /",
+      "Read src/session.ts (2 lines)",
+      "$ pnpm test",
     ]);
+    expect(plain).toMatch(/\$ rm -rf \/\s*\n\s*denied/);
+    expect(plain).toMatch(/Read src\/missing\.ts\s*\n\s*error/);
     expect(plain).not.toMatch(/at compile \(tsc\.js:12:4\)|exec_command| {2}done/);
 
     const basicView = makeTranscript(true, "en", 2000, { colorDepth: "basic" });
     basicView.setItems(items);
     expectAll(basicView.render(95).join("\n"), [
-      "\x1b[31m✗\x1b[0m \x1b[36mpnpm\x1b[39m typecheck",
+      "\x1b[1m$\x1b[0m \x1b[36mpnpm\x1b[39m typecheck",
       "\x1b[1;31m[exit code: 2]\x1b[22;39m",
-      "\x1b[32m✓\x1b[0m Read \x1b[36msrc/session.ts\x1b[39m",
+      "\x1b[31mfailed\x1b[0m",
+      "\x1b[1mRead\x1b[0m \x1b[36msrc/session.ts\x1b[39m",
     ]);
 
     view.updateRenderOptions({ toolsExpanded: true });
@@ -486,7 +499,7 @@ describe("TUI transcript layout, theme, and tool summaries", () => {
   it("stacks consecutive tools and notices, bounds elision and CJK widths, and reconciles updates", () => {
     const view = makeTranscript(false, "zh", 10);
     const longLog = Array.from({ length: 20 }, (_, i) => `log-row-${i + 1}`).join("\n");
-    const runOut = "step-1\nstep-2\nstep-3\nstep-4 中文进度完成";
+    const runOut = "step-1\nstep-2\nstep-3\nstep-4\nstep-5\nstep-6 中文进度完成";
     view.setItems([
       tool("t1", "read_file", "src/a.ts"),
       { id: "th", kind: "assistant", text: "", thinking: "Hidden step" },
@@ -498,11 +511,13 @@ describe("TUI transcript layout, theme, and tool summaries", () => {
     ]);
 
     const lines80 = view.render(80);
-    expect(lines80.findIndex((l) => l.includes("✓ 编辑 src/a.ts"))).toBe(
-      lines80.findIndex((l) => l.includes("✓ 读取 src/a.ts")) + 1,
-    );
+    const readIdx = lines80.findIndex((l) => l.includes("读取 src/a.ts"));
+    const editIdx = lines80.findIndex((l) => l.includes("编辑 src/a.ts"));
+    expect(readIdx).toBeGreaterThanOrEqual(0);
+    expect(editIdx).toBe(readIdx + 2);
+    expect(lines80[readIdx + 1]).toBe("");
     expect(lines80[lines80.indexOf("Resumed.") + 1]).toBe("Done.");
-    expectAll(lines80.join("\n"), ["step-3", "step-4 中文进度完成"]);
+    expectAll(lines80.join("\n"), ["step-5", "step-6 中文进度完成"]);
     expect(lines80.join("\n")).not.toMatch(/step-1|log-row-10/);
 
     view.updateRenderOptions({ toolsExpanded: true });

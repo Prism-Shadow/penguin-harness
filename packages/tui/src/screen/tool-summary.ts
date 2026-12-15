@@ -29,17 +29,11 @@ export interface CollapsedToolSummary {
   readonly hiddenLines: number;
 }
 
+const MAX_COMMAND_PREVIEW_LINES = 5;
+const COMMAND_TOOLS = new Set(["exec_command", "bash", "shell", "run_command"]);
 const EXIT_MARKER_RE = /^\[(?:exit code: (?:-?[1-9]\d*|unknown)|terminated by signal [^\s\]]+)\]$/;
 const ERROR_RE = /\b\w*Error\b|\berror\s+TS\d+|(?:^|[\s:])(?:error|fatal|panic)\s*:/i;
 const NOISE_RE = /^>\s+\S|^\[WARN\]\s+Issue while reading\b|^RUN\s+v\d+\.\d+|^[=\-*\u2500]{4,}$/i;
-const TRUNCATED_RE = /^\[(?:output truncated:|output archived|earlier output dropped:)/;
-const TEST_CMD_RE =
-  /(?:^|[;&|]\s*)(?:[A-Za-z_]\w*=\S+\s+)*(?:\S*\/)?(?:vitest|jest|pytest|cargo\s+test|go\s+test|(?:pnpm|npm|yarn|bun|npx)\s+(?:[^;&|]*\s)?(?:vitest|jest|test(?::\S+)?|t))(?:\s|$)/i;
-const TEST_FILES_RE = /^Test (?:Files|Suites:?)\s+\d+\s+(?:passed|failed|skipped)\b/i;
-const TEST_COUNTS_RE =
-  /^(?:Tests:?\s+\d+\s+(?:passed|failed|skipped|todo)\b|test result:\s+(?:ok|FAILED)\b|\d+\s+(?:passed|failed)(?:,\s*\d+\s+(?:passed|failed|skipped|warnings?))*\s+in\s+\d)/i;
-const GREP_LINE_RE = /^([^\s:][^:]*):(\d+)(?::\d+)?:/;
-const GREP_COUNT_RE = /^([^\s:][^:]*):(\d+)$/;
 
 const TOOL_VERBS: Readonly<Record<string, readonly [string, string]>> = {
   input_command: ["Input", "输入"],
@@ -51,9 +45,11 @@ const TOOL_VERBS: Readonly<Record<string, readonly [string, string]>> = {
 };
 
 const compact = (line: string): string => line.trim().replace(/\s{2,}/g, " ");
-const isExecTool = (name: string): boolean => name === "exec_command" || name === "input_command";
+const isCommandTool = (name: string): boolean => COMMAND_TOOLS.has(name);
+const isExecTool = (name: string): boolean => isCommandTool(name) || name === "input_command";
 const isErrorStatus = (s: ToolTranscriptItem["status"]): boolean =>
   s === "error" || s === "denied" || s === "forbidden";
+const stripLeadingPrompt = (text: string): string => text.replace(/^\$(?:\s+|$)/, "").trim();
 
 /** Bound retained tool output lines after sanitizing, secret redaction, and per-line length bounding. */
 export function boundToolLines(
@@ -107,18 +103,25 @@ export function formatToolHeader(
     : "";
   const fallback = locale === "zh" ? "运行命令" : "Run command";
 
-  if (name === "exec_command") {
+  if (isCommandTool(name)) {
     const idx = summary.indexOf(" ($ ");
     if (idx > 0) {
       const desc = summary.slice(0, idx).trim();
       const tail = summary.slice(idx + 4);
-      const command = (tail.endsWith(")") ? tail.slice(0, -1) : tail).trim();
+      const rawCmd = (tail.endsWith(")") ? tail.slice(0, -1) : tail).trim();
+      const command = stripLeadingPrompt(rawCmd);
       if (desc && command)
         return desc.toLowerCase() === command.toLowerCase()
           ? { primary: command, command }
           : { primary: desc, secondary: command, command };
+      if (desc) return { primary: desc };
+      return command ? { primary: command, command } : { primary: fallback };
     }
-    const command = summary.startsWith("$ ") ? summary.slice(2).trim() : summary;
+    if (summary.endsWith(" ($)")) {
+      const desc = summary.slice(0, -4).trim();
+      return { primary: desc || fallback };
+    }
+    const command = stripLeadingPrompt(summary);
     return command ? { primary: command, command } : { primary: fallback };
   }
   const verb = TOOL_VERBS[name]?.[locale === "zh" ? 1 : 0];
@@ -149,42 +152,84 @@ function pickFailureLines(lines: readonly string[], exitMarker: string | null): 
   return [...seen].filter(Boolean).slice(0, 2);
 }
 
-function pickTestLines(nonEmpty: readonly string[]): string[] {
-  let files = "";
-  for (let i = nonEmpty.length - 1; i >= 0; i -= 1) {
-    const line = compact(nonEmpty[i]!);
-    if (TEST_COUNTS_RE.test(line)) return [line];
-    if (!files && TEST_FILES_RE.test(line)) files = line;
-  }
-  return files ? [files] : [];
+function trimLeadingBlankLines(lines: readonly string[]): readonly string[] {
+  let start = 0;
+  while (start < lines.length && !lines[start]!.trim()) start += 1;
+  return start === 0 ? lines : lines.slice(start);
 }
 
-function summarizeSearch(cmd: string, nonEmpty: readonly string[], zh: boolean): string | null {
-  if (/[|;&]/.test(cmd) || nonEmpty.length <= 2) return null;
-  const [, rawBin = "", rest = ""] = /^(?:[A-Za-z_]\w*=\S+\s+)*(\S+)(.*)$/.exec(cmd.trim()) ?? [];
-  const bin = rawBin.replace(/^.*\//, "").toLowerCase();
-  const args = rest.trim().split(/\s+/).filter(Boolean);
-  const isGrep = bin === "rg" || bin === "grep" || (bin === "git" && args[0] === "grep");
-  const isFiles =
-    ((bin === "find" || bin === "fd") && !args.some((a) => a.startsWith("-exec"))) ||
-    (bin === "git" && args[0] === "ls-files") ||
-    (isGrep && args.some((a) => /^(-l|--files(?:-with-matches)?|--name-only)$/.test(a)));
-  const fmtFiles = (n: number) => (zh ? `${n} 个文件` : `${n} ${n === 1 ? "file" : "files"}`);
-  if (isFiles) return fmtFiles(nonEmpty.length);
-  if (!isGrep) return null;
-  const isCount = args.includes("-c") || args.includes("--count");
-  const files = new Set<string>();
-  let total = 0;
-  for (const line of nonEmpty) {
-    const m = (isCount ? GREP_COUNT_RE : GREP_LINE_RE).exec(line.trim());
-    if (!m) return null;
-    files.add(m[1]!);
-    total += isCount ? Number.parseInt(m[2]!, 10) : 1;
+function trimTrailingBlankLines(lines: readonly string[]): readonly string[] {
+  let end = lines.length;
+  while (end > 0 && !lines[end - 1]!.trim()) end -= 1;
+  return end === lines.length ? lines : lines.slice(0, end);
+}
+
+function countLeadingBlankLines(lines: readonly string[]): number {
+  let count = 0;
+  while (count < lines.length && !lines[count]!.trim()) count += 1;
+  return count;
+}
+
+function countTrailingBlankLines(lines: readonly string[]): number {
+  let count = 0;
+  while (count < lines.length && !lines[lines.length - 1 - count]!.trim()) count += 1;
+  return count;
+}
+
+function stripTrailingMarker(
+  lines: readonly string[],
+  marker: string | null,
+  minIndex: number,
+): { readonly lines: readonly string[]; readonly strippedCount: number } {
+  if (!marker) return { lines, strippedCount: 0 };
+  let idx = lines.length - 1;
+  while (idx >= minIndex && !lines[idx]!.trim()) idx -= 1;
+  if (idx >= minIndex && lines[idx]!.trimEnd() === marker) {
+    return {
+      lines:
+        idx === lines.length - 1
+          ? lines.slice(0, idx)
+          : [...lines.slice(0, idx), ...lines.slice(idx + 1)],
+      strippedCount: 1,
+    };
   }
-  if (total === 0) return null;
-  return zh
-    ? `${total} 处匹配（${fmtFiles(files.size)}）`
-    : `${total} ${total === 1 ? "match" : "matches"} in ${fmtFiles(files.size)}`;
+  return { lines, strippedCount: 0 };
+}
+
+function countOuterPadding(effective: readonly string[], bounded: BoundedToolOutput): number {
+  if (bounded.droppedMiddle === 0) {
+    return effective.length - trimTrailingBlankLines(trimLeadingBlankLines(effective)).length;
+  }
+  const headLen = Math.min(bounded.headCount, effective.length);
+  return (
+    countLeadingBlankLines(effective.slice(0, headLen)) +
+    countTrailingBlankLines(effective.slice(headLen))
+  );
+}
+
+function pickCommandPreview(
+  effective: readonly string[],
+  bounded: BoundedToolOutput,
+  strippedCount: number,
+): { readonly rows: readonly string[]; readonly hiddenLines: number } {
+  if (bounded.droppedMiddle === 0) {
+    const trimmed = trimTrailingBlankLines(trimLeadingBlankLines(effective));
+    const removedPadding = effective.length - trimmed.length;
+    const totalContent = Math.max(0, bounded.totalLines - strippedCount - removedPadding);
+    const rows = trimLeadingBlankLines(trimmed.slice(-MAX_COMMAND_PREVIEW_LINES));
+    return { rows, hiddenLines: Math.max(0, totalContent - rows.length) };
+  }
+  const headLen = Math.min(bounded.headCount, effective.length);
+  const leadingPadding = countLeadingBlankLines(effective.slice(0, headLen));
+  const tailPart = effective.slice(headLen);
+  const tailTrimmed = trimTrailingBlankLines(tailPart);
+  const trailingPadding = tailPart.length - tailTrimmed.length;
+  const totalContent = Math.max(
+    0,
+    bounded.totalLines - strippedCount - leadingPadding - trailingPadding,
+  );
+  const rows = trimLeadingBlankLines(tailTrimmed.slice(-MAX_COMMAND_PREVIEW_LINES));
+  return { rows, hiddenLines: Math.max(0, totalContent - rows.length) };
 }
 
 function pickDiffLines(retained: readonly string[], pool: readonly string[]): string[] {
@@ -197,6 +242,16 @@ function pickDiffLines(retained: readonly string[], pool: readonly string[]): st
 
 const FAILED_PHASES = new Set(["failed", "aborted", "denied", "forbidden"]);
 
+function structuredExitMarker(m: ToolTranscriptItem["metrics"]): string | null {
+  const meta = m?.command;
+  if (!meta || meta.background) return null;
+  if (meta.signal != null) return `[terminated by signal ${meta.signal}]`;
+  if (typeof meta.exitCode === "number" && meta.exitCode !== 0) {
+    return `[exit code: ${meta.exitCode}]`;
+  }
+  return null;
+}
+
 function resolveExitAuthority(
   item: Pick<ToolTranscriptItem, "status" | "metrics">,
   toolName: string,
@@ -208,18 +263,23 @@ function resolveExitAuthority(
     stripMarker: string | null = null,
   ) => ({ failed, exitMarker, stripMarker });
   const m = item.metrics;
+  const structuredMarker = structuredExitMarker(m);
   if (isErrorStatus(item.status)) {
-    return res(true, m === undefined && isExecTool(toolName) ? trailingExitMarker(retained) : null);
+    return res(
+      true,
+      m === undefined && isExecTool(toolName) ? trailingExitMarker(retained) : null,
+      structuredMarker,
+    );
   }
   if (m !== undefined) {
-    if (FAILED_PHASES.has(m.phase)) return res(true);
+    if (FAILED_PHASES.has(m.phase)) return res(true, null, structuredMarker);
     const meta = m.command;
     if (meta && !meta.background) {
-      if (meta.signal != null) return res(true, null, `[terminated by signal ${meta.signal}]`);
+      if (meta.signal != null) return res(true, null, structuredMarker);
       if (typeof meta.exitCode === "number" && meta.exitCode !== 0) {
         const neutralExit1 =
           meta.exitCode === 1 && m.result?.kind === "search" && m.result.count === 0;
-        return res(!neutralExit1, null, `[exit code: ${meta.exitCode}]`);
+        return res(!neutralExit1, null, structuredMarker);
       }
     }
     return res(false);
@@ -229,20 +289,18 @@ function resolveExitAuthority(
   return res(exitMarker !== null, exitMarker);
 }
 
-/** Summarize a tool call's bounded output into at most 2 collapsed rows. */
+/** Summarize a tool call's bounded output into collapsed preview rows. */
 export function summarizeToolOutput(
   item: Pick<ToolTranscriptItem, "name" | "summary" | "status" | "isDiff" | "metrics">,
   bounded: BoundedToolOutput,
-  locale: ScreenLocale,
-  command?: string,
+  _locale: ScreenLocale,
+  _command?: string,
 ): CollapsedToolSummary {
   const retained = bounded.lines;
   const total = bounded.totalLines;
-  const zh = locale === "zh";
   const toolName = sanitizeSingleLine(item.name).toLowerCase();
+  const isCmd = isCommandTool(toolName);
   const diffMode = isDiffContent(retained, { toolName: item.name, explicit: item.isDiff });
-  const cmd =
-    toolName === "exec_command" ? (command ?? formatToolHeader(item, locale).command) : undefined;
   const { failed, exitMarker, stripMarker } = resolveExitAuthority(item, toolName, retained);
   const out = (
     texts: readonly string[],
@@ -256,39 +314,47 @@ export function summarizeToolOutput(
     hiddenLines,
   });
 
-  if (retained.length === 0) return out([], "dim", diffMode, total);
-  const effective =
-    stripMarker && retained.at(-1)?.trimEnd() === stripMarker ? retained.slice(0, -1) : retained;
+  const neutralEmptySearch =
+    item.metrics?.result?.kind === "search" && item.metrics.result.count === 0;
+  if (retained.length === 0) {
+    return out([], "dim", diffMode, neutralEmptySearch ? 0 : total);
+  }
+  const minStripIndex =
+    bounded.droppedMiddle > 0 ? Math.min(bounded.headCount, retained.length) : 0;
+  const { lines: effective, strippedCount } = stripTrailingMarker(
+    retained,
+    stripMarker,
+    minStripIndex,
+  );
   const nonEmpty = effective.filter((l) => l.trim());
   const pool = nonEmpty.length > 0 ? nonEmpty : effective;
   const short = total <= 2 && retained.length <= 2;
 
-  if (failed)
-    return out(pool.length > 0 ? pickFailureLines(pool, exitMarker) : [], "danger", diffMode);
+  if (failed) {
+    const failureRows = pool.length > 0 ? pickFailureLines(pool, exitMarker) : [];
+    const baseTotal = isCmd
+      ? Math.max(0, total - strippedCount - countOuterPadding(effective, bounded))
+      : Math.max(0, total - strippedCount);
+    return out(failureRows, "danger", diffMode, Math.max(0, baseTotal - failureRows.length));
+  }
   if (toolName === "read_file" && item.status === "done") return out([], "dim", diffMode, total);
   if (
-    item.metrics?.result?.kind === "search" &&
-    item.metrics.result.count === 0 &&
+    neutralEmptySearch &&
     (nonEmpty.length === 0 || (nonEmpty.length === 1 && nonEmpty[0]!.trim() === "[no output]"))
   ) {
     return out([], "dim", false, 0);
   }
-  if (cmd && item.status === "done" && TEST_CMD_RE.test(cmd)) {
-    const testLines = pickTestLines(nonEmpty);
-    if (testLines.length > 0) return out(testLines, "plain");
+  if (diffMode) {
+    if (short) return out(effective, "diff", true);
+    if (item.status === "running") return out(pool.slice(-2), "diff", true);
+    return out(pickDiffLines(effective, pool), "diff", true);
   }
-  if (short) return out(effective, diffMode ? "diff" : "dim", diffMode);
-  if (item.status === "running") return out(pool.slice(-2), diffMode ? "diff" : "dim", diffMode);
-  if (cmd) {
-    if (item.metrics !== undefined) {
-      if (item.metrics.result?.kind === "search") return out([], "dim", false, total);
-    } else {
-      const truncated = bounded.droppedMiddle > 0 || retained.some((l) => TRUNCATED_RE.test(l));
-      const searchText = !truncated ? summarizeSearch(cmd, nonEmpty, zh) : null;
-      if (searchText) return out([searchText], "dim", false, total);
-    }
+  if (isCmd && (item.status === "running" || item.status === "done")) {
+    const preview = pickCommandPreview(effective, bounded, strippedCount);
+    return out(preview.rows, "dim", false, preview.hiddenLines);
   }
-  if (diffMode) return out(pickDiffLines(effective, pool), "diff", true);
+  if (short) return out(effective, "dim", false);
+  if (item.status === "running") return out(pool.slice(-2), "dim", false);
 
   const clean = nonEmpty.filter((l) => !NOISE_RE.test(l.trim()));
   const src = clean.length > 0 ? clean : pool;

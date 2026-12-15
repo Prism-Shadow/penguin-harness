@@ -140,8 +140,9 @@ function launchTui(
   opts: Partial<InteractiveLaunchOptions> = {},
   runtime: Omit<TuiRuntimeOptions, "terminal" | "out"> = {},
   lang: "en" | "zh" = "en",
+  rows = 30,
 ) {
-  const term = new FakeTerminal();
+  const term = new FakeTerminal(100, rows);
   let stdoutText = "";
   const done = runTui(
     {
@@ -962,7 +963,7 @@ describe("runTui management: guards, /settings, /session, /new, /hotkeys, and cy
       return null;
     };
 
-    const tui = launchTui({ workspace: "/tmp/demo-ws" }, { modelSetup }, "en");
+    const tui = launchTui({ workspace: "/tmp/demo-ws" }, { modelSetup }, "en", 36);
     await waitForComposerReady(tui.term);
 
     tui.term.pasteAndSubmit("check status");

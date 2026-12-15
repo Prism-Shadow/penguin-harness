@@ -6,7 +6,9 @@ import { createScreenTheme } from "../src/screen/theme.js";
 import { TranscriptView, type TranscriptViewHooks } from "../src/screen/transcript.js";
 import type { TranscriptItem } from "../src/screen/types.js";
 
-const ANSI_RE = /\x1b\[[0-9;]*m/;
+// Match foreground syntax ANSI codes while ignoring full-width tool-surface background tints (48;...).
+const FG_ANSI_RE = /\x1b\[(?:1;)?(?:3[0-7]|9[0-7]|38;[0-9;]+)m/;
+const BG_ANSI_RE = /\x1b\[48;[0-9;]+m/;
 
 function createView(
   toolsExpanded: boolean,
@@ -69,7 +71,8 @@ describe("TranscriptView highlight budget fallback retry", () => {
     const first = view.render(90);
     const firstRow = first.find((line) => stripTerminalSequences(line).includes("ERROR failed:"))!;
     expect(firstRow).toBeDefined();
-    expect(ANSI_RE.test(firstRow)).toBe(false);
+    expect(FG_ANSI_RE.test(firstRow)).toBe(false);
+    expect(BG_ANSI_RE.test(firstRow)).toBe(true);
     expect(budgetCalls).toBe(1);
     expect(renderRequests).toBe(1);
 
@@ -77,7 +80,7 @@ describe("TranscriptView highlight budget fallback retry", () => {
     const secondRow = second.find((line) =>
       stripTerminalSequences(line).includes("ERROR failed:"),
     )!;
-    expect(ANSI_RE.test(secondRow)).toBe(true);
+    expect(FG_ANSI_RE.test(secondRow)).toBe(true);
     expect(stripTerminalSequences(secondRow)).toContain(coldLine);
     expect(budgetCalls).toBe(2);
     expect(renderRequests).toBe(1);
@@ -135,7 +138,7 @@ describe("TranscriptView highlight budget fallback retry", () => {
 
     const countColoredRows = (lines: readonly string[]): number =>
       lines.filter(
-        (line) => stripTerminalSequences(line).includes("ERROR line ") && ANSI_RE.test(line),
+        (line) => stripTerminalSequences(line).includes("ERROR line ") && FG_ANSI_RE.test(line),
       ).length;
 
     const frame1 = view.render(100);
@@ -203,7 +206,8 @@ describe("TranscriptView highlight budget fallback retry", () => {
     expect(budgetCalls).toBe(1);
     expect(renderRequests).toBe(1);
     const row1 = frame1.find((line) => stripTerminalSequences(line).includes("ERROR failed:"))!;
-    expect(ANSI_RE.test(row1)).toBe(false);
+    expect(FG_ANSI_RE.test(row1)).toBe(false);
+    expect(BG_ANSI_RE.test(row1)).toBe(true);
 
     // Frame 2: getStickyPromptLayout hits cache; render retries once with fresh budget.
     view.getStickyPromptLayout(90);
@@ -213,7 +217,7 @@ describe("TranscriptView highlight budget fallback retry", () => {
     expect(budgetCalls).toBe(2);
     expect(renderRequests).toBe(1);
     const row2 = frame2.find((line) => stripTerminalSequences(line).includes("ERROR failed:"))!;
-    expect(ANSI_RE.test(row2)).toBe(true);
+    expect(FG_ANSI_RE.test(row2)).toBe(true);
   });
 
   it("bounds retries and stops redrawing on impossible huge or permanently degraded input", () => {

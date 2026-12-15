@@ -153,14 +153,14 @@ describe("TUI transcript tool highlighting, sanitization, caching, and shared 2m
     expect(diffAddRow).toMatch(/\x1b\[38;2;[0-9;]+m\+const newV = 2;\x1b\[39m/);
     expect(collapsedRaw).toMatch(/\x1b\[38;2;[0-9;]+mpassed\x1b\[39m/);
 
-    // Preserves concise collapsed command, read-only grouping, Ctrl+O hint, and denied status.
-    expect(collapsedPlain).toContain("✓ pnpm --filter @pkg/tui test --run");
-    expect(collapsedPlain).toContain("Tests 12 passed (12)");
+    // Preserves Pi-style `$ ` command, contiguous output, read-only grouping, Ctrl+O hint, and denied status.
+    expect(collapsedPlain).toContain("$ pnpm --filter @pkg/tui test --run");
+    expect(collapsedPlain).toContain("Tests  12 passed (12)");
     expect(collapsedPlain).toContain("Ctrl+O");
-    expect(collapsedPlain).toContain("✓ Read src/a.ts, src/b.ts");
-    expect(collapsedPlain).toContain("✗ rm -rf /tmp/x  denied");
+    expect(collapsedPlain).toContain("Read src/a.ts, src/b.ts");
+    expect(collapsedPlain).toMatch(/\$ rm -rf \/tmp\/x\s*\n\s*denied/);
 
-    // Ctrl+O reveals expanded JSON, unified diff hunks, TS read_file, and collapse hint.
+    // Ctrl+O reveals expanded JSON, unified diff hunks, TS read_file, separate explanation, and collapse hint.
     term.send("\x0f");
     const expandedLines = screen.getRenderedLines(90);
     const expandedRaw = expandedLines.join("\n");
@@ -169,7 +169,7 @@ describe("TUI transcript tool highlighting, sanitization, caching, and shared 2m
     expect(expandedRaw).toMatch(/\x1b\[38;2;[0-9;]+m"ok"\x1b\[39m/);
     expect(expandedRaw).toMatch(/\x1b\[38;2;[0-9;]+m@@ -1,2 \+1,2 @@\x1b\[39m/);
     expect(expandedRaw).toMatch(/\x1b\[38;2;[0-9;]+mexport\x1b\[39m/);
-    expect(expandedPlain).toContain("Run TUI tests  pnpm --filter @pkg/tui test --run");
+    expect(expandedPlain).toMatch(/\$ pnpm --filter @pkg\/tui test --run\s*\n\s*Run TUI tests/);
     expect(expandedPlain).toContain("Ctrl+O to collapse");
   });
 
@@ -191,7 +191,7 @@ describe("TUI transcript tool highlighting, sanitization, caching, and shared 2m
     const lines = view.render(44);
     const raw = lines.join("\n");
     expect(raw).not.toMatch(/\x1b\[/);
-    expect(raw).toContain("bash pnpm --filter");
+    expect(raw).toContain("$ pnpm --filter");
     expect(raw).toContain('"status":"ok"');
     for (const line of lines) expect(visibleWidth(line)).toBeLessThanOrEqual(44);
   });
@@ -286,7 +286,8 @@ describe("TUI transcript tool highlighting, sanitization, caching, and shared 2m
     const firstJsonRow = frame1.find((l) => stripTerminalSequences(l).includes('"first"'))!;
     const thirdJsonRow = frame1.find((l) => stripTerminalSequences(l).includes('"third"'))!;
     expect(firstJsonRow).toContain("\x1b[38;2;");
-    expect(thirdJsonRow).not.toContain("\x1b[");
+    expect(thirdJsonRow).not.toMatch(/\x1b\[38;2;/);
+    expect(thirdJsonRow).toMatch(/\x1b\[48;2;/);
     expect(thirdJsonRow).not.toContain(leakedToken);
     expect(thirdJsonRow).toContain("[REDACTED]");
 
