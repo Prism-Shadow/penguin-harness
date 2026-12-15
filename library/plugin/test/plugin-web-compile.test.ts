@@ -180,6 +180,92 @@ export default { modules: [ValidPetWebModule] } as const;
     expect(state2.manifest.modules[0]?.hash).toBe(entry.hash);
   });
 
+  it("emits relative submodules and JSON assets when the plugin is installed under node_modules/", async () => {
+    const tmp = mkTmp("pweb-installed-nm-");
+    const cacheRoot = path.join(tmp, "cache");
+    const pkgDir = path.join(tmp, "plugins", "node_modules", "@example", "installed-pet");
+    fs.mkdirSync(pkgDir, { recursive: true });
+    fs.writeFileSync(
+      path.join(pkgDir, "package.json"),
+      JSON.stringify({
+        name: "@example/installed-pet",
+        version: "0.1.0",
+        type: "module",
+        main: "./dist/index.js",
+        browser: "./src/web/index.ts",
+      }),
+    );
+    const files: Record<string, string> = {
+      "dist/index.js": "export default { modules: [] };",
+      "ifaces.json": JSON.stringify({
+        ifaces: {},
+        types: {},
+        modules: [],
+        browser: { entry: "./src/web/index.ts", modules: [], replaces: [] },
+      }),
+      "src/shared/helper.ts": `export const label = (s: string) => s.toUpperCase();`,
+      "src/web/params.json": JSON.stringify({ scale: 1 }),
+      "src/web/view.tsx": `
+import { Button } from "@prismshadow/penguin-ui";
+import { label } from "../shared/helper.js";
+import params from "./params.json" with { type: "json" };
+export function InstalledView() {
+  return <Button>{label(String(params.scale))}</Button>;
+}
+`,
+      "src/web/index.ts": `
+import { Bind, Module } from "@prismshadow/penguin-core/kernel";
+import { InstalledView } from "./view.js";
+@Module({ contributes: { "WebAppModule.layers": [{ id: "installed-pet.layer", order: 30 }] } })
+export class InstalledPetWebModule {
+  @Bind("installed-pet.layer") layer = InstalledView;
+}
+export default { modules: [InstalledPetWebModule] } as const;
+`,
+    };
+    for (const [rel, content] of Object.entries(files)) {
+      const abs = path.join(pkgDir, ...rel.split("/"));
+      fs.mkdirSync(path.dirname(abs), { recursive: true });
+      fs.writeFileSync(abs, content);
+    }
+
+    const host = new PluginHost();
+    host.use({
+      specifier: "@example/installed-pet",
+      file: path.join(pkgDir, "dist", "index.js"),
+      modules: [],
+      replaces: [],
+    });
+
+    const state = await buildPluginWebState(host, { kind: "dir", dir: WEB_DIST }, cacheRoot);
+    expect(state.manifest.unsatisfied).toEqual([]);
+    expect(state.manifest.modules).toHaveLength(1);
+    const entry = state.manifest.modules[0]!;
+    const outDir = state.compiledDirs.get(`${entry.specifier}\0${entry.hash}`)!;
+    expect(resolveCompiledPluginAsset(outDir, "web/index.js")).not.toBeNull();
+    expect(resolveCompiledPluginAsset(outDir, "web/view.js")).not.toBeNull();
+    expect(resolveCompiledPluginAsset(outDir, "shared/helper.js")).not.toBeNull();
+    expect(resolveCompiledPluginAsset(outDir, "web/params.json")).not.toBeNull();
+    expect(fs.readFileSync(path.join(outDir, "web", "view.js"), "utf8")).toContain("InstalledView");
+    expect(fs.readFileSync(path.join(outDir, "shared", "helper.js"), "utf8")).toContain(
+      "toUpperCase",
+    );
+
+    // A type error inside an imported submodule under node_modules/ must still fail compilation.
+    fs.writeFileSync(
+      path.join(pkgDir, "src", "shared", "helper.ts"),
+      `export const label = (s: string): number => s.toUpperCase();`,
+    );
+    const badState = await buildPluginWebState(host, { kind: "dir", dir: WEB_DIST }, cacheRoot);
+    expect(badState.manifest.modules).toEqual([]);
+    expect(badState.manifest.unsatisfied).toEqual([
+      expect.objectContaining({
+        specifier: "@example/installed-pet",
+        error: expect.stringMatching(/not assignable to type 'number'/),
+      }),
+    ]);
+  });
+
   it("strictly rejects plugins with TypeScript errors, Node builtins, disallowed bare imports, CSS imports, escaped paths, or prebuilt JS browser entry", async () => {
     const tmp = mkTmp("pweb-reject-");
     const cacheRoot = path.join(tmp, "cache");

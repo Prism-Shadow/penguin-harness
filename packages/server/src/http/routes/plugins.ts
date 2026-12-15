@@ -17,6 +17,7 @@ import type { Workbenches } from "@prismshadow/penguin-library-workbench";
 import { pluginUninstallWorkbenches } from "../../plugin/platform-ports.js";
 import type { Sessions as ManagerIface } from "@prismshadow/penguin-library-platform/session-manager";
 import { refuseSystemAgentInstall } from "@prismshadow/penguin-library-agent/system-agent";
+import type { DocsSync } from "../../services/docs-sync.js";
 import type { PluginModules } from "@prismshadow/penguin-library-plugin/mechanisms";
 import type { PluginLibrary } from "@prismshadow/penguin-library-plugin/library-module";
 import { pluginBases } from "../../plugin/loader.js";
@@ -77,6 +78,7 @@ export class PluginRoutes {
   @Use() private readonly library!: PluginLibrary;
   @Use() private readonly workbenches!: Workbenches;
   @Use() private readonly pluginModules!: PluginModules;
+  @Use() private readonly docsSync!: DocsSync;
   @Bind("PluginRoutes.library") libraryRoutes!: Hono<AppEnv>;
   @Bind("PluginRoutes.agent-plugins") pluginRoutes!: Hono<AppEnv>;
   @Bind("PluginRoutes.agent-hooks") hookRoutes!: Hono<AppEnv>;
@@ -90,6 +92,7 @@ export class PluginRoutes {
       library: this.library,
       workbenches: pluginUninstallWorkbenches(this.workbenches),
       modules: this.pluginModules,
+      docsSync: this.docsSync,
       refuseSystemAgentInstall: (projectId: string, agentId: string) =>
         refuseSystemAgentInstall(this.agentConfig, projectId, agentId),
     };

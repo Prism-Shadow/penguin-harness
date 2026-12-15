@@ -14,6 +14,7 @@
       "@prismshadow/penguin-library-cli/*": ["../../library/cli/src/*"],
       "@prismshadow/penguin-library-db": ["../../library/db/src/index.ts"],
       "@prismshadow/penguin-library-db/*": ["../../library/db/src/*"],
+      "@prismshadow/penguin-library-docs": ["../../library/docs/src/index.ts"],
       "@prismshadow/penguin-library-http": ["../../library/http/src/index.ts"],
       "@prismshadow/penguin-library-http/*": ["../../library/http/src/*"],
       "@prismshadow/penguin-library-machine": ["../../library/machine/src/index.ts"],

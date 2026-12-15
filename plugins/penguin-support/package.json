@@ -1,6 +1,6 @@
 {
   "name": "@penguinharness/penguin-support",
-  "version": "0.2.21",
+  "version": "0.2.22",
   "description": "PenguinHarness product support with a question list, conversation dialogs and answers grounded in documentation and source code.",
   "license": "Apache-2.0",
   "author": {
@@ -17,13 +17,14 @@
     "skills",
     "workbenches",
     "ifaces.json",
-    "LICENSE"
+    "LICENSE",
+    "docs"
   ],
   "publishConfig": {
     "access": "public"
   },
   "scripts": {
-    "build": "node ../../scripts/gen-ifaces.mjs --project tsconfig.json --out ifaces.json"
+    "build": "node ../../scripts/penguin-kit.mjs build --project tsconfig.json --out ifaces.json && node ../../scripts/penguin-kit.mjs docs --project tsconfig.json --out docs"
   },
   "devDependencies": {
     "@prismshadow/penguin-core": "workspace:*"

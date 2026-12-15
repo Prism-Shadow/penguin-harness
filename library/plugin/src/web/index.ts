@@ -47,6 +47,12 @@ export {
 } from "./plugin-marks";
 
 export { PluginUpdateParts } from "./plugin-update-parts";
+export {
+  KeptPluginData,
+  ServerKeptPluginData,
+  pluginDataSize,
+  sumPluginData,
+} from "./plugin-kept-data";
 
 export {
   filterCompatibleRows,

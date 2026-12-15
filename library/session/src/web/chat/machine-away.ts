@@ -59,6 +59,27 @@ export function stoppedWaiting(cause: unknown): StoppedReason | null {
 }
 
 /**
+ * Why a request to a machine never reached it — the hub holds no connection to it (503
+ * `not_connected`), the connection held and its server did not answer (502
+ * `server_unreachable`), a read gave up waiting for it (503 `machine_unreachable`), or the read
+ * went unanswered (`machine_no_answer`) — or null when `cause` is any other failure, which is the
+ * machine's own answer (a path missing, a permission refused) or not the machine's at all.
+ */
+export function outOfReach(cause: unknown): StoppedReason | null {
+  if (!(cause instanceof ApiError)) return null;
+  switch (cause.code) {
+    case "not_connected":
+      return "not_connected";
+    case "server_unreachable":
+      return "unreachable";
+    case "machine_no_answer":
+      return "retrying";
+    default:
+      return stoppedWaiting(cause);
+  }
+}
+
+/**
  * Whether the machines account lists the machine and reads it as away: the machine a conversation
  * is on is known to be down, so its reads wait (nothing is asked of it) and its offline view
  * shows. A machine the list does not have, or has not answered about yet, is not known to be down:

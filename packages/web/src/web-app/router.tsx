@@ -1,4 +1,5 @@
 import { routePathOf, type WebAppPage } from "./page-table";
+import { matchLivePage } from "./match-live-page";
 import { WebAppPagesProvider, useWebAppPages, useWebAppPagesPending } from "./contributions";
 /**
  * Router: /login is public; all other routes go through the RequireAuth guard (redirects to
@@ -32,7 +33,6 @@ import {
   createBrowserRouter,
   createMemoryRouter,
   createRoutesFromElements,
-  matchRoutes,
   useLocation,
   useRouteError,
 } from "react-router";
@@ -49,18 +49,6 @@ import { setActiveNavigator, withPageTransitions } from "./page-transitions";
 import { AppLayout } from "./app-layout";
 import { LoginPage } from "../pages/login";
 import { webAppDeps } from "./deps";
-/** Ranks static and runtime pages together with React Router's own scorer and URL decoding. */
-export function matchLivePage(
-  pages: readonly WebAppPage[],
-  location: string | { pathname: string },
-): WebAppPage | undefined {
-  const routes = pages.map((page) => ({
-    path: page.frame === "bare" ? page.path : routePathOf(page),
-    page,
-  }));
-  return matchRoutes(routes, location)?.[0]?.route.page;
-}
-
 function AuthenticatedShell() {
   const location = useLocation();
   const { sessionProviders, userEvents } = webAppDeps.useDeps();

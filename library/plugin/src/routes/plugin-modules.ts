@@ -17,7 +17,11 @@
  *
  * The administrator's two check that the caller IS the administrator and nothing else: there is one
  * administrator, who is not a member of every Project, and a request comes from a Project of its
- * own. The member route checks Project access. An enable may re-assemble the App inside the
+ * own. The decision also takes a person's sign-in (requireHuman, 403 `human_required`): the local
+ * API token every Agent's shell holds stands for the administrator, and it may read the requests
+ * but never enable a server module — code that runs inside this server — or stop one. This
+ * narrows the token; it is not a boundary (see requireHuman). The member route checks Project
+ * access. An enable may re-assemble the App inside the
  * request; what answers after it is the plugin-modules service, which only touches what survives
  * the swap.
  */
@@ -27,6 +31,7 @@ import { Bind, Component, Use } from "@prismshadow/penguin-core/kernel";
 import type { Access } from "@prismshadow/penguin-library-project";
 import type { PluginModuleAskResponse, PluginModuleRequestsResponse } from "../types.js";
 import type { AppEnv } from "@prismshadow/penguin-library-auth/middleware";
+import { requireHuman } from "@prismshadow/penguin-library-auth/middleware";
 import type { ModuleActor, PluginModules } from "../mechanisms.js";
 import { PACKAGE_NAME } from "../loader.js";
 import type { PluginLibrary } from "../library-module.js";
@@ -103,6 +108,7 @@ export function adminPluginModuleRoutes(deps: PluginModuleRoutesDeps): Hono<AppE
   });
   app.post("/decide", async (c) => {
     requireAdmin(c);
+    requireHuman(c);
     const body = await readJson(c);
     const pkg = requireString(body, "package", { minLen: 1, maxLen: 214, pattern: PACKAGE_NAME });
     const decision = requireEnum(body, "decision", ["enable", "decline"] as const);

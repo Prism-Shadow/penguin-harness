@@ -72,6 +72,7 @@ import {
 import { badRequest } from "@prismshadow/penguin-library-http/validate";
 import { Component, Use } from "@prismshadow/penguin-core/kernel";
 import type { ProjectConfigStore } from "@prismshadow/penguin-library-project";
+import type { ModelOffPeakSchedules } from "@prismshadow/penguin-library-model";
 
 /**
  * Number of most-recent rows kept in the error detail table. Also the page size the whole
@@ -125,24 +126,51 @@ export class UsageService implements UsageQueries {
   @Use() private readonly errors!: ErrorLog;
   @Use() private readonly projectConfig!: ProjectConfigStore;
   @Use() private readonly clock!: UsageClock;
+  /** The platform schedules Penguin Go's sync stored; optional for narrow service tests. */
+  @Use() private readonly offPeakSchedules?: ModelOffPeakSchedules;
   private lookupPricing: PricingLookup = (projectId, provider, modelId) =>
     this.projectConfig.getPricing(projectId, provider, modelId);
 
   /**
-   * The catalog's time-based schedules, as the aggregations want them.
+   * The time-based schedules a Project's usage is split by, as the aggregations want them: the
+   * platform's stored ones for the rows it prices (Penguin Go's sync writes them), then the
+   * catalog's.
    *
    * Split by the SCHEDULE, not by whether this Project is on the catalog's price: a Project
    * that edited the price gets one rate for both halves from {@link lookupPricing}, so the extra
    * dimension costs a row and changes no number. Doing it the other way round would need the
-   * config read before the query that discovers which references occur.
+   * config read before the query that discovers which references occur. The platform's come
+   * first because the aggregation takes the first schedule a reference matches, and a row priced
+   * on the platform's schedule must be split by that one, not by the catalog's for the same id.
    */
-  private tiers(): PeakTier[] {
-    return offPeakScheduledRefs().map(({ schedule, refs }) => ({
+  private tiers(projectId: string): PeakTier[] {
+    const catalog = offPeakScheduledRefs().map(({ schedule, refs }) => ({
       refs,
       utcOffsetMinutes: schedule.utcOffsetMinutes,
       peakDays: schedule.peakDays,
       peakHours: schedule.peakHours,
     }));
+    const platform = new Map<
+      string,
+      PeakTier & { refs: Array<{ provider: string; modelId: string }> }
+    >();
+    for (const { provider, modelId, schedule } of this.offPeakSchedules?.list(projectId) ?? []) {
+      // The rate does not move the boundary, so schedules that differ only in it split as one.
+      const key = JSON.stringify([
+        schedule.utcOffsetMinutes,
+        schedule.peakDays,
+        schedule.peakHours,
+      ]);
+      const tier = platform.get(key) ?? {
+        refs: [],
+        utcOffsetMinutes: schedule.utcOffsetMinutes,
+        peakDays: schedule.peakDays,
+        peakHours: schedule.peakHours,
+      };
+      tier.refs.push({ provider, modelId });
+      platform.set(key, tier);
+    }
+    return [...platform.values(), ...catalog];
   }
 
   /**
@@ -163,7 +191,7 @@ export class UsageService implements UsageQueries {
       projectId,
       "session",
       { sessionIds, fromTs, toTs },
-      this.tiers(),
+      this.tiers(projectId),
     );
     const rates = new Map<string, TieredRates | undefined>();
     let unpriced = false;
@@ -194,7 +222,7 @@ export class UsageService implements UsageQueries {
       projectId,
       "day",
       { sessionIds, fromTs, toTs },
-      this.tiers(),
+      this.tiers(projectId),
     );
     const rates = new Map<string, TieredRates | undefined>();
     const byDate = new Map<string, number>();
@@ -233,7 +261,7 @@ export class UsageService implements UsageQueries {
       ...(q.fromTs !== undefined ? { fromTs: q.fromTs } : {}),
       ...(q.toTs !== undefined ? { toTs: q.toTs } : {}),
     };
-    const tiers = this.tiers();
+    const tiers = this.tiers(projectId);
     const todayRows = this.usage.bucketByModel(projectId, win(today, today), tiers);
     const last7dRows = this.usage.bucketByModel(
       projectId,
@@ -448,6 +476,31 @@ export class UsageService implements UsageQueries {
       byRef.set(key, acc);
     }
     return { totals: [...byRef.values()] };
+  }
+
+  /**
+   * One Session's lifetime usage row: the row `query` returns for it under `groupBy=session` with
+   * no range — its own requests and its child sessions' (stored under the top-level Session),
+   * priced the same way — or null when it has no records yet. Read through the session index,
+   * so its cost follows the Session's own record count rather than the Project's: the chat
+   * header reads it on every conversation open and every return to idle, where the dashboard's
+   * whole aggregate grows with every conversation the Project has ever had.
+   */
+  async sessionUsage(projectId: string, sessionId: string): Promise<UsageGroupRow | null> {
+    const rows = this.usage.groupsByModel(
+      projectId,
+      "session",
+      { sessionIds: [sessionId], withSession: true },
+      this.tiers(projectId),
+    );
+    const rates = new Map<string, TieredRates | undefined>();
+    for (const r of rows) {
+      const key = refKey(r.provider, r.modelId);
+      if (!rates.has(key)) {
+        rates.set(key, await this.lookupPricing(projectId, r.provider, r.modelId));
+      }
+    }
+    return this.foldGroups(rows, rates, "session")[0] ?? null;
   }
 
   private foldBucket(

@@ -37,7 +37,6 @@ import { HttpError } from "@prismshadow/penguin-library-http/errors";
 import type { Config } from "@prismshadow/penguin-library-http/host-ports";
 import type { Settings, UiPrefsStore } from "@prismshadow/penguin-library-setting";
 import type { StoredKeybindings } from "@prismshadow/penguin-library-setting/types";
-import type { DesktopService } from "@prismshadow/penguin-library-setting/desktop-service";
 import type { BackgroundSettingsDto } from "./account-settings.js";
 import { validateAccountSettings } from "./account-settings.js";
 
@@ -82,6 +81,11 @@ export interface UiPrefs {
    */
   noticesDismissed?: Record<string, string>;
   /**
+   * The version this account last ran, which the Web App's one-time "updated to" notice compares
+   * the running version against. Absent = no record (nothing is announced; the version is recorded).
+   */
+  lastSeenVersion?: string;
+  /**
    * The draft screen's user-defined shortcuts, in display order. Replaced whole on every write
    * and bounded on write by the workspace domain's draft-shortcut validator (count, title
    * length and prompt length), because this is the one known key holding user-authored text
@@ -104,6 +108,17 @@ export interface UiPrefs {
    * everywhere else.
    */
   browserBackend?: "builtin" | "chrome";
+  /**
+   * "Let me use the browser while the Agent drives" (default off). Written only through PUT
+   * /api/builtin-browser/user-input (PUT /api/me/prefs refuses it).
+   */
+  browserAllowWhileDriving?: boolean;
+  /**
+   * Where a plain click on a web link in a conversation opens in the desktop app: the built-in
+   * browser (absent, the default) or the system's default browser. Written only through PUT
+   * /api/builtin-browser/links (PUT /api/me/prefs refuses it).
+   */
+  browserLinks?: "builtin" | "system";
   // ----- The Settings pages' preferences, which follow the account to every browser. Each is
   // the value the Web App keeps in that browser's cache (see its lib/account-sync), validated on
   // write by account-settings.ts for shape only: the Web App decides what a value means and
@@ -136,6 +151,8 @@ export interface UiPrefs {
   launcherHidden?: boolean | null;
   /** Mid-run send mode: steer or queue as a follow-up. */
   steerMode?: string | null;
+  /** The plugin market's view: the list (the default) or the cover cards. */
+  pluginsLayout?: string | null;
   /** The custom background's display settings; the image itself is GET|PUT /api/me/background-image. */
   background?: BackgroundSettingsDto | null;
   /**
@@ -228,6 +245,8 @@ export interface UploadLimits {
    * Trace, where its size is paid again on every history page and every resume.
    */
   imageMaxMb: number;
+  /** Per-message image count. Fixed server-side, not admin-settable. */
+  imageMaxCount: number;
   /**
    * The range the two admin-settable limits may be set to. Carried here so the admin form states
    * the real bounds without compiling its own copy of them — the server is the only place that
@@ -251,15 +270,11 @@ export interface MeResponse {
    */
   previewIsolated: boolean;
   /**
-   * Whether this server runs in desktop mode (spawned by the desktop shell with
-   * PENGUIN_DESKTOP_TOKEN). The web app then hides the logout entry, the
-   * initial-password banner and the self-update entry.
-   */
-  desktopMode: boolean;
-  /**
-   * How THIS session was established — distinct from desktopMode, which describes the
-   * server: a browser signed into a desktop-mode server holds a "password" session.
-   * "desktop" is the shell's own window (one-shot token); "setup" was claimed through the
+   * How THIS session was established. The server never says who started it — the desktop
+   * shell, `penguin server|web` and a launchd job all run the same server — so this is the one
+   * fact the page reads to know it is the desktop app's window: "desktop" is a session the shell
+   * minted into the data root for its own window (see the desktop package's desktop-session.ts),
+   * whoever started the server it talks to. "setup" was claimed through the
    * first-login link on a server whose admin password has never been set. Both may set a
    * password without the old one (it is random and was never shown); only "desktop" opens
    * desktop-only routes. "remote" is the one-hour session Penguin Remote exchanged the local
@@ -311,6 +326,8 @@ export interface FixedUploadLimits {
   attachmentMaxCount: number;
   /** Per-image cap for images that ride the conversation inline. */
   imageMaxMb: number;
+  /** Per-message image count. */
+  imageMaxCount: number;
   /** The range the two admin-settable limits may be set to. */
   attachmentLimitMinMb: number;
   attachmentLimitMaxMb: number;
@@ -320,7 +337,6 @@ export interface FixedUploadLimits {
 export interface MeRouteDeps {
   authService: Auth;
   config: Pick<Config, "host" | "port" | "previewOrigin" | "trustProxy">;
-  desktop: DesktopService | null;
   prefsRepo: UiPrefsStore;
   draftsRepo: UserDraftsStore;
   backgroundImages: BackgroundImageStore;
@@ -459,12 +475,12 @@ export function meRoutes(deps: MeRouteDeps): Hono<AppEnv> {
     return c.json({
       user: toUserInfo(c.var.user),
       previewIsolated: target !== null,
-      desktopMode: deps.desktop !== null,
       sessionVia: c.var.sessionVia,
       uploadLimits: {
         ...deps.serverSettingsRepo.getAttachmentLimitsMb(),
         attachmentMaxCount: deps.fixedUploadLimits.attachmentMaxCount,
         imageMaxMb: deps.fixedUploadLimits.imageMaxMb,
+        imageMaxCount: deps.fixedUploadLimits.imageMaxCount,
         attachmentLimitMinMb: deps.fixedUploadLimits.attachmentLimitMinMb,
         attachmentLimitMaxMb: deps.fixedUploadLimits.attachmentLimitMaxMb,
       },
@@ -474,12 +490,13 @@ export function meRoutes(deps: MeRouteDeps): Hono<AppEnv> {
 
   // Self-service password change (user settings): validates the old password; on success, the initial-password prompt disappears from GET /api/me.
   // Two kinds of session may omit oldPassword, because for them there is no old password to
-  // know — the account's current one is random and was never shown: the desktop shell's own
-  // window, and a session claimed through this boot's first-login link.
+  // know — the account's current one is random and was never shown: the desktop app's own
+  // window (a session the shell minted into the data root, whoever started the server), and a
+  // session claimed through this boot's first-login link.
   app.put("/password", async (c) => {
     const body = await readJson(c);
     const newPassword = requireString(body, "newPassword", { label: "newPassword" });
-    const desktopSession = deps.desktop !== null && c.var.sessionVia === "desktop";
+    const desktopSession = c.var.sessionVia === "desktop";
     const setupSession = c.var.sessionVia === "setup";
     if ((desktopSession || setupSession) && body.oldPassword === undefined) {
       await deps.authService.setInitialPassword(c.var.user.userId, newPassword);

@@ -279,6 +279,12 @@ export interface ToolCallItem extends WorkStep {
   /** run_subagent: the bound sub-session stream (nested model). */
   subagent?: StreamModel;
   subagentSessionId?: string;
+  /**
+   * run_subagent: the child a history page named only by its `subagent` pointer — its records
+   * did not fit the page, so none of them are here. The card shows the child's chip all the
+   * same, and the subagents panel reads the child's own history when it is opened.
+   */
+  subagentPointer?: string;
   /** Tool execution start (the message time when the tool_call closed; same convention as Trace analysis). */
   callStartedAtMs?: number;
   /** Approval-granted moment (the approval_decision message time): execution timing starts from here, deducting the approval wait. */
@@ -474,10 +480,13 @@ export interface CompactionItem extends RequestFailureFacts {
   /**
    * The text the next context opened with in the summary's place: the row's hand-over section,
    * and with it a completion without a full summary. A compaction that gave no summary opens it
-   * with the hand-off note, or, for a model switch, the Trace hand-over; either joins the
-   * compaction's own row. A switch whose current model could not be reached sent no compaction
-   * request and wrote no compaction pair, so its row is the hand-over's alone: settled
-   * `completed`, with no error pair and no times (see foldContextOpening).
+   * with the hand-off note, or, for a model switch, the Trace hand-over, and says so on its
+   * end (`compaction_end.handoff`), which is where the row takes it from, live and from history
+   * alike. Two rows take it from the text the next context opened with instead (see
+   * foldContextOpening): one whose end was written before that field, and the row of a switch
+   * whose current model could not be reached — it sent no compaction request and wrote no
+   * compaction pair, so its row is the hand-over's alone: settled `completed`, with no error
+   * pair and no times.
    */
   handover?: CompactionHandover;
 }
@@ -1126,10 +1135,16 @@ export function seedHistoryWindow(
   target: StreamModel,
   page: MessagesPageInfo,
   sessionId: string,
+  nowMs: number = Date.now(),
 ): void {
   seedPriorStats(target.stats, page.prior);
   if (page.contextModel !== undefined) target.contextModel = { sessionId, ...page.contextModel };
   if (page.agentState !== undefined) target.agentState = page.agentState;
+  // A window that starts partway into a Task (the server split one too large for a page): the
+  // Task is open from its own start, so its elapsed time is the whole Task's.
+  if (page.taskStartedAt !== undefined && !target.taskOpen) {
+    startTask(target, page.taskStartedAt, nowMs);
+  }
 }
 
 /**
@@ -1818,6 +1833,7 @@ function handleComplete(
       card.outputComplete = true;
       // A result written before tool results carried a status reads as completed.
       card.outputStatus = p.status ?? "completed";
+      if (card.subagentPointer !== undefined) confirmSubagentPointer(model, card);
       settleToolDuration(card, tsOf(timestamp), model.stats);
       // This turn owes the model its results, so a compaction triggering now is mid-Task
       // and the round is not over (see turnToolOutputs).
@@ -2033,6 +2049,11 @@ function handleEvent(model: StreamModel, p: EventPayload, tsMs?: number, nowMs?:
     case "token_usage":
       trackMainUsage(model.stats, p);
       return;
+    case "subagent":
+      // Only a pointer the history page left unexpanded reaches here (an expanded one is
+      // replaced by the child's records).
+      bindSubagentPointer(model, p.session_id);
+      return;
     case "mcp_connect_begin": {
       model.items.push({
         kind: "mcp_connect",
@@ -2130,12 +2151,20 @@ function handleEvent(model: StreamModel, p: EventPayload, tsMs?: number, nowMs?:
       // An end that says something failed keeps what its details report: the model the closing
       // context ran on (the next context's session_meta comes after this end) and the time.
       const facts = degraded || p.status !== "completed" ? failureFacts(model, tsMs) : {};
+      // The hand-off the end carries is the row's hand-over. The same text follows later as
+      // the next context's opening, which then adds nothing (see foldContextOpening).
+      const handover: CompactionHandover | undefined = p.handoff && {
+        text: p.handoff.text,
+        ...(p.handoff.trace_path !== undefined ? { tracePath: p.handoff.trace_path } : {}),
+      };
+      if (handover) model.lastHandoverText = handover.text;
       const item = findLastRunningCompaction(model);
       if (item) {
         item.running = false;
         item.status = p.status;
         if (p.error_code !== undefined) item.errorCode = p.error_code;
         if (p.error_message !== undefined) item.errorMessage = p.error_message;
+        if (handover) item.handover = handover;
         Object.assign(item, facts);
         if (tsMs !== undefined && item.beginTsMs !== undefined) {
           item.durationMs = Math.max(0, tsMs - item.beginTsMs);
@@ -2181,6 +2210,7 @@ function handleEvent(model: StreamModel, p: EventPayload, tsMs?: number, nowMs?:
           status: p.status,
           ...(p.error_code !== undefined ? { errorCode: p.error_code } : {}),
           ...(p.error_message !== undefined ? { errorMessage: p.error_message } : {}),
+          ...(handover ? { handover } : {}),
           ...facts,
         };
         model.items.push(created);
@@ -2371,7 +2401,8 @@ const BETWEEN_ROW_AND_OPENING: ReadonlySet<ChatItem["kind"]> = new Set([
  * an opening that follows a compaction row which completed without a full summary is that row's
  * hand-over. That covers a compaction's hand-off note written in the summary's place, and the
  * Trace hand-over of a model switch whose compaction gave no summary. Between the row and the
- * opening stand at most the next context's MCP connect row and a switch's marker.
+ * opening stand at most the next context's MCP connect row and a switch's marker. A row whose
+ * end carried its hand-off already has it, and keeps it: the opening is that same text.
  *
  * A switch's hand-over also marks the latest marker as handed over by Trace. A switch whose
  * current model could not be reached wrote no compaction pair, so its row is made from the
@@ -2395,13 +2426,8 @@ function foldContextOpening(model: StreamModel, opening: ContextOpening): void {
   let before = at - 1;
   while (before >= 0 && BETWEEN_ROW_AND_OPENING.has(model.items[before]!.kind)) before--;
   const own = model.items[before];
-  if (
-    own?.kind === "compaction" &&
-    !own.running &&
-    own.handover === undefined &&
-    compactionDegraded(own)
-  ) {
-    own.handover = handover;
+  if (own?.kind === "compaction" && !own.running && compactionDegraded(own)) {
+    own.handover ??= handover;
     model.lastHandoverText = opening.text;
     return;
   }
@@ -2589,12 +2615,23 @@ function routeNested(model: StreamModel, msg: AmspRecord, nowMs: number): void {
  * run_subagent tool card that hasn't been bound to an origin yet; append a standalone SubagentItem if none is found.
  */
 function bindSubagent(model: StreamModel, sessionId: string, sub: StreamModel): void {
+  // A card its pointer already named the child on is the child's own.
+  const named = model.items.find(
+    (item): item is ToolCallItem =>
+      item.kind === "tool_call" && !item.subagent && item.subagentPointer === sessionId,
+  );
+  if (named !== undefined) {
+    named.subagent = sub;
+    named.subagentSessionId = sessionId;
+    return;
+  }
   for (let i = model.items.length - 1; i >= 0; i--) {
     const item = model.items[i]!;
     if (
       item.kind === "tool_call" &&
       item.name === "run_subagent" &&
       !item.subagent &&
+      item.subagentPointer === undefined &&
       !item.outputComplete &&
       item.decision === "allow"
     ) {
@@ -2604,6 +2641,50 @@ function bindSubagent(model: StreamModel, sessionId: string, sub: StreamModel): 
     }
   }
   model.items.push({ kind: "subagent", id: nextId(model), sessionId, model: sub });
+}
+
+/**
+ * A child named by a pointer without its records: bound to a card by the same position rule as
+ * a child whose records arrive (bindSubagent) — the latest allowed, unfinished run_subagent card
+ * holding no child — and moved by `confirmSubagentPointer` once a card's output names its
+ * Session. A child whose records are here keeps its own binding; with no card open, the
+ * pointer names nothing on screen.
+ */
+function bindSubagentPointer(model: StreamModel, sessionId: string): void {
+  if (model.subagents.has(sessionId)) return;
+  for (let i = model.items.length - 1; i >= 0; i--) {
+    const item = model.items[i]!;
+    if (
+      item.kind === "tool_call" &&
+      item.name === "run_subagent" &&
+      !item.subagent &&
+      item.subagentPointer === undefined &&
+      !item.outputComplete &&
+      item.decision === "allow"
+    ) {
+      item.subagentPointer = sessionId;
+      return;
+    }
+  }
+}
+
+/** The Session a run_subagent output names (`… Session ID: <id>]`), or null. */
+const SUBAGENT_OUTPUT_SESSION_RE = /Session ID: (session-[0-9A-Za-z-]+)\]/;
+
+/**
+ * A pointer-bound card's output names the child it spawned: when that is another pointer's
+ * child (calls running side by side bind by position), the two cards trade children.
+ */
+function confirmSubagentPointer(model: StreamModel, card: ToolCallItem): void {
+  const named = SUBAGENT_OUTPUT_SESSION_RE.exec(card.output)?.[1];
+  if (named === undefined || named === card.subagentPointer) return;
+  const other = model.items.find(
+    (item): item is ToolCallItem =>
+      item.kind === "tool_call" && !item.subagent && item.subagentPointer === named,
+  );
+  if (other === undefined) return;
+  other.subagentPointer = card.subagentPointer;
+  card.subagentPointer = named;
 }
 
 /**
@@ -2692,6 +2773,8 @@ function spawningCard(
     if (holder !== undefined && holder !== sessionId && !model.unconfirmedSubagents.has(holder)) {
       continue;
     }
+    // A card a pointer named another child on is that child's.
+    if (item.subagentPointer !== undefined && item.subagentPointer !== sessionId) continue;
     const args = callArguments(item.argumentsText);
     if (args === null || args.prompt !== prompt) continue;
     const expected = ["agent_id", "model_id", "provider"].map((field, i) =>

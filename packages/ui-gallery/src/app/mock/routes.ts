@@ -34,6 +34,7 @@ import type {
   BrowserBackendResponse,
   BrowserExtensionPairingResponse,
   BrowserExtensionsResponse,
+  BrowserUserInputResponse,
   BuiltinBrowserHistoryResponse,
   BuiltinBrowserImportSourcesResponse,
   BuiltinBrowserSettings,
@@ -98,6 +99,7 @@ import type {
   UsageGranularity,
   UsageGroupBy,
   UsageModelTotals,
+  UsageSessionResponse,
   UsageResponse,
   UserInfo,
   VersionHistoryResponse,
@@ -139,6 +141,7 @@ import type {
   AgentMcpServerItem,
   AgentPluginsInstallResponse,
   PluginUninstallResponse,
+  PluginDataResponse,
   PluginModuleAskResponse,
   PluginModuleRequestsResponse,
   PluginHoldersResponse,
@@ -344,6 +347,8 @@ router
         projectName: store.f.project.name ?? IDS.project,
         agentId: a.agentId,
         agentName: a.name ?? a.agentId,
+        // The demo's plugins keep no workbench data.
+        data: [],
       }));
     return {
       package: pkg,
@@ -1341,10 +1346,21 @@ router
       ],
     };
   })
-  .get("/api/projects/:projectId/machines/:machineId/dirs", ({ store, query }): DirListResponse => {
-    const path = query.get("path") || "/home/demo";
-    return store.f.dirs[path] ?? { path, parent: "/home/demo", entries: [] };
-  })
+  .get(
+    "/api/projects/:projectId/machines/:machineId/dirs",
+    ({ store, params, query }): DirListResponse => {
+      // Listed over ssh, as the server does: a machine ssh cannot reach answers as its route does.
+      if (store.sshDown(params.machineId!)) {
+        fail(
+          404,
+          "dir_not_found",
+          "That machine could not be reached, or that directory does not exist on it.",
+        );
+      }
+      const path = query.get("path") || "/home/demo";
+      return store.f.dirs[path] ?? { path, parent: "/home/demo", entries: [] };
+    },
+  )
   // Only the desktop app's own window may ask macOS for a folder, and the gallery is not one.
   .post("/api/projects/:projectId/dirs/access", () =>
     fail(
@@ -2114,6 +2130,33 @@ router
     }
     return { totals: [...totals.values()] };
   })
+  .get(
+    "/api/projects/:projectId/usage/sessions/:sessionId",
+    ({ store, params }): UsageSessionResponse => {
+      const sessionId = params.sessionId ?? "";
+      const days = store.f.usage.filter((day) => day.sessionId === sessionId);
+      if (days.length === 0) return { usage: null };
+      const usage: NonNullable<UsageSessionResponse["usage"]> = {
+        key: sessionId,
+        cacheRead: 0,
+        cacheWrite: 0,
+        output: 0,
+        total: 0,
+        requests: 0,
+        cost: 0,
+        hasUncosted: false,
+      };
+      for (const d of days) {
+        usage.cacheRead += d.cacheRead;
+        usage.cacheWrite += d.cacheWrite;
+        usage.output += d.output;
+        usage.total += d.cacheRead + d.cacheWrite + d.output;
+        usage.requests += d.requests;
+        usage.cost = (usage.cost ?? 0) + costOf(d);
+      }
+      return { usage };
+    },
+  )
   .get("/api/projects/:projectId/usage", ({ store, query }): UsageResponse => {
     const groupBy = (query.get("groupBy") ?? "date") as UsageGroupBy;
     const granularity = (query.get("granularity") ?? "day") as UsageGranularity;
@@ -2686,6 +2729,10 @@ router
       "content-disposition": `attachment; filename="${params.name}.zip"`,
     }),
   )
+  // The data a plugin's workbenches keep on the Agent: none in the demo, which has no workbenches.
+  .get("/api/projects/:projectId/agents/:agentId/plugins/:name/data", (): PluginDataResponse => ({
+    folders: [],
+  }))
   // A whole plugin at once, as the server does it: the Skills its library entry contributes, its
   // hook package and the MCP entries it installed (the demo has no workbenches).
   .delete(
@@ -2986,6 +3033,13 @@ router
     choices: ["chrome"],
   }))
   .put("/api/builtin-browser/backend", () => readOnly("switch the agent browser"))
+  .get("/api/builtin-browser/user-input", (): BrowserUserInputResponse => ({
+    allowWhileDriving: false,
+  }))
+  .put("/api/builtin-browser/user-input", () =>
+    readOnly("change whether you may use the browser while an agent drives"),
+  )
+  .put("/api/builtin-browser/links", () => readOnly("choose where links open"))
   .post("/api/builtin-browser/extension/pairings", (): BrowserExtensionPairingResponse => ({
     code: DEMO_PAIRING_CODE.slice(0, 43),
     expiresAt: new Date(Date.now() + 10 * 60_000).toISOString(),
@@ -3006,6 +3060,7 @@ router
   .post("/api/builtin-browser/tabs/claim", browserUnavailable)
   .post("/api/builtin-browser/tabs/on-screen", browserUnavailable)
   .post("/api/builtin-browser/tabs/:tab/activate", browserUnavailable)
+  .post("/api/builtin-browser/tabs/:tab/control", browserUnavailable)
   .post("/api/builtin-browser/tabs/:tab/viewport", browserUnavailable)
   .delete("/api/builtin-browser/tabs/:tab", browserUnavailable)
   .get("/api/builtin-browser/import/sources", (): BuiltinBrowserImportSourcesResponse => ({
@@ -3016,6 +3071,10 @@ router
   .put("/api/builtin-browser/settings", () => readOnly("change the built-in browser's settings"))
   .get("/api/builtin-browser/history", (): BuiltinBrowserHistoryResponse => ({ entries: [] }))
   .delete("/api/builtin-browser/history", () => empty())
+  // The demo reaches no site, so no start page icon: the page draws each site's glyph instead.
+  .get("/api/builtin-browser/site-icons/:site", () =>
+    fail(404, "no_icon", "The demo does not fetch site icons."),
+  )
   .post("/api/builtin-browser/clear-data", browserUnavailable);
 
 // ---------------------------------------------------------------------------------------------
@@ -3054,6 +3113,7 @@ router
   .post("/api/projects/:projectId/organizations/:orgId/employees/:agentId/desk", companyOff)
   .get("/api/projects/:projectId/organizations/:orgId/handbook", companyOff)
   .put("/api/projects/:projectId/organizations/:orgId/handbook", companyOff)
+  .get("/api/projects/:projectId/organizations/:orgId/file", companyOff)
   .get("/api/projects/:projectId/organizations/:orgId/handbook/files", companyOff)
   .get("/api/projects/:projectId/organizations/:orgId/handbook/files/*", companyOff)
   .put("/api/projects/:projectId/organizations/:orgId/handbook/files/*", companyOff)

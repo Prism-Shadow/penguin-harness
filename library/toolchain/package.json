@@ -1,0 +1,48 @@
+{
+  "name": "@prismshadow/penguin-library-toolchain",
+  "version": "0.2.22",
+  "description": "Build-time plugin & harness generators (penguin-kit build / docs; alias: pek). Private workspace library bundled into core's penguin-kit CLI.",
+  "license": "Apache-2.0",
+  "author": {
+    "name": "Prism-Shadow",
+    "url": "https://github.com/Prism-Shadow"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Prism-Shadow/penguin-harness.git",
+    "directory": "library/toolchain"
+  },
+  "type": "module",
+  "main": "./dist/gen-ifaces/index.js",
+  "exports": {
+    "./package.json": "./package.json",
+    "./docs-schema": "./src/docs-schema.ts",
+    "./gen-ifaces": "./src/gen-ifaces/index.ts",
+    "./gen-docs": "./src/gen-docs/index.ts",
+    "./penguin-kit": "./src/penguin-kit.ts"
+  },
+  "files": [
+    "src",
+    "dist",
+    "LICENSE"
+  ],
+  "scripts": {
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "test": "vitest run --passWithNoTests",
+    "build": "tsup"
+  },
+  "devDependencies": {
+    "@types/node": "^24.0.0",
+    "tsup": "^8.3.0",
+    "typescript": "^5.9.3",
+    "vitest": "^4.1.12"
+  },
+  "engines": {
+    "node": ">=24"
+  },
+  "private": true,
+  "dependencies": {
+    "commander": "^13.1.0",
+    "comment-parser": "^1.4.1"
+  }
+}

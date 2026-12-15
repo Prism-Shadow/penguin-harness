@@ -126,7 +126,7 @@ export interface WorkbenchAppCenter {
   /**
    * An image file under `ui/`, at most 256 KB: SVG, PNG, JPEG, WebP, GIF or AVIF, its extension
    * naming the format its bytes are, and an SVG holding no script, handler or outside reference.
-   * A letter tile when absent.
+   * The default app icon when absent.
    */
   icon?: string;
   /** The key of the tab the shortcut opens; the first tab when absent. */

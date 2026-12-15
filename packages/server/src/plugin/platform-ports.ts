@@ -33,8 +33,8 @@ export function pluginUninstallWorkbenches(
   workbenches: Pick<Workbenches, "remove">,
 ): PluginUninstallWorkbenches {
   return {
-    remove: (projectId, agentId, workbenchId) =>
-      workbenches.remove(projectId, agentId, workbenchId),
+    remove: (projectId, agentId, workbenchId, options) =>
+      workbenches.remove(projectId, agentId, workbenchId, undefined, options),
     notFound: (err) => err instanceof WorkbenchNotFound,
   };
 }

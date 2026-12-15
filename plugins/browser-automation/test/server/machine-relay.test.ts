@@ -15,7 +15,8 @@
  * - The admin switching to their Chrome re-dials the channel; with no Chrome paired the machine's
  *   agents hear exactly that.
  * - A machine that asks for more than its own pages — another page, a Project it does not serve,
- *   the person's cookies, a cookie command — is refused, and the shell never hears it. A frame
+ *   the person's cookies, files from the person's disk, a cookie command — is refused, and the
+ *   shell never hears it. A frame
  *   that is not an envelope is dropped, and the channel answers on.
  */
 import { createHash } from "node:crypto";
@@ -49,11 +50,11 @@ import { FakeShell, evaluated, expressionOf, tab } from "./fake-shell.js";
 const FAST = {
   helloTimeoutMs: 2_000,
   helloRetryMs: 60_000,
-  settleMs: 0,
+  quietMs: 0,
+  inputPace: 0,
   reloadWaitMs: 200,
   loadWaitMs: 500,
   popupClaimMs: 200,
-  clickGapMs: 0,
   openClaimMs: 2_000,
   closeWaitMs: 500,
   publishDelayMs: 0,
@@ -353,6 +354,52 @@ describe("a machine's Session in the person's browser on the hub", () => {
     ]);
   });
 
+  it("draws a machine agent's pointer in the hub's window as it clicks there", async () => {
+    const p = await pair();
+    await linked(p);
+    await p.agent("POST", "/tabs", { url: "https://shop.example/", sessionId: "work-1" });
+    const loaded = p.shell.cdp;
+    p.shell.cdp = (tabId, method, params) => {
+      const expression = expressionOf(params);
+      if (expression.includes("__penguinScrollPlan(m.el")) {
+        return evaluated({
+          ok: true,
+          point: { x: 300, y: 200 },
+          box: { x: 260, y: 188, width: 80, height: 24 },
+          viewport: { width: 1280, height: 800 },
+          tag: "button",
+          text: "Go",
+        });
+      }
+      if (expression.includes("return { moved: true }")) {
+        return evaluated({ ok: true, tag: "button", text: "Go" });
+      }
+      if (method === "Input.dispatchMouseEvent") return {};
+      return loaded(tabId, method, params);
+    };
+    const clicked = await p.agent("POST", "/tabs/active/click", {
+      selector: "#go",
+      sessionId: "work-1",
+    });
+    expect(clicked.status).toBe(200);
+    await until(
+      () =>
+        p.events.some(
+          (event) => event.type === "builtin_browser_activity" && event.pointer?.kind === "click",
+        ),
+      "the click's gesture",
+    );
+    const gestures = p.events.flatMap((event) =>
+      event.type === "builtin_browser_activity" && event.pointer !== undefined
+        ? [[event.tabId, event.busy, event.sessionId, event.pointer.kind]]
+        : [],
+    );
+    expect(gestures).toEqual([
+      [21, true, "work-1", "move"],
+      [21, true, "work-1", "click"],
+    ]);
+  });
+
   it("opens a page from the hub's panel once the machine vouches for the Session", async () => {
     const p = await pair();
     await linked(p);
@@ -549,6 +596,12 @@ describe("what the hub refuses a machine", () => {
       ask({
         op: "cdp",
         tabId: mineId,
+        method: "Input.dispatchDragEvent",
+        params: { type: "drop", x: 1, y: 1, data: { items: [], files: ["/etc/passwd"] } },
+      }),
+      ask({
+        op: "cdp",
+        tabId: mineId,
         method: "Page.navigate",
         params: { url: "file:///etc/passwd" },
       }),
@@ -565,6 +618,7 @@ describe("what the hub refuses a machine", () => {
     expect(refusals.map((reply) => reply.error)).toEqual([
       "no_such_tab",
       "no_such_tab",
+      "cdp_refused",
       "cdp_refused",
       "cdp_refused",
       "bad_url",

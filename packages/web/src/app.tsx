@@ -37,6 +37,7 @@ import { SafeModeMarker } from "./rescue/safe-mode-marker";
 import { ErrorBoundary } from "./rescue/error-boundary";
 import { RescuePanel } from "./rescue/rescue-panel";
 import { writeClipboard } from "./lib/clipboard";
+import { DeletionLeftoversHost } from "./lib/deletion-leftovers";
 import { ReportEnvironmentSync } from "./lib/report-environment";
 import { guardWindowDragOver, guardWindowDrop } from "./lib/file-drop";
 import { highlightCode } from "./lib/highlight/code-highlight";
@@ -97,6 +98,8 @@ export function App({
                   <Toaster />
                   {/* The problem report opened from a toast, a notice or a crash: one dialog. */}
                   <ReportHost />
+                  {/* What a deletion that went through left on disk (lib/deletion-leftovers). */}
+                  <DeletionLeftoversHost />
                   {/* Long operations' progress cards, bottom right (an Agent's files being removed). */}
                   <ProgressToasts />
                   {/* The one "discard unsaved changes?" prompt every leave asks through, and the

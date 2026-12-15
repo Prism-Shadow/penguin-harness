@@ -12,12 +12,25 @@
  *   Installed, and no row offers Uninstall.
  * - Given a plugin with a stdio server, Install asks first, naming the command; cancelling writes
  *   nothing.
- * - Given the owner uninstalls Charts, the confirmation names each of its parts and warns that
- *   its workbench's data goes too; cancelling writes nothing, confirming sends one DELETE for the
- *   plugin and none for a part, and Charts moves to Available.
+ * - Given the owner uninstalls Charts on a server older than the keep rule, the confirmation names
+ *   each of its parts and warns that its workbench's data goes too; cancelling writes nothing,
+ *   confirming sends one DELETE for the plugin and none for a part, and Charts moves to Available.
+ * - Given its workbench keeps data, the confirmation says the data stays, where and how much, and
+ *   its box to delete it too is unticked: confirming keeps the data (no `deleteData`) and the toast
+ *   says so; ticking the box first sends `deleteData=1`.
  * - Given the server could not remove one part, the toast names it with the reason.
  * - Given a plugin missing a part, its row reads Incomplete with Update; Update asks first, then
  *   reinstalls it from the library.
+ * - Given the Agent's copy is newer than the library's, its row reads Newer than library without
+ *   the library's version beside it, its hint says the library has that npm version, and Use
+ *   library version asks — naming the version it brings, never the parts' dated versions, and
+ *   saying the newer copy is replaced, not updated — before it reinstalls the library's.
+ * - Given a copy whose install recorded the plugin's npm version, its row shows that version as
+ *   the Agent's; newer than the library, its hint and the Use library version confirmation name
+ *   the move back (`1.2.0 → 1.0.0`). A copy installed before the record reads as above.
+ * - Given a machine's Agent whose copy recorded its version, the row and confirmation read the
+ *   same from the machine's answer, the reinstall goes to that machine, and the row then names
+ *   the version the machine's install recorded.
  * - Given a machine older than the uninstall, its 404 reads as the machine needing an update, and
  *   the row stays where it was.
  * - Given a machine's Agent, the library, the detail's files and an install all go to that machine.
@@ -35,7 +48,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { PluginItem } from "@prismshadow/penguin-server/api";
 import { toastStore } from "@prismshadow/penguin-ui";
 import { PluginsPage } from "@prismshadow/penguin-library-plugin/web/plugins-page";
-import { api, setActiveStrings, zh, en } from "@prismshadow/penguin-web/internal";
+import { api, formatBytes, setActiveStrings, zh, en } from "@prismshadow/penguin-web/internal";
 import {
   AGENT_ID,
   buttonIn,
@@ -46,6 +59,10 @@ import type { FakeMachine } from "@prismshadow/penguin-web/test-helpers/agent-ap
 import {
   AGENT_PATH,
   CHARTS,
+  CHART,
+  HOOK,
+  MCP,
+  NOTES,
   NOTES_KIT,
   deletes,
   findPluginRow,
@@ -243,6 +260,41 @@ describe("the Plugins sub-page of an Agent's settings", () => {
     expect(toasts("error")).toEqual([]);
   });
 
+  it("keeps the workbench's data unless its unticked box is ticked, saying where and how much", async () => {
+    const data = { board: { files: 3, bytes: 2048 } };
+    const where = `/data/agents/${AGENT_ID}/app/data/board`;
+    const size = en.agentPlugins.dataSize(3, formatBytes(2048), true);
+    const dataDeletes = (server: Awaited<ReturnType<typeof openAgentPlugins>>["server"]) =>
+      server
+        .writes()
+        .filter((r) => r.method === "DELETE")
+        .map((r) => [r.path, r.query.get("deleteData")]);
+
+    const kept = await openAgentPlugins({ workbenchData: data });
+    await click(button(`${en.skills.uninstall} Charts`));
+    await waitFor(() => (topDialog().textContent ?? "").includes(en.agentPlugins.keptDataTitle));
+    const body = topDialog().textContent ?? "";
+    expect(body).toContain(en.agentPlugins.keptDataLine("board", where, size));
+    expect(body).not.toContain(en.agentPlugins.uninstallWorkbenchData);
+    expect((field(en.agentPlugins.deleteDataOption(size)) as HTMLInputElement).checked).toBe(false);
+    await click(buttonIn(topDialog(), en.skills.uninstall));
+    await waitFor(() => sectionOf("Charts") === AVAILABLE);
+    expect(dataDeletes(kept.server)).toEqual([[`${AGENT_PATH}/plugins/charts`, null]]);
+    expect(toasts("success")[0]).toContain(en.agentPlugins.keptDataToast);
+    await unmountAll();
+    toastStore.setState({ items: [] });
+
+    const gone = await openAgentPlugins({ workbenchData: data });
+    await click(button(`${en.skills.uninstall} Charts`));
+    await waitFor(() => (topDialog().textContent ?? "").includes(en.agentPlugins.keptDataTitle));
+    await click(field(en.agentPlugins.deleteDataOption(size)));
+    expect(topDialog().textContent).not.toContain(en.agentPlugins.keptDataTitle);
+    await click(buttonIn(topDialog(), en.skills.uninstall));
+    await waitFor(() => sectionOf("Charts") === AVAILABLE);
+    expect(dataDeletes(gone.server)).toEqual([[`${AGENT_PATH}/plugins/charts`, "1"]]);
+    expect(toasts("success")[0]).not.toContain(en.agentPlugins.keptDataToast);
+  });
+
   it("names a part the server could not remove, with the reason", async () => {
     await openAgentPlugins({
       uninstallFailures: [{ kind: "skill", name: "chart", error: "permission denied" }],
@@ -266,6 +318,123 @@ describe("the Plugins sub-page of an Agent's settings", () => {
       path: `${AGENT_PATH}/plugins`,
       body: { names: ["charts"] },
     });
+  });
+
+  it("reads a copy newer than the library's as such, and Use library version asks before it reinstalls", async () => {
+    // The Agent's hook package is dated after the library's, which is what makes it ahead.
+    const { server } = await openAgentPlugins({
+      hooks: [{ ...HOOK, version: "2" }],
+      pluginsAhead: [{ name: "charts", version: "1" }],
+    });
+    await waitFor(() =>
+      (pluginRow("Charts").textContent ?? "").includes(en.agentPlugins.status.ahead),
+    );
+    const marks = [...pluginRow("Charts").querySelectorAll("[data-tooltip]")].map((el) =>
+      el.getAttribute("data-tooltip"),
+    );
+    // The library's version is named in the hint as the library's, and the row does not show it
+    // as if it were the Agent's; no dated part version is shown.
+    expect(marks).toContain(en.agentPlugins.statusHintVersion.ahead(CHARTS.version));
+    expect(pluginRow("Charts").textContent).not.toContain(`v${CHARTS.version}`);
+    await click(button(`${en.agentPlugins.useLibraryVersion} Charts`));
+    const body = topDialog().textContent ?? "";
+    expect(topDialog().getAttribute("aria-label")).toBe(
+      en.agentPlugins.useLibraryConfirmTitle("Charts"),
+    );
+    expect(body).toContain(en.agentPlugins.useLibraryConfirmVersion("Charts", CHARTS.version));
+    expect(body).toContain(en.agentPlugins.useLibraryConfirmWarning("Charts"));
+    expect(body).not.toContain(en.plugins.updateConfirmWarning("Charts"));
+    expect(body).not.toContain("→");
+    expect(server.writes()).toEqual([]);
+    await click(buttonIn(topDialog(), en.agentPlugins.useLibraryVersion));
+    await waitFor(() => server.writes().length === 1);
+    expect(server.writes()[0]).toMatchObject({
+      method: "POST",
+      path: `${AGENT_PATH}/plugins`,
+      body: { names: ["charts"] },
+    });
+  });
+
+  /** The Agent's Charts parts as an install from 2026-12-08 on records them: each naming `version`. */
+  const recordedParts = (version: string) => ({
+    hooks: [{ ...HOOK, version: "2", pluginVersion: version }],
+    parts: {
+      skills: [{ ...CHART, pluginVersion: version }, NOTES],
+      mcpServers: [{ ...MCP, pluginVersion: version }],
+      receipts: [{ name: "board", plugin: "charts", version: "1", pluginVersion: version }],
+    },
+    pluginsAhead: [{ name: "charts", version: "1" }],
+  });
+
+  /** The Charts row's hover sentences. */
+  const rowHints = () =>
+    [...pluginRow("Charts").querySelectorAll("[data-tooltip]")].map((el) =>
+      el.getAttribute("data-tooltip"),
+    );
+
+  it("shows the version a copy recorded as the Agent's, and the move back for a copy newer than the library", async () => {
+    const { server } = await openAgentPlugins(recordedParts("1.2.0"));
+    await waitFor(() =>
+      (pluginRow("Charts").textContent ?? "").includes(en.agentPlugins.status.ahead),
+    );
+    expect(pluginRow("Charts").textContent).toContain("v1.2.0");
+    expect(pluginRow("Charts").textContent).not.toContain(`v${CHARTS.version}`);
+    expect(rowHints()).toContain(en.agentPlugins.statusHintAheadOf("1.2.0", CHARTS.version));
+    await click(button(`${en.agentPlugins.useLibraryVersion} Charts`));
+    const body = topDialog().textContent ?? "";
+    expect(body).toContain(en.agentPlugins.useLibraryConfirmChange("Charts", "1.2.0", "1.0.0"));
+    expect(body).not.toContain(en.agentPlugins.useLibraryConfirmVersion("Charts", "1.0.0"));
+    await click(buttonIn(topDialog(), en.agentPlugins.useLibraryVersion));
+    await waitFor(() => server.writes().length === 1);
+    expect(server.writes()[0]).toMatchObject({
+      method: "POST",
+      path: `${AGENT_PATH}/plugins`,
+      body: { names: ["charts"] },
+    });
+  });
+
+  it("reads a recorded version equal to the library's as before: the parts differ, not the release", async () => {
+    await openAgentPlugins(recordedParts(CHARTS.version));
+    await waitFor(() =>
+      (pluginRow("Charts").textContent ?? "").includes(en.agentPlugins.status.ahead),
+    );
+    expect(pluginRow("Charts").textContent).toContain(`v${CHARTS.version}`);
+    expect(rowHints()).toContain(en.agentPlugins.statusHintVersion.ahead(CHARTS.version));
+    await click(button(`${en.agentPlugins.useLibraryVersion} Charts`));
+    const body = topDialog().textContent ?? "";
+    expect(body).toContain(en.agentPlugins.useLibraryConfirmVersion("Charts", CHARTS.version));
+    expect(body).not.toContain("→");
+  });
+
+  it("reads a machine's Agent's recorded version from the machine, and reinstalls there", async () => {
+    const { server } = await openAgentPlugins({
+      ...recordedParts("1.2.0"),
+      at: `${PAGE}?tab=plugins&machine=gpu1`,
+      machines: [GPU],
+    });
+    await waitFor(() =>
+      (pluginRow("Charts").textContent ?? "").includes(en.agentPlugins.status.ahead),
+    );
+    expect(pluginRow("Charts").textContent).toContain("v1.2.0");
+    expect(rowHints()).toContain(en.agentPlugins.statusHintAheadOf("1.2.0", CHARTS.version));
+    expect(
+      server
+        .requests()
+        .filter((r) => r.path === `${AGENT_PATH}/plugins`)
+        .map((r) => r.machine),
+    ).toContain("gpu1");
+    await click(button(`${en.agentPlugins.useLibraryVersion} Charts`));
+    expect(topDialog().textContent).toContain(
+      en.agentPlugins.useLibraryConfirmChange("Charts", "1.2.0", CHARTS.version),
+    );
+    await click(buttonIn(topDialog(), en.agentPlugins.useLibraryVersion));
+    await waitFor(() => server.writes().length === 1);
+    expect(server.writes().map((r) => [r.method, r.machine, r.path])).toEqual([
+      ["POST", "gpu1", `${AGENT_PATH}/plugins`],
+    ]);
+    // The machine's install recorded the library's version on every part: the row says so.
+    await waitFor(() => (pluginRow("Charts").textContent ?? "").includes(`v${CHARTS.version}`));
+    expect(pluginRow("Charts").textContent).not.toContain("v1.2.0");
   });
 
   it("says a machine older than the uninstall needs an update, and the row stays", async () => {
@@ -363,10 +532,12 @@ describe("the Plugins sub-page of an Agent's settings", () => {
     const before = asked();
     await click(button(en.agentPlugins.openMarket));
     await waitFor(() => whereIs(router) === "/plugins");
-    const count = '[data-plugin="notes-kit"] .showcase-card-bar button:first-child';
+    // The market's row reads Open, and its meta line counts this Agent.
+    const row = () => document.querySelector('[data-plugin="notes-kit"]');
     await waitFor(
       () =>
-        document.querySelector(count)?.textContent?.trim() === en.plugins.marketAgentInstalls(1),
+        row()?.querySelector('[data-market-action="open"]') != null &&
+        row()!.textContent!.includes(en.plugins.usedByAgents(1)),
     );
     expect(asked()).toBe(before);
   });

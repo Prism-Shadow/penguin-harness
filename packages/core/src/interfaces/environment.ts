@@ -80,6 +80,11 @@ export interface MCPServerConfig {
    * entries carrying its name.
    */
   plugin?: string;
+  /**
+   * The npm version of that plugin when its install wrote the entry: display only. Absent on an
+   * entry the user added and on one written before the field.
+   */
+  pluginVersion?: string;
 }
 
 /** Set of tool configs required to initialize Environment. */

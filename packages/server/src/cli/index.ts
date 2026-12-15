@@ -73,6 +73,11 @@ export * from "@prismshadow/penguin-library-cli/client";
 export * from "@prismshadow/penguin-library-cli/table";
 export * from "@prismshadow/penguin-library-cli/cut-text";
 export * from "@prismshadow/penguin-library-cli/zip-folder";
+// `penguin plugin install <file.tgz>` unpacks a package tarball with the installer's own reader.
+export {
+  extractTarballToDirectory,
+  TarballError,
+} from "@prismshadow/penguin-library-plugin/tarball";
 export { resolveRootOption } from "@prismshadow/penguin-library-cli/root-option";
 export {
   applyLanguageToRc,

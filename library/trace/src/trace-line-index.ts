@@ -245,6 +245,10 @@ export class TraceLineIndex {
       if (entry.childContext.at(-1)?.ordinal === entry.starts.length) entry.childContext.pop();
       entry.provisionalTail = false;
     }
+    const spawnIds = new Set<string>();
+    for (const item of entry.childContext) {
+      if (item.kind === "spawn") spawnIds.add(item.id);
+    }
     const add = (record: unknown, start: number, end: number): void => {
       const rec = record as Partial<AmspRecord> | null;
       if (rec && !rec.origin?.length) {
@@ -258,18 +262,23 @@ export class TraceLineIndex {
           payload?.type === "tool_call" &&
           payload.name === "run_subagent" &&
           typeof payload.tool_call_id === "string"
-        )
+        ) {
+          spawnIds.add(payload.tool_call_id);
           entry.childContext.push({ ordinal, kind: "spawn", id: payload.tool_call_id });
+        }
         if (
           rec.type === "model_msg" &&
           payload?.type === "tool_call_output" &&
           typeof payload.output === "string" &&
-          typeof payload.tool_call_id === "string"
+          typeof payload.tool_call_id === "string" &&
+          spawnIds.has(payload.tool_call_id)
         ) {
-          const alias =
-            /(?:^|\n)\[(?:subagent running(?: in background)?|moved to the background by the user) with subagent_id ([\w-]+);[^\n]*\]$/.exec(
-              payload.output,
-            )?.[1];
+          let alias: string | undefined;
+          for (const m of payload.output.matchAll(
+            /\[(?:subagent (?:running(?: in background)?|idle)|moved to the background by the user) with subagent_id ([\w-]+);/g,
+          )) {
+            alias = m[1];
+          }
           if (alias)
             entry.childContext.push({ ordinal, kind: "handle", id: payload.tool_call_id, alias });
         }

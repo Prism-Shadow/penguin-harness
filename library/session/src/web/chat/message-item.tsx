@@ -8,7 +8,7 @@
  * and the attachment tiles for what the person sent and the run's notice lines, AssistantText for
  * a reply); what stays here is which item becomes what, the text parsing that collapses harness
  * blocks into banners, what a model request's retry or failure line says and offers, and the
- * Retry a failed or stopped run's last line offers.
+ * Retry a failed or stopped run's last line offers (with Edit on a stopped one).
  */
 import { useState } from "react";
 import { Link } from "react-router";
@@ -19,6 +19,7 @@ import {
   AttachmentImage,
   AttachmentList,
   CountdownText,
+  LinkedText,
   MessageAttachments,
   MessageBubble,
   MessageMeta,
@@ -62,6 +63,7 @@ import {
 
 import { TaskStatsLine } from "./task-stats-line";
 import type { StreamRenderContext } from "./message-stream";
+import type { StoppedMessage } from "./stopped-turn";
 
 /**
  * The footer under a message the person sent (MessageMeta): its time in the reader's locale, and
@@ -154,6 +156,31 @@ function RetryRunButton({ onRetry }: { onRetry: () => Promise<void> }) {
       }}
     >
       {S.chat.retryRun}
+    </TextAction>
+  );
+}
+
+/**
+ * "Edit" beside the stop marker's Retry: the message the stopped run holds goes back to the
+ * composer. The same text action as Retry; it spins while the message's images and files are
+ * read back, and once the message is in the composer it stays disabled, so a second press
+ * cannot put it there twice. A refusal (the composer was mid-send) enables it again.
+ */
+function EditStoppedButton({ onEdit }: { onEdit: () => Promise<boolean> }) {
+  const [state, setState] = useState<"idle" | "reading" | "done">("idle");
+  return (
+    <TextAction
+      busy={state === "reading"}
+      disabled={state === "done"}
+      onClick={() => {
+        setState("reading");
+        void onEdit().then(
+          (placed) => setState(placed ? "done" : "idle"),
+          () => setState("idle"),
+        );
+      }}
+    >
+      {S.chat.editStopped}
     </TextAction>
   );
 }
@@ -288,10 +315,21 @@ function linkifySessionIds(text: string): ReactNode {
   return parts;
 }
 
+/**
+ * The person's own words in a bubble or a steer: their web addresses are links that open as a
+ * reply's do (LinkedText, the conversation's link resolver), and the Session ids in the runs
+ * between them open that conversation. Only the drawing changes; the text sent, stored and
+ * copied is the same string.
+ */
+function UserText({ text }: { text: string }) {
+  return <LinkedText text={text} plain={linkifySessionIds} />;
+}
+
 export function MessageItem({
   item,
   ctx,
   last = false,
+  stopped,
   images: followingImages = [],
 }: {
   item: ChatItem;
@@ -301,6 +339,11 @@ export function MessageItem({
    * line a run ended on offers Retry only then.
    */
   last?: boolean;
+  /**
+   * On the stream's last stop marker: the message its stopped run holds, which the marker
+   * offers to put back in the composer (stopped-turn.ts). Absent when there is none to edit.
+   */
+  stopped?: StoppedMessage;
   /**
    * A prompt's images that arrived as image items right behind it (`user_text` / `user_image`):
    * drawn with it, in one row above its text. Inline bytes live, or a windowed history page's
@@ -358,7 +401,11 @@ export function MessageItem({
           {(text || carried) && (
             <MessageRow>
               {carried && <SentAttachments images={shown} files={files} size="md" />}
-              {text && <MessageBubble variant="user">{linkifySessionIds(text)}</MessageBubble>}
+              {text && (
+                <MessageBubble variant="user">
+                  <UserText text={text} />
+                </MessageBubble>
+              )}
               <SentMessageMeta atMs={item.atMs} {...(text ? { copyText: text } : {})} />
             </MessageRow>
           )}
@@ -403,7 +450,7 @@ export function MessageItem({
               ? { attachments: <SentAttachments images={shown} files={steerFiles} size="sm" /> }
               : {})}
           >
-            {linkifySessionIds(steerText)}
+            <UserText text={steerText} />
           </MessageBubble>
           <SentMessageMeta atMs={item.atMs} copyText={steerText} />
         </MessageRow>
@@ -465,12 +512,25 @@ export function MessageItem({
       );
     case "abort": {
       // A stopped run holds its unfinished turn just as a failed one does, so its marker offers
-      // the same Retry.
+      // the same Retry — and, when that turn began with a message the person sent, Edit, which
+      // puts the message back in the composer to fix and send again.
       const retry = retryOffer(ctx, last);
+      const onEdit = ctx.onEditStopped;
+      const edit =
+        retry !== undefined && onEdit !== undefined && stopped !== undefined
+          ? () => onEdit(stopped)
+          : null;
       return (
         <MessageBubble
           variant="notice"
-          actions={retry ? <RetryRunButton onRetry={retry} /> : undefined}
+          actions={
+            retry ? (
+              <>
+                <RetryRunButton onRetry={retry} />
+                {edit !== null && <EditStoppedButton onEdit={edit} />}
+              </>
+            ) : undefined
+          }
         >
           {S.chat.aborted(item)}
         </MessageBubble>

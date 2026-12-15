@@ -402,6 +402,7 @@ function HireForm({
                           library === null ? S.common.loading : S.company.chart.pluginsEmpty
                         }
                         searchPlaceholder={S.plugins.searchPlaceholder}
+                        noMatchHint={S.chat.pluginsNoMatch}
                       />
                     </FormPicker>
                   </div>

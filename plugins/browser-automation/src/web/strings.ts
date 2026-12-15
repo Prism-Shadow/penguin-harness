@@ -44,10 +44,26 @@ export const zh = {
     devTools: "开发者工具",
     /** The toolbar's button to the homepage, beside reload; shown only while one is set. */
     home: "主页",
-    /** The toolbar's mark while an agent drives the browser; `action` is one of `actions`. */
-    agentBusy: (action: string): string => `智能体正在使用浏览器：${action}`,
-    /** A busy tab's tooltip in the strip, after its title. */
-    agentBusyTab: "智能体正在使用此标签页",
+    /**
+     * The driving bar (and the Chrome view's mark) while an agent's command runs; `action` is one of `actions`.
+     * Every bar line calls the agent "Agent", by name, as its hand-back button does. The bar is one line
+     * (driving-bar.tsx), so each line with its button fits whole in the dock of a 1024 px window, in both
+     * languages; longer copy is cut with an ellipsis there.
+     */
+    agentBusy: (action: string): string => `Agent 正在${action}`,
+    /** The driving bar between the agent's commands, and a busy tab's tooltip in the strip after its title. */
+    agentBusyTab: "Agent 正在使用此标签页",
+    /** Taking the page from the agent while its turn blocks the user's input (the driving bar's and the Chrome card's button), and the card's tooltip. */
+    takeControl: "接管",
+    takeControlHint: "暂停 Agent 的浏览器操作，由你来操作页面",
+    /** Who the cursor drawn over the page belongs to, before what it is doing (`actions`). */
+    cursorName: "Agent",
+    /** Handing the page back once the user holds it (the driving bar's and the Chrome card's button), and the card's tooltip. */
+    handBack: "交还给 Agent",
+    handBackHint: "让 Agent 继续操作浏览器",
+    /** The driving bar's and the Chrome card's line while the user holds the tab. */
+    userHoldsTab: "由你操作，Agent 正在等待",
+    controlFailed: (reason: string): string => `无法切换操作权：${reason}`,
     actions: {
       navigate: "打开网页",
       scan: "读取页面",
@@ -312,6 +328,13 @@ export const zh = {
     backend: "Agent 使用的浏览器",
     backendInfo:
       "内置浏览器在桌面应用里，有自己的登录状态；系统 Chrome 是你自己的 Chrome，Agent 只操作它打开的标签页和你交给它的标签页。Agent 自己不能切换。",
+    /** Where a plain click on a conversation's web link opens; only in the desktop app, with the built-in browser in use. */
+    links: "打开链接的方式",
+    linksInfo:
+      "单击对话里的网页链接时在哪里打开。在链接上右键可以选择其他打开方式；按住 Ctrl 或 ⌘ 单击总是在系统浏览器中打开。",
+    linksBuiltin: "应用内浏览器",
+    linksSystem: "系统浏览器",
+    linksFailed: (reason: string): string => `无法保存打开链接的方式：${reason}`,
     paired: "已配对的 Chrome",
     pairedNone: "还没有配对的 Chrome。",
     /** A paired Chrome's line under its name: the extension's version, and when it was last connected. */
@@ -330,6 +353,11 @@ export const zh = {
     connectAnother: "连接另一个 Chrome",
     loadFailed: (reason: string): string => `无法读取已配对的 Chrome：${reason}`,
     disabledNote: "这台服务器的管理员关闭了 Chrome 扩展连接。",
+    /** Whether the user may use the browser while an agent drives it (personal, default off). */
+    allowWhileDriving: "Agent 操作浏览器时允许我操作",
+    allowWhileDrivingInfo:
+      "关闭时，Agent 操作期间页面暂不接受你的点击、滚动与按键，你可以随时点「接管」，操作完点「交还给 Agent」。打开时你和 Agent 可以同时操作，但 Agent 看到的页面变化里会混入你的操作。Agent 自己不能更改这一项。",
+    userInputFailed: (reason: string): string => `无法保存：${reason}`,
     /** Settings › Server › Chrome extension: the admin's switch, and the question before it goes off. */
     allow: "允许 Chrome 扩展连接",
     offTitle: "关闭 Chrome 扩展连接？",
@@ -398,8 +426,15 @@ export const en: BrowserStrings = {
     openExternal: "Open in system browser",
     devTools: "Developer tools",
     home: "Home",
-    agentBusy: (action: string): string => `An agent is using the browser: ${action}`,
-    agentBusyTab: "An agent is using this tab",
+    agentBusy: (action: string): string => `Agent is ${action}`,
+    agentBusyTab: "Agent is using this tab",
+    takeControl: "Take control",
+    takeControlHint: "Pause Agent's browsing and use the page yourself",
+    cursorName: "Agent",
+    handBack: "Hand back to Agent",
+    handBackHint: "Let Agent carry on in the browser",
+    userHoldsTab: "Agent is waiting for you",
+    controlFailed: (reason: string): string => `Could not switch control: ${reason}`,
     actions: {
       navigate: "opening a page",
       scan: "reading the page",
@@ -407,7 +442,7 @@ export const en: BrowserStrings = {
       click: "clicking",
       type: "typing",
       screenshot: "taking a screenshot",
-      cdp: "sending a DevTools command",
+      cdp: "using DevTools",
       resize: "resizing the page",
     },
     unavailableTitle: "Built-in browser unavailable",
@@ -621,6 +656,12 @@ export const en: BrowserStrings = {
     backend: "Browser agents use",
     backendInfo:
       "The built-in browser lives in the desktop app and keeps its own sign-ins. System Chrome is your own Chrome, where agents act only in the tabs they open and the tabs you hand them. Agents cannot switch it themselves.",
+    links: "Open links in",
+    linksInfo:
+      "Where a web link in a conversation opens when you click it. Right-click a link for the other ways to open it; Ctrl- or ⌘-click always opens it in the system browser.",
+    linksBuiltin: "In-app browser",
+    linksSystem: "System browser",
+    linksFailed: (reason: string): string => `Could not save where links open: ${reason}`,
     paired: "Paired Chromes",
     pairedNone: "No Chrome is paired yet.",
     pairedLine: (version: string, seen: string | null): string =>
@@ -639,6 +680,10 @@ export const en: BrowserStrings = {
     connectAnother: "Connect another Chrome",
     loadFailed: (reason: string): string => `Could not read the paired Chromes: ${reason}`,
     disabledNote: "An admin of this server has turned off Chrome extension connections.",
+    allowWhileDriving: "Let me use the browser while the Agent drives",
+    allowWhileDrivingInfo:
+      "Off: while an agent works in the browser, the page ignores your clicks, scrolling and keys; click Take control at any time, and Hand back to Agent when you are done. On: you and the agent can both act, but what the agent sees change on the page will include what you did. Agents cannot change this themselves.",
+    userInputFailed: (reason: string): string => `Could not save it: ${reason}`,
     allow: "Allow Chrome extension connections",
     offTitle: "Turn off Chrome extension connections?",
     offBody:

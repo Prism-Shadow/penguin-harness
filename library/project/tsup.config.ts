@@ -20,6 +20,8 @@ export default defineConfig({
     "src/model-requests.ts",
     "src/project-config-service.ts",
     "src/project-config-migrations.ts",
+    "src/max-output-tokens-migration.ts",
+    "src/penguin-go-off-peak-migration.ts",
     "src/project-config-seed.ts",
     "src/connect-default-offer.ts",
     "src/protocol-detect.ts",

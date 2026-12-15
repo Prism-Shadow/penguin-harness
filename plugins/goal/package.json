@@ -1,6 +1,6 @@
 {
   "name": "@penguinharness/goal",
-  "version": "0.2.21",
+  "version": "0.2.22",
   "description": "Goal mode: a stop hook that keeps the session working toward an objective — re-injecting it every round and checking the goal file — until the goal is complete, blocked, or out of token budget.",
   "keywords": [
     "penguin-plugin",
@@ -22,13 +22,14 @@
     "skills",
     "hooks",
     "ifaces.json",
-    "LICENSE"
+    "LICENSE",
+    "docs"
   ],
   "publishConfig": {
     "access": "public"
   },
   "scripts": {
-    "build": "node ../../scripts/gen-ifaces.mjs --project tsconfig.json --out ifaces.json"
+    "build": "node ../../scripts/penguin-kit.mjs build --project tsconfig.json --out ifaces.json && node ../../scripts/penguin-kit.mjs docs --project tsconfig.json --out docs"
   },
   "devDependencies": {
     "@prismshadow/penguin-core": "workspace:*"

@@ -126,6 +126,7 @@ import {
 } from "./compile.js";
 import { compileWorkbenchUi, hasTsxPages, type UiBuild } from "./compile-ui.js";
 import { installHarnessTypes, readHarnessTable } from "./harness-types.js";
+import { containedFile } from "@prismshadow/penguin-library-http/contained-file";
 import { checkIfaces, ifaceQuestions } from "@prismshadow/penguin-library-http/iface-check";
 import { loadTypeScript, nodeTypesRoot } from "@prismshadow/penguin-library-http/typescript";
 import { openUiRuntime, requireUiRuntime, type UiRuntime, type WebFiles } from "./ui-runtime.js";
@@ -662,8 +663,10 @@ export class WorkbenchService implements Workbenches {
     await this.refuseIfOff(projectId, agentId, workbenchId, dir);
     // No default document: which page a tab shows is what its contribution says.
     if (!isSafeRelPath(rel)) return null;
-    const onDisk = path.join(dir, UI_DIR, rel);
-    if (await isFile(onDisk)) {
+    // A file inside the folder, reached through no link: one planted in `ui/` (or `ui/` itself
+    // made a link) would otherwise serve whatever it points at.
+    const onDisk = await containedFile(dir, `${UI_DIR}/${rel}`);
+    if (onDisk !== null) {
       // Only a page needs to know whether it is compiled; every other file is served as it is.
       if (!/\.html?$/i.test(rel)) return { path: onDisk, compiled: null };
       const build = await this.uiBuild(projectId, agentId, workbenchId);
@@ -673,8 +676,8 @@ export class WorkbenchService implements Workbenches {
     if (!rel.endsWith(".js")) return null;
     const build = await this.uiBuild(projectId, agentId, workbenchId);
     if (build === null) return null;
-    const emitted = path.join(dir, BUILD_DIR, build, UI_DIR, rel);
-    return (await isFile(emitted)) ? { path: emitted, compiled: null } : null;
+    const emitted = await containedFile(dir, `${BUILD_DIR}/${build}/${UI_DIR}/${rel}`);
+    return emitted === null ? null : { path: emitted, compiled: null };
   }
 
   async uiRuntimeFile(
@@ -741,11 +744,17 @@ export class WorkbenchService implements Workbenches {
     return this.reloadIfEnabled(projectId, agentId, workbenchId, by);
   }
 
+  /**
+   * Deletes the workbench's folder, its cache and runtime folders, and — unless `keepData` — its
+   * data folder; the removal is recorded in the Agent State history. A plugin's uninstall keeps
+   * the data (05 「插件库」), so installing the plugin again finds it.
+   */
   async remove(
     projectId: string,
     agentId: string,
     workbenchId: string,
     by?: VersionAuthor,
+    options: { keepData?: boolean } = {},
   ): Promise<void> {
     const folder = await this.folder(projectId, agentId, workbenchId);
     const k = key(projectId, agentId, workbenchId);
@@ -768,14 +777,17 @@ export class WorkbenchService implements Workbenches {
       this.removing.delete(k);
     }
     // Its data, cache and state folders go with it, so a workbench made later under the same id
-    // starts empty. A link the Agent left on the way to them is never followed.
+    // starts empty — the data excepted when it is kept. A link the Agent left on the way to them
+    // is never followed.
     const root = this.paths.root;
     const agent = agentDir(root, projectId, agentId);
     for (const [base, dir] of [
-      [agent, workbenchDataDir(root, projectId, agentId, folder.id)],
-      [agent, workbenchCacheDir(root, projectId, agentId, folder.id)],
-      [root, workbenchStateDir(root, projectId, agentId, folder.id)],
-    ] as const) {
+      ...(options.keepData === true
+        ? []
+        : [[agent, workbenchDataDir(root, projectId, agentId, folder.id)] as const]),
+      [agent, workbenchCacheDir(root, projectId, agentId, folder.id)] as const,
+      [root, workbenchStateDir(root, projectId, agentId, folder.id)] as const,
+    ]) {
       await removeBelow(base, dir).catch((err: unknown) => {
         this.log.line(`[workbenches] ${k}: ${dir} not removed: ${messageOf(err)}`);
       });

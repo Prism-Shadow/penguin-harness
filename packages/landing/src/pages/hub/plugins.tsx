@@ -15,7 +15,6 @@ import { useDocumentMeta } from "../../lib/document-meta";
 import { listState } from "../../lib/hub/back";
 import { pick, plainText, titleOf } from "../../lib/hub/text";
 import type { PluginSummary } from "../../lib/hub/types";
-import { pluginTone } from "../../lib/hub/plugin-hue";
 import { S } from "../../lib/strings";
 
 import { PluginDirectory } from "./plugin-directory";
@@ -61,8 +60,8 @@ export function PluginsPage() {
     const description = plainText(pick(locale, plugin.description, plugin.descriptionZh));
     return {
       key: plugin.id,
-      cover: <PluginCover plugin={plugin} rendition="full" eager />,
-      lead: <HubTile tone={pluginTone(plugin.id)} icon={pluginIcon(plugin)} glyph="puzzle" />,
+      cover: <PluginCover plugin={plugin} />,
+      lead: <HubTile tone="slate" icon={pluginIcon(plugin)} glyph="puzzle" />,
       title: titleOf(locale, plugin),
       tagline,
       // A card whose one line is its whole description has nothing more to say here.

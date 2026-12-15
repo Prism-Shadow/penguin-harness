@@ -1217,6 +1217,7 @@ describe("GenerativeModel per-request output cap (window clamp, issue #218)", ()
   // wire. The fake stream's usage_metadata drives lastRequestTotal between requests.
   function windowModel(opts: {
     maxTokens?: number;
+    maxOutputTokens?: number;
     contextWindow?: number;
     promptTokens?: number;
   }): { model: GenerativeModel; configs: (UniConfig | undefined)[] } {
@@ -1235,6 +1236,7 @@ describe("GenerativeModel per-request output cap (window clamp, issue #218)", ()
       modelId: "claude-sonnet-4-6",
       tools: [],
       ...(opts.maxTokens !== undefined ? { maxTokens: opts.maxTokens } : {}),
+      ...(opts.maxOutputTokens !== undefined ? { maxOutputTokens: opts.maxOutputTokens } : {}),
       ...(opts.contextWindow !== undefined ? { contextWindow: opts.contextWindow } : {}),
     });
     return { model, configs };
@@ -1251,15 +1253,29 @@ describe("GenerativeModel per-request output cap (window clamp, issue #218)", ()
     expect(configs[0]?.max_tokens).toBe(32000);
   });
 
-  it("never clamps without a configured window — even when the measured context is huge", async () => {
-    // No contextWindow on the entry: a hard cap must not be derived from the 128000
-    // assumption. A large-window model that omits context_window (and has compaction
-    // disabled) would otherwise get its outputs floored past the assumed mark.
-    const { model, configs } = windowModel({ maxTokens: 32000, promptTokens: 200_000 });
+  it("bounds an entry with no window by the assumed 128000 as the measured context grows", async () => {
+    // No contextWindow on the entry, the seeded 128000 cap: sent verbatim it would be a 400 on
+    // any smaller window. The first request leaves the tiny prompt and the margin out of it;
+    // the second reasons from the measured 100k and asks for what the assumed window has left.
+    const { model, configs } = windowModel({ maxTokens: 128000, promptTokens: 100_000 });
     await drainAll(model.streamGenerate({ newMessages: [userText("a")] }));
     await drainAll(model.streamGenerate({ newMessages: [userText("b")] }));
+    expect(configs[0]?.max_tokens).toBeLessThan(128000 - 1024);
+    expect(configs[0]?.max_tokens).toBeGreaterThan(126000);
+    const second = configs[1]?.max_tokens ?? 0;
+    expect(second).toBeLessThanOrEqual(128000 - 100_000 - 1024);
+    expect(second).toBeGreaterThan(26000);
+  });
+
+  it("sends the model's own output cap when it is below the configured one", async () => {
+    // A 32k-output model on a 1M window with the seeded 128000: min(128000, 32000).
+    const { model, configs } = windowModel({
+      maxTokens: 128000,
+      maxOutputTokens: 32000,
+      contextWindow: 1_000_000,
+    });
+    await drainAll(model.streamGenerate({ newMessages: [userText("hi")] }));
     expect(configs[0]?.max_tokens).toBe(32000);
-    expect(configs[1]?.max_tokens).toBe(32000); // measured 200k context, still no clamp
   });
 
   it("counts a tool output's base64 image at the flat allowance: the next request is not floored", async () => {

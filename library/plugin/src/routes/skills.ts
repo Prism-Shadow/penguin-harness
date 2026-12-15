@@ -36,6 +36,7 @@ export interface SkillsRouteDeps {
   agentConfigService: PluginAgentConfig;
   config: PluginProcessConfig;
   access: Access;
+  docsSync?: { sync(): Promise<unknown> };
 }
 import { HttpError } from "@prismshadow/penguin-library-http/errors";
 import {
@@ -307,6 +308,7 @@ export function agentSkillsRoutes(deps: SkillsRouteDeps): Hono<AppEnv> {
       throw new HttpError(404, "not_found", `Skill is not installed: ${name}`);
     }
     await removeSkill(deps.config.root, projectId, agentId, name);
+    void deps.docsSync?.sync().catch(() => {});
     return c.body(null, 204);
   });
 

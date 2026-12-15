@@ -25,6 +25,7 @@ import {
 import type { LibraryPlugin, ResolvedPluginGroup } from "@prismshadow/penguin-core";
 import { Interface, Module, Provide, type ClassCtx } from "@prismshadow/penguin-core/kernel";
 import type {
+  DocsContribution,
   HookPackageContribution,
   McpServerContribution,
   PluginCard,
@@ -70,6 +71,8 @@ export interface PluginLibrarySlots {
   features: PluginFeatureContribution;
   /** PRFC-0027 conditional or unconditional package dependencies (read statically by gen-ifaces). */
   deps: PluginDepsContribution;
+  /** Pre-generated Markdown reference docs directory shipped inside this plugin package. */
+  docs: DocsContribution;
 }
 
 /** The library core reads from disk. */

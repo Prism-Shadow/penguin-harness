@@ -124,6 +124,25 @@ export interface WorkspaceFileContent {
   /** The file's version at the moment it was read — the service module's `fileVersion` computes it. */
   version: string;
 }
+/**
+ * A file opened for a streamed download: what a read reports, minus the bytes, plus the size —
+ * all taken from one open handle, so the length a response promises and the bytes it streams
+ * describe the same file even when an Agent rewrites the path meanwhile.
+ */
+export interface WorkspaceFileStream {
+  fileName: string;
+  contentType: string;
+  /** The file's version at the moment it was opened (see WorkspaceFileContent). */
+  version: string;
+  size: number;
+  /**
+   * Streams bytes `start` to `end`, both inclusive, and closes the handle when the stream ends,
+   * fails or is cancelled. Called at most once.
+   */
+  stream(start: number, end: number): ReadableStream<Uint8Array>;
+  /** Closes the handle without streaming (a refused range). Safe to call after `stream`. */
+  close(): Promise<void>;
+}
 export interface WorkspaceFileReadOptions {
   /** Return at most this many bytes. Used for bounded text previews. */
   maxBytes?: number;

@@ -18,6 +18,10 @@
  * - No Skill name ships from two plugins, and the four prompt-optimization toolkits ship one
  *   evaluation reference.
  * - In this checkout every plugin is read from the repo's plugins/<name>/, not a copy.
+ * - Given the docs' Plugins page in either language, when its status table is read, then it lists
+ *   exactly the shipped plugins, each once, under its card title in that language, with "Yes" for
+ *   precisely the ones a new default_agent gets; no shipped plugin installs on every new agent,
+ *   which the table has no column for. The table is copied prose, so this is what keeps it true.
  */
 import { existsSync, readFileSync } from "node:fs";
 import fs from "node:fs/promises";
@@ -38,6 +42,7 @@ import {
   readPackageCard,
   readPluginTable,
 } from "@prismshadow/penguin-core";
+import type { LibraryPlugin } from "@prismshadow/penguin-core";
 
 const repo = path.resolve(import.meta.dirname, "../../..");
 const pluginsRoot = path.join(repo, "plugins");
@@ -60,6 +65,20 @@ function sourceFor(name: string) {
 const shipped = [...Object.keys(serverPackage.dependencies), ...releases]
   .filter((name) => name.startsWith("@penguinharness/"))
   .sort();
+
+/** The status table of the docs' Plugins page in `lang`: one row per `@penguinharness/*` package, as written. */
+function docsStatusTable(lang: "en" | "zh") {
+  const page = readFileSync(
+    path.join(repo, "packages", "docs", "content", `plugins.${lang}.md`),
+    "utf8",
+  );
+  return page.split(/\r?\n/).flatMap((line) => {
+    const row = /^\|(.*)\|$/.exec(line);
+    const cells = row ? row[1]!.split("|").map((cell) => cell.trim()) : [];
+    const pkg = /^`(@penguinharness\/[^`]+)`$/.exec(cells[1] ?? "")?.[1];
+    return pkg ? [{ pkg, title: cells[0], defaultAgent: cells[2] }] : [];
+  });
+}
 
 describe("the shipped library", () => {
   it("lists every plugin sorted by name: its npm version, a category, and a dated version on every part", async () => {
@@ -201,6 +220,28 @@ describe("the shipped library", () => {
       }
     }
     expect(owner.size).toBeGreaterThan(0);
+  });
+
+  it("the docs' Plugins page lists every shipped plugin in both languages, under its card title, saying which ones a new default_agent gets", () => {
+    const plugins = loadLibraryPlugins();
+    // A plugin every new agent gets would need a column of its own in the table.
+    expect(plugins.filter((p) => p.defaultInstall).map((p) => p.name)).toEqual([]);
+    const languages = [
+      { lang: "en", yes: "Yes", no: "No", title: (p: LibraryPlugin) => p.title },
+      { lang: "zh", yes: "是", no: "否", title: (p: LibraryPlugin) => p.titleZh },
+    ] as const;
+    const byPackage = (a: { pkg: string }, b: { pkg: string }) => a.pkg.localeCompare(b.pkg);
+    for (const { lang, yes, no, title } of languages) {
+      expect(docsStatusTable(lang).sort(byPackage), lang).toEqual(
+        plugins
+          .map((p) => ({
+            pkg: p.packageName,
+            title: title(p) ?? p.name,
+            defaultAgent: p.preinstall ? yes : no,
+          }))
+          .sort(byPackage),
+      );
+    }
   });
 
   it("reads local plugin sources and the corresponding verified release package for an external plugin", () => {

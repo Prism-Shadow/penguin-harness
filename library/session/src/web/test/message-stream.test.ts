@@ -5,6 +5,12 @@
  * carries no handlers, so replyLinkBehavior is wrapped rather than replaced: every call still
  * returns the real behaviour, and the test keeps what the link adapter spread onto each rendered
  * anchor in order to click it.
+ * Under the App's page table, one reply's links each go where they name (a live DOM):
+ * - Given a link to a workbench page (`/app/<project>/<agent>/<workbench>/<tab>?at=…`), a click
+ *   navigates the Router there in place, query kept.
+ * - Given a link to a Workspace file, the click opens it in the Files panel.
+ * - Given an absolute path outside the Workspace, the click goes nowhere.
+ * - Given an https link, it keeps its new tab.
  * It also draws a run-ending LLM failure as its error line. The line a run ended on — that line,
  * the marker of a run the user stopped, or a retry ladder that gave up — offers Retry while it is
  * the stream's last item and no Task runs.
@@ -27,6 +33,9 @@
  *   line takes the row; its own words are history-loading's).
  * - Given a Retry pressed while no load can start (the stream is rebuilding after a reconnect, so
  *   the failure stays as it was), Retry must not stay disabled: the next press asks again.
+ * - Given the page holds as much history as it loads by itself (`held`), the top offers Load
+ *   earlier, a press asks for the previous window, and scrolling to the top asks for nothing;
+ *   while not held, scrolling to the top asks by itself and no Load earlier shows.
  *
  * What a prompt carried is drawn as one message, the way the composer showed it:
  * - Given a prompt's text and the image items right behind it, the images sit above the text in
@@ -43,7 +52,7 @@
  *   language, it shows the same answers.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { createElement, type ComponentProps, type MouseEvent } from "react";
+import { act, createElement, type ComponentProps, type MouseEvent } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { MemoryRouter, useLocation } from "react-router";
 import { MessageStream } from "@prismshadow/penguin-library-session/web/chat/message-stream";
@@ -56,6 +65,7 @@ import type {
 import {
   type ChatItem,
   type LinkBehavior,
+  PagesContext,
   S,
   setActiveStrings,
   zh,
@@ -133,6 +143,101 @@ describe("MessageStream links", () => {
       rendered.get(href)!.onClick!({ preventDefault } as unknown as MouseEvent<HTMLAnchorElement>);
       expect(preventDefault).toHaveBeenCalledOnce();
       expect(onOpenFile).toHaveBeenCalledExactlyOnceWith(path);
+    }
+  });
+});
+
+describe("MessageStream links under the page table", () => {
+  /** A page as the table holds it; the stream only reads its path and frame. */
+  const page = (path: string) => ({
+    id: path,
+    key: path,
+    path,
+    frame: "shell" as const,
+    nav: "none" as const,
+    admin: false,
+    released: true,
+    order: 0,
+    Component: () => null,
+  });
+  // The shapes the App's modules declare: home's catch-all, conversations and a workbench's pages.
+  const table = {
+    pages: [
+      "*",
+      "/chat/:sessionId?",
+      "/app/:projectId/:agentId/:workbenchId",
+      "/app/:projectId/:agentId/:workbenchId/:tabKey",
+    ].map(page),
+    pending: false,
+    quickStarts: [],
+    refresh: async () => null,
+  };
+
+  it("a workbench link navigates in place with its query; files, outside paths and https keep their own ways", async () => {
+    const TASK = "/app/proj-1/agent-1/llamaboard/main?at=%2Ftasks%2Frun-7";
+    const seen: string[] = [];
+    const LocationSpy = () => {
+      const { pathname, search } = useLocation();
+      seen.push(pathname + search);
+      return null;
+    };
+    const onOpenFile = vi.fn();
+    await mount(
+      createElement(
+        PagesContext.Provider,
+        { value: table },
+        createElement(
+          MemoryRouter,
+          { initialEntries: ["/chat/s-1"] },
+          createElement(LocationSpy),
+          createElement(MessageStream, {
+            items: [
+              {
+                kind: "assistant_text",
+                id: 1,
+                text: `[task](${TASK}) [file](out/a.html) [hosts](/etc/hosts) [docs](https://example.com/docs)`,
+                streaming: false,
+              },
+            ],
+            version: 1,
+            ctx: {
+              pendingApprovals: new Map(),
+              onApprove: async () => {},
+              origin: [],
+              taskRunning: false,
+              workspace: WS,
+              onOpenFile,
+            },
+            onAddExcerpt: () => {},
+          }),
+        ),
+      ),
+    );
+    const link = (name: string) =>
+      [...document.querySelectorAll("a")].find((a) => a.textContent === name)!;
+    // What the page was left to do with each click once every handler ran.
+    let prevented: boolean | null = null;
+    const record = (event: Event) => (prevented = event.defaultPrevented);
+    document.addEventListener("click", record);
+    try {
+      await click(link("hosts"));
+      expect(prevented).toBe(true);
+      expect(seen.at(-1)).toBe("/chat/s-1");
+
+      await click(link("file"));
+      expect(prevented).toBe(true);
+      expect(onOpenFile).toHaveBeenCalledExactlyOnceWith("out/a.html");
+
+      expect(link("docs").getAttribute("target")).toBe("_blank");
+
+      expect(link("task").getAttribute("target")).toBeNull();
+      await click(link("task"));
+      expect(prevented).toBe(true);
+      expect(seen.at(-1)).toBe(TASK);
+      expect(onOpenFile).toHaveBeenCalledOnce();
+    } finally {
+      document.removeEventListener("click", record);
+      await unmountAll();
     }
   });
 });
@@ -403,6 +508,42 @@ describe("MessageStream older history", () => {
     expect(onLoad).toHaveBeenCalledTimes(2);
     await unmountAll();
   });
+
+  const scrolledToTop = async (held: boolean) => {
+    const onLoad = vi.fn();
+    await mount(
+      createElement(RouterStream, {
+        items: [reply],
+        version: 1,
+        ctx,
+        onAddExcerpt: () => {},
+        findRegion: "main",
+        older: { hasMore: true, loading: false, error: null, prependedCount: 1, onLoad, held },
+      }),
+    );
+    const region = document.querySelector<HTMLElement>('[data-find-region="main"]')!;
+    region.scrollTop = 0;
+    await act(async () => {
+      region.dispatchEvent(new Event("scroll"));
+    });
+    return onLoad;
+  };
+
+  it("held: the top offers Load earlier, its press asks for the previous window, and scrolling up asks nothing", async () => {
+    expect(pressNames(top({ held: true }))).toEqual([S.chat.loadEarlier]);
+    const onLoad = await scrolledToTop(true);
+    expect(onLoad).not.toHaveBeenCalled();
+    await click(button(S.chat.loadEarlier));
+    expect(onLoad).toHaveBeenCalledTimes(1);
+    await unmountAll();
+  });
+
+  it("not held: scrolling to the top asks by itself, and there is no Load earlier", async () => {
+    expect(pressNames(top({ held: false }))).toEqual([]);
+    const onLoad = await scrolledToTop(false);
+    expect(onLoad).toHaveBeenCalledTimes(1);
+    await unmountAll();
+  });
 });
 
 describe("MessageStream prompts with attachments", () => {
@@ -442,6 +583,13 @@ describe("MessageStream prompts with attachments", () => {
     expect(anchorCount(html)).toBe(1);
     expect(imageCount(html)).toBe(2);
     expect(html.indexOf("BBBB")).toBeLessThan(html.indexOf("Why is this red?"));
+  });
+
+  it("a prompt's Markdown is shown as typed, not rendered", () => {
+    const text = "# Plan\n* **not bold** and `not code`\n2*3*4 in C:\\temp\\*.txt";
+    const html = stream([{ kind: "user_text", id: 1, text }]);
+    expect(html).toContain("# Plan\n* **not bold** and `not code`\n2*3*4 in C:\\temp\\*.txt");
+    expect(html).not.toMatch(/<(h1|strong|code|em|li)\b/);
   });
 
   it("a prompt with only images is one message", () => {

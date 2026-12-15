@@ -8,6 +8,8 @@
  *   with the degraded mark. Its folded hand-over section gives the mark's reason, the Trace file
  *   its hand-off note names, and that note, its tags stripped. A compaction that wrote a full
  *   summary keeps the summary as its result and has no hand-over.
+ * - A compaction whose end carries the hand-off draws that section from the end alone, with no
+ *   opening record behind it, exactly as a Trace written before the field draws it.
  *
  * - A switch whose current model could not be reached settles to 压缩完毕 with the degraded mark,
  *   which says no summary was asked for and that the next context opens with the hand-over. The
@@ -341,6 +343,29 @@ describe.each([
     expect(body).toContain("two fixed, one left");
     expect(body).toContain("Carry on with the task from where it stopped.");
     expect(body).not.toContain("context_summary");
+  });
+
+  it("that carries its hand-off on its end shows the same section with nothing after it, so a live row needs no reload", () => {
+    const model = createStreamModel();
+    pushMessages(model, [
+      ...answered(),
+      compactionBegin({ reason: "manual", mode: "summarize", context: 60_000, turns: 1 }),
+      compactionEnd({
+        reason: "manual",
+        mode: "summarize",
+        status: "completed",
+        attempt: 3,
+        errorCode: "malformed",
+        errorMessage: UNUSABLE,
+        handoff: { text: HANDOFF_NOTE, tracePath: TRACE },
+      }),
+    ]);
+    const body = openedBody(onlyRow(model.items));
+    expect(body).toContain(dict.chat.compactionHandoverTrace(TRACE));
+    expect(body).toContain("No summary of the earlier conversation could be written");
+    expect(body).not.toContain("context_summary");
+    // A Trace written before the field, read back with the next file's opening, draws the same.
+    expect(body).toBe(openedBody(onlyRow(compactedTranscript("degraded"))));
   });
 
   it("that wrote a full summary is unchanged: its result is the summary, with no hand-over and no degraded mark", () => {

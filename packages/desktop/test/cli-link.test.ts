@@ -3,6 +3,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
+  cliCommandNoticeFor,
   inspectSymlinkTarget,
   inspectWrapperTarget,
   isVolatileAppLocation,
@@ -275,6 +276,21 @@ describe("recorded state", () => {
       writeCliCommandState(tmp, { version: 1, lastResult });
       expect(readCliCommandState(tmp).decision).toBeUndefined();
     }
+  });
+
+  it("offers the install banner only while a launch is waiting for the person's permission", () => {
+    expect(cliCommandNoticeFor({ version: 1, lastResult: "needs-permission" })).toMatchObject({
+      text: expect.stringContaining("administrator permission"),
+      textZh: expect.stringContaining("管理员权限"),
+    });
+    // Saying no to the prompt is the answer: the banner does not ask again.
+    expect(
+      cliCommandNoticeFor({ version: 1, decision: "declined", lastResult: "needs-permission" }),
+    ).toBeNull();
+    for (const lastResult of ["installed", "current", "foreign", "deferred", "failed"] as const) {
+      expect(cliCommandNoticeFor({ version: 1, lastResult })).toBeNull();
+    }
+    expect(cliCommandNoticeFor({ version: 1 })).toBeNull();
   });
 
   it("reads a missing or corrupt file as no decision rather than a decline", () => {

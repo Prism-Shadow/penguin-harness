@@ -13,6 +13,9 @@
  *   as its source, so the prompt to send carries it. No other refused value offers the action.
  * - When the install fails on the server, its reason comes back to show under the field, with
  *   the report 「[报告问题]」 opens.
+ * - With a machine in view, the link, the npm name and the uploaded file are each sent through
+ *   that machine's tunnel (`/server/<id>/api/…`), so the machine installs into its own library,
+ *   and the heading names the machine; with none, they go to this server's own route.
  */
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
@@ -20,6 +23,8 @@ import { beforeEach, describe, expect, it } from "vitest";
 import {
   ImportPluginTabs,
   installFromTab,
+  uploadPluginArchive,
+  type ImportMachine,
   type ImportOpening,
 } from "@prismshadow/penguin-library-plugin/web/plugin-import-modal";
 import { setActiveStrings, en, LocaleProvider } from "@prismshadow/penguin-web/internal";
@@ -49,7 +54,7 @@ const installed = (name: string) =>
 const TAB = /<button[^>]*role="tab"[^>]*aria-selected="(true|false)"[^>]*>(.*?)<\/button>/gs;
 
 /** The dialog's body as it first renders: on the agent tab with nothing typed, or where `initial` opens it. */
-const render = (initial?: ImportOpening) =>
+const render = (initial?: ImportOpening, machine?: ImportMachine) =>
   renderToStaticMarkup(
     createElement(
       LocaleProvider,
@@ -57,6 +62,7 @@ const render = (initial?: ImportOpening) =>
       createElement(ImportPluginTabs, {
         projectId: PROJECT,
         ...(initial !== undefined ? { initial } : {}),
+        ...(machine !== undefined ? { machine } : {}),
         onOpenChat: () => undefined,
         onLanded: () => undefined,
       }),
@@ -111,9 +117,9 @@ describe("installing from the npm and the link tab", () => {
     const link = await installFromTab(PROJECT, "link", "  https://github.com/acme/notes ");
     const name = await installFromTab(PROJECT, "npm", " @acme/notes@1.0.0");
     expect([link?.kind, name?.kind]).toEqual(["installed", "installed"]);
-    expect(fetch.requests.map((r) => [r.method, r.path, r.body])).toEqual([
-      ["POST", ROUTE, { specifier: "https://github.com/acme/notes" }],
-      ["POST", ROUTE, { specifier: "@acme/notes@1.0.0" }],
+    expect(fetch.requests.map((r) => [r.method, r.machine, r.path, r.body])).toEqual([
+      ["POST", null, ROUTE, { specifier: "https://github.com/acme/notes" }],
+      ["POST", null, ROUTE, { specifier: "@acme/notes@1.0.0" }],
     ]);
   });
 
@@ -157,6 +163,28 @@ describe("installing from the npm and the link tab", () => {
         reason !== null,
       );
     }
+  });
+});
+
+describe("importing with a machine in view", () => {
+  const GPU: ImportMachine = { machineId: "Gpu0000000000000", label: "my-gpu-server" };
+
+  it("sends the link, the npm name and the file through the machine's tunnel, and names the machine", async () => {
+    const fetch = stubFetch(() => installed("@penguinharness/use-llamafactory"));
+    await installFromTab(PROJECT, "link", "https://github.com/acme/notes", GPU.machineId);
+    await installFromTab(PROJECT, "npm", "@acme/notes", GPU.machineId);
+    await uploadPluginArchive(PROJECT, "H4sIAAAAAAAAAwMAAAAAAAAAAAA=", false, GPU.machineId);
+    expect(fetch.requests.map((r) => [r.method, r.machine, r.path])).toEqual([
+      ["POST", GPU.machineId, ROUTE],
+      ["POST", GPU.machineId, ROUTE],
+      ["POST", GPU.machineId, `${ROUTE}/archive`],
+    ]);
+    // Never as a machine named in the body: the machine itself installs, links included.
+    expect(fetch.requests.map((r) => r.body)).not.toContainEqual(
+      expect.objectContaining({ machineId: expect.anything() }),
+    );
+    expect(words(render(undefined, GPU))).toContain(en.plugins.importDestinationOn(GPU.label));
+    expect(words(render())).toContain(en.plugins.importDestination);
   });
 });
 

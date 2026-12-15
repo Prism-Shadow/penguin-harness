@@ -1,8 +1,11 @@
+import { lineOf, resolveIdentDecl } from "@prismshadow/penguin-library-toolchain/gen-docs";
 import fs from "node:fs";
 import path from "node:path";
 import ts from "typescript";
 import { cleanTypeWs, EMPTY_DOC, extractJsDoc } from "../jsdoc.js";
 import type { AreaKind, MemberItem, ParamItem } from "../types.js";
+
+export { lineOf };
 
 export const IGNORED_DIRS = new Set(["node_modules", "dist", "__tests__"]);
 export const KERNEL_DECORATORS = new Set([
@@ -70,10 +73,6 @@ export function walkTs(dir: string, out: string[] = []): string[] {
   return out;
 }
 
-export function lineOf(sf: ts.SourceFile, pos: number): number {
-  return sf.getLineAndCharacterOfPosition(pos).line + 1;
-}
-
 export function getDecorators(node: ts.Node): readonly ts.Decorator[] {
   return ts.canHaveDecorators(node) ? (ts.getDecorators(node) ?? []) : [];
 }
@@ -135,11 +134,7 @@ export function resolveIdentifierDecl(
   ident: ts.Identifier,
   checker: ts.TypeChecker,
 ): ts.Node | null {
-  const sym = checker.getSymbolAtLocation(ident);
-  if (!sym) return null;
-  const target = sym.flags & ts.SymbolFlags.Alias ? checker.getAliasedSymbol(sym) : sym;
-  const decl = target.valueDeclaration ?? target.declarations?.[0];
-  return decl ?? null;
+  return resolveIdentDecl(ts, ident, checker);
 }
 
 export function extractParams(
@@ -537,77 +532,4 @@ export function extractClassDecl(
     }
   }
   return bodyLines.length ? `${header} {\n${bodyLines.join("\n")}\n}` : `${header} {}`;
-}
-
-export function findBoundTargetIdentifiers(
-  clsNode: ts.ClassDeclaration,
-  bindFields: ReadonlySet<string>,
-  sf: ts.SourceFile,
-): ts.Identifier[] {
-  const idents: ts.Identifier[] = [];
-  function collect(expr: ts.Expression): void {
-    if (ts.isCallExpression(expr)) {
-      if (ts.isIdentifier(expr.expression)) idents.push(expr.expression);
-      else if (
-        ts.isPropertyAccessExpression(expr.expression) &&
-        ts.isIdentifier(expr.expression.name)
-      ) {
-        idents.push(expr.expression.name);
-      }
-      for (const a of expr.arguments) collect(a);
-    } else if (ts.isArrowFunction(expr) || ts.isFunctionExpression(expr)) {
-      const walkBody = (n: ts.Node): void => {
-        if (ts.isCallExpression(n)) {
-          if (ts.isIdentifier(n.expression)) idents.push(n.expression);
-          else if (
-            ts.isPropertyAccessExpression(n.expression) &&
-            ts.isIdentifier(n.expression.name)
-          ) {
-            idents.push(n.expression.name);
-          }
-        }
-        ts.forEachChild(n, walkBody);
-      };
-      walkBody(expr.body);
-    } else if (ts.isIdentifier(expr)) {
-      idents.push(expr);
-    } else if (ts.isPropertyAccessExpression(expr) && ts.isIdentifier(expr.name)) {
-      idents.push(expr.name);
-    } else if (ts.isObjectLiteralExpression(expr)) {
-      for (const p of expr.properties) {
-        if (ts.isPropertyAssignment(p)) collect(p.initializer);
-        else if (ts.isShorthandPropertyAssignment(p)) idents.push(p.name);
-      }
-    }
-  }
-  function assignedThisField(left: ts.Expression): string | null {
-    if (ts.isPropertyAccessExpression(left) && left.expression.kind === ts.SyntaxKind.ThisKeyword) {
-      return left.name.text;
-    }
-    if (
-      ts.isElementAccessExpression(left) &&
-      left.expression.kind === ts.SyntaxKind.ThisKeyword &&
-      (ts.isStringLiteral(left.argumentExpression) ||
-        ts.isNoSubstitutionTemplateLiteral(left.argumentExpression))
-    ) {
-      return left.argumentExpression.text;
-    }
-    return null;
-  }
-  function visit(n: ts.Node): void {
-    if (ts.isBinaryExpression(n) && n.operatorToken.kind === ts.SyntaxKind.EqualsToken) {
-      const field = assignedThisField(n.left);
-      if (field && bindFields.has(field)) collect(n.right);
-    } else if (
-      ts.isPropertyDeclaration(n) &&
-      n.name &&
-      n.initializer &&
-      bindFields.has(propNameText(n.name, sf))
-    ) {
-      collect(n.initializer);
-    }
-    ts.forEachChild(n, visit);
-  }
-  visit(clsNode);
-  return idents;
 }

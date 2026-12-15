@@ -120,7 +120,7 @@ for (const entry of ["direct", "window"]) {
       const row = group.locator('[data-app-row="default_agent/rescue-board"]');
       await row.hover();
       await row.locator("xpath=ancestor::li").getByRole("button", { name: "更多操作" }).click();
-      await page.getByRole("menuitem", { name: "全屏打开", exact: true }).click();
+      await page.getByRole("menuitem", { name: "全屏", exact: true }).click();
       await expect(page).toHaveURL(`${BASE}${path}`);
     }
     await expect(

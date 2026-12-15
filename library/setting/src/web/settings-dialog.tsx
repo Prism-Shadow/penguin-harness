@@ -123,7 +123,7 @@ export function SettingsDialog({
   pluginMachine?: string | null;
 }) {
   // uploadLimits feeds the Upload limits page's "?" (sectionInfo below); the rest pick pages.
-  const { user, desktopMode, sessionVia, uploadLimits } = useAuth();
+  const { user, sessionVia, uploadLimits } = useAuth();
   // The language on screen, as the dictionary switch tells it (a remount follows every switch).
   const locale = webLocale();
   const isAdmin = user?.isAdmin === true;
@@ -138,7 +138,7 @@ export function SettingsDialog({
   const pages =
     index === null ? [] : pluginPages({ isAdmin, locale, sections: contributed, ...index });
   const sections = visibleSettingsSections(
-    { isAdmin, desktopMode, sessionVia },
+    { isAdmin, sessionVia },
     contributed.map((c) => c.data),
     pages,
   );

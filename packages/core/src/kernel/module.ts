@@ -39,6 +39,7 @@ export interface Contributed<D = JsonObject, C = unknown> {
   code?: C;
 }
 
+/** Runtime context passed to a {@link ModuleDef}'s `create()` callback: wired requirements, slot contributions, resources, and effects. */
 export interface ModuleCtx<Use = Record<string, unknown>> {
   /** Resolved requirements, by the manifest's alias. */
   use: Use;
@@ -49,6 +50,7 @@ export interface ModuleCtx<Use = Record<string, unknown>> {
   effect(dispose: () => void): void;
 }
 
+/** Value returned by a module's `create()` function: provided interface implementations and an optional `park()` snapshot hook. */
 export interface ModuleInstance<Api = Record<string, unknown>> {
   /** Provided implementations, by the manifest's provides alias. */
   api: Api;
@@ -57,6 +59,7 @@ export interface ModuleInstance<Api = Record<string, unknown>> {
   park?(): Json;
 }
 
+/** Complete module definition pairing a pure-data {@link Manifest} with its `create()` factory, child definitions, and optional migrations. */
 export interface ModuleDef<
   M extends Manifest = Manifest,
   Use = Record<string, unknown>,
@@ -92,6 +95,7 @@ export type ApiOf<M extends Manifest, Reg extends IfaceRegistry = IfaceRegistry>
   [A in keyof M["provides"]]: Lookup<Reg, RefKey<M["provides"][A], M["name"]>>;
 };
 
+/** Typed module implementation passed to {@link moduleDefiner}'s `defineModule`, inferring `use` and `api` from `M` and `Reg`. */
 export interface ModuleImplOf<M extends Manifest, Reg extends IfaceRegistry> {
   migrations?: Record<number, (old: Json) => Json>;
   create(
@@ -290,6 +294,7 @@ export function moduleDefOf(
   return def;
 }
 
+/** Error thrown by {@link bootModules} when static {@link checkTree} validation reports one or more problems. */
 export class ModuleBootError extends Error {
   constructor(
     message: string,
@@ -311,6 +316,7 @@ export interface ModuleTree {
   dispose(): void;
 }
 
+/** Options passed to {@link bootModules}: interface table, live resources, parked state documents, and optional host-published interfaces. */
 export interface BootModulesOptions {
   ifaces: TableLike;
   /** What the host publishes: interface declarations AND the live values behind them. */
@@ -418,6 +424,7 @@ function migrateContext(def: ModuleDef, doc: Json | undefined): Json {
   return self;
 }
 
+/** Statically checks a {@link ModuleDef} tree against its interface table and boots every module in dependency order. */
 export async function bootModules(root: ModuleDef, opts: BootModulesOptions): Promise<ModuleTree> {
   const { nodes, tree } = flatten(root);
   // The manifest's `children` is the declared shape; the defs are what boots. They must

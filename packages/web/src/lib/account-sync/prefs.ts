@@ -1,7 +1,8 @@
 /**
  * The preferences that follow the account: every one a person sets on the Settings pages, plus
- * the composer's mid-run send mode. Each has a field in the account's `ui_prefs` and a key in
- * this browser's cache (cache.ts), and this table is the one place that pairs them.
+ * the composer's mid-run send mode and the plugin market's view (list or cards). Each has a field
+ * in the account's `ui_prefs` and a key in this browser's cache (cache.ts), and this table is the
+ * one place that pairs them.
  *
  * What is NOT here stays in the browser by design: the layout of one screen (panel widths, the
  * dock's arrangement, the sidebar's collapse and folds, where the launcher rests), the Project
@@ -28,14 +29,16 @@ import { LANG_KEY } from "../../state/locale-pref";
 import { NOTIFICATIONS_KEY } from "../notification-pref";
 
 /**
- * The browser-cache keys of the two preferences whose settings halves live in the session
- * domain's web half (`penguin.dock.launcherHidden`, `penguin.steerMode`). This table is the one
- * place that pairs every such key with the account field it syncs, so the constants are spelled
- * here; the moved halves take them from the app's internals hub — a face import here would
- * reach back into the moved halves and close the cycle the hub's shape exists to prevent.
+ * The browser-cache keys of the preferences whose controls live in a domain's web half: the
+ * session domain's (`penguin.dock.launcherHidden`, `penguin.steerMode`) and the plugin market's
+ * view (`penguin.pluginsLayout`). This table is the one place that pairs every such key with the
+ * account field it syncs, so the constants are spelled here; the moved halves take them from the
+ * app's internals hub — a face import here would reach back into the moved halves and close the
+ * cycle the hub's shape exists to prevent.
  */
 export const LAUNCHER_HIDDEN_KEY = "penguin.dock.launcherHidden";
 export const STEER_MODE_KEY = "penguin.steerMode";
+export const PLUGINS_LAYOUT_KEY = "penguin.pluginsLayout";
 
 /** The `ui_prefs` fields this table syncs. */
 export type SyncedPrefField =
@@ -53,6 +56,7 @@ export type SyncedPrefField =
   | "notifications"
   | "launcherHidden"
   | "steerMode"
+  | "pluginsLayout"
   | "background";
 
 export interface SyncedPref {
@@ -118,6 +122,7 @@ export const SYNCED_PREFS: readonly SyncedPref[] = [
   flag("notifications", NOTIFICATIONS_KEY),
   flag("launcherHidden", LAUNCHER_HIDDEN_KEY),
   token("steerMode", STEER_MODE_KEY),
+  token("pluginsLayout", PLUGINS_LAYOUT_KEY),
   object("background", BACKGROUND_STORAGE_KEYS.settings),
 ];
 

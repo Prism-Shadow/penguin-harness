@@ -23,6 +23,7 @@ export { keptFiles, locateGit, pinFor } from "./binary.js";
 @Component({
   contributes: {
     // How the Plugins page shows this module (read from ifaces.json, never by booting it).
+    "DocsModule.entries": [{ id: "agent-state-git.docs", path: "docs" }],
     "PluginLibraryModule.cards": [
       {
         id: "agent-state-git.card",

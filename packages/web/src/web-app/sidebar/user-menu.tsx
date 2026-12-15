@@ -30,6 +30,7 @@ import {
 
 import { S } from "../../lib/strings";
 import { useAuth } from "../../state/auth";
+import { isDesktopShellWindow } from "../../lib/account-menu";
 import { AppInfoRow } from "../../components/account/app-info-row";
 import { openAppInfo } from "../../lib/use-update-flow";
 import { requestSettings } from "../../lib/settings-request";
@@ -56,7 +57,7 @@ export function UserMenu({
   className?: string;
 }) {
   const navigate = useNavigate();
-  const { user, logout, desktopMode } = useAuth();
+  const { user, logout, sessionVia } = useAuth();
   const [open, setOpen] = useState(false);
   const [confirmingLogout, setConfirmingLogout] = useState(false);
 
@@ -81,11 +82,7 @@ export function UserMenu({
             <div
               className={`mb-1 flex items-center ${ICON_GAP.menu} border-b border-gray-100 px-3.5 pb-2.5 dark:border-gray-800`}
             >
-              <UserAvatar
-                userId={user.userId}
-                {...(user.displayName !== undefined ? { displayName: user.displayName } : {})}
-                {...(user.avatar !== undefined ? { avatar: user.avatar } : {})}
-              />
+              <UserAvatar {...(user.avatar !== undefined ? { avatar: user.avatar } : {})} />
               <div className="min-w-0">
                 <p className="truncate text-sm font-medium">{user.displayName ?? user.userId}</p>
                 {user.displayName !== undefined && (
@@ -107,24 +104,21 @@ export function UserMenu({
                 requestSettings();
               }}
             />
-            {/* App info entry: version, links, release notes, licences, and the update flow for
-                the sessions that can update — directly under the settings entry rather than on
-                a page inside it. One row for both backends (the server release here, the
-                shell's own updater in the desktop window); while the update flow moves or
-                waits, its status line says where it stands. It opens the App info dialog,
-                where the flow is explained and acted on; the dialog is mounted by the app
-                layout, so it outlives this menu. Shown to every session, including one that
-                can update nothing (a browser signed into a desktop-mode server, see
-                updateModeFor): the version, the notes and the licences are everyone's. */}
+            {/* App info entry: version, links, release notes, licences, and the update flow —
+                directly under the settings entry rather than on a page inside it. It says
+                nothing about a pending update: the update button beside the account is the one
+                prompt. It opens the App info dialog, where the flow is explained and a check
+                can be asked for; the dialog is mounted by the app layout, so it outlives this
+                menu. Shown to every session. */}
             <AppInfoRow
               onOpen={() => {
                 setOpen(false);
                 openAppInfo();
               }}
             />
-            {/* Hidden in desktop mode: the window IS the session — logging out would
-                strand the user on a login page whose password was never shown. */}
-            {!desktopMode && (
+            {/* Hidden in the desktop shell's own window: the window IS the session — logging
+                out would strand the user on a login page whose password was never shown. */}
+            {!isDesktopShellWindow({ sessionVia }) && (
               <MenuItem
                 danger
                 onSelect={() => {
