@@ -29,6 +29,7 @@ import path from "node:path";
 import {
   Environment,
   commandMetaForExit,
+  isModelMessage,
   mergeRecordsToUniMessage,
   resultForExit,
   toolCall,
@@ -111,7 +112,7 @@ async function runTool(
     }),
     ...(opts.signal ? { signal: opts.signal } : {}),
   })) {
-    if (msg.type === "model_msg" && msg.payload.type === "tool_call_output") {
+    if (isModelMessage(msg) && msg.payload.type === "tool_call_output") {
       finalRecord = msg;
     }
   }
@@ -270,14 +271,14 @@ describe("core structured command result metadata", () => {
     });
     for await (const msg of gen) {
       if (
-        msg.type === "model_msg" &&
+        isModelMessage(msg) &&
         msg.payload.type === "partial_tool_call_output" &&
         msg.payload.event_type === "delta" &&
         msg.payload.output.includes("live")
       ) {
         expect(env.detachToolCall("call_detach_me")).toBe("detached");
       }
-      if (msg.type === "model_msg" && msg.payload.type === "tool_call_output") {
+      if (isModelMessage(msg) && msg.payload.type === "tool_call_output") {
         detachedPayload = msg.payload;
       }
     }
