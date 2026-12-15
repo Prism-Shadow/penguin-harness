@@ -20,6 +20,10 @@ export default defineConfig({
         find: "@prismshadow/penguin-library-agent/ids",
         replacement: fileURLToPath(new URL("../agent/src/ids.ts", import.meta.url)),
       },
+      {
+        find: "@prismshadow/penguin-library-scope",
+        replacement: fileURLToPath(new URL("../scope/src/index.ts", import.meta.url)),
+      },
     ],
   },
   test: {

@@ -408,7 +408,7 @@ export function claimHmrCapabilities(resources: Resources): HmrClaim {
 /**
  * What the runtime publishes, as the tree sees it. The runtime registers live objects in
  * the resource registry; the platform claims them once and hands each to a node of its own
- * (RuntimeDb, RuntimeChannels, …) that provides it under an interface from the library's
+ * (DbModule, RuntimeChannels, …) that provides it under an interface from the library's
  * port file, re-exported below. Every
  * other node reaches the runtime only through these — `@Use() db!: Db` — so what a bundle
  * needs from its host is written down and checked, not assumed.
@@ -512,14 +512,6 @@ export class RuntimeConfig {
   constructor(private readonly caps: HmrCapabilities) {}
   setup() {
     this.config = this.caps.config;
-  }
-}
-@Module()
-export class RuntimeDb {
-  @Provide() db!: Db;
-  constructor(private readonly caps: HmrCapabilities) {}
-  setup() {
-    this.db = this.caps.db;
   }
 }
 @Module()

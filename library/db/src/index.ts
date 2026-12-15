@@ -13,19 +13,63 @@
  * - `./migrations` — the ledger: MIGRATIONS, migrate, rollbackTo, the Migration shape.
  */
 import type { DatabaseSync } from "node:sqlite";
-import { Interface, Opaque } from "@prismshadow/penguin-core/kernel";
+import {
+  Interface,
+  Module,
+  Opaque,
+  Provide,
+  type ClassCtx,
+  type Slot,
+} from "@prismshadow/penguin-core/kernel";
+import { L1_SCHEMA_SQL } from "./schema.js";
+import type { MigrationPack } from "./migrations/migration.js";
+import { runMigrationPacks } from "./migrations/runner.js";
 
 export {
+  openBareDatabase,
   openDatabase,
   openDatabaseReadOnly,
   openExistingDatabase,
-  ensureColumn,
 } from "./database.js";
+export { ensureColumn } from "./migrations/migration.js";
+export type { Migration, MigrationPack } from "./migrations/migration.js";
+export { runMigrationPacks } from "./migrations/runner.js";
 
 /** The SQLite handle (single-writer, one per process). Statements are host objects. */
 @Interface()
 export abstract class Db {
   abstract prepare(sql: string): Opaque<"StatementSync", ReturnType<DatabaseSync["prepare"]>>;
   abstract exec(sql: string): void;
-  abstract close(): void;
+}
+
+export interface DbSlots {
+  migrations: Slot<{ namespace: string; order?: number }, Opaque<"MigrationPack", MigrationPack>>;
+}
+
+/** Contribute schemas to the host connection before publishing its query capability. */
+@Module()
+export class DbModule {
+  @Provide() db!: Db;
+  constructor(private readonly raw: DatabaseSync) {}
+
+  setup(ctx: ClassCtx) {
+    const packs: MigrationPack[] = (ctx.contributions.migrations ?? []).map((c) => {
+      const pack = c.code as MigrationPack;
+      const namespace =
+        typeof c.data.namespace === "string" && c.data.namespace.length > 0
+          ? c.data.namespace
+          : pack.namespace;
+      const order = typeof c.data.order === "number" ? c.data.order : pack.order;
+      return { ...pack, namespace, order };
+    });
+    runMigrationPacks(
+      this.raw,
+      [{ namespace: "foundation", order: 0, schemaSql: L1_SCHEMA_SQL, migrations: [] }, ...packs],
+      { allowContract: false },
+    );
+    this.db = {
+      prepare: this.raw.prepare.bind(this.raw),
+      exec: this.raw.exec.bind(this.raw),
+    };
+  }
 }

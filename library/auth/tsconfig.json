@@ -31,6 +31,7 @@
       ],
       "@prismshadow/penguin-library-project": ["../project/src/index.ts"],
       "@prismshadow/penguin-library-project/repos/projects": ["../project/src/repos/projects.ts"],
+      "@prismshadow/penguin-library-scope": ["../scope/src/index.ts"],
       "@prismshadow/penguin-library-setting": ["../setting/src/index.ts"],
       "@prismshadow/penguin-library-setting/attachment-limits": [
         "../setting/src/attachment-limits.ts"

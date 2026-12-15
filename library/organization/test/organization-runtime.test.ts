@@ -22,7 +22,8 @@ import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { parseOrgTriggerMessage, saveProjectConfig } from "@prismshadow/penguin-core";
 import type { AmspRecord } from "@prismshadow/penguin-core";
-import { openDatabase } from "@prismshadow/penguin-library-db";
+import { openDatabase, runMigrationPacks } from "@prismshadow/penguin-library-db";
+import { SCOPE_MIGRATION_PACK, ScopeNodesRepo } from "@prismshadow/penguin-library-scope";
 import { MembersRepo } from "@prismshadow/penguin-library-project/repos/members";
 import { OrgCacheRepo } from "@prismshadow/penguin-library-organization/organizations";
 import { ProjectsRepo } from "@prismshadow/penguin-library-project/repos/projects";
@@ -139,6 +140,9 @@ describe("organization runtime", () => {
       models: [{ provider: "custom", model_id: "m-bench" }],
     });
     db = openDatabase(":memory:");
+    runMigrationPacks(db, [SCOPE_MIGRATION_PACK]);
+    const scopeNodes = wire(ScopeNodesRepo, { db });
+    scopeNodes.setup();
     wire(UsersRepo, { db }).insert({
       userId: "alice",
       passwordHash: "x",
@@ -148,7 +152,7 @@ describe("organization runtime", () => {
       avatar: null,
       createdAt: "2026-08-01T00:00:00Z",
     });
-    const projects = wire(ProjectsRepo, { db });
+    const projects = wire(ProjectsRepo, { db, scopeNodes });
     projects.insert({ projectId: P, ownerUserId: "alice", createdAt: "2026-08-01T00:00:00Z" });
     sessions = wire(SessionsRepo, { db });
     cache = wire(OrgCacheRepo, { db });

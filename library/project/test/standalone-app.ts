@@ -14,7 +14,8 @@ import fs from "node:fs/promises";
 import { Hono } from "hono";
 import type { AppEnv } from "@prismshadow/penguin-library-http/app-env";
 import { handleError } from "@prismshadow/penguin-library-http/errors";
-import { openDatabase } from "@prismshadow/penguin-library-db";
+import { openDatabase, runMigrationPacks } from "@prismshadow/penguin-library-db";
+import { SCOPE_MIGRATION_PACK, ScopeNodesRepo } from "@prismshadow/penguin-library-scope";
 import { createAgent } from "@prismshadow/penguin-core";
 import { wire } from "@prismshadow/penguin-core/kernel";
 import { UsersRepo, type UserRow } from "@prismshadow/penguin-library-auth/repos/users";
@@ -99,6 +100,9 @@ const clock = { now: (): Date => new Date() };
 export async function makeProjectHarness(): Promise<ProjectHarness> {
   const root = await makeTempRoot();
   const db = openDatabase(":memory:");
+  runMigrationPacks(db, [SCOPE_MIGRATION_PACK]);
+  const scopeNodes = wire(ScopeNodesRepo, { db });
+  scopeNodes.setup();
   const syncedProjects: string[] = [];
   const machines = {
     syncConfigEverywhere: async (projectId?: string): Promise<void> => {
@@ -107,7 +111,7 @@ export async function makeProjectHarness(): Promise<ProjectHarness> {
   };
 
   const users = wire(UsersRepo, { db });
-  const projects = wire(ProjectsRepo, { db });
+  const projects = wire(ProjectsRepo, { db, scopeNodes });
   const members = wire(MembersRepo, { db });
   const agents = wire(AgentsRepo, { db });
   const sessions = wire(SessionsRepo, { db });

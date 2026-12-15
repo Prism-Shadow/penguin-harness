@@ -11,6 +11,9 @@ import type {
   AmspRecord,
   ToolCallPayload,
   ThinkingLevelName,
+  BuiltinBrowserServerEvent,
+  OrgChannelMessage,
+  OrgTriggerKind,
 } from "@prismshadow/penguin-core";
 import { Interface } from "@prismshadow/penguin-core/kernel";
 import type { SkippedPath } from "@prismshadow/penguin-library-http/remove-tree";
@@ -65,8 +68,6 @@ export interface CommandPolicyRuleDto {
 /** The roles a Project membership carries (was api/types.ts's Project authorization section). */
 export type ProjectRole = "owner" | "member";
 
-import type { OrgChannelMessage, OrgTriggerKind } from "@prismshadow/penguin-library-organization";
-import type { BuiltinBrowserServerEvent } from "@prismshadow/penguin-library-machine";
 import type { WorkbenchInfo } from "@prismshadow/penguin-library-workbench";
 import type { ModelRefDto } from "@prismshadow/penguin-library-agent-api";
 import type { TraceFileInfo } from "@prismshadow/penguin-library-trace";

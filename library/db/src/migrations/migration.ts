@@ -53,3 +53,37 @@ interface ContractMigration extends MigrationBase {
  * on whatever the migration already did.
  */
 export type Migration = ExpandMigration | ContractMigration;
+
+/**
+ * A domain-owned bundle of schema DDL and named migrations contributed to `DbModule.migrations`.
+ *
+ * Each domain package (L1 or upper layer) defines a zero-`@Use(Db)` `*Schema` component that
+ * contributes a `MigrationPack` to `DbSlots.migrations`, avoiding any reverse boot cycle with
+ * `DbModule`. New migrations carry their namespace prefix (e.g. `scope/2026-12-...`); frozen
+ * historical migrations keep their exact original names in the shared `schema_migrations` ledger.
+ */
+export interface MigrationPack {
+  readonly namespace: string;
+  /** Lower runs earlier (e.g. auth=10, setting=20, scope=30, business=100). */
+  readonly order: number;
+  /** Optional idempotent initial DDL (`CREATE TABLE IF NOT EXISTS ...`) run before migrations. */
+  readonly schemaSql?: string;
+  readonly migrations: readonly Migration[];
+}
+
+/**
+ * Idempotent per-column upgrade for databases formed before the column existed.
+ * Returns whether this call actually ALTERed the table (false = the column was already
+ * there), so a caller can gate one-time backfill work on it.
+ */
+export function ensureColumn(
+  db: DatabaseSync,
+  table: string,
+  column: string,
+  ddl: string,
+): boolean {
+  const cols = db.prepare(`PRAGMA table_info(${table})`).all() as { name: string }[];
+  if (cols.some((c) => c.name === column)) return false;
+  db.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${ddl}`);
+  return true;
+}

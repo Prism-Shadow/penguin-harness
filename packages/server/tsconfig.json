@@ -876,6 +876,7 @@
         "../../library/sandbox/src/settings-store.ts"
       ],
       "@prismshadow/penguin-library-sandbox/status": ["../../library/sandbox/src/status.ts"],
+      "@prismshadow/penguin-library-scope": ["../../library/scope/src/index.ts"],
       "@prismshadow/penguin-library-session": ["../../library/session/src/index.ts"],
       "@prismshadow/penguin-library-session/access": ["../../library/session/src/access.ts"],
       "@prismshadow/penguin-library-session/archived-sessions-service": [

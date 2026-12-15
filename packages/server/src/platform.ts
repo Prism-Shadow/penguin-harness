@@ -1,4 +1,15 @@
-import { Component, Module, moduleDefOf, Use } from "@prismshadow/penguin-core/kernel";
+import { StorageModule } from "./l1/storage.js";
+import { DbModule } from "@prismshadow/penguin-library-db";
+import {
+  DataRootModule,
+  ScopeLifecycle,
+  ScopeNodes,
+  ScopeRegistry,
+  ServerIdentity,
+  type ScopeProvider,
+} from "@prismshadow/penguin-library-scope";
+import { projectDir, projectRunDir } from "@prismshadow/penguin-core";
+import { Bind, Component, Module, moduleDefOf, Use } from "@prismshadow/penguin-core/kernel";
 import type { ManifestTable, ModuleClass, ModuleDef } from "@prismshadow/penguin-core/kernel";
 import table from "./ifaces.json" with { type: "json" };
 import type { HmrCapabilities, ReassemblyChange } from "./hmr/capabilities.js";
@@ -8,7 +19,6 @@ import {
   RuntimeAuthState,
   RuntimeChannels,
   RuntimeConfig,
-  RuntimeDb,
   RuntimeDesktop,
   RuntimeHmr,
   RuntimeHmrControl,
@@ -337,7 +347,7 @@ export class Startup {
 @Module({
   children: [
     RuntimeConfig,
-    RuntimeDb,
+    StorageModule,
     RuntimeChannels,
     RuntimeProxy,
     RuntimeHmr,
@@ -355,6 +365,10 @@ export class Startup {
     Config,
     Db,
     Channels,
+    ServerIdentity,
+    ScopeRegistry,
+    ScopeNodes,
+    ScopeLifecycle,
     Proxy,
     Hmr,
     HmrControl,
@@ -389,10 +403,33 @@ export class RuntimeModule {}
 export class IdentityModule {}
 
 /** Projects, membership access control, model catalog/promotions, project settings, app seeds, and project routes. */
+/** Contributes the `project` scope dimension's physical layout to ScopeModule.providers. */
+@Component({
+  contributes: {
+    "ScopeModule.providers": [{ id: "project.scope", kind: "project" }],
+  },
+})
+export class ProjectScopeProvider {
+  @Use() private readonly paths!: Paths;
+  @Bind("project.scope") provider!: ScopeProvider;
+
+  setup() {
+    const root = this.paths.root;
+    this.provider = {
+      kind: "project",
+      resolveLayout: (container) => ({
+        dir: projectDir(root, container.id),
+        runDir: projectRunDir(root, container.id),
+      }),
+    };
+  }
+}
+
 @Module({
   children: [
     ProjectsRepo,
     ModelPromotionsRepo,
+    ProjectScopeProvider,
     ModelOffPeakRepo,
     ModelProviderAuthTokensRepo,
     MembersRepo,
@@ -762,7 +799,8 @@ export function platformDef(
   });
   const instances = new Map<ModuleClass, object>([
     [RuntimeConfig, new RuntimeConfig(caps)],
-    [RuntimeDb, new RuntimeDb(caps)],
+    [DbModule, new DbModule(caps.db)],
+    [DataRootModule, new DataRootModule(caps.config.root)],
     [RuntimeChannels, new RuntimeChannels(caps)],
     [RuntimeProxy, new RuntimeProxy(caps)],
     [RuntimeHmr, new RuntimeHmr(caps)],

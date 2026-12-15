@@ -42,7 +42,7 @@ CREATE TABLE IF NOT EXISTS model_provider_auth_tokens ( -- Server-side OAuth ref
   PRIMARY KEY (project_id, provider)
 );`;
 
-export const SCHEMA_SQL = `
+export const L1_SCHEMA_SQL = `
 CREATE TABLE IF NOT EXISTS users (
   user_id             TEXT PRIMARY KEY,            -- semantic id doubles as login name: ^[a-z][a-z0-9_-]{1,31}$
   password_hash       TEXT NOT NULL,               -- scrypt$N$r$p$salt$hash(base64)
@@ -66,7 +66,18 @@ CREATE TABLE IF NOT EXISTS auth_sessions (
 -- these both scan the whole table.
 CREATE INDEX IF NOT EXISTS idx_auth_sessions_expires ON auth_sessions(expires_at);
 CREATE INDEX IF NOT EXISTS idx_auth_sessions_user ON auth_sessions(user_id);
+CREATE TABLE IF NOT EXISTS ui_prefs (
+  user_id    TEXT PRIMARY KEY REFERENCES users(user_id) ON DELETE CASCADE,
+  prefs_json TEXT NOT NULL                    -- {theme?, lastProjectId?, ...} free-form JSON
+);
+CREATE TABLE IF NOT EXISTS server_settings (   -- admin-level server-global settings (GET/PUT /api/admin/settings)
+  key   TEXT PRIMARY KEY,                     -- setting name, e.g. 'proxy_for_app'
+  value TEXT NOT NULL                         -- JSON-encoded value; an absent row means the setting's built-in default
+);
+`;
 
+export const SCHEMA_SQL = `
+${L1_SCHEMA_SQL}
 CREATE TABLE IF NOT EXISTS projects (
   project_id    TEXT PRIMARY KEY,            -- directory name doubles as id; display name lives in project_config.toml
   owner_user_id TEXT NOT NULL REFERENCES users(user_id),
@@ -179,10 +190,6 @@ CREATE TABLE IF NOT EXISTS messaging_conversations ( -- per-(bot, chat) delivery
   updated_at TEXT NOT NULL,
   PRIMARY KEY (channel, account_id, chat_id)
 );
-CREATE TABLE IF NOT EXISTS ui_prefs (
-  user_id    TEXT PRIMARY KEY REFERENCES users(user_id) ON DELETE CASCADE,
-  prefs_json TEXT NOT NULL                    -- {theme?, lastProjectId?, ...} free-form JSON
-);
 CREATE TABLE IF NOT EXISTS user_drafts ( -- a user's unsent drafts (composer text, parked conversations, form answers), so they follow the account to another browser; bounded per user, dropped with the Session or Project they belong to
   user_id    TEXT NOT NULL REFERENCES users(user_id) ON DELETE CASCADE,
   draft_key  TEXT NOT NULL,                   -- <kind>:<id> (api/types.ts DRAFT_KINDS)
@@ -237,10 +244,6 @@ CREATE TABLE IF NOT EXISTS agent_api_keys (     -- one row per key the API tab o
   last_used_at TEXT                             -- stamped once per run request that authenticated with it; NULL = never
 );
 CREATE INDEX IF NOT EXISTS idx_agent_api_keys_agent ON agent_api_keys(project_id, agent_id);
-CREATE TABLE IF NOT EXISTS server_settings (   -- admin-level server-global settings (GET/PUT /api/admin/settings)
-  key   TEXT PRIMARY KEY,                     -- setting name, e.g. 'proxy_for_app'
-  value TEXT NOT NULL                         -- JSON-encoded value; an absent row means the setting's built-in default
-);
 CREATE TABLE IF NOT EXISTS plugin_module_requests ( -- who asked this server to run a plugin's server module, and what an administrator decided; one row per package. The record of asks and decisions, not of what runs: the plugin tables are that
   package      TEXT PRIMARY KEY,              -- npm package name, as a plugin table lists it
   plugin       TEXT NOT NULL,                 -- the library plugin's name, for display
