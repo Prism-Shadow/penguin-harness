@@ -42,7 +42,7 @@ import { attachTerminalWebSocket } from "@prismshadow/penguin-library-terminal/w
 import { originRule } from "@prismshadow/penguin-library-http/public-origin";
 import { attachUpgradeSeam, platformUpgradeDeps } from "./hmr/upgrade-seam.js";
 import { loopbackHostRoles } from "@prismshadow/penguin-library-platform/preview-token";
-import { acquireServerLock, liveServerLock, releaseServerLock } from "./lock.js";
+import { activeRootLock, claimServerLock, releaseServerLock, type ServerLock } from "./lock.js";
 import { openDatabase } from "@prismshadow/penguin-library-db";
 import { migrateDataRoot as migrateRootLayout } from "./layout/migrate-data-root.js";
 import type { Settings } from "@prismshadow/penguin-library-setting";
@@ -133,9 +133,12 @@ class PenguinServer {
   private app!: ReturnType<typeof createApp>;
   /** Assigned by listen(). */
   private httpServer!: ReturnType<typeof serve>;
-  /** Resolves with the port the OS actually bound, once the listener is up. */
+  /** Resolves with the port the OS actually bound, once the listener is up and the root lock is claimed. */
   private bound!: Promise<number>;
   private resolveBound!: (port: number) => void;
+  private rejectBound!: (err: unknown) => void;
+  /** The root lock instance claimed by this process; null until claimServerLock succeeds. */
+  private ownedLock: ServerLock | null = null;
 
   /** The `::1` companion listener, when one was opened — see openIpv6Loopback(). */
   private ipv6Loopback: ReturnType<typeof serve> | null = null;
@@ -239,8 +242,13 @@ class PenguinServer {
    */
   async ensureSoleInstance(): Promise<void> {
     this.progress.step("check-lock");
-    const existing = await liveServerLock(this.config.root);
+    const existing = await activeRootLock(this.config.root);
     if (existing === null) return;
+    this.exitAlreadyRunning(existing);
+  }
+
+  private exitAlreadyRunning(existing: ServerLock): never {
+    this.progress.done();
     console.error(
       `Another PenguinHarness server is already running on this data root (pid ${existing.pid}).`,
     );
@@ -425,8 +433,9 @@ class PenguinServer {
     // root has to exist for that, and the database that used to create it is now opened
     // later, inside start.
     fs.mkdirSync(this.config.root, { recursive: true });
-    this.bound = new Promise((resolve) => {
+    this.bound = new Promise((resolve, reject) => {
       this.resolveBound = resolve;
+      this.rejectBound = reject;
     });
     this.httpServer = serve(
       {
@@ -436,7 +445,12 @@ class PenguinServer {
         port: this.config.port,
         serverOptions: { requestTimeout: REQUEST_TIMEOUT_MS },
       },
-      (info) => this.onListening(info.port),
+      (info) => {
+        void this.onListening(info.port).catch((err) => {
+          this.httpServer.close();
+          this.rejectBound(err);
+        });
+      },
     );
     answerStartingUpgrades(this.httpServer as unknown as HttpServer, () => this.app !== undefined);
   }
@@ -495,7 +509,20 @@ class PenguinServer {
   }
 
   /** Everything derived from the actual bound port, run once the listener is up. */
-  private onListening(port: number): void {
+  private async onListening(port: number): Promise<void> {
+    // Atomically claim the root lock before advertising or letting migrateDataRoot() proceed,
+    // so concurrent starters racing past ensureSoleInstance() cannot both own the same root.
+    const candidate: ServerLock = {
+      pid: process.pid,
+      port,
+      startedAt: new Date().toISOString(),
+    };
+    const owner = await claimServerLock(this.config.root, candidate);
+    if (owner !== null) {
+      await new Promise<void>((resolve) => this.httpServer.close(() => resolve()));
+      this.exitAlreadyRunning(owner);
+    }
+    this.ownedLock = candidate;
     console.log(`penguin-server started: http://${this.appHost()}:${port}`);
     console.log(`Data root: ${this.config.root}`);
     console.log(`SQLite: ${this.config.dbPath}`);
@@ -515,13 +542,6 @@ class PenguinServer {
     // port 0 and fail to load. deps.config is this same object, so both route call sites
     // (me.ts, sessions.ts) observe the update.
     this.config.port = port;
-    // The root exists by now (openDatabase created it), and the pre-start check found no
-    // live owner — record ourselves as this root's server.
-    acquireServerLock(this.config.root, {
-      pid: process.pid,
-      port,
-      startedAt: new Date().toISOString(),
-    });
     if (this.config.host === "127.0.0.1" || this.config.host === "localhost") {
       this.openIpv6Loopback(port);
     }
@@ -673,7 +693,11 @@ class PenguinServer {
 
   /** Removes the instance lock and port file (best-effort; runs on both exit paths). */
   private cleanupInstanceFiles(): void {
-    releaseServerLock(this.config.root);
+    if (this.ownedLock !== null) {
+      const lock = this.ownedLock;
+      this.ownedLock = null;
+      releaseServerLock(this.config.root, lock);
+    }
     if (this.config.portFile === null) return;
     try {
       fs.rmSync(this.config.portFile, { force: true });
