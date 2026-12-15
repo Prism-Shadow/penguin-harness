@@ -134,10 +134,11 @@ function DialogBody({
           <li key={part.part}>
             <p>{d.planLine(S.backup.parts[part.part], part.add, part.here, part.skipped.length)}</p>
             {part.skipped.length > 0 && (
-              <ul className="mt-0.5 space-y-0.5 text-xs text-fg-muted">
+              <ul className="mt-0.5 space-y-1 text-xs text-fg-muted">
                 {part.skipped.map((item) => (
-                  <li key={`${item.name}/${item.reason}`} className="truncate">
-                    {item.name} · {d.reasons[item.reason] ?? item.reason}
+                  <li key={`${item.name}/${item.reason}`} className="flex min-w-0 gap-2">
+                    <span className="truncate">{item.name}</span>
+                    <span className="shrink-0">{d.reasons[item.reason] ?? item.reason}</span>
                   </li>
                 ))}
               </ul>
