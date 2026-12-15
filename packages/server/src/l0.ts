@@ -29,6 +29,17 @@ export class RootInUse extends Error {
   }
 }
 
+async function claimDataRoot(root: string, port: number): Promise<ServerLock> {
+  const candidate: ServerLock = {
+    pid: process.pid,
+    port,
+    startedAt: new Date().toISOString(),
+  };
+  const owner = await claimServerLock(root, candidate);
+  if (owner !== null) throw new RootInUse(owner);
+  return candidate;
+}
+
 /** Best-effort `::1` companion bind so `localhost` previews resolve alongside `127.0.0.1`. */
 async function bindIpv6Companion(
   port: number,
@@ -70,14 +81,7 @@ export async function startL0(options: ListenAddress & { root: string }) {
   const listeners: Server[] = [primary];
   let ownedLock: ServerLock | null = null;
   try {
-    const candidate: ServerLock = {
-      pid: process.pid,
-      port,
-      startedAt: new Date().toISOString(),
-    };
-    const owner = await claimServerLock(root, candidate);
-    if (owner !== null) throw new RootInUse(owner);
-    ownedLock = candidate;
+    ownedLock = await claimDataRoot(root, port);
     if (host === "127.0.0.1" || host === "localhost") {
       const companion = await bindIpv6Companion(port, current);
       if (companion !== null) listeners.push(companion);
