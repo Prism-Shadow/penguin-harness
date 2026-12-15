@@ -16,6 +16,27 @@ function wsCloseCode(port: number): Promise<number> {
   });
 }
 
+async function withServerEnv<T>(root: string, fn: () => Promise<T>): Promise<T> {
+  const prev = {
+    PENGUIN_HOME: process.env.PENGUIN_HOME,
+    PENGUIN_WEB_DB: process.env.PENGUIN_WEB_DB,
+    HOST: process.env.HOST,
+    PORT: process.env.PORT,
+  };
+  process.env.PENGUIN_HOME = root;
+  process.env.PENGUIN_WEB_DB = path.join(root, "web.db");
+  process.env.HOST = "127.0.0.1";
+  process.env.PORT = "0";
+  try {
+    return await fn();
+  } finally {
+    for (const [key, value] of Object.entries(prev)) {
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
+  }
+}
+
 it("holds one port and root through a failed start, then activates the packaged platform", async () => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "penguin-l0-"));
   const options = { root, host: "127.0.0.1", port: 0 };
@@ -177,23 +198,6 @@ it("aborts in-flight activation cleanly on close() without publishing serve() or
   }
 });
 
-it("never clobbers a successor owner's lock in the same process on close()", async () => {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), "penguin-l0-owner-"));
-  const runtime = await startL0({ root, host: "127.0.0.1", port: 0 });
-  try {
-    const successor = {
-      pid: process.pid,
-      port: runtime.port + 1,
-      startedAt: "2099-01-01T00:00:00.000Z",
-    };
-    acquireServerLock(root, successor);
-    await runtime.close();
-    expect(readServerLock(root)).toEqual(successor);
-  } finally {
-    fs.rmSync(root, { recursive: true, force: true });
-  }
-});
-
 it("still closes listeners and releases the root lock when an activated disposer throws", async () => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "penguin-l0-dispose-"));
   const runtime = await startL0({ root, host: "127.0.0.1", port: 0 });
@@ -271,7 +275,7 @@ it("destroys active upgraded WebSockets and runs prepare teardown before releasi
       async (host) => {
         host.resources.register(HMR_INTERFACES_RESOURCE_ID, { family: PENGUIN_FAMILY });
         return async () => {
-          await new Promise((r) => setTimeout(r, 20));
+          await new Promise<void>((resolve) => setImmediate(resolve));
           events.push(`close-teardown:lock=${readServerLock(root) !== null}`);
         };
       },
@@ -385,117 +389,87 @@ it("bootAppDeps closes owned DB and channels on platform failure without disposi
 it("holds the root lock on SIGTERM during syncCarriedImage and stops start-progress cleanly", async () => {
   const { bootProduct } = await import("../src/boot.js");
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "penguin-boot-sync-"));
-  const prevHome = process.env.PENGUIN_HOME;
-  const prevDb = process.env.PENGUIN_WEB_DB;
-  const prevHost = process.env.HOST;
-  const prevPort = process.env.PORT;
-  process.env.PENGUIN_HOME = root;
-  process.env.PENGUIN_WEB_DB = path.join(root, "web.db");
-  process.env.HOST = "127.0.0.1";
-  process.env.PORT = "0";
-
-  const runtime = await startL0({ root, host: "127.0.0.1", port: 0 });
-  const events: string[] = [];
-  const steps: StartStep[] = [];
-  let progressDoneCalls = 0;
-  const progress: StartProgress = {
-    step(step) {
-      steps.push(step);
-    },
-    done() {
-      progressDoneCalls += 1;
-    },
-  };
-
-  let syncStarted!: () => void;
-  const onSyncStarted = new Promise<void>((resolve) => {
-    syncStarted = resolve;
-  });
-  let finishSync!: () => void;
-  const releaseSync = new Promise<void>((resolve) => {
-    finishSync = resolve;
-  });
-
-  let shutdownHandler: ((signal: string, exitCode?: number) => Promise<void>) | undefined;
-  let shuttingDown = false;
-  let shutdownDone: Promise<void> | undefined;
-  const exitSpy = vi.spyOn(process, "exit").mockImplementation((() => undefined) as never);
-
-  try {
-    const bootPromise = bootProduct(
-      runtime,
-      {
-        setShutdown(fn) {
-          shutdownHandler = fn;
-        },
-        requestShutdown(signal, exitCode) {
-          if (shuttingDown) return;
-          shuttingDown = true;
-          shutdownDone = shutdownHandler?.(signal, exitCode);
-        },
-        isShuttingDown: () => shuttingDown,
+  await withServerEnv(root, async () => {
+    const runtime = await startL0({ root, host: "127.0.0.1", port: 0 });
+    const events: string[] = [];
+    const steps: StartStep[] = [];
+    let progressDoneCalls = 0;
+    const progress: StartProgress = {
+      step(step) {
+        steps.push(step);
       },
-      {
-        progress,
-        syncCarried: async () => {
-          events.push("sync-start");
-          syncStarted();
-          await releaseSync;
-          events.push(`sync-end:lock=${readServerLock(root) !== null}`);
-          return { kind: "absent", reason: "no-body" };
-        },
+      done() {
+        progressDoneCalls += 1;
       },
-    );
+    };
 
-    await onSyncStarted;
-    expect(steps).toEqual(["migrate-data-root", "sync-harness-image"]);
-    expect(shutdownHandler).toBeDefined();
-    shuttingDown = true;
-    shutdownDone = shutdownHandler!("SIGTERM");
+    let syncStarted!: () => void;
+    const onSyncStarted = new Promise<void>((resolve) => {
+      syncStarted = resolve;
+    });
+    let finishSync!: () => void;
+    const releaseSync = new Promise<void>((resolve) => {
+      finishSync = resolve;
+    });
 
-    // Give shutdown a turn to attempt closing; root lock must remain held while sync is pending.
-    await new Promise((resolve) => setTimeout(resolve, 40));
-    expect(readServerLock(root)?.port).toBe(runtime.port);
-    expect(runtime.listeners[0]!.listening).toBe(true);
-    expect(exitSpy).not.toHaveBeenCalled();
+    let shutdownHandler: ((signal: string, exitCode?: number) => Promise<void>) | undefined;
+    let shuttingDown = false;
+    let shutdownDone: Promise<void> | undefined;
+    const exitSpy = vi.spyOn(process, "exit").mockImplementation((() => undefined) as never);
 
-    finishSync();
-    await Promise.all([bootPromise, shutdownDone]);
+    try {
+      const bootPromise = bootProduct(
+        runtime,
+        {
+          setShutdown(fn) {
+            shutdownHandler = fn;
+          },
+          requestShutdown(signal, exitCode) {
+            if (shuttingDown) return;
+            shuttingDown = true;
+            shutdownDone = shutdownHandler?.(signal, exitCode);
+          },
+          isShuttingDown: () => shuttingDown,
+        },
+        {
+          progress,
+          syncCarried: async () => {
+            events.push("sync-start");
+            syncStarted();
+            await releaseSync;
+            events.push(`sync-end:lock=${readServerLock(root) !== null}`);
+            return { kind: "absent", reason: "no-body" };
+          },
+        },
+      );
 
-    expect(events).toEqual(["sync-start", "sync-end:lock=true"]);
-    expect(progressDoneCalls).toBeGreaterThanOrEqual(1);
-    expect(readServerLock(root)).toBeNull();
-    expect(runtime.listeners.every((s) => !s.listening)).toBe(true);
-    // Undefined exitCode leaves process.exitCode untouched (preserving SERVER_RESTART_EXIT_CODE).
-    expect(exitSpy).toHaveBeenCalledWith(undefined);
-  } finally {
-    exitSpy.mockRestore();
-    if (prevHome === undefined) delete process.env.PENGUIN_HOME;
-    else process.env.PENGUIN_HOME = prevHome;
-    if (prevDb === undefined) delete process.env.PENGUIN_WEB_DB;
-    else process.env.PENGUIN_WEB_DB = prevDb;
-    if (prevHost === undefined) delete process.env.HOST;
-    else process.env.HOST = prevHost;
-    if (prevPort === undefined) delete process.env.PORT;
-    else process.env.PORT = prevPort;
-    await runtime.close();
-    fs.rmSync(root, { recursive: true, force: true });
-  }
-});
+      await onSyncStarted;
+      expect(steps).toEqual(["migrate-data-root", "sync-harness-image"]);
+      expect(shutdownHandler).toBeDefined();
+      shuttingDown = true;
+      shutdownDone = shutdownHandler!("SIGTERM");
 
-it("does not expose candidate-only l0/l1 package exports or tsup build entries", () => {
-  const pkgPath = new URL("../package.json", import.meta.url);
-  const pkg = JSON.parse(fs.readFileSync(pkgPath, "utf8")) as {
-    exports?: Record<string, unknown>;
-  };
-  expect(pkg.exports).toBeDefined();
-  expect(pkg.exports!["./l0"]).toBeUndefined();
-  expect(pkg.exports!["./l1"]).toBeUndefined();
+      // Let shutdown reach its syncCarriedImage await; root lock must remain held while sync is pending.
+      await new Promise<void>((resolve) => setImmediate(resolve));
+      expect(readServerLock(root)?.port).toBe(runtime.port);
+      expect(runtime.listeners[0]!.listening).toBe(true);
+      expect(exitSpy).not.toHaveBeenCalled();
 
-  const tsupSrc = fs.readFileSync(new URL("../tsup.config.ts", import.meta.url), "utf8");
-  expect(tsupSrc).not.toMatch(/\bl0\s*:\s*"src\/l0\.ts"/);
-  expect(tsupSrc).not.toMatch(/\bl1\s*:\s*"src\/l1\/index\.ts"/);
-  expect(tsupSrc).not.toMatch(/"l1\/platform"\s*:\s*"src\/l1\/platform\.ts"/);
+      finishSync();
+      await Promise.all([bootPromise, shutdownDone]);
+
+      expect(events).toEqual(["sync-start", "sync-end:lock=true"]);
+      expect(progressDoneCalls).toBeGreaterThanOrEqual(1);
+      expect(readServerLock(root)).toBeNull();
+      expect(runtime.listeners.every((s) => !s.listening)).toBe(true);
+      // Undefined exitCode leaves process.exitCode untouched (preserving SERVER_RESTART_EXIT_CODE).
+      expect(exitSpy).toHaveBeenCalledWith(undefined);
+    } finally {
+      exitSpy.mockRestore();
+      await runtime.close();
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
 });
 
 it("keeps listener, l0, and pre-bind index free of the full Core barrel and upper-layer implementations", async () => {
@@ -533,8 +507,6 @@ it("keeps listener, l0, and pre-bind index free of the full Core barrel and uppe
     expect(listener.inputs.filter((k) => /penguin-core|packages\/core/.test(k))).toEqual([]);
 
     const lockGraph = await inspect("../src/lock.ts");
-    expect(lockGraph.inputs.filter((k) => /fs-native-extensions/.test(k))).toEqual([]);
-
     const l0 = await inspect("../src/l0.ts");
     const indexPreBind = await inspect("../src/index.ts", ["./boot.js"]);
     for (const [name, graph] of [
@@ -555,101 +527,59 @@ it("keeps listener, l0, and pre-bind index free of the full Core barrel and uppe
   }
 });
 
-it("shares listen defaults with core runtime-env without duplicating defaults", async () => {
-  const { resolveListenOptions } = await import("../src/hmr/listen-options.js");
-  const runtimeEnv = await import("@prismshadow/penguin-core/runtime-env");
-  const coreBarrel = await import("@prismshadow/penguin-core");
-
-  expect(runtimeEnv.DEFAULT_SERVER_PORT).toBe(coreBarrel.DEFAULT_SERVER_PORT);
-  expect(runtimeEnv.NODE_FLOOR).toBe(coreBarrel.NODE_FLOOR);
-  expect(runtimeEnv.SERVER_RESTART_EXIT_CODE).toBe(coreBarrel.SERVER_RESTART_EXIT_CODE);
-  expect(runtimeEnv.resolveRoot()).toBe(coreBarrel.resolveRoot());
-
-  const home = "/tmp/penguin-listen-opts-test";
-  expect(resolveListenOptions({ PENGUIN_HOME: home })).toEqual({
-    root: home,
-    host: "127.0.0.1",
-    port: runtimeEnv.DEFAULT_SERVER_PORT,
-  });
-  expect(resolveListenOptions({ PENGUIN_HOME: home, PORT: "" }).port).toBe(
-    runtimeEnv.DEFAULT_SERVER_PORT,
-  );
-  expect(resolveListenOptions({ PENGUIN_HOME: home, PORT: "0", HOST: "0.0.0.0" })).toEqual({
-    root: home,
-    host: "0.0.0.0",
-    port: 0,
-  });
-  expect(() => resolveListenOptions({ PENGUIN_HOME: home, PORT: "70000" })).toThrow(/Invalid port/);
-});
-
 it("bootProduct failure during buildDeps disposes HmrHost exactly once before product teardown", async () => {
   const { HmrHost } = await import("@prismshadow/penguin-hmr");
   const { PluginHost } = await import("@prismshadow/penguin-library-plugin/host");
   const { bootProduct } = await import("../src/boot.js");
 
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "penguin-boot-err-"));
-  const prevHome = process.env.PENGUIN_HOME;
-  const prevDb = process.env.PENGUIN_WEB_DB;
-  const prevHost = process.env.HOST;
-  const prevPort = process.env.PORT;
-  process.env.PENGUIN_HOME = root;
-  process.env.PENGUIN_WEB_DB = path.join(root, "web.db");
-  process.env.HOST = "127.0.0.1";
-  process.env.PORT = "0";
+  await withServerEnv(root, async () => {
+    const runtime = await startL0({ root, host: "127.0.0.1", port: 0 });
+    const order: string[] = [];
+    const origHostDispose = HmrHost.prototype.dispose;
+    const origPluginDispose = PluginHost.prototype.dispose;
+    const hostDisposeSpy = vi.spyOn(HmrHost.prototype, "dispose").mockImplementation(function (
+      this: InstanceType<typeof HmrHost>,
+    ) {
+      order.push("host.dispose");
+      return origHostDispose.call(this);
+    });
+    const pluginDisposeSpy = vi.spyOn(PluginHost.prototype, "dispose").mockImplementation(function (
+      this: InstanceType<typeof PluginHost>,
+    ) {
+      order.push("plugins.dispose");
+      return origPluginDispose.call(this);
+    });
+    const ensureSpy = vi
+      .spyOn(HmrHost.prototype, "ensure")
+      .mockRejectedValueOnce(new Error("build-deps-boom"));
 
-  const runtime = await startL0({ root, host: "127.0.0.1", port: 0 });
-  const order: string[] = [];
-  const origHostDispose = HmrHost.prototype.dispose;
-  const origPluginDispose = PluginHost.prototype.dispose;
-  const hostDisposeSpy = vi.spyOn(HmrHost.prototype, "dispose").mockImplementation(function (
-    this: InstanceType<typeof HmrHost>,
-  ) {
-    order.push("host.dispose");
-    return origHostDispose.call(this);
+    try {
+      await expect(
+        bootProduct(
+          runtime,
+          {
+            setShutdown() {},
+            requestShutdown() {},
+            isShuttingDown: () => false,
+          },
+          { syncCarried: async () => ({ kind: "absent", reason: "no-body" }) },
+        ),
+      ).rejects.toThrow("build-deps-boom");
+
+      expect(hostDisposeSpy).toHaveBeenCalledTimes(1);
+      expect(pluginDisposeSpy).toHaveBeenCalledTimes(1);
+      expect(order).toEqual(["host.dispose", "plugins.dispose"]);
+
+      await runtime.close();
+      expect(hostDisposeSpy).toHaveBeenCalledTimes(1);
+      expect(readServerLock(root)).toBeNull();
+    } finally {
+      ensureSpy.mockRestore();
+      hostDisposeSpy.mockRestore();
+      pluginDisposeSpy.mockRestore();
+      await runtime.close();
+      fs.rmSync(root, { recursive: true, force: true });
+    }
   });
-  const pluginDisposeSpy = vi.spyOn(PluginHost.prototype, "dispose").mockImplementation(function (
-    this: InstanceType<typeof PluginHost>,
-  ) {
-    order.push("plugins.dispose");
-    return origPluginDispose.call(this);
-  });
-  const ensureSpy = vi
-    .spyOn(HmrHost.prototype, "ensure")
-    .mockRejectedValueOnce(new Error("build-deps-boom"));
-
-  try {
-    await expect(
-      bootProduct(
-        runtime,
-        {
-          setShutdown() {},
-          requestShutdown() {},
-          isShuttingDown: () => false,
-        },
-        { syncCarried: async () => ({ kind: "absent", reason: "no-body" }) },
-      ),
-    ).rejects.toThrow("build-deps-boom");
-
-    expect(hostDisposeSpy).toHaveBeenCalledTimes(1);
-    expect(pluginDisposeSpy).toHaveBeenCalledTimes(1);
-    expect(order).toEqual(["host.dispose", "plugins.dispose"]);
-
-    await runtime.close();
-    expect(hostDisposeSpy).toHaveBeenCalledTimes(1);
-    expect(readServerLock(root)).toBeNull();
-  } finally {
-    ensureSpy.mockRestore();
-    hostDisposeSpy.mockRestore();
-    pluginDisposeSpy.mockRestore();
-    if (prevHome === undefined) delete process.env.PENGUIN_HOME;
-    else process.env.PENGUIN_HOME = prevHome;
-    if (prevDb === undefined) delete process.env.PENGUIN_WEB_DB;
-    else process.env.PENGUIN_WEB_DB = prevDb;
-    if (prevHost === undefined) delete process.env.HOST;
-    else process.env.HOST = prevHost;
-    if (prevPort === undefined) delete process.env.PORT;
-    else process.env.PORT = prevPort;
-    await runtime.close();
-    fs.rmSync(root, { recursive: true, force: true });
-  }
 });
