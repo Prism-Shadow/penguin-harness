@@ -66,7 +66,7 @@ async function fixture(withSeq = true) {
     actions.openAppInfo();
     await vi.advanceTimersByTimeAsync(0);
   });
-  expect(hasButton("Restart and update")).toBe(true);
+  expect(hasButton("Install and restart")).toBe(true);
   const advance = async (ms: number) => {
     await act(async () => {
       await vi.advanceTimersByTimeAsync(ms);
@@ -111,7 +111,7 @@ async function fixture(withSeq = true) {
       await press("Retry");
       expect(hasButton("Download and update")).toBe(true);
       await press("Download and update");
-      expect(hasButton("Restart and update")).toBe(true);
+      expect(hasButton("Install and restart")).toBe(true);
     },
   };
 }
@@ -128,7 +128,7 @@ describe("desktop installation failure in the web dialog", () => {
     "shows the error and Retry when verification fails %s the POST response",
     async (order) => {
       const f = await fixture();
-      await f.press("Restart and update");
+      await f.press("Install and restart");
       expect(document.body.textContent).toContain("The app is about to restart.");
       expect(hasButton("Retry")).toBe(false);
       if (order === "after") await f.acknowledge();
@@ -144,10 +144,10 @@ describe("desktop installation failure in the web dialog", () => {
 
   it("does not let an old POST failure cancel a newer install attempt", async () => {
     const f = await fixture();
-    await f.press("Restart and update");
+    await f.press("Install and restart");
     await f.invalidate();
     await f.downloadAgain();
-    await f.press("Restart and update");
+    await f.press("Install and restart");
     expect(f.installs).toHaveLength(2);
     await act(async () => {
       f.installs[0]!.reject(new Error("late HTTP failure"));
@@ -161,7 +161,7 @@ describe("desktop installation failure in the web dialog", () => {
 
   it("ignores a stale error but recovers on a newer failure snapshot", async () => {
     const f = await fixture();
-    await f.press("Restart and update");
+    await f.press("Install and restart");
     await f.acknowledge();
     await f.invalidate(9);
     expect(hasButton("Retry")).toBe(false);
@@ -172,7 +172,7 @@ describe("desktop installation failure in the web dialog", () => {
 
   it("recovers when an older shell publishes no sequence number", async () => {
     const f = await fixture(false);
-    await f.press("Restart and update");
+    await f.press("Install and restart");
     await f.acknowledge();
     await f.invalidate();
     expect(document.body.textContent).toContain(failure);
@@ -181,7 +181,7 @@ describe("desktop installation failure in the web dialog", () => {
 
   it("keeps polling an installation after the dialog closes", async () => {
     const f = await fixture();
-    await f.press("Restart and update");
+    await f.press("Install and restart");
     await f.acknowledge();
     await act(async () => {
       f.actions.closeAppInfo();
@@ -209,27 +209,27 @@ describe("desktop installation failure in the web dialog", () => {
 
   it("coalesces duplicate commands and allows another attempt after restart timeout", async () => {
     const f = await fixture();
-    await f.press("Restart and update");
+    await f.press("Install and restart");
     await act(async () => {
       void f.actions.installUpdate();
     });
     expect(f.installs).toHaveLength(1);
     await f.acknowledge();
     await f.advance(90_000);
-    expect(hasButton("Restart and update")).toBe(true);
-    await f.press("Restart and update");
+    expect(hasButton("Install and restart")).toBe(true);
+    await f.press("Install and restart");
     expect(f.installs).toHaveLength(2);
     await f.acknowledge();
   });
 
   it("restores the install action after an HTTP rejection", async () => {
     const f = await fixture();
-    await f.press("Restart and update");
+    await f.press("Install and restart");
     await act(async () => {
       f.installs[0]!.reject(new Error("connection refused"));
     });
-    expect(hasButton("Restart and update")).toBe(true);
-    await f.press("Restart and update");
+    expect(hasButton("Install and restart")).toBe(true);
+    await f.press("Install and restart");
     expect(f.installs).toHaveLength(2);
     await f.acknowledge();
   });

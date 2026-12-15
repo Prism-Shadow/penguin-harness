@@ -2051,6 +2051,16 @@ export const zh = {
       shellFold: "收起侧栏",
       shellUnfold: "展开侧栏",
       shellBody: "页面在这里，侧栏变宽时它让出位置。",
+      updateButton: "账号旁的更新按钮",
+      updateButtonHint:
+        "软件更新唯一的提示：只在有事可做或正在进行时出现，按钮上是纯文字，悬停提示与可访问名给出带版本号的完整一句；名称先截断。收起的图标栏里，它是头像上方的图标按钮。点击打开更新对话框。",
+      updateBusy: "进行中",
+      updateStates: {
+        available: { text: "新版本", sentence: "新版本 v0.3.1 可用" },
+        downloading: { text: "下载中 42%", sentence: "正在下载 v0.3.1 42%" },
+        ready: { text: "重启以更新", sentence: "重启以更新到 v0.3.1" },
+        restarting: { text: "正在重启…", sentence: "正在重启…" },
+      },
       nav: "导航列表",
       navHint:
         "当前行用实色填充，并标为当前页；图标只是装饰，旁边的标签已经说明了它。对话框的侧栏在手机上横向滚动。",
