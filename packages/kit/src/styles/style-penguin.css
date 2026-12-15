@@ -3390,8 +3390,10 @@
     @apply bg-surface ring-1 ring-edge-soft rounded-[calc(var(--radius-2xl)+var(--spacing))] p-1;
   }
 
+  /* The bar's own type is the pickers', so read-only text in it (where a chat runs, once it
+     started) reads as they do. */
   .pk-prompt-input-tray-bar {
-    @apply min-h-9 gap-0.5 px-1 py-0.5 -my-px;
+    @apply min-h-9 gap-0.5 px-1 py-0.5 -my-px text-[0.8125rem] text-muted-foreground;
   }
 
   /* A picker in the tray reads as text with a chevron: 28px, regular weight, muted until hovered,
