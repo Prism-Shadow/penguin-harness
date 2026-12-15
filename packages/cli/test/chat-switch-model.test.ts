@@ -21,8 +21,8 @@ import {
 } from "@prismshadow/penguin-core";
 import { registerChatCommand } from "../src/commands/chat.js";
 import { getMessages } from "@prismshadow/penguin-server/cli";
-import { FakeServer } from "./fake-server.js";
-import type { FakeSessionState } from "./fake-server.js";
+import { FakeServer } from "@prismshadow/penguin-cli-runtime/testing";
+import type { FakeSessionState } from "@prismshadow/penguin-cli-runtime/testing";
 
 const t = getMessages("en");
 

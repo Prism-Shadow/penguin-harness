@@ -39,9 +39,9 @@
  *   `--server` identically to TUI bootstrap and connection resolution.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { FakeServer } from "@prismshadow/penguin-cli-runtime/testing";
 import { getMessages, type Language } from "@prismshadow/penguin-server/cli";
 import { cli } from "../src/index.js";
-import { FakeServer } from "./fake-server.js";
 
 const TUI_ENTRIES = [
   ["penguin tui", ["tui"]],
@@ -352,6 +352,7 @@ describe("TUI entry non-TTY rejection", () => {
       ],
     ],
     ["--resume <sessionId> with --thinking", ["--resume", "feed0001", "--thinking", "low"]],
+    ["--thinking none", ["--thinking", "none"]],
     ["an invalid --server URL", ["--server", "not-a-url"]],
   ] as const)(
     "accepts %s identically across all three entries and stops at the non-TTY guard before server resolution",
@@ -498,8 +499,8 @@ describe("TUI entry option conflicts and usage errors", () => {
     ],
     [
       "invalid --thinking",
-      ["--thinking", "none"],
-      (t: ReturnType<typeof getMessages>) => t.thinkingInvalid("none"),
+      ["--thinking", "bogus"],
+      (t: ReturnType<typeof getMessages>) => t.thinkingInvalid("bogus"),
     ],
   ] as const)(
     "rejects %s identically on stderr before TTY check or server access in English and Chinese",

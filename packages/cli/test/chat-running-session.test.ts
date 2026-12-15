@@ -49,7 +49,7 @@ import {
 } from "@prismshadow/penguin-core";
 import { registerChatCommand } from "../src/commands/chat.js";
 import { getMessages } from "@prismshadow/penguin-server/cli";
-import { FakeServer, type FakeSessionState } from "./fake-server.js";
+import { FakeServer, type FakeSessionState } from "@prismshadow/penguin-cli-runtime/testing";
 
 const t = getMessages("en");
 const SESSION_ID = "session-2026-11-06-13-09-04-cec67b17";

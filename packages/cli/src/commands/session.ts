@@ -29,7 +29,11 @@ import {
   ServerClient,
   shortSessionId,
 } from "@prismshadow/penguin-server/cli";
-import { checkSessionTitle, renameSession, resolveSessionTarget } from "../server-session.js";
+import {
+  checkSessionTitle,
+  renameSession,
+  resolveSessionTarget,
+} from "@prismshadow/penguin-cli-runtime/server-session";
 import { registerInputCommand } from "./input.js";
 import { registerLogCommand } from "./log.js";
 import { registerLsCommand } from "./ls.js";

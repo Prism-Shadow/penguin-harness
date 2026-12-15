@@ -15,7 +15,7 @@
  * Docs: /docs/cli § "penguin session log".
  */
 import type { Command } from "commander";
-import { StreamRenderer, dim, renderHistory } from "../render.js";
+import { StreamRenderer, dim, renderHistory } from "@prismshadow/penguin-cli-runtime/render";
 import { parseDurationMs } from "../duration.js";
 import {
   resolveAgentId,
@@ -24,8 +24,11 @@ import {
   ServerClient,
   shortSessionId,
 } from "@prismshadow/penguin-server/cli";
-import { getSessionMessages, resolveSessionTarget } from "../server-session.js";
-import { SessionStream, nextFrameOrDeadline } from "../server-task.js";
+import {
+  getSessionMessages,
+  resolveSessionTarget,
+} from "@prismshadow/penguin-cli-runtime/server-session";
+import { SessionStream, nextFrameOrDeadline } from "@prismshadow/penguin-cli-runtime/server-task";
 import type { AmspRecord } from "@prismshadow/penguin-core";
 import type { Messages } from "@prismshadow/penguin-server/cli";
 

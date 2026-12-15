@@ -9,7 +9,8 @@
  *
  * Thin CLI entry: registers the shared interactive options (`../chat/options.ts`), validates
  * flags, and launches either the readline REPL (`../repl/chat-repl.ts`) or the lazy-loaded TUI
- * (`../tui/app.ts`) over the UI-neutral interactive session controller (`../interactive/`).
+ * (`@prismshadow/penguin-tui`) over the UI-neutral interactive session controller
+ * (`@prismshadow/penguin-cli-runtime/interactive/*`).
  * Docs: /docs/cli § "penguin chat".
  */
 import type { Command } from "commander";
@@ -21,7 +22,7 @@ import {
   validateInteractiveOptions,
   type RawInteractiveCliOptions,
 } from "../chat/options.js";
-import type { InteractiveLaunchOptions } from "../interactive/types.js";
+import type { InteractiveLaunchOptions } from "@prismshadow/penguin-cli-runtime/interactive/types";
 import { runChatRepl } from "../repl/chat-repl.js";
 
 export { decideSigint, type ChatState, type SigintAction } from "../repl/sigint.js";
@@ -70,7 +71,7 @@ async function launchTui(options: InteractiveLaunchOptions, t: Messages): Promis
     process.exitCode = 1;
     return;
   }
-  const { runTui } = await import("../tui/app.js");
+  const { runTui } = await import("@prismshadow/penguin-tui");
   await runTui(options, t);
 }
 

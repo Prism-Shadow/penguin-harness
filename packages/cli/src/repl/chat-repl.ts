@@ -5,13 +5,22 @@
 import { buildInfo } from "@prismshadow/penguin-core";
 import type { TaskCreateResponse } from "@prismshadow/penguin-server/api";
 import type { Messages } from "@prismshadow/penguin-server/cli";
-import { StreamRenderer, dim, renderHistory } from "../render.js";
-import { ApprovalGate } from "../interactive/approval.js";
-import { bootstrapInteractiveSession } from "../interactive/bootstrap.js";
-import { describeInteractiveError, InteractiveSession } from "../interactive/session.js";
-import { formatThinkingOutcome, parseSlashCommand } from "../interactive/slash-commands.js";
-import type { InteractiveLaunchOptions, TurnOutcome } from "../interactive/types.js";
-import type { ModelTarget } from "../switch-model-command.js";
+import { StreamRenderer, dim, renderHistory } from "@prismshadow/penguin-cli-runtime/render";
+import { ApprovalGate } from "@prismshadow/penguin-cli-runtime/interactive/approval";
+import { bootstrapInteractiveSession } from "@prismshadow/penguin-cli-runtime/interactive/bootstrap";
+import {
+  describeInteractiveError,
+  InteractiveSession,
+} from "@prismshadow/penguin-cli-runtime/interactive/session";
+import {
+  formatThinkingOutcome,
+  parseSlashCommand,
+} from "@prismshadow/penguin-cli-runtime/interactive/slash-commands";
+import type {
+  InteractiveLaunchOptions,
+  TurnOutcome,
+} from "@prismshadow/penguin-cli-runtime/interactive/types";
+import type { ModelTarget } from "@prismshadow/penguin-cli-runtime/switch-model-command";
 import { BUSY, ReplTerminal } from "./terminal.js";
 
 /** Formats one failed interactive API call into localized terminal lines. */

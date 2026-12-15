@@ -22,8 +22,8 @@ import {
   isExitCommand,
   parseSlashCommand,
   resolveComposerMode,
-} from "../src/interactive/slash-commands.js";
-import { FakeServer } from "./fake-server.js";
+} from "@prismshadow/penguin-cli-runtime/interactive/slash-commands";
+import { FakeServer } from "@prismshadow/penguin-cli-runtime/testing";
 
 const t = getMessages("en");
 

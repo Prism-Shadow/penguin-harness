@@ -5,8 +5,8 @@
  */
 import type { Command } from "commander";
 import { resolveApprovalMode, type Messages } from "@prismshadow/penguin-server/cli";
-import { resolveThinkingLevel } from "../thinking-command.js";
-import type { InteractiveLaunchOptions } from "../interactive/types.js";
+import { resolveThinkingLevel } from "@prismshadow/penguin-cli-runtime/thinking-command";
+import type { InteractiveLaunchOptions } from "@prismshadow/penguin-cli-runtime/interactive/types";
 
 /** Raw options object parsed by Commander for interactive commands. */
 export interface RawInteractiveCliOptions {

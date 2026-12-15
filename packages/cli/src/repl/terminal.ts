@@ -8,8 +8,8 @@ import { clearLine, createInterface, cursorTo, type Interface, type Key } from "
 import type { ApprovalDecision, AmspRecord, ToolCallPayload } from "@prismshadow/penguin-core";
 import { parseApprovalAnswer, terminalInput, type Messages } from "@prismshadow/penguin-server/cli";
 import { LineComposer, PasteFilter } from "../input.js";
-import type { ApprovalGate } from "../interactive/approval.js";
-import { isExitCommand } from "../interactive/slash-commands.js";
+import type { ApprovalGate } from "@prismshadow/penguin-cli-runtime/interactive/approval";
+import { isExitCommand } from "@prismshadow/penguin-cli-runtime/interactive/slash-commands";
 import { decideSigint, type ChatState } from "./sigint.js";
 
 /**
