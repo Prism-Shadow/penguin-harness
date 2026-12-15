@@ -3,6 +3,7 @@
 - **Date:** 2026-12-15
 - **Type:** fix
 - **Scope:** `web`
+- **PR:** [#2256](https://github.com/Prism-Shadow/penguin-harness/pull/2256)
 
 [中文版](2026-12-15-session-composer-focus.zh.md)
 
