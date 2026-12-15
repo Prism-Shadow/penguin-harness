@@ -5,7 +5,6 @@
  */
 import { createElement } from "react";
 import { describe, expect, it } from "vitest";
-import { ICONS } from "../src/components/icons/icons";
 import {
   MessageBubble,
   MessageMeta,
@@ -18,23 +17,6 @@ describe("MessageBubble", () => {
     const html = renderStatic(createElement(MessageBubble, { variant: "user" }, "hello"));
     // The person's own words follow the accent; the neutral fill is for what is not theirs.
     expect(html).toMatch(/<p [^>]*>hello<\/p><\/div>$/);
-  });
-
-  it("marks a steer with the person glyph and its label, with what it carried inside", () => {
-    const html = renderStatic(
-      createElement(
-        MessageBubble,
-        {
-          variant: "steering",
-          label: "Steering",
-          attachments: createElement("p", null, "a.pdf"),
-        },
-        "go on",
-      ),
-    );
-    expect(html).toContain(`d="${ICONS.user}"`);
-    expect(html).toMatch(/>Steering<\/span>go on<\/p>/);
-    expect(html.indexOf("go on")).toBeLessThan(html.indexOf("a.pdf"));
   });
 
   it("draws a plain notice as its text alone, with no controls", () => {
@@ -73,6 +55,13 @@ describe("MessageRow", () => {
     );
     expect(markupStructure(html)).toBe("<div><p>hello</p><i>10:24</i></div>");
   });
+
+  it("plays its entrance unless it takes the place of a row already on screen", () => {
+    const arriving = renderStatic(createElement(MessageRow, null, "hello"));
+    const replacing = renderStatic(createElement(MessageRow, { animate: false }, "hello"));
+    expect(arriving).toContain("anim-msg");
+    expect(replacing).not.toContain("anim-msg");
+  });
 });
 
 describe("MessageMeta", () => {
@@ -86,5 +75,20 @@ describe("MessageMeta", () => {
 
   it("has no copy button when there is nothing to copy", () => {
     expect(renderStatic(createElement(MessageMeta, { time: "10:24" }))).not.toContain("<button");
+  });
+
+  it("keeps a waiting message's status in view while its actions wait for the pointer", () => {
+    const html = renderStatic(
+      createElement(MessageMeta, {
+        status: "Pending",
+        actions: createElement("button", { type: "button" }, "Interrupt"),
+        copy: { text: "hi", label: "Copy message" },
+      }),
+    );
+    // The status is the footer's first part, outside the part that is hidden until hover.
+    const hidden = html.indexOf("sm:opacity-0");
+    expect(html.indexOf(">Pending</span>")).toBeLessThan(hidden);
+    expect(html.indexOf(">Interrupt</button>")).toBeGreaterThan(hidden);
+    expect(html.indexOf('aria-label="Copy message"')).toBeGreaterThan(html.indexOf("Interrupt"));
   });
 });

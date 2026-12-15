@@ -50,6 +50,7 @@ export function useMainChatActions(scope: ReturnType<typeof useMainChatControls>
     a2uiActions,
     onApprove,
     onSendToBackground,
+    onInterruptSteering,
   } = scope;
 
   // "New Chat" = enter draft state: no Session is created until the first message is sent.
@@ -180,6 +181,18 @@ export function useMainChatActions(scope: ReturnType<typeof useMainChatControls>
     statFiles,
     onFork,
     a2uiActions,
+    // Steering not delivered yet, drawn at the transcript's end (pending-steering.tsx): its
+    // Recall goes through the composer, which merges the content into the draft; its Interrupt
+    // moves it to the head of the follow-up queue, where the composer's line takes over.
+    steering: {
+      pending: stream.pendingSteering,
+      onRecall: (steerId) => composerRef.current?.recallSteering(steerId),
+      onInterrupt: (steerId) => {
+        void onInterruptSteering(steerId).then((ok) => {
+          if (ok) stream.forgetSteering(steerId);
+        });
+      },
+    },
   };
 
   // Any pending approval sitting inside a subagent (approvalKey = "originChain toolCallId";

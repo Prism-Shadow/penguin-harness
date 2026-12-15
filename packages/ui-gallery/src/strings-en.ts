@@ -631,7 +631,7 @@ export const en: GalleryStrings = {
       attachments: {
         title: "Attachments",
         description:
-          "Images and files attached in a conversation: staged in the composer, in the message once sent, in a steer's chip, at phone width, with long names and when an image fails to load.",
+          "Images and files attached in a conversation: staged in the composer, in the message once sent, a steer not yet delivered, at phone width, with long names and when an image fails to load.",
       },
       showcase: {
         title: "Showcase",
@@ -2672,8 +2672,9 @@ export const en: GalleryStrings = {
       sent: "Sent message",
       sentHint:
         "The same tiles as the composer, above the text bubble: a row of images, a row of files, one time footer.",
-      steer: "Steer",
-      steerHint: "A steer's images and files inside its chip, at the composer's size.",
+      steer: "A steer not yet delivered",
+      steerHint:
+        "The same bubble as a sent message; the footer keeps “Pending” and the attachment count in view (the tiles show once it is delivered), with Interrupt, Recall and Copy on hover.",
       narrow: "Phone width",
       narrowHint:
         "At phone width the tiles wrap, a long file name truncates first, and the remove button stays in view.",
@@ -2697,7 +2698,8 @@ export const en: GalleryStrings = {
       unavailable: "This image could not be loaded",
       prompt: "Here are the screenshots and the logs from yesterday's build. Why did it fail?",
       steerText: "Also look at these two",
-      steerLabel: "Steer",
+      steerStatus: "Pending · 2 images · 2 files",
+      steerInterrupt: "Interrupt",
       time: "14:05",
       copy: "Copy message",
       placeholder: "Type a message…",

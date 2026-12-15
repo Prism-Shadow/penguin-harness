@@ -43,6 +43,7 @@ import type {
   MemoryChangeRow,
   TaskStats,
 } from "@prismshadow/penguin-web/internal";
+import type { PendingSteeringInfo } from "@prismshadow/penguin-server/api";
 
 import type { ElidedBodies, HistoryTransfer, PendingApproval } from "./use-session-stream";
 import { MessageItem } from "./message-item";
@@ -60,6 +61,7 @@ import type { ForkTarget } from "./task-stats-line";
 import { useStreamSelectionMenu } from "./stream-selection-menu";
 import { openLinkByContributor } from "./link-actions";
 import { stoppedTurnMessage, type StoppedMessage } from "./stopped-turn";
+import { PendingSteering, type PendingSteeringActions } from "./pending-steering";
 
 /**
  * What a reply's rich blocks (```a2ui choices and forms) read from context: whether they take
@@ -162,6 +164,12 @@ export interface StreamRenderContext {
    * thinking block) when their row is opened. Absent, a folded row keeps its preview.
    */
   bodies?: ElidedBodies;
+  /**
+   * Steering sent into the running Task and not delivered yet, oldest first, with what each
+   * offers: drawn after the last item as the person's messages, marked as waiting
+   * (pending-steering.tsx). The main conversation's only; nested levels never draw it.
+   */
+  steering?: { pending: readonly PendingSteeringInfo[] } & PendingSteeringActions;
 }
 
 /**
@@ -281,7 +289,9 @@ export function MessageItems({ items, ctx }: { items: ChatItem[]; ctx: StreamRen
    * had manually expanded would collapse the moment the reply finishes.
    *
    * User messages never enter this container: they have their own footer, and including them
-   * would make hovering a user message also light up the AI's stats row.
+   * would make hovering a user message also light up the AI's stats row. A steer is one of them:
+   * it is drawn as the person's message, so the reply around it splits into two containers, and
+   * the Task's stats row surfaces with the part after it.
    */
   const nodes: ReactNode[] = [];
   let turn: { seg: Seg; i: number }[] = [];
@@ -302,6 +312,12 @@ export function MessageItems({ items, ctx }: { items: ChatItem[]; ctx: StreamRen
     const seg = segs[i]!;
     const isUserMsg =
       seg.type === "single" && (seg.item.kind === "user_text" || seg.item.kind === "user_image");
+    if (seg.type === "single" && seg.item.kind === "user_steering") {
+      // The person's message, but no outline entry: a steer starts no Task (outline-model.ts).
+      flushTurn();
+      nodes.push(renderSeg(seg, i));
+      continue;
+    }
     if (isUserMsg) {
       flushTurn();
       // Outline jump anchor, top level only (ctx.origin is empty just for the main
@@ -760,6 +776,17 @@ export function MessageStream({
               <FindRevealContext.Provider value={revealedForFind}>
                 <ElidedBodiesContext.Provider value={ctx.bodies ?? null}>
                   <MessageItems items={items} ctx={ctx} />
+                  {ctx.steering !== undefined && ctx.steering.pending.length > 0 && (
+                    <PendingSteering
+                      items={ctx.steering.pending}
+                      {...(ctx.steering.onInterrupt !== undefined
+                        ? { onInterrupt: ctx.steering.onInterrupt }
+                        : {})}
+                      {...(ctx.steering.onRecall !== undefined
+                        ? { onRecall: ctx.steering.onRecall }
+                        : {})}
+                    />
+                  )}
                 </ElidedBodiesContext.Provider>
               </FindRevealContext.Provider>
             </WorkspaceLinksProvider>

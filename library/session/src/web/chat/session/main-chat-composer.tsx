@@ -106,18 +106,22 @@ export function useMainChatComposer(scope: ReturnType<typeof useMainChatSends>) 
   // content (text / images / files) and the input area restores it as the draft. A 409 —
   // not_pending (steering already delivered) or follow_up_started (the follow-up already
   // became a task) — surfaces as a toast, each with its own sentence; the queued hint
-  // retires on its own via the re-broadcast task_state.
+  // retires on its own via the re-broadcast task_state. A recalled steer's pending bubble
+  // leaves the transcript at once, as its text lands in the composer.
+  const { forgetSteering } = stream;
   const onRecallSteering = useCallback(
     async (steerId: string) => {
       if (!selected) return null;
       try {
-        return await api.recallSteer(selected.sessionId, steerId);
+        const recalled = await api.recallSteer(selected.sessionId, steerId);
+        forgetSteering(steerId);
+        return recalled;
       } catch (e) {
         toastApiError(e);
         return null;
       }
     },
-    [selected],
+    [selected, forgetSteering],
   );
 
   const onRecallFollowUp = useCallback(

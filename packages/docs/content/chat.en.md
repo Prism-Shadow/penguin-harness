@@ -115,7 +115,7 @@ While a Task runs, the composer stays live and the toolbar keeps a single action
 
 When you type while a Task runs, the button sends according to the **Mid-run send mode** at the bottom of the + menu. The choice is remembered in this browser.
 
-- **Steer** (the default): the button reads **Send to the running agent**. Your text, images and files reach the agent with its next turn, and the message shows as **User steering**.
+- **Steer** (the default): the button reads **Send to the running agent**. Your text, images and files reach the agent with its next turn. The message shows as your bubble, like any message you send: at the end of the conversation, marked "Pending", until it is delivered, and then where the agent received it.
 - **Queue**: the button reads **Queue as the next message**. The server holds the message and sends it as an ordinary new message when the run finishes. Until then, a line above the composer shows each queued message ("Follow-up queued — sent when this run finishes: …"). The queue survives a page reload.
 - **Interrupt**: the button reads **Interrupt and send**. The run stops at once and the message goes out right after the turn it cut, carrying whatever the agent had done and written so far. Steering that had not been delivered yet comes back to the composer, as it does on **Stop**. While the run winds down, a line above the composer reads "Interrupting — sent next: …".
 
@@ -127,7 +127,7 @@ Some drafts cannot be steered:
 
 ### Recall a message or send it now
 
-A steering message that has not reached the agent yet ("Steering queued — delivered with the next turn: …") and each queued follow-up end in a **Recall** button, a curved arrow. It puts the message back into the composer, in front of what you have typed, attachments included, so you can edit and send it again.
+Each queued follow-up ends in a **Recall** button, a curved arrow; a steering message that has not reached the agent yet shows the same button beside "Pending" when you point at its bubble. It puts the message back into the composer, in front of what you have typed, attachments included, so you can edit and send it again.
 
 Before the Recall button sits an **Interrupt** text link. It works like sending in Interrupt mode: the run stops and the message goes out right away.
 

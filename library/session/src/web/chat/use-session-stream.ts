@@ -96,8 +96,14 @@ export interface SessionStreamState {
   taskState: SessionStatus;
   /** Queued follow-up count from the stream's task_state events (auto-sent once the session is idle). */
   queuedFollowUps: number;
-  /** Steering messages queued on the server but not yet delivered (from task_state events): keeps the composer's hint and its content across reloads. */
-  pendingSteering: PendingSteeringInfo[];
+  /**
+   * Steering sent into the running Task and not yet delivered (the server's mirror, handed over
+   * to each delivered record in one update): the transcript draws them at its end. Survives
+   * reloads, since the mirror rides the subscription snapshot.
+   */
+  pendingSteering: readonly PendingSteeringInfo[];
+  /** This page took a pending steering message back (recalled or interrupted): it leaves the transcript now. */
+  forgetSteering: (steerId: string) => void;
   /** Steering a finished run never delivered (from task_state events): the composer takes each back into its draft, so an interrupt never eats the typed message. */
   returnedSteering: PendingSteeringInfo[];
   /** Queued follow-up tasks (from task_state events): per-entry content + recall handle; empty on old servers (the count above still renders a plain hint). */
@@ -146,6 +152,7 @@ export interface SessionStreamState {
 
 const EMPTY_PENDING: ReadonlyMap<string, PendingApproval> = new Map();
 const EMPTY_PREFIX: readonly ChatItem[] = [];
+const NO_STEERING: readonly PendingSteeringInfo[] = [];
 const EMPTY_SUBAGENTS: ReadonlyMap<string, StreamModel> = new Map();
 const IDLE_OLDER: OlderHistoryState = {
   hasMore: false,
@@ -181,7 +188,6 @@ export function useSessionStream(
   const [loading, setLoading] = useState(true);
   const [taskState, setTaskState] = useState<SessionStatus>(initialStatus);
   const [queuedFollowUps, setQueuedFollowUps] = useState(0);
-  const [pendingSteering, setPendingSteering] = useState<PendingSteeringInfo[]>([]);
   const [returnedSteering, setReturnedSteering] = useState<PendingSteeringInfo[]>([]);
   const [pendingFollowUps, setPendingFollowUps] = useState<PendingFollowUpInfo[]>([]);
   const [subagents, setSubagents] = useState<SubagentRuntimeInfo[]>([]);
@@ -282,7 +288,6 @@ export function useSessionStream(
       setDescribes({ sessionId: null, source });
       setTaskState("idle");
       setQueuedFollowUps(0);
-      setPendingSteering([]);
       setReturnedSteering([]);
       setPendingFollowUps([]);
       setSubagents([]);
@@ -304,7 +309,6 @@ export function useSessionStream(
     setTaskState(initialStatus);
     setGoal(null);
     setQueuedFollowUps(0);
-    setPendingSteering([]);
     setReturnedSteering([]);
     setPendingFollowUps([]);
     setSubagents([]);
@@ -356,7 +360,6 @@ export function useSessionStream(
       },
       onTaskState: setTaskState,
       onQueuedFollowUps: setQueuedFollowUps,
-      onPendingSteering: setPendingSteering,
       onReturnedSteering: setReturnedSteering,
       onPendingFollowUps: setPendingFollowUps,
       onSubagents: setSubagents,
@@ -446,6 +449,10 @@ export function useSessionStream(
     controllerRef.current?.retryNow();
   }, []);
 
+  const forgetSteering = useCallback((steerId: string) => {
+    controllerRef.current?.forgetSteering(steerId);
+  }, []);
+
   const bodiesRef = useRef<ElidedBodies>({
     load: (item) => controllerRef.current?.loadBodies(item),
   });
@@ -472,7 +479,8 @@ export function useSessionStream(
       (!!sessionId && (describes.source !== source || describes.sessionId !== sessionId)),
     taskState,
     queuedFollowUps,
-    pendingSteering,
+    pendingSteering: controllerRef.current?.pendingSteering ?? NO_STEERING,
+    forgetSteering,
     returnedSteering,
     pendingFollowUps,
     subagents,
