@@ -44,7 +44,9 @@ async function bindL0OrExit(
     progress.done();
     if (!(error instanceof RootInUse)) throw error;
     console.error(error.message);
-    console.error(`Existing instance: http://localhost:${error.owner.port}/`);
+    if (error.owner !== null) {
+      console.error(`Existing instance: http://localhost:${error.owner.port}/`);
+    }
     process.exit(EXIT_ALREADY_RUNNING);
   }
 }

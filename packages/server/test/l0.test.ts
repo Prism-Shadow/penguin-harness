@@ -105,8 +105,13 @@ it("serializes concurrent binds on empty and stale roots without clobbering the 
         expect(readServerLock(root)?.port).toBe(winner.port);
         for (const loser of losers) {
           expect(loser.reason).toBeInstanceOf(RootInUse);
-          expect((loser.reason as RootInUse).owner.port).toBe(winner.port);
+          const owner = (loser.reason as RootInUse).owner;
+          if (!seedStale && owner !== null) expect(owner.port).toBe(winner.port);
         }
+        // Once bound and published, any further contender observes the live owner's metadata.
+        const postBind = await startL0(options).catch((err: unknown) => err);
+        expect(postBind).toBeInstanceOf(RootInUse);
+        expect((postBind as RootInUse).owner?.port).toBe(winner.port);
         expect((await fetch(`http://127.0.0.1:${winner.port}/`)).status).toBe(503);
       } finally {
         await winner.close();
@@ -527,13 +532,18 @@ it("keeps listener, l0, and pre-bind index free of the full Core barrel and uppe
     const listener = await inspect("../src/hmr/listener.ts");
     expect(listener.inputs.filter((k) => /penguin-core|packages\/core/.test(k))).toEqual([]);
 
+    const lockGraph = await inspect("../src/lock.ts");
+    expect(lockGraph.inputs.filter((k) => /fs-native-extensions/.test(k))).toEqual([]);
+
     const l0 = await inspect("../src/l0.ts");
     const indexPreBind = await inspect("../src/index.ts", ["./boot.js"]);
     for (const [name, graph] of [
       ["listener.ts", listener],
+      ["lock.ts", lockGraph],
       ["l0.ts", l0],
       ["index.ts (pre-bind)", indexPreBind],
     ] as const) {
+      expect(graph.inputs.filter((k) => /fs-native-extensions/.test(k))).toEqual([]);
       for (const pattern of forbidden) {
         const hits = graph.inputs.filter((input) => pattern.test(input));
         expect(hits, `${name} unexpectedly pulled ${pattern}`).toEqual([]);

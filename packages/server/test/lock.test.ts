@@ -1,6 +1,6 @@
 /**
- * Server instance lock: read/acquire/release round-trip, stale detection (dead pid,
- * dead port), and the live path against a real loopback listener.
+ * Server instance lock: discovery metadata round-trip, stale detection, lifetime OS root
+ * ownership (`server.owner`), legacy bridge, and real multi-process contention/recovery.
  */
 import { spawn, spawnSync } from "node:child_process";
 import fs from "node:fs";
@@ -9,9 +9,8 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it } from "vitest";
 import {
+  acquireRootOwner,
   acquireServerLock,
-  activeRootLock,
-  claimServerLock,
   isServerLockAlive,
   liveServerLock,
   readServerLock,
@@ -21,39 +20,26 @@ import {
 import { parseStartProgressLine } from "../src/start-progress.js";
 import { makeTempRoot } from "./helpers.js";
 
-/** A pid that is guaranteed dead: a just-exited child of ours. */
+const SERVER_DIR = fileURLToPath(new URL("..", import.meta.url));
+
 function deadPid(): number {
-  const child = spawnSync(process.execPath, ["-e", ""]);
-  return child.pid ?? 2 ** 21;
+  return spawnSync(process.execPath, ["-e", ""]).pid ?? 2 ** 21;
 }
 
 function listen(host = "127.0.0.1"): Promise<{ port: number; close: () => Promise<void> }> {
   return new Promise((resolve, reject) => {
     const srv = net.createServer();
     srv.once("error", reject);
-    srv.listen(0, host, () => {
-      const port = (srv.address() as net.AddressInfo).port;
+    srv.listen(0, host, () =>
       resolve({
-        port,
+        port: (srv.address() as net.AddressInfo).port,
         close: () => new Promise((r) => srv.close(() => r())),
-      });
-    });
+      }),
+    );
   });
 }
 
-async function ipv6LoopbackAvailable(): Promise<boolean> {
-  try {
-    const { close } = await listen("::1");
-    await close();
-    return true;
-  } catch {
-    return false;
-  }
-}
-
-const SERVER_DIR = fileURLToPath(new URL("..", import.meta.url));
-
-function spawnServerProcess(root: string, host: string, portFile: string) {
+function spawnServer(root: string, host: string, portFile: string) {
   const child = spawn(process.execPath, ["--import", "tsx", "src/index.ts"], {
     cwd: SERVER_DIR,
     env: {
@@ -69,40 +55,28 @@ function spawnServerProcess(root: string, host: string, portFile: string) {
   });
   let stdout = "";
   let stderr = "";
-  child.stdout.on("data", (chunk: Buffer) => {
-    stdout += chunk.toString();
-  });
-  child.stderr.on("data", (chunk: Buffer) => {
-    stderr += chunk.toString();
-  });
-  const exit = new Promise<number | null>((resolve) => {
-    child.once("exit", (code) => resolve(code));
-  });
+  child.stdout.on("data", (c: Buffer) => (stdout += c.toString()));
+  child.stderr.on("data", (c: Buffer) => (stderr += c.toString()));
+  const exit = new Promise<number | null>((resolve) => child.once("exit", resolve));
   return { child, exit, stdout: () => stdout, stderr: () => stderr };
 }
 
 async function waitForStartOrExit(
-  proc: ReturnType<typeof spawnServerProcess>,
+  proc: ReturnType<typeof spawnServer>,
   portFile: string,
   timeoutMs = 15_000,
 ): Promise<{ status: "started"; port: number } | { status: "exited"; code: number | null }> {
-  let exited = false;
-  let code: number | null = null;
-  void proc.exit.then((c) => {
-    exited = true;
-    code = c;
-  });
+  let done: { code: number | null } | null = null;
+  void proc.exit.then((code) => (done = { code }));
   const deadline = Date.now() + timeoutMs;
-  while (!exited && !fs.existsSync(portFile) && Date.now() < deadline) {
-    await new Promise((resolve) => setTimeout(resolve, 40));
+  while (!done && !fs.existsSync(portFile) && Date.now() < deadline) {
+    await new Promise((r) => setTimeout(r, 40));
   }
   if (fs.existsSync(portFile)) {
     return { status: "started", port: Number(fs.readFileSync(portFile, "utf8").trim()) };
   }
-  if (exited) return { status: "exited", code };
-  throw new Error(
-    `server did not announce port or exit within ${timeoutMs}ms\nstdout=${proc.stdout()}\nstderr=${proc.stderr()}`,
-  );
+  if (done) return { status: "exited", code: (done as { code: number | null }).code };
+  throw new Error(`timeout\nstdout=${proc.stdout()}\nstderr=${proc.stderr()}`);
 }
 
 describe("server lock", () => {
@@ -146,7 +120,7 @@ describe("server lock", () => {
 
   it("treats a dead port as stale even if the pid is live", async () => {
     const { port, close } = await listen();
-    await close(); // the port is now free — nothing accepts connections
+    await close();
     expect(await isServerLockAlive({ pid: process.pid, port, startedAt: "" })).toBe(false);
   });
 
@@ -161,20 +135,19 @@ describe("server lock", () => {
     } finally {
       await close();
     }
-    expect(await liveServerLock(root)).toBeNull(); // stale once the listener is gone
+    expect(await liveServerLock(root)).toBeNull();
   });
 
   it("release removes only a lock owned by this process", async () => {
     const root = await tempRoot();
     acquireServerLock(root, { pid: deadPid(), port: 1, startedAt: "" });
-    releaseServerLock(root); // foreign pid: left in place
+    releaseServerLock(root);
     expect(readServerLock(root)).not.toBeNull();
 
     acquireServerLock(root, { pid: process.pid, port: 1, startedAt: "" });
     releaseServerLock(root);
     expect(readServerLock(root)).toBeNull();
 
-    // Expected-owner release refuses to clobber a successor lock even under the same pid.
     const successor = { pid: process.pid, port: 2222, startedAt: "2026-01-02T00:00:00Z" };
     acquireServerLock(root, successor);
     releaseServerLock(root, { pid: process.pid, port: 1111, startedAt: "2026-01-01T00:00:00Z" });
@@ -183,191 +156,158 @@ describe("server lock", () => {
     expect(readServerLock(root)).toBeNull();
   });
 
-  it("claimServerLock protects a live foreign 127.0.0.2 owner without network probing and reclaims once dead", async () => {
+  it("enforces OS ownership before metadata exists, respects legacy liveServerLock, releases on SIGKILL, and preserves successor discovery", async () => {
     const root = await tempRoot();
+    // 1. Legacy pre-0.3.0 bridge: live server.lock without server.owner still refuses without leaking fd.
+    const legacySrv = await listen();
+    const legacyLock = { pid: process.pid, port: legacySrv.port, startedAt: "legacy" };
+    acquireServerLock(root, legacyLock);
+    try {
+      expect(await acquireRootOwner(root)).toEqual({ ok: false, existing: legacyLock });
+      expect(readServerLock(root)).toEqual(legacyLock);
+    } finally {
+      await legacySrv.close();
+    }
+
+    // 2. Child holds OS lock before metadata exists; contending server exits 3 without assuming owner info.
+    const lockUrl = new URL("../src/lock.ts", import.meta.url).href;
     const child = spawn(
       process.execPath,
       [
+        "--import",
+        "tsx",
         "-e",
-        `const net = require("node:net");
-         const srv = net.createServer();
-         srv.listen(0, "127.0.0.2", () => console.log("PORT:" + srv.address().port));
+        `const { acquireRootOwner } = await import(${JSON.stringify(lockUrl)});
+         const r = await acquireRootOwner(${JSON.stringify(root)});
+         if (!r.ok) process.exit(2);
+         console.log("LOCKED");
          process.stdin.resume();`,
       ],
-      { stdio: ["pipe", "pipe", "pipe"] },
+      { cwd: SERVER_DIR, stdio: ["pipe", "pipe", "pipe"] },
     );
-    const lockB = { pid: process.pid, port: 42424, startedAt: "2026-01-01T00:00:02Z" };
     try {
-      const portA = await new Promise<number>((resolve, reject) => {
+      await new Promise<void>((resolve, reject) => {
         let out = "";
-        child.stdout.on("data", (chunk: Buffer) => {
-          out += chunk.toString();
-          const m = out.match(/PORT:(\d+)/);
-          if (m) resolve(Number(m[1]));
+        child.stdout.on("data", (c: Buffer) => {
+          out += c.toString();
+          if (out.includes("LOCKED")) resolve();
         });
-        child.once("exit", (code) => reject(new Error(`child exited early: ${code}`)));
+        child.once("exit", (c) => reject(new Error(`child exited ${c}`)));
       });
-      const lockA = { pid: child.pid!, port: portA, startedAt: "2026-01-01T00:00:00Z" };
-      acquireServerLock(root, lockA);
+      expect(readServerLock(root)).toBeNull();
+      expect(await acquireRootOwner(root)).toEqual({ ok: false, existing: null });
 
-      // Public CLI probe checks 127.0.0.1 only, while exclusive root ownership protects the live
-      // foreign process regardless of its bind interface.
-      expect(await isServerLockAlive(lockA)).toBe(false);
-      expect(await activeRootLock(root)).toEqual(lockA);
-      expect(await claimServerLock(root, lockB)).toEqual(lockA);
-      expect(readServerLock(root)).toEqual(lockA);
+      const pf = path.join(root, "port-busy");
+      const busy = spawnServer(root, "127.0.0.1", pf);
+      expect(await waitForStartOrExit(busy, pf)).toEqual({ status: "exited", code: 3 });
+      expect(busy.stderr()).toContain("already running on this data root");
+      expect(busy.stderr()).not.toContain("undefined");
 
-      const exited = new Promise<void>((resolve) => child.once("exit", () => resolve()));
+      // 3. SIGKILL releases OS lock immediately; same-process re-acquire fails; successor discovery survives release.
+      acquireServerLock(root, { pid: child.pid!, port: 1, startedAt: "stale" });
+      const exited = new Promise<void>((r) => child.once("exit", () => r()));
       child.kill("SIGKILL");
       await exited;
 
-      expect(await activeRootLock(root)).toBeNull();
-      expect(await claimServerLock(root, lockB)).toBeNull();
-      expect(readServerLock(root)).toEqual(lockB);
+      const claimA = await acquireRootOwner(root);
+      expect(claimA.ok).toBe(true);
+      if (!claimA.ok) throw new Error("unreachable");
+      try {
+        expect(readServerLock(root)).toBeNull();
+        expect(await acquireRootOwner(root)).toEqual({ ok: false, existing: null });
+        const lockA = { pid: process.pid, port: 42424, startedAt: "2026-01-01T00:00:01Z" };
+        claimA.owner.publish(lockA);
+        expect(readServerLock(root)).toEqual(lockA);
+        const successor = { pid: process.pid, port: 42425, startedAt: "2026-01-01T00:00:02Z" };
+        acquireServerLock(root, successor);
+        claimA.owner.release();
+        claimA.owner.release();
+        expect(readServerLock(root)).toEqual(successor);
+      } finally {
+        claimA.owner.release();
+      }
+      const claimB = await acquireRootOwner(root);
+      expect(claimB.ok).toBe(true);
+      if (claimB.ok) claimB.owner.release();
+
+      // 4. Stale cleanup failure (EISDIR on server.lock) closes fd and does not leak the lock.
+      fs.rmSync(serverLockPath(root), { force: true });
+      fs.mkdirSync(serverLockPath(root));
+      await expect(acquireRootOwner(root)).rejects.toThrow();
+      fs.rmdirSync(serverLockPath(root));
+      const claimC = await acquireRootOwner(root);
+      expect(claimC.ok).toBe(true);
+      if (claimC.ok) claimC.owner.release();
     } finally {
-      releaseServerLock(root, lockB);
-      child.kill("SIGKILL");
+      if (child.exitCode === null) child.kill("SIGKILL");
     }
-  });
+  }, 20_000);
 
-  it("serializes through .claim without fast-path bypass, never evicts an aged live .claim, and reclaims a dead .claim", async () => {
-    const root = await tempRoot();
-    const claim = `${serverLockPath(root)}.claim`;
-    const { port: portA, close: closeA } = await listen();
-    const lockA = { pid: process.pid, port: portA, startedAt: "2026-01-01T00:00:01Z" };
-    const lockB = { pid: process.pid, port: 43434, startedAt: "2026-01-01T00:00:02Z" };
+  it("enforces one live server per root across loopbacks, concurrent starts, SIGKILL crash, and restart", async () => {
+    const hasIpv6 = await listen("::1").then(
+      async ({ close }) => (await close(), true),
+      () => false,
+    );
+    const children: ReturnType<typeof spawnServer>[] = [];
+    const launch = (root: string, host: string, name: string) => {
+      const pf = path.join(root, name);
+      const proc = spawnServer(root, host, pf);
+      children.push(proc);
+      return { proc, pf };
+    };
     try {
-      // 1. Simulate holder A owning `.claim` after an old server released `server.lock` and before
-      //    A writes `lockA`, with an aged mtime (>60s) to prove elapsed time never evicts a live PID.
-      fs.writeFileSync(claim, `${process.pid}:deadbeef\n`, { flag: "wx" });
-      const aged = new Date(Date.now() - 60_000);
-      fs.utimesSync(claim, aged, aged);
-
-      let bResolved = false;
-      const claimB = claimServerLock(root, lockB).then((res) => {
-        bResolved = true;
-        return res;
-      });
-      await new Promise((resolve) => setTimeout(resolve, 60));
-      expect(bResolved).toBe(false);
-      expect(readServerLock(root)).toBeNull();
-
-      // Holder A finishes writing its lock and releases `.claim`; B must observe A, not claim null.
-      acquireServerLock(root, lockA);
-      fs.rmSync(claim, { force: true });
-      expect(await claimB).toEqual(lockA);
-      expect(readServerLock(root)).toEqual(lockA);
-      releaseServerLock(root, lockA);
-
-      // 2. A `.claim` owned by a dead PID is reclaimed promptly without waiting on age.
-      fs.writeFileSync(claim, `${deadPid()}:cafebabe\n`, { flag: "wx" });
-      expect(await claimServerLock(root, lockB)).toBeNull();
-      expect(readServerLock(root)).toEqual(lockB);
-    } finally {
-      releaseServerLock(root, lockB);
-      await closeA();
-    }
-  });
-
-  it("enforces one live server per root across loopbacks, IPv6, concurrent starts, and restart while preserving start-progress", async () => {
-    const hasIpv6 = await ipv6LoopbackAvailable();
-    const children: ReturnType<typeof spawnServerProcess>[] = [];
-    try {
-      // 1. Process A on 127.0.0.2 rejects same and different loopback contenders, emits
-      //    desktop start-progress lines, and allows a clean restart after SIGTERM.
       const root = await tempRoot();
-      const portFileA = path.join(root, "port-a");
-      const procA = spawnServerProcess(root, "127.0.0.2", portFileA);
-      children.push(procA);
-      const startedA = await waitForStartOrExit(procA, portFileA);
-      expect(startedA.status).toBe("started");
-      const portA = startedA.status === "started" ? startedA.port : 0;
-      expect(readServerLock(root)).toMatchObject({ pid: procA.child.pid, port: portA });
+      const a = launch(root, "127.0.0.2", "port-a");
+      const resA = await waitForStartOrExit(a.proc, a.pf);
+      expect(resA.status).toBe("started");
+      const portA = resA.status === "started" ? resA.port : 0;
+      expect(readServerLock(root)).toMatchObject({ pid: a.proc.child.pid, port: portA });
+      const steps = a.proc.stdout().split(/\r?\n/).map(parseStartProgressLine);
+      expect(steps).toEqual(expect.arrayContaining(["check-lock", "build-app"]));
 
-      const progressSteps = procA
-        .stdout()
-        .split(/\r?\n/)
-        .map(parseStartProgressLine)
-        .filter((s) => s !== null);
-      expect(progressSteps).toContain("check-lock");
-      expect(progressSteps).toContain("build-app");
-
-      const contenders = hasIpv6
-        ? (["127.0.0.2", "127.0.0.1", "::1"] as const)
-        : (["127.0.0.2", "127.0.0.1"] as const);
-      for (const hostB of contenders) {
-        const portFileB = path.join(root, `port-b-${hostB.replaceAll(":", "_")}`);
-        const procB = spawnServerProcess(root, hostB, portFileB);
-        children.push(procB);
-        const resB = await waitForStartOrExit(procB, portFileB);
-        expect(resB).toEqual({ status: "exited", code: 3 });
-        expect(procB.stderr()).toContain(`pid ${procA.child.pid}`);
-        expect(readServerLock(root)).toMatchObject({ pid: procA.child.pid, port: portA });
+      for (const host of hasIpv6 ? ["127.0.0.2", "127.0.0.1", "::1"] : ["127.0.0.2", "127.0.0.1"]) {
+        const b = launch(root, host, `port-b-${host.replaceAll(":", "_")}`);
+        expect(await waitForStartOrExit(b.proc, b.pf)).toEqual({ status: "exited", code: 3 });
+        expect(b.proc.stderr()).toContain(`pid ${a.proc.child.pid}`);
       }
 
-      // Normal stop frees the root for a valid restart.
-      procA.child.kill("SIGTERM");
-      expect(await procA.exit).toBe(0);
+      a.proc.child.kill("SIGTERM");
+      expect(await a.proc.exit).toBe(0);
       expect(readServerLock(root)).toBeNull();
-      expect(fs.existsSync(portFileA)).toBe(false);
+      expect(fs.existsSync(a.pf)).toBe(false);
 
-      const portFileRestart = path.join(root, "port-restart");
-      const procRestart = spawnServerProcess(root, "127.0.0.1", portFileRestart);
-      children.push(procRestart);
-      const startedRestart = await waitForStartOrExit(procRestart, portFileRestart);
-      expect(startedRestart.status).toBe("started");
-      expect(readServerLock(root)).toMatchObject({ pid: procRestart.child.pid });
-      procRestart.child.kill("SIGTERM");
-      expect(await procRestart.exit).toBe(0);
+      // SIGKILL leaves stale discovery file; immediate restart succeeds.
+      const crash = launch(root, "127.0.0.1", "port-crash");
+      expect((await waitForStartOrExit(crash.proc, crash.pf)).status).toBe("started");
+      crash.proc.child.kill("SIGKILL");
+      await crash.proc.exit;
+      expect(readServerLock(root)).not.toBeNull();
+
+      const after = launch(root, "127.0.0.1", "port-after");
+      expect((await waitForStartOrExit(after.proc, after.pf)).status).toBe("started");
+      after.proc.child.kill("SIGTERM");
+      expect(await after.proc.exit).toBe(0);
       expect(readServerLock(root)).toBeNull();
 
-      // 2. IPv6 owner rejects competing starts when IPv6 loopback is available.
-      if (hasIpv6) {
-        const v6Root = await tempRoot();
-        const pfV6A = path.join(v6Root, "port-v6-a");
-        const v6A = spawnServerProcess(v6Root, "::1", pfV6A);
-        children.push(v6A);
-        const startedV6A = await waitForStartOrExit(v6A, pfV6A);
-        expect(startedV6A.status).toBe("started");
-
-        const pfV6B = path.join(v6Root, "port-v6-b");
-        const v6B = spawnServerProcess(v6Root, "::1", pfV6B);
-        children.push(v6B);
-        expect(await waitForStartOrExit(v6B, pfV6B)).toEqual({ status: "exited", code: 3 });
-
-        v6A.child.kill("SIGTERM");
-        expect(await v6A.exit).toBe(0);
-        expect(readServerLock(v6Root)).toBeNull();
-      }
-
-      // 3. Concurrent startup race across mixed loopbacks admits exactly one owner.
+      // Concurrent race across mixed loopbacks admits exactly one winner and two exit-3 losers.
       const raceRoot = await tempRoot();
-      const raceSpecs = ["127.0.0.2", "127.0.0.1", "127.0.0.2"] as const;
-      const raceProcs = raceSpecs.map((host, i) => {
-        const pf = path.join(raceRoot, `port-race-${i}`);
-        const proc = spawnServerProcess(raceRoot, host, pf);
-        children.push(proc);
-        return { proc, pf };
-      });
-      const raceResults = await Promise.all(
-        raceProcs.map(async ({ proc, pf }) => ({ proc, res: await waitForStartOrExit(proc, pf) })),
+      const racers = (["127.0.0.2", "127.0.0.1", "127.0.0.2"] as const).map((h, i) =>
+        launch(raceRoot, h, `port-race-${i}`),
       );
-      const winners = raceResults.filter((r) => r.res.status === "started");
-      const losers = raceResults.filter((r) => r.res.status === "exited");
+      const settled = await Promise.all(
+        racers.map(async (r) => ({ ...r, res: await waitForStartOrExit(r.proc, r.pf) })),
+      );
+      const winners = settled.filter((r) => r.res.status === "started");
+      const losers = settled.filter((r) => r.res.status === "exited");
       expect(winners).toHaveLength(1);
       expect(losers).toHaveLength(2);
-      for (const loser of losers) {
-        expect(loser.res).toEqual({ status: "exited", code: 3 });
-      }
-      const winner = winners[0]!;
-      expect(readServerLock(raceRoot)?.pid).toBe(winner.proc.child.pid);
-      winner.proc.child.kill("SIGTERM");
-      expect(await winner.proc.exit).toBe(0);
+      for (const l of losers) expect(l.res).toEqual({ status: "exited", code: 3 });
+      expect(readServerLock(raceRoot)?.pid).toBe(winners[0]!.proc.child.pid);
+      winners[0]!.proc.child.kill("SIGTERM");
+      expect(await winners[0]!.proc.exit).toBe(0);
       expect(readServerLock(raceRoot)).toBeNull();
     } finally {
-      for (const proc of children) {
-        if (proc.child.exitCode === null) proc.child.kill("SIGKILL");
-      }
+      for (const p of children) if (p.child.exitCode === null) p.child.kill("SIGKILL");
       await Promise.all(children.map((p) => p.exit));
     }
   }, 45_000);

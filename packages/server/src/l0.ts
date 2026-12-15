@@ -2,7 +2,6 @@
  * The listening process owns the port and the root lock. The product is not an import of
  * this module: it can be loaded after bind, and only activate() may start its first tree.
  */
-import fs from "node:fs";
 import { once } from "node:events";
 import type { AddressInfo } from "node:net";
 import type { Server } from "node:http";
@@ -14,7 +13,7 @@ import {
   type PlatformBundle,
   type Replace,
 } from "@prismshadow/penguin-hmr";
-import { activeRootLock, claimServerLock, releaseServerLock, type ServerLock } from "./lock.js";
+import { acquireRootOwner, type RootOwner, type ServerLock } from "./lock.js";
 import {
   closePlatformServer,
   listenForPlatform,
@@ -23,21 +22,14 @@ import {
 } from "./hmr/listener.js";
 
 export class RootInUse extends Error {
-  constructor(readonly owner: { pid: number; port: number }) {
-    super(`Another PenguinHarness server is already running on this data root (pid ${owner.pid}).`);
+  constructor(readonly owner: ServerLock | null) {
+    super(
+      owner !== null
+        ? `Another PenguinHarness server is already running on this data root (pid ${owner.pid}).`
+        : "Another PenguinHarness server is already running on this data root.",
+    );
     this.name = "RootInUse";
   }
-}
-
-async function claimDataRoot(root: string, port: number): Promise<ServerLock> {
-  const candidate: ServerLock = {
-    pid: process.pid,
-    port,
-    startedAt: new Date().toISOString(),
-  };
-  const owner = await claimServerLock(root, candidate);
-  if (owner !== null) throw new RootInUse(owner);
-  return candidate;
 }
 
 /** Best-effort `::1` companion bind so `localhost` previews resolve alongside `127.0.0.1`. */
@@ -70,27 +62,30 @@ async function bindIpv6Companion(
 async function bindListenersAndLock(
   options: ListenAddress & { root: string },
   current: () => PlatformFetchTarget | undefined,
-): Promise<{ port: number; listeners: Server[]; ownedLock: ServerLock }> {
+): Promise<{ port: number; listeners: Server[]; owner: RootOwner }> {
   const { root, host } = options;
-  const existing = await activeRootLock(root);
-  if (existing) throw new RootInUse(existing);
-  fs.mkdirSync(root, { recursive: true });
-
-  const primary = listenForPlatform(options, current) as Server;
-  await once(primary, "listening");
-  const port = (primary.address() as AddressInfo).port;
-  const listeners: Server[] = [primary];
-  let ownedLock: ServerLock | null = null;
+  const claim = await acquireRootOwner(root);
+  if (!claim.ok) throw new RootInUse(claim.existing);
+  const { owner } = claim;
+  const listeners: Server[] = [];
   try {
-    ownedLock = await claimDataRoot(root, port);
+    const primary = listenForPlatform(options, current) as Server;
+    await once(primary, "listening");
+    listeners.push(primary);
+    const port = (primary.address() as AddressInfo).port;
+    owner.publish({
+      pid: process.pid,
+      port,
+      startedAt: new Date().toISOString(),
+    });
     if (host === "127.0.0.1" || host === "localhost") {
       const companion = await bindIpv6Companion(port, current);
       if (companion !== null) listeners.push(companion);
     }
-    return { port, listeners, ownedLock };
+    return { port, listeners, owner };
   } catch (error) {
     await Promise.all(listeners.map(closePlatformServer));
-    if (ownedLock !== null) releaseServerLock(root, ownedLock);
+    owner.release();
     throw error;
   }
 }
@@ -132,9 +127,7 @@ function createActivationDisposer<Api extends Park>(store: HmrHost<Api>) {
 export async function startL0(options: ListenAddress & { root: string }) {
   const { root } = options;
   let app: PlatformFetchTarget | undefined;
-  const bound = await bindListenersAndLock(options, () => app);
-  const { port, listeners } = bound;
-  let ownedLock: ServerLock | null = bound.ownedLock;
+  const { port, listeners, owner } = await bindListenersAndLock(options, () => app);
 
   let activeCleanup: (() => Promise<void>) | undefined;
   let activated = false;
@@ -201,10 +194,7 @@ export async function startL0(options: ListenAddress & { root: string }) {
     } catch (err) {
       cleanupErr = err;
     } finally {
-      if (ownedLock !== null) {
-        releaseServerLock(root, ownedLock);
-        ownedLock = null;
-      }
+      owner.release();
     }
     if (cleanupErr !== undefined) throw cleanupErr;
   }
