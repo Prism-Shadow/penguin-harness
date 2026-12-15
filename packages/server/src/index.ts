@@ -12,7 +12,7 @@ import { config as loadDotenv } from "dotenv";
 import { nodeFloorRefusal } from "@prismshadow/penguin-core/runtime-env";
 import { resolveListenOptions } from "./hmr/listen-options.js";
 import { startL0, RootInUse, type L0 } from "./l0.js";
-import { startProgress } from "./start-progress.js";
+import { startProgress, type StartProgress } from "./start-progress.js";
 
 /** Exit code for a Node below the floor (core's node-floor.ts): a plain failure. */
 const EXIT_NODE_BELOW_FLOOR = 1;
@@ -20,21 +20,26 @@ const EXIT_NODE_BELOW_FLOOR = 1;
 /** Exit code for "another server already owns this data root" (see lock.ts). */
 const EXIT_ALREADY_RUNNING = 3;
 
-async function main(): Promise<void> {
+interface ShutdownBridge {
+  setShutdown(fn: (signal: string, exitCode?: number) => Promise<void>): void;
+  requestShutdown(signal: string, exitCode?: number): void;
+  isShuttingDown(): boolean;
+}
+
+function enforceNodeFloor(): void {
   const refusal = nodeFloorRefusal();
-  if (refusal !== null) {
-    console.error(refusal);
-    process.exit(EXIT_NODE_BELOW_FLOOR);
-  }
-  loadDotenv({ quiet: true });
+  if (refusal === null) return;
+  console.error(refusal);
+  process.exit(EXIT_NODE_BELOW_FLOOR);
+}
 
-  const listen = resolveListenOptions();
-  const progress = startProgress({ enabled: Boolean(process.env.PENGUIN_PORT_FILE?.trim()) });
-
-  let runtime: L0;
+async function bindL0OrExit(
+  listen: ReturnType<typeof resolveListenOptions>,
+  progress: StartProgress,
+): Promise<L0> {
   try {
     progress.step("check-lock");
-    runtime = await startL0(listen);
+    return await startL0(listen);
   } catch (error) {
     progress.done();
     if (!(error instanceof RootInUse)) throw error;
@@ -42,12 +47,15 @@ async function main(): Promise<void> {
     console.error(`Existing instance: http://localhost:${error.owner.port}/`);
     process.exit(EXIT_ALREADY_RUNNING);
   }
+}
 
-  // Early signal handlers are registered immediately once L0 owns the listener and root lock,
-  // before product code loads, so SIGINT/SIGTERM at any stage closes sockets and releases the
-  // lock. Leaving `exitCode` undefined preserves any preset `process.exitCode` (e.g.
-  // SERVER_RESTART_EXIT_CODE from services/process-restart.ts).
-  let shutdown: (signal: string, exitCode?: number) => Promise<void> = async (signal, exitCode) => {
+/**
+ * Installs early SIGINT/SIGTERM handlers once L0 owns the listener and root lock, before product
+ * code loads, so signals at any stage close sockets and release the lock. Leaving `exitCode`
+ * undefined preserves any preset `process.exitCode` (e.g. SERVER_RESTART_EXIT_CODE).
+ */
+function installSignalShutdown(runtime: L0, progress: StartProgress): ShutdownBridge {
+  let shutdown = async (signal: string, exitCode?: number): Promise<void> => {
     progress.done();
     console.log(`Received ${signal}, shutting down…`);
     try {
@@ -67,32 +75,46 @@ async function main(): Promise<void> {
   };
   process.on("SIGINT", () => requestShutdown("SIGINT"));
   process.on("SIGTERM", () => requestShutdown("SIGTERM"));
+  return {
+    setShutdown(fn) {
+      shutdown = fn;
+    },
+    requestShutdown,
+    isShuttingDown: () => shuttingDown,
+  };
+}
+
+async function cleanupStartupFailure(
+  runtime: L0,
+  progress: StartProgress,
+  signals: ShutdownBridge,
+): Promise<void> {
+  progress.done();
+  if (signals.isShuttingDown()) return;
+  try {
+    await runtime.close();
+  } catch (closeErr) {
+    console.error(
+      `[server] cleanup after startup failure failed: ${closeErr instanceof Error ? closeErr.message : String(closeErr)}`,
+    );
+  }
+}
+
+async function main(): Promise<void> {
+  enforceNodeFloor();
+  loadDotenv({ quiet: true });
+
+  const listen = resolveListenOptions();
+  const progress = startProgress({ enabled: Boolean(process.env.PENGUIN_PORT_FILE?.trim()) });
+  const runtime = await bindL0OrExit(listen, progress);
+  const signals = installSignalShutdown(runtime, progress);
 
   try {
     // Single lazy boundary: load the product graph only after L0 owns the listener and root lock.
     const { bootProduct } = await import("./boot.js");
-    await bootProduct(
-      runtime,
-      {
-        setShutdown(fn) {
-          shutdown = fn;
-        },
-        requestShutdown,
-        isShuttingDown: () => shuttingDown,
-      },
-      { progress },
-    );
+    await bootProduct(runtime, signals, { progress });
   } catch (error) {
-    progress.done();
-    if (!shuttingDown) {
-      try {
-        await runtime.close();
-      } catch (closeErr) {
-        console.error(
-          `[server] cleanup after startup failure failed: ${closeErr instanceof Error ? closeErr.message : String(closeErr)}`,
-        );
-      }
-    }
+    await cleanupStartupFailure(runtime, progress, signals);
     throw error;
   }
 }
