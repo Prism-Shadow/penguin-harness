@@ -42,6 +42,7 @@ import {
   assistantText,
   compactionBegin,
   compactionEnd,
+  sessionMeta,
   sessionUpdate,
   taskBegin,
   taskEnd,
@@ -50,6 +51,7 @@ import {
   toolCall,
   toolCallOutput,
   userText,
+  withOrigin,
 } from "@prismshadow/penguin-core";
 import { getMessages } from "@prismshadow/penguin-server/cli";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -1102,6 +1104,75 @@ describe("runTui management: guards, /settings, /session, /new, /hotkeys, and cy
 
     zhTui.term.pasteAndSubmit("/exit");
     await zhTui.done;
+  });
+
+  it("omits context 0% in /session when only child subagent usage exists and shows context once main usage arrives", async () => {
+    let turn = 0;
+    server.onTask = (session) => {
+      turn += 1;
+      if (turn === 1) {
+        return [
+          sessionMeta({
+            session_id: session.sessionId,
+            provider: "openai",
+            model_id: "gpt-5",
+            model_context_window: 128_000,
+            system_prompt: "",
+            agent_state: "/tmp/state",
+            workspace: "/tmp/demo-ws",
+            source: "cli",
+          }),
+          taskBegin(),
+          userText("run child"),
+          withOrigin(
+            tokenUsage(
+              { cache_read: 0, cache_write: 400, output: 100, total: 500 },
+              { cache_read: 0, cache_write: 400, output: 100, total: 500 },
+            ),
+            "sub-1",
+          ),
+          assistantText("Child only done."),
+          taskEnd(),
+        ];
+      }
+      return [
+        taskBegin(),
+        userText("run main"),
+        tokenUsage(
+          { cache_read: 32_000, cache_write: 32_000, output: 0, total: 64_000 },
+          { cache_read: 32_000, cache_write: 32_000, output: 0, total: 64_000 },
+        ),
+        assistantText("Main done."),
+        taskEnd(),
+      ];
+    };
+
+    const tui = launchTui({ workspace: "/tmp/demo-ws" }, {}, "en");
+    await vi.waitFor(() => expect(tui.term.started).toBe(true));
+
+    tui.term.pasteAndSubmit("run child");
+    await vi.waitFor(() => expect(tui.term.plainOutput()).toContain("Child only done."));
+
+    const markChildOnly = tui.term.mark();
+    tui.term.pasteAndSubmit("/session");
+    await vi.waitFor(() =>
+      expect(tui.term.normalizedSince(markChildOnly)).toContain("500 total tokens"),
+    );
+    const childOnlyOut = tui.term.normalizedSince(markChildOnly);
+    expect(childOnlyOut).not.toContain("0%");
+    expect(childOnlyOut).not.toContain("context 0/");
+
+    tui.term.pasteAndSubmit("run main");
+    await vi.waitFor(() => expect(tui.term.plainOutput()).toContain("Main done."));
+
+    const markMain = tui.term.mark();
+    tui.term.pasteAndSubmit("/session");
+    await vi.waitFor(() =>
+      expect(tui.term.normalizedSince(markMain)).toContain("context 64k/128k (50%)"),
+    );
+
+    tui.term.pasteAndSubmit("/exit");
+    await tui.done;
   });
 
   it("cycles ready models with Ctrl+P / Shift+Ctrl+P skipping keyless models, and cycles thinking with Shift+Tab", async () => {

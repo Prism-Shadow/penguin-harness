@@ -93,7 +93,8 @@ export function formatSessionDetails(input: SessionDetailsInput): string {
 
   const usage = state.usage;
   const usageParts: string[] = [];
-  if (usage.contextNow > 0 || usage.hasUsage) {
+  const hasMainContext = usage.hasMainContext === true || usage.contextNow > 0;
+  if (hasMainContext) {
     const ctxText =
       usage.contextWindow !== undefined
         ? `${humanizeTokens(usage.contextNow)}/${humanizeTokens(usage.contextWindow)}${
