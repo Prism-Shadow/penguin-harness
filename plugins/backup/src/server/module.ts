@@ -77,9 +77,7 @@ export class BackupModule {
       apply: () => reassembly.reassemble(),
       log,
     }).catch((err: unknown) => {
-      log(
-        `[backup] backup_reinstall_failed: ${err instanceof Error ? err.message : String(err)}`,
-      );
+      log(`[backup] backup_reinstall_failed: ${err instanceof Error ? err.message : String(err)}`);
     });
   }
 }

@@ -184,7 +184,7 @@ import { SystemAppModule } from "@prismshadow/penguin-library-plugin/system-app-
 import { PluginModuleRequestsRepo } from "@prismshadow/penguin-library-setting/repos/plugin-module-requests";
 import { PluginModulePreinstallsRepo } from "@prismshadow/penguin-library-setting/repos/plugin-module-preinstalls";
 import { ProjectDataMigrationsRepo } from "@prismshadow/penguin-library-setting/repos/project-data-migrations";
-import { PluginModules } from "@prismshadow/penguin-library-plugin/mechanisms";
+import { PluginModules, PluginPackages } from "@prismshadow/penguin-library-plugin/mechanisms";
 import { PluginModulesServiceProvider } from "./services/plugin-modules.js";
 import { PluginModuleRoutes } from "@prismshadow/penguin-library-plugin/routes/plugin-modules";
 import { SuggestIdRoutes } from "@prismshadow/penguin-library-project/suggest-id";
@@ -623,7 +623,8 @@ export class CompanyModule {}
     LanguagesModule,
     LanguageRoutes,
   ],
-  exports: [Http, WebShell, UpdateCheck],
+  // PluginPackages is exported so a plugin that installs plugins itself reaches the host's installer.
+  exports: [Http, WebShell, UpdateCheck, PluginPackages],
 })
 export class ApiModule {}
 
