@@ -6,13 +6,13 @@ author: "Zhihao Liu (Prism Shadow AI)"
 excerpt: "Fine-tune Qwen3.5-0.8B on 800 questions in the PenguinHarness desktop app. Learn how to label difficulty, choose a routing threshold and compare costs and accuracy on 300 test questions."
 ---
 
-This article shows how to use the [LlamaFactory plugin](https://github.com/Prism-Shadow/penguin-harness-llm-dev/releases/tag/use-llamafactory-v0.5.0) in PenguinHarness 0.2.22 to fine-tune Qwen3.5-0.8B as a router. A lightweight model can often handle a straightforward question, while a harder problem may benefit from more reasoning. We used LoRA to train the router to choose between hy4-flash (No-Think) and hy4 (High) based on the question alone. We wanted to know how much we could reduce the cost of answering questions while keeping accuracy close to that of hy4. We cover the data, the routing rule and the steps to reproduce the experiment in the desktop app, then examine the results question by question.
+This article shows how to use the LlamaFactory plugin in PenguinHarness 0.2.22 to fine-tune Qwen3.5-0.8B as a router. A lightweight model can often handle a straightforward question, while a harder problem may benefit from more reasoning. We used LoRA to train the router to choose between hy4-flash (No-Think) and hy4 (default thinking mode) based on the question alone. We wanted to know how much we could reduce the cost of answering questions while keeping accuracy close to that of hy4. We cover the data, the routing rule and the steps to reproduce the experiment in the desktop app, then examine the results question by question.
 
 ## 1. Building and labeling the dataset
 
 ### 1.1 Question sources
 
-[Router Lab](https://github.com/Prism-Shadow/penguin-harness-llm-dev/tree/router-lab-manual-v1.3.2/router-lab) draws 1,500 questions from six public datasets. Each has a reference answer that we can check automatically against a choice, a number or a short answer[^1].
+Router Lab draws 1,500 questions from six public datasets. Each has a reference answer that we can check automatically against a choice, a number or a short answer.
 
 | Source | Questions | Share |
 | :--- | ---: | ---: |
@@ -25,20 +25,24 @@ This article shows how to use the [LlamaFactory plugin](https://github.com/Prism
 
 ### 1.2 Labeling difficulty from mistakes
 
-For each question, hy4-flash made three independent attempts with thinking off. We also recorded one answer from hy4 with its default thinking setting, giving us 6,000 attempts in total[^2]. The router predicts how likely hy4-flash is to miss a question, so **the difficulty label is the fraction of its three attempts that were wrong**.
+For each question, hy4-flash made three independent attempts with thinking off. We also recorded one answer from hy4 with its default thinking setting, giving us 6,000 attempts in total. The router predicts how likely hy4-flash is to miss a question, so **the difficulty label is the fraction of its three attempts that were wrong**.
 
-| Mistakes | Label | Questions |
-| ---: | ---: | ---: |
-| 0 | 0.00 | 799 |
-| 1 | 0.33 | 113 |
-| 2 | 0.67 | 113 |
-| 3 | 1.00 | 475 |
+| Mistakes | Label | All questions | In test set |
+| ---: | ---: | ---: | ---: |
+| 0 | 0.00 | 799 | 160 |
+| 1 | 0.33 | 113 | 23 |
+| 2 | 0.67 | 113 | 23 |
+| 3 | 1.00 | 475 | 94 |
 
-One MATH-500 training question defines a ★ b = 9a + 2b − ab + 5 and asks for 5 ★ 1. The three answers from hy4-flash were 47, 37 and 37. Only the first was correct, so the label is 2 ÷ 3 ≈ 0.67[^3].
+One MATH-500 training question defines a ★ b = 9a + 2b − ab + 5 and asks for 5 ★ 1. The three answers from hy4-flash were 47, 37 and 37. Only the first was correct, so the label is 2 ÷ 3 ≈ 0.67.
 
-### 1.3 Training, validation and test splits
+### 1.3 How we split the questions
 
-We first set aside 300 test questions, stratified by source and the two models’ results. Of the remaining 1,200, there were 200 where all four attempts failed. Switching models would not have earned a point on those questions. We excluded them and split the remaining 1,000 questions 80/20 for training and validation.
+We grouped the 1,500 questions by source, the number of times hy4-flash got the question right, and whether hy4 got it right. This gave us 40 groups. We sampled about 20% of each group at random to keep the mix of questions in the test set close to the original mix.
+
+For example, on 110 MATH-500 questions, hy4-flash got all three attempts right and hy4 also answered correctly. We drew 22 of those questions for the test set. For fractional quotas, we rounded down first, then gave the remaining slots to groups with the largest fractional remainders until we had 300 questions.
+
+Of the 1,200 questions left, 200 had four wrong answers, so neither choice would earn a point. We set those aside and grouped the remaining 1,000 by source and the number of correct hy4-flash answers. We sampled 200 for validation and kept 800 for training.
 
 | Split | Count | Purpose |
 | :--- | ---: | :--- |
@@ -46,7 +50,7 @@ We first set aside 300 test questions, stratified by source and the two models�
 | Validation | 200 | Choose a checkpoint and threshold |
 | Test | 300 | Compare cost and accuracy |
 
-The test set retains 50 questions on which all four attempts failed. This difference matters when comparing validation and test accuracy.
+We drew the test set before filtering. It still contains 50 questions where all four attempts failed.
 
 ## 2. How the router works
 
@@ -54,39 +58,54 @@ The test set retains 50 questions on which all four attempts failed. This differ
 
 We fine-tuned Qwen3.5-0.8B on 800 pairs of questions and difficulty labels. LoRA kept the base weights frozen and trained only the adapter parameters. Given a new question, the model scores each of the four possible labels.
 
-Picking the most likely label would give us only four levels of difficulty. To distinguish questions within a level, the scoring script normalizes the probabilities of the four labels and computes a weighted average[^4].
+Picking the most likely label would give us only four levels of difficulty. To distinguish questions within a level, the scoring script normalizes the probabilities of the four labels and computes a weighted average.
 
 **Score = 0.00 × P(0.00) + 0.33 × P(0.33) + 0.67 × P(0.67) + 1.00 × P(1.00)**
 
-Scores at or below the threshold go to hy4-flash. Higher scores go to hy4. Raising the threshold sends more questions to hy4-flash.
+A higher score means hy4-flash is more likely to get the question wrong. The router sends questions scoring at or below a cutoff, called the **threshold**, to hy4-flash. It sends the rest to hy4.
 
 <figure class="post-figure" data-figure="routing-flow" data-widget="router-lab-flow"><figcaption>Figure 1. The router reads the question and calls just one model to answer it.</figcaption></figure>
 
 ### 2.2 Choosing a checkpoint and threshold
 
-**Checkpoint.** Given a question hy4-flash missed on its first attempt and one it got right, the router should score the missed question higher. We use AUC to measure how well it ranks such pairs. We keep the checkpoint with the highest validation AUC, breaking ties by lower validation loss[^5].
+Each saved version of the router is a checkpoint. We compare checkpoints on 200 validation questions. Can the router give a higher score to a question hy4-flash missed on its first attempt than to one it got right? AUC measures how well it ranks those pairs. We keep the checkpoint with the highest validation AUC, breaking ties by lower validation loss.
 
-**Threshold.** We allow accuracy to fall at most one percentage point below using hy4 throughout. On 200 validation questions, that permits two fewer correct answers. We combine the distinct validation scores with a grid from 0 to 1 in steps of 0.05. We replay the answers at each candidate threshold and keep the lowest-cost option that meets the accuracy requirement.
+One validation question asks how many ways eight people can sit around a round table if three specific people must sit together. Rotations count as the same seating. The router gives this question a score of about **0.18**.
 
-### 2.3 Offline evaluation
+- At a threshold of **0.15**, the score is above the cutoff. The question goes to hy4.
+- At **0.20**, the score is below the cutoff. The question goes to hy4-flash.
 
-With the checkpoint and threshold fixed, we compare three policies on the 300 test questions. Two use a single model throughout and the third routes each question. The evaluator looks up the chosen model’s **first attempt** and its cost by question ID, so no new calls are needed. Under this scoring rule, the example in Section 1.2 would earn a point despite its difficulty label of 0.67.
+Raising the threshold sends more questions to hy4-flash. We want to minimize the total cost while limiting the drop in accuracy.
 
-We measure savings against the cost of answering every question with hy4. Section 6 considers the cost of training and running the router itself.
+1. Allow **at most two fewer correct answers** than hy4 alone on the 200 validation questions. This amounts to one percentage point of accuracy.
+2. Try thresholds from 0 to 1 in steps of 0.05, plus finer cutoffs drawn from the actual validation scores. For each threshold, count correct answers and add up the cost across all 200 questions.
+3. Discard any policy that falls short. Of those left, keep the one with the **lowest answer cost**.
+
+### 2.3 Why we can evaluate offline
+
+On the seating question, both models gave the correct answer, 720, on their first attempt. Raising the threshold from 0.15 to 0.20 still earns one point. The cost we count drops from about CNY 0.013 for hy4 to CNY 0.00013 for hy4-flash.
+
+This is **offline evaluation**. The router still reads and scores each question. Once it chooses a model, we look up that model’s recorded answer and cost. We can compare thresholds without asking either model to answer again.
+
+We used three attempts to estimate how often hy4-flash makes a mistake. In practice, a request gets one answer. Counting only the **first attempt** reflects that and keeps the answers consistent across policies.
+
+With the threshold fixed, we compare three policies on the 300 test questions. We use hy4-flash throughout, use hy4 throughout, or let the router choose. We measure savings against hy4 alone and account for the router’s own costs separately.
 
 ## 3. Reproducing the experiment in the desktop app
 
-These steps follow pages 8–24 of the [Router Lab v1.3.2 manual](https://github.com/Prism-Shadow/penguin-harness-llm-dev/releases/download/router-lab-manual-v1.3.2/Router-Lab-Manual-EN.pdf). The repository includes the data and recorded answers. You’ll train the router in the workbench and ask the agent to evaluate it.
+We train the router on an NVIDIA GPU using the PenguinHarness desktop app. The [Router Lab repository](https://github.com/Prism-Shadow/penguin-harness-llm-dev) includes the training data, recorded answers and evaluation scripts.
 
-### 3.1 Prepare the training host
+### 3.1 What you’ll need
 
-Use a Linux host with an NVIDIA driver, Docker, NVIDIA Container Toolkit and `uv`. Allow at least 24 GB of VRAM, about 45 GB of free disk space and 30–60 minutes for initial downloads. On a 32 GB RTX 5090, the English walkthrough took about 7 minutes to train and 11 minutes to evaluate.
+- A **Linux machine with an NVIDIA GPU**. Use your own computer or connect to a remote Linux server over SSH. We recommend at least 24 GB of GPU memory and 45 GB of free disk space.
+- **NVIDIA drivers, Docker and NVIDIA Container Toolkit** on the training machine so the container can use the GPU. Install `uv` as well so the evaluation script can set up its Python environment.
+- A **model API key** for the agent to prepare data, configure training and run the evaluation. Fine-tuning runs on the GPU.
+
+Allow 30–60 minutes for the initial downloads. Once the container image and model are in place, a full training run takes about 10 minutes and evaluation takes a few more.
 
 ### 3.2 Install the app and configure the agent
 
 [Download and install PenguinHarness](https://penguin.ooo/download/). On first launch, click Add an API key to open Models. For DeepSeek, click the gear, choose Group settings, paste your key and save it. Set V4.1 Flash as the agent’s default model.
-
-The agent uses this model to prepare the data, submit jobs and run the evaluation. The GPU fine-tunes Qwen3.5-0.8B.
 
 <img class="my-4 rounded-lg border border-gray-200 dark:border-gray-800" src="/blog-assets/router-lab-model-key-en.webp" width="1440" height="911" style="aspect-ratio:1440/911" loading="lazy" alt="DeepSeek group settings with the API key field and Save button" />
 
@@ -102,8 +121,6 @@ Under Agents, click Create manually. Name the agent LlamaFactory Lab, set its ID
 </div>
 
 Download `penguinharness-use-llamafactory-0.5.0.tgz` from the [plugin release](https://github.com/Prism-Shadow/penguin-harness-llm-dev/releases/tag/use-llamafactory-v0.5.0). In Plugins, open the top-right menu and select the training host. Choose Import plugin → File and select the package. Click Install on LlamaFactory and select LlamaFactory Lab.
-
-The screenshots show 0.4.0. Version 0.5.0 adds Ascend NPU support and keeps the same steps for NVIDIA GPUs.
 
 <div class="mx-auto max-w-sm">
 <img class="my-4 rounded-lg border border-gray-200 dark:border-gray-800" src="/blog-assets/router-lab-machine-plugin-en.webp" width="896" height="716" style="aspect-ratio:896/716" loading="lazy" alt="LlamaFactory 0.4.0 is ready on the SSH host with an Open button for the workbench" />
@@ -127,7 +144,7 @@ Send the request below in New run. If you change the GPU or run name, make the s
 
 <img class="my-4 rounded-lg border border-gray-200 dark:border-gray-800" src="/blog-assets/router-lab-agent-working-en.webp" width="1440" height="817" style="aspect-ratio:1440/817" loading="lazy" alt="The agent checks the datasets and prepares the router-lora-1 run in New training" />
 
-The agent registers both datasets and presents a checklist. Compare it with the `s-lora16` configuration[^6]. You can edit each value in place.
+The agent registers both datasets and presents a checklist. Compare it with the `s-lora16` configuration. You can edit each value in place.
 
 | Setting | Reference value |
 | :--- | :--- |
@@ -139,7 +156,7 @@ The agent registers both datasets and presents a checklist. Compare it with the 
 | Cutoff | 2,048 tokens |
 | Validate and save | Every 25 steps |
 
-On one GPU, each update covers 2 × 8 = 16 questions. That gives 50 updates per epoch and 150 steps over 3 epochs.
+On one GPU, each update covers 2 × 8 = 16 questions. That gives 50 updates per epoch and 150 steps over 3 epochs. With 16 GB of GPU memory, try a batch size of 1 and 16 accumulation steps to keep 16 questions per update.
 
 <img class="my-4 rounded-lg border border-gray-200 dark:border-gray-800" src="/blog-assets/router-lab-checklist-en.webp" width="860" height="1000" style="aspect-ratio:860/1000" loading="lazy" alt="Run checklist with GPU 0, LoRA, 3 epochs, batch size 2 and 8 gradient accumulation steps" />
 
@@ -175,7 +192,7 @@ The screenshot compares the workbench run `router-lora-1` with the published ref
 
 ### 3.9 Compare learning rates (optional)
 
-On the `router-lora-1` task page, click RSI self-evolution and then Start. Let the agent change only the learning rate for two rounds. In the English manual, the original rate of `1e-4` gave the lowest validation loss at 0.1647. The two trials with `5e-5` and `2e-4` reached 0.1684 and 0.1687 respectively.
+On the `router-lora-1` task page, click RSI self-evolution and then Start. Let the agent change only the learning rate for two rounds. In the run shown here, the original rate of `1e-4` gave the lowest validation loss at 0.1647. The two trials with `5e-5` and `2e-4` reached 0.1684 and 0.1687 respectively.
 
 <img class="my-4 rounded-lg border border-gray-200 dark:border-gray-800" src="/blog-assets/router-lab-rsi-en.webp" width="1440" height="668" style="aspect-ratio:1440/668" loading="lazy" alt="The baseline learning rate of 1e-4 gave a lower validation loss than either 5e-5 or 2e-4" />
 
@@ -183,116 +200,107 @@ If a trial lowers validation loss, repeat Section 3.8 to check whether accuracy 
 
 ## 4. Results
 
-### 4.1 Why the validation threshold was 0.192046
+### 4.1 Why we chose 0.192046
 
-We use the published `s-lora16` run for the analysis below. Of six checkpoints, step 125 had the highest validation AUC at 0.688. Using hy4 throughout validation cost CNY 8.27 for 172 correct answers. Allowing two fewer meant the router had to get at least 170 right.
+We’ll use the published `s-lora16` run to read the results. Of the six checkpoints, step 125 had the highest validation AUC (0.688). We used it to score the 200 validation questions.
 
-Of the 219 candidates, **0.192046** was the cheapest threshold that met this requirement. It sent 58 questions to hy4-flash and 142 to hy4, getting 170 right for CNY 6.43. The next threshold, 0.192716, saved a further CNY 0.13 but got only 169 right[^7].
+Using hy4 throughout cost CNY 8.27 and gave 172 correct answers. Allowing two fewer correct answers sets the minimum at **170 out of 200**.
 
-<figure class="post-figure" data-figure="validation-sweep" data-widget="router-lab-threshold"><ol class="fig-steps"><li>At 0.192046, the cheapest qualifying option gets 170 right for CNY 6.43.</li></ol><figcaption>Figure 2. Each point represents a routing policy. Switch thresholds to see how cost and accuracy change relative to the dashed line at 170 correct answers.</figcaption></figure>
+Each point in Figure 2 represents a threshold. Points farther left cost less. Higher points have more correct answers. **Find the leftmost point on or above the dashed line.** Of the 219 thresholds we tried, that point gives the lowest cost that meets the target.
+
+<figure class="post-figure" data-figure="validation-sweep" data-widget="router-lab-threshold"><ol class="fig-steps"><li>At 0.192046, the cheapest qualifying option gets 170 right for CNY 6.43.</li></ol><figcaption>Figure 2. Switch thresholds to move the blue point. The dashed line marks 170 correct answers.</figcaption></figure>
+
+Select **0.192046**. The router sends 58 questions to hy4-flash and 142 to hy4. Together they get 170 right for CNY 6.43. Now select **0.20**. The cost falls to CNY 6.08, but only 166 answers are correct. That saves another CNY 0.35 and leaves us four short of the target.
 
 ### 4.2 Which questions did each model get right?
 
-On the same 300 test questions, hy4-flash got 182 right and hy4 got 217 right. That difference of 35 hides two groups. Only hy4 got 61 questions right, and only hy4-flash got another 26 right[^8].
+On the 300 test questions, hy4 got 217 right and hy4-flash got 182 right. Figure 3 shows where the 35-question gap came from. Only hy4 got 61 questions right, while only hy4-flash got another 26 right.
 
 <figure class="post-figure" data-figure="answer-pairs" data-widget="router-lab-comparison"><figcaption>Figure 3. Rows show the first attempt by hy4-flash and columns show the first attempt by hy4. Select a cell to compare costs for those questions.</figcaption></figure>
 
-For the 156 questions both models answered correctly, hy4-flash cost CNY 0.03 and hy4 cost CNY 3.48. On the 57 questions both missed, hy4 cost CNY 5.59.
+Select **156** in the top left. Both models answered all of these questions correctly. They cost CNY 3.48 with hy4 and CNY 0.03 with hy4-flash. If the router could spot those questions in advance, it could save most of that cost without losing a point.
 
-Using unrounded totals for all 300 questions, the bill for hy4 was about 345 times that of hy4-flash. A million uncached input tokens cost CNY 3 for hy4 and CNY 0.25 for hy4-flash. Output cost CNY 9 and CNY 1 per million tokens respectively. Answer length mattered even more. Across [all 1,500 questions](https://github.com/Prism-Shadow/penguin-harness-llm-dev/blob/router-lab-manual-v1.3.2/router-lab/data/stats.json), hy4 averaged 5,439 output tokens per call including reasoning, compared with 83 for hy4-flash.
+Across all 300 questions, hy4 cost about 345 times as much as hy4-flash, based on unrounded charges. Two factors explain the gap.
 
-### 4.3 What routing cost and how well it worked
+- A million uncached input tokens cost CNY 3 for hy4 and CNY 0.25 for hy4-flash. A million output tokens cost CNY 9 and CNY 1 respectively.
+- Across all 1,500 questions, hy4 averaged 5,439 output tokens per answer, including reasoning. The average for hy4-flash was 83.
 
-The router’s test AUC was 0.711. At the validation threshold, it sent 88 questions to hy4-flash and 212 to hy4. Together they answered 212 correctly, for 70.7% accuracy. Compared with using hy4 throughout, **the bill fell from CNY 14.76 to CNY 12.20, a 17.4% saving at the cost of five correct answers**[^9].
+### 4.3 How much did routing save, and at what cost to accuracy?
+
+At the fixed threshold of 0.192046, hy4-flash got 67 of its 88 questions right. On the other 212 questions, hy4 got 145 right. Together they answered 212 of 300 correctly, or 70.7%. The router’s test AUC was 0.711.
 
 <figure class="post-figure" data-figure="test-cost" data-widget="router-lab-test-cost"><figcaption>Figure 4. All three policies use the same recorded answers. Routing got 30 more right than hy4-flash alone and saved CNY 2.56 against hy4 alone.</figcaption></figure>
 
-Why did moving 29.3% of the questions save only 17.4%? Those 88 questions were already relatively cheap for hy4. They averaged CNY 0.029 each, below the overall mean of CNY 0.049. Using hy4-flash brought their total cost down from CNY 2.574 to CNY 0.013.
+Compared with using hy4 throughout, **answer costs fell from CNY 14.76 to CNY 12.20, a 17.4% saving, with five fewer correct answers**.
 
-### 4.4 Comparing 14 training runs
+Why did switching 29.3% of questions save only 17.4%? Those 88 questions were already relatively cheap for hy4. Their cost fell from CNY 2.574 with hy4 to CNY 0.013 with hy4-flash. The bill for the other 212 questions stayed the same.
 
-The repository compares fine-tuning methods, prediction targets and hyperparameters. Each run used its own validation threshold on the same test questions[^10].
+### 4.4 How training choices affect the results
 
-<figure class="post-figure" data-figure="run-tradeoffs" data-widget="router-lab-run-tradeoffs"><figcaption>Figure 5. Each point is one training run. Lower costs are to the left and more correct answers are toward the top. Select a run to see its numbers.</figcaption></figure>
+For each of the 14 runs, we chose a threshold on the validation set and evaluated it on the same 300 test questions. Figure 5 uses the same axes as Figure 2. Here each point represents a training run.
 
-The full fine-tune `base-1` got four more questions right than `s-lora16` for CNY 0.40 less. The highest validation AUC, 0.741, came from `b1-l64-lr5e5-e5`. Its target was whether hy4-flash missed at least one of three attempts. Both this run and the reference got 212 right, yet their savings were 20.9% and 17.4%. Two routers can earn the same score while sending different questions to the expensive model.
+<figure class="post-figure" data-figure="run-tradeoffs" data-widget="router-lab-run-tradeoffs"><figcaption>Figure 5. Select a point or choose a run from the menu to compare costs and correct answers across 14 runs.</figcaption></figure>
 
-The [full results](https://github.com/Prism-Shadow/penguin-harness-llm-dev/blob/router-lab-manual-v1.3.2/router-lab/results/main.md) also include two comparisons that require knowing the answers in advance. Oracle knows whether hy4-flash gets the first attempt right and reaches 81.0% accuracy. Ceiling uses the observed error rate over three attempts and reaches 75.3%. Both are offline comparisons.
+Select these two runs to compare them with `s-lora16`.
+
+- The full fine-tune, `base-1`, got 216 right for CNY 11.80. That’s four more correct answers for CNY 0.40 less.
+- `b1-l64-lr5e5-e5` matched the reference run at 212 correct answers and cost CNY 11.67. Savings relative to hy4 alone rose from 17.4% to 20.9%.
 
 ## 5. Individual routing decisions
 
-### 5.1 One predicted label, two different decisions
+### 5.1 Why two questions with the same top label went to different models
 
-Taking only the most likely label would assign 0.00 to 299 of the 300 test questions. Figure 6 shows two examples from MATH-500[^11].
+For 299 of 300 test questions, the most likely label was 0.00. The two math problems in Figure 6 share that label, yet the router gave them very different scores.
 
 <figure class="post-figure" data-figure="two-routes"><svg class="fig-svg" style="min-width:0" viewBox="0 0 420 151" role="img" aria-labelledby="router-lab-two-routes-en-title"><title id="router-lab-two-routes-en-title">Two questions routed at the same threshold</title><rect class="fig-terminal" x="7" y="5" width="198" height="34" rx="7"/><text class="fig-title" x="106" y="27" text-anchor="middle">Simplify 3/√27</text><path class="fig-edge" d="M106 39v19m-4-4 4 4 4-4 M106 91v17m-4-4 4 4 4-4"/><text class="fig-num" x="106" y="80" text-anchor="middle">Score 0.074</text><rect class="fig-s2" x="27" y="114" width="158" height="32" rx="7"/><text class="fig-title fig-code" x="106" y="135" text-anchor="middle">hy4-flash</text><rect class="fig-terminal" x="215" y="5" width="198" height="34" rx="7"/><text class="fig-title" x="314" y="27" text-anchor="middle">Find hyperbola parameters</text><path class="fig-edge" d="M314 39v19m-4-4 4 4 4-4 M314 91v17m-4-4 4 4 4-4"/><text class="fig-num" x="314" y="80" text-anchor="middle">Score 0.319</text><rect class="fig-s2" x="235" y="114" width="158" height="32" rx="7"/><text class="fig-title fig-code" x="314" y="135" text-anchor="middle">hy4</text></svg><ol class="fig-steps"><li>Simplify 3/√27</li><li>Score 0.074</li><li>hy4-flash</li><li>Find hyperbola parameters</li><li>Score 0.319</li><li>hy4</li></ol><figcaption>Figure 6. With a threshold of 0.192046, the radical goes to hy4-flash and the hyperbola goes to hy4.</figcaption></figure>
 
-For the question asking for the simplified form of 3/√27, the probability of 0.00 was 88.1%, giving a weighted score of 0.074. For a question about finding a hyperbola’s parameters from its foci and a distance difference, the probability of 0.00 was 57.6% and the score was 0.319. Both models simplified the radical correctly. Only hy4 solved the hyperbola problem.
+- **Simplify 3/√27.** The router gave label 0.00 an 88.1% probability. The weighted score of 0.074 put the question below the threshold, so it went to hy4-flash. Both models got it right.
+- **Find a hyperbola parameter.** Label 0.00 had a probability of 57.6%, leaving over 40% for the other three labels. The weighted score of 0.319 put the question above the threshold. It went to hy4, the only model to get it right.
 
-### 5.2 Where the router lost five points
+### 5.2 Where the five lost points came from
 
-Of the 88 questions sent to hy4-flash, both models got 61 right and both missed 10. Switching models on those groups saved CNY 0.97 and CNY 0.63 respectively. The other 17 changed the score. Eleven correct answers became mistakes and six mistakes became correct answers.
+Look at the 88 questions that switched to hy4-flash. Both models got 61 right and both missed 10. Switching made no difference to the score on those 71 questions.
+
+Of the remaining 17 answers, 11 changed from right to wrong and six from wrong to right. **Eleven losses and six gains left us five points down.**
 
 <figure class="post-figure" data-figure="routed-answers" data-widget="router-lab-outcomes"><figcaption>Figure 7. Each cell represents one question, ordered by increasing score. Select Last 7 to inspect the questions closest to the threshold.</figcaption></figure>
 
-Among the first 81 questions, six gains canceled out six losses. The last seven scored between 0.186908 and 0.191345. Only hy4 got five of them right. The other two had the same outcome either way.
+Figure 7 sorts these questions by increasing score. Across the first 81, six losses and six gains canceled out. Select Last 7 to see the questions closest to the threshold. Only hy4 got five of these right. The other two scored the same either way.
 
-One Big-Math question gives polar coordinates A(2, π/3) and B(5, 5π/6) and asks for the area of triangle AOB. The angle at the origin is π/2, so the area is 2 × 5 ÷ 2 = 5. The router gave it a score of 0.186908. The first answer from hy4-flash was 5√3/2, and its next two attempts were wrong too.
+One question asked for an age. Its score of 0.188 was just below the threshold, so the router picked hy4-flash. The correct answer was 10. The three answers were 11, 10 and 10. Only the first counted, so we lost one point.
 
-A question about someone’s age scored 0.188166. The correct answer was 10. The three answers from hy4-flash were 11, 10 and 10. Its only mistake happened to come on the first attempt, the one we counted.
+Five fewer correct answers out of 300 meant a drop of about 1.7 percentage points. The one-point limit in Section 2.2 applies when choosing a threshold on validation questions. The drop can be larger on new questions.
 
-The one-point limit on validation became a drop of about 1.7 percentage points on the test set. Lowering the threshold after seeing these answers would tune it on test data. We kept the original threshold of 0.192046.
+### 5.3 Which questions saved the most?
 
-### 5.3 Where the savings came from
+Big-Math had the most switches in Figure 8, with 36 questions saving CNY 0.36. Just 26 WebInstruct questions saved CNY 1.55, about 60% of the total.
 
-<figure class="post-figure" data-figure="source-savings" data-widget="router-lab-source-savings"><figcaption>Figure 8. Questions sent to hy4-flash, money saved and net change in correct answers by source, relative to using hy4 throughout.</figcaption></figure>
+<figure class="post-figure" data-figure="source-savings" data-widget="router-lab-source-savings"><figcaption>Figure 8. The last column shows how many more or fewer questions the router got right compared with using hy4 throughout.</figcaption></figure>
 
-Big-Math had the most switches at 36, saving CNY 0.36. Switching just 26 WebInstruct questions saved CNY 1.55, about 60% of all savings. To estimate savings, check the original token usage of the questions that switch models.
+That’s about CNY 0.06 saved per WebInstruct question switched, compared with CNY 0.01 for Big-Math. Each switch saved about six times as much on WebInstruct.
 
 ## 6. Discussion and limitations
 
 ### 6.1 Why disable thinking on hy4-flash?
 
-With thinking enabled on both models, first-attempt accuracy in a 150-question pilot was 88.0% for hy4-flash and 80.7% for hy4. On just five questions, hy4-flash missed at least one of its three attempts while hy4 answered correctly. Disabling thinking on hy4-flash reduced its first-attempt accuracy to 64.0% and raised that count to 45. It still got 81 right on all three attempts[^12].
+We ran a pilot on 150 questions. With thinking enabled on both models, first-attempt accuracy was 88.0% for hy4-flash and 80.7% for hy4. On just five questions, hy4-flash missed at least one of its three attempts and hy4 got the answer right.
 
-The second pairing gave us two groups to distinguish. The pilot shared 30 questions with the test set. We did not evaluate hy4-flash with thinking on across all 300 questions, so we cannot tell whether routing beats that alternative.
+Disabling thinking on hy4-flash lowered its first-attempt accuracy to 64.0% and raised that count to 45. There were still 81 questions it got right all three times. This gave us more examples to test whether the router could distinguish reliable answers from likely errors.
 
-### 6.2 Why savings varied across runs
+The pilot shared 30 questions with the test set. We didn’t evaluate hy4-flash with thinking enabled on all 300 test questions, so we can’t tell whether it would offer better value than routing.
 
-<figure class="post-figure" data-figure="training-runs" data-widget="router-lab-runs"><figcaption>Figure 9. The reference and two reruns from the Chinese manual. Blue bars show the share sent to hy4-flash and green bars show cost savings.</figcaption></figure>
+### 6.2 Why did savings fall when we retrained the router?
 
-The same settings produced routers that sent 88, 66 and 50 questions to hy4-flash, saving 17.4%, 10.5% and 6.9% respectively[^13]. One additional error on 200 validation questions costs half a percentage point. Small changes in the ranking near the threshold can rule out a previously viable policy.
+We trained three times with the same settings. The reference run sent 88 questions to hy4-flash and saved 17.4%. The two reruns sent 66 and 50, saving 10.5% and 6.9% respectively.
 
-The English screenshot in Section 3.8 shows a separate workbench run that saved 10.7%.
+<figure class="post-figure" data-figure="training-runs" data-widget="router-lab-runs"><figcaption>Figure 9. Three runs with identical settings. Blue bars show the share sent to hy4-flash and green bars show the share of answer costs saved.</figcaption></figure>
 
-### 6.3 How much can the router itself cost?
+Retraining can change scores and reorder questions near the threshold. If a policy gets exactly 170 validation questions right, one more mistake puts it below the target. The next run may have to keep more questions with hy4.
 
-The reference run saved CNY 2.56 over 300 questions, or about **CNY 0.0085 per question**. Even if five fewer correct answers are acceptable, the combined cost of labeling, training and running the router must average less than that per request for the system to save money.
+The screenshot in Section 3.8 shows a separate workbench run that saved 10.7%.
 
-To repeat this experiment on your own workload, have both models answer the same requests with clear acceptance criteria. Record correctness and cost per request, choose a threshold for the error rate you can tolerate, and examine the cases where switching models turns a correct answer into a mistake.
+### 6.3 Do the savings cover the cost of routing?
 
-[^1]: [Dataset sources, labels and stratified sampling](https://github.com/Prism-Shadow/penguin-harness-llm-dev/blob/router-lab-manual-v1.3.2/router-lab/data/README.md)
+The reference run saved CNY 2.56 over 300 questions, or **about CNY 0.0085 per question**. If scoring each question costs CNY 0.01, the router alone would cost CNY 3 for those 300 questions, more than we saved.
 
-[^2]: [Model settings and sample counts](https://github.com/Prism-Shadow/penguin-harness-llm-dev/blob/router-lab-manual-v1.3.2/router-lab/data/answer.json)
-
-[^3]: [Recorded answers, usage and cost](https://github.com/Prism-Shadow/penguin-harness-llm-dev/blob/router-lab-manual-v1.3.2/router-lab/data/answers.jsonl)
-
-[^4]: [Scoring the four candidate labels](https://github.com/Prism-Shadow/penguin-harness-llm-dev/blob/router-lab-manual-v1.3.2/router-lab/tools/score.py)
-
-[^5]: [Checkpoint selection and evaluation](https://github.com/Prism-Shadow/penguin-harness-llm-dev/blob/router-lab-manual-v1.3.2/router-lab/scripts/04_evaluate.sh)
-
-[^6]: [Reference training configuration](https://github.com/Prism-Shadow/penguin-harness-llm-dev/blob/router-lab-manual-v1.3.2/router-lab/configs/train/sweep/s-lora16.yaml)
-
-[^7]: [All 219 validation thresholds](https://github.com/Prism-Shadow/penguin-harness-llm-dev/blob/router-lab-manual-v1.3.2/router-lab/results/metrics/s-lora16.val.json)
-
-[^8]: [First attempts on the 300 test questions](https://github.com/Prism-Shadow/penguin-harness-llm-dev/blob/router-lab-manual-v1.3.2/router-lab/data/outcomes_test.jsonl)
-
-[^9]: [Test metrics by policy](https://github.com/Prism-Shadow/penguin-harness-llm-dev/blob/router-lab-manual-v1.3.2/router-lab/results/metrics/s-lora16.test.json)
-
-[^10]: [Settings and results for all 14 runs](https://github.com/Prism-Shadow/penguin-harness-llm-dev/blob/router-lab-manual-v1.3.2/router-lab/results/sweep.json)
-
-[^11]: [Reference predictions by question](https://github.com/Prism-Shadow/penguin-harness-llm-dev/blob/router-lab-manual-v1.3.2/router-lab/results/predictions/s-lora16/s-lora16.jsonl)
-
-[^12]: [Pilot runs on the same 150 questions](https://github.com/Prism-Shadow/penguin-harness-llm-dev/tree/router-lab-manual-v1.3.2/router-lab/results/pilots)
-
-[^13]: [Three runs in the Chinese manual](https://github.com/Prism-Shadow/penguin-harness-llm-dev/blob/router-lab-manual-v1.3.2/router-lab/manual/src/slides/zh-CN/your-run.json)
+To test this on your own workload, have both models answer the same requests with clear grading criteria. Record correctness and cost for each answer. Choose a threshold, then use a separate set of requests to see which answers change from right to wrong. Include labeling, training and routing costs when deciding whether to deploy.
