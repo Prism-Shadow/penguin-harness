@@ -23,13 +23,11 @@ import {
 // The Workspace card is PenguinHarness's own sidebar: Kubai icons through NavIcon, destinations in colour and controls in line.
 import {
   BrainIcon as KubaiBrainIcon,
+  LayoutDashboardIcon as KubaiLayoutDashboardIcon,
   MessageCircleIcon as KubaiMessageCircleIcon,
   ServerIcon as KubaiServerIcon,
   SettingsIcon as KubaiSettingsIcon,
 } from "kubai-icons-react"
-import {
-  LayoutDashboardIcon as KubaiLayoutDashboardIcon,
-} from "kubai-icons-react/line"
 import { NavIcon } from "../site/nav-icon"
 import { Bar, BarChart, CartesianGrid, XAxis } from "recharts"
 import {

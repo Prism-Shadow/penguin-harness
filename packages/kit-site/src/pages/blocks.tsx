@@ -3,6 +3,7 @@ import { Link, NavLink, useLocation, useParams } from "react-router"
 import { CheckIcon, CopyIcon, FullscreenIcon, MonitorIcon, RotateCwIcon, SmartphoneIcon, TabletIcon } from "lucide-react"
 import {
   Button,
+  ButtonGroup,
   Separator,
   Tabs,
   TabsList,
@@ -178,35 +179,35 @@ export function BlockViewer({ name, meta }: { name: string; meta: BlockMeta }) {
         </Tabs>
         <Separator orientation="vertical" className="h-4 max-md:hidden" />
         <p className="min-w-0 flex-1 text-sm font-medium text-pretty">{meta.description[lang]}</p>
+        {/* One 32px row: the default-size tabs, a joined outline group for the
+            width, a joined outline pair for open / reload and a default-size file button. */}
         <div className="flex items-center gap-2 max-md:hidden">
-          <div className="flex items-center gap-1 rounded-lg border p-0.5">
-            <ToggleGroup
-              size="sm"
-              value={[viewport]}
-              onValueChange={(v) => v[0] && setViewport(v[0] as Viewport)}
-              aria-label={t.viewport}
-            >
-              {(["desktop", "tablet", "mobile"] as const).map((v) => (
-                <Tooltip key={v}>
-                  <TooltipTrigger render={<ToggleGroupItem value={v} aria-label={t[v]} />}>
-                    {v === "desktop" ? <MonitorIcon /> : v === "tablet" ? <TabletIcon /> : <SmartphoneIcon />}
-                  </TooltipTrigger>
-                  <TooltipContent>{t[v]}</TooltipContent>
-                </Tooltip>
-              ))}
-            </ToggleGroup>
-            <Separator orientation="vertical" className="h-4" />
+          <ToggleGroup
+            variant="outline"
+            spacing={0}
+            value={[viewport]}
+            onValueChange={(v) => v[0] && setViewport(v[0] as Viewport)}
+            aria-label={t.viewport}
+          >
+            {(["desktop", "tablet", "mobile"] as const).map((v) => (
+              <Tooltip key={v}>
+                <TooltipTrigger render={<ToggleGroupItem value={v} aria-label={t[v]} />}>
+                  {v === "desktop" ? <MonitorIcon /> : v === "tablet" ? <TabletIcon /> : <SmartphoneIcon />}
+                </TooltipTrigger>
+                <TooltipContent>{t[v]}</TooltipContent>
+              </Tooltip>
+            ))}
+          </ToggleGroup>
+          <ButtonGroup>
             <IconAction label={t.open} render={<a href={src} target="_blank" rel="noreferrer" />}>
               <FullscreenIcon />
             </IconAction>
             <IconAction label={t.reload} onClick={() => setReload((n) => n + 1)}>
               <RotateCwIcon />
             </IconAction>
-          </div>
-          <Separator orientation="vertical" className="h-4" />
+          </ButtonGroup>
           <Button
             variant="outline"
-            size="sm"
             className="font-mono"
             onClick={async () => {
               if (!source) return
@@ -228,8 +229,10 @@ export function BlockViewer({ name, meta }: { name: string; meta: BlockMeta }) {
         </code>
       </div>
       {view === "code" && !narrow ? (
+        // The pre fills the panel: the 32rem cap of a long CodeView (app.css [data-tall]) is lifted
+        // here, so the scroll box and its foot fade end at the panel's bottom edge.
         <div lang="en" className="kit-block-code overflow-hidden rounded-xl border" style={{ height }}>
-          {source ? <CodeView code={source} className="h-full [&_pre]:h-full [&_pre]:overflow-auto" /> : null}
+          {source ? <CodeView code={source} className="h-full [&_pre]:h-full [&_pre]:max-h-none [&_pre]:overflow-auto" /> : null}
         </div>
       ) : narrow ? (
         // A phone gets the block at its own phone layout: the frame is the column's width, live and
@@ -269,12 +272,14 @@ function IconAction({
         render={
           render ? (
             // A link stays a link (button.mdx, As Link): only its look comes from the button.
-            React.cloneElement(render as React.ReactElement<{ className?: string; "aria-label"?: string }>, {
+            // data-slot="button" lets ButtonGroup join it to its neighbour like a Button.
+            React.cloneElement(render as React.ReactElement<{ className?: string; "aria-label"?: string; "data-slot"?: string }>, {
               "aria-label": label,
-              className: buttonVariants({ variant: "ghost", size: "icon-sm" }),
+              "data-slot": "button",
+              className: buttonVariants({ variant: "outline", size: "icon" }),
             })
           ) : (
-            <Button variant="ghost" size="icon-sm" aria-label={label} onClick={onClick} />
+            <Button variant="outline" size="icon" aria-label={label} onClick={onClick} />
           )
         }
       >

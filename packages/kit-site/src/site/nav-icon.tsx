@@ -19,6 +19,7 @@ import {
   ShieldCheckIcon,
   TriangleAlertIcon,
   KeyboardIcon,
+  LayoutDashboardIcon,
   UserIcon,
 } from "kubai-icons-react"
 
@@ -42,6 +43,8 @@ export const navAccent = new Map<KubaiIconComponent, string>([
   [BookOpenIcon, "#14B8A6"],
   [ChartBarIcon, "#6366F1"],
   [GridIcon, "#6366F1"],
+  // Workbenches, as the Web App draws them (packages/web sidebar nav-icon.tsx `dashboard`).
+  [LayoutDashboardIcon, "#6366F1"],
   [BellIcon, "#F97316"],
   [KeyboardIcon, "#6366F1"],
   [UserIcon, "#0EA5E9"],
@@ -56,8 +59,10 @@ export const navAccent = new Map<KubaiIconComponent, string>([
 
 /*
  * Line icons are matched to Lucide by eye: Kubai draws with more inner margin (at 16px a glyph spans
- * about 12px where Lucide's spans 13.3px), so a line icon renders 18/16 larger, its stroke scaled
- * down by as much, and a negative margin keeps the layout box at `box`.
+ * about 12px where Lucide's spans 13.3px), so a line icon paints 18/16 larger, its stroke thinned by
+ * as much. The layout box stays `box`: the icon is laid out at `box` and painted larger with
+ * `transform`, so no inline margin is set and a caller's `ml-auto` / `ms-auto` still places it (an
+ * inline `margin` shorthand used to override it, and a trailing chevron hugged its label).
  */
 const SCALE = 18 / 16
 const STROKE = 1.75 / SCALE
@@ -73,13 +78,11 @@ export function NavIcon({
   if (accent) {
     return <Icon size={box} color={accent} style={{ width: box, height: box, flexShrink: 0, ...style }} {...props} />
   }
-  const size = box * SCALE
-  const inset = (box - size) / 2
   return (
     <Icon
-      size={size}
+      size={box}
       strokeWidth={STROKE}
-      style={{ width: size, height: size, margin: inset, flexShrink: 0, ...style }}
+      style={{ width: box, height: box, transform: `scale(${SCALE})`, flexShrink: 0, ...style }}
       {...props}
     />
   )

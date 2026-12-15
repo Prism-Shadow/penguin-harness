@@ -131,7 +131,9 @@ export function Palette() {
             <span className={cn("text-muted-foreground", t.formatLead.endsWith("：") && "-me-1.5")}>{t.formatLead}</span>
             <SelectValue />
           </SelectTrigger>
-          <SelectContent>
+          {/* The trigger leads with a label, so the popup hangs under the trigger's edges instead of
+              lining its selected item up over the value (which shifted it by the label's width). */}
+          <SelectContent alignItemWithTrigger={false}>
             {items.map((i) => (
               <SelectItem key={i.value} value={i.value}>
                 {i.label}

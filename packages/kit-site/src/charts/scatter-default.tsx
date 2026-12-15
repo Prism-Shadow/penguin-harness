@@ -37,7 +37,7 @@ export default function ChartScatter() {
       </CardHeader>
       <CardContent>
         <ChartContainer config={chartConfig}>
-          <ScatterChart accessibilityLayer margin={{ top: 8, right: 12, bottom: 4, left: -8 }}>
+          <ScatterChart accessibilityLayer margin={{ top: 8, right: 12, bottom: 4, left: 0 }}>
             <CartesianGrid />
             <XAxis
               type="number"
@@ -55,7 +55,8 @@ export default function ChartScatter() {
               tickLine={false}
               axisLine={false}
               tickMargin={8}
-              width={40}
+              // Room for a three-digit tick ('120'), and the plot starts where the 'Multiple' card's does.
+              width={48}
             />
             <ChartTooltip cursor={false} content={<ChartTooltipContent hideLabel indicator="dot" />} />
             <Scatter isAnimationActive={false} data={chartData} fill="var(--color-minutes)" />

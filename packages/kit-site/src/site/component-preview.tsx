@@ -75,12 +75,14 @@ export function isBlockExample(name: string) {
 const blockPrefixes = ["app-shell-"]
 
 /**
- * A sidebar lays out against its own viewport, and the docs column (about 700px at 1440) is under
+ * A sidebar lays out against its own viewport, and the docs column (638px at 1024 and 1440) is under
  * the kit's 768px mobile breakpoint, so it would show only its phone sheet. Between a phone and that
- * breakpoint, a sidebar-* frame renders at this desktop width and is scaled down to the stage, as
- * ui.shadcn.com's block previews are. On a phone the stage is the phone layout, unscaled.
+ * breakpoint, a sidebar-* frame renders at the breakpoint, at real size, and the stage scrolls
+ * sideways (with a fade at the cut edge). It is not scaled to fit: 638/768 would paint a 14px label
+ * at 11.6px, and no UI text in a preview goes under 12px. The sidebar is at the frame's start, so it
+ * is whole; the inset's end is what scrolls. On a phone the stage is the phone layout.
  */
-const BLOCK_DESKTOP_WIDTH = 960
+const BLOCK_DESKTOP_WIDTH = 768
 const BLOCK_PHONE_MAX = 560
 
 function BlockFrame({ name, className }: { name: string; className?: string }) {
@@ -97,25 +99,22 @@ function BlockFrame({ name, className }: { name: string; className?: string }) {
     ro.observe(el)
     return () => ro.disconnect()
   }, [])
-  const scalable = name.startsWith("sidebar-")
   const width = size?.width ?? 0
-  const inner =
-    scalable && width > BLOCK_PHONE_MAX && width < BLOCK_DESKTOP_WIDTH ? BLOCK_DESKTOP_WIDTH : width
-  const scale = inner ? width / inner : 1
+  const wide = name.startsWith("sidebar-") && width > BLOCK_PHONE_MAX && width < BLOCK_DESKTOP_WIDTH
   // The demo inside speaks the site language, like every other demo (see ComponentPreview).
   const q = new URLSearchParams({ mode, lang, ...(worst ? { worst: "1" } : {}) })
   return (
-    <div ref={ref} className={cn("relative h-[36rem] w-full overflow-hidden", className)}>
+    <div
+      ref={ref}
+      className={cn("relative h-[36rem] w-full", wide ? "scroll-fade-e overflow-x-auto overflow-y-hidden" : "overflow-hidden", className)}
+      data-block-stage={wide ? "scroll" : undefined}
+    >
       {size && (
         <iframe
           src={`${import.meta.env.BASE_URL.replace(/\/$/, "")}/view/${name}?${q}`}
           title={`${t.preview}: ${name}`}
-          className="absolute start-0 top-0 block origin-top-left"
-          style={{
-            width: inner,
-            height: size.height / scale,
-            transform: scale === 1 ? undefined : `scale(${scale})`,
-          }}
+          className={cn("start-0 top-0 block", wide ? "relative" : "absolute")}
+          style={{ width: wide ? BLOCK_DESKTOP_WIDTH : width, height: size.height }}
           data-block-frame={name}
         />
       )}

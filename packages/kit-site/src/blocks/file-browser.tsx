@@ -14,7 +14,6 @@ import {
   BreadcrumbSeparator,
   Button,
   CodeBlock,
-  CodeBlockActions,
   CodeBlockContent,
   CodeBlockCopyButton,
   CodeBlockLine,
@@ -175,11 +174,9 @@ function Entries({ nodes, query }: { nodes: Node[]; query: string }) {
 function CodePreview({ path, code }: { path: string; code: string }) {
   const lines = useHighlightedCode(code, lang(path))
   return (
-    // The pane is the frame: the code fills it flat, with no well, edge or corner of its own.
+    // The pane is the frame: the code fills it flat, with no well, edge or corner of its own. Its
+    // copy action sits in the pane's header (Preview), not floating over the first line.
     <CodeBlock className="min-h-full rounded-none border-0 bg-transparent">
-      <CodeBlockActions className="absolute top-2 end-2">
-        <CodeBlockCopyButton value={code} />
-      </CodeBlockActions>
       <CodeBlockContent>
         {lines.map((line, i) => (
           <CodeBlockLine key={i}>{line}</CodeBlockLine>
@@ -193,6 +190,7 @@ function Preview({ path }: { path: string }) {
   const t = useCopy()
   const code = sources[path] ?? `// ${path}\n// ${t.placeholder}`
   const parts = path.split("/")
+  const isCode = !path.endsWith(".svg") && !(path.endsWith(".md") && sources[path])
   return (
     <div className="flex h-full min-w-0 flex-col">
       <div className="flex h-10 shrink-0 items-center gap-2 border-b px-3">
@@ -206,6 +204,7 @@ function Preview({ path }: { path: string }) {
             ))}
           </BreadcrumbList>
         </Breadcrumb>
+        {isCode ? <CodeBlockCopyButton value={code} size="icon-sm" /> : null}
         <Tooltip>
           <TooltipTrigger render={<Button variant="ghost" size="icon-sm" aria-label={t.open} />}>
             <SquareArrowOutUpRightIcon />

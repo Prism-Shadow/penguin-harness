@@ -3,7 +3,7 @@ import { Link, useParams } from "react-router"
 import { ChevronLeftIcon, ChevronRightIcon, ExternalLinkIcon, MonitorIcon, RotateCwIcon, SmartphoneIcon } from "lucide-react"
 import {
   Button,
-  Separator,
+  ButtonGroup,
   Tabs,
   TabsList,
   TabsTrigger,
@@ -260,10 +260,11 @@ export function GallerySurface() {
               <TabsTrigger value="compare">{t.compare}</TabsTrigger>
             </TabsList>
           </Tabs>
+          {/* One 32px row: default-size tabs, joined outline groups of the default size, and open /
+              reload as a joined outline pair (no bordered box around loose ghost toggles). */}
           <div className="ml-auto flex flex-wrap items-center gap-2">
             {tab === "compare" ? (
               <ToggleGroup
-                size="sm"
                 variant="outline"
                 spacing={0}
                 value={[layout]}
@@ -274,29 +275,26 @@ export function GallerySurface() {
                 <ToggleGroupItem value="slider">{t.slider}</ToggleGroupItem>
               </ToggleGroup>
             ) : null}
-            <div className="flex items-center gap-1 rounded-lg border p-0.5">
-              <ToggleGroup size="sm" value={[shownView]} onValueChange={(v) => v[0] && setView(v[0] as View)} aria-label={t.view}>
-                {(["desktop", "phone"] as const).map((v) => (
-                  <Tooltip key={v}>
-                    <TooltipTrigger render={<ToggleGroupItem value={v} aria-label={t[v]} />}>
-                      {v === "desktop" ? <MonitorIcon /> : <SmartphoneIcon />}
-                    </TooltipTrigger>
-                    <TooltipContent>{t[v]}</TooltipContent>
-                  </Tooltip>
-                ))}
-              </ToggleGroup>
-              {tab === "live" ? (
-                <>
-                  <Separator orientation="vertical" className="h-4" />
-                  <IconAction label={t.open} render={<a href={src} target="_blank" rel="noreferrer" />}>
-                    <ExternalLinkIcon />
-                  </IconAction>
-                  <IconAction label={t.reload} onClick={() => setReload((n) => n + 1)}>
-                    <RotateCwIcon />
-                  </IconAction>
-                </>
-              ) : null}
-            </div>
+            <ToggleGroup variant="outline" spacing={0} value={[shownView]} onValueChange={(v) => v[0] && setView(v[0] as View)} aria-label={t.view}>
+              {(["desktop", "phone"] as const).map((v) => (
+                <Tooltip key={v}>
+                  <TooltipTrigger render={<ToggleGroupItem value={v} aria-label={t[v]} />}>
+                    {v === "desktop" ? <MonitorIcon /> : <SmartphoneIcon />}
+                  </TooltipTrigger>
+                  <TooltipContent>{t[v]}</TooltipContent>
+                </Tooltip>
+              ))}
+            </ToggleGroup>
+            {tab === "live" ? (
+              <ButtonGroup>
+                <IconAction label={t.open} render={<a href={src} target="_blank" rel="noreferrer" />}>
+                  <ExternalLinkIcon />
+                </IconAction>
+                <IconAction label={t.reload} onClick={() => setReload((n) => n + 1)}>
+                  <RotateCwIcon />
+                </IconAction>
+              </ButtonGroup>
+            ) : null}
           </div>
         </div>
 
@@ -520,12 +518,14 @@ function IconAction({ label, render, onClick, children }: { label: string; rende
       <TooltipTrigger
         render={
           render ? (
-            React.cloneElement(render as React.ReactElement<{ className?: string; "aria-label"?: string }>, {
+            // data-slot="button" lets ButtonGroup join it to its neighbour like a Button.
+            React.cloneElement(render as React.ReactElement<{ className?: string; "aria-label"?: string; "data-slot"?: string }>, {
               "aria-label": label,
-              className: buttonVariants({ variant: "ghost", size: "icon-sm" }),
+              "data-slot": "button",
+              className: buttonVariants({ variant: "outline", size: "icon" }),
             })
           ) : (
-            <Button variant="ghost" size="icon-sm" aria-label={label} onClick={onClick} />
+            <Button variant="outline" size="icon" aria-label={label} onClick={onClick} />
           )
         }
       >

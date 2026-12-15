@@ -87,17 +87,20 @@ export function TokensPage() {
           </Link>
           {zh ? "。" : "."}
         </p>
-        <div className="grid grid-cols-2 gap-x-6 gap-y-6 sm:grid-cols-3 lg:grid-cols-6">
+        {/* Columns by the room the column has, not the viewport's: a cell is never under 8.5rem, so
+            a class name stays on one line (three across beside the sidebar at 1024, six from ~1280). */}
+        <div className="grid grid-cols-[repeat(auto-fill,minmax(8.5rem,1fr))] gap-x-6 gap-y-6">
           {RADII.map((r) => (
-            <div key={r.token} className="flex flex-col gap-2">
+            <div key={r.token} className="flex min-w-0 flex-col gap-2">
               <div className={`bg-muted h-16 border ${r.token}`} />
-              <span className="flex items-center justify-between gap-1">
-                <code className="font-mono text-[11px]">
-                  {r.token} <span className="text-muted-foreground">{r.px}</span>
+              <span className="flex items-start justify-between gap-1">
+                <code className="flex min-w-0 flex-col font-mono text-[11px]">
+                  <span className="whitespace-nowrap">{r.token}</span>
+                  <span className="text-muted-foreground">{r.px}</span>
                 </code>
                 <Copy value={r.token} zh={zh} />
               </span>
-              <span className="text-muted-foreground text-xs break-keep">{r.use[lang]}</span>
+              <span className="text-muted-foreground text-xs text-pretty break-keep [overflow-wrap:anywhere]">{r.use[lang]}</span>
             </div>
           ))}
         </div>
