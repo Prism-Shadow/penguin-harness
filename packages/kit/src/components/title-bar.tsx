@@ -100,7 +100,12 @@ function useCentredTitleReserve(enabled: boolean) {
         // not the truncated box).
         const range = document.createRange()
         range.selectNodeContents(title)
-        const natural = Math.ceil(range.getBoundingClientRect().width)
+        // Engines without layout (jsdom) have no Range geometry: measure the box instead.
+        const natural = Math.ceil(
+          typeof range.getBoundingClientRect === "function"
+            ? range.getBoundingClientRect().width
+            : title.scrollWidth,
+        )
         const room = box.width - 2 * clear
         title.dataset.centred = natural <= room ? "true" : "false"
       })
