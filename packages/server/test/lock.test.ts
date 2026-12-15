@@ -230,6 +230,45 @@ describe("server lock", () => {
     }
   });
 
+  it("serializes through .claim without fast-path bypass, never evicts an aged live .claim, and reclaims a dead .claim", async () => {
+    const root = await tempRoot();
+    const claim = `${serverLockPath(root)}.claim`;
+    const { port: portA, close: closeA } = await listen();
+    const lockA = { pid: process.pid, port: portA, startedAt: "2026-01-01T00:00:01Z" };
+    const lockB = { pid: process.pid, port: 43434, startedAt: "2026-01-01T00:00:02Z" };
+    try {
+      // 1. Simulate holder A owning `.claim` after an old server released `server.lock` and before
+      //    A writes `lockA`, with an aged mtime (>60s) to prove elapsed time never evicts a live PID.
+      fs.writeFileSync(claim, `${process.pid}:deadbeef\n`, { flag: "wx" });
+      const aged = new Date(Date.now() - 60_000);
+      fs.utimesSync(claim, aged, aged);
+
+      let bResolved = false;
+      const claimB = claimServerLock(root, lockB).then((res) => {
+        bResolved = true;
+        return res;
+      });
+      await new Promise((resolve) => setTimeout(resolve, 60));
+      expect(bResolved).toBe(false);
+      expect(readServerLock(root)).toBeNull();
+
+      // Holder A finishes writing its lock and releases `.claim`; B must observe A, not claim null.
+      acquireServerLock(root, lockA);
+      fs.rmSync(claim, { force: true });
+      expect(await claimB).toEqual(lockA);
+      expect(readServerLock(root)).toEqual(lockA);
+      releaseServerLock(root, lockA);
+
+      // 2. A `.claim` owned by a dead PID is reclaimed promptly without waiting on age.
+      fs.writeFileSync(claim, `${deadPid()}:cafebabe\n`, { flag: "wx" });
+      expect(await claimServerLock(root, lockB)).toBeNull();
+      expect(readServerLock(root)).toEqual(lockB);
+    } finally {
+      releaseServerLock(root, lockB);
+      await closeA();
+    }
+  });
+
   it("enforces one live server per root across loopbacks, IPv6, concurrent starts, and restart while preserving start-progress", async () => {
     const hasIpv6 = await ipv6LoopbackAvailable();
     const children: ReturnType<typeof spawnServerProcess>[] = [];

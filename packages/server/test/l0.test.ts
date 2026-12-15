@@ -571,3 +571,75 @@ it("shares listen defaults with core runtime-env without duplicating defaults", 
   });
   expect(() => resolveListenOptions({ PENGUIN_HOME: home, PORT: "70000" })).toThrow(/Invalid port/);
 });
+
+it("bootProduct failure during buildDeps disposes HmrHost exactly once before product teardown", async () => {
+  const { HmrHost } = await import("@prismshadow/penguin-hmr");
+  const { PluginHost } = await import("@prismshadow/penguin-library-plugin/host");
+  const { bootProduct } = await import("../src/boot.js");
+
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "penguin-boot-err-"));
+  const prevHome = process.env.PENGUIN_HOME;
+  const prevDb = process.env.PENGUIN_WEB_DB;
+  const prevHost = process.env.HOST;
+  const prevPort = process.env.PORT;
+  process.env.PENGUIN_HOME = root;
+  process.env.PENGUIN_WEB_DB = path.join(root, "web.db");
+  process.env.HOST = "127.0.0.1";
+  process.env.PORT = "0";
+
+  const runtime = await startL0({ root, host: "127.0.0.1", port: 0 });
+  const order: string[] = [];
+  const origHostDispose = HmrHost.prototype.dispose;
+  const origPluginDispose = PluginHost.prototype.dispose;
+  const hostDisposeSpy = vi.spyOn(HmrHost.prototype, "dispose").mockImplementation(function (
+    this: InstanceType<typeof HmrHost>,
+  ) {
+    order.push("host.dispose");
+    return origHostDispose.call(this);
+  });
+  const pluginDisposeSpy = vi.spyOn(PluginHost.prototype, "dispose").mockImplementation(function (
+    this: InstanceType<typeof PluginHost>,
+  ) {
+    order.push("plugins.dispose");
+    return origPluginDispose.call(this);
+  });
+  const ensureSpy = vi
+    .spyOn(HmrHost.prototype, "ensure")
+    .mockRejectedValueOnce(new Error("build-deps-boom"));
+
+  try {
+    await expect(
+      bootProduct(
+        runtime,
+        {
+          setShutdown() {},
+          requestShutdown() {},
+          isShuttingDown: () => false,
+        },
+        { syncCarried: async () => ({ kind: "absent", reason: "no-body" }) },
+      ),
+    ).rejects.toThrow("build-deps-boom");
+
+    expect(hostDisposeSpy).toHaveBeenCalledTimes(1);
+    expect(pluginDisposeSpy).toHaveBeenCalledTimes(1);
+    expect(order).toEqual(["host.dispose", "plugins.dispose"]);
+
+    await runtime.close();
+    expect(hostDisposeSpy).toHaveBeenCalledTimes(1);
+    expect(readServerLock(root)).toBeNull();
+  } finally {
+    ensureSpy.mockRestore();
+    hostDisposeSpy.mockRestore();
+    pluginDisposeSpy.mockRestore();
+    if (prevHome === undefined) delete process.env.PENGUIN_HOME;
+    else process.env.PENGUIN_HOME = prevHome;
+    if (prevDb === undefined) delete process.env.PENGUIN_WEB_DB;
+    else process.env.PENGUIN_WEB_DB = prevDb;
+    if (prevHost === undefined) delete process.env.HOST;
+    else process.env.HOST = prevHost;
+    if (prevPort === undefined) delete process.env.PORT;
+    else process.env.PORT = prevPort;
+    await runtime.close();
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});

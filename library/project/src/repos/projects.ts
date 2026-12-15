@@ -4,7 +4,7 @@
  */
 import type { ProjectRole, Projects } from "../project.js";
 import { Component, Use } from "@prismshadow/penguin-core/kernel";
-import type { Db } from "@prismshadow/penguin-library-db";
+import { withSavepoint, type Db } from "@prismshadow/penguin-library-db";
 import type { ScopeNodes } from "@prismshadow/penguin-library-scope";
 
 export interface ProjectRow {
@@ -29,25 +29,6 @@ function mapRow(r: Record<string, unknown>): ProjectRow {
 export class ProjectsRepo implements Projects {
   @Use() private readonly db!: Db;
   @Use() private readonly scopeNodes!: ScopeNodes;
-  private spSeq = 0;
-
-  private withSavepoint<T>(fn: () => T): T {
-    const sp = `projects_scope_${++this.spSeq}`;
-    this.db.exec(`SAVEPOINT ${sp}`);
-    try {
-      const out = fn();
-      this.db.exec(`RELEASE SAVEPOINT ${sp}`);
-      return out;
-    } catch (err) {
-      try {
-        this.db.exec(`ROLLBACK TO SAVEPOINT ${sp}`);
-        this.db.exec(`RELEASE SAVEPOINT ${sp}`);
-      } catch {
-        // Preserve original error if enclosing transaction already rolled back.
-      }
-      throw err;
-    }
-  }
 
   /**
    * COMPAT(0.3.0): Backfill pre-Scope 0.2.x `projects` rows that have neither a live Scope
@@ -67,7 +48,7 @@ export class ProjectsRepo implements Projects {
   }
 
   insert(row: ProjectRow): void {
-    this.withSavepoint(() => {
+    withSavepoint(this.db, () => {
       this.db
         .prepare("INSERT INTO projects (project_id, owner_user_id, created_at) VALUES (?, ?, ?)")
         .run(row.projectId, row.ownerUserId, row.createdAt);
@@ -116,7 +97,7 @@ export class ProjectsRepo implements Projects {
   }
 
   delete(projectId: string): void {
-    this.withSavepoint(() => {
+    withSavepoint(this.db, () => {
       this.db.prepare("DELETE FROM projects WHERE project_id = ?").run(projectId);
       // One-way retirement: Project deletion soft-unlinks its Scope binding;
       // Scope unlink never deletes physical project directories or projects rows.
