@@ -24,9 +24,8 @@
  *   filters by archive state, age and Agent, marking a running one; deleting chosen ones through
  *   the archive page's batch removes their Trace files and scratchpads, and they leave the list.
  * - Given a malformed request, the answer is a 400 (an unknown Project a 404).
- * - Showing a folder is the desktop app's window's, on any server: its session is offered it and
- *   the data root opens; a browser's session, even the admin's, is neither offered it nor let
- *   open anything (403 `desktop_shell_only`).
+ * - Showing a folder is the desktop app's window's, on any server: its session opens the data
+ *   root; a browser's session, even the admin's, opens nothing (403 `desktop_shell_only`).
  */
 import fs from "node:fs/promises";
 import path from "node:path";
@@ -634,12 +633,6 @@ describe("the Storage page", () => {
     try {
       const window = apiClient(app.app, desktopLoginCookie(app));
       const browser = apiClient(app.app, (await loginAdmin(app.app)).cookie);
-      expect(await json<StorageUsage>(window.get("/api/me/storage"))).toMatchObject({
-        reveal: true,
-      });
-      expect(await json<StorageUsage>(browser.get("/api/me/storage"))).toMatchObject({
-        reveal: false,
-      });
 
       const refused = await browser.post("/api/me/storage/reveal", {});
       expect(refused.status).toBe(403);
