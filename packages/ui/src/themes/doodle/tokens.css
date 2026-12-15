@@ -26,7 +26,7 @@
   --ui-fill-neutral: color-mix(in srgb, var(--ui-accent) 5%, #f8f0e5);
   --ui-inset: #faf5eb;
   --ui-overlay: #fffbf4;
-  --ui-overlay-backdrop: rgb(50 36 29 / 0.38);
+  --ui-overlay-backdrop: rgb(0 0 0 / 0.3);
 
   /* ---- Colour — text: berry ink on paper ---- */
   --ui-fg: #402e40;
@@ -140,6 +140,10 @@
   --ui-shadow-overlay: 0 2px 0 rgb(50 36 29 / 0.18), 0 8px 16px -6px rgb(50 36 29 / 0.22);
   --ui-shadow-modal: 0 3px 0 rgb(50 36 29 / 0.2), 0 18px 32px -12px rgb(50 36 29 / 0.34);
   --ui-shadow-drawer: 0 3px 0 rgb(50 36 29 / 0.2), 0 22px 40px -14px rgb(50 36 29 / 0.38);
+  /* The ramp's two colours (the steps the four above do not replace: a control's thumb, a
+     tooltip, the main pane's edge), in the same cocoa */
+  --ui-shadow-ambient: rgb(50 36 29 / 0.12);
+  --ui-shadow-key: rgb(50 36 29 / 0.14);
   --ui-glass-bg: var(--ui-overlay);
   --ui-glass-blur: 0px;
   --ui-glass-saturate: 100%;
@@ -286,7 +290,6 @@
   --ui-fill-neutral: color-mix(in srgb, var(--ui-accent) 7%, #352f29);
   --ui-inset: #171412;
   --ui-overlay: #39273f;
-  --ui-overlay-backdrop: rgb(0 0 0 / 0.55);
 
   /* ---- Colour — text ---- */
   --ui-fg: #f9eff6;
@@ -369,14 +372,16 @@
   --ui-diff-del-word: rgb(255 143 127 / 0.32);
   --ui-diff-hunk-bg: rgb(143 192 242 / 0.14);
 
-  /* ---- Shell ---- */
-  --ui-shell-field: color-mix(in srgb, var(--ui-accent) 4%, #2e3540);
+  /* ---- Shell: the pad is the darkest plane, under the canvas (DESIGN.md §Elevation) ---- */
+  --ui-shell-field: color-mix(in srgb, var(--ui-accent) 4%, #090f13);
 
   /* ---- Elevation ---- */
   --ui-shadow-raised: 0 2px 0 rgb(0 0 0 / 0.45);
   --ui-shadow-overlay: 0 2px 0 rgb(0 0 0 / 0.5), 0 8px 18px -6px rgb(0 0 0 / 0.55);
   --ui-shadow-modal: 0 3px 0 rgb(0 0 0 / 0.5), 0 18px 36px -12px rgb(0 0 0 / 0.65);
   --ui-shadow-drawer: 0 3px 0 rgb(0 0 0 / 0.5), 0 22px 44px -14px rgb(0 0 0 / 0.7);
+  --ui-shadow-ambient: rgb(0 0 0 / 0.24);
+  --ui-shadow-key: rgb(0 0 0 / 0.28);
 
   /* ---- Icons ---- */
   --ui-icon-duo-opacity: 0.36;

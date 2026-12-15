@@ -84,7 +84,7 @@
   --ui-fill-neutral: var(--color-gray-100);
   --ui-inset: #f0eeee;
   --ui-overlay: var(--ui-canvas);
-  --ui-overlay-backdrop: rgb(19 16 16 / 0.28);
+  --ui-overlay-backdrop: rgb(0 0 0 / 0.3);
 
   /* Colour — text. A link is the ink, underlined by the markup; it takes the accent on hover
      (under the black-and-white default that is the ink again — the underline is the link). */
@@ -213,15 +213,19 @@
   --ui-shadow-overlay: 0 0 #0000;
   --ui-shadow-modal: 0 0 #0000;
   --ui-shadow-drawer: 0 0 #0000;
+  /* The ramp's colours are clear too, so no step of it casts anything: depth is tone and line. */
+  --ui-shadow-ambient: rgb(0 0 0 / 0);
+  --ui-shadow-key: rgb(0 0 0 / 0);
   --ui-glass-bg: var(--ui-overlay);
   --ui-glass-blur: 0px;
   --ui-glass-saturate: 1;
   --ui-glass-line: var(--ui-line);
 
-  /* Shell: full bleed. Both columns are the page, one hairline between them, no inset, no
-     corner, no shadow. Every value is a reference or a zero, so dark needs no second copy. */
-  --ui-shell-field: var(--ui-canvas);
-  --ui-shell-nav-bg: var(--ui-canvas);
+  /* Shell: full bleed, one hairline between the columns, no inset, no corner, no shadow. With no
+     shadows, the planes are told apart by tone alone: the chrome (title bar and sidebar) a step
+     under the page. Dark sets its own field. */
+  --ui-shell-field: #eceaea;
+  --ui-shell-nav-bg: transparent;
   --ui-shell-main-bg: var(--ui-canvas);
   --ui-shell-line: var(--ui-line);
   --ui-shell-gap: 0px;
@@ -438,8 +442,9 @@
   --ui-canvas: #131010;
   --ui-surface-muted: #221f1f;
   --ui-fill-neutral: var(--color-gray-800);
-  --ui-inset: #0d0b0b;
-  --ui-overlay-backdrop: rgb(0 0 0 / 0.6);
+  --ui-inset: #090707;
+  /* The chrome a tone under the page (L 0.119 under 0.177), the inset between */
+  --ui-shell-field: #070505;
 
   /* Colour — text: body about 12:1 on the canvas, headings and links near-white, muted about
      6.2:1 and subtle 4.7:1 on the muted surface */

@@ -345,6 +345,10 @@ export const TOKEN_GROUPS = [
       "--ui-shadow-overlay",
       "--ui-shadow-modal",
       "--ui-shadow-drawer",
+      // The two colours of the Fluent 2 shadow ramp (key: sharp and directional; ambient: the soft
+      // halo). The kit builds every step from them; the four above override whole steps.
+      "--ui-shadow-ambient",
+      "--ui-shadow-key",
       "--ui-glass-bg",
       "--ui-glass-blur",
       "--ui-glass-saturate",

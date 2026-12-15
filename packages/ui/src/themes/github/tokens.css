@@ -59,7 +59,7 @@
   --ui-fill-neutral: var(--color-gray-100);
   --ui-inset: var(--color-gray-50);
   --ui-overlay: #ffffff;
-  --ui-overlay-backdrop: oklab(0% 0 0 / 0.45); /* = bg-black/45, alpha exactly .45 */
+  --ui-overlay-backdrop: rgb(0 0 0 / 0.3); /* Fluent's Smoke, the same in both modes */
 
   /* ---- Colour — text ---- */
   --ui-fg: var(--color-gray-900);
@@ -180,22 +180,25 @@
   --ui-border-w: 1px;
   --ui-border-w-thick: 2px;
 
-  /* ---- Elevation: Tailwind's stock shadow-sm / lg / xl / 2xl; no glass ---- */
+  /* ---- Elevation: Fluent 2's ramp (shadow4 / 16 / 64 / 28), untinted, doubled in dark; no
+     glass ---- */
   --ui-shadow-flat: 0 0 #0000;
-  --ui-shadow-raised: 0 1px 3px 0 rgb(0 0 0 / 0.1), 0 1px 2px -1px rgb(0 0 0 / 0.1);
-  --ui-shadow-overlay: 0 10px 15px -3px rgb(0 0 0 / 0.1), 0 4px 6px -4px rgb(0 0 0 / 0.1);
-  --ui-shadow-modal: 0 20px 25px -5px rgb(0 0 0 / 0.1), 0 8px 10px -6px rgb(0 0 0 / 0.1);
-  --ui-shadow-drawer: 0 25px 50px -12px rgb(0 0 0 / 0.25);
+  --ui-shadow-raised: 0 0 2px var(--ui-shadow-ambient), 0 2px 4px var(--ui-shadow-key);
+  --ui-shadow-overlay: 0 0 2px var(--ui-shadow-ambient), 0 8px 16px var(--ui-shadow-key);
+  --ui-shadow-modal: 0 0 8px var(--ui-shadow-ambient), 0 32px 64px var(--ui-shadow-key);
+  --ui-shadow-drawer: 0 0 8px var(--ui-shadow-ambient), 0 14px 28px var(--ui-shadow-key);
+  --ui-shadow-ambient: rgb(0 0 0 / 0.12);
+  --ui-shadow-key: rgb(0 0 0 / 0.14);
   --ui-glass-bg: var(--ui-overlay);
   --ui-glass-blur: 0px;
   --ui-glass-saturate: 100%;
   --ui-glass-line: var(--ui-line);
 
-  /* ---- Shell: today's window — the sidebar's muted fill beside the canvas, one rule between
-     them, no field, no inset, no corner, no shadow. Every value is a reference, so dark needs
-     no second copy. ---- */
-  --ui-shell-field: var(--ui-canvas);
-  --ui-shell-nav-bg: var(--ui-surface-muted);
+  /* ---- Shell: the window chrome (title bar and sidebar, one plane) a grey step under the white
+     canvas, as dark as the muted ink allows on it (4.5:1); the sidebar clear over it, one rule
+     between the columns, no inset, no corner, no shadow. Dark sets its own field. ---- */
+  --ui-shell-field: #f7f8f9;
+  --ui-shell-nav-bg: transparent;
   --ui-shell-main-bg: var(--ui-canvas);
   --ui-shell-line: var(--ui-line);
   --ui-shell-gap: 0px;
@@ -440,7 +443,7 @@
   --ui-surface: var(--color-gray-900);
   --ui-surface-muted: #202020;
   --ui-fill-neutral: var(--color-gray-800);
-  --ui-inset: #0e0e0e;
+  --ui-inset: #090909;
   --ui-overlay: var(--color-gray-900);
 
   /* ---- Colour — text: body about 12:1, headings near-white, muted about 6:1, subtle 4.7:1 ---- */
@@ -527,4 +530,10 @@
   --ui-selection-bg: rgb(255 255 255 / 0.18);
   --ui-scrollbar-thumb: rgb(232 234 237 / 0.2);
   --ui-scrollbar-thumb-hover: rgb(232 234 237 / 0.35);
+
+  /* ---- Planes (DESIGN.md §Elevation): the chrome darkest (L 0.129), the inset 0.14, the canvas
+     0.182, cards and overlays 0.218; the ramp's colours doubled ---- */
+  --ui-shell-field: #070707;
+  --ui-shadow-ambient: rgb(0 0 0 / 0.24);
+  --ui-shadow-key: rgb(0 0 0 / 0.28);
 }

@@ -486,8 +486,9 @@ describe("the theme-identities revision of the contract (2026-09-19)", () => {
     // nine glyph hues and Console's one-tag badge trio (ring, weight, md padding; 2026-10-01),
     // plus the badge's size and line-height (2026-10-02), less the field's two washes
     // (2026-10-11), plus the accent's tint under the person's own words (2026-10-19), plus a
-    // link-style control's line at rest (2026-10-26) and the page's duration, enter and exit motion (2026-11-19).
-    expect(TOKEN_NAMES.length).toBe(254);
+    // link-style control's line at rest (2026-10-26) and the page's duration, enter and exit motion (2026-11-19),
+    // plus the Fluent 2 shadow ramp's ambient and key colours (2026-12-15).
+    expect(TOKEN_NAMES.length).toBe(256);
   });
 
   it("adds the structure group behind the tree and field hooks (round 2)", () => {
@@ -525,7 +526,7 @@ describe("the theme-identities revision of the contract (2026-09-19)", () => {
     expect(sheet).toMatch(/\bbody\s*\{[^}]*font-family:\s*var\(--ui-font-ui\);/);
   });
 
-  it("keeps Primer at today's rendering: Tailwind's stock unit and rungs, one face, no field", () => {
+  it("keeps Primer at today's rendering: Tailwind's stock unit and rungs, one face, a flat field", () => {
     const primer = THEMES.find((theme) => theme.id === PRIMER);
     if (primer === undefined || primer.status !== "filled") throw new Error("Primer is filled");
     const light = primer.analysis.modes.light;
@@ -535,7 +536,10 @@ describe("the theme-identities revision of the contract (2026-09-19)", () => {
     expect(light.get("--ui-text-small-size")).toBe("0.75rem");
     expect(light.get("--ui-text-small-lh")).toBe("calc(1 / 0.75)");
     expect(light.get("--ui-font-ui")).toBe("var(--ui-font-sans)");
-    expect(light.get("--ui-shell-field")).toBe("var(--ui-canvas)");
+    // The field is the window chrome since the Fluent 2 elevation round (2026-12-15): one flat
+    // grey under the canvas, with the sidebar clear over it.
+    expect(light.get("--ui-shell-field")).toBe("#f7f8f9");
+    expect(light.get("--ui-shell-nav-bg")).toBe("transparent");
     expect(light.get("--ui-shell-gap")).toBe("0px");
     expect(light.get("--ui-shell-radius")).toBe("0px");
     expect(light.get("--ui-enter-scale")).toBe("1");
