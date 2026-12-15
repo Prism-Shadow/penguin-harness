@@ -1,7 +1,7 @@
 "use client"
 
 import * as React from "react"
-import { BotIcon, ChevronDownIcon, FolderIcon, MonitorIcon, ShieldIcon } from "lucide-react"
+import { BotIcon, ChevronDownIcon, FolderIcon, MonitorIcon, PanelRightOpenIcon, ShieldIcon } from "lucide-react"
 
 import {
   Button,
@@ -23,6 +23,7 @@ import {
   PromptInputTray,
   PromptInputTrayBar,
   StatusDot,
+  Toggle,
 } from "@prismshadow/penguin-kit"
 
 const permissions = [
@@ -49,6 +50,11 @@ export function PromptInputTrayDemo() {
             <span className="min-w-0 truncate">docs-site</span>
             <ChevronDownIcon />
           </Button>
+          {/* A toggle sits in the bar as a picker does: pressed, it takes the accent wash. */}
+          <Toggle size="sm">
+            <PanelRightOpenIcon />
+            <span className="@max-[26rem]/tray:sr-only">Files</span>
+          </Toggle>
           <span aria-hidden className="min-w-2 flex-1" />
           <Button variant="ghost" size="sm" aria-label="This machine, connected">
             <MonitorIcon />

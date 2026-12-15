@@ -1,5 +1,5 @@
 import * as React from "react"
-import { FileCodeIcon, TerminalIcon } from "lucide-react"
+import { BotIcon, FileCodeIcon, FolderIcon, MonitorIcon, TerminalIcon } from "lucide-react"
 // PenguinHarness's own sidebar draws Kubai icons through NavIcon, destinations in colour and controls in line, toggle included.
 import { HourglassIcon, LoaderCircleIcon, PlusIcon, SearchIcon, SidebarIcon } from "kubai-icons-react/line"
 import { NavIcon } from "../site/nav-icon"
@@ -49,6 +49,8 @@ import {
   PromptInputSubmit,
   PromptInputTextarea,
   PromptInputTools,
+  PromptInputTray,
+  PromptInputTrayBar,
   Separator,
   Sidebar,
   SidebarContent,
@@ -63,6 +65,7 @@ import {
   SidebarProvider,
   SidebarTrigger,
   Spinner,
+  StatusDot,
   Trace,
   TraceCollapsible,
   TraceCollapsibleContent,
@@ -74,7 +77,7 @@ import {
   useKitLocale,
 } from "@prismshadow/penguin-kit"
 
-import { machineName, machines, models as allModels, sessionAge, sessionDay, sessionList, sessionModels, sessions, type Lang, type Session as DemoSession } from "./demo-data"
+import { agents, machineName, machines, models as allModels, sessionAge, sessionDay, sessionList, sessionModels, sessions, type Lang, type Session as DemoSession } from "./demo-data"
 
 import type { BlockMeta } from "../site/blocks"
 
@@ -94,6 +97,8 @@ type Session = { title: string; meta: string; running?: boolean; waiting?: boole
 // The sessions in the sidebar, from the shared list (demo-data.ts), newest first: the chats the
 // person started, so not the scheduled runs or the ones relayed from a messaging channel.
 const chatSession = sessions.uploadTest
+// The Agent that runs it: the one whose default model the chat runs on.
+const sessionAgent = (Object.keys(agents) as (keyof typeof agents)[]).find((a) => agents[a].model === chatSession.model) ?? "coder"
 const sidebarSessions = sessionList.filter((s) => !s.scheduled && !s.channel)
 // Grouped by day as the session list groups them (sessionDay): Today, Yesterday, Earlier.
 const onDay = (day: ReturnType<typeof sessionDay>) => sidebarSessions.filter((s) => sessionDay(s) === day)
@@ -133,6 +138,8 @@ const copy = {
     searching: "Searching `e2e/` for `waitForTimeout`",
     placeholder: "Ask for a follow-up change...",
     model: "Model",
+    agent: agents[sessionAgent].name,
+    machine: machineName(machines[chatSession.machine], "en"),
     streamed:
       "I searched e2e/ and found two more fixed waits, in login.spec.ts and settings.spec.ts. Both now wait for the element they need instead of a set time, and the suite passes ten runs in a row.",
   },
@@ -161,6 +168,8 @@ const copy = {
     searching: "正在 `e2e/` 中搜索 `waitForTimeout`",
     placeholder: "让它接着改点什么…",
     model: "模型",
+    agent: agents[sessionAgent].name,
+    machine: machineName(machines[chatSession.machine], "zh"),
     streamed:
       "我在 e2e/ 里又找到两处固定等待，分别在 login.spec.ts 和 settings.spec.ts。现在它们都改为等待所需的元素出现，而不是等一段固定时间，整套测试连续十次都通过了。",
   },
@@ -259,38 +268,64 @@ function SessionList({ label, items, running, waiting }: { label: string; items:
   )
 }
 
+/** A read-only place on the tray: where this chat runs, fixed once it started. */
+const place = "flex h-7 min-w-0 shrink-0 items-center gap-1.5 px-2 [&_svg]:size-3.5 [&_svg]:shrink-0"
+
 function Composer({ t, onSend }: { t: (typeof copy)["en"]; onSend: (text: string) => void }) {
   return (
-    <PromptInput variant="raised" className="w-full" onSubmit={({ text }) => {
-        if (text.trim()) onSend(text.trim())
-      }}>
-      <PromptInputBody>
-        <PromptInputTextarea placeholder={t.placeholder} />
-      </PromptInputBody>
-      <PromptInputFooter>
-        <PromptInputTools>
-          <PromptInputActionMenu>
-            <PromptInputActionMenuTrigger />
-            <PromptInputActionMenuContent>
-              <PromptInputActionAddAttachments />
-            </PromptInputActionMenuContent>
-          </PromptInputActionMenu>
-          <PromptInputSelect items={models} defaultValue="opus">
-            <PromptInputSelectTrigger aria-label={t.model}>
-              <PromptInputSelectValue />
-            </PromptInputSelectTrigger>
-            <PromptInputSelectContent>
-              {models.map((m) => (
-                <PromptInputSelectItem key={m.value} value={m.value}>
-                  {m.label}
-                </PromptInputSelectItem>
-              ))}
-            </PromptInputSelectContent>
-          </PromptInputSelect>
-        </PromptInputTools>
-        <PromptInputSubmit />
-      </PromptInputFooter>
-    </PromptInput>
+    // The two-layer composer, as on the new-chat page: the tray holds where the chat runs (the
+    // Agent, the project, the machine), the raised card on it what is said and how.
+    <PromptInputTray>
+      <PromptInputTrayBar className="@container/tray">
+        <span className={place}>
+          <BotIcon aria-hidden />
+          <span className="min-w-0 truncate @max-[24rem]/tray:sr-only">{t.agent}</span>
+        </span>
+        <span aria-hidden className="text-muted-foreground/60 shrink-0 px-0.5 text-xs">
+          /
+        </span>
+        <span className={`${place} shrink`}>
+          <FolderIcon aria-hidden />
+          <span className="min-w-0 truncate">{chatSession.project}</span>
+        </span>
+        <span aria-hidden className="min-w-2 flex-1" />
+        <span className={place}>
+          <MonitorIcon aria-hidden />
+          <span className="min-w-0 truncate @max-[26rem]/tray:sr-only">{t.machine}</span>
+          <StatusDot status="success" className="size-1.5" />
+        </span>
+      </PromptInputTrayBar>
+      <PromptInput variant="raised" className="w-full" onSubmit={({ text }) => {
+          if (text.trim()) onSend(text.trim())
+        }}>
+        <PromptInputBody>
+          <PromptInputTextarea placeholder={t.placeholder} />
+        </PromptInputBody>
+        <PromptInputFooter>
+          <PromptInputTools>
+            <PromptInputActionMenu>
+              <PromptInputActionMenuTrigger />
+              <PromptInputActionMenuContent>
+                <PromptInputActionAddAttachments />
+              </PromptInputActionMenuContent>
+            </PromptInputActionMenu>
+            <PromptInputSelect items={models} defaultValue="opus">
+              <PromptInputSelectTrigger aria-label={t.model}>
+                <PromptInputSelectValue />
+              </PromptInputSelectTrigger>
+              <PromptInputSelectContent>
+                {models.map((m) => (
+                  <PromptInputSelectItem key={m.value} value={m.value}>
+                    {m.label}
+                  </PromptInputSelectItem>
+                ))}
+              </PromptInputSelectContent>
+            </PromptInputSelect>
+          </PromptInputTools>
+          <PromptInputSubmit />
+        </PromptInputFooter>
+      </PromptInput>
+    </PromptInputTray>
   )
 }
 
