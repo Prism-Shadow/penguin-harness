@@ -6,7 +6,7 @@ author: "Zhihao Liu (Prism Shadow AI)"
 excerpt: "Fine-tune Qwen3.5-0.8B on 800 questions in the PenguinHarness desktop app. Learn how to label difficulty, choose a routing threshold and compare costs and accuracy on 300 test questions."
 ---
 
-This article shows how to use the LlamaFactory plugin in PenguinHarness 0.2.22 to fine-tune Qwen3.5-0.8B as a router. A lightweight model can often handle a straightforward question, while a harder problem may benefit from more reasoning. We used LoRA to train the router to choose between hy4-flash (No-Think) and hy4 (default thinking mode) based on the question alone. We wanted to know how much we could reduce the cost of answering questions while keeping accuracy close to that of hy4. We cover the data, the routing rule and the steps to reproduce the experiment in the desktop app, then examine the results question by question.
+This article shows how to use the LlamaFactory plugin in PenguinHarness 0.2.22 to fine-tune Qwen3.5-0.8B as a router. A lightweight model can often handle a straightforward question, while a harder problem may benefit from more reasoning. We used LoRA to train the router to choose between hy4-flash (No-Think) and hy4 (default thinking mode) based on the question alone. We wanted to know how much we could reduce the cost of answering questions while keeping accuracy close to that of hy4. We cover the data, the routing rule and the steps to reproduce the experiment in the desktop app, then compare the accuracy and cost of three ways of answering the same 300 questions.
 
 ## 1. Building and labeling the dataset
 
@@ -218,7 +218,7 @@ Of the 88 questions sent to hy4-flash, 17 came from that group of 87. Compared w
 
 <figure class="post-figure" data-figure="routed-answers" data-widget="router-lab-outcomes"><figcaption>Figure 4. Each cell represents a question sent to hy4-flash. A minus sign marks a lost point and a plus sign marks a gain.</figcaption></figure>
 
-Figure 4 sorts these questions by increasing score. On the first 81, six losses and six gains canceled out. Select Last 7 to see the questions closest to the threshold. On five of them, only hy4 was right. Section 5.2 examines two of these questions.
+Figure 4 sorts these questions by increasing score. On the first 81, six losses and six gains canceled out. Select Last 7 to see the questions closest to the threshold. On five of them, only hy4 was right.
 
 ### 4.3 Savings by dataset
 
@@ -255,36 +255,4 @@ Among the 14 runs, the full fine-tune `base-1` got 216 right for CNY 11.80. That
 
 Each point in Figure 7 represents one training run. We chose a threshold for each run on the validation set and evaluated it on the same 300 test questions.
 
-Select `b1-l64-lr5e5-e5` to see another run that matched `s-lora16` at 212 correct answers. It cost CNY 11.67, raising savings relative to hy4 alone from 17.4% to 20.9%.
-
-## 5. Individual routing decisions
-
-### 5.1 Simplifying a radical and finding hyperbola parameters
-
-For 299 of 300 test questions, the most likely label was 0.00. The two MATH-500 problems in Figure 8 share that label. Including the other three labels in the weighted average puts the two scores on opposite sides of the threshold.
-
-<figure class="post-figure" data-figure="two-routes"><svg class="fig-svg" style="min-width:0" viewBox="0 0 420 151" role="img" aria-labelledby="router-lab-two-routes-en-title"><title id="router-lab-two-routes-en-title">Two questions routed at the same threshold</title><rect class="fig-terminal" x="7" y="5" width="198" height="34" rx="7"/><text class="fig-title" x="106" y="27" text-anchor="middle">Simplify 3/√27</text><path class="fig-edge" d="M106 39v19m-4-4 4 4 4-4 M106 91v17m-4-4 4 4 4-4"/><text class="fig-num" x="106" y="80" text-anchor="middle">Score 0.074</text><rect class="fig-s2" x="27" y="114" width="158" height="32" rx="7"/><text class="fig-title fig-code" x="106" y="135" text-anchor="middle">hy4-flash</text><rect class="fig-terminal" x="215" y="5" width="198" height="34" rx="7"/><text class="fig-title" x="314" y="27" text-anchor="middle">Find hyperbola parameters</text><path class="fig-edge" d="M314 39v19m-4-4 4 4 4-4 M314 91v17m-4-4 4 4 4-4"/><text class="fig-num" x="314" y="80" text-anchor="middle">Score 0.319</text><rect class="fig-s2" x="235" y="114" width="158" height="32" rx="7"/><text class="fig-title fig-code" x="314" y="135" text-anchor="middle">hy4</text></svg><ol class="fig-steps"><li>Simplify 3/√27</li><li>Score 0.074</li><li>hy4-flash</li><li>Find hyperbola parameters</li><li>Score 0.319</li><li>hy4</li></ol><figcaption>Figure 8. With a threshold of 0.192046, the radical goes to hy4-flash and the hyperbola goes to hy4.</figcaption></figure>
-
-**Simplify 3/√27.** The router gave label 0.00 an 88.1% probability. The weighted score of 0.074 sent the problem to hy4-flash. Both models returned √3/3.
-
-**Find the parameters of a hyperbola.** The foci are (10, 2) and (−16, 2). The absolute difference between the distances from any point on the hyperbola to the two foci is 24. The question asks for the sum of the two center coordinates and the lengths of the two semi-axes.
-
-Here the router assigned 57.6% probability to label 0.00 and 22.2% to label 1.00. The weighted score rose to 0.319, sending the problem to hy4. The center is (−3, 2) and the semi-axes have lengths 12 and 5. The correct sum is −3 + 2 + 12 + 5 = 16. Only hy4 got it right. All three hy4-flash attempts returned 6.
-
-### 5.2 Two errors near the threshold
-
-The two scores differed by about 0.0013 and fell just below the threshold of 0.192046. The router chose hy4-flash for both questions.
-
-**Triangle area in polar coordinates**
-
-> Given the pole O and the points A(2, π/3) and B(5, 5π/6), find the area of triangle AOB.
-
-The angle between the two sides is 5π/6 − π/3 = π/2, so the area is 2 × 5 ÷ 2 = 5. That was the answer from hy4. The router gave the question a score of **0.186908**. All three hy4-flash attempts were wrong, returning 5√3/2, 5√3 and 5√3/2.
-
-**Finding Chris’s age**
-
-> Amy, Ben and Chris have an average age of six. Four years ago, Chris was as old as Amy is now. In four years, Ben will be three-fifths as old as Amy will be then. How old is Chris now?
-
-Amy is six, Ben is two and Chris is ten. The answer from hy4 was 10. The router gave this question a score of **0.188166**. The three hy4-flash answers were 11, 10 and 10.
-
-Under the labeling rule in Section 1.2, three misses give the triangle problem a label of **1.00**. The age problem gets **0.33** for a single miss. Both cost a point on the test because the only wrong answer to the age problem came on the first attempt.
+Two LoRA runs, `s-lora16` and `b1-l64-lr5e5-e5`, each got 212 questions right. The second sent 107 questions to hy4-flash, 19 more than the first. Answer costs fell from CNY 12.20 to CNY 11.67, raising savings relative to hy4 alone from 17.4% to 20.9%.

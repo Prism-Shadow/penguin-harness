@@ -3,10 +3,10 @@ title: "用 PenguinHarness 训练一个自动选择大模型的 0.8B 路由模�
 date: 2026-12-14
 category: practice
 author: "Zhihao Liu (Prism Shadow AI)"
-excerpt: "在 PenguinHarness 桌面端用 800 道题微调 Qwen3.5-0.8B，让它在作答前选择模型。本文介绍难度标注、分流阈值的选择和 300 道测试题的逐题评估。"
+excerpt: "在 PenguinHarness 桌面端用 800 道题微调 Qwen3.5-0.8B，让它在作答前选择模型，再用 300 道测试题比较三种答题策略的准确率和费用。"
 ---
 
-本文介绍如何在 PenguinHarness 0.2.22 中使用 LlamaFactory 插件，将 Qwen3.5-0.8B 微调为一个能够自动选择答题模型的路由器。不同任务对大模型推理能力的要求存在较大差异。对于简单问题，轻量模型往往已经能够给出正确答案，而对于复杂问题，使用推理能力更强的模型则可能提高回答的准确率。本次实验采用 LoRA 微调，使路由模型能够根据输入问题的难度，在 hy4-flash（No-Think）和 hy4（默认思考模式）之间进行自动分流，探索在保持较高准确率的同时降低推理成本的可行性。下文依次介绍数据集的构建与标注、模型路由方法、PenguinHarness 桌面端的实验流程，以及实测结果与案例分析。
+本文介绍如何在 PenguinHarness 0.2.22 中使用 LlamaFactory 插件，将 Qwen3.5-0.8B 微调为一个能够自动选择答题模型的路由器。不同任务对大模型推理能力的要求存在较大差异。对于简单问题，轻量模型往往已经能够给出正确答案，而对于复杂问题，使用推理能力更强的模型则可能提高回答的准确率。本次实验采用 LoRA 微调，使路由模型能够根据输入问题的难度，在 hy4-flash（No-Think）和 hy4（默认思考模式）之间进行自动分流，探索在保持较高准确率的同时降低推理成本的可行性。下文介绍数据集的构建与标注、模型路由方法和桌面端复现步骤，最后比较三种答题策略的准确率与费用。
 
 ## 1. 数据集构建与难度标注
 
@@ -222,7 +222,7 @@ Agent 会登记数据集并生成训练清单。逐项对照仓库的 `s-lora16`
 
 <figure class="post-figure" data-figure="routed-answers" data-widget="router-lab-outcomes"><figcaption>图 4　每格代表一道分给 hy4-flash 的题。「−」表示由对变错，「+」表示由错变对。</figcaption></figure>
 
-图 4 按难度分从低到高排列。前 81 道中，换模型后由对变错和由错变对的各有 6 道。切换到「最后 7 道」，可以看到最接近阈值的 7 道题里，有 5 道只有 hy4 答对。第 5.2 节分析其中两道。
+图 4 按难度分从低到高排列。前 81 道中，换模型后由对变错和由错变对的各有 6 道。切换到「最后 7 道」，可以看到最接近阈值的 7 道题里，有 5 道只有 hy4 答对。
 
 ### 4.3 不同题库的费用变化
 
@@ -259,36 +259,4 @@ Agent 会登记数据集并生成训练清单。逐项对照仓库的 `s-lora16`
 
 图 7 中的每个点代表一次训练。每次都在验证集上单独选阈值，再用同一批 300 道测试题评估。
 
-在菜单中选择 `b1-l64-lr5e5-e5`。这组配置和 `s-lora16` 一样答对了 212 道题，答题费从 12.20 元降到 11.67 元。以全用 hy4 为基准，节省率从 17.4% 提高到 20.9%。
-
-## 5. 分流案例分析
-
-### 5.1 根式化简与双曲线参数
-
-300 道测试题里，有 299 道题概率最高的标签都是 0.00。图 8 中的两道 MATH-500 题就属于这一档。把其余三个标签的概率也算进去，两道题的难度分落在了阈值两侧。
-
-<figure class="post-figure" data-figure="two-routes"><svg class="fig-svg" style="min-width:0" viewBox="0 0 420 151" role="img" aria-labelledby="router-lab-two-routes-zh-title"><title id="router-lab-two-routes-zh-title">两道题在同一阈值下的分流结果</title><rect class="fig-terminal" x="7" y="5" width="198" height="34" rx="7"/><text class="fig-title" x="106" y="27" text-anchor="middle">化简 3/√27</text><path class="fig-edge" d="M106 39v19m-4-4 4 4 4-4 M106 91v17m-4-4 4 4 4-4"/><text class="fig-num" x="106" y="80" text-anchor="middle">难度分 0.074</text><rect class="fig-s2" x="27" y="114" width="158" height="32" rx="7"/><text class="fig-title fig-code" x="106" y="135" text-anchor="middle">hy4-flash</text><rect class="fig-terminal" x="215" y="5" width="198" height="34" rx="7"/><text class="fig-title" x="314" y="27" text-anchor="middle">求双曲线参数</text><path class="fig-edge" d="M314 39v19m-4-4 4 4 4-4 M314 91v17m-4-4 4 4 4-4"/><text class="fig-num" x="314" y="80" text-anchor="middle">难度分 0.319</text><rect class="fig-s2" x="235" y="114" width="158" height="32" rx="7"/><text class="fig-title fig-code" x="314" y="135" text-anchor="middle">hy4</text></svg><ol class="fig-steps"><li>化简 3/√27</li><li>难度分 0.074</li><li>hy4-flash</li><li>求双曲线参数</li><li>难度分 0.319</li><li>hy4</li></ol><figcaption>图 8　以 0.192046 为分界，根式题交给 hy4-flash，双曲线题交给 hy4。</figcaption></figure>
-
-**化简 3/√27。** 路由器给标签 0.00 的概率为 88.1%，加权后的难度分为 0.074。这道题交给 hy4-flash，它和 hy4 都答出了 √3/3。
-
-**求双曲线参数。** 已知双曲线的两个焦点为 (10, 2) 和 (−16, 2)，曲线上任一点到两焦点的距离之差的绝对值为 24。题目要求把中心的两个坐标与实半轴长、虚半轴长相加。
-
-这道题中，标签 0.00 的概率只有 57.6%，标签 1.00 的概率达到 22.2%，把难度分拉高到 0.319。路由器选了 hy4。双曲线中心是 (−3, 2)，两条半轴长分别为 12 和 5，正确答案是 −3 + 2 + 12 + 5 = 16。hy4 答对了，hy4-flash 三次都答成了 6。
-
-### 5.2 阈值附近的两道错题
-
-这两道题的难度分只差约 0.0013，都略低于阈值 0.192046。路由器把它们交给了 hy4-flash。
-
-**极坐标下的三角形面积**
-
-> 以 O 为极点，已知 A(2, π/3) 和 B(5, 5π/6)，求三角形 AOB 的面积。
-
-两条边的夹角为 5π/6 − π/3 = π/2，面积为 2 × 5 ÷ 2 = 5。hy4 答对了。路由器给这道题的难度分是 **0.186908**，但 hy4-flash 三次分别答了 5√3/2、5√3、5√3/2，三次全错。
-
-**根据年龄关系推算 Chris 的年龄**
-
-> Amy、Ben 和 Chris 的平均年龄是 6 岁。4 年前 Chris 的年龄等于 Amy 现在的年龄。4 年后，Ben 的年龄是当时 Amy 年龄的 3/5。Chris 现在几岁？
-
-三人现在分别为 6 岁、2 岁和 10 岁。hy4 回答 10 岁。路由器给这道题打了 **0.188166** 分，hy4-flash 三次分别回答 11、10、10。
-
-按第 1.2 节的标注规则，极坐标题三次全错，难度标签为 **1.00**。年龄题只错了一次，标签为 **0.33**。两道题在测试中各丢了 1 分，因为年龄题唯一一次出错恰好在第一次作答。
+两组 LoRA 配置 `s-lora16` 和 `b1-l64-lr5e5-e5` 都答对了 212 道题。后者将 107 道题交给 hy4-flash，比前者多 19 道，答题费从 12.20 元降至 11.67 元。以全用 hy4 为基准，节省率从 17.4% 提高到 20.9%。
