@@ -2094,6 +2094,16 @@ export const en: GalleryStrings = {
       shellFold: "Collapse sidebar",
       shellUnfold: "Expand sidebar",
       shellBody: "The page sits here, and gives way as the sidebar widens.",
+      updateButton: "Update button beside the account",
+      updateButtonHint:
+        "The software update's one prompt: shown only while there is something to do or something moving, in plain text, with the full sentence and the version as its accessible name and no tooltip (the dialog names the version); the name truncates first. On the folded rail it is the icon button above the avatar, whose tooltip carries that sentence. A click opens the update dialog.",
+      updateBusy: "In progress",
+      updateStates: {
+        available: { text: "New version", sentence: "New version v0.3.1 available" },
+        downloading: { text: "Downloading 42%", sentence: "Downloading v0.3.1 42%" },
+        ready: { text: "Restart to update", sentence: "Restart to update to v0.3.1" },
+        restarting: { text: "Restarting…", sentence: "Restarting…" },
+      },
       nav: "Navigation list",
       navHint:
         "The current row takes the solid fill and is the current page; a glyph is decoration beside a label that already says it. A dialog's rail scrolls sideways on a phone.",

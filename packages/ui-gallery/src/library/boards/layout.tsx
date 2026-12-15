@@ -3,8 +3,9 @@
  * back and the actions), the card padded and flush, the ruled section, the collapsible section
  * open and folded, the entity header, the navigation list at both densities, an app window's
  * title bar with all three controls, with close alone and with the app's pages to switch between,
- * the sidebar's app list in each of its rows' states, and the dock's start page as tiles at a
- * dock's width and as rows across a bottom band — all from the package.
+ * the sidebar's app list in each of its rows' states, the dock's start page as tiles at a
+ * dock's width and as rows across a bottom band, and the update button beside the account in each
+ * of its states — all from the package.
  */
 import { useState } from "react";
 import {
@@ -39,13 +40,16 @@ import {
   ProviderLogo,
   Rail,
   RailItem,
+  RailUpdateButton,
   RuledSection,
   Segmented,
   SidebarAccountButton,
   SidebarFrame,
   SidebarNavArea,
   SidebarSwitcherButton,
+  SidebarUpdateButton,
   Text,
+  UserAvatar,
 } from "@prismshadow/penguin-ui";
 import { BoardGroup } from "../../foundations/shared";
 import { useGallery } from "../../state";
@@ -494,6 +498,48 @@ export function LayoutBoard() {
           </AppShell>
         </div>
       </BoardGroup>
+      <BoardGroup title={t.updateButton} aside={t.updateButtonHint}>
+        <div className="flex flex-wrap items-end gap-6">
+          <div className="flex w-64 flex-col gap-2 rounded-md bg-surface-muted p-2">
+            {UPDATE_STATES.map((state) => (
+              <SidebarAccountButton
+                key={state}
+                avatar={<UserAvatar />}
+                name={t.entityName}
+                expanded={false}
+                onClick={() => {}}
+                aside={
+                  <SidebarUpdateButton
+                    text={t.updateStates[state].text}
+                    sentence={t.updateStates[state].sentence}
+                    busy={state === "downloading" || state === "restarting"}
+                    busyLabel={t.updateBusy}
+                    onClick={() => {}}
+                  />
+                }
+              />
+            ))}
+          </div>
+          <div className="flex flex-col items-center gap-1 rounded-md bg-surface-muted p-2">
+            <RailUpdateButton
+              sentence={t.updateStates.ready.sentence}
+              busy={false}
+              busyLabel={t.updateBusy}
+              onClick={() => {}}
+            />
+            <RailUpdateButton
+              sentence={t.updateStates.downloading.sentence}
+              busy
+              busyLabel={t.updateBusy}
+              onClick={() => {}}
+            />
+            <UserAvatar />
+          </div>
+        </div>
+      </BoardGroup>
     </div>
   );
 }
+
+/** The update button's four states, in the order the update moves through them. */
+const UPDATE_STATES = ["available", "downloading", "ready", "restarting"] as const;

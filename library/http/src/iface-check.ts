@@ -27,6 +27,7 @@ import type {
   Sig,
   TypeExpr,
 } from "@prismshadow/penguin-core/kernel";
+import { keepDeclarationFiles } from "./declaration-files.js";
 import type { TypeScript } from "./typescript.js";
 
 export class IfaceRenderError extends Error {}
@@ -387,6 +388,7 @@ export function checkIfaces(
       ? getSourceFile.call(host, file, languageVersion, ...rest)
       : ts.createSourceFile(file, text, languageVersion, true);
   };
+  keepDeclarationFiles(ts, host, options);
   const program = ts.createProgram([checkFile], options, host);
   for (const d of ts.getPreEmitDiagnostics(program)) {
     const text = ts

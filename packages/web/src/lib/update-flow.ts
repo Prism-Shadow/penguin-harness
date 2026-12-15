@@ -1,6 +1,6 @@
 /**
  * The software-update flow: one state machine over two backends, rendered by the App info
- * dialog's update section, the account-menu row and the version-line badge.
+ * dialog's update section and by the update button beside the account (with its dialog).
  *
  * `release` mode is every ordinary server: the newer release comes from the server's
  * GitHub lookup (`use-version-info.ts`), the download is the admin self-update job
@@ -15,8 +15,8 @@
  * text, which the flow shows as unsupported.
  *
  * The flow itself is what both surfaces agree on: nothing is fetched until the user
- * confirms, a running download keeps going when the dialog closes and keeps reporting through
- * the row, and a downloaded (or installed) release waits for an explicit restart. Pure
+ * confirms, a running download keeps going when a dialog closes and keeps reporting through
+ * the update button, and a downloaded (or installed) release waits for an explicit restart. Pure
  * decisions only (vitest runs node-only here, so nothing renders) — `use-update-flow.ts`
  * feeds these from the live stores and owns the actions.
  */
@@ -223,62 +223,37 @@ export function clientFlow(
   }
 }
 
-/** The account-menu row's render mode; busy / dot / action derive from it so they cannot disagree. */
-export type UpdateRowLabel =
-  "check" | "checking" | "available" | "downloading" | "ready" | "restarting" | "unsupported";
+/**
+ * What the update button beside the account shows, or null when it is not shown. It appears
+ * only while the update has something for this session to do or something moving: a release
+ * this session may fetch (`canInstall` — on a server, only an administrator), a download, a
+ * build waiting for its restart, the restart itself. Everything else — idle, up to date, a
+ * check, a failure, an install that cannot update itself, a desktop window whose app is not
+ * linked — belongs to the App info dialog, and the button stays away.
+ */
+export type UpdateButtonModel =
+  | { kind: "available"; version: string }
+  /** `percent` null = no percentage to show. */
+  | { kind: "downloading"; version: string | null; percent: number | null }
+  | { kind: "ready"; version: string | null }
+  | { kind: "restarting"; version: string | null };
 
-export interface UpdateRowModel {
-  label: UpdateRowLabel;
-  /** The newer release the label names, when it names one. */
-  version: string | null;
-  /** Download progress, when the label carries one. */
-  percent: number | null;
-  /** Spinner: something is moving. */
-  busy: boolean;
-  /** Accent dot: something is waiting for the user (an offer, or a restart). */
-  dot: boolean;
-  /**
-   * The row speaks: a status line under its label names where the flow stands. Only while
-   * something moves or waits — an idle row says nothing, and an install that cannot update
-   * itself would otherwise say so on every menu open.
-   */
-  announces: boolean;
-}
-
-/** What the row says for one flow. Every state opens the App info dialog, which explains each one. */
-export function updateRowModel(flow: UpdateFlow): UpdateRowModel {
-  const quiet = { version: null, percent: null, busy: false, dot: false, announces: false };
+export function updateButtonModel(flow: UpdateFlow): UpdateButtonModel | null {
   switch (flow.kind) {
-    case "checking":
-      return { ...quiet, label: "checking", busy: true, announces: true };
     case "available":
-      return { ...quiet, label: "available", version: flow.version, dot: true, announces: true };
+      return flow.canInstall ? { kind: "available", version: flow.version } : null;
     case "downloading":
-      return {
-        ...quiet,
-        label: "downloading",
-        version: flow.version,
-        percent: flow.percent,
-        busy: true,
-        announces: true,
-      };
+      return { kind: "downloading", version: flow.version, percent: flow.percent };
     case "ready":
-      return { ...quiet, label: "ready", version: flow.version, dot: true, announces: true };
+      return { kind: "ready", version: flow.version };
     case "restarting":
-      return { ...quiet, label: "restarting", version: flow.version, busy: true, announces: true };
-    case "unsupported":
-      return { ...quiet, label: "unsupported" };
+      return { kind: "restarting", version: flow.version };
     default:
-      return { ...quiet, label: "check" };
+      return null;
   }
 }
 
-/** What the version line's superscript says, or null when nothing is waiting — a button into the App info dialog in every case. */
-export type VersionBadge = "available" | "downloading" | "ready";
-
-export function versionBadgeFor(flow: UpdateFlow): VersionBadge | null {
-  if (flow.kind === "available" || flow.kind === "downloading" || flow.kind === "ready") {
-    return flow.kind;
-  }
-  return null;
+/** Whether the button's spinner leads: something is moving rather than waiting for the user. */
+export function updateButtonBusy(model: UpdateButtonModel): boolean {
+  return model.kind === "downloading" || model.kind === "restarting";
 }
