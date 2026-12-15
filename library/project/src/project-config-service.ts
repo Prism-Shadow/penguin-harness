@@ -156,6 +156,7 @@ import { detectModelProtocol } from "./protocol-detect.js";
 import { testToolModel } from "@prismshadow/penguin-library-model/tool-model-test";
 import { migratePenguinGoRoutes } from "./project-config-migrations.js";
 import { migrateSeededPricesOnce } from "./seeded-price-migration.js";
+import { migrateImageInputFlagsOnce } from "./image-input-migration.js";
 import { platformStatesModalityPrices, withLocalModalityTables } from "./platform-price-guard.js";
 import type { ProjectDataMigrations } from "@prismshadow/penguin-library-setting";
 import { presetProjectConfig } from "./project-config-seed.js";
@@ -877,8 +878,8 @@ export class ProjectConfigService implements ProjectConfigStore {
   @Use() private readonly providerAuthTokens?: ModelProviderAuthTokens;
   /**
    * The one-time migrations ledger, for the migrations migrateStoredConfigs runs
-   * (seeded-price-migration.ts, max-output-tokens-migration.ts). Optional for narrow service
-   * tests, which then run none.
+   * (seeded-price-migration.ts, image-input-migration.ts, max-output-tokens-migration.ts).
+   * Optional for narrow service tests, which then run none.
    */
   @Use() private readonly dataMigrations?: ProjectDataMigrations;
   private get root(): string {
@@ -959,11 +960,11 @@ export class ProjectConfigService implements ProjectConfigStore {
    *
    * Each file read is then given the one-time migrations, each once per Project as the ledger
    * records it and all kept until 1.0, in this order: the seeded prices
-   * (seeded-price-migration.ts), the output limits (max-output-tokens-migration.ts) and, for a
-   * Project connected to Penguin Go, its DeepSeek rows' off-peak schedules
-   * (penguin-go-off-peak-migration.ts). An unparseable file is given none, and is tried again at
-   * the next start, as is one whose write fails. Each migration reads the file again, since the
-   * one before it may have rewritten it, and fails on its own.
+   * (seeded-price-migration.ts), the image-input flags (image-input-migration.ts), the output
+   * limits (max-output-tokens-migration.ts) and, for a Project connected to Penguin Go, its
+   * DeepSeek rows' off-peak schedules (penguin-go-off-peak-migration.ts). An unparseable file is
+   * given none, and is tried again at the next start, as is one whose write fails. Each migration
+   * reads the file again, since the one before it may have rewritten it, and fails on its own.
    */
   async migrateStoredConfigs(): Promise<void> {
     const schedules = this.offPeakSchedules;
@@ -973,6 +974,7 @@ export class ProjectConfigService implements ProjectConfigStore {
       run: (deps: MaxOutputTokensMigrationDeps) => Promise<void> | void;
     }[] = [
       { log: "seeded-prices", what: "prices", run: migrateSeededPricesOnce },
+      { log: "image-input", what: "image-input flags", run: migrateImageInputFlagsOnce },
       { log: "max-output-tokens", what: "output limits", run: migrateMaxOutputTokensOnce },
       // The schedules live in web.db, so the file is read and never written.
       ...(schedules === undefined
