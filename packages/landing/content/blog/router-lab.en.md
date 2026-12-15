@@ -81,13 +81,13 @@ Raising the threshold sends more questions to hy4-flash. We want to minimize the
 2. Try thresholds from 0 to 1 in steps of 0.05, plus finer cutoffs drawn from the actual validation scores. For each threshold, count correct answers and add up the cost across all 200 questions.
 3. Discard any policy that falls short. Of those left, keep the one with the **lowest answer cost**.
 
-### 2.3 Why we can evaluate offline
+### 2.3 Offline evaluation
 
-On the seating question, both models gave the correct answer, 720, on their first attempt. Raising the threshold from 0.15 to 0.20 still earns one point. The cost we count drops from about CNY 0.013 for hy4 to CNY 0.00013 for hy4-flash.
+During data collection, both hy4-flash and hy4 answered every question. We recorded the correctness and cost of each answer. The router sees only the question. Once it picks a model, the evaluator looks up that model’s record by question ID. We can change the threshold and recalculate accuracy and cost without calling either model again.
 
-This is **offline evaluation**. The router still reads and scores each question. Once it chooses a model, we look up that model’s recorded answer and cost. We can compare thresholds without asking either model to answer again.
+We used three attempts per question to estimate how often hy4-flash makes a mistake. In practice, the router makes one call per question, so we count only the selected model’s **first attempt**.
 
-We used three attempts to estimate how often hy4-flash makes a mistake. In practice, a request gets one answer. Counting only the **first attempt** reflects that and keeps the answers consistent across policies.
+On the seating question in Section 2.2, both models gave the correct answer, 720, on their first attempt. Raising the threshold from 0.15 to 0.20 switches the selected answer from hy4 to hy4-flash. The question still earns one point, while its cost falls from about CNY 0.013 to CNY 0.00013.
 
 With the threshold fixed, we compare three policies on the 300 test questions. We use hy4-flash throughout, use hy4 throughout, or let the router choose. We measure savings against hy4 alone and account for the router’s own costs separately.
 
