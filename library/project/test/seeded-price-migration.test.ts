@@ -10,9 +10,9 @@
  *   starts again, then nothing is rewritten.
  * - Given a write that fails, then the Project is not finished, and the next start migrates it.
  * - Given no ledger (a narrow service), the App start migrates nothing.
- * - Given a Project the output-limit and Penguin Go off-peak migrations also change, when the App
- *   starts, then the three run in that order, each handed what the one before it wrote, and every
- *   change is kept.
+ * - Given a Project the image-input, output-limit and Penguin Go off-peak migrations also
+ *   change, when the App starts, then the four run in that order, each handed what the one before
+ *   it wrote, and every change is kept.
  */
 import fs from "node:fs/promises";
 import path from "node:path";
@@ -26,6 +26,7 @@ import type {
 import { ProjectConfigService } from "../src/project-config-service.js";
 import { SEEDED_PRICES_MIGRATION, migrateSeededPricesOnce } from "../src/seeded-price-migration.js";
 import { MAX_OUTPUT_TOKENS_MIGRATION } from "../src/max-output-tokens-migration.js";
+import { IMAGE_INPUT_MIGRATION } from "../src/image-input-migration.js";
 import { PENGUIN_GO_OFF_PEAK_MIGRATION } from "../src/penguin-go-off-peak-migration.js";
 import type { ModelOffPeak, ModelOffPeakSchedules } from "@prismshadow/penguin-library-model";
 import { DEEPSEEK_OFF_PEAK } from "@prismshadow/penguin-library-model/model-catalog/catalog";
@@ -121,12 +122,13 @@ describe("the seeded-price migration", () => {
     return models.find((m) => m.provider === provider && m.model_id === modelId)?.pricing;
   };
 
-  it("runs after it the output-limit and off-peak migrations, keeping all three's changes", async () => {
+  it("runs after it the image-input, output-limit and off-peak migrations, keeping every change", async () => {
     await writeToml(
       [
         '[providers.penguin-go]\napi_key = "pg-test-key"\n',
         row("deepseek", "deepseek-search", DEEPSEEK_SEARCH_SEED),
         row("qwen-pay-as-you-go", "stepfun/step-5", null),
+        row("openai", "gpt-image-2.5-flare", null, ["vision = false"]),
         row("penguin-go", "deepseek-flash", [0.005714, 0.285714, 1.142857]),
       ].join("\n"),
     );
@@ -145,6 +147,7 @@ describe("the seeded-price migration", () => {
     expect(models.find((m) => m.model_id === "stepfun/step-5")).toMatchObject({
       max_output_tokens: 64000,
     });
+    expect(models.find((m) => m.model_id === "gpt-image-2.5-flare")).not.toHaveProperty("vision");
     expect(schedules.get(P, "penguin-go", "deepseek-flash")).toEqual(DEEPSEEK_OFF_PEAK);
     // Each migration records itself as it runs, so the ledger's order is the order they ran in.
     const ran = [...ledger.rows].map(([key, entry]) => [
@@ -153,6 +156,7 @@ describe("the seeded-price migration", () => {
     ]);
     expect(ran).toEqual([
       [SEEDED_PRICES_MIGRATION, true],
+      [IMAGE_INPUT_MIGRATION, true],
       [MAX_OUTPUT_TOKENS_MIGRATION, true],
       [PENGUIN_GO_OFF_PEAK_MIGRATION, true],
     ]);
