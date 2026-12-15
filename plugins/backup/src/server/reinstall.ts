@@ -13,15 +13,34 @@
 import { randomUUID } from "node:crypto";
 import fs from "node:fs/promises";
 import path from "node:path";
-import {
-  installedPackageDir,
-  pluginsPrefix,
-  prefixDependencies,
-  STAGING_DIR,
-} from "@prismshadow/penguin-library-plugin/install";
 import type { PluginPackages } from "@prismshadow/penguin-server/plugin";
 import { readRestoreReport, type RestoreReport } from "../restore/report.js";
 import { updateRestoreReport } from "./report-updates.js";
+
+// The plugin prefix's layout, named as the plugin library names it (library/plugin/src/install.ts:
+// `pluginsPrefix`, `STAGING_DIR`, `installedPackageDir`, `prefixDependencies`). Restated here, as
+// archive/layout.ts does: importing that module would bundle the whole installer, and core's
+// model clients with it, into the plugin's one server file.
+const pluginsPrefix = (root: string): string => path.join(root, "plugins");
+const STAGING_DIR = ".staging";
+const installedPackageDir = (prefix: string, name: string): string =>
+  path.join(prefix, "node_modules", ...name.split("/"));
+
+/** The prefix manifest's `dependencies`: what the prefix records as installed, by name. */
+async function prefixDependencies(prefix: string): Promise<Record<string, string>> {
+  try {
+    const manifest = JSON.parse(await fs.readFile(path.join(prefix, "package.json"), "utf8")) as {
+      dependencies?: Record<string, unknown>;
+    };
+    return Object.fromEntries(
+      Object.entries(manifest.dependencies ?? {}).filter(
+        (entry): entry is [string, string] => typeof entry[1] === "string",
+      ),
+    );
+  } catch {
+    return {};
+  }
+}
 
 export interface ReinstallDeps {
   root: string;
