@@ -6,9 +6,11 @@ Server storage identity and hierarchical virtual filesystem (VFS) scope addressi
 
 ## Boundary
 
-{@link DataRootModule} provides the persistent {@link DataRoot} path, {@link ServerIdentityModule} provides the stable 48-bit Base58 {@link ServerIdentity}, and {@link ScopeModule} wires {@link ScopeNodes}, {@link ScopeRegistry}, and {@link ScopeLifecycle}. Upper layers register domain scope layouts through {@link ScopeModule.providers} and participate in ordered deletion cascades through {@link ScopeModule.lifecycle}, while {@link ScopeSchema} contributes the VFS tables to {@link DbModule.migrations}.
+- {@link ServerIdentityModule} reads the physical server identity under {@link DataRoot}.
+- {@link ScopeSchema} contributes tables to the shared database through {@link DbModule.migrations}.
+- {@link ScopeNodes} addresses the namespace. {@link ScopeRegistry} resolves layouts using providers registered through {@link ScopeModule.providers}.
 
-**Non-goals:** This package knows nothing about Projects, Agents, Sessions, Organizations, or multi-server networking. Remote peer directories and cross-server routing live in L2+ packages.
+Unlinking a scope does not delete a Project, Agent, or Session. Each domain owns its deletion policy.
 
 ## Invariants
 
@@ -23,9 +25,3 @@ Regenerating identity on restart invalidates scope ownership, audit attribution,
 > {@link ScopeNodes} resolves inodes and dentries directly against SQLite WAL rather than an in-process directory cache.
 
 An in-memory dcache drifts across hot swaps and concurrent transactions, risking path resolution to deleted or reparented scopes.
-
-### Ordered cascade deletion
-
-> {@link ScopeLifecycle} runs pre-delete hooks in registration order, executes the core deletion, and runs post-delete cleanup hooks in reverse order.
-
-Unordered teardown leaves dangling child records or breaks foreign dependencies when a higher-layer domain scope is removed.

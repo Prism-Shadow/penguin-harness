@@ -3,9 +3,8 @@
  *
  * Provides `DataRoot` (`DataRootModule`), canonical 48-bit Base58 `ServerIdentity`
  * (`ServerIdentityModule`), inode/dentry scope tree (`ScopeNodes`, `ScopeNodesRepo`),
- * domain scope registration (`ScopeRegistry` via `ScopeModule.providers`), ordered
- * cascade delete/purge (`ScopeLifecycle` via `ScopeModule.lifecycle`), and self-contained
- * `ScopeSchema` (`DbModule.migrations`).
+ * domain scope layout registration (`ScopeRegistry` via `ScopeModule.providers`), and
+ * self-contained `ScopeSchema` (`DbModule.migrations`).
  */
 export * from "./data-root.js";
 export * from "./server-id.js";
@@ -17,6 +16,5 @@ export * from "./scope-nodes-repo.js";
 export * from "./layout.js";
 export * from "./provider.js";
 export * from "./registry.js";
-export * from "./lifecycle.js";
 export * from "./module.js";
 export * from "./schema.js";

@@ -1,7 +1,6 @@
 /** L1 ScopeRegistry: exposes the server root scope and resolves Scope layouts across ScopeProviders. */
 import { Interface, type Slot } from "@prismshadow/penguin-core/kernel";
 import type { ScopeLayout } from "./layout.js";
-import type { ScopeLifecycleParticipant } from "./lifecycle.js";
 import type { ScopeProvider } from "./provider.js";
 import type { Scope } from "./scope.js";
 
@@ -9,14 +8,8 @@ export interface ScopeProviderContribution {
   kind: string;
 }
 
-export interface ScopeLifecycleContribution {
-  label: string;
-  order?: number;
-}
-
 export interface ScopeRegistrySlots {
   providers: Slot<ScopeProviderContribution, ScopeProvider>;
-  lifecycle: Slot<ScopeLifecycleContribution, ScopeLifecycleParticipant>;
 }
 
 export interface RegisteredScopeProvider {

@@ -14,9 +14,14 @@ function setupWith(
 }
 
 describe("ScopeModule", () => {
-  it("wires provider and lifecycle contributions sorted by order and boots when empty", async () => {
+  it("wires provider contributions into ScopeRegistry and boots when empty", async () => {
     const empty = setupWith({});
-    expect(empty.lifecycle.participants()).toEqual([]);
+    expect(
+      await empty.registry.layout({
+        serverId: "111111111",
+        containers: [{ kind: "project", id: "a" }],
+      }),
+    ).toBeNull();
 
     const provider: ScopeProvider = {
       kind: "project",
@@ -24,12 +29,7 @@ describe("ScopeModule", () => {
     };
     const mod = setupWith({
       providers: [{ id: "p", from: "proj", data: { kind: "project" }, code: provider }],
-      lifecycle: [
-        { id: "late", data: { label: "Late", order: 200 }, code: {} },
-        { id: "early", data: { label: "Early", order: 10 }, code: {} },
-      ],
     });
-    expect(mod.lifecycle.participants().map((p) => p.id)).toEqual(["early", "late"]);
     expect(
       await mod.registry.layout({
         serverId: "111111111",
@@ -38,10 +38,9 @@ describe("ScopeModule", () => {
     ).toEqual({ dir: "/d/a" });
   });
 
-  it("rejects mismatched provider kind or missing label", () => {
+  it("rejects mismatched provider kind", () => {
     expect(() =>
       setupWith({ providers: [{ id: "p", data: { kind: "project" }, code: { kind: "org" } }] }),
     ).toThrow(/kind/);
-    expect(() => setupWith({ lifecycle: [{ id: "l", data: {}, code: {} }] })).toThrow(/label/);
   });
 });
