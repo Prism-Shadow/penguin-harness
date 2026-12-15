@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { S, zh } from "../lib/strings";
 
-// v1.3: join the s-lora16 test predictions to outcomes_test.jsonl by id, keep
+// v1.3.2: join the s-lora16 test predictions to outcomes_test.jsonl by id, keep
 // scores <= 0.192046, then order by increasing score. Each row holds 22 answers.
 const outcomes = [
   "×−×==+=×=−========−=+=",

@@ -33,14 +33,38 @@ describe.each(["zh", "en"])("Router Lab (%s)", (lang) => {
     expect(comparison).toContain("3.48");
   });
 
-  it("shows the routing diagram and numbers the seven figures in reading order", () => {
+  it("shows the routing diagram and numbers the nine figures in reading order", () => {
     const flow = html.match(/<figure[^>]*data-figure="routing-flow"[^>]*>.*?<\/figure>/s)?.[0];
     expect(flow).toContain("<svg");
     expect(flow).toContain("Qwen3.5-0.8B");
     const captions = Array.from(html.matchAll(/<figcaption>(?:图|Figure) (\d+)/g), (match) =>
       Number(match[1]),
     );
-    expect(captions).toEqual([1, 2, 3, 4, 5, 6, 7]);
+    expect(captions).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9]);
+  });
+
+  it("keeps training settings in the walkthrough and reports results afterwards", () => {
+    const [methods, rest = ""] = body.split("## 3. ");
+    const [walkthrough, results] = rest.split("## 4. ");
+    expect(methods).toContain('data-figure="routing-flow"');
+    expect(methods).not.toContain("17.4%");
+    expect(walkthrough).toContain("s-lora16.yaml");
+    expect(walkthrough).toContain("04_evaluate.sh");
+    expect(results).toContain('data-figure="validation-sweep"');
+    expect(results).toContain('data-figure="answer-pairs"');
+  });
+
+  it("shows the training runs, test costs and savings by source", () => {
+    const trials = html.match(/<figure[^>]*data-figure="run-tradeoffs"[^>]*>.*?<\/figure>/s)?.[0];
+    expect(trials?.match(/<option\b/g)).toHaveLength(14);
+    expect(trials).toContain("s-lora16");
+    expect(trials).toContain("212/300");
+    const costs = html.match(/<figure[^>]*data-figure="test-cost"[^>]*>.*?<\/figure>/s)?.[0];
+    for (const amount of ["14.76", "12.20", "0.04"]) expect(costs).toContain(amount);
+    const sources = html.match(/<figure[^>]*data-figure="source-savings"[^>]*>.*?<\/figure>/s)?.[0];
+    expect(sources?.match(/<li>/g)).toHaveLength(6);
+    expect(sources).toContain("WebInstruct");
+    expect(sources).toContain("1.55");
   });
 
   it("reserves the space for each localized workbench screenshot before it loads", () => {

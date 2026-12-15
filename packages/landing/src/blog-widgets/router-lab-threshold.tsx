@@ -2,7 +2,7 @@ import { Fragment, useState } from "react";
 import { S, zh } from "../lib/strings";
 import sweep from "./router-lab-sweep.json";
 
-// router-lab-manual-v1.3, router-lab/results/metrics/s-lora16.val.json (sweep).
+// router-lab-manual-v1.3.2, router-lab/results/metrics/s-lora16.val.json (sweep).
 // hy4 and correct are strong_share and accuracy converted to question counts.
 const validationSize = 200;
 const target = 170;
