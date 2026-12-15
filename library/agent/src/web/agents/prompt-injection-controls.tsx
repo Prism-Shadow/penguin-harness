@@ -150,7 +150,8 @@ export function PlaceholderList({
       <DescriptionList size="sm">
         {placeholders.map(([token = "", desc]) => (
           <DescriptionListItem key={token}>
-            <DescriptionListTerm>
+            {/* A chip holds its whole token: the term column grows to the widest one. */}
+            <DescriptionListTerm className="min-w-max">
               <Tip label={S.memory.insertToken}>
                 <Button
                   variant="outline"

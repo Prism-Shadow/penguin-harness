@@ -2923,6 +2923,7 @@ export function ModelCard({
   );
   /** Where an inherited key comes from (the group, or the environment), as the key's hover note. */
   const keyNote = keyStatusNote(row, group);
+  const keyMasked = rowKey(row, group).masked !== undefined;
   const priced = row.cacheRead || row.cacheWrite || row.output;
   /**
    * What is taken off this row's list price right now: its running promotion, its live
@@ -3072,7 +3073,10 @@ export function ModelCard({
         {/* The facts take the flexible space; the speed readings keep their own slot at the end
             so the numbers never wrap or get pushed out. */}
         <div className="mt-auto flex min-w-0 items-center gap-2 pt-1">
-          <MetaLine className="min-w-0 flex-1">
+          {/* A masked key is atomic: it never end-cuts into a second ellipsis. The line wraps to
+              a hidden second row instead, so when the readings need its room the key drops
+              whole. A text status ("not configured") stays the end-cut last item. */}
+          <MetaLine className={keyMasked ? "h-lh min-w-0 flex-1 flex-wrap" : "min-w-0 flex-1"}>
             <MetaLineItem data-fact="context">
               {row.contextWindow
                 ? S.models.cardContext(formatTokenCount(Number(row.contextWindow)))
@@ -3102,7 +3106,7 @@ export function ModelCard({
             {/* The mask of the key the model is used with — its own, its group's or a detected
                 env fallback's — or "not configured". Where an inherited key comes from is a
                 detail: it is the item's hover title. */}
-            <MetaLineItem data-fact="key">
+            <MetaLineItem data-fact="key" className={keyMasked ? "last:shrink-0" : undefined}>
               {keyNote === undefined ? (
                 keyStatusText(row, group)
               ) : (

@@ -205,10 +205,13 @@ function FinanceCard({
 }
 
 /**
- * The budget column: the button's pencil ends flush with the cell (the button's own padding is
- * pulled out), and the header ends one pencil and one gap before that, over the figures.
+ * The budget column: the button's pencil ends flush with the cell's content edge (its end padding
+ * is pulled out by exactly the cell's p-2, so the box ends at the cell's edge and never overflows
+ * the table), and the header ends one pencil and one gap before that, over the figures. Not capped
+ * at the cell's content width (the Button's max-w-full): the pull reaches into the padding, and a
+ * capped button squeezes its pencil past that edge where the auto-layout column runs narrow.
  */
-const BUDGET_BUTTON = "-me-2.5 gap-1.5 px-2.5 tabular-nums [&_svg]:size-3.5";
+const BUDGET_BUTTON = "-me-2 max-w-none gap-1.5 ps-2.5 pe-2 tabular-nums [&_svg]:size-3.5";
 const BUDGET_HEAD = "me-5";
 
 /** An open budget editor's typing: what opening another row's editor asks about. */
@@ -662,7 +665,7 @@ export function FinancePage() {
                       </InfoPopover>
                     </span>
                   </TableHead>
-                  <TableHead className="text-end @max-xl/main:w-32">
+                  <TableHead className="text-end @max-xl/main:w-28">
                     {/* Ends where the figures under it end: before the pencil's slot. */}
                     <span className={BUDGET_HEAD}>{S.company.finance.budget}</span>
                   </TableHead>

@@ -199,7 +199,7 @@ export const en: Strings = {
     add: "Add machine",
     updateAll: (count: number) => `Update all (${count})`,
     updateAllConfirm: (count: number) =>
-      `Update ${count === 1 ? "this machine" : `these ${count} machines`} to this server's version? Each one reinstalls the program, restarts its server and reconnects, so anyone using it is briefly cut off.`,
+      `Update these ${count} machines to this server's version? Each one reinstalls the program, restarts its server and reconnects, so anyone using it is briefly cut off.`,
     state: {
       serving: "Running",
       queued: "Queued",
@@ -390,6 +390,9 @@ export const en: Strings = {
       uninstallTitle: (alias: string) => `Uninstall PenguinHarness from ${alias}?`,
       uninstallBody: (programDir: string) =>
         `Its server is stopped first, then the program directory ${programDir} is removed. The machine stays on the list as not installed.`,
+      updateTitle: (alias: string) => `Update ${alias}?`,
+      updateBody:
+        "It reinstalls the program, restarts its server and reconnects; anyone using it is briefly cut off.",
       reinstallTitle: (alias: string) => `Reinstall PenguinHarness on ${alias}?`,
       reinstallBody:
         "Installs this server's version on that machine again, then restarts its server and reconnects to it. Anyone using it is briefly cut off; the Sessions, agents and config on the machine are kept.",
@@ -2267,9 +2270,9 @@ export const en: Strings = {
     mcpPermissionHint:
       "Only the read-only approval mode reads this level; it never limits what the server can do.",
     mcpPermissionDocs: "How approval modes use it",
-    mcpConnectTimeout: "Connection timeout (ms)",
+    mcpConnectTimeout: "Connect timeout (ms)",
     mcpBudgetsHint:
-      "Leave empty for defaults. Connection timeout also covers tool discovery (default 10000); Timeout and Max output apply to every tool of this server.",
+      "Leave empty for defaults. Connect timeout also covers tool discovery (default 10000); Timeout and Max output apply to every tool of this server.",
     mcpNameInvalid: "Letters, digits, _ and - only, starting with a letter or digit",
     /** Under an empty required field, after Save: what to type there. */
     mcpNameRequired: "Enter a name, such as filesystem.",

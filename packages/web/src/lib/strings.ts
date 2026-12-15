@@ -475,6 +475,9 @@ export const zh = {
       uninstallTitle: (alias: string) => `卸载 ${alias} 上的 PenguinHarness？`,
       uninstallBody: (programDir: string) =>
         `会先停止它的服务，再删除程序目录 ${programDir}。这台机器仍留在列表中，显示「未安装」。`,
+      /** The banner's Update now with one machine behind: it names that machine. */
+      updateTitle: (alias: string) => `更新 ${alias}？`,
+      updateBody: "将重装程序、重启服务并重新连接，期间正在用它的人会短暂断开。",
       reinstallTitle: (alias: string) => `在 ${alias} 上重新安装 PenguinHarness？`,
       reinstallBody:
         "会把本服务端的版本重新安装到这台机器上，然后重启它的服务并重新连接。正在用它的人会短暂断开；机器上的会话、Agent 与配置都会保留。",

@@ -364,6 +364,14 @@ export function MachinesPage() {
           tone: "danger" as const,
         };
       case "updateAll":
+        // One machine behind: the confirm names it, as the banner does.
+        if (pendingVerb.ids.length === 1)
+          return {
+            title: c.updateTitle(aliasOf(pendingVerb.ids[0] ?? "")),
+            label: S.machines.detail.toolbar.update,
+            body: c.updateBody,
+            tone: "primary" as const,
+          };
         return {
           title: S.machines.updateAll(pendingVerb.ids.length),
           label: S.machines.updateAll(pendingVerb.ids.length),
