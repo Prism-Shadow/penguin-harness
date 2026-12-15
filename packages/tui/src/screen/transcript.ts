@@ -525,6 +525,8 @@ class ToolCallComponent implements Component {
   private cachedLines: readonly string[] | null = null;
   private cachedStatsWidth = -1;
   private cachedStatsLine: string | null = null;
+  private wrappedMemoWidth = -1;
+  private wrappedLineMemo = new Map<string, readonly string[]>();
   private lastBudgetDegradedCount = 0;
 
   constructor(
@@ -637,6 +639,10 @@ class ToolCallComponent implements Component {
 
     if (this.opts.theme !== opts.theme) {
       this.palette = createToolHighlightPalette(opts.theme);
+      this.clearWrappedMemo();
+    }
+    if (!opts.toolsExpanded && this.wrappedLineMemo.size > 0) {
+      this.clearWrappedMemo();
     }
     this.item = item;
     this.opts = opts;
@@ -776,6 +782,11 @@ class ToolCallComponent implements Component {
     if (this.showCollapseHint === show) return;
     this.showCollapseHint = show;
     this.cachedLines = null;
+  }
+
+  private clearWrappedMemo(): void {
+    this.wrappedLineMemo.clear();
+    this.wrappedMemoWidth = -1;
   }
 
   invalidate(): void {
@@ -927,6 +938,9 @@ class ToolCallComponent implements Component {
 
     const retained = this.bounded.lines;
     if (!this.opts.toolsExpanded) {
+      if (this.wrappedLineMemo.size > 0) {
+        this.clearWrappedMemo();
+      }
       if (this.collapsed.rows.length > 0) {
         const styledRows = this.palette.colorEnabled
           ? this.highlightHost.run((budget) =>
@@ -946,8 +960,19 @@ class ToolCallComponent implements Component {
         }
       }
     } else {
-      if (retained.length > 0) {
+      if (retained.length === 0) {
+        if (this.wrappedLineMemo.size > 0) {
+          this.clearWrappedMemo();
+        }
+      } else {
         const bodyWidth = Math.max(1, safeWidth - 2);
+        const head = this.opts.toolCollapseHead;
+        const tail = this.opts.toolCollapseTail;
+        const total = this.bounded.totalLines;
+        const maxExp = Math.max(head + tail + 2, this.opts.maxExpandedToolLines);
+        const maxMemoEntries = Math.min(2_048, Math.max(64, maxExp + tail));
+        const prevMemo = this.wrappedMemoWidth === safeWidth ? this.wrappedLineMemo : null;
+        const nextMemo = new Map<string, readonly string[]>();
         const cache = this.highlightHost.pool.get(this.item.id);
         const pushWindow = (start: number, end: number): void => {
           const runWin = (budget?: HighlightBudget) =>
@@ -961,24 +986,35 @@ class ToolCallComponent implements Component {
           const res = this.palette.colorEnabled ? this.highlightHost.run(runWin) : runWin();
           budgetDegradedCount += res.stats.budgetDegradedCount;
           for (const styled of res.lines) {
-            const wrapped = wrapTextWithAnsi(styled, bodyWidth);
-            if (wrapped.length === 0) {
-              lines.push("");
-            } else {
-              for (const part of wrapped) {
-                const row = `  ${part}`;
-                lines.push(
-                  visibleWidth(row) <= safeWidth ? row : truncateToWidth(row, safeWidth, "…"),
-                );
+            let rows = prevMemo?.get(styled);
+            let inNext = false;
+            if (rows === undefined) {
+              rows = nextMemo.get(styled);
+              if (rows !== undefined) {
+                inNext = true;
+              } else {
+                const wrapped = wrapTextWithAnsi(styled, bodyWidth);
+                if (wrapped.length === 0) {
+                  rows = [""];
+                } else {
+                  const built = new Array<string>(wrapped.length);
+                  for (let i = 0; i < wrapped.length; i += 1) {
+                    const row = `  ${wrapped[i]!}`;
+                    built[i] =
+                      visibleWidth(row) <= safeWidth ? row : truncateToWidth(row, safeWidth, "…");
+                  }
+                  rows = built;
+                }
               }
+            }
+            if (!inNext && nextMemo.size < maxMemoEntries) {
+              nextMemo.set(styled, rows);
+            }
+            for (let i = 0; i < rows.length; i += 1) {
+              lines.push(rows[i]!);
             }
           }
         };
-
-        const head = this.opts.toolCollapseHead;
-        const tail = this.opts.toolCollapseTail;
-        const total = this.bounded.totalLines;
-        const maxExp = Math.max(head + tail + 2, this.opts.maxExpandedToolLines);
 
         if (retained.length <= maxExp && this.bounded.droppedMiddle === 0) {
           pushWindow(0, retained.length);
@@ -1004,6 +1040,9 @@ class ToolCallComponent implements Component {
           );
           pushWindow(tailStart, retained.length);
         }
+
+        this.wrappedMemoWidth = safeWidth;
+        this.wrappedLineMemo = nextMemo;
       }
       if (this.showCollapseHint) {
         lines.push(truncateToWidth(`  ${theme.dim(copy.toolOutputCollapseHint)}`, safeWidth, "…"));
