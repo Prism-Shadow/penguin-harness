@@ -46,6 +46,8 @@ import { buildThinkingPickerOptions } from "../src/pickers.js";
 import { fullscreenPlainText } from "./tui-frame.js";
 
 const t = getMessages("en");
+/** Strips the optional leading `[thinking] ` prefix omitted when the footer flash cannot fit it. */
+const stripThinkingPrefix = (message: string): string => message.replace(/^\[thinking\]\s+/, "");
 const KEYED = { apiKeySource: "provider", baseUrlSource: "none", clientTypeSource: "none" };
 
 class FakeTerminal implements Terminal {
@@ -344,7 +346,9 @@ describe("runTui: model-specific /thinking picker, cycling, completions, fallbac
     const markWideCycle = tui.term.mark();
     tui.term.send("\x1b[Z");
     await vi.waitFor(() =>
-      expect(tui.term.normalizedSince(markWideCycle)).toContain(t.thinkingHeld("medium")),
+      expect(tui.term.normalizedSince(markWideCycle)).toContain(
+        stripThinkingPrefix(t.thinkingHeld("medium")),
+      ),
     );
 
     const getsBeforeWideTab = modelGets();
@@ -395,7 +399,7 @@ describe("runTui: model-specific /thinking picker, cycling, completions, fallbac
     tui.term.pasteAndSubmit("/thinking medium");
     await vi.waitFor(() => {
       const out = tui.term.normalizedSince(markHeldMedium);
-      expect(out).toContain(t.thinkingHeld("medium"));
+      expect(out).toContain(stripThinkingPrefix(t.thinkingHeld("medium")));
       expect(out).toContain(t.thinkingApplied("medium", "high"));
     });
 

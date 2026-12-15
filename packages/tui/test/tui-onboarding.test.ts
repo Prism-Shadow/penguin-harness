@@ -167,6 +167,13 @@ function launchTui(
   return { term, out: () => stdoutText, done };
 }
 
+async function waitForComposerReady(term: FakeTerminal): Promise<void> {
+  await vi.waitFor(() => {
+    expect(term.started).toBe(true);
+    expect(term.plainOutput()).toMatch(/^› /m);
+  });
+}
+
 const taskTexts = (s: FakeSessionState): string[] =>
   s.tasks.map((b) => (b.input as Array<{ text: string }>)[0]!.text);
 
@@ -318,7 +325,7 @@ describe("runTui onboarding: startup guidance and draft safety", () => {
     server.projectModels = [];
 
     const tui = launchTui();
-    await vi.waitFor(() => expect(tui.term.started).toBe(true));
+    await waitForComposerReady(tui.term);
 
     const startup = tui.term.plainNormalized();
     expect(startup).toContain("No model configured");
@@ -346,7 +353,7 @@ describe("runTui onboarding: startup guidance and draft safety", () => {
     ];
 
     const readyTui = launchTui();
-    await vi.waitFor(() => expect(readyTui.term.started).toBe(true));
+    await waitForComposerReady(readyTui.term);
 
     const readyStartup = readyTui.term.plainNormalized();
     expect(readyStartup).toContain("No default model");
@@ -376,7 +383,7 @@ describe("runTui onboarding: startup guidance and draft safety", () => {
     ];
 
     const tui = launchTui();
-    await vi.waitFor(() => expect(tui.term.started).toBe(true));
+    await waitForComposerReady(tui.term);
 
     const startup = tui.term.plainNormalized();
     expect(startup).toContain("Model unavailable");
@@ -397,7 +404,7 @@ describe("runTui onboarding: startup guidance and draft safety", () => {
     server.projectModels = [];
 
     const cancelTui = launchTui();
-    await vi.waitFor(() => expect(cancelTui.term.started).toBe(true));
+    await waitForComposerReady(cancelTui.term);
 
     const cancelMark = cancelTui.term.mark();
     cancelTui.term.pasteAndSubmit("/login");
@@ -432,7 +439,7 @@ describe("runTui onboarding: startup guidance and draft safety", () => {
     enableModelPersistence(server);
 
     const tui = launchTui();
-    await vi.waitFor(() => expect(tui.term.started).toBe(true));
+    await waitForComposerReady(tui.term);
 
     const markLogin = tui.term.mark();
     tui.term.pasteAndSubmit("/login");
@@ -533,7 +540,7 @@ describe("runTui onboarding: /model picker, setup reload, and activation", () =>
     };
 
     const tui = launchTui({}, { modelSetup });
-    await vi.waitFor(() => expect(tui.term.started).toBe(true));
+    await waitForComposerReady(tui.term);
 
     // User types a draft, then presses Ctrl+L on empty project -> Add or connect model is shown.
     tui.term.type("hello after setup");
@@ -630,7 +637,7 @@ describe("runTui onboarding: /model picker, setup reload, and activation", () =>
     };
 
     const tui = launchTui({}, { modelSetup });
-    await vi.waitFor(() => expect(tui.term.started).toBe(true));
+    await waitForComposerReady(tui.term);
 
     // Create a live Session on prov-default/model-default first.
     tui.term.pasteAndSubmit("hi");
@@ -749,7 +756,7 @@ describe("runTui onboarding: /model picker, setup reload, and activation", () =>
     };
 
     const tui = launchTui({}, { modelSetup });
-    await vi.waitFor(() => expect(tui.term.started).toBe(true));
+    await waitForComposerReady(tui.term);
 
     // /logout returns null, reloads models, and surfaces unavailable setup warning with env key.
     const markLogout = tui.term.mark();
@@ -859,7 +866,7 @@ describe("runTui management: guards, /settings, /session, /new, /hotkeys, and cy
 
     // 1. Busy guards on a running turn.
     const busyTui = launchTui({}, { modelSetup });
-    await vi.waitFor(() => expect(busyTui.term.started).toBe(true));
+    await waitForComposerReady(busyTui.term);
 
     busyTui.term.pasteAndSubmit("run task");
     await vi.waitFor(() => expect(server.sessions.size).toBe(1));
@@ -913,7 +920,7 @@ describe("runTui management: guards, /settings, /session, /new, /hotkeys, and cy
       status: "idle",
     });
     const staleTui = launchTui({ resume: raceSession.sessionId }, { modelSetup });
-    await vi.waitFor(() => expect(staleTui.term.started).toBe(true));
+    await waitForComposerReady(staleTui.term);
 
     staleTui.term.pasteAndSubmit("/login");
     await vi.waitFor(() => expect(setupCalls).toBe(1));
@@ -956,7 +963,7 @@ describe("runTui management: guards, /settings, /session, /new, /hotkeys, and cy
     };
 
     const tui = launchTui({ workspace: "/tmp/demo-ws" }, { modelSetup }, "en");
-    await vi.waitFor(() => expect(tui.term.started).toBe(true));
+    await waitForComposerReady(tui.term);
 
     tui.term.pasteAndSubmit("check status");
     await vi.waitFor(() => expect(tui.term.plainOutput()).toContain("All good."));
@@ -1039,7 +1046,7 @@ describe("runTui management: guards, /settings, /session, /new, /hotkeys, and cy
     ];
 
     const tui = launchTui({ workspace: "/tmp/demo-ws" }, {}, "en");
-    await vi.waitFor(() => expect(tui.term.started).toBe(true));
+    await waitForComposerReady(tui.term);
 
     // /session before first message shows lazy status and workspace.
     const markLazySession = tui.term.mark();
@@ -1087,7 +1094,7 @@ describe("runTui management: guards, /settings, /session, /new, /hotkeys, and cy
 
     // Bilingual zh check for /settings and /session.
     const zhTui = launchTui({ workspace: "/tmp/zh-ws" }, {}, "zh");
-    await vi.waitFor(() => expect(zhTui.term.started).toBe(true));
+    await waitForComposerReady(zhTui.term);
 
     const markZhSession = zhTui.term.mark();
     zhTui.term.pasteAndSubmit("/session");
@@ -1148,7 +1155,7 @@ describe("runTui management: guards, /settings, /session, /new, /hotkeys, and cy
     };
 
     const tui = launchTui({ workspace: "/tmp/demo-ws" }, {}, "en");
-    await vi.waitFor(() => expect(tui.term.started).toBe(true));
+    await waitForComposerReady(tui.term);
 
     tui.term.pasteAndSubmit("run child");
     await vi.waitFor(() => expect(tui.term.plainOutput()).toContain("Child only done."));
@@ -1191,7 +1198,7 @@ describe("runTui management: guards, /settings, /session, /new, /hotkeys, and cy
     server.onTask = () => [taskBegin(), userText("start"), assistantText("ok"), taskEnd()];
 
     const tui = launchTui();
-    await vi.waitFor(() => expect(tui.term.started).toBe(true));
+    await waitForComposerReady(tui.term);
 
     // Ctrl+P forward: m1 -> m2 (skipping keyless m-locked).
     const markFwd = tui.term.mark();

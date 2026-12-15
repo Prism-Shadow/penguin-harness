@@ -168,6 +168,16 @@ function splitComposerFrame(lines: readonly string[]): { welcomeTop: string; foo
   };
 }
 
+async function waitForComposerFrame(term: FakeTerminal): Promise<string[]> {
+  let lines: string[] = [];
+  await vi.waitFor(() => {
+    expect(term.started).toBe(true);
+    lines = term.renderedFrameLines();
+    expect(lines.some((line) => line.startsWith("› "))).toBe(true);
+  });
+  return lines;
+}
+
 let server: FakeServer;
 let uninstall: () => void;
 const activeScreens: PenguinTuiScreen[] = [];
@@ -192,9 +202,7 @@ describe("TUI first-run and model readiness UX", () => {
 
     // 80x24 English first run
     const en = launchTui({ columns: 80, rows: 24, lang: "en", color: true });
-    await vi.waitFor(() => expect(en.term.started).toBe(true));
-
-    const enLines = en.term.renderedFrameLines();
+    const enLines = await waitForComposerFrame(en.term);
     const enText = enLines.join("\n");
     const { welcomeTop: enWelcomeTop, footer: enFooter } = splitComposerFrame(enLines);
 
@@ -228,9 +236,7 @@ describe("TUI first-run and model readiness UX", () => {
 
     // 60x18 Chinese first run
     const zh = launchTui({ columns: 60, rows: 18, lang: "zh", color: false });
-    await vi.waitFor(() => expect(zh.term.started).toBe(true));
-
-    const zhLines = zh.term.renderedFrameLines();
+    const zhLines = await waitForComposerFrame(zh.term);
     const zhText = zhLines.join("\n");
     const { welcomeTop: zhWelcomeTop, footer: zhFooter } = splitComposerFrame(zhLines);
 
@@ -269,9 +275,7 @@ describe("TUI first-run and model readiness UX", () => {
     ];
 
     const tui = launchTui({ columns: 80, rows: 24, lang: "en" });
-    await vi.waitFor(() => expect(tui.term.started).toBe(true));
-
-    const lines = tui.term.renderedFrameLines();
+    const lines = await waitForComposerFrame(tui.term);
     const { welcomeTop, footer } = splitComposerFrame(lines);
 
     expect(welcomeTop).toContain("/login");
@@ -295,9 +299,7 @@ describe("TUI first-run and model readiness UX", () => {
 
     // 80x24 English
     const en = launchTui({ columns: 80, rows: 24, lang: "en" });
-    await vi.waitFor(() => expect(en.term.started).toBe(true));
-
-    const enLines = en.term.renderedFrameLines();
+    const enLines = await waitForComposerFrame(en.term);
     const { welcomeTop: enWelcomeTop, footer: enFooter } = splitComposerFrame(enLines);
 
     expect(enLines).toHaveLength(24);
@@ -320,9 +322,7 @@ describe("TUI first-run and model readiness UX", () => {
 
     // 60x18 Chinese
     const zh = launchTui({ columns: 60, rows: 18, lang: "zh" });
-    await vi.waitFor(() => expect(zh.term.started).toBe(true));
-
-    const zhLines = zh.term.renderedFrameLines();
+    const zhLines = await waitForComposerFrame(zh.term);
     const { welcomeTop: zhWelcomeTop, footer: zhFooter } = splitComposerFrame(zhLines);
 
     expect(zhLines).toHaveLength(18);
@@ -418,8 +418,7 @@ describe("TUI first-run and model readiness UX", () => {
     ];
 
     const local = launchTui({ columns: 80, rows: 24, lang: "en" });
-    await vi.waitFor(() => expect(local.term.started).toBe(true));
-    const localText = local.term.renderedFrameLines().join("\n");
+    const localText = (await waitForComposerFrame(local.term)).join("\n");
     expect(localText).toContain("deepseek-chat (deepseek)");
     expect(localText).toContain("DEEPSEEK_API_KEY");
     expect(localText).toContain("/login");
@@ -549,10 +548,9 @@ describe("TUI first-run and model readiness UX", () => {
     ];
 
     const tui = launchTui({ columns: 80, rows: 24, lang: "en", color: false });
-    await vi.waitFor(() => expect(tui.term.started).toBe(true));
+    const beforeLines = await waitForComposerFrame(tui.term);
 
     // Before first message: clean text-only welcome with ready model and shortcuts (no pixel art).
-    const beforeLines = tui.term.renderedFrameLines();
     const beforeText = beforeLines.join("\n");
     expect(beforeText).toContain("Penguin");
     expect(beforeText).toContain("model-default (prov-default)");
