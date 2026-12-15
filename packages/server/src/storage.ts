@@ -6,10 +6,8 @@ import {
   DataRootModule,
   ScopeIds,
   ScopeIdsRepo,
-  ScopeModule,
   ScopeNodes,
   ScopeNodesRepo,
-  ScopeRegistry,
   ScopeSchema,
   ServerIdentity,
   ServerIdentityModule,
@@ -23,8 +21,7 @@ import {
     ServerIdentityModule,
     ScopeIdsRepo,
     ScopeNodesRepo,
-    ScopeModule,
   ],
-  exports: [Db, DataRoot, ServerIdentity, ScopeIds, ScopeNodes, ScopeRegistry],
+  exports: [Db, DataRoot, ServerIdentity, ScopeIds, ScopeNodes],
 })
 export class StorageModule {}
