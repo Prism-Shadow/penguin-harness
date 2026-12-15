@@ -67,6 +67,7 @@ import type { Paths } from "@prismshadow/penguin-library-http/host-ports";
 import { HttpError } from "@prismshadow/penguin-library-http/errors";
 import { iconResponse } from "@prismshadow/penguin-library-http/icon-response";
 import { mediaType } from "@prismshadow/penguin-library-http/media-type";
+import { isHtmlFile, withPageAudio } from "@prismshadow/penguin-library-http/page-audio";
 import {
   badRequest,
   readJson,
@@ -659,10 +660,14 @@ export function workbenchRoutes(deps: WorkbenchRouteDeps): Hono<AppEnv> {
       "content-type": MIME[path.extname(file.path).toLowerCase()] ?? "application/octet-stream",
       "cache-control": "no-cache",
     };
-    if (file.compiled === null) return c.body(body, 200, headers);
+    if (!isHtmlFile(file.path)) return c.body(body, 200, headers);
+    // Every page, and every frame inside one, carries the audio script first, ahead of the
+    // page's own scripts: what lets the app show its sound and mute it (page-audio.ts).
+    let html = body.toString("utf8");
     // The page's own folder depth as the browser sees it: the path segments it was asked by.
     const depth = rel.split("/").length - 1;
-    return c.body(withUiRuntime(body.toString("utf8"), depth, file.compiled), 200, headers);
+    if (file.compiled !== null) html = withUiRuntime(html, depth, file.compiled);
+    return c.body(withPageAudio(html), 200, headers);
   });
 
   // This server's page runtime, under a workbench that exists — what a compiled page's import

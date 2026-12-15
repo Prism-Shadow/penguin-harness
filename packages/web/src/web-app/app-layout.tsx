@@ -36,6 +36,8 @@ import { useCompletionNotifications } from "../state/use-completion-notification
 import { useTrayLocale } from "../state/use-tray-locale";
 import { ChangePasswordDialog } from "../components/account/change-password-dialog";
 import { AppInfoDialog } from "../components/account/app-info-dialog";
+import { UpdateDialog } from "../components/account/update-dialog";
+import { UpdateNotice } from "../components/account/update-notice";
 import { HostCommandNotice } from "./host-command-notice";
 
 import { FindBar } from "../components/find/find-bar";
@@ -206,9 +208,12 @@ function ShellLayout({ renderRoute }: LayoutProps) {
       }
       overlays={
         <>
-          {/* The App info dialog, opened from the account menu's App info row and the draft
-              page's version badge alike; mounted here so it outlives both. */}
+          {/* The App info dialog (opened from the account menu's App info row), the update
+              dialog behind the update button beside the account, and the one-time notice after
+              an update; mounted here so they outlive the menu and the sidebar that open them. */}
           <AppInfoDialog />
+          <UpdateDialog />
+          <UpdateNotice />
           <ChangePasswordDialog
             open={changePasswordOpen}
             onClose={() => setChangePasswordOpen(false)}
