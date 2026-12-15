@@ -238,6 +238,7 @@ export function reduceEventMessage(
         }
       }
       endExplicitTurn(scope, atMs);
+      closeOpenStreams(scope);
       scope.compactionSpans.clearActive();
       scope.openCompaction = null;
       return;
@@ -250,7 +251,7 @@ export function reduceEventMessage(
         scope.pendingReconnect.gaveUp = true;
       }
       scope.pendingReconnect = null;
-      closeOpenStreams(scope, atMs);
+      closeOpenStreams(scope);
       if (!scope.isNested) onMainAbort();
       scope.entries.push({
         kind: "abort",

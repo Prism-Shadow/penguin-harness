@@ -561,31 +561,28 @@ export class ToolMetricsTracker {
     return true;
   }
 
-  /** Settles any unclosed calls when the run aborts or ends (`closeOpenStreams`). */
-  onCloseOpenStreams(entries: Iterable<ToolCallEntry>, atServerMs?: number): void {
-    const nowMono = this.now();
+  /** True if `entryId` started execution and has not yet settled. */
+  isExecuting(entryId: number): boolean {
+    const state = this.byEntryId.get(entryId);
+    return state !== undefined && !state.settled && state.execStarted;
+  }
+
+  /** Settles any unclosed calls when the run aborts, ends, or loads inactive history (`closeOpenStreams`). */
+  onCloseOpenStreams(entries: Iterable<ToolCallEntry>): void {
+    this.lastScopeActivityMonoMs = null;
     for (const entry of entries) {
       const state = this.byEntryId.get(entry.id);
       if (!state || state.settled) continue;
       state.approvalPending = false;
       state.rateWindow.clear();
-      if (entry.outputComplete) {
+      state.lastOutputMonoMs = null;
+      state.hasLiveOutput = false;
+      if (entry.outputComplete || state.execStarted) {
         state.settled = true;
-        state.outputStatus = entry.outputStatus;
-        if (state.execStarted) {
-          if (
-            state.execStartedServerMs !== undefined &&
-            atServerMs !== undefined &&
-            atServerMs >= state.execStartedServerMs
-          ) {
-            state.settledDurationMs = atServerMs - state.execStartedServerMs;
-          } else if (!state.fromReplay && state.execStartedMonoMs !== null) {
-            state.settledDurationMs = Math.max(0, nowMono - state.execStartedMonoMs);
-          }
-          if (state.settledDurationMs !== null) {
-            entry.executionDurationMs = state.settledDurationMs;
-          }
-        }
+        state.outputStatus = entry.outputStatus ?? "aborted";
+        // Incomplete cut-off results have no observed terminal `tool_call_output`: never fake elapsed time.
+        state.settledDurationMs = null;
+        delete entry.executionDurationMs;
       }
     }
   }

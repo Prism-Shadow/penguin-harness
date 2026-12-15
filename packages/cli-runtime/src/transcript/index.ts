@@ -367,6 +367,10 @@ export class Transcript implements SessionRenderer {
         this.scope.speed.discardActive();
       }
       finishHistoryTurnTiming(this.scope, opts.activeRun === true);
+      if (!opts.activeRun) {
+        this.closeScopeActivity();
+        this.closeStoppedSubagents(true);
+      }
       this.markDirty();
     });
   }
@@ -425,6 +429,7 @@ export class Transcript implements SessionRenderer {
       if (event.state === "idle") {
         finishIdleTurnTiming(this.scope);
         this.scope.speed.discardActive();
+        this.closeScopeActivity();
       }
       if (event.contextWindow !== undefined) {
         this.scope.usage.setContextWindow(event.contextWindow);

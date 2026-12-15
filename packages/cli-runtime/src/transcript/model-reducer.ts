@@ -577,7 +577,7 @@ function handleCompleteToolCall(
       existing.outputStreaming = false;
       existing.outputStatus ??= "aborted";
       scope.toolOutputBuffers.delete(p.tool_call_id);
-      scope.toolMetrics.onCloseOpenStreams([existing], atMs);
+      scope.toolMetrics.onCloseOpenStreams([existing]);
     }
     entry = createToolCallEntry(scope, p.tool_call_id, p.name, p.arguments, atMs, replay);
   }
@@ -737,8 +737,8 @@ export function applyApprovalDecision(
   }
 }
 
-/** Closes any open streaming text/thinking/tool entries on `abort` or `endTask`. */
-export function closeOpenStreams(scope: TranscriptScope, atMs?: number): void {
+/** Closes any open streaming text/thinking/tool entries on `abort`, `task_end`, `idle`, or `endTask`. */
+export function closeOpenStreams(scope: TranscriptScope): void {
   if (scope.openText) {
     if (scope.openTextFilter) {
       scope.openText.displayText += scope.openTextFilter.flush();
@@ -763,11 +763,13 @@ export function closeOpenStreams(scope: TranscriptScope, atMs?: number): void {
         entry.preview = finalToolPreview(entry.name, entry.argumentsText);
       }
     }
+    const wasExecuting =
+      entry.outputStreaming || entry.outputOnly === true || scope.toolMetrics.isExecuting(entry.id);
     if (entry.outputStreaming) entry.outputStreaming = false;
-    if (entry.callComplete && !entry.outputComplete) {
+    if (!entry.outputComplete && (entry.callComplete || wasExecuting)) {
       entry.outputComplete = true;
       entry.outputStatus ??= "aborted";
     }
   }
-  scope.toolMetrics.onCloseOpenStreams(scope.toolCalls.values(), atMs);
+  scope.toolMetrics.onCloseOpenStreams(scope.toolCalls.values());
 }
