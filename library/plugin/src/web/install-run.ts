@@ -36,7 +36,8 @@ export interface RunStep {
   target?: string;
 }
 
-export type RunStepState = "pending" | "current" | "done" | "failed";
+/** `stopped`: the step a cancel stopped the run at (every other step is pending again). */
+export type RunStepState = "pending" | "current" | "done" | "failed" | "stopped";
 
 /** What the plan is made from: what the server still has to do, where, and for whom. */
 export interface RunPlanInput {

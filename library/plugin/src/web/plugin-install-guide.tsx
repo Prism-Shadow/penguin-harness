@@ -20,7 +20,9 @@
  *
  * Closing the dialog never stops an install: the caller keeps the guide mounted while it runs
  * (`onRunningChange`), so the run goes on to its end, and opening the guide again shows where it
- * stands.
+ * stands. Cancel does (2026-12-15): until a commit step — the server re-assembling, enabling a
+ * shipped module, handing the plugin to a machine — the footer's Cancel stops the run and undoes
+ * what it did (use-install-run.ts); past one, it is the plain words 「正在完成…」.
  */
 import { useEffect, useId, useState, type ReactNode } from "react";
 
@@ -49,7 +51,13 @@ import {
   type RunStep,
 } from "./install-run";
 import { InstallIcon, type InstallFailure, type ServerStep } from "./plugin-install-flow";
-import { useInstallRun, type AppPrepared, type ServerOutcome } from "./use-install-run";
+import {
+  useInstallRun,
+  type AppPrepared,
+  type ServerCancel,
+  type ServerOutcome,
+  type UndoneAgent,
+} from "./use-install-run";
 
 /** What the plugin adds, counted; null while a market package has not been downloaded. */
 export interface GuideAdds {
@@ -131,8 +139,20 @@ export interface InstallGuideProps {
   disclosure?: (keys: readonly string[]) => ReactNode;
   /** Adds the plugin to one Agent: null once it took it, else why not. */
   addTo: (key: string) => Promise<string | null>;
-  /** Loads the plugin's apps on the Agents that took it. */
-  prepareApps?: (keys: readonly string[], reload: boolean) => Promise<AppPrepared[]>;
+  /** Loads the plugin's apps on the Agents that took it; stops between apps once `signal` aborts. */
+  prepareApps?: (
+    keys: readonly string[],
+    reload: boolean,
+    signal?: AbortSignal,
+  ) => Promise<AppPrepared[]>;
+  /** Whether the server's install under way can still be cancelled; null until (or unless) it says. */
+  serverRun?: { cancellable: boolean } | null;
+  /** Asks the server to cancel its install under way. */
+  cancelServer?: () => Promise<ServerCancel>;
+  /** A cancel's undo: the plugin off one Agent, the blank Agent deleted, the package out of the library. */
+  removeFrom?: (key: string) => Promise<UndoneAgent>;
+  deleteAgent?: (key: string) => Promise<string | null>;
+  removeFromLibrary?: () => Promise<string | null>;
   /** Opens the plugin with the Agents it was just added to; null when there is nothing to open. */
   onOpenPlugin: ((added: readonly string[]) => void) | null;
   /** The guide is installing, or not: the caller keeps it mounted meanwhile. */
@@ -178,9 +198,15 @@ export function InstallGuide(props: InstallGuideProps) {
     nameOf,
     stepNameOf: (step: RunStep) => stepName(step, names),
     remote: props.remote === true,
+    serverRun: props.serverRun ?? null,
+    cancelServer: props.cancelServer,
+    removeFrom: props.removeFrom,
+    deleteAgent: props.deleteAgent,
+    removeFromLibrary: props.removeFromLibrary,
   });
 
-  const running = run.phase === "running";
+  // Cancelling is running still: the undo goes on behind a closed dialog too.
+  const running = run.phase === "running" || run.phase === "cancelling";
   useEffect(() => {
     props.onRunningChange?.(running || props.busy);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- reports a change of state, not of the callback
@@ -222,6 +248,7 @@ export function InstallGuide(props: InstallGuideProps) {
   const watching = run.phase === "idle" && page === "installing";
   const done = run.phase === "done";
   const failed = run.phase === "failed";
+  const cancelled = run.phase === "cancelled";
   const mark = done ? "done" : running || props.busy ? "running" : failed ? "failed" : null;
 
   const head = (
@@ -388,7 +415,9 @@ export function InstallGuide(props: InstallGuideProps) {
               ? flow.doneTitle(props.title)
               : failed
                 ? flow.failedTitle(props.title)
-                : words.installingTitle(props.title)}
+                : cancelled
+                  ? flow.cancelledTitle(props.title)
+                  : words.installingTitle(props.title)}
           </h3>
           <StepLine
             label={runWords.stepsLabel}
@@ -436,9 +465,7 @@ export function InstallGuide(props: InstallGuideProps) {
             </p>
           )}
           {failed && <p className="text-xs text-fg-muted">{runWords.retryHint}</p>}
-          {(running || (watching && props.busy)) && (
-            <p className="text-xs text-fg-muted">{flow.noCancel}</p>
-          )}
+          {cancelled && <p className="break-words text-fg-muted">{flow.cancelledBody}</p>}
           {watching && !props.busy && props.failure != null && (
             <p
               className="whitespace-pre-line break-words text-fg-muted"
@@ -471,10 +498,35 @@ export function InstallGuide(props: InstallGuideProps) {
         </section>
         {footer(
           <>
+            {running && run.cancelView === "available" && (
+              <Button size="sm" variant="ghost" data-guide-cancel="" onClick={run.cancel}>
+                {S.common.cancel}
+              </Button>
+            )}
+            {running && (run.cancelView === "cancelling" || run.cancelView === "finishing") && (
+              <span className="px-1 text-sm text-fg-muted" role="status" data-guide-cancel="">
+                {run.cancelView === "cancelling" ? flow.cancelling : flow.finishing}
+              </span>
+            )}
             {(running || (watching && props.busy)) && (
               <Button size="sm" variant="secondary" onClick={props.onClose}>
                 {flow.background}
               </Button>
+            )}
+            {cancelled && (
+              <>
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  className="mr-auto"
+                  onClick={() => setPage("about")}
+                >
+                  {words.back}
+                </Button>
+                <Button size="sm" variant="primary" onClick={props.onClose}>
+                  {flow.finish}
+                </Button>
+              </>
             )}
             {watching && !props.busy && (
               <Button size="sm" variant="primary" onClick={props.onClose}>

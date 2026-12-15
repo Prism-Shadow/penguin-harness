@@ -966,6 +966,12 @@ export const en: GalleryStrings = {
       openSaveConfirm: "Save changes…",
       saveConfirmTitle: "Save these changes?",
       saveConfirmBody: "The agent uses the new settings from its next task.",
+      openBusyConfirm: "Update a plugin…",
+      busyConfirmTitle: "Update to 1.2.0",
+      busyConfirmBody:
+        "Updating. Cancel stops the update and keeps 1.1.0; past the point where it can stop, Cancel reads Finishing….",
+      busyConfirmLabel: "Update",
+      finishing: "Finishing…",
       paged: "Paged dialog",
       openPaged: "Open settings",
       pagedTitle: "Settings",

@@ -3316,6 +3316,10 @@ router
   .post("/api/projects/:projectId/plugins/installed/archive", () =>
     readOnly("install a plugin archive"),
   )
+  // The demo's installs answer at once, so there is never one under way to cancel.
+  .delete("/api/projects/:projectId/plugins/installed/runs/:run", () =>
+    fail(404, "install_not_found", "No install is under way in the gallery's demo."),
+  )
   .delete(
     "/api/projects/:projectId/plugins/installed",
     ({ store, query }): InstalledPluginsResponse => {
