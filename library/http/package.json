@@ -43,6 +43,10 @@
       "types": "./dist/data-dirs.d.ts",
       "import": "./dist/data-dirs.js"
     },
+    "./declaration-files": {
+      "types": "./dist/declaration-files.d.ts",
+      "import": "./dist/declaration-files.js"
+    },
     "./errors": {
       "types": "./dist/errors.d.ts",
       "import": "./dist/errors.js"

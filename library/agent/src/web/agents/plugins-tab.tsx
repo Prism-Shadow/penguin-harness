@@ -27,8 +27,10 @@
  * when an answer lands. One read serves all four sub-pages: the Agent's plugin lists, its
  * workbenches, its config (for the switches) and the library of the server it lives on. Switching
  * sub-page reads nothing again; every change reads them again rather than patching them, and the
- * lists on screen stay until the new ones land. The answers are handed to the Plugins page's
- * stores too (agent-installs.ts, plugin-reads.ts), so that page shows the same thing next.
+ * lists on screen stay until the new ones land. News of a change made elsewhere is coalesced: one
+ * read in flight, at most one more after it, however many items of news arrive meanwhile. The
+ * answers are handed to the Plugins page's stores too (agent-installs.ts, plugin-reads.ts), so
+ * that page shows the same thing next.
  */
 import { SystemAgentApps } from "./system-agent-settings";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -207,24 +209,54 @@ export function PluginsTab({
     }
   }, [projectId, agentId, machineId, applySkills, applyHooks]);
 
+  /**
+   * The read the page's news asks for: one in flight and at most one more after it, for the
+   * Agent it was asked about. The news comes in bursts — right after a start, listing the
+   * workbenches loads every one of them, and each load says so — and a read per item of news
+   * would ask the server for every list once per workbench while the first answer is still out.
+   */
+  const reading = useRef<{ agent: string; done: Promise<void>; owed: boolean } | null>(null);
+  const agentKey = JSON.stringify([projectId, machineId, agentId]);
+  const current = useRef(agentKey);
+  current.current = agentKey;
+  const reread = useCallback((): Promise<void> => {
+    const inFlight = reading.current;
+    if (inFlight !== null && inFlight.agent === agentKey) {
+      inFlight.owed = true;
+      return inFlight.done;
+    }
+    const entry = { agent: agentKey, done: Promise.resolve(), owed: false };
+    const run = async () => {
+      do {
+        entry.owed = false;
+        await load();
+      } while (entry.owed && current.current === agentKey);
+    };
+    entry.done = run().finally(() => {
+      if (reading.current === entry) reading.current = null;
+    });
+    reading.current = entry;
+    return entry.done;
+  }, [load, agentKey]);
+
   useEffect(() => {
-    void load();
+    void reread();
     // A workbench reloaded or removed elsewhere (the Agent editing its own, a tab beside a chat).
     const onUpdated = (event: Event) => {
       const detail = (event as CustomEvent<{ projectId: string; agentId: string }>).detail;
-      if (detail.projectId === projectId && detail.agentId === agentId) void load();
+      if (detail.projectId === projectId && detail.agentId === agentId) void reread();
     };
     window.addEventListener(WORKBENCH_UPDATED_EVENT, onUpdated);
     return () => {
       asked.current++;
       window.removeEventListener(WORKBENCH_UPDATED_EVENT, onUpdated);
     };
-  }, [load, projectId, agentId]);
+  }, [reread, projectId, agentId]);
 
   // A server module changed on the Agent's server (an install elsewhere, the administrator's
   // decision): the lists, which say how each module stands there, are read again.
   useOnPluginModulesChanged((server) => {
-    if (server === machineId) void load();
+    if (server === machineId) void reread();
   });
 
   /**
