@@ -3,7 +3,7 @@
 - **Date:** 2026-12-14
 - **Type:** fix
 - **Scope:** `plugins`, `ui-gallery`, `docs`
-- **PR:** [#PR](https://github.com/Prism-Shadow/penguin-harness/pull/PR)
+- **PR:** [#2235](https://github.com/Prism-Shadow/penguin-harness/pull/2235)
 - **Breaking:** yes — `GET /api/me/storage` 与 `POST /api/me/storage/refresh` 的应答不再带 `reveal`
 
 [English](2026-12-14-storage-reveal-desktop.md)

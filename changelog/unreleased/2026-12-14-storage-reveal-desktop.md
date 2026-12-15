@@ -3,7 +3,7 @@
 - **Date:** 2026-12-14
 - **Type:** fix
 - **Scope:** `plugins`, `ui-gallery`, `docs`
-- **PR:** [#PR](https://github.com/Prism-Shadow/penguin-harness/pull/PR)
+- **PR:** [#2235](https://github.com/Prism-Shadow/penguin-harness/pull/2235)
 - **Breaking:** yes — `GET /api/me/storage` and `POST /api/me/storage/refresh` no longer carry `reveal`
 
 [中文版](2026-12-14-storage-reveal-desktop.zh.md)
