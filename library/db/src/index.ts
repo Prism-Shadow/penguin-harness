@@ -34,6 +34,7 @@ export {
 export { ensureColumn } from "./migrations/migration.js";
 export type { Migration, MigrationPack } from "./migrations/migration.js";
 export { runMigrationPacks } from "./migrations/runner.js";
+export { withSavepoint } from "./savepoint.js";
 
 /** The SQLite handle (single-writer, one per process). Statements are host objects. */
 @Interface()

@@ -25,19 +25,16 @@ import type { AuthRuntimeState } from "@prismshadow/penguin-library-auth/runtime
 import { PluginLibraryModule } from "@prismshadow/penguin-library-plugin/library-module";
 import { loadPluginHost } from "@prismshadow/penguin-library-plugin/loader";
 import { pluginsPrefix } from "@prismshadow/penguin-library-plugin/install";
-import { PLUGINS_RESOURCE_ID } from "@prismshadow/penguin-library-plugin/host";
-import {
-  bootWithoutUnsatisfied,
-  UnsatisfiedPluginsError,
-} from "@prismshadow/penguin-library-plugin/unsatisfied";
-import type { UnsatisfiedPlugin } from "../api/types.js";
 import type { ChannelHub } from "@prismshadow/penguin-library-session/runtime/channel";
 import { ensurePluginPlatformPorts } from "../plugin/platform-ports.js";
+import { REQUIRED_PLATFORM_PLUGINS, loadPlatformPlugins } from "../plugin/platform-plugins.js";
 import {
-  REQUIRED_PLATFORM_PLUGINS,
-  applyModuleReplacements,
-  loadPlatformPlugins,
-} from "../plugin/platform-plugins.js";
+  bootWithComposedPlugins,
+  commitComposedPlugins,
+  composedPluginIfaces,
+  composedPluginModules,
+  logUnsatisfiedPlugins,
+} from "../plugin/plugin-composition.js";
 import type { ServerConfig } from "../config.js";
 import {
   ConsoleLog,
@@ -139,54 +136,29 @@ const impl: Impl<L1Api, State> = {
     const machineId = peekLegacyMachineId(db);
     const plugins = await loadPluginHost(ctx.resources, config.root, hmr.assetsDir(), machineId);
 
-    let tree: ModuleTree;
-    let unsatisfied: UnsatisfiedPlugin[];
-    try {
-      ({ tree, unsatisfied } = await bootWithoutUnsatisfied(
-        [...plugins.entries().values()],
-        async (selection) =>
-          bootModules(
-            moduleDefOf(L1Root, {
-              manifests: table.modules as ManifestTable,
-              instances,
-              extra: [
-                ...applyModuleReplacements(platformPlugins.modules(), selection.replacements),
-                ...selection.modules,
-              ],
-              replace: selection.replacements,
-            }),
-            {
-              resources: ctx.resources,
-              parked: state.modules,
-              ifaces: plugins.ifaces(platformPlugins.ifaces(table as unknown as IfaceTable)),
-            },
-          ),
-        push !== null && !push.leaveOut ? "refuse" : "leave-out",
-      ));
-    } catch (err) {
-      if (push !== null && err instanceof UnsatisfiedPluginsError) {
-        push.refused = true;
-        push.unsatisfied = err.plugins;
-      }
-      throw err;
-    }
+    const { tree, unsatisfied } = await bootWithComposedPlugins(plugins, push, (selection) =>
+      bootModules(
+        moduleDefOf(L1Root, {
+          manifests: table.modules as ManifestTable,
+          instances,
+          extra: composedPluginModules(platformPlugins, selection),
+          replace: selection.replacements,
+        }),
+        {
+          resources: ctx.resources,
+          parked: state.modules,
+          ifaces: composedPluginIfaces(table as unknown as IfaceTable, platformPlugins, plugins),
+        },
+      ),
+    );
 
-    for (const { specifier, disabled, reason } of unsatisfied) {
-      const what = disabled
-        ? `left out of this generation: ${reason}`
-        : `runs without the contributions this platform has no slot for: ${reason}`;
-      if (disabled) console.error(`[l1] plugin '${specifier}' ${what}`);
-      else console.log(`[l1] plugin '${specifier}' ${what}`);
-    }
+    logUnsatisfiedPlugins("l1", unsatisfied);
 
     ctx.effect(() => tree.dispose());
     const http = seamHttp(tree.api<Http>("HttpModule", "http"));
 
     // Commit point: publish the new generation's plugin host and push status only after boot succeeds.
-    platformPlugins.commit(ctx.resources);
-    plugins.setUnsatisfied(unsatisfied);
-    ctx.resources.register(PLUGINS_RESOURCE_ID, plugins);
-    if (push !== null) push.unsatisfied = unsatisfied;
+    commitComposedPlugins(ctx.resources, platformPlugins, plugins, unsatisfied, push);
 
     return {
       park: () => ({ modules: tree.park() }),

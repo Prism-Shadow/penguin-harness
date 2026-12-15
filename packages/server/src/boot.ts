@@ -104,36 +104,7 @@ class PenguinProduct {
       if (this.signals.isShuttingDown()) return;
       await this.syncCarriedImage();
       if (this.signals.isShuttingDown()) return;
-
-      try {
-        await this.runtime.activate<PlatformApi>(
-          packagedPlatform,
-          (instance) => this.replace(instance),
-          async (host, hmr) => {
-            await this.loadPlugins(host);
-            const teardown = () => this.teardownProductResources();
-            try {
-              await this.buildDeps(hmr);
-              this.applyPersistedProxy();
-              await this.seedAdmin();
-              return teardown;
-            } catch (err) {
-              try {
-                host.dispose();
-              } catch (disposeErr) {
-                logTeardownError("failed-start host dispose", disposeErr);
-              }
-              await teardown();
-              throw err;
-            }
-          },
-          () => this.buildApp(),
-        );
-      } catch (err) {
-        if (this.signals.isShuttingDown()) return;
-        throw err;
-      }
-
+      await this.activatePlatform();
       if (this.signals.isShuttingDown()) return;
       this.installRuntimeErrorHandlers();
       await this.printFirstLoginNotice();
@@ -142,6 +113,34 @@ class PenguinProduct {
     } finally {
       this.progress.done();
     }
+  }
+
+  private async activatePlatform(): Promise<void> {
+    try {
+      await this.runtime.activate<PlatformApi>(
+        packagedPlatform,
+        (instance) => this.replace(instance),
+        (host, hmr, onDispose) => this.preparePlatform(host, hmr, onDispose),
+        () => this.buildApp(),
+      );
+    } catch (err) {
+      if (this.signals.isShuttingDown()) return;
+      throw err;
+    }
+  }
+
+  private async preparePlatform(
+    host: ServerHmrHost,
+    hmr: Hmr<PlatformApi>,
+    onDispose: (fn: () => void | Promise<void>) => void,
+  ): Promise<void> {
+    // Register product teardown up front so L0 always disposes `host` once first, then tears
+    // down product resources (channels, docs, DB, plugins) on both startup failure and shutdown.
+    onDispose(() => this.teardownProductResources());
+    await this.loadPlugins(host);
+    await this.buildDeps(hmr);
+    this.applyPersistedProxy();
+    await this.seedAdmin();
   }
 
   private recordProcessError(err: Error, code: "uncaught_exception" | "unhandled_rejection"): void {
@@ -393,18 +392,6 @@ class PenguinProduct {
         ]);
       } catch (err) {
         logTeardownError("app drain", err);
-      }
-    }
-    if (this.plugins !== undefined) {
-      const plugins = this.plugins;
-      this.plugins = undefined;
-      try {
-        await Promise.race([
-          plugins.dispose(),
-          new Promise<void>((resolve) => setTimeout(resolve, 5000).unref()),
-        ]);
-      } catch (err) {
-        logTeardownError("plugin dispose", err);
       }
     }
     this.removePortFile();

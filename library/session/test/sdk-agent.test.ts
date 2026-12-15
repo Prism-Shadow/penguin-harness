@@ -231,7 +231,7 @@ describe("L2 SDK Agent acquisition boundary", () => {
     expect(await pathExists(agentDir(root, "legacy_proj", "no_such_agent"))).toBe(false);
   });
 
-  it("rejects a supplied agentDir differing from the canonical root/projectId/agentId before opening data", async () => {
+  it("accepts matching optional agentDir for caller compatibility, rejects mismatched paths, and preserves operational errors", async () => {
     await saveProjectConfig(root, PROJECT, {
       default_model: { provider: "anthropic", model_id: "claude-sonnet-4-6" },
       models: [{ provider: "anthropic", model_id: "claude-sonnet-4-6", context_window: 128_000 }],
@@ -239,6 +239,15 @@ describe("L2 SDK Agent acquisition boundary", () => {
     await createAgent({ root, projectId: PROJECT, agentId: AGENT });
 
     const sdk = new CoreSdkAgentAcquisition();
+    const canonical = agentDir(root, PROJECT, AGENT);
+    const matching = await sdk.openExisting({
+      root,
+      projectId: PROJECT,
+      agentId: AGENT,
+      agentDir: canonical,
+    });
+    expect(matching.state.agentId).toBe(AGENT);
+
     const wrongDir = path.join(root, "other-place", AGENT);
     const err = await sdk
       .openExisting({ root, projectId: PROJECT, agentId: AGENT, agentDir: wrongDir })
@@ -246,5 +255,23 @@ describe("L2 SDK Agent acquisition boundary", () => {
     expect(err).toBeInstanceOf(Error);
     expect(isAgentNotFoundError(err)).toBe(false);
     expect(String(err)).toContain("does not match canonical Agent directory");
+
+    if (
+      process.platform !== "win32" &&
+      typeof process.getuid === "function" &&
+      process.getuid() !== 0
+    ) {
+      const cfg = systemConfigPath(root, PROJECT, AGENT);
+      await fs.chmod(cfg, 0o000);
+      try {
+        const permErr = await sdk
+          .openExisting({ root, projectId: PROJECT, agentId: AGENT })
+          .catch((e) => e);
+        expect(isAgentNotFoundError(permErr)).toBe(false);
+        expect((permErr as NodeJS.ErrnoException).code).toBe("EACCES");
+      } finally {
+        await fs.chmod(cfg, 0o600);
+      }
+    }
   });
 });

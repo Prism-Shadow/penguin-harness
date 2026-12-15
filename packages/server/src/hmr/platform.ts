@@ -81,16 +81,19 @@ import {
 } from "./capabilities.js";
 import type { ChannelHub } from "@prismshadow/penguin-library-session/runtime/channel";
 import type { Interfaces, MembersOf, ReassemblyChange } from "./capabilities.js";
-import { PLUGINS_RESOURCE_ID, pluginHostFrom } from "@prismshadow/penguin-library-plugin/host";
+import { pluginHostFrom } from "@prismshadow/penguin-library-plugin/host";
 import type { DocsSync } from "../services/docs-sync.js";
 import type { PluginHost } from "@prismshadow/penguin-library-plugin/host";
 import { loadPluginHost, pluginBases } from "@prismshadow/penguin-library-plugin/loader";
 import { ensurePluginPlatformPorts } from "../plugin/platform-ports.js";
+import { FULL_HOST_PLATFORM_PLUGINS, loadPlatformPlugins } from "../plugin/platform-plugins.js";
 import {
-  FULL_HOST_PLATFORM_PLUGINS,
-  applyModuleReplacements,
-  loadPlatformPlugins,
-} from "../plugin/platform-plugins.js";
+  bootWithComposedPlugins,
+  commitComposedPlugins,
+  composedPluginIfaces,
+  composedPluginModules,
+  logUnsatisfiedPlugins,
+} from "../plugin/plugin-composition.js";
 import { listPreinstalledOnce } from "../services/preinstall-once.js";
 import { relistSystemAppModules } from "@prismshadow/penguin-library-plugin/system-app-relist";
 import { PluginModulePreinstallsRepo } from "@prismshadow/penguin-library-setting/repos/plugin-module-preinstalls";
@@ -107,11 +110,6 @@ import {
 import { pluginsPrefix } from "@prismshadow/penguin-library-plugin/install";
 import { serverPackageDir } from "../plugin/library-host.js";
 import { pushedLibraryDir } from "./asset-archives.js";
-import {
-  UnsatisfiedPluginsError,
-  bootWithoutUnsatisfied,
-} from "@prismshadow/penguin-library-plugin/unsatisfied";
-import type { PluginSelection } from "@prismshadow/penguin-library-plugin/unsatisfied";
 import { takePushSlip } from "./push-plugins.js";
 import type { PushSlip } from "./push-plugins.js";
 import type { Errors } from "@prismshadow/penguin-library-observability";
@@ -538,22 +536,6 @@ async function createInner(
   // is refused with the list written back for them (push-plugins.ts); every other boot — a
   // cold start, a re-assembly, a restore — goes ahead, since refusing would keep the server
   // down with nobody to answer.
-  const loaded = [...plugins.entries().values()];
-  const bootKept = async (boot: (kept: PluginSelection) => Promise<ModuleTree>) => {
-    try {
-      return await bootWithoutUnsatisfied(
-        loaded,
-        boot,
-        push !== null && !push.leaveOut ? "refuse" : "leave-out",
-      );
-    } catch (err) {
-      if (push !== null && err instanceof UnsatisfiedPluginsError) {
-        push.refused = true;
-        push.unsatisfied = err.plugins;
-      }
-      throw err;
-    }
-  };
   let unsatisfied: UnsatisfiedPlugin[];
   let tree: ModuleTree;
   let business: ModuleTree | null = null;
@@ -565,9 +547,9 @@ async function createInner(
     console.warn("[platform] bare kernel: terminals only, no business surface");
     terminals = new TerminalManager(ctx.resources, { assets: () => null });
     terminals.adopt(adoptable("TerminalModule") ? (context.terminals ?? []) : []);
-    ({ tree, unsatisfied } = await bootKept((kept) =>
+    ({ tree, unsatisfied } = await bootWithComposedPlugins(plugins, push, (kept) =>
       bootModules(bareTree(kept.modules, kept.replacements), {
-        ifaces: plugins.ifaces(ifaceTable as unknown as IfaceTable),
+        ifaces: composedPluginIfaces(ifaceTable as unknown as IfaceTable, null, plugins),
         resources: ctx.resources,
         parked: parkedModules(context),
       }),
@@ -577,15 +559,12 @@ async function createInner(
     // group and the terminal manager are modules wired by their manifests — checked as
     // data before any create() runs, created in dependency order. Sandbox backends the
     // plugin host registered enter the same tree as one contributing module.
-    ({ tree, unsatisfied } = await bootKept((kept) =>
+    ({ tree, unsatisfied } = await bootWithComposedPlugins(plugins, push, (kept) =>
       bootModules(
         platformDef(
           caps,
           adoptable,
-          [
-            ...applyModuleReplacements(platformPlugins!.modules(), kept.replacements),
-            ...kept.modules,
-          ],
+          composedPluginModules(platformPlugins, kept),
           kept.replacements,
           reassemble,
           // The predecessor's state boots in place of a fresh AgentState node: this App's
@@ -593,7 +572,11 @@ async function createInner(
           takenOver ? new Map([[AgentStateStore, handed.state]]) : new Map(),
         ),
         {
-          ifaces: plugins.ifaces(platformPlugins!.ifaces(ifaceTable as unknown as IfaceTable)),
+          ifaces: composedPluginIfaces(
+            ifaceTable as unknown as IfaceTable,
+            platformPlugins,
+            plugins,
+          ),
           resources: ctx.resources,
           parked: parkedModules(context),
         },
@@ -606,15 +589,9 @@ async function createInner(
   // Project's Cost Center (a bare kernel has none), and — through the host — the plugin's own
   // row on the installed-plugins page. One record per plugin: the code carries the specifier,
   // or the recorder's short-window dedup would keep only the first of a boot.
+  logUnsatisfiedPlugins("platform", unsatisfied);
   const errors = business?.api<Errors>("ObservabilityModule", "Errors") ?? null;
   for (const { specifier, disabled, reason } of unsatisfied) {
-    const what = disabled
-      ? `left out of this generation: ${reason}`
-      : `runs without the contributions this platform has no slot for: ${reason}`;
-    // A plugin left out of this generation failed to load — an error. One that runs without
-    // some of its contributions is only said, not complained about.
-    if (disabled) console.error(`[platform] plugin '${specifier}' ${what}`);
-    else console.log(`[platform] plugin '${specifier}' ${what}`);
     errors?.record({
       source: "plugin",
       code: `unsatisfied:${specifier}`,
@@ -624,8 +601,6 @@ async function createInner(
         : `Runs without part of itself on this build: ${reason}`,
     });
   }
-  // A host from a generation older than this record (a bare kernel keeps the one it was handed) has nowhere to put it.
-  if (typeof plugins.setUnsatisfied === "function") plugins.setUnsatisfied(unsatisfied);
   // Ordinary code over this App's own auth: the same object the business routes
   // authenticate with. A bare kernel has none — terminals stay fail-closed.
   const auth = business?.api<Auth>("IdentityModule", "Auth") ?? null;
@@ -713,10 +688,9 @@ async function createInner(
       void resumeStopped(manager, handed, Array.isArray(running) ? running : []);
     }
   }
-  // The imported plugin objects, handed to whoever boots next — parked state, registered
-  // at the commit so a create() that threw leaves the previous App's host in place.
-  platformPlugins?.commit(ctx.resources);
-  ctx.resources.register(PLUGINS_RESOURCE_ID, plugins);
+  // The imported plugin objects and push outcome, handed to whoever boots next — parked state,
+  // registered at the commit so a create() that threw leaves the previous App's host in place.
+  commitComposedPlugins(ctx.resources, platformPlugins, plugins, unsatisfied, push);
   // Hot-update $PENGUIN_HOME/docs for the active plugin set of this generation (non-blocking).
   const docsSync = business?.api<DocsSync>("DocsModule", "docsSync") ?? null;
   if (docsSync !== null) {
@@ -724,8 +698,6 @@ async function createInner(
       console.warn(`[docs] sync failed: ${err instanceof Error ? err.message : String(err)}`);
     });
   }
-  // What an accepted push ran without, for its answer.
-  if (push !== null) push.unsatisfied = unsatisfied;
 
   const httpApi = business?.api<{
     fetch(request: Request): Promise<Response>;

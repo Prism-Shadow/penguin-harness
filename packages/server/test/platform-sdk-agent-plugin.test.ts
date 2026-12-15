@@ -4,7 +4,7 @@
  * - staged metadata/ESM discovery and exclusion from optional builtin discovery
  * - absence from an isolated prefix fails fast in full host while standalone L1 stays independent
  * - DI binding shares the same plugin-provided `SdkAgentAcquisition` across `SessionService`
- *   creation and cold restore, passing L3-resolved folders and translating `AgentNotFoundError`.
+ *   creation and cold restore, passing canonical coordinates and translating `AgentNotFoundError`.
  */
 import fs from "node:fs";
 import fsp from "node:fs/promises";
@@ -127,7 +127,7 @@ describe("L2 SDK acquisition platform plugin", () => {
     expect(() => l1Tree.api("SdkAgentModule", "SdkAgentAcquisition")).toThrow();
   });
 
-  it("routes both SessionService creation and cold restore through DI SdkAgentAcquisition with L3 folder resolution", async () => {
+  it("routes both SessionService creation and cold restore through DI SdkAgentAcquisition", async () => {
     // Verify real plugin loads in full host and inspect its provided capability.
     const baseline = await createTestApp();
     const realSdk = baseline.deps.tree.api<SdkAgentAcquisition>(
@@ -193,7 +193,7 @@ describe("L2 SDK acquisition platform plugin", () => {
     expect((missingErr as HttpError).status).toBe(404);
     expect((missingErr as HttpError).code).toBe("agent_not_found");
 
-    // Existing Agent: new Session creation + cold restore both call the same DI capability with L3 agentDir.
+    // Existing Agent: new Session creation + cold restore both call the same DI capability with canonical coordinates.
     const agentId = "worker_di";
     expect((await api.post(`/api/projects/${projectId}/agents`, { agentId })).status).toBe(201);
     const ws = path.join(appHandle.root, "ws-di");
@@ -210,7 +210,6 @@ describe("L2 SDK acquisition platform plugin", () => {
       root: appHandle.root,
       projectId,
       agentId,
-      agentDir: agentDir(appHandle.root, projectId, agentId),
     });
 
     await writeTraceFile(appHandle.root, projectId, agentId, "2026-07-06", s1.sessionId, 1, [

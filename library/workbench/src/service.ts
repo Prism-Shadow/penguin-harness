@@ -53,7 +53,11 @@ import {
   workbenchStateDir,
 } from "@prismshadow/penguin-core";
 import type { IconImage, PageSource } from "@prismshadow/penguin-core";
-import type { ScopeIds } from "@prismshadow/penguin-library-scope";
+import {
+  formatLocalCalendarDate,
+  formatServerPageId,
+  type ScopeIds,
+} from "@prismshadow/penguin-library-scope";
 import { HttpError } from "@prismshadow/penguin-library-http/errors";
 import type {
   Channels,
@@ -1119,10 +1123,9 @@ export class WorkbenchService implements Workbenches {
     const k = key(projectId, agentId, workbenchId);
     let existing = this.pageIds.get(k);
     if (existing === undefined) {
-      const now = this.clock.now();
-      const localDate = `${String(now.getFullYear()).padStart(4, "0")}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+      const localDate = formatLocalCalendarDate(this.clock.now());
       const suffix = this.scopeIds.allocateSuffix("page", localDate);
-      existing = `page-${localDate}-${suffix}`;
+      existing = formatServerPageId(localDate, suffix);
       this.pageIds.set(k, existing);
     }
     return existing;
