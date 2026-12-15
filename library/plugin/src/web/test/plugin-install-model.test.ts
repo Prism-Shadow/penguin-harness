@@ -498,7 +498,19 @@ describe("cancelling an install", () => {
       rolledBack();
       return "cancelling" as const;
     });
-    const p = props({ onInstallServer, onCancelServer, serverRun: { cancellable: true } });
+    // The server's log: a line from before the cancel, and the one its rollback writes.
+    const asked = "Asking the npm registry about the package.";
+    const stopped = "Cancelled: stopped the install and every process it had started.";
+    const serverLog = [
+      { at: Date.now() - 60_000, text: asked },
+      { at: Date.now() + 60_000, text: stopped },
+    ];
+    const p = props({
+      onInstallServer,
+      onCancelServer,
+      serverRun: { cancellable: true },
+      serverLog,
+    });
     const page = await show(p);
     await click(installControl(en.skills.install)!);
     await install();
@@ -513,6 +525,12 @@ describe("cancelling an install", () => {
     const log = await logText();
     expect(log).toContain(en.plugins.run.log.serverRolledBack);
     expect(log.trim().endsWith(en.plugins.run.log.cancelled)).toBe(true);
+    // The log reads in the order things happened: the cancel among the server's lines.
+    const asking = log.indexOf(asked);
+    const cancelAsked = log.indexOf(en.plugins.run.log.cancelRequested);
+    expect(asking).toBeGreaterThanOrEqual(0);
+    expect(cancelAsked).toBeGreaterThan(asking);
+    expect(log.indexOf(stopped)).toBeGreaterThan(cancelAsked);
     expect(cancelButton()).toBeUndefined();
 
     // Back, and Install again: a fresh install runs to its end.
@@ -553,12 +571,7 @@ describe("cancelling an install", () => {
     });
     const server = deferredInstall();
     const onToggleInstall = vi.fn(
-      async (
-        _key: string,
-        _plugin: PluginItem,
-        on: boolean,
-        report?: QuietWrite,
-      ) => {
+      async (_key: string, _plugin: PluginItem, on: boolean, report?: QuietWrite) => {
         if (!on) {
           report?.onRemoved?.({
             kind: "removed",

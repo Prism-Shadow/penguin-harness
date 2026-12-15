@@ -28,6 +28,7 @@ import { S } from "@prismshadow/penguin-web/internal";
 import {
   resumeAt,
   SERVER_KINDS,
+  mergeLog,
   type RunLogLine,
   type RunStep,
   type RunStepState,
@@ -247,7 +248,7 @@ export function useInstallRun(io: InstallRunIo) {
       serverInFlight.current = false;
       // The server's lines join the run's own, so a retry's new install does not lose them.
       const lines = latest.current.serverLog;
-      if (lines.length > 0) setLog((l) => [...l, ...lines]);
+      if (lines.length > 0) setLog((l) => mergeLog(l, lines));
       setServerLive(false);
     }
     return response;
@@ -546,8 +547,8 @@ export function useInstallRun(io: InstallRunIo) {
     failure,
     added,
     serverRunning,
-    /** The run's lines, the server's live ones after them while its install runs. */
-    log: serverLive ? [...log, ...io.serverLog] : log,
+    /** The run's lines, with the server's live ones among them while its install runs. */
+    log: serverLive ? mergeLog(log, io.serverLog) : log,
     start,
     retry,
   };

@@ -139,6 +139,22 @@ export interface RunLogLine {
   text: string;
 }
 
+/**
+ * The run's own lines and the server's, in the order they happened: a line the run wrote while
+ * the server's install was under way (a cancel asked for) sits among the server's lines, not
+ * before them all. On the same instant the run's own line comes first.
+ */
+export function mergeLog(own: readonly RunLogLine[], server: readonly RunLogLine[]): RunLogLine[] {
+  const out: RunLogLine[] = [];
+  let i = 0;
+  let j = 0;
+  while (i < own.length || j < server.length) {
+    if (j >= server.length || (i < own.length && own[i]!.at <= server[j]!.at)) out.push(own[i++]!);
+    else out.push(server[j++]!);
+  }
+  return out;
+}
+
 const two = (n: number) => String(n).padStart(2, "0");
 
 /** The log as the fold shows and copies it: each line led by its time of day. */
