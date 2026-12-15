@@ -333,7 +333,7 @@ export * from "./lib/terminal-machines";
 export * from "./lib/textarea-fit";
 export { toolDisplayName } from "./lib/tool-alias";
 export * from "./lib/upload-limits";
-export { useCoarsePointer } from "./lib/use-coarse-pointer";
+export { COARSE_POINTER_QUERY, useCoarsePointer } from "./lib/use-coarse-pointer";
 export { useFreshRead } from "./lib/use-fresh-read";
 export { openAppInfo, useUpdateFlow } from "./lib/use-update-flow";
 export { useVersionInfo } from "./lib/use-version-info";
