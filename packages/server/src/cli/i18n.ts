@@ -52,7 +52,6 @@ import {
   resetpasswordEn,
   resetpasswordZh,
 } from "@prismshadow/penguin-library-auth/cli";
-import { type RestoreText, restoreEn, restoreZh } from "../restore/restore.messages.js";
 import {
   type ConfigText,
   type ProjectText,
@@ -135,7 +134,6 @@ export interface Messages
     PluginText,
     ProjectText,
     ResetPasswordText,
-    RestoreText,
     RunText,
     SessionText,
     ScheduleText,
@@ -297,7 +295,6 @@ const en: Messages = {
   ...pluginEn,
   ...projectEn,
   ...resetpasswordEn,
-  ...restoreEn,
   ...runEn,
   ...sessionEn,
   ...scheduleEn,
@@ -395,7 +392,6 @@ const zh: Messages = {
   ...pluginZh,
   ...projectZh,
   ...resetpasswordZh,
-  ...restoreZh,
   ...runZh,
   ...sessionZh,
   ...scheduleZh,
