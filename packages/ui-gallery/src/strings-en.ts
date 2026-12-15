@@ -633,7 +633,7 @@ export const en: GalleryStrings = {
       attachments: {
         title: "Attachments",
         description:
-          "Images and files attached in a conversation: staged in the composer, in the message once sent, in a steer's chip, at phone width, with long names and when an image fails to load.",
+          "Images and files attached in a conversation: staged in the composer, in the message once sent, a queued steer, at phone width, with long names and when an image fails to load.",
       },
       showcase: {
         title: "Showcase",
@@ -2687,8 +2687,9 @@ export const en: GalleryStrings = {
       sent: "Sent message",
       sentHint:
         "The same tiles as the composer, above the text bubble: a row of images, a row of files, one time footer.",
-      steer: "Steer",
-      steerHint: "A steer's images and files inside its chip, at the composer's size.",
+      steer: "Queued steering",
+      steerHint:
+        "A steer not yet delivered waits in the tray on the composer's top edge: one row each, “Queued”, its text cut to one line, the attachment count (the tiles show once it is delivered) and its actions in view. Delivered, the row leaves and the message appears in the conversation as an ordinary bubble.",
       narrow: "Phone width",
       narrowHint:
         "At phone width the tiles wrap, a long file name truncates first, and the remove button stays in view.",
@@ -2712,7 +2713,11 @@ export const en: GalleryStrings = {
       unavailable: "This image could not be loaded",
       prompt: "Here are the screenshots and the logs from yesterday's build. Why did it fail?",
       steerText: "Also look at these two",
-      steerLabel: "Steer",
+      steerStatus: "Queued",
+      steerCounts: "2 images · 2 files",
+      steerLong:
+        "When you are done, give me a summary in three lines or fewer, and paste the failing lines with ten lines of context on each side, explaining each one.",
+      steerInterrupt: "Interrupt",
       time: "14:05",
       copy: "Copy message",
       placeholder: "Type a message…",

@@ -32,7 +32,11 @@ import type {
 } from "@prismshadow/penguin-library-model";
 import type { MachineApi } from "./machine-api.js";
 import { answeredWhenAsked } from "./answer-reason.js";
-import { effectiveConnection, providerConnectionShape } from "@prismshadow/penguin-core";
+import {
+  effectiveConnection,
+  pricingRatesOf,
+  providerConnectionShape,
+} from "@prismshadow/penguin-core";
 import { catalogEntryFor } from "@prismshadow/penguin-library-model/model-catalog/catalog";
 import { modelEnvironment } from "@prismshadow/penguin-library-model/model-catalog/env-keys";
 import type { ModelEntry, ModelRef, ProviderTable } from "@prismshadow/penguin-core";
@@ -135,15 +139,7 @@ function fromLocal(entry: ModelEntry): ModelUpdateEntry {
     ...(entry.vision !== undefined ? { vision: entry.vision } : {}),
     ...(entry.max_tokens !== undefined ? { maxTokens: entry.max_tokens } : {}),
     ...(entry.fast_mode === true ? { fastMode: true } : {}),
-    ...(entry.pricing !== undefined
-      ? {
-          pricing: {
-            cacheRead: entry.pricing.cache_read,
-            cacheWrite: entry.pricing.cache_write,
-            output: entry.pricing.output,
-          },
-        }
-      : {}),
+    ...(entry.pricing !== undefined ? { pricing: pricingRatesOf(entry.pricing) } : {}),
     // An entry with no inline key authenticates from THIS machine's environment
     // (ANTHROPIC_API_KEY and friends), and an environment variable is not ours to carry
     // anywhere. Omitted rather than cleared: the machine may have its own value for the same

@@ -2,7 +2,8 @@
  * Attachment tiles keep the picture's shape, and their controls stay in reach.
  *
  * The component library's attachments board (`lib.html?topic=attachments`) holds the composer
- * with staged images and files, a sent message, a steer's chip, every image ratio from a 16 px
+ * with staged images and files, a sent message, a steer queued in the composer's tray, every
+ * image ratio from a 16 px
  * icon to a 10:1 panorama, the composer and a message at phone width with a file name longer
  * than any tile, and an image that fails to load. A sent image once read as an ellipse in Frost:
  * it took the control radius, which Frost sets to 9999px, and on a box that is not square that
@@ -18,6 +19,9 @@
  * - Given phone width and a file name longer than any tile, the name is cut off inside its tile,
  *   every tile and every remove button lies inside the row, and the page never scrolls sideways;
  *   hovering the cut-off name shows it whole.
+ * - Given phone width and a queued steer with a long text, its counts and an action, the tray is
+ *   no wider than the composer under it, the text is cut off on one line, and the status and the
+ *   action lie wholly inside the tray.
  * - Given three staged images, pressing the second one's remove button removes that image and
  *   leaves the first and third in their order.
  * - Given an image that cannot load, a square tile stands in for it, named by why.
@@ -145,6 +149,39 @@ test.describe("attachment tiles", () => {
         .getByRole("button", { name: /^Remove file quarterly-infrastructure-review/ });
       await remove.scrollIntoViewIfNeeded();
       await expect(remove).toBeInViewport({ ratio: 1 });
+    });
+  }
+
+  for (const theme of THEMES) {
+    test(`keep a queued steer's status and action inside its tray at phone width (${theme})`, async ({
+      page,
+    }) => {
+      await openBoard(page, { theme, width: 390 });
+      const board = page.locator('[data-board="steer"]');
+      const tray = board.getByRole("list");
+      await tray.scrollIntoViewIfNeeded();
+      const found = await board.evaluate((root) => {
+        const out = [];
+        const list = root.querySelector("ul");
+        const card = list.nextElementSibling.getBoundingClientRect();
+        const box = list.getBoundingClientRect();
+        if (box.left < card.left - 0.5 || box.right > card.right + 0.5)
+          out.push("the tray is wider than the composer");
+        for (const row of list.querySelectorAll("li")) {
+          const [status, text] = row.querySelectorAll("span");
+          for (const el of [status, ...row.querySelectorAll("button")]) {
+            const r = el.getBoundingClientRect();
+            if (r.left < box.left - 0.5 || r.right > box.right + 0.5)
+              out.push(`${el.textContent} runs past the tray`);
+          }
+          if (row === list.lastElementChild && !(text.scrollWidth > text.clientWidth))
+            out.push("the long text is not cut off");
+        }
+        const doc = document.documentElement;
+        if (doc.scrollWidth > doc.clientWidth) out.push("the page scrolls sideways");
+        return out;
+      });
+      expect(found).toEqual([]);
     });
   }
 
