@@ -49,7 +49,7 @@ export function refuseShellStep(argv: readonly string[]): number {
   return REFUSED;
 }
 
-/** The command line of each declared path under `key`: its words, space-joined (`backup restore`). */
+/** The command line of each declared path under `key`: its words, space-joined (`group step`). */
 export function shellStepCommands(key: string, paths: readonly string[]): string[] {
   const head = key.split(".");
   return paths.map((p) => [...head, ...(p === "" ? [] : p.split("."))].join(" "));

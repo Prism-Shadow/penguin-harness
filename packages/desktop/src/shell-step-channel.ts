@@ -42,7 +42,7 @@ export interface ShellStepFolderRequest {
 }
 
 export interface ShellStepRunRequest {
-  /** The command's words, space-joined (`backup restore`): one of the declared shell steps. */
+  /** The command's words, space-joined (`group step`): one of the declared shell steps. */
   command: string;
   /** A token from `chooseFile`: its path is the command's first argument. */
   file?: string;
