@@ -697,6 +697,7 @@ export function createScreenSync(deps: ScreenSyncDeps): ScreenSyncController {
         deps.t,
         deps.copy,
         transcript.subagents,
+        transcript,
       );
       changed = true;
     }

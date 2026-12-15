@@ -1,4 +1,5 @@
 import type { Terminal } from "@earendil-works/pi-tui";
+import type { ToolCallMetrics } from "@prismshadow/penguin-cli-runtime/transcript";
 
 /** Supported display locales for the TUI screen. */
 export type ScreenLocale = "en" | "zh";
@@ -65,6 +66,10 @@ export interface ToolTranscriptItem {
   readonly totalLines?: number;
   /** Force or suppress diff-aware highlighting; auto-detected when omitted. */
   readonly isDiff?: boolean;
+  /** Structured live or settled execution metrics snapshot for this tool call. */
+  readonly metrics?: ToolCallMetrics;
+  /** Live metrics sampler queried on render ticks while this tool call is active. */
+  readonly getMetrics?: () => ToolCallMetrics | undefined;
 }
 
 /** System or lifecycle notice (stats, compaction, abort, retry, error). */

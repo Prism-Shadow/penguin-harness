@@ -19,6 +19,7 @@ import {
   type AssistantTextEntry,
   type PendingApproval,
   type ToolCallEntry,
+  type ToolCallMetrics,
   type Transcript,
   type TranscriptEntry,
   type TranscriptState,
@@ -88,7 +89,24 @@ function mapToolStatus(entry: ToolCallEntry): ToolRunStatus {
   return "pending";
 }
 
-function mapToolEntry(entry: ToolCallEntry, copy: TuiCopy): TranscriptItem {
+function readEntryMetrics(
+  entry: ToolCallEntry,
+  owner?: Transcript,
+  root?: Transcript,
+): ToolCallMetrics | undefined {
+  const src =
+    root && (owner === undefined || owner === root || (entry.origin?.length ?? 0) > 0)
+      ? root
+      : owner;
+  return src?.getToolMetricsForEntry(entry);
+}
+
+function mapToolEntry(
+  entry: ToolCallEntry,
+  copy: TuiCopy,
+  owner?: Transcript,
+  root?: Transcript,
+): TranscriptItem {
   const imageCount = Math.max(entry.imageCount ?? 0, entry.images?.length ?? 0);
   const imageLines =
     imageCount > 0
@@ -104,6 +122,11 @@ function mapToolEntry(entry: ToolCallEntry, copy: TuiCopy): TranscriptItem {
     ? `agent-${childDisplayId(rawOrigin[rawOrigin.length - 1]!)}`
     : undefined;
   const originKey = rawOrigin ? JSON.stringify(rawOrigin) : undefined;
+  const metrics = readEntryMetrics(entry, owner, root);
+  const live =
+    !entry.outputComplete || metrics?.isLive === true || metrics?.subagent?.running === true;
+  const getMetrics =
+    (owner || root) && live ? () => readEntryMetrics(entry, owner, root) : undefined;
 
   return {
     id: `t-${entry.id}`,
@@ -115,10 +138,17 @@ function mapToolEntry(entry: ToolCallEntry, copy: TuiCopy): TranscriptItem {
     status: mapToolStatus(entry),
     ...(combinedOutput.length > 0 ? { output: combinedOutput } : {}),
     ...(entry.outputTotalLines !== undefined ? { totalLines: entry.outputTotalLines } : {}),
+    ...(metrics !== undefined ? { metrics } : {}),
+    ...(getMetrics !== undefined ? { getMetrics } : {}),
   };
 }
 
-function mapSingleEntry(entry: TranscriptEntry, t: Messages, copy: TuiCopy): TranscriptItem | null {
+function mapSingleEntry(
+  entry: TranscriptEntry,
+  t: Messages,
+  copy: TuiCopy,
+  transcript?: Transcript,
+): TranscriptItem | null {
   switch (entry.kind) {
     case "user_text":
       // Internal harness prompt injections (e.g. goal-round protocol messages) stay off screen.
@@ -176,7 +206,7 @@ function mapSingleEntry(entry: TranscriptEntry, t: Messages, copy: TuiCopy): Tra
         streaming: entry.streaming,
       };
     case "tool_call":
-      return entry.approvalPending ? null : mapToolEntry(entry, copy);
+      return entry.approvalPending ? null : mapToolEntry(entry, copy, transcript, transcript);
     case "subagent":
       return {
         id: `t-${entry.id}`,
@@ -291,12 +321,13 @@ function appendNestedToolCalls(
   items: TranscriptItem[],
   copy: TuiCopy,
   idPrefix: string,
+  root?: Transcript,
 ): void {
   if (!child) return;
   for (const childEntry of child.entries) {
     if (childEntry.kind === "tool_call") {
       if (!childEntry.approvalPending) {
-        const mapped = mapToolEntry(childEntry, copy);
+        const mapped = mapToolEntry(childEntry, copy, child, root);
         items.push({ ...mapped, id: `${idPrefix}-${childEntry.id}` });
       }
       if (childEntry.subagentSessionId !== undefined) {
@@ -305,6 +336,7 @@ function appendNestedToolCalls(
           items,
           copy,
           `${idPrefix}-${childEntry.subagentSessionId}`,
+          root,
         );
       }
     } else if (childEntry.kind === "subagent") {
@@ -313,6 +345,7 @@ function appendNestedToolCalls(
         items,
         copy,
         `${idPrefix}-${childEntry.sessionId}`,
+        root,
       );
     }
   }
@@ -348,7 +381,9 @@ export function projectTranscriptItems(
   t: Messages,
   copy: TuiCopy,
   subagents?: ReadonlyMap<string, Transcript>,
+  transcript?: Transcript,
 ): TranscriptItem[] {
+  const resolvedSubagents = subagents ?? transcript?.subagents;
   const noticesByAnchor = new Map<number, LocalNotice[]>();
   for (const notice of localNotices) {
     const anchor = Math.max(0, Math.min(notice.afterIndex, entries.length));
@@ -404,22 +439,24 @@ export function projectTranscriptItems(
       });
     }
 
-    const mapped = mapSingleEntry(entry, t, copy);
+    const mapped = mapSingleEntry(entry, t, copy, transcript);
     if (mapped !== null) items.push(mapped);
-    if (subagents) {
+    if (resolvedSubagents) {
       if (entry.kind === "tool_call" && entry.subagentSessionId !== undefined) {
         appendNestedToolCalls(
-          subagents.get(entry.subagentSessionId),
+          resolvedSubagents.get(entry.subagentSessionId),
           items,
           copy,
           `sub-${entry.subagentSessionId}`,
+          transcript,
         );
       } else if (entry.kind === "subagent") {
         appendNestedToolCalls(
-          subagents.get(entry.sessionId),
+          resolvedSubagents.get(entry.sessionId),
           items,
           copy,
           `sub-${entry.sessionId}`,
+          transcript,
         );
       }
     }
