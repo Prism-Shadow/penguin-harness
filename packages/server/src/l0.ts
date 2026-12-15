@@ -67,14 +67,15 @@ async function bindIpv6Companion(
   return bound ? companion : null;
 }
 
-export async function startL0(options: ListenAddress & { root: string }) {
+async function bindListenersAndLock(
+  options: ListenAddress & { root: string },
+  current: () => PlatformFetchTarget | undefined,
+): Promise<{ port: number; listeners: Server[]; ownedLock: ServerLock }> {
   const { root, host } = options;
   const existing = await activeRootLock(root);
   if (existing) throw new RootInUse(existing);
   fs.mkdirSync(root, { recursive: true });
 
-  let app: PlatformFetchTarget | undefined;
-  const current = () => app;
   const primary = listenForPlatform(options, current) as Server;
   await once(primary, "listening");
   const port = (primary.address() as AddressInfo).port;
@@ -86,44 +87,37 @@ export async function startL0(options: ListenAddress & { root: string }) {
       const companion = await bindIpv6Companion(port, current);
       if (companion !== null) listeners.push(companion);
     }
+    return { port, listeners, ownedLock };
   } catch (error) {
     await Promise.all(listeners.map(closePlatformServer));
-    if (ownedLock !== null) {
-      releaseServerLock(root, ownedLock);
-      ownedLock = null;
-    }
+    if (ownedLock !== null) releaseServerLock(root, ownedLock);
     throw error;
   }
+}
 
-  let activeCleanup: (() => Promise<void>) | undefined;
-  let activated = false;
-  let activating: Promise<unknown> | undefined;
-  let closing: Promise<void> | undefined;
+/**
+ * Single-owner activation cleanup: disposes the L0-owned `HmrHost` once first (tearing down any
+ * live platform instance before product dependencies close), then runs registered product
+ * teardowns in reverse registration order.
+ */
+function createActivationDisposer<Api extends Park>(store: HmrHost<Api>) {
+  const teardowns: Array<() => void | Promise<void>> = [];
+  let disposed = false;
 
-  async function activate<Api extends Park>(
-    packaged: PlatformBundle,
-    replace: Replace<Api>,
-    prepare: (
-      host: HmrHost<Api>,
-      control: Hmr<Api>,
-    ) => Promise<void | (() => void | Promise<void>)>,
-    serve: () => PlatformFetchTarget,
-  ): Promise<Hmr<Api>> {
-    if (closing) throw new Error("L0 runtime is closing");
-    if (activated || activating) throw new Error("Already activated or activating");
-
-    const store = new HmrHost<Api>(root, packaged);
-    let teardown: (() => void | Promise<void>) | undefined;
-    const disposeOnce = async (): Promise<void> => {
+  return {
+    add(fn: () => void | Promise<void>): void {
+      teardowns.push(fn);
+    },
+    async dispose(): Promise<void> {
+      if (disposed) return;
+      disposed = true;
       let firstErr: unknown;
       try {
         store.dispose();
       } catch (err) {
         firstErr = err;
       }
-      if (teardown !== undefined) {
-        const runTeardown = teardown;
-        teardown = undefined;
+      for (const runTeardown of teardowns.splice(0).reverse()) {
         try {
           await runTeardown();
         } catch (err) {
@@ -131,30 +125,60 @@ export async function startL0(options: ListenAddress & { root: string }) {
         }
       }
       if (firstErr !== undefined) throw firstErr;
-    };
+    },
+  };
+}
+
+export async function startL0(options: ListenAddress & { root: string }) {
+  const { root } = options;
+  let app: PlatformFetchTarget | undefined;
+  const bound = await bindListenersAndLock(options, () => app);
+  const { port, listeners } = bound;
+  let ownedLock: ServerLock | null = bound.ownedLock;
+
+  let activeCleanup: (() => Promise<void>) | undefined;
+  let activated = false;
+  let activating: Promise<unknown> | undefined;
+  let closing: Promise<void> | undefined;
+
+  const assertOpen = () => {
+    if (closing) throw new Error("L0 runtime closed during activation");
+  };
+
+  async function activate<Api extends Park>(
+    packaged: PlatformBundle,
+    replace: Replace<Api>,
+    prepare: (
+      host: HmrHost<Api>,
+      control: Hmr<Api>,
+      onDispose: (fn: () => void | Promise<void>) => void,
+    ) => Promise<void | (() => void | Promise<void>)>,
+    serve: () => PlatformFetchTarget,
+  ): Promise<Hmr<Api>> {
+    if (closing) throw new Error("L0 runtime is closing");
+    if (activated || activating) throw new Error("Already activated or activating");
+
+    const store = new HmrHost<Api>(root, packaged);
+    const cleanup = createActivationDisposer(store);
 
     const run = (async () => {
       try {
         const control = await hmrMain(store, replace, async (hmr) => {
-          if (closing) throw new Error("L0 runtime closed during activation");
-          const cleanup = await prepare(store, hmr);
-          if (typeof cleanup === "function") teardown = cleanup;
-          if (closing) throw new Error("L0 runtime closed during activation");
+          assertOpen();
+          const teardown = await prepare(store, hmr, cleanup.add);
+          if (typeof teardown === "function") cleanup.add(teardown);
+          assertOpen();
         });
-        if (closing) throw new Error("L0 runtime closed during activation");
+        assertOpen();
         const target = serve();
-        if (closing) throw new Error("L0 runtime closed during activation");
+        assertOpen();
         app = target;
-        activeCleanup = disposeOnce;
+        activeCleanup = cleanup.dispose;
         activated = true;
         return control;
       } catch (error) {
         app = undefined;
-        try {
-          await disposeOnce();
-        } catch {
-          // Preserve the activation error while unwinding partial host/product resources.
-        }
+        await cleanup.dispose().catch(() => {});
         throw error;
       } finally {
         activating = undefined;
@@ -171,11 +195,9 @@ export async function startL0(options: ListenAddress & { root: string }) {
     let cleanupErr: unknown;
     try {
       await Promise.all(listeners.map(closePlatformServer));
-      if (activeCleanup !== undefined) {
-        const runCleanup = activeCleanup;
-        activeCleanup = undefined;
-        await runCleanup();
-      }
+      const runCleanup = activeCleanup;
+      activeCleanup = undefined;
+      if (runCleanup !== undefined) await runCleanup();
     } catch (err) {
       cleanupErr = err;
     } finally {
