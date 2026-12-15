@@ -44,7 +44,6 @@ function usage(bytes: number, measuring: boolean): StorageUsage {
     bytes,
     categories: { ...ZERO, traces: bytes },
     projects: [],
-    reveal: false,
   };
 }
 
