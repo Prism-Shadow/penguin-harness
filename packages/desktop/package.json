@@ -33,7 +33,8 @@
     "@penguinharness/task-manager": "workspace:*",
     "@penguinharness/trace-lookup": "workspace:*",
     "@penguinharness/use-bento-slides": "workspace:*",
-    "@penguinharness/use-keenable": "workspace:*"
+    "@penguinharness/use-keenable": "workspace:*",
+    "fs-native-extensions": "1.6.0"
   },
   "devDependencies": {
     "@penguinharness/a2ui": "https://github.com/Prism-Shadow/penguin-harness-apps/releases/download/v2026.11.25/a2ui-0.2.19.tgz",
