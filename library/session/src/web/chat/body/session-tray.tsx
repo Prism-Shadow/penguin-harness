@@ -61,7 +61,7 @@ export function SessionTray({
       </span>
       <span
         className={`${PLACE} max-w-56 shrink`}
-        {...(path !== "" && path !== folder ? { title: path } : {})}
+        {...(path !== "" && path !== folder ? { "data-tooltip": path, "data-tooltip-extra": "" } : {})}
       >
         <FolderIcon aria-hidden />
         <span className="sr-only">{S.chat.workspace}: </span>

@@ -218,7 +218,7 @@ export function TooltipItem({
       <div className="flex flex-1 items-center justify-between gap-4 leading-none">
         <span
           className={cn(
-            "max-w-40 truncate",
+            "max-w-40 truncate leading-tight",
             strong ? "font-medium text-foreground" : "text-muted-foreground",
           )}
         >

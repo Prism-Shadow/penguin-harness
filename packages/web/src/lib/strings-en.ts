@@ -95,7 +95,7 @@ export const en: Strings = {
     workMode: "Work mode",
     modeDev: "Development",
     // Collapsed-rail tooltips (product-specified wording; new chat reuses chat.newSessionMenu, the pages use their own titles, PageData.title).
-    lastConversation: "Last conversation",
+    lastConversation: "Last chat",
     // The rail avatar's tooltip says what the control does; who is signed in stays in its accessible name.
     userSettings: "User settings",
     collapseSidebar: "Collapse sidebar",
@@ -2172,7 +2172,7 @@ export const en: Strings = {
     maxTurns: "Maximum turns per task",
     maxTurnsHint: "-1 means unlimited",
     maxTokens: "Maximum output tokens",
-    timeoutMs: "Model response timeout (ms)",
+    timeoutMs: "Response timeout (ms)",
     timeoutMsHint: "Idle budget between upstream events, ms — not a cap on the whole request",
     compaction: "Context compaction",
     maxContextLength: "Context token threshold",

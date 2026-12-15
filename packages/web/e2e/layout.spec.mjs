@@ -502,12 +502,12 @@ test("layout: collapsed rail — order, bilingual tooltips, last conversation", 
   const rail = page.locator("aside nav");
   const entries = rail.locator("a, button");
   await expect(entries).toHaveCount(4);
-  await expect(rail.getByRole("button", { name: "Last conversation" })).toBeDisabled();
+  await expect(rail.getByRole("button", { name: "Last chat" })).toBeDisabled();
 
   // --- Order and tooltips (en): aria-label defines the order, and the styled tooltip shows the
   // same copy on hover. Traces has no rail entry — the Trace panel lives in the chat toolbar's
   // panel switcher. ---
-  const EN = ["Last conversation", "New chat", "Agents", "App Center"];
+  const EN = ["Last chat", "New chat", "Agents", "App Center"];
   const attrs = (name) =>
     entries.evaluateAll((els, n) => els.map((el) => el.getAttribute(n)), name);
   // An entry on a badge trail appends what is waiting (" · …") to its name. The order is about
@@ -520,8 +520,8 @@ test("layout: collapsed rail — order, bilingual tooltips, last conversation", 
   const tooltip = page.getByTestId("tooltip");
   await rail.getByRole("link", { name: "App Center" }).hover();
   await expect(tooltip, "rail tooltip (en)").toHaveText(/^App Center/);
-  await rail.getByRole("button", { name: "Last conversation" }).hover();
-  await expect(tooltip, "rail tooltip follows the pointer (en)").toHaveText("Last conversation");
+  await rail.getByRole("button", { name: "Last chat" }).hover();
+  await expect(tooltip, "rail tooltip follows the pointer (en)").toHaveText("Last chat");
 
   // --- Three sessions via the API (distinct createdAt, so distinct lastActiveAt — a row starts
   // out last-active at its creation), newest archived: the rail must target the most recently
@@ -548,7 +548,7 @@ test("layout: collapsed rail — order, bilingual tooltips, last conversation", 
   // A click during the fetch window is a graceful no-op (the entry stays enabled while the
   // list loads), so retry click+assert until the store has settled.
   await expect(async () => {
-    await rail.getByRole("button", { name: "Last conversation" }).click();
+    await rail.getByRole("button", { name: "Last chat" }).click();
     await expect(page, "last conversation → newest non-archived session").toHaveURL(
       `${BASE}/chat/${target}`,
       { timeout: 1000 },
@@ -558,14 +558,14 @@ test("layout: collapsed rail — order, bilingual tooltips, last conversation", 
   // resting state carries hover:bg-fg/7, which a bare substring match would also hit).
   const ACTIVE_FILL = /(^|\s)bg-fg\/7(\s|$)/;
   // On a conversation, the entry lights as "you are here" (any non-draft /chat/:id).
-  await expect(rail.getByRole("button", { name: "Last conversation" })).toHaveClass(ACTIVE_FILL);
+  await expect(rail.getByRole("button", { name: "Last chat" })).toHaveClass(ACTIVE_FILL);
 
   // --- New chat enters the draft page and shows the rail's gray active fill there ---
   await rail.getByRole("button", { name: "New chat" }).click();
   await expect(page).toHaveURL(`${BASE}/chat/new`);
   await expect(rail.getByRole("button", { name: "New chat" })).toHaveClass(ACTIVE_FILL);
   // The draft belongs to the new-chat entry: the last-conversation one must not stay lit here.
-  await expect(rail.getByRole("button", { name: "Last conversation" })).not.toHaveClass(
+  await expect(rail.getByRole("button", { name: "Last chat" })).not.toHaveClass(
     ACTIVE_FILL,
   );
 

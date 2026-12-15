@@ -206,7 +206,7 @@ export function ListEmpty({
 export function PartGroup({ label, children }: { label: string; children: ReactNode }) {
   const rows = Children.toArray(children);
   return (
-    <ItemGroup aria-label={label} className="rounded-xl border">
+    <ItemGroup aria-label={label} className="rounded-xl border bg-card">
       {rows.map((row, i) => (
         <Fragment key={(row as { key?: string | null }).key ?? i}>
           {i > 0 && <ItemSeparator />}
