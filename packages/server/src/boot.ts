@@ -1,16 +1,17 @@
 /**
- * Production product boot sequence loaded lazily by `src/index.ts` ONLY after L0 has
- * bound the HTTP listener(s) and atomically claimed `<root>/server.lock`.
+ * Production product boot sequence loaded lazily by `src/index.ts` ONLY after the HTTP
+ * listener(s) are bound and `<root>/server.owner` + `<root>/server.lock` are claimed.
  *
- * Uses regular static imports behind the single lazy boundary, preserves desktop
- * `start-progress` reporting across every step and failure path, and coordinates a single
- * ordered teardown path with L0 so `HmrHost.dispose()` runs once, DB/channels/docs settle
- * before the root lock is released, and failures during startup never leak resources.
+ * Composes `HmrHost` and `hmrMain` directly behind the single lazy boundary, preserves
+ * desktop `start-progress` reporting across every step and failure path, and routes normal
+ * shutdown, `SIGTERM` during async startup, and boot failures through one ordered teardown
+ * path so `HmrHost.dispose()` runs once and DB/channels/docs/plugins settle before releasing
+ * root ownership.
  */
 import fs from "node:fs";
 import path from "node:path";
 import type { Instance } from "@prismshadow/penguin-core/kernel";
-import type { Hmr } from "@prismshadow/penguin-hmr";
+import { HmrHost, hmrMain, type Hmr } from "@prismshadow/penguin-hmr";
 import type { Auth } from "@prismshadow/penguin-library-auth";
 import { openDatabase } from "@prismshadow/penguin-library-db";
 import { originRule } from "@prismshadow/penguin-library-http/public-origin";
@@ -20,21 +21,23 @@ import { PluginHost } from "@prismshadow/penguin-library-plugin/host";
 import type { Settings } from "@prismshadow/penguin-library-setting";
 import { attachTerminalWebSocket } from "@prismshadow/penguin-library-terminal/ws";
 import { bootAppDeps, createApp, type ServerBoot } from "./app.js";
-import { carriedBody, syncCarriedImage, type SyncOutcome } from "./carried-image.js";
+import { carriedBody, syncCarriedImage } from "./carried-image.js";
 import { resolveServerConfig, type ServerConfig } from "./config.js";
+import type { BoundServer } from "./hmr/listener.js";
 import { liveNode } from "./hmr/live-node.js";
 import { packagedPlatform, type PlatformApi, type ServerHmrHost } from "./hmr/platform.js";
 import { attachUpgradeSeam, platformUpgradeDeps } from "./hmr/upgrade-seam.js";
 import { clearInitialAdminPassword, renderFirstLoginNotice } from "./initial-password.js";
-import type { L0 } from "./l0.js";
 import { migrateDataRoot as migrateRootLayout } from "./layout/migrate-data-root.js";
 import { applyProxySettings, installGlobalProxyDispatcher } from "./net/proxy.js";
 import { loadPlugins } from "./plugin/loader.js";
 import { docsSyncSettled } from "./services/docs-sync.js";
-import { startProgress, type StartProgress } from "./start-progress.js";
+import type { StartProgress } from "./start-progress.js";
 
 /** Exit code for a data root whose layout migration stopped (layout/migrate-data-root.ts). */
 const EXIT_LAYOUT_MIGRATION = 4;
+
+const SHUTTING_DOWN = Symbol("shutting-down");
 
 export interface ProductShutdownBridge {
   setShutdown(fn: (signal: string, exitCode?: number) => Promise<void>): void;
@@ -56,45 +59,36 @@ function logTeardownError(step: string, err: unknown): void {
   );
 }
 
-export interface BootProductHooks {
-  progress?: StartProgress;
-  syncCarried?: (root: string, dir: string | null) => Promise<SyncOutcome>;
-}
-
 export async function bootProduct(
-  runtime: L0,
+  server: BoundServer,
   signals: ProductShutdownBridge,
-  hooks?: BootProductHooks,
+  progress: StartProgress,
 ): Promise<void> {
-  const server = new PenguinProduct(runtime, signals, hooks);
-  await server.start();
+  await new PenguinProduct(server, signals, progress).start();
 }
 
 class PenguinProduct {
   private pendingFirstLoginNotice = false;
   private announcedPortFile = false;
   private config!: ServerConfig;
-  private progress!: StartProgress;
   private plugins: PluginHost | undefined;
   private host: ServerHmrHost | undefined;
   private deps: ServerBoot | undefined;
   private auth: (() => Auth) | undefined;
-  private migration: Promise<void> | undefined;
-  private carriedImageSync: Promise<void> | undefined;
+  private activeStartup: Promise<void> | undefined;
 
   constructor(
-    private readonly runtime: L0,
+    private readonly server: BoundServer,
     private readonly signals: ProductShutdownBridge,
-    private readonly hooks?: BootProductHooks,
+    private readonly progress: StartProgress,
   ) {}
 
   async start(): Promise<void> {
+    if (this.signals.isShuttingDown()) return;
     this.signals.setShutdown((signal, exitCode) => this.shutdown(signal, exitCode));
     installGlobalProxyDispatcher();
     this.config = resolveServerConfig();
-    this.config.port = this.runtime.port;
-    this.progress =
-      this.hooks?.progress ?? startProgress({ enabled: this.config.portFile !== null });
+    this.config.port = this.server.port;
     this.reportListening();
 
     try {
@@ -103,43 +97,62 @@ class PenguinProduct {
       if (this.signals.isShuttingDown()) return;
       await this.syncCarriedImage();
       if (this.signals.isShuttingDown()) return;
-      await this.activatePlatform();
+      await this.startPlatform();
       if (this.signals.isShuttingDown()) return;
       this.installRuntimeErrorHandlers();
       await this.printFirstLoginNotice();
       if (this.signals.isShuttingDown()) return;
       this.announce();
+    } catch (err) {
+      if (!this.signals.isShuttingDown()) {
+        await this.server.close(() => this.teardown()).catch(() => {});
+      }
+      throw err;
     } finally {
       this.progress.done();
     }
   }
 
-  private async activatePlatform(): Promise<void> {
+  private async runTracked(fn: () => Promise<void>): Promise<void> {
+    const run = fn();
+    this.activeStartup = run;
     try {
-      await this.runtime.activate<PlatformApi>(
-        packagedPlatform,
-        (instance) => this.replace(instance),
-        (host, hmr, onDispose) => this.preparePlatform(host, hmr, onDispose),
-        () => this.buildApp(),
-      );
-    } catch (err) {
-      if (this.signals.isShuttingDown()) return;
-      throw err;
+      await run;
+    } finally {
+      if (this.activeStartup === run) this.activeStartup = undefined;
     }
   }
 
-  private async preparePlatform(
-    host: ServerHmrHost,
-    hmr: Hmr<PlatformApi>,
-    onDispose: (fn: () => void | Promise<void>) => void,
-  ): Promise<void> {
-    // Register product teardown up front so L0 always disposes `host` once first, then tears
-    // down product resources (channels, docs, DB, plugins) on both startup failure and shutdown.
-    onDispose(() => this.teardownProductResources());
-    await this.loadPlugins(host);
-    await this.buildDeps(hmr);
-    this.applyPersistedProxy();
-    await this.seedAdmin();
+  private checkOpen(): void {
+    if (this.signals.isShuttingDown()) throw SHUTTING_DOWN;
+  }
+
+  private async startPlatform(): Promise<void> {
+    const host = new HmrHost<PlatformApi>(this.config.root, packagedPlatform);
+    this.host = host;
+    try {
+      await this.runTracked(async () => {
+        await hmrMain(
+          host,
+          (instance) => this.replace(instance),
+          async (hmr) => {
+            this.checkOpen();
+            await this.loadPlugins(host);
+            this.checkOpen();
+            await this.buildDeps(hmr);
+            this.checkOpen();
+            this.applyPersistedProxy();
+            await this.seedAdmin();
+            this.checkOpen();
+          },
+        );
+        this.checkOpen();
+        this.server.serve(this.buildApp());
+      });
+    } catch (err) {
+      if (err === SHUTTING_DOWN || this.signals.isShuttingDown()) return;
+      throw err;
+    }
   }
 
   private recordProcessError(err: Error, code: "uncaught_exception" | "unhandled_rejection"): void {
@@ -155,8 +168,7 @@ class PenguinProduct {
   }
 
   private reportListening(): void {
-    const port = this.runtime.port;
-    console.log(`penguin-server started: http://${this.appHost()}:${port}`);
+    console.log(`penguin-server started: http://${this.appHost()}:${this.server.port}`);
     console.log(`Data root: ${this.config.root}`);
     console.log(`SQLite: ${this.config.dbPath}`);
     console.log(`Web dist: ${this.config.webDist}`);
@@ -170,35 +182,23 @@ class PenguinProduct {
 
   private async syncCarriedImage(): Promise<void> {
     this.progress.step("sync-harness-image");
-    const sync = this.hooks?.syncCarried ?? syncCarriedImage;
-    const run = (async () => {
-      const outcome = await sync(this.config.root, carriedBody());
-      switch (outcome.kind) {
-        case "copied":
-          console.log(
-            `[server] harness image copied into ${this.config.root}` +
-              (outcome.source.revision ? ` (${outcome.source.revision})` : ""),
-          );
-          break;
-        case "failed":
-          console.warn(`[server] could not copy the harness image: ${outcome.detail}`);
-          break;
-        default:
-          break;
+    await this.runTracked(async () => {
+      const outcome = await syncCarriedImage(this.config.root, carriedBody());
+      if (outcome.kind === "copied") {
+        console.log(
+          `[server] harness image copied into ${this.config.root}` +
+            (outcome.source.revision ? ` (${outcome.source.revision})` : ""),
+        );
+      } else if (outcome.kind === "failed") {
+        console.warn(`[server] could not copy the harness image: ${outcome.detail}`);
       }
-    })();
-    this.carriedImageSync = run;
-    try {
-      await run;
-    } finally {
-      this.carriedImageSync = undefined;
-    }
+    });
   }
 
   private async migrateDataRoot(): Promise<void> {
     this.progress.step("migrate-data-root");
     let failure: unknown = null;
-    const run = (async () => {
+    await this.runTracked(async () => {
       const db = openDatabase(this.config.dbPath);
       try {
         await migrateRootLayout(this.config.root, db, (line) => console.log(line));
@@ -207,20 +207,14 @@ class PenguinProduct {
       } finally {
         db.close();
       }
-    })();
-    this.migration = run;
-    try {
-      await run;
-    } finally {
-      this.migration = undefined;
-    }
+    });
     if (failure === null) return;
     const name = failure instanceof Error ? failure.name : "Error";
     console.error(`${name}: ${failure instanceof Error ? failure.message : String(failure)}`);
     if (this.signals.isShuttingDown()) return;
     this.progress.done();
     this.removePortFile();
-    await this.runtime.close();
+    await this.server.close();
     process.exit(EXIT_LAYOUT_MIGRATION);
   }
 
@@ -263,9 +257,21 @@ class PenguinProduct {
   private buildApp() {
     this.progress.step("build-app");
     const app = createApp(this.deps!);
-    for (const server of this.runtime.listeners) {
-      attachTerminalWebSocket(server, this.terminalWebSocketDeps());
-      attachUpgradeSeam(server, this.upgradeSeamDeps());
+    const log = (line: string) => console.log(line);
+    const auth = () => this.auth!();
+    const terminalDeps = {
+      hmr: this.deps!.hmr,
+      ...originRule(this.deps!.config),
+      get authService() {
+        return auth();
+      },
+      desktopLink: this.deps!.desktopLink,
+      log,
+    };
+    const upgradeDeps = platformUpgradeDeps(this.deps!.hmr, log);
+    for (const server of this.server.listeners) {
+      attachTerminalWebSocket(server, terminalDeps);
+      attachUpgradeSeam(server, upgradeDeps);
     }
     return app;
   }
@@ -284,7 +290,7 @@ class PenguinProduct {
   private announce(): void {
     this.progress.done();
     if (this.config.portFile === null) return;
-    writePortFile(this.config.portFile, this.runtime.port);
+    writePortFile(this.config.portFile, this.server.port);
     this.announcedPortFile = true;
   }
 
@@ -304,8 +310,7 @@ class PenguinProduct {
 
   private async printFirstLoginNotice(): Promise<void> {
     if (!this.pendingFirstLoginNotice) return;
-    const bound = this.runtime.port;
-    const port = this.config.devAppPort ?? bound;
+    const port = this.config.devAppPort ?? this.server.port;
     const link = this.auth!().mintFirstLogin();
     if (link === null) return;
     const token = encodeURIComponent(link);
@@ -319,28 +324,21 @@ class PenguinProduct {
     return loopbackHostRoles(this.config.host)?.app ?? this.config.host;
   }
 
-  private upgradeSeamDeps() {
-    return platformUpgradeDeps(this.deps!.hmr, (line: string) => console.log(line));
-  }
-
-  private terminalWebSocketDeps() {
-    const auth = () => this.auth!();
-    return {
-      hmr: this.deps!.hmr,
-      ...originRule(this.deps!.config),
-      get authService() {
-        return auth();
-      },
-      desktopLink: this.deps!.desktopLink,
-      log: (line: string) => console.log(line),
-    };
-  }
-
   /**
-   * Idempotent teardown invoked by L0 after `HmrHost.dispose()` (and before releasing
-   * `<root>/server.lock`), or on startup failure after `buildDeps()`.
+   * Single idempotent product teardown invoked inside `server.close(...)` after listeners close
+   * and before root ownership is released: disposes `HmrHost` once first, then tears down
+   * channels, docs sync, SQLite DB, and plugins.
    */
-  private async teardownProductResources(): Promise<void> {
+  private async teardown(): Promise<void> {
+    const host = this.host;
+    this.host = undefined;
+    if (host !== undefined) {
+      try {
+        host.dispose();
+      } catch (err) {
+        logTeardownError("hmr dispose", err);
+      }
+    }
     const deps = this.deps;
     this.deps = undefined;
     if (deps !== undefined) {
@@ -379,20 +377,16 @@ class PenguinProduct {
 
   /**
    * Single ordered shutdown across early signals, desktop stop, SIGINT/SIGTERM, and
-   * uncaughtException: stop start-progress heartbeats, wait for any active root migration or
-   * carried-image sync, drain App runs, remove our port file, then delegate socket closing +
-   * single `HmrHost.dispose()` + product DB/docs teardown + final lock release to
-   * `runtime.close()` before exiting. Leaving `exitCode` undefined preserves a preset
+   * uncaughtException: stop start-progress heartbeats, wait for any active async startup step,
+   * drain App runs, remove our port file, then close sockets, tear down product resources, and
+   * release root ownership before exiting. Leaving `exitCode` undefined preserves a preset
    * `process.exitCode` (e.g. `SERVER_RESTART_EXIT_CODE` from `services/process-restart.ts`).
    */
   private async shutdown(signal: string, exitCode?: number): Promise<void> {
-    this.progress?.done();
+    this.progress.done();
     console.log(`Received ${signal}, shutting down…`);
-    if (this.migration !== undefined) {
-      await this.migration.catch(() => {});
-    }
-    if (this.carriedImageSync !== undefined) {
-      await this.carriedImageSync.catch(() => {});
+    if (this.activeStartup !== undefined) {
+      await this.activeStartup.catch(() => {});
     }
     if (this.deps !== undefined) {
       try {
@@ -406,9 +400,9 @@ class PenguinProduct {
     }
     this.removePortFile();
     try {
-      await this.runtime.close();
+      await this.server.close(() => this.teardown());
     } catch (err) {
-      logTeardownError("l0 close", err);
+      logTeardownError("server close", err);
     }
     process.exit(exitCode);
   }
