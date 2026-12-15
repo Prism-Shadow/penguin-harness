@@ -1248,6 +1248,10 @@ export const en: Strings = {
     rowName: (title: string, agent: string | null, state: string | null) =>
       [title, agent === null ? null : `from ${agent}`, state].filter((s) => s !== null).join(", "),
   },
+  appAudio: {
+    mute: "Mute app",
+    unmute: "Unmute app",
+  },
   appCenter: {
     title: "App Center",
     loading: "Loading…",
