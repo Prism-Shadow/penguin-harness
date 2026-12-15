@@ -246,32 +246,11 @@ for item in ("三脚架", "收音麦"):
 
 ### A.2 在 PenguinHarness 中重新启动开发
 
-完整实验使用 Linux 或 WSL。按照[复现指南](https://github.com/Prism-Shadow/penguin-harness-chatbot-rsi/blob/main/docs/reproduction-guide.md)准备开发账号和评测账号。开源仓库包含全部题库，需先将验证集、测试集及其附加题移至评测账号的隔离目录，确认开发端无法读取这些文件，再由开发账号启动 PenguinHarness 服务。
+在 PenguinHarness 中新建对话，发送图中的提示词，让 Agent 将 [Chatbot-RSI 仓库](https://github.com/Prism-Shadow/penguin-harness-chatbot-rsi)克隆到当前工作区，并打开 README 中的「Launch in PenguinHarness」一节。
 
-**核对模型配置**
+<img class="my-4 rounded-lg border border-gray-200 dark:border-gray-800" src="/blog-assets/chatbot-rsi-clone-prompt-zh.webp" width="1282" height="863" loading="lazy" alt="PenguinHarness 新对话窗口，输入框中已填好克隆仓库并打开 README 启动说明的提示词" />
 
-下图取自[实验手册](https://github.com/Prism-Shadow/penguin-harness-chatbot-rsi/blob/main/docs/Chatbot-RSI-Lab-Manual.pdf)。首次打开工作台时，可以从输入框上方的「设置默认模型」进入模型库。
-
-<img class="my-4 rounded-lg border border-gray-200 dark:border-gray-800" src="/blog-assets/chatbot-rsi-workbench-zh.webp" width="1282" height="863" loading="lazy" alt="PenguinHarness 工作台在对话输入框上方提示设置默认模型" />
-
-在模型库中选中模型，按服务商提供的信息填写授权配置，点击「测试连通性」。图中的回环地址仅作演示。这一步检查的是桌面对话模型。实验中的编码 Agent 使用 `penguin-go/deepseek-flash`，还需在开发服务中完成 Penguin Go 授权并确认该模型可用。
-
-<img class="my-4 rounded-lg border border-gray-200 dark:border-gray-800" src="/blog-assets/chatbot-rsi-model-settings-zh.webp" width="789" height="412" loading="lazy" alt="模型配置窗口中的测试连通性按钮、已遮蔽的示例密钥和模型 ID deepseek-flash" />
-
-**用模拟题检查评测流程**
-
-在项目根目录运行以下命令，先检查环境，再用模拟题验证控制器能否拒绝导致旧题失分的修改，以及能否阻止重复开启测试集。
-
-```bash
-python3 -B controller/setup_repro_env.py
-python3 -B controller/preflight_chain.py --out /tmp/rsi-preflight.json
-```
-
-<img class="my-4 rounded-lg border border-gray-200 dark:border-gray-800" src="/blog-assets/chatbot-rsi-preflight.webp" width="655" height="333" loading="lazy" alt="环境检查返回 ready 为 true，预检中拒绝回归和阻止重开测试集两项均为 true" />
-
-图中 `test_pair_counts` 统计的是模拟题的成对通过数。正式实验的得分见第 4 节。
-
-在完成环境预检和角色注册后，使用 `controller/launch_wsl.py` 的 `--check-only` 检查隔离与调度配置。实际启动时将其改为 `--start-real`，本次实验的并发上限为 4，每项任务最多发出 8 次请求。开发结束后，依据冻结的 `handoff.json` 执行[独立选版与测试](https://github.com/Prism-Shadow/penguin-harness-chatbot-rsi/blob/main/docs/controller-operations.md)。重新运行会产生模型调用费用，所生成的代码与各轮分数也可能有所不同。
+接着，依次发送 README 中的[前两条分步提示词](https://github.com/Prism-Shadow/penguin-harness-chatbot-rsi#2-step-by-step-prompts-four-stages)。第一条让 Agent 检查环境、隔离评测数据并注册开发角色。检查通过后，第二条从初始版本 B0 启动 34 轮开发，期间会产生模型调用费用。
 
 ## 附录 B. 35 个版本的完整得分记录
 
