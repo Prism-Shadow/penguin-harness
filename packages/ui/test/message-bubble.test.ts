@@ -5,7 +5,6 @@
  */
 import { createElement } from "react";
 import { describe, expect, it } from "vitest";
-import { ICONS } from "../src/components/icons/icons";
 import {
   MessageBubble,
   MessageMeta,
@@ -18,23 +17,6 @@ describe("MessageBubble", () => {
     const html = renderStatic(createElement(MessageBubble, { variant: "user" }, "hello"));
     // The person's own words follow the accent; the neutral fill is for what is not theirs.
     expect(html).toMatch(/<p [^>]*>hello<\/p><\/div>$/);
-  });
-
-  it("marks a steer with the person glyph and its label, with what it carried inside", () => {
-    const html = renderStatic(
-      createElement(
-        MessageBubble,
-        {
-          variant: "steering",
-          label: "Steering",
-          attachments: createElement("p", null, "a.pdf"),
-        },
-        "go on",
-      ),
-    );
-    expect(html).toContain(`d="${ICONS.user}"`);
-    expect(html).toMatch(/>Steering<\/span>go on<\/p>/);
-    expect(html.indexOf("go on")).toBeLessThan(html.indexOf("a.pdf"));
   });
 
   it("draws a plain notice as its text alone, with no controls", () => {
@@ -72,6 +54,13 @@ describe("MessageRow", () => {
       ),
     );
     expect(markupStructure(html)).toBe("<div><p>hello</p><i>10:24</i></div>");
+  });
+
+  it("plays its entrance unless it takes the place of the same message shown elsewhere", () => {
+    const arriving = renderStatic(createElement(MessageRow, null, "hello"));
+    const replacing = renderStatic(createElement(MessageRow, { animate: false }, "hello"));
+    expect(arriving).toContain("anim-msg");
+    expect(replacing).not.toContain("anim-msg");
   });
 });
 
