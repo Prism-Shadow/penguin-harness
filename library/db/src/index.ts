@@ -21,8 +21,6 @@ import {
   type ClassCtx,
   type Slot,
 } from "@prismshadow/penguin-core/kernel";
-import type { MigrationPack } from "./migrations/migration.js";
-import { runMigrationPacks } from "./migrations/runner.js";
 
 export {
   openBareDatabase,
@@ -31,8 +29,7 @@ export {
   openExistingDatabase,
 } from "./database.js";
 export { ensureColumn } from "./migrations/migration.js";
-export type { Migration, MigrationPack } from "./migrations/migration.js";
-export { runMigrationPacks } from "./migrations/runner.js";
+export type { Migration } from "./migrations/migration.js";
 export { withSavepoint } from "./savepoint.js";
 
 /** The SQLite handle (single-writer, one per process). Statements are host objects. */
@@ -43,7 +40,8 @@ export abstract class Db {
 }
 
 export interface DbSlots {
-  migrations: Slot<{ namespace: string; order?: number }, Opaque<"MigrationPack", MigrationPack>>;
+  /** Idempotent table and index creation SQL, independent of contribution order. */
+  schemas: Slot<{}, string>;
 }
 
 /** Contribute schemas to the host connection before publishing its query capability. */
@@ -53,16 +51,10 @@ export class DbModule {
   constructor(private readonly raw: DatabaseSync) {}
 
   setup(ctx: ClassCtx) {
-    const packs: MigrationPack[] = (ctx.contributions.migrations ?? []).map((c) => {
-      const pack = c.code as MigrationPack;
-      const namespace =
-        typeof c.data.namespace === "string" && c.data.namespace.length > 0
-          ? c.data.namespace
-          : pack.namespace;
-      const order = typeof c.data.order === "number" ? c.data.order : pack.order;
-      return { ...pack, namespace, order };
-    });
-    runMigrationPacks(this.raw, packs, { allowContract: false });
+    for (const { id, code } of ctx.contributions.schemas ?? []) {
+      if (typeof code !== "string") throw new TypeError(`Expected SQL for schema '${id}'`);
+      this.raw.exec(code);
+    }
     this.db = {
       prepare: this.raw.prepare.bind(this.raw),
       exec: this.raw.exec.bind(this.raw),

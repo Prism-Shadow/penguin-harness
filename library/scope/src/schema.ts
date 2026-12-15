@@ -1,12 +1,5 @@
-/**
- * L1 Scope VFS and server-identity database schema contribution
- * (`scope_inodes`, `scope_dentries`, `scope_trash`, `scope_server_identity`).
- *
- * Contributes to `DbModule.migrations` with zero `@Use(Db)` dependency so it always runs
- * before `DbModule` exposes `Db`.
- */
+/** Scope tables are contributed before Db is published, without depending on Db. */
 import { Bind, Component } from "@prismshadow/penguin-core/kernel";
-import type { MigrationPack } from "@prismshadow/penguin-library-db";
 
 export const SCOPE_SCHEMA_SQL = `
 CREATE TABLE IF NOT EXISTS scope_inodes (
@@ -40,21 +33,11 @@ CREATE TABLE IF NOT EXISTS scope_server_identity (
 ) STRICT;
 `;
 
-export const SCOPE_MIGRATION_PACK: MigrationPack = {
-  namespace: "scope",
-  order: 30,
-  schemaSql: SCOPE_SCHEMA_SQL,
-  migrations: [],
-};
-
 @Component({
   contributes: {
-    "DbModule.migrations": [{ id: "scope.schema", namespace: "scope", order: 30 }],
+    "DbModule.schemas": [{ id: "scope.schema" }],
   },
 })
 export class ScopeSchema {
-  @Bind("scope.schema") pack!: MigrationPack;
-  setup() {
-    this.pack = SCOPE_MIGRATION_PACK;
-  }
+  @Bind("scope.schema") readonly sql: string = SCOPE_SCHEMA_SQL;
 }

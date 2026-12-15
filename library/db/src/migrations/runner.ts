@@ -6,7 +6,7 @@
  * migration list is passed in, so this file knows nothing about any particular migration.
  */
 import type { DatabaseSync } from "node:sqlite";
-import type { Migration, MigrationPack } from "./migration.js";
+import type { Migration } from "./migration.js";
 
 /**
  * The ledger's DDL. An on-disk contract shared by every build that has the ledger: an older
@@ -87,21 +87,10 @@ export interface MigrateResult {
  * therefore never fails on a migration it is not allowed to run, and never runs a contract.
  * (One expand removes something all the same: see steps/2026-09-16-company-mode-channels.ts.)
  */
-export interface MigrateOptions {
-  /** True on the hot-swap path: `swapSafe: false` contract migrations are always deferred. */
-  swapPath?: boolean;
-  /**
-   * Explicit maintenance gate for destructive `ContractMigration` (`swapSafe: false`) steps.
-   * Defaults to `!swapPath` on direct runner calls; `DbModule` defaults to `false` so ordinary
-   * cold boots never auto-apply destructive contract migrations without explicit operator opt-in.
-   */
-  allowContract?: boolean;
-}
-
 export function migrate(
   db: DatabaseSync,
   migrations: readonly Migration[],
-  { swapPath = false, allowContract = !swapPath }: MigrateOptions = {},
+  { swapPath = false }: { swapPath?: boolean } = {},
 ): MigrateResult {
   const adopted = !hasLedger(db);
   const done = new Set(appliedMigrations(db));
@@ -111,7 +100,7 @@ export function migrate(
   const applied: string[] = [];
   const deferred: string[] = [];
   for (const m of pending) {
-    if (!m.swapSafe && (swapPath || !allowContract)) {
+    if (swapPath && !m.swapSafe) {
       deferred.push(m.name);
       continue;
     }
@@ -127,42 +116,6 @@ export function migrate(
     applied.push(m.name);
   }
   return { adopted, applied, deferred };
-}
-
-/**
- * Applies a set of domain-contributed `MigrationPack`s in deterministic `(order, namespace)` order:
- * 1. Runs each pack's idempotent `schemaSql` (if declared);
- * 2. Verifies no two packs declare the same migration name;
- * 3. Delegates all migrations to {@link migrate} against the shared `schema_migrations` ledger.
- */
-export function runMigrationPacks(
-  db: DatabaseSync,
-  packs: readonly MigrationPack[],
-  options: MigrateOptions = {},
-): MigrateResult {
-  const ordered = [...packs].sort(
-    (a, b) => a.order - b.order || a.namespace.localeCompare(b.namespace),
-  );
-  for (const pack of ordered) {
-    if (pack.schemaSql && pack.schemaSql.trim().length > 0) {
-      db.exec(pack.schemaSql);
-    }
-  }
-  const seen = new Map<string, string>();
-  const all: Migration[] = [];
-  for (const pack of ordered) {
-    for (const m of pack.migrations) {
-      const prev = seen.get(m.name);
-      if (prev !== undefined) {
-        throw new Error(
-          `duplicate migration '${m.name}' declared by namespaces '${prev}' and '${pack.namespace}'`,
-        );
-      }
-      seen.set(m.name, pack.namespace);
-      all.push(m);
-    }
-  }
-  return migrate(db, all, options);
 }
 
 /**
