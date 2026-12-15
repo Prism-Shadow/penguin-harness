@@ -21,7 +21,6 @@ import {
   type ClassCtx,
   type Slot,
 } from "@prismshadow/penguin-core/kernel";
-import { L1_SCHEMA_SQL } from "./schema.js";
 import type { MigrationPack } from "./migrations/migration.js";
 import { runMigrationPacks } from "./migrations/runner.js";
 
@@ -63,11 +62,7 @@ export class DbModule {
       const order = typeof c.data.order === "number" ? c.data.order : pack.order;
       return { ...pack, namespace, order };
     });
-    runMigrationPacks(
-      this.raw,
-      [{ namespace: "foundation", order: 0, schemaSql: L1_SCHEMA_SQL, migrations: [] }, ...packs],
-      { allowContract: false },
-    );
+    runMigrationPacks(this.raw, packs, { allowContract: false });
     this.db = {
       prepare: this.raw.prepare.bind(this.raw),
       exec: this.raw.exec.bind(this.raw),

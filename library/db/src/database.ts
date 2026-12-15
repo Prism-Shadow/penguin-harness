@@ -49,11 +49,7 @@ export function openDatabaseReadOnly(dbPath: string): DatabaseSync {
   return db;
 }
 
-/**
- * Opens (creating if necessary) a bare SQLite connection with WAL, busy_timeout, and foreign_keys,
- * without creating any domain tables. Used by {@link DbModule} so minimal L1 boots only create
- * the tables declared by the active `DbSlots.migrations` contributors.
- */
+/** Open the database and configure the connection without creating tables or running migrations. */
 export function openBareDatabase(dbPath: string): DatabaseSync {
   if (dbPath !== ":memory:") {
     mkdirSync(path.dirname(dbPath), { recursive: true });
