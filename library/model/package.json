@@ -107,6 +107,10 @@
       "types": "./dist/model-modalities.d.ts",
       "import": "./dist/model-modalities.js"
     },
+    "./model-thinking-levels": {
+      "types": "./dist/model-thinking-levels.d.ts",
+      "import": "./dist/model-thinking-levels.js"
+    },
     "./tool-model-test": {
       "types": "./dist/tool-model-test.d.ts",
       "import": "./dist/tool-model-test.js"

@@ -15,6 +15,7 @@ import { SEEDED_PRICES_MIGRATION } from "@prismshadow/penguin-library-project/se
 import { IMAGE_INPUT_MIGRATION } from "@prismshadow/penguin-library-project/image-input-migration";
 import { MAX_OUTPUT_TOKENS_MIGRATION } from "@prismshadow/penguin-library-project/max-output-tokens-migration";
 import { PENGUIN_GO_OFF_PEAK_MIGRATION } from "@prismshadow/penguin-library-project/penguin-go-off-peak-migration";
+import { THINKING_LEVEL_MIGRATION } from "./thinking-level-migration.js";
 import type {
   Access,
   AgentIndex,
@@ -99,6 +100,8 @@ export class ProjectServiceProvider {
           this.dataMigrations.finish(MAX_OUTPUT_TOKENS_MIGRATION, projectId, at);
           // Not connected to Penguin Go yet: connecting stores the platform's schedules.
           this.dataMigrations.finish(PENGUIN_GO_OFF_PEAK_MIGRATION, projectId, at);
+          // Everything it stores carries a thinking level: nothing for that migration either.
+          this.dataMigrations.finish(THINKING_LEVEL_MIGRATION, projectId, at);
         },
       },
       pluginModules: this.pluginModules,

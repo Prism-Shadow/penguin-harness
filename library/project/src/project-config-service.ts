@@ -101,6 +101,7 @@ import {
   renderProjectConfigToml,
   resolveEntryCredential,
   userText,
+  withholdsThinking,
   mapRates,
   pricingRatesOf,
   pricingTableOf,
@@ -154,6 +155,12 @@ import type {
 } from "@prismshadow/penguin-library-model/platform-auth-flow";
 import { detectModelProtocol } from "./protocol-detect.js";
 import { testToolModel } from "@prismshadow/penguin-library-model/tool-model-test";
+import {
+  modelThinkingLevels,
+  offeredThinkingLevels,
+  readThinkingOverride,
+  storedThinkingOverride,
+} from "@prismshadow/penguin-library-model/model-thinking-levels";
 import { migratePenguinGoRoutes } from "./project-config-migrations.js";
 import { migrateSeededPricesOnce } from "./seeded-price-migration.js";
 import { migrateImageInputFlagsOnce } from "./image-input-migration.js";
@@ -411,6 +418,24 @@ function ownConnection(
  * and a `null` base URL its own endpoint: the draft then follows its group, as the saved row
  * would.
  */
+/**
+ * What a probe of a draft row sets beside its level: no level at all where the row is on an opt-in
+ * client and not opted in (the saved row's override decides, as chat's requests would), so a
+ * connection test does not fail on a parameter the endpoint was never going to be sent.
+ */
+function probeThinkingGate(
+  raw: RawTable,
+  req: { provider: string; modelId: string },
+  clientType: string | undefined,
+  baseUrl: string | undefined,
+): { withholdThinking?: true } {
+  const entry = asArray(raw.models).find((m) => entryMatches(m, req.provider, req.modelId));
+  const override = entry?.thinking_levels as unknown[] | undefined;
+  return withholdsThinking(req.modelId, override, clientType, baseUrl)
+    ? { withholdThinking: true }
+    : {};
+}
+
 function draftCredential(
   raw: RawTable,
   req: {
@@ -822,6 +847,14 @@ export function utilityCompletionConfig(
     ...(clientType ? { clientType } : {}),
     tools: [],
     thinkingLevel: "none",
+    ...(withholdsThinking(
+      modelId,
+      entry.thinking_levels as unknown[] | undefined,
+      clientType,
+      credential.baseUrl,
+    )
+      ? { withholdThinking: true }
+      : {}),
     maxTokens: metaMaxTokens(UTILITY_COMPLETION_BUDGET, optNum(entry.max_tokens)),
     requestTimeoutMs: UTILITY_COMPLETION_TIMEOUT_MS,
   };
@@ -1455,6 +1488,7 @@ export class ProjectConfigService implements ProjectConfigStore {
         // The lowest real level, not "none": several reasoning endpoints reject a request
         // that disables thinking outright, and a probe must not fail on the knob it sends.
         thinkingLevel: "low",
+        ...probeThinkingGate(raw, req, clientType, credential.baseUrl),
         maxTokens: VISION_PROBE_MAX_TOKENS,
         requestTimeoutMs: VISION_PROBE_TIMEOUT_MS,
       });
@@ -1581,6 +1615,7 @@ export class ProjectConfigService implements ProjectConfigStore {
         // The lowest real level, not "none": several reasoning endpoints reject a request
         // that disables thinking outright, and a probe must not fail on the knob it sends.
         thinkingLevel: "low",
+        ...probeThinkingGate(raw, req, clientType, credential.baseUrl),
         // Speed mode pairs a raised cap with a prompt that keeps generating (see
         // SPEED_PROBE_PROMPT), so the stream lasts long enough for TTFT/TPS to describe
         // decoding rather than one round trip; the plain connectivity test keeps the
@@ -1830,6 +1865,19 @@ export class ProjectConfigService implements ProjectConfigStore {
         const maxTokens = optNum(m.max_tokens);
         // Fast mode: TOML annotation only (user-owned); only `true` is reported — absent = off.
         const fastMode = m.fast_mode === true ? true : undefined;
+        // Thinking levels: MMSP's for the client and endpoint the row is actually used with, and
+        // the row's own override narrowing what the pickers list (absent = the derived levels).
+        const thinkingLevels = readThinkingOverride(m.thinking_levels);
+        const mmspLevels = modelThinkingLevels(
+          modelId,
+          eff.clientType,
+          eff.baseUrl,
+          m.thinking_levels as unknown[] | undefined,
+        );
+        const offered =
+          mmspLevels === undefined || mmspLevels.withheld === true
+            ? []
+            : offeredThinkingLevels(mmspLevels.derived, thinkingLevels);
         // Display name: the explicit TOML field (user-edited) takes priority, then the built-in
         // catalog's label (a name, never sent anywhere). An empty string is not the same as an
         // absent field — absent means "inherit whatever the catalog calls this model", empty
@@ -1884,6 +1932,22 @@ export class ProjectConfigService implements ProjectConfigStore {
           ...(vision !== undefined ? { vision } : {}),
           ...(maxTokens !== undefined ? { maxTokens } : {}),
           ...(fastMode !== undefined ? { fastMode } : {}),
+          ...(thinkingLevels !== undefined ? { thinkingLevels } : {}),
+          ...(mmspLevels !== undefined
+            ? {
+                thinking: {
+                  derived: mmspLevels.derived,
+                  levels: offered,
+                  appliesAs: mmspLevels.appliesAs,
+                  ...(mmspLevels.defaultLevel !== undefined &&
+                  offered.includes(mmspLevels.defaultLevel)
+                    ? { defaultLevel: mmspLevels.defaultLevel }
+                    : {}),
+                  ...(mmspLevels.optIn !== undefined ? { optIn: mmspLevels.optIn } : {}),
+                  ...(mmspLevels.withheld ? { withheld: true as const } : {}),
+                },
+              }
+            : {}),
           ...(envKey ? { envKey } : {}),
           ...(envKeyMasked !== undefined ? { envKeyMasked } : {}),
           ...(pricingDto ? { pricing: pricingDto } : {}),
@@ -2131,6 +2195,7 @@ export class ProjectConfigService implements ProjectConfigStore {
       delete next.vision;
       delete next.max_tokens;
       delete next.fast_mode;
+      delete next.thinking_levels;
       delete next.pricing;
       delete next.display_name;
       // Leftover key from the old concatenated format (request_model_id): defensively stripped, never written to disk again.
@@ -2165,6 +2230,9 @@ export class ProjectConfigService implements ProjectConfigStore {
       if (entry.maxTokens !== undefined) next.max_tokens = entry.maxTokens;
       // Off by default: only `true` is written to disk (absent = off); omitted or false clears the annotation.
       if (entry.fastMode === true) next.fast_mode = true;
+      // The pickers' override: written only where it names two levels or more (omitted clears it).
+      const thinkingOverride = storedThinkingOverride(entry.thinkingLevels);
+      if (thinkingOverride !== undefined) next.thinking_levels = thinkingOverride;
       if (entry.pricing !== undefined) next.pricing = pricingTableOf(entry.pricing);
       // The row's own credential — an override of its group's — added/removed on top of the
       // old value per the request (migrates automatically with the base entry when the key

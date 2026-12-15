@@ -147,7 +147,7 @@ Every built-in group except **Custom**, **vLLM**, **OpenRouter**, **TokenDance**
 
 Select the model's card to open **Model settings**. Change the fields, select **Confirm**, and confirm the save. From the same dialog you can **Test connection**, **Set as default model** (a chat model) or **Use model** (any other model), or **Delete model**.
 
-The API key, base URL and protocol stay in view. The context window, **Max output tokens**, prices, **Vision support** and **Fast mode** sit in **Details**, collapsed by default each time the dialog opens. An API key or base URL the model leaves to its group reads "Leave blank to use the group's setting", without the group's value. An API key with nothing to fall back on, meaning no key of its own, no group key that reaches it and no environment variable the server sets, reads "Enter an API key", or "Leave blank to use no API key" for a model its client calls without a key (vLLM, a self-hosted MMSP server).
+The API key, base URL and protocol stay in view. The context window, **Max output tokens**, prices, **Vision support**, **Fast mode** and **Thinking levels** sit in **Details**, collapsed by default each time the dialog opens. An API key or base URL the model leaves to its group reads "Leave blank to use the group's setting", without the group's value. An API key with nothing to fall back on, meaning no key of its own, no group key that reaches it and no environment variable the server sets, reads "Enter an API key", or "Leave blank to use no API key" for a model its client calls without a key (vLLM, a self-hosted MMSP server).
 
 Changing **Model ID** or **Group** renames the entry; its credential and its default or proxy vision role move with it. **Delete model** removes the model's configuration and API key.
 
@@ -385,7 +385,11 @@ Both actions run on the server, as `POST /api/projects/:id/models/sync-presets` 
 
 The thinking level sets how much the model reasons before it answers. There are six levels: `none | low | medium | high | xhigh | max`. Each agent has a default, `model.thinking_level` in `system_config.yaml` (see [Agent config](/configuration#agent-config)). A new agent starts at `medium`.
 
-The pickers offer `low` and above. Many models cannot turn thinking off, but a stored `none` is still valid and still displays. Every level is labeled with the value it sends, so the label names exactly what goes on the request.
+Each picker offers only the levels its model tells apart. MMSP derives them from what the model's client actually sends: levels that send the same thing upstream are listed once, and `none` is listed only where it turns thinking off, so it always reads **off**. A stored `none` on a model that cannot turn thinking off shows as the lowest level the model runs it as. A custom model gets its levels the same way, from its model id and protocol. A model that can only turn thinking off or on reads **Off** / **On**; a model with fewer than two levels shows no picker. A Penguin Go model lists the levels of the model it serves. The Agent settings page is not tied to a model, so it offers `low` through `max`.
+
+A stored level the model does not list displays as the level it applies as there, for example `medium` as `high` on DeepSeek V4. The request still carries the stored level, and nothing stored is rewritten.
+
+Every level is labeled with the value it sends, so the label names exactly what goes on the request.
 
 - `max` is the deepest tier. Each client maps it to the deepest effort its vendor accepts and falls back silently where there is no such tier, so picking it never fails. On Gemini and MiniMax M3 it lands on the same effort as `xhigh`.
 - For MiniMax M3, `none` maps directly to `reasoning.effort = "none"`.
@@ -395,6 +399,14 @@ The pickers offer `low` and above. Many models cannot turn thinking off, but a s
 - For Gemini 4 Argon on Google's official client, `none` maps to `low`, and `xhigh` and `max` map to `high`. `low`, `medium` and `high` keep their values; omitting the level preserves Google's default `medium`.
 - For Gemini 4 Neon on Google's official client, `none` maps to `low` and `max` to `xhigh`. `low`, `medium`, `high` and `xhigh` keep their values.
 - DeepSeek V4 accepts `low`, `high` and `max`, and folds `medium` and `xhigh` into `high` on its side. Pick `max` for DeepSeek's deepest effort.
+
+### Narrow a model's levels
+
+In a model's settings dialog, **Thinking levels** under **Details** lists the levels derived for the saved model. Turn levels off to keep them out of every picker for that model; at least two stay on. With all of them on, nothing is stored. The choice narrows the pickers only, never a request, and is saved as `thinking_levels` on the model's entry. **Restore defaults** clears it. After changing the model id, group, protocol or base URL, save first: the levels follow the saved connection.
+
+### Chat Completions models
+
+Many Chat Completions endpoints reject a thinking parameter (`reasoning_effort`), so a model on the Chat Completions protocol sends one only once it is opted in. A preset row is opted in where MMSP has verified that its endpoint accepts the parameter. A model you add yourself starts with no thinking parameter and shows no picker: in its settings dialog, **Thinking levels** starts with nothing ticked, and ticking at least two levels opts it in. Until then no level goes out for that model, whatever an agent, a conversation or the Project default has stored.
 
 ### In a new chat
 

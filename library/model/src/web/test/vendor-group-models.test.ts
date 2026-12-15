@@ -35,6 +35,7 @@ const row = (patch: Partial<RowState>): RowState => ({
   contextWindow: "128000",
   maxTokens: "",
   fastMode: false,
+  thinkingLevels: null,
   clientType: "",
   cacheRead: "",
   cacheWrite: "",

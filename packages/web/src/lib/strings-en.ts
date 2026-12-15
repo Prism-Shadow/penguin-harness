@@ -2726,6 +2726,15 @@ export const en: Strings = {
     detectVisionOk: "This model accepts images; vision turned on",
     detectVisionNo: "This model does not accept images; vision left off",
     visionOffProxyHint: "Images are read via the vision proxy model",
+    thinkingLevels: "Thinking levels",
+    thinkingLevelsInfo:
+      "The thinking-level pickers in chat and settings list only the levels selected here. The choices are the levels this model actually tells apart on its current protocol; selecting all of them means no override. Stored levels are untouched and requests go out as before.",
+    thinkingLevelsMin: "Keep at least two levels",
+    thinkingLevelsOptIn:
+      "Tick at least two levels to send a thinking level; with none ticked, requests carry no thinking parameter",
+    thinkingLevelsOptInInfo:
+      "Many Chat Completions endpoints reject a thinking parameter (reasoning_effort), so models like this one send none by default. Tick the levels the endpoint accepts: the pickers in chat and settings then list them, and requests carry the chosen level.",
+    thinkingLevelsSaveFirst: "Save first to choose from this model's thinking levels",
     fastMode: "Fast mode",
     fastModeHint:
       "Faster output, billed at the provider's premium tier; the Cost center still counts it at the entry's standard prices",
@@ -4362,9 +4371,11 @@ export const en: Strings = {
     chooseAgent: "Choose agent",
     chooseModel: "Choose model",
     thinkingLevel: "Thinking level",
-    /** Tier names for the thinking-level controls: the wire value itself, so the label names the value actually sent (per maintainer request). `none` exists purely to display a stored legacy value — it is never offered as a choice (many models cannot disable thinking). */
+    thinkingOff: "Off",
+    thinkingOn: "On",
+    /** Tier names for the thinking-level controls: the wire value itself, so the label names the value actually sent (per maintainer request). `none` is the one exception: it is offered only on a model that lists it, where it turns thinking off, so it reads as what it does (lowercase like the names around it; an on/off pair reads `thinkingOff` / `thinkingOn`). */
     thinkingLevelNames: {
-      none: "none",
+      none: "off",
       low: "low",
       medium: "medium",
       high: "high",
@@ -6536,6 +6547,7 @@ Example: Optimize the current app's interface so complete beginners with no tech
       thinkingLevelDefault: (level: string): string => `Project default (${level})`,
       thinkingLevelPinned: (level: string): string =>
         `The current desk session is pinned to "${level}" on its own; this setting reaches the desk from its next desk session.`,
+      thinkingLevelNoChoice: "The model this employee uses has no thinking levels to choose from.",
     },
     calendar: {
       title: "Calendar",

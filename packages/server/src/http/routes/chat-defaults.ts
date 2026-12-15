@@ -76,7 +76,7 @@ export function chatDefaultsRoutes(deps: ChatDefaultsRouteDeps): Hono<AppEnv> {
     const approvalMode = optionalEnum(body, "approvalMode", APPROVAL_MODES);
     if (approvalMode !== undefined) req.approvalMode = approvalMode;
 
-    // Only the selectable tiers — "none" is rejected (never offered as a default).
+    // Any of the six levels: the picker offers the default model's, "none" among them where it can turn thinking off.
     const thinkingLevel = optionalEnum(body, "thinkingLevel", DEFAULT_CHAT_THINKING_LEVELS);
     if (thinkingLevel !== undefined) req.thinkingLevel = thinkingLevel;
 
