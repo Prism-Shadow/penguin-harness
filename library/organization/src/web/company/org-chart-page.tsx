@@ -21,11 +21,12 @@
  * The drawing is a canvas, not a page section: the frame fills what is left of the window and
  * clips, and the whole tree is one absolutely positioned layer placed by a single transform,
  * so panning and zooming never re-layout a card. It opens fitted — the whole tree visible and
- * centred — and when that would draw the cards below a readable size it opens fitted to the
- * frame's width instead, from the top of the tree: no card is ever cut at the sides, and the
- * percent button still fits the whole. From there the wheel zooms around the cursor, a drag anywhere that is not a
- * control pans, and the header's − / + step around the frame's centre while the percent
- * readout goes back to the fit. The fit is re-taken as the drawing or the frame changes size
+ * centred — unless that would draw the captions under 11px: then it opens at the readable
+ * scale (CHART_READABLE_SCALE) with the root centred, and every side the cards run past fades
+ * out so the reader sees the tree continues. No view ever goes below that scale — not the
+ * percent button, not −, not the wheel. From there the wheel zooms around the cursor, a drag
+ * anywhere that is not a control pans, and the header's − / + step around the frame's centre
+ * while the percent readout goes back to the opening view. The fit is re-taken as the drawing or the frame changes size
  * (a hire widens the tree, a sidebar collapse widens the frame) until the reader moves the
  * view themselves; from then on it is theirs, and only the percent button gives it back.
  * The arithmetic is the host's lib/canvas-view.ts, reached through the internal seam.
@@ -98,7 +99,6 @@ import {
   toastApiError,
   failureNode,
   ZOOM_MAX,
-  ZOOM_MIN,
   ZOOM_STEP,
   clampView,
   fitView,
@@ -115,7 +115,15 @@ import { useCompany } from "./company-state";
 import { OrgPage, OrgPageSkeleton, useOrg } from "./org-layout";
 
 import { liveEmployeeStates } from "./org-sessions";
-import { CHART_DETACHED_LABEL_H, layoutOrgTree } from "./org-chart-tree";
+import {
+  CHART_DETACHED_LABEL_H,
+  CHART_READABLE_SCALE,
+  chartClippedSides,
+  chartFadeMask,
+  chartOpeningView,
+  layoutOrgTree,
+  readableZoomFactor,
+} from "./org-chart-tree";
 
 import { ChartCard, ChartLegend, type ChartMenuRow } from "./chart-card";
 import {
@@ -177,12 +185,8 @@ function columnBottom(el: HTMLElement): number {
   return window.innerHeight;
 }
 
-/**
- * The smallest scale the chart opens at: a card's captions are 12px, and nothing on a page is
- * drawn under 11px, so the opening never goes below 11 / 12. A tree that does not fit at that
- * scale opens at it from its top, centred, and pans to the rest.
- */
-const READABLE_SCALE = 0.92;
+/** Float slack when comparing a scale against the readable floor (a − press lands on it via a division). */
+const SCALE_EPSILON = 1e-6;
 
 export function OrgChartPage() {
   const { projectId, orgId, org } = useOrg();
@@ -256,20 +260,18 @@ export function OrgChartPage() {
   );
   const fit = useMemo(() => fitView(frame, drawing), [frame, drawing]);
   // The chart opens with the whole tree in the frame whenever that keeps it readable. When it
-  // would not (a phone, a wide tree), it opens at the readable scale instead, from the tree's
-  // top with the root in the middle: the text keeps its size and the rest of the tree is a
-  // pan away, as on any canvas. The percent button still fits the whole, on request.
-  const opening = useMemo<CanvasView>(() => {
-    if (fit.scale >= READABLE_SCALE || !(drawing.width > 0) || !(frame.width > 0)) return fit;
-    const scale = READABLE_SCALE;
-    return {
-      scale,
-      x: (frame.width - drawing.width * scale) / 2,
-      y: Math.max(0, (frame.height - drawing.height * scale) / 2),
-    };
-  }, [fit, frame, drawing]);
+  // would not (a phone, a wide tree), it opens at the readable scale instead, the root card
+  // centred and the tree's top in view: the text keeps its size, the sides with cards past
+  // them fade out, and the rest is a pan away. The percent button returns here, never to a
+  // fit that would draw captions under 11px.
+  const opening = useMemo<CanvasView>(
+    () => (layout === null ? fit : chartOpeningView(fit, frame, layout)),
+    [fit, frame, layout],
+  );
   const current = view ?? opening;
   const percent = Math.round(current.scale * 100);
+  const atFloor = current.scale <= CHART_READABLE_SCALE + SCALE_EPSILON;
+  const fadeMask = chartFadeMask(chartClippedSides(layout?.nodes ?? [], current, frame));
 
   // The wheel listener and the pan gesture outlive the render that created them, so they read
   // the view and the two boxes it is clamped against from here rather than from their closure.
@@ -287,7 +289,8 @@ export function OrgChartPage() {
     (direction: 1 | -1) => {
       const { view: from, frame: box } = live.current;
       const centre = { x: box.width / 2, y: box.height / 2 };
-      applyView(zoomAt(from, centre, direction === 1 ? ZOOM_STEP : 1 / ZOOM_STEP));
+      const factor = direction === 1 ? ZOOM_STEP : 1 / ZOOM_STEP;
+      applyView(zoomAt(from, centre, readableZoomFactor(from.scale, factor)));
     },
     [applyView],
   );
@@ -332,7 +335,9 @@ export function OrgChartPage() {
         x: event.clientX - rect.left - frameEl.clientLeft,
         y: event.clientY - rect.top - frameEl.clientTop,
       };
-      applyView(zoomAt(live.current.view, pointer, wheelZoomFactor(event.deltaY, event.deltaMode)));
+      const from = live.current.view;
+      const factor = wheelZoomFactor(event.deltaY, event.deltaMode);
+      applyView(zoomAt(from, pointer, readableZoomFactor(from.scale, factor)));
     };
     frameEl.addEventListener("wheel", onWheel, { passive: false });
     return () => frameEl.removeEventListener("wheel", onWheel);
@@ -530,7 +535,7 @@ export function OrgChartPage() {
               size="icon"
               variant="outline"
               aria-label={S.company.chart.zoomOut}
-              disabled={current.scale <= ZOOM_MIN}
+              disabled={atFloor}
               onClick={() => zoomStep(-1)}
             >
               <MinusIcon />
@@ -547,7 +552,7 @@ export function OrgChartPage() {
               aria-label={`${S.company.chart.zoomFit} · ${percent}%`}
               onClick={() => {
                 setViewEpoch((n) => n + 1);
-                setView(opening === fit ? null : fit);
+                setView(null);
               }}
               className="min-w-14 tabular-nums"
             >
@@ -645,60 +650,71 @@ export function OrgChartPage() {
             style={{ height: frame.height, touchAction: "none" }}
             className={`relative select-none overflow-hidden rounded-xl bg-muted/40 outline-none ${
               keyboardFocus ? "ring-2 ring-ring" : "ring-1 ring-foreground/10"
-            } ${
-              panning ? "cursor-grabbing" : "cursor-grab"
-            }`}
+            } ${panning ? "cursor-grabbing" : "cursor-grab"}`}
           >
+            {/* The mask fades the cards out on each side they run past (chartFadeMask), so a
+                clipped tree says it continues; it moves with every pan and zoom. */}
             <div
-              className="absolute top-0 left-0 origin-top-left"
+              className="absolute inset-0"
               style={{
-                width: layout.width,
-                height: layout.height,
-                transform: viewTransform(current),
+                maskImage: fadeMask,
+                WebkitMaskImage: fadeMask,
+                // The two ramps multiply, so a side's fade survives the other axis's solid ramp.
+                maskComposite: "intersect",
+                WebkitMaskComposite: "source-in",
               }}
             >
-              <svg
-                width={layout.width}
-                height={layout.height}
-                className="absolute inset-0 text-border"
-                aria-hidden
+              <div
+                className="absolute top-0 left-0 origin-top-left"
+                style={{
+                  width: layout.width,
+                  height: layout.height,
+                  transform: viewTransform(current),
+                }}
               >
-                {layout.edges.map((edge) => (
-                  <path
-                    key={`${edge.fromId}>${edge.toId}`}
-                    d={edge.path}
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth="1.5"
-                  />
-                ))}
-              </svg>
-              {layout.detachedTop !== null && (
-                <p
-                  className="absolute inset-x-0 text-center text-xs font-medium text-destructive"
-                  style={{ top: layout.detachedTop - CHART_DETACHED_LABEL_H }}
+                <svg
+                  width={layout.width}
+                  height={layout.height}
+                  className="absolute inset-0 text-border"
+                  aria-hidden
                 >
-                  {S.company.chart.detached}
-                </p>
-              )}
-              {layout.nodes.map((node) => {
-                const employee = byId.get(node.id);
-                if (employee === undefined) return null;
-                const isCeo = employee.agentId === chart.ceoAgentId;
-                return (
-                  <ChartCard
-                    key={node.id}
-                    employee={employee}
-                    state={employeeStates.get(employee.agentId) ?? employee.state}
-                    currency={currency}
-                    x={node.x}
-                    y={node.y}
-                    detached={node.detached}
-                    viewEpoch={viewEpoch}
-                    menu={nodeMenu(employee, isCeo)}
-                  />
-                );
-              })}
+                  {layout.edges.map((edge) => (
+                    <path
+                      key={`${edge.fromId}>${edge.toId}`}
+                      d={edge.path}
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="1.5"
+                    />
+                  ))}
+                </svg>
+                {layout.detachedTop !== null && (
+                  <p
+                    className="absolute inset-x-0 text-center text-xs font-medium text-destructive"
+                    style={{ top: layout.detachedTop - CHART_DETACHED_LABEL_H }}
+                  >
+                    {S.company.chart.detached}
+                  </p>
+                )}
+                {layout.nodes.map((node) => {
+                  const employee = byId.get(node.id);
+                  if (employee === undefined) return null;
+                  const isCeo = employee.agentId === chart.ceoAgentId;
+                  return (
+                    <ChartCard
+                      key={node.id}
+                      employee={employee}
+                      state={employeeStates.get(employee.agentId) ?? employee.state}
+                      currency={currency}
+                      x={node.x}
+                      y={node.y}
+                      detached={node.detached}
+                      viewEpoch={viewEpoch}
+                      menu={nodeMenu(employee, isCeo)}
+                    />
+                  );
+                })}
+              </div>
             </div>
           </div>
         </>

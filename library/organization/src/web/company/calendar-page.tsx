@@ -1,6 +1,6 @@
 /**
  * The organization calendar: month / week / day views over every employee's events
- * (geometry in calendar-geom.ts), each employee marked by one of the kit's chart hues, a
+ * (geometry in calendar-geom.ts), each employee marked by their face (EmployeeAvatar), a
  * legend of toggles that names each employee's cadence and doubles as the employee filter, and
  * one editor for creating and editing an event — the scheduled-task form minus its target
  * fields, with the employee as a select — in a Sheet, so the calendar stays in view beside it.
@@ -78,6 +78,7 @@ import {
   SelectTrigger,
   SelectValue,
   Sheet,
+  SheetBody,
   SheetContent,
   SheetDescription,
   SheetFooter,
@@ -91,7 +92,6 @@ import {
   TooltipContent,
   TooltipTrigger,
   toast,
-  useIsMobile,
 } from "@prismshadow/penguin-kit";
 import {
   CheckIcon,
@@ -118,6 +118,7 @@ import {
 } from "@prismshadow/penguin-web/internal";
 
 import { useCompany } from "./company-state";
+import { EmployeeAvatar } from "./employee-avatar";
 import { OrgPage, useOrg } from "./org-layout";
 import { ErrorLine } from "./shared";
 import {
@@ -143,9 +144,13 @@ import {
 
 import { dismissHint, hintKey, isHintDismissed } from "./page-hints";
 
-/** A recorded outcome's ink: a run that fired or is queued is the normal case and stays quiet, a missed or failed one failed; a pause is quiet. */
+/**
+ * A recorded outcome's ink, in the status colours: a run that fired is a success, a missed or
+ * failed one destructive, a queued or paused one quiet. Never an employee's colour: the face
+ * beside it already says whose run it was.
+ */
 const OUTCOME_INK: Record<OrgCalendarOutcome, string> = {
-  fired: "text-muted-foreground",
+  fired: "text-success",
   queued: "text-muted-foreground",
   paused: "text-muted-foreground",
   missed: "text-destructive",
@@ -162,26 +167,33 @@ const OUTCOME_ICON: Record<OrgCalendarOutcome, LucideIcon> = {
 };
 
 /**
- * Each employee's mark, by chart order: the kit's five categorical chart hues, cycling past the
- * fifth. The mark is a dot — on the event, in the legend, in a day's list — never a fill, and the
- * employee's name is always beside it or in the event's hint, so identity never rests on hue alone.
+ * An employee's face where a calendar names them — a chip, a legend toggle, an overflow row: the
+ * avatar at 16px, squared off as the sidebar's desks draw it. Identity is the face, never a hue
+ * (the chart ramp is one hue in light steps and cannot tell three people apart), and the name
+ * is always beside it or in the event's hint.
  */
-const EMPLOYEE_DOT = [
-  "bg-chart-1",
-  "bg-chart-2",
-  "bg-chart-3",
-  "bg-chart-4",
-  "bg-chart-5",
-] as const;
+const FACE = 16;
+/** The phone-width month cell's per-day faces: small enough that three and the count share a 50px column. */
+const DAY_FACE = 12;
 
-/** The same hues as an outcome mark's ink (class names spelled out for the compiler). */
-const EMPLOYEE_INK = [
-  "text-chart-1",
-  "text-chart-2",
-  "text-chart-3",
-  "text-chart-4",
-  "text-chart-5",
-] as const;
+/**
+ * The chip's forms follow its own width (a container query on the chip, so the month cell, a
+ * week column and a lane all get it): from 8rem the title and the time, from 5.5rem the title
+ * alone (the time is in the hint, and a week column's rows already give it), below that the face
+ * alone. The steps keep a title's visible stem at four CJK characters or eight Latin ones at
+ * least, after the 16px face and the paddings.
+ */
+const CHIP_TITLE = "hidden @min-[5.5rem]/chip:block";
+const CHIP_TIME = "hidden @min-[8rem]/chip:inline";
+/**
+ * A month cell under 6.25rem (a phone, or a 768 window with the sidebar open) draws the day as
+ * faces and a count instead of chips: the chip's title step plus the cell's padding. Both forms
+ * are in the cell; the cell's width shows one (class names spelled out for the compiler).
+ */
+const DAY_COMPACT = "@min-[6.25rem]/day:hidden";
+const DAY_FULL = "hidden @min-[6.25rem]/day:block";
+/** The weekday heading over such a column: centred over the compact form, inset over chips. */
+const DAY_HEAD = "text-center @min-[6.25rem]/day:px-2 @min-[6.25rem]/day:text-left";
 
 /** The filter's value for "every employee" (a Select item needs a non-empty value). */
 const ALL = "*";
@@ -285,8 +297,6 @@ export function CalendarPage() {
   const [deleting, setDeleting] = useState<{ agentId: string; name: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const scrollRef = useRef<HTMLDivElement>(null);
-  /** A phone: the month's cells are counts, not chips. */
-  const narrow = useIsMobile();
   // The empty-calendar note goes away for good once read; the page's "?" carries the same
   // sentence. The key holds the organization, so switching to another one — which does not
   // unmount this page — re-reads the dismissal instead of carrying the last answer over.
@@ -337,17 +347,6 @@ export function CalendarPage() {
 
   const employees = chart?.employees ?? [];
   const names = new Map(employees.map((e) => [e.agentId, e.name]));
-  /** An employee's dot, by chart order, so it keeps its hue across days and views. */
-  const colorOf = (agentId: string) => {
-    const i = employees.findIndex((e) => e.agentId === agentId);
-    const n = i === -1 ? employees.length : i;
-    return EMPLOYEE_DOT[n % EMPLOYEE_DOT.length]!;
-  };
-  /** The same hue as a dot's fill and as a mark's ink. */
-  const hueOf = (agentId: string) => {
-    const dot = colorOf(agentId);
-    return { dot, ink: EMPLOYEE_INK[EMPLOYEE_DOT.indexOf(dot)] ?? "text-muted-foreground" };
-  };
 
   const range = viewRange(anchor, view);
   const instances = useMemo(() => {
@@ -473,13 +472,26 @@ export function CalendarPage() {
       .join(" · ");
   };
 
-  /** A chip's leading mark: the employee's dot, or the recorded outcome's mark once there is one. */
+  /**
+   * A chip's leading mark: the employee's face, with the recorded outcome — once there is one —
+   * as a small status-coloured badge on its corner, so the face (who) and the outcome (how it
+   * went) are both read at the chip's smallest form.
+   */
   const leadingMark = (i: EventInstance) => {
-    const hue = hueOf(i.event.agentId);
-    if (i.outcome === null) return <span className={`size-1.5 rounded-full ${hue.dot}`} />;
-    const Mark = OUTCOME_ICON[i.outcome];
-    const failed = i.outcome === "missed" || i.outcome === "error";
-    return <Mark strokeWidth={2.5} className={`size-3 ${failed ? "text-destructive" : hue.ink}`} />;
+    const Mark = i.outcome !== null ? OUTCOME_ICON[i.outcome] : null;
+    return (
+      <span className="relative inline-flex">
+        <EmployeeAvatar id={i.event.agentId} size={FACE} className="rounded-md" />
+        {Mark !== null && i.outcome !== null && (
+          <span
+            data-cal-outcome={i.outcome}
+            className="absolute -right-1 -bottom-1 inline-flex size-2.5 items-center justify-center rounded-full bg-background"
+          >
+            <Mark strokeWidth={3.5} className={`size-2! ${OUTCOME_INK[i.outcome]}`} />
+          </span>
+        )}
+      </span>
+    );
   };
 
   /**
@@ -496,41 +508,52 @@ export function CalendarPage() {
     const inert = !i.event.enabled || i.event.paused;
     const summary = eventSummary(i);
     return (
-      <Tooltip key={i.key}>
-        <TooltipTrigger
-          render={
-            // A past or switched-off event is drawn without the fill, in the muted ink at full
-            // opacity: a faded chip on the fill fell under 4.5:1.
-            <Button
-              variant={(i.past && i.outcome === null) || inert ? "ghost" : "secondary"}
-              size="xs"
-              aria-label={summary}
-              onClick={() => openEdit(i.event)}
-              className={`w-full min-w-0 justify-start gap-1 px-1 font-normal ${
-                opts.block ? "h-full items-start py-0.5" : ""
-              } ${(i.past && i.outcome === null) || inert ? "text-muted-foreground" : ""} ${
-                inert ? "line-through" : ""
-              }`}
-            >
-              {/* The leading slot, one width on every chip: the employee's dot, or — once the
-                  instance has an outcome — that outcome's mark in its place, so the time stays
-                  in one column and a day that has run keeps its titles as long as any other's.
-                  A quiet outcome (ran, queued, paused) keeps the employee's hue; one that failed
-                  is the destructive ink. The slot is one line tall, so the mark rides the first
-                  line's centre in a top-aligned block chip too. */}
-              <span aria-hidden className="flex h-lh w-3 shrink-0 items-center justify-center">
-                {leadingMark(i)}
-              </span>
-              {/* The title first: in a narrow month cell the time was all that survived the cut. */}
-              <span className="min-w-0 flex-1 truncate text-left">{label}</span>
-              <span className="shrink-0 tabular-nums text-muted-foreground">
-                {timeLabel(i.atMs)}
-              </span>
-            </Button>
-          }
-        />
-        <TooltipContent>{summary}</TooltipContent>
-      </Tooltip>
+      // The chip's own width picks its form (CHIP_TITLE, CHIP_TIME): a lane, a week column
+      // and a month cell each get the form their width allows.
+      <div
+        key={i.key}
+        data-cal-chip
+        className={`@container/chip w-full ${opts.block ? "h-full" : ""}`}
+      >
+        <Tooltip>
+          <TooltipTrigger
+            render={
+              // A past or switched-off event is drawn without the fill, in the muted ink at full
+              // opacity: a faded chip on the fill fell under 4.5:1.
+              <Button
+                variant={(i.past && i.outcome === null) || inert ? "ghost" : "secondary"}
+                size="xs"
+                aria-label={summary}
+                onClick={() => openEdit(i.event)}
+                className={`w-full min-w-0 justify-center gap-1 px-1 font-normal @min-[5.5rem]/chip:justify-start ${
+                  opts.block ? "h-full items-start py-0.5" : ""
+                } ${(i.past && i.outcome === null) || inert ? "text-muted-foreground" : ""} ${
+                  inert ? "line-through" : ""
+                }`}
+              >
+                {/* The leading slot, one width on every chip: the employee's face, with the
+                  outcome's badge on it once the instance has run, so the time stays in one
+                  column. The slot is one line tall, so the face rides the first line's centre
+                  in a top-aligned block chip too. */}
+                <span aria-hidden className="flex h-lh shrink-0 items-center justify-center">
+                  {leadingMark(i)}
+                </span>
+                {/* The title first: in a narrow cell the time goes before the title is cut. */}
+                <span data-cal-title className={`${CHIP_TITLE} min-w-0 flex-1 truncate text-left`}>
+                  {label}
+                </span>
+                <span
+                  data-cal-time
+                  className={`${CHIP_TIME} shrink-0 tabular-nums text-muted-foreground`}
+                >
+                  {timeLabel(i.atMs)}
+                </span>
+              </Button>
+            }
+          />
+          <TooltipContent>{summary}</TooltipContent>
+        </Tooltip>
+      </div>
     );
   };
 
@@ -563,27 +586,26 @@ export function CalendarPage() {
   );
 
   /**
-   * A month cell on a phone, where seven columns leave an event no room for its name: the day
-   * number, one dot per employee with something that day, and how many events there are. The
-   * whole cell is one button that opens the day, where the events are listed in full.
+   * A month cell too narrow for a chip's title (a phone, a 768 window with the sidebar open):
+   * the day number, the faces of up to three employees with something that day, and how many
+   * events there are. The whole cell is one button that opens the day, where the events are
+   * listed in full.
    */
   const monthCellCompact = (day: GridDay) => {
     const list = byDay.get(day.key) ?? [];
     const isToday = day.key === todayKey;
     const weekday = S.company.calendar.weekdays[(new Date(day.dayStartMs).getDay() + 6) % 7] ?? "";
-    const dots = [...new Set(list.map((i) => colorOf(i.event.agentId)))].slice(0, 3);
+    const faces = [...new Set(list.map((i) => i.event.agentId))].slice(0, 3);
     return (
       <Button
-        key={day.key}
+        data-cal-compact
         variant="ghost"
         aria-label={S.company.calendar.dayEvents(`${day.key} ${weekday}`, list.length)}
         onClick={() => {
           setAnchor(day.dayStartMs);
           setView("day");
         }}
-        className={`h-full min-h-14 min-w-0 flex-col justify-start gap-1 rounded-none border-r ${RULE} px-0 py-1.5 font-normal last:border-r-0 ${
-          day.inMonth ? "" : "bg-muted/40 text-muted-foreground"
-        }`}
+        className={`${DAY_COMPACT} h-full min-h-14 w-full min-w-0 flex-col justify-start gap-1 rounded-none px-0 py-1.5 font-normal`}
       >
         <span
           aria-current={isToday ? "date" : undefined}
@@ -594,13 +616,14 @@ export function CalendarPage() {
           {new Date(day.dayStartMs).getDate()}
         </span>
         {list.length > 0 && (
-          <span aria-hidden className="flex items-center gap-1 text-xs text-muted-foreground">
-            <span className="flex items-center gap-1">
-              {dots.map((dot) => (
-                <span key={dot} className={`size-1.5 rounded-full ${dot}`} />
-              ))}
-            </span>
-            <span className="tabular-nums">{list.length}</span>
+          <span
+            aria-hidden
+            className="flex flex-wrap items-center justify-center gap-px text-xs text-muted-foreground"
+          >
+            {faces.map((agentId) => (
+              <EmployeeAvatar key={agentId} id={agentId} size={DAY_FACE} className="rounded-sm" />
+            ))}
+            <span className="ml-1 tabular-nums">{list.length}</span>
           </span>
         )}
       </Button>
@@ -615,7 +638,6 @@ export function CalendarPage() {
    * which is the line the create hint draws on.
    */
   const monthCell = (day: GridDay) => {
-    if (narrow) return monthCellCompact(day);
     const list = byDay.get(day.key) ?? [];
     const shown = list.slice(0, MONTH_CELL_CHIPS);
     const isToday = day.key === todayKey;
@@ -623,104 +645,109 @@ export function CalendarPage() {
     const weekday = S.company.calendar.weekdays[(new Date(day.dayStartMs).getDay() + 6) % 7] ?? "";
     const createLabel = S.company.calendar.createAt(`${day.key} 09:00`);
     return (
+      // Both forms are drawn and the cell's width shows one (DAY_COMPACT / DAY_FULL).
       <div
         key={day.key}
-        className={`relative min-h-24 border-r ${RULE} p-1 last:border-r-0 ${
+        className={`@container/day min-w-0 border-r ${RULE} last:border-r-0 ${
           day.inMonth ? "" : "bg-muted/40 text-muted-foreground"
         }`}
       >
-        <Tooltip>
-          <TooltipTrigger
-            render={
-              <Button
-                variant="ghost"
-                aria-label={createLabel}
-                disabled={employees.length === 0}
-                onClick={() => openCreate(createMs)}
-                className={`${CREATE_SLOT_CLASS} inset-0`}
-              >
-                <CreateSlotHint className="absolute inset-x-0 bottom-1 justify-center" />
-              </Button>
-            }
-          />
-          <TooltipContent>{createLabel}</TooltipContent>
-        </Tooltip>
-        <div className="pointer-events-none relative pb-5">
-          <p className="mb-1 flex h-5 items-center">
-            <span
-              aria-current={isToday ? "date" : undefined}
-              className={`inline-flex h-5 min-w-5 items-center justify-center rounded-full px-1 text-xs tabular-nums ${
-                isToday
-                  ? "bg-primary font-medium text-primary-foreground"
-                  : day.inMonth
-                    ? "text-foreground"
-                    : "text-muted-foreground"
-              }`}
-            >
-              {new Date(day.dayStartMs).getDate()}
-            </span>
-          </p>
-          <div className="flex flex-col gap-1">
-            {shown.map((i) => (
-              <div key={i.key} className="pointer-events-auto">
-                {chip(i)}
-              </div>
-            ))}
-            {list.length > shown.length && (
-              <div className="pointer-events-auto">
-                <DayOverflow
-                  hidden={list.length - shown.length}
-                  dateLabel={`${day.key} ${weekday}`}
-                  onOpenDay={() => {
-                    setAnchor(day.dayStartMs);
-                    setView("day");
-                  }}
+        {monthCellCompact(day)}
+        <div className={`${DAY_FULL} relative h-full min-h-24 p-1`}>
+          <Tooltip>
+            <TooltipTrigger
+              render={
+                <Button
+                  variant="ghost"
+                  aria-label={createLabel}
+                  disabled={employees.length === 0}
+                  onClick={() => openCreate(createMs)}
+                  className={`${CREATE_SLOT_CLASS} inset-0`}
                 >
-                  {(close) =>
-                    list.map((i) => {
-                      const Mark = i.outcome !== null ? OUTCOME_ICON[i.outcome] : null;
-                      const inert = !i.event.enabled || i.event.paused;
-                      return (
-                        <Item
-                          key={i.key}
-                          size="sm"
-                          // kit-native: an Item is the row; as a button it opens the event.
-                          render={<button type="button" />}
-                          aria-label={eventSummary(i)}
-                          onClick={() => {
-                            close();
-                            openEdit(i.event);
-                          }}
-                          className={
-                            inert || (i.past && i.outcome === null) ? "text-muted-foreground" : ""
-                          }
-                        >
-                          <ItemMedia>
-                            <span
-                              aria-hidden
-                              className={`size-2 rounded-full ${colorOf(i.event.agentId)}`}
-                            />
-                          </ItemMedia>
-                          <ItemContent>
-                            <ItemTitle className={inert ? "line-through" : ""}>
-                              {i.event.title ?? i.event.name}
-                            </ItemTitle>
-                            <ItemDescription className="tabular-nums">
-                              {`${timeLabel(i.atMs)} · ${names.get(i.event.agentId) ?? i.event.agentId}`}
-                            </ItemDescription>
-                          </ItemContent>
-                          {Mark !== null && i.outcome !== null && (
-                            <ItemActions>
-                              <Mark aria-hidden className={OUTCOME_INK[i.outcome]} />
-                            </ItemActions>
-                          )}
-                        </Item>
-                      );
-                    })
-                  }
-                </DayOverflow>
-              </div>
-            )}
+                  <CreateSlotHint className="absolute inset-x-0 bottom-1 justify-center" />
+                </Button>
+              }
+            />
+            <TooltipContent>{createLabel}</TooltipContent>
+          </Tooltip>
+          <div className="pointer-events-none relative pb-5">
+            <p className="mb-1 flex h-5 items-center">
+              <span
+                aria-current={isToday ? "date" : undefined}
+                className={`inline-flex h-5 min-w-5 items-center justify-center rounded-full px-1 text-xs tabular-nums ${
+                  isToday
+                    ? "bg-primary font-medium text-primary-foreground"
+                    : day.inMonth
+                      ? "text-foreground"
+                      : "text-muted-foreground"
+                }`}
+              >
+                {new Date(day.dayStartMs).getDate()}
+              </span>
+            </p>
+            <div className="flex flex-col gap-1">
+              {shown.map((i) => (
+                <div key={i.key} className="pointer-events-auto">
+                  {chip(i)}
+                </div>
+              ))}
+              {list.length > shown.length && (
+                <div className="pointer-events-auto">
+                  <DayOverflow
+                    hidden={list.length - shown.length}
+                    dateLabel={`${day.key} ${weekday}`}
+                    onOpenDay={() => {
+                      setAnchor(day.dayStartMs);
+                      setView("day");
+                    }}
+                  >
+                    {(close) =>
+                      list.map((i) => {
+                        const Mark = i.outcome !== null ? OUTCOME_ICON[i.outcome] : null;
+                        const inert = !i.event.enabled || i.event.paused;
+                        return (
+                          <Item
+                            key={i.key}
+                            size="sm"
+                            // kit-native: an Item is the row; as a button it opens the event.
+                            render={<button type="button" />}
+                            aria-label={eventSummary(i)}
+                            onClick={() => {
+                              close();
+                              openEdit(i.event);
+                            }}
+                            className={
+                              inert || (i.past && i.outcome === null) ? "text-muted-foreground" : ""
+                            }
+                          >
+                            <ItemMedia>
+                              <EmployeeAvatar
+                                id={i.event.agentId}
+                                size={FACE}
+                                className="rounded-md"
+                              />
+                            </ItemMedia>
+                            <ItemContent>
+                              <ItemTitle className={inert ? "line-through" : ""}>
+                                {i.event.title ?? i.event.name}
+                              </ItemTitle>
+                              <ItemDescription className="tabular-nums">
+                                {`${timeLabel(i.atMs)} · ${names.get(i.event.agentId) ?? i.event.agentId}`}
+                              </ItemDescription>
+                            </ItemContent>
+                            {Mark !== null && i.outcome !== null && (
+                              <ItemActions>
+                                <Mark aria-hidden className={OUTCOME_INK[i.outcome]} />
+                              </ItemActions>
+                            )}
+                          </Item>
+                        );
+                      })
+                    }
+                  </DayOverflow>
+                </div>
+              )}
+            </div>
           </div>
         </div>
       </div>
@@ -863,23 +890,28 @@ export function CalendarPage() {
 
   const grid =
     view === "month" ? (
-      <div className="h-full overflow-x-auto">
-        {/* On a phone the seven columns share the width (each cell is a count, not chips). */}
-        <div className={`h-full ${narrow ? "" : "min-w-[44rem]"}`}>
+      <div className="h-full">
+        {/* The seven columns always share the width: a column too narrow for chips draws its
+            days as faces and a count (DAY_COMPACT), so the month never scrolls sideways. */}
+        <div className="h-full">
           {/* The weekday row is the frame's fixed first row; the weeks under it are the page's
               one scroller, and share its height when the window has room for them. */}
           <Card className="h-full gap-0 overflow-hidden py-0">
             <div className="grid shrink-0 grid-cols-7 border-b border-border text-xs font-medium text-muted-foreground">
               {S.company.calendar.weekdays.map((w) => (
-                <div key={w} className={narrow ? "py-1.5 text-center" : "px-2 py-1.5"}>
-                  {w}
+                <div key={w} className="@container/day min-w-0 py-1.5">
+                  <span className={`block truncate ${DAY_HEAD}`}>{w}</span>
                 </div>
               ))}
             </div>
             <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
               <div className="grid min-h-full auto-rows-fr">
                 {monthGrid(anchor).map((row, r) => (
-                  <div key={r} className={`grid grid-cols-7 border-b ${RULE} last:border-b-0`}>
+                  <div
+                    key={r}
+                    data-cal-week
+                    className={`grid grid-cols-7 border-b ${RULE} last:border-b-0`}
+                  >
                     {row.map(monthCell)}
                   </div>
                 ))}
@@ -973,7 +1005,10 @@ export function CalendarPage() {
           hint says what the press does and lists every cadence, which the entry may cut. */}
       {employees.length > 0 && (
         // One row on a phone, scrolled sideways, so the grid keeps the height.
-        <div className="mb-4 flex shrink-0 gap-1 max-sm:scroll-fade-x max-sm:overflow-x-auto max-sm:scrollbar-none sm:flex-wrap">
+        <div
+          data-cal-legend
+          className="mb-4 flex shrink-0 gap-1 max-sm:scroll-fade-x max-sm:overflow-x-auto max-sm:scrollbar-none sm:flex-wrap"
+        >
           {employees.map((e) => {
             const own = (events ?? []).filter((ev) => ev.agentId === e.agentId);
             const cadences = own.map((ev) =>
@@ -997,9 +1032,10 @@ export function CalendarPage() {
                       onPressedChange={(on) => setEmployeeFilter(on ? e.agentId : "")}
                       className={`min-w-0 justify-start font-normal max-sm:shrink-0 sm:max-w-full ${struck ? "text-muted-foreground line-through" : ""}`}
                     >
-                      <span
-                        aria-hidden
-                        className={`size-2 shrink-0 rounded-full ${colorOf(e.agentId)} ${struck ? "opacity-40" : ""}`}
+                      <EmployeeAvatar
+                        id={e.agentId}
+                        size={FACE}
+                        className={`shrink-0 rounded-md ${struck ? "opacity-40 grayscale" : ""}`}
                       />
                       {/* The name and the schedule in two weights; both give way before the
                           toggle leaves the screen (the hint holds the whole). */}
@@ -1238,7 +1274,8 @@ export function CalendarEventDialog({
             </SheetDescription>
           )}
         </SheetHeader>
-        <div className="flex flex-col gap-6 overflow-y-auto px-4">
+        {/* SheetBody: the one scroller, with the kit's fade at whichever edge hides rows. */}
+        <SheetBody className="flex flex-col gap-6">
           {event !== undefined && event.invalidReason !== undefined && (
             <Alert variant="destructive">
               <CircleAlertIcon />
@@ -1309,9 +1346,7 @@ export function CalendarEventDialog({
                   ))}
                 </SelectContent>
               </Select>
-              {errors.agentId && (
-                <FieldError id={errorId("agentId")}>{errors.agentId}</FieldError>
-              )}
+              {errors.agentId && <FieldError id={errorId("agentId")}>{errors.agentId}</FieldError>}
             </Field>
             <Field data-invalid={errors.name ? true : undefined}>
               <FieldLabel
@@ -1383,9 +1418,7 @@ export function CalendarEventDialog({
                 aria-label={S.company.calendar.startAt}
                 className="w-full"
               />
-              {errors.startAt && (
-                <FieldError id={errorId("startAt")}>{errors.startAt}</FieldError>
-              )}
+              {errors.startAt && <FieldError id={errorId("startAt")}>{errors.startAt}</FieldError>}
             </Field>
             <Field data-invalid={errors.period ? true : undefined}>
               <FieldLabel htmlFor={id("period")} optional>
@@ -1407,9 +1440,7 @@ export function CalendarEventDialog({
               {errors.period && <FieldError id={errorId("period")}>{errors.period}</FieldError>}
             </Field>
             <Field>
-              <FieldLabel optional>
-                {S.company.calendar.endAt}
-              </FieldLabel>
+              <FieldLabel optional>{S.company.calendar.endAt}</FieldLabel>
               <DatePicker
                 mode="datetime"
                 value={draft.endAt}
@@ -1429,7 +1460,7 @@ export function CalendarEventDialog({
               </FieldLabel>
             </Field>
           </FieldGroup>
-        </div>
+        </SheetBody>
         <SheetFooter className="flex-row flex-wrap justify-end">
           {draft.editing !== null && (
             <Button
@@ -1516,8 +1547,8 @@ function DayOverflow({
 function CalendarSkeleton({ view }: { view: CalendarView }) {
   if (view === "month") {
     return (
-      <div className="overflow-x-auto" aria-busy="true">
-        <div className="min-w-[44rem]">
+      <div aria-busy="true">
+        <div>
           <Card className="gap-0 py-0">
             <div className="grid grid-cols-7 border-b border-border">
               {Array.from({ length: 7 }, (_, i) => (

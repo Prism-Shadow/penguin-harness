@@ -215,7 +215,9 @@ export function ChartCard({
           <EntityCardMedia className="size-8 bg-transparent">
             <EmployeeAvatar id={employee.agentId} size={32} />
           </EntityCardMedia>
-          <EntityCardContent className="pe-6">
+          {/* min-w-0: the card's box is fixed by the chart's layout, so the kit's text-column floor
+              (which lets a flowing card wrap its parts) would only push the text under the face. */}
+          <EntityCardContent className="min-w-0 pe-6">
             <EntityCardTitle>{employee.name}</EntityCardTitle>
             <Tooltip>
               <TooltipTrigger

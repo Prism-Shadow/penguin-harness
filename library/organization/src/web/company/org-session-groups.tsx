@@ -476,7 +476,7 @@ export function TempSessionRailRows({ projectId, orgId }: { projectId: string; o
                 aria-label={name}
                 tooltip={name}
                 onClick={() => openSession(row.sessionId, row.agentId)}
-                className="relative overflow-visible"
+                className="relative justify-center overflow-visible"
               >
                 <EmployeeAvatar id={row.agentId} size={18} className="rounded" />
                 {row.activity !== null && <RailRunDot />}
@@ -657,9 +657,12 @@ export function DeskRailRows({ projectId, orgId }: { projectId: string; orgId: s
               onClick={() => {
                 if (!missing) void openDesk(d.agentId, d.sessionId);
               }}
-              className={`relative overflow-visible ${missing ? "pointer-events-auto opacity-60" : ""}`}
+              className={`relative justify-center overflow-visible ${missing ? "pointer-events-auto opacity-60" : ""}`}
             >
-              <EmployeeAvatar id={d.agentId} size={FACE_PX.row} className="rounded-md" />
+              {/* The face is the button's one mark, centred on the rail's centre line at the
+                  rail's face size: wider than the button's content box, it overhangs both sides
+                  of it equally instead of pushing off one. */}
+              <EmployeeAvatar id={d.agentId} size={FACE_PX.rail} className="shrink-0 rounded-md" />
               {running && <RailRunDot />}
             </SidebarMenuButton>
           </SidebarMenuItem>

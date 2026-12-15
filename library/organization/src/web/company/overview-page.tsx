@@ -17,7 +17,7 @@
  * Loading discipline: the skeleton shows only until the first response or the first error;
  * a failed refresh keeps what was last read on screen under one error Alert with its retry.
  */
-import { useCallback, useEffect, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useState, type ComponentProps, type ReactNode } from "react";
 
 import { useNavigate } from "react-router";
 import type {
@@ -39,11 +39,10 @@ import {
   EmptyContent,
   EmptyHeader,
   EmptyTitle,
+  GlideHighlight,
   InfoPopover,
   Item,
-  ItemActions,
   ItemContent,
-  ItemDescription,
   ItemGroup,
   ItemMedia,
   ItemTitle,
@@ -77,14 +76,6 @@ import {
   StepperIndicator,
   StepperItem,
   StepperTitle,
-  Timeline,
-  TimelineContent,
-  TimelineDescription,
-  TimelineHeader,
-  TimelineIndicator,
-  TimelineItem,
-  TimelineTime,
-  TimelineTitle,
   Tooltip,
   TooltipContent,
   TooltipTrigger,
@@ -119,7 +110,7 @@ import {
   PrincipalChip,
   principalLabel,
 } from "./shared";
-import { EmployeeAvatar, FACE_PX } from "./employee-avatar";
+import { EmployeeAvatar } from "./employee-avatar";
 import { budgetTone } from "./finance-tree";
 import { agentPrincipal } from "./principals";
 import { liveEmployeeStates } from "./org-sessions";
@@ -169,7 +160,66 @@ function markLabel(mark: TimelineMark): string {
     : (S.company.calendarOutcomes[mark] ?? mark);
 }
 
-/** A section of the page: its title with the count and the "?", and a control at the rule's end. */
+/**
+ * When a row's fact happened, on the title line's end: 12px tabular, the full date and time on
+ * hover. A row with no time shows nothing there (no placeholder dash).
+ */
+function RowTime({ at, label }: { at: string | null; label: (iso: string) => string }) {
+  if (at === null) return null;
+  return (
+    <Tooltip>
+      <TooltipTrigger
+        render={
+          <time
+            dateTime={at}
+            className="ms-auto shrink-0 text-xs font-normal tabular-nums text-muted-foreground"
+          >
+            {label(at)}
+          </time>
+        }
+      />
+      <TooltipContent>{formatDateTime(at)}</TooltipContent>
+    </Tooltip>
+  );
+}
+
+/**
+ * The one row the overview's three lists share (inbox, today's schedule, alerts): a 16px mark
+ * or face, the title with its time at the line's end, and a 12px muted MetaLine under it. The
+ * same media column in all three puts every title at the same x. A row that opens something is
+ * rendered as its button and sits in a GlideHighlight, which gives it the hover fill.
+ */
+function OverviewRow({
+  media,
+  title,
+  at,
+  timeLabel: label,
+  meta,
+  render,
+}: {
+  media: ReactNode;
+  title: string;
+  at: string | null;
+  timeLabel: (iso: string) => string;
+  meta: ReactNode;
+  render?: ComponentProps<typeof Item>["render"];
+}) {
+  return (
+    <Item size="sm" render={render} className={render !== undefined ? "text-start" : undefined}>
+      <ItemMedia variant="icon" className="size-4 [&>*]:size-4">
+        {media}
+      </ItemMedia>
+      <ItemContent>
+        <ItemTitle className="w-full">
+          {title}
+          <RowTime at={at} label={label} />
+        </ItemTitle>
+        <MetaLine className="text-xs text-muted-foreground">{meta}</MetaLine>
+      </ItemContent>
+    </Item>
+  );
+}
+
 /** A warning caption in a stat tile: the tile's own caption size, not a status row's. */
 const CAPTION = "text-sm";
 /** The caption's row: one height whether it holds words or a warning with its icon, so the four share a baseline. */
@@ -337,6 +387,7 @@ export function OverviewPage() {
   const inboxTotals = inboxCounts(inbox);
   const visibleInbox = inbox.filter((row) => inboxMatches(row, inboxFilter));
   const ceoName = names.get(chart.ceoAgentId) ?? chart.ceoAgentId;
+  const relative = (iso: string) => formatRelativeShort(iso, locale);
   const columnName = (status: OrgTicketStatus) => S.company.tickets.columns[status] ?? status;
 
   const deskButton = (variant: "default" | "outline") => (
@@ -583,50 +634,32 @@ export function OverviewPage() {
               {visibleInbox.length === 0 ? (
                 <OrgEmptyLine>{S.company.overview.inboxEmpty}</OrgEmptyLine>
               ) : (
-                <ItemGroup className="gap-1">
+                // The kit's hover fill for a list of rows that open something (a button-rendered
+                // Item has none of its own).
+                <GlideHighlight render={<ItemGroup className="gap-1" />}>
                   {visibleInbox.map((row) => {
                     const Icon = INBOX_ICON[row.category];
                     return (
-                      <Item
+                      <OverviewRow
                         key={row.key}
-                        size="sm"
                         // kit-native: an Item renders as its row's button, the kit's link row
                         render={<button type="button" onClick={() => openInboxRow(row.target)} />}
-                      >
-                        <ItemMedia variant="icon">
-                          <Icon />
-                        </ItemMedia>
-                        <ItemContent>
-                          <ItemTitle className="w-full">
-                            <span className="min-w-0 truncate">{row.title}</span>
-                          </ItemTitle>
-                          <MetaLine className="text-xs text-muted-foreground">
+                        media={<Icon />}
+                        title={row.title}
+                        at={row.time}
+                        timeLabel={relative}
+                        meta={
+                          <>
                             <MetaLineItem>
                               {S.company.overview.inboxCategories[row.category]}
                             </MetaLineItem>
                             {row.detail !== undefined && <MetaLineItem>{row.detail}</MetaLineItem>}
-                          </MetaLine>
-                        </ItemContent>
-                        <ItemActions className="text-xs tabular-nums text-muted-foreground">
-                          {row.time === null ? (
-                            "—"
-                          ) : (
-                            <Tooltip>
-                              <TooltipTrigger
-                                render={
-                                  <time dateTime={new Date(row.time).toISOString()}>
-                                    {formatRelativeShort(row.time, locale)}
-                                  </time>
-                                }
-                              />
-                              <TooltipContent>{formatDateTime(row.time)}</TooltipContent>
-                            </Tooltip>
-                          )}
-                        </ItemActions>
-                      </Item>
+                          </>
+                        }
+                      />
                     );
                   })}
-                </ItemGroup>
+                </GlideHighlight>
               )}
             </OrgSection>
 
@@ -637,34 +670,29 @@ export function OverviewPage() {
                   <OrgEmptyLine>{S.company.overview.todayEmpty}</OrgEmptyLine>
                 ) : (
                   <div className="flex flex-col items-start gap-2">
-                    <Timeline className="w-full">
+                    <ItemGroup className="gap-1">
                       {today.entries.slice(0, TIMELINE_ROWS).map((entry) => (
-                        <TimelineItem key={entry.key}>
-                          <TimelineIndicator>
-                            <StatusIcon status={MARK_STATUS[entry.mark]} />
-                          </TimelineIndicator>
-                          <TimelineContent>
-                            <TimelineHeader>
-                              <TimelineTitle className="min-w-0 truncate">
-                                {entry.title}
-                              </TimelineTitle>
-                              {entry.at !== null && (
-                                <TimelineTime dateTime={new Date(entry.at).toISOString()}>
-                                  {timeLabel(entry.at)}
-                                </TimelineTime>
-                              )}
-                            </TimelineHeader>
-                            <TimelineDescription className="flex flex-wrap items-center gap-x-3 gap-y-1">
-                              <PrincipalChip
-                                principal={agentPrincipal(entry.agentId)}
-                                names={names}
-                              />
-                              <span>{markLabel(entry.mark)}</span>
-                            </TimelineDescription>
-                          </TimelineContent>
-                        </TimelineItem>
+                        <OverviewRow
+                          key={entry.key}
+                          media={<StatusIcon status={MARK_STATUS[entry.mark]} />}
+                          title={entry.title}
+                          at={entry.at === null ? null : new Date(entry.at).toISOString()}
+                          timeLabel={(iso) => timeLabel(Date.parse(iso))}
+                          meta={
+                            <>
+                              <MetaLineItem>
+                                <PrincipalChip
+                                  principal={agentPrincipal(entry.agentId)}
+                                  names={names}
+                                  size={14}
+                                />
+                              </MetaLineItem>
+                              <MetaLineItem>{markLabel(entry.mark)}</MetaLineItem>
+                            </>
+                          }
+                        />
                       ))}
-                    </Timeline>
+                    </ItemGroup>
                     {today.entries.length > TIMELINE_ROWS && (
                       <Button variant="link" size="xs" onClick={() => page("calendar")}>
                         {S.company.overview.timelineMore(today.entries.length - TIMELINE_ROWS)}
@@ -681,24 +709,20 @@ export function OverviewPage() {
                 ) : (
                   <ItemGroup className="gap-1">
                     {detail.alerts.map((a) => (
-                      <Item key={`${a.agentId}/${a.period}`} size="sm">
-                        <ItemMedia>
-                          <EmployeeAvatar id={a.agentId} size={FACE_PX.row} />
-                        </ItemMedia>
-                        <ItemContent>
-                          <ItemTitle>{principalLabel(agentPrincipal(a.agentId), names)}</ItemTitle>
-                          <ItemDescription>
-                            {formatRelativeShort(a.pausedAt ?? a.warnedAt ?? "", locale)}
-                          </ItemDescription>
-                        </ItemContent>
-                        <ItemActions>
-                          {a.pausedAt !== undefined ? (
-                            <Badge variant="warning">{S.company.finance.paused}</Badge>
-                          ) : (
-                            <Badge variant="warning">{S.company.finance.warned}</Badge>
-                          )}
-                        </ItemActions>
-                      </Item>
+                      <OverviewRow
+                        key={`${a.agentId}/${a.period}`}
+                        media={<EmployeeAvatar id={a.agentId} size={16} className="rounded" />}
+                        title={principalLabel(agentPrincipal(a.agentId), names)}
+                        at={a.pausedAt ?? a.warnedAt ?? null}
+                        timeLabel={relative}
+                        meta={
+                          <MetaLineItem className="text-warning">
+                            {a.pausedAt !== undefined
+                              ? S.company.finance.paused
+                              : S.company.finance.warned}
+                          </MetaLineItem>
+                        }
+                      />
                     ))}
                   </ItemGroup>
                 )}

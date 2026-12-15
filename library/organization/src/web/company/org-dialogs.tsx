@@ -41,7 +41,15 @@
  * dialog does once it succeeds — adopt the organization as the shell's current one, then open
  * where the creation leads.
  */
-import { useCallback, useEffect, useId, useRef, useState, type ComponentProps, type ReactNode } from "react";
+import {
+  useCallback,
+  useEffect,
+  useId,
+  useRef,
+  useState,
+  type ComponentProps,
+  type ReactNode,
+} from "react";
 import { useNavigate } from "react-router";
 import type { AgentsResponse, ModelRefDto, ModelsResponse } from "@prismshadow/penguin-server/api";
 import type {
@@ -66,6 +74,7 @@ import {
   Button,
   Checkbox,
   Dialog,
+  DialogBody,
   DialogContent,
   DialogFooter,
   DialogHeader,
@@ -677,86 +686,89 @@ export function CreateOrganizationDialog({
         <DialogHeader>
           <DialogTitle>{S.company.createTitle}</DialogTitle>
         </DialogHeader>
-        <FieldGroup className="gap-4">
-          {restored && (
-            <Alert>
-              <InfoIcon />
-              <AlertDescription>{S.company.draftRestored}</AlertDescription>
-            </Alert>
-          )}
-          {projects.length > 1 && (
-            <SelectField
-              label={S.project.switcher}
-              required
-              value={projectId}
-              disabled={busy}
-              items={projects.map((p) => ({ value: p.projectId, label: projectDisplayName(p) }))}
-              onChange={setProjectId}
-            />
-          )}
-          {/* The name comes first and the id is derived from it: an id is the harder half to
+        {/* Seven fields, one of them a textarea: the body scrolls between a fixed header and footer. */}
+        <DialogBody>
+          <FieldGroup className="gap-4">
+            {restored && (
+              <Alert>
+                <InfoIcon />
+                <AlertDescription>{S.company.draftRestored}</AlertDescription>
+              </Alert>
+            )}
+            {projects.length > 1 && (
+              <SelectField
+                label={S.project.switcher}
+                required
+                value={projectId}
+                disabled={busy}
+                items={projects.map((p) => ({ value: p.projectId, label: projectDisplayName(p) }))}
+                onChange={setProjectId}
+              />
+            )}
+            {/* The name comes first and the id is derived from it: an id is the harder half to
               invent, and naming the thing is where anyone starts anyway. */}
-          <TextField
-            label={S.company.displayName}
-            optional
-            value={name}
-            description={S.company.displayNameHint}
-            autoFocus
-            disabled={busy}
-            onChange={setName}
-          />
-          <SemanticIdField
-            projectId={projectId}
-            kind="org"
-            label={S.company.orgId}
-            hint={S.company.orgIdHint}
-            info={S.company.orgIdInfo}
-            value={orgId}
-            source={name.trim() || mission}
-            error={idError}
-            disabled={busy}
-            onChange={(id) => {
-              setOrgId(id);
-              setIdError(undefined);
-            }}
-          />
-          <TextField
-            label={S.company.mission}
-            required
-            rows={3}
-            value={mission}
-            error={missionError}
-            info={S.company.missionHint}
-            placeholder={S.company.missionPlaceholder}
-            disabled={busy}
-            onChange={(text) => {
-              setMission(text);
-              setMissionError(undefined);
-            }}
-          />
-          <ModelField
-            models={models}
-            loadError={modelsError}
-            value={modelRef}
-            onChange={setModelRef}
-            disabled={busy}
-          />
-          <WorkspaceField projectId={projectId} value={workspace} onChange={setWorkspace} />
-          <MoneyPerMonthInput
-            label={S.company.ceoBudget}
-            currency={currency}
-            value={ceoBudget}
-            info={S.company.ceoBudgetHint}
-            optional
-            {...(budgetError !== undefined ? { error: budgetError } : {})}
-            disabled={busy}
-            onChange={(text) => {
-              setCeoBudget(text);
-              setBudgetError(undefined);
-            }}
-          />
-          {formError !== null && <ErrorLine message={formError} onRetry={() => void submit()} />}
-        </FieldGroup>
+            <TextField
+              label={S.company.displayName}
+              optional
+              value={name}
+              description={S.company.displayNameHint}
+              autoFocus
+              disabled={busy}
+              onChange={setName}
+            />
+            <SemanticIdField
+              projectId={projectId}
+              kind="org"
+              label={S.company.orgId}
+              hint={S.company.orgIdHint}
+              info={S.company.orgIdInfo}
+              value={orgId}
+              source={name.trim() || mission}
+              error={idError}
+              disabled={busy}
+              onChange={(id) => {
+                setOrgId(id);
+                setIdError(undefined);
+              }}
+            />
+            <TextField
+              label={S.company.mission}
+              required
+              rows={3}
+              value={mission}
+              error={missionError}
+              info={S.company.missionHint}
+              placeholder={S.company.missionPlaceholder}
+              disabled={busy}
+              onChange={(text) => {
+                setMission(text);
+                setMissionError(undefined);
+              }}
+            />
+            <ModelField
+              models={models}
+              loadError={modelsError}
+              value={modelRef}
+              onChange={setModelRef}
+              disabled={busy}
+            />
+            <WorkspaceField projectId={projectId} value={workspace} onChange={setWorkspace} />
+            <MoneyPerMonthInput
+              label={S.company.ceoBudget}
+              currency={currency}
+              value={ceoBudget}
+              info={S.company.ceoBudgetHint}
+              optional
+              {...(budgetError !== undefined ? { error: budgetError } : {})}
+              disabled={busy}
+              onChange={(text) => {
+                setCeoBudget(text);
+                setBudgetError(undefined);
+              }}
+            />
+            {formError !== null && <ErrorLine message={formError} onRetry={() => void submit()} />}
+          </FieldGroup>
+        </DialogBody>
         <DialogFooter>
           {/* Dropping the draft is a form action, not a dialog verdict: it sits away from
               Cancel / Create so a click on it can never be mistaken for either. */}
@@ -1158,118 +1170,122 @@ function OrganizationSettingsForm({
         {loadError !== null && (
           <ErrorLine message={S.company.settingsLoadFailed} detail={loadError} onRetry={load} />
         )}
-        <FieldGroup>
-          <FieldSet>
-            <FieldLegend>{sections.profile}</FieldLegend>
-            <FieldGroup>
-              <TextField
-                label={S.company.displayName}
-                required
-                value={name}
-                error={shown.name}
-                disabled={!hydrated || busy}
-                onChange={(text) => form.patch({ name: text })}
-              />
-              <TextField
-                label={S.company.mission}
-                required
-                rows={3}
-                value={mission}
-                error={shown.mission}
-                disabled={!hydrated || busy}
-                description={S.company.missionHint}
-                onChange={(text) => form.patch({ mission: text })}
-              />
-            </FieldGroup>
-          </FieldSet>
-          <FieldSeparator />
-          <FieldSet>
-            <FieldLegend>{sections.runs}</FieldLegend>
-            <FieldGroup>
-              <ModelField
-                models={models}
-                loadError={modelsError}
-                value={modelRef}
-                onChange={(next) => form.patch({ modelRef: next })}
-                disabled={!hydrated || busy}
-              />
-              <WorkspaceField
-                projectId={projectId}
-                value={workspace}
-                onChange={(next) => form.patch({ workspace: next })}
-              />
-              <SelectField
-                label={S.company.approvalMode}
-                info={S.company.approvalModeInfo}
-                value={approvalMode}
-                disabled={!hydrated || busy}
-                items={APPROVAL_MODES.map((m) => ({
-                  value: m,
-                  label: S.company.approvalModes[m] ?? m,
-                }))}
-                onChange={(next) => form.patch({ approvalMode: next })}
-              />
-              <div className="grid gap-4 sm:grid-cols-2">
+        {/* Three sections of fields: they scroll between a fixed header and footer, so Save and
+            the close button stay on screen. */}
+        <DialogBody>
+          <FieldGroup>
+            <FieldSet>
+              <FieldLegend>{sections.profile}</FieldLegend>
+              <FieldGroup>
                 <TextField
-                  label={S.company.timezone}
+                  label={S.company.displayName}
                   required
-                  mono
-                  value={timezone}
-                  error={shown.timezone}
+                  value={name}
+                  error={shown.name}
                   disabled={!hydrated || busy}
-                  description={S.company.timezoneHint}
-                  info={S.company.timezoneInfo}
-                  onChange={(text) => form.patch({ timezone: text })}
+                  onChange={(text) => form.patch({ name: text })}
+                />
+                <TextField
+                  label={S.company.mission}
+                  required
+                  rows={3}
+                  value={mission}
+                  error={shown.mission}
+                  disabled={!hydrated || busy}
+                  description={S.company.missionHint}
+                  onChange={(text) => form.patch({ mission: text })}
+                />
+              </FieldGroup>
+            </FieldSet>
+            <FieldSeparator />
+            <FieldSet>
+              <FieldLegend>{sections.runs}</FieldLegend>
+              <FieldGroup>
+                <ModelField
+                  models={models}
+                  loadError={modelsError}
+                  value={modelRef}
+                  onChange={(next) => form.patch({ modelRef: next })}
+                  disabled={!hydrated || busy}
+                />
+                <WorkspaceField
+                  projectId={projectId}
+                  value={workspace}
+                  onChange={(next) => form.patch({ workspace: next })}
                 />
                 <SelectField
-                  label={S.company.language}
-                  info={S.company.languageInfo}
-                  value={language}
+                  label={S.company.approvalMode}
+                  info={S.company.approvalModeInfo}
+                  value={approvalMode}
                   disabled={!hydrated || busy}
-                  items={ORG_LANGUAGES.map((l) => ({ value: l, label: S.company.languages[l] }))}
-                  onChange={(next) => form.patch({ language: next })}
+                  items={APPROVAL_MODES.map((m) => ({
+                    value: m,
+                    label: S.company.approvalModes[m] ?? m,
+                  }))}
+                  onChange={(next) => form.patch({ approvalMode: next })}
                 />
-              </div>
-            </FieldGroup>
-          </FieldSet>
-          <FieldSeparator />
-          {/* Pausing and deleting are decisions, not drafts: each acts at once (deleting after
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <TextField
+                    label={S.company.timezone}
+                    required
+                    mono
+                    value={timezone}
+                    error={shown.timezone}
+                    disabled={!hydrated || busy}
+                    description={S.company.timezoneHint}
+                    info={S.company.timezoneInfo}
+                    onChange={(text) => form.patch({ timezone: text })}
+                  />
+                  <SelectField
+                    label={S.company.language}
+                    info={S.company.languageInfo}
+                    value={language}
+                    disabled={!hydrated || busy}
+                    items={ORG_LANGUAGES.map((l) => ({ value: l, label: S.company.languages[l] }))}
+                    onChange={(next) => form.patch({ language: next })}
+                  />
+                </div>
+              </FieldGroup>
+            </FieldSet>
+            <FieldSeparator />
+            {/* Pausing and deleting are decisions, not drafts: each acts at once (deleting after
               its confirmation), apart from everything Save writes. */}
-          <FieldSet>
-            <FieldLegend>{sections.lifecycle}</FieldLegend>
-            <FieldGroup>
-              <Field orientation="horizontal">
-                <FieldContent>
-                  <FieldTitle className="flex flex-wrap items-center gap-2">
-                    {S.company.status}
-                    {settings !== null && <OrgStatusPill org={settings} />}
-                  </FieldTitle>
-                  <FieldDescription>{S.company.pauseInfo}</FieldDescription>
-                </FieldContent>
-                <Button
-                  variant="outline"
-                  disabled={!hydrated || busy}
-                  onClick={() => void patch({ status: paused ? "active" : "paused" })}
-                >
-                  {paused ? S.company.resume : S.company.pause}
-                </Button>
-              </Field>
-              <Field orientation="horizontal">
-                <FieldContent>
-                  <FieldTitle>{S.company.deleteOrg}</FieldTitle>
-                  <FieldDescription>{S.company.deleteOrgDesc}</FieldDescription>
-                </FieldContent>
-                <Button
-                  variant="destructive"
-                  disabled={!hydrated || busy}
-                  onClick={openDeleteConfirm}
-                >
-                  {S.common.delete}
-                </Button>
-              </Field>
-            </FieldGroup>
-          </FieldSet>
-        </FieldGroup>
+            <FieldSet>
+              <FieldLegend>{sections.lifecycle}</FieldLegend>
+              <FieldGroup>
+                <Field orientation="horizontal">
+                  <FieldContent>
+                    <FieldTitle className="flex flex-wrap items-center gap-2">
+                      {S.company.status}
+                      {settings !== null && <OrgStatusPill org={settings} />}
+                    </FieldTitle>
+                    <FieldDescription>{S.company.pauseInfo}</FieldDescription>
+                  </FieldContent>
+                  <Button
+                    variant="outline"
+                    disabled={!hydrated || busy}
+                    onClick={() => void patch({ status: paused ? "active" : "paused" })}
+                  >
+                    {paused ? S.company.resume : S.company.pause}
+                  </Button>
+                </Field>
+                <Field orientation="horizontal">
+                  <FieldContent>
+                    <FieldTitle>{S.company.deleteOrg}</FieldTitle>
+                    <FieldDescription>{S.company.deleteOrgDesc}</FieldDescription>
+                  </FieldContent>
+                  <Button
+                    variant="destructive"
+                    disabled={!hydrated || busy}
+                    onClick={openDeleteConfirm}
+                  >
+                    {S.common.delete}
+                  </Button>
+                </Field>
+              </FieldGroup>
+            </FieldSet>
+          </FieldGroup>
+        </DialogBody>
         <DialogFooter>
           <Button variant="outline" onClick={requestClose} disabled={busy}>
             {S.common.cancel}
@@ -1295,7 +1311,10 @@ function OrganizationSettingsForm({
               <AlertDialogDescription>{S.company.deleteOrgConfirm}</AlertDialogDescription>
             </AlertDialogHeader>
             <FieldGroup className="gap-4">
-              <Field orientation="horizontal" data-disabled={busy || deletePlan === null || undefined}>
+              <Field
+                orientation="horizontal"
+                data-disabled={busy || deletePlan === null || undefined}
+              >
                 <Checkbox
                   id={agentsBox}
                   checked={agentsGo}

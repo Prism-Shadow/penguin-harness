@@ -135,6 +135,32 @@ import {
 
 import { parsePrincipal } from "./principals";
 
+/**
+ * The stream's scrollport reserves a scrollbar gutter at its inline end (stable, so it is there
+ * whether or not the day overflows), which pulls the bubbles' right edge in from the column's.
+ * The composer below sits in the same column, so it takes that gutter as its own end inset:
+ * measured, because the gutter is the platform's scrollbar width (0 where scrollbars overlay).
+ * Written as `--stream-gutter` on the shared column.
+ */
+function useStreamGutter() {
+  const column = useRef<HTMLDivElement | null>(null);
+  const viewport = useCallback((el: HTMLDivElement | null) => {
+    if (el === null) return;
+    const write = () => {
+      const g = el.offsetWidth - el.clientWidth;
+      column.current?.style.setProperty("--stream-gutter", `${Math.max(0, g)}px`);
+    };
+    write();
+    const observer = new ResizeObserver(write);
+    observer.observe(el);
+    return () => {
+      observer.disconnect();
+      column.current?.style.removeProperty("--stream-gutter");
+    };
+  }, []);
+  return { column, viewport };
+}
+
 /** What the first response fixes for this channel: today, the day list, and the read cursor the divider is drawn at. */
 interface StreamMeta {
   today: string;
@@ -167,6 +193,7 @@ export function ChannelView() {
   const [atBottom, setAtBottom] = useState(true);
   /** The scroller's commands, handed out by the bridge inside its provider. */
   const scroller = useRef<ReturnType<typeof useMessageScroller> | null>(null);
+  const gutter = useStreamGutter();
   /** The newest id already posted as read: the cursor is written once per new tail, not per render. */
   const markedRef = useRef<string | null>(null);
   /**
@@ -621,7 +648,7 @@ export function ChannelView() {
             </AlertDescription>
           </Alert>
         )}
-        <div className="flex min-h-0 flex-1 flex-col px-3 pb-3 md:px-4 md:pb-4">
+        <div ref={gutter.column} className="flex min-h-0 flex-1 flex-col px-3 pb-3 md:px-4 md:pb-4">
           <div className="relative mx-auto flex min-h-0 w-full max-w-5xl flex-1 flex-col">
             {days === null && error !== null ? (
               <Empty>
@@ -649,6 +676,7 @@ export function ChannelView() {
                 <ScrollerBridge scroller={scroller} onAtEnd={onAtEnd} />
                 <MessageScroller>
                   <MessageScrollerViewport
+                    ref={gutter.viewport}
                     preserveScrollOnPrepend
                     aria-label={S.company.channels.streamLabel(label)}
                   >
@@ -695,7 +723,8 @@ export function ChannelView() {
               </MessageScrollerProvider>
             )}
           </div>
-          <div className="mx-auto w-full max-w-5xl">
+          {/* Inset by the scroller's reserved gutter, so the composer ends where the bubbles end. */}
+          <div className="mx-auto w-full max-w-5xl pe-(--stream-gutter,0px)">
             {canPost ? (
               <ChannelComposer
                 // Remounted per draft: the box starts from the text this channel was left with.

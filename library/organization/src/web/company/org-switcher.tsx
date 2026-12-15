@@ -26,6 +26,7 @@ import {
   DropdownMenuRadioItem,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
+  EntityIcon,
   SidebarMenuButton,
   SidebarMenuSkeleton,
   Tooltip,
@@ -33,7 +34,7 @@ import {
   TooltipTrigger,
 } from "@prismshadow/penguin-kit";
 import { PlusIcon, SettingsIcon } from "lucide-react";
-import { ChevronsUpDownIcon } from "kubai-icons-react/line";
+import { BuildingIcon, ChevronsUpDownIcon } from "kubai-icons-react/line";
 import {
   S,
   projectDisplayName,
@@ -53,7 +54,25 @@ import {
 import { OrgStatusDot, OrgStatusPill, orgStatusText } from "./shared";
 import { SidebarGlyph } from "./sidebar-glyph";
 
-export function OrgSwitcher({ onNavigate }: { onNavigate?: () => void }) {
+/**
+ * The organization's mark: a tile tinted by the organization's key, with a building drawn on it,
+ * never a letter of its name (an organization has no picture of its own). With no organization
+ * open the tile is the untinted one.
+ */
+export function OrgMark({ orgKey: key }: { orgKey: string | null }) {
+  return (
+    <EntityIcon {...(key !== null ? { seed: key } : {})} className="size-6">
+      <SidebarGlyph icon={BuildingIcon} box={14} />
+    </EntityIcon>
+  );
+}
+
+/**
+ * The switcher. `rail` draws it for the collapsed rail: the organization's mark alone, centred
+ * in a large row the way the account avatar sits at the rail's foot, opening the same menu off
+ * the rail's outer edge; the name, the Project and the counts are words in its hint.
+ */
+export function OrgSwitcher({ onNavigate, rail = false }: { onNavigate?: () => void; rail?: boolean }) {
   const navigate = useNavigate();
   const company = useCompany();
   const onOrgCreated = useOrganizationCreated();
@@ -104,51 +123,59 @@ export function OrgSwitcher({ onNavigate }: { onNavigate?: () => void }) {
       // The count beside the name is aria-hidden — it is a bare `@3` — so the accessible name
       // carries the same fact in words.
       aria-label={triggerLabel}
-      className="h-auto min-h-12 gap-2 py-1.5"
+      className={rail ? "justify-center" : "h-auto min-h-12 gap-2 py-1.5"}
     />
+  );
+  const full = (
+    <>
+      <span className="min-w-0 flex-1">
+        <span className="flex min-w-0 items-center gap-2">
+          <span className="min-w-0 truncate text-base leading-tight font-semibold">
+            {current !== null
+              ? current.name
+              : company.orgsLoaded
+                ? S.company.noOrganizations
+                : S.common.loading}
+          </span>
+          {/* Never shrinks and never wraps: a CJK label would otherwise break per
+              character before the name gave up a single letter. */}
+          {current !== null && <OrgStatusPill org={current} />}
+        </span>
+        {/* The Project the organization belongs to: the second line, so the name stays the headline. */}
+        {current !== null && (
+          <span className="block truncate text-xs leading-tight text-muted-foreground">
+            {projectName(current.projectId)}
+          </span>
+        )}
+      </span>
+      {channelNote !== null && (
+        <span aria-hidden className="flex shrink-0">
+          {company.channelMentions > 0 ? (
+            <Badge variant="secondary">{`@${company.channelMentions}`}</Badge>
+          ) : (
+            <Badge variant="secondary" className="tabular-nums">
+              {company.channelUnread > 99 ? "99+" : company.channelUnread}
+            </Badge>
+          )}
+        </span>
+      )}
+      <SidebarGlyph icon={ChevronsUpDownIcon} className="text-muted-foreground" />
+    </>
   );
   return (
     <>
       <DropdownMenu open={open} onOpenChange={setOpen}>
         <Tooltip>
           <TooltipTrigger render={<DropdownMenuTrigger render={trigger} />}>
-            <span className="min-w-0 flex-1">
-              <span className="flex min-w-0 items-center gap-2">
-                <span className="min-w-0 truncate text-base leading-tight font-semibold">
-                  {current !== null
-                    ? current.name
-                    : company.orgsLoaded
-                      ? S.company.noOrganizations
-                      : S.common.loading}
-                </span>
-                {/* Never shrinks and never wraps: a CJK label would otherwise break per
-                    character before the name gave up a single letter. */}
-                {current !== null && <OrgStatusPill org={current} />}
-              </span>
-              {/* The Project the organization belongs to: the second line, so the name stays the headline. */}
-              {current !== null && (
-                <span className="block truncate text-xs leading-tight text-muted-foreground">
-                  {projectName(current.projectId)}
-                </span>
-              )}
-            </span>
-            {channelNote !== null && (
-              <span aria-hidden className="flex shrink-0">
-                {company.channelMentions > 0 ? (
-                  <Badge variant="secondary">{`@${company.channelMentions}`}</Badge>
-                ) : (
-                  <Badge variant="secondary" className="tabular-nums">
-                    {company.channelUnread > 99 ? "99+" : company.channelUnread}
-                  </Badge>
-                )}
-              </span>
-            )}
-            <SidebarGlyph icon={ChevronsUpDownIcon} className="text-muted-foreground" />
+            {rail ? <OrgMark orgKey={currentKey ?? null} /> : full}
           </TooltipTrigger>
           {/* The name may be cut, and the Project and the counts are words only here. */}
           {!open && <TooltipContent side="right">{triggerLabel}</TooltipContent>}
         </Tooltip>
-        <DropdownMenuContent className="w-(--anchor-width) min-w-56">
+        <DropdownMenuContent
+          {...(rail ? { side: "right" as const, align: "start" as const } : {})}
+          className={rail ? "min-w-56" : "w-(--anchor-width) min-w-56"}
+        >
           <DropdownMenuRadioGroup value={currentKey ?? ""}>
             {groups.map((group) => (
               <DropdownMenuGroup key={group.projectId}>
