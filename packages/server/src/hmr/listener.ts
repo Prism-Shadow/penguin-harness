@@ -1,14 +1,17 @@
 /**
- * L0 HTTP listener transport factory shared by every server socket this process binds.
+ * Physical HTTP listener binding and root-ownership lifecycle for the server process.
  *
- * Keeps binding purely at the transport layer: forwards each request to whatever App is
- * current at request time (preserving Node's `HttpBindings` env), answers the starting 503
- * and 1013 WebSocket close before an App exists, tracks upgraded sockets so shutdown tears
- * them down cleanly, and applies the shared request timeout.
+ * Pure transport and ownership boundary (no HMR, business, or DB imports): claims exclusive
+ * root ownership, binds the primary HTTP listener and best-effort `::1` loopback companion,
+ * answers starting 503 / WebSocket 1013 until `serve(target)` installs an App, tracks upgraded
+ * sockets, and tears down listeners -> optional teardown -> root ownership on `close()`.
  */
+import { once } from "node:events";
 import type { Server as HttpServer } from "node:http";
+import type { AddressInfo } from "node:net";
 import type { Duplex } from "node:stream";
-import { serve, type HttpBindings, type ServerType } from "@hono/node-server";
+import { serve as serveHttp, type HttpBindings } from "@hono/node-server";
+import { acquireRootOwner, type ServerLock } from "../lock.js";
 import { answerStartingUpgrades, startingResponse } from "./starting.js";
 
 /**
@@ -33,45 +36,137 @@ export interface PlatformFetchTarget {
   fetch(request: Request, env: HttpBindings): Response | Promise<Response>;
 }
 
+export class RootInUse extends Error {
+  constructor(readonly owner: ServerLock | null) {
+    super(
+      owner !== null
+        ? `Another PenguinHarness server is already running on this data root (pid ${owner.pid}).`
+        : "Another PenguinHarness server is already running on this data root.",
+    );
+    this.name = "RootInUse";
+  }
+}
+
+export interface BoundServer {
+  readonly port: number;
+  readonly listeners: readonly HttpServer[];
+  serve(target: PlatformFetchTarget): void;
+  close(teardown?: () => Promise<void>): Promise<void>;
+}
+
 /** Active upgraded sockets per listener (`server.closeAllConnections()` skips upgraded sockets). */
 const upgradedSockets = new WeakMap<HttpServer, Set<Duplex>>();
 
-export function listenForPlatform(
+function listenOnAddress(
   address: ListenAddress,
   current: () => PlatformFetchTarget | undefined,
-  onListening?: (port: number) => void,
-): ServerType {
-  const server = serve(
-    {
-      // `env` carries the Node request: app.ts sets an event stream's idle timeout on its socket.
-      fetch: (request, env) => current()?.fetch(request, env as HttpBindings) ?? startingResponse(),
-      hostname: address.host,
-      port: address.port,
-      serverOptions: { requestTimeout: REQUEST_TIMEOUT_MS },
-    },
-    onListening ? (info) => onListening(info.port) : undefined,
-  );
-  const httpServer = server as unknown as HttpServer;
+): HttpServer {
+  const server = serveHttp({
+    // `env` carries the Node request: app.ts sets an event stream's idle timeout on its socket.
+    fetch: (request, env) => current()?.fetch(request, env as HttpBindings) ?? startingResponse(),
+    hostname: address.host,
+    port: address.port,
+    serverOptions: { requestTimeout: REQUEST_TIMEOUT_MS },
+  }) as unknown as HttpServer;
   const tracked = new Set<Duplex>();
-  upgradedSockets.set(httpServer, tracked);
-  httpServer.on("upgrade", (_req, socket) => {
+  upgradedSockets.set(server, tracked);
+  server.on("upgrade", (_req, socket) => {
     tracked.add(socket);
     socket.once("close", () => tracked.delete(socket));
   });
-  answerStartingUpgrades(httpServer, () => current() !== undefined);
+  answerStartingUpgrades(server, () => current() !== undefined);
   return server;
 }
 
 /** Closes a listener and destroys all HTTP keep-alive and upgraded WebSocket connections. */
-export async function closePlatformServer(server: HttpServer): Promise<void> {
+async function closeListener(server: HttpServer): Promise<void> {
   const tracked = upgradedSockets.get(server);
   if (tracked !== undefined) {
-    for (const socket of tracked) {
-      socket.destroy();
-    }
+    for (const socket of tracked) socket.destroy();
     tracked.clear();
   }
   if (!server.listening) return;
   server.closeAllConnections?.();
   await new Promise<void>((resolve) => server.close(() => resolve()));
+}
+
+/** Best-effort `::1` companion bind so `localhost` previews resolve alongside `127.0.0.1`. */
+async function bindIpv6Companion(
+  port: number,
+  current: () => PlatformFetchTarget | undefined,
+): Promise<HttpServer | null> {
+  const companion = listenOnAddress({ host: "::1", port }, current);
+  const bound = await new Promise<boolean>((resolve) => {
+    const onError = (err: NodeJS.ErrnoException) => {
+      companion.off("listening", onListening);
+      console.warn(
+        `[server] IPv6 loopback listener unavailable (${err.code ?? err.message}); previews via localhost may not resolve.`,
+      );
+      resolve(false);
+    };
+    const onListening = () => {
+      companion.off("error", onError);
+      companion.on("error", (err: NodeJS.ErrnoException) => {
+        console.warn(`[server] IPv6 loopback listener error (${err.code ?? err.message}).`);
+      });
+      resolve(true);
+    };
+    companion.once("error", onError);
+    companion.once("listening", onListening);
+  });
+  return bound ? companion : null;
+}
+
+export async function bindServer(options: ListenAddress & { root: string }): Promise<BoundServer> {
+  const claim = await acquireRootOwner(options.root);
+  if (!claim.ok) throw new RootInUse(claim.existing);
+  const { owner } = claim;
+
+  let target: PlatformFetchTarget | undefined;
+  const current = () => target;
+  const listeners: HttpServer[] = [];
+  let port: number;
+  try {
+    const primary = listenOnAddress(options, current);
+    await once(primary, "listening");
+    listeners.push(primary);
+    port = (primary.address() as AddressInfo).port;
+    owner.publish({ pid: process.pid, port, startedAt: new Date().toISOString() });
+    if (options.host === "127.0.0.1" || options.host === "localhost") {
+      const companion = await bindIpv6Companion(port, current);
+      if (companion !== null) listeners.push(companion);
+    }
+  } catch (error) {
+    await Promise.all(listeners.map(closeListener));
+    owner.release();
+    throw error;
+  }
+
+  let closing: Promise<void> | undefined;
+  return {
+    port,
+    listeners,
+    serve(next: PlatformFetchTarget): void {
+      target = next;
+    },
+    close(teardown?: () => Promise<void>): Promise<void> {
+      return (closing ??= (async () => {
+        target = undefined;
+        let firstErr: unknown;
+        try {
+          await Promise.all(listeners.map(closeListener));
+        } catch (err) {
+          firstErr = err;
+        }
+        try {
+          if (teardown !== undefined) await teardown();
+        } catch (err) {
+          firstErr ??= err;
+        } finally {
+          owner.release();
+        }
+        if (firstErr !== undefined) throw firstErr;
+      })());
+    },
+  };
 }

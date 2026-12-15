@@ -1,8 +1,8 @@
 /**
- * Server process entry point: thin L0 bootstrapper with zero static business or SQLite
+ * Server process entry point: thin bootstrapper with zero static business, HMR, or SQLite
  * imports. Validates the Node floor, loads `.env`, emits desktop `start-progress` from the
- * first step, binds the listener and root lock via `startL0`, installs early signal
- * handlers, and only then crosses the single lazy product boundary (`./boot.js`).
+ * first step, claims root ownership and binds the listener via `bindServer`, installs early
+ * signal handlers, and only then crosses the single lazy product boundary (`./boot.js`).
  *
  * Importing this module STARTS the server — the CLI runs a server in its own process by
  * `await import("@prismshadow/penguin-server")` and nothing else, so main() runs at module
@@ -11,7 +11,7 @@
 import { config as loadDotenv } from "dotenv";
 import { nodeFloorRefusal } from "@prismshadow/penguin-core/runtime-env";
 import { resolveListenOptions } from "./hmr/listen-options.js";
-import { startL0, RootInUse, type L0 } from "./l0.js";
+import { bindServer, RootInUse, type BoundServer } from "./hmr/listener.js";
 import { startProgress, type StartProgress } from "./start-progress.js";
 
 /** Exit code for a Node below the floor (core's node-floor.ts): a plain failure. */
@@ -33,13 +33,13 @@ function enforceNodeFloor(): void {
   process.exit(EXIT_NODE_BELOW_FLOOR);
 }
 
-async function bindL0OrExit(
+async function bindOrExit(
   listen: ReturnType<typeof resolveListenOptions>,
   progress: StartProgress,
-): Promise<L0> {
+): Promise<BoundServer> {
   try {
     progress.step("check-lock");
-    return await startL0(listen);
+    return await bindServer(listen);
   } catch (error) {
     progress.done();
     if (!(error instanceof RootInUse)) throw error;
@@ -52,19 +52,19 @@ async function bindL0OrExit(
 }
 
 /**
- * Installs early SIGINT/SIGTERM handlers once L0 owns the listener and root lock, before product
- * code loads, so signals at any stage close sockets and release the lock. Leaving `exitCode`
- * undefined preserves any preset `process.exitCode` (e.g. SERVER_RESTART_EXIT_CODE).
+ * Installs early SIGINT/SIGTERM handlers once this process owns the listener and root lock,
+ * before product code loads, so signals at any stage close sockets and release ownership.
+ * Leaving `exitCode` undefined preserves any preset `process.exitCode` (e.g. SERVER_RESTART_EXIT_CODE).
  */
-function installSignalShutdown(runtime: L0, progress: StartProgress): ShutdownBridge {
+function installSignalShutdown(server: BoundServer, progress: StartProgress): ShutdownBridge {
   let shutdown = async (signal: string, exitCode?: number): Promise<void> => {
     progress.done();
     console.log(`Received ${signal}, shutting down…`);
     try {
-      await runtime.close();
+      await server.close();
     } catch (err) {
       console.error(
-        `[server] shutdown l0 close failed: ${err instanceof Error ? err.message : String(err)}`,
+        `[server] shutdown server close failed: ${err instanceof Error ? err.message : String(err)}`,
       );
     }
     process.exit(exitCode);
@@ -87,14 +87,14 @@ function installSignalShutdown(runtime: L0, progress: StartProgress): ShutdownBr
 }
 
 async function cleanupStartupFailure(
-  runtime: L0,
+  server: BoundServer,
   progress: StartProgress,
   signals: ShutdownBridge,
 ): Promise<void> {
   progress.done();
   if (signals.isShuttingDown()) return;
   try {
-    await runtime.close();
+    await server.close();
   } catch (closeErr) {
     console.error(
       `[server] cleanup after startup failure failed: ${closeErr instanceof Error ? closeErr.message : String(closeErr)}`,
@@ -108,15 +108,15 @@ async function main(): Promise<void> {
 
   const listen = resolveListenOptions();
   const progress = startProgress({ enabled: Boolean(process.env.PENGUIN_PORT_FILE?.trim()) });
-  const runtime = await bindL0OrExit(listen, progress);
-  const signals = installSignalShutdown(runtime, progress);
+  const server = await bindOrExit(listen, progress);
+  const signals = installSignalShutdown(server, progress);
 
   try {
-    // Single lazy boundary: load the product graph only after L0 owns the listener and root lock.
+    // Single lazy boundary: load the product graph only after root ownership and listener bind.
     const { bootProduct } = await import("./boot.js");
-    await bootProduct(runtime, signals, { progress });
+    await bootProduct(server, signals, progress);
   } catch (error) {
-    await cleanupStartupFailure(runtime, progress, signals);
+    await cleanupStartupFailure(server, progress, signals);
     throw error;
   }
 }
