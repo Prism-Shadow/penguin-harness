@@ -2627,5 +2627,18 @@
  "Enter by hand": "手动填写",
  "Build box": "构建机",
  "Note": "备注",
- "What runs on this machine": "这台机器上运行什么"
+ "What runs on this machine": "这台机器上运行什么",
+ "Backlog": "待办",
+ "Rotate the deploy keys": "轮换部署密钥",
+ "Archive old channels": "归档旧频道",
+ "In progress": "进行中",
+ "Ship the weekly digest": "发布每周摘要",
+ "Retry failed webhooks": "重试失败的 Webhook",
+ "In review": "审查中",
+ "Translate the onboarding tour": "翻译新手引导",
+ "Pin the release branch": "锁定发布分支",
+ "Close the stale tickets": "关闭过期工单",
+ "Tickets": "工单",
+ "7 tickets": "7 个工单",
+ "Ticket board": "工单看板"
 }

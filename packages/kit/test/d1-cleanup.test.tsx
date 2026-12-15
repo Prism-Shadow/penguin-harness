@@ -83,7 +83,9 @@ describe("Trace", () => {
     expect(at).toBeGreaterThan(0)
     expect(css.slice(at, css.indexOf("\n  }", at))).toContain("@apply pe-6;")
     expect(css).not.toContain("\n  .pk-trace-collapsible-trigger[data-static] {\n")
-    expect(applied(".pk-trace-icon")).toContain("size-4")
+    // The mark's column is 16px wide; its box is one line tall so it sits on the first line (d3 K1-03).
+    expect(applied(".pk-trace-icon")).toContain("w-4")
+    expect(applied(".pk-trace-icon")).toContain("h-[1lh]")
     expect(applied(".pk-trace-collapsible-trigger")).toContain("gap-2")
   })
 

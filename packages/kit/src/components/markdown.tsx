@@ -275,12 +275,25 @@ function MarkdownPre({ children }: React.ComponentProps<"pre"> & ExtraProps) {
   return <MarkdownCode code={code} language={language} complete={!streaming} />
 }
 
+/** A flowing code span's words, each moving whole (see InlineCode in typography.tsx). */
+function codeWords(text: string) {
+  return text.split(/(\s+)/).map((part, i) =>
+    part === "" ? null : /^\s+$/.test(part) ? part : (
+      <span key={i} data-code-word="">
+        {part}
+      </span>
+    )
+  )
+}
+
 function MarkdownInlineCode({ className, children, node: _node, ...props }: React.ComponentProps<"code"> & ExtraProps) {
   const { streaming } = React.useContext(BlockContext)
   if (!streaming && className?.includes("math-inline")) return <MathFormula>{textOf(children)}</MathFormula>
+  // A span with a space in it (a command, a phrase) flows with the sentence; a token stays whole.
+  const wrap = typeof children === "string" && /\s/.test(children.trim())
   return (
-    <code className={className} {...props}>
-      {children}
+    <code className={className} data-wrap={wrap || undefined} {...props}>
+      {wrap ? codeWords(children) : children}
     </code>
   )
 }

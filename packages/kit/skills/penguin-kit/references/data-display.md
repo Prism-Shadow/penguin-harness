@@ -888,7 +888,7 @@ import { ClampedText, ClampedTextContent, ClampedTextTrigger } from "@prismshado
 
 One line cut with an ellipsis at the end or in the middle, with the full text on hover.
 
-- Exports: `Truncate`, `splitTail`, `middleCut`
+- Exports: `Truncate`, `splitTail`, `splitName`, `middleCut`
 - Full page, every example's source inline: `/docs/components/truncate.md` on the kit site
 
 ### Usage

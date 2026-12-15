@@ -43,14 +43,15 @@ import {
 
 ```text
 PageFrame
-└── PageHeader
-    ├── PageHeaderMedia
-    ├── PageHeaderContent
-    │   ├── PageHeaderTitle
-    │   └── PageHeaderDescription
-    └── PageHeaderActions
-        ├── PageHeaderSecondary
-        └── PageHeaderMore
+├── PageHeader
+│   ├── PageHeaderMedia
+│   ├── PageHeaderContent
+│   │   ├── PageHeaderTitle
+│   │   └── PageHeaderDescription
+│   └── PageHeaderActions
+│       ├── PageHeaderSecondary
+│       └── PageHeaderMore
+└── PageFrameBleed
 ```
 
 `PageFrame` is the frame of a top-level page: the page’s scroller and one centered column inside it. Put the `PageHeader` first, then the page’s sections. Every page in a frame has the same width and padding, and the scrollbar’s room is always reserved, so a title keeps its place from page to page.
@@ -79,6 +80,12 @@ Use `size="sm"` in a dialog, a card or a panel, with `render={<h2 />}` on the ti
 
 <ComponentPreview name="page-header-size" />
 
+### Sideways Scroller
+
+A board of columns, a week grid or a row of chips that does not wrap goes in `PageFrameBleed`. It runs over the gutter to the frame's edges, so it is not cut at the gutter line: at rest its content starts on the gutter like the rest of the page, what continues past an edge fades out, and scrolled to the end the last item stops a gutter's width from the edge.
+
+<ComponentPreview name="page-frame-bleed" />
+
 ## API Reference
 
 ### PageFrame
@@ -89,6 +96,12 @@ Use `size="sm"` in a dialog, a card or a panel, with `render={<h2 />}` on the ti
 | `contentClassName` | `string`              | -           |
 
 `width="full"` drops the column’s maximum width, for a canvas or a wide table. `className` styles the scroller and `contentClassName` the column, such as its gap.
+
+### PageFrameBleed
+
+A sideways scroller placed directly in the `PageFrame`'s column: it bleeds over the gutter, pads it back and fades what continues past an edge over 1.5rem. While its content overflows it is a tab stop that the arrow keys scroll, so give it an `aria-label`. `className` styles the scroller, such as its height in a page that fills the frame.
+
+Takes the props of a `div`.
 
 ### PageHeader
 

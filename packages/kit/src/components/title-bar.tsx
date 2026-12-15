@@ -64,8 +64,13 @@ function TitleBar({
  * The width kept clear at the bar's busier end, written to `--title-bar-title-reserve` on a
  * centred title: the bar's own padding there (the traffic lights' gutter, the caption buttons'
  * reserve) and whatever else is on the bar at that end, plus a gap. The title is then centred on the
- * bar and at most as wide as the space between the two reserves, so it ends in an ellipsis before
- * it reaches a control.
+ * bar and at most as wide as the space between the two reserves.
+ *
+ * When the title's text is wider than that centred room (a phone-width window), the part sets
+ * `data-centred="false"` and the title goes back into the flow after the leading controls, start
+ * aligned, so it uses the bar up to its end padding and truncates only there. Both numbers (the
+ * text's natural width and the bar minus two reserves) are independent of which mode is showing,
+ * so the switch cannot oscillate.
  */
 function useCentredTitleReserve(enabled: boolean) {
   const self = React.useRef<HTMLDivElement | null>(null)
@@ -89,17 +94,34 @@ function useCentredTitleReserve(enabled: boolean) {
           const right = box.right - rect.left
           reserve = Math.max(reserve, (rect.left + rect.right) / 2 < (box.left + box.right) / 2 ? left : right)
         }
-        title.style.setProperty("--title-bar-title-reserve", `${Math.ceil(reserve + gap)}px`)
+        const clear = Math.ceil(reserve + gap)
+        title.style.setProperty("--title-bar-title-reserve", `${clear}px`)
+        // The text's own width, whatever box it is in now (a range measures the laid-out text,
+        // not the truncated box).
+        const range = document.createRange()
+        range.selectNodeContents(title)
+        const natural = Math.ceil(range.getBoundingClientRect().width)
+        const room = box.width - 2 * clear
+        title.dataset.centred = natural <= room ? "true" : "false"
       })
     }
     measure()
-    if (typeof ResizeObserver === "undefined") return () => cancelAnimationFrame(frame)
+    const mutation = typeof MutationObserver === "undefined" ? null : new MutationObserver(measure)
+    mutation?.observe(title, { childList: true, characterData: true, subtree: true })
+    if (typeof ResizeObserver === "undefined") {
+      return () => {
+        cancelAnimationFrame(frame)
+        mutation?.disconnect()
+      }
+    }
     const resize = new ResizeObserver(measure)
     resize.observe(bar)
     for (const child of Array.from(bar.children)) if (child !== title) resize.observe(child)
     return () => {
       cancelAnimationFrame(frame)
       resize.disconnect()
+      mutation?.disconnect()
+      delete title.dataset.centred
     }
   }, [enabled])
   return self

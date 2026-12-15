@@ -159,16 +159,6 @@
     @apply bg-popover text-popover-foreground ring-1 ring-foreground/10 gap-4 rounded-xl p-4 data-[size=default]:max-w-xs data-[size=sm]:max-w-xs data-[size=default]:sm:max-w-sm max-h-[calc(100dvh-2rem)] overflow-y-auto overscroll-contain scroll-hint-b [--scroll-hint-gap:--spacing(4)] [--scroll-hint-pad:--spacing(4)] motion-modal;
   }
 
-  /* Under a nested dialog it steps back, as a dialog does (MARK: Dialog). */
-  .pk-alert-dialog-content {
-    transition-property: opacity, scale, filter;
-  }
-
-  .pk-alert-dialog-content[data-nested-dialog-open] {
-    filter: brightness(var(--dialog-nested-dim, 0.9));
-    @apply dark:[--dialog-nested-dim:0.55];
-  }
-
   .pk-alert-dialog-header {
     @apply grid grid-cols-[minmax(0,1fr)] *:min-w-0 *:max-w-full grid-rows-[auto_1fr] place-items-center gap-1.5 text-center has-data-[slot=alert-dialog-media]:grid-rows-[auto_auto_1fr] sm:group-data-[size=default]/alert-dialog-content:has-data-[slot=alert-dialog-media]:grid-cols-[auto_minmax(0,1fr)] has-data-[slot=alert-dialog-media]:gap-x-4 sm:group-data-[size=default]/alert-dialog-content:place-items-start sm:group-data-[size=default]/alert-dialog-content:text-left sm:group-data-[size=default]/alert-dialog-content:has-data-[slot=alert-dialog-media]:grid-rows-[auto_1fr];
   }
@@ -185,9 +175,9 @@
     @apply wrap-break-word text-muted-foreground *:[a]:hover:text-foreground text-sm text-balance md:text-pretty *:[a]:underline *:[a]:underline-offset-3;
   }
 
-  .pk-alert-dialog-footer {
-    @apply bg-muted/50 -mx-4 -mb-4 shrink-0 rounded-b-xl border-t p-4;
-  }
+  /* Under a nested dialog it steps back, and its footer is a dialog's: an opaque band that, while
+     the alert really scrolls, sticks to the bottom with its own hint above its rule, in place of
+     the content-level one (MARK: Dialog). */
 
   /* MARK: Avatar */
   .pk-avatar {
@@ -330,6 +320,14 @@
 
   .pk-button-variant-ghost {
     @apply hover:bg-muted hover:text-foreground dark:hover:bg-muted/50 aria-expanded:bg-muted aria-expanded:text-foreground;
+  }
+
+  /* The open fill marks a menu or popover trigger whose popup is showing (`data-popup-open`). A
+     ghost button that discloses a panel in place (a Collapsible or Accordion trigger, marked
+     `data-panel-open`) takes none: open and closed heads differ only by their chevron. Hover still
+     fills. */
+  .pk-button-variant-ghost[data-panel-open] {
+    @apply bg-transparent dark:bg-transparent hover:bg-muted dark:hover:bg-muted/50;
   }
 
   .pk-button-variant-destructive {
@@ -760,13 +758,22 @@
   }
 
   /* A dialog under a dialog (Base UI marks the parent `data-nested-dialog-open`): the child draws
-     no scrim of its own, so the parent steps back instead. It dims to the tone of the scrimmed
-     page and only the child reads as active. The dim fades with the child's entrance. */
-  .pk-dialog-content {
-    transition-property: opacity, scale, filter;
+     no scrim of its own, so the parent steps back instead. It reads as an empty card: its surface
+     dims to the tone of the scrimmed page and its contents fade out (`--pk-step-back`, read by
+     the direct children), so nothing legible of it shows around a narrower child, and only the
+     child reads as active. Both fade with the child's entrance and come back when it closes. */
+  .pk-dialog-content,
+  .pk-alert-dialog-content {
+    transition-property: opacity, scale, filter, --pk-step-back;
   }
 
-  .pk-dialog-content[data-nested-dialog-open] {
+  :is(.pk-dialog-content, .pk-alert-dialog-content, .pk-sheet-content) > * {
+    opacity: var(--pk-step-back, 1);
+  }
+
+  .pk-dialog-content[data-nested-dialog-open],
+  .pk-alert-dialog-content[data-nested-dialog-open] {
+    --pk-step-back: 0;
     filter: brightness(var(--dialog-nested-dim, 0.9));
     @apply dark:[--dialog-nested-dim:0.55];
   }
@@ -781,6 +788,7 @@
         > :is(.pk-dialog-content, .pk-alert-dialog-content, .pk-sheet-content)[data-open]:not(.pk-command-dialog)
     )
     > :is(.pk-dialog-content, .pk-alert-dialog-content, .pk-sheet-content):not(.pk-command-dialog) {
+    --pk-step-back: 0;
     filter: brightness(var(--dialog-nested-dim, 0.9));
     @apply dark:[--dialog-nested-dim:0.55];
   }
@@ -835,15 +843,22 @@
     }
   }
 
-  .pk-dialog-content[data-scrolling] [data-slot="dialog-footer"] {
+  .pk-dialog-content[data-scrolling] [data-slot="dialog-footer"],
+  .pk-alert-dialog-content[data-scrolling] > [data-slot="alert-dialog-footer"] {
     @apply sticky -bottom-4 z-10;
   }
 
-  .pk-dialog-content[data-scrolling]:has([data-slot="dialog-footer"]) {
+  /* A dialog with a footer never paints the content-level hint: at the bottom of the scroll it
+     would sit on the footer's buttons, and an overflow too small to mark `data-scrolling` (a
+     pixel) would show it at full strength. The footer's own hint above its rule takes over while
+     the dialog really scrolls. */
+  .pk-dialog-content:has(> [data-slot="dialog-footer"], > form > [data-slot="dialog-footer"]),
+  .pk-alert-dialog-content:has(> [data-slot="alert-dialog-footer"]) {
     @apply after:hidden;
   }
 
-  .pk-dialog-content[data-scrolling] [data-slot="dialog-footer"]::before {
+  .pk-dialog-content[data-scrolling] [data-slot="dialog-footer"]::before,
+  .pk-alert-dialog-content[data-scrolling] > [data-slot="alert-dialog-footer"]::before {
     content: "";
     @apply pointer-events-none absolute inset-x-0 bottom-full h-6 bg-linear-to-b from-transparent to-popover opacity-0;
 
@@ -857,12 +872,6 @@
     }
   }
 
-  /* A dialog that scrolls with its footer still below the fold: the hint sits over the footer's
-     muted band, so it fades into that band, not into the white sheet. */
-  .pk-dialog-content:has(> [data-slot="dialog-footer"]:nth-last-child(1 of :not([data-slot="dialog-close"]))),
-  .pk-alert-dialog-content:has(> [data-slot="alert-dialog-footer"]:last-child) {
-    --scroll-hint-surface: color-mix(in srgb, var(--muted) 50%, var(--popover));
-  }
 
   /* The header keeps clear of the close button in the corner. */
   .pk-dialog-header {
@@ -871,7 +880,8 @@
 
   /* An opaque band (the muted tint mixed over the dialog's surface), so content scrolling under a
      sticky footer never shows through it. */
-  .pk-dialog-footer {
+  .pk-dialog-footer,
+  .pk-alert-dialog-footer {
     @apply bg-[color-mix(in_srgb,var(--muted)_50%,var(--popover))] -mx-4 -mb-4 shrink-0 rounded-b-xl border-t p-4;
   }
 
@@ -1078,10 +1088,11 @@
 
   /* Side by side, a label alone centres on its control. Only a description or an error under it,
      which makes the text taller than the control, turns the row to top alignment.
-     A leading checkbox or radio always sits on the label's first line, however many lines the label
-     wraps to: the row aligns to the top and the box drops by half the difference between a label
-     line (text-sm, leading-snug) and its own size, so on a one-line label it is still centred. A
-     trailing control (a Switch after its label) keeps centring. */
+     A checkbox, radio or switch, leading or trailing, always sits on the label's first line however
+     many lines the label wraps to: the row aligns to the top and the control drops by half the
+     difference between a label line (text-sm, leading-snug) and its own height, so on a one-line
+     label it is still centred. A taller trailing control (an Input, a Select) keeps centring on a
+     one-line label. */
   .pk-field-orientation-horizontal {
     align-items: center;
 
@@ -1089,12 +1100,16 @@
       align-items: flex-start;
     }
 
-    &:has(> :is([role="checkbox"], [role="radio"]):first-child) {
+    &:has(> :is([role="checkbox"], [role="radio"], [role="switch"])) {
       align-items: flex-start;
     }
 
-    & > :is([role="checkbox"], [role="radio"]):first-child {
+    & > :is([role="checkbox"], [role="radio"]) {
       margin-top: calc((var(--text-sm) * var(--leading-snug) - var(--spacing) * 4) / 2);
+    }
+
+    & > [role="switch"] {
+      margin-top: calc((var(--text-sm) * var(--leading-snug) - var(--switch-thumb) - 4px) / 2);
     }
   }
 
@@ -1106,12 +1121,16 @@
         align-items: flex-start;
       }
 
-      &:has(> :is([role="checkbox"], [role="radio"]):first-child) {
+      &:has(> :is([role="checkbox"], [role="radio"], [role="switch"])) {
         align-items: flex-start;
       }
 
-      & > :is([role="checkbox"], [role="radio"]):first-child {
+      & > :is([role="checkbox"], [role="radio"]) {
         margin-top: calc((var(--text-sm) * var(--leading-snug) - var(--spacing) * 4) / 2);
+      }
+
+      & > [role="switch"] {
+        margin-top: calc((var(--text-sm) * var(--leading-snug) - var(--switch-thumb) - 4px) / 2);
       }
     }
   }
@@ -1771,10 +1790,11 @@
 
   /* Under a dialog opened from it the sheet steps back, as a dialog does (MARK: Dialog). */
   .pk-sheet-content {
-    transition-property: translate, filter;
+    transition-property: translate, filter, --pk-step-back;
   }
 
   .pk-sheet-content[data-nested-dialog-open] {
+    --pk-step-back: 0;
     filter: brightness(var(--dialog-nested-dim, 0.9));
     @apply dark:[--dialog-nested-dim:0.55];
   }
@@ -1894,7 +1914,7 @@
 
   .pk-sidebar-menu-button {
     /* Selected = the accent fill and medium weight, no marker (DESIGN.md §Focus and state). */
-    @apply relative ring-sidebar-ring hover:bg-sidebar-accent hover:text-sidebar-accent-foreground active:bg-sidebar-accent active:text-sidebar-accent-foreground data-active:bg-sidebar-accent data-active:text-sidebar-accent-foreground data-open:hover:bg-sidebar-accent data-open:hover:text-sidebar-accent-foreground gap-2 rounded-md p-2 text-left text-sm group-has-data-[sidebar=menu-action]/menu-item:pr-8 group-has-data-[sidebar=menu-badge]/menu-item:pr-8 group-data-[collapsible=icon]:size-8! group-data-[collapsible=icon]:p-2! focus-visible:ring-2 data-active:font-medium;
+    @apply relative ring-sidebar-ring hover:bg-sidebar-accent hover:text-sidebar-accent-foreground active:bg-sidebar-accent active:text-sidebar-accent-foreground data-active:bg-sidebar-accent data-active:text-sidebar-accent-foreground data-open:hover:bg-sidebar-accent data-open:hover:text-sidebar-accent-foreground gap-2 rounded-md p-2 text-left text-sm group-has-data-[sidebar=menu-action]/menu-item:pr-8 group-has-data-[sidebar=menu-badge]/menu-item:pr-[max(--spacing(8),calc(var(--sidebar-menu-badge-width,0px)+--spacing(2)))] group-data-[collapsible=icon]:size-8! group-data-[collapsible=icon]:p-2! focus-visible:ring-2 data-active:font-medium;
   }
 
   .pk-sidebar-menu-button-aria {
@@ -1925,8 +1945,11 @@
     @apply text-sidebar-foreground ring-sidebar-ring hover:bg-sidebar-accent hover:text-sidebar-accent-foreground peer-hover/menu-button:text-sidebar-accent-foreground absolute top-1.5 right-1 aspect-square w-5 rounded-md p-0 peer-data-[size=default]/menu-button:top-1.5 peer-data-[size=lg]/menu-button:top-2.5 peer-data-[size=sm]/menu-button:top-1 focus-visible:ring-2 [&>svg]:size-4;
   }
 
+  /* As wide as its count, never cut. SidebarMenuBadge writes its width to the menu item as
+     --sidebar-menu-badge-width, and the menu button reserves that plus the badge's end inset and a
+     unit of air (never less than the 8 units a two-digit badge needs), so the title truncates first. */
   .pk-sidebar-menu-badge {
-    @apply text-sidebar-foreground peer-hover/menu-button:text-sidebar-accent-foreground peer-data-active/menu-button:text-sidebar-accent-foreground pointer-events-none absolute right-1 flex h-5 max-w-7 min-w-5 rounded-md px-1 text-xs font-medium peer-data-[size=default]/menu-button:top-1.5 peer-data-[size=lg]/menu-button:top-2.5 peer-data-[size=sm]/menu-button:top-1;
+    @apply whitespace-nowrap tabular-nums text-sidebar-foreground peer-hover/menu-button:text-sidebar-accent-foreground peer-data-active/menu-button:text-sidebar-accent-foreground pointer-events-none absolute right-1 flex h-5 min-w-5 rounded-md px-1 text-xs font-medium peer-data-[size=default]/menu-button:top-1.5 peer-data-[size=lg]/menu-button:top-2.5 peer-data-[size=sm]/menu-button:top-1;
   }
 
   .pk-sidebar-menu-skeleton {
@@ -2588,8 +2611,25 @@
     @apply gap-1.5 ps-1;
   }
 
+  /* The meta gives way before a path's file name is cut (TraceLine, data-meta-wrap): it takes a
+     second line under the target, starting where the title starts. */
+  .pk-trace-line[data-meta-wrap] {
+    @apply flex-wrap gap-y-0;
+  }
+
+  .pk-trace-line[data-meta-wrap] > .pk-trace-meta {
+    @apply ms-0 basis-full ps-0;
+  }
+
+  .pk-trace-line[data-meta-wrap]:has(> .pk-trace-icon:first-child) > .pk-trace-meta {
+    @apply ps-6;
+  }
+
+  /* A mark (the status icon, the chevron) sits on the row's first line, whatever its line count:
+     its box is one line tall and the glyph centres in it, so a title that wraps on a phone or a
+     meta that wraps under the target leaves the mark beside the first line of words. */
   .pk-trace-icon {
-    @apply size-4 self-center [&_svg:not([class*='size-'])]:size-4;
+    @apply h-[1lh] w-4 self-start [&_svg:not([class*='size-'])]:size-4;
   }
 
   /* A mark that ends a line (an arrow on a link, a chevron on a row that opens a sheet) sits at
@@ -2752,15 +2792,32 @@
   }
 
   /* The jump control floats over text, so it is opaque in both modes (the popover fill, never a
-     tinted outline), with a hairline and a small shadow. It sits at the scroller's inline end,
-     out of the reading line, above the stuck heads (z-1, z-2). Two classes, so it outranks any
-     Button variant passed to it. */
+     tinted outline), with a hairline and a small shadow, above the stuck heads (z-1, z-2). It is
+     centred on the scroller, never at an edge, where a column that reaches the edge keeps its
+     copy buttons, chevrons, figures and the end of the user's bubbles. Two classes, so it
+     outranks any Button variant passed to it. */
   .pk-message-scroller-button.pk-button {
-    @apply end-4 z-3 border-border bg-popover text-popover-foreground shadow-sm hover:bg-muted hover:text-foreground dark:border-border dark:bg-popover dark:hover:bg-muted;
+    @apply inset-x-0 mx-auto z-3 border-border bg-popover text-popover-foreground shadow-sm hover:bg-muted hover:text-foreground dark:border-border dark:bg-popover dark:hover:bg-muted;
   }
 
-  .pk-message-scroller-button[data-slot=message-scroller-floating-button] {
-    @apply bottom-4;
+  .pk-message-scroller-button:is([data-direction=end], [data-slot=message-scroller-floating-button]) {
+    @apply bottom-3;
+  }
+
+  /* While it shows, the transcript's foot is masked over a band that holds it, so nothing is read
+     beside it: clear up to just under the button's top (its 3-unit inset, its 7-unit height, less
+     a unit), then opaque again 3 units above it, so a line beside the button shows at no more
+     than a quarter of its ink. The band is a mask layer of its own, intersected with any scroll
+     fade (!important: the scroll-fade utilities sit in a later layer), so the fade's
+     scroll-driven reveal cannot shrink it. At the end of the transcript the button goes and the
+     band with it: the last line is whole. (`black` is the opaque stop, not a drawn colour.) */
+  .pk-message-scroller:has(> .pk-message-scroller-button:is([data-direction=end][data-active=true], [data-slot=message-scroller-floating-button])) > .pk-message-scroller-viewport {
+    --_message-scroller-band: linear-gradient(to top, transparent --spacing(9), black --spacing(13));
+    mask-image: var(--scroll-fade-mask, var(--scroll-fade-block, linear-gradient(black, black))), var(--_message-scroller-band) !important;
+    mask-composite: intersect !important;
+    mask-repeat: no-repeat !important;
+    mask-size: 100% 100% !important;
+    mask-position: 0 0 !important;
   }
 
   /* MARK: Message */
@@ -3406,6 +3463,13 @@
     @apply min-w-0;
   }
 
+  /* Every option has the control pitch (8 units), with or without a capability Badge: a Badge is 5
+     units, taller than the 20px line at a spacing unit above 0.25rem, and would grow only the rows
+     that carry one. A name that wraps still grows its row. */
+  .pk-model-selector-item {
+    @apply min-h-8;
+  }
+
   .pk-model-selector-item > [data-slot=model-selector-shortcut] {
     @apply tracking-normal;
   }
@@ -3629,8 +3693,17 @@
     @apply flex w-24 shrink-0 min-w-0 items-center;
   }
 
+  /* The pattern's column takes the rest of the row and asks for 32 units before it would wrap
+     under the effect, so a long pattern wraps inside its column (starting one gap after the effect
+     column) and the rows of a list share one anatomy down to a row of 24 + 3 + 32 units. Only as
+     the row's own item: stacked with its meta in a column of the caller's, the basis would be a
+     height. */
   .pk-permission-rule-pattern {
     @apply font-mono text-[0.8125rem];
+  }
+
+  .pk-permission-rule > .pk-permission-rule-pattern {
+    @apply grow shrink basis-32;
   }
 
   .pk-permission-rule-meta {
@@ -3800,9 +3873,6 @@
     @apply items-start!;
   }
 
-  .pk-compaction-trigger:has(.pk-compaction-text) .pk-trace-icon {
-    @apply h-[1lh] self-start!;
-  }
   .pk-compaction-content {
     @apply gap-3;
   }
@@ -3987,8 +4057,10 @@
 
   /* Centred on the bar, not in the space left beside the traffic lights: out of the flow, as wide
      as its text, and kept clear of the busier end by the same amount on both sides
-     (--title-bar-title-reserve, measured by the part), so it truncates evenly. */
-  .pk-title-bar-title[data-align="center"] {
+     (--title-bar-title-reserve, measured by the part). When the text does not fit that centred
+     room the part sets data-centred="false": the title stays in the flow after the leading
+     controls, start aligned, and truncates only at the bar's end padding. */
+  .pk-title-bar-title[data-align="center"]:not([data-centred="false"]) {
     max-width: calc(100% - 2 * var(--title-bar-title-reserve, 6rem));
     @apply absolute inset-x-0 mx-auto w-fit text-center;
   }
@@ -4192,6 +4264,16 @@
 
   .pk-page-frame[data-width="full"] > .pk-page-frame-content {
     @apply max-w-none;
+  }
+
+  /* PageFrameBleed: a sideways scroller that runs over the column's gutter to the frame's edge and
+     pads it back (the same steps as .pk-page-frame-content's px), so its content starts on the
+     gutter line and scrolls out to the edge, fading over 1.5rem there instead of being cut at the
+     gutter. scroll-fade-x draws no fade on a side with nothing past it, nor when the content fits.
+     A unit of padding above and below (taken back by the margin) keeps the items' rings and focus
+     rings out of the scroller's clip. */
+  .pk-page-frame-bleed {
+    @apply no-scrollbar min-w-0 overflow-x-auto overscroll-x-contain -my-1 py-1 -mx-4 px-4 scroll-px-4 @3xl/page-frame:-mx-6 @3xl/page-frame:px-6 @3xl/page-frame:scroll-px-6 scroll-fade-x [--scroll-fade-size:1.5rem];
   }
 
   .pk-page-header {
@@ -4856,14 +4938,28 @@
     @apply ring-ring ring-offset-background ring-2 ring-offset-2;
   }
 
-  /* The text keeps at least 14rem: actions that would squeeze it below that wrap onto their own
-     row, at the card's end, and the title gets the card's width. */
-  .pk-entity-card-orientation-horizontal {
-    @apply flex-wrap;
+  /* With actions, the text keeps at least 14rem: actions that would squeeze it below that wrap
+     onto their own row, at the card's end, and the text takes the width the media leaves. The
+     floor never exceeds that width, so the media never wraps onto a line of its own and the card
+     has at most two lines: media and text, then the actions. The two lines are spread apart
+     (align-content: space-between), so in a grid row stretched by a taller card the media and text
+     stay at the top, where the other cards' titles are, and the actions' row sits on the bottom
+     padding, on one line with theirs. A card without actions does not wrap and has no floor: its
+     text shrinks beside the media in a card of any width. */
+  .pk-entity-card-orientation-horizontal:has(> .pk-entity-card-actions) {
+    @apply flex-wrap content-between;
   }
 
-  .pk-entity-card-orientation-horizontal > .pk-entity-card-content {
+  .pk-entity-card-orientation-horizontal:has(> .pk-entity-card-actions) > .pk-entity-card-content {
     @apply min-w-[min(14rem,100%)];
+  }
+
+  .pk-entity-card-orientation-horizontal:has(> .pk-entity-card-actions):has(> .pk-entity-card-media-variant-icon) > .pk-entity-card-content {
+    @apply min-w-[min(14rem,100%-var(--spacing)*13)];
+  }
+
+  .pk-entity-card-orientation-horizontal:has(> .pk-entity-card-actions):has(> .pk-entity-card-media-variant-image) > .pk-entity-card-content {
+    @apply min-w-[min(14rem,100%-var(--spacing)*19)];
   }
 
   .pk-entity-card-orientation-horizontal > .pk-entity-card-actions {
@@ -4879,7 +4975,7 @@
   }
 
   .pk-entity-card-orientation-vertical > .pk-entity-card-media-variant-image {
-    @apply -mx-4 -mt-4 aspect-[4/3] h-auto w-[calc(100%+2rem)] rounded-none rounded-t-xl;
+    @apply -mx-4 -mt-4 aspect-[4/3] h-auto w-[calc(100%+--spacing(8))] rounded-none rounded-t-xl;
   }
 
   .pk-entity-card-content {
@@ -5333,10 +5429,24 @@
       @apply me-2 size-3.5 translate-y-0.5 accent-primary;
     }
 
-    /* A chip of code moves to the next line whole; only one longer than the line wraps, inside
-       its own box. So 'penguin-kit' never splits at its hyphen. */
+    /* A chip of code with no space in it (a token: 'penguin-kit', a path) moves to the next line
+       whole; only one longer than the line wraps, inside its own box. So 'penguin-kit' never
+       splits at its hyphen. */
     & :where(:not(pre) > code:not([data-slot])) {
       @apply inline-block max-w-full rounded-sm bg-muted px-[0.3em] py-[0.15em] align-baseline font-mono text-[0.875em] leading-snug font-medium wrap-anywhere;
+    }
+
+    /* A span of code with a space in it (a command, a phrase; MarkdownInlineCode sets data-wrap)
+       flows with the sentence: it breaks at its spaces, and only there, and every line's piece
+       keeps the chip's fill, padding and corners. */
+    & :where(:not(pre) > code:not([data-slot])[data-wrap]) {
+      @apply inline box-decoration-clone wrap-break-word;
+    }
+
+    /* Its words never split at a hyphen ('--repeat-each'): each moves whole, and only a word
+       longer than the line wraps inside itself. */
+    & :where(:not(pre) > code:not([data-slot])[data-wrap] > [data-code-word]) {
+      @apply inline-block max-w-full wrap-anywhere;
     }
 
     & :where(hr) {
@@ -5459,9 +5569,19 @@
     @apply text-xs leading-snug text-muted-foreground;
   }
 
-  /* Moves to the next line whole; only a chip longer than the line wraps, inside its own box. */
+  /* A token moves to the next line whole; only a chip longer than the line wraps, inside its own
+     box. A span with a space in it (data-wrap) flows with the sentence, breaking at its spaces,
+     each line's piece a chip of its own. */
   .pk-inline-code {
     @apply inline-block max-w-full rounded-sm bg-muted px-[0.3em] py-[0.15em] align-baseline text-[0.875em] leading-snug font-medium;
+  }
+
+  .pk-inline-code[data-wrap] {
+    @apply inline box-decoration-clone wrap-break-word;
+  }
+
+  .pk-inline-code[data-wrap] > [data-code-word] {
+    @apply inline-block max-w-full wrap-anywhere;
   }
 
   /* MARK: Markdown */
@@ -5491,6 +5611,11 @@
        font) for a mark on either side; otherwise it runs past the column and a clipping parent cuts it. */
     & > code {
       @apply max-w-[calc(100%-2.5em)] whitespace-normal;
+    }
+
+    /* A span that flows (data-wrap) breaks at its own spaces; the mark stays on its last piece. */
+    & > code[data-wrap] {
+      @apply max-w-none;
     }
   }
 
@@ -5524,8 +5649,15 @@
   }
 
   /* MARK: Mermaid */
+  /* The well: border, fill and corners. It never scrolls, so a scroll fade never dims its edge. */
   .pk-mermaid-diagram {
-    @apply rounded-xl border bg-card px-4 py-3 outline-none focus-visible:outline-2 focus-visible:outline-solid focus-visible:-outline-offset-2 focus-visible:outline-ring;
+    @apply overflow-hidden rounded-xl border bg-card;
+  }
+
+  /* The drawing scrolls inside the well, padded as the well's content; the fade and the keyboard
+     focus (an inset outline following the well's inner corners) are its own. */
+  .pk-mermaid-scroller {
+    @apply rounded-[calc(var(--radius-xl)-1px)] px-4 py-3 outline-none focus-visible:outline-2 focus-visible:outline-solid focus-visible:-outline-offset-2 focus-visible:outline-ring;
   }
 
   .pk-mermaid-skeleton {

@@ -261,7 +261,7 @@ function MessageScrollerButton({
       data-size={size}
       direction={direction}
       className={cn(
-        "pk-message-scroller-button absolute data-initial:transition-none transition-[translate,scale,opacity] duration-(--duration-enter) data-[active=false]:pointer-events-none data-[active=false]:scale-95 data-[active=false]:opacity-0 data-[active=false]:duration-(--duration-exit) data-[active=true]:translate-y-0 data-[active=true]:scale-100 data-[active=true]:opacity-100 data-[active=true]:ease-out data-[direction=end]:bottom-4 data-[direction=end]:data-[active=false]:translate-y-full data-[direction=start]:top-4 data-[direction=start]:data-[active=false]:-translate-y-full data-[direction=start]:[&_svg]:rotate-180",
+        "pk-message-scroller-button absolute data-initial:transition-none transition-[translate,scale,opacity] duration-(--duration-enter) data-[active=false]:pointer-events-none data-[active=false]:scale-95 data-[active=false]:opacity-0 data-[active=false]:duration-(--duration-exit) data-[active=true]:translate-y-0 data-[active=true]:scale-100 data-[active=true]:opacity-100 data-[active=true]:ease-out data-[direction=end]:data-[active=false]:translate-y-full data-[direction=start]:top-4 data-[direction=start]:data-[active=false]:-translate-y-full data-[direction=start]:[&_svg]:rotate-180",
         className
       )}
       render={render ?? <Button variant={variant} size={size} />}
@@ -281,8 +281,8 @@ function MessageScrollerButton({
 
 /**
  * The scroller's floating control on its own: the jump button's look (an opaque popover fill,
- * hairline and small shadow in both modes) and place (the scroller's inline end, above its
- * foot), with no scroll behaviour. For a host that drives its own scrolling (a
+ * hairline and small shadow in both modes) and place (centred above the scroller's foot, which
+ * is masked behind it while it shows), with no scroll behaviour. For a host that drives its own scrolling (a
  * `MessageScrollerFrame` transcript) and wires `onClick` itself; inside a `MessageScroller` use
  * `MessageScrollerButton`.
  */

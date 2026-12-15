@@ -1,6 +1,8 @@
 import * as React from "react"
 import { mergeProps } from "@base-ui/react/merge-props"
 import { useRender } from "@base-ui/react/use-render"
+import { useScrollFocusable } from "../lib/scroll"
+import { useComposedRefs } from "../lib/text"
 import { cn } from "../lib/utils"
 
 /**
@@ -28,6 +30,30 @@ function PageFrame({
         {children}
       </div>
     </div>
+  )
+}
+
+/**
+ * A sideways scroller in a PageFrame's column (a board of columns, a week grid, a row of chips
+ * that does not wrap) that runs out to the frame's edges instead of being cut at the gutter. It
+ * bleeds over the gutter on both sides and pads it back, so at rest its content starts on the
+ * gutter line like everything else on the page, and scrolled to the end its last item stops a
+ * gutter's width from the edge. What continues past an edge fades out over 1.5rem; content that
+ * fits has no fade. While it overflows it is a tab stop, so the arrow keys scroll it (pass
+ * `aria-label` to name it). Put it directly in the PageFrame's column; `className` styles the
+ * scroller (its height, for a grid that fills the page).
+ */
+function PageFrameBleed({ className, ref, tabIndex, ...props }: React.ComponentProps<"div">) {
+  const scrollRef = useScrollFocusable<HTMLDivElement>(tabIndex)
+  const composedRef = useComposedRefs(scrollRef, ref)
+  return (
+    <div
+      ref={composedRef}
+      data-slot="page-frame-bleed"
+      tabIndex={tabIndex}
+      className={cn("pk-page-frame-bleed", className)}
+      {...props}
+    />
   )
 }
 
@@ -151,6 +177,7 @@ function PageHeaderMore({ className, ...props }: React.ComponentProps<"div">) {
 
 export {
   PageFrame,
+  PageFrameBleed,
   PageHeader,
   PageHeaderMedia,
   PageHeaderContent,

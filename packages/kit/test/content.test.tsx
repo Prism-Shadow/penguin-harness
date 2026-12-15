@@ -32,10 +32,11 @@ describe("diff", () => {
 describe("Markdown", () => {
   it("keeps the punctuation after a code chip on the chip's line, ASCII and full-width", () => {
     const en = renderToStaticMarkup(<Markdown>{"It runs `pnpm test`. Then `lint`, done"}</Markdown>)
-    expect(en).toContain('<span class="pk-markdown-code-punct"><code>pnpm test</code>.</span> Then')
+    // A span with a space flows word by word (d3 K1-04); the mark still stays on its last piece.
+    expect(en).toContain('<span class="pk-markdown-code-punct"><code data-wrap="true"><span data-code-word="">pnpm</span> <span data-code-word="">test</span></code>.</span> Then')
     expect(en).toContain('<span class="pk-markdown-code-punct"><code>lint</code>,</span> done')
     const zh = renderToStaticMarkup(<Markdown>{"运行 `pnpm test`。然后"}</Markdown>)
-    expect(zh).toContain('<span class="pk-markdown-code-punct"><code>pnpm test</code>。</span>然后')
+    expect(zh).toContain('<span class="pk-markdown-code-punct"><code data-wrap="true"><span data-code-word="">pnpm</span> <span data-code-word="">test</span></code>。</span>然后')
     const plain = renderToStaticMarkup(<Markdown>{"Run `ls` now"}</Markdown>)
     expect(plain).not.toContain("pk-markdown-code-punct")
   })

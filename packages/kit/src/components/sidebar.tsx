@@ -5,7 +5,7 @@ import * as React from "react"
 import { mergeProps } from "@base-ui/react/merge-props"
 import { useRender } from "@base-ui/react/use-render"
 import { cva, type VariantProps } from "class-variance-authority"
-import { truncateText, useOverflowTitle } from "../lib/text"
+import { truncateText, useComposedRefs, useOverflowTitle } from "../lib/text"
 import { cn } from "../lib/utils"
 import { useKitStrings } from "./kit-provider"
 
@@ -446,7 +446,7 @@ function SidebarSeparator({
     <Separator
       data-slot="sidebar-separator"
       data-sidebar="separator"
-      className={cn("pk-sidebar-separator w-auto", className)}
+      className={cn("pk-sidebar-separator data-horizontal:w-auto", className)}
       {...props}
     />
   )
@@ -681,13 +681,33 @@ function SidebarMenuAction({
   })
 }
 
+/* A count is the badge's only fact, so it is never cut: the badge is as wide as its text. It
+   writes its width to the menu item (--sidebar-menu-badge-width), and the menu button reserves
+   that much end padding, so the title gives up the space and truncates first. */
 function SidebarMenuBadge({
   className,
   children,
+  ref,
   ...props
 }: React.ComponentProps<"div">) {
+  const own = React.useRef<HTMLDivElement | null>(null)
+  React.useLayoutEffect(() => {
+    const badge = own.current
+    const item = badge?.parentElement
+    if (!badge || !item) return
+    const write = () => item.style.setProperty("--sidebar-menu-badge-width", `${badge.getBoundingClientRect().width}px`)
+    write()
+    const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(write)
+    observer?.observe(badge)
+    return () => {
+      observer?.disconnect()
+      item.style.removeProperty("--sidebar-menu-badge-width")
+    }
+  }, [])
+  const setRef = useComposedRefs(own, ref)
   return (
     <div
+      ref={setRef}
       data-slot="sidebar-menu-badge"
       data-sidebar="menu-badge"
       className={cn(
@@ -696,7 +716,7 @@ function SidebarMenuBadge({
       )}
       {...props}
     >
-      {truncateText(children, undefined, { titled: props.title == null })}
+      {children}
     </div>
   )
 }

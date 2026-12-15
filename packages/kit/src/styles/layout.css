@@ -258,7 +258,6 @@
 @source inline("data-[align-trigger=true]:px-px");
 @source inline("data-[align=end]:flex-row-reverse");
 @source inline("data-[chips=true]:min-w-(--anchor-width)");
-@source inline("data-[direction=end]:bottom-4");
 @source inline("data-[direction=end]:data-[active=false]:translate-y-full");
 @source inline("data-[direction=start]:[&_svg]:rotate-180");
 @source inline("data-[direction=start]:data-[active=false]:-translate-y-full");

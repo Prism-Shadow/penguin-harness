@@ -8,7 +8,9 @@ component: true
 
 <ComponentPreview name="truncate-demo" />
 
-A path cut in the middle keeps its file name. When the row is too short for the first few characters of the head, the head is only the ellipsis (`…/refresh.ts`), never a lone letter; when even the tail does not fit, the tail is cut at its start (`…esh.test.ts`), so its end still shows. While the text is cut it carries the full text as a `title`; screen readers and copy always get all of it.
+A path cut in the middle reads the same way in every row: whole when it fits, otherwise `…/` and its whole file name (`…/release-notes.md`). Only when that does not fit either is the name cut inside its stem, keeping its start and its extension (`windows-progr….nsh`).
+
+An ID cut in the middle keeps its last characters. While the text is cut, its `title` holds the full text, screen readers and copy get all of it, and the cut follows the row when it widens.
 
 ## Installation
 

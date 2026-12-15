@@ -77,10 +77,11 @@ function PermissionRulePattern({ className, title, children, ...props }: React.C
   return (
     <code
       data-slot="permission-rule-pattern"
-      // One line, never broken inside a token; a pattern too long for it ends in an ellipsis and
-      // gives its full text on hover.
-      title={title ?? (typeof children === "string" ? children : undefined)}
-      className={cn("pk-permission-rule-pattern block min-w-0 truncate", className)}
+      // Its own column beside the effect: a pattern too long for one line wraps inside that
+      // column (at spaces, inside a token only when the token alone is wider), never under the
+      // badge, so every row of a list keeps the same anatomy.
+      title={title}
+      className={cn("pk-permission-rule-pattern block min-w-0 wrap-break-word", className)}
       {...props}
     >
       {children}

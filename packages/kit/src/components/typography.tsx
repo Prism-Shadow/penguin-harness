@@ -131,13 +131,35 @@ function Text({
 }
 
 /** A code span in running text: a path, a command, an identifier. */
-function InlineCode({ className, ...props }: React.ComponentProps<"code">) {
+/**
+ * The words of a code span that flows (`data-wrap`), each in its own part so it moves whole and
+ * never splits at a hyphen; the spaces between stay text, so a copy reads as typed.
+ */
+function codeWords(text: string) {
+  return text.split(/(\s+)/).map((part, i) =>
+    part === "" ? null : /^\s+$/.test(part) ? part : (
+      <span key={i} data-code-word="">
+        {part}
+      </span>
+    )
+  )
+}
+
+/**
+ * Code inside a sentence. A token (no space: a name, a path) moves to the next line whole; a span
+ * with a space in it (a command) flows with the sentence and breaks at its spaces (`data-wrap`).
+ */
+function InlineCode({ className, children, ...props }: React.ComponentProps<"code">) {
+  const wrap = typeof children === "string" && /\s/.test(children.trim())
   return (
     <code
       data-slot="inline-code"
-      className={cn("pk-inline-code font-mono wrap-anywhere", className)}
+      data-wrap={wrap || undefined}
+      className={cn("pk-inline-code font-mono", !wrap && "wrap-anywhere", className)}
       {...props}
-    />
+    >
+      {wrap ? codeWords(children) : children}
+    </code>
   )
 }
 

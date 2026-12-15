@@ -2,6 +2,7 @@
 
 import * as React from "react"
 import { AlertDialog as AlertDialogPrimitive } from "@base-ui/react/alert-dialog"
+import { useBlockScroll } from "../lib/block-scroll"
 import { initialFocusOutsideFooter } from "../lib/focus"
 import { useComposedRefs } from "../lib/text"
 import { cn } from "../lib/utils"
@@ -54,7 +55,9 @@ function AlertDialogContent({
   size?: "default" | "sm"
 }) {
   const popupRef = React.useRef<HTMLDivElement>(null)
-  const composedRef = useComposedRefs(popupRef, ref)
+  const [popup, setPopup] = React.useState<HTMLDivElement | null>(null)
+  const composedRef = useComposedRefs(popupRef, ref, setPopup)
+  useBlockScroll(popup)
   return (
     <AlertDialogPortal>
       <AlertDialogOverlay />

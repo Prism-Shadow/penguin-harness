@@ -212,14 +212,17 @@ function Mermaid({
 
 /**
  * Smallest scale a diagram is drawn at to fit its column; below it, the diagram scrolls instead.
- * 13 / 14: a 14px label never drops under 13px, so every diagram on a page reads at one size.
+ * 12 / 14: a 14px label never drops under 12px, the kit's smallest UI text, so a diagram a little
+ * wider than its column still fits and every diagram on a page stays legible.
  */
-const MIN_SCALE = 13 / LABEL_SIZE
+const MIN_SCALE = 12 / LABEL_SIZE
 
 /**
  * The drawn SVG, at its natural size: Mermaid caps its width at the drawing's own (never
  * upscaled). It shrinks to fit a narrow column, but never below MIN_SCALE, so its labels stay
- * 13–14px: past that it scrolls sideways, and is a tab stop while it does.
+ * 12–14px: past that it scrolls sideways, and is a tab stop while it does. The well (border, fill,
+ * corners) is the outer box and stays whole; only the drawing inside scrolls and fades at its
+ * edges.
  */
 function MermaidDiagram({ html, label }: { html: { __html: string }; label: string }) {
   const ref = useScrollFocusable<HTMLDivElement>()
@@ -229,14 +232,16 @@ function MermaidDiagram({ html, label }: { html: { __html: string }; label: stri
     if (svg && width) svg.style.minWidth = `${Math.round(width * MIN_SCALE)}px`
   }, [html, ref])
   return (
-    <div
-      ref={ref}
-      data-slot="mermaid-diagram"
-      role="img"
-      aria-label={label}
-      className="pk-mermaid-diagram min-w-0 scroll-fade-x scrollbar-thin overflow-x-auto [&>svg]:mx-auto [&>svg]:h-auto [&>svg]:max-w-full"
-      dangerouslySetInnerHTML={html}
-    />
+    <div data-slot="mermaid-diagram" className="pk-mermaid-diagram min-w-0">
+      <div
+        ref={ref}
+        data-slot="mermaid-scroller"
+        role="img"
+        aria-label={label}
+        className="pk-mermaid-scroller min-w-0 scroll-fade-x scrollbar-thin overflow-x-auto [&>svg]:mx-auto [&>svg]:h-auto [&>svg]:max-w-full"
+        dangerouslySetInnerHTML={html}
+      />
+    </div>
   )
 }
 

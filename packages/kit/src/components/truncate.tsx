@@ -20,6 +20,25 @@ function splitTail(text: string, tail: number | "segment" | undefined) {
   return [text.slice(0, at), text.slice(at)] as const
 }
 
+/**
+ * A path's last segment in three parts: the separator, the stem, and the end a stem cut keeps (the
+ * extension, `.nsh`, or a trailing separator). A dotfile (`/.env`) and a name with a long or no
+ * extension have no end: the whole name is the stem.
+ */
+function splitName(segment: string) {
+  const sep = /^[/\\]/.test(segment) ? segment.charAt(0) : ""
+  const name = segment.slice(sep.length)
+  if (/[/\\]$/.test(name)) return { sep, stem: name.slice(0, -1), end: name.slice(-1) }
+  const dot = name.lastIndexOf(".")
+  if (dot > 0 && name.length - dot <= 8) return { sep, stem: name.slice(0, dot), end: name.slice(dot) }
+  return { sep, stem: name, end: "" }
+}
+
+/** A tail that is a path's last segment (it starts at a separator and has a name after it). */
+function isPathTail(head: string, tail: string) {
+  return head.length > 0 && /^[/\\][^/\\]/.test(tail)
+}
+
 const ellipsisWidths = new Map<string, number>()
 
 /** The width of "…" in an element's font, measured once per font on a canvas. */
@@ -28,7 +47,12 @@ function ellipsisWidth(style: CSSStyleDeclaration) {
   if (!font) return undefined
   let width = ellipsisWidths.get(font)
   if (width === undefined) {
-    const context = document.createElement("canvas").getContext?.("2d")
+    let context: CanvasRenderingContext2D | null = null
+    try {
+      context = document.createElement("canvas").getContext?.("2d") ?? null
+    } catch {
+      context = null
+    }
     if (!context) return undefined
     context.font = font
     width = context.measureText("…").width
@@ -42,9 +66,9 @@ function ellipsisWidth(style: CSSStyleDeclaration) {
  * one character of space is left between the ellipsis and the tail. This narrows the head to the
  * characters that show plus the ellipsis, so the tail starts right after it.
  */
-function closeGap(head: HTMLElement) {
+function closeGap(head: HTMLElement, force = false) {
   const text = head.firstChild
-  if (!(text instanceof Text) || head.scrollWidth <= head.clientWidth + 1) return
+  if (!(text instanceof Text) || (!force && head.scrollWidth <= head.clientWidth + 1)) return
   if (typeof document.createRange !== "function") return
   const range = document.createRange()
   if (typeof range.getBoundingClientRect !== "function") return
@@ -76,22 +100,39 @@ function closeGap(head: HTMLElement) {
   if (shown > 0 && shown + dots + 0.5 < box.width) head.style.maxWidth = `${shown + dots + 0.5}px`
 }
 
+type CutMode = "none" | "head" | "collapsed" | "tail" | "stem"
+
 /**
- * How a middle cut spends the room it has (px), from the parts' natural widths:
+ * How a middle cut spends the room it has (px), from the parts' natural widths.
  *
- * - `"none"`: everything fits.
+ * A path (`path: true`, the tail is its last segment `/refresh.ts`) has one rule at every width:
+ *
+ * - `"none"`: the whole path fits.
+ * - `"collapsed"`: the ellipsis and the whole file name, `…/refresh.ts`. The head is never shown
+ *   in part, so a list of paths cut at different widths all reads the same way.
+ * - `"stem"`: only when `…/name` alone does not fit, the file name keeps its start and its
+ *   extension and is cut inside its stem (`windows-progr….nsh`). It is never cut at its start.
+ *
+ * Any other middle cut (an ID, a numeric `tail`):
+ *
  * - `"head"`: the head is cut with an ellipsis and the tail shows whole (at least `minHead`, the
  *   first few characters of the head plus the ellipsis, fits before the tail).
- * - `"collapsed"`: the head is only the ellipsis, the tail shows whole (`…/refresh.ts`): never a
- *   head letter without its ellipsis.
- * - `"tail"`: the tail alone does not fit; it is cut at its start (`…esh.test.ts`) so its end,
- *   the part the middle cut exists to keep, still shows.
+ * - `"collapsed"`: the head is only the ellipsis and the tail shows whole: never a head letter
+ *   without its ellipsis.
+ * - `"tail"`: the tail alone does not fit; it is cut at its start so its end still shows.
  */
 function middleCut(
   room: number,
-  { head, tail, minHead, dots }: { head: number; tail: number; minHead: number; dots: number }
-): "none" | "head" | "collapsed" | "tail" {
+  {
+    head,
+    tail,
+    minHead,
+    dots,
+    path = false,
+  }: { head: number; tail: number; minHead: number; dots: number; path?: boolean }
+): CutMode {
   if (room + 0.5 >= head + tail) return "none"
+  if (path) return room + 0.5 >= dots + tail ? "collapsed" : "stem"
   if (room - tail >= minHead) return "head"
   if (room - tail >= dots) return "collapsed"
   return "tail"
@@ -106,6 +147,21 @@ function textReach(el: HTMLElement, count: number) {
   range.setStart(text, 0)
   range.setEnd(text, Math.min(count, text.length))
   return range.getBoundingClientRect().width
+}
+
+/**
+ * An element's natural width in fractional px: the extent of its text, whatever box it is laid out
+ * in. `scrollWidth` rounds, and a rounded sum can exceed the room the same text fills exactly,
+ * which would cut a path that fits.
+ */
+function naturalWidth(el: HTMLElement) {
+  if (typeof document.createRange === "function") {
+    const range = document.createRange()
+    range.selectNodeContents(el)
+    const width = typeof range.getBoundingClientRect === "function" ? range.getBoundingClientRect().width : 0
+    if (width > 0) return width
+  }
+  return el.scrollWidth
 }
 
 /** Inline styles a cut state sets on the parts; cleared before every measure. */
@@ -145,7 +201,9 @@ function closeTailGap(tail: HTMLElement, dots: number) {
   if (shown + dots + 0.5 < room + dots) tail.style.maxWidth = `${shown + dots + 0.5}px`
 }
 
-function resetParts(head: HTMLElement | undefined, tail: HTMLElement | undefined) {
+const NAME_STYLE_KEYS = ["display", "minWidth", "maxWidth", "overflow", "textOverflow", "flexShrink", "position", "width", "height", "clipPath"] as const
+
+function resetParts(el: HTMLElement, head: HTMLElement | undefined, tail: HTMLElement | undefined) {
   if (head) {
     for (const key of ["maxWidth", "minWidth", "position", "width", "height", "overflow", "clipPath"] as const) head.style[key] = ""
     delete head.dataset.headCollapsed
@@ -153,8 +211,54 @@ function resetParts(head: HTMLElement | undefined, tail: HTMLElement | undefined
   if (tail) {
     tail.style.direction = ""
     tail.style.maxWidth = ""
+    tail.style.flexShrink = ""
     delete tail.dataset.tailCut
+    delete tail.dataset.stemCut
+    for (const part of tail.querySelectorAll<HTMLElement>("[data-truncate-name], [data-truncate-name] > span")) {
+      for (const key of NAME_STYLE_KEYS) part.style[key] = ""
+    }
   }
+  const spacer = el.querySelector<HTMLElement>(":scope > [data-truncate-spacer]")
+  if (spacer) {
+    spacer.style.display = "none"
+    spacer.style.width = ""
+  }
+}
+
+/**
+ * While the head is off the line, an invisible spacer after the tail keeps claiming the head's
+ * width (it gives way before anything else), so the Truncate stays as wide as the room it has.
+ * When the row widens its box widens with it and the observer measures again, instead of keeping
+ * a cut the row no longer needs.
+ */
+function holdRoom(el: HTMLElement, width: number) {
+  const spacer = el.querySelector<HTMLElement>(":scope > [data-truncate-spacer]")
+  if (!spacer || !(width > 0)) return
+  Object.assign(spacer.style, { display: "block", width: `${Math.ceil(width)}px`, minWidth: "0", flexShrink: "1000" })
+}
+
+/**
+ * A path cut inside its file name: the separator leaves the line (a screen reader still reads it),
+ * the stem gives way with its own ellipsis, and the extension stays whole after it.
+ */
+function cutStem(tail: HTMLElement) {
+  const name = tail.querySelector<HTMLElement>("[data-truncate-name]")
+  if (!name) return
+  tail.style.flexShrink = "1"
+  tail.dataset.stemCut = ""
+  Object.assign(name.style, { display: "flex", minWidth: "0" })
+  const sep = name.querySelector<HTMLElement>("[data-truncate-name-part=sep]")
+  const stem = name.querySelector<HTMLElement>("[data-truncate-name-part=stem]")
+  const end = name.querySelector<HTMLElement>("[data-truncate-name-part=end]")
+  if (sep) Object.assign(sep.style, SR_ONLY)
+  if (end) end.style.flexShrink = "0"
+  if (!stem) return
+  Object.assign(stem.style, { minWidth: "0", overflow: "hidden", textOverflow: "ellipsis" })
+  // The name alone may just fit where `…/name` did not: it is still cut, so the ellipsis always
+  // says a part is missing, and a bare name never reads as a file at the root.
+  if (stem.scrollWidth <= stem.clientWidth + 0.5 && stem.clientWidth > 1) stem.style.maxWidth = `${stem.clientWidth - 1}px`
+  // Its text ends at a whole character: the extension follows the ellipsis with no gap.
+  closeGap(stem, true)
 }
 
 /**
@@ -162,12 +266,15 @@ function resetParts(head: HTMLElement | undefined, tail: HTMLElement | undefined
  * says where the cut goes:
  *
  * - `"end"` (the default) for names and prose, where the start says the most.
- * - `"middle"` for paths, URLs, branch names and IDs, where the end tells two items apart: the
- *   head is cut and the tail (the file name, the last characters of an ID) always shows.
+ * - `"middle"` for paths, URLs, branch names and IDs, where the end tells two items apart. A path
+ *   shows whole, or as `…/` and its whole file name, or (only when that does not fit) as its file
+ *   name cut inside the stem with the extension kept (`windows-progr….nsh`). An ID keeps its last
+ *   characters and cuts the head.
  *
  * While the text is cut, it carries its full text as a `title`. The DOM always holds the full
  * text, so a screen reader reads all of it and a selection copies all of it. Pass a plain string
- * as `children`.
+ * as `children`. A middle cut publishes `data-cut` (its state) and, for a path, `data-keep`: the
+ * px width of `…/name`, the least it needs before the file name is cut.
  */
 function Truncate({
   children,
@@ -184,6 +291,8 @@ function Truncate({
 }) {
   const ref = React.useRef<HTMLSpanElement>(null)
   const [head, end] = position === "middle" ? splitTail(children, tail) : [children, ""]
+  const path = position === "middle" && isPathTail(head, end)
+  const name = path ? splitName(end) : undefined
   const [cut, setCut] = React.useState(false)
   const [collapsed, setCollapsed] = React.useState(false)
 
@@ -191,32 +300,38 @@ function Truncate({
     const el = ref.current
     if (!el) return
     const update = () => {
+      // Hidden (a closed row, display:none): nothing to measure, keep the last state.
+      if (el.getClientRects().length === 0) return
       const parts = Array.from(el.querySelectorAll<HTMLElement>("[data-truncate-part]"))
       const headPart = parts.find((p) => p.dataset.truncatePart === "head")
       const tailPart = parts.find((p) => p.dataset.truncatePart === "tail")
       // Measure at the widths the row gives, with no state of an earlier pass applied. Every
       // decision below comes from the room (the container), never from a width set here, so a
       // pass never undoes itself.
-      resetParts(headPart, tailPart)
+      resetParts(el, headPart, tailPart)
       if (!headPart || !tailPart) {
         setCollapsed(false)
-        setCut(parts.some((p) => p.scrollWidth > p.clientWidth + 1))
+        const over = parts.some((p) => p.scrollWidth > p.clientWidth + 1)
+        setCut(over)
+        el.dataset.cut = over ? "end" : "none"
         return
       }
       const dots = ellipsisWidth(getComputedStyle(headPart))
-      const minHead = textReach(headPart, 3)
+      const minHead = path ? 0 : textReach(headPart, 3)
       if (dots === undefined || minHead === undefined) {
         setCollapsed(false)
-        setCut(parts.some((p) => p.scrollWidth > p.clientWidth + 1))
+        const over = parts.some((p) => p.scrollWidth > p.clientWidth + 1)
+        setCut(over)
+        el.dataset.cut = over ? "head" : "none"
         closeGap(headPart)
         return
       }
-      const mode = middleCut(el.clientWidth, {
-        head: headPart.scrollWidth,
-        tail: tailPart.scrollWidth,
-        minHead: minHead + dots,
-        dots,
-      })
+      const headWidth = naturalWidth(headPart)
+      const tailWidth = naturalWidth(tailPart)
+      if (path) el.dataset.keep = String(Math.ceil(dots + tailWidth))
+      const room = el.getBoundingClientRect().width || el.clientWidth
+      const mode = middleCut(room, { head: headWidth, tail: tailWidth, minHead: minHead + dots, dots, path })
+      el.dataset.cut = mode
       setCut(mode !== "none")
       setCollapsed(mode === "collapsed")
       if (mode === "head") closeGap(headPart)
@@ -226,6 +341,12 @@ function Truncate({
         // character would show a bare letter instead.
         Object.assign(headPart.style, SR_ONLY)
         headPart.dataset.headCollapsed = ""
+        holdRoom(el, headWidth)
+      } else if (mode === "stem") {
+        Object.assign(headPart.style, SR_ONLY)
+        headPart.dataset.headCollapsed = ""
+        cutStem(tailPart)
+        holdRoom(el, headWidth + dots)
       } else if (mode === "tail") {
         // The head leaves the line (a screen reader still reads it) and the tail is cut at its
         // start: laid out right to left its overflow is at the start, while its own text stays
@@ -235,13 +356,20 @@ function Truncate({
         tailPart.style.direction = "rtl"
         tailPart.dataset.tailCut = ""
         closeTailGap(tailPart, dots)
+        holdRoom(el, headWidth)
       }
     }
     update()
     const observer = new ResizeObserver(update)
     observer.observe(el)
-    return () => observer.disconnect()
-  }, [children, position, tail])
+    // A web font that arrives late changes every width measured above.
+    const fonts = typeof document !== "undefined" ? document.fonts : undefined
+    fonts?.addEventListener?.("loadingdone", update)
+    return () => {
+      observer.disconnect()
+      fonts?.removeEventListener?.("loadingdone", update)
+    }
+  }, [children, position, tail, path])
 
   return (
     <span
@@ -265,11 +393,20 @@ function Truncate({
       ) : null}
       {end ? (
         <span data-truncate-part="tail" className="max-w-full min-w-0 shrink-0 truncate whitespace-pre">
-          <bdi dir="ltr">{end}</bdi>
+          {name ? (
+            <bdi dir="ltr" data-truncate-name="">
+              {name.sep ? <span data-truncate-name-part="sep">{name.sep}</span> : null}
+              <span data-truncate-name-part="stem">{name.stem}</span>
+              {name.end ? <span data-truncate-name-part="end">{name.end}</span> : null}
+            </bdi>
+          ) : (
+            <bdi dir="ltr">{end}</bdi>
+          )}
         </span>
       ) : null}
+      {position === "middle" && head ? <span aria-hidden="true" data-truncate-spacer="" style={{ display: "none" }} /> : null}
     </span>
   )
 }
 
-export { Truncate, splitTail, middleCut }
+export { Truncate, splitTail, splitName, middleCut }

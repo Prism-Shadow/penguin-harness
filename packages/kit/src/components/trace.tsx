@@ -24,21 +24,74 @@ function Trace({ className, ...props }: React.ComponentProps<"div">) {
 }
 
 /**
+ * A row's meta gives way before its target's file name is cut: when the line cannot hold the
+ * title, the target's least form (`…/name`, its Truncate's `data-keep`) and the meta side by side,
+ * the meta takes a second line under the target (`data-meta-wrap`). The decision comes from the
+ * line's width and the parts' natural widths, never from the target's cut state, so it cannot
+ * flip back and forth.
+ */
+function useMetaWrap(ref: React.RefObject<HTMLSpanElement | null>) {
+  React.useEffect(() => {
+    const line = ref.current
+    if (!line || typeof ResizeObserver === "undefined") return
+    const update = () => {
+      if (line.getClientRects().length === 0) return
+      const target = line.querySelector<HTMLElement>(":scope > .pk-trace-target")
+      const meta = line.querySelector<HTMLElement>(":scope > .pk-trace-meta")
+      const keep = Number(target?.querySelector<HTMLElement>("[data-slot=truncate]")?.dataset.keep)
+      if (!target || !meta || !(keep > 0)) {
+        delete line.dataset.metaWrap
+        return
+      }
+      const wrapped = "metaWrap" in line.dataset
+      delete line.dataset.metaWrap
+      const style = getComputedStyle(line)
+      const gap = Number.parseFloat(style.columnGap) || 0
+      const items = Array.from(line.children).filter(
+        (child): child is HTMLElement =>
+          child instanceof HTMLElement && child.getClientRects().length > 0 && getComputedStyle(child).position !== "absolute"
+      )
+      let need = keep + gap * Math.max(0, items.length - 1)
+      for (const item of items) if (item !== target) need += item.getBoundingClientRect().width
+      const wrap = need > line.clientWidth + 0.5
+      if (wrap) line.dataset.metaWrap = ""
+      else if (wrapped) delete line.dataset.metaWrap
+    }
+    update()
+    const observer = new ResizeObserver(update)
+    observer.observe(line)
+    const fonts = document.fonts
+    fonts?.addEventListener?.("loadingdone", update)
+    return () => {
+      observer.disconnect()
+      fonts?.removeEventListener?.("loadingdone", update)
+    }
+  })
+}
+
+/**
  * One row of work, the full width of its list, with a fixed anatomy:
  * `TraceIcon`, `TraceTitle` (what was done, a word or two), `TraceTarget` (what it was done to: a
  * path, a command, a query; it takes the free space and is the part that truncates) and
  * `TraceMeta` (a duration, a count, `+12 −3`; at the row's end, never cut). Every row of a list
- * is set alike (14px, regular, muted): a failed row is told by its mark and its word.
+ * is set alike (14px, regular, muted): a failed row is told by its mark and its word. When a path
+ * target would otherwise be cut inside its file name, the meta moves under the target
+ * (`data-meta-wrap`).
  */
 function TraceLine({
   className,
   status,
+  ref,
   ...props
 }: React.ComponentProps<"span"> & {
   status?: "running" | "error" | "pending"
 }) {
+  const lineRef = React.useRef<HTMLSpanElement>(null)
+  const composedRef = useComposedRefs(lineRef, ref)
+  useMetaWrap(lineRef)
   return (
     <span
+      ref={composedRef}
       data-slot="trace-line"
       data-status={status}
       className={cn(
@@ -84,7 +137,8 @@ function TraceTitle({ className, ref, ...props }: React.ComponentProps<"span">) 
  * What the row acted on, after the title: a path, a command, a query, or a short description.
  * It takes the row's free space and is the part that gives way. `code` sets it in the code face.
  * A code target with no space (a path, an ID) is cut in the middle, so the file name at its end
- * survives (`src/…/refresh.ts`, `…/refresh.ts` when room is short); a command (it has a space)
+ * survives: a path shows whole or as `…/refresh.ts`, and only when that does not fit is the name
+ * cut inside its stem with its extension kept (`refresh.te….ts`); a command (it has a space)
  * and any other target are cut at the end, so the command reads in order (`curl -T .env pas…`).
  * `position` overrides where the cut goes. The full text is the title while it is cut. Pass a
  * plain string to get the cut; other children are cut at the end.

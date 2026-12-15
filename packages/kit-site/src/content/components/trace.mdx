@@ -143,9 +143,9 @@ Set `status` on `TraceLine` when a step is running, has failed or hasn't started
 
 ## Description
 
-Keep the `TraceTitle` to a word or two that says what was done. Put what it was done to, such as a path, a command or a query, in a `TraceTarget` after the title. The target takes the row’s free space and is the part that truncates; with `code` it is set in the code face and cut in the middle, so the file name at its end stays visible.
+Keep the `TraceTitle` to a word or two that says what was done. Put what it was done to, such as a path, a command or a query, in a `TraceTarget` after the title. The target takes the row’s free space and is the part that truncates; with `code` it is set in the code face and cut in the middle, so the file name at its end stays visible: a path shows whole or as `…/name` (see [Truncate](/docs/components/truncate)).
 
-Put figures such as a diff stat, a duration or a count in a `TraceMeta`. It sits at the row’s end in tabular figures and is never cut, so the figures of a list form one column. `TraceDescription` is for a short fact that should follow the title directly.
+Put figures such as a diff stat, a duration or a count in a `TraceMeta`. It sits at the row’s end in tabular figures and is never cut, so the figures of a list form one column; on a row too narrow for the title, `…/name` and the meta, it moves under the target instead of the file name being cut. `TraceDescription` is for a short fact that should follow the title directly.
 
 <ComponentPreview
   name="trace-description"
@@ -458,7 +458,7 @@ What the row acts on, after the title: a path, a command or a query. It takes th
 | Prop        | Type                  | Default                             | Description                                                                                   |
 | ----------- | --------------------- | ----------------------------------- | --------------------------------------------------------------------------------------------- |
 | `code`      | `boolean`             | `false`                             | Set the target in the code face and cut it in the middle. Use it for a path, a command or an ID. |
-| `position`  | `"end" \| "middle"`   | `"middle"` with `code`, else `"end"` | Where a string child is cut. A middle cut keeps the last path segment, or the last word of a command. |
+| `position`  | `"end" \| "middle"`   | `"middle"` with `code`, else `"end"` | Where a string child is cut. A middle cut keeps the last path segment; a command (it has a space) is cut at the end. |
 | `title`     | `string`              | -                                   | The tooltip, instead of the full text.                                                        |
 | `className` | `string`              | -                                   | Additional classes to apply to the target.                                                    |
 

@@ -123,7 +123,7 @@ TitleBar
 
 A page’s title, description and actions.
 
-- Exports: `PageFrame`, `PageHeader`, `PageHeaderMedia`, `PageHeaderContent`, `PageHeaderTitle`, `PageHeaderDescription`, `PageHeaderActions`, `PageHeaderSecondary`, `PageHeaderMore`
+- Exports: `PageFrame`, `PageFrameBleed`, `PageHeader`, `PageHeaderMedia`, `PageHeaderContent`, `PageHeaderTitle`, `PageHeaderDescription`, `PageHeaderActions`, `PageHeaderSecondary`, `PageHeaderMore`
 - Full page, every example's source inline: `/docs/components/page-header.md` on the kit site
 
 ### Usage
@@ -155,14 +155,15 @@ import {
 
 ```text
 PageFrame
-└── PageHeader
-    ├── PageHeaderMedia
-    ├── PageHeaderContent
-    │   ├── PageHeaderTitle
-    │   └── PageHeaderDescription
-    └── PageHeaderActions
-        ├── PageHeaderSecondary
-        └── PageHeaderMore
+├── PageHeader
+│   ├── PageHeaderMedia
+│   ├── PageHeaderContent
+│   │   ├── PageHeaderTitle
+│   │   └── PageHeaderDescription
+│   └── PageHeaderActions
+│       ├── PageHeaderSecondary
+│       └── PageHeaderMore
+└── PageFrameBleed
 ```
 
 `PageFrame` is the frame of a top-level page: the page’s scroller and one centered column inside it. Put the `PageHeader` first, then the page’s sections. Every page in a frame has the same width and padding, and the scrollbar’s room is always reserved, so a title keeps its place from page to page.

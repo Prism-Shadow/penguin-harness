@@ -80,9 +80,12 @@ describe("TitleBar", () => {
       </TitleBar>
     )
     expect(html).toContain('data-align="center"')
-    const body = rule('.pk-title-bar-title[data-align="center"]')
+    // d3-i2-components-006: centred only while the text fits the centred room; otherwise the part
+    // sets data-centred="false" and the title stays in the flow (start aligned, flex-1, truncate).
+    const body = rule('.pk-title-bar-title[data-align="center"]:not([data-centred="false"])')
     expect(body).toContain("max-width: calc(100% - 2 * var(--title-bar-title-reserve, 6rem));")
     expect(body).toContain("absolute inset-x-0 mx-auto w-fit")
+    expect(html).toContain("flex-1 truncate")
   })
 
   it("rounds the last Windows caption button into the window's corner", () => {
