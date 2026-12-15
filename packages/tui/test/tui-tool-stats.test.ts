@@ -84,9 +84,14 @@ describe("renderToolStats", () => {
     expect(strip(rg)).toBe("  exit 1 · 18ms · 0 matches");
     expect(rc(ex(1, 50))).toContain("\x1b[31mexit 1\x1b[0m");
     const bg = { background: true, processId: "proc-7a", rawOutputBytes: 2_048 };
-    expect(r({ phase: "background", elapsedMs: 3_200, command: bg })).toBe(
-      "  background · proc-7a · 3.2s · 2 KiB",
-    );
+    const bgM = live(60_000, null, 0, {
+      phase: "background",
+      isLive: false,
+      outputState: "settled",
+      command: bg,
+    });
+    expect(r(bgM)).toBe("  background · proc-7a · 1m · 2 KiB");
+    expect(r(bgM, "zh")).toBe("  后台运行 · proc-7a · 1m · 2 KiB");
     const diff = { addedLines: 5, removedLines: 2 };
     const edit = rc({ elapsedMs: 14, result: { kind: "file_edit", replacements: 2, diff } });
     expect(edit).toContain("\x1b[32m+5\x1b[0m");

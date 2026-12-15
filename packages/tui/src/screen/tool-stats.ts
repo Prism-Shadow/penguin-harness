@@ -139,7 +139,6 @@ function buildSegments(m: ToolCallMetrics, zh: boolean, t: ScreenTheme): string[
     if (isNonNeg(m.elapsedMs)) out.push(t.dim(fmtCompactMs(m.elapsedMs)));
     push(bytes);
     if (m.subagent) pushSub();
-    else if (isNonNeg(m.lastOutputAgeMs)) out.push(ageSeg(m.lastOutputAgeMs, "last", "最近输出"));
     push(mcp);
     return out;
   }
