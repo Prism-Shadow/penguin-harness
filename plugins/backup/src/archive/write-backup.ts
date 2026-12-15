@@ -30,6 +30,7 @@ import {
   type BackupManifest,
   type BackupPlugin,
   type BackupRecipient,
+  type BackupTrigger,
   type SecretRecord,
 } from "../format/index.js";
 import { projectPathFiles, recordedWorkspaces } from "@prismshadow/penguin-core/data-root";
@@ -77,6 +78,8 @@ export interface BackupOptions {
   passphrase?: string;
   /** Carries the secrets, encrypted to this public key (scheduled backups). */
   recipient?: BackupRecipient;
+  /** What makes this backup, recorded in its manifest; `manual` when left out. */
+  trigger?: BackupTrigger;
   /** Workspaces outside the data root to pack, by path. */
   includeWorkspaces?: readonly string[];
   includeLogs?: boolean;
@@ -312,6 +315,7 @@ export async function writeBackup(opts: BackupOptions): Promise<BackupResult> {
   const manifest: BackupManifest = {
     format: BACKUP_FORMAT,
     createdAt: at.toISOString(),
+    trigger: opts.trigger ?? "manual",
     app: { version: opts.appVersion, webDbMigrations: measure.migrations },
     source: {
       os: process.platform,

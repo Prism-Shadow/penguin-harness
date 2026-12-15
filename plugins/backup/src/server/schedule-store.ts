@@ -3,7 +3,7 @@
  * `server_settings`, one value per key, JSON):
  *
  * - `backup:schedule` — the settings the page saves, and the X25519 public key the secrets are
- *   encrypted to with its private half sealed under the passphrase (core's
+ *   encrypted to with its private half sealed under the passphrase (../format's
  *   `createBackupRecipient`). The passphrase itself is never stored.
  * - `backup:schedule-record` — this install's runs: the moment the schedule was saved (a weekly
  *   schedule's weekday, and no slot before it is ever caught up), the last run and the last
@@ -14,7 +14,7 @@
  *
  * What is read back is checked field by field; a value that does not parse reads as never set.
  */
-import type { BackupRecipient } from "@prismshadow/penguin-core/backup";
+import type { BackupRecipient } from "../format/index.js";
 import type { BackupSchedule, BackupScheduleRun } from "../types.js";
 import { TIME_OF_DAY } from "./schedule-slots.js";
 

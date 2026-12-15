@@ -15,7 +15,7 @@
  *   schedule's public key instead of a passphrase, and its folder is not remembered as the
  *   dialog's proposal.
  */
-import type { BackupRecipient } from "@prismshadow/penguin-core/backup";
+import type { BackupRecipient, BackupTrigger } from "../format/index.js";
 import {
   BackupError,
   writeBackup,
@@ -59,6 +59,8 @@ export interface AutomaticBackupRequest {
 /** How one backup is written, beyond what the dialog asks for. */
 interface RunOptions {
   recipient?: BackupRecipient;
+  /** Recorded in the manifest: retention deletes only automatic backups. */
+  trigger: BackupTrigger;
   /** Its folder becomes the dialog's next proposal. */
   remember: boolean;
 }
@@ -83,7 +85,7 @@ export class BackupJobs {
 
   /** Starts a backup; throws {@link BackupBusyError} while one runs. */
   start(req: BackupStartRequest): BackupJob {
-    return this.begin(req, { remember: true }).job;
+    return this.begin(req, { trigger: "manual", remember: true }).job;
   }
 
   /**
@@ -93,7 +95,11 @@ export class BackupJobs {
   startAutomatic(req: AutomaticBackupRequest): { job: BackupJob; ended: Promise<BackupJob> } {
     return this.begin(
       { folder: req.folder, includeWorkspaces: [], includeLogs: false },
-      { ...(req.recipient !== undefined ? { recipient: req.recipient } : {}), remember: false },
+      {
+        ...(req.recipient !== undefined ? { recipient: req.recipient } : {}),
+        trigger: "schedule",
+        remember: false,
+      },
     );
   }
 
@@ -184,6 +190,7 @@ export class BackupJobs {
         out: req.folder,
         ...(req.passphrase !== undefined ? { passphrase: req.passphrase } : {}),
         ...(opts.recipient !== undefined ? { recipient: opts.recipient } : {}),
+        trigger: opts.trigger,
         includeWorkspaces: req.includeWorkspaces,
         includeLogs: req.includeLogs,
         runningSessions: running,

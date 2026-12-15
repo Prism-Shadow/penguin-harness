@@ -39,11 +39,19 @@ export interface BackupPlugin {
   source: "registry" | "archive";
 }
 
+/**
+ * What made a backup: a person (the page, `penguin backup`) or automatic backups. Retention deletes
+ * only automatic ones.
+ */
+export type BackupTrigger = "manual" | "schedule";
+
 /** `backup.json`. */
 export interface BackupManifest {
   format: number;
   /** When the copy began (ISO). */
   createdAt: string;
+  /** What made it; a manifest written before the field existed reads as `manual`. */
+  trigger: BackupTrigger;
   app: {
     version: string;
     /**
@@ -161,6 +169,7 @@ export function parseManifest(text: string): BackupManifest {
     ...(doc as object),
     format,
     createdAt,
+    trigger: doc.trigger === "schedule" ? "schedule" : "manual",
     app: { ...app, version: app.version, webDbMigrations: stringList(app.webDbMigrations) },
     source: {
       ...source,

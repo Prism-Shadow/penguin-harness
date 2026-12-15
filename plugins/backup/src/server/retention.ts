@@ -1,13 +1,14 @@
 /**
  * Automatic backups' retention: after one is written, the folder keeps the newest `keep` of this
- * install's backups and the older ones are deleted. A file is this install's when its name is a
+ * install's automatic backups and the older ones are deleted. A file counts when its name is a
  * backup's (`isBackupFileName`) and its manifest says it was made from this data root
- * (`source.installId`). Nothing else in the folder is ever touched: another install's backups, a
- * file that cannot be read as a backup, a folder, anything under another name.
+ * (`source.installId`) by automatic backups (`trigger: "schedule"`). Nothing else in the folder is
+ * ever touched or counted: a backup a person made (an absent `trigger` reads as one), another
+ * install's backups, a file that cannot be read as a backup, a folder, anything under another name.
  */
 import fs from "node:fs/promises";
 import path from "node:path";
-import { isBackupFileName, readBackupManifest } from "@prismshadow/penguin-core/backup";
+import { isBackupFileName, readBackupManifest } from "../format/index.js";
 
 export interface RetentionResult {
   /** The files deleted. */
@@ -16,7 +17,7 @@ export interface RetentionResult {
   failed: Array<{ file: string; message: string }>;
 }
 
-/** This install's backups in `folder`, newest first. */
+/** This install's automatic backups in `folder`, newest first. */
 async function ownBackups(
   folder: string,
   installId: string,
@@ -27,7 +28,7 @@ async function ownBackups(
     if (!entry.isFile() || !isBackupFileName(entry.name)) continue;
     const file = path.join(folder, entry.name);
     const manifest = await readBackupManifest(file).catch(() => null);
-    if (manifest?.source.installId !== installId) continue;
+    if (manifest?.source.installId !== installId || manifest.trigger !== "schedule") continue;
     const createdAt = Date.parse(manifest.createdAt);
     if (!Number.isFinite(createdAt)) continue;
     own.push({ file, createdAt });
@@ -36,7 +37,7 @@ async function ownBackups(
 }
 
 /**
- * Deletes this install's backups in `folder` beyond the newest `keep`. Without an install id
+ * Deletes this install's automatic backups in `folder` beyond the newest `keep`. Without an install id
  * (a data root that could not store one) no file can be told to be this install's, so none is.
  */
 export async function pruneBackups(

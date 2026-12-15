@@ -1,6 +1,7 @@
 /**
  * Automatic backups (PRFC-0049 D9): off until an admin turns them on; then every day, or every
- * week, at the time set, into the folder set, keeping the newest `keep` of this install's backups.
+ * week, at the time set, into the folder set, keeping the newest `keep` of this install's automatic
+ * backups.
  *
  * - **When.** The server's local clock, checked at most a minute apart and at the slot itself
  *   (./schedule-slots.ts). A slot missed while the server was off runs once, shortly after the
@@ -12,13 +13,15 @@
  *   server holds no passphrase, and restoring one of these backups asks for the one set.
  * - **The folder** must be there when it runs: a removable drive not connected or a network folder
  *   not mounted is a failure, never a folder made on the computer's own disk in its place.
- * - **After a backup**, retention (./retention.ts) deletes this install's older backups in the
- *   folder; nothing else in it is touched.
+ * - **What it writes** is marked `trigger: "schedule"` in its manifest. After a backup, retention
+ *   (./retention.ts) deletes this install's older automatic backups in the folder; backups made by
+ *   hand and anything else in it are neither counted nor touched.
+ * - **A restore's pause** (the start holds) does not stop them: they read no hold.
  * - **What is recorded** (./schedule-store.ts): the last run with its outcome, file and size, the
  *   last success, and how many failed in a row; every admin's page is told each change.
  */
 import fs from "node:fs/promises";
-import { createBackupRecipient, type BackupRecipient } from "@prismshadow/penguin-core/backup";
+import { createBackupRecipient, type BackupRecipient } from "../format/index.js";
 import { BackupError } from "../archive/index.js";
 import type {
   BackupScheduleRequest,

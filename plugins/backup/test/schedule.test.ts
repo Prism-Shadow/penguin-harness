@@ -12,7 +12,10 @@
  *   the automatic one runs, a start by hand is refused. Never two at once.
  * - Given a folder that also holds another install's backup, a file that only looks like a
  *   backup, an unrelated file and a folder, retention keeps the newest `keep` of this install's
- *   backups and touches nothing else.
+ *   automatic backups and touches nothing else.
+ * - Given backups made by hand in the same folder (one from before manifests named their trigger),
+ *   retention neither counts nor deletes them: only automatic backups, marked `schedule`, count.
+ * - Given a restore's pause held (the start holds), automatic backups still run.
  * - Given the secrets on, each backup carries them encrypted to the schedule's key: restored
  *   through the restore the CLI runs, the passphrase brings them back and a wrong one is refused.
  *   The passphrase is in none of the server's settings.
@@ -23,10 +26,12 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { isBackupFileName } from "@prismshadow/penguin-core/backup";
 import { openDatabase } from "@prismshadow/penguin-library-db";
-import { restoreBackup } from "@prismshadow/penguin-server/restore";
+import { START_HOLDS_KEY, startHoldsValue } from "@prismshadow/penguin-library-setting/start-holds";
 import { rootLayout, writeBackup } from "../src/archive/index.js";
+import { isBackupFileName, readBackupManifest } from "../src/format/index.js";
+import { restoreDataRoot, type RestoreOptions } from "../src/restore/index.js";
+import { webDbRestoreStore } from "../src/restore/web-db-store.js";
 import { BackupBusyError, BackupJobs } from "../src/server/jobs.js";
 import { BackupScheduler, type SchedulerTimers } from "../src/server/scheduler.js";
 import type { BackupScheduleRequest, BackupScheduleStatus } from "../src/types.js";
@@ -129,6 +134,10 @@ const daily = (over: Partial<BackupScheduleRequest> = {}): BackupScheduleRequest
   secrets: false,
   ...over,
 });
+
+function restore(opts: Omit<RestoreOptions, "store" | "appVersion">) {
+  return restoreDataRoot({ ...opts, store: webDbRestoreStore(), appVersion: "0.2.22" });
+}
 
 const backupsIn = async (dir: string) =>
   (await fs.readdir(dir)).filter((name) => isBackupFileName(name)).sort();
@@ -275,6 +284,53 @@ describe("automatic backups", () => {
     expect(await fs.readFile(path.join(folder, "notes.txt"), "utf8")).toBe("mine\n");
   });
 
+  it("count and delete only automatic backups, never the ones made by hand", async () => {
+    // A backup by hand from before manifests named their trigger, and one from now.
+    const old = await writeBackup({
+      layout: rootLayout(root),
+      dbPath: path.join(root, "web.db"),
+      out: folder,
+      pluginSecretFields: () => [],
+      appVersion: "0.2.22",
+      installId: INSTALL,
+      now: () => at(1, 8),
+    });
+    const manifest = await readBackupManifest(old.file);
+    expect(manifest.trigger).toBe("manual");
+    const { jobs, scheduler } = server();
+    clock = at(13, 9);
+    const byHand = jobs.start({ folder, includeWorkspaces: [], includeLogs: false });
+    await jobs.idle();
+    expect(jobs.current()).toMatchObject({ id: byHand.id, state: "done" });
+
+    clock = at(14, 9);
+    await scheduler.save(daily({ keep: 1 }));
+    for (const day of [14, 15]) {
+      clock = at(day, 10);
+      await scheduler.check();
+    }
+    expect(await backupsIn(folder)).toEqual([
+      path.basename(old.file),
+      "PenguinHarness-backup-2026-12-13-0900.tar.gz",
+      "PenguinHarness-backup-2026-12-15-1000.tar.gz",
+    ]);
+    const last = (await scheduler.status()).lastSuccess!.file!;
+    expect((await readBackupManifest(last)).trigger).toBe("schedule");
+  });
+
+  it("keep running while a restore's pause holds the server's schedules", async () => {
+    settings.set(
+      START_HOLDS_KEY,
+      startHoldsValue({ since: at(14, 8).toISOString(), parts: ["schedules", "messaging"] }),
+    );
+    const { scheduler } = server();
+    await scheduler.save(daily());
+    clock = at(14, 10);
+    await scheduler.check();
+    expect(await backupsIn(folder)).toEqual(["PenguinHarness-backup-2026-12-14-1000.tar.gz"]);
+    expect((await scheduler.status()).lastRun?.outcome).toBe("done");
+  });
+
   it("carry the secrets encrypted to the schedule's key, which the passphrase opens", async () => {
     const { scheduler } = server();
     const saved = await scheduler.save(daily({ secrets: true, passphrase: PASSPHRASE }));
@@ -287,7 +343,7 @@ describe("automatic backups", () => {
     const file = (await scheduler.status()).lastSuccess!.file!;
 
     await expect(
-      restoreBackup({
+      restore({
         archive: file,
         root: path.join(base, "wrong"),
         passphrase: "not it",
@@ -296,7 +352,7 @@ describe("automatic backups", () => {
     ).rejects.toMatchObject({ code: "wrong_passphrase" });
 
     const target = path.join(base, "restored");
-    const report = await restoreBackup({
+    const report = await restore({
       archive: file,
       root: target,
       passphrase: PASSPHRASE,

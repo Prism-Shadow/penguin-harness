@@ -20,6 +20,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Command } from "commander";
 import { registerBackupCommand } from "../src/cli/backup.js";
 import { backupEn, type BackupMessages } from "../src/cli/backup.messages.js";
+import { restoreEn } from "../src/cli/restore.messages.js";
 import type { BackupScheduleStatus } from "../src/types.js";
 
 /** A stand-in for the CLI host's bundle: only what the backup command reads of it. */
@@ -30,6 +31,7 @@ const messages: BackupMessages = {
     get: (_target, key) => () => `client: ${String(key)}`,
   }),
   ...backupEn,
+  ...restoreEn,
 };
 
 const SAVED: BackupScheduleStatus = {

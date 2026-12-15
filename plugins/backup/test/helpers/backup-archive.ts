@@ -37,6 +37,7 @@ export function manifestFor(over: {
   return {
     format: over.format ?? 1,
     createdAt: "2026-12-01T09:30:00.000Z",
+    trigger: "manual",
     app: { version: over.version ?? "0.2.22", webDbMigrations: over.migrations ?? ["m1", "m2"] },
     source: {
       os: over.os ?? "linux",
