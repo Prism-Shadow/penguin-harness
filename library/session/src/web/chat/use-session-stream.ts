@@ -153,6 +153,7 @@ const IDLE_OLDER: OlderHistoryState = {
   error: null,
   errorCause: null,
   beyondTail: false,
+  held: false,
 };
 const NO_TRANSFER: HistoryTransfer = { window: null, older: null, fill: null };
 
