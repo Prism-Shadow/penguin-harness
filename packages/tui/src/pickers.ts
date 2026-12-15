@@ -352,25 +352,29 @@ export function buildResumePickerOptions(
   };
 }
 
-/** Builds picker options for selecting a thinking level. */
+/** Builds picker options for selecting a thinking level, constrained to `levels` when >= 2. */
 export function buildThinkingPickerOptions(
   currentLevel: string | undefined,
   copy: TuiCopy,
+  levels: readonly DefaultChatThinkingLevel[] = DEFAULT_CHAT_THINKING_LEVELS,
 ): PickerOptions<DefaultChatThinkingLevel> {
-  const items: PickerItem<DefaultChatThinkingLevel>[] = DEFAULT_CHAT_THINKING_LEVELS.map(
-    (level) => ({
-      id: level,
-      label: level,
-      value: level,
-      current: currentLevel === level,
-    }),
-  );
+  const selectable = levels.length >= 2 ? levels : DEFAULT_CHAT_THINKING_LEVELS;
+  const items: PickerItem<DefaultChatThinkingLevel>[] = selectable.map((level) => ({
+    id: level,
+    label: level,
+    value: level,
+    current: currentLevel === level,
+  }));
+  const initialSelectedId =
+    currentLevel !== undefined && selectable.includes(currentLevel as DefaultChatThinkingLevel)
+      ? currentLevel
+      : undefined;
 
   return {
     title: copy.pickers.thinkingTitle,
     subtitle: copy.pickers.thinkingSubtitle,
     items,
-    ...(currentLevel !== undefined ? { initialSelectedId: currentLevel } : {}),
+    ...(initialSelectedId !== undefined ? { initialSelectedId } : {}),
     searchable: false,
   };
 }

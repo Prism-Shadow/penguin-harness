@@ -7,7 +7,10 @@
  * for every shared command (`/thinking`, `/switch-model`, `/compact`, `/clear`, `/verbose`,
  * `/goal`, `/exit`, `/quit`, and dynamically discovered plugin composer modes).
  */
-import { DEFAULT_CHAT_THINKING_LEVELS } from "@prismshadow/penguin-core";
+import {
+  DEFAULT_CHAT_THINKING_LEVELS,
+  type DefaultChatThinkingLevel,
+} from "@prismshadow/penguin-core";
 import {
   parseSlashCommand,
   type ParsedSlashCommand,
@@ -142,6 +145,7 @@ export interface PluginModeDescriptor {
 export interface BuildTuiCommandsOptions {
   readonly copy: TuiCopy;
   readonly getModels: () => readonly ModelChoice[];
+  readonly getThinkingLevels?: () => readonly DefaultChatThinkingLevel[];
   readonly pluginModes?: readonly PluginModeDescriptor[];
 }
 
@@ -209,11 +213,10 @@ export function buildTuiSlashCommands(opts: BuildTuiCommandsOptions): ScreenSlas
     return null;
   };
 
+  const getThinkingLevels = opts.getThinkingLevels ?? (() => DEFAULT_CHAT_THINKING_LEVELS);
   const thinkingCompletions = (prefix: string): CompletionOption[] | null => {
     const query = prefix.trim().toLowerCase();
-    const matched = DEFAULT_CHAT_THINKING_LEVELS.filter((level) =>
-      query ? level.startsWith(query) : true,
-    );
+    const matched = getThinkingLevels().filter((level) => (query ? level.startsWith(query) : true));
     return matched.length > 0 ? matched.map((level) => ({ value: level, label: level })) : null;
   };
 
@@ -282,7 +285,7 @@ export function buildTuiSlashCommands(opts: BuildTuiCommandsOptions): ScreenSlas
     {
       name: "thinking",
       description: copy.commands.thinkingDesc,
-      argumentHint: `[${DEFAULT_CHAT_THINKING_LEVELS.join("|")}]`,
+      argumentHint: `[${getThinkingLevels().join("|")}]`,
       getArgumentCompletions: thinkingCompletions,
     },
     {

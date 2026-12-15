@@ -14,18 +14,30 @@ import {
 import type { Messages, ModelsResponse, ServerClient } from "@prismshadow/penguin-server/cli";
 import { checkModelReadinessNotice } from "@prismshadow/penguin-cli-runtime/interactive/bootstrap";
 import type { InteractiveSession } from "@prismshadow/penguin-cli-runtime/interactive/session";
+import {
+  formatThinkingOutcome,
+  resolveThinkingModelDetails,
+} from "@prismshadow/penguin-cli-runtime/interactive/slash-commands";
+import type { ThinkingOutcome } from "@prismshadow/penguin-cli-runtime/interactive/types";
 import { projectModels } from "@prismshadow/penguin-cli-runtime/server-session";
 import {
   formatModelLabel,
   type ModelTarget,
   type SwitchModelCommandResult,
 } from "@prismshadow/penguin-cli-runtime/switch-model-command";
-import type { ThinkingCommandResult } from "@prismshadow/penguin-cli-runtime/thinking-command";
+import {
+  appliedOnModel,
+  thinkingChoices,
+  type ModelThinkingFacts,
+  type ThinkingCommandResult,
+} from "@prismshadow/penguin-cli-runtime/thinking-command";
 import type { Transcript } from "@prismshadow/penguin-cli-runtime/transcript";
 import {
   activeModelLabel,
   activeModelTarget,
   activeThinkingDisplay,
+  lookupActiveModelThinking,
+  resolveThinkingLevels,
   type ScreenSyncController,
 } from "./chrome.js";
 import type { TuiCopy } from "./copy.js";
@@ -99,12 +111,27 @@ export interface ModelActionsController {
   cycleThinking(): Promise<void>;
 }
 
+/**
+ * Resolves the effective thinking level on the current model (`appliesAs` target when the model
+ * constrains the ladder to >= 2 levels and `raw` is unrepresented; otherwise `raw` unchanged).
+ */
+export function effectiveThinkingLevel(
+  thinking: ModelThinkingFacts | undefined,
+  raw: string | undefined,
+): string | undefined {
+  if (raw === undefined || thinkingChoices(thinking) === undefined) return raw;
+  return appliedOnModel(thinking, raw) ?? raw;
+}
+
 /** Computes the next selectable thinking level on the ladder, wrapping around from the end. */
-export function nextThinkingLevel(current: string | undefined): DefaultChatThinkingLevel {
-  const levels = DEFAULT_CHAT_THINKING_LEVELS;
-  if (current === undefined) return levels[0]!;
-  const idx = levels.indexOf(current as DefaultChatThinkingLevel);
-  return idx < 0 ? levels[0]! : levels[(idx + 1) % levels.length]!;
+export function nextThinkingLevel(
+  current: string | undefined,
+  levels: readonly DefaultChatThinkingLevel[] = DEFAULT_CHAT_THINKING_LEVELS,
+): DefaultChatThinkingLevel {
+  const ladder = levels.length >= 2 ? levels : DEFAULT_CHAT_THINKING_LEVELS;
+  if (current === undefined) return ladder[0]!;
+  const idx = ladder.indexOf(current as DefaultChatThinkingLevel);
+  return idx < 0 ? ladder[0]! : ladder[(idx + 1) % ladder.length]!;
 }
 
 /** Creates the model, credential-wizard, and thinking controller for `runTui`. */
@@ -518,27 +545,48 @@ export function createModelActionsController(deps: ModelActionsDeps): ModelActio
     });
   };
 
+  const emitThinkingOutcome = (outcome: ThinkingOutcome): void => {
+    const [primary, ...extra] = formatThinkingOutcome(outcome, deps.t);
+    if (primary === undefined) return;
+    switch (outcome.kind) {
+      case "invalid":
+      case "error":
+        deps.addNotice(primary, "error");
+        break;
+      case "current":
+      case "pinned":
+        deps.addNotice(primary, "info");
+        break;
+      case "held":
+        flashNotice(primary, "success");
+        break;
+    }
+    for (const note of extra) {
+      deps.addNotice(note, "info");
+    }
+  };
+
+  const resolveCurrentModelThinking = async (
+    gen: number,
+  ): Promise<ModelThinkingFacts | undefined> => {
+    const session = deps.getSession();
+    const cached = lookupActiveModelThinking(session, deps.getCachedModels());
+    if (cached.known) return cached.thinking;
+    if (session.session !== null && session.session.projectId !== session.projectId) {
+      const facts = await session.modelThinking();
+      if (gen !== deps.getGeneration() || deps.isLeaving()) return undefined;
+      return facts;
+    }
+    const fresh = await refreshModels(gen);
+    if (gen !== deps.getGeneration() || deps.isLeaving()) return undefined;
+    return lookupActiveModelThinking(deps.getSession(), fresh).thinking;
+  };
+
   const applyThinkingNow = async (parsed: ThinkingCommandResult, gen: number): Promise<void> => {
     if (gen !== deps.getGeneration() || deps.isLeaving()) return;
     const outcome = await deps.getSession().applyThinkingCommand(parsed);
     if (gen !== deps.getGeneration() || deps.isLeaving()) return;
-    switch (outcome.kind) {
-      case "invalid":
-        deps.addNotice(deps.t.error(deps.t.thinkingInvalid(outcome.value)), "error");
-        break;
-      case "current":
-        deps.addNotice(deps.t.thinkingCurrent(outcome.label), "info");
-        break;
-      case "held":
-        flashNotice(deps.t.thinkingHeld(outcome.level), "success");
-        break;
-      case "pinned":
-        deps.addNotice(deps.t.thinkingSet(outcome.level), "info");
-        break;
-      case "error":
-        deps.addNotice(deps.t.error(outcome.message), "error");
-        break;
-    }
+    emitThinkingOutcome(outcome);
     deps.chrome.sync();
   };
 
@@ -550,14 +598,36 @@ export function createModelActionsController(deps: ModelActionsDeps): ModelActio
     if (!screen || !deps.guardOverlayAllowed()) return;
     const gen = deps.getGeneration();
     const token = deps.nextOverlayToken();
-    const current = activeThinkingDisplay(deps.getSession(), deps.getTranscript());
-    const picked = await screen.openPicker(buildThinkingPickerOptions(current, deps.copy));
+    const thinking = await resolveCurrentModelThinking(gen);
+    const liveScreen = deps.getScreen();
+    if (!liveScreen || !deps.isOverlayCurrent(gen, token)) return;
+    const levels = resolveThinkingLevels(thinking);
+    const current = effectiveThinkingLevel(
+      thinking,
+      activeThinkingDisplay(deps.getSession(), deps.getTranscript()),
+    );
+    const picked = await liveScreen.openPicker(
+      buildThinkingPickerOptions(current, deps.copy, levels),
+    );
     if (!picked || !deps.isOverlayCurrent(gen, token)) return;
-    if (picked.value === current) {
-      deps.addNotice(deps.t.thinkingCurrent(deps.getSession().thinkingLevelLabel()), "info");
-      return;
-    }
-    await applyThinking({ ok: true, level: picked.value }, gen);
+    await enqueueThinking(async () => {
+      if (gen !== deps.getGeneration() || deps.isLeaving()) return;
+      const latestCurrent = effectiveThinkingLevel(
+        thinking,
+        activeThinkingDisplay(deps.getSession(), deps.getTranscript()),
+      );
+      if (picked.value === latestCurrent) {
+        const label = deps.getSession().thinkingLevelLabel();
+        emitThinkingOutcome({
+          kind: "current",
+          label,
+          ...resolveThinkingModelDetails(thinking, label, deps.t),
+        });
+        deps.chrome.sync();
+        return;
+      }
+      await applyThinkingNow({ ok: true, level: picked.value }, gen);
+    });
   };
 
   const cycleThinking = async (): Promise<void> => {
@@ -575,8 +645,23 @@ export function createModelActionsController(deps: ModelActionsDeps): ModelActio
       ) {
         return;
       }
-      const current = activeThinkingDisplay(deps.getSession(), deps.getTranscript());
-      const next = nextThinkingLevel(current);
+      const thinking = await resolveCurrentModelThinking(gen);
+      const screenAfter = deps.getScreen();
+      if (
+        !screenAfter ||
+        deps.isLeaving() ||
+        gen !== deps.getGeneration() ||
+        deps.isApprovalActive() ||
+        screenAfter.hasOverlay()
+      ) {
+        return;
+      }
+      const levels = resolveThinkingLevels(thinking);
+      const current = effectiveThinkingLevel(
+        thinking,
+        activeThinkingDisplay(deps.getSession(), deps.getTranscript()),
+      );
+      const next = nextThinkingLevel(current, levels);
       await applyThinkingNow({ ok: true, level: next }, gen);
     });
   };

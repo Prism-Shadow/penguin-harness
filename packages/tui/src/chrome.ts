@@ -5,6 +5,10 @@
  * unchanged `banner`, `footer`, `queued`, `activity`, `models`, `editorPlaceholder`, and `items`
  * fields so `BannerComponent`, `FooterBar`, and `QueueBar` retain their cached rendered lines.
  */
+import {
+  DEFAULT_CHAT_THINKING_LEVELS,
+  type DefaultChatThinkingLevel,
+} from "@prismshadow/penguin-core";
 import type { Messages, ModelsResponse } from "@prismshadow/penguin-server/cli";
 import { formatNoModelLabel } from "@prismshadow/penguin-cli-runtime/interactive/bootstrap";
 import type { InteractiveSession } from "@prismshadow/penguin-cli-runtime/interactive/session";
@@ -16,6 +20,10 @@ import {
   formatModelLabel,
   type ModelTarget,
 } from "@prismshadow/penguin-cli-runtime/switch-model-command";
+import {
+  thinkingChoices,
+  type ModelThinkingFacts,
+} from "@prismshadow/penguin-cli-runtime/thinking-command";
 import type { Transcript, TranscriptState } from "@prismshadow/penguin-cli-runtime/transcript";
 import { buildTuiSlashCommands, type PluginModeDescriptor } from "./commands.js";
 import type { TuiCopy } from "./copy.js";
@@ -142,6 +150,59 @@ export function activeThinkingDisplay(
     return session.session.thinkingLevel ?? transcript.session.thinkingLevel;
   }
   return session.pending?.thinkingLevel;
+}
+
+/**
+ * Looks up the active model's thinking facts from the cached model list (`cachedModels`, falling
+ * back to `session.models`). Returns `known: true` when the cached list matches the session's
+ * project and covers the active model (or no model is active), and `known: false` when a fetch
+ * is needed before relying on the fallback ladder.
+ */
+export function lookupActiveModelThinking(
+  session: InteractiveSession,
+  cachedModels: ModelsResponse | undefined,
+): { readonly known: boolean; readonly thinking: ModelThinkingFacts | undefined } {
+  const models = cachedModels ?? session.models;
+  if (models === undefined) return { known: false, thinking: undefined };
+  if (session.session !== null && session.session.projectId !== session.projectId) {
+    return { known: false, thinking: undefined };
+  }
+  const target = activeModelTarget(session, models);
+  if (target === undefined) return { known: true, thinking: undefined };
+  const row = models.models.find(
+    (m) => m.provider === target.provider && m.modelId === target.modelId,
+  );
+  if (row === undefined) return { known: false, thinking: undefined };
+  return { known: true, thinking: row.thinking };
+}
+
+/** Active model's thinking facts from the cached model list (synchronous, no network I/O). */
+export function activeModelThinking(
+  session: InteractiveSession,
+  cachedModels: ModelsResponse | undefined,
+): ModelThinkingFacts | undefined {
+  return lookupActiveModelThinking(session, cachedModels).thinking;
+}
+
+/**
+ * Selectable thinking levels for a model: its distinct reported levels where at least two are
+ * known, otherwise core's full six-level `DEFAULT_CHAT_THINKING_LEVELS` fallback.
+ */
+export function resolveThinkingLevels(
+  thinking: ModelThinkingFacts | undefined,
+): readonly DefaultChatThinkingLevel[] {
+  const choices = thinkingChoices(thinking);
+  if (choices === undefined) return DEFAULT_CHAT_THINKING_LEVELS;
+  const valid: DefaultChatThinkingLevel[] = [];
+  for (const level of choices) {
+    if (
+      (DEFAULT_CHAT_THINKING_LEVELS as readonly string[]).includes(level) &&
+      !valid.includes(level as DefaultChatThinkingLevel)
+    ) {
+      valid.push(level as DefaultChatThinkingLevel);
+    }
+  }
+  return valid.length >= 2 ? valid : DEFAULT_CHAT_THINKING_LEVELS;
 }
 
 function bannerModelLabel(
@@ -513,6 +574,17 @@ export function createScreenSync(deps: ScreenSyncDeps): ScreenSyncController {
     return cachedModelChoices;
   };
 
+  const getThinkingLevels = (): readonly DefaultChatThinkingLevel[] =>
+    resolveThinkingLevels(activeModelThinking(deps.getSession(), deps.getCachedModels()));
+
+  const buildCommands = () =>
+    buildTuiSlashCommands({
+      copy: deps.copy,
+      getModels: getModelChoices,
+      getThinkingLevels,
+      pluginModes: deps.getPluginModes(),
+    });
+
   const buildInitialState = (opts: { readonly toolsExpanded: boolean }): ScreenState => {
     const session = deps.getSession();
     const transcript = deps.getTranscript();
@@ -567,11 +639,7 @@ export function createScreenSync(deps: ScreenSyncDeps): ScreenSyncController {
       queued,
       activity,
       footer,
-      commands: buildTuiSlashCommands({
-        copy: deps.copy,
-        getModels: getModelChoices,
-        pluginModes: deps.getPluginModes(),
-      }),
+      commands: buildCommands(),
       models,
       toolsExpanded: opts.toolsExpanded,
       thinkingVisible: false,
@@ -596,6 +664,7 @@ export function createScreenSync(deps: ScreenSyncDeps): ScreenSyncController {
     let queued: QueuedMessage[] | undefined;
     let activity: ScreenActivity | undefined;
     let footer: FooterState | undefined;
+    let commands: ReturnType<typeof buildTuiSlashCommands> | undefined;
     let models: ModelChoice[] | undefined;
     let editorPlaceholder: string | undefined;
 
@@ -680,6 +749,7 @@ export function createScreenSync(deps: ScreenSyncDeps): ScreenSyncController {
     if (nextModels !== lastModels) {
       lastModels = nextModels;
       models = nextModels;
+      commands = buildCommands();
       changed = true;
     }
 
@@ -699,6 +769,7 @@ export function createScreenSync(deps: ScreenSyncDeps): ScreenSyncController {
       ...(queued !== undefined ? { queued } : {}),
       ...(activity !== undefined ? { activity } : {}),
       ...(footer !== undefined ? { footer } : {}),
+      ...(commands !== undefined ? { commands } : {}),
       ...(models !== undefined ? { models } : {}),
       ...(editorPlaceholder !== undefined ? { editorPlaceholder } : {}),
     });
@@ -716,13 +787,7 @@ export function createScreenSync(deps: ScreenSyncDeps): ScreenSyncController {
   const refreshCommands = (): void => {
     const screen = deps.getScreen();
     if (!screen || deps.isLeaving()) return;
-    screen.setCommands(
-      buildTuiSlashCommands({
-        copy: deps.copy,
-        getModels: getModelChoices,
-        pluginModes: deps.getPluginModes(),
-      }),
-    );
+    screen.setCommands(buildCommands());
   };
 
   const cancelPending = (): void => {
