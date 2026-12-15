@@ -1,4 +1,4 @@
-import { FileTextIcon, ListChecksIcon, ShieldCheckIcon, TextCursorInputIcon } from "lucide-react"
+import { FileTextIcon, ListChecksIcon, ShieldCheckIcon } from "lucide-react"
 
 import {
   StatusIcon,
@@ -56,9 +56,7 @@ export function TimelineIcons() {
         </TimelineIndicator>
         <TimelineContent>
           <TimelineHeader>
-            <TimelineTitle className="flex items-center gap-1.5">
-              <TextCursorInputIcon className="size-3.5" /> Migrate settings forms to Field
-            </TimelineTitle>
+            <TimelineTitle>Migrate settings forms to Field</TimelineTitle>
             <TimelineTime>{sessionClock(sessions.migrate, "en")}</TimelineTime>
           </TimelineHeader>
         </TimelineContent>
